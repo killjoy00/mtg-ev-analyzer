@@ -66,7 +66,7 @@ jobs:
           name: v7-second-color-holdout-combined
           path: artifacts/trigger
       - name: Verify the frozen trigger report
-        run: echo '33f8ee207e8eaae4f44c3787b53497db5426a2b5b2f415e311766cc35a25af07  artifacts/trigger/combined.json' | sha256sum -c -
+        run: echo '33f8ee207e8eaae4f44c3787b53497db5426a2a5b2f415e311766cc35a25af07  artifacts/trigger/combined.json' | sha256sum -c -
       - name: Recover measured expansion fit and rules
         if: "!contains(fromJSON('[\"woe\",\"bro\",\"dmu\",\"hbg\",\"mom\",\"neo\",\"one\",\"sir\",\"snc\"]'), matrix.set)"
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
@@ -126,7 +126,7 @@ jobs:
           name: v7-second-color-holdout-combined
           path: artifacts/trigger
       - name: Verify the frozen trigger report
-        run: echo '33f8ee207e8eaae4f44c3787b53497db5426a2b5b2f415e311766cc35a25af07  artifacts/trigger/combined.json' | sha256sum -c -
+        run: echo '33f8ee207e8eaae4f44c3787b53497db5426a2a5b2f415e311766cc35a25af07  artifacts/trigger/combined.json' | sha256sum -c -
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           pattern: pool-aware-context-stage-ab-*
