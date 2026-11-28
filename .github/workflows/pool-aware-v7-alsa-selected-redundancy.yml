@@ -1,0 +1,203 @@
+name: Pool-aware v7 - selected A+B rarity ALSA redundancy first
+
+on:
+  push:
+    branches: [research/v7-rarity-shrinkage-20261128]
+    paths: ['.github/workflows/pool-aware-v7-alsa-selected-redundancy.yml']
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: pool-aware-v7-alsa-selected-redundancy
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    if: github.repository == 'killjoy00/mtg-ev-analyzer' && github.ref == 'refs/heads/research/v7-rarity-shrinkage-20261128'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PYTHONPATH: scripts:.
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install --disable-pip-version-check numpy==2.3.5 scipy==1.17.0
+          python -m py_compile scripts/pool_aware_v7_alsa_selected_redundancy.py
+          python scripts/pool_aware_v7_alsa_selected_redundancy.py --self-test
+
+  selected-dependency:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PYTHONPATH: scripts:.
+    outputs:
+      decision_sha: ${{ steps.verify.outputs.decision_sha }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check numpy==2.3.5 scipy==1.17.0
+      - name: Wait for the exact rarity residual decision; fail closed otherwise
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 330); do
+            read -r head state conclusion <<< "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/46202497571" --jq '[.head_sha,.status,(.conclusion // "pending")] | @tsv')"
+            test "$head" = f4bebb9d85216f010ed50a8e49053f48707ea23a
+            if [ "$state" = completed ]; then
+              test "$conclusion" = success
+              exit 0
+            fi
+            sleep 60
+          done
+          echo 'Rarity dependency incomplete; no ALSA fit or selection.'
+          exit 1
+      - name: Verify exact artifact ZIP digest and selected report
+        id: verify
+        run: |
+          set -euo pipefail
+          read -r aid digest <<< "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/46202497571/artifacts?per_page=100" --jq '.artifacts[] | select(.name=="pool-aware-rarity-ab-decision" and .expired==false) | [.id,.digest] | @tsv')"
+          test -n "$aid"
+          test "${digest#sha256:}" != "$digest"
+          mkdir -p artifacts/selected
+          for i in 1 2 3; do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$aid/zip" > artifacts/selected/decision.zip && echo "${digest#sha256:}  artifacts/selected/decision.zip" | sha256sum -c -; then break; fi
+            sleep 10
+          done
+          echo "${digest#sha256:}  artifacts/selected/decision.zip" | sha256sum -c -
+          unzip -o artifacts/selected/decision.zip -d artifacts/selected
+          report_sha=$(sha256sum artifacts/selected/decision.json | cut -d ' ' -f1)
+          python - "$report_sha" <<'PY'
+          import sys
+          from pathlib import Path
+          import pool_aware_v7_selected_structure as s
+          d=s.load(Path('artifacts/selected/decision.json'),sys.argv[1])
+          print('Verified selected arm',d['selected_training_arm'])
+          PY
+          echo "decision_sha=$report_sha" >> "$GITHUB_OUTPUT"
+
+  measure:
+    needs: selected-dependency
+    name: ALSA redundancy - ${{ matrix.set }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        set: [blb, bro, dft, dmu, dsk, ecl, eoe, fdn, fin, fra, hbg, hob, ktk, lci, ltr, mh3, mkm, mom, msh, neo, one, otj, pio, powered-cube, sir, snc, sos, tdm, tla, tmt, woe]
+    env:
+      PYTHONPATH: scripts:.
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      AWS_DEFAULT_REGION: auto
+      RESEARCH_SET: ${{ matrix.set }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check numpy==2.3.5 scipy==1.17.0
+      - name: Recover measured expansion fit and rules
+        if: "!contains(fromJSON('[\"woe\",\"bro\",\"dmu\",\"hbg\",\"mom\",\"neo\",\"one\",\"sir\",\"snc\"]'), matrix.set)"
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 45942026287
+          name: pool-aware-expansion-report-${{ matrix.set }}
+          path: artifacts/reviewed/prior
+      - name: Recover measured legacy/duplicate-filtered fit and rules
+        if: contains(fromJSON('["woe","bro","dmu","hbg","mom","neo","one","sir","snc"]'), matrix.set)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46028685209
+          name: pool-aware-recovery-report-${{ matrix.set }}
+          path: artifacts/reviewed/prior
+      - name: Recover authenticated selected training fit artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46202497571
+          name: pool-aware-rarity-ab-decision
+          path: artifacts/selected
+      - name: Verify selected report bytes
+        env:
+          DECISION_SHA: ${{ needs.selected-dependency.outputs.decision_sha }}
+        run: echo "$DECISION_SHA  artifacts/selected/decision.json" | sha256sum -c -
+      - name: Restore exact retained public archives
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: python -u scripts/pool_aware_skill_reviewed_validation.py --stage restore-all --set "$RESEARCH_SET" --work artifacts/reviewed/input --output artifacts/reviewed/result
+      - name: Authenticate prior fit, metadata and windows
+        run: python -u scripts/pool_aware_skill_reviewed_validation.py --stage inputs --set "$RESEARCH_SET" --prior artifacts/reviewed/prior --work artifacts/reviewed/input --output artifacts/reviewed/result
+      - name: Measure selected-term redundancy using baseline and first 70% residual only
+        env:
+          DECISION_SHA: ${{ needs.selected-dependency.outputs.decision_sha }}
+        run: python -u scripts/pool_aware_v7_alsa_selected_redundancy.py --stage measure --set "$RESEARCH_SET" --prior artifacts/reviewed/prior --decision artifacts/selected/decision.json --decision-sha "$DECISION_SHA" --output artifacts/reviewed/result
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pool-aware-v7-alsa-selected-${{ matrix.set }}
+          retention-days: 90
+          if-no-files-found: error
+          path: artifacts/reviewed/result/report.json
+  aggregate:
+    needs: [selected-dependency, measure]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      PYTHONPATH: scripts:.
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check numpy==2.3.5 scipy==1.17.0
+      - name: Recover authenticated selected training fit artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46202497571
+          name: pool-aware-rarity-ab-decision
+          path: artifacts/selected
+      - name: Verify selected report bytes
+        env:
+          DECISION_SHA: ${{ needs.selected-dependency.outputs.decision_sha }}
+        run: echo "$DECISION_SHA  artifacts/selected/decision.json" | sha256sum -c -
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: pool-aware-v7-alsa-selected-*
+          path: artifacts/reviewed/sets
+      - name: Aggregate descriptive redundancy; no candidate fitting or holdout evaluation
+        env:
+          DECISION_SHA: ${{ needs.selected-dependency.outputs.decision_sha }}
+        run: python -u scripts/pool_aware_v7_alsa_selected_redundancy.py --stage aggregate --reports artifacts/reviewed/sets --decision artifacts/selected/decision.json --decision-sha "$DECISION_SHA" --output artifacts/reviewed/combined-report.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pool-aware-v7-alsa-selected-combined-report
+          retention-days: 90
+          if-no-files-found: error
+          path: artifacts/reviewed/combined-report.json
+
