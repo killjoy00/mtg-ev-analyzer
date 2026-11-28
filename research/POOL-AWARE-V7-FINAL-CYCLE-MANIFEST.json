@@ -23,7 +23,7 @@
     {
       "order": 1,
       "task": "second_color",
-      "status": "trigger_decided_implementation_preflight_pending",
+      "status": "trigger_decided_implementation_preflight_passed",
       "run_id": 46161286451,
       "head_sha": "beac767b641b9b40ae4af0560e97d394a1d48514",
       "artifact": "v7-second-color-holdout-combined",
@@ -72,13 +72,13 @@
     {
       "order": 2,
       "task": "stage_coefficients",
-      "status": "checksum_typo_corrected_replacement_queued",
+      "status": "decided_keep_single",
       "requires": [
         "second_color"
       ],
       "rules": "Original prompt 2 holdout criteria unchanged. If A adopted, stage-interact established_support too.",
       "prior_run": 46160142490,
-      "adopted": null,
+      "adopted": false,
       "feature_identity": {
         "protocol": "v7-second-color-A-B-v1",
         "path": "scripts/pool_aware_v7_second_color_ab.py",
@@ -95,12 +95,38 @@
       "required_split_registry_sha256": "5900d0e123acda5e30e8ede8c46358585af7fe5203c9dc36badb25da711b04e2",
       "run_id": 46183819301,
       "artifact": "pool-aware-context-stage-ab-decision",
-      "superseded_stage_run": 46177179616
+      "superseded_stage_run": 46177179616,
+      "artifact_id": 15282433503,
+      "artifact_zip_sha256": "4ed725c421135b24d67a6f0851dd72b895b6e16dbed7336becb7504f3b47ca6b",
+      "report_sha256": "b13cb9be65853f079a6eb942dabe4233d504a141e5027a0edd368c883e08cc1b",
+      "feature_sha256": "f9d1949813659a40c4aa1d8ea21d0e8f0da1f89fd3878188c0736fcd86db5228",
+      "selected_structure": "single",
+      "criteria": {
+        "strict_elite_upper_below_zero": {
+          "value": 0.0003322230201541807,
+          "pass": false
+        },
+        "all_format_elite_delta_at_most_0_002": {
+          "value": 0.0005360498495111242,
+          "pass": true
+        },
+        "all_formats_control_upper_at_most_0_001": {
+          "value": 0.0004223000357946712,
+          "pass": true
+        }
+      },
+      "strict_elite_delta": {
+        "value": 0.0003133832673724892,
+        "ci95": [
+          0.00029414028697291616,
+          0.0003322230201541807
+        ]
+      }
     },
     {
       "order": 3,
       "task": "rarity_shrinkage",
-      "status": "blocked_on_stage",
+      "status": "ready_for_corrected_stage_compatible_implementation",
       "requires": [
         "second_color",
         "stage_coefficients"
@@ -108,7 +134,11 @@
       "rules": "Original prompt 3 holdout criteria unchanged. Use selected stage feature structure.",
       "prior_run": 46160457273,
       "adopted": null,
-      "feature_identity": null
+      "feature_identity": null,
+      "required_stage_report_sha256": "b13cb9be65853f079a6eb942dabe4233d504a141e5027a0edd368c883e08cc1b",
+      "required_feature_sha256": "f9d1949813659a40c4aa1d8ea21d0e8f0da1f89fd3878188c0736fcd86db5228",
+      "required_split_registry_sha256": "5900d0e123acda5e30e8ede8c46358585af7fe5203c9dc36badb25da711b04e2",
+      "required_selected_structure": "single"
     },
     {
       "order": 4,
