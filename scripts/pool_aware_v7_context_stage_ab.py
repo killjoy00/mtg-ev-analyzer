@@ -22,7 +22,7 @@ from pool_aware_diagnostics import grade
 
 PROTOCOL = 'v7-context-stage-residual-ab-v2'
 D=len(final.CONTEXT_FEATURES)
-TRIGGER_SHA='33f8ee207e8eaae4f44c3787b53497db5426a2b5b2f415e311766cc35a25af07'
+TRIGGER_SHA='33f8ee207e8eaae4f44c3787b53497db5426a2a5b2f415e311766cc35a25af07'
 SPLIT_SHA='5900d0e123acda5e30e8ede8c46358585af7fe5203c9dc36badb25da711b04e2'
 TRIGGER_RUN=46161286451
 
