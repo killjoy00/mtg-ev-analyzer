@@ -126,7 +126,7 @@
     {
       "order": 3,
       "task": "rarity_shrinkage",
-      "status": "ready_for_corrected_stage_compatible_implementation",
+      "status": "running_on_verified_ab_single_context",
       "requires": [
         "second_color",
         "stage_coefficients"
@@ -134,16 +134,37 @@
       "rules": "Original prompt 3 holdout criteria unchanged. Use selected stage feature structure.",
       "prior_run": 46160457273,
       "adopted": null,
-      "feature_identity": null,
+      "feature_identity": {
+        "protocol": "v7-second-color-A-B-v1",
+        "path": "scripts/pool_aware_v7_second_color_ab.py",
+        "commit": "c74a53ec1f56a854f64b289b6ecbe4e4e904ce86",
+        "blob": "9ff817b35e74999baf400c3da75494a941308a3a"
+      },
       "required_stage_report_sha256": "b13cb9be65853f079a6eb942dabe4233d504a141e5027a0edd368c883e08cc1b",
       "required_feature_sha256": "f9d1949813659a40c4aa1d8ea21d0e8f0da1f89fd3878188c0736fcd86db5228",
       "required_split_registry_sha256": "5900d0e123acda5e30e8ede8c46358585af7fe5203c9dc36badb25da711b04e2",
-      "required_selected_structure": "single"
+      "required_selected_structure": "single",
+      "run_id": 46202497571,
+      "head_sha": "f4bebb9d85216f010ed50a8e49053f48707ea23a",
+      "branch": "research/v7-rarity-shrinkage-20261128",
+      "workflow": ".github/workflows/pool-aware-v7-rarity-shrinkage-ab.yml",
+      "artifact": "pool-aware-rarity-ab-decision",
+      "runner": {
+        "path": "scripts/pool_aware_v7_rarity_shrinkage_ab.py",
+        "blob": "4c1002e5aeba96d3be7e8125341b5ddf5638b3c5"
+      },
+      "snapshot": {
+        "run_id": 46160457273,
+        "artifact_id": 15269645894,
+        "zip_sha256": "c455bc6793b3058a7b3dc03fae41b5dd378ad74dddb8360b6b4cd9163201af93",
+        "report_sha256": "caa9ce7a2225831999c95db1ce48840b309a94f7f99e5f3f751448cd227e9123",
+        "revision": "333"
+      }
     },
     {
       "order": 4,
       "task": "partial_credit_calibration",
-      "status": "blocked_on_selected_structure",
+      "status": "waiting_for_authenticated_rarity_decision_then_training_only_discovery",
       "requires": [
         "second_color",
         "stage_coefficients",
@@ -152,12 +173,33 @@
       "rules": "Uniform under/over-credit report only; no exponent, temperature, global support scale. Context-specific predeclared correction only, trained on first 70% checked on last 30% across formats. Established second-color issue goes exclusively through A.",
       "prior_run": 46159835947,
       "adopted": null,
-      "feature_identity": null
+      "feature_identity": {
+        "protocol": "v7-second-color-A-B-v1",
+        "path": "scripts/pool_aware_v7_second_color_ab.py",
+        "commit": "c74a53ec1f56a854f64b289b6ecbe4e4e904ce86",
+        "blob": "9ff817b35e74999baf400c3da75494a941308a3a"
+      },
+      "discovery_run": {
+        "id": 46202639713,
+        "head_sha": "554fb5eaf3ba8e1aa61bdd65ca50c5e3311ed7d9",
+        "workflow": ".github/workflows/pool-aware-v7-calibration-training-discovery.yml",
+        "artifact": "pool-aware-v7-calibration-discovery-combined-report",
+        "runner_blob": "cd1d9e9e52f19f15eeda20e988abf9370b17bda1",
+        "dependency": {
+          "run_id": 46202497571,
+          "head_sha": "f4bebb9d85216f010ed50a8e49053f48707ea23a",
+          "artifact": "pool-aware-rarity-ab-decision",
+          "shared_fit_loader_blob": "a0b0ff3801f2533fdf62611af755be9934afcc30",
+          "required_stage_report_sha256": "b13cb9be65853f079a6eb942dabe4233d504a141e5027a0edd368c883e08cc1b",
+          "required_feature_sha256": "f9d1949813659a40c4aa1d8ea21d0e8f0da1f89fd3878188c0736fcd86db5228",
+          "required_split_registry_sha256": "5900d0e123acda5e30e8ede8c46358585af7fe5203c9dc36badb25da711b04e2"
+        }
+      }
     },
     {
       "order": 4,
       "task": "ALSA",
-      "status": "blocked_on_selected_structure_and_redundancy_report",
+      "status": "waiting_for_authenticated_rarity_decision_then_redundancy_only",
       "requires": [
         "second_color",
         "stage_coefficients",
@@ -166,7 +208,30 @@
       "rules": "Same-format/mode baseline and training-side residual full population; report variance explained by existing card terms and v6 support per format and eligible/ineligible before fitting. Only pick-stage interaction or ALSA value for cards without terms; evaluate on shared residual holdout. Explicitly full-population mostly ordinary-player behavior.",
       "prior_run": 46159931481,
       "adopted": null,
-      "feature_identity": null
+      "feature_identity": {
+        "protocol": "v7-second-color-A-B-v1",
+        "path": "scripts/pool_aware_v7_second_color_ab.py",
+        "commit": "c74a53ec1f56a854f64b289b6ecbe4e4e904ce86",
+        "blob": "9ff817b35e74999baf400c3da75494a941308a3a"
+      },
+      "prior_redundancy_run": 46161250513,
+      "prior_redundancy_disposition": "30/31 success; TLA network failure; old full-residual terms not selected-structure evidence",
+      "redundancy_run": {
+        "id": 46202586526,
+        "head_sha": "c082ff9a7311a1b3ce6096d788c2e8a2c10da6dc",
+        "workflow": ".github/workflows/pool-aware-v7-alsa-selected-redundancy.yml",
+        "artifact": "pool-aware-v7-alsa-selected-combined-report",
+        "runner_blob": "3a732ce71dc2f8f5b5d9dea91458f58335cd1fa6",
+        "dependency": {
+          "run_id": 46202497571,
+          "head_sha": "f4bebb9d85216f010ed50a8e49053f48707ea23a",
+          "artifact": "pool-aware-rarity-ab-decision",
+          "shared_fit_loader_blob": "a0b0ff3801f2533fdf62611af755be9934afcc30",
+          "required_stage_report_sha256": "b13cb9be65853f079a6eb942dabe4233d504a141e5027a0edd368c883e08cc1b",
+          "required_feature_sha256": "f9d1949813659a40c4aa1d8ea21d0e8f0da1f89fd3878188c0736fcd86db5228",
+          "required_split_registry_sha256": "5900d0e123acda5e30e8ede8c46358585af7fe5203c9dc36badb25da711b04e2"
+        }
+      }
     }
   ],
   "final": {
