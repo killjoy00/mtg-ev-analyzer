@@ -119,13 +119,43 @@ def reviewed_adapter(probabilities, grade_exponent):
     return stack
 
 
-def load_probabilities(path, records):
+def v6_export_parity(row, exported, audit):
+    """Authenticate the *export representation* before computing reviewed v6.
+
+    Tables v2: joint_tables.py:408-409 divides support by its sum. Reviewed
+    refit.py:81-90 uses log/exp softmax. These differ at floating-point grade,
+    tie and band boundaries even when the underlying support is identical.
+    No tolerance can excuse a changed export: it must exactly equal the
+    independently reconstructed table vector (or the exact reviewed vector
+    for a future exporter). All reviewed metrics use the latter exclusively.
+    """
+    total = sum(row.support)
+    direct = tuple(x / total for x in row.support)
+    native = weights(row, skill.ZERO)
+    require(exported == direct or exported == native,
+            'v6 export is neither exact archived support normalization nor exact reviewed softmax')
+    require(np.allclose(exported, native, rtol=2e-13, atol=2e-15),
+            'v6 normalized/softmax probability parity failure')
+    audit['rows'] += 1
+    audit['exact_direct_normalization'] += int(exported == direct)
+    audit['exact_reviewed_softmax'] += int(exported == native)
+    audit['grade_vector_boundary_rows'] += int(diag.grade(exported) != diag.grade(native))
+    audit['chosen_grade_boundary_rows'] += int(diag.grade(exported)[row.chosen] != diag.grade(native)[row.chosen])
+    audit['leader_boundary_rows'] += int(diag.leader(row, exported) != diag.leader(row, native))
+    audit['difficulty_boundary_rows'] += int(scoring.band(exported) != scoring.band(native))
+    audit['maximum_probability_abs_difference'] = max(audit['maximum_probability_abs_difference'],
+                                                       max(abs(a-b) for a,b in zip(exported, native)))
+    return native
+
+
+def load_probabilities(path, records, audit=None):
     """Join by original draft ID and pick; reject missing/extra/misaligned rows.
 
     Joint export (joint_model.py:347-357) stores draft/card *strings*, not
     table ordinals. Check candidate order, cohort, chosen and exact reviewed
     v6 behavior against independently restored archive rows.
     """
+    audit = audit if audit is not None else defaultdict(int)
     expected = {(r.source, k): (c, r) for c, rs in enumerate(records) for r, _, k in rs}
     require(len(expected) == sum(map(len, records)), 'duplicate reviewed draft/pick')
     with np.load(path, allow_pickle=False) as archive:
@@ -164,11 +194,7 @@ def load_probabilities(path, records):
                 require(all(math.isfinite(x) and x >= 0 for x in prob)
                         and math.isclose(sum(prob), 1., rel_tol=1e-10, abs_tol=1e-10),
                         'invalid probability vector')
-            native = weights(r, skill.ZERO)
-            require(np.allclose(p, native, rtol=1e-10, atol=1e-12), 'reviewed v6 probability parity failure')
-            require(diag.grade(p) == diag.grade(native)
-                    and diag.leader(r, p) == diag.leader(r, native)
-                    and scoring.band(p) == scoring.band(native), 'reviewed v6 grade/ranking/band parity failure')
+            v6_export_parity(r, p, audit)
             values[id(r)] = q
         require(seen == set(expected), 'incomplete archive join')
     return values
@@ -189,21 +215,31 @@ def score_bank(sid, records, probabilities, grade_exponents, salt):
             if len(r.candidates) < 4:
                 continue
             p = weights(r, skill.ZERO)
-            require(scoring.band(p) == scoring.band(r.support), 'rarity/reviewed band mismatch')
-            bank.append([c, local[r.source], k, scoring.band(p), diag.grade(p)[r.chosen],
+            # Rarity's native bank uses support for its difficulty band;
+            # stat.summarize and combined use the reviewed softmax instead.
+            band = scoring.band(r.support if salt == rarity.PROTOCOL else p)
+            bank.append([c, local[r.source], k, band, diag.grade(p)[r.chosen],
                          *[mapped_grade(probabilities[a][id(r)], grade_exponents[a])[r.chosen]
                            for a in names]])
     return bank
 
 
 def rarity_reference_bank(sid, records, native):
-    """Re-key stat.summarize's anonymous source ordinals to rarity's seed order."""
+    """Independently align native stat.summarize grades to rarity's bank recipe.
+
+    Rarity measure_cohort uses original support bands and a different source
+    ordinal salt; do not force its boundary convention to match combined.
+    """
     translation = {}
+    bands = {}
     for c, rs in zip(COHORTS, records):
         old = local_ids(sid, rs, 'score-bank-v1')
         new = local_ids(sid, rs, rarity.PROTOCOL)
         translation[c] = {old[d]: new[d] for d in old}
-    return [[c, translation[c][d], k, b, x, y] for c, d, k, b, x, y in native]
+        for r, _, k in rs:
+            if len(r.candidates) >= 4:
+                bands[(c, old[r.source], k)] = scoring.band(r.support)
+    return [[c, translation[c][d], k, bands[(c,d,k)], x, y] for c, d, k, b, x, y in native]
 
 
 def simulation_rows(sid, bank, arms):
@@ -420,7 +456,12 @@ def measure(args):
     del e, o
     elite, ordinary = records
     outcomes = stat.selected_outcomes(path, {r.source for rs in records for r, _, _ in rs})
-    probs = {a: load_probabilities(p, records) for a, p in zip(args.arm, args.probability)}
+    export_audits = {a: defaultdict(int) for a in args.arm}
+    probs = {a: load_probabilities(p, records, export_audits[a]) for a, p in zip(args.arm, args.probability)}
+    require(all(export_audits[a] == export_audits[args.arm[0]] for a in args.arm),
+            'arms disagree on exported v6 parity audit')
+    print(json.dumps({'set': sid, 'export_identity_verified': True,
+                      'v6_representation_audit': export_audits[args.arm[0]]}), flush=True)
     baseline = {id(r): weights(r, skill.ZERO) for rs in records for r, _, _ in rs}
     cohorts, native_bank = stat.summarize(sid, skill.ZERO, elite, ordinary, outcomes, candidate_name='v6-control')
     native = {'bank': native_bank, 'guard': rv.guard_only(elite),
@@ -437,6 +478,7 @@ def measure(args):
               'source_shas': prov['sources'], 'split': split_info, 'code_sha256': sha256(SOURCE),
               'probability_sha256': {a: sha256(p) for a, p in zip(args.arm, args.probability)},
               'decisions': {c: len(rs) for c, rs in zip(COHORTS, records)},
+              'v6_representation_audit': dict(export_audits[args.arm[0]]),
               'reviewed_profile_parity': native_profile['status'],
               'reviewed_guard_outcome_zero_control': 'checked'}
     # Verify exported source report identity if supplied; in development the
@@ -451,8 +493,9 @@ def measure(args):
         common['tables_sha256'] = source['tables_sha256']
     raw = {'v6-control': baseline, **probs}
     exponents = {a: 1. if a == 'v6-control' else args.grade_exponent for a in raw}
-    r, bank = measure_phase(sid, records, outcomes, raw, exponents, native, native_profile, 'v6')
-    write_phase(args.output, common, 'raw', r, bank)
+    if not args.tempered_only:
+        r, bank = measure_phase(sid, records, outcomes, raw, exponents, native, native_profile, 'v6')
+        write_phase(args.output, common, 'raw', r, bank)
     if args.raw_only:
         return
     deadline = time.monotonic() + args.wait_temperature_seconds
@@ -619,6 +662,26 @@ def self_test():
     for k in p:
         z = pool_bank([p[k]], 'v6')['zero']
         require(z['delta'] == 0 and z['ci95'] == [0., 0.], 'synthetic bootstrap zero')
+    # Reproduce a real class of floating-point half-up boundary differences.
+    # A vector normalized by division is authentic even if the exact
+    # reviewed softmax puts a grade on the other side of the boundary.
+    v = (.1, .0005263157894736842, .025, .014285714285714287)
+    r = Choice('boundary', '2026-01-01T00:00:00Z', ('A','B','C','D'), v,
+               ((0.,) * len(FEATURES),) * 4, 1)
+    exported = tuple(x / sum(v) for x in v)
+    a = defaultdict(int)
+    require(v6_export_parity(r, exported, a) == weights(r, skill.ZERO), 'boundary canonicalization')
+    require(a['grade_vector_boundary_rows'] == 1 and a['chosen_grade_boundary_rows'] == 1,
+            'floating point grade boundary fixture')
+    corrupt = list(exported)
+    corrupt[0] -= 1e-8
+    corrupt[1] += 1e-8
+    try:
+        v6_export_parity(r, tuple(corrupt), defaultdict(int))
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('changed v6 support accepted')
     require(mapped_grade((.5, .25, .25), 1.) == [95, 48, 48], 'grade map rounding')
     require(mapped_grade((.5, .25, .25), .5)[1] > 48, 'grade exponent')
     require(np.allclose(temper((.5, .25, .25), 2.), (2/3, 1/6, 1/6)), 'temperature')
@@ -643,7 +706,7 @@ def self_test():
                 chosen=np.array([(r.chosen + int(bad and i == 0)) % 4 for i, (_, r, _) in enumerate(rs)]),
                 cand_offsets=np.arange(0, 4 * len(rs) + 1, 4), card=np.array([x for _, r, _ in rs for x in r.candidates]),
                 probability=np.array([x for _, r, _ in rs for x in base[id(r)]]),
-                v6_probability=np.array([x for _, r, _ in rs for x in base[id(r)]]))
+                v6_probability=np.array([x / sum(r.support) for _, r, _ in rs for x in r.support]))
         export()
         require(load_probabilities(path, records) == base, 'synthetic archive join parity')
         export(True)
@@ -672,6 +735,7 @@ def main():
     p.add_argument('--wait-temperature-seconds', type=int, default=0)
     p.add_argument('--grade-exponent', type=float)
     p.add_argument('--raw-only', action='store_true')
+    p.add_argument('--tempered-only', action='store_true')
     p.add_argument('--input', type=Path)
     p.add_argument('--output', type=Path)
     args = p.parse_args()
@@ -679,6 +743,7 @@ def main():
         self_test()
         return
     require(args.run_id and args.output, '--run-id and --output required')
+    require(not (args.raw_only and args.tempered_only), 'conflicting raw/tempered-only flags')
     if args.aggregate:
         require(args.input, '--input required')
         aggregate(args)
