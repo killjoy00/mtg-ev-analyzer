@@ -4,7 +4,7 @@ name: Pool-aware v7 joint - development fits (holdout only)
 # listed J configurations on each format's development training rows and
 # scores the 30% residual holdout. Tables come from a joint-tables run. The
 # validation window is never opened. No production access or writes.
-# Round 3: research/v7-joint-dev-round3.json (finalists) on tables v3 (run 46274069381); WOE-only run.
+# Round 3: research/v7-joint-dev-round3.json (finalists) on tables v3; MOM-only run (tables 46300659059) plus the 31-format aggregate.
 
 on:
   push:
@@ -16,18 +16,18 @@ permissions:
   actions: read
 
 concurrency:
-  group: pool-aware-v7-joint-develop-extra
+  group: pool-aware-v7-joint-develop-extra-mom
   cancel-in-progress: false
 
 env:
   PYTHONPATH: scripts:.
   OPENBLAS_NUM_THREADS: '1'
   OMP_NUM_THREADS: '1'
-  TABLES_RUN_ID: '46274069381'
+  TABLES_RUN_ID: '46300659059'
   CONFIGS: research/v7-joint-dev-round3.json
   # Optional: another develop run whose per-format artifacts join the pooled aggregate.
-  EXTRA_DEVELOP_RUN: ''
-  EXTRA_DEVELOP_RUN_2: ''
+  EXTRA_DEVELOP_RUN: '46284666821'
+  EXTRA_DEVELOP_RUN_2: '46310120996'
 
 jobs:
   develop:
@@ -39,8 +39,8 @@ jobs:
       fail-fast: false
       max-parallel: 12
       matrix:
-        # Round 3 WOE: its tables finished after the main round-3 run's attempts started.
-        set: [woe]
+        # Round 3 MOM: tables from the MOM-only rebuild; aggregate joins the main and WOE runs.
+        set: [mom]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
