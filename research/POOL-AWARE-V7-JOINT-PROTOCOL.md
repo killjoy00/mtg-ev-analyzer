@@ -1,0 +1,91 @@
+# Pack One v7 joint model: preregistered protocol (`v7-joint-v1`)
+
+Issue #1863. Status: **frozen before any joint fit is run.** Results and the development log are appended below `## Development log` and must not change anything above it. No production writes, no historical regrades, no CI gate changes. The assessment window is not opened by this cycle.
+
+## Why a rebuild
+
+v6 support for a candidate is `logistic(logit(base) + 0.75 * min(1, pool/8) * pair_lift + 0.75 * colour_shift)`, normalised over the pack (`scripts/build_replays.py:402-460`):
+
+- `base` is a marginal picked/seen rate with fixed pseudo-counts, not a choice probability conditional on the rest of the pack.
+- Both 0.75 strengths and the `min(1, pool/8)` ramp are hand-set; the colour shift uses fixed commitment buckets `0, 1-2, 3-5, 6-9, 10+` (`scripts/deck_fit.py:54`).
+- Normalised marginal rates are under-confident: confidence ECE 0.19-0.24 (`docs/MODEL-EVALUATION.md`, finding 1).
+
+The retrofit (`v7-combined-final-v1`) multiplies that support by a half-scaled, clipped residual and a separate calibration layer. Each layer compensates for the one below. This protocol fits one conditional-choice model whose every strength is estimated, and makes the retrofit its comparator and fallback.
+
+## Estimand
+
+The probability that a strong drafter takes candidate *i* given the offered pack, the Pack One pool, the pick number and the format. Served slice only: Pack One picks 1-10 (Powered Cube 1-11), as in the reviewed protocol.
+
+## Model J
+
+Conditional logit: `P(i) = exp(u_i) / sum_j exp(u_j)` over the offered pack, with
+
+1. **Card strength.** A per-format card main effect plus a deviation for each pick band `{1-3, 4-6, 7-11}`. The main effect has a Gaussian prior centred on its rarity group mean (`pool_aware_v7_rarity_shrinkage_ab.group_for`) plus `gamma * Model C strength` (`pool_aware_v7_outcome_strength`, non-Cube formats). Outcome strength enters only through this prior: a per-card constant is not identified separately from the card effect.
+2. **Colour fit.** Shared across the 30 regular formats, with per-format deviations under a Gaussian prior. For a candidate with known colours (v6 splash-inclusive inference) the cells are:
+   - mono-coloured pool cards sharing a colour, bucketed `0, 1, 2, 3, 4-5, 6+`, crossed with pool-size band `{1-3, 4-6, 7-10}` and candidate class `{mono, gold, colourless, unknown}`;
+   - gold pool cards sharing a colour, as a separate count term per band;
+   - indicators for including the pool's most common colour, including its second colour, and lying wholly outside the top two (pool of 3 or more), each crossed with single or multi pip from parser v2.
+   Pick 1 (empty pool) gets no colour terms.
+3. **Pair context.** v6's stage-matched pair lift, recomputed from cross-fitted strong-player counts, times `min(1, pool/8)`, with a free coefficient.
+4. **Deck-play colour shift.** v6's colour shift, cross-fitted, with a free coefficient.
+5. **The six reviewed mana features** (parser v2 final six), free shared coefficients with per-format deviations.
+
+There is no clip, no 0.5 scale and no separate calibration layer.
+
+## Skill
+
+Two arms, chosen in development by strong-player holdout log loss:
+
+- **J-S:** fit on strong drafters only.
+- **J-H:** fit on strong and ordinary drafters together, with strong-specific deviations for card effects and colour cells under a Gaussian prior centred at zero. Scoring uses the strong utilities.
+
+Strong and ordinary cohorts, cutoffs, minimum games, purge and the strict/legacy evidence classes are inherited exactly from the reviewed preparation (`pool_aware_v7_refit.prepare`).
+
+## Data
+
+- **Training:** baseline window plus the first 70% of the residual window. The split is the existing chronological cut (`pool_aware_v7_context_stage_ab.split`).
+- **Development holdout:** the last 30% of the residual window.
+- **Cross-fitting:** count-derived inputs (terms 3 and 4, plus colour inference) are computed for training rows from five draft-level folds, salt `v7-joint-v1-fold`, excluding the row's own fold. Holdout, validation and production rows use counts from all training drafts.
+- **Validation window:** read once, in the final run, by every contender together.
+
+## Fitting
+
+Penalised maximum likelihood, L-BFGS, analytic gradients. Gaussian prior precisions are chosen on the development holdout from fixed grids. Shared terms use two passes: per-format fits, then a precision-weighted shared estimate, then per-format refits shrunk toward it. Powered Cube is fitted on its own data with its colour deviations shrunk toward the shared curve, with the strength chosen in development. No Traditional fit: Traditional puzzles are scored by the format's Premier model.
+
+## Development (free iteration on the holdout)
+
+Allowed choices: prior precisions, component ablations (each of terms 2-5 on or off), J-S versus J-H, and inferred versus printed colours. Every development run is logged below with its metric. Each choice goes to the lower pooled strong-player holdout log loss over Strict and Legacy regular formats. The J recipe is then frozen in `research/POOL-AWARE-V7-JOINT-CONFIG.json` before validation.
+
+**Temperature fairness.** v6 and every retrofit arm are under-confident by construction. Each contender gets one pooled temperature fitted on the development holdout and applied unchanged at validation. J's temperature is expected to be near 1. Ranking metrics are unaffected.
+
+## Grading map
+
+A calibrated model scored with `95 * ratio` gives much harsher partial credit than v6 does (`docs/MODEL-EVALUATION.md`, finding 1). The model decision uses grade-free metrics only. J's default grade map is `95 * ratio^(1/tau_g)`, with `tau_g` fitted on the development holdout so that the strong-player share graded below 25 equals v6's. This keeps current difficulty. The partial-credit calibration work may replace the map; that is a separate product decision and does not change the model.
+
+## Validation (one read)
+
+Contenders: v6 at temperature 1 and at its development temperature; the current reviewed refit (run 46107297635); the retrofit package selected by its own predeclared order (`research/POOL-AWARE-V7-COMBINED-CONFIG.json`); and frozen J. Paired whole-draft bootstrap, 400 draws, the reviewed seeds. Scopes are Strict and Legacy pooled regular formats.
+
+**J is the model of record if all of the following hold in both Strict and Legacy:**
+
+1. Strong log loss, J minus v6 (development temperature): upper bound < 0.
+2. Strong log loss, J minus the selected retrofit package (development temperature): upper bound < 0.
+3. Eight-pick profile AUC, J minus the retrofit package: lower bound >= -0.002.
+4. Within-skill win correlation, J minus the retrofit package: lower bound >= -0.001.
+5. Top-1, J minus v6: lower bound >= -0.01.
+6. Severe tail under J's grade map: no more than v6 plus 1 point.
+7. Traditional validation (Premier model): conditions 5 and 6 against v6.
+
+Otherwise the retrofit's predeclared order decides. Powered Cube uses J if conditions 1, 5 and 6 hold on Cube; otherwise it uses the retrofit's Cube arm.
+
+Reported, never gating: per-format results, a leave-one-format-out cold-start check (shared terms and priors only), commitment-cell O/E, and the score-movement distribution as a bug check.
+
+## Production shadow
+
+Read-only rescoring of stored Pack One puzzles, using pack, pick, pool and candidates (`scripts/pool_aware_v7_final_production_shadow.py`), with parity checks, floors and bands. Commitment-cell O/E on trophy picks is report-only, flagged outside `[0.85, 1.15]`.
+
+## Shipped coefficients
+
+After acceptance, refit the frozen J recipe on baseline, residual and validation windows together, then run a second read-only shadow and report how far the coefficients moved. The recipe does not change.
+
+## Development log
