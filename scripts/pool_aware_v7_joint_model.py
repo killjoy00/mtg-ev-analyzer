@@ -300,13 +300,21 @@ def evaluate(t, u, rows, fitted_a=None):
             'top1': float(top1(t, u, rows).mean())}
 
 
-def per_draft(t, u, rows, a=1.):
-    lp = log_prob_chosen(t, u, a)
+GRID = np.round(np.arange(.5, 3.0001, .05), 2)   # temperature exponents for pooled fitting
+
+
+def per_draft(t, u, rows):
+    """Per holdout draft: summed loss at every grid exponent, decisions, top-1 hits."""
     d = t.z['row_draft'][rows]
-    sums = np.bincount(d, weights=-lp[rows], minlength=len(t.z['drafts']))
-    counts = np.bincount(d, minlength=len(t.z['drafts']))
-    keep = counts > 0
-    return np.nonzero(keep)[0], sums[keep], counts[keep]
+    keep = np.bincount(d, minlength=len(t.z['drafts'])) > 0
+    ids = np.nonzero(keep)[0]
+    loss = np.empty((len(ids), len(GRID)))
+    for j, a in enumerate(GRID):
+        lp = log_prob_chosen(t, u, a)
+        loss[:, j] = np.bincount(d, weights=-lp[rows], minlength=len(t.z['drafts']))[keep]
+    n = np.bincount(d, minlength=len(t.z['drafts']))[keep]
+    hits = np.bincount(d, weights=top1(t, u, rows).astype(float), minlength=len(t.z['drafts']))[keep]
+    return ids, loss, n, hits
 
 
 def v6_utilities(t, column='cand_v6_reviewed'):
@@ -322,14 +330,17 @@ def develop(tables_path, configs, output):
     result = {'protocol': PROTOCOL, 'tables': str(tables_path), 'validation_opened': False,
               'rows': {'train_strong': int((t.train & t.strong).sum()), 'train_ordinary': int((t.train & ~t.strong).sum()),
                        'holdout_strong': int(hold_strong.sum()), 'holdout_ordinary': int(((~t.train) & ~t.strong).sum())},
-              'cards': t.C, 'arms': {}}
+              'cards': t.C, 'arms': {}, 'grid': GRID.tolist()}
+    meta = Path(str(tables_path)[:-4] + '.json')
+    if meta.exists():
+        m = json.loads(meta.read_text())
+        result.update({'set': m['set'], 'evidence_class': m['provenance']['evidence_class'],
+                       'tables_sha256': m['tables_sha256']})
     u6 = v6_utilities(t)
     result['arms']['v6'] = {'holdout_strong': evaluate(t, u6, hold_strong)}
     ux = v6_utilities(t, 'cand_v6_xf')
     result['arms']['v6_crossfit'] = {'holdout_strong': evaluate(t, ux, hold_strong)}
-    drafts = {}
-    ids, s, c = per_draft(t, u6, hold_strong, result['arms']['v6']['holdout_strong']['temperature_exponent'])
-    drafts['v6'] = (ids, s, c)
+    drafts = {'v6': per_draft(t, u6, hold_strong), 'v6_crossfit': per_draft(t, ux, hold_strong)}
     warm = {}
     for cfg in configs:
         d = Design(t, cfg)
@@ -344,12 +355,12 @@ def develop(tables_path, configs, output):
                                     'gamma': float(w[B['gamma']][0]),
                                     'group_means': dict(zip(t.group_names, map(float, w[B['group']]))),
                                     'struct': struct}
-        drafts[cfg.name] = per_draft(t, u, hold_strong, ev['temperature_exponent'])
+        drafts[cfg.name] = per_draft(t, u, hold_strong)
         print(json.dumps({'arm': cfg.name, **ev, 'converged': info['converged'], 'iterations': info['iterations']}),
               flush=True)
     output.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(output / 'draft-losses.npz',
-                        **{f'{k}__{part}': v for k, vals in drafts.items() for part, v in zip(('ids', 'loss', 'n'), vals)})
+                        **{f'{k}__{part}': v for k, vals in drafts.items() for part, v in zip(('ids', 'loss', 'n', 'hits'), vals)})
     (output / 'development.json').write_text(json.dumps(result, indent=2, sort_keys=True) + '\n')
     return result
 
