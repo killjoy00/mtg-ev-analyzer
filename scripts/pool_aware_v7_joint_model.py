@@ -101,6 +101,7 @@ class Tables:
         self.strong = z['row_cohort'] == 0
         self.train = z['row_split'] == 0
         self.residual = z['row_phase'] == 1
+        self.validation = z['row_phase'] == 2
         groups = z['card_group']
         self.group_names = sorted(set(groups.tolist()))
         self.group = np.array([self.group_names.index(g) for g in groups])
@@ -298,8 +299,10 @@ def log_prob_chosen(t, u, a=1.):
 
 
 def top1(t, u, rows):
+    """Top-1 accuracy with ties at the top sharing one hit (1/k credit)."""
     best = np.maximum.reduceat(u, t.starts)
-    return (u[t.chosen_index] >= best)[rows]
+    at_top = np.add.reduceat((u >= best[t.row_of]).astype(float), t.starts)
+    return ((u[t.chosen_index] >= best) / at_top)[rows]
 
 
 def temperature(t, u, rows):
@@ -456,15 +459,67 @@ def self_test():
           f'holdout temperature {ev["temperature_exponent"]:.2f}.')
 
 
+def final(tables_path, cfg, exponents, output):
+    """Single validation read: fit the frozen recipe, score validation rows.
+
+    The temperature exponent per arm is the frozen development value; nothing
+    is fitted on validation rows. Writes per-draft losses (v6 at its frozen
+    development exponent, J at its own), holdout probabilities for every row,
+    and the fitted parameters for the production shadow.
+    """
+    t = Tables(tables_path)
+    hold = ~t.train
+    if not t.validation[hold].all() or t.validation[t.train].any():
+        raise ValueError('final tables must hold out exactly the validation rows')
+    d = Design(t, cfg)
+    w, info = d.fit()
+    if not info['converged']:
+        raise RuntimeError('final fit did not converge')
+    u = d.score_weights(w)
+    strong = hold & t.strong
+    u6 = v6_utilities(t)
+    a_j, a_v6 = exponents[cfg.name], exponents['v6']
+    out = {'protocol': PROTOCOL, 'phase': 'final', 'validation_opened': True, 'tables': str(tables_path),
+           'config': asdict(cfg), 'fit': info, 'frozen_temperature_exponents': {'J': a_j, 'v6': a_v6},
+           'rows': {'train': int(t.train.sum()), 'validation_strong': int(strong.sum()),
+                    'validation_ordinary': int((hold & ~t.strong).sum())},
+           'validation_strong': {'J': evaluate(t, u, strong, a_j), 'v6': evaluate(t, u6, strong, a_v6)}}
+    meta = Path(str(tables_path)[:-4] + '.json')
+    if meta.exists():
+        m = json.loads(meta.read_text())
+        if m.get('phase') != 'final':
+            raise ValueError('tables were not built in the final phase')
+        out.update({'set': m['set'], 'evidence_class': m['provenance']['evidence_class'], 'tables_sha256': m['tables_sha256']})
+    output.mkdir(parents=True, exist_ok=True)
+    drafts = {'J': per_draft(t, u, strong), 'v6': per_draft(t, u6, strong)}
+    np.savez_compressed(output / 'draft-losses.npz',
+                        **{f'{k}__{part}': v for k, vals in drafts.items() for part, v in zip(('ids', 'loss', 'n', 'hits'), vals)})
+    export_probabilities(t, u, output / 'validation-probabilities-J.npz')
+    B = d.block
+    np.savez_compressed(output / 'fitted-parameters.npz', w=w, cards=t.cards, group_names=np.array(t.group_names),
+                        struct_names=np.array(STRUCT_NAMES),
+                        **{f'block_{k}': np.array([v.start, v.stop]) for k, v in B.items()})
+    out['grid'] = GRID.tolist()
+    (output / 'final.json').write_text(json.dumps(out, indent=2, sort_keys=True) + '\n')
+    return out
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--self-test', action='store_true')
     p.add_argument('--tables', type=Path)
     p.add_argument('--configs', type=Path)
     p.add_argument('--output', type=Path)
+    p.add_argument('--final', type=Path, help='frozen configuration (POOL-AWARE-V7-JOINT-CONFIG.json); runs the validation read')
     a = p.parse_args()
     if a.self_test:
         self_test()
+        return
+    if a.final:
+        frozen = json.loads(a.final.read_text())
+        if frozen.get('status') != 'frozen':
+            raise SystemExit('configuration is not frozen')
+        final(a.tables, Config(**frozen['recipe']), frozen['temperature_exponents'], a.output)
         return
     configs = [Config(**c) for c in json.loads(a.configs.read_text())]
     develop(a.tables, configs, a.output)

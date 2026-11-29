@@ -1,14 +1,20 @@
 #!/usr/bin/env python3
 """Issue #1863 `v7-joint-v1`: per-format training tables for the joint model.
 
-Development phase only: training = baseline window + first 70% of the
-residual window (the shared chronological split); holdout = last 30%. The
-validation window is never opened here. Count-derived v6 components (base
-tendency, stage-matched pair lift, colour shift, inferred card colours) are
-built with v6's own fold-isolated builder over the training strong drafts:
-training strong rows are scored by the model that excludes their fold; every
-other row (training ordinary, holdout) by the model built on all training
-strong drafts. No production access, no writes outside the output folder.
+Development phase: training = baseline window + first 70% of the residual
+window (the shared chronological split); holdout = last 30%. The validation
+window is never opened.
+
+Final phase (`--phase final`, the single validation read; only after the
+recipe is frozen): training = baseline + the whole residual window; scored
+rows = the validation window; game evidence ends before validation starts.
+
+Count-derived v6 components (base tendency, stage-matched pair lift, colour
+shift, inferred card colours) are built with v6's own fold-isolated builder
+over the training strong drafts: training strong rows are scored by the model
+that excludes their fold; every other row (training ordinary, holdout) by the
+model built on all training strong drafts. No production access, no writes
+outside the output folder.
 """
 import argparse
 from array import array
@@ -53,7 +59,8 @@ COLOUR_BITS = {c: 1 << i for i, c in enumerate('WUBRG')}
 COHORTS = ('strong', 'ordinary')
 AUX_COLUMNS = ('aux_logit_base', 'aux_context', 'aux_weight', 'aux_cards', 'aux_max', 'aux_min', 'aux_pos', 'aux_neg')
 SPLITS = ('train', 'holdout')
-PHASES = ('baseline', 'residual')
+PHASES = ('baseline', 'residual', 'validation')
+TABLE_PHASES = ('development', 'final')
 
 
 def colour_code(value):
@@ -67,7 +74,7 @@ def colour_code(value):
 # sources (identical to the reviewed preparation)
 # --------------------------------------------------------------------------
 
-def load_sources(sid, manifest, prior):
+def load_sources(sid, manifest, prior, phases=PHASES[:2]):
     """Re-derive the reviewed source partition, cutoff and purge exactly."""
     stat.verify_source_lock()
     m, windows, files = load_manifest(manifest)
@@ -84,10 +91,10 @@ def load_sources(sid, manifest, prior):
         raise ValueError('baseline cutoff parity failure')
     cohort = {}
     for d, (ph, t, rate, games) in sources.items():
-        if ph not in PHASES or d in crossed or rate is None or games is None or games < MIN_GAMES:
+        if ph not in phases or d in crossed or rate is None or games is None or games < MIN_GAMES:
             continue
         cohort[d] = (ph, 'strong' if rate >= cutoff else 'ordinary', t)
-    if {d for d, v in cohort.items() if v[1] == 'strong'} != {d for d, v in strong.items() if v[0] in PHASES}:
+    if {d for d, v in cohort.items() if v[1] == 'strong'} != {d for d, v in strong.items() if v[0] in phases}:
         raise ValueError('strong cohort parity failure')
     return m, windows, files, cohort, cutoff
 
@@ -368,7 +375,14 @@ def restricted_strengths(sid, manifest, holdout, end):
         return None, {'status': 'unavailable', 'reason': str(exc)}
 
 
-def tables(sid, prior_folder, snapshot_path, snapshot_sha, output):
+def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='development'):
+    """Development: train = baseline + first 70% of residual, holdout = last 30%.
+
+    Final (the single validation read): train = baseline + all residual,
+    holdout = the validation window; game evidence ends before validation.
+    """
+    if phase not in TABLE_PHASES:
+        raise ValueError('unknown table phase')
     started = time.monotonic()
     prior = rv.frozen_prior(prior_folder, sid)
     manifest = exp.directory(sid) / 'manifest.json'
@@ -380,18 +394,31 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output):
     for c, rs in (('elite', e), ('control', o)):
         if len(rs) != prior['fit'][c]['decisions']:
             raise ValueError('residual cohort parity failure ' + c)
-    fit_split, test_split, split_info = stage.split(e, o)
-    training_end = time_utc(split_info['cutoff_inclusive'])
-    holdout = {r.source for c in test_split.values() for r, _, _ in c}
-    reviewed = {(r.source, k): r for r, _, k in e + o}
-    del e, o, fit_split, test_split
-    m, windows, files, cohort, cutoff = load_sources(sid, manifest, prior)
+    if phase == 'development':
+        fit_split, test_split, split_info = stage.split(e, o)
+        training_end = time_utc(split_info['cutoff_inclusive'])
+        holdout = {r.source for c in test_split.values() for r, _, _ in c}
+        reviewed = {(r.source, k): r for r, _, k in e + o}
+        del fit_split, test_split
+    else:
+        ve, vo, _, _, vprov, _, _, vwindows = refit.prepare(sid, manifest, prior, 'validation')
+        if vprov['phase'] != 'validation':
+            raise ValueError('validation preparation identity failure')
+        training_end = vwindows['validation'][0] - timedelta(microseconds=1)
+        holdout = {r.source for r, _, _ in ve + vo}
+        reviewed = {(r.source, k): r for r, _, k in e + o + ve + vo}
+        split_info = {'training': 'baseline + all residual', 'holdout': 'validation window',
+                      'game_evidence_end_exclusive': vwindows['validation'][0].isoformat(),
+                      'validation_decisions': {'elite': len(ve), 'control': len(vo)}}
+        del ve, vo
+    del e, o
+    m, windows, files, cohort, cutoff = load_sources(sid, manifest, prior, PHASES if phase == 'final' else PHASES[:2])
     max_pick = 11 if sid == 'powered-cube' else 10
     split = {d: ('holdout' if d in holdout else 'train') for d in cohort}
     residual_sources = {s for s, _ in reviewed}
     if holdout - residual_sources or not holdout:
         raise ValueError('holdout split identity failure')
-    # Residual drafts enter only if the reviewed preparation kept them.
+    # Residual and validation drafts enter only if the reviewed preparation kept them.
     cohort = {d: v for d, v in cohort.items() if v[0] == 'baseline' or d in residual_sources}
     strong_train = {d for d, v in cohort.items() if v[1] == 'strong' and split[d] == 'train'}
     pairs_by_draft, audit_all = read_examples(files['draft'], strong_train, False, 0, 0, 0)
@@ -416,7 +443,7 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output):
     builder = Builder(rules)
     audit = Counter()
     for d in sorted(served):
-        phase, coh, _ = cohort[d]
+        row_phase, coh, _ = cohort[d]
         sp = split[d]
         mi = fold_of[d] if (coh == 'strong' and sp == 'train') else FULL
         if coh == 'strong' and sp == 'train' and d not in fold_of:
@@ -430,7 +457,7 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output):
                 audit['invalid_prior_length'] += 1
                 continue
             rv_row = reviewed.get((d, pick))
-            if phase == 'residual':
+            if row_phase in ('residual', 'validation'):
                 if rv_row is None or tuple(rv_row.candidates) != tuple(ex.candidates):
                     raise ValueError('residual row parity failure')
                 total = sum(rv_row.support)
@@ -438,8 +465,8 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output):
             else:
                 v6_support = None
             ai = br.stable_fold(d, FOLDS) if sp == 'train' else FULL
-            builder.add(d, coh, sp, phase, pick, ex, models[mi], mi, v6_support, ai)
-            audit[f'{phase}_{coh}_{sp}'] += 1
+            builder.add(d, coh, sp, row_phase, pick, ex, models[mi], mi, v6_support, ai)
+            audit[f'{row_phase}_{coh}_{sp}'] += 1
     # One auxiliary model at a time (memory): fold k excludes fold k's drafts
     # from every count and expectation, exactly as build_fold_training does.
     models = [SimpleNamespace(fit_colours=m.fit_colours) for m in models]   # free count stores
@@ -453,7 +480,7 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output):
         raise ValueError('rows without an auxiliary model')
     del pack_one
     expected = sum(1 for k in reviewed)
-    got = sum(v for k, v in audit.items() if k.startswith('residual_'))
+    got = sum(v for k, v in audit.items() if k.startswith(('residual_', 'validation_')))
     if got != expected:
         raise ValueError(f'residual decision parity failure {got} != {expected}')
     strengths, strength_evidence = (None, {'status': 'not_applicable'}) if sid == 'powered-cube' else \
@@ -461,8 +488,8 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output):
     groups = {n: rarity.group_for(sid, n, metadata, snap['sets'][sid])[0] for n in builder.cards}
     output.mkdir(parents=True, exist_ok=True)
     arrays = builder.write(output / f'joint-tables-{sid}.npz', models, groups, strengths)
-    report = {'protocol': PROTOCOL, 'schema': TABLES_SCHEMA, 'set': sid, 'phase': 'development',
-              'validation_opened': False, 'release_allowed': False, 'code_sha256': sha256(SOURCE),
+    report = {'protocol': PROTOCOL, 'schema': TABLES_SCHEMA, 'set': sid, 'phase': phase,
+              'validation_opened': phase == 'final', 'release_allowed': False, 'code_sha256': sha256(SOURCE),
               'tables_sha256': sha256(output / f'joint-tables-{sid}.npz'),
               'provenance': {'sources': prov['sources'], 'windows': m['windows'], 'baseline_cutoff': cutoff,
                              'evidence_class': ((prior['provenance'].get('recovery') or {}).get('chronology') or {}).get(
@@ -522,11 +549,12 @@ def main():
     p.add_argument('--snapshot', type=Path)
     p.add_argument('--snapshot-sha256')
     p.add_argument('--output', type=Path)
+    p.add_argument('--phase', choices=TABLE_PHASES, default='development')
     a = p.parse_args()
     if a.self_test:
         self_test()
         return
-    tables(a.set, a.prior, a.snapshot, a.snapshot_sha256, a.output)
+    tables(a.set, a.prior, a.snapshot, a.snapshot_sha256, a.output, a.phase)
 
 
 if __name__ == '__main__':
