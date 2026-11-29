@@ -30,11 +30,14 @@ STRUCT_NAMES = (
     + [f'gold_count:b{b}' for b in range(3)]
     + [f'{t}:{pip}:b{b}' for t in TOP for pip in ('single', 'multi') for b in range(3)]
     + ['pair_context', 'colour_shift']
-    + [f'feature:{i}' for i in range(6)])
+    + [f'feature:{i}' for i in range(6)]
+    + [f'pair_raw:b{b}' for b in range(3)] + ['pair_x_evidence', 'logit_base'])
 N_STRUCT = len(STRUCT_NAMES)
-COLOUR_SLICE = slice(0, N_STRUCT - 8)            # cells, gold counts, top indicators
-PAIR, SHIFT = N_STRUCT - 8, N_STRUCT - 7
-FEATURES = slice(N_STRUCT - 6, N_STRUCT)
+COLOUR_SLICE = slice(0, STRUCT_NAMES.index('pair_context'))   # cells, gold counts, top indicators
+PAIR, SHIFT = STRUCT_NAMES.index('pair_context'), STRUCT_NAMES.index('colour_shift')
+FEATURES = slice(STRUCT_NAMES.index('feature:0'), STRUCT_NAMES.index('feature:5') + 1)
+PAIR_BANDS = slice(STRUCT_NAMES.index('pair_raw:b0'), STRUCT_NAMES.index('pair_raw:b2') + 1)
+PAIR_EVIDENCE, BASE = STRUCT_NAMES.index('pair_x_evidence'), STRUCT_NAMES.index('logit_base')
 MIN_PROB = 1e-12
 
 
@@ -62,6 +65,9 @@ class Config:
     shift: bool = True
     features: bool = True
     outcome: bool = True
+    pair_bands: bool = False         # raw pair context with a coefficient per pick band
+    pair_evidence: bool = False      # pair context x log(1 + evidence weight)
+    base: bool = False               # v6's marginal logit base tendency
 
 
 class Tables:
@@ -142,6 +148,13 @@ class Tables:
         X[:, PAIR] = z['cand_context'] * z['cand_context_weight']
         X[:, SHIFT] = z['cand_shift']
         X[:, FEATURES] = z['cand_features']
+        pick = np.repeat(self.pick, self.sizes)
+        cb = np.select([pick <= 3, pick <= 6], [0, 1], 2)
+        for b in range(3):
+            X[:, PAIR_BANDS.start + b] = np.where(cb == b, z['cand_context'], 0.)
+        if 'cand_pair_evidence_weight' in z:
+            X[:, PAIR_EVIDENCE] = z['cand_context'] * np.log1p(z['cand_pair_evidence_weight'])
+        X[:, BASE] = z['cand_logit_base']
         return X
 
 
@@ -174,6 +187,12 @@ class Design:
             S[:, SHIFT] = 0
         if not cfg.features:
             S[:, FEATURES] = 0
+        if not cfg.pair_bands:
+            S[:, PAIR_BANDS] = 0
+        if not cfg.pair_evidence:
+            S[:, PAIR_EVIDENCE] = 0
+        if not cfg.base:
+            S[:, BASE] = 0
         nz = np.nonzero(S)
         rows.append(nz[0]); cols.append(self.block['struct'].start + nz[1]); vals.append(S[nz])
         strong = np.repeat(t.strong, t.sizes)
@@ -181,6 +200,7 @@ class Design:
             idx = np.nonzero(strong)[0]
             rows.append(idx); cols.append(self.block['skill_card'].start + cand[idx]); vals.append(np.ones(len(idx)))
             sk = S.copy()
+            sk[:, PAIR_BANDS.start:] = 0
             sk[:, PAIR] = sk[:, SHIFT] = 0
             sk[:, FEATURES] = 0
             sk[~strong] = 0

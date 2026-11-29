@@ -95,3 +95,9 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
   - Deck observations behind colour inference are the training strong drafts' own games. Where game times exist, only games before the validation window are used.
   - Model C strength for development excludes the holdout drafts' games.
   - For the single validation read, the frozen J recipe is refit on the baseline window plus the full residual window, matching the retrofit's full-residual refit. Development uses the 70% split only.
+- **2026-11-29, pilot (KTK only; one small format, not a decision).** Holdout: 830 strong decisions.
+  - v6 as served: log loss 1.315, top-1 0.542. v6 at its holdout temperature: 1.187.
+  - J (S-all): 0.945. J-H: 0.938. Card-only conditional logit: 1.267 (tempered).
+  - Unfitted check: v6's own logit base plus 5 times its pair context reaches 1.011 (tempered) and top-1 0.613. Most of the gain comes from v6's pair context, which v6 scales by 0.75 * min(1, pool/8). The fitted coefficient is about 5.
+  - Added development candidates: pair context with a coefficient per pick band, pair context times log(1 + evidence weight), and v6's logit base as a learned term. KTK: pair bands about -0.01; the others are within noise.
+  - Every arm's holdout temperature exponent is about 1.12, consistent with attenuation from fold-built training features.
