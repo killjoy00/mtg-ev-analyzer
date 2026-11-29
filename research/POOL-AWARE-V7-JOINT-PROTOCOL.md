@@ -151,3 +151,8 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
     - J2 minus v6: -0.177 [-0.181, -0.174] Strict, -0.175 [-0.182, -0.169] Legacy, -0.314 [-0.338, -0.290] Cube.
     - J2 minus J1: -0.011 Strict, -0.013 Legacy, -0.033 Cube.
   - **Finalists** (rule above: each scope's best, plus anything within 0.002 of that scope's best, union): J2, J2-s1, J1-aux-as and J2-S. Round 3 also runs J1 and J1 without pair terms. J2 differs from J1 only in its pair terms, so J1 without pair terms is also J2's attribution baseline. All on tables v3, all exporting holdout probabilities.
+- **2026-11-29, owner decision: grading map B.** J's grade is `95 * ratio^(1/tau_g)`, with ratio = candidate probability / pack leader probability; the trophy pick still scores 100.
+  - tau_g is fitted once, on the frozen recipe's round-3 development holdout, so that the share of strong players' actual picks graded below 25 equals v6's under its production grade.
+  - There is one tau_g for the pooled regular formats and a separate one for Powered Cube.
+  - tau_g is frozen with the recipe, before the validation read.
+  - The severe-tail and profile-AUC acceptance checks use this map.
