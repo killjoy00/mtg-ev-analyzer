@@ -29,6 +29,8 @@ def load(folder):
             raise ValueError('validation must not be opened in development')
         z = np.load(path.parent / 'draft-losses.npz', allow_pickle=False)
         arms = sorted({k.split('__')[0] for k in z.files})
+        if r['set'] in formats:
+            raise ValueError('duplicate format ' + r['set'])
         formats[r['set']] = (r, {a: {p: z[f'{a}__{p}'] for p in ('ids', 'loss', 'n', 'hits')} for a in arms})
     return formats
 

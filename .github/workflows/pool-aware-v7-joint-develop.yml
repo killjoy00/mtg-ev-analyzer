@@ -25,6 +25,8 @@ env:
   OMP_NUM_THREADS: '1'
   TABLES_RUN_ID: '46274069381'
   CONFIGS: research/v7-joint-dev-round3.json
+  # Optional: another develop run whose per-format artifacts join the pooled aggregate.
+  EXTRA_DEVELOP_RUN: ''
 
 jobs:
   develop:
@@ -90,7 +92,15 @@ jobs:
         with:
           pattern: pool-aware-v7-joint-develop-*
           path: artifacts/develop
-      - run: python -u scripts/pool_aware_v7_joint_aggregate.py --input artifacts/develop --output artifacts/pooled/pooled.json
+      - name: Per-format results from another develop run
+        if: env.EXTRA_DEVELOP_RUN != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.EXTRA_DEVELOP_RUN }}
+          pattern: pool-aware-v7-joint-develop-*
+          path: artifacts/develop-extra
+      - run: python -u scripts/pool_aware_v7_joint_aggregate.py --input artifacts --output artifacts/pooled/pooled.json
       - run: cat artifacts/pooled/pooled.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
