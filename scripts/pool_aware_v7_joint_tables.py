@@ -324,7 +324,7 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output):
     for c, rs in (('elite', e), ('control', o)):
         if len(rs) != prior['fit'][c]['decisions']:
             raise ValueError('residual cohort parity failure ' + c)
-    fit_split, test_split = stage.split(e, o)
+    fit_split, test_split, split_info = stage.split(e, o)
     holdout = {r.source for c in test_split.values() for r, _, _ in c}
     reviewed = {(r.source, k): r for r, _, k in e + o}
     del e, o, fit_split, test_split
@@ -395,6 +395,7 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output):
                              'evidence_class': ((prior['provenance'].get('recovery') or {}).get('chronology') or {}).get(
                                  'classification', 'strict_game_time'),
                              'reviewed_prepare_sha256': prov['prepare_sha256']},
+              'residual_split': split_info,
               'folds': {'count': FOLDS, 'assignment': 'build_replays.stable_fold(draft_id, 5)',
                         'training_strong_drafts': len(strong_ids)},
               'rows': dict(audit), 'served_audit': dict(audit_served), 'all_pack_audit': dict(audit_all),
