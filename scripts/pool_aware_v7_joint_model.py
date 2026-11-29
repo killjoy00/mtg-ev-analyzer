@@ -77,6 +77,7 @@ class Config:
     pair_summary: bool = False       # strong-count pair max/min/positive/negative sums
     aux: bool = False                # all-drafter Pack One counts: base, context by band, evidence
     aux_summary: bool = False        # all-drafter pair max/min/positive/negative sums
+    export: bool = False             # write this arm's holdout probabilities
 
 
 class Tables:
@@ -390,7 +391,7 @@ def develop(tables_path, configs, output):
                                     'group_means': dict(zip(t.group_names, map(float, w[B['group']]))),
                                     'struct': struct}
         drafts[cfg.name] = per_draft(t, u, hold_strong)
-        if cfg.name in EXPORT:
+        if cfg.export or cfg.name in EXPORT:
             output.mkdir(parents=True, exist_ok=True)
             export_probabilities(t, u, output / f'holdout-probabilities-{cfg.name}.npz')
         print(json.dumps({'arm': cfg.name, **ev, 'converged': info['converged'], 'iterations': info['iterations']}),

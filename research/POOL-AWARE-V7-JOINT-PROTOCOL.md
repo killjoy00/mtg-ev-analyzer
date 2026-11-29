@@ -130,3 +130,7 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
   - **Failed by design:** recipe selection uses the holdout (the KTK pilot informed later features), so development intervals are conditional on the chosen recipe. The single validation read with a frozen recipe is the unconditional test.
   - **Not determinable:** the same player in training and holdout. The archives have no stable player key; the split is chronological by draft.
   - **Correction to earlier statements:** pair context is the largest component, not the majority of the gain. Removing all pair terms costs 0.068 Strict (41% of the gain), 0.068 Legacy (40%) and 0.138 Cube (49%). The earlier "most of the gain" (KTK pilot) and "about two thirds" (round-1 commit message) were wrong.
+- **2026-11-29, finalist rule (before round 2 results).** Round 2 (tables v2) supplies the shortlist; round 3 on tables v3 decides the frozen recipe.
+  - The shortlist is J1; the round-2 best in Strict and the round-2 best in Legacy (pooled tempered strong log loss); and every round-2 variant within 0.002 of its own scope's best, taking the union over scopes. J1 without pair terms is added for attribution.
+  - Each finalist exports its holdout probabilities.
+  - The J1 v2-to-v3 difference measures the combined effect of both chronology fixes. The colour-only effect is not separately identified.
