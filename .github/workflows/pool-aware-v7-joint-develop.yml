@@ -4,7 +4,7 @@ name: Pool-aware v7 joint - development fits (holdout only)
 # listed J configurations on each format's development training rows and
 # scores the 30% residual holdout. Tables come from a joint-tables run. The
 # validation window is never opened. No production access or writes.
-# Round 2: research/v7-joint-dev-round2.json on tables v2 (run 46253989697).
+# Round 3: research/v7-joint-dev-round3.json (finalists) on tables v3 (run 46274069381).
 
 on:
   push:
@@ -23,8 +23,8 @@ env:
   PYTHONPATH: scripts:.
   OPENBLAS_NUM_THREADS: '1'
   OMP_NUM_THREADS: '1'
-  TABLES_RUN_ID: '46253989697'
-  CONFIGS: research/v7-joint-dev-round2.json
+  TABLES_RUN_ID: '46274069381'
+  CONFIGS: research/v7-joint-dev-round3.json
 
 jobs:
   develop:
