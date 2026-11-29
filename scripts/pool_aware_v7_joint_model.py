@@ -1,0 +1,405 @@
+#!/usr/bin/env python3
+"""Issue #1863 `v7-joint-v1`: the joint conditional-choice model J.
+
+One softmax over the offered pack, u = card strength (main + pick-band
+deviation, prior mean = rarity-group mean + gamma * Model C strength) + colour
+cells + top-colour indicators + gold-count terms + pair context + deck-play
+colour shift + the six reviewed mana features. Penalised maximum likelihood
+(Gaussian priors on the total-likelihood scale), L-BFGS with analytic
+gradients over a sparse design. Development only: fits on training rows of
+the tables, scores the holdout rows. Never opens validation.
+"""
+import argparse
+from dataclasses import dataclass, asdict
+import json
+from pathlib import Path
+
+import numpy as np
+from scipy import sparse
+from scipy.optimize import minimize
+
+PROTOCOL = 'v7-joint-v1'
+CARD_BANDS = ((1, 3), (4, 6), (7, 11))          # by pick number
+POOL_BANDS = ((1, 3), (4, 6), (7, 10))          # by pool size
+MONO_BUCKETS = ((0, 0), (1, 1), (2, 2), (3, 3), (4, 5), (6, 99))
+CLASSES = ('mono', 'gold')
+TOP = ('includes_top', 'includes_second', 'outside_top_two')
+STRUCT_NAMES = (
+    [f'cell:{c}:b{b}:m{m}' for c in CLASSES for b in range(3) for m in range(len(MONO_BUCKETS))]
+    + [f'cell:unknown:b{b}' for b in range(3)] + [f'cell:colourless:b{b}' for b in range(3)]
+    + [f'gold_count:b{b}' for b in range(3)]
+    + [f'{t}:{pip}:b{b}' for t in TOP for pip in ('single', 'multi') for b in range(3)]
+    + ['pair_context', 'colour_shift']
+    + [f'feature:{i}' for i in range(6)])
+N_STRUCT = len(STRUCT_NAMES)
+COLOUR_SLICE = slice(0, N_STRUCT - 8)            # cells, gold counts, top indicators
+PAIR, SHIFT = N_STRUCT - 8, N_STRUCT - 7
+FEATURES = slice(N_STRUCT - 6, N_STRUCT)
+MIN_PROB = 1e-12
+
+
+def band(value, bands):
+    for i, (lo, hi) in enumerate(bands):
+        if lo <= value <= hi:
+            return i
+    raise ValueError('value outside bands')
+
+
+def popcount(x):
+    return bin(int(x)).count('1')
+
+
+@dataclass(frozen=True)
+class Config:
+    name: str
+    skill: str = 'S'                 # 'S' strong only, 'H' hierarchical strong+ordinary
+    tau_card: float = 1.0            # card main effect around its group prior mean
+    tau_band: float = 3.0            # pick-band deviation around the main effect
+    tau_skill: float = 3.0           # strong deviation (H only)
+    tau_struct: float = 1e-3         # structural terms around their prior mean
+    colour: bool = True
+    pair: bool = True
+    shift: bool = True
+    features: bool = True
+    outcome: bool = True
+
+
+class Tables:
+    """Loaded per-format tables plus derived per-candidate structure."""
+
+    def __init__(self, path):
+        z = np.load(path, allow_pickle=False)
+        self.z = {k: z[k] for k in z.files}
+        z = self.z
+        self.cards = z['cards']
+        self.C = len(self.cards)
+        self.offsets = z['cand_offsets']
+        self.R = len(self.offsets) - 1
+        self.starts = self.offsets[:-1]
+        self.sizes = np.diff(self.offsets)
+        self.row_of = np.repeat(np.arange(self.R), self.sizes)
+        self.chosen_index = self.starts + z['row_chosen']
+        self.y = np.zeros(self.offsets[-1])
+        self.y[self.chosen_index] = 1.
+        self.pick = z['row_pick']
+        self.strong = z['row_cohort'] == 0
+        self.train = z['row_split'] == 0
+        self.residual = z['row_phase'] == 1
+        groups = z['card_group']
+        self.group_names = sorted(set(groups.tolist()))
+        self.group = np.array([self.group_names.index(g) for g in groups])
+        s = z['card_strength']
+        self.has_strength = np.isfinite(s)
+        self.strength = np.where(self.has_strength, s, 0.)
+        self.struct = self._structure()
+
+    def _structure(self):
+        """Dense per-candidate structural design (N x N_STRUCT)."""
+        z = self.z
+        n = self.offsets[-1]
+        X = np.zeros((n, N_STRUCT), dtype=np.float32)
+        colours, pips = z['card_colours'], z['card_pips']
+        multi = (pips.max(axis=1) >= 2)
+        pool, poff = z['pool_card'], z['pool_offsets']
+        cand, model = z['cand_card'], z['row_model']
+        bits = np.array([1, 2, 4, 8, 16])
+        for r in range(self.R):
+            a, b = self.offsets[r], self.offsets[r + 1]
+            cards = cand[a:b]
+            col = colours[model[r], cards].astype(np.int64)
+            p = pool[poff[r]:poff[r + 1]]
+            if len(p):
+                pc = colours[model[r], p].astype(np.int64)
+                known = pc > 0
+                mono = known & np.array([popcount(x) == 1 for x in pc], dtype=bool)
+                gold = known & ~mono
+                mono_bits, gold_bits = pc[mono], pc[gold]
+                profile = np.array([((pc[known] & bit) > 0).sum() for bit in bits])
+                order = np.argsort(-profile, kind='stable')
+                top = bits[order[0]] if profile[order[0]] else 0
+                second = bits[order[1]] if profile[order[1]] else 0
+                pb = band(len(p), POOL_BANDS)
+                for i in range(b - a):
+                    c = col[i]
+                    row = X[a + i]
+                    if c < 0:
+                        row[2 * 3 * len(MONO_BUCKETS) + pb] = 1.
+                        continue
+                    if c == 0:
+                        row[2 * 3 * len(MONO_BUCKETS) + 3 + pb] = 1.
+                        continue
+                    k = 0 if popcount(c) == 1 else 1
+                    m = int(((mono_bits & c) > 0).sum())
+                    row[(k * 3 + pb) * len(MONO_BUCKETS) + band(m, MONO_BUCKETS)] = 1.
+                    row[2 * 3 * len(MONO_BUCKETS) + 6 + pb] = float(((gold_bits & c) > 0).sum())
+                    base = 2 * 3 * len(MONO_BUCKETS) + 9
+                    pip = int(multi[cards[i]])
+                    flags = (bool(c & top), bool(c & second),
+                             len(p) >= 3 and top and not (c & (top | second)))
+                    for t, on in enumerate(flags):
+                        if on:
+                            row[base + (t * 2 + pip) * 3 + pb] = 1.
+        X[:, PAIR] = z['cand_context'] * z['cand_context_weight']
+        X[:, SHIFT] = z['cand_shift']
+        X[:, FEATURES] = z['cand_features']
+        return X
+
+
+class Design:
+    """Sparse design for one configuration; parameters laid out in blocks."""
+
+    def __init__(self, t, cfg):
+        self.t, self.cfg = t, cfg
+        C, G = t.C, len(t.group_names)
+        self.block = {}
+        pos = 0
+        for name, size in (('card', C), ('band', 3 * C), ('struct', N_STRUCT), ('group', G), ('gamma', 1),
+                           ('skill_card', C if cfg.skill == 'H' else 0),
+                           ('skill_struct', N_STRUCT if cfg.skill == 'H' else 0)):
+            self.block[name] = slice(pos, pos + size)
+            pos += size
+        self.P = pos
+        cand = t.z['cand_card']
+        n = len(cand)
+        rows, cols, vals = [np.arange(n)], [cand], [np.ones(n)]
+        pick = np.repeat(t.pick, t.sizes)
+        bands = np.select([pick <= 3, pick <= 6], [0, 1], 2)
+        rows.append(np.arange(n)); cols.append(C + cand * 3 + bands); vals.append(np.ones(n))
+        S = t.struct.copy()
+        if not cfg.colour:
+            S[:, COLOUR_SLICE] = 0
+        if not cfg.pair:
+            S[:, PAIR] = 0
+        if not cfg.shift:
+            S[:, SHIFT] = 0
+        if not cfg.features:
+            S[:, FEATURES] = 0
+        nz = np.nonzero(S)
+        rows.append(nz[0]); cols.append(self.block['struct'].start + nz[1]); vals.append(S[nz])
+        strong = np.repeat(t.strong, t.sizes)
+        if cfg.skill == 'H':
+            idx = np.nonzero(strong)[0]
+            rows.append(idx); cols.append(self.block['skill_card'].start + cand[idx]); vals.append(np.ones(len(idx)))
+            sk = S.copy()
+            sk[:, PAIR] = sk[:, SHIFT] = 0
+            sk[:, FEATURES] = 0
+            sk[~strong] = 0
+            nz = np.nonzero(sk)
+            rows.append(nz[0]); cols.append(self.block['skill_struct'].start + nz[1]); vals.append(sk[nz])
+        self.X = sparse.csr_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))),
+                                   shape=(n, self.P))
+        self.XT = self.X.T.tocsr()
+        if cfg.skill == 'S':
+            self.fit_rows = t.train & t.strong
+        else:
+            self.fit_rows = t.train.copy()
+        self.mask = np.repeat(self.fit_rows, t.sizes).astype(float)
+        self.n_fit = int(self.fit_rows.sum())
+        self.prior_mean_struct = np.zeros(N_STRUCT)
+
+    def utilities(self, w):
+        return self.X @ w
+
+    def probabilities(self, u):
+        t = self.t
+        m = np.maximum.reduceat(u, t.starts)
+        e = np.exp(u - m[t.row_of])
+        s = np.add.reduceat(e, t.starts)
+        return e / s[t.row_of], m + np.log(s)
+
+    def objective(self, w):
+        t, cfg, B = self.t, self.cfg, self.block
+        u = self.utilities(w)
+        p, lse = self.probabilities(u)
+        row_loss = lse - u[t.chosen_index]
+        loss = float((row_loss * self.fit_rows).sum())
+        g = self.XT @ ((p - t.y) * self.mask)
+        # Card main effect around its group mean + gamma * outcome strength.
+        theta, mu, gamma = w[B['card']], w[B['group']], w[B['gamma']][0]
+        prior = mu[t.group] + (gamma * t.strength if cfg.outcome else 0.)
+        d = theta - prior
+        loss += .5 * cfg.tau_card * float(d @ d)
+        g[B['card']] += cfg.tau_card * d
+        g[B['group']] -= cfg.tau_card * np.bincount(t.group, weights=d, minlength=len(mu))
+        if cfg.outcome:
+            g[B['gamma']] -= cfg.tau_card * float(d @ t.strength)
+        weak = 1e-4
+        loss += .5 * weak * (float(mu @ mu) + gamma * gamma)
+        g[B['group']] += weak * mu
+        g[B['gamma']] += weak * gamma
+        for name, tau, mean in (('band', cfg.tau_band, 0.), ('struct', cfg.tau_struct, self.prior_mean_struct),
+                                ('skill_card', cfg.tau_skill, 0.), ('skill_struct', cfg.tau_skill, 0.)):
+            v = w[B[name]] - mean
+            if v.size:
+                loss += .5 * tau * float(v @ v)
+                g[B[name]] += tau * v
+        return loss / self.n_fit, g / self.n_fit
+
+    def fit(self, w0=None, maxiter=3000):
+        w0 = np.zeros(self.P) if w0 is None else w0
+        r = minimize(self.objective, w0, jac=True, method='L-BFGS-B',
+                     options={'maxiter': maxiter, 'maxcor': 30, 'gtol': 1e-7, 'ftol': 1e-13})
+        loss, g = self.objective(r.x)
+        return r.x, {'objective': loss, 'gradient_inf': float(np.abs(g).max()), 'iterations': int(r.nit),
+                     'converged': bool(r.success) or float(np.abs(g).max()) < 1e-5, 'message': str(r.message)}
+
+    def score_weights(self, w):
+        """Utilities as scored for a strong drafter (H: shared + strong deviation)."""
+        return self.utilities(w)
+
+
+def row_losses(t, logp_chosen, rows):
+    return -logp_chosen[rows]
+
+
+def log_prob_chosen(t, u, a=1.):
+    m = np.maximum.reduceat(a * u, t.starts)
+    s = np.add.reduceat(np.exp(a * u - m[t.row_of]), t.starts)
+    return a * u[t.chosen_index] - m - np.log(s)
+
+
+def top1(t, u, rows):
+    best = np.maximum.reduceat(u, t.starts)
+    return (u[t.chosen_index] >= best)[rows]
+
+
+def temperature(t, u, rows):
+    """Pooled exponent a on log-scores maximising holdout likelihood (fair comparison)."""
+    from scipy.optimize import minimize_scalar
+    r = minimize_scalar(lambda a: -log_prob_chosen(t, u, a)[rows].sum(), bounds=(.2, 5.), method='bounded',
+                        options={'xatol': 1e-5})
+    return float(r.x)
+
+
+def evaluate(t, u, rows, fitted_a=None):
+    lp = log_prob_chosen(t, u)
+    a = temperature(t, u, rows) if fitted_a is None else fitted_a
+    lpa = log_prob_chosen(t, u, a)
+    return {'decisions': int(rows.sum()), 'log_loss': float(-lp[rows].mean()),
+            'log_loss_tempered': float(-lpa[rows].mean()), 'temperature_exponent': a,
+            'top1': float(top1(t, u, rows).mean())}
+
+
+def per_draft(t, u, rows, a=1.):
+    lp = log_prob_chosen(t, u, a)
+    d = t.z['row_draft'][rows]
+    sums = np.bincount(d, weights=-lp[rows], minlength=len(t.z['drafts']))
+    counts = np.bincount(d, minlength=len(t.z['drafts']))
+    keep = counts > 0
+    return np.nonzero(keep)[0], sums[keep], counts[keep]
+
+
+def v6_utilities(t, column='cand_v6_reviewed'):
+    v = t.z[column]
+    return np.log(np.maximum(v, 1e-300))
+
+
+def develop(tables_path, configs, output):
+    t = Tables(tables_path)
+    hold_strong = (~t.train) & t.strong
+    if not t.residual[hold_strong].all():
+        raise ValueError('holdout must be residual rows')
+    result = {'protocol': PROTOCOL, 'tables': str(tables_path), 'validation_opened': False,
+              'rows': {'train_strong': int((t.train & t.strong).sum()), 'train_ordinary': int((t.train & ~t.strong).sum()),
+                       'holdout_strong': int(hold_strong.sum()), 'holdout_ordinary': int(((~t.train) & ~t.strong).sum())},
+              'cards': t.C, 'arms': {}}
+    u6 = v6_utilities(t)
+    result['arms']['v6'] = {'holdout_strong': evaluate(t, u6, hold_strong)}
+    ux = v6_utilities(t, 'cand_v6_xf')
+    result['arms']['v6_crossfit'] = {'holdout_strong': evaluate(t, ux, hold_strong)}
+    drafts = {}
+    ids, s, c = per_draft(t, u6, hold_strong, result['arms']['v6']['holdout_strong']['temperature_exponent'])
+    drafts['v6'] = (ids, s, c)
+    warm = {}
+    for cfg in configs:
+        d = Design(t, cfg)
+        w, info = d.fit(warm.get(d.P))
+        warm.setdefault(d.P, w)
+        u = d.score_weights(w)
+        ev = evaluate(t, u, hold_strong)
+        B = d.block
+        struct = dict(zip(STRUCT_NAMES, map(float, w[B['struct']])))
+        result['arms'][cfg.name] = {'config': asdict(cfg), 'fit': info, 'holdout_strong': ev,
+                                    'train_strong': evaluate(t, u, t.train & t.strong, 1.),
+                                    'gamma': float(w[B['gamma']][0]),
+                                    'group_means': dict(zip(t.group_names, map(float, w[B['group']]))),
+                                    'struct': struct}
+        drafts[cfg.name] = per_draft(t, u, hold_strong, ev['temperature_exponent'])
+        print(json.dumps({'arm': cfg.name, **ev, 'converged': info['converged'], 'iterations': info['iterations']}),
+              flush=True)
+    output.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(output / 'draft-losses.npz',
+                        **{f'{k}__{part}': v for k, vals in drafts.items() for part, v in zip(('ids', 'loss', 'n'), vals)})
+    (output / 'development.json').write_text(json.dumps(result, indent=2, sort_keys=True) + '\n')
+    return result
+
+
+def self_test():
+    rng = np.random.default_rng(7)
+    import tempfile
+    # Synthetic tables: 40 cards, true strengths, recover ordering via J-S.
+    C, R = 40, 3000
+    strength = rng.normal(size=C)
+    cand, offs, chosen, pick, cohort, split = [], [0], [], [], [], []
+    for r in range(R):
+        k = rng.integers(4, 10)
+        cs = rng.choice(C, size=k, replace=False)
+        u = strength[cs] * 1.5
+        p = np.exp(u - u.max()); p /= p.sum()
+        chosen.append(int(rng.choice(k, p=p)))
+        cand.extend(cs); offs.append(len(cand))
+        pick.append(int(rng.integers(1, 11))); cohort.append(0); split.append(int(r >= 2400))
+    n = len(cand)
+    arrays = {'cards': np.array([f'c{i}' for i in range(C)]), 'drafts': np.array([f'd{i}' for i in range(R)]),
+              'card_group': np.array(['common'] * C), 'card_strength': np.full(C, np.nan),
+              'card_status': np.array(['readable'] * C), 'card_pips': np.zeros((C, 5), dtype=np.int8),
+              'card_colours': np.full((6, C), -1, dtype=np.int8), 'cand_offsets': np.array(offs),
+              'pool_offsets': np.zeros(R + 1, dtype=np.int64), 'pool_card': np.zeros(0, dtype=np.int32),
+              'row_draft': np.arange(R), 'row_cohort': np.array(cohort), 'row_split': np.array(split),
+              'row_phase': np.ones(R, dtype=np.int32), 'row_pick': np.array(pick), 'row_chosen': np.array(chosen),
+              'row_model': np.full(R, 5), 'cand_card': np.array(cand), 'cand_logit_base': np.zeros(n),
+              'cand_shift': np.zeros(n), 'cand_context': np.zeros(n), 'cand_context_weight': np.zeros(n),
+              'cand_v6_xf': np.full(n, .1), 'cand_v6_reviewed': np.full(n, .1), 'cand_features': np.zeros((n, 6))}
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / 't.npz'
+        np.savez_compressed(path, **arrays)
+        t = Tables(path)
+        des = Design(t, Config('s', tau_card=.1, tau_band=10.))
+        # Gradient check.
+        w = rng.normal(size=des.P) * .1
+        f0, g0 = des.objective(w)
+        for j in rng.choice(des.P, 8, replace=False):
+            e = np.zeros(des.P); e[j] = 1e-6
+            num = (des.objective(w + e)[0] - des.objective(w - e)[0]) / 2e-6
+            assert abs(num - g0[j]) < 1e-6 * max(1, abs(num)), (j, num, g0[j])
+        w, info = des.fit()
+        assert info['converged'], info
+        est = w[des.block['card']]
+        corr = np.corrcoef(est, strength)[0, 1]
+        assert corr > .95, corr
+        hold = ~t.train
+        ev = evaluate(t, des.score_weights(w), hold)
+        uni = evaluate(t, np.zeros(n), hold)
+        assert ev['log_loss'] < uni['log_loss'] - .1 and .7 < ev['temperature_exponent'] < 1.4, (ev, uni)
+        dh = Design(t, Config('h', skill='H'))
+        f0, g0 = dh.objective(rng.normal(size=dh.P) * .1)
+    print(f'Joint model contracts passed: analytic gradient, strength recovery r={corr:.3f}, '
+          f'holdout temperature {ev["temperature_exponent"]:.2f}.')
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--self-test', action='store_true')
+    p.add_argument('--tables', type=Path)
+    p.add_argument('--configs', type=Path)
+    p.add_argument('--output', type=Path)
+    a = p.parse_args()
+    if a.self_test:
+        self_test()
+        return
+    configs = [Config(**c) for c in json.loads(a.configs.read_text())]
+    develop(a.tables, configs, a.output)
+
+
+if __name__ == '__main__':
+    main()

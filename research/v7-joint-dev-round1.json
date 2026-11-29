@@ -1,0 +1,45 @@
+[
+ {
+  "name": "S-all"
+ },
+ {
+  "name": "S-card0.3",
+  "tau_card": 0.3
+ },
+ {
+  "name": "S-card3",
+  "tau_card": 3.0
+ },
+ {
+  "name": "S-band1",
+  "tau_band": 1.0
+ },
+ {
+  "name": "S-band10",
+  "tau_band": 10.0
+ },
+ {
+  "name": "S-no-colour",
+  "colour": false
+ },
+ {
+  "name": "S-no-pair",
+  "pair": false
+ },
+ {
+  "name": "S-no-shift",
+  "shift": false
+ },
+ {
+  "name": "S-no-features",
+  "features": false
+ },
+ {
+  "name": "S-no-outcome",
+  "outcome": false
+ },
+ {
+  "name": "H-all",
+  "skill": "H"
+ }
+]
