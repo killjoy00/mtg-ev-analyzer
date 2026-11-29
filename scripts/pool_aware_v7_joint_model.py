@@ -340,6 +340,22 @@ def v6_utilities(t, column='cand_v6_reviewed'):
     return np.log(np.maximum(v, 1e-300))
 
 
+EXPORT = ('J1', 'J2')     # arms whose holdout probabilities are exported for downstream audits
+
+
+def export_probabilities(t, u, path):
+    """Per-candidate holdout probabilities (strong and ordinary rows) plus v6 for the same rows."""
+    rows = np.nonzero(~t.train)[0]
+    a, b = t.offsets[rows], t.offsets[rows + 1]
+    idx = np.concatenate([np.arange(x, y) for x, y in zip(a, b)])
+    p, _ = Design.probabilities(type('D', (), {'t': t})(), u)
+    v6 = t.z['cand_v6_reviewed']
+    np.savez_compressed(path, rows=rows, draft=t.z['drafts'][t.z['row_draft'][rows]], pick=t.pick[rows],
+                        cohort=t.z['row_cohort'][rows], chosen=t.z['row_chosen'][rows],
+                        cand_offsets=np.concatenate([[0], np.cumsum(b - a)]),
+                        card=t.cards[t.z['cand_card'][idx]], probability=p[idx], v6_probability=v6[idx])
+
+
 def develop(tables_path, configs, output):
     t = Tables(tables_path)
     hold_strong = (~t.train) & t.strong
@@ -374,6 +390,9 @@ def develop(tables_path, configs, output):
                                     'group_means': dict(zip(t.group_names, map(float, w[B['group']]))),
                                     'struct': struct}
         drafts[cfg.name] = per_draft(t, u, hold_strong)
+        if cfg.name in EXPORT:
+            output.mkdir(parents=True, exist_ok=True)
+            export_probabilities(t, u, output / f'holdout-probabilities-{cfg.name}.npz')
         print(json.dumps({'arm': cfg.name, **ev, 'converged': info['converged'], 'iterations': info['iterations']}),
               flush=True)
     output.mkdir(parents=True, exist_ok=True)
