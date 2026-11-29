@@ -21,6 +21,7 @@ import time
 from pathlib import Path
 import tempfile
 from datetime import timedelta
+from types import SimpleNamespace
 from unittest import mock
 
 import numpy as np
@@ -49,6 +50,7 @@ FOLDS = 5
 FULL = FOLDS            # model index for the all-training-strong model
 COLOUR_BITS = {c: 1 << i for i, c in enumerate('WUBRG')}
 COHORTS = ('strong', 'ordinary')
+AUX_COLUMNS = ('aux_logit_base', 'aux_context', 'aux_weight', 'aux_cards', 'aux_max', 'aux_min', 'aux_pos', 'aux_neg')
 SPLITS = ('train', 'holdout')
 PHASES = ('baseline', 'residual')
 
@@ -244,6 +246,17 @@ class Builder:
         self.pool = []
         self.cand_offsets, self.pool_offsets = [0], [0]
         self.drafts, self.draft_index = [], {}
+        self.pending = defaultdict(list)       # aux model index -> [(first candidate, example)]
+
+    def fill_aux(self, aux_index, aux):
+        """Auxiliary all-drafter columns for every row scored by one aux model."""
+        c = self.cand
+        for start, ex in self.pending.pop(aux_index, ()):
+            for i, n in enumerate(ex.candidates):
+                values = (br.logit(aux.base_tendency(n, ex.raw_pack_number, ex.raw_pick_number)),) + \
+                    (pair_summary(aux, n, ex.pool) if ex.pool else (0., 0., 0, 0., 0., 0., 0.))
+                for name, v in zip(AUX_COLUMNS, values):
+                    c[name][start + i] = v
 
     def card(self, name):
         if name not in self.index:
@@ -251,13 +264,11 @@ class Builder:
             self.cards.append(name)
         return self.index[name]
 
-    def add(self, draft, cohort, split, phase, pick, ex, model, model_index, v6_support, aux, aux_index):
+    def add(self, draft, cohort, split, phase, pick, ex, model, model_index, v6_support, aux_index):
         names = tuple(ex.candidates)
         if ex.historical_pick not in names or len(set(names)) != len(names):
             raise ValueError('misaligned pick row')
         comp = [components(model, n, ex.raw_pack_number, ex.raw_pick_number, ex.pool) for n in names]
-        auxc = [(br.logit(aux.base_tendency(n, ex.raw_pack_number, ex.raw_pick_number)),)
-                + (pair_summary(aux, n, ex.pool) if ex.pool else (0., 0., 0, 0., 0., 0., 0.)) for n in names]
         tendency = [c[4] for c in comp]
         total = sum(tendency)
         support = tuple(max(t / total, 1e-300) for t in tendency)
@@ -288,12 +299,12 @@ class Builder:
             c['pair_evidence_cards'].append(comp[i][6])
             for k, name in enumerate(('pair_max', 'pair_min', 'pair_pos', 'pair_neg')):
                 c[name].append(comp[i][7][k])
-            for k, name in enumerate(('aux_logit_base', 'aux_context', 'aux_weight', 'aux_cards', 'aux_max',
-                                      'aux_min', 'aux_pos', 'aux_neg')):
-                c[name].append(auxc[i][k])
+            for name in AUX_COLUMNS:
+                c[name].append(0.)
             c['v6_xf'].append(support[i])
             c['v6_reviewed'].append(v6_support[i] if v6_support else float('nan'))
             c['features'].append(features[i][:6])
+        self.pending[aux_index].append((self.cand_offsets[-1], ex))
         self.cand_offsets.append(len(c['card']))
         self.pool.extend(self.card(n) for n in pool)
         self.pool_offsets.append(len(self.pool))
@@ -395,13 +406,7 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output):
     pack_one, audit_served = read_examples(files['draft'], set(cohort), True, 1 - pack_min, 1 - pick_min, 99)
     # Auxiliary Pack One counts from every training drafter (strong and ordinary).
     aux_ids = sorted(d for d in pack_one if split[d] == 'train')
-    aux_pairs = [(d, x) for d in aux_ids for x in pack_one[d]]
-    aux_folds = br.build_fold_training(aux_pairs, set(aux_ids), FOLDS)
-    aux_folds.append(full_training(aux_pairs, aux_ids))
-    aux_models = [br.OutOfFoldModel(f.counts, br.CountStore.empty()) for f in aux_folds]
-    del aux_pairs, aux_folds
     served = {d: [x for x in xs if x.raw_pick_number + 1 - pick_min <= max_pick] for d, xs in pack_one.items()}
-    del pack_one
     rules = parser.index(metadata)
     builder = Builder(rules)
     audit = Counter()
@@ -428,8 +433,20 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output):
             else:
                 v6_support = None
             ai = br.stable_fold(d, FOLDS) if sp == 'train' else FULL
-            builder.add(d, coh, sp, phase, pick, ex, models[mi], mi, v6_support, aux_models[ai], ai)
+            builder.add(d, coh, sp, phase, pick, ex, models[mi], mi, v6_support, ai)
             audit[f'{phase}_{coh}_{sp}'] += 1
+    # One auxiliary model at a time (memory): fold k excludes fold k's drafts
+    # from every count and expectation, exactly as build_fold_training does.
+    models = [SimpleNamespace(fit_colours=m.fit_colours) for m in models]   # free count stores
+    aux_fold = {d: br.stable_fold(d, FOLDS) for d in aux_ids}
+    for k in list(range(FOLDS)) + [FULL]:
+        allowed = [d for d in aux_ids if k == FULL or aux_fold[d] != k]
+        built = full_training([(d, x) for d in allowed for x in pack_one[d]], allowed)
+        builder.fill_aux(k, br.OutOfFoldModel(built.counts, br.CountStore.empty()))
+        del built
+    if builder.pending:
+        raise ValueError('rows without an auxiliary model')
+    del pack_one
     expected = sum(1 for k in reviewed)
     got = sum(v for k, v in audit.items() if k.startswith('residual_'))
     if got != expected:

@@ -5,7 +5,8 @@ name: Pool-aware v7 joint - development training tables
 # window (70/30 chronological development split). The validation window is
 # never opened. No production access, writes, CI gate changes or regrades.
 # Tables v2: adds pair-lift summaries and all-drafter Pack One pair counts.
-# Tables v3: colour-inference games and Model C bounded by the training cutoff (audit fix).
+# Tables v3: colour-inference games and Model C bounded by the training cutoff (audit fix);
+# auxiliary all-drafter fold models built one at a time (MOM v2 runner ran out of memory).
 
 on:
   push:
