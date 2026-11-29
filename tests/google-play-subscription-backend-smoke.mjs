@@ -17,14 +17,14 @@ const past=new Date(Date.now()-3600000).toISOString();
 const first=randomUUID(),second=randomUUID(),unknown=randomUUID(),race=randomUUID();
 const fingerprint=googlePlayTokenFingerprint;
 const bind=auth=>refs.get(auth);
-const revision=async()=> (await query("SELECT nextval('pack1_google_play_observation_seq')::text AS revision")).rows[0].revision;
+const revision=async token=> (await query('SELECT apply_version::text AS revision FROM google_play_subscription_entitlements WHERE token_fingerprint=$1',[fingerprint(token)])).rows[0]?.revision??'0';
 
-async function apply(auth,token,{state='active',expiry=future,linked=null,rev,environment='Production',ack=true,start=started,binding=bind(auth)}={}) {
-  const id=rev||await revision();
+async function apply(auth,token,{state='active',expiry=future,linked=null,rev,environment='Production',ack=true,start=started,binding=bind(auth),confirmed=true}={}) {
+  const id=rev??await revision(token);
   const result=await query(`SELECT * FROM pack1_apply_google_play_subscription_state(
-    $1::uuid,$2,$3,$4,$5,$6,$7,$8::timestamptz,$9::timestamptz,$10::boolean,$11::boolean,$12::bigint,$13::timestamptz)`,
+    $1::uuid,$2,$3,$4,$5,$6,$7,$8::timestamptz,$9::timestamptz,$10::boolean,$11::boolean,$12::bigint,$13::timestamptz,$14::boolean)`,
     [auth,binding,fingerprint(token),encryptGooglePlayToken(token,tokenEncryption),linked?fingerprint(linked):null,
-      environment,state,start,expiry,state!=='canceled',ack,id,new Date().toISOString()]);
+      environment,state,start,expiry,state!=='canceled',ack,id,new Date().toISOString(),confirmed]);
   return result.rows[0].outcome;
 }
 async function active(auth,provider,token) {
@@ -72,10 +72,11 @@ try {
   assert.deepEqual(observed,{applied:true,outcome:'applied'});
   assert.equal(await active(account,'google-play',first),2);
 
-  const old=await revision();
+  const old=await revision(first);
   assert.equal(await apply(account,first,{state:'on_hold'}),'applied');
   assert.equal(await active(account,'google-play'),0);
-  assert.equal(await apply(account,first,{rev:old}),'stale');
+  assert.equal(await apply(account,first,{rev:old}),'conflict');
+  assert.equal(await apply(account,first,{state:'active',confirmed:false}),'confirmation_required');
   assert.equal(await active(account,'google-play'),0);
   assert.equal(await apply(account,first,{state:'grace_period'}),'applied');
   assert.equal(await active(account,'google-play'),2);
@@ -99,10 +100,16 @@ try {
   assert.equal(await active(account,'google-play',replacement),2);
   assert.equal(await apply(account,first),'superseded');
   assert.equal(await apply(account,replacement,{linked:first,state:'expired',expiry:past}),'applied');
+  assert.equal(await apply(account,replacement,{linked:first,state:'active'}),'terminal');
   assert.equal(await active(account,'google-play'),0);
   for(const provider of ['apple-app-store','manual','patreon'])assert.equal(await active(account,provider),1);
 
-  const outcomes=await Promise.all([apply(account,race),apply(other,race)]);
+  const sameAccountToken=randomUUID();
+  const same=await Promise.all([apply(account,sameAccountToken,{rev:'0'}),apply(account,sameAccountToken,{rev:'0'})]);
+  assert.deepEqual(same.sort(),['applied','conflict']);
+  assert.equal(await active(account,'google-play',sameAccountToken),2);
+  assert.equal(await apply(account,sameAccountToken,{state:'expired',expiry:past}),'applied');
+  const outcomes=await Promise.all([apply(account,race,{rev:'0'}),apply(other,race,{rev:'0'})]);
   assert.deepEqual(outcomes.sort(),['account_mismatch','applied']);
   assert.equal(await active(account,'google-play',race)+await active(other,'google-play',race),2);
 

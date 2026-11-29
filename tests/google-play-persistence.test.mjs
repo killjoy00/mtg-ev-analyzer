@@ -50,24 +50,58 @@ test('encrypted token uses randomized authenticated encryption and key id; finge
   assert.throws(()=>encryptGooglePlayToken(purchaseToken,{keyId:'wrong',key:Buffer.alloc(31)}),{code:'PLAY_TOKEN_KEY'});
 });
 
-test('allocate observation revision before read; persist only verified normalized data and encrypted token',async()=>{
-  const actions=[];
-  const client={getSubscription:async()=>{actions.push('provider');return {purchase:fixture(),observedAt:new Date().toISOString()};}};
+test('version snapshot precedes fresh reads; first grant requires agreement',async()=>{
+  const actions=[],purchase=fixture();
+  const client={getSubscription:async()=>{actions.push('provider');return {purchase,observedAt:new Date().toISOString()};}};
   const query=async(sql,params)=>{
     if(sql.includes('SELECT ref FROM')){actions.push('reference');return {rows:[{ref:binding}]};}
-    if(sql.includes('nextval')){actions.push('revision');return {rows:[{revision:'9007199254740993'}]};}
+    if(sql.includes('SELECT apply_version')){actions.push('version');return {rows:[]};}
     actions.push('apply');
     assert.ok(sql.includes('pack1_apply_google_play_subscription_state'));
     assert.equal(params[0],authUserId);
     assert.equal(params[1],binding);
     assert.equal(params[2],fingerprint);
     assert.equal(decryptGooglePlayToken(params[3],fingerprint,keyForId),purchaseToken);
-    assert.equal(params[11],'9007199254740993');
+    assert.equal(params[11],'0');
+    assert.equal(params[13],true);
     assert.ok(!JSON.stringify(params).includes(purchaseToken));
     return {rows:[{applied:'t',outcome:'applied'}]};
   };
   assert.deepEqual(await observeAndApplyGooglePlaySubscription({...args,client,query}),{applied:true,outcome:'applied'});
-  assert.deepEqual(actions,['reference','revision','provider','apply']);
+  assert.deepEqual(actions,['reference','version','provider','provider','apply']);
+});
+
+test('CAS conflicts re-read provider state in both access-transition directions',async()=>{
+  const active=fixture();
+  const hold={...active,subscriptionState:'SUBSCRIPTION_STATE_ON_HOLD'};
+  const expiry=active.lineItems[0].expiryTime,start=active.startTime;
+  for(const [initial,changed,initialStatus,changedStatus] of [[active,hold,'active','on_hold'],[hold,active,'on_hold','active']]){
+    const actions=[],reads=[initial,changed,changed];
+    let writes=0;
+    const query=async(sql,params)=>{
+      if(sql.includes('SELECT ref FROM'))return {rows:[{ref:binding}]};
+      if(sql.includes('SELECT apply_version'))return {rows:[{version:writes?'2':'1',status:initialStatus,starts_at:start,expires_at:expiry}]};
+      actions.push([params[11],params[6],params[13]]);
+      return {rows:[++writes===1?{applied:'f',outcome:'conflict'}:{applied:'t',outcome:'applied'}]};
+    };
+    const client={getSubscription:async()=>({purchase:reads.shift(),observedAt:new Date().toISOString()})};
+    assert.deepEqual(await observeAndApplyGooglePlaySubscription({...args,query,client}),{applied:true,outcome:'applied'});
+    assert.deepEqual(actions,[['1',initialStatus,false],['2',changedStatus,true]]);
+    assert.equal(reads.length,0);
+  }
+});
+
+test('discordant provider reads never grant or revoke; retries exhaust visibly',async()=>{
+  const active=fixture(),hold={...active,subscriptionState:'SUBSCRIPTION_STATE_ON_HOLD'};
+  let reads=0;
+  const client={getSubscription:async()=>({purchase:reads++%2===0?active:hold,observedAt:new Date().toISOString()})};
+  const query=async sql=>{
+    if(sql.includes('SELECT ref FROM'))return {rows:[{ref:binding}]};
+    if(sql.includes('SELECT apply_version'))return {rows:[]};
+    assert.fail('Unconfirmed observation reached apply');
+  };
+  assert.deepEqual(await observeAndApplyGooglePlaySubscription({...args,query,client}),{applied:false,outcome:'reconcile_required',retryable:true});
+  assert.equal(reads,6);
 });
 
 test('identity failure and test purchases never reach entitlement application',async()=>{
@@ -75,22 +109,20 @@ test('identity failure and test purchases never reach entitlement application',a
     const purchase=fixture();mutate(purchase);
     let count=0;
     await assert.rejects(observeAndApplyGooglePlaySubscription({...args,client:provider(purchase),
-      query:async(sql)=>{count++;return {rows:[sql.includes('SELECT ref FROM')?{ref:binding}:{revision:'1'}]};}}));
+      query:async(sql)=>{count++;return {rows:sql.includes('SELECT ref FROM')?[{ref:binding}]:[]};}}));
     assert.equal(count,2);
   }
 });
 
-test('rejected observations are not reported as applied and DB error details are redacted',async()=>{
-  let count=0;
+test('terminal observations are not reported as applied and DB error details are redacted',async()=>{
   const query=async(sql)=>{
     if(sql.includes('SELECT ref FROM'))return {rows:[{ref:binding}]};
-    if(count++===0)return {rows:[{revision:'1'}]};
-    return {rows:[{applied:'f',outcome:'stale'}]};
+    if(sql.includes('SELECT apply_version'))return {rows:[]};
+    return {rows:[{applied:'f',outcome:'terminal'}]};
   };
-  assert.deepEqual(await observeAndApplyGooglePlaySubscription({...args,client:provider(),query}),{applied:false,outcome:'stale'});
-  count=0;
+  assert.deepEqual(await observeAndApplyGooglePlaySubscription({...args,client:provider(),query}),{applied:false,outcome:'terminal'});
   await assert.rejects(observeAndApplyGooglePlaySubscription({...args,client:provider(),
-    query:async(sql)=>{if(sql.includes('SELECT ref FROM'))return {rows:[{ref:binding}]};if(count++===0)return {rows:[{revision:'1'}]};throw Error('synthetic confidential details');}}),
+    query:async(sql)=>{if(sql.includes('SELECT ref FROM'))return {rows:[{ref:binding}]};if(sql.includes('SELECT apply_version'))return {rows:[]};throw Error('synthetic confidential details');}}),
     e=>e.code==='PLAY_DB_APPLY'&&!e.message.includes('confidential'));
 });
 

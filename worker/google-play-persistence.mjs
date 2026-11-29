@@ -60,12 +60,30 @@ export async function issueGooglePlayAccountRef(query,authUserId) {
   return row.ref;
 }
 
-const OUTCOMES=new Set(['applied','test_not_enabled','invalid','account_unavailable','account_mismatch','superseded','stale','chain_mismatch','linked_unresolved','clock_skew']);
+const OUTCOMES=new Set(['applied','test_not_enabled','invalid','account_unavailable','account_mismatch','superseded','conflict','confirmation_required','terminal','chain_mismatch','linked_unresolved','clock_skew']);
+
+function canonicalTime(value) {
+  if(value===null||value===undefined)return null;
+  const ms=Date.parse(value);
+  if(!Number.isFinite(ms))throw failure('PLAY_DB_RESPONSE');
+  return new Date(ms).toISOString();
+}
+function accessChanged(previous,state) {
+  return !previous||previous.status!==state.state
+    ||canonicalTime(previous.starts_at)!==state.startAt
+    ||canonicalTime(previous.expires_at)!==state.expiresAt;
+}
+function sameAccessObservation(a,b) {
+  return a.state===b.state&&a.startAt===b.startAt&&a.expiresAt===b.expiresAt
+    &&a.accountBinding===b.accountBinding&&a.linkedTokenFingerprint===b.linkedTokenFingerprint
+    &&a.environment===b.environment&&a.productId===b.productId&&a.basePlanId===b.basePlanId;
+}
 
 // Only authenticated server callers may invoke this helper. No ingress is wired.
-// Allocate a database-issued revision before the fresh provider request. Never
-// use a client revision or notification delivery timestamp as state authority.
-// The SQL atomically verifies ownership and projects only google-play grants.
+// Compare-and-set uses a per-token DB version, not an assumed Google event order.
+// On every CAS conflict read a fresh database snapshot AND fresh provider state.
+// Confirm access-affecting changes using two sequential authoritative reads.
+// Two agreeing reads mitigate ambiguity, not a documented Google consistency guarantee.
 // Acknowledgement remains a later durable retry operation, never a client action.
 export async function observeAndApplyGooglePlaySubscription({
   query,client,authUserId,purchaseToken,tokenEncryption,
@@ -78,25 +96,42 @@ export async function observeAndApplyGooglePlaySubscription({
   // Verification never creates or changes account references.
   if(!validGooglePlayAccountRef(expectedAccountBinding))throw failure('PLAY_ACCOUNT_UNAVAILABLE');
   const encryptedToken=encryptGooglePlayToken(purchaseToken,tokenEncryption);
-  let revision;
-  try {
-    revision=(await query("SELECT nextval('pack1_google_play_observation_seq')::text AS revision")).rows[0]?.revision;
-  } catch {throw failure('PLAY_DB_OBSERVATION');}
-  if(typeof revision!=='string'||!(/^[1-9][0-9]{0,18}$/).test(revision))throw failure('PLAY_DB_OBSERVATION');
-  const {purchase,observedAt}=await client.getSubscription(purchaseToken);
-  const state=normalizeGooglePlaySubscription(purchase,{purchaseToken,expectedAccountBinding,observedAt});
-  let row;
-  try {
-    row=(await query(`SELECT * FROM pack1_apply_google_play_subscription_state(
-      $1::uuid,$2,$3,$4,$5,$6,$7,$8::timestamptz,$9::timestamptz,$10::boolean,$11::boolean,$12::bigint,$13::timestamptz)`,[
-      authUserId.toLowerCase(),state.accountBinding,state.tokenFingerprint,encryptedToken,state.linkedTokenFingerprint,
-      state.environment,state.state,state.startAt,state.expiresAt,state.autoRenewEnabled,state.acknowledged,revision,state.observedAt,
-    ])).rows[0];
-  } catch {throw failure('PLAY_DB_APPLY');}
-  if(!row||!OUTCOMES.has(row.outcome)||!['t','f',true,false].includes(row.applied)
-    ||((row.applied==='t'||row.applied===true)!==(row.outcome==='applied')))throw failure('PLAY_DB_RESPONSE');
-  // No tokens, fingerprints, provider payloads, binding IDs, or encrypted
-  // envelopes in this result. A caller must read actual account capability
-  // authority rather than interpreting a stale/rejected write as success.
-  return {applied:row.outcome==='applied',outcome:row.outcome};
+  const fingerprint=googlePlayTokenFingerprint(purchaseToken);
+  const read=async()=>{
+    const {purchase,observedAt}=await client.getSubscription(purchaseToken);
+    return normalizeGooglePlaySubscription(purchase,{purchaseToken,expectedAccountBinding,observedAt});
+  };
+  for(let attempt=0;attempt<3;attempt++){
+    let previous;
+    try {
+      previous=(await query(`SELECT apply_version::text AS version,status,starts_at,expires_at
+        FROM google_play_subscription_entitlements WHERE token_fingerprint=$1 AND auth_user_id=$2::uuid`,
+      [fingerprint,authUserId])).rows[0];
+    } catch {throw failure('PLAY_DB_OBSERVATION');}
+    const version=previous?.version??'0';
+    if(typeof version!=='string'||!(/^(0|[1-9][0-9]{0,18})$/).test(version))throw failure('PLAY_DB_OBSERVATION');
+    let state=await read();
+    const confirmed=accessChanged(previous,state);
+    if(confirmed){
+      const again=await read();
+      if(!sameAccessObservation(state,again))continue;
+      state=again;
+    }
+    let row;
+    try {
+      row=(await query(`SELECT * FROM pack1_apply_google_play_subscription_state(
+        $1::uuid,$2,$3,$4,$5,$6,$7,$8::timestamptz,$9::timestamptz,$10::boolean,$11::boolean,$12::bigint,$13::timestamptz,$14::boolean)`,[
+        authUserId.toLowerCase(),state.accountBinding,state.tokenFingerprint,encryptedToken,state.linkedTokenFingerprint,
+        state.environment,state.state,state.startAt,state.expiresAt,state.autoRenewEnabled,state.acknowledged,version,state.observedAt,confirmed,
+      ])).rows[0];
+    } catch {throw failure('PLAY_DB_APPLY');}
+    if(!row||!OUTCOMES.has(row.outcome)||!['t','f',true,false].includes(row.applied)
+      ||((row.applied==='t'||row.applied===true)!==(row.outcome==='applied')))throw failure('PLAY_DB_RESPONSE');
+    if(row.outcome==='conflict'||row.outcome==='confirmation_required')continue;
+    // No tokens or provider payloads leave the persistence boundary.
+    return {applied:row.outcome==='applied',outcome:row.outcome};
+  }
+  // TODO before enabling ingress: persist the unresolved verification in a
+  // deletion-aware durable reconciliation queue and surface a retryable status.
+  return {applied:false,outcome:'reconcile_required',retryable:true};
 }

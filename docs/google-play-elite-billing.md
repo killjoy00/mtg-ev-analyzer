@@ -11,7 +11,7 @@ Account deletion adds cleanup of Google billing records after the schema migrati
 
 The review of 63dafed identified blocking reference-format, observation-ordering, lifecycle, and deletion issues. PR #1895 is draft and must not merge until migration 0086 is re-reviewed and exact-head checks pass. No live ingress exists.
 
-The first remediation replaces the HMAC reference with a stable random 36-character reference stored before checkout, validates its ownership in SQL, and permits bounded five-minute provider clock skew (larger offsets are retryable). The format still needs a real Play license-test round trip. No account reference is a bearer credential. Out-of-app recovery, retired-reference tombstones, compare-and-set ordering, confirmation reads, and refund reconciliation remain release blockers.
+The first remediation replaces the HMAC reference with a stable random 36-character reference stored before checkout, validates its ownership in SQL, and permits bounded five-minute provider clock skew (larger offsets are retryable). The format still needs a real Play license-test round trip. No account reference is a bearer credential. The second remediation replaces request-start ordering with per-token compare-and-set, confirmation reads for access changes, bounded fresh retries, and terminal expired/superseded tokens. Google provides no documented monotonic event version or consistency guarantee: two matching reads reduce uncertainty but cannot prove freshness. Durable retry persistence and processing, out-of-app recovery, retired-reference tombstones, refund reconciliation and unexpected authenticated product/state handling remain release blockers.
 
 Compatibility targets include iOS 1.6 (owner-confirmed live); verify the released source and Android availability separately. Freeze the semantics of existing membership fields and use additive Google-specific fields.
 
@@ -23,8 +23,7 @@ Compatibility targets include iOS 1.6 (owner-confirmed live); verify the release
   with app-scoped credentials; never accept client-provided state, price or expiry.
 - Obtain a stable random, stored versioned account reference (pa01 + 32 lowercase hex characters) from the authenticated
   Pack One backend before checkout. Verify it against Google's returned identifier.
-  Never use email or a client-selected account binding. Plan key rotation before
-  provisioning; do not silently change bindings for existing subscriptions.
+  Never use email or a client-selected reference. Preserve the issued reference across token-encryption key rotation.
 - The pure validator returns a minimal normalized observation and token fingerprints.
   Active, grace-period and canceled-with-time-remaining purchases are eligible.
   Pending, paused, held, expired and canceled-pending purchases are not. Invalid
@@ -43,9 +42,7 @@ Compatibility targets include iOS 1.6 (owner-confirmed live); verify the release
 
 - `0086_google_play_subscriptions.sql` is additive and registered in the existing
   migration plans. It does not execute on production from this PR.
-- Each verified observation uses a database-issued sequence before the provider
-  read; later-started observations win. This is not a provider event version;
-  review overlapping API reads and eventual consistency before runtime ingress.
+- Read the token's current database apply version before fetching Google. CAS rejects competing commits; on conflict re-read the database and Google. Confirm access-changing observations with two sequential agreeing reads. Sequence values are audit ordinals assigned at apply time, not state ordering. A confirmed expired or superseded token cannot regain access. Retry exhaustion is explicitly retryable but not yet durably queued.
 - The SQL locks the account using the existing deletion guard, then acquires
   sorted token advisory locks, including a linked predecessor if present. It
   atomically writes subscription state and only the Google Play provider grants.
@@ -68,7 +65,7 @@ Compatibility targets include iOS 1.6 (owner-confirmed live); verify the release
    offline tests. No runtime ingress or entitlement writes yet.
 2. **Persistence (implemented; CI pending) and runtime (remaining):** additive
    numbered migration, token/linked-chain ownership locks, provider-specific grant
-   projection, deletion guard, encrypted token storage, observation sequence, and
+   projection, deletion guard, encrypted token storage, compare-and-set and confirmation, and
    acknowledgement-state index are implemented. Add a durable acknowledgement
    processor and safe linked-predecessor recovery. Implement exact status/verify
    routes with paired player/account authentication and explicit feature gates.

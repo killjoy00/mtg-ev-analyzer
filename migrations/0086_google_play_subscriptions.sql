@@ -39,7 +39,10 @@ CREATE TABLE IF NOT EXISTS google_play_subscription_entitlements (
   expires_at timestamptz,
   auto_renew_enabled boolean NOT NULL,
   acknowledged boolean NOT NULL,
+  apply_version bigint NOT NULL CHECK(apply_version>0),
   last_observation_id bigint NOT NULL CHECK(last_observation_id>0),
+  confirmed_at timestamptz NOT NULL,
+  terminal_at timestamptz,
   observed_at timestamptz NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
@@ -53,8 +56,9 @@ CREATE INDEX IF NOT EXISTS google_play_subscription_ack_idx
   ON google_play_subscription_entitlements(updated_at)
   WHERE NOT acknowledged AND superseded_by IS NULL AND status IN ('active','grace_period','canceled');
 
--- Allocate observation IDs before starting the provider read, not from client
--- input or wall-clock ordering across worker instances. A retry re-reads Google.
+-- The expected version is a per-token compare-and-set precondition, not a
+-- provider event ordinal. Conflicting reads must fetch fresh provider state.
+-- The audit sequence is allocated only after successful CAS and confirmation.
 -- Lock the account (shared with deletion), then both token keys in a stable order.
 -- The token locks serialize FIRST claims even when no row exists yet.
 CREATE OR REPLACE FUNCTION pack1_apply_google_play_subscription_state(
@@ -62,7 +66,7 @@ CREATE OR REPLACE FUNCTION pack1_apply_google_play_subscription_state(
   p_encrypted_token text,p_linked_token_fingerprint text,p_environment text,
   p_status text,p_starts_at timestamptz,p_expires_at timestamptz,
   p_auto_renew_enabled boolean,p_acknowledged boolean,
-  p_observation_id bigint,p_observed_at timestamptz)
+  p_expected_version bigint,p_observed_at timestamptz,p_confirmed boolean)
 RETURNS TABLE(applied boolean,outcome text)
 LANGUAGE plpgsql VOLATILE AS $pack1$
 DECLARE
@@ -72,6 +76,7 @@ DECLARE
   completed_purchase boolean;
   lock_key text;
   current_time_at_apply timestamptz;
+  observation_id bigint;
 BEGIN
   -- License-test grants need a separate, explicitly reviewed isolation policy.
   IF p_environment IS DISTINCT FROM 'Production' THEN
@@ -82,7 +87,7 @@ BEGIN
     OR p_encrypted_token IS NULL OR length(p_encrypted_token) NOT BETWEEN 32 AND 8192
     OR (p_linked_token_fingerprint IS NOT NULL AND
       (p_linked_token_fingerprint !~ '^[0-9a-f]{64}$' OR p_linked_token_fingerprint=p_token_fingerprint))
-    OR p_observation_id IS NULL OR p_observation_id<=0 OR p_observed_at IS NULL
+    OR p_expected_version IS NULL OR p_expected_version<0 OR p_observed_at IS NULL OR p_confirmed IS NULL
     OR p_auto_renew_enabled IS NULL OR p_acknowledged IS NULL OR p_status IS NULL
     OR p_status NOT IN ('pending','active','paused','grace_period','on_hold','canceled','expired','pending_canceled')
     OR (p_status IN ('active','grace_period','canceled') AND (p_starts_at IS NULL OR p_expires_at IS NULL)) THEN
@@ -113,12 +118,22 @@ BEGIN
     IF existing.superseded_by IS NOT NULL THEN
       RETURN QUERY SELECT false,'superseded'::text; RETURN;
     END IF;
-    IF existing.last_observation_id>=p_observation_id THEN
-      RETURN QUERY SELECT false,'stale'::text; RETURN;
+    IF existing.apply_version<>p_expected_version THEN
+      RETURN QUERY SELECT false,'conflict'::text; RETURN;
+    END IF;
+    IF existing.status='expired' AND p_status<>'expired' THEN
+      RETURN QUERY SELECT false,'terminal'::text; RETURN;
     END IF;
     IF existing.linked_token_fingerprint IS DISTINCT FROM p_linked_token_fingerprint THEN
       RETURN QUERY SELECT false,'chain_mismatch'::text; RETURN;
     END IF;
+  ELSIF p_expected_version<>0 THEN
+    RETURN QUERY SELECT false,'conflict'::text; RETURN;
+  END IF;
+
+  IF NOT p_confirmed AND (existing.token_fingerprint IS NULL OR existing.status IS DISTINCT FROM p_status
+    OR existing.starts_at IS DISTINCT FROM p_starts_at OR existing.expires_at IS DISTINCT FROM p_expires_at) THEN
+    RETURN QUERY SELECT false,'confirmation_required'::text; RETURN;
   END IF;
 
   IF p_linked_token_fingerprint IS NOT NULL THEN
@@ -142,22 +157,28 @@ BEGIN
   END IF;
   grant_active=p_status IN ('active','grace_period','canceled') AND p_expires_at IS NOT NULL AND p_expires_at>current_time_at_apply;
   completed_purchase=p_status NOT IN ('pending','pending_canceled') AND p_starts_at IS NOT NULL;
+  observation_id=nextval('pack1_google_play_observation_seq');
 
   INSERT INTO google_play_subscription_entitlements(token_fingerprint,auth_user_id,account_binding,
     encrypted_token,linked_token_fingerprint,environment,status,starts_at,expires_at,auto_renew_enabled,
-    acknowledged,last_observation_id,observed_at,updated_at)
+    acknowledged,apply_version,last_observation_id,confirmed_at,terminal_at,observed_at,updated_at)
   VALUES(p_token_fingerprint,p_auth_user_id,p_account_binding,p_encrypted_token,p_linked_token_fingerprint,
     p_environment,p_status,p_starts_at,p_expires_at,p_auto_renew_enabled,p_acknowledged,
-    p_observation_id,p_observed_at,current_time_at_apply)
+    p_expected_version+1,observation_id,current_time_at_apply,
+    CASE WHEN p_status='expired' THEN current_time_at_apply END,p_observed_at,current_time_at_apply)
   ON CONFLICT(token_fingerprint) DO UPDATE SET encrypted_token=excluded.encrypted_token,
     status=excluded.status,starts_at=excluded.starts_at,expires_at=excluded.expires_at,
     auto_renew_enabled=excluded.auto_renew_enabled,
     acknowledged=google_play_subscription_entitlements.acknowledged OR excluded.acknowledged,
-    last_observation_id=excluded.last_observation_id,observed_at=excluded.observed_at,updated_at=excluded.updated_at;
+    apply_version=excluded.apply_version,last_observation_id=excluded.last_observation_id,
+    confirmed_at=CASE WHEN p_confirmed THEN excluded.confirmed_at ELSE google_play_subscription_entitlements.confirmed_at END,
+    terminal_at=COALESCE(google_play_subscription_entitlements.terminal_at,excluded.terminal_at),
+    observed_at=excluded.observed_at,updated_at=excluded.updated_at;
 
   IF p_linked_token_fingerprint IS NOT NULL AND completed_purchase THEN
-    UPDATE google_play_subscription_entitlements SET superseded_by=p_token_fingerprint,updated_at=current_time_at_apply
-      WHERE token_fingerprint=p_linked_token_fingerprint;
+    UPDATE google_play_subscription_entitlements SET superseded_by=p_token_fingerprint,
+      apply_version=apply_version+1,terminal_at=COALESCE(terminal_at,current_time_at_apply),updated_at=current_time_at_apply
+      WHERE token_fingerprint=p_linked_token_fingerprint AND superseded_by IS NULL;
     UPDATE entitlement_grants SET revoked_at=COALESCE(revoked_at,current_time_at_apply)
       WHERE auth_user_id=p_auth_user_id AND provider='google-play'
         AND provider_reference=p_linked_token_fingerprint AND revoked_at IS NULL;
