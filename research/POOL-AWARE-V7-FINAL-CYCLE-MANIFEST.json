@@ -23,7 +23,7 @@
     {
       "order": 1,
       "task": "second_color",
-      "status": "trigger_decided_per_change_residual_gate_pending",
+      "status": "decided_exclude_both_per_owner_residual_gate",
       "run_id": 46161286451,
       "head_sha": "beac767b641b9b40ae4af0560e97d394a1d48514",
       "artifact": "v7-second-color-holdout-combined",
@@ -32,7 +32,10 @@
         "A": "both k2/single-X and k3plus/single-X lower 95% O/E bounds > 1.10",
         "B": "k1_other_multicolor/single-X upper 95% O/E bound < 0.85"
       },
-      "adopted": null,
+      "adopted": {
+        "A": false,
+        "B": false
+      },
       "feature_identity": {
         "protocol": "v7-second-color-A-B-v1",
         "path": "scripts/pool_aware_v7_second_color_ab.py",
@@ -66,7 +69,7 @@
         }
       },
       "per_change_gate": {
-        "status": "running_preflight_passed",
+        "status": "decided",
         "predeclaration": "https://github.com/killjoy00/mtg-ev-analyzer/issues/1863#issuecomment-7248410739",
         "step0": "No documented prior inspection of specified A+B gold diagnostic holdout strata; broader stage late rates not equivalent. Stop if contrary evidence.",
         "fit": "first 70% residual A+B fixed seven coefficients, zero rarity, both cohorts; reuse exact trained model artifacts if available",
@@ -99,14 +102,48 @@
           }
         },
         "single_change_recheck": "if exactly one fails, re-evaluate surviving change on its single-change variant; both fail => neither. Missing estimates block.",
-        "survivors": null,
+        "survivors": {
+          "A": false,
+          "B": false
+        },
         "run_id": 46208605290,
         "head_sha": "9b43330053980c78e389ff265f04b5a48b014d32",
         "artifact": "pool-aware-per-change-gate-decision",
         "runner": "scripts/pool_aware_v7_per_change_gate.py",
         "switches": "scripts/pool_aware_v7_second_color_switches.py",
         "retained_baselines": 20,
-        "reconstruct_missing_baselines": 11
+        "reconstruct_missing_baselines": 11,
+        "artifact_id": 15292591053,
+        "artifact_zip_sha256": "6be34f5970f1cb5464cc0cf9f6cda8483df384a51a780244a39a0d36708f2ed2",
+        "verified_aggregate_job_id": 141203419021,
+        "initial_ab": {
+          "A": {
+            "k2/single-X": {
+              "value": 1.2406203969904457,
+              "pass": false
+            },
+            "k3plus/single-X": {
+              "value": 1.2378772072371251,
+              "pass": false
+            },
+            "k1_gold_MX/single-X": {
+              "value": 1.1269252403063028,
+              "pass": true
+            },
+            "k1_mono_X/single-X": {
+              "value": 0.9942182663853687,
+              "pass": true
+            }
+          },
+          "B": {
+            "k1_other_multicolor/single-X": {
+              "value": 0.7083124114302122,
+              "pass": false
+            }
+          }
+        },
+        "recheck": null,
+        "selected_feature_sha256": "dfa2f13ee92fb60c912346df2ccfc2e5466e86e8a24226df9ee172125f2205ea"
       },
       "triggered": {
         "A": true,
@@ -170,7 +207,7 @@
     {
       "order": 3,
       "task": "rarity_shrinkage",
-      "status": "dependency_gated_on_per_change_result",
+      "status": "running_refit_both_rarity_arms_without_A_or_B",
       "requires": [
         "second_color",
         "stage_coefficients"
@@ -179,13 +216,20 @@
       "prior_run": 46160457273,
       "adopted": null,
       "feature_identity": {
-        "protocol": "v7-second-color-A-B-v1",
-        "path": "scripts/pool_aware_v7_second_color_ab.py",
-        "commit": "c74a53ec1f56a854f64b289b6ecbe4e4e904ce86",
-        "blob": "9ff817b35e74999baf400c3da75494a941308a3a"
+        "protocol": "v7-second-color-per-change-switch-v1",
+        "path": "scripts/pool_aware_v7_second_color_switches.py",
+        "selected_feature_sha256": "dfa2f13ee92fb60c912346df2ccfc2e5466e86e8a24226df9ee172125f2205ea",
+        "survivors": {
+          "A": false,
+          "B": false
+        },
+        "context_structure": "single",
+        "active_context_terms": 6,
+        "storage_context_terms": 7,
+        "established_support": "structural zero"
       },
       "required_stage_report_sha256": "b13cb9be65853f079a6eb942dabe4233d504a141e5027a0edd368c883e08cc1b",
-      "required_feature_sha256": null,
+      "required_feature_sha256": "dfa2f13ee92fb60c912346df2ccfc2e5466e86e8a24226df9ee172125f2205ea",
       "required_split_registry_sha256": "5900d0e123acda5e30e8ede8c46358585af7fe5203c9dc36badb25da711b04e2",
       "required_selected_structure": "single",
       "run_id": 46208726331,
@@ -208,9 +252,19 @@
       "prior_result_disposition": "Reuse baseline training artifacts; no selection from provisional comparison before gate; reuse complete rarity comparison only if A+B both pass and provenance matches.",
       "gate_dependency": {
         "run_id": 46208605290,
-        "head_sha": "9b43330053980c78e389ff265f04b5a48b014d32"
+        "head_sha": "9b43330053980c78e389ff265f04b5a48b014d32",
+        "artifact_id": 15292591053,
+        "artifact_zip_sha256": "6be34f5970f1cb5464cc0cf9f6cda8483df384a51a780244a39a0d36708f2ed2",
+        "survivors": {
+          "A": false,
+          "B": false
+        }
       },
-      "selected_feature_sha256": null
+      "selected_feature_sha256": "dfa2f13ee92fb60c912346df2ccfc2e5466e86e8a24226df9ee172125f2205ea",
+      "surviving_changes": {
+        "A": false,
+        "B": false
+      }
     },
     {
       "order": 4,
