@@ -150,4 +150,4 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
   - **Differences:**
     - J2 minus v6: -0.177 [-0.181, -0.174] Strict, -0.175 [-0.182, -0.169] Legacy, -0.314 [-0.338, -0.290] Cube.
     - J2 minus J1: -0.011 Strict, -0.013 Legacy, -0.033 Cube.
-  - **Finalists** (rule above: each scope's best, plus anything within 0.002 of that scope's best, union): J2, J2-s1, J1-aux-as and J2-S. Round 3 also runs J1, J1 without pair terms, and J2 without any pair terms (attribution for the shipped recipe). All on tables v3, all exporting holdout probabilities.
+  - **Finalists** (rule above: each scope's best, plus anything within 0.002 of that scope's best, union): J2, J2-s1, J1-aux-as and J2-S. Round 3 also runs J1 and J1 without pair terms. J2 differs from J1 only in its pair terms, so J1 without pair terms is also J2's attribution baseline. All on tables v3, all exporting holdout probabilities.
