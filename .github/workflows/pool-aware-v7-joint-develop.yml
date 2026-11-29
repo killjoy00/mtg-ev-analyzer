@@ -16,7 +16,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: pool-aware-v7-joint-develop
+  group: pool-aware-v7-joint-develop-extra
   cancel-in-progress: false
 
 env:
