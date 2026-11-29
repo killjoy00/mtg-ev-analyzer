@@ -84,6 +84,10 @@ Bands become quantiles of the eligible inventory on expected score, so supply su
 
 The 1.75 exponent applied to displayed support shares (`draft-run.mjs:29-30`, `86-99`) corrects v6's under-confidence. Re-fit it for J by the method of `docs/MODEL-EVALUATION.md` finding 1; expect a value near 1.
 
+## 5. The stored "interesting" gate (pending)
+
+Serving also requires the stored `interesting` flag. The reviewed shadow recomputes it as: at least 4 candidates, leader support at most 0.75, and runner-up at least 0.2 of the leader (`scripts/pool_aware_v7_final_production_shadow.py:30-40`). These are v6-scale cut-offs, like the floor. J's sharper leaders would fail the 0.75 cap more often. Decide whether the gate stays, moves to findability and expected-score terms, or is replaced by the new difficulty bands, using the same part-2 evidence.
+
 ## Before release: part 2 (read-only, served puzzles)
 
 These run after the recipe is frozen, once the read-only production shadow has scored stored Pack One puzzles with J. They use aggregates only and follow `AGENTS.md` and `docs/PUBLIC-INFORMATION-POLICY.md`.
