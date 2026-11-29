@@ -1,0 +1,445 @@
+#!/usr/bin/env python3
+"""Issue #1863 `v7-joint-v1`: per-format training tables for the joint model.
+
+Development phase only: training = baseline window + first 70% of the
+residual window (the shared chronological split); holdout = last 30%. The
+validation window is never opened here. Count-derived v6 components (base
+tendency, stage-matched pair lift, colour shift, inferred card colours) are
+built with v6's own fold-isolated builder over the training strong drafts:
+training strong rows are scored by the model that excludes their fold; every
+other row (training ordinary, holdout) by the model built on all training
+strong drafts. No production access, no writes outside the output folder.
+"""
+import argparse
+from collections import Counter, defaultdict
+import csv
+import gzip
+import json
+import math
+import resource
+import time
+from pathlib import Path
+import tempfile
+from unittest import mock
+
+import numpy as np
+
+import build_replays as br
+import pool_aware_mana_final as parser
+import pool_aware_skill_expansion as exp
+import pool_aware_skill_final_correction as final
+import pool_aware_skill_recovery as rec
+import pool_aware_skill_reviewed_validation as rv
+import pool_aware_statistical_validation as stat
+import pool_aware_v7_context_stage_ab as stage
+import pool_aware_v7_rarity_shrinkage_ab as rarity
+import pool_aware_v7_refit as refit
+from pool_aware_archive import (MIN_GAMES, load_manifest, read_json, rows, scan_baseline_games,
+                                scan_drafts, select_sources, sha256, time_utc)
+from build_replays import (candidate_columns, parse_example, parse_games_lower_bound,
+                           parse_rate_bucket, pool_columns, quantile_cutoff)
+from model_training import V6_MODEL, colour_policy
+from pool_aware_refit import Choice
+
+PROTOCOL = 'v7-joint-v1'
+TABLES_SCHEMA = 'v7-joint-tables-v1'
+SOURCE = Path(__file__).resolve()
+FOLDS = 5
+FULL = FOLDS            # model index for the all-training-strong model
+COLOUR_BITS = {c: 1 << i for i, c in enumerate('WUBRG')}
+COHORTS = ('strong', 'ordinary')
+SPLITS = ('train', 'holdout')
+PHASES = ('baseline', 'residual')
+
+
+def colour_code(value):
+    """-1 unknown, 0 colourless, else WUBRG bitmask."""
+    if value is None:
+        return -1
+    return sum(COLOUR_BITS[c] for c in value)
+
+
+# --------------------------------------------------------------------------
+# sources (identical to the reviewed preparation)
+# --------------------------------------------------------------------------
+
+def load_sources(sid, manifest, prior):
+    """Re-derive the reviewed source partition, cutoff and purge exactly."""
+    stat.verify_source_lock()
+    m, windows, files = load_manifest(manifest)
+    sources, _ = scan_drafts(files['draft'], windows, parse_rate_bucket, parse_games_lower_bound)
+    if sid in rec.RECOVER:
+        dup, bad = rec.invalid_pick_sources(files['draft'], sources)
+        for d in dup | bad:
+            sources.pop(d, None)
+        _, crossed, _ = rec.linked_games(files['games'], sources, windows['baseline'][1])
+    else:
+        _, crossed = scan_baseline_games(files['games'], sources, windows['baseline'][1])
+    strong, _, cutoff = select_sources(sources, crossed, quantile_cutoff)
+    if cutoff != prior['provenance']['baseline_cutoff']:
+        raise ValueError('baseline cutoff parity failure')
+    cohort = {}
+    for d, (ph, t, rate, games) in sources.items():
+        if ph not in PHASES or d in crossed or rate is None or games is None or games < MIN_GAMES:
+            continue
+        cohort[d] = (ph, 'strong' if rate >= cutoff else 'ordinary', t)
+    if {d for d, v in cohort.items() if v[1] == 'strong'} != {d for d, v in strong.items() if v[0] in PHASES}:
+        raise ValueError('strong cohort parity failure')
+    return m, windows, files, cohort, cutoff
+
+
+def read_examples(path, wanted, served_only, pack_offset, pick_offset, max_pick):
+    """draft -> list of PickExample; all packs, or the Pack One served slice."""
+    grouped, seen, audit = defaultdict(list), set(), Counter()
+    for names, idx, reader in rows(path):
+        pack, pool = candidate_columns(names), pool_columns(names)
+        for v in reader:
+            d = v[idx['draft_id']].strip()
+            if d not in wanted:
+                continue
+            if served_only:
+                try:
+                    pk = int(float(v[idx['pack_number']])) + pack_offset
+                    pi = int(float(v[idx['pick_number']])) + pick_offset
+                except (ValueError, TypeError, OverflowError):
+                    audit['invalid_numbering'] += 1
+                    continue
+                if pk != 1 or not 1 <= pi <= max_pick:
+                    continue
+            ex = parse_example(dict(zip(names, v)), pack, pool)
+            if ex is None:
+                audit['unparsed'] += 1
+                continue
+            key = (d, ex.raw_pack_number, ex.raw_pick_number)
+            if key in seen:
+                raise ValueError('duplicate draft/pack/pick')
+            seen.add(key)
+            grouped[d].append(ex)
+    return grouped, audit
+
+
+# --------------------------------------------------------------------------
+# v6 components from fold-isolated models
+# --------------------------------------------------------------------------
+
+def full_training(pairs, ids):
+    """build_fold_training's body with every training draft allowed."""
+    counts = br.CountStore.empty()
+    for d, ex in pairs:
+        counts.observe(ex)
+    base_model = br.OutOfFoldModel(counts, br.CountStore.empty())
+    memo = {}
+
+    def base_of(card, pack, pick):
+        key = (card, pack, pick)
+        if key not in memo:
+            memo[key] = base_model.base_tendency(card, pack, pick)
+        return memo[key]
+    for d, ex in pairs:
+        counts.observe_expected(ex, base_of)
+    return br.FoldTrainingData(fold=FULL, training_ids=frozenset(ids), held_out_ids=frozenset(),
+                               observed_ids=frozenset(d for d, _ in pairs), counts=counts)
+
+
+def filter_games(path, ids, cohort, windows, out):
+    """Training drafts' own games, before the validation window where timed."""
+    audit = Counter()
+    with gzip.open(out, 'wt', encoding='utf8', newline='') as handle:
+        writer = csv.writer(handle)
+        for names, idx, reader in rows(path):
+            writer.writerow(names)
+            timed = 'game_time' in idx
+            for v in reader:
+                d = v[idx['draft_id']].strip()
+                if d not in ids:
+                    continue
+                if timed:
+                    try:
+                        t = time_utc(v[idx['game_time']])
+                    except (ValueError, TypeError):
+                        audit['invalid_game_time'] += 1
+                        continue
+                    if not cohort[d][2] <= t < windows['validation'][0]:
+                        audit['outside_game_time'] += 1
+                        continue
+                writer.writerow(v)
+                audit['kept'] += 1
+    audit['game_time_present'] = int(timed)
+    return dict(audit)
+
+
+def build_models(pairs, ids, games_path, sid):
+    policy = colour_policy(V6_MODEL)
+    folds = br.build_fold_training(pairs, set(ids), FOLDS)
+    folds.append(full_training(pairs, ids))
+    fits = br.build_colour_tables_by_fold(games_path, pairs, folds, sid, policy['deck_colours'])
+    return [br.OutOfFoldModel(f.counts, br.CountStore.empty(), fit, policy['zero_rates_are_data'])
+            for f, fit in zip(folds, fits)]
+
+
+def components(model, card, pack, pick, pool):
+    """(logit base, raw colour shift, raw pair context, context weight).
+
+    Decomposes OutOfFoldModel.card_tendency so the joint model can learn the
+    strengths v6 fixes at 0.75; context weight is v6's min(1, pool/8), zero
+    when no pair evidence exists.
+    """
+    base = model.base_tendency(card, pack, pick)
+    shift = model.fit_shift(card, pool)
+    context, weight = 0., 0.
+    if pool:
+        lift = total = 0.
+        for pool_card, copies in pool.items():
+            key = (card, pool_card)
+            seen = model._count('pair_seen', key)
+            if seen < br.PAIR_MIN_SEEN:
+                continue
+            expected = model._expected(key)
+            if not expected:
+                continue
+            reference = min(1 - 1e-6, max(1e-6, expected / seen))
+            picked = model._count('pair_picked', key)
+            rate = (picked + br.PAIR_PRIOR_STRENGTH * reference) / (seen + br.PAIR_PRIOR_STRENGTH)
+            w = min(1., math.sqrt(seen / 80.)) * min(1.5, 1. + .15 * max(0, int(copies) - 1))
+            lift += (br.logit(rate) - br.logit(reference)) * w
+            total += w
+        if total:
+            context, weight = lift / total, min(1., sum(pool.values()) / 8.)
+    value = br.logistic(br.logit(base) + br.CONTEXT_STRENGTH * weight * context + br.FIT_STRENGTH * shift)
+    served = model.card_tendency(card, pack, pick, pool)
+    if not math.isclose(value, served, rel_tol=1e-9, abs_tol=1e-12):
+        raise AssertionError('v6 component decomposition parity failure')
+    return br.logit(base), shift, context, weight, served
+
+
+# --------------------------------------------------------------------------
+# table assembly
+# --------------------------------------------------------------------------
+
+class Builder:
+    def __init__(self, rules):
+        self.rules = rules
+        self.cards, self.index = [], {}
+        self.rows = defaultdict(list)
+        self.cand = defaultdict(list)
+        self.pool = []
+        self.cand_offsets, self.pool_offsets = [0], [0]
+        self.drafts, self.draft_index = [], {}
+
+    def card(self, name):
+        if name not in self.index:
+            self.index[name] = len(self.cards)
+            self.cards.append(name)
+        return self.index[name]
+
+    def add(self, draft, cohort, split, phase, pick, ex, model, model_index, v6_support):
+        names = tuple(ex.candidates)
+        if ex.historical_pick not in names or len(set(names)) != len(names):
+            raise ValueError('misaligned pick row')
+        comp = [components(model, n, ex.raw_pack_number, ex.raw_pick_number, ex.pool) for n in names]
+        tendency = [c[4] for c in comp]
+        total = sum(tendency)
+        support = tuple(max(t / total, 1e-300) for t in tendency)
+        pool = tuple(n for n, k in ex.pool.items() for _ in range(k))
+        row = Choice(draft, '2026-01-01T00:00:00Z', names, support, ((0.,) * 8,) * len(names),
+                     names.index(ex.historical_pick))
+        features = final.fit_features(row, pool, self.rules).features
+        if draft not in self.draft_index:
+            self.draft_index[draft] = len(self.drafts)
+            self.drafts.append(draft)
+        r = self.rows
+        r['draft'].append(self.draft_index[draft])
+        r['cohort'].append(COHORTS.index(cohort))
+        r['split'].append(SPLITS.index(split))
+        r['phase'].append(PHASES.index(phase))
+        r['pick'].append(pick)
+        r['chosen'].append(row.chosen)
+        r['model'].append(model_index)
+        c = self.cand
+        for i, n in enumerate(names):
+            c['card'].append(self.card(n))
+            c['logit_base'].append(comp[i][0])
+            c['shift'].append(comp[i][1])
+            c['context'].append(comp[i][2])
+            c['context_weight'].append(comp[i][3])
+            c['v6_xf'].append(support[i])
+            c['v6_reviewed'].append(v6_support[i] if v6_support else float('nan'))
+            c['features'].append(features[i][:6])
+        self.cand_offsets.append(len(c['card']))
+        self.pool.extend(self.card(n) for n in pool)
+        self.pool_offsets.append(len(self.pool))
+
+    def write(self, path, models, groups, strengths):
+        cards = self.cards
+        colours = np.array([[colour_code(m.fit_colours.get(n)) if n in m.fit_colours else -1 for n in cards]
+                            for m in models], dtype=np.int8)
+        pips = np.zeros((len(cards), 5), dtype=np.int8)
+        status = []
+        for i, n in enumerate(cards):
+            card = self.rules.get(n)
+            pips[i] = [card.mandatory[j] if card.mandatory else 0 for j in range(5)]
+            status.append(card.status)
+        arrays = {
+            'cards': np.array(cards, dtype=str), 'drafts': np.array(self.drafts, dtype=str),
+            'card_group': np.array([groups[n] for n in cards], dtype=str),
+            'card_strength': np.array([strengths.get(n, np.nan) if strengths else np.nan for n in cards]),
+            'card_status': np.array(status, dtype=str), 'card_pips': pips, 'card_colours': colours,
+            'cand_offsets': np.array(self.cand_offsets, dtype=np.int64),
+            'pool_offsets': np.array(self.pool_offsets, dtype=np.int64),
+            'pool_card': np.array(self.pool, dtype=np.int32),
+        }
+        for k, v in self.rows.items():
+            arrays['row_' + k] = np.array(v, dtype=np.int32)
+        for k, v in self.cand.items():
+            arrays['cand_' + k] = np.array(v, dtype=np.int32 if k == 'card' else np.float64)
+        np.savez_compressed(path, **arrays)
+        return arrays
+
+
+def restricted_strengths(sid, manifest, holdout):
+    """Model C on baseline + residual training drafts only (no holdout games)."""
+    import pool_aware_v7_outcome_strength as strength
+    original = strength.scan_drafts
+
+    def scan(*a, **k):
+        sources, inconsistent = original(*a, **k)
+        return {d: v for d, v in sources.items() if d not in holdout}, inconsistent
+    try:
+        with mock.patch.object(strength, 'scan_drafts', scan):
+            values, _, evidence = strength.strength_table(sid, manifest)
+        return values, evidence
+    except strength.Unavailable as exc:
+        return None, {'status': 'unavailable', 'reason': str(exc)}
+
+
+def tables(sid, prior_folder, snapshot_path, snapshot_sha, output):
+    started = time.monotonic()
+    prior = rv.frozen_prior(prior_folder, sid)
+    manifest = exp.directory(sid) / 'manifest.json'
+    if sha256(snapshot_path) != snapshot_sha:
+        raise ValueError('rarity snapshot digest mismatch')
+    snap = read_json(snapshot_path)
+    # Reviewed residual records: comparator v6 support and the shared split.
+    e, o, metadata, _, prov, _, _, _ = refit.prepare(sid, manifest, prior, 'residual')
+    for c, rs in (('elite', e), ('control', o)):
+        if len(rs) != prior['fit'][c]['decisions']:
+            raise ValueError('residual cohort parity failure ' + c)
+    fit_split, test_split = stage.split(e, o)
+    holdout = {r.source for c in test_split.values() for r, _, _ in c}
+    reviewed = {(r.source, k): r for r, _, k in e + o}
+    del e, o, fit_split, test_split
+    m, windows, files, cohort, cutoff = load_sources(sid, manifest, prior)
+    max_pick = 11 if sid == 'powered-cube' else 10
+    split = {d: ('holdout' if d in holdout else 'train') for d in cohort}
+    residual_sources = {s for s, _ in reviewed}
+    if holdout - residual_sources or not holdout:
+        raise ValueError('holdout split identity failure')
+    # Residual drafts enter only if the reviewed preparation kept them.
+    cohort = {d: v for d, v in cohort.items() if v[0] == 'baseline' or d in residual_sources}
+    strong_train = {d for d, v in cohort.items() if v[1] == 'strong' and split[d] == 'train'}
+    pairs_by_draft, audit_all = read_examples(files['draft'], strong_train, False, 0, 0, 0)
+    pack_min = min(x.raw_pack_number for xs in pairs_by_draft.values() for x in xs)
+    pick_min = min(x.raw_pick_number for xs in pairs_by_draft.values() for x in xs)
+    if pack_min not in (0, 1) or pick_min not in (0, 1):
+        raise ValueError('invalid numbering')
+    pairs = [(d, x) for d in sorted(pairs_by_draft) for x in pairs_by_draft[d]]
+    del pairs_by_draft
+    strong_ids = sorted({d for d, _ in pairs})
+    with tempfile.TemporaryDirectory(prefix='v7-joint-games-') as work:
+        games = Path(work) / 'training-games.csv.gz'
+        game_audit = filter_games(files['games'], set(strong_ids), cohort, windows, games)
+        models = build_models(pairs, strong_ids, games, sid)
+    del pairs
+    fold_of = {d: br.stable_fold(d, FOLDS) for d in strong_ids}
+    served, audit_served = read_examples(files['draft'], set(cohort), True, 1 - pack_min, 1 - pick_min, max_pick)
+    rules = parser.index(metadata)
+    builder = Builder(rules)
+    audit = Counter()
+    for d in sorted(served):
+        phase, coh, _ = cohort[d]
+        sp = split[d]
+        mi = fold_of[d] if (coh == 'strong' and sp == 'train') else FULL
+        if coh == 'strong' and sp == 'train' and d not in fold_of:
+            raise ValueError('training strong draft missing from fold build')
+        for ex in sorted(served[d], key=lambda x: x.raw_pick_number):
+            pick = ex.raw_pick_number + 1 - pick_min
+            if len(ex.candidates) < 2:
+                audit['unusable_pack'] += 1
+                continue
+            if sum(ex.pool.values()) != pick - 1:
+                audit['invalid_prior_length'] += 1
+                continue
+            rv_row = reviewed.get((d, pick))
+            if phase == 'residual':
+                if rv_row is None or tuple(rv_row.candidates) != tuple(ex.candidates):
+                    raise ValueError('residual row parity failure')
+                total = sum(rv_row.support)
+                v6_support = [s / total for s in rv_row.support]
+            else:
+                v6_support = None
+            builder.add(d, coh, sp, phase, pick, ex, models[mi], mi, v6_support)
+            audit[f'{phase}_{coh}_{sp}'] += 1
+    expected = sum(1 for k in reviewed)
+    got = sum(v for k, v in audit.items() if k.startswith('residual_'))
+    if got != expected:
+        raise ValueError(f'residual decision parity failure {got} != {expected}')
+    strengths, strength_evidence = (None, {'status': 'not_applicable'}) if sid == 'powered-cube' else \
+        restricted_strengths(sid, manifest, holdout)
+    groups = {n: rarity.group_for(sid, n, metadata, snap['sets'][sid])[0] for n in builder.cards}
+    output.mkdir(parents=True, exist_ok=True)
+    arrays = builder.write(output / f'joint-tables-{sid}.npz', models, groups, strengths)
+    report = {'protocol': PROTOCOL, 'schema': TABLES_SCHEMA, 'set': sid, 'phase': 'development',
+              'validation_opened': False, 'release_allowed': False, 'code_sha256': sha256(SOURCE),
+              'tables_sha256': sha256(output / f'joint-tables-{sid}.npz'),
+              'provenance': {'sources': prov['sources'], 'windows': m['windows'], 'baseline_cutoff': cutoff,
+                             'evidence_class': ((prior['provenance'].get('recovery') or {}).get('chronology') or {}).get(
+                                 'classification', 'strict_game_time'),
+                             'reviewed_prepare_sha256': prov['prepare_sha256']},
+              'folds': {'count': FOLDS, 'assignment': 'build_replays.stable_fold(draft_id, 5)',
+                        'training_strong_drafts': len(strong_ids)},
+              'rows': dict(audit), 'served_audit': dict(audit_served), 'all_pack_audit': dict(audit_all),
+              'game_audit': game_audit, 'cards': len(builder.cards), 'candidates': int(arrays['cand_offsets'][-1]),
+              'outcome_strength': strength_evidence if strengths is None else
+              {'status': 'measured', 'cards': len(strengths), **{k: strength_evidence[k] for k in
+               ('training_sources', 'counts', 'evidence_class') if k in strength_evidence}},
+              'groups': dict(Counter(groups.values())),
+              'runtime_seconds': round(time.monotonic() - started),
+              'peak_rss_mb': resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024}
+    exp.write(output / f'joint-tables-{sid}.json', report)
+    print(json.dumps({k: report[k] for k in ('set', 'rows', 'cards', 'candidates', 'folds', 'runtime_seconds', 'peak_rss_mb')}), flush=True)
+
+
+def self_test():
+    ex = [br.PickExample('d1', 0, 1, 'a', ['a', 'b', 'c'], {'b': 1}),
+          br.PickExample('d1', 0, 0, 'b', ['b', 'c'], {}),
+          br.PickExample('d2', 0, 1, 'c', ['a', 'c'], {'a': 1}),
+          br.PickExample('d2', 0, 0, 'a', ['a', 'b'], {})]
+    pairs = [(x.draft_id, x) for x in ex]
+    f = full_training(pairs, {'d1', 'd2'})
+    model = br.OutOfFoldModel(f.counts, br.CountStore.empty())
+    n = 0
+    for x in ex:
+        for c in x.candidates:
+            components(model, c, x.raw_pack_number, x.raw_pick_number, x.pool)
+            n += 1
+    assert colour_code(None) == -1 and colour_code(frozenset()) == 0 and colour_code(frozenset('WU')) == 3
+    print(f'Joint table contracts passed: v6 decomposition parity on {n} candidates and colour coding.')
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--self-test', action='store_true')
+    p.add_argument('--set')
+    p.add_argument('--prior', type=Path)
+    p.add_argument('--snapshot', type=Path)
+    p.add_argument('--snapshot-sha256')
+    p.add_argument('--output', type=Path)
+    a = p.parse_args()
+    if a.self_test:
+        self_test()
+        return
+    tables(a.set, a.prior, a.snapshot, a.snapshot_sha256, a.output)
+
+
+if __name__ == '__main__':
+    main()

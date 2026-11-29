@@ -89,3 +89,9 @@ Read-only rescoring of stored Pack One puzzles, using pack, pick, pool and candi
 After acceptance, refit the frozen J recipe on baseline, residual and validation windows together, then run a second read-only shadow and report how far the coefficients moved. The recipe does not change.
 
 ## Development log
+
+- **2026-11-29, before any fit (clarifications).**
+  - Fold assignment uses v6's own fold-isolated builder (`build_replays.build_fold_training`, `stable_fold(draft_id, 5)`) instead of a new salted hash, so the cross-fitted counts are built exactly the way production builds v6.
+  - Deck observations behind colour inference are the training strong drafts' own games. Where game times exist, only games before the validation window are used.
+  - Model C strength for development excludes the holdout drafts' games.
+  - For the single validation read, the frozen J recipe is refit on the baseline window plus the full residual window, matching the retrofit's full-residual refit. Development uses the 70% split only.
