@@ -1,0 +1,92 @@
+[
+ {
+  "name": "J1",
+  "skill": "H",
+  "pair_bands": true,
+  "pair_evidence": true,
+  "base": true,
+  "tau_card": 0.3,
+  "tau_band": 1.0,
+  "export": true
+ },
+ {
+  "name": "J1-no-pair",
+  "skill": "H",
+  "pair_bands": false,
+  "pair_evidence": false,
+  "base": true,
+  "tau_card": 0.3,
+  "tau_band": 1.0,
+  "export": true,
+  "pair": false,
+  "pair_summary": false,
+  "aux": false,
+  "aux_summary": false
+ },
+ {
+  "name": "J2",
+  "skill": "H",
+  "pair_bands": true,
+  "pair_evidence": true,
+  "base": true,
+  "tau_card": 0.3,
+  "tau_band": 1.0,
+  "export": true,
+  "pair_summary": true,
+  "aux": true,
+  "aux_summary": true
+ },
+ {
+  "name": "J2-s1",
+  "skill": "H",
+  "pair_bands": true,
+  "pair_evidence": true,
+  "base": true,
+  "tau_card": 0.3,
+  "tau_band": 1.0,
+  "export": true,
+  "pair_summary": true,
+  "aux": true,
+  "aux_summary": true,
+  "tau_struct": 1.0
+ },
+ {
+  "name": "J1-aux-as",
+  "skill": "H",
+  "pair_bands": true,
+  "pair_evidence": true,
+  "base": true,
+  "tau_card": 0.3,
+  "tau_band": 1.0,
+  "export": true,
+  "aux": true,
+  "aux_summary": true
+ },
+ {
+  "name": "J2-S",
+  "skill": "S",
+  "pair_bands": true,
+  "pair_evidence": true,
+  "base": true,
+  "tau_card": 0.3,
+  "tau_band": 1.0,
+  "export": true,
+  "pair_summary": true,
+  "aux": true,
+  "aux_summary": true
+ },
+ {
+  "name": "J2-no-pair",
+  "skill": "H",
+  "pair_bands": false,
+  "pair_evidence": false,
+  "base": true,
+  "tau_card": 0.3,
+  "tau_band": 1.0,
+  "export": true,
+  "pair": false,
+  "pair_summary": false,
+  "aux": false,
+  "aux_summary": false
+ }
+]

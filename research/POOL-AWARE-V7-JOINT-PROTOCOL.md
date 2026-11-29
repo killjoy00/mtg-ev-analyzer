@@ -134,3 +134,20 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
   - The shortlist is J1; the round-2 best in Strict and the round-2 best in Legacy (pooled tempered strong log loss); and every round-2 variant within 0.002 of its own scope's best, taking the union over scopes. J1 without pair terms is added for attribution.
   - Each finalist exports its holdout probabilities.
   - The J1 v2-to-v3 difference measures the combined effect of both chronology fixes. The colour-only effect is not separately identified.
+- **2026-11-29, round 2 (tables v2, before the chronology fix; run 46265920917, pooled artifact sha256:05bc1084...0cc07).**
+  - MOM is missing: its v2 table runner was lost, so Legacy here is 5 formats (BRO, DMU, NEO, ONE, SNC).
+  - **Parity:** J1 reproduces round 1 in every shared format; the largest per-format raw log-loss difference is 2.8e-6.
+  - **Pooled tempered strong log loss, Strict / Legacy / Cube:**
+    - v6: 1.1106 / 1.1509 / 1.4577.
+    - J1: 0.9446 / 0.9883 / 1.1766.
+    - J1-ps: 0.9408 / 0.9836 / 1.1629.
+    - J1-aux: 0.9369 / 0.9804 / 1.1587.
+    - J1-aux-as: 0.9337 / 0.9757 / 1.1465.
+    - J2: 0.9334 / 0.9755 / 1.1438.
+    - J2-s1: 0.9333 / 0.9755 / 1.1438.
+    - J2-S: 0.9342 / 0.9768 / 1.1504.
+    - J2-no-strong-pair: 0.9369 / 0.9782 / 1.1690.
+  - **Differences:**
+    - J2 minus v6: -0.177 [-0.181, -0.174] Strict, -0.175 [-0.182, -0.169] Legacy, -0.314 [-0.338, -0.290] Cube.
+    - J2 minus J1: -0.011 Strict, -0.013 Legacy, -0.033 Cube.
+  - **Finalists** (rule above: each scope's best, plus anything within 0.002 of that scope's best, union): J2, J2-s1, J1-aux-as and J2-S. Round 3 also runs J1, J1 without pair terms, and J2 without any pair terms (attribution for the shipped recipe). All on tables v3, all exporting holdout probabilities.
