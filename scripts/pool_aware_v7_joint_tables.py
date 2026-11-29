@@ -42,7 +42,7 @@ from model_training import V6_MODEL, colour_policy
 from pool_aware_refit import Choice
 
 PROTOCOL = 'v7-joint-v1'
-TABLES_SCHEMA = 'v7-joint-tables-v1'
+TABLES_SCHEMA = 'v7-joint-tables-v2'
 SOURCE = Path(__file__).resolve()
 FOLDS = 5
 FULL = FOLDS            # model index for the all-training-strong model
@@ -177,6 +177,34 @@ def build_models(pairs, ids, games_path, sid):
             for f, fit in zip(folds, fits)]
 
 
+def pair_summary(model, card, pool):
+    """v6's stage-matched pair lifts for one candidate against the pool.
+
+    Returns (weighted mean lift, total weight, pool cards with evidence,
+    max lift, min lift, weighted sum of positive lifts, weighted sum of
+    negative lifts). The mean is exactly v6's context term.
+    """
+    lifts = []
+    for pool_card, copies in pool.items():
+        key = (card, pool_card)
+        seen = model._count('pair_seen', key)
+        if seen < br.PAIR_MIN_SEEN:
+            continue
+        expected = model._expected(key)
+        if not expected:
+            continue
+        reference = min(1 - 1e-6, max(1e-6, expected / seen))
+        picked = model._count('pair_picked', key)
+        rate = (picked + br.PAIR_PRIOR_STRENGTH * reference) / (seen + br.PAIR_PRIOR_STRENGTH)
+        w = min(1., math.sqrt(seen / 80.)) * min(1.5, 1. + .15 * max(0, int(copies) - 1))
+        lifts.append((br.logit(rate) - br.logit(reference), w))
+    if not lifts:
+        return 0., 0., 0, 0., 0., 0., 0.
+    total = sum(w for _, w in lifts)
+    return (sum(l * w for l, w in lifts) / total, total, len(lifts), max(l for l, _ in lifts),
+            min(l for l, _ in lifts), sum(l * w for l, w in lifts if l > 0), sum(l * w for l, w in lifts if l < 0))
+
+
 def components(model, card, pack, pick, pool):
     """(logit base, raw colour shift, raw pair context, context weight, v6
     tendency, total pair evidence weight, pool cards with pair evidence).
@@ -187,31 +215,14 @@ def components(model, card, pack, pick, pool):
     """
     base = model.base_tendency(card, pack, pick)
     shift = model.fit_shift(card, pool)
-    context, weight, total, evidence = 0., 0., 0., 0
-    if pool:
-        lift = total = 0.
-        for pool_card, copies in pool.items():
-            key = (card, pool_card)
-            seen = model._count('pair_seen', key)
-            if seen < br.PAIR_MIN_SEEN:
-                continue
-            expected = model._expected(key)
-            if not expected:
-                continue
-            reference = min(1 - 1e-6, max(1e-6, expected / seen))
-            picked = model._count('pair_picked', key)
-            rate = (picked + br.PAIR_PRIOR_STRENGTH * reference) / (seen + br.PAIR_PRIOR_STRENGTH)
-            w = min(1., math.sqrt(seen / 80.)) * min(1.5, 1. + .15 * max(0, int(copies) - 1))
-            lift += (br.logit(rate) - br.logit(reference)) * w
-            total += w
-            evidence += 1
-        if total:
-            context, weight = lift / total, min(1., sum(pool.values()) / 8.)
+    summary = pair_summary(model, card, pool) if pool else (0., 0., 0, 0., 0., 0., 0.)
+    context, total, evidence = summary[0], summary[1], summary[2]
+    weight = min(1., sum(pool.values()) / 8.) if total else 0.
     value = br.logistic(br.logit(base) + br.CONTEXT_STRENGTH * weight * context + br.FIT_STRENGTH * shift)
     served = model.card_tendency(card, pack, pick, pool)
     if not math.isclose(value, served, rel_tol=1e-9, abs_tol=1e-12):
         raise AssertionError('v6 component decomposition parity failure')
-    return br.logit(base), shift, context, weight, served, total, evidence
+    return br.logit(base), shift, context, weight, served, total, evidence, summary[3:]
 
 
 # --------------------------------------------------------------------------
@@ -234,11 +245,13 @@ class Builder:
             self.cards.append(name)
         return self.index[name]
 
-    def add(self, draft, cohort, split, phase, pick, ex, model, model_index, v6_support):
+    def add(self, draft, cohort, split, phase, pick, ex, model, model_index, v6_support, aux, aux_index):
         names = tuple(ex.candidates)
         if ex.historical_pick not in names or len(set(names)) != len(names):
             raise ValueError('misaligned pick row')
         comp = [components(model, n, ex.raw_pack_number, ex.raw_pick_number, ex.pool) for n in names]
+        auxc = [(br.logit(aux.base_tendency(n, ex.raw_pack_number, ex.raw_pick_number)),)
+                + (pair_summary(aux, n, ex.pool) if ex.pool else (0., 0., 0, 0., 0., 0., 0.)) for n in names]
         tendency = [c[4] for c in comp]
         total = sum(tendency)
         support = tuple(max(t / total, 1e-300) for t in tendency)
@@ -257,6 +270,7 @@ class Builder:
         r['pick'].append(pick)
         r['chosen'].append(row.chosen)
         r['model'].append(model_index)
+        r['aux_model'].append(aux_index)
         c = self.cand
         for i, n in enumerate(names):
             c['card'].append(self.card(n))
@@ -266,6 +280,11 @@ class Builder:
             c['context_weight'].append(comp[i][3])
             c['pair_evidence_weight'].append(comp[i][5])
             c['pair_evidence_cards'].append(comp[i][6])
+            for k, name in enumerate(('pair_max', 'pair_min', 'pair_pos', 'pair_neg')):
+                c[name].append(comp[i][7][k])
+            for k, name in enumerate(('aux_logit_base', 'aux_context', 'aux_weight', 'aux_cards', 'aux_max',
+                                      'aux_min', 'aux_pos', 'aux_neg')):
+                c[name].append(auxc[i][k])
             c['v6_xf'].append(support[i])
             c['v6_reviewed'].append(v6_support[i] if v6_support else float('nan'))
             c['features'].append(features[i][:6])
@@ -355,7 +374,16 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output):
         models = build_models(pairs, strong_ids, games, sid)
     del pairs
     fold_of = {d: br.stable_fold(d, FOLDS) for d in strong_ids}
-    served, audit_served = read_examples(files['draft'], set(cohort), True, 1 - pack_min, 1 - pick_min, max_pick)
+    pack_one, audit_served = read_examples(files['draft'], set(cohort), True, 1 - pack_min, 1 - pick_min, 99)
+    # Auxiliary Pack One counts from every training drafter (strong and ordinary).
+    aux_ids = sorted(d for d in pack_one if split[d] == 'train')
+    aux_pairs = [(d, x) for d in aux_ids for x in pack_one[d]]
+    aux_folds = br.build_fold_training(aux_pairs, set(aux_ids), FOLDS)
+    aux_folds.append(full_training(aux_pairs, aux_ids))
+    aux_models = [br.OutOfFoldModel(f.counts, br.CountStore.empty()) for f in aux_folds]
+    del aux_pairs, aux_folds
+    served = {d: [x for x in xs if x.raw_pick_number + 1 - pick_min <= max_pick] for d, xs in pack_one.items()}
+    del pack_one
     rules = parser.index(metadata)
     builder = Builder(rules)
     audit = Counter()
@@ -381,7 +409,8 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output):
                 v6_support = [s / total for s in rv_row.support]
             else:
                 v6_support = None
-            builder.add(d, coh, sp, phase, pick, ex, models[mi], mi, v6_support)
+            ai = br.stable_fold(d, FOLDS) if sp == 'train' else FULL
+            builder.add(d, coh, sp, phase, pick, ex, models[mi], mi, v6_support, aux_models[ai], ai)
             audit[f'{phase}_{coh}_{sp}'] += 1
     expected = sum(1 for k in reviewed)
     got = sum(v for k, v in audit.items() if k.startswith('residual_'))
@@ -400,6 +429,8 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output):
                                  'classification', 'strict_game_time'),
                              'reviewed_prepare_sha256': prov['prepare_sha256']},
               'residual_split': split_info,
+              'auxiliary_pair_counts': {'scope': 'Pack One picks of every training drafter (strong and ordinary)',
+                                        'training_drafts': len(aux_ids), 'folds': 'build_replays.stable_fold(draft_id, 5)'},
               'folds': {'count': FOLDS, 'assignment': 'build_replays.stable_fold(draft_id, 5)',
                         'training_strong_drafts': len(strong_ids)},
               'rows': dict(audit), 'served_audit': dict(audit_served), 'all_pack_audit': dict(audit_all),

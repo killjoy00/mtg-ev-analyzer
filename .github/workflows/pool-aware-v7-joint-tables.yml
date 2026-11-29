@@ -4,6 +4,7 @@ name: Pool-aware v7 joint - development training tables
 # per-format joint-model tables from the baseline window and the residual
 # window (70/30 chronological development split). The validation window is
 # never opened. No production access, writes, CI gate changes or regrades.
+# Tables v2: adds pair-lift summaries and all-drafter Pack One pair counts.
 
 on:
   push:

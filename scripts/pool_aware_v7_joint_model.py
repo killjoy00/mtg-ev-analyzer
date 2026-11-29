@@ -31,13 +31,19 @@ STRUCT_NAMES = (
     + [f'{t}:{pip}:b{b}' for t in TOP for pip in ('single', 'multi') for b in range(3)]
     + ['pair_context', 'colour_shift']
     + [f'feature:{i}' for i in range(6)]
-    + [f'pair_raw:b{b}' for b in range(3)] + ['pair_x_evidence', 'logit_base'])
+    + [f'pair_raw:b{b}' for b in range(3)] + ['pair_x_evidence', 'logit_base']
+    + ['pair_max', 'pair_min', 'pair_pos', 'pair_neg']
+    + ['aux_logit_base'] + [f'aux_context:b{b}' for b in range(3)] + ['aux_x_evidence']
+    + ['aux_max', 'aux_min', 'aux_pos', 'aux_neg'])
 N_STRUCT = len(STRUCT_NAMES)
 COLOUR_SLICE = slice(0, STRUCT_NAMES.index('pair_context'))   # cells, gold counts, top indicators
 PAIR, SHIFT = STRUCT_NAMES.index('pair_context'), STRUCT_NAMES.index('colour_shift')
 FEATURES = slice(STRUCT_NAMES.index('feature:0'), STRUCT_NAMES.index('feature:5') + 1)
 PAIR_BANDS = slice(STRUCT_NAMES.index('pair_raw:b0'), STRUCT_NAMES.index('pair_raw:b2') + 1)
 PAIR_EVIDENCE, BASE = STRUCT_NAMES.index('pair_x_evidence'), STRUCT_NAMES.index('logit_base')
+PAIR_SUMMARY = slice(STRUCT_NAMES.index('pair_max'), STRUCT_NAMES.index('pair_neg') + 1)
+AUX = slice(STRUCT_NAMES.index('aux_logit_base'), STRUCT_NAMES.index('aux_x_evidence') + 1)
+AUX_SUMMARY = slice(STRUCT_NAMES.index('aux_max'), STRUCT_NAMES.index('aux_neg') + 1)
 MIN_PROB = 1e-12
 
 
@@ -68,6 +74,9 @@ class Config:
     pair_bands: bool = False         # raw pair context with a coefficient per pick band
     pair_evidence: bool = False      # pair context x log(1 + evidence weight)
     base: bool = False               # v6's marginal logit base tendency
+    pair_summary: bool = False       # strong-count pair max/min/positive/negative sums
+    aux: bool = False                # all-drafter Pack One counts: base, context by band, evidence
+    aux_summary: bool = False        # all-drafter pair max/min/positive/negative sums
 
 
 class Tables:
@@ -162,6 +171,16 @@ class Tables:
             if has_evidence:
                 X[:, PAIR_EVIDENCE] = ctx * np.log1p(z['cand_pair_evidence_weight'][sl])
             X[:, BASE] = z['cand_logit_base'][sl]
+            if 'cand_pair_max' in z:
+                for k, name in enumerate(('pair_max', 'pair_min', 'pair_pos', 'pair_neg')):
+                    X[:, PAIR_SUMMARY.start + k] = z['cand_' + name][sl]
+                actx = z['cand_aux_context'][sl]
+                X[:, AUX.start] = z['cand_aux_logit_base'][sl]
+                for k in range(3):
+                    X[:, AUX.start + 1 + k] = np.where(cb == k, actx, 0.)
+                X[:, AUX.start + 4] = actx * np.log1p(z['cand_aux_weight'][sl])
+                for k, name in enumerate(('aux_max', 'aux_min', 'aux_pos', 'aux_neg')):
+                    X[:, AUX_SUMMARY.start + k] = z['cand_' + name][sl]
             blocks.append(sparse.csr_matrix(X))
             del X
         return sparse.vstack(blocks, format='csr')
@@ -192,7 +211,8 @@ class Design:
         keep = np.ones(N_STRUCT)
         for on, cols in ((cfg.colour, COLOUR_SLICE), (cfg.pair, PAIR), (cfg.shift, SHIFT),
                          (cfg.features, FEATURES), (cfg.pair_bands, PAIR_BANDS),
-                         (cfg.pair_evidence, PAIR_EVIDENCE), (cfg.base, BASE)):
+                         (cfg.pair_evidence, PAIR_EVIDENCE), (cfg.base, BASE),
+                         (cfg.pair_summary, PAIR_SUMMARY), (cfg.aux, AUX), (cfg.aux_summary, AUX_SUMMARY)):
             if not on:
                 keep[cols] = 0.
         S = (t.struct @ sparse.diags(keep)).tocsr()
