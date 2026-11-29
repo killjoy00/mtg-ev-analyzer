@@ -102,6 +102,7 @@ class Tables:
         self.train = z['row_split'] == 0
         self.residual = z['row_phase'] == 1
         self.validation = z['row_phase'] == 2
+        self.production = z['row_phase'] == 3
         groups = z['card_group']
         self.group_names = sorted(set(groups.tolist()))
         self.group = np.array([self.group_names.index(g) for g in groups])
@@ -355,7 +356,7 @@ def export_probabilities(t, u, path):
     p, _ = Design.probabilities(type('D', (), {'t': t})(), u)
     v6 = t.z['cand_v6_reviewed']
     np.savez_compressed(path, rows=rows, draft=t.z['drafts'][t.z['row_draft'][rows]], pick=t.pick[rows],
-                        cohort=t.z['row_cohort'][rows], chosen=t.z['row_chosen'][rows],
+                        cohort=t.z['row_cohort'][rows], phase=t.z['row_phase'][rows], chosen=t.z['row_chosen'][rows],
                         cand_offsets=np.concatenate([[0], np.cumsum(b - a)]),
                         card=t.cards[t.z['cand_card'][idx]], probability=p[idx], v6_probability=v6[idx])
 
@@ -469,20 +470,21 @@ def final(tables_path, cfg, exponents, output):
     """
     t = Tables(tables_path)
     hold = ~t.train
-    if not t.validation[hold].all() or t.validation[t.train].any():
-        raise ValueError('final tables must hold out exactly the validation rows')
+    if not (t.validation | t.production)[hold].all() or (t.validation | t.production)[t.train].any():
+        raise ValueError('final tables must hold out exactly the validation and production-shadow rows')
     d = Design(t, cfg)
     w, info = d.fit()
     if not info['converged']:
         raise RuntimeError('final fit did not converge')
     u = d.score_weights(w)
-    strong = hold & t.strong
+    strong = t.validation & t.strong
     u6 = v6_utilities(t)
     a_j, a_v6 = exponents[cfg.name], exponents['v6']
     out = {'protocol': PROTOCOL, 'phase': 'final', 'validation_opened': True, 'tables': str(tables_path),
            'config': asdict(cfg), 'fit': info, 'frozen_temperature_exponents': {'J': a_j, 'v6': a_v6},
            'rows': {'train': int(t.train.sum()), 'validation_strong': int(strong.sum()),
-                    'validation_ordinary': int((hold & ~t.strong).sum())},
+                    'validation_ordinary': int((t.validation & ~t.strong).sum()),
+                    'production_shadow': int(t.production.sum())},
            'validation_strong': {'J': evaluate(t, u, strong, a_j), 'v6': evaluate(t, u6, strong, a_v6)}}
     meta = Path(str(tables_path)[:-4] + '.json')
     if meta.exists():

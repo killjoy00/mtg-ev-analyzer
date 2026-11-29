@@ -56,10 +56,10 @@ SOURCE = Path(__file__).resolve()
 FOLDS = 5
 FULL = FOLDS            # model index for the all-training-strong model
 COLOUR_BITS = {c: 1 << i for i, c in enumerate('WUBRG')}
-COHORTS = ('strong', 'ordinary')
+COHORTS = ('strong', 'ordinary')  # production puzzles are scored as strong drafters
 AUX_COLUMNS = ('aux_logit_base', 'aux_context', 'aux_weight', 'aux_cards', 'aux_max', 'aux_min', 'aux_pos', 'aux_neg')
-SPLITS = ('train', 'holdout')
-PHASES = ('baseline', 'residual', 'validation')
+SPLITS = ('train', 'holdout', 'shadow')
+PHASES = ('baseline', 'residual', 'validation', 'production')
 TABLE_PHASES = ('development', 'final')
 
 
@@ -74,7 +74,7 @@ def colour_code(value):
 # sources (identical to the reviewed preparation)
 # --------------------------------------------------------------------------
 
-def load_sources(sid, manifest, prior, phases=PHASES[:2]):
+def load_sources(sid, manifest, prior, phases=('baseline', 'residual')):
     """Re-derive the reviewed source partition, cutoff and purge exactly."""
     stat.verify_source_lock()
     m, windows, files = load_manifest(manifest)
@@ -375,7 +375,7 @@ def restricted_strengths(sid, manifest, holdout, end):
         return None, {'status': 'unavailable', 'reason': str(exc)}
 
 
-def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='development'):
+def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='development', production=None):
     """Development: train = baseline + first 70% of residual, holdout = last 30%.
 
     Final (the single validation read): train = baseline + all residual,
@@ -412,7 +412,7 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
                       'validation_decisions': {'elite': len(ve), 'control': len(vo)}}
         del ve, vo
     del e, o
-    m, windows, files, cohort, cutoff = load_sources(sid, manifest, prior, PHASES if phase == 'final' else PHASES[:2])
+    m, windows, files, cohort, cutoff = load_sources(sid, manifest, prior, PHASES[:3] if phase == 'final' else PHASES[:2])
     max_pick = 11 if sid == 'powered-cube' else 10
     split = {d: ('holdout' if d in holdout else 'train') for d in cohort}
     residual_sources = {s for s, _ in reviewed}
@@ -467,6 +467,31 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
             ai = br.stable_fold(d, FOLDS) if sp == 'train' else FULL
             builder.add(d, coh, sp, row_phase, pick, ex, models[mi], mi, v6_support, ai)
             audit[f'{row_phase}_{coh}_{sp}'] += 1
+    # Read-only production shadow (final phase only): stored Pack One puzzles
+    # scored by the all-training models, as a strong drafter. Never fitted.
+    production_audit = None
+    if production is not None:
+        if phase != 'final':
+            raise ValueError('the production shadow belongs to the final phase')
+        import psycopg
+        import pool_aware_v7_joint_production as prod
+        connection_file, policy, private_output = production
+        with psycopg.connect(Path(connection_file).read_text().strip(), autocommit=False,
+                             options='-c default_transaction_read_only=on -c statement_timeout=120000 '
+                                     '-c application_name=packone-v7-joint-shadow') as conn:
+            puzzles, production_audit = prod.puzzles(conn, read_json(policy), sid)
+        prod.write_private(private_output, puzzles)
+        for i, z in enumerate(puzzles):
+            ex = br.PickExample(f'puzzle:{i}', pack_min, z['pick'] - (1 - pick_min), z['trophy'], z['names'],
+                                dict(Counter(z['pool'])))
+            total = sum(z['support'])
+            if total <= 0:
+                production_audit['invalid_payload'] += 1
+                continue
+            builder.add(f'puzzle:{i}', 'strong', 'shadow', 'production', z['pick'], ex, models[FULL], FULL,
+                        [x / total for x in z['support']], FULL)
+            audit['production_puzzles'] += 1
+        del puzzles
     # One auxiliary model at a time (memory): fold k excludes fold k's drafts
     # from every count and expectation, exactly as build_fold_training does.
     models = [SimpleNamespace(fit_colours=m.fit_colours) for m in models]   # free count stores
@@ -496,6 +521,7 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
                                  'classification', 'strict_game_time'),
                              'reviewed_prepare_sha256': prov['prepare_sha256']},
               'residual_split': split_info,
+              'production_shadow': production_audit,
               'auxiliary_pair_counts': {'scope': 'Pack One picks of every training drafter (strong and ordinary)',
                                         'training_drafts': len(aux_ids), 'folds': 'build_replays.stable_fold(draft_id, 5)'},
               'folds': {'count': FOLDS, 'assignment': 'build_replays.stable_fold(draft_id, 5)',
@@ -550,11 +576,15 @@ def main():
     p.add_argument('--snapshot-sha256')
     p.add_argument('--output', type=Path)
     p.add_argument('--phase', choices=TABLE_PHASES, default='development')
+    p.add_argument('--connection-file', type=Path, help='final phase only: read-only production shadow')
+    p.add_argument('--policy', type=Path, help='pinned production membership policy')
+    p.add_argument('--private-output', type=Path, help='local-only puzzle identity map; never upload')
     a = p.parse_args()
     if a.self_test:
         self_test()
         return
-    tables(a.set, a.prior, a.snapshot, a.snapshot_sha256, a.output, a.phase)
+    production = (a.connection_file, a.policy, a.private_output) if a.connection_file else None
+    tables(a.set, a.prior, a.snapshot, a.snapshot_sha256, a.output, a.phase, production)
 
 
 if __name__ == '__main__':
