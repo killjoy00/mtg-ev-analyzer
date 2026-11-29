@@ -11,6 +11,7 @@ other row (training ordinary, holdout) by the model built on all training
 strong drafts. No production access, no writes outside the output folder.
 """
 import argparse
+from array import array
 from collections import Counter, defaultdict
 import csv
 import gzip
@@ -242,8 +243,11 @@ class Builder:
         self.rules = rules
         self.cards, self.index = [], {}
         self.rows = defaultdict(list)
-        self.cand = defaultdict(list)
-        self.pool = []
+        # Packed typed arrays, not Python lists: lists of float objects took
+        # about four times the memory and lost the MOM runner (v2 and v3).
+        self.cand = defaultdict(lambda: array('d'))
+        self.cand['card'] = array('i')
+        self.pool = array('i')
         self.cand_offsets, self.pool_offsets = [0], [0]
         self.drafts, self.draft_index = [], {}
         self.pending = defaultdict(list)       # aux model index -> [(first candidate, example)]
@@ -303,7 +307,7 @@ class Builder:
                 c[name].append(0.)
             c['v6_xf'].append(support[i])
             c['v6_reviewed'].append(v6_support[i] if v6_support else float('nan'))
-            c['features'].append(features[i][:6])
+            c['features'].extend(features[i][:6])
         self.pending[aux_index].append((self.cand_offsets[-1], ex))
         self.cand_offsets.append(len(c['card']))
         self.pool.extend(self.card(n) for n in pool)
@@ -326,12 +330,13 @@ class Builder:
             'card_status': np.array(status, dtype=str), 'card_pips': pips, 'card_colours': colours,
             'cand_offsets': np.array(self.cand_offsets, dtype=np.int64),
             'pool_offsets': np.array(self.pool_offsets, dtype=np.int64),
-            'pool_card': np.array(self.pool, dtype=np.int32),
+            'pool_card': np.frombuffer(self.pool, dtype=np.int32),
         }
         for k, v in self.rows.items():
             arrays['row_' + k] = np.array(v, dtype=np.int32)
         for k, v in self.cand.items():
-            arrays['cand_' + k] = np.array(v, dtype=np.int32 if k == 'card' else np.float64)
+            a = np.frombuffer(v, dtype=np.int32 if k == 'card' else np.float64)
+            arrays['cand_' + k] = a.reshape(-1, 6) if k == 'features' else a
         np.savez_compressed(path, **arrays)
         return arrays
 
