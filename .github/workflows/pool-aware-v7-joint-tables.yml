@@ -32,9 +32,9 @@ jobs:
     timeout-minutes: 350
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: 10
       matrix:
-        set: [powered-cube, woe, mh3, ktk]  # pilot 2
+        set: [blb, bro, dft, dmu, dsk, ecl, eoe, fdn, fin, fra, hbg, hob, ktk, lci, ltr, mh3, mkm, mom, msh, neo, one, otj, pio, powered-cube, sir, snc, sos, tdm, tla, tmt, woe]
     env:
       AWS_DEFAULT_REGION: auto
       RESEARCH_SET: ${{ matrix.set }}

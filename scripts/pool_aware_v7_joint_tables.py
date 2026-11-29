@@ -178,7 +178,8 @@ def build_models(pairs, ids, games_path, sid):
 
 
 def components(model, card, pack, pick, pool):
-    """(logit base, raw colour shift, raw pair context, context weight).
+    """(logit base, raw colour shift, raw pair context, context weight, v6
+    tendency, total pair evidence weight, pool cards with pair evidence).
 
     Decomposes OutOfFoldModel.card_tendency so the joint model can learn the
     strengths v6 fixes at 0.75; context weight is v6's min(1, pool/8), zero
@@ -186,7 +187,7 @@ def components(model, card, pack, pick, pool):
     """
     base = model.base_tendency(card, pack, pick)
     shift = model.fit_shift(card, pool)
-    context, weight = 0., 0.
+    context, weight, total, evidence = 0., 0., 0., 0
     if pool:
         lift = total = 0.
         for pool_card, copies in pool.items():
@@ -203,13 +204,14 @@ def components(model, card, pack, pick, pool):
             w = min(1., math.sqrt(seen / 80.)) * min(1.5, 1. + .15 * max(0, int(copies) - 1))
             lift += (br.logit(rate) - br.logit(reference)) * w
             total += w
+            evidence += 1
         if total:
             context, weight = lift / total, min(1., sum(pool.values()) / 8.)
     value = br.logistic(br.logit(base) + br.CONTEXT_STRENGTH * weight * context + br.FIT_STRENGTH * shift)
     served = model.card_tendency(card, pack, pick, pool)
     if not math.isclose(value, served, rel_tol=1e-9, abs_tol=1e-12):
         raise AssertionError('v6 component decomposition parity failure')
-    return br.logit(base), shift, context, weight, served
+    return br.logit(base), shift, context, weight, served, total, evidence
 
 
 # --------------------------------------------------------------------------
@@ -262,6 +264,8 @@ class Builder:
             c['shift'].append(comp[i][1])
             c['context'].append(comp[i][2])
             c['context_weight'].append(comp[i][3])
+            c['pair_evidence_weight'].append(comp[i][5])
+            c['pair_evidence_cards'].append(comp[i][6])
             c['v6_xf'].append(support[i])
             c['v6_reviewed'].append(v6_support[i] if v6_support else float('nan'))
             c['features'].append(features[i][:6])
