@@ -99,22 +99,28 @@ class Tables:
         self.strength = np.where(self.has_strength, s, 0.)
         self.struct = self._structure()
 
-    def _structure(self):
-        """Dense per-candidate structural design (N x N_STRUCT)."""
+    def _structure(self, block_rows=20000):
+        """Sparse (CSR) per-candidate structural design (N x N_STRUCT), built in row blocks."""
         z = self.z
-        n = self.offsets[-1]
-        X = np.zeros((n, N_STRUCT), dtype=np.float32)
         colours, pips = z['card_colours'], z['card_pips']
         multi = (pips.max(axis=1) >= 2)
         pool, poff = z['pool_card'], z['pool_offsets']
         cand, model = z['cand_card'], z['row_model']
         bits = np.array([1, 2, 4, 8, 16])
-        for r in range(self.R):
-            a, b = self.offsets[r], self.offsets[r + 1]
-            cards = cand[a:b]
-            col = colours[model[r], cards].astype(np.int64)
-            p = pool[poff[r]:poff[r + 1]]
-            if len(p):
+        pick_all = np.repeat(self.pick, self.sizes)
+        has_evidence = 'cand_pair_evidence_weight' in z
+        blocks = []
+        for r0 in range(0, self.R, block_rows):
+            r1 = min(self.R, r0 + block_rows)
+            a0, a1 = self.offsets[r0], self.offsets[r1]
+            X = np.zeros((a1 - a0, N_STRUCT), dtype=np.float32)
+            for r in range(r0, r1):
+                a, b = self.offsets[r], self.offsets[r + 1]
+                p = pool[poff[r]:poff[r + 1]]
+                if not len(p):
+                    continue
+                cards = cand[a:b]
+                col = colours[model[r], cards].astype(np.int64)
                 pc = colours[model[r], p].astype(np.int64)
                 known = pc > 0
                 mono = known & np.array([popcount(x) == 1 for x in pc], dtype=bool)
@@ -127,7 +133,7 @@ class Tables:
                 pb = band(len(p), POOL_BANDS)
                 for i in range(b - a):
                     c = col[i]
-                    row = X[a + i]
+                    row = X[a - a0 + i]
                     if c < 0:
                         row[2 * 3 * len(MONO_BUCKETS) + pb] = 1.
                         continue
@@ -145,17 +151,20 @@ class Tables:
                     for t, on in enumerate(flags):
                         if on:
                             row[base + (t * 2 + pip) * 3 + pb] = 1.
-        X[:, PAIR] = z['cand_context'] * z['cand_context_weight']
-        X[:, SHIFT] = z['cand_shift']
-        X[:, FEATURES] = z['cand_features']
-        pick = np.repeat(self.pick, self.sizes)
-        cb = np.select([pick <= 3, pick <= 6], [0, 1], 2)
-        for b in range(3):
-            X[:, PAIR_BANDS.start + b] = np.where(cb == b, z['cand_context'], 0.)
-        if 'cand_pair_evidence_weight' in z:
-            X[:, PAIR_EVIDENCE] = z['cand_context'] * np.log1p(z['cand_pair_evidence_weight'])
-        X[:, BASE] = z['cand_logit_base']
-        return X
+            sl = slice(a0, a1)
+            ctx = z['cand_context'][sl]
+            X[:, PAIR] = ctx * z['cand_context_weight'][sl]
+            X[:, SHIFT] = z['cand_shift'][sl]
+            X[:, FEATURES] = z['cand_features'][sl]
+            cb = np.select([pick_all[sl] <= 3, pick_all[sl] <= 6], [0, 1], 2)
+            for k in range(3):
+                X[:, PAIR_BANDS.start + k] = np.where(cb == k, ctx, 0.)
+            if has_evidence:
+                X[:, PAIR_EVIDENCE] = ctx * np.log1p(z['cand_pair_evidence_weight'][sl])
+            X[:, BASE] = z['cand_logit_base'][sl]
+            blocks.append(sparse.csr_matrix(X))
+            del X
+        return sparse.vstack(blocks, format='csr')
 
 
 class Design:
@@ -174,41 +183,30 @@ class Design:
         self.P = pos
         cand = t.z['cand_card']
         n = len(cand)
-        rows, cols, vals = [np.arange(n)], [cand], [np.ones(n)]
+        ones = np.ones(n)
+        rng = np.arange(n)
+        card = sparse.csr_matrix((ones, (rng, cand)), shape=(n, C))
         pick = np.repeat(t.pick, t.sizes)
         bands = np.select([pick <= 3, pick <= 6], [0, 1], 2)
-        rows.append(np.arange(n)); cols.append(C + cand * 3 + bands); vals.append(np.ones(n))
-        S = t.struct.copy()
-        if not cfg.colour:
-            S[:, COLOUR_SLICE] = 0
-        if not cfg.pair:
-            S[:, PAIR] = 0
-        if not cfg.shift:
-            S[:, SHIFT] = 0
-        if not cfg.features:
-            S[:, FEATURES] = 0
-        if not cfg.pair_bands:
-            S[:, PAIR_BANDS] = 0
-        if not cfg.pair_evidence:
-            S[:, PAIR_EVIDENCE] = 0
-        if not cfg.base:
-            S[:, BASE] = 0
-        nz = np.nonzero(S)
-        rows.append(nz[0]); cols.append(self.block['struct'].start + nz[1]); vals.append(S[nz])
-        strong = np.repeat(t.strong, t.sizes)
+        band_m = sparse.csr_matrix((ones, (rng, cand * 3 + bands)), shape=(n, 3 * C))
+        keep = np.ones(N_STRUCT)
+        for on, cols in ((cfg.colour, COLOUR_SLICE), (cfg.pair, PAIR), (cfg.shift, SHIFT),
+                         (cfg.features, FEATURES), (cfg.pair_bands, PAIR_BANDS),
+                         (cfg.pair_evidence, PAIR_EVIDENCE), (cfg.base, BASE)):
+            if not on:
+                keep[cols] = 0.
+        S = (t.struct @ sparse.diags(keep)).tocsr()
+        S.eliminate_zeros()
+        blocks = [card, band_m, S, sparse.csr_matrix((n, G + 1))]
         if cfg.skill == 'H':
-            idx = np.nonzero(strong)[0]
-            rows.append(idx); cols.append(self.block['skill_card'].start + cand[idx]); vals.append(np.ones(len(idx)))
-            sk = S.copy()
-            sk[:, PAIR_BANDS.start:] = 0
-            sk[:, PAIR] = sk[:, SHIFT] = 0
-            sk[:, FEATURES] = 0
-            sk[~strong] = 0
-            nz = np.nonzero(sk)
-            rows.append(nz[0]); cols.append(self.block['skill_struct'].start + nz[1]); vals.append(sk[nz])
-        self.X = sparse.csr_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))),
-                                   shape=(n, self.P))
-        self.XT = self.X.T.tocsr()
+            strong = sparse.diags(np.repeat(t.strong, t.sizes).astype(float))
+            skill_keep = keep.copy()
+            skill_keep[COLOUR_SLICE.stop:] = 0.       # strong deviations on colour terms only
+            sk = (strong @ t.struct @ sparse.diags(skill_keep)).tocsr()
+            sk.eliminate_zeros()
+            blocks += [(strong @ card).tocsr(), sk]
+        self.X = sparse.hstack(blocks, format='csr')
+        del blocks, S
         if cfg.skill == 'S':
             self.fit_rows = t.train & t.strong
         else:
@@ -233,7 +231,7 @@ class Design:
         p, lse = self.probabilities(u)
         row_loss = lse - u[t.chosen_index]
         loss = float((row_loss * self.fit_rows).sum())
-        g = self.XT @ ((p - t.y) * self.mask)
+        g = self.X.T @ ((p - t.y) * self.mask)
         # Card main effect around its group mean + gamma * outcome strength.
         theta, mu, gamma = w[B['card']], w[B['group']], w[B['gamma']][0]
         prior = mu[t.group] + (gamma * t.strength if cfg.outcome else 0.)

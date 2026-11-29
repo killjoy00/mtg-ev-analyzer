@@ -4,7 +4,7 @@ name: Pool-aware v7 joint - development fits (holdout only)
 # listed J configurations on each format's development training rows and
 # scores the 30% residual holdout. Tables come from a joint-tables run. The
 # validation window is never opened. No production access or writes.
-# Round 1: research/v7-joint-dev-round1.json.
+# Round 1: research/v7-joint-dev-round1.json (sparse low-memory design).
 
 on:
   push:
