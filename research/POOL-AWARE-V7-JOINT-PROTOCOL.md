@@ -112,5 +112,5 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
   - Legacy (6 formats, 63,364 decisions): v6 1.1614, J1 0.9923, difference -0.169 [-0.174, -0.165]; top-1 0.576 to 0.632.
   - Powered Cube (4,120 decisions): v6 1.4577, J1 1.1766, difference -0.281 [-0.308, -0.256]; top-1 0.473 to 0.571.
   - J1 beats v6 on raw log loss and top-1 in every one of the 31 formats (log-loss differences from -0.225 for NEO to -0.459 for SIR).
-  - Ablations, Strict: pair 0.068; colour 0.010; strong/ordinary hierarchy 0.0004 at the base recipe but 0.004 with pair bands; pair bands 0.004; pair evidence 0.0005; logit base 0.0018; features 0.0014; shift 0.0012. Outcome strength, card penalty and skill penalty are each at most 0.001.
+  - Ablations, Strict: pair 0.068; colour 0.010; strong/ordinary hierarchy 0.0007 (H-all 0.9510 versus S-all 0.9517; not measured with pair bands); pair bands 0.004; pair evidence 0.0005; logit base 0.0018; features 0.0014; shift 0.0012. Outcome strength, card penalty and skill penalty are each at most 0.001.
   - J1 (H, pair bands, pair evidence, logit base, card 0.3, band 1) is the round-1 recipe. Round 2 tests the v2 pair terms on top of it.
