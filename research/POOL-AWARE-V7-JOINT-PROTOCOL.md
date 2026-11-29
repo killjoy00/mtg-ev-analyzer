@@ -156,3 +156,7 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
   - There is one tau_g for the pooled regular formats and a separate one for Powered Cube.
   - tau_g is frozen with the recipe, before the validation read.
   - The severe-tail and profile-AUC acceptance checks use this map.
+- **2026-11-29, owner decisions on player-facing rules (do not affect the model decision).**
+  - **Serving floor:** for the v7 corpus, a findability floor (J's tempered probability for the trophy pick of about 12% or more) replaces the implied-score-20 floor. The threshold is provisional until the part-2 served-puzzle check.
+  - **Difficulty:** rated on findability and expected score, with quantile bands.
+  - **Evidence and scope:** `research/POOL-AWARE-V7-SERVING-RULES.md` and `scripts/pool_aware_v7_floor_compare.py` (round-3 J2 exports for MSH, ECL, KTK and HOB). These rules are not acceptance criteria for J and do not change the validation read.
