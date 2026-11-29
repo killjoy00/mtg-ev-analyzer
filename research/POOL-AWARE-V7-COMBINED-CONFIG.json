@@ -1,0 +1,56 @@
+{
+  "protocol": "v7-combined-final-v1",
+  "status": "draft",
+  "issue": 1863,
+  "note": "Single combined refit, validation and read-only production shadow. Frozen before any validation-window read; the pipeline refuses to run unless status is 'frozen'.",
+  "features": "reviewed final six (A and B dropped by run 46208605290; stage-varying rejected by run 46183819301; ALSA excluded)",
+  "calibration": {
+    "run_id": 46218343204,
+    "artifact": "pool-aware-calibration-layer-weights",
+    "weights_sha256": "a050b0d3337ab66b67590bfcab4850d1af49ff2419b74a5af88b68f0361ec4fe",
+    "regular_formats": "pooled_regular weights, full scale, outside the skill clip",
+    "powered_cube": "no calibration layer (owner decision; Cube fit failed the ln 2 bug guard on a 69-offer cell)",
+    "new_sets": "pooled_regular weights"
+  },
+  "rarity": {
+    "decision_run_id": 46208726331,
+    "adopted_for": "contrast and strong-only card terms",
+    "snapshot_run_id": 46160457273,
+    "snapshot_artifact": "pool-aware-rarity-card-snapshot",
+    "snapshot_sha256": "caa9ce7a2225831999c95db1ce48840b309a94f7f99e5f3f751448cd227e9123"
+  },
+  "scales": {
+    "context": null,
+    "card": null,
+    "decision_run_id": 46226741900,
+    "decision_sha256": null,
+    "outcome_arm": "context scale on its context terms; card scale on its strength term"
+  },
+  "partial_credit_calibration": {
+    "status": "pending",
+    "adopted_fix": null
+  },
+  "card_terms": {
+    "contrast": "strong minus ordinary card effects with rarity shrinkage",
+    "strong": "strong-cohort card effects with rarity shrinkage; rule: guardrails; Strict and Legacy: AUC vs contrast lower >= -0.002, AUC vs v6 lower > 0, strong log loss vs contrast upper < 0, win correlation vs contrast lower >= -0.001",
+    "outcome": "Model C strength x jointly fitted coefficient; rule: Premier and Traditional guardrails, outcome available for every non-Cube format; Strict and Legacy: AUC vs contrast lower >= -0.002, AUC vs v6 lower > 0, strong log loss vs contrast upper <= 0.005, win correlation vs contrast lower >= 0",
+    "selection": "among qualifying alternatives, higher pooled Strict AUC; otherwise contrast. If outcome is chosen and Cube has no outcome fit, Cube uses strong-only if it qualifies, else contrast."
+  },
+  "packages": {
+    "layer_on": "all reviewed checks; calibration O/E on validation (k2 and k3plus single-X in [0.90,1.10]; off-main gold single-X >= 0.85; gold-with-main and mono single-X in [0.90,1.15]; reference in [0.95,1.05]); strong log loss vs current refit upper < 0 (Strict and Legacy); AUC vs current refit lower >= -0.002 (Strict and Legacy); LOFO weight sign agreement >= 29 of 31; skill movement <= 20 vs calibrated baseline in validation and shadow; total movement vs v6 reported, uncapped",
+    "layer_off": "all reviewed checks; AUC vs current refit lower >= -0.002 and strong log loss vs current refit upper <= 0.001 (Strict and Legacy); skill movement <= 20",
+    "order": "layer-on package, else layer-off package, else current reviewed refit (run 46107297635)"
+  },
+  "fallback": {
+    "run_id": 46107297635,
+    "registry_sha256": "ba978db88bb5b569a100cfbc53103a697e2ee0a496b1ec9a9c2fcba1f90a6bdc"
+  },
+  "constraints": {
+    "combined_full_refit_count_max": 1,
+    "validation_read_count_max": 1,
+    "read_only_production_shadow_count_max": 1,
+    "production_writes": false,
+    "historical_regrades": false,
+    "ci_gate_changes": false
+  }
+}
