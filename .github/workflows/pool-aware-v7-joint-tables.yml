@@ -18,7 +18,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: pool-aware-v7-joint-tables
+  group: pool-aware-v7-joint-tables-mom
   cancel-in-progress: false
 
 env:
