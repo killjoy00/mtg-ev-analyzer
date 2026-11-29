@@ -128,10 +128,12 @@ def load_probabilities(path, records):
     """
     expected = {(r.source, k): (c, r) for c, rs in enumerate(records) for r, _, k in rs}
     require(len(expected) == sum(map(len, records)), 'duplicate reviewed draft/pick')
-    with np.load(path, allow_pickle=False) as z:
+    with np.load(path, allow_pickle=False) as archive:
         fields = ('rows', 'draft', 'pick', 'cohort', 'chosen', 'cand_offsets',
                   'card', 'probability', 'v6_probability')
-        require(all(k in z.files for k in fields), 'missing probability fields')
+        require(all(k in archive.files for k in fields), 'missing probability fields')
+        # NPZ indexing decompresses a member on each access; cache once.
+        z = {k: archive[k] for k in fields}
         n = len(z['rows'])
         require(n == len(expected), 'probability/archive decision count mismatch')
         require(all(z[k].ndim == 1 for k in fields), 'invalid probability dimensions')
@@ -319,11 +321,12 @@ def pool_guard(entries):
         se = math.sqrt(g / (g - 1) * variance) / n
         return {'decisions': n, 'drafts': g, 'delta': float(delta),
                 'ci95': [float(delta - 1.96 * se), float(delta + 1.96 * se)]}
-    a = sum(x['guard']['v6_below_25'] * x['guard']['decisions'] for x in entries) / n
-    b = sum(x['guard']['candidate_below_25'] * x['guard']['decisions'] for x in entries) / n
+    base_tail = sum(round(x['guard']['v6_below_25'] * x['guard']['decisions']) for x in entries)
+    candidate_tail = sum(round(x['guard']['candidate_below_25'] * x['guard']['decisions']) for x in entries)
+    a, b, delta = base_tail / n, candidate_tail / n, (candidate_tail - base_tail) / n
     ll, top = interval('loss'), interval('top1')
     return {'status': 'measured', 'decisions': n, 'drafts': g, 'v6_below_25': a,
-            'candidate_below_25': b, 'severe_tail_delta': b - a, 'severe_tail_safe': b - a <= stat.TAIL_LIMIT,
+            'candidate_below_25': b, 'severe_tail_delta': delta, 'severe_tail_safe': delta <= stat.TAIL_LIMIT,
             'raw_log_loss_delta': ll, 'raw_log_loss_safe': ll['ci95'][1] <= .005,
             'top1_delta': top, 'top1_safe': top['ci95'][0] >= -.01}
 
@@ -343,6 +346,8 @@ def measure_phase(sid, records, outcomes, probs, exponents, native, native_profi
                  'outcomes_vs_v6': ctx.outcome_comparison([(native['outcome'], actual)]),
                  'guard_sufficient': guard_sufficient(elite, base, probs[a])}
         reports[a] = entry
+        if guard['status'] == 'measured':
+            equal_tree(pool_guard([entry]), guard, 'reviewed cluster interval parity ' + a)
         # Independently reconstruct reviewed v6 contribution via patched zero.
         if a == 'v6-control':
             equal_tree(guard, native['guard'], 'reviewed zero guard parity')
@@ -598,7 +603,7 @@ def self_test():
             for k in range(1, 9):
                 p = (.2 + (d % 7) * .015, .35, .25, .2 - (d % 7) * .015)
                 r = Choice(source, '2026-01-01T00:00:00Z', ('A', 'B', 'C', 'D'),
-                           p, ((0.,) * len(FEATURES),) * 4, (d + k) % 4)
+                           p, ((0.,) * len(FEATURES),) * 4, d % 4)
                 records[c].append((r, (), k))
     e, o = records
     base = {id(r): weights(r, skill.ZERO) for rs in records for r, _, _ in rs}
