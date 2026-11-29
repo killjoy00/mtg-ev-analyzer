@@ -460,11 +460,45 @@ def development_prepare(sid, prior, audit):
     return data
 
 
+def grading_agent_map(path, run_id, arm, scope, expected_sha256):
+    """Read the grading-map agent's complete round-3 report, never refit tau.
+
+    The coordinator pins the exact delivered report digest. The agent's
+    round-3 schema is scopes[scope].arms[arm].maps.b.tau. Its coverage
+    excludes the three selectable-only formats by design.
+    """
+    require(path is not None and expected_sha256, 'grading-agent report and pinned SHA256 required')
+    require(sha256(path) == expected_sha256, 'grading-agent report digest mismatch')
+    m = read_json(path)
+    require(m.get('phase') == 'development' and m.get('validation_opened') is False
+            and m.get('release_allowed') is False and m.get('run_id') == run_id
+            and run_id == 46284666821 and isinstance(m.get('mom_run_id'), int)
+            and m['mom_run_id'] > 0 and m.get('missing_formats') == [],
+            'complete corrected round-3 grading-agent report required')
+    eligible = set(exp.SETS) - set(exp.SELECTABLE)
+    require(set(m.get('table_digests', {})) == eligible,
+            'grading-agent table digest coverage mismatch')
+    scopes = m['scopes']
+    members = [s for k in ('strict', 'legacy', CUBE) for s in scopes[k]['formats']]
+    require(len(members) == len(set(members)) and set(members) == eligible
+            and scopes[CUBE]['formats'] == [CUBE], 'grading-agent scope coverage mismatch')
+    require(scope in scopes, 'grading agent must supply explicit tau for selectable-only regular scope')
+    tau = float(scopes[scope]['arms'][arm]['maps']['b']['tau'])
+    require(math.isfinite(tau) and tau > 0, 'invalid grading-agent tau')
+    return tau, {'source': 'grading-map-agent', 'sha256': expected_sha256, 'tau': {arm: tau},
+                 'complete': True, 'formats': scopes[scope]['formats'], 'mom_run_id': m['mom_run_id']}
+
+
 def grade_exponents(args, scope):
     mode = args.grade_map
     if mode == 'A':
         return {a: 1. for a in args.arm}, None
     require(mode == 'B' and args.map_file, 'Map B requires frozen development map file')
+    if args.phase == 'validation':
+        require(len(args.arm) == 1, 'one frozen arm per validation invocation')
+        tau, provenance = grading_agent_map(args.map_file, args.run_id, args.arm[0], scope,
+                                            args.grading_agent_sha256)
+        return {args.arm[0]: 1. / tau}, provenance
     m = read_json(args.map_file)
     require(m['protocol'] == 'v7-joint-map-b-v1' and m['validation_opened'] is False
             and m['phase'] == 'development' and m['run_id'] == args.run_id,
@@ -558,6 +592,7 @@ def measure(args, prepared=None):
     mapped, map_prov = grade_exponents(args, scope)
     common = {'protocol': PROTOCOL, 'run_id': args.run_id, 'source_run_id': args.source_run_id or args.run_id,
               'phase': args.phase, 'set': sid, 'grade_map': args.grade_map, 'map_provenance': map_prov,
+              'map_role': ('primary' if args.grade_map == 'B' else 'comparison_only') if args.phase == 'validation' else 'development_comparison',
               'dry_run': args.dry_run, 'read_audit': audit,
               'evidence_class': evidence, 'scope': scope, 'release_allowed': False,
               'validation_opened': args.phase == 'validation', 'preliminary': args.phase == 'development',
@@ -607,21 +642,45 @@ def measure(args, prepared=None):
                 'tempered', r, bank)
 
 
-def evaluate_prepared(*, run_id, arm, grade_map, probability_file, set_id,
+def evaluate_prepared(*, run_id, arm, probability_file, set_id,
                       prepared, output, temperature_file, map_file=None,
+                      grading_agent_sha256=None, grade_map='B',
                       source_run_id=None, authorize_single_validation_read=False):
-    """Validation orchestrator API. No archive reader is invoked here.
-    
-    The coordinator owns the single read, passes its authenticated provenance,
-    same-row outcomes and probability export, and chooses the frozen map.
+    """Owner-selected Map B is the sole primary validation grading map.
+
+    The coordinator owns the one validation read and pins the grading-map
+    agent's complete development report by SHA256. Both views consume the
+    same already-read records, outcomes and probability file. Map A is
+    emitted only under comparison-map-A/ and cannot replace primary B.
+    No validation archive is opened and tau is never estimated here.
     """
+    require(grade_map == 'B', 'owner selected Map B; Map A is comparison only')
+    require(authorize_single_validation_read and prepared is not None,
+            'externally prepared single-read data and explicit authorization required')
+    require(map_file and grading_agent_sha256, 'frozen grading-agent report and SHA256 required')
+    output = Path(output)
+    # Check provenance and tau before any scoring work. No fallback to the
+    # outcome-agent provisional calibration artifact or Map A.
+    _, _, prov = prepared
+    require(prov['phase'] == 'validation', 'prepared provenance is not validation')
+    evidence = ((prov.get('recovery') or {}).get('chronology') or {}).get('classification', 'strict_game_time')
+    scope = CUBE if set_id == CUBE else ('regular' if set_id in exp.SELECTABLE else
+                                         'strict' if evidence == 'strict_game_time' else 'legacy')
+    grading_agent_map(Path(map_file), run_id, arm, scope, grading_agent_sha256)
     args = SimpleNamespace(run_id=run_id, source_run_id=source_run_id, arm=[arm],
-        grade_map=grade_map, probability=[Path(probability_file)], set=set_id,
-        prepared=prepared, output=Path(output), map_file=Path(map_file) if map_file else None,
+        grade_map='B', probability=[Path(probability_file)], set=set_id,
+        output=output, map_file=Path(map_file), grading_agent_sha256=grading_agent_sha256,
         temperature_file=Path(temperature_file), wait_temperature_seconds=0,
-        dry_run=False, phase='validation', authorize_single_validation_read=authorize_single_validation_read,
+        dry_run=False, phase='validation', authorize_single_validation_read=True,
         development_report=None, raw_only=False, tempered_only=False, prior=None)
-    return measure(args, prepared=prepared)
+    measure(args, prepared=prepared)
+    comparison = SimpleNamespace(**vars(args))
+    comparison.grade_map = 'A'
+    comparison.output = output / 'comparison-map-A'
+    measure(comparison, prepared=prepared)
+    return {'primary_grade_map': 'B', 'primary_output': output,
+            'comparison_grade_map': 'A', 'comparison_output': comparison.output}
+
 
 
 def weighted_profiles(reports):
@@ -652,6 +711,11 @@ def aggregate(args):
         r = read_json(path)
         if r.get('protocol') != PROTOCOL:
             continue
+        if args.phase == 'validation' and r.get('map_role') == 'comparison_only' and args.grade_map == 'B':
+            continue
+        if args.phase == 'validation':
+            require(r['grade_map'] == 'B' and r.get('map_role') == 'primary',
+                    'only owner-selected Map B can enter primary validation aggregation')
         phase, sid = r['metric_phase'], r['set']
         require(r['run_id'] == args.run_id and r['phase'] == args.phase and r['grade_map'] == args.grade_map
                 and r['code_sha256'] == sha256(SOURCE) and sid not in reports[phase],
@@ -840,6 +904,47 @@ def self_test():
             require('externally prepared' in str(e), 'wrong validation rejection')
         else:
             raise AssertionError('direct validation access accepted')
+    # Test the owner-selected validation API without opening any archive.
+    import inspect
+    require(inspect.signature(evaluate_prepared).parameters['grade_map'].default == 'B',
+            'validation default must be Map B')
+    with tempfile.TemporaryDirectory() as td:
+        f = Path(td) / 'grading-agent.json'
+        eligible = sorted(set(exp.SETS)-set(exp.SELECTABLE)-{CUBE})
+        m = {'phase':'development','validation_opened':False,'release_allowed':False,
+             'run_id':46284666821,'mom_run_id':123,'missing_formats':[],
+             'table_digests':{s:'synthetic' for s in eligible+[CUBE]},
+             'scopes': {k:{'formats':v,'arms':{'J2':{'maps':{'b':{'tau':1.75}}}}}
+                        for k,v in [('strict',eligible[:-1]),('legacy',eligible[-1:]),(CUBE,[CUBE])]}}
+        f.write_text(json.dumps(m))
+        digest = sha256(f)
+        tau, provenance = grading_agent_map(f,46284666821,'J2','strict',digest)
+        require(tau == 1.75 and provenance['source']=='grading-map-agent', 'agent tau parity')
+        base = dict(run_id=46284666821,arm='J2',probability_file=f,set_id=eligible[0],
+                    prepared=(records,outcomes,{'phase':'validation'}),output=Path(td)/'result',
+                    temperature_file=f,map_file=f,grading_agent_sha256=digest,
+                    authorize_single_validation_read=True)
+        with patch(__name__ + '.measure') as call:
+            # Patch the module by namespace rather than executing validation.
+            result = evaluate_prepared(**base)
+            require([c.args[0].grade_map for c in call.call_args_list] == ['B','A']
+                    and result['comparison_output'].name == 'comparison-map-A',
+                    'Map B primary / A comparison contract')
+            try:
+                evaluate_prepared(**base,grade_map='A')
+            except ValueError as ex:
+                require('comparison only' in str(ex), 'wrong Map A rejection')
+            else:
+                raise AssertionError('Map A accepted as primary')
+            require(call.call_count == 2, 'rejected primary made measurement call')
+        for change in ({'missing_formats':['mom']},{'run_id':46265920917}):
+            f.write_text(json.dumps({**m,**change}))
+            try:
+                grading_agent_map(f,46284666821,'J2','strict',sha256(f))
+            except ValueError:
+                pass
+            else:
+                raise AssertionError('incomplete/obsolete map accepted')
     print('Synthetic reviewed metric contracts passed; no archive opened.', flush=True)
 
 
