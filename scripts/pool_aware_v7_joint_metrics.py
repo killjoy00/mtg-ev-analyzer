@@ -711,11 +711,12 @@ def aggregate(args):
         r = read_json(path)
         if r.get('protocol') != PROTOCOL:
             continue
-        if args.phase == 'validation' and r.get('map_role') == 'comparison_only' and args.grade_map == 'B':
-            continue
         if args.phase == 'validation':
-            require(r['grade_map'] == 'B' and r.get('map_role') == 'primary',
-                    'only owner-selected Map B can enter primary validation aggregation')
+            role = 'comparison_only' if args.comparison_only else 'primary'
+            if r.get('map_role') != role:
+                continue
+            require(r['grade_map'] == ('A' if args.comparison_only else 'B'),
+                    'validation grade map/role mismatch')
         phase, sid = r['metric_phase'], r['set']
         require(r['run_id'] == args.run_id and r['phase'] == args.phase and r['grade_map'] == args.grade_map
                 and r['code_sha256'] == sha256(SOURCE) and sid not in reports[phase],
@@ -774,8 +775,13 @@ def aggregate(args):
                 outcome = exp.combine_outcomes([x['outcome_study'] for x in entries])
                 entry['arms'][a] = {'guard': guard, 'guard_safe': rv.safe(guard), 'outcomes_vs_v6': outcome}
             pooled[phase][scope] = entry
+    if args.phase == 'validation' and not args.comparison_only:
+        require(len({r['map_provenance']['sha256'] for rs in reports.values() for r in rs.values()}) == 1
+                and all(r['map_provenance']['source'] == 'grading-map-agent' for rs in reports.values() for r in rs.values()),
+                'validation requires one pinned grading-agent report across primary results')
     result = {'protocol': PROTOCOL, 'run_id': args.run_id, 'phase': args.phase,
-              'grade_map': args.grade_map, 'missing_formats': missing, 'partial': any(missing.values()),
+              'grade_map': args.grade_map, 'map_role': ('comparison_only' if args.comparison_only else 'primary') if args.phase == 'validation' else 'development_comparison',
+              'missing_formats': missing, 'partial': any(missing.values()),
               'preliminary': args.phase == 'development', 'release_allowed': False,
               'validation_opened': args.phase == 'validation', 'scopes': scopes, 'pooled': pooled,
               'per_format': {p: {s: {'prediction': r['prediction'], 'profile_auc': r['profile_summary'],
@@ -783,7 +789,8 @@ def aggregate(args):
                                      'outcomes': {a: x['outcomes_vs_v6'] for a, x in r['arms'].items()}}
                                  for s, r in v.items()} for p, v in reports.items()}}
     exp.write(args.output, result)
-    lines = ['# Development joint metrics — Map ' + args.grade_map if args.phase == 'development' else '# Joint metrics',
+    lines = ['# Development joint metrics — Map ' + args.grade_map if args.phase == 'development' else
+             '# Validation joint metrics — Map ' + args.grade_map + (' (comparison only)' if args.comparison_only else ' (primary)'),
              'Missing formats: ' + str(missing),
              '', 'Source run: ' + str(args.run_id) + '. Development tables v2 are not acceptance evidence.' if
              args.run_id == 46265920917 else 'Source run: ' + str(args.run_id) + '.',
@@ -962,7 +969,8 @@ def main():
     p.add_argument('--development-report', type=Path)
     p.add_argument('--temperature-file', type=Path)
     p.add_argument('--wait-temperature-seconds', type=int, default=0)
-    p.add_argument('--grade-map', choices=('A','B'), default='A')
+    p.add_argument('--grade-map', choices=('A','B'))
+    p.add_argument('--comparison-only', action='store_true', help='aggregate Map A validation comparison, never primary')
     p.add_argument('--map-file', type=Path)
     p.add_argument('--source-run-id', type=int)
     p.add_argument('--dry-run', action='store_true')
@@ -977,6 +985,15 @@ def main():
         return
     require(args.run_id and args.output, '--run-id and --output required')
     require(not (args.raw_only and args.tempered_only), 'conflicting raw/tempered-only flags')
+    if args.phase == 'validation':
+        require(args.aggregate, 'validation must call evaluate_prepared, not the CLI')
+        expected = 'A' if args.comparison_only else 'B'
+        require(args.grade_map in (None, expected), 'Map B is primary; Map A requires --comparison-only')
+        require(not args.partial, 'validation aggregation must not be partial')
+        args.grade_map = expected
+    else:
+        require(not args.comparison_only, 'comparison-only flag reserved for validation aggregation')
+        args.grade_map = args.grade_map or 'A'
     if args.aggregate:
         require(args.input, '--input required')
         aggregate(args)
