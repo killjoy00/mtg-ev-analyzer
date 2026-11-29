@@ -114,3 +114,19 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
   - J1 beats v6 on raw log loss and top-1 in every one of the 31 formats (log-loss differences from -0.225 for NEO to -0.459 for SIR).
   - Ablations, Strict: pair 0.068; colour 0.010; strong/ordinary hierarchy 0.0007 (H-all 0.9510 versus S-all 0.9517; not measured with pair bands); pair bands 0.004; pair evidence 0.0005; logit base 0.0018; features 0.0014; shift 0.0012. Outcome strength, card penalty and skill penalty are each at most 0.001.
   - J1 (H, pair bands, pair evidence, logit base, card 0.3, band 1) is the round-1 recipe. Round 2 tests the v2 pair terms on top of it.
+- **2026-11-29, independent leakage audit of round 1 (report-only; another agent, exact run commits).**
+  - **Reproduced:** J1 minus v6 is -0.166026 Strict, -0.169070 Legacy and -0.281131 Cube. An independent KTK refit matched the run's losses to 1e-6.
+  - **Passed:**
+    - holdout drafts are absent from the count and colour tables;
+    - training rows are scored only by models that exclude their own fold;
+    - a row's own pick is excluded from its pair lift;
+    - holdout labels do not affect the fit;
+    - temperature is treated symmetrically (leave-one-draft-out temperatures leave the deltas unchanged to six decimals);
+    - the comparator is the exact reviewed v6.
+  - **Failed, development only:**
+    - colour-inference games were bounded by the validation start rather than the 70% training cutoff, so later games from earlier training drafts could enter;
+    - Model C excluded the named holdout drafts but admitted other sources that started after the cutoff. Removing Model C costs at most 0.000024.
+    - **Fix:** both are now bounded by the training cutoff (schema `v7-joint-tables-v3`), with a self-test. Tables v3 will be rebuilt, and the final development numbers come from v3. Archives without game timestamps (legacy evidence class) cannot be bounded by game time; this is inherited from the reviewed pipeline.
+  - **Failed by design:** recipe selection uses the holdout (the KTK pilot informed later features), so development intervals are conditional on the chosen recipe. The single validation read with a frozen recipe is the unconditional test.
+  - **Not determinable:** the same player in training and holdout. The archives have no stable player key; the split is chronological by draft.
+  - **Correction to earlier statements:** pair context is the largest component, not the majority of the gain. Removing all pair terms costs 0.068 Strict (41% of the gain), 0.068 Legacy (40%) and 0.138 Cube (49%). The earlier "most of the gain" (KTK pilot) and "about two thirds" (round-1 commit message) were wrong.

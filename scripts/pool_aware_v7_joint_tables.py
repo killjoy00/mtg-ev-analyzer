@@ -20,6 +20,7 @@ import resource
 import time
 from pathlib import Path
 import tempfile
+from datetime import timedelta
 from unittest import mock
 
 import numpy as np
@@ -42,7 +43,7 @@ from model_training import V6_MODEL, colour_policy
 from pool_aware_refit import Choice
 
 PROTOCOL = 'v7-joint-v1'
-TABLES_SCHEMA = 'v7-joint-tables-v2'
+TABLES_SCHEMA = 'v7-joint-tables-v3'
 SOURCE = Path(__file__).resolve()
 FOLDS = 5
 FULL = FOLDS            # model index for the all-training-strong model
@@ -141,8 +142,13 @@ def full_training(pairs, ids):
                                observed_ids=frozenset(d for d, _ in pairs), counts=counts)
 
 
-def filter_games(path, ids, cohort, windows, out):
-    """Training drafts' own games, before the validation window where timed."""
+def filter_games(path, ids, cohort, end, out):
+    """Training drafts' own games, no later than `end` where games are timed.
+
+    Development passes the residual training cutoff, so no game played after
+    the last training draft can inform the holdout (audit finding). Archives
+    without game timestamps (legacy evidence class) cannot be filtered by time.
+    """
     audit = Counter()
     with gzip.open(out, 'wt', encoding='utf8', newline='') as handle:
         writer = csv.writer(handle)
@@ -159,7 +165,7 @@ def filter_games(path, ids, cohort, windows, out):
                     except (ValueError, TypeError):
                         audit['invalid_game_time'] += 1
                         continue
-                    if not cohort[d][2] <= t < windows['validation'][0]:
+                    if not cohort[d][2] <= t <= end:
                         audit['outside_game_time'] += 1
                         continue
                 writer.writerow(v)
@@ -319,16 +325,27 @@ class Builder:
         return arrays
 
 
-def restricted_strengths(sid, manifest, holdout):
-    """Model C on baseline + residual training drafts only (no holdout games)."""
+def restricted_strengths(sid, manifest, holdout, end):
+    """Model C from drafts started no later than `end`, games no later than `end`.
+
+    Excludes the named holdout drafts and every other source that started
+    after the training cutoff (audit finding); the game-time bound is moved
+    from the validation start to the cutoff where games are timed.
+    """
     import pool_aware_v7_outcome_strength as strength
-    original = strength.scan_drafts
+    original_scan, original_manifest = strength.scan_drafts, strength.load_manifest
 
     def scan(*a, **k):
-        sources, inconsistent = original(*a, **k)
-        return {d: v for d, v in sources.items() if d not in holdout}, inconsistent
+        sources, inconsistent = original_scan(*a, **k)
+        return {d: v for d, v in sources.items() if d not in holdout and v[1] <= end}, inconsistent
+
+    def manifest_until(path):
+        m, windows, files = original_manifest(path)
+        windows = dict(windows)
+        windows['validation'] = (end + timedelta(microseconds=1), windows['validation'][1])
+        return m, windows, files
     try:
-        with mock.patch.object(strength, 'scan_drafts', scan):
+        with mock.patch.object(strength, 'scan_drafts', scan), mock.patch.object(strength, 'load_manifest', manifest_until):
             values, _, evidence = strength.strength_table(sid, manifest)
         return values, evidence
     except strength.Unavailable as exc:
@@ -348,6 +365,7 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output):
         if len(rs) != prior['fit'][c]['decisions']:
             raise ValueError('residual cohort parity failure ' + c)
     fit_split, test_split, split_info = stage.split(e, o)
+    training_end = time_utc(split_info['cutoff_inclusive'])
     holdout = {r.source for c in test_split.values() for r, _, _ in c}
     reviewed = {(r.source, k): r for r, _, k in e + o}
     del e, o, fit_split, test_split
@@ -370,7 +388,7 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output):
     strong_ids = sorted({d for d, _ in pairs})
     with tempfile.TemporaryDirectory(prefix='v7-joint-games-') as work:
         games = Path(work) / 'training-games.csv.gz'
-        game_audit = filter_games(files['games'], set(strong_ids), cohort, windows, games)
+        game_audit = filter_games(files['games'], set(strong_ids), cohort, training_end, games)
         models = build_models(pairs, strong_ids, games, sid)
     del pairs
     fold_of = {d: br.stable_fold(d, FOLDS) for d in strong_ids}
@@ -417,7 +435,7 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output):
     if got != expected:
         raise ValueError(f'residual decision parity failure {got} != {expected}')
     strengths, strength_evidence = (None, {'status': 'not_applicable'}) if sid == 'powered-cube' else \
-        restricted_strengths(sid, manifest, holdout)
+        restricted_strengths(sid, manifest, holdout, training_end)
     groups = {n: rarity.group_for(sid, n, metadata, snap['sets'][sid])[0] for n in builder.cards}
     output.mkdir(parents=True, exist_ok=True)
     arrays = builder.write(output / f'joint-tables-{sid}.npz', models, groups, strengths)
@@ -459,7 +477,19 @@ def self_test():
             components(model, c, x.raw_pack_number, x.raw_pick_number, x.pool)
             n += 1
     assert colour_code(None) == -1 and colour_code(frozenset()) == 0 and colour_code(frozenset('WU')) == 3
-    print(f'Joint table contracts passed: v6 decomposition parity on {n} candidates and colour coding.')
+    # Chronology: a training draft's game after the cutoff is dropped.
+    with tempfile.TemporaryDirectory() as d:
+        src, out = Path(d) / 'g.csv.gz', Path(d) / 'o.csv.gz'
+        with gzip.open(src, 'wt', newline='') as h:
+            w = csv.writer(h)
+            w.writerow(['draft_id', 'game_time'])
+            w.writerow(['a', '2026-01-02 00:00:00'])
+            w.writerow(['a', '2026-01-09 00:00:00'])
+            w.writerow(['b', '2026-01-02 00:00:00'])
+        cohort = {'a': ('residual', 'strong', time_utc('2026-01-01 00:00:00'))}
+        audit = filter_games(src, {'a'}, cohort, time_utc('2026-01-05 00:00:00'), out)
+        assert audit['kept'] == 1 and audit['outside_game_time'] == 1, audit
+    print(f'Joint table contracts passed: v6 decomposition parity on {n} candidates, colour coding, game-time cutoff.')
 
 
 def main():
