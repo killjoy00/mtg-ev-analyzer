@@ -256,15 +256,11 @@
     {
       "order": 4,
       "task": "ALSA",
-      "status": "old_dependency_failed_as_expected_on_cancellation; blocked_on_gate_selected_rarity",
-      "requires": [
-        "second_color",
-        "stage_coefficients",
-        "rarity_shrinkage"
-      ],
+      "status": "decided_exclude_owner_approved",
+      "requires": [],
       "rules": "Same-format/mode baseline and training-side residual full population; report variance explained by existing card terms and v6 support per format and eligible/ineligible before fitting. Only pick-stage interaction or ALSA value for cards without terms; evaluate on shared residual holdout. Explicitly full-population mostly ordinary-player behavior.",
       "prior_run": 46159931481,
-      "adopted": null,
+      "adopted": false,
       "feature_identity": {
         "protocol": "v7-second-color-A-B-v1",
         "path": "scripts/pool_aware_v7_second_color_ab.py",
@@ -272,7 +268,7 @@
         "blob": "9ff817b35e74999baf400c3da75494a941308a3a"
       },
       "prior_redundancy_run": 46161250513,
-      "prior_redundancy_disposition": "30/31 success; TLA network failure; old full-residual terms not selected-structure evidence",
+      "prior_redundancy_disposition": "31/31 formats and aggregate completed successfully on attempt 2; existing full-residual card terms are descriptive only, not selected-structure holdout evidence",
       "redundancy_run": {
         "id": 46202586526,
         "head_sha": "c082ff9a7311a1b3ce6096d788c2e8a2c10da6dc",
@@ -287,18 +283,56 @@
           "required_stage_report_sha256": "b13cb9be65853f079a6eb942dabe4233d504a141e5027a0edd368c883e08cc1b",
           "required_feature_sha256": "f9d1949813659a40c4aa1d8ea21d0e8f0da1f89fd3878188c0736fcd86db5228",
           "required_split_registry_sha256": "5900d0e123acda5e30e8ede8c46358585af7fe5203c9dc36badb25da711b04e2"
-        }
+        },
+        "disposition": "Failed closed on cancelled predecessor; superseded, no rerun required after owner-approved exclusion"
       },
-      "required_per_change_gate": true,
+      "required_per_change_gate": false,
       "new_rarity_dependency": {
         "run_id": 46208726331,
         "head_sha": "04531ff8e65770a694a73e4ca390ea7bb9643b98",
-        "artifact": "pool-aware-post-gate-rarity-decision"
+        "artifact": "pool-aware-post-gate-rarity-decision",
+        "disposition": "Historical planned dependency only; no longer required for ALSA"
+      },
+      "blocks_final_refit": false,
+      "decision": {
+        "type": "owner_approved_conservative_screen_out_before_challenger_fit",
+        "reason": "Approximately 90% of ALSA variation is already explained by v6 and incumbent v7 contrast; ordinary card terms explain more ALSA variation than strong terms; sparse-card and pick-interaction upside is uncertain and overlaps other research. Avoid additional complexity and risk in the one-attempt combined refit.",
+        "evidence": {
+          "run_id": 46161250513,
+          "attempt": 2,
+          "head_sha": "23fa196f85791b97c884e0b6c3b360b499c9ae1f",
+          "artifact_id": 15288514120,
+          "artifact_name": "pool-aware-v7-alsa-redundancy-combined-report",
+          "artifact_zip_sha256": "05aad4a19797085108d9cea730a64622684d9aa7e8c7e89d587e88ceeae63ce9",
+          "aggregate_job_id": 141180554464,
+          "metric": "median per-format cross-card out-of-fold R2 for shrunk ALSA",
+          "premier_cube": {
+            "formats": 31,
+            "v6_by_stage": 0.8733720323271302,
+            "strong_card_terms": 0.22187499681203215,
+            "ordinary_card_terms": 0.28478270983307485,
+            "v6_plus_contrast": 0.9040520662155629,
+            "training_offers": 29290706,
+            "training_ineligible_offers": 592500
+          },
+          "traditional": {
+            "formats": 27,
+            "v6_by_stage": 0.8952639315260824,
+            "strong_card_terms": 0.30782579062713455,
+            "ordinary_card_terms": 0.34953788260652063,
+            "v6_plus_contrast": 0.9058665199425517,
+            "training_offers": 3745057,
+            "training_ineligible_offers": 431009
+          }
+        },
+        "recommendation_comment": "https://github.com/killjoy00/mtg-ev-analyzer/issues/1863#issuecomment-7248970236",
+        "limitations": "Descriptive redundancy against the prior incumbent; no selected A+B/rarity redundancy report or held-out ALSA challenger was completed. This is a conservative exclusion, not proof of zero incremental value. No original validation outcomes used to make this decision.",
+        "combined_refit": "No ALSA main effect, interaction, sparse-card fallback, or new ALSA input; no ALSA rerun or dependency wait. Preserve one combined full refit, one final acceptance validation and incumbent fallback."
       }
     }
   ],
   "final": {
-    "status": "blocked_on_per_change_gate_and_all_ordered_decisions",
+    "status": "blocked_on_per_change_gate_rarity_and_calibration_ALSA_excluded",
     "frozen_manifest_sha256": null,
     "combined_fit_registry_sha256": null,
     "validation_run_id": null,
@@ -331,7 +365,8 @@
         "strong_raw_log_loss_delta_ci95_upper_max": 0.001
       },
       "failure": "retain current reviewed refit; no subset rescue, second combination or retuning"
-    }
+    },
+    "alsa_disposition": "Owner-approved exclusion; no ALSA features or dependency in final refit"
   },
   "superseded_runs": [
     46160682977,
