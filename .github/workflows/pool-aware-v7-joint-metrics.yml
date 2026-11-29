@@ -1,0 +1,152 @@
+name: Pool-aware v7 joint - reviewed development metrics
+
+# #1863. Start each format as its probability artifact becomes available.
+# Round 2, tables v2: preliminary; never open validation or assessment.
+# A later development run changes only SOURCE_RUN_ID (and ARMS if needed).
+on:
+  push:
+    branches: [research/v7-joint-metrics]
+    paths: ['.github/workflows/pool-aware-v7-joint-metrics.yml']
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: pool-aware-v7-joint-metrics-research
+  cancel-in-progress: false
+
+env:
+  PYTHONPATH: scripts:.
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+  SOURCE_RUN_ID: '46265920917'
+  # Preliminary diagnostic only, not the owner's frozen grading decision.
+  GRADE_EXPONENT: '1'
+  ARMS: 'J1 J2'
+
+jobs:
+  measure:
+    if: github.repository == 'killjoy00/mtg-ev-analyzer' && github.ref == 'refs/heads/research/v7-joint-metrics'
+    name: Joint reviewed metrics - ${{ matrix.set }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        # Available artifacts first; same complete 31-format roster as tables.
+        set: [fdn, eoe, dft, bro, hob, ktk, ecl, hbg, fra, blb, dmu, dsk, fin, lci, ltr, mh3, mkm, mom, msh, neo, one, otj, pio, powered-cube, sir, snc, sos, tdm, tla, tmt, woe]
+    env:
+      AWS_DEFAULT_REGION: auto
+      RESEARCH_SET: ${{ matrix.set }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check -r research/card-strength-requirements.txt
+      - run: python scripts/pool_aware_v7_joint_metrics.py --self-test
+      - name: Recover measured expansion fit and rules
+        if: "!contains(fromJSON('[\"woe\",\"bro\",\"dmu\",\"hbg\",\"mom\",\"neo\",\"one\",\"sir\",\"snc\"]'), matrix.set)"
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 45942026287
+          name: pool-aware-expansion-report-${{ matrix.set }}
+          path: artifacts/reviewed/prior
+      - name: Recover measured legacy/duplicate-filtered fit and rules
+        if: contains(fromJSON('["woe","bro","dmu","hbg","mom","neo","one","sir","snc"]'), matrix.set)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46028685209
+          name: pool-aware-recovery-report-${{ matrix.set }}
+          path: artifacts/reviewed/prior
+      - name: Restore exact retained public archives
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: python -u scripts/pool_aware_skill_reviewed_validation.py --stage restore --set "$RESEARCH_SET" --work artifacts/reviewed/input --output artifacts/reviewed/result
+      - name: Authenticate prior fit, metadata and windows
+        run: python -u scripts/pool_aware_skill_reviewed_validation.py --stage inputs --set "$RESEARCH_SET" --prior artifacts/reviewed/prior --work artifacts/reviewed/input --output artifacts/reviewed/result
+      - name: Fetch probability artifact as soon as available and measure
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          wait_artifact() {
+            local name="$1" dest="$2" deadline=$((SECONDS + 9000))
+            while (( SECONDS < deadline )); do
+              if gh api --method GET "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID/artifacts" \
+                   -f name="$name" --jq '.artifacts[] | select(.expired == false) | .id' | grep -q '[0-9]'; then
+                rm -rf "$dest.tmp"
+                if gh run download "$SOURCE_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$name" --dir "$dest.tmp"; then
+                  mv "$dest.tmp" "$dest"
+                  return 0
+                fi
+              fi
+              sleep 60
+            done
+            echo "::error::Required artifact $name not available on source run $SOURCE_RUN_ID"
+            return 1
+          }
+          wait_artifact "pool-aware-v7-joint-develop-$RESEARCH_SET" artifacts/develop
+          # Raw computation proceeds without waiting on pooled temperatures.
+          # The fetcher installs the pooled file atomically when it appears.
+          wait_artifact pool-aware-v7-joint-develop-pooled artifacts/pooled &
+          fetcher=$!
+          trap 'kill "$fetcher" 2>/dev/null || true' EXIT
+          args=()
+          for arm in $ARMS; do
+            args+=(--arm "$arm" --probability "artifacts/develop/holdout-probabilities-$arm.npz")
+          done
+          python -u scripts/pool_aware_v7_joint_metrics.py \
+            --set "$RESEARCH_SET" --run-id "$SOURCE_RUN_ID" --phase development \
+            --prior artifacts/reviewed/prior --development-report artifacts/develop/development.json \
+            --temperature-file artifacts/pooled/pooled.json --wait-temperature-seconds 9000 \
+            --grade-exponent "$GRADE_EXPONENT" --output artifacts/metrics "${args[@]}"
+          wait "$fetcher"
+      - name: Upload aggregate-only metrics and anonymous reviewed score bank
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pool-aware-v7-joint-metrics-${{ matrix.set }}
+          retention-days: 90
+          if-no-files-found: warn
+          path: artifacts/metrics
+
+  aggregate:
+    needs: measure
+    if: always() && needs.measure.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check -r research/card-strength-requirements.txt
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: pool-aware-v7-joint-metrics-*
+          path: artifacts/metrics
+      - name: Pool all 31 formats, fail closed on missing inputs or parity
+        run: |
+          mkdir -p artifacts/report
+          python -u scripts/pool_aware_v7_joint_metrics.py --aggregate --phase development --run-id "$SOURCE_RUN_ID" --input artifacts/metrics --output artifacts/report/pooled.json
+          cat artifacts/report/pooled.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pool-aware-v7-joint-metrics-pooled
+          retention-days: 90
+          if-no-files-found: error
+          path: artifacts/report
