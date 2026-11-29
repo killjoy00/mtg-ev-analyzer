@@ -74,6 +74,7 @@
         "worker/apple-subscription*.mjs",
         "worker/apple-subscriptions.mjs",
         "worker/apple-jws.mjs",
+        "worker/google-play-*.mjs",
         "worker/apple-root-certificates.mjs",
         "worker/capabilities.mjs"
       ],
