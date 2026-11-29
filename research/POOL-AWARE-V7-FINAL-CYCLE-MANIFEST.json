@@ -66,7 +66,7 @@
         }
       },
       "per_change_gate": {
-        "status": "predeclared_pending",
+        "status": "running_preflight_passed",
         "predeclaration": "https://github.com/killjoy00/mtg-ev-analyzer/issues/1863#issuecomment-7248410739",
         "step0": "No documented prior inspection of specified A+B gold diagnostic holdout strata; broader stage late rates not equivalent. Stop if contrary evidence.",
         "fit": "first 70% residual A+B fixed seven coefficients, zero rarity, both cohorts; reuse exact trained model artifacts if available",
@@ -100,7 +100,13 @@
         },
         "single_change_recheck": "if exactly one fails, re-evaluate surviving change on its single-change variant; both fail => neither. Missing estimates block.",
         "survivors": null,
-        "run_id": null
+        "run_id": 46208605290,
+        "head_sha": "9b43330053980c78e389ff265f04b5a48b014d32",
+        "artifact": "pool-aware-per-change-gate-decision",
+        "runner": "scripts/pool_aware_v7_per_change_gate.py",
+        "switches": "scripts/pool_aware_v7_second_color_switches.py",
+        "retained_baselines": 20,
+        "reconstruct_missing_baselines": 11
       },
       "triggered": {
         "A": true,
@@ -164,7 +170,7 @@
     {
       "order": 3,
       "task": "rarity_shrinkage",
-      "status": "blocked_on_new_per_change_gate",
+      "status": "dependency_gated_on_per_change_result",
       "requires": [
         "second_color",
         "stage_coefficients"
@@ -179,17 +185,16 @@
         "blob": "9ff817b35e74999baf400c3da75494a941308a3a"
       },
       "required_stage_report_sha256": "b13cb9be65853f079a6eb942dabe4233d504a141e5027a0edd368c883e08cc1b",
-      "required_feature_sha256": "f9d1949813659a40c4aa1d8ea21d0e8f0da1f89fd3878188c0736fcd86db5228",
+      "required_feature_sha256": null,
       "required_split_registry_sha256": "5900d0e123acda5e30e8ede8c46358585af7fe5203c9dc36badb25da711b04e2",
       "required_selected_structure": "single",
-      "run_id": 46202497571,
-      "head_sha": "f4bebb9d85216f010ed50a8e49053f48707ea23a",
+      "run_id": 46208726331,
+      "head_sha": "04531ff8e65770a694a73e4ca390ea7bb9643b98",
       "branch": "research/v7-rarity-shrinkage-20261128",
-      "workflow": ".github/workflows/pool-aware-v7-rarity-shrinkage-ab.yml",
-      "artifact": "pool-aware-rarity-ab-decision",
+      "workflow": ".github/workflows/pool-aware-v7-rarity-post-gate.yml",
+      "artifact": "pool-aware-post-gate-rarity-decision",
       "runner": {
-        "path": "scripts/pool_aware_v7_rarity_shrinkage_ab.py",
-        "blob": "4c1002e5aeba96d3be7e8125341b5ddf5638b3c5"
+        "path": "scripts/pool_aware_v7_rarity_post_gate.py"
       },
       "snapshot": {
         "run_id": 46160457273,
@@ -200,12 +205,17 @@
       },
       "provisional_run": 46202497571,
       "required_per_change_gate": true,
-      "prior_result_disposition": "Reuse baseline training artifacts; no selection from provisional comparison before gate; reuse complete rarity comparison only if A+B both pass and provenance matches."
+      "prior_result_disposition": "Reuse baseline training artifacts; no selection from provisional comparison before gate; reuse complete rarity comparison only if A+B both pass and provenance matches.",
+      "gate_dependency": {
+        "run_id": 46208605290,
+        "head_sha": "9b43330053980c78e389ff265f04b5a48b014d32"
+      },
+      "selected_feature_sha256": null
     },
     {
       "order": 4,
       "task": "partial_credit_calibration",
-      "status": "blocked_on_per_change_gate_then_rarity_decision",
+      "status": "old_dependency_failed_as_expected_on_cancellation; blocked_on_gate_selected_rarity",
       "requires": [
         "second_color",
         "stage_coefficients",
@@ -236,12 +246,17 @@
           "required_split_registry_sha256": "5900d0e123acda5e30e8ede8c46358585af7fe5203c9dc36badb25da711b04e2"
         }
       },
-      "required_per_change_gate": true
+      "required_per_change_gate": true,
+      "new_rarity_dependency": {
+        "run_id": 46208726331,
+        "head_sha": "04531ff8e65770a694a73e4ca390ea7bb9643b98",
+        "artifact": "pool-aware-post-gate-rarity-decision"
+      }
     },
     {
       "order": 4,
       "task": "ALSA",
-      "status": "blocked_on_per_change_gate_then_rarity_decision",
+      "status": "old_dependency_failed_as_expected_on_cancellation; blocked_on_gate_selected_rarity",
       "requires": [
         "second_color",
         "stage_coefficients",
@@ -274,7 +289,12 @@
           "required_split_registry_sha256": "5900d0e123acda5e30e8ede8c46358585af7fe5203c9dc36badb25da711b04e2"
         }
       },
-      "required_per_change_gate": true
+      "required_per_change_gate": true,
+      "new_rarity_dependency": {
+        "run_id": 46208726331,
+        "head_sha": "04531ff8e65770a694a73e4ca390ea7bb9643b98",
+        "artifact": "pool-aware-post-gate-rarity-decision"
+      }
     }
   ],
   "final": {
@@ -321,7 +341,10 @@
     46159931481,
     46158605617,
     46160300756,
-    46177179616
+    46177179616,
+    46202497571,
+    46202586526,
+    46202639713
   ],
   "superseded_policy": "No selection from earlier independent runs. Only compatible code and provably identical residual holdout artifacts may be reused after predecessor feature and split parity; earlier validation comparisons informational only. No original validation access during design.",
   "constraints": {
