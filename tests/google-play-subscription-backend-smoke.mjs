@@ -1,0 +1,108 @@
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {googlePlayAccountBinding,googlePlayTokenFingerprint} from '../worker/google-play-subscriptions.mjs';
+import {encryptGooglePlayToken,observeAndApplyGooglePlaySubscription} from '../worker/google-play-persistence.mjs';
+import {GOOGLE_PLAY_ELITE_PRODUCT_ID,GOOGLE_PLAY_ELITE_BASE_PLAN_ID} from '../worker/google-play-subscription-policy.mjs';
+
+if(!process.argv.includes('--dev-fixtures'))throw Error('Requires an isolated fixture database.');
+process.env.DATABASE_URL=fs.readFileSync(process.argv[2],'utf8').trim();
+const {query}=await import('../worker/growth-function.js');
+const account=randomUUID(),other=randomUUID(),player=randomUUID(),otherPlayer=randomUUID();
+const bindingSecret='synthetic-backend-smoke-binding-secret';
+const tokenEncryption={keyId:'fixture',key:Buffer.alloc(32,11)};
+const started=new Date(Date.now()-7200000).toISOString();
+const future=new Date(Date.now()+3600000).toISOString();
+const past=new Date(Date.now()-3600000).toISOString();
+const first=randomUUID(),second=randomUUID(),unknown=randomUUID(),race=randomUUID();
+const fingerprint=googlePlayTokenFingerprint;
+const bind=auth=>googlePlayAccountBinding(auth,bindingSecret);
+const revision=async()=> (await query("SELECT nextval('pack1_google_play_observation_seq')::text AS revision")).rows[0].revision;
+
+async function apply(auth,token,{state='active',expiry=future,linked=null,rev,environment='Production',ack=true,start=started}={}) {
+  const id=rev||await revision();
+  const result=await query(`SELECT * FROM pack1_apply_google_play_subscription_state(
+    $1::uuid,$2,$3,$4,$5,$6,$7,$8::timestamptz,$9::timestamptz,$10::boolean,$11::boolean,$12::bigint,$13::timestamptz)`,
+    [auth,bind(auth),fingerprint(token),encryptGooglePlayToken(token,tokenEncryption),linked?fingerprint(linked):null,
+      environment,state,start,expiry,state!=='canceled',ack,id,new Date().toISOString()]);
+  return result.rows[0].outcome;
+}
+async function active(auth,provider,token) {
+  return Number((await query(`SELECT count(*)::int n FROM entitlement_grants
+    WHERE auth_user_id=$1::uuid AND provider=$2 AND revoked_at IS NULL
+    AND (expires_at IS NULL OR expires_at>now())
+    AND ($3::text IS NULL OR provider_reference=$3)`,[auth,provider,token?fingerprint(token):null])).rows[0].n);
+}
+try {
+  await query('INSERT INTO neon_auth."user"(id,name,email,"emailVerified") VALUES($1::uuid,$2,$3,true),($4::uuid,$5,$6,true)',
+    [account,'QA Play billing',`qa-play-${account}@example.invalid`,other,'QA Play billing other',`qa-play-${other}@example.invalid`]);
+  await query('INSERT INTO players(id,display_name) VALUES($1::uuid,$2),($3::uuid,$4)',[player,'QA Play billing',otherPlayer,'QA Play billing other']);
+  await query('INSERT INTO account_links(auth_user_id,player_id) VALUES($1::uuid,$2::uuid),($3::uuid,$4::uuid)',[account,player,other,otherPlayer]);
+  await query(`INSERT INTO entitlement_grants(auth_user_id,capability,provider,provider_reference,expires_at)
+    VALUES($1::uuid,'custom_corpus','manual','QA',now()+interval '1 day'),
+    ($1::uuid,'unlimited_cube_practice','patreon','QA',now()+interval '1 day'),
+    ($1::uuid,'custom_corpus','apple-app-store','QA',now()+interval '1 day')`,[account]);
+
+  assert.equal(await apply(account,first,{environment:'Sandbox'}),'test_not_enabled');
+  assert.equal(await active(account,'google-play'),0);
+  assert.equal(await apply(account,first,{state:'pending',start:null,expiry:null,ack:false}),'applied');
+  assert.equal(await active(account,'google-play'),0);
+
+  const observed=await observeAndApplyGooglePlaySubscription({
+    query,authUserId:account,purchaseToken:first,bindingSecret,tokenEncryption,
+    client:{getSubscription:async()=>({observedAt:new Date().toISOString(),purchase:{
+      kind:'androidpublisher#subscriptionPurchaseV2',startTime:started,
+      subscriptionState:'SUBSCRIPTION_STATE_ACTIVE',acknowledgementState:'ACKNOWLEDGEMENT_STATE_PENDING',
+      externalAccountIdentifiers:{obfuscatedExternalAccountId:bind(account)},
+      lineItems:[{productId:GOOGLE_PLAY_ELITE_PRODUCT_ID,offerDetails:{basePlanId:GOOGLE_PLAY_ELITE_BASE_PLAN_ID},
+        expiryTime:future,autoRenewingPlan:{autoRenewEnabled:true}}],
+    }})},
+  });
+  assert.deepEqual(observed,{applied:true,outcome:'applied'});
+  assert.equal(await active(account,'google-play',first),2);
+
+  const old=await revision();
+  assert.equal(await apply(account,first,{state:'on_hold'}),'applied');
+  assert.equal(await active(account,'google-play'),0);
+  assert.equal(await apply(account,first,{rev:old}),'stale');
+  assert.equal(await active(account,'google-play'),0);
+  assert.equal(await apply(account,first,{state:'grace_period'}),'applied');
+  assert.equal(await active(account,'google-play'),2);
+  assert.equal(await apply(account,first,{state:'canceled'}),'applied');
+  assert.equal(await active(account,'google-play'),2);
+  assert.equal(await apply(other,first),'account_mismatch');
+  assert.equal(await active(other,'google-play'),0);
+  assert.equal(await apply(account,second,{linked:unknown}),'linked_unresolved');
+  assert.equal(await apply(other,second,{linked:first}),'account_mismatch');
+  assert.equal(await apply(account,second,{linked:first,state:'pending',start:null,expiry:null,ack:false}),'applied');
+  assert.equal(await active(account,'google-play',first),2);
+  assert.equal(await active(account,'google-play',second),0);
+  assert.equal(await apply(account,second,{linked:first,state:'pending_canceled',start:null,expiry:null,ack:false}),'applied');
+  assert.equal(await active(account,'google-play',first),2);
+
+  // Use a separate token for the completed replacement; a pending canceled token
+  // must not revoke the still-paid predecessor.
+  const replacement=randomUUID();
+  assert.equal(await apply(account,replacement,{linked:first}),'applied');
+  assert.equal(await active(account,'google-play',first),0);
+  assert.equal(await active(account,'google-play',replacement),2);
+  assert.equal(await apply(account,first),'superseded');
+  assert.equal(await apply(account,replacement,{linked:first,state:'expired',expiry:past}),'applied');
+  assert.equal(await active(account,'google-play'),0);
+  for(const provider of ['apple-app-store','manual','patreon'])assert.equal(await active(account,provider),1);
+
+  const outcomes=await Promise.all([apply(account,race),apply(other,race)]);
+  assert.deepEqual(outcomes.sort(),['account_mismatch','applied']);
+  assert.equal(await active(account,'google-play',race)+await active(other,'google-play',race),2);
+
+  await query('SELECT * FROM pack1_begin_account_deletion($1::uuid,$2::uuid)',[account,player]);
+  assert.equal(await apply(account,randomUUID()),'account_unavailable');
+  console.log('Google Play SQL lifecycle passed: verified grants, ownership, stale reads, replacements, provider isolation, concurrent claims and deletion guard.');
+} finally {
+  await query('DELETE FROM entitlement_grants WHERE auth_user_id IN ($1::uuid,$2::uuid)',[account,other]);
+  await query('DELETE FROM google_play_subscription_entitlements WHERE auth_user_id IN ($1::uuid,$2::uuid)',[account,other]);
+  await query('DELETE FROM account_deletion_operations WHERE auth_user_id IN ($1::uuid,$2::uuid)',[account,other]);
+  await query('DELETE FROM account_links WHERE auth_user_id IN ($1::uuid,$2::uuid)',[account,other]);
+  await query('DELETE FROM players WHERE id IN ($1::uuid,$2::uuid)',[player,otherPlayer]);
+  await query('DELETE FROM neon_auth."user" WHERE id IN ($1::uuid,$2::uuid)',[account,other]);
+}
