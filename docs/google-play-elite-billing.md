@@ -1,8 +1,11 @@
 # Google Play Elite billing: foundation and release gates
 
-Status: isolated implementation in progress. No Android billing UI, live endpoint,
-store configuration, production migration, credential change or rollout is included
-in the foundation. Existing Apple and Patreon flows remain unchanged.
+Status: isolated implementation in progress (PR #1895). The verification and
+persistence foundations are implemented, with offline tests and an isolated
+SQL integration suite. No Android billing UI, live endpoint, store configuration,
+production migration, credential change or rollout has been enabled. Existing
+Apple/Patreon purchase handlers and their provider-specific grants are unchanged.
+Account deletion adds cleanup of Google billing records after the schema migration.
 
 ## Product and verification contract
 
@@ -28,16 +31,38 @@ in the foundation. Existing Apple and Patreon flows remain unchanged.
   existing ownership and replacement state; a canceled pending replacement must
   not revoke the old subscription.
 
+## Persistence foundation and remaining boundaries
+
+- `0086_google_play_subscriptions.sql` is additive and registered in the existing
+  migration plans. It does not execute on production from this PR.
+- Each verified observation uses a database-issued sequence before the provider
+  read; later-started observations win. This is not a provider event version;
+  review overlapping API reads and eventual consistency before runtime ingress.
+- The SQL locks the account using the existing deletion guard, then acquires
+  sorted token advisory locks, including a linked predecessor if present. It
+  atomically writes subscription state and only the Google Play provider grants.
+- An unobserved linked predecessor is deliberately rejected (`linked_unresolved`)
+  until a verified recovery path can establish ownership. Pending or canceled
+  pending replacements do not supersede existing paid access.
+- Token envelopes use AES-256-GCM with a random nonce, key ID and fingerprint
+  as associated data; raw purchase tokens must not enter SQL or logs. Separate
+  runtime key provisioning and rotation/recovery still need implementation.
+- The persistence function denies Sandbox observations altogether. A narrowly
+  scoped license-tester grant policy must be designed before device testing.
+- Unacknowledged eligible rows are indexed for durable acknowledgement retries.
+  The retry processor, authenticated ingress, RTDN, and reconciliation are not
+  implemented. Nothing in this PR starts a purchase or contacts a live provider.
+
 ## Implementation sequence
 
-1. **Foundation:** product/route contract, authenticated Publisher API client with
+1. **Foundation (implemented; CI pending):** product/route contract, authenticated Publisher API client with
    injected runtime access-token provider, strict pure state/identity validator,
    offline tests. No runtime ingress or entitlement writes yet.
-2. **Persistence and runtime:** additive numbered migration, per-token and linked
-   chain ownership/locking, atomic projection of the two existing Elite grants
-   under `google-play`, identity-attachment/deletion guard, encrypted token storage
-   (fingerprints as references; never expose raw tokens), stale/concurrent observation
-   protection, durable acknowledgement retries. Implement exact status/verify
+2. **Persistence (implemented; CI pending) and runtime (remaining):** additive
+   numbered migration, token/linked-chain ownership locks, provider-specific grant
+   projection, deletion guard, encrypted token storage, observation sequence, and
+   acknowledgement-state index are implemented. Add a durable acknowledgement
+   processor and safe linked-predecessor recovery. Implement exact status/verify
    routes with paired player/account authentication and explicit feature gates.
    Deny new purchases when configuration or account membership is unknown; retain
    the ability to reconcile existing subscriptions if new checkout is disabled.
