@@ -1,12 +1,12 @@
 {
   "operation": "upload-exact-android-aab-production",
-  "reason": "Owner requested completion of the Android-only follow-up; no iOS TestFlight upload. Submit the exact signed Android 1.0 versionCode 101242 from protected main build 45936878663 containing #1876 native analytics account-proof repair. Backend #1855 and gateway #1876 are already live; the later performance release changed only backend controls since signed source. Verify immutable artifact digest, registered upload signing, live AdMob config, unchanged native source and existing submitted Data Safety evidence. Preserve existing Production countries, tracks, testers and disclosures. No iOS submission or mandatory-update change.",
-  "source_run_id": 45936878663,
-  "source_artifact_id": 15171622629,
-  "source_sha": "626648779be375899fa04b9a99d10dc3d559fce1",
+  "reason": "Owner authorized Android 1.0 Production with the merged player-facing wording cleanup (#1891). Submit the exact signed Android 1.0 versionCode 101254 from protected main build 46202168201. All four exact-main RC smoke jobs passed at 4aa91ef1f0f98ff5f6d604500e6cdae1886bb914 in run 46157767318; only release request files changed before the signed build. The signed bundle, registered upload signer, live AdMob runtime config, R8 mapping and native privacy audit all passed. Verify the immutable artifact digest, unchanged native source and existing submitted Data Safety evidence. Preserve existing Production countries, tracks, testers and disclosures. No iOS action or mandatory-update change.",
+  "source_run_id": 46202168201,
+  "source_artifact_id": 15287375064,
+  "source_sha": "7cf8ef7601e632b07d905f466043a1b6843f1b8a",
   "artifact_name": "pack-one-play-signed-aab",
-  "artifact_digest": "sha256:82cbe46fb9d40f2ecbefde37a467392a0854bd9bc7ed91c4621f220f5ae91f18",
-  "version_code": 101242,
+  "artifact_digest": "sha256:61fc1294200d0d0237e2e826a928f4c716ea81fd1a4da2fa3f1472fc81c398f9",
+  "version_code": 101254,
   "track": "production",
   "data_safety_run_id": 44561910073
 }
