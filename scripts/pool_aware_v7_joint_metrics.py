@@ -1,0 +1,688 @@
+#!/usr/bin/env python3
+"""#1863: reviewed joint-model metrics. No fitting or production access.
+
+Development defaults to the last 30% of the reviewed residual window. The
+validation phase is an explicit, separate invocation for the single authorised
+read; there is no assessment option. Archive IDs and card names stay in memory.
+"""
+from __future__ import annotations
+
+import argparse
+from collections import defaultdict
+from contextlib import ExitStack
+from dataclasses import replace
+import hashlib
+import json
+import math
+from pathlib import Path
+import random
+import subprocess
+import time
+from unittest.mock import patch
+
+import numpy as np
+
+import pool_aware_diagnostics as diag
+import pool_aware_skill_context_validation as ctx
+import pool_aware_skill_contrast as skill
+import pool_aware_skill_expansion as exp
+import pool_aware_skill_reviewed_validation as rv
+import pool_aware_statistical_validation as stat
+import pool_aware_v7_combined as combined
+import pool_aware_v7_context_stage_ab as stage
+import pool_aware_v7_rarity_shrinkage_ab as rarity
+import pool_aware_v7_refit as refit
+import scoring_experiment as scoring
+from pool_aware_archive import read_json, sha256
+from pool_aware_refit import Choice, FEATURES, weights
+
+PROTOCOL = 'v7-joint-reviewed-metrics-v1'
+DRAWS = combined.DRAWS
+CUBE = 'powered-cube'
+COHORTS = ('elite', 'control')
+SOURCE = Path(__file__).resolve()
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def close(a, b, message):
+    require(math.isclose(float(a), float(b), rel_tol=1e-10, abs_tol=1e-10), message)
+
+
+def equal_tree(a, b, label):
+    """Compare whole contributions, including draw indices and missingness."""
+    if isinstance(a, dict):
+        require(isinstance(b, dict) and a.keys() == b.keys(), label + ' keys')
+        for k in a:
+            equal_tree(a[k], b[k], label + '/' + k)
+    elif isinstance(a, (tuple, list)):
+        require(isinstance(b, (tuple, list)) and len(a) == len(b), label + ' length')
+        for x, y in zip(a, b):
+            equal_tree(x, y, label)
+    elif isinstance(a, (int, float)) and not isinstance(a, bool):
+        close(a, b, label)
+    else:
+        require(a == b, label)
+
+
+def mapped_grade(p, exponent=1.):
+    require(math.isfinite(exponent) and exponent > 0, 'invalid grade-map exponent')
+    if exponent == 1.:
+        return diag.grade(p)
+    lead = max(p)
+    return [min(95, math.floor(95 * (x / lead) ** exponent + .5)) for x in p]
+
+
+def temper(p, exponent):
+    require(math.isfinite(exponent) and exponent > 0, 'invalid temperature exponent')
+    if exponent == 1.:
+        return tuple(p)
+    a = np.asarray(p, dtype=float)
+    with np.errstate(divide='ignore'):
+        logits = np.log(a) * exponent
+    e = np.exp(logits - logits.max())
+    return tuple(e / e.sum())
+
+
+class CandidateProbability(tuple):
+    """Tag only challenger probabilities; v6 always retains its reviewed grade."""
+
+
+def reviewed_adapter(probabilities, grade_exponent):
+    """Route supplied probabilities through unchanged reviewed guard/outcome code.
+
+    Scope patching to this single synchronous invocation. The reviewed modules
+    on disk are untouched. Map keys are in-memory Choice object identities.
+    """
+    original_grade = diag.grade
+
+    def w(row, beta):
+        if tuple(beta) == skill.APPLY:
+            return CandidateProbability(probabilities[id(row)])
+        return weights(row, beta)
+
+    def g(p):
+        if isinstance(p, CandidateProbability):
+            if grade_exponent == 1.:
+                return original_grade(p)
+            lead = max(p)
+            return [min(95, math.floor(95 * (x / lead) ** grade_exponent + .5)) for x in p]
+        return original_grade(p)
+
+    stack = ExitStack()
+    for module in (rv, exp, diag):
+        stack.enter_context(patch.object(module, 'weights', w))
+        stack.enter_context(patch.object(module, 'grade', g))
+    return stack
+
+
+def load_probabilities(path, records):
+    """Join by original draft ID and pick; reject missing/extra/misaligned rows.
+
+    Joint export (joint_model.py:347-357) stores draft/card *strings*, not
+    table ordinals. Check candidate order, cohort, chosen and exact reviewed
+    v6 behavior against independently restored archive rows.
+    """
+    expected = {(r.source, k): (c, r) for c, rs in enumerate(records) for r, _, k in rs}
+    require(len(expected) == sum(map(len, records)), 'duplicate reviewed draft/pick')
+    with np.load(path, allow_pickle=False) as z:
+        fields = ('rows', 'draft', 'pick', 'cohort', 'chosen', 'cand_offsets',
+                  'card', 'probability', 'v6_probability')
+        require(all(k in z.files for k in fields), 'missing probability fields')
+        n = len(z['rows'])
+        require(n == len(expected), 'probability/archive decision count mismatch')
+        require(all(z[k].ndim == 1 for k in fields), 'invalid probability dimensions')
+        require(all(len(z[k]) == n for k in fields[:5]), 'invalid row shapes')
+        require(np.issubdtype(z['rows'].dtype, np.integer)
+                and len(np.unique(z['rows'])) == n and np.min(z['rows']) >= 0,
+                'invalid exported row index')
+        offsets = z['cand_offsets']
+        require(np.issubdtype(offsets.dtype, np.integer) and len(offsets) == n + 1
+                and offsets[0] == 0 and np.all(np.diff(offsets) >= 2)
+                and all(len(z[k]) == offsets[-1] for k in fields[6:]), 'invalid candidate offsets')
+        require(z['draft'].dtype.kind == 'U' and z['card'].dtype.kind == 'U',
+                'draft/card strings required; never guess ordinal identities')
+        for k in ('pick', 'cohort', 'chosen'):
+            require(np.issubdtype(z[k].dtype, np.integer), 'noninteger ' + k)
+        values = {}
+        seen = set()
+        for i in range(n):
+            key = (str(z['draft'][i]), int(z['pick'][i]))
+            require(key in expected and key not in seen, 'unmatched/duplicate exported draft-pick')
+            seen.add(key)
+            c, r = expected[key]
+            sl = slice(int(offsets[i]), int(offsets[i + 1]))
+            require(int(z['cohort'][i]) == c and int(z['chosen'][i]) == r.chosen
+                    and tuple(z['card'][sl].tolist()) == r.candidates, 'archive label/candidate parity failure')
+            p, q = tuple(map(float, z['v6_probability'][sl])), tuple(map(float, z['probability'][sl]))
+            for prob in (p, q):
+                require(all(math.isfinite(x) and x >= 0 for x in prob)
+                        and math.isclose(sum(prob), 1., rel_tol=1e-10, abs_tol=1e-10),
+                        'invalid probability vector')
+            native = weights(r, skill.ZERO)
+            require(np.allclose(p, native, rtol=1e-10, atol=1e-12), 'reviewed v6 probability parity failure')
+            require(diag.grade(p) == diag.grade(native)
+                    and diag.leader(r, p) == diag.leader(r, native)
+                    and scoring.band(p) == scoring.band(native), 'reviewed v6 grade/ranking/band parity failure')
+            values[id(r)] = q
+        require(seen == set(expected), 'incomplete archive join')
+    return values
+
+
+def local_ids(sid, records, salt):
+    return {d: i for i, d in enumerate(sorted({r.source for r, _, _ in records},
+            key=lambda d: hashlib.sha256((salt + '|' + sid + '|' + d).encode()).digest()))}
+
+
+def score_bank(sid, records, probabilities, grade_exponents, salt):
+    """Canonical reviewed row ordering; baseline difficulty never changes."""
+    names = list(probabilities)
+    bank = []
+    for c, rs in zip(COHORTS, records):
+        local = local_ids(sid, rs, salt)
+        for r, _, k in rs:
+            if len(r.candidates) < 4:
+                continue
+            p = weights(r, skill.ZERO)
+            require(scoring.band(p) == scoring.band(r.support), 'rarity/reviewed band mismatch')
+            bank.append([c, local[r.source], k, scoring.band(p), diag.grade(p)[r.chosen],
+                         *[mapped_grade(probabilities[a][id(r)], grade_exponents[a])[r.chosen]
+                           for a in names]])
+    return bank
+
+
+def rarity_reference_bank(sid, records, native):
+    """Re-key stat.summarize's anonymous source ordinals to rarity's seed order."""
+    translation = {}
+    for c, rs in zip(COHORTS, records):
+        old = local_ids(sid, rs, 'score-bank-v1')
+        new = local_ids(sid, rs, rarity.PROTOCOL)
+        translation[c] = {old[d]: new[d] for d in old}
+    return [[c, translation[c][d], k, b, x, y] for c, d, k, b, x, y in native]
+
+
+def simulation_rows(sid, bank, arms):
+    for b in bank:
+        require(len(b) == 5 + len(arms), 'invalid multi-arm score bank')
+        require(all(type(x) is int and 0 <= x <= 95 for x in b[4:]), 'invalid model-only grade')
+        r = next(stat.simulation_rows(sid, [b[:5] + [b[4]]], 'v6-control'))
+        r['scores'].update({a + '|1': x for a, x in zip(arms, b[5:])})
+        yield r
+
+
+def profile_many(rows, env, arms, single=None, runs=stat.RUNS, per_draw=stat.BOOTSTRAP_RUNS):
+    """Multi-arm equivalent of rarity.profile_auc; retain aligned draw indices.
+
+    For mixed pooled profiles use combined.scope_sim's run counts; the first
+    200 draws have the combined pipeline's exact seed schedule, with another
+    200 predeclared draws for this audit. Do not substitute pick AUC for profiles.
+    """
+    names = ['v6', *arms]
+    scoring.MODELS, scoring.EXPONENTS = names, [1.]
+    scoring.BASELINE, scoring.SEED = stat.BASE, stat.SEED
+    try:
+        profiles = ctx.profile_request(rows, env, runs, single=single)
+    except subprocess.CalledProcessError as exc:
+        if 'Insufficient held-out coverage for this run profile' not in (exc.stderr or ''):
+            raise
+        return {'status': 'unavailable', 'reason': 'insufficient profile coverage'}
+    def auc(v):
+        return {a: scoring.auc(v['elite'][a + '|1'], v['control'][a + '|1']) for a in names}
+    v, n = scoring.simulate(rows, profiles)
+    if n < .9 * len(profiles):
+        return {'status': 'unavailable', 'reason': 'insufficient distinct source drafts'}
+    point = auc(v)
+    samples = []
+    rng = random.Random(stat.SEED + 1)
+    for j in range(DRAWS):
+        v, n = scoring.simulate(scoring.resample_sources(rows, rng), profiles[:per_draw], stat.SEED + j)
+        samples.append(auc(v) if n >= .9 * min(len(profiles), per_draw) else None)
+    if sum(x is not None for x in samples) < .9 * DRAWS:
+        return {'status': 'unavailable', 'reason': 'insufficient valid paired profile resamples'}
+    return {'status': 'measured', 'point': point, 'bootstrap': samples, 'profiles': len(profiles)}
+
+
+def compare_profile_reference(actual, native):
+    require(actual['status'] == native['status'], 'native profile availability mismatch')
+    if native['status'] != 'measured':
+        return
+    close(actual['point']['v6'], native['point'][0], 'native v6 profile AUC mismatch')
+    require(len(actual['bootstrap']) == len(native['bootstrap']), 'profile draw count mismatch')
+    for x, y in zip(actual['bootstrap'], native['bootstrap']):
+        require((x is None) == (y is None), 'profile draw availability mismatch')
+        if x is not None:
+            close(x['v6'], y[0], 'native v6 profile bootstrap mismatch')
+            close(y[0], y[1], 'native profile zero control mismatch')
+
+
+def profile_summary(profile, reference='v6', draws=DRAWS):
+    if profile['status'] != 'measured':
+        return {'status': profile['status'], 'reason': profile.get('reason')}
+    point = profile['point']
+    samples = [x for x in profile['bootstrap'][:draws] if x is not None]
+    return {'status': 'measured' if len(samples) >= .9 * draws else 'insufficient_bootstrap',
+            'valid_draws': len(samples), 'arms': {
+                a: {'auc': v, 'delta': v - point[reference],
+                    'ci95': np.percentile([x[a] - x[reference] for x in samples], [2.5, 97.5]).tolist()
+                    if len(samples) >= .9 * draws else None} for a, v in point.items()}}
+
+
+def prediction_banks(sid, elite, probabilities):
+    """Reuse combined.cluster_bank for loss AND top-1: identical resample draws."""
+    loss, top = {}, {}
+    for a, ps in probabilities.items():
+        loss[a] = [(r.source, -math.log(max(ps[id(r)][r.chosen], 1e-300))) for r, _, _ in elite]
+        top[a] = [(r.source, float(diag.leader(r, ps[id(r)]) == r.chosen)) for r, _, _ in elite]
+    return {k: combined.cluster_bank(sid, 'elite', v) for k, v in (('loss', loss), ('top1', top))}
+
+
+def pool_bank(banks, reference):
+    names = banks[0]['names']
+    require(all(b['names'] == names for b in banks), 'unpaired bootstrap column order')
+    t = np.sum([b['total'] for b in banks], axis=0)
+    d = np.sum([b['bootstrap'] for b in banks], axis=0)
+    require(d.shape == (DRAWS, len(names) + 1) and t[0] > 0 and np.all(d[:, 0] > 0), 'empty/invalid bootstrap')
+    j = names.index(reference) + 1
+    return {a: {'value': float(t[i] / t[0]), 'delta': float((t[i] - t[j]) / t[0]),
+                'ci95': np.percentile((d[:, i] - d[:, j]) / d[:, 0], [2.5, 97.5]).tolist()}
+            for i, a in enumerate(names, 1)}
+
+
+def guard_sufficient(elite, base, candidate):
+    """Aggregate-only sufficient statistics for the reviewed cluster-normal CI."""
+    by = defaultdict(lambda: [0, 0., 0.])
+    for r, _, _ in elite:
+        p, q = base[id(r)], candidate[id(r)]
+        x = by[r.source]
+        x[0] += 1
+        x[1] += math.log(max(p[r.chosen], 1e-300)) - math.log(max(q[r.chosen], 1e-300))
+        x[2] += int(diag.leader(r, q) == r.chosen) - int(diag.leader(r, p) == r.chosen)
+    v = np.asarray(list(by.values()))
+    n = v[:, 0]
+    return {'drafts': len(v), 'decisions': int(n.sum()), 'sum_n2': float(n @ n),
+            'loss': [float(v[:, 1].sum()), float(n @ v[:, 1]), float(v[:, 1] @ v[:, 1])],
+            'top1': [float(v[:, 2].sum()), float(n @ v[:, 2]), float(v[:, 2] @ v[:, 2])]}
+
+
+def pool_guard(entries):
+    require(all(x['guard']['status'] == 'measured' for x in entries), 'unavailable per-format guard')
+    ss = [x['guard_sufficient'] for x in entries]
+    n, g = sum(s['decisions'] for s in ss), sum(s['drafts'] for s in ss)
+    n2 = sum(s['sum_n2'] for s in ss)
+    def interval(k):
+        s, ns, s2 = np.sum([x[k] for x in ss], axis=0)
+        delta = s / n
+        variance = max(0., float(s2 - 2 * delta * ns + delta * delta * n2))
+        se = math.sqrt(g / (g - 1) * variance) / n
+        return {'decisions': n, 'drafts': g, 'delta': float(delta),
+                'ci95': [float(delta - 1.96 * se), float(delta + 1.96 * se)]}
+    a = sum(x['guard']['v6_below_25'] * x['guard']['decisions'] for x in entries) / n
+    b = sum(x['guard']['candidate_below_25'] * x['guard']['decisions'] for x in entries) / n
+    ll, top = interval('loss'), interval('top1')
+    return {'status': 'measured', 'decisions': n, 'drafts': g, 'v6_below_25': a,
+            'candidate_below_25': b, 'severe_tail_delta': b - a, 'severe_tail_safe': b - a <= stat.TAIL_LIMIT,
+            'raw_log_loss_delta': ll, 'raw_log_loss_safe': ll['ci95'][1] <= .005,
+            'top1_delta': top, 'top1_safe': top['ci95'][0] >= -.01}
+
+
+def measure_phase(sid, records, outcomes, probs, exponents, native, native_profile, reference):
+    """All probabilities map the exact archive rows, with v6 as anchor."""
+    elite, ordinary = records
+    base = {id(r): weights(r, skill.ZERO) for rs in records for r, _, _ in rs}
+    arms = list(probs)
+    all_probs = {'v6': base, **probs}
+    reports = {}
+    for a in arms:
+        with reviewed_adapter(probs[a], exponents[a]):
+            guard = rv.guard_only(elite)
+            actual = exp.outcome_study(sid, elite + ordinary, outcomes)
+        entry = {'guard': guard, 'guard_safe': rv.safe(guard), 'outcome_study': actual,
+                 'outcomes_vs_v6': ctx.outcome_comparison([(native['outcome'], actual)]),
+                 'guard_sufficient': guard_sufficient(elite, base, probs[a])}
+        reports[a] = entry
+        # Independently reconstruct reviewed v6 contribution via patched zero.
+        if a == 'v6-control':
+            equal_tree(guard, native['guard'], 'reviewed zero guard parity')
+            equal_tree(actual, native['outcome'], 'reviewed zero outcome parity')
+            if entry['outcomes_vs_v6']['status'] == 'complete':
+                require(entry['outcomes_vs_v6']['revised_vs_v6'] == 0
+                        and entry['outcomes_vs_v6']['revised_vs_full'] == 0
+                        and entry['outcomes_vs_v6']['revised_vs_v6_ci95'] == [0., 0.],
+                        'nonzero outcome control')
+    banks = prediction_banks(sid, elite, all_probs)
+    pred = {k: pool_bank([v], reference) for k, v in banks.items()}
+    close(pred['loss']['v6']['value'], native['prediction']['raw_log_loss'], 'v6 loss parity')
+    close(pred['top1']['v6']['value'], native['prediction']['top1'], 'v6 top-1 parity')
+    if 'v6-control' in arms:
+        for k, b in banks.items():
+            i, j = [b['names'].index(a) + 1 for a in ('v6', 'v6-control')]
+            require(b['total'][i] == b['total'][j] and all(x[i] == x[j] for x in b['bootstrap']),
+                    'nonzero ' + k + ' control')
+    canonical = score_bank(sid, records, probs, exponents, 'score-bank-v1')
+    require([b[:5] for b in canonical] == [b[:5] for b in native['bank']], 'canonical reviewed bank parity')
+    rar = score_bank(sid, records, probs, exponents, rarity.PROTOCOL)
+    if 'v6-control' in arms:
+        require([b[:5] + [b[5 + arms.index('v6-control')]] for b in rar]
+                == rarity_reference_bank(sid, records, native['bank']), 'rarity zero bank parity')
+    env = CUBE if sid == CUBE else 'mixed'
+    profile = profile_many(list(simulation_rows(sid, rar, arms)), env, arms, single=sid)
+    compare_profile_reference(profile, native_profile)
+    if 'v6-control' in arms and profile['status'] == 'measured':
+        for v in [profile['point'], *[x for x in profile['bootstrap'] if x is not None]]:
+            require(v['v6'] == v['v6-control'], 'nonzero profile control')
+    return {'reference': reference, 'grade_exponents': exponents, 'arms': reports,
+            'prediction_banks': banks, 'prediction': pred, 'profile_auc': profile,
+            'profile_summary': profile_summary(profile), 'bank_arms': arms}, canonical
+
+
+def write_phase(output, common, phase, report, bank):
+    d = output / phase
+    d.mkdir(parents=True, exist_ok=True)
+    bf = d / 'bank.json.gz'
+    bf.write_bytes(rv.bank_bytes(common['set'], bank))
+    result = {**common, **report, 'metric_phase': phase, 'bank_sha256': sha256(bf)}
+    exp.write(d / 'report.json', result)
+    print(json.dumps({'set': common['set'], 'metric_phase': phase,
+                      'prediction': report['prediction'], 'profile_auc': report['profile_summary'],
+                      'guardrails': {a: x['guard'] for a, x in report['arms'].items()},
+                      'outcome': {a: x['outcomes_vs_v6'] for a, x in report['arms'].items()}},
+                     allow_nan=False), flush=True)
+
+
+def measure(args):
+    sid = args.set
+    require(len(args.arm) == len(args.probability) and len(set(args.arm)) == len(args.arm),
+            'one probability file per unique arm')
+    require(all(a not in ('v6', 'v6-control', 'v6-tempered') and not a.endswith('-tempered')
+                for a in args.arm), 'reserved arm name')
+    require(args.phase != 'validation' or args.authorize_single_validation_read,
+            'explicit single validation read authorization required')
+    prior = rv.frozen_prior(args.prior, sid)
+    phase = 'residual' if args.phase == 'development' else 'validation'
+    e, o, _, path, prov, model, ids, _ = refit.prepare(sid, exp.directory(sid) / 'manifest.json', prior, phase)
+    del model, ids
+    split_info = None
+    if args.phase == 'development':
+        _, holdout, split_info = stage.split(e, o)
+        e, o = [holdout[c] for c in COHORTS]
+    # Zero feature adjustment is the native reviewed v6 control; no change to
+    # source, candidate identity, base support or chronology.
+    records = tuple([ (replace(r, features=((0.,) * len(FEATURES),) * len(r.candidates)), pool, k)
+                      for r, pool, k in rs] for rs in (e, o))
+    del e, o
+    elite, ordinary = records
+    outcomes = stat.selected_outcomes(path, {r.source for rs in records for r, _, _ in rs})
+    probs = {a: load_probabilities(p, records) for a, p in zip(args.arm, args.probability)}
+    baseline = {id(r): weights(r, skill.ZERO) for rs in records for r, _, _ in rs}
+    cohorts, native_bank = stat.summarize(sid, skill.ZERO, elite, ordinary, outcomes, candidate_name='v6-control')
+    native = {'bank': native_bank, 'guard': rv.guard_only(elite),
+              'outcome': exp.outcome_study(sid, elite + ordinary, outcomes),
+              'prediction': cohorts['elite']['prediction']['v6']}
+    native_profile = rarity.profile_auc(sid, rarity_reference_bank(sid, records, native_bank))
+    evidence = ((prior['provenance'].get('recovery') or {}).get('chronology') or {}).get(
+        'classification', 'strict_game_time')
+    scope = CUBE if sid == CUBE else ('regular' if sid in exp.SELECTABLE else
+                                     'strict' if evidence == 'strict_game_time' else 'legacy')
+    common = {'protocol': PROTOCOL, 'run_id': args.run_id, 'phase': args.phase, 'set': sid,
+              'evidence_class': evidence, 'scope': scope, 'release_allowed': False,
+              'validation_opened': args.phase == 'validation', 'preliminary': args.phase == 'development',
+              'source_shas': prov['sources'], 'split': split_info, 'code_sha256': sha256(SOURCE),
+              'probability_sha256': {a: sha256(p) for a, p in zip(args.arm, args.probability)},
+              'decisions': {c: len(rs) for c, rs in zip(COHORTS, records)},
+              'reviewed_profile_parity': native_profile['status'],
+              'reviewed_guard_outcome_zero_control': 'checked'}
+    # Verify exported source report identity if supplied; in development the
+    # workflow also pins the probability artifact to the exact requested run.
+    if args.development_report:
+        source = read_json(args.development_report)
+        require(args.phase == 'development' and source['validation_opened'] is False
+                and source['set'] == sid and source['evidence_class'] == evidence
+                and all(a in source['arms'] for a in args.arm)
+                and source['rows']['holdout_strong'] == len(elite)
+                and source['rows']['holdout_ordinary'] == len(ordinary), 'development artifact identity mismatch')
+        common['tables_sha256'] = source['tables_sha256']
+    raw = {'v6-control': baseline, **probs}
+    exponents = {a: 1. if a == 'v6-control' else args.grade_exponent for a in raw}
+    r, bank = measure_phase(sid, records, outcomes, raw, exponents, native, native_profile, 'v6')
+    write_phase(args.output, common, 'raw', r, bank)
+    if args.raw_only:
+        return
+    deadline = time.monotonic() + args.wait_temperature_seconds
+    while not args.temperature_file.is_file() and time.monotonic() < deadline:
+        time.sleep(15)
+    require(args.temperature_file.is_file(), 'pooled temperature artifact unavailable')
+    t = read_json(args.temperature_file)
+    if args.phase == 'development':
+        require(t['phase'] == 'development' and t['validation_opened'] is False
+                and set(t['formats']) == set(exp.SETS), 'incomplete or non-development pooled temperature artifact')
+    # Validation also uses the caller's frozen development temperature file,
+    # never refits a temperature from validation labels.
+    require(t['phase'] == 'development' and t['validation_opened'] is False,
+            'temperatures must originate from development')
+    a = {n: float(t['arms'][n][scope]['temperature_exponent']) for n in ('v6', *args.arm)}
+    tp = {'v6-tempered': {k: temper(p, a['v6']) for k, p in baseline.items()},
+          **{n: {k: temper(p, a[n]) for k, p in probs[n].items()} for n in args.arm}}
+    te = {n: 1. if n == 'v6-tempered' else args.grade_exponent for n in tp}
+    r, bank = measure_phase(sid, records, outcomes, tp, te, native, native_profile, 'v6-tempered')
+    write_phase(args.output, {**common, 'temperature_exponents': a, 'temperature_sha256': sha256(args.temperature_file)},
+                'tempered', r, bank)
+
+
+def weighted_profiles(reports):
+    """Rarity.separation's fixed within-format decision weights, no estimand substitution."""
+    if not all(r['profile_auc']['status'] == 'measured' for r in reports):
+        return {'status': 'unavailable', 'reason': 'one or more formats lacks eight-pick profile coverage'}
+    w = np.asarray([sum(r['decisions'].values()) for r in reports], dtype=float)
+    w /= w.sum()
+    profiles = [r['profile_auc'] for r in reports]
+    names = list(profiles[0]['point'])
+    require(all(set(p['point']) == set(names) for p in profiles), 'profile arm mismatch')
+    def mean(xs):
+        return {a: float(w @ np.asarray([x[a] for x in xs])) for a in names}
+    samples = []
+    for j in range(DRAWS):
+        x = [p['bootstrap'][j] for p in profiles]
+        samples.append(mean(x) if all(v is not None for v in x) else None)
+    if sum(x is not None for x in samples) < .9 * DRAWS:
+        return {'status': 'unavailable', 'reason': 'insufficient common profile bootstrap draws'}
+    return {'status': 'measured', 'point': mean([p['point'] for p in profiles]), 'bootstrap': samples}
+
+
+def aggregate(args):
+    """Require all 31 formats before pooled reporting; per-format files are retained."""
+    reports = {'raw': {}, 'tempered': {}}
+    banks = {'raw': {}, 'tempered': {}}
+    for path in sorted(args.input.rglob('report.json')):
+        r = read_json(path)
+        if r.get('protocol') != PROTOCOL:
+            continue
+        phase, sid = r['metric_phase'], r['set']
+        require(r['run_id'] == args.run_id and r['phase'] == args.phase
+                and r['code_sha256'] == sha256(SOURCE) and sid not in reports[phase],
+                'report run/phase/code/identity mismatch')
+        bf = path.parent / 'bank.json.gz'
+        require(sha256(bf) == r['bank_sha256'], 'score bank digest mismatch')
+        b = read_json(bf)
+        require(b['set'] == sid, 'score bank format mismatch')
+        reports[phase][sid], banks[phase][sid] = r, b['rows']
+    missing = {k: sorted(set(exp.SETS) - set(v)) for k, v in reports.items()}
+    require(not any(missing.values()), 'incomplete 31-format coverage: ' + str(missing))
+    for sid in sorted(exp.SETS):
+        raw, tmp = (reports[p][sid] for p in ('raw', 'tempered'))
+        require(raw['probability_sha256'] == tmp['probability_sha256']
+                and raw['source_shas'] == tmp['source_shas']
+                and raw['decisions'] == tmp['decisions'] and raw['split'] == tmp['split'],
+                'raw/tempered row provenance mismatch')
+    require(len({r['temperature_sha256'] for r in reports['tempered'].values()}) == 1,
+            'inconsistent pooled temperature file')
+    scopes = {s: sorted(k for k, v in reports['raw'].items() if v['scope'] == s)
+              for s in ('strict', 'legacy', CUBE)}
+    pooled = {}
+    for phase, formats in reports.items():
+        pooled[phase] = {}
+        for scope, ids in scopes.items():
+            require(bool(ids), 'empty scope ' + scope)
+            rs = [formats[s] for s in ids]
+            arms = rs[0]['bank_arms']
+            require(all(r['bank_arms'] == arms for r in rs), 'inconsistent arm bank')
+            weighted = weighted_profiles(rs)
+            rows = [row for s in ids for row in simulation_rows(s, banks[phase][s], arms)]
+            mixed = profile_many(rows, CUBE if scope == CUBE else 'mixed', arms,
+                                 runs=10000, per_draw=2000)
+            ref = rs[0]['reference']
+            entry = {'sets': ids, 'prediction': {k: pool_bank([r['prediction_banks'][k] for r in rs], ref)
+                                                 for k in ('loss', 'top1')},
+                     'rarity_weighted_profile_auc': profile_summary(weighted),
+                     'combined_mixed_profile_auc': profile_summary(mixed),
+                     'combined_reviewed_first_200_draws': profile_summary(mixed, draws=stat.BOOTSTRAP_DRAWS),
+                     'profile_contributions': {'rarity_weighted': weighted, 'combined_mixed': mixed},
+                     'arms': {}}
+            for a in arms:
+                entries = [r['arms'][a] for r in rs]
+                guard = (pool_guard(entries) if all(x['guard']['status'] == 'measured' for x in entries)
+                         else {'status': 'unavailable', 'reason': 'one or more format guards unavailable'})
+                # Each outcome contribution has reviewed v6 first and the arm
+                # second. Pair with the identical anchor; retrofit can replace
+                # the first item in each pair in the final read.
+                outcome = exp.combine_outcomes([x['outcome_study'] for x in entries])
+                entry['arms'][a] = {'guard': guard, 'guard_safe': rv.safe(guard), 'outcomes_vs_v6': outcome}
+            pooled[phase][scope] = entry
+    result = {'protocol': PROTOCOL, 'run_id': args.run_id, 'phase': args.phase,
+              'preliminary': args.phase == 'development', 'release_allowed': False,
+              'validation_opened': args.phase == 'validation', 'scopes': scopes, 'pooled': pooled,
+              'per_format': {p: {s: {'prediction': r['prediction'], 'profile_auc': r['profile_summary'],
+                                     'guardrails': {a: x['guard'] for a, x in r['arms'].items()},
+                                     'outcomes': {a: x['outcomes_vs_v6'] for a, x in r['arms'].items()}}
+                                 for s, r in v.items()} for p, v in reports.items()}}
+    exp.write(args.output, result)
+    lines = ['# Preliminary round-2 joint metrics' if args.phase == 'development' else '# Joint metrics',
+             '', 'Source run: ' + str(args.run_id) + '. Development tables v2 are not acceptance evidence.' if
+             args.run_id == 46265920917 else 'Source run: ' + str(args.run_id) + '.',
+             'Grade map is supplied by caller; v6 grades stay as reviewed. No release decision.', '',
+             '| View | Scope | Arm | Strong log loss | Top-1 | Profile AUC (weighted / mixed) | Within-skill r | Below 25 |',
+             '|---|---|---|---:|---:|---:|---:|---:|']
+    def fmt(v):
+        return 'n/a' if v is None else f'{v:.5f}'
+    for p, scopes_ in pooled.items():
+        for s, v in scopes_.items():
+            for a in v['prediction']['loss']:
+                pa = v['rarity_weighted_profile_auc'].get('arms', {}).get(a, {}).get('auc')
+                ma = v['combined_mixed_profile_auc'].get('arms', {}).get(a, {}).get('auc')
+                x = v['arms'].get(a, {})
+                oc = x.get('outcomes_vs_v6', {})
+                g = x.get('guard', {})
+                if a == 'v6':
+                    control = next(iter(v['arms'].values()))
+                    oc = {'skill_aware_r': control['outcomes_vs_v6'].get('v6_r')}
+                    g = {'candidate_below_25': control['guard'].get('v6_below_25')}
+                lines.append('| ' + ' | '.join([p, s, a, fmt(v['prediction']['loss'][a]['value']),
+                    fmt(v['prediction']['top1'][a]['value']), fmt(pa) + ' / ' + fmt(ma),
+                    fmt(oc.get('skill_aware_r')), fmt(g.get('candidate_below_25'))]) + ' |')
+    args.output.with_suffix('.md').write_text('\n'.join(lines) + '\n')
+    print('\n'.join(lines), flush=True)
+
+
+def self_test():
+    import tempfile
+    # Full native outcome strata, same draft counts/picks with nonconstant
+    # scores and wins. No archive access, no held-out labels.
+    records = ([], [])
+    outcomes = {}
+    for c in range(2):
+        for d in range(220):
+            source = f'synthetic-{c}-{d}'
+            outcomes[source] = ('bucket', d % 8)
+            for k in range(1, 9):
+                p = (.2 + (d % 7) * .015, .35, .25, .2 - (d % 7) * .015)
+                r = Choice(source, '2026-01-01T00:00:00Z', ('A', 'B', 'C', 'D'),
+                           p, ((0.,) * len(FEATURES),) * 4, (d + k) % 4)
+                records[c].append((r, (), k))
+    e, o = records
+    base = {id(r): weights(r, skill.ZERO) for rs in records for r, _, _ in rs}
+    native = exp.outcome_study('dft', e + o, outcomes)
+    require(native['status'] == 'complete', 'synthetic outcome coverage')
+    guard = rv.guard_only(e)
+    with reviewed_adapter(base, 1.):
+        equal_tree(exp.outcome_study('dft', e + o, outcomes), native, 'synthetic outcome parity')
+        equal_tree(rv.guard_only(e), guard, 'synthetic guard parity')
+    g = pool_guard([{'guard': guard, 'guard_sufficient': guard_sufficient(e, base, base)}])
+    equal_tree(g, guard, 'synthetic guard pooling parity')
+    p = prediction_banks('dft', e, {'v6': base, 'zero': base})
+    for k in p:
+        z = pool_bank([p[k]], 'v6')['zero']
+        require(z['delta'] == 0 and z['ci95'] == [0., 0.], 'synthetic bootstrap zero')
+    require(mapped_grade((.5, .25, .25), 1.) == [95, 48, 48], 'grade map rounding')
+    require(mapped_grade((.5, .25, .25), .5)[1] > 48, 'grade exponent')
+    require(np.allclose(temper((.5, .25, .25), 2.), (2/3, 1/6, 1/6)), 'temperature')
+    cohorts, bank = stat.summarize('dft', skill.ZERO, e, o, outcomes, candidate_name='v6-control')
+    require(score_bank('dft', records, {'zero': base}, {'zero': 1.}, 'score-bank-v1') == bank,
+            'synthetic canonical bank parity')
+    rar = rarity_reference_bank('dft', records, bank)
+    require(score_bank('dft', records, {'zero': base}, {'zero': 1.}, rarity.PROTOCOL) == rar,
+            'synthetic rarity bank parity')
+    # Cheap profile check; exact real 400-draw parity is asserted during measure.
+    rows = list(simulation_rows('dft', rar, ['zero']))
+    scoring.MODELS, scoring.EXPONENTS = ['v6', 'zero'], [1.]
+    profile = [[['dft', k, k, 'hard'] for k in range(1, 9)]]
+    v, n = scoring.simulate(rows, profile)
+    require(n == 1 and all(v[c]['v6|1'] == v[c]['zero|1'] for c in COHORTS), 'synthetic profile zero')
+    with tempfile.TemporaryDirectory() as td:
+        path = Path(td) / 'synthetic.npz'
+        rs = [(c, r, k) for c, group in enumerate(records) for r, _, k in group]
+        def export(bad=False):
+            np.savez_compressed(path, rows=np.arange(len(rs)), draft=np.array([r.source for _, r, _ in rs]),
+                pick=np.array([k for _, _, k in rs]), cohort=np.array([c for c, _, _ in rs]),
+                chosen=np.array([(r.chosen + int(bad and i == 0)) % 4 for i, (_, r, _) in enumerate(rs)]),
+                cand_offsets=np.arange(0, 4 * len(rs) + 1, 4), card=np.array([x for _, r, _ in rs for x in r.candidates]),
+                probability=np.array([x for _, r, _ in rs for x in base[id(r)]]),
+                v6_probability=np.array([x for _, r, _ in rs for x in base[id(r)]]))
+        export()
+        require(load_probabilities(path, records) == base, 'synthetic archive join parity')
+        export(True)
+        try:
+            load_probabilities(path, records)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('misaligned archive label was accepted')
+    print('Synthetic reviewed metric contracts passed; no archive opened.', flush=True)
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--self-test', action='store_true')
+    p.add_argument('--aggregate', action='store_true')
+    p.add_argument('--set', choices=sorted(exp.SETS))
+    p.add_argument('--phase', choices=('development', 'validation'), default='development')
+    p.add_argument('--authorize-single-validation-read', action='store_true')
+    p.add_argument('--run-id', type=int)
+    p.add_argument('--arm', action='append')
+    p.add_argument('--probability', type=Path, action='append')
+    p.add_argument('--prior', type=Path)
+    p.add_argument('--development-report', type=Path)
+    p.add_argument('--temperature-file', type=Path)
+    p.add_argument('--wait-temperature-seconds', type=int, default=0)
+    p.add_argument('--grade-exponent', type=float)
+    p.add_argument('--raw-only', action='store_true')
+    p.add_argument('--input', type=Path)
+    p.add_argument('--output', type=Path)
+    args = p.parse_args()
+    if args.self_test:
+        self_test()
+        return
+    require(args.run_id and args.output, '--run-id and --output required')
+    if args.aggregate:
+        require(args.input, '--input required')
+        aggregate(args)
+    else:
+        require(args.set and args.arm and args.probability and args.prior and args.grade_exponent is not None
+                and (args.raw_only or args.temperature_file), 'missing measurement parameters')
+        require(math.isfinite(args.grade_exponent) and args.grade_exponent > 0, 'invalid grade exponent')
+        measure(args)
+
+
+if __name__ == '__main__':
+    main()
