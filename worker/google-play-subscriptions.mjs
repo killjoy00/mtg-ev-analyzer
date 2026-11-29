@@ -1,10 +1,11 @@
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import {
   GOOGLE_PLAY_PROVIDER, GOOGLE_PLAY_ELITE_PRODUCT_ID, GOOGLE_PLAY_ELITE_BASE_PLAN_ID,
   validGooglePlayPurchaseToken,
 } from './google-play-subscription-policy.mjs';
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ACCOUNT_REF = /^pa01[0-9a-f]{32}$/;
+export const GOOGLE_PLAY_CLOCK_SKEW_MS = 5 * 60 * 1000;
 const STATES = Object.freeze({
   SUBSCRIPTION_STATE_PENDING: 'pending',
   SUBSCRIPTION_STATE_ACTIVE: 'active',
@@ -17,7 +18,6 @@ const STATES = Object.freeze({
 });
 const ACTIVE = new Set(['active', 'grace_period', 'canceled']);
 const ACK = new Set(['ACKNOWLEDGEMENT_STATE_PENDING', 'ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED']);
-const HEX = /^[0-9a-f]{64}$/;
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
 
 function problem(code) {
@@ -33,17 +33,13 @@ function record(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-// Return a stable non-PII 64-character identifier for BillingFlowParams.
-// The secret must be provisioned independently of store publishing credentials.
-// Do not rotate this binding key without a migration for existing purchases.
-export function googlePlayAccountBinding(accountId, secret) {
-  if (typeof accountId !== 'string' || !UUID.test(accountId)) throw problem('PLAY_ACCOUNT');
-  if (typeof secret !== 'string' || Buffer.byteLength(secret, 'utf8') < 32) {
-    throw problem('PLAY_BINDING_UNCONFIGURED');
-  }
-  return createHmac('sha256', secret)
-    .update('packone:google-play:account:v1:' + accountId.toLowerCase())
-    .digest('hex');
+// Opaque, non-secret reference; generated only on the server and persisted before
+// it is sent to Google. Never derive it from PII or a rotating signing key.
+export function newGooglePlayAccountRef() {
+  return 'pa01' + randomBytes(16).toString('hex');
+}
+export function validGooglePlayAccountRef(value) {
+  return typeof value === 'string' && ACCOUNT_REF.test(value);
 }
 
 export function googlePlayTokenFingerprint(token) {
@@ -53,8 +49,8 @@ export function googlePlayTokenFingerprint(token) {
 
 function equalBinding(actual, expected) {
   return typeof actual === 'string' && typeof expected === 'string'
-    && HEX.test(actual) && HEX.test(expected)
-    && timingSafeEqual(Buffer.from(actual, 'hex'), Buffer.from(expected, 'hex'));
+    && validGooglePlayAccountRef(actual) && validGooglePlayAccountRef(expected)
+    && timingSafeEqual(Buffer.from(actual, 'ascii'), Buffer.from(expected, 'ascii'));
 }
 
 // This accepts ONLY a server-fetched SubscriptionPurchaseV2. Never call it on
@@ -87,7 +83,9 @@ export function normalizeGooglePlaySubscription(purchase, {
   const expiresAt = item.expiryTime == null ? null : iso(item.expiryTime);
   const startAt = purchase.startTime == null ? null : iso(purchase.startTime);
   if (ACTIVE.has(state) && (!expiresAt || !startAt)) throw problem('PLAY_TIMESTAMP');
-  if (startAt && (!Number.isFinite(now) || Date.parse(startAt) > now)) throw problem('PLAY_TIMESTAMP');
+  if (startAt && (!Number.isFinite(now) || Date.parse(startAt) > now + GOOGLE_PLAY_CLOCK_SKEW_MS)) {
+    throw Object.assign(problem('PLAY_CLOCK_SKEW'), {retryable: true});
+  }
   if (startAt && expiresAt && Date.parse(expiresAt) < Date.parse(startAt)) throw problem('PLAY_TIMESTAMP');
   const verifiedAt = iso(observedAt);
   if (!Number.isFinite(now) || Date.parse(verifiedAt) > now) throw problem('PLAY_TIMESTAMP');

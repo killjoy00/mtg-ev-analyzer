@@ -6,13 +6,11 @@ import {
   googlePlaySubscriptionAction, nativeGooglePlaySubscriptionAction, validGooglePlayPurchaseToken,
 } from '../worker/google-play-subscription-policy.mjs';
 import {
-  googlePlayAccountBinding, googlePlayTokenFingerprint, normalizeGooglePlaySubscription,
+  newGooglePlayAccountRef, validGooglePlayAccountRef, googlePlayTokenFingerprint, normalizeGooglePlaySubscription,
 } from '../worker/google-play-subscriptions.mjs';
 
-const account = '00000000-0000-4000-8000-000000000001';
-const other = '00000000-0000-4000-8000-000000000002';
-const secret = 'synthetic-fixture-only-not-a-credential';
-const binding = googlePlayAccountBinding(account, secret);
+const binding = 'pa01'+'a'.repeat(32);
+const otherBinding = 'pa01'+'b'.repeat(32);
 const observedAt = '2026-11-28T12:00:00.000Z';
 const now = Date.parse(observedAt);
 const future = '2026-12-28T12:00:00.123456789Z';
@@ -43,13 +41,24 @@ test('exact route contract does not mark notifications as native account routes'
   assert.equal(googlePlaySubscriptionAction('/v1/google-play-subscriptions/mobile/verify','GET'),null);
 });
 
-test('stable obfuscated identity is account-specific, secret-specific and non-PII', () => {
-  assert.match(binding,/^[a-f0-9]{64}$/);
-  assert.equal(binding,googlePlayAccountBinding(account.toUpperCase(),secret));
-  assert.notEqual(binding,googlePlayAccountBinding(other,secret));
-  assert.notEqual(binding,googlePlayAccountBinding(account,secret+'x'));
-  assert.throws(()=>googlePlayAccountBinding(account,'short'),{code:'PLAY_BINDING_UNCONFIGURED'});
-  assert.throws(()=>googlePlayAccountBinding('not-account',secret),{code:'PLAY_ACCOUNT'});
+test('random account reference is versioned, opaque, and within Play length limit', () => {
+  const first=newGooglePlayAccountRef(),second=newGooglePlayAccountRef();
+  assert.match(first,/^pa01[0-9a-f]{32}$/);
+  assert.notEqual(first,second);
+  assert.equal(first.length,36);
+  assert.equal(validGooglePlayAccountRef(first),true);
+  for(const invalid of [null,'a'.repeat(64),'pa02'+'a'.repeat(32),'pa01'+'a'.repeat(31)]) {
+    assert.equal(validGooglePlayAccountRef(invalid),false);
+  }
+});
+
+test('provider start clock skew is bounded and retryable',()=>{
+  for(const ms of [2000,240000]){
+    const p=fixture();p.startTime=new Date(now+ms).toISOString();
+    assert.equal(normalize(p).eligible,true);
+  }
+  const p=fixture();p.startTime=new Date(now+600000).toISOString();
+  assert.throws(()=>normalize(p),e=>e.code==='PLAY_CLOCK_SKEW'&&e.retryable===true);
 });
 
 test('paid-period cancellation and grace keep access; pending, hold, pause and expiry do not', () => {
@@ -81,7 +90,7 @@ test('missing or different account identity fails closed; no raw identifiers in 
   const p=fixture();
   delete p.externalAccountIdentifiers;
   assert.throws(()=>normalize(p),{code:'PLAY_ACCOUNT_MISMATCH'});
-  p.externalAccountIdentifiers={obfuscatedExternalAccountId:googlePlayAccountBinding(other,secret)};
+  p.externalAccountIdentifiers={obfuscatedExternalAccountId:otherBinding};
   assert.throws(()=>normalize(p),error=>error.code==='PLAY_ACCOUNT_MISMATCH'&&!error.message.includes(binding));
 });
 

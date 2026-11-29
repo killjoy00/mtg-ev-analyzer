@@ -88,6 +88,8 @@ const result=await query(`SELECT
   to_regclass('apple_subscription_entitlements') IS NOT NULL apple_subscription_entitlements,
   to_regclass('apple_subscription_notifications') IS NOT NULL apple_subscription_notifications,
   to_regclass('google_play_subscription_entitlements') IS NOT NULL google_play_subscription_entitlements,
+  to_regclass('google_play_account_refs') IS NOT NULL google_play_account_refs,
+  to_regprocedure('pack1_issue_google_play_account_ref(uuid,text)') IS NOT NULL google_play_account_ref_issue,
   to_regclass('pack1_google_play_observation_seq') IS NOT NULL google_play_observation_seq,
   to_regprocedure('pack1_apply_google_play_subscription_state(uuid,text,text,text,text,text,text,timestamp with time zone,timestamp with time zone,boolean,boolean,bigint,timestamp with time zone)') IS NOT NULL google_play_subscription_apply,
   EXISTS(SELECT 1 FROM pg_indexes WHERE indexname='apple_subscription_account_idx') apple_subscription_account_index,

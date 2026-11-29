@@ -1,5 +1,5 @@
 import {createCipheriv,createDecipheriv,randomBytes} from 'node:crypto';
-import {googlePlayAccountBinding,googlePlayTokenFingerprint,normalizeGooglePlaySubscription} from './google-play-subscriptions.mjs';
+import {newGooglePlayAccountRef,validGooglePlayAccountRef,googlePlayTokenFingerprint,normalizeGooglePlaySubscription} from './google-play-subscriptions.mjs';
 
 const HEX=/^[a-f0-9]{64}$/;
 const KEY_ID=/^[A-Za-z0-9_-]{1,32}$/;
@@ -45,7 +45,22 @@ export function decryptGooglePlayToken(envelope,fingerprint,keyForId) {
     return token;
   } catch {throw failure('PLAY_TOKEN_DECRYPT');}
 }
-const OUTCOMES=new Set(['applied','test_not_enabled','invalid','account_unavailable','account_mismatch','superseded','stale','chain_mismatch','linked_unresolved']);
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Only call with the account UUID established by paired server authentication.
+// The SQL takes the shared deletion lock and returns the already-issued reference.
+export async function issueGooglePlayAccountRef(query,authUserId) {
+  if(typeof authUserId!=='string'||!UUID.test(authUserId))throw failure('PLAY_ACCOUNT');
+  let row;
+  try {
+    row=(await query('SELECT pack1_issue_google_play_account_ref($1::uuid,$2) AS ref',
+      [authUserId,newGooglePlayAccountRef()])).rows[0];
+  } catch {throw failure('PLAY_DB_REFERENCE');}
+  if(!validGooglePlayAccountRef(row?.ref))throw failure('PLAY_ACCOUNT_UNAVAILABLE');
+  return row.ref;
+}
+
+const OUTCOMES=new Set(['applied','test_not_enabled','invalid','account_unavailable','account_mismatch','superseded','stale','chain_mismatch','linked_unresolved','clock_skew']);
 
 // Only authenticated server callers may invoke this helper. No ingress is wired.
 // Allocate a database-issued revision before the fresh provider request. Never
@@ -53,9 +68,15 @@ const OUTCOMES=new Set(['applied','test_not_enabled','invalid','account_unavaila
 // The SQL atomically verifies ownership and projects only google-play grants.
 // Acknowledgement remains a later durable retry operation, never a client action.
 export async function observeAndApplyGooglePlaySubscription({
-  query,client,authUserId,purchaseToken,bindingSecret,tokenEncryption,
+  query,client,authUserId,purchaseToken,tokenEncryption,
 }={}) {
-  const expectedAccountBinding=googlePlayAccountBinding(authUserId,bindingSecret);
+  if(typeof authUserId!=='string'||!UUID.test(authUserId))throw failure('PLAY_ACCOUNT');
+  let expectedAccountBinding;
+  try {
+    expectedAccountBinding=(await query('SELECT ref FROM google_play_account_refs WHERE auth_user_id=$1::uuid',[authUserId])).rows[0]?.ref;
+  } catch {throw failure('PLAY_DB_REFERENCE');}
+  // Verification never creates or changes account references.
+  if(!validGooglePlayAccountRef(expectedAccountBinding))throw failure('PLAY_ACCOUNT_UNAVAILABLE');
   const encryptedToken=encryptGooglePlayToken(purchaseToken,tokenEncryption);
   let revision;
   try {

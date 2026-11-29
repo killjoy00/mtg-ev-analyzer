@@ -167,6 +167,7 @@ export async function cleanupPackOne(query,operation,{recoveryKey=null}={}) {
   )`,[auth]);
   await query('DELETE FROM apple_subscription_entitlements WHERE auth_user_id=$1::uuid',[auth]);
   await query('DELETE FROM google_play_subscription_entitlements WHERE auth_user_id=$1::uuid',[auth]);
+  await query('DELETE FROM google_play_account_refs WHERE auth_user_id=$1::uuid',[auth]);
   await query('DELETE FROM entitlement_grants WHERE auth_user_id=$1::uuid',[auth]);
   await query('DELETE FROM pack1_admins WHERE auth_user_id=$1::uuid',[auth]);
   // Remove consent, changes, delivery evidence, and registrations before Auth removal.
