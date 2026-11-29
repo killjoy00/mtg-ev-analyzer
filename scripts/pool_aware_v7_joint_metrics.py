@@ -10,6 +10,8 @@ from __future__ import annotations
 import argparse
 from collections import defaultdict
 from contextlib import ExitStack
+from types import SimpleNamespace
+import gzip
 from dataclasses import replace
 import hashlib
 import json
@@ -36,7 +38,7 @@ import scoring_experiment as scoring
 from pool_aware_archive import read_json, sha256
 from pool_aware_refit import Choice, FEATURES, weights
 
-PROTOCOL = 'v7-joint-reviewed-metrics-v1'
+PROTOCOL = 'v7-joint-reviewed-metrics-v2'
 DRAWS = combined.DRAWS
 CUBE = 'powered-cube'
 COHORTS = ('elite', 'control')
@@ -433,29 +435,110 @@ def write_phase(output, common, phase, report, bank):
                      allow_nan=False), flush=True)
 
 
-def measure(args):
+def development_prepare(sid, prior, audit):
+    """Development read: enforce eligibility before the reviewed pick parsers.
+
+    The frozen archive is scanned for draft metadata; no validation pick labels
+    or outcome values are parsed. Assert the actual eligibility maps at the
+    parser boundary, not merely the requested phase string.
+    """
+    native_picks, native_records = refit.read_picks, refit.read_records
+    def baseline(path, sources, *a, **kw):
+        require(all(x[0] == 'baseline' for x in sources.values()), 'nonbaseline pick request')
+        audit['baseline_sources'] = len(sources)
+        return native_picks(path, sources, *a, **kw)
+    def residual(path, eligible, *a, **kw):
+        require(all(label.startswith('residual_') and info[0] == 'residual'
+                    for label, info in eligible.values()), 'nonresidual pick request')
+        audit['residual_sources'] = len(eligible)
+        audit['residual_ids'] = set(eligible)
+        return native_records(path, eligible, *a, **kw)
+    with patch.object(refit, 'read_picks', baseline), patch.object(refit, 'read_records', residual):
+        data = refit.prepare(sid, exp.directory(sid) / 'manifest.json', prior, 'residual')
+    require(data[4]['phase'] == 'residual' and 'baseline_sources' in audit and 'residual_ids' in audit,
+            'development read audit incomplete')
+    return data
+
+
+def grade_exponents(args, scope):
+    mode = args.grade_map
+    if mode == 'A':
+        return {a: 1. for a in args.arm}, None
+    require(mode == 'B' and args.map_file, 'Map B requires frozen development map file')
+    m = read_json(args.map_file)
+    require(m['protocol'] == 'v7-joint-map-b-v1' and m['validation_opened'] is False
+            and m['phase'] == 'development' and m['run_id'] == args.run_id,
+            'map file identity mismatch')
+    require(args.phase != 'validation' or m['complete'] is True, 'validation requires complete frozen Map B')
+    require(args.set in m['formats'], 'format missing from map calibration')
+    selected = {a: float(m['scopes'][scope][a]['tau']) for a in args.arm}
+    require(all(math.isfinite(x) and x > 0 for x in selected.values()), 'invalid frozen tau')
+    return {a: 1. / x for a,x in selected.items()}, {'sha256': sha256(args.map_file),
+                  'tau': selected, 'complete': m['complete'], 'formats': m['scopes'][scope]['formats']}
+
+
+def tail_inputs(output, common, elite, baseline, probs):
+    """Anonymous sorted chosen-to-leader ratio frequency tables, no draft/card IDs."""
+    data = {'protocol': 'v7-joint-map-b-input-v1', 'run_id': common['run_id'],
+            'source_run_id': common['source_run_id'], 'set': common['set'], 'scope': common['scope'],
+            'phase': 'development', 'validation_opened': False, 'n': len(elite),
+            'target_count': sum(diag.grade(baseline[id(r)])[r.chosen] < 25 for r,_,_ in elite),
+            'probability_sha256': common['probability_sha256'], 'arms': {}}
+    for a, ps in probs.items():
+        values, counts = np.unique([ps[id(r)][r.chosen] / max(ps[id(r)]) for r,_,_ in elite], return_counts=True)
+        data['arms'][a] = {'ratio': values.tolist(), 'count': counts.tolist()}
+    output.mkdir(parents=True, exist_ok=True)
+    with gzip.open(output / 'map-b-input.json.gz', 'wt') as f:
+        json.dump(data, f, allow_nan=False, separators=(',', ':'))
+
+
+def measure(args, prepared=None):
+    """Shared validation-callable core. Validation caller supplies already-read data.
+
+    Prepared = (records, outcomes, provenance); records are the two reviewed
+    cohorts, not raw archives. This function never reopens the validation window.
+    Source run ID identifies the frozen development recipe, source_run_id
+    identifies the actual probability export run. Map B is never fitted here.
+    """
     sid = args.set
     require(len(args.arm) == len(args.probability) and len(set(args.arm)) == len(args.arm),
             'one probability file per unique arm')
     require(all(a not in ('v6', 'v6-control', 'v6-tempered') and not a.endswith('-tempered')
                 for a in args.arm), 'reserved arm name')
-    require(args.phase != 'validation' or args.authorize_single_validation_read,
-            'explicit single validation read authorization required')
-    prior = rv.frozen_prior(args.prior, sid)
-    phase = 'residual' if args.phase == 'development' else 'validation'
-    e, o, _, path, prov, model, ids, _ = refit.prepare(sid, exp.directory(sid) / 'manifest.json', prior, phase)
-    del model, ids
+    require(args.phase != 'validation' or (args.authorize_single_validation_read and prepared is not None),
+            'validation requires externally prepared single-read data and explicit authorization')
+    require(not args.dry_run or (args.phase == 'development' and prepared is None
+                                 and not args.authorize_single_validation_read), 'dry-run is development only')
     split_info = None
-    if args.phase == 'development':
+    audit = {}
+    if prepared is None:
+        require(args.phase == 'development' and args.development_report, 'development report required')
+        prior = rv.frozen_prior(args.prior, sid)
+        e, o, _, path, prov, model, ids, _ = development_prepare(sid, prior, audit)
+        del model, ids
         _, holdout, split_info = stage.split(e, o)
         e, o = [holdout[c] for c in COHORTS]
+        wanted = {r.source for rs in (e,o) for r,_,_ in rs}
+        require(wanted <= audit.pop('residual_ids'), 'outcome request outside residual cohort')
+        outcomes = stat.selected_outcomes(path, wanted)
+        require(set(outcomes) <= wanted, 'outcome read outside holdout')
+        audit.update({'outcome_requested_sources': len(wanted), 'outcome_matched_sources': len(outcomes),
+                      'validation_pick_label_parses': 0, 'validation_outcome_parses': 0,
+                      'requested_phase': 'residual', 'verified': True})
+        print(json.dumps({'set': sid, 'development_read_audit': audit}), flush=True)
+    else:
+        require(args.phase == 'validation' and not args.development_report, 'prepared data reserved for single validation read')
+        (e, o), outcomes, prov = prepared
+        require(prov['phase'] == 'validation', 'prepared provenance is not validation')
+        require(set(outcomes) <= {r.source for rs in (e,o) for r,_,_ in rs}, 'outcomes outside prepared cohorts')
+        prior = {'provenance': prov}
+        audit = {'externally_prepared': True, 'metric_module_archive_reads': 0}
     # Zero feature adjustment is the native reviewed v6 control; no change to
     # source, candidate identity, base support or chronology.
     records = tuple([ (replace(r, features=((0.,) * len(FEATURES),) * len(r.candidates)), pool, k)
                       for r, pool, k in rs] for rs in (e, o))
     del e, o
     elite, ordinary = records
-    outcomes = stat.selected_outcomes(path, {r.source for rs in records for r, _, _ in rs})
     export_audits = {a: defaultdict(int) for a in args.arm}
     probs = {a: load_probabilities(p, records, export_audits[a]) for a, p in zip(args.arm, args.probability)}
     require(all(export_audits[a] == export_audits[args.arm[0]] for a in args.arm),
@@ -472,7 +555,10 @@ def measure(args):
         'classification', 'strict_game_time')
     scope = CUBE if sid == CUBE else ('regular' if sid in exp.SELECTABLE else
                                      'strict' if evidence == 'strict_game_time' else 'legacy')
-    common = {'protocol': PROTOCOL, 'run_id': args.run_id, 'phase': args.phase, 'set': sid,
+    mapped, map_prov = grade_exponents(args, scope)
+    common = {'protocol': PROTOCOL, 'run_id': args.run_id, 'source_run_id': args.source_run_id or args.run_id,
+              'phase': args.phase, 'set': sid, 'grade_map': args.grade_map, 'map_provenance': map_prov,
+              'dry_run': args.dry_run, 'read_audit': audit,
               'evidence_class': evidence, 'scope': scope, 'release_allowed': False,
               'validation_opened': args.phase == 'validation', 'preliminary': args.phase == 'development',
               'source_shas': prov['sources'], 'split': split_info, 'code_sha256': sha256(SOURCE),
@@ -491,8 +577,10 @@ def measure(args):
                 and source['rows']['holdout_strong'] == len(elite)
                 and source['rows']['holdout_ordinary'] == len(ordinary), 'development artifact identity mismatch')
         common['tables_sha256'] = source['tables_sha256']
+    if args.phase == 'development' and args.grade_map == 'A' and not args.tempered_only:
+        tail_inputs(args.output, common, elite, baseline, probs)
     raw = {'v6-control': baseline, **probs}
-    exponents = {a: 1. if a == 'v6-control' else args.grade_exponent for a in raw}
+    exponents = {'v6-control': 1., **mapped}
     if not args.tempered_only:
         r, bank = measure_phase(sid, records, outcomes, raw, exponents, native, native_profile, 'v6')
         write_phase(args.output, common, 'raw', r, bank)
@@ -513,10 +601,27 @@ def measure(args):
     a = {n: float(t['arms'][n][scope]['temperature_exponent']) for n in ('v6', *args.arm)}
     tp = {'v6-tempered': {k: temper(p, a['v6']) for k, p in baseline.items()},
           **{n: {k: temper(p, a[n]) for k, p in probs[n].items()} for n in args.arm}}
-    te = {n: 1. if n == 'v6-tempered' else args.grade_exponent for n in tp}
+    te = {'v6-tempered': 1., **mapped}
     r, bank = measure_phase(sid, records, outcomes, tp, te, native, native_profile, 'v6-tempered')
     write_phase(args.output, {**common, 'temperature_exponents': a, 'temperature_sha256': sha256(args.temperature_file)},
                 'tempered', r, bank)
+
+
+def evaluate_prepared(*, run_id, arm, grade_map, probability_file, set_id,
+                      prepared, output, temperature_file, map_file=None,
+                      source_run_id=None, authorize_single_validation_read=False):
+    """Validation orchestrator API. No archive reader is invoked here.
+    
+    The coordinator owns the single read, passes its authenticated provenance,
+    same-row outcomes and probability export, and chooses the frozen map.
+    """
+    args = SimpleNamespace(run_id=run_id, source_run_id=source_run_id, arm=[arm],
+        grade_map=grade_map, probability=[Path(probability_file)], set=set_id,
+        prepared=prepared, output=Path(output), map_file=Path(map_file) if map_file else None,
+        temperature_file=Path(temperature_file), wait_temperature_seconds=0,
+        dry_run=False, phase='validation', authorize_single_validation_read=authorize_single_validation_read,
+        development_report=None, raw_only=False, tempered_only=False, prior=None)
+    return measure(args, prepared=prepared)
 
 
 def weighted_profiles(reports):
@@ -548,7 +653,7 @@ def aggregate(args):
         if r.get('protocol') != PROTOCOL:
             continue
         phase, sid = r['metric_phase'], r['set']
-        require(r['run_id'] == args.run_id and r['phase'] == args.phase
+        require(r['run_id'] == args.run_id and r['phase'] == args.phase and r['grade_map'] == args.grade_map
                 and r['code_sha256'] == sha256(SOURCE) and sid not in reports[phase],
                 'report run/phase/code/identity mismatch')
         bf = path.parent / 'bank.json.gz'
@@ -556,23 +661,30 @@ def aggregate(args):
         b = read_json(bf)
         require(b['set'] == sid, 'score bank format mismatch')
         reports[phase][sid], banks[phase][sid] = r, b['rows']
+    selected = ['raw'] if args.raw_only else ['tempered'] if args.tempered_only else ['raw','tempered']
+    reports = {k: reports[k] for k in selected}
+    banks = {k: banks[k] for k in selected}
     missing = {k: sorted(set(exp.SETS) - set(v)) for k, v in reports.items()}
-    require(not any(missing.values()), 'incomplete 31-format coverage: ' + str(missing))
-    for sid in sorted(exp.SETS):
+    require(args.partial or not any(missing.values()), 'incomplete 31-format coverage: ' + str(missing))
+    require(all(reports.values()), 'empty metric phase')
+    for sid in sorted(set(reports.get('raw',{})) & set(reports.get('tempered',{}))):
         raw, tmp = (reports[p][sid] for p in ('raw', 'tempered'))
         require(raw['probability_sha256'] == tmp['probability_sha256']
                 and raw['source_shas'] == tmp['source_shas']
                 and raw['decisions'] == tmp['decisions'] and raw['split'] == tmp['split'],
                 'raw/tempered row provenance mismatch')
-    require(len({r['temperature_sha256'] for r in reports['tempered'].values()}) == 1,
+    require('tempered' not in reports or len({r['temperature_sha256'] for r in reports['tempered'].values()}) == 1,
             'inconsistent pooled temperature file')
-    scopes = {s: sorted(k for k, v in reports['raw'].items() if v['scope'] == s)
+    require(len(selected)==1 or set(reports['raw'])==set(reports['tempered']), 'phase coverage mismatch')
+    scopes = {s: sorted(k for k, v in reports[selected[0]].items() if v['scope'] == s)
               for s in ('strict', 'legacy', CUBE)}
     pooled = {}
     for phase, formats in reports.items():
         pooled[phase] = {}
         for scope, ids in scopes.items():
-            require(bool(ids), 'empty scope ' + scope)
+            if not ids:
+                require(args.partial, 'empty scope ' + scope)
+                continue
             rs = [formats[s] for s in ids]
             arms = rs[0]['bank_arms']
             require(all(r['bank_arms'] == arms for r in rs), 'inconsistent arm bank')
@@ -599,6 +711,7 @@ def aggregate(args):
                 entry['arms'][a] = {'guard': guard, 'guard_safe': rv.safe(guard), 'outcomes_vs_v6': outcome}
             pooled[phase][scope] = entry
     result = {'protocol': PROTOCOL, 'run_id': args.run_id, 'phase': args.phase,
+              'grade_map': args.grade_map, 'missing_formats': missing, 'partial': any(missing.values()),
               'preliminary': args.phase == 'development', 'release_allowed': False,
               'validation_opened': args.phase == 'validation', 'scopes': scopes, 'pooled': pooled,
               'per_format': {p: {s: {'prediction': r['prediction'], 'profile_auc': r['profile_summary'],
@@ -606,7 +719,8 @@ def aggregate(args):
                                      'outcomes': {a: x['outcomes_vs_v6'] for a, x in r['arms'].items()}}
                                  for s, r in v.items()} for p, v in reports.items()}}
     exp.write(args.output, result)
-    lines = ['# Preliminary round-2 joint metrics' if args.phase == 'development' else '# Joint metrics',
+    lines = ['# Development joint metrics — Map ' + args.grade_map if args.phase == 'development' else '# Joint metrics',
+             'Missing formats: ' + str(missing),
              '', 'Source run: ' + str(args.run_id) + '. Development tables v2 are not acceptance evidence.' if
              args.run_id == 46265920917 else 'Source run: ' + str(args.run_id) + '.',
              'Grade map is supplied by caller; v6 grades stay as reviewed. No release decision.', '',
@@ -716,6 +830,16 @@ def self_test():
             pass
         else:
             raise AssertionError('misaligned archive label was accepted')
+    # The CLI cannot enter the validation path; even an explicitly authorised
+    # direct call with no prepared single-read data fails before archive access.
+    with patch.object(refit, 'prepare', side_effect=AssertionError('archive opened')):
+        try:
+            measure(SimpleNamespace(set='dft', arm=['J2'], probability=[Path('unused')],
+                phase='validation', authorize_single_validation_read=True, dry_run=False))
+        except ValueError as e:
+            require('externally prepared' in str(e), 'wrong validation rejection')
+        else:
+            raise AssertionError('direct validation access accepted')
     print('Synthetic reviewed metric contracts passed; no archive opened.', flush=True)
 
 
@@ -733,7 +857,11 @@ def main():
     p.add_argument('--development-report', type=Path)
     p.add_argument('--temperature-file', type=Path)
     p.add_argument('--wait-temperature-seconds', type=int, default=0)
-    p.add_argument('--grade-exponent', type=float)
+    p.add_argument('--grade-map', choices=('A','B'), default='A')
+    p.add_argument('--map-file', type=Path)
+    p.add_argument('--source-run-id', type=int)
+    p.add_argument('--dry-run', action='store_true')
+    p.add_argument('--partial', action='store_true')
     p.add_argument('--raw-only', action='store_true')
     p.add_argument('--tempered-only', action='store_true')
     p.add_argument('--input', type=Path)
@@ -748,9 +876,10 @@ def main():
         require(args.input, '--input required')
         aggregate(args)
     else:
-        require(args.set and args.arm and args.probability and args.prior and args.grade_exponent is not None
-                and (args.raw_only or args.temperature_file), 'missing measurement parameters')
-        require(math.isfinite(args.grade_exponent) and args.grade_exponent > 0, 'invalid grade exponent')
+        require(args.phase == 'development', 'validation must call evaluate_prepared, not the CLI')
+        require(args.set and args.arm and args.probability and args.prior and args.dry_run
+                and (args.raw_only or args.temperature_file), 'missing development dry-run parameters')
+        require(args.grade_map != 'B' or args.map_file, 'Map B requires --map-file')
         measure(args)
 
 
