@@ -23,7 +23,7 @@
     {
       "order": 1,
       "task": "second_color",
-      "status": "trigger_decided_implementation_preflight_passed",
+      "status": "trigger_decided_per_change_residual_gate_pending",
       "run_id": 46161286451,
       "head_sha": "beac767b641b9b40ae4af0560e97d394a1d48514",
       "artifact": "v7-second-color-holdout-combined",
@@ -32,10 +32,7 @@
         "A": "both k2/single-X and k3plus/single-X lower 95% O/E bounds > 1.10",
         "B": "k1_other_multicolor/single-X upper 95% O/E bound < 0.85"
       },
-      "adopted": {
-        "A": true,
-        "B": true
-      },
+      "adopted": null,
       "feature_identity": {
         "protocol": "v7-second-color-A-B-v1",
         "path": "scripts/pool_aware_v7_second_color_ab.py",
@@ -67,6 +64,47 @@
             0.7261349743532728
           ]
         }
+      },
+      "per_change_gate": {
+        "status": "predeclared_pending",
+        "predeclaration": "https://github.com/killjoy00/mtg-ev-analyzer/issues/1863#issuecomment-7248410739",
+        "step0": "No documented prior inspection of specified A+B gold diagnostic holdout strata; broader stage late rates not equivalent. Stop if contrary evidence.",
+        "fit": "first 70% residual A+B fixed seven coefficients, zero rarity, both cohorts; reuse exact trained model artifacts if available",
+        "variants": [
+          "A+B",
+          "A only: off-main weight 1",
+          "B only: established_support 0"
+        ],
+        "point_estimate_rules": {
+          "A": {
+            "k2/single-X": [
+              0.9,
+              1.1
+            ],
+            "k3plus/single-X": [
+              0.9,
+              1.1
+            ],
+            "k1_gold_MX/single-X": [
+              0.9,
+              1.15
+            ],
+            "k1_mono_X/single-X": [
+              0.9,
+              1.15
+            ]
+          },
+          "B": {
+            "k1_other_multicolor/single-X_min": 0.85
+          }
+        },
+        "single_change_recheck": "if exactly one fails, re-evaluate surviving change on its single-change variant; both fail => neither. Missing estimates block.",
+        "survivors": null,
+        "run_id": null
+      },
+      "triggered": {
+        "A": true,
+        "B": true
       }
     },
     {
@@ -126,7 +164,7 @@
     {
       "order": 3,
       "task": "rarity_shrinkage",
-      "status": "running_on_verified_ab_single_context",
+      "status": "blocked_on_new_per_change_gate",
       "requires": [
         "second_color",
         "stage_coefficients"
@@ -159,12 +197,15 @@
         "zip_sha256": "c455bc6793b3058a7b3dc03fae41b5dd378ad74dddb8360b6b4cd9163201af93",
         "report_sha256": "caa9ce7a2225831999c95db1ce48840b309a94f7f99e5f3f751448cd227e9123",
         "revision": "333"
-      }
+      },
+      "provisional_run": 46202497571,
+      "required_per_change_gate": true,
+      "prior_result_disposition": "Reuse baseline training artifacts; no selection from provisional comparison before gate; reuse complete rarity comparison only if A+B both pass and provenance matches."
     },
     {
       "order": 4,
       "task": "partial_credit_calibration",
-      "status": "waiting_for_authenticated_rarity_decision_then_training_only_discovery",
+      "status": "blocked_on_per_change_gate_then_rarity_decision",
       "requires": [
         "second_color",
         "stage_coefficients",
@@ -194,12 +235,13 @@
           "required_feature_sha256": "f9d1949813659a40c4aa1d8ea21d0e8f0da1f89fd3878188c0736fcd86db5228",
           "required_split_registry_sha256": "5900d0e123acda5e30e8ede8c46358585af7fe5203c9dc36badb25da711b04e2"
         }
-      }
+      },
+      "required_per_change_gate": true
     },
     {
       "order": 4,
       "task": "ALSA",
-      "status": "waiting_for_authenticated_rarity_decision_then_redundancy_only",
+      "status": "blocked_on_per_change_gate_then_rarity_decision",
       "requires": [
         "second_color",
         "stage_coefficients",
@@ -231,11 +273,12 @@
           "required_feature_sha256": "f9d1949813659a40c4aa1d8ea21d0e8f0da1f89fd3878188c0736fcd86db5228",
           "required_split_registry_sha256": "5900d0e123acda5e30e8ede8c46358585af7fe5203c9dc36badb25da711b04e2"
         }
-      }
+      },
+      "required_per_change_gate": true
     }
   ],
   "final": {
-    "status": "blocked_on_all_ordered_decisions",
+    "status": "blocked_on_per_change_gate_and_all_ordered_decisions",
     "frozen_manifest_sha256": null,
     "combined_fit_registry_sha256": null,
     "validation_run_id": null,
