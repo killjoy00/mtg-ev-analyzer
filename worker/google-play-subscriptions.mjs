@@ -87,6 +87,8 @@ export function normalizeGooglePlaySubscription(purchase, {
   const expiresAt = item.expiryTime == null ? null : iso(item.expiryTime);
   const startAt = purchase.startTime == null ? null : iso(purchase.startTime);
   if (ACTIVE.has(state) && (!expiresAt || !startAt)) throw problem('PLAY_TIMESTAMP');
+  if (startAt && (!Number.isFinite(now) || Date.parse(startAt) > now)) throw problem('PLAY_TIMESTAMP');
+  if (startAt && expiresAt && Date.parse(expiresAt) < Date.parse(startAt)) throw problem('PLAY_TIMESTAMP');
   const verifiedAt = iso(observedAt);
   if (!Number.isFinite(now) || Date.parse(verifiedAt) > now) throw problem('PLAY_TIMESTAMP');
 
