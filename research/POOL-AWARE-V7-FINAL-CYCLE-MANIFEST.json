@@ -275,7 +275,7 @@
         "stage_coefficients",
         "rarity_shrinkage"
       ],
-      "rules": "Uniform under/over-credit report only; no exponent, temperature, global support scale. Context-specific predeclared correction only, trained on first 70% checked on last 30% across formats. Established second-color issue goes exclusively through A.",
+      "rules": "Uniform under/over-credit report only; no exponent, temperature, global support scale. Context-specific predeclared correction only, trained on first 70% checked on last 30% across formats. Established second-color issue goes exclusively through A. Second-colour patterns are handled by the separate v7 calibration layer; do not propose overlapping correction, even if the layer fails.",
       "prior_run": 46159835947,
       "adopted": null,
       "feature_identity": {
@@ -305,7 +305,8 @@
         "run_id": 46208726331,
         "head_sha": "04531ff8e65770a694a73e4ca390ea7bb9643b98",
         "artifact": "pool-aware-post-gate-rarity-decision"
-      }
+      },
+      "second_colour_exclusion": "Second-color patterns are owned exclusively by the new calibration layer; no additional calibration-audit correction for them."
     },
     {
       "order": 4,
@@ -383,10 +384,91 @@
         "limitations": "Descriptive redundancy against the prior incumbent; no selected A+B/rarity redundancy report or held-out ALSA challenger was completed. This is a conservative exclusion, not proof of zero incremental value. No original validation outcomes used to make this decision.",
         "combined_refit": "No ALSA main effect, interaction, sparse-card fallback, or new ALSA input; no ALSA rerun or dependency wait. Preserve one combined full refit, one final acceptance validation and incumbent fallback."
       }
+    },
+    {
+      "order": 4,
+      "task": "second_colour_calibration_layer",
+      "status": "weights_fit_running_combined_refit_blocked_pending_verified_artifact",
+      "adopted": null,
+      "branch": "claude/quirky-cerf-5d2hex",
+      "run_id": 46218343204,
+      "head_sha": "5086ddda17d7d54b448acf65370d90c8482f8297",
+      "runner": {
+        "path": "scripts/pool_aware_v7_calibration_layer.py",
+        "blob": "810c2a08ba8028fe40c2143c057bcd15a3bee1ce"
+      },
+      "artifact": {
+        "name": "pool-aware-calibration-layer-weights",
+        "files": [
+          "weights.json",
+          "weights.sha256",
+          "summary.md"
+        ],
+        "id": null,
+        "zip_sha256": null,
+        "weights_sha256": null
+      },
+      "design": {
+        "component": "v7 baseline calibration only; v6 unchanged",
+        "strata": "unchanged gold diagnostic strata_offers; k1_gold_MX, k1_mono_X, k1_other_multicolor, k2, k3plus x single-X/multi-X; others reference weight zero",
+        "fit": "full residual windows only, strong cohort, full scale",
+        "pooling": "30 regular formats pooled; separate Powered Cube; future regular sets pooled",
+        "lofo": "30 pooled refits excluding each regular format; exclusion of Cube is pooled fit itself (31 refits)",
+        "ridge_prior_precision_total_loss": 1,
+        "fit_sanity": "fit_sanity_passed true and |w| < ln(2); otherwise omit layer",
+        "weights_integrity": "verify exact run/head, immutable artifact ZIP digest, weights.sha256, code identity, scope, fit sanity and sign agreement before use"
+      },
+      "integration": {
+        "offset": "calibrated_support(row.support,pool,row.candidates,v2.index(metadata),mana.index(metadata),weights)",
+        "opportunity_cost": "same calibrated support",
+        "grading_baseline": "same calibrated support",
+        "skill_component": "half scale, centered per pack, original clip +/-0.5*ln(1.25) on skill alone",
+        "support": "v6 * exp(calibration weight) * exp(clipped skill correction), normalized",
+        "shadow": "calibrate stored production support using puzzle pool and candidates, pooled weights or Cube weights",
+        "rarity": "do not reopen existing holdout decision",
+        "audit_exclusion": "Second-color patterns are owned exclusively by the new calibration layer; no additional calibration-audit correction for them."
+      },
+      "acceptance": {
+        "validation_scope": "pooled Strict strong cohort, original gold diagnostic strata/bootstrap/seeds",
+        "k2_single_X": [
+          0.9,
+          1.1
+        ],
+        "k3plus_single_X": [
+          0.9,
+          1.1
+        ],
+        "k1_other_multicolor_single_X_min": 0.85,
+        "k1_gold_MX_single_X": [
+          0.9,
+          1.15
+        ],
+        "k1_mono_X_single_X": [
+          0.9,
+          1.15
+        ],
+        "reference_oe": [
+          0.95,
+          1.05
+        ],
+        "strong_raw_log_loss_upper_strictly_below": 0,
+        "separation_auc_lower_min": -0.002,
+        "separation_scopes": [
+          "Strict",
+          "Legacy"
+        ],
+        "lofo_same_sign_min": 29,
+        "lofo_refits": 31,
+        "all_other_reviewed_checks": true,
+        "skill_movement_max_points": 20,
+        "skill_movement_reference": "calibrated baseline, validation and shadow",
+        "total_movement_vs_v6": "report uncapped, serving-eligibility/difficulty-band/leader changes"
+      },
+      "fallback": "If sanity fails, omit without fit; if layer fails acceptance, select predeclared layer-off combined package, subject to reviewed gates; otherwise incumbent fallback. Prepare the layer-off arm before validation within single frozen combined workflow; no new post-validation fit, validation run, retries or variants."
     }
   ],
   "final": {
-    "status": "blocked_on_per_change_gate_rarity_and_calibration_ALSA_excluded",
+    "status": "blocked_on_rarity_calibration_audit_and_calibration_layer_weights",
     "frozen_manifest_sha256": null,
     "combined_fit_registry_sha256": null,
     "validation_run_id": null,
@@ -418,9 +500,61 @@
         "auc_delta_ci95_lower_min": -0.002,
         "strong_raw_log_loss_delta_ci95_upper_max": 0.001
       },
-      "failure": "retain current reviewed refit; no subset rescue, second combination or retuning"
+      "failure": "If the separable layer fails its gates, use the predeclared layer-off combined package assessed in the same reviewed validation/shadow; if that fails remaining reviewed checks, retain current reviewed refit. No extra validation reads, post-validation fitting, redesign, retries or additional variants.",
+      "calibration_layer": {
+        "validation_scope": "pooled Strict strong cohort, original gold diagnostic strata/bootstrap/seeds",
+        "k2_single_X": [
+          0.9,
+          1.1
+        ],
+        "k3plus_single_X": [
+          0.9,
+          1.1
+        ],
+        "k1_other_multicolor_single_X_min": 0.85,
+        "k1_gold_MX_single_X": [
+          0.9,
+          1.15
+        ],
+        "k1_mono_X_single_X": [
+          0.9,
+          1.15
+        ],
+        "reference_oe": [
+          0.95,
+          1.05
+        ],
+        "strong_raw_log_loss_upper_strictly_below": 0,
+        "separation_auc_lower_min": -0.002,
+        "separation_scopes": [
+          "Strict",
+          "Legacy"
+        ],
+        "lofo_same_sign_min": 29,
+        "lofo_refits": 31,
+        "all_other_reviewed_checks": true,
+        "skill_movement_max_points": 20,
+        "skill_movement_reference": "calibrated baseline, validation and shadow",
+        "total_movement_vs_v6": "report uncapped, serving-eligibility/difficulty-band/leader changes"
+      }
     },
-    "alsa_disposition": "Owner-approved exclusion; no ALSA features or dependency in final refit"
+    "alsa_disposition": "Owner-approved exclusion; no ALSA features or dependency in final refit",
+    "required_layer_weights": {
+      "run_id": 46218343204,
+      "head_sha": "5086ddda17d7d54b448acf65370d90c8482f8297",
+      "artifact": "pool-aware-calibration-layer-weights",
+      "checksum_required": true
+    },
+    "calibration_layer": {
+      "offset": "calibrated_support(row.support,pool,row.candidates,v2.index(metadata),mana.index(metadata),weights)",
+      "opportunity_cost": "same calibrated support",
+      "grading_baseline": "same calibrated support",
+      "skill_component": "half scale, centered per pack, original clip +/-0.5*ln(1.25) on skill alone",
+      "support": "v6 * exp(calibration weight) * exp(clipped skill correction), normalized",
+      "shadow": "calibrate stored production support using puzzle pool and candidates, pooled weights or Cube weights",
+      "rarity": "do not reopen existing holdout decision",
+      "audit_exclusion": "Second-color patterns are owned exclusively by the new calibration layer; no additional calibration-audit correction for them."
+    }
   },
   "superseded_runs": [
     46160682977,
@@ -444,6 +578,7 @@
     "combined_full_refit_count_max": 1,
     "reviewed_validation_count_max": 1,
     "read_only_production_shadow_count_max": 1,
-    "concurrency": "unique workflow group or cancel-in-progress false; never reuse shared neutral release cancellation group"
+    "concurrency": "unique workflow group or cancel-in-progress false; never reuse shared neutral release cancellation group",
+    "combined_package_note": "One combined workflow with frozen separable layer-on/layer-off fit arms and all card-term alternatives declared before validation; no second workflow or new fits after validation. Layer-off arm authorized only as the owner's explicit separable-layer fallback."
   }
 }
