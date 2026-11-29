@@ -101,3 +101,9 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
   - Unfitted check: v6's own logit base plus 5 times its pair context reaches 1.011 (tempered) and top-1 0.613. Most of the gain comes from v6's pair context, which v6 scales by 0.75 * min(1, pool/8). The fitted coefficient is about 5.
   - Added development candidates: pair context with a coefficient per pick band, pair context times log(1 + evidence weight), and v6's logit base as a learned term. KTK: pair bands about -0.01; the others are within noise.
   - Every arm's holdout temperature exponent is about 1.12, consistent with attenuation from fold-built training features.
+- **2026-11-29, round 1, partial (9 formats: 7 Strict, 1 Legacy, plus HBG outside the pooled scopes).** Each contender uses its own pooled holdout temperature.
+  - Strict, strong log loss: v6 1.113; J1 0.934. Difference -0.179 [-0.187, -0.172].
+  - Legacy: v6 1.240; J1 1.087. Difference -0.153 [-0.166, -0.141].
+  - Top-1: Strict 59.1% to 64.5%; Legacy 54.5% to 59.7%.
+  - Ablations, Strict: removing pair context costs 0.067; colour cells 0.009; strong/ordinary hierarchy 0.005 (S versus H); pair bands plus evidence 0.005; mana features 0.0017; deck colour shift 0.0008. Outcome strength, v6 logit base, card penalty 0.1 versus 0.3 and skill penalty 10 versus 3 are each at most 0.0013.
+  - Added development candidates (tables v2): strong-count pair-lift max, min and positive and negative weighted sums; fold-isolated Pack One pair counts from every training drafter (base, context by pick band, context times evidence, and the same summaries).
