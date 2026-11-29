@@ -4,7 +4,7 @@ name: Pool-aware v7 joint - development fits (holdout only)
 # listed J configurations on each format's development training rows and
 # scores the 30% residual holdout. Tables come from a joint-tables run. The
 # validation window is never opened. No production access or writes.
-# Round 3: research/v7-joint-dev-round3.json (finalists) on tables v3 (run 46274069381).
+# Round 3: research/v7-joint-dev-round3.json (finalists) on tables v3 (run 46274069381); WOE-only run.
 
 on:
   push:
@@ -27,6 +27,7 @@ env:
   CONFIGS: research/v7-joint-dev-round3.json
   # Optional: another develop run whose per-format artifacts join the pooled aggregate.
   EXTRA_DEVELOP_RUN: ''
+  EXTRA_DEVELOP_RUN_2: ''
 
 jobs:
   develop:
@@ -38,7 +39,8 @@ jobs:
       fail-fast: false
       max-parallel: 12
       matrix:
-        set: [blb, bro, dft, dmu, dsk, ecl, eoe, fdn, fin, fra, hbg, hob, ktk, lci, ltr, mh3, mkm, mom, msh, neo, one, otj, pio, powered-cube, sir, snc, sos, tdm, tla, tmt, woe]
+        # Round 3 WOE: its tables finished after the main round-3 run's attempts started.
+        set: [woe]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -100,6 +102,14 @@ jobs:
           run-id: ${{ env.EXTRA_DEVELOP_RUN }}
           pattern: pool-aware-v7-joint-develop-*
           path: artifacts/develop-extra
+      - name: Per-format results from a second develop run
+        if: env.EXTRA_DEVELOP_RUN_2 != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.EXTRA_DEVELOP_RUN_2 }}
+          pattern: pool-aware-v7-joint-develop-*
+          path: artifacts/develop-extra-2
       - run: python -u scripts/pool_aware_v7_joint_aggregate.py --input artifacts --output artifacts/pooled/pooled.json
       - run: cat artifacts/pooled/pooled.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
