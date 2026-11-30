@@ -1,5 +1,5 @@
 {
   "operation": "deploy-secure-auth",
-  "reason": "Owner authorized the Google Play Elite billing rollout (#1903). Run the existing protected development-first secure-auth release at exact main: apply additive migration 0086 (Google Play subscription persistence) to production and deploy the reviewed backend with Google Play billing explicitly off. No billing credentials, routes enabled, schedulers, checkout or native build changes. Preserve unrelated production settings and scheduler inventory; verify exact revision and production smoke readback.",
-  "google_play": "off"
+  "reason": "Owner authorized the Google Play Elite billing rollout. Redeploy the reviewed backend at exact main with Google Play in verify mode: server verification, authenticated RTDN intake and maintenance enabled from the dedicated Secret Manager runtime; checkout remains off and historical out-of-app recovery remains off. No schema, native build, scheduler or unrelated setting changes; verify exact revision and production smoke readback.",
+  "google_play": "verify"
 }

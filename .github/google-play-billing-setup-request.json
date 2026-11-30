@@ -1,4 +1,4 @@
 {
   "operation": "provision-runtime",
-  "reason": "Complete Google Play billing runtime provisioning. The previous run created and activated the Elite catalog entry, enabled Pub/Sub and created the topic, push identity, push subscription and token keyring, but two read-after-create checks returned NOT_FOUND (runtime account readback and the topic publisher grant). Retry with bounded NOT_FOUND settling; existing resources are reused and the key is created only if absent."
+  "reason": "Finish Google Play billing provisioning: the runtime account and key now exist; the topic publisher grant for google-play-developer-notifications failed because Pub/Sub reads topic IAM policy with GET. Retry with the corrected method; all other resources are reused."
 }
