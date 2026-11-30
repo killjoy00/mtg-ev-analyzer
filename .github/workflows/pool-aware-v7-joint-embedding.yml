@@ -1,108 +1,19 @@
-name: Pool-aware v7 joint - learned synergy challenger
+name: Pool-aware v7 joint - learned synergy paused
 
-# Issue #1863. Fixed v3 development artifacts only. No production or validation access.
 on:
   push:
     branches: [research/v7-joint-embedding]
     paths: ['.github/workflows/pool-aware-v7-joint-embedding.yml']
-  workflow_dispatch:
 
-permissions:
-  contents: read
-  actions: read
+permissions: {}
 
 concurrency:
   group: pool-aware-v7-joint-embedding-isolated
-  cancel-in-progress: false
-
-env:
-  PYTHONPATH: scripts:.
-  OPENBLAS_NUM_THREADS: '1'
-  OMP_NUM_THREADS: '1'
+  cancel-in-progress: true
 
 jobs:
-  contracts:
-    if: github.repository == 'killjoy00/mtg-ev-analyzer' && github.ref == 'refs/heads/research/v7-joint-embedding'
+  pause:
     runs-on: ubuntu-latest
+    timeout-minutes: 2
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
-        with:
-          python-version: '3.12'
-      - run: python -m pip install --disable-pip-version-check -r research/card-strength-requirements.txt
-      - run: python scripts/pool_aware_v7_joint_embedding.py --self-test
-      - run: python scripts/pool_aware_v7_joint_model.py --self-test
-
-  develop:
-    needs: contracts
-    name: Learned synergy - ${{ matrix.set }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 350
-    strategy:
-      fail-fast: false
-      max-parallel: 8
-      matrix:
-        set: [blb, bro, dft, dmu, dsk, ecl, eoe, fdn, fin, fra, hbg, hob, ktk, lci, ltr, mh3, mkm, mom, msh, neo, one, otj, pio, powered-cube, sir, snc, sos, tdm, tla, tmt, woe]
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
-        with:
-          python-version: '3.12'
-      - run: python -m pip install --disable-pip-version-check -r research/card-strength-requirements.txt
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ matrix.set == 'mom' && '46300659059' || '46274069381' }}
-          name: pool-aware-v7-joint-tables-${{ matrix.set }}
-          path: artifacts/tables
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ matrix.set == 'mom' && '46316888773' || matrix.set == 'woe' && '46310120996' || '46284666821' }}
-          name: pool-aware-v7-joint-develop-${{ matrix.set }}
-          path: artifacts/reference
-      - name: Fit, select on inner training folds, then score development holdout
-        run: |
-          python -u scripts/pool_aware_v7_joint_embedding.py \
-            --tables "artifacts/tables/joint-tables-$SET.npz" \
-            --reference artifacts/reference \
-            --output "artifacts/develop/$SET"
-        env:
-          SET: ${{ matrix.set }}
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: pool-aware-v7-joint-embedding-${{ matrix.set }}
-          retention-days: 90
-          if-no-files-found: error
-          path: artifacts/develop/${{ matrix.set }}
-
-  aggregate:
-    needs: develop
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
-        with:
-          python-version: '3.12'
-      - run: python -m pip install --disable-pip-version-check -r research/card-strength-requirements.txt
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          pattern: pool-aware-v7-joint-embedding-*
-          path: artifacts/develop
-      - run: python -u scripts/pool_aware_v7_joint_embedding.py --aggregate artifacts/develop --output artifacts/pooled/pooled.json
-      - run: |
-          cat artifacts/pooled/pooled.md >> "$GITHUB_STEP_SUMMARY"
-          cat artifacts/pooled/decision.json
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: pool-aware-v7-joint-embedding-pooled
-          retention-days: 90
-          if-no-files-found: error
-          path: artifacts/pooled
+      - run: echo "Owner requested stop. No model fitting, validation, production, or artifact access."
