@@ -280,7 +280,8 @@ try {
   // Synthetic first-Daily cohorts on a fully elapsed day. Compare deltas to
   // the actual local fixture, never production. Include cross-platform returns,
   // two first-day platforms, unknown history, QA, and a non-converting start.
-  const cohortDay=(await fixtureQuery('SELECT ($1::date-10)::text day',[status.day])).rows[0].day;
+  const offsetGameDay=async(day,offset)=>(await fixtureQuery('SELECT ($1::date+$2::int)::text AS report_day',[day,offset])).rows[0].report_day;
+  const cohortDay=await offsetGameDay(status.day,-10);
   const cohortParams=[cohortDay,cohortDay,status.day],cohortPeople=Array.from({length:4},()=>crypto.randomUUID());
   const cohortBefore=(await fixtureQuery(ADMIN_PLATFORM_COHORT_SQL,cohortParams)).rows;
   const cohortIds=[];
@@ -322,7 +323,7 @@ try {
     assert.equal(delta('first_completion','unknown','cohort_people'),1,'Historical unknown stays in the cohort');
     const totals=kind=>after.filter(r=>r.kind===kind&&r.platform!=='all').reduce((n,r)=>n+Number(r.cohort_people),0);
     for(const kind of ['first_start','first_completion'])assert.equal(totals(kind),Number(after.find(r=>r.kind===kind&&r.platform==='all').cohort_people));
-    const later=(await fixtureQuery(ADMIN_PLATFORM_COHORT_SQL,[(await fixtureQuery('SELECT ($1::date+1)::text day',[cohortDay])).rows[0].day,(await fixtureQuery('SELECT ($1::date+6)::text day',[cohortDay])).rows[0].day,status.day])).rows;
+    const later=(await fixtureQuery(ADMIN_PLATFORM_COHORT_SQL,[await offsetGameDay(cohortDay,1),await offsetGameDay(cohortDay,6),status.day])).rows;
     const baselineLater=(await fixtureQuery(ADMIN_PLATFORM_COHORT_SQL,[status.day,status.day,status.day])).rows;
     assert.ok(baselineLater.every(r=>Number(r.conversion_mature)===0&&Number(r.next_day_mature)===0&&Number(r.seven_day_mature)===0),'Current-day cohorts have no mature follow-up');
     assert.ok(later.every(r=>Number(r.cohort_people)>=0),'Later window is computed from first-ever days');
@@ -331,7 +332,7 @@ try {
     for(const id of cohortPeople)await fixtureQuery('DELETE FROM players WHERE id=$1::uuid',[id]);
   }
   const {ADMIN_MEMBERSHIP_PLATFORM_SQL}=await import('../worker/admin-dashboard.mjs');
-  const funnelDay=(await fixtureQuery('SELECT ($1::date-12)::text day',[status.day])).rows[0].day;
+  const funnelDay=await offsetGameDay(status.day,-12);
   const funnelParams=[funnelDay,funnelDay],funnelBefore=(await fixtureQuery(ADMIN_MEMBERSHIP_PLATFORM_SQL,funnelParams)).rows[0];
   const [funnelOne,funnelTwo]=Array.from({length:2},()=>crypto.randomUUID()),funnelAuth=crypto.randomUUID();
   try {

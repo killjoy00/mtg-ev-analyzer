@@ -68,13 +68,14 @@ test('native result-share arrivals and starts retain attribution without changin
   assert.equal(requests[0].mobileSessionToken, session.playerToken);
   assert.equal(requests[1].clientPlatform, 'ios');
   assert.equal(requests[2].clientPlatform, 'ios');
-  assert.equal(requests[0].clientPlatform, undefined, 'unrelated growth transport stays unchanged');
+  assert.equal(requests[0].clientPlatform, 'ios', 'selected share-arrival telemetry carries bounded native OS');
   assert.equal(requests[0].mobileAccountToken, undefined, 'guest arrivals remain anonymous');
   assert.equal(requests[0].credentials, 'omit');
   const signedIn = { ...session, accountToken: 'synthetic-account-token' };
   await api.recordDailyShareArrival(signedIn, 'latest', false);
   assert.equal(requests[3].url, '/growth/v1/events');
   assert.equal(requests[3].mobileSessionToken, session.playerToken);
+  assert.equal(requests[3].clientPlatform, 'ios');
   assert.equal(requests[3].mobileAccountToken, signedIn.accountToken);
   assert.equal(requests[3].credentials, 'omit');
   assert.deepEqual(requests[3].body.events, [{ name: 'daily_share_arrival', props: {
@@ -104,7 +105,9 @@ test('missing or unsupported React Native Platform never crashes module loading 
       'react-native': rn,
       '@/src/api/client': { requestJson: async (url, options) => { requests.push(options); return { ok: true }; } },
     });
-    await api.startDailyDraftRun({ playerToken: 'synthetic-player-token' }, 'mixed');
-    assert.equal(requests[0].clientPlatform, undefined);
+    const session = { playerToken: 'synthetic-player-token' };
+    await api.startDailyDraftRun(session, 'mixed');
+    await api.recordDailyShareArrival(session, 'mixed', true);
+    assert.deepEqual(requests.map(r => r.clientPlatform), [undefined, undefined]);
   }
 });
