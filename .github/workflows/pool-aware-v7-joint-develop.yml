@@ -6,7 +6,7 @@ name: Pool-aware v7 joint - development fits (holdout only)
 # production access or writes. Runs only on commits tagged [joint-develop].
 #
 # Inputs (all pinned here):
-#   TABLES_RUN_ID / TABLES_RUN_ID_MOM  development tables (v3: 30 formats + MOM rebuild)
+#   TABLES_RUN_ID / TABLES_RUN_ID_MOM  development tables (v4: all 31 formats, draft times)
 #   CONFIGS                            configuration list
 #   SHARED_PRIOR_ARM / SHARED_PRIOR_RUN_*  arm and develop runs whose structural fits
 #                                      give the cross-format shared prior (pass 2)
@@ -15,6 +15,8 @@ name: Pool-aware v7 joint - development fits (holdout only)
 #                                      results join this run's aggregate (no duplicates)
 # Round 4: research/v7-joint-dev-round4.json (pooling, per-pick stages, printed colours).
 # Round 4 complete (runs 46341678103 + 46361079326): J2-s1 remains the recipe.
+# Round 5: research/v7-joint-dev-round5-drift.json (age-weighted half-lives 120/60/30/14 days;
+# unweighted J2-s1 must reproduce round 4) on tables run 46446607413 (schema v4).
 
 on:
   push:
@@ -33,9 +35,9 @@ env:
   PYTHONPATH: scripts:.
   OPENBLAS_NUM_THREADS: '1'
   OMP_NUM_THREADS: '1'
-  TABLES_RUN_ID: '46274069381'
-  TABLES_RUN_ID_MOM: '46300659059'
-  CONFIGS: research/v7-joint-dev-round4.json
+  TABLES_RUN_ID: '46446607413'
+  TABLES_RUN_ID_MOM: '46446607413'
+  CONFIGS: research/v7-joint-dev-round5-drift.json
   SHARED_PRIOR_ARM: J2-s1
   SHARED_PRIOR_RUN_1: '46284666821'
   SHARED_PRIOR_RUN_2: '46310120996'
