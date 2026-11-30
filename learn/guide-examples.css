@@ -1,0 +1,12 @@
+/* Only the six Learn articles load this stylesheet. */
+.guide-example { margin: 24px 0 8px; }
+.guide-example figcaption, .guide-source { color: var(--muted); font-size: 14px; }
+.guide-example-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); gap: 12px; margin-top: 12px; }
+.guide-example-cards > div { min-width: 0; max-width: 220px; }
+.guide-example-cards a { display: block; }
+.guide-example-cards img { display: block; width: 100%; height: auto; aspect-ratio: 488 / 680; object-fit: contain; border-radius: 4px; }
+.guide-example-cards span { display: block; font-size: 13px; font-weight: 600; line-height: 1.35; margin-top: 5px; overflow-wrap: anywhere; }
+.guide-return { margin-top: 24px; }
+.prose .data-table tbody th { font-size: 13px; text-transform: none; letter-spacing: 0; color: var(--ink); font-weight: 600; }
+.prose .guide-source { margin-top: 32px; line-height: 1.5; }
+@media (max-width: 440px) { .guide-example-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

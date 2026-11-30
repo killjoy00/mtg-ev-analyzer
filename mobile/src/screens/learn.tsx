@@ -24,6 +24,8 @@ const externalLinks: { key: CanonicalContentKey; title: string; body: string }[]
   { key: 'consensus', title: 'What the model’s numbers actually tell you', body: 'See how the model rates each card, not just its top pick.' },
   { key: 'stayingOpen', title: 'When staying open is worth it', body: 'When is it worth staying open, and when should you just take the better card?' },
   { key: 'deckFit', title: 'When to take the card that fits your deck', body: 'How much should the cards already in your pool change what you take?' },
+  { key: 'abandonFirstPick', title: "When should you abandon your first pick?", body: "Recognize when to change colors and when you're just finding your second color." },
+  { key: 'manaFixing', title: "When to prioritize mana fixing", body: "Decide when a land or mana creature is worth taking over a good spell." },
 ];
 
 function LearnScreen() {

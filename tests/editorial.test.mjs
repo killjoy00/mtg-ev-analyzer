@@ -286,3 +286,22 @@ assert.match(sitemap, /\/sets\/msh\//);
 assert.match(sitemap, /\/learn\/first-pick-discipline\//);
 assert.doesNotMatch(sitemap, /\/disclosure\//);
 console.log('Editorial and monetization shell guardrails passed.');
+
+// Expanded public Learn guides preserve static discoverability, evidence and native links.
+const learnGuides = ["first-pick-discipline","reading-consensus","staying-open","card-strength-vs-fit","abandon-first-pick","mana-fixing"];
+const nativeLearnLinks = await readFile('mobile/src/contentLinks.ts','utf8');
+for (const slug of learnGuides) {
+  const route = '/learn/' + slug + '/';
+  const html = await readFile(route.slice(1) + 'index.html','utf8');
+  assert.ok(learnHub.includes('href="'+route+'"'), route+' is linked from Learn');
+  assert.ok(sitemap.includes('<loc>https://packone.pro'+route+'</loc>'), route+' is in the sitemap');
+  assert.ok(html.includes('rel="canonical" href="https://packone.pro'+route+'"'), route+' has the right canonical');
+  assert.equal((html.match(/class="guide-example"/g)||[]).length,2,route+' has two real pick examples');
+  assert.ok((html.match(/<img src="https:\/\/cards\.scryfall\.io\//g)||[]).length>=4,route+' has actual card images');
+  assert.match(html,/Estimated pick rate/);
+  assert.match(html,/CC BY 4\.0/);
+  assert.match(html,/not observed player votes, model ratings or win rates/);
+  assert.match(html,/href="\/learn\/">All drafting guides/);
+  assert.ok(nativeLearnLinks.includes(route), route+' is available to native Learn');
+  assert.doesNotMatch(html,/—/);
+}

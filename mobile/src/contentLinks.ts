@@ -6,6 +6,8 @@ export const canonicalContentLinks = Object.freeze({
   consensus: '/learn/reading-consensus/',
   stayingOpen: '/learn/staying-open/',
   deckFit: '/learn/card-strength-vs-fit/',
+  abandonFirstPick: '/learn/abandon-first-pick/',
+  manaFixing: '/learn/mana-fixing/',
   about: '/about/',
   contact: '/contact/',
   privacy: '/privacy/',
