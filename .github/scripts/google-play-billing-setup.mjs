@@ -118,8 +118,10 @@ async function ensureSecret(cloud,name,produce) {
   await call('secret version',cloud,url+':addVersion',{method:'POST',body:{payload:{data:b64(await produce())}}});
   return 'created';
 }
-async function addBinding(step,cloud,resource,role,member) {
-  const policy=(await settle(()=>call(step+' read',cloud,resource+':getIamPolicy',{method:'POST',body:{}}))).body;
+// Pub/Sub reads IAM policy with GET; IAM service accounts use POST.
+async function addBinding(step,cloud,resource,role,member,{readMethod='POST'}={}) {
+  const policy=(await settle(()=>call(step+' read',cloud,resource+':getIamPolicy',
+    readMethod==='GET'?{}:{method:'POST',body:{}}))).body;
   const bindings=policy.bindings||[];
   let binding=bindings.find(b=>b.role===role&&!b.condition);
   if(binding?.members?.includes(member))return 'existing';
@@ -166,7 +168,7 @@ async function provision(cloud) {
     if(await exists('topic',cloud,ps+'topics/'+TOPIC))return 'existing';
     await call('topic create',cloud,ps+'topics/'+TOPIC,{method:'PUT',body:{labels:{app:'pack-one'}}});return 'created';
   },['pubsubApi']);
-  await step('playPublisher',()=>addBinding('topic policy',cloud,ps+'topics/'+TOPIC,'roles/pubsub.publisher',PLAY_PUBLISHER),['topic']);
+  await step('playPublisher',()=>addBinding('topic policy',cloud,ps+'topics/'+TOPIC,'roles/pubsub.publisher',PLAY_PUBLISHER,{readMethod:'GET'}),['topic']);
   // Pub/Sub's service agent signs the push OIDC token as the push identity.
   await step('pushTokenCreator',()=>addBinding('push identity policy',cloud,
     `https://iam.googleapis.com/v1/projects/${PROJECT}/serviceAccounts/${PUSH_SA}`,'roles/iam.serviceAccountTokenCreator',
