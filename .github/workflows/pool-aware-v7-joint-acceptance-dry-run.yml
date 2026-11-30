@@ -1,4 +1,5 @@
 name: Pool-aware v7 joint - acceptance scorer development dry run
+# Revision 2: test exact latest acceptance source after the earlier capture pass.
 # Actual round-3 residual holdouts. Alternate joint arm is a wiring proxy,
 # not a retrofit result. No validation/Traditional-validation/production read.
 on:
@@ -29,14 +30,31 @@ jobs:
         run: |
           python scripts/pool_aware_v7_joint_acceptance.py --self-test
           sha256sum scripts/pool_aware_v7_joint_acceptance.py
-  capture:
+  wait_previous:
     needs: contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Avoid duplicate concurrent residual captures
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          deadline=$((SECONDS + 19500))
+          while (( SECONDS < deadline )); do
+            status=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/46341005590" --jq .status)
+            if [[ "$status" == completed ]]; then exit 0; fi
+            sleep 60
+          done
+          exit 1
+  capture:
+    needs: [contract, wait_previous]
     name: Development acceptance capture - ${{ matrix.set }}
     runs-on: ubuntu-latest
     timeout-minutes: 150
     strategy:
       fail-fast: false
-      max-parallel: 5
+      max-parallel: 2
       matrix:
         set: [dft, hbg, mom, woe, powered-cube]
     env:
