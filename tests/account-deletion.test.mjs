@@ -212,6 +212,7 @@ test('Pack One cleanup hard-deletes attributable corpus events and preserves ret
     calls.push({sql,params});
     if(sql.includes('FROM account_deletion_operations WHERE operation_id='))return {rows:[current],rowCount:1};
     if(sql.startsWith('UPDATE account_deletion_operations'))return {rows:[{...current,state:'provider_delete_pending'}],rowCount:1};
+    if(sql.startsWith('SELECT pack1_retire_google_play_account'))return {rows:[{retired:true}],rowCount:1};
     return {rows:[],rowCount:1};
   };
   const result=await cleanupPackOne(query,current);
@@ -222,9 +223,8 @@ test('Pack One cleanup hard-deletes attributable corpus events and preserves ret
   assert.match(text,/DELETE FROM mobile_oauth_handoffs WHERE auth_user_id=/);
   assert.match(text,/DELETE FROM apple_subscription_notifications WHERE original_transaction_id IN/);
   assert.match(text,/DELETE FROM apple_subscription_entitlements WHERE auth_user_id=/);
-  assert.match(text,/DELETE FROM google_play_reconcile_queue WHERE auth_user_id=/);
-  assert.match(text,/DELETE FROM google_play_subscription_entitlements WHERE auth_user_id=/);
-  assert.match(text,/DELETE FROM google_play_account_refs WHERE auth_user_id=/);
+  assert.match(text,/SELECT pack1_retire_google_play_account/);
+  assert.doesNotMatch(text,/DELETE FROM google_play_(?:reconcile_queue|subscription_entitlements|account_refs)/);
   assert.doesNotMatch(text,/UPDATE corpus_status_events SET auth_user_id=NULL/);
   const retained=calls.find(row=>row.sql.includes('UPDATE game_results SET challenge_id=NULL,opponent_name=NULL'))?.sql||'';
   assert.ok(retained,'retained cross-player result is scrubbed');

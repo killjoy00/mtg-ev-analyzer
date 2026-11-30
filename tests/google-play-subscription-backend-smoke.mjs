@@ -229,12 +229,37 @@ try {
   assert.deepEqual(outcomes.sort(),['account_mismatch','applied']);
   assert.equal(await active(account,'google-play',race)+await active(other,'google-play',race),2);
 
+  const liveBeforeDeletion=randomUUID();
+  assert.equal(await apply(account,liveBeforeDeletion,{ack:false}),'applied');
+  const deletionLease=randomUUID();
+  assert.equal((await ackClaim(deletionLease,liveBeforeDeletion)).length,1);
+  assert.equal(await ackCheck(deletionLease,liveBeforeDeletion,await revision(liveBeforeDeletion)),'ready');
+  const retire=async auth=>(await query('SELECT pack1_retire_google_play_account($1::uuid) AS retired',[auth])).rows[0].retired;
+  assert.ok([false,'f'].includes(await retire(account)));
   await query('SELECT * FROM pack1_begin_account_deletion($1::uuid,$2::uuid)',[account,player]);
+  assert.equal(await ackCheck(deletionLease,liveBeforeDeletion,await revision(liveBeforeDeletion)),'not_eligible');
   assert.equal(await apply(account,randomUUID()),'account_unavailable');
   await assert.rejects(issueGooglePlayAccountRef(query,account),{code:'PLAY_ACCOUNT_UNAVAILABLE'});
   assert.ok([false,'f'].includes(await queue(account,randomUUID())));
+  assert.ok([true,'t'].includes(await retire(account)));
+  assert.ok([true,'t'].includes(await retire(account)));
+  assert.equal(await active(account,'google-play'),0);
+  assert.equal(await ackFinish(deletionLease,liveBeforeDeletion,'acknowledged'),'lease_lost');
+  const retained=await query('SELECT purge_after>now() AS retained FROM google_play_retired_tokens WHERE token_fingerprint=$1',[fingerprint(liveBeforeDeletion)]);
+  assert.ok([true,'t'].includes(retained.rows[0]?.retained));
+  assert.equal(await apply(other,liveBeforeDeletion),'retired_purchase');
+  assert.ok([false,'f'].includes(await queue(other,liveBeforeDeletion)));
+  const expiredRef='pa01'+'f'.repeat(32),expiredFingerprint='f'.repeat(64);
+  await query("INSERT INTO google_play_retired_refs(account_ref,retired_at,purge_after) VALUES($1,now()-interval '62 days',now()-interval '1 day')",[expiredRef]);
+  await query("INSERT INTO google_play_retired_tokens(token_fingerprint,retired_at,purge_after) VALUES($1,now()-interval '62 days',now()-interval '1 day')",[expiredFingerprint]);
+  await query('SELECT pack1_sweep_google_play_retired(200)');
+  assert.equal((await query('SELECT 1 FROM google_play_retired_refs WHERE account_ref=$1',[expiredRef])).rows.length,0);
+  assert.equal((await query('SELECT 1 FROM google_play_retired_tokens WHERE token_fingerprint=$1',[expiredFingerprint])).rows.length,0);
+  assert.equal((await query('SELECT 1 FROM google_play_retired_tokens WHERE token_fingerprint=$1',[fingerprint(liveBeforeDeletion)])).rows.length,1);
   console.log('Google Play SQL lifecycle passed: verified grants, ownership, stale reads, replacements, provider isolation, concurrent claims and deletion guard.');
 } finally {
+  // The subscription fixture runs only on an isolated disposable database.
+  await query('DELETE FROM google_play_retired_refs WHERE account_ref=$1',[bind(account)]);
   await query('DELETE FROM entitlement_grants WHERE auth_user_id IN ($1::uuid,$2::uuid)',[account,other]);
   await query('DELETE FROM google_play_reconcile_queue WHERE auth_user_id IN ($1::uuid,$2::uuid)',[account,other]);
   await query('DELETE FROM google_play_subscription_entitlements WHERE auth_user_id IN ($1::uuid,$2::uuid)',[account,other]);

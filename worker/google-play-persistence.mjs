@@ -60,7 +60,7 @@ export async function issueGooglePlayAccountRef(query,authUserId) {
   return row.ref;
 }
 
-const OUTCOMES=new Set(['applied','test_not_enabled','invalid','account_unavailable','account_mismatch','superseded','conflict','confirmation_required','terminal','chain_mismatch','linked_unresolved','clock_skew']);
+const OUTCOMES=new Set(['applied','test_not_enabled','invalid','account_unavailable','account_mismatch','superseded','conflict','confirmation_required','terminal','chain_mismatch','linked_unresolved','clock_skew','retired_purchase']);
 
 function canonicalTime(value) {
   if(value===null||value===undefined)return null;

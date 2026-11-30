@@ -11,6 +11,22 @@ CREATE TABLE IF NOT EXISTS google_play_account_refs (
   UNIQUE(ref,auth_user_id)
 );
 
+-- Retain only opaque anti-reattachment evidence, without a Pack One account
+-- identifier, recoverable purchase token, or cross-reference between tables.
+-- Expired evidence is purged by a bounded maintenance sweep.
+CREATE TABLE IF NOT EXISTS google_play_retired_refs (
+  account_ref text PRIMARY KEY CHECK(account_ref ~ '^pa01[0-9a-f]{32}$'),
+  retired_at timestamptz NOT NULL,
+  purge_after timestamptz NOT NULL CHECK(purge_after>retired_at)
+);
+CREATE INDEX IF NOT EXISTS google_play_retired_refs_purge_idx ON google_play_retired_refs(purge_after);
+CREATE TABLE IF NOT EXISTS google_play_retired_tokens (
+  token_fingerprint text PRIMARY KEY CHECK(token_fingerprint ~ '^[0-9a-f]{64}$'),
+  retired_at timestamptz NOT NULL,
+  purge_after timestamptz NOT NULL CHECK(purge_after>retired_at)
+);
+CREATE INDEX IF NOT EXISTS google_play_retired_tokens_purge_idx ON google_play_retired_tokens(purge_after);
+
 CREATE OR REPLACE FUNCTION pack1_issue_google_play_account_ref(p_auth_user_id uuid,p_candidate text)
 RETURNS text LANGUAGE plpgsql VOLATILE AS $pack1$
 DECLARE result text;
@@ -19,6 +35,7 @@ BEGIN
   IF NOT pack1_identity_attachment_allowed(p_auth_user_id)
     OR NOT EXISTS(SELECT 1 FROM account_links WHERE auth_user_id=p_auth_user_id)
     OR NOT EXISTS(SELECT 1 FROM neon_auth."user" WHERE id=p_auth_user_id) THEN RETURN NULL; END IF;
+  IF EXISTS(SELECT 1 FROM google_play_retired_refs WHERE account_ref=p_candidate) THEN RETURN NULL; END IF;
   INSERT INTO google_play_account_refs(ref,auth_user_id) VALUES(p_candidate,p_auth_user_id)
     ON CONFLICT(auth_user_id) DO NOTHING;
   SELECT ref INTO result FROM google_play_account_refs WHERE auth_user_id=p_auth_user_id;
@@ -110,6 +127,7 @@ BEGIN
     RETURN false;
   END IF;
   PERFORM pg_advisory_xact_lock(hashtextextended('packone:google-play:'||p_token_fingerprint,0));
+  IF EXISTS(SELECT 1 FROM google_play_retired_tokens WHERE token_fingerprint=p_token_fingerprint) THEN RETURN false; END IF;
   SELECT * INTO existing FROM google_play_subscription_entitlements WHERE token_fingerprint=p_token_fingerprint FOR UPDATE;
   IF FOUND THEN
     IF existing.auth_user_id<>p_auth_user_id OR existing.account_binding<>p_account_binding
@@ -252,6 +270,11 @@ BEGIN
     PERFORM pg_advisory_xact_lock(hashtextextended('packone:google-play:'||lock_key,0));
   END LOOP;
 
+  IF EXISTS(SELECT 1 FROM google_play_retired_refs WHERE account_ref=p_account_binding)
+    OR EXISTS(SELECT 1 FROM google_play_retired_tokens WHERE token_fingerprint=p_token_fingerprint
+      OR token_fingerprint=p_linked_token_fingerprint) THEN
+    RETURN QUERY SELECT false,'retired_purchase'::text; RETURN;
+  END IF;
   IF EXISTS(SELECT 1 FROM google_play_reconcile_queue WHERE token_fingerprint=p_token_fingerprint
     AND (auth_user_id<>p_auth_user_id OR account_binding<>p_account_binding)) THEN
     RETURN QUERY SELECT false,'account_mismatch'::text; RETURN;
@@ -513,5 +536,73 @@ BEGIN
     ack_next_attempt_at=finished_at+make_interval(secs=>LEAST(60,5*(2^LEAST(GREATEST(existing.ack_attempts-1,0),4)))::double precision)
     WHERE token_fingerprint=p_token_fingerprint;
   RETURN 'rescheduled';
+END
+$pack1$;
+
+-- The deletion operation must already be durable. Use its shared identity
+-- lock, retire known references and tokens, then remove all Google Play
+-- account data in ONE transaction. An interrupted call leaves either the
+-- pre-cleanup data or the complete retirement record, never a gap. No remote
+-- subscription cancellation is implied or performed.
+CREATE OR REPLACE FUNCTION pack1_retire_google_play_account(p_auth_user_id uuid)
+RETURNS boolean LANGUAGE plpgsql VOLATILE AS $pack1$
+DECLARE
+  retired timestamptz;
+  ref_purge timestamptz;
+  lock_key text;
+BEGIN
+  IF p_auth_user_id IS NULL OR pack1_identity_attachment_allowed(p_auth_user_id) THEN RETURN false; END IF;
+  -- The attachment helper holds the account lock. Acquire token locks in
+  -- the same order as apply/queue so a concurrent claim cannot cross deletion.
+  FOR lock_key IN
+    SELECT token_fingerprint FROM google_play_subscription_entitlements WHERE auth_user_id=p_auth_user_id
+    UNION
+    SELECT token_fingerprint FROM google_play_reconcile_queue WHERE auth_user_id=p_auth_user_id
+    ORDER BY 1
+  LOOP
+    PERFORM pg_advisory_xact_lock(hashtextextended('packone:google-play:'||lock_key,0));
+  END LOOP;
+  retired=clock_timestamp();
+  SELECT GREATEST(retired,COALESCE(MAX(expires_at),retired))+interval '60 days' INTO ref_purge
+    FROM google_play_subscription_entitlements WHERE auth_user_id=p_auth_user_id;
+  INSERT INTO google_play_retired_refs(account_ref,retired_at,purge_after)
+    SELECT ref,retired,ref_purge FROM google_play_account_refs WHERE auth_user_id=p_auth_user_id
+    ON CONFLICT(account_ref) DO UPDATE SET purge_after=GREATEST(google_play_retired_refs.purge_after,excluded.purge_after);
+  INSERT INTO google_play_retired_tokens(token_fingerprint,retired_at,purge_after)
+    SELECT token_fingerprint,retired,GREATEST(retired,COALESCE(expires_at,retired))+interval '60 days'
+      FROM google_play_subscription_entitlements WHERE auth_user_id=p_auth_user_id
+    ON CONFLICT(token_fingerprint) DO UPDATE SET purge_after=GREATEST(google_play_retired_tokens.purge_after,excluded.purge_after);
+  INSERT INTO google_play_retired_tokens(token_fingerprint,retired_at,purge_after)
+    SELECT token_fingerprint,retired,retired+interval '60 days'
+      FROM google_play_reconcile_queue WHERE auth_user_id=p_auth_user_id
+    ON CONFLICT(token_fingerprint) DO NOTHING;
+  DELETE FROM google_play_reconcile_queue WHERE auth_user_id=p_auth_user_id;
+  DELETE FROM google_play_subscription_entitlements WHERE auth_user_id=p_auth_user_id;
+  DELETE FROM google_play_account_refs WHERE auth_user_id=p_auth_user_id;
+  DELETE FROM entitlement_grants WHERE auth_user_id=p_auth_user_id AND provider='google-play';
+  RETURN true;
+END
+$pack1$;
+
+-- A bounded, idempotent privacy maintenance operation; scheduler wiring is
+-- required before launch. Never infer a right to claim from expired evidence.
+CREATE OR REPLACE FUNCTION pack1_sweep_google_play_retired(p_limit integer DEFAULT 200)
+RETURNS integer LANGUAGE plpgsql VOLATILE AS $pack1$
+DECLARE
+  refs_deleted integer;
+  tokens_deleted integer;
+  bounded_limit integer=LEAST(500,GREATEST(1,COALESCE(p_limit,200)));
+BEGIN
+  DELETE FROM google_play_retired_refs WHERE account_ref IN (
+    SELECT account_ref FROM google_play_retired_refs WHERE purge_after<=clock_timestamp()
+      ORDER BY purge_after,account_ref LIMIT bounded_limit FOR UPDATE SKIP LOCKED
+  );
+  GET DIAGNOSTICS refs_deleted=ROW_COUNT;
+  DELETE FROM google_play_retired_tokens WHERE token_fingerprint IN (
+    SELECT token_fingerprint FROM google_play_retired_tokens WHERE purge_after<=clock_timestamp()
+      ORDER BY purge_after,token_fingerprint LIMIT bounded_limit FOR UPDATE SKIP LOCKED
+  );
+  GET DIAGNOSTICS tokens_deleted=ROW_COUNT;
+  RETURN refs_deleted+tokens_deleted;
 END
 $pack1$;
