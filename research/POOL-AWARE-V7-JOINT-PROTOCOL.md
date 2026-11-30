@@ -235,3 +235,13 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
   - **Relaunch guard.** Re-run attempts are refused in preflight and at the start of every read job. Preflight also refuses to run if any earlier run of the final workflow started a read job, unless the owner records that run in `validation_read.relaunch_approved_over_runs`.
   - **LOFO** stays unsupplied and report-only. The cold-start study answers the new-set question.
 - **2026-11-30, owner decision: report-only J2-s1 comparison if the recipe changes.** If the learned-synergy embedding becomes the frozen recipe, the single read also fits and scores plain J2-s1 on the same prepared cohorts, as a report-only comparison. It enters no acceptance condition. Whatever it shows, the shipped recipe does not change after the read. A disagreement would start a new development study, not a swap.
+- **2026-11-30, round 5 plan: card-value drift (predeclared before any result).**
+  - **Standard (owner).** Every puzzle is graded against one time-independent answer: the best current estimate of what strong drafters would pick. That means late-format strength estimated from all the data, with recent drafts weighted more. Grading by the source draft's date would depend on information the player cannot see. No trend extrapolation.
+  - **Method.** Tables v4 add each draft's time and the training end; every other array is unchanged. `Config.half_life_days` weights each training row's likelihood by 0.5 ** (age / half-life), with age measured back from the training end. The weighting is unnormalised (old evidence counts less, so priors weigh relatively more), and the prior scale is unchanged.
+  - **Arms** (`research/v7-joint-dev-round5-drift.json`): J2-s1 (no weighting) and half-lives of 120, 60, 30 and 14 days, on the same development split and holdout. The holdout is the most recent 30% of the residual window, so it measures prediction of later strong drafters.
+  - **Parity.** The J2-s1 arm must reproduce round 4's J2-s1 per format, confirming tables v4 change nothing else.
+  - **Rule.** Same bar as learned synergy:
+    - lowest pooled tempered Strict-plus-Legacy strong log loss among the half-life arms;
+    - improvement over J2-s1 of more than 0.002 in Strict and in Legacy separately;
+    - Cube no worse.
+  - **If drift and synergy both pass,** a combined confirmation round is run before the freeze. This is the last development round; later ideas wait for post-release data.

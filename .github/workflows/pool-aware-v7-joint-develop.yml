@@ -126,7 +126,7 @@ jobs:
           r = json.loads(pathlib.Path(f'artifacts/tables/joint-tables-{s}.json').read_text())
           h = hashlib.sha256(pathlib.Path(f'artifacts/tables/joint-tables-{s}.npz').read_bytes()).hexdigest()
           assert r['tables_sha256'] == h and r['validation_opened'] is False and r['set'] == s
-          assert r['schema'] == 'v7-joint-tables-v3', r['schema']
+          assert r['schema'] in ('v7-joint-tables-v3', 'v7-joint-tables-v4'), r['schema']
           print('tables verified', h)
           PY
         env:

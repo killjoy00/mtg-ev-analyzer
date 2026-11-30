@@ -7,6 +7,7 @@ name: Pool-aware v7 joint - development training tables
 # Tables v2: adds pair-lift summaries and all-drafter Pack One pair counts.
 # Tables v3: colour-inference games and Model C bounded by the training cutoff (audit fix);
 # auxiliary all-drafter fold models built one at a time (MOM v2 runner ran out of memory).
+# Tables v4: adds per-draft time and the training end (drift study); all other arrays unchanged.
 # Final-phase tables are built only inside pool-aware-v7-joint-final.yml (single read).
 # Runs only on commits tagged [joint-tables].
 
@@ -39,7 +40,7 @@ jobs:
     timeout-minutes: 350
     strategy:
       fail-fast: false
-      max-parallel: 10
+      max-parallel: 6
       matrix:
         set: [blb, bro, dft, dmu, dsk, ecl, eoe, fdn, fin, fra, hbg, hob, ktk, lci, ltr, mh3, mkm, mom, msh, neo, one, otj, pio, powered-cube, sir, snc, sos, tdm, tla, tmt, woe]
     env:

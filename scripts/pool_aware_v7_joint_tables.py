@@ -48,10 +48,10 @@ from pool_aware_archive import (MIN_GAMES, load_manifest, read_json, rows, scan_
 from build_replays import (candidate_columns, parse_example, parse_games_lower_bound,
                            parse_rate_bucket, pool_columns, quantile_cutoff)
 from model_training import V6_MODEL, colour_policy
-from pool_aware_refit import Choice
+from pool_aware_refit import Choice, timestamp
 
 PROTOCOL = 'v7-joint-v1'
-TABLES_SCHEMA = 'v7-joint-tables-v3'
+TABLES_SCHEMA = 'v7-joint-tables-v4'   # v4: per-draft time and training end (drift study)
 SOURCE = Path(__file__).resolve()
 FOLDS = 5
 FULL = FOLDS            # model index for the all-training-strong model
@@ -257,6 +257,8 @@ class Builder:
         self.pool = array('i')
         self.cand_offsets, self.pool_offsets = [0], [0]
         self.drafts, self.draft_index = [], {}
+        self.draft_time = {}                   # draft -> POSIX seconds (training and held-out drafts)
+        self.training_end = float('nan')
         self.pending = defaultdict(list)       # aux model index -> [(first candidate, example)]
 
     def fill_aux(self, aux_index, aux):
@@ -332,6 +334,8 @@ class Builder:
             status.append(card.status)
         arrays = {
             'cards': np.array(cards, dtype=str), 'drafts': np.array(self.drafts, dtype=str),
+            'draft_time': np.array([self.draft_time.get(d, np.nan) for d in self.drafts], dtype=float),
+            'training_end_time': np.array(self.training_end, dtype=float),
             'card_group': np.array([groups[n] for n in cards], dtype=str),
             'card_strength': np.array([strengths.get(n, np.nan) if strengths else np.nan for n in cards]),
             'card_status': np.array(status, dtype=str), 'card_pips': pips, 'card_colours': colours,
@@ -467,6 +471,8 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
     served = {d: [x for x in xs if x.raw_pick_number + 1 - pick_min <= max_pick] for d, xs in pack_one.items()}
     rules = parser.index(metadata)
     builder = Builder(rules)
+    builder.draft_time.update({d: v[2].timestamp() for d, v in cohort.items()})
+    builder.training_end = training_end.timestamp()
     audit = Counter()
     for d in sorted(served):
         row_phase, coh, _ = cohort[d]
@@ -511,6 +517,7 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
                 total = sum(row.support)
                 builder.add(row.source, coh, 'holdout', 'validation', k, ex, models[FULL], FULL,
                             [x / total for x in row.support], FULL)
+                builder.draft_time[row.source] = timestamp(row.event_time).timestamp()
                 audit[f'validation_{coh}_holdout'] += 1
         del ve, vo
         traditional_audit, te, to = validation['traditional']

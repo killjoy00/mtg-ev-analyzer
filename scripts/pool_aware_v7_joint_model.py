@@ -82,6 +82,8 @@ class Config:
     card_stage: str = 'bands'        # 'bands' (picks 1-3/4-6/7-11) or 'picks' (one deviation per pick)
     colour_source: str = 'inferred'  # 'inferred' (v6 deck-play colours) or 'printed' (mana-cost pips)
     shared_prior: bool = False       # structural prior mean = cross-format shared estimate (else 0)
+    half_life_days: float = 0.       # drift: training rows weighted 0.5 ** (age / half-life), age measured
+                                     # back from the training end (tables v4); 0 = no age weighting
     embedding: bool = False          # learned low-rank pair interaction (pool_aware_v7_joint_embedding):
                                      # rank/ridge chosen on an inner draft split of training rows, then refit
 
@@ -110,6 +112,8 @@ class Tables:
         self.validation = z['row_phase'] == 2
         self.production = z['row_phase'] == 3
         self.traditional = z['row_phase'] == 4
+        self.draft_time = z.get('draft_time')                         # tables v4
+        self.training_end = float(z['training_end_time']) if 'training_end_time' in z else float('nan')
         groups = z['card_group']
         self.group_names = sorted(set(groups.tolist()))
         self.group = np.array([self.group_names.index(g) for g in groups])
@@ -264,8 +268,21 @@ class Design:
             self.fit_rows = t.train & t.strong
         else:
             self.fit_rows = t.train.copy()
-        self.mask = np.repeat(self.fit_rows, t.sizes).astype(float)
         self.n_fit = int(self.fit_rows.sum())
+        if cfg.half_life_days:
+            # Likelihood discounting by draft age (unnormalised: old evidence
+            # counts less, so priors weigh relatively more). Normaliser n_fit
+            # stays the row count, so the prior scale is unchanged.
+            if t.draft_time is None or not np.isfinite(t.training_end):
+                raise ValueError('age weighting needs tables v4 (draft_time, training_end_time)')
+            dt = t.draft_time[t.z['row_draft']]
+            if not np.isfinite(dt[self.fit_rows]).all():
+                raise ValueError('training row without a draft time')
+            age = np.where(self.fit_rows, (t.training_end - np.nan_to_num(dt)) / 86400., 0.)
+            if (age[self.fit_rows] < -1e-6).any():
+                raise ValueError('training draft after the training end')
+            self.fit_rows = self.fit_rows * .5 ** (np.maximum(age, 0.) / cfg.half_life_days)
+        self.mask = np.repeat(self.fit_rows, t.sizes).astype(float)
         self.prior_mean_struct = np.zeros(N_STRUCT)
         if cfg.shared_prior:
             if shared is None:
@@ -496,8 +513,37 @@ def self_test():
         assert ev['log_loss'] < uni['log_loss'] - .1 and .7 < ev['temperature_exponent'] < 1.4, (ev, uni)
         dh = Design(t, Config('h', skill='H'))
         f0, g0 = dh.objective(rng.normal(size=dh.P) * .1)
+        # Drift: age weighting recovers late strengths after a planted drift.
+        times = np.sort(rng.uniform(0, 100, R)) * 86400.
+        late = rng.normal(size=C)
+        drift = {**arrays, 'draft_time': times, 'training_end_time': np.array(times[2399])}
+        cand_d, chosen_d = [], []
+        for r in range(R):
+            wgt = min(1., times[r] / (60 * 86400.))
+            cs = drift['cand_card'][drift['cand_offsets'][r]:drift['cand_offsets'][r + 1]]
+            uu = ((1 - wgt) * strength + wgt * late)[cs] * 1.5
+            pp = np.exp(uu - uu.max()); pp /= pp.sum()
+            chosen_d.append(int(rng.choice(len(cs), p=pp)))
+        drift['row_chosen'] = np.array(chosen_d)
+        dpath = Path(d) / 'drift.npz'
+        np.savez_compressed(dpath, **drift)
+        td = Tables(dpath)
+        losses = {}
+        for hl in (0., 20.):
+            dd = Design(td, Config('d', tau_card=.3, tau_band=10., half_life_days=hl))
+            if hl:
+                wv = rng.normal(size=dd.P) * .1
+                f0, g0 = dd.objective(wv)
+                for jj in rng.choice(dd.P, 6, replace=False):
+                    e = np.zeros(dd.P); e[jj] = 1e-6
+                    num = (dd.objective(wv + e)[0] - dd.objective(wv - e)[0]) / 2e-6
+                    assert abs(num - g0[jj]) < 1e-6 * max(1, abs(num)), (jj, num, g0[jj])
+            wv, inf = dd.fit()
+            assert inf['converged'], inf
+            losses[hl] = evaluate(td, dd.score_weights(wv), ~td.train)['log_loss']
+        assert losses[20.] < losses[0.] - .01, losses
     print(f'Joint model contracts passed: analytic gradient, strength recovery r={corr:.3f}, '
-          f'holdout temperature {ev["temperature_exponent"]:.2f}.')
+          f'holdout temperature {ev["temperature_exponent"]:.2f}, drift weighting {losses[0.]:.3f} -> {losses[20.]:.3f}.')
 
 
 EMBED_MAXITER = 1500   # pool_aware_v7_joint_embedding CLI default used in development
