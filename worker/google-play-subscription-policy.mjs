@@ -5,7 +5,7 @@ export const GOOGLE_PLAY_ELITE_PRODUCT_ID = 'pro.packone.app.elite.monthly';
 export const GOOGLE_PLAY_ELITE_BASE_PLAN_ID = 'monthly';
 export const GOOGLE_PLAY_ANDROID_PUBLISHER_SCOPE = 'https://www.googleapis.com/auth/androidpublisher';
 
-// Deliberately not wired to the production gateway in this foundation PR.
+// The runtime routes are fail-closed unless separately provisioned and enabled.
 export function googlePlaySubscriptionAction(path, method) {
   if (method === 'GET' && path === '/v1/google-play-subscriptions/mobile/status') return 'status';
   if (method === 'POST' && path === '/v1/google-play-subscriptions/mobile/verify') return 'verify';
