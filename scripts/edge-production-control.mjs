@@ -10,11 +10,20 @@ const HOST='api.packone.pro';
 const WORKER='pack1-gateway';
 const BRANCH='br-orange-feather-ayps8kep';
 
+export const GOOGLE_PLAY_RELEASE_MODES=Object.freeze(['off','verify','checkout']);
 export function parseProductionRequest(value) {
-  if(!value||Array.isArray(value)||Object.keys(value).some(k=>!['operation','reason'].includes(k))||
-    value.operation!=='deploy-secure-auth'||typeof value.reason!=='string'||!value.reason.trim())
+  if(!value||Array.isArray(value)||Object.keys(value).some(k=>!['operation','reason','google_play'].includes(k))||
+    value.operation!=='deploy-secure-auth'||typeof value.reason!=='string'||!value.reason.trim()||
+    (Object.hasOwn(value,'google_play')&&!GOOGLE_PLAY_RELEASE_MODES.includes(value.google_play)))
     throw Error('Invalid secure-auth production request.');
   return value.operation;
+}
+// Absent means off: Google Play runtime configuration is never inferred.
+// verify enables server verification, RTDN and maintenance with checkout off;
+// checkout additionally opens new purchases. Production only.
+export function googlePlayReleaseMode(value) {
+  parseProductionRequest(value);
+  return value.google_play||'off';
 }
 
 function variable(name,value){fs.appendFileSync(process.env.GITHUB_ENV,name+'='+value+'\n');}
@@ -72,8 +81,9 @@ function commandFailure(name,args,error) {
 
 async function main(action) {
   if(action==='request') {
-    const operation=parseProductionRequest(JSON.parse(fs.readFileSync('.github/secure-auth-release-request.json','utf8')));
-    fs.appendFileSync(process.env.GITHUB_OUTPUT,'operation='+operation+'\n');
+    const request=JSON.parse(fs.readFileSync('.github/secure-auth-release-request.json','utf8'));
+    const operation=parseProductionRequest(request);
+    fs.appendFileSync(process.env.GITHUB_OUTPUT,'operation='+operation+'\n'+'google_play='+googlePlayReleaseMode(request)+'\n');
     return;
   }
   if(!process.env.CLOUDFLARE_EDGE_TOKEN)throw Error('CLOUDFLARE_EDGE_TOKEN is required.');
