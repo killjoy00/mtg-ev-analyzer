@@ -1,6 +1,6 @@
 {
   "operation": "run-isolated-25-player",
   "pr_number": 1898,
-  "source_parent": "5a33f15c88f83a287ca9fd395dccb16db466d1de",
+  "source_parent": "aa3cc4c3f4574033217648d6487a224bd4d1208c",
   "reason": "Owner approved backend-first staged release after validation on November 30, 2026. Run the existing isolated 25-player rehearsal once for the reviewed attribution candidate; preserve all source, resource, ownership, cleanup and privacy gates. No production or public app changes."
 }

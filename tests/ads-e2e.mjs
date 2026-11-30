@@ -320,5 +320,48 @@ try{
     await context.close();
   }
 
+  {
+    // Synthetic creative only; never a live sponsor or analytics request.
+    const context=await browser.newContext({viewport:{width:390,height:844}}),page=await context.newPage();
+    await installRoutes(page,{signed:false,config:'enabled'});
+    const events=[],slots=['home_banner','format_home:mixed','format_home:powered-cube','format_home:latest'];
+    const labels=['Paid sponsorship by Fixture Cards','Draft Run sponsored by Fixture Cards','Powered Cube sponsored by Fixture Cards','Latest Set sponsored by Fixture Cards'];
+    const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+    const creatives=Object.fromEntries(slots.map((slot,i)=>[slot,{placement:slot,campaign_id:id(i+1),view_id:id(i+11),expires_at:new Date(Date.now()+240000).toISOString(),
+      sponsor:'Fixture Cards',disclosure:labels[i],message:'Synthetic approved creative',cta:'Visit sponsor',destination:'https://example.com/',logo_path:'/assets/sponsors/fixture.webp'}]));
+    await page.route('**/sponsorship-config.js',route=>route.fulfill({contentType:'text/javascript',body:'window.PACKONE_SPONSORSHIPS={enabled:true};'}));
+    await page.route(url=>url.pathname.endsWith('/v1/sponsorships')||url.pathname.endsWith('/v1/sponsorships/event'),route=>{
+      if(route.request().method()==='POST'){events.push(route.request().postDataJSON());return route.fulfill({contentType:'application/json',body:'{"enabled":true,"recorded":true}'});}
+      return route.fulfill({contentType:'application/json',body:JSON.stringify({enabled:true,creatives})});
+    });
+    await page.route('**/assets/sponsors/fixture.webp',route=>route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aB9sAAAAASUVORK5CYII=','base64')}));
+    await page.goto(base);
+    await page.locator('[data-ad-slot="home"][data-slot-content="sponsor"]').waitFor({timeout:10000});
+    for(const label of labels)await page.getByText(label,{exact:true}).waitFor({timeout:10000});
+    assert.equal(await page.locator('ins.adsbygoogle').count(),0);
+    assert.equal(await page.locator('.tcg-affiliate-promo').count(),0);
+    for(const width of [320,390,768,1440]){
+      await page.setViewportSize({width,height:844});
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth),'sponsorship layout fits '+width+'px');
+    }
+    const banner=page.locator('[data-ad-slot="home"] .direct-sponsor');await banner.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(1400);
+    assert.ok(events.some(e=>e.kind==='rendered'&&e.view_id===id(11)));
+    assert.ok(events.some(e=>e.kind==='viewable'&&e.view_id===id(11)));
+    await banner.locator('summary').click();
+    const reportLink=banner.getByRole('link',{name:'Report inappropriate ad'});
+    await reportLink.waitFor();
+    const reportHref=decodeURIComponent(await reportLink.getAttribute('href'));
+    assert.match(reportHref,/^mailto:admin@packone\.pro\?/);
+    assert.ok(reportHref.includes(id(1))&&!reportHref.includes(id(11)),'report draft includes public campaign, not view ID');
+    assert.ok((await banner.locator('.direct-sponsor-about').textContent()).includes('not your picks'));
+    await banner.locator('summary').click();
+    await banner.locator('.direct-sponsor-cta').evaluate(a=>a.addEventListener('click',event=>event.preventDefault()));
+    await banner.locator('.direct-sponsor-cta').click();await waitFor({get clicks(){return events.filter(e=>e.kind==='click').length;}},'clicks');
+    await page.evaluate(()=>dispatchEvent(new Event('packone-account-changed')));
+    await page.locator('[data-ad-slot="home"]').waitFor({state:'hidden'});
+    assert.equal(await page.locator('.direct-sponsor:visible').count(),0);
+    await context.close();
+  }
   console.log('Advertising browser contract passed: TCGplayer fallback, Google placement, one-shot lifecycle, membership failures, cross-tab invalidation, responsive visuals, gameplay exclusion and editorial mapping.');
 }finally{await browser.close();}

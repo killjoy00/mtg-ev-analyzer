@@ -10,7 +10,7 @@ export const ADMIN_AREAS=Object.freeze({
   insights:'Puzzle Performance',reports:'Player Feedback',corpus:'Sets & Data',users:'Users',
   players:'Players & Retention',growth:'Marketing & Growth',publishing:'Publishing',
   'campaign-links':'Campaign Links','creator-challenges':'Creator Challenges','puzzle-review':'Puzzle Review',team:'Settings',
-  patreon:'Patreon Publishing',
+  patreon:'Patreon Publishing',sponsorships:'Sponsorships',
 });
 export function adminArea(search='') {
   const area=new URLSearchParams(search).get('area');
@@ -162,7 +162,7 @@ export function sponsorInventoryMarkup(data,environment='all',platform='all') {
     '<p>'+escape(data.planning?.available?'Sitewide 30-day membership-eligible completion opportunities for planning: '+count(data.planning.eligible_completion_opportunities):'Sponsor-shareable estimate withheld: '+(data.planning?.reason||'Insufficient coverage.'))+'</p>';
 }
 
-export function overviewMarkup({role='admin',now=new Date()}={}) {
+export function overviewMarkup({role='admin',now=new Date(),sponsorships=false}={}) {
   const {day,from}=overviewWindow(now);
   return '<section class="admin-overview" id="admin-overview">'+
     '<header class="overview-heading"><div><h1>Overview</h1><p>How Pack One is doing, and what needs a look.</p></div><button type="button" class="secondary" id="overview-refresh">Refresh overview</button></header>'+
@@ -189,6 +189,7 @@ export function overviewMarkup({role='admin',now=new Date()}={}) {
       tool('creator-challenges','Publish and review creator runs.')+
       (role==='owner'?tool('patreon','Check Patreon connection and post verification.'):'')+
       tool('puzzle-review','Earlier selection research and manual review history.')+
+      (role==='owner'&&sponsorships?tool('sponsorships','Manage sponsored Dailies and scheduled placements.'):'')+
       (role==='owner'?tool('team','Administrator access and audit history.'):'')+
     '</div></details>'+
     '<p class="overview-footnote">Reports use Pacific game dates. Unavailable values are not zero. Select a section for full definitions.</p>'+
@@ -197,8 +198,8 @@ export function overviewMarkup({role='admin',now=new Date()}={}) {
 
 // Read-only composition of existing endpoints. Never fetch Team membership or
 // publish, activate, retry, or moderate anything from the dashboard.
-export async function renderOverview(root,request,{role='admin',isCurrent=()=>true,onRefresh,now=new Date(),serviceRelease=null}={}) {
-  root.innerHTML=overviewMarkup({role,now});
+export async function renderOverview(root,request,{role='admin',isCurrent=()=>true,onRefresh,now=new Date(),serviceRelease=null,sponsorships=false}={}) {
+  root.innerHTML=overviewMarkup({role,now,sponsorships});
   const overview=root.querySelector('#admin-overview');
   const active=()=>isCurrent()&&root.querySelector('#admin-overview')===overview;
   const refresh=root.querySelector('#overview-refresh');

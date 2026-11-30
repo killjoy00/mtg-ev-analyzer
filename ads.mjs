@@ -1,3 +1,4 @@
+import {directSponsorsEnabled,loadHomeSponsorship,mountSponsor,installDirectSponsors} from './sponsorship-client.mjs';
 import {ACCOUNT_SIGNAL_KEY,hasAccountSession,loadPatreonStatus} from './growth-api.mjs';
 import {cardCommerceAllowed} from './membership-source.mjs';
 import {onAppRender} from './render-lifecycle.mjs';
@@ -64,15 +65,16 @@ export async function initializeAds({doc=document,location=globalThis.location,
   // reviewed Google gate is enabled, a broken/missing Google config fails closed
   // rather than silently restoring affiliate content.
   const affiliateActive=cfg.enabled!==true&&tcgplayerHomeBannerActive();
-  if(!googleActive&&!affiliateActive)return;
+  const directActive=directSponsorsEnabled();
+  if(!googleActive&&!affiliateActive&&!directActive)return;
 
   const googleRows=googleActive
     ? slots.map(slot=>({slot,placement:slot.dataset.adSlot,id:slotIdForPlacement(cfg,slot.dataset.adSlot)})).filter(row=>row.id)
     : [];
   const staticRows=googleRows.filter(row=>row.placement!=='home');
-  const homeRows=googleActive
+  const homeRows=googleActive&&!directActive
     ? googleRows.filter(row=>row.placement==='home')
-    : slots.filter(slot=>slot.dataset.adSlot==='home').map(slot=>({slot,placement:'home',id:''}));
+    : slots.filter(slot=>slot.dataset.adSlot==='home').map(slot=>({slot,placement:'home',id:googleActive?slotIdForPlacement(cfg,'home'):''}));
   const activeRows=[...staticRows,...homeRows];
   if(!activeRows.length)return;
 
@@ -211,7 +213,10 @@ export async function initializeAds({doc=document,location=globalThis.location,
     state.spent=true;
     if(allowed){
       state.filled=true;
-      if(googleActive)fillGoogle(homeRows);else fillAffiliate(homeRows);
+      const direct=directActive?await loadHomeSponsorship(doc):{};
+      if(stopped||!doc.querySelector('#app')?.querySelector('[data-daily-home]')||signed!==sessionPresent())return;
+      if(direct.home_banner&&homeRows.every(({slot})=>mountSponsor(slot,direct.home_banner,'home_banner')))return;
+      if(googleActive)fillGoogle(homeRows.filter(row=>row.id));else if(affiliateActive)fillAffiliate(homeRows);
     } else stopWatchingHome();
   };
   unsubscribe=onAppRender(handleHomeRender);
@@ -232,5 +237,6 @@ export const adsReady=typeof document==='undefined'?Promise.resolve():(async()=>
     &&globalThis.PACKONE_ADSENSE?.enabled!==true
     &&tcgplayerHomeBannerActive();
   if((globalThis.PACKONE_ADSENSE?.enabled||homeAffiliate)&&!globalThis.PACK1_API)await import('./leaderboard-config.js');
+  installDirectSponsors();
   await initializeAds();
 })();

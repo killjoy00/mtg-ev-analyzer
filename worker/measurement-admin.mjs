@@ -1,3 +1,4 @@
+import {handleSponsorshipAdmin} from './sponsorship-admin.mjs';
 import {handleLabAdmin} from './lab-editorial.mjs';
 import {youtubeReport} from './youtube-report.mjs';
 import {accountSession} from './account-session.mjs';
@@ -222,7 +223,11 @@ export async function handleAdmin(request,query,readJson) {
   const member=await query('SELECT role FROM pack1_admins WHERE auth_user_id=$1::uuid',[id]);
   const role=member.rows[0]?.role;
   if(!role)fail('This account does not have administrator access.',403);
-  if(url.pathname==='/v1/admin/access'&&request.method==='GET')return {ok:true,role};
+  if(url.pathname==='/v1/admin/access'&&request.method==='GET')return {ok:true,role,...(role==='owner'&&process.env.PACK1_SPONSORSHIP_ADMIN_ENABLED==='1'?{sponsorships:true}:{})};
+  if(/^\/v1\/admin\/sponsorships(?:\/[a-f0-9-]{36}(?:\/report)?)?$/.test(url.pathname)) {
+    if(process.env.PACK1_SPONSORSHIP_ADMIN_ENABLED!=='1')fail('Not found.',404);
+    return handleSponsorshipAdmin(request,query,readJson,id,role);
+  }
   if(url.pathname==='/v1/admin/lab'||url.pathname==='/v1/admin/lab/review')return handleLabAdmin(request,query,readJson,id,role);
   if(url.pathname.startsWith('/v1/admin/team'))
     return handleAdminTeam(request,query,readJson,id,role);

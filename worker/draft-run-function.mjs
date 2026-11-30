@@ -28,6 +28,7 @@ import { trophySourceLosses } from './trophy-source-record.mjs';
 import {withTrophyDeckAvailability,trophyDeckForRound} from './trophy-decks.mjs';
 import {observeDecisionForRequest,measurementInput,MEASUREMENT_CTE} from './decision-measurements.mjs';
 import {handleAdmin} from './measurement-admin.mjs';
+import {handleSponsorshipServing} from './sponsorship-serving.mjs';
 import {creatorAcquisitionProps,creatorChallengeForPublic,publicCreatorChallenge,loadCreatorChallengeForStart,loadCreatorChallengeForExistingSession,creatorRevealState} from './creator-challenges.mjs';
 import {loadPuzzleMetadata,selectCachedDatabaseRun,selectDatabaseReroll,loadLiveSetMetadata,loadCachedCustomSetMetadata,servingRevisionMatches,servingCacheUnavailable} from './draft-run-selection.mjs';
 import {DRAFT_RUN_DIFFICULTY_VERSION,LEGACY_DIFFICULTY_VERSION,publicDifficulty,rateDraftRunPuzzle} from '../draft-run-difficulty.mjs';
@@ -583,6 +584,7 @@ async function route(request) {
   if(path==='/v1/trophy-import') return json(await handleTrophyImport(request,query));
   if(request.method==='OPTIONS') return new Response(null,{status:204});
   if(path.startsWith('/v1/admin/')) return json(await handleAdmin(request,query,readJson));
+  if((path==='/v1/sponsorships'&&request.method==='GET')||(path==='/v1/sponsorships/event'&&request.method==='POST'))return json(await handleSponsorshipServing(request,{query,player,readJson}));
   if(request.method==='GET'&&path==='/health') {
     if(url.searchParams.get('quick')==='1')return json({ok:true,service:'draft-run',admin_api_version:ADMIN_API_VERSION,...releaseMetadata()});
     const result=await healthSummary(query,()=>query(`SELECT p.set_id,count(*)::int archived,
