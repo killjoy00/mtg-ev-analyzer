@@ -48,6 +48,7 @@ def summarize(v,m):
     for k,keep in p.items():
         z=m&keep; count=int(z.sum()); bs={b:int((z&(v['band']==i)).sum()) for i,b in enumerate(BANDS)}; r['policies'][k]=dict(keep=count,removed=n-count,removed_pct=(100*(n-count)/n if n else None),incremental_removed=bn-count,incremental_removed_pct=(100*(bn-count)/bn if bn else None),bands=bs,band_mix_pct={b:100*x/count if count else None for b,x in bs.items()})
     return r
+
 def cells(v,m): return {'all':summarize(v,m),**{b:summarize(v,m&(v['band']==i)) for i,b in enumerate(BANDS)}}
 def compare(v):
     eligible=v['v6_implied']>=20; old=eligible&(v['v6_implied']<40); threshold=float(np.quantile(v['findability'][eligible],old.sum()/eligible.sum())); new=eligible&(v['findability']<threshold)
