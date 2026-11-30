@@ -7,7 +7,7 @@ import {heartbeat,coordinatorSQL} from '../scripts/launch-distributed-control.mj
 import {inspectBin,inspectPreviewTelemetry,settlePreviewTelemetry,previewTelemetryFailure,queryPreviewEvents} from '../scripts/launch-distributed-telemetry.mjs';
 import {parseStartDiagnostics,requestClient} from '../scripts/launch-distributed-player.mjs';
 import {transportFailureEvidence,undiciTransportObserver} from '../scripts/launch-distributed-transport.mjs';
-import {inspectPreflightEvents,preflightTelemetry} from '../scripts/launch-distributed-setup.mjs';
+import {inspectPreflightEvents,preflightTelemetry,preflightStart} from '../scripts/launch-distributed-setup.mjs';
 import {waitForPreviewReadiness} from '../scripts/edge-control.mjs';
 const policy=selectCapacityPolicy(JSON.parse(fs.readFileSync(new URL('../scripts/launch-distributed-policy.json',import.meta.url),'utf8')),'50');
 const start=1_000_000,scope={sha:'a'.repeat(40),branch:'br-capacity-fixture',run_id:'123',attempt:'2',policy_hash:fingerprint(policy)};
@@ -582,4 +582,20 @@ test('start failure evidence retains only fixed phase/type and SQLSTATE',()=>{
  assert.deepEqual(parseStartDiagnostics(headers).origin.failure,{phase:'session_insert',type:'Error',code:'23514'});
  headers.set('x-pack1-start-timing',JSON.stringify({v:1,total_ms:3,phases:{},selector:{},failure:{phase:'private account',type:'Error',code:'23514'}}));
  assert.equal(parseStartDiagnostics(headers).origin.failure,undefined);
+});
+
+test('protected start probe uses only dedicated isolated fixtures and retains bounded diagnostics',async()=>{
+ const token='p1_'+crypto.randomUUID()+'.'+'a'.repeat(43),fixture={branch:'br-ci-fixture',sha:'a'.repeat(40),users:Array.from({length:100},()=>({token,account:'private-account',csrf:'private-csrf'}))};
+ let calls=0;
+ const result=await preflightStart({fixture,originSecret:'b'.repeat(64),fetcher:async(url,options)=>{
+   calls++;
+   assert.equal(url,'https://br-ci-fixture-draftrunapi.compute.c-5.us-east-2.aws.neon.tech/v1/runs');
+   assert.equal(options.headers['x-pack1-attribution-platform'],'web');
+   assert.equal(JSON.parse(options.body).environment,'latest');
+   return Response.json({error:'private provider body'},{status:500,headers:{'x-pack1-start-timing':JSON.stringify({v:1,total_ms:3,phases:{player:1},selector:{},failure:{phase:'player',type:'Error',code:'42703',message:'private'}})}});
+ }});
+ assert.equal(calls,1);assert.equal(result.passed,false);
+ assert.deepEqual(result.requests[0].diagnostics.origin.failure,{phase:'player',type:'Error',code:'42703'});
+ assert.doesNotMatch(JSON.stringify(result),/private|p1_/);
+ await assert.rejects(()=>preflightStart({fixture:{...fixture,branch:'br-orange-feather-ayps8kep'},originSecret:'b'.repeat(64),fetcher:()=>{throw Error('must not call');}}),/disposable_only/);
 });
