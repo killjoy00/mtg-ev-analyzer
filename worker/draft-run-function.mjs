@@ -19,7 +19,7 @@ import {DAILY_PEER_STATS_SQL,lockedDailyPeerAnswer,summarizeDailyPeers} from './
 import {draftRunLeaderboardRows,LEADERBOARD_BEST_OF,normalizeLeaderboardPeriod,resolveCurrentSeason} from './draft-run-season.mjs';
 import {seasonRatingPolicy} from './season-rating.mjs';
 import {consumePlayerLimit} from './request-limits.mjs';
-import {draftStartTiming} from './draft-start-timing.mjs';
+import {draftStartTiming,draftFailureTiming} from './draft-start-timing.mjs';
 import {digest} from './account-session.mjs';
 import corpusCatalog from '../corpus/draft-run/catalog.json' with {type:'json'};
 import growth, { query, player, readJson, json, withCors, gameDateKey } from './growth-function.js';
@@ -220,8 +220,9 @@ async function generateDailySchedules(request) {
 
 async function start(request) {
   const timing=draftStartTiming(process.env.PACK1_CAPACITY_DIAGNOSTICS==='1');
+  try {
   const owner=await timing.step('player',()=>player(request)),body=await timing.step('body',()=>readJson(request)),daily=body.daily===true;
-  const attribution=requestAttribution(request);
+  const attribution=await timing.step('attribution',()=>requestAttribution(request));
   const entrySource=daily&&body.source==='result_share'?'result_share':null;
   const source=body.challenge ? await share(String(body.challenge)) : null;
   const creatorState=body.creatorChallenge ? await loadCreatorChallengeForStart(query,String(body.creatorChallenge)) : null;
@@ -397,6 +398,7 @@ async function start(request) {
     return timing.finish(json(await timing.step('response',()=>responseFor(decode(currentSession),timing))));
   }
   throw servingCacheUnavailable();
+  } catch(error) {throw timing.markFailure(error);}
 }
 
 async function change(request,id,action) {
@@ -697,5 +699,5 @@ export default {async fetch(request) {
   const internal=new URL(request.url).pathname===DAILY_GENERATION_PATH;
   if(!internal){const denied=guardIngress(request);if(denied)return denied;}
   try {const response=await observedRoute(request,'draft',route);response.headers.set('cache-control','no-store');return withCors(response,request);}
-  catch(error) {const status=Number(error.status)||500;if(status===500) console.error('Draft Run request failed',error.message);const response=json({error:status===500?'Could not save your run. Please retry.':error.message,...(error.capability?{capability:error.capability}:{}),...(error.code?{code:String(error.code)}:{})},status);if(error.retryAfter)response.headers.set('retry-after',String(error.retryAfter));return withCors(tagBackendResponse(response,error),request);}
+  catch(error) {const status=Number(error.status)||500;if(status===500) console.error('Draft Run request failed',error.message);const response=json({error:status===500?'Could not save your run. Please retry.':error.message,...(error.capability?{capability:error.capability}:{}),...(error.code?{code:String(error.code)}:{})},status);if(error.retryAfter)response.headers.set('retry-after',String(error.retryAfter));return withCors(draftFailureTiming(tagBackendResponse(response,error),error),request);}
 }};
