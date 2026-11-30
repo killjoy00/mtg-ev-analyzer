@@ -113,6 +113,14 @@ jobs:
           PREVIEW_CREATED: ${{ steps.neon.outputs.created }}
           EDGE_TOOLS_DIR: ${{ runner.temp }}/edge-tools
         run: node scripts/edge-control.mjs deploy
+      - name: Prove protected origin start behavior before distributed gameplay
+        env:
+          DATABASE_URL: ${{ steps.neon.outputs.db_url }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          PREVIEW_BRANCH: ${{ steps.neon.outputs.branch_id }}
+          PREVIEW_CREATED: ${{ steps.neon.outputs.created }}
+          LOAD_FIXTURE_FILE: /tmp/pack1-launch-fixtures.json
+        run: node scripts/launch-distributed-setup.mjs start-probe
       - name: Prove retained private-preview telemetry before gameplay
         env:
           CLOUDFLARE_EDGE_TOKEN: ${{ secrets.CLOUDFLARE_EDGE_TOKEN }}
