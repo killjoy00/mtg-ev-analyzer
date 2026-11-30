@@ -599,3 +599,19 @@ test('protected start probe uses only dedicated isolated fixtures and retains bo
  assert.doesNotMatch(JSON.stringify(result),/private|p1_/);
  await assert.rejects(()=>preflightStart({fixture:{...fixture,branch:'br-orange-feather-ayps8kep'},originSecret:'b'.repeat(64),fetcher:()=>{throw Error('must not call');}}),/disposable_only/);
 });
+
+test('protected start probe verifies both signed latest and guest mixed before capacity',async()=>{
+ const token='p1_'+crypto.randomUUID()+'.'+'a'.repeat(43),guest='p1_'+crypto.randomUUID()+'.'+'b'.repeat(43);
+ const fixture={branch:'br-ci-fixture',sha:'a'.repeat(40),users:Array.from({length:100},()=>({token,account:'private-account',csrf:'private-csrf'}))};
+ const calls=[];
+ const report=await preflightStart({fixture,originSecret:'b'.repeat(64),fetcher:async(url,options)=>{
+   const body=JSON.parse(options.body);calls.push({url,body});
+   if(url.endsWith('/v1/session'))return Response.json({token:guest,playerId:'private-id'},{status:201});
+   const signed=body.environment==='latest';
+   assert.equal(options.headers.authorization,'Bearer '+(signed?token:guest));
+   return Response.json({run_length:8,day:'2026-11-30',environment:body.environment,leaderboard_eligible:signed,current:{puzzle_id:'private-puzzle'}});
+ }});
+ assert.equal(calls.length,3);assert.equal(report.passed,true);
+ assert.deepEqual(report.requests.map(r=>r.label),['signed_latest','guest_session','guest_mixed']);
+ assert.doesNotMatch(JSON.stringify(report),/private|p1_/);
+});
