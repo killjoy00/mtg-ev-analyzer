@@ -144,7 +144,7 @@ export function previewCreative(campaign,slot){
   // No price, private notes, contact details, or membership fields leave
   // the campaign-management boundary.
   return Object.freeze({campaign_id:c.id,placement:slot,sponsor:c.sponsor,
-    disclosure:sponsorDisclosure(slot,c.sponsor),message:c.message,
+    disclosure:slot==='home_banner'&&FORMATS.every(f=>c.inventory.includes('format_home:'+f)&&c.inventory.includes('daily_result:'+f))?'All three Dailies sponsored by '+c.sponsor:sponsorDisclosure(slot,c.sponsor),message:c.message,
     cta:c.cta,destination:c.destination,logo_path:c.logo_path});
 }
 // A future delivery adapter must obtain adsAllowed from authoritative current

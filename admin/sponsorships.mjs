@@ -41,7 +41,7 @@ function displayPreview(target,row){
   for(const slot of row.inventory||[]){
     if(!Object.hasOwn(labels,slot))continue;
     const card=node('div',null,{class:'sponsor-admin-preview'});
-    card.append(node('small',labels[slot]),node('strong',(FORMATS[slot.split(':')[1]]||'Paid sponsorship')+(slot==='home_banner'?' by ':' sponsored by ')+row.sponsor));
+    card.append(node('small',labels[slot]),node('strong',(slot==='home_banner'&&row.inventory.length===7?'All three Dailies sponsored by ':(FORMATS[slot.split(':')[1]]||'Paid sponsorship')+(slot==='home_banner'?' by ':' sponsored by '))+row.sponsor));
     if(/^\/assets\/sponsors\/[a-z0-9][a-z0-9_-]{0,110}\.(?:png|webp|jpg|jpeg)$/.test(row.logo_path||'')||/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(row.logo_path||'')){
       const image=node('img',null,{src:row.logo_path,alt:row.sponsor,loading:'lazy'});
       card.append(image);

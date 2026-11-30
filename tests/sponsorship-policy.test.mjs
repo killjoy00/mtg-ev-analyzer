@@ -59,6 +59,7 @@ test('preview names each actual sponsored format and does not expose price',()=>
     assert.equal(result.starts_at,undefined);
   }
   assert.equal(previewCreative(campaign({inventory:['home_banner']}),'home_banner').disclosure,'Paid sponsorship by Fixture Cards');
+  assert.equal(previewCreative(campaign({inventory:INVENTORY}),'home_banner').disclosure,'All three Dailies sponsored by Fixture Cards');
   assert.throws(()=>previewCreative(base,'home_banner'),{status:400});
 });
 test('delivery policy defaults off; any uncertain membership is ineligible',()=>{

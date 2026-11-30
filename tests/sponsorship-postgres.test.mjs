@@ -3,11 +3,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {handleSponsorshipAdmin} from '../worker/sponsorship-admin.mjs';
+import {handleSponsorshipServing} from '../worker/sponsorship-serving.mjs';
+import {sponsorshipReport} from '../worker/sponsorship-report.mjs';
 test('real campaign API and schema serialize exclusive reservations and audit writes',{skip:!process.env.PACK1_TEST_DATABASE_URL},async()=>{
   const {fixturePool}=await import('./support/postgres-fixture.mjs');
   const pool=fixturePool(),q=(sql,args)=>pool.query(sql,args);
   const actor=randomUUID(),ids=[],path='/v1/admin/sponsorships';
-  let ownerCreated=false,userCreated=false;
+  let ownerCreated=false,userCreated=false;const guest=randomUUID(),otherGuest=randomUUID();let guestCreated=false;
   const fixture={state:'draft',sponsor:'Fixture Cards',message:'Shop Magic',cta:'Visit sponsor',
     destination:'https://example.com/',logo_path:'/assets/sponsors/fixture.webp',
     starts_at:'2037-12-01T00:00:00Z',ends_at:'2037-12-31T00:00:00Z',
@@ -43,8 +45,30 @@ test('real campaign API and schema serialize exclusive reservations and audit wr
     assert.equal(paused.campaign.status,'paused');
     assert.equal((await schedule(loser)).campaign.status,'active');
     const list=await call('','GET');assert.equal(list.campaigns.length,4);
+    // Use actual database time for delivery; scheduling tests use a fixed clock.
+    const active=await create({inventory:['home_banner'],starts_at:new Date(Date.now()-60000).toISOString(),ends_at:new Date(Date.now()+3600000).toISOString()});
+    await schedule(active,{inventory:['home_banner'],starts_at:active.starts_at,ends_at:active.ends_at});
+    await q('INSERT INTO players(id,display_name) VALUES($1,$2),($3,$4)',[guest,'Sponsor contract guest',otherGuest,'Sponsor contract second guest']);guestCreated=true;
+    const env={PACK1_SPONSORSHIP_DELIVERY_ENABLED:'1'};
+    const serve=(url,who=guest,body)=>handleSponsorshipServing(new Request('https://example.com/v1/sponsorships'+url,
+      body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{}),
+      {query:q,player:async()=>who,readJson:r=>r.json(),env,limit:async()=>{}});
+    const response=await serve('?surface=home'),creative=response.creatives.home_banner;
+    assert.equal(creative.campaign_id,active.id);assert.equal(creative.price_cents,undefined);
+    const event=(kind,who=guest)=>serve('/event',who,{kind,view_id:creative.view_id});
+    assert.equal((await event('viewable')).recorded,false,'viewability requires render');
+    assert.equal((await event('rendered',otherGuest)).recorded,false,'another player cannot claim the view');
+    assert.equal((await event('rendered')).recorded,true);
+    assert.equal((await event('rendered')).recorded,false,'render retries deduplicate');
+    assert.equal((await event('viewable')).recorded,true);
+    assert.equal((await event('click')).recorded,true);
+    assert.equal((await event('click')).recorded,false);
+    const report=await sponsorshipReport(q,active.id,actor);
+    assert.deepEqual(report.totals,{eligible:1,rendered:1,viewable:1,clicks:1,reached:1,measured_ids:1,ctr_rendered:100});
+    assert.equal(report.shareable,null,'small audience cannot be exported');
   }finally{
     try{
+      if(guestCreated){await q('DELETE FROM analytics_events WHERE player_id=ANY($1::uuid[])',[[guest,otherGuest]]);await q('DELETE FROM players WHERE id=ANY($1::uuid[])',[[guest,otherGuest]]);}
       if(ids.length){await q('DELETE FROM public.pack1_sponsorship_campaign_events WHERE campaign_id=ANY($1::uuid[])',[ids]);await q('DELETE FROM public.pack1_sponsorship_campaigns WHERE id=ANY($1::uuid[])',[ids]);}
       if(ownerCreated)await q('DELETE FROM pack1_admins WHERE auth_user_id=$1',[actor]);
       if(userCreated)await q('DELETE FROM neon_auth."user" WHERE id=$1',[actor]);
