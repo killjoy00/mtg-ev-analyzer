@@ -82,7 +82,15 @@ jobs:
           fi
           node scripts/ci-migration-plan.mjs launch-distributed > "$RUNNER_TEMP/pack1-migrations.txt"
           while IFS= read -r migration; do
-            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
+            if [[ "$migration" == migrations/0085_pack_one_lab.sql ]]; then
+              # Reuse the backend gate's disposable-copy replay contract.
+              # The immutable trigger can already exist on the cloned parent;
+              # drop and recreate it atomically with the complete original SQL.
+              psql "$DATABASE_URL" -v ON_ERROR_STOP=1 --single-transaction \
+                -f scripts/ci-lab-replay-prelude.sql -f "$migration"
+            else
+              psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
+            fi
           done < "$RUNNER_TEMP/pack1-migrations.txt"
           node scripts/verify-neon-schema.mjs
           PACK1_RELEASE_COMMIT="$GITHUB_SHA" node scripts/warm-practice-cache.mjs
