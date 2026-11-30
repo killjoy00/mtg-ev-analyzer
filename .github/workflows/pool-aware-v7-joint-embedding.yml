@@ -1,5 +1,6 @@
-name: Pool-aware v7 joint - embedding optimizer pilot
+name: Pool-aware v7 joint - learned synergy full evaluation
 
+# Issue #1863. Fixed v3 development artifacts only. No production or validation access.
 on:
   push:
     branches: [research/v7-joint-embedding]
@@ -12,7 +13,7 @@ permissions:
 
 concurrency:
   group: pool-aware-v7-joint-embedding-isolated
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 env:
   PYTHONPATH: scripts:.
@@ -34,16 +35,39 @@ jobs:
       - run: python scripts/pool_aware_v7_joint_embedding.py --self-test
       - run: python scripts/pool_aware_v7_joint_model.py --self-test
 
-  pilot:
+      - name: Verify exact optimizer used in successful four-format pilot
+        run: |
+          test "$(git hash-object scripts/pool_aware_v7_joint_embedding.py)" = "85f44ba2709f2a67373e4765cc7e5f588ac28e5f"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: '46348231594'
+          pattern: pool-aware-v7-joint-embedding-pilot-*
+          path: artifacts/pilot-gate
+      - name: Enforce successful pilot before any full-matrix fitting
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          reports = [json.loads(p.read_text()) for p in Path('artifacts/pilot-gate').rglob('optimizer-pilot.json')]
+          expected = {'bro', 'ktk', 'msh', 'powered-cube'}
+          assert len(reports) == 4 and {r['set'] for r in reports} == expected
+          for r in reports:
+              assert r['converged'] is True and r['outer_holdout_scored'] is False and len(r['trials']) == 12
+              assert all(t['fit']['converged'] for t in r['trials'])
+          print('Pilot gate verified: 48/48 inner trials and 4/4 full-training refits')
+          PY
+
+  develop:
     needs: contracts
-    name: Optimizer pilot - ${{ matrix.set }}
+    name: Learned synergy - ${{ matrix.set }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
-        set: [bro, ktk, msh, powered-cube]
+        set: [blb, bro, dft, dmu, dsk, ecl, eoe, fdn, fin, fra, hbg, hob, ktk, lci, ltr, mh3, mkm, mom, msh, neo, one, otj, pio, powered-cube, sir, snc, sos, tdm, tla, tmt, woe]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -55,56 +79,61 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           github-token: ${{ github.token }}
-          run-id: '46274069381'
+          run-id: ${{ matrix.set == 'mom' && '46300659059' || '46274069381' }}
           name: pool-aware-v7-joint-tables-${{ matrix.set }}
           path: artifacts/tables
-      - name: Training-only staged optimizer pilot
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ matrix.set == 'mom' && '46316888773' || matrix.set == 'woe' && '46310120996' || '46284666821' }}
+          name: pool-aware-v7-joint-develop-${{ matrix.set }}
+          path: artifacts/reference
+      - name: Fit, select on inner training folds, then score development holdout
         run: |
           python -u scripts/pool_aware_v7_joint_embedding.py \
-            --pilot \
             --tables "artifacts/tables/joint-tables-$SET.npz" \
-            --output "artifacts/pilot/$SET"
+            --reference artifacts/reference \
+            --output "artifacts/develop/$SET"
         env:
           SET: ${{ matrix.set }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
         with:
-          name: pool-aware-v7-joint-embedding-pilot-${{ matrix.set }}
+          name: pool-aware-v7-joint-embedding-${{ matrix.set }}
           retention-days: 90
+          if-no-files-found: error
+          path: artifacts/develop/${{ matrix.set }}
+      - name: Retain diagnostic report if fitting fails
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: embedding-optimizer-failure-${{ matrix.set }}
           if-no-files-found: warn
-          path: artifacts/pilot/${{ matrix.set }}
+          retention-days: 90
+          path: artifacts/develop/${{ matrix.set }}/optimizer-report.json
 
-  pilot_gate:
-    needs: pilot
-    if: always() && needs.pilot.result != 'skipped'
+  aggregate:
+    needs: develop
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check -r research/card-strength-requirements.txt
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          pattern: pool-aware-v7-joint-embedding-pilot-*
-          path: reports
-      - name: Summarize convergence; do not launch full matrix
-        env:
-          PILOT_RESULT: ${{ needs.pilot.result }}
-        run: |
-          python - <<'PY'
-          import json, os
-          from pathlib import Path
-          expected = {'bro', 'ktk', 'msh', 'powered-cube'}
-          reports = [json.loads(p.read_text()) for p in Path('reports').rglob('optimizer-pilot.json')]
-          seen = {r.get('set') for r in reports}
-          passed = os.environ['PILOT_RESULT'] == 'success' and len(reports) == 4 and seen == expected
-          lines = ['| Set | Rank | Ridge | Inner J2-s1 | Inner embedding | Converged | Iterations | Seconds | Gradient inf | Rel. change (20) |', '|---|---:|---:|---:|---:|---|---:|---:|---:|---:|']
-          for r in sorted(reports, key=lambda r: str(r.get('set'))):
-              passed = passed and r.get('converged') is True and r.get('outer_holdout_scored') is False and len(r['trials']) == 12 and all(x['fit']['converged'] for x in r['trials'])
-              for x in r['trials']:
-                  f = x['fit']
-                  lines.append('| ' + ' | '.join(str(v) for v in (r.get('set'), x['rank'], x['ridge'], x['inner_baseline_strong_log_loss'], x['inner_strong_log_loss'], f['converged'], f['iterations'], round(f['fit_seconds'], 1), f['gradient_inf'], f['relative_objective_change_20'])) + ' |')
-          lines += ['', 'Pilot gate: ' + ('PASS' if passed else 'FAIL'), 'No full matrix was launched.']
-          summary = '\n'.join(lines) + '\n'
-          print(summary)
-          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
-              f.write(summary)
-          if not passed:
-              raise SystemExit('Pilot convergence gate failed')
-          PY
+          pattern: pool-aware-v7-joint-embedding-*
+          path: artifacts/develop
+      - run: python -u scripts/pool_aware_v7_joint_embedding.py --aggregate artifacts/develop --output artifacts/pooled/pooled.json
+      - run: |
+          cat artifacts/pooled/pooled.md >> "$GITHUB_STEP_SUMMARY"
+          cat artifacts/pooled/decision.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pool-aware-v7-joint-embedding-pooled
+          retention-days: 90
+          if-no-files-found: error
+          path: artifacts/pooled
