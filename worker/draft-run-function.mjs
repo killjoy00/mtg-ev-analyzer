@@ -10,6 +10,7 @@ import {releaseMetadata} from './release.mjs';
 import {ADMIN_API_VERSION} from '../admin-api-contract.mjs';
 import {guardIngress} from './ingress-auth.mjs';
 import {requestAttribution,storedAttribution} from './platform-attribution.mjs';
+import {PATREON_POLICY,validPatreonPolicy} from '../patreon-policy.mjs';
 import {verifyDailyGenerationToken} from './daily-generation-auth.mjs';
 import {neonTriggerInvocationHeader,verifyNeonScheduleTrigger,zonedDateTime} from './neon-trigger.mjs';
 import {DAILY_ENVIRONMENTS,generateDailyEnvironmentResults} from './daily-generation-results.mjs';
@@ -348,9 +349,10 @@ async function start(request) {
     const inserted=await timing.step('session_insert',()=>query(`WITH identity_allowed AS MATERIALIZED (
       SELECT 1 WHERE $25::uuid IS NULL OR pack1_identity_attachment_allowed($25::uuid)
     )
-      INSERT INTO draft_run_sessions(player_id,day,seed,corpus_version,scoring_version,puzzle_ids,seen_sources,challenge_id,environment,rerolls,difficulty_version,difficulty_anchors,selection_version,measurement_qa,daily_featured_sets,daily_account_id,leaderboard_eligible,custom_set_ids,serving_policy_version,start_idempotency_hash,start_request_hash,creator_challenge_id,creator_participant_auth_user_id,start_platform,start_native_transport)
+      INSERT INTO draft_run_sessions(player_id,day,seed,corpus_version,scoring_version,puzzle_ids,seen_sources,challenge_id,environment,rerolls,difficulty_version,difficulty_anchors,selection_version,measurement_qa,daily_featured_sets,daily_account_id,leaderboard_eligible,custom_set_ids,serving_policy_version,start_idempotency_hash,start_request_hash,creator_challenge_id,creator_participant_auth_user_id,start_platform,start_native_transport,start_sponsor_eligibility)
       SELECT $1::uuid,$2::date,$3,$4,$5,$6::jsonb,$7::jsonb,$8,$9,$10::jsonb,$11,$12::jsonb,$13,
-        $14::boolean OR COALESCE((SELECT display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)' FROM players WHERE id=$1::uuid),false),$15::jsonb,$16::uuid,$17::boolean,$18::jsonb,$19,$20,$21,$23::uuid,$24::uuid,$26,$27::boolean
+        $14::boolean OR COALESCE((SELECT display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)' FROM players WHERE id=$1::uuid),false),$15::jsonb,$16::uuid,$17::boolean,$18::jsonb,$19,$20,$21,$23::uuid,$24::uuid,$26,$27::boolean,
+        CASE WHEN $2::date IS NOT NULL THEN pack1_sponsor_membership_state($1::uuid,$28,$29::text[],$30::boolean) ELSE 'unknown' END
       FROM identity_allowed
       WHERE $22::bigint IS NULL OR EXISTS (
         SELECT 1 FROM draft_run_serving_revision WHERE singleton AND revision=$22::bigint FOR SHARE
@@ -360,6 +362,7 @@ async function start(request) {
         difficultyVersion,JSON.stringify(anchors),selectionVersion,body.qa===true,JSON.stringify(featuredSets),dailyAccountId,Boolean(day&&account),
         JSON.stringify(setIds),servingPolicy,startIdempotencyHash,startRequestHash,practiceChoices?.servingRevision||null,
         creatorState?.challenge?.id||null,creatorParticipantId,identityGuardId,attribution.platform,attribution.nativeTransport,
+        PATREON_POLICY.campaignId,'{'+PATREON_POLICY.adFreeTierIds.join(',')+'}',validPatreonPolicy(PATREON_POLICY),
       ]));
     let currentSession=inserted.rows[0];
     if(!currentSession&&day)currentSession=(await query('SELECT * FROM draft_run_sessions WHERE (player_id=$1::uuid OR daily_account_id=$4::uuid) AND day=$2::date AND environment=$3',[owner,day,environment,account?.auth_user_id||null])).rows[0];
@@ -441,9 +444,11 @@ async function change(request,id,action) {
   const updated=await timing.step('update',()=>query(`WITH changed AS (UPDATE draft_run_sessions SET puzzle_ids=$3::jsonb,answers=$4::jsonb,rerolls=$5::jsonb,seen_sources=$6::jsonb,score=$7::int,revision=revision+1,updated_at=now(),
     completion_platform=CASE WHEN $17::boolean AND completion_accepted_at IS NULL THEN $18 ELSE completion_platform END,
     completion_native_transport=CASE WHEN $17::boolean AND completion_accepted_at IS NULL THEN $19::boolean ELSE completion_native_transport END,
-    completion_accepted_at=CASE WHEN $17::boolean AND completion_accepted_at IS NULL THEN now() ELSE completion_accepted_at END
+    completion_accepted_at=CASE WHEN $17::boolean AND completion_accepted_at IS NULL THEN now() ELSE completion_accepted_at END,
+    completion_sponsor_eligibility=CASE WHEN $17::boolean AND completion_accepted_at IS NULL AND day IS NOT NULL
+      THEN pack1_sponsor_membership_state($8::uuid,$20,$21::text[],$22::boolean) ELSE completion_sponsor_eligibility END
     WHERE id=$1::uuid AND revision=$2::int AND player_id=$8::uuid RETURNING *),
-    ${MEASUREMENT_CTE} SELECT * FROM changed`,[id,s.revision,JSON.stringify(s.puzzle_ids),JSON.stringify(s.answers),JSON.stringify(s.rerolls),JSON.stringify(s.seen_sources),s.score,owner,round+1,body.puzzleId,action==='pick'?'pick':body.type,answer?.selectedId||null,answer?.score??null,answer?.historicalMatch??null,viewId,activeMs,completes,attribution.platform,attribution.nativeTransport]));
+    ${MEASUREMENT_CTE} SELECT * FROM changed`,[id,s.revision,JSON.stringify(s.puzzle_ids),JSON.stringify(s.answers),JSON.stringify(s.rerolls),JSON.stringify(s.seen_sources),s.score,owner,round+1,body.puzzleId,action==='pick'?'pick':body.type,answer?.selectedId||null,answer?.score??null,answer?.historicalMatch??null,viewId,activeMs,completes,attribution.platform,attribution.nativeTransport,PATREON_POLICY.campaignId,'{'+PATREON_POLICY.adFreeTierIds.join(',')+'}',validPatreonPolicy(PATREON_POLICY)]));
   if(!updated.rows[0]) fail('Your run changed in another tab. Reload to continue.',409);
   return timing.finish(json(await timing.step('response',()=>responseFor(decode(updated.rows[0])))));
 }

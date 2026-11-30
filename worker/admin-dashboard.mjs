@@ -456,6 +456,48 @@ export const ADMIN_MEMBERSHIP_PLATFORM_SQL=`WITH bounds AS (
 SELECT coalesce((SELECT jsonb_agg(to_jsonb(s) ORDER BY basis,platform) FROM stages s),'[]'::jsonb)::text stages,
   coalesce((SELECT jsonb_agg(to_jsonb(f) ORDER BY basis,platform) FROM followups f),'[]'::jsonb)::text followups`;
 
+// Membership-eligible placement proxies only. Start != home impression and
+// final acceptance != results render. Retain unknown platform/eligibility.
+// No per-player, sponsor or device records leave the database.
+export const ADMIN_SPONSOR_INVENTORY_SQL=`WITH daily AS MATERIALIZED (
+  SELECT s.environment,coalesce(a.auth_user_id::text,'guest:'||s.player_id::text) person_id,
+    jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) complete,
+    CASE WHEN s.start_platform='unknown' AND s.start_native_transport THEN 'native_unknown' ELSE s.start_platform END start_platform,
+    CASE WHEN s.completion_platform='unknown' AND s.completion_native_transport THEN 'native_unknown' ELSE s.completion_platform END completion_platform,
+    s.start_sponsor_eligibility,s.completion_sponsor_eligibility
+  FROM draft_run_sessions s JOIN players p ON p.id=s.player_id LEFT JOIN account_links a ON a.player_id=s.player_id
+  WHERE s.day BETWEEN $1::date AND $2::date AND NOT s.measurement_qa
+    AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
+    AND NOT EXISTS(SELECT 1 FROM account_links l JOIN pack1_admins admin ON admin.auth_user_id=l.auth_user_id WHERE l.player_id=s.player_id)
+), opportunities AS (
+  SELECT environment,person_id,'start' stage,start_platform platform,start_sponsor_eligibility eligibility FROM daily
+  UNION ALL SELECT environment,person_id,'completion',completion_platform,completion_sponsor_eligibility FROM daily WHERE complete
+)
+SELECT stage,coalesce(environment,'all') environment,coalesce(platform,'all') platform,
+  count(*)::int opportunities,count(DISTINCT person_id)::int identities,
+  count(*) FILTER(WHERE eligibility='eligible')::int membership_eligible,
+  count(DISTINCT person_id) FILTER(WHERE eligibility='eligible')::int eligible_identities,
+  count(*) FILTER(WHERE eligibility='ad_free')::int ad_free,
+  count(*) FILTER(WHERE eligibility='blocked')::int blocked,
+  count(*) FILTER(WHERE eligibility='unknown')::int unknown
+FROM opportunities GROUP BY GROUPING SETS ((stage,environment,platform),(stage,environment),(stage,platform),(stage))
+ORDER BY stage,environment,platform`;
+
+// Internal analysis is exact. A sponsor-facing planning number must never
+// expose a small cohort or an unknown-adjusted estimate. Only a fixed-window,
+// sitewide aggregate is available for sharing; no complementary breakdowns,
+// ratios, excluded counts or identity totals are emitted. Real impressions
+// remain unmeasured until separately approved placement instrumentation.
+export function sponsorShareablePlanning(rows,from,to) {
+  const days=(Date.parse(to)-Date.parse(from))/86400000+1;
+  const total=rows.find(r=>r.stage==='completion'&&r.environment==='all'&&r.platform==='all');
+  if(days!==30||!total||Number(total.eligible_identities)<20||
+     Number(total.unknown)>0||Number(total.blocked)>0)
+    return {available:false,reason:'Requires a complete 30-day eligibility window and at least 20 eligible identities; no estimated or partial cohort disclosure.'};
+  return {available:true,from,to,eligible_completion_opportunities:Number(total.membership_eligible),
+    definition:'Membership-eligible Daily completions, not sponsor impressions or guaranteed delivery.'};
+}
+
 export async function handleDashboardAdmin(request,query) {
   const url=new URL(request.url),path=url.pathname;
   if(request.method!=='GET')throw Object.assign(Error('Method not allowed.'),{status:405});
@@ -464,6 +506,18 @@ export async function handleDashboardAdmin(request,query) {
     const found=rows(data);
     return {generated_at:new Date().toISOString(),day,corpus_scope:'all',
       daily:found.filter(x=>x.kind==='day'),weekly:found.filter(x=>x.kind==='week')};
+  }
+  if(path==='/v1/admin/overview/sponsor-inventory') {
+    const {from,to}=dateRange(url,{days:30,maxDays:90});
+    if(to>gameDateKey())throw Object.assign(Error('Choose dates no later than today.'),{status:400});
+    const data=rows(await timed(query,'sponsor_inventory',ADMIN_SPONSOR_INVENTORY_SQL,[from,to]));
+    return {generated_at:new Date().toISOString(),from,to,rows:data,internal_only:true,
+      planning:sponsorShareablePlanning(data,from,to),
+      definitions:{start:'Membership snapshot at accepted Daily creation, not home placement exposure',
+        completion:'Membership snapshot at final accepted pick, not result render',
+        eligible:'Membership-only eligibility, not consent or sponsor delivery; ad-free and blocked states excluded',
+        unknown:'Historical or unattributed membership state is never inferred from current account state',
+        impressions:'Not measured: placement render, viewable impression and click require separately reviewed sponsor instrumentation'}};
   }
   if(path==='/v1/admin/overview/membership-platforms') {
     const {from,to}=dateRange(url,{days:30,maxDays:90});

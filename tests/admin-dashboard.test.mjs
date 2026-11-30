@@ -15,6 +15,7 @@ async function queryFixture(sql,params){
   if(sql.includes('FROM platform_events'))return {rows:[{environment:'all',platform:'all',run_starts:10,run_completions:6,observed_resumed_runs:2,completed_start_cohort:6,completing_player_ids:5,completing_linked_or_guest_identities:4,active_player_ids:7}]};
   if(sql.includes('FROM cohorts GROUP BY GROUPING SETS'))return {rows:[{kind:'first_start',platform:'all',cohort_people:4,conversion_mature:3,conversion_completed:2}]};
   if(sql.includes('FROM stages s'))return {rows:[{stages:'[]',followups:'[]'}]};
+  if(sql.includes('FROM opportunities GROUP BY GROUPING SETS'))return {rows:[{stage:'completion',environment:'all',platform:'all',opportunities:10,identities:6,membership_eligible:4,eligible_identities:3,ad_free:1,blocked:1,unknown:4}]};
   if(sql.includes('FROM transitions t'))return {rows:[{transitions:'[]',adoption:'[]'}]};
   throw Error('Unexpected dashboard SQL');
 }
@@ -23,7 +24,7 @@ test('dashboard routes remain admin protected',async()=>{
   await assert.rejects(handleAdmin(request('/v1/admin/overview/trends'),async()=>({rows:[]}),async()=>({})),x=>x.status===401);
 });
 test('dashboard routes return bounded read-only reports',async()=>{
-  for(const [path,key] of [['/v1/admin/overview/membership-platforms','stages'],['/v1/admin/overview/platform-cohorts','rows'],['/v1/admin/overview/platforms','rows'],['/v1/admin/overview/trends','weekly'],['/v1/admin/overview/health','dailies'],['/v1/admin/insights/quality-watch','rows'],['/v1/admin/campaign-performance','rows']]){
+  for(const [path,key] of [['/v1/admin/overview/sponsor-inventory','rows'],['/v1/admin/overview/membership-platforms','stages'],['/v1/admin/overview/platform-cohorts','rows'],['/v1/admin/overview/platforms','rows'],['/v1/admin/overview/trends','weekly'],['/v1/admin/overview/health','dailies'],['/v1/admin/insights/quality-watch','rows'],['/v1/admin/campaign-performance','rows']]){
     const result=await handleAdmin(request(path),queryFixture,async()=>({}));
     assert.ok(Array.isArray(result[key]),path);
   }
@@ -134,4 +135,19 @@ test('membership platform report is admin-only, bounded and does not call observ
   assert.match(ADMIN_MEMBERSHIP_PLATFORM_SQL,/a\.environment='Production'/);
   assert.match(ADMIN_MEMBERSHIP_PLATFORM_SQL,/DISTINCT ON \(person_id\)/);
   assert.doesNotMatch(ADMIN_MEMBERSHIP_PLATFORM_SQL,/UPDATE |DELETE FROM/);
+});
+
+test('sponsor inventory remains internal and only shares a covered large fixed-window aggregate',async()=>{
+  const {sponsorShareablePlanning}=await import('../worker/admin-dashboard.mjs');
+  const r={stage:'completion',environment:'all',platform:'all',membership_eligible:40,eligible_identities:20,unknown:0,blocked:0};
+  const ok=sponsorShareablePlanning([r],'2026-10-01','2026-10-30');
+  assert.equal(ok.available,true);assert.equal(ok.eligible_completion_opportunities,40);
+  assert.equal(ok.eligible_identities,undefined);
+  for(const bad of [{eligible_identities:19},{unknown:1},{blocked:1}])assert.equal(sponsorShareablePlanning([{...r,...bad}],'2026-10-01','2026-10-30').available,false);
+  assert.equal(sponsorShareablePlanning([r],'2026-10-01','2026-10-29').available,false);
+  const path='/v1/admin/overview/sponsor-inventory';
+  await assert.rejects(handleAdmin(request(path),async()=>({rows:[]}),async()=>({})),e=>e.status===401);
+  const data=await handleAdmin(request(path+'?from=2026-10-01&to=2026-10-30'),queryFixture,async()=>({}));
+  assert.equal(data.internal_only,true);assert.equal(data.planning.available,false);
+  assert.match(data.definitions.impressions,/Not measured/);
 });

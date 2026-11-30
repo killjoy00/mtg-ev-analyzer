@@ -94,10 +94,12 @@ try {
       :await request('/v1/runs',{daily:true,environment});
     const startPlatform=environment==='powered-cube'?'android':'web';
     const completionPlatform=environment==='mixed'?'ios':'web';
-    const before=(await fixtureQuery('SELECT start_platform,completion_platform,completion_accepted_at FROM draft_run_sessions WHERE id=$1::uuid',[run.id])).rows[0];
+    const before=(await fixtureQuery('SELECT start_platform,completion_platform,completion_accepted_at,start_sponsor_eligibility,completion_sponsor_eligibility FROM draft_run_sessions WHERE id=$1::uuid',[run.id])).rows[0];
     assert.equal(before.start_platform,startPlatform);
     assert.equal(before.completion_platform,'unknown');
     assert.equal(before.completion_accepted_at,null);
+    assert.equal(before.start_sponsor_eligibility,'eligible','Authenticated guest is membership eligible at start');
+    assert.equal(before.completion_sponsor_eligibility,'unknown');
     assert.equal(run.selection_version,DRAFT_RUN_SELECTION_VERSION);assert.equal(run.run_length,8);
     assert.equal((await request('/v1/runs',{daily:true,environment})).id,run.id,'Daily retry must recover the same persisted run');
     assert.equal(run.current.historical_pick_id,undefined,'Unanswered API response must conceal the answer');
@@ -133,10 +135,11 @@ try {
         failResultPersistence=true;
         try {await nativeRequest(`/v1/runs/${run.id}/pick`,body,'ios',500);}
         finally {failResultPersistence=false;}
-        const accepted=(await fixtureQuery(`SELECT start_platform,completion_platform,completion_accepted_at,result_persisted_at,revision
+        const accepted=(await fixtureQuery(`SELECT start_platform,completion_platform,completion_accepted_at,result_persisted_at,revision,completion_sponsor_eligibility
           FROM draft_run_sessions WHERE id=$1::uuid`,[run.id])).rows[0];
         assert.equal(accepted.start_platform,'web');
         assert.equal(accepted.completion_platform,'ios');
+        assert.equal(accepted.completion_sponsor_eligibility,'eligible');
         assert.ok(accepted.completion_accepted_at);
         assert.equal(accepted.result_persisted_at,null);
         assert.equal(Number(accepted.revision),body.revision+1);
@@ -144,8 +147,9 @@ try {
         run=await nativeRequest(`/v1/runs/${run.id}`,undefined,'android');
         assert.equal(run.complete,true);
         assert.equal((await nativeRequest(`/v1/runs/${run.id}/pick`,body,'android')).revision,run.revision);
-        const repaired=(await fixtureQuery('SELECT completion_platform,completion_accepted_at,result_persisted_at FROM draft_run_sessions WHERE id=$1::uuid',[run.id])).rows[0];
+        const repaired=(await fixtureQuery('SELECT completion_platform,completion_accepted_at,result_persisted_at,completion_sponsor_eligibility FROM draft_run_sessions WHERE id=$1::uuid',[run.id])).rows[0];
         assert.equal(repaired.completion_platform,'ios');
+        assert.equal(repaired.completion_sponsor_eligibility,accepted.completion_sponsor_eligibility);
         assert.equal(repaired.completion_accepted_at,accepted.completion_accepted_at);
         assert.ok(repaired.result_persisted_at);
         continue;
@@ -189,7 +193,10 @@ try {
     assert.deepEqual(eventRows.find(e=>e.event_name==='daily_completed'),{event_name:'daily_completed',platform:completionPlatform,n:'1'});
     console.log('Real client/gateway/worker/PostgreSQL contract passed: '+environment);
   }
-  const {ADMIN_PLATFORM_SQL,ADMIN_PLATFORM_DETAILS_SQL,ADMIN_PLATFORM_COHORT_SQL}=await import('../worker/admin-dashboard.mjs');
+  const {ADMIN_PLATFORM_SQL,ADMIN_PLATFORM_DETAILS_SQL,ADMIN_PLATFORM_COHORT_SQL,ADMIN_SPONSOR_INVENTORY_SQL}=await import('../worker/admin-dashboard.mjs');
+  const inventory=(await fixtureQuery(ADMIN_SPONSOR_INVENTORY_SQL,[status.day,status.day])).rows;
+  for(const row of inventory)assert.equal(Number(row.opportunities),['membership_eligible','ad_free','blocked','unknown'].reduce((n,k)=>n+Number(row[k]),0));
+  assert.ok(inventory.some(r=>r.stage==='completion'&&r.platform==='ios'&&Number(r.membership_eligible)>0));
   const report=(await fixtureQuery(ADMIN_PLATFORM_SQL,[status.day,status.day,'daily'])).rows;
   for(const format of ['all','mixed','latest','powered-cube']){
     const total=report.find(row=>row.environment===format&&row.platform==='all');
@@ -235,7 +242,7 @@ try {
       [id,owner,status.day,startOffset,accepted,legacy&&!unplaced,qaFlag,player.playerId]);
   };
   try {
-    await fixtureQuery("INSERT INTO players(id,display_name) VALUES($1::uuid,'Platform report fixture'),($2::uuid,'QA platform report fixture')",[synthetic,qa]);
+    await fixtureQuery("INSERT INTO players(id,display_name) VALUES($1::uuid,'Platform report fixture'),($2::uuid,'QA platform fixture')",[synthetic,qa]);
     await addPractice({startOffset:-1});
     await addPractice({accepted:false,legacy:true});
     await addPractice({accepted:false,unplaced:true});
@@ -317,6 +324,16 @@ try {
     await fixtureQuery("INSERT INTO players(id,display_name) VALUES($1::uuid,'Membership report fixture'),($2::uuid,'Membership report fixture')",[funnelOne,funnelTwo]);
     await fixtureQuery('INSERT INTO neon_auth."user"(id,name,email,"emailVerified") VALUES($1::uuid,$2,$3,false)',[funnelAuth,'Membership fixture','membership-'+funnelAuth+'@example.invalid']);
     await fixtureQuery('INSERT INTO account_links(auth_user_id,player_id) VALUES($1::uuid,$2::uuid)',[funnelAuth,funnelTwo]);
+    const membershipState=async()=> (await fixtureQuery("SELECT pack1_sponsor_membership_state($1::uuid,'16808916',ARRAY['29631835','29631843'],true) state",[funnelTwo])).rows[0].state;
+    assert.equal(await membershipState(),'eligible','Linked free account');
+    await fixtureQuery(`INSERT INTO provider_accounts(auth_user_id,provider,provider_user_id,provider_campaign_id,membership_status,tier_ids,last_synced_at)
+      VALUES($1::uuid,'patreon',$2,'16808916','active_patron','["29631835"]'::jsonb,now())`,[funnelAuth,'fixture-'+funnelAuth]);
+    assert.equal(await membershipState(),'ad_free','Paid Supporter is ad-free without Elite capabilities');
+    await fixtureQuery("UPDATE provider_accounts SET tier_ids='[]'::jsonb,last_synced_at=now()-interval '4 hours' WHERE auth_user_id=$1::uuid",[funnelAuth]);
+    assert.equal(await membershipState(),'blocked','Stale membership fails closed');
+    await fixtureQuery("UPDATE provider_accounts SET last_synced_at=now(),sync_requested_at=now() WHERE auth_user_id=$1::uuid",[funnelAuth]);
+    assert.equal(await membershipState(),'blocked','Pending sync fails closed');
+    await fixtureQuery("DELETE FROM provider_accounts WHERE auth_user_id=$1::uuid",[funnelAuth]);
     const event=async(owner,name,offset,props)=>fixtureQuery(`INSERT INTO analytics_events(player_id,event_name,event_props,created_at) VALUES($1::uuid,$2,$3::jsonb,
       ($4::date::timestamp AT TIME ZONE 'America/Los_Angeles')+$5::int*interval '1 hour')`,[owner,name,JSON.stringify(props),funnelDay,offset]);
     await event(funnelOne,'membership_offer_viewed',1,{context:'android',attribution_platform:'web'});
@@ -344,6 +361,7 @@ try {
     assert.equal(diff(withProduction,'followups','all','all','mature'),2);
   } finally {
     await fixtureQuery('DELETE FROM apple_subscription_entitlements WHERE auth_user_id=$1::uuid',[funnelAuth]);
+    await fixtureQuery('DELETE FROM provider_accounts WHERE auth_user_id=$1::uuid',[funnelAuth]);
     await fixtureQuery('DELETE FROM account_links WHERE auth_user_id=$1::uuid',[funnelAuth]);
     await fixtureQuery('DELETE FROM neon_auth."user" WHERE id=$1::uuid',[funnelAuth]);
     await fixtureQuery('DELETE FROM analytics_events WHERE player_id IN ($1::uuid,$2::uuid)',[funnelOne,funnelTwo]);

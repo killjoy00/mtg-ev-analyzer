@@ -29,6 +29,8 @@ export async function runOverviewChecks(browser) {
       {kind:'first_completion',platform:'all',cohort_people:3,next_day_mature:3,next_day_returned:2,seven_day_mature:2,seven_day_returned:1,three_in_seven_mature:2,three_in_seven_reached:1},
       {kind:'first_completion',platform:'ios',cohort_people:3,next_day_mature:3,next_day_returned:2,seven_day_mature:2,seven_day_returned:1,three_in_seven_mature:2,three_in_seven_reached:1},
     ]}});
+    if(path==='/v1/admin/overview/sponsor-inventory')return route.fulfill({json:{from:url.searchParams.get('from'),to:url.searchParams.get('to'),internal_only:true,
+      planning:{available:false,reason:'Insufficient coverage'},rows:[{stage:'start',environment:'all',platform:'all',opportunities:7,membership_eligible:3,ad_free:1,blocked:1,unknown:2},{stage:'completion',environment:'all',platform:'all',opportunities:5,membership_eligible:2,ad_free:1,blocked:1,unknown:1}]}});
     if(path==='/v1/admin/overview/platforms')return route.fulfill({json:{from:url.searchParams.get('from'),to:url.searchParams.get('to'),scope:url.searchParams.get('scope'),adoption:[{environment:'all',total_identities:4,web_only_observed:1,native_only_observed:1,web_and_native:1,unknown_only:1,ios_and_android:0,with_unknown:1}],transitions:[],rows:[
       {environment:'all',platform:'all',run_starts:7,run_completions:5,observed_resumed_runs:2,completed_start_cohort:5,completing_linked_or_guest_identities:4},
       {environment:'all',platform:'web',run_starts:5,run_completions:2,completed_start_cohort:4,completing_linked_or_guest_identities:2},
@@ -63,6 +65,10 @@ export async function runOverviewChecks(browser) {
     await page.getByText('5 open reports',{exact:true}).waitFor();
     await page.getByRole('heading',{name:'This week vs last week'}).waitFor();
     await page.locator('#overview-platforms > .scroll').getByText('Native, OS unknown',{exact:true}).waitFor();
+    assert.equal(requests.some(r=>r.path==='/v1/admin/overview/sponsor-inventory'),false,'Inventory loads only on expansion');
+    await page.locator('#overview-sponsor-details > summary').click();
+    await page.locator('#overview-sponsor-report').getByRole('heading',{name:'Daily results opportunities'}).waitFor();
+    await page.locator('#overview-sponsor-report').getByText('Sponsor-shareable estimate withheld:',{exact:false}).waitFor();
     await page.locator('#overview-platform-format').selectOption('mixed');
     await page.locator('#overview-platform-filter').selectOption('ios');
     assert.equal(await page.locator('#overview-platforms > .scroll tbody tr').count(),1);

@@ -68,7 +68,8 @@ test('native Draft Run keeps web feedback and result-review parity', () => {
   assert.match(draftApi, /Application\.nativeBuildVersion/);
   assert.match(draftApi, /import \* as Application from 'expo-application'/);
   assert.match(draftApi, /import \{ Platform \} from 'react-native'/);
-  assert.match(draftApi, /Platform\.OS === 'ios'/);
+  assert.match(draftApi, /const os = Platform\?\.OS/);
+  assert.match(draftApi, /os === 'ios' \|\| os === 'android'/);
   assert.doesNotMatch(draftApi, /import\('expo-application'\)|import\('react-native'\)/);
   // The reveal, scoring copy and share text come from native mirrors of the
   // web modules; mobile/tests/reveal-parity.test.mjs runs both side by side.
