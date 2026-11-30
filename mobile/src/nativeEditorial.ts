@@ -151,7 +151,7 @@ export const privacySections: ArticleSection[] = [
       'For supported sign-in methods, Account settings lets you permanently delete your Pack One account after fresh verification. Password accounts use the current password. Accounts without a password use a short-lived one-time code sent to the verified email address already associated with the account; Pack One does not ask the browser to choose the destination. Sign in with Apple accounts may be asked to verify with Apple instead.',
       "Deleting your Pack One account removes your account and player records, public profile, live leaderboard entries, game history, career history, and linked account information, including Patreon and Apple subscription connections.",
       "Deleting your Pack One account does not cancel an Apple App Store subscription. You must manage or cancel that through Apple.",
-      'After account deletion, Pack One keeps only opaque Google Play references and token fingerprints to prevent a deleted purchase from being claimed again, until 60 days after the later of deletion or the last known subscription expiry. Deleting your account does not cancel Google Play billing. Manage Google Play subscriptions in Google Play.',
+      'After account deletion, Pack One keeps only opaque Google Play references and token fingerprints to prevent a deleted purchase from being claimed again, until 60 days after the later of deletion or the last known subscription expiry. Deleting your account does not cancel Google Play billing. Manage Google Play subscriptions.',
       "Anonymous or aggregate statistics may remain.",
       "Published results and player features are stored separately from live leaderboards. If you delete your account, we'll remove or anonymize your display name in the published results and player features we control within 28 days. You don't need to make another request.",
       "You can also ask us to remove your name from published results without deleting your account. Email admin@packone.pro.",
@@ -251,7 +251,7 @@ export const termsSections: ArticleSection[] = [
   {
     title: 'Google Play subscriptions',
     body: [
-      'Pack One Elite may be offered in the Android app through Google Play. Google Play shows the price and billing period before purchase. Subscriptions renew automatically unless canceled through Google Play, which handles payments, cancellation and refunds. Deleting your Pack One account does not cancel a subscription. Use the same Pack One account to restore eligible access. Manage subscriptions in Google Play.',
+      'Pack One Elite may be offered through Google Play. Google Play shows the price and billing period before purchase. Subscriptions renew automatically unless canceled through Google Play, which handles payments, cancellation and refunds. Deleting your Pack One account does not cancel a subscription. Use the same Pack One account to restore eligible access. Manage Google Play subscriptions.',
     ],
   },
   {

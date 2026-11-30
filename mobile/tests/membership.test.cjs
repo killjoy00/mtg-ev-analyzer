@@ -349,6 +349,6 @@ test('Google Play Elite uses account access, suppresses promotions and shows its
   assert.match(h.text(),/Elite active/);
   assert.match(h.text(),/Billed through Google Play/);
   assert.match(h.text(),/Manage Google Play subscription/);
-  assert.match(h.text(),/Display ads and promotions: hidden/);
+  assert.match(h.text(),/Display ads and promotions:\s+hidden/);
   assert.doesNotMatch(h.text(),/Supporter is active|Billed through Apple/);
 });
