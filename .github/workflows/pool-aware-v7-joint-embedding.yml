@@ -74,9 +74,11 @@ jobs:
           done
           test "$state" = completed
           test "$(gh api "repos/$GH_REPO/actions/runs/$PRIOR_EMBEDDING_RUN" --jq .head_sha)" = "63f5319e47c42625eab59b50b58eae6a3c1b9194"
-          for f in scripts/pool_aware_v7_joint_embedding.py scripts/pool_aware_v7_joint_model.py scripts/pool_aware_v7_joint_aggregate.py research/POOL-AWARE-V7-JOINT-CONFIG.json research/card-strength-requirements.txt; do
-            test "$(git hash-object "$f")" = "$(git rev-parse "63f5319e47c42625eab59b50b58eae6a3c1b9194:$f")"
-          done
+          test "$(git hash-object scripts/pool_aware_v7_joint_embedding.py)" = 85f44ba2709f2a67373e4765cc7e5f588ac28e5f
+          test "$(git hash-object scripts/pool_aware_v7_joint_model.py)" = 64ad42aa86d955244bd4d65f24a094705045a224
+          test "$(git hash-object scripts/pool_aware_v7_joint_aggregate.py)" = 8c9c04e309607691094b4b47fd75dee9bc7d00c3
+          test "$(git hash-object research/POOL-AWARE-V7-JOINT-CONFIG.json)" = 63fd9ad2edee5ac097eabc0e16ead83b3bf653a9
+          test "$(git hash-object research/card-strength-requirements.txt)" = 6c4960905bb755ca24ad146c2733cc495a39b313
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           github-token: ${{ github.token }}
