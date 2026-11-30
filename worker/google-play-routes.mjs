@@ -9,6 +9,7 @@ import {processGooglePlayAcknowledgementBatch} from './google-play-acknowledgeme
 import {processGooglePlayReconcileBatch} from './google-play-reconcile.mjs';
 import {discoverGooglePlayVoidedPurchases,queueDueGooglePlaySubscriptions} from './google-play-discovery.mjs';
 import {readGooglePlayNotification} from './google-play-rtdn.mjs';
+import {PLAY_MAINTENANCE_CAPACITY,maintenanceClient,drainPlayMaintenance} from './google-play-maintenance-capacity.mjs';
 
 const ACTIVE=new Set(['active','grace_period','canceled']);
 const TERMINAL=new Set(['expired','pending_canceled']);
@@ -163,14 +164,18 @@ export async function runGooglePlayMaintenance({query,runtime,mode='fast'}){
   if(!['fast','discovery'].includes(mode))throw unavailable();
   const counts={},failures=[];
   const run=async(name,fn)=>{try{counts[name]=await fn();}catch{failures.push(name);}};
-  const deps={query,client:runtime.client,keyForId:runtime.keyForId,tokenEncryption:runtime.tokenEncryption,limit:2,
+  const started=Date.now(),deadline=started+PLAY_MAINTENANCE_CAPACITY.softBudgetMs;
+  const deps={query,client:maintenanceClient(runtime.client,deadline),keyForId:runtime.keyForId,tokenEncryption:runtime.tokenEncryption,limit:1,
     allowHistoricalRecovery:runtime.historicalRecovery===true};
+  let budgetReached=false;
   if(mode==='fast'){
-    await run('acknowledgement',()=>processGooglePlayAcknowledgementBatch(deps));
-    await run('reconciliation',()=>processGooglePlayReconcileBatch(deps));
+    const drained=await drainPlayMaintenance({deadline,
+      acknowledge:()=>processGooglePlayAcknowledgementBatch(deps),
+      reconcile:()=>processGooglePlayReconcileBatch(deps)});
+    Object.assign(counts,drained.counts);failures.push(...drained.failures);budgetReached=drained.budgetReached;
   }else{
     await run('due',()=>queueDueGooglePlaySubscriptions({query,limit:100}));
-    await run('voided',()=>discoverGooglePlayVoidedPurchases({query,client:runtime.client,maxPages:4}));
+    await run('voided',()=>discoverGooglePlayVoidedPurchases({query,client:deps.client,maxPages:4}));
     await run('retention',async()=>Number((await query('SELECT pack1_sweep_google_play_retired(200) AS swept')).rows[0]?.swept||0));
   }
   // Counts only. The operator must alert on sustained backlog/failed retries.
@@ -185,5 +190,5 @@ export async function runGooglePlayMaintenance({query,runtime,mode='fast'}){
     "(SELECT count(*) FROM google_play_subscription_entitlements WHERE review_code='PLAY_TOKEN_UNQUERYABLE' AND expires_at>now())::int AS unqueryable_before_expiry")).rows[0];
   const alert=Object.fromEntries(Object.entries(attention||{}).map(([k,v])=>[k,Number(v)]));
   return {configured:true,ok:failures.length===0&&!counts.voided?.gap&&!counts.voided?.malformed&&!Object.values(alert).some(v=>v>0),
-    counts,failures,attention:alert};
+    counts,failures,attention:alert,budgetReached,elapsedMs:Math.max(0,Date.now()-started)};
 }
