@@ -300,7 +300,8 @@ for (const slug of learnGuides) {
   assert.ok((html.match(/<img src="https:\/\/cards\.scryfall\.io\//g)||[]).length>=4,route+' has actual card images');
   assert.match(html,/Estimated pick rate/);
   assert.match(html,/CC BY 4\.0/);
-  assert.match(html,/not observed player votes, model ratings or win rates/);
+  assert.match(html,/estimated how likely experienced drafters were to take each card given the pack and earlier picks/);
+  assert.match(html,/Observed picks count actual choices\. Model ratings compare cards with the top pick\. Win rates come from game results\./);
   assert.match(html,/href="\/learn\/">All drafting guides/);
   assert.ok(nativeLearnLinks.includes(route), route+' is available to native Learn');
   assert.doesNotMatch(html,/—/);
