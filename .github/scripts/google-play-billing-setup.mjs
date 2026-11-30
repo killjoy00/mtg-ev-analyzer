@@ -6,6 +6,8 @@ import fs from 'node:fs';
 import {randomBytes} from 'node:crypto';
 
 const PROJECT='pack-one';
+// Matches the reviewed Workload Identity provider (projects/77537515004/...).
+const PROJECT_NUMBER='77537515004';
 const PACKAGE='pro.packone.app';
 const PRODUCT='pro.packone.app.elite.monthly';
 const BASE_PLAN='monthly';
@@ -18,7 +20,7 @@ const SUBSCRIPTION='play-billing-rtdn-push';
 const ENDPOINT='https://api.packone.pro/growth/v1/google-play-subscriptions/notifications';
 const PLAY_PUBLISHER='serviceAccount:google-play-developer-notifications@system.gserviceaccount.com';
 export const SECRETS=Object.freeze({serviceAccount:'packone-play-billing-sa-json',tokenKeys:'packone-play-billing-token-keys'});
-export const OPERATIONS=Object.freeze(['inspect','provision-runtime','configure-catalog']);
+export const OPERATIONS=Object.freeze(['inspect','provision-runtime','configure-catalog','provision-and-configure-catalog']);
 const US_PRICE=Object.freeze({currencyCode:'USD',units:'7',nanos:0});
 const LISTING=Object.freeze({languageCode:'en-US',title:'Pack One Elite',
   benefits:['Choose any sets for unlimited practice','Unlimited Powered Cube','No display ads'],
@@ -31,7 +33,14 @@ export function parseSetupRequest(value) {
   return value.operation;
 }
 
-function failure(step,status){return Object.assign(Error(`Google Play billing setup failed at ${step}${status?` (HTTP ${status})`:''}.`),{status});}
+// Google error reasons (e.g. SERVICE_DISABLED, IAM_PERMISSION_DENIED) are
+// non-secret enum values; messages and bodies are never printed.
+function failure(step,status,reason){return Object.assign(Error(`Google Play billing setup failed at ${step}${status?` (HTTP ${status}${reason?' '+reason:''})`:''}.`),{status,reason});}
+async function errorReason(response){
+  try{const e=(await response.json()).error||{};
+    const r=(e.details||[]).map(d=>d.reason).find(x=>typeof x==='string')||e.status;
+    return typeof r==='string'&&/^[A-Z_]{2,64}$/.test(r)?r:null;}catch{return null;}
+}
 async function call(step,token,url,{method='GET',body,allow=[]}={}) {
   let response;
   try {
@@ -40,23 +49,33 @@ async function call(step,token,url,{method='GET',body,allow=[]}={}) {
       body:body===undefined?undefined:JSON.stringify(body)});
   } catch {throw failure(step);}
   if(allow.includes(response.status))return {status:response.status,body:null};
-  if(!response.ok)throw failure(step,response.status);
+  if(!response.ok)throw failure(step,response.status,await errorReason(response));
   const text=await response.text();
   return {status:response.status,body:text?JSON.parse(text):{}};
 }
 const exists=async(step,token,url)=>(await call(step,token,url,{allow:[404]})).status!==404;
+// IAM and Pub/Sub are eventually consistent: a resource created moments ago
+// can still read as 404. Retry only NOT_FOUND, briefly, then fail closed.
+async function settle(fn,attempts=8){
+  for(let i=0;;i++){
+    try{return await fn();}
+    catch(error){if(error.status!==404||i>=attempts-1)throw error;await new Promise(r=>setTimeout(r,3000*(i+1)));}
+  }
+}
 const b64=value=>Buffer.from(value).toString('base64');
 
 async function inspect(cloud,play) {
   const wanted=['iam.serviceAccounts.create','iam.serviceAccounts.get','iam.serviceAccountKeys.create',
     'iam.serviceAccounts.setIamPolicy','secretmanager.secrets.create','secretmanager.versions.add',
     'secretmanager.versions.access','pubsub.topics.create','pubsub.topics.setIamPolicy','pubsub.subscriptions.create'];
-  const granted=(await call('project permissions',cloud,`https://cloudresourcemanager.googleapis.com/v1/projects/${PROJECT}:testIamPermissions`,
-    {method:'POST',body:{permissions:wanted}})).body.permissions||[];
+  let granted=null,permissionError=null;
+  try{granted=(await call('project permissions',cloud,`https://cloudresourcemanager.googleapis.com/v1/projects/${PROJECT}:testIamPermissions`,
+    {method:'POST',body:{permissions:wanted}})).body.permissions||[];}
+  catch(error){permissionError=`${error.status||'network'}${error.reason?' '+error.reason:''}`;}
   const sa=`https://iam.googleapis.com/v1/projects/${PROJECT}/serviceAccounts/`;
   const sm=`https://secretmanager.googleapis.com/v1/projects/${PROJECT}/secrets/`;
   const ps=`https://pubsub.googleapis.com/v1/projects/${PROJECT}/`;
-  const safe=async(fn)=>{try{return await fn();}catch(error){return `error:${error.status||'network'}`;}};
+  const safe=async(fn)=>{try{return await fn();}catch(error){return `error:${error.status||'network'}${error.reason?' '+error.reason:''}`;}};
   const product=await safe(async()=>{
     const r=await call('catalog read',play,`https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${PACKAGE}/subscriptions/${PRODUCT}`,{allow:[404]});
     if(r.status===404)return 'absent';
@@ -70,7 +89,7 @@ async function inspect(cloud,play) {
     return {regionVersion:r.regionVersion?.version||null,canada:ca?`${ca.currencyCode} ${ca.units||0}.${String(Math.round((ca.nanos||0)/1e7)).padStart(2,'0')}`:null};
   });
   return {
-    cloudPermissions:Object.fromEntries(wanted.map(p=>[p,granted.includes(p)])),
+    cloudPermissions:granted?Object.fromEntries(wanted.map(p=>[p,granted.includes(p)])):`unavailable:${permissionError}`,
     runtimeServiceAccount:await safe(()=>exists('runtime account',cloud,sa+RUNTIME_SA)),
     pushServiceAccount:await safe(()=>exists('push account',cloud,sa+PUSH_SA)),
     secrets:Object.fromEntries(await Promise.all(Object.values(SECRETS).map(async n=>[n,await safe(()=>exists('secret',cloud,sm+n))]))),
@@ -85,7 +104,7 @@ async function ensureServiceAccount(cloud,id,displayName) {
   if(!await exists('service account',cloud,`https://iam.googleapis.com/v1/projects/${PROJECT}/serviceAccounts/${email}`))
     await call('service account create',cloud,`https://iam.googleapis.com/v1/projects/${PROJECT}/serviceAccounts`,
       {method:'POST',body:{accountId:id,serviceAccount:{displayName}}});
-  return (await call('service account read',cloud,`https://iam.googleapis.com/v1/projects/${PROJECT}/serviceAccounts/${email}`)).body;
+  return (await settle(()=>call('service account read',cloud,`https://iam.googleapis.com/v1/projects/${PROJECT}/serviceAccounts/${email}`))).body;
 }
 async function ensureSecret(cloud,name,produce) {
   const url=`https://secretmanager.googleapis.com/v1/projects/${PROJECT}/secrets/${name}`;
@@ -99,8 +118,10 @@ async function ensureSecret(cloud,name,produce) {
   await call('secret version',cloud,url+':addVersion',{method:'POST',body:{payload:{data:b64(await produce())}}});
   return 'created';
 }
-async function addBinding(step,cloud,resource,role,member) {
-  const policy=(await call(step+' read',cloud,resource+':getIamPolicy',{method:'POST',body:{}})).body;
+// Pub/Sub reads IAM policy with GET; IAM service accounts use POST.
+async function addBinding(step,cloud,resource,role,member,{readMethod='POST'}={}) {
+  const policy=(await settle(()=>call(step+' read',cloud,resource+':getIamPolicy',
+    readMethod==='GET'?{}:{method:'POST',body:{}}))).body;
   const bindings=policy.bindings||[];
   let binding=bindings.find(b=>b.role===role&&!b.condition);
   if(binding?.members?.includes(member))return 'existing';
@@ -109,34 +130,60 @@ async function addBinding(step,cloud,resource,role,member) {
   return 'added';
 }
 
+// Enable a required Google API through Service Usage and wait for the
+// long-running operation. Idempotent: an enabled service returns done.
+async function enableService(cloud,service) {
+  const op=(await call('enable '+service,cloud,`https://serviceusage.googleapis.com/v1/projects/${PROJECT}/services/${service}:enable`,
+    {method:'POST',body:{}})).body;
+  for(let i=0;i<30&&op.name&&!op.done;i++){
+    await new Promise(r=>setTimeout(r,4000));
+    Object.assign(op,(await call('enable wait',cloud,`https://serviceusage.googleapis.com/v1/${op.name}`)).body);
+  }
+  if(op.error||(op.name&&!op.done))throw failure('enable '+service);
+  return 'enabled';
+}
+
+// Each step reports its own sanitized outcome; dependent steps are skipped
+// rather than attempted after a failed prerequisite. Exit is non-zero if any
+// step failed, so a partial setup is never reported as complete.
 async function provision(cloud) {
-  const project=(await call('project',cloud,`https://cloudresourcemanager.googleapis.com/v1/projects/${PROJECT}`)).body;
-  await ensureServiceAccount(cloud,RUNTIME_SA_ID,'Pack One Play billing runtime');
-  const push=await ensureServiceAccount(cloud,PUSH_SA_ID,'Pack One Play RTDN push identity');
-  const result={};
-  result.serviceAccountKey=await ensureSecret(cloud,SECRETS.serviceAccount,async()=>{
-    const key=(await call('runtime key',cloud,`https://iam.googleapis.com/v1/projects/${PROJECT}/serviceAccounts/${RUNTIME_SA}/keys`,
-      {method:'POST',body:{privateKeyType:'TYPE_GOOGLE_CREDENTIALS_FILE',keyAlgorithm:'KEY_ALG_RSA_2048'}})).body;
+  const result={},failed=[];
+  const step=async(name,fn,needs=[])=>{
+    if(needs.some(n=>failed.includes(n))){result[name]='skipped';failed.push(name);return;}
+    try{result[name]=await fn();}
+    catch(error){result[name]=`error:${error.status||'network'}${error.reason?' '+error.reason:''}`;failed.push(name);}
+  };
+  let push=null;
+  await step('pubsubApi',()=>enableService(cloud,'pubsub.googleapis.com'));
+  await step('runtimeAccount',async()=>{await ensureServiceAccount(cloud,RUNTIME_SA_ID,'Pack One Play billing runtime');return 'ready';});
+  await step('pushAccount',async()=>{push=await ensureServiceAccount(cloud,PUSH_SA_ID,'Pack One Play RTDN push identity');return 'ready';});
+  await step('serviceAccountKey',()=>ensureSecret(cloud,SECRETS.serviceAccount,async()=>{
+    const key=(await settle(()=>call('runtime key',cloud,`https://iam.googleapis.com/v1/projects/${PROJECT}/serviceAccounts/${RUNTIME_SA}/keys`,
+      {method:'POST',body:{privateKeyType:'TYPE_GOOGLE_CREDENTIALS_FILE',keyAlgorithm:'KEY_ALG_RSA_2048'}}))).body;
     return Buffer.from(key.privateKeyData,'base64').toString('utf8');
-  });
-  result.tokenKeys=await ensureSecret(cloud,SECRETS.tokenKeys,async()=>JSON.stringify({k1:randomBytes(32).toString('base64url')}));
+  }),['runtimeAccount']);
+  await step('tokenKeys',()=>ensureSecret(cloud,SECRETS.tokenKeys,async()=>JSON.stringify({k1:randomBytes(32).toString('base64url')})));
   const ps=`https://pubsub.googleapis.com/v1/projects/${PROJECT}/`;
-  if(!await exists('topic',cloud,ps+'topics/'+TOPIC))await call('topic create',cloud,ps+'topics/'+TOPIC,{method:'PUT',body:{labels:{app:'pack-one'}}});
-  result.playPublisher=await addBinding('topic policy',cloud,ps+'topics/'+TOPIC,'roles/pubsub.publisher',PLAY_PUBLISHER);
+  await step('topic',async()=>{
+    if(await exists('topic',cloud,ps+'topics/'+TOPIC))return 'existing';
+    await call('topic create',cloud,ps+'topics/'+TOPIC,{method:'PUT',body:{labels:{app:'pack-one'}}});return 'created';
+  },['pubsubApi']);
+  await step('playPublisher',()=>addBinding('topic policy',cloud,ps+'topics/'+TOPIC,'roles/pubsub.publisher',PLAY_PUBLISHER,{readMethod:'GET'}),['topic']);
   // Pub/Sub's service agent signs the push OIDC token as the push identity.
-  result.pushTokenCreator=await addBinding('push identity policy',cloud,
+  await step('pushTokenCreator',()=>addBinding('push identity policy',cloud,
     `https://iam.googleapis.com/v1/projects/${PROJECT}/serviceAccounts/${PUSH_SA}`,'roles/iam.serviceAccountTokenCreator',
-    `serviceAccount:service-${project.projectNumber}@gcp-sa-pubsub.iam.gserviceaccount.com`);
-  if(!await exists('subscription',cloud,ps+'subscriptions/'+SUBSCRIPTION)) {
+    `serviceAccount:service-${PROJECT_NUMBER}@gcp-sa-pubsub.iam.gserviceaccount.com`),['pubsubApi','pushAccount']);
+  await step('subscription',async()=>{
+    if(await exists('subscription',cloud,ps+'subscriptions/'+SUBSCRIPTION))return 'existing';
     await call('subscription create',cloud,ps+'subscriptions/'+SUBSCRIPTION,{method:'PUT',body:{
       topic:`projects/${PROJECT}/topics/${TOPIC}`,ackDeadlineSeconds:60,messageRetentionDuration:'604800s',
       pushConfig:{pushEndpoint:ENDPOINT,oidcToken:{serviceAccountEmail:PUSH_SA,audience:ENDPOINT}},
       retryPolicy:{minimumBackoff:'10s',maximumBackoff:'600s'},labels:{app:'pack-one'}}});
-    result.subscription='created';
-  } else result.subscription='existing';
+    return 'created';
+  },['topic','pushTokenCreator']);
   result.rtdnTopic=`projects/${PROJECT}/topics/${TOPIC}`;
-  result.pushIdentity={email:PUSH_SA,subjectPresent:/^[0-9]{10,40}$/.test(push.uniqueId||'')};
-  return result;
+  result.pushIdentity={email:PUSH_SA,subjectPresent:/^[0-9]{10,40}$/.test(push?.uniqueId||'')};
+  return {result,failed};
 }
 
 const sameMoney=(a,b)=>a&&b&&a.currencyCode===b.currencyCode&&String(a.units||'0')===String(b.units||'0')&&Number(a.nanos||0)===Number(b.nanos||0);
@@ -180,6 +227,15 @@ if(import.meta.url===`file://${process.argv[1]}`) {
   const operation=parseSetupRequest(JSON.parse(fs.readFileSync('.github/google-play-billing-setup-request.json','utf8')));
   const cloud=process.env.CLOUD_ACCESS_TOKEN,play=process.env.PLAY_ACCESS_TOKEN;
   if(!cloud||!play)throw Error('Short-lived Google access tokens are required.');
-  const result=operation==='inspect'?await inspect(cloud,play):operation==='provision-runtime'?await provision(cloud):await configureCatalog(play);
-  console.log(JSON.stringify({operation,result},null,2));
+  const output={operation},failed=[];
+  if(operation==='inspect')output.result=await inspect(cloud,play);
+  if(operation==='provision-runtime'||operation==='provision-and-configure-catalog'){
+    const provisioned=await provision(cloud);output.provision=provisioned.result;failed.push(...provisioned.failed);
+  }
+  if(operation==='configure-catalog'||operation==='provision-and-configure-catalog'){
+    try{output.catalog=await configureCatalog(play);}
+    catch(error){output.catalog=`error:${error.status||'network'}${error.reason?' '+error.reason:''} ${error.message}`;failed.push('catalog');}
+  }
+  console.log(JSON.stringify(output,null,2));
+  if(failed.length){console.error('Incomplete Google Play billing setup: '+failed.join(', '));process.exitCode=1;}
 }

@@ -1,5 +1,6 @@
 {
   "operation": "build-play-signed-aab",
   "android_admob": "enabled",
-  "reason": "Owner authorized a new Android 1.0 Production release including merged player-facing wording cleanup (#1891). All four exact-main RC smoke jobs passed in run 46157767318 at 4aa91ef1f0f98ff5f6d604500e6cdae1886bb914. This request changes only release-control files, not certified native/build inputs. Build the protected Play-signed Android 1.0 AAB from reviewed current main, preserve approved live AdMob, privacy, signing and monotonic Play versionCode allocation. Verify and retain exact source, artifact, digest and native audit. Build only in this step; no upload or Production promotion until exact signed AAB evidence and existing release gates are verified. No minimum-version change."
+  "google_play_billing": "enabled",
+  "reason": "Owner authorized the Google Play Elite billing release. Build the protected Play-signed Android 1.0 AAB from reviewed current main with Google Play Billing linked (expo-iap, Billing Library 8 or newer, BILLING permission) for the server-verified monthly Elite subscription, preserving approved live AdMob, privacy, signing and monotonic versionCode allocation. Checkout remains server-controlled and off until a separate backend release. Build only; no upload or Production promotion in this step."
 }

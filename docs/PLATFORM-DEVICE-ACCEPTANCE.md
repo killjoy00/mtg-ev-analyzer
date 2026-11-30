@@ -36,3 +36,7 @@ Use an isolated or designated QA account, signed in to the same existing linked 
 Physical testing validates device transport and user-visible behavior; synthetic tests separately verify spoofing, conflict races, failure repair, deletion and authorization. Never create a real payment solely for analytics QA.
 
 After physical acceptance, record device OS/builds, outcomes and exceptions, seek final approval, deploy only the approved components, and verify newly observed coverage. Historical unknown stays unknown.
+
+## Owner-approved staged release (November 30, 2026)
+
+The owner approved the staged backend/gateway-first route, conditional on validation, followed by internal mobile QA rather than public distribution. Do not enable sponsorship campaigns or change Google Play checkout mode. Exact previous candidate 6dc15e3 passed all 15 applicable workflows, including all seven Neon test domains; the standard distributed workflow skipped its capacity job. The explicit owner-only one-time 25-player request on this PR now opts into the existing guarded rehearsal. It must still pass normal source checks and exclusive-preview ownership, budget, safety and cleanup checks. No change to thresholds, runner secrets or production deployment permission. The previous main billing verification configuration is retained; latest main 54c7695 is the second merge parent. Actual store declaration/purpose assessment and approved disclosure remain separate release gates. Do not mark device acceptance or a public app release complete from CI alone.

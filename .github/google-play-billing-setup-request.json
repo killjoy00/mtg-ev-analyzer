@@ -1,4 +1,4 @@
 {
-  "operation": "inspect",
-  "reason": "Owner authorized Google Play Elite billing completion. Read-only inspection of the existing Pack One Play CI identity's Cloud permissions, billing runtime identities, Secret Manager entries, Pub/Sub resources, the monthly Elite catalog entry and the converted Canadian price for a $7.00 US base price. No changes."
+  "operation": "provision-runtime",
+  "reason": "Finish Google Play billing provisioning: the runtime account and key now exist; the topic publisher grant for google-play-developer-notifications failed because Pub/Sub reads topic IAM policy with GET. Retry with the corrected method; all other resources are reused."
 }

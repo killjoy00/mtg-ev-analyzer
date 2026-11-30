@@ -1,6 +1,12 @@
 name: Google Play scheduler release
 
 on:
+  # A reviewed request file on main is the authenticated trigger path; the
+  # manual dispatch remains for operators.
+  push:
+    branches: [main]
+    paths:
+      - '.github/google-play-scheduler-request.json'
   workflow_dispatch:
     inputs:
       action:
@@ -27,14 +33,33 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      ACTION: ${{ inputs.action }}
-      RELEASE_COMMIT: ${{ inputs.commit }}
       NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Resolve manual scheduler inputs
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          INPUT_ACTION: ${{ inputs.action }}
+          INPUT_COMMIT: ${{ inputs.commit }}
+        shell: bash
+        run: printf 'ACTION=%s\nRELEASE_COMMIT=%s\n' "$INPUT_ACTION" "$INPUT_COMMIT" >> "$GITHUB_ENV"
+      - name: Resolve reviewed scheduler request
+        if: github.event_name == 'push'
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const r=JSON.parse(fs.readFileSync('.github/google-play-scheduler-request.json','utf8'));
+          if(Object.keys(r).some(k=>!['action','commit','reason'].includes(k))||!['enable','disable'].includes(r.action)
+            ||typeof r.reason!=='string'||!r.reason.trim()||(r.action==='enable'&&!/^[a-f0-9]{40}$/.test(r.commit||'')))
+            throw Error('Invalid Google Play scheduler request.');
+          fs.appendFileSync(process.env.GITHUB_ENV,`ACTION=${r.action}\nRELEASE_COMMIT=${r.commit||''}\n`);
+          console.log('Reviewed billing scheduler request:',r.action);
+          NODE
       - name: Require reviewed deployed main ancestor when enabling
         if: env.ACTION == 'enable'
         shell: bash

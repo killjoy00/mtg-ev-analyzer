@@ -1,4 +1,5 @@
 {
   "operation": "deploy-secure-auth",
-  "reason": "Owner authorized production completion of #1890 after CI. Repair the confirmed Patreon reconciliation outage using the already-enabled ten-minute Neon account-deletion maintenance invocation; no new trigger, route, credentials, native build, membership policy or grant expiration changes. Run the existing protected development-first secure-auth release with exact revision and production smoke readback; preserve unrelated production settings and scheduler inventory. Verify watchdog logs and authoritative reconciliation against fresh production records."
+  "reason": "Owner authorized the Google Play Elite billing rollout. Redeploy the reviewed backend at exact main with Google Play in verify mode: server verification, authenticated RTDN intake and maintenance enabled from the dedicated Secret Manager runtime; checkout remains off and historical out-of-app recovery remains off. No schema, native build, scheduler or unrelated setting changes; verify exact revision and production smoke readback.",
+  "google_play": "verify"
 }
