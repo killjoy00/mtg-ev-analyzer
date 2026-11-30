@@ -74,3 +74,33 @@ EXCEPTION WHEN OTHERS THEN
   RETURN 'unknown';
 END;
 $$;
+
+-- statement
+-- The existing merge_pack1_player copies a guest result to its target and
+-- deletes the source before moving the run. Its older result INSERT does not
+-- include attribution columns. Copy the authoritative, already-recorded stamp
+-- to the matching target result in the same identity-move transaction.
+-- This works with the existing creator merge guard and does not change scoring,
+-- deduplication, or the merge routine's concurrency/locking contract.
+CREATE OR REPLACE FUNCTION pack1_preserve_merged_result_attribution()
+RETURNS trigger LANGUAGE plpgsql AS $platform_merge$
+BEGIN
+  UPDATE game_results
+  SET completion_platform=NEW.completion_platform,
+      completion_native_transport=NEW.completion_native_transport,
+      completion_accepted_at=NEW.completion_accepted_at
+  WHERE player_id=NEW.player_id
+    AND mode='draft_run'
+    AND client_result_id='draft-run:'||NEW.id::text
+    AND completion_accepted_at IS NULL;
+  RETURN NEW;
+END;
+$platform_merge$;
+-- statement
+DROP TRIGGER IF EXISTS draft_run_merged_result_attribution ON draft_run_sessions;
+-- statement
+CREATE TRIGGER draft_run_merged_result_attribution
+AFTER UPDATE OF player_id ON draft_run_sessions
+FOR EACH ROW
+WHEN (OLD.player_id IS DISTINCT FROM NEW.player_id AND NEW.completion_accepted_at IS NOT NULL)
+EXECUTE FUNCTION pack1_preserve_merged_result_attribution();

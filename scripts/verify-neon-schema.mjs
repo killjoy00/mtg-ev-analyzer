@@ -150,6 +150,7 @@ const result=await query(`SELECT
   (SELECT count(*)=8 FROM information_schema.columns WHERE table_schema='public' AND table_name='draft_run_sessions' AND column_name IN ('start_platform','start_native_transport','start_attribution_recorded_at','completion_platform','completion_native_transport','completion_accepted_at','start_sponsor_eligibility','completion_sponsor_eligibility')) platform_attribution_columns,
   to_regclass('draft_run_resume_observations') IS NOT NULL platform_resume_table,
   to_regprocedure('pack1_sponsor_membership_state(uuid,text,text[],boolean)') IS NOT NULL sponsor_membership_function,
+  EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid=to_regclass('public.draft_run_sessions') AND tgname='draft_run_merged_result_attribution' AND NOT tgisinternal AND tgenabled<>'D') merged_result_attribution_guard,
   to_regclass('provider_accounts') IS NOT NULL provider_accounts,
   to_regclass('provider_oauth_states') IS NOT NULL provider_oauth_states,
   to_regclass('provider_webhook_receipts') IS NOT NULL provider_webhook_receipts,

@@ -418,4 +418,31 @@ try {
   const noMobileAuth=await fetch('https://api-preview.packone.pro/growth/v1/mobile/profile/insights?environment=mixed');
   assert.notEqual(noMobileAuth.status,200,'Missing native account token denies private Insights');
   console.log('Real PostgreSQL Insights SQL, filtering and private-API denial contract passed.');
+  // Merge the actual completed fixture guest into a synthetic linked account
+  // using the production merge routine, inside a transaction we roll back.
+  // The copied result must not lose the original immutable completion stamp.
+  const mergeFixture=await pool.connect();
+  const mergeQuery=(text,values=[])=>mergeFixture.query({text,values,types:textTypes});
+  const target=crypto.randomUUID(),auth=crypto.randomUUID();
+  const snapshots=async(owner)=>(await mergeQuery(`SELECT s.id,s.start_platform,s.completion_platform,s.completion_native_transport,
+      s.completion_accepted_at,s.start_sponsor_eligibility,s.completion_sponsor_eligibility,
+      r.completion_platform result_platform,r.completion_native_transport result_native,r.completion_accepted_at result_accepted_at,
+      r.score,r.grade,
+      (SELECT count(*) FROM draft_run_resume_observations o WHERE o.session_id=s.id)::text resumes,
+      (SELECT count(*) FROM analytics_events e WHERE e.player_id=s.player_id AND e.event_props->>'run_id'=s.id::text AND e.event_name='daily_completed')::text completion_events
+      FROM draft_run_sessions s JOIN game_results r ON r.player_id=s.player_id AND r.client_result_id='draft-run:'||s.id::text
+      WHERE s.player_id=$1::uuid AND s.day=$2::date ORDER BY s.id`,[owner,status.day])).rows;
+  try {
+    await mergeQuery('BEGIN');
+    const before=await snapshots(player.playerId);
+    assert.equal(before.length,3);
+    assert.ok(before.some(row=>row.completion_platform==='ios'&&row.completion_accepted_at));
+    await mergeQuery("INSERT INTO players(id,display_name) VALUES($1::uuid,'Merge target fixture')",[target]);
+    await mergeQuery('INSERT INTO neon_auth."user"(id,name,email,"emailVerified") VALUES($1::uuid,$2,$3,true)',[auth,'Merge fixture','merge-'+auth+'@example.invalid']);
+    await mergeQuery('INSERT INTO account_links(auth_user_id,player_id) VALUES($1::uuid,$2::uuid)',[auth,target]);
+    await mergeQuery('SELECT merge_pack1_player($1::uuid,$2::uuid)',[player.playerId,target]);
+    assert.deepEqual(await snapshots(target),before,'Guest-to-account merge retains start/finish, result stamp, eligibility, scores, resume and completion event counts');
+    assert.deepEqual(await snapshots(player.playerId),[],'Source records no longer belong to the guest');
+    console.log('Real PostgreSQL guest-to-account attribution preservation passed.');
+  } finally {await mergeQuery('ROLLBACK');mergeFixture.release();}
 } finally {await pool.end();}
