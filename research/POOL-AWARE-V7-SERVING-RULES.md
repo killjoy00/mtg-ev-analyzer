@@ -88,6 +88,32 @@ The 1.75 exponent applied to displayed support shares (`draft-run.mjs:29-30`, `8
 
 Serving also requires the stored `interesting` flag. The reviewed shadow recomputes it as: at least 4 candidates, leader support at most 0.75, and runner-up at least 0.2 of the leader (`scripts/pool_aware_v7_final_production_shadow.py:30-40`). These are v6-scale cut-offs, like the floor. J's sharper leaders would fail the 0.75 cap more often. Decide whether the gate stays, moves to findability and expected-score terms, or is replaced by the new difficulty bands, using the same part-2 evidence.
 
+### Part-1 results with official tau (serving-rules agent; `research/V7-JOINT-SERVING-OFFICIAL-PART1-RESULTS.md`)
+
+These are development-proxy results on all 31 formats with J2-s1, using tempered probabilities and the official Map B tau. Removal rates are for active run windows in the standard regular formats, applied after the four-card minimum.
+
+| Gate | Total removed | Removed beyond the 12% floor and four-card minimum | Easy / Medium / Hard |
+|---|---|---|---|
+| Existing shape gate | 49.8% | 42.2% | 6 / 54 / 39 |
+| No shape restrictions | 13.1% | 0% | 25 / 50 / 25 |
+| Upper findability cap 85% | 35.1% | 25.4% | 6 / 61 / 34 |
+| Upper findability cap 90% | 29.4% | 18.7% | 8 / 62 / 31 |
+| Upper findability cap 95% | 22.5% | 10.9% | 16 / 56 / 28 |
+
+The Easy, Medium and Hard columns are percentages of surviving decisions.
+
+- **Caps remove most of the Easy band.** An upper cap removes the Easy band rather than a few no-brainers: 82%, 75% and 43% of Easy supply at 85%, 90% and 95%.
+- **Run feasibility.** Requiring at least 50% findability for Easy, the 85% cap makes run arrangements infeasible in 17 of 31 formats. The 90% cap causes shortages in HBG and KTK.
+- **Powered Cube** is much less sensitive to the caps.
+- **Absolute counts come from the 30% development holdout,** not the served inventory. For example, KTK has 830 holdout decisions. Supply must be re-checked on the served corpus.
+
+**Candidates carried to part 2:**
+
+- keep the four-card minimum;
+- remove the leader cap and the runner-up minimum;
+- keep the 12% findability floor;
+- no upper cap as the primary candidate, with a 95% cap as the alternative.
+
 ## Before release: part 2 (read-only, served puzzles)
 
 These run after the recipe is frozen, once the read-only production shadow has scored stored Pack One puzzles with J. They use aggregates only and follow `AGENTS.md` and `docs/PUBLIC-INFORMATION-POLICY.md`.
