@@ -171,7 +171,14 @@ BEGIN
   ON CONFLICT(token_fingerprint) DO UPDATE SET
     reason=excluded.reason,encrypted_token=excluded.encrypted_token,
     enqueue_version=google_play_reconcile_queue.enqueue_version+1,updated_at=clock_timestamp(),
-    next_attempt_at=LEAST(google_play_reconcile_queue.next_attempt_at,excluded.next_attempt_at)
+    -- A new verified signal reopens dead-lettered work as a fresh episode.
+    -- Otherwise a renewal or refund after a long provider outage is accepted
+    -- (and acknowledged to Pub/Sub) but never processed.
+    attempts=CASE WHEN google_play_reconcile_queue.dead_lettered_at IS NULL THEN google_play_reconcile_queue.attempts ELSE 0 END,
+    created_at=CASE WHEN google_play_reconcile_queue.dead_lettered_at IS NULL THEN google_play_reconcile_queue.created_at ELSE clock_timestamp() END,
+    dead_lettered_at=NULL,
+    next_attempt_at=CASE WHEN google_play_reconcile_queue.dead_lettered_at IS NULL
+      THEN LEAST(google_play_reconcile_queue.next_attempt_at,excluded.next_attempt_at) ELSE excluded.next_attempt_at END
   WHERE google_play_reconcile_queue.auth_user_id=excluded.auth_user_id
     AND google_play_reconcile_queue.account_binding=excluded.account_binding;
   GET DIAGNOSTICS affected=ROW_COUNT;
@@ -570,11 +577,12 @@ BEGIN
     RETURN 'completed';
   END IF;
   -- A recovered purchase with no direct identifier must not loop forever.
-  -- Ordinary production acknowledgements get a larger retry budget, still
-  -- well before the provider's three-day deadline. Never synthesize proof
-  -- of acknowledgement; keep unresolved rows visible for operator review.
+  -- Ordinary acknowledgements keep retrying (backing off to 15 minutes) for
+  -- most of Google's three-day window, which starts when the purchase is
+  -- granted (startTime), not when a pending row was first seen. Never
+  -- synthesize proof of acknowledgement; keep unresolved rows visible.
   IF (existing.recovery_binding_pending AND existing.ack_attempts>=20)
-    OR existing.ack_attempts>=180 THEN
+    OR COALESCE(existing.starts_at,existing.created_at)<finished_at-interval '60 hours' THEN
     UPDATE google_play_subscription_entitlements SET ack_lease_id=NULL,ack_lease_until=NULL,
       ack_review_at=finished_at,ack_last_result=CASE WHEN p_result='acknowledged' THEN 'retry_required' ELSE p_result END
       WHERE token_fingerprint=p_token_fingerprint;
@@ -583,7 +591,7 @@ BEGIN
   -- Short retry delays; scheduler and age alerts remain mandatory.
   UPDATE google_play_subscription_entitlements SET ack_lease_id=NULL,ack_lease_until=NULL,
     ack_last_result=CASE WHEN p_result='acknowledged' THEN 'retry_required' ELSE p_result END,
-    ack_next_attempt_at=finished_at+make_interval(secs=>LEAST(60,5*(2^LEAST(GREATEST(existing.ack_attempts-1,0),4)))::double precision)
+    ack_next_attempt_at=finished_at+make_interval(secs=>LEAST(900,5*(2^LEAST(GREATEST(existing.ack_attempts-1,0),8)))::double precision)
     WHERE token_fingerprint=p_token_fingerprint;
   RETURN 'rescheduled';
 END

@@ -239,7 +239,7 @@ test('only two authoritative not-found responses for a previously owned token ca
     const queryCalls=[];let reads=0;
     const query=async(sql,params)=>{
       if(sql.includes('SELECT ref FROM'))return {rows:[{ref:binding}]};
-      if(sql.includes('SELECT apply_version'))return {rows:[{version:'7',status:'active'}]};
+      if(sql.includes('SELECT apply_version'))return {rows:[{version:'7',status:'active',expires_at:'2026-01-01T00:00:00.000Z'}]};
       queryCalls.push(sql);
       assert.match(sql,/pack1_deny_google_play_subscription_state/);
       assert.deepEqual(params.slice(0,6),[authUserId,binding,fingerprint,'expired','PLAY_TOKEN_UNQUERYABLE','7']);
@@ -256,4 +256,18 @@ test('only two authoritative not-found responses for a previously owned token ca
       assert.fail('Never deny or queue an unknown token');
     }}),{code:'PLAY_HTTP',providerStatus:code});
   }
+});
+
+test('a not-found response for a token with paid time remaining is retried, never revoked',async()=>{
+  let queued=0;
+  const query=async(sql,params)=>{
+    if(sql.includes('SELECT ref FROM'))return {rows:[{ref:binding}]};
+    if(sql.includes('SELECT apply_version'))return {rows:[{version:'7',status:'active',expires_at:new Date(Date.now()+86400000).toISOString()}]};
+    if(sql.includes('pack1_queue_google_play_reconciliation')){queued++;assert.equal(params[4],'provider_retry');return {rows:[{queued:true}]};}
+    assert.fail('Never deny a token with paid time remaining on a not-found read');
+  };
+  const client={getSubscription:async()=>{throw Object.assign(Error('redacted'),{code:'PLAY_HTTP',providerStatus:410,retryable:false});}};
+  assert.deepEqual(await observeAndApplyGooglePlaySubscription({...args,query,client}),
+    {applied:false,outcome:'reconcile_required',retryable:true,queued:true});
+  assert.equal(queued,1);
 });

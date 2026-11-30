@@ -106,14 +106,19 @@ export async function observeAndApplyGooglePlaySubscription({
     throw failure('PLAY_LINKED_CHAIN_LIMIT');
   const visited=[...visitedFingerprints,fingerprint];
   let verifiedOwner=false,lastLinkedToken=null,attemptedPredecessor=false;
-  const read=async known=>{
+  const read=async previous=>{
+    const known=Boolean(previous);
     let response;
     try{response=await client.getSubscription(purchaseToken);}
     catch(error){
       // Only a server-read of an already persisted owned token may prove
       // it is unavailable. Two matching 404/410 observations are required
       // by the deny-only path below. Never infer a grant or ownership here.
+      // A token Google stops serving while it still has paid time locally is
+      // an anomaly, not proof of revocation: retry and alert instead.
+      const lapsed=known&&previous.expires_at!=null&&Date.parse(previous.expires_at)<=Date.now();
       if(known&&error?.code==='PLAY_HTTP'&&[404,410].includes(error.providerStatus)){
+        if(!lapsed)throw Object.assign(error,{retryable:true});
         return {denyOnly:true,denialReason:'PLAY_TOKEN_UNQUERYABLE',state:'expired',
           environment:'Production',accountBinding:expectedAccountBinding,
           tokenFingerprint:fingerprint,observedAt:new Date().toISOString()};
@@ -164,10 +169,10 @@ export async function observeAndApplyGooglePlaySubscription({
     if(previous)verifiedOwner=true;
     let state,confirmed;
     try {
-      state=await read(Boolean(previous));
+      state=await read(previous);
       confirmed=accessChanged(previous,state);
       if(confirmed){
-        const again=await read(Boolean(previous));
+        const again=await read(previous);
         if(!sameAccessObservation(state,again))continue;
         state=again;
       }

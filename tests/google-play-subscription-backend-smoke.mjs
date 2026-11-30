@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {googlePlayTokenFingerprint} from '../worker/google-play-subscriptions.mjs';
+import {queueDueGooglePlaySubscriptions} from '../worker/google-play-discovery.mjs';
 import {encryptGooglePlayToken,observeAndApplyGooglePlaySubscription,issueGooglePlayAccountRef} from '../worker/google-play-persistence.mjs';
 import {GOOGLE_PLAY_ELITE_PRODUCT_ID,GOOGLE_PLAY_ELITE_BASE_PLAN_ID} from '../worker/google-play-subscription-policy.mjs';
 
@@ -202,12 +203,32 @@ try {
   assert.equal(await finish(deadToken,deadLease,deadClaim.enqueue_version,'internal_failure'),'dead_lettered');
   assert.equal((await claim(randomUUID())).length,0);
   assert.equal(await active(account,'google-play',deadToken),2); // retry exhaustion alone does not revoke
+  // A new verified signal (RTDN, voided order, due refresh) reopens dead work
+  // as a fresh episode; it must never be accepted and then left unprocessed.
+  assert.ok([true,'t'].includes(await queue(account,deadToken)));
+  const reopened=(await claim(randomUUID()))[0];
+  assert.equal(reopened?.token_fingerprint,fingerprint(deadToken));
+  assert.equal(Number((await query('SELECT attempts::int n FROM google_play_reconcile_queue WHERE token_fingerprint=$1',[fingerprint(deadToken)])).rows[0].n),1);
+  await query("UPDATE google_play_reconcile_queue SET lease_id=NULL,lease_until=NULL,dead_lettered_at=now()-interval '7 hours' WHERE token_fingerprint=$1",[fingerprint(deadToken)]);
+  await query("UPDATE google_play_subscription_entitlements SET updated_at=now()-interval '7 hours' WHERE token_fingerprint=$1",[fingerprint(deadToken)]);
+  assert.ok((await queueDueGooglePlaySubscriptions({query,limit:500})).queued>=1); // stale dead work is retried periodically
+  assert.equal((await query('SELECT dead_lettered_at FROM google_play_reconcile_queue WHERE token_fingerprint=$1',[fingerprint(deadToken)])).rows[0].dead_lettered_at,null);
   assert.equal(await apply(account,deadToken),'applied');
-  assert.equal(await queueVersion(deadToken),undefined); // successful fresh apply clears inert review row
-  const missing=await observeAndApplyGooglePlaySubscription({
-    query,authUserId:account,purchaseToken:deadToken,tokenEncryption,
-    client:{getSubscription:async()=>{throw Object.assign(Error('redacted'),{code:'PLAY_HTTP',providerStatus:410,retryable:false});}},
-  });
+  // Reopened work is live, so it is drained by one normal reconciliation pass.
+  const drainLease=randomUUID(),drainClaim=(await claim(drainLease)).find(r=>r.token_fingerprint===fingerprint(deadToken));
+  assert.ok(drainClaim);
+  assert.equal(await finish(deadToken,drainLease,drainClaim.enqueue_version,'complete'),'completed');
+  assert.equal(await queueVersion(deadToken),undefined);
+  const unqueryable={getSubscription:async()=>{throw Object.assign(Error('redacted'),{code:'PLAY_HTTP',providerStatus:410,retryable:false});}};
+  // Google no longer serving a token that still has paid time is an anomaly:
+  // retry and alert, never permanently revoke a paying subscriber.
+  const early=await observeAndApplyGooglePlaySubscription({query,authUserId:account,purchaseToken:deadToken,tokenEncryption,client:unqueryable});
+  assert.equal(early.outcome,'reconcile_required');
+  assert.equal(await active(account,'google-play',deadToken),2);
+  await query('DELETE FROM google_play_reconcile_queue WHERE token_fingerprint=$1',[fingerprint(deadToken)]);
+  await query("UPDATE google_play_subscription_entitlements SET expires_at=now()-interval '1 hour' WHERE token_fingerprint=$1",[fingerprint(deadToken)]);
+  await query("UPDATE entitlement_grants SET expires_at=now()+interval '1 hour' WHERE provider='google-play' AND provider_reference=$1",[fingerprint(deadToken)]);
+  const missing=await observeAndApplyGooglePlaySubscription({query,authUserId:account,purchaseToken:deadToken,tokenEncryption,client:unqueryable});
   assert.equal(missing.denialReason,'PLAY_TOKEN_UNQUERYABLE');
   assert.equal(await active(account,'google-play',deadToken),0);
   assert.equal(await apply(account,deadToken),'terminal');
@@ -282,6 +303,19 @@ try {
   const failedRecoveryLease=randomUUID();
   assert.equal((await ackClaim(failedRecoveryLease,recoveredToken)).length,1);
   assert.equal(await ackFinish(failedRecoveryLease,recoveredToken,'internal_failure'),'dead_lettered');
+  // Ordinary acknowledgements keep retrying through a long outage, and only
+  // stop near Google's three-day window measured from the grant time.
+  const slowAck=randomUUID();
+  assert.equal(await apply(account,slowAck,{ack:false}),'applied');
+  await query("UPDATE google_play_subscription_entitlements SET ack_attempts=500,ack_next_attempt_at=now()-interval '1 second' WHERE token_fingerprint=$1",[fingerprint(slowAck)]);
+  const slowLease=randomUUID();
+  assert.equal((await ackClaim(slowLease,slowAck)).length,1);
+  assert.equal(await ackFinish(slowLease,slowAck,'provider_failure'),'rescheduled');
+  assert.ok(Number((await query("SELECT extract(epoch from ack_next_attempt_at-now())::int s FROM google_play_subscription_entitlements WHERE token_fingerprint=$1",[fingerprint(slowAck)])).rows[0].s)<=900);
+  await query("UPDATE google_play_subscription_entitlements SET starts_at=now()-interval '61 hours',ack_next_attempt_at=now()-interval '1 second' WHERE token_fingerprint=$1",[fingerprint(slowAck)]);
+  const lateLease=randomUUID();
+  assert.equal((await ackClaim(lateLease,slowAck)).length,1);
+  assert.equal(await ackFinish(lateLease,slowAck,'provider_failure'),'dead_lettered');
   assert.equal((await ackClaim(randomUUID(),recoveredToken)).length,0);
   assert.equal(await recoveryApply(account,recoveredToken,refundToken),'applied');
   assert.equal(await apply(account,recoveredToken,{ack:true}),'applied');
