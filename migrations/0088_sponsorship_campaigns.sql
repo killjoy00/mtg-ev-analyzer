@@ -41,6 +41,25 @@ CREATE TABLE IF NOT EXISTS public.pack1_sponsorship_campaigns (
     WHERE (state='scheduled' AND 'daily_result:latest'=ANY(inventory))
 );
 -- statement
+-- Serialize the low-volume campaign write path before any row/index change.
+-- Concurrent exclusion checks can otherwise wait on each other's uncommitted
+-- index entries and deadlock. Keep the seven constraints as the final arbiter.
+-- A statement trigger also covers direct SQL, not just the Owner API; the
+-- transaction-scoped lock is released on commit or rollback.
+CREATE OR REPLACE FUNCTION public.pack1_lock_sponsorship_campaign_write()
+RETURNS trigger LANGUAGE plpgsql VOLATILE SET search_path=pg_catalog AS $pack1$
+BEGIN
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('pack1.sponsorship.campaign.write.v1',0));
+  RETURN NULL;
+END;
+$pack1$;
+-- statement
+DROP TRIGGER IF EXISTS pack1_sponsorship_campaign_write_lock ON public.pack1_sponsorship_campaigns;
+-- statement
+CREATE TRIGGER pack1_sponsorship_campaign_write_lock
+BEFORE INSERT OR UPDATE OR DELETE ON public.pack1_sponsorship_campaigns
+FOR EACH STATEMENT EXECUTE FUNCTION public.pack1_lock_sponsorship_campaign_write();
+-- statement
 CREATE INDEX IF NOT EXISTS pack1_sponsorship_campaigns_updated_idx
   ON public.pack1_sponsorship_campaigns(updated_at DESC,id);
 -- statement
