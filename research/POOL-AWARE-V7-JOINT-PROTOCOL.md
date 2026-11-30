@@ -183,3 +183,19 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
   - **Selection rule** (unchanged): the lowest pooled tempered Strict-plus-Legacy strong log loss. A replacement for J2-s1 must also not be worse in Cube.
   - **If the recipe changes,** Map B tau is refitted and the metrics module is re-checked before the freeze.
   - **Run in parallel by other agents, on their own branches:** the cold-start study (`--training-limit`) and the learned-synergy challenger.
+- **2026-11-30, round 4 (all 31 formats).** Runs: 46341678103 (30 formats; MOM's runner ran out of memory) and 46361079326 (MOM rerun with lower peak memory; its aggregate joins both). Pooled artifact sha256:4c8264c6...cb68.
+  - **Pooled tempered strong log loss, change versus J2-s1** (Strict+Legacy decision-weighted / Strict / Legacy / Cube):
+    - picks-b10: -0.000005 / -0.00009 / +0.00022 / +0.00232.
+    - pool-t10: +0.000001 / -0.00000 / +0.00000 / +0.00002.
+    - pool-t100: +0.000024 / +0.00003 / +0.00002 / +0.00020.
+    - pool-t1000: +0.000092 / +0.00010 / +0.00007 / +0.00023.
+    - picks-b3: +0.000153 / +0.00006 / +0.00040 / +0.00348.
+    - printed: +0.000169 / +0.00035 / -0.00033 / -0.00179.
+    - printed-pool-t100: +0.000177 / +0.00036 / -0.00032 / -0.00155.
+  - **Decision under the rule.** picks-b10 has the lowest Strict+Legacy log loss, by 5e-6, but is worse in Cube by 0.0023, so it cannot replace J2-s1. Every other arm is worse on Strict+Legacy. **J2-s1 remains the recipe.**
+  - **Interpretation.**
+    - Cross-format pooling has no effect at full data. Its value for new sets is the cold-start study's question.
+    - Per-pick stages overfit Cube.
+    - Printed colours trade Strict against Legacy and Cube, and lose overall.
+    - Refinements of this kind now move the result by about 1e-4, against J2-s1's gains over v6: -0.177 Strict, -0.182 Legacy, -0.314 Cube.
+  - **Protocol gap closed.** Pass-2 pooling is implemented and was measured to make no difference.
