@@ -1,5 +1,11 @@
 # Pack One monetization
 
+## November 29, 2026: approved direct sponsorship design (not deployed)
+
+The owner approved three first-party direct sponsorship surfaces: the existing Daily-home banner, compact format-specific attribution within the corresponding Daily home row, and a Daily results sponsor card after the action choices and before "Your 8 picks". Format attribution must explicitly name the format, for example "Powered Cube sponsored by [Sponsor]". See the [direct sponsorship placement contract](docs/SPONSORSHIP-PLACEMENTS.md) for responsive design, eligibility, placement, inventory arbitration and acceptance requirements.
+
+This design extends the internal monetization plan without changing the currently released placements or granting approval for production activation. Historical/current Google and affiliate descriptions below continue to apply to those providers; the direct sponsorship design does not extend their permitted placements. Retain AdMob and existing permitted fallbacks, prioritize a direct sponsor within the same inventory, and preserve all ad-free commitments. The owner approved compact format attribution coexisting with the separate general home banner, including AdMob, a permitted affiliate fallback or another direct sponsor; retain one sponsor per format row and at most one general banner. Privacy, membership terms, applicable rights and platform compliance remain release gates.
+
 ## November 18, 2026: ATT-denied iOS banner correction (code review only)
 
 The owner reports that iOS 1.3 build **101036** was approved in the App Store

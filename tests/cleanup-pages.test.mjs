@@ -16,8 +16,8 @@ test('Practice copy and Learn guide cleanup are present',async()=>{
   assert.match(practiceHtml,/Play as many regular Draft Runs as you want with a free account\. Elite adds custom set practice and unlimited Powered Cube runs\./);
   assert.match(learn,/When to take the card that fits your deck/);
   assert.match(learn,/\/learn\/card-strength-vs-fit\//);
-  assert.match(guide,/How much weaker is the card you're taking\?/);
-  assert.match(guide,/Would you still make the same pick\?/);
+  assert.match(guide,/Would you take Countersculpt or Fatehold Chronologist with those four cards\?/);
+  assert.match(guide,/If you already had three copies of Echoes, would you still take another over Plan\?/);
 });
 
 test('Elite acquisition routes through the Pack One Patreon landing page',async()=>{
