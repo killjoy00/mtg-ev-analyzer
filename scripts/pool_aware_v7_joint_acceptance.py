@@ -158,6 +158,12 @@ def read_joint(folder,c,sid,evidence,dry_run,records):
         counts=(r['rows']['validation_strong'],r['rows']['validation_ordinary'])
     require(r['set']==sid and r['evidence_class']==evidence and counts==tuple(map(len,records))
             and all(declared.get(k)==v for k,v in c['recipe'].items()),'recipe or output identity mismatch')
+    producer_tie_rule=r.get('top1_tie_rule','any-tied-leader' if dry_run else 'fractional')
+    require(producer_tie_rule in ('any-tied-leader','fractional'),'unknown producer top1 convention')
+    if not dry_run:
+        with np.load(file,allow_pickle=False) as z:
+            require('phase' in z.files and int(np.count_nonzero(z['phase']==3))==r['rows']['production_shadow'],
+                    'final production-shadow count mismatch')
     audit=defaultdict(int)
     q=export_arrays(file,records,dry_run,audit)
     loss_file=folder/'draft-losses.npz'
@@ -190,11 +196,11 @@ def read_joint(folder,c,sid,evidence,dry_run,records):
         # Both are separately audited. The reviewed lexical rule is used
         # unchanged for acceptance, not the producer-specific tie convention.
         hits=math.fsum(int(ps[id(x)][x.chosen]==max(ps[id(x)])) /
-                       (1 if dry_run else sum(v==max(ps[id(x)]) for v in ps[id(x)]))
+                       (1 if producer_tie_rule=='any-tied-leader' else sum(v==max(ps[id(x)]) for v in ps[id(x)]))
                        for x,_,_ in records[0])/len(records[0])
         require(abs(hits-official_top1[name])<1e-10,'official top1 parity '+name)
     return q,p,dict(audit),{'report':sha256(report),'probabilities':sha256(file),'draft_losses':sha256(loss_file),
-                            'official_loss':official,'official_top1':official_top1,'producer_tie_rule':'any-tied-leader' if dry_run else 'fractional',
+                            'official_loss':official,'official_top1':official_top1,'producer_tie_rule':producer_tie_rule,
                             'tables_sha256':r['tables_sha256']}
 
 
@@ -259,6 +265,9 @@ def traditional_capture(sid, evidence, c, records, j_rows, archive_report, dry_r
         return {'status':archive_report.get('status','unavailable'),'archive':archive_report}
     require(not dry_run or archive_report.get('phase')=='development','dry-run refuses Traditional validation')
     rec=canonical(records); elite=rec[0]
+    require(tuple(map(len,rec))==(archive_report['elite_decisions'],archive_report['ordinary_decisions'])
+            and tuple(len({r.source for r,_,_ in rs}) for rs in rec)==(archive_report['elite_drafts'],archive_report['ordinary_drafts']),
+            'Traditional prepared cohort parity')
     p={id(r):weights(r,skill.ZERO) for rs in rec for r,_,_ in rs}
     q=remap_predictions(rec,{'traditional-J':j_rows})['traditional-J']
     scope=temp_scope(sid,evidence); q={k:metrics.temper(v,c['temperature_exponents']['J'][scope]) for k,v in q.items()}
@@ -408,7 +417,9 @@ def capture_format(*,sid,evidence,config_path,joint_folder,records,outcomes,meta
     cold={'status':'unavailable','reason':'shared-terms-only LOFO predictions not supplied'}
     if lofo:
         require(lofo['excluded_set']==sid and lofo['shared_terms_and_priors_only'] is True
-                and lofo['phase']==('development' if dry_run else 'validation'),'LOFO fit provenance')
+                and lofo['phase']==('development' if dry_run else 'validation')
+                and len(lofo['training_sha256'])==64 and all(ch in '0123456789abcdef' for ch in lofo['training_sha256']),
+                'LOFO fit provenance')
         z=remap_predictions(records,{'cold-start':lofo['predictions']})['cold-start']
         z={k:metrics.temper(v,c['temperature_exponents']['J'][scope]) for k,v in z.items()}
         cold={'status':'measured','excluded_set':sid,'training_sha256':lofo['training_sha256'],
@@ -442,7 +453,8 @@ def paired_bank(reports,key,a,b):
     for r in reports:
         z=r[key]; names=z['names']; i,j=1+names.index(a),1+names.index(b)
         t=np.asarray(z['total']);d=np.asarray(z['bootstrap'])
-        require(d.shape==(DRAWS,len(names)+1) and np.all(d[:,0]>0),'invalid paired bank')
+        require(t.shape==(len(names)+1,) and d.shape==(DRAWS,len(names)+1)
+                and np.isfinite(t).all() and np.isfinite(d).all() and np.all(d[:,0]>0),'invalid paired bank')
         total+=t[[0,i,j]];boot+=d[:,[0,i,j]]
     require(total[0]>0,'empty paired scope')
     delta=(boot[:,1]-boot[:,2])/boot[:,0]
@@ -592,6 +604,7 @@ def score(*,folder,config_path,decision_path,output,dry_run=False,proxy_arm=None
     result={'protocol':PROTOCOL,'phase':'development' if dry_run else 'validation','dry_run':dry_run,
             'validation_opened':not dry_run,'recipe':c['recipe'],'config_sha256':sha256(config_path),
             'missing_formats':sorted(SETS-set(reports)),'proxy_comparator':proxy_arm,
+            'retrofit_decision_sha256':sha256(decision_path) if decision_path else None,
             'selected_retrofit':{'regular':regular,'powered-cube':cube},
             'decision_table':rows,'decision':decide(rows,regular,cube,dry_run),'scopes':detail,
             'reported_only':{'per_format':{s:{'loss':paired_bank([r],'loss','J','v6-tempered'),
@@ -663,6 +676,14 @@ def self_test():
                  'bootstrap':[[100,60,61]]*DRAWS},'tail':{'n':100,'J':6,'v6':5}}]
     require(gate('7a','legacy',paired_bank(trad,'top1','J','v6'),-.01,'lower_ge','x')['status']=='PASS'
             and gate('7b','legacy',pooled_tail(trad),.01,'point_le','x')['status']=='PASS','Traditional exact boundary')
+    # Callback cannot cause a second validation read by invoking the combined
+    # pipeline without externally prepared cohorts.
+    try:
+        combined.measure_stage('dft',None,None,None,None,None,None,None,acceptance_capture=lambda **kw:None)
+    except ValueError as e:
+        require('externally prepared' in str(e),'same-read callback rejection')
+    else:
+        raise AssertionError('acceptance callback allowed a new archive read')
     # Synthetic final fallback mirrors the predeclared combined order.
     d={'release_allowed':False,'recommended':'layer-off off-strong',
        'packages':{'on':{'passes':False},'off':{'passes':True,'arm':'off-strong','powered_cube_card_term':'contrast'}}}
