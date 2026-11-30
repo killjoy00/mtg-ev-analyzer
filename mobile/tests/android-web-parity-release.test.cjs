@@ -61,7 +61,8 @@ test('Android store identity, target SDK baseline and Play-billing separation re
   assert.equal(release.playVersionName, '1.0');
   assert.equal(toolchain.compile_sdk, '36');
   assert.ok(pkg.dependencies.expo.startsWith('~57.'), 'Expo SDK 57 targets Android API 36');
-  assert.ok(pkg.expo.autolinking.android.exclude.includes('expo-iap'), 'No unapproved Google Play Billing path');
+  // The isolated opt-in build modifies only its disposable package.json.
+  assert.equal(pkg.expo.autolinking.android.exclude.includes('expo-iap'),process.env.PACKONE_GOOGLE_PLAY_BILLING_NATIVE!=='1','No unapproved Play Billing autolinking');
   assert.match(config, /PACKONE_ADMOB_ANDROID_ENABLED/);
   assert.match(config, /ca-app-pub-1217971050094766~5084711148/, 'Android app must use the registered native App ID');
   assert.match(config, /ca-app-pub-1217971050094766\/8963799298/, 'Android Daily uses the registered banner unit');

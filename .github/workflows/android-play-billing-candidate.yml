@@ -1,0 +1,74 @@
+name: Android Play Billing candidate (unsigned)
+on:
+  pull_request:
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/android-play-billing-candidate.yml'
+permissions:
+  contents: read
+concurrency:
+  group: play-billing-candidate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  unsigned-play-billing:
+    name: validate opted-in Play Billing native build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PACKONE_BUILD_PROFILE: production
+      EXPO_PUBLIC_PACKONE_ENV: production
+      PACKONE_GOOGLE_PLAY_BILLING_NATIVE: '1'
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: mobile/.node-version
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install reviewed dependencies
+        run: |
+          node ./scripts/check-build-toolchain.mjs
+          npm ci --no-audit --no-fund
+          node ./scripts/prepare-google-play-billing.mjs
+      - name: Validate native checkout contract
+        run: |
+          npm run test:shared
+          npm run config:check
+      - name: Generate unsigned store-identity candidate
+        env:
+          CI: '1'
+        run: npx expo prebuild --platform android --clean
+      - name: Prove resolved Play Billing Library and manifest
+        working-directory: mobile/android
+        run: |
+          set -euo pipefail
+          ./gradlew :app:dependencies --configuration releaseRuntimeClasspath --no-daemon > "$RUNNER_TEMP/play-billing-dependencies.txt"
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          data = Path(os.environ['RUNNER_TEMP'], 'play-billing-dependencies.txt').read_text()
+          versions = []
+          for line in data.splitlines():
+              match = re.search(r'com\.android\.billingclient:billing:([0-9]+)\.[^\s]+(?: -> ([0-9]+)\.[^\s]+)?', line)
+              if match:
+                  versions.append(int(match.group(2) or match.group(1)))
+          if not versions or min(versions) < 8:
+              raise SystemExit('Expected resolved Play Billing Library 8 or newer')
+          print('Verified Play Billing Library major:', min(versions))
+          PY
+          ./gradlew :app:processReleaseMainManifest --no-daemon
+          manifest="$(find app/build/intermediates/merged_manifests app/build/intermediates/merged_manifest -name AndroidManifest.xml -path '*/release/*' 2>/dev/null | head -1 || true)"
+          test -n "$manifest"
+          python3 ../scripts/audit-android-manifest.py "$manifest" --output "$RUNNER_TEMP/pack-one-play-billing-native-audit.json"
+      - name: Compile unsigned release bundle
+        working-directory: mobile/android
+        run: ./gradlew :app:bundleRelease --no-daemon --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8'

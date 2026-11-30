@@ -115,6 +115,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   }
 
   const production = profile === 'production';
+  const playBillingFlag=process.env.PACKONE_GOOGLE_PLAY_BILLING_NATIVE||'0';
+  if(!['0','1'].includes(playBillingFlag))throw new Error('Invalid Play Billing native build mode.');
+  const googlePlayBilling=production&&playBillingFlag==='1'&&!screenshotFixtures;
   const identifier = production ? STORE_IDENTIFIER : NON_STORE_IDENTIFIERS[profile];
   // Store marketing captures must show the same visible app name as the real release.
   const displayName = production || screenshotFixtures
@@ -188,6 +191,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     extra: {
       ...config.extra,
       buildProfile: profile,
+      googlePlayBilling: { enabled: googlePlayBilling },
       notifications: {projectId: notificationProjectId || null, androidConfigured: Boolean(googleServicesFile)},
       adMob: {
         iosEnabled: iosAds.enabled,
@@ -221,6 +225,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
             blockedPermissions: [
               ...(config.android?.blockedPermissions || []),
               ...(androidAds.enabled ? [] : ['com.google.android.gms.permission.AD_ID']),
+              ...(googlePlayBilling ? [] : ['com.android.vending.BILLING']),
               ...PRODUCTION_BLOCKED_PERMISSIONS,
             ],
             // Glyph sized inside the 66dp adaptive-icon safe zone, on the website's brand blue.

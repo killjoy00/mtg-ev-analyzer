@@ -149,7 +149,7 @@ function dailyRow(row, names, index) {
 }
 
 function deletionBillingWarning(patreon) {
-  return `<p class="profile-deletion-billing-warning"><strong>Deleting your Pack One account does not cancel subscriptions.</strong> Apple subscriptions must be canceled in your Apple subscription settings. Patreon memberships must be canceled on Patreon.${patreon?.connected?` <a href="${esc(PATREON_POLICY.supportUrl)}" target="_blank" rel="noopener noreferrer">Open Patreon membership</a>.`:''}</p>`;
+  return `<p class="profile-deletion-billing-warning"><strong>Deleting your Pack One account does not cancel subscriptions.</strong> Manage or cancel subscriptions through <a href="https://play.google.com/store/account/subscriptions" target="_blank" rel="noopener noreferrer">Google Play</a>, Apple, or Patreon. Need help? <a href="mailto:admin@packone.pro">Contact support</a>.${patreon?.connected?` <a href="${esc(PATREON_POLICY.supportUrl)}" target="_blank" rel="noopener noreferrer">Open Patreon membership</a>.`:''}</p>`;
 }
 
 function deletionControlMarkup(account,patreon) {
@@ -158,7 +158,7 @@ function deletionControlMarkup(account,patreon) {
   const legacyPassword=deletion.method===undefined&&deletion.available===true&&!deletion.googleOnly;
   if(deletion.method==='apple') {
     return `<form class="account-form" id="account-delete-apple">
-      <label class="profile-toggle"><input required type="checkbox" name="confirm"><span><strong>I understand this permanently deletes my account and cannot be undone.</strong></span></label>
+      <label class="profile-toggle"><input required type="checkbox" name="confirm"><span><strong>I understand this permanently deletes my account and does not cancel subscriptions.</strong></span></label>
       <p>Pack One will ask you to verify with Apple again. No deletion email is required.</p>
       ${billing}
       <button class="button secondary" type="submit">Verify with Apple and delete account</button>
@@ -167,7 +167,7 @@ function deletionControlMarkup(account,patreon) {
   }
   if(deletion.method==='email') {
     return `<form class="account-form" id="account-delete-email">
-      <label class="profile-toggle"><input required type="checkbox" name="confirm"><span><strong>I understand this permanently deletes my account and cannot be undone.</strong></span></label>
+      <label class="profile-toggle"><input required type="checkbox" name="confirm"><span><strong>I understand this permanently deletes my account and does not cancel subscriptions.</strong></span></label>
       <button class="button secondary" type="button" id="account-delete-send">Send deletion code</button>
       <div id="account-delete-code-step" hidden>
         <p>Enter the 8-digit code sent to the verified email associated with this account. It expires in about 10 minutes.</p>
@@ -182,7 +182,7 @@ function deletionControlMarkup(account,patreon) {
   if(deletion.method==='password'||legacyPassword) {
     return `<form class="account-form" id="account-delete">
       <label>Current password<input required type="password" name="currentPassword" maxlength="256" autocomplete="current-password"></label>
-      <label class="profile-toggle"><input required type="checkbox" name="confirm"><span><strong>I understand this permanently deletes my account and cannot be undone.</strong></span></label>
+      <label class="profile-toggle"><input required type="checkbox" name="confirm"><span><strong>I understand this permanently deletes my account and does not cancel subscriptions.</strong></span></label>
       ${billing}
       <button class="button secondary" type="submit">Delete account</button>
       <span class="profile-settings-status" aria-live="polite"></span>
@@ -211,7 +211,7 @@ function settingsMarkup(profile, progress, account, patreon) {
   // Elite from the iOS app's Apple subscription (or a manual grant) is a separate
   // source; that member must not be told to join or upgrade on Patreon.
   const source=eliteSource(patreon);
-  const nonPatreonElite=source==='apple'||source==='other';
+  const nonPatreonElite=source==='apple'||source==='google-play'||source==='other';
   const elite=Boolean(source);
   const patreonAdFree=patreon?.patreon_ad_free??patreon?.ad_free;
   const supportUrl=esc(patreon?.support_url||PATREON_POLICY.supportUrl);
@@ -253,6 +253,8 @@ function settingsMarkup(profile, progress, account, patreon) {
       <div class="settings-row-body"><div class="membership-status">
         ${source==='apple'
           ? `<p><strong>Elite active</strong><br><span>Powered Cube practice and custom-set practice are unlocked through your Apple App Store subscription.</span></p><p>Ad-free browsing is included. Manage or cancel the subscription in your Apple subscription settings.</p>`
+          : source==='google-play'
+          ? `<p><strong>Elite active</strong><br><span>Your membership is billed through Google Play.</span></p><p><a href="https://play.google.com/store/account/subscriptions" target="_blank" rel="noopener noreferrer">Manage Google Play subscription</a></p>`
           : source==='other'
           ? `<p><strong>Elite active</strong><br><span>You can practice Powered Cube and choose your sets.</span></p>`
           : patreon?.configured!==true
@@ -434,7 +436,7 @@ async function bindProfile(profile, catalog, { own = false, publicKey = null } =
     e.preventDefault();
     const form=e.currentTarget,button=form.querySelector('button[type="submit"]'),status=form.querySelector('.profile-settings-status');
     const data=Object.fromEntries(new FormData(form));
-    if(data.confirm!=='on'){status.textContent='Confirm that you understand deletion is permanent.';return;}
+    if(data.confirm!=='on'){status.textContent='Confirm that deletion is permanent and does not cancel subscriptions.';return;}
     button.disabled=true;status.textContent='Opening Apple verification…';
     try {
       track('account_delete_apple_verification_started');
@@ -448,7 +450,7 @@ async function bindProfile(profile, catalog, { own = false, publicKey = null } =
     e.preventDefault();
     const form=e.currentTarget,button=form.querySelector('button[type="submit"]'),status=form.querySelector('.profile-settings-status');
     const data=Object.fromEntries(new FormData(form));
-    if(data.confirm!=='on'){status.textContent='Confirm that you understand deletion is permanent.';return;}
+    if(data.confirm!=='on'){status.textContent='Confirm that deletion is permanent and does not cancel subscriptions.';return;}
     button.disabled=true;status.textContent='Deleting account…';
     try {
       const result=await deleteAccount({currentPassword:data.currentPassword});
@@ -471,7 +473,7 @@ async function bindProfile(profile, catalog, { own = false, publicKey = null } =
     const resendButton=emailDeleteForm.querySelector('#account-delete-resend');
     const sendCode=async button=>{
       if(!emailDeleteForm.querySelector('[name="confirm"]')?.checked) {
-        status.textContent='Confirm that you understand deletion is permanent.';
+        status.textContent='Confirm that deletion is permanent and does not cancel subscriptions.';
         return;
       }
       button.disabled=true;
@@ -494,7 +496,7 @@ async function bindProfile(profile, catalog, { own = false, publicKey = null } =
     emailDeleteForm.addEventListener('submit',async e=>{
       e.preventDefault();
       if(!emailDeleteForm.querySelector('[name="confirm"]')?.checked) {
-        status.textContent='Confirm that you understand deletion is permanent.';
+        status.textContent='Confirm that deletion is permanent and does not cancel subscriptions.';
         return;
       }
       const button=emailDeleteForm.querySelector('button[type="submit"]');

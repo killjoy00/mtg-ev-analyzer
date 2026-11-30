@@ -88,6 +88,7 @@ async function mount(t, options = {}) {
     } },
     '@/src/components/BrandFonts': { BrandFonts: ({ children }) => children },
     '@/src/components/AppleSubscriptionSync': { AppleSubscriptionSync: () => null },
+    '@/src/components/GooglePlayBilling': { GooglePlayBillingRoot: ({children}) => children, GooglePlayElitePanel: () => null },
     '@/src/components/ReminderPushBridge': { ReminderPushBridge: () => null },
     '@/src/navigation/session': { NavigationSessionProvider: ({ children }) => children },
     '@/src/components/VersionGate': { VersionGate: ({ children }) => children },
@@ -341,4 +342,14 @@ test('Android keeps Apple billing out of the native membership surface', async (
   const h = await mount(t, { platform: 'android' });
   assert.doesNotMatch(h.text(), /Pack One Elite|Subscribe with Apple|Restore Purchases/);
   assert.match(h.text(), /Connect Patreon/);
+});
+
+test('Google Play Elite uses account access, suppresses promotions and shows its own management link',async t=>{
+  const h=await mount(t,{data:data({google_play_subscription_active:true,elite_sources:['google-play'],
+    ads_allowed:false,ad_free:false,patreon_ad_free:false,apple_subscription_active:false})});
+  assert.match(h.text(),/Elite active/);
+  assert.match(h.text(),/Billed through Google Play/);
+  assert.match(h.text(),/Manage Google Play subscription/);
+  assert.match(h.text(),/Display ads and promotions:\s+hidden/);
+  assert.doesNotMatch(h.text(),/Supporter is active|Billed through Apple/);
 });

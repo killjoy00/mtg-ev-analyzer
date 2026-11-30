@@ -351,6 +351,19 @@ try {
     await fixtureQuery('INSERT INTO account_links(auth_user_id,player_id) VALUES($1::uuid,$2::uuid)',[funnelAuth,funnelTwo]);
     const membershipState=async()=> (await fixtureQuery("SELECT pack1_sponsor_membership_state($1::uuid,'16808916',ARRAY['29631835','29631843'],true) state",[funnelTwo])).rows[0].state;
     assert.equal(await membershipState(),'eligible','Linked free account');
+    // Main now includes Play billing. Active provider grants are evaluated
+    // using the same membership-only snapshot at creation and final acceptance.
+    const grant=async(provider,capability)=>fixtureQuery(`INSERT INTO entitlement_grants(auth_user_id,capability,provider,provider_reference,expires_at)
+      VALUES($1::uuid,$2,$3,'platform-fixture',now()+interval '1 day')`,[funnelAuth,capability,provider]);
+    await grant('google-play','custom_corpus');
+    assert.equal(await membershipState(),'blocked','Partial Play grants fail closed');
+    await grant('google-play','unlimited_cube_practice');
+    assert.equal(await membershipState(),'ad_free','Active Google Play Elite is never sponsor eligible');
+    await fixtureQuery("UPDATE entitlement_grants SET expires_at=now()-interval '1 second' WHERE auth_user_id=$1::uuid AND provider='google-play'",[funnelAuth]);
+    assert.equal(await membershipState(),'eligible','Expired Play grants do not exclude an otherwise free account');
+    await grant('apple-app-store','custom_corpus');
+    assert.equal(await membershipState(),'ad_free','Active Apple grant preserves existing ad-free contract');
+    await fixtureQuery("DELETE FROM entitlement_grants WHERE auth_user_id=$1::uuid",[funnelAuth]);
     await fixtureQuery(`INSERT INTO provider_accounts(auth_user_id,provider,provider_user_id,provider_campaign_id,membership_status,tier_ids,last_synced_at)
       VALUES($1::uuid,'patreon',$2,'16808916','active_patron','["29631835"]'::jsonb,now())`,[funnelAuth,'fixture-'+funnelAuth]);
     assert.equal(await membershipState(),'ad_free','Paid Supporter is ad-free without Elite capabilities');

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 import {neonTriggerInvocationHeader,verifyNeonScheduleTrigger,zonedDateTime} from '../worker/neon-trigger.mjs';
-import {NEON_PROJECT_ID,PRODUCTION_BRANCH,NEON_SCHEDULERS,reconcileNeonSchedulers} from '../scripts/reconcile-neon-schedulers.mjs';
+import {NEON_PROJECT_ID,PRODUCTION_BRANCH,NEON_SCHEDULERS,GOOGLE_PLAY_SCHEDULERS,reconcileNeonSchedulers} from '../scripts/reconcile-neon-schedulers.mjs';
 import {DAILY_REMINDER_CRON} from '../worker/daily-reminders.mjs';
 
 function triggerRequest(invocationId='trigger-invocation') {
@@ -128,4 +128,34 @@ test('scheduler release is manual-only and verifies a deployed reviewed main anc
   assert.match(flow,/br-orange-feather-ayps8kep-pack1growth/);
   assert.match(flow,/release_commit/);
   assert.match(flow,/reconcile-neon-schedulers\.mjs "\$ACTION"/);
+});
+
+test('billing scheduler inventory is explicit, minute-level and independent of core triggers',async()=>{
+  assert.deepEqual(GOOGLE_PLAY_SCHEDULERS.map(s=>[s.name,s.function_slug,s.function_path,s.schedule.cron]),[
+    ['pack1-google-play-fast','pack1growth','/internal/google-play-maintenance','* * * * *'],
+    ['pack1-google-play-discovery','pack1growth','/internal/google-play-maintenance','2,7,12,17,22,27,32,37,42,47,52,57 * * * *'],
+  ]);
+  const calls=[];
+  const fetcher=async(url,opts)=>{
+    const method=opts.method,body=opts.body?JSON.parse(opts.body):null;calls.push({method,body});
+    if(method==='GET')return Response.json({triggers:[{...NEON_SCHEDULERS[0],type:'schedule',trigger_id:'core',enabled:true}]});
+    return Response.json({trigger:{...body,trigger_id:'fixture-'+body.name,inherited:false}});
+  };
+  const result=await reconcileNeonSchedulers({scope:'google-play',enabled:false,apiKey:'napi_'+'x'.repeat(40),fetcher});
+  assert.equal(result.enabled,false);
+  assert.equal(result.results.length,2);
+  assert.deepEqual(calls.slice(1).map(c=>c.body.name),GOOGLE_PLAY_SCHEDULERS.map(s=>s.name));
+  assert.ok(calls.slice(1).every(c=>c.body.enabled===false));
+  await assert.rejects(reconcileNeonSchedulers({scope:'unexpected',enabled:true,fetcher:()=>assert.fail('No external request')}),/Unknown scheduler scope/);
+});
+test('billing enable is manual, main-only, exact-deployed-revision gated and does not enable checkout',()=>{
+  const flow=fs.readFileSync('.github/workflows/google-play-scheduler-release.yml','utf8');
+  assert.match(flow,/workflow_dispatch:/);
+  assert.doesNotMatch(flow,/^\s*schedule:/m);
+  assert.match(flow,/github\.ref == 'refs\/heads\/main'/);
+  assert.match(flow,/git merge-base --is-ancestor/);
+  assert.match(flow,/release_commit/);
+  assert.match(flow,/google_play_maintenance_configured/);
+  assert.match(flow,/reconcile-neon-schedulers\.mjs "\$ACTION" google-play/);
+  assert.doesNotMatch(flow,/PACK1_GOOGLE_PLAY_CHECKOUT_ACTIVE/);
 });

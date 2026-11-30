@@ -642,12 +642,6 @@ test('Learn keeps core education native and opens each selected drafting guide d
       Text: host('Text'), View: host('View'),
     },
     'react-native-safe-area-context': { SafeAreaView: host('SafeAreaView') },
-    '@/src/contentLinks': {
-      canonicalContentUrl: (key) => ({
-        firstPick: 'https://packone.pro/learn/first-pick-discipline/', consensus: 'https://packone.pro/learn/reading-consensus/', stayingOpen: 'https://packone.pro/learn/staying-open/', deckFit: 'https://packone.pro/learn/card-strength-vs-fit/', learn: 'https://packone.pro/learn/', about: 'https://packone.pro/about/', contact: 'https://packone.pro/contact/',
-        privacy: 'https://packone.pro/privacy/', terms: 'https://packone.pro/terms/',
-      })[key],
-    },
     '@/src/theme': theme,
   };
   const Screen = compileScreen('src/screens/learn.tsx', mocks);
@@ -660,12 +654,18 @@ test('Learn keeps core education native and opens each selected drafting guide d
   await press('Open How to Play');
   assert.deepEqual(pushed, ['/how-to']);
   await press('Open Rank your top three before the reveal on packone.pro');
-  await press('Open What the model’s numbers actually tell you on packone.pro');
+  await press('Open How to read estimated pick rates on packone.pro');
   await press('Open When staying open is worth it on packone.pro');
   await press('Open When to take the card that fits your deck on packone.pro');
+  await press('Open Moving on from your first pick on packone.pro');
+  await press('Open When to prioritize mana fixing on packone.pro');
+  await press('Open Choosing between two removal spells on packone.pro');
+  await press('Open Counting the cards that make a payoff work on packone.pro');
   assert.deepEqual(opened, [
     'https://packone.pro/learn/first-pick-discipline/', 'https://packone.pro/learn/reading-consensus/',
     'https://packone.pro/learn/staying-open/', 'https://packone.pro/learn/card-strength-vs-fit/',
+    'https://packone.pro/learn/abandon-first-pick/', 'https://packone.pro/learn/mana-fixing/',
+    'https://packone.pro/learn/choosing-removal/', 'https://packone.pro/learn/counting-payoffs/',
   ]);
   assert.doesNotMatch(renderedText(root.toJSON()), /canonical|single-source|credential|native rules/);
   await act(async () => root.unmount());
