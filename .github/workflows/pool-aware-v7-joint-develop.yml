@@ -18,7 +18,8 @@ name: Pool-aware v7 joint - development fits (holdout only)
 # Round 5: research/v7-joint-dev-round5-drift.json (age-weighted half-lives 120/60/30/14 days;
 # unweighted J2-s1 must reproduce round 4) on tables run 46446607413 (schema v4).
 # Round 5 complete (run 46507158294): hl14 best, at the grid edge; confounded with prior strength.
-# Round 5b: research/v7-joint-dev-round5b-drift-controls.json (normalised and uniform controls, hl7).
+# Round 5b: research/v7-joint-dev-round5b-drift-controls.json (normalised and uniform controls at 14 days;
+# owner: no half-life below 14 days).
 
 on:
   push:
