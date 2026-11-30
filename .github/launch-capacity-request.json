@@ -1,6 +1,6 @@
 {
   "operation": "run-isolated-25-player",
   "pr_number": 1898,
-  "source_parent": "b6344c3361f0b5dc35b50306e399fb1b9953428c",
-  "reason": "Owner requested fix and continuation after isolated setup failure in run 46515755517. Re-run the existing 25-player rehearsal with the atomic disposable-copy Lab replay fix and regression guard. Preserve all exact-source, resource, ownership, privacy and cleanup gates. No production changes."
+  "source_parent": "dd77362c4d7b6ae344627a539dfbf7ad45267680",
+  "reason": "Owner requested continuation after run 46521640956 stopped on HTTP 500 in signed Latest Set and guest mixed Daily starts. Reproduce on the exact protected disposable origin before launching cohorts; preserve sanitized failure phase/SQLSTATE. Only run the existing 25-player rehearsal if startup preflight passes; preserve every source, capacity, ownership, resource, privacy and cleanup gate. No production changes."
 }
