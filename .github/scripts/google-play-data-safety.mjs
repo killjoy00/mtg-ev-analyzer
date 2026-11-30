@@ -171,6 +171,14 @@ const specs=[
     optional:false,
     purposes:['PSL_APP_FUNCTIONALITY','PSL_ANALYTICS'],
   },
+  // Optional Pack One Elite subscriptions: the backend stores verified
+  // subscription status and an encrypted purchase token (Google Play, Apple)
+  // to provide and manage access. Not shared; payment details stay with stores.
+  {
+    name:'Purchase history',
+    optional:true,
+    purposes:['PSL_APP_FUNCTIONALITY','PSL_ACCOUNT_MANAGEMENT'],
+  },
   // Google Mobile Ads SDK collects and shares IP-derived approximate location,
   // app interactions, diagnostics and device/advertising IDs. The SDK does not
   // stop processing these solely because Pack One requests non-personalized ads.
