@@ -2,6 +2,7 @@ import {TRACE_HEADER,REASON_HEADER,traceId,backendReason,providerRay,failureIndi
 import {isIP} from 'node:net';
 import {readJson} from '../worker/request-json.mjs';
 import {PROD_ORIGINS} from '../worker/account-config.mjs';
+import {classifyPlatformTransport} from './platform-attribution.mjs';
 import {nativePatreonAction} from '../worker/patreon-mobile-policy.mjs';
 import {appleSubscriptionAction,nativeAppleSubscriptionAction} from '../worker/apple-subscription-policy.mjs';
 import {ADMIN_API_VERSION} from '../admin-api-contract.mjs';
@@ -33,6 +34,8 @@ export function ipNetwork(value) {
 }
 
 export function adminPath(path,method) {
+  if(method==='GET'&&/^\/v1\/admin\/sponsorships\/[a-f0-9-]{36}\/report$/.test(path))return true;
+  if(['GET','POST'].includes(method)&&/^\/v1\/admin\/sponsorships(?:\/[a-f0-9-]{36})?$/.test(path))return true;
   if(method==='GET'&&path==='/v1/admin/lab')return true;
   if(method==='POST'&&path==='/v1/admin/lab/review')return true;
   if(method==='GET'&&path==='/v1/admin/access')return true;
@@ -42,9 +45,9 @@ export function adminPath(path,method) {
   if(method==='POST'&&/^\/v1\/admin\/team\/invitations\/[a-f0-9-]{36}\/revoke$/.test(path))return true;
   if(method==='POST'&&/^\/v1\/admin\/team\/members\/[a-f0-9-]{36}\/revoke$/.test(path))return true;
   if(method==='GET'&&/^\/v1\/admin\/measurements(?:\/(?:habits|reviews))?$/.test(path))return true;
-  // These four read-only dashboard endpoints are protected by the same
+  // These read-only dashboard endpoints are protected by the same
   // backend account/Admin membership checks as the other draft Admin routes.
-  if(method==='GET'&&/^\/v1\/admin\/(?:overview\/(?:trends|health)|insights\/quality-watch|campaign-performance)$/.test(path))return true;
+  if(method==='GET'&&/^\/v1\/admin\/(?:overview\/(?:trends|health|platforms|platform-cohorts|membership-platforms|sponsor-inventory|platform-trends)|insights\/quality-watch|campaign-performance)$/.test(path))return true;
   if(method==='GET'&&path==='/v1/admin/youtube')return true;
   if(method==='GET'&&/^\/v1\/admin\/player-reports(?:\/summary)?$/.test(path))return true;
   if(method==='POST'&&path==='/v1/admin/player-reports/serving/warmup')return true;
@@ -117,6 +120,7 @@ function permitted(service,path,method,search,mode) {
     return method==='PATCH'&&(path==='/v1/profile'||path==='/v1/mobile/profile');
   }
   if(service==='draft') {
+    if((method==='GET'&&path==='/v1/sponsorships')||(method==='POST'&&path==='/v1/sponsorships/event'))return true;
     if(method==='POST'&&path==='/v1/runs')return true;
     if(method==='POST'&&/^\/v1\/runs\/[a-f0-9-]+\/(pick|reroll|report|share|view)$/.test(path))return true;
     if(method==='GET'&&['/v1/leaderboard','/v1/daily-status','/v1/capabilities','/v1/practice-sets','/v1/set-catalog'].includes(path))return true;
@@ -186,6 +190,7 @@ function validMobileAccount(value) {
   return /^[A-Za-z0-9_-]{43}$/.test(String(value||''));
 }
 function mobileSessionRoute(service,path,method) {
+  if(service==='draft'&&((method==='GET'&&path==='/v1/sponsorships')||(method==='POST'&&path==='/v1/sponsorships/event')))return true;
   if(service==='growth'&&path==='/v1/events'&&method==='POST')return true;
   if(service==='growth'&&(nativePatreonAction(path,method)||nativeAppleSubscriptionAction(path,method)))return true;
   if(service==='growth') {
@@ -214,6 +219,7 @@ function mobileSessionRoute(service,path,method) {
   return method==='GET'&&['/v1/leaderboard','/v1/daily-status','/v1/capabilities','/v1/practice-sets','/v1/set-catalog'].includes(path);
 }
 function mobileAccountRoute(service,path,method) {
+  if(service==='draft'&&((method==='GET'&&path==='/v1/sponsorships')||(method==='POST'&&path==='/v1/sponsorships/event')))return true;
   if(service==='growth'&&path==='/v1/events'&&method==='POST')return true;
   if(service==='growth'&&(nativePatreonAction(path,method)||nativeAppleSubscriptionAction(path,method)))return true;
   if(service==='growth') {
@@ -510,7 +516,8 @@ export async function gateway(request,env,fetcher=fetch) {
       return finish(response(validMobileAccount(mobileAccount)?403:401,validMobileAccount(mobileAccount)?'Mobile account session not allowed on this route.':'Invalid mobile account session.'));
     // Native analytics remains guest-capable, but an explicit account token
     // must be paired with its native player credential, not a browser cookie.
-    const nativeEvents=match[1]==='growth'&&match[2]==='/v1/events'&&method==='POST'&&Boolean(mobileSession||mobileAccount);
+    const sponsorRoute=match[1]==='draft'&&(match[2]==='/v1/sponsorships'||match[2]==='/v1/sponsorships/event');
+    const nativeEvents=((match[1]==='growth'&&match[2]==='/v1/events'&&method==='POST')||sponsorRoute)&&Boolean(mobileSession||mobileAccount);
     if(nativeEvents&&!mobileSession)return finish(response(401,'Native player session required.'));
     const nativePatreon=match[1]==='growth'&&Boolean(nativePatreonAction(match[2],method));
     const nativeAppleSubscription=match[1]==='growth'&&Boolean(nativeAppleSubscriptionAction(match[2],method));
@@ -556,12 +563,22 @@ export async function gateway(request,env,fetcher=fetch) {
       headers.set('x-pack1-network-proof',proof);
     }
     if(env.ORIGIN_SECRET)headers.set('x-pack1-ingress-secret',env.ORIGIN_SECRET);
+    if(env.ORIGIN_SECRET&&sponsorRoute){
+      const declared=request.headers.get('x-pack1-client-platform');
+      headers.set('x-pack1-sponsor-platform',playerToken?'web':mobileSession&&!origin?(['ios','android'].includes(declared)?declared:'native_unknown'):'unknown');
+    }
     if(origin)headers.set('origin',origin);
     if(cookies)headers.set('cookie',cookies);
     if(weeklyPublisher)headers.set('authorization',weeklyAuthorization);
     else if(playerToken)headers.set('authorization','Bearer '+playerToken);
     else if(mobileSession)headers.set('authorization','Bearer '+mobileSession);
     else if(preview&&request.headers.has('authorization'))headers.set('authorization',request.headers.get('authorization'));
+    // Rebuild this internal header from the actual selected credential transport.
+    // A caller-supplied internal header is never forwarded. A browser origin or
+    // selected browser cookie cannot assert native OS attribution.
+    if(env.ORIGIN_SECRET&&!weeklyPublisher&&(match[1]==='draft'||(match[1]==='growth'&&match[2]==='/v1/events'&&method==='POST')))headers.set('x-pack1-attribution-platform',classifyPlatformTransport({
+      playerToken,mobileSession,origin,declaredPlatform:request.headers.get('x-pack1-client-platform'),
+    }));
     if(mobileAccount)headers.set('x-pack1-mobile-account',mobileAccount);
     if(idempotencyKey)headers.set('x-idempotency-key',idempotencyKey);
     if(request.headers.has('x-pack1-csrf'))headers.set('x-pack1-csrf',request.headers.get('x-pack1-csrf'));

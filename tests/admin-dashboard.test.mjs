@@ -12,6 +12,15 @@ async function queryFixture(sql,params){
   if(sql.includes('failed_publications'))return {rows:[{failed_publications:0,urgent_reports:0}]};
   if(sql.includes('FROM ranked')&&sql.includes('unexpected_choices'))return {rows:[{puzzle_id:'a'.repeat(32),answers:15,unexpected_choices:true}]};
   if(sql.includes('FROM keys k LEFT JOIN arrivals'))return {rows:[{source:'reddit',campaign:'launch',daily_starts:10,daily_completions:5,tracked_arrivals:20}]};
+  if(sql.includes('FROM platform_events'))return {rows:[{environment:'all',platform:'all',run_starts:10,run_completions:6,observed_resumed_runs:2,completed_start_cohort:6,completing_player_ids:5,completing_linked_or_guest_identities:4,active_player_ids:7}]};
+  if(sql.includes('FROM cohorts GROUP BY GROUPING SETS'))return {rows:[{kind:'first_start',platform:'all',cohort_people:4,conversion_mature:3,conversion_completed:2}]};
+  if(sql.includes('FROM stages s'))return {rows:[{stages:'[]',followups:'[]'}]};
+  if(sql.includes('FROM opportunities GROUP BY GROUPING SETS'))return {rows:[{stage:'completion',environment:'all',platform:'all',opportunities:10,identities:6,membership_eligible:4,eligible_identities:3,ad_free:1,blocked:1,unknown:4}]};
+  if(sql.includes('FROM counts ORDER BY period'))return {rows:[{period:'week',period_start:'2026-10-19',environment:'all',platform:'all',starts:10,completions:6,active_player_ids:7,completing_player_ids:5,returning_daily_identities:3}]};
+  if(sql.includes('FROM product_events GROUP BY'))return {rows:[{event_name:'daily_share_arrival',platform:'ios',events:2,player_ids:1,stamped_events:2}]};
+  if(sql.includes('FROM matched'))return {rows:[{matched_accounts:0}]};
+  if(sql.includes('first_start_stamp'))return {rows:[{first_start_stamp:'2026-10-20',first_completion_stamp:'2026-10-20',first_resume_stamp:null}]};
+  if(sql.includes('FROM transitions t'))return {rows:[{transitions:'[]',adoption:'[]'}]};
   throw Error('Unexpected dashboard SQL');
 }
 const request=path=>new Request('https://packone.pro'+path,{headers:{'x-pack1-auth-session':'synthetic-admin-token'}});
@@ -19,7 +28,7 @@ test('dashboard routes remain admin protected',async()=>{
   await assert.rejects(handleAdmin(request('/v1/admin/overview/trends'),async()=>({rows:[]}),async()=>({})),x=>x.status===401);
 });
 test('dashboard routes return bounded read-only reports',async()=>{
-  for(const [path,key] of [['/v1/admin/overview/trends','weekly'],['/v1/admin/overview/health','dailies'],['/v1/admin/insights/quality-watch','rows'],['/v1/admin/campaign-performance','rows']]){
+  for(const [path,key] of [['/v1/admin/overview/platform-trends','rows'],['/v1/admin/overview/sponsor-inventory','rows'],['/v1/admin/overview/membership-platforms','stages'],['/v1/admin/overview/platform-cohorts','rows'],['/v1/admin/overview/platforms','rows'],['/v1/admin/overview/trends','weekly'],['/v1/admin/overview/health','dailies'],['/v1/admin/insights/quality-watch','rows'],['/v1/admin/campaign-performance','rows']]){
     const result=await handleAdmin(request(path),queryFixture,async()=>({}));
     assert.ok(Array.isArray(result[key]),path);
   }
@@ -81,4 +90,77 @@ test('quality watchlist returns its measured counts and flags without inventing 
   assert.equal(result.rows[0].unexpected_choices,true);
   // SQL semantics are tested with actual first-encounter and returning-view
   // rows in the isolated PostgreSQL measurement-report-math suite.
+});
+
+test('platform overview is admin protected, bounded and explicit about sponsorship limits',async()=>{
+  const path='/v1/admin/overview/platforms';
+  await assert.rejects(handleAdmin(request(path),async()=>({rows:[]}),async()=>({})),x=>x.status===401);
+  await assert.rejects(handleAdmin(request(path+'?from=2025-01-01&to=2026-10-24'),queryFixture,async()=>({})),x=>x.status===400);
+  const data=await handleAdmin(request(path+'?from=2026-10-01&to=2026-10-14'),queryFixture,async()=>({}));
+  assert.equal(data.rows[0].run_completions,6);
+  assert.equal(data.scope,'daily');
+  assert.deepEqual(data.transitions,[]);
+  const practice=await handleAdmin(request(path+'?scope=practice'),queryFixture,async()=>({}));
+  assert.equal(practice.scope,'practice');
+  await assert.rejects(handleAdmin(request(path+'?scope=invalid'),queryFixture,async()=>({})),x=>x.status===400);
+  assert.match(data.definitions.inventory,/not measured/);
+  const {ADMIN_PLATFORM_SQL}=await import('../worker/admin-dashboard.mjs');
+  assert.match(ADMIN_PLATFORM_SQL,/start_platform/);
+  assert.match(ADMIN_PLATFORM_SQL,/completion_platform/);
+  assert.match(ADMIN_PLATFORM_SQL,/count\(DISTINCT player_id\)/);
+  assert.match(ADMIN_PLATFORM_SQL,/GROUPING SETS/);
+  assert.doesNotMatch(ADMIN_PLATFORM_SQL,/corpus_version|UPDATE |DELETE FROM/);
+});
+
+test('platform cohorts have bounded dates, admin auth, all-history first days, and mature follow-up only',async()=>{
+  const path='/v1/admin/overview/platform-cohorts';
+  await assert.rejects(handleAdmin(request(path),async()=>({rows:[]}),async()=>({})),e=>e.status===401);
+  await assert.rejects(handleAdmin(request(path+'?from=2024-01-01&to=2026-10-01'),queryFixture,async()=>({})),e=>e.status===400);
+  await assert.rejects(handleAdmin(request(path+'?from=2099-01-01&to=2099-01-02'),queryFixture,async()=>({})),e=>e.status===400);
+  const data=await handleAdmin(request(path+'?from=2026-10-01&to=2026-10-14'),queryFixture,async()=>({}));
+  assert.equal(data.rows[0].conversion_completed,2);
+  assert.match(data.definitions.acquisition,/not install or signup/);
+  const {ADMIN_PLATFORM_COHORT_SQL}=await import('../worker/admin-dashboard.mjs');
+  assert.match(ADMIN_PLATFORM_COHORT_SQL,/min\(day\) first_start/);
+  assert.match(ADMIN_PLATFORM_COHORT_SQL,/cohort_day\+7<\$3::date/);
+  assert.match(ADMIN_PLATFORM_COHORT_SQL,/count\(DISTINCT completion_platform\) FILTER\(WHERE complete\)>1/);
+  assert.doesNotMatch(ADMIN_PLATFORM_COHORT_SQL,/corpus_version|UPDATE |DELETE FROM/);
+});
+
+test('membership platform report is admin-only, bounded and does not call observations paid conversions',async()=>{
+  const path='/v1/admin/overview/membership-platforms';
+  await assert.rejects(handleAdmin(request(path),async()=>({rows:[]}),async()=>({})),e=>e.status===401);
+  await assert.rejects(handleAdmin(request(path+'?from=2024-01-01&to=2026-10-01'),queryFixture,async()=>({})),e=>e.status===400);
+  const data=await handleAdmin(request(path+'?from=2026-10-01&to=2026-10-14'),queryFixture,async()=>({}));
+  assert.deepEqual(data.stages,[]);assert.deepEqual(data.followups,[]);
+  assert.match(data.definitions.provider_observations,/not new paid purchases/);
+  const {ADMIN_MEMBERSHIP_PLATFORM_SQL}=await import('../worker/admin-dashboard.mjs');
+  assert.match(ADMIN_MEMBERSHIP_PLATFORM_SQL,/legacy_declared/);
+  assert.match(ADMIN_MEMBERSHIP_PLATFORM_SQL,/a\.environment='Production'/);
+  assert.match(ADMIN_MEMBERSHIP_PLATFORM_SQL,/DISTINCT ON \(person_id\)/);
+  assert.doesNotMatch(ADMIN_MEMBERSHIP_PLATFORM_SQL,/UPDATE |DELETE FROM/);
+});
+
+test('sponsor inventory remains internal and only shares a covered large fixed-window aggregate',async()=>{
+  const {sponsorShareablePlanning}=await import('../worker/admin-dashboard.mjs');
+  const r={stage:'completion',environment:'all',platform:'all',membership_eligible:40,eligible_identities:20,unknown:0,blocked:0};
+  const ok=sponsorShareablePlanning([r],'2026-10-01','2026-10-30');
+  assert.equal(ok.available,true);assert.equal(ok.eligible_completion_opportunities,40);
+  assert.equal(ok.eligible_identities,undefined);
+  for(const bad of [{eligible_identities:19},{unknown:1},{blocked:1}])assert.equal(sponsorShareablePlanning([{...r,...bad}],'2026-10-01','2026-10-30').available,false);
+  assert.equal(sponsorShareablePlanning([r],'2026-10-01','2026-10-29').available,false);
+  const path='/v1/admin/overview/sponsor-inventory';
+  await assert.rejects(handleAdmin(request(path),async()=>({rows:[]}),async()=>({})),e=>e.status===401);
+  const data=await handleAdmin(request(path+'?from=2026-10-01&to=2026-10-30'),queryFixture,async()=>({}));
+  assert.equal(data.internal_only,true);assert.equal(data.planning.available,false);
+  assert.match(data.definitions.impressions,/Not measured/);
+});
+
+test('platform trends are admin protected, period-deduplicated and date bounded',async()=>{
+  const path='/v1/admin/overview/platform-trends';
+  const result=await handleAdmin(request(path+'?from=2026-10-01&to=2026-10-14'),queryFixture,async()=>({}));
+  assert.equal(result.rows[0].active_player_ids,7);assert.equal(result.coverage.first_start_stamp,'2026-10-20');assert.equal(result.product_events[0].platform,'ios');assert.equal(result.native_adoption.matched_accounts,0);
+  await assert.rejects(handleAdmin(request(path),async()=>({rows:[]}),async()=>({})),e=>e.status===401);
+  await assert.rejects(handleAdmin(request(path+'?scope=invalid'),queryFixture,async()=>({})),e=>e.status===400);
+  await assert.rejects(handleAdmin(request(path+'?from=2024-01-01&to=2026-10-01'),queryFixture,async()=>({})),e=>e.status===400);
 });

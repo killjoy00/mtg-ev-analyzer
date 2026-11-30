@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -454,8 +455,11 @@ function MembershipScreen() {
               <Text style={styles.body}>Powered Cube practice: {current.account_capabilities.includes('unlimited_cube_practice') ? 'available' : 'Requires Elite'}</Text>
               <Text style={styles.body}>Custom-set practice: {current.account_capabilities.includes('custom_corpus') ? 'available' : 'Requires Elite'}</Text>
               <Text style={styles.body}>Display ads and promotions: {hasAccountElite || current.ad_free ? 'hidden' : 'may appear'}</Text>
-              {hasAccountElite ? <Text style={styles.help}>{current.apple_subscription_active ? 'Billed through Apple.' : current.capabilities.includes('custom_corpus') ? 'Billed through Patreon.' : 'Elite is active.'}</Text> : null}
-              <Text style={styles.help}>Elite works the same whether it comes from Apple or Patreon.</Text>
+              {hasAccountElite ? <Text style={styles.help}>{current.apple_subscription_active ? 'Billed through Apple.' : current.google_play_subscription_active ? 'Billed through Google Play.' : current.capabilities.includes('custom_corpus') ? 'Billed through Patreon.' : 'Elite is active.'}</Text> : null}
+              {current.google_play_subscription_active ? <Pressable accessibilityRole="link" onPress={() => void Linking.openURL('https://play.google.com/store/account/subscriptions').catch(() => Alert.alert('Couldn’t open Google Play', 'Open Google Play and choose Payments & subscriptions.'))}>
+                <Text style={styles.linkText}>Manage Google Play subscription</Text>
+              </Pressable> : null}
+              <Text style={styles.help}>Your Elite benefits are the same on the website and app.</Text>
             </>
           ) : state.phase === 'error' ? (
             <Text style={styles.body}>Couldn’t check your membership. This doesn’t mean you’ve lost your benefits.</Text>
@@ -481,7 +485,7 @@ function MembershipScreen() {
                 ? 'Elite from Patreon is active.'
                 : current.capabilities.length
                   ? 'Some Patreon benefits are active.'
-                  : (current.patreon_ad_free === true || (current.ad_free && !current.apple_subscription_active)) ? 'Supporter is active. Display ads and promotions are hidden.'
+                  : (current.patreon_ad_free === true || (current.ad_free && !current.apple_subscription_active && !current.google_play_subscription_active)) ? 'Supporter is active. Display ads and promotions are hidden.'
                     : 'Patreon is connected. No paid membership is active.'}</Text>
             ) : null}
             {readableTimestamp(current.membership?.last_synced_at) ? <Text style={styles.help}>Last checked: {readableTimestamp(current.membership?.last_synced_at)}</Text> : null}

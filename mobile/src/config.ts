@@ -46,6 +46,7 @@ export const config = Object.freeze({
   screenshots: Object.freeze({
     fixtures: screenshotFixtures,
   }),
+  sponsorshipsEnabled: process.env.EXPO_PUBLIC_PACKONE_SPONSORSHIPS_ENABLED === '1' && !screenshotFixtures,
   adMob: Object.freeze({
     iosEnabled: nativeAdMob?.iosEnabled === true && !screenshotFixtures,
     androidEnabled: nativeAdMob?.androidEnabled === true && !screenshotFixtures,

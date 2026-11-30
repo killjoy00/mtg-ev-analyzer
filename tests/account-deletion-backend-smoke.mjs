@@ -234,6 +234,9 @@ try {
           ($3::uuid,$4::uuid,'qa-retained','qa-corpus','qa-scoring',$5::jsonb,'[]'::jsonb)`,[
       draftOwnerSession,player,draftRetainedSession,other,puzzleIds,
     ]);
+  await query("UPDATE draft_run_sessions SET start_platform='web',start_attribution_recorded_at=now() WHERE id=$1::uuid",[draftOwnerSession]);
+  await query("INSERT INTO draft_run_resume_observations(session_id,resume_day,platform) VALUES($1::uuid,current_date,'ios'),($2::uuid,current_date,'web')",[draftOwnerSession,draftRetainedSession]);
+  await query("INSERT INTO analytics_events(player_id,event_name,event_props) VALUES($1::uuid,'membership_offer_viewed','{\"attribution_platform\":\"ios\"}'::jsonb)",[player]);
   await query(`INSERT INTO draft_run_shares(id,session_id,display_name,score,puzzle_ids)
     VALUES($1,$2::uuid,'Deleted Draft Opponent',84,$3::jsonb)`,[draftShare,draftOwnerSession,puzzleIds]);
   await query('UPDATE draft_run_sessions SET challenge_id=$1 WHERE id=$2::uuid',[draftShare,draftRetainedSession]);
@@ -268,6 +271,10 @@ try {
 
   const count=async(sql,params=[])=>Number((await query(sql,params)).rows[0].n);
   assert.equal(await count('SELECT count(*)::int n FROM players WHERE id=$1::uuid',[player]),0);
+  assert.equal(await count('SELECT count(*)::int n FROM draft_run_sessions WHERE id=$1::uuid',[draftOwnerSession]),0);
+  assert.equal(await count('SELECT count(*)::int n FROM draft_run_resume_observations WHERE session_id=$1::uuid',[draftOwnerSession]),0);
+  assert.equal(await count('SELECT count(*)::int n FROM draft_run_resume_observations WHERE session_id=$1::uuid',[draftRetainedSession]),1);
+  assert.equal(await count('SELECT count(*)::int n FROM analytics_events WHERE player_id=$1::uuid',[player]),0);
   assert.equal(await count('SELECT count(*)::int n FROM corpus_status_events WHERE auth_user_id=$1::uuid',[auth]),0);
   assert.equal(await count('SELECT count(*)::int n FROM account_credential_rate_limits WHERE auth_user_id=$1::uuid',[auth]),0);
   assert.equal(await count('SELECT count(*)::int n FROM account_deletion_verifications WHERE auth_user_id=$1::uuid',[auth]),0);

@@ -196,7 +196,14 @@ try {
   // Use the same proven fully scored fixture date as the stakes assertions
   // above. A later hard-coded day can include an unscored newly released set,
   // correctly disabling stakes and making this unrelated contract fail.
-  const day=DAYS[0];
+  // The earlier client contract schedules the real fixture day. Do not
+  // overwrite or remove its schedule if CI happens to run on a fixed test date.
+  let day=null;
+  for(const candidate of DAYS) {
+    if(!(await query('SELECT 1 FROM draft_run_schedules WHERE day=$1::date LIMIT 1',[candidate])).rows.length){day=candidate;break;}
+  }
+  check(day,'An unused, fully scored fixture date exists');
+  const nextDay=new Date(Date.parse(day)+86400000).toISOString().slice(0,10);
   try {
     const mixedRecent=(await query(RECENT_DAILY_DECISIONS,[day,DAILY_REPEAT_WINDOW_DAYS.decision-1,DAILY_REPEAT_WINDOW_DAYS.source-1])).rows;
     const mixedReport={};
@@ -226,7 +233,7 @@ try {
 
     // The forward check queries real schema and includes both Daily schedules
     // only when the day is over, not while today's picks are still in progress.
-    const during=await loadForwardCheck(query,day),after=await loadForwardCheck(query,DAYS[1]);
+    const during=await loadForwardCheck(query,day),after=await loadForwardCheck(query,nextDay);
     check(after.rows.length>during.rows.length&&after.rows.every(row=>Number.isInteger(row.answers)&&Number.isInteger(row.under_50)),
       'The forward check reads Easy puzzles of -v2 schedules and leaves out the unfinished day');
     check(typeof after.ruleActive==='boolean'&&['collecting','not_started'].includes(forwardCheckOutcome(during.rows).status)
@@ -246,21 +253,27 @@ try {
     [array(puzzleIds),SELECTION_FEATURE_VERSION])).rows.map(r=>[r.puzzle_id,r]));
   let scenario=null;
   for(let i=1;i<=28&&!scenario;i++) {
-    const date=`2026-12-${String(i).padStart(2,'0')}`,{run}=await latest(date),rows=await cardsOf(run.map(p=>p.puzzle_id)),used=[];
+    const date=`2026-12-${String(i).padStart(2,'0')}`;
+    const previous=new Date(Date.parse(date)-86400000).toISOString().slice(0,10);
+    // A prior contract may have published the current game day (including
+    // November 30, the day before the first December scenario). Only use an
+    // unoccupied day, since the scenario rewrites and cleans up its schedules.
+    if((await query('SELECT 1 FROM draft_run_schedules WHERE day IN ($1::date,$2::date) LIMIT 1',[previous,date])).rows.length)continue;
+    const {run}=await latest(date),rows=await cardsOf(run.map(p=>p.puzzle_id)),used=[];
     for(const choice of run) {
       const row=rows.get(choice.puzzle_id);
       if(row.band==='easy') {
         const {clear}=await easyPools({setId:row.set_id,pick:Number(row.pick_number),used,day:date});
         const answers=new Set([...(await cardsOf(clear)).values()].map(r=>r.trophy_card_id));
-        if(clear.includes(choice.puzzle_id)&&answers.size>=2)scenario={date,run,row,used:[...used],clear,answers};
+        if(clear.includes(choice.puzzle_id)&&answers.size>=2)scenario={date,previous,run,row,used:[...used],clear,answers};
       }
       used.push(row.source_draft_hash);
     }
   }
   check(scenario,'The fixture has an Easy round with two clear answer cards');
-  const previous=new Date(Date.parse(scenario.date)-86400000).toISOString().slice(0,10);
+  const {previous}=scenario;
   try {
-    check((await ensureDailySchedule(query,previous,'latest')).created,'A schedule exists for the previous day');
+    check((await ensureDailySchedule(query,previous,'latest')).created,'A new isolated schedule exists for the previous day');
     const publish=puzzleIds=>query("UPDATE draft_run_schedules SET puzzle_ids=$2::jsonb WHERE day=$1::date AND environment='latest'",[previous,JSON.stringify(puzzleIds)]);
     await publish(scenario.run.map(p=>p.puzzle_id));
     check((await recentAnswers(scenario.date)).includes(easyAnswerKey(scenario.row)),'The published Easy answer is recent on the next day');

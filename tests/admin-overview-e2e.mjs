@@ -19,6 +19,29 @@ export async function runOverviewChecks(browser) {
     requests.push({path,method:request.method(),query:url.search});
     if(path==='/v1/admin/access')return route.fulfill({json:{ok:true,role}});
     if(path==='/v1/admin/overview/trends')return route.fulfill({json:{daily:[{label:'2026-10-23',completed_runs:8,daily_players:7}],weekly:[{label:'current',observed_players:20,completed_runs:28,daily_players:14,daily_completions:20,new_accounts:7,answers:50,trophy_matches:25},{label:'previous',observed_players:10,completed_runs:14,daily_players:7,daily_completions:10,new_accounts:3,answers:40,trophy_matches:16}]}});
+    if(path==='/v1/admin/overview/membership-platforms')return route.fulfill({json:{
+      stages:[{platform:'all',basis:'all',offer_people:10,click_people:4,checkout_people:3,connection_people:1,connected_people:1,restore_people:1,verification_people:2,cancelled_people:1,failed_people:0}],
+      followups:[{platform:'all',basis:'all',offer_cohort:10,mature:5,clicked:3,attempted:2,verification_marker:1,patreon_activation:1,apple_observation:0,any_provider_observation:1}]
+    }});
+    if(path==='/v1/admin/overview/platform-cohorts')return route.fulfill({json:{rows:[
+      {kind:'first_start',platform:'all',cohort_people:10,conversion_mature:5,conversion_completed:3},
+      {kind:'first_start',platform:'web',cohort_people:10,conversion_mature:5,conversion_completed:3},
+      {kind:'first_completion',platform:'all',cohort_people:3,next_day_mature:3,next_day_returned:2,seven_day_mature:2,seven_day_returned:1,three_in_seven_mature:2,three_in_seven_reached:1},
+      {kind:'first_completion',platform:'ios',cohort_people:3,next_day_mature:3,next_day_returned:2,seven_day_mature:2,seven_day_returned:1,three_in_seven_mature:2,three_in_seven_reached:1},
+    ]}});
+    if(path==='/v1/admin/overview/sponsor-inventory')return route.fulfill({json:{from:url.searchParams.get('from'),to:url.searchParams.get('to'),internal_only:true,
+      planning:{available:false,reason:'Insufficient coverage'},rows:[{stage:'start',environment:'all',platform:'all',opportunities:7,membership_eligible:3,ad_free:1,blocked:1,unknown:2},{stage:'completion',environment:'all',platform:'all',opportunities:5,membership_eligible:2,ad_free:1,blocked:1,unknown:1}]}});
+    if(path==='/v1/admin/overview/platform-trends')return route.fulfill({json:{rows:[{period:'week',period_start:'2026-10-19',environment:'all',platform:'all',starts:5,completions:4,active_player_ids:3,completing_player_ids:3,returning_daily_identities:1}],coverage:{first_start_stamp:'2026-10-20'}}});
+    if(path==='/v1/admin/overview/platforms')return route.fulfill({json:{from:url.searchParams.get('from'),to:url.searchParams.get('to'),scope:url.searchParams.get('scope'),adoption:[{environment:'all',total_identities:4,web_only_observed:1,native_only_observed:1,web_and_native:1,unknown_only:1,ios_and_android:0,with_unknown:1}],transitions:[],rows:[
+      {environment:'all',platform:'all',run_starts:7,run_completions:5,observed_resumed_runs:2,completed_start_cohort:5,completing_linked_or_guest_identities:4},
+      {environment:'all',platform:'web',run_starts:5,run_completions:2,completed_start_cohort:4,completing_linked_or_guest_identities:2},
+      {environment:'all',platform:'ios',run_starts:0,run_completions:2,completed_start_cohort:0,completing_linked_or_guest_identities:2},
+      {environment:'all',platform:'unknown',run_starts:2,run_completions:1,completed_start_cohort:1,completing_linked_or_guest_identities:1},
+      {environment:'mixed',platform:'all',run_starts:4,run_completions:3,completed_start_cohort:3,completing_linked_or_guest_identities:3},
+      {environment:'mixed',platform:'web',run_starts:3,run_completions:1,completed_start_cohort:2,completing_linked_or_guest_identities:1},
+      {environment:'mixed',platform:'ios',run_starts:0,run_completions:1,completed_start_cohort:0,completing_linked_or_guest_identities:1},
+      {environment:'mixed',platform:'unknown',run_starts:1,run_completions:1,completed_start_cohort:1,completing_linked_or_guest_identities:1},
+    ]}});
     if(path==='/v1/admin/overview/health')return route.fulfill({json:{day:'2026-10-24',dailies:['mixed','powered-cube','latest'].map(environment=>({environment,scheduled:true,picks:8})),serving:{cache_current:true,revision:'12'},attention:{failed_publications:1,urgent_reports:1}}});
 
     if(path==='/v1/admin/player-reports/summary')return route.fulfill({status:failReports||200,json:failReports?{error:'Synthetic report outage'}:{summary:{decisions:{open:3,broken_open:1},profiles:{open:2}}}});
@@ -42,6 +65,31 @@ export async function runOverviewChecks(browser) {
     await page.getByRole('heading',{name:'Overview',exact:true}).waitFor();
     await page.getByText('5 open reports',{exact:true}).waitFor();
     await page.getByRole('heading',{name:'This week vs last week'}).waitFor();
+    await page.locator('#overview-platforms > .scroll').getByText('Native, OS unknown',{exact:true}).waitFor();
+    assert.equal(requests.some(r=>r.path==='/v1/admin/overview/sponsor-inventory'),false,'Inventory loads only on expansion');
+    await page.locator('#overview-sponsor-details > summary').click();
+    await page.locator('#overview-sponsor-report').getByRole('heading',{name:'Daily results opportunities'}).waitFor();
+    await page.locator('#overview-sponsor-report').getByText('Sponsor-shareable estimate withheld:',{exact:false}).waitFor();
+    await page.locator('#overview-platform-format').selectOption('mixed');
+    await page.locator('#overview-platform-filter').selectOption('ios');
+    assert.equal(await page.locator('#overview-platforms > .scroll tbody tr').count(),1);
+    await page.locator('#overview-platform-days').selectOption('7');
+    await page.locator('#overview-platforms > .scroll tbody tr').waitFor();
+    const platformRequest=requests.filter(r=>r.path==='/v1/admin/overview/platforms').at(-1);
+    const platformDates=new URLSearchParams(platformRequest.query);
+    assert.equal((Date.parse(platformDates.get('to'))-Date.parse(platformDates.get('from')))/86400000,6);
+    await page.locator('#overview-platform-filter').selectOption('all');
+    await page.locator('#overview-platform-scope').selectOption('practice');
+    await page.locator('#overview-platforms').getByText('Practice · All formats',{exact:false}).waitFor();
+    assert.equal(new URLSearchParams(requests.filter(r=>r.path==='/v1/admin/overview/platforms').at(-1).query).get('scope'),'practice');
+    await page.locator('#overview-platforms').getByText('Cross-platform play and start/finish matrix').click();
+    await page.locator('#overview-platforms').getByText('Both web and native',{exact:true}).waitFor();
+    await page.locator('#overview-platform-trend-details > summary').click();
+    await page.locator('#overview-platform-trends').getByText('2026-10-19',{exact:true}).waitFor();
+    await page.locator('#overview-platform-days').selectOption('custom');
+    await page.locator('#overview-platform-from').fill('2026-10-10');
+    await page.locator('#overview-platform-to').fill('2026-10-16');
+    await page.waitForFunction(()=>document.querySelector('#overview-platforms')?.textContent.includes('2026-10-10 to 2026-10-16'));
     await page.getByText('+100.0%',{exact:false}).first().waitFor();
     await page.getByText('Site checks and technical details',{exact:true}).click();
     await page.getByRole('heading',{name:'Site health'}).waitFor();
@@ -64,6 +112,10 @@ export async function runOverviewChecks(browser) {
     await page.locator('#admin-primary-nav a[href="?area=players"]').click();
     await page.getByRole('heading',{name:'Players & Retention'}).waitFor();
     await page.locator('#players-cohorts').getByText('37.5%',{exact:false}).waitFor();
+    assert.equal(requests.some(r=>r.path==='/v1/admin/overview/platform-cohorts'),false,'Platform cohorts load on demand');
+    await page.locator('#players-platform-details > summary').click();
+    await page.locator('#players-platform-cohorts').getByRole('heading',{name:'First Daily starts'}).waitFor();
+    await page.locator('#players-platform-cohorts').getByText('60.0% · 3 of 5 · Small sample',{exact:true}).first().waitFor();
     await page.locator('#players-habit-details > summary').click();
     await page.locator('#players-habit-history').getByText('Ever 3-in-7',{exact:true}).waitFor();
     await page.locator('#players-habit-history').getByText('Rolling seven-day activity',{exact:true}).waitFor();
@@ -77,6 +129,10 @@ export async function runOverviewChecks(browser) {
     await page.locator('#youtube-full-report').getByText('92.5%',{exact:true}).waitFor();
     await page.locator('#youtube-full-report').getByText('13s',{exact:true}).waitFor();
     await page.locator('#growth-sources').getByText('2 of 5 came back · Small sample',{exact:true}).waitFor();
+    assert.equal(requests.some(r=>r.path==='/v1/admin/overview/membership-platforms'),false,'Membership reports load on demand');
+    await page.locator('#growth-membership-details > summary').click();
+    await page.locator('#growth-membership-report').getByRole('heading',{name:'Seven-day follow-up after an offer'}).waitFor();
+    await page.locator('#growth-membership-report').getByText('60.0% · 3 of 5 · Small sample',{exact:true}).waitFor();
     await page.locator('#growth-share-details > summary').click();
     await page.locator('#growth-share-report').getByText('Tracked visits from result shares').waitFor();
     await page.locator('#growth-share-environment').selectOption('latest');

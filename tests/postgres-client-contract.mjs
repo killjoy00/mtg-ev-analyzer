@@ -4,6 +4,7 @@ import {gateway} from '../edge/gateway.mjs';
 import {DRAFT_RUN_SELECTION_VERSION} from '../draft-run-policy.mjs';
 import {loadDraftRunInsights} from '../worker/draft-run-insights.mjs';
 const pool=fixturePool(),sql=postgresTransport(pool);
+let failResultPersistence=false;
 const secret='a'.repeat(64),cookies=new Map(),memory=new Map();
 process.env.DATABASE_URL=SQL_CONNECTION;
 process.env.PACK1_REQUIRE_INGRESS='1';process.env.PACK1_INGRESS_SECRET=secret;
@@ -17,20 +18,25 @@ globalThis.localStorage={getItem:key=>memory.get(key)||null,setItem:(key,value)=
 // Non-QA synthetic player is necessary to exercise the real Insights eligibility path.
 // This client/gateway/PostgreSQL fixture is disposable and cannot hit production.
 memory.set('pack1-player-name-v1','Insight Tester');
+const dispatch=async(upstream,init)=>{
+  const host=new URL(upstream).hostname;
+  const service=host==='br-ci-fixture-pack1growth.compute.c-5.us-east-2.aws.neon.tech'?growth:
+    host==='br-ci-fixture-draftrunapi.compute.c-5.us-east-2.aws.neon.tech'?draft:null;
+  assert.ok(service,'Gateway must target only the fixture branch');
+  return service.fetch(new Request(upstream,init));
+};
 globalThis.fetch=async(url,options={})=>{
-  if(String(url)==='https://api.us-east-2.aws.neon.tech/sql')return sql(url,options);
+  if(String(url)==='https://api.us-east-2.aws.neon.tech/sql'){
+    if(failResultPersistence&&String(JSON.parse(options.body).query).includes('INSERT INTO game_results'))
+      return Response.json({code:'XX000',message:'Synthetic result persistence failure'},{status:400});
+    return sql(url,options);
+  }
   const target=new URL(url);
   if(target.hostname!=='api-preview.packone.pro')throw Error('Unexpected external request: '+target.hostname);
   const headers=new Headers(options.headers);headers.set('origin','https://packone.pro');
   headers.set('cf-connecting-ip','192.0.2.1');headers.set('x-pack1-preview-key',secret);
   if(cookies.size)headers.set('cookie',[...cookies].map(([key,value])=>key+'='+value).join('; '));
-  const response=await gateway(new Request(url,{...options,headers}),env,async(upstream,init)=>{
-    const host=new URL(upstream).hostname;
-    const service=host==='br-ci-fixture-pack1growth.compute.c-5.us-east-2.aws.neon.tech'?growth:
-      host==='br-ci-fixture-draftrunapi.compute.c-5.us-east-2.aws.neon.tech'?draft:null;
-    assert.ok(service,'Gateway must target only the fixture branch');
-    return service.fetch(new Request(upstream,init));
-  });
+  const response=await gateway(new Request(url,{...options,headers}),env,dispatch);
   for(const line of response.headers.getSetCookie()) {
     const [key,value]=line.split(';')[0].split('=');cookies.set(key,value);
   }
@@ -42,6 +48,20 @@ async function request(path,body,status=200) {
   if(Array.isArray(status)){assert.ok(status.includes(response.status),`${path}: ${response.status} ${JSON.stringify(result)}`);return {status:response.status,body:result};}
   assert.equal(response.status,status,`${path}: ${JSON.stringify(result)}`);return result;
 }
+async function nativeRequest(path,body,platform,status=200,service='draft') {
+  const playerToken=cookies.get('__Host-pack1_player');
+  assert.ok(playerToken);
+  // Same signed existing identity via native transport; no browser cookie or Origin.
+  const headers={'content-type':'application/json','x-pack1-mobile-session':playerToken,
+    'cf-connecting-ip':'192.0.2.1','x-pack1-preview-key':secret,
+    ...(platform?{'x-pack1-client-platform':platform}:{})};
+  const response=await gateway(new Request('https://api-preview.packone.pro/'+service+path,{
+    method:body===undefined?'GET':'POST',headers,body:body===undefined?undefined:JSON.stringify(body),
+  }),env,dispatch);
+  const result=await response.json();
+  assert.equal(response.status,status,`${path}: ${JSON.stringify(result)}`);
+  return result;
+}
 try {
   const client=await import('../growth-api.mjs');
   const player=await client.ensurePackSession();assert.ok(player.playerId);
@@ -52,22 +72,90 @@ try {
   // The fixture has no source ledger. Seed every source draft with a known,
   // varied record so each served pick can be checked against it.
   const fixtureQuery=async(text,values=[])=>pool.query({text,values,types:textTypes});
+  // Actual ingress -> growth worker -> SQL: a client cannot spoof the new
+  // platform property even while the historical context remains available.
+  const membershipBody={events:[{name:'membership_offer_viewed',props:{context:'android',attribution_platform:'android'}},{name:'daily_share_arrival',props:{context:'android',attribution_platform:'android'}},{name:'unrelated_fixture_event',props:{attribution_platform:'android'}}]};
+  const webEvent=await fetch('https://api-preview.packone.pro/growth/v1/events',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(membershipBody)});
+  assert.equal(webEvent.status,200);
+  await nativeRequest('/v1/events',membershipBody,'ios',200,'growth');
+  const stamped=(await fixtureQuery(`SELECT event_name,event_props->>'attribution_platform' platform
+    FROM analytics_events WHERE player_id=$1::uuid AND event_name IN ('membership_offer_viewed','daily_share_arrival','unrelated_fixture_event') ORDER BY id`,[player.playerId])).rows;
+  assert.ok(stamped.some(r=>r.event_name==='membership_offer_viewed'&&r.platform==='web'));
+  assert.ok(stamped.some(r=>r.event_name==='membership_offer_viewed'&&r.platform==='ios'));
+  assert.ok(stamped.some(r=>r.event_name==='daily_share_arrival'&&r.platform==='web'));
+  assert.ok(stamped.some(r=>r.event_name==='daily_share_arrival'&&r.platform==='ios'));
+  assert.equal(stamped.filter(r=>r.event_name==='unrelated_fixture_event'&&r.platform===null).length,2,'Unrelated analytics never acquire new platform props');
   const seededLosses='get_byte(decode(md5(p.source_draft_hash),\'hex\'),0)%3';
   await fixtureQuery(`INSERT INTO corpus_trophy_trajectories(set_id,corpus_version,source_draft_hash,event_type,wins,losses,qualified,included)
     SELECT DISTINCT p.set_id,p.corpus_version,p.source_draft_hash,'PremierDraft',7,(${seededLosses})::smallint,true,true
     FROM draft_run_verified_puzzles p ON CONFLICT DO NOTHING`);
   const expectedRecord=async puzzleId=>'7\u2013'+(await fixtureQuery(`SELECT ${seededLosses} losses FROM draft_run_verified_puzzles p WHERE p.puzzle_id=$1`,[puzzleId])).rows[0].losses;
   for(const environment of ['mixed','powered-cube','latest']) {
-    let run=await request('/v1/runs',{daily:true,environment});
+    let run=environment==='powered-cube'
+      ?await nativeRequest('/v1/runs',{daily:true,environment},'android')
+      :await request('/v1/runs',{daily:true,environment});
+    const startPlatform=environment==='powered-cube'?'android':'web';
+    const completionPlatform=environment==='mixed'?'ios':'web';
+    const before=(await fixtureQuery('SELECT start_platform,completion_platform,completion_accepted_at,start_sponsor_eligibility,completion_sponsor_eligibility FROM draft_run_sessions WHERE id=$1::uuid',[run.id])).rows[0];
+    assert.equal(before.start_platform,startPlatform);
+    assert.equal(before.completion_platform,'unknown');
+    assert.equal(before.completion_accepted_at,null);
+    assert.equal(before.start_sponsor_eligibility,'eligible','Authenticated guest is membership eligible at start');
+    assert.equal(before.completion_sponsor_eligibility,'unknown');
     assert.equal(run.selection_version,DRAFT_RUN_SELECTION_VERSION);assert.equal(run.run_length,8);
     assert.equal((await request('/v1/runs',{daily:true,environment})).id,run.id,'Daily retry must recover the same persisted run');
     assert.equal(run.current.historical_pick_id,undefined,'Unanswered API response must conceal the answer');
     await request(`/v1/runs/${run.id}/stats?round=0`,undefined,403);
+    if(environment==='mixed'){
+      const view={revision:run.revision,puzzleId:run.current.puzzle_id,viewId:crypto.randomUUID()};
+      const resumes=async()=>(await fixtureQuery('SELECT platform,resume_day::text FROM draft_run_resume_observations WHERE session_id=$1::uuid ORDER BY platform',[run.id])).rows;
+      await request(`/v1/runs/${run.id}/view`,view);
+      assert.deepEqual(await resumes(),[],'Initial visible decision is not a resume');
+      const idle=async()=>{
+        await fixtureQuery("UPDATE draft_run_decision_observations SET last_seen_at=now()-interval '31 minutes' WHERE session_id=$1::uuid",[run.id]);
+        await fixtureQuery("UPDATE draft_run_sessions SET updated_at=now()-interval '31 minutes' WHERE id=$1::uuid",[run.id]);
+      };
+      await idle();
+      await nativeRequest(`/v1/runs/${run.id}`,undefined,'android');
+      assert.deepEqual(await resumes(),[],'GET polling cannot manufacture a resume');
+      await nativeRequest(`/v1/runs/${run.id}/view`,{...view,revision:run.revision+1},'ios',409);
+      assert.deepEqual(await resumes(),[],'A stale view cannot manufacture a resume');
+      await nativeRequest(`/v1/runs/${run.id}/view`,view,'ios');
+      await nativeRequest(`/v1/runs/${run.id}/view`,view,'ios');
+      assert.deepEqual((await resumes()).map(r=>r.platform),['ios']);
+      await idle();
+      await nativeRequest(`/v1/runs/${run.id}/view`,view,null);
+      assert.deepEqual((await resumes()).map(r=>r.platform),['ios','native_unknown'],'Older native builds retain known transport');
+    }
     // Contract crosses browser first-party gateway -> real Draft worker -> local PostgreSQL.
     // This would catch a gateway 404 and SQL errors which regex-only tests miss.
     for(let round=0;round<8;round++) {
       const body={revision:run.revision,round,puzzleId:run.current.puzzle_id,cardId:run.current.candidates[0].id};
       const other=run.current.candidates[1].id;
+      if(environment==='mixed'&&round===7){
+        // Fail the result INSERT after the final-pick revision is accepted.
+        failResultPersistence=true;
+        try {await nativeRequest(`/v1/runs/${run.id}/pick`,body,'ios',500);}
+        finally {failResultPersistence=false;}
+        const accepted=(await fixtureQuery(`SELECT start_platform,completion_platform,completion_accepted_at,result_persisted_at,revision,completion_sponsor_eligibility
+          FROM draft_run_sessions WHERE id=$1::uuid`,[run.id])).rows[0];
+        assert.equal(accepted.start_platform,'web');
+        assert.equal(accepted.completion_platform,'ios');
+        assert.equal(accepted.completion_sponsor_eligibility,'eligible');
+        assert.ok(accepted.completion_accepted_at);
+        assert.equal(accepted.result_persisted_at,null);
+        assert.equal(Number(accepted.revision),body.revision+1);
+        assert.equal((await fixtureQuery('SELECT count(*) n FROM game_results WHERE client_result_id=$1',['draft-run:'+run.id])).rows[0].n,'0');
+        run=await nativeRequest(`/v1/runs/${run.id}`,undefined,'android');
+        assert.equal(run.complete,true);
+        assert.equal((await nativeRequest(`/v1/runs/${run.id}/pick`,body,'android')).revision,run.revision);
+        const repaired=(await fixtureQuery('SELECT completion_platform,completion_accepted_at,result_persisted_at,completion_sponsor_eligibility FROM draft_run_sessions WHERE id=$1::uuid',[run.id])).rows[0];
+        assert.equal(repaired.completion_platform,'ios');
+        assert.equal(repaired.completion_sponsor_eligibility,accepted.completion_sponsor_eligibility);
+        assert.equal(repaired.completion_accepted_at,accepted.completion_accepted_at);
+        assert.ok(repaired.result_persisted_at);
+        continue;
+      }
       // The API uses optimistic concurrency: an overlapping write may return
       // 409, while retrying an already persisted identical pick is idempotent.
       const outcomes=await Promise.all([request(`/v1/runs/${run.id}/pick`,body,[200,409]),request(`/v1/runs/${run.id}/pick`,body,[200,409])]);
@@ -92,8 +180,231 @@ try {
     await request(`/v1/runs/${run.id}`);
     const result=await pool.query({text:'SELECT count(*)::text n FROM game_results WHERE player_id=$1::uuid AND client_result_id=$2',values:[player.playerId,'draft-run:'+run.id],types:textTypes});
     assert.equal(result.rows[0].n,'1','Completion and retry must persist exactly one result');
+    const stored=(await fixtureQuery(`SELECT s.start_platform,s.completion_platform,s.completion_accepted_at,
+      r.completion_platform result_platform,r.completion_accepted_at result_accepted_at
+      FROM draft_run_sessions s JOIN game_results r ON r.client_result_id='draft-run:'||s.id::text
+      WHERE s.id=$1::uuid`,[run.id])).rows[0];
+    assert.equal(stored.start_platform,startPlatform);
+    assert.equal(stored.completion_platform,completionPlatform);
+    assert.equal(stored.result_platform,completionPlatform);
+    assert.equal(stored.result_accepted_at,stored.completion_accepted_at);
+    const eventRows=(await fixtureQuery(`SELECT event_name,event_props->>'platform' platform,count(*) n
+      FROM analytics_events WHERE event_props->>'run_id'=$1 AND event_name IN ('daily_started','daily_completed')
+      GROUP BY event_name,event_props->>'platform'`,[run.id])).rows;
+    assert.deepEqual(eventRows.find(e=>e.event_name==='daily_started'),{event_name:'daily_started',platform:startPlatform,n:'1'});
+    assert.deepEqual(eventRows.find(e=>e.event_name==='daily_completed'),{event_name:'daily_completed',platform:completionPlatform,n:'1'});
     console.log('Real client/gateway/worker/PostgreSQL contract passed: '+environment);
   }
+  const {ADMIN_PLATFORM_SQL,ADMIN_PLATFORM_DETAILS_SQL,ADMIN_PLATFORM_COHORT_SQL,ADMIN_SPONSOR_INVENTORY_SQL,ADMIN_PLATFORM_TRENDS_SQL,ADMIN_ATTRIBUTION_COVERAGE_SQL,ADMIN_PRODUCT_PLATFORM_SQL,ADMIN_NATIVE_ADOPTION_SQL}=await import('../worker/admin-dashboard.mjs');
+  const trends=(await fixtureQuery(ADMIN_PLATFORM_TRENDS_SQL,[status.day,status.day,'daily'])).rows;
+  const dayTotal=trends.find(r=>r.period==='day'&&r.environment==='all'&&r.platform==='all');
+  const weekTotal=trends.find(r=>r.period==='week'&&r.environment==='all'&&r.platform==='all');
+  assert.ok(dayTotal&&weekTotal);assert.equal(dayTotal.completions,weekTotal.completions);assert.equal(dayTotal.active_player_ids,weekTotal.active_player_ids);
+  const coverage=(await fixtureQuery(ADMIN_ATTRIBUTION_COVERAGE_SQL)).rows[0];assert.ok(coverage.first_start_stamp&&coverage.first_completion_stamp);
+  const inventory=(await fixtureQuery(ADMIN_SPONSOR_INVENTORY_SQL,[status.day,status.day])).rows;
+  const product=(await fixtureQuery(ADMIN_PRODUCT_PLATFORM_SQL,[status.day,status.day])).rows;
+  assert.ok(product.some(r=>r.event_name==='daily_share_arrival'&&r.platform==='ios'&&Number(r.stamped_events)>0));
+  assert.ok(!product.some(r=>r.event_name==='unrelated_fixture_event'));
+  assert.ok(Number((await fixtureQuery(ADMIN_NATIVE_ADOPTION_SQL,[status.day,status.day,status.day])).rows[0].matched_accounts)===0,'Immature adoption windows excluded');
+  for(const row of inventory){assert.ok(Number(row.eligible_player_ids)<=Number(row.player_ids));assert.ok(Number(row.player_ids)<=Number(row.opportunities));}
+  for(const row of inventory)assert.equal(Number(row.opportunities),['membership_eligible','ad_free','blocked','unknown'].reduce((n,k)=>n+Number(row[k]),0));
+  assert.ok(inventory.some(r=>r.stage==='completion'&&r.platform==='ios'&&Number(r.membership_eligible)>0));
+  const report=(await fixtureQuery(ADMIN_PLATFORM_SQL,[status.day,status.day,'daily'])).rows;
+  for(const format of ['all','mixed','latest','powered-cube']){
+    const total=report.find(row=>row.environment===format&&row.platform==='all');
+    assert.ok(total,format);
+    const split=report.filter(row=>row.environment===format&&row.platform!=='all');
+    for(const metric of ['run_starts','run_completions','completed_start_cohort'])
+      assert.equal(split.reduce((n,row)=>n+Number(row[metric]),0),Number(total[metric]),format+' '+metric);
+    assert.ok(split.reduce((n,row)=>n+Number(row.completing_player_ids),0)>=Number(total.completing_player_ids));
+  }
+  assert.ok(report.some(row=>row.environment==='mixed'&&row.platform==='ios'&&Number(row.run_completions)>0));
+  assert.ok(report.some(row=>row.environment==='mixed'&&row.platform==='ios'&&Number(row.observed_resumed_runs)>0));
+  assert.ok(report.some(row=>row.environment==='mixed'&&row.platform==='native_unknown'&&Number(row.observed_resumed_runs)>0));
+  const totalResume=report.find(row=>row.environment==='mixed'&&row.platform==='all');
+  assert.ok(Number(totalResume.observed_resumed_runs)<=report.filter(row=>row.environment==='mixed'&&row.platform!=='all').reduce((n,r)=>n+Number(r.observed_resumed_runs),0),'Resume totals deduplicate by run across platforms');
+  assert.ok(report.some(row=>row.environment==='powered-cube'&&row.platform==='android'&&Number(row.run_starts)>0));
+  const detail=(await fixtureQuery(ADMIN_PLATFORM_DETAILS_SQL,[status.day,status.day,'daily'])).rows[0];
+  const transitions=JSON.parse(detail.transitions),adoption=JSON.parse(detail.adoption);
+  assert.ok(transitions.some(row=>row.environment==='mixed'&&row.start_platform==='web'&&row.completion_platform==='ios'&&row.completions>0));
+  assert.ok(transitions.some(row=>row.environment==='powered-cube'&&row.start_platform==='android'&&row.completion_platform==='web'&&row.completions>0));
+  const allAdoption=adoption.find(row=>row.environment==='all');
+  assert.ok(allAdoption.web_and_native>=1,'One existing identity completed Dailies on web and native');
+  assert.equal(allAdoption.web_only_observed+allAdoption.native_only_observed+allAdoption.web_and_native+allAdoption.unknown_only,allAdoption.total_identities);
+  assert.equal(transitions.filter(row=>row.environment==='all').reduce((sum,row)=>sum+row.completions,0),Number(report.find(row=>row.environment==='all'&&row.platform==='all').run_completions));
+
+  // Synthetic non-Daily dates exercise accepted-time versus legacy persistence
+  // fallback, a start outside the report window, and QA exclusion. The fixture
+  // is local-only and deletes these rows before continuing the existing suite.
+  const synthetic=crypto.randomUUID(),qa=crypto.randomUUID(),fixtureIds=[];
+  const reportParams=[status.day,status.day,'practice'];
+  const beforePractice=(await fixtureQuery(ADMIN_PLATFORM_SQL,reportParams)).rows.find(row=>row.environment==='all'&&row.platform==='all');
+  const addPractice=async({owner=synthetic,startOffset=0,accepted=true,legacy=false,unplaced=false,qaFlag=false}={})=>{
+    const id=crypto.randomUUID();fixtureIds.push(id);
+    await fixtureQuery(`INSERT INTO draft_run_sessions(id,player_id,seed,corpus_version,scoring_version,puzzle_ids,seen_sources,answers,environment,custom_set_ids,
+      created_at,completion_accepted_at,result_persisted_at,start_platform,completion_platform,start_native_transport,completion_native_transport,measurement_qa)
+      SELECT $1::uuid,$2::uuid,$1::text,corpus_version,scoring_version,puzzle_ids,'[]'::jsonb,answers,'mixed','[]'::jsonb,
+        (($3::date+$4::int)::timestamp+interval '12 hours') AT TIME ZONE 'America/Los_Angeles',
+        CASE WHEN $5::boolean THEN ($3::date::timestamp+interval '12 hours') AT TIME ZONE 'America/Los_Angeles' END,
+        CASE WHEN $6::boolean THEN ($3::date::timestamp+interval '13 hours') AT TIME ZONE 'America/Los_Angeles' END,
+        CASE WHEN $5::boolean THEN 'web' ELSE 'unknown' END,
+        CASE WHEN $5::boolean THEN 'android' ELSE 'unknown' END,
+        false,$5::boolean,$7::boolean
+      FROM draft_run_sessions WHERE player_id=$8::uuid AND day=$3::date AND environment='mixed' LIMIT 1`,
+      [id,owner,status.day,startOffset,accepted,legacy&&!unplaced,qaFlag,player.playerId]);
+  };
+  try {
+    await fixtureQuery("INSERT INTO players(id,display_name) VALUES($1::uuid,'Platform report fixture'),($2::uuid,'QA platform fixture')",[synthetic,qa]);
+    await addPractice({startOffset:-1});
+    await addPractice({accepted:false,legacy:true});
+    await addPractice({accepted:false,unplaced:true});
+    const resumeId=fixtureIds.at(-1);
+    await fixtureQuery("INSERT INTO draft_run_resume_observations(session_id,resume_day,platform) VALUES($1::uuid,$2::date,'web'),($1::uuid,$2::date,'ios')",[resumeId,status.day]);
+    await addPractice({owner:qa,qaFlag:true});
+    const practice=(await fixtureQuery(ADMIN_PLATFORM_SQL,reportParams)).rows.find(row=>row.environment==='all'&&row.platform==='all');
+    const delta=key=>Number(practice[key])-Number(beforePractice?.[key]||0);
+    assert.equal(delta('run_starts'),2,'Starts use the Pacific creation date');
+    assert.equal(delta('run_completions'),2,'Completions use acceptance or legacy persistence date, never the start date');
+    assert.equal(delta('completed_start_cohort'),2);
+    assert.equal(delta('legacy_timed_completions'),1);
+    assert.equal(delta('unplaced_completed_starts'),1);
+    assert.equal(delta('observed_resumed_runs'),1,'Two platforms on one run count once in total');
+    assert.equal(delta('completing_linked_or_guest_identities'),1,'Repeated completions deduplicate within the window');
+  } finally {
+    for(const id of fixtureIds){
+      await fixtureQuery('DELETE FROM draft_run_sessions WHERE id=$1::uuid',[id]);
+      assert.equal((await fixtureQuery('SELECT count(*) n FROM draft_run_resume_observations WHERE session_id=$1::uuid',[id])).rows[0].n,'0','Session deletion cascades to resume observations');
+    }
+    await fixtureQuery('DELETE FROM players WHERE id IN ($1::uuid,$2::uuid)',[synthetic,qa]);
+  }
+  // Synthetic first-Daily cohorts on a fully elapsed day. Compare deltas to
+  // the actual local fixture, never production. Include cross-platform returns,
+  // two first-day platforms, unknown history, QA, and a non-converting start.
+  const offsetGameDay=async(day,offset)=>(await fixtureQuery('SELECT ($1::date+$2::int)::text AS report_day',[day,offset])).rows[0].report_day;
+  const cohortDay=await offsetGameDay(status.day,-10);
+  const cohortParams=[cohortDay,cohortDay,status.day],cohortPeople=Array.from({length:4},()=>crypto.randomUUID());
+  const cohortBefore=(await fixtureQuery(ADMIN_PLATFORM_COHORT_SQL,cohortParams)).rows;
+  const cohortIds=[];
+  const addDaily=async(owner,offset,startPlatform,finishPlatform,{environment='mixed',complete=true,qaFlag=false}={})=>{
+    const id=crypto.randomUUID();cohortIds.push(id);
+    await fixtureQuery(`INSERT INTO draft_run_sessions(id,player_id,day,seed,corpus_version,scoring_version,puzzle_ids,seen_sources,answers,environment,created_at,
+      completion_accepted_at,start_platform,completion_platform,start_native_transport,completion_native_transport,measurement_qa)
+      SELECT $1::uuid,$2::uuid,$3::date+$4::int,$1::text,corpus_version,scoring_version,puzzle_ids,'[]'::jsonb,
+        CASE WHEN $5::boolean THEN answers ELSE '[]'::jsonb END,$6,
+        (($3::date+$4::int)::timestamp+interval '12 hours') AT TIME ZONE 'America/Los_Angeles',
+        CASE WHEN $5::boolean AND $8<>'unknown' THEN (($3::date+$4::int)::timestamp+interval '13 hours') AT TIME ZONE 'America/Los_Angeles' END,
+        $7,$8,$7 IN ('ios','android'),$8 IN ('ios','android'),$9::boolean
+      FROM draft_run_sessions WHERE player_id=$10::uuid AND day=$11::date AND environment='mixed' LIMIT 1`,
+      [id,owner,cohortDay,offset,complete,environment,startPlatform,finishPlatform,qaFlag,player.playerId,status.day]);
+  };
+  try {
+    for(const [i,id] of cohortPeople.entries())await fixtureQuery('INSERT INTO players(id,display_name) VALUES($1::uuid,$2)',[id,i===3?'QA platform cohort':'Platform cohort fixture']);
+    const [mixed,unknown,nonconvert,qaPlayer]=cohortPeople;
+    await addDaily(mixed,0,'web','ios');
+    await addDaily(mixed,0,'android','web',{environment:'powered-cube'});
+    await addDaily(mixed,1,'web','web');
+    await addDaily(mixed,6,'web','web');
+    await addDaily(unknown,0,'unknown','unknown');
+    await addDaily(nonconvert,0,'ios','unknown',{complete:false});
+    await addDaily(qaPlayer,0,'web','web',{qaFlag:true});
+    const after=(await fixtureQuery(ADMIN_PLATFORM_COHORT_SQL,cohortParams)).rows;
+    const delta=(kind,platform,key)=>Number(after.find(r=>r.kind===kind&&r.platform===platform)?.[key]||0)-Number(cohortBefore.find(r=>r.kind===kind&&r.platform===platform)?.[key]||0);
+    assert.equal(delta('first_start','all','cohort_people'),3);
+    assert.equal(delta('first_start','all','conversion_mature'),3);
+    assert.equal(delta('first_start','all','conversion_completed'),2);
+    assert.equal(delta('first_start','mixed','cohort_people'),1);
+    assert.equal(delta('first_start','ios','conversion_completed'),0);
+    assert.equal(delta('first_completion','all','cohort_people'),2);
+    assert.equal(delta('first_completion','mixed','next_day_returned'),1,'Return on another platform counts');
+    assert.equal(delta('first_completion','mixed','seven_day_returned'),1);
+    assert.equal(delta('first_completion','mixed','three_in_seven_reached'),1);
+    assert.equal(delta('first_completion','mixed','fourteen_day_mature'),0,'Immature long windows are not denominators');
+    assert.equal(delta('first_completion','mixed','thirty_day_mature'),0);
+    assert.equal(delta('first_completion','unknown','cohort_people'),1,'Historical unknown stays in the cohort');
+    const totals=kind=>after.filter(r=>r.kind===kind&&r.platform!=='all').reduce((n,r)=>n+Number(r.cohort_people),0);
+    for(const kind of ['first_start','first_completion'])assert.equal(totals(kind),Number(after.find(r=>r.kind===kind&&r.platform==='all').cohort_people));
+    const later=(await fixtureQuery(ADMIN_PLATFORM_COHORT_SQL,[await offsetGameDay(cohortDay,1),await offsetGameDay(cohortDay,6),status.day])).rows;
+    const baselineLater=(await fixtureQuery(ADMIN_PLATFORM_COHORT_SQL,[status.day,status.day,status.day])).rows;
+    assert.ok(baselineLater.every(r=>Number(r.conversion_mature)===0&&Number(r.next_day_mature)===0&&Number(r.seven_day_mature)===0),'Current-day cohorts have no mature follow-up');
+    assert.ok(later.every(r=>Number(r.cohort_people)>=0),'Later window is computed from first-ever days');
+  } finally {
+    for(const id of cohortIds)await fixtureQuery('DELETE FROM draft_run_sessions WHERE id=$1::uuid',[id]);
+    for(const id of cohortPeople)await fixtureQuery('DELETE FROM players WHERE id=$1::uuid',[id]);
+  }
+  const {ADMIN_MEMBERSHIP_PLATFORM_SQL}=await import('../worker/admin-dashboard.mjs');
+  const funnelDay=await offsetGameDay(status.day,-12);
+  const funnelParams=[funnelDay,funnelDay],funnelBefore=(await fixtureQuery(ADMIN_MEMBERSHIP_PLATFORM_SQL,funnelParams)).rows[0];
+  const [funnelOne,funnelTwo]=Array.from({length:2},()=>crypto.randomUUID()),funnelAuth=crypto.randomUUID();
+  try {
+    await fixtureQuery("INSERT INTO players(id,display_name) VALUES($1::uuid,'Membership fixture'),($2::uuid,'Membership fixture')",[funnelOne,funnelTwo]);
+    await fixtureQuery('INSERT INTO neon_auth."user"(id,name,email,"emailVerified") VALUES($1::uuid,$2,$3,false)',[funnelAuth,'Membership fixture','membership-'+funnelAuth+'@example.invalid']);
+    await fixtureQuery('INSERT INTO account_links(auth_user_id,player_id) VALUES($1::uuid,$2::uuid)',[funnelAuth,funnelTwo]);
+    const membershipState=async()=> (await fixtureQuery("SELECT pack1_sponsor_membership_state($1::uuid,'16808916',ARRAY['29631835','29631843'],true) state",[funnelTwo])).rows[0].state;
+    assert.equal(await membershipState(),'eligible','Linked free account');
+    await fixtureQuery(`INSERT INTO provider_accounts(auth_user_id,provider,provider_user_id,provider_campaign_id,membership_status,tier_ids,last_synced_at)
+      VALUES($1::uuid,'patreon',$2,'16808916','active_patron','["29631835"]'::jsonb,now())`,[funnelAuth,'fixture-'+funnelAuth]);
+    assert.equal(await membershipState(),'ad_free','Paid Supporter is ad-free without Elite capabilities');
+    await fixtureQuery("UPDATE provider_accounts SET tier_ids='[]'::jsonb,last_synced_at=now()-interval '4 hours' WHERE auth_user_id=$1::uuid",[funnelAuth]);
+    assert.equal(await membershipState(),'blocked','Stale membership fails closed');
+    await fixtureQuery("UPDATE provider_accounts SET last_synced_at=now(),sync_requested_at=now() WHERE auth_user_id=$1::uuid",[funnelAuth]);
+    assert.equal(await membershipState(),'blocked','Pending sync fails closed');
+    await fixtureQuery("DELETE FROM provider_accounts WHERE auth_user_id=$1::uuid",[funnelAuth]);
+    // Integrated Play ad-free grants: inventory estimates and the actual
+    // sponsorship decision must agree for current, partial and expired grants.
+    const {membershipAdvertisingSnapshot}=await import('../worker/patreon.mjs');
+    const {adsEligible}=await import('../worker/sponsorship-serving.mjs');
+    const sponsorshipStatus=()=>membershipAdvertisingSnapshot(fixtureQuery,funnelAuth);
+    assert.equal(adsEligible(await sponsorshipStatus()),true,'Linked free account may receive sponsorship');
+    await fixtureQuery(`INSERT INTO entitlement_grants(auth_user_id,capability,provider,provider_reference,expires_at)
+      VALUES($1::uuid,'custom_corpus','google-play',$2,now()+interval '1 hour'),
+      ($1::uuid,'unlimited_cube_practice','google-play',$2,now()+interval '1 hour')`,[funnelAuth,'sponsor-fixture-'+funnelAuth]);
+    assert.equal(await membershipState(),'ad_free','Current Play Elite excluded from sponsor inventory');
+    const playStatus=await sponsorshipStatus();
+    assert.equal(playStatus.google_play_subscription_active,true);
+    assert.equal(playStatus.ads_allowed,false);
+    assert.equal(adsEligible(playStatus),false,'Current Play Elite receives no sponsorship');
+    await fixtureQuery("UPDATE entitlement_grants SET revoked_at=now() WHERE auth_user_id=$1::uuid AND provider='google-play' AND capability='custom_corpus'",[funnelAuth]);
+    assert.equal(await membershipState(),'blocked','Partial Play grant is not sellable inventory');
+    assert.equal(adsEligible(await sponsorshipStatus()),false,'Partial entitlement fails closed');
+    await fixtureQuery("UPDATE entitlement_grants SET expires_at=now()-interval '1 second' WHERE auth_user_id=$1::uuid AND provider='google-play'",[funnelAuth]);
+    assert.equal(await membershipState(),'eligible','Expired Play grants no longer remove inventory');
+    assert.equal(adsEligible(await sponsorshipStatus()),true);
+    await fixtureQuery("DELETE FROM entitlement_grants WHERE auth_user_id=$1::uuid AND provider='google-play'",[funnelAuth]);
+    const event=async(owner,name,offset,props)=>fixtureQuery(`INSERT INTO analytics_events(player_id,event_name,event_props,created_at) VALUES($1::uuid,$2,$3::jsonb,
+      ($4::date::timestamp AT TIME ZONE 'America/Los_Angeles')+$5::int*interval '1 hour')`,[owner,name,JSON.stringify(props),funnelDay,offset]);
+    await event(funnelOne,'membership_offer_viewed',1,{context:'android',attribution_platform:'web'});
+    await event(funnelOne,'membership_offer_viewed',2,{context:'ios',attribution_platform:'ios'});
+    await event(funnelOne,'membership_purchase_clicked',3,{attribution_platform:'ios'});
+    await event(funnelOne,'elite_activated',26,{provider:'patreon'});
+    await event(funnelTwo,'membership_offer_viewed',1,{context:'ios'});
+    await event(funnelTwo,'membership_verification_succeeded',2,{context:'ios',outcome:'active'});
+    const addChain=async(environment)=>fixtureQuery(`INSERT INTO apple_subscription_entitlements(original_transaction_id,auth_user_id,app_account_token,product_id,environment,status,last_transaction_id,last_event_signed_at,created_at)
+      VALUES($1,$2::uuid,$2::uuid,'pro.packone.app.elite.monthly',$3,'expired',$1,now(),($4::date::timestamp AT TIME ZONE 'America/Los_Angeles')+interval '2 days')`,['fixture-'+environment+'-'+funnelAuth,funnelAuth,environment,funnelDay]);
+    await addChain('Sandbox');
+    const withoutProduction=(await fixtureQuery(ADMIN_MEMBERSHIP_PLATFORM_SQL,funnelParams)).rows[0];
+    const get=(data,section,platform,basis,key)=>Number(JSON.parse(data[section]).find(r=>r.platform===platform&&r.basis===basis)?.[key]||0);
+    const diff=(data,section,platform,basis,key)=>get(data,section,platform,basis,key)-get(funnelBefore,section,platform,basis,key);
+    assert.equal(diff(withoutProduction,'stages','all','all','offer_people'),2,'Three offer events from two identities');
+    assert.equal(diff(withoutProduction,'stages','web','gateway','offer_people'),1,'Gateway attribution wins over declared context');
+    assert.equal(diff(withoutProduction,'followups','web','gateway','offer_cohort'),1,'First offer anchors attribution despite a later iOS offer');
+    assert.equal(diff(withoutProduction,'followups','web','gateway','patreon_activation'),1);
+    assert.equal(diff(withoutProduction,'followups','ios','legacy_declared','verification_marker'),1);
+    assert.equal(diff(withoutProduction,'followups','ios','legacy_declared','any_provider_observation'),0,'Client verification and Sandbox are not production provider evidence');
+    await addChain('Production');
+    const withProduction=(await fixtureQuery(ADMIN_MEMBERSHIP_PLATFORM_SQL,funnelParams)).rows[0];
+    assert.equal(diff(withProduction,'followups','ios','legacy_declared','apple_observation'),1,'Production chain observation, including expired/restored chains, stays separate from paid purchase');
+    assert.equal(diff(withProduction,'followups','all','all','any_provider_observation'),2);
+    assert.equal(diff(withProduction,'followups','all','all','mature'),2);
+  } finally {
+    await fixtureQuery("DELETE FROM entitlement_grants WHERE auth_user_id=$1::uuid AND provider='google-play'",[funnelAuth]);
+    await fixtureQuery('DELETE FROM apple_subscription_entitlements WHERE auth_user_id=$1::uuid',[funnelAuth]);
+    await fixtureQuery('DELETE FROM provider_accounts WHERE auth_user_id=$1::uuid',[funnelAuth]);
+    await fixtureQuery('DELETE FROM account_links WHERE auth_user_id=$1::uuid',[funnelAuth]);
+    await fixtureQuery('DELETE FROM neon_auth."user" WHERE id=$1::uuid',[funnelAuth]);
+    await fixtureQuery('DELETE FROM analytics_events WHERE player_id IN ($1::uuid,$2::uuid)',[funnelOne,funnelTwo]);
+    await fixtureQuery('DELETE FROM players WHERE id IN ($1::uuid,$2::uuid)',[funnelOne,funnelTwo]);
+  }
+  console.log('Platform completion recovery, independent start/finish, adoption, acquisition, retention, membership evidence and Admin reconciliation passed.');
   // In the isolated fixture this player was non-QA at session creation,
   // so the immutable per-run measurement_qa flag correctly remains false.
   const {trophySourceLosses}=await import('../worker/trophy-source-record.mjs');
@@ -129,4 +440,31 @@ try {
   const noMobileAuth=await fetch('https://api-preview.packone.pro/growth/v1/mobile/profile/insights?environment=mixed');
   assert.notEqual(noMobileAuth.status,200,'Missing native account token denies private Insights');
   console.log('Real PostgreSQL Insights SQL, filtering and private-API denial contract passed.');
+  // Merge the actual completed fixture guest into a synthetic linked account
+  // using the production merge routine, inside a transaction we roll back.
+  // The copied result must not lose the original immutable completion stamp.
+  const mergeFixture=await pool.connect();
+  const mergeQuery=(text,values=[])=>mergeFixture.query({text,values,types:textTypes});
+  const target=crypto.randomUUID(),auth=crypto.randomUUID();
+  const snapshots=async(owner)=>(await mergeQuery(`SELECT s.id,s.start_platform,s.completion_platform,s.completion_native_transport,
+      s.completion_accepted_at,s.start_sponsor_eligibility,s.completion_sponsor_eligibility,
+      r.completion_platform result_platform,r.completion_native_transport result_native,r.completion_accepted_at result_accepted_at,
+      r.score,r.grade,
+      (SELECT count(*) FROM draft_run_resume_observations o WHERE o.session_id=s.id)::text resumes,
+      (SELECT count(*) FROM analytics_events e WHERE e.player_id=s.player_id AND e.event_props->>'run_id'=s.id::text AND e.event_name='daily_completed')::text completion_events
+      FROM draft_run_sessions s JOIN game_results r ON r.player_id=s.player_id AND r.client_result_id='draft-run:'||s.id::text
+      WHERE s.player_id=$1::uuid AND s.day=$2::date ORDER BY s.id`,[owner,status.day])).rows;
+  try {
+    await mergeQuery('BEGIN');
+    const before=await snapshots(player.playerId);
+    assert.equal(before.length,3);
+    assert.ok(before.some(row=>row.completion_platform==='ios'&&row.completion_accepted_at));
+    await mergeQuery("INSERT INTO players(id,display_name) VALUES($1::uuid,'Merge target fixture')",[target]);
+    await mergeQuery('INSERT INTO neon_auth."user"(id,name,email,"emailVerified") VALUES($1::uuid,$2,$3,true)',[auth,'Merge fixture','merge-'+auth+'@example.invalid']);
+    await mergeQuery('INSERT INTO account_links(auth_user_id,player_id) VALUES($1::uuid,$2::uuid)',[auth,target]);
+    await mergeQuery('SELECT merge_pack1_player($1::uuid,$2::uuid)',[player.playerId,target]);
+    assert.deepEqual(await snapshots(target),before,'Guest-to-account merge retains start/finish, result stamp, eligibility, scores, resume and completion event counts');
+    assert.deepEqual(await snapshots(player.playerId),[],'Source records no longer belong to the guest');
+    console.log('Real PostgreSQL guest-to-account attribution preservation passed.');
+  } finally {await mergeQuery('ROLLBACK');mergeFixture.release();}
 } finally {await pool.end();}

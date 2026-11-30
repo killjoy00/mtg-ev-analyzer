@@ -1,0 +1,83 @@
+import {randomUUID} from 'node:crypto';
+import {accountIdentity} from './account-identity.mjs';
+import {membershipAdvertisingSnapshot} from './patreon.mjs';
+import {consumePlayerLimit} from './request-limits.mjs';
+import {guardIngress} from './ingress-auth.mjs';
+import {INVENTORY,selectSponsorCreatives} from './sponsorship-policy.mjs';
+const BASE='/v1/sponsorships';
+const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+const PLATFORMS=['web','ios','android','native_unknown','unknown'];
+const KINDS=Object.freeze({rendered:'sponsor_rendered',viewable:'sponsor_viewable',click:'sponsor_click'});
+const FIELDS=['id','state','sponsor','message','cta','destination','logo_path','starts_at','ends_at','inventory','price_cents'];
+const fail=(message,status=400)=>{throw Object.assign(Error(message),{status});};
+const parse=v=>typeof v==='string'?JSON.parse(v):v;
+const truth=v=>v===true||v==='t'||v==='true';
+const QA_SQL="NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false) AND NOT EXISTS(SELECT 1 FROM account_links l JOIN pack1_admins a ON a.auth_user_id=l.auth_user_id WHERE l.player_id=p.id)";
+export function sponsorshipPlatform(request,env=process.env){
+  if(env.PACK1_REQUIRE_INGRESS!=='1'||guardIngress(request,env))return 'unknown';
+  const value=request.headers.get('x-pack1-sponsor-platform');
+  return PLATFORMS.includes(value)?value:'unknown';
+}
+export function adsEligible(membership){
+  return membership?.ads_allowed===true&&membership.ad_free===false&&
+    Array.isArray(membership.account_capabilities)&&!membership.account_capabilities.some(c=>c==='unlimited_cube_practice'||c==='custom_corpus');
+}
+async function eligibility(request,query,player,options){
+  const owner=await player(request,true,{readOnly:request.method==='GET'});
+  const account=await accountIdentity(request,query,owner);
+  const hasAccountHint=request.headers.has('x-pack1-mobile-account')||request.headers.has('x-pack1-auth-session')||
+    /(?:^|;\s*)__Host-pack1_account=/.test(request.headers.get('cookie')||'');
+  if(!account&&hasAccountHint)return null;
+  if(account&&!adsEligible(await options.membership(query,account.auth_user_id)))return null;
+  const row=(await query("SELECT "+QA_SQL+" AS eligible FROM players p WHERE id=$1::uuid",[owner])).rows[0];
+  return truth(row?.eligible)?owner:null;
+}
+function requestSlots(url){
+  const keys=[...url.searchParams.keys()];
+  if(keys.some(k=>!['surface','run_id'].includes(k))||new Set(keys).size!==keys.length)fail('Invalid sponsorship surface.');
+  const surface=url.searchParams.get('surface'),run=url.searchParams.get('run_id');
+  if(surface==='home'&&!run)return {surface,run:null};
+  if(surface==='result'&&UUID.test(run||''))return {surface,run};
+  fail('Invalid sponsorship surface.');
+}
+async function allowedSlots(query,owner,scope){
+  if(scope.surface==='home')return INVENTORY.filter(s=>s==='home_banner'||s.startsWith('format_home:'));
+  const row=(await query("SELECT environment FROM draft_run_sessions WHERE id=$1::uuid AND player_id=$2::uuid AND day IS NOT NULL AND challenge_id IS NULL AND creator_challenge_id IS NULL AND score IS NOT NULL AND jsonb_array_length(answers)=jsonb_array_length(puzzle_ids) AND NOT measurement_qa",[scope.run,owner])).rows[0];
+  return row&&INVENTORY.includes('daily_result:'+row.environment)?['daily_result:'+row.environment]:[];
+}
+const ACTIVE_SQL="SELECT to_jsonb(c) AS campaign FROM public.pack1_sponsorship_campaigns c WHERE state='scheduled' AND starts_at<=now() AND ends_at>now() AND inventory && $1::text[] ORDER BY id LIMIT 8";
+const ISSUE_SQL="WITH requested AS (SELECT * FROM jsonb_to_recordset($2::jsonb) AS r(campaign_id uuid,revision int,placement text,view_id uuid,platform text)), issued AS (INSERT INTO analytics_events(player_id,event_name,event_props) SELECT $1::uuid,'sponsor_eligible',jsonb_build_object('campaign_id',r.campaign_id::text,'revision',r.revision,'placement',r.placement,'view_id',r.view_id::text,'platform',r.platform) FROM requested r JOIN public.pack1_sponsorship_campaigns c ON c.id=r.campaign_id AND c.revision=r.revision AND r.placement=ANY(c.inventory) WHERE c.state='scheduled' AND c.starts_at<=now() AND c.ends_at>now() ON CONFLICT DO NOTHING RETURNING event_props->>'view_id' view_id) SELECT view_id FROM issued";
+const RECORD_SQL="WITH issued AS (SELECT e.event_props FROM analytics_events e JOIN public.pack1_sponsorship_campaigns c ON c.id::text=e.event_props->>'campaign_id' AND c.revision::text=e.event_props->>'revision' AND (e.event_props->>'placement')=ANY(c.inventory) WHERE e.player_id=$1::uuid AND e.event_name='sponsor_eligible' AND e.event_props->>'view_id'=$2 AND e.created_at>=now()-interval '5 minutes' AND c.state='scheduled' AND c.starts_at<=now() AND c.ends_at>now() LIMIT 1), accepted AS (INSERT INTO analytics_events(player_id,event_name,event_props) SELECT $1::uuid,$3,issued.event_props FROM issued WHERE ($3='sponsor_rendered' OR EXISTS(SELECT 1 FROM analytics_events e WHERE e.player_id=$1::uuid AND e.event_name='sponsor_rendered' AND e.event_props->>'view_id'=$2)) ON CONFLICT DO NOTHING RETURNING id) SELECT EXISTS(SELECT 1 FROM accepted) recorded";
+export async function handleSponsorshipServing(request,{query,player,readJson,env=process.env,clock=Date.now,membership=membershipAdvertisingSnapshot,uuid=randomUUID,limit=consumePlayerLimit}){
+  // No player lookup, DB query, or event when feature disabled.
+  if(env.PACK1_SPONSORSHIP_DELIVERY_ENABLED!=='1')return {enabled:false,creatives:{}};
+  const url=new URL(request.url),method=request.method;
+  if(!((url.pathname===BASE&&method==='GET')||(url.pathname===BASE+'/event'&&method==='POST')))fail('Not found.',404);
+  const owner=await eligibility(request,query,player,{membership});
+  if(!owner)return {enabled:true,creatives:{},recorded:false};
+  if(method==='GET'){
+    const scope=requestSlots(url),slots=await allowedSlots(query,owner,scope);
+    if(!slots.length)return {enabled:true,creatives:{}};
+    await limit(query,owner,'sponsor_delivery',{limit:30,seconds:60});
+    const rows=(await query(ACTIVE_SQL,[slots])).rows.map(row=>parse(row.campaign));
+    const campaigns=rows.map(row=>Object.fromEntries(FIELDS.map(k=>[k,row[k]])));
+    const now=clock(),selected=selectSponsorCreatives(campaigns,{enabled:true,adsAllowed:true,now});
+    const platform=sponsorshipPlatform(request,env),result={},issuances=[];
+    for(const slot of slots){
+      const creative=selected[slot];if(!creative)continue;
+      const row=rows.find(c=>c.id===creative.campaign_id);
+      if(!Number.isSafeInteger(Number(row.revision))||Number(row.revision)<1)continue;
+      const view_id=uuid(),expires_at=new Date(Math.min(now+300000,Date.parse(row.ends_at))).toISOString();
+      issuances.push({campaign_id:creative.campaign_id,revision:Number(row.revision),placement:slot,view_id,platform});
+      result[slot]={...creative,view_id,expires_at};
+    }
+    if(!issuances.length)return {enabled:true,creatives:{}};
+    const issued=new Set((await query(ISSUE_SQL,[owner,JSON.stringify(issuances)])).rows.map(row=>row.view_id));
+    return {enabled:true,creatives:Object.fromEntries(Object.entries(result).filter(([,c])=>issued.has(c.view_id)))};
+  }
+  const data=await readJson(request);
+  if(!data||Object.keys(data).some(k=>!['view_id','kind'].includes(k))||!UUID.test(data.view_id||'')||!Object.hasOwn(KINDS,data.kind))fail('Invalid sponsorship event.');
+  await limit(query,owner,'sponsor_event',{limit:120,seconds:60});
+  const row=(await query(RECORD_SQL,[owner,data.view_id,KINDS[data.kind]])).rows[0];
+  return {enabled:true,recorded:truth(row?.recorded)};
+}

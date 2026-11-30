@@ -28,7 +28,7 @@ import { useAccountState } from '@/src/hooks/useAccountState';
 import { openAppleSubscriptionManagement } from '@/src/iap/apple-store';
 import { colors, spacing } from '@/src/theme';
 
-const BILLING_WARNING = 'Deleting your Pack One account does not cancel subscriptions. Apple subscriptions must be canceled in your Apple subscription settings. Patreon memberships must be canceled on Patreon.';
+const BILLING_WARNING = 'Deleting your Pack One account does not cancel subscriptions. Manage or cancel billing through Google Play, Apple, or Patreon.';
 
 function AccountDeleteScreen() {
   const { session, account, busy, message: loadMessage, refresh, clearAccount } = useAccountState({ requireAccount: true });
@@ -106,7 +106,7 @@ function AccountDeleteScreen() {
   const confirmDelete = () => {
     Alert.alert(
       'Permanently delete Pack One account?',
-      'This permanently deletes your Pack One profile, career, scores and Draft Runs. It does not cancel Apple or Patreon billing. This cannot be undone.',
+      'This permanently deletes your Pack One profile, career, scores and Draft Runs. It does not cancel Google Play, Apple or Patreon billing. This cannot be undone.',
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Delete permanently', style: 'destructive', onPress: () => void performDelete() },
@@ -202,6 +202,15 @@ function AccountDeleteScreen() {
               </Pressable>
             ) : null}
             <Text style={styles.warningText}>{BILLING_WARNING}</Text>
+            <Pressable accessibilityRole="link" disabled={disabled}
+              onPress={() => void Linking.openURL('https://play.google.com/store/account/subscriptions').catch(() => setMessage('Open Google Play and choose Payments & subscriptions.'))}
+              style={[styles.secondaryButton, disabled && styles.disabled]}>
+              <Text style={styles.secondaryButtonText}>Manage Google Play subscriptions</Text>
+            </Pressable>
+            <Pressable accessibilityRole="link" disabled={disabled}
+              onPress={() => void Linking.openURL('mailto:admin@packone.pro').catch(() => setMessage('Email admin@packone.pro for help.'))}>
+              <Text style={styles.secondaryButtonText}>Contact support</Text>
+            </Pressable>
           </View>
 
           {account.deletion.enabled && account.deletion.method ? (

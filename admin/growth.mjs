@@ -10,6 +10,25 @@ const total=(rows,key)=>rows.reduce((sum,row)=>sum+Number(row[key]||0),0);
 const card=(label,value,note)=>'<div class="card"><span>'+esc(label)+'</span><strong>'+esc(value)+'</strong><small>'+esc(note)+'</small></div>';
 const source=row=>String(row.source||'direct')+(row.campaign&&row.campaign!=='(none)'?' / '+row.campaign:'');
 
+const membershipPlatforms={all:'All platforms',web:'Web',ios:'iOS',android:'Android',native_unknown:'Native, OS unknown',unknown:'Unknown'};
+const membershipBasis={all:'All evidence',gateway:'Gateway transport',legacy_declared:'Older client-reported',unknown:'Unattributed'};
+const membershipLabel=row=>esc(membershipPlatforms[row.platform]||'Unknown')+' · '+esc(membershipBasis[row.basis]||'Unattributed');
+const membershipRate=(n,d)=>{
+  const numerator=Number(n),denominator=Number(d);
+  if(!Number.isFinite(numerator)||!Number.isFinite(denominator)||numerator<0||denominator<0||numerator>denominator)throw Error('Invalid membership follow-up counts');
+  return denominator?(100*numerator/denominator).toFixed(1)+'% · '+fmt(numerator)+' of '+fmt(denominator)+(denominator<20?' · Small sample':''):'Not enough data';
+};
+export function membershipPlatformMarkup(data){
+  if(!Array.isArray(data?.stages)||!Array.isArray(data?.followups))throw Error('Missing membership metrics');
+  const orderRows=rows=>rows.slice().sort((a,b)=>Number(b.platform==='all')-Number(a.platform==='all')||String(a.basis).localeCompare(String(b.basis))||String(a.platform).localeCompare(String(b.platform)));
+  const table=(rows,cols,cell)=>'<div class="scroll"><table><thead><tr><th>Platform / evidence</th>'+cols.map(c=>'<th>'+esc(c[0])+'</th>').join('')+'</tr></thead><tbody>'+
+    orderRows(rows).map(r=>'<tr><th>'+membershipLabel(r)+'</th>'+cols.map(c=>'<td>'+cell(r,c[1])+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+  return '<h3>Membership activity</h3>'+table(data.stages,[['Offer viewers','offer_people'],['Purchase clicks','click_people'],['Checkout attempts','checkout_people'],['Connection starts','connection_people'],['Connections reported','connected_people'],['Restore starts','restore_people'],['Verification markers','verification_people'],['Cancelled','cancelled_people'],['Failed','failed_people']],(r,key)=>fmt(r[key]))+
+    '<p class="subpage-help">Distinct existing identities at each stage. Stages overlap, are client activity rather than receipts, and do not define conversion rates. Older client-reported platform is shown separately from gateway-derived transport.</p>'+
+    '<h3>Seven-day follow-up after an offer</h3>'+table(data.followups,[['Offer cohort','offer_cohort'],['Mature offers','mature'],['Purchase click','clicked'],['Checkout or connection','attempted'],['Verification marker','verification_marker'],['Patreon Elite activation','patreon_activation'],['Apple production chain observed','apple_observation'],['Either provider observation','any_provider_observation']],(r,key)=>['offer_cohort','mature'].includes(key)?fmt(r[key]):membershipRate(r[key],r.mature))+
+    '<p class="subpage-help">First offer per existing identity in the period, followed for seven full days on any platform. Provider observations can be reactivations, restores, or inactive Apple chains; they are not new paid subscriptions or attributable sales. Apple Sandbox is excluded. Unknown remains visible. Google Play verification will need its own reviewed source when available.</p>';
+}
+
 export async function renderGrowth(root,request){
   let generation=0;
   root.innerHTML='<section class="admin-growth">'+
@@ -20,12 +39,24 @@ export async function renderGrowth(root,request){
       '<details class="admin-method"><summary>How these numbers are counted</summary><p>First-time players finished their first Daily during this period. A return means they came back on another day within a week. We compare return rates only when at least '+MIN_RETURN_SAMPLE+' people have had a full week to return.</p><p>Tracked link visits and completed Dailies are counted separately. The two reports may assign different sources after a guest signs in. They do not establish a conversion rate.</p></details>'+
       '<div class="filters"><label>Show campaigns by <select id="growth-order"><option value="first">Most first-time players</option><option value="completions">Most completed Dailies</option><option value="returns">Highest 7-day return (20+ players)</option></select></label></div>'+      '<div id="growth-sources">Loading campaigns…</div><p class="subpage-help">Campaigns are credited to the first promotion Pack One recorded. The table cannot tell us how many people who clicked a link became players.</p></section>'+
     '<section class="subpage-section"><h2>Sharing Daily results</h2><p class="subpage-help">How often players share a finished Daily, and whether those links bring other players back.</p><details class="admin-method" id="growth-share-details"><summary>Show sharing and referral results</summary><label>Daily type <select id="growth-share-environment"><option value="all">All Dailies</option><option value="mixed">Regular</option><option value="powered-cube">Powered Cube</option><option value="latest">Latest Set</option></select></label><div id="growth-share-report">Open this report to load sharing results.</div></details></section>'+
+    '<section class="subpage-section"><details class="admin-method" id="growth-membership-details"><summary>Membership activity by platform</summary><div id="growth-membership-report">Open to load membership activity.</div></details></section>'+
     '<section class="subpage-section"><h2>YouTube Shorts</h2><div id="growth-youtube">Loading Shorts…</div></section>'+
     '<details class="admin-method"><summary>What is not counted</summary><p>Only visits recorded by Pack One appear here. App-store installs and untracked clicks are not included.</p></details>'+
     '</section>';
   const sum=root.querySelector('#growth-summary'),sourcePanel=root.querySelector('#growth-sources'),youtubePanel=root.querySelector('#growth-youtube');
   const order=root.querySelector('#growth-order');
   const shareDetails=root.querySelector('#growth-share-details'),sharePanel=root.querySelector('#growth-share-report');
+  const membershipDetails=root.querySelector('#growth-membership-details'),membershipPanel=root.querySelector('#growth-membership-report');
+  let membershipSerial=0;
+  const loadMembership=async()=>{
+    if(!membershipDetails.open)return;
+    const serial=++membershipSerial,qs=new URLSearchParams(range(Number(root.querySelector('#growth-days').value)));
+    const active=()=>serial===membershipSerial&&root.isConnected&&root.querySelector('#growth-membership-details')===membershipDetails&&membershipDetails.open;
+    membershipPanel.textContent='Loading membership activity…';
+    try{const data=await request('/v1/admin/overview/membership-platforms?'+qs);if(active())membershipPanel.innerHTML=membershipPlatformMarkup(data);}
+    catch(error){if(active())membershipPanel.textContent=error?.status===401||error?.status===403?'Administrator access expired.':'Membership activity temporarily unavailable.';}
+  };
+  membershipDetails.ontoggle=()=>{if(membershipDetails.open)void loadMembership();else ++membershipSerial;};
   let shareSerial=0;
   const loadShares=async()=>{
     const serial=++shareSerial,{from,to}=range(Number(root.querySelector('#growth-days').value));
@@ -91,7 +122,7 @@ export async function renderGrowth(root,request){
     }
   };
   order.onchange=showCampaigns;
-  root.querySelector('#growth-days').onchange=()=>{void load();if(shareDetails.open)void loadShares();};
-  root.querySelector('#growth-refresh').onclick=()=>{void load();if(shareDetails.open)void loadShares();};
+  root.querySelector('#growth-days').onchange=()=>{void load();if(shareDetails.open)void loadShares();if(membershipDetails.open)void loadMembership();};
+  root.querySelector('#growth-refresh').onclick=()=>{void load();if(shareDetails.open)void loadShares();if(membershipDetails.open)void loadMembership();};
   await Promise.allSettled([load(),youtube()]);
 }
