@@ -244,6 +244,9 @@ const PLATFORM_SCOPES=new Set(['daily','practice','shared','creator','all']);
 const PLATFORM_SCOPE_CTE=`WITH bounds AS (
   SELECT ($1::date::timestamp AT TIME ZONE 'America/Los_Angeles') lo,
     (($2::date+1)::timestamp AT TIME ZONE 'America/Los_Angeles') hi
+), resume_window AS MATERIALIZED (
+  SELECT session_id,resume_day,platform FROM draft_run_resume_observations
+  WHERE resume_day BETWEEN $1::date AND $2::date
 ), candidate_runs AS MATERIALIZED (
   SELECT s.id,s.player_id,s.environment,s.day,
     CASE WHEN s.day IS NOT NULL THEN 'daily'
@@ -268,6 +271,7 @@ const PLATFORM_SCOPE_CTE=`WITH bounds AS (
       (s.created_at>=b.lo AND s.created_at<b.hi)
       OR (s.completion_accepted_at>=b.lo AND s.completion_accepted_at<b.hi)
       OR (s.completion_accepted_at IS NULL AND s.result_persisted_at>=b.lo AND s.result_persisted_at<b.hi)
+      OR EXISTS(SELECT 1 FROM resume_window r WHERE r.session_id=s.id)
     ))
   )
     AND NOT s.measurement_qa
@@ -277,20 +281,24 @@ const PLATFORM_SCOPE_CTE=`WITH bounds AS (
   SELECT * FROM candidate_runs WHERE $3='all' OR run_scope=$3
 )`;
 export const ADMIN_PLATFORM_SQL=PLATFORM_SCOPE_CTE+`, platform_events AS (
-  SELECT report_format environment,player_id,person_id,start_platform platform,true is_start,complete,false legacy_finish_time,unplaced_finish_time
+  SELECT id session_id,report_format environment,player_id,person_id,start_platform platform,'start' event_kind,complete,false legacy_finish_time,unplaced_finish_time
   FROM scoped_runs WHERE started_in_window
   UNION ALL
-  SELECT report_format,player_id,person_id,completion_platform,false,true,legacy_finish_time,false
+  SELECT id,report_format,player_id,person_id,completion_platform,'completion',true,legacy_finish_time,false
   FROM scoped_runs WHERE complete AND finished_in_window
+  UNION ALL
+  SELECT s.id,s.report_format,s.player_id,s.person_id,r.platform,'resume',s.complete,false,false
+  FROM scoped_runs s JOIN resume_window r ON r.session_id=s.id
 )
 SELECT coalesce(environment,'all') environment,coalesce(platform,'all') platform,
-  count(*) FILTER(WHERE is_start)::int run_starts,
-  count(*) FILTER(WHERE NOT is_start)::int run_completions,
-  count(*) FILTER(WHERE is_start AND complete)::int completed_start_cohort,
-  count(*) FILTER(WHERE NOT is_start AND legacy_finish_time)::int legacy_timed_completions,
-  count(*) FILTER(WHERE is_start AND complete AND unplaced_finish_time)::int unplaced_completed_starts,
-  count(DISTINCT player_id) FILTER(WHERE NOT is_start)::int completing_player_ids,
-  count(DISTINCT person_id) FILTER(WHERE NOT is_start)::int completing_linked_or_guest_identities,
+  count(*) FILTER(WHERE event_kind='start')::int run_starts,
+  count(*) FILTER(WHERE event_kind='completion')::int run_completions,
+  count(DISTINCT session_id) FILTER(WHERE event_kind='resume')::int observed_resumed_runs,
+  count(*) FILTER(WHERE event_kind='start' AND complete)::int completed_start_cohort,
+  count(*) FILTER(WHERE event_kind='completion' AND legacy_finish_time)::int legacy_timed_completions,
+  count(*) FILTER(WHERE event_kind='start' AND complete AND unplaced_finish_time)::int unplaced_completed_starts,
+  count(DISTINCT player_id) FILTER(WHERE event_kind='completion')::int completing_player_ids,
+  count(DISTINCT person_id) FILTER(WHERE event_kind='completion')::int completing_linked_or_guest_identities,
   count(DISTINCT player_id)::int active_player_ids
 FROM platform_events
 GROUP BY GROUPING SETS ((environment,platform),(environment),(platform),())
@@ -351,6 +359,7 @@ export async function handleDashboardAdmin(request,query) {
       definitions:{date:'Daily: Pacific game date. Other runs: Pacific start or acceptance date; legacy persisted date fallback.',
         completion_rate:'eventual completed runs in the selected start cohort / starts',
         adoption:'existing linked account or guest IDs with completed runs; observed known transports only',
+        resume:'distinct unfinished runs with an accepted visible decision after at least 30 minutes of recorded inactivity; no historical backfill',
         inventory:'completed runs only; eligibility, rendering and impressions are not measured'}};
   }
   if(path==='/v1/admin/overview/health') {

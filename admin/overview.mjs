@@ -103,13 +103,13 @@ export function platformsMarkup(data,environment='all',platform='all') {
   if(!Array.isArray(data?.rows)||!Array.isArray(data?.adoption)||!Array.isArray(data?.transitions))throw Error('Missing platform summary');
   if(!Object.hasOwn(PLATFORM_FORMATS,environment)||!Object.hasOwn(PLATFORM_LABELS,platform)||!Object.hasOwn(RUN_SCOPE_LABELS,data.scope))throw Error('Invalid platform selection');
   const all=data.rows.find(row=>row.environment===environment&&row.platform==='all');
-  const zero={run_starts:0,run_completions:0,completed_start_cohort:0,completing_player_ids:0,completing_linked_or_guest_identities:0,legacy_timed_completions:0,unplaced_completed_starts:0};
+  const zero={run_starts:0,run_completions:0,observed_resumed_runs:0,completed_start_cohort:0,completing_player_ids:0,completing_linked_or_guest_identities:0,legacy_timed_completions:0,unplaced_completed_starts:0};
   const total=all||zero;
   const rows=Object.keys(PLATFORM_LABELS).filter(key=>platform==='all'||key===platform).map(key=>{
     const r=data.rows.find(row=>row.environment===environment&&row.platform===key)||zero;
     const starts=number(r.run_starts),completed=number(r.completed_start_cohort);
     const rate=starts?percent(100*completed/starts):'—';
-    return '<tr><th>'+escape(PLATFORM_LABELS[key])+'</th><td>'+count(starts)+'</td><td>'+count(r.run_completions)+'</td><td>'+count(r.completing_linked_or_guest_identities)+'</td><td>'+rate+'</td></tr>';
+    return '<tr><th>'+escape(PLATFORM_LABELS[key])+'</th><td>'+count(starts)+'</td><td>'+count(r.run_completions)+'</td><td>'+count(r.observed_resumed_runs)+'</td><td>'+count(r.completing_linked_or_guest_identities)+'</td><td>'+rate+'</td></tr>';
   });
   const known=data.rows.filter(r=>r.environment===environment&&['web','ios','android'].includes(r.platform)).reduce((n,r)=>n+(number(r.run_completions)||0),0);
   const nativeUnknown=number(data.rows.find(r=>r.environment===environment&&r.platform==='native_unknown')?.run_completions)||0;
@@ -125,8 +125,8 @@ export function platformsMarkup(data,environment='all',platform='all') {
     '<p>Existing linked accounts are combined; distinct guest IDs cannot be assumed to be the same person. “Only observed” does not rule out unknown or unlinked activity. These details use the whole selected format, not the platform-row filter.</p>'+
     '<div class="scroll"><table><thead><tr><th>Start ↓ / Finish →</th>'+platformKeys.map(key=>'<th>'+escape(PLATFORM_LABELS[key])+'</th>').join('')+'</tr></thead><tbody>'+matrix+'</tbody></table></div></details>';
   return '<p>'+escape(RUN_SCOPE_LABELS[data.scope])+' · '+escape(PLATFORM_FORMATS[environment])+' · '+escape(data.from)+' to '+escape(data.to)+'</p>'+
-    '<div class="scroll"><table><thead><tr><th>Platform</th><th>Starts</th><th>Completions</th><th>Completing identities</th><th>Start-to-finish rate</th></tr></thead><tbody>'+rows.join('')+'</tbody></table></div>'+
-    '<p class="subpage-help">Completion attribution: '+(n?percent(100*known/n):'—')+' known OS/web · '+count(nativeUnknown)+' native OS unknown · '+count(unknown)+' unknown. Completion rate follows the selected start cohort as of now, even if players finish later or on another platform. All platforms recalculates distinct identities. Completions are not ad-eligible views or sponsor impressions.</p>'+
+    '<div class="scroll"><table><thead><tr><th>Platform</th><th>Starts</th><th>Completions</th><th>Observed resumed runs</th><th>Completing identities</th><th>Start-to-finish rate</th></tr></thead><tbody>'+rows.join('')+'</tbody></table></div>'+
+    '<p class="subpage-help">Completion attribution: '+(n?percent(100*known/n):'—')+' known OS/web · '+count(nativeUnknown)+' native OS unknown · '+count(unknown)+' unknown. Completion rate follows the selected start cohort as of now, even if players finish later or on another platform. All platforms recalculates distinct identities and resumed runs. An observed resume requires a validated decision view after 30 minutes without recorded activity, and only new observations count. Completions are not ad-eligible views or sponsor impressions.</p>'+
     (data.scope==='daily'?'':'<p class="subpage-help">Non-Daily dates use the start or accepted completion date in Pacific time. '+count(total.legacy_timed_completions)+' legacy completions use persistence time; '+count(total.unplaced_completed_starts)+' completed starts have no known finish time.</p>')+detail;
 }
 

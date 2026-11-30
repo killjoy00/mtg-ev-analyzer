@@ -91,6 +91,27 @@ try {
     assert.equal((await request('/v1/runs',{daily:true,environment})).id,run.id,'Daily retry must recover the same persisted run');
     assert.equal(run.current.historical_pick_id,undefined,'Unanswered API response must conceal the answer');
     await request(`/v1/runs/${run.id}/stats?round=0`,undefined,403);
+    if(environment==='mixed'){
+      const view={revision:run.revision,puzzleId:run.current.puzzle_id,viewId:crypto.randomUUID()};
+      const resumes=async()=>(await fixtureQuery('SELECT platform,resume_day::text FROM draft_run_resume_observations WHERE session_id=$1::uuid ORDER BY platform',[run.id])).rows;
+      await request(`/v1/runs/${run.id}/view`,view);
+      assert.deepEqual(await resumes(),[],'Initial visible decision is not a resume');
+      const idle=async()=>{
+        await fixtureQuery("UPDATE draft_run_decision_observations SET last_seen_at=now()-interval '31 minutes' WHERE session_id=$1::uuid",[run.id]);
+        await fixtureQuery("UPDATE draft_run_sessions SET updated_at=now()-interval '31 minutes' WHERE id=$1::uuid",[run.id]);
+      };
+      await idle();
+      await nativeRequest(`/v1/runs/${run.id}`,undefined,'android');
+      assert.deepEqual(await resumes(),[],'GET polling cannot manufacture a resume');
+      await nativeRequest(`/v1/runs/${run.id}/view`,{...view,revision:run.revision+1},'ios',409);
+      assert.deepEqual(await resumes(),[],'A stale view cannot manufacture a resume');
+      await nativeRequest(`/v1/runs/${run.id}/view`,view,'ios');
+      await nativeRequest(`/v1/runs/${run.id}/view`,view,'ios');
+      assert.deepEqual((await resumes()).map(r=>r.platform),['ios']);
+      await idle();
+      await nativeRequest(`/v1/runs/${run.id}/view`,view,null);
+      assert.deepEqual((await resumes()).map(r=>r.platform),['ios','native_unknown'],'Older native builds retain known transport');
+    }
     // Contract crosses browser first-party gateway -> real Draft worker -> local PostgreSQL.
     // This would catch a gateway 404 and SQL errors which regex-only tests miss.
     for(let round=0;round<8;round++) {
@@ -168,6 +189,10 @@ try {
     assert.ok(split.reduce((n,row)=>n+Number(row.completing_player_ids),0)>=Number(total.completing_player_ids));
   }
   assert.ok(report.some(row=>row.environment==='mixed'&&row.platform==='ios'&&Number(row.run_completions)>0));
+  assert.ok(report.some(row=>row.environment==='mixed'&&row.platform==='ios'&&Number(row.observed_resumed_runs)>0));
+  assert.ok(report.some(row=>row.environment==='mixed'&&row.platform==='native_unknown'&&Number(row.observed_resumed_runs)>0));
+  const totalResume=report.find(row=>row.environment==='mixed'&&row.platform==='all');
+  assert.ok(Number(totalResume.observed_resumed_runs)<=report.filter(row=>row.environment==='mixed'&&row.platform!=='all').reduce((n,r)=>n+Number(r.observed_resumed_runs),0),'Resume totals deduplicate by run across platforms');
   assert.ok(report.some(row=>row.environment==='powered-cube'&&row.platform==='android'&&Number(row.run_starts)>0));
   const detail=(await fixtureQuery(ADMIN_PLATFORM_DETAILS_SQL,[status.day,status.day,'daily'])).rows[0];
   const transitions=JSON.parse(detail.transitions),adoption=JSON.parse(detail.adoption);
@@ -203,6 +228,8 @@ try {
     await addPractice({startOffset:-1});
     await addPractice({accepted:false,legacy:true});
     await addPractice({accepted:false,unplaced:true});
+    const resumeId=fixtureIds.at(-1);
+    await fixtureQuery("INSERT INTO draft_run_resume_observations(session_id,resume_day,platform) VALUES($1::uuid,$2::date,'web'),($1::uuid,$2::date,'ios')",[resumeId,status.day]);
     await addPractice({owner:qa,qaFlag:true});
     const practice=(await fixtureQuery(ADMIN_PLATFORM_SQL,reportParams)).rows.find(row=>row.environment==='all'&&row.platform==='all');
     const delta=key=>Number(practice[key])-Number(beforePractice?.[key]||0);
@@ -211,9 +238,13 @@ try {
     assert.equal(delta('completed_start_cohort'),2);
     assert.equal(delta('legacy_timed_completions'),1);
     assert.equal(delta('unplaced_completed_starts'),1);
+    assert.equal(delta('observed_resumed_runs'),1,'Two platforms on one run count once in total');
     assert.equal(delta('completing_linked_or_guest_identities'),1,'Repeated completions deduplicate within the window');
   } finally {
-    for(const id of fixtureIds)await fixtureQuery('DELETE FROM draft_run_sessions WHERE id=$1::uuid',[id]);
+    for(const id of fixtureIds){
+      await fixtureQuery('DELETE FROM draft_run_sessions WHERE id=$1::uuid',[id]);
+      assert.equal((await fixtureQuery('SELECT count(*) n FROM draft_run_resume_observations WHERE session_id=$1::uuid',[id])).rows[0].n,'0','Session deletion cascades to resume observations');
+    }
     await fixtureQuery('DELETE FROM players WHERE id IN ($1::uuid,$2::uuid)',[synthetic,qa]);
   }
   console.log('Platform completion recovery, independent start/finish, adoption and Admin reconciliation passed.');

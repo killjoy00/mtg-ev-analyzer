@@ -662,7 +662,7 @@ async function route(request) {
       const timing=draftStartTiming(process.env.PACK1_CAPACITY_DIAGNOSTICS==='1',{header:'x-pack1-view-timing'});
       const owner=await timing.step('player',()=>player(request));
       const body=await timing.step('body',()=>readJson(request));
-      const result=await timing.step('observation',()=>observeDecisionForRequest(query,match[1],owner,body));
+      const result=await timing.step('observation',()=>observeDecisionForRequest(query,match[1],owner,body,requestAttribution(request)));
       return timing.finish(json(result));
     }
     if(request.method==='GET'&&match[2]==='stats') return dailyPeerStatsFor(request,match[1],url.searchParams);

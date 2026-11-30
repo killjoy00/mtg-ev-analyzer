@@ -12,7 +12,7 @@ async function queryFixture(sql,params){
   if(sql.includes('failed_publications'))return {rows:[{failed_publications:0,urgent_reports:0}]};
   if(sql.includes('FROM ranked')&&sql.includes('unexpected_choices'))return {rows:[{puzzle_id:'a'.repeat(32),answers:15,unexpected_choices:true}]};
   if(sql.includes('FROM keys k LEFT JOIN arrivals'))return {rows:[{source:'reddit',campaign:'launch',daily_starts:10,daily_completions:5,tracked_arrivals:20}]};
-  if(sql.includes('FROM platform_events'))return {rows:[{environment:'all',platform:'all',run_starts:10,run_completions:6,completed_start_cohort:6,completing_player_ids:5,completing_linked_or_guest_identities:4,active_player_ids:7}]};
+  if(sql.includes('FROM platform_events'))return {rows:[{environment:'all',platform:'all',run_starts:10,run_completions:6,observed_resumed_runs:2,completed_start_cohort:6,completing_player_ids:5,completing_linked_or_guest_identities:4,active_player_ids:7}]};
   if(sql.includes('FROM transitions t'))return {rows:[{transitions:'[]',adoption:'[]'}]};
   throw Error('Unexpected dashboard SQL');
 }

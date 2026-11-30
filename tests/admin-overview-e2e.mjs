@@ -20,7 +20,7 @@ export async function runOverviewChecks(browser) {
     if(path==='/v1/admin/access')return route.fulfill({json:{ok:true,role}});
     if(path==='/v1/admin/overview/trends')return route.fulfill({json:{daily:[{label:'2026-10-23',completed_runs:8,daily_players:7}],weekly:[{label:'current',observed_players:20,completed_runs:28,daily_players:14,daily_completions:20,new_accounts:7,answers:50,trophy_matches:25},{label:'previous',observed_players:10,completed_runs:14,daily_players:7,daily_completions:10,new_accounts:3,answers:40,trophy_matches:16}]}});
     if(path==='/v1/admin/overview/platforms')return route.fulfill({json:{from:url.searchParams.get('from'),to:url.searchParams.get('to'),scope:url.searchParams.get('scope'),adoption:[{environment:'all',total_identities:4,web_only_observed:1,native_only_observed:1,web_and_native:1,unknown_only:1,ios_and_android:0,with_unknown:1}],transitions:[],rows:[
-      {environment:'all',platform:'all',run_starts:7,run_completions:5,completed_start_cohort:5,completing_linked_or_guest_identities:4},
+      {environment:'all',platform:'all',run_starts:7,run_completions:5,observed_resumed_runs:2,completed_start_cohort:5,completing_linked_or_guest_identities:4},
       {environment:'all',platform:'web',run_starts:5,run_completions:2,completed_start_cohort:4,completing_linked_or_guest_identities:2},
       {environment:'all',platform:'ios',run_starts:0,run_completions:2,completed_start_cohort:0,completing_linked_or_guest_identities:2},
       {environment:'all',platform:'unknown',run_starts:2,run_completions:1,completed_start_cohort:1,completing_linked_or_guest_identities:1},
@@ -52,12 +52,12 @@ export async function runOverviewChecks(browser) {
     await page.getByRole('heading',{name:'Overview',exact:true}).waitFor();
     await page.getByText('5 open reports',{exact:true}).waitFor();
     await page.getByRole('heading',{name:'This week vs last week'}).waitFor();
-    await page.locator('#overview-platforms').getByText('Native, OS unknown',{exact:true}).waitFor();
+    await page.locator('#overview-platforms > .scroll').getByText('Native, OS unknown',{exact:true}).waitFor();
     await page.locator('#overview-platform-format').selectOption('mixed');
     await page.locator('#overview-platform-filter').selectOption('ios');
-    assert.equal(await page.locator('#overview-platforms tbody tr').count(),1);
+    assert.equal(await page.locator('#overview-platforms > .scroll tbody tr').count(),1);
     await page.locator('#overview-platform-days').selectOption('7');
-    await page.locator('#overview-platforms tbody tr').waitFor();
+    await page.locator('#overview-platforms > .scroll tbody tr').waitFor();
     const platformRequest=requests.filter(r=>r.path==='/v1/admin/overview/platforms').at(-1);
     const platformDates=new URLSearchParams(platformRequest.query);
     assert.equal((Date.parse(platformDates.get('to'))-Date.parse(platformDates.get('from')))/86400000,6);
