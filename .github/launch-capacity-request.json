@@ -1,6 +1,6 @@
 {
   "operation": "run-isolated-25-player",
   "pr_number": 1898,
-  "source_parent": "aa3cc4c3f4574033217648d6487a224bd4d1208c",
-  "reason": "Owner approved backend-first staged release after validation on November 30, 2026. Run the existing isolated 25-player rehearsal once for the reviewed attribution candidate; preserve all source, resource, ownership, cleanup and privacy gates. No production or public app changes."
+  "source_parent": "b6344c3361f0b5dc35b50306e399fb1b9953428c",
+  "reason": "Owner requested fix and continuation after isolated setup failure in run 46515755517. Re-run the existing 25-player rehearsal with the atomic disposable-copy Lab replay fix and regression guard. Preserve all exact-source, resource, ownership, privacy and cleanup gates. No production changes."
 }
