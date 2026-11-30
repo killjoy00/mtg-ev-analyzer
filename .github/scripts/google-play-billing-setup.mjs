@@ -6,6 +6,8 @@ import fs from 'node:fs';
 import {randomBytes} from 'node:crypto';
 
 const PROJECT='pack-one';
+// Matches the reviewed Workload Identity provider (projects/77537515004/...).
+const PROJECT_NUMBER='77537515004';
 const PACKAGE='pro.packone.app';
 const PRODUCT='pro.packone.app.elite.monthly';
 const BASE_PLAN='monthly';
@@ -31,7 +33,14 @@ export function parseSetupRequest(value) {
   return value.operation;
 }
 
-function failure(step,status){return Object.assign(Error(`Google Play billing setup failed at ${step}${status?` (HTTP ${status})`:''}.`),{status});}
+// Google error reasons (e.g. SERVICE_DISABLED, IAM_PERMISSION_DENIED) are
+// non-secret enum values; messages and bodies are never printed.
+function failure(step,status,reason){return Object.assign(Error(`Google Play billing setup failed at ${step}${status?` (HTTP ${status}${reason?' '+reason:''})`:''}.`),{status,reason});}
+async function errorReason(response){
+  try{const e=(await response.json()).error||{};
+    const r=(e.details||[]).map(d=>d.reason).find(x=>typeof x==='string')||e.status;
+    return typeof r==='string'&&/^[A-Z_]{2,64}$/.test(r)?r:null;}catch{return null;}
+}
 async function call(step,token,url,{method='GET',body,allow=[]}={}) {
   let response;
   try {
@@ -40,7 +49,7 @@ async function call(step,token,url,{method='GET',body,allow=[]}={}) {
       body:body===undefined?undefined:JSON.stringify(body)});
   } catch {throw failure(step);}
   if(allow.includes(response.status))return {status:response.status,body:null};
-  if(!response.ok)throw failure(step,response.status);
+  if(!response.ok)throw failure(step,response.status,await errorReason(response));
   const text=await response.text();
   return {status:response.status,body:text?JSON.parse(text):{}};
 }
@@ -51,12 +60,14 @@ async function inspect(cloud,play) {
   const wanted=['iam.serviceAccounts.create','iam.serviceAccounts.get','iam.serviceAccountKeys.create',
     'iam.serviceAccounts.setIamPolicy','secretmanager.secrets.create','secretmanager.versions.add',
     'secretmanager.versions.access','pubsub.topics.create','pubsub.topics.setIamPolicy','pubsub.subscriptions.create'];
-  const granted=(await call('project permissions',cloud,`https://cloudresourcemanager.googleapis.com/v1/projects/${PROJECT}:testIamPermissions`,
-    {method:'POST',body:{permissions:wanted}})).body.permissions||[];
+  let granted=null,permissionError=null;
+  try{granted=(await call('project permissions',cloud,`https://cloudresourcemanager.googleapis.com/v1/projects/${PROJECT}:testIamPermissions`,
+    {method:'POST',body:{permissions:wanted}})).body.permissions||[];}
+  catch(error){permissionError=`${error.status||'network'}${error.reason?' '+error.reason:''}`;}
   const sa=`https://iam.googleapis.com/v1/projects/${PROJECT}/serviceAccounts/`;
   const sm=`https://secretmanager.googleapis.com/v1/projects/${PROJECT}/secrets/`;
   const ps=`https://pubsub.googleapis.com/v1/projects/${PROJECT}/`;
-  const safe=async(fn)=>{try{return await fn();}catch(error){return `error:${error.status||'network'}`;}};
+  const safe=async(fn)=>{try{return await fn();}catch(error){return `error:${error.status||'network'}${error.reason?' '+error.reason:''}`;}};
   const product=await safe(async()=>{
     const r=await call('catalog read',play,`https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${PACKAGE}/subscriptions/${PRODUCT}`,{allow:[404]});
     if(r.status===404)return 'absent';
@@ -70,7 +81,7 @@ async function inspect(cloud,play) {
     return {regionVersion:r.regionVersion?.version||null,canada:ca?`${ca.currencyCode} ${ca.units||0}.${String(Math.round((ca.nanos||0)/1e7)).padStart(2,'0')}`:null};
   });
   return {
-    cloudPermissions:Object.fromEntries(wanted.map(p=>[p,granted.includes(p)])),
+    cloudPermissions:granted?Object.fromEntries(wanted.map(p=>[p,granted.includes(p)])):`unavailable:${permissionError}`,
     runtimeServiceAccount:await safe(()=>exists('runtime account',cloud,sa+RUNTIME_SA)),
     pushServiceAccount:await safe(()=>exists('push account',cloud,sa+PUSH_SA)),
     secrets:Object.fromEntries(await Promise.all(Object.values(SECRETS).map(async n=>[n,await safe(()=>exists('secret',cloud,sm+n))]))),
@@ -110,7 +121,7 @@ async function addBinding(step,cloud,resource,role,member) {
 }
 
 async function provision(cloud) {
-  const project=(await call('project',cloud,`https://cloudresourcemanager.googleapis.com/v1/projects/${PROJECT}`)).body;
+  const project={projectNumber:PROJECT_NUMBER};
   await ensureServiceAccount(cloud,RUNTIME_SA_ID,'Pack One Play billing runtime');
   const push=await ensureServiceAccount(cloud,PUSH_SA_ID,'Pack One Play RTDN push identity');
   const result={};
