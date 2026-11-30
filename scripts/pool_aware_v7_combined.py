@@ -361,7 +361,12 @@ def strata_bank(sid, records, rules_v2, rules, probs):
     return {'names': names, 'totals': a.sum(axis=0).tolist(), 'bootstrap': boot.reshape(DRAWS, len(STRATA), width).tolist()}
 
 
-def measure_stage(sid, prior_folder, fits_folder, registry_folder, reviewed_folder, weights_path, snapshot_path, output):
+def measure_stage(sid, prior_folder, fits_folder, registry_folder, reviewed_folder, weights_path, snapshot_path, output,
+                  *, prepared=None, acceptance_capture=None):
+    # Optional same-read adapter. The caller has already authenticated the
+    # reviewed Premier and Traditional cohorts; never reopen them in this path.
+    if acceptance_capture is not None and prepared is None:
+        raise ValueError('joint acceptance requires externally prepared single-read cohorts')
     config, config_sha = load_config()
     W = load_weights(weights_path, config)
     snap = load_snapshot(snapshot_path, config)
@@ -376,17 +381,22 @@ def measure_stage(sid, prior_folder, fits_folder, registry_folder, reviewed_fold
     if old['set'] != sid or old['fit_registry_sha256'] != config['fallback']['registry_sha256']:
         raise ValueError('reviewed comparator report identity mismatch')
     manifest = exp.directory(sid) / 'manifest.json'
-    e, o, metadata, draft_path, prov, model, ids, windows = refit.prepare(sid, manifest, prior, 'validation')
+    if prepared is None:
+        e, o, metadata, draft_path, prov, model, ids, windows = refit.prepare(sid, manifest, prior, 'validation')
+        outcomes = stat.selected_outcomes(draft_path, {r.source for r, _, _ in e + o})
+        trad, te, to = refit.traditional(sid, model, metadata, prov['baseline_cutoff'], windows, ids)
+        del model, ids
+    else:
+        e, o, metadata, prov, outcomes, trad, te, to = prepared
+        if prov.get('phase') != 'validation' or not set(outcomes) <= {r.source for r,_,_ in e+o}:
+            raise ValueError('invalid externally prepared validation cohorts')
     fp = fit['provenance']
     for k in ('sources', 'windows', 'purge_days', 'baseline_cutoff', 'baseline_picks', 'baseline_drafts',
               'baseline_colour_coverage', 'recovery'):
         if prov[k] != fp[k]:
             raise ValueError('fit/validation provenance mismatch ' + k)
-    outcomes = stat.selected_outcomes(draft_path, {r.source for r, _, _ in e + o})
-    trad, te, to = refit.traditional(sid, model, metadata, fp['baseline_cutoff'], windows, ids)
     if trad != old['traditional_archive']:
         raise ValueError('Traditional coverage parity failure')
-    del model, ids
     rules, rules_v2 = mana.index(metadata), v2.index(metadata)
     group_cache = {}
     def groups_for(n):
@@ -396,6 +406,7 @@ def measure_stage(sid, prior_folder, fits_folder, registry_folder, reviewed_fold
     arms, available = build_arms(sid, fit, W, config, groups_for)
     ref_context, ref_cards = final.parameters(frozen['fit'])
     reports, banks, studies, probs = {}, {}, {}, {}
+    acceptance_predictions = {}
     losses = {c: {} for c in COHORTS}
 
     def record(name, a, b, skill_max):
@@ -409,6 +420,12 @@ def measure_stage(sid, prior_folder, fits_folder, registry_folder, reviewed_fold
         for c, rs in (('elite', a), ('control', b)):
             losses[c][name] = [(r.source, -math.log(weights(r, skill.APPLY)[r.chosen])) for r, _, _ in rs]
         probs[name] = [weights(r, skill.APPLY) for r, _, _ in a]
+        if acceptance_capture is not None:
+            # Exact source/pick + candidate identity preserved in memory only.
+            acceptance_predictions[name] = {(r.source,k):(r.candidates,r.chosen,weights(r,skill.APPLY))
+                                            for r,_,k in a+b}
+            if len(acceptance_predictions[name]) != len(a)+len(b):
+                raise ValueError('duplicate acceptance prediction key')
         reports[name] = {'available': available.get(name, True), 'cohorts': cohorts,
                          'guardrails': rv.guard_only(a), 'cost_audit': audit,
                          'skill_maximum_vs_calibrated_baseline': skill_max}
@@ -465,7 +482,6 @@ def measure_stage(sid, prior_folder, fits_folder, registry_folder, reviewed_fold
                                      'skill_max': t.get('skill_max', 0)}
                 del ta, tb
             del pe, po
-    del e, o, te, to
     rows = list(multi_bank(banks))
     banks.clear()
     output.mkdir(parents=True, exist_ok=True)
@@ -484,6 +500,12 @@ def measure_stage(sid, prior_folder, fits_folder, registry_folder, reviewed_fold
               'outcome_studies': studies, 'outcome_pairs': {k: rv.compare_outcomes([v]) for k, v in outcome_pairs.items()},
               'loss': loss, 'strata': strata, 'new_set': lofo, 'traditional_archive': trad, 'traditional': traditional}
     exp.write(output / 'report.json', report)
+    if acceptance_capture is not None:
+        acceptance_capture(sid=sid, evidence=old['evidence_class'], records=(e,o), outcomes=outcomes,
+                           metadata=metadata, provenance=prov, retrofit_predictions=acceptance_predictions,
+                           retrofit_report=output/'report.json', retrofit_bank=bf,
+                           traditional_records=(te,to), traditional_archive=trad)
+    del e, o, te, to
     print(json.dumps({'set': sid, 'simulation': {k: v.get('auc') for k, v in sim.get('configurations', {}).items()},
                       'guardrails': {n: rv.safe(r['guardrails']) for n, r in reports.items()},
                       'skill_max': {n: r['skill_maximum_vs_calibrated_baseline'] for n, r in reports.items()}}),
