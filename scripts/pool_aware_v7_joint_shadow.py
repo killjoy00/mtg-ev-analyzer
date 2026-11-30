@@ -8,8 +8,11 @@ Pack One puzzles rescored by J; never fitted), the private ordinal map
 aggregates only, no puzzle identities, card names or packs.
 
 Per mode (PremierDraft, TradDraft) and set:
-- parity: stored `interesting` against the v6 formula on the stored supports,
-  and exported/scorable row counts;
+- parity, following pool_aware_v7_final_production_shadow.audit: persisted
+  ratings (rating, band, top-two ratio, target ratio), the stored floor and
+  `interesting` against the v6 formula on the raw stored supports; exported
+  candidates and trophy against the stored payload; stored, scorable and
+  exported row counts;
 - grade movement on alternatives: v6 production grade (95 x ratio) against
   J's Map B grade on tempered probabilities (95 x ratio^(1/tau));
 - floors: v6 eligibility (stored interesting and implied score >= 20) against
@@ -54,11 +57,14 @@ def temper(p, a):
 
 def v6_summary(v, t):
     """Production v6 rule (pool_aware_v7_final_production_shadow.summary)."""
+    if len(v) < 2 or max(v) <= 0 or any(not math.isfinite(x) or x < 0 for x in v):
+        raise ValueError('invalid support')
     top = max(v)
     ranked = sorted(v, reverse=True)
     ratio = ranked[1] / top
     rating = jsround(100 * ratio)
-    return {'band': 'easy' if rating < 50 else 'medium' if rating < 80 else 'hard',
+    return {'rating': rating, 'ratio': ratio, 'target_ratio': v[t] / top,
+            'band': 'easy' if rating < 50 else 'medium' if rating < 80 else 'hard',
             'floor': jsround(95 * v[t] / top) >= 20,
             'interesting': len(v) >= 4 and top <= .75 and ratio >= .2,
             'grades': [100 if i == t else jsround(95 * x / top) for i, x in enumerate(v)]}
@@ -76,7 +82,7 @@ def bucket(x, cuts):
     return f'>={cuts[-1]:g}'
 
 
-def report(sid, export_path, private_path, metadata, config, final, policy):
+def report(sid, export_path, private_path, metadata, config, final, policy, tables_audit=None):
     scope = final['scope']
     a = float(config['temperature_exponents']['J'][scope])
     tau = float(config['map_b']['tau_powered_cube' if sid == CUBE else 'tau_regular'])
@@ -87,71 +93,88 @@ def report(sid, export_path, private_path, metadata, config, final, policy):
     modes = defaultdict(Counter)
     cross = defaultdict(lambda: defaultdict(Counter))
     oe = defaultdict(lambda: defaultdict(lambda: np.zeros(4)))   # offers, O, E_J, E_v6
-    with np.load(export_path, allow_pickle=False) as z:
-        keep = np.flatnonzero(z['phase'] == 3)
-        if len(keep) != final['rows']['production_shadow']:
-            raise ValueError('shadow export count mismatch')
-        off = z['cand_offsets']
-        for row in keep:
-            d = str(z['draft'][row])
-            if not d.startswith('puzzle:'):
-                raise ValueError('shadow row identity')
-            meta = private[int(d.split(':', 1)[1])]
-            if meta['ordinal'] != int(d.split(':', 1)[1]) or meta['pick'] != int(z['pick'][row]):
-                raise ValueError('private map misaligned')
-            names = [str(x) for x in z['card'][off[row]:off[row + 1]]]
-            p = z['probability'][off[row]:off[row + 1]]
-            v = [float(x) for x in z['v6_probability'][off[row]:off[row + 1]]]
-            t = int(z['chosen'][row])
-            pick = meta['pick']
-            c = modes[meta['mode']]
-            c['scored'] += 1
-            old = v6_summary(v, t)
-            c['stored_interesting_mismatch'] += bool(meta['interesting']) != old['interesting']
-            v6_ok = bool(meta['interesting']) and old['floor']
-            q = temper(p, a)
-            grades = map_b(q, t, tau)
-            find = float(q[t])
-            expected = float(np.dot(q, grades))
-            j_ok = len(names) >= FOUR_CARD_MINIMUM and find >= FINDABILITY_FLOOR
-            window = first <= pick <= maximum
-            for tag, ok in (('all_picks', True), ('run_window', window)):
-                if not ok:
-                    continue
-                c[f'v6_eligible_{tag}'] += v6_ok
-                c[f'v7_candidate_eligible_{tag}'] += j_ok
-                c[f'enters_{tag}'] += j_ok and not v6_ok
-                c[f'leaves_{tag}'] += v6_ok and not j_ok
-            c['four_card_minimum_removed'] += len(names) < FOUR_CARD_MINIMUM
-            c['findability_below_floor'] += find < FINDABILITY_FLOOR
-            c['j_top_is_trophy'] += int(np.argmax(q)) == t
-            c['v6_top_is_trophy'] += int(np.argmax(v)) == t
-            c['findability_sum'] += find
-            c['expected_score_sum'] += expected
-            if window and v6_ok:
-                cross[meta['mode']]['v6_band_x_findability'][old['band'] + '|' + bucket(find, FIND_BUCKETS)] += 1
-                cross[meta['mode']]['v6_band_x_expected'][old['band'] + '|' + bucket(expected, EXPECTED_BUCKETS)] += 1
-            for i, (x, y) in enumerate(zip(old['grades'], grades)):
-                if i == t:
-                    continue
-                dlt = y - x
-                c['alternatives'] += 1
-                c['abs_change_sum'] += abs(dlt)
-                c['signed_change_sum'] += dlt
-                c['changed_20_plus'] += abs(dlt) >= 20
-                c['close_drops_90_to_below_75'] += x >= 90 and y < 75
-                c['maximum_absolute_change'] = max(c['maximum_absolute_change'], abs(dlt))
-                c['v6_under_25'] += x < 25
-                c['j_under_25'] += y < 25
-            if pick >= 2:
-                try:
-                    offers = gold.strata_offers(meta['pool'], names, rules_v2, rules)
-                except (AttributeError, KeyError, AssertionError):
-                    c['oe_unclassifiable'] += 1
-                    offers = []
-                for cell, i in offers:
-                    key = '/'.join(gold.CELLS[cell])
-                    oe[meta['mode']][key] += (1, int(i == t), float(q[i]), v[i] / sum(v))
+    with np.load(export_path, allow_pickle=False) as npz:
+        z = {k: npz[k] for k in npz.files}   # decompress each array once, not per row
+    keep = np.flatnonzero(z['phase'] == 3)
+    if len(keep) != final['rows']['production_shadow']:
+        raise ValueError('shadow export count mismatch')
+    off, cards, prob, drafts, picks, chosen = (z['cand_offsets'], z['card'], z['probability'], z['draft'],
+                                               z['pick'], z['chosen'])
+    exported = set()
+    for row in keep:
+        d = str(drafts[row])
+        if not d.startswith('puzzle:'):
+            raise ValueError('shadow row identity')
+        o = int(d.split(':', 1)[1])
+        meta = private[o]
+        if meta['ordinal'] != o or meta['pick'] != int(picks[row]) or o in exported:
+            raise ValueError('private map misaligned')
+        exported.add(o)
+        names = [str(x) for x in cards[off[row]:off[row + 1]]]
+        p = prob[off[row]:off[row + 1]]
+        t = int(chosen[row])
+        pick = meta['pick']
+        c = modes[meta['mode']]
+        c['scored'] += 1
+        c['export_payload_mismatch'] += names != meta['names'] or names[t] != meta['trophy']
+        support = meta['support']
+        v = [x / sum(support) for x in support]
+        old = v6_summary(support, t)
+        st = meta['stored']
+        if st['rating'] is None or st['ratio'] is None or st['target_ratio'] is None:
+            c['missing_rating'] += 1
+            stored_floor = old['floor']
+        else:
+            c['stored_rating_mismatch'] += (old['rating'] != st['rating'] or old['band'] != st['band']
+                                            or abs(old['ratio'] - st['ratio']) > 1e-9
+                                            or abs(old['target_ratio'] - st['target_ratio']) > 1e-9)
+            stored_floor = jsround(95 * st['target_ratio']) >= 20
+            c['stored_floor_mismatch'] += stored_floor != old['floor']
+        c['stored_interesting_mismatch'] += bool(meta['interesting']) != old['interesting']
+        v6_ok = bool(meta['interesting']) and stored_floor
+        q = temper(p, a)
+        grades = map_b(q, t, tau)
+        find = float(q[t])
+        expected = float(np.dot(q, grades))
+        j_ok = len(names) >= FOUR_CARD_MINIMUM and find >= FINDABILITY_FLOOR
+        window = first <= pick <= maximum
+        for tag, ok in (('all_picks', True), ('run_window', window)):
+            if not ok:
+                continue
+            c[f'v6_eligible_{tag}'] += v6_ok
+            c[f'v7_candidate_eligible_{tag}'] += j_ok
+            c[f'enters_{tag}'] += j_ok and not v6_ok
+            c[f'leaves_{tag}'] += v6_ok and not j_ok
+        c['four_card_minimum_removed'] += len(names) < FOUR_CARD_MINIMUM
+        c['findability_below_floor'] += find < FINDABILITY_FLOOR
+        c['j_top_is_trophy'] += int(np.argmax(q)) == t
+        c['v6_top_is_trophy'] += int(np.argmax(v)) == t
+        c['findability_sum'] += find
+        c['expected_score_sum'] += expected
+        if window and v6_ok:
+            cross[meta['mode']]['v6_band_x_findability'][old['band'] + '|' + bucket(find, FIND_BUCKETS)] += 1
+            cross[meta['mode']]['v6_band_x_expected'][old['band'] + '|' + bucket(expected, EXPECTED_BUCKETS)] += 1
+        for i, (x, y) in enumerate(zip(old['grades'], grades)):
+            if i == t:
+                continue
+            dlt = y - x
+            c['alternatives'] += 1
+            c['abs_change_sum'] += abs(dlt)
+            c['signed_change_sum'] += dlt
+            c['changed_20_plus'] += abs(dlt) >= 20
+            c['close_drops_90_to_below_75'] += x >= 90 and y < 75
+            c['maximum_absolute_change'] = max(c['maximum_absolute_change'], abs(dlt))
+            c['v6_under_25'] += x < 25
+            c['j_under_25'] += y < 25
+        if pick >= 2:
+            try:
+                offers = gold.strata_offers(meta['pool'], names, rules_v2, rules)
+            except (AttributeError, KeyError, AssertionError):
+                c['oe_unclassifiable'] += 1
+                offers = []
+            for cell, i in offers:
+                key = '/'.join(gold.CELLS[cell])
+                oe[meta['mode']][key] += (1, int(i == t), float(q[i]), v[i] / sum(v))
     out = {}
     for mode, c in modes.items():
         n, alt = c['scored'], max(c['alternatives'], 1)
@@ -165,11 +188,23 @@ def report(sid, export_path, private_path, metadata, config, final, policy):
                      'mean_abs_grade_change': c['abs_change_sum'] / alt, 'mean_signed_grade_change': c['signed_change_sum'] / alt,
                      'share_alternatives_v6_under_25': c['v6_under_25'] / alt, 'share_alternatives_j_under_25': c['j_under_25'] / alt,
                      'cross_tabs': {k: dict(v) for k, v in cross[mode].items()}, 'commitment_cells': cells}
-    return {'set': sid, 'scope': scope, 'temperature_exponent_J': a, 'tau': tau,
+    counts = {k: sum(c[k] for c in modes.values()) for k in
+              ('missing_rating', 'stored_rating_mismatch', 'stored_floor_mismatch',
+               'stored_interesting_mismatch', 'export_payload_mismatch')}
+    prod = tables_audit or {}
+    skipped = len(private) - len(exported)
+    rows_ok = (prod.get('scorable') == len(private) and prod.get('stored_rows') ==
+               (prod.get('invalid_payload', 0) - skipped) + prod.get('non_v6_model', 0)
+               + prod.get('pool_length_mismatch', 0) + prod.get('scorable', 0))
+    excluded = {k: prod.get(k, 0) for k in ('invalid_payload', 'non_v6_model', 'pool_length_mismatch')}
+    parity = {'reconciliation': counts, 'stored_rows': prod.get('stored_rows'), 'scorable': prod.get('scorable'),
+              'private_rows': len(private), 'exported': len(exported), 'skipped_zero_support': skipped,
+              'tables_exclusions': excluded, 'row_counts_reconciled': bool(rows_ok)}
+    return {'set': sid, 'scope': scope, 'temperature_exponent_J': a, 'tau': tau, 'parity': parity,
             'provisional_rules': {'findability_floor': FINDABILITY_FLOOR, 'four_card_minimum': FOUR_CARD_MINIMUM,
                                   'applied_to_production': False},
             'run_window': [first, maximum], 'modes': out,
-            'parity_complete': all(c['stored_interesting_mismatch'] == 0 for c in modes.values())}
+            'parity_complete': bool(rows_ok and not any(counts.values()) and not any(excluded.values()))}
 
 
 def self_test():

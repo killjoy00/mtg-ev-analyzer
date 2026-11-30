@@ -256,3 +256,11 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
     - every other arm is worse;
     - the best retrofit arm improves on v6 by 0.022 Strict and 0.023 Legacy, about one-eighth of J2-s1's gain.
   - **Status.** Development evidence only; condition 2 is decided at the read.
+- **2026-11-30, shadow review fixes (metrics agent, second static review).**
+  - **Performance.** The shadow report and the Traditional reader decompress each export array once, not once per row (20,000 synthetic puzzles take about 1 s).
+  - **Parity** now follows the reviewed production shadow.
+    - The J shadow query also reads the persisted `support-ratio-v1` ratings.
+    - From the raw stored supports, it reconciles rating, band, top-two ratio, target ratio, the stored floor and `interesting`, and checks exported candidates and trophy against the stored payload.
+    - It checks that stored rows equal exclusions plus scorable rows, and that scorable rows equal exported rows plus zero-support skips.
+    - `parity_complete` requires every reconciliation count and every exclusion to be zero. Exclusions are reported, never dropped silently.
+  - **Unchanged:** the metrics module and the acceptance thresholds.

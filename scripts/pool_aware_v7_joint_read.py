@@ -91,20 +91,20 @@ def traditional_predictions(joint_folder):
     path = Path(joint_folder) / 'traditional-probabilities-J.npz'
     if not path.exists():
         return None
+    with np.load(path, allow_pickle=False) as npz:
+        z = {k: npz[k] for k in npz.files}   # decompress each array once, not per row
+    if not (z['phase'] == 4).all():
+        raise ValueError('Traditional export holds non-Traditional rows')
+    off, cards, prob = z['cand_offsets'], z['card'], z['probability']
     out = {}
-    with np.load(path, allow_pickle=False) as z:
-        if not (z['phase'] == 4).all():
-            raise ValueError('Traditional export holds non-Traditional rows')
-        off = z['cand_offsets']
-        for i, (d, k, c) in enumerate(zip(z['draft'], z['pick'], z['chosen'])):
-            d = str(d)
-            if not d.startswith('traditional:'):
-                raise ValueError('Traditional row identity')
-            key = (d[len('traditional:'):], int(k))
-            if key in out:
-                raise ValueError('duplicate Traditional row')
-            out[key] = (tuple(map(str, z['card'][off[i]:off[i + 1]])), int(c),
-                        tuple(map(float, z['probability'][off[i]:off[i + 1]])))
+    for i, (d, k, c) in enumerate(zip(z['draft'], z['pick'], z['chosen'])):
+        d = str(d)
+        if not d.startswith('traditional:'):
+            raise ValueError('Traditional row identity')
+        key = (d[len('traditional:'):], int(k))
+        if key in out:
+            raise ValueError('duplicate Traditional row')
+        out[key] = (tuple(map(str, cards[off[i]:off[i + 1]])), int(c), tuple(map(float, prob[off[i]:off[i + 1]])))
     return out
 
 
@@ -135,10 +135,11 @@ def shadow(sid, a):
     final = read_json(a.joint / 'final.json')
     if final.get('set') != sid or final.get('phase') != 'final':
         raise ValueError('J final output identity mismatch')
+    audit = read_json(a.tables_report)['production_shadow']
     r = js.report(sid, a.joint / 'validation-probabilities-J.npz', a.private_output, v['metadata'], c, final,
-                  read_json(a.policy))
+                  read_json(a.policy), audit)
     r.update({'protocol': 'v7-joint-v1', 'phase': 'production-shadow', 'read_only': True,
-              'tables_production_audit': read_json(a.tables_report)['production_shadow']})
+              'tables_production_audit': audit})
     a.output.parent.mkdir(parents=True, exist_ok=True)
     a.output.write_text(json.dumps(r, indent=2, sort_keys=True) + '\n')
     print(json.dumps({'set': sid, 'parity_complete': r['parity_complete'],

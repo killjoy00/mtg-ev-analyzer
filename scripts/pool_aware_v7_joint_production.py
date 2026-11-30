@@ -16,11 +16,13 @@ import pool_aware_v7_final_production_shadow as base
 
 QUERY = """SELECT p.puzzle_id,p.corpus_version,coalesce(p.payload->>'source_event_type','PremierDraft'),
   p.payload->>'model_version',p.pick_number,p.interesting,p.payload->>'historical_pick_id',
+  r.rating,r.band,r.top_two_ratio,r.target_support_ratio,
   (SELECT jsonb_agg(jsonb_build_array(c->>'id',c->>'name',c->'model_probability') ORDER BY ord)
     FROM jsonb_array_elements(p.payload->'candidates') WITH ORDINALITY AS t(c,ord)),
   (SELECT coalesce(jsonb_agg(c->>'name' ORDER BY ord),'[]'::jsonb)
     FROM jsonb_array_elements(p.payload->'prior_picks') WITH ORDINALITY AS t(c,ord))
   FROM draft_run_verified_puzzles p
+  LEFT JOIN draft_run_puzzle_ratings r ON r.puzzle_id=p.puzzle_id AND r.difficulty_version='support-ratio-v1'
   WHERE p.set_id=%s AND {where}
   ORDER BY p.puzzle_id"""
 
@@ -48,7 +50,7 @@ def puzzles(conn, policy, sid):
     with conn.cursor(name='joint_shadow_puzzles') as cur:
         cur.itersize = 500
         cur.execute(QUERY.format(where=where), (sid,))
-        for pid, version, mode, model, pick, interesting, target, pack, pool in cur:
+        for pid, version, mode, model, pick, interesting, target, rating, band, ratio, tr, pack, pool in cur:
             audit['stored_rows'] += 1
             if not pack or len({v[0] for v in pack}) != len(pack) or target not in [v[0] for v in pack]:
                 audit['invalid_payload'] += 1
@@ -66,7 +68,10 @@ def puzzles(conn, policy, sid):
             rows.append({'puzzle_id': pid, 'corpus_version': version, 'mode': mode, 'pick': int(pick),
                          'interesting': bool(interesting), 'names': list(names),
                          'trophy': names[ids.index(target)], 'support': [float(x) for x in support],
-                         'pool': list(pool)})
+                         'pool': list(pool),
+                         'stored': {'rating': rating, 'band': band,
+                                    'ratio': None if ratio is None else float(ratio),
+                                    'target_ratio': None if tr is None else float(tr)}})
     if base.revision(conn) != rev:
         raise ValueError('serving revision changed during the read')
     conn.commit()
@@ -79,7 +84,9 @@ def write_private(path, rows):
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     Path(path).write_text(json.dumps([{'ordinal': i, 'puzzle_id': r['puzzle_id'], 'corpus_version': r['corpus_version'],
                                        'mode': r['mode'], 'pick': r['pick'], 'interesting': r['interesting'],
-                                       'pool': r['pool']} for i, r in enumerate(rows)]) + '\n')
+                                       'pool': r['pool'], 'names': r['names'], 'trophy': r['trophy'],
+                                       'support': r['support'], 'stored': r['stored']}
+                                      for i, r in enumerate(rows)]) + '\n')
 
 
 def self_test():
