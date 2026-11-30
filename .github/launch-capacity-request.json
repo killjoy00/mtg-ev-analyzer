@@ -1,6 +1,6 @@
 {
   "operation": "run-isolated-25-player",
   "pr_number": 1898,
-  "source_parent": "dd77362c4d7b6ae344627a539dfbf7ad45267680",
-  "reason": "Owner requested continuation after run 46521640956 stopped on HTTP 500 in signed Latest Set and guest mixed Daily starts. Reproduce on the exact protected disposable origin before launching cohorts; preserve sanitized failure phase/SQLSTATE. Only run the existing 25-player rehearsal if startup preflight passes; preserve every source, capacity, ownership, resource, privacy and cleanup gate. No production changes."
+  "source_parent": "feff0260a548e317f79049b5074e8e669a2810ec",
+  "reason": "Owner requested correction after protected start diagnostic found SQLSTATE 23503 in quota write. Both preview deployment workflows now explicitly bind to the independently verified disposable child database, with per-request fail-closed runtime host/database/role pin and protected health attestation before gateway attachment. Retain startup checks, exact source, capacity thresholds, ownership, resource, telemetry and cleanup gates. No production deployment or migration."
 }
