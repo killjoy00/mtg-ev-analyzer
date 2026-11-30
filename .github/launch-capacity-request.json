@@ -1,6 +1,6 @@
 {
   "operation": "run-isolated-25-player",
   "pr_number": 1898,
-  "source_parent": "feff0260a548e317f79049b5074e8e669a2810ec",
-  "reason": "Owner requested correction after protected start diagnostic found SQLSTATE 23503 in quota write. Both preview deployment workflows now explicitly bind to the independently verified disposable child database, with per-request fail-closed runtime host/database/role pin and protected health attestation before gateway attachment. Retain startup checks, exact source, capacity thresholds, ownership, resource, telemetry and cleanup gates. No production deployment or migration."
+  "source_parent": "7240bd390ad593a7eefa86479943871a7e87bb17",
+  "reason": "Owner requested correction after protected start diagnostic found quota-write SQLSTATE 23503. Verified current main integration; explicitly bind both preview workflows to disposable child DB, require protected runtime pin attestation before attaching gateway, then pass unchanged three-request startup preflight and full 25-player acceptance. Preserve every exact-source, capacity, ownership, resource, telemetry and cleanup gate. No production deployment or migration."
 }
