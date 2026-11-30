@@ -11,7 +11,6 @@ import argparse
 from collections import defaultdict
 from contextlib import ExitStack
 from types import SimpleNamespace
-import gzip
 from dataclasses import replace
 import hashlib
 import json
@@ -19,7 +18,6 @@ import math
 from pathlib import Path
 import random
 import subprocess
-import time
 from unittest.mock import patch
 
 import numpy as np
@@ -38,7 +36,14 @@ import scoring_experiment as scoring
 from pool_aware_archive import read_json, sha256
 from pool_aware_refit import Choice, FEATURES, weights
 
-PROTOCOL = 'v7-joint-reviewed-metrics-v2'
+PROTOCOL = 'v7-joint-reviewed-metrics-v3'
+FROZEN_ARM = 'J2-s1'
+MAIN_RUN = 46284666821
+WOE_RUN = 46310120996
+MOM_RUN = 46316888773
+POOLED_ARTIFACT_SHA256 = '39d42941b65fc0dae93844ea99447af1d6680f284c091e85658c79fc512a34f3'
+FROZEN_TEMPERATURES = {'J': {'strict': 1.1, 'legacy': 1.1, 'powered-cube': 1.},
+                       'v6': {'strict': 1.75, 'legacy': 1.65, 'powered-cube': 1.75}}
 DRAWS = combined.DRAWS
 CUBE = 'powered-cube'
 COHORTS = ('elite', 'control')
@@ -460,70 +465,64 @@ def development_prepare(sid, prior, audit):
     return data
 
 
-def grading_agent_map(path, run_id, arm, scope, expected_sha256):
-    """Read the grading-map agent's complete round-3 report, never refit tau.
+def frozen_configuration(path, *, phase, require_tau=True):
+    """Read owner configuration, not a locally fitted grade map.
 
-    The coordinator pins the exact delivered report digest. The agent's
-    round-3 schema is scopes[scope].arms[arm].maps.b.tau. Its coverage
-    excludes the three selectable-only formats by design.
+    Development may test recipe-frozen configuration before module pinning;
+    the single validation read requires the completed frozen configuration.
+    Neither path estimates tau or temperature.
     """
-    require(path is not None and expected_sha256, 'grading-agent report and pinned SHA256 required')
-    require(sha256(path) == expected_sha256, 'grading-agent report digest mismatch')
-    m = read_json(path)
-    require(m.get('phase') == 'development' and m.get('validation_opened') is False
-            and m.get('release_allowed') is False and m.get('run_id') == run_id
-            and run_id == 46284666821 and isinstance(m.get('mom_run_id'), int)
-            and m['mom_run_id'] > 0 and m.get('missing_formats') == [],
-            'complete corrected round-3 grading-agent report required')
-    eligible = set(exp.SETS) - set(exp.SELECTABLE)
-    require(set(m.get('table_digests', {})) == eligible,
-            'grading-agent table digest coverage mismatch')
-    scopes = m['scopes']
-    members = [s for k in ('strict', 'legacy', CUBE) for s in scopes[k]['formats']]
-    require(len(members) == len(set(members)) and set(members) == eligible
-            and scopes[CUBE]['formats'] == [CUBE], 'grading-agent scope coverage mismatch')
-    require(scope in scopes, 'grading agent must supply explicit tau for selectable-only regular scope')
-    tau = float(scopes[scope]['arms'][arm]['maps']['b']['tau'])
-    require(math.isfinite(tau) and tau > 0, 'invalid grading-agent tau')
-    return tau, {'source': 'grading-map-agent', 'sha256': expected_sha256, 'tau': {arm: tau},
-                 'complete': True, 'formats': scopes[scope]['formats'], 'mom_run_id': m['mom_run_id']}
+    c = read_json(path)
+    require(c.get('protocol') == 'v7-joint-v1' and c.get('issue') == 1863
+            and c.get('status') in ('recipe-frozen', 'frozen'), 'frozen recipe configuration required')
+    require(c['recipe']['name'] == FROZEN_ARM and c['recipe']['tau_struct'] == 1.,
+            'frozen recipe mismatch')
+    require(c['development_evidence']['develop_runs'] == {
+        'round3_main': MAIN_RUN, 'round3_woe': WOE_RUN,
+        'round3_mom_and_31_format_aggregate': MOM_RUN}
+        and c['development_evidence']['pooled_artifact_sha256'] == POOLED_ARTIFACT_SHA256,
+        'frozen development provenance mismatch')
+    for arm, values in FROZEN_TEMPERATURES.items():
+        require(c['temperature_exponents'][arm] == values, 'frozen temperature mismatch')
+    require('tempered' in c['map_b']['definition'].lower()
+            and 'grading-map agent' in c['map_b']['source'].lower(), 'Map B definition/source mismatch')
+    if require_tau:
+        for k in ('tau_regular', 'tau_powered_cube'):
+            v = c['map_b'][k]
+            require(isinstance(v,(int,float)) and not isinstance(v,bool) and math.isfinite(v) and v > 0,
+                    'grading-agent frozen ' + k + ' unavailable')
+    if phase == 'validation':
+        require(c['status'] == 'frozen' and c['metrics_module'], 'validation configuration is not frozen')
+        pin = c['metrics_module']
+        require(isinstance(pin,dict) and (pin.get('sha256') or pin.get('file_sha256')) == sha256(SOURCE),
+                'validation metrics module digest mismatch')
+    return c
 
 
-def grade_exponents(args, scope):
-    mode = args.grade_map
+def map_exponent(c, mode, sid):
     if mode == 'A':
-        return {a: 1. for a in args.arm}, None
-    require(mode == 'B' and args.map_file, 'Map B requires frozen development map file')
-    if args.phase == 'validation':
-        require(len(args.arm) == 1, 'one frozen arm per validation invocation')
-        tau, provenance = grading_agent_map(args.map_file, args.run_id, args.arm[0], scope,
-                                            args.grading_agent_sha256)
-        return {args.arm[0]: 1. / tau}, provenance
-    m = read_json(args.map_file)
-    require(m['protocol'] == 'v7-joint-map-b-v1' and m['validation_opened'] is False
-            and m['phase'] == 'development' and m['run_id'] == args.run_id,
-            'map file identity mismatch')
-    require(args.phase != 'validation' or m['complete'] is True, 'validation requires complete frozen Map B')
-    require(args.set in m['formats'], 'format missing from map calibration')
-    selected = {a: float(m['scopes'][scope][a]['tau']) for a in args.arm}
-    require(all(math.isfinite(x) and x > 0 for x in selected.values()), 'invalid frozen tau')
-    return {a: 1. / x for a,x in selected.items()}, {'sha256': sha256(args.map_file),
-                  'tau': selected, 'complete': m['complete'], 'formats': m['scopes'][scope]['formats']}
+        return 1., None
+    require(mode == 'B', 'unrecognized grade map')
+    key = 'tau_powered_cube' if sid == CUBE else 'tau_regular'
+    tau = float(c['map_b'][key])
+    return 1. / tau, {'source': 'grading-map-agent', 'tau': {FROZEN_ARM: tau},
+                      'scope': 'powered-cube' if sid == CUBE else 'regular',
+                      'complete': True}
 
 
-def tail_inputs(output, common, elite, baseline, probs):
-    """Anonymous sorted chosen-to-leader ratio frequency tables, no draft/card IDs."""
-    data = {'protocol': 'v7-joint-map-b-input-v1', 'run_id': common['run_id'],
-            'source_run_id': common['source_run_id'], 'set': common['set'], 'scope': common['scope'],
-            'phase': 'development', 'validation_opened': False, 'n': len(elite),
-            'target_count': sum(diag.grade(baseline[id(r)])[r.chosen] < 25 for r,_,_ in elite),
-            'probability_sha256': common['probability_sha256'], 'arms': {}}
-    for a, ps in probs.items():
-        values, counts = np.unique([ps[id(r)][r.chosen] / max(ps[id(r)]) for r,_,_ in elite], return_counts=True)
-        data['arms'][a] = {'ratio': values.tolist(), 'count': counts.tolist()}
-    output.mkdir(parents=True, exist_ok=True)
-    with gzip.open(output / 'map-b-input.json.gz', 'wt') as f:
-        json.dump(data, f, allow_nan=False, separators=(',', ':'))
+def frozen_temperatures(c, evidence, sid, path):
+    scope = CUBE if sid == CUBE else 'strict' if evidence == 'strict_game_time' else 'legacy'
+    t = read_json(path)
+    require(t['protocol'] == 'v7-joint-v1' and t['phase'] == 'development'
+            and t['validation_opened'] is False and set(t['formats']) == set(exp.SETS),
+            'complete corrected round-3 pooled temperature artifact required')
+    # The artifact is downloaded by pinned ID and authenticated by ZIP digest
+    # in the dry run. For validation the coordinator pins the same artifact.
+    require(all(float(t['arms'][arm][k]['temperature_exponent']) == v
+                for arm, values in (('v6',FROZEN_TEMPERATURES['v6']),(FROZEN_ARM,FROZEN_TEMPERATURES['J']))
+                for k,v in values.items()), 'pooled/frozen temperature mismatch')
+    return scope, {'v6': c['temperature_exponents']['v6'][scope],
+                   FROZEN_ARM: c['temperature_exponents']['J'][scope]}
 
 
 def measure(args, prepared=None):
@@ -535,14 +534,14 @@ def measure(args, prepared=None):
     identifies the actual probability export run. Map B is never fitted here.
     """
     sid = args.set
-    require(len(args.arm) == len(args.probability) and len(set(args.arm)) == len(args.arm),
-            'one probability file per unique arm')
-    require(all(a not in ('v6', 'v6-control', 'v6-tempered') and not a.endswith('-tempered')
-                for a in args.arm), 'reserved arm name')
+    require(args.arm == [FROZEN_ARM] and len(args.probability) == 1 and args.run_id == MAIN_RUN,
+            'only the frozen J2-s1 recipe and main development identity are accepted')
     require(args.phase != 'validation' or (args.authorize_single_validation_read and prepared is not None),
             'validation requires externally prepared single-read data and explicit authorization')
     require(not args.dry_run or (args.phase == 'development' and prepared is None
                                  and not args.authorize_single_validation_read), 'dry-run is development only')
+    c = frozen_configuration(args.config_file, phase=args.phase, require_tau=args.grade_map == 'B')
+    require(args.grade_map == 'B' or args.phase == 'development', 'Map B is the primary validation map')
     split_info = None
     audit = {}
     if prepared is None:
@@ -589,10 +588,11 @@ def measure(args, prepared=None):
         'classification', 'strict_game_time')
     scope = CUBE if sid == CUBE else ('regular' if sid in exp.SELECTABLE else
                                      'strict' if evidence == 'strict_game_time' else 'legacy')
-    mapped, map_prov = grade_exponents(args, scope)
+    temperature_scope, a = frozen_temperatures(c, evidence, sid, args.temperature_file)
     common = {'protocol': PROTOCOL, 'run_id': args.run_id, 'source_run_id': args.source_run_id or args.run_id,
-              'phase': args.phase, 'set': sid, 'grade_map': args.grade_map, 'map_provenance': map_prov,
-              'map_role': ('primary' if args.grade_map == 'B' else 'comparison_only') if args.phase == 'validation' else 'development_comparison',
+              'phase': args.phase, 'set': sid, 'config_sha256': sha256(args.config_file),
+              'temperature_scope': temperature_scope, 'temperature_exponents': a,
+              'temperature_sha256': sha256(args.temperature_file), 'pooled_artifact_sha256': POOLED_ARTIFACT_SHA256,
               'dry_run': args.dry_run, 'read_audit': audit,
               'evidence_class': evidence, 'scope': scope, 'release_allowed': False,
               'validation_opened': args.phase == 'validation', 'preliminary': args.phase == 'development',
@@ -606,80 +606,75 @@ def measure(args, prepared=None):
     # workflow also pins the probability artifact to the exact requested run.
     if args.development_report:
         source = read_json(args.development_report)
-        require(args.phase == 'development' and source['validation_opened'] is False
+        require(args.phase == 'development' and source['protocol'] == 'v7-joint-v1'
+                and source['validation_opened'] is False
                 and source['set'] == sid and source['evidence_class'] == evidence
-                and all(a in source['arms'] for a in args.arm)
                 and source['rows']['holdout_strong'] == len(elite)
                 and source['rows']['holdout_ordinary'] == len(ordinary), 'development artifact identity mismatch')
+        actual_recipe = source['arms'][FROZEN_ARM]['config']
+        require(all(actual_recipe[k] == v for k,v in c['recipe'].items()), 'export recipe mismatch')
+        require(args.source_run_id == (MOM_RUN if sid == 'mom' else WOE_RUN if sid == 'woe' else MAIN_RUN),
+                'format source run mismatch')
         common['tables_sha256'] = source['tables_sha256']
-    if args.phase == 'development' and args.grade_map == 'A' and not args.tempered_only:
-        tail_inputs(args.output, common, elite, baseline, probs)
+        # Compare against the fit's independently exported raw and grid-loss
+        # sufficient statistics, with no matching/rounding of chosen labels.
+        with np.load(args.development_report.parent / 'draft-losses.npz', allow_pickle=False) as z:
+            grid = list(source['grid'])
+            expected = {}
+            for arm in ('v6', FROZEN_ARM):
+                require(int(z[arm+'__n'].sum()) == len(elite), 'official strong count mismatch')
+                expected[arm] = {kind: float(z[arm+'__loss'][:,grid.index(t)].sum()/len(elite))
+                    for kind,t in (('raw',1.),('tempered',a[arm]))}
+        common['official_loss_parity'] = expected
     raw = {'v6-control': baseline, **probs}
-    exponents = {'v6-control': 1., **mapped}
-    if not args.tempered_only:
-        r, bank = measure_phase(sid, records, outcomes, raw, exponents, native, native_profile, 'v6')
-        write_phase(args.output, common, 'raw', r, bank)
-    if args.raw_only:
-        return
-    deadline = time.monotonic() + args.wait_temperature_seconds
-    while not args.temperature_file.is_file() and time.monotonic() < deadline:
-        time.sleep(15)
-    require(args.temperature_file.is_file(), 'pooled temperature artifact unavailable')
-    t = read_json(args.temperature_file)
-    if args.phase == 'development':
-        require(t['phase'] == 'development' and t['validation_opened'] is False
-                and set(t['formats']) == set(exp.SETS), 'incomplete or non-development pooled temperature artifact')
-    # Validation also uses the caller's frozen development temperature file,
-    # never refits a temperature from validation labels.
-    require(t['phase'] == 'development' and t['validation_opened'] is False,
-            'temperatures must originate from development')
-    a = {n: float(t['arms'][n][scope]['temperature_exponent']) for n in ('v6', *args.arm)}
     tp = {'v6-tempered': {k: temper(p, a['v6']) for k, p in baseline.items()},
           **{n: {k: temper(p, a[n]) for k, p in probs[n].items()} for n in args.arm}}
-    te = {'v6-tempered': 1., **mapped}
-    r, bank = measure_phase(sid, records, outcomes, tp, te, native, native_profile, 'v6-tempered')
-    write_phase(args.output, {**common, 'temperature_exponents': a, 'temperature_sha256': sha256(args.temperature_file)},
-                'tempered', r, bank)
+    # Single preparation, both grades. Map B on tempered probabilities is
+    # the owner-selected score; raw Map B is only a sensitivity view.
+    for mode in (('B','A') if args.grade_map == 'B' else ('A',)):
+        exponent, map_prov = map_exponent(c, mode, sid)
+        out = args.output if mode == args.grade_map else args.output / 'comparison-map-A'
+        view = {**common, 'grade_map': mode, 'map_provenance': map_prov,
+                'map_role': 'primary' if mode == 'B' else 'comparison_only'}
+        for metric_phase, ps, control, ref, skip in (
+                ('raw',raw,'v6-control','v6',args.tempered_only),
+                ('tempered',tp,'v6-tempered','v6-tempered',args.raw_only)):
+            if skip:
+                continue
+            r, bank = measure_phase(sid, records, outcomes, ps, {control:1.,FROZEN_ARM:exponent},
+                                    native, native_profile, ref)
+            if args.development_report:
+                for arm,key in (('v6',ref),(FROZEN_ARM,FROZEN_ARM)):
+                    require(abs(r['prediction']['loss'][key]['value']-expected[arm][metric_phase]) < 1e-8,
+                            'official exported loss parity mismatch ' + arm + ' ' + metric_phase)
+            write_phase(out, {**view, 'acceptance_grade_view': mode == 'B' and metric_phase == 'tempered'},
+                        metric_phase, r, bank)
+    return {'primary_grade_map': args.grade_map, 'primary_output': args.output,
+            'comparison_grade_map': 'A' if args.grade_map == 'B' else None,
+            'comparison_output': args.output / 'comparison-map-A' if args.grade_map == 'B' else None}
 
 
 def evaluate_prepared(*, run_id, arm, probability_file, set_id,
-                      prepared, output, temperature_file, map_file=None,
-                      grading_agent_sha256=None, grade_map='B',
+                      prepared, output, temperature_file, config_file, grade_map='B',
                       source_run_id=None, authorize_single_validation_read=False):
-    """Owner-selected Map B is the sole primary validation grading map.
+    """The single-read coordinator supplies reviewed records, outcomes and provenance.
 
-    The coordinator owns the one validation read and pins the grading-map
-    agent's complete development report by SHA256. Both views consume the
-    same already-read records, outcomes and probability file. Map A is
-    emitted only under comparison-map-A/ and cannot replace primary B.
-    No validation archive is opened and tau is never estimated here.
+    The owner configuration is authoritative: J2-s1, fixed temperatures, agent
+    tau for regular/Cube, and this module's SHA256. Map A is emitted only as
+    a comparison. No archive reader or fitting is invoked by this entrypoint.
+    The prepared provenance must identify the validation window. The caller
+    is responsible for authenticating the probability export and pooled ZIP.
     """
     require(grade_map == 'B', 'owner selected Map B; Map A is comparison only')
     require(authorize_single_validation_read and prepared is not None,
             'externally prepared single-read data and explicit authorization required')
-    require(map_file and grading_agent_sha256, 'frozen grading-agent report and SHA256 required')
-    output = Path(output)
-    # Check provenance and tau before any scoring work. No fallback to the
-    # outcome-agent provisional calibration artifact or Map A.
-    _, _, prov = prepared
-    require(prov['phase'] == 'validation', 'prepared provenance is not validation')
-    evidence = ((prov.get('recovery') or {}).get('chronology') or {}).get('classification', 'strict_game_time')
-    scope = CUBE if set_id == CUBE else ('regular' if set_id in exp.SELECTABLE else
-                                         'strict' if evidence == 'strict_game_time' else 'legacy')
-    grading_agent_map(Path(map_file), run_id, arm, scope, grading_agent_sha256)
     args = SimpleNamespace(run_id=run_id, source_run_id=source_run_id, arm=[arm],
         grade_map='B', probability=[Path(probability_file)], set=set_id,
-        output=output, map_file=Path(map_file), grading_agent_sha256=grading_agent_sha256,
-        temperature_file=Path(temperature_file), wait_temperature_seconds=0,
+        output=Path(output), config_file=Path(config_file),
+        temperature_file=Path(temperature_file),
         dry_run=False, phase='validation', authorize_single_validation_read=True,
         development_report=None, raw_only=False, tempered_only=False, prior=None)
-    measure(args, prepared=prepared)
-    comparison = SimpleNamespace(**vars(args))
-    comparison.grade_map = 'A'
-    comparison.output = output / 'comparison-map-A'
-    measure(comparison, prepared=prepared)
-    return {'primary_grade_map': 'B', 'primary_output': output,
-            'comparison_grade_map': 'A', 'comparison_output': comparison.output}
+    return measure(args, prepared=prepared)
 
 
 
@@ -711,12 +706,10 @@ def aggregate(args):
         r = read_json(path)
         if r.get('protocol') != PROTOCOL:
             continue
-        if args.phase == 'validation':
-            role = 'comparison_only' if args.comparison_only else 'primary'
-            if r.get('map_role') != role:
-                continue
-            require(r['grade_map'] == ('A' if args.comparison_only else 'B'),
-                    'validation grade map/role mismatch')
+        if r.get('grade_map') != args.grade_map:
+            continue
+        require(r.get('map_role') == ('primary' if args.grade_map == 'B' else 'comparison_only'),
+                'grade map/role mismatch')
         phase, sid = r['metric_phase'], r['set']
         require(r['run_id'] == args.run_id and r['phase'] == args.phase and r['grade_map'] == args.grade_map
                 and r['code_sha256'] == sha256(SOURCE) and sid not in reports[phase],
@@ -775,10 +768,16 @@ def aggregate(args):
                 outcome = exp.combine_outcomes([x['outcome_study'] for x in entries])
                 entry['arms'][a] = {'guard': guard, 'guard_safe': rv.safe(guard), 'outcomes_vs_v6': outcome}
             pooled[phase][scope] = entry
-    if args.phase == 'validation' and not args.comparison_only:
-        require(len({r['map_provenance']['sha256'] for rs in reports.values() for r in rs.values()}) == 1
-                and all(r['map_provenance']['source'] == 'grading-map-agent' for rs in reports.values() for r in rs.values()),
-                'validation requires one pinned grading-agent report across primary results')
+    require(len({r['config_sha256'] for rs in reports.values() for r in rs.values()}) == 1,
+            'mixed frozen configurations')
+    if args.grade_map == 'B':
+        require(all(r['map_provenance']['source'] == 'grading-map-agent'
+                    for rs in reports.values() for r in rs.values()),
+                'primary Map B requires agent-supplied tau')
+        for scope in ('regular', CUBE):
+            tau = {r['map_provenance']['tau'][FROZEN_ARM] for rs in reports.values() for r in rs.values()
+                   if r['map_provenance']['scope'] == scope}
+            require(len(tau) == 1 or (args.partial and not tau), 'inconsistent frozen tau')
     result = {'protocol': PROTOCOL, 'run_id': args.run_id, 'phase': args.phase,
               'grade_map': args.grade_map, 'map_role': ('comparison_only' if args.comparison_only else 'primary') if args.phase == 'validation' else 'development_comparison',
               'missing_formats': missing, 'partial': any(missing.values()),
@@ -905,53 +904,68 @@ def self_test():
     # direct call with no prepared single-read data fails before archive access.
     with patch.object(refit, 'prepare', side_effect=AssertionError('archive opened')):
         try:
-            measure(SimpleNamespace(set='dft', arm=['J2'], probability=[Path('unused')],
+            measure(SimpleNamespace(set='dft', arm=[FROZEN_ARM], run_id=MAIN_RUN, probability=[Path('unused')],
                 phase='validation', authorize_single_validation_read=True, dry_run=False))
         except ValueError as e:
             require('externally prepared' in str(e), 'wrong validation rejection')
         else:
             raise AssertionError('direct validation access accepted')
-    # Test the owner-selected validation API without opening any archive.
+    # Exercise the frozen config, two-scope tau, selectable-only temperature
+    # rule, and the validation entrypoint without opening any archives.
     import inspect
     require(inspect.signature(evaluate_prepared).parameters['grade_map'].default == 'B',
             'validation default must be Map B')
     with tempfile.TemporaryDirectory() as td:
-        f = Path(td) / 'grading-agent.json'
-        eligible = sorted(set(exp.SETS)-set(exp.SELECTABLE)-{CUBE})
-        m = {'phase':'development','validation_opened':False,'release_allowed':False,
-             'run_id':46284666821,'mom_run_id':123,'missing_formats':[],
-             'table_digests':{s:'synthetic' for s in eligible+[CUBE]},
-             'scopes': {k:{'formats':v,'arms':{'J2':{'maps':{'b':{'tau':1.75}}}}}
-                        for k,v in [('strict',eligible[:-1]),('legacy',eligible[-1:]),(CUBE,[CUBE])]}}
+        f = Path(td) / 'config.json'
+        t = Path(td) / 'pooled.json'
+        m = {'protocol':'v7-joint-v1','issue':1863,'status':'recipe-frozen',
+             'recipe':{'name':FROZEN_ARM,'tau_struct':1.},
+             'development_evidence':{'develop_runs':{'round3_main':MAIN_RUN,'round3_woe':WOE_RUN,
+                 'round3_mom_and_31_format_aggregate':MOM_RUN},'pooled_artifact_sha256':POOLED_ARTIFACT_SHA256},
+             'temperature_exponents':FROZEN_TEMPERATURES,
+             'map_b':{'definition':'tempered','source':'grading-map agent','tau_regular':1.6,'tau_powered_cube':1.8},
+             'metrics_module':None}
         f.write_text(json.dumps(m))
-        digest = sha256(f)
-        tau, provenance = grading_agent_map(f,46284666821,'J2','strict',digest)
-        require(tau == 1.75 and provenance['source']=='grading-map-agent', 'agent tau parity')
-        base = dict(run_id=46284666821,arm='J2',probability_file=f,set_id=eligible[0],
+        c = frozen_configuration(f,phase='development')
+        require(map_exponent(c,'B','hbg')[0] == map_exponent(c,'B','dft')[0] == 1/1.6
+                and map_exponent(c,'B',CUBE)[0] == 1/1.8, 'two-scope tau parity')
+        t.write_text(json.dumps({'protocol':'v7-joint-v1','phase':'development','validation_opened':False,
+            'formats':sorted(exp.SETS),'arms':{n:{k:{'temperature_exponent':v} for k,v in FROZEN_TEMPERATURES[a].items()}
+                for n,a in [('v6','v6'),(FROZEN_ARM,'J')]}}))
+        require(frozen_temperatures(c,'legacy_archive','hbg',t) == ('legacy',{'v6':1.65,FROZEN_ARM:1.1}),
+                'selectable-only temperature scope')
+        try:
+            frozen_configuration(f,phase='validation')
+        except ValueError as ex:
+            require('not frozen' in str(ex), 'incorrect pre-freeze rejection')
+        else:
+            raise AssertionError('unfrozen config accepted for validation')
+        m['status']='frozen';m['metrics_module']={'sha256':sha256(SOURCE)}
+        f.write_text(json.dumps(m))
+        require(frozen_configuration(f,phase='validation')['recipe']['name']==FROZEN_ARM, 'module pin parity')
+        base = dict(run_id=MAIN_RUN,arm=FROZEN_ARM,probability_file=f,set_id='dft',
                     prepared=(records,outcomes,{'phase':'validation'}),output=Path(td)/'result',
-                    temperature_file=f,map_file=f,grading_agent_sha256=digest,
-                    authorize_single_validation_read=True)
+                    temperature_file=t,config_file=f,authorize_single_validation_read=True)
         with patch(__name__ + '.measure') as call:
-            # Patch the module by namespace rather than executing validation.
-            result = evaluate_prepared(**base)
-            require([c.args[0].grade_map for c in call.call_args_list] == ['B','A']
-                    and result['comparison_output'].name == 'comparison-map-A',
-                    'Map B primary / A comparison contract')
+            evaluate_prepared(**base)
+            require(call.call_args.args[0].grade_map == 'B', 'Map B primary dispatch')
             try:
                 evaluate_prepared(**base,grade_map='A')
             except ValueError as ex:
                 require('comparison only' in str(ex), 'wrong Map A rejection')
             else:
                 raise AssertionError('Map A accepted as primary')
-            require(call.call_count == 2, 'rejected primary made measurement call')
-        for change in ({'missing_formats':['mom']},{'run_id':46265920917}):
-            f.write_text(json.dumps({**m,**change}))
-            try:
-                grading_agent_map(f,46284666821,'J2','strict',sha256(f))
-            except ValueError:
-                pass
-            else:
-                raise AssertionError('incomplete/obsolete map accepted')
+            require(call.call_count == 1, 'rejected primary made measurement call')
+        m['map_b']['tau_regular']=None
+        f.write_text(json.dumps(m))
+        try:
+            frozen_configuration(f,phase='development')
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('missing agent tau accepted')
+        require(frozen_configuration(f,phase='development',require_tau=False)['recipe']['name']==FROZEN_ARM,
+                'comparison-only dry run should not require tau')
     print('Synthetic reviewed metric contracts passed; no archive opened.', flush=True)
 
 
@@ -968,10 +982,9 @@ def main():
     p.add_argument('--prior', type=Path)
     p.add_argument('--development-report', type=Path)
     p.add_argument('--temperature-file', type=Path)
-    p.add_argument('--wait-temperature-seconds', type=int, default=0)
     p.add_argument('--grade-map', choices=('A','B'))
     p.add_argument('--comparison-only', action='store_true', help='aggregate Map A validation comparison, never primary')
-    p.add_argument('--map-file', type=Path)
+    p.add_argument('--config-file', type=Path)
     p.add_argument('--source-run-id', type=int)
     p.add_argument('--dry-run', action='store_true')
     p.add_argument('--partial', action='store_true')
@@ -983,7 +996,7 @@ def main():
     if args.self_test:
         self_test()
         return
-    require(args.run_id and args.output, '--run-id and --output required')
+    require(args.run_id == MAIN_RUN and args.output, 'frozen main --run-id and --output required')
     require(not (args.raw_only and args.tempered_only), 'conflicting raw/tempered-only flags')
     if args.phase == 'validation':
         require(args.aggregate, 'validation must call evaluate_prepared, not the CLI')
@@ -993,15 +1006,14 @@ def main():
         args.grade_map = expected
     else:
         require(not args.comparison_only, 'comparison-only flag reserved for validation aggregation')
-        args.grade_map = args.grade_map or 'A'
+        args.grade_map = args.grade_map or 'B'
     if args.aggregate:
         require(args.input, '--input required')
         aggregate(args)
     else:
         require(args.phase == 'development', 'validation must call evaluate_prepared, not the CLI')
         require(args.set and args.arm and args.probability and args.prior and args.dry_run
-                and (args.raw_only or args.temperature_file), 'missing development dry-run parameters')
-        require(args.grade_map != 'B' or args.map_file, 'Map B requires --map-file')
+                and args.temperature_file and args.config_file, 'missing frozen development dry-run parameters')
         measure(args)
 
 
