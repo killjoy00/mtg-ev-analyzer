@@ -233,3 +233,27 @@ test('a foreign linked predecessor is never applied or used as ownership evidenc
     {applied:false,outcome:'reconcile_required',retryable:true,queued:true});
   assert.equal(applied,1);assert.equal(queued,1);
 });
+
+test('only two authoritative not-found responses for a previously owned token can close it',async()=>{
+  for(const code of [404,410]){
+    const queryCalls=[];let reads=0;
+    const query=async(sql,params)=>{
+      if(sql.includes('SELECT ref FROM'))return {rows:[{ref:binding}]};
+      if(sql.includes('SELECT apply_version'))return {rows:[{version:'7',status:'active'}]};
+      queryCalls.push(sql);
+      assert.match(sql,/pack1_deny_google_play_subscription_state/);
+      assert.deepEqual(params.slice(0,6),[authUserId,binding,fingerprint,'expired','PLAY_TOKEN_UNQUERYABLE','7']);
+      assert.equal(params[7],true);
+      return {rows:[{applied:true,outcome:'applied'}]};
+    };
+    const client={getSubscription:async()=>{reads++;throw Object.assign(Error('redacted'),{code:'PLAY_HTTP',providerStatus:code,retryable:false});}};
+    assert.deepEqual(await observeAndApplyGooglePlaySubscription({...args,query,client}),
+      {applied:true,outcome:'applied',denialReason:'PLAY_TOKEN_UNQUERYABLE'});
+    assert.equal(reads,2);assert.equal(queryCalls.length,1);
+    await assert.rejects(observeAndApplyGooglePlaySubscription({...args,client,query:async(sql)=>{
+      if(sql.includes('SELECT ref FROM'))return {rows:[{ref:binding}]};
+      if(sql.includes('SELECT apply_version'))return {rows:[]};
+      assert.fail('Never deny or queue an unknown token');
+    }}),{code:'PLAY_HTTP',providerStatus:code});
+  }
+});

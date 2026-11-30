@@ -53,7 +53,7 @@ function fixture({state='ACTIVE',ack=false,check=ack?'acknowledged':'ready',prov
 }
 test('acknowledgement follows fresh verification, durable apply, and exact-version preflight',async()=>{
   const f=fixture();assert.deepEqual(await processGooglePlayAcknowledgementBatch(f),
-    {claimed:1,completed:1,rescheduled:0,lease_lost:0,posted:1});
+    {claimed:1,completed:1,rescheduled:0,lease_lost:0,posted:1,dead_lettered:0});
   assert.deepEqual(f.events,['read','apply','check','post','finish']);
 });
 test('already acknowledged provider state never posts twice',async()=>{

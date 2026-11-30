@@ -107,7 +107,20 @@ export async function observeAndApplyGooglePlaySubscription({
   const visited=[...visitedFingerprints,fingerprint];
   let verifiedOwner=false,lastLinkedToken=null,attemptedPredecessor=false;
   const read=async known=>{
-    const {purchase,observedAt}=await client.getSubscription(purchaseToken);
+    let response;
+    try{response=await client.getSubscription(purchaseToken);}
+    catch(error){
+      // Only a server-read of an already persisted owned token may prove
+      // it is unavailable. Two matching 404/410 observations are required
+      // by the deny-only path below. Never infer a grant or ownership here.
+      if(known&&error?.code==='PLAY_HTTP'&&[404,410].includes(error.providerStatus)){
+        return {denyOnly:true,denialReason:'PLAY_TOKEN_UNQUERYABLE',state:'expired',
+          environment:'Production',accountBinding:expectedAccountBinding,
+          tokenFingerprint:fingerprint,observedAt:new Date().toISOString()};
+      }
+      throw error;
+    }
+    const {purchase,observedAt}=response;
     let state;
     const ids=purchase?.externalAccountIdentifiers;
     const missingDirect=ids===undefined||(ids!==null&&typeof ids==='object'&&!Array.isArray(ids)&&Object.keys(ids).length===0);

@@ -6,7 +6,7 @@ const HEX=/^[a-f0-9]{64}$/;
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const VERSION=/^[1-9][0-9]{0,18}$/;
 const FINISHED=new Set(['applied','terminal','superseded']);
-const OUTCOMES=new Set(['completed','rescheduled','newer_request','lease_lost']);
+const OUTCOMES=new Set(['completed','rescheduled','newer_request','lease_lost','dead_lettered']);
 function failure(code){
   return Object.assign(Error('Google Play reconciliation batch failed.'),{code});
 }
@@ -22,7 +22,7 @@ export async function processGooglePlayReconcileBatch({
   if(typeof query!=='function'||typeof client?.getSubscription!=='function'
     ||typeof keyForId!=='function'||!tokenEncryption
     ||!Number.isInteger(limit)||limit<1||limit>25)throw failure('PLAY_RECONCILE_CONFIG');
-  const totals={claimed:0,completed:0,rescheduled:0,newer_request:0,lease_lost:0};
+  const totals={claimed:0,completed:0,rescheduled:0,newer_request:0,lease_lost:0,dead_lettered:0};
   for(let i=0;i<limit;i++){
     const lease=randomUUID();
     let row;

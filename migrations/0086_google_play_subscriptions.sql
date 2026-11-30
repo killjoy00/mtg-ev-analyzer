@@ -52,7 +52,7 @@ CREATE TABLE IF NOT EXISTS google_play_subscription_entitlements (
   superseded_by text CHECK(superseded_by ~ '^[0-9a-f]{64}$'),
   environment text NOT NULL CHECK(environment IN ('Production','Sandbox')),
   status text NOT NULL CHECK(status IN ('pending','active','paused','grace_period','on_hold','canceled','expired','pending_canceled','ineligible')),
-  review_code text CHECK(review_code IN ('PLAY_EXPIRED','PLAY_STATE','PLAY_PRODUCT','PLAY_METADATA')),
+  review_code text CHECK(review_code IN ('PLAY_EXPIRED','PLAY_STATE','PLAY_PRODUCT','PLAY_METADATA','PLAY_TOKEN_UNQUERYABLE')),
   starts_at timestamptz,
   expires_at timestamptz,
   auto_renew_enabled boolean NOT NULL,
@@ -62,6 +62,7 @@ CREATE TABLE IF NOT EXISTS google_play_subscription_entitlements (
   ack_lease_id uuid,
   ack_lease_until timestamptz,
   ack_attempts integer NOT NULL DEFAULT 0 CHECK(ack_attempts>=0),
+  ack_review_at timestamptz,
   ack_next_attempt_at timestamptz NOT NULL DEFAULT now(),
   ack_last_result text CHECK(ack_last_result IN
     ('acknowledged','retry_required','provider_failure','decrypt_failure','not_eligible','internal_failure')),
@@ -85,7 +86,7 @@ CREATE INDEX IF NOT EXISTS google_play_subscription_refresh_idx
   WHERE superseded_by IS NULL AND terminal_at IS NULL;
 CREATE INDEX IF NOT EXISTS google_play_subscription_ack_idx
   ON google_play_subscription_entitlements(ack_next_attempt_at,token_fingerprint)
-  WHERE NOT acknowledged AND superseded_by IS NULL AND terminal_at IS NULL
+  WHERE NOT acknowledged AND superseded_by IS NULL AND terminal_at IS NULL AND ack_review_at IS NULL
     AND status IN ('active','grace_period','canceled');
 
 -- A durable retry is not an entitlement or acknowledgement authorization.
@@ -101,6 +102,7 @@ CREATE TABLE IF NOT EXISTS google_play_reconcile_queue (
   lease_id uuid,
   lease_until timestamptz,
   attempts integer NOT NULL DEFAULT 0 CHECK(attempts>=0),
+  dead_lettered_at timestamptz,
   last_result text CHECK(last_result IN ('retry_required','provider_failure','decrypt_failure','apply_refused','internal_failure')),
   CHECK((lease_id IS NULL)=(lease_until IS NULL)),
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -109,7 +111,7 @@ CREATE TABLE IF NOT EXISTS google_play_reconcile_queue (
   FOREIGN KEY(account_binding,auth_user_id) REFERENCES google_play_account_refs(ref,auth_user_id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS google_play_reconcile_due_idx
-  ON google_play_reconcile_queue(next_attempt_at,token_fingerprint);
+  ON google_play_reconcile_queue(next_attempt_at,token_fingerprint) WHERE dead_lettered_at IS NULL;
 
 -- Only hashes of known subscription renewal order IDs are retained.
 -- A token can have multiple orders, so the token hash is not the dedup key.
@@ -186,7 +188,7 @@ RETURNS TABLE(token_fingerprint text,auth_user_id uuid,account_binding text,
 LANGUAGE sql VOLATILE AS $pack1$
   WITH due AS (
     SELECT q.token_fingerprint FROM google_play_reconcile_queue q
-    WHERE p_lease_id IS NOT NULL AND q.next_attempt_at<=clock_timestamp()
+    WHERE p_lease_id IS NOT NULL AND q.dead_lettered_at IS NULL AND q.next_attempt_at<=clock_timestamp()
       AND (q.lease_until IS NULL OR q.lease_until<=clock_timestamp())
     ORDER BY q.next_attempt_at,q.token_fingerprint
     LIMIT 1 FOR UPDATE SKIP LOCKED
@@ -232,8 +234,16 @@ BEGIN
     DELETE FROM google_play_reconcile_queue WHERE token_fingerprint=p_token_fingerprint;
     RETURN 'completed';
   END IF;
-  -- Never silently discard unresolved work. Back off from 15 seconds to a
-  -- maximum of 15 minutes; the runtime must alert on repeated failures.
+  -- Keep unresolved work visible, but do not let permanently broken tokens
+  -- consume all renewal capacity. A later successful independently verified
+  -- apply clears this inert record; operators can explicitly reopen a case.
+  IF existing.attempts>=20 OR existing.created_at<finished_at-interval '24 hours' THEN
+    UPDATE google_play_reconcile_queue SET lease_id=NULL,lease_until=NULL,
+      last_result=p_result,updated_at=finished_at,dead_lettered_at=finished_at
+      WHERE token_fingerprint=p_token_fingerprint;
+    RETURN 'dead_lettered';
+  END IF;
+  -- Back off from 15 seconds to a maximum of 15 minutes.
   UPDATE google_play_reconcile_queue SET lease_id=NULL,lease_until=NULL,
     last_result=p_result,updated_at=finished_at,
     next_attempt_at=finished_at+make_interval(secs=>LEAST(900,15*(2^LEAST(GREATEST(existing.attempts-1,0),6)))::double precision)
@@ -316,7 +326,7 @@ BEGIN
     IF existing.apply_version<>p_expected_version THEN
       RETURN QUERY SELECT false,'conflict'::text; RETURN;
     END IF;
-    IF existing.status='expired' AND p_status<>'expired' THEN
+    IF existing.terminal_at IS NOT NULL AND existing.status IS DISTINCT FROM p_status THEN
       RETURN QUERY SELECT false,'terminal'::text; RETURN;
     END IF;
     IF existing.linked_token_fingerprint IS DISTINCT FROM p_linked_token_fingerprint THEN
@@ -360,12 +370,13 @@ BEGIN
   VALUES(p_token_fingerprint,p_auth_user_id,p_account_binding,p_encrypted_token,p_linked_token_fingerprint,
     p_environment,p_status,p_starts_at,p_expires_at,p_auto_renew_enabled,p_acknowledged,
     p_expected_version+1,observation_id,current_time_at_apply,
-    CASE WHEN p_status='expired' THEN current_time_at_apply END,p_observed_at,current_time_at_apply)
+    CASE WHEN p_status IN ('expired','pending_canceled') THEN current_time_at_apply END,p_observed_at,current_time_at_apply)
   ON CONFLICT(token_fingerprint) DO UPDATE SET encrypted_token=excluded.encrypted_token,
     status=excluded.status,review_code=NULL,starts_at=excluded.starts_at,expires_at=excluded.expires_at,
     auto_renew_enabled=excluded.auto_renew_enabled,
     acknowledged=google_play_subscription_entitlements.acknowledged OR excluded.acknowledged,
     recovery_binding_pending=google_play_subscription_entitlements.recovery_binding_pending AND NOT excluded.acknowledged,
+    ack_review_at=CASE WHEN excluded.acknowledged THEN NULL ELSE google_play_subscription_entitlements.ack_review_at END,
     apply_version=excluded.apply_version,last_observation_id=excluded.last_observation_id,
     confirmed_at=CASE WHEN p_confirmed THEN excluded.confirmed_at ELSE google_play_subscription_entitlements.confirmed_at END,
     terminal_at=COALESCE(google_play_subscription_entitlements.terminal_at,excluded.terminal_at),
@@ -390,6 +401,7 @@ BEGIN
       WHERE auth_user_id=p_auth_user_id AND provider='google-play'
         AND provider_reference=p_token_fingerprint AND revoked_at IS NULL;
   END IF;
+  DELETE FROM google_play_reconcile_queue WHERE token_fingerprint=p_token_fingerprint AND auth_user_id=p_auth_user_id AND dead_lettered_at IS NOT NULL;
   RETURN QUERY SELECT true,'applied'::text;
 END
 $pack1$;
@@ -412,8 +424,8 @@ BEGIN
     OR p_token_fingerprint IS NULL OR p_token_fingerprint !~ '^[0-9a-f]{64}$'
     OR p_expected_version IS NULL OR p_expected_version<=0 OR p_observed_at IS NULL
     OR p_status IS NULL OR p_status NOT IN ('pending','paused','on_hold','expired','pending_canceled','ineligible')
-    OR p_review_code IS NULL OR p_review_code NOT IN ('PLAY_EXPIRED','PLAY_STATE','PLAY_PRODUCT','PLAY_METADATA')
-    OR ((p_review_code='PLAY_EXPIRED') IS DISTINCT FROM (p_status='expired'))
+    OR p_review_code IS NULL OR p_review_code NOT IN ('PLAY_EXPIRED','PLAY_STATE','PLAY_PRODUCT','PLAY_METADATA','PLAY_TOKEN_UNQUERYABLE')
+    OR ((p_review_code IN ('PLAY_EXPIRED','PLAY_TOKEN_UNQUERYABLE')) IS DISTINCT FROM (p_status='expired'))
     OR (p_review_code='PLAY_STATE' AND p_status<>'ineligible')
     OR (p_status='ineligible' AND p_review_code NOT IN ('PLAY_STATE','PLAY_PRODUCT')) THEN
     RETURN QUERY SELECT false,'invalid'::text; RETURN;
@@ -437,16 +449,17 @@ BEGIN
   END IF;
   IF existing.superseded_by IS NOT NULL THEN RETURN QUERY SELECT false,'superseded'::text; RETURN; END IF;
   IF existing.apply_version<>p_expected_version THEN RETURN QUERY SELECT false,'conflict'::text; RETURN; END IF;
-  IF existing.terminal_at IS NOT NULL AND p_status<>'expired' THEN RETURN QUERY SELECT false,'terminal'::text; RETURN; END IF;
+  IF existing.terminal_at IS NOT NULL AND existing.status IS DISTINCT FROM p_status THEN RETURN QUERY SELECT false,'terminal'::text; RETURN; END IF;
   applied_at=clock_timestamp();
   UPDATE google_play_subscription_entitlements SET status=p_status,review_code=p_review_code,
     apply_version=apply_version+1,last_observation_id=nextval('pack1_google_play_observation_seq'),
-    terminal_at=CASE WHEN p_status='expired' THEN COALESCE(terminal_at,applied_at) ELSE terminal_at END,
+    terminal_at=CASE WHEN p_status IN ('expired','pending_canceled') THEN COALESCE(terminal_at,applied_at) ELSE terminal_at END,
     confirmed_at=applied_at,observed_at=p_observed_at,updated_at=applied_at
     WHERE token_fingerprint=p_token_fingerprint;
   UPDATE entitlement_grants SET revoked_at=COALESCE(revoked_at,applied_at)
     WHERE auth_user_id=p_auth_user_id AND provider='google-play'
       AND provider_reference=p_token_fingerprint AND revoked_at IS NULL;
+  DELETE FROM google_play_reconcile_queue WHERE token_fingerprint=p_token_fingerprint AND auth_user_id=p_auth_user_id AND dead_lettered_at IS NOT NULL;
   RETURN QUERY SELECT true,'applied'::text;
 END
 $pack1$;
@@ -462,7 +475,7 @@ LANGUAGE sql VOLATILE AS $pack1$
     WHERE p_lease_id IS NOT NULL
       AND (p_token_fingerprint IS NULL OR e.token_fingerprint=p_token_fingerprint)
       AND e.environment='Production' AND NOT e.acknowledged
-      AND e.superseded_by IS NULL AND e.terminal_at IS NULL AND e.review_code IS NULL
+      AND e.superseded_by IS NULL AND e.terminal_at IS NULL AND e.review_code IS NULL AND e.ack_review_at IS NULL
       AND e.status IN ('active','grace_period','canceled') AND e.expires_at>clock_timestamp()
       AND e.ack_next_attempt_at<=clock_timestamp()
       AND (e.ack_lease_until IS NULL OR e.ack_lease_until<=clock_timestamp())
@@ -507,7 +520,7 @@ BEGIN
   END IF;
   IF existing.auth_user_id<>p_auth_user_id OR existing.account_binding<>p_account_binding
     OR existing.environment<>'Production' OR existing.superseded_by IS NOT NULL
-    OR existing.terminal_at IS NOT NULL OR existing.review_code IS NOT NULL
+    OR existing.terminal_at IS NOT NULL OR existing.review_code IS NOT NULL OR existing.ack_review_at IS NOT NULL
     OR existing.status NOT IN ('active','grace_period','canceled')
     OR existing.expires_at IS NULL OR existing.expires_at<=checked_at THEN
     RETURN 'not_eligible';
@@ -551,13 +564,23 @@ BEGIN
   END IF;
   IF (p_result='acknowledged' OR existing.acknowledged) AND NOT existing.recovery_binding_pending THEN
     UPDATE google_play_subscription_entitlements SET acknowledged=true,
-      ack_lease_id=NULL,ack_lease_until=NULL,ack_last_result='acknowledged',
+      ack_lease_id=NULL,ack_lease_until=NULL,ack_last_result='acknowledged',ack_review_at=NULL,
       apply_version=apply_version+CASE WHEN acknowledged THEN 0 ELSE 1 END
       WHERE token_fingerprint=p_token_fingerprint;
     RETURN 'completed';
   END IF;
-  -- Short retry delays are necessary for accelerated license-test billing.
-  -- A separate scheduler must run frequently and surface persistent errors.
+  -- A recovered purchase with no direct identifier must not loop forever.
+  -- Ordinary production acknowledgements get a larger retry budget, still
+  -- well before the provider's three-day deadline. Never synthesize proof
+  -- of acknowledgement; keep unresolved rows visible for operator review.
+  IF (existing.recovery_binding_pending AND existing.ack_attempts>=20)
+    OR existing.ack_attempts>=180 THEN
+    UPDATE google_play_subscription_entitlements SET ack_lease_id=NULL,ack_lease_until=NULL,
+      ack_review_at=finished_at,ack_last_result=CASE WHEN p_result='acknowledged' THEN 'retry_required' ELSE p_result END
+      WHERE token_fingerprint=p_token_fingerprint;
+    RETURN 'dead_lettered';
+  END IF;
+  -- Short retry delays; scheduler and age alerts remain mandatory.
   UPDATE google_play_subscription_entitlements SET ack_lease_id=NULL,ack_lease_until=NULL,
     ack_last_result=CASE WHEN p_result='acknowledged' THEN 'retry_required' ELSE p_result END,
     ack_next_attempt_at=finished_at+make_interval(secs=>LEAST(60,5*(2^LEAST(GREATEST(existing.ack_attempts-1,0),4)))::double precision)
@@ -832,3 +855,24 @@ BEGIN
   RETURN affected=1;
 END
 $pack1$;
+
+-- Match the existing private receipt functions. All calls use the server DB role.
+REVOKE ALL ON google_play_account_refs,google_play_retired_refs,google_play_retired_tokens,google_play_subscription_entitlements,google_play_reconcile_queue,google_play_voided_orders,google_play_voided_cursor FROM PUBLIC;
+REVOKE ALL ON SEQUENCE pack1_google_play_observation_seq FROM PUBLIC;
+REVOKE ALL ON FUNCTION pack1_issue_google_play_account_ref(uuid,text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION pack1_queue_google_play_reconciliation(uuid,text,text,text,text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION pack1_claim_google_play_reconciliation(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION pack1_finish_google_play_reconciliation(text,uuid,bigint,text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION pack1_apply_google_play_subscription_state(uuid,text,text,text,text,text,text,timestamptz,timestamptz,boolean,boolean,bigint,timestamptz,boolean) FROM PUBLIC;
+REVOKE ALL ON FUNCTION pack1_deny_google_play_subscription_state(uuid,text,text,text,text,bigint,timestamptz,boolean) FROM PUBLIC;
+REVOKE ALL ON FUNCTION pack1_claim_google_play_ack(uuid,text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION pack1_check_google_play_ack(uuid,text,text,uuid,bigint) FROM PUBLIC;
+REVOKE ALL ON FUNCTION pack1_finish_google_play_ack(uuid,text,text,uuid,text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION pack1_retire_google_play_account(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION pack1_sweep_google_play_retired(integer) FROM PUBLIC;
+REVOKE ALL ON FUNCTION pack1_resolve_google_play_resubscription(text,text,text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION pack1_apply_google_play_resubscription(uuid,text,text,text,text,text,timestamptz,timestamptz,boolean,bigint,timestamptz,text,text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION pack1_queue_known_google_play_refresh(text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION pack1_record_google_play_voided_order(text,text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION pack1_claim_google_play_voided_scan(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION pack1_finish_google_play_voided_scan(uuid,bigint) FROM PUBLIC;

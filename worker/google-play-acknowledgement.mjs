@@ -5,7 +5,7 @@ import {validGooglePlayAccountRef} from './google-play-subscriptions.mjs';
 const HEX=/^[a-f0-9]{64}$/;
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const VERSION=/^[1-9][0-9]{0,18}$/;
-const FINISH=new Set(['completed','rescheduled','lease_lost']);
+const FINISH=new Set(['completed','rescheduled','lease_lost','dead_lettered']);
 function failure(code){return Object.assign(Error('Google Play acknowledgement batch failed.'),{code});}
 
 // Internal only. Call the targeted variant after durable verification, and
@@ -21,7 +21,7 @@ export async function processGooglePlayAcknowledgementBatch({
     ||!tokenEncryption||!Number.isInteger(limit)||limit<1||limit>25
     ||(tokenFingerprint!==null&&(typeof tokenFingerprint!=='string'||!HEX.test(tokenFingerprint))))
     throw failure('PLAY_ACK_CONFIG');
-  const totals={claimed:0,completed:0,rescheduled:0,lease_lost:0,posted:0};
+  const totals={claimed:0,completed:0,rescheduled:0,lease_lost:0,posted:0,dead_lettered:0};
   for(let i=0;i<(tokenFingerprint===null?limit:1);i++){
     const lease=randomUUID();
     let row;

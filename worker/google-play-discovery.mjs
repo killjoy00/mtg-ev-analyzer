@@ -17,6 +17,7 @@ export async function queueDueGooglePlaySubscriptions({query,limit=100}={}){
   if(typeof query!=='function'||!Number.isInteger(limit)||limit<1||limit>500)throw fail('PLAY_REFRESH_CONFIG');
   const result=await query(`SELECT e.token_fingerprint FROM google_play_subscription_entitlements e
     WHERE e.environment='Production' AND e.terminal_at IS NULL AND e.superseded_by IS NULL
+      AND e.status<>'pending_canceled'
       AND NOT EXISTS(SELECT 1 FROM google_play_reconcile_queue q WHERE q.token_fingerprint=e.token_fingerprint)
       AND (e.updated_at<=now()-interval '6 hours'
         OR (e.status NOT IN ('active','grace_period','canceled') AND e.updated_at<=now()-interval '1 hour')

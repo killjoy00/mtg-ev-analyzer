@@ -51,20 +51,20 @@ function fixture({providerFailure=false,corrupt=false,finish='completed',expecte
 }
 test('reconciliation decrypts only internally, fetches fresh state, and completes with exact lease and bigint version',async()=>{
   const f=fixture();
-  assert.deepEqual(await processGooglePlayReconcileBatch(f),{claimed:1,completed:1,rescheduled:0,newer_request:0,lease_lost:0});
+  assert.deepEqual(await processGooglePlayReconcileBatch(f),{claimed:1,completed:1,rescheduled:0,newer_request:0,lease_lost:0,dead_lettered:0});
   assert.deepEqual(f.counts(),{reads:2,finishes:1});
 });
 test('provider failure and corrupt envelope remain durable with safe result codes',async()=>{
   for(const opts of [{providerFailure:true,expectedResult:'provider_failure',finish:'rescheduled'},
     {corrupt:true,expectedResult:'decrypt_failure',finish:'rescheduled'}]){
     const f=fixture(opts);
-    assert.deepEqual(await processGooglePlayReconcileBatch(f),{claimed:1,completed:0,rescheduled:1,newer_request:0,lease_lost:0});
+    assert.deepEqual(await processGooglePlayReconcileBatch(f),{claimed:1,completed:0,rescheduled:1,newer_request:0,lease_lost:0,dead_lettered:0});
     assert.deepEqual(f.counts(),{reads:opts.corrupt?0:1,finishes:1});
   }
 });
 test('disagreeing provider reads never self-enqueue or complete; newer external request survives',async()=>{
   const f=fixture({discordant:true,expectedResult:'retry_required',finish:'newer_request'});
-  assert.deepEqual(await processGooglePlayReconcileBatch(f),{claimed:1,completed:0,rescheduled:0,newer_request:1,lease_lost:0});
+  assert.deepEqual(await processGooglePlayReconcileBatch(f),{claimed:1,completed:0,rescheduled:0,newer_request:1,lease_lost:0,dead_lettered:0});
   assert.deepEqual(f.counts(),{reads:6,finishes:1});
 });
 test('a lease lost before completion is not reported as successful',async()=>{

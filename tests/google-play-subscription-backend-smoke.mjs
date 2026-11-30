@@ -90,6 +90,8 @@ try {
   assert.equal(await active(account,'google-play',first),2);
   assert.equal(await active(account,'google-play',second),0);
   assert.equal(await apply(account,second,{linked:first,state:'pending_canceled',start:null,expiry:null,ack:false}),'applied');
+  assert.equal(await apply(account,second,{linked:first,state:'active'}),'terminal');
+  assert.ok((await query('SELECT terminal_at FROM google_play_subscription_entitlements WHERE token_fingerprint=$1',[fingerprint(second)])).rows[0].terminal_at);
   assert.equal(await active(account,'google-play',first),2);
 
   // Use a separate token for the completed replacement; a pending canceled token
@@ -191,6 +193,24 @@ try {
   // Acknowledgement is leased separately from reconciliation and is only
   // available for an eligible, durably granted token. The exact-version
   // preflight and monotonic finish do not create or revive grants.
+  const deadToken=randomUUID();
+  assert.equal(await apply(account,deadToken),'applied');
+  assert.ok([true,'t'].includes(await queue(account,deadToken)));
+  await query('UPDATE google_play_reconcile_queue SET attempts=19 WHERE token_fingerprint=$1',[fingerprint(deadToken)]);
+  const deadLease=randomUUID(),deadClaim=(await claim(deadLease))[0];
+  assert.equal(deadClaim.token_fingerprint,fingerprint(deadToken));
+  assert.equal(await finish(deadToken,deadLease,deadClaim.enqueue_version,'internal_failure'),'dead_lettered');
+  assert.equal((await claim(randomUUID())).length,0);
+  assert.equal(await active(account,'google-play',deadToken),2); // retry exhaustion alone does not revoke
+  assert.equal(await apply(account,deadToken),'applied');
+  assert.equal(await queueVersion(deadToken),undefined); // successful fresh apply clears inert review row
+  const missing=await observeAndApplyGooglePlaySubscription({
+    query,authUserId:account,purchaseToken:deadToken,tokenEncryption,
+    client:{getSubscription:async()=>{throw Object.assign(Error('redacted'),{code:'PLAY_HTTP',providerStatus:410,retryable:false});}},
+  });
+  assert.equal(missing.denialReason,'PLAY_TOKEN_UNQUERYABLE');
+  assert.equal(await active(account,'google-play',deadToken),0);
+  assert.equal(await apply(account,deadToken),'terminal');
   const ackToken=randomUUID();
   assert.equal(await apply(account,ackToken,{state:'pending',start:null,expiry:null,ack:false}),'applied');
   const ackClaim=async(lease,token)=>(await query('SELECT * FROM pack1_claim_google_play_ack($1::uuid,$2)',[lease,fingerprint(token)])).rows;
@@ -258,6 +278,11 @@ try {
   assert.equal((await ackClaim(recoveryLease,recoveredToken)).length,1);
   assert.equal(await ackCheck(recoveryLease,recoveredToken,await revision(recoveredToken)),'ready_resubscription');
   assert.equal(await ackFinish(recoveryLease,recoveredToken,'acknowledged'),'rescheduled');
+  await query("UPDATE google_play_subscription_entitlements SET ack_attempts=19,ack_next_attempt_at=now()-interval '1 second' WHERE token_fingerprint=$1",[fingerprint(recoveredToken)]);
+  const failedRecoveryLease=randomUUID();
+  assert.equal((await ackClaim(failedRecoveryLease,recoveredToken)).length,1);
+  assert.equal(await ackFinish(failedRecoveryLease,recoveredToken,'internal_failure'),'dead_lettered');
+  assert.equal((await ackClaim(randomUUID(),recoveredToken)).length,0);
   assert.equal(await recoveryApply(account,recoveredToken,refundToken),'applied');
   assert.equal(await apply(account,recoveredToken,{ack:true}),'applied');
   assert.equal(await recoveryApply(account,recoveredToken,refundToken),'conflict');

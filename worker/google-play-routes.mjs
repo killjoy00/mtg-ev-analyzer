@@ -179,7 +179,10 @@ export async function runGooglePlayMaintenance({query,runtime,mode='fast'}){
     "AND terminal_at IS NULL AND superseded_by IS NULL AND status IN ('active','grace_period','canceled') AND expires_at>now() "+
     "AND (ack_attempts>=5 OR created_at<now()-interval '15 minutes'))::int AS acknowledgement, "+
     "(SELECT count(*) FROM google_play_reconcile_queue WHERE attempts>=5 OR created_at<now()-interval '1 hour')::int AS reconciliation, "+
-    "(SELECT count(*) FROM google_play_subscription_entitlements WHERE review_code IS NOT NULL AND status<>'expired')::int AS review")).rows[0];
+    "(SELECT count(*) FROM google_play_subscription_entitlements WHERE review_code IS NOT NULL AND status<>'expired')::int AS review, "+
+    "(SELECT count(*) FROM google_play_reconcile_queue WHERE dead_lettered_at IS NOT NULL)::int AS dead_reconciliation, "+
+    "(SELECT count(*) FROM google_play_subscription_entitlements WHERE ack_review_at IS NOT NULL AND NOT acknowledged AND terminal_at IS NULL)::int AS dead_acknowledgement, "+
+    "(SELECT count(*) FROM google_play_subscription_entitlements WHERE review_code='PLAY_TOKEN_UNQUERYABLE' AND expires_at>now())::int AS unqueryable_before_expiry")).rows[0];
   const alert=Object.fromEntries(Object.entries(attention||{}).map(([k,v])=>[k,Number(v)]));
   return {configured:true,ok:failures.length===0&&!counts.voided?.gap&&!counts.voided?.malformed&&!Object.values(alert).some(v=>v>0),
     counts,failures,attention:alert};
