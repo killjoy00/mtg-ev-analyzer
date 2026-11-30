@@ -98,9 +98,26 @@ export async function observeAndApplyGooglePlaySubscription({
   if(!validGooglePlayAccountRef(expectedAccountBinding))throw failure('PLAY_ACCOUNT_UNAVAILABLE');
   const encryptedToken=encryptGooglePlayToken(purchaseToken,tokenEncryption);
   const fingerprint=googlePlayTokenFingerprint(purchaseToken);
+  let verifiedOwner=false;
   const read=async known=>{
     const {purchase,observedAt}=await client.getSubscription(purchaseToken);
-    return googlePlayReconciliationObservation(purchase,{purchaseToken,expectedAccountBinding,observedAt},{known});
+    const state=googlePlayReconciliationObservation(purchase,{purchaseToken,expectedAccountBinding,observedAt},{known});
+    if(state.environment==='Production')verifiedOwner=true;
+    return state;
+  };
+  const queueRetry=async reason=>{
+    // Do not persist arbitrary client tokens before proof of ownership.
+    // For previously owned tokens the SQL checks ownership again and retains
+    // the existing encrypted token. Queue insertion never creates a grant.
+    if(!verifiedOwner)return {applied:false,outcome:'reconcile_required',retryable:true,queued:false};
+    let queued;
+    try {
+      queued=(await query('SELECT pack1_queue_google_play_reconciliation($1::uuid,$2,$3,$4,$5) AS queued',
+        [authUserId.toLowerCase(),expectedAccountBinding,fingerprint,encryptedToken,reason])).rows[0]?.queued;
+    } catch {throw failure('PLAY_DB_RECONCILE_QUEUE');}
+    if(![true,false,'t','f'].includes(queued))throw failure('PLAY_DB_RESPONSE');
+    const accepted=queued===true||queued==='t';
+    return {applied:false,outcome:accepted?'reconcile_required':'reconcile_not_queued',retryable:accepted,queued:accepted};
   };
   for(let attempt=0;attempt<3;attempt++){
     let previous;
@@ -111,12 +128,19 @@ export async function observeAndApplyGooglePlaySubscription({
     } catch {throw failure('PLAY_DB_OBSERVATION');}
     const version=previous?.version??'0';
     if(typeof version!=='string'||!(/^(0|[1-9][0-9]{0,18})$/).test(version))throw failure('PLAY_DB_OBSERVATION');
-    let state=await read(Boolean(previous));
-    const confirmed=accessChanged(previous,state);
-    if(confirmed){
-      const again=await read(Boolean(previous));
-      if(!sameAccessObservation(state,again))continue;
-      state=again;
+    if(previous)verifiedOwner=true;
+    let state,confirmed;
+    try {
+      state=await read(Boolean(previous));
+      confirmed=accessChanged(previous,state);
+      if(confirmed){
+        const again=await read(Boolean(previous));
+        if(!sameAccessObservation(state,again))continue;
+        state=again;
+      }
+    } catch(error) {
+      if(verifiedOwner&&error?.retryable===true)return queueRetry(error.code==='PLAY_CLOCK_SKEW'?'clock_skew':'provider_retry');
+      throw error;
     }
     let row;
     try {
@@ -135,11 +159,12 @@ export async function observeAndApplyGooglePlaySubscription({
     if(!row||!OUTCOMES.has(row.outcome)||!['t','f',true,false].includes(row.applied)
       ||((row.applied==='t'||row.applied===true)!==(row.outcome==='applied')))throw failure('PLAY_DB_RESPONSE');
     if(row.outcome==='conflict'||row.outcome==='confirmation_required')continue;
+    if(['linked_unresolved','clock_skew','chain_mismatch'].includes(row.outcome))return queueRetry(row.outcome);
     // No tokens or provider payloads leave the persistence boundary.
     return {applied:row.outcome==='applied',outcome:row.outcome,
       ...(state.denyOnly&&row.outcome==='applied'?{denialReason:state.denialReason}:{})};
   }
-  // TODO before enabling ingress: persist the unresolved verification in a
-  // deletion-aware durable reconciliation queue and surface a retryable status.
-  return {applied:false,outcome:'reconcile_required',retryable:true};
+  // The eventual processor must claim and complete by enqueue_version so a
+  // newer retry cannot be discarded by a worker processing an older snapshot.
+  return queueRetry('observation_conflict');
 }

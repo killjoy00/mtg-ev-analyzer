@@ -222,6 +222,7 @@ test('Pack One cleanup hard-deletes attributable corpus events and preserves ret
   assert.match(text,/DELETE FROM mobile_oauth_handoffs WHERE auth_user_id=/);
   assert.match(text,/DELETE FROM apple_subscription_notifications WHERE original_transaction_id IN/);
   assert.match(text,/DELETE FROM apple_subscription_entitlements WHERE auth_user_id=/);
+  assert.match(text,/DELETE FROM google_play_reconcile_queue WHERE auth_user_id=/);
   assert.match(text,/DELETE FROM google_play_subscription_entitlements WHERE auth_user_id=/);
   assert.match(text,/DELETE FROM google_play_account_refs WHERE auth_user_id=/);
   assert.doesNotMatch(text,/UPDATE corpus_status_events SET auth_user_id=NULL/);

@@ -91,16 +91,17 @@ test('CAS conflicts re-read provider state in both access-transition directions'
   }
 });
 
-test('discordant provider reads never grant or revoke; retries exhaust visibly',async()=>{
+test('discordant authenticated provider reads never grant or revoke; exhaustion durably queues',async()=>{
   const active=fixture(),hold={...active,subscriptionState:'SUBSCRIPTION_STATE_ON_HOLD'};
   let reads=0;
   const client={getSubscription:async()=>({purchase:reads++%2===0?active:hold,observedAt:new Date().toISOString()})};
   const query=async sql=>{
     if(sql.includes('SELECT ref FROM'))return {rows:[{ref:binding}]};
     if(sql.includes('SELECT apply_version'))return {rows:[]};
+    if(sql.includes('pack1_queue_google_play_reconciliation'))return {rows:[{queued:true}]};
     assert.fail('Unconfirmed observation reached apply');
   };
-  assert.deepEqual(await observeAndApplyGooglePlaySubscription({...args,query,client}),{applied:false,outcome:'reconcile_required',retryable:true});
+  assert.deepEqual(await observeAndApplyGooglePlaySubscription({...args,query,client}),{applied:false,outcome:'reconcile_required',retryable:true,queued:true});
   assert.equal(reads,6);
 });
 
@@ -153,4 +154,34 @@ test('known refunded token reaches confirmed deny-only SQL despite an unsupporte
   const client={getSubscription:async()=>{reads++;return {purchase:p,observedAt:new Date().toISOString()};}};
   assert.deepEqual(await observeAndApplyGooglePlaySubscription({...args,query,client}),{applied:true,outcome:'applied',denialReason:'PLAY_EXPIRED'});
   assert.equal(reads,2);assert.equal(applies,1);
+});
+
+test('transient provider failure queues only already verified ownership',async()=>{
+  for(const known of [true,false]){
+    let queued=0;
+    const client={getSubscription:async()=>{throw Object.assign(Error('synthetic provider error'),{code:'PLAY_TRANSPORT',retryable:true});}};
+    const query=async(sql,params)=>{
+      if(sql.includes('SELECT ref FROM'))return {rows:[{ref:binding}]};
+      if(sql.includes('SELECT apply_version'))return {rows:known?[{version:'4',status:'active'}]:[]};
+      assert.match(sql,/pack1_queue_google_play_reconciliation/);
+      assert.deepEqual(params.slice(0,3),[authUserId,binding,fingerprint]);
+      assert.equal(decryptGooglePlayToken(params[3],fingerprint,keyForId),purchaseToken);
+      assert.equal(params[4],'provider_retry');
+      queued++;
+      return {rows:[{queued:true}]};
+    };
+    if(known)assert.deepEqual(await observeAndApplyGooglePlaySubscription({...args,client,query}),{applied:false,outcome:'reconcile_required',retryable:true,queued:true});
+    else await assert.rejects(observeAndApplyGooglePlaySubscription({...args,client,query}),{code:'PLAY_TRANSPORT'});
+    assert.equal(queued,known?1:0);
+  }
+});
+
+test('failed durable enqueue is redacted and cannot be mistaken for a persisted retry',async()=>{
+  const client={getSubscription:async()=>{throw Object.assign(Error('synthetic transport'),{code:'PLAY_TRANSPORT',retryable:true});}};
+  const query=async sql=>{
+    if(sql.includes('SELECT ref FROM'))return {rows:[{ref:binding}]};
+    if(sql.includes('SELECT apply_version'))return {rows:[{version:'4',status:'active'}]};
+    throw Error('synthetic confidential DB detail');
+  };
+  await assert.rejects(observeAndApplyGooglePlaySubscription({...args,client,query}),e=>e.code==='PLAY_DB_RECONCILE_QUEUE'&&!e.message.includes('confidential'));
 });

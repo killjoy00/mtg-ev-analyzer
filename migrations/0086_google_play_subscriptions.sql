@@ -57,6 +57,69 @@ CREATE INDEX IF NOT EXISTS google_play_subscription_ack_idx
   ON google_play_subscription_entitlements(updated_at)
   WHERE NOT acknowledged AND superseded_by IS NULL AND status IN ('active','grace_period','canceled');
 
+-- A durable retry is not an entitlement or acknowledgement authorization.
+-- Only server-verified token ownership (or a previously persisted purchase)
+-- may enqueue work. The queue stores encrypted tokens and safe reason codes.
+CREATE TABLE IF NOT EXISTS google_play_reconcile_queue (
+  token_fingerprint text PRIMARY KEY CHECK(token_fingerprint ~ '^[0-9a-f]{64}$'),
+  auth_user_id uuid NOT NULL,
+  account_binding text NOT NULL CHECK(account_binding ~ '^pa01[0-9a-f]{32}$'),
+  encrypted_token text NOT NULL CHECK(length(encrypted_token) BETWEEN 32 AND 8192),
+  reason text NOT NULL CHECK(reason IN ('observation_conflict','provider_retry','linked_unresolved','clock_skew','chain_mismatch')),
+  enqueue_version bigint NOT NULL DEFAULT 1 CHECK(enqueue_version>0),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  next_attempt_at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY(account_binding,auth_user_id) REFERENCES google_play_account_refs(ref,auth_user_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS google_play_reconcile_due_idx
+  ON google_play_reconcile_queue(next_attempt_at,token_fingerprint);
+
+CREATE OR REPLACE FUNCTION pack1_queue_google_play_reconciliation(
+  p_auth_user_id uuid,p_account_binding text,p_token_fingerprint text,
+  p_encrypted_token text,p_reason text)
+RETURNS boolean LANGUAGE plpgsql VOLATILE AS $pack1$
+DECLARE
+  existing google_play_subscription_entitlements%ROWTYPE;
+  stored_token text;
+  affected integer;
+BEGIN
+  IF p_auth_user_id IS NULL OR p_account_binding IS NULL OR p_account_binding !~ '^pa01[0-9a-f]{32}$'
+    OR p_token_fingerprint IS NULL OR p_token_fingerprint !~ '^[0-9a-f]{64}$'
+    OR p_encrypted_token IS NULL OR length(p_encrypted_token) NOT BETWEEN 32 AND 8192
+    OR p_reason IS NULL OR p_reason NOT IN ('observation_conflict','provider_retry','linked_unresolved','clock_skew','chain_mismatch') THEN
+    RETURN false;
+  END IF;
+  IF NOT pack1_identity_attachment_allowed(p_auth_user_id)
+    OR NOT EXISTS(SELECT 1 FROM account_links WHERE auth_user_id=p_auth_user_id)
+    OR NOT EXISTS(SELECT 1 FROM neon_auth."user" WHERE id=p_auth_user_id)
+    OR NOT EXISTS(SELECT 1 FROM google_play_account_refs WHERE ref=p_account_binding AND auth_user_id=p_auth_user_id) THEN
+    RETURN false;
+  END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('packone:google-play:'||p_token_fingerprint,0));
+  SELECT * INTO existing FROM google_play_subscription_entitlements WHERE token_fingerprint=p_token_fingerprint FOR UPDATE;
+  IF FOUND THEN
+    IF existing.auth_user_id<>p_auth_user_id OR existing.account_binding<>p_account_binding
+      OR existing.environment<>'Production' OR existing.terminal_at IS NOT NULL OR existing.superseded_by IS NOT NULL THEN
+      RETURN false;
+    END IF;
+    stored_token=existing.encrypted_token;
+  ELSE
+    stored_token=p_encrypted_token;
+  END IF;
+  INSERT INTO google_play_reconcile_queue(token_fingerprint,auth_user_id,account_binding,encrypted_token,reason)
+    VALUES(p_token_fingerprint,p_auth_user_id,p_account_binding,stored_token,p_reason)
+  ON CONFLICT(token_fingerprint) DO UPDATE SET
+    reason=excluded.reason,encrypted_token=excluded.encrypted_token,
+    enqueue_version=google_play_reconcile_queue.enqueue_version+1,updated_at=clock_timestamp(),
+    next_attempt_at=LEAST(google_play_reconcile_queue.next_attempt_at,excluded.next_attempt_at)
+  WHERE google_play_reconcile_queue.auth_user_id=excluded.auth_user_id
+    AND google_play_reconcile_queue.account_binding=excluded.account_binding;
+  GET DIAGNOSTICS affected=ROW_COUNT;
+  RETURN affected=1;
+END
+$pack1$;
+
 -- The expected version is a per-token compare-and-set precondition, not a
 -- provider event ordinal. Conflicting reads must fetch fresh provider state.
 -- The audit sequence is allocated only after successful CAS and confirmation.
@@ -111,6 +174,10 @@ BEGIN
     PERFORM pg_advisory_xact_lock(hashtextextended('packone:google-play:'||lock_key,0));
   END LOOP;
 
+  IF EXISTS(SELECT 1 FROM google_play_reconcile_queue WHERE token_fingerprint=p_token_fingerprint
+    AND (auth_user_id<>p_auth_user_id OR account_binding<>p_account_binding)) THEN
+    RETURN QUERY SELECT false,'account_mismatch'::text; RETURN;
+  END IF;
   SELECT * INTO existing FROM google_play_subscription_entitlements WHERE token_fingerprint=p_token_fingerprint FOR UPDATE;
   IF FOUND THEN
     IF existing.auth_user_id<>p_auth_user_id OR existing.account_binding<>p_account_binding OR existing.environment<>p_environment THEN

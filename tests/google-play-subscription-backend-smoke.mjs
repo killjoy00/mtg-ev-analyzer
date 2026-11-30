@@ -133,6 +133,31 @@ try {
   assert.equal(await apply(account,unsupportedToken,{state:'expired',expiry:past}),'applied');
   for(const provider of ['apple-app-store','manual','patreon'])assert.equal(await active(account,provider),1);
 
+  const queuedToken=randomUUID();
+  const qPurchase={kind:'androidpublisher#subscriptionPurchaseV2',startTime:started,
+    subscriptionState:'SUBSCRIPTION_STATE_ACTIVE',acknowledgementState:'ACKNOWLEDGEMENT_STATE_PENDING',
+    externalAccountIdentifiers:{obfuscatedExternalAccountId:bind(account)},
+    lineItems:[{productId:GOOGLE_PLAY_ELITE_PRODUCT_ID,offerDetails:{basePlanId:GOOGLE_PLAY_ELITE_BASE_PLAN_ID},
+      expiryTime:future,autoRenewingPlan:{autoRenewEnabled:true}}]};
+  let qReads=0;
+  const qResult=await observeAndApplyGooglePlaySubscription({
+    query,authUserId:account,purchaseToken:queuedToken,tokenEncryption,
+    client:{getSubscription:async()=>({observedAt:new Date().toISOString(),
+      purchase:{...qPurchase,subscriptionState:qReads++%2?'SUBSCRIPTION_STATE_ON_HOLD':'SUBSCRIPTION_STATE_ACTIVE'}})},
+  });
+  assert.deepEqual(qResult,{applied:false,outcome:'reconcile_required',retryable:true,queued:true});
+  assert.equal(await active(account,'google-play',queuedToken),0);
+  const queue=async(auth,token)=> (await query('SELECT pack1_queue_google_play_reconciliation($1::uuid,$2,$3,$4,$5) AS queued',
+    [auth,bind(auth),fingerprint(token),encryptGooglePlayToken(token,tokenEncryption),'provider_retry'])).rows[0].queued;
+  const queueVersion=async token=> (await query('SELECT enqueue_version::text AS version FROM google_play_reconcile_queue WHERE token_fingerprint=$1',[fingerprint(token)])).rows[0]?.version;
+  assert.equal(await queueVersion(queuedToken),'1');
+  assert.ok([true,'t'].includes(await queue(account,queuedToken)));
+  assert.equal(await queueVersion(queuedToken),'2');
+  assert.ok([false,'f'].includes(await queue(other,queuedToken)));
+  assert.equal(await queueVersion(queuedToken),'2');
+  assert.equal(await apply(other,queuedToken),'account_mismatch');
+  assert.ok([false,'f'].includes(await queue(account,refundToken)));
+
   const sameAccountToken=randomUUID();
   const same=await Promise.all([apply(account,sameAccountToken,{rev:'0'}),apply(account,sameAccountToken,{rev:'0'})]);
   assert.deepEqual(same.sort(),['applied','conflict']);
@@ -145,9 +170,11 @@ try {
   await query('SELECT * FROM pack1_begin_account_deletion($1::uuid,$2::uuid)',[account,player]);
   assert.equal(await apply(account,randomUUID()),'account_unavailable');
   await assert.rejects(issueGooglePlayAccountRef(query,account),{code:'PLAY_ACCOUNT_UNAVAILABLE'});
+  assert.ok([false,'f'].includes(await queue(account,randomUUID())));
   console.log('Google Play SQL lifecycle passed: verified grants, ownership, stale reads, replacements, provider isolation, concurrent claims and deletion guard.');
 } finally {
   await query('DELETE FROM entitlement_grants WHERE auth_user_id IN ($1::uuid,$2::uuid)',[account,other]);
+  await query('DELETE FROM google_play_reconcile_queue WHERE auth_user_id IN ($1::uuid,$2::uuid)',[account,other]);
   await query('DELETE FROM google_play_subscription_entitlements WHERE auth_user_id IN ($1::uuid,$2::uuid)',[account,other]);
   await query('DELETE FROM google_play_account_refs WHERE auth_user_id IN ($1::uuid,$2::uuid)',[account,other]);
   await query('DELETE FROM account_deletion_operations WHERE auth_user_id IN ($1::uuid,$2::uuid)',[account,other]);

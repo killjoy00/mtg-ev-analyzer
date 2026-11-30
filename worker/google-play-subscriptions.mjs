@@ -70,7 +70,7 @@ export function normalizeGooglePlaySubscription(purchase, {
   if (!equalBinding(actualBinding, expectedAccountBinding)) throw problem('PLAY_ACCOUNT_MISMATCH');
 
   const state = Object.hasOwn(STATES, purchase.subscriptionState) ? STATES[purchase.subscriptionState] : null;
-  if (!state || !ACK.has(purchase.acknowledgementState)) throw problem('PLAY_STATE');
+  if (!state) throw problem('PLAY_STATE');
   const test = Object.hasOwn(purchase, 'testPurchase');
   if (test && (!record(purchase.testPurchase) || allowTest !== true)) throw problem('PLAY_TEST_PURCHASE');
   if (!Array.isArray(purchase.lineItems) || purchase.lineItems.length !== 1) throw problem('PLAY_PRODUCT');
@@ -81,6 +81,7 @@ export function normalizeGooglePlaySubscription(purchase, {
     || Object.hasOwn(item, 'prepaidPlan') || Object.hasOwn(item.autoRenewingPlan, 'installmentDetails')
     || item.offerDetails.offerId) throw problem('PLAY_PRODUCT');
 
+  if (!ACK.has(purchase.acknowledgementState)) throw problem('PLAY_STATE');
   const expiresAt = item.expiryTime == null ? null : iso(item.expiryTime);
   const startAt = purchase.startTime == null ? null : iso(purchase.startTime);
   if (ACTIVE.has(state) && (!expiresAt || !startAt)) throw problem('PLAY_TIMESTAMP');

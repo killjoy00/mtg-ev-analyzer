@@ -166,6 +166,7 @@ export async function cleanupPackOne(query,operation,{recoveryKey=null}={}) {
     SELECT original_transaction_id FROM apple_subscription_entitlements WHERE auth_user_id=$1::uuid
   )`,[auth]);
   await query('DELETE FROM apple_subscription_entitlements WHERE auth_user_id=$1::uuid',[auth]);
+  await query('DELETE FROM google_play_reconcile_queue WHERE auth_user_id=$1::uuid',[auth]);
   await query('DELETE FROM google_play_subscription_entitlements WHERE auth_user_id=$1::uuid',[auth]);
   await query('DELETE FROM google_play_account_refs WHERE auth_user_id=$1::uuid',[auth]);
   await query('DELETE FROM entitlement_grants WHERE auth_user_id=$1::uuid',[auth]);

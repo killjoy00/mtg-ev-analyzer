@@ -11,7 +11,7 @@ Account deletion adds cleanup of Google billing records after the schema migrati
 
 The review of 63dafed identified blocking reference-format, observation-ordering, lifecycle, and deletion issues. PR #1895 is under an explicit merge hold and must not merge until migration 0086 is re-reviewed and exact-head checks pass. No live ingress exists.
 
-The first remediation replaces the HMAC reference with a stable random 36-character reference stored before checkout, validates its ownership in SQL, and permits bounded five-minute provider clock skew (larger offsets are retryable). The format still needs a real Play license-test round trip. No account reference is a bearer credential. The second remediation replaces request-start ordering with per-token compare-and-set, confirmation reads for access changes, bounded fresh retries, and terminal expired/superseded tokens. Google provides no documented monotonic event version or consistency guarantee: two matching reads reduce uncertainty but cannot prove freshness. The third remediation separates strict grant validation from a confirmed denial-only path for known, account-bound production tokens. An authentic EXPIRED response can revoke the token even when ancillary fields are unsupported; explicit unknown state or unsupported product enters a reversible ineligible state with a sanitized review code. The denial path never creates a new grant or supersedes a predecessor. Durable retry persistence and processing, out-of-app recovery, retired-reference tombstones, refund discovery/reconciliation and monitoring of review codes remain release blockers.
+The first remediation replaces the HMAC reference with a stable random 36-character reference stored before checkout, validates its ownership in SQL, and permits bounded five-minute provider clock skew (larger offsets are retryable). The format still needs a real Play license-test round trip. No account reference is a bearer credential. The second remediation replaces request-start ordering with per-token compare-and-set, confirmation reads for access changes, bounded fresh retries, and terminal expired/superseded tokens. Google provides no documented monotonic event version or consistency guarantee: two matching reads reduce uncertainty but cannot prove freshness. The third remediation separates strict grant validation from a confirmed denial-only path for known, account-bound production tokens. An authentic EXPIRED response can revoke the token even when ancillary fields are unsupported; explicit unknown state or unsupported product enters a reversible ineligible state with a sanitized review code. The denial path never creates a new grant or supersedes a predecessor. Durable retry persistence is now implemented for authenticated conflict exhaustion, retryable provider errors and unresolved linked state. Only already verified ownership can queue; queue rows store encrypted tokens, safe reason codes and a monotonic enqueue version. No queue worker or scheduler is enabled. Processing with lease/version fencing, out-of-app recovery, retired-reference tombstones, refund discovery/reconciliation and monitoring of review codes remain release blockers.
 
 Compatibility targets include iOS 1.6 (owner-confirmed live); verify the released source and Android availability separately. Freeze the semantics of existing membership fields and use additive Google-specific fields.
 
@@ -41,7 +41,7 @@ Compatibility targets include iOS 1.6 (owner-confirmed live); verify the release
 
 - `0086_google_play_subscriptions.sql` is additive and registered in the existing
   migration plans. It does not execute on production from this PR.
-- Read the token's current database apply version before fetching Google. CAS rejects competing commits; on conflict re-read the database and Google. Confirm access-changing observations with two sequential agreeing reads. Sequence values are audit ordinals assigned at apply time, not state ordering. A confirmed expired or superseded token cannot regain access. Retry exhaustion is explicitly retryable but not yet durably queued.
+- Read the token's current database apply version before fetching Google. CAS rejects competing commits; on conflict re-read the database and Google. Confirm access-changing observations with two sequential agreeing reads. Sequence values are audit ordinals assigned at apply time, not state ordering. A confirmed expired or superseded token cannot regain access. Retry exhaustion durably queues an authenticated purchase; unresolved first reads without proven ownership are not persisted. The queue writer shares the account deletion and token locks; deletion clears queued tokens. A processor must claim by lease and finish by enqueue version so a newer request cannot be lost.
 - The SQL locks the account using the existing deletion guard, then acquires
   sorted token advisory locks, including a linked predecessor if present. It
   atomically writes subscription state and only the Google Play provider grants.
@@ -59,10 +59,10 @@ Compatibility targets include iOS 1.6 (owner-confirmed live); verify the release
 
 ## Implementation sequence
 
-1. **Foundation (implemented; CI pending):** product/route contract, authenticated Publisher API client with
+1. **Foundation (implemented; exact-head CI required):** product/route contract, authenticated Publisher API client with
    injected runtime access-token provider, strict pure state/identity validator,
    offline tests. No runtime ingress or entitlement writes yet.
-2. **Persistence (implemented; CI pending) and runtime (remaining):** additive
+2. **Persistence (implemented; exact-head CI required) and runtime (remaining):** additive
    numbered migration, token/linked-chain ownership locks, provider-specific grant
    projection, deletion guard, encrypted token storage, compare-and-set and confirmation, and
    acknowledgement-state index are implemented. Add a durable acknowledgement
