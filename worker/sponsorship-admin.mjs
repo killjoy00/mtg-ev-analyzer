@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto';
+import {sponsorshipReport} from './sponsorship-report.mjs';
 import {normalizeCampaign,previewCreative,campaignStatus} from './sponsorship-policy.mjs';
 
 // Owner-only management. The authenticated dispatcher separately gates this
@@ -77,6 +78,11 @@ export async function handleSponsorshipAdmin(request,query,readJson,ownerId,role
     // Draft first: creation never schedules inventory accidentally.
     if(c.state!=='draft')fail('Create a draft campaign before scheduling it.');
     return write(query,CREATE_SQL,[JSON.stringify(c),ownerId],now);
+  }
+  const reportId=path.startsWith(BASE+'/')&&path.endsWith('/report')?path.slice(BASE.length+1,-7):'';
+  if(UUID.test(reportId)&&method==='GET'){
+    const row=(await query(DETAIL_SQL,[ownerId,reportId])).rows[0];if(!row)fail('Campaign not found.',404,'campaign_not_found');
+    return sponsorshipReport(query,reportId,ownerId);
   }
   const id=path.startsWith(BASE+'/')?path.slice(BASE.length+1):'';
   if(UUID.test(id)&&method==='GET'){

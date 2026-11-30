@@ -151,3 +151,14 @@ CREATE TABLE IF NOT EXISTS public.pack1_sponsorship_campaign_events (
 );
 -- statement
 REVOKE ALL ON public.pack1_sponsorship_campaigns,public.pack1_sponsorship_campaign_events FROM PUBLIC;
+
+-- statement
+-- Reuse existing gameplay analytics storage and deletion contract. A view ID
+-- can contribute each event type once, including retried client writes.
+CREATE UNIQUE INDEX IF NOT EXISTS analytics_sponsorship_view_event_uq
+  ON public.analytics_events(event_name,(event_props->>'view_id'))
+  WHERE event_name IN ('sponsor_eligible','sponsor_rendered','sponsor_viewable','sponsor_click');
+-- statement
+CREATE INDEX IF NOT EXISTS analytics_sponsorship_campaign_idx
+  ON public.analytics_events((event_props->>'campaign_id'),created_at)
+  WHERE event_name IN ('sponsor_eligible','sponsor_rendered','sponsor_viewable','sponsor_click');
