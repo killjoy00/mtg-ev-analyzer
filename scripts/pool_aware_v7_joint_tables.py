@@ -59,7 +59,7 @@ COLOUR_BITS = {c: 1 << i for i, c in enumerate('WUBRG')}
 COHORTS = ('strong', 'ordinary')  # production puzzles are scored as strong drafters
 AUX_COLUMNS = ('aux_logit_base', 'aux_context', 'aux_weight', 'aux_cards', 'aux_max', 'aux_min', 'aux_pos', 'aux_neg')
 SPLITS = ('train', 'holdout', 'shadow')
-PHASES = ('baseline', 'residual', 'validation', 'production')
+PHASES = ('baseline', 'residual', 'validation', 'production', 'traditional')
 TABLE_PHASES = ('development', 'final')
 
 
@@ -402,7 +402,7 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
         reviewed = {(r.source, k): r for r, _, k in e + o}
         del fit_split, test_split
     else:
-        ve, vo, _, _, vprov, _, _, vwindows = refit.prepare(sid, manifest, prior, 'validation')
+        ve, vo, vmetadata, _, vprov, vmodel, premier_ids, vwindows = refit.prepare(sid, manifest, prior, 'validation')
         if vprov['phase'] != 'validation':
             raise ValueError('validation preparation identity failure')
         training_end = vwindows['validation'][0] - timedelta(microseconds=1)
@@ -484,6 +484,25 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
             ai = br.stable_fold(d, FOLDS) if sp == 'train' else FULL
             builder.add(d, coh, sp, row_phase, pick, ex, models[mi], mi, v6_support, ai)
             audit[f'{row_phase}_{coh}_{sp}'] += 1
+    # Traditional validation (final phase only): the protocol scores Traditional
+    # puzzles with the Premier model. Rows come from the pinned Traditional
+    # archive's validation window, exactly as the reviewed retrofit reads them
+    # (refit.traditional: same cohort cutoff, pick window and exclusions); the
+    # v6 comparator is the Premier baseline v6 on the same rows.
+    traditional_audit = None
+    if phase == 'final':
+        traditional_audit, te, to = refit.traditional(sid, vmodel, vmetadata, cutoff, vwindows, premier_ids)
+        for coh, records in (('strong', te), ('ordinary', to)):
+            for row, pool, k in records:
+                names = list(row.candidates)
+                ex = br.PickExample('traditional:' + row.source, pack_min, k - (1 - pick_min),
+                                    names[row.chosen], names, dict(Counter(pool)))
+                total = sum(row.support)
+                builder.add('traditional:' + row.source, coh, 'holdout', 'traditional', k, ex, models[FULL], FULL,
+                            [x / total for x in row.support], FULL)
+                audit[f'traditional_{coh}'] += 1
+        del te, to
+
     # Read-only production shadow (final phase only): stored Pack One puzzles
     # scored by the all-training models, as a strong drafter. Never fitted.
     production_audit = None
@@ -539,6 +558,7 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
                              'reviewed_prepare_sha256': prov['prepare_sha256']},
               'residual_split': split_info,
               'production_shadow': production_audit,
+              'traditional': traditional_audit,
               'training_limit': limit_audit,
               'auxiliary_pair_counts': {'scope': 'Pack One picks of every training drafter (strong and ordinary)',
                                         'training_drafts': len(aux_ids), 'folds': 'build_replays.stable_fold(draft_id, 5)'},

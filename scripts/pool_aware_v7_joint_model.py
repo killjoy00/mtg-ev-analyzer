@@ -106,6 +106,7 @@ class Tables:
         self.residual = z['row_phase'] == 1
         self.validation = z['row_phase'] == 2
         self.production = z['row_phase'] == 3
+        self.traditional = z['row_phase'] == 4
         groups = z['card_group']
         self.group_names = sorted(set(groups.tolist()))
         self.group = np.array([self.group_names.index(g) for g in groups])
@@ -500,8 +501,9 @@ def final(tables_path, cfg, exponents, output, shared=None):
     """
     t = Tables(tables_path)
     hold = ~t.train
-    if not (t.validation | t.production)[hold].all() or (t.validation | t.production)[t.train].any():
-        raise ValueError('final tables must hold out exactly the validation and production-shadow rows')
+    scored = t.validation | t.production | t.traditional
+    if not scored[hold].all() or scored[t.train].any():
+        raise ValueError('final tables must hold out exactly the validation, Traditional and shadow rows')
     d = Design(t, cfg, shared)
     w, info = d.fit()
     if not info['converged']:
@@ -520,8 +522,14 @@ def final(tables_path, cfg, exponents, output, shared=None):
            'config': asdict(cfg), 'fit': info, 'scope': scope, 'frozen_temperature_exponents': {'J': a_j, 'v6': a_v6},
            'rows': {'train': int(t.train.sum()), 'validation_strong': int(strong.sum()),
                     'validation_ordinary': int((t.validation & ~t.strong).sum()),
-                    'production_shadow': int(t.production.sum())},
+                    'production_shadow': int(t.production.sum()),
+                    'traditional_strong': int((t.traditional & t.strong).sum()),
+                    'traditional_ordinary': int((t.traditional & ~t.strong).sum())},
            'validation_strong': {'J': evaluate(t, u, strong, a_j), 'v6': evaluate(t, u6, strong, a_v6)}}
+    trad = t.traditional & t.strong
+    if trad.any():
+        out['traditional_strong'] = {'J': evaluate(t, u, trad, a_j), 'v6': evaluate(t, u6, trad, a_v6),
+                                     'decisions': int(trad.sum())}
     meta = Path(str(tables_path)[:-4] + '.json')
     if meta.exists():
         m = json.loads(meta.read_text())
