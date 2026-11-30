@@ -99,6 +99,8 @@
         "corpus/trophy-decks/**",
         "worker/draft-run-insights*.mjs",
         "worker/campaign-link-publish.mjs",
+        "worker/sponsorship-admin.mjs",
+        "worker/sponsorship-policy.mjs",
         "worker/trophy-source-record.mjs",
         "worker/lab-editorial.mjs",
         "worker/lab-writer.mjs",
