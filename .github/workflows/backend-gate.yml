@@ -109,6 +109,8 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Apply real migrations and verify the small immutable corpus
         run: node scripts/prepare-test-database.mjs
+      - name: Verify sponsorship candidate schema and concurrent owner reservations
+        run: node --test tests/sponsorship-postgres.test.mjs
       - name: Exercise the actual client, gateway, worker and PostgreSQL
         run: node tests/postgres-client-contract.mjs
       - name: Verify Owner, recipient binding, redemption races and deletion safeguards

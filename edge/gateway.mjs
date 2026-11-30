@@ -33,6 +33,7 @@ export function ipNetwork(value) {
 }
 
 export function adminPath(path,method) {
+  if(['GET','POST'].includes(method)&&/^\/v1\/admin\/sponsorships(?:\/[a-f0-9-]{36})?$/.test(path))return true;
   if(method==='GET'&&path==='/v1/admin/lab')return true;
   if(method==='POST'&&path==='/v1/admin/lab/review')return true;
   if(method==='GET'&&path==='/v1/admin/access')return true;

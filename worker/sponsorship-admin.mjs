@@ -1,9 +1,8 @@
 import {randomUUID} from 'node:crypto';
 import {normalizeCampaign,previewCreative,campaignStatus} from './sponsorship-policy.mjs';
 
-// Development contract. Not registered with the gateway or dispatcher until
-// the migration and Admin page are reviewed together. The caller must derive
-// ownerId and role from the existing authenticated Admin path.
+// Owner-only management. The authenticated dispatcher separately gates this
+// feature until schema and release acceptance. Never accept a client role.
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const BASE='/v1/admin/sponsorships';
 const fail=(message,status=400,code='invalid_campaign')=>{throw Object.assign(new Error(message),{status,code});};
