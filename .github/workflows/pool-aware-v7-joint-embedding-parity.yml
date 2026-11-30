@@ -1,0 +1,66 @@
+name: Pool-aware v7 joint - embedding integration parity (development)
+
+# Issue #1863. The final-fit embedding path in pool_aware_v7_joint_model.py
+# (fit_embedding) must reproduce the learned-synergy agent's development output
+# (run 46423757025, commit 63f5319e) on the same tables: same rank and ridge,
+# same held-out drafts, same raw loss. Development tables only; validation is
+# never opened. Runs only on commits tagged [embedding-parity].
+
+on:
+  push:
+    branches: [claude/quirky-cerf-5d2hex]
+    paths: ['.github/workflows/pool-aware-v7-joint-embedding-parity.yml']
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: pool-aware-v7-joint-embedding-parity
+  cancel-in-progress: false
+
+env:
+  PYTHONPATH: scripts:.
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+  AGENT_RUN_ID: '46423757025'
+
+jobs:
+  parity:
+    if: github.repository == 'killjoy00/mtg-ev-analyzer' && github.ref == 'refs/heads/claude/quirky-cerf-5d2hex' && contains(github.event.head_commit.message, '[embedding-parity]')
+    name: Embedding parity - ${{ matrix.set }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        set: [blb, bro]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check -r research/card-strength-requirements.txt
+      - run: python scripts/pool_aware_v7_joint_model.py --self-test
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: '46274069381'
+          name: pool-aware-v7-joint-tables-${{ matrix.set }}
+          path: artifacts/tables
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.AGENT_RUN_ID }}
+          name: pool-aware-v7-joint-embedding-${{ matrix.set }}
+          path: artifacts/agent
+      - name: Integrated final path on development tables
+        run: python -u scripts/pool_aware_v7_joint_embedding_parity.py --tables artifacts/tables/joint-tables-${{ matrix.set }}.npz --agent artifacts/agent --output artifacts/parity/parity-${{ matrix.set }}.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pool-aware-v7-joint-embedding-parity-${{ matrix.set }}
+          retention-days: 90
+          if-no-files-found: error
+          path: artifacts/parity

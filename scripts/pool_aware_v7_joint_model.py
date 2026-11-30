@@ -11,6 +11,7 @@ the tables, scores the holdout rows. Never opens validation.
 """
 import argparse
 from dataclasses import dataclass, asdict
+import hashlib
 import json
 from pathlib import Path
 
@@ -81,6 +82,8 @@ class Config:
     card_stage: str = 'bands'        # 'bands' (picks 1-3/4-6/7-11) or 'picks' (one deviation per pick)
     colour_source: str = 'inferred'  # 'inferred' (v6 deck-play colours) or 'printed' (mana-cost pips)
     shared_prior: bool = False       # structural prior mean = cross-format shared estimate (else 0)
+    embedding: bool = False          # learned low-rank pair interaction (pool_aware_v7_joint_embedding):
+                                     # rank/ridge chosen on an inner draft split of training rows, then refit
 
 
 class Tables:
@@ -497,6 +500,50 @@ def self_test():
           f'holdout temperature {ev["temperature_exponent"]:.2f}.')
 
 
+EMBED_MAXITER = 1500   # pool_aware_v7_joint_embedding CLI default used in development
+
+
+def fit_embedding(t, cfg, shared=None):
+    """Final fit of an embedding recipe with the development procedure, unchanged.
+
+    `pool_aware_v7_joint_embedding.fit_training` on the training rows only:
+    J terms first, rank and ridge selected on the inner draft split (aux fold
+    0), then the full-training refit. Held-out rows (validation, Traditional,
+    shadow) are scored by a design built on the held-out view, as in
+    development. Training-row utilities are not needed and stay 0.
+    """
+    import pool_aware_v7_joint_embedding as emb
+    if shared is not None or cfg.shared_prior:
+        raise ValueError('the embedding procedure was developed without the shared prior')
+    if cfg.colour_source != 'inferred':
+        raise ValueError('the embedding procedure was developed on inferred colours')
+
+    def view(mask):
+        # emb.subset copies Tables shallowly; give each view its own structure
+        # cache holding its own rows (the shared cache would hold all rows).
+        x, _, ci = emb.subset(t, mask)
+        x._structs = {'inferred': x.struct}
+        return x, ci
+    train, _ = view(t.train)
+    w_base, w, v, report = emb.fit_training(train, cfg, EMBED_MAXITER)
+    del train
+    if not report['converged'] or w is None:
+        raise RuntimeError('final embedding fit did not converge')
+    hold, ci = view(~t.train)
+    d = emb.EmbeddedDesign(hold, cfg)
+    u = np.zeros(len(t.z['cand_card']))
+    u[ci] = d.score(w, v)
+    sel = report['selection']
+    info = {'converged': True, 'objective': report['final_fit']['objective'],
+            'iterations': report['final_fit']['iterations'], 'gradient_inf': report['final_fit']['gradient_inf']}
+    extra = {'embedding_v': v, 'embedding_w_base': w_base,
+             'rank': int(v.shape[1]), 'ridge': float(sel['ridge']),
+             'inner_delta_vs_base': sel['inner_delta_vs_J2_s1'], 'inner_tune_strong': report['inner_tune_strong'],
+             'trials_converged': all(x['fit']['converged'] for x in report['trials']),
+             'module_sha256': hashlib.sha256(Path(emb.__file__).read_bytes()).hexdigest()}
+    return w, d, u, info, extra
+
+
 def final(tables_path, cfg, exponents, output, shared=None):
     """Single validation read: fit the frozen recipe, score validation rows.
 
@@ -510,11 +557,15 @@ def final(tables_path, cfg, exponents, output, shared=None):
     scored = t.validation | t.production | t.traditional
     if not scored[hold].all() or scored[t.train].any():
         raise ValueError('final tables must hold out exactly the validation, Traditional and shadow rows')
-    d = Design(t, cfg, shared)
-    w, info = d.fit()
-    if not info['converged']:
-        raise RuntimeError('final fit did not converge')
-    u = d.score_weights(w)
+    extra = {}
+    if cfg.embedding:
+        w, d, u, info, extra = fit_embedding(t, cfg, shared)
+    else:
+        d = Design(t, cfg, shared)
+        w, info = d.fit()
+        if not info['converged']:
+            raise RuntimeError('final fit did not converge')
+        u = d.score_weights(w)
     strong = t.validation & t.strong
     u6 = v6_utilities(t)
     meta_path = Path(str(tables_path)[:-4] + '.json')
@@ -552,7 +603,10 @@ def final(tables_path, cfg, exponents, output, shared=None):
     B = d.block
     np.savez_compressed(output / 'fitted-parameters.npz', w=w, cards=t.cards, group_names=np.array(t.group_names),
                         struct_names=np.array(STRUCT_NAMES),
-                        **{f'block_{k}': np.array([v.start, v.stop]) for k, v in B.items()})
+                        **{f'block_{k}': np.array([v.start, v.stop]) for k, v in B.items()},
+                        **{k: v for k, v in extra.items() if isinstance(v, np.ndarray)})
+    if extra:
+        out['embedding'] = {k: v for k, v in extra.items() if not isinstance(v, np.ndarray)}
     out['grid'] = GRID.tolist()
     out['top1_tie_rule'] = 'fractional'
     (output / 'final.json').write_text(json.dumps(out, indent=2, sort_keys=True) + '\n')
