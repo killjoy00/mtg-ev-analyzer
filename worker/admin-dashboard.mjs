@@ -242,6 +242,12 @@ LIMIT 80`;
 // finish after the window; its eventual completion rate is not a ratio of
 // independent start and completion volumes.
 const PLATFORM_SCOPES=new Set(['daily','practice','shared','creator','all']);
+// Final-pick acceptance assigns the score in the same optimistic UPDATE as
+// the final answer. Prefer that compact authoritative completion fact; the
+// exact answer-count fallback retains legacy/unscored complete runs (and
+// synthetic fixtures). This avoids detoasting every completed answer history.
+// The reviewed production-sized clone had zero scored/partial mismatches.
+// Keep historical attribution and all other Admin report definitions unchanged.
 const PLATFORM_SCOPE_CTE=`WITH bounds AS (
   SELECT ($1::date::timestamp AT TIME ZONE 'America/Los_Angeles') lo,
     (($2::date+1)::timestamp AT TIME ZONE 'America/Los_Angeles') hi
@@ -256,7 +262,7 @@ const PLATFORM_SCOPE_CTE=`WITH bounds AS (
     CASE WHEN s.day IS NULL AND s.creator_challenge_id IS NULL AND s.challenge_id IS NULL
       AND jsonb_array_length(s.custom_set_ids)>0 THEN 'custom' ELSE s.environment END report_format,
     coalesce(a.auth_user_id::text,'guest:'||s.player_id::text) person_id,
-    jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) complete,
+    (CASE WHEN s.score IS NOT NULL THEN true ELSE jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) END) complete,
     s.start_attribution_recorded_at,s.completion_accepted_at,
     coalesce(s.day,(s.created_at AT TIME ZONE 'America/Los_Angeles')::date) start_day,
     coalesce(s.day,(coalesce(s.completion_accepted_at,s.result_persisted_at) AT TIME ZONE 'America/Los_Angeles')::date) finish_day,
@@ -323,7 +329,7 @@ export const ADMIN_PLATFORM_TRENDS_SQL=PLATFORM_SCOPE_CTE+`, activity AS (
   SELECT r.person_id,min(s.day) first_day FROM draft_run_sessions s JOIN players p ON p.id=s.player_id
   LEFT JOIN account_links a ON a.player_id=s.player_id
   JOIN relevant r ON r.person_id=coalesce(a.auth_user_id::text,'guest:'||s.player_id::text)
-  WHERE s.day IS NOT NULL AND jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids)
+  WHERE s.day IS NOT NULL AND (CASE WHEN s.score IS NOT NULL THEN true ELSE jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) END)
     AND NOT s.measurement_qa AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
     AND NOT EXISTS(SELECT 1 FROM pack1_admins admin WHERE admin.auth_user_id=a.auth_user_id)
   GROUP BY r.person_id
@@ -388,7 +394,7 @@ SELECT coalesce((SELECT jsonb_agg(to_jsonb(t) ORDER BY environment,start_platfor
 // single mixed/uncertain bucket rather than an arbitrary timestamp tie-break.
 export const ADMIN_PLATFORM_COHORT_SQL=`WITH eligible_daily AS MATERIALIZED (
   SELECT coalesce(a.auth_user_id::text,'guest:'||s.player_id::text) person_id,s.day,
-    jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) complete,
+    (CASE WHEN s.score IS NOT NULL THEN true ELSE jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) END) complete,
     CASE WHEN s.start_platform='unknown' AND s.start_native_transport THEN 'native_unknown' ELSE s.start_platform END start_platform,
     CASE WHEN s.completion_platform='unknown' AND s.completion_native_transport THEN 'native_unknown' ELSE s.completion_platform END completion_platform
   FROM draft_run_sessions s JOIN players p ON p.id=s.player_id
@@ -524,7 +530,7 @@ SELECT coalesce((SELECT jsonb_agg(to_jsonb(s) ORDER BY basis,platform) FROM stag
 // No per-player, sponsor or device records leave the database.
 export const ADMIN_SPONSOR_INVENTORY_SQL=`WITH daily AS MATERIALIZED (
   SELECT s.environment,s.player_id,coalesce(a.auth_user_id::text,'guest:'||s.player_id::text) person_id,
-    jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) complete,
+    (CASE WHEN s.score IS NOT NULL THEN true ELSE jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) END) complete,
     CASE WHEN s.start_platform='unknown' AND s.start_native_transport THEN 'native_unknown' ELSE s.start_platform END start_platform,
     CASE WHEN s.completion_platform='unknown' AND s.completion_native_transport THEN 'native_unknown' ELSE s.completion_platform END completion_platform,
     s.start_sponsor_eligibility,s.completion_sponsor_eligibility
@@ -552,14 +558,20 @@ ORDER BY stage,environment,platform`;
 // sitewide aggregate is available for sharing; no complementary breakdowns,
 // ratios, excluded counts or identity totals are emitted. Real impressions
 // remain unmeasured until separately approved placement instrumentation.
-export function sponsorShareablePlanning(rows,from,to) {
+export function sponsorShareablePlanning(rows,from,to,today=gameDateKey()) {
   const days=(Date.parse(to)-Date.parse(from))/86400000+1;
-  const total=rows.find(r=>r.stage==='completion'&&r.environment==='all'&&r.platform==='all');
-  if(days!==30||!total||Number(total.eligible_identities)<20||
-     Number(total.unknown)>0||Number(total.blocked)>0)
-    return {available:false,reason:'Requires a complete 30-day eligibility window and at least 20 eligible identities; no estimated or partial cohort disclosure.'};
+  const totals=rows.filter(r=>r.stage==='completion'&&r.environment==='all'&&r.platform==='all');
+  const total=totals[0];
+  const validCount=value=>(typeof value==='number'||typeof value==='string'&&/^\d+$/.test(value))&&Number.isSafeInteger(Number(value))&&Number(value)>=0;
+  const fields=['opportunities','membership_eligible','eligible_identities','ad_free','unknown','blocked'];
+  if(!validDate(from)||!validDate(to)||!validDate(today)||to>=today||days!==30||totals.length!==1||
+     !fields.every(k=>validCount(total[k]))||Number(total.eligible_identities)<20||
+     Number(total.eligible_identities)>Number(total.membership_eligible)||
+     Number(total.unknown)!==0||Number(total.blocked)!==0||
+     Number(total.opportunities)!==Number(total.membership_eligible)+Number(total.ad_free))
+    return {available:false,reason:'Requires 30 completed days, reconciled eligibility and at least 20 eligible identities; no estimated or partial cohort disclosure.'};
   return {available:true,from,to,eligible_completion_opportunities:Number(total.membership_eligible),
-    definition:'Membership-eligible Daily completions, not sponsor impressions or guaranteed delivery.'};
+    definition:'Membership-eligible Daily completions, not sponsor impressions or guaranteed delivery. External use requires owner review of fixed, non-overlapping periods.'};
 }
 
 // Existing interaction telemetry only: gateway-derived platform, never infer
@@ -590,7 +602,7 @@ export const ADMIN_NATIVE_ADOPTION_SQL=`WITH completed AS MATERIALIZED (
   SELECT a.auth_user_id,s.day,
     CASE WHEN s.completion_platform='unknown' AND s.completion_native_transport THEN 'native_unknown' ELSE s.completion_platform END platform
   FROM draft_run_sessions s JOIN account_links a ON a.player_id=s.player_id JOIN players p ON p.id=s.player_id
-  WHERE s.day IS NOT NULL AND s.day<$3::date AND jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids)
+  WHERE s.day IS NOT NULL AND s.day<$3::date AND (CASE WHEN s.score IS NOT NULL THEN true ELSE jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) END)
     AND NOT s.measurement_qa AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
     AND NOT EXISTS(SELECT 1 FROM pack1_admins admin WHERE admin.auth_user_id=a.auth_user_id)
 ), first_native AS (

@@ -196,6 +196,16 @@ try {
     console.log('Real client/gateway/worker/PostgreSQL contract passed: '+environment);
   }
   const {ADMIN_PLATFORM_SQL,ADMIN_PLATFORM_DETAILS_SQL,ADMIN_PLATFORM_COHORT_SQL,ADMIN_SPONSOR_INVENTORY_SQL,ADMIN_PLATFORM_TRENDS_SQL,ADMIN_ATTRIBUTION_COVERAGE_SQL,ADMIN_PRODUCT_PLATFORM_SQL,ADMIN_NATIVE_ADOPTION_SQL}=await import('../worker/admin-dashboard.mjs');
+  // The actual final-pick transaction sets score with the last answer.
+  // Validate the compact report fast path against the previous exact predicate.
+  const lifecycleScore=(await fixtureQuery(`SELECT count(*)::int n FROM draft_run_sessions
+    WHERE player_id=$1::uuid AND score IS NOT NULL
+      AND jsonb_array_length(answers)<>jsonb_array_length(puzzle_ids)`,[player.playerId])).rows[0];
+  assert.equal(Number(lifecycleScore.n),0,'Scored lifecycle rows have all answers');
+  const oldComplete=sql=>sql.replaceAll('(CASE WHEN s.score IS NOT NULL THEN true ELSE jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) END)','jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids)');
+  for(const [report,params] of [[ADMIN_PLATFORM_SQL,[status.day,status.day,'all']],[ADMIN_PLATFORM_DETAILS_SQL,[status.day,status.day,'all']],[ADMIN_PLATFORM_TRENDS_SQL,[status.day,status.day,'daily']],[ADMIN_PLATFORM_COHORT_SQL,[status.day,status.day,status.day]],[ADMIN_SPONSOR_INVENTORY_SQL,[status.day,status.day]],[ADMIN_NATIVE_ADOPTION_SQL,[status.day,status.day,status.day]]]){
+    assert.deepEqual((await fixtureQuery(report,params)).rows,(await fixtureQuery(oldComplete(report),params)).rows,'Optimized reporting matches exact historical answer-count report');
+  }
   const trends=(await fixtureQuery(ADMIN_PLATFORM_TRENDS_SQL,[status.day,status.day,'daily'])).rows;
   const dayTotal=trends.find(r=>r.period==='day'&&r.environment==='all'&&r.platform==='all');
   const weekTotal=trends.find(r=>r.period==='week'&&r.environment==='all'&&r.platform==='all');

@@ -36,3 +36,11 @@ Draft only. Do not merge or promote until the owner approves the privacy and rel
 ### Identity merge preservation
 
 The existing guest-to-account merge copies result history before changing the run owner. Migration 0087 adds a narrow owner-change trigger that copies an already accepted completion stamp from the run to a matching destination result only when its stamp is absent. Legacy unknown rows are not rewritten, and the existing result/scoring/creator-merge rules remain unchanged. The disposable PostgreSQL client contract exercises the real merge inside a rolled-back transaction, comparing run/result metadata, score, resume and completion-event counts before and after.
+
+## Production-sized isolated query review (November 30, 2026)
+
+Migration 0087 applied successfully on an expiring Neon copy, never on production. Aggregate-only comparison across the complete clone found no scored-but-incomplete or unscored-but-complete historical sessions. Existing final-pick acceptance writes the score and final answer atomically. The new report queries use the score fast path with the answer-count fallback for unscored/legacy records; the prior exact report expressions are exercised in the isolated PostgreSQL contract. No changes to scoring, historical attribution, or stored gameplay.
+
+90-day Daily SQL EXPLAIN ANALYZE, 1-CU-capped isolated copy: warmed platform summary 1025 ms before / 212 ms candidate, platform details 3474 / 132 ms (different cache conditions), trends 1693 / 605 ms, cohorts 1200 / 155 ms, inventory 1017 / 178 ms. The cold first summary was 23.8 seconds; do not compare that directly to the warmed candidate or claim end-to-end cold latency certification. Exact aggregate row parity across the seven tested reports; membership and coverage unchanged. Product report 408 ms; native adoption 70 ms. These are single query execution measurements, not concurrent end-to-end capacity certification. Fresh exact-head CI and device testing remain required.
+
+Sponsor-shareable planning now requires complete past days, reconciled counts and a unique aggregate; actual external disclosure remains manually reviewed, aggregate-only, and limited to fixed non-overlapping periods. The approved retention approach and concise wording are in the separate privacy review.

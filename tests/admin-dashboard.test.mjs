@@ -143,12 +143,14 @@ test('membership platform report is admin-only, bounded and does not call observ
 
 test('sponsor inventory remains internal and only shares a covered large fixed-window aggregate',async()=>{
   const {sponsorShareablePlanning}=await import('../worker/admin-dashboard.mjs');
-  const r={stage:'completion',environment:'all',platform:'all',membership_eligible:40,eligible_identities:20,unknown:0,blocked:0};
-  const ok=sponsorShareablePlanning([r],'2026-10-01','2026-10-30');
+  const r={stage:'completion',environment:'all',platform:'all',opportunities:45,membership_eligible:40,eligible_identities:20,ad_free:5,unknown:0,blocked:0};
+  const ok=sponsorShareablePlanning([r],'2026-10-01','2026-10-30','2026-10-31');
   assert.equal(ok.available,true);assert.equal(ok.eligible_completion_opportunities,40);
   assert.equal(ok.eligible_identities,undefined);
-  for(const bad of [{eligible_identities:19},{unknown:1},{blocked:1}])assert.equal(sponsorShareablePlanning([{...r,...bad}],'2026-10-01','2026-10-30').available,false);
-  assert.equal(sponsorShareablePlanning([r],'2026-10-01','2026-10-29').available,false);
+  for(const bad of [{eligible_identities:19},{unknown:1},{blocked:1},{unknown:undefined},{blocked:null},{opportunities:46},{eligible_identities:41},{membership_eligible:NaN},{ad_free:-1}])assert.equal(sponsorShareablePlanning([{...r,...bad}],'2026-10-01','2026-10-30','2026-10-31').available,false);
+  assert.equal(sponsorShareablePlanning([r],'2026-10-01','2026-10-29','2026-10-31').available,false);
+  assert.equal(sponsorShareablePlanning([r],'2026-10-01','2026-10-30','2026-10-30').available,false,'Today is incomplete');
+  assert.equal(sponsorShareablePlanning([r,r],'2026-10-01','2026-10-30','2026-10-31').available,false,'Duplicate aggregate fails closed');
   const path='/v1/admin/overview/sponsor-inventory';
   await assert.rejects(handleAdmin(request(path),async()=>({rows:[]}),async()=>({})),e=>e.status===401);
   const data=await handleAdmin(request(path+'?from=2026-10-01&to=2026-10-30'),queryFixture,async()=>({}));
