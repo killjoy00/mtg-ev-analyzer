@@ -1,6 +1,7 @@
 import {
   GOOGLE_PLAY_PACKAGE, GOOGLE_PLAY_ELITE_PRODUCT_ID, validGooglePlayPurchaseToken,
 } from './google-play-subscription-policy.mjs';
+import {validGooglePlayAccountRef} from './google-play-subscriptions.mjs';
 
 const ROOT = 'https://androidpublisher.googleapis.com/androidpublisher/v3/applications/' + GOOGLE_PLAY_PACKAGE;
 
@@ -18,7 +19,7 @@ function failure(code, providerStatus = null) {
 export function createGooglePlaySubscriptionClient({getAccessToken, fetchImpl = fetch, now = Date.now} = {}) {
   if (typeof getAccessToken !== 'function') throw failure('PLAY_AUTH_UNCONFIGURED');
 
-  async function request(path, method) {
+  async function request(path, method, body = {}) {
     let accessToken;
     try { accessToken = await getAccessToken(); }
     catch { throw failure('PLAY_AUTH_UNAVAILABLE'); }
@@ -31,7 +32,7 @@ export function createGooglePlaySubscriptionClient({getAccessToken, fetchImpl = 
         method, redirect: 'error', signal: AbortSignal.timeout(12000),
         headers: {authorization: 'Bearer ' + accessToken, accept: 'application/json',
           ...(method === 'POST' ? {'content-type': 'application/json'} : {})},
-        ...(method === 'POST' ? {body: '{}'} : {}),
+        ...(method === 'POST' ? {body: JSON.stringify(body)} : {}),
       });
     } catch { throw failure('PLAY_TRANSPORT'); }
     if (!response.ok) throw failure('PLAY_HTTP', response.status);
@@ -60,9 +61,14 @@ export function createGooglePlaySubscriptionClient({getAccessToken, fetchImpl = 
     },
     // Call only AFTER a verified, eligible purchase has been durably applied.
     // Retried acknowledgement must re-read authoritative acknowledgement state.
-    async acknowledgeSubscription(token) {
+    async acknowledgeSubscription(token, {resubscriptionAccountBinding=null}={}) {
+      // Google permits externalAccountIds only for resubscriptions. Callers
+      // must prove historical ownership and a durable grant before using it.
+      if(resubscriptionAccountBinding!==null&&!validGooglePlayAccountRef(resubscriptionAccountBinding))
+        throw failure('PLAY_ACCOUNT_MISMATCH');
       await request('/purchases/subscriptions/' + GOOGLE_PLAY_ELITE_PRODUCT_ID
-        + '/tokens/' + segment(token) + ':acknowledge', 'POST');
+        + '/tokens/' + segment(token) + ':acknowledge', 'POST',
+        resubscriptionAccountBinding===null?{}:{externalAccountIds:{obfuscatedAccountId:resubscriptionAccountBinding}});
     },
   };
 }

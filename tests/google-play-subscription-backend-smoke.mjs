@@ -229,6 +229,20 @@ try {
   assert.deepEqual(outcomes.sort(),['account_mismatch','applied']);
   assert.equal(await active(account,'google-play',race)+await active(other,'google-play',race),2);
 
+  // Historical out-of-app evidence must resolve to one surviving owner. A
+  // prior token is only looked up locally; a current/foreign/unknown token
+  // cannot substitute for a verified expired predecessor.
+  const resolveRecovery=async(ref,token)=>(await query('SELECT * FROM pack1_resolve_google_play_resubscription($1,$2)',
+    [ref,token?fingerprint(token):null])).rows;
+  for(const [ref,token] of [[bind(account),refundToken],[bind(account),null],[null,refundToken]]){
+    const resolved=await resolveRecovery(ref,token);
+    assert.equal(resolved.length,1);assert.equal(resolved[0].auth_user_id,account);
+    assert.equal(resolved[0].account_binding,bind(account));
+  }
+  assert.equal((await resolveRecovery(bind(other),refundToken)).length,0);
+  assert.equal((await resolveRecovery(bind(account),randomUUID())).length,0);
+  assert.equal((await resolveRecovery(null,randomUUID())).length,0);
+  assert.equal((await resolveRecovery(null,null)).length,0);
   const liveBeforeDeletion=randomUUID();
   assert.equal(await apply(account,liveBeforeDeletion,{ack:false}),'applied');
   const deletionLease=randomUUID();
@@ -243,6 +257,8 @@ try {
   assert.ok([false,'f'].includes(await queue(account,randomUUID())));
   assert.ok([true,'t'].includes(await retire(account)));
   assert.ok([true,'t'].includes(await retire(account)));
+  assert.equal((await resolveRecovery(bind(account),refundToken)).length,0);
+  assert.equal((await resolveRecovery(null,refundToken)).length,0);
   assert.equal(await active(account,'google-play'),0);
   assert.equal(await ackFinish(deletionLease,liveBeforeDeletion,'acknowledged'),'lease_lost');
   const retained=await query('SELECT purge_after>now() AS retained FROM google_play_retired_tokens WHERE token_fingerprint=$1',[fingerprint(liveBeforeDeletion)]);

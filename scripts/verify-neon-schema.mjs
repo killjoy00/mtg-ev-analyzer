@@ -93,6 +93,7 @@ const result=await query(`SELECT
   to_regclass('google_play_retired_tokens') IS NOT NULL google_play_retired_tokens,
   to_regprocedure('pack1_retire_google_play_account(uuid)') IS NOT NULL google_play_retire_account,
   to_regprocedure('pack1_sweep_google_play_retired(integer)') IS NOT NULL google_play_retired_sweep,
+  to_regprocedure('pack1_resolve_google_play_resubscription(text,text)') IS NOT NULL google_play_resubscription_resolve,
   to_regclass('google_play_reconcile_queue') IS NOT NULL google_play_reconcile_queue,
   to_regprocedure('pack1_queue_google_play_reconciliation(uuid,text,text,text,text)') IS NOT NULL google_play_reconcile_enqueue,
   to_regprocedure('pack1_claim_google_play_reconciliation(uuid)') IS NOT NULL google_play_reconcile_claim,

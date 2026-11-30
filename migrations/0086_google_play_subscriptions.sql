@@ -606,3 +606,49 @@ BEGIN
   RETURN refs_deleted+tokens_deleted;
 END
 $pack1$;
+
+-- Resolve historical ownership for a server-read, unacknowledged Play Store
+-- resubscription. A historical token is only a lookup key for a locally
+-- recorded, confirmed expired purchase; do not query Google with that token.
+-- When both historical fields are supplied, both must prove the same owner.
+-- This function is evidence resolution only: it grants no entitlements,
+-- creates no purchase binding, and authorizes no provider mutation.
+CREATE OR REPLACE FUNCTION pack1_resolve_google_play_resubscription(
+  p_expired_ref text,p_expired_token_fingerprint text)
+RETURNS TABLE(auth_user_id uuid,account_binding text)
+LANGUAGE plpgsql VOLATILE AS $pack1$
+DECLARE
+  owner_id uuid;
+  binding text;
+BEGIN
+  IF (p_expired_ref IS NULL AND p_expired_token_fingerprint IS NULL)
+    OR (p_expired_ref IS NOT NULL AND p_expired_ref !~ '^pa01[0-9a-f]{32}$')
+    OR (p_expired_token_fingerprint IS NOT NULL AND p_expired_token_fingerprint !~ '^[0-9a-f]{64}$') THEN
+    RETURN;
+  END IF;
+  IF p_expired_ref IS NOT NULL THEN
+    SELECT r.auth_user_id INTO owner_id FROM google_play_account_refs r WHERE r.ref=p_expired_ref;
+  ELSE
+    SELECT e.auth_user_id INTO owner_id FROM google_play_subscription_entitlements e
+      WHERE e.token_fingerprint=p_expired_token_fingerprint;
+  END IF;
+  IF owner_id IS NULL OR NOT pack1_identity_attachment_allowed(owner_id)
+    OR NOT EXISTS(SELECT 1 FROM account_links a WHERE a.auth_user_id=owner_id)
+    OR NOT EXISTS(SELECT 1 FROM neon_auth."user" u WHERE u.id=owner_id) THEN RETURN; END IF;
+  -- Match the lock order used by subscription apply and account retirement.
+  IF p_expired_token_fingerprint IS NOT NULL THEN
+    PERFORM pg_advisory_xact_lock(hashtextextended('packone:google-play:'||p_expired_token_fingerprint,0));
+  END IF;
+  SELECT r.ref INTO binding FROM google_play_account_refs r WHERE r.auth_user_id=owner_id;
+  IF binding IS NULL OR (p_expired_ref IS NOT NULL AND binding<>p_expired_ref)
+    OR EXISTS(SELECT 1 FROM google_play_retired_refs r WHERE r.account_ref=binding) THEN RETURN; END IF;
+  IF p_expired_token_fingerprint IS NOT NULL THEN
+    IF EXISTS(SELECT 1 FROM google_play_retired_tokens r WHERE r.token_fingerprint=p_expired_token_fingerprint)
+      OR NOT EXISTS(SELECT 1 FROM google_play_subscription_entitlements e
+        WHERE e.token_fingerprint=p_expired_token_fingerprint AND e.auth_user_id=owner_id
+          AND e.account_binding=binding AND e.environment='Production' AND e.status='expired'
+          AND e.terminal_at IS NOT NULL AND e.superseded_by IS NULL) THEN RETURN; END IF;
+  END IF;
+  RETURN QUERY SELECT owner_id,binding;
+END
+$pack1$;

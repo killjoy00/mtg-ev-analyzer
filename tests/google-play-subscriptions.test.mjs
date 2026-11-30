@@ -161,6 +161,10 @@ test('API uses fixed application, v2 read, acknowledgement POST and encoded toke
   assert.equal(calls[0].init.redirect,'error');
   await assert.rejects(client.getSubscription('..'),{code:'PLAY_TOKEN_INVALID'});
   assert.equal(calls.length,2);
+  await client.acknowledgeSubscription(opaque,{resubscriptionAccountBinding:binding});
+  assert.deepEqual(JSON.parse(calls[2].init.body),{externalAccountIds:{obfuscatedAccountId:binding}});
+  await assert.rejects(client.acknowledgeSubscription(opaque,{resubscriptionAccountBinding:'wrong'}),{code:'PLAY_ACCOUNT_MISMATCH'});
+  assert.equal(calls.length,3);
 });
 
 test('upstream credentials, URLs and response bodies never appear in errors', async () => {
