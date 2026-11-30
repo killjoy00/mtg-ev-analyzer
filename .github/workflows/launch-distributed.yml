@@ -52,18 +52,18 @@ jobs:
             # An owner-approved, exact-parent request is an alternative to the
             # Run workflow button. Only this synchronize event can opt in;
             # ordinary pushes, reopened PRs, forks and stale requests cannot.
-            SOURCE_PARENT="$(git rev-parse "$HEAD_SHA^1")" node --input-type=module <<'JS'
-            import {readFileSync,appendFileSync} from 'node:fs';
-            import assert from 'node:assert/strict';
-            const r=JSON.parse(readFileSync('.github/launch-capacity-request.json','utf8'));
-            assert.deepEqual(Object.keys(r).sort(),['operation','pr_number','reason','source_parent']);
-            assert.equal(r.operation,'run-isolated-25-player');
-            assert.equal(r.pr_number,Number(process.env.REVIEWED_PR));
-            assert.equal(r.source_parent,process.env.SOURCE_PARENT);
-            assert.match(r.source_parent,/^[a-f0-9]{40}$/);
-            assert.ok(typeof r.reason==='string'&&r.reason.trim());
-            appendFileSync(process.env.GITHUB_OUTPUT,'run_load=true\nreason=owner_reviewed_request\n');
-            JS
+            SOURCE_PARENT="$(git rev-parse "$HEAD_SHA^1")" node -e '
+              const {readFileSync,appendFileSync}=require("node:fs");
+              const assert=require("node:assert/strict");
+              const r=JSON.parse(readFileSync(".github/launch-capacity-request.json","utf8"));
+              assert.deepEqual(Object.keys(r).sort(),["operation","pr_number","reason","source_parent"]);
+              assert.equal(r.operation,"run-isolated-25-player");
+              assert.equal(r.pr_number,Number(process.env.REVIEWED_PR));
+              assert.equal(r.source_parent,process.env.SOURCE_PARENT);
+              assert.match(r.source_parent,/^[a-f0-9]{40}$/);
+              assert.ok(typeof r.reason==="string"&&r.reason.trim());
+              appendFileSync(process.env.GITHUB_OUTPUT,"run_load=true\nreason=owner_reviewed_request\n");
+            '
             node scripts/launch-change-scope.mjs "$BASE_SHA" "$HEAD_SHA" | grep '^require_performance=' >> "$GITHUB_OUTPUT"
           else
             # The capacity rehearsal is opt-in. It shares the account's Durable
