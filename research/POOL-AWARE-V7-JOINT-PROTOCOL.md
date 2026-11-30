@@ -268,3 +268,20 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
 - **2026-11-30, embedding integration parity (run 46444971185, development tables only).** The final read's embedding path (`fit_embedding` in the current model module, vendored embedding module sha256 1bad8a43...) reproduces the learned-synergy agent's development output, which ran on the older model module.
   - **BLB:** identical (rank 16, ridge 1; per-draft losses equal to the last bit).
   - **BRO:** same rank 8 and ridge 1; pooled raw loss differs by -5.8e-7, within the 1e-6 tolerance. The largest single-draft difference is 0.003, consistent with the optimizer stopping at a marginally different point inside its convergence tolerance.
+- **2026-11-30, learned synergy result (runs 46444616839 and earlier, all 31 formats; verified independently).** J2-s1 plus the symmetric low-rank embedding passes the predeclared bar.
+  - **Pooled tempered log loss, embedding minus J2-s1 (95% paired whole-draft interval):**
+    - Strict: -0.0153 [-0.0163, -0.0143];
+    - Legacy: -0.0154 [-0.0173, -0.0136];
+    - Cube: -0.0177 [-0.0273, -0.0096].
+  - **Baseline parity.** The J2-s1 baseline reproduces round 4 exactly (0.93334 / 0.97909 / 1.14382).
+  - **Per format.** Every point estimate improves (-0.011 to -0.028). The only interval that crosses zero is KTK's. HBG, PIO and SIR are reported but excluded from pooled acceptance, as for every arm.
+  - **Selection.** Ridge 1, the smallest value in the grid, won in all 31 formats. Rank: 4 in one format, 8 in 18, 16 in 12. In small formats (KTK, TMT, HBG, Cube) the inner loss rises with rank at ridge 1 (up to +0.0147 in KTK), which suggests overfitting, not a convergence failure. All 372 configurations converged.
+  - **Temperature.** The embedding's pooled development exponents are 1.10 / 1.05 / 1.00, against 1.10 / 1.10 / 1.00 for J2-s1. If the embedding is adopted, the frozen exponents change.
+  - **Status.** Development evidence only. The recipe is not changed yet.
+  - **Predeclared next step: lower-ridge follow-up.** Adds ridges 0.3 and 0.1 to the grid (ranks 4, 8, 16; ridges 0.1, 0.3, 1, 10, 30, 100). Selection uses the inner training split only; the optimizer and the acceptance bar are unchanged.
+    - **Report:**
+      - the selected (rank, ridge) per format;
+      - the outer delta against J2-s1;
+      - the outer delta against the ridge-1-floor selection.
+    - **No further extension:** if 0.1 is again the most selected ridge, the grid is not extended without an owner decision.
+  - **If drift passes,** the combined confirmation round re-selects the embedding's rank and ridge with age weighting on, because weighting changes the effective sample size and so the ridge balance.
