@@ -1,12 +1,12 @@
 {
   "operation": "upload-exact-android-aab-production",
-  "reason": "Owner authorized Android 1.0 Production with the merged player-facing wording cleanup (#1891). Submit the exact signed Android 1.0 versionCode 101254 from protected main build 46202168201. All four exact-main RC smoke jobs passed at 4aa91ef1f0f98ff5f6d604500e6cdae1886bb914 in run 46157767318; only release request files changed before the signed build. The signed bundle, registered upload signer, live AdMob runtime config, R8 mapping and native privacy audit all passed. Verify the immutable artifact digest, unchanged native source and existing submitted Data Safety evidence. Preserve existing Production countries, tracks, testers and disclosures. No iOS action or mandatory-update change.",
-  "source_run_id": 46202168201,
-  "source_artifact_id": 15287375064,
-  "source_sha": "7cf8ef7601e632b07d905f466043a1b6843f1b8a",
+  "reason": "Owner authorized the Google Play Elite billing release to Production. Submit the exact signed Android 1.0 versionCode 101306 from protected main build 46507333827 at 54c7695: Google Play Billing linked (Billing Library 9, BILLING permission, zero billing manifest policy errors), registered upload signer verified, live AdMob runtime config, R8 mapping and native privacy audit passed. Mobile exact-main RC smoke passed at da4fa50 with no mobile changes through 54c7695. Data safety with Purchase history submitted in run 46507333785. Checkout remains server-controlled and off until a separate backend release. Preserve existing Production countries, tracks, testers and disclosures. No iOS action or mandatory-update change.",
+  "source_run_id": 46507333827,
+  "source_artifact_id": 15423941625,
+  "source_sha": "54c769593b3299c86de620400df866795a9041a8",
   "artifact_name": "pack-one-play-signed-aab",
-  "artifact_digest": "sha256:61fc1294200d0d0237e2e826a928f4c716ea81fd1a4da2fa3f1472fc81c398f9",
-  "version_code": 101254,
+  "artifact_digest": "sha256:10a411db1b5403b87308b4727013ed1850b25de74a461cbdd47e22cc77c2d84a",
+  "version_code": 101306,
   "track": "production",
-  "data_safety_run_id": 44561910073
+  "data_safety_run_id": 46507333785
 }
