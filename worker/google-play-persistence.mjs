@@ -87,7 +87,7 @@ function sameAccessObservation(a,b) {
 // Two agreeing reads mitigate ambiguity, not a documented Google consistency guarantee.
 // Acknowledgement remains a later durable retry operation, never a client action.
 export async function observeAndApplyGooglePlaySubscription({
-  query,client,authUserId,purchaseToken,tokenEncryption,
+  query,client,authUserId,purchaseToken,tokenEncryption,queueRetries=true,
 }={}) {
   if(typeof authUserId!=='string'||!UUID.test(authUserId))throw failure('PLAY_ACCOUNT');
   let expectedAccountBinding;
@@ -109,7 +109,7 @@ export async function observeAndApplyGooglePlaySubscription({
     // Do not persist arbitrary client tokens before proof of ownership.
     // For previously owned tokens the SQL checks ownership again and retains
     // the existing encrypted token. Queue insertion never creates a grant.
-    if(!verifiedOwner)return {applied:false,outcome:'reconcile_required',retryable:true,queued:false};
+    if(!verifiedOwner||!queueRetries)return {applied:false,outcome:'reconcile_required',retryable:true,queued:false};
     let queued;
     try {
       queued=(await query('SELECT pack1_queue_google_play_reconciliation($1::uuid,$2,$3,$4,$5) AS queued',

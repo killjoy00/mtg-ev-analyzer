@@ -67,6 +67,11 @@ CREATE TABLE IF NOT EXISTS google_play_reconcile_queue (
   encrypted_token text NOT NULL CHECK(length(encrypted_token) BETWEEN 32 AND 8192),
   reason text NOT NULL CHECK(reason IN ('observation_conflict','provider_retry','linked_unresolved','clock_skew','chain_mismatch')),
   enqueue_version bigint NOT NULL DEFAULT 1 CHECK(enqueue_version>0),
+  lease_id uuid,
+  lease_until timestamptz,
+  attempts integer NOT NULL DEFAULT 0 CHECK(attempts>=0),
+  last_result text CHECK(last_result IN ('retry_required','provider_failure','decrypt_failure','apply_refused','internal_failure')),
+  CHECK((lease_id IS NULL)=(lease_until IS NULL)),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   next_attempt_at timestamptz NOT NULL DEFAULT now(),
@@ -117,6 +122,71 @@ BEGIN
     AND google_play_reconcile_queue.account_binding=excluded.account_binding;
   GET DIAGNOSTICS affected=ROW_COUNT;
   RETURN affected=1;
+END
+$pack1$;
+
+-- Claim one due row atomically. Separate workers cannot claim the same row
+-- before its lease expires; a crashed worker leaves durable work behind.
+-- No grant changes or external provider calls are performed in this function.
+CREATE OR REPLACE FUNCTION pack1_claim_google_play_reconciliation(p_lease_id uuid)
+RETURNS TABLE(token_fingerprint text,auth_user_id uuid,account_binding text,
+  encrypted_token text,enqueue_version text)
+LANGUAGE sql VOLATILE AS $pack1$
+  WITH due AS (
+    SELECT q.token_fingerprint FROM google_play_reconcile_queue q
+    WHERE p_lease_id IS NOT NULL AND q.next_attempt_at<=clock_timestamp()
+      AND (q.lease_until IS NULL OR q.lease_until<=clock_timestamp())
+    ORDER BY q.next_attempt_at,q.token_fingerprint
+    LIMIT 1 FOR UPDATE SKIP LOCKED
+  )
+  UPDATE google_play_reconcile_queue q SET
+    lease_id=p_lease_id,lease_until=clock_timestamp()+interval '5 minutes',
+    attempts=LEAST(q.attempts::bigint+1,2147483647)::integer,updated_at=clock_timestamp()
+  FROM due WHERE q.token_fingerprint=due.token_fingerprint
+  RETURNING q.token_fingerprint,q.auth_user_id,q.account_binding,
+    q.encrypted_token,q.enqueue_version::text
+$pack1$;
+
+-- Fence completion by both lease and enqueue version. An old worker cannot
+-- delete a newer request or release another worker's lease. A concurrent enqueue
+-- survives successful completion and is eligible for a fresh read.
+CREATE OR REPLACE FUNCTION pack1_finish_google_play_reconciliation(
+  p_token_fingerprint text,p_lease_id uuid,p_enqueue_version bigint,p_result text)
+RETURNS text LANGUAGE plpgsql VOLATILE AS $pack1$
+DECLARE
+  existing google_play_reconcile_queue%ROWTYPE;
+  finished_at timestamptz;
+BEGIN
+  IF p_token_fingerprint IS NULL OR p_token_fingerprint !~ '^[0-9a-f]{64}$'
+    OR p_lease_id IS NULL OR p_enqueue_version IS NULL OR p_enqueue_version<=0
+    OR p_result IS NULL OR p_result NOT IN
+      ('complete','retry_required','provider_failure','decrypt_failure','apply_refused','internal_failure') THEN
+    RETURN 'invalid';
+  END IF;
+  SELECT * INTO existing FROM google_play_reconcile_queue q
+    WHERE q.token_fingerprint=p_token_fingerprint FOR UPDATE;
+  finished_at=clock_timestamp();
+  IF NOT FOUND OR existing.lease_id IS DISTINCT FROM p_lease_id
+    OR existing.lease_until IS NULL OR existing.lease_until<=finished_at THEN
+    RETURN 'lease_lost';
+  END IF;
+  IF existing.enqueue_version<>p_enqueue_version THEN
+    UPDATE google_play_reconcile_queue SET lease_id=NULL,lease_until=NULL,
+      next_attempt_at=finished_at,updated_at=finished_at
+      WHERE token_fingerprint=p_token_fingerprint;
+    RETURN 'newer_request';
+  END IF;
+  IF p_result='complete' THEN
+    DELETE FROM google_play_reconcile_queue WHERE token_fingerprint=p_token_fingerprint;
+    RETURN 'completed';
+  END IF;
+  -- Never silently discard unresolved work. Back off from 15 seconds to a
+  -- maximum of 15 minutes; the runtime must alert on repeated failures.
+  UPDATE google_play_reconcile_queue SET lease_id=NULL,lease_until=NULL,
+    last_result=p_result,updated_at=finished_at,
+    next_attempt_at=finished_at+make_interval(secs=>LEAST(900,15*(2^LEAST(GREATEST(existing.attempts-1,0),6)))::double precision)
+    WHERE token_fingerprint=p_token_fingerprint;
+  RETURN 'rescheduled';
 END
 $pack1$;
 

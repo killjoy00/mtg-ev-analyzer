@@ -158,6 +158,36 @@ try {
   assert.equal(await apply(other,queuedToken),'account_mismatch');
   assert.ok([false,'f'].includes(await queue(account,refundToken)));
 
+  // The durable processor's lease/version fence must work across independent
+  // Neon sessions, including external enqueue while a worker owns a lease.
+  const leaseA=randomUUID(),leaseB=randomUUID();
+  const claim=async lease=>(await query('SELECT * FROM pack1_claim_google_play_reconciliation($1::uuid)',[lease])).rows;
+  const finish=async(token,lease,version,result)=>(await query('SELECT pack1_finish_google_play_reconciliation($1,$2::uuid,$3::bigint,$4) AS outcome',
+    [fingerprint(token),lease,version,result])).rows[0].outcome;
+  const claims=await Promise.all([claim(leaseA),claim(leaseB)]);
+  assert.equal(claims[0].length+claims[1].length,1);
+  const claimed=claims[0][0]??claims[1][0],winningLease=claims[0].length?leaseA:leaseB;
+  const losingLease=claims[0].length?leaseB:leaseA;
+  assert.equal(claimed.token_fingerprint,fingerprint(queuedToken));
+  assert.equal(claimed.enqueue_version,'2');
+  assert.equal(await finish(queuedToken,losingLease,'2','complete'),'lease_lost');
+  assert.ok([true,'t'].includes(await queue(account,queuedToken)));
+  assert.equal(await finish(queuedToken,winningLease,'2','complete'),'newer_request');
+  assert.equal(await queueVersion(queuedToken),'3');
+  const leaseC=randomUUID();
+  assert.equal((await claim(leaseC))[0].enqueue_version,'3');
+  assert.equal(await finish(queuedToken,leaseC,'3','provider_failure'),'rescheduled');
+  assert.equal((await claim(randomUUID())).length,0);
+  await query("UPDATE google_play_reconcile_queue SET next_attempt_at=now()-interval '1 second' WHERE token_fingerprint=$1",[fingerprint(queuedToken)]);
+  const leaseD=randomUUID();
+  assert.equal((await claim(leaseD))[0].enqueue_version,'3');
+  await query("UPDATE google_play_reconcile_queue SET lease_until=now()-interval '1 second' WHERE token_fingerprint=$1",[fingerprint(queuedToken)]);
+  const leaseE=randomUUID();
+  assert.equal((await claim(leaseE))[0].enqueue_version,'3');
+  assert.equal(await finish(queuedToken,leaseD,'3','complete'),'lease_lost');
+  assert.equal(await finish(queuedToken,leaseE,'3','complete'),'completed');
+  assert.equal(await queueVersion(queuedToken),undefined);
+
   const sameAccountToken=randomUUID();
   const same=await Promise.all([apply(account,sameAccountToken,{rev:'0'}),apply(account,sameAccountToken,{rev:'0'})]);
   assert.deepEqual(same.sort(),['applied','conflict']);
