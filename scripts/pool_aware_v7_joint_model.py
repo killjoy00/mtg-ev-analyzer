@@ -129,6 +129,7 @@ class Tables:
         if source not in self._structs:
             if source not in ('inferred', 'printed'):
                 raise ValueError('unknown colour source')
+            self._structs.clear()          # one structure in memory at a time (MOM round 4 ran out)
             colours = self.z['card_colours'] if source == 'inferred' else self.printed_colours()
             self._structs[source] = self._structure(colours)
         return self._structs[source]
@@ -429,6 +430,7 @@ def develop(tables_path, configs, output, shared=None):
         if cfg.export or cfg.name in EXPORT:
             output.mkdir(parents=True, exist_ok=True)
             export_probabilities(t, u, output / f'holdout-probabilities-{cfg.name}.npz')
+        del d, u, w                        # free this design before building the next
         print(json.dumps({'arm': cfg.name, **ev, 'converged': info['converged'], 'iterations': info['iterations']}),
               flush=True)
     output.mkdir(parents=True, exist_ok=True)

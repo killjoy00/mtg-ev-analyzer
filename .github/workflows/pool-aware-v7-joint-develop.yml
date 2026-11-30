@@ -8,9 +8,13 @@ name: Pool-aware v7 joint - development fits (holdout only)
 # Inputs (all pinned here):
 #   TABLES_RUN_ID / TABLES_RUN_ID_MOM  development tables (v3: 30 formats + MOM rebuild)
 #   CONFIGS                            configuration list
-#   SHARED_PRIOR_ARM / SHARED_PRIOR_RUNS  arm and develop runs whose structural fits
+#   SHARED_PRIOR_ARM / SHARED_PRIOR_RUN_*  arm and develop runs whose structural fits
 #                                      give the cross-format shared prior (pass 2)
+#   SETS                               JSON list of formats to fit (default all 31)
+#   EXTRA_DEVELOP_RUN                  optional earlier develop run whose per-format
+#                                      results join this run's aggregate (no duplicates)
 # Round 4: research/v7-joint-dev-round4.json (pooling, per-pick stages, printed colours).
+# This run: MOM only (its round-4 runner ran out of memory), joined with run 46341678103.
 
 on:
   push:
@@ -36,13 +40,19 @@ env:
   SHARED_PRIOR_RUN_1: '46284666821'
   SHARED_PRIOR_RUN_2: '46310120996'
   SHARED_PRIOR_RUN_3: '46316888773'
+  SETS: '["mom"]'
+  EXTRA_DEVELOP_RUN: '46341678103'
 
 jobs:
   shared-prior:
     if: github.repository == 'killjoy00/mtg-ev-analyzer' && github.ref == 'refs/heads/claude/quirky-cerf-5d2hex' && contains(github.event.head_commit.message, '[joint-develop]')
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    outputs:
+      sets: ${{ steps.sets.outputs.sets }}
     steps:
+      - id: sets
+        run: echo "sets=$SETS" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
@@ -88,7 +98,7 @@ jobs:
       fail-fast: false
       max-parallel: 12
       matrix:
-        set: [blb, bro, dft, dmu, dsk, ecl, eoe, fdn, fin, fra, hbg, hob, ktk, lci, ltr, mh3, mkm, mom, msh, neo, one, otj, pio, powered-cube, sir, snc, sos, tdm, tla, tmt, woe]
+        set: ${{ fromJSON(needs.shared-prior.outputs.sets) }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -147,7 +157,17 @@ jobs:
         with:
           pattern: pool-aware-v7-joint-develop-*
           path: artifacts/develop
-      - run: python -u scripts/pool_aware_v7_joint_aggregate.py --input artifacts/develop --output artifacts/pooled/pooled.json
+      - name: Per-format results from an earlier develop run
+        if: env.EXTRA_DEVELOP_RUN != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.EXTRA_DEVELOP_RUN }}
+          pattern: pool-aware-v7-joint-develop-*
+          path: artifacts/develop-extra
+      - name: Drop the earlier run's pooled summary (recomputed here)
+        run: rm -rf artifacts/develop-extra/pool-aware-v7-joint-develop-pooled artifacts/develop/pool-aware-v7-joint-develop-pooled
+      - run: python -u scripts/pool_aware_v7_joint_aggregate.py --input artifacts --output artifacts/pooled/pooled.json
       - run: cat artifacts/pooled/pooled.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
