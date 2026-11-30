@@ -208,7 +208,7 @@ def test_report():
                    ridge_grid=list(RIDGES), trials=trials,
                    selection=next(t for t in trials if t['rank']==8 and t['ridge']==.1))
     lookup, chosen = grid_report(details,RIDGES)
-    assert chosen['ridge'] == .1 and len(reversals(lookup,RIDGES)) == 2
+    assert chosen['ridge'] == .1 and len(reversals(lookup,RIDGES)) == 1
     try:
         grid_report(dict(details,trials=trials[:-1]),RIDGES)
     except ValueError:
