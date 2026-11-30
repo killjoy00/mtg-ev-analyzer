@@ -1,5 +1,6 @@
 name: Pool-aware v7 joint - acceptance scorer development dry run
-# Revision 2: test exact latest acceptance source after the earlier capture pass.
+# Revision 3: width-invariant exact cluster reduction and real-input regression.
+# The obsolete revision-2 run may fail; the immutable metrics run is untouched.
 # Actual round-3 residual holdouts. Alternate joint arm is a wiring proxy,
 # not a retrofit result. No validation/Traditional-validation/production read.
 on:
@@ -42,7 +43,7 @@ jobs:
           set -euo pipefail
           deadline=$((SECONDS + 19500))
           while (( SECONDS < deadline )); do
-            status=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/46341005590" --jq .status)
+            status=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/46341566973" --jq .status)
             if [[ "$status" == completed ]]; then exit 0; fi
             sleep 60
           done
@@ -54,7 +55,7 @@ jobs:
     timeout-minutes: 150
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 5
       matrix:
         set: [dft, hbg, mom, woe, powered-cube]
     env:
