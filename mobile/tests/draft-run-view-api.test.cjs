@@ -66,6 +66,9 @@ test('native result-share arrivals and starts retain attribution without changin
   assert.deepEqual(requests[1].body, { daily: true, environment: 'latest', source: 'result_share' });
   assert.deepEqual(requests[2].body, { daily: true, environment: 'latest' });
   assert.equal(requests[0].mobileSessionToken, session.playerToken);
+  assert.equal(requests[1].clientPlatform, 'ios');
+  assert.equal(requests[2].clientPlatform, 'ios');
+  assert.equal(requests[0].clientPlatform, undefined, 'unrelated growth transport stays unchanged');
   assert.equal(requests[0].mobileAccountToken, undefined, 'guest arrivals remain anonymous');
   assert.equal(requests[0].credentials, 'omit');
   const signedIn = { ...session, accountToken: 'synthetic-account-token' };
@@ -78,4 +81,17 @@ test('native result-share arrivals and starts retain attribution without changin
     source: 'result_share', daily: true, kind: 'undated', set: 'latest', context: 'ios',
   } }]);
   assert.ok(!JSON.stringify(requests[3].body).includes(signedIn.accountToken));
+});
+
+test('Android start and final-pick requests pass the same bounded platform', async () => {
+  const requests = [];
+  const api = compileModule('src/api/draftRun.ts', {
+    'expo-application': {},
+    'react-native': { Platform: { OS: 'android' } },
+    '@/src/api/client': { requestJson: async (url, options) => { requests.push(options); return { ok: true }; } },
+  });
+  const session = { playerToken: 'synthetic-player-token' };
+  await api.startDailyDraftRun(session);
+  await api.submitDraftRunPick({ id: 'synthetic-run', revision: 7, answers: Array(7).fill({}), current: { puzzle_id: 'last-pick' } }, 'card-a', session);
+  assert.deepEqual(requests.map(r => r.clientPlatform), ['android', 'android']);
 });
