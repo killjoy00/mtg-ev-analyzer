@@ -65,6 +65,21 @@ async function awaitAdminVersionAlignment(){
   },'Admin Pages/gateway/Draft API versions must converge before release acceptance');
 }
 await awaitAdminVersionAlignment();
+if(process.argv.includes('--expect-dormant-sponsorships')){
+  const {data:flags}=await call('/draft/health?quick=1');
+  assert.equal(flags.release_commit,commit);
+  assert.equal(flags.sponsorship_admin_enabled,true);
+  assert.equal(flags.sponsorship_delivery_enabled,false);
+  const {data:delivery}=await call('/draft/v1/sponsorships?surface=home',{headers:{origin}});
+  assert.deepEqual(delivery,{enabled:false,creatives:{}},'public issuance disabled without a player lookup');
+  await call('/draft/v1/admin/sponsorships',{headers:{origin},expected:401});
+  const config=await fetch(origin+'/sponsorship-config.js',{cache:'no-store',redirect:'manual',signal:AbortSignal.timeout(10000)});
+  assert.equal(config.status,200,'sponsorship configuration published');
+  assert.match(await config.text(),/enabled:\s*false\b/,'web delivery is off');
+  const admin=await fetch(origin+'/admin/sponsorships.mjs',{cache:'no-store',redirect:'manual',signal:AbortSignal.timeout(10000)});
+  assert.equal(admin.status,200,'Admin sponsorship module published');
+  console.log('Dormant sponsorship rollout: owner management enabled, public issuance disabled, protected Admin route and Pages assets verified.');
+}
 console.log(JSON.stringify({event:'results_privacy_launch_verified',...await verifyResultsLaunch({expectedActive:true})}));
 // A version-aligned release can still omit new Admin endpoints from the
 // Cloudflare gateway allowlist. A no-session GET must reach the Neon Admin
