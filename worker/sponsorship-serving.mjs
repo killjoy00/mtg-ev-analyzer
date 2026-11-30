@@ -9,7 +9,6 @@ const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const PLATFORMS=['web','ios','android','native_unknown','unknown'];
 const KINDS=Object.freeze({rendered:'sponsor_rendered',viewable:'sponsor_viewable',click:'sponsor_click'});
 const FIELDS=['id','state','sponsor','message','cta','destination','logo_path','starts_at','ends_at','inventory','price_cents'];
-const eligibleEvent='sponsor_eligible';
 const fail=(message,status=400)=>{throw Object.assign(Error(message),{status});};
 const parse=v=>typeof v==='string'?JSON.parse(v):v;
 const truth=v=>v===true||v==='t'||v==='true';

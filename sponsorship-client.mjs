@@ -10,7 +10,7 @@ export function validatedCreative(value,slot,now=Date.now()){
   for(const [key,max] of [['sponsor',100],['message',220],['cta',48],['disclosure',180]])if(typeof value[key]!=='string'||(key!=='message'&&!value[key].trim())||value[key].length>max)return null;
   let url;try{url=new URL(value.destination);}catch{return null;}
   if(url.protocol!=='https:'||url.username||url.password||url.port)return null;
-  if(typeof value.logo_path!=='string'||value.logo_path.length>100000||!(/^(\/assets\/sponsors\/[a-z0-9][a-z0-9_-]{0,110}\.(png|webp|jpg|jpeg)|data:image\/png;base64,[A-Za-z0-9+/]+={0,2})$/.test(value.logo_path)))return null;
+  if(typeof value.logo_path!=='string'||value.logo_path.length>65536||!(/^(\/assets\/sponsors\/[a-z0-9][a-z0-9_-]{0,110}\.(png|webp|jpg|jpeg)|data:image\/png;base64,[A-Za-z0-9+/]+={0,2})$/.test(value.logo_path)))return null;
   return value;
 }
 let stopped=false,installed=false;

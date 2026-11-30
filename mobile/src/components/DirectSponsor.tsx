@@ -1,18 +1,23 @@
-import { useEffect, useRef, useState, useCallback } from 'react';
-import { AppState, Linking, Pressable, View, type ScrollView, type RefObject } from 'react-native';
+import { useEffect, useRef, useState, useCallback, type RefObject } from 'react';
+import { AppState, Linking, Pressable, View, type ScrollView } from 'react-native';
 import { Image } from 'expo-image';
-import { useIsFocused } from '@react-navigation/native';
+import { useFocusEffect } from 'expo-router';
 import { Text } from '@/src/components/Text';
 import { colors } from '@/src/theme';
 import { readSession, subscribeSession, type MobileSession } from '@/src/storage/session';
 import { loadSponsors, recordSponsor, sponsorSessionMatches, validSponsor, type SponsorCreative } from '@/src/api/sponsorships';
 
 type Viewport = RefObject<ScrollView | null>;
+function useFocused() {
+  const [focused, setFocused] = useState(false);
+  useFocusEffect(useCallback(() => { setFocused(true); return () => setFocused(false); }, []));
+  return focused;
+}
 export function DirectSponsor({ creative, session, viewport, compact = false }: {
   creative: SponsorCreative; session: MobileSession; viewport: Viewport; compact?: boolean;
 }) {
-  const focused = useIsFocused(), box = useRef<View>(null);
-  const [visible, setVisible] = useState(true);
+  const focused = useFocused(), box = useRef<View>(null);
+  const [visible, setVisible] = useState(false);
   const issued = useRef(false), measured = useRef(false), clicked = useRef(false);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const active = useRef(false), since = useRef<number | null>(null);
@@ -23,7 +28,7 @@ export function DirectSponsor({ creative, session, viewport, compact = false }: 
     let alive = true;
     active.current = false;
     if (!validSponsor(creative, creative.placement)) { setVisible(false); return; }
-    void readSession().then(current => { if (alive) { active.current = sponsorSessionMatches(current, session); if (!active.current) setVisible(false); } }).catch(() => { if (alive) setVisible(false); });
+    void readSession().then(current => { if (alive) { active.current = sponsorSessionMatches(current, session); setVisible(active.current); } }).catch(() => { if (alive) setVisible(false); });
     const unsub = subscribeSession(current => { if (!sponsorSessionMatches(current, session)) { active.current = false; setVisible(false); } });
     const expiry = setTimeout(() => { active.current = false; setVisible(false); }, Math.max(0, Date.parse(creative.expires_at) - Date.now()));
     return () => { alive = false; active.current = false; unsub(); clearTimeout(expiry); };
@@ -72,7 +77,7 @@ export function DirectSponsor({ creative, session, viewport, compact = false }: 
   );
 }
 export function DailyResultSponsor({ session, runId, environment, viewport }: { session: MobileSession; runId: string; environment: string; viewport: Viewport }) {
-  const focused = useIsFocused();
+  const focused = useFocused();
   const [creative, setCreative] = useState<SponsorCreative | null>(null);
   useEffect(() => {
     setCreative(null); if (!focused) return;
