@@ -172,6 +172,14 @@ def read_joint(folder,c,sid,evidence,dry_run,records):
                   for view,t in [('raw',1.),('tempered',c['temperature_exponents'][k][phase])]}
                   for k,a in [('v6','v6'),('J',source_arm)]}
         official_top1={k:float(z[a+'__hits'].sum()/len(records[0])) for k,a in [('v6','v6'),('J',source_arm)]}
+    if not dry_run:
+        for name in ('J','v6'):
+            declared=r['validation_strong'][name]
+            require(declared['decisions']==len(records[0]) and
+                    abs(declared['log_loss']-official[name]['raw'])<1e-10 and
+                    abs(declared['log_loss_tempered']-official[name]['tempered'])<1e-10 and
+                    abs(declared['top1']-official_top1[name])<1e-10,
+                    'final.json vs draft-losses parity '+name)
     p={id(x):weights(x,skill.ZERO) for rs in records for x,_,_ in rs}
     for name,ps in [('v6',p),('J',q)]:
         for view,a in [('raw',1.),('tempered',c['temperature_exponents'][name][phase])]:
@@ -343,13 +351,22 @@ def capture_format(*,sid,evidence,config_path,joint_folder,records,outcomes,meta
         if base_outcome['status']=='complete' and v['status']=='complete':
             # Each call uses identical sorted records and reviewed source seeds.
             ctx.outcome_comparison([(base_outcome,v)])
-            require(base_outcome['fisher_sums'][0]==v['fisher_sums'][0],
-                    'nonexact native outcome anchor '+a)
+            require(base_outcome['fisher_sums'][0]==v['fisher_sums'][0] and
+                    all(x is None or y is None or x[0]==y[0] for x,y in
+                        zip(base_outcome['bootstrap_fisher_sums'],v['bootstrap_fisher_sums'])),
+                    'nonexact native outcome anchor/draw '+a)
     loss=combined.cluster_bank(sid,'elite',prediction_rows(elite,ps,'loss'))
     top=combined.cluster_bank(sid,'elite',prediction_rows(elite,ps,'top1'))
     require(abs(loss['total'][1]/loss['total'][0]-native_report['elite']['prediction']['v6']['raw_log_loss'])<1e-10,
             'reviewed v6 log loss parity')
     require(top['total'][1]/top['total'][0]==native_report['elite']['prediction']['v6']['top1'],'exact v6 top1 parity')
+    # Independently duplicate the native v6 prediction column, using the
+    # reviewed cluster bank, and demand exact equality of every draw.
+    for key,bank in [('loss',loss),('top1',top)]:
+        z=combined.cluster_bank(sid,'elite',prediction_rows(elite,{'v6':p,'zero':native},key))
+        require(z['total'][1]==z['total'][2]==bank['total'][1] and
+                all(x[1]==x[2]==y[1] and x[0]==y[0] for x,y in zip(z['bootstrap'],bank['bootstrap'])),
+                'nonexact native v6 '+key+' cluster control')
     # Original combined banks carry stable anonymous source ordinals. Align by
     # exact row keys rather than relying on record order.
     retrofit=None
@@ -409,6 +426,10 @@ def capture_format(*,sid,evidence,config_path,joint_folder,records,outcomes,meta
             'traditional':t,'lofo':cold,'strata':strata,
             'movement':movement(records,p,ps['J'],1/tau(c,sid))}
     exp.write(output,result)
+    print(json.dumps({'set':sid,'phase':result['phase'],'validation_opened':result['validation_opened'],
+                      'read_audit':result['read_audit'],'exact_v6_representation_audit':audit,
+                      'decisions':result['decisions'],'traditional_status':t['status'],
+                      'lofo_status':cold['status'],'development_proxy':result['development_proxy']}),flush=True)
     return result
 
 
@@ -441,13 +462,16 @@ def profile_pair(reports,arm,scope,single=None):
         # Joint simulation with exact same anonymous draft indices/cells and
         # same profiles; never subtract independent AUC intervals.
         for b in r['bank']:
-            y=b[:5]+[b[5+names.index('J')],b[5+names.index(arm)]]
-            rows.extend(metrics.simulation_rows(r['set'],[y],['J',arm]))
-    profile=metrics.profile_many(rows,CUBE if scope==CUBE else 'mixed',['J',arm],single=single,
+            y=b[:5]+[b[5+names.index('J')],b[5+names.index(arm)],b[4]]
+            rows.extend(metrics.simulation_rows(r['set'],[y],['J',arm,'v6-control']))
+    profile=metrics.profile_many(rows,CUBE if scope==CUBE else 'mixed',['J',arm,'v6-control'],single=single,
                                  runs=stat.RUNS if single else 10000,
                                  per_draw=stat.BOOTSTRAP_RUNS if single else 2000)
     if profile['status']!='measured':return None
-    point=profile['point'];samples=[x['J']-x[arm] for x in profile['bootstrap'] if x is not None]
+    point=profile['point']
+    require(point['v6']==point['v6-control'] and all(x is None or x['v6']==x['v6-control'] for x in profile['bootstrap']),
+            'nonexact native v6 profile control')
+    samples=[x['J']-x[arm] for x in profile['bootstrap'] if x is not None]
     if len(samples)<.9*DRAWS:return None
     return {'value':point['J'],'reference':point[arm],'delta':point['J']-point[arm],
             'ci95':np.quantile(samples,[.025,.975]).tolist(),'draws':len(samples)}
@@ -463,11 +487,11 @@ def outcome_pair(reports,arm):
 
 
 def gate(condition,scope,metric,threshold,direction,comparison):
-    if metric is None:
+    if metric is None or (direction!='point_le' and not metric.get('ci95')):
         passed=None
     else:
         value=metric['delta'] if direction=='point_le' else metric['ci95'][1 if direction=='upper_lt' else 0]
-        passed=bool(value<threshold if direction=='upper_lt' else value<=threshold if direction=='point_le' else value>=threshold)
+        passed=None if not math.isfinite(value) else bool(value<threshold if direction=='upper_lt' else value<=threshold if direction=='point_le' else value>=threshold)
     return {'condition':condition,'scope':scope,'comparison':comparison,'metric':metric,
             'direction':direction,'threshold':threshold,'status':'BLOCKED' if passed is None else 'PASS' if passed else 'FAIL'}
 
@@ -553,7 +577,11 @@ def score(*,folder,config_path,decision_path,output,dry_run=False,proxy_arm=None
             # Never treat absent coverage as a pass.
             rows.append(gate('7a',scope,paired_bank(trad,'top1','J','v6') if trad else None,-.01,'lower_ge','Traditional J minus v6 top-1'))
             rows.append(gate('7b',scope,pooled_tail(trad) if trad else None,.01,'point_le','Traditional J Map B severe tail minus v6'))
+        contenders=['v6','v6-tempered','J',arm]
+        if 'refit' in rs[0]['loss']['names'] and 'refit' not in contenders:contenders.append('refit')
         detail[scope]={'sets':ids,'map_A_tail':pooled_tail(rs,'map_A_tail'),
+                       'contenders':{a:{'strong_log_loss':paired_bank(rs,'loss',a,'v6-tempered'),
+                                        'strong_top1':paired_bank(rs,'top1',a,'v6')} for a in contenders},
                        'commitment_cells':combined.pooled_strata(rs),
                        'traditional_coverage':{r['set']:r['traditional']['status'] for r in rs}}
         for cell in detail[scope]['commitment_cells'].values():
@@ -636,8 +664,15 @@ def self_test():
     d={'release_allowed':False,'recommended':'layer-off off-strong',
        'packages':{'on':{'passes':False},'off':{'passes':True,'arm':'off-strong','powered_cube_card_term':'contrast'}}}
     require(chosen_retrofit(d)==('off-strong','off-contrast'),'retrofit predeclared Cube fallback')
-    # Validation/production phase cannot enter a dry-run export.
+    # Validation/production phase cannot enter a dry-run export. The recipe
+    # is a configuration parameter; test a future recipe name and exponents.
     with tempfile.TemporaryDirectory() as td:
+        c=Path(td)/'config.json'
+        c.write_text(json.dumps({'protocol':'v7-joint-v1','issue':1863,'status':'recipe-frozen',
+            'recipe':{'name':'future-J','tau_struct':2.},
+            'temperature_exponents':{a:{s:1.2 for s in ('strict','legacy',CUBE)} for a in ('J','v6')},
+            'map_b':{'tau_regular':1.6,'tau_powered_cube':1.8}}))
+        require(config(c,True)['recipe']['name']=='future-J','recipe parameter is not generic')
         f=Path(td)/'bad.npz'
         np.savez(f,rows=np.arange(1),draft=np.array(['d']),pick=np.array([1]),cohort=np.array([0]),
             chosen=np.array([0]),cand_offsets=np.array([0,2]),card=np.array(['a','b']),
