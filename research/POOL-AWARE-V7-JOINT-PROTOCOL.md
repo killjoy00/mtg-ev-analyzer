@@ -234,3 +234,4 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
     Provisional serving thresholds are reported, never applied.
   - **Relaunch guard.** Re-run attempts are refused in preflight and at the start of every read job. Preflight also refuses to run if any earlier run of the final workflow started a read job, unless the owner records that run in `validation_read.relaunch_approved_over_runs`.
   - **LOFO** stays unsupplied and report-only. The cold-start study answers the new-set question.
+- **2026-11-30, owner decision: report-only J2-s1 comparison if the recipe changes.** If the learned-synergy embedding becomes the frozen recipe, the single read also fits and scores plain J2-s1 on the same prepared cohorts, as a report-only comparison. It enters no acceptance condition. Whatever it shows, the shipped recipe does not change after the read. A disagreement would start a new development study, not a swap.
