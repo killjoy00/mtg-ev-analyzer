@@ -36,6 +36,13 @@ function readAdMobOptions(): NativeAdMobOptions | undefined {
   }
 }
 const nativeAdMob = readAdMobOptions();
+function readGooglePlayBilling() {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- ordinary test runtimes may not have Expo native config.
+    const module = require('expo-constants') as typeof import('expo-constants');
+    return module.default?.expoConfig?.extra?.googlePlayBilling?.enabled === true;
+  } catch { return false; }
+}
 
 const apiOrigin = cleanOrigin(
   process.env.EXPO_PUBLIC_PACKONE_API_ORIGIN ?? 'https://api.packone.pro',
@@ -43,6 +50,7 @@ const apiOrigin = cleanOrigin(
 
 export const config = Object.freeze({
   environment: resolvedEnvironment,
+  googlePlayBilling: Object.freeze({enabled: readGooglePlayBilling() && !screenshotFixtures}),
   screenshots: Object.freeze({
     fixtures: screenshotFixtures,
   }),

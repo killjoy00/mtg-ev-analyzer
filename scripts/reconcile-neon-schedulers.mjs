@@ -41,6 +41,16 @@ export const NEON_SCHEDULERS=Object.freeze([
   }),
 ]);
 
+// Billing is a separate opt-in inventory. A core scheduler rollout or
+// rollback must never change billing, and a billing rollout must not stop
+// Daily, email or deletion maintenance.
+export const GOOGLE_PLAY_SCHEDULERS=Object.freeze([
+  Object.freeze({name:'pack1-google-play-fast',function_slug:'pack1growth',
+    function_path:'/internal/google-play-maintenance',schedule:Object.freeze({cron:'* * * * *'})}),
+  Object.freeze({name:'pack1-google-play-discovery',function_slug:'pack1growth',
+    function_path:'/internal/google-play-maintenance',schedule:Object.freeze({cron:'2,7,12,17,22,27,32,37,42,47,52,57 * * * *'})}),
+]);
+
 const API='https://console.neon.tech/api/v2';
 
 async function neon(path,{method='GET',body,apiKey=process.env.NEON_API_KEY,fetcher=fetch}={}) {
@@ -57,8 +67,10 @@ async function neon(path,{method='GET',body,apiKey=process.env.NEON_API_KEY,fetc
   return data;
 }
 
-export async function reconcileNeonSchedulers({enabled,apiKey,fetcher=fetch,projectId=NEON_PROJECT_ID,branchId=PRODUCTION_BRANCH}={}) {
+export async function reconcileNeonSchedulers({enabled,scope='core',apiKey,fetcher=fetch,projectId=NEON_PROJECT_ID,branchId=PRODUCTION_BRANCH}={}) {
   if(typeof enabled!=='boolean')throw Error('enabled must be boolean.');
+  if(!['core','google-play'].includes(scope))throw Error('Unknown scheduler scope.');
+  const specs=scope==='google-play'?GOOGLE_PLAY_SCHEDULERS:NEON_SCHEDULERS;
   const base=`/projects/${projectId}/branches/${branchId}/triggers`;
   const listed=await neon(base,{apiKey,fetcher});
   const triggers=Array.isArray(listed?.triggers)?listed.triggers:[];
@@ -66,7 +78,7 @@ export async function reconcileNeonSchedulers({enabled,apiKey,fetcher=fetch,proj
 
   // Validate the whole named inventory before mutating anything. Production
   // must own these definitions; never localize an inherited scheduler silently.
-  for(const spec of NEON_SCHEDULERS) {
+  for(const spec of specs) {
     const existing=byName.get(spec.name);
     if(existing?.type&&existing.type!=='schedule')throw Error(`Trigger ${spec.name} has unexpected type.`);
     if(existing?.inherited)throw Error(`Trigger ${spec.name} is inherited; production must own scheduler definitions.`);
@@ -90,7 +102,7 @@ export async function reconcileNeonSchedulers({enabled,apiKey,fetcher=fetch,proj
   // Phase 1: every definition exists in its exact reviewed form but is disabled.
   // This means a failed setup cannot accidentally start only part of the suite.
   const prepared=[];
-  for(const spec of NEON_SCHEDULERS) {
+  for(const spec of specs) {
     const existing=byName.get(spec.name);
     const body=bodyFor(spec,false);
     const response=existing
@@ -141,7 +153,8 @@ export async function reconcileNeonSchedulers({enabled,apiKey,fetcher=fetch,proj
 }
 
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url) {
-  const action=process.argv[2];
-  if(!['enable','disable'].includes(action||''))throw Error('Usage: reconcile-neon-schedulers.mjs enable|disable');
-  console.log(JSON.stringify(await reconcileNeonSchedulers({enabled:action==='enable'}),null,2));
+  const action=process.argv[2],scope=process.argv[3]||'core';
+  if(!['enable','disable'].includes(action||'')||!['core','google-play'].includes(scope)||process.argv.length>4)
+    throw Error('Usage: reconcile-neon-schedulers.mjs enable|disable [core|google-play]');
+  console.log(JSON.stringify(await reconcileNeonSchedulers({enabled:action==='enable',scope}),null,2));
 }

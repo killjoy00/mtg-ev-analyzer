@@ -17,6 +17,8 @@ import {currentSeasonForPlayer,pastRankingsForPlayer} from './draft-run-season.m
 import {loadDraftRunInsights,loadDraftRunInsightDecision} from './draft-run-insights.mjs';
 import {handlePatreon} from './patreon.mjs';
 import {handleAppleSubscriptions} from './apple-subscriptions.mjs';
+import {createGooglePlayRuntime} from './google-play-runtime-config.mjs';
+import {handleGooglePlaySubscriptions,runGooglePlayMaintenance} from './google-play-routes.mjs';
 import {accountSession,clearAccountCookies,clearPlayerCookie,consumeNeonSession,digest,issueAccountSession,requireTrustedOrigin,revokeAccountSession,revokeAllAccountSessions,withAccountCookies,withPlayerCookie} from './account-session.mjs';
 import {accountRuntimeConfig} from './account-config.mjs';
 import {clearCredentialLimit,consumeCredentialLimit,trustedCredentialNetwork} from './account-credential-limits.mjs';
@@ -51,6 +53,9 @@ const MOBILE_GOOGLE_RETURN='packone://account';
 const PROFILE_KEY_RE = /^[a-f0-9]{16}$/;
 const DAILY_RUN_ID_RE = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const DELETION_TRIGGER_NAMES=new Set(['pack1-account-deletion-maintenance']);
+const PLAY_TRIGGER_NAMES=new Set(['pack1-google-play-fast','pack1-google-play-discovery']);
+// Initialization is local only: no provider network call until a verified route.
+const PLAY_RUNTIME=createGooglePlayRuntime();
 const SOCIAL_TRIGGER_NAMES=new Set([DAILY_SOCIAL_TRIGGER_NAME]);
 let signingKeyCache = { at: 0, key: null };
 
@@ -2524,7 +2529,18 @@ async function handleProfileLookup(request) {
 async function route(request) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(request) });
   const url = new URL(request.url);
-  if (request.method === 'GET' && url.pathname === '/health') return json({ ok: true, ...releaseMetadata(), service: 'pack1-growth', version: 3, results_email_ready:resultsDeliveryConfiguration().ready, results_email_enabled:resultsDeliveryConfiguration().active, profiles: true, account_deletion_enabled:deletionEnabled(), verification_sweep_enabled:verificationSweepEnabled(), deletion_email_configured:deletionEmailConfigured(), launch_watcher_recovery_configured:launchWatcherRecoveryConfigured(), campaign_link_publish_configured:campaignLinkPublishConfigured(), apple_sign_in_configured:appleConfigured(), reminder_delivery_active:reminderReadiness().emailActive||reminderReadiness().pushActive, reminder_delivery_ready:reminderReadiness().emailReady, reminder_email_active:reminderReadiness().emailActive, reminder_push_active:reminderReadiness().pushActive, reminder_push_ready:reminderReadiness().pushReady });
+  if (request.method === 'GET' && url.pathname === '/health') return json({ ok: true, ...releaseMetadata(), service: 'pack1-growth', version: 3, google_play_maintenance_configured:PLAY_RUNTIME.ready&&PLAY_RUNTIME.maintenance, results_email_ready:resultsDeliveryConfiguration().ready, results_email_enabled:resultsDeliveryConfiguration().active, profiles: true, account_deletion_enabled:deletionEnabled(), verification_sweep_enabled:verificationSweepEnabled(), deletion_email_configured:deletionEmailConfigured(), launch_watcher_recovery_configured:launchWatcherRecoveryConfigured(), campaign_link_publish_configured:campaignLinkPublishConfigured(), apple_sign_in_configured:appleConfigured(), reminder_delivery_active:reminderReadiness().emailActive||reminderReadiness().pushActive, reminder_delivery_ready:reminderReadiness().emailReady, reminder_email_active:reminderReadiness().emailActive, reminder_push_active:reminderReadiness().pushActive, reminder_push_ready:reminderReadiness().pushReady });
+  if(url.pathname==='/internal/google-play-maintenance'){
+    if(request.method!=='POST')return json({error:'Not found.'},404);
+    if(!PLAY_RUNTIME.ready||!PLAY_RUNTIME.maintenance)return json({error:'Unavailable.'},503);
+    const trigger=verifyNeonScheduleTrigger(request,await readJson(request,8192),{names:PLAY_TRIGGER_NAMES});
+    if(!trigger)return json({error:'Maintenance identity denied.'},403);
+    const result=await runGooglePlayMaintenance({query,runtime:PLAY_RUNTIME,
+      mode:trigger.name==='pack1-google-play-fast'?'fast':'discovery'});
+    // Sanitized operational counts only; no provider or account identifiers.
+    console.log(JSON.stringify({event:'google_play_maintenance',...result}));
+    return json(result,result.ok?200:503);
+  }
   if (url.pathname === '/internal/account-deletion-maintenance') return handleDeletionMaintenance(request);
   if (url.pathname === '/internal/daily-social-dispatch') return handleDailySocialDispatch(request);
   if(url.pathname==='/v1/admin/patreon-weekly'||url.pathname==='/v1/weekly-publisher')
@@ -2542,6 +2558,7 @@ async function route(request) {
   if (request.method === 'GET' && url.pathname === '/v1/mobile/version') return handleMobileVersionCheck(request,{query,json});
   if (url.pathname.startsWith('/v1/patreon/')) return handlePatreon(request,{query,authSession,json});
   if (url.pathname.startsWith('/v1/apple-subscriptions/')) return handleAppleSubscriptions(request,{query,json,readJson,mobileAccountIdentity});
+  if (url.pathname.startsWith('/v1/google-play-subscriptions/')) return handleGooglePlaySubscriptions(request,{query,json,readJson,mobileAccountIdentity,runtime:PLAY_RUNTIME});
   const adminUserDeletionMatch=url.pathname.match(/^\/v1\/admin\/users\/[a-f0-9-]+\/(?:delete|deletion)$/i);
   if(request.method==='PATCH'&&/^\/v1\/admin\/users\/[a-f0-9-]+\/username$/i.test(url.pathname)) {
     const admin=await adminAccountIdentity(request,{mutation:true});
@@ -2634,11 +2651,24 @@ async function route(request) {
 
 export default {
   async fetch(request) {
-    const internalMaintenance=new Set(['/internal/account-deletion-maintenance','/internal/account-deletion-maintenance-status','/internal/daily-reminders','/internal/daily-social-dispatch','/internal/results-email']).has(new URL(request.url).pathname);
+    const internalMaintenance=new Set(['/internal/account-deletion-maintenance','/internal/account-deletion-maintenance-status','/internal/daily-reminders','/internal/daily-social-dispatch','/internal/results-email','/internal/google-play-maintenance']).has(new URL(request.url).pathname);
     if(!internalMaintenance){const denied=guardIngress(request);if(denied)return denied;}
     try {
       return withCors(await observedRoute(request,'growth',route), request);
     } catch (error) {
+      const playPath=new URL(request.url).pathname;
+      if(playPath.startsWith('/v1/google-play-subscriptions/')||playPath==='/internal/google-play-maintenance'){
+        const status=[400,401,403,404,409,413,415,429,503].includes(Number(error?.status))?Number(error.status):503;
+        const code=typeof error?.code==='string'&&/^PLAY_[A-Z_]{1,60}$/.test(error.code)?error.code:'PLAY_UNAVAILABLE';
+        console.warn(JSON.stringify({event:'google_play_request_rejected',status,code}));
+        const message=code==='PLAY_OWNERSHIP'?'This purchase could not be linked to this Pack One account. Contact support.':
+          code==='PLAY_UNSUPPORTED'?'This purchase is not available for Pack One Elite.':
+          status===401?'Sign in to your Pack One account.':status===429?'Too many requests. Try again shortly.':
+          status===404?'Not found.':status===400?'Google Play did not return a verifiable purchase.':'Google Play subscriptions are temporarily unavailable.';
+        const result=json({error:message,code},status);
+        if(status===429&&Number(error.retryAfter)>0)result.headers.set('retry-after',String(Math.ceil(error.retryAfter)));
+        return withCors(result,request);
+      }
       if(new URL(request.url).pathname.includes('/results')) {
         const status=error?.resultsSafe?Number(error.status||400):[401,403].includes(Number(error?.status))?Number(error.status):503;
         return withCors(json({error:error?.resultsSafe?error.message:status===401?'Sign in to manage these choices.':'Results preferences are temporarily unavailable.'},status),request);

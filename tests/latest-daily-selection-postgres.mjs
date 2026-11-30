@@ -246,7 +246,13 @@ try {
     [array(puzzleIds),SELECTION_FEATURE_VERSION])).rows.map(r=>[r.puzzle_id,r]));
   let scenario=null;
   for(let i=1;i<=28&&!scenario;i++) {
-    const date=`2026-12-${String(i).padStart(2,'0')}`,{run}=await latest(date),rows=await cardsOf(run.map(p=>p.puzzle_id)),used=[];
+    const date=`2026-12-${String(i).padStart(2,'0')}`;
+    const prior=new Date(Date.parse(date)-86400000).toISOString().slice(0,10);
+    // The disposable fixture also seeds real-current-day schedules. Never
+    // choose (and later delete) a preexisting schedule: on Nov 30 the first
+    // December scenario's previous day is already occupied.
+    if((await query('SELECT 1 FROM draft_run_schedules WHERE day=$1::date LIMIT 1',[prior])).rows.length)continue;
+    const {run}=await latest(date),rows=await cardsOf(run.map(p=>p.puzzle_id)),used=[];
     for(const choice of run) {
       const row=rows.get(choice.puzzle_id);
       if(row.band==='easy') {

@@ -254,7 +254,7 @@ test('Android live AdMob manifest audit requires opted-in real IDs and advertisi
     const manifestPath = join(dir, 'AndroidManifest.xml');
     const reportPath = join(dir, 'audit.json');
     writeFileSync(manifestPath, manifest);
-    const env = { ...process.env, PACKONE_ADMOB_ANDROID_ENABLED: enabled ? '1' : '0',
+    const env = { ...process.env, PACKONE_GOOGLE_PLAY_BILLING_NATIVE: '0', PACKONE_ADMOB_ANDROID_ENABLED: enabled ? '1' : '0',
       PACKONE_ADMOB_ANDROID_APP_ID: envAppId, PACKONE_ADMOB_ANDROID_BANNER_ID: envBannerId };
     const result = spawnSync('python3', ['scripts/audit-android-manifest.py', manifestPath, '--output', reportPath], {
       cwd: process.cwd(), env, encoding: 'utf8',
@@ -290,4 +290,29 @@ test('Android live AdMob manifest audit requires opted-in real IDs and advertisi
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('Play Billing manifest audit independently enforces opt-in, billing permission, and store identity', () => {
+  const { spawnSync }=require('node:child_process');
+  const { mkdtempSync, writeFileSync, readFileSync, rmSync }=require('node:fs');
+  const { tmpdir }=require('node:os');
+  const { join }=require('node:path');
+  const dir=mkdtempSync(join(tmpdir(),'packone-play-manifest-'));
+  try {
+    const audit=(mode,billing,packageName='pro.packone.app')=>{
+      const manifest=join(dir,'AndroidManifest.xml'),report=join(dir,'audit.json');
+      writeFileSync(manifest,'<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="'+packageName+'">'+
+        (billing?'<uses-permission android:name="com.android.vending.BILLING" />':'')+'<application /></manifest>');
+      const run=spawnSync('python3',['scripts/audit-android-manifest.py',manifest,'--output',report],{
+        cwd:process.cwd(),env:{...process.env,PACKONE_GOOGLE_PLAY_BILLING_NATIVE:mode,PACKONE_ADMOB_ANDROID_ENABLED:'0'},encoding:'utf8',
+      });
+      return {run,report:JSON.parse(readFileSync(report,'utf8'))};
+    };
+    assert.equal(audit('0',false).run.status,0);
+    assert.notEqual(audit('0',true).run.status,0);
+    assert.equal(audit('1',true).run.status,0);
+    assert.match(audit('1',false).run.stderr,/missing billing permission/);
+    assert.match(audit('1',true,'pro.packone.preview').run.stderr,/store package/);
+    assert.notEqual(audit('unexpected',false).run.status,0);
+  } finally {rmSync(dir,{recursive:true,force:true});}
 });
