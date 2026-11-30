@@ -136,9 +136,15 @@ function EnabledBilling({children}: {children: ReactNode}) {
     };
     const unsubscribe=subscribeSession(recheck);
     recheck();
-    return () => {mounted.current=false;epoch.current++;if(timer)clearTimeout(timer);unsubscribe();};
+    return () => {mounted.current=false;if(timer)clearTimeout(timer);unsubscribe();};
   },[refresh]);
-  useEffect(() => { if (store.connected) void refresh(true); },[store.connected,refresh]);
+  useEffect(() => {
+    if (!store.connected) return;
+    // Defer connection-triggered work and cancel it if the connection changes.
+    // The async refresh owns the loading state and identity generation.
+    const timer=setTimeout(()=>{void refresh(true);},0);
+    return ()=>clearTimeout(timer);
+  },[store.connected,refresh]);
   useAppResume(() => refresh(true));
 
   const buy = useCallback(async () => {
