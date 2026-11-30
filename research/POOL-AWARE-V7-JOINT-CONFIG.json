@@ -1,7 +1,7 @@
 {
   "protocol": "v7-joint-v1",
   "status": "recipe-frozen",
-  "status_note": "Recipe, temperatures and Map B tau frozen 2026-11-29. Metrics module pinned 2026-11-30. The validation read stays blocked until the retrofit development temperatures are recorded, the owner approves, and status becomes 'frozen'.",
+  "status_note": "Recipe, temperatures and Map B tau frozen 2026-11-29. Metrics module and retrofit development temperatures pinned 2026-11-30. The validation read stays blocked until round 5 (drift) and the learned-synergy decision are complete, the owner approves, and status becomes 'frozen'.",
   "issue": 1863,
   "recipe": {
     "name": "J2-s1",
@@ -135,7 +135,7 @@
     "production_shadow": "read-only, same job; aggregates only",
     "workflow": ".github/workflows/pool-aware-v7-joint-final.yml (commit tagged [joint-final-read])",
     "coordinator": "scripts/pool_aware_v7_joint_read.py: validation and Traditional cohorts prepared once per format, shared by J tables, J final fit and the retrofit measurement",
-    "retrofit_temperatures": null,
+    "retrofit_temperatures": {"run_id": 46424908905, "artifact": "pool-aware-v7-retrofit-develop-pooled", "file": "retrofit-temperatures.json", "sha256": "635dac993eed20b7f4d51392d7480c21c34298e46ad8db78221a81add6f84e03"},
     "relaunch_approved_over_runs": []
   },
   "constraints": {

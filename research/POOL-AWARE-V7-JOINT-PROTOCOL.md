@@ -245,3 +245,14 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
     - improvement over J2-s1 of more than 0.002 in Strict and in Legacy separately;
     - Cube no worse.
   - **If drift and synergy both pass,** a combined confirmation round is run before the freeze. This is the last development round; later ideas wait for post-release data.
+- **2026-11-30, retrofit development temperatures (run 46424908905, all 31 formats).** Temperature file sha256 635dac99...6e03 is pinned in `validation_read.retrofit_temperatures`.
+  - **Checks passed.** In every format, holdout membership and per-draft counts match J's exactly and v6 per-draft losses match to within 1e-6. Pooled v6 exponents reproduce the frozen 1.75 / 1.65 / 1.75.
+  - **Exponents** (Strict / Legacy / Cube; all inside the grid):
+    - refit and off-contrast: 1.75 / 1.65 / 1.70;
+    - on-contrast, on-strong, off-strong and off-outcome: 1.70 / 1.65 or 1.60 / 1.70;
+    - on-outcome: 1.65 / 1.60 / 1.70.
+  - **Development preview of condition 2** (tempered strong log loss, retrofit minus J2-s1, 95% interval):
+    - best retrofit arm (on-strong): +0.155 [+0.152, +0.159] Strict, +0.159 [+0.154, +0.164] Legacy, +0.294 [+0.269, +0.321] Cube;
+    - every other arm is worse;
+    - the best retrofit arm improves on v6 by 0.022 Strict and 0.023 Legacy, about one-eighth of J2-s1's gain.
+  - **Status.** Development evidence only; condition 2 is decided at the read.
