@@ -43,8 +43,7 @@ export function createGooglePlayAccessTokenSource({serviceAccount,fetchImpl=fetc
           ||String(result.token_type).toLowerCase()!=='bearer'||!Number.isInteger(seconds)||seconds<60||seconds>3600)throw Error();
         cached={token,until:now()+seconds*1000};return token;
       }catch{throw failure('PLAY_AUTH_UNAVAILABLE');}
-      finally{pending=null;}
-    })();
+    })().finally(()=>{pending=null;});
     return pending;
   };
 }

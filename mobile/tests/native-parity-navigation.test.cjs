@@ -462,6 +462,7 @@ test('native draft navigation titles identify every Daily and practice mode', ()
     'expo-application': {},
     'react-native': { Platform: { OS: 'ios' } },
     '@/src/components/AppleSubscriptionSync': { AppleSubscriptionSync: () => null },
+    '@/src/components/GooglePlayBilling': { GooglePlayBillingRoot: ({children}) => children, GooglePlayElitePanel: () => null },
     '@/src/components/ReminderPushBridge': { ReminderPushBridge: () => null },
     '@/src/components/ScreenErrorBoundary': { ScreenErrorBoundary: () => null },
     '@/src/components/VersionGate': { VersionGate: host('VersionGate') },

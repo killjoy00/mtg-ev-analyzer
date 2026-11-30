@@ -31,8 +31,10 @@ function EnabledBilling({children}: {children: ReactNode}) {
   const checkout = useRef<Owner | null>(null), owner = useRef<Owner | null>(null);
   const last = useRef<{key:string;at:number}|null>(null);
   const inFlight = useRef(new Map<string,Promise<void>>());
-  const current = useCallback(async (expected: Owner) => mounted.current && epoch.current === expected.epoch &&
-    membershipSessionKey(await readSession()) === expected.key, []);
+  const current = useCallback(async (expected: Owner) => {
+    const key = membershipSessionKey(await readSession().catch(()=>null));
+    return mounted.current && epoch.current === expected.epoch && key === expected.key;
+  }, []);
   const show = useCallback((expected: Owner, status: NativeGooglePlayStatus, message: string | null) => {
     if (mounted.current && epoch.current === expected.epoch)
       setState(s => ({...s,status,signedIn:true,message}));
@@ -41,7 +43,8 @@ function EnabledBilling({children}: {children: ReactNode}) {
     if (!validPlayToken(purchase.purchaseToken) || !playPurchaseCanVerify(purchase,expected.binding,allowUnbound))
       throw new Error('This purchase belongs to another account or needs support.');
     const token = purchase.purchaseToken;
-    const existing = inFlight.current.get(token);
+    const requestKey=expected.key+':'+token;
+    const existing = inFlight.current.get(requestKey);
     if (existing) { await existing; return; }
     const work = (async () => {
       if (!await current(expected)) return;
@@ -51,8 +54,8 @@ function EnabledBilling({children}: {children: ReactNode}) {
         result.subscription.active ? 'Elite access is active.' :
           result.subscription.status === 'pending' ? 'Your payment is pending.' : 'Purchase checked. Elite is not active through Google Play.');
     })();
-    inFlight.current.set(token,work);
-    try { await work; } finally { if (inFlight.current.get(token) === work) inFlight.current.delete(token); }
+    inFlight.current.set(requestKey,work);
+    try { await work; } finally { if (inFlight.current.get(requestKey) === work) inFlight.current.delete(requestKey); }
   },[current,show]);
   const handlePurchase = useCallback(async (purchase: PlayPurchase) => {
     // A callback without the account captured at launch cannot authorize an
@@ -89,7 +92,8 @@ function EnabledBilling({children}: {children: ReactNode}) {
       if (!alive()) return;
       if (!session || !key) { owner.current=null;setState(initial);return; }
       const status = await loadNativeGooglePlaySubscriptionStatus(session);
-      if (!alive() || membershipSessionKey(await readSession()) !== key) return;
+      const currentKey=membershipSessionKey(await readSession());
+      if (!alive() || currentKey !== key) return;
       const binding = status.account_binding;
       if (!status.configured || !binding) {
         owner.current=null;setState({status,signedIn:true,busy:false,message:null});return;
@@ -140,9 +144,13 @@ function EnabledBilling({children}: {children: ReactNode}) {
   const buy = useCallback(async () => {
     if (running.current || checkout.current) return;
     const expected=owner.current;
-    if (!expected || !storeRef.current.connected || !await current(expected)) return;
-    running.current=true;setState(s=>({...s,busy:true,message:null}));
+    if (!expected || !storeRef.current.connected) return;
+    // Take the operation lock before awaiting identity, so two rapid taps
+    // cannot both open a native purchase flow.
+    running.current=true;
     try {
+      if(!await current(expected))return;
+      setState(s=>({...s,busy:true,message:null}));
       // Refresh eligibility immediately before launching. Check the device
       // too: a different Pack One account can already own a Play purchase.
       const status=await loadNativeGooglePlaySubscriptionStatus(expected.session);
@@ -172,10 +180,12 @@ function EnabledBilling({children}: {children: ReactNode}) {
   const restore=useCallback(async () => {
     if (running.current) return;
     const expected=owner.current;
-    if (!expected || !storeRef.current.connected || !await current(expected)) return;
+    if (!expected || !storeRef.current.connected) return;
+    running.current=true;
+    if(!await current(expected)){running.current=false;return;}
     // Restore is also a recovery path for a lost callback. It does not start
     // a new charge and still checks server ownership for every token.
-    checkout.current=null;running.current=true;
+    checkout.current=null;
     setState(s=>({...s,busy:true,message:null}));
     try {
       const purchases=elitePlayPurchases(await getAvailableGooglePlayPurchases());
@@ -193,8 +203,13 @@ function EnabledBilling({children}: {children: ReactNode}) {
   return <Context.Provider value={{...state,connected:store.connected,price:offer?.price||null,buy,restore,refresh:()=>refresh(false)}}>{children}</Context.Provider>;
 }
 
-export function GooglePlayElitePanel({hasAccountElite}: {hasAccountElite:boolean}) {
+export function GooglePlayElitePanel({hasAccountElite,onAccessChanged}: {hasAccountElite:boolean;onAccessChanged?:()=>void}) {
   const billing=useContext(Context);
+  const checked=billing?.status?.checked_at;
+  const notified=useRef<string|undefined>(undefined);
+  useEffect(()=>{
+    if(checked&&notified.current!==checked&&billing?.status?.verified){notified.current=checked;onAccessChanged?.();}
+  },[checked,billing?.status?.verified,onAccessChanged]);
   if (!billing) return null;
   const {status,busy,connected,price,signedIn,message}=billing;
   const available=status?.configured===true;

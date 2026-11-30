@@ -85,8 +85,15 @@ async function acceptNotification(request,{query,runtime,parseNotification}){
     catch(error){if(error?.code==='PLAY_RECOVERY_DB')throw unavailable();return noContent();}
   }
   if(!UUID.test(owner||''))return noContent();
-  const result=await observeAndApplyGooglePlaySubscription({query,client:runtime.client,authUserId:owner,
-    purchaseToken:token,tokenEncryption:runtime.tokenEncryption});
+  let result;
+  try{result=await observeAndApplyGooglePlaySubscription({query,client:runtime.client,authUserId:owner,
+    purchaseToken:token,tokenEncryption:runtime.tokenEncryption});}
+  catch(error){
+    // Unsupported new purchases never create grants. Known production rows
+    // use the confirmed deny-only reconciliation path above.
+    if(['PLAY_PRODUCT','PLAY_TEST_PURCHASE','PLAY_STATE','PLAY_RECOVERY_UNRESOLVED','PLAY_ACCOUNT_MISMATCH'].includes(error?.code))return noContent();
+    throw error;
+  }
   if(result.applied||result.queued||['terminal','superseded','retired_purchase','account_unavailable'].includes(result.outcome))return noContent();
   throw unavailable();
 }

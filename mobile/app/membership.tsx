@@ -472,7 +472,7 @@ function MembershipScreen() {
             hasAccountElite={hasAccountElite}
             onAccessChanged={() => { void controller.check(); }}
           />
-        ) : <GooglePlayElitePanel hasAccountElite={hasAccountElite} />}
+        ) : <GooglePlayElitePanel hasAccountElite={hasAccountElite} onAccessChanged={()=>{void controller.check();}} />}
 
         {current ? (
           <View style={styles.panel}>

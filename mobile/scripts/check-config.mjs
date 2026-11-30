@@ -201,6 +201,7 @@ assert.deepEqual(
     'android.permission.READ_EXTERNAL_STORAGE',
     'android.permission.WRITE_EXTERNAL_STORAGE',
     'com.google.android.gms.permission.AD_ID',
+    ...(googlePlayBilling?[]:['com.android.vending.BILLING']),
     'android.permission.SYSTEM_ALERT_WINDOW',
     'android.permission.USE_BIOMETRIC',
     'android.permission.USE_FINGERPRINT',
