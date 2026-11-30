@@ -14,7 +14,7 @@ name: Pool-aware v7 joint - development fits (holdout only)
 #   EXTRA_DEVELOP_RUN                  optional earlier develop run whose per-format
 #                                      results join this run's aggregate (no duplicates)
 # Round 4: research/v7-joint-dev-round4.json (pooling, per-pick stages, printed colours).
-# This run: MOM only (its round-4 runner ran out of memory), joined with run 46341678103.
+# Round 4 complete (runs 46341678103 + 46361079326): J2-s1 remains the recipe.
 
 on:
   push:
@@ -40,8 +40,8 @@ env:
   SHARED_PRIOR_RUN_1: '46284666821'
   SHARED_PRIOR_RUN_2: '46310120996'
   SHARED_PRIOR_RUN_3: '46316888773'
-  SETS: '["mom"]'
-  EXTRA_DEVELOP_RUN: '46341678103'
+  SETS: '["blb","bro","dft","dmu","dsk","ecl","eoe","fdn","fin","fra","hbg","hob","ktk","lci","ltr","mh3","mkm","mom","msh","neo","one","otj","pio","powered-cube","sir","snc","sos","tdm","tla","tmt","woe"]'
+  EXTRA_DEVELOP_RUN: ''
 
 jobs:
   shared-prior:

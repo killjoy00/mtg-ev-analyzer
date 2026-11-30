@@ -7,6 +7,8 @@ name: Pool-aware v7 joint - development training tables
 # Tables v2: adds pair-lift summaries and all-drafter Pack One pair counts.
 # Tables v3: colour-inference games and Model C bounded by the training cutoff (audit fix);
 # auxiliary all-drafter fold models built one at a time (MOM v2 runner ran out of memory).
+# Final-phase tables are built only inside pool-aware-v7-joint-final.yml (single read).
+# Runs only on commits tagged [joint-tables].
 
 on:
   push:
@@ -18,7 +20,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: pool-aware-v7-joint-tables-mom
+  group: pool-aware-v7-joint-tables
   cancel-in-progress: false
 
 env:
@@ -31,7 +33,7 @@ env:
 
 jobs:
   tables:
-    if: github.repository == 'killjoy00/mtg-ev-analyzer' && github.ref == 'refs/heads/claude/quirky-cerf-5d2hex'
+    if: github.repository == 'killjoy00/mtg-ev-analyzer' && github.ref == 'refs/heads/claude/quirky-cerf-5d2hex' && contains(github.event.head_commit.message, '[joint-tables]')
     name: Joint tables - ${{ matrix.set }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
@@ -39,8 +41,7 @@ jobs:
       fail-fast: false
       max-parallel: 10
       matrix:
-        # MOM only: its v3 runner was lost twice; packed-array builder (same values, less memory).
-        set: [mom]
+        set: [blb, bro, dft, dmu, dsk, ecl, eoe, fdn, fin, fra, hbg, hob, ktk, lci, ltr, mh3, mkm, mom, msh, neo, one, otj, pio, powered-cube, sir, snc, sos, tdm, tla, tmt, woe]
     env:
       AWS_DEFAULT_REGION: auto
       RESEARCH_SET: ${{ matrix.set }}

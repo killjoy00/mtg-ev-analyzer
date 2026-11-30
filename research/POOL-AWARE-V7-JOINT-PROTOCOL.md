@@ -199,3 +199,19 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
     - Printed colours trade Strict against Legacy and Cube, and lose overall.
     - Refinements of this kind now move the result by about 1e-4, against J2-s1's gains over v6: -0.177 Strict, -0.182 Legacy, -0.314 Cube.
   - **Protocol gap closed.** Pass-2 pooling is implemented and was measured to make no difference.
+- **2026-11-30, metrics module pinned and single-read wiring built (read not launched).**
+  - **Metrics module.** `scripts/pool_aware_v7_joint_metrics.py`, commit d124aaf6, sha256 b27a5714...fa5d. Verified in run 46332423142 (39 of 39 jobs), certificate run 46341284510 and acceptance dry run 46351460758. Merged from `research/v7-joint-metrics` together with the acceptance scorer and the optional same-read hook in `pool_aware_v7_combined.py`. The hook does not change any arm's calculation. The retrofit fit and measurement run on the same commit, so the code-digest guard holds.
+  - **Gap found: the retrofit arms had no development temperature.** Temperature fairness and condition 2 require one for every contender. `scripts/pool_aware_v7_combined_develop.py` (workflow `pool-aware-v7-retrofit-develop.yml`) adds them:
+    - It fits the reviewed refit recipe and both combined layers on J's 70% residual split. Model C is bounded at the training cutoff.
+    - It scores the same 30% strong holdout as J.
+    - It joins the result to J's round-4 per-draft losses. Holdout membership and per-draft counts must match exactly, and v6 losses must agree to within 1e-6.
+    - It pools one exponent per arm and scope on J's grid, refusing boundary values, and writes the frozen temperature file the scorer authenticates.
+    - **Disclosed deviation.** The frozen calibration-layer weights (run 46218343204, about ten pooled cells) were fitted on full residual windows, so layer-on arms see their holdout through them. Any optimism favours the comparator.
+  - **Single read.** `scripts/pool_aware_v7_joint_read.py` prepares the validation and Traditional cohorts once per format and keeps them in a private local file. J final tables, the J final fit and the retrofit measurement with the acceptance capture all consume that file. Final-phase tables no longer prepare validation on their own. J's final output exports Traditional rows separately, because the validation export may hold only validation and shadow rows.
+  - **Workflow.** `pool-aware-v7-joint-final.yml` replaces `pool-aware-v7-combined.yml`, which is removed so no second workflow can read validation. Its preflight refuses to run unless all of the following hold:
+    - the joint config is `frozen`;
+    - the combined config is frozen;
+    - the metrics digest matches its pin;
+    - `validation_read.retrofit_temperatures` is pinned;
+    - the commit is tagged `[joint-final-read]`.
+  - **Still required before the owner can freeze:** the retrofit temperatures (run 46424908905). Cold-start LOFO predictions are report-only. If none are supplied, the scorer reports them as missing.
