@@ -2,5 +2,5 @@
   "operation": "configure-google-play-data-safety",
   "mode": "submit",
   "android_admob": "enabled",
-  "reason": "Owner authorized first public Production release of Pack One Android with live Google AdMob Daily-home banners. Correct Google CSV schema validated in successful dry run #44558103404. Submit the reviewed declaration to Google Play via the protected Google Play Data safety API: four Google Mobile Ads SDK categories (IP-derived approximate location, page views and taps in app, diagnostics, device or other identifiers) each collected and shared for advertising, analytics and fraud/security, while retaining the verified first-party account, gameplay, email, deletion, TLS declarations. Play Contains ads = Yes and AdMob UMP messages have already been completed. Submit Data safety only; do not upload any AAB or publish a track in this request."
+  "reason": "Owner authorized Google Play Elite billing. Update the reviewed Data safety declaration to add Purchase history (optional; collected, not shared; app functionality and account management) for verified subscription status and encrypted purchase tokens, while retaining every existing first-party and Google Mobile Ads SDK declaration. Submit Data safety only; no AAB upload or track change."
 }
