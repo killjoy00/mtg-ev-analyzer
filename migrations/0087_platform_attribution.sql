@@ -39,7 +39,7 @@ ALTER TABLE draft_run_sessions
 -- rule. Inputs use the current reviewed Patreon policy from the worker.
 -- Unknown new entitlement providers fail closed until explicitly reviewed.
 CREATE OR REPLACE FUNCTION pack1_sponsor_membership_state(p_player uuid,p_campaign text,p_tiers text[],p_policy_valid boolean)
-RETURNS text LANGUAGE plpgsql STABLE AS $
+RETURNS text LANGUAGE plpgsql STABLE AS $$
 BEGIN
   RETURN (WITH identity AS (
     SELECT a.auth_user_id FROM players p LEFT JOIN account_links a ON a.player_id=p.id WHERE p.id=p_player
@@ -73,4 +73,4 @@ EXCEPTION WHEN OTHERS THEN
   -- encounters an unexpected state. Unknown is never sellable inventory.
   RETURN 'unknown';
 END;
-$;
+$$;
