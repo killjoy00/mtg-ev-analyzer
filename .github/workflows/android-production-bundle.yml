@@ -259,8 +259,7 @@ jobs:
           import json, os
           from pathlib import Path
           request=json.loads(Path('../.github/android-production-bundle-request.json').read_text())
-          allowed = ({'operation','reason'}, {'operation','reason','android_admob'})
-          if set(request) not in allowed:
+          if not {'operation','reason'} <= set(request) <= {'operation','reason','android_admob','google_play_billing'}:
               raise SystemExit('Invalid Android production bundle request keys.')
           if request.get('operation') != 'build-play-signed-aab':
               raise SystemExit('Invalid Android production bundle operation.')
@@ -279,8 +278,17 @@ jobs:
               with open(os.environ['GITHUB_ENV'],'a',encoding='utf8') as env:
                   for key,value in values.items():
                       env.write(f'{key}={value}\n')
+          billing = request.get('google_play_billing','disabled')
+          if billing not in ('disabled','enabled'):
+              raise SystemExit('Invalid Google Play Billing native build mode.')
+          if billing == 'enabled':
+              # Links expo-iap and the BILLING permission in this protected
+              # build only. Checkout stays server-controlled and default off.
+              with open(os.environ['GITHUB_ENV'],'a',encoding='utf8') as env:
+                  env.write('PACKONE_GOOGLE_PLAY_BILLING_NATIVE=1\n')
           print('Reviewed Android production bundle request:', reason)
           print('Reviewed Android AdMob build mode:', mode)
+          print('Reviewed Google Play Billing native build mode:', billing)
           PY
 
       - name: Require current approved main revision
@@ -379,6 +387,9 @@ jobs:
         run: |
           node ./scripts/check-build-toolchain.mjs
           npm ci --no-audit --no-fund
+      - name: Enable reviewed Play Billing native linking
+        if: env.PACKONE_GOOGLE_PLAY_BILLING_NATIVE == '1'
+        run: node ./scripts/prepare-google-play-billing.mjs
       - name: Validate production mobile config
         run: npm test
       - name: Generate production Android project
@@ -386,6 +397,21 @@ jobs:
           CI: '1'
           PACKONE_BUILD_PROFILE: production
         run: npx expo prebuild --platform android --clean
+      - name: Prove resolved Play Billing Library 8 or newer
+        if: env.PACKONE_GOOGLE_PLAY_BILLING_NATIVE == '1'
+        working-directory: mobile/android
+        run: |
+          set -euo pipefail
+          ./gradlew :app:dependencies --configuration releaseRuntimeClasspath --no-daemon > "$RUNNER_TEMP/play-billing-dependencies.txt"
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          data = Path(os.environ['RUNNER_TEMP'], 'play-billing-dependencies.txt').read_text()
+          versions = [int(m.group(2) or m.group(1)) for m in re.finditer(r'com\.android\.billingclient:billing:([0-9]+)\.[^\s]+(?: -> ([0-9]+)\.[^\s]+)?', data)]
+          if not versions or min(versions) < 8:
+              raise SystemExit('Expected resolved Play Billing Library 8 or newer')
+          print('Verified Play Billing Library major:', min(versions))
+          PY
       - name: Apply Pack One upload signing
         run: node ./scripts/configure-android-upload-signing.mjs
       - name: Build signed production bundle

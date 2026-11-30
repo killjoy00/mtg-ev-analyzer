@@ -90,6 +90,7 @@
     "0083_private_patreon_season_receipts.sql",
     "0084_automatic_midseason_schedule.sql",
     "0085_pack_one_lab.sql",
+    "0086_google_play_subscriptions.sql",
     "0088_sponsorship_campaigns.sql"
   ],
   "same_prefix_order": {
@@ -237,6 +238,7 @@
         "0083_private_patreon_season_receipts.sql",
         "0084_automatic_midseason_schedule.sql",
         "0085_pack_one_lab.sql",
+        "0086_google_play_subscriptions.sql",
         "0088_sponsorship_campaigns.sql"
       ]
     },
@@ -318,6 +320,7 @@
         "0083_private_patreon_season_receipts.sql",
         "0084_automatic_midseason_schedule.sql",
         "0085_pack_one_lab.sql",
+        "0086_google_play_subscriptions.sql",
         "0088_sponsorship_campaigns.sql"
       ]
     },
@@ -374,6 +377,7 @@
         "0083_private_patreon_season_receipts.sql",
         "0084_automatic_midseason_schedule.sql",
         "0085_pack_one_lab.sql",
+        "0086_google_play_subscriptions.sql",
         "0088_sponsorship_campaigns.sql"
       ]
     },
@@ -432,6 +436,7 @@
         "0083_private_patreon_season_receipts.sql",
         "0084_automatic_midseason_schedule.sql",
         "0085_pack_one_lab.sql",
+        "0086_google_play_subscriptions.sql",
         "0088_sponsorship_campaigns.sql"
       ]
     },

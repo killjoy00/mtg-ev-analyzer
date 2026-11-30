@@ -116,7 +116,19 @@ def main():
                     "categories": categories,
                 })
 
+    play_mode = os.getenv("PACKONE_GOOGLE_PLAY_BILLING_NATIVE", "0")
+    play_enabled = play_mode == "1"
+    play_errors = []
+    if play_mode not in ("0", "1", ""):
+        play_errors.append("Unrecognized Play Billing build mode")
+    if play_enabled:
+        if root.attrib.get("package") != "pro.packone.app":
+            play_errors.append("Play Billing requires the Pack One store package")
+        if "com.android.vending.BILLING" not in permissions:
+            play_errors.append("Play Billing opt-in missing billing permission")
     forbidden = sorted(set(permissions) & FORBIDDEN_PERMISSIONS)
+    if play_enabled and "com.android.vending.BILLING" in forbidden:
+        forbidden.remove("com.android.vending.BILLING")
     # A live Android AdMob build must be explicitly opted in, use its own
     # registered App ID/unit (not Google's demo IDs), and disclose AD_ID to
     # Play. Disabled production builds still reject an SDK-merged AD_ID.
@@ -155,6 +167,8 @@ def main():
         "package": root.attrib.get("package"),
         "permissions": permissions,
         "forbidden_permissions_present": forbidden,
+        "google_play_billing_enabled": play_enabled,
+        "google_play_billing_policy_errors": play_errors,
         "android_admob_enabled": android_admob_enabled,
         "android_admob_app_id_matches": android_admob_enabled and native_app_id == os.getenv("PACKONE_ADMOB_ANDROID_APP_ID", "").strip(),
         "android_admob_policy_errors": admob_errors,
@@ -171,6 +185,9 @@ def main():
         return 1
     if notification_errors:
         print("; ".join(notification_errors), file=sys.stderr)
+        return 1
+    if play_errors:
+        print("; ".join(play_errors), file=sys.stderr)
         return 1
     if admob_errors:
         print("; ".join(admob_errors), file=sys.stderr)

@@ -1,0 +1,63 @@
+name: Google Play scheduler release
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'Enable or disable only the Google Play maintenance triggers'
+        type: choice
+        options: [disable, enable]
+        default: disable
+        required: true
+      commit:
+        description: 'Exact reviewed deployed main SHA (required for enable)'
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pack1-neon-scheduler-release
+  cancel-in-progress: false
+
+jobs:
+  billing-schedulers:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ACTION: ${{ inputs.action }}
+      RELEASE_COMMIT: ${{ inputs.commit }}
+      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require reviewed deployed main ancestor when enabling
+        if: env.ACTION == 'enable'
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_COMMIT" =~ ^[a-f0-9]{40}$ ]]
+          git fetch --no-tags origin main
+          git cat-file -e "$RELEASE_COMMIT^{commit}"
+          git merge-base --is-ancestor "$RELEASE_COMMIT" origin/main
+          git checkout --detach "$RELEASE_COMMIT"
+          grep -F "pack1-google-play-fast" worker/growth-function.js >/dev/null
+          grep -F "GOOGLE_PLAY_SCHEDULERS" scripts/reconcile-neon-schedulers.mjs >/dev/null
+          node --input-type=module <<'NODE'
+          const root='https://br-orange-feather-ayps8kep-pack1growth.compute.c-5.us-east-2.aws.neon.tech';
+          const r=await fetch(root+'/health?quick=1',{redirect:'error',signal:AbortSignal.timeout(30000)});
+          if(!r.ok)throw Error('Billing scheduler health check failed.');
+          const data=await r.json();
+          if(data.release_commit!==process.env.RELEASE_COMMIT||data.google_play_maintenance_configured!==true)
+            throw Error('Reviewed billing maintenance is not configured at the exact deployed revision.');
+          NODE
+      - name: Reconcile only billing triggers
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$NEON_API_KEY"
+          node scripts/reconcile-neon-schedulers.mjs "$ACTION" google-play | tee "$RUNNER_TEMP/google-play-schedulers.json"

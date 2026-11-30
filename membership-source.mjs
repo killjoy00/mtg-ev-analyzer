@@ -13,5 +13,7 @@ export function cardCommerceAllowed(status) {
 export function eliteSource(status) {
   if (hasElite(status?.capabilities)) return 'patreon';
   if (!hasElite(status?.account_capabilities)) return null;
-  return status?.apple_subscription_active === true ? 'apple' : 'other';
+  if (status?.apple_subscription_active === true) return 'apple';
+  if (status?.google_play_subscription_active === true) return 'google-play';
+  return 'other';
 }

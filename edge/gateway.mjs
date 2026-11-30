@@ -4,6 +4,7 @@ import {readJson} from '../worker/request-json.mjs';
 import {PROD_ORIGINS} from '../worker/account-config.mjs';
 import {nativePatreonAction} from '../worker/patreon-mobile-policy.mjs';
 import {appleSubscriptionAction,nativeAppleSubscriptionAction} from '../worker/apple-subscription-policy.mjs';
+import {googlePlaySubscriptionAction,nativeGooglePlaySubscriptionAction} from '../worker/google-play-subscription-policy.mjs';
 import {ADMIN_API_VERSION} from '../admin-api-contract.mjs';
 import {productionSampleRate,TAIL_SAMPLING_VERSION,RATE_LIMIT_CLASS_HEADER,confirmedAuthLimit} from '../launch-alert-policy.mjs';
 import {QuotaReservations} from './quota-reservations.mjs';
@@ -83,6 +84,7 @@ export function adminGrowthPath(path,method,mode) {
 }
 
 function permitted(service,path,method,search,mode) {
+  if(service==='growth'&&googlePlaySubscriptionAction(path,method))return search==='';
   if(service==='growth'&&(nativePatreonAction(path,method)||appleSubscriptionAction(path,method)))return true;
   if(method==='GET'&&path==='/health')return search==='?quick=1';
   if(service==='growth') {
@@ -191,7 +193,7 @@ function validMobileAccount(value) {
 function mobileSessionRoute(service,path,method) {
   if(service==='draft'&&((method==='GET'&&path==='/v1/sponsorships')||(method==='POST'&&path==='/v1/sponsorships/event')))return true;
   if(service==='growth'&&path==='/v1/events'&&method==='POST')return true;
-  if(service==='growth'&&(nativePatreonAction(path,method)||nativeAppleSubscriptionAction(path,method)))return true;
+  if(service==='growth'&&(nativePatreonAction(path,method)||nativeAppleSubscriptionAction(path,method)||nativeGooglePlaySubscriptionAction(path,method)))return true;
   if(service==='growth') {
     if((path==='/v1/mobile/account/results'&&['GET','PATCH'].includes(method))||
       (path==='/v1/mobile/account/reminders'&&['GET','PATCH'].includes(method))||
@@ -220,7 +222,7 @@ function mobileSessionRoute(service,path,method) {
 function mobileAccountRoute(service,path,method) {
   if(service==='draft'&&((method==='GET'&&path==='/v1/sponsorships')||(method==='POST'&&path==='/v1/sponsorships/event')))return true;
   if(service==='growth'&&path==='/v1/events'&&method==='POST')return true;
-  if(service==='growth'&&(nativePatreonAction(path,method)||nativeAppleSubscriptionAction(path,method)))return true;
+  if(service==='growth'&&(nativePatreonAction(path,method)||nativeAppleSubscriptionAction(path,method)||nativeGooglePlaySubscriptionAction(path,method)))return true;
   if(service==='growth') {
     if((path==='/v1/mobile/account/results'&&['GET','PATCH'].includes(method))||
       (path==='/v1/mobile/account/reminders'&&['GET','PATCH'].includes(method))||
@@ -388,6 +390,8 @@ export function routeFamily(path) {
   if(/^\/growth\/v1\/patreon\/mobile\/(status|connect|refresh|disconnect)$/.test(path))return 'patreon_mobile_'+path.split('/').at(-1);
   if(/^\/growth\/v1\/apple-subscriptions\/mobile\/(status|verify)$/.test(path))return 'apple_subscription_'+path.split('/').at(-1);
   if(path==='/growth/v1/apple-subscriptions/notifications')return 'apple_subscription_notification';
+  if(/^\/growth\/v1\/google-play-subscriptions\/mobile\/(status|verify)$/.test(path))return 'google_play_subscription_'+path.split('/').at(-1);
+  if(path==='/growth/v1/google-play-subscriptions/notifications')return 'google_play_subscription_notification';
   if(path==='/growth/v1/mobile/version')return 'mobile_version';
   if(path==='/growth/v1/admin/campaign-links/publish')return 'admin_campaign_publish';
   if(/^\/growth\/v1\/admin\/creator-challenges\/[a-f0-9-]{36}\/publication$/.test(path))return 'admin_creator_challenge_publish';
@@ -520,7 +524,12 @@ export async function gateway(request,env,fetcher=fetch) {
     if(nativeEvents&&!mobileSession)return finish(response(401,'Native player session required.'));
     const nativePatreon=match[1]==='growth'&&Boolean(nativePatreonAction(match[2],method));
     const nativeAppleSubscription=match[1]==='growth'&&Boolean(nativeAppleSubscriptionAction(match[2],method));
-    const nativeProvider=nativePatreon||nativeAppleSubscription;
+    const nativeGooglePlay=match[1]==='growth'&&Boolean(nativeGooglePlaySubscriptionAction(match[2],method));
+    const googlePlayNotification=match[1]==='growth'&&googlePlaySubscriptionAction(match[2],method)==='notification';
+    const playAuthorization=googlePlayNotification?request.headers.get('authorization'):null;
+    if(googlePlayNotification&&(origin||request.headers.has('cookie')||mobileSession||mobileAccount||!playAuthorization||playAuthorization.length>16000||!/^Bearer [A-Za-z0-9_.-]+$/.test(playAuthorization)))
+      return finish(response(401,'Notification identity required.'));
+    const nativeProvider=nativePatreon||nativeAppleSubscription||nativeGooglePlay;
     if(nativeProvider&&(!mobileSession||!mobileAccount))return finish(response(401,'Native player and account sessions are required.'));
     const idempotencyKey=request.headers.get('x-idempotency-key');
     const idempotencyRoute=match[1]==='draft'&&match[2]==='/v1/runs'&&method==='POST';
@@ -529,7 +538,7 @@ export async function gateway(request,env,fetcher=fetch) {
 
     // Native membership is bound to both explicit native identities. A browser
     // cookie must never override either side of that pair on these routes.
-    const cookies=nativeProvider||nativeEvents?'':selectedCookies(request);
+    const cookies=nativeProvider||nativeEvents||googlePlayNotification?'':selectedCookies(request);
     const playerToken=cookieValue(cookies,'__Host-pack1_player');
     const sessionCreation=request.method==='POST'&&(
       (match[1]==='legacy'&&match[2]==='/v1/session')||
@@ -568,7 +577,8 @@ export async function gateway(request,env,fetcher=fetch) {
     }
     if(origin)headers.set('origin',origin);
     if(cookies)headers.set('cookie',cookies);
-    if(weeklyPublisher)headers.set('authorization',weeklyAuthorization);
+    if(googlePlayNotification)headers.set('authorization',playAuthorization);
+    else if(weeklyPublisher)headers.set('authorization',weeklyAuthorization);
     else if(playerToken)headers.set('authorization','Bearer '+playerToken);
     else if(mobileSession)headers.set('authorization','Bearer '+mobileSession);
     else if(preview&&request.headers.has('authorization'))headers.set('authorization',request.headers.get('authorization'));
@@ -599,8 +609,15 @@ export async function gateway(request,env,fetcher=fetch) {
       body=await request.text();
       if(body.length>20000)throw Object.assign(Error('Apple callback is invalid.'),{status:413});
       headers.set('content-type','application/x-www-form-urlencoded');
+    } else if(googlePlayNotification) {
+      // Bound the body at the edge. For malformed authenticated pushes,
+      // the origin must verify OIDC before acknowledging permanent failure.
+      // Forward only an empty envelope when bounded JSON validation fails.
+      try{body=JSON.stringify(await readJson(request,65536));}
+      catch(error){if(![400,413,415].includes(error?.status))throw error;body='{}';}
+      headers.set('content-type','application/json');
     } else if(['POST','PATCH'].includes(method)||(method==='DELETE'&&match[1]==='growth'&&match[2]==='/v1/mobile/account/reminders/devices')) {
-      body=JSON.stringify(await readJson(request));
+      body=JSON.stringify(await readJson(request,nativeGooglePlay?16384:131072));
       headers.set('content-type','application/json');
     }
     const upstreamOrigin=`https://${branch}-${SERVICES[match[1]]}.compute.c-5.us-east-2.aws.neon.tech`;

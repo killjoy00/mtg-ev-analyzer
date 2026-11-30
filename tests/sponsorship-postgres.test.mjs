@@ -9,6 +9,7 @@ import {issueAccountSession,digest} from '../worker/account-session.mjs';
 import {requireOwnedPlayerSession} from '../worker/account-identity.mjs';
 import {PATREON_POLICY} from '../patreon-policy.mjs';
 import {APPLE_IAP_PROVIDER} from '../worker/apple-subscription-policy.mjs';
+import {GOOGLE_PLAY_PROVIDER} from '../worker/google-play-subscription-policy.mjs';
 test('real campaign API and schema serialize exclusive reservations and audit writes',{skip:!process.env.PACK1_TEST_DATABASE_URL},async()=>{
   const {fixturePool}=await import('./support/postgres-fixture.mjs');
   const pool=fixturePool(),q=(sql,args)=>pool.query(sql,args);
@@ -145,11 +146,15 @@ test('real campaign API and schema serialize exclusive reservations and audit wr
     await q("UPDATE provider_accounts SET last_synced_at=now(),sync_requested_at=now() WHERE auth_user_id=$1::uuid",[memberAuth]);
     await blocked('Pending membership');
     await q("DELETE FROM provider_accounts WHERE auth_user_id=$1::uuid",[memberAuth]);
-    await q(`INSERT INTO entitlement_grants(auth_user_id,capability,provider,provider_reference,expires_at)
-      VALUES($1::uuid,'custom_corpus',$2,$3,now()+interval '1 hour'),
-        ($1::uuid,'unlimited_cube_practice',$2,$3,now()+interval '1 hour')`,[memberAuth,APPLE_IAP_PROVIDER,'sponsor-fixture-'+memberAuth]);
-    await blocked('Apple Elite');
-    await q("DELETE FROM entitlement_grants WHERE auth_user_id=$1::uuid AND provider=$2",[memberAuth,APPLE_IAP_PROVIDER]);
+    // Both native membership providers are now present on main. Exercise
+    // their existing grants only; this is a sponsorship contract, not a purchase test.
+    for(const [provider,label] of [[APPLE_IAP_PROVIDER,'Apple Elite'],[GOOGLE_PLAY_PROVIDER,'Google Play Elite']]){
+      await q(`INSERT INTO entitlement_grants(auth_user_id,capability,provider,provider_reference,expires_at)
+        VALUES($1::uuid,'custom_corpus',$2,$3,now()+interval '1 hour'),
+          ($1::uuid,'unlimited_cube_practice',$2,$3,now()+interval '1 hour')`,[memberAuth,provider,'sponsor-fixture-'+memberAuth]);
+      await blocked(label);
+      await q("DELETE FROM entitlement_grants WHERE auth_user_id=$1::uuid AND provider=$2",[memberAuth,provider]);
+    }
     await q(`INSERT INTO entitlement_grants(auth_user_id,capability,provider,provider_reference,expires_at)
       VALUES($1::uuid,'custom_corpus','manual',$2,now()+interval '1 hour')`,[memberAuth,'sponsor-fixture-'+memberAuth]);
     await blocked('Provider-independent partial paid capability');

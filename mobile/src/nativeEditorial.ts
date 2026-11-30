@@ -120,6 +120,7 @@ export const privacySections: ArticleSection[] = [
     body: [
       'Connecting Patreon stores the provider account and membership identifiers, current campaign and tier entitlements, membership and charge status, and connection and synchronization times. These records link benefits to your Pack One account. Pack One does not store your Patreon password or Patreon OAuth access token. Disconnecting removes the provider link and Patreon benefits without deleting your Pack One account or game history.',
       'When you subscribe to Pack One Elite through Apple, Pack One stores App Store subscription transaction identifiers, product identifier, environment, expiration and renewal state, and the Pack One account identifier supplied to StoreKit as the app account token. Pack One verifies Apple-signed transaction and server-notification data before granting Apple-provided access. Apple handles payment details; Pack One does not receive your full payment-card information.',
+      'If you subscribe through Google Play, Pack One stores an encrypted purchase token, an opaque account reference, and subscription and renewal status to verify Elite access. Google handles payment details.',
     ],
   },
   {
@@ -140,7 +141,7 @@ export const privacySections: ArticleSection[] = [
   {
     title: 'Third-party services and email delivery',
     body: [
-      'Pack One uses third-party services where needed to provide the product: Google and Apple for optional sign-in, Patreon for connected membership, Apple for iOS subscriptions, Resend for account and optional emails, Scryfall for card images, and infrastructure providers for hosting, authentication, databases, and related operations. Card-image requests can be made to Scryfall from your device. When you follow a link to an external service, that service applies its own privacy practices.',
+      'Pack One uses third-party services where needed to provide the product: Google and Apple for optional sign-in, Patreon for connected membership, Apple and Google Play for app subscriptions, Resend for account and optional emails, Scryfall for card images, and infrastructure providers for hosting, authentication, databases, and related operations. Card-image requests can be made to Scryfall from your device. When you follow a link to an external service, that service applies its own privacy practices.',
     ],
   },
   {
@@ -150,6 +151,7 @@ export const privacySections: ArticleSection[] = [
       'For supported sign-in methods, Account settings lets you permanently delete your Pack One account after fresh verification. Password accounts use the current password. Accounts without a password use a short-lived one-time code sent to the verified email address already associated with the account; Pack One does not ask the browser to choose the destination. Sign in with Apple accounts may be asked to verify with Apple instead.',
       "Deleting your Pack One account removes your account and player records, public profile, live leaderboard entries, game history, career history, and linked account information, including Patreon and Apple subscription connections.",
       "Deleting your Pack One account does not cancel an Apple App Store subscription. You must manage or cancel that through Apple.",
+      'After account deletion, Pack One keeps only opaque Google Play references and token fingerprints to prevent a deleted purchase from being claimed again, until 60 days after the later of deletion or the last known subscription expiry. Deleting your account does not cancel Google Play billing. Manage Google Play subscriptions.',
       "Anonymous or aggregate statistics may remain.",
       "Published results and player features are stored separately from live leaderboards. If you delete your account, we'll remove or anonymize your display name in the published results and player features we control within 28 days. You don't need to make another request.",
       "You can also ask us to remove your name from published results without deleting your account. Email admin@packone.pro.",
@@ -244,6 +246,12 @@ export const termsSections: ArticleSection[] = [
     body: [
       'Pack One Elite may be offered in the iOS app as an auto-renewable subscription purchased through Apple. The App Store displays the price and billing period before purchase. Payment is charged to the Apple Account used for the purchase. The subscription renews automatically unless it is canceled through Apple; canceling stops future renewals but does not normally remove access before the end of the paid period. Restore Purchases can be used in the iOS app for an eligible subscription associated with the Apple Account and the same Pack One account binding.',
       "Apple manages subscription billing, cancellation, refunds, and payment methods. Deleting a Pack One account does not cancel an Apple subscription. Manage or cancel the subscription through Apple's subscription settings before or after deleting the Pack One account as appropriate.",
+    ],
+  },
+  {
+    title: 'Google Play subscriptions',
+    body: [
+      'Pack One Elite may be offered through Google Play. Google Play shows the price and billing period before purchase. Subscriptions renew automatically unless canceled through Google Play, which handles payments, cancellation and refunds. Deleting your Pack One account does not cancel a subscription. Use the same Pack One account to restore eligible access. Manage Google Play subscriptions.',
     ],
   },
   {

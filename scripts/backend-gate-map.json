@@ -74,6 +74,7 @@
         "worker/apple-subscription*.mjs",
         "worker/apple-subscriptions.mjs",
         "worker/apple-jws.mjs",
+        "worker/google-play-*.mjs",
         "worker/apple-root-certificates.mjs",
         "worker/capabilities.mjs"
       ],
@@ -81,6 +82,7 @@
         "tests/patreon-backend-smoke.mjs",
         "tests/patreon-webhook-backend-smoke.mjs",
         "tests/apple-subscription-backend-smoke.mjs",
+        "tests/google-play-subscription-backend-smoke.mjs",
         "tests/capabilities-backend-smoke.mjs"
       ]
     },

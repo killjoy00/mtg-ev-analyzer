@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { Linking, Platform, Settings, } from 'react-native';
 
 import { AppleSubscriptionSync } from '@/src/components/AppleSubscriptionSync';
+import { GooglePlayBillingRoot } from '@/src/components/GooglePlayBilling';
 import { ReminderPushBridge } from '@/src/components/ReminderPushBridge';
 import { ScreenErrorBoundary } from '@/src/components/ScreenErrorBoundary';
 import { VersionGate } from '@/src/components/VersionGate';
@@ -86,7 +87,7 @@ export default function RootLayout() {
   const appearance = useAppTheme();
   return (
     <BrandFonts><VersionGate><NavigationSessionProvider>
-      <>
+      <GooglePlayBillingRoot>
         <StatusBar style={appearance === 'dark' ? 'light' : 'dark'} />
         <ScreenshotFixtureEntry />
         <AppleSubscriptionSync />
@@ -142,7 +143,7 @@ export default function RootLayout() {
           <Stack.Screen name="account-security" options={{ title: 'Sign-in & security' }} />
           <Stack.Screen name="account-delete" options={{ title: 'Delete account' }} />
         </Stack>
-      </>
+      </GooglePlayBillingRoot>
     </NavigationSessionProvider></VersionGate></BrandFonts>
   );
 }

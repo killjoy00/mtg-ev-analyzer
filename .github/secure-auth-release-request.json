@@ -1,4 +1,5 @@
 {
   "operation": "deploy-secure-auth",
-  "reason": "Owner authorized production completion of #1890 after CI. Repair the confirmed Patreon reconciliation outage using the already-enabled ten-minute Neon account-deletion maintenance invocation; no new trigger, route, credentials, native build, membership policy or grant expiration changes. Run the existing protected development-first secure-auth release with exact revision and production smoke readback; preserve unrelated production settings and scheduler inventory. Verify watchdog logs and authoritative reconciliation against fresh production records."
+  "reason": "Owner authorized the Google Play Elite billing rollout (#1903). Run the existing protected development-first secure-auth release at exact main: apply additive migration 0086 (Google Play subscription persistence) to production and deploy the reviewed backend with Google Play billing explicitly off. No billing credentials, routes enabled, schedulers, checkout or native build changes. Preserve unrelated production settings and scheduler inventory; verify exact revision and production smoke readback.",
+  "google_play": "off"
 }
