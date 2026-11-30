@@ -160,3 +160,16 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
   - **Serving floor:** for the v7 corpus, a findability floor (J's tempered probability for the trophy pick of about 12% or more) replaces the implied-score-20 floor. The threshold is provisional until the part-2 served-puzzle check.
   - **Difficulty:** rated on findability and expected score, with quantile bands.
   - **Evidence and scope:** `research/POOL-AWARE-V7-SERVING-RULES.md` and `scripts/pool_aware_v7_floor_compare.py` (round-3 J2 exports for MSH, ECL, KTK and HOB). These rules are not acceptance criteria for J and do not change the validation read.
+- **2026-11-29, round 3 (corrected tables v3, all 31 formats).** Runs: 46284666821 (29 formats), 46310120996 (WOE) and 46316888773 (MOM plus the 31-format aggregate). Pooled artifact sha256:39d42941...a34f3.
+  - **Pooled tempered strong log loss, Strict / Legacy / Cube:**
+    - v6: 1.1106 / 1.1614 / 1.4577.
+    - J1: 0.9446 / 0.9923 / 1.1766.
+    - J1-no-pair: 1.0125 / 1.0598 / 1.3145.
+    - J1-aux-as: 0.9337 / 0.9794 / 1.1465.
+    - J2: 0.93334 / 0.97909 / 1.14382.
+    - J2-s1: 0.93334 / 0.97909 / 1.14382 (lower than J2 by about 5e-6 in each scope).
+    - J2-S: 0.9342 / 0.9797 / 1.1505.
+  - **J2-s1 minus v6:** -0.177 [-0.180, -0.174] Strict, -0.182 [-0.188, -0.177] Legacy, -0.314 [-0.338, -0.291] Cube. Top-1 rises from 0.592 to 0.649 (Strict), 0.576 to 0.636 (Legacy) and 0.473 to 0.578 (Cube).
+  - **Effect of the chronology fixes:** J1's per-format raw log loss moved between -0.00014 and +0.00006 from tables v2 to v3, median about 0. The fixes changed neither the result nor the ranking of finalists.
+  - **Pair attribution on corrected data:** removing every pair term from J2-s1 costs 0.079 Strict (45% of the gain over v6), 0.081 Legacy (44%) and 0.171 Cube (54%). J1-no-pair shares all of J2-s1's non-pair terms.
+  - **Frozen recipe:** J2-s1, the lowest pooled Strict-plus-Legacy log loss, as the rule requires. Temperature exponents for J are 1.10 Strict, 1.10 Legacy and 1.00 Cube; for v6, 1.75, 1.65 and 1.75. Both are recorded in `research/POOL-AWARE-V7-JOINT-CONFIG.json`, with status `recipe-frozen`. The validation read stays blocked until Map B tau and the metrics module are recorded and the status becomes `frozen`.

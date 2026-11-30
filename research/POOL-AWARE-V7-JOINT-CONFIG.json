@@ -1,0 +1,96 @@
+{
+  "protocol": "v7-joint-v1",
+  "status": "recipe-frozen",
+  "status_note": "Recipe and temperatures frozen 2026-11-29 from round 3. The validation read stays blocked until map_b.tau and metrics_module are filled and status becomes 'frozen'.",
+  "issue": 1863,
+  "recipe": {
+    "name": "J2-s1",
+    "skill": "H",
+    "pair_bands": true,
+    "pair_evidence": true,
+    "base": true,
+    "tau_card": 0.3,
+    "tau_band": 1.0,
+    "pair_summary": true,
+    "aux": true,
+    "aux_summary": true,
+    "tau_struct": 1.0
+  },
+  "selection": {
+    "rule": "lowest pooled tempered strong-player holdout log loss over Strict and Legacy regular formats (development log, finalist rule)",
+    "round3_tempered_strong_log_loss": {
+      "J2-s1": {
+        "strict": 0.9333386,
+        "legacy": 0.9790867,
+        "powered-cube": 1.1438212
+      },
+      "J2": {
+        "strict": 0.9333434,
+        "legacy": 0.9790929,
+        "powered-cube": 1.143822
+      },
+      "J1-aux-as": {
+        "strict": 0.9336792,
+        "legacy": 0.9793754,
+        "powered-cube": 1.1465141
+      },
+      "J2-S": {
+        "strict": 0.9342286,
+        "legacy": 0.9796812,
+        "powered-cube": 1.1504614
+      }
+    },
+    "note": "J2 and J2-s1 differ only in the structural prior precision (1e-3 versus 1) and are equivalent to 5e-6; J2-s1 is lower in every scope."
+  },
+  "temperature_exponents": {
+    "scope_rule": "powered-cube uses powered-cube; every other format uses its evidence class (strict_game_time -> strict, otherwise legacy), including the selectable-only sets",
+    "J": {
+      "strict": 1.1,
+      "legacy": 1.1,
+      "powered-cube": 1.0
+    },
+    "v6": {
+      "strict": 1.75,
+      "legacy": 1.65,
+      "powered-cube": 1.75
+    },
+    "source": "pooled development holdout, grid step 0.05, run 46316888773 pooled artifact"
+  },
+  "map_b": {
+    "tau_regular": null,
+    "tau_powered_cube": null,
+    "definition": "95 * ratio^(1/tau) on J's tempered probabilities; tau so the strong share of actual picks below 25 equals v6's production grade on the round-3 development holdout",
+    "source": "grading-map agent, frozen recipe J2-s1, round-3 runs"
+  },
+  "metrics_module": null,
+  "development_evidence": {
+    "tables_runs": {
+      "v3_main": 46274069381,
+      "v3_mom": 46300659059
+    },
+    "develop_runs": {
+      "round3_main": 46284666821,
+      "round3_woe": 46310120996,
+      "round3_mom_and_31_format_aggregate": 46316888773
+    },
+    "pooled_artifact_sha256": "39d42941b65fc0dae93844ea99447af1d6680f284c091e85658c79fc512a34f3"
+  },
+  "validation_read": {
+    "training": "baseline + all residual (tables --phase final)",
+    "scored": "validation window, strong and ordinary",
+    "contenders": [
+      "J (frozen recipe)",
+      "v6 (frozen development temperature)",
+      "current reviewed refit (run 46107297635)",
+      "retrofit package (research/POOL-AWARE-V7-COMBINED-CONFIG.json)"
+    ],
+    "acceptance": "research/POOL-AWARE-V7-JOINT-PROTOCOL.md, section 'Validation (one read)'",
+    "production_shadow": "read-only, same job; aggregates only"
+  },
+  "constraints": {
+    "validation_read_count_max": 1,
+    "production_writes": false,
+    "historical_regrades": false,
+    "ci_gate_changes": false
+  }
+}

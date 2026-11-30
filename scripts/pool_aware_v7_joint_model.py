@@ -479,9 +479,15 @@ def final(tables_path, cfg, exponents, output):
     u = d.score_weights(w)
     strong = t.validation & t.strong
     u6 = v6_utilities(t)
-    a_j, a_v6 = exponents[cfg.name], exponents['v6']
+    meta_path = Path(str(tables_path)[:-4] + '.json')
+    meta_json = json.loads(meta_path.read_text()) if meta_path.exists() else {}
+    if meta_json.get('set') == 'powered-cube':
+        scope = 'powered-cube'
+    else:
+        scope = 'strict' if meta_json.get('provenance', {}).get('evidence_class') == 'strict_game_time' else 'legacy'
+    a_j, a_v6 = exponents['J'][scope], exponents['v6'][scope]
     out = {'protocol': PROTOCOL, 'phase': 'final', 'validation_opened': True, 'tables': str(tables_path),
-           'config': asdict(cfg), 'fit': info, 'frozen_temperature_exponents': {'J': a_j, 'v6': a_v6},
+           'config': asdict(cfg), 'fit': info, 'scope': scope, 'frozen_temperature_exponents': {'J': a_j, 'v6': a_v6},
            'rows': {'train': int(t.train.sum()), 'validation_strong': int(strong.sum()),
                     'validation_ordinary': int((t.validation & ~t.strong).sum()),
                     'production_shadow': int(t.production.sum())},
