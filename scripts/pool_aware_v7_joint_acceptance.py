@@ -236,6 +236,49 @@ def prediction_rows(records,ps,metric):
     return out
 
 
+def paired_cluster_bank(sid,cohort,per_arm):
+    """Reviewed 400 draws and source order; width-invariant exact reduction.
+
+    The combined bank's vector @ matrix may choose a different BLAS kernel
+    as the number of arms changes. Its independently identical columns then
+    differ in the last bit across matrix widths. Here every arm is reduced
+    as a contiguous, equal-length 1-D vector in the same source order. The
+    legacy combined raw bank is independently reconciled below, not changed.
+    """
+    names=list(per_arm)
+    require(bool(names),'empty paired cluster bank')
+    first=per_arm[names[0]]
+    row_sources=[source for source,_ in first]
+    sources=sorted(set(row_sources))
+    require(bool(sources),'empty paired source bank')
+    ix={source:i for i,source in enumerate(sources)}
+    # Each arm is a contiguous row, independent of the number of contenders.
+    arr=np.zeros((1+len(names),len(sources)),dtype=np.float64)
+    for source in row_sources:arr[0,ix[source]]+=1.
+    for j,name in enumerate(names,1):
+        rows=per_arm[name]
+        require([source for source,_ in rows]==row_sources,'unpaired source sequence '+name)
+        for source,value in rows:
+            require(math.isfinite(value),'nonfinite cluster contribution '+name)
+            arr[j,ix[source]]+=value
+    rng=np.random.default_rng(int.from_bytes(hashlib.sha256(
+        (combined.PROTOCOL+'|loss|'+sid+'|'+cohort).encode()).digest()[:8],'big'))
+    boot=[]
+    for _ in range(DRAWS):
+        multiplicity=np.bincount(rng.integers(0,len(sources),size=len(sources)),minlength=len(sources))
+        boot.append([float(np.sum(multiplicity*column,dtype=np.float64)) for column in arr])
+    return {'names':names,'total':[float(np.sum(column,dtype=np.float64)) for column in arr],
+            'bootstrap':boot}
+
+
+def exact_control(bank,control,label):
+    require(len(bank['bootstrap'])==len(control['bootstrap'])==DRAWS,'control draw count '+label)
+    require(control['total'][0]==bank['total'][0] and
+            control['total'][1]==control['total'][2]==bank['total'][1] and
+            all(x[1]==x[2]==y[1] and x[0]==y[0] for x,y in zip(control['bootstrap'],bank['bootstrap'])),
+            'nonexact native v6 '+label+' cluster control')
+
+
 def movement(records,base,j,exponent):
     result={}
     for cohort,rs in zip(COHORTS,records):
@@ -271,7 +314,7 @@ def traditional_capture(sid, evidence, c, records, j_rows, archive_report, dry_r
     p={id(r):weights(r,skill.ZERO) for rs in rec for r,_,_ in rs}
     q=remap_predictions(rec,{'traditional-J':j_rows})['traditional-J']
     scope=temp_scope(sid,evidence); q={k:metrics.temper(v,c['temperature_exponents']['J'][scope]) for k,v in q.items()}
-    return {'status':'measured','archive':archive_report,'top1':combined.cluster_bank(sid,'elite',
+    return {'status':'measured','archive':archive_report,'top1':paired_cluster_bank(sid,'elite',
                 prediction_rows(elite,{'v6':p,'J':q},'top1')),'tail':tail(elite,p,q,1/tau(c,sid))}
 
 
@@ -367,18 +410,34 @@ def capture_format(*,sid,evidence,config_path,joint_folder,records,outcomes,meta
                     all(x is None or y is None or x[0]==y[0] for x,y in
                         zip(base_outcome['bootstrap_fisher_sums'],v['bootstrap_fisher_sums'])),
                     'nonexact native outcome anchor/draw '+a)
-    loss=combined.cluster_bank(sid,'elite',prediction_rows(elite,ps,'loss'))
-    top=combined.cluster_bank(sid,'elite',prediction_rows(elite,ps,'top1'))
+    loss=paired_cluster_bank(sid,'elite',prediction_rows(elite,ps,'loss'))
+    top=paired_cluster_bank(sid,'elite',prediction_rows(elite,ps,'top1'))
     require(abs(loss['total'][1]/loss['total'][0]-native_report['elite']['prediction']['v6']['raw_log_loss'])<1e-10,
             'reviewed v6 log loss parity')
     require(top['total'][1]/top['total'][0]==native_report['elite']['prediction']['v6']['top1'],'exact v6 top1 parity')
-    # Independently duplicate the native v6 prediction column, using the
-    # reviewed cluster bank, and demand exact equality of every draw.
+    # Rebuild the native v6 column in a separate, narrower bank, using the
+    # identical row contributions, reviewed source draws and fixed 1-D
+    # reduction. Exact equality is required, not an epsilon. In development
+    # diagnose the old width-dependent arithmetic on these very same rows.
+    cluster_parity={}
     for key,bank in [('loss',loss),('top1',top)]:
-        z=combined.cluster_bank(sid,'elite',prediction_rows(elite,{'v6':p,'zero':native},key))
-        require(z['total'][1]==z['total'][2]==bank['total'][1] and
-                all(x[1]==x[2]==y[1] and x[0]==y[0] for x,y in zip(z['bootstrap'],bank['bootstrap'])),
-                'nonexact native v6 '+key+' cluster control')
+        wide=prediction_rows(elite,ps,key)
+        narrow=prediction_rows(elite,{'v6':p,'zero':native},key)
+        require(wide['v6']==narrow['v6']==narrow['zero'],'nonexact native per-pick '+key)
+        z=paired_cluster_bank(sid,'elite',narrow)
+        exact_control(bank,z,key)
+        entry={'exact':True,'draws':DRAWS,'algorithm':'reviewed-source-bootstrap-contiguous-1d-v1'}
+        if dry_run:
+            old=combined.cluster_bank(sid,'elite',wide)
+            old_control=combined.cluster_bank(sid,'elite',narrow)
+            diffs=[abs(x[1]-y[1]) for x,y in zip(old_control['bootstrap'],old['bootstrap'])]
+            entry['legacy_cross_width_different_draws']=sum(v!=0 for v in diffs)
+            entry['legacy_cross_width_max_abs_difference']=max(diffs,default=0.)
+            entry['legacy_cross_width_total_difference']=abs(old_control['total'][1]-old['total'][1])
+            require(all(x[0]==y[0]==a[0] for x,y,a in zip(old_control['bootstrap'],old['bootstrap'],bank['bootstrap'])),
+                    'reviewed source draw parity failure')
+        cluster_parity[key]=entry
+    print(json.dumps({'set':sid,'exact_cluster_parity':cluster_parity}),flush=True)
     # Original combined banks carry stable anonymous source ordinals. Align by
     # exact row keys rather than relying on record order.
     retrofit=None
@@ -423,8 +482,8 @@ def capture_format(*,sid,evidence,config_path,joint_folder,records,outcomes,meta
         z=remap_predictions(records,{'cold-start':lofo['predictions']})['cold-start']
         z={k:metrics.temper(v,c['temperature_exponents']['J'][scope]) for k,v in z.items()}
         cold={'status':'measured','excluded_set':sid,'training_sha256':lofo['training_sha256'],
-              'loss':combined.cluster_bank(sid,'elite',prediction_rows(elite,{'v6-tempered':ps['v6-tempered'],'J':z},'loss')),
-              'top1':combined.cluster_bank(sid,'elite',prediction_rows(elite,{'v6':p,'J':z},'top1')),
+              'loss':paired_cluster_bank(sid,'elite',prediction_rows(elite,{'v6-tempered':ps['v6-tempered'],'J':z},'loss')),
+              'top1':paired_cluster_bank(sid,'elite',prediction_rows(elite,{'v6':p,'J':z},'top1')),
               'tail':tail(elite,p,z,1/tau(c,sid))}
     result={'protocol':PROTOCOL,'phase':'development' if dry_run else 'validation','validation_opened':not dry_run,
             'release_allowed':False,'set':sid,'evidence_class':evidence,'recipe':c['recipe'],
@@ -434,7 +493,7 @@ def capture_format(*,sid,evidence,config_path,joint_folder,records,outcomes,meta
             'retrofit':retrofit,'development_proxy':dry_run and retrofit is None,
             'decisions':dict(zip(COHORTS,map(len,records))),
             'temperature_scope':scope,'retrofit_temperatures':retrofit_temperatures,
-            'loss':loss,'top1':top,'tail':tail(elite,p,ps['J'],1/tau(c,sid)),
+            'loss':loss,'top1':top,'exact_cluster_parity':cluster_parity,'tail':tail(elite,p,ps['J'],1/tau(c,sid)),
             'map_A_tail':tail(elite,p,ps['J'],1.),
             'bank_arms':list(grade_probs),'bank':scorebank,'outcomes':studies,
             'traditional':t,'lofo':cold,'strata':strata,
@@ -554,7 +613,12 @@ def score(*,folder,config_path,decision_path,output,dry_run=False,proxy_arm=None
                 and r['scorer_sha256']==sha256(SOURCE) and r['metrics_sha256']==sha256(metrics.SOURCE),
                 'acceptance input provenance mismatch')
         require(dry_run or not r['development_proxy'],'final refuses development proxy')
-        require(not dry_run or r['read_audit'].get('verified') is True,'unverified development read')
+        require(not dry_run or (r['read_audit'].get('verified') is True
+                and r['read_audit'].get('validation_pick_label_parses')==0
+                and r['read_audit'].get('validation_outcome_parses')==0),'unverified development read')
+        require(set(r['exact_cluster_parity'])=={'loss','top1'} and
+                all(v['exact'] is True and v['draws']==DRAWS for v in r['exact_cluster_parity'].values()),
+                'missing exact cluster parity proof')
         reports[s]=r
     require(reports and (dry_run or set(reports)==SETS),'complete final format coverage required')
     if proxy_arm:
@@ -672,6 +736,30 @@ def self_test():
     bank={'names':['J','v6'],'total':[2,1.,2.],'bootstrap':[[2,1.,2.]]*DRAWS}
     x=paired_bank([{'loss':bank}],'loss','J','v6')
     require(x['delta']==-.5 and x['ci95']==[-.5,-.5],'paired exact draw fixture')
+    # Regression: same native values in banks with different widths and arm
+    # positions; include non-integer losses and multiple decisions per source.
+    rng=np.random.default_rng(1863)
+    v=[(str(i//3),float(x)) for i,x in enumerate(rng.uniform(.001,15.,549))]
+    wide=paired_cluster_bank('hbg','elite',{'v6':v,'J':v,'refit':v,'off-contrast':v})
+    narrow=paired_cluster_bank('hbg','elite',{'v6':v,'zero':v})
+    exact_control(wide,narrow,'synthetic-width')
+    reordered=paired_cluster_bank('hbg','elite',{'J':v,'refit':v,'v6':v})
+    require(wide['total'][1]==reordered['total'][3] and
+            all(x[1]==y[3] for x,y in zip(wide['bootstrap'],reordered['bootstrap'])),
+            'arm order changed exact cluster reduction')
+    legacy=combined.cluster_bank('hbg','elite',{'v6':v,'J':v,'refit':v,'off-contrast':v})
+    require(legacy['total'][0]==wide['total'][0] and
+            all(x[0]==y[0] for x,y in zip(legacy['bootstrap'],wide['bootstrap'])),
+            'reviewed draw schedule changed')
+    perturbed=list(v);perturbed[0]=(v[0][0],v[0][1]+.001)
+    try:
+        exact_control(wide,paired_cluster_bank('hbg','elite',{'v6':v,'zero':perturbed}),'negative-fixture')
+    except ValueError as e:require('nonexact native' in str(e),'wrong parity rejection')
+    else:raise AssertionError('perturbed native value passed exact control')
+    try:
+        paired_cluster_bank('hbg','elite',{'v6':v,'J':v[::-1]})
+    except ValueError as e:require('unpaired source sequence' in str(e),'wrong pairing rejection')
+    else:raise AssertionError('unpaired source sequence accepted')
     trad=[{'top1':{'names':['J','v6'],'total':[100,60,61],
                  'bootstrap':[[100,60,61]]*DRAWS},'tail':{'n':100,'J':6,'v6':5}}]
     require(gate('7a','legacy',paired_bank(trad,'top1','J','v6'),-.01,'lower_ge','x')['status']=='PASS'
