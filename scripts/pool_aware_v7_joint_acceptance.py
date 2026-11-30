@@ -185,13 +185,16 @@ def read_joint(folder,c,sid,evidence,dry_run,records):
         for view,a in [('raw',1.),('tempered',c['temperature_exponents'][name][phase])]:
             got=math.fsum(-math.log(max(metrics.temper(ps[id(x)],a)[x.chosen],1e-300)) for x,_,_ in records[0])/len(records[0])
             require(abs(got-official[name][view])<1e-8,'official grid loss parity '+name+' '+view)
-        # Model exporter gives fractional top-one for exact ties. Acceptance
-        # uses reviewed lexical leader for every arm; report the tie difference.
-        frac=math.fsum((int(ps[id(x)][x.chosen]==max(ps[id(x)]))/sum(v==max(ps[id(x)]) for v in ps[id(x)]))
+        # Historical round-3 exports award any tied leader one hit; the
+        # current final exporter divides by the number of tied leaders.
+        # Both are separately audited. The reviewed lexical rule is used
+        # unchanged for acceptance, not the producer-specific tie convention.
+        hits=math.fsum(int(ps[id(x)][x.chosen]==max(ps[id(x)])) /
+                       (1 if dry_run else sum(v==max(ps[id(x)]) for v in ps[id(x)]))
                        for x,_,_ in records[0])/len(records[0])
-        require(abs(frac-official_top1[name])<1e-10,'official fractional top1 parity '+name)
+        require(abs(hits-official_top1[name])<1e-10,'official top1 parity '+name)
     return q,p,dict(audit),{'report':sha256(report),'probabilities':sha256(file),'draft_losses':sha256(loss_file),
-                            'official_loss':official,'official_fractional_top1':official_top1,
+                            'official_loss':official,'official_top1':official_top1,'producer_tie_rule':'any-tied-leader' if dry_run else 'fractional',
                             'tables_sha256':r['tables_sha256']}
 
 
