@@ -244,6 +244,7 @@ export function startDailyDraftRun(
 export function recordDailyShareArrival(session: MobileSession, environment: DailyEnvironment, dated: boolean) {
   return requestJson('/growth/v1/events', {
     method: 'POST',
+    clientPlatform,
     credentials: 'omit',
     mobileSessionToken: session.playerToken,
     mobileAccountToken: session.accountToken,

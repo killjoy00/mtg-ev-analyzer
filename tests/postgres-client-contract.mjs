@@ -74,15 +74,17 @@ try {
   const fixtureQuery=async(text,values=[])=>pool.query({text,values,types:textTypes});
   // Actual ingress -> growth worker -> SQL: a client cannot spoof the new
   // platform property even while the historical context remains available.
-  const membershipBody={events:[{name:'membership_offer_viewed',props:{context:'android',attribution_platform:'android'}},{name:'daily_share_arrival',props:{context:'android',attribution_platform:'android'}}]};
+  const membershipBody={events:[{name:'membership_offer_viewed',props:{context:'android',attribution_platform:'android'}},{name:'daily_share_arrival',props:{context:'android',attribution_platform:'android'}},{name:'unrelated_fixture_event',props:{attribution_platform:'android'}}]};
   const webEvent=await fetch('https://api-preview.packone.pro/growth/v1/events',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(membershipBody)});
   assert.equal(webEvent.status,200);
   await nativeRequest('/v1/events',membershipBody,'ios',200,'growth');
   const stamped=(await fixtureQuery(`SELECT event_name,event_props->>'attribution_platform' platform
-    FROM analytics_events WHERE player_id=$1::uuid AND event_name IN ('membership_offer_viewed','daily_share_arrival') ORDER BY id`,[player.playerId])).rows;
+    FROM analytics_events WHERE player_id=$1::uuid AND event_name IN ('membership_offer_viewed','daily_share_arrival','unrelated_fixture_event') ORDER BY id`,[player.playerId])).rows;
   assert.ok(stamped.some(r=>r.event_name==='membership_offer_viewed'&&r.platform==='web'));
   assert.ok(stamped.some(r=>r.event_name==='membership_offer_viewed'&&r.platform==='ios'));
-  assert.ok(stamped.filter(r=>r.event_name==='daily_share_arrival').every(r=>r.platform===null),'Unrelated analytics never acquire new platform props');
+  assert.ok(stamped.some(r=>r.event_name==='daily_share_arrival'&&r.platform==='web'));
+  assert.ok(stamped.some(r=>r.event_name==='daily_share_arrival'&&r.platform==='ios'));
+  assert.equal(stamped.filter(r=>r.event_name==='unrelated_fixture_event'&&r.platform===null).length,2,'Unrelated analytics never acquire new platform props');
   const seededLosses='get_byte(decode(md5(p.source_draft_hash),\'hex\'),0)%3';
   await fixtureQuery(`INSERT INTO corpus_trophy_trajectories(set_id,corpus_version,source_draft_hash,event_type,wins,losses,qualified,included)
     SELECT DISTINCT p.set_id,p.corpus_version,p.source_draft_hash,'PremierDraft',7,(${seededLosses})::smallint,true,true
@@ -193,13 +195,18 @@ try {
     assert.deepEqual(eventRows.find(e=>e.event_name==='daily_completed'),{event_name:'daily_completed',platform:completionPlatform,n:'1'});
     console.log('Real client/gateway/worker/PostgreSQL contract passed: '+environment);
   }
-  const {ADMIN_PLATFORM_SQL,ADMIN_PLATFORM_DETAILS_SQL,ADMIN_PLATFORM_COHORT_SQL,ADMIN_SPONSOR_INVENTORY_SQL,ADMIN_PLATFORM_TRENDS_SQL,ADMIN_ATTRIBUTION_COVERAGE_SQL}=await import('../worker/admin-dashboard.mjs');
+  const {ADMIN_PLATFORM_SQL,ADMIN_PLATFORM_DETAILS_SQL,ADMIN_PLATFORM_COHORT_SQL,ADMIN_SPONSOR_INVENTORY_SQL,ADMIN_PLATFORM_TRENDS_SQL,ADMIN_ATTRIBUTION_COVERAGE_SQL,ADMIN_PRODUCT_PLATFORM_SQL,ADMIN_NATIVE_ADOPTION_SQL}=await import('../worker/admin-dashboard.mjs');
   const trends=(await fixtureQuery(ADMIN_PLATFORM_TRENDS_SQL,[status.day,status.day,'daily'])).rows;
   const dayTotal=trends.find(r=>r.period==='day'&&r.environment==='all'&&r.platform==='all');
   const weekTotal=trends.find(r=>r.period==='week'&&r.environment==='all'&&r.platform==='all');
   assert.ok(dayTotal&&weekTotal);assert.equal(dayTotal.completions,weekTotal.completions);assert.equal(dayTotal.active_player_ids,weekTotal.active_player_ids);
   const coverage=(await fixtureQuery(ADMIN_ATTRIBUTION_COVERAGE_SQL)).rows[0];assert.ok(coverage.first_start_stamp&&coverage.first_completion_stamp);
   const inventory=(await fixtureQuery(ADMIN_SPONSOR_INVENTORY_SQL,[status.day,status.day])).rows;
+  const product=(await fixtureQuery(ADMIN_PRODUCT_PLATFORM_SQL,[status.day,status.day])).rows;
+  assert.ok(product.some(r=>r.event_name==='daily_share_arrival'&&r.platform==='ios'&&Number(r.stamped_events)>0));
+  assert.ok(!product.some(r=>r.event_name==='unrelated_fixture_event'));
+  assert.ok(Number((await fixtureQuery(ADMIN_NATIVE_ADOPTION_SQL,[status.day,status.day,status.day])).rows[0].matched_accounts)===0,'Immature adoption windows excluded');
+  for(const row of inventory){assert.ok(Number(row.eligible_player_ids)<=Number(row.player_ids));assert.ok(Number(row.player_ids)<=Number(row.opportunities));}
   for(const row of inventory)assert.equal(Number(row.opportunities),['membership_eligible','ad_free','blocked','unknown'].reduce((n,k)=>n+Number(row[k]),0));
   assert.ok(inventory.some(r=>r.stage==='completion'&&r.platform==='ios'&&Number(r.membership_eligible)>0));
   const report=(await fixtureQuery(ADMIN_PLATFORM_SQL,[status.day,status.day,'daily'])).rows;
@@ -328,7 +335,7 @@ try {
   const funnelParams=[funnelDay,funnelDay],funnelBefore=(await fixtureQuery(ADMIN_MEMBERSHIP_PLATFORM_SQL,funnelParams)).rows[0];
   const [funnelOne,funnelTwo]=Array.from({length:2},()=>crypto.randomUUID()),funnelAuth=crypto.randomUUID();
   try {
-    await fixtureQuery("INSERT INTO players(id,display_name) VALUES($1::uuid,'Membership report fixture'),($2::uuid,'Membership report fixture')",[funnelOne,funnelTwo]);
+    await fixtureQuery("INSERT INTO players(id,display_name) VALUES($1::uuid,'Membership fixture'),($2::uuid,'Membership fixture')",[funnelOne,funnelTwo]);
     await fixtureQuery('INSERT INTO neon_auth."user"(id,name,email,"emailVerified") VALUES($1::uuid,$2,$3,false)',[funnelAuth,'Membership fixture','membership-'+funnelAuth+'@example.invalid']);
     await fixtureQuery('INSERT INTO account_links(auth_user_id,player_id) VALUES($1::uuid,$2::uuid)',[funnelAuth,funnelTwo]);
     const membershipState=async()=> (await fixtureQuery("SELECT pack1_sponsor_membership_state($1::uuid,'16808916',ARRAY['29631835','29631843'],true) state",[funnelTwo])).rows[0].state;

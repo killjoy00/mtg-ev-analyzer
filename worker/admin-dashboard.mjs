@@ -3,6 +3,7 @@
 import {DRAFT_RUN_CORPUS_VERSION} from '../draft-run.mjs';
 import {SERVING_POLICY_VERSION} from '../serving-quality.mjs';
 import {gameDateKey} from '../game-date.mjs';
+import {PRODUCT_PLATFORM_EVENTS} from './platform-attribution.mjs';
 
 const PACIFIC="America/Los_Angeles";
 const datePattern=/^\d{4}-\d{2}-\d{2}$/;
@@ -522,7 +523,7 @@ SELECT coalesce((SELECT jsonb_agg(to_jsonb(s) ORDER BY basis,platform) FROM stag
 // final acceptance != results render. Retain unknown platform/eligibility.
 // No per-player, sponsor or device records leave the database.
 export const ADMIN_SPONSOR_INVENTORY_SQL=`WITH daily AS MATERIALIZED (
-  SELECT s.environment,coalesce(a.auth_user_id::text,'guest:'||s.player_id::text) person_id,
+  SELECT s.environment,s.player_id,coalesce(a.auth_user_id::text,'guest:'||s.player_id::text) person_id,
     jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) complete,
     CASE WHEN s.start_platform='unknown' AND s.start_native_transport THEN 'native_unknown' ELSE s.start_platform END start_platform,
     CASE WHEN s.completion_platform='unknown' AND s.completion_native_transport THEN 'native_unknown' ELSE s.completion_platform END completion_platform,
@@ -532,13 +533,14 @@ export const ADMIN_SPONSOR_INVENTORY_SQL=`WITH daily AS MATERIALIZED (
     AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
     AND NOT EXISTS(SELECT 1 FROM account_links l JOIN pack1_admins admin ON admin.auth_user_id=l.auth_user_id WHERE l.player_id=s.player_id)
 ), opportunities AS (
-  SELECT environment,person_id,'start' stage,start_platform platform,start_sponsor_eligibility eligibility FROM daily
-  UNION ALL SELECT environment,person_id,'completion',completion_platform,completion_sponsor_eligibility FROM daily WHERE complete
+  SELECT environment,player_id,person_id,'start' stage,start_platform platform,start_sponsor_eligibility eligibility FROM daily
+  UNION ALL SELECT environment,player_id,person_id,'completion',completion_platform,completion_sponsor_eligibility FROM daily WHERE complete
 )
 SELECT stage,coalesce(environment,'all') environment,coalesce(platform,'all') platform,
-  count(*)::int opportunities,count(DISTINCT person_id)::int identities,
+  count(*)::int opportunities,count(DISTINCT player_id)::int player_ids,count(DISTINCT person_id)::int identities,
   count(*) FILTER(WHERE eligibility='eligible')::int membership_eligible,
   count(DISTINCT person_id) FILTER(WHERE eligibility='eligible')::int eligible_identities,
+  count(DISTINCT player_id) FILTER(WHERE eligibility='eligible')::int eligible_player_ids,
   count(*) FILTER(WHERE eligibility='ad_free')::int ad_free,
   count(*) FILTER(WHERE eligibility='blocked')::int blocked,
   count(*) FILTER(WHERE eligibility='unknown')::int unknown
@@ -559,6 +561,60 @@ export function sponsorShareablePlanning(rows,from,to) {
   return {available:true,from,to,eligible_completion_opportunities:Number(total.membership_eligible),
     definition:'Membership-eligible Daily completions, not sponsor impressions or guaranteed delivery.'};
 }
+
+// Existing interaction telemetry only: gateway-derived platform, never infer
+// a historical platform from context. These counts are not account signups,
+// installs, purchases, or unique people. The Admin report is internal.
+export const ADMIN_PRODUCT_PLATFORM_SQL=`WITH product_events AS (
+  SELECT e.event_name,e.player_id,
+    CASE WHEN e.event_props->>'attribution_platform' IN ('web','ios','android','native_unknown','unknown')
+      THEN e.event_props->>'attribution_platform' ELSE 'unknown' END platform,
+    e.event_props->>'attribution_platform' IN ('web','ios','android','native_unknown','unknown') stamped
+  FROM analytics_events e JOIN players p ON p.id=e.player_id
+  WHERE e.created_at>=($1::date::timestamp AT TIME ZONE 'America/Los_Angeles')
+    AND e.created_at<(($2::date+1)::timestamp AT TIME ZONE 'America/Los_Angeles')
+    AND e.event_name IN (${PRODUCT_PLATFORM_EVENTS.map(name=>"'"+name+"'").join(',')},'account_claimed','elite_activated')
+    AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
+    AND NOT EXISTS(SELECT 1 FROM draft_run_sessions s WHERE s.player_id=p.id AND s.measurement_qa)
+    AND NOT EXISTS(SELECT 1 FROM account_links l JOIN pack1_admins a ON a.auth_user_id=l.auth_user_id WHERE l.player_id=p.id)
+)
+SELECT event_name,coalesce(platform,'all') platform,count(*)::int events,
+  count(DISTINCT player_id)::int player_ids,count(*) FILTER(WHERE stamped)::int stamped_events
+FROM product_events GROUP BY GROUPING SETS ((event_name,platform),(event_name)) ORDER BY event_name,platform`;
+
+// Existing authenticated linkage only. Compare the same accounts over
+// fourteen fully elapsed game days on each side of first observed native
+// completion. The anchor day is excluded, and all-platform totals retain
+// unknown completions. This is descriptive, not install attribution or causal.
+export const ADMIN_NATIVE_ADOPTION_SQL=`WITH completed AS MATERIALIZED (
+  SELECT a.auth_user_id,s.day,
+    CASE WHEN s.completion_platform='unknown' AND s.completion_native_transport THEN 'native_unknown' ELSE s.completion_platform END platform
+  FROM draft_run_sessions s JOIN account_links a ON a.player_id=s.player_id JOIN players p ON p.id=s.player_id
+  WHERE s.day IS NOT NULL AND s.day<$3::date AND jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids)
+    AND NOT s.measurement_qa AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
+    AND NOT EXISTS(SELECT 1 FROM pack1_admins admin WHERE admin.auth_user_id=a.auth_user_id)
+), first_native AS (
+  SELECT auth_user_id,min(day) FILTER(WHERE platform IN ('ios','android','native_unknown')) anchor_day
+  FROM completed GROUP BY auth_user_id
+), matched AS (
+  SELECT f.auth_user_id,f.anchor_day,
+    count(*) FILTER(WHERE c.day<f.anchor_day)::int before_total,
+    count(*) FILTER(WHERE c.day>f.anchor_day)::int after_total,
+    count(*) FILTER(WHERE c.day<f.anchor_day AND c.platform='web')::int before_web,
+    count(*) FILTER(WHERE c.day>f.anchor_day AND c.platform='web')::int after_web,
+    count(*) FILTER(WHERE c.day>f.anchor_day AND c.platform IN ('ios','android','native_unknown'))::int after_native,
+    count(*) FILTER(WHERE c.day<f.anchor_day AND c.platform='unknown')::int before_unknown,
+    count(*) FILTER(WHERE c.day>f.anchor_day AND c.platform='unknown')::int after_unknown
+  FROM first_native f JOIN completed c ON c.auth_user_id=f.auth_user_id AND c.day BETWEEN f.anchor_day-14 AND f.anchor_day+14 AND c.day<>f.anchor_day
+  WHERE f.anchor_day BETWEEN $1::date AND $2::date AND f.anchor_day+14<$3::date
+  GROUP BY f.auth_user_id,f.anchor_day
+  HAVING count(*) FILTER(WHERE c.day<f.anchor_day AND c.platform='web')>0
+)
+SELECT count(*)::int matched_accounts,coalesce(sum(before_total),0)::int before_total,
+  coalesce(sum(after_total),0)::int after_total,coalesce(sum(before_web),0)::int before_web,
+  coalesce(sum(after_web),0)::int after_web,coalesce(sum(after_native),0)::int after_native,
+  coalesce(sum(before_unknown),0)::int before_unknown,coalesce(sum(after_unknown),0)::int after_unknown
+FROM matched`;
 
 export async function handleDashboardAdmin(request,query) {
   const url=new URL(request.url),path=url.pathname;
@@ -608,8 +664,8 @@ export async function handleDashboardAdmin(request,query) {
     const {from,to}=dateRange(url,{days:14,maxDays:366});
     const scope=url.searchParams.get('scope')||'daily';
     if(!PLATFORM_SCOPES.has(scope)||to>gameDateKey())throw Object.assign(Error('Choose a valid date range and run type.'),{status:400});
-    const [data,coverage]=await Promise.all([timed(query,'platform_trends',ADMIN_PLATFORM_TRENDS_SQL,[from,to,scope]),timed(query,'platform_coverage',ADMIN_ATTRIBUTION_COVERAGE_SQL,[])]);
-    return {from,to,scope,rows:rows(data),coverage:rows(coverage)[0]||{},
+    const [data,coverage,product,adoption]=await Promise.all([timed(query,'platform_trends',ADMIN_PLATFORM_TRENDS_SQL,[from,to,scope]),timed(query,'platform_coverage',ADMIN_ATTRIBUTION_COVERAGE_SQL,[]),timed(query,'product_platform',ADMIN_PRODUCT_PLATFORM_SQL,[from,to]),scope==='daily'?timed(query,'native_adoption',ADMIN_NATIVE_ADOPTION_SQL,[from,to,gameDateKey()]):Promise.resolve({rows:[]})]);
+    return {from,to,scope,rows:rows(data),coverage:rows(coverage)[0]||{},product_events:rows(product),native_adoption:rows(adoption)[0]||null,
       definitions:{periods:'Pacific calendar days, Monday-based weeks, and months, clipped to range',
         active:'Distinct existing player IDs with start, finish or observed resume; not total site visitors',
         returning:'Completing identity whose first completed Daily precedes the covered period; not causal platform retention'}};

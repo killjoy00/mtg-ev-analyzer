@@ -8,7 +8,7 @@ import {reminderRoute,revokeReminderSessionDevices,reminderReadiness,reminderDat
 import {retryRolledBackQuery} from './database-retry.mjs';
 import {releaseMetadata} from './release.mjs';
 import {guardIngress} from './ingress-auth.mjs';
-import {requestAttribution} from './platform-attribution.mjs';
+import {requestAttribution,PRODUCT_PLATFORM_EVENTS} from './platform-attribution.mjs';
 import {classifyRejectedOrigin} from './origin-telemetry.mjs';
 import {consumePlayerLimit} from './request-limits.mjs';
 import {AUTH_LIMIT_CLASS,RATE_LIMIT_CLASS_HEADER} from '../launch-alert-policy.mjs';
@@ -1429,8 +1429,8 @@ async function handleEvents(request) {
     const eventProps=props(event.props);
     // attribution_platform is intentionally NOT in props()'s client allowlist.
     // Only the existing authenticated ingress can stamp this field, only on
-    // existing membership telemetry. Preserve the older context separately.
-    if(MEMBERSHIP_MEASUREMENT_EVENTS.has(name)){
+    // existing selected product and membership telemetry. Preserve older context separately.
+    if(MEMBERSHIP_MEASUREMENT_EVENTS.has(name)||PRODUCT_PLATFORM_EVENTS.includes(name)){
       const stamp=requestAttribution(request);
       eventProps.attribution_platform=stamp.platform==='unknown'&&stamp.nativeTransport?'native_unknown':stamp.platform;
     }

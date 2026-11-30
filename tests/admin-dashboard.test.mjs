@@ -17,6 +17,8 @@ async function queryFixture(sql,params){
   if(sql.includes('FROM stages s'))return {rows:[{stages:'[]',followups:'[]'}]};
   if(sql.includes('FROM opportunities GROUP BY GROUPING SETS'))return {rows:[{stage:'completion',environment:'all',platform:'all',opportunities:10,identities:6,membership_eligible:4,eligible_identities:3,ad_free:1,blocked:1,unknown:4}]};
   if(sql.includes('FROM counts ORDER BY period'))return {rows:[{period:'week',period_start:'2026-10-19',environment:'all',platform:'all',starts:10,completions:6,active_player_ids:7,completing_player_ids:5,returning_daily_identities:3}]};
+  if(sql.includes('FROM product_events GROUP BY'))return {rows:[{event_name:'daily_share_arrival',platform:'ios',events:2,player_ids:1,stamped_events:2}]};
+  if(sql.includes('FROM matched'))return {rows:[{matched_accounts:0}]};
   if(sql.includes('first_start_stamp'))return {rows:[{first_start_stamp:'2026-10-20',first_completion_stamp:'2026-10-20',first_resume_stamp:null}]};
   if(sql.includes('FROM transitions t'))return {rows:[{transitions:'[]',adoption:'[]'}]};
   throw Error('Unexpected dashboard SQL');
@@ -157,7 +159,7 @@ test('sponsor inventory remains internal and only shares a covered large fixed-w
 test('platform trends are admin protected, period-deduplicated and date bounded',async()=>{
   const path='/v1/admin/overview/platform-trends';
   const result=await handleAdmin(request(path+'?from=2026-10-01&to=2026-10-14'),queryFixture,async()=>({}));
-  assert.equal(result.rows[0].active_player_ids,7);assert.equal(result.coverage.first_start_stamp,'2026-10-20');
+  assert.equal(result.rows[0].active_player_ids,7);assert.equal(result.coverage.first_start_stamp,'2026-10-20');assert.equal(result.product_events[0].platform,'ios');assert.equal(result.native_adoption.matched_accounts,0);
   await assert.rejects(handleAdmin(request(path),async()=>({rows:[]}),async()=>({})),e=>e.status===401);
   await assert.rejects(handleAdmin(request(path+'?scope=invalid'),queryFixture,async()=>({})),e=>e.status===400);
   await assert.rejects(handleAdmin(request(path+'?from=2024-01-01&to=2026-10-01'),queryFixture,async()=>({})),e=>e.status===400);

@@ -135,19 +135,22 @@ export function platformTrendsMarkup(data,environment='all',platform='all',perio
   const found=data.rows.filter(r=>r.period===period&&r.environment===environment&&r.platform===platform);
   const coverage=data.coverage||{};
   const stamp=value=>value?escape(String(value).slice(0,10)):'No stored observation';
+  const product=(data.product_events||[]).filter(r=>r.platform===platform);
+  const adoption=data.native_adoption;
+  const extra=environment==='all'&&data.scope==='daily'?'<h3>Existing product events (all formats)</h3><p>Independent UX markers, not installs, account creations or purchases; unknown is retained.</p><div class="scroll"><table><thead><tr><th>Event</th><th>Events</th><th>Player IDs</th><th>Newly stamped events</th></tr></thead><tbody>'+product.map(r=>'<tr><th>'+escape(r.event_name)+'</th><td>'+count(r.events)+'</td><td>'+count(r.player_ids)+'</td><td>'+count(r.stamped_events)+'</td></tr>').join('')+'</tbody></table></div>'+(platform==='all'&&adoption?'<h3>Native adoption: matched linked accounts</h3><p>14 completed game days either side of first observed native completion; anchor excluded. Accounts with prior web completion: '+count(adoption.matched_accounts)+'.</p><p>All completions before / after: '+count(adoption.before_total)+' / '+count(adoption.after_total)+'; web: '+count(adoption.before_web)+' / '+count(adoption.after_web)+'; native after: '+count(adoption.after_native)+'; unknown: '+count(adoption.before_unknown)+' / '+count(adoption.after_unknown)+'. Observational, not causal; no inferred identity links.</p>':''):'';
   return '<p>First stored start stamp: '+stamp(coverage.first_start_stamp)+' · first completion stamp: '+stamp(coverage.first_completion_stamp)+' · first resume: '+stamp(coverage.first_resume_stamp)+'</p>'+
     '<div class="scroll"><table><thead><tr><th>Period start</th><th>Starts</th><th>Completions</th><th>Active player IDs</th><th>Completing player IDs</th><th>Returning Daily identities</th><th>Completions / active ID</th></tr></thead><tbody>'+
     found.map(r=>'<tr><th>'+escape(r.period_start)+'</th><td>'+count(r.starts)+'</td><td>'+count(r.completions)+'</td><td>'+count(r.active_player_ids)+'</td><td>'+count(r.completing_player_ids)+'</td><td>'+count(r.returning_daily_identities)+'</td><td>'+(Number(r.active_player_ids)>0?(Number(r.completions)/Number(r.active_player_ids)).toFixed(2):'—')+'</td></tr>').join('')+'</tbody></table></div>'+
     (found.length?'':'<p>No observed run activity for this selection.</p>')+
-    '<p class="subpage-help">Pacific periods clipped to the selected dates. Only periods with recorded activity appear; active IDs are deduplicated within each period, not site visitors. Returning means a completed Daily before the covered period. First stored stamps are evidence of instrumentation, not deployment dates.</p>';
+    '<p class="subpage-help">Pacific periods clipped to the selected dates. Only periods with recorded activity appear; active IDs are deduplicated within each period, not site visitors. Returning means a completed Daily before the covered period. First stored stamps are evidence of instrumentation, not deployment dates.</p>'+extra;
 }
 export function sponsorInventoryMarkup(data,environment='all',platform='all') {
   if(!Array.isArray(data?.rows)||data.internal_only!==true)throw Error('Missing inventory');
   const rows=data.rows.filter(r=>r.environment===environment&&(platform==='all'||r.platform===platform));
-  const table=stage=>'<div class="scroll"><table><thead><tr><th>Platform</th><th>Runs</th><th>Membership eligible</th><th>Ad-free</th><th>Blocked</th><th>Unknown eligibility</th></tr></thead><tbody>'+
+  const table=stage=>'<div class="scroll"><table><thead><tr><th>Platform</th><th>Runs</th><th>Player IDs</th><th>Membership eligible</th><th>Eligible player IDs</th><th>Ad-free</th><th>Blocked</th><th>Unknown eligibility</th></tr></thead><tbody>'+
     Object.keys(PLATFORM_LABELS).filter(key=>platform==='all'||key===platform).map(key=>{
       const r=rows.find(row=>row.stage===stage&&row.platform===key)||{};
-      return '<tr><th>'+escape(PLATFORM_LABELS[key])+'</th>'+['opportunities','membership_eligible','ad_free','blocked','unknown'].map(k=>'<td>'+count(r[k]??0)+'</td>').join('')+'</tr>';
+      return '<tr><th>'+escape(PLATFORM_LABELS[key])+'</th>'+['opportunities','player_ids','membership_eligible','eligible_player_ids','ad_free','blocked','unknown'].map(k=>'<td>'+count(r[k]??0)+'</td>').join('')+'</tr>';
     }).join('')+'</tbody></table></div>';
   const eligible=key=>Number(data.rows.find(r=>r.stage==='completion'&&r.environment===environment&&r.platform===key)?.membership_eligible||0);
   const web=eligible('web'),native=eligible('ios')+eligible('android')+eligible('native_unknown'),unknown=eligible('unknown'),total=eligible('all');
