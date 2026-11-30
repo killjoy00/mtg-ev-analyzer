@@ -6,16 +6,21 @@ const record=value=>value!==null&&typeof value==='object'&&!Array.isArray(value)
 
 // Internal evidence resolver only. Never consume client-provided purchase
 // JSON or trust an RTDN body. This performs no grant, token attachment,
-// acknowledgement or account transfer; the eventual atomic apply must
-// revalidate this evidence, then confirm Google's direct binding after ACK.
+// acknowledgement or account transfer; the atomic apply revalidates this
+// evidence, then the acknowledgement worker confirms Google's direct binding.
 export async function resolveGooglePlayResubscription({
   query,client,purchaseToken,expectedAuthUserId=null,
 }={}){
   if(typeof query!=='function'||typeof client?.getSubscription!=='function'
     ||(expectedAuthUserId!==null&&(typeof expectedAuthUserId!=='string'||!UUID.test(expectedAuthUserId))))
     throw failure('PLAY_RECOVERY_CONFIG');
-  const fingerprint=googlePlayTokenFingerprint(purchaseToken);
   const {purchase,observedAt}=await client.getSubscription(purchaseToken);
+  return resolveGooglePlayResubscriptionObservation({query,purchaseToken,purchase,observedAt,expectedAuthUserId});
+}
+
+// Only a server-fetched snapshot may enter this internal helper.
+export async function resolveGooglePlayResubscriptionObservation({query,purchaseToken,purchase,observedAt,expectedAuthUserId=null}){
+  const fingerprint=googlePlayTokenFingerprint(purchaseToken);
   if(!record(purchase)||purchase.kind!=='androidpublisher#subscriptionPurchaseV2')throw failure('PLAY_RESPONSE');
   if(Object.hasOwn(purchase,'testPurchase'))throw failure('PLAY_TEST_PURCHASE');
   // A present direct identifier (even malformed) is not a missing identifier.
@@ -42,7 +47,7 @@ export async function resolveGooglePlayResubscription({
   if(expiredRef===null&&expiredFingerprint===null)throw failure('PLAY_RECOVERY_UNRESOLVED');
   let row;
   try {
-    const result=await query('SELECT * FROM pack1_resolve_google_play_resubscription($1,$2)',[expiredRef,expiredFingerprint]);
+    const result=await query('SELECT * FROM pack1_resolve_google_play_resubscription($1,$2,$3)',[expiredRef,expiredFingerprint,fingerprint]);
     if(!Array.isArray(result.rows)||result.rows.length>1)throw Error();
     row=result.rows[0];
   }catch{throw failure('PLAY_RECOVERY_DB');}

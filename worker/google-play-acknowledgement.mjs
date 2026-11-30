@@ -50,13 +50,26 @@ export async function processGooglePlayAcknowledgementBatch({
           const check=(await query('SELECT pack1_check_google_play_ack($1::uuid,$2,$3,$4::uuid,$5::bigint) AS outcome',
             [...identity,verified.ackApplyVersion])).rows[0]?.outcome;
           if(check==='acknowledged')result='acknowledged';
-          else if(check==='ready'){
+          else if(check==='ready'||check==='ready_resubscription'){
             // A successful POST is proof of acknowledgement. If the response
             // is lost, the next attempt MUST re-read Google's current state.
             // Never blindly retry a provider mutation.
-            await client.acknowledgeSubscription(token);
-            totals.posted++;
-            result='acknowledged';
+            if(check==='ready_resubscription'){
+              await client.acknowledgeSubscription(token,{resubscriptionAccountBinding:row.account_binding});
+              totals.posted++;
+              // The historical context disappears on acknowledgement. Do not
+              // mark the recovery complete until a fresh direct binding and
+              // acknowledged state are independently verified and applied.
+              const rebound=await observeAndApplyGooglePlaySubscription({
+                query,client,authUserId:row.auth_user_id,purchaseToken:token,tokenEncryption,
+                queueRetries:true,includeAckEvidence:true,allowHistoricalRecovery:false,
+              });
+              result=rebound.outcome==='applied'&&rebound.providerAcknowledged===true?'acknowledged':'retry_required';
+            }else{
+              await client.acknowledgeSubscription(token);
+              totals.posted++;
+              result='acknowledged';
+            }
           }else if(check==='conflict'||check==='lease_lost')result='retry_required';
           else if(check==='not_eligible')result='not_eligible';
           else throw failure('PLAY_ACK_CHECK');

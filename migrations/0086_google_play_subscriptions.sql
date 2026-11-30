@@ -57,6 +57,8 @@ CREATE TABLE IF NOT EXISTS google_play_subscription_entitlements (
   expires_at timestamptz,
   auto_renew_enabled boolean NOT NULL,
   acknowledged boolean NOT NULL,
+  recovery_binding_pending boolean NOT NULL DEFAULT false,
+  CHECK(NOT recovery_binding_pending OR NOT acknowledged),
   ack_lease_id uuid,
   ack_lease_until timestamptz,
   ack_attempts integer NOT NULL DEFAULT 0 CHECK(ack_attempts>=0),
@@ -339,6 +341,7 @@ BEGIN
     status=excluded.status,review_code=NULL,starts_at=excluded.starts_at,expires_at=excluded.expires_at,
     auto_renew_enabled=excluded.auto_renew_enabled,
     acknowledged=google_play_subscription_entitlements.acknowledged OR excluded.acknowledged,
+    recovery_binding_pending=google_play_subscription_entitlements.recovery_binding_pending AND NOT excluded.acknowledged,
     apply_version=excluded.apply_version,last_observation_id=excluded.last_observation_id,
     confirmed_at=CASE WHEN p_confirmed THEN excluded.confirmed_at ELSE google_play_subscription_entitlements.confirmed_at END,
     terminal_at=COALESCE(google_play_subscription_entitlements.terminal_at,excluded.terminal_at),
@@ -493,7 +496,7 @@ BEGIN
         AND expires_at>checked_at AND capability IN ('unlimited_cube_practice','custom_corpus'))<>2 THEN
     RETURN 'not_eligible';
   END IF;
-  RETURN 'ready';
+  RETURN CASE WHEN existing.recovery_binding_pending THEN 'ready_resubscription' ELSE 'ready' END;
 END
 $pack1$;
 
@@ -522,7 +525,7 @@ BEGIN
     OR existing.ack_lease_until IS NULL OR existing.ack_lease_until<=finished_at THEN
     RETURN 'lease_lost';
   END IF;
-  IF p_result='acknowledged' OR existing.acknowledged THEN
+  IF (p_result='acknowledged' OR existing.acknowledged) AND NOT existing.recovery_binding_pending THEN
     UPDATE google_play_subscription_entitlements SET acknowledged=true,
       ack_lease_id=NULL,ack_lease_until=NULL,ack_last_result='acknowledged',
       apply_version=apply_version+CASE WHEN acknowledged THEN 0 ELSE 1 END
@@ -532,7 +535,7 @@ BEGIN
   -- Short retry delays are necessary for accelerated license-test billing.
   -- A separate scheduler must run frequently and surface persistent errors.
   UPDATE google_play_subscription_entitlements SET ack_lease_id=NULL,ack_lease_until=NULL,
-    ack_last_result=p_result,
+    ack_last_result=CASE WHEN p_result='acknowledged' THEN 'retry_required' ELSE p_result END,
     ack_next_attempt_at=finished_at+make_interval(secs=>LEAST(60,5*(2^LEAST(GREATEST(existing.ack_attempts-1,0),4)))::double precision)
     WHERE token_fingerprint=p_token_fingerprint;
   RETURN 'rescheduled';
@@ -614,7 +617,7 @@ $pack1$;
 -- This function is evidence resolution only: it grants no entitlements,
 -- creates no purchase binding, and authorizes no provider mutation.
 CREATE OR REPLACE FUNCTION pack1_resolve_google_play_resubscription(
-  p_expired_ref text,p_expired_token_fingerprint text)
+  p_expired_ref text,p_expired_token_fingerprint text,p_current_token_fingerprint text DEFAULT NULL)
 RETURNS TABLE(auth_user_id uuid,account_binding text)
 LANGUAGE plpgsql VOLATILE AS $pack1$
 DECLARE
@@ -647,8 +650,77 @@ BEGIN
       OR NOT EXISTS(SELECT 1 FROM google_play_subscription_entitlements e
         WHERE e.token_fingerprint=p_expired_token_fingerprint AND e.auth_user_id=owner_id
           AND e.account_binding=binding AND e.environment='Production' AND e.status='expired'
-          AND e.terminal_at IS NOT NULL AND e.superseded_by IS NULL) THEN RETURN; END IF;
+          AND e.terminal_at IS NOT NULL
+          AND (e.superseded_by IS NULL OR e.superseded_by=p_current_token_fingerprint)) THEN RETURN; END IF;
   END IF;
   RETURN QUERY SELECT owner_id,binding;
+END
+$pack1$;
+
+-- Historical account evidence is only trusted after two matching server reads.
+-- Recheck it atomically with the existing apply CAS under the account lock and
+-- all relevant token locks. Never attach an acknowledged unbound purchase.
+CREATE OR REPLACE FUNCTION pack1_apply_google_play_resubscription(
+  p_auth_user_id uuid,p_account_binding text,p_token_fingerprint text,
+  p_encrypted_token text,p_linked_token_fingerprint text,p_status text,
+  p_starts_at timestamptz,p_expires_at timestamptz,p_auto_renew_enabled boolean,
+  p_expected_version bigint,p_observed_at timestamptz,
+  p_expired_ref text,p_expired_token_fingerprint text)
+RETURNS TABLE(applied boolean,outcome text)
+LANGUAGE plpgsql VOLATILE AS $pack1$
+DECLARE
+  lock_key text;
+  existing google_play_subscription_entitlements%ROWTYPE;
+  result record;
+BEGIN
+  IF p_auth_user_id IS NULL OR p_account_binding IS NULL OR p_account_binding !~ '^pa01[0-9a-f]{32}$'
+    OR p_token_fingerprint IS NULL OR p_token_fingerprint !~ '^[0-9a-f]{64}$'
+    OR (p_expired_ref IS NULL AND p_expired_token_fingerprint IS NULL)
+    OR (p_expired_ref IS NOT NULL AND p_expired_ref<>p_account_binding)
+    OR (p_expired_token_fingerprint IS NOT NULL AND
+      (p_expired_token_fingerprint !~ '^[0-9a-f]{64}$' OR p_expired_token_fingerprint=p_token_fingerprint))
+    OR p_status IS NULL OR p_status NOT IN ('active','grace_period','canceled')
+    OR p_expires_at IS NULL OR p_expires_at<=clock_timestamp() THEN
+    RETURN QUERY SELECT false,'invalid'::text; RETURN;
+  END IF;
+  IF NOT pack1_identity_attachment_allowed(p_auth_user_id)
+    OR NOT EXISTS(SELECT 1 FROM account_links a WHERE a.auth_user_id=p_auth_user_id)
+    OR NOT EXISTS(SELECT 1 FROM neon_auth."user" u WHERE u.id=p_auth_user_id) THEN
+    RETURN QUERY SELECT false,'account_unavailable'::text; RETURN;
+  END IF;
+  IF NOT EXISTS(SELECT 1 FROM google_play_account_refs r WHERE r.ref=p_account_binding AND r.auth_user_id=p_auth_user_id)
+    OR EXISTS(SELECT 1 FROM google_play_retired_refs r WHERE r.account_ref=p_account_binding) THEN
+    RETURN QUERY SELECT false,'account_mismatch'::text; RETURN;
+  END IF;
+  FOR lock_key IN
+    SELECT DISTINCT fingerprint FROM unnest(ARRAY[p_token_fingerprint,p_linked_token_fingerprint,p_expired_token_fingerprint]) AS u(fingerprint)
+      WHERE fingerprint IS NOT NULL ORDER BY fingerprint
+  LOOP
+    PERFORM pg_advisory_xact_lock(hashtextextended('packone:google-play:'||lock_key,0));
+  END LOOP;
+  IF p_expired_token_fingerprint IS NOT NULL AND (
+    EXISTS(SELECT 1 FROM google_play_retired_tokens r WHERE r.token_fingerprint=p_expired_token_fingerprint)
+    OR NOT EXISTS(SELECT 1 FROM google_play_subscription_entitlements e
+      WHERE e.token_fingerprint=p_expired_token_fingerprint AND e.auth_user_id=p_auth_user_id
+        AND e.account_binding=p_account_binding AND e.environment='Production'
+        AND e.status='expired' AND e.terminal_at IS NOT NULL
+        AND (e.superseded_by IS NULL OR e.superseded_by=p_token_fingerprint))) THEN
+    RETURN QUERY SELECT false,'account_mismatch'::text; RETURN;
+  END IF;
+  SELECT * INTO existing FROM google_play_subscription_entitlements e WHERE e.token_fingerprint=p_token_fingerprint FOR UPDATE;
+  IF FOUND AND (existing.acknowledged OR NOT existing.recovery_binding_pending) THEN
+    -- A direct binding or acknowledgement has already been applied. Never
+    -- overwrite it with an older historical-only snapshot.
+    RETURN QUERY SELECT false,'conflict'::text; RETURN;
+  END IF;
+  SELECT * INTO result FROM pack1_apply_google_play_subscription_state(
+    p_auth_user_id,p_account_binding,p_token_fingerprint,p_encrypted_token,p_linked_token_fingerprint,
+    'Production',p_status,p_starts_at,p_expires_at,p_auto_renew_enabled,false,
+    p_expected_version,p_observed_at,true);
+  IF result.applied THEN
+    UPDATE google_play_subscription_entitlements SET recovery_binding_pending=true
+      WHERE token_fingerprint=p_token_fingerprint;
+  END IF;
+  RETURN QUERY SELECT result.applied,result.outcome;
 END
 $pack1$;

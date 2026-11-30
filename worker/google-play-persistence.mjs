@@ -1,5 +1,6 @@
 import {createCipheriv,createDecipheriv,randomBytes} from 'node:crypto';
 import {newGooglePlayAccountRef,validGooglePlayAccountRef,googlePlayTokenFingerprint,googlePlayReconciliationObservation} from './google-play-subscriptions.mjs';
+import {resolveGooglePlayResubscriptionObservation} from './google-play-recovery.mjs';
 
 const HEX=/^[a-f0-9]{64}$/;
 const KEY_ID=/^[A-Za-z0-9_-]{1,32}$/;
@@ -69,7 +70,7 @@ function canonicalTime(value) {
   return new Date(ms).toISOString();
 }
 function accessChanged(previous,state) {
-  return state.denyOnly===true||!previous||previous.status!==state.state
+  return state.denyOnly===true||Boolean(state.recoveryEvidence)||previous?.recovery_binding_pending===true||previous?.recovery_binding_pending==='t'||!previous||previous.status!==state.state
     ||canonicalTime(previous.starts_at)!==state.startAt
     ||canonicalTime(previous.expires_at)!==state.expiresAt;
 }
@@ -77,7 +78,10 @@ function sameAccessObservation(a,b) {
   return Boolean(a.denyOnly)===Boolean(b.denyOnly)&&a.denialReason===b.denialReason
     &&a.state===b.state&&a.startAt===b.startAt&&a.expiresAt===b.expiresAt
     &&a.accountBinding===b.accountBinding&&a.linkedTokenFingerprint===b.linkedTokenFingerprint
-    &&a.environment===b.environment&&a.productId===b.productId&&a.basePlanId===b.basePlanId;
+    &&a.environment===b.environment&&a.productId===b.productId&&a.basePlanId===b.basePlanId
+    &&Boolean(a.recoveryEvidence)===Boolean(b.recoveryEvidence)
+    &&a.recoveryEvidence?.expiredRef===b.recoveryEvidence?.expiredRef
+    &&a.recoveryEvidence?.expiredTokenFingerprint===b.recoveryEvidence?.expiredTokenFingerprint;
 }
 
 // Only authenticated server callers may invoke this helper. No ingress is wired.
@@ -87,7 +91,7 @@ function sameAccessObservation(a,b) {
 // Two agreeing reads mitigate ambiguity, not a documented Google consistency guarantee.
 // Acknowledgement remains a later durable retry operation, never a client action.
 export async function observeAndApplyGooglePlaySubscription({
-  query,client,authUserId,purchaseToken,tokenEncryption,queueRetries=true,includeAckEvidence=false,
+  query,client,authUserId,purchaseToken,tokenEncryption,queueRetries=true,includeAckEvidence=false,allowHistoricalRecovery=true,
 }={}) {
   if(typeof authUserId!=='string'||!UUID.test(authUserId))throw failure('PLAY_ACCOUNT');
   let expectedAccountBinding;
@@ -101,7 +105,14 @@ export async function observeAndApplyGooglePlaySubscription({
   let verifiedOwner=false;
   const read=async known=>{
     const {purchase,observedAt}=await client.getSubscription(purchaseToken);
-    const state=googlePlayReconciliationObservation(purchase,{purchaseToken,expectedAccountBinding,observedAt},{known});
+    let state;
+    const ids=purchase?.externalAccountIdentifiers;
+    const missingDirect=ids===undefined||(ids!==null&&typeof ids==='object'&&!Array.isArray(ids)&&Object.keys(ids).length===0);
+    if(allowHistoricalRecovery&&missingDirect&&purchase?.outOfAppPurchaseContext){
+      const resolved=await resolveGooglePlayResubscriptionObservation({query,purchaseToken,purchase,observedAt,expectedAuthUserId:authUserId});
+      if(resolved.accountBinding!==expectedAccountBinding)throw failure('PLAY_ACCOUNT_MISMATCH');
+      state={...resolved.state,recoveryEvidence:{expiredRef:resolved.expiredRef,expiredTokenFingerprint:resolved.expiredTokenFingerprint}};
+    }else state=googlePlayReconciliationObservation(purchase,{purchaseToken,expectedAccountBinding,observedAt},{known});
     if(state.environment==='Production')verifiedOwner=true;
     return state;
   };
@@ -122,7 +133,7 @@ export async function observeAndApplyGooglePlaySubscription({
   for(let attempt=0;attempt<3;attempt++){
     let previous;
     try {
-      previous=(await query(`SELECT apply_version::text AS version,status,starts_at,expires_at
+      previous=(await query(`SELECT apply_version::text AS version,status,starts_at,expires_at,recovery_binding_pending
         FROM google_play_subscription_entitlements WHERE token_fingerprint=$1 AND auth_user_id=$2::uuid`,
       [fingerprint,authUserId])).rows[0];
     } catch {throw failure('PLAY_DB_OBSERVATION');}
@@ -150,6 +161,13 @@ export async function observeAndApplyGooglePlaySubscription({
           authUserId.toLowerCase(),state.accountBinding,state.tokenFingerprint,state.state,
           state.denialReason,version,state.observedAt,confirmed,
         ])).rows[0];
+      } else if(state.recoveryEvidence){
+        row=(await query(`SELECT * FROM pack1_apply_google_play_resubscription(
+          $1::uuid,$2,$3,$4,$5,$6,$7::timestamptz,$8::timestamptz,$9::boolean,$10::bigint,$11::timestamptz,$12,$13)`,[
+          authUserId.toLowerCase(),state.accountBinding,state.tokenFingerprint,encryptedToken,state.linkedTokenFingerprint,
+          state.state,state.startAt,state.expiresAt,state.autoRenewEnabled,version,state.observedAt,
+          state.recoveryEvidence.expiredRef,state.recoveryEvidence.expiredTokenFingerprint,
+        ])).rows[0];
       } else row=(await query(`SELECT * FROM pack1_apply_google_play_subscription_state(
         $1::uuid,$2,$3,$4,$5,$6,$7,$8::timestamptz,$9::timestamptz,$10::boolean,$11::boolean,$12::bigint,$13::timestamptz,$14::boolean)`,[
         authUserId.toLowerCase(),state.accountBinding,state.tokenFingerprint,encryptedToken,state.linkedTokenFingerprint,
@@ -164,7 +182,7 @@ export async function observeAndApplyGooglePlaySubscription({
     return {applied:row.outcome==='applied',outcome:row.outcome,
       ...(state.denyOnly&&row.outcome==='applied'?{denialReason:state.denialReason}:{}),
       ...(includeAckEvidence&&row.outcome==='applied'&&!state.denyOnly&&state.eligible
-        ?{ackApplyVersion:(BigInt(version)+1n).toString()}:{}),
+        ?{ackApplyVersion:(BigInt(version)+1n).toString(),providerAcknowledged:state.acknowledged===true}:{}),
     };
   }
   // The eventual processor must claim and complete by enqueue_version so a

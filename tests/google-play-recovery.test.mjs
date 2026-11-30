@@ -31,7 +31,7 @@ test('resubscription recovery resolves only provider historical evidence, never 
     if(mode==='token')delete p.outOfAppPurchaseContext.expiredExternalAccountIdentifiers;
     const o=options(p),r=await resolveGooglePlayResubscription(o);
     assert.equal(r.authUserId,owner);assert.equal(r.accountBinding,ref);assert.equal(r.state.eligible,true);
-    assert.deepEqual(o.calls,[[mode==='token'?null:ref,mode==='ref'?null:googlePlayTokenFingerprint(old)]]);
+    assert.deepEqual(o.calls,[[mode==='token'?null:ref,mode==='ref'?null:googlePlayTokenFingerprint(old),googlePlayTokenFingerprint(token)]]);
     assert.ok(!JSON.stringify(r).includes(old));assert.ok(!JSON.stringify(r).includes(token));
   }
 });

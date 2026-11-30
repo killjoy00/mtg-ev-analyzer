@@ -243,6 +243,27 @@ try {
   assert.equal((await resolveRecovery(bind(account),randomUUID())).length,0);
   assert.equal((await resolveRecovery(null,randomUUID())).length,0);
   assert.equal((await resolveRecovery(null,null)).length,0);
+  // Actual recovery application must atomically recheck historical evidence.
+  // A retry is allowed before ACK, but historical-only snapshots may never
+  // overwrite an already-confirmed direct binding.
+  const recoveredToken=randomUUID();
+  const recoveryApply=async(auth,token,prior,ref=bind(auth))=>(await query(
+    'SELECT * FROM pack1_apply_google_play_resubscription($1::uuid,$2,$3,$4,$5,$6,$7::timestamptz,$8::timestamptz,$9::boolean,$10::bigint,$11::timestamptz,$12,$13)',
+    [auth,bind(auth),fingerprint(token),encryptGooglePlayToken(token,tokenEncryption),null,'active',started,future,true,
+      await revision(token),new Date().toISOString(),ref,prior?fingerprint(prior):null])).rows[0].outcome;
+  assert.equal(await recoveryApply(other,recoveredToken,refundToken),'account_mismatch');
+  assert.equal(await recoveryApply(account,recoveredToken,refundToken),'applied');
+  assert.equal(await active(account,'google-play',recoveredToken),2);
+  const recoveryLease=randomUUID();
+  assert.equal((await ackClaim(recoveryLease,recoveredToken)).length,1);
+  assert.equal(await ackCheck(recoveryLease,recoveredToken,await revision(recoveredToken)),'ready_resubscription');
+  assert.equal(await ackFinish(recoveryLease,recoveredToken,'acknowledged'),'rescheduled');
+  assert.equal(await recoveryApply(account,recoveredToken,refundToken),'applied');
+  assert.equal(await apply(account,recoveredToken,{ack:true}),'applied');
+  assert.equal(await recoveryApply(account,recoveredToken,refundToken),'conflict');
+  assert.equal((await ackClaim(randomUUID(),recoveredToken)).length,0);
+  assert.equal(await apply(account,recoveredToken,{state:'expired',expiry:past}),'applied');
+
   const liveBeforeDeletion=randomUUID();
   assert.equal(await apply(account,liveBeforeDeletion,{ack:false}),'applied');
   const deletionLease=randomUUID();
