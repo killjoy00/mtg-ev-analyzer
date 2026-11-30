@@ -52,3 +52,11 @@ test('account, privacy, and terms copy still cover website and mobile apps', () 
   assert.match(reminders, /Push notifications require a supported mobile device/);
   assert.doesNotMatch(reminders, /Push notifications are available on iOS and Android only/);
 });
+
+test('platform attribution privacy disclosure is identical on web and native', () => {
+  const disclosure = "We record whether you play on the web or in a mobile app, the mobile operating system when known, and your advertising eligibility to improve Pack One and plan sponsorships.";
+  for (const path of ['privacy/index.html', 'mobile/src/nativeEditorial.ts']) {
+    const content = readFileSync(join(root, path), 'utf8');
+    assert.equal(content.split(disclosure).length - 1, 1, path + ' must contain the complete disclosure exactly once');
+  }
+});
