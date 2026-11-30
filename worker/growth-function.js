@@ -8,6 +8,7 @@ import {reminderRoute,revokeReminderSessionDevices,reminderReadiness,reminderDat
 import {retryRolledBackQuery} from './database-retry.mjs';
 import {releaseMetadata} from './release.mjs';
 import {guardIngress} from './ingress-auth.mjs';
+import {requestAttribution} from './platform-attribution.mjs';
 import {classifyRejectedOrigin} from './origin-telemetry.mjs';
 import {consumePlayerLimit} from './request-limits.mjs';
 import {AUTH_LIMIT_CLASS,RATE_LIMIT_CLASS_HEADER} from '../launch-alert-policy.mjs';
@@ -1414,6 +1415,9 @@ async function handleSession(request) {
 }
 
 const SERVER_EVENTS=new Set(['account_claimed','username_ownership_conflict','public_profile_enabled','leaderboard_name_changed','achievement_unlocked','archive_milestone_reached','streak_milestone_reached','game_started','daily_started','game_completed','elite_activated']);
+const MEMBERSHIP_MEASUREMENT_EVENTS=new Set(['membership_offer_viewed','membership_purchase_clicked','membership_checkout_started',
+  'membership_connection_started','membership_connection_succeeded','membership_restore_started','membership_verification_succeeded',
+  'membership_purchase_cancelled','membership_purchase_failed']);
 async function handleEvents(request) {
   const id = await player(request);
   const payload = await readJson(request);
@@ -1423,6 +1427,13 @@ async function handleEvents(request) {
     const name = String(event?.name || '').trim().slice(0, 64);
     if (!/^[a-z0-9_.-]{2,64}$/i.test(name) || SERVER_EVENTS.has(name.toLowerCase())) continue;
     const eventProps=props(event.props);
+    // attribution_platform is intentionally NOT in props()'s client allowlist.
+    // Only the existing authenticated ingress can stamp this field, only on
+    // existing membership telemetry. Preserve the older context separately.
+    if(MEMBERSHIP_MEASUREMENT_EVENTS.has(name)){
+      const stamp=requestAttribution(request);
+      eventProps.attribution_platform=stamp.platform==='unknown'&&stamp.nativeTransport?'native_unknown':stamp.platform;
+    }
     if(name.toLowerCase()==='leaderboard_view'&&eventProps.mode==='draft_run'&&eventProps.period==='month')eventProps.period='season';
     clean.push({name,props:eventProps});
   }

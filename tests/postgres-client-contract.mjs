@@ -48,14 +48,14 @@ async function request(path,body,status=200) {
   if(Array.isArray(status)){assert.ok(status.includes(response.status),`${path}: ${response.status} ${JSON.stringify(result)}`);return {status:response.status,body:result};}
   assert.equal(response.status,status,`${path}: ${JSON.stringify(result)}`);return result;
 }
-async function nativeRequest(path,body,platform,status=200) {
+async function nativeRequest(path,body,platform,status=200,service='draft') {
   const playerToken=cookies.get('__Host-pack1_player');
   assert.ok(playerToken);
   // Same signed existing identity via native transport; no browser cookie or Origin.
   const headers={'content-type':'application/json','x-pack1-mobile-session':playerToken,
     'cf-connecting-ip':'192.0.2.1','x-pack1-preview-key':secret,
     ...(platform?{'x-pack1-client-platform':platform}:{})};
-  const response=await gateway(new Request('https://api-preview.packone.pro/draft'+path,{
+  const response=await gateway(new Request('https://api-preview.packone.pro/'+service+path,{
     method:body===undefined?'GET':'POST',headers,body:body===undefined?undefined:JSON.stringify(body),
   }),env,dispatch);
   const result=await response.json();
@@ -72,6 +72,17 @@ try {
   // The fixture has no source ledger. Seed every source draft with a known,
   // varied record so each served pick can be checked against it.
   const fixtureQuery=async(text,values=[])=>pool.query({text,values,types:textTypes});
+  // Actual ingress -> growth worker -> SQL: a client cannot spoof the new
+  // platform property even while the historical context remains available.
+  const membershipBody={events:[{name:'membership_offer_viewed',props:{context:'android',attribution_platform:'android'}},{name:'daily_share_arrival',props:{context:'android',attribution_platform:'android'}}]};
+  const webEvent=await fetch('https://api-preview.packone.pro/growth/v1/events',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(membershipBody)});
+  assert.equal(webEvent.status,200);
+  await nativeRequest('/v1/events',membershipBody,'ios',200,'growth');
+  const stamped=(await fixtureQuery(`SELECT event_name,event_props->>'attribution_platform' platform
+    FROM analytics_events WHERE player_id=$1::uuid AND event_name IN ('membership_offer_viewed','daily_share_arrival') ORDER BY id`,[player.playerId])).rows;
+  assert.ok(stamped.some(r=>r.event_name==='membership_offer_viewed'&&r.platform==='web'));
+  assert.ok(stamped.some(r=>r.event_name==='membership_offer_viewed'&&r.platform==='ios'));
+  assert.ok(stamped.filter(r=>r.event_name==='daily_share_arrival').every(r=>r.platform===null),'Unrelated analytics never acquire new platform props');
   const seededLosses='get_byte(decode(md5(p.source_draft_hash),\'hex\'),0)%3';
   await fixtureQuery(`INSERT INTO corpus_trophy_trajectories(set_id,corpus_version,source_draft_hash,event_type,wins,losses,qualified,included)
     SELECT DISTINCT p.set_id,p.corpus_version,p.source_draft_hash,'PremierDraft',7,(${seededLosses})::smallint,true,true
@@ -298,7 +309,47 @@ try {
     for(const id of cohortIds)await fixtureQuery('DELETE FROM draft_run_sessions WHERE id=$1::uuid',[id]);
     for(const id of cohortPeople)await fixtureQuery('DELETE FROM players WHERE id=$1::uuid',[id]);
   }
-  console.log('Platform completion recovery, independent start/finish, adoption, acquisition, retention and Admin reconciliation passed.');
+  const {ADMIN_MEMBERSHIP_PLATFORM_SQL}=await import('../worker/admin-dashboard.mjs');
+  const funnelDay=(await fixtureQuery('SELECT ($1::date-12)::text day',[status.day])).rows[0].day;
+  const funnelParams=[funnelDay,funnelDay],funnelBefore=(await fixtureQuery(ADMIN_MEMBERSHIP_PLATFORM_SQL,funnelParams)).rows[0];
+  const [funnelOne,funnelTwo]=Array.from({length:2},()=>crypto.randomUUID()),funnelAuth=crypto.randomUUID();
+  try {
+    await fixtureQuery("INSERT INTO players(id,display_name) VALUES($1::uuid,'Membership report fixture'),($2::uuid,'Membership report fixture')",[funnelOne,funnelTwo]);
+    await fixtureQuery('INSERT INTO neon_auth."user"(id,name,email,"emailVerified") VALUES($1::uuid,$2,$3,false)',[funnelAuth,'Membership fixture','membership-'+funnelAuth+'@example.invalid']);
+    await fixtureQuery('INSERT INTO account_links(auth_user_id,player_id) VALUES($1::uuid,$2::uuid)',[funnelAuth,funnelTwo]);
+    const event=async(owner,name,offset,props)=>fixtureQuery(`INSERT INTO analytics_events(player_id,event_name,event_props,created_at) VALUES($1::uuid,$2,$3::jsonb,
+      ($4::date::timestamp AT TIME ZONE 'America/Los_Angeles')+$5::int*interval '1 hour')`,[owner,name,JSON.stringify(props),funnelDay,offset]);
+    await event(funnelOne,'membership_offer_viewed',1,{context:'android',attribution_platform:'web'});
+    await event(funnelOne,'membership_offer_viewed',2,{context:'ios',attribution_platform:'ios'});
+    await event(funnelOne,'membership_purchase_clicked',3,{attribution_platform:'ios'});
+    await event(funnelOne,'elite_activated',26,{provider:'patreon'});
+    await event(funnelTwo,'membership_offer_viewed',1,{context:'ios'});
+    await event(funnelTwo,'membership_verification_succeeded',2,{context:'ios',outcome:'active'});
+    const addChain=async(environment)=>fixtureQuery(`INSERT INTO apple_subscription_entitlements(original_transaction_id,auth_user_id,app_account_token,product_id,environment,status,last_transaction_id,last_event_signed_at,created_at)
+      VALUES($1,$2::uuid,$2::uuid,'pro.packone.app.elite.monthly',$3,'expired',$1,now(),($4::date::timestamp AT TIME ZONE 'America/Los_Angeles')+interval '2 days')`,['fixture-'+environment+'-'+funnelAuth,funnelAuth,environment,funnelDay]);
+    await addChain('Sandbox');
+    const withoutProduction=(await fixtureQuery(ADMIN_MEMBERSHIP_PLATFORM_SQL,funnelParams)).rows[0];
+    const get=(data,section,platform,basis,key)=>Number(JSON.parse(data[section]).find(r=>r.platform===platform&&r.basis===basis)?.[key]||0);
+    const diff=(data,section,platform,basis,key)=>get(data,section,platform,basis,key)-get(funnelBefore,section,platform,basis,key);
+    assert.equal(diff(withoutProduction,'stages','all','all','offer_people'),2,'Three offer events from two identities');
+    assert.equal(diff(withoutProduction,'stages','web','gateway','offer_people'),1,'Gateway attribution wins over declared context');
+    assert.equal(diff(withoutProduction,'followups','web','gateway','offer_cohort'),1,'First offer anchors attribution despite a later iOS offer');
+    assert.equal(diff(withoutProduction,'followups','web','gateway','patreon_activation'),1);
+    assert.equal(diff(withoutProduction,'followups','ios','legacy_declared','verification_marker'),1);
+    assert.equal(diff(withoutProduction,'followups','ios','legacy_declared','any_provider_observation'),0,'Client verification and Sandbox are not production provider evidence');
+    await addChain('Production');
+    const withProduction=(await fixtureQuery(ADMIN_MEMBERSHIP_PLATFORM_SQL,funnelParams)).rows[0];
+    assert.equal(diff(withProduction,'followups','ios','legacy_declared','apple_observation'),1,'Production chain observation, including expired/restored chains, stays separate from paid purchase');
+    assert.equal(diff(withProduction,'followups','all','all','any_provider_observation'),2);
+    assert.equal(diff(withProduction,'followups','all','all','mature'),2);
+  } finally {
+    await fixtureQuery('DELETE FROM apple_subscription_entitlements WHERE auth_user_id=$1::uuid',[funnelAuth]);
+    await fixtureQuery('DELETE FROM account_links WHERE auth_user_id=$1::uuid',[funnelAuth]);
+    await fixtureQuery('DELETE FROM neon_auth."user" WHERE id=$1::uuid',[funnelAuth]);
+    await fixtureQuery('DELETE FROM analytics_events WHERE player_id IN ($1::uuid,$2::uuid)',[funnelOne,funnelTwo]);
+    await fixtureQuery('DELETE FROM players WHERE id IN ($1::uuid,$2::uuid)',[funnelOne,funnelTwo]);
+  }
+  console.log('Platform completion recovery, independent start/finish, adoption, acquisition, retention, membership evidence and Admin reconciliation passed.');
   // In the isolated fixture this player was non-QA at session creation,
   // so the immutable per-run measurement_qa flag correctly remains false.
   const {trophySourceLosses}=await import('../worker/trophy-source-record.mjs');

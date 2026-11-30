@@ -1,6 +1,6 @@
 import {renderPatreonPublishing} from './patreon-publishing.mjs?v=20261124-unified';
 import {renderPlayers} from './players.mjs?v=20261129-platform-cohorts';
-import {renderGrowth} from './growth.mjs?v=20261122-copy';
+import {renderGrowth} from './growth.mjs?v=20261129-membership-platforms';
 import {renderPublishing} from './publishing.mjs?v=20261125-lab-outcome';
 import {renderOverview,adminArea,ADMIN_AREAS} from './overview.mjs?v=20261122-copy';
 import {renderCorpus} from './corpus.mjs?v=20261122-copy';

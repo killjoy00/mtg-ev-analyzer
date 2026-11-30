@@ -384,6 +384,78 @@ SELECT kind,coalesce(platform,'all') platform,count(*)::int cohort_people,
   count(*) FILTER(WHERE kind='first_completion' AND cohort_day+6<$3::date AND three_in_seven)::int three_in_seven_reached
 FROM cohorts GROUP BY GROUPING SETS ((kind,platform),(kind)) ORDER BY kind,platform`;
 
+// Existing membership UI markers are client telemetry, not payment receipts.
+// Distinguish older client-declared context from server-stamped transport.
+// First offer per existing identity in the selected window anchors a mature
+// seven-day observation, not a causal or new-paid-subscriber conversion.
+export const ADMIN_MEMBERSHIP_PLATFORM_SQL=`WITH bounds AS (
+  SELECT ($1::date::timestamp AT TIME ZONE 'America/Los_Angeles') lo,
+    (($2::date+1)::timestamp AT TIME ZONE 'America/Los_Angeles') hi
+), eligible AS MATERIALIZED (
+  SELECT p.id player_id,a.auth_user_id,coalesce(a.auth_user_id::text,'guest:'||p.id::text) person_id
+  FROM players p LEFT JOIN account_links a ON a.player_id=p.id
+  WHERE NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
+    AND NOT EXISTS(SELECT 1 FROM draft_run_sessions s WHERE s.player_id=p.id AND s.measurement_qa)
+    AND NOT EXISTS(SELECT 1 FROM pack1_admins admin WHERE admin.auth_user_id=a.auth_user_id)
+), event_pool AS MATERIALIZED (
+  SELECT e.id,e.created_at,p.person_id,e.event_name,
+    CASE WHEN e.event_props->>'attribution_platform' IN ('web','ios','android','native_unknown','unknown') THEN e.event_props->>'attribution_platform'
+      WHEN e.event_props->>'context' IN ('web','ios','android') THEN e.event_props->>'context' ELSE 'unknown' END platform,
+    CASE WHEN e.event_props->>'attribution_platform' IN ('web','ios','android','native_unknown','unknown') THEN 'gateway'
+      WHEN e.event_props->>'context' IN ('web','ios','android') THEN 'legacy_declared' ELSE 'unknown' END basis,
+    e.created_at<b.hi in_window
+  FROM analytics_events e JOIN eligible p USING(player_id) CROSS JOIN bounds b
+  WHERE e.created_at>=b.lo AND e.created_at<least(b.hi+interval '7 days',now())
+    AND (e.event_name IN ('membership_offer_viewed','membership_purchase_clicked','membership_checkout_started','membership_connection_started',
+      'membership_connection_succeeded','membership_restore_started','membership_verification_succeeded','membership_purchase_cancelled','membership_purchase_failed')
+      OR (e.event_name='elite_activated' AND e.event_props->>'provider'='patreon'))
+), stages AS (
+  SELECT coalesce(platform,'all') platform,coalesce(basis,'all') basis,
+    count(DISTINCT person_id) FILTER(WHERE event_name='membership_offer_viewed')::int offer_people,
+    count(DISTINCT person_id) FILTER(WHERE event_name='membership_purchase_clicked')::int click_people,
+    count(DISTINCT person_id) FILTER(WHERE event_name='membership_checkout_started')::int checkout_people,
+    count(DISTINCT person_id) FILTER(WHERE event_name='membership_connection_started')::int connection_people,
+    count(DISTINCT person_id) FILTER(WHERE event_name='membership_connection_succeeded')::int connected_people,
+    count(DISTINCT person_id) FILTER(WHERE event_name='membership_restore_started')::int restore_people,
+    count(DISTINCT person_id) FILTER(WHERE event_name='membership_verification_succeeded')::int verification_people,
+    count(DISTINCT person_id) FILTER(WHERE event_name='membership_purchase_cancelled')::int cancelled_people,
+    count(DISTINCT person_id) FILTER(WHERE event_name='membership_purchase_failed')::int failed_people
+  FROM event_pool WHERE in_window AND event_name<>'elite_activated'
+  GROUP BY GROUPING SETS ((platform,basis),())
+), first_offers AS MATERIALIZED (
+  SELECT DISTINCT ON (person_id) person_id,created_at,platform,basis
+  FROM event_pool WHERE in_window AND event_name='membership_offer_viewed'
+  ORDER BY person_id,created_at,id
+), followup_events AS MATERIALIZED (
+  SELECT person_id,created_at,event_name FROM event_pool WHERE event_name<>'membership_offer_viewed'
+  UNION ALL
+  SELECT p.person_id,a.created_at,'apple_production_chain_observed'
+  FROM apple_subscription_entitlements a JOIN eligible p USING(auth_user_id) CROSS JOIN bounds b
+  WHERE a.environment='Production' AND a.created_at>=b.lo AND a.created_at<least(b.hi+interval '7 days',now())
+), flags AS (
+  SELECT f.person_id,f.platform,f.basis,f.created_at+interval '7 days'<=now() mature,
+    bool_or(e.event_name='membership_purchase_clicked') clicked,
+    bool_or(e.event_name IN ('membership_checkout_started','membership_connection_started')) attempted,
+    bool_or(e.event_name='membership_verification_succeeded') verification_marker,
+    bool_or(e.event_name='elite_activated') patreon_activation,
+    bool_or(e.event_name='apple_production_chain_observed') apple_observation,
+    bool_or(e.event_name IN ('elite_activated','apple_production_chain_observed')) any_provider_observation
+  FROM first_offers f LEFT JOIN followup_events e ON e.person_id=f.person_id AND e.created_at>=f.created_at AND e.created_at<f.created_at+interval '7 days'
+  GROUP BY f.person_id,f.platform,f.basis,f.created_at
+), followups AS (
+  SELECT coalesce(platform,'all') platform,coalesce(basis,'all') basis,
+    count(*)::int offer_cohort,count(*) FILTER(WHERE mature)::int mature,
+    count(*) FILTER(WHERE mature AND clicked)::int clicked,
+    count(*) FILTER(WHERE mature AND attempted)::int attempted,
+    count(*) FILTER(WHERE mature AND verification_marker)::int verification_marker,
+    count(*) FILTER(WHERE mature AND patreon_activation)::int patreon_activation,
+    count(*) FILTER(WHERE mature AND apple_observation)::int apple_observation,
+    count(*) FILTER(WHERE mature AND any_provider_observation)::int any_provider_observation
+  FROM flags GROUP BY GROUPING SETS ((platform,basis),())
+)
+SELECT coalesce((SELECT jsonb_agg(to_jsonb(s) ORDER BY basis,platform) FROM stages s),'[]'::jsonb)::text stages,
+  coalesce((SELECT jsonb_agg(to_jsonb(f) ORDER BY basis,platform) FROM followups f),'[]'::jsonb)::text followups`;
+
 export async function handleDashboardAdmin(request,query) {
   const url=new URL(request.url),path=url.pathname;
   if(request.method!=='GET')throw Object.assign(Error('Method not allowed.'),{status:405});
@@ -392,6 +464,18 @@ export async function handleDashboardAdmin(request,query) {
     const found=rows(data);
     return {generated_at:new Date().toISOString(),day,corpus_scope:'all',
       daily:found.filter(x=>x.kind==='day'),weekly:found.filter(x=>x.kind==='week')};
+  }
+  if(path==='/v1/admin/overview/membership-platforms') {
+    const {from,to}=dateRange(url,{days:30,maxDays:90});
+    if(to>gameDateKey())throw Object.assign(Error('Choose dates no later than today.'),{status:400});
+    const data=rows(await timed(query,'membership_platforms',ADMIN_MEMBERSHIP_PLATFORM_SQL,[from,to]))[0];
+    const array=value=>{const parsed=typeof value==='string'?JSON.parse(value):value;if(!Array.isArray(parsed))throw Error('Missing membership report');return parsed;};
+    return {generated_at:new Date().toISOString(),from,to,stages:array(data?.stages),followups:array(data?.followups),
+      definitions:{stages:'Distinct existing identities reporting each UI stage, independently; not payments or sequential conversion',
+        attribution:'Gateway transport stamped on new membership events; older client-declared context remains separate',
+        followups:'One first offer per identity in window; later observed events within seven days, mature offers only, any platform',
+        provider_observations:'Patreon Elite grant transitions and first server observation of Apple Production subscription chains; may be reactivations, restores or inactive chains; not new paid purchases',
+        exclusions:'QA and staff; Apple Sandbox excluded; no inferred linkage'}};
   }
   if(path==='/v1/admin/overview/platform-cohorts') {
     const {from,to}=dateRange(url,{days:30,maxDays:366}),today=gameDateKey();

@@ -45,7 +45,7 @@ export function adminPath(path,method) {
   if(method==='GET'&&/^\/v1\/admin\/measurements(?:\/(?:habits|reviews))?$/.test(path))return true;
   // These read-only dashboard endpoints are protected by the same
   // backend account/Admin membership checks as the other draft Admin routes.
-  if(method==='GET'&&/^\/v1\/admin\/(?:overview\/(?:trends|health|platforms|platform-cohorts)|insights\/quality-watch|campaign-performance)$/.test(path))return true;
+  if(method==='GET'&&/^\/v1\/admin\/(?:overview\/(?:trends|health|platforms|platform-cohorts|membership-platforms)|insights\/quality-watch|campaign-performance)$/.test(path))return true;
   if(method==='GET'&&path==='/v1/admin/youtube')return true;
   if(method==='GET'&&/^\/v1\/admin\/player-reports(?:\/summary)?$/.test(path))return true;
   if(method==='POST'&&path==='/v1/admin/player-reports/serving/warmup')return true;
@@ -566,7 +566,7 @@ export async function gateway(request,env,fetcher=fetch) {
     // Rebuild this internal header from the actual selected credential transport.
     // A caller-supplied internal header is never forwarded. A browser origin or
     // selected browser cookie cannot assert native OS attribution.
-    if(env.ORIGIN_SECRET&&match[1]==='draft'&&!weeklyPublisher)headers.set('x-pack1-attribution-platform',classifyPlatformTransport({
+    if(env.ORIGIN_SECRET&&!weeklyPublisher&&(match[1]==='draft'||(match[1]==='growth'&&match[2]==='/v1/events'&&method==='POST')))headers.set('x-pack1-attribution-platform',classifyPlatformTransport({
       playerToken,mobileSession,origin,declaredPlatform:request.headers.get('x-pack1-client-platform'),
     }));
     if(mobileAccount)headers.set('x-pack1-mobile-account',mobileAccount);

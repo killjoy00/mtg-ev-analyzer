@@ -14,6 +14,7 @@ async function queryFixture(sql,params){
   if(sql.includes('FROM keys k LEFT JOIN arrivals'))return {rows:[{source:'reddit',campaign:'launch',daily_starts:10,daily_completions:5,tracked_arrivals:20}]};
   if(sql.includes('FROM platform_events'))return {rows:[{environment:'all',platform:'all',run_starts:10,run_completions:6,observed_resumed_runs:2,completed_start_cohort:6,completing_player_ids:5,completing_linked_or_guest_identities:4,active_player_ids:7}]};
   if(sql.includes('FROM cohorts GROUP BY GROUPING SETS'))return {rows:[{kind:'first_start',platform:'all',cohort_people:4,conversion_mature:3,conversion_completed:2}]};
+  if(sql.includes('FROM stages s'))return {rows:[{stages:'[]',followups:'[]'}]};
   if(sql.includes('FROM transitions t'))return {rows:[{transitions:'[]',adoption:'[]'}]};
   throw Error('Unexpected dashboard SQL');
 }
@@ -22,7 +23,7 @@ test('dashboard routes remain admin protected',async()=>{
   await assert.rejects(handleAdmin(request('/v1/admin/overview/trends'),async()=>({rows:[]}),async()=>({})),x=>x.status===401);
 });
 test('dashboard routes return bounded read-only reports',async()=>{
-  for(const [path,key] of [['/v1/admin/overview/platform-cohorts','rows'],['/v1/admin/overview/platforms','rows'],['/v1/admin/overview/trends','weekly'],['/v1/admin/overview/health','dailies'],['/v1/admin/insights/quality-watch','rows'],['/v1/admin/campaign-performance','rows']]){
+  for(const [path,key] of [['/v1/admin/overview/membership-platforms','stages'],['/v1/admin/overview/platform-cohorts','rows'],['/v1/admin/overview/platforms','rows'],['/v1/admin/overview/trends','weekly'],['/v1/admin/overview/health','dailies'],['/v1/admin/insights/quality-watch','rows'],['/v1/admin/campaign-performance','rows']]){
     const result=await handleAdmin(request(path),queryFixture,async()=>({}));
     assert.ok(Array.isArray(result[key]),path);
   }
@@ -119,4 +120,18 @@ test('platform cohorts have bounded dates, admin auth, all-history first days, a
   assert.match(ADMIN_PLATFORM_COHORT_SQL,/cohort_day\+7<\$3::date/);
   assert.match(ADMIN_PLATFORM_COHORT_SQL,/count\(DISTINCT completion_platform\) FILTER\(WHERE complete\)>1/);
   assert.doesNotMatch(ADMIN_PLATFORM_COHORT_SQL,/corpus_version|UPDATE |DELETE FROM/);
+});
+
+test('membership platform report is admin-only, bounded and does not call observations paid conversions',async()=>{
+  const path='/v1/admin/overview/membership-platforms';
+  await assert.rejects(handleAdmin(request(path),async()=>({rows:[]}),async()=>({})),e=>e.status===401);
+  await assert.rejects(handleAdmin(request(path+'?from=2024-01-01&to=2026-10-01'),queryFixture,async()=>({})),e=>e.status===400);
+  const data=await handleAdmin(request(path+'?from=2026-10-01&to=2026-10-14'),queryFixture,async()=>({}));
+  assert.deepEqual(data.stages,[]);assert.deepEqual(data.followups,[]);
+  assert.match(data.definitions.provider_observations,/not new paid purchases/);
+  const {ADMIN_MEMBERSHIP_PLATFORM_SQL}=await import('../worker/admin-dashboard.mjs');
+  assert.match(ADMIN_MEMBERSHIP_PLATFORM_SQL,/legacy_declared/);
+  assert.match(ADMIN_MEMBERSHIP_PLATFORM_SQL,/a\.environment='Production'/);
+  assert.match(ADMIN_MEMBERSHIP_PLATFORM_SQL,/DISTINCT ON \(person_id\)/);
+  assert.doesNotMatch(ADMIN_MEMBERSHIP_PLATFORM_SQL,/UPDATE |DELETE FROM/);
 });
