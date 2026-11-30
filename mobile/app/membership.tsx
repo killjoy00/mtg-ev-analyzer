@@ -13,6 +13,7 @@ import {
   View,
 } from 'react-native';
 import { Text } from '@/src/components/Text';
+import { GooglePlayElitePanel } from '@/src/components/GooglePlayBilling';
 import { ScreenArea as SafeAreaView } from '@/src/components/ScreenArea';
 
 import {
@@ -471,7 +472,7 @@ function MembershipScreen() {
             hasAccountElite={hasAccountElite}
             onAccessChanged={() => { void controller.check(); }}
           />
-        ) : null}
+        ) : <GooglePlayElitePanel hasAccountElite={hasAccountElite} />}
 
         {current ? (
           <View style={styles.panel}>

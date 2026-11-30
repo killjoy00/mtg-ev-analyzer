@@ -61,7 +61,8 @@ function autolinkedPackageNames(platform) {
 
 const androidModules = autolinkedPackageNames('android');
 const appleModules = autolinkedPackageNames('apple');
-assert.equal(androidModules.has('expo-iap'), false, 'expo-iap must stay out of Android native autolinking');
+const googlePlayBilling=process.env.PACKONE_GOOGLE_PLAY_BILLING_NATIVE==='1';
+assert.equal(androidModules.has('expo-iap'), googlePlayBilling, 'Native Play Billing linking must match the explicit build opt-in');
 assert.equal(appleModules.has('expo-iap'), true, 'expo-iap must remain linked for Apple StoreKit builds');
 
 const development = loadConfig('development');
@@ -76,10 +77,13 @@ assert.ok(development.plugins.includes('./plugins/with-admob-rdp.cjs'), 'native 
 
 const preview = loadConfig('preview');
 assert.equal(preview.name, 'Pack One Preview');
+assert.equal(preview.extra.googlePlayBilling.enabled,false);
 assert.equal(preview.ios.bundleIdentifier, 'pro.packone.preview');
 assert.equal(preview.android.package, 'pro.packone.preview');
 
 const production = loadConfig('production');
+assert.equal(production.extra.googlePlayBilling.enabled,googlePlayBilling);
+assert.equal(production.android.blockedPermissions.includes('com.android.vending.BILLING'),!googlePlayBilling);
 const productionBuildProperties = production.plugins.find(plugin =>
   Array.isArray(plugin) && plugin[0] === 'expo-build-properties');
 assert.equal(productionBuildProperties?.[1]?.android?.enableMinifyInReleaseBuilds, true,
@@ -216,4 +220,4 @@ const iosProduction = loadConfig('production', {
 assert.equal(iosProduction.version, storeRelease.appStoreVersion);
 assert.equal(production.version, storeRelease.playVersionName);
 
-console.log('Expo native release config checks passed with platform-specific AdMob privacy gates, store marketing versions, iOS-only IAP autolinking and without EAS project linkage.');
+console.log('Expo native release config checks passed with platform-specific AdMob privacy gates, store marketing versions, explicit platform IAP autolinking and without EAS project linkage.');
