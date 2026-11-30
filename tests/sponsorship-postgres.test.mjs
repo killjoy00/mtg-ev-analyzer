@@ -1,42 +1,53 @@
-// Run on the repository's dedicated LOCAL pack1 fixture database only:
-// PACK1_TEST_DATABASE_URL=... node --test tests/sponsorship-postgres.test.mjs
+// Local fixture only, after real migration application.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
-
-test('candidate schema rejects conflicting concurrent reservations atomically',{skip:!process.env.PACK1_TEST_DATABASE_URL},async()=>{
+import {handleSponsorshipAdmin} from '../worker/sponsorship-admin.mjs';
+test('real campaign API and schema serialize exclusive reservations and audit writes',{skip:!process.env.PACK1_TEST_DATABASE_URL},async()=>{
   const {fixturePool}=await import('./support/postgres-fixture.mjs');
-  const pool=fixturePool();
-  const client=await pool.connect();
-  let created=false;
-  const sql=readFileSync(new URL('./support/sponsorship-schema.sql',import.meta.url),'utf8');
-  const begin='2026-12-01T00:00:00Z',end='2026-12-31T00:00:00Z';
-  const insert=(slot,start=begin,finish=end,state='scheduled')=>pool.query(
-    `INSERT INTO public.pack1_sponsorship_campaigns(id,state,sponsor,message,cta,destination,logo_path,starts_at,ends_at,inventory,price_cents)
-     VALUES($1,$2,'Fixture Cards','','Visit sponsor','https://example.com/','/assets/sponsors/fixture.webp',$3,$4,ARRAY[$5]::text[],4900) RETURNING id`,
-    [randomUUID(),state,start,finish,slot]);
+  const pool=fixturePool(),q=(sql,args)=>pool.query(sql,args);
+  const actor=randomUUID(),ids=[],path='/v1/admin/sponsorships';
+  let ownerCreated=false,userCreated=false;
+  const fixture={state:'draft',sponsor:'Fixture Cards',message:'Shop Magic',cta:'Visit sponsor',
+    destination:'https://example.com/',logo_path:'/assets/sponsors/fixture.webp',
+    starts_at:'2037-12-01T00:00:00Z',ends_at:'2037-12-31T00:00:00Z',
+    inventory:['format_home:powered-cube','daily_result:powered-cube'],price_cents:4900};
+  const call=(suffix,method,body,who=actor,role='owner')=>handleSponsorshipAdmin(
+    new Request('https://example.com'+path+suffix,{method,...(body===undefined?{}:{body:JSON.stringify(body),headers:{'content-type':'application/json'}})}),
+    q,r=>r.json(),who,role,{clock:()=>Date.parse('2037-12-15T00:00:00Z')});
+  const create=async(patch={})=>{const r=await call('','POST',{campaign:{...fixture,...patch}});ids.push(r.campaign.id);return r.campaign;};
+  const schedule=(row,patch={})=>call('/'+row.id,'POST',{campaign:{...fixture,...patch,state:'scheduled'},expected_revision:row.revision});
   try{
-    // Never alter or drop a preexisting table, even on the local fixture.
-    const {rows}=await client.query("SELECT to_regclass('public.pack1_sponsorship_campaigns') AS campaigns,to_regclass('public.pack1_sponsorship_campaign_events') AS events");
-    assert.equal(rows[0].campaigns,null);assert.equal(rows[0].events,null);
-    await client.query('BEGIN');
-    try{await client.query(sql);await client.query('COMMIT');created=true;}
-    catch(error){await client.query('ROLLBACK');throw error;}
-    const competing=await Promise.allSettled([insert('format_home:powered-cube'),insert('format_home:powered-cube')]);
-    assert.equal(competing.filter(r=>r.status==='fulfilled').length,1);
-    assert.equal(competing.find(r=>r.status==='rejected').reason.code,'23P01');
-    await insert('home_banner');
-    await insert('daily_result:powered-cube');
-    await insert('format_home:mixed');
-    await insert('format_home:latest');
-    await insert('format_home:powered-cube',end,'2027-01-30T00:00:00Z');
-    await insert('format_home:powered-cube',begin,end,'draft');
-    await assert.rejects(insert('format_home:powered-cube',begin,end),{code:'23P01'});
-    const count=await pool.query('SELECT count(*)::int n FROM public.pack1_sponsorship_campaigns');
-    assert.equal(count.rows[0].n,7);
+    assert.equal((await q("SELECT count(*)::int n FROM pg_constraint WHERE conrelid='public.pack1_sponsorship_campaigns'::regclass AND contype='x'")).rows[0].n,7);
+    // This CI step runs before the other owner fixture. Never displace an existing owner.
+    assert.equal((await q("SELECT count(*)::int n FROM pack1_admins WHERE role='owner'")).rows[0].n,0);
+    await q('INSERT INTO neon_auth."user"(id,name,email,"emailVerified") VALUES($1,$2,$3,true)',[actor,'Fixture Sponsor Owner',actor+'@example.invalid']);userCreated=true;
+    await q("INSERT INTO pack1_admins(auth_user_id,role) VALUES($1,'owner')",[actor]);ownerCreated=true;
+    const [a,b]=await Promise.all([create(),create()]);
+    const competing=await Promise.allSettled([schedule(a),schedule(b)]);
+    assert.equal(competing.filter(x=>x.status==='fulfilled').length,1);
+    assert.equal(competing.find(x=>x.status==='rejected').reason.code,'sponsorship_overlap');
+    const winner=competing.find(x=>x.status==='fulfilled').value.campaign;
+    assert.equal(winner.status,'active');assert.equal(winner.revision,2);
+    const loser=winner.id===a.id?b:a;
+    assert.equal((await call('/'+loser.id,'GET')).campaign.revision,1);
+    assert.equal((await q('SELECT count(*)::int n FROM pack1_sponsorship_campaign_events WHERE campaign_id=$1',[winner.id])).rows[0].n,2);
+    assert.equal((await q('SELECT count(*)::int n FROM pack1_sponsorship_campaign_events WHERE campaign_id=$1',[loser.id])).rows[0].n,1);
+    await assert.rejects(call('/'+winner.id,'POST',{campaign:fixture,expected_revision:1}),{code:'sponsorship_revision_conflict'});
+    const home=await create({inventory:['home_banner']});
+    assert.equal((await schedule(home,{inventory:['home_banner']})).campaign.status,'active');
+    const adjacent=await create({starts_at:fixture.ends_at,ends_at:'2038-01-30T00:00:00Z'});
+    await schedule(adjacent,{starts_at:fixture.ends_at,ends_at:'2038-01-30T00:00:00Z'});
+    await assert.rejects(call('','GET',undefined,actor,'admin'),{status:403});
+    const paused=await call('/'+winner.id,'POST',{campaign:{...fixture,state:'paused'},expected_revision:2});
+    assert.equal(paused.campaign.status,'paused');
+    assert.equal((await schedule(loser)).campaign.status,'active');
+    const list=await call('','GET');assert.equal(list.campaigns.length,4);
   }finally{
-    try{if(created)await client.query('DROP TABLE public.pack1_sponsorship_campaign_events, public.pack1_sponsorship_campaigns');}
-    finally{client.release();await pool.end();}
+    try{
+      if(ids.length){await q('DELETE FROM public.pack1_sponsorship_campaign_events WHERE campaign_id=ANY($1::uuid[])',[ids]);await q('DELETE FROM public.pack1_sponsorship_campaigns WHERE id=ANY($1::uuid[])',[ids]);}
+      if(ownerCreated)await q('DELETE FROM pack1_admins WHERE auth_user_id=$1',[actor]);
+      if(userCreated)await q('DELETE FROM neon_auth."user" WHERE id=$1',[actor]);
+    }finally{await pool.end();}
   }
 });

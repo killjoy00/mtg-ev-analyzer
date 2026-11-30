@@ -90,3 +90,17 @@ test('corrupt overlaps fail closed for affected slots; no arbitrary winner',()=>
   assert.equal(result['daily_result:powered-cube'].campaign_id,id(1));
   assert.deepEqual(selectSponsorCreatives([base,base],opts),{});
 });
+
+test('uploaded logos are canonical bounded PNG raster data',async()=>{
+  const {deflateSync}=await import('node:zlib');
+  const crc=bytes=>{let c=0xffffffff;for(const b of bytes){c^=b;for(let i=0;i<8;i++)c=(c>>>1)^((c&1)?0xedb88320:0);}return(c^0xffffffff)>>>0;};
+  const chunk=(name,data)=>{const type=Buffer.from(name),len=Buffer.alloc(4),sum=Buffer.alloc(4);len.writeUInt32BE(data.length);sum.writeUInt32BE(crc(Buffer.concat([type,data])));return Buffer.concat([len,type,data,sum]);};
+  const header=Buffer.alloc(13);header.writeUInt32BE(1,0);header.writeUInt32BE(1,4);header[8]=8;header[9]=6;
+  const parts=[Buffer.from('89504e470d0a1a0a','hex'),chunk('IHDR',header),chunk('tEXt',Buffer.from('meta\\0not retained')),chunk('IDAT',deflateSync(Buffer.from([0,1,2,3,255]))),chunk('IEND',Buffer.alloc(0))];
+  const raw='data:image/png;base64,'+Buffer.concat(parts).toString('base64');
+  const c=normalizeCampaign(campaign({logo_path:raw}));
+  assert.equal(c.logo_path,'data:image/png;base64,'+Buffer.concat(parts.filter((_,i)=>i!==2)).toString('base64'));
+  assert.throws(()=>normalizeCampaign(campaign({logo_path:'data:image/png;base64,AAAA'})),{status:400});
+  assert.throws(()=>normalizeCampaign(campaign({logo_path:'data:image/svg+xml;base64,AAAA'})),{status:400});
+  assert.throws(()=>normalizeCampaign(campaign({logo_path:'data:image/png;base64,'+'A'.repeat(65536)})),{status:400});
+});

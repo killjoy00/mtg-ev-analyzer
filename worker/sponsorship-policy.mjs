@@ -1,3 +1,4 @@
+import {inflateSync} from 'node:zlib';
 // Pure campaign policy. No database, network, cookies, or live delivery.
 export const FORMATS=Object.freeze(['mixed','powered-cube','latest']);
 export const FORMAT_NAMES=Object.freeze({mixed:'Draft Run','powered-cube':'Powered Cube',latest:'Latest Set'});
@@ -31,6 +32,58 @@ function destination(value){
      /^\d+(?:\.\d+){3}$/.test(url.hostname)||url.hostname.includes(':'))fail('Use a public HTTPS sponsor link.');
   return url.href;
 }
+// Artwork is owner-approved; store bounded, canonical raster bytes inline.
+// Only PNG with bounded decoded dimensions; never store external tracking
+// URLs, arbitrary SVG, or metadata from the uploaded image.
+const PNG_PREFIX='data:image/png;base64,';
+const PNG_MAGIC=Buffer.from('89504e470d0a1a0a','hex');
+function crc32(bytes){
+  let crc=0xffffffff;
+  for(const byte of bytes){
+    crc^=byte;
+    for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);
+  }
+  return (crc^0xffffffff)>>>0;
+}
+export function approvedLogo(value){
+  if(typeof value!=='string')fail('Choose an approved logo.');
+  if(/^\/assets\/sponsors\/[a-z0-9][a-z0-9_-]{0,110}\.(?:png|webp|jpg|jpeg)$/.test(value))return value;
+  if(!value.startsWith(PNG_PREFIX)||value.length>65536)fail('Choose a PNG logo of at most 48 KB.');
+  const encoded=value.slice(PNG_PREFIX.length);
+  if(!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded))fail('Invalid logo encoding.');
+  const bytes=Buffer.from(encoded,'base64');
+  if(bytes.toString('base64')!==encoded||!bytes.subarray(0,8).equals(PNG_MAGIC))fail('Invalid PNG logo.');
+  const chunks=[],compressed=[];let header=null,ended=false,seenData=false,offset=8;
+  while(offset+12<=bytes.length){
+    const start=offset,n=bytes.readUInt32BE(offset),type=bytes.toString('ascii',offset+4,offset+8);
+    if(n>bytes.length-offset-12||!/^[A-Za-z]{4}$/.test(type))fail('Invalid PNG chunk.');
+    const data=bytes.subarray(offset+8,offset+8+n);
+    if(crc32(bytes.subarray(offset+4,offset+8+n))!==bytes.readUInt32BE(offset+8+n))fail('Invalid PNG checksum.');
+    offset+=12+n;
+    if(!header&&type!=='IHDR')fail('Invalid PNG header.');
+    if(type==='IHDR'){
+      if(header||n!==13)fail('Invalid PNG header.');
+      const width=data.readUInt32BE(0),height=data.readUInt32BE(4),channels=data[9]===6?4:data[9]===2?3:0;
+      if(!width||width>512||!height||height>256||data[8]!==8||!channels||data[10]||data[11]||data[12])fail('Use a non-interlaced RGB or RGBA PNG up to 512 × 256.');
+      header={width,height,channels};chunks.push(bytes.subarray(start,offset));
+    }else if(type==='IDAT'){
+      if(ended||!n)fail('Invalid PNG data.');
+      seenData=true;compressed.push(data);chunks.push(bytes.subarray(start,offset));
+    }else if(type==='IEND'){
+      if(!seenData||n||offset!==bytes.length)fail('Invalid PNG ending.');
+      chunks.push(bytes.subarray(start,offset));ended=true;break;
+    }else if(type[0]===type[0].toUpperCase())fail('Unsupported critical PNG chunk.');
+    // Ancillary chunks (including metadata, color profiles and animation)
+    // are intentionally not copied into the canonical stored artwork.
+  }
+  if(!header||!ended)fail('Incomplete PNG logo.');
+  const stride=1+header.width*header.channels,expected=stride*header.height;
+  let pixels;try{pixels=inflateSync(Buffer.concat(compressed),{maxOutputLength:expected});}catch{fail('Invalid PNG pixel data.');}
+  if(pixels.length!==expected)fail('Invalid PNG pixel data.');
+  for(let i=0;i<expected;i+=stride)if(pixels[i]>4)fail('Invalid PNG row filter.');
+  return PNG_PREFIX+Buffer.concat([PNG_MAGIC,...chunks]).toString('base64');
+}
+
 export function normalizeCampaign(input){
   if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!KEYS.has(k)))fail('Invalid campaign fields.');
   if(typeof input.id!=='string'||!ID.test(input.id))fail('Invalid campaign ID.');
@@ -41,10 +94,7 @@ export function normalizeCampaign(input){
   const starts_at=instant(input.starts_at),ends_at=instant(input.ends_at);
   if(Date.parse(ends_at)<=Date.parse(starts_at))fail('Campaign end must follow its start.');
   if(!Number.isSafeInteger(input.price_cents)||input.price_cents<0||input.price_cents>100000000)fail('Enter a valid USD price in cents.');
-  const logo_path=boundedText(input.logo_path,'logo path',160);
-  // Only immutable approved same-site raster artwork; never arbitrary HTML,
-  // SVG, remote images, paths with queries, redirects, or traversal.
-  if(!/^\/assets\/sponsors\/[a-z0-9][a-z0-9_-]{0,110}\.(?:png|webp|jpg|jpeg)$/.test(logo_path))fail('Choose an approved local sponsor logo.');
+  const logo_path=approvedLogo(input.logo_path);
   return Object.freeze({
     id:input.id,state:input.state,
     sponsor:boundedText(input.sponsor,'sponsor name',80),

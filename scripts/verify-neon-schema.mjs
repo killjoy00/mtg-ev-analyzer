@@ -5,6 +5,9 @@ import {verifyCreatorEventSchema} from './creator-event-schema.mjs';
 import {verifyRerollIndexSchema} from './reroll-index-schema.mjs';
 import {verifyServingStatistics} from '../worker/serving-statistics.mjs';
 const result=await query(`SELECT
+  to_regclass('public.pack1_sponsorship_campaigns') IS NOT NULL sponsorship_campaigns,
+  to_regclass('public.pack1_sponsorship_campaign_events') IS NOT NULL sponsorship_audit,
+  (SELECT count(*)=7 FROM pg_constraint WHERE conrelid=to_regclass('public.pack1_sponsorship_campaigns') AND contype='x') sponsorship_exclusive_slots,
   to_regprocedure('pack1_results_update(uuid,text,text,text)') IS NOT NULL results_preferences,
   to_regprocedure('pack1_results_admit(uuid,text,text)') IS NOT NULL results_email_gate,
   to_regprocedure('pack1_results_publishable_name(uuid)') IS NOT NULL results_identity,

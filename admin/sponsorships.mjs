@@ -42,7 +42,7 @@ function displayPreview(target,row){
     if(!Object.hasOwn(labels,slot))continue;
     const card=node('div',null,{class:'sponsor-admin-preview'});
     card.append(node('small',labels[slot]),node('strong',(FORMATS[slot.split(':')[1]]||'Paid sponsorship')+(slot==='home_banner'?' by ':' sponsored by ')+row.sponsor));
-    if(/^\/assets\/sponsors\/[a-z0-9][a-z0-9_-]{0,110}\.(?:png|webp|jpg|jpeg)$/.test(row.logo_path||'')){
+    if(/^\/assets\/sponsors\/[a-z0-9][a-z0-9_-]{0,110}\.(?:png|webp|jpg|jpeg)$/.test(row.logo_path||'')||/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(row.logo_path||'')){
       const image=node('img',null,{src:row.logo_path,alt:row.sponsor,loading:'lazy'});
       card.append(image);
     }
@@ -100,7 +100,36 @@ export async function renderSponsorships(root,request,{isCurrent=()=>true}={}){
     const message=field(form,'Message','message',current.message,{max:140,required:false});
     const cta=field(form,'Link text','cta',current.cta,{max:40});
     const destination=field(form,'HTTPS destination','destination',current.destination,{type:'url',max:2048});
-    const logo=field(form,'Approved logo path','logo_path',current.logo_path,{max:160});
+    const logo=node('input',null,{type:'hidden',name:'logo_path'});logo.value=current.logo_path;form.append(logo);
+    const uploadLabel=node('label','Sponsor logo (PNG, JPEG or WebP)');
+    const upload=node('input',null,{type:'file',accept:'image/png,image/jpeg,image/webp'});
+    upload.required=!logo.value;uploadLabel.append(upload);form.append(uploadLabel);
+    const logoStatus=node('span',logo.value?'Logo saved':'Choose an approved logo.');uploadLabel.append(logoStatus);
+    let logoRead=0;
+    upload.addEventListener('change',async()=>{
+      const ticket=++logoRead,file=upload.files?.[0];
+      if(!file)return;
+      try{
+        if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>4*1024*1024)throw Error('Choose a PNG, JPEG or WebP smaller than 4 MB.');
+        setBusy(true);const bitmap=await createImageBitmap(file);
+        try{
+          if(!bitmap.width||!bitmap.height||bitmap.width*bitmap.height>16000000)throw Error('Image dimensions are too large.');
+          const canvas=document.createElement('canvas'),context=canvas.getContext('2d');
+          if(!context)throw Error('Logo conversion is unavailable.');
+          let url='';
+          for(const max of [320,240,160,120,96]){
+            const scale=Math.min(1,max/bitmap.width,(max/2)/bitmap.height);
+            canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+            context.clearRect(0,0,canvas.width,canvas.height);context.drawImage(bitmap,0,0,canvas.width,canvas.height);
+            url=canvas.toDataURL('image/png');if(url.length<=65536)break;
+          }
+          if(url.length>65536||!url.startsWith('data:image/png;base64,'))throw Error('Logo is too large after conversion.');
+          if(!alive()||ticket!==logoRead||!form.isConnected)return;
+          logo.value=url;upload.required=false;logoStatus.textContent='New logo ready';displayPreview(preview,collect());
+        }finally{bitmap.close();}
+      }catch(error){if(alive()&&ticket===logoRead){logoStatus.textContent=error.message||'Could not read logo.';upload.value='';upload.required=!logo.value;}}
+      finally{if(alive()&&ticket===logoRead)setBusy(false);}
+    });
     const starts=field(form,'Start (ISO 8601, explicit time zone)','starts_at',current.starts_at,{max:35});
     const ends=field(form,'End (exclusive; ISO 8601)','ends_at',current.ends_at,{max:35});
     const price=field(form,'Campaign price (USD cents)','price_cents',current.price_cents,{type:'number'});
@@ -118,7 +147,11 @@ export async function renderSponsorships(root,request,{isCurrent=()=>true}={}){
     controls.append(action('Preview',()=>displayPreview(preview,collect())),action('Copy as new draft',()=>{
       if(!row)return;
       const copy={...collect(),state:'draft'};selected=null;editor.querySelector('h2').textContent='Renew / copy campaign as new draft';state.replaceChildren(node('option','draft',{value:'draft'}));state.value=copy.state;
-      tell('Choose new dates and price before saving the new draft.');
+      for(const control of form.querySelectorAll('[data-locked]')){delete control.dataset.locked;control.disabled=false;}
+      const next=new Date(Math.max(Date.now()+86400000,Date.parse(row.ends_at))),finish=new Date(next);
+      finish.setUTCDate(finish.getUTCDate()+30);starts.value=next.toISOString();ends.value=finish.toISOString();
+      if(row.inventory.length===7)price.value='14900';
+      save.textContent='Create draft';tell('Check new dates and price before saving the new draft.');
     }));
     const save=node('button',row?'Save campaign':'Create draft',{type:'submit',class:'primary'});controls.append(save);form.append(controls);
     editor.append(form);displayPreview(preview,current);
@@ -130,6 +163,7 @@ export async function renderSponsorships(root,request,{isCurrent=()=>true}={}){
       event.preventDefault();if(busy||!alive())return;
       const values=collect(),target=selected;
       if(!values.inventory.length){tell('Select at least one placement.');return;}
+      if(!values.logo_path){tell('Choose an approved logo.');return;}
       if(values.state==='scheduled'&&target?.state!=='scheduled'&&!globalThis.confirm('Reserve these exclusive placements for the selected dates?'))return;
       setBusy(true);tell('Saving campaign…');
       try{
