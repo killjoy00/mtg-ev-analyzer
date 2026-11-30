@@ -79,6 +79,10 @@ CREATE TABLE IF NOT EXISTS google_play_subscription_entitlements (
 );
 CREATE INDEX IF NOT EXISTS google_play_subscription_account_idx
   ON google_play_subscription_entitlements(auth_user_id,status,expires_at DESC);
+-- Refresh paid periods before expiry and other nonterminal states periodically.
+CREATE INDEX IF NOT EXISTS google_play_subscription_refresh_idx
+  ON google_play_subscription_entitlements(updated_at,expires_at,token_fingerprint)
+  WHERE superseded_by IS NULL AND terminal_at IS NULL;
 CREATE INDEX IF NOT EXISTS google_play_subscription_ack_idx
   ON google_play_subscription_entitlements(ack_next_attempt_at,token_fingerprint)
   WHERE NOT acknowledged AND superseded_by IS NULL AND terminal_at IS NULL
@@ -92,7 +96,7 @@ CREATE TABLE IF NOT EXISTS google_play_reconcile_queue (
   auth_user_id uuid NOT NULL,
   account_binding text NOT NULL CHECK(account_binding ~ '^pa01[0-9a-f]{32}$'),
   encrypted_token text NOT NULL CHECK(length(encrypted_token) BETWEEN 32 AND 8192),
-  reason text NOT NULL CHECK(reason IN ('observation_conflict','provider_retry','linked_unresolved','clock_skew','chain_mismatch')),
+  reason text NOT NULL CHECK(reason IN ('observation_conflict','provider_retry','linked_unresolved','clock_skew','chain_mismatch','voided_purchase','due_refresh')),
   enqueue_version bigint NOT NULL DEFAULT 1 CHECK(enqueue_version>0),
   lease_id uuid,
   lease_until timestamptz,
@@ -107,6 +111,26 @@ CREATE TABLE IF NOT EXISTS google_play_reconcile_queue (
 CREATE INDEX IF NOT EXISTS google_play_reconcile_due_idx
   ON google_play_reconcile_queue(next_attempt_at,token_fingerprint);
 
+-- Only hashes of known subscription renewal order IDs are retained.
+-- A token can have multiple orders, so the token hash is not the dedup key.
+-- Account retirement removes these rows through the FK, and maintenance
+-- prunes the remaining rows 35 days after first discovery.
+CREATE TABLE IF NOT EXISTS google_play_voided_orders (
+  order_fingerprint text PRIMARY KEY CHECK(order_fingerprint ~ '^[0-9a-f]{64}$'),
+  token_fingerprint text NOT NULL REFERENCES google_play_subscription_entitlements(token_fingerprint) ON DELETE CASCADE,
+  first_seen_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS google_play_voided_orders_token_idx ON google_play_voided_orders(token_fingerprint);
+CREATE INDEX IF NOT EXISTS google_play_voided_orders_seen_idx ON google_play_voided_orders(first_seen_at);
+CREATE TABLE IF NOT EXISTS google_play_voided_cursor (
+  singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),
+  last_complete_ms bigint CHECK(last_complete_ms>=0),
+  lease_id uuid,
+  lease_until timestamptz,
+  CHECK((lease_id IS NULL)=(lease_until IS NULL))
+);
+INSERT INTO google_play_voided_cursor(singleton) VALUES(true) ON CONFLICT(singleton) DO NOTHING;
+
 CREATE OR REPLACE FUNCTION pack1_queue_google_play_reconciliation(
   p_auth_user_id uuid,p_account_binding text,p_token_fingerprint text,
   p_encrypted_token text,p_reason text)
@@ -119,7 +143,7 @@ BEGIN
   IF p_auth_user_id IS NULL OR p_account_binding IS NULL OR p_account_binding !~ '^pa01[0-9a-f]{32}$'
     OR p_token_fingerprint IS NULL OR p_token_fingerprint !~ '^[0-9a-f]{64}$'
     OR p_encrypted_token IS NULL OR length(p_encrypted_token) NOT BETWEEN 32 AND 8192
-    OR p_reason IS NULL OR p_reason NOT IN ('observation_conflict','provider_retry','linked_unresolved','clock_skew','chain_mismatch') THEN
+    OR p_reason IS NULL OR p_reason NOT IN ('observation_conflict','provider_retry','linked_unresolved','clock_skew','chain_mismatch','voided_purchase','due_refresh') THEN
     RETURN false;
   END IF;
   IF NOT pack1_identity_attachment_allowed(p_auth_user_id)
@@ -594,6 +618,7 @@ RETURNS integer LANGUAGE plpgsql VOLATILE AS $pack1$
 DECLARE
   refs_deleted integer;
   tokens_deleted integer;
+  orders_deleted integer;
   bounded_limit integer=LEAST(500,GREATEST(1,COALESCE(p_limit,200)));
 BEGIN
   DELETE FROM google_play_retired_refs WHERE account_ref IN (
@@ -606,7 +631,12 @@ BEGIN
       ORDER BY purge_after,token_fingerprint LIMIT bounded_limit FOR UPDATE SKIP LOCKED
   );
   GET DIAGNOSTICS tokens_deleted=ROW_COUNT;
-  RETURN refs_deleted+tokens_deleted;
+  DELETE FROM google_play_voided_orders WHERE order_fingerprint IN (
+    SELECT order_fingerprint FROM google_play_voided_orders WHERE first_seen_at<=clock_timestamp()-interval '35 days'
+      ORDER BY first_seen_at,order_fingerprint LIMIT bounded_limit FOR UPDATE SKIP LOCKED
+  );
+  GET DIAGNOSTICS orders_deleted=ROW_COUNT;
+  RETURN refs_deleted+tokens_deleted+orders_deleted;
 END
 $pack1$;
 
@@ -722,5 +752,83 @@ BEGIN
       WHERE token_fingerprint=p_token_fingerprint;
   END IF;
   RETURN QUERY SELECT result.applied,result.outcome;
+END
+$pack1$;
+
+-- Only an existing production token may be discovered this way. The queue
+-- function rechecks the account deletion guard and ownership under locks.
+CREATE OR REPLACE FUNCTION pack1_queue_known_google_play_refresh(p_token_fingerprint text)
+RETURNS boolean LANGUAGE plpgsql VOLATILE AS $pack1$
+DECLARE
+  existing google_play_subscription_entitlements%ROWTYPE;
+BEGIN
+  SELECT * INTO existing FROM google_play_subscription_entitlements e WHERE e.token_fingerprint=p_token_fingerprint;
+  IF NOT FOUND OR existing.environment<>'Production' OR existing.terminal_at IS NOT NULL
+    OR existing.superseded_by IS NOT NULL THEN RETURN false; END IF;
+  RETURN pack1_queue_google_play_reconciliation(existing.auth_user_id,existing.account_binding,
+    existing.token_fingerprint,existing.encrypted_token,'due_refresh');
+END
+$pack1$;
+
+-- Atomic discovery/dedup/enqueue. A voided order is a signal for a fresh v2
+-- read, never proof that the current subscription entitlement was revoked.
+-- Unrelated in-app purchases and unknown/retired tokens are ignored.
+CREATE OR REPLACE FUNCTION pack1_record_google_play_voided_order(p_order_fingerprint text,p_token_fingerprint text)
+RETURNS text LANGUAGE plpgsql VOLATILE AS $pack1$
+DECLARE
+  existing google_play_subscription_entitlements%ROWTYPE;
+  owner_id uuid;
+  other_token text;
+  inserted integer;
+BEGIN
+  IF p_order_fingerprint IS NULL OR p_order_fingerprint !~ '^[0-9a-f]{64}$'
+    OR p_token_fingerprint IS NULL OR p_token_fingerprint !~ '^[0-9a-f]{64}$' THEN RETURN 'invalid'; END IF;
+  SELECT e.auth_user_id INTO owner_id FROM google_play_subscription_entitlements e WHERE e.token_fingerprint=p_token_fingerprint;
+  IF NOT FOUND OR NOT pack1_identity_attachment_allowed(owner_id) THEN RETURN 'ignored'; END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('packone:google-play:'||p_token_fingerprint,0));
+  SELECT * INTO existing FROM google_play_subscription_entitlements e WHERE e.token_fingerprint=p_token_fingerprint FOR UPDATE;
+  IF NOT FOUND OR existing.auth_user_id<>owner_id OR existing.environment<>'Production'
+    OR existing.terminal_at IS NOT NULL OR existing.superseded_by IS NOT NULL THEN RETURN 'ignored'; END IF;
+  INSERT INTO google_play_voided_orders(order_fingerprint,token_fingerprint)
+    VALUES(p_order_fingerprint,p_token_fingerprint) ON CONFLICT(order_fingerprint) DO NOTHING;
+  GET DIAGNOSTICS inserted=ROW_COUNT;
+  IF inserted=0 THEN
+    SELECT o.token_fingerprint INTO other_token FROM google_play_voided_orders o WHERE o.order_fingerprint=p_order_fingerprint;
+    RETURN CASE WHEN other_token=p_token_fingerprint THEN 'duplicate' ELSE 'order_conflict' END;
+  END IF;
+  IF NOT pack1_queue_google_play_reconciliation(owner_id,existing.account_binding,
+      p_token_fingerprint,existing.encrypted_token,'voided_purchase') THEN
+    DELETE FROM google_play_voided_orders WHERE order_fingerprint=p_order_fingerprint;
+    RETURN 'ignored';
+  END IF;
+  RETURN 'queued';
+END
+$pack1$;
+
+CREATE OR REPLACE FUNCTION pack1_claim_google_play_voided_scan(p_lease_id uuid)
+RETURNS TABLE(last_complete_ms text) LANGUAGE sql VOLATILE AS $pack1$
+  UPDATE google_play_voided_cursor c SET lease_id=p_lease_id,
+    lease_until=clock_timestamp()+interval '5 minutes'
+  WHERE c.singleton AND p_lease_id IS NOT NULL
+    AND (c.lease_until IS NULL OR c.lease_until<=clock_timestamp())
+  RETURNING c.last_complete_ms::text
+$pack1$;
+
+-- A failed, incomplete, or expired scan cannot advance the watermark.
+-- Never use voidedTimeMillis as the cursor: Google's time filter is based
+-- on when its system saw the void. A null end releases the lease for retry.
+CREATE OR REPLACE FUNCTION pack1_finish_google_play_voided_scan(p_lease_id uuid,p_end_ms bigint)
+RETURNS boolean LANGUAGE plpgsql VOLATILE AS $pack1$
+DECLARE
+  affected integer;
+BEGIN
+  IF p_lease_id IS NULL OR (p_end_ms IS NOT NULL AND
+    (p_end_ms<0 OR p_end_ms>floor(extract(epoch from clock_timestamp())*1000)::bigint)) THEN RETURN false; END IF;
+  UPDATE google_play_voided_cursor c SET lease_id=NULL,lease_until=NULL,
+    last_complete_ms=COALESCE(p_end_ms,c.last_complete_ms)
+  WHERE c.singleton AND c.lease_id=p_lease_id AND c.lease_until>clock_timestamp()
+    AND (p_end_ms IS NULL OR c.last_complete_ms IS NULL OR p_end_ms>=c.last_complete_ms);
+  GET DIAGNOSTICS affected=ROW_COUNT;
+  RETURN affected=1;
 END
 $pack1$;

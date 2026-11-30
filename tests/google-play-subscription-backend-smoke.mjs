@@ -264,6 +264,24 @@ try {
   assert.equal((await ackClaim(randomUUID(),recoveredToken)).length,0);
   assert.equal(await apply(account,recoveredToken,{state:'expired',expiry:past}),'applied');
 
+  // Multiple refunded renewal orders share a token; each distinct order
+  // queues a fresh lookup, never blindly revokes a current paid period.
+  const voidToken=randomUUID(),voidOrderA=fingerprint(randomUUID()),voidOrderB=fingerprint(randomUUID());
+  assert.equal(await apply(account,voidToken),'applied');
+  const recordVoid=async(order,token)=>(await query('SELECT pack1_record_google_play_voided_order($1,$2) AS outcome',
+    [order,fingerprint(token)])).rows[0].outcome;
+  assert.equal(await recordVoid(voidOrderA,voidToken),'queued');
+  assert.equal(await recordVoid(voidOrderA,voidToken),'duplicate');
+  assert.equal(await recordVoid(voidOrderB,voidToken),'queued');
+  assert.equal(await active(account,'google-play',voidToken),2);
+  assert.equal(await recordVoid(fingerprint(randomUUID()),randomUUID()),'ignored');
+  assert.ok([true,'t'].includes((await query('SELECT pack1_queue_known_google_play_refresh($1) AS queued',[fingerprint(voidToken)])).rows[0].queued));
+  const scanLease=randomUUID();
+  const scanClaims=await query('SELECT * FROM pack1_claim_google_play_voided_scan($1::uuid)',[scanLease]);
+  assert.equal(scanClaims.rows.length,1);
+  assert.equal((await query('SELECT * FROM pack1_claim_google_play_voided_scan($1::uuid)',[randomUUID()])).rows.length,0);
+  assert.ok([true,'t'].includes((await query('SELECT pack1_finish_google_play_voided_scan($1::uuid,NULL::bigint) AS finished',[scanLease])).rows[0].finished));
+
   const liveBeforeDeletion=randomUUID();
   assert.equal(await apply(account,liveBeforeDeletion,{ack:false}),'applied');
   const deletionLease=randomUUID();
@@ -281,6 +299,7 @@ try {
   assert.equal((await resolveRecovery(bind(account),refundToken)).length,0);
   assert.equal((await resolveRecovery(null,refundToken)).length,0);
   assert.equal(await active(account,'google-play'),0);
+  assert.equal((await query('SELECT 1 FROM google_play_voided_orders WHERE token_fingerprint=$1',[fingerprint(voidToken)])).rows.length,0);
   assert.equal(await ackFinish(deletionLease,liveBeforeDeletion,'acknowledged'),'lease_lost');
   const retained=await query('SELECT purge_after>now() AS retained FROM google_play_retired_tokens WHERE token_fingerprint=$1',[fingerprint(liveBeforeDeletion)]);
   assert.ok([true,'t'].includes(retained.rows[0]?.retained));

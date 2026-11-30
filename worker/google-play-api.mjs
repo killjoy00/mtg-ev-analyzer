@@ -59,6 +59,20 @@ export function createGooglePlaySubscriptionClient({getAccessToken, fetchImpl = 
       const purchase = await request(path, 'GET');
       return {purchase, observedAt};
     },
+    // Type 1 includes subscriptions; renewal orders share purchase tokens.
+    // The caller must deduplicate by orderId and re-read v2 before changing access.
+    async listVoidedPurchases({startTimeMs,endTimeMs,pageToken=null,pageSize=200}={}) {
+      const current=now(),window=30*86400000;
+      if(!Number.isSafeInteger(startTimeMs)||!Number.isSafeInteger(endTimeMs)
+        ||startTimeMs<current-window||startTimeMs>=endTimeMs||endTimeMs>current
+        ||!Number.isInteger(pageSize)||pageSize<1||pageSize>1000
+        ||(pageToken!==null&&(typeof pageToken!=='string'||!pageToken.length||pageToken.length>8192||/[\\s\\x00-\\x1f\\x7f]/u.test(pageToken))))
+        throw failure('PLAY_VOIDED_WINDOW');
+      const q=new URLSearchParams({type:'1',maxResults:String(pageSize),includeQuantityBasedPartialRefund:'false'});
+      if(pageToken===null){q.set('startTime',String(startTimeMs));q.set('endTime',String(endTimeMs));}
+      else q.set('token',pageToken);
+      return request('/purchases/voidedpurchases?'+q.toString(),'GET');
+    },
     // Call only AFTER a verified, eligible purchase has been durably applied.
     // Retried acknowledgement must re-read authoritative acknowledgement state.
     async acknowledgeSubscription(token, {resubscriptionAccountBinding=null}={}) {
