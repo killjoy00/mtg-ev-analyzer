@@ -5,7 +5,8 @@ import legacy from '../worker/index.js';
 import growth from '../worker/growth-function.js';
 import draft from '../worker/draft-run-function.mjs';
 import {gateway,gatewaySampleRate,ipNetwork,routeFamily} from '../edge/gateway.mjs';
-import {parseRequest,checkBranch,inheritedFunctionSlugs,commandFailure} from '../scripts/edge-control.mjs';
+import {parseRequest,checkBranch,inheritedFunctionSlugs,commandFailure,verifyPreviewDatabase,prepareBoundPreviewBundle} from '../scripts/edge-control.mjs';
+import {connectionMatches,boundPreviewOrigin,PREVIEW_DATABASE_HEADER} from '../edge/preview-database-binding.mjs';
 import {closedOrigin} from '../edge/closed-origin.mjs';
 import {freshDeployment,deployPreviewFunction} from '../scripts/edge-neon-deploy.mjs';
 import fs from 'node:fs';
@@ -465,4 +466,56 @@ test('direct deployment uploads a source ZIP once and verifies fresh metadata wi
     await assert.rejects(deployPreviewFunction({branch:'br-new-preview',slug:'closed',directory,apiKey:'secret',fetcher:async()=>{attempts++;return new Response('secret provider body',{status:403});}}),/^Error: Neon control deployment HTTP 403\.$/);
     assert.equal(attempts,1);
   } finally {fs.rmSync(directory,{recursive:true,force:true});}
+});
+
+test('preview DB pin accepts only the exact verified endpoint, role and pack1 database',async()=>{
+  const host='ep-isolated.c-5.us-east-2.aws.neon.tech';
+  const connection='postgresql://pack1_owner:fixture@'+host+'/pack1?sslmode=require';
+  const branch='br-new-preview',now=Date.now();
+  const fetcher=async url=>Response.json(url.endsWith('/endpoints')?{endpoints:[{branch_id:branch,type:'read_write',host}]}:
+    {branch:{id:branch,parent_id:'br-orange-feather-ayps8kep',expires_at:new Date(now+60000).toISOString()}});
+  const args={branch,created:'true',connection,apiKey:'fixture',fetcher,now:()=>now};
+  assert.deepEqual(await verifyPreviewDatabase(args),{host});
+  for(const wrong of [connection.replace(host,'ep-parent.c-5.us-east-2.aws.neon.tech'),connection.replace('/pack1?','/neondb?'),connection.replace('pack1_owner','other'),connection+'&options=endpoint%3Dparent']){
+    await assert.rejects(()=>verifyPreviewDatabase({...args,connection:wrong}),/Neon control/);
+  }
+  await assert.rejects(()=>verifyPreviewDatabase({...args,branch:'br-orange-feather-ayps8kep'}),/isolated preview branch/);
+  await assert.rejects(()=>verifyPreviewDatabase({...args,created:'false'}),/fresh preview/);
+  assert.equal(connectionMatches(connection,host),true);
+  assert.equal(connectionMatches(connection+'&sslmode=disable',host),false);
+});
+
+test('preview origin does not import or call app when runtime binding is wrong',async()=>{
+  const host='ep-isolated.c-5.us-east-2.aws.neon.tech';
+  const good='postgresql://pack1_owner:fixture@'+host+'/pack1?sslmode=require';
+  const env={DATABASE_URL:good.replace(host,'ep-parent.c-5.us-east-2.aws.neon.tech')};
+  let imports=0,calls=0;
+  const app=boundPreviewOrigin({host,env,load:async()=>{imports++;return {default:{async fetch(r){calls++;return Response.json({ok:true},{status:r.headers.has('x-pack1-ingress-secret')?200:403});}}};}});
+  const health=new Request('https://preview.example/health?quick=1',{headers:{'x-pack1-ingress-secret':'fixture'}});
+  assert.equal((await app.fetch(health)).status,503);
+  assert.equal(imports,0);assert.equal(calls,0);
+  env.DATABASE_URL=good;
+  const unauthed=await app.fetch(new Request('https://preview.example/health?quick=1'));
+  assert.equal(unauthed.status,403);assert.equal(unauthed.headers.get(PREVIEW_DATABASE_HEADER),null);
+  const verified=await app.fetch(health);
+  assert.equal(verified.status,200);assert.equal(verified.headers.get(PREVIEW_DATABASE_HEADER),'1');
+  assert.equal(imports,1);assert.equal(calls,2);
+  env.DATABASE_URL=good.replace('/pack1?','/neondb?');
+  assert.equal((await app.fetch(health)).status,503);assert.equal(calls,2);
+});
+
+test('preview-only wrapper preserves original built bundle bytes and binds both deployment workflows',()=>{
+  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'pack1-preview-pin-'));
+  try{
+    const source=path.join(temp,'source'),destination=path.join(temp,'destination'),host='ep-isolated.c-5.us-east-2.aws.neon.tech';
+    fs.mkdirSync(source);fs.writeFileSync(path.join(source,'index.mjs'),'export default {fetch(){return new Response("fixture")}};');
+    prepareBoundPreviewBundle({source,destination,host});
+    assert.deepEqual(fs.readFileSync(path.join(destination,'app.mjs')),fs.readFileSync(path.join(source,'index.mjs')));
+    const entry=fs.readFileSync(path.join(destination,'index.mjs'),'utf8');
+    assert.ok(entry.includes(JSON.stringify(host)));assert.ok(entry.includes("import('./app.mjs')"));
+    for(const [file,step] of [['.github/workflows/edge-preview.yml','Deploy protected origins and private gateway'],['.github/workflows/launch-distributed-preview.yml','Deploy isolated Functions and private gateway']]){
+      const block=fs.readFileSync(file,'utf8').split('- name: '+step)[1]?.split('run: node scripts/edge-control.mjs deploy')[0];
+      assert.ok(block?.includes('DATABASE_URL: ${{ steps.neon.outputs.db_url }}'));
+    }
+  }finally{fs.rmSync(temp,{recursive:true,force:true});}
 });
