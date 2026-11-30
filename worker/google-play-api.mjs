@@ -66,7 +66,7 @@ export function createGooglePlaySubscriptionClient({getAccessToken, fetchImpl = 
       if(!Number.isSafeInteger(startTimeMs)||!Number.isSafeInteger(endTimeMs)
         ||startTimeMs<current-window||startTimeMs>=endTimeMs||endTimeMs>current
         ||!Number.isInteger(pageSize)||pageSize<1||pageSize>1000
-        ||(pageToken!==null&&(typeof pageToken!=='string'||!pageToken.length||pageToken.length>8192||/[\\s\\x00-\\x1f\\x7f]/u.test(pageToken))))
+        ||(pageToken!==null&&(typeof pageToken!=='string'||!pageToken.length||pageToken.length>8192||/[\s\x00-\x1f\x7f]/u.test(pageToken))))
         throw failure('PLAY_VOIDED_WINDOW');
       const q=new URLSearchParams({type:'1',maxResults:String(pageSize),includeQuantityBasedPartialRefund:'false'});
       if(pageToken===null){q.set('startTime',String(startTimeMs));q.set('endTime',String(endTimeMs));}
