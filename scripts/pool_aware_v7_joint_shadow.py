@@ -55,21 +55,6 @@ def temper(p, a):
     return q / q.sum()
 
 
-def v6_summary(v, t):
-    """Production v6 rule (pool_aware_v7_final_production_shadow.summary)."""
-    if len(v) < 2 or max(v) <= 0 or any(not math.isfinite(x) or x < 0 for x in v):
-        raise ValueError('invalid support')
-    top = max(v)
-    ranked = sorted(v, reverse=True)
-    ratio = ranked[1] / top
-    rating = jsround(100 * ratio)
-    return {'rating': rating, 'ratio': ratio, 'target_ratio': v[t] / top,
-            'band': 'easy' if rating < 50 else 'medium' if rating < 80 else 'hard',
-            'floor': jsround(95 * v[t] / top) >= 20,
-            'interesting': len(v) >= 4 and top <= .75 and ratio >= .2,
-            'grades': [100 if i == t else jsround(95 * x / top) for i, x in enumerate(v)]}
-
-
 def map_b(q, t, tau):
     lead = float(q.max())
     return [100 if i == t else jsround(95 * (float(x) / lead) ** (1 / tau)) for i, x in enumerate(q)]
@@ -87,6 +72,7 @@ def report(sid, export_path, private_path, metadata, config, final, policy, tabl
     a = float(config['temperature_exponents']['J'][scope])
     tau = float(config['map_b']['tau_powered_cube' if sid == CUBE else 'tau_regular'])
     private = json.loads(Path(private_path).read_text())
+    import pool_aware_v7_final_production_shadow as base   # the reviewed v6 rule, reused verbatim
     rules, rules_v2 = mana.index(metadata), v2.index(metadata)
     maximum = policy['max_pick'][CUBE if sid == CUBE else 'mixed']
     first = 2 if sid == CUBE else 1
@@ -119,7 +105,7 @@ def report(sid, export_path, private_path, metadata, config, final, policy, tabl
         c['export_payload_mismatch'] += names != meta['names'] or names[t] != meta['trophy']
         support = meta['support']
         v = [x / sum(support) for x in support]
-        old = v6_summary(support, t)
+        old = base.summary(support, t)
         st = meta['stored']
         if st['rating'] is None or st['ratio'] is None or st['target_ratio'] is None:
             c['missing_rating'] += 1
@@ -193,6 +179,8 @@ def report(sid, export_path, private_path, metadata, config, final, policy, tabl
                'stored_interesting_mismatch', 'export_payload_mismatch')}
     prod = tables_audit or {}
     skipped = len(private) - len(exported)
+    omitted_nonzero = sum(1 for o, m in enumerate(private) if o not in exported and sum(m['support']) > 0)
+    counts['omitted_with_nonzero_support'] = omitted_nonzero
     rows_ok = (prod.get('scorable') == len(private) and prod.get('stored_rows') ==
                (prod.get('invalid_payload', 0) - skipped) + prod.get('non_v6_model', 0)
                + prod.get('pool_length_mismatch', 0) + prod.get('scorable', 0))
@@ -211,7 +199,8 @@ def self_test():
     q = temper([.5, .3, .2], 1.)
     assert abs(q.sum() - 1) < 1e-12 and map_b(q, 0, 1.)[0] == 100 and map_b(q, 1, 1.)[0] == 95
     assert map_b(np.array([.5, .25]), 1, 2.)[0] == 95 and map_b(np.array([.5, .25]), 0, 2.)[1] == jsround(95 * .5 ** .5)
-    s = v6_summary([.4, .3, .2, .1], 2)
+    import pool_aware_v7_final_production_shadow as base
+    s = base.summary([.4, .3, .2, .1], 2)
     assert s['interesting'] and s['floor'] and s['band'] == 'medium' and s['grades'][2] == 100
     assert bucket(.05, FIND_BUCKETS) == '<0.12' and bucket(.6, FIND_BUCKETS) == '0.5-0.8' and bucket(.9, FIND_BUCKETS) == '>=0.8'
     print('self-test ok')

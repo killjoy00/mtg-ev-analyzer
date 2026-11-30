@@ -264,3 +264,4 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
     - It checks that stored rows equal exclusions plus scorable rows, and that scorable rows equal exported rows plus zero-support skips.
     - `parity_complete` requires every reconciliation count and every exclusion to be zero. Exclusions are reported, never dropped silently.
   - **Unchanged:** the metrics module and the acceptance thresholds.
+  - **Hardening (third review).** The v6 rule is the reviewed `pool_aware_v7_final_production_shadow.summary`, imported rather than copied, so floor rounding at a boundary is identical. Every puzzle missing from the export must have zero stored support; any other omission is counted and fails parity.
