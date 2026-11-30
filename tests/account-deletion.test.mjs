@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import {assertSecurePlan} from './support/release-plan.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -508,3 +509,14 @@ test('secure-auth release smoke waits through stale Neon instances until the rev
   assert.doesNotMatch(smoke,/stableUntil=Date\.now\(\)\+30\*1000/);
 });
 
+
+test('web and native deletion confirmation explicitly disclose continued Google Play billing and management access',()=>{
+  const web=readFileSync(new URL('../profile-product.mjs',import.meta.url),'utf8');
+  const native=readFileSync(new URL('../mobile/app/account-delete.tsx',import.meta.url),'utf8');
+  for(const source of [web,native]){
+    assert.match(source,/does not cancel subscriptions/i);
+    assert.match(source,/https:\/\/play\.google\.com\/store\/account\/subscriptions/);
+    assert.match(source,/admin@packone\.pro/);
+  }
+  assert.match(native,/does not cancel Google Play, Apple or Patreon billing/);
+});
