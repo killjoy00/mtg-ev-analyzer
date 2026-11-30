@@ -18,7 +18,8 @@ export function DirectSponsor({ creative, session, viewport, compact = false }: 
 }) {
   useAppTheme();
   const focused = useFocused(), box = useRef<View>(null);
-  const [visible, setVisible] = useState(false);
+  const [verified, setVerified] = useState<{creative: SponsorCreative; session: MobileSession} | null>(null);
+  const visible = verified?.creative === creative && verified.session === session;
   const issued = useRef(false), measured = useRef(false), clicked = useRef(false);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const active = useRef(false), since = useRef<number | null>(null);
@@ -26,12 +27,19 @@ export function DirectSponsor({ creative, session, viewport, compact = false }: 
     queue.current = queue.current.then(() => recordSponsor(session, creative, kind)).catch(() => undefined);
   }, [session, creative]);
   useEffect(() => {
-    let alive = true;
+    let alive = true, invalidated = false;
     active.current = false;
-    if (!validSponsor(creative, creative.placement)) { setVisible(false); return; }
-    void readSession().then(current => { if (alive) { active.current = sponsorSessionMatches(current, session); setVisible(active.current); } }).catch(() => { if (alive) setVisible(false); });
-    const unsub = subscribeSession(current => { if (!sponsorSessionMatches(current, session)) { active.current = false; setVisible(false); } });
-    const expiry = setTimeout(() => { active.current = false; setVisible(false); }, Math.max(0, Date.parse(creative.expires_at) - Date.now()));
+    if (!validSponsor(creative, creative.placement)) return;
+    const invalidate = () => { invalidated = true; active.current = false; setVerified(null); };
+    // Subscribe before reading: a stale asynchronous session result must
+    // never restore a creative after a sign-in/out or account change.
+    const unsub = subscribeSession(current => { if (!sponsorSessionMatches(current, session)) invalidate(); });
+    void readSession().then(current => {
+      if (!alive || invalidated) return;
+      active.current = sponsorSessionMatches(current, session);
+      setVerified(active.current ? {creative, session} : null);
+    }).catch(() => { if (alive && !invalidated) invalidate(); });
+    const expiry = setTimeout(invalidate, Math.max(0, Date.parse(creative.expires_at) - Date.now()));
     return () => { alive = false; active.current = false; unsub(); clearTimeout(expiry); };
   }, [creative, session]);
   useEffect(() => {
@@ -90,21 +98,32 @@ export function DirectSponsor({ creative, session, viewport, compact = false }: 
     </View>
   );
 }
-export function DailyResultSponsor({ session, runId, environment, viewport }: { session: MobileSession; runId: string; environment: string; viewport: Viewport }) {
+type ResultProps = { session: MobileSession; runId: string; environment: string; viewport: Viewport };
+export function DailyResultSponsor(props: ResultProps) {
   const focused = useFocused();
-  const [creative, setCreative] = useState<SponsorCreative | null>(null);
+  // A new run/focus starts an empty result boundary, never stale creative.
+  return focused ? <FocusedResultSponsor key={props.runId+':'+props.environment} {...props}/> : null;
+}
+function FocusedResultSponsor({ session, runId, environment, viewport }: ResultProps) {
+  const [result, setResult] = useState<{creative: SponsorCreative; session: MobileSession} | null>(null);
   useEffect(() => {
-    setCreative(null); if (!focused) return;
     let live = true, version = 0;
+    const clear = () => { version++; setResult(null); };
     const reload = () => {
-      const generation = ++version; setCreative(null);
+      const generation = ++version;
       if (AppState.currentState !== 'active') return;
-      void loadSponsors(session, 'result', runId).then(data => { if (live && version === generation) setCreative(data['daily_result:'+environment] || null); }).catch(() => undefined);
+      void loadSponsors(session, 'result', runId).then(data => {
+        if (live && version === generation) {
+          const creative = data['daily_result:'+environment];
+          setResult(creative ? {creative, session} : null);
+        }
+      }).catch(() => undefined);
     };
-    const unsub = subscribeSession(() => { version++; setCreative(null); });
-    const app = AppState.addEventListener('change', next => { if (next === 'active') reload(); else { version++; setCreative(null); } });
+    const unsub = subscribeSession(clear);
+    const app = AppState.addEventListener('change', next => { clear(); if (next === 'active') reload(); });
     reload();
     return () => { live=false; unsub(); app.remove(); };
-  }, [session, runId, environment, focused]);
-  return creative && focused ? <DirectSponsor key={creative.view_id} creative={creative} session={session} viewport={viewport}/> : null;
+  }, [session, runId, environment]);
+  const creative = result?.session === session ? result.creative : null;
+  return creative ? <DirectSponsor key={creative.view_id} creative={creative} session={session} viewport={viewport}/> : null;
 }
