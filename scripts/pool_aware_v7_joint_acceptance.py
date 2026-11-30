@@ -255,9 +255,50 @@ def traditional_capture(sid, evidence, c, records, j_rows, archive_report, dry_r
                 prediction_rows(elite,{'v6':p,'J':q},'top1')),'tail':tail(elite,p,q,1/tau(c,sid))}
 
 
+def frozen_retrofit_temperatures(path,expected_sha256,combined_config_sha256):
+    """Require explicit development temperatures and authenticate their source."""
+    require(expected_sha256 and sha256(path)==expected_sha256,'retrofit temperature file digest mismatch')
+    t=read_json(path)
+    require(t['phase']=='development' and t['validation_opened'] is False and t['frozen'] is True
+            and t['combined_config_sha256']==combined_config_sha256 and set(t['arms'])==set(combined.ARMS),
+            'retrofit temperatures must be frozen development evidence for every contender')
+    for a,v in t['arms'].items():
+        require(set(v)=={'strict','legacy',CUBE} and all(math.isfinite(x) and x>0 for x in v.values()),
+                'invalid frozen retrofit temperatures '+a)
+    return t['arms']
+
+
+def make_capture(*,config_path,joint_folder,retrofit_temperature_file,retrofit_temperature_sha256,
+                 output,traditional_predictions=None,traditional_model_sha256=None,lofo=None):
+    """Bind the acceptance hook passed to combined.measure_stage.
+
+    The caller must supply Traditional probabilities scored with the frozen
+    Premier fitted-parameters.npz (not a Traditional fit) and optional
+    shared-only LOFO predictions. No archive access is performed by the hook.
+    """
+    def capture(*,sid,evidence,records,outcomes,metadata,provenance,retrofit_predictions,
+                retrofit_report,retrofit_bank,traditional_records,traditional_archive):
+        c=config(config_path,False); report=read_json(retrofit_report)
+        temps=frozen_retrofit_temperatures(retrofit_temperature_file,retrofit_temperature_sha256,
+                                          report['config_sha256'])
+        if traditional_archive.get('status')=='measured':
+            require(traditional_predictions is not None and traditional_model_sha256
+                    ==sha256(Path(joint_folder)/'fitted-parameters.npz'),
+                    'Traditional predictions must be linked to exact fitted Premier parameters')
+        t=traditional_capture(sid,evidence,c,traditional_records,traditional_predictions,
+                              traditional_archive,False)
+        return capture_format(sid=sid,evidence=evidence,config_path=config_path,joint_folder=joint_folder,
+            records=records,outcomes=outcomes,metadata=metadata,provenance=provenance,
+            retrofit_predictions=retrofit_predictions,retrofit_temperatures=temps,output=output,
+            retrofit_report=retrofit_report,retrofit_bank=retrofit_bank,traditional=t,lofo=lofo,
+            retrofit_temperature_sha256=retrofit_temperature_sha256)
+    return capture
+
+
 def capture_format(*,sid,evidence,config_path,joint_folder,records,outcomes,metadata,provenance,
                    retrofit_predictions,retrofit_temperatures,output,dry_run=False,
-                   retrofit_report=None,retrofit_bank=None,traditional=None,lofo=None,read_audit=None):
+                   retrofit_report=None,retrofit_bank=None,traditional=None,lofo=None,read_audit=None,
+                   retrofit_temperature_sha256=None):
     """Run inside the coordinator's single read (or audited residual dry run).
 
     retrofit_temperatures: frozen development exponents by arm/evidence scope;
@@ -271,7 +312,8 @@ def capture_format(*,sid,evidence,config_path,joint_folder,records,outcomes,meta
     if dry_run:
         require(read_audit and read_audit.get('verified') is True and read_audit.get('validation_pick_label_parses')==0
                 and read_audit.get('validation_outcome_parses')==0,'residual eligibility audit required')
-    require(dry_run or (retrofit_report and retrofit_bank and set(retrofit_predictions)==set(combined.ARMS)),
+    require(dry_run or (retrofit_report and retrofit_bank and retrofit_temperature_sha256
+                        and set(retrofit_predictions)==set(combined.ARMS)),
             'all combined arms and native report/bank required')
     records=canonical(records); elite,ordinary=records
     require(set(outcomes)<={r.source for rs in records for r,_,_ in rs},'outcomes outside eligible rows')
@@ -314,6 +356,8 @@ def capture_format(*,sid,evidence,config_path,joint_folder,records,outcomes,meta
     if retrofit_report:
         r=read_json(retrofit_report);b=read_json(retrofit_bank)
         require(r['protocol']==combined.PROTOCOL and r['set']==sid and r['evidence_class']==evidence
+                and (dry_run or (r.get('phase')=='validation' and r.get('validation_opened') is True
+                                 and r.get('same_read_external') is True))
                 and sha256(retrofit_bank)==r['bank_sha256'] and b['set']==sid,'combined provenance mismatch')
         actual={tuple(x[:4]):x[4:] for x in b['rows']}
         expected={tuple(x[:4]):x[4:] for x in scorebank}
@@ -333,7 +377,8 @@ def capture_format(*,sid,evidence,config_path,joint_folder,records,outcomes,meta
                 and np.allclose(raw_loss['bootstrap'],old['bootstrap'],rtol=1e-12,atol=1e-10),
                 'retrofit raw cluster-bank parity')
         retrofit={'report_sha256':sha256(retrofit_report),'bank_sha256':sha256(retrofit_bank),
-                  'config_sha256':r['config_sha256'],'traditional_archive':r['traditional_archive']}
+                  'config_sha256':r['config_sha256'],'temperature_sha256':retrofit_temperature_sha256,
+                  'traditional_archive':r['traditional_archive']}
     rules,rules2=mana.index(metadata),mana2.index(metadata)
     strata=combined.strata_bank(sid,elite,rules2,rules,{a:[v[id(r)] for r,_,_ in elite] for a,v in ps.items() if a!='v6'})
     t=traditional or {'status':'unavailable','reason':'Premier-model Traditional predictions not supplied'}
@@ -389,7 +434,7 @@ def pooled_tail(reports,key='tail'):
     return {'value':j/n,'reference':v/n,'delta':(j-v)/n,'decisions':n}
 
 
-def profile_pair(reports,arm,scope):
+def profile_pair(reports,arm,scope,single=None):
     rows=[]
     for r in reports:
         names=r['bank_arms']
@@ -398,7 +443,9 @@ def profile_pair(reports,arm,scope):
         for b in r['bank']:
             y=b[:5]+[b[5+names.index('J')],b[5+names.index(arm)]]
             rows.extend(metrics.simulation_rows(r['set'],[y],['J',arm]))
-    profile=metrics.profile_many(rows,CUBE if scope==CUBE else 'mixed',['J',arm],runs=10000,per_draw=2000)
+    profile=metrics.profile_many(rows,CUBE if scope==CUBE else 'mixed',['J',arm],single=single,
+                                 runs=stat.RUNS if single else 10000,
+                                 per_draw=stat.BOOTSTRAP_RUNS if single else 2000)
     if profile['status']!='measured':return None
     point=profile['point'];samples=[x['J']-x[arm] for x in profile['bootstrap'] if x is not None]
     if len(samples)<.9*DRAWS:return None
@@ -476,8 +523,14 @@ def score(*,folder,config_path,decision_path,output,dry_run=False,proxy_arm=None
         regular=cube=proxy_arm
     else:
         require(decision_path,'final combined decision required')
-        regular,cube=chosen_retrofit(read_json(decision_path))
+        decision=read_json(decision_path)
+        regular,cube=chosen_retrofit(decision)
         require(all(r['retrofit'] for r in reports.values()),'actual retrofit inputs required')
+        require(decision['protocol']==combined.PROTOCOL and decision['phase']==('development' if dry_run else 'validation')
+                and decision['validation_opened']==(not dry_run),'retrofit decision phase mismatch')
+        require({r['retrofit']['config_sha256'] for r in reports.values()}=={decision['config_sha256']}
+                and len({r['retrofit']['temperature_sha256'] for r in reports.values()})==1,
+                'retrofit decision/capture provenance mismatch')
     scopes={k:sorted(s for s,r in reports.items() if s not in SELECTABLE and temp_scope(s,r['evidence_class'])==k)
             for k in ('strict','legacy',CUBE)}
     rows=[];detail={}
@@ -511,6 +564,9 @@ def score(*,folder,config_path,decision_path,output,dry_run=False,proxy_arm=None
             'selected_retrofit':{'regular':regular,'powered-cube':cube},
             'decision_table':rows,'decision':decide(rows,regular,cube,dry_run),'scopes':detail,
             'reported_only':{'per_format':{s:{'loss':paired_bank([r],'loss','J','v6-tempered'),
+                 'loss_vs_retrofit':paired_bank([r],'loss','J',cube if s==CUBE else regular),
+                 'profile_auc_vs_retrofit':profile_pair([r],cube if s==CUBE else regular,temp_scope(s,r['evidence_class']),single=s),
+                 'within_skill_r_vs_retrofit':outcome_pair([r],cube if s==CUBE else regular),
                  'top1':paired_bank([r],'top1','J','v6'),'tail':pooled_tail([r]),'traditional':r['traditional'],
                  'lofo':r['lofo'],'movement':r['movement']} for s,r in reports.items()},
                  'commitment_flag_interval':[.85,1.15]},
@@ -572,6 +628,14 @@ def self_test():
     bank={'names':['J','v6'],'total':[2,1.,2.],'bootstrap':[[2,1.,2.]]*DRAWS}
     x=paired_bank([{'loss':bank}],'loss','J','v6')
     require(x['delta']==-.5 and x['ci95']==[-.5,-.5],'paired exact draw fixture')
+    trad=[{'top1':{'names':['J','v6'],'total':[100,60,61],
+                 'bootstrap':[[100,60,61]]*DRAWS},'tail':{'n':100,'J':6,'v6':5}}]
+    require(gate('7a','legacy',paired_bank(trad,'top1','J','v6'),-.01,'lower_ge','x')['status']=='PASS'
+            and gate('7b','legacy',pooled_tail(trad),.01,'point_le','x')['status']=='PASS','Traditional exact boundary')
+    # Synthetic final fallback mirrors the predeclared combined order.
+    d={'release_allowed':False,'recommended':'layer-off off-strong',
+       'packages':{'on':{'passes':False},'off':{'passes':True,'arm':'off-strong','powered_cube_card_term':'contrast'}}}
+    require(chosen_retrofit(d)==('off-strong','off-contrast'),'retrofit predeclared Cube fallback')
     # Validation/production phase cannot enter a dry-run export.
     with tempfile.TemporaryDirectory() as td:
         f=Path(td)/'bad.npz'
