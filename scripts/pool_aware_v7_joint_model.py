@@ -78,6 +78,9 @@ class Config:
     aux: bool = False                # all-drafter Pack One counts: base, context by band, evidence
     aux_summary: bool = False        # all-drafter pair max/min/positive/negative sums
     export: bool = False             # write this arm's holdout probabilities
+    card_stage: str = 'bands'        # 'bands' (picks 1-3/4-6/7-11) or 'picks' (one deviation per pick)
+    colour_source: str = 'inferred'  # 'inferred' (v6 deck-play colours) or 'printed' (mana-cost pips)
+    shared_prior: bool = False       # structural prior mean = cross-format shared estimate (else 0)
 
 
 class Tables:
@@ -109,12 +112,30 @@ class Tables:
         s = z['card_strength']
         self.has_strength = np.isfinite(s)
         self.strength = np.where(self.has_strength, s, 0.)
-        self.struct = self._structure()
+        self._structs = {}
+        self.struct = self.structure('inferred')
 
-    def _structure(self, block_rows=20000):
+    def printed_colours(self):
+        """Colour codes from printed mana-cost pips (-1 unreadable/missing, 0 colourless)."""
+        z = self.z
+        pips = z['card_pips'].astype(int)
+        code = (pips > 0).astype(int) @ np.array([1, 2, 4, 8, 16])
+        unknown = np.isin(z['card_status'], ['missing', 'unreadable'])
+        code = np.where(unknown, -1, code)
+        return np.tile(code.astype(np.int8), (z['card_colours'].shape[0], 1))
+
+    def structure(self, source='inferred'):
+        if source not in self._structs:
+            if source not in ('inferred', 'printed'):
+                raise ValueError('unknown colour source')
+            colours = self.z['card_colours'] if source == 'inferred' else self.printed_colours()
+            self._structs[source] = self._structure(colours)
+        return self._structs[source]
+
+    def _structure(self, colours, block_rows=20000):
         """Sparse (CSR) per-candidate structural design (N x N_STRUCT), built in row blocks."""
         z = self.z
-        colours, pips = z['card_colours'], z['card_pips']
+        pips = z['card_pips']
         multi = (pips.max(axis=1) >= 2)
         pool, poff = z['pool_card'], z['pool_offsets']
         cand, model = z['cand_card'], z['row_model']
@@ -192,12 +213,16 @@ class Tables:
 class Design:
     """Sparse design for one configuration; parameters laid out in blocks."""
 
-    def __init__(self, t, cfg):
+    def __init__(self, t, cfg, shared=None):
         self.t, self.cfg = t, cfg
         C, G = t.C, len(t.group_names)
+        if cfg.card_stage not in ('bands', 'picks'):
+            raise ValueError('unknown card stage')
+        nb = 3 if cfg.card_stage == 'bands' else 11
+        struct = t.structure(cfg.colour_source)
         self.block = {}
         pos = 0
-        for name, size in (('card', C), ('band', 3 * C), ('struct', N_STRUCT), ('group', G), ('gamma', 1),
+        for name, size in (('card', C), ('band', nb * C), ('struct', N_STRUCT), ('group', G), ('gamma', 1),
                            ('skill_card', C if cfg.skill == 'H' else 0),
                            ('skill_struct', N_STRUCT if cfg.skill == 'H' else 0)):
             self.block[name] = slice(pos, pos + size)
@@ -209,8 +234,8 @@ class Design:
         rng = np.arange(n)
         card = sparse.csr_matrix((ones, (rng, cand)), shape=(n, C))
         pick = np.repeat(t.pick, t.sizes)
-        bands = np.select([pick <= 3, pick <= 6], [0, 1], 2)
-        band_m = sparse.csr_matrix((ones, (rng, cand * 3 + bands)), shape=(n, 3 * C))
+        bands = np.select([pick <= 3, pick <= 6], [0, 1], 2) if nb == 3 else np.minimum(pick, 11) - 1
+        band_m = sparse.csr_matrix((ones, (rng, cand * nb + bands)), shape=(n, nb * C))
         keep = np.ones(N_STRUCT)
         for on, cols in ((cfg.colour, COLOUR_SLICE), (cfg.pair, PAIR), (cfg.shift, SHIFT),
                          (cfg.features, FEATURES), (cfg.pair_bands, PAIR_BANDS),
@@ -218,14 +243,14 @@ class Design:
                          (cfg.pair_summary, PAIR_SUMMARY), (cfg.aux, AUX), (cfg.aux_summary, AUX_SUMMARY)):
             if not on:
                 keep[cols] = 0.
-        S = (t.struct @ sparse.diags(keep)).tocsr()
+        S = (struct @ sparse.diags(keep)).tocsr()
         S.eliminate_zeros()
         blocks = [card, band_m, S, sparse.csr_matrix((n, G + 1))]
         if cfg.skill == 'H':
             strong = sparse.diags(np.repeat(t.strong, t.sizes).astype(float))
             skill_keep = keep.copy()
             skill_keep[COLOUR_SLICE.stop:] = 0.       # strong deviations on colour terms only
-            sk = (strong @ t.struct @ sparse.diags(skill_keep)).tocsr()
+            sk = (strong @ struct @ sparse.diags(skill_keep)).tocsr()
             sk.eliminate_zeros()
             blocks += [(strong @ card).tocsr(), sk]
         self.X = sparse.hstack(blocks, format='csr')
@@ -237,6 +262,10 @@ class Design:
         self.mask = np.repeat(self.fit_rows, t.sizes).astype(float)
         self.n_fit = int(self.fit_rows.sum())
         self.prior_mean_struct = np.zeros(N_STRUCT)
+        if cfg.shared_prior:
+            if shared is None:
+                raise ValueError('shared_prior requires a shared structural estimate')
+            self.prior_mean_struct = np.array([float(shared.get(k, 0.)) for k in STRUCT_NAMES]) * keep
 
     def utilities(self, w):
         return self.X @ w
@@ -303,7 +332,8 @@ def top1(t, u, rows):
     """Top-1 accuracy with ties at the top sharing one hit (1/k credit)."""
     best = np.maximum.reduceat(u, t.starts)
     at_top = np.add.reduceat((u >= best[t.row_of]).astype(float), t.starts)
-    return ((u[t.chosen_index] >= best) / at_top)[rows]
+    hit = (u[t.chosen_index] >= best).astype(float)
+    return np.divide(hit, at_top, out=np.zeros_like(hit), where=at_top > 0)[rows]
 
 
 def temperature(t, u, rows):
@@ -361,7 +391,7 @@ def export_probabilities(t, u, path):
                         card=t.cards[t.z['cand_card'][idx]], probability=p[idx], v6_probability=v6[idx])
 
 
-def develop(tables_path, configs, output):
+def develop(tables_path, configs, output, shared=None):
     t = Tables(tables_path)
     hold_strong = (~t.train) & t.strong
     if not t.residual[hold_strong].all():
@@ -382,9 +412,9 @@ def develop(tables_path, configs, output):
     drafts = {'v6': per_draft(t, u6, hold_strong), 'v6_crossfit': per_draft(t, ux, hold_strong)}
     warm = {}
     for cfg in configs:
-        d = Design(t, cfg)
-        w, info = d.fit(warm.get(d.P))
-        warm.setdefault(d.P, w)
+        d = Design(t, cfg, shared)
+        w, info = d.fit(warm.get((d.P, cfg.colour_source)))
+        warm.setdefault((d.P, cfg.colour_source), w)
         u = d.score_weights(w)
         ev = evaluate(t, u, hold_strong)
         B = d.block
@@ -460,7 +490,7 @@ def self_test():
           f'holdout temperature {ev["temperature_exponent"]:.2f}.')
 
 
-def final(tables_path, cfg, exponents, output):
+def final(tables_path, cfg, exponents, output, shared=None):
     """Single validation read: fit the frozen recipe, score validation rows.
 
     The temperature exponent per arm is the frozen development value; nothing
@@ -472,7 +502,7 @@ def final(tables_path, cfg, exponents, output):
     hold = ~t.train
     if not (t.validation | t.production)[hold].all() or (t.validation | t.production)[t.train].any():
         raise ValueError('final tables must hold out exactly the validation and production-shadow rows')
-    d = Design(t, cfg)
+    d = Design(t, cfg, shared)
     w, info = d.fit()
     if not info['converged']:
         raise RuntimeError('final fit did not converge')
@@ -519,6 +549,7 @@ def main():
     p.add_argument('--configs', type=Path)
     p.add_argument('--output', type=Path)
     p.add_argument('--final', type=Path, help='frozen configuration (POOL-AWARE-V7-JOINT-CONFIG.json); runs the validation read')
+    p.add_argument('--shared-prior', type=Path, help='cross-format shared structural estimate (aggregate --shared-prior)')
     a = p.parse_args()
     if a.self_test:
         self_test()
@@ -527,10 +558,12 @@ def main():
         frozen = json.loads(a.final.read_text())
         if frozen.get('status') != 'frozen':
             raise SystemExit('configuration is not frozen')
-        final(a.tables, Config(**frozen['recipe']), frozen['temperature_exponents'], a.output)
+        final(a.tables, Config(**frozen['recipe']), frozen['temperature_exponents'], a.output,
+              frozen.get('shared_prior', {}).get('struct'))
         return
     configs = [Config(**c) for c in json.loads(a.configs.read_text())]
-    develop(a.tables, configs, a.output)
+    shared = json.loads(a.shared_prior.read_text())['struct'] if a.shared_prior else None
+    develop(a.tables, configs, a.output, shared)
 
 
 if __name__ == '__main__':

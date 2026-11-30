@@ -110,12 +110,42 @@ def aggregate(folder, output, reference='v6'):
     return report
 
 
+def shared_prior(folder, arm, output):
+    """Cross-format shared structural estimate (pass 2 prior mean).
+
+    Training-decision-weighted mean of `arm`'s structural coefficients over
+    every non-Cube format (training rows only: development fits never see
+    their holdout). Powered Cube is shrunk toward the same regular estimate.
+    """
+    formats = load(folder)
+    num, den, used = {}, 0., []
+    for s, (r, _) in sorted(formats.items()):
+        if s == CUBE or arm not in r['arms']:
+            continue
+        wgt = float(r['rows']['train_strong'])
+        for k, v in r['arms'][arm]['struct'].items():
+            num[k] = num.get(k, 0.) + wgt * v
+        den += wgt
+        used.append(s)
+    if len(used) < 2:
+        raise ValueError('shared prior needs at least two formats')
+    out = {'protocol': 'v7-joint-v1', 'arm': arm, 'formats': used, 'weight': 'training strong decisions',
+           'validation_opened': False, 'struct': {k: v / den for k, v in num.items()}}
+    Path(output).parent.mkdir(parents=True, exist_ok=True)
+    Path(output).write_text(json.dumps(out, indent=2, sort_keys=True) + '\n')
+    return out
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--input', type=Path, required=True)
     p.add_argument('--output', type=Path, required=True)
     p.add_argument('--reference', default='v6')
+    p.add_argument('--shared-prior-arm', help='write the cross-format shared structural estimate of this arm instead')
     a = p.parse_args()
+    if a.shared_prior_arm:
+        shared_prior(a.input, a.shared_prior_arm, a.output)
+        return
     aggregate(a.input, a.output, a.reference)
 
 

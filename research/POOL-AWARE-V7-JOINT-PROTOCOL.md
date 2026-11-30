@@ -173,3 +173,13 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
   - **Effect of the chronology fixes:** J1's per-format raw log loss moved between -0.00014 and +0.00006 from tables v2 to v3, median about 0. The fixes changed neither the result nor the ranking of finalists.
   - **Pair attribution on corrected data:** removing every pair term from J2-s1 costs 0.079 Strict (45% of the gain over v6), 0.081 Legacy (44%) and 0.171 Cube (54%). J1-no-pair shares all of J2-s1's non-pair terms.
   - **Frozen recipe:** J2-s1, the lowest pooled Strict-plus-Legacy log loss, as the rule requires. Temperature exponents for J are 1.10 Strict, 1.10 Legacy and 1.00 Cube; for v6, 1.75, 1.65 and 1.75. Both are recorded in `research/POOL-AWARE-V7-JOINT-CONFIG.json`, with status `recipe-frozen`. The validation read stays blocked until Map B tau and the metrics module are recorded and the status becomes `frozen`.
+- **2026-11-29, round 4 plan (before any result; owner review: do every remaining development item).**
+  - **Protocol gap acknowledged.** The two-pass cross-format pooling of shared terms (section "Fitting") was not implemented in rounds 1 to 3; every format was fitted with a weak structural prior around zero. Round 4 implements pass 2:
+    - the prior mean is the training-decision-weighted mean of J2-s1's round-3 structural coefficients over the 30 non-Cube formats, computed from training rows only;
+    - Powered Cube shrinks toward the same estimate;
+    - pull strength tau_struct takes the values 10, 100 and 1000.
+  - **Also tested:** per-pick card deviations with tau_band 3 and 10, in place of three pick bands; printed colours from mana-cost pips, in place of v6 deck-play inference (the protocol's listed development choice); and printed colours combined with pooling at tau_struct 100.
+  - **The combined arm reuses the inferred-colour shared estimate.** This is an approximation, disclosed here.
+  - **Selection rule** (unchanged): the lowest pooled tempered Strict-plus-Legacy strong log loss. A replacement for J2-s1 must also not be worse in Cube.
+  - **If the recipe changes,** Map B tau is refitted and the metrics module is re-checked before the freeze.
+  - **Run in parallel by other agents, on their own branches:** the cold-start study (`--training-limit`) and the learned-synergy challenger.
