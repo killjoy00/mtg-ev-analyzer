@@ -101,12 +101,16 @@
         "corpus/trophy-decks/**",
         "worker/draft-run-insights*.mjs",
         "worker/campaign-link-publish.mjs",
+        "worker/sponsorship-admin.mjs",
+        "worker/sponsorship-policy.mjs",
         "worker/trophy-source-record.mjs",
         "worker/lab-editorial.mjs",
         "worker/lab-writer.mjs",
         "scripts/pack-one-lab-task-bridge.mjs",
         "scripts/pack-one-lab-weekly.mjs",
-        "scripts/pack-one-lab-samples.mjs"
+        "scripts/pack-one-lab-samples.mjs",
+        "worker/sponsorship-serving.mjs",
+        "worker/sponsorship-report.mjs"
       ],
       "suites": [
         "tests/draft-run-backend-smoke.mjs",

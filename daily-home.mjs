@@ -35,6 +35,7 @@ export function dailyHomeMarkup(profile, day = gameDateKey(), state = 'ready') {
       return `<article class="daily-home-game ${stateClass}${startHere ? ' is-start-here' : ''}" data-environment="${game.environment}">
         <span class="daily-home-number" aria-hidden="true">${game.number}</span>
         <div class="daily-home-game-copy"><p class="daily-home-label">${startHere?'<span class="daily-home-start">Start here</span>':game.label}</p><h2>${game.title}</h2><p>${complete ? `Complete · <strong>${result.score}/100</strong>` : game.description}</p></div>
+        <div class="sponsor-format" data-sponsor-slot="format_home:${game.environment}" hidden></div>
         <div class="daily-home-mark" aria-hidden="true"><span class="p1-card p1-card-back"><span>P<sup>1</sup></span></span><span class="p1-card p1-card-mid"><span>P<sup>1</sup></span></span><span class="p1-card p1-card-front"><span>P<sup>1</sup></span></span></div>
         <div class="daily-home-action"><a class="button ${complete ? 'secondary' : 'primary'}" href="${game.href}">${complete ? 'View result' : 'Play now'}</a>${startHere?'<small class="daily-home-free">Free · No account required</small>':''}</div>
       </article>`;

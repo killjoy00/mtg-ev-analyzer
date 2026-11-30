@@ -188,7 +188,7 @@ export function verifyPatreonSignature(raw,signature,secret) {
   return expected.length===supplied.length&&timingSafeEqual(Buffer.from(expected),Buffer.from(supplied));
 }
 
-async function status(query,authUserId) {
+export async function status(query,authUserId) {
   const [provider,grants,allCapabilities]=await Promise.all([
     query(`SELECT provider_campaign_id,membership_status,last_charge_status,currently_entitled_amount_cents,is_free_trial,is_gifted,tier_ids,connected_at,last_synced_at,sync_requested_at
       FROM provider_accounts WHERE auth_user_id=$1::uuid AND provider=$2`,[authUserId,PROVIDER]),
@@ -373,3 +373,5 @@ export async function handlePatreon(request,{query,authSession,json,playerSessio
 }
 
 export {membership as parsePatreonMembership,rawMembershipFromIdentity};
+// Reuse the provider-owned advertising eligibility contract for direct sponsorship.
+export {status as membershipAdvertisingSnapshot};

@@ -1418,7 +1418,7 @@ async function handleSession(request) {
   return json({ token, playerId: id, displayName, profileKey: meta?.profile_key || null });
 }
 
-const SERVER_EVENTS=new Set(['account_claimed','username_ownership_conflict','public_profile_enabled','leaderboard_name_changed','achievement_unlocked','archive_milestone_reached','streak_milestone_reached','game_started','daily_started','game_completed','elite_activated']);
+const SERVER_EVENTS=new Set(['account_claimed','username_ownership_conflict','public_profile_enabled','leaderboard_name_changed','achievement_unlocked','archive_milestone_reached','streak_milestone_reached','game_started','daily_started','game_completed','elite_activated','sponsor_eligible','sponsor_rendered','sponsor_viewable','sponsor_click']);
 async function handleEvents(request) {
   const id = await player(request);
   const payload = await readJson(request);
