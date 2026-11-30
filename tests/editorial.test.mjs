@@ -288,7 +288,10 @@ assert.doesNotMatch(sitemap, /\/disclosure\//);
 console.log('Editorial and monetization shell guardrails passed.');
 
 // Expanded public Learn guides preserve static discoverability, evidence and native links.
-const learnGuides = ["first-pick-discipline","reading-consensus","staying-open","card-strength-vs-fit","abandon-first-pick","mana-fixing"];
+const learnGuides = [
+  'first-pick-discipline', 'reading-consensus', 'staying-open', 'card-strength-vs-fit',
+  'abandon-first-pick', 'mana-fixing', 'choosing-removal', 'counting-payoffs',
+];
 const nativeLearnLinks = await readFile('mobile/src/contentLinks.ts','utf8');
 for (const slug of learnGuides) {
   const route = '/learn/' + slug + '/';

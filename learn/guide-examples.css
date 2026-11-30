@@ -1,4 +1,3 @@
-/* Only the six Learn articles load this stylesheet. */
 .guide-example { margin: 24px 0 8px; }
 .guide-example figcaption, .guide-source { color: var(--muted); font-size: 14px; }
 .guide-example-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); gap: 12px; margin-top: 12px; }

@@ -26,6 +26,8 @@ const externalLinks: { key: CanonicalContentKey; title: string; body: string }[]
   { key: 'deckFit', title: 'When to take the card that fits your deck', body: 'Compare the mana and spells you already have when two cards are close.' },
   { key: 'abandonFirstPick', title: "Moving on from your first pick", body: "Count the cards you would give up to change colors." },
   { key: 'manaFixing', title: "When to prioritize mana fixing", body: "Decide when a land or mana creature is worth taking over a good spell." },
+  { key: 'choosingRemoval', title: 'Choosing between two removal spells', body: 'Put Crude Bent Blade and Pinecone Strike up against the same board. Which one gets you through?' },
+  { key: 'countingPayoffs', title: 'Counting the cards that make a payoff work', body: 'Donatello draws a card if you control an artifact. Look through two pools and count what can be in play by turn four.' },
 ];
 
 function LearnScreen() {

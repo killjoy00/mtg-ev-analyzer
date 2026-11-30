@@ -659,10 +659,13 @@ test('Learn keeps core education native and opens each selected drafting guide d
   await press('Open When to take the card that fits your deck on packone.pro');
   await press('Open Moving on from your first pick on packone.pro');
   await press('Open When to prioritize mana fixing on packone.pro');
+  await press('Open Choosing between two removal spells on packone.pro');
+  await press('Open Counting the cards that make a payoff work on packone.pro');
   assert.deepEqual(opened, [
     'https://packone.pro/learn/first-pick-discipline/', 'https://packone.pro/learn/reading-consensus/',
     'https://packone.pro/learn/staying-open/', 'https://packone.pro/learn/card-strength-vs-fit/',
     'https://packone.pro/learn/abandon-first-pick/', 'https://packone.pro/learn/mana-fixing/',
+    'https://packone.pro/learn/choosing-removal/', 'https://packone.pro/learn/counting-payoffs/',
   ]);
   assert.doesNotMatch(renderedText(root.toJSON()), /canonical|single-source|credential|native rules/);
   await act(async () => root.unmount());
