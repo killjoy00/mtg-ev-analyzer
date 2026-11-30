@@ -61,24 +61,31 @@ export async function verifyGooglePlayPushIdentity(request,identity,{getKeys=goo
 }
 export async function readGooglePlayNotification(request,identity,options={}){
   await verifyGooglePlayPushIdentity(request,identity,options);
-  const body=await readJson(request,65536);
+  // Authenticate the push before treating a malformed message as permanent.
+  // A wrong explicit subscription remains an identity failure. An invalid
+  // envelope cannot mutate state and should not poison Pub/Sub delivery.
+  const ignored=reason=>({ignored:true,reason});
+  let body;
+  try{body=await readJson(request,65536);}
+  catch(error){if([400,413,415].includes(error?.status))return ignored('malformed_envelope');throw error;}
+  if(body.subscription!==undefined&&body.subscription!==identity.subscription)throw failure('PLAY_RTDN_AUTH',401);
   const m=body.message;
   if(body.subscription!==identity.subscription||!record(m)||typeof m.messageId!=='string'||!m.messageId.length
     ||m.messageId.length>256||typeof m.data!=='string'||m.data.length>32768||!/^[A-Za-z0-9+/]+={0,2}$/.test(m.data))
-    throw failure('PLAY_RTDN_MESSAGE',400);
+    return ignored('malformed_envelope');
   let data;
   try{
     const decoded=Buffer.from(m.data,'base64');
     if(decoded.toString('base64').replace(/=+$/,'')!==m.data.replace(/=+$/,''))throw Error();
     data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(decoded));
-  }catch{throw failure('PLAY_RTDN_MESSAGE',400);}
-  if(!record(data))throw failure('PLAY_RTDN_MESSAGE',400);
-  if(data.packageName!==GOOGLE_PLAY_PACKAGE)return {ignored:true};
-  const kinds=['subscriptionNotification','voidedPurchaseNotification','oneTimeProductNotification','testNotification'].filter(k=>Object.hasOwn(data,k));
-  if(kinds.length!==1||!record(data[kinds[0]]))throw failure('PLAY_RTDN_MESSAGE',400);
+  }catch{return ignored('malformed_payload');}
+  if(!record(data))return ignored('malformed_payload');
+  if(data.packageName!==GOOGLE_PLAY_PACKAGE)return ignored('wrong_package');
+  const kinds=['subscriptionNotification','voidedPurchaseNotification','oneTimeProductNotification','testNotification','pendingRefundReviewNotification'].filter(k=>Object.hasOwn(data,k));
+  if(kinds.length!==1||!record(data[kinds[0]]))return ignored('unsupported_payload');
   const item=data[kinds[0]];
-  if(kinds[0]==='testNotification'||kinds[0]==='oneTimeProductNotification'
-    ||(kinds[0]==='voidedPurchaseNotification'&&item.productType!==1))return {ignored:true};
-  if(!validGooglePlayPurchaseToken(item.purchaseToken))throw failure('PLAY_RTDN_MESSAGE',400);
+  if(kinds[0]==='testNotification'||kinds[0]==='oneTimeProductNotification'||kinds[0]==='pendingRefundReviewNotification'
+    ||(kinds[0]==='voidedPurchaseNotification'&&item.productType!==1))return ignored('unsupported_kind');
+  if(!validGooglePlayPurchaseToken(item.purchaseToken))return ignored('malformed_payload');
   return {ignored:false,purchaseToken:item.purchaseToken};
 }

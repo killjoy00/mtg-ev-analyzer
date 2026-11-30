@@ -17,7 +17,7 @@ function failure(code){
 // mobile verification. Only a confirmed terminal or successful apply completes
 // work. All other outcomes stay durable. The return value contains counts only.
 export async function processGooglePlayReconcileBatch({
-  query,client,keyForId,tokenEncryption,limit=10,
+  query,client,keyForId,tokenEncryption,limit=10,allowHistoricalRecovery=true,
 }={}){
   if(typeof query!=='function'||typeof client?.getSubscription!=='function'
     ||typeof keyForId!=='function'||!tokenEncryption
@@ -51,7 +51,7 @@ export async function processGooglePlayReconcileBatch({
           query,client,authUserId:row.auth_user_id,purchaseToken:token,tokenEncryption,
           // Already durable: do not enqueue our own retry and invalidate our
           // lease version. Only an independent enqueue creates a newer version.
-          queueRetries:false,
+          queueRetries:false,allowHistoricalRecovery,
         });
         result=FINISHED.has(observed.outcome)?'complete'
           :observed.retryable?'retry_required':'apply_refused';

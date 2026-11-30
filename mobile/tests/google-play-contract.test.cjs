@@ -50,14 +50,18 @@ test('native Play API sends paired identity and only opaque purchase token; wron
 });
 test('monthly offer uses native localized price and refuses promotions, trials and ambiguous metadata',()=>{
   const {offers}=fixture();
-  const monthly={basePlanId:'monthly',offerId:null,offerToken:'offer-token',pricingPhases:{pricingPhaseList:[
-    {billingPeriod:'P1M',recurrenceMode:1,priceAmountMicros:'5990000',formattedPrice:'€5,99'}]}};
-  const product=(items)=>[{id:PRODUCT,platform:'android',subscriptionOfferDetailsAndroid:items}];
+  const {monthly,product:typedProduct}=compile('tests/fixtures/google-play-offer.ts',{});
+  const product=items=>[{...typedProduct,subscriptionOffers:items}];
   assert.deepEqual(offers.monthlyPlayOffer(product([monthly])),{price:'€5,99',offerToken:'offer-token'});
   assert.equal(offers.monthlyPlayOffer(product([monthly,monthly])),null);
-  assert.equal(offers.monthlyPlayOffer(product([{...monthly,offerId:'trial'}])),null);
-  assert.equal(offers.monthlyPlayOffer(product([{...monthly,basePlanId:'annual'}])),null);
-  assert.equal(offers.monthlyPlayOffer(product([{...monthly,pricingPhases:{pricingPhaseList:[]}}])),null);
+  assert.equal(offers.monthlyPlayOffer(product([{...monthly,id:'trial'}])),null);
+  assert.equal(offers.monthlyPlayOffer(product([{...monthly,id:'promo'}])),null);
+  assert.equal(offers.monthlyPlayOffer(product([{...monthly,basePlanIdAndroid:'annual'}])),null);
+  assert.equal(offers.monthlyPlayOffer(product([{...monthly,pricingPhasesAndroid:{pricingPhaseList:[]}}])),null);
+  assert.equal(offers.monthlyPlayOffer(product([{...monthly,installmentPlanDetailsAndroid:{commitmentPaymentsCount:12}}])),null);
+  assert.equal(offers.monthlyPlayOffer(product([{...monthly,pricingPhasesAndroid:{pricingPhaseList:[{...monthly.pricingPhasesAndroid.pricingPhaseList[0],recurrenceMode:2}]}}])),null);
+  assert.equal(offers.monthlyPlayOffer([{id:PRODUCT,platform:'android',subscriptionOfferDetailsAndroid:[monthly]}]),null);
+  assert.deepEqual(offers.monthlyPlayOffer(product([{...monthly,id:'discount'},monthly])),{price:'€5,99',offerToken:'offer-token'});
 });
 test('restore never submits a foreign bound purchase, and foreground sync refuses missing identity',()=>{
   const {offers}=fixture(),purchase={productId:PRODUCT,obfuscatedAccountIdAndroid:BINDING,purchaseToken:'fixture'};

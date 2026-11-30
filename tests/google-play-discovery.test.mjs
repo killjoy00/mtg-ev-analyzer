@@ -45,7 +45,7 @@ function fixture({incomplete=false,last=String(now-DAY),recordOutcome='queued'}=
 test('scan hashes orders separately, overlaps the watermark, and advances only after all pages',async()=>{
   const f=fixture();
   assert.deepEqual(await discoverGooglePlayVoidedPurchases(f),
-    {claimed:true,pages:2,queued:2,duplicate:0,ignored:0,gap:false,advanced:true});
+    {claimed:true,pages:2,queued:2,duplicate:0,ignored:0,malformed:0,gap:false,advanced:true});
   assert.equal(f.calls[0].startTimeMs,now-DAY-3600000);
   assert.equal(f.calls[1].pageToken,'page1');
   assert.equal(f.calls[2].finish,String(now));
@@ -75,4 +75,18 @@ test('periodic due refresh queues only existing token fingerprints',async()=>{
   };
   assert.deepEqual(await queueDueGooglePlaySubscriptions({query}),{selected:1,queued:1});
   assert.match(calls[0],/NOT EXISTS/);assert.match(calls[1],/pack1_queue_known_google_play_refresh/);
+});
+
+test('malformed voided records do not stall valid orders or cursor; malformed count remains visible',async()=>{
+  for(const includeValid of [true,false]){
+    const f=fixture();
+    f.client.listVoidedPurchases=async()=>({voidedPurchases:[
+      {kind:'androidpublisher#voidedPurchase',purchaseToken:fixtureToken},
+      null,{kind:'androidpublisher#voidedPurchase',orderId:fixtureOrder,purchaseToken:'bad token'},
+      ...(includeValid?[{kind:'androidpublisher#voidedPurchase',orderId:fixtureOrder,purchaseToken:fixtureToken}]:[]),
+    ]});
+    const r=await discoverGooglePlayVoidedPurchases(f);
+    assert.equal(r.malformed,3);assert.equal(r.queued,includeValid?1:0);assert.equal(r.advanced,true);
+    assert.equal(f.calls.at(-1).finish,String(now));
+  }
 });

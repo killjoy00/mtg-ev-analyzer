@@ -44,7 +44,7 @@ export async function discoverGooglePlayVoidedPurchases({query,client,now=Date.n
   const lease=randomUUID();
   const claims=(await query('SELECT * FROM pack1_claim_google_play_voided_scan($1::uuid)',[lease])).rows;
   if(!Array.isArray(claims)||claims.length>1)throw fail('PLAY_VOIDED_CLAIM');
-  const totals={claimed:claims.length===1,pages:0,queued:0,duplicate:0,ignored:0,gap:false,advanced:false};
+  const totals={claimed:claims.length===1,pages:0,queued:0,duplicate:0,ignored:0,malformed:0,gap:false,advanced:false};
   if(!totals.claimed)return totals;
   let endTimeMs=null;
   try{
@@ -63,8 +63,15 @@ export async function discoverGooglePlayVoidedPurchases({query,client,now=Date.n
         ||(page.voidedPurchases?.length??0)>200)throw fail('PLAY_VOIDED_RESPONSE');
       totals.pages++;
       for(const row of page.voidedPurchases??[]){
-        if(!record(row)||row.kind!=='androidpublisher#voidedPurchase')throw fail('PLAY_VOIDED_RESPONSE');
-        const order=orderFingerprint(row.orderId),token=googlePlayTokenFingerprint(row.purchaseToken);
+        // Invalid individual provider records (including a missing order ID
+        // for a promo redemption) must not block valid later records or the
+        // watermark. Count them, never log the raw record. Infrastructure
+        // failures below still fail the scan, so no valid write is lost.
+        let order,token;
+        try{
+          if(!record(row)||row.kind!=='androidpublisher#voidedPurchase')throw fail('PLAY_VOIDED_RESPONSE');
+          order=orderFingerprint(row.orderId);token=googlePlayTokenFingerprint(row.purchaseToken);
+        }catch{totals.malformed++;continue;}
         const outcome=(await query('SELECT pack1_record_google_play_voided_order($1,$2) AS outcome',[order,token])).rows[0]?.outcome;
         if(!RESULTS.has(outcome))throw fail('PLAY_VOIDED_RECORD');
         totals[outcome]++;

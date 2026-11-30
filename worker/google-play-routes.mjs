@@ -18,7 +18,7 @@ const safe=(code,status,message)=>Object.assign(Error(message),{code,status});
 const unavailable=()=>safe('PLAY_UNAVAILABLE',503,'Google Play subscriptions are temporarily unavailable.');
 const ack=(query,runtime,fingerprint)=>processGooglePlayAcknowledgementBatch({
   query,client:runtime.client,keyForId:runtime.keyForId,tokenEncryption:runtime.tokenEncryption,
-  tokenFingerprint:fingerprint,limit:1,
+  tokenFingerprint:fingerprint,limit:1,allowHistoricalRecovery:runtime.historicalRecovery===true,
 });
 const product={product_id:GOOGLE_PLAY_ELITE_PRODUCT_ID,base_plan_id:GOOGLE_PLAY_ELITE_BASE_PLAN_ID};
 const empty=()=>({linked:false,active:false,provider:GOOGLE_PLAY_PROVIDER,productId:GOOGLE_PLAY_ELITE_PRODUCT_ID});
@@ -56,7 +56,12 @@ export async function googlePlayMobileStatus(query,identity,runtime){
 async function acceptNotification(request,{query,runtime,parseNotification}){
   if(!runtime.ready||!runtime.rtdn)throw unavailable();
   const notification=await parseNotification(request,runtime.notificationIdentity);
-  if(notification.ignored)return noContent();
+  if(notification.ignored){
+    const reason=['malformed_envelope','malformed_payload','wrong_package','unsupported_payload','unsupported_kind'].includes(notification.reason)
+      ?notification.reason:'ignored';
+    console.warn(JSON.stringify({event:'google_play_rtdn_ignored',reason}));
+    return noContent();
+  }
   const token=notification.purchaseToken,fp=googlePlayTokenFingerprint(token);
   const existing=(await query("SELECT auth_user_id,terminal_at,superseded_by FROM google_play_subscription_entitlements "+
     "WHERE token_fingerprint=$1 AND environment='Production'",[fp])).rows[0];
@@ -80,14 +85,14 @@ async function acceptNotification(request,{query,runtime,parseNotification}){
   let owner;
   if(validGooglePlayAccountRef(binding)){
     owner=(await query('SELECT auth_user_id FROM google_play_account_refs WHERE ref=$1',[binding])).rows[0]?.auth_user_id;
-  }else if(purchase.outOfAppPurchaseContext){
+  }else if(runtime.historicalRecovery===true&&purchase.outOfAppPurchaseContext){
     try{owner=(await resolveGooglePlayResubscriptionObservation({query,purchaseToken:token,purchase,observedAt})).authUserId;}
     catch(error){if(error?.code==='PLAY_RECOVERY_DB')throw unavailable();return noContent();}
   }
   if(!UUID.test(owner||''))return noContent();
   let result;
   try{result=await observeAndApplyGooglePlaySubscription({query,client:runtime.client,authUserId:owner,
-    purchaseToken:token,tokenEncryption:runtime.tokenEncryption});}
+    purchaseToken:token,tokenEncryption:runtime.tokenEncryption,allowHistoricalRecovery:runtime.historicalRecovery===true});}
   catch(error){
     // Unsupported new purchases never create grants. Known production rows
     // use the confirmed deny-only reconciliation path above.
@@ -106,13 +111,14 @@ export async function handleGooglePlaySubscriptions(request,{
   if(!action)throw safe('PLAY_ROUTE',404,'Not found.');
   if(action==='notification'){
     try{return await acceptNotification(request,{query,runtime,parseNotification});}
-    catch(error){if(error?.status===400||error?.status===401||error?.status===413||error?.status===415)throw error;
+    catch(error){if(error?.status===401)throw error;
       throw unavailable();}
   }
   if(request.headers.has('cookie')||request.headers.has('x-pack1-auth-session')||!request.headers.has('x-pack1-mobile-account'))
     throw safe('PLAY_NATIVE_AUTH',401,'Sign in to your Pack One account.');
   const identity=await mobileAccountIdentity(request);
   if(action==='status'){
+    await limitPlayer(query,identity.owner,'google-play-status',{limit:60,seconds:600});
     try{return json(await googlePlayMobileStatus(query,identity,runtime));}catch{throw unavailable();}
   }
   if(!runtime.ready)throw unavailable();
@@ -123,7 +129,7 @@ export async function handleGooglePlaySubscriptions(request,{
   const token=body.purchaseToken;
   let result;
   try{result=await observeAndApplyGooglePlaySubscription({query,client:runtime.client,authUserId:identity.auth.user_id,
-    purchaseToken:token,tokenEncryption:runtime.tokenEncryption});}
+    purchaseToken:token,tokenEncryption:runtime.tokenEncryption,allowHistoricalRecovery:runtime.historicalRecovery===true});}
   catch(error){
     if(['PLAY_ACCOUNT_MISMATCH','PLAY_RECOVERY_UNRESOLVED','PLAY_ACCOUNT_UNAVAILABLE','PLAY_RECOVERY_DIRECT_BINDING'].includes(error?.code))
       throw safe('PLAY_OWNERSHIP',409,'This purchase could not be linked to this Pack One account. Sign in to the original account or contact support.');
@@ -157,7 +163,8 @@ export async function runGooglePlayMaintenance({query,runtime,mode='fast'}){
   if(!['fast','discovery'].includes(mode))throw unavailable();
   const counts={},failures=[];
   const run=async(name,fn)=>{try{counts[name]=await fn();}catch{failures.push(name);}};
-  const deps={query,client:runtime.client,keyForId:runtime.keyForId,tokenEncryption:runtime.tokenEncryption,limit:2};
+  const deps={query,client:runtime.client,keyForId:runtime.keyForId,tokenEncryption:runtime.tokenEncryption,limit:2,
+    allowHistoricalRecovery:runtime.historicalRecovery===true};
   if(mode==='fast'){
     await run('acknowledgement',()=>processGooglePlayAcknowledgementBatch(deps));
     await run('reconciliation',()=>processGooglePlayReconcileBatch(deps));
@@ -174,6 +181,6 @@ export async function runGooglePlayMaintenance({query,runtime,mode='fast'}){
     "(SELECT count(*) FROM google_play_reconcile_queue WHERE attempts>=5 OR created_at<now()-interval '1 hour')::int AS reconciliation, "+
     "(SELECT count(*) FROM google_play_subscription_entitlements WHERE review_code IS NOT NULL AND status<>'expired')::int AS review")).rows[0];
   const alert=Object.fromEntries(Object.entries(attention||{}).map(([k,v])=>[k,Number(v)]));
-  return {configured:true,ok:failures.length===0&&!counts.voided?.gap&&!Object.values(alert).some(v=>v>0),
+  return {configured:true,ok:failures.length===0&&!counts.voided?.gap&&!counts.voided?.malformed&&!Object.values(alert).some(v=>v>0),
     counts,failures,attention:alert};
 }

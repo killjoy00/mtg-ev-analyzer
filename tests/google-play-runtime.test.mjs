@@ -30,6 +30,8 @@ test('checkout is fail-closed without all independent runtime configuration and 
   assert.equal(createGooglePlayRuntime({...env,PACK1_GOOGLE_PLAY_RTDN_SUBJECT:'bad'},injected).checkout,false);
   const runtime=createGooglePlayRuntime(env,injected);
   assert.equal(runtime.ready,true);assert.equal(runtime.checkout,true);
+  assert.equal(runtime.historicalRecovery,false);
+  assert.equal(createGooglePlayRuntime({...env,PACK1_GOOGLE_PLAY_HISTORICAL_RECOVERY_ACTIVE:'1'},injected).historicalRecovery,true);
   assert.deepEqual(runtime.keyForId('old'),Buffer.alloc(32,1));
   assert.deepEqual(runtime.tokenEncryption,{keyId:'new',key:Buffer.alloc(32,2)});
 });
@@ -68,9 +70,9 @@ test('RTDN verifies Google signature, issuer, audience, service identity and exa
     {claims:{sub:'wrong'}},{claims:{exp:now/1000-1}},{invalidSignature:true},{extraHeaders:{cookie:'fixture'}}]){
     await assert.rejects(readGooglePlayNotification(pushRequest(input),notificationIdentity,opts),{code:'PLAY_RTDN_AUTH'});
   }
-  await assert.rejects(readGooglePlayNotification(pushRequest({subscription:'projects/other/subscriptions/play'}),notificationIdentity,opts),{code:'PLAY_RTDN_MESSAGE'});
-  assert.deepEqual(await readGooglePlayNotification(pushRequest({payload:{packageName:'other',subscriptionNotification:{purchaseToken:token}}}),notificationIdentity,opts),{ignored:true});
-  assert.deepEqual(await readGooglePlayNotification(pushRequest({payload:{packageName:'pro.packone.app',testNotification:{version:'1.0'}}}),notificationIdentity,opts),{ignored:true});
+  await assert.rejects(readGooglePlayNotification(pushRequest({subscription:'projects/other/subscriptions/play'}),notificationIdentity,opts),{code:'PLAY_RTDN_AUTH'});
+  assert.deepEqual(await readGooglePlayNotification(pushRequest({payload:{packageName:'other',subscriptionNotification:{purchaseToken:token}}}),notificationIdentity,opts),{ignored:true,reason:'wrong_package'});
+  assert.deepEqual(await readGooglePlayNotification(pushRequest({payload:{packageName:'pro.packone.app',testNotification:{version:'1.0'}}}),notificationIdentity,opts),{ignored:true,reason:'unsupported_kind'});
 });
 const id={auth:{user_id:account},owner:player};
 const json=(value,status=200)=>Response.json(value,{status});
@@ -140,4 +142,27 @@ test('gateway routes native Play only with paired tokens; notification bearer ha
   assert.equal(routeFamily('/growth/v1/google-play-subscriptions/notifications'),'google_play_subscription_notification');
   assert.equal((await gateway(new Request(base+'/mobile/status?extra=1',{headers}),gatewayEnv(),upstream)).status,404);
   assert.equal(calls.length,2);
+});
+
+test('authenticated malformed and unsupported RTDN are acknowledged without DB or provider effects; bad identity is not',async()=>{
+  const opts={getKeys:async()=>[key],now:()=>now/1000};
+  const deps={query:()=>assert.fail('No DB effects'),json,readJson,
+    runtime:{ready:true,rtdn:true,notificationIdentity,client:{getSubscription:()=>assert.fail('No provider effects')}},
+    parseNotification:(request,identity)=>readGooglePlayNotification(request,identity,opts)};
+  const make=async body=>{
+    const request=pushRequest();
+    return new Request(request.url,{method:'POST',headers:request.headers,body});
+  };
+  const envelope=data=>JSON.stringify({subscription:notificationIdentity.subscription,message:{messageId:'fixture',data}});
+  for(const request of [
+    pushRequest({payload:{packageName:'pro.packone.app',pendingRefundReviewNotification:{purchaseToken:token}}}),
+    pushRequest({payload:{packageName:'pro.packone.app',futureNotification:{}}}),
+    pushRequest({payload:{packageName:'other',subscriptionNotification:{purchaseToken:token}}}),
+    await make(envelope('!bad!')),await make('{'),await make('{}'),
+  ]){
+    assert.equal((await handleGooglePlaySubscriptions(request,deps)).status,204);
+  }
+  await assert.rejects(handleGooglePlaySubscriptions(pushRequest({invalidSignature:true}),deps),{status:401});
+  await assert.rejects(handleGooglePlaySubscriptions(pushRequest({subscription:'projects/wrong/subscriptions/wrong'}),deps),{status:401});
+  await assert.rejects(handleGooglePlaySubscriptions(pushRequest(),{...deps,query:async()=>{throw Error('DB unavailable');}}),{status:503});
 });

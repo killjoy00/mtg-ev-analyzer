@@ -14,7 +14,7 @@ function failure(code){return Object.assign(Error('Google Play acknowledgement b
 // A new purchase must not be acknowledged based on a client response, a
 // notification, a stale queue claim, or an uncommitted entitlement.
 export async function processGooglePlayAcknowledgementBatch({
-  query,client,keyForId,tokenEncryption,limit=10,tokenFingerprint=null,
+  query,client,keyForId,tokenEncryption,limit=10,tokenFingerprint=null,allowHistoricalRecovery=true,
 }={}){
   if(typeof query!=='function'||typeof client?.getSubscription!=='function'
     ||typeof client?.acknowledgeSubscription!=='function'||typeof keyForId!=='function'
@@ -44,7 +44,7 @@ export async function processGooglePlayAcknowledgementBatch({
       try{
         const verified=await observeAndApplyGooglePlaySubscription({
           query,client,authUserId:row.auth_user_id,purchaseToken:token,tokenEncryption,
-          queueRetries:true,includeAckEvidence:true,
+          queueRetries:true,includeAckEvidence:true,allowHistoricalRecovery,
         });
         if(verified.outcome==='applied'&&typeof verified.ackApplyVersion==='string'&&VERSION.test(verified.ackApplyVersion)){
           const check=(await query('SELECT pack1_check_google_play_ack($1::uuid,$2,$3,$4::uuid,$5::bigint) AS outcome',

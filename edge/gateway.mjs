@@ -599,8 +599,15 @@ export async function gateway(request,env,fetcher=fetch) {
       body=await request.text();
       if(body.length>20000)throw Object.assign(Error('Apple callback is invalid.'),{status:413});
       headers.set('content-type','application/x-www-form-urlencoded');
+    } else if(googlePlayNotification) {
+      // Bound the body at the edge. For malformed authenticated pushes,
+      // the origin must verify OIDC before acknowledging permanent failure.
+      // Forward only an empty envelope when bounded JSON validation fails.
+      try{body=JSON.stringify(await readJson(request,65536));}
+      catch(error){if(![400,413,415].includes(error?.status))throw error;body='{}';}
+      headers.set('content-type','application/json');
     } else if(['POST','PATCH'].includes(method)||(method==='DELETE'&&match[1]==='growth'&&match[2]==='/v1/mobile/account/reminders/devices')) {
-      body=JSON.stringify(await readJson(request,nativeGooglePlay?16384:googlePlayNotification?65536:131072));
+      body=JSON.stringify(await readJson(request,nativeGooglePlay?16384:131072));
       headers.set('content-type','application/json');
     }
     const upstreamOrigin=`https://${branch}-${SERVICES[match[1]]}.compute.c-5.us-east-2.aws.neon.tech`;

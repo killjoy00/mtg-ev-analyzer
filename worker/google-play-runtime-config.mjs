@@ -76,6 +76,7 @@ export function createGooglePlayRuntime(env=process.env,{fetchImpl=fetch,now=Dat
       &&/^projects\/[A-Za-z0-9_-]{1,100}\/subscriptions\/[A-Za-z0-9._-]{1,255}$/.test(subscription||'');
     const maintenance=env.PACK1_GOOGLE_PLAY_MAINTENANCE_ACTIVE==='1';
     return {ready:true,checkout:env.PACK1_GOOGLE_PLAY_CHECKOUT_ACTIVE==='1'&&rtdn&&maintenance,
+      historicalRecovery:env.PACK1_GOOGLE_PLAY_HISTORICAL_RECOVERY_ACTIVE==='1',
       rtdn,maintenance,notificationIdentity:rtdn?{audience,email,subject,subscription}:null,
       client:createGooglePlaySubscriptionClient({getAccessToken:access,fetchImpl,now}),
       keyForId:id=>keyring.get(id)||null,tokenEncryption:{keyId:active,key:keyring.get(active)}};

@@ -12,22 +12,26 @@ function row(value: unknown): Row | null {
 export function monthlyPlayOffer(products: unknown[]): PlayOffer | null {
   const matches = products.map(row).filter(p => p?.id === GOOGLE_PLAY_ELITE_PRODUCT_ID && p.platform === 'android');
   if (matches.length !== 1) return null;
-  const offers = matches[0]?.subscriptionOfferDetailsAndroid;
+  const offers = matches[0]?.subscriptionOffers;
   if (!Array.isArray(offers)) return null;
   const valid: PlayOffer[] = [];
   for (const value of offers) {
     const offer = row(value);
-    if (!offer || offer.basePlanId !== GOOGLE_PLAY_ELITE_BASE_PLAN_ID || (offer.offerId != null && offer.offerId !== '')
-      || typeof offer.offerToken !== 'string' || !offer.offerToken.length) continue;
-    const phases = row(offer.pricingPhases)?.pricingPhaseList;
+    // OpenIAP's normalized offer id is the offer ID, or the base plan ID
+    // for an undiscounted base plan. Refuse a promotional ID, installment
+    // commitment, missing identity, and any ambiguous native payload.
+    if (!offer || offer.basePlanIdAndroid !== GOOGLE_PLAY_ELITE_BASE_PLAN_ID || offer.id !== offer.basePlanIdAndroid
+      || offer.installmentPlanDetailsAndroid != null
+      || typeof offer.offerTokenAndroid !== 'string' || !offer.offerTokenAndroid.trim()) continue;
+    const phases = row(offer.pricingPhasesAndroid)?.pricingPhaseList;
     if (!Array.isArray(phases) || phases.length !== 1) continue;
     const phase = row(phases[0]);
     if (!phase || phase.billingPeriod !== 'P1M' || Number(phase.recurrenceMode) !== 1
       || !Number.isFinite(Number(phase.priceAmountMicros)) || Number(phase.priceAmountMicros) <= 0
       || typeof phase.formattedPrice !== 'string' || !phase.formattedPrice.trim()) continue;
-    valid.push({price:phase.formattedPrice,offerToken:offer.offerToken});
+    valid.push({price:phase.formattedPrice,offerToken:offer.offerTokenAndroid});
   }
-  return valid.length === 1 ? valid[0] : null;
+  return valid.length === 1 ? (valid[0] ?? null) : null;
 }
 export function elitePlayPurchases(purchases: PlayPurchase[]) {
   return purchases.filter(p => p.productId === GOOGLE_PLAY_ELITE_PRODUCT_ID);
