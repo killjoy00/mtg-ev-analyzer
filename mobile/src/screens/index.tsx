@@ -1,6 +1,8 @@
 import { themedStyles, withAppTheme } from '@/src/appearance';
 import { ResultsPreferences } from '@/src/components/ResultsPreferences';
 import { AdMobDailyBanner, type AdDiagnostic } from '@/src/components/AdMobDailyBanner';
+import { DirectSponsor } from '@/src/components/DirectSponsor';
+import { loadSponsors, type SponsorCreatives } from '@/src/api/sponsorships';
 import { dailyHomePromotion } from '@/src/ads/placement';
 import { isTestFlightEnvironment } from '@/src/ads/isTestFlight';
 import { Image } from 'expo-image';
@@ -76,6 +78,8 @@ const AD_STATUS_LABELS: Record<AdDiagnostic['stage'], string> = {
 function HomeScreen() {
   const accountState = useNavigationSession();
   const [status, setStatus] = useState<DailyStatus | null>(null);
+  const sponsorViewport = useRef<ScrollView>(null);
+  const [sponsorState, setSponsorState] = useState<{ session: MobileSession; creatives: SponsorCreatives } | null>(null);
   const [promotionAllowed, setPromotionAllowed] = useState<boolean | null>(null);
   const [promotionError, setPromotionError] = useState<string | null>(null);
   const [adStatusOpen, setAdStatusOpen] = useState(false);
@@ -101,7 +105,7 @@ function HomeScreen() {
     const day = pacificDay();
     setNow(new Date());
     setPhase('checking');
-    setPromotionAllowed(null);
+    setPromotionAllowed(null); setSponsorState(null);
     setAdDiagnostic({ stage: 'starting' });
     try {
       const session = await ensureGuestSession();
@@ -113,12 +117,13 @@ function HomeScreen() {
       }
       owner.current = key;
       setClaimed(Boolean(session.accountToken));
-      const [dailyResult, promotionResult] = await Promise.allSettled([
+      const [dailyResult, promotionResult, sponsorResult] = await Promise.allSettled([
         loadDailyStatus(session),
         session.accountToken
           ? loadNativePatreonStatus(session).then((membership) => membership.ads_allowed === true && !membership.ad_free
             && !['custom_corpus', 'unlimited_cube_practice'].every(cap => membership.account_capabilities?.includes(cap)))
           : Promise.resolve(true),
+        loadSponsors(session, 'home'),
       ]);
       const current = await readSession();
       if (id !== requestId.current || identity(current) !== key || day !== pacificDay()) return;
@@ -127,7 +132,9 @@ function HomeScreen() {
         setStatus(dailyResult.value);
         setPhase('ready');
       } else setPhase('unavailable');
-      setPromotionAllowed(promotionResult.status === 'fulfilled' && promotionResult.value === true);
+      const allowed = promotionResult.status === 'fulfilled' && promotionResult.value === true;
+      setPromotionAllowed(allowed);
+      setSponsorState(allowed && sponsorResult.status === 'fulfilled' ? {session, creatives:sponsorResult.value} : null);
     } catch {
       if (id !== requestId.current) return;
       setPhase('unavailable');
@@ -144,7 +151,7 @@ function HomeScreen() {
     owner.current = '';
     statusRef.current = null;
     setStatus(null);
-    setPromotionAllowed(null);
+    setPromotionAllowed(null); setSponsorState(null);
     setPromotionError(null);
     setAdDiagnostic({ stage: 'starting' });
     void refresh();
@@ -174,11 +181,12 @@ function HomeScreen() {
   };
   const displayNameAttention = ['username_taken', 'username_required', 'name_not_allowed'].includes(rankingReason || '');
   const nativeAdMobEnabled = Platform?.OS === 'ios' ? config.adMob?.iosEnabled === true : config.adMob?.androidEnabled === true;
-  const promotion = dailyHomePromotion(promotionAllowed, nativeAdMobEnabled, Platform?.OS === 'ios' ? 'ios' : 'android');
+  const homeSponsor = sponsorState?.creatives.home_banner;
+  const promotion = homeSponsor ? 'direct' : dailyHomePromotion(promotionAllowed, nativeAdMobEnabled, Platform?.OS === 'ios' ? 'ios' : 'android');
 
   return (
     <SafeAreaView style={styles.safe}>
-      <ScrollView contentContainerStyle={styles.page}>
+      <ScrollView ref={sponsorViewport} contentContainerStyle={styles.page}>
         <ResultsPreferences />
         <View onLayout={event => recordBrandLayout('row', event)} style={styles.brandRow}><Brand /></View>
 
@@ -252,6 +260,7 @@ function HomeScreen() {
                     <Text style={index === 0 && !isComplete ? styles.cardTitle : styles.dailyTitle}>{HOME_TITLES[environment]}</Text>
                     <Text style={styles.cardBody}>{isComplete ? `Complete · ${result?.score}/100` : meta.description}</Text>
                     {startHere ? <Text style={styles.statusText}>Free · No account required</Text> : null}
+                    {sponsorState?.creatives['format_home:'+environment] ? <DirectSponsor key={sponsorState.creatives['format_home:'+environment].view_id} creative={sponsorState.creatives['format_home:'+environment]} session={sponsorState.session} viewport={sponsorViewport} compact /> : null}
                   </View>
                   <Pressable
                     accessibilityRole="button"
@@ -292,6 +301,7 @@ function HomeScreen() {
           </View>
         ) : null}
 
+        {homeSponsor && sponsorState ? <DirectSponsor key={homeSponsor.view_id} creative={homeSponsor} session={sponsorState.session} viewport={sponsorViewport} /> : null}
         {promotion === 'admob' ? <AdMobDailyBanner eligible={promotionAllowed === true} onStatus={onAdStatus} /> : null}
         {promotion === 'affiliate' ? (
           <View style={styles.affiliatePromo}>

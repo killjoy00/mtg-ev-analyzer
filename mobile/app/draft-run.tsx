@@ -1,3 +1,4 @@
+import { DailyResultSponsor } from '@/src/components/DirectSponsor';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -1362,7 +1363,7 @@ function DraftRunScreen({
       : back;
     return (
       <SafeAreaView style={styles.safe}>
-        <ScrollView contentContainerStyle={styles.resultPage}>
+        <ScrollView ref={scroll} contentContainerStyle={styles.resultPage}>
           <Text style={styles.eyebrow}>{surfaceMeta.eyebrow} COMPLETE</Text>
           <Text style={styles.title}>{resultTitle}</Text>
           {realDaily && newDailyAvailable ? (
@@ -1463,6 +1464,7 @@ function DraftRunScreen({
               {shareError ? <Text accessibilityRole="alert" style={styles.actionError}>{shareError}</Text> : null}
             </>
           ) : null}
+          {realDaily && !practice && !creator && run.complete ? <DailyResultSponsor session={state.session} runId={run.id} environment={run.environment} viewport={scroll} /> : null}
           <View style={styles.resultReview}>
             <Text style={styles.analysisTitle}>Your {run.run_length} picks</Text>
             {run.answers.map((item, index) => {

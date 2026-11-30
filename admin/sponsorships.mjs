@@ -53,14 +53,14 @@ function displayPreview(target,row){
 export async function renderSponsorships(root,request,{isCurrent=()=>true}={}){
   const panel=node('section',null,{class:'sponsorship-admin'});
   panel.append(node('h1','Sponsorships'),node('p','Create drafts, preview placements and reserve exclusive campaign dates. Delivery is controlled separately.'));
-  const notice=node('p','',{role:'status','aria-live':'polite'}),list=node('div'),editor=node('div'),preview=node('div');
+  const notice=node('p','',{role:'status','aria-live':'polite'}),list=node('div'),editor=node('div'),preview=node('div'),report=node('div');
   const nav=node('div',null,{class:'sponsor-admin-actions'});
   const defaults=node('select',null,{'aria-label':'Campaign package'});
   for(const [v,t] of [['mixed','Draft Run — $49'],['powered-cube','Powered Cube — $49'],['latest','Latest Set — $49'],['all','All Dailies — $99 intro'],['launch','Set launch — $99'],['home_banner','Home banner — custom price']]){
     const opt=node('option',t,{value:v});defaults.append(opt);
   }
   nav.append(defaults,action('New draft',()=>edit(null,defaults.value)),action('Refresh campaigns',()=>void refresh()));
-  panel.append(nav,notice,list,editor,preview);root.replaceChildren(panel);
+  panel.append(nav,notice,list,editor,preview,report);root.replaceChildren(panel);
   let campaigns=[],selected=null,offset=0,busy=false,serial=0;
   const alive=()=>isCurrent()&&panel.isConnected;
   const tell=(text)=>{if(alive())notice.textContent=text;};
@@ -72,10 +72,34 @@ export async function renderSponsorships(root,request,{isCurrent=()=>true}={}){
       const item=node('article',null,{class:'sponsor-admin-list'});
       item.append(node('strong',row.sponsor),node('span',row.status+' · '+USD.format(row.price_cents/100)),
         node('span',formatDate(row.starts_at)+' — '+formatDate(row.ends_at)),node('span',row.inventory.map(x=>labels[x]||x).join(' · ')),
-        action('View / edit',()=>edit(row)));
+        action('View / edit',()=>edit(row)),action('Campaign report',()=>void showReport(row)));
       list.append(item);
     }
     if(offset!==null)list.append(action('Load more',()=>void refresh(offset)));
+  }
+  async function showReport(row){
+    if(busy||!alive())return;
+    setBusy(true);tell('Loading campaign report…');
+    try{
+      const data=await request(BASE+'/'+row.id+'/report');if(!alive())return;
+      report.replaceChildren(node('h2',row.sponsor+' · Campaign report'),node('p','Eligible = issued placement opportunities; rendered = client-confirmed display; viewable = at least 50% visible for one second (client estimate); clicks = deduplicated link activations; reach = distinct tracked player IDs, not people. CTR = clicks / rendered.'));
+      const table=node('table'),head=node('thead'),hr=node('tr');
+      const columns=['Placement','Platform','Eligible','Rendered','Viewable','Clicks','Reach','CTR'];
+      for(const name of columns)hr.append(node('th',name,{scope:'col'}));
+      head.append(hr);table.append(head);
+      const body=node('tbody');
+      for(const r of [{...data.totals,placement:'All',platform:'All'},...data.breakdown]){
+        const tr=node('tr');for(const v of [labels[r.placement]||r.placement,r.platform,r.eligible,r.rendered,r.viewable,r.clicks,r.reached,r.ctr_rendered==null?'—':r.ctr_rendered.toFixed(2)+'%'])tr.append(node('td',String(v)));body.append(tr);
+      }
+      table.append(body);report.append(table);
+      if(data.shareable)report.append(action('Export sponsor-safe aggregate JSON',()=>{
+        const payload={campaign:row.sponsor,starts_at:row.starts_at,ends_at:row.ends_at,measurement:'Tracked player IDs; not unique people. Client-reported display, estimated viewability and click activations.',...data.shareable};
+        const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}));const a=node('a',null,{href:url,download:'sponsorship-report.json'});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+      }));
+      else report.append(node('p','Sponsor export is unavailable until at least 10 distinct tracked player IDs are measured.'));
+      if(data.shareable?.breakdown_suppressed)report.append(node('p','Small placement/platform groups are withheld from sponsor exports.'));
+      tell('Campaign report loaded.');
+    }catch(error){tell(error.message||'Could not load report.');}finally{if(alive())setBusy(false);}
   }
   async function refresh(page=0){
     if(busy||!alive())return;

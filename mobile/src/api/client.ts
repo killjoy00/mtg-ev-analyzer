@@ -16,6 +16,7 @@ export type RequestOptions = {
   body?: unknown;
   mobileSessionToken?: string | null;
   mobileAccountToken?: string | null;
+  sponsorPlatform?: 'ios' | 'android';
   idempotencyKey?: string | null;
   timeoutMs?: number;
   credentials?: 'omit';
@@ -42,6 +43,7 @@ export async function requestJson<T>(path: string, options: RequestOptions = {})
   if (options.body !== undefined) headers.set('content-type', 'application/json');
   if (options.mobileSessionToken) headers.set('x-pack1-mobile-session', options.mobileSessionToken);
   if (options.mobileAccountToken) headers.set('x-pack1-mobile-account', options.mobileAccountToken);
+  if (options.sponsorPlatform) headers.set('x-pack1-client-platform', options.sponsorPlatform);
   if (options.idempotencyKey) headers.set('x-idempotency-key', options.idempotencyKey);
   try {
     const response = await fetch(`${config.api.origin}${path}`, {
