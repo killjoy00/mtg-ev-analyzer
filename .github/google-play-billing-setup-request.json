@@ -1,4 +1,4 @@
 {
-  "operation": "provision-and-configure-catalog",
-  "reason": "Owner authorized Google Play Elite billing setup. Inspection found the Pub/Sub API disabled, no billing identities or secrets, and no catalog entry; US $7.00 converts to CAD 9.99 (regions 2026/01). Enable the Pub/Sub API; create the dedicated runtime account and key in Secret Manager, the token keyring, the RTDN push identity, the play-billing-rtdn topic with Google Play's publisher grant and the authenticated push subscription; create pro.packone.app.elite.monthly (monthly P1M auto-renewing base plan, US $7.00 and CAD 9.99, no offers) and activate it. Each step reports a sanitized outcome; nothing enables checkout."
+  "operation": "provision-runtime",
+  "reason": "Complete Google Play billing runtime provisioning. The previous run created and activated the Elite catalog entry, enabled Pub/Sub and created the topic, push identity, push subscription and token keyring, but two read-after-create checks returned NOT_FOUND (runtime account readback and the topic publisher grant). Retry with bounded NOT_FOUND settling; existing resources are reused and the key is created only if absent."
 }

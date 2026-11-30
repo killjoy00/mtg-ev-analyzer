@@ -54,6 +54,14 @@ async function call(step,token,url,{method='GET',body,allow=[]}={}) {
   return {status:response.status,body:text?JSON.parse(text):{}};
 }
 const exists=async(step,token,url)=>(await call(step,token,url,{allow:[404]})).status!==404;
+// IAM and Pub/Sub are eventually consistent: a resource created moments ago
+// can still read as 404. Retry only NOT_FOUND, briefly, then fail closed.
+async function settle(fn,attempts=8){
+  for(let i=0;;i++){
+    try{return await fn();}
+    catch(error){if(error.status!==404||i>=attempts-1)throw error;await new Promise(r=>setTimeout(r,3000*(i+1)));}
+  }
+}
 const b64=value=>Buffer.from(value).toString('base64');
 
 async function inspect(cloud,play) {
@@ -96,7 +104,7 @@ async function ensureServiceAccount(cloud,id,displayName) {
   if(!await exists('service account',cloud,`https://iam.googleapis.com/v1/projects/${PROJECT}/serviceAccounts/${email}`))
     await call('service account create',cloud,`https://iam.googleapis.com/v1/projects/${PROJECT}/serviceAccounts`,
       {method:'POST',body:{accountId:id,serviceAccount:{displayName}}});
-  return (await call('service account read',cloud,`https://iam.googleapis.com/v1/projects/${PROJECT}/serviceAccounts/${email}`)).body;
+  return (await settle(()=>call('service account read',cloud,`https://iam.googleapis.com/v1/projects/${PROJECT}/serviceAccounts/${email}`))).body;
 }
 async function ensureSecret(cloud,name,produce) {
   const url=`https://secretmanager.googleapis.com/v1/projects/${PROJECT}/secrets/${name}`;
@@ -111,7 +119,7 @@ async function ensureSecret(cloud,name,produce) {
   return 'created';
 }
 async function addBinding(step,cloud,resource,role,member) {
-  const policy=(await call(step+' read',cloud,resource+':getIamPolicy',{method:'POST',body:{}})).body;
+  const policy=(await settle(()=>call(step+' read',cloud,resource+':getIamPolicy',{method:'POST',body:{}}))).body;
   const bindings=policy.bindings||[];
   let binding=bindings.find(b=>b.role===role&&!b.condition);
   if(binding?.members?.includes(member))return 'existing';
@@ -148,8 +156,8 @@ async function provision(cloud) {
   await step('runtimeAccount',async()=>{await ensureServiceAccount(cloud,RUNTIME_SA_ID,'Pack One Play billing runtime');return 'ready';});
   await step('pushAccount',async()=>{push=await ensureServiceAccount(cloud,PUSH_SA_ID,'Pack One Play RTDN push identity');return 'ready';});
   await step('serviceAccountKey',()=>ensureSecret(cloud,SECRETS.serviceAccount,async()=>{
-    const key=(await call('runtime key',cloud,`https://iam.googleapis.com/v1/projects/${PROJECT}/serviceAccounts/${RUNTIME_SA}/keys`,
-      {method:'POST',body:{privateKeyType:'TYPE_GOOGLE_CREDENTIALS_FILE',keyAlgorithm:'KEY_ALG_RSA_2048'}})).body;
+    const key=(await settle(()=>call('runtime key',cloud,`https://iam.googleapis.com/v1/projects/${PROJECT}/serviceAccounts/${RUNTIME_SA}/keys`,
+      {method:'POST',body:{privateKeyType:'TYPE_GOOGLE_CREDENTIALS_FILE',keyAlgorithm:'KEY_ALG_RSA_2048'}}))).body;
     return Buffer.from(key.privateKeyData,'base64').toString('utf8');
   }),['runtimeAccount']);
   await step('tokenKeys',()=>ensureSecret(cloud,SECRETS.tokenKeys,async()=>JSON.stringify({k1:randomBytes(32).toString('base64url')})));
