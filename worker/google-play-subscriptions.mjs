@@ -55,8 +55,9 @@ function equalBinding(actual, expected) {
 
 // This accepts ONLY a server-fetched SubscriptionPurchaseV2. Never call it on
 // client-supplied purchase JSON or an RTDN body. It makes no DB changes.
-// Missing/mismatched identifiers, unrecognized states and malformed responses
-// throw; callers must preserve existing verified grants on verification failure.
+// Strict grant validator: malformed and unsupported responses throw. The
+// reconciliation-only adapter below can derive a confirmed, deny-only state
+// for a previously verified token without trusting new product metadata.
 // Initial release intentionally supports just one monthly auto-renewing item.
 export function normalizeGooglePlaySubscription(purchase, {
   purchaseToken, expectedAccountBinding, observedAt, now = Date.now(), allowTest = false,
@@ -112,4 +113,49 @@ export function normalizeGooglePlaySubscription(purchase, {
     // persistence layer must prove matching ownership and completed replacement.
     replacementCancellation: Object.hasOwn(purchase.canceledStateContext || {}, 'replacementCancellation'),
   };
+}
+
+/**
+ * Denial-only interpretation of an authenticated provider snapshot for a token
+ * already owned by this account. No untrusted identity or test purchase can
+ * become evidence for revoking a production grant. Unknown/unsupported state
+ * is reversible ineligible, never terminal; only confirmed EXPIRED is terminal.
+ * Strict verification is still required for first claims and every grant.
+ */
+export function googlePlayReconciliationObservation(purchase, options, {known = false} = {}) {
+  if (!known) return normalizeGooglePlaySubscription(purchase, options);
+  const {purchaseToken,expectedAccountBinding,observedAt,now=Date.now()}=options;
+  const tokenFingerprint=googlePlayTokenFingerprint(purchaseToken);
+  if(!record(purchase)||purchase.kind!=='androidpublisher#subscriptionPurchaseV2')throw problem('PLAY_RESPONSE');
+  const actualBinding=purchase.externalAccountIdentifiers?.obfuscatedExternalAccountId;
+  if(!equalBinding(actualBinding,expectedAccountBinding))throw problem('PLAY_ACCOUNT_MISMATCH');
+  // Sandbox responses must never revoke production access, even if malformed.
+  if(Object.hasOwn(purchase,'testPurchase'))throw problem('PLAY_TEST_PURCHASE');
+  const verifiedAt=iso(observedAt);
+  if(!Number.isFinite(now)||Date.parse(verifiedAt)>now)throw problem('PLAY_TIMESTAMP');
+  const rawState=purchase.subscriptionState;
+  if(typeof rawState!=='string'||!rawState.length)throw problem('PLAY_STATE');
+  const state=Object.hasOwn(STATES,rawState)?STATES[rawState]:null;
+  const deny=(status,reason)=>({
+    provider:GOOGLE_PLAY_PROVIDER,environment:'Production',accountBinding:actualBinding,
+    tokenFingerprint,state:status,observedAt:verifiedAt,denyOnly:true,denialReason:reason,
+    eligible:false,needsAcknowledgement:false,
+  });
+  // Google explicitly defines EXPIRED as revocation/expiry. Do not depend on
+  // ancillary product, acknowledgement, expiry, or replacement-link metadata.
+  // This path only revokes this known token; it cannot supersede a predecessor.
+  if(state==='expired')return deny('expired','PLAY_EXPIRED');
+  if(!state)return deny('ineligible','PLAY_STATE');
+  try{return normalizeGooglePlaySubscription(purchase,options);}
+  catch(error){
+    if(error?.code==='PLAY_PRODUCT'){
+      return deny(ACTIVE.has(state)?'ineligible':state,'PLAY_PRODUCT');
+    }
+    // A documented non-entitling state remains non-entitling even when
+    // ancillary fields are unusable. Preserve grant state on unverified errors.
+    if(!ACTIVE.has(state)&&['PLAY_STATE','PLAY_TIMESTAMP','PLAY_LINKED_TOKEN','PLAY_CLOCK_SKEW'].includes(error?.code)){
+      return deny(state,'PLAY_METADATA');
+    }
+    throw error;
+  }
 }

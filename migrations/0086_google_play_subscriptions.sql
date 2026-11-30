@@ -34,7 +34,8 @@ CREATE TABLE IF NOT EXISTS google_play_subscription_entitlements (
   linked_token_fingerprint text CHECK(linked_token_fingerprint ~ '^[0-9a-f]{64}$'),
   superseded_by text CHECK(superseded_by ~ '^[0-9a-f]{64}$'),
   environment text NOT NULL CHECK(environment IN ('Production','Sandbox')),
-  status text NOT NULL CHECK(status IN ('pending','active','paused','grace_period','on_hold','canceled','expired','pending_canceled')),
+  status text NOT NULL CHECK(status IN ('pending','active','paused','grace_period','on_hold','canceled','expired','pending_canceled','ineligible')),
+  review_code text CHECK(review_code IN ('PLAY_EXPIRED','PLAY_STATE','PLAY_PRODUCT','PLAY_METADATA')),
   starts_at timestamptz,
   expires_at timestamptz,
   auto_renew_enabled boolean NOT NULL,
@@ -167,7 +168,7 @@ BEGIN
     p_expected_version+1,observation_id,current_time_at_apply,
     CASE WHEN p_status='expired' THEN current_time_at_apply END,p_observed_at,current_time_at_apply)
   ON CONFLICT(token_fingerprint) DO UPDATE SET encrypted_token=excluded.encrypted_token,
-    status=excluded.status,starts_at=excluded.starts_at,expires_at=excluded.expires_at,
+    status=excluded.status,review_code=NULL,starts_at=excluded.starts_at,expires_at=excluded.expires_at,
     auto_renew_enabled=excluded.auto_renew_enabled,
     acknowledged=google_play_subscription_entitlements.acknowledged OR excluded.acknowledged,
     apply_version=excluded.apply_version,last_observation_id=excluded.last_observation_id,
@@ -194,6 +195,63 @@ BEGIN
       WHERE auth_user_id=p_auth_user_id AND provider='google-play'
         AND provider_reference=p_token_fingerprint AND revoked_at IS NULL;
   END IF;
+  RETURN QUERY SELECT true,'applied'::text;
+END
+$pack1$;
+
+-- Deny-only path for a previously verified token when a provider-confirmed
+-- non-entitling/unsupported response cannot be safely used for a normal apply.
+-- Never create an entitlement row, grant access, replace a token, or mutate
+-- ownership, acknowledgement, encryption or other-provider grants.
+CREATE OR REPLACE FUNCTION pack1_deny_google_play_subscription_state(
+  p_auth_user_id uuid,p_account_binding text,p_token_fingerprint text,
+  p_status text,p_review_code text,p_expected_version bigint,
+  p_observed_at timestamptz,p_confirmed boolean)
+RETURNS TABLE(applied boolean,outcome text)
+LANGUAGE plpgsql VOLATILE AS $pack1$
+DECLARE
+  existing google_play_subscription_entitlements%ROWTYPE;
+  applied_at timestamptz;
+BEGIN
+  IF p_auth_user_id IS NULL OR p_account_binding IS NULL OR p_account_binding !~ '^pa01[0-9a-f]{32}$'
+    OR p_token_fingerprint IS NULL OR p_token_fingerprint !~ '^[0-9a-f]{64}$'
+    OR p_expected_version IS NULL OR p_expected_version<=0 OR p_observed_at IS NULL
+    OR p_status IS NULL OR p_status NOT IN ('pending','paused','on_hold','expired','pending_canceled','ineligible')
+    OR p_review_code IS NULL OR p_review_code NOT IN ('PLAY_EXPIRED','PLAY_STATE','PLAY_PRODUCT','PLAY_METADATA')
+    OR ((p_review_code='PLAY_EXPIRED') IS DISTINCT FROM (p_status='expired'))
+    OR (p_review_code='PLAY_STATE' AND p_status<>'ineligible')
+    OR (p_status='ineligible' AND p_review_code NOT IN ('PLAY_STATE','PLAY_PRODUCT')) THEN
+    RETURN QUERY SELECT false,'invalid'::text; RETURN;
+  END IF;
+  IF p_confirmed IS DISTINCT FROM true THEN
+    RETURN QUERY SELECT false,'confirmation_required'::text; RETURN;
+  END IF;
+  IF NOT pack1_identity_attachment_allowed(p_auth_user_id)
+    OR NOT EXISTS(SELECT 1 FROM account_links WHERE auth_user_id=p_auth_user_id)
+    OR NOT EXISTS(SELECT 1 FROM neon_auth."user" WHERE id=p_auth_user_id) THEN
+    RETURN QUERY SELECT false,'account_unavailable'::text; RETURN;
+  END IF;
+  IF NOT EXISTS(SELECT 1 FROM google_play_account_refs WHERE ref=p_account_binding AND auth_user_id=p_auth_user_id) THEN
+    RETURN QUERY SELECT false,'account_mismatch'::text; RETURN;
+  END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('packone:google-play:'||p_token_fingerprint,0));
+  SELECT * INTO existing FROM google_play_subscription_entitlements WHERE token_fingerprint=p_token_fingerprint FOR UPDATE;
+  IF NOT FOUND THEN RETURN QUERY SELECT false,'conflict'::text; RETURN; END IF;
+  IF existing.auth_user_id<>p_auth_user_id OR existing.account_binding<>p_account_binding OR existing.environment<>'Production' THEN
+    RETURN QUERY SELECT false,'account_mismatch'::text; RETURN;
+  END IF;
+  IF existing.superseded_by IS NOT NULL THEN RETURN QUERY SELECT false,'superseded'::text; RETURN; END IF;
+  IF existing.apply_version<>p_expected_version THEN RETURN QUERY SELECT false,'conflict'::text; RETURN; END IF;
+  IF existing.terminal_at IS NOT NULL AND p_status<>'expired' THEN RETURN QUERY SELECT false,'terminal'::text; RETURN; END IF;
+  applied_at=clock_timestamp();
+  UPDATE google_play_subscription_entitlements SET status=p_status,review_code=p_review_code,
+    apply_version=apply_version+1,last_observation_id=nextval('pack1_google_play_observation_seq'),
+    terminal_at=CASE WHEN p_status='expired' THEN COALESCE(terminal_at,applied_at) ELSE terminal_at END,
+    confirmed_at=applied_at,observed_at=p_observed_at,updated_at=applied_at
+    WHERE token_fingerprint=p_token_fingerprint;
+  UPDATE entitlement_grants SET revoked_at=COALESCE(revoked_at,applied_at)
+    WHERE auth_user_id=p_auth_user_id AND provider='google-play'
+      AND provider_reference=p_token_fingerprint AND revoked_at IS NULL;
   RETURN QUERY SELECT true,'applied'::text;
 END
 $pack1$;

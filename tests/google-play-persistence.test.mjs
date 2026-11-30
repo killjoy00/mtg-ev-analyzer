@@ -136,3 +136,21 @@ test('account reference issuance delegates to SQL and never uses a caller-select
   assert.equal(result,binding);
   await assert.rejects(issueGooglePlayAccountRef(async()=>({rows:[{ref:null}]}),authUserId),{code:'PLAY_ACCOUNT_UNAVAILABLE'});
 });
+
+test('known refunded token reaches confirmed deny-only SQL despite an unsupported offer',async()=>{
+  const p=fixture();p.subscriptionState='SUBSCRIPTION_STATE_EXPIRED';
+  p.lineItems[0].offerDetails.offerId='unsupported';
+  let reads=0,applies=0;
+  const query=async(sql,params)=>{
+    if(sql.includes('SELECT ref FROM'))return {rows:[{ref:binding}]};
+    if(sql.includes('SELECT apply_version'))return {rows:[{version:'7',status:'active',starts_at:p.startTime,expires_at:p.lineItems[0].expiryTime}]};
+    assert.match(sql,/pack1_deny_google_play_subscription_state/);
+    assert.deepEqual(params.slice(0,6),[authUserId,binding,fingerprint,'expired','PLAY_EXPIRED','7']);
+    assert.equal(params[7],true);
+    applies++;
+    return {rows:[{applied:true,outcome:'applied'}]};
+  };
+  const client={getSubscription:async()=>{reads++;return {purchase:p,observedAt:new Date().toISOString()};}};
+  assert.deepEqual(await observeAndApplyGooglePlaySubscription({...args,query,client}),{applied:true,outcome:'applied',denialReason:'PLAY_EXPIRED'});
+  assert.equal(reads,2);assert.equal(applies,1);
+});

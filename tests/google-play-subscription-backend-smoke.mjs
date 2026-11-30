@@ -104,6 +104,35 @@ try {
   assert.equal(await active(account,'google-play'),0);
   for(const provider of ['apple-app-store','manual','patreon'])assert.equal(await active(account,provider),1);
 
+  // Reproduce the reviewed failure with an authentic expired response whose
+  // offer metadata is outside the strict grant allowlist. Only this token loses
+  // access. Unknown states are reversible and never terminal.
+  const refundToken=randomUUID();
+  assert.equal(await apply(account,refundToken),'applied');
+  const refundPurchase={
+    kind:'androidpublisher#subscriptionPurchaseV2',startTime:started,
+    subscriptionState:'SUBSCRIPTION_STATE_EXPIRED',
+    externalAccountIdentifiers:{obfuscatedExternalAccountId:bind(account)},
+    lineItems:[{productId:GOOGLE_PLAY_ELITE_PRODUCT_ID,offerDetails:{basePlanId:GOOGLE_PLAY_ELITE_BASE_PLAN_ID,offerId:'unsupported'},
+      expiryTime:past,autoRenewingPlan:{autoRenewEnabled:false}}],
+  };
+  const verifyPurchase=async(token,purchase)=>observeAndApplyGooglePlaySubscription({
+    query,authUserId:account,purchaseToken:token,tokenEncryption,
+    client:{getSubscription:async()=>({purchase,observedAt:new Date().toISOString()})},
+  });
+  assert.deepEqual(await verifyPurchase(refundToken,refundPurchase),{applied:true,outcome:'applied',denialReason:'PLAY_EXPIRED'});
+  assert.equal(await active(account,'google-play',refundToken),0);
+  assert.equal(await apply(account,refundToken),'terminal');
+  const unsupportedToken=randomUUID();
+  assert.equal(await apply(account,unsupportedToken),'applied');
+  const unsupported={...refundPurchase,subscriptionState:'SUBSCRIPTION_STATE_FUTURE_STATE'};
+  assert.deepEqual(await verifyPurchase(unsupportedToken,unsupported),{applied:true,outcome:'applied',denialReason:'PLAY_STATE'});
+  assert.equal(await active(account,'google-play',unsupportedToken),0);
+  assert.equal(await apply(account,unsupportedToken),'applied');
+  assert.equal(await active(account,'google-play',unsupportedToken),2);
+  assert.equal(await apply(account,unsupportedToken,{state:'expired',expiry:past}),'applied');
+  for(const provider of ['apple-app-store','manual','patreon'])assert.equal(await active(account,provider),1);
+
   const sameAccountToken=randomUUID();
   const same=await Promise.all([apply(account,sameAccountToken,{rev:'0'}),apply(account,sameAccountToken,{rev:'0'})]);
   assert.deepEqual(same.sort(),['applied','conflict']);

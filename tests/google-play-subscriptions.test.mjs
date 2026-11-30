@@ -6,7 +6,7 @@ import {
   googlePlaySubscriptionAction, nativeGooglePlaySubscriptionAction, validGooglePlayPurchaseToken,
 } from '../worker/google-play-subscription-policy.mjs';
 import {
-  newGooglePlayAccountRef, validGooglePlayAccountRef, googlePlayTokenFingerprint, normalizeGooglePlaySubscription,
+  newGooglePlayAccountRef, validGooglePlayAccountRef, googlePlayTokenFingerprint, normalizeGooglePlaySubscription, googlePlayReconciliationObservation,
 } from '../worker/google-play-subscriptions.mjs';
 
 const binding = 'pa01'+'a'.repeat(32);
@@ -181,4 +181,42 @@ test('upstream credentials, URLs and response bodies never appear in errors', as
   });
   await assert.rejects(invalid.getSubscription(token),{code:'PLAY_RESPONSE'});
   assert.throws(()=>createGooglePlaySubscriptionClient(),{code:'PLAY_AUTH_UNCONFIGURED'});
+});
+
+test('authenticated expired purchase denies a known token even with unsupported or absent ancillary fields',()=>{
+  for(const mutate of [p=>{p.lineItems[0].offerDetails.offerId='unsupported';},p=>delete p.lineItems,
+    p=>{delete p.acknowledgementState;p.linkedPurchaseToken=token;p.startTime='bad-date';}]){
+    const p=fixture('EXPIRED');mutate(p);
+    const result=googlePlayReconciliationObservation(p,options,{known:true});
+    assert.equal(result.state,'expired');
+    assert.equal(result.denyOnly,true);
+    assert.equal(result.eligible,false);
+    assert.equal(result.needsAcknowledgement,false);
+    assert.equal(result.denialReason,'PLAY_EXPIRED');
+  }
+});
+
+test('unsupported authenticated product or explicit unknown state is reversible denial only for a known token',()=>{
+  const p=fixture();p.lineItems[0].offerDetails.offerId='unsupported';
+  for(const [purchase,reason] of [[p,'PLAY_PRODUCT'],[fixture('NEW_PROVIDER_STATE'),'PLAY_STATE']]){
+    assert.throws(()=>googlePlayReconciliationObservation(purchase,options),{code:reason});
+    const result=googlePlayReconciliationObservation(purchase,options,{known:true});
+    assert.equal(result.state,'ineligible');
+    assert.equal(result.denialReason,reason);
+    assert.equal(result.denyOnly,true);
+    assert.equal(result.needsAcknowledgement,false);
+  }
+});
+
+test('denial path never trusts wrong account, test environment, or unauthenticated/malformed envelope',()=>{
+  for(const [mutate,code] of [
+    [p=>delete p.externalAccountIdentifiers,'PLAY_ACCOUNT_MISMATCH'],
+    [p=>{p.externalAccountIdentifiers.obfuscatedExternalAccountId=otherBinding;},'PLAY_ACCOUNT_MISMATCH'],
+    [p=>{p.testPurchase={};},'PLAY_TEST_PURCHASE'],
+    [p=>delete p.kind,'PLAY_RESPONSE'],
+    [p=>delete p.subscriptionState,'PLAY_STATE'],
+  ]){
+    const p=fixture('EXPIRED');mutate(p);
+    assert.throws(()=>googlePlayReconciliationObservation(p,options,{known:true}),{code});
+  }
 });

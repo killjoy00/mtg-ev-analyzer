@@ -9,9 +9,9 @@ Account deletion adds cleanup of Google billing records after the schema migrati
 
 ## Independent review gate
 
-The review of 63dafed identified blocking reference-format, observation-ordering, lifecycle, and deletion issues. PR #1895 is draft and must not merge until migration 0086 is re-reviewed and exact-head checks pass. No live ingress exists.
+The review of 63dafed identified blocking reference-format, observation-ordering, lifecycle, and deletion issues. PR #1895 is under an explicit merge hold and must not merge until migration 0086 is re-reviewed and exact-head checks pass. No live ingress exists.
 
-The first remediation replaces the HMAC reference with a stable random 36-character reference stored before checkout, validates its ownership in SQL, and permits bounded five-minute provider clock skew (larger offsets are retryable). The format still needs a real Play license-test round trip. No account reference is a bearer credential. The second remediation replaces request-start ordering with per-token compare-and-set, confirmation reads for access changes, bounded fresh retries, and terminal expired/superseded tokens. Google provides no documented monotonic event version or consistency guarantee: two matching reads reduce uncertainty but cannot prove freshness. Durable retry persistence and processing, out-of-app recovery, retired-reference tombstones, refund reconciliation and unexpected authenticated product/state handling remain release blockers.
+The first remediation replaces the HMAC reference with a stable random 36-character reference stored before checkout, validates its ownership in SQL, and permits bounded five-minute provider clock skew (larger offsets are retryable). The format still needs a real Play license-test round trip. No account reference is a bearer credential. The second remediation replaces request-start ordering with per-token compare-and-set, confirmation reads for access changes, bounded fresh retries, and terminal expired/superseded tokens. Google provides no documented monotonic event version or consistency guarantee: two matching reads reduce uncertainty but cannot prove freshness. The third remediation separates strict grant validation from a confirmed denial-only path for known, account-bound production tokens. An authentic EXPIRED response can revoke the token even when ancillary fields are unsupported; explicit unknown state or unsupported product enters a reversible ineligible state with a sanitized review code. The denial path never creates a new grant or supersedes a predecessor. Durable retry persistence and processing, out-of-app recovery, retired-reference tombstones, refund discovery/reconciliation and monitoring of review codes remain release blockers.
 
 Compatibility targets include iOS 1.6 (owner-confirmed live); verify the released source and Android availability separately. Freeze the semantics of existing membership fields and use additive Google-specific fields.
 
@@ -26,8 +26,7 @@ Compatibility targets include iOS 1.6 (owner-confirmed live); verify the release
   Never use email or a client-selected reference. Preserve the issued reference across token-encryption key rotation.
 - The pure validator returns a minimal normalized observation and token fingerprints.
   Active, grace-period and canceled-with-time-remaining purchases are eligible.
-  Pending, paused, held, expired and canceled-pending purchases are not. Invalid
-  or unknown responses are verification failures, not proof of revocation.
+  Pending, paused, held, expired and canceled-pending purchases are not. New or restored grants require strict validation. For an already-owned production token only, two agreeing authenticated responses may deny access independently of ancillary product details. Missing/wrong identity and untrusted or test responses are not proof of revocation.
 - Test purchases are rejected by default. A later explicit test-account allowlist
   must isolate sandbox grants and exclude all test purchases from revenue metrics.
 - Acknowledge completed purchases only after durable entitlement application.

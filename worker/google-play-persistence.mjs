@@ -1,5 +1,5 @@
 import {createCipheriv,createDecipheriv,randomBytes} from 'node:crypto';
-import {newGooglePlayAccountRef,validGooglePlayAccountRef,googlePlayTokenFingerprint,normalizeGooglePlaySubscription} from './google-play-subscriptions.mjs';
+import {newGooglePlayAccountRef,validGooglePlayAccountRef,googlePlayTokenFingerprint,googlePlayReconciliationObservation} from './google-play-subscriptions.mjs';
 
 const HEX=/^[a-f0-9]{64}$/;
 const KEY_ID=/^[A-Za-z0-9_-]{1,32}$/;
@@ -69,12 +69,13 @@ function canonicalTime(value) {
   return new Date(ms).toISOString();
 }
 function accessChanged(previous,state) {
-  return !previous||previous.status!==state.state
+  return state.denyOnly===true||!previous||previous.status!==state.state
     ||canonicalTime(previous.starts_at)!==state.startAt
     ||canonicalTime(previous.expires_at)!==state.expiresAt;
 }
 function sameAccessObservation(a,b) {
-  return a.state===b.state&&a.startAt===b.startAt&&a.expiresAt===b.expiresAt
+  return Boolean(a.denyOnly)===Boolean(b.denyOnly)&&a.denialReason===b.denialReason
+    &&a.state===b.state&&a.startAt===b.startAt&&a.expiresAt===b.expiresAt
     &&a.accountBinding===b.accountBinding&&a.linkedTokenFingerprint===b.linkedTokenFingerprint
     &&a.environment===b.environment&&a.productId===b.productId&&a.basePlanId===b.basePlanId;
 }
@@ -97,9 +98,9 @@ export async function observeAndApplyGooglePlaySubscription({
   if(!validGooglePlayAccountRef(expectedAccountBinding))throw failure('PLAY_ACCOUNT_UNAVAILABLE');
   const encryptedToken=encryptGooglePlayToken(purchaseToken,tokenEncryption);
   const fingerprint=googlePlayTokenFingerprint(purchaseToken);
-  const read=async()=>{
+  const read=async known=>{
     const {purchase,observedAt}=await client.getSubscription(purchaseToken);
-    return normalizeGooglePlaySubscription(purchase,{purchaseToken,expectedAccountBinding,observedAt});
+    return googlePlayReconciliationObservation(purchase,{purchaseToken,expectedAccountBinding,observedAt},{known});
   };
   for(let attempt=0;attempt<3;attempt++){
     let previous;
@@ -110,16 +111,22 @@ export async function observeAndApplyGooglePlaySubscription({
     } catch {throw failure('PLAY_DB_OBSERVATION');}
     const version=previous?.version??'0';
     if(typeof version!=='string'||!(/^(0|[1-9][0-9]{0,18})$/).test(version))throw failure('PLAY_DB_OBSERVATION');
-    let state=await read();
+    let state=await read(Boolean(previous));
     const confirmed=accessChanged(previous,state);
     if(confirmed){
-      const again=await read();
+      const again=await read(Boolean(previous));
       if(!sameAccessObservation(state,again))continue;
       state=again;
     }
     let row;
     try {
-      row=(await query(`SELECT * FROM pack1_apply_google_play_subscription_state(
+      if(state.denyOnly){
+        row=(await query(`SELECT * FROM pack1_deny_google_play_subscription_state(
+          $1::uuid,$2,$3,$4,$5,$6::bigint,$7::timestamptz,$8::boolean)`,[
+          authUserId.toLowerCase(),state.accountBinding,state.tokenFingerprint,state.state,
+          state.denialReason,version,state.observedAt,confirmed,
+        ])).rows[0];
+      } else row=(await query(`SELECT * FROM pack1_apply_google_play_subscription_state(
         $1::uuid,$2,$3,$4,$5,$6,$7,$8::timestamptz,$9::timestamptz,$10::boolean,$11::boolean,$12::bigint,$13::timestamptz,$14::boolean)`,[
         authUserId.toLowerCase(),state.accountBinding,state.tokenFingerprint,encryptedToken,state.linkedTokenFingerprint,
         state.environment,state.state,state.startAt,state.expiresAt,state.autoRenewEnabled,state.acknowledged,version,state.observedAt,confirmed,
@@ -129,7 +136,8 @@ export async function observeAndApplyGooglePlaySubscription({
       ||((row.applied==='t'||row.applied===true)!==(row.outcome==='applied')))throw failure('PLAY_DB_RESPONSE');
     if(row.outcome==='conflict'||row.outcome==='confirmation_required')continue;
     // No tokens or provider payloads leave the persistence boundary.
-    return {applied:row.outcome==='applied',outcome:row.outcome};
+    return {applied:row.outcome==='applied',outcome:row.outcome,
+      ...(state.denyOnly&&row.outcome==='applied'?{denialReason:state.denialReason}:{})};
   }
   // TODO before enabling ingress: persist the unresolved verification in a
   // deletion-aware durable reconciliation queue and surface a retryable status.
