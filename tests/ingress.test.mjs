@@ -513,9 +513,22 @@ test('preview-only wrapper preserves original built bundle bytes and binds both 
     assert.deepEqual(fs.readFileSync(path.join(destination,'app.mjs')),fs.readFileSync(path.join(source,'index.mjs')));
     const entry=fs.readFileSync(path.join(destination,'index.mjs'),'utf8');
     assert.ok(entry.includes(JSON.stringify(host)));assert.ok(entry.includes("import('./app.mjs')"));
-    for(const [file,step] of [['.github/workflows/edge-preview.yml','Deploy protected origins and private gateway'],['.github/workflows/launch-distributed-preview.yml','Deploy isolated Functions and private gateway']]){
+    for(const [file,step] of [['.github/workflows/edge-preview.yml','Deploy protected origins and private gateway'],['.github/workflows/launch-distributed-preview.yml','Deploy isolated Functions and private gateway'],['.github/workflows/launch-load.yml','Deploy isolated Functions and private gateway']]){
       const block=fs.readFileSync(file,'utf8').split('- name: '+step)[1]?.split('run: node scripts/edge-control.mjs deploy')[0];
       assert.ok(block?.includes('DATABASE_URL: ${{ steps.neon.outputs.db_url }}'));
     }
   }finally{fs.rmSync(temp,{recursive:true,force:true});}
+});
+
+
+test('both isolated capacity workflows retain the disposable-only atomic Lab replay',()=>{
+  for(const file of ['.github/workflows/launch-load.yml','.github/workflows/launch-distributed-preview.yml']){
+    const block=fs.readFileSync(file,'utf8').split('- name: Prepare isolated schema and exact revision')[1]?.split('- name: Prepare accounts, entitlements, score history and query plans')[0];
+    assert.ok(block?.includes('Fresh isolated branch required'));
+    assert.ok(block.includes('if [[ "$migration" == migrations/0085_pack_one_lab.sql ]]; then'));
+    assert.ok(block.includes('--single-transaction'));
+    assert.ok(block.includes('-f scripts/ci-lab-replay-prelude.sql -f "$migration"'));
+    assert.ok(block.indexOf('Fresh isolated branch required')<block.indexOf('--single-transaction'));
+    assert.ok(block.indexOf('-f scripts/ci-lab-replay-prelude.sql')<block.indexOf('node scripts/verify-neon-schema.mjs'));
+  }
 });
