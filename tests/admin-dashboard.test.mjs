@@ -16,6 +16,8 @@ async function queryFixture(sql,params){
   if(sql.includes('FROM cohorts GROUP BY GROUPING SETS'))return {rows:[{kind:'first_start',platform:'all',cohort_people:4,conversion_mature:3,conversion_completed:2}]};
   if(sql.includes('FROM stages s'))return {rows:[{stages:'[]',followups:'[]'}]};
   if(sql.includes('FROM opportunities GROUP BY GROUPING SETS'))return {rows:[{stage:'completion',environment:'all',platform:'all',opportunities:10,identities:6,membership_eligible:4,eligible_identities:3,ad_free:1,blocked:1,unknown:4}]};
+  if(sql.includes('FROM counts ORDER BY period'))return {rows:[{period:'week',period_start:'2026-10-19',environment:'all',platform:'all',starts:10,completions:6,active_player_ids:7,completing_player_ids:5,returning_daily_identities:3}]};
+  if(sql.includes('first_start_stamp'))return {rows:[{first_start_stamp:'2026-10-20',first_completion_stamp:'2026-10-20',first_resume_stamp:null}]};
   if(sql.includes('FROM transitions t'))return {rows:[{transitions:'[]',adoption:'[]'}]};
   throw Error('Unexpected dashboard SQL');
 }
@@ -24,7 +26,7 @@ test('dashboard routes remain admin protected',async()=>{
   await assert.rejects(handleAdmin(request('/v1/admin/overview/trends'),async()=>({rows:[]}),async()=>({})),x=>x.status===401);
 });
 test('dashboard routes return bounded read-only reports',async()=>{
-  for(const [path,key] of [['/v1/admin/overview/sponsor-inventory','rows'],['/v1/admin/overview/membership-platforms','stages'],['/v1/admin/overview/platform-cohorts','rows'],['/v1/admin/overview/platforms','rows'],['/v1/admin/overview/trends','weekly'],['/v1/admin/overview/health','dailies'],['/v1/admin/insights/quality-watch','rows'],['/v1/admin/campaign-performance','rows']]){
+  for(const [path,key] of [['/v1/admin/overview/platform-trends','rows'],['/v1/admin/overview/sponsor-inventory','rows'],['/v1/admin/overview/membership-platforms','stages'],['/v1/admin/overview/platform-cohorts','rows'],['/v1/admin/overview/platforms','rows'],['/v1/admin/overview/trends','weekly'],['/v1/admin/overview/health','dailies'],['/v1/admin/insights/quality-watch','rows'],['/v1/admin/campaign-performance','rows']]){
     const result=await handleAdmin(request(path),queryFixture,async()=>({}));
     assert.ok(Array.isArray(result[key]),path);
   }
@@ -150,4 +152,13 @@ test('sponsor inventory remains internal and only shares a covered large fixed-w
   const data=await handleAdmin(request(path+'?from=2026-10-01&to=2026-10-30'),queryFixture,async()=>({}));
   assert.equal(data.internal_only,true);assert.equal(data.planning.available,false);
   assert.match(data.definitions.impressions,/Not measured/);
+});
+
+test('platform trends are admin protected, period-deduplicated and date bounded',async()=>{
+  const path='/v1/admin/overview/platform-trends';
+  const result=await handleAdmin(request(path+'?from=2026-10-01&to=2026-10-14'),queryFixture,async()=>({}));
+  assert.equal(result.rows[0].active_player_ids,7);assert.equal(result.coverage.first_start_stamp,'2026-10-20');
+  await assert.rejects(handleAdmin(request(path),async()=>({rows:[]}),async()=>({})),e=>e.status===401);
+  await assert.rejects(handleAdmin(request(path+'?scope=invalid'),queryFixture,async()=>({})),e=>e.status===400);
+  await assert.rejects(handleAdmin(request(path+'?from=2024-01-01&to=2026-10-01'),queryFixture,async()=>({})),e=>e.status===400);
 });

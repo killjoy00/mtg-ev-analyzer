@@ -22,6 +22,7 @@ const displaySource=row=>String(row.source||'Direct')+(row.campaign&&row.campaig
 const cohortPlatforms=Object.freeze({all:'All platforms',web:'Web',ios:'iOS',android:'Android',native_unknown:'Native, OS unknown',unknown:'Unknown',mixed:'Mixed or uncertain'});
 const cohortCell=(row,n,d)=>{
   const denominator=Number(row[d]),numerator=Number(row[n]);
+  if(row[d]==null||row[n]==null)return 'Unavailable';
   if(!Number.isFinite(denominator)||!Number.isFinite(numerator)||denominator<0||numerator<0||numerator>denominator)throw Error('Invalid cohort counts');
   return denominator?esc(pct(numerator,denominator))+' · '+fmt(numerator)+' of '+fmt(denominator)+(denominator<20?' · Small sample':''):'Not enough data';
 };
@@ -34,7 +35,7 @@ export function platformCohortsMarkup(data) {
     }).join('')+'</tbody></table></div>';
   return '<h3>First Daily starts</h3>'+table('first_start','First-time starters',[['Completed within 7 game days','conversion_completed','conversion_mature']])+
     '<h3>First Daily completions and returns</h3>'+table('first_completion','First-time finishers',[
-      ['Next-day return','next_day_returned','next_day_mature'],['7-day return','seven_day_returned','seven_day_mature'],['3 days in first week','three_in_seven_reached','three_in_seven_mature']])+
+      ['Next-day return','next_day_returned','next_day_mature'],['Within 7 days','seven_day_returned','seven_day_mature'],['On day 7','exact7_returned','seven_day_mature'],['On day 14','exact14_returned','fourteen_day_mature'],['On day 30','exact30_returned','thirty_day_mature'],['Within 14 days','fourteen_day_returned','fourteen_day_mature'],['Within 30 days','thirty_day_returned','thirty_day_mature'],['3 days in first week','three_in_seven_reached','three_in_seven_mature'],['7 days in first 30','seven_in_30_reached','activity30_mature'],['15 days in first 30','fifteen_in_30_reached','activity30_mature']])+
     '<p class="subpage-help">These are first recorded Daily starts and first completed Dailies, not installs, visits or sign-ups. Returns may occur on any platform. Only fully elapsed Pacific game-day follow-up windows count in rates. Multiple platform categories on the first day are mixed or uncertain, including unknown plus known. Unknown is never reassigned. Linked accounts count once; unlinked guests count by existing player ID.</p>';
 }
 export async function renderPlayers(root,request){

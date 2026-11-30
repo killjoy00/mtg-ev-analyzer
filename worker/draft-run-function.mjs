@@ -349,10 +349,10 @@ async function start(request) {
     const inserted=await timing.step('session_insert',()=>query(`WITH identity_allowed AS MATERIALIZED (
       SELECT 1 WHERE $25::uuid IS NULL OR pack1_identity_attachment_allowed($25::uuid)
     )
-      INSERT INTO draft_run_sessions(player_id,day,seed,corpus_version,scoring_version,puzzle_ids,seen_sources,challenge_id,environment,rerolls,difficulty_version,difficulty_anchors,selection_version,measurement_qa,daily_featured_sets,daily_account_id,leaderboard_eligible,custom_set_ids,serving_policy_version,start_idempotency_hash,start_request_hash,creator_challenge_id,creator_participant_auth_user_id,start_platform,start_native_transport,start_sponsor_eligibility)
+      INSERT INTO draft_run_sessions(player_id,day,seed,corpus_version,scoring_version,puzzle_ids,seen_sources,challenge_id,environment,rerolls,difficulty_version,difficulty_anchors,selection_version,measurement_qa,daily_featured_sets,daily_account_id,leaderboard_eligible,custom_set_ids,serving_policy_version,start_idempotency_hash,start_request_hash,creator_challenge_id,creator_participant_auth_user_id,start_platform,start_native_transport,start_sponsor_eligibility,start_attribution_recorded_at)
       SELECT $1::uuid,$2::date,$3,$4,$5,$6::jsonb,$7::jsonb,$8,$9,$10::jsonb,$11,$12::jsonb,$13,
         $14::boolean OR COALESCE((SELECT display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)' FROM players WHERE id=$1::uuid),false),$15::jsonb,$16::uuid,$17::boolean,$18::jsonb,$19,$20,$21,$23::uuid,$24::uuid,$26,$27::boolean,
-        CASE WHEN $2::date IS NOT NULL THEN pack1_sponsor_membership_state($1::uuid,$28,$29::text[],$30::boolean) ELSE 'unknown' END
+        CASE WHEN $2::date IS NOT NULL THEN pack1_sponsor_membership_state($1::uuid,$28,$29::text[],$30::boolean) ELSE 'unknown' END,now()
       FROM identity_allowed
       WHERE $22::bigint IS NULL OR EXISTS (
         SELECT 1 FROM draft_run_serving_revision WHERE singleton AND revision=$22::bigint FOR SHARE

@@ -3,6 +3,7 @@
 -- deliberately NULL for historical completions and is independent of repair time.
 ALTER TABLE draft_run_sessions
   ADD COLUMN IF NOT EXISTS start_platform text NOT NULL DEFAULT 'unknown' CHECK (start_platform IN ('web','ios','android','unknown')),
+  ADD COLUMN IF NOT EXISTS start_attribution_recorded_at timestamptz,
   ADD COLUMN IF NOT EXISTS start_native_transport boolean NOT NULL DEFAULT false,
   ADD COLUMN IF NOT EXISTS completion_platform text NOT NULL DEFAULT 'unknown' CHECK (completion_platform IN ('web','ios','android','unknown')),
   ADD COLUMN IF NOT EXISTS completion_native_transport boolean NOT NULL DEFAULT false,
@@ -38,8 +39,9 @@ ALTER TABLE draft_run_sessions
 -- rule. Inputs use the current reviewed Patreon policy from the worker.
 -- Unknown new entitlement providers fail closed until explicitly reviewed.
 CREATE OR REPLACE FUNCTION pack1_sponsor_membership_state(p_player uuid,p_campaign text,p_tiers text[],p_policy_valid boolean)
-RETURNS text LANGUAGE sql STABLE AS $$
-  WITH identity AS (
+RETURNS text LANGUAGE plpgsql STABLE AS $
+BEGIN
+  RETURN (WITH identity AS (
     SELECT a.auth_user_id FROM players p LEFT JOIN account_links a ON a.player_id=p.id WHERE p.id=p_player
   ), grants AS (
     SELECT count(DISTINCT eg.capability) FILTER(WHERE eg.capability IN ('custom_corpus','unlimited_cube_practice')) n_elite,
@@ -65,5 +67,10 @@ RETURNS text LANGUAGE sql STABLE AS $$
       OR m.last_synced_at<=now()-interval '3 hours' OR m.sync_requested_at IS NOT NULL) THEN 'blocked'
     WHEN EXISTS(SELECT 1 FROM provider_accounts pa JOIN identity i USING(auth_user_id) WHERE pa.provider<>'patreon') THEN 'blocked'
     ELSE 'eligible'
-  END
-$$;
+  END);
+EXCEPTION WHEN OTHERS THEN
+  -- Optional measurement must not break gameplay if the membership probe
+  -- encounters an unexpected state. Unknown is never sellable inventory.
+  RETURN 'unknown';
+END;
+$;

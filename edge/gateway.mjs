@@ -45,7 +45,7 @@ export function adminPath(path,method) {
   if(method==='GET'&&/^\/v1\/admin\/measurements(?:\/(?:habits|reviews))?$/.test(path))return true;
   // These read-only dashboard endpoints are protected by the same
   // backend account/Admin membership checks as the other draft Admin routes.
-  if(method==='GET'&&/^\/v1\/admin\/(?:overview\/(?:trends|health|platforms|platform-cohorts|membership-platforms|sponsor-inventory)|insights\/quality-watch|campaign-performance)$/.test(path))return true;
+  if(method==='GET'&&/^\/v1\/admin\/(?:overview\/(?:trends|health|platforms|platform-cohorts|membership-platforms|sponsor-inventory|platform-trends)|insights\/quality-watch|campaign-performance)$/.test(path))return true;
   if(method==='GET'&&path==='/v1/admin/youtube')return true;
   if(method==='GET'&&/^\/v1\/admin\/player-reports(?:\/summary)?$/.test(path))return true;
   if(method==='POST'&&path==='/v1/admin/player-reports/serving/warmup')return true;

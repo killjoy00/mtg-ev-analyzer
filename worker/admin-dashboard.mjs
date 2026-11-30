@@ -256,6 +256,9 @@ const PLATFORM_SCOPE_CTE=`WITH bounds AS (
       AND jsonb_array_length(s.custom_set_ids)>0 THEN 'custom' ELSE s.environment END report_format,
     coalesce(a.auth_user_id::text,'guest:'||s.player_id::text) person_id,
     jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) complete,
+    s.start_attribution_recorded_at,s.completion_accepted_at,
+    coalesce(s.day,(s.created_at AT TIME ZONE 'America/Los_Angeles')::date) start_day,
+    coalesce(s.day,(coalesce(s.completion_accepted_at,s.result_persisted_at) AT TIME ZONE 'America/Los_Angeles')::date) finish_day,
     CASE WHEN s.start_platform='unknown' AND s.start_native_transport THEN 'native_unknown' ELSE s.start_platform END start_platform,
     CASE WHEN s.completion_platform='unknown' AND s.completion_native_transport THEN 'native_unknown' ELSE s.completion_platform END completion_platform,
     CASE WHEN s.day IS NOT NULL THEN true ELSE s.created_at>=b.lo AND s.created_at<b.hi END started_in_window,
@@ -281,19 +284,21 @@ const PLATFORM_SCOPE_CTE=`WITH bounds AS (
   SELECT * FROM candidate_runs WHERE $3='all' OR run_scope=$3
 )`;
 export const ADMIN_PLATFORM_SQL=PLATFORM_SCOPE_CTE+`, platform_events AS (
-  SELECT id session_id,report_format environment,player_id,person_id,start_platform platform,'start' event_kind,complete,false legacy_finish_time,unplaced_finish_time
+  SELECT id session_id,report_format environment,player_id,person_id,start_platform platform,'start' event_kind,complete,false legacy_finish_time,unplaced_finish_time,start_attribution_recorded_at IS NOT NULL stamped
   FROM scoped_runs WHERE started_in_window
   UNION ALL
-  SELECT id,report_format,player_id,person_id,completion_platform,'completion',true,legacy_finish_time,false
+  SELECT id,report_format,player_id,person_id,completion_platform,'completion',true,legacy_finish_time,false,completion_accepted_at IS NOT NULL
   FROM scoped_runs WHERE complete AND finished_in_window
   UNION ALL
-  SELECT s.id,s.report_format,s.player_id,s.person_id,r.platform,'resume',s.complete,false,false
+  SELECT s.id,s.report_format,s.player_id,s.person_id,r.platform,'resume',s.complete,false,false,true
   FROM scoped_runs s JOIN resume_window r ON r.session_id=s.id
 )
 SELECT coalesce(environment,'all') environment,coalesce(platform,'all') platform,
   count(*) FILTER(WHERE event_kind='start')::int run_starts,
   count(*) FILTER(WHERE event_kind='completion')::int run_completions,
   count(DISTINCT session_id) FILTER(WHERE event_kind='resume')::int observed_resumed_runs,
+  count(*) FILTER(WHERE event_kind='start' AND stamped)::int instrumented_starts,
+  count(*) FILTER(WHERE event_kind='completion' AND stamped)::int instrumented_completions,
   count(*) FILTER(WHERE event_kind='start' AND complete)::int completed_start_cohort,
   count(*) FILTER(WHERE event_kind='completion' AND legacy_finish_time)::int legacy_timed_completions,
   count(*) FILTER(WHERE event_kind='start' AND complete AND unplaced_finish_time)::int unplaced_completed_starts,
@@ -303,6 +308,45 @@ SELECT coalesce(environment,'all') environment,coalesce(platform,'all') platform
 FROM platform_events
 GROUP BY GROUPING SETS ((environment,platform),(environment),(platform),())
 ORDER BY environment,platform`;
+
+// Distinct active IDs and returning finishers are recomputed for each calendar
+// period. Partial weeks/months cover only the requested dates. "Returning"
+// means a prior completed Daily, not a causal effect of platform choice.
+export const ADMIN_PLATFORM_TRENDS_SQL=PLATFORM_SCOPE_CTE+`, activity AS (
+  SELECT report_format environment,player_id,person_id,start_platform platform,start_day report_day,'start' kind FROM scoped_runs WHERE started_in_window
+  UNION ALL SELECT report_format,player_id,person_id,completion_platform,finish_day,'completion' FROM scoped_runs WHERE complete AND finished_in_window
+  UNION ALL SELECT s.report_format,s.player_id,s.person_id,r.platform,r.resume_day,'resume' FROM scoped_runs s JOIN resume_window r ON r.session_id=s.id
+), relevant AS MATERIALIZED (
+  SELECT DISTINCT person_id FROM activity
+), first_daily AS (
+  SELECT r.person_id,min(s.day) first_day FROM draft_run_sessions s JOIN players p ON p.id=s.player_id
+  LEFT JOIN account_links a ON a.player_id=s.player_id
+  JOIN relevant r ON r.person_id=coalesce(a.auth_user_id::text,'guest:'||s.player_id::text)
+  WHERE s.day IS NOT NULL AND jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids)
+    AND NOT s.measurement_qa AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
+    AND NOT EXISTS(SELECT 1 FROM pack1_admins admin WHERE admin.auth_user_id=a.auth_user_id)
+  GROUP BY r.person_id
+), periods AS (
+  SELECT a.*,d.kind period,d.report_start,greatest(d.report_start,$1::date) covered_start
+  FROM activity a CROSS JOIN LATERAL (VALUES
+    ('day',a.report_day),('week',date_trunc('week',a.report_day::timestamp)::date),
+    ('month',date_trunc('month',a.report_day::timestamp)::date)) d(kind,report_start)
+), counts AS (
+  SELECT period,report_start::text period_start,coalesce(environment,'all') environment,coalesce(platform,'all') platform,
+    count(*) FILTER(WHERE p.kind='start')::int starts,count(*) FILTER(WHERE p.kind='completion')::int completions,
+    count(DISTINCT player_id)::int active_player_ids,count(DISTINCT person_id)::int active_identities,
+    count(DISTINCT player_id) FILTER(WHERE p.kind='completion')::int completing_player_ids,
+    count(DISTINCT person_id) FILTER(WHERE p.kind='completion' AND f.first_day<p.covered_start)::int returning_daily_identities
+  FROM periods p LEFT JOIN first_daily f USING(person_id)
+  GROUP BY GROUPING SETS ((period,report_start,environment,platform),(period,report_start,environment),(period,report_start,platform),(period,report_start))
+)
+SELECT * FROM counts ORDER BY period,period_start,environment,platform`;
+
+// First stored stamp is evidence, not an asserted deployment timestamp.
+export const ADMIN_ATTRIBUTION_COVERAGE_SQL=`SELECT
+  (SELECT min(start_attribution_recorded_at)::text FROM draft_run_sessions WHERE start_attribution_recorded_at IS NOT NULL) first_start_stamp,
+  (SELECT min(completion_accepted_at)::text FROM draft_run_sessions WHERE completion_accepted_at IS NOT NULL) first_completion_stamp,
+  (SELECT min(first_resumed_at)::text FROM draft_run_resume_observations) first_resume_stamp`;
 
 // Only completions in the requested window contribute. The transition matrix
 // counts runs; adoption counts existing linked-account or guest identities.
@@ -319,6 +363,7 @@ export const ADMIN_PLATFORM_DETAILS_SQL=PLATFORM_SCOPE_CTE+`, completing AS MATE
     bool_or(completion_platform='web') web,
     bool_or(completion_platform IN ('ios','android','native_unknown')) native,
     bool_or(completion_platform='ios') ios,bool_or(completion_platform='android') android,
+    bool_or(completion_platform='native_unknown') native_os_unknown,
     bool_or(completion_platform='unknown') unknown
   FROM completing GROUP BY GROUPING SETS ((environment,person_id),(person_id))
 ), adoption AS (
@@ -328,6 +373,8 @@ export const ADMIN_PLATFORM_DETAILS_SQL=PLATFORM_SCOPE_CTE+`, completing AS MATE
     count(*) FILTER(WHERE web AND native)::int web_and_native,
     count(*) FILTER(WHERE NOT web AND NOT native)::int unknown_only,
     count(*) FILTER(WHERE ios AND android)::int ios_and_android,
+    count(*) FILTER(WHERE ios AND NOT android AND NOT web AND NOT native_os_unknown)::int ios_only_observed,
+    count(*) FILTER(WHERE android AND NOT ios AND NOT web AND NOT native_os_unknown)::int android_only_observed,
     count(*) FILTER(WHERE unknown)::int with_unknown
   FROM identities GROUP BY environment
 )
@@ -364,13 +411,18 @@ export const ADMIN_PLATFORM_COHORT_SQL=`WITH eligible_daily AS MATERIALIZED (
 ), cohorts AS (
   SELECT 'first_start' kind,first_start_platform platform,first_start cohort_day,
     coalesce(first_completion BETWEEN first_start AND first_start+6,false) converted,
-    false next_return,false week_return,false three_in_seven
+    false next_return,false week_return,false three_in_seven,false exact7,false exact14,false exact30,false return14,false return30,false seven_in_30,false fifteen_in_30
   FROM histories WHERE first_start BETWEEN $1::date AND $2::date
   UNION ALL
   SELECT 'first_completion',first_completion_platform,first_completion,false,
     first_completion+1=ANY(completed_days),
     EXISTS(SELECT 1 FROM unnest(completed_days) d(day) WHERE d.day BETWEEN first_completion+1 AND first_completion+7),
-    (SELECT count(*) FROM unnest(completed_days) d(day) WHERE d.day BETWEEN first_completion AND first_completion+6)>=3
+    (SELECT count(*) FROM unnest(completed_days) d(day) WHERE d.day BETWEEN first_completion AND first_completion+6)>=3,
+    first_completion+7=ANY(completed_days),first_completion+14=ANY(completed_days),first_completion+30=ANY(completed_days),
+    EXISTS(SELECT 1 FROM unnest(completed_days) d(day) WHERE d.day BETWEEN first_completion+1 AND first_completion+14),
+    EXISTS(SELECT 1 FROM unnest(completed_days) d(day) WHERE d.day BETWEEN first_completion+1 AND first_completion+30),
+    (SELECT count(*) FROM unnest(completed_days) d(day) WHERE d.day BETWEEN first_completion AND first_completion+29)>=7,
+    (SELECT count(*) FROM unnest(completed_days) d(day) WHERE d.day BETWEEN first_completion AND first_completion+29)>=15
   FROM histories WHERE first_completion BETWEEN $1::date AND $2::date
 )
 SELECT kind,coalesce(platform,'all') platform,count(*)::int cohort_people,
@@ -381,7 +433,17 @@ SELECT kind,coalesce(platform,'all') platform,count(*)::int cohort_people,
   count(*) FILTER(WHERE kind='first_completion' AND cohort_day+7<$3::date)::int seven_day_mature,
   count(*) FILTER(WHERE kind='first_completion' AND cohort_day+7<$3::date AND week_return)::int seven_day_returned,
   count(*) FILTER(WHERE kind='first_completion' AND cohort_day+6<$3::date)::int three_in_seven_mature,
-  count(*) FILTER(WHERE kind='first_completion' AND cohort_day+6<$3::date AND three_in_seven)::int three_in_seven_reached
+  count(*) FILTER(WHERE kind='first_completion' AND cohort_day+6<$3::date AND three_in_seven)::int three_in_seven_reached,
+  count(*) FILTER(WHERE kind='first_completion' AND cohort_day+7<$3::date AND exact7)::int exact7_returned,
+  count(*) FILTER(WHERE kind='first_completion' AND cohort_day+14<$3::date)::int fourteen_day_mature,
+  count(*) FILTER(WHERE kind='first_completion' AND cohort_day+14<$3::date AND exact14)::int exact14_returned,
+  count(*) FILTER(WHERE kind='first_completion' AND cohort_day+14<$3::date AND return14)::int fourteen_day_returned,
+  count(*) FILTER(WHERE kind='first_completion' AND cohort_day+30<$3::date)::int thirty_day_mature,
+  count(*) FILTER(WHERE kind='first_completion' AND cohort_day+30<$3::date AND exact30)::int exact30_returned,
+  count(*) FILTER(WHERE kind='first_completion' AND cohort_day+30<$3::date AND return30)::int thirty_day_returned,
+  count(*) FILTER(WHERE kind='first_completion' AND cohort_day+29<$3::date)::int activity30_mature,
+  count(*) FILTER(WHERE kind='first_completion' AND cohort_day+29<$3::date AND seven_in_30)::int seven_in_30_reached,
+  count(*) FILTER(WHERE kind='first_completion' AND cohort_day+29<$3::date AND fifteen_in_30)::int fifteen_in_30_reached
 FROM cohorts GROUP BY GROUPING SETS ((kind,platform),(kind)) ORDER BY kind,platform`;
 
 // Existing membership UI markers are client telemetry, not payment receipts.
@@ -542,9 +604,20 @@ export async function handleDashboardAdmin(request,query) {
         maturity:'Only completed follow-up windows enter denominators; the current Pacific day is not mature',
         identity:'Existing linked account or guest player ID; no inferred links'}};
   }
+  if(path==='/v1/admin/overview/platform-trends') {
+    const {from,to}=dateRange(url,{days:14,maxDays:366});
+    const scope=url.searchParams.get('scope')||'daily';
+    if(!PLATFORM_SCOPES.has(scope)||to>gameDateKey())throw Object.assign(Error('Choose a valid date range and run type.'),{status:400});
+    const [data,coverage]=await Promise.all([timed(query,'platform_trends',ADMIN_PLATFORM_TRENDS_SQL,[from,to,scope]),timed(query,'platform_coverage',ADMIN_ATTRIBUTION_COVERAGE_SQL,[])]);
+    return {from,to,scope,rows:rows(data),coverage:rows(coverage)[0]||{},
+      definitions:{periods:'Pacific calendar days, Monday-based weeks, and months, clipped to range',
+        active:'Distinct existing player IDs with start, finish or observed resume; not total site visitors',
+        returning:'Completing identity whose first completed Daily precedes the covered period; not causal platform retention'}};
+  }
   if(path==='/v1/admin/overview/platforms') {
     const {from,to}=dateRange(url,{days:14,maxDays:366});
     const scope=url.searchParams.get('scope')||'daily';
+    if(to>gameDateKey())throw Object.assign(Error('Choose dates no later than today.'),{status:400});
     if(!PLATFORM_SCOPES.has(scope))throw Object.assign(Error('Choose a valid run type.'),{status:400});
     const params=[from,to,scope];
     const [data,detail]=await Promise.all([

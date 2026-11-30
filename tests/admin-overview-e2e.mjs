@@ -31,6 +31,7 @@ export async function runOverviewChecks(browser) {
     ]}});
     if(path==='/v1/admin/overview/sponsor-inventory')return route.fulfill({json:{from:url.searchParams.get('from'),to:url.searchParams.get('to'),internal_only:true,
       planning:{available:false,reason:'Insufficient coverage'},rows:[{stage:'start',environment:'all',platform:'all',opportunities:7,membership_eligible:3,ad_free:1,blocked:1,unknown:2},{stage:'completion',environment:'all',platform:'all',opportunities:5,membership_eligible:2,ad_free:1,blocked:1,unknown:1}]}});
+    if(path==='/v1/admin/overview/platform-trends')return route.fulfill({json:{rows:[{period:'week',period_start:'2026-10-19',environment:'all',platform:'all',starts:5,completions:4,active_player_ids:3,completing_player_ids:3,returning_daily_identities:1}],coverage:{first_start_stamp:'2026-10-20'}}});
     if(path==='/v1/admin/overview/platforms')return route.fulfill({json:{from:url.searchParams.get('from'),to:url.searchParams.get('to'),scope:url.searchParams.get('scope'),adoption:[{environment:'all',total_identities:4,web_only_observed:1,native_only_observed:1,web_and_native:1,unknown_only:1,ios_and_android:0,with_unknown:1}],transitions:[],rows:[
       {environment:'all',platform:'all',run_starts:7,run_completions:5,observed_resumed_runs:2,completed_start_cohort:5,completing_linked_or_guest_identities:4},
       {environment:'all',platform:'web',run_starts:5,run_completions:2,completed_start_cohort:4,completing_linked_or_guest_identities:2},
@@ -83,6 +84,12 @@ export async function runOverviewChecks(browser) {
     assert.equal(new URLSearchParams(requests.filter(r=>r.path==='/v1/admin/overview/platforms').at(-1).query).get('scope'),'practice');
     await page.locator('#overview-platforms').getByText('Cross-platform play and start/finish matrix').click();
     await page.locator('#overview-platforms').getByText('Both web and native',{exact:true}).waitFor();
+    await page.locator('#overview-platform-trend-details > summary').click();
+    await page.locator('#overview-platform-trends').getByText('2026-10-19',{exact:true}).waitFor();
+    await page.locator('#overview-platform-days').selectOption('custom');
+    await page.locator('#overview-platform-from').fill('2026-10-10');
+    await page.locator('#overview-platform-to').fill('2026-10-16');
+    await page.waitForFunction(()=>document.querySelector('#overview-platforms')?.textContent.includes('2026-10-10 to 2026-10-16'));
     await page.getByText('+100.0%',{exact:false}).first().waitFor();
     await page.getByText('Site checks and technical details',{exact:true}).click();
     await page.getByRole('heading',{name:'Site health'}).waitFor();

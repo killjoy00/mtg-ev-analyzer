@@ -193,7 +193,12 @@ try {
     assert.deepEqual(eventRows.find(e=>e.event_name==='daily_completed'),{event_name:'daily_completed',platform:completionPlatform,n:'1'});
     console.log('Real client/gateway/worker/PostgreSQL contract passed: '+environment);
   }
-  const {ADMIN_PLATFORM_SQL,ADMIN_PLATFORM_DETAILS_SQL,ADMIN_PLATFORM_COHORT_SQL,ADMIN_SPONSOR_INVENTORY_SQL}=await import('../worker/admin-dashboard.mjs');
+  const {ADMIN_PLATFORM_SQL,ADMIN_PLATFORM_DETAILS_SQL,ADMIN_PLATFORM_COHORT_SQL,ADMIN_SPONSOR_INVENTORY_SQL,ADMIN_PLATFORM_TRENDS_SQL,ADMIN_ATTRIBUTION_COVERAGE_SQL}=await import('../worker/admin-dashboard.mjs');
+  const trends=(await fixtureQuery(ADMIN_PLATFORM_TRENDS_SQL,[status.day,status.day,'daily'])).rows;
+  const dayTotal=trends.find(r=>r.period==='day'&&r.environment==='all'&&r.platform==='all');
+  const weekTotal=trends.find(r=>r.period==='week'&&r.environment==='all'&&r.platform==='all');
+  assert.ok(dayTotal&&weekTotal);assert.equal(dayTotal.completions,weekTotal.completions);assert.equal(dayTotal.active_player_ids,weekTotal.active_player_ids);
+  const coverage=(await fixtureQuery(ADMIN_ATTRIBUTION_COVERAGE_SQL)).rows[0];assert.ok(coverage.first_start_stamp&&coverage.first_completion_stamp);
   const inventory=(await fixtureQuery(ADMIN_SPONSOR_INVENTORY_SQL,[status.day,status.day])).rows;
   for(const row of inventory)assert.equal(Number(row.opportunities),['membership_eligible','ad_free','blocked','unknown'].reduce((n,k)=>n+Number(row[k]),0));
   assert.ok(inventory.some(r=>r.stage==='completion'&&r.platform==='ios'&&Number(r.membership_eligible)>0));
@@ -305,6 +310,8 @@ try {
     assert.equal(delta('first_completion','mixed','next_day_returned'),1,'Return on another platform counts');
     assert.equal(delta('first_completion','mixed','seven_day_returned'),1);
     assert.equal(delta('first_completion','mixed','three_in_seven_reached'),1);
+    assert.equal(delta('first_completion','mixed','fourteen_day_mature'),0,'Immature long windows are not denominators');
+    assert.equal(delta('first_completion','mixed','thirty_day_mature'),0);
     assert.equal(delta('first_completion','unknown','cohort_people'),1,'Historical unknown stays in the cohort');
     const totals=kind=>after.filter(r=>r.kind===kind&&r.platform!=='all').reduce((n,r)=>n+Number(r.cohort_people),0);
     for(const kind of ['first_start','first_completion'])assert.equal(totals(kind),Number(after.find(r=>r.kind===kind&&r.platform==='all').cohort_people));
