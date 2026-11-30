@@ -27,7 +27,9 @@ env:
 
 jobs:
   preflight:
-    if: github.repository == 'killjoy00/mtg-ev-analyzer' && github.ref == 'refs/heads/claude/quirky-cerf-5d2hex'
+    # Guard: the retrofit comparator runs only as part of the single joint final
+    # validation read, on a commit explicitly tagged [joint-final-read].
+    if: github.repository == 'killjoy00/mtg-ev-analyzer' && github.ref == 'refs/heads/claude/quirky-cerf-5d2hex' && contains(github.event.head_commit.message, '[joint-final-read]')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
