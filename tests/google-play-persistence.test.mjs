@@ -185,3 +185,51 @@ test('failed durable enqueue is redacted and cannot be mistaken for a persisted 
   };
   await assert.rejects(observeAndApplyGooglePlaySubscription({...args,client,query}),e=>e.code==='PLAY_DB_RECONCILE_QUEUE'&&!e.message.includes('confidential'));
 });
+
+test('unseen linked predecessor is independently verified for the same owner before retrying the replacement',async()=>{
+  const priorToken='synthetic-linked-predecessor',priorFp=googlePlayTokenFingerprint(priorToken);
+  const replacement=fixture(),prior=fixture();
+  replacement.linkedPurchaseToken=priorToken;
+  const reads=[],writes=[];let priorApplied=false;
+  const client={getSubscription:async token=>{
+    reads.push(token===purchaseToken?'replacement':'prior');
+    return {purchase:token===purchaseToken?replacement:prior,observedAt:new Date().toISOString()};
+  }};
+  const query=async(sql,params)=>{
+    if(sql.includes('SELECT ref FROM'))return {rows:[{ref:binding}]};
+    if(sql.includes('SELECT apply_version'))return {rows:[]};
+    assert.match(sql,/pack1_apply_google_play_subscription_state/);
+    assert.equal(params[0],authUserId);
+    assert.equal(params[1],binding);
+    if(params[2]===priorFp){
+      priorApplied=true;writes.push('prior');return {rows:[{applied:true,outcome:'applied'}]};
+    }
+    assert.equal(params[2],fingerprint);assert.equal(params[4],priorFp);
+    writes.push('replacement');
+    return {rows:[priorApplied?{applied:true,outcome:'applied'}:{applied:false,outcome:'linked_unresolved'}]};
+  };
+  assert.deepEqual(await observeAndApplyGooglePlaySubscription({...args,query,client}),{applied:true,outcome:'applied'});
+  assert.deepEqual(writes,['replacement','prior','replacement']);
+  assert.deepEqual(reads,['replacement','replacement','prior','prior','replacement','replacement']);
+});
+test('a foreign linked predecessor is never applied or used as ownership evidence',async()=>{
+  const priorToken='synthetic-foreign-predecessor';
+  const replacement=fixture(),prior=fixture();
+  replacement.linkedPurchaseToken=priorToken;
+  prior.externalAccountIdentifiers={obfuscatedExternalAccountId:'pa01'+'b'.repeat(32)};
+  let applied=0,queued=0;
+  const query=async(sql,params)=>{
+    if(sql.includes('SELECT ref FROM'))return {rows:[{ref:binding}]};
+    if(sql.includes('SELECT apply_version'))return {rows:[]};
+    if(sql.includes('pack1_queue_google_play_reconciliation')){
+      assert.equal(params[2],fingerprint);assert.equal(params[4],'linked_unresolved');queued++;
+      return {rows:[{queued:true}]};
+    }
+    assert.equal(params[2],fingerprint);applied++;
+    return {rows:[{applied:false,outcome:'linked_unresolved'}]};
+  };
+  const client={getSubscription:async token=>({purchase:token===purchaseToken?replacement:prior,observedAt:new Date().toISOString()})};
+  assert.deepEqual(await observeAndApplyGooglePlaySubscription({...args,query,client}),
+    {applied:false,outcome:'reconcile_required',retryable:true,queued:true});
+  assert.equal(applied,1);assert.equal(queued,1);
+});

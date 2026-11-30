@@ -74,3 +74,53 @@ test('provider failure, lost POST response and corrupt envelope do not falsely c
     assert.equal(r.completed,0);assert.equal(r.rescheduled,1);assert.equal(r.posted,0);
   }
 });
+
+test('resubscription acknowledgement completes only after a fresh direct binding is verified',async()=>{
+  for(const directBindingAppears of [true,false]){
+    const events=[];let lease,posted=false,version=1;
+    const base={kind:'androidpublisher#subscriptionPurchaseV2',subscriptionState:'SUBSCRIPTION_STATE_ACTIVE',
+      startTime:new Date(Date.now()-60000).toISOString(),
+      lineItems:[{productId:GOOGLE_PLAY_ELITE_PRODUCT_ID,offerDetails:{basePlanId:GOOGLE_PLAY_ELITE_BASE_PLAN_ID},
+        expiryTime:new Date(Date.now()+3600000).toISOString(),autoRenewingPlan:{autoRenewEnabled:true}}]};
+    const historical={...base,acknowledgementState:'ACKNOWLEDGEMENT_STATE_PENDING',
+      outOfAppPurchaseContext:{expiredExternalAccountIdentifiers:{obfuscatedExternalAccountId:binding}}};
+    const direct={...base,acknowledgementState:'ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED',
+      ...(directBindingAppears?{externalAccountIdentifiers:{obfuscatedExternalAccountId:binding}}:{})};
+    const client={getSubscription:async()=>({purchase:posted?direct:historical,observedAt:new Date().toISOString()}),
+      acknowledgeSubscription:async(value,options)=>{
+        assert.equal(value,token);assert.deepEqual(options,{resubscriptionAccountBinding:binding});
+        events.push('post');posted=true;
+      }};
+    const query=async(sql,params)=>{
+      if(sql.includes('pack1_claim_google_play_ack')){
+        lease=params[0];return {rows:[{token_fingerprint:fp,auth_user_id:account,account_binding:binding,
+          encrypted_token:encryptGooglePlayToken(token,tokenEncryption)}]};
+      }
+      if(sql.includes('SELECT ref FROM'))return {rows:[{ref:binding}]};
+      if(sql.includes('SELECT apply_version'))return {rows:[{version:String(version),status:'active',
+        starts_at:base.startTime,expires_at:base.lineItems[0].expiryTime,recovery_binding_pending:true}]};
+      if(sql.includes('pack1_resolve_google_play_resubscription'))return {rows:[{auth_user_id:account,account_binding:binding}]};
+      if(sql.includes('pack1_apply_google_play_resubscription')){
+        events.push('historical apply');version++;return {rows:[{applied:true,outcome:'applied'}]};
+      }
+      if(sql.includes('pack1_check_google_play_ack')){
+        assert.equal(params[4],'2');events.push('check');return {rows:[{outcome:'ready_resubscription'}]};
+      }
+      if(sql.includes('pack1_apply_google_play_subscription_state')){
+        assert.equal(params[10],true);assert.equal(params[11],'2');version++;
+        events.push('direct apply');return {rows:[{applied:true,outcome:'applied'}]};
+      }
+      if(sql.includes('pack1_finish_google_play_ack')){
+        assert.equal(params[3],lease);events.push('finish');
+        assert.equal(params[4],directBindingAppears?'acknowledged':'internal_failure');
+        return {rows:[{outcome:directBindingAppears?'completed':'rescheduled'}]};
+      }
+      assert.fail('Unexpected SQL');
+    };
+    const result=await processGooglePlayAcknowledgementBatch({query,client,tokenFingerprint:fp,tokenEncryption,
+      keyForId:id=>id===tokenEncryption.keyId?tokenEncryption.key:null});
+    assert.equal(result.posted,1);assert.equal(result.completed,directBindingAppears?1:0);
+    assert.deepEqual(events,directBindingAppears?['historical apply','check','post','direct apply','finish']:
+      ['historical apply','check','post','finish']);
+  }
+});

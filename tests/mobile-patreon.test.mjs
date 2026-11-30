@@ -235,5 +235,14 @@ test('Google Play Elite suppresses advertising without changing legacy Apple or 
     assert.deepEqual(data.capabilities,[]);
     assert.equal(data.connected,false);
     assert.deepEqual(data.account_capabilities,['account','unlimited_regular_practice',...playCapabilities]);
+    // iOS 1.6 App Store-eligible build 101320, exact source 48b0867:
+    // home eligibility and card commerce require ads_allowed, !ad_free and
+    // not both provider-independent Elite capabilities. Legacy attribution
+    // must not report a Google purchase as Apple or Patreon Supporter.
+    const legacyElite=['custom_corpus','unlimited_cube_practice'].every(cap=>data.account_capabilities.includes(cap));
+    const legacyAds=data.ads_allowed===true&&!data.ad_free&&!legacyElite;
+    assert.equal(legacyElite,expected);
+    assert.equal(legacyAds,!expected);
+    assert.equal(data.patreon_ad_free===true||(data.ad_free&&!data.apple_subscription_active),false);
   }
 });

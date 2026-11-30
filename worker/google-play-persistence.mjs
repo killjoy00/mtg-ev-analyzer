@@ -91,7 +91,7 @@ function sameAccessObservation(a,b) {
 // Two agreeing reads mitigate ambiguity, not a documented Google consistency guarantee.
 // Acknowledgement remains a later durable retry operation, never a client action.
 export async function observeAndApplyGooglePlaySubscription({
-  query,client,authUserId,purchaseToken,tokenEncryption,queueRetries=true,includeAckEvidence=false,allowHistoricalRecovery=true,
+  query,client,authUserId,purchaseToken,tokenEncryption,queueRetries=true,includeAckEvidence=false,allowHistoricalRecovery=true,visitedFingerprints=[],
 }={}) {
   if(typeof authUserId!=='string'||!UUID.test(authUserId))throw failure('PLAY_ACCOUNT');
   let expectedAccountBinding;
@@ -102,7 +102,10 @@ export async function observeAndApplyGooglePlaySubscription({
   if(!validGooglePlayAccountRef(expectedAccountBinding))throw failure('PLAY_ACCOUNT_UNAVAILABLE');
   const encryptedToken=encryptGooglePlayToken(purchaseToken,tokenEncryption);
   const fingerprint=googlePlayTokenFingerprint(purchaseToken);
-  let verifiedOwner=false;
+  if(!Array.isArray(visitedFingerprints)||visitedFingerprints.length>=4||visitedFingerprints.includes(fingerprint))
+    throw failure('PLAY_LINKED_CHAIN_LIMIT');
+  const visited=[...visitedFingerprints,fingerprint];
+  let verifiedOwner=false,lastLinkedToken=null,attemptedPredecessor=false;
   const read=async known=>{
     const {purchase,observedAt}=await client.getSubscription(purchaseToken);
     let state;
@@ -114,6 +117,12 @@ export async function observeAndApplyGooglePlaySubscription({
       state={...resolved.state,recoveryEvidence:{expiredRef:resolved.expiredRef,expiredTokenFingerprint:resolved.expiredTokenFingerprint}};
     }else state=googlePlayReconciliationObservation(purchase,{purchaseToken,expectedAccountBinding,observedAt},{known});
     if(state.environment==='Production')verifiedOwner=true;
+    // Only the linkedPurchaseToken in the fresh, successfully verified v2
+    // snapshot is usable here. Never query an expired historical token from
+    // outOfAppPurchaseContext. Raw tokens stay in this internal closure.
+    lastLinkedToken=!state.denyOnly&&state.linkedTokenFingerprint
+      &&state.linkedTokenFingerprint!==state.recoveryEvidence?.expiredTokenFingerprint
+      ?purchase.linkedPurchaseToken:null;
     return state;
   };
   const queueRetry=async reason=>{
@@ -177,6 +186,24 @@ export async function observeAndApplyGooglePlaySubscription({
     if(!row||!OUTCOMES.has(row.outcome)||!['t','f',true,false].includes(row.applied)
       ||((row.applied==='t'||row.applied===true)!==(row.outcome==='applied')))throw failure('PLAY_DB_RESPONSE');
     if(row.outcome==='conflict'||row.outcome==='confirmation_required')continue;
+    if(row.outcome==='linked_unresolved'&&confirmed&&!attemptedPredecessor&&lastLinkedToken
+      &&state.linkedTokenFingerprint===googlePlayTokenFingerprint(lastLinkedToken)
+      &&visited.length<4&&!visited.includes(state.linkedTokenFingerprint)){
+      attemptedPredecessor=true;
+      let recovered;
+      try{
+        recovered=await observeAndApplyGooglePlaySubscription({
+          query,client,authUserId,purchaseToken:lastLinkedToken,tokenEncryption,
+          queueRetries:false,allowHistoricalRecovery:false,visitedFingerprints:visited,
+        });
+      }catch{
+        // Missing, expired-unqueryable, malformed, or differently-owned
+        // predecessors require support/reconciliation. Never infer ownership.
+        return queueRetry('linked_unresolved');
+      }
+      if(['applied','terminal','superseded'].includes(recovered.outcome))continue;
+      return queueRetry('linked_unresolved');
+    }
     if(['linked_unresolved','clock_skew','chain_mismatch'].includes(row.outcome))return queueRetry(row.outcome);
     // No tokens or provider payloads leave the persistence boundary.
     return {applied:row.outcome==='applied',outcome:row.outcome,
