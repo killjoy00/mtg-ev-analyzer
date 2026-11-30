@@ -137,6 +137,8 @@ test('membership platform report is admin-only, bounded and does not call observ
   const {ADMIN_MEMBERSHIP_PLATFORM_SQL}=await import('../worker/admin-dashboard.mjs');
   assert.match(ADMIN_MEMBERSHIP_PLATFORM_SQL,/legacy_declared/);
   assert.match(ADMIN_MEMBERSHIP_PLATFORM_SQL,/a\.environment='Production'/);
+  assert.match(ADMIN_MEMBERSHIP_PLATFORM_SQL,/g\.environment='Production'/);
+  assert.match(ADMIN_MEMBERSHIP_PLATFORM_SQL,/play_observation/);
   assert.match(ADMIN_MEMBERSHIP_PLATFORM_SQL,/DISTINCT ON \(person_id\)/);
   assert.doesNotMatch(ADMIN_MEMBERSHIP_PLATFORM_SQL,/UPDATE |DELETE FROM/);
 });

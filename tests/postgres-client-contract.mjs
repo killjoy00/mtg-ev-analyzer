@@ -383,6 +383,11 @@ try {
     const addChain=async(environment)=>fixtureQuery(`INSERT INTO apple_subscription_entitlements(original_transaction_id,auth_user_id,app_account_token,product_id,environment,status,last_transaction_id,last_event_signed_at,created_at)
       VALUES($1,$2::uuid,$2::uuid,'pro.packone.app.elite.monthly',$3,'expired',$1,now(),($4::date::timestamp AT TIME ZONE 'America/Los_Angeles')+interval '2 days')`,['fixture-'+environment+'-'+funnelAuth,funnelAuth,environment,funnelDay]);
     await addChain('Sandbox');
+    const playRef='pa01'+crypto.randomUUID().replaceAll('-','');
+    await fixtureQuery('INSERT INTO google_play_account_refs(ref,auth_user_id) VALUES($1,$2::uuid)',[playRef,funnelAuth]);
+    const addPlayToken=async(environment)=>fixtureQuery(`INSERT INTO google_play_subscription_entitlements(token_fingerprint,auth_user_id,account_binding,encrypted_token,environment,status,auto_renew_enabled,acknowledged,apply_version,last_observation_id,confirmed_at,observed_at,created_at)
+      VALUES($1,$2::uuid,$3,'synthetic fixture not a provider token',$4,'expired',false,true,1,1,now(),now(),($5::date::timestamp AT TIME ZONE 'America/Los_Angeles')+interval '3 days')`,[crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-',''),funnelAuth,playRef,environment,funnelDay]);
+    await addPlayToken('Sandbox');
     const withoutProduction=(await fixtureQuery(ADMIN_MEMBERSHIP_PLATFORM_SQL,funnelParams)).rows[0];
     const get=(data,section,platform,basis,key)=>Number(JSON.parse(data[section]).find(r=>r.platform===platform&&r.basis===basis)?.[key]||0);
     const diff=(data,section,platform,basis,key)=>get(data,section,platform,basis,key)-get(funnelBefore,section,platform,basis,key);
@@ -392,12 +397,21 @@ try {
     assert.equal(diff(withoutProduction,'followups','web','gateway','patreon_activation'),1);
     assert.equal(diff(withoutProduction,'followups','ios','legacy_declared','verification_marker'),1);
     assert.equal(diff(withoutProduction,'followups','ios','legacy_declared','any_provider_observation'),0,'Client verification and Sandbox are not production provider evidence');
+    assert.equal(diff(withoutProduction,'followups','ios','legacy_declared','play_observation'),0,'Play Sandbox excluded');
+    await addPlayToken('Production');
+    await addPlayToken('Production');
+    const playOnly=(await fixtureQuery(ADMIN_MEMBERSHIP_PLATFORM_SQL,funnelParams)).rows[0];
+    assert.equal(diff(playOnly,'followups','ios','legacy_declared','play_observation'),1,'Two verified production tokens count one existing identity after the original offer; not paid purchases');
+    assert.equal(diff(playOnly,'followups','ios','legacy_declared','apple_observation'),0);
+    assert.equal(diff(playOnly,'followups','all','all','any_provider_observation'),2);
     await addChain('Production');
     const withProduction=(await fixtureQuery(ADMIN_MEMBERSHIP_PLATFORM_SQL,funnelParams)).rows[0];
     assert.equal(diff(withProduction,'followups','ios','legacy_declared','apple_observation'),1,'Production chain observation, including expired/restored chains, stays separate from paid purchase');
     assert.equal(diff(withProduction,'followups','all','all','any_provider_observation'),2);
     assert.equal(diff(withProduction,'followups','all','all','mature'),2);
   } finally {
+    await fixtureQuery('DELETE FROM google_play_subscription_entitlements WHERE auth_user_id=$1::uuid',[funnelAuth]);
+    await fixtureQuery('DELETE FROM google_play_account_refs WHERE auth_user_id=$1::uuid',[funnelAuth]);
     await fixtureQuery('DELETE FROM apple_subscription_entitlements WHERE auth_user_id=$1::uuid',[funnelAuth]);
     await fixtureQuery('DELETE FROM provider_accounts WHERE auth_user_id=$1::uuid',[funnelAuth]);
     await fixtureQuery('DELETE FROM account_links WHERE auth_user_id=$1::uuid',[funnelAuth]);

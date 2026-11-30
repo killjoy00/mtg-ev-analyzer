@@ -21,7 +21,7 @@ export async function runOverviewChecks(browser) {
     if(path==='/v1/admin/overview/trends')return route.fulfill({json:{daily:[{label:'2026-10-23',completed_runs:8,daily_players:7}],weekly:[{label:'current',observed_players:20,completed_runs:28,daily_players:14,daily_completions:20,new_accounts:7,answers:50,trophy_matches:25},{label:'previous',observed_players:10,completed_runs:14,daily_players:7,daily_completions:10,new_accounts:3,answers:40,trophy_matches:16}]}});
     if(path==='/v1/admin/overview/membership-platforms')return route.fulfill({json:{
       stages:[{platform:'all',basis:'all',offer_people:10,click_people:4,checkout_people:3,connection_people:1,connected_people:1,restore_people:1,verification_people:2,cancelled_people:1,failed_people:0}],
-      followups:[{platform:'all',basis:'all',offer_cohort:10,mature:5,clicked:3,attempted:2,verification_marker:1,patreon_activation:1,apple_observation:0,any_provider_observation:1}]
+      followups:[{platform:'all',basis:'all',offer_cohort:10,mature:5,clicked:3,attempted:2,verification_marker:1,patreon_activation:1,apple_observation:0,play_observation:0,any_provider_observation:1}]
     }});
     if(path==='/v1/admin/overview/platform-cohorts')return route.fulfill({json:{rows:[
       {kind:'first_start',platform:'all',cohort_people:10,conversion_mature:5,conversion_completed:3},

@@ -501,6 +501,10 @@ export const ADMIN_MEMBERSHIP_PLATFORM_SQL=`WITH bounds AS (
   SELECT p.person_id,a.created_at,'apple_production_chain_observed'
   FROM apple_subscription_entitlements a JOIN eligible p USING(auth_user_id) CROSS JOIN bounds b
   WHERE a.environment='Production' AND a.created_at>=b.lo AND a.created_at<least(b.hi+interval '7 days',now())
+  UNION ALL
+  SELECT p.person_id,g.created_at,'play_production_token_observed'
+  FROM google_play_subscription_entitlements g JOIN eligible p USING(auth_user_id) CROSS JOIN bounds b
+  WHERE g.environment='Production' AND g.created_at>=b.lo AND g.created_at<least(b.hi+interval '7 days',now())
 ), flags AS (
   SELECT f.person_id,f.platform,f.basis,f.created_at+interval '7 days'<=now() mature,
     bool_or(e.event_name='membership_purchase_clicked') clicked,
@@ -508,7 +512,8 @@ export const ADMIN_MEMBERSHIP_PLATFORM_SQL=`WITH bounds AS (
     bool_or(e.event_name='membership_verification_succeeded') verification_marker,
     bool_or(e.event_name='elite_activated') patreon_activation,
     bool_or(e.event_name='apple_production_chain_observed') apple_observation,
-    bool_or(e.event_name IN ('elite_activated','apple_production_chain_observed')) any_provider_observation
+    bool_or(e.event_name='play_production_token_observed') play_observation,
+    bool_or(e.event_name IN ('elite_activated','apple_production_chain_observed','play_production_token_observed')) any_provider_observation
   FROM first_offers f LEFT JOIN followup_events e ON e.person_id=f.person_id AND e.created_at>=f.created_at AND e.created_at<f.created_at+interval '7 days'
   GROUP BY f.person_id,f.platform,f.basis,f.created_at
 ), followups AS (
@@ -519,6 +524,7 @@ export const ADMIN_MEMBERSHIP_PLATFORM_SQL=`WITH bounds AS (
     count(*) FILTER(WHERE mature AND verification_marker)::int verification_marker,
     count(*) FILTER(WHERE mature AND patreon_activation)::int patreon_activation,
     count(*) FILTER(WHERE mature AND apple_observation)::int apple_observation,
+    count(*) FILTER(WHERE mature AND play_observation)::int play_observation,
     count(*) FILTER(WHERE mature AND any_provider_observation)::int any_provider_observation
   FROM flags GROUP BY GROUPING SETS ((platform,basis),())
 )
@@ -658,8 +664,8 @@ export async function handleDashboardAdmin(request,query) {
       definitions:{stages:'Distinct existing identities reporting each UI stage, independently; not payments or sequential conversion',
         attribution:'Gateway transport stamped on new membership events; older client-declared context remains separate',
         followups:'One first offer per identity in window; later observed events within seven days, mature offers only, any platform',
-        provider_observations:'Patreon Elite grant transitions and first server observation of Apple Production subscription chains; may be reactivations, restores or inactive chains; not new paid purchases',
-        exclusions:'QA and staff; Apple Sandbox excluded; no inferred linkage'}};
+        provider_observations:'Patreon Elite grant transitions and first stored server observations of Apple Production chains and Google Play Production tokens; may be reactivations, restores, replacements or inactive subscriptions; not new paid purchases',
+        exclusions:'QA and staff; Apple and Google Play Sandbox excluded; no inferred linkage'}};
   }
   if(path==='/v1/admin/overview/platform-cohorts') {
     const {from,to}=dateRange(url,{days:30,maxDays:366}),today=gameDateKey();
