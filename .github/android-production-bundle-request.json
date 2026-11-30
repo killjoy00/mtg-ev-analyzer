@@ -2,5 +2,5 @@
   "operation": "build-play-signed-aab",
   "android_admob": "enabled",
   "google_play_billing": "enabled",
-  "reason": "Owner authorized the Google Play Elite billing release. Build the protected Play-signed Android 1.0 AAB from reviewed current main with Google Play Billing linked (expo-iap, Billing Library 8 or newer, BILLING permission) for the server-verified monthly Elite subscription, preserving approved live AdMob, privacy, signing and monotonic versionCode allocation. Checkout remains server-controlled and off until a separate backend release. Build only; no upload or Production promotion in this step."
+  "reason": "Rebuild the protected Play-signed Android 1.0 AAB with Google Play Billing linked from reviewed current main. The prior billing build (run 46507333827, 54c7695) was correctly refused for Production because main later gained mobile changes from #1900 (default-off direct sponsorship infrastructure; EXPO_PUBLIC_PACKONE_SPONSORSHIPS_ENABLED is not set, so it stays dormant). Preserve approved live AdMob, privacy, signing and monotonic versionCode allocation. Build only; no upload or Production promotion in this step. Checkout remains off server-side."
 }
