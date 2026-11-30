@@ -562,3 +562,16 @@ test('stage gate logs expose aggregate causes without fixture or provider secret
  assert.equal(evidence.usage.delta_bytes,100);assert.equal(JSON.stringify(evidence).includes('secret'),false);
  s.telemetry.detail='credential secret';assert.equal(stageFailureEvidence(s).telemetry.detail,'unclassified');
 });
+
+test('distributed capacity setup replays immutable Lab migration atomically on fresh isolated copies',()=>{
+ const preview=fs.readFileSync('.github/workflows/launch-distributed-preview.yml','utf8');
+ const block=preview.split('- name: Prepare isolated schema and exact revision')[1]?.split('- name: Prepare accounts, entitlements, score history and query plans')[0];
+ assert.ok(block);
+ const guard=block.indexOf('Fresh isolated branch required');
+ const replay=block.indexOf('if [[ "$migration" == migrations/0085_pack_one_lab.sql ]]; then');
+ const atomic=block.indexOf('ON_ERROR_STOP=1 --single-transaction');
+ const original=block.indexOf('-f scripts/ci-lab-replay-prelude.sql -f "$migration"');
+ const verify=block.indexOf('node scripts/verify-neon-schema.mjs');
+ assert.ok(guard>=0 && guard<replay && replay<atomic && atomic<original && original<verify);
+ assert.ok(block.includes('else\n              psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"'));
+});
