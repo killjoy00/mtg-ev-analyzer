@@ -152,10 +152,10 @@ function profileAside(profile,progress,account,patreon) {
 function membershipAside(patreon) {
   const source=eliteSource(patreon);
   // Elite from the Apple subscription or a manual grant: no Patreon purchase or management link.
-  if(source==='apple'||source==='other') {
+  if(source==='apple'||source==='google-play'||source==='other') {
     const copy=source==='apple'
       ?'Your Elite access comes from your Apple App Store subscription. Manage it in your Apple subscription settings.'
-      :'You can practice Powered Cube and choose your sets.';
+      :source==='google-play'?'Your Elite membership is billed through Google Play. <a href="https://play.google.com/store/account/subscriptions" target="_blank" rel="noopener noreferrer">Manage subscription</a>.':'You can practice Powered Cube and choose your sets.';
     return '<section class="my-side-card my-membership-card"><div><span class="my-card-icon" aria-hidden="true">♛</span><h2>You&rsquo;re an Elite Member</h2><p>'+copy+'</p></div></section>';
   }
   const elite=source==='patreon';

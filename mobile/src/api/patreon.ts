@@ -8,6 +8,8 @@ export type NativePatreonStatus = {
   ads_allowed: boolean;
   patreon_ad_free?: boolean;
   apple_subscription_active?: boolean;
+  google_play_subscription_active?: boolean;
+  elite_sources?: ('patreon' | 'apple' | 'google-play')[];
   capabilities: string[];
   account_capabilities: string[];
   account_user_id: string;
@@ -41,6 +43,8 @@ export function checkedPatreonStatus(value: unknown, session: MobileSession): Na
     && items.every((item) => typeof item === 'string' && /^[a-z_]{3,60}$/.test(item));
   if (typeof data.configured !== 'boolean' || typeof data.connected !== 'boolean'
     || typeof data.ad_free !== 'boolean' || typeof data.ads_allowed !== 'boolean'
+    || (data.google_play_subscription_active !== undefined && typeof data.google_play_subscription_active !== 'boolean')
+    || (data.elite_sources !== undefined && (!Array.isArray(data.elite_sources) || !data.elite_sources.every((source) => ['patreon','apple','google-play'].includes(source))))
     || !strings(data.capabilities) || !strings(data.account_capabilities)
     || data.player_id?.toLowerCase() !== player
     || data.account_user_id?.toLowerCase() !== session.accountUser?.id.toLowerCase()
