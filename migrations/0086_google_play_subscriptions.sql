@@ -40,6 +40,13 @@ CREATE TABLE IF NOT EXISTS google_play_subscription_entitlements (
   expires_at timestamptz,
   auto_renew_enabled boolean NOT NULL,
   acknowledged boolean NOT NULL,
+  ack_lease_id uuid,
+  ack_lease_until timestamptz,
+  ack_attempts integer NOT NULL DEFAULT 0 CHECK(ack_attempts>=0),
+  ack_next_attempt_at timestamptz NOT NULL DEFAULT now(),
+  ack_last_result text CHECK(ack_last_result IN
+    ('acknowledged','retry_required','provider_failure','decrypt_failure','not_eligible','internal_failure')),
+  CHECK((ack_lease_id IS NULL)=(ack_lease_until IS NULL)),
   apply_version bigint NOT NULL CHECK(apply_version>0),
   last_observation_id bigint NOT NULL CHECK(last_observation_id>0),
   confirmed_at timestamptz NOT NULL,
@@ -54,8 +61,9 @@ CREATE TABLE IF NOT EXISTS google_play_subscription_entitlements (
 CREATE INDEX IF NOT EXISTS google_play_subscription_account_idx
   ON google_play_subscription_entitlements(auth_user_id,status,expires_at DESC);
 CREATE INDEX IF NOT EXISTS google_play_subscription_ack_idx
-  ON google_play_subscription_entitlements(updated_at)
-  WHERE NOT acknowledged AND superseded_by IS NULL AND status IN ('active','grace_period','canceled');
+  ON google_play_subscription_entitlements(ack_next_attempt_at,token_fingerprint)
+  WHERE NOT acknowledged AND superseded_by IS NULL AND terminal_at IS NULL
+    AND status IN ('active','grace_period','canceled');
 
 -- A durable retry is not an entitlement or acknowledgement authorization.
 -- Only server-verified token ownership (or a previously persisted purchase)
@@ -390,5 +398,120 @@ BEGIN
     WHERE auth_user_id=p_auth_user_id AND provider='google-play'
       AND provider_reference=p_token_fingerprint AND revoked_at IS NULL;
   RETURN QUERY SELECT true,'applied'::text;
+END
+$pack1$;
+
+-- An unacknowledged, durably granted subscription is itself durable work.
+-- A targeted claim supports inline processing immediately after verification;
+-- the untargeted path is the retry backstop. Never acknowledge a pending token.
+CREATE OR REPLACE FUNCTION pack1_claim_google_play_ack(p_lease_id uuid,p_token_fingerprint text)
+RETURNS TABLE(token_fingerprint text,auth_user_id uuid,account_binding text,encrypted_token text)
+LANGUAGE sql VOLATILE AS $pack1$
+  WITH due AS (
+    SELECT e.token_fingerprint FROM google_play_subscription_entitlements e
+    WHERE p_lease_id IS NOT NULL
+      AND (p_token_fingerprint IS NULL OR e.token_fingerprint=p_token_fingerprint)
+      AND e.environment='Production' AND NOT e.acknowledged
+      AND e.superseded_by IS NULL AND e.terminal_at IS NULL AND e.review_code IS NULL
+      AND e.status IN ('active','grace_period','canceled') AND e.expires_at>clock_timestamp()
+      AND e.ack_next_attempt_at<=clock_timestamp()
+      AND (e.ack_lease_until IS NULL OR e.ack_lease_until<=clock_timestamp())
+    ORDER BY e.ack_next_attempt_at,e.token_fingerprint LIMIT 1 FOR UPDATE SKIP LOCKED
+  )
+  UPDATE google_play_subscription_entitlements e SET
+    ack_lease_id=p_lease_id,ack_lease_until=clock_timestamp()+interval '5 minutes',
+    ack_attempts=LEAST(e.ack_attempts::bigint+1,2147483647)::integer
+  FROM due WHERE e.token_fingerprint=due.token_fingerprint
+  RETURNING e.token_fingerprint,e.auth_user_id,e.account_binding,e.encrypted_token
+$pack1$;
+
+-- The worker calls this immediately before a provider mutation. Require the
+-- exact version just observed and durably applied, a current lease, a live
+-- account, and both current provider-scoped grants. The account deletion
+-- lock serializes this check against deletion start. A remote POST already
+-- in flight cannot be made atomic with a local database transaction.
+CREATE OR REPLACE FUNCTION pack1_check_google_play_ack(
+  p_auth_user_id uuid,p_account_binding text,p_token_fingerprint text,
+  p_lease_id uuid,p_expected_version bigint)
+RETURNS text LANGUAGE plpgsql VOLATILE AS $pack1$
+DECLARE
+  existing google_play_subscription_entitlements%ROWTYPE;
+  checked_at timestamptz;
+BEGIN
+  IF p_auth_user_id IS NULL OR p_account_binding IS NULL OR p_token_fingerprint IS NULL
+    OR p_lease_id IS NULL OR p_expected_version IS NULL OR p_expected_version<=0 THEN
+    RETURN 'not_eligible';
+  END IF;
+  IF NOT pack1_identity_attachment_allowed(p_auth_user_id)
+    OR NOT EXISTS(SELECT 1 FROM account_links WHERE auth_user_id=p_auth_user_id)
+    OR NOT EXISTS(SELECT 1 FROM neon_auth."user" WHERE id=p_auth_user_id) THEN
+    RETURN 'not_eligible';
+  END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('packone:google-play:'||p_token_fingerprint,0));
+  SELECT * INTO existing FROM google_play_subscription_entitlements e
+    WHERE e.token_fingerprint=p_token_fingerprint FOR UPDATE;
+  checked_at=clock_timestamp();
+  IF NOT FOUND OR existing.ack_lease_id IS DISTINCT FROM p_lease_id
+    OR existing.ack_lease_until IS NULL OR existing.ack_lease_until<=checked_at THEN
+    RETURN 'lease_lost';
+  END IF;
+  IF existing.auth_user_id<>p_auth_user_id OR existing.account_binding<>p_account_binding
+    OR existing.environment<>'Production' OR existing.superseded_by IS NOT NULL
+    OR existing.terminal_at IS NOT NULL OR existing.review_code IS NOT NULL
+    OR existing.status NOT IN ('active','grace_period','canceled')
+    OR existing.expires_at IS NULL OR existing.expires_at<=checked_at THEN
+    RETURN 'not_eligible';
+  END IF;
+  IF existing.acknowledged THEN RETURN 'acknowledged'; END IF;
+  IF existing.apply_version<>p_expected_version THEN RETURN 'conflict'; END IF;
+  IF (SELECT count(DISTINCT capability) FROM entitlement_grants
+      WHERE auth_user_id=p_auth_user_id AND provider='google-play'
+        AND provider_reference=p_token_fingerprint AND revoked_at IS NULL
+        AND expires_at>checked_at AND capability IN ('unlimited_cube_practice','custom_corpus'))<>2 THEN
+    RETURN 'not_eligible';
+  END IF;
+  RETURN 'ready';
+END
+$pack1$;
+
+-- A successful acknowledgement is a monotonic fact, not a grant. It cannot
+-- create access, revive a subscription or recreate a deleted account. Only
+-- the worker owning the current lease can record completion or reschedule.
+CREATE OR REPLACE FUNCTION pack1_finish_google_play_ack(
+  p_auth_user_id uuid,p_account_binding text,p_token_fingerprint text,p_lease_id uuid,p_result text)
+RETURNS text LANGUAGE plpgsql VOLATILE AS $pack1$
+DECLARE
+  existing google_play_subscription_entitlements%ROWTYPE;
+  finished_at timestamptz;
+BEGIN
+  IF p_auth_user_id IS NULL OR p_account_binding IS NULL OR p_token_fingerprint IS NULL
+    OR p_lease_id IS NULL OR p_result IS NULL OR p_result NOT IN
+      ('acknowledged','retry_required','provider_failure','decrypt_failure','not_eligible','internal_failure') THEN
+    RETURN 'invalid';
+  END IF;
+  IF NOT pack1_identity_attachment_allowed(p_auth_user_id) THEN RETURN 'lease_lost'; END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('packone:google-play:'||p_token_fingerprint,0));
+  SELECT * INTO existing FROM google_play_subscription_entitlements e
+    WHERE e.token_fingerprint=p_token_fingerprint FOR UPDATE;
+  finished_at=clock_timestamp();
+  IF NOT FOUND OR existing.auth_user_id<>p_auth_user_id OR existing.account_binding<>p_account_binding
+    OR existing.environment<>'Production' OR existing.ack_lease_id IS DISTINCT FROM p_lease_id
+    OR existing.ack_lease_until IS NULL OR existing.ack_lease_until<=finished_at THEN
+    RETURN 'lease_lost';
+  END IF;
+  IF p_result='acknowledged' OR existing.acknowledged THEN
+    UPDATE google_play_subscription_entitlements SET acknowledged=true,
+      ack_lease_id=NULL,ack_lease_until=NULL,ack_last_result='acknowledged',
+      apply_version=apply_version+CASE WHEN acknowledged THEN 0 ELSE 1 END
+      WHERE token_fingerprint=p_token_fingerprint;
+    RETURN 'completed';
+  END IF;
+  -- Short retry delays are necessary for accelerated license-test billing.
+  -- A separate scheduler must run frequently and surface persistent errors.
+  UPDATE google_play_subscription_entitlements SET ack_lease_id=NULL,ack_lease_until=NULL,
+    ack_last_result=p_result,
+    ack_next_attempt_at=finished_at+make_interval(secs=>LEAST(60,5*(2^LEAST(GREATEST(existing.ack_attempts-1,0),4)))::double precision)
+    WHERE token_fingerprint=p_token_fingerprint;
+  RETURN 'rescheduled';
 END
 $pack1$;

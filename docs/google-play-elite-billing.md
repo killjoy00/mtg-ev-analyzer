@@ -11,7 +11,7 @@ Account deletion adds cleanup of Google billing records after the schema migrati
 
 The review of 63dafed identified blocking reference-format, observation-ordering, lifecycle, and deletion issues. PR #1895 is under an explicit merge hold and must not merge until migration 0086 is re-reviewed and exact-head checks pass. No live ingress exists.
 
-The first remediation replaces the HMAC reference with a stable random 36-character reference stored before checkout, validates its ownership in SQL, and permits bounded five-minute provider clock skew (larger offsets are retryable). The format still needs a real Play license-test round trip. No account reference is a bearer credential. The second remediation replaces request-start ordering with per-token compare-and-set, confirmation reads for access changes, bounded fresh retries, and terminal expired/superseded tokens. Google provides no documented monotonic event version or consistency guarantee: two matching reads reduce uncertainty but cannot prove freshness. The third remediation separates strict grant validation from a confirmed denial-only path for known, account-bound production tokens. An authentic EXPIRED response can revoke the token even when ancillary fields are unsupported; explicit unknown state or unsupported product enters a reversible ineligible state with a sanitized review code. The denial path never creates a new grant or supersedes a predecessor. Durable retry persistence is now implemented for authenticated conflict exhaustion, retryable provider errors and unresolved linked state. Only already verified ownership can queue; queue rows store encrypted tokens, safe reason codes and a monotonic enqueue version. An isolated, unscheduled queue processor now claims due work with expiring leases and fences completion with the exact enqueue version. Failures back off without discarding work. Scheduler/runtime credentials, acknowledgement, out-of-app recovery, retired-reference tombstones, refund discovery/reconciliation and monitoring remain release blockers.
+The first remediation replaces the HMAC reference with a stable random 36-character reference stored before checkout, validates its ownership in SQL, and permits bounded five-minute provider clock skew (larger offsets are retryable). The format still needs a real Play license-test round trip. No account reference is a bearer credential. The second remediation replaces request-start ordering with per-token compare-and-set, confirmation reads for access changes, bounded fresh retries, and terminal expired/superseded tokens. Google provides no documented monotonic event version or consistency guarantee: two matching reads reduce uncertainty but cannot prove freshness. The third remediation separates strict grant validation from a confirmed denial-only path for known, account-bound production tokens. An authentic EXPIRED response can revoke the token even when ancillary fields are unsupported; explicit unknown state or unsupported product enters a reversible ineligible state with a sanitized review code. The denial path never creates a new grant or supersedes a predecessor. Durable retry persistence is now implemented for authenticated conflict exhaustion, retryable provider errors and unresolved linked state. Only already verified ownership can queue; queue rows store encrypted tokens, safe reason codes and a monotonic enqueue version. An isolated, unscheduled queue processor now claims due work with expiring leases and fences completion with the exact enqueue version. Failures back off without discarding work. An internal acknowledgement processor now uses unacknowledged durable subscription rows, expiring leases, fresh verification, exact-version preflight and short retry backoff. No scheduler or live endpoint is enabled. Scheduler/runtime credentials, out-of-app recovery, retired-reference tombstones, refund discovery/reconciliation, deletion/acknowledgement race policy and monitoring remain release blockers.
 
 Compatibility targets include iOS 1.6 (owner-confirmed live); verify the released source and Android availability separately. Freeze the semantics of existing membership fields and use additive Google-specific fields.
 
@@ -53,9 +53,18 @@ Compatibility targets include iOS 1.6 (owner-confirmed live); verify the release
   runtime key provisioning and rotation/recovery still need implementation.
 - The persistence function denies Sandbox observations altogether. A narrowly
   scoped license-tester grant policy must be designed before device testing.
-- Unacknowledged eligible rows are indexed for durable acknowledgement retries.
-  The retry processor, authenticated ingress, RTDN, and reconciliation are not
-  implemented. Nothing in this PR starts a purchase or contacts a live provider.
+- Unacknowledged eligible rows are durable acknowledgement work. Targeted claims support
+  inline processing after a verified grant; untargeted claims support retries.
+  Before POST, the processor re-reads Google and applies the verified state, then
+  checks the exact committed version, lease, live account and both grants. A successful
+  POST is a monotonic acknowledgement fact, not an entitlement. Lost responses are
+  resolved by a fresh provider read, never a blind repeat. Backoff is capped at 60s.
+  A remote POST already in flight cannot be made atomic with deletion; finalize the
+  cancellation/deletion policy before enabling. The runtime scheduler, authenticated
+  ingress, RTDN and renewal/refund discovery are not implemented. No live calls are enabled.
+- Google's acknowledgement API permits setting an external account identifier only for
+  resubscription purchases. Do not rely on that field to attach an arbitrary promo
+  redemption. License-test recovery and later reads before enabling this path.
 
 ## Implementation sequence
 
@@ -65,8 +74,8 @@ Compatibility targets include iOS 1.6 (owner-confirmed live); verify the release
 2. **Persistence (implemented; exact-head CI required) and runtime (remaining):** additive
    numbered migration, token/linked-chain ownership locks, provider-specific grant
    projection, deletion guard, encrypted token storage, compare-and-set and confirmation, and
-   acknowledgement-state index are implemented. Add a durable acknowledgement
-   processor and safe linked-predecessor recovery. Implement exact status/verify
+   acknowledgement-state index and isolated acknowledgement processor are implemented.
+   Add the runtime schedule and safe linked-predecessor recovery. Implement exact status/verify
    routes with paired player/account authentication and explicit feature gates.
    Deny new purchases when configuration or account membership is unknown; retain
    the ability to reconcile existing subscriptions if new checkout is disabled.

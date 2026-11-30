@@ -188,6 +188,38 @@ try {
   assert.equal(await finish(queuedToken,leaseE,'3','complete'),'completed');
   assert.equal(await queueVersion(queuedToken),undefined);
 
+  // Acknowledgement is leased separately from reconciliation and is only
+  // available for an eligible, durably granted token. The exact-version
+  // preflight and monotonic finish do not create or revive grants.
+  const ackToken=randomUUID();
+  assert.equal(await apply(account,ackToken,{state:'pending',start:null,expiry:null,ack:false}),'applied');
+  const ackClaim=async(lease,token)=>(await query('SELECT * FROM pack1_claim_google_play_ack($1::uuid,$2)',[lease,fingerprint(token)])).rows;
+  const ackCheck=async(lease,token,version)=>(await query('SELECT pack1_check_google_play_ack($1::uuid,$2,$3,$4::uuid,$5::bigint) AS outcome',
+    [account,bind(account),fingerprint(token),lease,version])).rows[0].outcome;
+  const ackFinish=async(lease,token,result)=>(await query('SELECT pack1_finish_google_play_ack($1::uuid,$2,$3,$4::uuid,$5) AS outcome',
+    [account,bind(account),fingerprint(token),lease,result])).rows[0].outcome;
+  assert.equal((await ackClaim(randomUUID(),ackToken)).length,0);
+  assert.equal(await apply(account,ackToken,{ack:false}),'applied');
+  const aLease=randomUUID(),bLease=randomUUID();
+  const ackClaims=await Promise.all([ackClaim(aLease,ackToken),ackClaim(bLease,ackToken)]);
+  assert.equal(ackClaims[0].length+ackClaims[1].length,1);
+  const winner=ackClaims[0].length?aLease:bLease,loser=ackClaims[0].length?bLease:aLease;
+  const ackVersion=await revision(ackToken);
+  assert.equal(await ackCheck(winner,ackToken,ackVersion),'ready');
+  assert.equal(await ackCheck(loser,ackToken,ackVersion),'lease_lost');
+  assert.equal(await ackCheck(winner,ackToken,'1'),'conflict');
+  assert.equal(await ackFinish(loser,ackToken,'acknowledged'),'lease_lost');
+  assert.equal(await ackFinish(winner,ackToken,'provider_failure'),'rescheduled');
+  assert.equal((await ackClaim(randomUUID(),ackToken)).length,0);
+  await query("UPDATE google_play_subscription_entitlements SET ack_next_attempt_at=now()-interval '1 second' WHERE token_fingerprint=$1",[fingerprint(ackToken)]);
+  const retryLease=randomUUID();
+  assert.equal((await ackClaim(retryLease,ackToken)).length,1);
+  assert.equal(await ackCheck(retryLease,ackToken,ackVersion),'ready');
+  assert.equal(await ackFinish(retryLease,ackToken,'acknowledged'),'completed');
+  assert.equal((await ackClaim(randomUUID(),ackToken)).length,0);
+  assert.equal(await active(account,'google-play',ackToken),2);
+  assert.equal(await apply(account,ackToken,{state:'expired',expiry:past}),'applied');
+
   const sameAccountToken=randomUUID();
   const same=await Promise.all([apply(account,sameAccountToken,{rev:'0'}),apply(account,sameAccountToken,{rev:'0'})]);
   assert.deepEqual(same.sort(),['applied','conflict']);

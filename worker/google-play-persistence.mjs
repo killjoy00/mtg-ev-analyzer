@@ -87,7 +87,7 @@ function sameAccessObservation(a,b) {
 // Two agreeing reads mitigate ambiguity, not a documented Google consistency guarantee.
 // Acknowledgement remains a later durable retry operation, never a client action.
 export async function observeAndApplyGooglePlaySubscription({
-  query,client,authUserId,purchaseToken,tokenEncryption,queueRetries=true,
+  query,client,authUserId,purchaseToken,tokenEncryption,queueRetries=true,includeAckEvidence=false,
 }={}) {
   if(typeof authUserId!=='string'||!UUID.test(authUserId))throw failure('PLAY_ACCOUNT');
   let expectedAccountBinding;
@@ -162,7 +162,10 @@ export async function observeAndApplyGooglePlaySubscription({
     if(['linked_unresolved','clock_skew','chain_mismatch'].includes(row.outcome))return queueRetry(row.outcome);
     // No tokens or provider payloads leave the persistence boundary.
     return {applied:row.outcome==='applied',outcome:row.outcome,
-      ...(state.denyOnly&&row.outcome==='applied'?{denialReason:state.denialReason}:{})};
+      ...(state.denyOnly&&row.outcome==='applied'?{denialReason:state.denialReason}:{}),
+      ...(includeAckEvidence&&row.outcome==='applied'&&!state.denyOnly&&state.eligible
+        ?{ackApplyVersion:(BigInt(version)+1n).toString()}:{}),
+    };
   }
   // The eventual processor must claim and complete by enqueue_version so a
   // newer retry cannot be discarded by a worker processing an older snapshot.
