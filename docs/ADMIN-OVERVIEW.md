@@ -40,6 +40,7 @@ are not deleted or replaced by mock screens.
 - Trend weekly players are deduplicated within each week. Observed players
   who merely saw a pick are not the same as completed-run players.
 - Platform reporting counts starts and completions independently, across all corpus versions. Daily uses Pacific game date; non-Daily uses start date and accepted completion date (legacy persistence-time fallback is labeled). Start-cohort rates include eventual completions, even on another platform or outside the window. Unknown and older native clients remain visible. Cross-platform adoption counts existing linked account or guest identities with observed completed play on both web and native; unlinked guests are never guessed to be the same person. Observed resumes require a valid unfinished-run view after at least 30 minutes without recorded activity; no retroactive inference or counting polling. These are internal aggregate counts, not sponsor impressions.
+- The Players & Retention platform cohorts use the first-ever eligible Daily start and completed Daily day, across all corpus versions. First-start conversion means a completed Daily within seven Pacific game days; retention uses mature next-day, seven-day and 3-in-7 denominators. Returns may happen on any platform. Multiple first-day platform categories are mixed/uncertain, not a guessed ordering. The optional report loads on expansion and never equates first gameplay with installs, site visits or account sign-ups.
 - Marketing first-touch attribution is client-observed and best effort. Its
   tracked arrivals, first tracked players and authoritative Daily sessions
   must never be treated as one exact conversion denominator.
@@ -59,7 +60,7 @@ are not deleted or replaced by mock screens.
 ## Incomplete measurements — not fabricated
 
 These need dedicated reporting or native analytics work: account creation to
-first Daily; one-and-done registered accounts; platform-specific retention;
+first Daily; one-and-done registered accounts;
 app store impressions, installs, attribution and conversion;
 native sharing; and reliable
 last-successful-public-post status for every automated destination.

@@ -334,6 +334,56 @@ export const ADMIN_PLATFORM_DETAILS_SQL=PLATFORM_SCOPE_CTE+`, completing AS MATE
 SELECT coalesce((SELECT jsonb_agg(to_jsonb(t) ORDER BY environment,start_platform,completion_platform) FROM transitions t),'[]'::jsonb)::text transitions,
   coalesce((SELECT jsonb_agg(to_jsonb(a) ORDER BY environment) FROM adoption a),'[]'::jsonb)::text adoption`;
 
+// First-Daily acquisition and retention are gameplay cohorts, NOT installs,
+// traffic sources or account sign-ups. Compute each identity's history before
+// the window filter. A first day with multiple transport categories gets a
+// single mixed/uncertain bucket rather than an arbitrary timestamp tie-break.
+export const ADMIN_PLATFORM_COHORT_SQL=`WITH eligible_daily AS MATERIALIZED (
+  SELECT coalesce(a.auth_user_id::text,'guest:'||s.player_id::text) person_id,s.day,
+    jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) complete,
+    CASE WHEN s.start_platform='unknown' AND s.start_native_transport THEN 'native_unknown' ELSE s.start_platform END start_platform,
+    CASE WHEN s.completion_platform='unknown' AND s.completion_native_transport THEN 'native_unknown' ELSE s.completion_platform END completion_platform
+  FROM draft_run_sessions s JOIN players p ON p.id=s.player_id
+  LEFT JOIN account_links a ON a.player_id=s.player_id
+  WHERE s.day IS NOT NULL AND s.day<=$3::date
+    AND NOT s.measurement_qa
+    AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
+    AND NOT EXISTS(SELECT 1 FROM account_links l JOIN pack1_admins admin ON admin.auth_user_id=l.auth_user_id WHERE l.player_id=s.player_id)
+), identity_days AS (
+  SELECT person_id,day,bool_or(complete) complete,
+    CASE WHEN count(DISTINCT start_platform)>1 THEN 'mixed' ELSE min(start_platform) END start_platform,
+    CASE WHEN count(DISTINCT completion_platform) FILTER(WHERE complete)>1 THEN 'mixed'
+         ELSE min(completion_platform) FILTER(WHERE complete) END completion_platform
+  FROM eligible_daily GROUP BY person_id,day
+), histories AS (
+  SELECT person_id,min(day) first_start,min(day) FILTER(WHERE complete) first_completion,
+    (array_agg(start_platform ORDER BY day))[1] first_start_platform,
+    (array_agg(completion_platform ORDER BY day) FILTER(WHERE complete))[1] first_completion_platform,
+    array_agg(day ORDER BY day) FILTER(WHERE complete) completed_days
+  FROM identity_days GROUP BY person_id
+), cohorts AS (
+  SELECT 'first_start' kind,first_start_platform platform,first_start cohort_day,
+    coalesce(first_completion BETWEEN first_start AND first_start+6,false) converted,
+    false next_return,false week_return,false three_in_seven
+  FROM histories WHERE first_start BETWEEN $1::date AND $2::date
+  UNION ALL
+  SELECT 'first_completion',first_completion_platform,first_completion,false,
+    first_completion+1=ANY(completed_days),
+    EXISTS(SELECT 1 FROM unnest(completed_days) d(day) WHERE d.day BETWEEN first_completion+1 AND first_completion+7),
+    (SELECT count(*) FROM unnest(completed_days) d(day) WHERE d.day BETWEEN first_completion AND first_completion+6)>=3
+  FROM histories WHERE first_completion BETWEEN $1::date AND $2::date
+)
+SELECT kind,coalesce(platform,'all') platform,count(*)::int cohort_people,
+  count(*) FILTER(WHERE kind='first_start' AND cohort_day+6<$3::date)::int conversion_mature,
+  count(*) FILTER(WHERE kind='first_start' AND cohort_day+6<$3::date AND converted)::int conversion_completed,
+  count(*) FILTER(WHERE kind='first_completion' AND cohort_day+1<$3::date)::int next_day_mature,
+  count(*) FILTER(WHERE kind='first_completion' AND cohort_day+1<$3::date AND next_return)::int next_day_returned,
+  count(*) FILTER(WHERE kind='first_completion' AND cohort_day+7<$3::date)::int seven_day_mature,
+  count(*) FILTER(WHERE kind='first_completion' AND cohort_day+7<$3::date AND week_return)::int seven_day_returned,
+  count(*) FILTER(WHERE kind='first_completion' AND cohort_day+6<$3::date)::int three_in_seven_mature,
+  count(*) FILTER(WHERE kind='first_completion' AND cohort_day+6<$3::date AND three_in_seven)::int three_in_seven_reached
+FROM cohorts GROUP BY GROUPING SETS ((kind,platform),(kind)) ORDER BY kind,platform`;
+
 export async function handleDashboardAdmin(request,query) {
   const url=new URL(request.url),path=url.pathname;
   if(request.method!=='GET')throw Object.assign(Error('Method not allowed.'),{status:405});
@@ -342,6 +392,17 @@ export async function handleDashboardAdmin(request,query) {
     const found=rows(data);
     return {generated_at:new Date().toISOString(),day,corpus_scope:'all',
       daily:found.filter(x=>x.kind==='day'),weekly:found.filter(x=>x.kind==='week')};
+  }
+  if(path==='/v1/admin/overview/platform-cohorts') {
+    const {from,to}=dateRange(url,{days:30,maxDays:366}),today=gameDateKey();
+    if(to>today)throw Object.assign(Error('Choose dates no later than today.'),{status:400});
+    const data=await timed(query,'platform_cohorts',ADMIN_PLATFORM_COHORT_SQL,[from,to,today]);
+    return {generated_at:new Date().toISOString(),from,to,as_of_day:today,corpus_scope:'all',rows:rows(data),
+      definitions:{acquisition:'First recorded Daily start, not install or signup; conversion by the end of its seventh Pacific game day',
+        retention:'First completed Daily day, then completed play on any platform on day +1, days +1 through +7, or at least three distinct days including first day through +6',
+        platform:'Single platform category per first day; multiple categories are mixed/uncertain; unknown is retained',
+        maturity:'Only completed follow-up windows enter denominators; the current Pacific day is not mature',
+        identity:'Existing linked account or guest player ID; no inferred links'}};
   }
   if(path==='/v1/admin/overview/platforms') {
     const {from,to}=dateRange(url,{days:14,maxDays:366});

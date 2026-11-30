@@ -7,7 +7,9 @@ import type { MobileSession } from '@/src/storage/session';
 export type DailyEnvironment = 'mixed' | 'powered-cube' | 'latest';
 export type PracticeEnvironment = 'mixed' | 'powered-cube';
 
-const clientPlatform = Platform.OS === 'ios' || Platform.OS === 'android' ? Platform.OS : undefined;
+// Missing/unsupported platform metadata is never guessed (including test harnesses).
+const os = Platform?.OS;
+const clientPlatform = os === 'ios' || os === 'android' ? os : undefined;
 
 export const DAILY_ENVIRONMENTS: readonly DailyEnvironment[] = ['mixed', 'powered-cube', 'latest'];
 
@@ -248,7 +250,7 @@ export function recordDailyShareArrival(session: MobileSession, environment: Dai
     timeoutMs: 5000,
     body: { events: [{ name: 'daily_share_arrival', props: {
       source: 'result_share', daily: true, kind: dated ? 'dated' : 'undated',
-      set: environment, context: Platform.OS,
+      set: environment, context: os ?? 'unknown',
     } }] },
   });
 }
@@ -391,7 +393,7 @@ export async function submitDraftRunDecisionReport(
       reason,
       comment: comment.trim() || null,
       client: {
-        platform: Platform.OS === 'ios' ? 'ios' : Platform.OS === 'android' ? 'android' : 'unknown',
+        platform: clientPlatform ?? 'unknown',
         version: Application.nativeApplicationVersion ?? null,
         build: Application.nativeBuildVersion ?? null,
       },

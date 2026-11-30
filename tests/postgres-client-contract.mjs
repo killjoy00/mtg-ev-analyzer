@@ -178,7 +178,7 @@ try {
     assert.deepEqual(eventRows.find(e=>e.event_name==='daily_completed'),{event_name:'daily_completed',platform:completionPlatform,n:'1'});
     console.log('Real client/gateway/worker/PostgreSQL contract passed: '+environment);
   }
-  const {ADMIN_PLATFORM_SQL,ADMIN_PLATFORM_DETAILS_SQL}=await import('../worker/admin-dashboard.mjs');
+  const {ADMIN_PLATFORM_SQL,ADMIN_PLATFORM_DETAILS_SQL,ADMIN_PLATFORM_COHORT_SQL}=await import('../worker/admin-dashboard.mjs');
   const report=(await fixtureQuery(ADMIN_PLATFORM_SQL,[status.day,status.day,'daily'])).rows;
   for(const format of ['all','mixed','latest','powered-cube']){
     const total=report.find(row=>row.environment===format&&row.platform==='all');
@@ -247,7 +247,58 @@ try {
     }
     await fixtureQuery('DELETE FROM players WHERE id IN ($1::uuid,$2::uuid)',[synthetic,qa]);
   }
-  console.log('Platform completion recovery, independent start/finish, adoption and Admin reconciliation passed.');
+  // Synthetic first-Daily cohorts on a fully elapsed day. Compare deltas to
+  // the actual local fixture, never production. Include cross-platform returns,
+  // two first-day platforms, unknown history, QA, and a non-converting start.
+  const cohortDay=(await fixtureQuery('SELECT ($1::date-10)::text day',[status.day])).rows[0].day;
+  const cohortParams=[cohortDay,cohortDay,status.day],cohortPeople=Array.from({length:4},()=>crypto.randomUUID());
+  const cohortBefore=(await fixtureQuery(ADMIN_PLATFORM_COHORT_SQL,cohortParams)).rows;
+  const cohortIds=[];
+  const addDaily=async(owner,offset,startPlatform,finishPlatform,{environment='mixed',complete=true,qaFlag=false}={})=>{
+    const id=crypto.randomUUID();cohortIds.push(id);
+    await fixtureQuery(`INSERT INTO draft_run_sessions(id,player_id,day,seed,corpus_version,scoring_version,puzzle_ids,seen_sources,answers,environment,created_at,
+      completion_accepted_at,start_platform,completion_platform,start_native_transport,completion_native_transport,measurement_qa)
+      SELECT $1::uuid,$2::uuid,$3::date+$4::int,$1::text,corpus_version,scoring_version,puzzle_ids,'[]'::jsonb,
+        CASE WHEN $5::boolean THEN answers ELSE '[]'::jsonb END,$6,
+        (($3::date+$4::int)::timestamp+interval '12 hours') AT TIME ZONE 'America/Los_Angeles',
+        CASE WHEN $5::boolean AND $8<>'unknown' THEN (($3::date+$4::int)::timestamp+interval '13 hours') AT TIME ZONE 'America/Los_Angeles' END,
+        $7,$8,$7 IN ('ios','android'),$8 IN ('ios','android'),$9::boolean
+      FROM draft_run_sessions WHERE player_id=$10::uuid AND day=$11::date AND environment='mixed' LIMIT 1`,
+      [id,owner,cohortDay,offset,complete,environment,startPlatform,finishPlatform,qaFlag,player.playerId,status.day]);
+  };
+  try {
+    for(const [i,id] of cohortPeople.entries())await fixtureQuery('INSERT INTO players(id,display_name) VALUES($1::uuid,$2)',[id,i===3?'QA platform cohort':'Platform cohort fixture']);
+    const [mixed,unknown,nonconvert,qaPlayer]=cohortPeople;
+    await addDaily(mixed,0,'web','ios');
+    await addDaily(mixed,0,'android','web',{environment:'powered-cube'});
+    await addDaily(mixed,1,'web','web');
+    await addDaily(mixed,6,'web','web');
+    await addDaily(unknown,0,'unknown','unknown');
+    await addDaily(nonconvert,0,'ios','unknown',{complete:false});
+    await addDaily(qaPlayer,0,'web','web',{qaFlag:true});
+    const after=(await fixtureQuery(ADMIN_PLATFORM_COHORT_SQL,cohortParams)).rows;
+    const delta=(kind,platform,key)=>Number(after.find(r=>r.kind===kind&&r.platform===platform)?.[key]||0)-Number(cohortBefore.find(r=>r.kind===kind&&r.platform===platform)?.[key]||0);
+    assert.equal(delta('first_start','all','cohort_people'),3);
+    assert.equal(delta('first_start','all','conversion_mature'),3);
+    assert.equal(delta('first_start','all','conversion_completed'),2);
+    assert.equal(delta('first_start','mixed','cohort_people'),1);
+    assert.equal(delta('first_start','ios','conversion_completed'),0);
+    assert.equal(delta('first_completion','all','cohort_people'),2);
+    assert.equal(delta('first_completion','mixed','next_day_returned'),1,'Return on another platform counts');
+    assert.equal(delta('first_completion','mixed','seven_day_returned'),1);
+    assert.equal(delta('first_completion','mixed','three_in_seven_reached'),1);
+    assert.equal(delta('first_completion','unknown','cohort_people'),1,'Historical unknown stays in the cohort');
+    const totals=kind=>after.filter(r=>r.kind===kind&&r.platform!=='all').reduce((n,r)=>n+Number(r.cohort_people),0);
+    for(const kind of ['first_start','first_completion'])assert.equal(totals(kind),Number(after.find(r=>r.kind===kind&&r.platform==='all').cohort_people));
+    const later=(await fixtureQuery(ADMIN_PLATFORM_COHORT_SQL,[(await fixtureQuery('SELECT ($1::date+1)::text day',[cohortDay])).rows[0].day,(await fixtureQuery('SELECT ($1::date+6)::text day',[cohortDay])).rows[0].day,status.day])).rows;
+    const baselineLater=(await fixtureQuery(ADMIN_PLATFORM_COHORT_SQL,[status.day,status.day,status.day])).rows;
+    assert.ok(baselineLater.every(r=>Number(r.conversion_mature)===0&&Number(r.next_day_mature)===0&&Number(r.seven_day_mature)===0),'Current-day cohorts have no mature follow-up');
+    assert.ok(later.every(r=>Number(r.cohort_people)>=0),'Later window is computed from first-ever days');
+  } finally {
+    for(const id of cohortIds)await fixtureQuery('DELETE FROM draft_run_sessions WHERE id=$1::uuid',[id]);
+    for(const id of cohortPeople)await fixtureQuery('DELETE FROM players WHERE id=$1::uuid',[id]);
+  }
+  console.log('Platform completion recovery, independent start/finish, adoption, acquisition, retention and Admin reconciliation passed.');
   // In the isolated fixture this player was non-QA at session creation,
   // so the immutable per-run measurement_qa flag correctly remains false.
   const {trophySourceLosses}=await import('../worker/trophy-source-record.mjs');

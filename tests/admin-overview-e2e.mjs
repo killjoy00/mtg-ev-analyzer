@@ -19,6 +19,12 @@ export async function runOverviewChecks(browser) {
     requests.push({path,method:request.method(),query:url.search});
     if(path==='/v1/admin/access')return route.fulfill({json:{ok:true,role}});
     if(path==='/v1/admin/overview/trends')return route.fulfill({json:{daily:[{label:'2026-10-23',completed_runs:8,daily_players:7}],weekly:[{label:'current',observed_players:20,completed_runs:28,daily_players:14,daily_completions:20,new_accounts:7,answers:50,trophy_matches:25},{label:'previous',observed_players:10,completed_runs:14,daily_players:7,daily_completions:10,new_accounts:3,answers:40,trophy_matches:16}]}});
+    if(path==='/v1/admin/overview/platform-cohorts')return route.fulfill({json:{rows:[
+      {kind:'first_start',platform:'all',cohort_people:10,conversion_mature:5,conversion_completed:3},
+      {kind:'first_start',platform:'web',cohort_people:10,conversion_mature:5,conversion_completed:3},
+      {kind:'first_completion',platform:'all',cohort_people:3,next_day_mature:3,next_day_returned:2,seven_day_mature:2,seven_day_returned:1,three_in_seven_mature:2,three_in_seven_reached:1},
+      {kind:'first_completion',platform:'ios',cohort_people:3,next_day_mature:3,next_day_returned:2,seven_day_mature:2,seven_day_returned:1,three_in_seven_mature:2,three_in_seven_reached:1},
+    ]}});
     if(path==='/v1/admin/overview/platforms')return route.fulfill({json:{from:url.searchParams.get('from'),to:url.searchParams.get('to'),scope:url.searchParams.get('scope'),adoption:[{environment:'all',total_identities:4,web_only_observed:1,native_only_observed:1,web_and_native:1,unknown_only:1,ios_and_android:0,with_unknown:1}],transitions:[],rows:[
       {environment:'all',platform:'all',run_starts:7,run_completions:5,observed_resumed_runs:2,completed_start_cohort:5,completing_linked_or_guest_identities:4},
       {environment:'all',platform:'web',run_starts:5,run_completions:2,completed_start_cohort:4,completing_linked_or_guest_identities:2},
@@ -89,6 +95,10 @@ export async function runOverviewChecks(browser) {
     await page.locator('#admin-primary-nav a[href="?area=players"]').click();
     await page.getByRole('heading',{name:'Players & Retention'}).waitFor();
     await page.locator('#players-cohorts').getByText('37.5%',{exact:false}).waitFor();
+    assert.equal(requests.some(r=>r.path==='/v1/admin/overview/platform-cohorts'),false,'Platform cohorts load on demand');
+    await page.locator('#players-platform-details > summary').click();
+    await page.locator('#players-platform-cohorts').getByRole('heading',{name:'First Daily starts'}).waitFor();
+    await page.locator('#players-platform-cohorts').getByText('60.0% · 3 of 5 · Small sample',{exact:true}).first().waitFor();
     await page.locator('#players-habit-details > summary').click();
     await page.locator('#players-habit-history').getByText('Ever 3-in-7',{exact:true}).waitFor();
     await page.locator('#players-habit-history').getByText('Rolling seven-day activity',{exact:true}).waitFor();

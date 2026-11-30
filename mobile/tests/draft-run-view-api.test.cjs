@@ -95,3 +95,16 @@ test('Android start and final-pick requests pass the same bounded platform', asy
   await api.submitDraftRunPick({ id: 'synthetic-run', revision: 7, answers: Array(7).fill({}), current: { puzzle_id: 'last-pick' } }, 'card-a', session);
   assert.deepEqual(requests.map(r => r.clientPlatform), ['android', 'android']);
 });
+
+test('missing or unsupported React Native Platform never crashes module loading or asserts an OS', async () => {
+  for (const rn of [{}, { Platform: { OS: 'web' } }]) {
+    const requests = [];
+    const api = compileModule('src/api/draftRun.ts', {
+      'expo-application': {},
+      'react-native': rn,
+      '@/src/api/client': { requestJson: async (url, options) => { requests.push(options); return { ok: true }; } },
+    });
+    await api.startDailyDraftRun({ playerToken: 'synthetic-player-token' }, 'mixed');
+    assert.equal(requests[0].clientPlatform, undefined);
+  }
+});
