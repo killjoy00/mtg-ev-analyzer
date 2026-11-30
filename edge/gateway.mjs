@@ -2,6 +2,7 @@ import {TRACE_HEADER,REASON_HEADER,traceId,backendReason,providerRay,failureIndi
 import {isIP} from 'node:net';
 import {readJson} from '../worker/request-json.mjs';
 import {PROD_ORIGINS} from '../worker/account-config.mjs';
+import {classifyPlatformTransport} from './platform-attribution.mjs';
 import {nativePatreonAction} from '../worker/patreon-mobile-policy.mjs';
 import {appleSubscriptionAction,nativeAppleSubscriptionAction} from '../worker/apple-subscription-policy.mjs';
 import {ADMIN_API_VERSION} from '../admin-api-contract.mjs';
@@ -562,6 +563,12 @@ export async function gateway(request,env,fetcher=fetch) {
     else if(playerToken)headers.set('authorization','Bearer '+playerToken);
     else if(mobileSession)headers.set('authorization','Bearer '+mobileSession);
     else if(preview&&request.headers.has('authorization'))headers.set('authorization',request.headers.get('authorization'));
+    // Rebuild this internal header from the actual selected credential transport.
+    // A caller-supplied internal header is never forwarded. A browser origin or
+    // selected browser cookie cannot assert native OS attribution.
+    if(env.ORIGIN_SECRET&&match[1]==='draft'&&!weeklyPublisher)headers.set('x-pack1-attribution-platform',classifyPlatformTransport({
+      playerToken,mobileSession,origin,declaredPlatform:request.headers.get('x-pack1-client-platform'),
+    }));
     if(mobileAccount)headers.set('x-pack1-mobile-account',mobileAccount);
     if(idempotencyKey)headers.set('x-idempotency-key',idempotencyKey);
     if(request.headers.has('x-pack1-csrf'))headers.set('x-pack1-csrf',request.headers.get('x-pack1-csrf'));
