@@ -17,6 +17,8 @@ name: Pool-aware v7 joint - development fits (holdout only)
 # Round 4 complete (runs 46341678103 + 46361079326): J2-s1 remains the recipe.
 # Round 5: research/v7-joint-dev-round5-drift.json (age-weighted half-lives 120/60/30/14 days;
 # unweighted J2-s1 must reproduce round 4) on tables run 46446607413 (schema v4).
+# Round 5 complete (run 46507158294): hl14 best, at the grid edge; confounded with prior strength.
+# Round 5b: research/v7-joint-dev-round5b-drift-controls.json (normalised and uniform controls, hl7).
 
 on:
   push:
@@ -37,7 +39,7 @@ env:
   OMP_NUM_THREADS: '1'
   TABLES_RUN_ID: '46446607413'
   TABLES_RUN_ID_MOM: '46446607413'
-  CONFIGS: research/v7-joint-dev-round5-drift.json
+  CONFIGS: research/v7-joint-dev-round5b-drift-controls.json
   SHARED_PRIOR_ARM: J2-s1
   SHARED_PRIOR_RUN_1: '46284666821'
   SHARED_PRIOR_RUN_2: '46310120996'

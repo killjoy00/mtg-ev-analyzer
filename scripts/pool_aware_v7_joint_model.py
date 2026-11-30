@@ -84,6 +84,10 @@ class Config:
     shared_prior: bool = False       # structural prior mean = cross-format shared estimate (else 0)
     half_life_days: float = 0.       # drift: training rows weighted 0.5 ** (age / half-life), age measured
                                      # back from the training end (tables v4); 0 = no age weighting
+    weight_mode: str = 'decay'       # with half_life_days: 'decay' (unnormalised age weights), 'normalised'
+                                     # (same weights rescaled to mean 1 on fit rows: recency only, no extra
+                                     # prior pull) or 'uniform' (every fit row at the decay weights' mean:
+                                     # the same prior pull, no recency). Round 5 controls.
     embedding: bool = False          # learned low-rank pair interaction (pool_aware_v7_joint_embedding):
                                      # rank/ridge chosen on an inner draft split of training rows, then refit
 
@@ -281,7 +285,21 @@ class Design:
             age = np.where(self.fit_rows, (t.training_end - np.nan_to_num(dt)) / 86400., 0.)
             if (age[self.fit_rows] < -1e-6).any():
                 raise ValueError('training draft after the training end')
-            self.fit_rows = self.fit_rows * .5 ** (np.maximum(age, 0.) / cfg.half_life_days)
+            base_rows = self.fit_rows
+            w = base_rows * .5 ** (np.maximum(age, 0.) / cfg.half_life_days)
+            mean_w = float(w[base_rows].mean())
+            if cfg.weight_mode == 'decay':
+                self.fit_rows = w
+            elif cfg.weight_mode == 'normalised':
+                self.fit_rows = w / mean_w
+            elif cfg.weight_mode == 'uniform':
+                self.fit_rows = base_rows * mean_w
+            else:
+                raise ValueError(f'unknown weight_mode {cfg.weight_mode!r}')
+            self.mean_age_weight = mean_w
+            self.base_fit_rows = base_rows
+        elif cfg.weight_mode != 'decay':
+            raise ValueError('weight_mode needs half_life_days')
         self.mask = np.repeat(self.fit_rows, t.sizes).astype(float)
         self.prior_mean_struct = np.zeros(N_STRUCT)
         if cfg.shared_prior:
@@ -542,8 +560,22 @@ def self_test():
             assert inf['converged'], inf
             losses[hl] = evaluate(td, dd.score_weights(wv), ~td.train)['log_loss']
         assert losses[20.] < losses[0.] - .01, losses
+        dec = Design(td, Config('d', tau_card=.3, tau_band=10., half_life_days=20.))
+        nrm = Design(td, Config('d', tau_card=.3, tau_band=10., half_life_days=20., weight_mode='normalised'))
+        uni = Design(td, Config('d', tau_card=.3, tau_band=10., half_life_days=20., weight_mode='uniform'))
+        fr = dec.base_fit_rows
+        assert fr.dtype == bool and abs(nrm.fit_rows[fr].mean() - 1) < 1e-12
+        assert np.allclose(nrm.fit_rows, dec.fit_rows / dec.mean_age_weight)
+        assert np.allclose(uni.fit_rows[fr], dec.mean_age_weight) and not uni.fit_rows[~fr].any()
+        assert abs(uni.fit_rows.sum() - dec.fit_rows.sum()) < 1e-9 * dec.fit_rows.sum()
+        for name, dd in (('normalised', nrm), ('uniform', uni)):
+            wv, inf = dd.fit()
+            assert inf['converged'], inf
+            losses[name] = evaluate(td, dd.score_weights(wv), ~td.train)['log_loss']
+        assert losses['normalised'] < losses['uniform'] - .01, losses   # synthetic drift is recency, not shrinkage
     print(f'Joint model contracts passed: analytic gradient, strength recovery r={corr:.3f}, '
-          f'holdout temperature {ev["temperature_exponent"]:.2f}, drift weighting {losses[0.]:.3f} -> {losses[20.]:.3f}.')
+          f'holdout temperature {ev["temperature_exponent"]:.2f}, drift weighting {losses[0.]:.3f} -> {losses[20.]:.3f} '
+          f'(normalised {losses["normalised"]:.3f}, uniform {losses["uniform"]:.3f}).')
 
 
 EMBED_MAXITER = 1500   # pool_aware_v7_joint_embedding CLI default used in development

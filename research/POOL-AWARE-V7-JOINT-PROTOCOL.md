@@ -285,3 +285,30 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
       - the outer delta against the ridge-1-floor selection.
     - **No further extension:** if 0.1 is again the most selected ridge, the grid is not extended without an owner decision.
   - **If drift passes,** the combined confirmation round re-selects the embedding's rank and ridge with age weighting on, because weighting changes the effective sample size and so the ridge balance.
+- **2026-11-30, round 5 drift result (run 46507158294, all 31 formats; development only).**
+  - **Parity.** The J2-s1 arm reproduces round 4 to within 1.9e-6 raw log loss per format, with identical decision counts. Pooled values agree to the printed precision (0.93334 / 0.97909 / 1.14382). Not bit-identical: the model module has changed since round 4 (embedding and weighting code), which moves the optimizer's stopping point slightly.
+  - **Pooled tempered strong log loss, arm minus J2-s1 (95% paired interval), Strict / Legacy / Cube:**
+    - hl120: -0.0022 / -0.0026 / -0.0003;
+    - hl60: -0.0044 / -0.0051 / -0.0005;
+    - hl30: -0.0084 / -0.0098 / -0.0010;
+    - hl14: -0.0162 [-0.0166, -0.0158] / -0.0187 [-0.0195, -0.0178] / -0.0020 [-0.0030, -0.0011].
+  - **Rule.** hl14 has the lowest Strict-plus-Legacy loss and clears the bar (Cube improves). Every format improves at hl14, from -0.002 (Cube) to -0.042 (LTR). The pooled Legacy exponent moves from 1.10 to 1.05 at hl14 and hl30.
+  - **Not yet accepted as drift.**
+    - **Grid edge.** The gain roughly doubles with each halving of the half-life (0.002, 0.004, 0.008, 0.016), so the smallest value tested, 14 days, is at the edge of the grid and the gain shows no sign of levelling off.
+    - **Confound.** The weighting is unnormalised. A shorter half-life lowers the total likelihood weight, so the fixed priors pull harder; that total also falls roughly as 1/half-life. A pure regularisation effect would produce the same pattern, so recency and prior strength are confounded.
+- **2026-11-30, round 5b plan: drift controls (predeclared before any result).** `Config.weight_mode` adds two controls at the same half-life. Synthetic check (model self-test, true drift planted): normalised 1.339 against uniform 1.437, so the controls separate the two effects.
+  - **The controls:**
+    - **normalised:** the decay weights rescaled to mean 1 on fit rows, so recency only, with unchanged prior pull;
+    - **uniform:** every fit row at the decay weights' mean, so the same prior pull, with no recency.
+  - **Arms** (`research/v7-joint-dev-round5b-drift-controls.json`), on the same tables (run 46446607413), split and holdout as round 5:
+    - J2-s1;
+    - hl14, a rerun that must reproduce round 5;
+    - hl14-norm and hl14-uniform;
+    - hl7 and hl7-norm.
+  - **Reading.**
+    - **Recency** is established if hl14-norm alone clears the bar against J2-s1: better than -0.002 in Strict and in Legacy, Cube no worse.
+    - **Prior strength** is established if hl14-uniform alone clears the same bar.
+    - **Shares.** Report the share of the hl14 gain that uniform reproduces, by scope.
+  - **Selection** for the combined round: the lowest Strict-plus-Legacy loss among the decay and normalised arms that clear the bar.
+    - **hl7.** hl7 and hl7-norm are report-only. If either beats its hl14 counterpart by more than 0.002 in Strict and Legacy, the edge (whether to test shorter half-lives) goes to the owner, as for the ridge grid. The 14-day arms are then used for the combined round unless the owner decides otherwise.
+    - **Uniform** is a control and is never selected. If prior strength explains the gain, changing the prior scale is a separate study and an owner decision.
