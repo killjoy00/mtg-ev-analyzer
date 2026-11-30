@@ -215,3 +215,11 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
     - `validation_read.retrofit_temperatures` is pinned;
     - the commit is tagged `[joint-final-read]`.
   - **Still required before the owner can freeze:** the retrofit temperatures (run 46424908905). Cold-start LOFO predictions are report-only. If none are supplied, the scorer reports them as missing.
+- **2026-11-30, cold-start study complete (grading agent; run 46423590862, report on #1863).** KTK, TMT, HOB, FRA, MSH and FDN, each with its earliest 5%, 10%, 25% and 100% of training drafts. The holdout is unchanged. The comparator is v6 cross-fitted on the same reduced data.
+  - **Result.** J2-s1 beats v6 in all 24 cells on log loss and top-1, every paired interval excluding zero. Pooled log loss J − v6: −0.252 at 5%, −0.204 at 10%, −0.165 at 25%, −0.157 at 100%. Top-1 gain: +7.5, +6.3, +5.5 and +5.1 points. J also wins in all 24 cells at the frozen exponents (J 1.10, v6 1.75).
+  - **New-set rule.** No transitional v6 period. The smallest tested cell (KTK 5%: 388 drafts, 81 strong) is the minimum evidence, not a derived threshold. Less data, including launch day, is untested.
+  - **Open for serving rules, not acceptance.**
+    - The pooled best exponent drifts with data: 0.90 at 5%, 0.95 at 10%, 1.00 at 25%, 1.10 at 100%. J is over-confident on thin sets, and findability and grades depend on the exponent.
+    - Absolute quality at 5% is far below a mature set: J loss 1.30 against 0.91, top-1 52% against 66%.
+    - Serving part 2 decides the readiness rule and the new-set exponent together.
+  - **The study used J2-s1.** If the recipe changes, it is rerun on the new recipe.
