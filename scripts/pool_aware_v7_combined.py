@@ -383,9 +383,6 @@ def measure_stage(sid, prior_folder, fits_folder, registry_folder, reviewed_fold
     manifest = exp.directory(sid) / 'manifest.json'
     if prepared is None:
         e, o, metadata, draft_path, prov, model, ids, windows = refit.prepare(sid, manifest, prior, 'validation')
-        outcomes = stat.selected_outcomes(draft_path, {r.source for r, _, _ in e + o})
-        trad, te, to = refit.traditional(sid, model, metadata, prov['baseline_cutoff'], windows, ids)
-        del model, ids
     else:
         e, o, metadata, prov, outcomes, trad, te, to = prepared
         if prov.get('phase') != 'validation' or not set(outcomes) <= {r.source for r,_,_ in e+o}:
@@ -395,6 +392,10 @@ def measure_stage(sid, prior_folder, fits_folder, registry_folder, reviewed_fold
               'baseline_colour_coverage', 'recovery'):
         if prov[k] != fp[k]:
             raise ValueError('fit/validation provenance mismatch ' + k)
+    if prepared is None:
+        outcomes = stat.selected_outcomes(draft_path, {r.source for r, _, _ in e + o})
+        trad, te, to = refit.traditional(sid, model, metadata, fp['baseline_cutoff'], windows, ids)
+        del model, ids
     if trad != old['traditional_archive']:
         raise ValueError('Traditional coverage parity failure')
     rules, rules_v2 = mana.index(metadata), v2.index(metadata)
