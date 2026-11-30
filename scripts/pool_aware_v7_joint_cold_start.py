@@ -61,6 +61,16 @@ def table_identity(path, sid, limit):
     return m
 
 
+def validate_bank(loss,hits,n,grid,arm):
+    # The frozen model shares 1/k credit when k candidates tie at the top.
+    # Per-draft sums are legitimately fractional, especially at low counts.
+    require(loss.shape==(len(n),len(grid)) and hits.shape==n.shape,
+            'invalid bank shape: '+arm)
+    require(np.isfinite(loss).all() and (loss>=0).all(), 'invalid loss bank: '+arm)
+    require(np.isfinite(hits).all() and (hits>=0).all() and (hits<=n).all(),
+            'invalid top1 bank: '+arm)
+
+
 def cell(tables, fitted, config, sid, limit, output):
     m = table_identity(tables, sid, limit)
     d = read(fitted/'development.json')
@@ -120,11 +130,9 @@ def cell(tables, fitted, config, sid, limit, output):
     with np.load(fitted/'draft-losses.npz',allow_pickle=False) as z:
         for arm in ARMS:
             loss, hits = z[arm+'__loss'], z[arm+'__hits']
-            require(np.array_equal(z[arm+'__ids'],ids) and np.array_equal(z[arm+'__n'],n)
-                    and loss.shape==(len(n),len(grid)) and hits.shape==n.shape
-                    and np.isfinite(loss).all() and (loss>=0).all() and np.isfinite(hits).all()
-                    and (hits>=0).all() and (hits<=n).all() and (hits==np.floor(hits)).all(),
-                    'unpaired/invalid draft bank')
+            require(np.array_equal(z[arm+'__ids'],ids) and np.array_equal(z[arm+'__n'],n),
+                    'unpaired draft identities/counts: '+arm)
+            validate_bank(loss,hits,n,grid,arm)
             ev=d['arms'][arm]['holdout_strong']
             require(ev['decisions']==int(n.sum())
                     and np.isclose(loss[:,raw].sum()/n.sum(),ev['log_loss'],rtol=0,atol=1e-10)
@@ -271,7 +279,17 @@ def self_test():
     r=summarize(*metrics(bank,[1,0],np.random.default_rng(SEED)))
     require(np.isclose(r['delta_loss'],-.2) and np.allclose(r['delta_loss_ci95'],[-.2,-.2])
             and r['delta_top1']==1 and r['delta_top1_ci95']==[1,1], 'bootstrap fixture')
-    print('Cold-start paired bootstrap fixture passed.')
+    # Accept legitimate fractional ties but still reject invalid counts.
+    tied=np.array([.5,1./3,2.5])
+    validate_bank(bank['J2-s1__loss'],tied,n,grid,'fractional tie fixture')
+    for bad in (np.array([-.1,1.,2.]),np.array([3.,1.,2.]),np.array([np.nan,1.,2.])):
+        try:
+            validate_bank(bank['J2-s1__loss'],bad,n,grid,'negative fixture')
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('invalid top1 bank accepted')
+    print('Cold-start paired bootstrap and fractional top1 tie fixtures passed.')
 
 
 def main():
