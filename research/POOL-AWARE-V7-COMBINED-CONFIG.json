@@ -1,6 +1,6 @@
 {
   "protocol": "v7-combined-final-v1",
-  "status": "draft",
+  "status": "frozen",
   "issue": 1863,
   "note": "Single combined refit, validation and read-only production shadow. Frozen before any validation-window read; the pipeline refuses to run unless status is 'frozen'.",
   "features": "reviewed final six (A and B dropped by run 46208605290; stage-varying rejected by run 46183819301; ALSA excluded)",
@@ -29,8 +29,10 @@
     "result": "context 1.0 failed separation non-inferiority in Strict and Legacy (lower bounds -0.0025 and -0.0027 vs -0.002); card scale not evaluated; 0.5/0.5 retained"
   },
   "partial_credit_calibration": {
-    "status": "pending",
-    "adopted_fix": null
+    "status": "completed",
+    "adopted_fix": null,
+    "run_id": 46229011154,
+    "result": "fixing-source adjustment rejected: improved overall predictive loss but failed three predeclared acceptance criteria; no further calibration features (issue #1863 comment 7256056969)"
   },
   "card_terms": {
     "contrast": "strong minus ordinary card effects with rarity shrinkage",
@@ -55,5 +57,7 @@
     "historical_regrades": false,
     "ci_gate_changes": false
   },
-  "role": "comparator and fallback for the v7 joint model (research/POOL-AWARE-V7-JOINT-PROTOCOL.md); scored only inside the single final validation read"
+  "role": "comparator and fallback for the v7 joint model (research/POOL-AWARE-V7-JOINT-PROTOCOL.md); scored only inside the single final validation read",
+  "frozen_on": "2026-11-29",
+  "launch_rule": "never launched on its own: scored only inside the single joint final validation read (research/POOL-AWARE-V7-JOINT-CONFIG.json), which reads the validation window once for every contender"
 }
