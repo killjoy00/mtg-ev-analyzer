@@ -235,6 +235,38 @@ LEFT JOIN first_players n USING(source,campaign)
 ORDER BY daily_completions DESC,daily_starts DESC,tracked_arrivals DESC,k.source,k.campaign
 LIMIT 80`;
 
+// Use the Daily's Pacific game date, all corpus versions, and the same QA/admin
+// exclusions as Habits. Start and completion are separate observations, so a
+// completion rate is a start-cohort rate (including cross-platform finishes),
+// never completions on a platform divided by starts on that platform.
+export const ADMIN_PLATFORM_SQL=`WITH daily_runs AS MATERIALIZED (
+  SELECT s.environment,s.player_id,
+    coalesce(a.auth_user_id::text,'guest:'||s.player_id::text) person_id,
+    jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) complete,
+    CASE WHEN s.start_platform='unknown' AND s.start_native_transport THEN 'native_unknown' ELSE s.start_platform END start_platform,
+    CASE WHEN s.completion_platform='unknown' AND s.completion_native_transport THEN 'native_unknown' ELSE s.completion_platform END completion_platform
+  FROM draft_run_sessions s JOIN players p ON p.id=s.player_id
+  LEFT JOIN account_links a ON a.player_id=s.player_id
+  WHERE s.day BETWEEN $1::date AND $2::date
+    AND NOT s.measurement_qa
+    AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
+    AND NOT EXISTS (SELECT 1 FROM account_links l JOIN pack1_admins admin ON admin.auth_user_id=l.auth_user_id WHERE l.player_id=s.player_id)
+), platform_events AS (
+  SELECT environment,player_id,person_id,start_platform platform,true is_start,complete FROM daily_runs
+  UNION ALL
+  SELECT environment,player_id,person_id,completion_platform,false,true FROM daily_runs WHERE complete
+)
+SELECT coalesce(environment,'all') environment,coalesce(platform,'all') platform,
+  count(*) FILTER(WHERE is_start)::int daily_starts,
+  count(*) FILTER(WHERE NOT is_start)::int daily_completions,
+  count(*) FILTER(WHERE is_start AND complete)::int completed_start_cohort,
+  count(DISTINCT player_id) FILTER(WHERE NOT is_start)::int completing_player_ids,
+  count(DISTINCT person_id) FILTER(WHERE NOT is_start)::int completing_linked_or_guest_identities,
+  count(DISTINCT player_id)::int active_player_ids
+FROM platform_events
+GROUP BY GROUPING SETS ((environment,platform),(environment),(platform),())
+ORDER BY environment,platform`;
+
 export async function handleDashboardAdmin(request,query) {
   const url=new URL(request.url),path=url.pathname;
   if(request.method!=='GET')throw Object.assign(Error('Method not allowed.'),{status:405});
@@ -243,6 +275,15 @@ export async function handleDashboardAdmin(request,query) {
     const found=rows(data);
     return {generated_at:new Date().toISOString(),day,corpus_scope:'all',
       daily:found.filter(x=>x.kind==='day'),weekly:found.filter(x=>x.kind==='week')};
+  }
+  if(path==='/v1/admin/overview/platforms') {
+    const {from,to}=dateRange(url,{days:14,maxDays:366});
+    const data=await timed(query,'platforms',ADMIN_PLATFORM_SQL,[from,to]);
+    const found=rows(data);
+    return {generated_at:new Date().toISOString(),from,to,corpus_scope:'all',
+      scope:'daily_starts_and_completions',rows:found,
+      definitions:{date:'Pacific Daily game date',completion_rate:'completed runs grouped by starting platform / starts',
+        inventory:'completed Dailies only; eligibility, rendering and impressions are not measured'}};
   }
   if(path==='/v1/admin/overview/health') {
     const day=gameDateKey();

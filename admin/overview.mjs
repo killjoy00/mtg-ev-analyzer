@@ -96,12 +96,36 @@ export function healthMarkup(data,serviceRelease=null){
  links.join('')+
  [check('Creator publications',failed===0,failed+' failed or unverified retirements','?area=creator-challenges'),check('Critical player reports',bad===0,bad+' open broken-puzzle reports','?area=reports')].join('')+'</ul>';
 }
+export function platformsMarkup(data,environment='all',platform='all') {
+  if(!Array.isArray(data?.rows))throw Error('Missing platform summary');
+  const labels={all:'All platforms',web:'Web',ios:'iOS',android:'Android',native_unknown:'Native, OS unknown',unknown:'Unknown'};
+  const formats={all:'All Dailies',mixed:'Main Daily',latest:'Latest Set','powered-cube':'Powered Cube'};
+  if(!Object.hasOwn(formats,environment)||!Object.hasOwn(labels,platform))throw Error('Invalid platform selection');
+  const all=data.rows.find(row=>row.environment===environment&&row.platform==='all');
+  const zero={daily_starts:0,daily_completions:0,completed_start_cohort:0,completing_player_ids:0};
+  const total=all||zero;
+  const rows=Object.keys(labels).filter(key=>platform==='all'||key===platform).map(key=>{
+    const r=data.rows.find(row=>row.environment===environment&&row.platform===key)||zero;
+    const starts=number(r.daily_starts),completed=number(r.completed_start_cohort);
+    const rate=starts?percent(100*completed/starts):'—';
+    return '<tr><th>'+escape(labels[key])+'</th><td>'+count(starts)+'</td><td>'+count(r.daily_completions)+'</td><td>'+count(r.completing_player_ids)+'</td><td>'+rate+'</td></tr>';
+  });
+  const known=data.rows.filter(r=>r.environment===environment&&['web','ios','android'].includes(r.platform)).reduce((n,r)=>n+(number(r.daily_completions)||0),0);
+  const nativeUnknown=number(data.rows.find(r=>r.environment===environment&&r.platform==='native_unknown')?.daily_completions)||0;
+  const unknown=number(data.rows.find(r=>r.environment===environment&&r.platform==='unknown')?.daily_completions)||0;
+  const n=number(total.daily_completions);
+  return '<p>'+escape(formats[environment])+' · '+escape(data.from)+' to '+escape(data.to)+'</p>'+
+    '<div class="scroll"><table><thead><tr><th>Platform</th><th>Starts</th><th>Completions</th><th>Completing player IDs</th><th>Start-to-finish rate</th></tr></thead><tbody>'+rows.join('')+'</tbody></table></div>'+
+    '<p class="subpage-help">Completion attribution: '+(n?percent(100*known/n):'—')+' known OS/web · '+count(nativeUnknown)+' native OS unknown · '+count(unknown)+' unknown. Start-to-finish rate follows the start cohort, even if players finish on another platform. Player IDs can appear on multiple platforms; All platforms is deduplicated. Completions are not ad-eligible views or sponsor impressions.</p>';
+}
+
 export function overviewMarkup({role='admin',now=new Date()}={}) {
   const {day,from}=overviewWindow(now);
   return '<section class="admin-overview" id="admin-overview">'+
     '<header class="overview-heading"><div><h1>Overview</h1><p>How Pack One is doing, and what needs a look.</p></div><button type="button" class="secondary" id="overview-refresh">Refresh overview</button></header>'+
     '<section aria-labelledby="overview-retention-heading" class="overview-priority"><div class="overview-section-heading"><h2 id="overview-retention-heading">Are players coming back?</h2><span class="overview-date-note">First Daily completed: '+escape(from)+' to '+escape(day)+'</span></div><div id="overview-retention">'+loading('return rates')+'</div><p><a href="?area=players">Explore Players &amp; Retention</a></p></section>'+
     '<section aria-labelledby="overview-trends-heading" class="overview-panel"><h2 id="overview-trends-heading">This week vs last week</h2><div id="overview-trends">'+loading('player trends')+'</div></section>'+
+    '<section aria-labelledby="overview-platforms-heading" class="overview-panel"><h2 id="overview-platforms-heading">Daily play by platform</h2><label>Window <select id="overview-platform-days"><option value="7">7 days</option><option value="14" selected>14 days</option><option value="30">30 days</option><option value="90">90 days</option></select></label> <label>Format <select id="overview-platform-format"><option value="all">All Dailies</option><option value="mixed">Main Daily</option><option value="latest">Latest Set</option><option value="powered-cube">Powered Cube</option></select></label> <label>Platform <select id="overview-platform-filter"><option value="all">All platforms</option><option value="web">Web</option><option value="ios">iOS</option><option value="android">Android</option><option value="native_unknown">Native, OS unknown</option><option value="unknown">Unknown</option></select></label><div id="overview-platforms">'+loading('platform activity')+'</div></section>'+
     '<section aria-labelledby="overview-campaigns-heading" class="overview-panel"><div class="overview-section-heading"><h2 id="overview-campaigns-heading">Where players came from</h2><a href="?area=growth">Marketing &amp; Growth</a></div><div id="overview-campaigns">'+loading('campaign results')+'</div></section>'+
     '<section aria-labelledby="overview-attention-heading"><h2 id="overview-attention-heading">Needs attention</h2><div class="overview-attention-grid">'+
       '<article class="overview-panel"><h3>Player reports</h3><div id="overview-reports">'+loading('reports')+'</div><a href="?area=reports" id="admin-reports-link">Review reports</a></article>'+
@@ -149,7 +173,30 @@ export async function renderOverview(root,request,{role='admin',isCurrent=()=>tr
       target.innerHTML='<p class="overview-status unknown" role="status">Temporarily unavailable. Refresh or open the full section.</p>';
     }
   };
+  const platformDays=root.querySelector('#overview-platform-days'),platformFormat=root.querySelector('#overview-platform-format'),platformFilter=root.querySelector('#overview-platform-filter'),platformTarget=root.querySelector('#overview-platforms');
+  let platformData=null,platformRequest=0;
+  const showPlatforms=()=>{
+    if(active()&&platformData)platformTarget.innerHTML=platformsMarkup(platformData,platformFormat.value,platformFilter.value);
+  };
+  const loadPlatforms=async()=>{
+    const requestId=++platformRequest;
+    platformData=null;
+    platformTarget.innerHTML=loading('platform activity');
+    const start=new Date(day+'T12:00:00Z');
+    start.setUTCDate(start.getUTCDate()-Number(platformDays.value)+1);
+    const dates=new URLSearchParams({from:start.toISOString().slice(0,10),to:day});
+    try {
+      const data=await request('/v1/admin/overview/platforms?'+dates);
+      if(active()&&requestId===platformRequest){platformData=data;showPlatforms();}
+    }catch(error){
+      if(active()&&requestId===platformRequest)platformTarget.innerHTML='<p class="overview-status unknown" role="status">Platform activity temporarily unavailable.</p>';
+    }
+  };
+  platformDays.onchange=loadPlatforms;
+  platformFormat.onchange=showPlatforms;
+  platformFilter.onchange=showPlatforms;
   await Promise.all([
+    loadPlatforms(),
     section('overview-trends','/v1/admin/overview/trends',trendsMarkup,{optional:true}),
     section('overview-health','/v1/admin/overview/health',data=>healthMarkup(data,serviceRelease),{optional:true}),
     section('overview-campaigns','/v1/admin/campaign-performance?'+recent,data=>{

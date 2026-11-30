@@ -12,6 +12,7 @@ async function queryFixture(sql,params){
   if(sql.includes('failed_publications'))return {rows:[{failed_publications:0,urgent_reports:0}]};
   if(sql.includes('FROM ranked')&&sql.includes('unexpected_choices'))return {rows:[{puzzle_id:'a'.repeat(32),answers:15,unexpected_choices:true}]};
   if(sql.includes('FROM keys k LEFT JOIN arrivals'))return {rows:[{source:'reddit',campaign:'launch',daily_starts:10,daily_completions:5,tracked_arrivals:20}]};
+  if(sql.includes('FROM platform_events'))return {rows:[{environment:'all',platform:'all',daily_starts:10,daily_completions:6,completed_start_cohort:6,completing_player_ids:5,completing_linked_or_guest_identities:4,active_player_ids:7}]};
   throw Error('Unexpected dashboard SQL');
 }
 const request=path=>new Request('https://packone.pro'+path,{headers:{'x-pack1-auth-session':'synthetic-admin-token'}});
@@ -19,7 +20,7 @@ test('dashboard routes remain admin protected',async()=>{
   await assert.rejects(handleAdmin(request('/v1/admin/overview/trends'),async()=>({rows:[]}),async()=>({})),x=>x.status===401);
 });
 test('dashboard routes return bounded read-only reports',async()=>{
-  for(const [path,key] of [['/v1/admin/overview/trends','weekly'],['/v1/admin/overview/health','dailies'],['/v1/admin/insights/quality-watch','rows'],['/v1/admin/campaign-performance','rows']]){
+  for(const [path,key] of [['/v1/admin/overview/platforms','rows'],['/v1/admin/overview/trends','weekly'],['/v1/admin/overview/health','dailies'],['/v1/admin/insights/quality-watch','rows'],['/v1/admin/campaign-performance','rows']]){
     const result=await handleAdmin(request(path),queryFixture,async()=>({}));
     assert.ok(Array.isArray(result[key]),path);
   }
@@ -81,4 +82,19 @@ test('quality watchlist returns its measured counts and flags without inventing 
   assert.equal(result.rows[0].unexpected_choices,true);
   // SQL semantics are tested with actual first-encounter and returning-view
   // rows in the isolated PostgreSQL measurement-report-math suite.
+});
+
+test('platform overview is admin protected, bounded and explicit about sponsorship limits',async()=>{
+  const path='/v1/admin/overview/platforms';
+  await assert.rejects(handleAdmin(request(path),async()=>({rows:[]}),async()=>({})),x=>x.status===401);
+  await assert.rejects(handleAdmin(request(path+'?from=2025-01-01&to=2026-10-24'),queryFixture,async()=>({})),x=>x.status===400);
+  const data=await handleAdmin(request(path+'?from=2026-10-01&to=2026-10-14'),queryFixture,async()=>({}));
+  assert.equal(data.rows[0].daily_completions,6);
+  assert.match(data.definitions.inventory,/not measured/);
+  const {ADMIN_PLATFORM_SQL}=await import('../worker/admin-dashboard.mjs');
+  assert.match(ADMIN_PLATFORM_SQL,/start_platform/);
+  assert.match(ADMIN_PLATFORM_SQL,/completion_platform/);
+  assert.match(ADMIN_PLATFORM_SQL,/count\(DISTINCT player_id\)/);
+  assert.match(ADMIN_PLATFORM_SQL,/GROUPING SETS/);
+  assert.doesNotMatch(ADMIN_PLATFORM_SQL,/corpus_version|UPDATE |DELETE FROM/);
 });

@@ -1,5 +1,4 @@
 import { config } from '@/src/config';
-import { Platform } from 'react-native';
 
 export class ApiError extends Error {
   constructor(
@@ -16,6 +15,7 @@ export type RequestOptions = {
   method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   body?: unknown;
   mobileSessionToken?: string | null;
+  clientPlatform?: 'ios' | 'android';
   mobileAccountToken?: string | null;
   idempotencyKey?: string | null;
   timeoutMs?: number;
@@ -43,7 +43,7 @@ export async function requestJson<T>(path: string, options: RequestOptions = {})
   if (options.body !== undefined) headers.set('content-type', 'application/json');
   if (options.mobileSessionToken) {
     headers.set('x-pack1-mobile-session', options.mobileSessionToken);
-    if (Platform.OS === 'ios' || Platform.OS === 'android') headers.set('x-pack1-client-platform', Platform.OS);
+    if (options.clientPlatform === 'ios' || options.clientPlatform === 'android') headers.set('x-pack1-client-platform', options.clientPlatform);
   }
   if (options.mobileAccountToken) headers.set('x-pack1-mobile-account', options.mobileAccountToken);
   if (options.idempotencyKey) headers.set('x-idempotency-key', options.idempotencyKey);

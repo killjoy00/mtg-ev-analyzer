@@ -87,6 +87,7 @@
     "draft_run": {
       "paths": [
         "worker/decision-measurements.mjs",
+        "worker/platform-attribution.mjs",
         "worker/measurement-admin.mjs",
         "worker/draft-start-timing.mjs",
         "worker/draft-run-pool.mjs",

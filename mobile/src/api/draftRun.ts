@@ -7,6 +7,8 @@ import type { MobileSession } from '@/src/storage/session';
 export type DailyEnvironment = 'mixed' | 'powered-cube' | 'latest';
 export type PracticeEnvironment = 'mixed' | 'powered-cube';
 
+const clientPlatform = Platform.OS === 'ios' || Platform.OS === 'android' ? Platform.OS : undefined;
+
 export const DAILY_ENVIRONMENTS: readonly DailyEnvironment[] = ['mixed', 'powered-cube', 'latest'];
 
 export const DAILY_ENVIRONMENT_META: Record<DailyEnvironment, {
@@ -228,6 +230,7 @@ export function startDailyDraftRun(
   return requestJson<DraftRunState>('/draft/v1/runs', {
     method: 'POST',
     mobileSessionToken: session.playerToken,
+    clientPlatform,
     mobileAccountToken: session.accountToken,
     body: { daily: true, environment, ...(source === 'result_share' ? { source } : {}) },
     timeoutMs: 30_000,
@@ -291,6 +294,7 @@ export function startSharedDraftRun(session: MobileSession, id: string) {
   return requestJson<DraftRunState>('/draft/v1/runs', {
     method: 'POST',
     mobileSessionToken: session.playerToken,
+    clientPlatform,
     mobileAccountToken: session.accountToken,
     body: { challenge: id },
     timeoutMs: 30_000,
@@ -313,6 +317,7 @@ export function startCreatorChallenge(session: MobileSession, id: string) {
   return requestJson<DraftRunState>('/draft/v1/runs', {
     method: 'POST',
     mobileSessionToken: session.playerToken,
+    clientPlatform,
     mobileAccountToken: session.accountToken,
     body: { creatorChallenge: id },
     timeoutMs: 30_000,
@@ -335,6 +340,7 @@ export function startPracticeDraftRun(
   return requestJson<DraftRunState>('/draft/v1/runs', {
     method: 'POST',
     mobileSessionToken: session.playerToken,
+    clientPlatform,
     mobileAccountToken: session.accountToken,
     idempotencyKey,
     body: {
@@ -456,6 +462,7 @@ export function loadTrophyDeck(id: string, round: number, session: MobileSession
 export function loadDraftRun(id: string, session: MobileSession) {
   return requestJson<DraftRunState>(`/draft/v1/runs/${encodeURIComponent(id)}`, {
     mobileSessionToken: session.playerToken,
+    clientPlatform,
     mobileAccountToken: session.accountToken,
     timeoutMs: 30_000,
   });
@@ -495,6 +502,7 @@ export function recordDraftRunView(run: DraftRunState, session: MobileSession) {
   return requestJson<{ ok: boolean }>(`/draft/v1/runs/${encodeURIComponent(run.id)}/view`, {
     method: 'POST',
     mobileSessionToken: session.playerToken,
+    clientPlatform,
     mobileAccountToken: session.accountToken,
     body: { revision: run.revision, puzzleId: run.current.puzzle_id, viewId },
     timeoutMs: 15_000,
@@ -512,6 +520,7 @@ export function submitDraftRunPick(
   return requestJson<DraftRunState>(`/draft/v1/runs/${encodeURIComponent(run.id)}/pick`, {
     method: 'POST',
     mobileSessionToken: session.playerToken,
+    clientPlatform,
     mobileAccountToken: session.accountToken,
     body: {
       cardId,
