@@ -265,3 +265,6 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
     - `parity_complete` requires every reconciliation count and every exclusion to be zero. Exclusions are reported, never dropped silently.
   - **Unchanged:** the metrics module and the acceptance thresholds.
   - **Hardening (third review).** The v6 rule is the reviewed `pool_aware_v7_final_production_shadow.summary`, imported rather than copied, so floor rounding at a boundary is identical. Every puzzle missing from the export must have zero stored support; any other omission is counted and fails parity.
+- **2026-11-30, embedding integration parity (run 46444971185, development tables only).** The final read's embedding path (`fit_embedding` in the current model module, vendored embedding module sha256 1bad8a43...) reproduces the learned-synergy agent's development output, which ran on the older model module.
+  - **BLB:** identical (rank 16, ridge 1; per-draft losses equal to the last bit).
+  - **BRO:** same rank 8 and ridge 1; pooled raw loss differs by -5.8e-7, within the 1e-6 tolerance. The largest single-draft difference is 0.003, consistent with the optimizer stopping at a marginally different point inside its convergence tolerance.
