@@ -376,7 +376,7 @@ def restricted_strengths(sid, manifest, holdout, end):
 
 
 def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='development', production=None,
-           training_limit=None):
+           training_limit=None, validation=None):
     """Development: train = baseline + first 70% of residual, holdout = last 30%.
 
     Final (the single validation read): train = baseline + all residual,
@@ -402,8 +402,12 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
         reviewed = {(r.source, k): r for r, _, k in e + o}
         del fit_split, test_split
     else:
-        ve, vo, vmetadata, _, vprov, vmodel, premier_ids, vwindows = refit.prepare(sid, manifest, prior, 'validation')
-        if vprov['phase'] != 'validation':
+        # Single read: the coordinator (pool_aware_v7_joint_read.py) prepares the
+        # validation and Traditional cohorts once; every contender uses them.
+        if validation is None:
+            raise ValueError('final tables require the single prepared validation read')
+        ve, vo, vprov, vwindows = (validation[k] for k in ('elite', 'ordinary', 'provenance', 'windows'))
+        if vprov['phase'] != 'validation' or vprov['set'] != sid:
             raise ValueError('validation preparation identity failure')
         training_end = vwindows['validation'][0] - timedelta(microseconds=1)
         holdout = {r.source for r, _, _ in ve + vo}
@@ -491,7 +495,9 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
     # v6 comparator is the Premier baseline v6 on the same rows.
     traditional_audit = None
     if phase == 'final':
-        traditional_audit, te, to = refit.traditional(sid, vmodel, vmetadata, cutoff, vwindows, premier_ids)
+        if validation['provenance']['baseline_cutoff'] != cutoff:
+            raise ValueError('prepared validation cohort cutoff mismatch')
+        traditional_audit, te, to = validation['traditional']
         for coh, records in (('strong', te), ('ordinary', to)):
             for row, pool, k in records:
                 names = list(row.candidates)

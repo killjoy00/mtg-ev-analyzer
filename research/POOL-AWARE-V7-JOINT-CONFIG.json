@@ -132,7 +132,10 @@
       "retrofit package (research/POOL-AWARE-V7-COMBINED-CONFIG.json)"
     ],
     "acceptance": "research/POOL-AWARE-V7-JOINT-PROTOCOL.md, section 'Validation (one read)'",
-    "production_shadow": "read-only, same job; aggregates only"
+    "production_shadow": "read-only, same job; aggregates only",
+    "workflow": ".github/workflows/pool-aware-v7-joint-final.yml (commit tagged [joint-final-read])",
+    "coordinator": "scripts/pool_aware_v7_joint_read.py: validation and Traditional cohorts prepared once per format, shared by J tables, J final fit and the retrofit measurement",
+    "retrofit_temperatures": null
   },
   "constraints": {
     "validation_read_count_max": 1,

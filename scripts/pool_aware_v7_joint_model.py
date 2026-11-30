@@ -380,9 +380,13 @@ def v6_utilities(t, column='cand_v6_reviewed'):
 EXPORT = ('J1', 'J2')     # arms whose holdout probabilities are exported for downstream audits
 
 
-def export_probabilities(t, u, path):
-    """Per-candidate holdout probabilities (strong and ordinary rows) plus v6 for the same rows."""
-    rows = np.nonzero(~t.train)[0]
+def export_probabilities(t, u, path, mask=None):
+    """Per-candidate holdout probabilities (strong and ordinary rows) plus v6 for the same rows.
+
+    `mask` restricts the exported rows (final: validation and shadow rows in
+    one file, Traditional rows in another, as the acceptance scorer requires).
+    """
+    rows = np.nonzero(~t.train if mask is None else mask)[0]
     a, b = t.offsets[rows], t.offsets[rows + 1]
     idx = np.concatenate([np.arange(x, y) for x, y in zip(a, b)])
     p, _ = Design.probabilities(type('D', (), {'t': t})(), u)
@@ -542,12 +546,15 @@ def final(tables_path, cfg, exponents, output, shared=None):
     drafts = {'J': per_draft(t, u, strong), 'v6': per_draft(t, u6, strong)}
     np.savez_compressed(output / 'draft-losses.npz',
                         **{f'{k}__{part}': v for k, vals in drafts.items() for part, v in zip(('ids', 'loss', 'n', 'hits'), vals)})
-    export_probabilities(t, u, output / 'validation-probabilities-J.npz')
+    export_probabilities(t, u, output / 'validation-probabilities-J.npz', t.validation | t.production)
+    if t.traditional.any():
+        export_probabilities(t, u, output / 'traditional-probabilities-J.npz', t.traditional)
     B = d.block
     np.savez_compressed(output / 'fitted-parameters.npz', w=w, cards=t.cards, group_names=np.array(t.group_names),
                         struct_names=np.array(STRUCT_NAMES),
                         **{f'block_{k}': np.array([v.start, v.stop]) for k, v in B.items()})
     out['grid'] = GRID.tolist()
+    out['top1_tie_rule'] = 'fractional'
     (output / 'final.json').write_text(json.dumps(out, indent=2, sort_keys=True) + '\n')
     return out
 
