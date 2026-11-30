@@ -21,7 +21,7 @@ export function sponsorshipPlatform(request,env=process.env){
 }
 export function adsEligible(membership){
   return membership?.ads_allowed===true&&membership.ad_free===false&&
-    !membership.account_capabilities?.some(c=>c==='unlimited_cube_practice'||c==='custom_corpus');
+    Array.isArray(membership.account_capabilities)&&!membership.account_capabilities.some(c=>c==='unlimited_cube_practice'||c==='custom_corpus');
 }
 async function eligibility(request,query,player,options){
   const owner=await player(request,true,{readOnly:request.method==='GET'});
