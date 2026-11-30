@@ -109,7 +109,7 @@ The Easy, Medium and Hard columns are percentages of surviving decisions.
 
 **Candidates carried to part 2:**
 
-- keep the four-card minimum;
+- keep the four-card minimum (owner confirmed, 2026-11-29). It is model-independent: `ranked.length >= 4` in `interestingDraftRunPuzzle`, `draft-run.mjs:398-405`. Part 2 reports how much it removes on its own;
 - remove the leader cap and the runner-up minimum;
 - keep the 12% findability floor;
 - no upper cap as the primary candidate, with a 95% cap as the alternative.
