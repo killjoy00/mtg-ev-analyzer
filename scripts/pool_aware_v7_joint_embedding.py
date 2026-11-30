@@ -63,7 +63,7 @@ def subset(t, mask):
     po = t.z['pool_offsets']
     pi = np.flatnonzero(np.repeat(mask, np.diff(po)))
     v = copy.copy(t)
-    v.z = dict(t.z)
+    v.z = {'drafts': t.z['drafts']}
     for key in ('row_draft', 'row_pick', 'row_chosen', 'row_cohort',
                 'row_split', 'row_phase', 'row_model', 'row_aux_model'):
         if key in t.z:
@@ -197,6 +197,7 @@ def initial_vectors(C, k):
 
 def fit_training(t, cfg, maxiter):
     d = EmbeddedDesign(t, cfg)
+    t.struct = None  # The design owns its CSR matrix; free the input copy.
     fit, tune = inner_masks(t)
     d.select_fit_rows(fit)
     w_inner, base_inner = d.fit()
@@ -248,7 +249,8 @@ def develop(path, reference, output, config, maxiter):
     t = j.Tables(path)
     train, _, _ = subset(t, t.train)
     hold, original_rows, _ = subset(t, ~t.train)
-    t.struct = None
+    del t
+    gc.collect()
     # Only compact training view enters fit_training.
     w_base, w, v, report = fit_training(train, cfg, maxiter)
     del train
@@ -279,7 +281,7 @@ def develop(path, reference, output, config, maxiter):
                         v6_probability=hold.z['cand_v6_reviewed'])
     result = dict(protocol=j.PROTOCOL, tables=str(path), validation_opened=False,
                   set=m['set'], evidence_class=m['provenance']['evidence_class'],
-                  tables_sha256=m['tables_sha256'], rows=ref['rows'], cards=t.C,
+                  tables_sha256=m['tables_sha256'], rows=ref['rows'], cards=hold.C,
                   grid=j.GRID.tolist(),
                   arms={cfg.name:ref['arms'][cfg.name], ARM:{
                       'config': dict(base=vars(cfg), rank=v.shape[1], ridge=report['selection']['ridge']),
