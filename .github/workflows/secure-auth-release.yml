@@ -171,6 +171,13 @@ jobs:
           PACK1_RECOVERY_BRANCH_ID="$DEV_BRANCH" PACK1_RECOVERY_REVIEW_TOKEN="reviewed-1272-dev-ledger-recovery-20261115" DATABASE_URL="$connection" node scripts/recover-habits-development-migration.mjs
           DATABASE_URL="$connection" node scripts/apply-release-migrations.mjs secure-auth-release
           DATABASE_URL="$connection" node scripts/verify-neon-schema.mjs
+          # No campaign is authorized to be scheduled during this first rollout.
+          if node -e 'const r=require("./.github/secure-auth-release-request.json");process.exit(r.reason.startsWith("Install dormant sponsorship infrastructure:")?0:1)'; then
+            if ! empty_inventory=$(psql "$connection" -X -v ON_ERROR_STOP=1 -Atc "SELECT NOT EXISTS (SELECT 1 FROM public.pack1_sponsorship_campaigns WHERE state='scheduled')") || [[ "$empty_inventory" != t ]]; then
+              echo "::error::Sponsorship inventory must be unscheduled for the dormant rollout."
+              exit 1
+            fi
+          fi
           DATABASE_URL="$connection" node scripts/verify-results-email-release.mjs schema
           DATABASE_URL="$connection" node scripts/warm-practice-cache.mjs
 
@@ -190,6 +197,10 @@ jobs:
           fi
           while IFS=: read -r slug entry; do
             extra=(--env "DATABASE_URL=$connection")
+            # Install owner-only sponsorship management; public advertising stays off.
+            if [[ "$slug" == draftrunapi ]]; then
+              extra+=(--env "PACK1_SPONSORSHIP_ADMIN_ENABLED=1" --env "PACK1_SPONSORSHIP_DELIVERY_ENABLED=0")
+            fi
             if [[ "$slug" == pack1growth ]]; then
               extra+=(--env "PACK1_RATE_LIMIT_SECRET=$PACK1_RATE_LIMIT_SECRET"
                 --env "PACK1_DELETION_ADMIN_EMAIL=$PACK1_DELETION_ADMIN_EMAIL"
@@ -227,7 +238,7 @@ jobs:
             fi
             "$neon" functions deploy "$slug" --src "$RUNNER_TEMP/pack1-bundles/$slug" --no-bundle               --project-id "$PROJECT_ID" --branch "$DEV_BRANCH" --runtime nodejs24 --wait "${extra[@]}"
           done < .github/neon-functions.txt
-          node tests/secure-auth-release-smoke.mjs "$DEV_BRANCH" "$GITHUB_SHA" --settle --expect-deletion-email=false --expect-launch-recovery=false
+          node tests/secure-auth-release-smoke.mjs "$DEV_BRANCH" "$GITHUB_SHA" --settle --expect-dormant-sponsorships --expect-deletion-email=false --expect-launch-recovery=false
           node scripts/verify-results-email-release.mjs development
 
       - name: Verify activated Patreon secrets before production
@@ -255,6 +266,13 @@ jobs:
           echo "::add-mask::$connection"
           DATABASE_URL="$connection" node scripts/apply-release-migrations.mjs secure-auth-release
           DATABASE_URL="$connection" node scripts/verify-neon-schema.mjs
+          # No campaign is authorized to be scheduled during this first rollout.
+          if node -e 'const r=require("./.github/secure-auth-release-request.json");process.exit(r.reason.startsWith("Install dormant sponsorship infrastructure:")?0:1)'; then
+            if ! empty_inventory=$(psql "$connection" -X -v ON_ERROR_STOP=1 -Atc "SELECT NOT EXISTS (SELECT 1 FROM public.pack1_sponsorship_campaigns WHERE state='scheduled')") || [[ "$empty_inventory" != t ]]; then
+              echo "::error::Sponsorship inventory must be unscheduled for the dormant rollout."
+              exit 1
+            fi
+          fi
           DATABASE_URL="$connection" node scripts/verify-results-email-release.mjs schema
           DATABASE_URL="$connection" node scripts/warm-practice-cache.mjs
 
@@ -276,6 +294,10 @@ jobs:
           fi
           while IFS=: read -r slug entry; do
             extra=(--env "DATABASE_URL=$connection")
+            # Install owner-only sponsorship management; public advertising stays off.
+            if [[ "$slug" == draftrunapi ]]; then
+              extra+=(--env "PACK1_SPONSORSHIP_ADMIN_ENABLED=1" --env "PACK1_SPONSORSHIP_DELIVERY_ENABLED=0")
+            fi
             if [[ "$slug" == pack1growth ]]; then
               extra+=(--env "PACK1_RATE_LIMIT_SECRET=$PACK1_RATE_LIMIT_SECRET"
                 --env "PACK1_DELETION_ADMIN_EMAIL=$PACK1_DELETION_ADMIN_EMAIL"
@@ -321,7 +343,7 @@ jobs:
             fi
             "$neon" functions deploy "$slug" --src "$RUNNER_TEMP/pack1-bundles/$slug" --no-bundle               --project-id "$PROJECT_ID" --branch "$PROD_BRANCH" --runtime nodejs24 --wait "${extra[@]}"
           done < .github/neon-functions.txt
-          node tests/secure-auth-release-smoke.mjs "$PROD_BRANCH" "$GITHUB_SHA" --settle --expect-deletion-email=true --expect-launch-recovery=true
+          node tests/secure-auth-release-smoke.mjs "$PROD_BRANCH" "$GITHUB_SHA" --settle --expect-dormant-sponsorships --expect-deletion-email=true --expect-launch-recovery=true
 
       - name: Deploy fixed first-party production gateway
         env:
@@ -329,7 +351,7 @@ jobs:
         run: node scripts/edge-production-control.mjs deploy
 
       - name: Verify live secure gateway and Google OAuth start
-        run: node tests/edge-production-live-smoke.mjs "$GITHUB_SHA"
+        run: node tests/edge-production-live-smoke.mjs "$GITHUB_SHA" --expect-dormant-sponsorships
 
       - name: Verify retained gateway timings for this production release
         env:

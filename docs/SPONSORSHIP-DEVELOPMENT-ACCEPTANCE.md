@@ -1,5 +1,5 @@
 # Sponsorship development acceptance
-Tracking: #1896. Implementation: #1900. Approved design: #1899. No advertiser booking, live delivery, or production publication is implied by this implementation.
+Tracking: #1896. Implementation: #1900. Approved design: #1899. Owner authorized installation of dormant infrastructure on 2026-11-30. No advertiser booking, outreach, live delivery, policy publication or store activation is authorized.
 
 ## Configuration and dependencies
 
@@ -12,7 +12,7 @@ Tracking: #1896. Implementation: #1900. Approved design: #1899. No advertiser bo
 
 ## Data and privacy review
 
-The current Privacy page describes first-party player/session-linked gameplay analytics and existing affiliate and programmatic advertising, but does not explicitly describe direct sponsorship impression reporting. The Terms already separate advertising from gameplay and affirm editorial independence. Preserve those promises; have the owner approve the following factual additions before any release or store declaration update:
+The current Privacy page describes first-party player/session-linked gameplay analytics and existing affiliate and programmatic advertising, but does not explicitly describe direct sponsorship impression reporting. The Terms already separate advertising from gameplay and affirm editorial independence. Preserve those promises; have the owner approve the following factual additions before public sponsorship delivery or any store declaration update:
 
 > Pack One may show clearly labeled direct sponsorships to eligible players. We record placement eligibility, ad displays, estimated viewability and link clicks using our existing player identifier and coarse platform category. We use these records to operate and report sponsorships and remove attributable records through account deletion. Sponsors receive aggregate reports only, with small groups withheld. Sponsor creative uses no third-party tracking pixels or account identifiers in outbound links.
 
@@ -25,7 +25,7 @@ This is the proposed concise addition for both the website and native Privacy pa
 - [Apple app privacy details](https://developer.apple.com/app-store/app-privacy-details/) distinguish collected advertising/interaction data and its purpose from cross-company tracking. Review User ID, Advertising Data and Product Interaction for linked third-party-advertising and analytics purposes; first-party reporting without linkage to third-party data does not itself establish ATT tracking.
 - [Google Play Data safety](https://support.google.com/googleplay/android-developer/answer/10787469) includes ad-performance measurement in Advertising or marketing purposes. Review app interactions and existing player identifiers as collected data and advertising/analytics purposes. Verify the actual declarations, age rating and applicable child/teen privacy obligations. Do not infer store compliance from a passing build.
 
-Only approve family-appropriate creative and destinations that meet the rights constraints; route complaints to the operator for review and pause offending campaigns. Do not accept third-party pixels, cross-company identifier matching, or personalized sponsor creative. Store labels, actual privacy notice/consent, and rights approvals remain release gates. Do not present this draft as a legal compliance determination. Existing Google consent handling is unchanged. Do not introduce advertiser IDs, third-party analytics or remarketing. Use uploaded metadata-stripped logos and owner-approved links without player-level identifiers; preserve the existing deletion contract. Public fixtures must use fictional sponsors and no live credentials or private data.
+Only approve family-appropriate creative and destinations that meet the rights constraints; route complaints to the operator for review and pause offending campaigns. Do not accept third-party pixels, cross-company identifier matching, or personalized sponsor creative. Store labels, actual privacy notice/consent, and rights approvals remain activation gates. Do not present this draft as a legal compliance determination. Existing Google consent handling is unchanged. Do not introduce advertiser IDs, third-party analytics or remarketing. Use uploaded metadata-stripped logos and owner-approved links without player-level identifiers; preserve the existing deletion contract. Public fixtures must use fictional sponsors and no live credentials or private data.
 
 ## Standalone release verification before activation
 
@@ -33,7 +33,7 @@ Only approve family-appropriate creative and destinations that meet the rights c
 - Test both completed and unplayed home rows across 320, 390, 768 and 1440 px and native phones/tablets; confirm exact result order and keyboard/screen reader access. Test all formats, general slot priority, no programmatic result ads, and no practice/pick/reveal/leaderboard ads.
 - Verify free/guest, current Supporter/Elite, store entitlements, missing/stale membership, account transitions, pause/end and cache expiry. A paused campaign stops new issuance immediately; already issued creatives expire within five minutes, and subsequent event writes are rejected if the revision or active window changed. Test navigation and resume. Use physical iOS and Android devices in addition to automated checks; no real sponsor campaign for QA.
 - Viewability is first-party estimated, not independently audited; native uses periodic intersection with the scroll viewport and foreground/focus gating. Reports distinguish opportunities, renders, viewability and click activations. Unique reach is tracked player IDs, not people; no historical platform data is inferred. Export only aggregate rows with small cohorts suppressed.
-- Verify the pending migration sequence and assess index creation on production-sized analytics storage before owner-authorized rollout. Keep the kill switches off until the sponsorship-specific privacy, device, CI and owner release gates are satisfied. Stage management and delivery separately; no real sponsor bookings or activation during QA.
+- Verify the pending migration sequence and assess index creation on production-sized analytics storage before owner-authorized rollout. Install management with the public delivery switch off. Privacy, rights, store and device acceptance apply to future public activation, not dormant infrastructure. No real sponsor bookings or activation during QA.
 
 ## Owner acceptance and staged rollout
 
@@ -46,7 +46,8 @@ This section records the release evidence to collect, not a claim that any gate 
 | Mobile device and accessibility | Isolated review builds on physical iOS and Android with sponsor delivery enabled only against a disposable test service | Not performed |
 | Privacy and store review | Approve concise copy; compare actual Apple privacy labels and Google Play Data safety declarations/age rating to the implementation; confirm applicable privacy choices | Owner review pending; no declaration or notice changed |
 | Rights and creative | Confirm permitted use of card IP and paid features with applicable rights holder/counsel, and screen intended sponsors/destinations | Unconfirmed |
-| Release authorization | Owner-approved staged release, with independent admin/delivery gates | Pending |
+| Infrastructure installation | Owner-approved management-only rollout; empty inventory and delivery disabled | Authorized 2026-11-30; protected release pending |
+| Public activation | Approved actual sponsor, privacy/rights/store/device acceptance and explicit activation | Not authorized |
 
 ### Device acceptance script
 
@@ -60,7 +61,7 @@ Use fictional creative, an isolated database and test player/account identities,
 
 ### Release sequence and rollback
 
-- Build the standalone candidate with all delivery flags off by default. A sponsorship QA build must use an isolated API origin and explicit sponsorship opt-in, with the feature and review path disclosed in applicable review notes. Do not silently activate dormant store functionality or use production for QA.
+- Deploy the merged standalone candidate with all public delivery flags off. The secure-auth release sets owner-only sponsorship management on and delivery off explicitly, preserves the existing provider mode, and verifies the deployed flags and disabled public endpoint. A sponsorship QA build must use an isolated API origin and explicit sponsorship opt-in, with the feature and review path disclosed in applicable review notes. Do not silently activate dormant store functionality or use production for QA.
 - Before the gated release request, inspect the reviewed migration plan and ledger plus analytics index-build impact. The additive migration and schema verification precede backend deployment. Do not apply a migration from the optional compatibility PR. The existing admin and delivery feature gates are separate; stage owner-only management first, delivery only after all checks/approval. Review the actual release mechanism and deployment flags before changing them.
-- Keep no real campaign scheduled during staging. Verify owner-only Admin authorization and no delivery with delivery disabled. Only after approved privacy/store/rights/device acceptance and owner authorization, enable reviewed client and server delivery paths, preview approved creative and explicitly schedule a permitted campaign. No automatic advertiser billing.
+- Keep no real campaign scheduled during this initial infrastructure rollout. Verify owner-only Admin authorization and no delivery with delivery disabled. Only after approved privacy/store/rights/device acceptance and owner authorization, enable reviewed client and server delivery paths, preview approved creative and explicitly schedule a permitted campaign. No automatic advertiser billing.
 - Emergency stop: disable server delivery immediately, pause the campaign, disable client delivery on the next supported configuration/release, and verify the endpoint refuses issuance and events. Keep the additive tables/ledger intact; no destructive rollback or bypass of existing ad-free, auth, deletion or AdMob consent safeguards. Previously issued creative may remain visible until its expiry (up to five minutes).

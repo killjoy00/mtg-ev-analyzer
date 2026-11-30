@@ -1,12 +1,12 @@
 {
   "operation": "upload-exact-android-aab-production",
-  "reason": "Owner authorized Android 1.0 Production with the merged player-facing wording cleanup (#1891). Submit the exact signed Android 1.0 versionCode 101254 from protected main build 46202168201. All four exact-main RC smoke jobs passed at 4aa91ef1f0f98ff5f6d604500e6cdae1886bb914 in run 46157767318; only release request files changed before the signed build. The signed bundle, registered upload signer, live AdMob runtime config, R8 mapping and native privacy audit all passed. Verify the immutable artifact digest, unchanged native source and existing submitted Data Safety evidence. Preserve existing Production countries, tracks, testers and disclosures. No iOS action or mandatory-update change.",
-  "source_run_id": 46202168201,
-  "source_artifact_id": 15287375064,
-  "source_sha": "7cf8ef7601e632b07d905f466043a1b6843f1b8a",
+  "reason": "Owner authorized the Google Play Elite billing release to Production, including the dormant direct-sponsorship infrastructure (#1900, #1911) and the existing Android Patreon account-link button. Submit the exact signed Android 1.0 versionCode 101313 from protected main build 46522177425 at 405d0c6: Google Play Billing linked (Billing Library 9, BILLING permission, zero billing manifest policy errors), registered upload signer verified, live AdMob runtime config, R8 mapping and native privacy audit passed. Mobile exact-main RC smoke passed at ba141c4 with no mobile changes through 405d0c6. Data safety with Purchase history submitted in run 46507333785. Checkout remains server-controlled and off until a separate backend release. Preserve existing Production countries, tracks, testers and disclosures. No iOS action or mandatory-update change.",
+  "source_run_id": 46522177425,
+  "source_artifact_id": 15428269216,
+  "source_sha": "405d0c66b81d1ef5068bf1abf422de47cb219f35",
   "artifact_name": "pack-one-play-signed-aab",
-  "artifact_digest": "sha256:61fc1294200d0d0237e2e826a928f4c716ea81fd1a4da2fa3f1472fc81c398f9",
-  "version_code": 101254,
+  "artifact_digest": "sha256:0aea5bafcd95740fa01a6c90457707a29ea4f340262016435d852bb3baff8676",
+  "version_code": 101313,
   "track": "production",
-  "data_safety_run_id": 44561910073
+  "data_safety_run_id": 46507333785
 }

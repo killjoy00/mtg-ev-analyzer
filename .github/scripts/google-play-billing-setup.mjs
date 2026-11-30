@@ -3,7 +3,7 @@
 // Output is sanitized: booleans, states, public prices and resource names only.
 // Never print a key, token, secret payload or provider response body.
 import fs from 'node:fs';
-import {randomBytes} from 'node:crypto';
+import {randomBytes,createPrivateKey,sign} from 'node:crypto';
 
 const PROJECT='pack-one';
 // Matches the reviewed Workload Identity provider (projects/77537515004/...).
@@ -20,7 +20,7 @@ const SUBSCRIPTION='play-billing-rtdn-push';
 const ENDPOINT='https://api.packone.pro/growth/v1/google-play-subscriptions/notifications';
 const PLAY_PUBLISHER='serviceAccount:google-play-developer-notifications@system.gserviceaccount.com';
 export const SECRETS=Object.freeze({serviceAccount:'packone-play-billing-sa-json',tokenKeys:'packone-play-billing-token-keys'});
-export const OPERATIONS=Object.freeze(['inspect','provision-runtime','configure-catalog','provision-and-configure-catalog']);
+export const OPERATIONS=Object.freeze(['inspect','provision-runtime','configure-catalog','provision-and-configure-catalog','verify-runtime-access']);
 const US_PRICE=Object.freeze({currencyCode:'USD',units:'7',nanos:0});
 const LISTING=Object.freeze({languageCode:'en-US',title:'Pack One Elite',
   benefits:['Choose any sets for unlimited practice','Unlimited Powered Cube','No display ads'],
@@ -186,6 +186,39 @@ async function provision(cloud) {
   return {result,failed};
 }
 
+// Read-only proof that the dedicated runtime identity (not the CI identity)
+// can call the Play APIs billing needs. Prints only HTTP statuses and Google
+// reason enums; the key and tokens never leave this process.
+async function verifyRuntimeAccess(cloud) {
+  const secret=(await call('runtime secret',cloud,`https://secretmanager.googleapis.com/v1/projects/${PROJECT}/secrets/${SECRETS.serviceAccount}/versions/latest:access`)).body;
+  let account;
+  try{account=JSON.parse(Buffer.from(secret.payload.data,'base64').toString('utf8'));}catch{throw failure('runtime secret format');}
+  if(account.client_email!==RUNTIME_SA)throw failure('runtime identity');
+  const enc=v=>Buffer.from(JSON.stringify(v)).toString('base64url');
+  const iat=Math.floor(Date.now()/1000);
+  const unsigned=enc({alg:'RS256',typ:'JWT',kid:account.private_key_id})+'.'+enc({iss:account.client_email,
+    scope:'https://www.googleapis.com/auth/androidpublisher',aud:'https://oauth2.googleapis.com/token',iat,exp:iat+300});
+  const assertion=unsigned+'.'+sign('RSA-SHA256',Buffer.from(unsigned),createPrivateKey(account.private_key)).toString('base64url');
+  const minted=await fetch('https://oauth2.googleapis.com/token',{method:'POST',redirect:'error',signal:AbortSignal.timeout(30000),
+    headers:{'content-type':'application/x-www-form-urlencoded'},
+    body:new URLSearchParams({grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer',assertion})});
+  if(!minted.ok)return {tokenMint:`error:${minted.status}`};
+  const token=(await minted.json()).access_token;
+  const probe=async(step,url)=>{
+    const r=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(30000),headers:{authorization:'Bearer '+token}});
+    if(r.ok)return `ok:${r.status}`;
+    const reason=await errorReason(r);
+    return `error:${r.status}${reason?' '+reason:''}`;
+  };
+  const root=`https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${PACKAGE}`;
+  const now=Date.now();
+  return {tokenMint:'ok',
+    voidedPurchases:await probe('voided',`${root}/purchases/voidedpurchases?type=1&maxResults=1&startTime=${now-86400000}&endTime=${now}`),
+    // A syntactically valid but nonexistent token: 400/404 proves authorization; 401/403 does not.
+    subscriptionRead:await probe('subscription',`${root}/purchases/subscriptionsv2/tokens/packone-access-probe-not-a-real-token`),
+  };
+}
+
 const sameMoney=(a,b)=>a&&b&&a.currencyCode===b.currencyCode&&String(a.units||'0')===String(b.units||'0')&&Number(a.nanos||0)===Number(b.nanos||0);
 async function configureCatalog(play) {
   const root=`https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${PACKAGE}`;
@@ -229,6 +262,10 @@ if(import.meta.url===`file://${process.argv[1]}`) {
   if(!cloud||!play)throw Error('Short-lived Google access tokens are required.');
   const output={operation},failed=[];
   if(operation==='inspect')output.result=await inspect(cloud,play);
+  if(operation==='verify-runtime-access'){
+    output.runtime=await verifyRuntimeAccess(cloud);
+    if(!String(output.runtime.voidedPurchases||'').startsWith('ok')||!/^(ok|error:(400|404|410))/.test(output.runtime.subscriptionRead||''))failed.push('runtime-access');
+  }
   if(operation==='provision-runtime'||operation==='provision-and-configure-catalog'){
     const provisioned=await provision(cloud);output.provision=provisioned.result;failed.push(...provisioned.failed);
   }
