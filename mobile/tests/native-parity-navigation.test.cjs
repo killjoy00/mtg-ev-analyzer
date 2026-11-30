@@ -283,7 +283,7 @@ test('Daily preserves loaded completion and zero scores through refresh failure,
     assert.doesNotMatch(h.text(), /\d\/3 complete/);
     assert.doesNotMatch(h.text(), /temporarily unavailable/);
     const dailyCards = h.root.root.findAllByType('Pressable').filter(node => /^(?:Play Daily |View result for Daily )/.test(node.props.accessibilityLabel || ''));
-    assert.deepEqual(dailyCards.map(node => node.props.accessibilityLabel), ['View result for Daily Draft Run', 'Play Daily Powered Cube', 'Play Daily Latest Set']);
+    assert.deepEqual(dailyCards.map(node => node.props.accessibilityLabel), ['View result for Daily Draft Run', 'Play Daily Latest Set', 'Play Daily Powered Cube']);
   } finally { await h.close(); }
 });
 

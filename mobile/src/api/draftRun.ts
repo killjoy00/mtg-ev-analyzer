@@ -4,10 +4,12 @@ import { Platform } from 'react-native';
 import { requestJson } from '@/src/api/client';
 import type { MobileSession } from '@/src/storage/session';
 
+import { DAILY_ENVIRONMENTS } from '@/src/dailyOrder';
+
 export type DailyEnvironment = 'mixed' | 'powered-cube' | 'latest';
 export type PracticeEnvironment = 'mixed' | 'powered-cube';
 
-export const DAILY_ENVIRONMENTS: readonly DailyEnvironment[] = ['mixed', 'powered-cube', 'latest'];
+export { DAILY_ENVIRONMENTS };
 
 export const DAILY_ENVIRONMENT_META: Record<DailyEnvironment, {
   title: string;
