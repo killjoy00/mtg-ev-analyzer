@@ -31,14 +31,14 @@ Development proxy, not served inventory. Four predeclared mix families/controls,
 | Regular structural | 667.8 (653.2–682.1) | 678.3 (664.0–692.5) | 649.0 (634.5–662.9) |
 | Regular current gate | 661.3 (647.7–675.0) | 670.8 (657.7–683.8) | 644.0 (630.4–657.2) |
 | Cube structural | 639.1 (625.5–653.1) | 649.3 (634.9–664.1) | 622.3 (608.2–635.6) |
-| Cube current gate | 635.4 (623.5–648.3) | 644.6 (632.6–657.1) | see aggregate report |
+| Cube current gate | 635.4 (623.5–648.3) | 644.6 (632.6–657.1) | 619.0 (605.3–631.1) |
 
 Map B floor failures 20/25/30/35: Strict 4.08/5.97/8.06/10.19%; Legacy 4.57/6.59/8.71/10.97%; Cube 4.83/6.97/9.39/11.60%. All Map B floor-only exact patterns feasible at all four floors. Incremental floor-35 loss among floor-20 survivors regular 6.46%, Cube 7.12%. The preferred floor candidate remains findability, not Map B implied grade.
 
 ## Reproduce
 Runner `scripts/pool_aware_v7_joint_serving_frozen_part1.py` executed locally; exact committed blob 4f28b9574f51682fff1c43484c2ebec603943e0f. Synthetic rounding and distinct-source matching checks passed. Create two-column digest file from pinned manifest:
 ```sh
-python -c 'import json; d=json.load(open("research/V7-JOINT-SERVING-FROZEN-SNAPSHOT.json")); print("\n".join(f"{k} {v["sha256"]}" for k,v in {**d["formats"],"pooled-final":d["pooled"]}.items()))' > /tmp/serving-digests.txt
+python -c 'import json; d=json.load(open("research/V7-JOINT-SERVING-FROZEN-SNAPSHOT.json")); [print(k,v["sha256"]) for k,v in {**d["formats"],"pooled-final":d["pooled"]}.items()]' > /tmp/serving-digests.txt
 python scripts/pool_aware_v7_joint_serving_frozen_part1.py --root /path/to/private/downloads --digests /tmp/serving-digests.txt --output /path/to/private/part1.json
 ```
 Download format ZIPs as joint-r3-<format>.zip and full pooled ZIP as joint-r3-pooled-final.zip. Optional --tau-json '{"regular":..., "powered-cube":...}' applies owner-supplied tau and checks exact severe-tail parity. Full local aggregate JSON/Markdown contain every format, pick, band, gate, floor, pattern and slot shortfall; not raw row identifiers. No release authorization, no production/validation/assessment access. Part 2 only from read-only production shadow of the authorized single final validation read. Live curation, actual clear-Easy gates, repeat windows and player behavior are not modeled here.
