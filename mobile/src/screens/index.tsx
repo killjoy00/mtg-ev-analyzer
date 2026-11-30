@@ -236,6 +236,7 @@ function HomeScreen() {
           </View>
           {dailies.map((environment, index) => {
             const meta = DAILY_ENVIRONMENT_META[environment];
+            const formatSponsor = sponsorState?.creatives['format_home:'+environment];
             const isComplete = completed(currentStatus, environment);
             const result = currentStatus?.daily_history.find((row) => row.date === currentStatus.day && row.mode === 'draft_run' && row.set_id === environment);
             const startHere = currentStatus && !claimed && completedCount === 0 && environment === 'mixed';
@@ -260,7 +261,7 @@ function HomeScreen() {
                     <Text style={index === 0 && !isComplete ? styles.cardTitle : styles.dailyTitle}>{HOME_TITLES[environment]}</Text>
                     <Text style={styles.cardBody}>{isComplete ? `Complete · ${result?.score}/100` : meta.description}</Text>
                     {startHere ? <Text style={styles.statusText}>Free · No account required</Text> : null}
-                    {sponsorState?.creatives['format_home:'+environment] ? <DirectSponsor key={sponsorState.creatives['format_home:'+environment].view_id} creative={sponsorState.creatives['format_home:'+environment]} session={sponsorState.session} viewport={sponsorViewport} compact /> : null}
+                    {sponsorState && formatSponsor ? <DirectSponsor key={formatSponsor.view_id} creative={formatSponsor} session={sponsorState.session} viewport={sponsorViewport} compact /> : null}
                   </View>
                   <Pressable
                     accessibilityRole="button"

@@ -109,12 +109,12 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Apply real migrations and verify the small immutable corpus
         run: node scripts/prepare-test-database.mjs
-      - name: Verify sponsorship candidate schema and concurrent owner reservations
-        run: node --test tests/sponsorship-postgres.test.mjs
       - name: Exercise the actual client, gateway, worker and PostgreSQL
         run: node tests/postgres-client-contract.mjs
       - name: Verify Owner, recipient binding, redemption races and deletion safeguards
         run: node tests/admin-invitations-postgres.mjs
+      - name: Verify sponsorship reservations, delivery and reports using the protected fixture Owner
+        run: node --test tests/sponsorship-postgres.test.mjs
       - name: Verify the serving cache carries forward after a removed decision
         run: node tests/serving-carry-postgres.mjs
       - name: Verify the latest-set Daily stakes rule, its fallback and import scoring

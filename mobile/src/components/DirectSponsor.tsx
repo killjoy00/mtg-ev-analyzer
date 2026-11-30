@@ -3,7 +3,7 @@ import { AppState, Linking, Pressable, View, type ScrollView } from 'react-nativ
 import { Image } from 'expo-image';
 import { useFocusEffect } from 'expo-router';
 import { Text } from '@/src/components/Text';
-import { colors } from '@/src/theme';
+import { themeColor, useAppTheme } from '@/src/appearance';
 import { readSession, subscribeSession, type MobileSession } from '@/src/storage/session';
 import { loadSponsors, recordSponsor, sponsorSessionMatches, validSponsor, type SponsorCreative } from '@/src/api/sponsorships';
 
@@ -16,6 +16,7 @@ function useFocused() {
 export function DirectSponsor({ creative, session, viewport, compact = false }: {
   creative: SponsorCreative; session: MobileSession; viewport: Viewport; compact?: boolean;
 }) {
+  useAppTheme();
   const focused = useFocused(), box = useRef<View>(null);
   const [visible, setVisible] = useState(false);
   const issued = useRef(false), measured = useRef(false), clicked = useRef(false);
@@ -42,8 +43,9 @@ export function DirectSponsor({ creative, session, viewport, compact = false }: 
       if (pending) { since.current = null; return; }
       pending = true;
       box.current.measureInWindow((x, y, w, h) => {
-        if (!alive || !viewport.current) { pending = false; return; }
-        viewport.current.measureInWindow((vx, vy, vw, vh) => {
+        const nativeViewport = viewport.current?.getNativeScrollRef();
+        if (!alive || !nativeViewport) { pending = false; since.current = null; return; }
+        nativeViewport.measureInWindow((vx: number, vy: number, vw: number, vh: number) => {
           pending = false;
           if (!alive || !active.current || AppState.currentState !== 'active' || !w || !h || !vw || !vh) { since.current = null; return; }
           if (!issued.current) { issued.current = true; send('rendered'); }
@@ -61,17 +63,17 @@ export function DirectSponsor({ creative, session, viewport, compact = false }: 
   if (!visible || !focused || !validSponsor(creative, creative.placement)) return null;
   const logo = creative.logo_path.startsWith('data:') ? creative.logo_path : 'https://packone.pro'+creative.logo_path;
   return (
-    <View ref={box} collapsable={false} style={{ borderColor: colors.line, borderWidth: 1, borderRadius: 8, backgroundColor: colors.surface, padding: compact ? 6 : 12, gap: compact ? 4 : 8 }}>
-      <Text style={{color: colors.muted, fontSize: compact ? 11 : 13, fontWeight: '600'}}>{creative.disclosure}</Text>
+    <View ref={box} collapsable={false} style={{ borderColor: themeColor('line'), borderWidth: 1, borderRadius: 8, backgroundColor: themeColor('surface'), padding: compact ? 6 : 12, gap: compact ? 4 : 8 }}>
+      <Text style={{color: themeColor('muted'), fontSize: compact ? 11 : 13, fontWeight: '600'}}>{creative.disclosure}</Text>
       <View style={{flexDirection:'row', flexWrap:'wrap', alignItems:'center', gap:8}}>
         <Image source={{uri:logo}} contentFit="contain" style={{width:compact?62:96,height:compact?24:38,backgroundColor:'#fff'}} accessibilityLabel={creative.sponsor} />
-        {!compact && creative.message ? <Text style={{color:colors.ink, flex:1, fontSize:14}}>{creative.message}</Text> : null}
+        {!compact && creative.message ? <Text style={{color:themeColor('ink'), flex:1, fontSize:14}}>{creative.message}</Text> : null}
         <Pressable accessibilityRole="link" accessibilityLabel={creative.cta+' (sponsored)'} style={{minHeight:44,justifyContent:'center'}} onPress={() => {
           if (!active.current || !validSponsor(creative, creative.placement)) return;
           if (!issued.current) { issued.current = true; send('rendered'); }
           if (!clicked.current) { clicked.current = true; send('click'); }
           void Linking.openURL(creative.destination).catch(() => undefined);
-        }}><Text style={{color:colors.accentDark,fontSize:13,fontWeight:'700'}}>{creative.cta} →</Text></Pressable>
+        }}><Text style={{color:themeColor('accentDark'),fontSize:13,fontWeight:'700'}}>{creative.cta} →</Text></Pressable>
       </View>
     </View>
   );
