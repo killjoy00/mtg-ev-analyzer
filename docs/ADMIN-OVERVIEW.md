@@ -39,6 +39,7 @@ are not deleted or replaced by mock screens.
   admin players are excluded according to the existing Habits contract.
 - Trend weekly players are deduplicated within each week. Observed players
   who merely saw a pick are not the same as completed-run players.
+- Platform reporting counts starts and completions independently, across all corpus versions. Daily uses Pacific game date; non-Daily uses start date and accepted completion date (legacy persistence-time fallback is labeled). Start-cohort rates include eventual completions, even on another platform or outside the window. Unknown and older native clients remain visible. Cross-platform adoption counts existing linked account or guest identities with observed completed play on both web and native; unlinked guests are never guessed to be the same person. These are internal aggregate counts, not sponsor impressions.
 - Marketing first-touch attribution is client-observed and best effort. Its
   tracked arrivals, first tracked players and authoritative Daily sessions
   must never be treated as one exact conversion denominator.
@@ -58,8 +59,8 @@ are not deleted or replaced by mock screens.
 ## Incomplete measurements — not fabricated
 
 These need dedicated reporting or native analytics work: account creation to
-first Daily; one-and-done registered accounts; per-platform web/iOS/Android
-Daily participants; app store impressions, installs, attribution and conversion;
+first Daily; one-and-done registered accounts; resume and platform-specific retention;
+app store impressions, installs, attribution and conversion;
 native sharing; and reliable
 last-successful-public-post status for every automated destination.
 

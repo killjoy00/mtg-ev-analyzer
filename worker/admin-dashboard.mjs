@@ -235,37 +235,96 @@ LEFT JOIN first_players n USING(source,campaign)
 ORDER BY daily_completions DESC,daily_starts DESC,tracked_arrivals DESC,k.source,k.campaign
 LIMIT 80`;
 
-// Use the Daily's Pacific game date, all corpus versions, and the same QA/admin
-// exclusions as Habits. Start and completion are separate observations, so a
-// completion rate is a start-cohort rate (including cross-platform finishes),
-// never completions on a platform divided by starts on that platform.
-export const ADMIN_PLATFORM_SQL=`WITH daily_runs AS MATERIALIZED (
-  SELECT s.environment,s.player_id,
+// Daily windows follow the scheduled Pacific game day. Non-Daily starts use
+// created_at and completions use the immutable acceptance timestamp, with an
+// explicit persistence-time fallback for legacy rows. A started cohort can
+// finish after the window; its eventual completion rate is not a ratio of
+// independent start and completion volumes.
+const PLATFORM_SCOPES=new Set(['daily','practice','shared','creator','all']);
+const PLATFORM_SCOPE_CTE=`WITH bounds AS (
+  SELECT ($1::date::timestamp AT TIME ZONE 'America/Los_Angeles') lo,
+    (($2::date+1)::timestamp AT TIME ZONE 'America/Los_Angeles') hi
+), candidate_runs AS MATERIALIZED (
+  SELECT s.id,s.player_id,s.environment,s.day,
+    CASE WHEN s.day IS NOT NULL THEN 'daily'
+         WHEN s.creator_challenge_id IS NOT NULL THEN 'creator'
+         WHEN s.challenge_id IS NOT NULL THEN 'shared' ELSE 'practice' END run_scope,
+    CASE WHEN s.day IS NULL AND s.creator_challenge_id IS NULL AND s.challenge_id IS NULL
+      AND jsonb_array_length(s.custom_set_ids)>0 THEN 'custom' ELSE s.environment END report_format,
     coalesce(a.auth_user_id::text,'guest:'||s.player_id::text) person_id,
     jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) complete,
     CASE WHEN s.start_platform='unknown' AND s.start_native_transport THEN 'native_unknown' ELSE s.start_platform END start_platform,
-    CASE WHEN s.completion_platform='unknown' AND s.completion_native_transport THEN 'native_unknown' ELSE s.completion_platform END completion_platform
+    CASE WHEN s.completion_platform='unknown' AND s.completion_native_transport THEN 'native_unknown' ELSE s.completion_platform END completion_platform,
+    CASE WHEN s.day IS NOT NULL THEN true ELSE s.created_at>=b.lo AND s.created_at<b.hi END started_in_window,
+    CASE WHEN s.day IS NOT NULL THEN true ELSE
+      coalesce(coalesce(s.completion_accepted_at,s.result_persisted_at)>=b.lo AND coalesce(s.completion_accepted_at,s.result_persisted_at)<b.hi,false) END finished_in_window,
+    s.day IS NULL AND s.completion_accepted_at IS NULL AND s.result_persisted_at IS NOT NULL legacy_finish_time,
+    s.day IS NULL AND s.completion_accepted_at IS NULL AND s.result_persisted_at IS NULL unplaced_finish_time
   FROM draft_run_sessions s JOIN players p ON p.id=s.player_id
-  LEFT JOIN account_links a ON a.player_id=s.player_id
-  WHERE s.day BETWEEN $1::date AND $2::date
+  LEFT JOIN account_links a ON a.player_id=s.player_id CROSS JOIN bounds b
+  WHERE (
+    ($3 IN ('daily','all') AND s.day BETWEEN $1::date AND $2::date)
+    OR ($3<>'daily' AND s.day IS NULL AND (
+      (s.created_at>=b.lo AND s.created_at<b.hi)
+      OR (s.completion_accepted_at>=b.lo AND s.completion_accepted_at<b.hi)
+      OR (s.completion_accepted_at IS NULL AND s.result_persisted_at>=b.lo AND s.result_persisted_at<b.hi)
+    ))
+  )
     AND NOT s.measurement_qa
     AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
     AND NOT EXISTS (SELECT 1 FROM account_links l JOIN pack1_admins admin ON admin.auth_user_id=l.auth_user_id WHERE l.player_id=s.player_id)
-), platform_events AS (
-  SELECT environment,player_id,person_id,start_platform platform,true is_start,complete FROM daily_runs
+), scoped_runs AS MATERIALIZED (
+  SELECT * FROM candidate_runs WHERE $3='all' OR run_scope=$3
+)`;
+export const ADMIN_PLATFORM_SQL=PLATFORM_SCOPE_CTE+`, platform_events AS (
+  SELECT report_format environment,player_id,person_id,start_platform platform,true is_start,complete,false legacy_finish_time,unplaced_finish_time
+  FROM scoped_runs WHERE started_in_window
   UNION ALL
-  SELECT environment,player_id,person_id,completion_platform,false,true FROM daily_runs WHERE complete
+  SELECT report_format,player_id,person_id,completion_platform,false,true,legacy_finish_time,false
+  FROM scoped_runs WHERE complete AND finished_in_window
 )
 SELECT coalesce(environment,'all') environment,coalesce(platform,'all') platform,
-  count(*) FILTER(WHERE is_start)::int daily_starts,
-  count(*) FILTER(WHERE NOT is_start)::int daily_completions,
+  count(*) FILTER(WHERE is_start)::int run_starts,
+  count(*) FILTER(WHERE NOT is_start)::int run_completions,
   count(*) FILTER(WHERE is_start AND complete)::int completed_start_cohort,
+  count(*) FILTER(WHERE NOT is_start AND legacy_finish_time)::int legacy_timed_completions,
+  count(*) FILTER(WHERE is_start AND complete AND unplaced_finish_time)::int unplaced_completed_starts,
   count(DISTINCT player_id) FILTER(WHERE NOT is_start)::int completing_player_ids,
   count(DISTINCT person_id) FILTER(WHERE NOT is_start)::int completing_linked_or_guest_identities,
   count(DISTINCT player_id)::int active_player_ids
 FROM platform_events
 GROUP BY GROUPING SETS ((environment,platform),(environment),(platform),())
 ORDER BY environment,platform`;
+
+// Only completions in the requested window contribute. The transition matrix
+// counts runs; adoption counts existing linked-account or guest identities.
+// Unknown never implies a platform and "only" means only among observed known
+// transports, not a claim about other devices or browsing.
+export const ADMIN_PLATFORM_DETAILS_SQL=PLATFORM_SCOPE_CTE+`, completing AS MATERIALIZED (
+  SELECT report_format environment,person_id,start_platform,completion_platform
+  FROM scoped_runs WHERE complete AND finished_in_window
+), transitions AS (
+  SELECT coalesce(environment,'all') environment,start_platform,completion_platform,count(*)::int completions
+  FROM completing GROUP BY GROUPING SETS ((environment,start_platform,completion_platform),(start_platform,completion_platform))
+), identities AS (
+  SELECT coalesce(environment,'all') environment,person_id,
+    bool_or(completion_platform='web') web,
+    bool_or(completion_platform IN ('ios','android','native_unknown')) native,
+    bool_or(completion_platform='ios') ios,bool_or(completion_platform='android') android,
+    bool_or(completion_platform='unknown') unknown
+  FROM completing GROUP BY GROUPING SETS ((environment,person_id),(person_id))
+), adoption AS (
+  SELECT environment,count(*)::int total_identities,
+    count(*) FILTER(WHERE web AND NOT native)::int web_only_observed,
+    count(*) FILTER(WHERE native AND NOT web)::int native_only_observed,
+    count(*) FILTER(WHERE web AND native)::int web_and_native,
+    count(*) FILTER(WHERE NOT web AND NOT native)::int unknown_only,
+    count(*) FILTER(WHERE ios AND android)::int ios_and_android,
+    count(*) FILTER(WHERE unknown)::int with_unknown
+  FROM identities GROUP BY environment
+)
+SELECT coalesce((SELECT jsonb_agg(to_jsonb(t) ORDER BY environment,start_platform,completion_platform) FROM transitions t),'[]'::jsonb)::text transitions,
+  coalesce((SELECT jsonb_agg(to_jsonb(a) ORDER BY environment) FROM adoption a),'[]'::jsonb)::text adoption`;
 
 export async function handleDashboardAdmin(request,query) {
   const url=new URL(request.url),path=url.pathname;
@@ -278,12 +337,21 @@ export async function handleDashboardAdmin(request,query) {
   }
   if(path==='/v1/admin/overview/platforms') {
     const {from,to}=dateRange(url,{days:14,maxDays:366});
-    const data=await timed(query,'platforms',ADMIN_PLATFORM_SQL,[from,to]);
-    const found=rows(data);
+    const scope=url.searchParams.get('scope')||'daily';
+    if(!PLATFORM_SCOPES.has(scope))throw Object.assign(Error('Choose a valid run type.'),{status:400});
+    const params=[from,to,scope];
+    const [data,detail]=await Promise.all([
+      timed(query,'platforms',ADMIN_PLATFORM_SQL,params),
+      timed(query,'platform_details',ADMIN_PLATFORM_DETAILS_SQL,params),
+    ]);
+    const details=rows(detail)[0];
+    const array=value=>{const parsed=typeof value==='string'?JSON.parse(value):value;if(!Array.isArray(parsed))throw Error('Missing platform detail');return parsed;};
     return {generated_at:new Date().toISOString(),from,to,corpus_scope:'all',
-      scope:'daily_starts_and_completions',rows:found,
-      definitions:{date:'Pacific Daily game date',completion_rate:'completed runs grouped by starting platform / starts',
-        inventory:'completed Dailies only; eligibility, rendering and impressions are not measured'}};
+      scope,rows:rows(data),transitions:array(details?.transitions),adoption:array(details?.adoption),
+      definitions:{date:'Daily: Pacific game date. Other runs: Pacific start or acceptance date; legacy persisted date fallback.',
+        completion_rate:'eventual completed runs in the selected start cohort / starts',
+        adoption:'existing linked account or guest IDs with completed runs; observed known transports only',
+        inventory:'completed runs only; eligibility, rendering and impressions are not measured'}};
   }
   if(path==='/v1/admin/overview/health') {
     const day=gameDateKey();

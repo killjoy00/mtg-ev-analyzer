@@ -19,15 +19,15 @@ export async function runOverviewChecks(browser) {
     requests.push({path,method:request.method(),query:url.search});
     if(path==='/v1/admin/access')return route.fulfill({json:{ok:true,role}});
     if(path==='/v1/admin/overview/trends')return route.fulfill({json:{daily:[{label:'2026-10-23',completed_runs:8,daily_players:7}],weekly:[{label:'current',observed_players:20,completed_runs:28,daily_players:14,daily_completions:20,new_accounts:7,answers:50,trophy_matches:25},{label:'previous',observed_players:10,completed_runs:14,daily_players:7,daily_completions:10,new_accounts:3,answers:40,trophy_matches:16}]}});
-    if(path==='/v1/admin/overview/platforms')return route.fulfill({json:{from:url.searchParams.get('from'),to:url.searchParams.get('to'),rows:[
-      {environment:'all',platform:'all',daily_starts:7,daily_completions:5,completed_start_cohort:5,completing_player_ids:4},
-      {environment:'all',platform:'web',daily_starts:5,daily_completions:2,completed_start_cohort:4,completing_player_ids:2},
-      {environment:'all',platform:'ios',daily_starts:0,daily_completions:2,completed_start_cohort:0,completing_player_ids:2},
-      {environment:'all',platform:'unknown',daily_starts:2,daily_completions:1,completed_start_cohort:1,completing_player_ids:1},
-      {environment:'mixed',platform:'all',daily_starts:4,daily_completions:3,completed_start_cohort:3,completing_player_ids:3},
-      {environment:'mixed',platform:'web',daily_starts:3,daily_completions:1,completed_start_cohort:2,completing_player_ids:1},
-      {environment:'mixed',platform:'ios',daily_starts:0,daily_completions:1,completed_start_cohort:0,completing_player_ids:1},
-      {environment:'mixed',platform:'unknown',daily_starts:1,daily_completions:1,completed_start_cohort:1,completing_player_ids:1},
+    if(path==='/v1/admin/overview/platforms')return route.fulfill({json:{from:url.searchParams.get('from'),to:url.searchParams.get('to'),scope:url.searchParams.get('scope'),adoption:[{environment:'all',total_identities:4,web_only_observed:1,native_only_observed:1,web_and_native:1,unknown_only:1,ios_and_android:0,with_unknown:1}],transitions:[],rows:[
+      {environment:'all',platform:'all',run_starts:7,run_completions:5,completed_start_cohort:5,completing_linked_or_guest_identities:4},
+      {environment:'all',platform:'web',run_starts:5,run_completions:2,completed_start_cohort:4,completing_linked_or_guest_identities:2},
+      {environment:'all',platform:'ios',run_starts:0,run_completions:2,completed_start_cohort:0,completing_linked_or_guest_identities:2},
+      {environment:'all',platform:'unknown',run_starts:2,run_completions:1,completed_start_cohort:1,completing_linked_or_guest_identities:1},
+      {environment:'mixed',platform:'all',run_starts:4,run_completions:3,completed_start_cohort:3,completing_linked_or_guest_identities:3},
+      {environment:'mixed',platform:'web',run_starts:3,run_completions:1,completed_start_cohort:2,completing_linked_or_guest_identities:1},
+      {environment:'mixed',platform:'ios',run_starts:0,run_completions:1,completed_start_cohort:0,completing_linked_or_guest_identities:1},
+      {environment:'mixed',platform:'unknown',run_starts:1,run_completions:1,completed_start_cohort:1,completing_linked_or_guest_identities:1},
     ]}});
     if(path==='/v1/admin/overview/health')return route.fulfill({json:{day:'2026-10-24',dailies:['mixed','powered-cube','latest'].map(environment=>({environment,scheduled:true,picks:8})),serving:{cache_current:true,revision:'12'},attention:{failed_publications:1,urgent_reports:1}}});
 
@@ -62,6 +62,11 @@ export async function runOverviewChecks(browser) {
     const platformDates=new URLSearchParams(platformRequest.query);
     assert.equal((Date.parse(platformDates.get('to'))-Date.parse(platformDates.get('from')))/86400000,6);
     await page.locator('#overview-platform-filter').selectOption('all');
+    await page.locator('#overview-platform-scope').selectOption('practice');
+    await page.locator('#overview-platforms').getByText('Practice · All formats',{exact:false}).waitFor();
+    assert.equal(new URLSearchParams(requests.filter(r=>r.path==='/v1/admin/overview/platforms').at(-1).query).get('scope'),'practice');
+    await page.locator('#overview-platforms').getByText('Cross-platform play and start/finish matrix').click();
+    await page.locator('#overview-platforms').getByText('Both web and native',{exact:true}).waitFor();
     await page.getByText('+100.0%',{exact:false}).first().waitFor();
     await page.getByText('Site checks and technical details',{exact:true}).click();
     await page.getByRole('heading',{name:'Site health'}).waitFor();

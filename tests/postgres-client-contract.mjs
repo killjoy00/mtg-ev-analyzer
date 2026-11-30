@@ -157,19 +157,66 @@ try {
     assert.deepEqual(eventRows.find(e=>e.event_name==='daily_completed'),{event_name:'daily_completed',platform:completionPlatform,n:'1'});
     console.log('Real client/gateway/worker/PostgreSQL contract passed: '+environment);
   }
-  const {ADMIN_PLATFORM_SQL}=await import('../worker/admin-dashboard.mjs');
-  const report=(await fixtureQuery(ADMIN_PLATFORM_SQL,[status.day,status.day])).rows;
+  const {ADMIN_PLATFORM_SQL,ADMIN_PLATFORM_DETAILS_SQL}=await import('../worker/admin-dashboard.mjs');
+  const report=(await fixtureQuery(ADMIN_PLATFORM_SQL,[status.day,status.day,'daily'])).rows;
   for(const format of ['all','mixed','latest','powered-cube']){
     const total=report.find(row=>row.environment===format&&row.platform==='all');
     assert.ok(total,format);
     const split=report.filter(row=>row.environment===format&&row.platform!=='all');
-    for(const metric of ['daily_starts','daily_completions','completed_start_cohort'])
+    for(const metric of ['run_starts','run_completions','completed_start_cohort'])
       assert.equal(split.reduce((n,row)=>n+Number(row[metric]),0),Number(total[metric]),format+' '+metric);
     assert.ok(split.reduce((n,row)=>n+Number(row.completing_player_ids),0)>=Number(total.completing_player_ids));
   }
-  assert.ok(report.some(row=>row.environment==='mixed'&&row.platform==='ios'&&Number(row.daily_completions)>0));
-  assert.ok(report.some(row=>row.environment==='powered-cube'&&row.platform==='android'&&Number(row.daily_starts)>0));
-  console.log('Platform completion recovery, independent start/finish and Admin reconciliation passed.');
+  assert.ok(report.some(row=>row.environment==='mixed'&&row.platform==='ios'&&Number(row.run_completions)>0));
+  assert.ok(report.some(row=>row.environment==='powered-cube'&&row.platform==='android'&&Number(row.run_starts)>0));
+  const detail=(await fixtureQuery(ADMIN_PLATFORM_DETAILS_SQL,[status.day,status.day,'daily'])).rows[0];
+  const transitions=JSON.parse(detail.transitions),adoption=JSON.parse(detail.adoption);
+  assert.ok(transitions.some(row=>row.environment==='mixed'&&row.start_platform==='web'&&row.completion_platform==='ios'&&row.completions>0));
+  assert.ok(transitions.some(row=>row.environment==='powered-cube'&&row.start_platform==='android'&&row.completion_platform==='web'&&row.completions>0));
+  const allAdoption=adoption.find(row=>row.environment==='all');
+  assert.ok(allAdoption.web_and_native>=1,'One existing identity completed Dailies on web and native');
+  assert.equal(allAdoption.web_only_observed+allAdoption.native_only_observed+allAdoption.web_and_native+allAdoption.unknown_only,allAdoption.total_identities);
+  assert.equal(transitions.filter(row=>row.environment==='all').reduce((sum,row)=>sum+row.completions,0),Number(report.find(row=>row.environment==='all'&&row.platform==='all').run_completions));
+
+  // Synthetic non-Daily dates exercise accepted-time versus legacy persistence
+  // fallback, a start outside the report window, and QA exclusion. The fixture
+  // is local-only and deletes these rows before continuing the existing suite.
+  const synthetic=crypto.randomUUID(),qa=crypto.randomUUID(),fixtureIds=[];
+  const reportParams=[status.day,status.day,'practice'];
+  const beforePractice=(await fixtureQuery(ADMIN_PLATFORM_SQL,reportParams)).rows.find(row=>row.environment==='all'&&row.platform==='all');
+  const addPractice=async({owner=synthetic,startOffset=0,accepted=true,legacy=false,unplaced=false,qaFlag=false}={})=>{
+    const id=crypto.randomUUID();fixtureIds.push(id);
+    await fixtureQuery(`INSERT INTO draft_run_sessions(id,player_id,seed,corpus_version,scoring_version,puzzle_ids,seen_sources,answers,environment,custom_set_ids,
+      created_at,completion_accepted_at,result_persisted_at,start_platform,completion_platform,start_native_transport,completion_native_transport,measurement_qa)
+      SELECT $1::uuid,$2::uuid,$1::text,corpus_version,scoring_version,puzzle_ids,'[]'::jsonb,answers,'mixed','[]'::jsonb,
+        (($3::date+$4::int)::timestamp+interval '12 hours') AT TIME ZONE 'America/Los_Angeles',
+        CASE WHEN $5::boolean THEN ($3::date::timestamp+interval '12 hours') AT TIME ZONE 'America/Los_Angeles' END,
+        CASE WHEN $6::boolean THEN ($3::date::timestamp+interval '13 hours') AT TIME ZONE 'America/Los_Angeles' END,
+        CASE WHEN $5::boolean THEN 'web' ELSE 'unknown' END,
+        CASE WHEN $5::boolean THEN 'android' ELSE 'unknown' END,
+        false,$5::boolean,$7::boolean
+      FROM draft_run_sessions WHERE player_id=$8::uuid AND day=$3::date AND environment='mixed' LIMIT 1`,
+      [id,owner,status.day,startOffset,accepted,legacy&&!unplaced,qaFlag,player.playerId]);
+  };
+  try {
+    await fixtureQuery("INSERT INTO players(id,display_name) VALUES($1::uuid,'Platform report fixture'),($2::uuid,'QA platform report fixture')",[synthetic,qa]);
+    await addPractice({startOffset:-1});
+    await addPractice({accepted:false,legacy:true});
+    await addPractice({accepted:false,unplaced:true});
+    await addPractice({owner:qa,qaFlag:true});
+    const practice=(await fixtureQuery(ADMIN_PLATFORM_SQL,reportParams)).rows.find(row=>row.environment==='all'&&row.platform==='all');
+    const delta=key=>Number(practice[key])-Number(beforePractice?.[key]||0);
+    assert.equal(delta('run_starts'),2,'Starts use the Pacific creation date');
+    assert.equal(delta('run_completions'),2,'Completions use acceptance or legacy persistence date, never the start date');
+    assert.equal(delta('completed_start_cohort'),2);
+    assert.equal(delta('legacy_timed_completions'),1);
+    assert.equal(delta('unplaced_completed_starts'),1);
+    assert.equal(delta('completing_linked_or_guest_identities'),1,'Repeated completions deduplicate within the window');
+  } finally {
+    for(const id of fixtureIds)await fixtureQuery('DELETE FROM draft_run_sessions WHERE id=$1::uuid',[id]);
+    await fixtureQuery('DELETE FROM players WHERE id IN ($1::uuid,$2::uuid)',[synthetic,qa]);
+  }
+  console.log('Platform completion recovery, independent start/finish, adoption and Admin reconciliation passed.');
   // In the isolated fixture this player was non-QA at session creation,
   // so the immutable per-run measurement_qa flag correctly remains false.
   const {trophySourceLosses}=await import('../worker/trophy-source-record.mjs');

@@ -96,27 +96,38 @@ export function healthMarkup(data,serviceRelease=null){
  links.join('')+
  [check('Creator publications',failed===0,failed+' failed or unverified retirements','?area=creator-challenges'),check('Critical player reports',bad===0,bad+' open broken-puzzle reports','?area=reports')].join('')+'</ul>';
 }
+const PLATFORM_LABELS=Object.freeze({all:'All platforms',web:'Web',ios:'iOS',android:'Android',native_unknown:'Native, OS unknown',unknown:'Unknown'});
+const RUN_SCOPE_LABELS=Object.freeze({daily:'Dailies',practice:'Practice',shared:'Friend challenges',creator:'Creator challenges',all:'All runs'});
+const PLATFORM_FORMATS=Object.freeze({all:'All formats',mixed:'Regular',latest:'Latest Set','powered-cube':'Powered Cube',custom:'Custom practice'});
 export function platformsMarkup(data,environment='all',platform='all') {
-  if(!Array.isArray(data?.rows))throw Error('Missing platform summary');
-  const labels={all:'All platforms',web:'Web',ios:'iOS',android:'Android',native_unknown:'Native, OS unknown',unknown:'Unknown'};
-  const formats={all:'All Dailies',mixed:'Main Daily',latest:'Latest Set','powered-cube':'Powered Cube'};
-  if(!Object.hasOwn(formats,environment)||!Object.hasOwn(labels,platform))throw Error('Invalid platform selection');
+  if(!Array.isArray(data?.rows)||!Array.isArray(data?.adoption)||!Array.isArray(data?.transitions))throw Error('Missing platform summary');
+  if(!Object.hasOwn(PLATFORM_FORMATS,environment)||!Object.hasOwn(PLATFORM_LABELS,platform)||!Object.hasOwn(RUN_SCOPE_LABELS,data.scope))throw Error('Invalid platform selection');
   const all=data.rows.find(row=>row.environment===environment&&row.platform==='all');
-  const zero={daily_starts:0,daily_completions:0,completed_start_cohort:0,completing_player_ids:0};
+  const zero={run_starts:0,run_completions:0,completed_start_cohort:0,completing_player_ids:0,completing_linked_or_guest_identities:0,legacy_timed_completions:0,unplaced_completed_starts:0};
   const total=all||zero;
-  const rows=Object.keys(labels).filter(key=>platform==='all'||key===platform).map(key=>{
+  const rows=Object.keys(PLATFORM_LABELS).filter(key=>platform==='all'||key===platform).map(key=>{
     const r=data.rows.find(row=>row.environment===environment&&row.platform===key)||zero;
-    const starts=number(r.daily_starts),completed=number(r.completed_start_cohort);
+    const starts=number(r.run_starts),completed=number(r.completed_start_cohort);
     const rate=starts?percent(100*completed/starts):'—';
-    return '<tr><th>'+escape(labels[key])+'</th><td>'+count(starts)+'</td><td>'+count(r.daily_completions)+'</td><td>'+count(r.completing_player_ids)+'</td><td>'+rate+'</td></tr>';
+    return '<tr><th>'+escape(PLATFORM_LABELS[key])+'</th><td>'+count(starts)+'</td><td>'+count(r.run_completions)+'</td><td>'+count(r.completing_linked_or_guest_identities)+'</td><td>'+rate+'</td></tr>';
   });
-  const known=data.rows.filter(r=>r.environment===environment&&['web','ios','android'].includes(r.platform)).reduce((n,r)=>n+(number(r.daily_completions)||0),0);
-  const nativeUnknown=number(data.rows.find(r=>r.environment===environment&&r.platform==='native_unknown')?.daily_completions)||0;
-  const unknown=number(data.rows.find(r=>r.environment===environment&&r.platform==='unknown')?.daily_completions)||0;
-  const n=number(total.daily_completions);
-  return '<p>'+escape(formats[environment])+' · '+escape(data.from)+' to '+escape(data.to)+'</p>'+
-    '<div class="scroll"><table><thead><tr><th>Platform</th><th>Starts</th><th>Completions</th><th>Completing player IDs</th><th>Start-to-finish rate</th></tr></thead><tbody>'+rows.join('')+'</tbody></table></div>'+
-    '<p class="subpage-help">Completion attribution: '+(n?percent(100*known/n):'—')+' known OS/web · '+count(nativeUnknown)+' native OS unknown · '+count(unknown)+' unknown. Start-to-finish rate follows the start cohort, even if players finish on another platform. Player IDs can appear on multiple platforms; All platforms is deduplicated. Completions are not ad-eligible views or sponsor impressions.</p>';
+  const known=data.rows.filter(r=>r.environment===environment&&['web','ios','android'].includes(r.platform)).reduce((n,r)=>n+(number(r.run_completions)||0),0);
+  const nativeUnknown=number(data.rows.find(r=>r.environment===environment&&r.platform==='native_unknown')?.run_completions)||0;
+  const unknown=number(data.rows.find(r=>r.environment===environment&&r.platform==='unknown')?.run_completions)||0;
+  const n=number(total.run_completions);
+  const adoption=data.adoption.find(r=>r.environment===environment)||{total_identities:0,web_only_observed:0,native_only_observed:0,web_and_native:0,unknown_only:0,ios_and_android:0,with_unknown:0};
+  const platformKeys=Object.keys(PLATFORM_LABELS).filter(key=>key!=='all');
+  const transitions=data.transitions.filter(r=>r.environment===environment);
+  const matrix=platformKeys.map(start=>'<tr><th>'+escape(PLATFORM_LABELS[start])+'</th>'+platformKeys.map(finish=>'<td>'+count(transitions.find(r=>r.start_platform===start&&r.completion_platform===finish)?.completions??0)+'</td>').join('')+'</tr>').join('');
+  const detail='<details class="admin-method"><summary>Cross-platform play and start/finish matrix</summary>'+
+    '<p>Completing identities in this format and window: '+count(adoption.total_identities)+'.</p>'+
+    '<dl class="overview-facts"><dt>Web only observed</dt><dd>'+count(adoption.web_only_observed)+'</dd><dt>Native only observed</dt><dd>'+count(adoption.native_only_observed)+'</dd><dt>Both web and native</dt><dd>'+count(adoption.web_and_native)+'</dd><dt>Unknown only</dt><dd>'+count(adoption.unknown_only)+'</dd><dt>Both iOS and Android (overlapping)</dt><dd>'+count(adoption.ios_and_android)+'</dd><dt>Any wholly unknown completion (overlapping)</dt><dd>'+count(adoption.with_unknown)+'</dd></dl>'+
+    '<p>Existing linked accounts are combined; distinct guest IDs cannot be assumed to be the same person. “Only observed” does not rule out unknown or unlinked activity. These details use the whole selected format, not the platform-row filter.</p>'+
+    '<div class="scroll"><table><thead><tr><th>Start ↓ / Finish →</th>'+platformKeys.map(key=>'<th>'+escape(PLATFORM_LABELS[key])+'</th>').join('')+'</tr></thead><tbody>'+matrix+'</tbody></table></div></details>';
+  return '<p>'+escape(RUN_SCOPE_LABELS[data.scope])+' · '+escape(PLATFORM_FORMATS[environment])+' · '+escape(data.from)+' to '+escape(data.to)+'</p>'+
+    '<div class="scroll"><table><thead><tr><th>Platform</th><th>Starts</th><th>Completions</th><th>Completing identities</th><th>Start-to-finish rate</th></tr></thead><tbody>'+rows.join('')+'</tbody></table></div>'+
+    '<p class="subpage-help">Completion attribution: '+(n?percent(100*known/n):'—')+' known OS/web · '+count(nativeUnknown)+' native OS unknown · '+count(unknown)+' unknown. Completion rate follows the selected start cohort as of now, even if players finish later or on another platform. All platforms recalculates distinct identities. Completions are not ad-eligible views or sponsor impressions.</p>'+
+    (data.scope==='daily'?'':'<p class="subpage-help">Non-Daily dates use the start or accepted completion date in Pacific time. '+count(total.legacy_timed_completions)+' legacy completions use persistence time; '+count(total.unplaced_completed_starts)+' completed starts have no known finish time.</p>')+detail;
 }
 
 export function overviewMarkup({role='admin',now=new Date()}={}) {
@@ -125,7 +136,7 @@ export function overviewMarkup({role='admin',now=new Date()}={}) {
     '<header class="overview-heading"><div><h1>Overview</h1><p>How Pack One is doing, and what needs a look.</p></div><button type="button" class="secondary" id="overview-refresh">Refresh overview</button></header>'+
     '<section aria-labelledby="overview-retention-heading" class="overview-priority"><div class="overview-section-heading"><h2 id="overview-retention-heading">Are players coming back?</h2><span class="overview-date-note">First Daily completed: '+escape(from)+' to '+escape(day)+'</span></div><div id="overview-retention">'+loading('return rates')+'</div><p><a href="?area=players">Explore Players &amp; Retention</a></p></section>'+
     '<section aria-labelledby="overview-trends-heading" class="overview-panel"><h2 id="overview-trends-heading">This week vs last week</h2><div id="overview-trends">'+loading('player trends')+'</div></section>'+
-    '<section aria-labelledby="overview-platforms-heading" class="overview-panel"><h2 id="overview-platforms-heading">Daily play by platform</h2><label>Window <select id="overview-platform-days"><option value="7">7 days</option><option value="14" selected>14 days</option><option value="30">30 days</option><option value="90">90 days</option></select></label> <label>Format <select id="overview-platform-format"><option value="all">All Dailies</option><option value="mixed">Main Daily</option><option value="latest">Latest Set</option><option value="powered-cube">Powered Cube</option></select></label> <label>Platform <select id="overview-platform-filter"><option value="all">All platforms</option><option value="web">Web</option><option value="ios">iOS</option><option value="android">Android</option><option value="native_unknown">Native, OS unknown</option><option value="unknown">Unknown</option></select></label><div id="overview-platforms">'+loading('platform activity')+'</div></section>'+
+    '<section aria-labelledby="overview-platforms-heading" class="overview-panel"><h2 id="overview-platforms-heading">Play by platform</h2><label>Run type <select id="overview-platform-scope"><option value="daily">Dailies</option><option value="practice">Practice</option><option value="shared">Friend challenges</option><option value="creator">Creator challenges</option><option value="all">All runs</option></select></label> <label>Window <select id="overview-platform-days"><option value="7">7 days</option><option value="14" selected>14 days</option><option value="30">30 days</option><option value="90">90 days</option></select></label> <label>Format <select id="overview-platform-format"><option value="all">All formats</option><option value="mixed">Regular</option><option value="latest">Latest Set</option><option value="powered-cube">Powered Cube</option><option value="custom">Custom practice</option></select></label> <label>Platform <select id="overview-platform-filter"><option value="all">All platforms</option><option value="web">Web</option><option value="ios">iOS</option><option value="android">Android</option><option value="native_unknown">Native, OS unknown</option><option value="unknown">Unknown</option></select></label><div id="overview-platforms">'+loading('platform activity')+'</div></section>'+
     '<section aria-labelledby="overview-campaigns-heading" class="overview-panel"><div class="overview-section-heading"><h2 id="overview-campaigns-heading">Where players came from</h2><a href="?area=growth">Marketing &amp; Growth</a></div><div id="overview-campaigns">'+loading('campaign results')+'</div></section>'+
     '<section aria-labelledby="overview-attention-heading"><h2 id="overview-attention-heading">Needs attention</h2><div class="overview-attention-grid">'+
       '<article class="overview-panel"><h3>Player reports</h3><div id="overview-reports">'+loading('reports')+'</div><a href="?area=reports" id="admin-reports-link">Review reports</a></article>'+
@@ -173,7 +184,7 @@ export async function renderOverview(root,request,{role='admin',isCurrent=()=>tr
       target.innerHTML='<p class="overview-status unknown" role="status">Temporarily unavailable. Refresh or open the full section.</p>';
     }
   };
-  const platformDays=root.querySelector('#overview-platform-days'),platformFormat=root.querySelector('#overview-platform-format'),platformFilter=root.querySelector('#overview-platform-filter'),platformTarget=root.querySelector('#overview-platforms');
+  const platformScope=root.querySelector('#overview-platform-scope'),platformDays=root.querySelector('#overview-platform-days'),platformFormat=root.querySelector('#overview-platform-format'),platformFilter=root.querySelector('#overview-platform-filter'),platformTarget=root.querySelector('#overview-platforms');
   let platformData=null,platformRequest=0;
   const showPlatforms=()=>{
     if(active()&&platformData)platformTarget.innerHTML=platformsMarkup(platformData,platformFormat.value,platformFilter.value);
@@ -184,7 +195,7 @@ export async function renderOverview(root,request,{role='admin',isCurrent=()=>tr
     platformTarget.innerHTML=loading('platform activity');
     const start=new Date(day+'T12:00:00Z');
     start.setUTCDate(start.getUTCDate()-Number(platformDays.value)+1);
-    const dates=new URLSearchParams({from:start.toISOString().slice(0,10),to:day});
+    const dates=new URLSearchParams({from:start.toISOString().slice(0,10),to:day,scope:platformScope.value});
     try {
       const data=await request('/v1/admin/overview/platforms?'+dates);
       if(active()&&requestId===platformRequest){platformData=data;showPlatforms();}
@@ -192,6 +203,7 @@ export async function renderOverview(root,request,{role='admin',isCurrent=()=>tr
       if(active()&&requestId===platformRequest)platformTarget.innerHTML='<p class="overview-status unknown" role="status">Platform activity temporarily unavailable.</p>';
     }
   };
+  platformScope.onchange=()=>{platformFormat.value='all';return loadPlatforms();};
   platformDays.onchange=loadPlatforms;
   platformFormat.onchange=showPlatforms;
   platformFilter.onchange=showPlatforms;
