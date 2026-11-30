@@ -12,6 +12,7 @@ import copy
 import gc
 import hashlib
 import json
+import time
 from pathlib import Path
 
 import numpy as np
@@ -23,7 +24,12 @@ import pool_aware_v7_joint_aggregate as agg
 
 ARM = 'J2-s1-embedding'
 RANKS = (4, 8, 16)
-RIDGES = (1., 10., 100.)
+RIDGES = (1., 10., 30., 100.)
+GRAD_TOL = 1e-5
+STATIONARY_TOL = 1e-8
+CHANGE_TOL = 1e-9
+CHANGE_WINDOW = 20
+PILOT_SETS = {'bro', 'ktk', 'msh', 'powered-cube'}
 SEED = 186329
 SETS = set('blb bro dft dmu dsk ecl eoe fdn fin fra hbg hob ktk lci ltr mh3 mkm mom msh neo one otj pio powered-cube sir snc sos tdm tla tmt woe'.split())
 
@@ -170,20 +176,126 @@ class EmbeddedDesign(j.Design):
             self.residual = None
             self.means = None
 
-    def fit_joint(self, w, v, ridge, maxiter):
+    def scales(self):
+        """Diagonal feature-exposure preconditioning, not an objective change."""
+        # Sum squares only on the active training candidates. Sparse multiply
+        # avoids materialising the design as dense.
+        xsq = self.X.power(2).T @ self.mask
+        sw = np.sqrt(self.n_fit / np.maximum(np.asarray(xsq).ravel(), 1.))
+        sw = np.clip(sw, .05, 30.)
+        cand = np.bincount(self.inter.cand, weights=self.mask, minlength=self.t.C)
+        pool = np.asarray(self.inter.pool.T @ self.fit_rows.astype(float)).ravel()
+        sv = np.clip(np.sqrt(self.n_fit / np.maximum(cand + pool, 1.)), .1, 30.)
+        return sw, sv
+
+    def fit_staged(self, w, v, ridge, maxiter, scales):
+        """First fit V with baseline coefficients frozen; then refine both."""
         k = v.shape[1]
-        r = minimize(self.joint_objective, np.r_[w, v.ravel()], args=(k, ridge),
-                     jac=True, method='L-BFGS-B',
-                     options={'maxiter': maxiter, 'maxcor': 15, 'gtol': 1e-7, 'ftol': 1e-12})
-        f, g = self.joint_objective(r.x, k, ridge)
-        info = dict(objective=f, gradient_inf=float(np.abs(g).max()),
-                    iterations=int(r.nit), converged=bool(r.success or np.abs(g).max() < 1e-5),
-                    message=str(r.message))
-        require(np.isfinite(r.x).all() and np.isfinite(f), 'non-finite fit')
-        return r.x[:self.P], r.x[self.P:].reshape(self.t.C, k), info
+        sw, sv = scales
+        vs = np.repeat(sv, k)
+        base = super().utilities(w)
+        t = self.t
+        def v_objective(flat):
+            vec = flat.reshape(t.C, k)
+            term, means = self.inter.values(vec)
+            u = base + term
+            p, lse = j.Design.probabilities(self, u)
+            residual = (p - t.y) * self.mask
+            f = float(((lse - u[t.chosen_index]) * self.fit_rows).sum()
+                      + .5 * ridge * (flat @ flat)) / self.n_fit
+            g = (self.inter.gradient(vec, means, residual) + ridge * vec) / self.n_fit
+            return f, g.ravel()
+        flat, frozen = optimize(v_objective, v.ravel(), vs, maxiter)
+        del base
+        # Do not promote a V-only fit to a result; even if V-only reaches its
+        # iteration cap, use its last finite iterate to initialize refinement.
+        x, joint = optimize(lambda x: self.joint_objective(x, k, ridge),
+                            np.r_[w, flat], np.r_[sw, vs], maxiter)
+        info = dict(converged=bool(joint['converged']),
+                    objective=joint['objective'], gradient_inf=joint['gradient_inf'],
+                    relative_objective_change_20=joint['relative_objective_change_20'],
+                    iterations=frozen['iterations'] + joint['iterations'],
+                    fit_seconds=frozen['fit_seconds'] + joint['fit_seconds'],
+                    frozen_v=frozen, joint=joint,
+                    embedding_norm=float(np.linalg.norm(x[self.P:])))
+        return x[:self.P], x[self.P:].reshape(t.C, k), info
 
     def score(self, w, v):
         return super().utilities(w) + self.inter.values(v)[0]
+
+
+def optimize(fun, initial, scale, maxiter):
+    """L-BFGS in preconditioned coordinates with explicit convergence checks.
+
+    Gradient is checked in the ORIGINAL parameter coordinates. Rotation
+    invariance does not require identifying any particular basis. A strict
+    stationary solution can pass immediately; otherwise both the gradient
+    and 20-iteration relative objective-change thresholds must pass.
+    One restart from the last finite iterate is allowed; the trial fails
+    closed if neither criterion is met.
+    """
+    start = time.perf_counter()
+    origin = np.array(initial, dtype=float, copy=True)
+    history = []
+    cache = {}
+    iterations = 0
+    messages = []
+    def evaluate(z):
+        x = origin + scale * z
+        f, g = fun(x)
+        require(np.isfinite(f) and np.isfinite(g).all(), 'non-finite optimizer objective')
+        cache.update(z=np.array(z, copy=True), f=float(f), grad=float(np.abs(g).max()))
+        return f, g * scale
+
+    def change():
+        if len(history) <= CHANGE_WINDOW:
+            return None
+        old, new = history[-1-CHANGE_WINDOW], history[-1]
+        return abs(old-new) / max(abs(old), 1e-12)
+
+    def criterion(grad):
+        delta = change()
+        if grad <= STATIONARY_TOL:
+            return 'strict_gradient'
+        if grad <= GRAD_TOL and delta is not None and delta < CHANGE_TOL:
+            return 'gradient_and_20_iteration_objective'
+        return None
+
+    def callback(intermediate_result):
+        nonlocal iterations
+        z = intermediate_result.x
+        if not np.array_equal(cache.get('z'), z):
+            evaluate(z)
+        iterations += 1
+        history.append(cache['f'])
+        if criterion(cache['grad']):
+            raise StopIteration
+
+    z0 = np.zeros_like(origin)
+    evaluate(z0)
+    history.append(cache['f'])
+    result = None
+    attempts = 0
+    for _ in range(2):
+        attempts += 1
+        result = minimize(evaluate, z0, jac=True, method='L-BFGS-B',
+                          callback=callback,
+                          options={'maxiter': maxiter, 'maxcor': 30, 'maxls': 40,
+                                   'gtol': 1e-10, 'ftol': 0.})
+        z0 = result.x
+        evaluate(z0)
+        messages.append(str(result.message))
+        if criterion(cache['grad']):
+            break
+    why = criterion(cache['grad'])
+    x = origin + scale*z0
+    return x, dict(objective=cache['f'], gradient_inf=cache['grad'],
+                   gradient_pass=bool(cache['grad'] <= GRAD_TOL),
+                   relative_objective_change_20=change(),
+                   objective_change_pass=bool(change() is not None and change() < CHANGE_TOL),
+                   convergence_reason=why, converged=why is not None,
+                   iterations=iterations, attempts=attempts,
+                   fit_seconds=time.perf_counter()-start, messages=messages)
 
 
 def raw_loss(t, u, rows):
@@ -192,37 +304,83 @@ def raw_loss(t, u, rows):
 
 def initial_vectors(C, k):
     # Zero initialization is stationary for a bilinear interaction.
-    return np.random.default_rng(SEED + k).normal(0., .1 / np.sqrt(k), (C, k))
+    return np.random.default_rng(SEED + k).normal(0., .01, (C, k))
 
 
-def fit_training(t, cfg, maxiter):
+def fit_training(t, cfg, maxiter, report_path=None):
     d = EmbeddedDesign(t, cfg)
-    t.struct = None  # The design owns its CSR matrix; free the input copy.
+    t.struct = None
     fit, tune = inner_masks(t)
     d.select_fit_rows(fit)
-    w_inner, base_inner = d.fit()
-    require(base_inner['converged'], 'inner base fit not converged')
-    trials, best = [], None
+    inner_scales = d.scales()
+    w_inner, base_inner = optimize(d.objective, np.zeros(d.P), inner_scales[0], maxiter)
+    baseline_loss = raw_loss(t, d.score_weights(w_inner), tune) if base_inner['converged'] else None
+    report = dict(converged=False, selection=None, trials=[], inner_base=base_inner,
+                  inner_baseline_strong_log_loss=baseline_loss,
+                  inner_fit_rows=int(fit.sum()), inner_tune_strong=int(tune.sum()),
+                  rank_grid=list(RANKS), ridge_grid=list(RIDGES), validation_opened=False,
+                  objective_change_tolerance=CHANGE_TOL, objective_change_window=CHANGE_WINDOW,
+                  gradient_tolerance=GRAD_TOL, strict_gradient_tolerance=STATIONARY_TOL)
+    def checkpoint():
+        if report_path:
+            report_path.parent.mkdir(parents=True, exist_ok=True)
+            report_path.write_text(json.dumps(report, indent=2, sort_keys=True)+'\n')
+    checkpoint()
+    print(json.dumps(dict(stage='inner_J2-s1', strong_log_loss=baseline_loss, fit=base_inner)), flush=True)
+    if not base_inner['converged']:
+        return None, None, None, report
+    best = None
     for k in RANKS:
         for ridge in RIDGES:
-            w, v, info = d.fit_joint(w_inner, initial_vectors(t.C, k), ridge, maxiter)
-            loss = raw_loss(t, d.score(w, v), tune)
-            trial = dict(rank=k, ridge=ridge, inner_strong_log_loss=loss, fit=info)
-            trials.append(trial)
+            w, v, info = d.fit_staged(w_inner, initial_vectors(t.C, k), ridge, maxiter, inner_scales)
+            loss = raw_loss(t, d.score(w, v), tune) if info['converged'] else None
+            trial = dict(rank=k, ridge=ridge, inner_baseline_strong_log_loss=baseline_loss,
+                         inner_strong_log_loss=loss,
+                         inner_delta_vs_J2_s1=loss-baseline_loss if loss is not None else None, fit=info)
+            report['trials'].append(trial)
+            checkpoint()
             print(json.dumps(trial), flush=True)
-            # Inner strong raw log loss only, deterministic tie order.
             if info['converged'] and (best is None or (loss, k, -ridge) < best[0]):
                 best = ((loss, k, -ridge), v.copy(), trial)
-    require(best is not None, 'no converged tuning trial')
+    # A partially converged grid can bias selection; do not produce a result.
+    if best is None or not all(x['fit']['converged'] for x in report['trials']):
+        checkpoint()
+        return None, None, None, report
     _, v0, selected = best
+    report['selection'] = selected
     d.select_fit_rows(t.train)
-    w_base, base_full = d.fit(w_inner)
-    require(base_full['converged'], 'full base fit not converged')
-    w, v, final = d.fit_joint(w_base, v0, selected['ridge'], maxiter)
-    require(final['converged'], 'full embedding fit not converged')
-    return w_base, w, v, dict(selection=selected, trials=trials, inner_base=base_inner,
-                              full_base=base_full, final_fit=final,
-                              inner_fit_rows=int(fit.sum()), inner_tune_strong=int(tune.sum()))
+    full_scales = d.scales()
+    w_base, base_full = optimize(d.objective, w_inner, full_scales[0], maxiter)
+    report['full_base'] = base_full
+    checkpoint()
+    if not base_full['converged']:
+        return None, None, None, report
+    w, v, final = d.fit_staged(w_base, v0, selected['ridge'], maxiter, full_scales)
+    report['final_fit'] = final
+    report['converged'] = final['converged']
+    checkpoint()
+    print(json.dumps(dict(stage='full_training_refit', fit=final)), flush=True)
+    return w_base, w, v, report
+
+
+def pilot(path, output, config, maxiter):
+    """Train only, including final refit; deliberately do not score outer holdout."""
+    m = verify_metadata(path)
+    require(m['set'] in PILOT_SETS, 'format not in owner-approved pilot')
+    frozen = json.loads(config.read_text())
+    require(frozen.get('protocol') == j.PROTOCOL and frozen.get('recipe', {}).get('name') == 'J2-s1',
+            'wrong frozen recipe')
+    cfg = j.Config(**frozen['recipe'])
+    t = j.Tables(path)
+    train, _, _ = subset(t, t.train)
+    del t
+    gc.collect()
+    report_path = output / 'optimizer-pilot.json'
+    _, _, _, r = fit_training(train, cfg, maxiter, report_path)
+    r.update(set=m['set'], tables_sha256=m['tables_sha256'],
+             phase='training_only_pilot', outer_holdout_scored=False)
+    report_path.write_text(json.dumps(r, indent=2, sort_keys=True)+'\n')
+    require(r['converged'], 'optimizer pilot did not fully converge; see report')
 
 
 def load_reference(folder, m, cfg):
@@ -252,7 +410,8 @@ def develop(path, reference, output, config, maxiter):
     del t
     gc.collect()
     # Only compact training view enters fit_training.
-    w_base, w, v, report = fit_training(train, cfg, maxiter)
+    w_base, w, v, report = fit_training(train, cfg, maxiter, output / 'optimizer-report.json')
+    require(report['converged'], 'optimizer grid or final fit not converged')
     del train
     gc.collect()
     ref, vals = load_reference(reference, m, cfg)
@@ -340,7 +499,10 @@ def self_test():
     t.z.update(row_aux_model=np.array([0, 1, 1]), row_draft=np.array([0, 1, 1]))
     fit, tune = inner_masks(t)
     assert np.array_equal(fit, [False, True, True]) and np.array_equal(tune, ~fit)
-    print('Embedding contracts passed: both gradients, duplicates, empty pool, draft-level split.')
+    x, info = optimize(lambda x: (float(.5*(x @ x)), x), np.array([1., -2.]), np.ones(2), 100)
+    assert info['converged'] and np.linalg.norm(x) < 1e-7, info
+    assert initial_vectors(4, 4).std() > 0 and np.array_equal(initial_vectors(4, 4), initial_vectors(4, 4))
+    print('Embedding contracts passed: both gradients, duplicates, empty pool, draft-level split, optimizer and deterministic nonzero start.')
 
 
 def main():
@@ -349,7 +511,8 @@ def main():
     p.add_argument('--reference', type=Path)
     p.add_argument('--output', type=Path)
     p.add_argument('--config', type=Path, default=Path('research/POOL-AWARE-V7-JOINT-CONFIG.json'))
-    p.add_argument('--maxiter', type=int, default=1000)
+    p.add_argument('--maxiter', type=int, default=1500)
+    p.add_argument('--pilot', action='store_true')
     p.add_argument('--aggregate', type=Path)
     p.add_argument('--self-test', action='store_true')
     a = p.parse_args()
@@ -357,6 +520,9 @@ def main():
         self_test()
     elif a.aggregate:
         pool(a.aggregate, a.output)
+    elif a.pilot:
+        require(a.tables and a.output, 'pilot requires tables and output')
+        pilot(a.tables, a.output, a.config, a.maxiter)
     else:
         require(a.tables and a.reference and a.output, 'tables, reference and output required')
         develop(a.tables, a.reference, a.output, a.config, a.maxiter)
