@@ -575,3 +575,11 @@ test('distributed capacity setup replays immutable Lab migration atomically on f
  assert.ok(guard>=0 && guard<replay && replay<atomic && atomic<original && original<verify);
  assert.ok(block.includes('else\n              psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"'));
 });
+
+
+test('start failure evidence retains only fixed phase/type and SQLSTATE',()=>{
+ const headers=new Headers({'x-pack1-start-timing':JSON.stringify({v:1,total_ms:3,phases:{session_insert:2},selector:{},failure:{phase:'session_insert',type:'Error',code:'23514',message:'private'}})});
+ assert.deepEqual(parseStartDiagnostics(headers).origin.failure,{phase:'session_insert',type:'Error',code:'23514'});
+ headers.set('x-pack1-start-timing',JSON.stringify({v:1,total_ms:3,phases:{},selector:{},failure:{phase:'private account',type:'Error',code:'23514'}}));
+ assert.equal(parseStartDiagnostics(headers).origin.failure,undefined);
+});
