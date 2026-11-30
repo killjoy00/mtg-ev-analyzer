@@ -1,0 +1,85 @@
+name: Pool-aware v7 joint - exact module certificate
+# Independent post-run artifact audit. No archives, model fits or validation.
+# Post a certificate to #1863 only after all exact checks pass.
+on:
+  push:
+    branches: [research/v7-joint-metrics]
+    paths: ['.github/workflows/pool-aware-v7-joint-metrics-certify.yml']
+permissions:
+  contents: read
+  actions: read
+  issues: write
+jobs:
+  certify:
+    if: github.repository == 'killjoy00/mtg-ev-analyzer' && github.ref == 'refs/heads/research/v7-joint-metrics'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Require successful terminal state of the immutable verification run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          deadline=$((SECONDS + 19500))
+          while (( SECONDS < deadline )); do
+            result=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/46332423142")
+            test "$(jq -r .head_sha <<< "$result")" = 499c91dec4ea585dafe691f5b90c12b5fbd1807e
+            if [[ "$(jq -r .status <<< "$result")" == completed ]]; then
+              test "$(jq -r .conclusion <<< "$result")" = success
+              exit 0
+            fi
+            sleep 60
+          done
+          exit 1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46332423142
+          pattern: frozen-j2-s1-full-*
+          path: artifacts/inputs
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46332423142
+          pattern: frozen-j2-s1-pooled-map-*
+          path: artifacts/inputs
+      - name: Independent exact checks on all four views per format
+        run: |
+          mkdir -p artifacts/certificate
+          git show d124aaf613244fd956262075b38d1ae1ff304ac7:scripts/pool_aware_v7_joint_metrics.py > artifacts/executed-module.py
+          git show 499c91dec4ea585dafe691f5b90c12b5fbd1807e:scripts/pool_aware_v7_joint_metrics.py | cmp - artifacts/executed-module.py
+          python scripts/pool_aware_v7_joint_certify.py --input artifacts/inputs --module artifacts/executed-module.py --output artifacts/certificate/certificate.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: frozen-j2-s1-exact-module-certificate
+          path: artifacts/certificate
+          if-no-files-found: error
+          retention-days: 90
+      - name: Post verified commit and exact file SHA256 to issue 1863
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY' > artifacts/certificate-comment.md
+          import json
+          r=json.load(open('artifacts/certificate/certificate.json'))
+          assert r['certified'] is True and r['validation_opened'] is False
+          print('### J2-s1 metrics module — exact development certificate')
+          print()
+          print('Verification run: https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/'+str(r['run_id']))
+          print('Module commit: `'+r['module_commit']+'`')
+          print('Executed workflow commit: `'+r['run_commit']+'`')
+          print('File: `'+r['file']+'`')
+          print('File SHA-256: `'+r['sha256']+'`')
+          print()
+          print('All 31 formats, 124 map/phase views, exact native v6 grade/cluster/profile/outcome controls wherever measured; Map B pooled severe-tail counts:',r['map_b_tail_counts'])
+          print('Direct-normalized export versus native reviewed softmax representation differences are audited separately; the reviewed baseline is native. No validation label or outcome reads. Certificate applies to J2-s1 and these pinned development inputs only; not a release decision or authorization to open validation. If the recipe changes, reverify against the new frozen outputs.')
+          PY
+          cat artifacts/certificate-comment.md >> "$GITHUB_STEP_SUMMARY"
+          gh issue comment 1863 --repo "$GITHUB_REPOSITORY" --body-file artifacts/certificate-comment.md
