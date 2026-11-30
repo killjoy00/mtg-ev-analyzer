@@ -64,8 +64,36 @@ jobs:
           assert t and t['run_id'] and len(t['sha256']) == 64, 'retrofit temperatures not pinned'
           print('retrofit_run=' + str(t['run_id']))
           PY
+      - name: No earlier run of this workflow has opened validation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW_PATH: .github/workflows/pool-aware-v7-joint-final.yml
+        run: |
+          python - <<'PY'
+          import json, os, subprocess
+          repo, me = os.environ['GITHUB_REPOSITORY'], int(os.environ['GITHUB_RUN_ID'])
+          assert os.environ['GITHUB_RUN_ATTEMPT'] == '1', 're-runs of the single read are refused'
+          allowed = set(json.load(open('research/POOL-AWARE-V7-JOINT-CONFIG.json'))['validation_read'].get('relaunch_approved_over_runs') or [])
+          def api(path):
+              return json.loads(subprocess.check_output(['gh', 'api', '--paginate', '--slurp', path]))
+          path = os.environ['WORKFLOW_PATH']
+          runs = [r for page in api(f'repos/{repo}/actions/runs?branch=claude/quirky-cerf-5d2hex&per_page=100')
+                  for r in page['workflow_runs'] if r['path'] == path]
+          assert any(r['id'] == me for r in runs), 'run listing does not include this run'
+          opened = []
+          for r in runs:
+              if r['id'] == me:
+                  continue
+              jobs = [j for page in api(f"repos/{repo}/actions/runs/{r['id']}/jobs?filter=all&per_page=100") for j in page['jobs']]
+              if any(j['name'].startswith('Single read') and j['conclusion'] != 'skipped' and j['status'] != 'queued' for j in jobs):
+                  opened.append(r['id'])
+          blocked = sorted(set(opened) - allowed)
+          assert not blocked, f'validation already opened by run(s) {blocked}; relaunch needs owner approval recorded in validation_read.relaunch_approved_over_runs'
+          print('no earlier read', opened)
+          PY
       - name: Self-tests
         run: |
+          python scripts/pool_aware_v7_joint_shadow.py
           python scripts/pool_aware_v7_combined.py --self-test
           python scripts/pool_aware_v7_combined_shadow.py --self-test
           python scripts/pool_aware_v7_calibration_layer.py --self-test
@@ -157,6 +185,8 @@ jobs:
       AWS_DEFAULT_REGION: auto
       RESEARCH_SET: ${{ matrix.set }}
     steps:
+      - name: Refuse re-runs (the validation window is read once)
+        run: test "$GITHUB_RUN_ATTEMPT" = 1
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
@@ -273,6 +303,8 @@ jobs:
         run: python -u scripts/pool_aware_v7_joint_model.py --tables artifacts/joint/tables/joint-tables-${{ matrix.set }}.npz --final "$JOINT_CONFIG" --output artifacts/joint/final
       - name: Retrofit measurement on the same prepared cohorts, with the acceptance capture
         run: python -u scripts/pool_aware_v7_joint_read.py --stage measure --set "$RESEARCH_SET" --private "$RUNNER_TEMP/prepared-$RESEARCH_SET.pkl" --prior artifacts/reviewed/prior --fits artifacts/combined/fits --registry artifacts/registry --reviewed artifacts/reviewed/old --weights artifacts/calibration/weights.json --snapshot artifacts/rarity/snapshot.json --output artifacts/combined/measure --joint artifacts/joint/final --temperatures artifacts/retrofit-temperatures/retrofit-temperatures.json --acceptance artifacts/acceptance/${{ matrix.set }}
+      - name: J production shadow aggregates (before the private map is removed)
+        run: python -u scripts/pool_aware_v7_joint_read.py --stage shadow --set "$RESEARCH_SET" --private "$RUNNER_TEMP/prepared-$RESEARCH_SET.pkl" --joint artifacts/joint/final --private-output "$RUNNER_TEMP/puzzles-$RESEARCH_SET.json" --policy artifacts/shadow/policy.json --tables-report artifacts/joint/tables/joint-tables-${{ matrix.set }}.json --output artifacts/joint/shadow/joint-shadow-${{ matrix.set }}.json
       - name: Remove private files
         if: always()
         run: rm -f "$RUNNER_TEMP/prepared-$RESEARCH_SET.pkl" "$RUNNER_TEMP/puzzles-$RESEARCH_SET.json"
@@ -286,6 +318,7 @@ jobs:
             artifacts/joint/final/draft-losses.npz
             artifacts/joint/final/fitted-parameters.npz
             artifacts/joint/tables/joint-tables-${{ matrix.set }}.json
+            artifacts/joint/shadow/joint-shadow-${{ matrix.set }}.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: pool-aware-v7-joint-acceptance-${{ matrix.set }}

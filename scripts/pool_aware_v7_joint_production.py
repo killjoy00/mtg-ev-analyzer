@@ -78,7 +78,8 @@ def write_private(path, rows):
     """Ordinal -> puzzle identity. Local only: never upload this file."""
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     Path(path).write_text(json.dumps([{'ordinal': i, 'puzzle_id': r['puzzle_id'], 'corpus_version': r['corpus_version'],
-                                       'mode': r['mode']} for i, r in enumerate(rows)]) + '\n')
+                                       'mode': r['mode'], 'pick': r['pick'], 'interesting': r['interesting'],
+                                       'pool': r['pool']} for i, r in enumerate(rows)]) + '\n')
 
 
 def self_test():

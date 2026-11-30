@@ -46,7 +46,7 @@ import pool_aware_v7_rarity_shrinkage_ab as rarity
 import pool_aware_v7_refit as refit
 import pool_aware_mana_final as mana
 import pool_aware_mana_parser_v2 as v2
-from pool_aware_archive import read_json, sha256
+from pool_aware_archive import sha256
 from pool_aware_refit import weights
 
 PROTOCOL = 'v7-joint-v1'

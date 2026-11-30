@@ -135,7 +135,8 @@
     "production_shadow": "read-only, same job; aggregates only",
     "workflow": ".github/workflows/pool-aware-v7-joint-final.yml (commit tagged [joint-final-read])",
     "coordinator": "scripts/pool_aware_v7_joint_read.py: validation and Traditional cohorts prepared once per format, shared by J tables, J final fit and the retrofit measurement",
-    "retrofit_temperatures": null
+    "retrofit_temperatures": null,
+    "relaunch_approved_over_runs": []
   },
   "constraints": {
     "validation_read_count_max": 1,

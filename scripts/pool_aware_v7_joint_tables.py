@@ -412,17 +412,22 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
         training_end = vwindows['validation'][0] - timedelta(microseconds=1)
         holdout = {r.source for r, _, _ in ve + vo}
         reviewed = {(r.source, k): r for r, _, k in e + o + ve + vo}
+        validation_count = len(ve) + len(vo)
         split_info = {'training': 'baseline + all residual', 'holdout': 'validation window',
                       'game_evidence_end_exclusive': vwindows['validation'][0].isoformat(),
-                      'validation_decisions': {'elite': len(ve), 'control': len(vo)}}
-        del ve, vo
+                      'validation_decisions': {'elite': len(ve), 'control': len(vo)},
+                      'validation_rows': 'built from the prepared records only (single read)'}
     del e, o
-    m, windows, files, cohort, cutoff = load_sources(sid, manifest, prior, PHASES[:3] if phase == 'final' else PHASES[:2])
+    # Archive choices are parsed for baseline and residual drafts only; in the
+    # final phase validation rows come from the prepared records (single read).
+    m, windows, files, cohort, cutoff = load_sources(sid, manifest, prior, PHASES[:2])
     max_pick = 11 if sid == 'powered-cube' else 10
     split = {d: ('holdout' if d in holdout else 'train') for d in cohort}
     residual_sources = {s for s, _ in reviewed}
     if holdout - residual_sources or not holdout:
         raise ValueError('holdout split identity failure')
+    if phase == 'final' and set(cohort) & holdout:
+        raise ValueError('validation drafts must not enter the archive scan')
     # Residual and validation drafts enter only if the reviewed preparation kept them.
     cohort = {d: v for d, v in cohort.items() if v[0] == 'baseline' or d in residual_sources}
     limit_audit = None
@@ -497,6 +502,17 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
     if phase == 'final':
         if validation['provenance']['baseline_cutoff'] != cutoff:
             raise ValueError('prepared validation cohort cutoff mismatch')
+        # Validation rows: exactly the prepared Premier records, in their order.
+        for coh, records in (('strong', ve), ('ordinary', vo)):
+            for row, pool, k in records:
+                names = list(row.candidates)
+                ex = br.PickExample(row.source, pack_min, k - (1 - pick_min), names[row.chosen], names,
+                                    dict(Counter(pool)))
+                total = sum(row.support)
+                builder.add(row.source, coh, 'holdout', 'validation', k, ex, models[FULL], FULL,
+                            [x / total for x in row.support], FULL)
+                audit[f'validation_{coh}_holdout'] += 1
+        del ve, vo
         traditional_audit, te, to = validation['traditional']
         for coh, records in (('strong', te), ('ordinary', to)):
             for row, pool, k in records:
@@ -547,9 +563,11 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
         raise ValueError('rows without an auxiliary model')
     del pack_one
     expected = sum(1 for d, _ in reviewed if d in cohort)
-    got = sum(v for k, v in audit.items() if k.startswith(('residual_', 'validation_')))
+    got = sum(v for k, v in audit.items() if k.startswith('residual_'))
     if got != expected:
         raise ValueError(f'residual decision parity failure {got} != {expected}')
+    if phase == 'final' and audit['validation_strong_holdout'] + audit['validation_ordinary_holdout'] != validation_count:
+        raise ValueError('validation row parity failure')
     strengths, strength_evidence = (None, {'status': 'not_applicable'}) if sid == 'powered-cube' else \
         restricted_strengths(sid, manifest, holdout, training_end)
     groups = {n: rarity.group_for(sid, n, metadata, snap['sets'][sid])[0] for n in builder.cards}

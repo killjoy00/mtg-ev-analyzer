@@ -223,3 +223,14 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
     - Absolute quality at 5% is far below a mature set: J loss 1.30 against 0.91, top-1 52% against 66%.
     - Serving part 2 decides the readiness rule and the new-set exponent together.
   - **The study used J2-s1.** If the recipe changes, it is rerun on the new recipe.
+- **2026-11-30, review fixes to the single read (metrics agent's static review).**
+  - **Single read.** Final-phase tables no longer parse validation choices from the archive. The archive scan covers baseline and residual drafts only. Validation rows are built from the prepared records, in their order, as Traditional rows already were, and a row-count check guards them.
+  - **J production shadow report.** `scripts/pool_aware_v7_joint_shadow.py` runs inside the read job before the private puzzle map is deleted. It reports aggregates only:
+    - parity of the stored `interesting` flag against the v6 formula;
+    - grade movement from v6 to Map B;
+    - v6 eligibility against the provisional four-card minimum and 12% findability floor;
+    - v6 bands against J findability and expected-score buckets;
+    - commitment-cell O/E on trophy picks for J and v6, flagged outside [0.85, 1.15].
+    Provisional serving thresholds are reported, never applied.
+  - **Relaunch guard.** Re-run attempts are refused in preflight and at the start of every read job. Preflight also refuses to run if any earlier run of the final workflow started a read job, unless the owner records that run in `validation_read.relaunch_approved_over_runs`.
+  - **LOFO** stays unsupplied and report-only. The cold-start study answers the new-set question.

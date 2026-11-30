@@ -127,6 +127,24 @@ def measure(sid, a):
                      acceptance_capture=hook)
 
 
+def shadow(sid, a):
+    """Aggregate J production-shadow report; run before the private map is deleted."""
+    c = require_frozen(a.config)
+    import pool_aware_v7_joint_shadow as js
+    v = load_private(a.private, sid)
+    final = read_json(a.joint / 'final.json')
+    if final.get('set') != sid or final.get('phase') != 'final':
+        raise ValueError('J final output identity mismatch')
+    r = js.report(sid, a.joint / 'validation-probabilities-J.npz', a.private_output, v['metadata'], c, final,
+                  read_json(a.policy))
+    r.update({'protocol': 'v7-joint-v1', 'phase': 'production-shadow', 'read_only': True,
+              'tables_production_audit': read_json(a.tables_report)['production_shadow']})
+    a.output.parent.mkdir(parents=True, exist_ok=True)
+    a.output.write_text(json.dumps(r, indent=2, sort_keys=True) + '\n')
+    print(json.dumps({'set': sid, 'parity_complete': r['parity_complete'],
+                      'modes': {m: x['counts'].get('scored') for m, x in r['modes'].items()}}), flush=True)
+
+
 def self_test():
     import tempfile
     with tempfile.TemporaryDirectory() as d:
@@ -159,11 +177,11 @@ def self_test():
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--self-test', action='store_true')
-    p.add_argument('--stage', choices=('prepare', 'tables', 'measure'))
+    p.add_argument('--stage', choices=('prepare', 'tables', 'measure', 'shadow'))
     p.add_argument('--set')
     p.add_argument('--config', type=Path, default=JOINT_CONFIG)
     for k in ('prior', 'private', 'snapshot', 'output', 'joint', 'temperatures', 'acceptance', 'fits', 'registry',
-              'reviewed', 'weights', 'connection_file', 'policy', 'private_output'):
+              'reviewed', 'weights', 'connection_file', 'policy', 'private_output', 'tables_report'):
         p.add_argument('--' + k.replace('_', '-'), type=Path)
     p.add_argument('--snapshot-sha256')
     a = p.parse_args()
@@ -176,6 +194,8 @@ def main():
         tables(a.set, a.prior, a.snapshot, a.snapshot_sha256, a.output, a.private, production)
     elif a.stage == 'measure':
         measure(a.set, a)
+    elif a.stage == 'shadow':
+        shadow(a.set, a)
 
 
 if __name__ == '__main__':
