@@ -375,7 +375,8 @@ def restricted_strengths(sid, manifest, holdout, end):
         return None, {'status': 'unavailable', 'reason': str(exc)}
 
 
-def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='development', production=None):
+def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='development', production=None,
+           training_limit=None):
     """Development: train = baseline + first 70% of residual, holdout = last 30%.
 
     Final (the single validation read): train = baseline + all residual,
@@ -420,6 +421,22 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
         raise ValueError('holdout split identity failure')
     # Residual and validation drafts enter only if the reviewed preparation kept them.
     cohort = {d: v for d, v in cohort.items() if v[0] == 'baseline' or d in residual_sources}
+    limit_audit = None
+    if training_limit is not None:
+        # Cold-start study (development only): keep the earliest fraction of
+        # training drafts (both cohorts, by draft time; ties kept together).
+        # Counts, colour games and Model C all end at the last kept draft.
+        # The holdout is unchanged, so results compare with full training.
+        if phase != 'development' or not 0 < training_limit <= 1:
+            raise ValueError('training limit is a development-only fraction in (0, 1]')
+        train = sorted((v[2], d) for d, v in cohort.items() if split[d] == 'train')
+        k = max(1, round(training_limit * len(train)))
+        cut = train[k - 1][0]
+        kept = {d for t, d in train if t <= cut}
+        cohort = {d: v for d, v in cohort.items() if split[d] != 'train' or d in kept}
+        training_end = min(training_end, cut)
+        limit_audit = {'fraction': training_limit, 'training_drafts_full': len(train), 'training_drafts_kept': len(kept),
+                       'kept_until': cut.isoformat()}
     strong_train = {d for d, v in cohort.items() if v[1] == 'strong' and split[d] == 'train'}
     pairs_by_draft, audit_all = read_examples(files['draft'], strong_train, False, 0, 0, 0)
     pack_min = min(x.raw_pack_number for xs in pairs_by_draft.values() for x in xs)
@@ -504,7 +521,7 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
     if builder.pending:
         raise ValueError('rows without an auxiliary model')
     del pack_one
-    expected = sum(1 for k in reviewed)
+    expected = sum(1 for d, _ in reviewed if d in cohort)
     got = sum(v for k, v in audit.items() if k.startswith(('residual_', 'validation_')))
     if got != expected:
         raise ValueError(f'residual decision parity failure {got} != {expected}')
@@ -522,6 +539,7 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
                              'reviewed_prepare_sha256': prov['prepare_sha256']},
               'residual_split': split_info,
               'production_shadow': production_audit,
+              'training_limit': limit_audit,
               'auxiliary_pair_counts': {'scope': 'Pack One picks of every training drafter (strong and ordinary)',
                                         'training_drafts': len(aux_ids), 'folds': 'build_replays.stable_fold(draft_id, 5)'},
               'folds': {'count': FOLDS, 'assignment': 'build_replays.stable_fold(draft_id, 5)',
@@ -576,6 +594,7 @@ def main():
     p.add_argument('--snapshot-sha256')
     p.add_argument('--output', type=Path)
     p.add_argument('--phase', choices=TABLE_PHASES, default='development')
+    p.add_argument('--training-limit', type=float, help='development cold-start study: earliest fraction of training drafts')
     p.add_argument('--connection-file', type=Path, help='final phase only: read-only production shadow')
     p.add_argument('--policy', type=Path, help='pinned production membership policy')
     p.add_argument('--private-output', type=Path, help='local-only puzzle identity map; never upload')
@@ -584,7 +603,7 @@ def main():
         self_test()
         return
     production = (a.connection_file, a.policy, a.private_output) if a.connection_file else None
-    tables(a.set, a.prior, a.snapshot, a.snapshot_sha256, a.output, a.phase, production)
+    tables(a.set, a.prior, a.snapshot, a.snapshot_sha256, a.output, a.phase, production, a.training_limit)
 
 
 if __name__ == '__main__':

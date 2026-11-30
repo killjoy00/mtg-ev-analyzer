@@ -26,6 +26,8 @@ env:
   OPENBLAS_NUM_THREADS: '1'
   OMP_NUM_THREADS: '1'
   RARITY_SNAPSHOT_SHA256: caa9ce7a2225831999c95db1ce48840b309a94f7f99e5f3f751448cd227e9123
+  # Development cold-start study only: earliest fraction of training drafts (empty = all).
+  TRAINING_LIMIT: ''
 
 jobs:
   tables:
@@ -84,7 +86,7 @@ jobs:
       - name: Authenticate prior fit, metadata and windows
         run: python -u scripts/pool_aware_skill_reviewed_validation.py --stage inputs --set "$RESEARCH_SET" --prior artifacts/reviewed/prior --work artifacts/reviewed/input --output artifacts/reviewed/result
       - name: Build development tables
-        run: python -u scripts/pool_aware_v7_joint_tables.py --set "$RESEARCH_SET" --prior artifacts/reviewed/prior --snapshot artifacts/rarity/snapshot.json --snapshot-sha256 "$RARITY_SNAPSHOT_SHA256" --output artifacts/joint
+        run: python -u scripts/pool_aware_v7_joint_tables.py --set "$RESEARCH_SET" --prior artifacts/reviewed/prior --snapshot artifacts/rarity/snapshot.json --snapshot-sha256 "$RARITY_SNAPSHOT_SHA256" --output artifacts/joint ${TRAINING_LIMIT:+--training-limit "$TRAINING_LIMIT"}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: pool-aware-v7-joint-tables-${{ matrix.set }}
