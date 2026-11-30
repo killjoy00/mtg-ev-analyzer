@@ -1,7 +1,7 @@
 {
   "protocol": "v7-joint-v1",
   "status": "recipe-frozen",
-  "status_note": "Recipe, temperatures and Map B tau frozen 2026-11-29. The validation read stays blocked until metrics_module (commit and SHA-256) is recorded and status becomes 'frozen'.",
+  "status_note": "Recipe, temperatures and Map B tau frozen 2026-11-29. Metrics module pinned 2026-11-30. The validation read stays blocked until the retrofit development temperatures are recorded, the owner approves, and status becomes 'frozen'.",
   "issue": 1863,
   "recipe": {
     "name": "J2-s1",
@@ -101,7 +101,15 @@
       }
     }
   },
-  "metrics_module": null,
+  "metrics_module": {
+    "path": "scripts/pool_aware_v7_joint_metrics.py",
+    "commit": "d124aaf613244fd956262075b38d1ae1ff304ac7",
+    "sha256": "b27a571495e6a24111443ecc733b700548deeb62b4ee380fd7f4a6051777fa5d",
+    "verification_run": 46332423142,
+    "certificate_run": 46341284510,
+    "acceptance_dry_run": 46351460758,
+    "scope": "J2-s1 development outputs only; reverify if the recipe changes"
+  },
   "development_evidence": {
     "tables_runs": {
       "v3_main": 46274069381,
