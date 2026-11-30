@@ -1,4 +1,4 @@
-name: Pool-aware v7 joint - learned synergy full evaluation
+name: Pool-aware v7 joint - learned synergy six-runner continuation
 
 # Issue #1863. Fixed v3 development artifacts only. No production or validation access.
 on:
@@ -13,15 +13,19 @@ permissions:
 
 concurrency:
   group: pool-aware-v7-joint-embedding-isolated
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 env:
   PYTHONPATH: scripts:.
+  PRIOR_EMBEDDING_RUN: '46423757025'
   OPENBLAS_NUM_THREADS: '1'
   OMP_NUM_THREADS: '1'
 
 jobs:
   contracts:
+    outputs:
+      remaining: ${{ steps.resume.outputs.remaining }}
+      remaining_count: ${{ steps.resume.outputs.remaining_count }}
     if: github.repository == 'killjoy00/mtg-ev-analyzer' && github.ref == 'refs/heads/research/v7-joint-embedding'
     runs-on: ubuntu-latest
     steps:
@@ -58,16 +62,64 @@ jobs:
           print('Pilot gate verified: 48/48 inner trials and 4/4 full-training refits')
           PY
 
+      - name: Verify prior run terminated and its fitting code is unchanged
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for attempt in $(seq 1 30); do
+            state="$(gh api "repos/$GH_REPO/actions/runs/$PRIOR_EMBEDDING_RUN" --jq .status)"
+            if [ "$state" = completed ]; then break; fi
+            sleep 4
+          done
+          test "$state" = completed
+          test "$(gh api "repos/$GH_REPO/actions/runs/$PRIOR_EMBEDDING_RUN" --jq .head_sha)" = "63f5319e47c42625eab59b50b58eae6a3c1b9194"
+          for f in scripts/pool_aware_v7_joint_embedding.py scripts/pool_aware_v7_joint_model.py scripts/pool_aware_v7_joint_aggregate.py research/POOL-AWARE-V7-JOINT-CONFIG.json research/card-strength-requirements.txt; do
+            test "$(git hash-object "$f")" = "$(git rev-parse "63f5319e47c42625eab59b50b58eae6a3c1b9194:$f")"
+          done
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: '46423757025'
+          pattern: pool-aware-v7-joint-embedding-*
+          path: artifacts/prior
+      - name: Resume only formats without completed artifacts
+        id: resume
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          import pool_aware_v7_joint_embedding as emb
+          import pool_aware_v7_joint_aggregate as agg
+          root = Path('artifacts/prior')
+          previous = agg.load(root)
+          assert set(previous) <= emb.SETS
+          assert {'bro', 'blb'} <= set(previous), 'known successful artifacts missing'
+          for s, (m, arms) in previous.items():
+              p = root / ('pool-aware-v7-joint-embedding-' + s)
+              assert set(arms) == {'J2-s1', emb.ARM}
+              assert m['arms'][emb.ARM]['selection_details']['converged'] is True
+              assert (p / ('holdout-probabilities-' + emb.ARM + '.npz')).is_file()
+          remaining = sorted(emb.SETS - set(previous))
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              print('remaining=' + json.dumps(remaining), file=f)
+              print('remaining_count=' + str(len(remaining)), file=f)
+          print('Retained formats:', ', '.join(sorted(previous)))
+          print('Remaining formats:', ', '.join(remaining))
+          PY
+      - run: python scripts/pool_aware_v7_joint_embedding_report.py --self-test
+
   develop:
     needs: contracts
+    if: needs.contracts.outputs.remaining_count != '0'
     name: Learned synergy - ${{ matrix.set }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 6
       matrix:
-        set: [blb, bro, dft, dmu, dsk, ecl, eoe, fdn, fin, fra, hbg, hob, ktk, lci, ltr, mh3, mkm, mom, msh, neo, one, otj, pio, powered-cube, sir, snc, sos, tdm, tla, tmt, woe]
+        set: ${{ fromJSON(needs.contracts.outputs.remaining) }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -112,7 +164,8 @@ jobs:
           path: artifacts/develop/${{ matrix.set }}/optimizer-report.json
 
   aggregate:
-    needs: develop
+    needs: [contracts, develop]
+    if: always() && needs.contracts.result == 'success' && (needs.develop.result == 'success' || needs.develop.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -125,11 +178,19 @@ jobs:
       - run: python -m pip install --disable-pip-version-check -r research/card-strength-requirements.txt
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
+          github-token: ${{ github.token }}
+          run-id: '46423757025'
           pattern: pool-aware-v7-joint-embedding-*
-          path: artifacts/develop
-      - run: python -u scripts/pool_aware_v7_joint_embedding.py --aggregate artifacts/develop --output artifacts/pooled/pooled.json
+          path: artifacts/combined/prior
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: needs.develop.result == 'success'
+        with:
+          pattern: pool-aware-v7-joint-embedding-*
+          path: artifacts/combined/continuation
+      - run: python -u scripts/pool_aware_v7_joint_embedding.py --aggregate artifacts/combined --output artifacts/pooled/pooled.json
+      - run: python -u scripts/pool_aware_v7_joint_embedding_report.py --input artifacts/combined --pooled artifacts/pooled/pooled.json --output artifacts/pooled/owner-report.json
       - run: |
-          cat artifacts/pooled/pooled.md >> "$GITHUB_STEP_SUMMARY"
+          cat artifacts/pooled/owner-report.md >> "$GITHUB_STEP_SUMMARY"
           cat artifacts/pooled/decision.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
