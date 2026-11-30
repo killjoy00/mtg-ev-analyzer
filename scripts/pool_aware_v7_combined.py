@@ -494,6 +494,7 @@ def measure_stage(sid, prior_folder, fits_folder, registry_folder, reviewed_fold
                                 rel_tol=1e-12, abs_tol=1e-12):
                 raise ValueError('reviewed simulated AUC parity failure ' + key)
     report = {'protocol': PROTOCOL, 'set': sid, 'release_allowed': False, 'config_sha256': config_sha,
+              'phase': 'validation', 'validation_opened': True, 'same_read_external': prepared is not None,
               'code_sha256': sha256(SOURCE), 'evidence_class': old['evidence_class'],
               'calibration_usable': W is not None, 'outcome_available': fit['outcome_available'],
               'bank_sha256': sha256(bf), 'simulation': sim, 'arms': reports,
@@ -814,7 +815,9 @@ def decision_stage(combined_path, shadow_folder, weights_path, reviewed_combined
     parser_cost = read_json(reviewed_combined)['arms']['parser-v2']['cost_audit']['groups'].get('recovered_cost', {})
     reports = {s: {'outcome_available': comb['per_arm']['on-outcome']['unavailable_formats'].count(s) == 0} for s in comb['measured']}
     d = decide(comb['pooled'], comb['per_arm'], comb['new_set'], W, parser_cost, comb['missing'], reports, shadows)
-    d['shadows'] = shadows
+    d.update({'shadows': shadows, 'protocol': PROTOCOL, 'phase': 'validation',
+              'validation_opened': True, 'config_sha256': config_sha,
+              'combined_report_sha256': sha256(combined_path)})
     exp.write(output, d)
     print(json.dumps(d, indent=2), flush=True)
 
