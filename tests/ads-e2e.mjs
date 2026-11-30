@@ -348,8 +348,16 @@ try{
     await page.waitForTimeout(1400);
     assert.ok(events.some(e=>e.kind==='rendered'&&e.view_id===id(11)));
     assert.ok(events.some(e=>e.kind==='viewable'&&e.view_id===id(11)));
-    await banner.locator('a').evaluate(a=>a.addEventListener('click',event=>event.preventDefault()));
-    await banner.locator('a').click();await waitFor({get clicks(){return events.filter(e=>e.kind==='click').length;}},'clicks');
+    await banner.locator('summary').click();
+    const reportLink=banner.getByRole('link',{name:'Report inappropriate ad'});
+    await reportLink.waitFor();
+    const reportHref=decodeURIComponent(await reportLink.getAttribute('href'));
+    assert.match(reportHref,/^mailto:admin@packone\.pro\?/);
+    assert.ok(reportHref.includes(id(1))&&!reportHref.includes(id(11)),'report draft includes public campaign, not view ID');
+    assert.ok((await banner.locator('.direct-sponsor-about').textContent()).includes('not your picks'));
+    await banner.locator('summary').click();
+    await banner.locator('.direct-sponsor-cta').evaluate(a=>a.addEventListener('click',event=>event.preventDefault()));
+    await banner.locator('.direct-sponsor-cta').click();await waitFor({get clicks(){return events.filter(e=>e.kind==='click').length;}},'clicks');
     await page.evaluate(()=>dispatchEvent(new Event('packone-account-changed')));
     await page.locator('[data-ad-slot="home"]').waitFor({state:'hidden'});
     assert.equal(await page.locator('.direct-sponsor:visible').count(),0);

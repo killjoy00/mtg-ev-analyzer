@@ -26,6 +26,17 @@ export function validSponsor(value: unknown, slot: string, now = Date.now()): va
     || !/^(\/assets\/sponsors\/[a-z0-9][a-z0-9_-]{0,110}\.(png|webp|jpg|jpeg)|data:image\/png;base64,[A-Za-z0-9+/]+={0,2})$/.test(c.logo_path)) return false;
   try { const u = new URL(c.destination); return u.protocol === 'https:' && !u.username && !u.password && !u.port; } catch { return false; }
 }
+// Match the web's player-initiated support route. No player identity, view
+// token, personal details, or raw destination URL are included in this draft.
+export function sponsorReportUrl(creative: Pick<SponsorCreative, 'campaign_id' | 'placement'>): string | null {
+  if (!UUID.test(creative.campaign_id) || !/^(home_banner|(format_home|daily_result):(mixed|powered-cube|latest))$/.test(creative.placement)) return null;
+  return 'mailto:admin@packone.pro?subject='+encodeURIComponent('Report a Pack One sponsorship')+'&body='+encodeURIComponent('Campaign: '+creative.campaign_id+'\nPlacement: '+creative.placement+'\n\nWhat is inappropriate or concerning?\n');
+}
+export function sponsorExplanation(slot: string) {
+  const format: Record<string, string> = {mixed:'Draft Run','powered-cube':'Powered Cube',latest:'Latest Set'};
+  const name = format[slot.split(':')[1] || ''];
+  return (name ? 'This sponsor booked the '+name+' Daily placement.' : 'This sponsor booked the Daily home placement.')+' Pack One selects direct sponsorships by placement, campaign dates and ad-free membership eligibility, not your picks or activity on other companies’ sites.';
+}
 const platform = () => Platform.OS === 'ios' || Platform.OS === 'android' ? Platform.OS : undefined;
 export async function loadSponsors(session: MobileSession, scope: 'home' | 'result', runId?: string): Promise<SponsorCreatives> {
   if (!config.sponsorshipsEnabled || !platform() || (scope === 'result' && !UUID.test(runId || ''))) return {};

@@ -13,6 +13,17 @@ export function validatedCreative(value,slot,now=Date.now()){
   if(typeof value.logo_path!=='string'||value.logo_path.length>65536||!(/^(\/assets\/sponsors\/[a-z0-9][a-z0-9_-]{0,110}\.(png|webp|jpg|jpeg)|data:image\/png;base64,[A-Za-z0-9+/]+={0,2})$/.test(value.logo_path)))return null;
   return value;
 }
+// Only the public campaign reference and placement are included in a
+// player-initiated support email. Never include the view/player/session ID.
+export function sponsorReportUrl(creative){
+  if(!uuid.test(creative?.campaign_id||'')||!slotPattern.test(creative?.placement||''))return null;
+  return 'mailto:admin@packone.pro?subject='+encodeURIComponent('Report a Pack One sponsorship')+'&body='+encodeURIComponent('Campaign: '+creative.campaign_id+'\nPlacement: '+creative.placement+'\n\nWhat is inappropriate or concerning?\n');
+}
+export function sponsorExplanation(slot){
+  const format=({'mixed':'Draft Run','powered-cube':'Powered Cube','latest':'Latest Set'})[slot?.split(':')[1]];
+  return (format?'This sponsor booked the '+format+' Daily placement.':'This sponsor booked the Daily home placement.')+' Pack One selects direct sponsorships by placement, campaign dates and ad-free membership eligibility, not your picks or activity on other companies’ sites.';
+}
+
 let stopped=false,installed=false;
 const mounted=new Map(),cache=new Map(),sent=new Map();
 async function request(path,body){
@@ -59,8 +70,14 @@ export function mountSponsor(node,creative,slot){
   const label=doc.createElement('span');label.className='direct-sponsor-disclosure';label.textContent=c.disclosure;
   const image=doc.createElement('img');image.src=c.logo_path;image.alt=c.sponsor;image.decoding='async';image.referrerPolicy='no-referrer';
   const copy=doc.createElement('span');copy.className='direct-sponsor-message';copy.textContent=c.message;
-  const link=doc.createElement('a');link.href=c.destination;link.target='_blank';link.rel='sponsored noopener noreferrer';link.referrerPolicy='no-referrer';link.textContent=c.cta+' →';link.addEventListener('click',()=>emit(c,'click'));
-  wrap.append(label,image,copy,link);node.replaceChildren(wrap);node.dataset.directSponsor='1';node.dataset.slotContent='sponsor';node.hidden=false;
+  const link=doc.createElement('a');link.href=c.destination;link.target='_blank';link.rel='sponsored noopener noreferrer';link.referrerPolicy='no-referrer';link.className='direct-sponsor-cta';link.textContent=c.cta+' →';link.addEventListener('click',()=>emit(c,'click'));
+  const details=doc.createElement('details');details.className='direct-sponsor-about';
+  const summary=doc.createElement('summary');summary.textContent='About / report';summary.setAttribute('aria-label','About or report this sponsorship');
+  const explanation=doc.createElement('p');explanation.textContent=sponsorExplanation(slot);
+  const report=doc.createElement('a');report.textContent='Report inappropriate ad';report.href=sponsorReportUrl(c);
+  const contact=doc.createElement('small');contact.textContent='Email admin@packone.pro if your mail app does not open.';
+  details.append(summary,explanation,report,contact);
+  wrap.append(label,image,copy,link,details);node.replaceChildren(wrap);node.dataset.directSponsor='1';node.dataset.slotContent='sponsor';node.hidden=false;
   let timer=null,ratio=0,observer=null;
   const reset=()=>{if(timer!==null)clearTimeout(timer);timer=null;};
   const check=()=>{reset();if(ratio>=.5&&!doc.hidden&&node.isConnected&&!node.hidden)timer=setTimeout(()=>{if(ratio>=.5&&!doc.hidden&&node.isConnected&&!node.hidden)emit(c,'viewable');},1000);};

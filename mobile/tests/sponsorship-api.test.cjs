@@ -1,0 +1,49 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const Module = require('node:module');
+const ts = require('typescript');
+const campaign_id='00000000-0000-4000-8000-000000000001',view_id='00000000-0000-4000-8000-000000000002';
+const session={playerToken:'fixture-player',accountToken:'fixture-account',accountUser:{id:'fixture-owner'}};
+function harness({enabled=true,platform='ios',current=session}={}){
+  const file=path.resolve('src/api/sponsorships.ts'),mod=new Module(file,module);
+  mod.filename=file;mod.paths=Module._nodeModulePaths(path.dirname(file));
+  const state={current,calls:[],result:{enabled:true,creatives:{}}};
+  const prior=Module._load;
+  Module._load=function(name,parent,main){
+    if(name==='react-native')return {Platform:{OS:platform}};
+    if(name==='@/src/config')return {config:{sponsorshipsEnabled:enabled}};
+    if(name==='@/src/storage/session')return {readSession:async()=>state.current};
+    if(name==='@/src/api/client')return {requestJson:async(path,opts)=>{state.calls.push({path,opts});return state.result;}};
+    return prior.call(this,name,parent,main);
+  };
+  try{
+    mod._compile(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText,file);
+  }finally{Module._load=prior;}
+  return {...mod.exports,state};
+}
+const fixture=()=>({campaign_id,view_id,placement:'home_banner',expires_at:new Date(Date.now()+120000).toISOString(),sponsor:'Fixture Cards',disclosure:'Paid sponsorship by Fixture Cards',message:'',cta:'Visit sponsor',destination:'https://example.com/',logo_path:'/assets/sponsors/fixture.webp'});
+test('native sponsor API defaults off and fails closed on account or platform mismatch',async()=>{
+ for(const options of [{enabled:false},{platform:'web'},{current:{...session,accountToken:'changed'}},{current:null}]){
+  const h=harness(options);assert.deepEqual(await h.loadSponsors(session,'home'),{});await h.recordSponsor(session,fixture(),'rendered');assert.deepEqual(h.state.calls,[]);
+ }
+});
+test('native sponsor API validates creatives and uses existing authenticated transport',async()=>{
+ const h=harness({platform:'android'}),creative=fixture();
+ h.state.result={enabled:true,creatives:{home_banner:creative,'format_home:mixed':{...creative,placement:'format_home:mixed',destination:'javascript:alert(1)'}}};
+ assert.deepEqual(await h.loadSponsors(session,'home'),{home_banner:creative});
+ assert.equal(h.state.calls[0].opts.sponsorPlatform,'android');
+ assert.equal(h.state.calls[0].opts.mobileSessionToken,session.playerToken);
+ assert.equal(h.state.calls[0].opts.credentials,'omit');
+ await h.recordSponsor(session,creative,'rendered');
+ assert.deepEqual(h.state.calls[1].opts.body,{view_id,kind:'rendered'});
+ h.state.current={...session,accountToken:'changed'};
+ await h.recordSponsor(session,creative,'click');assert.equal(h.state.calls.length,2);
+});
+test('native report action prepares public campaign reference only',()=>{
+ const h=harness(),creative=fixture(),url=decodeURIComponent(h.sponsorReportUrl({...creative,playerToken:session.playerToken}));
+ assert.match(url,/^mailto:admin@packone\.pro\?/);assert.ok(url.includes(campaign_id));assert.ok(!url.includes(view_id)&&!url.includes(session.playerToken));
+ assert.match(h.sponsorExplanation('daily_result:powered-cube'),/Powered Cube/);
+ assert.equal(h.sponsorReportUrl({...creative,placement:'invalid'}),null);
+});

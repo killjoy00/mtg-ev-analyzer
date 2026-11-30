@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {adsEligible,handleSponsorshipServing,sponsorshipPlatform} from '../worker/sponsorship-serving.mjs';
 import {sponsorshipReport} from '../worker/sponsorship-report.mjs';
-import {validatedCreative} from '../sponsorship-client.mjs';
+import {validatedCreative,sponsorReportUrl,sponsorExplanation} from '../sponsorship-client.mjs';
 const id='00000000-0000-4000-8000-000000000001',view='00000000-0000-4000-8000-000000000002',now=Date.parse('2037-12-15T00:00:00Z');
 const campaign={id,state:'scheduled',sponsor:'Fixture Cards',message:'',cta:'Visit sponsor',destination:'https://example.com/',logo_path:'/assets/sponsors/fixture.webp',starts_at:'2037-12-01T00:00:00Z',ends_at:'2037-12-31T00:00:00Z',inventory:['home_banner'],price_cents:4900,revision:1};
 test('delivery defaults off before authentication or database access',async()=>{
@@ -33,4 +33,12 @@ test('report exports suppress small groups and never emit individual identities'
  const report=await sponsorshipReport(async()=>({rows:[{totals:stat(12),breakdown:[{placement:'home_banner',platform:'web',...stat(11)},{placement:'home_banner',platform:'ios',...stat(1)}]}]}),id,id);
  assert.equal(report.totals.reached,12);assert.deepEqual(report.shareable.breakdown,[]);assert.equal(report.shareable.breakdown_suppressed,true);
  assert.equal((await sponsorshipReport(async()=>({rows:[{totals:stat(9),breakdown:[]}]}),id,id)).shareable,null);
+});
+
+test('ad transparency and complaint route never include player or view identity',()=>{
+ const url=decodeURIComponent(sponsorReportUrl({campaign_id:id,placement:'daily_result:powered-cube',view_id:view,player_id:'private'}));
+ assert.match(url,/^mailto:admin@packone\.pro\?/);assert.ok(url.includes(id));assert.ok(!url.includes(view)&&!url.includes('private'));
+ assert.match(sponsorExplanation('daily_result:powered-cube'),/Powered Cube/);
+ assert.match(sponsorExplanation('home_banner'),/Daily home/);
+ assert.equal(sponsorReportUrl({campaign_id:'invalid',placement:'home_banner'}),null);
 });

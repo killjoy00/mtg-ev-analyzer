@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, useCallback, type RefObject } from 'react';
-import { AppState, Linking, Pressable, View, type ScrollView } from 'react-native';
+import { Alert, AppState, Linking, Pressable, View, type ScrollView } from 'react-native';
 import { Image } from 'expo-image';
 import { useFocusEffect } from 'expo-router';
 import { Text } from '@/src/components/Text';
 import { themeColor, useAppTheme } from '@/src/appearance';
 import { readSession, subscribeSession, type MobileSession } from '@/src/storage/session';
-import { loadSponsors, recordSponsor, sponsorSessionMatches, validSponsor, type SponsorCreative } from '@/src/api/sponsorships';
+import { loadSponsors, recordSponsor, sponsorSessionMatches, validSponsor, sponsorReportUrl, sponsorExplanation, type SponsorCreative } from '@/src/api/sponsorships';
 
 type Viewport = RefObject<ScrollView | null>;
 function useFocused() {
@@ -62,6 +62,15 @@ export function DirectSponsor({ creative, session, viewport, compact = false }: 
   }, [focused, visible, viewport, send]);
   if (!visible || !focused || !validSponsor(creative, creative.placement)) return null;
   const logo = creative.logo_path.startsWith('data:') ? creative.logo_path : 'https://packone.pro'+creative.logo_path;
+  const showAbout = () => {
+    Alert.alert('About this sponsorship', sponsorExplanation(creative.placement), [
+      {text:'Close', style:'cancel'},
+      {text:'Report inappropriate ad', onPress: () => {
+        const url = sponsorReportUrl(creative);
+        if (url) void Linking.openURL(url).catch(() => Alert.alert('Contact Pack One','Email admin@packone.pro with the sponsor and placement. No report was sent.'));
+      }},
+    ]);
+  };
   return (
     <View ref={box} collapsable={false} style={{ borderColor: themeColor('line'), borderWidth: 1, borderRadius: 8, backgroundColor: themeColor('surface'), padding: compact ? 6 : 12, gap: compact ? 4 : 8 }}>
       <Text style={{color: themeColor('muted'), fontSize: compact ? 11 : 13, fontWeight: '600'}}>{creative.disclosure}</Text>
@@ -75,6 +84,9 @@ export function DirectSponsor({ creative, session, viewport, compact = false }: 
           void Linking.openURL(creative.destination).catch(() => undefined);
         }}><Text style={{color:themeColor('accentDark'),fontSize:13,fontWeight:'700'}}>{creative.cta} →</Text></Pressable>
       </View>
+      <Pressable accessibilityRole="button" accessibilityLabel="About or report this sponsorship" onPress={showAbout} style={{minHeight:44,justifyContent:'center',alignSelf:'flex-start'}}>
+        <Text style={{color:themeColor('accentDark'),fontSize:compact?11:12,textDecorationLine:'underline'}}>About / report</Text>
+      </Pressable>
     </View>
   );
 }
