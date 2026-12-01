@@ -431,3 +431,13 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
     - serving part 1 rerun;
     - the retrofit comparison;
     - a read runtime check (`pool-aware-v7-joint-runtime-check.yml`), because the read now fits the recipe, five fold-isolated refits and J2-s1 per format.
+- **2026-12-01, fold refits share the training design.**
+  - **Why.** The runtime check lost the MOM runner in the first fold refit, most likely to memory: building a subset copy of about 80% of MOM's tables on top of the full fit's copy.
+  - **Change.** Fold refits now reuse the full fit's training design and give the fold's rows zero weight (`select_fit_rows`), which is the same objective as fitting the subset. The selected rank and ridge are kept, and the start is the full fit.
+  - **Verified on KTK.** The fold-0 in-sample advantage is 0.05177383, against 0.05177381 with the separate copy.
+  - **Embedding scoring in `final()`.** The shadow rows of each fold are scored on the held-out design with that fold's parameters.
+- **2026-12-01, reproduction across runners.**
+  - **Observation.** Refitting the selected recipe at the frozen selection reproduced the combined round bit for bit in 15 formats, and on KTK on a local machine. In 16 formats, on other hosted runners, it moved single drafts by up to 0.0025.
+  - **Cause.** The nonconvex fit's stopping point is sensitive to floating-point differences between runner machines.
+  - **New check.** The parity check's standard: identical drafts and counts, pooled raw loss within 1e-6. The largest per-draft gap is reported.
+  - **Implication for the read.** Its results can differ at that level depending on the runner's machine. That is far below every acceptance margin.

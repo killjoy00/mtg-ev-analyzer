@@ -40,7 +40,10 @@ jobs:
       fail-fast: false
       max-parallel: 12
       matrix:
-        set: [mom, woe, ltr, snc, fin, dmu, mkm, otj, lci, mh3, dsk, blb, tla, neo, bro, fdn, one, sos, eoe, powered-cube, dft, ecl, tdm, sir, fra, msh, pio, hob, hbg, tmt, ktk]
+        # run 46625454908 exported the other 15 formats (bit-identical to the
+        # combined round); these failed its draft-exact check, now replaced by
+        # the parity check's pooled tolerance (run-to-run numeric noise)
+        set: [mom, woe, mkm, ltr, ecl, sos, dsk, tla, neo, dft, sir, tdm, ktk, pio, msh, tmt]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:

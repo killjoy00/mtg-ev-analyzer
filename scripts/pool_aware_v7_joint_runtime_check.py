@@ -25,7 +25,6 @@ CONFIG = Path('research/POOL-AWARE-V7-JOINT-CONFIG.json')
 
 
 def check(tables, output, folds=range(j.FOLDS)):
-    import pool_aware_v7_joint_embedding as emb
     c = json.loads(CONFIG.read_text())
     cfg = j.Config(**c['recipe'])
     sid = json.loads(Path(str(tables)[:-4] + '.json').read_text())['set']
@@ -35,29 +34,20 @@ def check(tables, output, folds=range(j.FOLDS)):
         raise ValueError('development tables only')
     out = {'set': sid, 'recipe': cfg.name, 'selection': sel, 'validation_opened': False, 'seconds': {}, 'folds': {}}
     t0 = time.time()
-    w, d, u, info, extra = j.fit_embedding(t, cfg, fixed=(sel['rank'], sel['ridge']))
-    out['seconds']['full_fit'] = time.time() - t0
+    w, d, u, info, extra = j.fit_embedding(t, cfg, fixed=(sel['rank'], sel['ridge']), folds=list(folds),
+                                           fold_rows_in_training=True)
+    out['seconds']['full_and_fold_fits'] = time.time() - t0
     del d, u
-    fold = j.training_fold(t)
-    for k in folds:
-        rows = t.train & t.strong & (fold == k)
-        view, ci = j._embedding_view(t, rows)
-        u_in = np.zeros(len(t.z['cand_card']))
-        u_in[ci] = emb.EmbeddedDesign(view, cfg).score(w, extra['embedding_v'])
-        del view
-        t1 = time.time()
-        u_out, info_k, _ = j.fold_fit_utilities(t, cfg, k, rows,
-                                                embedding=(extra['embedding_w_base'], extra['embedding_v'], extra['ridge']))
-        sec = time.time() - t1
-        lin, lout = j.log_prob_chosen(t, u_in)[rows], j.log_prob_chosen(t, u_out)[rows]
+    for k, (lin, lout) in extra['fold_row_log_prob'].items():
         pin, pout = np.exp(lin), np.exp(lout)
-        out['folds'][str(k)] = {'seconds': sec, 'converged': info_k['converged'], 'rows': int(rows.sum()),
+        out['folds'][str(k)] = {'converged': extra['fold_fits'][k]['info']['converged'], 'rows': int(len(lin)),
+                                'iterations': extra['fold_fits'][k]['info'].get('iterations'),
                                 'in_sample_log_loss_advantage': float(lin.mean() - lout.mean()),
                                 'mean_abs_findability_change': float(np.abs(pin - pout).mean()),
                                 'p95_abs_findability_change': float(np.quantile(np.abs(pin - pout), .95)),
                                 'floor_crossings': int(((pin >= .12) != (pout >= .12)).sum())}
         print(json.dumps({'fold': k, **out['folds'][str(k)]}), flush=True)
-    out['seconds']['fold_fits'] = sum(f['seconds'] for f in out['folds'].values())
+    del extra
     t2 = time.time()
     d0 = j.Design(t, j.Config(**c['report_only_comparison']['recipe']))
     _, info0 = d0.fit()

@@ -4,7 +4,9 @@ name: Pool-aware v7 joint - read runtime and source leakage check (development t
 # (fixed-selection fit, five fold-isolated refits, report-only J2-s1) on the
 # largest formats' v4 development tables, and measures the in-sample
 # advantage fold isolation removes. Development tables only; validation is
-# never opened. Runs only on commits tagged [runtime-check].
+# never opened. Fold refits reuse the full fit's training design (rows
+# zero-weighted), because a second copy of MOM's tables lost the runner.
+# Runs only on commits tagged [runtime-check].
 
 on:
   push:

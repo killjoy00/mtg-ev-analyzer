@@ -639,7 +639,9 @@ def _fit_training_weighted(emb, train, cfg, fixed=None):
     with _embedding_settings(emb, cfg):
         if fixed is None:
             return emb.fit_training(train, cfg, EMBED_MAXITER)
-        return _fit_training_fixed(emb, train, cfg, *fixed)
+        out = _fit_training_fixed(emb, train, cfg, *fixed)
+        out[3].pop('design', None)
+        return out
 
 
 def _fit_training_fixed(emb, t, cfg, rank, ridge):
@@ -685,6 +687,7 @@ def _fit_training_fixed(emb, t, cfg, rank, ridge):
     report['final_fit'] = final
     report['converged'] = final['converged']
     print(json.dumps(dict(stage='full_training_refit', fit=final)), flush=True)
+    report['design'] = d                  # reused by the fold-isolated refits (no second copy)
     return w_base, w, v, report
 
 
@@ -758,28 +761,68 @@ def fold_fit_utilities(t, cfg, k, rows, shared=None, warm=None, embedding=None):
     return u, info, {'w': w, 'v': v, 'w_base': w_base}
 
 
-def fit_embedding(t, cfg, shared=None, fixed=None):
-    """Final fit of an embedding recipe with the development procedure, unchanged.
+def fit_embedding(t, cfg, shared=None, fixed=None, folds=(), fold_rows_in_training=False):
+    """Final fit of an embedding recipe with the development procedure.
 
-    `pool_aware_v7_joint_embedding.fit_training` on the training rows only:
-    J terms first, rank and ridge selected on the inner draft split (aux fold
-    0), then the full-training refit. Held-out rows (validation, Traditional,
-    shadow) are scored by a design built on the held-out view, as in
-    development. Training-row utilities are not needed and stay 0.
+    `pool_aware_v7_joint_embedding.fit_training` on the training rows only
+    (or, with `fixed`, its single selected trial): J terms first, rank and
+    ridge from the inner draft split (aux fold 0), then the full-training
+    refit. Held-out rows (validation, Traditional, shadow) are scored by a
+    design built on the held-out view. Training-row utilities stay 0.
+
+    `folds`: training folds to refit without (fold isolation of stored
+    puzzles). Each refit reuses the full fit's training design and gives the
+    fold's rows zero weight (`select_fit_rows`), which is the same objective
+    as fitting the subset without a second copy of the tables; it keeps the
+    selected rank and ridge and starts from the full fit. The parameters are
+    returned in extra['fold_fits']. With `fold_rows_in_training` (development
+    checks), each fold's strong training rows are also scored in and out of
+    sample (extra['fold_row_log_prob']).
     """
     import pool_aware_v7_joint_embedding as emb
     if shared is not None or cfg.shared_prior:
         raise ValueError('the embedding procedure was developed without the shared prior')
     if cfg.colour_source != 'inferred':
         raise ValueError('the embedding procedure was developed on inferred colours')
+    if folds and fixed is None:
+        raise ValueError('fold refits need the fixed selection')
 
     def view(mask):
         return _embedding_view(t, mask)
-    train, _ = view(t.train)
-    w_base, w, v, report = _fit_training_weighted(emb, train, cfg, fixed)
-    del train
-    if not report['converged'] or w is None:
-        raise RuntimeError('final embedding fit did not converge')
+    fold_fits, fold_lp = {}, {}
+    with _embedding_settings(emb, cfg):
+        train, _ = view(t.train)
+        if fixed is None:
+            w_base, w, v, report = emb.fit_training(train, cfg, EMBED_MAXITER)
+        else:
+            w_base, w, v, report = _fit_training_fixed(emb, train, cfg, *fixed)
+        if not report['converged'] or w is None:
+            raise RuntimeError('final embedding fit did not converge')
+        dt = report.pop('design', None)
+        if folds:
+            train_fold = training_fold(t)[t.train]
+            ridge = float(report['selection']['ridge'])
+            if fold_rows_in_training:
+                lp_in = log_prob_chosen(train, dt.score(w, v))
+            for k in folds:
+                keep = train_fold != k
+                if keep.all():
+                    raise ValueError(f'training fold {k} is empty')
+                dt.select_fit_rows(keep)
+                scales = dt.scales()
+                wb, base = emb.optimize(dt.objective, w_base, scales[0], EMBED_MAXITER)
+                if not base['converged']:
+                    raise RuntimeError(f'fold {k} base fit did not converge')
+                wk, vk, info_k = dt.fit_staged(wb, v.copy(), ridge, EMBED_MAXITER, scales)
+                if not info_k['converged']:
+                    raise RuntimeError(f'fold {k} embedding fit did not converge')
+                fold_fits[k] = {'w': wk, 'v': vk, 'w_base': wb, 'info': info_k}
+                if fold_rows_in_training:
+                    rows = (~keep) & train.strong
+                    fold_lp[k] = (lp_in[rows], log_prob_chosen(train, dt.score(wk, vk))[rows])
+                print(json.dumps({'fold_refit': k, 'converged': info_k['converged'],
+                                  'iterations': info_k.get('iterations')}), flush=True)
+        del dt, train
     hold, ci = view(~t.train)
     d = emb.EmbeddedDesign(hold, cfg)
     u = np.zeros(len(t.z['cand_card']))
@@ -795,7 +838,8 @@ def fit_embedding(t, cfg, shared=None, fixed=None):
              'ridge_grid': report['ridge_grid'], 'rank_grid': report['rank_grid'],
              'trials': [{'rank': x['rank'], 'ridge': x['ridge'], 'inner_strong_log_loss': x['inner_strong_log_loss'],
                          'converged': x['fit']['converged']} for x in report['trials']],
-             'half_life_days': cfg.half_life_days, 'weight_mode': cfg.weight_mode}
+             'half_life_days': cfg.half_life_days, 'weight_mode': cfg.weight_mode,
+             'fold_fits': fold_fits, 'fold_row_log_prob': fold_lp, 'hold_design': (d, hold, ci)}
     return w, d, u, info, extra
 
 
@@ -821,7 +865,8 @@ def final(tables_path, cfg, exponents, output, shared=None, embedding_selection=
         sel = (embedding_selection or {}).get(set_id)
         if sel is None:
             raise ValueError(f'no frozen embedding rank and ridge for {set_id}')
-        w, d, u, info, extra = fit_embedding(t, cfg, shared, fixed=(sel['rank'], sel['ridge']))
+        prod_folds = sorted(set(t.isolation[t.production & (t.isolation >= 0)].tolist()))
+        w, d, u, info, extra = fit_embedding(t, cfg, shared, fixed=(sel['rank'], sel['ridge']), folds=prod_folds)
     else:
         d = Design(t, cfg, shared)
         w, info = d.fit()
@@ -839,10 +884,17 @@ def final(tables_path, cfg, exponents, output, shared=None, embedding_selection=
         raise ValueError('only shadow rows carry a source-draft fold')
     for k in sorted(set(t.isolation[t.production & (t.isolation >= 0)].tolist())):
         rows = t.production & (t.isolation == k)
-        emb_state = ((extra['embedding_w_base'], extra['embedding_v'], extra['ridge']) if cfg.embedding else None)
-        uk, info_k, par = fold_fit_utilities(t, cfg, k, rows, shared, warm=None if cfg.embedding else w,
-                                             embedding=emb_state)
         cand = np.repeat(rows, t.sizes)
+        if cfg.embedding:
+            # refits ran inside fit_embedding on the shared training design;
+            # score this fold's shadow rows on the held-out design
+            ff = extra['fold_fits'][k]
+            dh, hold, ci = extra['hold_design']
+            uk = np.zeros(len(t.z['cand_card']))
+            uk[ci] = dh.score(ff['w'], ff['v'])
+            info_k, par = ff['info'], {'w': ff['w'], 'v': ff['v'], 'w_base': ff['w_base']}
+        else:
+            uk, info_k, par = fold_fit_utilities(t, cfg, k, rows, shared, warm=w)
         u[cand] = uk[cand]
         isolation['rows_by_fold'][str(k)] = int(rows.sum())
         isolation['folds'][str(k)] = {kk: info_k[kk] for kk in ('converged', 'objective', 'iterations', 'gradient_inf')
@@ -901,6 +953,8 @@ def final(tables_path, cfg, exponents, output, shared=None, embedding_selection=
                         **{f'block_{k}': np.array([v.start, v.stop]) for k, v in B.items()},
                         **{k: v for k, v in extra.items() if isinstance(v, np.ndarray)}, **fold_params)
     out['production_isolation'] = isolation
+    for k in ('fold_fits', 'fold_row_log_prob', 'hold_design'):
+        extra.pop(k, None)
     if extra:
         out['embedding'] = {k: v for k, v in extra.items() if not isinstance(v, np.ndarray)}
     out['grid'] = GRID.tolist()

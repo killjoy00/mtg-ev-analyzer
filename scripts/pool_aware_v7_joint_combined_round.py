@@ -91,7 +91,8 @@ def fit(tables, previous, output, fixed=None, export=False, reproduce=None):
     for part, v in zip(PARTS, (ids, loss, n, hits)):
         arrays[f'{ARM}__{part}'] = v
     ev = j.evaluate(t, u, hold)
-    keep = {k: v for k, v in extra.items() if k not in ('embedding_v', 'embedding_w_base')}
+    keep = {k: v for k, v in extra.items()
+            if k not in ('embedding_v', 'embedding_w_base', 'fold_fits', 'fold_row_log_prob', 'hold_design')}
     dev['arms'][ARM] = {'config': {**j.asdict(cfg), 'embedding_ridges': list(RIDGES)}, 'fit': info,
                         'holdout_strong': ev, 'embedding': keep}
     dev['combined_round'] = {'arm': ARM, 'joined_from': 'round 5b', 'tables': str(tables),
