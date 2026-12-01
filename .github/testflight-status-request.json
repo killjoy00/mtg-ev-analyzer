@@ -1,6 +1,6 @@
 {
   "operation": "read-pack-one-testflight-status",
-  "reason": "Read-only targeted RCTFatal beta crash exception analysis after Nov 19 2026 recap failure (#1679). Apple app-wide query found TWO crashes from older build 101147, both SIGABRT + React RCTFatal at 17:xx/18:xx UTC. Retrieve only sanitized RCTFatalException / Unhandled JS Exception snippets and symbolic frames from November 19 across builds, never raw crash logs or tester identifiers in public GitHub Actions. No deployments, signing or store mutations.",
-  "build_number": "101164",
-  "crash_scope": "all_builds"
+  "reason": "Owner requested TestFlight availability for Settings and Stats parity (#1921). Build 101422 (iOS 1.7) uploaded successfully and reached VALID / APP_STORE_ELIGIBLE in run 46670212008, but internal beta-group read was empty immediately after processing. Recheck the exact existing build, Apple version attachment and internal TestFlight distribution; previous build 101417 had an internal group with automatic access to all builds. Read-only; no rebuild, signing, tester/group mutations, App Review or public release.",
+  "build_number": "101422",
+  "crash_scope": "exact"
 }
