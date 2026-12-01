@@ -46,3 +46,27 @@
 ## Non-goals and delivery
 
 No rules, model/scoring, cards, data, membership entitlement, attribution, privacy policy, advertising switch, database, deployment or CI gate changes. No Vercel usage. This change is a **source PR only**; it does not merge itself, upload a binary, publish to the App Store or touch Google Play. After tests, review the simulator screenshots against the website and release both platforms through their existing protected processes.
+
+## December 1, 2026 follow-up: shared My Pack One Settings and Stats
+
+The November 19 audit above is a historical baseline, not the current Settings
+navigation or billing specification. [PR #1921](https://github.com/killjoy00/mtg-ev-analyzer/pull/1921) compares the actual current website
+and aligns the native Settings destinations and Stats section order, labels,
+data and bounded history previews. The [design system](DESIGN-SYSTEM.md#web-and-native-product-parity)
+now records the durable parity rule and
+[compact history rules](DESIGN-SYSTEM.md#compact-history-charts-and-secondary-statistics).
+The [account redesign's November 30 follow-up](design-proposals/MY-PACK-ONE-ACCOUNT-REDESIGN-2026-11-23.md#november-30-2026-native-follow-up-to-the-current-website)
+is authoritative over its earlier mockups.
+
+Keep About on mobile, guest card-size access, device theme, platform-native
+navigation and purchase/consent controls. iOS must not advertise Google Play
+billing and Android must not advertise Apple billing; cross-platform account
+entitlements and the required sign-in/deletion verification remain intact.
+Android Play purchase availability remains independently build/config gated.
+Private history limits do not change public profiles or detail routes.
+
+All eight applicable PR workflows passed, including native unit tests/lint/
+TypeScript, iOS unsigned archive/privacy audit and Android validation.
+The owner confirmed iOS 1.7 build 101422 in TestFlight on December 1.
+This is not evidence of a completed physical-device visual/accessibility
+check or Android distribution. See [current state](CURRENT-STATE.md#december-1-2026-my-pack-one-mobile-settings-and-stats-testflight).

@@ -1,6 +1,6 @@
 # My Pack One: design review
 
-Approved by the owner on November 23, 2026 as the design reference for My Pack One on web, iOS and Android. Implementation is tracked in a separate PR; this file and the prototype are not themselves shipped UI.
+Approved by the owner on November 23, 2026 as the design reference for My Pack One on web, iOS and Android. The original proposal and prototype below are historical; the [November 30 native follow-up](#november-30-2026-native-follow-up-to-the-current-website) supersedes its older Settings/Stats arrangements. Implementation and TestFlight evidence are recorded in the [December 1 closeout](#december-1-2026-implementation-and-testflight-closeout). The prototype itself is not shipped UI.
 
 [Open the interactive design preview](./my-pack-one-review-preview.html). It contains fictional data and cannot change an account. It is a browser-based visual aid, **not** an iOS/Android build or proof that native controls work.
 
@@ -25,7 +25,7 @@ Put the format/time controls with the sections they filter. On a narrow phone, t
 
 The current Insights data and scoring rules stay unchanged. On desktop, give each main Insights card the full content width rather than leaving an unused right column. On Stats, retain the two-column relationship between Current season and Recent games; give the sets card the full row so it never sits beside an empty column. No rescore, new model, changed qualification threshold, or private-player data exposure is proposed.
 
-## Settings layout
+## Settings layout (original November 23 proposal; superseded below)
 
 Signed-in identity at top: name, email, membership status and **Sign out**. No redundant "SIGNED IN" badge.
 
@@ -42,7 +42,7 @@ Then one list, in this order:
 
 On desktop, use a single chevron at the right of each destination row, not alternating \"Edit\" and \"View\" text. On iOS, use an inset grouped settings list with full-row targets, familiar chevrons, native switches on detail screens, and a back-navigation title. On Android, use flatter Material-style settings rows without chevrons: show the current value at the right only when useful (for example Free or Standard), use Android-style switches in detail views, and honor the system Back button. Keep card-size settings available to **guests and signed-in players**, as in #1756; account-only destinations should explain when sign-in is required. These are separate native design specifications, not just differences in status bars. The HTML prototype illustrates them, but native simulator/device review is required before implementation is accepted.
 
-## Stats layout
+## Stats layout (original November 23 proposal; superseded below)
 
 Keep the existing career-metrics card rather than inventing new measures. Proposed high-level order: career totals, **current season**, recent scores and recent games, sets where you've scored best, then achievements and older record sections on demand.
 
@@ -102,4 +102,13 @@ This document and its prototype change no app code, backend, CI gates, data or d
 
 This supersedes the earlier standalone native Settings destinations and older Stats arrangement. The website changes in #1816, #1818 and #1826 are the reference for native: Profile, Membership, Email & privacy preferences, Account & security, then the owner-approved About Pack One exception. Profile ends with locally saved card size (guest access remains); profile visibility is explicitly saved in privacy preferences; deletion is reached from Account & security. iOS and Android show only their own store billing controls and descriptions, without revoking any account entitlement purchased elsewhere. Native authentication and deletion verification remain available for the account's actual sign-in method.
 
-Stats follows the current web layout: four record metrics, current season when present, compact chart of the last ten games, five recent games with explicit full history and manual pagination, best sets, past rankings, six-achievement preview, five Daily finishes with existing detail/share routes, and More stats with collapsed set coverage and shared challenges. Public profiles and full-detail routes are outside the redesign. Use live catalog names/coverage where available. Require automated regression checks and iOS/Android visual verification before release; no store release is authorized by this PR.
+Stats follows the current web layout: four record metrics, current season when present, compact chart of the last ten games, five recent games with explicit full history and manual pagination, best sets, past rankings, six-achievement preview, five Daily finishes with existing detail/share routes, and More stats with collapsed set coverage and shared challenges. Public profiles and full-detail routes are outside the redesign. Use live catalog names/coverage where available. Require automated regression checks and iOS/Android visual verification before public release. The implementation PR itself did not authorize distribution; the separate owner-authorized TestFlight request is recorded below.
+
+## December 1, 2026: implementation and TestFlight closeout
+
+- [PR #1921](https://github.com/killjoy00/mtg-ev-analyzer/pull/1921) merged as `f111093fd7ad8176561c573d2f92b5cf281fb8d9`; all eight applicable PR CI workflows passed, and [post-merge mobile validation](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46570741063) passed. Settings and private Stats source changes are complete for iOS and Android; no scoring, API or backend changes were part of this PR.
+- [PR #1925](https://github.com/killjoy00/mtg-ev-analyzer/pull/1925) authorized iOS 1.7 TestFlight only and merged as `42c2d8005c1d9ade57e7516d76cf966493df3d7e`. [signed iOS run 46670212008](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46670212008) signed and uploaded build **101422**, passed the archive/runtime advertising/privacy checks, and observed Apple's `VALID` / `APP_STORE_ELIGIBLE` processing. The final workflow failed on an empty internal beta-group association read immediately after processing.
+- The owner confirmed **1.7 (101422) is live in TestFlight on December 1, 2026**. Record availability as owner-observed, not a successful independent provider recheck or completed visual/device acceptance. No public App Review submission or Android release was authorized by this work. Physical verification of the redesigned screens, accessibility, and full device flows remains separate; the historical acceptance checklist above is not a new claim that every item passed.
+
+The [design system](../DESIGN-SYSTEM.md) and [mobile release runbook](../mobile-release-runbook.md)
+carry the reusable rules. Track release/physical-device evidence in [#575](https://github.com/killjoy00/mtg-ev-analyzer/issues/575).

@@ -33,6 +33,16 @@ All new or changed player-facing copy (web, native, help, articles, notification
 
 All human-facing UI, including Admin, must follow the design system's [dates and times](docs/DESIGN-SYSTEM.md#human-readable-dates-and-times) and [values and labels](docs/DESIGN-SYSTEM.md#human-readable-values-and-labels) rules. Never expose raw storage/API formats in display or input fields: use readable dates and times, explicit time zones, accessible date/time controls, USD in dollars rather than cents, correctly scaled percentages, grouped counts, readable durations and established product/status names. Distinguish missing data from actual zero; preserve exact underlying values and storage/API contracts. Review affected screens, accessibility, formatting and edit/save round-trip tests before merging.
 
+# Shared web/native design and compact history
+
+Use the current website as the reference for shared screen hierarchy, labels,
+ordering, data and disclosure; review actual reachable screens and preserve
+native interaction patterns. Follow the [web/native parity](docs/DESIGN-SYSTEM.md#web-and-native-product-parity)
+and [compact history](docs/DESIGN-SYSTEM.md#compact-history-charts-and-secondary-statistics)
+rules. Document platform-specific exceptions in the
+[mobile parity inventory](docs/mobile-parity-inventory.md); never infer
+physical-device acceptance from source/CI or TestFlight availability.
+
 # Portfolio mobile release registry
 
 Use [mobilereleases](https://github.com/killjoy00/mobilereleases) for shared status and the standard release request instructions. App ID: `pack-one`. The app's existing release runbook, immutable artifact checks and release authorization remain authoritative; do not start production releases without explicit owner approval. This repository's portfolio store-status workflow uses existing credentials for read-only provider status and publishes only validated, sanitized release metadata. No secrets or personal data may leave the repository's credential boundary.

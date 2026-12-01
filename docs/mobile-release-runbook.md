@@ -1,8 +1,8 @@
 # Pack One mobile release runbook
 
-Updated 2026-10-10 (CDT).
+Updated 2026-12-01 (CST); older release checkpoints remain historical.
 
-This is the owner runbook for Pack One mobile releases. It covers normal releases, emergency fixes, rollback/containment, and the external release-security boundary. For what is actually in the current TestFlight 1.1 binary, see [iOS 1.1 exact-build feature and release inventory](mobile-ios-1.1-testflight-inventory-2026-10-10.md).
+This is the owner runbook for Pack One mobile releases. It covers normal releases, emergency fixes, rollback/containment, and the external release-security boundary. For the latest recorded Settings/Stats TestFlight checkpoint, see [current state](CURRENT-STATE.md#december-1-2026-my-pack-one-mobile-settings-and-stats-testflight). The [iOS 1.1 exact-build inventory](mobile-ios-1.1-testflight-inventory-2026-10-10.md) is a historical record.
 
 ## Plain-English meaning of the release-security requirement
 
@@ -109,18 +109,59 @@ Before an iOS candidate can be treated as release-ready:
 1. Merge application changes to reviewed current `main`.
 2. Update the TestFlight release-request file through a reviewed PR.
 3. Merge only after required CI is green.
-4. The guarded TestFlight workflow allocates a new iOS build number, signs exact reviewed main and uploads to TestFlight, then **separately** verifies Apple's processing and attachment to an already-editable App Store version. **An upload can succeed while attachment fails**; do not infer a version record or public release from TestFlight visibility. Do not retrigger uploads merely to resolve a missing App Store version.
-5. Wait for Apple processing.
-6. Install that exact build on a physical iPhone.
+4. The guarded TestFlight workflow allocates a new iOS build number, signs exact reviewed main and uploads, then **separately** verifies Apple processing, attachment to an already-editable intended App Store version (where permitted), and internal TestFlight distribution. An upload can succeed while attachment or distribution verification fails; do not infer App Store release from TestFlight visibility.
+5. Verify the exact build is `VALID` / `APP_STORE_ELIGIBLE`, and check internal distribution (`IN_BETA_TESTING`, complete group list, at least one existing internal group). Follow the recovery procedure below if the final check fails; do not rebuild for a delayed association read.
+6. For physical acceptance, install that exact build on a physical iPhone. A TestFlight-only request does not authorize steps 9–15 or a public release.
 7. Run the physical acceptance checklist: Dailies, practice, account flows, Apple/Google/email sign-in, career/leaderboard, share, relaunch/resume, slow-network sanity, accessibility basics, deletion, upgrade continuity, and Apple Elite subscribe/restore/manage.
 8. Confirm Sign in with Apple Hide My Email delivery and Apple-confirmed account deletion/revocation. Separately exercise StoreKit Sandbox/TestFlight renewal, cancellation-at-period-end, billing grace, refund/revocation, Restore Purchases, same-account binding, wrong-account rejection, and duplicate-provider protection.
-9. In App Store Connect, **first verify that the intended version is present, editable and permitted by the state of the current 1.0 review**; attach only the explicitly selected, already-verified build. Never auto-create/submit/publish 1.1 during a 1.0 review.
+9. Only for a separately owner-authorized public-release workflow: in App Store Connect, verify that the intended version is present, editable and permitted by the current review state; attach only the explicitly selected, already-verified build. Never work around an ineligible version by modifying or submitting another version.
 10. Fill metadata from `docs/mobile-store-submission.md`.
 11. Confirm the already-completed App Store availability setting remains **United States + Canada only** using the repo's read-only availability verifier; do not enable pre-order.
 12. Select **Manually release this version**.
 13. Submit for App Review.
 14. After approval, keep the app in Pending Developer Release until the owner explicitly approves launch.
 15. Manually release.
+
+## TestFlight upload succeeded but distribution verification failed
+
+Keep binary upload, processing, App Store attachment, internal distribution,
+physical acceptance and public release as distinct checkpoints.
+
+1. Inspect the failed job's actual step and record the uploaded build number,
+   source SHA, run ID, upload result, Apple processing state and audience.
+   If upload succeeded and Apple reports `VALID` / `APP_STORE_ELIGIBLE`,
+   preserve that exact build. Do not rerun the signing/upload job solely to
+   satisfy a failed post-upload read.
+2. Internal group association can lag the processing state. Re-read the
+   exact build after processing, using the protected read-only
+   [iOS TestFlight status workflow](../.github/workflows/ios-testflight-status.yml)
+   and reviewed status request, or inspect it in App Store Connect. Validate
+   the request with its existing CI contracts before merging. Look for
+   `IN_BETA_TESTING`, a complete group list, and an existing internal group
+   associated with the build. Do not assume an all-builds group has already
+   propagated. Do not create groups, invite testers, change external access,
+   submit to App Review or regenerate a binary to resolve a read delay.
+3. If the group remains absent after rechecking, reconcile the existing
+   authorized internal group and exact build in App Store Connect. Any
+   provider mutation must use the protected, reviewed, narrowly scoped
+   release process; verify the association afterward. Escalate if that
+   access is unavailable, rather than circumventing the guard.
+4. Record the evidence level accurately. An owner who sees the exact build
+   in TestFlight can confirm availability; label this **owner-observed** if
+   the independent API read is incomplete or unavailable. Do not mark the
+   failed workflow green or confuse availability with physical visual,
+   account, accessibility or purchase acceptance. No public release follows
+   automatically.
+
+**December 1 example:** iOS 1.7 / 101422 in [signed iOS run 46670212008](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46670212008) completed signing,
+native/privacy validation, upload and Apple processing as `VALID` /
+`APP_STORE_ELIGIBLE`. The finalizer reported no associated internal beta
+group immediately after processing. The owner subsequently confirmed the
+exact build in TestFlight. Do not rebuild it for that verification failure.
+The earlier exact-main RC freshness failure is recorded in
+[current state](CURRENT-STATE.md#december-1-2026-my-pack-one-mobile-settings-and-stats-testflight);
+it did not produce an RC manifest. Preserve the exact-main guard for future
+release candidates.
 
 ## Android normal release
 
@@ -188,8 +229,9 @@ Record in the mobile tracker:
 - store marketing version
 - iOS build number / Android versionCode
 - CI run IDs
-- signing/upload success
-- store processing/status result
+- signing/upload success (separate from overall workflow result)
+- store processing/audience and editable version attachment result
+- exact-build TestFlight/Play distribution verification, evidence source (provider vs owner observation), and any unresolved finalizer error
 - physical-device acceptance result
 - forced-update check result
 - store submission/review status
