@@ -52,7 +52,7 @@ jobs:
       fail-fast: false
       max-parallel: 8
       matrix:
-        set: [blb, bro, dft, dmu, dsk, ecl, eoe, fdn, fin, fra, hbg, hob, ktk, lci, ltr, mh3, mkm, mom, msh, neo, one, otj, pio, powered-cube, sir, snc, sos, tdm, tla, tmt, woe]
+        set: [blb, bro, dmu, eoe, fdn, fin, fra, hbg, hob, lci, mh3, one, otj, powered-cube, snc]
     env:
       AWS_DEFAULT_REGION: auto
       RESEARCH_SET: ${{ matrix.set }}
@@ -95,8 +95,17 @@ jobs:
           fetch_zip research/V7-JOINT-SELECTED-RECIPE-REVIEW-INPUTS.json artifacts/develop
           fetch_zip research/V7-JOINT-METRICS-ROUND3-INPUTS.json artifacts/proxy
           cp artifacts/proxy/holdout-probabilities-J2-s1.npz artifacts/develop/
+          manifest=research/V7-JOINT-SELECTED-RECIPE-REVIEW-RECOVERY.json
+          aid=$(jq -r --arg s "$RESEARCH_SET" '.strict_reproduction[$s].id' "$manifest")
+          digest=$(jq -r --arg s "$RESEARCH_SET" '.strict_reproduction[$s].sha256' "$manifest")
+          mkdir -p artifacts/combined-reference
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$aid/zip" > artifacts/combined-reference.zip
+          echo "$digest  artifacts/combined-reference.zip" | sha256sum -c -
+          unzip -q artifacts/combined-reference.zip -d artifacts/combined-reference
+          rm artifacts/combined-reference.zip
           python - <<'PY'
           import json, os, pathlib
+          import numpy as np
           c=json.load(open('artifacts/config/config.json'))
           sid=os.environ['RESEARCH_SET']
           f=pathlib.Path('artifacts/develop/development.json')
@@ -106,7 +115,21 @@ jobs:
           arm=c['recipe']['name']
           assert r['combined_round']['fixed_selection']==c['embedding_selection'][sid]
           assert r['arms'][arm]['fit']['converged']
-          assert abs(r['reproduction']['pooled_raw_gap'])<=1e-6
+          # First export producer recorded its strict reproduction check in
+          # job logs only. Independently rerun that exact check using the
+          # authenticated original combined-round loss bank; never synthesize
+          # missing reproduction metadata or relax the producer's 1e-9 bound.
+          with np.load('artifacts/develop/draft-losses.npz',allow_pickle=False) as actual, \
+               np.load('artifacts/combined-reference/draft-losses.npz',allow_pickle=False) as original:
+              for part in ('ids','n'):
+                  assert np.array_equal(actual[arm+'__'+part],original[arm+'__'+part]), 'unpaired original drafts/counts'
+              loss, ref=actual[arm+'__loss'],original[arm+'__loss']
+              assert loss.shape==ref.shape and np.isfinite(loss).all() and np.isfinite(ref).all()
+              gap=float(np.abs(loss-ref).max())
+              assert gap<=1e-9, ('original producer strict reproduction failed',gap)
+              pooled=float((loss[:,r['grid'].index(1.)].sum()-ref[:,r['grid'].index(1.)].sum())/actual[arm+'__n'].sum())
+              assert abs(pooled)<=1e-6
+              print('independent original reproduction: max per-draft grid-loss gap',gap,'pooled raw gap',pooled)
           assert pathlib.Path(f'artifacts/develop/holdout-probabilities-{arm}.npz').exists()
           # Round 5b and both selected-recipe producers use fractional top-1.
           # Historical development.json did not declare it. Add the verified
@@ -174,6 +197,33 @@ jobs:
         with:
           pattern: acceptance-development-*
           path: artifacts/inputs
+      - name: Reuse and authenticate 16 completed captures from the unchanged scorer and config
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib,json,pathlib,subprocess,zipfile
+          manifest=json.load(open('research/V7-JOINT-SELECTED-RECIPE-REVIEW-RECOVERY.json'))
+          import os
+          repo=os.environ['GITHUB_REPOSITORY']
+          root=pathlib.Path('artifacts/inputs')
+          for sid,entry in manifest['completed_captures'].items():
+              dst=root/('acceptance-development-'+sid)
+              assert not dst.exists(), 'duplicate capture '+sid
+              z=subprocess.check_output(['gh','api',f"repos/{repo}/actions/artifacts/{entry['id']}/zip"])
+              assert hashlib.sha256(z).hexdigest()==entry['sha256'], 'capture digest mismatch '+sid
+              import io
+              with zipfile.ZipFile(io.BytesIO(z)) as f:
+                  assert f.namelist()==['acceptance-input.json'], f.namelist()
+                  dst.mkdir(parents=True)
+                  (dst/'acceptance-input.json').write_bytes(f.read('acceptance-input.json'))
+          expected=set(json.load(open('research/V7-JOINT-SELECTED-RECIPE-REVIEW-INPUTS.json'))['formats'])
+          files=list(root.rglob('acceptance-input.json'))
+          actual={json.loads(p.read_text())['set'] for p in files}
+          assert len(files)==len(expected)==31 and actual==expected, 'incomplete or duplicate format captures'
+          print('All 31 captures present; 16 immutable prior successes and 15 new captures')
+          PY
       - name: Restore pinned configuration only (no archives or storage credentials)
         env:
           GH_TOKEN: ${{ github.token }}
