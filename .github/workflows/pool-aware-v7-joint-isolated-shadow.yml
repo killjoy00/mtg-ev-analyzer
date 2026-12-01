@@ -8,7 +8,8 @@ name: Pool-aware v7 joint - isolated production shadow and difficulty backtest
 # every puzzle scored by a fit that never saw its source draft, the aggregate
 # shadow report and the difficulty backtest's binned counts. Read-only
 # production transactions; private files stay in RUNNER_TEMP and are removed;
-# aggregates only are uploaded. Runs only on commits tagged [isolated-shadow].
+# aggregates only are uploaded. Map B: the selected recipe's tau (config).
+# Runs only on commits tagged [isolated-shadow].
 
 on:
   push:
