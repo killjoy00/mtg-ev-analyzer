@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {packageDefaults,campaignFields} from '../admin/sponsorships.mjs';
+import {packageDefaults,campaignFields,localCampaignDate,campaignDateISO,campaignPriceDollars,campaignPriceCents} from '../admin/sponsorships.mjs';
 import {adminArea,overviewMarkup} from '../admin/overview.mjs';
 import {adminPath} from '../edge/gateway.mjs';
 test('package defaults preserve approved scope and pricing',()=>{
@@ -22,4 +22,23 @@ test('gateway allows only explicit management methods and paths',()=>{
   for(const p of [base,base+'/'+id])for(const m of ['GET','POST'])assert.equal(adminPath(p,m),true);
   assert.equal(adminPath(base,'DELETE'),false);
   assert.equal(adminPath(base+'/other','GET'),false);
+});
+
+test('campaign price entry uses dollars and converts exact cents without rounding',()=>{
+  for(const [text,cents] of [['49',4900],['49.99',4999],['0.29',29],['.5',50],['0',0],['1000000.00',100000000]])assert.equal(campaignPriceCents(text),cents);
+  for(const cents of [0,1,29,4900,9900,14900,100000000])assert.equal(campaignPriceCents(campaignPriceDollars(cents)),cents);
+  for(const invalid of ['', '-1', '1.999', '1e3', 'Infinity', '1000000.01', '$49', '1,000'])assert.throws(()=>campaignPriceCents(invalid));
+});
+test('local campaign date entry preserves stored instants and rejects clock-change ambiguity',()=>{
+  const prior=process.env.TZ;
+  try{
+    process.env.TZ='America/Chicago';
+    assert.equal(localCampaignDate('2026-12-01T08:00:00.000Z'),'2026-12-01T02:00');
+    assert.equal(campaignDateISO('2026-12-01T09:30'),'2026-12-01T15:30:00.000Z');
+    assert.equal(campaignDateISO('2026-07-01T09:30'),'2026-07-01T14:30:00.000Z');
+    assert.equal(campaignDateISO('2026-12-01T02:00','2026-12-01T08:00:13.123Z'),'2026-12-01T08:00:13.123Z');
+    assert.equal(campaignDateISO('2026-11-01T01:30','2026-11-01T07:30:00.000Z'),'2026-11-01T07:30:00.000Z');
+    for(const invalid of ['','2026-02-30T09:30','2026-03-08T02:30','2026-11-01T01:30','2026-12-01T24:00'])assert.throws(()=>campaignDateISO(invalid));
+    process.env.TZ='UTC';assert.equal(campaignDateISO('2026-12-01T09:30'),'2026-12-01T09:30:00.000Z');
+  }finally{if(prior===undefined)delete process.env.TZ;else process.env.TZ=prior;}
 });
