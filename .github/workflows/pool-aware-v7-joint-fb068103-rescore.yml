@@ -1,0 +1,178 @@
+name: Pool-aware v7 joint - committed fb068103 development rescore
+# Wait for the earlier capture run; certify capture-code equivalence and then
+# use the exact committed scorer, without a simulation-budget override.
+on:
+  push:
+    branches: [research/v7-selected-recipe-metrics-review]
+    paths: ['.github/workflows/pool-aware-v7-joint-fb068103-rescore.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: pool-aware-v7-joint-report-only-rehearsal
+  cancel-in-progress: false
+env:
+  PYTHONPATH: scripts:.
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+  CAPTURE_RUN: '46769706371'
+  CAPTURE_HEAD: '5b4e9d80063e612e282cfa8a88b473c1c92bfd7c'
+  OLD_SCORER_BLOB: '6991e78879d296184ff6b2262c576ed34e5228a3'
+  NEW_SCORER_BLOB: 'f036cf4d1c10f186757400fd522d21c59a7eeba0'
+  NEW_SCORER_COMMIT: 'fb068103a21cdcab66b1cf81eb2d5b5908f2c8b1'
+  CONFIG_BLOB: '9ec986264d3e2cd17fc5171e06a70f339779a39b'
+jobs:
+  score:
+    if: github.repository == 'killjoy00/mtg-ev-analyzer' && github.ref == 'refs/heads/research/v7-selected-recipe-metrics-review' && contains(github.event.head_commit.message, '[fb068103-rescore]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check -r research/card-strength-requirements.txt
+      - name: Authenticate committed scorer and prove all capture code unchanged
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/config artifacts/provenance artifacts/report
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/$CONFIG_BLOB" --jq .content | base64 -d > artifacts/config/config.json
+          echo '8bf1d92117f8523737a65a7f9da9bb85408dbc718250c9251301b228fda81859  artifacts/config/config.json' | sha256sum -c -
+          echo 'b27a571495e6a24111443ecc733b700548deeb62b4ee380fd7f4a6051777fa5d  scripts/pool_aware_v7_joint_metrics.py' | sha256sum -c -
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/$OLD_SCORER_BLOB" --jq .content | base64 -d > artifacts/provenance/old-scorer.py
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/$NEW_SCORER_BLOB" --jq .content | base64 -d > scripts/pool_aware_v7_joint_acceptance.py
+          test "$(git hash-object artifacts/provenance/old-scorer.py)" = "$OLD_SCORER_BLOB"
+          test "$(git hash-object scripts/pool_aware_v7_joint_acceptance.py)" = "$NEW_SCORER_BLOB"
+          python - <<'PY'
+          import ast, hashlib, json, os, pathlib, subprocess
+          old=pathlib.Path('artifacts/provenance/old-scorer.py').read_bytes()
+          new=pathlib.Path('scripts/pool_aware_v7_joint_acceptance.py').read_bytes()
+          # Fail closed unless these are the ONLY source changes.
+          before=b'                                 runs=stat.RUNS if single else 10000,'
+          after=b'                                 runs=stat.RUNS if single else max(10000,PROFILES_PER_DRAW),'
+          fixture=b"    require(max(10000,PROFILES_PER_DRAW)>=PROFILES_PER_DRAW,'pooled profiles generated must cover the per-draw budget')\n"
+          assert old.count(before)==1 and new.count(after)==1 and new.count(fixture)==1
+          assert old.replace(before,after)==new.replace(fixture,b'')
+          module=ast.parse(new)
+          funcs={n.name:n for n in module.body if isinstance(n,ast.FunctionDef)}
+          assert all(not any(isinstance(x,ast.Name) and x.id in {'profile_pair','self_test'} for x in ast.walk(n)) for k,n in funcs.items() if k not in {'score','main','self_test','profile_pair'})
+          # Actual commit provenance, not only an isolated blob.
+          commit=json.loads(subprocess.check_output(['gh','api',f"repos/{os.environ['GITHUB_REPOSITORY']}/commits/{os.environ['NEW_SCORER_COMMIT']}"]))
+          assert commit['sha']==os.environ['NEW_SCORER_COMMIT']
+          assert any(x['filename']=='scripts/pool_aware_v7_joint_acceptance.py' and x['sha']==os.environ['NEW_SCORER_BLOB'] for x in commit['files'])
+          proof={'old_scorer_sha256':hashlib.sha256(old).hexdigest(),'new_scorer_sha256':hashlib.sha256(new).hexdigest(),
+                 'new_scorer_commit':commit['sha'],'capture_code_byte_identical':True,
+                 'only_changes':['profile_pair pooled generation budget','self_test assertion'],
+                 'validation_opened':False,'release_allowed':False}
+          pathlib.Path('artifacts/report/capture-equivalence.json').write_text(json.dumps(proof,indent=2,sort_keys=True)+'\n')
+          print(json.dumps(proof,sort_keys=True))
+          PY
+      - name: Run exact committed self-tests
+        run: python -u scripts/pool_aware_v7_joint_acceptance.py --self-test
+      - name: Authenticate prior development captures and re-attest equivalent scratch copies
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib, io, json, os, pathlib, subprocess, zipfile
+          repo=os.environ['GITHUB_REPOSITORY']; run=os.environ['CAPTURE_RUN']
+          def get(path):
+              return json.loads(subprocess.check_output(['gh','api',f'repos/{repo}/actions/runs/{run}{path}']))
+          r=get('')
+          assert r['status']=='completed' and r['head_sha']==os.environ['CAPTURE_HEAD']
+          assert r['path']=='.github/workflows/pool-aware-v7-joint-report-only-rehearsal.yml'
+          assert r['head_branch']=='research/v7-selected-recipe-metrics-review'
+          jobs={j['name'].split(' - ')[-1]:j for j in get('/jobs?per_page=100')['jobs'] if j['name'].startswith('Actual retrofit recapture - ')}
+          expected=set(json.load(open('research/V7-JOINT-RETROFIT-PREVIEW-INPUTS.json'))['formats'])
+          assert set(jobs)==expected and len(expected)==31
+          proof=json.load(open('artifacts/report/capture-equivalence.json'))
+          arts={a['name'][len('report-only-acceptance-'):]:a for a in get('/artifacts?per_page=100')['artifacts'] if a['name'].startswith('report-only-acceptance-') and not a['expired']}
+          assert set(arts)==expected, ('missing captures',sorted(expected-set(arts)))
+          manifest={}
+          for sid in sorted(expected):
+              j=jobs[sid]; a=arts[sid]
+              assert j['conclusion']=='success'
+              assert any(s['name']=='Fresh actual retrofit capture with the exact owner scorer (development only)' and s['conclusion']=='success' for s in j['steps'])
+              raw=subprocess.check_output(['gh','api',f"repos/{repo}/actions/artifacts/{a['id']}/zip"])
+              assert a['digest']=='sha256:'+hashlib.sha256(raw).hexdigest(),sid
+              with zipfile.ZipFile(io.BytesIO(raw)) as z:
+                  assert z.namelist()==['acceptance-input.json'],sid
+                  data=z.read('acceptance-input.json')
+              x=json.loads(data)
+              assert x['set']==sid and x['protocol']=='v7-joint-v1' and x['phase']=='development'
+              assert x['validation_opened'] is False and x['release_allowed'] is False and x['development_proxy'] is False
+              assert x['scorer_sha256']==proof['old_scorer_sha256']
+              assert x['metrics_sha256']=='b27a571495e6a24111443ecc733b700548deeb62b4ee380fd7f4a6051777fa5d'
+              assert x['config_sha256']=='8bf1d92117f8523737a65a7f9da9bb85408dbc718250c9251301b228fda81859'
+              assert x['read_audit']['verified'] is True and x['read_audit']['validation_pick_label_parses']==x['read_audit']['validation_outcome_parses']==0
+              assert x['retrofit'] and x['retrofit']['temperature_sha256']=='635dac993eed20b7f4d51392d7480c21c34298e46ad8db78221a81add6f84e03'
+              assert x['retrofit']['config_sha256']=='c91c1e4a0aa125776947294a933e4bac038580476e624df919a9371874e3c46a'
+              assert set(x['exact_cluster_parity'])=={'loss','top1'} and all(v['exact'] is True and v['draws']==400 for v in x['exact_cluster_parity'].values())
+              assert x['traditional']['status']!='measured'
+              original_digest=hashlib.sha256(data).hexdigest()
+              # Preserve actual original capture identity and immutable ZIP.
+              # Only this local development copy is re-attested after the
+              # exact byte-level capture equivalence proof. No banks changed.
+              x['capture_recertification']={'original_scorer_sha256':x['scorer_sha256'],'original_capture_sha256':original_digest,'original_run_id':int(run),'original_artifact_id':a['id'],'original_zip_digest':a['digest'],'capture_code_byte_identical':True,'recertified_for_scorer_commit':proof['new_scorer_commit']}
+              x['scorer_sha256']=proof['new_scorer_sha256']
+              target=pathlib.Path('artifacts/inputs')/sid/'acceptance-input.json'
+              target.parent.mkdir(parents=True,exist_ok=False)
+              target.write_text(json.dumps(x,separators=(',',':'),allow_nan=False)+'\n')
+              # Prove the round trip changed exactly two metadata fields.
+              y=json.loads(target.read_text())
+              provenance=y.pop('capture_recertification')
+              y['scorer_sha256']=proof['old_scorer_sha256']
+              assert y==json.loads(data),sid
+              manifest[sid]={**provenance,'recertified_scratch_sha256':hashlib.sha256(target.read_bytes()).hexdigest()}
+          pathlib.Path('artifacts/report/recertification-manifest.json').write_text(json.dumps(manifest,indent=2,sort_keys=True)+'\n')
+          print('Authenticated and re-attested',len(manifest),'development captures; original artifacts remain unchanged.')
+          PY
+      - name: Direct committed scorer at actual 32000 profiles (no wrapper)
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, pathlib, subprocess, sys, time
+          root=pathlib.Path('artifacts/report')
+          decision=root/'development-comparator-selection.json'
+          decision.write_text(json.dumps({'protocol':'v7-combined-final-v1','phase':'development','validation_opened':False,'release_allowed':False,
+              'config_sha256':'c91c1e4a0aa125776947294a933e4bac038580476e624df919a9371874e3c46a',
+              'purpose':'owner-requested on-strong development comparator, not final package qualification',
+              'recommended':'layer-on on-strong','packages':{'on':{'passes':True,'arm':'on-strong','powered_cube_card_term':'contrast'},'off':{'passes':False}}},indent=2)+'\n')
+          start=time.perf_counter()
+          subprocess.run([sys.executable,'-u','scripts/pool_aware_v7_joint_acceptance.py','--dry-run','--config','artifacts/config/config.json','--input','artifacts/inputs','--decision',str(decision),'--output',str(root/'decision.json')],check=True)
+          elapsed=time.perf_counter()-start
+          r=json.loads((root/'decision.json').read_text())
+          import pool_aware_v7_joint_acceptance as a
+          proof=json.loads((root/'capture-equivalence.json').read_text())
+          assert a.sha256(a.SOURCE)==proof['new_scorer_sha256']
+          assert a.REPORT_ONLY_CONDITIONS=={3} and a.PROFILES_PER_DRAW==32000
+          assert r['validation_opened'] is False and r['release_allowed'] is False and not r['missing_formats'] and r['selected_retrofit']['regular']=='on-strong'
+          rows=r['decision_table']
+          for scope in ('strict','legacy'):
+              ss=[x for x in rows if x['scope']==scope]
+              assert {x['condition'] for x in ss if x['enters_decision']}=={1,2,4,5,6,'7a','7b'}
+              assert all(x['status']=='BLOCKED' for x in ss if x['condition'] in ('7a','7b'))
+              assert all(x['metric'] and x['metric']['draws']==400 for x in ss if x['condition']==3)
+          conditional=a.decide([x for x in rows if x['condition'] not in ('7a','7b')],'on-strong','on-contrast',True)
+          summary={'scorer_commit':proof['new_scorer_commit'],'scorer_sha256':proof['new_scorer_sha256'],
+                   'original_capture_scorer_sha256':proof['old_scorer_sha256'],
+                   'actual_generated_pooled_profiles':32000,'profiles_per_bootstrap_draw':32000,'bootstrap_draws':400,
+                   'full_scorer_wall_seconds':elapsed,'no_budget_override':True,
+                   'official_development_decision':r['decision'],'conditional_excluding_unmeasured_traditional':conditional,
+                   'decision_table':rows,'validation_opened':False,'release_allowed':False}
+          (root/'runtime-and-gates.json').write_text(json.dumps(summary,indent=2,sort_keys=True)+'\n')
+          print(json.dumps(summary,indent=2,sort_keys=True),flush=True)
+          PY
+          cat artifacts/report/decision.md >> "$GITHUB_STEP_SUMMARY"
+          cat artifacts/report/runtime-and-gates.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: fb068103-actual-retrofit-development-decision
+          path: artifacts/report
+          if-no-files-found: error
+          retention-days: 90
