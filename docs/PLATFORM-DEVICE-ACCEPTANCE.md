@@ -15,11 +15,22 @@ Candidate `5fb9540` passed the [backend schema gate](https://github.com/killjoy0
 
 The [paired comparison](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46671108916) passed all nine route gates with cleanup. It compared the actual live pre-feature backend and integrated candidate using the same capped disposable production copy, fixed warmup and two 25-player waves per arm, disjoint matched QA identities, real isolated SQL and identical scoring/date/corpus. The limits were baseline plus the larger of 50 ms or 15% for p50 and 100 ms or 20% for p95, with matched route counts and zero HTTP or correctness errors. Carry this evidence forward for documentation and policy-only changes with a verified unchanged runtime. Independent distributed capacity remains #1924.
 
-Production read-back identified an attribution binding missing from the original rollout. The existing direct-origin callers do not use the isolated preview ingress gate. The production gateway and the two reporting origins now use a separate, server-only credential for the platform claim. The repair keeps direct callers working and collects no inferred historical platform. The paired follow-up tests the live pre-repair revision against the exact correction using production-shaped proof and the same thresholds.
+Production read-back found that the initial rollout recorded new starts and completions with unknown platform. The production gateway and the two reporting origins now verify platform with a separate, server-only credential. Direct callers retain their existing access, and historical platform remains unknown. [#1936](https://github.com/killjoy00/mtg-ev-analyzer/pull/1936) passed the [backend gate](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46699865391) and [all nine paired checks](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46699865367) with the original thresholds, production-shaped proof and verified cleanup. The [protected promotion](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46705027148) passed.
 
-## Physical test steps after distribution is verified
+The subsequent live revision `8161349` passed read-only reconciliation of starts, accepted completions and transitions. Production QA verified browser-shaped desktop and mobile requests, older native transport, web-to-iOS finish and Android-to-web finish. The expected platforms and scores were persisted, and the QA runs met the reporting exclusion rules. Placement reporting was empty with delivery off. Read-only verification also found known-platform resume observations in production. The physical cross-platform resume case remains part of device acceptance.
 
-Use a designated QA account, signed in to the same existing linked identity on web, iOS and Android. Use distinct eligible formats/dates or practice runs to avoid a completed Daily blocking the next case.
+All four [exact-main RC stages](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46720824783) passed on `8161349`. [#1935](https://github.com/killjoy00/mtg-ev-analyzer/pull/1935) then requested the protected internal builds.
+
+## Internal device builds
+
+| Platform | Exact build and access |
+| --- | --- |
+| iOS | Pack One 1.7 (101430). Open Pack One in [TestFlight](https://apps.apple.com/app/testflight/id899247664) with the existing internal tester account. Apple processing and group availability passed in the [protected upload](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46747719362). |
+| Android | Pack One 1.0 (101357). Use the [Google Play testing link](https://play.google.com/apps/testing/pro.packone.app) with the existing internal tester account. The [exact-artifact release](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46752792244) confirmed the completed Internal Testing release after commit. |
+
+## Physical acceptance
+
+Use the same dedicated QA account on web, iOS and Android. Give its Pack One display name a `QA ` prefix before playing so the runs stay out of the business reports. Use distinct eligible formats/dates or practice runs to avoid a completed Daily blocking the next case.
 
 | Case | Steps | Verify internally |
 | --- | --- | --- |
