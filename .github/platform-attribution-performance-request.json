@@ -1,6 +1,6 @@
 {
   "operation": "compare-production-runtime",
-  "pr_number": 1898,
-  "source_parent": "d64cba4c5f90bd8d8b82827df6b7bf8b859d3c1d",
-  "reason": "Repeat unchanged paired performance gate on final integrated candidate. Prior placement-only candidate passed all nine comparisons (Daily-start p95 363.00 vs 364.06 ms). Correct the isolated sponsorship JSON array transport and admin asset version assertion, preserve current main including latest-set status metadata. No deploy, sponsor activation, or threshold changes."
+  "pr_number": 1936,
+  "reason": "Run the owner-approved feature regression gate for the production attribution proof correction (#1897). Use the exact live pre-repair revision and the production proof-shaped test path, fixed isolated waves, unchanged route limits, and independent cleanup.",
+  "source_parent": "11a7975bfb0580d7cf1fa30f7dc8a67acc8830ce"
 }
