@@ -19,16 +19,21 @@ export function prepareResultsPolicies(root='.',date='{{RELEASE_DATE}}'){
  const published=native.match(/^export const resultsPolicyReleaseDate = ("[^"\n]+");$/m);
  if(published){
   const previous=JSON.parse(published[1]);
-  const restamp=source=>{
+  const privacyPublished=native.match(/^export const privacyPolicyReleaseDate = ("[^"\n]+");$/m);
+  const privacyPrevious=privacyPublished?JSON.parse(privacyPublished[1]):previous;
+  const restamp=(source,expected)=>{
    const markers=source.match(/<p>Last updated: [^<]+<\/p>/g)||[];
-   if(markers.length!==1||markers[0]!=='<p>Last updated: '+previous+'</p>')throw Error('Policy dates differ; review required.');
+   if(markers.length!==1||markers[0]!=='<p>Last updated: '+expected+'</p>')throw Error('Policy dates differ; review required.');
    return source.replace(markers[0],'<p>Last updated: '+date+'</p>');
   };
-  const files={'privacy/index.html':restamp(privacy),'terms/index.html':restamp(terms),
-   'mobile/src/nativeEditorial.ts':once(native,/^export const resultsPolicyReleaseDate = "[^"\n]+";$/gm,'export const resultsPolicyReleaseDate = '+JSON.stringify(date)+';')};
+  let stamped=once(native,/^export const resultsPolicyReleaseDate = "[^"\n]+";$/gm,'export const resultsPolicyReleaseDate = '+JSON.stringify(date)+';');
+  if(privacyPublished)stamped=once(stamped,/^export const privacyPolicyReleaseDate = "[^"\n]+";$/gm,'export const privacyPolicyReleaseDate = '+JSON.stringify(date)+';');
+  const files={'privacy/index.html':restamp(privacy,privacyPrevious),'terms/index.html':restamp(terms,previous),
+   'mobile/src/nativeEditorial.ts':stamped};
   for(const name of ['privacy','terms']){
    const file='mobile/app/'+name+'.tsx',screen=fs.readFileSync(path.join(root,file),'utf8');
-   if(!screen.includes('Last updated: {resultsPolicyReleaseDate}'))throw Error('Native policy date is missing.');
+   const marker=name==='privacy'&&privacyPublished?'privacyPolicyReleaseDate':'resultsPolicyReleaseDate';
+   if(!screen.includes('Last updated: {'+marker+'}'))throw Error('Native policy date is missing.');
    files[file]=screen;
   }
   return files;
