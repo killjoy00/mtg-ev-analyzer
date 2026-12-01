@@ -1,0 +1,134 @@
+{
+  "schema": "selected-recipe-metrics-review-recovery-v1",
+  "capture_run": 46653010722,
+  "source_reference_run": 46558848576,
+  "original_reviewed_commit": "667580530d1853bcc3dcf0b11ab546424b15e014",
+  "strict_reproduction": {
+    "hbg": {
+      "id": 15462697754,
+      "sha256": "5698a9860e046c3f28455899f0cb9bb268880bcb544351ff4f144207a1140045"
+    },
+    "fdn": {
+      "id": 15464149931,
+      "sha256": "edf385fa525716699acf50e55d1fdc36a96dce099f2ded55b80f658a43688e54"
+    },
+    "eoe": {
+      "id": 15463905254,
+      "sha256": "6d3032c1a7f8a57349bd6dd7a4829cc16dde14251a78d8a192c71b024597ca53"
+    },
+    "hob": {
+      "id": 15465076574,
+      "sha256": "794b472405e5bf6c12ed8f42052192c9f515bc91cc0fd996077aec70ab2ce917"
+    },
+    "fra": {
+      "id": 15461022638,
+      "sha256": "9f27dd8930ed865817e20363e1f85fc192b8e9ad542b228d80c2a54453becd55"
+    },
+    "dmu": {
+      "id": 15457044765,
+      "sha256": "b1b3507e4f2d016fad8003245a02eb29ecfae03f3c622e6025d884e72c6a15a3"
+    },
+    "snc": {
+      "id": 15463626481,
+      "sha256": "f6864f2e85299676bc231e246c7b38a9ea8ab08f7298c93624b1be1be3061116"
+    },
+    "blb": {
+      "id": 15452792120,
+      "sha256": "9929aea04069db004a30d06547680af6a175e721a6d09c0641c7022874596f08"
+    },
+    "otj": {
+      "id": 15458301189,
+      "sha256": "5aabea3ea2df9bb054d94efce115980e143a9e9fcc40c6ce9634369a6a7eb2cf"
+    },
+    "powered-cube": {
+      "id": 15446424358,
+      "sha256": "15eb72921e20aaa04281f7438e4311b60d486ad804bdfbada77b4221b04214b9"
+    },
+    "bro": {
+      "id": 15458915435,
+      "sha256": "dfed764fb7bb8f3aff26dcad69b8a4df8b10c76bc3eb8e650de43621ed98d9be"
+    },
+    "mh3": {
+      "id": 15452594232,
+      "sha256": "c4a37fcb7eadf83d43aa0bc8970e2167f0f370075916d4a75614f618db2efb3c"
+    },
+    "fin": {
+      "id": 15454824758,
+      "sha256": "880575a713b57bd1d42d09053673378ad343e2793793b90195102f543069840b"
+    },
+    "one": {
+      "id": 15458900371,
+      "sha256": "66f2d0c6aba64fe063ffcc074afde66c737d78ea5b91b080373fcae93e8d0b1c"
+    },
+    "lci": {
+      "id": 15456133424,
+      "sha256": "a9d9ad1bfb8f09ab0ee9bb0b7b7171d5d9283e01631664b5f582f775afbfd4f5"
+    }
+  },
+  "completed_captures": {
+    "woe": {
+      "id": 15495600451,
+      "sha256": "3afea85407162fbe459d00dcadc75b2a7a8a08f703bf5dbd97fcd1e9492aac4a"
+    },
+    "tla": {
+      "id": 15493847642,
+      "sha256": "13bf4f705f6051b04081be451d860d5d803bbc7ef1821baa275523d7d61e9ff4"
+    },
+    "mkm": {
+      "id": 15493620097,
+      "sha256": "4c5d2cb4cef17ae79ad53dea68a0bb3484318d5cf31ab1541ef195b0a487cea9"
+    },
+    "ltr": {
+      "id": 15493455441,
+      "sha256": "c9d28b777c8f5ad3281ff80d443a6a3f31c4995b8440fcef3414f13ad2e9ba91"
+    },
+    "mom": {
+      "id": 15492583798,
+      "sha256": "bfd4b3115bba076a8d8527dba585a06e99765720bb81691ae6f0f072bcb03a3b"
+    },
+    "ecl": {
+      "id": 15492447495,
+      "sha256": "5278190e8c2abf25cccc4419a20ffec4d3fa04bc78db06982b3e8aa5a09af7bc"
+    },
+    "tdm": {
+      "id": 15492094953,
+      "sha256": "4bfc939ae0e7815934918d638f5576676e4acb18756c26225efeb61729e88356"
+    },
+    "sir": {
+      "id": 15492019553,
+      "sha256": "8fa327b61ae9a2920038cd3e9bab4a13dffa61688149d4bf06659358a089a560"
+    },
+    "msh": {
+      "id": 15491892722,
+      "sha256": "556e54696f9b8f01bffc5618880c88b1d3466aeb58d8de52c835942f058daf31"
+    },
+    "neo": {
+      "id": 15491674382,
+      "sha256": "febd2695e0c5cb2462db1de9487366155d2aac302c1532af848e1c186620d97b"
+    },
+    "pio": {
+      "id": 15491668690,
+      "sha256": "143d65dffbae713f8db6f3570df6e8585dd784e3b3ad32b5b57f7d9b3159c611"
+    },
+    "tmt": {
+      "id": 15491549883,
+      "sha256": "1bf3feafbf702fb10e0c8c3002982ff33dbf10427d64d2a0d5a5d1648207096a"
+    },
+    "dsk": {
+      "id": 15491217940,
+      "sha256": "fe7598b6dac270e7ec86d9739795b663f8c6aad8fc241ef0bd9770e78c5d5519"
+    },
+    "sos": {
+      "id": 15490914303,
+      "sha256": "e8b70a78c85af4f11c02cc15c9f517dd30ca8355563f5aa7e3eab3c457ee452d"
+    },
+    "dft": {
+      "id": 15490463186,
+      "sha256": "0f31ea9893ecf9b1995df206dc9ce610b5b7067ba179ac9e38d7787eec0e27f7"
+    },
+    "ktk": {
+      "id": 15490347937,
+      "sha256": "cfe20a802b7ded8d7fb2d0d81f5137762f3147b865d48e0ad79015fef3223aa1"
+    }
+  }
+}
