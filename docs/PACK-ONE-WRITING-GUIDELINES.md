@@ -23,6 +23,10 @@ Applies to player-facing web and app copy, Learn, editorial articles, emails, no
 - Never imply a failed request is still running, a run has been saved without verified evidence, or a feature includes unavailable sets. Check initial, loading, error, retry and recovery states as well as successful renders.
 - Review nearby and equivalent strings whenever fixing a wording problem, including conditional/empty/error states, accessibility labels and related tests. Review all new player-facing strings in every PR; prefer deletion over needless paraphrasing.
 
+## Dates and times
+
+Follow the [human-readable dates and times rule](DESIGN-SYSTEM.md#human-readable-dates-and-times) on all human-facing screens, including Admin. Use ordinary dates and clock times with a clear time zone when relevant. Never show raw ISO timestamps or ask users to type them.
+
 ## Scoring and the model
 
 - Do not use "based on the model" as a stand-alone explanation. Explain what it estimates: how likely drafters are to pick a card in that pack and draft context. The model learns from real drafting behavior.

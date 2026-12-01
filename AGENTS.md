@@ -29,6 +29,10 @@ Use a squash merge, pinned to the head commit you verified. Never merge with a r
 
 All new or changed player-facing copy (web, native, help, articles, notifications and marketing) must follow [Pack One writing guidelines](docs/PACK-ONE-WRITING-GUIDELINES.md). Review all new player-facing strings in context, preserve meaning, and update matching web/native copy and relevant tests together. When fixing wording, audit nearby and equivalent strings for the same issue; do not let implementation terminology, repeated rhetorical headings, or generic marketing filler leak into the UI.
 
+# Pack One interface formatting
+
+All human-facing UI, including Admin, must follow the [design system](docs/DESIGN-SYSTEM.md#human-readable-dates-and-times). Never expose raw ISO timestamps in display or input fields. Use readable dates and local clock times with a clear time zone and accessible date/time controls; preserve the storage/API contract. Review affected screens and tests before merging.
+
 # Portfolio mobile release registry
 
 Use [mobilereleases](https://github.com/killjoy00/mobilereleases) for shared status and the standard release request instructions. App ID: `pack-one`. The app's existing release runbook, immutable artifact checks and release authorization remain authoritative; do not start production releases without explicit owner approval. This repository's portfolio store-status workflow uses existing credentials for read-only provider status and publishes only validated, sanitized release metadata. No secrets or personal data may leave the repository's credential boundary.

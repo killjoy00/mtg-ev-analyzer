@@ -79,6 +79,28 @@ surface, and border tokens. Gameplay retains its wider card layout.
 Verification includes responsive layouts at 320, 390, 768, and 1440 pixels and
 direct visual inspection of the published homepage and gameplay.
 
+## Human-readable dates and times
+
+This rule applies to every human-facing surface, including web, iOS, Android,
+Admin, tables, forms, reports and notifications. Never display a raw ISO 8601
+timestamp such as `2026-12-01T08:00:00.000Z` or require someone to enter one.
+UTC/ISO timestamps are storage and API formats, not UI copy.
+
+- Display dates in a readable format such as "Dec 1, 2026". When a time matters,
+  use a readable clock time and an unambiguous time zone, such as
+  "Dec 1, 2026, 2:00 AM CST" for the example above in Central Time.
+- Use the viewer's local time zone by default. If a product rule uses a fixed
+  time zone, preserve that rule and label it explicitly. Omit seconds and
+  milliseconds unless the task genuinely requires that precision.
+- Use native date/time pickers or equivalent accessible controls for editing.
+  Clearly label the time zone, preserve the stored instant when unchanged,
+  and handle daylight-saving transitions without silently shifting a booking
+  or deadline. Convert to the required storage format at the API boundary.
+- Raw timestamps may remain in machine-readable payloads, technical logs and
+  developer documentation; they must not leak into human-readable views.
+- Review every new or changed date/time field in context, including Admin,
+  empty/error states and responsive layouts.
+
 ## Approved My Pack One extension (not yet shipped)
 
 My Pack One will retain the current Pack One scorecard styling and expose **Stats | Insights | Account settings** as **three local tabs**, in that order. The independent Insights panel will show evidence-based pick-depth, time, format and difficulty analysis; existing Stats and Account settings remain intact. On native, this is inside My Pack One and **not a new primary bottom-navigation destination**. Charts need accessible count/uncertainty labels and the existing blue/white typography and tokens. See the [approved Insights specification](MY-PACK-ONE-INSIGHTS.md) and [implementation prompt](MY-PACK-ONE-INSIGHTS-IMPLEMENTATION-PROMPT.md). This design direction is **backlog scope, not a live feature**.
