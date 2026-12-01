@@ -518,7 +518,7 @@ test('deletion confirmation discloses continued billing and native management ac
     assert.match(source,/https:\/\/play\.google\.com\/store\/account\/subscriptions/);
     assert.match(source,/admin@packone\.pro/);
   }
-  assert.match(web,/Google Play, Apple or Patreon/i);
+  assert.match(web,/Google Play<\/a>, Apple, or Patreon/i);
   assert.match(native,/Platform\.OS === 'ios' \? 'Apple or Patreon' : Platform\.OS === 'android' \? 'Google Play or Patreon'/);
   assert.match(native,/does not cancel \$\{billingProvider\} billing or subscriptions purchased elsewhere/);
   assert.match(native,/original subscription provider or contact support/);
