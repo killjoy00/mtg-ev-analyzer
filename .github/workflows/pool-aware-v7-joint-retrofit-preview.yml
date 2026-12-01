@@ -2,6 +2,8 @@ name: Pool-aware v7 joint - actual retrofit conditions 3 and 4 preview
 # Development only. Prepared but not launched until a complete successful
 # producer runs are identified and the owner-approved reproduction parity check is met.
 # Current selected recipe/Map B; on-strong primary, remaining arms report-only.
+# Recovery reuses successfully authenticated captures from 46745237729,
+# reprocessing only failed or missing formats with same-runner outcome anchors.
 on:
   push:
     branches: [research/v7-selected-recipe-metrics-review]
@@ -18,11 +20,14 @@ env:
   OMP_NUM_THREADS: '1'
   CURRENT_CONFIG_BLOB: '9ec986264d3e2cd17fc5171e06a70f339779a39b'
   EXPORT_RUN_IDS: '46705214498 46727998979'
+  PREVIOUS_CAPTURE_RUN: '46745237729'
 jobs:
   gate:
     if: github.repository == 'killjoy00/mtg-ev-analyzer' && github.ref == 'refs/heads/research/v7-selected-recipe-metrics-review' && contains(github.event.head_commit.message, '[retrofit-preview]')
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      remaining_formats: ${{ steps.recovery.outputs.remaining_formats }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -81,10 +86,43 @@ jobs:
           pathlib.Path('artifacts/export-manifest/manifest.json').write_text(json.dumps(out,indent=2,sort_keys=True)+'\n')
           print(json.dumps({'sources':sources,'formats':len(m),'reproduction':out['reproduction']}))
           PY
+      - name: Pin successful prior captures and select only missing formats
+        id: recovery
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, os, subprocess, pathlib
+          repo=os.environ['GITHUB_REPOSITORY']; run=os.environ['PREVIOUS_CAPTURE_RUN']
+          def get(path):
+              return json.loads(subprocess.check_output(['gh','api',f'repos/{repo}/actions/runs/{run}{path}']))
+          prior=get('')
+          assert prior['status']=='completed', 'concurrency must wait for original run to finish'
+          assert prior['head_sha']=='ac5995a1fabc20a178b9388d052985ff76f4cabf'
+          assert prior['head_branch']=='research/v7-selected-recipe-metrics-review'
+          expected=set(json.load(open('research/V7-JOINT-RETROFIT-PREVIEW-INPUTS.json'))['formats'])
+          prefix='Retrofit preview capture - '
+          jobs={j['name'][len(prefix):]:j for j in get('/jobs?per_page=100')['jobs'] if j['name'].startswith(prefix)}
+          assert set(jobs)==expected
+          m={}
+          for x in get('/artifacts?per_page=100')['artifacts']:
+              if not x['name'].startswith('retrofit-preview-'): continue
+              sid=x['name'][len('retrofit-preview-'):]
+              if sid not in expected or jobs[sid]['conclusion']!='success' or x['expired']: continue
+              assert x['digest'].startswith('sha256:') and sid not in m
+              m[sid]={'id':x['id'],'sha256':x['digest'].split(':',1)[1]}
+          remaining=sorted(expected-set(m))
+          assert remaining, 'original run already provided all captures'
+          pathlib.Path('artifacts/export-manifest/reuse.json').write_text(json.dumps({'previous_run':int(run),'formats':m},indent=2,sort_keys=True)+'\n')
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              f.write('remaining_formats='+json.dumps(remaining,separators=(',',':'))+'\n')
+          print(json.dumps({'reused':sorted(m),'recapture':remaining},sort_keys=True))
+          PY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: retrofit-preview-export-manifest
-          path: artifacts/export-manifest/manifest.json
+          path: artifacts/export-manifest
           if-no-files-found: error
           retention-days: 90
   capture:
@@ -96,7 +134,7 @@ jobs:
       fail-fast: false
       max-parallel: 8
       matrix:
-        set: [blb, bro, dft, dmu, dsk, ecl, eoe, fdn, fin, fra, hbg, hob, ktk, lci, ltr, mh3, mkm, mom, msh, neo, one, otj, pio, powered-cube, sir, snc, sos, tdm, tla, tmt, woe]
+        set: ${{ fromJSON(needs.gate.outputs.remaining_formats) }}
     env:
       AWS_DEFAULT_REGION: auto
       RESEARCH_SET: ${{ matrix.set }}
@@ -139,6 +177,10 @@ jobs:
           aid=$(jq -r --arg s "$RESEARCH_SET" '.formats[$s].id' "$manifest")
           digest=$(jq -r --arg s "$RESEARCH_SET" '.formats[$s].sha256' "$manifest")
           fetch_zip "$aid" "$digest" artifacts/retrofit
+          manifest=research/V7-JOINT-SELECTED-RECIPE-REVIEW-INPUTS.json
+          aid=$(jq -r --arg s "$RESEARCH_SET" '.formats[$s].id' "$manifest")
+          digest=$(jq -r --arg s "$RESEARCH_SET" '.formats[$s].sha256' "$manifest")
+          fetch_zip "$aid" "$digest" artifacts/j_export
       - name: Recover measured expansion fit and rules
         if: "!contains(fromJSON('[\"woe\",\"bro\",\"dmu\",\"hbg\",\"mom\",\"neo\",\"one\",\"sir\",\"snc\"]'), matrix.set)"
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
@@ -168,7 +210,7 @@ jobs:
         run: |
           python -u scripts/pool_aware_v7_joint_retrofit_preview.py --stage capture \
             --config artifacts/config/config.json --set "$RESEARCH_SET" \
-            --j-capture artifacts/j_capture/acceptance-input.json --retrofit artifacts/retrofit \
+            --j-capture artifacts/j_capture/acceptance-input.json --j-export artifacts/j_export --retrofit artifacts/retrofit \
             --original artifacts/original --prior artifacts/reviewed/prior \
             --output artifacts/preview/retrofit-preview.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -198,6 +240,30 @@ jobs:
         with:
           pattern: retrofit-preview-*
           path: artifacts/inputs
+      - name: Reuse successful original captures with exact ZIP authentication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, os, pathlib, subprocess, hashlib, zipfile, io
+          root=pathlib.Path('artifacts/inputs')
+          m=json.loads((root/'retrofit-preview-export-manifest/reuse.json').read_text())
+          expected=set(json.load(open('research/V7-JOINT-RETROFIT-PREVIEW-INPUTS.json'))['formats'])
+          actual={json.loads(p.read_text())['set'] for p in root.rglob('retrofit-preview.json')}
+          assert actual.isdisjoint(m['formats']) and actual|set(m['formats'])==expected
+          for sid,e in sorted(m['formats'].items()):
+              raw=subprocess.check_output(['gh','api',f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/artifacts/{e['id']}/zip"])
+              assert hashlib.sha256(raw).hexdigest()==e['sha256'],sid
+              with zipfile.ZipFile(io.BytesIO(raw)) as z:
+                  assert z.namelist()==['retrofit-preview.json'],sid
+                  data=z.read('retrofit-preview.json')
+              assert json.loads(data)['set']==sid
+              out=root/f'reused-{sid}'/'retrofit-preview.json'
+              out.parent.mkdir(parents=True,exist_ok=False)
+              out.write_bytes(data)
+          print(json.dumps({'reused':len(m['formats']),'recomputed':len(actual),'formats':len(expected)}))
+          PY
       - name: Compute pooled paired intervals (no archives or storage credentials)
         env:
           GH_TOKEN: ${{ github.token }}
