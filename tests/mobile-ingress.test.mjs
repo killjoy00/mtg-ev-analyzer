@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {gateway} from '../edge/gateway.mjs';
+import {requestAttribution} from '../worker/platform-attribution.mjs';
 
 const token='p1_123e4567-e89b-12d3-a456-426614174000.'+'A'.repeat(43);
 const account='B'.repeat(43);
@@ -468,5 +469,30 @@ test('membership-event ingress uses native event identity precedence and bounds 
       return Response.json({ok:true});
     });
     assert.equal(r.status,200);
+  }
+});
+
+test('production gateway proves platform without closing existing direct origin access',async()=>{
+  const proof='a'.repeat(64), productionEnv={...env(),PACK1_ATTRIBUTION_SECRET:proof};
+  const cases=[
+    {path:'/draft/v1/runs',credential:{origin:'https://packone.pro',cookie:'__Host-pack1_player='+token},platform:'web',nativeTransport:false},
+    {path:'/draft/v1/runs',credential:{'x-pack1-mobile-session':token},platform:'unknown',nativeTransport:true},
+    {path:'/draft/v1/runs',credential:{'x-pack1-mobile-session':token,'x-pack1-client-platform':'android'},platform:'android',nativeTransport:true},
+    {path:'/growth/v1/events',credential:{'x-pack1-mobile-session':token,'x-pack1-client-platform':'ios'},platform:'ios',nativeTransport:true},
+  ];
+  for(const {path,credential,platform,nativeTransport} of cases){
+    const incoming=new Request('https://api.packone.pro'+path,{method:'POST',headers:headers({
+      'content-type':'application/json','x-pack1-attribution-proof':'b'.repeat(64),
+      'x-pack1-attribution-platform':'android',...credential,
+    }),body:'{}'});
+    const response=await gateway(incoming,productionEnv,async(url,options)=>{
+      const upstream=new Request(url,options);
+      assert.equal(upstream.headers.get('x-pack1-attribution-proof'),proof);
+      assert.equal(upstream.headers.get('x-pack1-ingress-secret'),null);
+      assert.deepEqual(requestAttribution(upstream,productionEnv),{platform,nativeTransport});
+      return Response.json({ok:true});
+    });
+    assert.equal(response.status,200);
+    assert.equal(response.headers.get('x-pack1-attribution-proof'),null);
   }
 });

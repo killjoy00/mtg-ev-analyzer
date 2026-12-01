@@ -572,10 +572,6 @@ export async function gateway(request,env,fetcher=fetch) {
       headers.set('x-pack1-network-proof',proof);
     }
     if(env.ORIGIN_SECRET)headers.set('x-pack1-ingress-secret',env.ORIGIN_SECRET);
-    if(env.ORIGIN_SECRET&&sponsorRoute){
-      const declared=request.headers.get('x-pack1-client-platform');
-      headers.set('x-pack1-sponsor-platform',playerToken?'web':mobileSession&&!origin?(['ios','android'].includes(declared)?declared:'native_unknown'):'unknown');
-    }
     if(origin)headers.set('origin',origin);
     if(cookies)headers.set('cookie',cookies);
     if(googlePlayNotification)headers.set('authorization',playAuthorization);
@@ -586,9 +582,14 @@ export async function gateway(request,env,fetcher=fetch) {
     // Rebuild this internal header from the actual selected credential transport.
     // A caller-supplied internal header is never forwarded. A browser origin or
     // selected browser cookie cannot assert native OS attribution.
-    if(env.ORIGIN_SECRET&&!weeklyPublisher&&!googlePlayNotification&&(match[1]==='draft'||(match[1]==='growth'&&match[2]==='/v1/events'&&method==='POST')))headers.set('x-pack1-attribution-platform',classifyPlatformTransport({
-      playerToken,mobileSession,origin,declaredPlatform:request.headers.get('x-pack1-client-platform'),
-    }));
+    const attributionSecret=env.PACK1_ATTRIBUTION_SECRET;
+    const attributionRoute=match[1]==='draft'||(match[1]==='growth'&&match[2]==='/v1/events'&&method==='POST');
+    if(attributionRoute&&(env.ORIGIN_SECRET||secret(attributionSecret))){
+      const platform=classifyPlatformTransport({playerToken,mobileSession,origin,declaredPlatform:request.headers.get('x-pack1-client-platform')});
+      headers.set('x-pack1-attribution-platform',platform);
+      if(platform!=='unknown'&&secret(attributionSecret))headers.set('x-pack1-attribution-proof',attributionSecret);
+      if(sponsorRoute)headers.set('x-pack1-sponsor-platform',platform);
+    }
     if(mobileAccount)headers.set('x-pack1-mobile-account',mobileAccount);
     if(idempotencyKey)headers.set('x-idempotency-key',idempotencyKey);
     if(request.headers.has('x-pack1-csrf'))headers.set('x-pack1-csrf',request.headers.get('x-pack1-csrf'));

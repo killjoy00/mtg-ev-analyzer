@@ -71,6 +71,8 @@ async function arm(mode,source,sha,out) {
   assert.ok(fixture.users.length>=175&&fixture.sets.length>=1,'fixture_population');
   assert.equal(mode==='candidate',sha===process.env.GITHUB_SHA,'exact_runtime_revision');
   const day=gameDateKey(),begin=Date.now(),secret=randomBytes(32).toString('hex');
+  const productionProof=process.env.PLATFORM_COMPARE_PRODUCTION_PROOF==='true';
+  const proofHeader=productionProof?'x-pack1-attribution-proof':'x-pack1-ingress-secret';
   const report={arm:mode,sha,fixture_sha:fixture.sha,branch,game_day:day,compute:{max_cu:2},waves:0,routes:{},passed:false,requests:0,sql_requests:0,response_bytes:0,failures:[]};
   const samples=Object.fromEntries(ROUTES.map(r=>[r,[]])),save=()=>fs.writeFileSync(out,JSON.stringify(report,null,2));
   const originalFetch=globalThis.fetch,log=console.log,errorLog=console.error;
@@ -89,7 +91,14 @@ async function arm(mode,source,sha,out) {
   try {
     // Remove control-plane credentials before importing either application.
     delete process.env.NEON_API_KEY;
-    process.env.PACK1_REQUIRE_INGRESS='1';process.env.PACK1_INGRESS_SECRET=secret;
+    if(productionProof){
+      delete process.env.PACK1_REQUIRE_INGRESS;
+      delete process.env.PACK1_INGRESS_SECRET;
+      process.env.PACK1_ATTRIBUTION_SECRET=secret;
+    } else {
+      process.env.PACK1_REQUIRE_INGRESS='1';
+      process.env.PACK1_INGRESS_SECRET=secret;
+    }
     process.env.PACK1_RELEASE_COMMIT=sha;process.env.PACK1_CAPACITY_DIAGNOSTICS='1';
     globalThis.fetch=restrictedSqlFetch(connection,{fetcher:originalFetch,onRequest:()=>{
       checkBudget();assert.ok(++report.sql_requests<=POLICY.maximum_sql_requests,'sql_request_ceiling');
@@ -102,12 +111,12 @@ async function arm(mode,source,sha,out) {
     assert.equal(runtime.DRAFT_RUN_CORPUS_VERSION,current.DRAFT_RUN_CORPUS_VERSION,'corpus_revision_differs');
     assert.equal(runtime.DRAFT_RUN_SCORING_VERSION,current.DRAFT_RUN_SCORING_VERSION,'scoring_revision_differs');
     for(const app of [draft.default,growth.default]) {
-      const response=await app.fetch(new Request('https://packone.pro/health?quick=1',{headers:{'x-pack1-ingress-secret':secret}}));
+      const response=await app.fetch(new Request('https://packone.pro/health?quick=1',{headers:{[proofHeader]:secret}}));
       assert.equal(response.status,200,'runtime_health');assert.equal((await response.json()).release_commit,sha,'runtime_release_marker');
     }
     async function call(actor,app,label,route,body,record) {
       checkBudget();assert.ok(++report.requests<=POLICY.maximum_application_requests,'request_ceiling');
-      const headers={'content-type':'application/json','origin':'https://packone.pro','x-pack1-ingress-secret':secret,'x-pack1-attribution-platform':'web'};
+      const headers={'content-type':'application/json','origin':'https://packone.pro',[proofHeader]:secret,'x-pack1-attribution-platform':'web'};
       if(actor.token)headers.authorization='Bearer '+actor.token;
       if(actor.cookies)headers.cookie=actor.cookies;
       if(actor.csrf)headers['x-pack1-csrf']=actor.csrf;

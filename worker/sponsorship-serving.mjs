@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {accountIdentity} from './account-identity.mjs';
 import {membershipAdvertisingSnapshot} from './patreon.mjs';
 import {consumePlayerLimit} from './request-limits.mjs';
-import {guardIngress} from './ingress-auth.mjs';
+import {trustedAttribution} from './platform-attribution.mjs';
 import {INVENTORY,selectSponsorCreatives} from './sponsorship-policy.mjs';
 const BASE='/v1/sponsorships';
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
@@ -14,7 +14,7 @@ const parse=v=>typeof v==='string'?JSON.parse(v):v;
 const truth=v=>v===true||v==='t'||v==='true';
 const QA_SQL="NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false) AND NOT EXISTS(SELECT 1 FROM account_links l JOIN pack1_admins a ON a.auth_user_id=l.auth_user_id WHERE l.player_id=p.id)";
 export function sponsorshipPlatform(request,env=process.env){
-  if(env.PACK1_REQUIRE_INGRESS!=='1'||guardIngress(request,env))return 'unknown';
+  if(!trustedAttribution(request,env))return 'unknown';
   const value=request.headers.get('x-pack1-sponsor-platform');
   return PLATFORMS.includes(value)?value:'unknown';
 }

@@ -15,6 +15,8 @@ Candidate `5fb9540` passed the [backend schema gate](https://github.com/killjoy0
 
 The [paired comparison](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46671108916) passed all nine route gates with cleanup. It compared the actual live pre-feature backend and integrated candidate using the same capped disposable production copy, fixed warmup and two 25-player waves per arm, disjoint matched QA identities, real isolated SQL and identical scoring/date/corpus. The limits were baseline plus the larger of 50 ms or 15% for p50 and 100 ms or 20% for p95, with matched route counts and zero HTTP or correctness errors. Carry this evidence forward for documentation and policy-only changes with a verified unchanged runtime. Independent distributed capacity remains #1924.
 
+Production read-back identified an attribution binding missing from the original rollout. The existing direct-origin callers do not use the isolated preview ingress gate. The production gateway and the two reporting origins now use a separate, server-only credential for the platform claim. The repair keeps direct callers working and collects no inferred historical platform. The paired follow-up tests the live pre-repair revision against the exact correction using production-shaped proof and the same thresholds.
+
 ## Physical test steps after distribution is verified
 
 Use a designated QA account, signed in to the same existing linked identity on web, iOS and Android. Use distinct eligible formats/dates or practice runs to avoid a completed Daily blocking the next case.

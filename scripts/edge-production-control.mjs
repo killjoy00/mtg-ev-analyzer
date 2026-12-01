@@ -118,13 +118,18 @@ async function main(action) {
   run('wrangler',['deploy','--config',configPath]);
   const credentialProof=String(process.env.PACK1_RATE_LIMIT_SECRET||'');
   if(credentialProof.length<32)throw Error('Require the credential rate-limit secret for the production gateway.');
+  const attributionProof=process.env.PACK1_ATTRIBUTION_SECRET;
+  if(!/^[a-f0-9]{64}$/.test(attributionProof||''))throw Error('Require the attribution secret for the production gateway.');
   run('wrangler',['secret','bulk','--config',configPath],JSON.stringify({
     ...quotaUpdate,
     CREDENTIAL_PROOF_KEY:credentialProof,
+    PACK1_ATTRIBUTION_SECRET:attributionProof,
   }));
   await cf('/accounts/'+zone.account.id+'/workers/domains',{method:'PUT',body:{hostname:HOST,service:WORKER,zone_id:zone.id}});
   const verifiedSettings=await cf('/accounts/'+zone.account.id+'/workers/scripts/'+WORKER+'/settings');
-  if(!verifiedSettings.result.bindings?.some(b=>b.name==='QUOTA_KEY'&&b.type==='secret_text'))throw Error('Production gateway quota secret was not retained.');
+  for(const name of ['QUOTA_KEY','PACK1_ATTRIBUTION_SECRET']){
+    if(!verifiedSettings.result.bindings?.some(b=>b.name===name&&b.type==='secret_text'))throw Error('Production gateway secret was not retained: '+name);
+  }
   const after=await context();
   if(!after.domain||after.domain.service!==WORKER)throw Error('Production gateway domain verification failed.');
   console.log('Production gateway attached to api.packone.pro.');
@@ -132,6 +137,6 @@ async function main(action) {
 
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url)main(process.argv[2]).catch(error=>{
   const message=String(error.message||'');
-  console.error(/^(CLOUDFLARE|Cloudflare production|Cloudflare rejected|Invalid secure-auth|Expected the|Invalid Cloudflare|Cannot verify|Production API|Existing production|Unknown production|Require an exact|wrangler failed|Production gateway)/.test(message)?message:'Production gateway operation failed.');
+  console.error(/^(CLOUDFLARE|Cloudflare production|Cloudflare rejected|Invalid secure-auth|Expected the|Invalid Cloudflare|Cannot verify|Production API|Existing production|Unknown production|Require an exact|Require the attribution|wrangler failed|Production gateway)/.test(message)?message:'Production gateway operation failed.');
   process.exitCode=1;
 });
