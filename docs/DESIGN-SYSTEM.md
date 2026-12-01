@@ -211,6 +211,52 @@ preserve exact underlying values, types, units and calculation semantics.
   including zero, missing data, boundary values, currency precision and
   relevant clock changes.
 
-## Approved My Pack One extension (not yet shipped)
+## Web and native product parity
 
-My Pack One will retain the current Pack One scorecard styling and expose **Stats | Insights | Account settings** as **three local tabs**, in that order. The independent Insights panel will show evidence-based pick-depth, time, format and difficulty analysis; existing Stats and Account settings remain intact. On native, this is inside My Pack One and **not a new primary bottom-navigation destination**. Charts need accessible count/uncertainty labels and the existing blue/white typography and tokens. See the [approved Insights specification](MY-PACK-ONE-INSIGHTS.md) and [implementation prompt](MY-PACK-ONE-INSIGHTS-IMPLEMENTATION-PROMPT.md). This design direction is **backlog scope, not a live feature**.
+The current website is the default reference for shared feature hierarchy,
+destination names, copy, visible data, ordering and progressive disclosure.
+Before changing an equivalent native screen, inspect the actual current web
+implementation and its reachable states; do not infer parity from an older
+proposal, screenshot, route name or guessed control. Keep native interaction
+patterns (bottom tabs, safe areas, Back, OS appearance, native switches,
+purchase/consent sheets, accessibility). Record deliberate platform exceptions
+and their rationale in the [mobile parity inventory](mobile-parity-inventory.md).
+Never add a native setting or duplicate destination merely because it existed
+in an earlier native layout.
+
+## Compact history, charts and secondary statistics
+
+- Show a bounded, useful preview by default. Put older rows behind a clear,
+  explicit View all/Show more action and manual pagination where appropriate;
+  do not make a dashboard an automatically growing history feed.
+- In private My Pack One Stats, show the last ten scores as compact dated
+  vertical bars with readable values, five Recent games, five Best sets,
+  six achievements (unlocked first), and five Daily finishes. Preserve the
+  complete history, existing details/review/share paths, Current season and
+  Past rankings. Keep set coverage and shared challenges under More stats
+  with expandable detail. Public profiles and dedicated detail pages have
+  their own requirements; do not apply private-preview limits indiscriminately.
+- Preserve original values, actual live-catalog names and empty/loading
+  states; do not invent a score or overstate what a chart measures. Support
+  larger text, screen readers, narrow screens and readable action targets.
+  Compactness is not permission to clip content or shrink tap targets.
+
+## My Pack One
+
+My Pack One retains the Pack One scorecard styling and exposes local Stats,
+Insights and Settings navigation inside My Pack One, not new primary
+bottom-navigation destinations. The independent Insights panel presents
+evidence-based pick-depth, time, format and difficulty analysis; retain the
+existing caveats and accessible count/uncertainty labels. See the
+[Insights specification](MY-PACK-ONE-INSIGHTS.md).
+
+For the shared signed-in Settings overview, use Profile, Membership,
+Email & privacy preferences, and Account & security, in that order.
+Native also retains About Pack One. Put card size inside the native Profile
+detail (with guest access); follow the device theme without a separate theme
+selector. Keep profile visibility and publication exclusion independent in
+privacy preferences, and account deletion under Account & security. Display
+only the device platform's store billing descriptions and management actions;
+do not revoke access bought elsewhere or remove required authentication and
+verification. This supersedes the older proposed standalone destinations.
+See the [approved design and native follow-up](design-proposals/MY-PACK-ONE-ACCOUNT-REDESIGN-2026-11-23.md#november-30-2026-native-follow-up-to-the-current-website) and [PR #1921](https://github.com/killjoy00/mtg-ev-analyzer/pull/1921).

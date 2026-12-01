@@ -1,6 +1,6 @@
 # Current state
 
-Updated December 1, 2026 for the Daily homepage polish and protected backend promotion, the Elite website discoverability release, and the November 30 dormant sponsorship infrastructure and Admin formatting releases (dated sections below). The November 7 update covered the Android web-parity candidate 1.0/100963 on production-access Closed Testing. The November 3 update covered the v6 model on corpus v10, its Traditional components, the Full Pack and Top 3 retirement deployment the Traditional card-art repair and the November 3 card-art policy release (first section below). The October 23 update covered the Reality Fracture Traditional supplement, the trophy decklist import check and the serving-cache carry-forward fix. The October 12 update covered the exact trophy-record release and the iOS 1.1/100765 and Android 100772 candidates, after the My Pack One Insights release and the Daily peer-stats, trophy-evidence and account-recovery releases; the October 10 mobile and October 8 Admin/Owner sections below are historical snapshots. Implementation, backend deployment, gateway deployment, Pages deployment, database publication and provider activation remain separate. Older reviews are historical evidence.
+Updated December 1, 2026 for the Daily homepage polish and protected backend promotion, the My Pack One Settings and Stats TestFlight release, the Elite website discoverability release, and the November 30 dormant sponsorship infrastructure and Admin formatting releases (dated sections below). The November 7 update covered the Android web-parity candidate 1.0/100963 on production-access Closed Testing. The November 3 update covered the v6 model on corpus v10, its Traditional components, the Full Pack and Top 3 retirement deployment the Traditional card-art repair and the November 3 card-art policy release (first section below). The October 23 update covered the Reality Fracture Traditional supplement, the trophy decklist import check and the serving-cache carry-forward fix. The October 12 update covered the exact trophy-record release and the iOS 1.1/100765 and Android 100772 candidates, after the My Pack One Insights release and the Daily peer-stats, trophy-evidence and account-recovery releases; the October 10 mobile and October 8 Admin/Owner sections below are historical snapshots. Implementation, backend deployment, gateway deployment, Pages deployment, database publication and provider activation remain separate. Older reviews are historical evidence.
 
 ## December 1, 2026: Daily homepage polish
 
@@ -33,6 +33,32 @@ The coordinated web change and actual set launch remain governed by
 [#1728](https://github.com/killjoy00/mtg-ev-analyzer/issues/1728), not by this
 release. See [mobile parity](mobile-parity-inventory.md) and
 [sponsorship acceptance](SPONSORSHIP-DEVELOPMENT-ACCEPTANCE.md#december-1-homepage-layout-follow-up).
+
+## December 1, 2026: My Pack One mobile Settings and Stats TestFlight
+
+| Change | Verified or reported state | Evidence |
+| --- | --- | --- |
+| Website-aligned native Settings and private Stats | Merged for iOS and Android. All eight applicable PR CI workflows passed, including unsigned iOS archive and privacy audit, Android validation, lint/typecheck, core, e2e and reminder contracts. | [PR #1921](https://github.com/killjoy00/mtg-ev-analyzer/pull/1921), merge `f111093f`, [mobile PR validation](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46559442421), [iOS PR validation](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46559442430) |
+| Signed iOS 1.7 / 101422 | Owner-authorized TestFlight only. Signing, runtime/privacy audit and upload succeeded; Apple processing reached `VALID` / `APP_STORE_ELIGIBLE`. Final internal-group verification failed immediately after processing; do not describe the overall workflow as green. | [PR #1925](https://github.com/killjoy00/mtg-ev-analyzer/pull/1925), source `42c2d8005c1d9ade57e7516d76cf966493df3d7e`, [signed iOS run 46670212008](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46670212008) |
+| TestFlight availability | Owner confirmed build 101422 live in TestFlight on December 1, 2026; independent beta-group recheck remains unconfirmed. | Owner observation; [release tracker #575](https://github.com/killjoy00/mtg-ev-analyzer/issues/575) |
+| Android distribution / public App Store release | No new Android release or public App Store submission/publication performed by this work. | Separate guarded release decisions |
+
+Settings: Profile, Membership, Email & privacy preferences, Account & security,
+and native About Pack One; card size inside Profile with guest access;
+independent privacy/consent and nested deletion; current-platform billing
+messaging only, without changing account entitlement authority. Stats:
+compact ten-score chart, five-game preview with explicit history expansion,
+best sets, rankings, compact achievements and Daily finishes, collapsed
+secondary details. Public profile and full-detail routes retained.
+
+The [exact-main RC attempt](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46570741112)
+failed the freshness guard after an unrelated web-only main advance; it did
+not produce a successful RC manifest. [Post-merge mobile validation](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46570741063)
+and the protected signed job's full mobile validation passed. The release
+remains distinct from physical-device visual/accessibility acceptance;
+owner confirmation of visibility does not establish the entire acceptance
+checklist. See the [design follow-up](design-proposals/MY-PACK-ONE-ACCOUNT-REDESIGN-2026-11-23.md#december-1-2026-implementation-and-testflight-closeout)
+and [release runbook](mobile-release-runbook.md#testflight-upload-succeeded-but-distribution-verification-failed).
 
 ## November 30, 2026 (Central): Elite website discoverability
 
