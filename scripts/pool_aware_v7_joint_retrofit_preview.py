@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 from collections import defaultdict
 import json
+import math
 from pathlib import Path
 from unittest.mock import patch
 
@@ -93,6 +94,63 @@ def loss_reproduction(records, raw, old, arm):
             'pooled_raw_tolerance':POOLED_RAW_TOLERANCE}
 
 
+def exact_outcome_pair(left,right,label):
+    if left['status']=='complete' and right['status']=='complete':
+        ctx.outcome_comparison([(left,right)])
+        a.require(left['fisher_sums'][0]==right['fisher_sums'][0]
+                  and all(x is None or y is None or x[0]==y[0] for x,y in zip(
+                      left['bootstrap_fisher_sums'],right['bootstrap_fisher_sums'])),
+                  'nonexact same-run v6 outcome anchor/draw '+label)
+
+
+def same_runner_j(sid,c,j,records,outcomes,j_folder):
+    """Do not subtract Fisher sums from different machines. Recreate J's
+    outcomes from the exact authenticated selected-recipe probabilities,
+    requiring the already certified integer grades to reproduce exactly."""
+    arm=c['recipe']['name']
+    file=j_folder/f'holdout-probabilities-{arm}.npz'
+    a.require(sha256(file)==j['joint_sources']['probabilities']
+              and sha256(j_folder/'draft-losses.npz')==j['joint_sources']['draft_losses'],
+              'J probability or loss-bank digest mismatch')
+    with np.load(file,allow_pickle=False) as z:
+        a.require('phase' in z.files and np.all(z['phase']==1),'nondevelopment J export')
+    q=a.export_arrays(file,records,True,defaultdict(int))
+    scope=a.temp_scope(sid,j['evidence_class'])
+    q={k:m.temper(v,c['temperature_exponents']['J'][scope]) for k,v in q.items()}
+    exponent=1/a.tau(c,sid)
+    x=m.score_bank(sid,records,{'J':q},{'J':exponent},'score-bank-v1')
+    ji=j['bank_arms'].index('J')+5
+    a.require(x==[b[:5]+[b[ji]] for b in j['bank']],
+              'exact cached J/v6 grade bank reproduction failed')
+    base=exp.outcome_study(sid,records[0]+records[1],outcomes)
+    with m.reviewed_adapter(q,exponent):
+        study=exp.outcome_study(sid,records[0]+records[1],outcomes)
+    exact_outcome_pair(base,study,'J')
+    old=j['outcomes']['J']
+    a.require(study['status']==old['status'],'cached J outcome availability mismatch')
+    diagnostic={'method':'same-runner recomputation from authenticated probabilities',
+                'exact_cached_grade_bank':True,'exact_same_runner_native_control':True}
+    if study['status']=='complete':
+        # This is only a historical cross-machine reconciliation, not the
+        # anchor used for paired inference. Preserve the reviewed comparator
+        # tolerance for this audit; all current comparisons use exact anchors.
+        ctx.outcome_comparison([(old,study)])
+        a.require(len(study['bootstrap_fisher_sums'])==len(old['bootstrap_fisher_sums'])
+                  and all((x is None)==(y is None) for x,y in zip(
+                      study['bootstrap_fisher_sums'],old['bootstrap_fisher_sums'])),
+                  'cached J outcome draw availability mismatch')
+        gaps=[abs(x-y) for x,y in zip(study['fisher_sums'],old['fisher_sums'])]
+        gaps.extend(abs(x-y) for p,q in zip(study['bootstrap_fisher_sums'],
+                       old['bootstrap_fisher_sums']) if p is not None for x,y in zip(p,q))
+        a.require(all(math.isclose(x,y,rel_tol=1e-10,abs_tol=1e-10)
+                      for p,q in [(study['fisher_sums'],old['fisher_sums'])]+[
+                          (p,q) for p,q in zip(study['bootstrap_fisher_sums'],
+                                             old['bootstrap_fisher_sums']) if p is not None]
+                      for x,y in zip(p,q)), 'cached J Fisher-z contribution mismatch')
+        diagnostic['cached_j_max_abs_fisher_gap']=max(gaps,default=0.)
+    return study,base,diagnostic
+
+
 def capture(args):
     c=check_config(args.config)
     sid=args.set
@@ -134,7 +192,7 @@ def capture(args):
     ji=j['bank_arms'].index('J')+5
     for b,old in zip(bank,j['bank']):
         b.append(old[ji])
-    studies={'J':j['outcomes']['J']}
+    studies={}
     availability={arm: bool(arm=='refit' or report['arm_available'][arm]) for arm in ARMS}
     parity={}
     export_digests={}
@@ -142,6 +200,9 @@ def capture(args):
          patch.object(refit,'traditional',side_effect=AssertionError('Traditional read attempted')), \
          patch.object(stat,'selected_outcomes',side_effect=AssertionError('outcome read attempted')), \
          np.load(args.original/'draft-losses.npz',allow_pickle=False) as old:
+        studies['J'],native_outcome,outcome_pairing=same_runner_j(
+            sid,c,j,records,outcomes,args.j_export)
+        print(json.dumps({'set':sid,'outcome_pairing':outcome_pairing}),flush=True)
         for arm in ARMS:
             file=args.retrofit/f'retrofit-probabilities-{arm}.npz'
             with np.load(file,allow_pickle=False) as z:
@@ -161,13 +222,8 @@ def capture(args):
             del x
             with m.reviewed_adapter(raw,1.):
                 study=exp.outcome_study(sid,records[0]+records[1],outcomes)
-            if study['status']=='complete' and studies['J']['status']=='complete':
-                ctx.outcome_comparison([(study,studies['J'])])
-                v=studies['J']
-                a.require(study['fisher_sums'][0]==v['fisher_sums'][0]
-                          and all(x is None or y is None or x[0]==y[0] for x,y in zip(
-                              study['bootstrap_fisher_sums'],v['bootstrap_fisher_sums'])),
-                          'nonexact v6 outcome anchor/draw '+arm)
+            exact_outcome_pair(native_outcome,study,arm)
+            exact_outcome_pair(study,studies['J'],arm+' vs J')
             studies[arm]=study
             del raw
     out={'protocol':PROTOCOL,'phase':'development','validation_opened':False,
@@ -177,7 +233,8 @@ def capture(args):
          'original_loss_sha256':sha256(args.original/'draft-losses.npz'),
          'export_sha256':export_digests,'reproduction':parity,'read_audit':audit,
          'decisions':counts,'drafts':{k:len({r.source for r,_,_ in rs}) for k,rs in zip(a.COHORTS,records)},
-         'arm_available':availability,'bank_arms':['J',*ARMS],'bank':bank,'outcomes':studies}
+         'arm_available':availability,'bank_arms':['J',*ARMS],'bank':bank,'outcomes':studies,
+         'outcome_pairing':outcome_pairing}
     args.output.parent.mkdir(parents=True,exist_ok=True)
     exp.write(args.output,out)
     print(json.dumps({k:out[k] for k in ('set','phase','validation_opened','decisions','drafts','arm_available','reproduction')},sort_keys=True),flush=True)
@@ -200,6 +257,10 @@ def pool(args):
                           and np.isfinite(x['pooled_raw_gap']) and abs(x['pooled_raw_gap'])<=POOLED_RAW_TOLERANCE
                           for x in r['reproduction'].values()),
                   'incomplete capture provenance or reproduction parity failure')
+        # Both recovered captures and successful original captures must
+        # retain exact v6 anchors for every paired outcome comparison.
+        for arm in ARMS:
+            exact_outcome_pair(r['outcomes'][arm],r['outcomes']['J'],sid+' '+arm)
         rs[sid]=r
     a.require(set(rs)==a.SETS,'all 31 formats required')
     scope=args.scope
@@ -251,6 +312,7 @@ def pool(args):
             'development_strong_picks':DEV_STRONG[scope],'historical_validation_strong_picks':VALIDATION_STRONG[scope],
             'precision_note':'Projected widths use strong-pick ratio, comparable paired variance and coverage; fixed profile simulation can limit shrinkage.',
             'reproduction_tolerance':POOLED_RAW_TOLERANCE,
+            'outcome_pairing_by_format':{s:r.get('outcome_pairing',{'method':'original capture; exact cross-run anchor verified'}) for s,r in rs.items()},
             'reproduction_maxima':{arm:{'max_abs_pooled_raw_gap':max(abs(r['reproduction'][arm]['pooled_raw_gap']) for r in rs.values()),
                                         'max_per_draft_grid_gap':max(r['reproduction'][arm]['max_per_draft_grid_gap'] for r in rs.values()),
                                         'max_per_draft_hit_gap':max(r['reproduction'][arm]['max_per_draft_hit_gap'] for r in rs.values())} for arm in ARMS},
@@ -267,7 +329,7 @@ def main():
     p.add_argument('--output',type=Path,required=True)
     p.add_argument('--set')
     p.add_argument('--scope',choices=('strict','legacy'))
-    for name in ('j_capture','retrofit','original','prior','input'):
+    for name in ('j_capture','j_export','retrofit','original','prior','input'):
         p.add_argument('--'+name.replace('_','-'),type=Path)
     args=p.parse_args()
     (capture if args.stage=='capture' else pool)(args)
