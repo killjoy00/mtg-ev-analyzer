@@ -313,3 +313,16 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
     - **hl7.** hl7 and hl7-norm are report-only. If either beats its hl14 counterpart by more than 0.002 in Strict and Legacy, the edge (whether to test shorter half-lives) goes to the owner, as for the ridge grid. The 14-day arms are then used for the combined round unless the owner decides otherwise.
     - **Uniform** is a control and is never selected. If prior strength explains the gain, changing the prior scale is a separate study and an owner decision.
 - **2026-11-30, owner decision: no half-life shorter than 14 days.** Owner: "I don't want to test shorter." The hl7 and hl7-norm arms were removed from round 5b before any result; the first 5b run (46529603183) was cancelled within minutes and relaunched with J2-s1, hl14, hl14-norm and hl14-uniform. 14 days is the floor of the half-life grid; the round 5b reading and selection rules are otherwise unchanged.
+- **2026-11-30, round 5b result (run 46538870409, all 31 formats; development only).** The drift gain is recency, not prior strength.
+  - **Reproduction.** J2-s1 and hl14 reproduce round 5 to within 7.7e-7 raw log loss per format, with identical decision counts. This is run-to-run numerical noise; the unweighted code path is unchanged.
+  - **Pooled tempered strong log loss, arm minus J2-s1 (95% paired interval), Strict / Legacy / Cube:**
+    - hl14 (decay): -0.0162 / -0.0187 / -0.0020;
+    - hl14-norm (recency only): -0.0165 [-0.0169, -0.0160] / -0.0190 [-0.0197, -0.0180] / -0.0021 [-0.0028, -0.0011];
+    - hl14-uniform (prior pull only): +0.0004 [+0.0003, +0.0004] / +0.0003 [+0.0002, +0.0004] / +0.0001 [-0.0002, +0.0004].
+  - **Reading.**
+    - **Recency.** hl14-norm clears the bar, so recency is established. It improves every format, from -0.002 (Cube) to -0.043 (LTR).
+    - **Prior strength.** hl14-uniform does not clear the bar. Extra prior pull is slightly harmful in every format (+0.0001 to +0.0019), so uniform reproduces none of the hl14 gain.
+    - **Decay vs normalised.** The decay version's small extra prior pull costs about 0.0003.
+  - **Selection for the combined round:** J2-s1-hl14-norm, the lowest Strict-plus-Legacy loss of the passing arms.
+    - The pooled Legacy exponent is 1.05; Strict 1.10 and Cube 1.00 are unchanged.
+    - The 14-day floor is the owner's decision.
