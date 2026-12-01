@@ -1,5 +1,6 @@
 -- LEGACY internal-offer-to-activation funnel (not Patreon checkout). Read-only; safe to run against production.
--- elite_upgrade_handoff navigates to /patreon/ inside Pack One.
+-- elite_upgrade_handoff navigates to the membership page inside Pack One
+-- (historically /patreon/, now /elite/).
 -- Use membership_funnel.sql for explicit checkout and restore stages.
 -- Browser events are UX-stage markers only. The authoritative numerator is the
 -- server-written elite_activated transition emitted when Patreon premium grants

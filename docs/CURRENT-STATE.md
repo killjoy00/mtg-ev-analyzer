@@ -1,6 +1,6 @@
 # Current state
 
-Updated December 1, 2026 for the Daily homepage polish and protected backend promotion, the My Pack One Settings and Stats TestFlight release, and the November 30 dormant sponsorship infrastructure and Admin formatting releases (dated sections below). The November 7 update covered the Android web-parity candidate 1.0/100963 on production-access Closed Testing. The November 3 update covered the v6 model on corpus v10, its Traditional components, the Full Pack and Top 3 retirement deployment the Traditional card-art repair and the November 3 card-art policy release (first section below). The October 23 update covered the Reality Fracture Traditional supplement, the trophy decklist import check and the serving-cache carry-forward fix. The October 12 update covered the exact trophy-record release and the iOS 1.1/100765 and Android 100772 candidates, after the My Pack One Insights release and the Daily peer-stats, trophy-evidence and account-recovery releases; the October 10 mobile and October 8 Admin/Owner sections below are historical snapshots. Implementation, backend deployment, gateway deployment, Pages deployment, database publication and provider activation remain separate. Older reviews are historical evidence.
+Updated December 1, 2026 for the Daily homepage polish and protected backend promotion, the My Pack One Settings and Stats TestFlight release, the Elite website discoverability release, and the November 30 dormant sponsorship infrastructure and Admin formatting releases (dated sections below). The November 7 update covered the Android web-parity candidate 1.0/100963 on production-access Closed Testing. The November 3 update covered the v6 model on corpus v10, its Traditional components, the Full Pack and Top 3 retirement deployment the Traditional card-art repair and the November 3 card-art policy release (first section below). The October 23 update covered the Reality Fracture Traditional supplement, the trophy decklist import check and the serving-cache carry-forward fix. The October 12 update covered the exact trophy-record release and the iOS 1.1/100765 and Android 100772 candidates, after the My Pack One Insights release and the Daily peer-stats, trophy-evidence and account-recovery releases; the October 10 mobile and October 8 Admin/Owner sections below are historical snapshots. Implementation, backend deployment, gateway deployment, Pages deployment, database publication and provider activation remain separate. Older reviews are historical evidence.
 
 ## December 1, 2026: Daily homepage polish
 
@@ -59,6 +59,19 @@ remains distinct from physical-device visual/accessibility acceptance;
 owner confirmation of visibility does not establish the entire acceptance
 checklist. See the [design follow-up](design-proposals/MY-PACK-ONE-ACCOUNT-REDESIGN-2026-11-23.md#december-1-2026-implementation-and-testflight-closeout)
 and [release runbook](mobile-release-runbook.md#testflight-upload-succeeded-but-distribution-verification-failed).
+
+## November 30, 2026 (Central): Elite website discoverability
+
+| Change | Verified release state | Evidence |
+| --- | --- | --- |
+| Organic Elite discovery | Merged. Plain Elite header link for guests and members; Learn in the footer, no Elite footer link; contextual Practice and completed-Dailies links; secondary non-Elite My Pack One upgrade actions. Native navigation, access and prices unchanged. | [#1923](https://github.com/killjoy00/mtg-ev-analyzer/pull/1923), merge `a572f5a` |
+| Canonical membership route | Merged. `/elite/` serves the existing membership page; permanent `/patreon/` redirect preserves query and fragment with JavaScript and falls back to the landing page without it. Existing activation and provider flows retained. | Same PR |
+| Responsive layout and analytics | Required unit and browser checks passed on final PR head `94e7e4b`. Pages parity, CSP isolated preview and results policy checks passed on the preceding website-identical head; the final change only updated an appearance test assertion. | [test 46566276261](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46566276261), [browser 46566276143](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46566276143) |
+| Website release | GitHub Pages build and deploy completed successfully on the merge revision. Independent live-browser inspection was unavailable during closeout. | [Pages 46570866661](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46570866661) |
+
+No proactive membership promotion, new paid-status badge, change to free
+functionality, or native release was part of this work. See
+[Design system](DESIGN-SYSTEM.md) and [Membership](../MONETIZATION.md).
 
 ## November 30, 2026: dormant sponsorship infrastructure and Admin formatting
 

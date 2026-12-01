@@ -59,6 +59,7 @@ aggregate Pick of the Week feed are not used.
   data contract; update and pair the trusted Windows helper if necessary.
 - Independently verify signed-out public Patreon appearance and readback of
   the first legitimate post. Until then do not claim live publication.
-  Friday Lab and the owner-authored new-set announcement remain independent.
+  The owner-authored new-set announcement remains independent. Pack One Lab is
+  retired; it is not part of the season schedule.
 
 Run: `node --test tests/pack-one-season-editorial.test.mjs tests/pack-one-season-publisher.test.mjs tests/pack-one-weekly.test.mjs`.

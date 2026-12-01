@@ -1,7 +1,10 @@
 -- Read-only, aggregate-only membership measurement. Do not publish production output.
 -- UX markers are not purchases. 'checkout_started' means provider handoff/request,
 -- and 'verification_succeeded' can also be a restore. Keep them separate.
--- Legacy elite_upgrade_handoff only means an internal /patreon/ navigation.
+-- Legacy elite_upgrade_handoff only means an internal membership-page navigation
+-- (historically /patreon/, now /elite/). It is not provider checkout.
+-- Web membership_offer_viewed sources: nav, practice_intro, daily_handoff,
+-- my_pack_one, account_membership; direct/unrecognized: membership_page.
 -- Exclude staff and any player known to have run QA, across the full history.
 WITH excluded AS (
   SELECT player_id FROM draft_run_sessions WHERE measurement_qa

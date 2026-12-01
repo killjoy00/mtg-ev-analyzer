@@ -56,6 +56,19 @@ not today's supported design.
 
 ---
 
+## Intentional website navigation difference (November 30, 2026)
+
+[#1923](https://github.com/killjoy00/mtg-ev-analyzer/pull/1923) changes website
+navigation only: Elite replaces Learn in the signed-in header and is visible to
+guests; Learn moves to the website footer. The web membership page is canonical
+at `/elite/` with legacy `/patreon/` compatibility. Native Learn and My Pack One
+membership entry points and platform-specific purchase/restore rules are
+unchanged by this release. Do not treat the lack of a native Elite top-level tab
+as a parity defect or add web purchase links to native screens. Older dated
+inventory rows below remain historical evidence.
+
+---
+
 # November 16, 2026 parity review: iOS 1.2 candidate versus approved 1.0 and TestFlight 1.1
 
 **Apple approved iOS 1.0 on November 16 and reported Ready for Distribution.**
