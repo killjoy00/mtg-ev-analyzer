@@ -42,6 +42,57 @@ The PostgreSQL gate runs the actual release plan twice, tests simultaneous
 runners and failures, checks serving invalidation and preserves saved-history
 digests. Production warmup, schema validation and readiness gates remain enabled.
 
+## Sponsorship release and emergency stop
+
+The initial management-only installation was authorized separately from public
+activation. See the [acceptance record](SPONSORSHIP-DEVELOPMENT-ACCEPTANCE.md#verified-deployment-record).
+Migration `0088_sponsorship_campaigns.sql` is additive and immutable. Do not
+reapply or renumber it or remove its ledger entry, tables, reservation constraints,
+serialization trigger or reporting indexes during a delivery rollback.
+
+| Control | Dormant release configuration |
+| --- | --- |
+| Draft API `PACK1_SPONSORSHIP_ADMIN_ENABLED` | `1`: management available, still requires Owner authorization |
+| Draft API `PACK1_SPONSORSHIP_DELIVERY_ENABLED` | `0`: public issuance and event recording off |
+| Web `sponsorship-config.js` | `enabled: false` |
+| Native `EXPO_PUBLIC_PACKONE_SPONSORSHIPS_ENABLED` | Off unless explicitly set to `1` in a reviewed build; screenshot fixtures remain off |
+
+The guarded secure-auth workflow explicitly sets the two server flags to the
+dormant configuration and asserts them in development and production smoke.
+Keep that behavior until a separately approved activation change updates
+the reviewed workflow, client configuration and acceptance tests together.
+A campaign edit or release-request reason must never activate advertising
+implicitly. Do not manually override flags, bypass environment approval
+or treat another billing or gateway release as sponsorship authorization.
+
+Verify the reviewed revision, ledger/schema, Owner authorization and flags
+through protected release tests. The empty-inventory check is specific to
+initial installation; never delete legitimate records to satisfy it.
+The quick health route `https://api.packone.pro/draft/health?quick=1`
+reports `sponsorship_admin_enabled` and `sponsorship_delivery_enabled`.
+With delivery off, `GET /draft/v1/sponsorships?surface=home` must return
+`{"enabled":false,"creatives":{}}` without a player lookup or event write.
+The management route must require authentication and Owner authorization.
+Verify published assets and use isolated fixtures for signed-in mutations;
+do not create production test bookings.
+
+**Before public activation:** confirm separate commercial authorization,
+rights/creative, privacy/consent, store disclosures and physical-device/
+accessibility acceptance. Prepare and authorize an emergency-off path
+consistent with the protected release mechanism; test it in isolation.
+Dormant installation is not activated native or store/legal approval.
+
+**Emergency stop after a future activation:** immediately disable the global
+server delivery gate through the approved shutdown path and pause affected
+campaigns. Verify disabled issuance/event responses and no new sponsorship
+event recording. Already issued creative expires within five minutes or at
+campaign end, whichever is sooner. Restore client flags to off through
+supported release paths. Keep campaign history, migration ledger, and
+existing affiliate/AdMob consent, ad-free membership, auth, deletion and
+reporting safeguards. Record only sanitized evidence in public records;
+escalate to the Owner if the approved control is unavailable instead of
+bypassing safeguards.
+
 ## Private request diagnostics
 
 The gateway generates a random trace, overwrites caller-supplied traces and sends

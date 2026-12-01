@@ -1,6 +1,30 @@
 # Current state
 
-Updated November 7, 2026 for the Android web-parity candidate 1.0/100963 on production-access Closed Testing (first section below). The November 3 update covered the v6 model on corpus v10, its Traditional components, the Full Pack and Top 3 retirement deployment the Traditional card-art repair and the November 3 card-art policy release (first section below). The October 23 update covered the Reality Fracture Traditional supplement, the trophy decklist import check and the serving-cache carry-forward fix. The October 12 update covered the exact trophy-record release and the iOS 1.1/100765 and Android 100772 candidates, after the My Pack One Insights release and the Daily peer-stats, trophy-evidence and account-recovery releases; the October 10 mobile and October 8 Admin/Owner sections below are historical snapshots. Implementation, backend deployment, gateway deployment, Pages deployment, database publication and provider activation remain separate. Older reviews are historical evidence.
+Updated December 1, 2026 for the November 30 dormant sponsorship infrastructure and Admin formatting releases (first section below). The November 7 update covered the Android web-parity candidate 1.0/100963 on production-access Closed Testing. The November 3 update covered the v6 model on corpus v10, its Traditional components, the Full Pack and Top 3 retirement deployment the Traditional card-art repair and the November 3 card-art policy release (first section below). The October 23 update covered the Reality Fracture Traditional supplement, the trophy decklist import check and the serving-cache carry-forward fix. The October 12 update covered the exact trophy-record release and the iOS 1.1/100765 and Android 100772 candidates, after the My Pack One Insights release and the Daily peer-stats, trophy-evidence and account-recovery releases; the October 10 mobile and October 8 Admin/Owner sections below are historical snapshots. Implementation, backend deployment, gateway deployment, Pages deployment, database publication and provider activation remain separate. Older reviews are historical evidence.
+
+## November 30, 2026: dormant sponsorship infrastructure and Admin formatting
+
+| Change | Verified release state | Evidence |
+| --- | --- | --- |
+| Standalone sponsorship implementation | Merged after all 16 applicable CI workflows passed. Seven exclusive slots, lifecycle and measurement contracts; native code feature-gated. | [#1900](https://github.com/killjoy00/mtg-ev-analyzer/pull/1900), merge `ba141c4` |
+| Production migration and Owner management | Deployed. Additive migration 0088 executed; reservation constraints, serialization trigger and reporting indexes verified. Initial inventory empty, Owner-only management enabled, public issuance disabled; protected routes and published Admin assets verified. | [#1911](https://github.com/killjoy00/mtg-ev-analyzer/pull/1911), merge `154a91a`, [release 46521615010](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46521615010), [Pages 46521613482](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46521613482), [smoke 46521615092](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46521615092) |
+| Admin formatting | Deployed via Pages containing the merged fix. Local date/time pickers, explicit time zone and USD dollar entry; storage/API values unchanged. Five PR checks, subsequent Pages and production smoke passed. | [#1917](https://github.com/killjoy00/mtg-ev-analyzer/pull/1917), merge `db03fc4`, [Pages 46570866661](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46570866661), [smoke 46570868207](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46570868207) |
+
+The [Owner sponsorship workspace](https://packone.pro/admin/?area=sponsorships)
+is installed. Management edit/save and eligibility/lifecycle were tested in
+isolated fixtures; no real campaign or signed-in Owner mutation was used in
+production verification. Direct independent inspection of the later published
+signed-in editor was unavailable. This is a dated release record, not a claim
+about inventory or flags after every subsequent release. Preserve dormant
+configuration unless separately authorized otherwise.
+
+Infrastructure is complete; actual commercial bookings, rights/privacy/store
+review, physical-device acceptance and public activation remain separate.
+No new sponsor-enabled store rollout, policy publication, outreach or payment
+was performed. Android IAP and platform attribution were independent.
+See [acceptance](SPONSORSHIP-DEVELOPMENT-ACCEPTANCE.md),
+[Owner operations](ADMIN-OWNER-OPERATIONS.md#sponsorship-management-owner-only)
+and [release controls](RELEASE-MIGRATIONS-AND-DIAGNOSTICS.md#sponsorship-release-and-emergency-stop).
 
 ## November 7, 2026: Android web-parity candidate 100963 on Closed Testing
 

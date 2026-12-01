@@ -101,6 +101,43 @@ UTC/ISO timestamps are storage and API formats, not UI copy.
 - Review every new or changed date/time field in context, including Admin,
   empty/error states and responsive layouts.
 
+## Human-readable values and labels
+
+Never expose storage or API representations directly in any human-facing
+interface, including Admin. Format values at the presentation boundary;
+preserve exact underlying values, types, units and calculation semantics.
+
+| Value | Never show | Show instead (US English examples) |
+| --- | --- | --- |
+| Currency in integer cents | `4900` cents | $49.00 |
+| Rate stored as a fraction | `0.47382` | 47.4% |
+| Count | `123456` | 123,456 |
+| Duration in milliseconds | `93000 ms` | 1 min 33 sec |
+| Internal format key | `powered-cube` | Powered Cube |
+| Missing value | `null`, `undefined`, `NaN` | Unavailable, or the specific reason |
+
+- Currency: show the currency and conventional decimal precision. Enter USD
+  prices in dollars with up to two decimal places; convert exactly to integer
+  cents on save. Never expose minor units as price-entry fields.
+- Percentages: verify whether the source is a fraction or already scaled to
+  percentage points. Use appropriate precision, normally one decimal place
+  for summaries; retain meaningful small values, denominators and uncertainty.
+  Do not round intermediate calculations.
+- Counts and durations: use locale-aware grouping and meaningful units. Keep
+  necessary precision. Do not group years, card/set IDs or reference numbers
+  as quantities.
+- Map enums and internal keys to established product names and readable status
+  labels. Distinguish actual zero from unavailable, loading, not applicable,
+  suppressed, pending and failed measurements. Do not invent values. Keep
+  technical identifiers only where needed for support or technical inspection.
+- Calendar-only dates (including Pacific Daily game dates) are not instants;
+  do not shift their day through time-zone conversion.
+- Apply these rules to lists, charts, tables, previews, forms, accessible names,
+  errors and human-readable reports. Machine-readable exports may retain
+  their documented formats. Test formatting and edit/save round trips,
+  including zero, missing data, boundary values, currency precision and
+  relevant clock changes.
+
 ## Approved My Pack One extension (not yet shipped)
 
 My Pack One will retain the current Pack One scorecard styling and expose **Stats | Insights | Account settings** as **three local tabs**, in that order. The independent Insights panel will show evidence-based pick-depth, time, format and difficulty analysis; existing Stats and Account settings remain intact. On native, this is inside My Pack One and **not a new primary bottom-navigation destination**. Charts need accessible count/uncertainty labels and the existing blue/white typography and tokens. See the [approved Insights specification](MY-PACK-ONE-INSIGHTS.md) and [implementation prompt](MY-PACK-ONE-INSIGHTS-IMPLEMENTATION-PROMPT.md). This design direction is **backlog scope, not a live feature**.

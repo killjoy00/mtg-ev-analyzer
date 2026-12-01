@@ -31,7 +31,7 @@ All new or changed player-facing copy (web, native, help, articles, notification
 
 # Pack One interface formatting
 
-All human-facing UI, including Admin, must follow the [design system](docs/DESIGN-SYSTEM.md#human-readable-dates-and-times). Never expose raw ISO timestamps in display or input fields. Use readable dates and local clock times with a clear time zone and accessible date/time controls; preserve the storage/API contract. Review affected screens and tests before merging.
+All human-facing UI, including Admin, must follow the design system's [dates and times](docs/DESIGN-SYSTEM.md#human-readable-dates-and-times) and [values and labels](docs/DESIGN-SYSTEM.md#human-readable-values-and-labels) rules. Never expose raw storage/API formats in display or input fields: use readable dates and times, explicit time zones, accessible date/time controls, USD in dollars rather than cents, correctly scaled percentages, grouped counts, readable durations and established product/status names. Distinguish missing data from actual zero; preserve exact underlying values and storage/API contracts. Review affected screens, accessibility, formatting and edit/save round-trip tests before merging.
 
 # Portfolio mobile release registry
 

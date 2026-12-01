@@ -23,9 +23,9 @@ Applies to player-facing web and app copy, Learn, editorial articles, emails, no
 - Never imply a failed request is still running, a run has been saved without verified evidence, or a feature includes unavailable sets. Check initial, loading, error, retry and recovery states as well as successful renders.
 - Review nearby and equivalent strings whenever fixing a wording problem, including conditional/empty/error states, accessibility labels and related tests. Review all new player-facing strings in every PR; prefer deletion over needless paraphrasing.
 
-## Dates and times
+## Human-readable dates, times and values
 
-Follow the [human-readable dates and times rule](DESIGN-SYSTEM.md#human-readable-dates-and-times) on all human-facing screens, including Admin. Use ordinary dates and clock times with a clear time zone when relevant. Never show raw ISO timestamps or ask users to type them.
+Follow the design system's [dates and times](DESIGN-SYSTEM.md#human-readable-dates-and-times) and [values and labels](DESIGN-SYSTEM.md#human-readable-values-and-labels) rules on all human-facing screens, including Admin. Use ordinary dates and clock times with clear time zones, currency in familiar units, correctly scaled percentages, grouped counts, natural durations and established product/status names. Never expose raw storage formats or require users to type them. Distinguish unavailable or suppressed data from actual zero and preserve the meaning and underlying value.
 
 ## Scoring and the model
 
