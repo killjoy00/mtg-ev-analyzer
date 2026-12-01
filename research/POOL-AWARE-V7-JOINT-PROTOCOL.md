@@ -527,3 +527,13 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
   - **Estimate.** About 290 to 310 min acceptance-critical against the 355-minute job limit. The report-only J2-s1 runs last and is time-bounded.
   - **No restructuring** of MOM's read.
   - **Check.** MOM's shadow-phase table build in the isolated-shadow run (almost the same work as the read's table build) is used to confirm the largest estimate. The margin is revisited before the read only if that build is far over about 200 minutes.
+- **2026-12-01, pre-freeze checks of the read path.**
+  - **Traditional coverage (metrics agent; aggregates of run 46107297635, nothing new opened).** Condition 7 should not be blocked:
+    - **Strict:** 18 of 21 formats; 152,956 strong decisions from 19,193 strong source drafts.
+    - **Legacy:** 5 of 6 formats; 54,329 strong decisions from 6,810 drafts.
+    - **Known gaps:** ECL, TLA and TMT have no pinned Traditional archive; SNC has no experienced Traditional sources in the window. Gaps are reported, never counted as passes.
+  - **Rehearsal of the read's v7 steps on mock final tables** (KTK development tables with holdout rows relabelled as validation; a copy of the config marked frozen, never committed; no validation data).
+    - `final()` with the recipe at KTK's frozen selection (2.6 min) and the report-only stage (1.1 min) both ran.
+    - The scorer's final-mode checks passed on the output: identity and convergence, frozen temperatures, recipe fields, export phases, paired banks, `final.json` against the banks (raw and tempered loss and top-1, within 1e-10), exported probabilities against the declared loss, the recorded frozen rank and ridge, and the report-only flags.
+    - v7's mock-validation raw loss, 0.89406, equals KTK's combined-round result.
+  - **Not exercised** (each needs the validation window or production): the read's preparation and final-phase table build, and the retrofit measurement with the capture hook. Those code paths are unchanged since certification apart from removing the shadow, and their self-tests pass.
