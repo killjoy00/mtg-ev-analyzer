@@ -35,6 +35,7 @@ import {
   type MobileAuthResponse,
 } from '@/src/api/account';
 import { updateMobileProfile } from '@/src/api/career';
+import { loadNativePatreonStatus, membershipSessionKey, type NativePatreonStatus } from '@/src/api/patreon';
 import { resultsRequest } from '@/src/api/results';
 import { isDailyEnvironment } from '@/src/api/draftRun';
 import { ensureGuestSession } from '@/src/api/guest';
@@ -119,13 +120,30 @@ function AccountScreen() {
   const {
     session,
     account,
+    profile,
     busy,
     message,
     enrichmentWarning,
     setMessage,
     adoptSession,
     clearAccount,
-  } = useAccountState();
+  } = useAccountState({ loadProfile: true });
+  const [membership, setMembership] = useState<{ owner: string; data: NativePatreonStatus | null } | null>(null);
+  const membershipOwner = membershipSessionKey(session);
+  useEffect(() => {
+    let active = true;
+    if (!session || !membershipOwner || !account) return;
+    setMembership(null);
+    void loadNativePatreonStatus(session).then(data => {
+      if (active) setMembership({ owner: membershipOwner, data });
+    }).catch(() => { if (active) setMembership({ owner: membershipOwner, data: null }); });
+    return () => { active = false; };
+  }, [session, membershipOwner, account]);
+  const access = membership?.owner === membershipOwner ? membership?.data : null;
+  const membershipLabel = access
+    ? access.account_capabilities.includes('custom_corpus') && access.account_capabilities.includes('unlimited_cube_practice') ? 'Elite'
+      : !access.configured ? 'Status unavailable' : access.ad_free ? 'Supporter' : access.connected ? 'Patreon connected' : 'Free'
+    : membership?.owner === membershipOwner ? 'Status unavailable' : 'Checking membership…';
 
   const [mode, setMode] = useState<Mode>('signin');
   const [email, setEmail] = useState('');
@@ -210,7 +228,7 @@ function AccountScreen() {
       setMessage(result.linked.validatedDailyScore
         ? 'Signed in. Today\'s guest Daily was validated for this account.'
         : result.linked.rankingIdentity?.eligible === false
-          ? 'Signed in. Choose an available display name in Profile & visibility before joining Daily leaderboards.'
+          ? 'Signed in. Choose an available display name in Profile before joining Daily leaderboards.'
           : 'Signed in to your Pack One account.');
     }
     await adoptSession(next);
@@ -475,7 +493,8 @@ function AccountScreen() {
     })();
   }, [params.emailVerified, account, busy, verificationPending, session, email, password, validateDailyRunId, finish, setMessage]);
 
-  const signedInLabel = account?.user.email ?? account?.user.name ?? 'Pack One account';
+  const signedInLabel = profile?.player.display_name || 'Pack One player';
+  const initial = (profile?.player.display_name || account?.user.email || 'P').trim().charAt(0).toUpperCase() || 'P';
   const { size: cardSize } = useCardSizePreference();
   const disabled = actionBusy || busy;
 
@@ -490,7 +509,7 @@ function AccountScreen() {
         automaticallyAdjustKeyboardInsets
         keyboardDismissMode="interactive"
       >
-        <Text style={styles.eyebrow}>PACK ONE ACCOUNT</Text>
+        {!account || promptDisplayName ? <Text style={styles.eyebrow}>PACK ONE ACCOUNT</Text> : null}
 
         {busy && !session ? <ActivityIndicator color={themeColor('accentDark')} /> : null}
 
@@ -559,27 +578,22 @@ function AccountScreen() {
           </>
         ) : account ? (
           <>
-            <Text accessibilityRole="header" style={styles.title}>Settings</Text>
             <View style={styles.identity}>
+              <View style={styles.avatar} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><Text style={styles.avatarText}>{initial}</Text></View>
               <View style={styles.rowCopy}>
-                <Text style={styles.panelTitle}>{account.user.name || signedInLabel}</Text>
-                {account.user.name && account.user.email ? <Text style={styles.fieldHelp}>{account.user.email}</Text> : null}
+                <Text style={styles.panelTitle}>{signedInLabel}</Text>
+                {account.user.email ? <Text style={styles.fieldHelp}>{account.user.email}</Text> : null}
               </View>
               <Pressable accessibilityRole="button" disabled={disabled} onPress={() => void signOut()} style={styles.signOutButton}>
                 <Text style={styles.signOutText}>Sign out</Text>
               </Pressable>
             </View>
             <View style={styles.settingsList}>
-              <SettingsRow title="Profile" detail="Display name, public profile and favorite set" onPress={() => router.push('/account-profile')} first />
-              <SettingsRow title="Membership" detail="Elite access from Apple or Patreon" onPress={() => router.push('/membership')} />
-              <SettingsRow title="Appearance" detail="Card size" value={cardSizeLabel(cardSize)} onPress={() => router.push('/account-appearance')} />
-              <SettingsRow title="Emails & reminders" detail="Daily reminder, weekly results, Pack One news" onPress={() => router.push('/account-reminders')} />
-              <SettingsRow title="Privacy & results" detail="Exclude your name from published results" onPress={() => router.push('/account-privacy')} />
-              <SettingsRow title="Sign-in & security" detail="Sign-in methods and password" onPress={() => router.push('/account-security')} />
+              <SettingsRow title="Profile" detail="Personalize your Pack One experience" onPress={() => router.push('/account-profile')} first />
+              <SettingsRow title="Membership" detail={membershipLabel} onPress={() => router.push('/membership')} />
+              <SettingsRow title="Email & privacy preferences" detail="Communications and visibility" onPress={() => router.push('/account-reminders')} />
+              <SettingsRow title="Account & security" detail="Manage your account" onPress={() => router.push('/account-security')} />
               <SettingsRow title="About Pack One" detail="About, credits, privacy and terms" onPress={() => router.push('/about')} />
-            </View>
-            <View style={[styles.settingsList, styles.dangerList]}>
-              <SettingsRow title="Delete account" detail="Permanently delete your Pack One account" onPress={() => router.push('/account-delete')} danger first />
             </View>
           </>
         ) : verificationPending ? (
@@ -763,6 +777,8 @@ const styles = themedStyles(StyleSheet.create({
   rowCopy: { flex: 1, gap: 4 },
   rowTitle: { color: colors.ink, fontSize: 16, fontWeight: '800' },
   rowArrow: { color: colors.muted, fontSize: 26, lineHeight: 30 },
+  avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surfaceSoft, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { color: colors.accentDark, fontSize: 20, fontWeight: '800' },
   identity: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, padding: spacing.md },
   signOutButton: { minHeight: 44, minWidth: 88, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.md, borderWidth: 1, borderColor: colors.lineStrong },
   signOutText: { color: colors.accentDark, fontSize: 15, fontWeight: '800' },

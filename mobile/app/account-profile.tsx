@@ -1,6 +1,7 @@
 import { themedStyles, withAppTheme, themeColor } from '@/src/appearance';
 import { router } from 'expo-router';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { CardDisplaySettings } from '@/src/components/CardDisplaySettings';
 import {
   ActivityIndicator,
   Pressable,
@@ -17,6 +18,22 @@ import { updateMobileProfile } from '@/src/api/career';
 import { useAccountState } from '@/src/hooks/useAccountState';
 import { colors, spacing } from '@/src/theme';
 
+function CompactChoice({ label, value, choices, onChange }: { label: string; value: string; choices: { id: string; label: string }[]; onChange: (value: string) => void }) {
+  const [expanded, setExpanded] = useState(false);
+  return <View style={styles.choiceGroup}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label + ', ' + (choices.find(item => item.id === value)?.label || value)} accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)} style={styles.choiceTrigger}>
+      <Text style={styles.choiceLabel}>{choices.find(item => item.id === value)?.label || value}</Text>
+      <Text style={styles.choiceLabel} accessible={false}>{expanded ? '▴' : '▾'}</Text>
+    </Pressable>
+    {expanded ? <ScrollView nestedScrollEnabled style={styles.choiceMenu} keyboardShouldPersistTaps="handled">
+      {choices.map(item => <Pressable key={item.id} accessibilityRole="radio" accessibilityState={{ checked: item.id === value }}
+        onPress={() => { onChange(item.id); setExpanded(false); }} style={[styles.choiceOption, item.id === value && styles.optionChipSelected]}>
+        <Text style={styles.choiceLabel}>{item.label}</Text>
+      </Pressable>)}
+    </ScrollView> : null}
+  </View>;
+}
+
 function AccountProfileScreen() {
   const {
     session,
@@ -31,17 +48,14 @@ function AccountProfileScreen() {
     adoptProfile,
   } = useAccountState({ requireAccount: true, loadProfile: true, loadCatalog: true });
   const [displayNameEdit, setDisplayName] = useState<string | null>(null);
-  const [profilePublicEdit, setProfilePublic] = useState<boolean | null>(null);
   const [favoriteSetIdEdit, setFavoriteSetId] = useState<string | null>(null);
   const [showcaseAchievementEdit, setShowcaseAchievement] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [saveTone, setSaveTone] = useState<'success' | 'error' | null>(null);
   const [displayNameError, setDisplayNameError] = useState<string | null>(null);
-  const displayNameRef = useRef<TextInput>(null);
 
   const displayName = displayNameEdit ?? profile?.player.display_name ?? '';
-  const profilePublic = profilePublicEdit ?? Boolean(profile?.player.profile_public);
   const favoriteSetId = favoriteSetIdEdit ?? profile?.player.favorite_set_id ?? '';
   const showcaseAchievement = showcaseAchievementEdit ?? profile?.player.showcase_achievement ?? '';
 
@@ -56,7 +70,6 @@ function AccountProfileScreen() {
     if (!session?.accountToken || !profile || saving) return;
     const submittedEdits = {
       displayName: displayNameEdit,
-      profilePublic: profilePublicEdit,
       favoriteSetId: favoriteSetIdEdit,
       showcaseAchievement: showcaseAchievementEdit,
     };
@@ -67,14 +80,12 @@ function AccountProfileScreen() {
     try {
       const updated = await updateMobileProfile(session, {
         displayName: displayName.trim(),
-        profilePublic,
-        favoriteSetId: favoriteSetId || null,
+        ...(catalogSets.length ? { favoriteSetId: favoriteSetId || null } : {}),
         showcaseAchievement: showcaseAchievement || null,
         acceptPublicIdentityTerms: true,
       });
       adoptProfile(updated);
       setDisplayName((current) => current === submittedEdits.displayName ? null : current);
-      setProfilePublic((current) => current === submittedEdits.profilePublic ? null : current);
       setFavoriteSetId((current) => current === submittedEdits.favoriteSetId ? null : current);
       setShowcaseAchievement((current) => current === submittedEdits.showcaseAchievement ? null : current);
       setSaveTone('success');
@@ -124,31 +135,6 @@ function AccountProfileScreen() {
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode="interactive">
-        <View style={styles.editorHeading}>
-          <View style={styles.editorHeadingCopy}>
-            <Text style={styles.eyebrow}>PROFILE &amp; VISIBILITY</Text>
-            <Text style={styles.title}>How you appear in Pack One</Text>
-          </View>
-          <View style={styles.editorActions}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Change display name"
-              onPress={() => displayNameRef.current?.focus()} style={styles.secondaryCompactButton}>
-              <Text style={styles.secondaryButtonText}>Change name</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button"
-              disabled={saving || displayName.trim().length < 2 || Boolean(profile.player.public_identity_hidden)}
-              onPress={() => void save()}
-              style={[styles.primaryCompactButton, (saving || displayName.trim().length < 2 || Boolean(profile.player.public_identity_hidden)) && styles.disabled]}>
-              {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryButtonText}>Save profile</Text>}
-            </Pressable>
-            {saveMessage ? (
-              <Text accessibilityRole={saveTone === 'error' ? 'alert' : undefined}
-                style={[styles.saveStatus, saveTone === 'success' && styles.success, saveTone === 'error' && styles.error]}>
-                {saveMessage}
-              </Text>
-            ) : null}
-          </View>
-        </View>
-
         {profile.player.public_identity_hidden ? (
           <View style={styles.warning}>
             <Text style={styles.warningTitle}>Display name hidden</Text>
@@ -176,7 +162,6 @@ function AccountProfileScreen() {
         <View style={styles.panel}>
           <Text style={styles.fieldLabel}>Display name</Text>
           <TextInput
-            ref={displayNameRef}
             accessibilityLabel="Display name"
             autoCapitalize="words"
             autoComplete="nickname"
@@ -201,56 +186,31 @@ function AccountProfileScreen() {
             </View>
           ) : null}
 
-          <Pressable
-            accessibilityRole="switch"
-            accessibilityState={{ checked: profilePublic, disabled: Boolean(profile.player.public_identity_hidden) }}
-            disabled={Boolean(profile.player.public_identity_hidden)}
-            onPress={() => setProfilePublic(!profilePublic)}
-            style={[styles.toggle, profilePublic && styles.toggleActive]}
-          >
-            <View style={styles.toggleCopy}>
-              <Text style={styles.toggleTitle}>Public profile</Text>
-              <Text style={styles.help}>Let players view your Pack One record from leaderboards and shared links.</Text>
-            </View>
-            <Text style={[styles.toggleValue, profilePublic && styles.toggleValueActive]}>{profilePublic ? 'ON' : 'OFF'}</Text>
-          </Pressable>
-
+          <Text accessibilityRole="header" style={styles.customizeHeading}>Customize your profile</Text>
           <Text style={styles.fieldLabel}>Favorite set or format</Text>
-          <View style={styles.optionGrid}>
-            <Pressable accessibilityRole="button" accessibilityState={{ selected: favoriteSetId === '' }}
-              onPress={() => setFavoriteSetId('')} style={[styles.optionChip, favoriteSetId === '' && styles.optionChipSelected]}>
-              <Text style={[styles.optionText, favoriteSetId === '' && styles.optionTextSelected]}>No favorite</Text>
-            </Pressable>
-            {favorites.map((item) => (
-              <Pressable key={item.set_id} accessibilityRole="button" accessibilityState={{ selected: favoriteSetId === item.set_id }}
-                onPress={() => setFavoriteSetId(item.set_id)}
-                style={[styles.optionChip, favoriteSetId === item.set_id && styles.optionChipSelected]}>
-                <Text style={[styles.optionText, favoriteSetId === item.set_id && styles.optionTextSelected]}>{item.set_name}</Text>
-              </Pressable>
-            ))}
-          </View>
-
+          {favorites.length ? <CompactChoice label="Favorite set or format" value={favoriteSetId}
+            choices={[{ id: '', label: 'No favorite selected' }, ...favorites.map(item => ({ id: item.set_id, label: item.set_name }))]}
+            onChange={setFavoriteSetId} /> : <Text style={styles.help}>Couldn’t load your favorite set or format. Try again.</Text>}
           <Text style={styles.fieldLabel}>Showcase achievement</Text>
-          <View style={styles.optionGrid}>
-            <Pressable accessibilityRole="button" accessibilityState={{ selected: showcaseAchievement === '' }}
-              onPress={() => setShowcaseAchievement('')}
-              style={[styles.optionChip, showcaseAchievement === '' && styles.optionChipSelected]}>
-              <Text style={[styles.optionText, showcaseAchievement === '' && styles.optionTextSelected]}>No showcase</Text>
-            </Pressable>
-            {unlocked.map((item) => (
-              <Pressable key={item.id} accessibilityRole="button" accessibilityState={{ selected: showcaseAchievement === item.id }}
-                onPress={() => setShowcaseAchievement(item.id)}
-                style={[styles.optionChip, showcaseAchievement === item.id && styles.optionChipSelected]}>
-                <Text style={[styles.optionText, showcaseAchievement === item.id && styles.optionTextSelected]}>◆ {item.label}</Text>
-              </Pressable>
-            ))}
-          </View>
+          <CompactChoice label="Showcase achievement" value={showcaseAchievement}
+            choices={[{ id: '', label: 'No showcase selected' }, ...unlocked.map(item => ({ id: item.id, label: item.label }))]}
+            onChange={setShowcaseAchievement} />
 
           {enrichmentWarning ? <Text accessibilityRole="alert" style={styles.help}>{enrichmentWarning}</Text> : null}
 
-          <Pressable accessibilityRole="button" onPress={() => router.dismissTo('/career')} style={styles.secondaryButton}>
-            <Text style={styles.secondaryButtonText}>Open My Pack One</Text>
+          <Pressable accessibilityRole="button"
+            disabled={saving || displayName.trim().length < 2 || Boolean(profile.player.public_identity_hidden)}
+            onPress={() => void save()}
+            style={[styles.primaryCompactButton, (saving || displayName.trim().length < 2 || Boolean(profile.player.public_identity_hidden)) && styles.disabled]}>
+            {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryButtonText}>Save profile</Text>}
           </Pressable>
+          {saveMessage ? <Text accessibilityRole={saveTone === 'error' ? 'alert' : undefined}
+            style={[styles.saveStatus, saveTone === 'success' && styles.success, saveTone === 'error' && styles.error]}>{saveMessage}</Text> : null}
+        </View>
+        <View style={styles.panel}>
+          <Text accessibilityRole="header" style={styles.customizeHeading}>Appearance</Text>
+          <Text style={styles.help}>Saved automatically on this device. Pack One follows your device’s light or dark setting.</Text>
+          <CardDisplaySettings />
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -258,6 +218,12 @@ function AccountProfileScreen() {
 }
 
 const styles = themedStyles(StyleSheet.create({
+  customizeHeading: { color: colors.ink, fontSize: 19, fontWeight: '700' },
+  choiceGroup: { gap: spacing.xs },
+  choiceTrigger: { minHeight: 48, borderWidth: 1, borderColor: colors.lineStrong, padding: spacing.md, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+  choiceLabel: { color: colors.ink, fontSize: 15, flexShrink: 1 },
+  choiceMenu: { maxHeight: 240, borderWidth: 1, borderColor: colors.line },
+  choiceOption: { minHeight: 44, padding: spacing.md, borderBottomWidth: 1, borderColor: colors.line, justifyContent: 'center' },
   safe: { flex: 1, backgroundColor: colors.page },
   page: { padding: spacing.md, paddingBottom: spacing.xxl, gap: spacing.md, alignSelf: 'center', width: '100%', maxWidth: 760 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md, padding: spacing.lg },

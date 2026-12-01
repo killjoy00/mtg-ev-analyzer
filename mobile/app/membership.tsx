@@ -327,7 +327,6 @@ function AppleElitePanel({
   return (
     <View style={styles.panel}>
       <Text style={styles.heading}>Pack One Elite</Text>
-      <Text style={styles.body}>Choose one set or combine several for unlimited practice. Play unlimited Powered Cube. Browse without display ads.</Text>
       {appleActive ? (
         <Text style={styles.body}>Your Apple subscription is active{status?.subscription.expiresAt
           ? ` through ${new Date(status.subscription.expiresAt).toLocaleDateString()}`
@@ -344,7 +343,7 @@ function AppleElitePanel({
 
       {!signedIn ? <Text style={styles.help}>Sign in to the Pack One account you want to use for Elite before purchasing. To restore a subscription, use the account it was originally connected to.</Text> : null}
 
-      {!appleActive ? (
+      {!appleActive && !otherProviderActive ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Subscribe to Pack One Elite with Apple"
@@ -442,25 +441,23 @@ function MembershipScreen() {
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.page}>
-        <Text style={styles.eyebrow}>PACK ONE MEMBERSHIP</Text>
-        <Text style={styles.title}>Your membership</Text>
-        <Text style={styles.body}>All three Dailies are free. A free account adds unlimited regular, mixed-set practice. Supporter helps fund Pack One and removes promotions. Elite includes those benefits plus your choice of sets and unlimited Powered Cube.</Text>
-        <Text style={styles.help}>Use the same Pack One account on the website and app.</Text>
+        <Text style={styles.body}>Your Elite benefits.</Text>
         <View style={styles.panel}>
           <Text style={styles.heading}>{accountAccessLabel(state)}</Text>
           {state.busy ? <ActivityIndicator accessibilityLabel="Checking membership" /> : null}
           {state.phase === 'loading' ? <Text style={styles.body}>Checking your membership…</Text> : null}
           {current ? (
             <>
-              <Text style={styles.body}>Regular Draft Run practice: included</Text>
-              <Text style={styles.body}>Powered Cube practice: {current.account_capabilities.includes('unlimited_cube_practice') ? 'available' : 'Requires Elite'}</Text>
-              <Text style={styles.body}>Custom-set practice: {current.account_capabilities.includes('custom_corpus') ? 'available' : 'Requires Elite'}</Text>
-              <Text style={styles.body}>Display ads and promotions: {hasAccountElite || current.ad_free ? 'hidden' : 'may appear'}</Text>
-              {hasAccountElite ? <Text style={styles.help}>{current.apple_subscription_active ? 'Billed through Apple.' : current.google_play_subscription_active ? 'Billed through Google Play.' : current.capabilities.includes('custom_corpus') ? 'Billed through Patreon.' : 'Elite is active.'}</Text> : null}
-              {current.google_play_subscription_active ? <Pressable accessibilityRole="link" onPress={() => void Linking.openURL('https://play.google.com/store/account/subscriptions').catch(() => Alert.alert('Couldn’t open Google Play', 'Open Google Play and choose Payments & subscriptions.'))}>
-                <Text style={styles.linkText}>Manage Google Play subscription</Text>
-              </Pressable> : null}
-              <Text style={styles.help}>Your Elite benefits are the same on the website and app.</Text>
+              <Text style={styles.body}>{hasAccountElite
+                ? 'Powered Cube practice and custom-set practice are unlocked.'
+                : current.ad_free ? 'Your current membership includes ad-free browsing. Elite unlocks Powered Cube and custom-set practice.'
+                  : 'Elite unlocks Powered Cube practice and custom-set practice.'}</Text>
+              {hasAccountElite ? <Text style={styles.help}>Ad-free browsing is included.</Text> : null}
+              {hasAccountElite && (Platform.OS === 'ios' && current.apple_subscription_active
+                ? <Text style={styles.help}>Billed through Apple.</Text>
+                : Platform.OS === 'android' && current.google_play_subscription_active
+                  ? <Text style={styles.help}>Billed through Google Play.</Text>
+                  : current.capabilities.includes('custom_corpus') ? <Text style={styles.help}>Patreon benefits are active.</Text> : null)}
             </>
           ) : state.phase === 'error' ? (
             <Text style={styles.body}>Couldn’t check your membership. This doesn’t mean you’ve lost your benefits.</Text>
@@ -474,10 +471,10 @@ function MembershipScreen() {
           />
         ) : <GooglePlayElitePanel hasAccountElite={hasAccountElite} onAccessChanged={()=>{void controller.check();}} />}
 
-        {current ? (
+        {current && (!hasAccountElite || current.connected) ? (
           <View style={styles.panel}>
             <Text style={styles.heading}>Patreon account</Text>
-            <Text style={styles.body}>{current.connected ? 'Patreon is connected.' : 'No Patreon account is connected.'}</Text>
+            {current.connected ? <Text style={styles.body}>Patreon is connected.</Text> : null}
             {!current.configured ? <Text style={styles.body}>Patreon is temporarily unavailable. Your benefits haven’t changed.</Text> : null}
             {current.membership?.sync_pending ? (
               <Text style={styles.body}>Waiting for Patreon to confirm your membership. Try again shortly.</Text>
@@ -493,13 +490,13 @@ function MembershipScreen() {
             {current.configured && !current.connected ? (
               <Pressable accessibilityRole="button" accessibilityLabel="Connect Patreon" disabled={state.busy}
                 onPress={() => { void trackMembershipEvent('membership_connection_started', 'patreon'); void controller.connect(); }} style={[styles.button, state.busy && styles.disabled]}>
-                <Text style={styles.buttonText}>Connect Patreon</Text>
+                <Text style={styles.buttonText}>Already a member? Connect Patreon</Text>
               </Pressable>
             ) : null}
             {current.connected && current.configured ? (
               <Pressable accessibilityRole="button" accessibilityLabel="Check Patreon membership" disabled={state.busy}
                 onPress={() => void controller.refresh()} style={[styles.button, state.busy && styles.disabled]}>
-                <Text style={styles.buttonText}>Check Patreon membership</Text>
+                <Text style={styles.buttonText}>Refresh Patreon access</Text>
               </Pressable>
             ) : null}
             {current.connected ? (
@@ -522,8 +519,7 @@ function MembershipScreen() {
             <Text style={styles.buttonText}>Sign in to manage membership</Text>
           </Pressable>
         ) : null}
-        <Text style={styles.help}>Connect Patreon links an existing Patreon account. Patreon membership changes remain managed through Patreon.</Text>
-        <Text style={styles.help}>After connecting Patreon, return to the app. Your membership updates here. If it has not appeared yet, tap Check status.</Text>
+        {current?.connected ? <Text style={styles.help}>Disconnecting Patreon from Pack One does not cancel Patreon billing.</Text> : null}
       </ScrollView>
     </SafeAreaView>
   );

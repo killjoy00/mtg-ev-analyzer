@@ -3,6 +3,10 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '@/src/components/Text';
 import { ResultsPreferences } from '@/src/components/ResultsPreferences';
+import { AdMobPrivacyChoices } from '@/src/components/AdMobPrivacyChoices';
+import { router } from 'expo-router';
+import { updateMobileProfile, type CareerProfile } from '@/src/api/career';
+import type { MobileSession } from '@/src/storage/session';
 import { ScreenArea as SafeAreaView } from '@/src/components/ScreenArea';
 import { useAccountState } from '@/src/hooks/useAccountState';
 import { requestMobileVerificationEmail } from '@/src/api/account';
@@ -21,8 +25,42 @@ function nextEmailText(value: string | null | undefined) {
   });
 }
 
+function ProfileVisibility({ session, profile, adoptProfile }: { session: MobileSession; profile: CareerProfile; adoptProfile: (profile: CareerProfile) => void }) {
+  const [edited, setEdited] = useState<boolean | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [status, setStatus] = useState('');
+  const value = edited ?? Boolean(profile.player.profile_public);
+  const locked = Boolean(profile.player.public_identity_hidden);
+  const save = async () => {
+    if (saving || locked) return;
+    setSaving(true); setStatus('Saving…');
+    try {
+      await assertReminderAccount(session);
+      const updated = await updateMobileProfile(session, { profilePublic: value, acceptPublicIdentityTerms: true });
+      await assertReminderAccount(session);
+      adoptProfile(updated); setEdited(null); setStatus('Privacy preference saved.');
+    } catch (error: unknown) {
+      try { await assertReminderAccount(session); setStatus(error instanceof Error ? error.message : 'Couldn’t save your privacy preference. Try again.'); } catch { /* A different account owns the UI. */ }
+    } finally { setSaving(false); }
+  };
+  return <View style={styles.panel}>
+    <Text style={styles.heading}>Profile visibility</Text>
+    <Pressable accessibilityRole="switch" accessibilityState={{ checked: value, disabled: saving || locked }} disabled={saving || locked}
+      onPress={() => { setEdited(!value); setStatus(''); }} style={styles.visibilityRow}>
+      <View style={{ flex: 1 }}><Text style={styles.heading}>Public profile</Text><Text style={styles.help}>Let players view your Pack One record from leaderboards and shared links.</Text></View>
+      <Text style={styles.buttonLabel}>{value ? 'On' : 'Off'}</Text>
+    </Pressable>
+    {!locked ? <>
+      <Text style={styles.help}>Public profiles follow the Pack One Public Identity rules.</Text>
+      <Pressable accessibilityRole="link" onPress={() => router.push('/terms')}><Text style={styles.buttonLabel}>Public Identity rules</Text></Pressable>
+      <Pressable accessibilityRole="button" disabled={saving} onPress={() => void save()} style={[styles.button, saving && { opacity: .5 }]}><Text style={styles.buttonLabel}>Save privacy preference</Text></Pressable>
+    </> : <Text style={styles.help}>Profile visibility is restricted by moderation.</Text>}
+    {status ? <Text accessibilityRole="alert" style={styles.help}>{status}</Text> : null}
+  </View>;
+}
+
 function AccountRemindersScreen() {
-  const { session, account, busy: accountBusy, message: loadMessage, refresh } = useAccountState({ requireAccount: true });
+  const { session, account, profile, busy: accountBusy, enrichmentBusy, message: loadMessage, refresh, adoptProfile } = useAccountState({ requireAccount: true, loadProfile: true });
   const [snapshot, setSnapshot] = useState<ReminderSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -146,11 +184,10 @@ function AccountRemindersScreen() {
   const nextEmail = nextEmailText(snapshot?.nextAt);
 
   return <SafeAreaView style={styles.safe}><ScrollView contentContainerStyle={styles.page}>
-    <Text accessibilityRole="header" style={styles.title}>Emails &amp; reminders</Text>
-    <Text style={styles.body}>Each email is optional and set on its own.</Text>
+    <Text accessibilityRole="header" style={styles.title}>Email preferences</Text>
 
     {email ? <View style={styles.panel}>
-      <Text style={styles.heading}>Daily reminder</Text>
+      <Text style={styles.heading}>Daily reminders</Text>
       <Text style={styles.help}>Get one email reminder a day. If you’ve already finished all three Dailies, we won’t send one.</Text>
       <Text style={styles.body}>
         {email.enabled
@@ -192,10 +229,17 @@ function AccountRemindersScreen() {
 
     {notice ? <Text accessibilityRole="alert" style={styles.alert}>{notice}</Text> : null}
     <ResultsPreferences settings section="emails" />
+    <Text accessibilityRole="header" style={styles.title}>Privacy preferences</Text>
+    {profile ? <ProfileVisibility key={ownerId || ''} session={session} profile={profile} adoptProfile={adoptProfile} /> :
+      <View style={styles.panel}><Text style={styles.help}>{enrichmentBusy ? 'Loading profile visibility…' : 'Couldn’t load profile visibility.'}</Text>
+      {!enrichmentBusy ? <Pressable accessibilityRole="button" onPress={() => void refresh()} style={styles.button}><Text style={styles.buttonLabel}>Retry</Text></Pressable> : null}</View>}
+    <ResultsPreferences settings section="privacy" />
+    <AdMobPrivacyChoices />
   </ScrollView></SafeAreaView>;
 }
 
 const styles = themedStyles(StyleSheet.create({
+  visibilityRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 48 },
   safe: { flex: 1, backgroundColor: colors.page },
   page: { padding: spacing.md, paddingBottom: spacing.xxl, gap: spacing.md, alignSelf: 'center', width: '100%', maxWidth: 760 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md, padding: spacing.lg },

@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -22,6 +23,7 @@ function AccountSecurityScreen() {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [changing, setChanging] = useState(false);
+  const [editingPassword, setEditingPassword] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
   const changePassword = async () => {
@@ -74,18 +76,14 @@ function AccountSecurityScreen() {
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode="interactive">
-        <Text style={styles.eyebrow}>SIGN-IN &amp; SECURITY</Text>
-        <Text style={styles.title}>Sign-in methods</Text>
-        <View style={styles.panel}>
-          <Text style={styles.method}>{account.credentials.password ? 'Password · connected' : 'Password · not configured'}</Text>
-          <Text style={styles.method}>{account.credentials.google ? 'Google · connected' : 'Google · not connected'}</Text>
-          <Text style={styles.method}>{account.credentials.apple ? 'Apple · connected' : 'Apple · not connected'}</Text>
-        </View>
+        <Text style={styles.body}>How you sign in to Pack One.</Text>
 
         {account.credentials.password ? (
           <View style={styles.panel}>
-            <Text style={styles.heading}>Change password</Text>
-            <Text style={styles.body}>Changing your password signs out every device.</Text>
+            <Text style={styles.heading}>Password</Text>
+            <Text style={styles.body}>Changing your password signs you out on every device.</Text>
+            {!editingPassword ? <Pressable accessibilityRole="button" onPress={() => setEditingPassword(true)} style={styles.button}><Text style={styles.buttonText}>Change password</Text></Pressable> : <>
+            
             <TextInput accessibilityLabel="Current password" autoCapitalize="none" autoComplete="current-password"
               onChangeText={setCurrentPassword} placeholder="Current password" placeholderTextColor={themeColor('faint')}
               secureTextEntry style={styles.input} value={currentPassword} />
@@ -102,19 +100,26 @@ function AccountSecurityScreen() {
               style={[styles.button, (changing || !currentPassword || newPassword.length < 8 || !confirmPassword) && styles.disabled]}>
               {changing ? <ActivityIndicator color={themeColor('accentDark')} /> : <Text style={styles.buttonText}>Change password</Text>}
             </Pressable>
+            <Pressable accessibilityRole="button" disabled={changing} onPress={() => { setEditingPassword(false); setCurrentPassword(''); setNewPassword(''); setConfirmPassword(''); setMessage(null); }} style={styles.button}><Text style={styles.buttonText}>Cancel</Text></Pressable>
+            </>}
           </View>
         ) : (
           <View style={styles.panel}>
             <Text style={styles.heading}>Password</Text>
             <Text style={styles.body}>
               {account.credentials.apple
-                ? 'This account signs in with Apple and does not have a Pack One password to change.'
+                ? Platform.OS === 'ios' ? 'This account signs in with Apple and does not have a Pack One password to change.' : 'This account uses an external sign-in method and does not have a Pack One password to change.'
                 : account.credentials.google
                   ? 'This account signs in with Google and does not have a Pack One password to change.'
                   : 'This account does not have a password to change.'}
             </Text>
           </View>
         )}
+        <View style={styles.panel}>
+          <Text style={[styles.heading, { color: themeColor('danger') }]}>Delete account</Text>
+          <Text style={styles.body}>Permanently deletes your Pack One account and profile and signs you out everywhere. This cannot be undone.</Text>
+          <Pressable accessibilityRole="button" onPress={() => router.push('/account-delete')} style={styles.button}><Text style={styles.buttonText}>Delete account</Text></Pressable>
+        </View>
       </ScrollView>
     </SafeAreaView>
   );

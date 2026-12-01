@@ -8,8 +8,7 @@ import {resultsCopy as copy} from '@/src/resultsCopy';
 import {colors,spacing} from '@/src/theme';
 import {themedStyles,useAppTheme} from '@/src/appearance';
 
-// Settings splits these controls: Emails & reminders shows news and weekly
-// results; Privacy & results shows the published-results exclusion.
+// The shared settings destination renders the email and publication sections separately.
 export function ResultsPreferences({settings=false,section}:{settings?:boolean;section?:'emails'|'privacy'}){
  useAppTheme();
  const [state,setState]=useState<ResultsSnapshot|null>(null);
@@ -70,13 +69,14 @@ export function ResultsPreferences({settings=false,section}:{settings?:boolean;s
    <View style={styles.actions}><Pressable accessibilityRole="link" onPress={()=>router.push('/privacy')}><Text style={styles.body}>Privacy Policy</Text></Pressable><Text style={styles.body}> · </Text><Pressable accessibilityRole="link" onPress={()=>router.push('/terms')}><Text style={styles.body}>Terms</Text></Pressable></View>
   </View>:null}
   {settings&&section!=='privacy'?<View style={styles.section}>
-   <Text style={styles.heading}>{copy.emailTitle}</Text>
+   <Text style={styles.heading}>{copy.emailLabel}</Text>
    <Text style={styles.heading}>{copy.newSetLabel}</Text><Text style={styles.body}>{copy.newSetBody}</Text>
-   <Text style={styles.body}>Pack One news: {state.newsEmailState==='on'?'On':'Off'}</Text>
+   <Text style={styles.body}>{state.newsEmailState==='on'?'On':'Off'}</Text>
    <View style={styles.actions}>{button(state.newsEmailState==='on'?'Turn off':'Turn on',state.newsEmailState==='on'?'news:off':'news:on')}</View>
    <Text style={styles.heading}>{copy.weeklyLabel}</Text><Text style={styles.body}>{copy.weeklyBody}</Text>
-   <Text style={styles.body}>Weekly results: {state.emailState==='on'?'On':'Off'}</Text>
+   <Text style={styles.body}>{state.emailState==='on'?'On':'Off'}</Text>
    <View style={styles.actions}>{button(state.emailState==='on'?'Turn off':'Turn on',state.emailState==='on'?'weekly:off':'weekly:on')}</View>
+   <Text style={styles.body}>{copy.emailFoot}</Text>
   </View>:null}
   {settings&&section!=='emails'?<View style={styles.section}>
    <Text style={styles.heading}>{copy.publishedTitle}</Text>
