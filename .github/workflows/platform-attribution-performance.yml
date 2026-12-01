@@ -14,7 +14,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       requested: ${{ steps.scope.outputs.requested }}
-    if: github.repository == 'killjoy00/mtg-ev-analyzer' && github.event.pull_request.number == 1898 && github.event.pull_request.head.repo.full_name == github.repository && github.actor == github.repository_owner && github.event.pull_request.draft == false
+    if: github.repository == 'killjoy00/mtg-ev-analyzer' && (github.event.pull_request.number == 1898 || github.head_ref == 'fix/production-attribution-proof-1897') && github.event.pull_request.head.repo.full_name == github.repository && github.actor == github.repository_owner && github.event.pull_request.draft == false
     steps:
       - uses: actions/checkout@v4
         with:
@@ -27,6 +27,7 @@ jobs:
         id: scope
         env:
           REVIEWED_HEAD: ${{ github.event.pull_request.head.sha }}
+          REQUEST_PR: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
           if ! git diff --name-only "$REVIEWED_HEAD^1" "$REVIEWED_HEAD" -- .github/platform-attribution-performance-request.json | grep -Fxq .github/platform-attribution-performance-request.json; then
@@ -39,7 +40,7 @@ jobs:
           const request=JSON.parse(fs.readFileSync('.github/platform-attribution-performance-request.json','utf8'));
           assert.deepEqual(Object.keys(request).sort(),['operation','pr_number','reason','source_parent']);
           assert.equal(request.operation,'compare-production-runtime');
-          assert.equal(request.pr_number,1898);
+          assert.equal(request.pr_number,Number(process.env.REQUEST_PR));
           assert.equal(request.source_parent,process.env.SOURCE_PARENT);
           assert.match(request.source_parent,/^[a-f0-9]{40}$/);
           assert.ok(typeof request.reason==='string'&&request.reason.trim());
@@ -56,6 +57,7 @@ jobs:
     env:
       LOAD_FIXTURE_FILE: /tmp/pack1-attribution-comparison-fixture.json
       CI_BRANCH_MAX_CU: '2'
+      PLATFORM_COMPARE_PRODUCTION_PROOF: ${{ github.head_ref == 'fix/production-attribution-proof-1897' }}
       PACK1_CAPACITY_TARGET: '25'
     steps:
       - uses: actions/checkout@v4
@@ -90,7 +92,11 @@ jobs:
           git cat-file -e "$baseline^{commit}"
           git merge-base --is-ancestor "$baseline" "$GITHUB_SHA"
           test "$baseline" != "$GITHUB_SHA"
-          if git cat-file -e "$baseline:worker/platform-attribution.mjs" 2>/dev/null; then
+          if [[ "$PLATFORM_COMPARE_PRODUCTION_PROOF" == true ]]; then
+            # This follow-up measures the live first staged release against
+            # the exact repair, using production-shaped attribution proof.
+            test "$baseline" = 1b766772d109a01bcba442e55bbb4a68f4fb5b2b
+          elif git cat-file -e "$baseline:worker/platform-attribution.mjs" 2>/dev/null; then
             echo '::error::Production already contains platform attribution; comparison requires a reviewed pre-feature baseline.'
             exit 1
           fi

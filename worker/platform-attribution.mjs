@@ -1,3 +1,4 @@
+import {timingSafeEqual} from 'node:crypto';
 import {guardIngress} from './ingress-auth.mjs';
 
 // Existing event types only; no new interaction collection or client fields.
@@ -13,10 +14,20 @@ export function storedAttribution(platform,nativeTransport) {
   return {platform:'unknown',nativeTransport:native};
 }
 
+const proofPattern=/^[a-f0-9]{64}$/;
+
+export function trustedAttribution(request,env=process.env) {
+  if(env.PACK1_REQUIRE_INGRESS==='1')return !guardIngress(request,env);
+  // Production retains direct callers. Prove only the gateway's platform
+  // claim here, without changing origin access or authorizing gameplay.
+  const expected=env.PACK1_ATTRIBUTION_SECRET;
+  const supplied=request.headers.get('x-pack1-attribution-proof');
+  return proofPattern.test(expected||'')&&proofPattern.test(supplied||'')&&
+    timingSafeEqual(Buffer.from(expected,'hex'),Buffer.from(supplied,'hex'));
+}
+
 export function requestAttribution(request,env=process.env) {
-  // A direct-origin request in an unguarded test/legacy environment must never
-  // be able to self-declare trusted platform metadata.
-  if(env.PACK1_REQUIRE_INGRESS!=='1'||guardIngress(request,env))return storedAttribution('unknown',false);
+  if(!trustedAttribution(request,env))return storedAttribution('unknown',false);
   const value=request.headers.get('x-pack1-attribution-platform');
   if(value==='native_unknown')return storedAttribution('unknown',true);
   return storedAttribution(value,value==='ios'||value==='android');
