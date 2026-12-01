@@ -3,6 +3,7 @@
 import {DRAFT_RUN_CORPUS_VERSION} from '../draft-run.mjs';
 import {SERVING_POLICY_VERSION} from '../serving-quality.mjs';
 import {gameDateKey} from '../game-date.mjs';
+import {PRODUCT_PLATFORM_EVENTS} from './platform-attribution.mjs';
 
 const PACIFIC="America/Los_Angeles";
 const datePattern=/^\d{4}-\d{2}-\d{2}$/;
@@ -235,6 +236,415 @@ LEFT JOIN first_players n USING(source,campaign)
 ORDER BY daily_completions DESC,daily_starts DESC,tracked_arrivals DESC,k.source,k.campaign
 LIMIT 80`;
 
+// Daily windows follow the scheduled Pacific game day. Non-Daily starts use
+// created_at and completions use the immutable acceptance timestamp, with an
+// explicit persistence-time fallback for legacy rows. A started cohort can
+// finish after the window; its eventual completion rate is not a ratio of
+// independent start and completion volumes.
+const PLATFORM_SCOPES=new Set(['daily','practice','shared','creator','all']);
+// Final-pick acceptance assigns the score in the same optimistic UPDATE as
+// the final answer. Prefer that compact authoritative completion fact; the
+// exact answer-count fallback retains legacy/unscored complete runs (and
+// synthetic fixtures). This avoids detoasting every completed answer history.
+// The reviewed production-sized clone had zero scored/partial mismatches.
+// Keep historical attribution and all other Admin report definitions unchanged.
+const PLATFORM_SCOPE_CTE=`WITH bounds AS (
+  SELECT ($1::date::timestamp AT TIME ZONE 'America/Los_Angeles') lo,
+    (($2::date+1)::timestamp AT TIME ZONE 'America/Los_Angeles') hi
+), resume_window AS MATERIALIZED (
+  SELECT session_id,resume_day,platform FROM draft_run_resume_observations
+  WHERE resume_day BETWEEN $1::date AND $2::date
+), candidate_runs AS MATERIALIZED (
+  SELECT s.id,s.player_id,s.environment,s.day,
+    CASE WHEN s.day IS NOT NULL THEN 'daily'
+         WHEN s.creator_challenge_id IS NOT NULL THEN 'creator'
+         WHEN s.challenge_id IS NOT NULL THEN 'shared' ELSE 'practice' END run_scope,
+    CASE WHEN s.day IS NULL AND s.creator_challenge_id IS NULL AND s.challenge_id IS NULL
+      AND jsonb_array_length(s.custom_set_ids)>0 THEN 'custom' ELSE s.environment END report_format,
+    coalesce(a.auth_user_id::text,'guest:'||s.player_id::text) person_id,
+    (CASE WHEN s.score IS NOT NULL THEN true ELSE jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) END) complete,
+    s.start_attribution_recorded_at,s.completion_accepted_at,
+    coalesce(s.day,(s.created_at AT TIME ZONE 'America/Los_Angeles')::date) start_day,
+    coalesce(s.day,(coalesce(s.completion_accepted_at,s.result_persisted_at) AT TIME ZONE 'America/Los_Angeles')::date) finish_day,
+    CASE WHEN s.start_platform='unknown' AND s.start_native_transport THEN 'native_unknown' ELSE s.start_platform END start_platform,
+    CASE WHEN s.completion_platform='unknown' AND s.completion_native_transport THEN 'native_unknown' ELSE s.completion_platform END completion_platform,
+    CASE WHEN s.day IS NOT NULL THEN true ELSE s.created_at>=b.lo AND s.created_at<b.hi END started_in_window,
+    CASE WHEN s.day IS NOT NULL THEN true ELSE
+      coalesce(coalesce(s.completion_accepted_at,s.result_persisted_at)>=b.lo AND coalesce(s.completion_accepted_at,s.result_persisted_at)<b.hi,false) END finished_in_window,
+    s.day IS NULL AND s.completion_accepted_at IS NULL AND s.result_persisted_at IS NOT NULL legacy_finish_time,
+    s.day IS NULL AND s.completion_accepted_at IS NULL AND s.result_persisted_at IS NULL unplaced_finish_time
+  FROM draft_run_sessions s JOIN players p ON p.id=s.player_id
+  LEFT JOIN account_links a ON a.player_id=s.player_id CROSS JOIN bounds b
+  WHERE (
+    ($3 IN ('daily','all') AND s.day BETWEEN $1::date AND $2::date)
+    OR ($3<>'daily' AND s.day IS NULL AND (
+      (s.created_at>=b.lo AND s.created_at<b.hi)
+      OR (s.completion_accepted_at>=b.lo AND s.completion_accepted_at<b.hi)
+      OR (s.completion_accepted_at IS NULL AND s.result_persisted_at>=b.lo AND s.result_persisted_at<b.hi)
+      OR EXISTS(SELECT 1 FROM resume_window r WHERE r.session_id=s.id)
+    ))
+  )
+    AND NOT s.measurement_qa
+    AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
+    AND NOT EXISTS (SELECT 1 FROM account_links l JOIN pack1_admins admin ON admin.auth_user_id=l.auth_user_id WHERE l.player_id=s.player_id)
+), scoped_runs AS MATERIALIZED (
+  SELECT * FROM candidate_runs WHERE $3='all' OR run_scope=$3
+)`;
+export const ADMIN_PLATFORM_SQL=PLATFORM_SCOPE_CTE+`, platform_events AS (
+  SELECT id session_id,report_format environment,player_id,person_id,start_platform platform,'start' event_kind,complete,false legacy_finish_time,unplaced_finish_time,start_attribution_recorded_at IS NOT NULL stamped
+  FROM scoped_runs WHERE started_in_window
+  UNION ALL
+  SELECT id,report_format,player_id,person_id,completion_platform,'completion',true,legacy_finish_time,false,completion_accepted_at IS NOT NULL
+  FROM scoped_runs WHERE complete AND finished_in_window
+  UNION ALL
+  SELECT s.id,s.report_format,s.player_id,s.person_id,r.platform,'resume',s.complete,false,false,true
+  FROM scoped_runs s JOIN resume_window r ON r.session_id=s.id
+)
+SELECT coalesce(environment,'all') environment,coalesce(platform,'all') platform,
+  count(*) FILTER(WHERE event_kind='start')::int run_starts,
+  count(*) FILTER(WHERE event_kind='completion')::int run_completions,
+  count(DISTINCT session_id) FILTER(WHERE event_kind='resume')::int observed_resumed_runs,
+  count(*) FILTER(WHERE event_kind='start' AND stamped)::int instrumented_starts,
+  count(*) FILTER(WHERE event_kind='completion' AND stamped)::int instrumented_completions,
+  count(*) FILTER(WHERE event_kind='start' AND complete)::int completed_start_cohort,
+  count(*) FILTER(WHERE event_kind='completion' AND legacy_finish_time)::int legacy_timed_completions,
+  count(*) FILTER(WHERE event_kind='start' AND complete AND unplaced_finish_time)::int unplaced_completed_starts,
+  count(DISTINCT player_id) FILTER(WHERE event_kind='completion')::int completing_player_ids,
+  count(DISTINCT person_id) FILTER(WHERE event_kind='completion')::int completing_linked_or_guest_identities,
+  count(DISTINCT player_id)::int active_player_ids
+FROM platform_events
+GROUP BY GROUPING SETS ((environment,platform),(environment),(platform),())
+ORDER BY environment,platform`;
+
+// Distinct active IDs and returning finishers are recomputed for each calendar
+// period. Partial weeks/months cover only the requested dates. "Returning"
+// means a prior completed Daily, not a causal effect of platform choice.
+export const ADMIN_PLATFORM_TRENDS_SQL=PLATFORM_SCOPE_CTE+`, activity AS (
+  SELECT report_format environment,player_id,person_id,start_platform platform,start_day report_day,'start' kind FROM scoped_runs WHERE started_in_window
+  UNION ALL SELECT report_format,player_id,person_id,completion_platform,finish_day,'completion' FROM scoped_runs WHERE complete AND finished_in_window
+  UNION ALL SELECT s.report_format,s.player_id,s.person_id,r.platform,r.resume_day,'resume' FROM scoped_runs s JOIN resume_window r ON r.session_id=s.id
+), relevant AS MATERIALIZED (
+  SELECT DISTINCT person_id FROM activity
+), first_daily AS (
+  SELECT r.person_id,min(s.day) first_day FROM draft_run_sessions s JOIN players p ON p.id=s.player_id
+  LEFT JOIN account_links a ON a.player_id=s.player_id
+  JOIN relevant r ON r.person_id=coalesce(a.auth_user_id::text,'guest:'||s.player_id::text)
+  WHERE s.day IS NOT NULL AND (CASE WHEN s.score IS NOT NULL THEN true ELSE jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) END)
+    AND NOT s.measurement_qa AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
+    AND NOT EXISTS(SELECT 1 FROM pack1_admins admin WHERE admin.auth_user_id=a.auth_user_id)
+  GROUP BY r.person_id
+), periods AS (
+  SELECT a.*,d.kind period,d.report_start,greatest(d.report_start,$1::date) covered_start
+  FROM activity a CROSS JOIN LATERAL (VALUES
+    ('day',a.report_day),('week',date_trunc('week',a.report_day::timestamp)::date),
+    ('month',date_trunc('month',a.report_day::timestamp)::date)) d(kind,report_start)
+), counts AS (
+  SELECT period,report_start::text period_start,coalesce(environment,'all') environment,coalesce(platform,'all') platform,
+    count(*) FILTER(WHERE p.kind='start')::int starts,count(*) FILTER(WHERE p.kind='completion')::int completions,
+    count(DISTINCT player_id)::int active_player_ids,count(DISTINCT person_id)::int active_identities,
+    count(DISTINCT player_id) FILTER(WHERE p.kind='completion')::int completing_player_ids,
+    count(DISTINCT person_id) FILTER(WHERE p.kind='completion' AND f.first_day<p.covered_start)::int returning_daily_identities
+  FROM periods p LEFT JOIN first_daily f USING(person_id)
+  GROUP BY GROUPING SETS ((period,report_start,environment,platform),(period,report_start,environment),(period,report_start,platform),(period,report_start))
+)
+SELECT * FROM counts ORDER BY period,period_start,environment,platform`;
+
+// First stored stamp is evidence, not an asserted deployment timestamp.
+export const ADMIN_ATTRIBUTION_COVERAGE_SQL=`SELECT
+  (SELECT min(start_attribution_recorded_at)::text FROM draft_run_sessions WHERE start_attribution_recorded_at IS NOT NULL) first_start_stamp,
+  (SELECT min(completion_accepted_at)::text FROM draft_run_sessions WHERE completion_accepted_at IS NOT NULL) first_completion_stamp,
+  (SELECT min(first_resumed_at)::text FROM draft_run_resume_observations) first_resume_stamp`;
+
+// Only completions in the requested window contribute. The transition matrix
+// counts runs; adoption counts existing linked-account or guest identities.
+// Unknown never implies a platform and "only" means only among observed known
+// transports, not a claim about other devices or browsing.
+export const ADMIN_PLATFORM_DETAILS_SQL=PLATFORM_SCOPE_CTE+`, completing AS MATERIALIZED (
+  SELECT report_format environment,person_id,start_platform,completion_platform
+  FROM scoped_runs WHERE complete AND finished_in_window
+), transitions AS (
+  SELECT coalesce(environment,'all') environment,start_platform,completion_platform,count(*)::int completions
+  FROM completing GROUP BY GROUPING SETS ((environment,start_platform,completion_platform),(start_platform,completion_platform))
+), identities AS (
+  SELECT coalesce(environment,'all') environment,person_id,
+    bool_or(completion_platform='web') web,
+    bool_or(completion_platform IN ('ios','android','native_unknown')) native,
+    bool_or(completion_platform='ios') ios,bool_or(completion_platform='android') android,
+    bool_or(completion_platform='native_unknown') native_os_unknown,
+    bool_or(completion_platform='unknown') unknown
+  FROM completing GROUP BY GROUPING SETS ((environment,person_id),(person_id))
+), adoption AS (
+  SELECT environment,count(*)::int total_identities,
+    count(*) FILTER(WHERE web AND NOT native)::int web_only_observed,
+    count(*) FILTER(WHERE native AND NOT web)::int native_only_observed,
+    count(*) FILTER(WHERE web AND native)::int web_and_native,
+    count(*) FILTER(WHERE NOT web AND NOT native)::int unknown_only,
+    count(*) FILTER(WHERE ios AND android)::int ios_and_android,
+    count(*) FILTER(WHERE ios AND NOT android AND NOT web AND NOT native_os_unknown)::int ios_only_observed,
+    count(*) FILTER(WHERE android AND NOT ios AND NOT web AND NOT native_os_unknown)::int android_only_observed,
+    count(*) FILTER(WHERE unknown)::int with_unknown
+  FROM identities GROUP BY environment
+)
+SELECT coalesce((SELECT jsonb_agg(to_jsonb(t) ORDER BY environment,start_platform,completion_platform) FROM transitions t),'[]'::jsonb)::text transitions,
+  coalesce((SELECT jsonb_agg(to_jsonb(a) ORDER BY environment) FROM adoption a),'[]'::jsonb)::text adoption`;
+
+// First-Daily acquisition and retention are gameplay cohorts, NOT installs,
+// traffic sources or account sign-ups. Compute each identity's history before
+// the window filter. A first day with multiple transport categories gets a
+// single mixed/uncertain bucket rather than an arbitrary timestamp tie-break.
+export const ADMIN_PLATFORM_COHORT_SQL=`WITH eligible_daily AS MATERIALIZED (
+  SELECT coalesce(a.auth_user_id::text,'guest:'||s.player_id::text) person_id,s.day,
+    (CASE WHEN s.score IS NOT NULL THEN true ELSE jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) END) complete,
+    CASE WHEN s.start_platform='unknown' AND s.start_native_transport THEN 'native_unknown' ELSE s.start_platform END start_platform,
+    CASE WHEN s.completion_platform='unknown' AND s.completion_native_transport THEN 'native_unknown' ELSE s.completion_platform END completion_platform
+  FROM draft_run_sessions s JOIN players p ON p.id=s.player_id
+  LEFT JOIN account_links a ON a.player_id=s.player_id
+  WHERE s.day IS NOT NULL AND s.day<=$3::date
+    AND NOT s.measurement_qa
+    AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
+    AND NOT EXISTS(SELECT 1 FROM account_links l JOIN pack1_admins admin ON admin.auth_user_id=l.auth_user_id WHERE l.player_id=s.player_id)
+), identity_days AS (
+  SELECT person_id,day,bool_or(complete) complete,
+    CASE WHEN count(DISTINCT start_platform)>1 THEN 'mixed' ELSE min(start_platform) END start_platform,
+    CASE WHEN count(DISTINCT completion_platform) FILTER(WHERE complete)>1 THEN 'mixed'
+         ELSE min(completion_platform) FILTER(WHERE complete) END completion_platform
+  FROM eligible_daily GROUP BY person_id,day
+), histories AS (
+  SELECT person_id,min(day) first_start,min(day) FILTER(WHERE complete) first_completion,
+    (array_agg(start_platform ORDER BY day))[1] first_start_platform,
+    (array_agg(completion_platform ORDER BY day) FILTER(WHERE complete))[1] first_completion_platform,
+    array_agg(day ORDER BY day) FILTER(WHERE complete) completed_days
+  FROM identity_days GROUP BY person_id
+), cohorts AS (
+  SELECT 'first_start' kind,first_start_platform platform,first_start cohort_day,
+    coalesce(first_completion BETWEEN first_start AND first_start+6,false) converted,
+    false next_return,false week_return,false three_in_seven,false exact7,false exact14,false exact30,false return14,false return30,false seven_in_30,false fifteen_in_30
+  FROM histories WHERE first_start BETWEEN $1::date AND $2::date
+  UNION ALL
+  SELECT 'first_completion',first_completion_platform,first_completion,false,
+    first_completion+1=ANY(completed_days),
+    EXISTS(SELECT 1 FROM unnest(completed_days) d(day) WHERE d.day BETWEEN first_completion+1 AND first_completion+7),
+    (SELECT count(*) FROM unnest(completed_days) d(day) WHERE d.day BETWEEN first_completion AND first_completion+6)>=3,
+    first_completion+7=ANY(completed_days),first_completion+14=ANY(completed_days),first_completion+30=ANY(completed_days),
+    EXISTS(SELECT 1 FROM unnest(completed_days) d(day) WHERE d.day BETWEEN first_completion+1 AND first_completion+14),
+    EXISTS(SELECT 1 FROM unnest(completed_days) d(day) WHERE d.day BETWEEN first_completion+1 AND first_completion+30),
+    (SELECT count(*) FROM unnest(completed_days) d(day) WHERE d.day BETWEEN first_completion AND first_completion+29)>=7,
+    (SELECT count(*) FROM unnest(completed_days) d(day) WHERE d.day BETWEEN first_completion AND first_completion+29)>=15
+  FROM histories WHERE first_completion BETWEEN $1::date AND $2::date
+)
+SELECT kind,coalesce(platform,'all') platform,count(*)::int cohort_people,
+  count(*) FILTER(WHERE kind='first_start' AND cohort_day+6<$3::date)::int conversion_mature,
+  count(*) FILTER(WHERE kind='first_start' AND cohort_day+6<$3::date AND converted)::int conversion_completed,
+  count(*) FILTER(WHERE kind='first_completion' AND cohort_day+1<$3::date)::int next_day_mature,
+  count(*) FILTER(WHERE kind='first_completion' AND cohort_day+1<$3::date AND next_return)::int next_day_returned,
+  count(*) FILTER(WHERE kind='first_completion' AND cohort_day+7<$3::date)::int seven_day_mature,
+  count(*) FILTER(WHERE kind='first_completion' AND cohort_day+7<$3::date AND week_return)::int seven_day_returned,
+  count(*) FILTER(WHERE kind='first_completion' AND cohort_day+6<$3::date)::int three_in_seven_mature,
+  count(*) FILTER(WHERE kind='first_completion' AND cohort_day+6<$3::date AND three_in_seven)::int three_in_seven_reached,
+  count(*) FILTER(WHERE kind='first_completion' AND cohort_day+7<$3::date AND exact7)::int exact7_returned,
+  count(*) FILTER(WHERE kind='first_completion' AND cohort_day+14<$3::date)::int fourteen_day_mature,
+  count(*) FILTER(WHERE kind='first_completion' AND cohort_day+14<$3::date AND exact14)::int exact14_returned,
+  count(*) FILTER(WHERE kind='first_completion' AND cohort_day+14<$3::date AND return14)::int fourteen_day_returned,
+  count(*) FILTER(WHERE kind='first_completion' AND cohort_day+30<$3::date)::int thirty_day_mature,
+  count(*) FILTER(WHERE kind='first_completion' AND cohort_day+30<$3::date AND exact30)::int exact30_returned,
+  count(*) FILTER(WHERE kind='first_completion' AND cohort_day+30<$3::date AND return30)::int thirty_day_returned,
+  count(*) FILTER(WHERE kind='first_completion' AND cohort_day+29<$3::date)::int activity30_mature,
+  count(*) FILTER(WHERE kind='first_completion' AND cohort_day+29<$3::date AND seven_in_30)::int seven_in_30_reached,
+  count(*) FILTER(WHERE kind='first_completion' AND cohort_day+29<$3::date AND fifteen_in_30)::int fifteen_in_30_reached
+FROM cohorts GROUP BY GROUPING SETS ((kind,platform),(kind)) ORDER BY kind,platform`;
+
+// Existing membership UI markers are client telemetry, not payment receipts.
+// Distinguish older client-declared context from server-stamped transport.
+// First offer per existing identity in the selected window anchors a mature
+// seven-day observation, not a causal or new-paid-subscriber conversion.
+export const ADMIN_MEMBERSHIP_PLATFORM_SQL=`WITH bounds AS (
+  SELECT ($1::date::timestamp AT TIME ZONE 'America/Los_Angeles') lo,
+    (($2::date+1)::timestamp AT TIME ZONE 'America/Los_Angeles') hi
+), eligible AS MATERIALIZED (
+  SELECT p.id player_id,a.auth_user_id,coalesce(a.auth_user_id::text,'guest:'||p.id::text) person_id
+  FROM players p LEFT JOIN account_links a ON a.player_id=p.id
+  WHERE NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
+    AND NOT EXISTS(SELECT 1 FROM draft_run_sessions s WHERE s.player_id=p.id AND s.measurement_qa)
+    AND NOT EXISTS(SELECT 1 FROM pack1_admins admin WHERE admin.auth_user_id=a.auth_user_id)
+), event_pool AS MATERIALIZED (
+  SELECT e.id,e.created_at,p.person_id,e.event_name,
+    CASE WHEN e.event_props->>'attribution_platform' IN ('web','ios','android','native_unknown','unknown') THEN e.event_props->>'attribution_platform'
+      WHEN e.event_props->>'context' IN ('web','ios','android') THEN e.event_props->>'context' ELSE 'unknown' END platform,
+    CASE WHEN e.event_props->>'attribution_platform' IN ('web','ios','android','native_unknown','unknown') THEN 'gateway'
+      WHEN e.event_props->>'context' IN ('web','ios','android') THEN 'legacy_declared' ELSE 'unknown' END basis,
+    e.created_at<b.hi in_window
+  FROM analytics_events e JOIN eligible p USING(player_id) CROSS JOIN bounds b
+  WHERE e.created_at>=b.lo AND e.created_at<least(b.hi+interval '7 days',now())
+    AND (e.event_name IN ('membership_offer_viewed','membership_purchase_clicked','membership_checkout_started','membership_connection_started',
+      'membership_connection_succeeded','membership_restore_started','membership_verification_succeeded','membership_purchase_cancelled','membership_purchase_failed')
+      OR (e.event_name='elite_activated' AND e.event_props->>'provider'='patreon'))
+), stages AS (
+  SELECT coalesce(platform,'all') platform,coalesce(basis,'all') basis,
+    count(DISTINCT person_id) FILTER(WHERE event_name='membership_offer_viewed')::int offer_people,
+    count(DISTINCT person_id) FILTER(WHERE event_name='membership_purchase_clicked')::int click_people,
+    count(DISTINCT person_id) FILTER(WHERE event_name='membership_checkout_started')::int checkout_people,
+    count(DISTINCT person_id) FILTER(WHERE event_name='membership_connection_started')::int connection_people,
+    count(DISTINCT person_id) FILTER(WHERE event_name='membership_connection_succeeded')::int connected_people,
+    count(DISTINCT person_id) FILTER(WHERE event_name='membership_restore_started')::int restore_people,
+    count(DISTINCT person_id) FILTER(WHERE event_name='membership_verification_succeeded')::int verification_people,
+    count(DISTINCT person_id) FILTER(WHERE event_name='membership_purchase_cancelled')::int cancelled_people,
+    count(DISTINCT person_id) FILTER(WHERE event_name='membership_purchase_failed')::int failed_people
+  FROM event_pool WHERE in_window AND event_name<>'elite_activated'
+  GROUP BY GROUPING SETS ((platform,basis),())
+), first_offers AS MATERIALIZED (
+  SELECT DISTINCT ON (person_id) person_id,created_at,platform,basis
+  FROM event_pool WHERE in_window AND event_name='membership_offer_viewed'
+  ORDER BY person_id,created_at,id
+), followup_events AS MATERIALIZED (
+  SELECT person_id,created_at,event_name FROM event_pool WHERE event_name<>'membership_offer_viewed'
+  UNION ALL
+  SELECT p.person_id,a.created_at,'apple_production_chain_observed'
+  FROM apple_subscription_entitlements a JOIN eligible p USING(auth_user_id) CROSS JOIN bounds b
+  WHERE a.environment='Production' AND a.created_at>=b.lo AND a.created_at<least(b.hi+interval '7 days',now())
+  UNION ALL
+  SELECT p.person_id,g.created_at,'play_production_token_observed'
+  FROM google_play_subscription_entitlements g JOIN eligible p USING(auth_user_id) CROSS JOIN bounds b
+  WHERE g.environment='Production' AND g.created_at>=b.lo AND g.created_at<least(b.hi+interval '7 days',now())
+), flags AS (
+  SELECT f.person_id,f.platform,f.basis,f.created_at+interval '7 days'<=now() mature,
+    bool_or(e.event_name='membership_purchase_clicked') clicked,
+    bool_or(e.event_name IN ('membership_checkout_started','membership_connection_started')) attempted,
+    bool_or(e.event_name='membership_verification_succeeded') verification_marker,
+    bool_or(e.event_name='elite_activated') patreon_activation,
+    bool_or(e.event_name='apple_production_chain_observed') apple_observation,
+    bool_or(e.event_name='play_production_token_observed') play_observation,
+    bool_or(e.event_name IN ('elite_activated','apple_production_chain_observed','play_production_token_observed')) any_provider_observation
+  FROM first_offers f LEFT JOIN followup_events e ON e.person_id=f.person_id AND e.created_at>=f.created_at AND e.created_at<f.created_at+interval '7 days'
+  GROUP BY f.person_id,f.platform,f.basis,f.created_at
+), followups AS (
+  SELECT coalesce(platform,'all') platform,coalesce(basis,'all') basis,
+    count(*)::int offer_cohort,count(*) FILTER(WHERE mature)::int mature,
+    count(*) FILTER(WHERE mature AND clicked)::int clicked,
+    count(*) FILTER(WHERE mature AND attempted)::int attempted,
+    count(*) FILTER(WHERE mature AND verification_marker)::int verification_marker,
+    count(*) FILTER(WHERE mature AND patreon_activation)::int patreon_activation,
+    count(*) FILTER(WHERE mature AND apple_observation)::int apple_observation,
+    count(*) FILTER(WHERE mature AND play_observation)::int play_observation,
+    count(*) FILTER(WHERE mature AND any_provider_observation)::int any_provider_observation
+  FROM flags GROUP BY GROUPING SETS ((platform,basis),())
+)
+SELECT coalesce((SELECT jsonb_agg(to_jsonb(s) ORDER BY basis,platform) FROM stages s),'[]'::jsonb)::text stages,
+  coalesce((SELECT jsonb_agg(to_jsonb(f) ORDER BY basis,platform) FROM followups f),'[]'::jsonb)::text followups`;
+
+// Membership-eligible placement proxies only. Start != home impression and
+// final acceptance != results render. Retain unknown platform/eligibility.
+// No per-player, sponsor or device records leave the database.
+// A checked placement is evidence from the existing serving endpoint, not
+// a game start, completion, actual ad impression, or projected inventory.
+// Deduplicate repeat checks within player/placement/platform/Pacific day.
+// A changing membership decision within that bucket is conservatively blocked.
+export const ADMIN_SPONSOR_INVENTORY_SQL=`WITH checks AS MATERIALIZED (
+  SELECT e.player_id,coalesce(a.auth_user_id::text,'guest:'||e.player_id::text) person_id,
+    (e.created_at AT TIME ZONE 'America/Los_Angeles')::date observed_day,
+    CASE WHEN e.event_props->>'placement'='home_banner' THEN 'home_banner'
+      WHEN e.event_props->>'placement' LIKE 'format_home:%' THEN 'format_home' ELSE 'result' END stage,
+    CASE WHEN e.event_props->>'placement'='home_banner' THEN 'hub'
+      ELSE split_part(e.event_props->>'placement',':',2) END environment,
+    e.event_props->>'platform' platform,e.event_props->>'eligibility' eligibility
+  FROM analytics_events e JOIN players p ON p.id=e.player_id LEFT JOIN account_links a ON a.player_id=e.player_id
+  WHERE e.event_name='sponsor_placement_checked'
+    AND e.created_at>=($1::date::timestamp AT TIME ZONE 'America/Los_Angeles')
+    AND e.created_at<(($2::date+1)::timestamp AT TIME ZONE 'America/Los_Angeles')
+    AND e.event_props->>'placement' IN ('home_banner','format_home:mixed','format_home:latest','format_home:powered-cube','daily_result:mixed','daily_result:latest','daily_result:powered-cube')
+    AND e.event_props->>'platform' IN ('web','ios','android','native_unknown','unknown')
+    AND e.event_props->>'eligibility' IN ('eligible','ad_free','blocked','unknown')
+    AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
+    AND NOT EXISTS(SELECT 1 FROM account_links l JOIN pack1_admins admin ON admin.auth_user_id=l.auth_user_id WHERE l.player_id=p.id)
+), opportunities AS (
+  SELECT player_id,person_id,observed_day,stage,environment,platform,
+    CASE WHEN count(DISTINCT eligibility)>1 THEN 'blocked' ELSE min(eligibility) END eligibility
+  FROM checks GROUP BY player_id,person_id,observed_day,stage,environment,platform
+)
+SELECT stage,coalesce(environment,'all') environment,coalesce(platform,'all') platform,
+  count(*)::int opportunities,count(DISTINCT observed_day)::int observed_days,
+  count(DISTINCT player_id)::int player_ids,count(DISTINCT person_id)::int identities,
+  count(*) FILTER(WHERE eligibility='eligible')::int membership_eligible,
+  count(DISTINCT person_id) FILTER(WHERE eligibility='eligible')::int eligible_identities,
+  count(DISTINCT player_id) FILTER(WHERE eligibility='eligible')::int eligible_player_ids,
+  count(*) FILTER(WHERE eligibility='ad_free')::int ad_free,
+  count(*) FILTER(WHERE eligibility='blocked')::int blocked,
+  count(*) FILTER(WHERE eligibility='unknown')::int unknown
+FROM opportunities GROUP BY GROUPING SETS ((stage,environment,platform),(stage,environment),(stage,platform),(stage))
+ORDER BY stage,environment,platform`;
+
+// Only observed result-placement eligibility, not total inventory. Require
+// checks on every day of the fixed past window, reconciled states and a
+// large cohort. No granular external output or inferred missing observations.
+export function sponsorShareablePlanning(rows,from,to,today=gameDateKey()) {
+  const days=(Date.parse(to)-Date.parse(from))/86400000+1;
+  const totals=rows.filter(r=>r.stage==='result'&&r.environment==='all'&&r.platform==='all');
+  const total=totals[0];
+  const validCount=value=>(typeof value==='number'||typeof value==='string'&&/^\d+$/.test(value))&&Number.isSafeInteger(Number(value))&&Number(value)>=0;
+  const fields=['opportunities','observed_days','membership_eligible','eligible_identities','ad_free','unknown','blocked'];
+  if(!validDate(from)||!validDate(to)||!validDate(today)||to>=today||days!==30||totals.length!==1||
+     !fields.every(k=>validCount(total[k]))||Number(total.observed_days)!==30||Number(total.eligible_identities)<20||
+     Number(total.eligible_identities)>Number(total.membership_eligible)||
+     Number(total.unknown)!==0||Number(total.blocked)!==0||
+     Number(total.opportunities)!==Number(total.membership_eligible)+Number(total.ad_free))
+    return {available:false,reason:'Requires observed result-placement checks on all 30 completed days, reconciled eligibility and at least 20 eligible identities. No extrapolation.'};
+  return {available:true,from,to,eligible_result_placement_checks:Number(total.membership_eligible),
+    definition:'Observed membership-eligible result placement player-day/platform/format buckets only; not all completions, unique impressions, or guaranteed delivery. External use requires owner review of fixed, non-overlapping periods.'};
+}
+
+// Existing interaction telemetry only: gateway-derived platform, never infer
+// a historical platform from context. These counts are not account signups,
+// installs, purchases, or unique people. The Admin report is internal.
+export const ADMIN_PRODUCT_PLATFORM_SQL=`WITH product_events AS (
+  SELECT e.event_name,e.player_id,
+    CASE WHEN e.event_props->>'attribution_platform' IN ('web','ios','android','native_unknown','unknown')
+      THEN e.event_props->>'attribution_platform' ELSE 'unknown' END platform,
+    e.event_props->>'attribution_platform' IN ('web','ios','android','native_unknown','unknown') stamped
+  FROM analytics_events e JOIN players p ON p.id=e.player_id
+  WHERE e.created_at>=($1::date::timestamp AT TIME ZONE 'America/Los_Angeles')
+    AND e.created_at<(($2::date+1)::timestamp AT TIME ZONE 'America/Los_Angeles')
+    AND e.event_name IN (${PRODUCT_PLATFORM_EVENTS.map(name=>"'"+name+"'").join(',')},'account_claimed','elite_activated')
+    AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
+    AND NOT EXISTS(SELECT 1 FROM draft_run_sessions s WHERE s.player_id=p.id AND s.measurement_qa)
+    AND NOT EXISTS(SELECT 1 FROM account_links l JOIN pack1_admins a ON a.auth_user_id=l.auth_user_id WHERE l.player_id=p.id)
+)
+SELECT event_name,coalesce(platform,'all') platform,count(*)::int events,
+  count(DISTINCT player_id)::int player_ids,count(*) FILTER(WHERE stamped)::int stamped_events
+FROM product_events GROUP BY GROUPING SETS ((event_name,platform),(event_name)) ORDER BY event_name,platform`;
+
+// Existing authenticated linkage only. Compare the same accounts over
+// fourteen fully elapsed game days on each side of first observed native
+// completion. The anchor day is excluded, and all-platform totals retain
+// unknown completions. This is descriptive, not install attribution or causal.
+export const ADMIN_NATIVE_ADOPTION_SQL=`WITH completed AS MATERIALIZED (
+  SELECT a.auth_user_id,s.day,
+    CASE WHEN s.completion_platform='unknown' AND s.completion_native_transport THEN 'native_unknown' ELSE s.completion_platform END platform
+  FROM draft_run_sessions s JOIN account_links a ON a.player_id=s.player_id JOIN players p ON p.id=s.player_id
+  WHERE s.day IS NOT NULL AND s.day<$3::date AND (CASE WHEN s.score IS NOT NULL THEN true ELSE jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) END)
+    AND NOT s.measurement_qa AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
+    AND NOT EXISTS(SELECT 1 FROM pack1_admins admin WHERE admin.auth_user_id=a.auth_user_id)
+), first_native AS (
+  SELECT auth_user_id,min(day) FILTER(WHERE platform IN ('ios','android','native_unknown')) anchor_day
+  FROM completed GROUP BY auth_user_id
+), matched AS (
+  SELECT f.auth_user_id,f.anchor_day,
+    count(*) FILTER(WHERE c.day<f.anchor_day)::int before_total,
+    count(*) FILTER(WHERE c.day>f.anchor_day)::int after_total,
+    count(*) FILTER(WHERE c.day<f.anchor_day AND c.platform='web')::int before_web,
+    count(*) FILTER(WHERE c.day>f.anchor_day AND c.platform='web')::int after_web,
+    count(*) FILTER(WHERE c.day>f.anchor_day AND c.platform IN ('ios','android','native_unknown'))::int after_native,
+    count(*) FILTER(WHERE c.day<f.anchor_day AND c.platform='unknown')::int before_unknown,
+    count(*) FILTER(WHERE c.day>f.anchor_day AND c.platform='unknown')::int after_unknown
+  FROM first_native f JOIN completed c ON c.auth_user_id=f.auth_user_id AND c.day BETWEEN f.anchor_day-14 AND f.anchor_day+14 AND c.day<>f.anchor_day
+  WHERE f.anchor_day BETWEEN $1::date AND $2::date AND f.anchor_day+14<$3::date
+  GROUP BY f.auth_user_id,f.anchor_day
+  HAVING count(*) FILTER(WHERE c.day<f.anchor_day AND c.platform='web')>0
+)
+SELECT count(*)::int matched_accounts,coalesce(sum(before_total),0)::int before_total,
+  coalesce(sum(after_total),0)::int after_total,coalesce(sum(before_web),0)::int before_web,
+  coalesce(sum(after_web),0)::int after_web,coalesce(sum(after_native),0)::int after_native,
+  coalesce(sum(before_unknown),0)::int before_unknown,coalesce(sum(after_unknown),0)::int after_unknown
+FROM matched`;
+
 export async function handleDashboardAdmin(request,query) {
   const url=new URL(request.url),path=url.pathname;
   if(request.method!=='GET')throw Object.assign(Error('Method not allowed.'),{status:405});
@@ -243,6 +653,72 @@ export async function handleDashboardAdmin(request,query) {
     const found=rows(data);
     return {generated_at:new Date().toISOString(),day,corpus_scope:'all',
       daily:found.filter(x=>x.kind==='day'),weekly:found.filter(x=>x.kind==='week')};
+  }
+  if(path==='/v1/admin/overview/sponsor-inventory') {
+    const {from,to}=dateRange(url,{days:30,maxDays:90});
+    if(to>gameDateKey())throw Object.assign(Error('Choose dates no later than today.'),{status:400});
+    const data=rows(await timed(query,'sponsor_inventory',ADMIN_SPONSOR_INVENTORY_SQL,[from,to]));
+    return {generated_at:new Date().toISOString(),from,to,rows:data,internal_only:true,
+      planning:sponsorShareablePlanning(data,from,to),
+      definitions:{home_banner:'Observed eligibility check of the Daily home banner',
+        format_home:'Observed eligibility check of a format-specific Daily home placement',
+        result:'Observed eligibility check of an owned completed Daily result placement, not final pick',
+        eligible:'Existing direct sponsorship serving decision; one checked player-day/platform/placement bucket. Mixed states are blocked. Not consent or delivery.',
+        unknown:'Unobserved placements are not inferred. Direct sponsorship delivery off means no placement checks. Other ad providers are not measured here.',
+        impressions:'Not measured here: use the separate campaign render, viewability and click report.'}};
+  }
+  if(path==='/v1/admin/overview/membership-platforms') {
+    const {from,to}=dateRange(url,{days:30,maxDays:90});
+    if(to>gameDateKey())throw Object.assign(Error('Choose dates no later than today.'),{status:400});
+    const data=rows(await timed(query,'membership_platforms',ADMIN_MEMBERSHIP_PLATFORM_SQL,[from,to]))[0];
+    const array=value=>{const parsed=typeof value==='string'?JSON.parse(value):value;if(!Array.isArray(parsed))throw Error('Missing membership report');return parsed;};
+    return {generated_at:new Date().toISOString(),from,to,stages:array(data?.stages),followups:array(data?.followups),
+      definitions:{stages:'Distinct existing identities reporting each UI stage, independently; not payments or sequential conversion',
+        attribution:'Gateway transport stamped on new membership events; older client-declared context remains separate',
+        followups:'One first offer per identity in window; later observed events within seven days, mature offers only, any platform',
+        provider_observations:'Patreon Elite grant transitions and first stored server observations of Apple Production chains and Google Play Production tokens; may be reactivations, restores, replacements or inactive subscriptions; not new paid purchases',
+        exclusions:'QA and staff; Apple and Google Play Sandbox excluded; no inferred linkage'}};
+  }
+  if(path==='/v1/admin/overview/platform-cohorts') {
+    const {from,to}=dateRange(url,{days:30,maxDays:366}),today=gameDateKey();
+    if(to>today)throw Object.assign(Error('Choose dates no later than today.'),{status:400});
+    const data=await timed(query,'platform_cohorts',ADMIN_PLATFORM_COHORT_SQL,[from,to,today]);
+    return {generated_at:new Date().toISOString(),from,to,as_of_day:today,corpus_scope:'all',rows:rows(data),
+      definitions:{acquisition:'First recorded Daily start, not install or signup; conversion by the end of its seventh Pacific game day',
+        retention:'First completed Daily day, then completed play on any platform on day +1, days +1 through +7, or at least three distinct days including first day through +6',
+        platform:'Single platform category per first day; multiple categories are mixed/uncertain; unknown is retained',
+        maturity:'Only completed follow-up windows enter denominators; the current Pacific day is not mature',
+        identity:'Existing linked account or guest player ID; no inferred links'}};
+  }
+  if(path==='/v1/admin/overview/platform-trends') {
+    const {from,to}=dateRange(url,{days:14,maxDays:366});
+    const scope=url.searchParams.get('scope')||'daily';
+    if(!PLATFORM_SCOPES.has(scope)||to>gameDateKey())throw Object.assign(Error('Choose a valid date range and run type.'),{status:400});
+    const [data,coverage,product,adoption]=await Promise.all([timed(query,'platform_trends',ADMIN_PLATFORM_TRENDS_SQL,[from,to,scope]),timed(query,'platform_coverage',ADMIN_ATTRIBUTION_COVERAGE_SQL,[]),timed(query,'product_platform',ADMIN_PRODUCT_PLATFORM_SQL,[from,to]),scope==='daily'?timed(query,'native_adoption',ADMIN_NATIVE_ADOPTION_SQL,[from,to,gameDateKey()]):Promise.resolve({rows:[]})]);
+    return {from,to,scope,rows:rows(data),coverage:rows(coverage)[0]||{},product_events:rows(product),native_adoption:rows(adoption)[0]||null,
+      definitions:{periods:'Pacific calendar days, Monday-based weeks, and months, clipped to range',
+        active:'Distinct existing player IDs with start, finish or observed resume; not total site visitors',
+        returning:'Completing identity whose first completed Daily precedes the covered period; not causal platform retention'}};
+  }
+  if(path==='/v1/admin/overview/platforms') {
+    const {from,to}=dateRange(url,{days:14,maxDays:366});
+    const scope=url.searchParams.get('scope')||'daily';
+    if(to>gameDateKey())throw Object.assign(Error('Choose dates no later than today.'),{status:400});
+    if(!PLATFORM_SCOPES.has(scope))throw Object.assign(Error('Choose a valid run type.'),{status:400});
+    const params=[from,to,scope];
+    const [data,detail]=await Promise.all([
+      timed(query,'platforms',ADMIN_PLATFORM_SQL,params),
+      timed(query,'platform_details',ADMIN_PLATFORM_DETAILS_SQL,params),
+    ]);
+    const details=rows(detail)[0];
+    const array=value=>{const parsed=typeof value==='string'?JSON.parse(value):value;if(!Array.isArray(parsed))throw Error('Missing platform detail');return parsed;};
+    return {generated_at:new Date().toISOString(),from,to,corpus_scope:'all',
+      scope,rows:rows(data),transitions:array(details?.transitions),adoption:array(details?.adoption),
+      definitions:{date:'Daily: Pacific game date. Other runs: Pacific start or acceptance date; legacy persisted date fallback.',
+        completion_rate:'eventual completed runs in the selected start cohort / starts',
+        adoption:'existing linked account or guest IDs with completed runs; observed known transports only',
+        resume:'distinct unfinished runs with an accepted visible decision after at least 30 minutes of recorded inactivity; no historical backfill',
+        inventory:'completed runs only; eligibility, rendering and impressions are not measured'}};
   }
   if(path==='/v1/admin/overview/health') {
     const day=gameDateKey();

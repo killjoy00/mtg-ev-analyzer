@@ -58,12 +58,27 @@ try {
  // object. The real reviewed release must recreate it and record 0088.
  await assert.rejects(verifyBaselineSchema(q,baseline.schema),/Unreviewed baseline triggers:.*pack1_sponsorship_campaign_write_lock/);
  await q('DROP TRIGGER pack1_sponsorship_campaign_write_lock ON public.pack1_sponsorship_campaigns');
+ // 0087 is a post-baseline migration, not part of the frozen production
+ // baseline. The all-migrations fixture already installed its trigger.
+ // Prove the verifier rejects that exact extra trigger, then recreate the
+ // baseline state for the reviewed executor. Do not loosen baseline checks.
+ const mergeTriggerEvidence=async()=>(await q(`SELECT pg_get_triggerdef(t.oid) definition,t.tgenabled,
+   pg_get_functiondef(t.tgfoid) function_definition FROM pg_trigger t
+   WHERE t.tgrelid='public.draft_run_sessions'::regclass AND t.tgname='draft_run_merged_result_attribution' AND NOT t.tgisinternal`)).rows;
+ const installedMergeGuard=await mergeTriggerEvidence();
+ assert.equal(installedMergeGuard.length,1);
+ assert.equal(installedMergeGuard[0].tgenabled,'O');
+ await assert.rejects(verifyBaselineSchema(q,baseline.schema),/Unreviewed baseline triggers:.*draft_run_merged_result_attribution/);
+ await q('DROP TRIGGER draft_run_merged_result_attribution ON draft_run_sessions');
+ assert.deepEqual(await mergeTriggerEvidence(),[]);
+ assert.equal(await verifyBaselineSchema(q,baseline.schema),true,'Frozen baseline passes only after removing reviewed post-baseline fixture triggers');
  const before=await state();
  const first=await applyReleaseMigrations(client,{baseline});
  // Every release migration after the frozen baseline executes once.
  const afterBaseline=manifest.release_paths['secure-auth-release'].migrations.filter(m=>!Object.hasOwn(baseline.migrations,m));
- assert.deepEqual(afterBaseline,['0067_restore_serving_invalidation.sql','0068_puzzle_selection_features.sql','0069_v6_colour_components.sql','0070_v6_bridge_baseline_membership.sql','0071_habits_completed_covering_index.sql','0072_admin_trends_completed_covering_index.sql','0073_habits_acquisition_first_touch_idx.sql','0074_results_privacy_controls.sql','0075_results_privacy_launch.sql','0076_results_email_delivery.sql','0077_clear_easy_features.sql','0078_separate_news_email_consent.sql','0079_results_news_audience_guard.sql','0080_public_standings_eligibility.sql','0081_private_patreon_weekly_receipts.sql','0082_weekly_publisher_pairing.sql','0083_private_patreon_season_receipts.sql','0084_automatic_midseason_schedule.sql','0085_pack_one_lab.sql','0086_google_play_subscriptions.sql','0088_sponsorship_campaigns.sql']);
+ assert.deepEqual(afterBaseline,['0067_restore_serving_invalidation.sql','0068_puzzle_selection_features.sql','0069_v6_colour_components.sql','0070_v6_bridge_baseline_membership.sql','0071_habits_completed_covering_index.sql','0072_admin_trends_completed_covering_index.sql','0073_habits_acquisition_first_touch_idx.sql','0074_results_privacy_controls.sql','0075_results_privacy_launch.sql','0076_results_email_delivery.sql','0077_clear_easy_features.sql','0078_separate_news_email_consent.sql','0079_results_news_audience_guard.sql','0080_public_standings_eligibility.sql','0081_private_patreon_weekly_receipts.sql','0082_weekly_publisher_pairing.sql','0083_private_patreon_season_receipts.sql','0084_automatic_midseason_schedule.sql','0085_pack_one_lab.sql','0086_google_play_subscriptions.sql','0087_platform_attribution.sql','0088_sponsorship_campaigns.sql']);
  assert.equal(first.applied,afterBaseline.length);
+ assert.deepEqual(await mergeTriggerEvidence(),installedMergeGuard,'Reviewed 0087 restores the exact enabled merge trigger and function');
  // This is the reviewed release path, not just the dev schema replay. Verify
  // every Play persistence boundary is present after the real release runner.
  const playSchema=(await q(`SELECT

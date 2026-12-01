@@ -12,6 +12,11 @@ const declaration=declarations[0],scope=declaration?.scope;
 if(declarations.length!==1||scope?.sha!==process.env.GITHUB_SHA||scope?.run_id!==process.env.GITHUB_RUN_ID||scope?.attempt!==process.env.GITHUB_RUN_ATTEMPT||scope?.policy_hash!==fingerprint(policy))reject('declaration_missing_or_wrong_revision');
 const preflight=preflights[0];
 if(preflights.length!==1||preflight?.passed!==true||preflight?.sha!==scope?.sha||preflight?.health_requests!==policy.telemetry_preflight_requests)reject('telemetry_preflight_missing_or_failed');
+const protectedStarts=named(/^protected-start-preflight\.json$/),protectedStart=protectedStarts[0];
+if(protectedStarts.length!==1||protectedStart?.passed!==true||protectedStart?.sha!==scope?.sha||protectedStart?.branch!==scope?.branch||
+   !Array.isArray(protectedStart?.requests)||protectedStart.requests.length!==3||
+   !['signed_latest','guest_session','guest_mixed'].every((label,i)=>protectedStart.requests[i]?.label===label&&protectedStart.requests[i].passed===true&&
+     [200,201].includes(protectedStart.requests[i].status)))reject('protected_start_preflight_missing_or_failed');
 if(cohorts.length!==policy.generators||new Set(cohorts.map(r=>r.shard)).size!==policy.generators||cohorts.some(r=>fingerprint(r.scope)!==fingerprint(scope)||!r.passed))reject('cohort_incomplete_or_failed');
 const stages=[];
 for(let stage=0;stage<policy.stages.length;stage++) {

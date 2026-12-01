@@ -3,11 +3,14 @@ import * as Application from 'expo-application';
 import { Platform } from 'react-native';
 import { requestJson } from '@/src/api/client';
 import type { MobileSession } from '@/src/storage/session';
-
 import { DAILY_ENVIRONMENTS } from '@/src/dailyOrder';
 
 export type DailyEnvironment = 'mixed' | 'powered-cube' | 'latest';
 export type PracticeEnvironment = 'mixed' | 'powered-cube';
+
+// Missing/unsupported platform metadata is never guessed (including test harnesses).
+const os = Platform?.OS;
+const clientPlatform = os === 'ios' || os === 'android' ? os : undefined;
 
 export { DAILY_ENVIRONMENTS };
 
@@ -231,6 +234,7 @@ export function startDailyDraftRun(
   return requestJson<DraftRunState>('/draft/v1/runs', {
     method: 'POST',
     mobileSessionToken: session.playerToken,
+    clientPlatform,
     mobileAccountToken: session.accountToken,
     body: { daily: true, environment, ...(source === 'result_share' ? { source } : {}) },
     timeoutMs: 30_000,
@@ -242,13 +246,14 @@ export function startDailyDraftRun(
 export function recordDailyShareArrival(session: MobileSession, environment: DailyEnvironment, dated: boolean) {
   return requestJson('/growth/v1/events', {
     method: 'POST',
+    clientPlatform,
     credentials: 'omit',
     mobileSessionToken: session.playerToken,
     mobileAccountToken: session.accountToken,
     timeoutMs: 5000,
     body: { events: [{ name: 'daily_share_arrival', props: {
       source: 'result_share', daily: true, kind: dated ? 'dated' : 'undated',
-      set: environment, context: Platform.OS,
+      set: environment, context: os ?? 'unknown',
     } }] },
   });
 }
@@ -294,6 +299,7 @@ export function startSharedDraftRun(session: MobileSession, id: string) {
   return requestJson<DraftRunState>('/draft/v1/runs', {
     method: 'POST',
     mobileSessionToken: session.playerToken,
+    clientPlatform,
     mobileAccountToken: session.accountToken,
     body: { challenge: id },
     timeoutMs: 30_000,
@@ -316,6 +322,7 @@ export function startCreatorChallenge(session: MobileSession, id: string) {
   return requestJson<DraftRunState>('/draft/v1/runs', {
     method: 'POST',
     mobileSessionToken: session.playerToken,
+    clientPlatform,
     mobileAccountToken: session.accountToken,
     body: { creatorChallenge: id },
     timeoutMs: 30_000,
@@ -338,6 +345,7 @@ export function startPracticeDraftRun(
   return requestJson<DraftRunState>('/draft/v1/runs', {
     method: 'POST',
     mobileSessionToken: session.playerToken,
+    clientPlatform,
     mobileAccountToken: session.accountToken,
     idempotencyKey,
     body: {
@@ -388,7 +396,7 @@ export async function submitDraftRunDecisionReport(
       reason,
       comment: comment.trim() || null,
       client: {
-        platform: Platform.OS === 'ios' ? 'ios' : Platform.OS === 'android' ? 'android' : 'unknown',
+        platform: clientPlatform ?? 'unknown',
         version: Application.nativeApplicationVersion ?? null,
         build: Application.nativeBuildVersion ?? null,
       },
@@ -459,6 +467,7 @@ export function loadTrophyDeck(id: string, round: number, session: MobileSession
 export function loadDraftRun(id: string, session: MobileSession) {
   return requestJson<DraftRunState>(`/draft/v1/runs/${encodeURIComponent(id)}`, {
     mobileSessionToken: session.playerToken,
+    clientPlatform,
     mobileAccountToken: session.accountToken,
     timeoutMs: 30_000,
   });
@@ -498,6 +507,7 @@ export function recordDraftRunView(run: DraftRunState, session: MobileSession) {
   return requestJson<{ ok: boolean }>(`/draft/v1/runs/${encodeURIComponent(run.id)}/view`, {
     method: 'POST',
     mobileSessionToken: session.playerToken,
+    clientPlatform,
     mobileAccountToken: session.accountToken,
     body: { revision: run.revision, puzzleId: run.current.puzzle_id, viewId },
     timeoutMs: 15_000,
@@ -515,6 +525,7 @@ export function submitDraftRunPick(
   return requestJson<DraftRunState>(`/draft/v1/runs/${encodeURIComponent(run.id)}/pick`, {
     method: 'POST',
     mobileSessionToken: session.playerToken,
+    clientPlatform,
     mobileAccountToken: session.accountToken,
     body: {
       cardId,

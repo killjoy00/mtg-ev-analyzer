@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {adsEligible,handleSponsorshipServing,sponsorshipPlatform} from '../worker/sponsorship-serving.mjs';
+import {adsEligible,handleSponsorshipServing,sponsorshipPlatform,sponsorshipPlacementState} from '../worker/sponsorship-serving.mjs';
 import {sponsorshipReport} from '../worker/sponsorship-report.mjs';
 import {validatedCreative,sponsorReportUrl,sponsorExplanation} from '../sponsorship-client.mjs';
 const id='00000000-0000-4000-8000-000000000001',view='00000000-0000-4000-8000-000000000002',now=Date.parse('2037-12-15T00:00:00Z');
@@ -15,15 +15,16 @@ test('only explicit current ad eligibility with verified capabilities qualifies'
  assert.equal(sponsorshipPlatform(new Request('https://example.com/',{headers:{'x-pack1-sponsor-platform':'ios'}}),{}),'unknown');
 });
 test('home creative requires issuance and strips private booking details',async()=>{
- let issued=false;
+ let issued=false,measured=false;
  const request=new Request('https://example.com/v1/sponsorships?surface=home');
  const result=await handleSponsorshipServing(request,{env:{PACK1_SPONSORSHIP_DELIVERY_ENABLED:'1'},player:async()=>id,clock:()=>now,uuid:()=>view,limit:async()=>{},query:async(sql,params)=>{
   if(sql.includes('AS eligible FROM players'))return {rows:[{eligible:true}]};
-  if(sql.includes('SELECT to_jsonb(c) AS campaign'))return {rows:[{campaign}]};
+  if(sql.includes("'sponsor_placement_checked'")){measured=true;assert.equal(params[3],'eligible');assert.equal(JSON.parse(params[1]).length,4);return {rows:[]};}
+  if(sql.includes('SELECT to_jsonb(c) AS campaign')){assert.match(sql,/ARRAY\(SELECT jsonb_array_elements_text\(\$1::jsonb\)\)/);assert.deepEqual(JSON.parse(params[0]).sort(),['format_home:latest','format_home:mixed','format_home:powered-cube','home_banner']);return {rows:[{campaign}]};}
   if(sql.startsWith('WITH requested')){issued=true;assert.equal(JSON.parse(params[1])[0].view_id,view);return {rows:[{view_id:view}]};}
   throw Error('Unexpected query');
  }});
- assert.ok(issued);const creative=result.creatives.home_banner;
+ assert.ok(issued&&measured);const creative=result.creatives.home_banner;
  assert.equal(creative.view_id,view);assert.equal(creative.price_cents,undefined);assert.equal(creative.disclosure,'Paid sponsorship by Fixture Cards');
  assert.equal(validatedCreative(creative,'home_banner',now),creative);
  for(const patch of [{destination:'javascript:alert(1)'},{logo_path:'https://tracking.invalid/x.png'},{expires_at:new Date(now-1).toISOString()},{placement:'format_home:mixed'}])assert.equal(validatedCreative({...creative,...patch},'home_banner',now),null);
@@ -41,4 +42,15 @@ test('ad transparency and complaint route never include player or view identity'
  assert.match(sponsorExplanation('daily_result:powered-cube'),/Powered Cube/);
  assert.match(sponsorExplanation('home_banner'),/Daily home/);
  assert.equal(sponsorReportUrl({campaign_id:'invalid',placement:'home_banner'}),null);
+});
+
+test('placement state uses existing advertising decision, not a fresh membership query',()=>{
+ const free={ads_allowed:true,ad_free:false,account_capabilities:[]};
+ assert.equal(sponsorshipPlacementState(free),'eligible');
+ assert.equal(sponsorshipPlacementState({...free,ads_allowed:false}),'blocked');
+ assert.equal(sponsorshipPlacementState({...free,ads_allowed:false,ad_free:true}),'ad_free');
+ assert.equal(sponsorshipPlacementState({...free,ads_allowed:false,google_play_subscription_active:true}),'ad_free');
+ assert.equal(sponsorshipPlacementState({...free,account_capabilities:['custom_corpus']}),'blocked');
+ assert.equal(sponsorshipPlacementState({...free,account_capabilities:['custom_corpus','unlimited_cube_practice']}),'ad_free');
+ assert.equal(sponsorshipPlacementState(null),'unknown');
 });

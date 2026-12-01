@@ -29,13 +29,19 @@ export function parseStartDiagnostics(headers,route='start') {
   }
   if(origin?.v===1) {
     const phases=bounded(origin.phases,route==='view'?['player','body','observation']:route==='reroll'?['player','body','session','metadata','selection','update','response']:
-      ['player','body','identity','capability','idempotency','daily_session','daily_schedule','quota','selection','metadata','session_insert','analytics_insert','response','first_puzzle']);
+      ['player','body','attribution','identity','capability','idempotency','daily_session','daily_schedule','quota','selection','metadata','session_insert','analytics_insert','response','first_puzzle']);
     const selector={};
     for(const key of route==='view'?[]:route==='reroll'?['metadata','reroll','other']:['snapshot','candidate','revision','other']) {
       const values=bounded(origin.selector?.[key],['count','sum_ms','max_ms']);
       if(Object.keys(values).length===3&&Number.isInteger(values.count)&&values.count<=20)selector[key]=values;
     }
-    if(number(origin.total_ms)!==null)result.origin={total_ms:origin.total_ms,phases,selector};
+    if(number(origin.total_ms)!==null) {
+      result.origin={total_ms:origin.total_ms,phases,selector};
+      const failure=origin.failure;
+      if(route==='start'&&failure&&['player','body','attribution','identity','capability','idempotency','daily_session','daily_schedule','quota','selection','metadata','session_insert','analytics_insert','response','first_puzzle','unclassified'].includes(failure.phase)&&['Error','TypeError','ReferenceError','RangeError','SyntaxError','AbortError','TimeoutError'].includes(failure.type)) {
+        result.origin.failure={phase:failure.phase,type:failure.type,code:typeof failure.code==='string'&&/^[A-Z0-9]{5}$/.test(failure.code)?failure.code:null};
+      }
+    }
   }
   return Object.keys(result).length?result:null;
 }
@@ -71,7 +77,7 @@ export function requestClient({fixture,policy,budget,now,signal,fetcher=fetch,tr
       if(record.bytes>2*1024**2||budget.response_bytes>Math.floor(policy.maximum_response_bytes/policy.generators))throw Object.assign(Error('response_byte_ceiling'),{category:'cost'});
       const data=JSON.parse(text);
       if(r.status===429){record.scopes=data.scopes||[];record.retry_after=Number(r.headers.get('retry-after'));}
-      if(!r.ok)throw Object.assign(Error('http_'+r.status),{category:'application'});
+      if(!r.ok)throw Object.assign(Error('http_'+r.status),{category:'application',request_index});
       // Preserve only anonymous socket setup evidence for successful Daily-status reads.
       // The same request record already retains its client and gateway timings.
       if(endpoint==='daily_status') {
