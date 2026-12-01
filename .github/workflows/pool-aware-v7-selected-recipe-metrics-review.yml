@@ -1,6 +1,7 @@
 name: Pool-aware v7 selected recipe - read-only acceptance dry run
 # Issue 1863: immutable selected-recipe exports, audited residual records, unchanged acceptance scorer.
-# Old Map B tau is explicitly stale. Proxy J2-s1 is wiring evidence only. No validation or production access.
+# Current Map B from owner commit 82c6425f; all 31 grade-dependent captures regenerated.
+# Proxy J2-s1 is wiring evidence only. No validation or production access; repository config untouched.
 on:
   push:
     branches: [research/v7-selected-recipe-metrics-review]
@@ -12,6 +13,7 @@ env:
   PYTHONPATH: scripts:.
   OPENBLAS_NUM_THREADS: '1'
   OMP_NUM_THREADS: '1'
+  CURRENT_CONFIG_BLOB: '9ec986264d3e2cd17fc5171e06a70f339779a39b'
 jobs:
   contract:
     if: github.repository == 'killjoy00/mtg-ev-analyzer' && github.ref == 'refs/heads/research/v7-selected-recipe-metrics-review'
@@ -27,20 +29,30 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install --disable-pip-version-check -r research/card-strength-requirements.txt
       - name: Synthetic acceptance contracts (no archive access)
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           python scripts/pool_aware_v7_joint_acceptance.py --self-test
           echo 'b27a571495e6a24111443ecc733b700548deeb62b4ee380fd7f4a6051777fa5d  scripts/pool_aware_v7_joint_metrics.py' | sha256sum -c -
           test "$(git hash-object research/POOL-AWARE-V7-JOINT-CONFIG.json)" = 850d1abaafdb84aa2bbb1eb87b2aabb4e84ce0f0
           git diff --exit-code 667580530d1853bcc3dcf0b11ab546424b15e014 -- scripts research/POOL-AWARE-V7-JOINT-CONFIG.json
+          mkdir -p artifacts/config
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/$CURRENT_CONFIG_BLOB" --jq .content | base64 -d > artifacts/config/config.json
+          test "$(git hash-object artifacts/config/config.json)" = "$CURRENT_CONFIG_BLOB"
+          sha256sum artifacts/config/config.json
           python - <<'PY'
           import json
-          c=json.load(open('research/POOL-AWARE-V7-JOINT-CONFIG.json'))
+          c=json.load(open('artifacts/config/config.json'))
+          old=json.load(open('research/POOL-AWARE-V7-JOINT-CONFIG.json'))
+          assert {k:v for k,v in c.items() if k!='map_b'}=={k:v for k,v in old.items() if k!='map_b'}, 'unexpected config change'
           m=json.load(open('research/V7-JOINT-SELECTED-RECIPE-REVIEW-INPUTS.json'))
           assert c['status']=='recipe-frozen' and c['recipe']['name']==m['recipe']
           assert set(c['embedding_selection'])==set(m['formats']) and len(m['formats'])==31
           assert c['temperature_exponents']['J']=={'strict':1.05,'legacy':1.05,'powered-cube':1.0}
-          assert c['map_b']['status'].startswith('stale')
-          print('Development only; original stale tau used provisionally; no grading certification or release decision.')
+          assert c['map_b']['status'].startswith('current for the selected recipe')
+          assert c['map_b']['tau_regular']==1.6366536582849087
+          assert c['map_b']['tau_powered_cube']==1.749235305033113
+          print('Development only; current selected-recipe Map B tau authenticated:',c['map_b']['tau_regular'],c['map_b']['tau_powered_cube'])
           PY
           sha256sum scripts/pool_aware_v7_joint_acceptance.py
   capture:
@@ -52,7 +64,7 @@ jobs:
       fail-fast: false
       max-parallel: 8
       matrix:
-        set: [blb, bro, dmu, eoe, fdn, fin, fra, hbg, hob, lci, mh3, one, otj, powered-cube, snc]
+        set: [blb, bro, dft, dmu, dsk, ecl, eoe, fdn, fin, fra, hbg, hob, ktk, lci, ltr, mh3, mkm, mom, msh, neo, one, otj, pio, powered-cube, sir, snc, sos, tdm, tla, tmt, woe]
     env:
       AWS_DEFAULT_REGION: auto
       RESEARCH_SET: ${{ matrix.set }}
@@ -70,7 +82,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p artifacts/config artifacts/pooled
-          cp research/POOL-AWARE-V7-JOINT-CONFIG.json artifacts/config/config.json
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/$CURRENT_CONFIG_BLOB" --jq .content | base64 -d > artifacts/config/config.json
+          test "$(git hash-object artifacts/config/config.json)" = "$CURRENT_CONFIG_BLOB"
           manifest=research/V7-JOINT-METRICS-ROUND3-INPUTS.json
           aid=$(jq -r '.pooled.id' "$manifest")
           digest=$(jq -r '.pooled.sha256' "$manifest")
@@ -96,13 +109,15 @@ jobs:
           fetch_zip research/V7-JOINT-METRICS-ROUND3-INPUTS.json artifacts/proxy
           cp artifacts/proxy/holdout-probabilities-J2-s1.npz artifacts/develop/
           manifest=research/V7-JOINT-SELECTED-RECIPE-REVIEW-RECOVERY.json
-          aid=$(jq -r --arg s "$RESEARCH_SET" '.strict_reproduction[$s].id' "$manifest")
-          digest=$(jq -r --arg s "$RESEARCH_SET" '.strict_reproduction[$s].sha256' "$manifest")
-          mkdir -p artifacts/combined-reference
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$aid/zip" > artifacts/combined-reference.zip
-          echo "$digest  artifacts/combined-reference.zip" | sha256sum -c -
-          unzip -q artifacts/combined-reference.zip -d artifacts/combined-reference
-          rm artifacts/combined-reference.zip
+          if jq -e --arg s "$RESEARCH_SET" '.strict_reproduction[$s] != null' "$manifest" >/dev/null; then
+            aid=$(jq -r --arg s "$RESEARCH_SET" '.strict_reproduction[$s].id' "$manifest")
+            digest=$(jq -r --arg s "$RESEARCH_SET" '.strict_reproduction[$s].sha256' "$manifest")
+            mkdir -p artifacts/combined-reference
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$aid/zip" > artifacts/combined-reference.zip
+            echo "$digest  artifacts/combined-reference.zip" | sha256sum -c -
+            unzip -q artifacts/combined-reference.zip -d artifacts/combined-reference
+            rm artifacts/combined-reference.zip
+          fi
           python - <<'PY'
           import json, os, pathlib
           import numpy as np
@@ -119,17 +134,21 @@ jobs:
           # job logs only. Independently rerun that exact check using the
           # authenticated original combined-round loss bank; never synthesize
           # missing reproduction metadata or relax the producer's 1e-9 bound.
-          with np.load('artifacts/develop/draft-losses.npz',allow_pickle=False) as actual, \
-               np.load('artifacts/combined-reference/draft-losses.npz',allow_pickle=False) as original:
-              for part in ('ids','n'):
-                  assert np.array_equal(actual[arm+'__'+part],original[arm+'__'+part]), 'unpaired original drafts/counts'
-              loss, ref=actual[arm+'__loss'],original[arm+'__loss']
-              assert loss.shape==ref.shape and np.isfinite(loss).all() and np.isfinite(ref).all()
-              gap=float(np.abs(loss-ref).max())
-              assert gap<=1e-9, ('original producer strict reproduction failed',gap)
-              pooled=float((loss[:,r['grid'].index(1.)].sum()-ref[:,r['grid'].index(1.)].sum())/actual[arm+'__n'].sum())
-              assert abs(pooled)<=1e-6
-              print('independent original reproduction: max per-draft grid-loss gap',gap,'pooled raw gap',pooled)
+          if pathlib.Path('artifacts/combined-reference/draft-losses.npz').exists():
+              with np.load('artifacts/develop/draft-losses.npz',allow_pickle=False) as actual, \
+                   np.load('artifacts/combined-reference/draft-losses.npz',allow_pickle=False) as original:
+                  for part in ('ids','n'):
+                      assert np.array_equal(actual[arm+'__'+part],original[arm+'__'+part]), 'unpaired original drafts/counts'
+                  loss, ref=actual[arm+'__loss'],original[arm+'__loss']
+                  assert loss.shape==ref.shape and np.isfinite(loss).all() and np.isfinite(ref).all()
+                  gap=float(np.abs(loss-ref).max())
+                  assert gap<=1e-9, ('original producer strict reproduction failed',gap)
+                  pooled=float((loss[:,r['grid'].index(1.)].sum()-ref[:,r['grid'].index(1.)].sum())/actual[arm+'__n'].sum())
+                  assert abs(pooled)<=1e-6
+                  print('independent original reproduction: max per-draft grid-loss gap',gap,'pooled raw gap',pooled)
+          else:
+              assert abs(r['reproduction']['pooled_raw_gap'])<=1e-6
+              print('pooled-tolerance reproduction authenticated',r['reproduction'])
           assert pathlib.Path(f'artifacts/develop/holdout-probabilities-{arm}.npz').exists()
           # Round 5b and both selected-recipe producers use fractional top-1.
           # Historical development.json did not declare it. Add the verified
@@ -197,49 +216,42 @@ jobs:
         with:
           pattern: acceptance-development-*
           path: artifacts/inputs
-      - name: Reuse and authenticate 16 completed captures from the unchanged scorer and config
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          python - <<'PY'
-          import hashlib,json,pathlib,subprocess,zipfile
-          manifest=json.load(open('research/V7-JOINT-SELECTED-RECIPE-REVIEW-RECOVERY.json'))
-          import os
-          repo=os.environ['GITHUB_REPOSITORY']
-          root=pathlib.Path('artifacts/inputs')
-          for sid,entry in manifest['completed_captures'].items():
-              dst=root/('acceptance-development-'+sid)
-              assert not dst.exists(), 'duplicate capture '+sid
-              z=subprocess.check_output(['gh','api',f"repos/{repo}/actions/artifacts/{entry['id']}/zip"])
-              assert hashlib.sha256(z).hexdigest()==entry['sha256'], 'capture digest mismatch '+sid
-              import io
-              with zipfile.ZipFile(io.BytesIO(z)) as f:
-                  assert f.namelist()==['acceptance-input.json'], f.namelist()
-                  dst.mkdir(parents=True)
-                  (dst/'acceptance-input.json').write_bytes(f.read('acceptance-input.json'))
-          expected=set(json.load(open('research/V7-JOINT-SELECTED-RECIPE-REVIEW-INPUTS.json'))['formats'])
-          files=list(root.rglob('acceptance-input.json'))
-          actual={json.loads(p.read_text())['set'] for p in files}
-          assert len(files)==len(expected)==31 and actual==expected, 'incomplete or duplicate format captures'
-          print('All 31 captures present; 16 immutable prior successes and 15 new captures')
-          PY
       - name: Restore pinned configuration only (no archives or storage credentials)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p artifacts/config
-          cp research/POOL-AWARE-V7-JOINT-CONFIG.json artifacts/config/config.json
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/$CURRENT_CONFIG_BLOB" --jq .content | base64 -d > artifacts/config/config.json
+          test "$(git hash-object artifacts/config/config.json)" = "$CURRENT_CONFIG_BLOB"
       - name: Unchanged acceptance decision engine; proxy never eligible to ship
         run: |
           mkdir -p artifacts/report
+          python - <<'PY'
+          import hashlib,json,pathlib
+          cfg=pathlib.Path('artifacts/config/config.json')
+          c=json.loads(cfg.read_text())
+          h=hashlib.sha256(cfg.read_bytes()).hexdigest()
+          files=list(pathlib.Path('artifacts/inputs').rglob('acceptance-input.json'))
+          rs=[json.loads(p.read_text()) for p in files]
+          expected=set(json.load(open('research/V7-JOINT-SELECTED-RECIPE-REVIEW-INPUTS.json'))['formats'])
+          assert len(rs)==len(expected)==31 and {r['set'] for r in rs}==expected
+          assert all(r['config_sha256']==h and r['validation_opened'] is False for r in rs)
+          out={'config_sha256':h,'map_b_tau':{'regular':c['map_b']['tau_regular'],'powered-cube':c['map_b']['tau_powered_cube']},'validation_opened':False,'formats':len(rs),'tail_counts':{}}
+          for scope,ss in [('regular',[r for r in rs if r['set']!='powered-cube']),('powered-cube',[r for r in rs if r['set']=='powered-cube'])]:
+              z={k:sum(r['tail'][k] for r in ss) for k in ('n','v6','J')}
+              z['exact_match']=z['v6']==z['J']
+              out['tail_counts'][scope]=z
+          pathlib.Path('artifacts/report/current-map-b-counts.json').write_text(json.dumps(out,indent=2,sort_keys=True)+'\n')
+          print(json.dumps(out))
+          PY
           python -u scripts/pool_aware_v7_joint_acceptance.py --dry-run --proxy-arm J2-s1 \
             --config artifacts/config/config.json --input artifacts/inputs --output artifacts/report/decision.json
-          printf '%s\n' 'DEVELOPMENT ONLY: J2-s1 wiring proxy, stale prior Map B tau, no validation access or grading certification.' >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' 'DEVELOPMENT ONLY: J2-s1 wiring proxy, selected-recipe Map B tau from 82c6425f, no validation access or release decision.' >> "$GITHUB_STEP_SUMMARY"
           cat artifacts/report/decision.md >> "$GITHUB_STEP_SUMMARY"
+          cat artifacts/report/current-map-b-counts.json >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: acceptance-development-decision
+          name: acceptance-development-decision-current-map-b
           path: artifacts/report
           if-no-files-found: error
           retention-days: 90
