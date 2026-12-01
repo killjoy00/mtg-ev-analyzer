@@ -58,7 +58,7 @@ def write_folder(folder, dev, arrays):
     (folder / 'development.json').write_text(json.dumps(dev, indent=2, sort_keys=True) + '\n')
 
 
-def fit(tables, previous, output, fixed=None):
+def fit(tables, previous, output, fixed=None, export=False, reproduce=None):
     cfg = recipe()
     t = j.Tables(tables)
     if t.validation.any() or t.production.any() or t.traditional.any():
@@ -71,6 +71,16 @@ def fit(tables, previous, output, fixed=None):
     ids, loss, n, hits = j.per_draft(t, u, hold)
     if not paired(arrays, REFERENCE, ids, n):
         raise ValueError('held-out drafts differ from round 5b')
+    if reproduce is not None:
+        # the same arm from an earlier run must be reproduced draft for draft
+        _, ref = read_folder(reproduce)
+        gap = float(np.abs(ref[f'{ARM}__loss'] - loss).max())
+        if not (np.array_equal(ref[f'{ARM}__ids'], ids) and np.array_equal(ref[f'{ARM}__n'], n)) or gap > 1e-9:
+            raise ValueError(f'does not reproduce the earlier run (max per-draft gap {gap})')
+        print(json.dumps({'reproduced': True, 'max_per_draft_gap': gap}), flush=True)
+    if export:
+        Path(output).mkdir(parents=True, exist_ok=True)
+        j.export_probabilities(t, u, Path(output) / f'holdout-probabilities-{ARM}.npz')
     for part, v in zip(PARTS, (ids, loss, n, hits)):
         arrays[f'{ARM}__{part}'] = v
     ev = j.evaluate(t, u, hold)
@@ -142,12 +152,14 @@ def main():
     p.add_argument('--output', type=Path)
     p.add_argument('--fixed-rank', type=int)
     p.add_argument('--fixed-ridge', type=float)
+    p.add_argument('--export', action='store_true')
+    p.add_argument('--reproduce', type=Path)
     a = p.parse_args()
     if a.self_test:
         self_test()
     elif a.stage == 'fit':
         fixed = (a.fixed_rank, a.fixed_ridge) if a.fixed_rank else None
-        fit(a.tables, a.previous, a.output, fixed)
+        fit(a.tables, a.previous, a.output, fixed, a.export, a.reproduce)
     elif a.stage == 'join':
         join(a.previous, a.other, a.output, a.arms)
 

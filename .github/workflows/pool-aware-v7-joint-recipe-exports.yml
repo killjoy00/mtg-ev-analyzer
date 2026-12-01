@@ -1,0 +1,80 @@
+name: Pool-aware v7 joint - selected recipe holdout exports (development)
+
+# Issue #1863. Refits the selected recipe (J2-s1 + learned synergy + 14-day
+# normalised recency) at each format's frozen rank and ridge on the v4
+# development tables, checks it reproduces the combined confirmation round
+# draft for draft, and exports the holdout probabilities that the Map B tau
+# refit, the cold-start rerun and serving part 1 need. Development tables
+# only; validation is never opened. Runs only on commits tagged
+# [recipe-exports].
+
+on:
+  push:
+    branches: [claude/quirky-cerf-5d2hex]
+    paths: ['.github/workflows/pool-aware-v7-joint-recipe-exports.yml']
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: pool-aware-v7-joint-recipe-exports
+  cancel-in-progress: false
+
+env:
+  PYTHONPATH: scripts:.
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+  TABLES_RUN_ID: '46446607413'
+  ROUND5B_RUN_ID: '46538870409'
+  COMBINED_RUN_ID: '46558848576'
+  COMBINED_RUN_ID_MOM: '46606291899'
+
+jobs:
+  export:
+    if: github.repository == 'killjoy00/mtg-ev-analyzer' && github.ref == 'refs/heads/claude/quirky-cerf-5d2hex' && contains(github.event.head_commit.message, '[recipe-exports]')
+    name: Recipe exports - ${{ matrix.set }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        set: [mom, woe, ltr, snc, fin, dmu, mkm, otj, lci, mh3, dsk, blb, tla, neo, bro, fdn, one, sos, eoe, powered-cube, dft, ecl, tdm, sir, fra, msh, pio, hob, hbg, tmt, ktk]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check -r research/card-strength-requirements.txt
+      - run: python scripts/pool_aware_v7_joint_combined_round.py --self-test
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.TABLES_RUN_ID }}
+          name: pool-aware-v7-joint-tables-${{ matrix.set }}
+          path: artifacts/tables
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.ROUND5B_RUN_ID }}
+          name: pool-aware-v7-joint-develop-${{ matrix.set }}
+          path: artifacts/round5b
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ matrix.set == 'mom' && env.COMBINED_RUN_ID_MOM || env.COMBINED_RUN_ID }}
+          name: pool-aware-v7-joint-combined-${{ matrix.set }}
+          path: artifacts/combined
+      - name: Refit at the frozen selection, reproduce the combined round, export
+        run: |
+          args=$(python -c "import json; s=json.load(open('research/POOL-AWARE-V7-JOINT-CONFIG.json'))['embedding_selection']['${{ matrix.set }}']; print(f\"--fixed-rank {s['rank']} --fixed-ridge {s['ridge']}\")")
+          python -u scripts/pool_aware_v7_joint_combined_round.py --stage fit --tables artifacts/tables/joint-tables-${{ matrix.set }}.npz --previous artifacts/round5b --output artifacts/export/${{ matrix.set }} $args --export --reproduce artifacts/combined
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pool-aware-v7-joint-recipe-export-${{ matrix.set }}
+          retention-days: 90
+          if-no-files-found: error
+          path: artifacts/export/${{ matrix.set }}
