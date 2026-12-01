@@ -1,5 +1,13 @@
 # Distributed capacity evidence (#629)
 
+## November 30 read-latency investigation (#1924)
+
+In [run 46533289604](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46533289604), all 25 synthetic players completed initial gameplay before sending Daily-status reads together at the start of the hold. One runner crossed the 2,000 ms rolling read p95 at 2,131 ms on 25 samples. The coordinated stop then ended the other four cohorts. The recorded run has no completed capacity stage and cleanup passed.
+
+The five runner artifacts and retained preview timings show slow Daily-status, leaderboard and Practice-set reads in the opening seconds of the hold. For the three slow Daily-status responses, the upstream call accounted for 1.885–2.401 seconds. Quota and measured new connection setup each accounted for at most 160 ms on those requests. The deleted Neon branch no longer exposes its Function logs for this run, so the evidence ends at the gateway's upstream timing.
+
+The hold-opening symptom predates platform attribution. In [PR #879](https://github.com/killjoy00/mtg-ev-analyzer/pull/879) an October occurrence led to consolidation of the Daily-status database calls. A later status-only burst experiment [in #1116](https://github.com/killjoy00/mtg-ev-analyzer/pull/1116) did not reproduce it. The full mixed gameplay hold is the comparison workload, with the existing 25-player policy and five egress networks. Keep the 2,000 ms p95 and 5,000 ms p99 read limits and the ordinary correctness, resource, telemetry and cleanup gates.
+
 ## Verified 50-player qualification — 2026-10-07
 
 Reconciled on 2026-10-08 from all five cohort artifacts and the independently
