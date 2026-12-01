@@ -83,7 +83,7 @@ function AccountSecurityScreen() {
             <Text style={styles.heading}>Password</Text>
             <Text style={styles.body}>Changing your password signs you out on every device.</Text>
             {!editingPassword ? <Pressable accessibilityRole="button" onPress={() => setEditingPassword(true)} style={styles.button}><Text style={styles.buttonText}>Change password</Text></Pressable> : <>
-            
+
             <TextInput accessibilityLabel="Current password" autoCapitalize="none" autoComplete="current-password"
               onChangeText={setCurrentPassword} placeholder="Current password" placeholderTextColor={themeColor('faint')}
               secureTextEntry style={styles.input} value={currentPassword} />
@@ -116,7 +116,7 @@ function AccountSecurityScreen() {
           </View>
         )}
         <View style={styles.panel}>
-          <Text style={[styles.heading, { color: themeColor('danger') }]}>Delete account</Text>
+          <Text style={[styles.heading, styles.message]}>Delete account</Text>
           <Text style={styles.body}>Permanently deletes your Pack One account and profile and signs you out everywhere. This cannot be undone.</Text>
           <Pressable accessibilityRole="button" onPress={() => router.push('/account-delete')} style={styles.button}><Text style={styles.buttonText}>Delete account</Text></Pressable>
         </View>

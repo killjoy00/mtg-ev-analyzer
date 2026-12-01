@@ -10,7 +10,7 @@ import {
   type ProfileAchievement,
   type ProfileEnvironment,
 } from '@/src/api/career';
-import { DAILY_ENVIRONMENT_META, isDailyEnvironment } from '@/src/api/draftRun';
+import { DAILY_ENVIRONMENT_META, isDailyEnvironment, type PracticeSet } from '@/src/api/draftRun';
 import { colors, spacing } from '@/src/theme';
 
 function environmentLabel(value: string) {
@@ -42,14 +42,14 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function EnvironmentRows({ rows }: { rows: ProfileEnvironment[] }) {
+function EnvironmentRows({ rows, names = {} }: { rows: ProfileEnvironment[]; names?: Record<string, string> }) {
   if (!rows.length) return <Text style={styles.empty}>Play at least three games in a set or format.</Text>;
   return (
     <View style={styles.rows}>
       {rows.slice(0, 5).map((row, index) => (
         <View key={row.set_id} style={styles.row}>
           <Text style={styles.rank}>{index + 1}</Text>
-          <Text style={styles.rowTitle}>{environmentLabel(row.set_id)}</Text>
+          <Text style={styles.rowTitle}>{names[row.set_id] || environmentLabel(row.set_id)}</Text>
           <Text style={styles.rowValue}>{Number(row.average_score || 0).toFixed(1)} avg</Text>
         </View>
       ))}
@@ -77,14 +77,14 @@ function AchievementRows({ rows, showcase, compact = false }: { rows: ProfileAch
   );
 }
 
-function DailyRows({ rows }: { rows: DailyHistoryRow[] }) {
+function DailyRows({ rows, names = {} }: { rows: DailyHistoryRow[]; names?: Record<string, string> }) {
   if (!rows.length) return <Text style={styles.empty}>No ranked Daily finishes yet.</Text>;
   return (
     <View style={styles.rows}>
       {rows.slice(0, 5).map((row) => (
         <View key={`${row.date}:${row.set_id}:${row.mode}`} style={styles.dailyRow}>
           <View style={styles.rowCopy}>
-            <Text style={styles.rowTitle}>{environmentLabel(row.set_id)} · {row.date}</Text>
+            <Text style={styles.rowTitle}>{names[row.set_id] || environmentLabel(row.set_id)} · {row.date}</Text>
             <Text style={styles.rowMeta}>
               {row.final ? 'Final' : 'Live'}{row.percentile ? ` · Top ${row.percentile}%` : ''} · #{row.rank} of {row.total}
             </Text>
@@ -106,7 +106,7 @@ function RecordDetails({ label, value, children }: { label: string; value: strin
   </View>;
 }
 
-export function ProfileOverview({ profile, publicView = false, pastRankings, part = 'all' }: { profile: CareerProfile; publicView?: boolean; pastRankings?: React.ReactNode; part?: 'top' | 'bottom' | 'all' }) {
+export function ProfileOverview({ profile, publicView = false, pastRankings, part = 'all', catalogSets }: { profile: CareerProfile; publicView?: boolean; pastRankings?: React.ReactNode; part?: 'top' | 'bottom' | 'all'; catalogSets?: PracticeSet[] }) {
   const publicKey = profile.player.profile_key;
   const canExplore = !publicView || (profile.player.profile_public === true && typeof publicKey === 'string' && /^[a-f0-9]{16}$/.test(publicKey));
   const activityLink = (tab: 'archive' | 'achievements' | 'daily', label: string) => canExplore ? (
@@ -119,8 +119,10 @@ export function ProfileOverview({ profile, publicView = false, pastRankings, par
   const { summary } = profile;
   const trend = (profile.trend || []).slice(-10);
   const achievements = [...(profile.achievements || [])].sort((a,b) => Number(b.unlocked) - Number(a.unlocked));
-  const played = Number(summary.environments_played || 0);
-  const total = Math.max(Number(profile.environment_total || 0), played);
+  const names = Object.fromEntries((catalogSets || []).map(set => [set.set_id, set.set_name]));
+  const liveIds = catalogSets?.length ? new Set(catalogSets.map(set => set.set_id)) : null;
+  const played = liveIds ? new Set((profile.by_set || []).filter(row => row.games > 0 && liveIds.has(row.set_id)).map(row => row.set_id)).size : Number(summary.environments_played || 0);
+  const total = liveIds ? liveIds.size : Math.max(Number(profile.environment_total || 0), played);
   const unlocked = (profile.achievements || []).filter((item) => item.unlocked).length;
   const dailyCount = Math.min(12, (profile.daily_history || []).length);
   const challengeGames = Number(summary.challenge_wins || 0) + Number(summary.challenge_losses || 0) + Number(summary.challenge_ties || 0);
@@ -202,7 +204,7 @@ export function ProfileOverview({ profile, publicView = false, pastRankings, par
       {part !== 'top' ? <>
 
       <Section title="Best sets">
-        <EnvironmentRows rows={profile.best_environments || []} />
+        <EnvironmentRows rows={(profile.best_environments || []).filter(row => !liveIds || liveIds.has(row.set_id))} names={names} />
       </Section>
 
       {!publicView && pastRankings ? <Section title="Past rankings">{pastRankings}</Section> : null}
@@ -214,14 +216,14 @@ export function ProfileOverview({ profile, publicView = false, pastRankings, par
       </Section>
 
       <Section title="Daily finishes">
-        <DailyRows rows={profile.daily_history || []} />
+        <DailyRows rows={profile.daily_history || []} names={names} />
         {dailyCount > 0 ? activityLink('daily', dailyCount > 5 ? 'View last ' + dailyCount + ' Daily finishes' : 'View Daily details') : null}
       </Section>
 
       {!publicView ? <Section title="More stats">
         <View style={styles.rows}>
-          <View style={styles.row}><Text style={styles.rowTitle}>Dailies played</Text><Text style={styles.rowValue}>{Number(summary.daily_games || 0).toLocaleString()}</Text></View>
-          <View style={styles.row}><Text style={styles.rowTitle}>Longest daily streak</Text><Text style={styles.rowValue}>{Number(summary.best_streak || 0).toLocaleString()} {summary.best_streak === 1 ? 'day' : 'days'}</Text></View>
+          <View style={styles.row}><Text style={styles.rowTitle}>Dailies played</Text><Text style={styles.rowValue}>{summary.daily_games == null ? '—' : Number(summary.daily_games).toLocaleString()}</Text></View>
+          <View style={styles.row}><Text style={styles.rowTitle}>Longest daily streak</Text><Text style={styles.rowValue}>{summary.best_streak == null ? '—' : Number(summary.best_streak).toLocaleString() + (summary.best_streak === 1 ? ' day' : ' days')}</Text></View>
         </View>
         <RecordDetails label="Sets played" value={`${played} of ${total}`}>
           {total > 0 ? <View style={styles.archiveTrack}><View style={[styles.archiveFill, { width: `${Math.min(100, Math.round((played / total) * 100))}%` as `${number}%` }]} /></View> : null}

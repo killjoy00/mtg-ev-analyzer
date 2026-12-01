@@ -9,9 +9,10 @@ import {colors,spacing} from '@/src/theme';
 import {themedStyles,useAppTheme} from '@/src/appearance';
 
 // The shared settings destination renders the email and publication sections separately.
-export function ResultsPreferences({settings=false,section}:{settings?:boolean;section?:'emails'|'privacy'}){
+export function ResultsPreferences({settings=false,section,between}:{settings?:boolean;section?:'emails'|'privacy';between?:React.ReactNode}){
  useAppTheme();
  const [state,setState]=useState<ResultsSnapshot|null>(null);
+ const [retry,setRetry]=useState(0);
  const [kind,setKind]=useState<'prompt'|'notice'|null>(null);
  const [message,setMessage]=useState(''),[saving,setSaving]=useState(false);
  const [newsChoice,setNewsChoice]=useState<'on'|'off'|null>(null),[weeklyChoice,setWeeklyChoice]=useState(false);
@@ -19,22 +20,20 @@ export function ResultsPreferences({settings=false,section}:{settings?:boolean;s
  useFocusEffect(useCallback(()=>{
   let active=true;
   const load=async()=>{
-   let launched=false;
    const version=++generation.current;setState(null);setKind(null);setMessage('');setSaving(false);owner.current=null;
    try{
     const session=await readSession();if(!session?.accountToken||!active||version!==generation.current)return;
     owner.current=session;
     const snapshot=await resultsRequest(session);
     if(!active||version!==generation.current||!snapshot.active)return;
-    launched=true;
     setState(snapshot);
     const shown=await resultsRequest(session,'present');
     if(active&&version===generation.current)setKind(shown.presentation||null);
-   }catch{if(launched&&active&&version===generation.current&&settings)setMessage('Could not load results preferences.');}
+   }catch{if(active&&version===generation.current&&settings)setMessage('Could not load results preferences.');}
   };
   void load();const unsubscribe=subscribeSession(()=>{void load();});
   return ()=>{active=false;generation.current++;owner.current=null;unsubscribe();};
- },[settings]));
+ },[settings,retry]));
  const save=async(action:string)=>{
   const session=owner.current,version=generation.current;if(!session)return;
   setSaving(true);setMessage('');
@@ -43,7 +42,7 @@ export function ResultsPreferences({settings=false,section}:{settings?:boolean;s
   finally{if(version===generation.current)setSaving(false);}
  };
  const button=(label:string,action:string,selected?:boolean)=><Pressable key={action} accessibilityRole="button" accessibilityState={{disabled:saving||action.includes('::'),...(selected===undefined?{}:{selected})}} disabled={saving||action.includes('::')} style={styles.button} onPress={()=>void save(action)}><Text style={styles.label}>{label}</Text></Pressable>;
- if(!state?.active)return settings&&message?<Text accessibilityRole="alert" style={styles.body}>{message}</Text>:null;
+ if(!state?.active)return <>{settings&&message?<View style={styles.section}><Text accessibilityRole="alert" style={styles.body}>{message}</Text><Pressable accessibilityRole="button" style={styles.button} onPress={()=>setRetry(value=>value+1)}><Text style={styles.label}>Retry</Text></Pressable></View>:null}{between}</>;
  return <View style={styles.section}>
   {section!=='privacy'&&kind==='prompt'?<View style={styles.section}>
    <Text style={styles.heading}>{copy.newSetTitle}</Text>
@@ -78,6 +77,7 @@ export function ResultsPreferences({settings=false,section}:{settings?:boolean;s
    <View style={styles.actions}>{button(state.emailState==='on'?'Turn off':'Turn on',state.emailState==='on'?'weekly:off':'weekly:on')}</View>
    <Text style={styles.body}>{copy.emailFoot}</Text>
   </View>:null}
+  {between}
   {settings&&section!=='emails'?<View style={styles.section}>
    <Text style={styles.heading}>{copy.publishedTitle}</Text>
    <Pressable accessibilityRole="checkbox" accessibilityState={{checked:state.excludePublications,disabled:saving}} disabled={saving} onPress={()=>void save('exclude:'+(state.excludePublications?'off':'on'))} style={styles.button}><Text style={styles.body}>{state.excludePublications?'☑':'☐'} {copy.exclude}</Text></Pressable>

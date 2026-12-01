@@ -78,12 +78,12 @@ function AccountDeleteScreen() {
         const start = await startAppleDeletionVerification(session);
         const result = await WebBrowser.openAuthSessionAsync(start.url, 'packone://account');
         if (result.type !== 'success') {
-          throw new Error(result.type === 'cancel' ? 'Apple verification was cancelled.' : 'Apple verification did not finish.');
+          throw new Error(result.type === 'cancel' ? 'Verification was cancelled.' : 'Verification did not finish.');
         }
         const callback = new URL(result.url);
-        if (callback.searchParams.get('appleDelete') === 'error') throw new Error('Apple verification did not finish.');
+        if (callback.searchParams.get('appleDelete') === 'error') throw new Error('Verification did not finish.');
         const handoff = callback.searchParams.get('appleDeleteHandoff');
-        if (!handoff) throw new Error('Apple verification did not finish.');
+        if (!handoff) throw new Error('Verification did not finish.');
         await finishAppleDeletion(session, handoff);
       } else {
         await deleteMobileAccount(

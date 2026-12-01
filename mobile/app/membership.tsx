@@ -5,7 +5,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -326,7 +325,7 @@ function AppleElitePanel({
 
   return (
     <View style={styles.panel}>
-      <Text style={styles.heading}>Pack One Elite</Text>
+      <Text style={styles.heading}>App Store subscription</Text>
       {appleActive ? (
         <Text style={styles.body}>Your Apple subscription is active{status?.subscription.expiresAt
           ? ` through ${new Date(status.subscription.expiresAt).toLocaleDateString()}`
@@ -474,7 +473,7 @@ function MembershipScreen() {
         {current && (!hasAccountElite || current.connected) ? (
           <View style={styles.panel}>
             <Text style={styles.heading}>Patreon account</Text>
-            {current.connected ? <Text style={styles.body}>Patreon is connected.</Text> : null}
+            {!current.connected ? <Text style={styles.body}>Connect an existing Patreon membership to Pack One.</Text> : null}
             {!current.configured ? <Text style={styles.body}>Patreon is temporarily unavailable. Your benefits haven’t changed.</Text> : null}
             {current.membership?.sync_pending ? (
               <Text style={styles.body}>Waiting for Patreon to confirm your membership. Try again shortly.</Text>

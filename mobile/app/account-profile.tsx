@@ -1,6 +1,6 @@
 import { themedStyles, withAppTheme, themeColor } from '@/src/appearance';
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { CardDisplaySettings } from '@/src/components/CardDisplaySettings';
 import {
   ActivityIndicator,
@@ -59,10 +59,8 @@ function AccountProfileScreen() {
   const favoriteSetId = favoriteSetIdEdit ?? profile?.player.favorite_set_id ?? '';
   const showcaseAchievement = showcaseAchievementEdit ?? profile?.player.showcase_achievement ?? '';
 
-  const favorites = useMemo(() => [...catalogSets].sort((a, b) => (
-    String(b.release_date ?? '').localeCompare(String(a.release_date ?? ''))
-      || a.set_name.localeCompare(b.set_name)
-  )), [catalogSets]);
+  // The public set catalog is already ordered, just as on the website.
+  const favorites = catalogSets;
   const unlocked = (profile?.achievements ?? []).filter((item) => item.unlocked);
   const reason = profile?.player.display_name_reason || profile?.ranking_identity?.reason || null;
 
