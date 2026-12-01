@@ -17,12 +17,9 @@ content rather than decorative brand treatment.
 | Primary blue | `#1e4d7a` | Play actions, progress, and Draft Run identity |
 | Cube accent | `#976822` | A restrained second environment cue |
 
-The three Dailies occupy numbered scorecard rows, with a muted rust accent for
-Latest Set. On a zero-completion home state, Daily Draft Run may receive a restrained
-"Start here" treatment and a small P¹ card motif; the other Dailies remain immediately
-visible and equivalent product choices. Completed rows become compact; general
-practice appears after all three are complete as a single handoff to the dedicated
-Practice hub. Practice and Elite options are not duplicated below unfinished Dailies.
+The three Dailies occupy compact numbered scorecard rows, with a muted rust accent
+for Latest Set. See [Daily homepage scorecard](#daily-homepage-scorecard) for the
+approved row, progress, sponsorship and handoff contracts.
 Mobile play controls remain at least 44 pixels high,
 keyboard focus is visible, and prior cards retain the established 85% size relationship
 to pack cards until more picks would overflow one line; they then shrink to fit, never
@@ -54,7 +51,7 @@ membership promotion on unfinished Dailies is authorized by this change.
 Native navigation and provider-appropriate membership flows are intentional
 exceptions; do not copy website navigation or purchase links into native tabs.
 
- Practice is a dedicated hub with unlimited regular Draft Run practice plus Elite
+Practice is a dedicated hub with unlimited regular Draft Run practice plus Elite
 Powered Cube and custom-set practice. Its three cards remain visible for guests,
 free accounts, Elite accounts, and loading/error states. Guests must sign in for
 any practice; free accounts can start only regular Draft Runs; Elite accounts can
@@ -90,13 +87,70 @@ in-between sizes at middle widths. The "Pack One" wordmark, the final score, the
 gameplay screen and the in-game set refresher keep their own tuned sizes.
 
 Daily home and Practice use a 600-weight display heading (60px desktop, 48px on
-phones). Mode labels use
-12px, 700-weight reading type. Entry actions are centered, fill their card, and
-are at least 48px high. The set picker uses selectable rows with the shared blue,
-surface, and border tokens. Gameplay retains its wider card layout.
+phones). Where needed, mode labels use 12px, 700-weight reading type; do not
+repeat format names as uppercase Daily-home labels. Entry actions are centered
+within their allocated action area and are at least 48px high, except the compact
+phone web Daily actions, which retain at least 44px. The set picker uses selectable
+rows with the shared blue, surface, and border tokens. Gameplay retains its wider
+card layout.
 
 Verification includes responsive layouts at 320, 390, 768, and 1440 pixels and
 direct visual inspection of the published homepage and gameplay.
+
+## Daily homepage scorecard
+
+The December 1, 2026 polish (#1922) retains the tournament-scorecard direction:
+
+- Keep all three numbered rows immediately available, with one concise title,
+  a short description when useful, and one primary game action. Use **Play** for
+  unplayed rows and **View result** for completed rows; accessible names include
+  the corresponding Daily format. Keep action tracks aligned across sponsored
+  and unsponsored rows, even when copy wraps. Do not add repetitive format
+  eyebrows or a new generic free-play banner.
+- For a verified zero-completion, unclaimed-player state, the Draft Run row
+  retains the restrained **Start here** treatment and **Free · No account required**
+  cue. Do not duplicate this cue on other rows. Keep the P¹ motif decorative,
+  subordinate to content, and hidden on completed rows and narrower web widths.
+- Completed rows remain compact, with **Complete · score/100** and a prominent
+  tabular score. Use the readable Pacific game date and a restrained **N of 3
+  complete** on the date/status line only when today's completion count is
+  verified. A pending, failed or prior-day response is not a verified zero.
+  Preserve current-day saved progress during refresh where already supported;
+  never transfer it across account or day boundaries. The reset countdown
+  and streak remain post-completion cues for verified claimed players.
+- The heading **Latest Set** is stable. Its secondary line uses the actual set
+  name from the persisted current Pacific-day Latest Daily schedule, returned
+  as the optional `latest_daily_set_name` Daily-status field. Resolve a single
+  scheduled set through its catalog name; no extra scheduling write or newest-set
+  guess is permitted. If the name is missing, blank, stale, unavailable, or just
+  "Latest Set", omit the secondary description rather than repeating the heading.
+  A completed Latest row may show the verified name alongside its score.
+  This is a display contract, not set activation or a change to Daily selection.
+- After all three Dailies are complete, show one **Practice** handoff. Guests
+  receive the free-account action; claimed players receive Go to Practice and
+  a concise explanation of unlimited regular Draft Runs and Elite Cube/custom
+  practice. Do not duplicate Practice or Elite promotions beneath unfinished rows.
+  Use the [approved copy](PACK-ONE-WRITING-GUIDELINES.md#daily-homepage-copy).
+- Each format may have its own compact, clearly disclosed sponsorship. Use
+  dedicated space only when a creative is actually displayed; never let an empty
+  slot reserve room, obscure a score, widen an action track or intercept gameplay.
+  Follow the [responsive sponsorship contract](SPONSORSHIP-PLACEMENTS.md#responsive-implementation).
+  The separate general banner stays after Daily content and the applicable handoff.
+
+Web (`daily-home.mjs`, `daily-home.css`) is the copy/layout reference; native
+(`mobile/src/screens/index.tsx`) uses the same meanings and appropriately stacked
+phone/tablet layout. Preserve format IDs and destinations independently of their
+display order. At this release web order is Draft Run / Powered Cube / Latest
+Set; native source already prepares Draft Run / Latest Set / Powered Cube.
+The coordinated web ordering change belongs to the separately verified
+[Star Trek launch](https://github.com/killjoy00/mtg-ev-analyzer/issues/1728);
+do not use this polish as authorization to activate a set or change generation.
+
+Review both themes, 320/390/768/1440px web layouts, long set names, text wrapping,
+guest/claimed and unavailable states, completed/unplayed combinations, and zero,
+one, two or three format sponsors with and without the general banner. Native
+screenshot/device acceptance follows the [testing and release gates](testing.md#shared-resources-and-mobile-work),
+not a new required PR check.
 
 ## Human-readable dates and times
 

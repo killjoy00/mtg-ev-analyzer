@@ -74,6 +74,34 @@ This is the dated November 30 dormant release record and the remaining future ac
   Successful infrastructure installation is not an activated native build,
   live advertising, an advertiser agreement or approval of activation gates.
 
+### December 1 homepage layout follow-up
+
+[#1922](https://github.com/killjoy00/mtg-ev-analyzer/pull/1922) merged as
+`b5b5b98` after all 14 applicable exact-head PR workflows passed.
+The [final browser screenshot evidence](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46571307984/artifacts/15450619531)
+was inspected at 320, 390, 768 and 1440px for zero, one, two and three
+fictional format sponsors and all three plus the general banner, including
+mixed completion states and dark-mode completed Dailies. Actions remained
+aligned, disclosure/outbound actions remained separate, and empty slots did
+not reserve space. See the [review record](https://github.com/killjoy00/mtg-ev-analyzer/pull/1922#issuecomment-7300706229)
+and [placement contract](SPONSORSHIP-PLACEMENTS.md#responsive-implementation).
+
+[Pages deployment 46670590286](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46670590286),
+[public verifier 46671829578](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46671829578)
+and [protected backend promotion 46678429811](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46678429811)
+via [#1928](https://github.com/killjoy00/mtg-ev-analyzer/pull/1928) succeeded.
+The protected release retained dormant delivery and existing Google Play
+checkout mode. These are release and synthetic layout checks, not real
+campaign delivery or signed-in production creative inspection.
+
+Native source and build/validation checks passed, but the opt-in PR device
+screenshot workflow was skipped and ordinary screenshot fixtures disable
+sponsor rendering. No mobile distribution was initiated by this work.
+The physical-device and accessibility checks below remain outstanding for
+public sponsorship activation; no commercial or policy approval is implied.
+An intentionally skipped optional capture is not itself a merge gate for
+dormant, validated source changes.
+
 ### Device acceptance script
 
 Use fictional creative, an isolated database and test player/account identities, not real advertisers or production analytics. Record the exact commit, build ID, platform/OS, device model, and pass/fail for each row. Test on a phone per platform and tablet/large display where supported. Browser automation and successful build compilation do not substitute for this.

@@ -9,7 +9,7 @@ Design for the website, iOS and Android. Use a balanced, restrained presentation
 | Surface | Position | Treatment |
 | --- | --- | --- |
 | Daily home banner | Existing Daily-home monetization slot, after Daily content and applicable practice/custom links | Sponsor logo, short message, explicit paid-sponsorship disclosure and secondary outbound CTA. Retain as an available sponsorship placement. |
-| Format attribution on Daily home | Inside the sponsored format's row, between the title/description and the P¹ card stack / Play now action at wider web widths | Compact logo and explicit text identifying the sponsored format and sponsor; use available whitespace rather than a second large banner. |
+| Format attribution on Daily home | Inside the sponsored format's row: a dedicated column at wide web widths, stacked beneath the row at narrower widths and on native | Compact logo and explicit text identifying the sponsored format and sponsor; never displace the Play or View result action or create a second large banner. |
 | Daily results | Immediately after the existing action choices (including next-Daily/back/leaderboard actions where present) and before "Your 8 picks" | Compact sponsor logo, short message, clear format-specific sponsorship disclosure and secondary outbound CTA. |
 
 The single-format campaign may target Draft Run, Powered Cube or Latest Set; do not privilege one format. On all-format campaigns, identify the scope as all three Dailies. Exact campaign copy must reflect actual scope, not suggest unrelated formats are sponsored.
@@ -27,9 +27,23 @@ For a generic home-banner placement, use "Paid sponsorship" or "Pack One sponsor
 
 ### Responsive implementation
 
-- Desktop web: preserve the current four-column Daily row (number, flexible text, P¹ mark, action) visually; insert compact attribution in the available space between the description and mark/action. Do not crowd the main title, description or Play now.
-- Narrow web: the P¹ stack is hidden by existing CSS. Move attribution into a compact row beneath the format copy when necessary, keeping the main action usable. Completed rows have a different layout; preserve compactness while keeping clear disclosure.
-- Native: adapt to existing home row and results scrolling layout; do not copy a desktop column into a phone. Test text scaling, landscape, tablet, safe areas, and light/dark appearances.
+- Web at 951px and wider: preserve the compact numbered scorecard with a flexible
+  title/description and an aligned action track. A visible format sponsor gets a
+  dedicated column between the copy and P¹ mark/action; completed rows omit the
+  mark and keep the sponsor column and action. Unsponsored rows do not reserve
+  an empty column. The Play and View result buttons remain aligned.
+- Web at 601–950px: hide the P¹ stack, use a shared 140px action track, and put
+  the compact sponsor below the row across the copy/action area.
+- Web at 600px and narrower: use the compact 96px action track and at least
+  44px-high gameplay buttons. Stack the sponsor below the row (below the guest cue
+  where applicable), without widening an action or covering the score. Long
+  text and the guest cue must wrap rather than expand the action track.
+- Native: place the compact sponsor beneath the corresponding Daily row,
+  preserving the primary action and separate sponsor link. Adapt to phone/tablet
+  and results scrolling layout; do not copy the desktop column. Test text scaling,
+  landscape, safe areas and light/dark appearances.
+- For all widths and states, a hidden or empty slot occupies no visible space.
+  See the [Daily homepage scorecard](DESIGN-SYSTEM.md#daily-homepage-scorecard).
 - Use locally served, approved, aspect-ratio-preserving creative; no partner-hosted scripts, pixels or SDKs for direct sponsorship. Clear accessible disclosure and an explicit outbound action; no entire-format-card link interception, no accidental-tap placement, no sticky ad, interstitial or animation.
 - At minimum test 320, 390, 768 and 1440 CSS pixels on web, and native supported phone/tablet sizes. Verify no overflow, clipping or overlap with primary actions in all membership states.
 
