@@ -1,4 +1,4 @@
 {
   "operation": "upload-testflight-app-store-eligible",
-  "reason": "Owner authorized internal device acceptance for platform attribution (#1897). Build reviewed current main with the published December 1 policy copy and existing production API and iOS AdMob configuration. Use protected signing and existing internal TestFlight groups. Verify the exact build and processing. This request is for TestFlight only."
+  "reason": "Owner authorized internal device acceptance for platform attribution (#1897). Build iOS 1.7 from reviewed current main with the published December 1 policy copy and existing production API and iOS AdMob configuration. Use protected signing and existing internal TestFlight groups. Verify the exact build and processing. This request is for TestFlight only; do not submit to App Review or release publicly."
 }
