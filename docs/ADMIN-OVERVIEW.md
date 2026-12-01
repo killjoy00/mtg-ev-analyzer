@@ -64,6 +64,17 @@ are not deleted or replaced by mock screens.
 - Set readiness is healthy only when current and verified. Live-set metadata
   does not replace a fixed Daily.
 
+## Verify platform reports after promotion
+
+Use read-only Admin views and aggregate database checks for the same Pacific
+date window. Reconcile starts and accepted completions separately across the
+platform buckets, including both unknown categories. Compare the matrix with
+completed runs and confirm QA/staff are excluded. Distinct identities can
+appear in more than one platform row, so use the all-platform distinct total.
+With direct delivery off, the placement report has no new observations. The
+campaign report is the source for any actual render or viewability metrics.
+See the [staged acceptance runbook](PLATFORM-DEVICE-ACCEPTANCE.md).
+
 ## Incomplete measurements — not fabricated
 
 These need dedicated reporting or native analytics work: account creation to
