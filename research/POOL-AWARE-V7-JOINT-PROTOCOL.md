@@ -441,3 +441,12 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
   - **Cause.** The nonconvex fit's stopping point is sensitive to floating-point differences between runner machines.
   - **New check.** The parity check's standard: identical drafts and counts, pooled raw loss within 1e-6. The largest per-draft gap is reported.
   - **Implication for the read.** Its results can differ at that level depending on the runner's machine. That is far below every acceptance margin.
+- **2026-12-01, selected-recipe exports and the retrofit comparison (development only).**
+  - **Exports.** Holdout probabilities for `J2-s1-embedding-hl14-norm` exist for all 31 formats:
+    - run 46625454908: 15 formats, bit-identical to the combined round;
+    - run 46638342272: 16 formats, pooled raw loss within 6.3e-7 of the combined round; largest single-draft move 0.0039 (WOE).
+  - **Retrofit comparison (preview of condition 2).** The retrofit development losses (run 46424908905) are joined to the selected recipe by draft in all 31 formats, with identical drafts and counts. The best retrofit arm (on-strong) trails the recipe by:
+    - Strict: +0.186 [+0.183, +0.189];
+    - Legacy: +0.193 [+0.187, +0.197];
+    - Cube: +0.314 [+0.286, +0.340].
+  - **Status.** Development evidence only; condition 2 is decided at the read.
