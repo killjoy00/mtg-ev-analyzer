@@ -223,7 +223,6 @@ export function GooglePlayElitePanel({hasAccountElite,onAccessChanged}: {hasAcco
   const manage=()=>void Linking.openURL(GOOGLE_PLAY_MANAGE_URL).catch(()=>undefined);
   return <View style={styles.panel}>
     <Text style={styles.heading}>Pack One Elite</Text>
-    <Text style={styles.body}>Choose one set or combine several for unlimited practice. Play unlimited Powered Cube. Browse without display ads.</Text>
     {busy?<ActivityIndicator accessibilityLabel="Checking subscription"/>:null}
     {status?.subscription.active?<Text style={styles.body}>Elite is active through Google Play.</Text>:
       hasAccountElite?<Text style={styles.body}>You already have Elite. No need to subscribe again.</Text>:null}

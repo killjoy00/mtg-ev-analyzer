@@ -20,7 +20,7 @@ test('home creative requires issuance and strips private booking details',async(
  const result=await handleSponsorshipServing(request,{env:{PACK1_SPONSORSHIP_DELIVERY_ENABLED:'1'},player:async()=>id,clock:()=>now,uuid:()=>view,limit:async()=>{},query:async(sql,params)=>{
   if(sql.includes('AS eligible FROM players'))return {rows:[{eligible:true}]};
   if(sql.includes("'sponsor_placement_checked'")){measured=true;assert.equal(params[3],'eligible');assert.equal(JSON.parse(params[1]).length,4);return {rows:[]};}
-  if(sql.includes('SELECT to_jsonb(c) AS campaign'))return {rows:[{campaign}]};
+  if(sql.includes('SELECT to_jsonb(c) AS campaign')){assert.match(sql,/ARRAY\(SELECT jsonb_array_elements_text\(\$1::jsonb\)\)/);assert.deepEqual(JSON.parse(params[0]).sort(),['format_home:latest','format_home:mixed','format_home:powered-cube','home_banner']);return {rows:[{campaign}]};}
   if(sql.startsWith('WITH requested')){issued=true;assert.equal(JSON.parse(params[1])[0].view_id,view);return {rows:[{view_id:view}]};}
   throw Error('Unexpected query');
  }});

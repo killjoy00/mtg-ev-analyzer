@@ -125,7 +125,7 @@ async function openEliteLanding(source='account') {
     const membership=await loadPatreonStatus();
     const tier=source==='membership_supporter'?'supporter':'elite';
     if(eliteSource(membership)||membership?.membership?.sync_pending||(tier==='supporter'&&membership?.ad_free===true)) {
-      location.assign('/patreon/#connect');return;
+      location.assign('/elite/#connect');return;
     }
     if(membership?.configured!==true)throw Error('Couldn’t open membership checkout. Try again.');
     event('membership_checkout_started',{source:'patreon',type:tier,context:'web'});
@@ -135,7 +135,7 @@ async function openEliteLanding(source='account') {
   }
   event('elite_upgrade_handoff',{source});
   await flushEvents().catch(()=>{});
-  location.assign('/patreon/');
+  location.assign('/elite/');
 }
 
 function renderAccountError(app, error, retry=()=>renderAccount(), reauth=()=>renderAccount({mode:'signin',reauthenticate:true})) {

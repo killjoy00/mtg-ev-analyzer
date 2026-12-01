@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '@/src/components/Text';
 import { ResultsPreferences } from '@/src/components/ResultsPreferences';
+import { AdMobPrivacyChoices } from '@/src/components/AdMobPrivacyChoices';
+import { ProfileVisibilitySettings } from '@/src/components/ProfileVisibilitySettings';
 import { ScreenArea as SafeAreaView } from '@/src/components/ScreenArea';
 import { useAccountState } from '@/src/hooks/useAccountState';
 import { requestMobileVerificationEmail } from '@/src/api/account';
@@ -22,7 +24,7 @@ function nextEmailText(value: string | null | undefined) {
 }
 
 function AccountRemindersScreen() {
-  const { session, account, busy: accountBusy, message: loadMessage, refresh } = useAccountState({ requireAccount: true });
+  const { session, account, profile, busy: accountBusy, enrichmentBusy, message: loadMessage, refresh, adoptProfile } = useAccountState({ requireAccount: true, loadProfile: true });
   const [snapshot, setSnapshot] = useState<ReminderSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -146,11 +148,10 @@ function AccountRemindersScreen() {
   const nextEmail = nextEmailText(snapshot?.nextAt);
 
   return <SafeAreaView style={styles.safe}><ScrollView contentContainerStyle={styles.page}>
-    <Text accessibilityRole="header" style={styles.title}>Emails &amp; reminders</Text>
-    <Text style={styles.body}>Each email is optional and set on its own.</Text>
+    <Text accessibilityRole="header" style={styles.title}>Email preferences</Text>
 
     {email ? <View style={styles.panel}>
-      <Text style={styles.heading}>Daily reminder</Text>
+      <Text style={styles.heading}>Daily reminders</Text>
       <Text style={styles.help}>Get one email reminder a day. If you’ve already finished all three Dailies, we won’t send one.</Text>
       <Text style={styles.body}>
         {email.enabled
@@ -191,7 +192,13 @@ function AccountRemindersScreen() {
     </View> : null}
 
     {notice ? <Text accessibilityRole="alert" style={styles.alert}>{notice}</Text> : null}
-    <ResultsPreferences settings section="emails" />
+    <ResultsPreferences settings between={<>
+      <Text accessibilityRole="header" style={styles.title}>Privacy preferences</Text>
+      {profile ? <ProfileVisibilitySettings key={session.accountToken} session={session} profile={profile} adoptProfile={adoptProfile} /> :
+        <View style={styles.panel}><Text style={styles.help}>{enrichmentBusy ? 'Loading profile visibility…' : 'Couldn’t load profile visibility.'}</Text>
+        {!enrichmentBusy ? <Pressable accessibilityRole="button" onPress={() => void refresh()} style={styles.button}><Text style={styles.buttonLabel}>Retry</Text></Pressable> : null}</View>}
+    </>} />
+    <AdMobPrivacyChoices />
   </ScrollView></SafeAreaView>;
 }
 

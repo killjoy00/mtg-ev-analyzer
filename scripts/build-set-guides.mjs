@@ -38,7 +38,7 @@ for(const id of GUIDE_IDS) {
   <link rel="canonical" href="https://packone.pro/sets/${id}/guide/" />
   <script type="application/ld+json">${seoJson}</script>
   <script src="/appearance.js?v=2"></script>
-  <link rel="stylesheet" href="/visual-c.css?v=17" />
+  <link rel="stylesheet" href="/visual-c.css?v=19" />
   <link rel="stylesheet" href="/editorial.css?v=11" />
   <link rel="stylesheet" href="/set-guides.css?v=4" data-set-guide-styles />
   <title>${esc(title)}</title>
@@ -47,7 +47,8 @@ for(const id of GUIDE_IDS) {
 <header class="topbar">
   <a class="brand" href="/" aria-label="Return to Pack One home"><span class="brand-mark" aria-hidden="true"><span>P</span><sup>1</sup></span><span class="brand-copy"><strong>Pack One</strong></span></a>
   <div class="top-actions" aria-label="Primary" data-site-nav><a class="top-nav-button" href="/?game=draft-run&daily=1">Daily Run</a>
-    <a class="top-nav-button" href="/practice/">Practice</a><a class="top-nav-button" href="/how-it-works/">How To Play</a><a class="top-nav-button" id="account-nav" href="/?account=1">Sign in</a></div>
+    <a class="top-nav-button" href="/practice/">Practice</a><a class="top-nav-button" href="/how-it-works/">How To Play</a><a class="top-nav-button" href="/elite/?from=nav">Elite</a>
+    <a class="top-nav-button" id="account-nav" href="/?account=1">Sign in</a></div>
 </header>
 <main class="editorial-main">
   <article class="set-guide-page">
@@ -57,9 +58,9 @@ for(const id of GUIDE_IDS) {
     <aside class="article-cta"><p class="kicker">Put it into practice</p><h2>Ready for your next pick?</h2><a class="button-link" href="/?game=draft-run${id==='powered-cube'?'&amp;set=powered-cube':''}">${id==='powered-cube'?'Elite Cube Practice':'Play Draft Run'}</a></aside>
   </article>
 </main>
-<footer class="site-footer"><div><strong>Pack One</strong></div><nav aria-label="Footer"><a href="/about/">About</a><a href="/contact/">Contact</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a></nav></footer>
+<footer class="site-footer"><div><strong>Pack One</strong></div><nav aria-label="Footer"><a href="/learn/">Learn</a><a href="/about/">About</a><a href="/contact/">Contact</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a></nav></footer>
 <script src="/leaderboard-config.js"></script>
-<script type="module" src="/site-nav.mjs?v=3"></script>
+<script type="module" src="/site-nav.mjs?v=4"></script>
 <script type="module" src="/sets/guide-page.mjs?v=1"></script>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "1e5f4bc7354743d6be1c6382ad704dd2"}'></script><!-- End Cloudflare Web Analytics -->
 </body>

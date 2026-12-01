@@ -510,7 +510,7 @@ test('secure-auth release smoke waits through stale Neon instances until the rev
 });
 
 
-test('web and native deletion confirmation explicitly disclose continued Google Play billing and management access',()=>{
+test('deletion confirmation discloses continued billing and native management access only for the current platform',()=>{
   const web=readFileSync(new URL('../profile-product.mjs',import.meta.url),'utf8');
   const native=readFileSync(new URL('../mobile/app/account-delete.tsx',import.meta.url),'utf8');
   for(const source of [web,native]){
@@ -518,5 +518,10 @@ test('web and native deletion confirmation explicitly disclose continued Google 
     assert.match(source,/https:\/\/play\.google\.com\/store\/account\/subscriptions/);
     assert.match(source,/admin@packone\.pro/);
   }
-  assert.match(native,/does not cancel Google Play, Apple or Patreon billing/);
+  assert.match(web,/Google Play<\/a>, Apple, or Patreon/i);
+  assert.match(native,/Platform\.OS === 'ios' \? 'Apple or Patreon' : Platform\.OS === 'android' \? 'Google Play or Patreon'/);
+  assert.match(native,/does not cancel \$\{billingProvider\} billing or subscriptions purchased elsewhere/);
+  assert.match(native,/original subscription provider or contact support/);
+  assert.match(native,/Platform\.OS === 'android' \? <Pressable[\s\S]*?Manage Google Play subscriptions[\s\S]*?<\/Pressable> : null/);
+  assert.match(native,/Platform\.OS === 'ios' &&[\s\S]*?appleActive \?[\s\S]*?Manage subscription[\s\S]*?<\/Pressable>[\s\S]*?: null/);
 });

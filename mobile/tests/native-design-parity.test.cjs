@@ -31,9 +31,9 @@ test('Daily is a compact numbered scorecard with a wrapping side action', () => 
   assert.match(src, /String\(index \+ 1\)\.padStart\(2, '0'\)/);
   assert.match(style('src/screens/index.tsx', 'dailyCardContent'), /flexDirection: 'row'/);
   assert.match(style('src/screens/index.tsx', 'dailyCardContent'), /flexWrap: 'wrap'/);
-  assert.match(style('src/screens/index.tsx', 'dailyCardCopy'), /minWidth: 150/);
-  assert.match(style('src/screens/index.tsx', 'dailyButton'), /minWidth: 92/);
-  assert.match(style('src/screens/index.tsx', 'dailyButton'), /flexGrow: 1/);
+  assert.match(style('src/screens/index.tsx', 'dailyCardCopy'), /minWidth: 108/);
+  assert.match(style('src/screens/index.tsx', 'dailyButton'), /width: 104/);
+  assert.match(style('src/screens/index.tsx', 'dailyButton'), /flexShrink: 0/);
   assert.match(style('src/screens/index.tsx', 'cardIndex'), /minWidth: 26/);
   assert.doesNotMatch(style('src/screens/index.tsx', 'cardIndex'), /(?:^|\s)width:/);
   assert.match(style('src/screens/index.tsx', 'cubeAccent'), /colors\.cube/);
@@ -42,7 +42,7 @@ test('Daily is a compact numbered scorecard with a wrapping side action', () => 
   assert.match(style('src/screens/index.tsx', 'secondaryButton'), /minHeight: 48/);
   assert.match(style('src/screens/index.tsx', 'dailyHeading'), /flexWrap: 'wrap'/);
   assert.match(src, /showHomeStatus = phase === 'ready' && claimed && Boolean\(currentStatus\?\.player\?\.claimed\) && completedCount === 3/);
-  assert.match(src, /Make your pick\. See what the trophy drafter chose\./);
+  assert.match(src, /Make your picks from real Magic: The Gathering drafts, then see what the trophy drafters took\./);
   assert.doesNotMatch(src, /Checking streak/);
   assert.match(src, /Free · No account required/);
   assert.match(src, /View result/);

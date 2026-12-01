@@ -21,7 +21,7 @@ function currentFor(key){
   const path=location.pathname;
   if(key==='how')return path==='/how-it-works/'||path==='/how-it-works';
   if(key==='practice')return path==='/practice/'||path==='/practice';
-  if(key==='learn')return path==='/how-it-works/'||path==='/how-it-works'||path==='/scoring/'||path==='/methodology/'||path==='/sets/'||path.startsWith('/sets/')||path==='/learn/'||path.startsWith('/learn/');
+  if(key==='elite')return path==='/elite/'||path==='/elite';
   return false;
 }
 
@@ -35,13 +35,14 @@ export function syncSiteNavigation({doc=document}={}){
         link('/?game=draft-run&daily=1','Daily Run','daily'),
         link('/practice/','Practice','practice',currentFor('practice')),
         link('/?game=draft-run&board=daily','Leaders','leaders'),
-        link('/learn/','Learn','learn',currentFor('learn')),
+        link('/elite/?from=nav','Elite','elite',currentFor('elite')),
         link('/?account=1','My Pack One','account'),
       ]
     : [
         link('/?game=draft-run&daily=1','Daily Run','daily'),
         link('/practice/','Practice','practice',currentFor('practice')),
         link('/how-it-works/','How To Play','how',currentFor('how')),
+        link('/elite/?from=nav','Elite','elite',currentFor('elite')),
         link('/?account=1','Sign in','account'),
       ];
   nav.replaceChildren(...items);
