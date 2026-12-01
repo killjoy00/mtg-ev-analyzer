@@ -188,7 +188,9 @@ jobs:
       RESEARCH_SET: ${{ matrix.set }}
     steps:
       - name: Refuse re-runs (the validation window is read once)
-        run: test "$GITHUB_RUN_ATTEMPT" = 1
+        run: |
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          echo "READ_START=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
@@ -325,6 +327,28 @@ jobs:
           retention-days: 3
           if-no-files-found: error
           path: artifacts/combined/measure/
+      - name: Report-only plain J2-s1 (owner decision; after every acceptance output, time-bounded)
+        # Enters no acceptance condition. Runs only in the job time left after
+        # the acceptance outputs are uploaded; skipped (and recorded) rather
+        # than risk the read's job limit (MOM is close to it).
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          left=$(( 340*60 - ($(date +%s) - READ_START) ))
+          mkdir -p artifacts/joint/report-only
+          if [ "$left" -lt 1200 ]; then
+            echo "{\"set\": \"$RESEARCH_SET\", \"status\": \"skipped: job time budget\", \"seconds_left\": $left}" > artifacts/joint/report-only/report-only.json
+            exit 0
+          fi
+          timeout "$left" python -u scripts/pool_aware_v7_joint_model.py --tables artifacts/joint/tables/joint-tables-${{ matrix.set }}.npz --report-only "$JOINT_CONFIG" --output artifacts/joint/report-only \
+            || echo "{\"set\": \"$RESEARCH_SET\", \"status\": \"stopped: job time budget or failure\"}" > artifacts/joint/report-only/report-only.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        continue-on-error: true
+        with:
+          name: pool-aware-v7-joint-report-only-${{ matrix.set }}
+          retention-days: 90
+          if-no-files-found: warn
+          path: artifacts/joint/report-only
 
   aggregate:
     needs: read

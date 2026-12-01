@@ -483,3 +483,29 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
     - **Exception:** Legacy AUC's point estimate (-0.005) is itself below the margin.
   - **Validation precision.** The validation window is about 2.5 times larger. Projected half-widths are about 0.0046 (AUC) and 0.0015 to 0.0023 (r), so passing needs point estimates of roughly +0.0026 AUC and +0.0005 to +0.0013 r against the actual retrofit.
   - **Before freezing,** a preview against the actual retrofit comparator. `pool-aware-v7-retrofit-exports.yml` re-runs the retrofit development fit, must reproduce run 46424908905's joined loss banks exactly, and exports every arm's raw per-decision probabilities (both cohorts, J export layout) for the metrics agent's paired AUC and within-skill r.
+- **2026-12-01, read runtime (development-table check, run 46638342277) and the report-only stage.**
+  - **Measured on development tables** (about 70% of the read's training residual). The fit column is the recipe fit plus five fold refits; folds are measured only for the shadow job:
+
+    | Format | Fit + 5 fold refits | Report-only J2-s1 |
+    |---|---:|---:|
+    | MOM | 179 min | 26 min |
+    | SNC | 144 min | 21 min |
+    | LTR | 138 min | 24 min |
+    | WOE | 85 min | 12 min |
+    | BLB | 52 min | 8 min |
+    | Cube | 13 min | 2 min |
+
+  - **Fold leakage** for the selected recipe (mean in-sample log-loss advantage):
+    - 0.004 to 0.011 in the large regular formats;
+    - 0.040 in Cube.
+  - **MOM's read job, estimated (inference from these and earlier step times):**
+    - about 20 min preparation;
+    - about 150 to 170 min of tables (137 min in development);
+    - about 65 min for the recipe fit;
+    - about 55 min for the retrofit measurement;
+    - total about 300 min, plus about 34 min for J2-s1, against the 355-minute limit.
+  - **Change.**
+    - **Stage.** The report-only J2-s1 is no longer part of `final()`. It is its own stage (`report_only_fit`), run after every acceptance output has been written and uploaded.
+    - **Bound.** It runs only in the job time left (it stops at 340 minutes after the job starts) and records "skipped" otherwise.
+    - **Effect.** It can never cost the read. A skip is reported, never silent.
+  - **Remaining risk (inference).** MOM's acceptance-critical path is still about 85% of the limit, so it is reported to the owner before freezing.

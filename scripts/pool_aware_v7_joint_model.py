@@ -906,20 +906,7 @@ def final(tables_path, cfg, exponents, output, shared=None, embedding_selection=
     output.mkdir(parents=True, exist_ok=True)
     drafts = {'J': per_draft(t, u, strong), 'v6': per_draft(t, u6, strong)}
     if report_only:
-        # Owner decision 2026-11-30: plain J2-s1 on the same validation rows,
-        # report-only; it enters no acceptance condition. The recipe's designs
-        # are released first (peak memory: one design at a time).
-        extra.pop('hold_design', None)
-        d = None
-        cfg0 = Config(**report_only['recipe'])
-        d0 = Design(t, cfg0, shared)
-        w0, info0 = d0.fit()
-        a0 = report_only['temperature_exponents'][scope]
-        u0 = d0.score_weights(w0)
-        out['report_only'] = {'name': cfg0.name, 'enters_acceptance': False, 'fit': info0, 'temperature_exponent': a0,
-                              'validation_strong': evaluate(t, u0, strong, a0)}
-        drafts['report_only_' + cfg0.name] = per_draft(t, u0, strong)
-        del d0, u0, w0
+        raise ValueError('the report-only comparison runs as its own time-bounded stage (report_only_fit)')
     np.savez_compressed(output / 'draft-losses.npz',
                         **{f'{k}__{part}': v for k, vals in drafts.items() for part, v in zip(('ids', 'loss', 'n', 'hits'), vals)})
     export_probabilities(t, u, output / 'validation-probabilities-J.npz', t.validation | t.production)
@@ -936,6 +923,37 @@ def final(tables_path, cfg, exponents, output, shared=None, embedding_selection=
     out['grid'] = GRID.tolist()
     out['top1_tie_rule'] = 'fractional'
     (output / 'final.json').write_text(json.dumps(out, indent=2, sort_keys=True) + '\n')
+    return out
+
+
+def report_only_fit(tables_path, report_only, output, shared=None):
+    """Owner decision 2026-11-30: plain J2-s1 on the same validation rows, report-only.
+
+    Runs after every acceptance output of the read is written and uploaded, as
+    its own time-bounded step, so it can never cost the read (MOM is close to
+    the job limit). Enters no acceptance condition; writes report-only.json and
+    report-only-draft-losses.npz beside final.json.
+    """
+    t = Tables(tables_path)
+    m = json.loads(Path(str(tables_path)[:-4] + '.json').read_text())
+    if m.get('phase') != 'final':
+        raise ValueError('report-only comparison needs the final tables')
+    scope = 'powered-cube' if m['set'] == 'powered-cube' else (
+        'strict' if m['provenance']['evidence_class'] == 'strict_game_time' else 'legacy')
+    cfg0 = Config(**report_only['recipe'])
+    d0 = Design(t, cfg0, shared)
+    w0, info0 = d0.fit()
+    a0 = report_only['temperature_exponents'][scope]
+    u0 = d0.score_weights(w0)
+    strong = t.validation & t.strong
+    out = {'protocol': PROTOCOL, 'phase': 'final-report-only', 'set': m['set'], 'name': cfg0.name,
+           'enters_acceptance': False, 'fit': info0, 'scope': scope, 'temperature_exponent': a0,
+           'validation_strong': evaluate(t, u0, strong, a0), 'tables_sha256': m['tables_sha256']}
+    output.mkdir(parents=True, exist_ok=True)
+    ids, loss, n, hits = per_draft(t, u0, strong)
+    np.savez_compressed(output / 'report-only-draft-losses.npz', **{f'{cfg0.name}__{k}': v for k, v in
+                                                                    zip(('ids', 'loss', 'n', 'hits'), (ids, loss, n, hits))})
+    (output / 'report-only.json').write_text(json.dumps(out, indent=2, sort_keys=True) + '\n')
     return out
 
 
@@ -1020,6 +1038,7 @@ def main():
     p.add_argument('--final', type=Path, help='frozen configuration (POOL-AWARE-V7-JOINT-CONFIG.json); runs the validation read')
     p.add_argument('--shared-prior', type=Path, help='cross-format shared structural estimate (aggregate --shared-prior)')
     p.add_argument('--shadow', type=Path, help='configuration; isolated production shadow on shadow-phase tables')
+    p.add_argument('--report-only', type=Path, help='frozen configuration; the read\'s report-only J2-s1 comparison')
     a = p.parse_args()
     if a.self_test:
         self_test()
@@ -1034,8 +1053,13 @@ def main():
         if frozen.get('status') != 'frozen':
             raise SystemExit('configuration is not frozen')
         final(a.tables, Config(**frozen['recipe']), frozen['temperature_exponents'], a.output,
-              frozen.get('shared_prior', {}).get('struct'), frozen.get('embedding_selection'),
-              frozen.get('report_only_comparison'))
+              frozen.get('shared_prior', {}).get('struct'), frozen.get('embedding_selection'))
+        return
+    if a.report_only:
+        frozen = json.loads(a.report_only.read_text())
+        if frozen.get('status') != 'frozen':
+            raise SystemExit('configuration is not frozen')
+        report_only_fit(a.tables, frozen['report_only_comparison'], a.output, frozen.get('shared_prior', {}).get('struct'))
         return
     configs = [Config(**c) for c in json.loads(a.configs.read_text())]
     shared = json.loads(a.shared_prior.read_text())['struct'] if a.shared_prior else None
