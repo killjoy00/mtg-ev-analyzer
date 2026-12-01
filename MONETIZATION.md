@@ -1,5 +1,22 @@
 # Pack One monetization
 
+## December 1, 2026: giveaway sponsorship discounts
+
+Giveaways are an in-kind contribution to an existing paid sponsorship, not a separate package, additional fee, or source of advertising inventory. This owner decision supersedes the November 29 standalone "$50 + prizes" offer in [#1896](https://github.com/killjoy00/mtg-ev-analyzer/issues/1896).
+
+| Existing sponsorship | Standard cash rate (USD) | Cash rate with qualifying giveaway | Minimum sponsor-provided prize retail value |
+| --- | ---: | ---: | ---: |
+| Single Daily format, 30 days | $49 | $29 | $50 |
+| All three Dailies, introductory 30 days | $99 | $59 | $100 |
+| All three Dailies, renewal 30 days | $149 | $99 | $100 |
+| Set launch, 14 days | $99 | $59 | $100 |
+
+The sponsor supplies the prizes and covers shipping; prize value is separate from the discounted cash fee. Use the same duration, reserved placements, reporting and membership safeguards as the underlying package. Approved creative may promote the giveaway and link to its approved destination; do not promise extra placements, reach, social posts or separate promotion as part of the discount. Agree on prize details, eligible regions, free entry, rules, fulfillment and any necessary privacy/platform review before booking or promoting an actual giveaway. Entry handling and winner selection are not implemented in the sponsorship system; agree on an appropriate process for the individual campaign rather than promising a new in-app system.
+
+Use the existing campaign price field to enter the agreed discounted cash amount; no new package, automatic discount logic, payment mechanism, schema, giveaway administration, or production activation is needed for this policy change. See the [Owner sponsorship guide](docs/ADMIN-OWNER-OPERATIONS.md#sponsorship-management-owner-only). Presenting-partner pricing remains deferred.
+
+**Media kit and outreach copy:** "Giveaway partnerships: Provide prizes for the Pack One community and receive discounted sponsorship rates." Remove the standalone $50 giveaway offer from current sales materials; do not imply a separate advertising package.
+
 ## November 29, 2026: approved direct sponsorship design (not deployed)
 
 The owner approved three first-party direct sponsorship surfaces: the existing Daily-home banner, compact format-specific attribution within the corresponding Daily home row, and a Daily results sponsor card after the action choices and before "Your 8 picks". Format attribution must explicitly name the format, for example "Powered Cube sponsored by [Sponsor]". See the [direct sponsorship placement contract](docs/SPONSORSHIP-PLACEMENTS.md) for responsive design, eligibility, placement, inventory arbitration and acceptance requirements.
