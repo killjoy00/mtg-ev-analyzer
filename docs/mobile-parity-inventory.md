@@ -31,6 +31,31 @@ does not certify activation or alter the native/web release boundary.
 
 ---
 
+# December 1, 2026: My Pack One Settings and Stats parity
+
+[PR #1921](https://github.com/killjoy00/mtg-ev-analyzer/pull/1921) merged the website-aligned private My Pack One redesign for iOS and
+Android. See the [approved follow-up](design-proposals/MY-PACK-ONE-ACCOUNT-REDESIGN-2026-11-23.md#november-30-2026-native-follow-up-to-the-current-website)
+and [design rules](DESIGN-SYSTEM.md#web-and-native-product-parity).
+
+| Shared area | Current native implementation | Remaining evidence |
+| --- | --- | --- |
+| Settings overview and Profile | Website's four destinations in order, plus native About. Real identity/membership state, compact profile controls; card size in Profile and available to guests. | Signed device visual and accessibility review |
+| Email & privacy, Account & security | Combined email/privacy destination; independent consent, profile visibility and publication exclusion; nested deletion, existing verification and security preserved. | Signed-in device save, verification and account-switch smoke |
+| Membership | Real verified access; current platform's billing controls and copy only. Entitlements from other providers still honored; Android purchase availability remains configuration gated. | Appropriate provider/restore/device checks |
+| Private Stats | Your record, Current season, compact last-ten-score chart; five Recent games with explicit expansion/manual pagination, Best sets, Past rankings, six-achievement preview, five Daily finishes, More stats with optional detail. | Signed device visual review, history/details, sparse states and accessibility |
+
+The public-profile and full-detail routes retain their separate behavior. All
+eight applicable PR CI workflows passed, including both platforms' native
+validation; this is not a physical acceptance claim. The owner confirmed
+**iOS 1.7 / 101422** is available in TestFlight on December 1. See
+[current state](CURRENT-STATE.md#december-1-2026-my-pack-one-mobile-settings-and-stats-testflight).
+Android source parity is merged, not a claim of a new Play distribution.
+The November 16 and older snapshots below describe their respective historical
+builds (including then-current no-purchase/standalone settings decisions),
+not today's supported design.
+
+---
+
 # November 16, 2026 parity review: iOS 1.2 candidate versus approved 1.0 and TestFlight 1.1
 
 **Apple approved iOS 1.0 on November 16 and reported Ready for Distribution.**
@@ -286,7 +311,7 @@ This historical exact-main evidence does not certify the current repair. Apply t
 
 ## Parity-change rule going forward
 
-A user-facing web change is not complete for v1 maintenance until one of these is recorded:
+A user-facing web change is not complete for v1 maintenance until one of these is recorded (use the actual current web UI and the [design system](DESIGN-SYSTEM.md#web-and-native-product-parity), not a stale mockup):
 
 1. native behavior changes with it and behavioral coverage is updated;
 2. the feature is already backed by the same server/canonical content and native behavior remains equivalent; or
