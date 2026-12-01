@@ -509,3 +509,17 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
     - **Bound.** It runs only in the job time left (it stops at 340 minutes after the job starts) and records "skipped" otherwise.
     - **Effect.** It can never cost the read. A skip is reported, never silent.
   - **Remaining risk (inference).** MOM's acceptance-critical path is still about 85% of the limit, so it is reported to the owner before freezing.
+- **2026-12-01, cold start with the selected recipe (grading agent, issue #1863 comment 7320997988; development only).**
+  - **Results.** All 24 cells (six formats at 5%, 10%, 25% and 100% of training drafts) pass, and all 432 inner embedding trials converged.
+  - **Pooled holdout log loss** (v6 cross-fit / J2-s1 / selected recipe):
+    - 5%: 1.549 / 1.298 / 1.263;
+    - 10%: 1.420 / 1.216 / 1.184;
+    - 25%: 1.247 / 1.082 / 1.050;
+    - 100%: 1.068 / 0.911 / 0.883.
+  - **Top-1 gain over v6:** +8.9, +7.7, +6.7 and +6.3 points. Every comparison with v6 is significant on both measures.
+  - **Runtime** of the full inner grid plus refit, excluding tables (median / maximum):
+    - 5%: 1.8 / 3.9 min;
+    - 25%: 7.7 / 34 min;
+    - 100%: 44 min / 3 h 4 min.
+  - **Recommendation unchanged:** go directly to v7 for new sets. The provisional readiness threshold is about 400 eligible drafts and 80 strong-player drafts, usable game data and a successful full-grid fit. That is the smallest tested size, not a proven minimum.
+  - **Downstream.** Readiness and the new-set temperature remain serving part 2 items.
