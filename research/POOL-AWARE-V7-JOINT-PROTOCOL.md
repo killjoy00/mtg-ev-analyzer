@@ -537,3 +537,8 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
     - The scorer's final-mode checks passed on the output: identity and convergence, frozen temperatures, recipe fields, export phases, paired banks, `final.json` against the banks (raw and tempered loss and top-1, within 1e-10), exported probabilities against the declared loss, the recorded frozen rank and ridge, and the report-only flags.
     - v7's mock-validation raw loss, 0.89406, equals KTK's combined-round result.
   - **Not exercised** (each needs the validation window or production): the read's preparation and final-phase table build, and the retrofit measurement with the capture hook. Those code paths are unchanged since certification apart from removing the shadow, and their self-tests pass.
+- **2026-12-01, retrofit development probability exports complete.**
+  - **Coverage.** All 31 formats; all seven arms plus refit; both cohorts.
+    - **Run 46705214498:** 29 formats, with pooled raw loss per arm within 1e-6 of run 46424908905.
+    - **Run 46727998979:** DFT and OTJ, rerun at a 1e-5 tolerance. In the first run their off-outcome arm had moved 1.2e-6 and 1.1e-6; on the rerun they reproduced exactly.
+  - **Handed to the metrics agent** for the condition 3 and 4 preview against the actual retrofit comparator.
