@@ -15,7 +15,6 @@ import { config } from '@/src/config';
 import { ScreenArea as SafeAreaView } from '@/src/components/ScreenArea';
 
 import {
-  DAILY_ENVIRONMENT_META,
   loadDailyStatus,
   type DailyEnvironment,
   type DailyStatus,
@@ -56,7 +55,7 @@ function completed(status: DailyStatus | null, environment: DailyEnvironment) {
 
 // Website daily-home.mjs is the source of truth for Daily-home copy.
 // Keep home-only titles separate from gameplay, profile, and leaderboard labels.
-const HOME_LABELS: Record<DailyEnvironment, string> = { mixed: 'A MIX OF SETS', 'powered-cube': 'POWERED CUBE PICKS', latest: 'ONLY THE NEWEST SET' };
+const HOME_DESCRIPTIONS: Record<DailyEnvironment, string> = { mixed: 'A mix of draft sets.', 'powered-cube': 'Picks from Arena Cube drafts.', latest: '' };
 const HOME_TITLES: Record<DailyEnvironment, string> = { mixed: 'Draft Run', 'powered-cube': 'Powered Cube', latest: 'Latest Set' };
 
 const AD_STATUS_LABELS: Record<AdDiagnostic['stage'], string> = {
@@ -193,7 +192,7 @@ function HomeScreen() {
         <View style={styles.hero}>
           <Text style={styles.title}>Eight picks. What would you take?</Text>
           <Text style={styles.lede}>
-            These picks come from real trophy drafts.{'\n'}Make your pick. See what the trophy drafter chose.
+            Make your picks from real Magic: The Gathering drafts, then see what the trophy drafters took.
           </Text>
         </View>
 
@@ -227,7 +226,8 @@ function HomeScreen() {
 
         <View style={styles.dailySection}>
           <View style={styles.dailyHeading} accessibilityLabel="Daily date and progress">
-            <Text style={styles.today}>{dailyDate(pacificDay(now))}’s Daily Runs</Text>
+            <Text style={styles.today}>{dailyDate(pacificDay(now))} Dailies</Text>
+            {phase === 'ready' && completedCount !== null ? <Text style={styles.progress}>{completedCount} of 3 complete</Text> : null}
             {showHomeStatus ? <View style={styles.dailyCue}>
               <Text style={styles.resetCue}>{dailyResetCue(now)}</Text>
               {currentStatus && currentStatus.daily_streak > 0
@@ -235,7 +235,7 @@ function HomeScreen() {
             </View> : null}
           </View>
           {dailies.map((environment, index) => {
-            const meta = DAILY_ENVIRONMENT_META[environment];
+            const description = environment === 'latest' && phase === 'ready' && typeof currentStatus?.latest_daily_set_name === 'string' ? currentStatus.latest_daily_set_name.trim() : HOME_DESCRIPTIONS[environment];
             const formatSponsor = sponsorState?.creatives['format_home:'+environment];
             const isComplete = completed(currentStatus, environment);
             const result = currentStatus?.daily_history.find((row) => row.date === currentStatus.day && row.mode === 'draft_run' && row.set_id === environment);
@@ -255,29 +255,27 @@ function HomeScreen() {
                     {String(index + 1).padStart(2, '0')}
                   </Text>
                   <View style={styles.dailyCardCopy}>
-                    <View style={styles.cardHeading}>
-                      <Text style={styles.cardKicker}>{startHere ? 'START HERE · ' : ''}{HOME_LABELS[environment]}</Text>
-                    </View>
-                    <Text style={index === 0 && !isComplete ? styles.cardTitle : styles.dailyTitle}>{HOME_TITLES[environment]}</Text>
-                    <Text style={styles.cardBody}>{isComplete ? `Complete · ${result?.score}/100` : meta.description}</Text>
+                    {startHere ? <Text style={styles.cardKicker}>START HERE</Text> : null}
+                    <Text style={styles.dailyTitle}>{HOME_TITLES[environment]}</Text>
+                    {isComplete ? <Text style={styles.cardBody}>Complete · <Text style={styles.dailyScore}>{result?.score}</Text>/100</Text> : description ? <Text style={styles.cardBody}>{description}</Text> : null}
                     {startHere ? <Text style={styles.statusText}>Free · No account required</Text> : null}
-                    {sponsorState && formatSponsor ? <DirectSponsor key={formatSponsor.view_id} creative={formatSponsor} session={sponsorState.session} viewport={sponsorViewport} compact /> : null}
                   </View>
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={`${isComplete ? 'View result for' : 'Play'} Daily ${HOME_TITLES[environment]}`}
                     onPress={() => router.push({ pathname: '/draft-run', params: { environment } })}
                     style={({ pressed }) => [
-                      styles.dailyButton,
                       isComplete ? styles.secondaryButton : styles.primaryButton,
+                      styles.dailyButton,
                       pressed && styles.pressed,
                     ]}
                   >
                     <Text style={isComplete ? styles.secondaryButtonText : styles.primaryButtonText}>
-                      {isComplete ? 'View result' : 'Play now'}
+                      {isComplete ? 'View result' : 'Play'}
                     </Text>
                   </Pressable>
                 </View>
+                {sponsorState && formatSponsor ? <DirectSponsor key={formatSponsor.view_id} creative={formatSponsor} session={sponsorState.session} viewport={sponsorViewport} compact /> : null}
               </View>
             );
           })}
@@ -286,10 +284,10 @@ function HomeScreen() {
         {completedCount === 3 ? (
           <View style={styles.practiceHandoff}>
             <Text style={styles.cardKicker}>DAILIES COMPLETE</Text>
-            <Text style={styles.utilityTitle}>Keep practicing</Text>
+            <Text style={styles.utilityTitle}>Practice</Text>
             <Text style={styles.cardBody}>
               {claimed
-                ? 'Play unlimited regular Draft Runs. Elite adds Powered Cube and lets you choose your sets.'
+                ? 'Play unlimited regular Draft Runs. With Elite, practice Powered Cube or choose your own sets.'
                 : 'A free account lets you play unlimited regular Draft Runs.'}
             </Text>
             <Pressable
@@ -382,8 +380,8 @@ const styles = themedStyles(StyleSheet.create({
   today: { color: colors.muted, fontSize: 13, fontWeight: '800' },
   dailySection: { gap: 0 },
   dailyCardContent: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, alignItems: 'center' },
-  dailyCardCopy: { flex: 1, minWidth: 150, gap: spacing.xs },
-  dailyButton: { minWidth: 92, flexGrow: 1, alignSelf: 'center' },
+  dailyCardCopy: { flex: 1, minWidth: 108, gap: 2 },
+  dailyButton: { width: 104, flexShrink: 0, alignSelf: 'center', paddingHorizontal: 8 },
   cardIndex: { minWidth: 26, flexShrink: 0, color: colors.accentDark, fontSize: 24, fontWeight: '700' },
   cardIndexCube: { color: colors.cube },
   cardIndexLatest: { color: colors.latest },
@@ -456,7 +454,8 @@ const styles = themedStyles(StyleSheet.create({
   },
   utilityTitle: { color: colors.ink, fontSize: 22, fontWeight: '800' },
   cardKicker: { color: colors.accent, fontSize: 11, fontWeight: '800', letterSpacing: 0.8, flexShrink: 1 },
-  cardTitle: { color: colors.ink, fontSize: 23, fontWeight: '800' },
+  progress: { color: colors.muted, fontSize: 12, fontWeight: '600' },
+  dailyScore: { color: colors.ink, fontSize: 22, fontWeight: '800', fontVariant: ['tabular-nums'] },
   dailyTitle: { color: colors.ink, fontSize: 21, fontWeight: '800' },
   cardBody: { color: colors.muted, fontSize: 14, lineHeight: 20 },
   cardAction: { color: colors.accentDark, fontSize: 15, fontWeight: '800', marginTop: spacing.sm },

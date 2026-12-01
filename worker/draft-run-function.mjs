@@ -536,7 +536,11 @@ async function dailyStatus(request) {
             AND capability IN ('custom_corpus','unlimited_cube_practice')
             AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now())),'[]'::jsonb) paid_capabilities,
         EXISTS(SELECT 1 FROM provider_accounts
-          WHERE $3::uuid IS NOT NULL AND auth_user_id=$3::uuid AND provider='patreon') membership_connected`,
+          WHERE $3::uuid IS NOT NULL AND auth_user_id=$3::uuid AND provider='patreon') membership_connected,
+        (SELECT e.set_name FROM draft_run_schedules s
+          JOIN draft_run_environment_policy e ON e.set_id=s.daily_featured_sets->>0
+          WHERE s.day=$2::date AND s.environment='latest'
+            AND jsonb_array_length(s.daily_featured_sets)=1) latest_daily_set_name`,
       [owner,day,account?.auth_user_id||null]),
     rankingIdentityStatus(query,owner),
   ]);
@@ -544,7 +548,7 @@ async function dailyStatus(request) {
   const capabilities=account?['account','unlimited_regular_practice',...paid]:[];
   const membership={connected:['t','true','1'].includes(String(status.membership_connected))};
   const history=parse(status.daily_history||'[]');
-  return json({day,capabilities,player:{claimed:Boolean(account)},membership,ranking_identity:{eligible:rankingIdentity.eligible,reason:rankingIdentity.reason},daily_streak:Number(status.streak||0),daily_history:history.map(r=>({...r,score:Number(r.score)}))});
+  return json({day,latest_daily_set_name:status.latest_daily_set_name||null,capabilities,player:{claimed:Boolean(account)},membership,ranking_identity:{eligible:rankingIdentity.eligible,reason:rankingIdentity.reason},daily_streak:Number(status.streak||0),daily_history:history.map(r=>({...r,score:Number(r.score)}))});
 }
 
 async function leaderboard(request) {

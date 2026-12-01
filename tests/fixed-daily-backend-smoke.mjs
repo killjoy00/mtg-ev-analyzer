@@ -99,6 +99,8 @@ assert.equal((await query('SELECT count(*) n FROM scores WHERE player_id=$1::uui
 await call('/v1/runs',{},owner.token,null,401);
 let latest=await call('/v1/runs',{daily:true,environment:'latest'},owner.token,auth);
 assert.equal(latest.leaderboard_eligible,true);assert.deepEqual(latest.daily_featured_sets,[newest]);
+const expectedLatestName=(await query('SELECT set_name FROM draft_run_environment_policy WHERE set_id=$1',[newest])).rows[0].set_name;
+assert.equal((await call('/v1/daily-status',undefined,owner.token,auth)).latest_daily_set_name,expectedLatestName,'home label comes from the persisted latest Daily schedule');
 assert.deepEqual(latest.rerolls,{set:0,pack:0});
 latest=await finish(latest,owner.token,auth);
 assert.ok(latest.answers.every(a=>a.puzzle.set_id===newest));
