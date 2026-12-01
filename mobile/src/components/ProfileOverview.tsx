@@ -1,6 +1,7 @@
 import { themedStyles } from '@/src/appearance';
 import { router } from 'expo-router';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '@/src/components/Text';
 
 import {
@@ -56,18 +57,18 @@ function EnvironmentRows({ rows }: { rows: ProfileEnvironment[] }) {
   );
 }
 
-function AchievementRows({ rows, showcase }: { rows: ProfileAchievement[]; showcase?: string | null }) {
+function AchievementRows({ rows, showcase, compact = false }: { rows: ProfileAchievement[]; showcase?: string | null; compact?: boolean }) {
   if (!rows.length) return <Text style={styles.empty}>Achievements appear here as you play.</Text>;
   return (
-    <View style={styles.achievementGrid}>
+    <View style={[styles.achievementGrid, compact && styles.achievementPreview]}>
       {rows.map((item) => (
-        <View key={item.id} style={[styles.achievement, !item.unlocked && styles.achievementLocked]}>
+        <View key={item.id} style={[styles.achievement, compact && styles.achievementCompact, !item.unlocked && styles.achievementLocked]}>
           <Text style={styles.achievementMark}>{item.unlocked ? '◆' : '◇'}</Text>
           <View style={styles.achievementCopy}>
             <Text style={styles.achievementTitle}>
               {item.label}{showcase === item.id ? ' · SHOWCASED' : ''}
             </Text>
-            {item.description ? <Text style={styles.achievementBody}>{item.description}</Text> : null}
+            {!compact && item.description ? <Text style={styles.achievementBody}>{item.description}</Text> : null}
             <Text style={styles.achievementProgress}>{item.progress_text || (item.unlocked ? 'Unlocked' : 'In progress')}</Text>
           </View>
         </View>
@@ -95,7 +96,17 @@ function DailyRows({ rows }: { rows: DailyHistoryRow[] }) {
   );
 }
 
-export function ProfileOverview({ profile, publicView = false, pastRankings }: { profile: CareerProfile; publicView?: boolean; pastRankings?: React.ReactNode }) {
+function RecordDetails({ label, value, children }: { label: string; value: string; children: React.ReactNode }) {
+  const [expanded, setExpanded] = useState(false);
+  return <View>
+    <Pressable accessibilityRole="button" accessibilityLabel={label + ', ' + value} accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)} style={styles.recordToggle}>
+      <Text style={styles.rowTitle}>{label}</Text><Text style={styles.rowValue}>{value}</Text><Text style={styles.rowValue} accessible={false}>{expanded ? '▴' : '▾'}</Text>
+    </Pressable>
+    {expanded ? <View style={styles.recordContent}>{children}</View> : null}
+  </View>;
+}
+
+export function ProfileOverview({ profile, publicView = false, pastRankings, part = 'all' }: { profile: CareerProfile; publicView?: boolean; pastRankings?: React.ReactNode; part?: 'top' | 'bottom' | 'all' }) {
   const publicKey = profile.player.profile_key;
   const canExplore = !publicView || (profile.player.profile_public === true && typeof publicKey === 'string' && /^[a-f0-9]{16}$/.test(publicKey));
   const activityLink = (tab: 'archive' | 'achievements' | 'daily', label: string) => canExplore ? (
@@ -107,6 +118,7 @@ export function ProfileOverview({ profile, publicView = false, pastRankings }: {
   ) : null;
   const { summary } = profile;
   const trend = (profile.trend || []).slice(-10);
+  const achievements = [...(profile.achievements || [])].sort((a,b) => Number(b.unlocked) - Number(a.unlocked));
   const played = Number(summary.environments_played || 0);
   const total = Math.max(Number(profile.environment_total || 0), played);
   const unlocked = (profile.achievements || []).filter((item) => item.unlocked).length;
@@ -115,6 +127,7 @@ export function ProfileOverview({ profile, publicView = false, pastRankings }: {
 
   return (
     <View style={styles.root}>
+      {part !== 'bottom' ? <>
       <View style={styles.hero}>
         <Text style={styles.eyebrow}>{publicView ? 'PLAYER PROFILE' : 'MY PACK ONE'}</Text>
         <Text style={styles.name}>
@@ -157,23 +170,36 @@ export function ProfileOverview({ profile, publicView = false, pastRankings }: {
       ) : null}
 
       <Section title="Recent scores">
-        {trend.length ? (
+        {!publicView ? <Text style={styles.meta}>Last {trend.length} games</Text> : null}
+        {trend.length ? publicView ? (
           <View style={styles.performance}>
             {trend.map((row, index) => {
               const score = Math.max(0, Math.min(100, Number(row.score || 0)));
               return (
                 <View key={`${row.played_at}:${index}`} style={styles.performanceRow}>
                   <Text style={styles.performanceDate}>{shortDate(row.played_at)}</Text>
-                  <View style={styles.performanceTrack}>
-                    <View style={[styles.performanceFill, { width: `${score}%` as `${number}%` }]} />
-                  </View>
+                  <View style={styles.performanceTrack}><View style={[styles.performanceFill, { width: `${score}%` as `${number}%` }]} /></View>
                   <Text style={styles.performanceScore}>{score}</Text>
                 </View>
               );
             })}
           </View>
+        ) : (
+          <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={styles.performanceColumns}>
+            {trend.map((row, index) => {
+              const score = Math.max(0, Math.min(100, Number(row.score || 0)));
+              return <View key={`${row.played_at}:${index}`} accessible accessibilityLabel={`${shortDate(row.played_at)}, score ${score}`} style={styles.performanceColumn}>
+                <Text style={styles.columnScore}>{score}</Text>
+                <View style={styles.columnTrack}><View style={[styles.columnFill, { height: `${Math.max(8, score)}%` as `${number}%` }]} /></View>
+                <Text style={styles.columnDate}>{shortDate(row.played_at)}</Text>
+              </View>;
+            })}
+          </ScrollView>
         ) : <Text style={styles.empty}>Play a game to see your recent scores here.</Text>}
       </Section>
+      </> : null}
+
+      {part !== 'top' ? <>
 
       <Section title="Best sets">
         <EnvironmentRows rows={profile.best_environments || []} />
@@ -182,9 +208,9 @@ export function ProfileOverview({ profile, publicView = false, pastRankings }: {
       {!publicView && pastRankings ? <Section title="Past rankings">{pastRankings}</Section> : null}
 
       <Section title="Achievements">
-        <Text style={styles.meta}>{unlocked} / {(profile.achievements || []).length} unlocked</Text>
-        <AchievementRows rows={profile.achievements || []} showcase={profile.player.showcase_achievement} />
-        {activityLink('achievements', 'Browse achievements and sharing')}
+        <Text style={styles.meta}>{unlocked} of {(profile.achievements || []).length} unlocked</Text>
+        <AchievementRows rows={publicView ? profile.achievements || [] : achievements.slice(0, 6)} showcase={profile.player.showcase_achievement} compact={!publicView} />
+        {activityLink('achievements', publicView ? 'Browse achievements and sharing' : 'View all achievements')}
       </Section>
 
       <Section title="Daily finishes">
@@ -192,21 +218,22 @@ export function ProfileOverview({ profile, publicView = false, pastRankings }: {
         {dailyCount > 0 ? activityLink('daily', dailyCount > 5 ? 'View last ' + dailyCount + ' Daily finishes' : 'View Daily details') : null}
       </Section>
 
-      {!publicView ? <Section title="Career details">
+      {!publicView ? <Section title="More stats">
         <View style={styles.rows}>
           <View style={styles.row}><Text style={styles.rowTitle}>Dailies played</Text><Text style={styles.rowValue}>{Number(summary.daily_games || 0).toLocaleString()}</Text></View>
           <View style={styles.row}><Text style={styles.rowTitle}>Longest daily streak</Text><Text style={styles.rowValue}>{Number(summary.best_streak || 0).toLocaleString()} {summary.best_streak === 1 ? 'day' : 'days'}</Text></View>
-          <View style={styles.row}><Text style={styles.rowTitle}>Shared challenges played</Text><Text style={styles.rowValue}>{challengeGames.toLocaleString()}</Text></View>
-          <View style={styles.row}><Text style={styles.rowTitle}>Sets played</Text><Text style={styles.rowValue}>{played} / {total || 0}</Text></View>
         </View>
-        {activityLink('archive', 'See all sets')}
-        {challengeGames ? (
-          <View style={styles.statsGrid}>
+        <RecordDetails label="Sets played" value={`${played} of ${total}`}>
+          {total > 0 ? <View style={styles.archiveTrack}><View style={[styles.archiveFill, { width: `${Math.min(100, Math.round((played / total) * 100))}%` as `${number}%` }]} /></View> : null}
+          {activityLink('archive', 'See all sets')}
+        </RecordDetails>
+        <RecordDetails label="Shared challenges" value={`${challengeGames} played`}>
+          {challengeGames ? <View style={styles.statsGrid}>
             <Stat label="Beaten" value={Number(summary.challenge_wins || 0)} />
             <Stat label="Below target" value={Number(summary.challenge_losses || 0)} />
             <Stat label="Tied" value={Number(summary.challenge_ties || 0)} />
-          </View>
-        ) : <Text style={styles.empty}>No shared challenges played yet.</Text>}
+          </View> : <Text style={styles.empty}>No shared challenges played yet.</Text>}
+        </RecordDetails>
       </Section> : <Section title="Sets played">
         <Text style={styles.archiveNumber}>{played} / {total || 0}</Text>
         {activityLink('archive', 'See all sets')}
@@ -216,6 +243,7 @@ export function ProfileOverview({ profile, publicView = false, pastRankings }: {
           </View>
         ) : null}
       </Section>}
+      </> : null}
     </View>
   );
 }
@@ -275,6 +303,16 @@ const styles = themedStyles(StyleSheet.create({
     gap: spacing.sm,
   },
   dailyScore: { color: colors.ink, fontSize: 20, fontWeight: '800' },
+  performanceColumns: { flexGrow: 1, flexDirection: 'row', gap: 4, alignItems: 'flex-start' },
+  performanceColumn: { flex: 1, minWidth: 27, alignItems: 'center', gap: 4 },
+  columnScore: { color: colors.ink, fontSize: 12, fontWeight: '800', textAlign: 'center' },
+  columnTrack: { height: 74, width: '80%', backgroundColor: colors.line, justifyContent: 'flex-end', overflow: 'hidden' },
+  columnFill: { width: '100%', backgroundColor: colors.accent },
+  columnDate: { color: colors.muted, fontSize: 10, textAlign: 'center' },
+  achievementPreview: { flexDirection: 'row', flexWrap: 'wrap' },
+  achievementCompact: { flexBasis: '46%', flexGrow: 1, padding: spacing.sm },
+  recordToggle: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, borderTopWidth: 1, borderColor: colors.line },
+  recordContent: { gap: spacing.sm, paddingTop: spacing.sm },
   performance: { gap: spacing.sm },
   performanceRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   performanceDate: { width: 48, color: colors.muted, fontSize: 11, fontWeight: '700' },

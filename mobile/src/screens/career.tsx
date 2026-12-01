@@ -66,6 +66,7 @@ function CareerScreen() {
   const refreshingRef = useRef(false);
   const usedCursors = useRef(new Set<string>());
   const [loadingMore, setLoadingMore] = useState(false);
+  const [historyExpanded, setHistoryExpanded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const [pageError, setPageError] = useState<string | null>(null);
@@ -84,6 +85,7 @@ function CareerScreen() {
     paginationBusy.current = false;
     refreshingRef.current = false;
     ownerRef.current = null;
+    setHistoryExpanded(false);
     usedCursors.current.clear();
     setLoadingMore(false);
     setRefreshing(false);
@@ -286,42 +288,47 @@ function CareerScreen() {
             <Text style={styles.primaryButtonText}>Play Daily</Text>
           </Pressable>
         </View>
-      ) : <ProfileOverview profile={state.profile} pastRankings={refreshing ? null :
-        <PastRankings key={mobileSessionIdentity(state.session)} loadPage={loadRankings} />} />}
+      ) : <ProfileOverview profile={state.profile} part="top" />}
       {refreshing ? <Text style={styles.refreshing}>Refreshing My Pack One...</Text> : null}
       {refreshError ? <Text accessibilityRole="alert" style={styles.error}>{refreshError}</Text> : null}
+      {!firstRun ? <Text style={styles.sectionTitle}>Recent games</Text> : null}
+    </View>
+  );
+  const footer = (
+    <View style={styles.footer}>
+      {!firstRun ? <>
+        {state.rows.length > 0 || state.nextCursor ? <Pressable accessibilityRole="button" accessibilityLabel={historyExpanded ? 'Show fewer games' : 'View all game history'} accessibilityState={{ expanded: historyExpanded }}
+          onPress={() => setHistoryExpanded(!historyExpanded)} style={styles.secondaryButton}>
+          <Text style={styles.secondaryButtonText}>{historyExpanded ? 'Show fewer games' : 'View all game history'}</Text>
+        </Pressable> : null}
+        {historyExpanded ? <>
+          {loadingMore ? <ActivityIndicator accessibilityLabel="Loading more games" color={themeColor('accentDark')} /> : null}
+          {pageError ? <Text accessibilityRole="alert" style={styles.error}>{pageError}</Text> : null}
+          {state.nextCursor ? <Pressable accessibilityRole="button" disabled={loadingMore || refreshing} onPress={() => void loadMore()} style={styles.secondaryButton}>
+            <Text style={styles.secondaryButtonText}>{pageError ? 'Retry history' : 'Load more'}</Text>
+          </Pressable> : null}
+        </> : null}
+        <ProfileOverview profile={state.profile} part="bottom" pastRankings={refreshing ? null :
+          <PastRankings key={mobileSessionIdentity(state.session)} loadPage={loadRankings} />} />
+      </> : null}
       <View style={styles.actions}>
         {!firstRun ? <Pressable accessibilityRole="button" accessibilityLabel="Share Pack One profile or record" disabled={refreshing}
           onPress={() => void shareProfile()} style={styles.secondaryButton}>
           <Text style={styles.secondaryButtonText}>{state.profile.player.profile_public ? 'Share public profile' : 'Share my record'}</Text>
         </Pressable> : null}
-        <Pressable accessibilityRole="button" onPress={() => router.push('/account')} style={styles.secondaryButton}>
-          <Text style={styles.secondaryButtonText}>Settings</Text>
-        </Pressable>
         <Pressable accessibilityRole="button" disabled={refreshing} onPress={() => void load()} style={styles.secondaryButton}>
           <Text style={styles.secondaryButtonText}>Refresh My Pack One</Text>
         </Pressable>
       </View>
       {shareError ? <Text accessibilityRole="alert" style={styles.error}>{shareError}</Text> : null}
-      {!firstRun ? <Text style={styles.sectionTitle}>Recent Games</Text> : null}
     </View>
   );
-  const footer = loadingMore || pageError || state.nextCursor ? (
-    <View style={styles.footer}>
-      {loadingMore ? <ActivityIndicator accessibilityLabel="Loading more games" color={themeColor('accentDark')} /> : null}
-      {pageError ? <Text accessibilityRole="alert" style={styles.error}>{pageError}</Text> : null}
-      {state.nextCursor ? <Pressable accessibilityRole="button" disabled={loadingMore || refreshing}
-        onPress={() => void loadMore()} style={styles.secondaryButton}>
-        <Text style={styles.secondaryButtonText}>{pageError ? 'Retry history' : 'Load more games'}</Text>
-      </Pressable> : null}
-    </View>
-  ) : null;
   return (
     <SafeAreaView style={styles.safe}>
-      <FlatList data={state.rows} keyExtractor={(item) => item.cursor} renderItem={({ item }) => <HistoryRow item={item} />}
-        ListHeaderComponent={header} ListEmptyComponent={firstRun ? null : <Text style={styles.empty}>No completed Pack One games yet.</Text>}
+      <FlatList data={firstRun ? [] : historyExpanded ? state.rows : state.rows.slice(0, 5)} keyExtractor={(item) => item.cursor} renderItem={({ item }) => <HistoryRow item={item} />}
+        ListHeaderComponent={header} ListEmptyComponent={firstRun ? null : <Text style={styles.empty}>No scored games yet.</Text>}
         ListFooterComponent={footer} contentContainerStyle={styles.list} refreshing={refreshing} onRefresh={() => void load()}
-        onEndReached={() => { if (!pageError) void loadMore(); }} onEndReachedThreshold={0.35} />
+      />
     </SafeAreaView>
   );
 }
