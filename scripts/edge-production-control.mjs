@@ -5,6 +5,7 @@ import path from 'node:path';
 import {randomBytes} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
+import {readSponsorshipRelease} from './sponsorship-release-control.mjs';
 
 const HOST='api.packone.pro';
 const WORKER='pack1-gateway';
@@ -83,7 +84,8 @@ async function main(action) {
   if(action==='request') {
     const request=JSON.parse(fs.readFileSync('.github/secure-auth-release-request.json','utf8'));
     const operation=parseProductionRequest(request);
-    fs.appendFileSync(process.env.GITHUB_OUTPUT,'operation='+operation+'\n'+'google_play='+googlePlayReleaseMode(request)+'\n');
+    const sponsorship=readSponsorshipRelease();
+    fs.appendFileSync(process.env.GITHUB_OUTPUT,'operation='+operation+'\n'+'google_play='+googlePlayReleaseMode(request)+'\n'+'sponsorship_delivery='+sponsorship.delivery+'\n'+'sponsorship_web_ready='+sponsorship.webReady+'\n');
     return;
   }
   if(!process.env.CLOUDFLARE_EDGE_TOKEN)throw Error('CLOUDFLARE_EDGE_TOKEN is required.');

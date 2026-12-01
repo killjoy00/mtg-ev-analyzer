@@ -3,7 +3,7 @@ name: release secure account auth
 on:
   push:
     branches: [main]
-    paths: ['.github/secure-auth-release-request.json']
+    paths: ['.github/secure-auth-release-request.json', '.github/sponsorship-delivery.json']
 
 permissions:
   contents: read
@@ -194,6 +194,8 @@ jobs:
           DATABASE_URL="$connection" node scripts/warm-practice-cache.mjs
 
       - name: Deploy exact revision to development
+        env:
+          SPONSORSHIP_DELIVERY: ${{ steps.request.outputs.sponsorship_delivery }}
         shell: bash
         run: |
           set -euo pipefail
@@ -207,14 +209,22 @@ jobs:
             echo "::error::Reviewed application database binding or seeded policy unavailable."
             exit 1
           fi
+          # Live mode may be rehearsed against development only with no scheduled campaigns.
+          if [[ "$SPONSORSHIP_DELIVERY" == 1 ]]; then
+            if ! empty_inventory=$(psql "$connection" -X -v ON_ERROR_STOP=1 -Atc "SELECT NOT EXISTS (SELECT 1 FROM public.pack1_sponsorship_campaigns WHERE state='scheduled')") || [[ "$empty_inventory" != t ]]; then
+              echo "::error::Development sponsorship inventory must be unscheduled for activation."
+              exit 1
+            fi
+          fi
           while IFS=: read -r slug entry; do
             extra=(--env "DATABASE_URL=$connection")
             if [[ "$slug" == draftrunapi || "$slug" == pack1growth ]]; then
               extra+=(--env "PACK1_ATTRIBUTION_SECRET=$PACK1_ATTRIBUTION_SECRET")
             fi
-            # Install owner-only sponsorship management; public advertising stays off.
+            # Persistent reviewed mode; management remains owner-only.
             if [[ "$slug" == draftrunapi ]]; then
-              extra+=(--env "PACK1_SPONSORSHIP_ADMIN_ENABLED=1" --env "PACK1_SPONSORSHIP_DELIVERY_ENABLED=0")
+              [[ "$SPONSORSHIP_DELIVERY" == 0 || "$SPONSORSHIP_DELIVERY" == 1 ]]
+              extra+=(--env "PACK1_SPONSORSHIP_ADMIN_ENABLED=1" --env "PACK1_SPONSORSHIP_DELIVERY_ENABLED=$SPONSORSHIP_DELIVERY")
             fi
             if [[ "$slug" == pack1growth ]]; then
               extra+=(--env "PACK1_RATE_LIMIT_SECRET=$PACK1_RATE_LIMIT_SECRET"
@@ -253,7 +263,7 @@ jobs:
             fi
             "$neon" functions deploy "$slug" --src "$RUNNER_TEMP/pack1-bundles/$slug" --no-bundle               --project-id "$PROJECT_ID" --branch "$DEV_BRANCH" --runtime nodejs24 --wait "${extra[@]}"
           done < .github/neon-functions.txt
-          node tests/secure-auth-release-smoke.mjs "$DEV_BRANCH" "$GITHUB_SHA" --settle --expect-dormant-sponsorships --expect-deletion-email=false --expect-launch-recovery=false
+          node tests/secure-auth-release-smoke.mjs "$DEV_BRANCH" "$GITHUB_SHA" --settle --expect-sponsorship-delivery="$SPONSORSHIP_DELIVERY" --expect-deletion-email=false --expect-launch-recovery=false
           node scripts/verify-results-email-release.mjs development
 
       - name: Verify activated Patreon secrets before production
@@ -293,6 +303,7 @@ jobs:
 
       - name: Deploy the development-tested revision to production
         env:
+          SPONSORSHIP_DELIVERY: ${{ steps.request.outputs.sponsorship_delivery }}
           PACK1_LAUNCH_WATCHER_GITHUB_TOKEN: ${{ secrets.PACK1_LAUNCH_WATCHER_GITHUB_TOKEN }}
         shell: bash
         run: |
@@ -312,9 +323,10 @@ jobs:
             if [[ "$slug" == draftrunapi || "$slug" == pack1growth ]]; then
               extra+=(--env "PACK1_ATTRIBUTION_SECRET=$PACK1_ATTRIBUTION_SECRET")
             fi
-            # Install owner-only sponsorship management; public advertising stays off.
+            # Persistent reviewed mode; management remains owner-only.
             if [[ "$slug" == draftrunapi ]]; then
-              extra+=(--env "PACK1_SPONSORSHIP_ADMIN_ENABLED=1" --env "PACK1_SPONSORSHIP_DELIVERY_ENABLED=0")
+              [[ "$SPONSORSHIP_DELIVERY" == 0 || "$SPONSORSHIP_DELIVERY" == 1 ]]
+              extra+=(--env "PACK1_SPONSORSHIP_ADMIN_ENABLED=1" --env "PACK1_SPONSORSHIP_DELIVERY_ENABLED=$SPONSORSHIP_DELIVERY")
             fi
             if [[ "$slug" == pack1growth ]]; then
               extra+=(--env "PACK1_RATE_LIMIT_SECRET=$PACK1_RATE_LIMIT_SECRET"
@@ -361,7 +373,7 @@ jobs:
             fi
             "$neon" functions deploy "$slug" --src "$RUNNER_TEMP/pack1-bundles/$slug" --no-bundle               --project-id "$PROJECT_ID" --branch "$PROD_BRANCH" --runtime nodejs24 --wait "${extra[@]}"
           done < .github/neon-functions.txt
-          node tests/secure-auth-release-smoke.mjs "$PROD_BRANCH" "$GITHUB_SHA" --settle --expect-dormant-sponsorships --expect-deletion-email=true --expect-launch-recovery=true
+          node tests/secure-auth-release-smoke.mjs "$PROD_BRANCH" "$GITHUB_SHA" --settle --expect-sponsorship-delivery="$SPONSORSHIP_DELIVERY" --expect-deletion-email=true --expect-launch-recovery=true
 
       - name: Deploy fixed first-party production gateway
         env:
@@ -369,7 +381,10 @@ jobs:
         run: node scripts/edge-production-control.mjs deploy
 
       - name: Verify live secure gateway and Google OAuth start
-        run: node tests/edge-production-live-smoke.mjs "$GITHUB_SHA" --expect-dormant-sponsorships
+        env:
+          SPONSORSHIP_DELIVERY: ${{ steps.request.outputs.sponsorship_delivery }}
+          SPONSORSHIP_WEB_READY: ${{ steps.request.outputs.sponsorship_web_ready }}
+        run: node tests/edge-production-live-smoke.mjs "$GITHUB_SHA" --expect-sponsorship-delivery="$SPONSORSHIP_DELIVERY" --expect-sponsorship-web-ready="$SPONSORSHIP_WEB_READY"
 
       - name: Verify retained gateway timings for this production release
         env:
