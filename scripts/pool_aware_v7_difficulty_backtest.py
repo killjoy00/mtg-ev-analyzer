@@ -463,19 +463,39 @@ def v7_format(sid, connection_file, private_map, private_scores, output):
     print(json.dumps({'set': sid, 'answer_puzzles': r['answer_puzzles'], 'joined_puzzles': r['joined_puzzles']}), flush=True)
 
 
+# Formats with stored puzzles (HBG, PIO and SIR have none): the isolated shadow's matrix.
+EXPECTED_FORMATS = tuple(sorted('mom ltr woe snc dmu fin otj lci mkm dsk neo mh3 tla sos fdn blb eoe one dft msh ecl '
+                                'bro tdm powered-cube hob fra tmt ktk'.split()))
+
+
+def coverage(folder):
+    """Which formats delivered a shadow report and backtest statistics (metrics review: never let a
+    partial run read as complete)."""
+    have_b = {json.loads(p.read_text())['set'] for p in Path(folder).rglob('difficulty-backtest-*.json')
+              if p.name != 'difficulty-backtest-pooled.json'}
+    have_s = {p.name[len('joint-shadow-'):-len('.json')] for p in Path(folder).rglob('joint-shadow-*.json')}
+    return {'expected': list(EXPECTED_FORMATS), 'backtest_formats': sorted(have_b), 'shadow_formats': sorted(have_s),
+            'missing_backtest': sorted(set(EXPECTED_FORMATS) - have_b),
+            'missing_shadow': sorted(set(EXPECTED_FORMATS) - have_s),
+            'complete': set(EXPECTED_FORMATS) <= have_b and set(EXPECTED_FORMATS) <= have_s}
+
+
 def v7_pooled(folder, output):
-    files = sorted(Path(folder).rglob('difficulty-backtest-*.json'))
+    files = sorted(p for p in Path(folder).rglob('difficulty-backtest-*.json') if p.name != 'difficulty-backtest-pooled.json')
     per = [json.loads(p.read_text()) for p in files]
     if len({x['set'] for x in per}) != len(per):
         raise ValueError('duplicate format')
     rng = np.random.default_rng(SEED)
+    cov = coverage(folder)
     r = {'protocol': 'v7-difficulty-backtest-v1', 'stage': 'v7-pooled', 'read_only': True,
+         'format_coverage': cov, 'status': 'complete' if cov['complete'] else 'INCOMPLETE: partial format coverage',
          'benchmark': {'easy_above': EASY, 'hard_below': HARD}, 'floor': FLOOR,
          'coverage': {x['set']: {'answer_puzzles': x['answer_puzzles'], 'joined_puzzles': x['joined_puzzles']} for x in per},
          'by_minimum_answers': {m: pooled_report({x['set']: x['by_minimum_answers'][m] for x in per}, rng)
                                 for m in map(str, MIN_ANSWERS)}}
     write(output, r)
-    print(json.dumps({m: {k: v for k, v in x.items() if k in ('puzzles', 'answers')} for m, x in r['by_minimum_answers'].items()}))
+    print(json.dumps({'status': r['status'], 'missing_backtest': cov['missing_backtest'], 'missing_shadow': cov['missing_shadow'],
+                      **{m: {k: v for k, v in x.items() if k in ('puzzles', 'answers')} for m, x in r['by_minimum_answers'].items()}}))
 
 
 def self_test():
@@ -534,6 +554,13 @@ def self_test():
     assert lookup(js_, {'puzzle_id': 'old-id', 'source_hash': 'h1', 'pick': 2})['findability'] == .4   # across versions
     assert lookup(js_, {'puzzle_id': 'q', 'source_hash': None, 'pick': 1})['findability'] == .9
     assert lookup(js_, {'puzzle_id': 'old-id', 'source_hash': 'h1', 'pick': 3}) is None
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        (Path(d) / 'a').mkdir()
+        (Path(d) / 'a' / 'difficulty-backtest-ktk.json').write_text(json.dumps({'set': 'ktk'}))
+        (Path(d) / 'a' / 'joint-shadow-ktk.json').write_text('{}')
+        cv = coverage(d)
+        assert not cv['complete'] and 'mom' in cv['missing_backtest'] and 'ktk' not in cv['missing_shadow']
     b = baseline_report(rows, rng)
     assert b['50']['puzzles'] == P and b['50']['existing_support_ratio']['puzzles'] == P
     print('self-test ok')
