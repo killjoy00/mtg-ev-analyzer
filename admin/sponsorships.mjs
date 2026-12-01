@@ -9,7 +9,41 @@ const labels=Object.freeze({
 const FORMATS=Object.freeze({mixed:'Draft Run','powered-cube':'Powered Cube',latest:'Latest Set'});
 const STATES=['draft','scheduled','paused','archived'];
 const USD=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
-const formatDate=value=>new Date(value).toISOString().replace('T',' ').replace('.000Z',' UTC').replace('Z',' UTC');
+const formatDate=value=>new Intl.DateTimeFormat('en-US',{
+  year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short',
+}).format(new Date(value));
+const timeZoneLabel=()=>new Intl.DateTimeFormat('en-US',{timeZoneName:'longGeneric'}).formatToParts(new Date()).find(p=>p.type==='timeZoneName')?.value||Intl.DateTimeFormat().resolvedOptions().timeZone;
+const capitalize=value=>String(value).replace(/^./,c=>c.toUpperCase());
+export function localCampaignDate(value){
+  const d=new Date(value),pad=n=>String(n).padStart(2,'0');
+  if(!Number.isFinite(d.valueOf()))throw Error('Invalid campaign date.');
+  return String(d.getFullYear()).padStart(4,'0')+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T'+pad(d.getHours())+':'+pad(d.getMinutes());
+}
+export function campaignDateISO(value,original){
+  if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value||''))throw Error('Choose a valid date and time.');
+  // Keep the precise stored instant when editing other fields, including
+  // existing times in the repeated hour or with sub-minute precision.
+  if(original&&localCampaignDate(original)===value)return new Date(original).toISOString();
+  const date=new Date(value);
+  if(!Number.isFinite(date.valueOf())||localCampaignDate(date)!==value)throw Error('This local date or time does not exist. Choose another time.');
+  // Do not silently choose between the two occurrences of a repeated hour.
+  for(const delta of [-86400000,86400000]){
+    const offset=new Date(date.valueOf()+delta).getTimezoneOffset()-date.getTimezoneOffset();
+    if(offset&&localCampaignDate(new Date(date.valueOf()+offset*60000))===value)throw Error('This time occurs twice when clocks change. Choose another time.');
+  }
+  return date.toISOString();
+}
+export function campaignPriceDollars(cents){
+  if(!Number.isSafeInteger(cents)||cents<0||cents>100000000)throw Error('Invalid campaign price.');
+  return (cents/100).toFixed(2);
+}
+export function campaignPriceCents(value){
+  if(typeof value!=='string'||!/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(value))throw Error('Enter a price in dollars, with up to two decimal places.');
+  const [whole,fraction='']=value.split('.');
+  const cents=Number(whole||0)*100+Number(fraction.padEnd(2,'0'));
+  if(!Number.isSafeInteger(cents)||cents<0||cents>100000000)throw Error('Enter a price between $0 and $1,000,000.');
+  return cents;
+}
 export function campaignFields(row){
   return Object.fromEntries(['state','sponsor','message','cta','destination','logo_path','starts_at','ends_at','inventory','price_cents'].map(k=>[k,row[k]]));
 }
@@ -70,8 +104,8 @@ export async function renderSponsorships(root,request,{isCurrent=()=>true}={}){
     if(!campaigns.length)list.append(node('p','No sponsorship campaigns yet.'));
     for(const row of campaigns){
       const item=node('article',null,{class:'sponsor-admin-list'});
-      item.append(node('strong',row.sponsor),node('span',row.status+' · '+USD.format(row.price_cents/100)),
-        node('span',formatDate(row.starts_at)+' — '+formatDate(row.ends_at)),node('span',row.inventory.map(x=>labels[x]||x).join(' · ')),
+      item.append(node('strong',row.sponsor),node('span',capitalize(row.status)+' · '+USD.format(row.price_cents/100)),
+        node('span',formatDate(row.starts_at)+' to '+formatDate(row.ends_at)),node('span',row.inventory.map(x=>labels[x]||x).join(' · ')),
         action('View / edit',()=>edit(row)),action('Campaign report',()=>void showReport(row)));
       list.append(item);
     }
@@ -149,32 +183,43 @@ export async function renderSponsorships(root,request,{isCurrent=()=>true}={}){
           }
           if(url.length>65536||!url.startsWith('data:image/png;base64,'))throw Error('Logo is too large after conversion.');
           if(!alive()||ticket!==logoRead||!form.isConnected)return;
-          logo.value=url;upload.required=false;logoStatus.textContent='New logo ready';displayPreview(preview,collect());
+          logo.value=url;upload.required=false;logoStatus.textContent='New logo ready';displayPreview(preview,collectCreative());
         }finally{bitmap.close();}
       }catch(error){if(alive()&&ticket===logoRead){logoStatus.textContent=error.message||'Could not read logo.';upload.value='';upload.required=!logo.value;}}
       finally{if(alive()&&ticket===logoRead)setBusy(false);}
     });
-    const starts=field(form,'Start (ISO 8601, explicit time zone)','starts_at',current.starts_at,{max:35});
-    const ends=field(form,'End (exclusive; ISO 8601)','ends_at',current.ends_at,{max:35});
-    const price=field(form,'Campaign price (USD cents)','price_cents',current.price_cents,{type:'number'});
-    price.min='0';price.max='100000000';price.step='1';
+    let originalStart=current.starts_at,originalEnd=current.ends_at;
+    const scheduleHint=node('p','Times use your device’s time zone ('+timeZoneLabel()+'). The campaign ends at the time shown.',{id:'sponsor-schedule-hint',class:'sponsor-admin-hint'});
+    form.append(scheduleHint);
+    const starts=field(form,'Start date and time','starts_at',localCampaignDate(originalStart),{type:'datetime-local'});
+    const ends=field(form,'End date and time','ends_at',localCampaignDate(originalEnd),{type:'datetime-local'});
+    for(const input of [starts,ends]){input.step='60';input.setAttribute('aria-describedby',scheduleHint.id);}
+    const price=field(form,'Campaign price ($ USD)','price_dollars',campaignPriceDollars(current.price_cents),{type:'number'});
+    price.min='0';price.max='1000000';price.step='0.01';price.inputMode='decimal';price.placeholder='49.00';
     const placements=node('fieldset');placements.append(node('legend','Exclusive placements'));
     const boxes=Object.keys(labels).map(slot=>{
       const label=node('label'),box=node('input',null,{type:'checkbox',name:'inventory',value:slot});
       box.checked=current.inventory.includes(slot);label.append(box,node('span',labels[slot]));placements.append(label);return box;
     });form.append(placements);
-    const state=node('select',null,{name:'state'});for(const s of (row?STATES:['draft']))state.append(node('option',s,{value:s}));
+    const state=node('select',null,{name:'state'});for(const s of (row?STATES:['draft']))state.append(node('option',capitalize(s),{value:s}));
     state.value=current.state;const stateLabel=node('label','Campaign state');stateLabel.append(state);form.append(stateLabel);
-    const collect=()=>({sponsor:sponsor.value,message:message.value,cta:cta.value,destination:destination.value,logo_path:logo.value,
-      starts_at:starts.value,ends_at:ends.value,price_cents:Number(price.value),state:state.value,inventory:boxes.filter(b=>b.checked).map(b=>b.value)});
+    const collectCreative=()=>({sponsor:sponsor.value,message:message.value,cta:cta.value,destination:destination.value,logo_path:logo.value,
+      inventory:boxes.filter(b=>b.checked).map(b=>b.value)});
+    const collect=()=>{
+      const starts_at=campaignDateISO(starts.value,originalStart),ends_at=campaignDateISO(ends.value,originalEnd);
+      if(Date.parse(ends_at)<=Date.parse(starts_at))throw Error('The end date and time must be after the start.');
+      return {...collectCreative(),starts_at,ends_at,price_cents:campaignPriceCents(price.value),state:state.value};
+    };
     const controls=node('div',null,{class:'sponsor-admin-actions'});
-    controls.append(action('Preview',()=>displayPreview(preview,collect())),action('Copy as new draft',()=>{
+    controls.append(action('Preview',()=>displayPreview(preview,collectCreative())),action('Copy as new draft',()=>{
       if(!row)return;
-      const copy={...collect(),state:'draft'};selected=null;editor.querySelector('h2').textContent='Renew / copy campaign as new draft';state.replaceChildren(node('option','draft',{value:'draft'}));state.value=copy.state;
+      selected=null;editor.querySelector('h2').textContent='Renew / copy campaign as new draft';state.replaceChildren(node('option','Draft',{value:'draft'}));state.value='draft';
       for(const control of form.querySelectorAll('[data-locked]')){delete control.dataset.locked;control.disabled=false;}
       const next=new Date(Math.max(Date.now()+86400000,Date.parse(row.ends_at))),finish=new Date(next);
-      finish.setUTCDate(finish.getUTCDate()+30);starts.value=next.toISOString();ends.value=finish.toISOString();
-      if(row.inventory.length===7)price.value='14900';
+      finish.setUTCDate(finish.getUTCDate()+30);
+      originalStart=next.toISOString();originalEnd=finish.toISOString();
+      starts.value=localCampaignDate(originalStart);ends.value=localCampaignDate(originalEnd);
+      if(row.inventory.length===7)price.value=campaignPriceDollars(14900);
       save.textContent='Create draft';tell('Check new dates and price before saving the new draft.');
     }));
     const save=node('button',row?'Save campaign':'Create draft',{type:'submit',class:'primary'});controls.append(save);form.append(controls);
@@ -185,7 +230,8 @@ export async function renderSponsorships(root,request,{isCurrent=()=>true}={}){
     }
     form.addEventListener('submit',async event=>{
       event.preventDefault();if(busy||!alive())return;
-      const values=collect(),target=selected;
+      let values;const target=selected;
+      try{values=collect();}catch(error){tell(error.message);return;}
       if(!values.inventory.length){tell('Select at least one placement.');return;}
       if(!values.logo_path){tell('Choose an approved logo.');return;}
       if(values.state==='scheduled'&&target?.state!=='scheduled'&&!globalThis.confirm('Reserve these exclusive placements for the selected dates?'))return;

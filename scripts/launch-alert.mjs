@@ -100,10 +100,17 @@ export function evaluate(events,usage) {
   return {alerts,persistent_candidates,severities:Object.fromEntries(alerts.map(c=>[c,alertSeverity(c)])),diagnostic_categories:[...diagnostic_categories].sort(),latency_sampling:events.length&&events.every(e=>e.tail_sampling_version===1)?'complete_tail':'legacy_or_mixed',sampled_events:events.length,estimated_requests:estimated,errors,limited,slow_samples:slow,slow_quota_samples:quotaSlow,quota_stage_summary:quotaStageSummary(events),releases:[...new Set(events.map(e=>e.release))],usage};
 }
 
+// Neon rolls project counters to the new billing period some time after the
+// period ends (observed: a release at 00:09 UTC on the 1st still saw the
+// closed period). Accept the just-closed period's final counters for a bounded
+// window instead of failing every release and watch shortly after midnight on
+// the 1st; anything older is still stale.
+export const BILLING_PERIOD_ROLLOVER_GRACE_MS=12*3600*1000;
 export function parseBillingPeriodUsage(project,now=Date.now()) {
   const p=project,from=Date.parse(p?.consumption_period_start),to=Date.parse(p?.consumption_period_end);
-  if(p?.id!==PROJECT||!Number.isFinite(p.compute_time_seconds)||p.compute_time_seconds<0||!Number.isSafeInteger(p.data_transfer_bytes)||p.data_transfer_bytes<0||!Number.isFinite(from)||!Number.isFinite(to)||from>=to||now<from||now>=to)throw Error('Neon billing-period counters unavailable or stale');
-  return {billing_period_compute_cu_hours:p.compute_time_seconds/3600,billing_period_egress_bytes:p.data_transfer_bytes,billing_period_start:new Date(from).toISOString(),billing_period_end:new Date(to).toISOString(),billing_period_scope:'entire-project/all-branches/public-and-private-network-transfer',billing_period_source:'project counters; observation time is not a consumption watermark'};
+  if(p?.id!==PROJECT||!Number.isFinite(p.compute_time_seconds)||p.compute_time_seconds<0||!Number.isSafeInteger(p.data_transfer_bytes)||p.data_transfer_bytes<0||!Number.isFinite(from)||!Number.isFinite(to)||from>=to||now<from||now>=to+BILLING_PERIOD_ROLLOVER_GRACE_MS)throw Error('Neon billing-period counters unavailable or stale');
+  const rollover=now>=to;
+  return {billing_period_compute_cu_hours:p.compute_time_seconds/3600,billing_period_egress_bytes:p.data_transfer_bytes,billing_period_start:new Date(from).toISOString(),billing_period_end:new Date(to).toISOString(),billing_period_scope:'entire-project/all-branches/public-and-private-network-transfer',billing_period_source:rollover?'closed-period project counters; Neon has not yet rolled to the new period':'project counters; observation time is not a consumption watermark',...(rollover?{billing_period_rollover_pending:true}:{})};
 }
 
 export function parseNeonUsage(data) {

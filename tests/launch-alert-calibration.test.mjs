@@ -188,6 +188,19 @@ test('billing counters validate identity, period, units and nonnegative observat
   const b=parseBillingPeriodUsage(project,now);assert.equal(b.billing_period_compute_cu_hours,451);
   assert.equal(b.billing_period_egress_bytes,200_000_000_000);assert.match(b.billing_period_scope,/all-branches/);
   for(const patch of [{id:'other'},{compute_time_seconds:-1},{data_transfer_bytes:NaN},{consumption_period_end:'2026-01-02T00:00:00Z'}])assert.throws(()=>parseBillingPeriodUsage({...project,...patch},now));
+  assert.equal(b.billing_period_rollover_pending,undefined);
+});
+
+test('billing counters tolerate a bounded Neon period rollover lag, not stale data',()=>{
+  // Observed: a production release at 00:09 UTC on the 1st still saw the closed period.
+  const end=Date.parse(project.consumption_period_end);
+  const lagged=parseBillingPeriodUsage(project,end+9*60*1000);
+  assert.equal(lagged.billing_period_rollover_pending,true);
+  assert.equal(lagged.billing_period_compute_cu_hours,451);
+  assert.match(lagged.billing_period_source,/closed-period/);
+  assert.equal(parseBillingPeriodUsage(project,end+12*3600*1000-1).billing_period_rollover_pending,true);
+  assert.throws(()=>parseBillingPeriodUsage(project,end+12*3600*1000),/unavailable or stale/);
+  assert.throws(()=>parseBillingPeriodUsage(project,Date.parse(project.consumption_period_start)-1),/unavailable or stale/);
 });
 
 function usageFetcher({historyStatus=200,legacyStatus=200}={}) {
