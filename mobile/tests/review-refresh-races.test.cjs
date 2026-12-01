@@ -223,7 +223,7 @@ test('Career rejects a stale pagination page after account identity changes', as
     'expo-router': { router: { push() {} }, useFocusEffect: focus.useFocusEffect },
     'react-native': { useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }),
       ActivityIndicator: host('ActivityIndicator'),
-      FlatList: host('FlatList'),
+      FlatList: (props) => React.createElement('FlatList', props, props.ListHeaderComponent, props.ListFooterComponent),
       Pressable: host('Pressable'),
       Share: { share: async () => {} },
       StyleSheet: { create: (value) => value },
@@ -278,7 +278,10 @@ test('Career rejects a stale pagination page after account identity changes', as
   assert.deepEqual(list.props.data.map((row) => row.cursor), ['a-1']);
 
   await act(async () => {
-    list.props.onEndReached();
+    root.root.findAll(node => node.type === 'Pressable' && node.props.accessibilityLabel === 'View all game history')[0].props.onPress();
+  });
+  await act(async () => {
+    root.root.findAll(node => node.type === 'Pressable' && node.props.accessibilityLabel === 'Load more')[0].props.onPress();
     await Promise.resolve();
   });
 
@@ -468,77 +471,37 @@ test('successful authentication returns to Practice even when optional profile/c
 });
 
 
-test('Profile visibility toggles an initially public profile off on the first tap', async () => {
-  const currentProfile = {
-    ...profile('Public Player'),
-    player: {
-      ...profile('Public Player').player,
-      profile_public: true,
-      favorite_set_id: null,
-      showcase_achievement: null,
-      public_identity_hidden: false,
-      username_owned: true,
-    },
-  };
+test('Profile visibility toggles an initially public profile off and saves independently', async () => {
+  const currentProfile = { ...profile('Public Player'), player: { ...profile('Public Player').player, profile_public: true } };
   const writes = [];
   const mocks = {
-    '@/src/hooks/useCardCommerce': { useCardCommerce: () => true },
     'expo-router': { router: { push() {} } },
-    'expo-web-browser': { openBrowserAsync: async () => ({ type: 'cancel' }) },
-    'react-native': { useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }),
-      ActivityIndicator: host('ActivityIndicator'),
-      Pressable: host('Pressable'),
-      ScrollView,
-      StyleSheet: { create: (value) => value },
-      Text: host('Text'),
-      TextInput: host('TextInput'),
-      View: host('View'),
-    },
-    'react-native-safe-area-context': { SafeAreaView: host('SafeAreaView') },
-    '@/src/api/client': { ApiError: class ApiError extends Error {} },
-    '@/src/api/career': {
-      updateMobileProfile: async (_session, body) => {
-        writes.push(body);
-        return {
-          ...currentProfile,
-          player: { ...currentProfile.player, profile_public: body.profilePublic },
-        };
-      },
-    },
-    '@/src/hooks/useAccountState': {
-      useAccountState: () => ({
-        session: { playerToken: 'player', accountToken: 'account', accountUser: { id: 'account-id' } },
-        account: { user: { id: 'account-id' } },
-        profile: currentProfile,
-        catalogSets: [],
-        busy: false,
-        enrichmentBusy: false,
-        enrichmentWarning: null,
-        refresh: async () => null,
-        adoptProfile: () => null,
-      }),
-    },
+    'react-native': { Pressable: host('Pressable'), Switch: host('Switch'), View: host('View'), Text: host('Text'), StyleSheet: { create: value => value } },
+    '@/src/api/reminders': { assertReminderAccount: async () => {} },
+    '@/src/api/career': { updateMobileProfile: async (_session, body) => {
+      writes.push(body);
+      return { ...currentProfile, player: { ...currentProfile.player, profile_public: body.profilePublic } };
+    } },
     '@/src/theme': theme,
   };
-
-  const Screen = compileScreen('app/account-profile.tsx', mocks);
+  const Settings = compileModule('src/components/ProfileVisibilitySettings.tsx', mocks).ProfileVisibilitySettings;
+  const Wrapper = () => {
+    const [record, adoptProfile] = React.useState(currentProfile);
+    return React.createElement(Settings, { profile: record, session: { accountToken: 'account', playerToken: 'player' }, adoptProfile });
+  };
   let root;
-  await act(async () => { root = TestRenderer.create(React.createElement(Screen)); });
-  let toggle = root.root.findAll((node) => node.type === 'Pressable' && node.props.accessibilityRole === 'switch')[0];
-  assert.equal(toggle.props.accessibilityState.checked, true);
-  await act(async () => { toggle.props.onPress(); });
-  toggle = root.root.findAll((node) => node.type === 'Pressable' && node.props.accessibilityRole === 'switch')[0];
-  assert.equal(toggle.props.accessibilityState.checked, false);
-
-  const save = root.root.findAll((node) => node.type === 'Pressable'
-    && renderedText(node).includes('Save profile'))[0];
+  await act(async () => { root = TestRenderer.create(React.createElement(Wrapper)); });
+  const toggle = () => root.root.findByType('Switch');
+  assert.equal(toggle().props.value, true);
+  await act(async () => toggle().props.onValueChange(false));
+  assert.equal(toggle().props.value, false);
+  assert.equal(writes.length, 0, 'visibility is explicitly saved');
+  const save = root.root.findAll(node => node.type === 'Pressable' && renderedText(node).includes('Save privacy preference'))[0];
   await act(async () => { await save.props.onPress(); });
-  assert.equal(writes.length, 1);
-  assert.equal(writes[0].profilePublic, false);
-  assert.equal(writes[0].acceptPublicIdentityTerms, true);
+  assert.deepEqual(writes, [{ profilePublic: false, acceptPublicIdentityTerms: true }]);
+  assert.equal(toggle().props.value, false);
   await act(async () => root.unmount());
 });
-
 
 test('shared account state hook stops loading and exposes account fetch failures', async () => {
   const focus = focusControl();

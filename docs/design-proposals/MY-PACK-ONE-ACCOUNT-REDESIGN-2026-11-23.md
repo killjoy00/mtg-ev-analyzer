@@ -97,3 +97,9 @@ Because the prototype is HTML, its iOS/Android views are **conceptual layouts on
 - [ ] Cross-platform tests, account/consent/deletion checks, screen-reader testing and store-device smoke tests are included in the later implementation plan.
 
 This document and its prototype change no app code, backend, CI gates, data or deployment. The implementation PR must meet the acceptance list above.
+
+## November 30, 2026: native follow-up to the current website
+
+This supersedes the earlier standalone native Settings destinations and older Stats arrangement. The website changes in #1816, #1818 and #1826 are the reference for native: Profile, Membership, Email & privacy preferences, Account & security, then the owner-approved About Pack One exception. Profile ends with locally saved card size (guest access remains); profile visibility is explicitly saved in privacy preferences; deletion is reached from Account & security. iOS and Android show only their own store billing controls and descriptions, without revoking any account entitlement purchased elsewhere. Native authentication and deletion verification remain available for the account's actual sign-in method.
+
+Stats follows the current web layout: four record metrics, current season when present, compact chart of the last ten games, five recent games with explicit full history and manual pagination, best sets, past rankings, six-achievement preview, five Daily finishes with existing detail/share routes, and More stats with collapsed set coverage and shared challenges. Public profiles and full-detail routes are outside the redesign. Use live catalog names/coverage where available. Require automated regression checks and iOS/Android visual verification before release; no store release is authorized by this PR.
