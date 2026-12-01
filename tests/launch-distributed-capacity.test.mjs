@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
-import {fingerprint,initialControl,transition,evaluateStage,timing,permittedRequest,quantiles,validatePolicy,selectCapacityPolicy,stageFailureEvidence} from '../scripts/launch-distributed-core.mjs';
+import {fingerprint,initialControl,transition,evaluateStage,timing,permittedRequest,quantiles,rollingRouteLatencyBreach,validatePolicy,selectCapacityPolicy,stageFailureEvidence} from '../scripts/launch-distributed-core.mjs';
 import {heartbeat,coordinatorSQL} from '../scripts/launch-distributed-control.mjs';
 import {inspectBin,inspectPreviewTelemetry,settlePreviewTelemetry,previewTelemetryFailure,queryPreviewEvents} from '../scripts/launch-distributed-telemetry.mjs';
 import {parseStartDiagnostics,requestClient} from '../scripts/launch-distributed-player.mjs';
@@ -145,6 +145,26 @@ test('three-second draft-start p95 is accepted but anything slower still fails',
  assert.equal(evaluate(atBudget).passed,true);
  const tooSlow=completeReports();for(const report of tooSlow)for(const request of report.requests)if(request.route==='start')request.ms=3001;
  const result=evaluate(tooSlow);assert.equal(result.passed,false);assert.ok(result.reasons.some(r=>r.reason==='route_latency_start'||r.reason==='initial_latency_start'));
+});
+test('one slow successful read does not abort a sparse runner on rolling p99',()=>{
+ const record=(ms,route='read',status=200)=>({route,ms,status});
+ const reads=Array.from({length:76},()=>record(1200));
+ reads.push(record(5248),record(1100));
+ assert.equal(rollingRouteLatencyBreach(reads,'read',policy),null);
+ assert.equal(rollingRouteLatencyBreach([...reads,record(6000,'read',503)],'read',policy),null);
+ assert.equal(rollingRouteLatencyBreach([...reads,record(5001)],'read',policy).p99_ms,5248);
+ assert.equal(rollingRouteLatencyBreach([...reads.slice(0,23),record(2130),record(2131)],'read',policy).p95_ms,2130);
+ const picks=reads.map(r=>({...r,route:'pick'}));
+ assert.equal(rollingRouteLatencyBreach(picks,'pick',policy).p99_ms,5248);
+});
+test('the same isolated read outlier can fail final stage and phase acceptance',()=>{
+ const reports=completeReports();
+ reports[0].requests.find(r=>r.route==='read'&&r.phase==='hold').ms=5248;
+ const result=evaluate(reports);
+ assert.equal(result.passed,false);
+ assert.equal(result.phase_routes.hold.read.p99_ms,5248);
+ assert.ok(result.reasons.some(r=>r.reason==='route_latency_read'));
+ assert.ok(result.reasons.some(r=>r.reason==='hold_latency_read'));
 });
 for(const [name,mutate] of [
  ['absent runner',r=>r.pop()],['duplicate runner',r=>r[1].shard=0],['missing route',r=>r.forEach(x=>x.requests=x.requests.filter(y=>y.route!=='reroll'))],

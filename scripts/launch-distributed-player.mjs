@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {seededRandom} from '../gameplay.mjs';
 import {transportFailureEvidence,undiciTransportObserver} from './launch-distributed-transport.mjs';
-import {permittedRequest,quantiles,timing,fingerprint} from './launch-distributed-core.mjs';
+import {permittedRequest,rollingRouteLatencyBreach,timing,fingerprint} from './launch-distributed-core.mjs';
 export const wait=async(ms,signal)=>{
   if(signal?.aborted)throw Error('cohort_aborted');
   if(ms<=0)return;
@@ -108,16 +108,10 @@ export async function runPlayerStage({fixture,policy,scope,stage,shard,start_at,
   const call=async(actor,route,path,body)=>{
     try {
       const result=await client(actor,route,path,body,{report,windows});
-      // Conservative live abort: a sufficiently populated per-runner route
-      // window must also fit the predeclared budgets, not just the final merge.
-      const rows=report.requests.filter(r=>r.route===route&&r.ms>0).slice(-200),limit=policy.route_budgets_ms[route];
-      if(rows.length>=policy.minimum_rolling_route_samples) {
-        const q=quantiles(rows.map(r=>r.ms));
-        if(q.p95_ms>limit.p95||q.p99_ms>limit.p99)throw Object.assign(Error('rolling_route_latency'),{
-          category:'application',request_index:result.request_index,
-          latency:{route,samples:rows.length,...q,limit_p95_ms:limit.p95,limit_p99_ms:limit.p99},
-        });
-      }
+      const latency=rollingRouteLatencyBreach(report.requests,route,policy);
+      if(latency)throw Object.assign(Error('rolling_route_latency'),{
+        category:'application',request_index:result.request_index,latency,
+      });
       return result.data;
     } catch(e) {e.category||='application';throw e;}
   };

@@ -48,6 +48,12 @@ Do not close #541 solely because the earlier no-op scan was fixed or because the
 
 ## Investigating slow requests (#1272) alongside quota latency (#1273)
 
+The production `slow_requests` warning fires when a 15-minute window has five
+requests over five seconds or two HTTP 5xx responses over five seconds. The
+gateway retains every response over five seconds for investigation. Sustained
+gameplay latency still escalates after a half hour of consecutive bad window
+endpoints, each with at least three slow gameplay requests. See [#1851](https://github.com/killjoy00/mtg-ev-analyzer/issues/1851).
+
 The **One-shot private quota timing investigation** workflow already collects
 verified, read-only Cloudflare gateway records with quota handler records. Its
 private report now includes a `slow_request_stages` section from those *same*
