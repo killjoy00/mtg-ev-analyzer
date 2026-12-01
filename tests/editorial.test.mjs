@@ -23,7 +23,7 @@ assert.match(home, /<main id="app" class="app"><\/main>\s*<aside class="ad-slot"
 assert.match(home, /<script async src="https:\/\/pagead2\.googlesyndication\.com\/pagead\/js\/adsbygoogle\.js\?client=ca-pub-1217971050094766" crossorigin="anonymous"><\/script>/,
   'homepage carries the intended AdSense verification script');
 assert.equal((home.match(/pagead\/js\/adsbygoogle\.js/g)||[]).length,1,'homepage has only one verification script');
-assert.match(home, /href="visual-c\.css\?v=18"/,'home must bust the CSS cache for the hydration, mobile-nav, and sponsorship styles');
+assert.match(home, /href="visual-c\.css\?v=19"/,'home must bust the CSS cache for the hydration, mobile-nav, and sponsorship styles');
 assert.match(home, /id="how-nav"[^>]*href="\/how-it-works\/"[^>]*>How To Play<\/a>/);
 assert.doesNotMatch(home, /href="\/methodology\/"[^>]*>Method<\/a>/);
 assert.match(home, /class="topbar"/);
@@ -78,7 +78,7 @@ const publicStaticTopbarPages = [
 ];
 for (const path of publicStaticTopbarPages) {
   const html = await readFile(path, 'utf8');
-  assert.match(html, /href="\/visual-c\.css\?v=17"/, `${path} needs the refreshed app header styles`);
+  assert.match(html, /href="\/visual-c\.css\?v=19"/, `${path} needs the refreshed app header styles`);
   assert.match(html, /class="topbar"/, `${path} needs the standard app topbar`);
   assert.match(html, /data-site-nav/, `${path} needs account-aware navigation`);
   assert.match(html, /class="top-nav-button" href="\/elite\/\?from=nav">Elite<\/a>/);
@@ -97,7 +97,7 @@ assert.match(adminTopbar, /href="\/how-it-works\/"[^>]*>How To Play<\/a>/);
 assert.match(adminTopbar, /id="account-nav" href="\/\?account=1">Sign in<\/a>/, 'guest fallback stays a sign-in link');
 assert.doesNotMatch(adminTopbar, /href="\/\?game=draft-run&board=daily">Leaders<\/a>/, 'guest fallback stays minimal');
 assert.match(adminTopbar, /src="\/site-nav\.mjs\?v=4"/, 'admin hydrates the shared signed-in account navigation');
-assert.match(adminTopbar, /href="\/visual-c\.css\?v=14"/, 'admin receives responsive signed-in navigation styles');
+assert.match(adminTopbar, /href="\/visual-c\.css\?v=19"/, 'admin receives responsive signed-in navigation styles');
 for (const path of ['about/index.html','contact/index.html','privacy/index.html','terms/index.html']) {
   const html = await readFile(path, 'utf8');
   assert.doesNotMatch(html, /Make the decision before you read the answer\./, `${path} should not use the coaching CTA`);

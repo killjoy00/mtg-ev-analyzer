@@ -22,7 +22,7 @@ export const REQUIRED_SITE_PATHS=Object.freeze([
   'social-preview-v6.png','assets/fonts/source-sans-3-400.woff2',
   'assets/store-badges/app-store-en-black.svg','assets/store-badges/google-play-en.png',
   'about/index.html','contact/index.html','privacy/index.html','terms/index.html',
-  'practice/index.html','admin/index.html','learn/index.html','sets/index.html',
+  'practice/index.html','elite/index.html','patreon/index.html','patreon/redirect.js','admin/index.html','learn/index.html','sets/index.html',
   'reset-password/index.html','mobile-membership-complete/index.html',
   'open/daily/index.html','open/profile/index.html','open/shared/index.html',
   'share/daily/index.html','d/index.html','go/reddit/index.html',
