@@ -68,50 +68,54 @@
     "source": "pooled development holdout, grid step 0.05, combined confirmation round (runs 46558848576 and 46606291899; J2-s1-embedding-hl14-norm)"
   },
   "map_b": {
-    "tau_regular": 1.7165154447535367,
-    "tau_powered_cube": 1.7369172537280302,
+    "tau_regular": 1.6366536582849087,
+    "tau_powered_cube": 1.749235305033113,
     "definition": "95 * ratio^(1/tau) on J's tempered probabilities; tau so the strong share of actual picks below 25 equals v6's production grade on the round-3 development holdout",
-    "source": "grading-map agent, frozen recipe J2-s1, round-3 runs",
+    "source": "grading agent, selected recipe J2-s1-embedding-hl14-norm (tempered 1.05 / 1.05 / 1.00), development exports runs 46625454908 + 46638342272; issue #1863 comment 7312225481 (2026-12-01)",
     "fit_scope": "regular = all 30 non-Cube formats, including the selectable-only HBG, PIO and SIR (owner instruction: all 31 formats); Powered Cube separately",
-    "fit_check": "both reproduce the production v6 below-25 count exactly on the round-3 development holdout (tempered J2-s1 probabilities)",
-    "consistency": "about 1.10 x the raw-probability estimate (1.575), as expected when the ratio is tempered by exponent 1.10",
-    "decision_table": {
-      "regular": {
-        "v6": {
-          "below_25": 0.0624,
-          "below_40": 0.1279,
-          "mean": 77.98
+    "fit_check": "selected-recipe refit; same target: production v6 below-25 count on the development holdout (249,562 strong decisions)",
+    "status": "current for the selected recipe (candidate handoff; not frozen)",
+    "previous_j2_s1": {
+      "tau_regular": 1.7165154447535367,
+      "tau_powered_cube": 1.7369172537280302,
+      "source": "grading-map agent, frozen recipe J2-s1, round-3 runs",
+      "decision_table": {
+        "regular": {
+          "v6": {
+            "below_25": 0.0624,
+            "below_40": 0.1279,
+            "mean": 77.98
+          },
+          "map_b": {
+            "below_25": 0.0624,
+            "below_40": 0.1275,
+            "mean": 79.38
+          },
+          "map_a": {
+            "below_25": 0.1441,
+            "below_40": 0.205,
+            "mean": 74.56
+          }
         },
-        "map_b": {
-          "below_25": 0.0624,
-          "below_40": 0.1275,
-          "mean": 79.38
-        },
-        "map_a": {
-          "below_25": 0.1441,
-          "below_40": 0.205,
-          "mean": 74.56
-        }
-      },
-      "powered-cube": {
-        "v6": {
-          "below_25": 0.0697,
-          "below_40": 0.1527,
-          "mean": 73.53
-        },
-        "map_b": {
-          "below_25": 0.0697,
-          "below_40": 0.1417,
-          "mean": 76.91
-        },
-        "map_a": {
-          "below_25": 0.1626,
-          "below_40": 0.2369,
-          "mean": 71.07
+        "powered-cube": {
+          "v6": {
+            "below_25": 0.0697,
+            "below_40": 0.1527,
+            "mean": 73.53
+          },
+          "map_b": {
+            "below_25": 0.0697,
+            "below_40": 0.1417,
+            "mean": 76.91
+          },
+          "map_a": {
+            "below_25": 0.1626,
+            "below_40": 0.2369,
+            "mean": 71.07
+          }
         }
       }
-    },
-    "status": "stale: fitted on J2-s1 probabilities; refit for the selected recipe before freezing"
+    }
   },
   "metrics_module": {
     "path": "scripts/pool_aware_v7_joint_metrics.py",

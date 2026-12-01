@@ -467,3 +467,9 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
   - **What remains.** Each training row's v6-derived inputs exclude only its own fold, so in a fold-k refit the other folds' inputs still carry fold k's drafts, and the outcome-strength prior uses all training drafts.
   - **Same as v6.** This matches v6's documented "indirect held-fold influence" (`docs/SCORING-AND-DIFFICULTY.md`). Removing it would need nested per-fold input builds.
   - **Scope.** Accepted at v6 parity. It affects how the shadow and backtest are read, not acceptance.
+- **2026-12-01, Map B refit for the selected recipe (grading agent, issue #1863 comment 7312225481).**
+  - **New values:** tau regular 1.63665 (was 1.71652 for J2-s1) and tau Cube 1.74924 (was 1.73692).
+  - **Basis:** fitted on the selected recipe's tempered development probabilities (1.05 / 1.05 / 1.00) from the 31 exports, with the same target: production v6's below-25 share.
+  - **Config:** `map_b` updated, with the J2-s1 values kept under `previous_j2_s1`. Not frozen.
+  - **Serving part 1** has been rerun with these values by the same agent.
+  - **Cold start** is still running.
