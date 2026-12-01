@@ -319,7 +319,7 @@ function CareerScreen() {
         {historyExpanded ? <>
           {loadingMore ? <ActivityIndicator accessibilityLabel="Loading more games" color={themeColor('accentDark')} /> : null}
           {pageError ? <Text accessibilityRole="alert" style={styles.error}>{pageError}</Text> : null}
-          {state.nextCursor ? <Pressable accessibilityRole="button" disabled={loadingMore || refreshing} onPress={() => void loadMore()} style={styles.secondaryButton}>
+          {state.nextCursor ? <Pressable accessibilityRole="button" accessibilityLabel={pageError ? 'Retry history' : 'Load more'} disabled={loadingMore || refreshing} onPress={() => void loadMore()} style={styles.secondaryButton}>
             <Text style={styles.secondaryButtonText}>{pageError ? 'Retry history' : 'Load more'}</Text>
           </Pressable> : null}
         </> : null}

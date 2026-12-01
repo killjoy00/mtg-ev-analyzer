@@ -42,7 +42,7 @@ export function ResultsPreferences({settings=false,section,between}:{settings?:b
   finally{if(version===generation.current)setSaving(false);}
  };
  const button=(label:string,action:string,selected?:boolean)=><Pressable key={action} accessibilityRole="button" accessibilityState={{disabled:saving||action.includes('::'),...(selected===undefined?{}:{selected})}} disabled={saving||action.includes('::')} style={styles.button} onPress={()=>void save(action)}><Text style={styles.label}>{label}</Text></Pressable>;
- if(!state?.active)return <>{settings&&message?<View style={styles.section}><Text accessibilityRole="alert" style={styles.body}>{message}</Text><Pressable accessibilityRole="button" style={styles.button} onPress={()=>setRetry(value=>value+1)}><Text style={styles.label}>Retry</Text></Pressable></View>:null}{between}</>;
+ if(!state?.active)return <View style={styles.section}>{null}{null}{settings&&message?<View style={styles.section}><Text accessibilityRole="alert" style={styles.body}>{message}</Text><Pressable accessibilityRole="button" style={styles.button} onPress={()=>setRetry(value=>value+1)}><Text style={styles.label}>Retry</Text></Pressable></View>:null}{between}{null}{null}</View>;
  return <View style={styles.section}>
   {section!=='privacy'&&kind==='prompt'?<View style={styles.section}>
    <Text style={styles.heading}>{copy.newSetTitle}</Text>
