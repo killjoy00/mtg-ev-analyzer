@@ -58,6 +58,14 @@ async function waitForRevision() {
 
 await waitForRevision();
 
+// Secure-auth deployment explicitly installs dormant sponsorship management.
+if(process.argv.includes('--expect-dormant-sponsorships')){
+  const draft=await request('draftrunapi','/health?quick=1');
+  assert.equal(draft.release_commit,commit,'sponsorship runtime revision');
+  assert.equal(draft.sponsorship_admin_enabled,true,'owner-only sponsorship management enabled');
+  assert.equal(draft.sponsorship_delivery_enabled,false,'public sponsorship delivery disabled');
+}
+
 async function waitForGrowthHealth() {
   const deadline=Date.now()+settleMs;
   for(;;) {

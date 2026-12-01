@@ -28,8 +28,8 @@ import { pacificDay, dailyDate, dailyResetCue } from '@/src/dailyClock';
 import { useAppResume } from '@/src/hooks/useAppResume';
 import { tcgplayerMagicUrl } from '@/src/tcgplayer';
 import { colors, spacing } from '@/src/theme';
+import { DAILY_ENVIRONMENTS as dailyEnvironments } from '@/src/dailyOrder';
 
-const dailyEnvironments: DailyEnvironment[] = ['mixed', 'powered-cube', 'latest'];
 const brandMarkImage = require('../../assets/images/header-mark.png');
 
 function recordBrandLayout(label: string, event: LayoutChangeEvent) {
@@ -165,7 +165,7 @@ function HomeScreen() {
     return () => clearInterval(timer);
   }, [refresh]);
 
-  // The website deliberately keeps this order even after a Daily is completed.
+  // Keep the display order and numbering fixed even after a Daily is completed.
   const dailies = dailyEnvironments;
   const currentStatus = status?.day === pacificDay(now) ? status : null;
   const completedCount = currentStatus ? dailyEnvironments.filter((environment) => completed(currentStatus, environment)).length : null;
