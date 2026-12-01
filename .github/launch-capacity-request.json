@@ -1,6 +1,6 @@
 {
   "operation": "run-isolated-25-player",
-  "pr_number": 1898,
-  "source_parent": "9b07f0ec1d29111396b87152afb3399acf5aca0b",
-  "reason": "Owner requested correction after quota-write SQLSTATE 23503. Current main integrated; all three preview deployment workflows now explicitly bind the verified disposable child DB. Both capacity workflows retain atomic immutable Lab replay. Require runtime pin attestation before attaching private gateway, startup preflight, unchanged full capacity and independent cleanup gates. No production deployment or migration."
+  "pr_number": 1942,
+  "source_parent": "c7d5db8599b7d184af1b5540dae2809a39821955",
+  "reason": "Investigate #1924 against deployed backend and gateway source. One isolated 25-player mixed-gameplay rehearsal through the existing private preview with original synchronization, resource limits and verified cleanup."
 }
