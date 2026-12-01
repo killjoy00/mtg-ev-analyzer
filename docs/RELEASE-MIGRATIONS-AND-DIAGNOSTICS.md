@@ -42,6 +42,41 @@ The PostgreSQL gate runs the actual release plan twice, tests simultaneous
 runners and failures, checks serving invalidation and preserves saved-history
 digests. Production warmup, schema validation and readiness gates remain enabled.
 
+## Reviewed backend promotion
+
+A successful merge and GitHub Pages deployment do not deploy Neon Functions.
+For ordinary current secure-runtime changes (including read-only API additions),
+use the existing reviewed `.github/secure-auth-release-request.json` request,
+not a new dispatcher or an unguarded Functions upload. Inspect the current
+request and actual deployed controls before editing; preserve the approved
+`google_play` mode, dormant sponsorship controls, provider configuration,
+reminder/results approvals and release boundary. The request reason describes
+the authorized change; do not use it to authorize an unrelated feature.
+
+Submit the minimal request as a reviewed PR, pass all required and applicable
+checks, and squash-merge the verified head. The main-only
+`release secure account auth` workflow (`.github/workflows/secure-auth-release.yml`)
+runs in its existing protected environment. It verifies and applies the
+reviewed schema, deploys and tests development first, then promotes that tested
+revision to production, updates the fixed gateway and runs live smoke,
+retained timing and results/scheduler checks. Preserve all gates and inspect
+the exact release run through its final step. A deployment step passing before
+a later gate fails is not complete production acceptance. Diagnose the actual
+failure without bypassing gates or replaying unrelated rollout requests.
+Use other specialized release workflows only for their documented scope;
+the historical generic model-rollout deploy operation is not a substitute for
+the current secure runtime's provider and gateway controls.
+
+For the December 1 Daily homepage change, [#1922](https://github.com/killjoy00/mtg-ev-analyzer/pull/1922)
+merged as `b5b5b98`; the separate [#1928](https://github.com/killjoy00/mtg-ev-analyzer/pull/1928)
+request merged as `cac3758`, retained Google Play checkout mode, and
+[release 46678429811](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46678429811)
+passed every release stage including the production timing check. Website
+[Pages deployment](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46670590286)
+and [public verification](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46671829578)
+are separate evidence. No new migration, set activation, store distribution or
+sponsorship activation was requested by the homepage change.
+
 ## Sponsorship release and emergency stop
 
 The initial management-only installation was authorized separately from public

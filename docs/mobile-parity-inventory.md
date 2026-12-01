@@ -1,3 +1,36 @@
+# December 1, 2026: Daily homepage source parity
+
+[#1922](https://github.com/killjoy00/mtg-ev-analyzer/pull/1922) merged as
+`b5b5b98`. Web and native share the approved Daily hero, short format
+descriptions, stable Latest Set heading, optional verified current-day set name,
+Play/View result labels, completion count, prominent completed scores and
+post-completion Practice handoff. The original unclaimed-player Draft Run
+guest cue is preserved. Native has a platform-appropriate compact sponsor beneath
+each row; the general banner is separate and empty placements occupy no space.
+See [design](DESIGN-SYSTEM.md#daily-homepage-scorecard) and
+[approved copy](PACK-ONE-WRITING-GUIDELINES.md#daily-homepage-copy).
+
+The 14 applicable exact-head PR workflows passed, including mobile validation
+and iOS/Android builds; web visual inspection is documented in the
+[PR review](https://github.com/killjoy00/mtg-ev-analyzer/pull/1922#issuecomment-7300706229).
+Pages and the [protected backend release](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46678429811)
+succeeded. The normal native screenshot workflow was intentionally skipped;
+the default screenshot fixture does not render sponsors. This establishes
+merged source parity, not native visual/device acceptance or an identified
+distributed binary. No store upload or mobile rollout was initiated by #1922
+or #1928. Review actual rendered screens, larger text, accessibility and
+physical-device behavior in the next approved release; sponsor-enabled
+device QA remains a separate activation requirement.
+
+The web order at this release was Draft Run / Powered Cube / Latest Set.
+Native source already uses Draft Run / Latest Set / Powered Cube per #1914.
+Coordinate the permanent web reordering with the separately verified
+[Star Trek launch](https://github.com/killjoy00/mtg-ev-analyzer/issues/1728);
+preserve IDs, routes, completion history and sponsorship scope. This record
+does not certify activation or alter the native/web release boundary.
+
+---
+
 # December 1, 2026: My Pack One Settings and Stats parity
 
 [PR #1921](https://github.com/killjoy00/mtg-ev-analyzer/pull/1921) merged the website-aligned private My Pack One redesign for iOS and
