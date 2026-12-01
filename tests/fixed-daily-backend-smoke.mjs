@@ -28,7 +28,10 @@ const call=(path,body,token,auth,status=200)=>callWith(api,path,body,token,auth,
 const callGrowth=(path,body,token,auth,status=200)=>callWith(growth,path,body,token,auth,status);
 const guest=await call('/v1/session',{displayName:'QA fixed '+tag});
 const before=(await query('SELECT count(*) n FROM draft_run_schedules WHERE day=$1::date',[day])).rows[0].n;
-assert.equal((await call('/v1/daily-status',undefined,guest.token)).daily_history.length,0);
+const emptyStatus=await call('/v1/daily-status',undefined,guest.token);
+assert.equal(emptyStatus.daily_history.length,0);
+const existingLatest=(await query("SELECT 1 FROM draft_run_schedules WHERE day=$1::date AND environment='latest'",[day])).rows[0];
+if(!existingLatest)assert.equal(emptyStatus.latest_daily_set_name,null,'no published schedule means no advertised set name');
 assert.equal((await query('SELECT count(*) n FROM draft_run_schedules WHERE day=$1::date',[day])).rows[0].n,before);
 let run=await call('/v1/runs',{daily:true},guest.token);
 const schedule=parse((await query("SELECT puzzle_ids FROM draft_run_schedules WHERE day=$1::date AND environment='mixed'",[day])).rows[0].puzzle_ids);
@@ -99,6 +102,8 @@ assert.equal((await query('SELECT count(*) n FROM scores WHERE player_id=$1::uui
 await call('/v1/runs',{},owner.token,null,401);
 let latest=await call('/v1/runs',{daily:true,environment:'latest'},owner.token,auth);
 assert.equal(latest.leaderboard_eligible,true);assert.deepEqual(latest.daily_featured_sets,[newest]);
+const expectedLatestName=(await query('SELECT set_name FROM draft_run_environment_policy WHERE set_id=$1',[newest])).rows[0].set_name;
+assert.equal((await call('/v1/daily-status',undefined,owner.token,auth)).latest_daily_set_name,expectedLatestName,'home label comes from the persisted latest Daily schedule');
 assert.deepEqual(latest.rerolls,{set:0,pack:0});
 latest=await finish(latest,owner.token,auth);
 assert.ok(latest.answers.every(a=>a.puzzle.set_id===newest));

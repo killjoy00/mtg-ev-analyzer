@@ -325,6 +325,9 @@ try{
     const context=await browser.newContext({viewport:{width:390,height:844}}),page=await context.newPage();
     await installRoutes(page,{signed:false,config:'enabled'});
     const events=[],slots=['home_banner','format_home:mixed','format_home:powered-cube','format_home:latest'];
+    let activeSlots=slots, completed=[];
+    const day=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+    await page.route(url=>url.pathname.endsWith('/v1/daily-status'),route=>route.fulfill({contentType:'application/json',body:JSON.stringify({...dailyFixture(false),day,latest_daily_set_name:'Fixture with a Long Latest Set Name',daily_history:completed.map(set_id=>({date:day,mode:'draft_run',set_id,score:87}))})}));
     const labels=['Paid sponsorship by Fixture Cards','Draft Run sponsored by Fixture Cards','Powered Cube sponsored by Fixture Cards','Latest Set sponsored by Fixture Cards'];
     const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
     const creatives=Object.fromEntries(slots.map((slot,i)=>[slot,{placement:slot,campaign_id:id(i+1),view_id:id(i+11),expires_at:new Date(Date.now()+240000).toISOString(),
@@ -332,18 +335,39 @@ try{
     await page.route('**/sponsorship-config.js',route=>route.fulfill({contentType:'text/javascript',body:'window.PACKONE_SPONSORSHIPS={enabled:true};'}));
     await page.route(url=>url.pathname.endsWith('/v1/sponsorships')||url.pathname.endsWith('/v1/sponsorships/event'),route=>{
       if(route.request().method()==='POST'){events.push(route.request().postDataJSON());return route.fulfill({contentType:'application/json',body:'{"enabled":true,"recorded":true}'});}
-      return route.fulfill({contentType:'application/json',body:JSON.stringify({enabled:true,creatives})});
+      return route.fulfill({contentType:'application/json',body:JSON.stringify({enabled:true,creatives:Object.fromEntries(activeSlots.map(slot=>[slot,{...creatives[slot],expires_at:new Date(Date.now()+240000).toISOString()}]))})});
     });
     await page.route('**/assets/sponsors/fixture.webp',route=>route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aB9sAAAAASUVORK5CYII=','base64')}));
-    await page.goto(base);
-    await page.locator('[data-ad-slot="home"][data-slot-content="sponsor"]').waitFor({timeout:10000});
-    for(const label of labels)await page.getByText(label,{exact:true}).waitFor({timeout:10000});
+    for(const scenario of [
+      {name:'none',slots:[],completed:[]},
+      {name:'one',slots:[slots[1]],completed:[]},
+      {name:'two',slots:[slots[1],slots[3]],completed:[]},
+      {name:'three',slots:slots.slice(1),completed:[]},
+      {name:'all-with-banner',slots,completed:['mixed','latest']},
+    ]){
+      activeSlots=scenario.slots;completed=scenario.completed;
+      await page.goto(base);
+      await page.waitForFunction(n=>document.querySelector('[data-daily-home]')?.dataset.completed===String(n),completed.length);
+      const formatCount=activeSlots.filter(slot=>slot.startsWith('format_home:')).length;
+      await page.waitForFunction(n=>document.querySelectorAll('.sponsor-format:not([hidden])').length===n,formatCount);
+      assert.equal(await page.locator('.sponsor-format[hidden]').count(),3-formatCount);
+      for(const slot of activeSlots)await page.getByText(labels[slots.indexOf(slot)],{exact:true}).waitFor({timeout:10000});
+      for(const width of [320,390,768,1440]){
+        await page.setViewportSize({width,height:844});
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1),'sponsorship layout fits '+width+'px '+scenario.name);
+        const geometry=await page.locator('.daily-home-game').evaluateAll(rows=>rows.map(row=>{
+          const a=row.querySelector('.daily-home-action a').getBoundingClientRect();
+          const sponsor=row.querySelector('.sponsor-format:not([hidden])')?.getBoundingClientRect();
+          const overlap=sponsor?Math.min(a.right,sponsor.right)>Math.max(a.left,sponsor.left)&&Math.min(a.bottom,sponsor.bottom)>Math.max(a.top,sponsor.top):false;
+          return {environment:row.dataset.environment,width:a.width,right:a.right,height:a.height,overlap};
+        }));
+        assert.equal(geometry.length,3);
+        assert.ok(geometry.every(a=>!a.overlap&&a.height>=44&&Math.abs(a.width-geometry[0].width)<2&&Math.abs(a.right-geometry[0].right)<2),'Sponsor and Daily actions remain separate and aligned at '+width+'px '+scenario.name+': '+JSON.stringify(geometry));
+        await page.screenshot({path:'artifacts/sponsored-home-'+scenario.name+'-'+width+'.png',fullPage:true});
+      }
+    }
     assert.equal(await page.locator('ins.adsbygoogle').count(),0);
     assert.equal(await page.locator('.tcg-affiliate-promo').count(),0);
-    for(const width of [320,390,768,1440]){
-      await page.setViewportSize({width,height:844});
-      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth),'sponsorship layout fits '+width+'px');
-    }
     const banner=page.locator('[data-ad-slot="home"] .direct-sponsor');await banner.scrollIntoViewIfNeeded();
     await page.waitForTimeout(1400);
     assert.ok(events.some(e=>e.kind==='rendered'&&e.view_id===id(11)));

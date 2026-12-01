@@ -183,6 +183,7 @@ export type PracticeSet = {
 
 export type DailyStatus = {
   day: string;
+  latest_daily_set_name?: string | null;
   capabilities: string[];
   player: { claimed: boolean };
   membership?: { connected?: boolean; capabilities?: string[] } | null;

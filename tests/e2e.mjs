@@ -14,7 +14,7 @@ await page.route('**/*.neon.tech/**',async route=>{
  if(path==='/v1/session')body={token:'home-test'};
  if(path==='/v1/daily-status'){
   if(releaseProfile===undefined)await new Promise(resolve=>releaseProfile=resolve);
-  body={player:{claimed},daily_history:completed.map(set_id=>({date:day,mode:'draft_run',set_id,score:93}))};
+  body={day,latest_daily_set_name:'Fixture Latest Set',player:{claimed},daily_history:completed.map(set_id=>({date:day,mode:'draft_run',set_id,score:93}))};
  }
  await route.fulfill({contentType:'application/json',body:JSON.stringify(body)});
 });
@@ -30,7 +30,7 @@ try{
  assert.equal(socialMetadata.twitterCard,'summary','homepage requests the compact Twitter card class');
  assert.equal(socialMetadata.canonical,'https://packone.pro/','canonical stays inside parsed <head>');
  await page.locator('.daily-home-game a').first().waitFor();
- assert.equal(await page.getByRole('link',{name:'Play now',exact:true}).count(),3,'Play links do not wait for profile');
+ assert.equal(await page.getByRole('link',{name:/^Play Daily (Draft Run|Powered Cube|Latest Set)$/}).count(),3,'Play links do not wait for profile');
  assert.ok(!requests.some(u=>/\/(app\.js|social\.mjs|home-today\.mjs|data\/catalog\.json|shards\/)/.test(u)),'Home excludes the legacy replay dependency tree');
  await page.waitForFunction(()=>Boolean(document.querySelector('#account-nav')));
  while(!releaseProfile)await new Promise(r=>setTimeout(r,10));releaseProfile();
@@ -39,6 +39,8 @@ try{
   await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
   await page.waitForFunction(n=>document.querySelector('[data-daily-home]')?.dataset.completed===String(n),sets.length);
   assert.equal(await page.locator('.daily-home-game.is-complete').count(),sets.length);
+  assert.equal(await page.locator('.daily-home-progress').innerText(),`${sets.length} of 3 complete`);
+  assert.equal(await page.getByRole('link',{name:/^View result for Daily /}).count(),sets.length);
   assert.equal(await page.locator('.daily-home-practice').count(),sets.length===3?1:0);
   assert.equal(await page.locator('.daily-home-regular,.daily-home-custom').count(),0,'Daily home must not duplicate Practice or Elite surfaces');
   if(sets.length===1){
@@ -63,8 +65,12 @@ try{
   }
   await page.setViewportSize({width:390,height:844});
   if(sets.length===0){
-   assert.equal(await page.getByText('Eight picks from Powered Cube trophy drafts.',{exact:true}).count(),1);
-   assert.equal(await page.getByText('Eight picks from trophy drafts in the latest set.',{exact:true}).count(),1);
+   assert.equal(await page.getByText('Picks from Arena Cube drafts.',{exact:true}).count(),1);
+   assert.equal(await page.getByText('Fixture Latest Set',{exact:true}).count(),1);
+   assert.equal(await page.locator('.daily-home-game .daily-home-action a').count(),3);
+   const buttons=await page.locator('.daily-home-game .daily-home-action a').evaluateAll(nodes=>nodes.map(n=>({width:n.getBoundingClientRect().width,bottom:n.getBoundingClientRect().bottom})));
+   assert.ok(buttons.every(b=>Math.abs(b.width-buttons[0].width)<2),'Play actions align on phone');
+   assert.ok(buttons.every(b=>b.bottom<=844),'all three Daily actions visible on standard phone');
   }
   await page.screenshot({path:`artifacts/home-${sets.join('-')||'unplayed'}-mobile.png`,fullPage:true});
  }
