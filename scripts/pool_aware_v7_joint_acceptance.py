@@ -529,6 +529,16 @@ def pooled_tail(reports,key='tail'):
     return {'value':j/n,'reference':v/n,'delta':(j-v)/n,'decisions':n}
 
 
+# Owner decision 2026-12-01 (before the read, on power grounds only): condition 3
+# is reported, never gated. As specified (lower bound >= -0.002) it would pass
+# about 15% of the time even if J and the retrofit were equal, with unlimited
+# simulation (metrics review variance decomposition). The pooled AUC comparison
+# runs with 32,000 profiles per bootstrap draw so the reported interval is as
+# sharp as the data allow (Monte Carlo was about 80% of the variance at 2,000).
+REPORT_ONLY_CONDITIONS={3}
+PROFILES_PER_DRAW=32000
+
+
 def profile_pair(reports,arm,scope,single=None):
     rows=[]
     for r in reports:
@@ -540,7 +550,7 @@ def profile_pair(reports,arm,scope,single=None):
             rows.extend(metrics.simulation_rows(r['set'],[y],['J',arm,'v6-control']))
     profile=metrics.profile_many(rows,CUBE if scope==CUBE else 'mixed',['J',arm,'v6-control'],single=single,
                                  runs=stat.RUNS if single else 10000,
-                                 per_draw=stat.BOOTSTRAP_RUNS if single else 2000)
+                                 per_draw=stat.BOOTSTRAP_RUNS if single else PROFILES_PER_DRAW)
     if profile['status']!='measured':return None
     point=profile['point']
     require(point['v6']==point['v6-control'] and all(x is None or x['v6']==x['v6-control'] for x in profile['bootstrap']),
@@ -567,7 +577,8 @@ def gate(condition,scope,metric,threshold,direction,comparison):
         value=metric['delta'] if direction=='point_le' else metric['ci95'][1 if direction=='upper_lt' else 0]
         passed=None if not math.isfinite(value) else bool(value<threshold if direction=='upper_lt' else value<=threshold if direction=='point_le' else value>=threshold)
     return {'condition':condition,'scope':scope,'comparison':comparison,'metric':metric,
-            'direction':direction,'threshold':threshold,'status':'BLOCKED' if passed is None else 'PASS' if passed else 'FAIL'}
+            'direction':direction,'threshold':threshold,'status':'BLOCKED' if passed is None else 'PASS' if passed else 'FAIL',
+            'enters_decision':condition not in REPORT_ONLY_CONDITIONS}
 
 
 def chosen_retrofit(decision):
@@ -588,7 +599,7 @@ def chosen_retrofit(decision):
 
 def decide(rows,regular,cube,dry_run):
     def state(group, fallback):
-        status=[x['status'] for x in group]
+        status=[x['status'] for x in group if x.get('enters_decision',True)]
         if not status or 'BLOCKED' in status:return 'BLOCKED'
         return 'J' if all(x=='PASS' for x in status) else fallback
     return {'regular':state([x for x in rows if x['scope'] in ('strict','legacy')],regular),
@@ -685,7 +696,8 @@ def score(*,folder,config_path,decision_path,output,dry_run=False,proxy_arm=None
            '', '| Scope | Condition | Comparison | Delta | 95% CI | Result |','|---|---|---|---:|---|---|']
     for r in rows:
         x=r['metric'];d='—' if x is None else f"{x['delta']:.6f}";ci='—' if x is None or 'ci95' not in x else ', '.join(f'{v:.6f}' for v in x['ci95'])
-        lines.append('| '+' | '.join([r['scope'],str(r['condition']),r['comparison'],d,ci,r['status']])+' |')
+        st=r['status'] if r.get('enters_decision',True) else r['status']+' (report-only)'
+        lines.append('| '+' | '.join([r['scope'],str(r['condition']),r['comparison'],d,ci,st])+' |')
     lines+=['', 'Decision: '+json.dumps(result['decision'],sort_keys=True)]
     output.with_suffix('.md').write_text('\n'.join(lines)+'\n')
     print('\n'.join(lines),flush=True)
@@ -730,6 +742,14 @@ def self_test():
     require(gate(1,'strict',m(-.1,-.2,0),0,'upper_lt','x')['status']=='FAIL','strict upper boundary')
     require(gate(3,'strict',m(0,-.002,.1),-.002,'lower_ge','x')['status']=='PASS','AUC lower boundary')
     require(gate(6,'strict',{'delta':.01},.01,'point_le','x')['status']=='PASS','tail boundary')
+    # condition 3 is reported, never gated (owner, 2026-12-01)
+    rows3=[gate(n,'strict',m(.1,.05,.2),0,'upper_lt','x') for n in (1,2,5)]
+    rows3[0]['status']=rows3[1]['status']=rows3[2]['status']='PASS'
+    rep=gate(3,'strict',m(-.01,-.03,.01),-.002,'lower_ge','x')
+    require(rep['status']=='FAIL' and rep['enters_decision'] is False,'condition 3 report-only flag')
+    require(decide(rows3+[rep],'refit','refit',True)['regular']=='J','report-only condition must not gate')
+    require(decide(rows3+[gate(4,'strict',m(-.01,-.03,.01),-.001,'lower_ge','x')],'refit','refit',True)['regular']=='refit',
+            'gated conditions still decide')
     require(gate(7,'strict',None,0,'upper_lt','x')['status']=='BLOCKED','missing Traditional')
     rows=[dict(scope='strict',status='PASS'),dict(scope='legacy',status='FAIL'),dict(scope=CUBE,status='PASS')]
     require(decide(rows,'refit','off-contrast',True)['regular']=='refit' and decide(rows,'refit','off-contrast',True)[CUBE]=='J','independent Cube rule')

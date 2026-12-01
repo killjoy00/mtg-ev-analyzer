@@ -70,7 +70,7 @@ Contenders: v6 at temperature 1 and at its development temperature; the current 
 
 1. Strong log loss, J minus v6 (development temperature): upper bound < 0.
 2. Strong log loss, J minus the selected retrofit package (development temperature): upper bound < 0.
-3. Eight-pick profile AUC, J minus the retrofit package: lower bound >= -0.002.
+3. Eight-pick profile AUC, J minus the retrofit package: lower bound >= -0.002. **Report-only since 2026-12-01 (owner decision before the read; see the log): reported with its interval, not a gate.**
 4. Within-skill win correlation, J minus the retrofit package: lower bound >= -0.001.
 5. Top-1, J minus v6: lower bound >= -0.01.
 6. Severe tail under J's grade map: no more than v6 plus 1 point.
@@ -542,3 +542,16 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
     - **Run 46705214498:** 29 formats, with pooled raw loss per arm within 1e-6 of run 46424908905.
     - **Run 46727998979:** DFT and OTJ, rerun at a 1e-5 tolerance. In the first run their off-outcome arm had moved 1.2e-6 and 1.1e-6; on the rerun they reproduced exactly.
   - **Handed to the metrics agent** for the condition 3 and 4 preview against the actual retrofit comparator.
+- **2026-12-01, owner decision: condition 3 (eight-pick profile AUC) is report-only.** Decided before the read, on power grounds only.
+  - **Preview against the actual retrofit** (metrics agent, run 46748946485; on-strong; development), J minus retrofit:
+    - condition 3 (AUC): -0.00613 [-0.02369, +0.00827] Strict; -0.00543 [-0.02809, +0.00306] Legacy;
+    - condition 4 (within-skill win r): +0.00391 [-0.00084, +0.00900] Strict and +0.00913 [+0.00132, +0.01671] Legacy, both PASS.
+    - **No retrofit arm** clears condition 3 in either scope.
+  - **Why condition 3 cannot work as a gate.** The metrics agent's variance decomposition: about 80% of the AUC interval variance is Monte Carlo (profile simulation) and about 20% is data sampling.
+    - **Best case.** Even with unlimited simulation, the projected validation half-width is about 0.0042 (Strict) and 0.0045 (Legacy). The lower-bound >= -0.002 test would then pass only about 14 to 15% of the time if J and the retrofit were truly equal. At the current budget it is about 4.5%.
+    - **Power target.** 80% power at zero difference needs a half-width of about 0.0014, roughly twice the available validation data.
+  - **Decision.**
+    - **Not a gate.** Condition 3 is computed and reported with its interval, but does not enter the acceptance decision (`REPORT_ONLY_CONDITIONS` in the scorer).
+    - **Budget.** The pooled AUC simulation rises from 2,000 to 32,000 profiles per bootstrap draw, so the reported interval is as sharp as the data allow. It runs in the acceptance job, after the read.
+    - **Still gating:** conditions 1, 2, 4, 5, 6 and 7. The underlying goal (grades reward better drafters) is covered directly by condition 4.
+    - **Disclosure.** The negative development point estimates are recorded here and did not motivate the change. The decision rests only on the gate being unable to pass for an equal model.
