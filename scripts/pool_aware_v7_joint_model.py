@@ -849,7 +849,8 @@ def final(tables_path, cfg, exponents, output, shared=None, embedding_selection=
     The temperature exponent per arm is the frozen development value; nothing
     is fitted on validation rows. Writes per-draft losses (v6 at its frozen
     development exponent, J at its own), holdout probabilities for every row,
-    and the fitted parameters for the production shadow.
+    and the fitted parameters. The production shadow is not part of the read
+    (`shadow_final`, its own job).
     """
     t = Tables(tables_path)
     hold = ~t.train
@@ -865,42 +866,16 @@ def final(tables_path, cfg, exponents, output, shared=None, embedding_selection=
         sel = (embedding_selection or {}).get(set_id)
         if sel is None:
             raise ValueError(f'no frozen embedding rank and ridge for {set_id}')
-        prod_folds = sorted(set(t.isolation[t.production & (t.isolation >= 0)].tolist()))
-        w, d, u, info, extra = fit_embedding(t, cfg, shared, fixed=(sel['rank'], sel['ridge']), folds=prod_folds)
+        w, d, u, info, extra = fit_embedding(t, cfg, shared, fixed=(sel['rank'], sel['ridge']))
     else:
         d = Design(t, cfg, shared)
         w, info = d.fit()
         if not info['converged']:
             raise RuntimeError('final fit did not converge')
         u = d.score_weights(w)
-    # Fold isolation of the production shadow (as v6 serves): a stored puzzle
-    # whose source draft is a training draft is scored by the fit excluding
-    # that draft's fold. Validation and Traditional rows have no training
-    # source and keep the full fit.
-    isolation = {'rows_by_fold': {}, 'production_rows_without_training_source':
-                 int((t.production & (t.isolation < 0)).sum()), 'folds': {}}
-    fold_params = {}
-    if ((t.isolation >= 0) & ~t.production).any():
-        raise ValueError('only shadow rows carry a source-draft fold')
-    for k in sorted(set(t.isolation[t.production & (t.isolation >= 0)].tolist())):
-        rows = t.production & (t.isolation == k)
-        cand = np.repeat(rows, t.sizes)
-        if cfg.embedding:
-            # refits ran inside fit_embedding on the shared training design;
-            # score this fold's shadow rows on the held-out design
-            ff = extra['fold_fits'][k]
-            dh, hold, ci = extra['hold_design']
-            uk = np.zeros(len(t.z['cand_card']))
-            uk[ci] = dh.score(ff['w'], ff['v'])
-            info_k, par = ff['info'], {'w': ff['w'], 'v': ff['v'], 'w_base': ff['w_base']}
-        else:
-            uk, info_k, par = fold_fit_utilities(t, cfg, k, rows, shared, warm=w)
-        u[cand] = uk[cand]
-        isolation['rows_by_fold'][str(k)] = int(rows.sum())
-        isolation['folds'][str(k)] = {kk: info_k[kk] for kk in ('converged', 'objective', 'iterations', 'gradient_inf')
-                                      if kk in info_k}
-        fold_params.update({f'fold{k}_{name}': v for name, v in par.items()})
-        print(json.dumps({'fold_isolation': k, 'rows': int(rows.sum()), 'converged': info_k['converged']}), flush=True)
+    if t.production.any():
+        raise ValueError('the production shadow is scored outside the read (shadow_final)')
+    B = d.block
     strong = t.validation & t.strong
     u6 = v6_utilities(t)
     meta_path = Path(str(tables_path)[:-4] + '.json')
@@ -932,7 +907,10 @@ def final(tables_path, cfg, exponents, output, shared=None, embedding_selection=
     drafts = {'J': per_draft(t, u, strong), 'v6': per_draft(t, u6, strong)}
     if report_only:
         # Owner decision 2026-11-30: plain J2-s1 on the same validation rows,
-        # report-only; it enters no acceptance condition.
+        # report-only; it enters no acceptance condition. The recipe's designs
+        # are released first (peak memory: one design at a time).
+        extra.pop('hold_design', None)
+        d = None
         cfg0 = Config(**report_only['recipe'])
         d0 = Design(t, cfg0, shared)
         w0, info0 = d0.fit()
@@ -947,12 +925,10 @@ def final(tables_path, cfg, exponents, output, shared=None, embedding_selection=
     export_probabilities(t, u, output / 'validation-probabilities-J.npz', t.validation | t.production)
     if t.traditional.any():
         export_probabilities(t, u, output / 'traditional-probabilities-J.npz', t.traditional)
-    B = d.block
     np.savez_compressed(output / 'fitted-parameters.npz', w=w, cards=t.cards, group_names=np.array(t.group_names),
                         struct_names=np.array(STRUCT_NAMES),
                         **{f'block_{k}': np.array([v.start, v.stop]) for k, v in B.items()},
-                        **{k: v for k, v in extra.items() if isinstance(v, np.ndarray)}, **fold_params)
-    out['production_isolation'] = isolation
+                        **{k: v for k, v in extra.items() if isinstance(v, np.ndarray)})
     for k in ('fold_fits', 'fold_row_log_prob', 'hold_design'):
         extra.pop(k, None)
     if extra:
@@ -960,6 +936,78 @@ def final(tables_path, cfg, exponents, output, shared=None, embedding_selection=
     out['grid'] = GRID.tolist()
     out['top1_tie_rule'] = 'fractional'
     (output / 'final.json').write_text(json.dumps(out, indent=2, sort_keys=True) + '\n')
+    return out
+
+
+def shadow_final(tables_path, cfg, exponents, output, shared=None, embedding_selection=None):
+    """Isolated production shadow, outside the single read (no validation rows).
+
+    Shadow-phase tables: the read's training rows plus the stored Pack One
+    puzzles. Fits the selected recipe at its frozen rank and ridge, refits it
+    without each training fold that holds a puzzle's source draft, and scores
+    every puzzle with the fit that never saw its source draft (the full fit
+    when its source is not a training draft). Exports the phase-3 rows and
+    the parameters of every fit.
+    """
+    t = Tables(tables_path)
+    m = json.loads(Path(str(tables_path)[:-4] + '.json').read_text())
+    if m.get('phase') != 'shadow' or t.validation.any() or t.traditional.any():
+        raise ValueError('shadow_final needs shadow-phase tables (no validation or Traditional rows)')
+    if not ((~t.train) == t.production).all():
+        raise ValueError('every held-out row must be a stored puzzle')
+    scope = 'powered-cube' if m['set'] == 'powered-cube' else (
+        'strict' if m['provenance']['evidence_class'] == 'strict_game_time' else 'legacy')
+    folds = sorted(set(t.isolation[t.production & (t.isolation >= 0)].tolist()))
+    isolation = {'rows_by_fold': {}, 'production_rows_without_training_source':
+                 int((t.production & (t.isolation < 0)).sum()), 'folds': {}}
+    params = {}
+    if cfg.embedding:
+        sel = (embedding_selection or {}).get(m['set'])
+        if sel is None:
+            raise ValueError(f"no frozen embedding rank and ridge for {m['set']}")
+        w, d, u, info, extra = fit_embedding(t, cfg, shared, fixed=(sel['rank'], sel['ridge']), folds=folds)
+        dh, hold, ci = extra['hold_design']
+        for k in folds:
+            ff = extra['fold_fits'][k]
+            rows = t.production & (t.isolation == k)
+            uk = np.zeros(len(t.z['cand_card']))
+            uk[ci] = dh.score(ff['w'], ff['v'])
+            cand = np.repeat(rows, t.sizes)
+            u[cand] = uk[cand]
+            isolation['rows_by_fold'][str(k)] = int(rows.sum())
+            isolation['folds'][str(k)] = {x: ff['info'][x] for x in ('converged', 'objective', 'iterations', 'gradient_inf')
+                                          if x in ff['info']}
+            params.update({f'fold{k}_w': ff['w'], f'fold{k}_v': ff['v'], f'fold{k}_w_base': ff['w_base']})
+        params.update({'w': w, 'embedding_v': extra['embedding_v'], 'embedding_w_base': extra['embedding_w_base']})
+        emb_info = {x: extra[x] for x in ('rank', 'ridge', 'module_sha256', 'half_life_days', 'weight_mode')}
+        del extra, d, dh
+    else:
+        d = Design(t, cfg, shared)
+        w, info = d.fit()
+        if not info['converged']:
+            raise RuntimeError('shadow fit did not converge')
+        u = d.score_weights(w)
+        del d
+        for k in folds:
+            rows = t.production & (t.isolation == k)
+            uk, info_k, par = fold_fit_utilities(t, cfg, k, rows, shared, warm=w)
+            cand = np.repeat(rows, t.sizes)
+            u[cand] = uk[cand]
+            isolation['rows_by_fold'][str(k)] = int(rows.sum())
+            isolation['folds'][str(k)] = {x: info_k[x] for x in ('converged', 'objective', 'iterations') if x in info_k}
+            params[f'fold{k}_w'] = par['w']
+        params['w'] = w
+        emb_info = None
+    output.mkdir(parents=True, exist_ok=True)
+    export_probabilities(t, u, output / 'shadow-probabilities-J.npz', t.production)
+    np.savez_compressed(output / 'shadow-parameters.npz', cards=t.cards, **params)
+    out = {'protocol': PROTOCOL, 'phase': 'shadow', 'validation_opened': False, 'set': m['set'],
+           'evidence_class': m['provenance']['evidence_class'], 'tables_sha256': m['tables_sha256'],
+           'config': asdict(cfg), 'fit': info, 'scope': scope,
+           'frozen_temperature_exponents': {'J': exponents['J'][scope]},
+           'rows': {'train': int(t.train.sum()), 'production_shadow': int(t.production.sum())},
+           'production_isolation': isolation, 'embedding': emb_info}
+    (output / 'shadow.json').write_text(json.dumps(out, indent=2, sort_keys=True) + '\n')
     return out
 
 
@@ -971,9 +1019,15 @@ def main():
     p.add_argument('--output', type=Path)
     p.add_argument('--final', type=Path, help='frozen configuration (POOL-AWARE-V7-JOINT-CONFIG.json); runs the validation read')
     p.add_argument('--shared-prior', type=Path, help='cross-format shared structural estimate (aggregate --shared-prior)')
+    p.add_argument('--shadow', type=Path, help='configuration; isolated production shadow on shadow-phase tables')
     a = p.parse_args()
     if a.self_test:
         self_test()
+        return
+    if a.shadow:
+        c = json.loads(a.shadow.read_text())
+        shadow_final(a.tables, Config(**c['recipe']), c['temperature_exponents'], a.output,
+                     c.get('shared_prior', {}).get('struct'), c.get('embedding_selection'))
         return
     if a.final:
         frozen = json.loads(a.final.read_text())

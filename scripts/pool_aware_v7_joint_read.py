@@ -7,9 +7,9 @@ validation window (`research/V7-JOINT-ACCEPTANCE-HANDOFF.md`):
   prepare  refit.prepare(validation) once, the outcome labels and the
            Traditional cohorts (refit.traditional), kept in a private local
            file (mode 0600) that never leaves the runner;
-  tables   J final tables (baseline + all residual training, validation,
-           Traditional and the read-only production shadow) from those
-           prepared cohorts;
+  tables   J final tables (baseline + all residual training, validation and
+           Traditional) from those prepared cohorts; the production shadow
+           is scored in its own job (pool_aware_v7_joint_isolated_shadow.py);
   (fit)    `pool_aware_v7_joint_model.py --final` on those tables;
   measure  the frozen retrofit measurement (`combined.measure_stage`) on the
            same prepared cohorts, with the acceptance capture hook bound to
@@ -79,11 +79,11 @@ def prepare(sid, prior_folder, private):
                       'traditional': trad.get('status')}), flush=True)
 
 
-def tables(sid, prior_folder, snapshot, snapshot_sha, output, private, production):
+def tables(sid, prior_folder, snapshot, snapshot_sha, output, private):
     require_frozen()
     import pool_aware_v7_joint_tables as jt
     v = load_private(private, sid)
-    jt.tables(sid, prior_folder, snapshot, snapshot_sha, output, 'final', production, None, validation=v)
+    jt.tables(sid, prior_folder, snapshot, snapshot_sha, output, 'final', None, None, validation=v)
 
 
 def traditional_predictions(joint_folder):
@@ -127,32 +127,6 @@ def measure(sid, a):
                      acceptance_capture=hook)
 
 
-def shadow(sid, a):
-    """Aggregate J production-shadow report; run before the private map is deleted."""
-    c = require_frozen(a.config)
-    import pool_aware_v7_joint_shadow as js
-    v = load_private(a.private, sid)
-    final = read_json(a.joint / 'final.json')
-    if final.get('set') != sid or final.get('phase') != 'final':
-        raise ValueError('J final output identity mismatch')
-    if 'production_isolation' not in final:
-        raise ValueError('J final output lacks fold isolation of the shadow')
-    audit = read_json(a.tables_report)['production_shadow']
-    scores = {}
-    r = js.report(sid, a.joint / 'validation-probabilities-J.npz', a.private_output, v['metadata'], c, final,
-                  read_json(a.policy), audit, scores_out=scores)
-    if a.private_scores:
-        fd = os.open(a.private_scores, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, 'w') as h:
-            json.dump({str(k): x for k, x in scores.items()}, h)
-    r.update({'protocol': 'v7-joint-v1', 'phase': 'production-shadow', 'read_only': True,
-              'tables_production_audit': audit, 'fold_isolation': final['production_isolation']})
-    a.output.parent.mkdir(parents=True, exist_ok=True)
-    a.output.write_text(json.dumps(r, indent=2, sort_keys=True) + '\n')
-    print(json.dumps({'set': sid, 'parity_complete': r['parity_complete'],
-                      'modes': {m: x['counts'].get('scored') for m, x in r['modes'].items()}}), flush=True)
-
-
 def self_test():
     import tempfile
     with tempfile.TemporaryDirectory() as d:
@@ -185,11 +159,11 @@ def self_test():
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--self-test', action='store_true')
-    p.add_argument('--stage', choices=('prepare', 'tables', 'measure', 'shadow'))
+    p.add_argument('--stage', choices=('prepare', 'tables', 'measure'))
     p.add_argument('--set')
     p.add_argument('--config', type=Path, default=JOINT_CONFIG)
     for k in ('prior', 'private', 'snapshot', 'output', 'joint', 'temperatures', 'acceptance', 'fits', 'registry',
-              'reviewed', 'weights', 'connection_file', 'policy', 'private_output', 'tables_report', 'private_scores'):
+              'reviewed', 'weights'):
         p.add_argument('--' + k.replace('_', '-'), type=Path)
     p.add_argument('--snapshot-sha256')
     a = p.parse_args()
@@ -198,12 +172,9 @@ def main():
     elif a.stage == 'prepare':
         prepare(a.set, a.prior, a.private)
     elif a.stage == 'tables':
-        production = (a.connection_file, a.policy, a.private_output) if a.connection_file else None
-        tables(a.set, a.prior, a.snapshot, a.snapshot_sha256, a.output, a.private, production)
+        tables(a.set, a.prior, a.snapshot, a.snapshot_sha256, a.output, a.private)
     elif a.stage == 'measure':
         measure(a.set, a)
-    elif a.stage == 'shadow':
-        shadow(a.set, a)
 
 
 if __name__ == '__main__':

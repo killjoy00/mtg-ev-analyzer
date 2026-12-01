@@ -450,3 +450,20 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
     - Legacy: +0.193 [+0.187, +0.197];
     - Cube: +0.314 [+0.286, +0.340].
   - **Status.** Development evidence only; condition 2 is decided at the read.
+- **2026-12-01, the J production shadow leaves the single read (owner agreed; metrics review findings 2 and 3).** The stored puzzles never touch the validation window, so they no longer belong in the one-shot job.
+  - **The read** keeps:
+    - preparation;
+    - final tables (training, validation and Traditional; `final()` now refuses shadow rows);
+    - the recipe fit;
+    - the report-only J2-s1, fitted after the recipe's designs are released, so one design is held at a time;
+    - the retrofit measurement and the acceptance capture.
+  - **The new job** (`pool-aware-v7-joint-isolated-shadow.yml`, re-runnable) builds shadow-phase tables: the read's training rows (baseline plus all residual, game evidence ending before the validation window) plus the stored puzzles, with no validation record read.
+    - **Model C** is the same, because validation drafts start after the training end.
+    - **Fits.** `shadow_final` fits the recipe at the frozen selection plus one refit per training fold holding a puzzle's source draft, and scores each puzzle without its source draft.
+    - **Reports.** The aggregate shadow report and the difficulty backtest's binned counts follow in the same job. The backtest step has a 30-minute timeout and continues on error.
+  - **Tested on a mock shadow table** built from KTK's holdout: all five fold refits converged, each puzzle was routed to its fold, and puzzles with no training source used the full fit.
+  - **Equivalence.** The shadow's full fit equals the read's recipe fit up to cards seen only in held-out rows and runner-level numeric noise; it is report-only.
+- **2026-12-01, fold isolation is direct, not complete (metrics review finding 1).**
+  - **What remains.** Each training row's v6-derived inputs exclude only its own fold, so in a fold-k refit the other folds' inputs still carry fold k's drafts, and the outcome-strength prior uses all training drafts.
+  - **Same as v6.** This matches v6's documented "indirect held-fold influence" (`docs/SCORING-AND-DIFFICULTY.md`). Removing it would need nested per-fold input builds.
+  - **Scope.** Accepted at v6 parity. It affects how the shadow and backtest are read, not acceptance.

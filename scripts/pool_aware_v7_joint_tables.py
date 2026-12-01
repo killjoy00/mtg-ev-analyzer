@@ -62,7 +62,7 @@ COHORTS = ('strong', 'ordinary')  # production puzzles are scored as strong draf
 AUX_COLUMNS = ('aux_logit_base', 'aux_context', 'aux_weight', 'aux_cards', 'aux_max', 'aux_min', 'aux_pos', 'aux_neg')
 SPLITS = ('train', 'holdout', 'shadow')
 PHASES = ('baseline', 'residual', 'validation', 'production', 'traditional')
-TABLE_PHASES = ('development', 'final')
+TABLE_PHASES = ('development', 'final', 'shadow')
 
 
 def colour_code(value):
@@ -397,7 +397,7 @@ def restricted_strengths(sid, manifest, holdout, end):
 
 
 def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='development', production=None,
-           training_limit=None, validation=None):
+           training_limit=None, validation=None, metadata_out=None):
     """Development: train = baseline + first 70% of residual, holdout = last 30%.
 
     Final (the single validation read): train = baseline + all residual,
@@ -412,7 +412,12 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
         raise ValueError('rarity snapshot digest mismatch')
     snap = read_json(snapshot_path)
     # Reviewed residual records: comparator v6 support and the shared split.
-    e, o, metadata, _, prov, _, _, _ = refit.prepare(sid, manifest, prior, 'residual')
+    e, o, metadata, _, prov, _, _, residual_windows = refit.prepare(sid, manifest, prior, 'residual')
+    if metadata_out is not None:                   # card rules for the shadow report (local file)
+        import pickle
+        Path(metadata_out).parent.mkdir(parents=True, exist_ok=True)
+        with open(metadata_out, 'wb') as h:
+            pickle.dump(metadata, h, protocol=pickle.HIGHEST_PROTOCOL)
     for c, rs in (('elite', e), ('control', o)):
         if len(rs) != prior['fit'][c]['decisions']:
             raise ValueError('residual cohort parity failure ' + c)
@@ -422,6 +427,19 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
         holdout = {r.source for c in test_split.values() for r, _, _ in c}
         reviewed = {(r.source, k): r for r, _, k in e + o}
         del fit_split, test_split
+    elif phase == 'shadow':
+        # Isolated production shadow (outside the single read): the read's own
+        # training rows (baseline + all residual, game evidence ending before
+        # the validation window), the stored Pack One puzzles, and no
+        # validation or Traditional rows. Only the window dates are used; no
+        # validation record is read.
+        training_end = residual_windows['validation'][0] - timedelta(microseconds=1)
+        holdout = set()
+        reviewed = {(r.source, k): r for r, _, k in e + o}
+        split_info = {'training': 'baseline + all residual (as the read)', 'holdout': 'stored Pack One puzzles only',
+                      'game_evidence_end_exclusive': residual_windows['validation'][0].isoformat()}
+        if production is None:
+            raise ValueError('the shadow phase scores the stored puzzles')
     else:
         # Single read: the coordinator (pool_aware_v7_joint_read.py) prepares the
         # validation and Traditional cohorts once; every contender uses them.
@@ -445,7 +463,7 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
     max_pick = 11 if sid == 'powered-cube' else 10
     split = {d: ('holdout' if d in holdout else 'train') for d in cohort}
     residual_sources = {s for s, _ in reviewed}
-    if holdout - residual_sources or not holdout:
+    if holdout - residual_sources or (not holdout and phase != 'shadow'):
         raise ValueError('holdout split identity failure')
     if phase == 'final' and set(cohort) & holdout:
         raise ValueError('validation drafts must not enter the archive scan')
@@ -553,8 +571,8 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
     # scored as a strong drafter, fold-isolated from their source draft. Never fitted.
     production_audit = None
     if production is not None:
-        if phase != 'final':
-            raise ValueError('the production shadow belongs to the final phase')
+        if phase != 'shadow':
+            raise ValueError('the production shadow belongs to the isolated shadow phase (not the read)')
         import psycopg
         import pool_aware_v7_joint_production as prod
         connection_file, policy, private_output = production
@@ -683,15 +701,17 @@ def main():
     p.add_argument('--output', type=Path)
     p.add_argument('--phase', choices=TABLE_PHASES, default='development')
     p.add_argument('--training-limit', type=float, help='development cold-start study: earliest fraction of training drafts')
-    p.add_argument('--connection-file', type=Path, help='final phase only: read-only production shadow')
+    p.add_argument('--connection-file', type=Path, help='shadow phase only: read-only production shadow')
     p.add_argument('--policy', type=Path, help='pinned production membership policy')
     p.add_argument('--private-output', type=Path, help='local-only puzzle identity map; never upload')
+    p.add_argument('--metadata-output', type=Path, help='shadow phase: card metadata for the shadow report')
     a = p.parse_args()
     if a.self_test:
         self_test()
         return
     production = (a.connection_file, a.policy, a.private_output) if a.connection_file else None
-    tables(a.set, a.prior, a.snapshot, a.snapshot_sha256, a.output, a.phase, production, a.training_limit)
+    tables(a.set, a.prior, a.snapshot, a.snapshot_sha256, a.output, a.phase, production, a.training_limit,
+           metadata_out=a.metadata_output)
 
 
 if __name__ == '__main__':
