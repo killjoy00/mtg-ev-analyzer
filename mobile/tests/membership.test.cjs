@@ -17,6 +17,7 @@ const session = (id = ACCOUNT) => ({ playerToken: `p1_${PLAYER}.${'A'.repeat(43)
 const data = (overrides = {}) => ({ configured: true, connected: false, ad_free: false, ads_allowed: true, capabilities: [],
   account_capabilities: ['account', 'unlimited_regular_practice', 'custom_corpus', 'unlimited_cube_practice'],
   account_user_id: ACCOUNT, player_id: PLAYER, checked_at: '2026-09-26T17:00:00Z', membership: null, ...overrides });
+const freeData = () => data({ account_capabilities: ['account', 'unlimited_regular_practice'] });
 const connected = (overrides = {}) => data({ connected: true, capabilities: ['custom_corpus', 'unlimited_cube_practice'],
   membership: { effective_state: 'elite_entitled', sync_pending: false, last_synced_at: '2026-09-26T17:00:00Z' }, ...overrides });
 const APPLE_PRODUCT = 'pro.packone.app.elite.monthly';
@@ -33,7 +34,7 @@ const drain = () => new Promise((resolve) => setImmediate(resolve));
 
 async function mount(t, options = {}) {
   const listeners = new Set();
-  const h = { current: options.session === undefined ? session() : options.session, value: options.data || data(),
+  const h = { current: options.session === undefined ? session() : options.session, value: options.data || freeData(),
     appleValue: options.appleData || appleData(), calls: [], opened: [], alerts: [], routes: [], resumes: [],
     handler: options.handler, browser: options.browser, platform: options.platform || 'ios', links: [],
     iapFetches: [], iapRequests: [], iapFinishes: [], iapRestores: [], iapAvailable: options.iapAvailable || [],
@@ -131,10 +132,10 @@ async function mount(t, options = {}) {
   return h;
 }
 
-test('non-Patreon additional access is shown independently from an unconnected Patreon', async (t) => {
-  const h = await mount(t);
+test('non-Patreon Elite does not show a redundant upgrade or Patreon connection prompt', async (t) => {
+  const h = await mount(t, { data: data() });
   assert.match(h.text(), /Elite active/);
-  assert.match(h.text(), /No Patreon account is connected/);
+  assert.doesNotMatch(h.text(), /Subscribe with Apple|Already a member\? Connect Patreon/);
   assert.equal(h.posts('connect').length, 0);
 });
 
@@ -146,7 +147,7 @@ test('partial capabilities are not mislabeled full access or Free', async (t) =>
 
 test('loading, timeout and retry never turn unknown membership into Free', async (t) => {
   const pending = deferred();
-  const h = await mount(t, { handler: (route) => route.endsWith('/status') ? pending.promise : undefined });
+  const h = await mount(t, { data: data(), handler: (route) => route.endsWith('/status') ? pending.promise : undefined });
   assert.match(h.text(), /Account access not verified/);
   await act(async () => { pending.reject(Error('Status timeout')); await drain(); });
   assert.match(h.text(), /Status timeout/);
@@ -183,10 +184,10 @@ test('failed refresh is exposed and access becomes unverified rather than Free',
 test('Patreon stays passive while iOS exposes Apple-native Elite billing', async (t) => {
   const h = await mount(t);
   const copy = h.text();
-  assert.match(copy, /Pack One Elite/);
+  assert.match(copy, /App Store subscription/);
   assert.match(copy, /Subscribe with Apple/);
-  assert.match(copy, /Connect Patreon links an existing Patreon account/);
-  assert.match(copy, /Patreon membership changes remain managed through Patreon/);
+  assert.match(copy, /Connect an existing Patreon membership to Pack One/);
+  assert.match(copy, /Already a member\? Connect Patreon/);
   assert.doesNotMatch(copy, /join Patreon|upgrade with Patreon/i);
   const patreon = h.root.root.findAll((node) => node.type === 'Pressable' && node.props.accessibilityLabel === 'Connect Patreon')[0];
   assert.ok(patreon);
@@ -196,7 +197,7 @@ test('browser cancellation is not reported as successful connection', async (t) 
   const h = await mount(t);
   await h.press('Connect Patreon');
   assert.equal(h.opened.length, 1);
-  assert.match(h.text(), /No Patreon account is connected/);
+  assert.match(h.text(), /Connect an existing Patreon membership to Pack One/);
   assert.match(h.text(), /Checking your membership after returning from Patreon/);
   assert.doesNotMatch(h.text(), /successfully connected|membership status refreshed/);
 });
@@ -340,16 +341,27 @@ test('Restore Purchases verifies the signed Apple transaction before finishing i
 
 test('Android keeps Apple billing out of the native membership surface', async (t) => {
   const h = await mount(t, { platform: 'android' });
-  assert.doesNotMatch(h.text(), /Pack One Elite|Subscribe with Apple|Restore Purchases/);
+  assert.doesNotMatch(h.text(), /Apple|App Store/);
   assert.match(h.text(), /Connect Patreon/);
 });
 
-test('Google Play Elite uses account access, suppresses promotions and shows its own management link',async t=>{
-  const h=await mount(t,{data:data({google_play_subscription_active:true,elite_sources:['google-play'],
+test('Google Play Elite is verified on Android without Apple billing copy',async t=>{
+  const h=await mount(t,{platform:'android',data:data({google_play_subscription_active:true,elite_sources:['google-play'],
     ads_allowed:false,ad_free:false,patreon_ad_free:false,apple_subscription_active:false})});
   assert.match(h.text(),/Elite active/);
   assert.match(h.text(),/Billed through Google Play/);
-  assert.match(h.text(),/Manage Google Play subscription/);
-  assert.match(h.text(),/Display ads and promotions:\s+hidden/);
-  assert.doesNotMatch(h.text(),/Supporter is active|Billed through Apple/);
+  assert.match(h.text(),/Ad-free browsing is included/);
+  assert.doesNotMatch(h.text(),/Supporter is active|Apple|App Store/);
+});
+test('iOS keeps Google Play Elite entitlement without opposite-store billing copy',async t=>{
+  const h=await mount(t,{platform:'ios',data:data({google_play_subscription_active:true,elite_sources:['google-play'],
+    ads_allowed:false,ad_free:false,patreon_ad_free:false,apple_subscription_active:false})});
+  assert.match(h.text(),/Elite active/);
+  assert.doesNotMatch(h.text(),/Google Play|Android|Subscribe with Apple/);
+});
+test('Android keeps Apple Elite entitlement without opposite-store billing copy',async t=>{
+  const h=await mount(t,{platform:'android',data:data({apple_subscription_active:true,elite_sources:['apple'],
+    ads_allowed:false,ad_free:false,patreon_ad_free:false})});
+  assert.match(h.text(),/Elite active/);
+  assert.doesNotMatch(h.text(),/Apple|App Store|iOS/);
 });

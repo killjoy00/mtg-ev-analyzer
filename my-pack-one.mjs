@@ -160,12 +160,12 @@ function membershipAside(patreon) {
   }
   const elite=source==='patreon';
   const supportUrl=esc(patreon?.support_url||PATREON_POLICY.supportUrl);
-  const membershipUrl=elite?supportUrl:'/patreon/';
+  const membershipUrl=elite?supportUrl:'/elite/?from=my_pack_one';
   const connected=patreon?.connected===true;
   const title=patreon?.configured!==true?'Membership status unavailable':elite?'You&rsquo;re an Elite Member':connected?'Patreon connected':'Free member';
   const copy=patreon?.configured!==true?'Review Elite benefits and Patreon setup.':elite?'Thanks for supporting Pack One.':connected?'Patreon is connected. Elite adds Cube and a choice of sets.':'Elite unlocks Powered Cube and custom-set practice.';
   const label=elite?'Manage membership':connected?'Upgrade to Elite':'Become Elite';
-  return '<section class="my-side-card my-membership-card"><div><span class="my-card-icon" aria-hidden="true">♛</span><h2>'+title+'</h2><p>'+copy+'</p></div><a class="button primary" href="'+membershipUrl+'"'+(elite?' rel="noopener noreferrer"':'')+'>'+label+'</a></section>';
+  return '<section class="my-side-card my-membership-card"><div><span class="my-card-icon" aria-hidden="true">♛</span><h2>'+title+'</h2><p>'+copy+'</p></div><a class="button '+(elite?'primary':'secondary')+'" href="'+membershipUrl+'"'+(elite?' rel="noopener noreferrer"':'')+'>'+label+'</a></section>';
 }
 
 function shareAside(profile) {

@@ -8,7 +8,7 @@ import { MyPackSectionTabs } from '@/src/components/MyPackSectionTabs';
 
 import { loadMobileCareer, loadMobileCareerHistory, loadMobilePastRankings, type CareerHistoryRow, type CareerProfile, type PastRankingPeriod } from '@/src/api/career';
 import { ApiError } from '@/src/api/client';
-import { DAILY_ENVIRONMENT_META, isDailyEnvironment } from '@/src/api/draftRun';
+import { DAILY_ENVIRONMENT_META, isDailyEnvironment, loadSetCatalog, type PracticeSet } from '@/src/api/draftRun';
 import { ensureGuestSession } from '@/src/api/guest';
 import { ProfileOverview } from '@/src/components/ProfileOverview';
 import { PastRankings } from '@/src/components/PastRankings';
@@ -42,13 +42,14 @@ function challengeOutcomeLabel(outcome: CareerHistoryRow['outcome']) {
     : outcome === 'loss' ? 'Below shared score'
     : outcome === 'tie' ? 'Matched shared score' : outcome;
 }
-function HistoryRow({ item }: { item: CareerHistoryRow }) {
-  const detail = [environmentLabel(item.set_id), item.is_daily ? 'Daily' : null,
+function HistoryRow({ item, names, expanded }: { item: CareerHistoryRow; names: Record<string, string>; expanded: boolean }) {
+  const mode = item.mode === 'draft_run' ? (item.set_id === 'powered-cube' ? 'Powered Cube Run' : 'Draft Run') : item.mode === 'top3' ? 'Top 3' : item.mode === 'full' ? (item.set_id === 'powered-cube' ? 'Cube Pack Run' : 'Full Pack') : item.mode;
+  const detail = [names[item.set_id] || environmentLabel(item.set_id), mode, item.is_daily ? 'Daily' : null,
     challengeOutcomeLabel(item.outcome) || null].filter(Boolean).join(' \u00b7 ');
   return (
     <View accessible accessibilityLabel={`${formatDate(item.played_at)}, ${detail}, score ${item.score}`} style={styles.historyRow}>
       <View style={styles.historyCopy}>
-        <Text style={styles.historyDate}>{formatDate(item.played_at)}</Text>
+        <Text style={styles.historyDate}>{expanded ? formatDate(item.played_at) : new Date(item.played_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</Text>
         <Text style={styles.historyMeta}>{detail}</Text>
       </View>
       <Text style={styles.historyScore}>{item.score}</Text>
@@ -58,6 +59,17 @@ function HistoryRow({ item }: { item: CareerHistoryRow }) {
 
 function CareerScreen() {
   const [state, setState] = useState<LoadState>({ status: 'loading' });
+  const [catalog, setCatalog] = useState<{ owner: string; sets: PracticeSet[] } | null>(null);
+  const catalogSession = state.status === 'ready' ? state.session : null;
+  useEffect(() => {
+    let active = true;
+    if (!catalogSession) return;
+    const owner = mobileSessionIdentity(catalogSession);
+    void Promise.resolve().then(() => loadSetCatalog(catalogSession)).then(value => {
+      if (active) setCatalog({ owner, sets: value.sets });
+    }).catch(() => { if (active) setCatalog(null); });
+    return () => { active = false; };
+  }, [catalogSession]);
   const stateRef = useRef<LoadState>(state);
   const ownerRef = useRef<string | null>(null);
   const requestId = useRef(0);
@@ -66,6 +78,7 @@ function CareerScreen() {
   const refreshingRef = useRef(false);
   const usedCursors = useRef(new Set<string>());
   const [loadingMore, setLoadingMore] = useState(false);
+  const [historyExpanded, setHistoryExpanded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const [pageError, setPageError] = useState<string | null>(null);
@@ -84,6 +97,7 @@ function CareerScreen() {
     paginationBusy.current = false;
     refreshingRef.current = false;
     ownerRef.current = null;
+    setHistoryExpanded(false);
     usedCursors.current.clear();
     setLoadingMore(false);
     setRefreshing(false);
@@ -136,6 +150,7 @@ function CareerScreen() {
       if (previous.status === 'ready' && mobileSessionIdentity(previous.session) !== identity) {
         // Clear A before asking for B. In particular, a failed B request may
         // never fall back to A's profile, rows, cursor, or sharing controls.
+        setHistoryExpanded(false);
         commitState({ status: 'loading' });
       }
       ownerRef.current = identity;
@@ -260,6 +275,8 @@ function CareerScreen() {
   );
 
   const firstRun = Number(state.profile.summary.games || 0) === 0;
+  const liveSets = catalog?.owner === mobileSessionIdentity(state.session) ? catalog.sets : undefined;
+  const names = Object.fromEntries((liveSets || []).map(set => [set.set_id, set.set_name]));
   const loadRankings = async (period: PastRankingPeriod, before: string | null) => {
     const session = state.session;
     const generation = requestId.current;
@@ -286,42 +303,47 @@ function CareerScreen() {
             <Text style={styles.primaryButtonText}>Play Daily</Text>
           </Pressable>
         </View>
-      ) : <ProfileOverview profile={state.profile} pastRankings={refreshing ? null :
-        <PastRankings key={mobileSessionIdentity(state.session)} loadPage={loadRankings} />} />}
+      ) : <ProfileOverview key={mobileSessionIdentity(state.session)} profile={state.profile} part="top" catalogSets={liveSets} />}
       {refreshing ? <Text style={styles.refreshing}>Refreshing My Pack One...</Text> : null}
       {refreshError ? <Text accessibilityRole="alert" style={styles.error}>{refreshError}</Text> : null}
+      {!firstRun ? <Text style={styles.sectionTitle}>Recent games</Text> : null}
+    </View>
+  );
+  const footer = (
+    <View style={styles.footer}>
+      {!firstRun ? <>
+        {state.rows.length > 0 || state.nextCursor ? <Pressable accessibilityRole="button" accessibilityLabel={historyExpanded ? 'Show fewer games' : 'View all game history'} accessibilityState={{ expanded: historyExpanded }}
+          onPress={() => setHistoryExpanded(!historyExpanded)} style={styles.secondaryButton}>
+          <Text style={styles.secondaryButtonText}>{historyExpanded ? 'Show fewer games' : 'View all game history'}</Text>
+        </Pressable> : null}
+        {historyExpanded ? <>
+          {loadingMore ? <ActivityIndicator accessibilityLabel="Loading more games" color={themeColor('accentDark')} /> : null}
+          {pageError ? <Text accessibilityRole="alert" style={styles.error}>{pageError}</Text> : null}
+          {state.nextCursor ? <Pressable accessibilityRole="button" accessibilityLabel={pageError ? 'Retry history' : 'Load more'} disabled={loadingMore || refreshing} onPress={() => void loadMore()} style={styles.secondaryButton}>
+            <Text style={styles.secondaryButtonText}>{pageError ? 'Retry history' : 'Load more'}</Text>
+          </Pressable> : null}
+        </> : null}
+        <ProfileOverview key={mobileSessionIdentity(state.session)} profile={state.profile} part="bottom" catalogSets={liveSets} pastRankings={refreshing ? null :
+          <PastRankings key={mobileSessionIdentity(state.session)} loadPage={loadRankings} />} />
+      </> : null}
       <View style={styles.actions}>
         {!firstRun ? <Pressable accessibilityRole="button" accessibilityLabel="Share Pack One profile or record" disabled={refreshing}
           onPress={() => void shareProfile()} style={styles.secondaryButton}>
           <Text style={styles.secondaryButtonText}>{state.profile.player.profile_public ? 'Share public profile' : 'Share my record'}</Text>
         </Pressable> : null}
-        <Pressable accessibilityRole="button" onPress={() => router.push('/account')} style={styles.secondaryButton}>
-          <Text style={styles.secondaryButtonText}>Settings</Text>
-        </Pressable>
         <Pressable accessibilityRole="button" disabled={refreshing} onPress={() => void load()} style={styles.secondaryButton}>
           <Text style={styles.secondaryButtonText}>Refresh My Pack One</Text>
         </Pressable>
       </View>
       {shareError ? <Text accessibilityRole="alert" style={styles.error}>{shareError}</Text> : null}
-      {!firstRun ? <Text style={styles.sectionTitle}>Recent Games</Text> : null}
     </View>
   );
-  const footer = loadingMore || pageError || state.nextCursor ? (
-    <View style={styles.footer}>
-      {loadingMore ? <ActivityIndicator accessibilityLabel="Loading more games" color={themeColor('accentDark')} /> : null}
-      {pageError ? <Text accessibilityRole="alert" style={styles.error}>{pageError}</Text> : null}
-      {state.nextCursor ? <Pressable accessibilityRole="button" disabled={loadingMore || refreshing}
-        onPress={() => void loadMore()} style={styles.secondaryButton}>
-        <Text style={styles.secondaryButtonText}>{pageError ? 'Retry history' : 'Load more games'}</Text>
-      </Pressable> : null}
-    </View>
-  ) : null;
   return (
     <SafeAreaView style={styles.safe}>
-      <FlatList data={state.rows} keyExtractor={(item) => item.cursor} renderItem={({ item }) => <HistoryRow item={item} />}
-        ListHeaderComponent={header} ListEmptyComponent={firstRun ? null : <Text style={styles.empty}>No completed Pack One games yet.</Text>}
+      <FlatList data={firstRun ? [] : historyExpanded ? state.rows : state.rows.slice(0, 5)} keyExtractor={(item) => item.cursor} renderItem={({ item }) => <HistoryRow item={item} names={names} expanded={historyExpanded} />}
+        ListHeaderComponent={header} ListEmptyComponent={firstRun ? null : <Text style={styles.empty}>No scored games yet.</Text>}
         ListFooterComponent={footer} contentContainerStyle={styles.list} refreshing={refreshing} onRefresh={() => void load()}
-        onEndReached={() => { if (!pageError) void loadMore(); }} onEndReachedThreshold={0.35} />
+      />
     </SafeAreaView>
   );
 }
@@ -339,7 +361,7 @@ const styles = themedStyles(StyleSheet.create({
   body: { color: colors.muted, fontSize: 15, lineHeight: 22, textAlign: 'center' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   sectionTitle: { color: colors.ink, fontSize: 19, fontWeight: '800' },
-  historyRow: { minHeight: 60, marginHorizontal: spacing.md, borderBottomWidth: 1, borderColor: colors.line,
+  historyRow: { minHeight: 50, marginHorizontal: spacing.md, borderBottomWidth: 1, borderColor: colors.line,
     backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.md, gap: spacing.md },
   historyCopy: { flex: 1, gap: 3 },
   historyDate: { color: colors.ink, fontSize: 15, fontWeight: '700' },

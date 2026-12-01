@@ -8,7 +8,7 @@ import {pathToFileURL} from 'node:url';
 
 const ROOT_FILES=new Set(["sponsorship-config.js","sponsorship-client.mjs","sponsorship.css","CNAME","achievement-icons.mjs","ad-config.js","admin-api-contract.mjs","ads.mjs","ads.txt","app-ads.txt","appearance.js","bootstrap.mjs","campaign-links.json","campaign-links.mjs","card-faces.mjs","card-image-policy.mjs","card-metadata.mjs","card-viewer.css","card-viewer.mjs","client-errors.mjs","corpus-components.mjs","corpus-quality.mjs","creator-challenge-pages.mjs","creator-challenges.json","cube-home.mjs","daily-home.css","daily-home.mjs","daily-reminder-settings.mjs","daily-selection.mjs","decision-clock.mjs","draft-run-difficulty.mjs","draft-run-feedback.mjs","draft-run-format.mjs","draft-run-policy.mjs","draft-run-product.mjs","draft-run-reveal.mjs","draft-run.css","draft-run.mjs","editorial.css","engagement.mjs","favicon.ico","fonts.css","game-date.mjs","gameplay.mjs","growth-api.mjs","growth.mjs","historical-share.mjs","home-today.css","home-today.mjs","html.mjs","index.html","launch-alert-policy.mjs","launch-monitoring.mjs","leaderboard-config.js","membership-source.mjs","model-versions.json","my-pack-insights.mjs","my-pack-one.mjs","pack-one-icon-v1.png","pack1.css","patreon-activation.mjs","patreon-page.mjs","patreon-policy.mjs","practice-page.mjs","practice.css","profile-core.mjs","profile-polish.mjs","profile-product.mjs","profile.css","progression.mjs","puzzle-selection.mjs","render-lifecycle.mjs","replay-data.mjs","retention-events.mjs","retention.mjs","results-copy.json","results-settings.mjs","robots.txt","scoring.mjs","serving-quality.mjs","set-guides.css","set-guides.mjs","share-cards.mjs","share-daily-v1.png","shared-run-links.mjs","site-nav.mjs","store-badges.mjs","sitemap.xml","social-card-v1.png","social-preview-v2.png","social-preview-v3.jpg","social-preview-v4.jpg","social-preview-v5.png","social-preview-v6.png","social-preview.png","tcgplayer-config.js","tcgplayer.mjs","today-status.mjs","trophy-deck-dialog.mjs","visual-c.css"]);
 const ROUTE_DIRS=new Set([
-  'about','contact','privacy','terms','how-it-works','practice','patreon',
+  'about','contact','privacy','terms','how-it-works','practice','patreon','elite',
   'scoring','methodology','disclosure','learn','admin','creator','go',
   'share','d','open','reset-password','mobile-membership-complete','sets'
 ]);
@@ -22,7 +22,7 @@ export const REQUIRED_SITE_PATHS=Object.freeze([
   'social-preview-v6.png','assets/fonts/source-sans-3-400.woff2',
   'assets/store-badges/app-store-en-black.svg','assets/store-badges/google-play-en.png',
   'about/index.html','contact/index.html','privacy/index.html','terms/index.html',
-  'practice/index.html','admin/index.html','learn/index.html','sets/index.html',
+  'practice/index.html','elite/index.html','patreon/index.html','patreon/redirect.js','admin/index.html','learn/index.html','sets/index.html',
   'reset-password/index.html','mobile-membership-complete/index.html',
   'open/daily/index.html','open/profile/index.html','open/shared/index.html',
   'share/daily/index.html','d/index.html','go/reddit/index.html',

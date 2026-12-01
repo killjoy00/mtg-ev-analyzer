@@ -215,7 +215,7 @@ function settingsMarkup(profile, progress, account, patreon) {
   const elite=Boolean(source);
   const patreonAdFree=patreon?.patreon_ad_free??patreon?.ad_free;
   const supportUrl=esc(patreon?.support_url||PATREON_POLICY.supportUrl);
-  const membershipUrl=elite?supportUrl:'/patreon/';
+  const membershipUrl=elite?supportUrl:'/elite/?from=account_membership';
   const initial=esc((String(profile.player.display_name||account?.user?.email||'P').trim()[0]||'P').toUpperCase());
   return `<section class="profile-settings profile-account account-settings" id="profile-account" aria-labelledby="profile-account-title">
     <header class="profile-account-session">
@@ -267,7 +267,7 @@ function settingsMarkup(profile, progress, account, patreon) {
       </div>
       ${new URLSearchParams(location.search).has('patreon')?`<p role="status">${esc(({connected:'Patreon connected.',expired:'The connection expired. Please try again.',unavailable:'Patreon linking is not available yet.',conflict:'This Patreon account is already connected to another Pack One account.','identity-mismatch':'This Pack One account is already connected to a different Patreon account. Disconnect Patreon before switching accounts.',error:'Couldn’t connect Patreon. Try again.'})[new URLSearchParams(location.search).get('patreon')]||'Patreon connection returned.')}</p>`:''}
       <div class="profile-membership-actions">
-        ${nonPatreonElite?'':`<a class="button ${patreon?.configured===true&&!elite?'primary':'secondary'}" href="${membershipUrl}"${elite?' rel="noopener noreferrer"':''}>${patreon?.configured!==true?'Learn about Elite':elite?'Open Patreon':patreon?.connected?'Upgrade to Elite':'Become Elite'}</a>`}
+        ${nonPatreonElite?'':`<a class="button secondary" href="${membershipUrl}"${elite?' rel="noopener noreferrer"':''}>${patreon?.configured!==true?'Learn about Elite':elite?'Open Patreon':patreon?.connected?'Upgrade to Elite':'Become Elite'}</a>`}
         ${patreon?.configured===true&&!(nonPatreonElite&&!patreon?.connected)?`<button type="button" class="button secondary" id="patreon-connect">${patreon?.connected?'Refresh Patreon access':'Already a member? Connect Patreon'}</button>`:''}
         ${patreon?.connected?'<button type="button" class="button secondary destructive" id="patreon-disconnect">Disconnect Patreon</button><small class="profile-membership-note">Disconnecting Patreon from Pack One does not cancel Patreon billing.</small>':''}
         <span id="patreon-status" aria-live="polite"></span>

@@ -63,13 +63,13 @@ document.querySelector('#daily-nav').onclick = () => location.href = '?game=draf
 const topActions=document.querySelector('.top-actions');
 const howNav=document.querySelector('#how-nav');
 const account=document.querySelector('#account-nav');
-const dynamicNavIds=['leaderboard-nav','learn-nav'];
+const dynamicNavIds=['leaderboard-nav'];
 function syncPrimaryNavState(state) {
   const signed=state==='signed-in',checking=state==='checking',unavailable=state==='unavailable';
   topActions.dataset.accountState=state;
   topActions.classList.toggle('is-account-checking',checking);
   // The checking shell reserves the signed-in geometry so returning members do
-  // not watch Practice / Leaders / Learn push the navigation around after auth.
+  // not watch Practice / Leaders push the navigation around after auth.
   topActions.classList.toggle('is-signed-nav',signed||checking);
   if(howNav)howNav.hidden=signed||checking;
   for(const id of dynamicNavIds) {

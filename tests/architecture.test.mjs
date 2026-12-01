@@ -46,7 +46,7 @@ test('the page has one stylesheet entrypoint and no inline style block', () => {
   const html = source('index.html');
   assert.doesNotMatch(html, /<style(?:\s|>)/i);
   const stylesheets = [...html.matchAll(/<link[^>]+rel="stylesheet"[^>]+href="([^"]+)"/gi)].map((match) => match[1]);
-  assert.deepEqual(stylesheets, ['visual-c.css?v=18']);
+  assert.deepEqual(stylesheets, ['visual-c.css?v=19']);
   assert.match(source('visual-c.css'), /@import url\("\.\/sponsorship\.css\?v=1"\);/);
 });
 

@@ -58,7 +58,10 @@ try{
   }
   for(const width of [320,390,768,1440]){
    await page.setViewportSize({width,height:900});
-   const metrics=await page.evaluate(()=>[document.documentElement.scrollWidth,document.documentElement.clientWidth]);assert.ok(metrics[0]<=metrics[1]+1,`No overflow at ${width}`);
+   const metrics=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,client:document.documentElement.clientWidth,nav:[...document.querySelectorAll('.top-actions .top-nav-button')].filter(el=>el.getClientRects().length&&getComputedStyle(el).visibility!=='hidden').map(el=>({label:el.textContent.trim(),left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right,height:el.getBoundingClientRect().height}))}));
+   assert.ok(metrics.scroll<=metrics.client+1,`No overflow at ${width}: ${JSON.stringify(metrics)}`);
+   assert.ok(metrics.nav.some(item=>item.label==='Elite'),'Elite remains visible');
+   for(const item of metrics.nav)assert.ok(item.left>=-1&&item.right<=width+1&&item.height>=44,`Visible nav stays within viewport at ${width}: ${JSON.stringify(item)}`);
   }
   await page.setViewportSize({width:390,height:844});
   if(sets.length===0){

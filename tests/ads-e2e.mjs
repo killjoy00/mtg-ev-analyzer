@@ -197,7 +197,7 @@ try{
     assert.equal(await page.locator('#daily-nav').isVisible(),false,'signed mobile nav hides redundant Daily Run');
     assert.equal(await page.locator('#practice-nav').isVisible(),true);
     assert.equal(await page.locator('#leaderboard-nav').isVisible(),true);
-    assert.equal(await page.locator('#learn-nav').isVisible(),true);
+    assert.equal(await page.locator('#elite-nav').isVisible(),true);
     assert.equal(await page.locator('#account-nav').isVisible(),true);
     await waitFor(state,'membership',1);
     await assertOneFill(page,state);
