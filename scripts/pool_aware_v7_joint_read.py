@@ -135,11 +135,13 @@ def shadow(sid, a):
     final = read_json(a.joint / 'final.json')
     if final.get('set') != sid or final.get('phase') != 'final':
         raise ValueError('J final output identity mismatch')
+    if 'production_isolation' not in final:
+        raise ValueError('J final output lacks fold isolation of the shadow')
     audit = read_json(a.tables_report)['production_shadow']
     r = js.report(sid, a.joint / 'validation-probabilities-J.npz', a.private_output, v['metadata'], c, final,
                   read_json(a.policy), audit)
     r.update({'protocol': 'v7-joint-v1', 'phase': 'production-shadow', 'read_only': True,
-              'tables_production_audit': audit})
+              'tables_production_audit': audit, 'fold_isolation': final['production_isolation']})
     a.output.parent.mkdir(parents=True, exist_ok=True)
     a.output.write_text(json.dumps(r, indent=2, sort_keys=True) + '\n')
     print(json.dumps({'set': sid, 'parity_complete': r['parity_complete'],

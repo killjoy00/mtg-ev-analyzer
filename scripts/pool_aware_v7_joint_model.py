@@ -10,6 +10,8 @@ gradients over a sparse design. Development only: fits on training rows of
 the tables, scores the holdout rows. Never opens validation.
 """
 import argparse
+import contextlib
+import copy
 from dataclasses import dataclass, asdict
 import hashlib
 import json
@@ -119,6 +121,8 @@ class Tables:
         self.traditional = z['row_phase'] == 4
         self.draft_time = z.get('draft_time')                         # tables v4
         self.training_end = float(z['training_end_time']) if 'training_end_time' in z else float('nan')
+        # tables v5: shadow rows' source-draft training fold (-1: no training source)
+        self.isolation = z['row_isolation'] if 'row_isolation' in z else np.full(self.R, -1, dtype=np.int32)
         groups = z['card_group']
         self.group_names = sorted(set(groups.tolist()))
         self.group = np.array([self.group_names.index(g) for g in groups])
@@ -405,6 +409,7 @@ def evaluate(t, u, rows, fitted_a=None):
             'top1': float(top1(t, u, rows).mean())}
 
 
+FOLDS = 5   # build_replays.stable_fold folds (v6 production isolation, tables' fold builds)
 GRID = np.round(np.arange(.5, 3.0001, .05), 2)   # temperature exponents for pooled fitting
 
 
@@ -593,18 +598,20 @@ def self_test():
 EMBED_MAXITER = 1500   # pool_aware_v7_joint_embedding CLI default used in development
 
 
-def _fit_training_weighted(emb, train, cfg):
-    """emb.fit_training with this module's age weights and an optional ridge grid.
+@contextlib.contextmanager
+def _embedding_settings(emb, cfg):
+    """The vendored embedding module with this module's age weights and ridge grid.
 
     The vendored module (unchanged, sha256 pinned in the parity record) resets
-    fit rows to booleans in `select_fit_rows`. For the duration of the call its
-    design class is replaced by a subclass that applies `Design.age_weighted`
-    to those rows, and its ridge grid by `cfg.embedding_ridges` when given.
-    Unweighted, default-grid recipes take the unpatched path.
+    fit rows to booleans in `select_fit_rows`. While active, its design class
+    is replaced by a subclass that applies `Design.age_weighted` to those rows,
+    and its ridge grid by `cfg.embedding_ridges` when given. Unweighted,
+    default-grid recipes leave the module untouched.
     """
     ridges = tuple(float(x) for x in cfg.embedding_ridges)
     if not cfg.half_life_days and not ridges:
-        return emb.fit_training(train, cfg, EMBED_MAXITER)
+        yield
+        return
     base_cls, base_ridges = emb.EmbeddedDesign, emb.RIDGES
 
     class Weighted(base_cls):
@@ -623,9 +630,84 @@ def _fit_training_weighted(emb, train, cfg):
     if ridges:
         emb.RIDGES = ridges
     try:
-        return emb.fit_training(train, cfg, EMBED_MAXITER)
+        yield
     finally:
         emb.EmbeddedDesign, emb.RIDGES = base_cls, base_ridges
+
+
+def _fit_training_weighted(emb, train, cfg):
+    with _embedding_settings(emb, cfg):
+        return emb.fit_training(train, cfg, EMBED_MAXITER)
+
+
+def _embedding_view(t, mask):
+    """emb.subset copies Tables shallowly; give each view its own structure
+    cache holding its own rows (the shared cache would hold all rows)."""
+    import pool_aware_v7_joint_embedding as emb
+    x, _, ci = emb.subset(t, mask)
+    x._structs = {'inferred': x.struct}
+    return x, ci
+
+
+# --------------------------------------------------------------------------
+# fold isolation of stored puzzles (the shadow and, later, serving)
+# --------------------------------------------------------------------------
+
+def training_fold(t):
+    """Per row: build_replays.stable_fold of its draft for training rows, -1 otherwise.
+
+    The same five-fold assignment as the tables' fold-isolated v6 components
+    and auxiliary counts, and as v6's production isolation."""
+    import build_replays as br
+    names = t.z['drafts']
+    draft_fold = np.array([br.stable_fold(str(d), FOLDS) for d in names])
+    return np.where(t.train, draft_fold[t.z['row_draft']], -1)
+
+
+def fold_fit_utilities(t, cfg, k, rows, shared=None, warm=None, embedding=None):
+    """Utilities for `rows` from the fit that excludes training fold k.
+
+    Non-embedding recipes refit J on the training rows outside fold k (warm
+    start from the full fit). Embedding recipes keep the full fit's selected
+    rank and ridge (no new inner grid) and refit both stages on the same rows,
+    warm-started from the full fit. Returns (u over all candidates, of which
+    only `rows`' candidates are meaningful; fit info; parameters).
+    """
+    fold = training_fold(t)
+    keep = t.train & (fold != k)
+    if not (t.train & (fold == k)).any():
+        raise ValueError(f'training fold {k} is empty')
+    if (rows & keep).any():
+        raise ValueError('scored rows must be outside the fold fit')
+    u = np.zeros(len(t.z['cand_card']))
+    if not cfg.embedding:
+        tk = copy.copy(t)
+        tk.train = keep
+        d = Design(tk, cfg, shared)
+        w, info = d.fit(warm)
+        if not info['converged']:
+            raise RuntimeError(f'fold {k} fit did not converge')
+        u_all = d.score_weights(w)
+        u[np.repeat(rows, t.sizes)] = u_all[np.repeat(rows, t.sizes)]
+        return u, info, {'w': w}
+    import pool_aware_v7_joint_embedding as emb
+    w_base_full, v_full, ridge = embedding
+    with _embedding_settings(emb, cfg):
+        view, _ = _embedding_view(t, keep)
+        d = emb.EmbeddedDesign(view, cfg)
+        view.struct = None
+        d.select_fit_rows(view.train)
+        scales = d.scales()
+        w_base, base = emb.optimize(d.objective, w_base_full, scales[0], EMBED_MAXITER)
+        if not base['converged']:
+            raise RuntimeError(f'fold {k} base fit did not converge')
+        w, v, info = d.fit_staged(w_base, v_full.copy(), ridge, EMBED_MAXITER, scales)
+        del d, view
+    if not info['converged']:
+        raise RuntimeError(f'fold {k} embedding fit did not converge')
+    hold, ci = _embedding_view(t, rows)
+    u[ci] = emb.EmbeddedDesign(hold, cfg).score(w, v)
+    return u, info, {'w': w, 'v': v, 'w_base': w_base}
 
 
 def fit_embedding(t, cfg, shared=None):
@@ -644,11 +726,7 @@ def fit_embedding(t, cfg, shared=None):
         raise ValueError('the embedding procedure was developed on inferred colours')
 
     def view(mask):
-        # emb.subset copies Tables shallowly; give each view its own structure
-        # cache holding its own rows (the shared cache would hold all rows).
-        x, _, ci = emb.subset(t, mask)
-        x._structs = {'inferred': x.struct}
-        return x, ci
+        return _embedding_view(t, mask)
     train, _ = view(t.train)
     w_base, w, v, report = _fit_training_weighted(emb, train, cfg)
     del train
@@ -695,6 +773,27 @@ def final(tables_path, cfg, exponents, output, shared=None):
         if not info['converged']:
             raise RuntimeError('final fit did not converge')
         u = d.score_weights(w)
+    # Fold isolation of the production shadow (as v6 serves): a stored puzzle
+    # whose source draft is a training draft is scored by the fit excluding
+    # that draft's fold. Validation and Traditional rows have no training
+    # source and keep the full fit.
+    isolation = {'rows_by_fold': {}, 'production_rows_without_training_source':
+                 int((t.production & (t.isolation < 0)).sum()), 'folds': {}}
+    fold_params = {}
+    if ((t.isolation >= 0) & ~t.production).any():
+        raise ValueError('only shadow rows carry a source-draft fold')
+    for k in sorted(set(t.isolation[t.production & (t.isolation >= 0)].tolist())):
+        rows = t.production & (t.isolation == k)
+        emb_state = ((extra['embedding_w_base'], extra['embedding_v'], extra['ridge']) if cfg.embedding else None)
+        uk, info_k, par = fold_fit_utilities(t, cfg, k, rows, shared, warm=None if cfg.embedding else w,
+                                             embedding=emb_state)
+        cand = np.repeat(rows, t.sizes)
+        u[cand] = uk[cand]
+        isolation['rows_by_fold'][str(k)] = int(rows.sum())
+        isolation['folds'][str(k)] = {kk: info_k[kk] for kk in ('converged', 'objective', 'iterations', 'gradient_inf')
+                                      if kk in info_k}
+        fold_params.update({f'fold{k}_{name}': v for name, v in par.items()})
+        print(json.dumps({'fold_isolation': k, 'rows': int(rows.sum()), 'converged': info_k['converged']}), flush=True)
     strong = t.validation & t.strong
     u6 = v6_utilities(t)
     meta_path = Path(str(tables_path)[:-4] + '.json')
@@ -733,7 +832,8 @@ def final(tables_path, cfg, exponents, output, shared=None):
     np.savez_compressed(output / 'fitted-parameters.npz', w=w, cards=t.cards, group_names=np.array(t.group_names),
                         struct_names=np.array(STRUCT_NAMES),
                         **{f'block_{k}': np.array([v.start, v.stop]) for k, v in B.items()},
-                        **{k: v for k, v in extra.items() if isinstance(v, np.ndarray)})
+                        **{k: v for k, v in extra.items() if isinstance(v, np.ndarray)}, **fold_params)
+    out['production_isolation'] = isolation
     if extra:
         out['embedding'] = {k: v for k, v in extra.items() if not isinstance(v, np.ndarray)}
     out['grid'] = GRID.tolist()

@@ -341,3 +341,18 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
     3. **Temperatures.** The chosen arm's pooled development temperature exponents from this round become the frozen J exponents.
     4. **Ridge.** If ridge 0.1 is the most-selected ridge, the grid is not extended without an owner decision.
   - **Then:** freeze, after the downstream steps: Map B refit, cold-start rerun, metrics review, serving part 1, and the retrofit comparison. The single read waits for the owner.
+- **2026-11-30, fold isolation of stored puzzles (owner: "we need to fix it").** The final path scored the production shadow in-sample. A stored puzzle's source draft can be one of J's training drafts, so J had already seen the trophy pick it scores. v6 avoids this with five-fold source isolation; J now does the same. Validation and Traditional scoring, the acceptance conditions and every development result are unaffected: those rows were never training rows.
+  - **Measured on development tables** (J2-s1, fold 0 held out, `scripts/pool_aware_v7_joint_source_leakage.py`):
+    - **KTK:** net in-sample log-loss advantage 0.023; mean findability change 1.6 points; 1.2% of decisions cross the 12% floor.
+    - **BLB:** 0.004; 0.6 points; 0.5%.
+    - **Net figure:** the cost of fitting on 20% less data is subtracted.
+  - **Tables (schema v5).**
+    - **Fold.** The production query also reads each puzzle's `source_draft_hash`, kept private. A puzzle whose hash matches a J training draft gets that draft's fold.
+    - **Isolated inputs.** Its v6-derived components and auxiliary counts come from the models excluding that fold, as for training rows. Other puzzles use the full models.
+  - **Final fit.** For each fold that holds shadow puzzles, J is refit without that fold's training drafts and scores those puzzles.
+    - **Without the embedding:** warm-started from the full fit.
+    - **With the embedding:** the full fit's selected rank and ridge are kept (no new inner grid), and both stages are refit, warm-started from the full fit. The selection itself saw every draft, a second-order effect accepted for runtime.
+    - **Saved:** the fold parameters, and counts per fold, in `final.json` and the shadow report.
+  - **Checks.**
+    - **Fold path.** The final path's fold scoring matches a direct refit within 1e-6 on KTK, and the leakage script asserts this.
+    - **Source overlap.** A read-only count workflow (`pool-aware-v7-joint-source-overlap.yml`) measures how many stored puzzles have a training source, so the isolation is known to engage.

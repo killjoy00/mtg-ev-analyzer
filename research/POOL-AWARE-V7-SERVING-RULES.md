@@ -80,6 +80,12 @@ Replace the top-two support ratio (`draft-run-difficulty.mjs:5-29`), which barel
 
 Bands become quantiles of the eligible inventory on expected score, so supply survives model changes. The run mix (currently 1 easy, 4–6 medium, 1–3 hard; `draft-run-policy.mjs:58-62`) will be chosen to hit a stated target run-score distribution by simulation, not set by hand.
 
+**Calibration target (owner, 2026-11-30).** Difficulty is about Pack One players, not trophy drafters: a puzzle only 5% of Pack One players solve is Hard whatever trophy drafters do. J's findability and expected score are the proxies, because new sets have no Pack One history. Before the bands ship, a backtest checks them against what Pack One players did on historical Dailies. The benchmark is the share of players matching the trophy: Easy above 75%, Medium 30 to 75%, Hard below 30%. The backtest also checks the 12% floor, whose purpose is that those puzzles are too hard to be worth serving. The floor stays on the strong-drafter scale.
+
+**Fold isolation (required, 2026-11-30).** Stored puzzles come from 17Lands drafts that J also trains on. v6 scores each puzzle with a model excluding its source draft (five-fold isolation by draft ID); v7 must do the same. Every stored puzzle whose source draft is a training draft is scored by the fit excluding that draft's fold (`build_replays.stable_fold`, five folds): the J parameters, the v6-derived components and the auxiliary counts. Puzzles with no training source use the full fit.
+- **Why it matters.** Without isolation, findability on a puzzle's own trophy is flattered. Measured on development tables (J2-s1, one fold held out): the net in-sample log-loss advantage is 0.023 on KTK (1,469 training drafts) and 0.004 on BLB (12,779). Findability moves by 1.6 and 0.6 points on average (95th percentile 4.7 and 2.0), and 1.2% and 0.5% of decisions cross the 12% floor.
+- **Where it is built.** The single read's shadow and the shipped serving fit both use it.
+
 ## 4. Display sharpening (pending)
 
 The 1.75 exponent applied to displayed support shares (`draft-run.mjs:29-30`, `86-99`) corrects v6's under-confidence. Re-fit it for J by the method of `docs/MODEL-EVALUATION.md` finding 1; expect a value near 1.
@@ -136,4 +142,4 @@ The floor is not a single constant. It reaches:
 - worker selection and corpus readiness (`worker/draft-run-selection.mjs`, `worker/corpus-readiness.mjs`);
 - verification scripts and tests (`scripts/verify-serving-quality.mjs`, `tests/serving-quality.test.mjs`).
 
-The v7 corpus needs a stored, versioned findability value per puzzle and a new pinned serving-policy version. Earlier sessions and schedules keep the policy they were created with, as `trophy-implied-score-20-v1` did.
+The v7 corpus needs a stored, versioned findability value per puzzle and a new pinned serving-policy version. Those values come from the fold-isolated fits (section 3): the shipped coefficients are six fits per format, the full fit plus one per training fold. Earlier sessions and schedules keep the policy they were created with, as `trophy-implied-score-20-v1` did.

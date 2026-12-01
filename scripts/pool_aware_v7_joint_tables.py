@@ -21,6 +21,7 @@ from array import array
 from collections import Counter, defaultdict
 import csv
 import gzip
+import hashlib
 import json
 import math
 import resource
@@ -51,7 +52,8 @@ from model_training import V6_MODEL, colour_policy
 from pool_aware_refit import Choice, timestamp
 
 PROTOCOL = 'v7-joint-v1'
-TABLES_SCHEMA = 'v7-joint-tables-v4'   # v4: per-draft time and training end (drift study)
+TABLES_SCHEMA = 'v7-joint-tables-v5'   # v4: per-draft time and training end (drift study);
+                                       # v5: row_isolation (shadow rows: source draft's training fold, -1 none)
 SOURCE = Path(__file__).resolve()
 FOLDS = 5
 FULL = FOLDS            # model index for the all-training-strong model
@@ -245,6 +247,20 @@ def components(model, card, pack, pick, pool):
 # table assembly
 # --------------------------------------------------------------------------
 
+def source_hash(sid, draft):
+    """The corpus's source_draft_hash (build_verified_trophy_corpus)."""
+    return hashlib.sha256(f'{sid}|{draft}'.encode()).hexdigest()[:32]
+
+
+def shadow_isolation(source_of, fold_of, aux_set, source):
+    """(training draft or None, fold or -1, v6 component model index, aux model index) for one stored puzzle."""
+    d = source_of.get(source)
+    if d is None:
+        return None, -1, FULL, FULL
+    k = br.stable_fold(d, FOLDS)
+    return d, k, (k if d in fold_of else FULL), (k if d in aux_set else FULL)
+
+
 class Builder:
     def __init__(self, rules):
         self.rules = rules
@@ -277,7 +293,7 @@ class Builder:
             self.cards.append(name)
         return self.index[name]
 
-    def add(self, draft, cohort, split, phase, pick, ex, model, model_index, v6_support, aux_index):
+    def add(self, draft, cohort, split, phase, pick, ex, model, model_index, v6_support, aux_index, isolation=-1):
         names = tuple(ex.candidates)
         if ex.historical_pick not in names or len(set(names)) != len(names):
             raise ValueError('misaligned pick row')
@@ -301,6 +317,7 @@ class Builder:
         r['chosen'].append(row.chosen)
         r['model'].append(model_index)
         r['aux_model'].append(aux_index)
+        r['isolation'].append(isolation)
         c = self.cand
         for i, n in enumerate(names):
             c['card'].append(self.card(n))
@@ -533,7 +550,7 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
         del te, to
 
     # Read-only production shadow (final phase only): stored Pack One puzzles
-    # scored by the all-training models, as a strong drafter. Never fitted.
+    # scored as a strong drafter, fold-isolated from their source draft. Never fitted.
     production_audit = None
     if production is not None:
         if phase != 'final':
@@ -546,6 +563,12 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
                                      '-c application_name=packone-v7-joint-shadow') as conn:
             puzzles, production_audit = prod.puzzles(conn, read_json(policy), sid)
         prod.write_private(private_output, puzzles)
+        # Fold isolation, as v6 serves: a puzzle whose source draft is a J
+        # training draft is scored by the v6 components, the auxiliary counts
+        # and (in the model's final fit) the J fit that exclude that draft's
+        # fold. Other puzzles have no training source and use the full models.
+        source_of = {source_hash(sid, d): d for d in served if split[d] == 'train'}
+        aux_set = set(aux_ids)
         for i, z in enumerate(puzzles):
             ex = br.PickExample(f'puzzle:{i}', pack_min, z['pick'] - (1 - pick_min), z['trophy'], z['names'],
                                 dict(Counter(z['pool'])))
@@ -553,9 +576,12 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
             if total <= 0:
                 production_audit['invalid_payload'] += 1
                 continue
-            builder.add(f'puzzle:{i}', 'strong', 'shadow', 'production', z['pick'], ex, models[FULL], FULL,
-                        [x / total for x in z['support']], FULL)
+            d, k, mi, ai = shadow_isolation(source_of, fold_of, aux_set, z.get('source_hash'))
+            builder.add(f'puzzle:{i}', 'strong', 'shadow', 'production', z['pick'], ex, models[mi], mi,
+                        [x / total for x in z['support']], ai, k)
             audit['production_puzzles'] += 1
+            audit['production_source_in_training' if d is not None else 'production_source_not_in_training'] += 1
+            audit['production_source_strong_training'] += d in fold_of
         del puzzles
     # One auxiliary model at a time (memory): fold k excludes fold k's drafts
     # from every count and expectation, exactly as build_fold_training does.
@@ -633,6 +659,17 @@ def self_test():
         cohort = {'a': ('residual', 'strong', time_utc('2026-01-01 00:00:00'))}
         audit = filter_games(src, {'a'}, cohort, time_utc('2026-01-05 00:00:00'), out)
         assert audit['kept'] == 1 and audit['outside_game_time'] == 1, audit
+    # fold isolation of shadow rows (source hash -> training draft -> fold)
+    drafts = ['a1', 'b2', 'c3']
+    src = {source_hash('ktk', d): d for d in drafts[:2]}
+    fo = {'a1': br.stable_fold('a1', FOLDS)}
+    d, k, mi, ai = shadow_isolation(src, fo, {'a1', 'b2'}, source_hash('ktk', 'a1'))
+    assert d == 'a1' and k == fo['a1'] and mi == k and ai == k
+    d, k, mi, ai = shadow_isolation(src, fo, {'a1', 'b2'}, source_hash('ktk', 'b2'))
+    assert d == 'b2' and k == br.stable_fold('b2', FOLDS) and mi == FULL and ai == k   # ordinary training drafter
+    assert shadow_isolation(src, fo, set(), source_hash('ktk', 'c3')) == (None, -1, FULL, FULL)
+    assert shadow_isolation(src, fo, set(), None) == (None, -1, FULL, FULL)
+    assert source_hash('ktk', 'x') == hashlib.sha256(b'ktk|x').hexdigest()[:32]
     print(f'Joint table contracts passed: v6 decomposition parity on {n} candidates, colour coding, game-time cutoff.')
 
 

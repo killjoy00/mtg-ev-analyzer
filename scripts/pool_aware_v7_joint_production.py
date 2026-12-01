@@ -6,8 +6,10 @@ with J (the "shadow"). It uses exactly the membership and query of the
 reviewed shadow audit (`pool_aware_v7_final_production_shadow.audit`): the
 current production membership, minus removed picks and excluded sources, in
 repeatable-read, read-only transactions. It never writes and never reads
-player answers. Puzzle IDs stay in process memory and in a private local file
-that workflows must not upload; artifacts carry only ordinal keys.
+player answers. Puzzle IDs and source-draft hashes stay in process memory and
+in a private local file that workflows must not upload; artifacts carry only
+ordinal keys. The source hash (sha256 of "set|draft id", 32 hex) lets the
+tables score each puzzle without its own source draft (fold isolation).
 """
 import json
 from pathlib import Path
@@ -20,7 +22,8 @@ QUERY = """SELECT p.puzzle_id,p.corpus_version,coalesce(p.payload->>'source_even
   (SELECT jsonb_agg(jsonb_build_array(c->>'id',c->>'name',c->'model_probability') ORDER BY ord)
     FROM jsonb_array_elements(p.payload->'candidates') WITH ORDINALITY AS t(c,ord)),
   (SELECT coalesce(jsonb_agg(c->>'name' ORDER BY ord),'[]'::jsonb)
-    FROM jsonb_array_elements(p.payload->'prior_picks') WITH ORDINALITY AS t(c,ord))
+    FROM jsonb_array_elements(p.payload->'prior_picks') WITH ORDINALITY AS t(c,ord)),
+  p.source_draft_hash
   FROM draft_run_verified_puzzles p
   LEFT JOIN draft_run_puzzle_ratings r ON r.puzzle_id=p.puzzle_id AND r.difficulty_version='support-ratio-v1'
   WHERE p.set_id=%s AND {where}
@@ -50,7 +53,7 @@ def puzzles(conn, policy, sid):
     with conn.cursor(name='joint_shadow_puzzles') as cur:
         cur.itersize = 500
         cur.execute(QUERY.format(where=where), (sid,))
-        for pid, version, mode, model, pick, interesting, target, rating, band, ratio, tr, pack, pool in cur:
+        for pid, version, mode, model, pick, interesting, target, rating, band, ratio, tr, pack, pool, source in cur:
             audit['stored_rows'] += 1
             if not pack or len({v[0] for v in pack}) != len(pack) or target not in [v[0] for v in pack]:
                 audit['invalid_payload'] += 1
@@ -68,7 +71,7 @@ def puzzles(conn, policy, sid):
             rows.append({'puzzle_id': pid, 'corpus_version': version, 'mode': mode, 'pick': int(pick),
                          'interesting': bool(interesting), 'names': list(names),
                          'trophy': names[ids.index(target)], 'support': [float(x) for x in support],
-                         'pool': list(pool),
+                         'pool': list(pool), 'source_hash': source,
                          'stored': {'rating': rating, 'band': band,
                                     'ratio': None if ratio is None else float(ratio),
                                     'target_ratio': None if tr is None else float(tr)}})
