@@ -17,7 +17,7 @@ env:
   OPENBLAS_NUM_THREADS: '1'
   OMP_NUM_THREADS: '1'
   CURRENT_CONFIG_BLOB: '9ec986264d3e2cd17fc5171e06a70f339779a39b'
-  EXPORT_RUN_IDS: ''
+  EXPORT_RUN_IDS: '46705214498 46727998979'
 jobs:
   gate:
     if: github.repository == 'killjoy00/mtg-ev-analyzer' && github.ref == 'refs/heads/research/v7-selected-recipe-metrics-review' && contains(github.event.head_commit.message, '[retrofit-preview]')
