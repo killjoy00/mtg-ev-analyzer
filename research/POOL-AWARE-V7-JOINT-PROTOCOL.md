@@ -523,3 +523,7 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
     - 100%: 44 min / 3 h 4 min.
   - **Recommendation unchanged:** go directly to v7 for new sets. The provisional readiness threshold is about 400 eligible drafts and 80 strong-player drafts, usable game data and a successful full-grid fit. That is the smallest tested size, not a proven minimum.
   - **Downstream.** Readiness and the new-set temperature remain serving part 2 items.
+- **2026-12-01, owner decision: accept MOM's read margin.**
+  - **Estimate.** About 290 to 310 min acceptance-critical against the 355-minute job limit. The report-only J2-s1 runs last and is time-bounded.
+  - **No restructuring** of MOM's read.
+  - **Check.** MOM's shadow-phase table build in the isolated-shadow run (almost the same work as the read's table build) is used to confirm the largest estimate. The margin is revisited before the read only if that build is far over about 200 minutes.
