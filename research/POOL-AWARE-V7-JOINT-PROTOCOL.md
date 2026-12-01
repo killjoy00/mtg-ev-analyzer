@@ -326,3 +326,18 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
   - **Selection for the combined round:** J2-s1-hl14-norm, the lowest Strict-plus-Legacy loss of the passing arms.
     - The pooled Legacy exponent is 1.05; Strict 1.10 and Cube 1.00 are unchanged.
     - The 14-day floor is the owner's decision.
+- **2026-11-30, combined confirmation round plan (predeclared before any result).** The last development round.
+  - **Arms**, all paired on the same v4 development holdout (identical held-out drafts and decision counts are checked before joining):
+    - J2-s1 and J2-s1-hl14-norm, from round 5b (run 46538870409);
+    - J2-s1-embedding-low-ridge (synergy only, extended ridge grid), from the learned-synergy agent's lower-ridge run 46522111206, joined when it completes;
+    - J2-s1-embedding-hl14-norm (synergy plus recency): new, `scripts/pool_aware_v7_joint_combined_round.py`, workflow `pool-aware-v7-joint-combined-round.yml`.
+  - **Method for the new arm.**
+    - **Fit function.** It is fitted by `fit_embedding`, the function the single read calls. The vendored embedding module is unchanged (sha256 1bad8a43...).
+    - **Weights.** A subclass applies `Design.age_weighted` to the rows the module selects, for both the inner fit and the full-training refit. Age is measured from the training end and normalised to mean 1 on each fit set, with guards against weight leakage outside the fit rows.
+    - **Selection.** Rank and ridge are re-selected on the extended grid (ranks 4, 8, 16; ridges 0.1, 0.3, 1, 10, 30, 100). The inner tuning loss stays unweighted, as in the synergy development procedure. The unweighted default-grid path is untouched, so the parity record stands.
+  - **Rule.**
+    1. **Eligibility.** An arm is eligible if it beats J2-s1 by more than 0.002 pooled tempered Strict and Legacy strong log loss separately, with Cube no worse than J2-s1.
+    2. **Choice.** The recipe is the eligible arm with the lowest Strict-plus-Legacy loss. Exception: a single-component arm (hl14-norm or synergy only) that is within 0.002 of the combined arm in both Strict and Legacy is preferred, because it is simpler.
+    3. **Temperatures.** The chosen arm's pooled development temperature exponents from this round become the frozen J exponents.
+    4. **Ridge.** If ridge 0.1 is the most-selected ridge, the grid is not extended without an owner decision.
+  - **Then:** freeze, after the downstream steps: Map B refit, cold-start rerun, metrics review, serving part 1, and the retrofit comparison. The single read waits for the owner.

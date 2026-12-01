@@ -90,6 +90,7 @@ class Config:
                                      # the same prior pull, no recency). Round 5 controls.
     embedding: bool = False          # learned low-rank pair interaction (pool_aware_v7_joint_embedding):
                                      # rank/ridge chosen on an inner draft split of training rows, then refit
+    embedding_ridges: tuple = ()     # embedding ridge grid; () = the vendored module's (1, 10, 30, 100)
 
 
 class Tables:
@@ -273,39 +274,50 @@ class Design:
         else:
             self.fit_rows = t.train.copy()
         self.n_fit = int(self.fit_rows.sum())
-        if cfg.half_life_days:
-            # Likelihood discounting by draft age (unnormalised: old evidence
-            # counts less, so priors weigh relatively more). Normaliser n_fit
-            # stays the row count, so the prior scale is unchanged.
-            if t.draft_time is None or not np.isfinite(t.training_end):
-                raise ValueError('age weighting needs tables v4 (draft_time, training_end_time)')
-            dt = t.draft_time[t.z['row_draft']]
-            if not np.isfinite(dt[self.fit_rows]).all():
-                raise ValueError('training row without a draft time')
-            age = np.where(self.fit_rows, (t.training_end - np.nan_to_num(dt)) / 86400., 0.)
-            if (age[self.fit_rows] < -1e-6).any():
-                raise ValueError('training draft after the training end')
-            base_rows = self.fit_rows
-            w = base_rows * .5 ** (np.maximum(age, 0.) / cfg.half_life_days)
-            mean_w = float(w[base_rows].mean())
-            if cfg.weight_mode == 'decay':
-                self.fit_rows = w
-            elif cfg.weight_mode == 'normalised':
-                self.fit_rows = w / mean_w
-            elif cfg.weight_mode == 'uniform':
-                self.fit_rows = base_rows * mean_w
-            else:
-                raise ValueError(f'unknown weight_mode {cfg.weight_mode!r}')
-            self.mean_age_weight = mean_w
-            self.base_fit_rows = base_rows
-        elif cfg.weight_mode != 'decay':
-            raise ValueError('weight_mode needs half_life_days')
+        self.fit_rows = self.age_weighted(self.fit_rows)
         self.mask = np.repeat(self.fit_rows, t.sizes).astype(float)
         self.prior_mean_struct = np.zeros(N_STRUCT)
         if cfg.shared_prior:
             if shared is None:
                 raise ValueError('shared_prior requires a shared structural estimate')
             self.prior_mean_struct = np.array([float(shared.get(k, 0.)) for k in STRUCT_NAMES]) * keep
+
+    def age_weighted(self, rows):
+        """Boolean fit rows -> likelihood weights (cfg.half_life_days, cfg.weight_mode).
+
+        Age is measured back from the training end (tables v4). 'decay' is
+        unnormalised (old evidence counts less, so priors weigh relatively
+        more); 'normalised' rescales the same weights to mean 1 on the fit
+        rows (recency only); 'uniform' gives every fit row the decay weights'
+        mean (prior pull only). The normaliser n_fit stays the row count.
+        """
+        t, cfg = self.t, self.cfg
+        if not cfg.half_life_days:
+            if cfg.weight_mode != 'decay':
+                raise ValueError('weight_mode needs half_life_days')
+            return rows
+        if rows.dtype != bool:
+            raise ValueError('age weighting takes boolean fit rows')
+        if not rows.any():                       # held-out scoring view: nothing is fitted
+            return rows.astype(float)
+        if t.draft_time is None or not np.isfinite(t.training_end):
+            raise ValueError('age weighting needs tables v4 (draft_time, training_end_time)')
+        dt = t.draft_time[t.z['row_draft']]
+        if not np.isfinite(dt[rows]).all():
+            raise ValueError('training row without a draft time')
+        age = np.where(rows, (t.training_end - np.nan_to_num(dt)) / 86400., 0.)
+        if (age[rows] < -1e-6).any():
+            raise ValueError('training draft after the training end')
+        w = rows * .5 ** (np.maximum(age, 0.) / cfg.half_life_days)
+        mean_w = float(w[rows].mean())
+        self.mean_age_weight, self.base_fit_rows = mean_w, rows
+        if cfg.weight_mode == 'decay':
+            return w
+        if cfg.weight_mode == 'normalised':
+            return w / mean_w
+        if cfg.weight_mode == 'uniform':
+            return rows * mean_w
+        raise ValueError(f'unknown weight_mode {cfg.weight_mode!r}')
 
     def utilities(self, w):
         return self.X @ w
@@ -581,6 +593,41 @@ def self_test():
 EMBED_MAXITER = 1500   # pool_aware_v7_joint_embedding CLI default used in development
 
 
+def _fit_training_weighted(emb, train, cfg):
+    """emb.fit_training with this module's age weights and an optional ridge grid.
+
+    The vendored module (unchanged, sha256 pinned in the parity record) resets
+    fit rows to booleans in `select_fit_rows`. For the duration of the call its
+    design class is replaced by a subclass that applies `Design.age_weighted`
+    to those rows, and its ridge grid by `cfg.embedding_ridges` when given.
+    Unweighted, default-grid recipes take the unpatched path.
+    """
+    ridges = tuple(float(x) for x in cfg.embedding_ridges)
+    if not cfg.half_life_days and not ridges:
+        return emb.fit_training(train, cfg, EMBED_MAXITER)
+    base_cls, base_ridges = emb.EmbeddedDesign, emb.RIDGES
+
+    class Weighted(base_cls):
+        def select_fit_rows(self, rows):
+            super().select_fit_rows(rows)            # boolean rows, row-count normaliser
+            rows = self.fit_rows
+            self.fit_rows = self.age_weighted(rows)
+            self.mask = np.repeat(self.fit_rows, self.t.sizes).astype(float)
+            if cfg.half_life_days:
+                if (self.fit_rows[~rows] != 0).any() or not (self.fit_rows[rows] > 0).all():
+                    raise ValueError('age weights leak outside the selected fit rows')
+                if cfg.weight_mode == 'normalised' and abs(self.fit_rows[rows].mean() - 1) > 1e-9:
+                    raise ValueError('normalised age weights must average 1 on the fit rows')
+
+    emb.EmbeddedDesign = Weighted
+    if ridges:
+        emb.RIDGES = ridges
+    try:
+        return emb.fit_training(train, cfg, EMBED_MAXITER)
+    finally:
+        emb.EmbeddedDesign, emb.RIDGES = base_cls, base_ridges
+
+
 def fit_embedding(t, cfg, shared=None):
     """Final fit of an embedding recipe with the development procedure, unchanged.
 
@@ -603,7 +650,7 @@ def fit_embedding(t, cfg, shared=None):
         x._structs = {'inferred': x.struct}
         return x, ci
     train, _ = view(t.train)
-    w_base, w, v, report = emb.fit_training(train, cfg, EMBED_MAXITER)
+    w_base, w, v, report = _fit_training_weighted(emb, train, cfg)
     del train
     if not report['converged'] or w is None:
         raise RuntimeError('final embedding fit did not converge')
@@ -618,7 +665,11 @@ def fit_embedding(t, cfg, shared=None):
              'rank': int(v.shape[1]), 'ridge': float(sel['ridge']),
              'inner_delta_vs_base': sel['inner_delta_vs_J2_s1'], 'inner_tune_strong': report['inner_tune_strong'],
              'trials_converged': all(x['fit']['converged'] for x in report['trials']),
-             'module_sha256': hashlib.sha256(Path(emb.__file__).read_bytes()).hexdigest()}
+             'module_sha256': hashlib.sha256(Path(emb.__file__).read_bytes()).hexdigest(),
+             'ridge_grid': report['ridge_grid'], 'rank_grid': report['rank_grid'],
+             'trials': [{'rank': x['rank'], 'ridge': x['ridge'], 'inner_strong_log_loss': x['inner_strong_log_loss'],
+                         'converged': x['fit']['converged']} for x in report['trials']],
+             'half_life_days': cfg.half_life_days, 'weight_mode': cfg.weight_mode}
     return w, d, u, info, extra
 
 
