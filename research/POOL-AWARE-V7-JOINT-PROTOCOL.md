@@ -400,3 +400,8 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
   - **Traditional puzzles:** none of the 158,382 has one, as expected, since J trains on Premier drafts.
   - **No stored puzzles:** HBG, PIO and SIR, the selectable-only formats.
   - **Reading.** Fold isolation engages for most of the shadow and of serving, and the source-hash match works on real data.
+- **2026-12-01, combined round runtime (run 46558848576).** 30 of 31 formats completed. MOM finished its full 18-trial inner grid (all converged; argmin rank 16, ridge 1, inner loss 1.0088885) but hit the 6-hour job limit during the full-training refit and was cancelled.
+  - **Fixed-selection path.** `_fit_training_fixed` runs the vendored procedure for one inner trial at an already selected rank and ridge, from the same seeded start, then the same full refit. Trials are independent, so this reproduces the grid run's result for that cell.
+    - **Verified on KTK:** the raw holdout log loss is identical to the grid run (0.8940632573111919), in 2.4 min instead of about 17.
+  - **MOM** is refitted at rank 16, ridge 1 and pooled with the other 30 formats.
+  - **The read.** The full grid inside the single read would hit the same limit. So the frozen configuration will carry each format's development inner selection (`embedding_selection`), and `final()` refits at it; it refuses to run without one. Rank and ridge thereby become frozen hyperparameters, like the temperatures.

@@ -58,7 +58,7 @@ def write_folder(folder, dev, arrays):
     (folder / 'development.json').write_text(json.dumps(dev, indent=2, sort_keys=True) + '\n')
 
 
-def fit(tables, previous, output):
+def fit(tables, previous, output, fixed=None):
     cfg = recipe()
     t = j.Tables(tables)
     if t.validation.any() or t.production.any() or t.traditional.any():
@@ -67,7 +67,7 @@ def fit(tables, previous, output):
     hold = (~t.train) & t.strong
     if not t.residual[hold].all():
         raise ValueError('holdout must be residual rows')
-    w, d, u, info, extra = j.fit_embedding(t, cfg)
+    w, d, u, info, extra = j.fit_embedding(t, cfg, fixed=fixed)
     ids, loss, n, hits = j.per_draft(t, u, hold)
     if not paired(arrays, REFERENCE, ids, n):
         raise ValueError('held-out drafts differ from round 5b')
@@ -77,7 +77,8 @@ def fit(tables, previous, output):
     keep = {k: v for k, v in extra.items() if k not in ('embedding_v', 'embedding_w_base')}
     dev['arms'][ARM] = {'config': {**j.asdict(cfg), 'embedding_ridges': list(RIDGES)}, 'fit': info,
                         'holdout_strong': ev, 'embedding': keep}
-    dev['combined_round'] = {'arm': ARM, 'joined_from': 'round 5b', 'tables': str(tables)}
+    dev['combined_round'] = {'arm': ARM, 'joined_from': 'round 5b', 'tables': str(tables),
+                             'fixed_selection': None if fixed is None else {'rank': fixed[0], 'ridge': fixed[1]}}
     write_folder(output, dev, arrays)
     print(json.dumps({'set': dev['set'], 'arm': ARM, 'rank': extra['rank'], 'ridge': extra['ridge'],
                       'raw_log_loss': ev['log_loss'],
@@ -139,11 +140,14 @@ def main():
     p.add_argument('--other', type=Path)
     p.add_argument('--arms', nargs='*', default=[])
     p.add_argument('--output', type=Path)
+    p.add_argument('--fixed-rank', type=int)
+    p.add_argument('--fixed-ridge', type=float)
     a = p.parse_args()
     if a.self_test:
         self_test()
     elif a.stage == 'fit':
-        fit(a.tables, a.previous, a.output)
+        fixed = (a.fixed_rank, a.fixed_ridge) if a.fixed_rank else None
+        fit(a.tables, a.previous, a.output, fixed)
     elif a.stage == 'join':
         join(a.previous, a.other, a.output, a.arms)
 

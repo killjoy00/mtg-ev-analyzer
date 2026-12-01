@@ -635,9 +635,57 @@ def _embedding_settings(emb, cfg):
         emb.EmbeddedDesign, emb.RIDGES = base_cls, base_ridges
 
 
-def _fit_training_weighted(emb, train, cfg):
+def _fit_training_weighted(emb, train, cfg, fixed=None):
     with _embedding_settings(emb, cfg):
-        return emb.fit_training(train, cfg, EMBED_MAXITER)
+        if fixed is None:
+            return emb.fit_training(train, cfg, EMBED_MAXITER)
+        return _fit_training_fixed(emb, train, cfg, *fixed)
+
+
+def _fit_training_fixed(emb, t, cfg, rank, ridge):
+    """emb.fit_training with the rank and ridge already selected (one inner trial).
+
+    Step for step the vendored procedure: the inner J base fit, the inner
+    trial at (rank, ridge) from the same seeded start (it supplies the refit's
+    starting vectors and its inner loss, which must equal the grid's value
+    for that trial), then the full-training refit. Trials are independent, so
+    this reproduces the grid run's result for the selected cell without
+    fitting the others."""
+    rank, ridge = int(rank), float(ridge)
+    d = emb.EmbeddedDesign(t, cfg)
+    t.struct = None
+    fit, tune = emb.inner_masks(t)
+    d.select_fit_rows(fit)
+    inner_scales = d.scales()
+    w_inner, base_inner = emb.optimize(d.objective, np.zeros(d.P), inner_scales[0], EMBED_MAXITER)
+    report = dict(converged=False, selection=None, trials=[], inner_base=base_inner, fixed_selection=True,
+                  inner_fit_rows=int(fit.sum()), inner_tune_strong=int(tune.sum()),
+                  rank_grid=[rank], ridge_grid=[ridge], validation_opened=False)
+    if not base_inner['converged']:
+        return None, None, None, report
+    baseline_loss = emb.raw_loss(t, d.score_weights(w_inner), tune)
+    report['inner_baseline_strong_log_loss'] = baseline_loss
+    w, v, info = d.fit_staged(w_inner, emb.initial_vectors(t.C, rank), ridge, EMBED_MAXITER, inner_scales)
+    if not info['converged']:
+        return None, None, None, report
+    loss = emb.raw_loss(t, d.score(w, v), tune)
+    trial = dict(rank=rank, ridge=ridge, inner_baseline_strong_log_loss=baseline_loss, inner_strong_log_loss=loss,
+                 inner_delta_vs_J2_s1=loss - baseline_loss, fit=info)
+    report['trials'].append(trial)
+    report['selection'] = trial
+    print(json.dumps(trial), flush=True)
+    v0 = v.copy()
+    d.select_fit_rows(t.train)
+    full_scales = d.scales()
+    w_base, base_full = emb.optimize(d.objective, w_inner, full_scales[0], EMBED_MAXITER)
+    report['full_base'] = base_full
+    if not base_full['converged']:
+        return None, None, None, report
+    w, v, final = d.fit_staged(w_base, v0, ridge, EMBED_MAXITER, full_scales)
+    report['final_fit'] = final
+    report['converged'] = final['converged']
+    print(json.dumps(dict(stage='full_training_refit', fit=final)), flush=True)
+    return w_base, w, v, report
 
 
 def _embedding_view(t, mask):
@@ -710,7 +758,7 @@ def fold_fit_utilities(t, cfg, k, rows, shared=None, warm=None, embedding=None):
     return u, info, {'w': w, 'v': v, 'w_base': w_base}
 
 
-def fit_embedding(t, cfg, shared=None):
+def fit_embedding(t, cfg, shared=None, fixed=None):
     """Final fit of an embedding recipe with the development procedure, unchanged.
 
     `pool_aware_v7_joint_embedding.fit_training` on the training rows only:
@@ -728,7 +776,7 @@ def fit_embedding(t, cfg, shared=None):
     def view(mask):
         return _embedding_view(t, mask)
     train, _ = view(t.train)
-    w_base, w, v, report = _fit_training_weighted(emb, train, cfg)
+    w_base, w, v, report = _fit_training_weighted(emb, train, cfg, fixed)
     del train
     if not report['converged'] or w is None:
         raise RuntimeError('final embedding fit did not converge')
@@ -751,7 +799,7 @@ def fit_embedding(t, cfg, shared=None):
     return w, d, u, info, extra
 
 
-def final(tables_path, cfg, exponents, output, shared=None):
+def final(tables_path, cfg, exponents, output, shared=None, embedding_selection=None):
     """Single validation read: fit the frozen recipe, score validation rows.
 
     The temperature exponent per arm is the frozen development value; nothing
@@ -766,7 +814,14 @@ def final(tables_path, cfg, exponents, output, shared=None):
         raise ValueError('final tables must hold out exactly the validation, Traditional and shadow rows')
     extra = {}
     if cfg.embedding:
-        w, d, u, info, extra = fit_embedding(t, cfg, shared)
+        # Rank and ridge are frozen per format from the development inner
+        # selection (combined round); the read refits at that selection
+        # (the full grid does not fit the 6-hour job limit for MOM).
+        set_id = json.loads(Path(str(tables_path)[:-4] + '.json').read_text())['set']
+        sel = (embedding_selection or {}).get(set_id)
+        if sel is None:
+            raise ValueError(f'no frozen embedding rank and ridge for {set_id}')
+        w, d, u, info, extra = fit_embedding(t, cfg, shared, fixed=(sel['rank'], sel['ridge']))
     else:
         d = Design(t, cfg, shared)
         w, info = d.fit()
@@ -859,7 +914,7 @@ def main():
         if frozen.get('status') != 'frozen':
             raise SystemExit('configuration is not frozen')
         final(a.tables, Config(**frozen['recipe']), frozen['temperature_exponents'], a.output,
-              frozen.get('shared_prior', {}).get('struct'))
+              frozen.get('shared_prior', {}).get('struct'), frozen.get('embedding_selection'))
         return
     configs = [Config(**c) for c in json.loads(a.configs.read_text())]
     shared = json.loads(a.shared_prior.read_text())['struct'] if a.shared_prior else None
