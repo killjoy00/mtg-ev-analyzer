@@ -2,6 +2,11 @@
 
 ## November 30 read-latency investigation (#1924)
 
+The rolling read p99 early stop now requires two successful reads over five
+seconds on the same runner in the current window. Every read is still recorded.
+Rolling p95 and the final stage and phase latency checks use the existing
+budgets, including the 2,000 ms read p95 and 5,000 ms read p99 limits.
+
 In [run 46533289604](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46533289604), all 25 synthetic players completed initial gameplay before sending Daily-status reads together at the start of the hold. One runner crossed the 2,000 ms rolling read p95 at 2,131 ms on 25 samples. The coordinated stop then ended the other four cohorts. The recorded run has no completed capacity stage and cleanup passed.
 
 The five runner artifacts and retained preview timings show slow Daily-status, leaderboard and Practice-set reads in the opening seconds of the hold. For the three slow Daily-status responses, the upstream call accounted for 1.885–2.401 seconds. Quota and measured new connection setup each accounted for at most 160 ms on those requests. The deleted Neon branch no longer exposes its Function logs for this run, so the evidence ends at the gateway's upstream timing.

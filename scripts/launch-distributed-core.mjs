@@ -9,6 +9,19 @@ export const quantiles=values=>{
   const sorted=[...values].sort((a,b)=>a-b),at=p=>sorted[Math.ceil(p*sorted.length)-1];
   return {samples:sorted.length,p50_ms:at(.5),p95_ms:at(.95),p99_ms:at(.99),max_ms:sorted.at(-1)};
 };
+export function rollingRouteLatencyBreach(requests,route,policy) {
+  const rows=requests.filter(request=>request.route===route&&request.ms>0).slice(-200);
+  if(rows.length<policy.minimum_rolling_route_samples)return null;
+  const limit=policy.route_budgets_ms[route],q=quantiles(rows.map(request=>request.ms));
+  // A sparse read window makes p99 the maximum. Require a second successful
+  // read above the limit before stopping the run on p99 alone.
+  const readExceededTwice=route==='read'&&rows.filter(request=>
+    request.status>=200&&request.status<300&&request.ms>limit.p99).length>=2;
+  if(q.p95_ms>limit.p95||(q.p99_ms>limit.p99&&(route!=='read'||readExceededTwice))) {
+    return {route,...q,limit_p95_ms:limit.p95,limit_p99_ms:limit.p99};
+  }
+  return null;
+}
 export function validatePolicy(p) {
   assert.equal(p.version,3);assert.equal(p.generators,5);
   assert.ok([25,50].includes(p.proposed_target),'capacity_target');
