@@ -180,7 +180,8 @@
  .daily-home-heading>p{margin-bottom:14px}
  .daily-home-game,.daily-home-game.is-complete,.daily-home-game:has(>.sponsor-format:not([hidden])),.daily-home-game.is-complete:has(>.sponsor-format:not([hidden])){grid-template-columns:26px minmax(0,1fr) 96px;gap:6px 10px;padding:12px 10px}
  .daily-home-game .button,.daily-home-game.is-complete .button{min-height:44px;min-width:0;width:100%;padding-inline:8px}
- .daily-home-action .daily-home-free{white-space:normal;justify-self:start;grid-column:2/-1}
+ .daily-home-action .daily-home-free{white-space:normal;justify-self:start;grid-column:2/-1;grid-row:2}
+ .daily-home-game.is-start-here:has(>.sponsor-format:not([hidden])) .sponsor-format{grid-row:3}
  .daily-home-score{font-size:22px}
  .daily-home-progress{font-size:12px}
 }

@@ -213,6 +213,8 @@ test('Daily descriptions are concise and the Latest Set name is scoped to the pi
  assert.match(dailyHomeMarkup(profile,day),/Fixture &amp; &lt;Set&gt;/);
  assert.doesNotMatch(dailyHomeMarkup({...profile,day:'2026-09-17'},day),/Fixture/);
  assert.doesNotMatch(dailyHomeMarkup(profile,day,'unavailable'),/Fixture/);
+ assert.doesNotMatch(dailyHomeMarkup({...profile,latest_daily_set_name:'Latest Set'},day),/<h2>Latest Set<\/h2><p>/);
+ assert.match(dailyHomeMarkup({...profile,daily_history:[row('latest')]},day),/Fixture &amp; &lt;Set&gt; · Complete/);
 });
 test('verified completion count and zero score are visible, unknown progress is not',()=>{
  const p={day,player:{claimed:true},daily_history:[{...row('mixed'),score:0}]};

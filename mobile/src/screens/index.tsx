@@ -235,7 +235,9 @@ function HomeScreen() {
             </View> : null}
           </View>
           {dailies.map((environment, index) => {
-            const description = environment === 'latest' && phase === 'ready' && typeof currentStatus?.latest_daily_set_name === 'string' ? currentStatus.latest_daily_set_name.trim() : HOME_DESCRIPTIONS[environment];
+            const verifiedName = typeof currentStatus?.latest_daily_set_name === 'string' ? currentStatus.latest_daily_set_name.trim() : '';
+            const latestName = verifiedName.toLowerCase() === 'latest set' ? '' : verifiedName;
+            const description = environment === 'latest' ? latestName : HOME_DESCRIPTIONS[environment];
             const formatSponsor = sponsorState?.creatives['format_home:'+environment];
             const isComplete = completed(currentStatus, environment);
             const result = currentStatus?.daily_history.find((row) => row.date === currentStatus.day && row.mode === 'draft_run' && row.set_id === environment);
@@ -257,7 +259,7 @@ function HomeScreen() {
                   <View style={styles.dailyCardCopy}>
                     {startHere ? <Text style={styles.cardKicker}>START HERE</Text> : null}
                     <Text style={styles.dailyTitle}>{HOME_TITLES[environment]}</Text>
-                    {isComplete ? <Text style={styles.cardBody}>Complete · <Text style={styles.dailyScore}>{result?.score}</Text>/100</Text> : description ? <Text style={styles.cardBody}>{description}</Text> : null}
+                    {isComplete ? <Text style={styles.cardBody}>{environment === 'latest' && latestName ? `${latestName} · ` : ''}Complete · <Text style={styles.dailyScore}>{result?.score}</Text>/100</Text> : description ? <Text style={styles.cardBody}>{description}</Text> : null}
                     {startHere ? <Text style={styles.statusText}>Free · No account required</Text> : null}
                   </View>
                   <Pressable
