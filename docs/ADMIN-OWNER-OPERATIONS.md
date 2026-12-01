@@ -44,6 +44,13 @@ and the [placement contract](SPONSORSHIP-PLACEMENTS.md).
    nonexistent new times at clock changes rather than silently shifting them.
    Enter the price in dollars, such as 49.00; integer cents are stored internally.
    The price records an amount and does not charge the sponsor.
+   For a qualifying sponsor-provided giveaway, choose the existing package
+   and manually enter the agreed discounted cash price from the
+   [giveaway sponsorship policy](../MONETIZATION.md#december-1-2026-giveaway-sponsorship-discounts).
+   Confirm prize retail value, sponsor-paid fulfillment and the promotion
+   details separately. Do not add prize value to the recorded cash price,
+   create a separate giveaway package or reserve extra placements. The
+   same booking, creative approval, ad-free and release safeguards apply.
 3. Review the seven exclusive slots: a general Daily-home banner, a home
    attribution and a result placement for each of the three Daily formats.
    Select **Preview** to check the creative. **Create draft** saves without

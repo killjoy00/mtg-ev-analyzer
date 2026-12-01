@@ -9,6 +9,7 @@ Tracking: #1896. Implementation: #1900. Approved design: #1899. Dormant infrastr
 - Management is owner-only and disabled unless the backend has PACK1_SPONSORSHIP_ADMIN_ENABLED=1. Campaigns begin as drafts, with explicit scheduling; booking conflict constraints arbitrate overlaps atomically.
 - Delivery independently requires PACK1_SPONSORSHIP_DELIVERY_ENABLED=1 on the backend and the reviewed web or native release flag. The checked-in web flag is false. Native delivery is false without EXPO_PUBLIC_PACKONE_SPONSORSHIPS_ENABLED=1 and remains false for screenshot fixtures. Start with isolated test flags only.
 - Paid sponsorships use the existing daily inventory and do not replace the separate affiliate/programmatic configuration. No automated billing, self-service advertiser portal, giveaway administration or sponsor contacts.
+- **December 1 commercial decision:** a sponsor-provided giveaway qualifies for a discount on an existing sponsorship under the [monetization policy](../MONETIZATION.md#december-1-2026-giveaway-sponsorship-discounts). Record the discounted cash price with the existing Admin field. No giveaway-specific package, inventory, automatic pricing, entry system, new release gate or public activation is authorized by this decision.
 
 ## Data and privacy review
 
