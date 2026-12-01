@@ -395,3 +395,8 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
   - **Sensitivity:**
     - **100+ answers (578 puzzles):** existing 45.2% accuracy; ceiling 93.7%.
     - **150+ answers (215 puzzles):** 47.4%; ceiling 93.7%.
+- **2026-11-30, puzzle source overlap (run 46567146091, read-only counts, all 31 formats).** Of 936,486 stored Premier puzzles in the serving membership, 798,447 (85.3%) have a source draft among J's training drafts.
+  - **Per format:** from 61% (TDM) to 97% (SNC).
+  - **Traditional puzzles:** none of the 158,382 has one, as expected, since J trains on Premier drafts.
+  - **No stored puzzles:** HBG, PIO and SIR, the selectable-only formats.
+  - **Reading.** Fold isolation engages for most of the shadow and of serving, and the source-hash match works on real data.
