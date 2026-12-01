@@ -1,0 +1,6 @@
+{
+  "operation": "compare-production-runtime",
+  "pr_number": 1898,
+  "source_parent": "c78d4505518590364380f00a94a596d75c6de5c6",
+  "reason": "Owner approved feature-scoped regression against exact deployed production source rather than the absolute distributed capacity ceiling. Run fixed paired gameplay, status and event workloads on one verified disposable 2-CU production clone, with predeclared relative route limits, unchanged correctness and cleanup checks. Track capacity separately in #1924. No production mutations or releases."
+}
