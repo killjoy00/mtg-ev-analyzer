@@ -92,20 +92,39 @@ serialization trigger or reporting indexes during a delivery rollback.
 | Web `sponsorship-config.js` | `enabled: false` |
 | Native `EXPO_PUBLIC_PACKONE_SPONSORSHIPS_ENABLED` | Off unless explicitly set to `1` in a reviewed build; screenshot fixtures remain off |
 
-The guarded secure-auth workflow explicitly sets the two server flags to the
-dormant configuration and asserts them in development and production smoke.
-Keep that behavior until a separately approved activation change updates
-the reviewed workflow, client configuration and acceptance tests together.
-A campaign edit or release-request reason must never activate advertising
-implicitly. Do not manually override flags, bypass environment approval
-or treat another billing or gateway release as sponsorship authorization.
+The guarded secure-auth workflow reads the persistent reviewed mode in
+`.github/sponsorship-delivery.json`. The default is `{"mode":"off"}`.
+The mode is independent of unrelated release requests, and a mode change
+triggers the existing protected release. The ordinary mode is **off**;
+management is still available and every server issuance/event write is blocked.
+Only a separately approved PR may switch public delivery to `all-platforms`.
+The live record must contain nonempty `owner_approval`, `web_release`,
+`ios_release` and `android_release` evidence, and both reviewed client switches
+must be true. These are recorded operator attestations, not automated proof
+of store availability. The release validates them before deployment and checks
+the exact requested server mode in development and production.
+
+**Simultaneous web/iOS/Android launch:** after the applicable privacy, store
+and device checks, prepare and publish the reviewed web client
+(`sponsorship-config.js`, `enabled:true`) and approved native builds
+(`productionSponsorshipsReviewed = true` in `mobile/src/config.ts`) while
+the server mode remains off. Preview/development builds may explicitly opt in
+against isolated fixtures with the existing Expo flag; screenshot fixtures
+stay disabled. Verify the actual public versions and record their identifiers.
+Then, only with explicit owner authorization, merge the mode-change PR with
+the all-platforms activation evidence and execute the protected release.
+Do not assume that a source switch or successful build means a public store
+version is available. The server switch is common across all three platforms;
+older native installations without the reviewed capability cannot show sponsors.
+Do not manually override flags, bypass environment approval or treat another
+billing or gateway release as sponsorship authorization.
 
 Verify the reviewed revision, ledger/schema, Owner authorization and flags
 through protected release tests. The empty-inventory check is specific to
 initial installation; never delete legitimate records to satisfy it.
 The quick health route `https://api.packone.pro/draft/health?quick=1`
 reports `sponsorship_admin_enabled` and `sponsorship_delivery_enabled`.
-With delivery off, `GET /draft/v1/sponsorships?surface=home` must return
+With delivery off (including staged client-ready builds), `GET /draft/v1/sponsorships?surface=home` must return
 `{"enabled":false,"creatives":{}}` without a player lookup or event write.
 The management route must require authentication and Owner authorization.
 Verify published assets and use isolated fixtures for signed-in mutations;
@@ -119,12 +138,13 @@ The browser fixture exercises client expiry and fresh navigation after a
 simulated stop. The real PostgreSQL fixture verifies that disabling the
 server gate blocks new issuance and event writes against a scheduled
 campaign, and separately verifies a campaign pause. These checks require no
-shared staging site or production campaign. Rehearse the actual protected
-release control before public delivery.
+shared staging site or production campaign. The mode parser and smoke expectations are exercised in isolated unit tests;
+verify the protected off-mode deployment and the rehearsed control before public delivery.
 
-**Emergency stop after a future activation:** immediately disable the global
-server delivery gate through the approved shutdown path and pause affected
-campaigns. Verify disabled issuance/event responses and no new sponsorship
+**Emergency stop after a future activation:** immediately pause all affected
+campaigns in Owner Admin to stop new issuance and writes without waiting for a
+release. Then merge the reviewed mode change back to `{"mode":"off"}` and
+run the protected release to disable the global server gate across all platforms. Verify disabled issuance/event responses and no new sponsorship
 event recording. Already issued creative expires within five minutes or at
 campaign end, whichever is sooner. Restore client flags to off through
 supported release paths. Keep campaign history, migration ledger, and

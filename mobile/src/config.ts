@@ -11,6 +11,9 @@ function cleanOrigin(value: string) {
 }
 
 const resolvedEnvironment = environment();
+// A separately reviewed production build may prepare sponsorship clients
+// before the common server gate is enabled. Keep this off until that review.
+const productionSponsorshipsReviewed = false;
 const screenshotFixtures = process.env.EXPO_PUBLIC_PACKONE_SCREENSHOT_FIXTURES === '1';
 if (screenshotFixtures && resolvedEnvironment !== 'preview') {
   throw new Error('Store screenshot fixtures are allowed only in the preview mobile environment.');
@@ -54,7 +57,9 @@ export const config = Object.freeze({
   screenshots: Object.freeze({
     fixtures: screenshotFixtures,
   }),
-  sponsorshipsEnabled: process.env.EXPO_PUBLIC_PACKONE_SPONSORSHIPS_ENABLED === '1' && !screenshotFixtures,
+  sponsorshipsEnabled: !screenshotFixtures && (resolvedEnvironment === 'production'
+    ? productionSponsorshipsReviewed
+    : process.env.EXPO_PUBLIC_PACKONE_SPONSORSHIPS_ENABLED === '1'),
   adMob: Object.freeze({
     iosEnabled: nativeAdMob?.iosEnabled === true && !screenshotFixtures,
     androidEnabled: nativeAdMob?.androidEnabled === true && !screenshotFixtures,
