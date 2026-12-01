@@ -149,6 +149,7 @@ export async function renderSponsorships(root,request,{isCurrent=()=>true}={}){
   function edit(row,kind='mixed'){
     if(busy||!alive())return;
     selected=row;
+    const termsLocked=row?.terms_locked===true;
     const start=new Date();start.setUTCDate(start.getUTCDate()+1);start.setUTCHours(8,0,0,0);
     const end=new Date(start);end.setUTCDate(end.getUTCDate()+(kind==='launch'?14:30));
     const current=row?campaignFields(row):{...packageDefaults(kind),sponsor:'',message:'',cta:'Visit sponsor',destination:'',logo_path:'',state:'draft',starts_at:start.toISOString(),ends_at:end.toISOString()};
@@ -201,7 +202,11 @@ export async function renderSponsorships(root,request,{isCurrent=()=>true}={}){
       const label=node('label'),box=node('input',null,{type:'checkbox',name:'inventory',value:slot});
       box.checked=current.inventory.includes(slot);label.append(box,node('span',labels[slot]));placements.append(label);return box;
     });form.append(placements);
-    const state=node('select',null,{name:'state'});for(const s of (row?STATES:['draft']))state.append(node('option',capitalize(s),{value:s}));
+    const state=node('select',null,{name:'state'});
+    const states=row?STATES:['draft'];
+    for(const s of states){
+      if(!termsLocked||s!=='draft')state.append(node('option',capitalize(s),{value:s}));
+    }
     state.value=current.state;const stateLabel=node('label','Campaign state');stateLabel.append(state);form.append(stateLabel);
     const collectCreative=()=>({sponsor:sponsor.value,message:message.value,cta:cta.value,destination:destination.value,logo_path:logo.value,
       inventory:boxes.filter(b=>b.checked).map(b=>b.value)});
@@ -227,6 +232,9 @@ export async function renderSponsorships(root,request,{isCurrent=()=>true}={}){
     if(row?.state==='archived'){
       for(const control of form.querySelectorAll('input,select,button[type=submit]')){control.disabled=true;control.dataset.locked='true';}
       tell('Archived campaigns are read-only. Create a new draft to renew.');
+    }else if(termsLocked){
+      for(const control of [sponsor,starts,ends,...boxes]){control.disabled=true;control.dataset.locked='true';}
+      tell('The booking has started. Copy it as a new draft to change the sponsor, dates, or placements.');
     }
     form.addEventListener('submit',async event=>{
       event.preventDefault();if(busy||!alive())return;

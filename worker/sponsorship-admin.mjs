@@ -19,17 +19,25 @@ const CREATE_SQL=`WITH saved AS (
  INSERT INTO public.pack1_sponsorship_campaign_events(campaign_id,revision,action,owner_id)
  SELECT id,revision,'create',$2::uuid FROM saved
 ) SELECT to_jsonb(saved) AS campaign FROM saved`;
+// Keep the report identity and period stable once a reservation reaches its start.
+const termsEditable="(c.state='draft' OR c.starts_at>clock_timestamp())";
+const termsUnchanged="(v.state<>'draft' AND (c.sponsor,c.starts_at,c.ends_at)=(v.sponsor,v.starts_at,v.ends_at) AND c.inventory @> v.inventory AND c.inventory <@ v.inventory)";
+const updateTarget="c.id=v.id AND c.revision=$3::integer AND c.state<>'archived' AND "+ownerCheck;
 const UPDATE_SQL=`WITH saved AS (
  UPDATE public.pack1_sponsorship_campaigns c
  SET ${fields.split(',').filter(x=>x!=='id').map(x=>x+'=v.'+x).join(',')},
      revision=c.revision+1,updated_at=now()
  FROM ${record}
- WHERE c.id=v.id AND c.revision=$3::integer AND c.state<>'archived' AND ${ownerCheck}
+ WHERE ${updateTarget} AND (${termsEditable} OR ${termsUnchanged})
  RETURNING c.*
 ), audit AS (
  INSERT INTO public.pack1_sponsorship_campaign_events(campaign_id,revision,action,owner_id)
  SELECT id,revision,'update',$2::uuid FROM saved
-) SELECT to_jsonb(saved) AS campaign FROM saved`;
+) SELECT to_jsonb(saved) AS campaign FROM saved
+ UNION ALL
+ SELECT NULL::jsonb AS campaign FROM public.pack1_sponsorship_campaigns c CROSS JOIN ${record}
+ WHERE NOT EXISTS(SELECT 1 FROM saved) AND ${updateTarget}
+   AND NOT ${termsEditable} AND NOT ${termsUnchanged}`;
 const LIST_SQL=`SELECT to_jsonb(c) AS campaign FROM public.pack1_sponsorship_campaigns c
  WHERE EXISTS(SELECT 1 FROM public.pack1_admins WHERE auth_user_id=$1::uuid AND role='owner')
  ORDER BY updated_at DESC,id LIMIT $2::int OFFSET $3::int`;
@@ -47,6 +55,7 @@ function serialize(row,now){
   const campaign=normalizeCampaign(input);
   if(!Number.isSafeInteger(Number(raw.revision))||Number(raw.revision)<1)fail('Campaign revision unavailable.',500,'campaign_data_unavailable');
   return {...campaign,revision:Number(raw.revision),status:campaignStatus(campaign,now),
+    terms_locked:campaign.state!=='draft' && Date.parse(campaign.starts_at)<=now,
     created_at:raw.created_at,updated_at:raw.updated_at,
     previews:campaign.inventory.map(slot=>previewCreative(campaign,slot))};
 }
@@ -60,6 +69,7 @@ async function write(query,sql,params,now){
     throw error;
   }
   if(!result.rows.length)fail('Campaign could not be saved. Refresh and try again.',409,'sponsorship_revision_conflict');
+  if(result.rows[0].campaign===null)fail('The booking has started. Copy it as a new draft to change the sponsor, dates, or placements.',409,'sponsorship_terms_locked');
   return {campaign:serialize(result.rows[0],now)};
 }
 export async function handleSponsorshipAdmin(request,query,readJson,ownerId,role,{clock=Date.now,newId=randomUUID}={}){

@@ -54,7 +54,10 @@ and the [placement contract](SPONSORSHIP-PLACEMENTS.md).
    display Upcoming before start, Active during the window and Expired
    after end. The backend atomically rejects same-slot overlaps. Refresh
    and review current values after a revision conflict. Scheduling alone
-   cannot enable global public delivery.
+   cannot enable global public delivery. Once the booking reaches its start,
+   the sponsor, dates and placements are fixed for reporting. Update approved
+   creative on the same campaign, or copy it as a new draft to book different
+   terms or a renewal.
 5. Set **Paused** and save to stop new issuance for that campaign. Paused
    campaigns do not reserve inventory. Previously issued creative expires
    within five minutes or at campaign end, whichever comes first; stale

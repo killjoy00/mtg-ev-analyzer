@@ -325,7 +325,7 @@ try{
     const context=await browser.newContext({viewport:{width:390,height:844}}),page=await context.newPage();
     await installRoutes(page,{signed:false,config:'enabled'});
     const events=[],slots=['home_banner','format_home:mixed','format_home:powered-cube','format_home:latest'];
-    let activeSlots=slots, completed=[];
+    let activeSlots=slots, completed=[], serverDelivery=true, creativeLifetime=240000;
     const day=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
     await page.route(url=>url.pathname.endsWith('/v1/daily-status'),route=>route.fulfill({contentType:'application/json',body:JSON.stringify({...dailyFixture(false),day,latest_daily_set_name:'Fixture with a Long Latest Set Name',daily_history:completed.map(set_id=>({date:day,mode:'draft_run',set_id,score:87}))})}));
     const labels=['Paid sponsorship by Fixture Cards','Draft Run sponsored by Fixture Cards','Powered Cube sponsored by Fixture Cards','Latest Set sponsored by Fixture Cards'];
@@ -334,8 +334,10 @@ try{
       sponsor:'Fixture Cards',disclosure:labels[i],message:'Synthetic approved creative',cta:'Visit sponsor',destination:'https://example.com/',logo_path:'/assets/sponsors/fixture.webp'}]));
     await page.route('**/sponsorship-config.js',route=>route.fulfill({contentType:'text/javascript',body:'window.PACKONE_SPONSORSHIPS={enabled:true};'}));
     await page.route(url=>url.pathname.endsWith('/v1/sponsorships')||url.pathname.endsWith('/v1/sponsorships/event'),route=>{
-      if(route.request().method()==='POST'){events.push(route.request().postDataJSON());return route.fulfill({contentType:'application/json',body:'{"enabled":true,"recorded":true}'});}
-      return route.fulfill({contentType:'application/json',body:JSON.stringify({enabled:true,creatives:Object.fromEntries(activeSlots.map(slot=>[slot,{...creatives[slot],expires_at:new Date(Date.now()+240000).toISOString()}]))})});
+      if(!serverDelivery)return route.fulfill({json:{enabled:false,creatives:{}}});
+      if(route.request().method()==='POST'){events.push(route.request().postDataJSON());return route.fulfill({json:{enabled:true,recorded:true}});}
+      const expires_at=new Date(Date.now()+creativeLifetime).toISOString();
+      return route.fulfill({json:{enabled:true,creatives:Object.fromEntries(activeSlots.map(slot=>[slot,{...creatives[slot],expires_at}]))}});
     });
     await page.route('**/assets/sponsors/fixture.webp',route=>route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aB9sAAAAASUVORK5CYII=','base64')}));
     for(const scenario of [
@@ -384,6 +386,20 @@ try{
     await banner.locator('.direct-sponsor-cta').click();await waitFor({get clicks(){return events.filter(e=>e.kind==='click').length;}},'clicks');
     await page.evaluate(()=>dispatchEvent(new Event('packone-account-changed')));
     await page.locator('[data-ad-slot="home"]').waitFor({state:'hidden'});
+    assert.equal(await page.locator('.direct-sponsor:visible').count(),0);
+
+    // Keep the web client enabled while stopping issuance on the fixture backend.
+    // Use a shorter issued lifetime to exercise the exact same expiry timer.
+    creativeLifetime=4000;
+    await page.reload();
+    await banner.waitFor();
+    serverDelivery=false;
+    await banner.waitFor({state:'hidden'});
+    assert.equal(await page.locator('.direct-sponsor:visible').count(),0);
+    const offResponse=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/v1/sponsorships'));
+    await page.reload();
+    assert.deepEqual(await (await offResponse).json(),{enabled:false,creatives:{}});
+    await page.locator('ins.adsbygoogle').waitFor({state:'attached'});
     assert.equal(await page.locator('.direct-sponsor:visible').count(),0);
     await context.close();
   }

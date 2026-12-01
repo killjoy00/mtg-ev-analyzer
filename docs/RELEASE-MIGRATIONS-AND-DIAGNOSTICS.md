@@ -115,7 +115,12 @@ do not create production test bookings.
 rights/creative, privacy/consent, store disclosures and physical-device/
 accessibility acceptance. Prepare and authorize an emergency-off path
 consistent with the protected release mechanism; test it in isolation.
-Dormant installation is not activated native or store/legal approval.
+The browser fixture exercises client expiry and fresh navigation after a
+simulated stop. The real PostgreSQL fixture verifies that disabling the
+server gate blocks new issuance and event writes against a scheduled
+campaign, and separately verifies a campaign pause. These checks require no
+shared staging site or production campaign. Rehearse the actual protected
+release control before public delivery.
 
 **Emergency stop after a future activation:** immediately disable the global
 server delivery gate through the approved shutdown path and pause affected
