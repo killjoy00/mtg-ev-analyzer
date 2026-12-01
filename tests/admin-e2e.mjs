@@ -7,8 +7,59 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {ADMIN_API_VERSION} from '../admin-api-contract.mjs';
 import {DRAFT_RUN_CORPUS_VERSION} from '../draft-run.mjs';
+// Exercise the real Admin sponsorship editor with a local fixture and no live requests.
+async function checkSponsorshipEditor(browser){
+  const context=await browser.newContext({timezoneId:'America/Chicago',viewport:{width:390,height:844}});
+  try{
+    const page=await context.newPage(),errors=[];
+    page.on('pageerror',error=>errors.push(error.message));
+    await page.goto('http://127.0.0.1:4173/sponsorship-config.js');
+    await page.setContent('<main id="fixture"></main>');
+    await page.evaluate(async()=>{
+      const {renderSponsorships}=await import('/admin/sponsorships.mjs');
+      const id='00000000-0000-4000-8000-000000000001';
+      const fixture={id,revision:1,status:'draft',state:'draft',sponsor:'Fixture Cards',message:'Fixture',cta:'Visit sponsor',destination:'https://example.com/',logo_path:'/assets/sponsors/fixture.webp',starts_at:'2026-12-01T08:00:00.000Z',ends_at:'2027-01-01T08:00:00.000Z',inventory:['home_banner','format_home:mixed','daily_result:mixed','format_home:powered-cube','daily_result:powered-cube','format_home:latest','daily_result:latest'],price_cents:4900};
+      window.__sponsorWrites=[];
+      let campaign=fixture;
+      await renderSponsorships(document.getElementById('fixture'),async(path,body,method)=>{
+        if(method==='POST'){
+          window.__sponsorWrites.push(body);
+          campaign={...campaign,...body.campaign,revision:campaign.revision+1};
+          return {campaign};
+        }
+        return {campaigns:[campaign],next_offset:null};
+      });
+    });
+    await page.getByText('Draft · $49.00',{exact:true}).waitFor();
+    assert.match(await page.locator('.sponsor-admin-list').innerText(),/Dec 1, 2026, 2:00 AM CST/);
+    await page.getByRole('button',{name:'View / edit'}).click();
+    const start=page.getByLabel('Start date and time'),end=page.getByLabel('End date and time'),price=page.getByLabel('Campaign price ($ USD)',{exact:true});
+    assert.equal(await start.getAttribute('type'),'datetime-local');
+    assert.equal(await start.inputValue(),'2026-12-01T02:00');
+    assert.equal(await end.inputValue(),'2027-01-01T02:00');
+    assert.match(await page.locator('#sponsor-schedule-hint').innerText(),/Central Time/);
+    assert.equal(await price.inputValue(),'49.00');
+    await price.fill('49.99');
+    await start.fill('2026-12-01T09:30');
+    await page.getByRole('button',{name:'Save campaign'}).click();
+    await page.getByText('Campaign saved.',{exact:true}).waitFor();
+    const writes=await page.evaluate(()=>window.__sponsorWrites);
+    assert.equal(writes.length,1);
+    assert.equal(writes[0].campaign.price_cents,4999);
+    assert.equal(writes[0].campaign.starts_at,'2026-12-01T15:30:00.000Z');
+    assert.equal(writes[0].campaign.ends_at,'2027-01-01T08:00:00.000Z');
+    assert.equal(writes[0].expected_revision,1);
+    await page.getByRole('button',{name:'Copy as new draft'}).click();
+    assert.equal(await price.inputValue(),'149.00');
+    await page.getByRole('combobox',{name:'Campaign package'}).selectOption('all');
+    await page.getByRole('button',{name:'New draft',exact:true}).click();
+    assert.equal(await price.inputValue(),'99.00');
+    assert.deepEqual(errors,[]);
+  }finally{await context.close();}
+}
 const browser=await chromium.launch(process.env.CI?{headless:true,channel:'chrome'}:{headless:true});
 try {
+  await checkSponsorshipEditor(browser);
   const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto('http://127.0.0.1:4173/admin/');
