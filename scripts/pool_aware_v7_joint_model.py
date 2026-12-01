@@ -799,7 +799,7 @@ def fit_embedding(t, cfg, shared=None, fixed=None):
     return w, d, u, info, extra
 
 
-def final(tables_path, cfg, exponents, output, shared=None, embedding_selection=None):
+def final(tables_path, cfg, exponents, output, shared=None, embedding_selection=None, report_only=None):
     """Single validation read: fit the frozen recipe, score validation rows.
 
     The temperature exponent per arm is the frozen development value; nothing
@@ -878,6 +878,18 @@ def final(tables_path, cfg, exponents, output, shared=None, embedding_selection=
         out.update({'set': m['set'], 'evidence_class': m['provenance']['evidence_class'], 'tables_sha256': m['tables_sha256']})
     output.mkdir(parents=True, exist_ok=True)
     drafts = {'J': per_draft(t, u, strong), 'v6': per_draft(t, u6, strong)}
+    if report_only:
+        # Owner decision 2026-11-30: plain J2-s1 on the same validation rows,
+        # report-only; it enters no acceptance condition.
+        cfg0 = Config(**report_only['recipe'])
+        d0 = Design(t, cfg0, shared)
+        w0, info0 = d0.fit()
+        a0 = report_only['temperature_exponents'][scope]
+        u0 = d0.score_weights(w0)
+        out['report_only'] = {'name': cfg0.name, 'enters_acceptance': False, 'fit': info0, 'temperature_exponent': a0,
+                              'validation_strong': evaluate(t, u0, strong, a0)}
+        drafts['report_only_' + cfg0.name] = per_draft(t, u0, strong)
+        del d0, u0, w0
     np.savez_compressed(output / 'draft-losses.npz',
                         **{f'{k}__{part}': v for k, vals in drafts.items() for part, v in zip(('ids', 'loss', 'n', 'hits'), vals)})
     export_probabilities(t, u, output / 'validation-probabilities-J.npz', t.validation | t.production)
@@ -914,7 +926,8 @@ def main():
         if frozen.get('status') != 'frozen':
             raise SystemExit('configuration is not frozen')
         final(a.tables, Config(**frozen['recipe']), frozen['temperature_exponents'], a.output,
-              frozen.get('shared_prior', {}).get('struct'), frozen.get('embedding_selection'))
+              frozen.get('shared_prior', {}).get('struct'), frozen.get('embedding_selection'),
+              frozen.get('report_only_comparison'))
         return
     configs = [Config(**c) for c in json.loads(a.configs.read_text())]
     shared = json.loads(a.shared_prior.read_text())['struct'] if a.shared_prior else None

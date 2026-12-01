@@ -1,10 +1,10 @@
 {
   "protocol": "v7-joint-v1",
   "status": "recipe-frozen",
-  "status_note": "Recipe, temperatures and Map B tau frozen 2026-11-29. Metrics module and retrofit development temperatures pinned 2026-11-30. The validation read stays blocked until round 5 (drift) and the learned-synergy decision are complete, the owner approves, and status becomes 'frozen'.",
+  "status_note": "Recipe selected by the predeclared combined-round rule (2026-12-01): J2-s1 + learned synergy + 14-day normalised recency. Not frozen: Map B tau refit, cold-start rerun, metrics review, serving part 1, the retrofit comparison and the read runtime plan remain, and freezing needs the owner.",
   "issue": 1863,
   "recipe": {
-    "name": "J2-s1",
+    "name": "J2-s1-embedding-hl14-norm",
     "skill": "H",
     "pair_bands": true,
     "pair_evidence": true,
@@ -14,7 +14,18 @@
     "pair_summary": true,
     "aux": true,
     "aux_summary": true,
-    "tau_struct": 1.0
+    "tau_struct": 1.0,
+    "embedding": true,
+    "half_life_days": 14.0,
+    "weight_mode": "normalised",
+    "embedding_ridges": [
+      0.1,
+      0.3,
+      1.0,
+      10.0,
+      30.0,
+      100.0
+    ]
   },
   "selection": {
     "rule": "lowest pooled tempered strong-player holdout log loss over Strict and Legacy regular formats (development log, finalist rule)",
@@ -45,8 +56,8 @@
   "temperature_exponents": {
     "scope_rule": "powered-cube uses powered-cube; every other format uses its evidence class (strict_game_time -> strict, otherwise legacy), including the selectable-only sets",
     "J": {
-      "strict": 1.1,
-      "legacy": 1.1,
+      "strict": 1.05,
+      "legacy": 1.05,
       "powered-cube": 1.0
     },
     "v6": {
@@ -54,7 +65,7 @@
       "legacy": 1.65,
       "powered-cube": 1.75
     },
-    "source": "pooled development holdout, grid step 0.05, run 46316888773 pooled artifact"
+    "source": "pooled development holdout, grid step 0.05, combined confirmation round (runs 46558848576 and 46606291899; J2-s1-embedding-hl14-norm)"
   },
   "map_b": {
     "tau_regular": 1.7165154447535367,
@@ -99,7 +110,8 @@
           "mean": 71.07
         }
       }
-    }
+    },
+    "status": "stale: fitted on J2-s1 probabilities; refit for the selected recipe before freezing"
   },
   "metrics_module": {
     "path": "scripts/pool_aware_v7_joint_metrics.py",
@@ -135,7 +147,12 @@
     "production_shadow": "read-only, same job; aggregates only",
     "workflow": ".github/workflows/pool-aware-v7-joint-final.yml (commit tagged [joint-final-read])",
     "coordinator": "scripts/pool_aware_v7_joint_read.py: validation and Traditional cohorts prepared once per format, shared by J tables, J final fit and the retrofit measurement",
-    "retrofit_temperatures": {"run_id": 46424908905, "artifact": "pool-aware-v7-retrofit-develop-pooled", "file": "retrofit-temperatures.json", "sha256": "635dac993eed20b7f4d51392d7480c21c34298e46ad8db78221a81add6f84e03"},
+    "retrofit_temperatures": {
+      "run_id": 46424908905,
+      "artifact": "pool-aware-v7-retrofit-develop-pooled",
+      "file": "retrofit-temperatures.json",
+      "sha256": "635dac993eed20b7f4d51392d7480c21c34298e46ad8db78221a81add6f84e03"
+    },
     "relaunch_approved_over_runs": []
   },
   "constraints": {
@@ -143,5 +160,155 @@
     "production_writes": false,
     "historical_regrades": false,
     "ci_gate_changes": false
+  },
+  "embedding_selection": {
+    "blb": {
+      "rank": 16,
+      "ridge": 1.0
+    },
+    "bro": {
+      "rank": 8,
+      "ridge": 1.0
+    },
+    "dft": {
+      "rank": 8,
+      "ridge": 0.1
+    },
+    "dmu": {
+      "rank": 16,
+      "ridge": 1.0
+    },
+    "dsk": {
+      "rank": 16,
+      "ridge": 1.0
+    },
+    "ecl": {
+      "rank": 8,
+      "ridge": 1.0
+    },
+    "eoe": {
+      "rank": 8,
+      "ridge": 1.0
+    },
+    "fdn": {
+      "rank": 8,
+      "ridge": 0.1
+    },
+    "fin": {
+      "rank": 8,
+      "ridge": 1.0
+    },
+    "fra": {
+      "rank": 8,
+      "ridge": 1.0
+    },
+    "hbg": {
+      "rank": 8,
+      "ridge": 0.3
+    },
+    "hob": {
+      "rank": 8,
+      "ridge": 0.3
+    },
+    "ktk": {
+      "rank": 8,
+      "ridge": 1.0
+    },
+    "lci": {
+      "rank": 16,
+      "ridge": 1.0
+    },
+    "ltr": {
+      "rank": 8,
+      "ridge": 0.1
+    },
+    "mh3": {
+      "rank": 16,
+      "ridge": 1.0
+    },
+    "mkm": {
+      "rank": 8,
+      "ridge": 1.0
+    },
+    "mom": {
+      "rank": 16,
+      "ridge": 1.0
+    },
+    "msh": {
+      "rank": 8,
+      "ridge": 1.0
+    },
+    "neo": {
+      "rank": 8,
+      "ridge": 1.0
+    },
+    "one": {
+      "rank": 8,
+      "ridge": 1.0
+    },
+    "otj": {
+      "rank": 16,
+      "ridge": 1.0
+    },
+    "pio": {
+      "rank": 8,
+      "ridge": 1.0
+    },
+    "powered-cube": {
+      "rank": 8,
+      "ridge": 0.1
+    },
+    "sir": {
+      "rank": 8,
+      "ridge": 1.0
+    },
+    "snc": {
+      "rank": 16,
+      "ridge": 1.0
+    },
+    "sos": {
+      "rank": 8,
+      "ridge": 1.0
+    },
+    "tdm": {
+      "rank": 8,
+      "ridge": 0.1
+    },
+    "tla": {
+      "rank": 8,
+      "ridge": 1.0
+    },
+    "tmt": {
+      "rank": 4,
+      "ridge": 1.0
+    },
+    "woe": {
+      "rank": 16,
+      "ridge": 1.0
+    }
+  },
+  "embedding_selection_source": "development inner split (aux fold 0, training rows only), combined confirmation round: run 46558848576 (30 formats) and run 46606291899 (MOM, grid argmin from run 46558848576 refitted at its selection)",
+  "report_only_comparison": {
+    "owner_decision": "2026-11-30",
+    "recipe": {
+      "name": "J2-s1",
+      "skill": "H",
+      "pair_bands": true,
+      "pair_evidence": true,
+      "base": true,
+      "tau_card": 0.3,
+      "tau_band": 1.0,
+      "pair_summary": true,
+      "aux": true,
+      "aux_summary": true,
+      "tau_struct": 1.0
+    },
+    "temperature_exponents": {
+      "strict": 1.1,
+      "legacy": 1.1,
+      "powered-cube": 1.0
+    },
+    "enters_acceptance": false,
+    "note": "Plain J2-s1 fitted and scored on the same prepared cohorts; whatever it shows, the shipped recipe does not change after the read."
   }
 }

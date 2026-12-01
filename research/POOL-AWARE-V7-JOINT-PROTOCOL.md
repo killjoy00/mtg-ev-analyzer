@@ -405,3 +405,29 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
     - **Verified on KTK:** the raw holdout log loss is identical to the grid run (0.8940632573111919), in 2.4 min instead of about 17.
   - **MOM** is refitted at rank 16, ridge 1 and pooled with the other 30 formats.
   - **The read.** The full grid inside the single read would hit the same limit. So the frozen configuration will carry each format's development inner selection (`embedding_selection`), and `final()` refits at it; it refuses to run without one. Rank and ridge thereby become frozen hyperparameters, like the temperatures.
+- **2026-12-01, combined confirmation round result: the recipe is J2-s1 + learned synergy + 14-day normalised recency (`J2-s1-embedding-hl14-norm`).**
+  - **Pairing.** All four arms are paired on the same holdout drafts in all 31 formats. The join checks identical drafts and decision counts for the synergy-only arm from the agent's run 46522111206.
+  - **Pooled tempered strong log loss against J2-s1 (95% paired interval), Strict / Legacy / Cube:**
+    - **synergy + recency:** -0.0306 [-0.0317, -0.0296] / -0.0336 [-0.0358, -0.0317] / -0.0197 [-0.0277, -0.0113];
+    - **recency only (hl14-norm):** -0.0165 / -0.0190 / -0.0021;
+    - **synergy only (extended ridge grid):** -0.0153 / -0.0153 / -0.0174.
+  - **Against each component**, synergy + recency improves by:
+    - vs recency only: -0.0142 [-0.0153, -0.0132] / -0.0147 [-0.0165, -0.0130] / -0.0176 [-0.0261, -0.0088];
+    - vs synergy only: -0.0153 [-0.0158, -0.0149] / -0.0183 [-0.0192, -0.0174] / -0.0023 [-0.0035, -0.0011].
+    - The two gains are close to additive.
+  - **Rule applied.**
+    - **Eligibility.** All three arms clear the bar.
+    - **Choice.** The combined arm has the lowest Strict-plus-Legacy loss, and neither single component is within 0.002 of it.
+    - **Ridge.** Most-selected is ridge 1 (24 formats; 0.1 in 5, 0.3 in 2), so the grid is not extended. Ranks: 8 in 21 formats, 16 in 9, 4 in 1.
+  - **Extended ridge grid (agent).** Synergy only with ridges 0.1 and 0.3 added equals the ridge-1 floor: +0.000001 / +0.00007 / +0.0003, all intervals spanning zero.
+  - **Temperature exponents** (pooled development, J): 1.05 / 1.05 / 1.00.
+  - **Configuration** (status unchanged; not frozen):
+    - recipe, temperatures and the per-format `embedding_selection`;
+    - `report_only_comparison`: plain J2-s1 at 1.10 / 1.10 / 1.00, fitted and scored on the same validation rows by `final()`, entering no acceptance condition;
+    - Map B is marked stale.
+  - **Before freezing:**
+    - Map B tau refit and cold-start rerun (grading agent);
+    - metrics review (metrics agent);
+    - serving part 1 rerun;
+    - the retrofit comparison;
+    - a read runtime check (`pool-aware-v7-joint-runtime-check.yml`), because the read now fits the recipe, five fold-isolated refits and J2-s1 per format.
