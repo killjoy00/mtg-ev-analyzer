@@ -130,7 +130,9 @@ async function bootMembershipState() {
       {state:'error',heading:'Account status unavailable'});
     return;
   }
-  trackEvent('membership_offer_viewed',{source:'membership_page',context:'web'});
+  const entry=new URLSearchParams(location.search).get('from');
+  const entrySources=new Set(['nav','practice_intro','daily_handoff','my_pack_one','account_membership']);
+  trackEvent('membership_offer_viewed',{source:entrySources.has(entry)?entry:'membership_page',context:'web'});
   await renderMembershipState();
 }
 
