@@ -28,7 +28,8 @@ import pool_aware_statistical_validation as stat
 import pool_aware_v7_refit as refit
 from pool_aware_archive import read_json, sha256
 
-PROTOCOL = 'v7-joint-retrofit-development-preview-v1'
+PROTOCOL = 'v7-joint-retrofit-development-preview-v2'
+POOLED_RAW_TOLERANCE = 1e-5  # owner-approved cross-runner reproduction standard
 PRIMARY = 'on-strong'
 ARMS = (PRIMARY,) + tuple(x for x in cb.ARMS if x != PRIMARY)
 CFG_SHA = '8bf1d92117f8523737a65a7f9da9bb85408dbc718250c9251301b228fda81859'
@@ -67,7 +68,9 @@ def check_j(r, sid, c):
 def loss_reproduction(records, raw, old, arm):
     # Original joined artifact is sorted by source identity (join() explicitly
     # checks membership). Recreate the strong loss grid from the exported rows
-    # with the original producer's exact per-draft function and tolerance.
+    # with the original producer's per-draft function; only the pooled raw
+    # loss gap gates numerical reproduction. Per-draft grid and hit gaps
+    # remain visible diagnostics, not gates.
     ids, loss, n, hits = cd.per_draft([(r.source, raw[id(r)], r.chosen)
                                       for r, _, _ in records[0]])
     a.require(np.array_equal(old[arm+'__ids'],old['v6__ids'])
@@ -81,9 +84,13 @@ def loss_reproduction(records, raw, old, arm):
     gap=float(np.max(np.abs(loss-ref)))
     hit_gap=float(np.max(np.abs(hits-old[arm+'__hits'])))
     pooled=float((loss[:,list(cd.GRID).index(1.)].sum()-ref[:,list(cd.GRID).index(1.)].sum())/n.sum())
-    a.require(gap<=1e-9 and hit_gap<=1e-9,
-              f'original strict reproduction failure {arm}: max grid gap={gap}, hit gap={hit_gap}, pooled raw={pooled}')
-    return {'max_per_draft_grid_gap':gap,'max_per_draft_hit_gap':hit_gap,'pooled_raw_gap':pooled}
+    a.require(np.isfinite(hits).all() and np.isfinite(old[arm+'__hits']).all()
+              and np.isfinite(gap) and np.isfinite(hit_gap) and np.isfinite(pooled)
+              and abs(pooled)<=POOLED_RAW_TOLERANCE,
+              f'original pooled reproduction failure {arm}: max grid gap={gap}, hit gap={hit_gap}, pooled raw={pooled}')
+    return {'exact_draft_counts':True,'max_per_draft_grid_gap':gap,
+            'max_per_draft_hit_gap':hit_gap,'pooled_raw_gap':pooled,
+            'pooled_raw_tolerance':POOLED_RAW_TOLERANCE}
 
 
 def capture(args):
@@ -188,8 +195,11 @@ def pool(args):
                   and r['read_audit']['validation_pick_label_parses']==0
                   and r['read_audit']['validation_outcome_parses']==0
                   and set(r['reproduction'])==set(ARMS)
-                  and all(x['max_per_draft_grid_gap']<=1e-9 and x['max_per_draft_hit_gap']<=1e-9 for x in r['reproduction'].values()),
-                  'incomplete/nonexact capture provenance')
+                  and all(x['exact_draft_counts'] is True and x['pooled_raw_tolerance']==POOLED_RAW_TOLERANCE
+                          and np.isfinite(x['max_per_draft_grid_gap']) and np.isfinite(x['max_per_draft_hit_gap'])
+                          and np.isfinite(x['pooled_raw_gap']) and abs(x['pooled_raw_gap'])<=POOLED_RAW_TOLERANCE
+                          for x in r['reproduction'].values()),
+                  'incomplete capture provenance or reproduction parity failure')
         rs[sid]=r
     a.require(set(rs)==a.SETS,'all 31 formats required')
     scope=args.scope
@@ -240,6 +250,10 @@ def pool(args):
             'formats':[r['set'] for r in selected],'all_format_captures':len(rs),
             'development_strong_picks':DEV_STRONG[scope],'historical_validation_strong_picks':VALIDATION_STRONG[scope],
             'precision_note':'Projected widths use strong-pick ratio, comparable paired variance and coverage; fixed profile simulation can limit shrinkage.',
+            'reproduction_tolerance':POOLED_RAW_TOLERANCE,
+            'reproduction_maxima':{arm:{'max_abs_pooled_raw_gap':max(abs(r['reproduction'][arm]['pooled_raw_gap']) for r in rs.values()),
+                                        'max_per_draft_grid_gap':max(r['reproduction'][arm]['max_per_draft_grid_gap'] for r in rs.values()),
+                                        'max_per_draft_hit_gap':max(r['reproduction'][arm]['max_per_draft_hit_gap'] for r in rs.values())} for arm in ARMS},
             'comparisons':comparisons}
     args.output.parent.mkdir(parents=True,exist_ok=True)
     exp.write(args.output,result)
