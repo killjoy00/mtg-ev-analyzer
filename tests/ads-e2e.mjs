@@ -339,6 +339,7 @@ try{
     });
     await page.route('**/assets/sponsors/fixture.webp',route=>route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aB9sAAAAASUVORK5CYII=','base64')}));
     for(const scenario of [
+      {name:'none',slots:[],completed:[]},
       {name:'one',slots:[slots[1]],completed:[]},
       {name:'two',slots:[slots[1],slots[3]],completed:[]},
       {name:'three',slots:slots.slice(1),completed:[]},
@@ -358,10 +359,10 @@ try{
           const a=row.querySelector('.daily-home-action a').getBoundingClientRect();
           const sponsor=row.querySelector('.sponsor-format:not([hidden])')?.getBoundingClientRect();
           const overlap=sponsor?Math.min(a.right,sponsor.right)>Math.max(a.left,sponsor.left)&&Math.min(a.bottom,sponsor.bottom)>Math.max(a.top,sponsor.top):false;
-          return {width:a.width,height:a.height,overlap};
+          return {environment:row.dataset.environment,width:a.width,right:a.right,height:a.height,overlap};
         }));
         assert.equal(geometry.length,3);
-        assert.ok(geometry.every(a=>!a.overlap&&a.height>=44&&Math.abs(a.width-geometry[0].width)<2),'Sponsor and Daily actions remain separate and aligned at '+width+'px '+scenario.name);
+        assert.ok(geometry.every(a=>!a.overlap&&a.height>=44&&Math.abs(a.width-geometry[0].width)<2&&Math.abs(a.right-geometry[0].right)<2),'Sponsor and Daily actions remain separate and aligned at '+width+'px '+scenario.name+': '+JSON.stringify(geometry));
         await page.screenshot({path:'artifacts/sponsored-home-'+scenario.name+'-'+width+'.png',fullPage:true});
       }
     }

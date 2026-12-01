@@ -185,3 +185,23 @@
  .daily-home-score{font-size:22px}
  .daily-home-progress{font-size:12px}
 }
+
+/* The guest cue must wrap within the action track instead of expanding its
+   min-content width. Use the same numbered, copy and action positions for
+   every row; only the visible sponsorship slot changes the grid. */
+.daily-home-game.is-start-here{border-left-width:3px}
+.daily-home-action{min-width:0;grid-template-columns:minmax(0,1fr);width:100%}
+.daily-home-action .daily-home-free{max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:center}
+.daily-home-game .daily-home-number{grid-column:1;grid-row:1}
+.daily-home-game .daily-home-game-copy{grid-column:2;grid-row:1}
+.daily-home-game .daily-home-mark{grid-row:1}
+.daily-home-game .daily-home-action{grid-row:1}
+@media(min-width:951px){
+ .daily-home-game:has(>.sponsor-format:not([hidden])) .sponsor-format{grid-column:3;grid-row:1}
+}
+@media(max-width:950px){
+ .daily-home-game:has(>.sponsor-format:not([hidden])) .sponsor-format{grid-column:2/-1;grid-row:2}
+}
+@media(max-width:600px){
+ .daily-home-game.is-start-here:has(>.sponsor-format:not([hidden])) .sponsor-format{grid-row:3}
+}
