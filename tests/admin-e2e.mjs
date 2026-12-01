@@ -25,6 +25,7 @@ async function checkSponsorshipEditor(browser){
         if(method==='POST'){
           window.__sponsorWrites.push(body);
           campaign={...campaign,...body.campaign,revision:campaign.revision+1};
+          if(campaign.state==='scheduled')Object.assign(campaign,{status:'active',terms_locked:true});
           return {campaign};
         }
         return {campaigns:[campaign],next_offset:null};
@@ -49,7 +50,18 @@ async function checkSponsorshipEditor(browser){
     assert.equal(writes[0].campaign.starts_at,'2026-12-01T15:30:00.000Z');
     assert.equal(writes[0].campaign.ends_at,'2027-01-01T08:00:00.000Z');
     assert.equal(writes[0].expected_revision,1);
+    page.once('dialog',dialog=>dialog.accept());
+    await page.getByLabel('Campaign state').selectOption('scheduled');
+    await page.getByRole('button',{name:'Save campaign'}).click();
+    await page.getByText('Active · $49.99',{exact:true}).waitFor();
+    assert.ok(await start.isDisabled());
+    assert.ok(await end.isDisabled());
+    assert.ok(await page.getByLabel('Sponsor name',{exact:true}).isDisabled());
+    assert.ok(await page.getByRole('checkbox',{name:'Daily home banner'}).isDisabled());
+    assert.ok(await page.getByLabel('Message',{exact:true}).isEnabled());
+    assert.equal(await page.getByLabel('Campaign state').locator('option[value=draft]').count(),0);
     await page.getByRole('button',{name:'Copy as new draft'}).click();
+    assert.ok(await start.isEnabled());
     assert.equal(await price.inputValue(),'149.00');
     await page.getByRole('combobox',{name:'Campaign package'}).selectOption('all');
     await page.getByRole('button',{name:'New draft',exact:true}).click();

@@ -119,6 +119,8 @@ async function fixture(options = {}) {
     '@/src/api/client': { ApiError },
     '@/src/api/draftRun': { DAILY_ENVIRONMENT_META: Object.fromEntries(['mixed', 'powered-cube', 'latest'].map(name => [name, { title: name, eyebrow: name, description: 'Eight decisions.' }])), loadDailyStatus: () => readDaily() },
     '@/src/api/patreon': { loadNativePatreonStatus: async () => ({ ads_allowed: false }) },
+    '@/src/api/sponsorships': { loadSponsors: options.loadSponsors || (async () => ({})) },
+    '@/src/components/DirectSponsor': { DirectSponsor: host('DirectSponsor') },
     '@/src/tcgplayer': { tcgplayerMagicUrl: () => 'https://example.invalid' },
   };
   const load = compiler(mocks);
@@ -142,6 +144,21 @@ async function fixture(options = {}) {
     async close() { await act(async () => root.unmount()); },
   };
 }
+
+test('Daily progress appears while the sponsor request is pending and survives its failure', async () => {
+  const sponsors = deferred();
+  const home = await fixture({ daily: status([87]), loadSponsors: () => sponsors.promise });
+  try {
+    const completed = () => home.root.root.findAllByType('Pressable').some(
+      node => node.props.accessibilityLabel === 'View result for Daily Draft Run',
+    );
+    assert.match(home.text(), /1\s+of 3 complete/);
+    assert.ok(completed());
+    await act(async () => { sponsors.reject(new Error('Sponsor service unavailable')); await flush(); });
+    assert.ok(completed());
+    assert.doesNotMatch(home.text(), /Couldn’t load your progress/);
+  } finally { await home.close(); }
+});
 
 test('guest/member navigation changes with persisted identity and keeps public route aliases', async () => {
   const h = await fixture({ tabs: true });

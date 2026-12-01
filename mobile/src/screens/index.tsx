@@ -116,28 +116,35 @@ function HomeScreen() {
       }
       owner.current = key;
       setClaimed(Boolean(session.accountToken));
-      const [dailyResult, promotionResult, sponsorResult] = await Promise.allSettled([
-        loadDailyStatus(session),
+      const isCurrent = async () => {
+        const current = await readSession();
+        return id === requestId.current && identity(current) === key && day === pacificDay();
+      };
+
+      // Resolve ads separately so their requests never delay Daily progress.
+      void Promise.allSettled([
         session.accountToken
           ? loadNativePatreonStatus(session).then((membership) => membership.ads_allowed === true && !membership.ad_free
             && !['custom_corpus', 'unlimited_cube_practice'].every(cap => membership.account_capabilities?.includes(cap)))
           : Promise.resolve(true),
         loadSponsors(session, 'home'),
-      ]);
-      const current = await readSession();
-      if (id !== requestId.current || identity(current) !== key || day !== pacificDay()) return;
-      if (dailyResult.status === 'fulfilled' && dailyResult.value.day === day) {
-        statusRef.current = dailyResult.value;
-        setStatus(dailyResult.value);
+      ]).then(async ([promotionResult, sponsorResult]) => {
+        if (!await isCurrent()) return;
+        const allowed = promotionResult.status === 'fulfilled' && promotionResult.value === true;
+        setPromotionAllowed(allowed);
+        setSponsorState(allowed && sponsorResult.status === 'fulfilled' ? { session, creatives: sponsorResult.value } : null);
+      }).catch(() => {});
+
+      const daily = await loadDailyStatus(session).catch(() => null);
+      if (!await isCurrent()) return;
+      if (daily?.day === day) {
+        statusRef.current = daily;
+        setStatus(daily);
         setPhase('ready');
       } else setPhase('unavailable');
-      const allowed = promotionResult.status === 'fulfilled' && promotionResult.value === true;
-      setPromotionAllowed(allowed);
-      setSponsorState(allowed && sponsorResult.status === 'fulfilled' ? {session, creatives:sponsorResult.value} : null);
     } catch {
       if (id !== requestId.current) return;
       setPhase('unavailable');
-      setPromotionAllowed(false);
     }
   }, []);
 

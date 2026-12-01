@@ -93,7 +93,11 @@ test('real campaign API and schema serialize exclusive reservations and audit wr
     // Use actual database time for delivery; scheduling tests use a fixed clock.
     const active=await create({inventory:['home_banner'],starts_at:new Date(Date.now()-60000).toISOString(),ends_at:new Date(Date.now()+3600000).toISOString()});
     const liveFields={...fixture,inventory:['home_banner'],starts_at:active.starts_at,ends_at:active.ends_at};
-    const live=(await schedule(active,liveFields)).campaign;
+    let live=(await schedule(active,liveFields)).campaign;
+    assert.equal(live.terms_locked,true);
+    const editLive=(row,patch)=>call('/'+row.id,'POST',{
+      campaign:{...liveFields,state:row.state,...patch},expected_revision:row.revision,
+    });
     await q('INSERT INTO players(id,display_name) VALUES($1,$2),($3,$4)',[guest,'SponsorGuest1',otherGuest,'SponsorGuest2']);guestCreated=true;
     const env={PACK1_SPONSORSHIP_DELIVERY_ENABLED:'1'};
     const serve=(url,who=guest,body,headers={})=>handleSponsorshipServing(new Request('https://example.com/v1/sponsorships'+url,
@@ -113,6 +117,23 @@ test('real campaign API and schema serialize exclusive reservations and audit wr
     const report=await sponsorshipReport(q,active.id,actor);
     assert.deepEqual(report.totals,{eligible:1,rendered:1,viewable:1,clicks:1,reached:1,measured_ids:1,ctr_rendered:100});
     assert.equal(report.shareable,null,'small audience cannot be exported');
+
+    for(const change of [
+      {sponsor:'Another Fixture'}, {starts_at:new Date(Date.now()-120000).toISOString()},
+      {ends_at:new Date(Date.now()+7200000).toISOString()}, {inventory:['format_home:mixed']}, {state:'draft'},
+    ])await assert.rejects(editLive(live,change),{status:409,code:'sponsorship_terms_locked'});
+    live=(await editLive(live,{message:'Updated creative',logo_path:'/assets/sponsors/alternate.webp'})).campaign;
+    assert.equal(live.message,'Updated creative');
+    assert.equal(live.logo_path,'/assets/sponsors/alternate.webp');
+    assert.deepEqual((await sponsorshipReport(q,active.id,actor)).totals,report.totals);
+
+    const outstanding=(await serve('?surface=home')).creatives.home_banner;
+    env.PACK1_SPONSORSHIP_DELIVERY_ENABLED='0';
+    assert.deepEqual(await serve('?surface=home'),{enabled:false,creatives:{}},'Global stop blocks fresh issuance');
+    assert.deepEqual(await serve('/event',guest,{kind:'rendered',view_id:outstanding.view_id}),
+      {enabled:false,creatives:{}},'Global stop also rejects events for an existing view');
+    assert.equal((await sponsorshipReport(q,active.id,actor)).totals.rendered,1,'Global stop leaves the report intact');
+    env.PACK1_SPONSORSHIP_DELIVERY_ENABLED='1';
 
     // Use real first-party account sessions and the current membership query,
     // not a mocked membership response or the concurrent billing/attribution work.
@@ -170,17 +191,20 @@ test('real campaign API and schema serialize exclusive reservations and audit wr
 
     // Campaign pause/revision and view TTL are independently checked at write time.
     const beforePause=(await serve('?surface=home')).creatives.home_banner;
-    const pausedLive=(await call('/'+active.id,'POST',{campaign:{...liveFields,state:'paused'},expected_revision:live.revision})).campaign;
+    const pausedLive=(await editLive(live,{state:'paused'})).campaign;
+    assert.equal(pausedLive.terms_locked,true);
+    await assert.rejects(editLive(pausedLive,{sponsor:'Another Fixture'}),{status:409,code:'sponsorship_terms_locked'});
     assert.deepEqual((await serve('?surface=home')).creatives,{},'Pause stops new issuance');
     assert.equal((await serve('/event',guest,{kind:'rendered',view_id:beforePause.view_id})).recorded,false,'Paused campaign rejects stale events');
-    const resumedLive=(await schedule(pausedLive,liveFields)).campaign;
+    await schedule(pausedLive,liveFields);
     const fresh=(await serve('?surface=home')).creatives.home_banner;
     assert.notEqual(fresh.view_id,beforePause.view_id);
     assert.equal((await serve('/event',guest,{kind:'rendered',view_id:beforePause.view_id})).recorded,false,'Resuming does not revive an old revision');
     await q("UPDATE analytics_events SET created_at=now()-interval '6 minutes' WHERE event_name='sponsor_eligible' AND event_props->>'view_id'=$1",[fresh.view_id]);
     assert.equal((await serve('/event',guest,{kind:'rendered',view_id:fresh.view_id})).recorded,false,'Expired view ID rejects events');
     const beforeEnd=(await serve('?surface=home')).creatives.home_banner;
-    await call('/'+active.id,'POST',{campaign:{...liveFields,state:'scheduled',ends_at:new Date(Date.now()-1000).toISOString()},expected_revision:resumedLive.revision});
+    // Advance the fixture through the natural end without waiting for its clock.
+    await q("UPDATE pack1_sponsorship_campaigns SET ends_at=now()-interval '1 second' WHERE id=$1",[active.id]);
     assert.deepEqual((await serve('?surface=home')).creatives,{},'Ended campaign stops issuance');
     assert.equal((await serve('/event',guest,{kind:'rendered',view_id:beforeEnd.view_id})).recorded,false,'Ended campaign rejects events');
   }finally{
