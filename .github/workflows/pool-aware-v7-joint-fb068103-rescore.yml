@@ -104,7 +104,7 @@ jobs:
                   assert z.namelist()==['acceptance-input.json'],sid
                   data=z.read('acceptance-input.json')
               x=json.loads(data)
-              assert x['set']==sid and x['protocol']=='v7-joint-v1' and x['phase']=='development'
+              assert x['set']==sid and x['protocol']=='v7-joint-acceptance-v1' and x['phase']=='development'
               assert x['validation_opened'] is False and x['release_allowed'] is False and x['development_proxy'] is False
               assert x['scorer_sha256']==proof['old_scorer_sha256']
               assert x['metrics_sha256']=='b27a571495e6a24111443ecc733b700548deeb62b4ee380fd7f4a6051777fa5d'
