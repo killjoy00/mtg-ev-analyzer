@@ -549,9 +549,9 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
     - **No retrofit arm** clears condition 3 in either scope.
   - **Why condition 3 cannot work as a gate.** The metrics agent's variance decomposition: about 80% of the AUC interval variance is Monte Carlo (profile simulation) and about 20% is data sampling.
     - **Best case.** Even with unlimited simulation, the projected validation half-width is about 0.0042 (Strict) and 0.0045 (Legacy). The lower-bound >= -0.002 test would then pass only about 14 to 15% of the time if J and the retrofit were truly equal. At the current budget it is about 4.5%.
-    - **Power target.** 80% power at zero difference needs a half-width of about 0.0014, roughly twice the available validation data.
+    - **Power target.** A half-width of 0.003 would need about twice the available validation data. 80% power at zero difference needs about 0.0014, roughly 9 to 10 times the available data.
   - **Decision.**
     - **Not a gate.** Condition 3 is computed and reported with its interval, but does not enter the acceptance decision (`REPORT_ONLY_CONDITIONS` in the scorer).
-    - **Budget.** The pooled AUC simulation rises from 2,000 to 32,000 profiles per bootstrap draw, so the reported interval is as sharp as the data allow. It runs in the acceptance job, after the read.
+    - **Budget.** The pooled AUC simulation rises from 2,000 to 32,000 profiles per bootstrap draw, with at least that many profiles generated (`runs`; the first commit generated only 10,000, which the metrics review caught). The reported interval is then as sharp as the data allow. It runs in the acceptance job, after the read.
     - **Still gating:** conditions 1, 2, 4, 5, 6 and 7. The underlying goal (grades reward better drafters) is covered directly by condition 4.
     - **Disclosure.** The negative development point estimates are recorded here and did not motivate the change. The decision rests only on the gate being unable to pass for an equal model.

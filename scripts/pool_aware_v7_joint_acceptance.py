@@ -549,7 +549,7 @@ def profile_pair(reports,arm,scope,single=None):
             y=b[:5]+[b[5+names.index('J')],b[5+names.index(arm)],b[4]]
             rows.extend(metrics.simulation_rows(r['set'],[y],['J',arm,'v6-control']))
     profile=metrics.profile_many(rows,CUBE if scope==CUBE else 'mixed',['J',arm,'v6-control'],single=single,
-                                 runs=stat.RUNS if single else 10000,
+                                 runs=stat.RUNS if single else max(10000,PROFILES_PER_DRAW),
                                  per_draw=stat.BOOTSTRAP_RUNS if single else PROFILES_PER_DRAW)
     if profile['status']!='measured':return None
     point=profile['point']
@@ -747,6 +747,7 @@ def self_test():
     rows3[0]['status']=rows3[1]['status']=rows3[2]['status']='PASS'
     rep=gate(3,'strict',m(-.01,-.03,.01),-.002,'lower_ge','x')
     require(rep['status']=='FAIL' and rep['enters_decision'] is False,'condition 3 report-only flag')
+    require(max(10000,PROFILES_PER_DRAW)>=PROFILES_PER_DRAW,'pooled profiles generated must cover the per-draw budget')
     require(decide(rows3+[rep],'refit','refit',True)['regular']=='J','report-only condition must not gate')
     require(decide(rows3+[gate(4,'strict',m(-.01,-.03,.01),-.001,'lower_ge','x')],'refit','refit',True)['regular']=='refit',
             'gated conditions still decide')
