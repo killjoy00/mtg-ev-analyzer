@@ -41,7 +41,7 @@ export function dailyHomeMarkup(profile, day = gameDateKey(), state = 'ready') {
       </article>`;
     }).join('')}</div>
     ${ready&&status.completed === 3 ? `<section class="daily-home-practice${claimed?' is-practice-handoff':''}">${claimed
-      ? `<div><p class="eyebrow">Dailies complete</p><h2>Keep practicing</h2><p>Play unlimited regular Draft Runs. Elite adds Powered Cube and lets you choose your sets.</p></div><a class="button primary" href="/practice/">Go to Practice</a>`
+      ? `<div><p class="eyebrow">Dailies complete</p><h2>Keep practicing</h2><p>Play unlimited regular Draft Runs. <a href="/elite/?from=daily_handoff">Elite</a> adds Powered Cube and lets you choose your sets.</p></div><a class="button primary" href="/practice/">Go to Practice</a>`
       : `<p class="eyebrow">Dailies complete</p><h2>Keep practicing</h2><p>A free account lets you play unlimited regular Draft Runs.</p><button class="button primary" data-home-account>Create a free account</button>`}</section>` : ''}
     <aside class="daily-home-store-links" aria-label="Pack One mobile apps" data-store-links>
       <div class="daily-home-store-badges">

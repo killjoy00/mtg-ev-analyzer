@@ -257,7 +257,7 @@ test('all three complete hands signed-in players to Practice or guests to accoun
  const p={daily_history:[row('mixed'),row('powered-cube'),row('latest')],player:{claimed:true},capabilities:['account']};
  const freeHtml=dailyHomeMarkup(p,day);
  assert.match(freeHtml,/Dailies complete/);
- assert.match(freeHtml,/Play unlimited regular Draft Runs\. Elite adds Powered Cube and lets you choose your sets\./);
+ assert.match(freeHtml,/Play unlimited regular Draft Runs\. <a href="\/elite\/\?from=daily_handoff">Elite<\/a> adds Powered Cube and lets you choose your sets\./);
  assert.match(freeHtml,/href="\/practice\/"[^>]*>Go to Practice<\/a>/);
  assert.doesNotMatch(freeHtml,/Start Another Draft Run|Powered Cube Practice|Choose your sets|Become Elite|Upgrade to Elite/);
  p.player.claimed=false;const guestHtml=dailyHomeMarkup(p,day);
@@ -428,7 +428,8 @@ test('non-account copy keeps Daily titles short and free Draft Run access explic
  const copy='Play as many regular Draft Runs as you want with a free account. Elite adds custom set practice and unlimited Powered Cube runs.';
  const practice=fs.readFileSync('practice/index.html','utf8');
  const nativePractice=fs.readFileSync('mobile/src/screens/practice.tsx','utf8');
- assert.ok(practice.includes(copy),'website describes free and Elite modes precisely');
+ assert.ok(practice.replace('<a href="/elite/?from=practice_intro">Elite</a>','Elite').includes(copy),'website describes free and Elite modes precisely');
+ assert.ok(practice.includes('<a href="/elite/?from=practice_intro">Elite</a>'),'Practice links the existing Elite copy');
  assert.ok(nativePractice.includes(copy),'native practice mirrors the website');
  assert.ok(practice.includes('Choose one set or mix several.'));
  assert.ok(nativePractice.includes('Choose one set or mix several.'));
