@@ -1,6 +1,6 @@
 {
   "operation": "compare-production-runtime",
   "pr_number": 1898,
-  "source_parent": "467ff8f1a4aefe72500c30cdc20b733c92f18293",
-  "reason": "Owner approved moving membership eligibility entirely out of gameplay and reusing the existing ad placement decision. Repeat the same paired 25-player production-code comparison with all original relative thresholds and safety gates unchanged; specifically verify Daily-start regression is resolved. No production deployment or sponsorship activation."
+  "source_parent": "d64cba4c5f90bd8d8b82827df6b7bf8b859d3c1d",
+  "reason": "Repeat unchanged paired performance gate on final integrated candidate. Prior placement-only candidate passed all nine comparisons (Daily-start p95 363.00 vs 364.06 ms). Correct the isolated sponsorship JSON array transport and admin asset version assertion, preserve current main including latest-set status metadata. No deploy, sponsor activation, or threshold changes."
 }
