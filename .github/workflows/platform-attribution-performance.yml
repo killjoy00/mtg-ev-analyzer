@@ -54,7 +54,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
-      LOAD_FIXTURE_FILE: ${{ runner.temp }}/attribution-comparison-fixture.json
+      LOAD_FIXTURE_FILE: /tmp/pack1-attribution-comparison-fixture.json
       CI_BRANCH_MAX_CU: '2'
       PACK1_CAPACITY_TARGET: '25'
     steps:
