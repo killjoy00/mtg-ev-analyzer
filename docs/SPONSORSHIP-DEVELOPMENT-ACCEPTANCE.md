@@ -1,10 +1,10 @@
 # Sponsorship development acceptance
-Tracking: #1896. Implementation: #1900. Approved design: #1899. Owner authorized installation of dormant infrastructure on 2026-11-30. No advertiser booking, outreach, live delivery, policy publication or store activation is authorized.
+Tracking: #1896. Implementation: #1900. Approved design: #1899. Dormant infrastructure release: #1911. Admin formatting: #1917. Owner-authorized management-only installation completed November 30, 2026. Public delivery was verified off. This record does not authorize advertiser booking, outreach, delivery, policy publication or store activation.
 
 ## Configuration and dependencies
 
-- **Independent sponsorship release (owner decision, 2026-11-30).** #1900 is the release candidate; #1895/#1901 (Android IAP) and #1898 (platform attribution) are not prerequisites. #1904 is compatibility testing only and must not be merged or used to authorize a release.
-- Preserve migration 0088 as an independent additive migration. Preserve 0086, now present on main, in all reviewed release manifests and ledger tests; add only sponsorship migration 0088. Do not pull in unmerged 0087 code or renumber a released migration. Reconcile later changes against the then-current main and verify the actual upgrade path. Never bypass a migration or apply a candidate to production for testing.
+- **Independent sponsorship release (owner decision, 2026-11-30).** #1900 merged independently and #1911 completed the dormant rollout. #1895/#1901 (Android IAP) and #1898 (platform attribution) were not prerequisites. #1904 is compatibility testing only and must not be merged or used to authorize a release.
+- Migration 0088 was installed independently. Preserve its immutable identity, earlier 0086 and the actual reviewed migration sequence. Never renumber a released migration, pull unreviewed compatibility migrations into a release, bypass the migration gate or apply a candidate to production for testing.
 - Existing Patreon, Apple, Google Play and provider-independent paid capability checks must suppress sponsorships for eligible ad-free members. Preserve the membership status contract already on main; no billing feature development or new attribution pipeline is needed to launch sponsorships.
 - Management is owner-only and disabled unless the backend has PACK1_SPONSORSHIP_ADMIN_ENABLED=1. Campaigns begin as drafts, with explicit scheduling; booking conflict constraints arbitrate overlaps atomically.
 - Delivery independently requires PACK1_SPONSORSHIP_DELIVERY_ENABLED=1 on the backend and the reviewed web or native release flag. The checked-in web flag is false. Native delivery is false without EXPO_PUBLIC_PACKONE_SPONSORSHIPS_ENABLED=1 and remains false for screenshot fixtures. Start with isolated test flags only.
@@ -33,21 +33,46 @@ Only approve family-appropriate creative and destinations that meet the rights c
 - Test both completed and unplayed home rows across 320, 390, 768 and 1440 px and native phones/tablets; confirm exact result order and keyboard/screen reader access. Test all formats, general slot priority, no programmatic result ads, and no practice/pick/reveal/leaderboard ads.
 - Verify free/guest, current Supporter/Elite, store entitlements, missing/stale membership, account transitions, pause/end and cache expiry. A paused campaign stops new issuance immediately; already issued creatives expire within five minutes, and subsequent event writes are rejected if the revision or active window changed. Test navigation and resume. Use physical iOS and Android devices in addition to automated checks; no real sponsor campaign for QA.
 - Viewability is first-party estimated, not independently audited; native uses periodic intersection with the scroll viewport and foreground/focus gating. Reports distinguish opportunities, renders, viewability and click activations. Unique reach is tracked player IDs, not people; no historical platform data is inferred. Export only aggregate rows with small cohorts suppressed.
-- Verify the pending migration sequence and assess index creation on production-sized analytics storage before owner-authorized rollout. Install management with the public delivery switch off. Privacy, rights, store and device acceptance apply to future public activation, not dormant infrastructure. No real sponsor bookings or activation during QA.
+- The initial migration and management-only installation are complete. For future releases review the migration ledger, actual upgrade sequence and any index-build impact. Privacy, rights, store and device acceptance apply to future public activation, not dormant infrastructure. No real sponsor bookings or activation during QA.
 
 ## Owner acceptance and staged rollout
 
-This section records the release evidence to collect, not a claim that any gate is complete. The standalone candidate has no dependency on Android IAP, platform attribution or the optional compatibility PR.
+This is the dated November 30 dormant release record and the remaining future activation gates. It does not authorize a commercial launch. Android IAP, platform attribution and the compatibility PR were not dependencies.
 
 | Gate | Required evidence | Current disposition |
 | --- | --- | --- |
-| Standalone CI | Exact #1900 head, all applicable checks green, including real PostgreSQL and seven isolated Neon domains | Pending exact-head rerun |
-| Signed-in eligibility and campaign lifecycle | Synthetic real PostgreSQL account sessions, free/Supporter/Elite/Apple/Google Play/manual partial grants, stale/pending/expired membership, cross-account rejection, revoked session, CSRF, pause/resume/revision/TTL/end checks | Expanded contract in this candidate; execution pending |
+| Standalone CI | Exact #1900 head `d4197ed`: all 16 applicable workflows passed; #1911 all six workflows passed including real PostgreSQL and seven isolated Neon domains | Passed |
+| Signed-in eligibility and campaign lifecycle | Synthetic real PostgreSQL account sessions, free/Supporter/Elite/Apple/Google Play/manual partial grants, stale/pending/expired membership, cross-account rejection, revoked session, CSRF, pause/resume/revision/TTL/end checks | Passed in isolated fixtures; no real production mutation test |
 | Mobile device and accessibility | Isolated review builds on physical iOS and Android with sponsor delivery enabled only against a disposable test service | Not performed |
 | Privacy and store review | Approve concise copy; compare actual Apple privacy labels and Google Play Data safety declarations/age rating to the implementation; confirm applicable privacy choices | Owner review pending; no declaration or notice changed |
 | Rights and creative | Confirm permitted use of card IP and paid features with applicable rights holder/counsel, and screen intended sponsors/destinations | Unconfirmed |
-| Infrastructure installation | Owner-approved management-only rollout; empty inventory and delivery disabled | Authorized 2026-11-30; protected release pending |
+| Infrastructure installation | #1911 protected rollout; migration 0088, owner management, empty initial inventory and delivery disabled verified | Deployed and verified November 30 |
 | Public activation | Approved actual sponsor, privacy/rights/store/device acceptance and explicit activation | Not authorized |
+
+### Verified deployment record
+
+- [#1900](https://github.com/killjoy00/mtg-ev-analyzer/pull/1900) merged as
+  `ba141c4`; [#1911](https://github.com/killjoy00/mtg-ev-analyzer/pull/1911)
+  merged as `154a91a`. The [protected release 46521615010](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46521615010),
+  [Pages 46521613482](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46521613482)
+  and [production smoke 46521615092](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46521615092)
+  succeeded. Live smoke verified management enabled, public issuance disabled,
+  protected Admin route and published assets.
+- Independent read-only production verification confirmed migration 0088
+  executed, seven exclusion constraints, write serialization trigger and both
+  valid reporting indexes. Initial inventory was empty. No production test
+  campaigns or signed-in Owner mutation tests were performed.
+- [#1917](https://github.com/killjoy00/mtg-ev-analyzer/pull/1917) passed all
+  five applicable PR checks and merged as `db03fc4`.
+  [Pages 46570866661](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46570866661)
+  and [production smoke 46570868207](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46570868207)
+  passed with the fix retained. Local date/time controls, explicit time zone,
+  exact USD conversion, editing and copying were tested in isolated fixtures.
+  Independent direct inspection of the updated signed-in production editor
+  was unavailable.
+- See [Owner operations](ADMIN-OWNER-OPERATIONS.md#sponsorship-management-owner-only).
+  Successful infrastructure installation is not an activated native build,
+  live advertising, an advertiser agreement or approval of activation gates.
 
 ### Device acceptance script
 
@@ -61,7 +86,7 @@ Use fictional creative, an isolated database and test player/account identities,
 
 ### Release sequence and rollback
 
-- Deploy the merged standalone candidate with all public delivery flags off. The secure-auth release sets owner-only sponsorship management on and delivery off explicitly, preserves the existing provider mode, and verifies the deployed flags and disabled public endpoint. A sponsorship QA build must use an isolated API origin and explicit sponsorship opt-in, with the feature and review path disclosed in applicable review notes. Do not silently activate dormant store functionality or use production for QA.
-- Before the gated release request, inspect the reviewed migration plan and ledger plus analytics index-build impact. The additive migration and schema verification precede backend deployment. Do not apply a migration from the optional compatibility PR. The existing admin and delivery feature gates are separate; stage owner-only management first, delivery only after all checks/approval. Review the actual release mechanism and deployment flags before changing them.
+- The secure-auth release installed owner-only management with public delivery off, preserved provider mode and verified flags and disabled public endpoint. Preserve that state until a separately approved activation. A sponsorship QA build must use an isolated API origin and explicit sponsorship opt-in, with applicable review notes. Do not silently activate dormant store functionality or use production for QA.
+- Before future gated releases, inspect the reviewed migration plan and ledger plus any new index-build impact. Schema verification precedes backend deployment. Do not apply compatibility-PR migrations. Management and delivery are separate; follow the [release runbook](RELEASE-MIGRATIONS-AND-DIAGNOSTICS.md#sponsorship-release-and-emergency-stop) before changing flags.
 - Keep no real campaign scheduled during this initial infrastructure rollout. Verify owner-only Admin authorization and no delivery with delivery disabled. Only after approved privacy/store/rights/device acceptance and owner authorization, enable reviewed client and server delivery paths, preview approved creative and explicitly schedule a permitted campaign. No automatic advertiser billing.
 - Emergency stop: disable server delivery immediately, pause the campaign, disable client delivery on the next supported configuration/release, and verify the endpoint refuses issuance and events. Keep the additive tables/ledger intact; no destructive rollback or bypass of existing ad-free, auth, deletion or AdMob consent safeguards. Previously issued creative may remain visible until its expiry (up to five minutes).

@@ -1,6 +1,6 @@
 # Admin overview and reporting pages
 
-`/admin/` is the read-only owner dashboard. It now leads with first-Daily
+The Overview at `/admin/` is a read-only reporting dashboard; dedicated Admin and Owner subpages provide their separately authorized operations. It now leads with first-Daily
 cohort retention, weekly player activity, and marketing attribution. Normal
 operational checks are under **Site checks and technical details** and failures
 appear in **Needs attention**. Existing standalone tools remain available under
@@ -18,6 +18,7 @@ Overview back link; direct URLs and browser history are preserved.
 | Publishing | `/admin/?area=publishing` | Creator publishing summary and owner email controls |
 | Player Feedback | `/admin/?area=reports` | Broken decisions, repeated complaints, profiles |
 | Sets & Data | `/admin/?area=corpus` | Live and awaiting sets, source inventory, verification, status changes |
+| Sponsorships | `/admin/?area=sponsorships` | Owner-only campaign drafts, previews, exclusive scheduling, lifecycle and aggregate reports; visible only when management is enabled |
 | Settings | `/admin/?area=team` | Owner-only administrator access and audit |
 | Users | `/admin/?area=users` | Authenticated account directory, guest vs signed-in activity, account actions |
 | Campaign Links | `/admin/?area=campaign-links` | Campaign report, existing links and new links |
@@ -30,8 +31,12 @@ are not deleted or replaced by mock screens.
 
 ## Definitions and guardrails
 
-- Reporting dates are Pacific game dates. A first-Daily player is counted by
+- Daily reporting dates are Pacific game dates. A first-Daily player is counted by
   the date of their first-ever **completed** Daily across all corpus versions.
+  Preserve calendar dates rather than shifting them into another time zone.
+  Sponsorship campaign start/end fields are actual instants shown and edited in
+  the viewer's local time zone; prices are in dollars. Follow the [design system](DESIGN-SYSTEM.md#human-readable-values-and-labels)
+  and [Owner sponsorship guide](ADMIN-OWNER-OPERATIONS.md#sponsorship-management-owner-only).
 - Next-day and seven-day return rates divide **returned / mature**, aggregating
   denominators across attribution groups. They do not average percentages or
   count people whose follow-up period is still open.

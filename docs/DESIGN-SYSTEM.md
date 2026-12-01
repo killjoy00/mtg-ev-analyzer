@@ -79,6 +79,65 @@ surface, and border tokens. Gameplay retains its wider card layout.
 Verification includes responsive layouts at 320, 390, 768, and 1440 pixels and
 direct visual inspection of the published homepage and gameplay.
 
+## Human-readable dates and times
+
+This rule applies to every human-facing surface, including web, iOS, Android,
+Admin, tables, forms, reports and notifications. Never display a raw ISO 8601
+timestamp such as `2026-12-01T08:00:00.000Z` or require someone to enter one.
+UTC/ISO timestamps are storage and API formats, not UI copy.
+
+- Display dates in a readable format such as "Dec 1, 2026". When a time matters,
+  use a readable clock time and an unambiguous time zone, such as
+  "Dec 1, 2026, 2:00 AM CST" for the example above in Central Time.
+- Use the viewer's local time zone by default. If a product rule uses a fixed
+  time zone, preserve that rule and label it explicitly. Omit seconds and
+  milliseconds unless the task genuinely requires that precision.
+- Use native date/time pickers or equivalent accessible controls for editing.
+  Clearly label the time zone, preserve the stored instant when unchanged,
+  and handle daylight-saving transitions without silently shifting a booking
+  or deadline. Convert to the required storage format at the API boundary.
+- Raw timestamps may remain in machine-readable payloads, technical logs and
+  developer documentation; they must not leak into human-readable views.
+- Review every new or changed date/time field in context, including Admin,
+  empty/error states and responsive layouts.
+
+## Human-readable values and labels
+
+Never expose storage or API representations directly in any human-facing
+interface, including Admin. Format values at the presentation boundary;
+preserve exact underlying values, types, units and calculation semantics.
+
+| Value | Never show | Show instead (US English examples) |
+| --- | --- | --- |
+| Currency in integer cents | `4900` cents | $49.00 |
+| Rate stored as a fraction | `0.47382` | 47.4% |
+| Count | `123456` | 123,456 |
+| Duration in milliseconds | `93000 ms` | 1 min 33 sec |
+| Internal format key | `powered-cube` | Powered Cube |
+| Missing value | `null`, `undefined`, `NaN` | Unavailable, or the specific reason |
+
+- Currency: show the currency and conventional decimal precision. Enter USD
+  prices in dollars with up to two decimal places; convert exactly to integer
+  cents on save. Never expose minor units as price-entry fields.
+- Percentages: verify whether the source is a fraction or already scaled to
+  percentage points. Use appropriate precision, normally one decimal place
+  for summaries; retain meaningful small values, denominators and uncertainty.
+  Do not round intermediate calculations.
+- Counts and durations: use locale-aware grouping and meaningful units. Keep
+  necessary precision. Do not group years, card/set IDs or reference numbers
+  as quantities.
+- Map enums and internal keys to established product names and readable status
+  labels. Distinguish actual zero from unavailable, loading, not applicable,
+  suppressed, pending and failed measurements. Do not invent values. Keep
+  technical identifiers only where needed for support or technical inspection.
+- Calendar-only dates (including Pacific Daily game dates) are not instants;
+  do not shift their day through time-zone conversion.
+- Apply these rules to lists, charts, tables, previews, forms, accessible names,
+  errors and human-readable reports. Machine-readable exports may retain
+  their documented formats. Test formatting and edit/save round trips,
+  including zero, missing data, boundary values, currency precision and
+  relevant clock changes.
+
 ## Approved My Pack One extension (not yet shipped)
 
 My Pack One will retain the current Pack One scorecard styling and expose **Stats | Insights | Account settings** as **three local tabs**, in that order. The independent Insights panel will show evidence-based pick-depth, time, format and difficulty analysis; existing Stats and Account settings remain intact. On native, this is inside My Pack One and **not a new primary bottom-navigation destination**. Charts need accessible count/uncertainty labels and the existing blue/white typography and tokens. See the [approved Insights specification](MY-PACK-ONE-INSIGHTS.md) and [implementation prompt](MY-PACK-ONE-INSIGHTS-IMPLEMENTATION-PROMPT.md). This design direction is **backlog scope, not a live feature**.
