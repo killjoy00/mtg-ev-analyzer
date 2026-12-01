@@ -1,6 +1,6 @@
 {
   "operation": "compare-production-runtime",
   "pr_number": 1898,
-  "source_parent": "61071c6fb28845d5f57fe1b80326dff6ff5b4dd6",
-  "reason": "Owner approved feature-scoped regression against exact deployed production source rather than the absolute distributed capacity ceiling. Run fixed paired gameplay, status and event workloads on one verified disposable 2-CU production clone, with predeclared relative route limits, unchanged correctness and cleanup checks. Track capacity separately in #1924. No production mutations or releases. Finalize supported private fixture path."
+  "source_parent": "467ff8f1a4aefe72500c30cdc20b733c92f18293",
+  "reason": "Owner approved moving membership eligibility entirely out of gameplay and reusing the existing ad placement decision. Repeat the same paired 25-player production-code comparison with all original relative thresholds and safety gates unchanged; specifically verify Daily-start regression is resolved. No production deployment or sponsorship activation."
 }
