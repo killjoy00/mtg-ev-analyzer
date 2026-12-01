@@ -48,3 +48,6 @@ Sponsor-shareable planning now requires complete past days, reconciled counts an
 ### Main integration
 
 Main da4fa50 includes 0086 and Google Play runtime. This branch now includes main as a merge parent, preserves the 0086 migration byte-for-byte, registers 0087 after 0086 in each affected release plan, and preserves Google Play gateway routes, protected notification handling, schema assertions, CI ownership and account lifecycle tests. The membership snapshot treats active Google Play Elite grants as ad-free; partial grants conservatively blocked, expired grants not treated as active. Sponsorship activation is separate. Do not deploy until exact combined-head verification, store/device and release approval gates pass.
+
+
+Owner decision November 30, 2026: feature performance is now evaluated by the paired production-code regression gate in PLATFORM-DEVICE-ACCEPTANCE.md, not the absolute distributed capacity ceiling. Track the unresolved distributed burst separately in #1924. All other release gates remain. A passing comparison does not certify launch capacity.

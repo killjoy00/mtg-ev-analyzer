@@ -74,7 +74,18 @@ async function arm(mode,source,sha,out) {
   const report={arm:mode,sha,fixture_sha:fixture.sha,branch,game_day:day,compute:{max_cu:2},waves:0,routes:{},passed:false,requests:0,sql_requests:0,response_bytes:0,failures:[]};
   const samples=Object.fromEntries(ROUTES.map(r=>[r,[]])),save=()=>fs.writeFileSync(out,JSON.stringify(report,null,2));
   const originalFetch=globalThis.fetch,log=console.log,errorLog=console.error;
-  const checkBudget=()=>{assert.ok(Date.now()-begin<=POLICY.maximum_elapsed_ms,'elapsed_ceiling');};
+  let stopped=false;
+  const checkBudget=()=>{assert.ok(!stopped,'arm_stopped');assert.ok(Date.now()-begin<=POLICY.maximum_elapsed_ms,'elapsed_ceiling');};
+  // Drain outstanding synthetic requests before restoring the restricted
+  // transport. Stop scheduling new operations after the first failed actor.
+  async function group(values,action){
+    const settled=await Promise.allSettled(values.map(async value=>{
+      try{return await action(value);}catch(e){stopped=true;throw e;}
+    }));
+    const failed=settled.find(r=>r.status==='rejected');
+    if(failed)throw failed.reason;
+    return settled.map(r=>r.value);
+  }
   try {
     // Remove control-plane credentials before importing either application.
     delete process.env.NEON_API_KEY;
@@ -112,7 +123,7 @@ async function arm(mode,source,sha,out) {
     const d=(actor,label,route,body,record)=>call(actor,draft.default,label,route,body,record);
     const g=(actor,label,route,body,record)=>call(actor,growth.default,label,route,body,record);
     async function wave(n,offset,record) {
-      const actors=await Promise.all(Array.from({length:n},async(_,i)=>{
+      const actors=await group(Array.from({length:n},(_,i)=>i),async i=>{
         const user=fixture.users[offset+i],signed=i%2===0,actor={i,signed};
         if(signed){actor.token=user.token;actor.csrf=user.csrf;actor.cookies='__Host-pack1_player='+user.token+'; __Host-pack1_account='+user.account+'; __Secure-pack1_csrf='+user.csrf;}
         else {
@@ -121,7 +132,7 @@ async function arm(mode,source,sha,out) {
           actor.token=guest.token;actor.cookies='__Host-pack1_player='+guest.token;
         }
         return actor;
-      }));
+      });
       async function status(actor){const data=await d(actor,'daily_status','/v1/daily-status',undefined,record);assert.equal(data.day,day,'daily_status_date');assert.equal(data.player.claimed,actor.signed,'daily_status_identity');}
       async function play(actor,body) {
         let run=await d(actor,body.daily?'daily_start':'practice_start','/v1/runs',body,record);
@@ -138,8 +149,8 @@ async function arm(mode,source,sha,out) {
       }
       // Fixed mixed lifecycle; two identical bursts per wave, no rolling
       // absolute threshold, no time-dependent hold iteration counts.
-      await Promise.all(actors.map(status));
-      await Promise.all(actors.map(async actor=>{
+      await group(actors,status);
+      await group(actors,async actor=>{
         await sleep(actor.i*100);
         const environment=['mixed','powered-cube','latest'][actor.i%3];
         await play(actor,{daily:true,environment,qa:true});
@@ -147,13 +158,13 @@ async function arm(mode,source,sha,out) {
         assert.ok(Array.isArray(board.rows),'leaderboard_rows');
         const event=await g(actor,'event','/v1/events',{events:[{name:'page_view',props:{}}]},record);
         assert.equal(event.accepted,1,'existing_event_accepted');
-      }));
-      await Promise.all(actors.map(status));
-      await Promise.all(actors.filter(a=>a.signed).map(async actor=>{
+      });
+      await group(actors,status);
+      await group(actors.filter(a=>a.signed),async actor=>{
         const sets=await d(actor,'practice_sets','/v1/practice-sets',undefined,record);assert.ok(Array.isArray(sets.sets),'practice_sets');
         await play(actor,{environment:actor.i%4===0?'mixed':'powered-cube',qa:true});
-      }));
-      await Promise.all(actors.map(status));
+      });
+      await group(actors,status);
     }
     const offset=mode==='baseline'?0:100;
     await wave(POLICY.warmup_players,offset,false);
