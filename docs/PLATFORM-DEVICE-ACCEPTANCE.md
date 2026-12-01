@@ -7,7 +7,7 @@ The owner authorized a staged production backend and gateway release, followed b
 1. Verify the exact integrated candidate and the [privacy review](PLATFORM-PRIVACY-REVIEW.md). The approved sentence and December 1 revision were read back at [packone.pro/privacy/](https://packone.pro/privacy/) after [#1913](https://github.com/killjoy00/mtg-ev-analyzer/pull/1913) and before the implementation merge.
 2. Use the [protected backend promotion](RELEASE-MIGRATIONS-AND-DIAGNOSTICS.md#reviewed-backend-promotion). Apply additive 0087 through the ledger before deploying the Functions in each environment. Run the development and production Function smoke checks before updating the production gateway. Preserve the last reviewed runtime revision for rollback. Keep additive schema, history and the registered 0087 file on runtime rollback. Use a reviewed compatibility revision if the prior source predates the ledger entry.
 3. Read back all production health revisions, schema compatibility, existing client behavior and protected gateway results. Reconcile the bounded Admin counts using aggregate, read-only checks. Direct sponsorship delivery stays off and Google Play checkout stays in its existing mode.
-4. Queue internal signing from reviewed main via the [mobile release runbook](mobile-release-runbook.md). These builds target the production gateway and use designated QA identities. Verify processing and exact installable build numbers in TestFlight and Google Play Internal Testing before requesting physical tests. On Android, sign the reviewed AAB, then use the exact-AAB workflow with the verified artifact and the internal track. A PR archive or bundle check does not distribute an app. Share access through existing tester groups privately.
+4. Queue internal signing from reviewed main via the [mobile release runbook](mobile-release-runbook.md). These builds target the production gateway. Automated QA uses separate test identities. Verify processing and exact installable build numbers in TestFlight and Google Play Internal Testing before requesting physical tests. On Android, sign the reviewed AAB, then use the exact-AAB workflow with the verified artifact and the internal track. A PR archive or bundle check does not distribute an app. Share access through existing tester groups privately.
 
 ## Integrated correctness and performance evidence
 
@@ -30,7 +30,7 @@ All four [exact-main RC stages](https://github.com/killjoy00/mtg-ev-analyzer/act
 
 ## Physical acceptance
 
-Use the same dedicated QA account on web, iOS and Android. Give its Pack One display name a `QA ` prefix before playing so the runs stay out of the business reports. Use distinct eligible formats/dates or practice runs to avoid a completed Daily blocking the next case.
+Use your regular Pack One account on web, iOS and Android. For a cross-device run, sign in to the same account on both devices. Regular-account play is included in normal reporting. Automated QA continues to use excluded test identities. Use another Daily format or a practice run if you have already completed the Daily.
 
 | Case | Steps | Verify internally |
 | --- | --- | --- |
@@ -41,7 +41,7 @@ Use the same dedicated QA account on web, iOS and Android. Give its Pack One dis
 | Cross-platform | Start on web, continue and finish in new iOS; start on Android, finish on web | Separate accepted start/finish stamps; same existing identity |
 | Resume | Leave an unfinished eligible run for 30+ minutes, then reopen on another platform; reopen immediately again | One observed resume per platform/game date; immediate reopen not a new resume |
 | Repair | Reload a completed result and replay a request if the QA harness allows | Accepted completion platform immutable; no extra results/events |
-| Ads | Repeat the Daily flow with ordinary and verified ad-free QA memberships | The protected production release keeps direct sponsorship delivery off. Isolated contract tests exercise actual placement eligibility. Verify the existing app experience still honors Supporter and Elite ad-free access. |
+| Ads | If your regular account already has Supporter or Elite, check that it stays ad-free during normal play | Isolated contract tests cover ordinary, Supporter and Elite eligibility. Direct sponsorship delivery is disabled in this release. |
 | Admin | Review platform and format counts, unknown bucket, matrix, cohorts, and QA exclusions | Reconcile totals; no personal or provider token data in reports |
 
 Physical testing validates device transport and user-visible behavior; synthetic tests separately verify spoofing, conflict races, failure repair, deletion and authorization. Never create a real payment solely for analytics QA.
