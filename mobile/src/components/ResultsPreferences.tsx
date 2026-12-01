@@ -12,7 +12,7 @@ import {themedStyles,useAppTheme} from '@/src/appearance';
 export function ResultsPreferences({settings=false,section,between}:{settings?:boolean;section?:'emails'|'privacy';between?:React.ReactNode}){
  useAppTheme();
  const [state,setState]=useState<ResultsSnapshot|null>(null);
- const [retry,setRetry]=useState(0);
+ const retryLoad=useRef<(() => void) | null>(null);
  const [kind,setKind]=useState<'prompt'|'notice'|null>(null);
  const [message,setMessage]=useState(''),[saving,setSaving]=useState(false);
  const [newsChoice,setNewsChoice]=useState<'on'|'off'|null>(null),[weeklyChoice,setWeeklyChoice]=useState(false);
@@ -31,9 +31,10 @@ export function ResultsPreferences({settings=false,section,between}:{settings?:b
     if(active&&version===generation.current)setKind(shown.presentation||null);
    }catch{if(active&&version===generation.current&&settings)setMessage('Could not load results preferences.');}
   };
+  retryLoad.current=()=>{void load();};
   void load();const unsubscribe=subscribeSession(()=>{void load();});
-  return ()=>{active=false;generation.current++;owner.current=null;unsubscribe();};
- },[settings,retry]));
+  return ()=>{active=false;generation.current++;owner.current=null;retryLoad.current=null;unsubscribe();};
+ },[settings]));
  const save=async(action:string)=>{
   const session=owner.current,version=generation.current;if(!session)return;
   setSaving(true);setMessage('');
@@ -42,7 +43,7 @@ export function ResultsPreferences({settings=false,section,between}:{settings?:b
   finally{if(version===generation.current)setSaving(false);}
  };
  const button=(label:string,action:string,selected?:boolean)=><Pressable key={action} accessibilityRole="button" accessibilityState={{disabled:saving||action.includes('::'),...(selected===undefined?{}:{selected})}} disabled={saving||action.includes('::')} style={styles.button} onPress={()=>void save(action)}><Text style={styles.label}>{label}</Text></Pressable>;
- if(!state?.active)return <View style={styles.section}>{null}{null}{settings&&message?<View style={styles.section}><Text accessibilityRole="alert" style={styles.body}>{message}</Text><Pressable accessibilityRole="button" style={styles.button} onPress={()=>setRetry(value=>value+1)}><Text style={styles.label}>Retry</Text></Pressable></View>:null}{between}{null}{null}</View>;
+ if(!state?.active)return <View style={styles.section}>{null}{null}{settings&&message?<View style={styles.section}><Text accessibilityRole="alert" style={styles.body}>{message}</Text><Pressable accessibilityRole="button" style={styles.button} onPress={()=>retryLoad.current?.()}><Text style={styles.label}>Retry</Text></Pressable></View>:null}{between}{null}{null}</View>;
  return <View style={styles.section}>
   {section!=='privacy'&&kind==='prompt'?<View style={styles.section}>
    <Text style={styles.heading}>{copy.newSetTitle}</Text>

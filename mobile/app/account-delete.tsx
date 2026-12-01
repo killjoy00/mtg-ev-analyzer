@@ -28,7 +28,8 @@ import { useAccountState } from '@/src/hooks/useAccountState';
 import { openAppleSubscriptionManagement } from '@/src/iap/apple-store';
 import { colors, spacing } from '@/src/theme';
 
-const BILLING_WARNING = 'Deleting your Pack One account does not cancel subscriptions. Manage or cancel billing through your original subscription provider or contact support.';
+const billingProvider = Platform.OS === 'ios' ? 'Apple or Patreon' : Platform.OS === 'android' ? 'Google Play or Patreon' : 'your subscription provider';
+const BILLING_WARNING = `Deleting your Pack One account does not cancel subscriptions. Manage or cancel billing through ${billingProvider}. If you subscribed elsewhere, use your original subscription provider or contact support.`;
 
 function AccountDeleteScreen() {
   const { session, account, busy, message: loadMessage, refresh, clearAccount } = useAccountState({ requireAccount: true });
@@ -106,7 +107,7 @@ function AccountDeleteScreen() {
   const confirmDelete = () => {
     Alert.alert(
       'Permanently delete Pack One account?',
-      'This permanently deletes your Pack One profile, career, scores and Draft Runs. It does not cancel subscription billing. This cannot be undone.',
+      `This permanently deletes your Pack One profile, career, scores and Draft Runs. It does not cancel ${billingProvider} billing or subscriptions purchased elsewhere. This cannot be undone.`,
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Delete permanently', style: 'destructive', onPress: () => void performDelete() },

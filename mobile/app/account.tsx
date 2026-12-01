@@ -133,13 +133,12 @@ function AccountScreen() {
   useEffect(() => {
     let active = true;
     if (!session || !membershipOwner || !account) return;
-    setMembership(null);
     void loadNativePatreonStatus(session).then(data => {
       if (active) setMembership({ owner: membershipOwner, data });
     }).catch(() => { if (active) setMembership({ owner: membershipOwner, data: null }); });
     return () => { active = false; };
   }, [session, membershipOwner, account]);
-  const access = membership?.owner === membershipOwner ? membership?.data : null;
+  const access = membershipOwner && membership?.owner === membershipOwner ? membership.data : null;
   const membershipLabel = access
     ? access.account_capabilities.includes('custom_corpus') && access.account_capabilities.includes('unlimited_cube_practice') ? 'Elite'
       : !access.configured ? 'Status unavailable' : access.ad_free ? 'Supporter' : access.connected ? 'Patreon connected' : 'Free'
