@@ -54,7 +54,7 @@ test('account, privacy, and terms copy still cover website and mobile apps', () 
 });
 
 test('platform attribution privacy disclosure is identical on web and native', () => {
-  const disclosure = "We record whether you play on the web or in a mobile app, the mobile operating system when known, and your advertising eligibility to improve Pack One and plan sponsorships.";
+  const disclosure = "We record which platform you play on and whether you're eligible to see ads to help us understand how players use Pack One and improve the experience.";
   for (const path of ['privacy/index.html', 'mobile/src/nativeEditorial.ts']) {
     const content = readFileSync(join(root, path), 'utf8');
     assert.equal(content.split(disclosure).length - 1, 1, path + ' must contain the complete disclosure exactly once');
