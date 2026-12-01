@@ -102,7 +102,39 @@ def self_test():
         pass
     else:
         raise AssertionError('unsafe membership accepted')
-    print('Joint production reader contracts passed: membership template guard.')
+    # puzzles() against a fake read-only connection: column order and filters
+    pack = [['a', 'Card A', .6], ['b', 'Card B', .4]]
+    good = ('pid1', 'v10', 'PremierDraft', base.MODEL, 2, True, 'b', 50, 'medium', .66, .66, pack, ['X'], 'h' * 32)
+    rows_in = [good, ('pid2', 'v10', 'PremierDraft', 'other', 1, True, 'a', 1, 'easy', .1, 1., pack, [], 'h2'),
+               ('pid3', 'v10', 'PremierDraft', base.MODEL, 3, True, 'a', 1, 'easy', .1, 1., pack, ['X'], None)]
+
+    class Cur:
+        def __init__(self, rows):
+            self.rows, self.itersize = rows, 0
+        def __enter__(self):
+            return self
+        def __exit__(self, *a):
+            return False
+        def execute(self, q, args=None):
+            if 'draft_run_serving_revision' in q:
+                self.rows = [('r1',)]
+            assert ';' not in q
+        def fetchone(self):
+            return self.rows[0]
+        def __iter__(self):
+            return iter(self.rows)
+
+    class Conn:
+        def execute(self, q):
+            return Cur([('on',)])
+        def cursor(self, name=None):
+            return Cur(list(rows_in) if name else [])
+        def commit(self):
+            pass
+    out, audit = puzzles(Conn(), policy, 'ktk')
+    assert len(out) == 1 and out[0]['source_hash'] == 'h' * 32 and out[0]['trophy'] == 'Card B'
+    assert audit['non_v6_model'] == 1 and audit['pool_length_mismatch'] == 1 and audit['scorable'] == 1
+    print('Joint production reader contracts passed: membership template guard, row parsing.')
 
 
 if __name__ == '__main__':

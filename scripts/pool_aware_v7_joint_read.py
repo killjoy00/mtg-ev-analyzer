@@ -138,8 +138,13 @@ def shadow(sid, a):
     if 'production_isolation' not in final:
         raise ValueError('J final output lacks fold isolation of the shadow')
     audit = read_json(a.tables_report)['production_shadow']
+    scores = {}
     r = js.report(sid, a.joint / 'validation-probabilities-J.npz', a.private_output, v['metadata'], c, final,
-                  read_json(a.policy), audit)
+                  read_json(a.policy), audit, scores_out=scores)
+    if a.private_scores:
+        fd = os.open(a.private_scores, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, 'w') as h:
+            json.dump({str(k): x for k, x in scores.items()}, h)
     r.update({'protocol': 'v7-joint-v1', 'phase': 'production-shadow', 'read_only': True,
               'tables_production_audit': audit, 'fold_isolation': final['production_isolation']})
     a.output.parent.mkdir(parents=True, exist_ok=True)
@@ -184,7 +189,7 @@ def main():
     p.add_argument('--set')
     p.add_argument('--config', type=Path, default=JOINT_CONFIG)
     for k in ('prior', 'private', 'snapshot', 'output', 'joint', 'temperatures', 'acceptance', 'fits', 'registry',
-              'reviewed', 'weights', 'connection_file', 'policy', 'private_output', 'tables_report'):
+              'reviewed', 'weights', 'connection_file', 'policy', 'private_output', 'tables_report', 'private_scores'):
         p.add_argument('--' + k.replace('_', '-'), type=Path)
     p.add_argument('--snapshot-sha256')
     a = p.parse_args()

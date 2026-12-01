@@ -356,3 +356,27 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
   - **Checks.**
     - **Fold path.** The final path's fold scoring matches a direct refit within 1e-6 on KTK, and the leakage script asserts this.
     - **Source overlap.** A read-only count workflow (`pool-aware-v7-joint-source-overlap.yml`) measures how many stored puzzles have a training source, so the isolation is known to engage.
+- **2026-11-30, synergy and fold isolation.** On KTK, J2-s1 plus synergy and recency roughly doubles the in-sample advantage that fold isolation removes:
+  - log loss: 0.052, against 0.024 for J2-s1;
+  - mean findability change: 2.8 points (95th percentile 8.6);
+  - floor crossings: 2.3%.
+  - **Runtime.** The fold fit takes 51 s, against 17 min for the full fit with its tuning grid, so isolation adds little time to the read.
+- **2026-11-30, difficulty backtest (owner: validate the approach against Pack One players; `scripts/pool_aware_v7_difficulty_backtest.py`).**
+  - **Benchmark.** The share of independent first-encounter players who chose the trophy on historical Dailies: Easy above 75%, Medium 30 to 75%, Hard below 30%. Sensitivity runs at 50, 100 and 150 answers.
+  - **Baseline, now.** A read-only workflow (`pool-aware-v7-difficulty-backtest-baseline.yml`) reports:
+    - coverage;
+    - the existing support-ratio bands against the benchmark;
+    - the always-majority baseline;
+    - the noise ceiling: the expected accuracy of a perfect predictor, given each puzzle's answer count (empirical-Bayes beta-binomial).
+  - **v7 comparison, inside the read.** It runs after the production shadow, on J's fold-isolated findability and expected score.
+    - **Privacy.** Each format's read job joins the private scores to the answers and uploads binned counts only. The aggregate job pools them.
+    - **Report-only.** The step continues on error, so it cannot fail the read.
+  - **Analyses, predeclared:**
+    - calibration of the match rate by findability bucket;
+    - the benchmark cuts applied to findability directly;
+    - findability thresholds chosen out of sample, leaving one format out and training before 2026-11-18 to test after it;
+    - v7 against the existing bands on the same puzzles, with a cluster bootstrap over formats;
+    - the out-of-sample value expected score adds;
+    - the match-rate distribution below the 12% floor;
+    - breakdowns by pick, by trophy/J agreement, and Cube against regular formats.
+  - **Coverage limit.** Only puzzles in the current serving membership are rescored; puzzles served from earlier corpus versions are counted but not rescored.

@@ -67,7 +67,7 @@ def bucket(x, cuts):
     return f'>={cuts[-1]:g}'
 
 
-def report(sid, export_path, private_path, metadata, config, final, policy, tables_audit=None):
+def report(sid, export_path, private_path, metadata, config, final, policy, tables_audit=None, scores_out=None):
     scope = final['scope']
     a = float(config['temperature_exponents']['J'][scope])
     tau = float(config['map_b']['tau_powered_cube' if sid == CUBE else 'tau_regular'])
@@ -123,6 +123,9 @@ def report(sid, export_path, private_path, metadata, config, final, policy, tabl
         find = float(q[t])
         expected = float(np.dot(q, grades))
         j_ok = len(names) >= FOUR_CARD_MINIMUM and find >= FINDABILITY_FLOOR
+        if scores_out is not None:          # private, for the difficulty backtest in the same job
+            scores_out[o] = {'findability': find, 'expected': expected, 'top_is_trophy': int(np.argmax(q)) == t,
+                             'candidates': len(names), 'mode': meta['mode']}
         window = first <= pick <= maximum
         for tag, ok in (('all_picks', True), ('run_window', window)):
             if not ok:
