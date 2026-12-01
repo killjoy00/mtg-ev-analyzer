@@ -81,6 +81,15 @@ existing membership have separate actions. Apple pricing comes from StoreKit,
 including its localized price and billing period. Do not change provider prices
 as part of a copy update.
 
+Since [PR #1923](https://github.com/killjoy00/mtg-ev-analyzer/pull/1923), use
+[packone.pro/elite/](https://packone.pro/elite/) in new membership-comparison and
+check-membership links. The previous `/patreon/` page remains a permanent redirect,
+with query/fragment preservation when JavaScript runs and a landing-page fallback
+without JavaScript. Keep the established `/?patreon=activate` link for post-purchase
+activation and leave callback/webhook URLs unchanged. The previously published
+copy below is a historical record, not a claim that the external Patreon editor
+has been updated again.
+
 Free includes all three Dailies and unlimited regular mixed-set practice with a
 free account. Supporter funds ongoing development and removes promotions. Elite
 adds custom-set and unlimited Powered Cube practice. Both paid tiers suppress
@@ -183,4 +192,11 @@ subscription observations, then premium usage within 24 hours. Exclude staff/QA,
 keep Apple Sandbox separate, and let cohorts mature for 24 hours. These are not
 payment receipts: a restore or reactivation must not count as a new purchase.
 `elite_upgrade_handoff` is an internal membership-page visit, not checkout.
+For website offer views, `membership_offer_viewed` with `context=web` records
+`source=nav`, `practice_intro`, `daily_handoff`, `my_pack_one` or
+`account_membership` for the corresponding new links. Direct or unrecognized
+entries fall back to `membership_page`. Compare aggregate source performance,
+not paid activations attributed to a particular link without validated evidence.
+Historical handoffs to `/patreon/` and current handoffs to `/elite/` retain the
+same meaning.
 Do not publish production analytics outputs in this public repository.

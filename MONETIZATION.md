@@ -27,6 +27,29 @@ Updated November 17, 2026. Website Google AdSense remains disabled. The owner co
 
 ## Membership
 
+### Website discovery and entry points
+
+The first-party membership comparison and existing purchase/connection page is
+[Pack One Elite](https://packone.pro/elite/). Use ordinary header navigation
+(available to guests and members), contextual links in the Practice introduction
+and completed-Dailies handoff, and secondary non-Elite upgrade actions in My Pack
+One. Learn belongs in the footer; do not add Elite there. Preserve free play and
+existing membership states; do not add proactive promotions or interrupt gameplay.
+
+Keep `/patreon/` permanently as a compatibility redirect. With JavaScript it
+preserves the query string and fragment, including `#connect`; without JavaScript
+it falls back to the membership landing page. The Patreon Welcome Note activation
+route `/?patreon=activate`, OAuth callbacks, webhook paths, and provider-specific
+purchase and restoration flows are unchanged. Use `/elite/` for new membership
+links, not for replacing provider API paths.
+
+The existing `membership_offer_viewed` event distinguishes web entry sources
+`nav`, `practice_intro`, `daily_handoff`, `my_pack_one` and
+`account_membership`; direct or unrecognized entries use `membership_page`.
+These are offer views, not purchases. Use the existing membership funnel; no new
+tracking system or promotional targeting is authorized.
+
+
 The $3 Supporter and $7 Elite Member tiers both include ad-free browsing while signed in to Pack One with Patreon connected and verified. The policy is keyed to the Pack One campaign, tier IDs and provider state, never price: active patrons, former patrons that still retain the qualifying tier, free trials and gifted qualifying memberships are ad-free; declined memberships and declined/refunded/fraud/deleted charge states are not. Only Elite grants unlimited Cube practice and custom-set practice; regular practice remains free for authenticated accounts.
 
 The Elite Patreon Welcome Note directs members to `https://packone.pro/?patreon=activate`. Pack One signs the member into the existing account flow as needed, authorizes Patreon only when necessary, and unlocks benefits only from authoritative provider-derived capabilities. Browser `patreon_activation_succeeded` is descriptive UX telemetry; conversion/abandonment reporting uses the server-only `elite_activated` entitlement transition with a 24-hour maturity window. Issue #181 is closed.

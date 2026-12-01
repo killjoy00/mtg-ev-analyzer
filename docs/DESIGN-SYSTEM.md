@@ -33,12 +33,28 @@ pixels on desktop). The primary action stays in a bottom bar: Lock pick appears 
 card is chosen (immediately in Practice, where it holds rerolls), and Next pick floats in
 the same place on the reveal. Views after the first open at the run header.
 
-Guest primary navigation is Daily Run, Practice, How To Play, and Sign in.
-Practice remains visible while account status is being checked or unavailable.
-Signed-in desktop navigation is Daily Run, Practice, Leaders, Learn, and
-My Pack One. On narrow signed-in screens Daily Run is omitted from the nav because
-the Pack One brand returns to Daily home; Practice, Leaders, Learn, and My Pack One
-remain visible. Practice is a dedicated hub with unlimited regular Draft Run practice plus Elite
+Guest website primary navigation is Daily Run, Practice, How To Play, Elite, and
+Sign in. Practice and Elite remain visible while account status is being checked
+or unavailable. Signed-in desktop navigation is Daily Run, Practice, Leaders,
+Elite, and My Pack One. On narrow signed-in screens Daily Run is omitted from
+the nav because the Pack One brand returns to Daily home; Practice, Leaders,
+Elite, and My Pack One remain visible. Learn moves to the website footer, with
+About, Contact, Privacy and Terms; do not duplicate Elite in the footer. Preserve
+the existing How To Play and account-state rules. Apply changes consistently to
+manual HTML, account-aware hydration and the generated guide templates.
+
+Elite is an ordinary, plainly styled navigation destination, not a promotional
+banner. Its canonical website destination is `/elite/`. Link the existing Elite
+reference in the Practice introduction and the signed-in handoff after all three
+Dailies are complete; do not create a competing call to action. In My Pack One,
+non-Elite Become Elite / Upgrade to Elite actions are secondary. Members with
+active Elite access see their existing access/management states instead of an
+upgrade prompt. No proactive upsell, modal, urgency treatment, or extra
+membership promotion on unfinished Dailies is authorized by this change.
+Native navigation and provider-appropriate membership flows are intentional
+exceptions; do not copy website navigation or purchase links into native tabs.
+
+ Practice is a dedicated hub with unlimited regular Draft Run practice plus Elite
 Powered Cube and custom-set practice. Its three cards remain visible for guests,
 free accounts, Elite accounts, and loading/error states. Guests must sign in for
 any practice; free accounts can start only regular Draft Runs; Elite accounts can
@@ -59,9 +75,12 @@ Reading pages, results, leaderboards and the custom-set picker keep their narrow
 columns, but those columns start at the same left edge as the logo instead of
 being centered. Running text stops at 68 characters.
 
-At 700px and narrower the menu is one row: the logo, the section links, and the
-account link at the far end. At 600px and narrower the logo shows only the P¹ mark
-(the link keeps its "Return to Pack One home" label), so the bar is 48px tall.
+At 700px and narrower keep the logo and navigation on one row when they fit;
+allow the section links to wrap onto another row instead of clipping, scrolling
+horizontally, or hiding a destination. At 600px and narrower the logo shows only
+the P¹ mark (the link keeps its "Return to Pack One home" label). Keep navigation
+targets at least 44px high, including when the header wraps. Check guest,
+account-checking, and signed-in layouts at 320, 390, 768 and 1440px.
 
 Text sizes come from one scale. Reading and interface text uses 11, 12, 13, 14,
 16, 17 (long-form prose), 18 and 20px. Display headings use 22, 24, 28, 32, 36,

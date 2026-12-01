@@ -1,13 +1,13 @@
 # Pack One Weekly and Patreon editorial schedule
 
-**One application only:** [Unified publisher contract](PACK-ONE-PATREON-PUBLISHER.md) supersedes the previous split Windows setup. Both weekly formats run in one paired application. Season and Lab content must attach to the same publisher; no separate installer, pairing, process, or start-up entry.
+**One application only:** [Unified publisher contract](PACK-ONE-PATREON-PUBLISHER.md) supersedes the previous split Windows setup. Both weekly formats run in one paired application. Season content must attach to the same publisher; no separate installer, pairing, process, or start-up entry. Pack One Lab is retired and is not part of the active editorial schedule.
 
 ## Approved cadence
 
 - Pack One Weekly: Monday at 12:00 p.m. America/Chicago; previous completed Monday–Sunday Pacific game dates. First eligible recap: December 7, 2026 at noon Central, covering November 30–December 6 Pacific game dates. The November 30 edition is intentionally skipped without backfill for the Star Trek launch; the original named-results privacy cutoff is unchanged.
 - Pick of the Week: Wednesday in the existing morning slot, 9 a.m. Central or later. Thursday is recovery only for the same immutable week, title, image and desktop journal. No automatic post on other days. A Wednesday attempt that may have queued or published is **not** safe to retry blindly; reconcile before retrying.
 - Midseason Set Guide and Season Results & Awards: separate season-triggered automation, not shipped by this PR.
-- Pack One Lab: proposed Friday publication, developed separately. New-set announcement, player interviews and product updates remain manual.
+- New-set announcements, player interviews and product updates remain manual. No Friday Pack One Lab publication; the owner retired the series on November 30, 2026.
 
 ## Monday recap
 

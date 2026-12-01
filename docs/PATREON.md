@@ -39,6 +39,14 @@ account identity; Patreon is a linked provider, not a login replacement.
 
 ## Elite Welcome Note activation
 
+The website membership landing page is now [`/elite/`](https://packone.pro/elite/)
+([#1923](https://github.com/killjoy00/mtg-ev-analyzer/pull/1923)). For new links use
+that canonical page. Keep the legacy `/patreon/` route permanently, including
+query/fragment preservation in the JavaScript redirect and a no-script landing
+fallback. Do not change the post-purchase activation URL below, the provider
+callback, the webhook or the native transport as part of the page move.
+
+
 Phase 0 on September 22, 2026 verified with the same already-linked owner Patreon
 identity that the existing `identity` OAuth scope returns the Pack One campaign
 membership and exact Elite tier. The OAuth callback immediately reapplied the
