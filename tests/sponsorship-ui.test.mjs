@@ -7,7 +7,7 @@ test('package defaults preserve approved scope and pricing',()=>{
   assert.deepEqual(packageDefaults('powered-cube'),{inventory:['format_home:powered-cube','daily_result:powered-cube'],price_cents:4900});
   assert.equal(packageDefaults('all').inventory.length,7);
   assert.equal(packageDefaults('all').price_cents,9900);
-  assert.equal(packageDefaults('launch').price_cents,9900);
+  assert.deepEqual(packageDefaults('launch'),{inventory:['home_banner','format_home:latest','daily_result:latest'],price_cents:7900});
   assert.throws(()=>packageDefaults('unknown'));
   assert.equal(campaignFields({id:'private',sponsor:'Fixture'}).id,undefined);
 });
@@ -26,7 +26,7 @@ test('gateway allows only explicit management methods and paths',()=>{
 
 test('campaign price entry uses dollars and converts exact cents without rounding',()=>{
   for(const [text,cents] of [['49',4900],['49.99',4999],['0.29',29],['.5',50],['0',0],['1000000.00',100000000]])assert.equal(campaignPriceCents(text),cents);
-  for(const cents of [0,1,29,4900,9900,14900,100000000])assert.equal(campaignPriceCents(campaignPriceDollars(cents)),cents);
+  for(const cents of [0,1,29,2900,4900,5900,7900,9900,14900,100000000])assert.equal(campaignPriceCents(campaignPriceDollars(cents)),cents);
   for(const invalid of ['', '-1', '1.999', '1e3', 'Infinity', '1000000.01', '$49', '1,000'])assert.throws(()=>campaignPriceCents(invalid));
 });
 test('local campaign date entry preserves stored instants and rejects clock-change ambiguity',()=>{

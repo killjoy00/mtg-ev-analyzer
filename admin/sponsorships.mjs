@@ -50,7 +50,7 @@ export function campaignFields(row){
 export function packageDefaults(kind){
   if(kind==='home_banner')return {inventory:['home_banner'],price_cents:0};
   if(kind==='all')return {inventory:Object.keys(labels),price_cents:9900};
-  if(kind==='launch')return {inventory:['home_banner','format_home:latest','daily_result:latest'],price_cents:9900};
+  if(kind==='launch')return {inventory:['home_banner','format_home:latest','daily_result:latest'],price_cents:7900};
   if(Object.hasOwn(FORMATS,kind))return {inventory:['format_home:'+kind,'daily_result:'+kind],price_cents:4900};
   throw Error('Unknown sponsorship package.');
 }
@@ -90,7 +90,7 @@ export async function renderSponsorships(root,request,{isCurrent=()=>true}={}){
   const notice=node('p','',{role:'status','aria-live':'polite'}),list=node('div'),editor=node('div'),preview=node('div'),report=node('div');
   const nav=node('div',null,{class:'sponsor-admin-actions'});
   const defaults=node('select',null,{'aria-label':'Campaign package'});
-  for(const [v,t] of [['mixed','Draft Run — $49'],['powered-cube','Powered Cube — $49'],['latest','Latest Set — $49'],['all','All Dailies — $99 intro'],['launch','Set launch — $99'],['home_banner','Home banner — custom price']]){
+  for(const [v,t] of [['mixed','Draft Run — $49'],['powered-cube','Powered Cube — $49'],['latest','Latest Set — $49'],['all','All Dailies — $99 intro'],['launch','Set launch — $79'],['home_banner','Home banner — custom price']]){
     const opt=node('option',t,{value:v});defaults.append(opt);
   }
   nav.append(defaults,action('New draft',()=>edit(null,defaults.value)),action('Refresh campaigns',()=>void refresh()));
