@@ -473,3 +473,13 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
   - **Config:** `map_b` updated, with the J2-s1 values kept under `previous_j2_s1`. Not frozen.
   - **Serving part 1** has been rerun with these values by the same agent.
   - **Cold start** is still running.
+- **2026-12-01, development dry run of the acceptance scorer for the selected recipe (metrics agent, run 46673772391).**
+  - **Module.** The pinned metrics module needs no change, and Map B reproduces v6's below-25 counts exactly (regular 15,306; Cube 287).
+  - **Against the J2-s1 proxy:**
+    - conditions 1, 2, 5 and 6 pass in every applicable scope;
+    - 7a and 7b are blocked: there is no Traditional data in development;
+    - conditions 3 (profile AUC) and 4 (within-skill r) fail.
+  - **Why 3 and 4 fail.** Their point estimates are near zero, but the 95% intervals (AUC about +-0.007, r about +-0.002 to 0.004) are wider than the non-inferiority margins (-0.002, -0.001). The earlier J2-s1-vs-J2 dry run failed both the same way, so this reflects comparator similarity and interval width, not direction.
+    - **Exception:** Legacy AUC's point estimate (-0.005) is itself below the margin.
+  - **Validation precision.** The validation window is about 2.5 times larger. Projected half-widths are about 0.0046 (AUC) and 0.0015 to 0.0023 (r), so passing needs point estimates of roughly +0.0026 AUC and +0.0005 to +0.0013 r against the actual retrofit.
+  - **Before freezing,** a preview against the actual retrofit comparator. `pool-aware-v7-retrofit-exports.yml` re-runs the retrofit development fit, must reproduce run 46424908905's joined loss banks exactly, and exports every arm's raw per-decision probabilities (both cohorts, J export layout) for the metrics agent's paired AUC and within-skill r.

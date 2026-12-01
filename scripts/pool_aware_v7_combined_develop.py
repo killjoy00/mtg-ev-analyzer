@@ -80,7 +80,27 @@ def per_draft(rows):
     return sources, loss, n, hits
 
 
-def develop(sid, prior_folder, weights_path, snapshot_path, output):
+def export_rows(path, elite, control, ordinal):
+    """Per-decision probabilities of one arm in the J export layout (the
+    acceptance scorer's development input): strong (cohort 0) and ordinary
+    (cohort 1) residual holdout rows, phase 1, raw normalized probabilities
+    before any temperature, and v6 for the same rows."""
+    rows = [(0, r, k) for r, _, k in elite] + [(1, r, k) for r, _, k in control]
+    off, cards, prob, v6 = [0], [], [], []
+    for _, r, _ in rows:
+        p, q = weights(r, skill.APPLY), weights(r, skill.ZERO)
+        if len(p) != len(r.candidates) or abs(sum(p) - 1) > 1e-9:
+            raise ValueError('retrofit prediction is not a normalized distribution')
+        cards.extend(r.candidates); prob.extend(p); v6.extend(q); off.append(len(cards))
+    np.savez_compressed(path, rows=np.arange(ordinal, ordinal + len(rows)), draft=np.array([r.source for _, r, _ in rows], dtype=str),
+                        pick=np.array([k for _, _, k in rows]), cohort=np.array([c for c, _, _ in rows]),
+                        phase=np.ones(len(rows), dtype=int), chosen=np.array([r.chosen for _, r, _ in rows]),
+                        cand_offsets=np.array(off), card=np.array(cards, dtype=str), probability=np.array(prob),
+                        v6_probability=np.array(v6))
+    return len(rows)
+
+
+def develop(sid, prior_folder, weights_path, snapshot_path, output, export=False, reproduce=None):
     config, config_sha = cb.load_config()
     W = cb.load_weights(weights_path, config)
     snap = cb.load_snapshot(snapshot_path, config)
@@ -111,20 +131,28 @@ def develop(sid, prior_folder, weights_path, snapshot_path, output):
     fit = {'layers': layers, 'outcome_available': strengths is not None, 'strengths': strengths or {}}
     arms, available = cb.build_arms(sid, fit, W, config, groups.__getitem__)
     rules, rules_v2 = mana.index(metadata), v2.index(metadata)
-    hold = test['elite']
+    hold, hold_o = test['elite'], test['control']
+    output.mkdir(parents=True, exist_ok=True)
+    exported = {}
     rows = {'v6': [(r.source, weights(r, skill.ZERO), r.chosen) for r, _, _ in hold]}
     scored = final.predict_pairs(hold, metadata, ref_context, ref_cards)
     rows['refit'] = [(r.source, weights(r, skill.APPLY), r.chosen) for r, _, _ in scored]
+    if export:
+        exported['refit'] = export_rows(output / 'retrofit-probabilities-refit.npz', scored,
+                                        final.predict_pairs(hold_o, metadata, ref_context, ref_cards), 0)
     del scored
     for layer in cb.LAYERS:
         prepared = cb.prepare_layer(hold, rules_v2, rules, cb.layer_weights(sid, layer, W))
+        prepared_o = cb.prepare_layer(hold_o, rules_v2, rules, cb.layer_weights(sid, layer, W)) if export else None
         for card in cb.CARDS:
             name = f'{layer}-{card}'
             scored = arms[name].apply(hold, rules_v2, rules, None, prepared)
             rows[name] = [(r.source, weights(r, skill.APPLY), r.chosen) for r, _, _ in scored]
+            if export:
+                exported[name] = export_rows(output / f'retrofit-probabilities-{name}.npz', scored,
+                                             arms[name].apply(hold_o, rules_v2, rules, None, prepared_o), 0)
             del scored
-        del prepared
-    output.mkdir(parents=True, exist_ok=True)
+        del prepared, prepared_o
     banks = {}
     for name, rs in rows.items():
         banks[name] = per_draft(rs)
@@ -145,6 +173,19 @@ def develop(sid, prior_folder, weights_path, snapshot_path, output):
                              'converged': {c: v['models'][c]['optimizer'].get('converged') if isinstance(v['models'][c]['optimizer'], dict) else None
                                            for c in cb.COHORTS},
                              'outcome_beta': (v['outcome'] or {}).get('beta')} for l, v in layers.items()}}
+    if export:
+        report['exports'] = {'rows_per_arm': exported, 'cohorts': {'strong': len(hold), 'ordinary': len(hold_o)},
+                             'layout': 'J holdout export (rows, draft, pick, cohort, phase=1, chosen, cand_offsets, card, '
+                                       'probability = raw normalized arm prediction before temperature, v6_probability)'}
+    if reproduce is not None:
+        # the original development run's strong loss banks must be reproduced
+        with np.load(reproduce, allow_pickle=False) as z:
+            if [str(x) for x in z['sources']] != list(banks['v6'][0]):
+                raise ValueError('holdout drafts differ from the original development run')
+            gaps = {k: float(np.abs(z[f'{k}__loss'] - banks[k][1]).max()) for k in banks}
+            if max(gaps.values()) > 1e-9 or any(not np.array_equal(z[f'{k}__n'], banks[k][2]) for k in banks):
+                raise ValueError(f'does not reproduce the original development loss banks: {gaps}')
+        report['reproduction'] = {'max_per_draft_loss_gap': gaps, 'source': str(reproduce)}
     (output / 'retrofit-development.json').write_text(json.dumps(report, indent=2, sort_keys=True, default=str) + '\n')
     print(json.dumps({k: report[k] for k in ('set', 'holdout_strong_decisions', 'holdout_strong_drafts', 'outcome_available', 'arm_available')}), flush=True)
     return report
@@ -237,14 +278,15 @@ def main():
     p.add_argument('--self-test', action='store_true')
     p.add_argument('--stage', choices=('develop', 'join', 'manifest'))
     p.add_argument('--set')
-    for k in ('prior', 'weights', 'snapshot', 'output', 'retrofit', 'joint', 'tables', 'pooled'):
+    for k in ('prior', 'weights', 'snapshot', 'output', 'retrofit', 'joint', 'tables', 'pooled', 'reproduce'):
         p.add_argument('--' + k, type=Path)
     p.add_argument('--run-id')
+    p.add_argument('--export', action='store_true', help='per-decision probabilities of every arm, both cohorts')
     a = p.parse_args()
     if a.self_test:
         self_test()
     elif a.stage == 'develop':
-        develop(a.set, a.prior, a.weights, a.snapshot, a.output)
+        develop(a.set, a.prior, a.weights, a.snapshot, a.output, a.export, a.reproduce)
     elif a.stage == 'join':
         join(a.retrofit, a.joint, a.tables, a.output)
     elif a.stage == 'manifest':
