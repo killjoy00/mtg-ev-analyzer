@@ -1,5 +1,5 @@
 {
   "operation": "deploy-secure-auth",
-  "reason": "Owner authorized opening Google Play Elite checkout. Redeploy the reviewed backend at exact main with Google Play in checkout mode: server verification, authenticated RTDN intake and maintenance stay on, and new Android purchases are allowed. Production logs show the dedicated packone-play-billing runtime identity now authorized by Google Play (voided-purchases discovery succeeding since 23:52 UTC); the monthly Elite base plan is active at US $7.00 and CAD 9.99; billing-enabled Android 101313 is submitted to Production. Historical out-of-app recovery stays off. Preserve dormant sponsorship settings and all other release controls; verify exact revision and production smoke readback.",
+  "reason": "Owner authorized completing the Daily homepage release (#1922). Promote the reviewed main backend, including the read-only scheduled Latest Set display-name field, through the existing protected development-first secure-auth release. Preserve Google Play checkout, dormant sponsorship delivery, existing reminder and results-email controls, and all launch and corpus settings. Verify the exact revision and existing live smoke and timing gates. No mobile distribution, campaign activation, or set activation.",
   "google_play": "checkout"
 }
