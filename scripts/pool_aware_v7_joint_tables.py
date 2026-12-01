@@ -580,6 +580,12 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
                              options='-c default_transaction_read_only=on -c statement_timeout=120000 '
                                      '-c application_name=packone-v7-joint-shadow') as conn:
             puzzles, production_audit = prod.puzzles(conn, read_json(policy), sid)
+        # The model's pick window (picks 1-10, Cube 1-11; the training rows'
+        # domain): later stored picks are reported, never scored by extrapolation.
+        inside = [z for z in puzzles if z['pick'] <= max_pick]
+        production_audit['outside_model_pick_window'] = len(puzzles) - len(inside)
+        production_audit['scorable'] = len(inside)
+        puzzles = inside
         prod.write_private(private_output, puzzles)
         # Fold isolation, as v6 serves: a puzzle whose source draft is a J
         # training draft is scored by the v6 components, the auxiliary counts

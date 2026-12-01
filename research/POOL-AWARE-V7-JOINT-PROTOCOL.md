@@ -555,3 +555,8 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
     - **Budget.** The pooled AUC simulation rises from 2,000 to 32,000 profiles per bootstrap draw, with at least that many profiles generated (`runs`; the first commit generated only 10,000, which the metrics review caught). The reported interval is then as sharp as the data allow. It runs in the acceptance job, after the read.
     - **Still gating:** conditions 1, 2, 4, 5, 6 and 7. The underlying goal (grades reward better drafters) is covered directly by condition 4.
     - **Disclosure.** The negative development point estimates are recorded here and did not motivate the change. The decision rests only on the gate being unable to pass for an equal model.
+- **2026-12-01, the shadow scores only the model's pick window.**
+  - **Cause.** The isolated shadow failed for Cube: some stored Cube puzzles come from picks beyond J's pick window (training rows cover picks 1 to 11 for Cube and 1 to 10 elsewhere), so their prior-pick pools exceed the model's pool-size bands.
+  - **Rule (all formats).** Stored puzzles beyond the pick window are counted as `outside_model_pick_window` and reported, never scored by extrapolation. Row reconciliation includes them, but they are not a parity failure.
+  - **Unaffected:** the read's validation rows, which come from the same pick windows as training.
+  - **Rerun.** Cube is rerun. The 20 regular formats already completed may include a few pick-11 puzzles scored by extrapolation; their shadow is re-run with this rule before any serving decision.

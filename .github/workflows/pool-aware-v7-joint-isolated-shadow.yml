@@ -41,8 +41,9 @@ jobs:
       fail-fast: false
       max-parallel: 6
       matrix:
-        # HBG, PIO and SIR have no stored puzzles (selectable-only formats)
-        set: [mom, ltr, woe, snc, dmu, fin, otj, lci, mkm, dsk, neo, mh3, tla, sos, fdn, blb, eoe, one, dft, msh, ecl, bro, tdm, powered-cube, hob, fra, tmt, ktk]
+        # HBG, PIO and SIR have no stored puzzles (selectable-only formats). Cube rerun:
+        # stored picks beyond the model's pick window are now reported, not scored.
+        set: [powered-cube]
     env:
       AWS_DEFAULT_REGION: auto
       RESEARCH_SET: ${{ matrix.set }}

@@ -186,9 +186,11 @@ def report(sid, export_path, private_path, metadata, config, final, policy, tabl
     counts['omitted_with_nonzero_support'] = omitted_nonzero
     rows_ok = (prod.get('scorable') == len(private) and prod.get('stored_rows') ==
                (prod.get('invalid_payload', 0) - skipped) + prod.get('non_v6_model', 0)
-               + prod.get('pool_length_mismatch', 0) + prod.get('scorable', 0))
+               + prod.get('pool_length_mismatch', 0) + prod.get('outside_model_pick_window', 0)
+               + prod.get('scorable', 0))
     excluded = {k: prod.get(k, 0) for k in ('invalid_payload', 'non_v6_model', 'pool_length_mismatch')}
     parity = {'reconciliation': counts, 'stored_rows': prod.get('stored_rows'), 'scorable': prod.get('scorable'),
+              'outside_model_pick_window': prod.get('outside_model_pick_window', 0),   # reported, not a parity failure
               'private_rows': len(private), 'exported': len(exported), 'skipped_zero_support': skipped,
               'tables_exclusions': excluded, 'row_counts_reconciled': bool(rows_ok)}
     return {'set': sid, 'scope': scope, 'temperature_exponent_J': a, 'tau': tau, 'parity': parity,
