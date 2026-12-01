@@ -97,3 +97,16 @@ test('separate policy dates preserve web/native parity and fail closed on date d
   assert.throws(()=>prepareResultsPolicies(root,'2026-12-01'),/Policy dates differ/);
  }finally{fs.rmSync(root,{recursive:true,force:true});}
 });
+
+test('approved sponsorship disclosure appears exactly once in both advertising sections',()=>{
+ const sentence="We measure ad views and clicks and may share aggregated results with sponsors.";
+ const web=fs.readFileSync('privacy/index.html','utf8');
+ const native=fs.readFileSync('mobile/src/nativeEditorial.ts','utf8');
+ assert.equal(web.split(sentence).length-1,1);
+ assert.equal(native.split(sentence).length-1,1);
+ assert.ok(web.includes('<h2>Advertising and commerce links</h2>\n      <p>'+sentence+'</p>'));
+ assert.ok(native.includes("title: 'Advertising and commerce links',\n    body: [\n      '"+sentence+"',"));
+ const prepared=prepareResultsPolicies('.','2026-12-01');
+ assert.equal(prepared['privacy/index.html'].split(sentence).length-1,1);
+ assert.equal(prepared['mobile/src/nativeEditorial.ts'].split(sentence).length-1,1);
+});
