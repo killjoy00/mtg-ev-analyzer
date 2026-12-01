@@ -1,6 +1,38 @@
 # Current state
 
-Updated December 1, 2026 for the November 30 dormant sponsorship infrastructure and Admin formatting releases (first section below). The November 7 update covered the Android web-parity candidate 1.0/100963 on production-access Closed Testing. The November 3 update covered the v6 model on corpus v10, its Traditional components, the Full Pack and Top 3 retirement deployment the Traditional card-art repair and the November 3 card-art policy release (first section below). The October 23 update covered the Reality Fracture Traditional supplement, the trophy decklist import check and the serving-cache carry-forward fix. The October 12 update covered the exact trophy-record release and the iOS 1.1/100765 and Android 100772 candidates, after the My Pack One Insights release and the Daily peer-stats, trophy-evidence and account-recovery releases; the October 10 mobile and October 8 Admin/Owner sections below are historical snapshots. Implementation, backend deployment, gateway deployment, Pages deployment, database publication and provider activation remain separate. Older reviews are historical evidence.
+Updated December 1, 2026 for the Daily homepage polish and protected backend promotion, followed by the November 30 dormant sponsorship infrastructure and Admin formatting releases (dated sections below). The November 7 update covered the Android web-parity candidate 1.0/100963 on production-access Closed Testing. The November 3 update covered the v6 model on corpus v10, its Traditional components, the Full Pack and Top 3 retirement deployment the Traditional card-art repair and the November 3 card-art policy release (first section below). The October 23 update covered the Reality Fracture Traditional supplement, the trophy decklist import check and the serving-cache carry-forward fix. The October 12 update covered the exact trophy-record release and the iOS 1.1/100765 and Android 100772 candidates, after the My Pack One Insights release and the Daily peer-stats, trophy-evidence and account-recovery releases; the October 10 mobile and October 8 Admin/Owner sections below are historical snapshots. Implementation, backend deployment, gateway deployment, Pages deployment, database publication and provider activation remain separate. Older reviews are historical evidence.
+
+## December 1, 2026: Daily homepage polish
+
+| Change | Verified release state | Evidence |
+| --- | --- | --- |
+| Homepage scorecard and native source | Merged; 14 applicable PR workflows passed, including full backend schema and web/native validation. Browser screenshots inspected at 320/390/768/1440px with fictional sponsor combinations and completion states. | [#1922](https://github.com/killjoy00/mtg-ev-analyzer/pull/1922), merge `b5b5b98`, [visual review](https://github.com/killjoy00/mtg-ev-analyzer/pull/1922#issuecomment-7300706229) |
+| Web publication | Pages build/deploy, parity and live public-route allowlist verification succeeded. | [Pages 46670590286](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46670590286), [parity 46670593381](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46670593381), [verifier 46671829578](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46671829578) |
+| Scheduled set-name backend | Reviewed release request passed CI and merged; protected development-first production promotion, live gateway, schema, retained timing and results controls passed. | [#1928](https://github.com/killjoy00/mtg-ev-analyzer/pull/1928), merge `cac3758`, [release 46678429811](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46678429811), [smoke 46678429540](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46678429540) |
+
+The shipped web contract retains the original guest cue, concise Play/View
+result actions, verified current-day progress, compact completion scores and
+Practice handoff after all three Dailies. Latest Set uses the optional display
+name of its actual pinned Pacific-day schedule, otherwise only the neutral
+heading. The read-only field does not generate or activate schedules. See
+[scorecard design](DESIGN-SYSTEM.md#daily-homepage-scorecard) and
+[writing reference](PACK-ONE-WRITING-GUIDELINES.md#daily-homepage-copy).
+
+Sponsorship layouts are ready for independently gated future delivery; the
+protected release retained management enabled, public delivery disabled and
+Google Play checkout mode. No actual advertiser activation, policy publication,
+set activation or mobile distribution was initiated. The native source is merged
+but this record does not establish an exact distributed mobile build or
+native sponsor-state screenshot/physical-device acceptance. The published
+site passed automated verification; there was no independent fresh interactive
+production homepage capture or live set-name readback in this review.
+
+At the time of #1922, web order remained Draft Run / Powered Cube / Latest
+Set, while native source had prepared Draft Run / Latest Set / Powered Cube.
+The coordinated web change and actual set launch remain governed by
+[#1728](https://github.com/killjoy00/mtg-ev-analyzer/issues/1728), not by this
+release. See [mobile parity](mobile-parity-inventory.md) and
+[sponsorship acceptance](SPONSORSHIP-DEVELOPMENT-ACCEPTANCE.md#december-1-homepage-layout-follow-up).
 
 ## November 30, 2026: dormant sponsorship infrastructure and Admin formatting
 

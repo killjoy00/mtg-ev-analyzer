@@ -23,6 +23,28 @@ Applies to player-facing web and app copy, Learn, editorial articles, emails, no
 - Never imply a failed request is still running, a run has been saved without verified evidence, or a feature includes unavailable sets. Check initial, loading, error, retry and recovery states as well as successful renders.
 - Review nearby and equivalent strings whenever fixing a wording problem, including conditional/empty/error states, accessibility labels and related tests. Review all new player-facing strings in every PR; prefer deletion over needless paraphrasing.
 
+## Daily homepage copy
+
+Use the approved #1922 wording as a reference for web and native. Keep it short
+and avoid repeating the date, format name, free-play cue or scoring explanation.
+
+| Element | Approved copy or rule |
+| --- | --- |
+| Heading | Eight picks. What would you take? |
+| Intro | Make your picks from real Magic: The Gathering drafts, then see what the trophy drafters took. |
+| Draft Run | A mix of draft sets. |
+| Powered Cube | Picks from Arena Cube drafts. |
+| Latest Set | Stable title; the verified scheduled set name is an optional secondary line. If unavailable, leave only the title. Do not use the newest catalog entry as a guess. |
+| Guest cue | Start here; Free · No account required (only the applicable Draft Run row, not an added general free-play message). |
+| Progress and result | N of 3 complete; Complete · score/100; use actual verified current-day values. |
+| Row actions | Play; View result. Accessible labels identify the Daily. |
+| Practice handoff | Practice; Play unlimited regular Draft Runs. With Elite, practice Powered Cube or choose your own sets. |
+| Guest practice handoff | A free account lets you play unlimited regular Draft Runs. |
+
+Keep the handoff after all three Dailies and preserve guest eligibility,
+account boundaries and the distinction between regular and Elite practice.
+See the [homepage scorecard contract](DESIGN-SYSTEM.md#daily-homepage-scorecard).
+
 ## Human-readable dates, times and values
 
 Follow the design system's [dates and times](DESIGN-SYSTEM.md#human-readable-dates-and-times) and [values and labels](DESIGN-SYSTEM.md#human-readable-values-and-labels) rules on all human-facing screens, including Admin. Use ordinary dates and clock times with clear time zones, currency in familiar units, correctly scaled percentages, grouped counts, natural durations and established product/status names. Never expose raw storage formats or require users to type them. Distinguish unavailable or suppressed data from actual zero and preserve the meaning and underlying value.
