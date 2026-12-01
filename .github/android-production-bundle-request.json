@@ -2,5 +2,5 @@
   "operation": "build-play-signed-aab",
   "android_admob": "enabled",
   "google_play_billing": "enabled",
-  "reason": "Rebuild the protected Play-signed Android 1.0 AAB with Google Play Billing linked from reviewed current main. The prior billing build (run 46507333827, 54c7695) was correctly refused for Production because main later gained mobile changes from #1900 (default-off direct sponsorship infrastructure; EXPO_PUBLIC_PACKONE_SPONSORSHIPS_ENABLED is not set, so it stays dormant). Preserve approved live AdMob, privacy, signing and monotonic versionCode allocation. Build only; no upload or Production promotion in this step. Checkout remains off server-side."
+  "reason": "Owner authorized internal device acceptance for platform attribution (#1897). Build the reviewed Pack One 1.0 AAB with December 1 privacy copy, the existing production API, and existing Android AdMob and Play Billing build configuration. Sign through the protected bundle workflow and retain the exact artifact for separate Internal Testing activation. This request is signing only."
 }
