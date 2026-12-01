@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {classifyPlatformTransport} from '../edge/platform-attribution.mjs';
@@ -24,4 +25,11 @@ test('internal attribution requires authenticated ingress and a bounded value',(
   assert.deepEqual(requestAttribution(req('ios','b'.repeat(64)),env),{platform:'unknown',nativeTransport:false});
   assert.deepEqual(requestAttribution(req('ios'),{}),{platform:'unknown',nativeTransport:false});
   assert.deepEqual(storedAttribution('ios',false),{platform:'unknown',nativeTransport:false});
+});
+
+test('platform lifecycle has no membership or placement work in the request path',()=>{
+ const worker=fs.readFileSync(new URL('../worker/draft-run-function.mjs',import.meta.url),'utf8');
+ assert.doesNotMatch(worker,/pack1_sponsor_membership_state|start_sponsor_eligibility|completion_sponsor_eligibility|sponsor_placement_checked/);
+ const migration=fs.readFileSync(new URL('../migrations/0087_platform_attribution.sql',import.meta.url),'utf8');
+ assert.doesNotMatch(migration,/CREATE OR REPLACE FUNCTION pack1_sponsor_membership_state|ADD COLUMN IF NOT EXISTS (?:start|completion)_sponsor_eligibility/);
 });

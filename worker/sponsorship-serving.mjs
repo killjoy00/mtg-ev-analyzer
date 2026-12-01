@@ -22,15 +22,26 @@ export function adsEligible(membership){
   return membership?.ads_allowed===true&&membership.ad_free===false&&
     Array.isArray(membership.account_capabilities)&&!membership.account_capabilities.some(c=>c==='unlimited_cube_practice'||c==='custom_corpus');
 }
+// Use the exact membership result already evaluated for the actual placement.
+// Classification is descriptive; adsEligible remains the serving authority.
+export function sponsorshipPlacementState(membership){
+  if(adsEligible(membership))return 'eligible';
+  if(membership?.ad_free===true||membership?.google_play_subscription_active===true||
+    ['custom_corpus','unlimited_cube_practice'].every(c=>membership?.account_capabilities?.includes(c)))return 'ad_free';
+  return membership&&typeof membership.ads_allowed==='boolean'&&typeof membership.ad_free==='boolean'&&
+    Array.isArray(membership.account_capabilities)?'blocked':'unknown';
+}
 async function eligibility(request,query,player,options){
   const owner=await player(request,true,{readOnly:request.method==='GET'});
   const account=await accountIdentity(request,query,owner);
   const hasAccountHint=request.headers.has('x-pack1-mobile-account')||request.headers.has('x-pack1-auth-session')||
     /(?:^|;\s*)__Host-pack1_account=/.test(request.headers.get('cookie')||'');
   if(!account&&hasAccountHint)return null;
-  if(account&&!adsEligible(await options.membership(query,account.auth_user_id)))return null;
+  const membership=account?await options.membership(query,account.auth_user_id):null;
+  const allowed=!account||adsEligible(membership);
+  if(!allowed&&request.method!=='GET')return null;
   const row=(await query("SELECT "+QA_SQL+" AS eligible FROM players p WHERE id=$1::uuid",[owner])).rows[0];
-  return truth(row?.eligible)?owner:null;
+  return truth(row?.eligible)?{owner,allowed,state:account?sponsorshipPlacementState(membership):'eligible'}:null;
 }
 function requestSlots(url){
   const keys=[...url.searchParams.keys()];
@@ -53,16 +64,27 @@ export async function handleSponsorshipServing(request,{query,player,readJson,en
   if(env.PACK1_SPONSORSHIP_DELIVERY_ENABLED!=='1')return {enabled:false,creatives:{}};
   const url=new URL(request.url),method=request.method;
   if(!((url.pathname===BASE&&method==='GET')||(url.pathname===BASE+'/event'&&method==='POST')))fail('Not found.',404);
-  const owner=await eligibility(request,query,player,{membership});
-  if(!owner)return {enabled:true,creatives:{},recorded:false};
+  const decision=await eligibility(request,query,player,{membership});
+  if(!decision)return {enabled:true,creatives:{},recorded:false};
+  const {owner,allowed,state}=decision;
   if(method==='GET'){
     const scope=requestSlots(url),slots=await allowedSlots(query,owner,scope);
     if(!slots.length)return {enabled:true,creatives:{}};
     await limit(query,owner,'sponsor_delivery',{limit:30,seconds:60});
+    // Only the existing, authenticated ad-placement request measures this
+    // outcome. No lifecycle lookup, client event, new identity, or campaign
+    // required. A failed optional measurement never authorizes an ad or
+    // interferes with gameplay/creative selection.
+    const platform=sponsorshipPlatform(request,env);
+    try {
+      await query("INSERT INTO analytics_events(player_id,event_name,event_props) SELECT $1::uuid,'sponsor_placement_checked',jsonb_build_object('placement',slot,'platform',$3::text,'eligibility',$4::text) FROM jsonb_array_elements_text($2::jsonb) AS slots(slot)",
+        [owner,JSON.stringify(slots),platform,state]);
+    } catch { console.warn('Sponsorship placement measurement unavailable'); }
+    if(!allowed)return {enabled:true,creatives:{},recorded:false};
     const rows=(await query(ACTIVE_SQL,[slots])).rows.map(row=>parse(row.campaign));
     const campaigns=rows.map(row=>Object.fromEntries(FIELDS.map(k=>[k,row[k]])));
     const now=clock(),selected=selectSponsorCreatives(campaigns,{enabled:true,adsAllowed:true,now});
-    const platform=sponsorshipPlatform(request,env),result={},issuances=[];
+    const result={},issuances=[];
     for(const slot of slots){
       const creative=selected[slot];if(!creative)continue;
       const row=rows.find(c=>c.id===creative.campaign_id);
@@ -75,6 +97,7 @@ export async function handleSponsorshipServing(request,{query,player,readJson,en
     const issued=new Set((await query(ISSUE_SQL,[owner,JSON.stringify(issuances)])).rows.map(row=>row.view_id));
     return {enabled:true,creatives:Object.fromEntries(Object.entries(result).filter(([,c])=>issued.has(c.view_id)))};
   }
+  if(!allowed)return {enabled:true,creatives:{},recorded:false};
   const data=await readJson(request);
   if(!data||Object.keys(data).some(k=>!['view_id','kind'].includes(k))||!UUID.test(data.view_id||'')||!Object.hasOwn(KINDS,data.kind))fail('Invalid sponsorship event.');
   await limit(query,owner,'sponsor_event',{limit:120,seconds:60});

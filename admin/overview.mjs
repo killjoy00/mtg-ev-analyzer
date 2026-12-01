@@ -146,20 +146,25 @@ export function platformTrendsMarkup(data,environment='all',platform='all',perio
 }
 export function sponsorInventoryMarkup(data,environment='all',platform='all') {
   if(!Array.isArray(data?.rows)||data.internal_only!==true)throw Error('Missing inventory');
-  const rows=data.rows.filter(r=>r.environment===environment&&(platform==='all'||r.platform===platform));
-  const table=stage=>'<div class="scroll"><table><thead><tr><th>Platform</th><th>Runs</th><th>Player IDs</th><th>Membership eligible</th><th>Eligible player IDs</th><th>Ad-free</th><th>Blocked</th><th>Unknown eligibility</th></tr></thead><tbody>'+
-    Object.keys(PLATFORM_LABELS).filter(key=>platform==='all'||key===platform).map(key=>{
-      const r=rows.find(row=>row.stage===stage&&row.platform===key)||{};
-      return '<tr><th>'+escape(PLATFORM_LABELS[key])+'</th>'+['opportunities','player_ids','membership_eligible','eligible_player_ids','ad_free','blocked','unknown'].map(k=>'<td>'+count(r[k]??0)+'</td>').join('')+'</tr>';
-    }).join('')+'</tbody></table></div>';
-  const eligible=key=>Number(data.rows.find(r=>r.stage==='completion'&&r.environment===environment&&r.platform===key)?.membership_eligible||0);
+  const table=(stage,format=environment)=>{
+    const rows=data.rows.filter(r=>r.stage===stage&&r.environment===format&&(platform==='all'||r.platform===platform));
+    if(!rows.length)return '<p>No placement checks observed for this selection.</p>';
+    return '<div class="scroll"><table><thead><tr><th>Platform</th><th>Checked player-day/placement buckets</th><th>Player IDs</th><th>Membership eligible</th><th>Eligible player IDs</th><th>Ad-free</th><th>Blocked</th><th>Unknown eligibility</th></tr></thead><tbody>'+
+      Object.keys(PLATFORM_LABELS).filter(key=>platform==='all'||key===platform).map(key=>{
+        const r=rows.find(row=>row.platform===key)||{};
+        return '<tr><th>'+escape(PLATFORM_LABELS[key])+'</th>'+['opportunities','player_ids','membership_eligible','eligible_player_ids','ad_free','blocked','unknown'].map(k=>'<td>'+count(r[k]??0)+'</td>').join('')+'</tr>';
+      }).join('')+'</tbody></table></div>';
+  };
+  const resultRows=data.rows.filter(r=>r.stage==='result'&&r.environment===environment);
+  const eligible=key=>Number(resultRows.find(r=>r.platform===key)?.membership_eligible||0);
   const web=eligible('web'),native=eligible('ios')+eligible('android')+eligible('native_unknown'),unknown=eligible('unknown'),total=eligible('all');
   return '<p>Internal planning only · '+escape(data.from)+' to '+escape(data.to)+'</p>'+
-    '<p>Membership-eligible results opportunities for this format: web-only <strong>'+count(web)+'</strong>; native-only <strong>'+count(native)+'</strong>; known web + native <strong>'+count(web+native)+'</strong>; unattributed platform <strong>'+count(unknown)+'</strong> (total '+count(total)+'). Native share of known eligible inventory: '+(web+native?percent(100*native/(web+native)):'—')+'. Unknown eligibility is not estimated or projected.</p>'+
-    '<h3>Daily start opportunities</h3>'+table('start')+
-    '<h3>Daily results opportunities</h3>'+table('completion')+
-    '<p class="subpage-help">Membership eligibility is recorded at the accepted start or final pick. Ad-free, stale or uncertain membership is excluded. Unknown history is not backfilled. Neither a start nor completion proves a sponsorship placement was rendered or viewed. Impressions, viewability and clicks are not measured here.</p>'+
-    '<p>'+escape(data.planning?.available?'Sitewide 30-day membership-eligible completion opportunities for planning: '+count(data.planning.eligible_completion_opportunities):'Sponsor-shareable estimate withheld: '+(data.planning?.reason||'Insufficient coverage.'))+'</p>';
+    '<p>Observed eligible result-placement checks for this format: web <strong>'+count(web)+'</strong>; native <strong>'+count(native)+'</strong>; unknown platform <strong>'+count(unknown)+'</strong> (total '+count(total)+'). Native share of known checked inventory: '+(web+native?percent(100*native/(web+native)):'—')+'. These are not all completed Dailies.</p>'+
+    (environment==='all'?'<h3>Daily home banner checks</h3>'+table('home_banner','all'):'')+
+    '<h3>Format home placement checks</h3>'+table('format_home')+
+    '<h3>Daily results opportunities</h3>'+table('result')+
+    '<p class="subpage-help">Eligibility is measured only when the existing direct sponsorship placement is checked. No extra membership lookup during a game. Repeat checks are deduplicated by player, Pacific day, placement and platform; mixed eligibility is blocked. When direct sponsorship delivery is off or a client never requests a placement, no check is recorded. Other ad providers are not measured here. No historical or missing-state estimate. Rendered ads, viewability and clicks are in the campaign report.</p>'+
+    '<p>'+escape(data.planning?.available?'Sitewide 30-day observed eligible result-placement checks: '+count(data.planning.eligible_result_placement_checks):'Sponsor-shareable estimate withheld: '+(data.planning?.reason||'Insufficient coverage.'))+'</p>';
 }
 
 export function overviewMarkup({role='admin',now=new Date(),sponsorships=false}={}) {

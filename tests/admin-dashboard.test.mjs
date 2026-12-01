@@ -15,7 +15,7 @@ async function queryFixture(sql,params){
   if(sql.includes('FROM platform_events'))return {rows:[{environment:'all',platform:'all',run_starts:10,run_completions:6,observed_resumed_runs:2,completed_start_cohort:6,completing_player_ids:5,completing_linked_or_guest_identities:4,active_player_ids:7}]};
   if(sql.includes('FROM cohorts GROUP BY GROUPING SETS'))return {rows:[{kind:'first_start',platform:'all',cohort_people:4,conversion_mature:3,conversion_completed:2}]};
   if(sql.includes('FROM stages s'))return {rows:[{stages:'[]',followups:'[]'}]};
-  if(sql.includes('FROM opportunities GROUP BY GROUPING SETS'))return {rows:[{stage:'completion',environment:'all',platform:'all',opportunities:10,identities:6,membership_eligible:4,eligible_identities:3,ad_free:1,blocked:1,unknown:4}]};
+  if(sql.includes('FROM opportunities GROUP BY GROUPING SETS'))return {rows:[{stage:'result',environment:'all',platform:'all',opportunities:10,identities:6,membership_eligible:4,eligible_identities:3,ad_free:1,blocked:1,unknown:4}]};
   if(sql.includes('FROM counts ORDER BY period'))return {rows:[{period:'week',period_start:'2026-10-19',environment:'all',platform:'all',starts:10,completions:6,active_player_ids:7,completing_player_ids:5,returning_daily_identities:3}]};
   if(sql.includes('FROM product_events GROUP BY'))return {rows:[{event_name:'daily_share_arrival',platform:'ios',events:2,player_ids:1,stamped_events:2}]};
   if(sql.includes('FROM matched'))return {rows:[{matched_accounts:0}]};
@@ -145,11 +145,11 @@ test('membership platform report is admin-only, bounded and does not call observ
 
 test('sponsor inventory remains internal and only shares a covered large fixed-window aggregate',async()=>{
   const {sponsorShareablePlanning}=await import('../worker/admin-dashboard.mjs');
-  const r={stage:'completion',environment:'all',platform:'all',opportunities:45,membership_eligible:40,eligible_identities:20,ad_free:5,unknown:0,blocked:0};
+  const r={stage:'result',environment:'all',platform:'all',opportunities:45,observed_days:30,membership_eligible:40,eligible_identities:20,ad_free:5,unknown:0,blocked:0};
   const ok=sponsorShareablePlanning([r],'2026-10-01','2026-10-30','2026-10-31');
-  assert.equal(ok.available,true);assert.equal(ok.eligible_completion_opportunities,40);
+  assert.equal(ok.available,true);assert.equal(ok.eligible_result_placement_checks,40);
   assert.equal(ok.eligible_identities,undefined);
-  for(const bad of [{eligible_identities:19},{unknown:1},{blocked:1},{unknown:undefined},{blocked:null},{opportunities:46},{eligible_identities:41},{membership_eligible:NaN},{ad_free:-1}])assert.equal(sponsorShareablePlanning([{...r,...bad}],'2026-10-01','2026-10-30','2026-10-31').available,false);
+  for(const bad of [{observed_days:29},{observed_days:undefined},{eligible_identities:19},{unknown:1},{blocked:1},{unknown:undefined},{blocked:null},{opportunities:46},{eligible_identities:41},{membership_eligible:NaN},{ad_free:-1}])assert.equal(sponsorShareablePlanning([{...r,...bad}],'2026-10-01','2026-10-30','2026-10-31').available,false);
   assert.equal(sponsorShareablePlanning([r],'2026-10-01','2026-10-29','2026-10-31').available,false);
   assert.equal(sponsorShareablePlanning([r],'2026-10-01','2026-10-30','2026-10-30').available,false,'Today is incomplete');
   assert.equal(sponsorShareablePlanning([r,r],'2026-10-01','2026-10-30','2026-10-31').available,false,'Duplicate aggregate fails closed');

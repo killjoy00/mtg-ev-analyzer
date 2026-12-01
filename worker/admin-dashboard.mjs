@@ -534,22 +534,35 @@ SELECT coalesce((SELECT jsonb_agg(to_jsonb(s) ORDER BY basis,platform) FROM stag
 // Membership-eligible placement proxies only. Start != home impression and
 // final acceptance != results render. Retain unknown platform/eligibility.
 // No per-player, sponsor or device records leave the database.
-export const ADMIN_SPONSOR_INVENTORY_SQL=`WITH daily AS MATERIALIZED (
-  SELECT s.environment,s.player_id,coalesce(a.auth_user_id::text,'guest:'||s.player_id::text) person_id,
-    (CASE WHEN s.score IS NOT NULL THEN true ELSE jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) END) complete,
-    CASE WHEN s.start_platform='unknown' AND s.start_native_transport THEN 'native_unknown' ELSE s.start_platform END start_platform,
-    CASE WHEN s.completion_platform='unknown' AND s.completion_native_transport THEN 'native_unknown' ELSE s.completion_platform END completion_platform,
-    s.start_sponsor_eligibility,s.completion_sponsor_eligibility
-  FROM draft_run_sessions s JOIN players p ON p.id=s.player_id LEFT JOIN account_links a ON a.player_id=s.player_id
-  WHERE s.day BETWEEN $1::date AND $2::date AND NOT s.measurement_qa
+// A checked placement is evidence from the existing serving endpoint, not
+// a game start, completion, actual ad impression, or projected inventory.
+// Deduplicate repeat checks within player/placement/platform/Pacific day.
+// A changing membership decision within that bucket is conservatively blocked.
+export const ADMIN_SPONSOR_INVENTORY_SQL=`WITH checks AS MATERIALIZED (
+  SELECT e.player_id,coalesce(a.auth_user_id::text,'guest:'||e.player_id::text) person_id,
+    (e.created_at AT TIME ZONE 'America/Los_Angeles')::date observed_day,
+    CASE WHEN e.event_props->>'placement'='home_banner' THEN 'home_banner'
+      WHEN e.event_props->>'placement' LIKE 'format_home:%' THEN 'format_home' ELSE 'result' END stage,
+    CASE WHEN e.event_props->>'placement'='home_banner' THEN 'hub'
+      ELSE split_part(e.event_props->>'placement',':',2) END environment,
+    e.event_props->>'platform' platform,e.event_props->>'eligibility' eligibility
+  FROM analytics_events e JOIN players p ON p.id=e.player_id LEFT JOIN account_links a ON a.player_id=e.player_id
+  WHERE e.event_name='sponsor_placement_checked'
+    AND e.created_at>=($1::date::timestamp AT TIME ZONE 'America/Los_Angeles')
+    AND e.created_at<(($2::date+1)::timestamp AT TIME ZONE 'America/Los_Angeles')
+    AND e.event_props->>'placement' IN ('home_banner','format_home:mixed','format_home:latest','format_home:powered-cube','daily_result:mixed','daily_result:latest','daily_result:powered-cube')
+    AND e.event_props->>'platform' IN ('web','ios','android','native_unknown','unknown')
+    AND e.event_props->>'eligibility' IN ('eligible','ad_free','blocked','unknown')
     AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
-    AND NOT EXISTS(SELECT 1 FROM account_links l JOIN pack1_admins admin ON admin.auth_user_id=l.auth_user_id WHERE l.player_id=s.player_id)
+    AND NOT EXISTS(SELECT 1 FROM account_links l JOIN pack1_admins admin ON admin.auth_user_id=l.auth_user_id WHERE l.player_id=p.id)
 ), opportunities AS (
-  SELECT environment,player_id,person_id,'start' stage,start_platform platform,start_sponsor_eligibility eligibility FROM daily
-  UNION ALL SELECT environment,player_id,person_id,'completion',completion_platform,completion_sponsor_eligibility FROM daily WHERE complete
+  SELECT player_id,person_id,observed_day,stage,environment,platform,
+    CASE WHEN count(DISTINCT eligibility)>1 THEN 'blocked' ELSE min(eligibility) END eligibility
+  FROM checks GROUP BY player_id,person_id,observed_day,stage,environment,platform
 )
 SELECT stage,coalesce(environment,'all') environment,coalesce(platform,'all') platform,
-  count(*)::int opportunities,count(DISTINCT player_id)::int player_ids,count(DISTINCT person_id)::int identities,
+  count(*)::int opportunities,count(DISTINCT observed_day)::int observed_days,
+  count(DISTINCT player_id)::int player_ids,count(DISTINCT person_id)::int identities,
   count(*) FILTER(WHERE eligibility='eligible')::int membership_eligible,
   count(DISTINCT person_id) FILTER(WHERE eligibility='eligible')::int eligible_identities,
   count(DISTINCT player_id) FILTER(WHERE eligibility='eligible')::int eligible_player_ids,
@@ -559,25 +572,23 @@ SELECT stage,coalesce(environment,'all') environment,coalesce(platform,'all') pl
 FROM opportunities GROUP BY GROUPING SETS ((stage,environment,platform),(stage,environment),(stage,platform),(stage))
 ORDER BY stage,environment,platform`;
 
-// Internal analysis is exact. A sponsor-facing planning number must never
-// expose a small cohort or an unknown-adjusted estimate. Only a fixed-window,
-// sitewide aggregate is available for sharing; no complementary breakdowns,
-// ratios, excluded counts or identity totals are emitted. Real impressions
-// remain unmeasured until separately approved placement instrumentation.
+// Only observed result-placement eligibility, not total inventory. Require
+// checks on every day of the fixed past window, reconciled states and a
+// large cohort. No granular external output or inferred missing observations.
 export function sponsorShareablePlanning(rows,from,to,today=gameDateKey()) {
   const days=(Date.parse(to)-Date.parse(from))/86400000+1;
-  const totals=rows.filter(r=>r.stage==='completion'&&r.environment==='all'&&r.platform==='all');
+  const totals=rows.filter(r=>r.stage==='result'&&r.environment==='all'&&r.platform==='all');
   const total=totals[0];
-  const validCount=value=>(typeof value==='number'||typeof value==='string'&&/^\d+$/.test(value))&&Number.isSafeInteger(Number(value))&&Number(value)>=0;
-  const fields=['opportunities','membership_eligible','eligible_identities','ad_free','unknown','blocked'];
+  const validCount=value=>(typeof value==='number'||typeof value==='string'&&/^\\d+$/.test(value))&&Number.isSafeInteger(Number(value))&&Number(value)>=0;
+  const fields=['opportunities','observed_days','membership_eligible','eligible_identities','ad_free','unknown','blocked'];
   if(!validDate(from)||!validDate(to)||!validDate(today)||to>=today||days!==30||totals.length!==1||
-     !fields.every(k=>validCount(total[k]))||Number(total.eligible_identities)<20||
+     !fields.every(k=>validCount(total[k]))||Number(total.observed_days)!==30||Number(total.eligible_identities)<20||
      Number(total.eligible_identities)>Number(total.membership_eligible)||
      Number(total.unknown)!==0||Number(total.blocked)!==0||
      Number(total.opportunities)!==Number(total.membership_eligible)+Number(total.ad_free))
-    return {available:false,reason:'Requires 30 completed days, reconciled eligibility and at least 20 eligible identities; no estimated or partial cohort disclosure.'};
-  return {available:true,from,to,eligible_completion_opportunities:Number(total.membership_eligible),
-    definition:'Membership-eligible Daily completions, not sponsor impressions or guaranteed delivery. External use requires owner review of fixed, non-overlapping periods.'};
+    return {available:false,reason:'Requires observed result-placement checks on all 30 completed days, reconciled eligibility and at least 20 eligible identities. No extrapolation.'};
+  return {available:true,from,to,eligible_result_placement_checks:Number(total.membership_eligible),
+    definition:'Observed membership-eligible result placement player-day/platform/format buckets only; not all completions, unique impressions, or guaranteed delivery. External use requires owner review of fixed, non-overlapping periods.'};
 }
 
 // Existing interaction telemetry only: gateway-derived platform, never infer
@@ -649,11 +660,12 @@ export async function handleDashboardAdmin(request,query) {
     const data=rows(await timed(query,'sponsor_inventory',ADMIN_SPONSOR_INVENTORY_SQL,[from,to]));
     return {generated_at:new Date().toISOString(),from,to,rows:data,internal_only:true,
       planning:sponsorShareablePlanning(data,from,to),
-      definitions:{start:'Membership snapshot at accepted Daily creation, not home placement exposure',
-        completion:'Membership snapshot at final accepted pick, not result render',
-        eligible:'Membership-only eligibility, not consent or sponsor delivery; ad-free and blocked states excluded',
-        unknown:'Historical or unattributed membership state is never inferred from current account state',
-        impressions:'Not measured: placement render, viewable impression and click require separately reviewed sponsor instrumentation'}};
+      definitions:{home_banner:'Observed eligibility check of the Daily home banner',
+        format_home:'Observed eligibility check of a format-specific Daily home placement',
+        result:'Observed eligibility check of an owned completed Daily result placement, not final pick',
+        eligible:'Existing direct sponsorship serving decision; one checked player-day/platform/placement bucket. Mixed states are blocked. Not consent or delivery.',
+        unknown:'Unobserved placements are not inferred. Direct sponsorship delivery off means no placement checks. Other ad providers are not measured here.',
+        impressions:'Not measured here: use the separate campaign render, viewability and click report.'}};
   }
   if(path==='/v1/admin/overview/membership-platforms') {
     const {from,to}=dateRange(url,{days:30,maxDays:90});
