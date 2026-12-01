@@ -52,7 +52,7 @@ async function checkSponsorshipEditor(browser){
     await page.getByRole('button',{name:'Copy as new draft'}).click();
     assert.equal(await price.inputValue(),'149.00');
     await page.getByRole('combobox',{name:'Campaign package'}).selectOption('all');
-    await page.getByRole('button',{name:'New draft'}).click();
+    await page.getByRole('button',{name:'New draft',exact:true}).click();
     assert.equal(await price.inputValue(),'99.00');
     assert.deepEqual(errors,[]);
   }finally{await context.close();}
