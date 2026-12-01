@@ -429,3 +429,44 @@ test('native analytics allows exact paired or guest POST events without browser 
     assert.equal(r.status,item.status,item.method+' '+item.path);
   }
 });
+
+test('gateway derives attribution from selected player transport and strips forged internal platform headers',async()=>{
+  const secret='a'.repeat(64);
+  const cases=[
+    [{cookie:'__Host-pack1_player='+token,origin:'https://packone.pro','x-pack1-client-platform':'ios'},'web'],
+    [{'x-pack1-mobile-session':token,'x-pack1-client-platform':'ios'},'ios'],
+    [{'x-pack1-mobile-session':token,'x-pack1-client-platform':'android'},'android'],
+    [{'x-pack1-mobile-session':token},'native_unknown'],
+    [{'x-pack1-mobile-session':token,'x-pack1-client-platform':'desktop'},'native_unknown'],
+    [{'x-pack1-mobile-session':token,origin:'https://packone.pro','x-pack1-client-platform':'ios'},'unknown'],
+    [{cookie:'__Host-pack1_player='+token,'x-pack1-mobile-session':token,'x-pack1-client-platform':'android'},'web'],
+    [{'x-pack1-client-platform':'ios'},'unknown'],
+  ];
+  for(const [extra,expected] of cases) {
+    const request=new Request('https://api.packone.pro/draft/v1/runs',{method:'POST',body:'{}',
+      headers:headers({'content-type':'application/json','x-pack1-attribution-platform':'android',...extra})});
+    const response=await gateway(request,{...env(),ORIGIN_SECRET:secret},async(_url,options)=>{
+      const h=new Headers(options.headers);
+      assert.equal(h.get('x-pack1-attribution-platform'),expected);
+      assert.equal(h.get('x-pack1-client-platform'),null);
+      return Response.json({ok:true});
+    });
+    assert.equal(response.status,200,expected);
+    assert.equal(response.headers.get('x-pack1-attribution-platform'),null);
+  }
+});
+
+test('membership-event ingress uses native event identity precedence and bounds the OS',async()=>{
+  for(const [extra,expected] of [
+    [{cookie:'__Host-pack1_player='+token,origin:'https://packone.pro'},'web'],
+    [{cookie:'__Host-pack1_player='+token,'x-pack1-mobile-session':token,'x-pack1-client-platform':'ios'},'ios'],
+    [{'x-pack1-mobile-session':token},'native_unknown'],
+  ]){
+    const r=await gateway(new Request('https://api.packone.pro/growth/v1/events',{method:'POST',body:JSON.stringify({name:'membership_offer_viewed'}),
+      headers:headers({'content-type':'application/json','x-pack1-attribution-platform':'android',...extra})}),{...env(),ORIGIN_SECRET:'a'.repeat(64)},async(_url,init)=>{
+      assert.equal(new Headers(init.headers).get('x-pack1-attribution-platform'),expected);
+      return Response.json({ok:true});
+    });
+    assert.equal(r.status,200);
+  }
+});

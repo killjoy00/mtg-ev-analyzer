@@ -89,3 +89,12 @@ test('the shared client preserves existing authenticated request behavior unless
   assert.equal(a.calls[0].init.headers.get('x-pack1-mobile-session'), 'player');
   assert.equal(a.calls[0].init.headers.get('x-pack1-mobile-account'), 'account');
 });
+
+test('coarse platform metadata is explicit, bounded and requires the native player credential', async (t) => {
+  const a = api(t, () => Response.json({ ok: true }));
+  for (const clientPlatform of ['ios', 'android', 'web', undefined]) {
+    await a.requestJson('/draft/v1/runs', { mobileSessionToken: 'player', clientPlatform });
+  }
+  await a.requestJson('/draft/v1/runs', { clientPlatform: 'ios' });
+  assert.deepEqual(a.calls.map(c => c.init.headers.get('x-pack1-client-platform')), ['ios', 'android', null, null, null]);
+});

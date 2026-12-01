@@ -2,6 +2,7 @@ import {TRACE_HEADER,REASON_HEADER,traceId,backendReason,providerRay,failureIndi
 import {isIP} from 'node:net';
 import {readJson} from '../worker/request-json.mjs';
 import {PROD_ORIGINS} from '../worker/account-config.mjs';
+import {classifyPlatformTransport} from './platform-attribution.mjs';
 import {nativePatreonAction} from '../worker/patreon-mobile-policy.mjs';
 import {appleSubscriptionAction,nativeAppleSubscriptionAction} from '../worker/apple-subscription-policy.mjs';
 import {googlePlaySubscriptionAction,nativeGooglePlaySubscriptionAction} from '../worker/google-play-subscription-policy.mjs';
@@ -45,9 +46,9 @@ export function adminPath(path,method) {
   if(method==='POST'&&/^\/v1\/admin\/team\/invitations\/[a-f0-9-]{36}\/revoke$/.test(path))return true;
   if(method==='POST'&&/^\/v1\/admin\/team\/members\/[a-f0-9-]{36}\/revoke$/.test(path))return true;
   if(method==='GET'&&/^\/v1\/admin\/measurements(?:\/(?:habits|reviews))?$/.test(path))return true;
-  // These four read-only dashboard endpoints are protected by the same
+  // These read-only dashboard endpoints are protected by the same
   // backend account/Admin membership checks as the other draft Admin routes.
-  if(method==='GET'&&/^\/v1\/admin\/(?:overview\/(?:trends|health)|insights\/quality-watch|campaign-performance)$/.test(path))return true;
+  if(method==='GET'&&/^\/v1\/admin\/(?:overview\/(?:trends|health|platforms|platform-cohorts|membership-platforms|sponsor-inventory|platform-trends)|insights\/quality-watch|campaign-performance)$/.test(path))return true;
   if(method==='GET'&&path==='/v1/admin/youtube')return true;
   if(method==='GET'&&/^\/v1\/admin\/player-reports(?:\/summary)?$/.test(path))return true;
   if(method==='POST'&&path==='/v1/admin/player-reports/serving/warmup')return true;
@@ -582,6 +583,12 @@ export async function gateway(request,env,fetcher=fetch) {
     else if(playerToken)headers.set('authorization','Bearer '+playerToken);
     else if(mobileSession)headers.set('authorization','Bearer '+mobileSession);
     else if(preview&&request.headers.has('authorization'))headers.set('authorization',request.headers.get('authorization'));
+    // Rebuild this internal header from the actual selected credential transport.
+    // A caller-supplied internal header is never forwarded. A browser origin or
+    // selected browser cookie cannot assert native OS attribution.
+    if(env.ORIGIN_SECRET&&!weeklyPublisher&&!googlePlayNotification&&(match[1]==='draft'||(match[1]==='growth'&&match[2]==='/v1/events'&&method==='POST')))headers.set('x-pack1-attribution-platform',classifyPlatformTransport({
+      playerToken,mobileSession,origin,declaredPlatform:request.headers.get('x-pack1-client-platform'),
+    }));
     if(mobileAccount)headers.set('x-pack1-mobile-account',mobileAccount);
     if(idempotencyKey)headers.set('x-idempotency-key',idempotencyKey);
     if(request.headers.has('x-pack1-csrf'))headers.set('x-pack1-csrf',request.headers.get('x-pack1-csrf'));

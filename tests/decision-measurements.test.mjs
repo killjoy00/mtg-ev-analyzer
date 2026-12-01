@@ -25,7 +25,7 @@ test('view request validation keeps ownership and revision errors ahead of view 
   await assert.rejects(()=>observeDecisionForRequest(async()=>({rows:[{found:true,matches:true,ok:false}]}),id,owner,{...body,viewId:'bad'}),e=>e.status===400);
   let calls=0;
   assert.deepEqual(await observeDecisionForRequest(async(_sql,params)=>{
-    calls++;assert.deepEqual(params,[id,owner,0,'p',body.viewId,true]);
+    calls++;assert.deepEqual(params,[id,owner,0,'p',body.viewId,true,'unknown']);
     return {rows:[{found:'t',matches:'t',ok:'t'}]};
   },id,owner,body),{ok:true});
   assert.equal(calls,1);
@@ -192,4 +192,19 @@ test('Latest Daily is accepted as a real Insights filter; coverage copy describe
   assert.equal(missingViewCoverageText(1200).includes('1,200 first-encounter'),true);
   // SQL coverage, repeat exclusion and Latest-scoped aggregates run against
   // PostgreSQL in tests/measurement-report-math.mjs, not source regexes.
+});
+
+test('resume attribution is bounded and the validated view stays a single atomic query',async()=>{
+  const id=crypto.randomUUID(),owner=crypto.randomUUID(),body={revision:2,puzzleId:'p',viewId:crypto.randomUUID(),platform:'android'};
+  for(const [stamp,expected] of [[{platform:'ios',nativeTransport:true},'ios'],[{platform:'unknown',nativeTransport:true},'native_unknown'],[{platform:'ios',nativeTransport:false},'unknown'],[{},'unknown']]){
+    let calls=0;
+    await observeDecisionForRequest(async(sql,params)=>{
+      calls++;assert.equal(params.at(-1),expected);
+      assert.match(sql,/JOIN observed o ON o\.session_id=c\.id/);
+      assert.match(sql,/interval '30 minutes'/);
+      assert.match(sql,/ON CONFLICT\(session_id,resume_day,platform\) DO NOTHING/);
+      return {rows:[{found:true,matches:true,ok:true}]};
+    },id,owner,body,stamp);
+    assert.equal(calls,1);
+  }
 });

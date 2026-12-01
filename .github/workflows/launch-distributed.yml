@@ -2,7 +2,7 @@ name: isolated distributed launch acceptance
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths: ['.github/scripts/maintain-serving-indexes.sql', '.github/preview-dns-recovery.json', 'scripts/create-ci-neon-branch.mjs', 'scripts/control-read.mjs', 'scripts/edge-control.mjs', 'scripts/preview-resource-ownership.mjs', 'tests/preview-resource-ownership.test.mjs', 'tests/ci-provisioning.test.mjs', 'scripts/launch-distributed*', 'scripts/launch-change-scope.mjs', 'tests/launch-change-scope.test.mjs', 'tests/launch-distributed-capacity.test.mjs', 'tests/draft-start-timing.test.mjs', 'tests/ingress.test.mjs', 'worker/draft-start-timing.mjs', 'worker/draft-run-function.mjs', 'worker/draft-run-selection.mjs', 'migrations/0045_batched_practice_selector.sql', 'migrations/0050_practice_recency_bias.sql', 'migrations/0051_exact_pick_draw_index.sql', 'migrations/0056_snapshot_aware_reroll_covering_index.sql', 'edge/gateway.mjs', 'edge/quota-reservations.mjs', 'scripts/ci-migration-plan.mjs', 'scripts/require-ci-source.mjs', 'tests/ci-source-gate.test.mjs', '.github/workflows/launch-distributed-preview.yml', '.github/workflows/launch-distributed.yml']
+    paths: ['.github/scripts/maintain-serving-indexes.sql', '.github/preview-dns-recovery.json', 'scripts/create-ci-neon-branch.mjs', 'scripts/control-read.mjs', 'scripts/edge-control.mjs', 'scripts/preview-resource-ownership.mjs', 'tests/preview-resource-ownership.test.mjs', 'tests/ci-provisioning.test.mjs', 'scripts/launch-distributed*', 'scripts/launch-change-scope.mjs', 'tests/launch-change-scope.test.mjs', 'tests/launch-distributed-capacity.test.mjs', 'tests/draft-start-timing.test.mjs', 'tests/ingress.test.mjs', 'worker/draft-start-timing.mjs', 'worker/draft-run-function.mjs', 'worker/draft-run-selection.mjs', 'migrations/0045_batched_practice_selector.sql', 'migrations/0050_practice_recency_bias.sql', 'migrations/0051_exact_pick_draw_index.sql', 'migrations/0056_snapshot_aware_reroll_covering_index.sql', 'edge/gateway.mjs', 'edge/quota-reservations.mjs', 'scripts/ci-migration-plan.mjs', 'scripts/require-ci-source.mjs', 'tests/ci-source-gate.test.mjs', '.github/workflows/launch-distributed-preview.yml', '.github/workflows/launch-distributed.yml', '.github/launch-capacity-request.json']
   workflow_dispatch:
     inputs:
       quota_reservations:
@@ -38,11 +38,33 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          REQUEST_EVENT: ${{ github.event.action }}
+          REVIEWED_PR: ${{ github.event.pull_request.number }}
+          SAME_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+          OWNER_REQUEST: ${{ github.actor == github.repository_owner }}
+          IS_DRAFT: ${{ github.event.pull_request.draft }}
         run: |
           if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
             echo "run_load=true" >> "$GITHUB_OUTPUT"
             echo "reason=manual_dispatch" >> "$GITHUB_OUTPUT"
             echo "require_performance=false" >> "$GITHUB_OUTPUT"
+          elif [ "$REQUEST_EVENT" = synchronize ] && [ "$SAME_REPOSITORY" = true ] && [ "$OWNER_REQUEST" = true ] && [ "$IS_DRAFT" = false ] && git diff --name-only "$HEAD_SHA^1" "$HEAD_SHA" -- .github/launch-capacity-request.json | grep -Fxq .github/launch-capacity-request.json; then
+            # An owner-approved, exact-parent request is an alternative to the
+            # Run workflow button. Only this synchronize event can opt in;
+            # ordinary pushes, reopened PRs, forks and stale requests cannot.
+            SOURCE_PARENT="$(git rev-parse "$HEAD_SHA^1")" node -e '
+              const {readFileSync,appendFileSync}=require("node:fs");
+              const assert=require("node:assert/strict");
+              const r=JSON.parse(readFileSync(".github/launch-capacity-request.json","utf8"));
+              assert.deepEqual(Object.keys(r).sort(),["operation","pr_number","reason","source_parent"]);
+              assert.equal(r.operation,"run-isolated-25-player");
+              assert.equal(r.pr_number,Number(process.env.REVIEWED_PR));
+              assert.equal(r.source_parent,process.env.SOURCE_PARENT);
+              assert.match(r.source_parent,/^[a-f0-9]{40}$/);
+              assert.ok(typeof r.reason==="string"&&r.reason.trim());
+              appendFileSync(process.env.GITHUB_OUTPUT,"run_load=true\nreason=owner_reviewed_request\n");
+            '
+            node scripts/launch-change-scope.mjs "$BASE_SHA" "$HEAD_SHA" | grep '^require_performance=' >> "$GITHUB_OUTPUT"
           else
             # The capacity rehearsal is opt-in. It shares the account's Durable
             # Object allowance with production and takes about 40 minutes, so a

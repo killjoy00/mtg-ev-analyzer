@@ -7,6 +7,7 @@ import {execFileSync} from 'node:child_process';
 import {request as httpsRequest} from 'node:https';
 import {pathToFileURL} from 'node:url';
 import {deployPreviewFunction} from './edge-neon-deploy.mjs';
+import {connectionMatches,PREVIEW_DATABASE_HEADER} from '../edge/preview-database-binding.mjs';
 import {controlRequest,transientControlStatus} from './control-read.mjs';
 import {assertPreviewOwner,resourceReceipt,writeResourceReceipt,cleanupOwnedDns,ownedReceiptRecords} from './preview-resource-ownership.mjs';
 const HOST='api-preview.packone.pro',WORKER='pack1-gateway-preview';
@@ -18,6 +19,40 @@ export function parseRequest(value) {
 }
 export function checkBranch(branch) {
   if(!/^br-[a-z0-9-]+$/.test(branch||'')||['br-orange-feather-ayps8kep','br-twilight-hill-ayffyd2b'].includes(branch))throw Error('An isolated preview branch is required.');
+}
+// Verify provider metadata and the exact connection returned by fresh branch
+// creation before sending a deployment request. Both legitimate preview
+// parents are allowed; neither parent itself can be a deployment target.
+export async function verifyPreviewDatabase({branch,created,connection,apiKey,fetcher=fetch,now=Date.now}={}) {
+  checkBranch(branch);
+  if(created!=='true'||!apiKey)throw Error('Neon control requires fresh preview database ownership.');
+  let url;
+  try{url=new URL(connection);}catch{throw Error('Neon control preview database binding missing or invalid.');}
+  if(!connectionMatches(connection,url.hostname))throw Error('Neon control preview database binding missing or invalid.');
+  const read=async suffix=>{
+    try{
+      const r=await fetcher('https://console.neon.tech/api/v2/projects/patient-shadow-91417882/branches/'+branch+suffix,{
+        headers:{authorization:'Bearer '+apiKey},redirect:'error',signal:AbortSignal.timeout(30000)});
+      if(!r.ok)throw Error();return await r.json();
+    }catch{throw Error('Neon control cannot verify preview database ownership.');}
+  };
+  const [b,e]=await Promise.all([read(''),read('/endpoints')]);
+  const record=b.branch,expires=Date.parse(record?.expires_at);
+  if(record?.id!==branch||!['br-orange-feather-ayps8kep','br-twilight-hill-ayffyd2b'].includes(record.parent_id)||
+     !Number.isFinite(expires)||expires<=now()||expires>now()+25*3600000||
+     !Array.isArray(e.endpoints)||!e.endpoints.some(v=>v.branch_id===branch&&v.type==='read_write'&&v.host===url.hostname))
+    throw Error('Neon control preview database endpoint does not belong to the fresh disposable branch.');
+  return {host:url.hostname};
+}
+export function prepareBoundPreviewBundle({source,destination,host}) {
+  // Only the already-built exact-revision app is copied. Keep the original
+  // bundle byte-for-byte; the preview-only wrapper pins its effective DB host.
+  fs.mkdirSync(destination,{recursive:true});
+  fs.copyFileSync(path.join(source,'index.mjs'),path.join(destination,'app.mjs'));
+  fs.copyFileSync('edge/preview-database-binding.mjs',path.join(destination,'preview-database-binding.mjs'));
+  fs.writeFileSync(path.join(destination,'index.mjs'),
+    "import {boundPreviewOrigin} from './preview-database-binding.mjs';\nexport default boundPreviewOrigin({host:"+JSON.stringify(host)+",load:()=>import('./app.mjs')});\n");
+  return destination;
 }
 export function inheritedFunctionSlugs(list,branch,created) {
   checkBranch(branch);
@@ -290,6 +325,7 @@ async function main(action) {
   const branch=process.env.PREVIEW_BRANCH,commit=process.env.GITHUB_SHA;
   checkBranch(branch);
   if(process.env.PREVIEW_CREATED!=='true'||!/^[a-f0-9]{40}$/.test(commit||''))throw Error('Require a newly created isolated branch and exact release revision.');
+  const database=await verifyPreviewDatabase({branch,created:process.env.PREVIEW_CREATED,connection:process.env.DATABASE_URL,apiKey:process.env.NEON_API_KEY});
   // Establish recovery ownership before overwriting this Worker's revision
   // bindings. Re-check the exact DNS fingerprint and provider conflict after
   // the fresh protected origins are installed, immediately before attachment.
@@ -329,13 +365,17 @@ async function main(action) {
   }
   variable('PREVIEW_SEALED_FUNCTIONS',sealed.join(','));
   for(const slug of ['pack1api','pack1growth','draftrunapi']) {
-    await deployPreviewFunction({branch,slug,directory:path.join(process.env.RUNNER_TEMP,'pack1-bundles',slug),environment:{PACK1_REQUIRE_INGRESS:'1',PACK1_INGRESS_SECRET:origin,...(slug==='draftrunapi'?{PACK1_CAPACITY_DIAGNOSTICS:'1'}:{})},apiKey:process.env.NEON_API_KEY});
+    const directory=prepareBoundPreviewBundle({source:path.join(process.env.RUNNER_TEMP,'pack1-bundles',slug),
+      destination:path.join(process.env.RUNNER_TEMP,'bound-preview-bundles',slug),host:database.host});
+    await deployPreviewFunction({branch,slug,directory,environment:{DATABASE_URL:process.env.DATABASE_URL,
+      PACK1_REQUIRE_INGRESS:'1',PACK1_INGRESS_SECRET:origin,...(slug==='draftrunapi'?{PACK1_CAPACITY_DIAGNOSTICS:'1'}:{})},apiKey:process.env.NEON_API_KEY});
     const base=`https://${branch}-${slug}.compute.c-5.us-east-2.aws.neon.tech`;
     const unauth=await fetch(base+'/health?quick=1',{redirect:'error',signal:AbortSignal.timeout(30000)});
     if(unauth.status!==403)throw Error('Origin did not reject direct access; preview has not been attached.');
     const verified=await fetch(base+'/health?quick=1',{headers:{'x-pack1-ingress-secret':origin},redirect:'error',signal:AbortSignal.timeout(30000)});
-    if(verified.status!==200||(await verified.json()).release_commit!==commit)throw Error('Origin revision verification failed.');
-    console.log(`${slug}: protected preview origin and revision verified.`);
+    if(verified.status!==200||verified.headers.get(PREVIEW_DATABASE_HEADER)!=='1'||(await verified.json()).release_commit!==commit)
+      throw Error('Origin revision or isolated database binding verification failed.');
+    console.log(`${slug}: protected preview origin, revision and disposable database binding verified.`);
   }
   const expected=new Set([...sealed,'pack1api','pack1growth','draftrunapi']);
   const installed=inventory();

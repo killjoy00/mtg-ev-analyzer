@@ -135,7 +135,6 @@ test('real campaign API and schema serialize exclusive reservations and audit wr
     assert.equal((await sponsorshipReport(q,active.id,actor)).totals.rendered,1,'Global stop leaves the report intact');
     env.PACK1_SPONSORSHIP_DELIVERY_ENABLED='1';
 
-
     // Use real first-party account sessions and the current membership query,
     // not a mocked membership response or the concurrent billing/attribution work.
     await q('INSERT INTO neon_auth."user"(id,name,email,"emailVerified") VALUES($1::uuid,$2,$3,true)',
@@ -144,17 +143,20 @@ test('real campaign API and schema serialize exclusive reservations and audit wr
     const session=await issueAccountSession(q,{user_id:memberAuth});
     const native={'x-pack1-mobile-account':session.token},browser={cookie:'__Host-pack1_account='+session.token,'x-pack1-csrf':session.csrf};
     const signed=(url='?surface=home',body,headers=native)=>serve(url,otherGuest,body,headers);
-    const eventsFor=async()=>Number((await q("SELECT count(*)::int n FROM analytics_events WHERE player_id=$1::uuid AND event_name LIKE 'sponsor_%'",[otherGuest])).rows[0].n);
+    const eventsFor=async()=>Number((await q("SELECT count(*)::int n FROM analytics_events WHERE player_id=$1::uuid AND event_name IN ('sponsor_eligible','sponsor_rendered','sponsor_viewable','sponsor_click')",[otherGuest])).rows[0].n);
     const freeView=(await signed()).creatives.home_banner.view_id;
     assert.equal(await eventsFor(),1,'A linked free account can receive sponsorship');
     await assert.rejects(serve('?surface=home',otherGuest),{status:401},'Linked identity cannot downgrade to guest');
     await assert.rejects(serve('?surface=home',guest,undefined,native),{status:401},'Cross-account identity is denied');
     await assert.rejects(signed('/event',{kind:'rendered',view_id:freeView},{cookie:browser.cookie}),{status:403});
+    const placementEvents=async()=>Number((await q("SELECT count(*)::int n FROM analytics_events WHERE player_id=$1::uuid AND event_name='sponsor_placement_checked'",[otherGuest])).rows[0].n);
+    assert.equal(await placementEvents(),4,'Existing home check observed each available slot');
     const blocked=async(label)=>{
-      const before=await eventsFor();
+      const before=await eventsFor(),checks=await placementEvents();
       assert.deepEqual((await signed()).creatives,{},label+' receives no creative');
       assert.equal((await signed('/event',{kind:'rendered',view_id:freeView})).recorded,false,label+' cannot record an earlier creative');
-      assert.equal(await eventsFor(),before,label+' creates no new sponsorship event');
+      assert.equal(await eventsFor(),before,label+' creates no new delivery event');
+      assert.equal(await placementEvents(),checks+4,label+' measures only the existing home placement decision');
     };
     const supporter=PATREON_POLICY.adFreeTierIds.find(id=>!PATREON_POLICY.premiumTierIds.includes(id));
     assert.ok(supporter);
