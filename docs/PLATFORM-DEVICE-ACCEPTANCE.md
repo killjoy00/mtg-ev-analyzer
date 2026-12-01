@@ -30,7 +30,9 @@ All four [exact-main RC stages](https://github.com/killjoy00/mtg-ev-analyzer/act
 
 ## Physical acceptance
 
-Use your regular Pack One account on web, iOS and Android. For a cross-device run, sign in to the same account on both devices. Regular-account play is included in normal reporting. Automated QA continues to use excluded test identities. Use another Daily format or a practice run if you have already completed the Daily.
+For the owner's iPhone and web check, sign in to the same regular Pack One account on TestFlight build 101430 and packone.pro. Start an untouched Daily on iPhone, make a pick, and advance to the next pack. Leave that run idle for at least 30 minutes, then reopen the same Daily in the browser. Confirm the pick carried over and finish the run. Check the saved score against the iOS start, web resume and web completion records. Regular-account play is included in normal reporting.
+
+Android physical acceptance is tracked separately. The exact signed build is available on Internal Testing, and controlled production requests verified Android attribution. The emulator check used a preview fixture.
 
 | Case | Steps | Verify internally |
 | --- | --- | --- |
@@ -38,7 +40,7 @@ Use your regular Pack One account on web, iOS and Android. For a cross-device ru
 | Older app | Complete a run on currently installed older native app | Native OS unknown, not web or inferred iOS/Android |
 | New iOS | Install exact TestFlight build, start and finish | iOS start and finish, no duplicate events |
 | New Android | Install exact internal-track build, start and finish | Android start and finish |
-| Cross-platform | Start on web, continue and finish in new iOS; start on Android, finish on web | Separate accepted start/finish stamps; same existing identity |
+| Cross-platform | Start on iPhone and continue or finish on web with the same account. Use the same Daily format on both. | Separate accepted start and finish stamps, with the existing identity carried across platforms |
 | Resume | Leave an unfinished eligible run for 30+ minutes, then reopen on another platform; reopen immediately again | One observed resume per platform/game date; immediate reopen not a new resume |
 | Repair | Reload a completed result and replay a request if the QA harness allows | Accepted completion platform immutable; no extra results/events |
 | Ads | If your regular account already has Supporter or Elite, check that it stays ad-free during normal play | Isolated contract tests cover ordinary, Supporter and Elite eligibility. Direct sponsorship delivery is disabled in this release. |
