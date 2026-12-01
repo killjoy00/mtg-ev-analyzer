@@ -5,7 +5,8 @@ name: Pool-aware v7 - difficulty backtest baseline (read-only aggregates)
 # Dailies (Easy above 75%, Medium 30 to 75%, Hard below 30%). This baseline
 # needs no v7 model: coverage, the existing support-ratio bands against that
 # benchmark, the always-majority baseline and the noise ceiling, at 50, 100 and
-# 150 answers per puzzle. The v7 comparison runs inside the single read, on
+# 150 answers per puzzle, with counts by corpus version. The v7 comparison runs
+# inside the single read, on
 # fold-isolated J scores. Read-only transaction; aggregates only. Runs only on
 # commits tagged [difficulty-baseline].
 

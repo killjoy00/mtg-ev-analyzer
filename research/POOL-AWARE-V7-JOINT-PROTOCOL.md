@@ -379,4 +379,4 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
     - the out-of-sample value expected score adds;
     - the match-rate distribution below the 12% floor;
     - breakdowns by pick, by trophy/J agreement, and Cube against regular formats.
-  - **Coverage limit.** Only puzzles in the current serving membership are rescored; puzzles served from earlier corpus versions are counted but not rescored.
+  - **Matching across corpus versions.** The owner confirms that the v9 and v10 puzzles are the same decisions. Answers are matched to J's scores by puzzle ID, or else by decision identity (source draft hash and pick), so a Daily served under an earlier corpus version is still scored. Coverage is reported by corpus version.

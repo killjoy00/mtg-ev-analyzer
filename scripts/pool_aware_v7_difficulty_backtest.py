@@ -50,10 +50,11 @@ ANSWERS = """WITH obs AS (
 f AS (SELECT * FROM ranked WHERE rn=1 AND day IS NOT NULL AND day >= %s AND day < current_date)
 SELECT f.puzzle_id,count(*) n,count(*) FILTER (WHERE trophy_match) tm,avg(score)::float8 mean_score,
   count(*) FILTER (WHERE score<50) lt50,count(*) FILTER (WHERE score<25) lt25,
-  min(day)::text d0,string_agg(DISTINCT environment,',') envs,p.set_id,p.pick_number,r.band
+  min(day)::text d0,string_agg(DISTINCT environment,',') envs,p.set_id,p.pick_number,r.band,
+  p.source_draft_hash,p.corpus_version
 FROM f JOIN draft_run_verified_puzzles p ON p.puzzle_id=f.puzzle_id
 LEFT JOIN draft_run_puzzle_ratings r ON r.puzzle_id=f.puzzle_id AND r.difficulty_version='support-ratio-v1'
-GROUP BY f.puzzle_id,p.set_id,p.pick_number,r.band HAVING count(*) >= %s"""
+GROUP BY f.puzzle_id,p.set_id,p.pick_number,r.band,p.source_draft_hash,p.corpus_version HAVING count(*) >= %s"""
 
 
 def band_of(rate):
@@ -144,8 +145,8 @@ def read_answers(conn, minimum):
     base.begin(conn)
     with conn.cursor() as cur:
         cur.execute(ANSWERS, (START_DAY, minimum))
-        rows = [dict(zip(('puzzle_id', 'n', 'tm', 'mean_score', 'lt50', 'lt25', 'd0', 'envs', 'set', 'pick', 'band'), r))
-                for r in cur]
+        rows = [dict(zip(('puzzle_id', 'n', 'tm', 'mean_score', 'lt50', 'lt25', 'd0', 'envs', 'set', 'pick', 'band',
+                          'source_hash', 'corpus_version'), r)) for r in cur]
     conn.commit()
     return rows
 
@@ -172,6 +173,7 @@ def baseline_report(rows, rng):
             'puzzles': len(rs), 'answers': int(n.sum()), 'formats': len({r['set'] for r in rs}),
             'environments': dict(envs), 'first_day': min(r['d0'] for r in rs), 'last_day': max(r['d0'] for r in rs),
             'actual_bands': dict(Counter(actual)),
+            'by_corpus_version': dict(Counter(r.get('corpus_version') for r in rs)),
             'mean_trophy_match_rate': float((k / n).mean()),
             'existing_support_ratio': metrics([p for p, _ in rated], [a for _, a in rated]),
             'existing_unrated': len(rs) - len(rated),
@@ -415,20 +417,47 @@ def baseline(connection_file, output):
                       for m, x in r['by_minimum_answers'].items()}), flush=True)
 
 
+def join_scores(pmap, sc):
+    """J scores by puzzle ID and by decision identity (source draft hash, pick).
+
+    The same historical decision can be stored under different puzzle IDs in
+    different corpus versions; the decision identity matches it across them."""
+    by_id, by_decision = {}, {}
+    for m in pmap:
+        v = sc.get(str(m['ordinal']))
+        if v is None:
+            continue
+        by_id[m['puzzle_id']] = v
+        if m.get('source_hash'):
+            by_decision.setdefault((m['source_hash'], int(m['pick'])), v)
+    return {'id': by_id, 'decision': by_decision}
+
+
+def lookup(scores, row):
+    v = scores['id'].get(row['puzzle_id'])
+    if v is None and row.get('source_hash'):
+        v = scores['decision'].get((row['source_hash'], int(row['pick'])))
+    return v
+
+
 def v7_format(sid, connection_file, private_map, private_scores, output):
     """Inside the read job, after the shadow: join J's private per-puzzle scores
     (keyed by shadow ordinal) to the answers; write binned statistics only."""
-    ids = {m['ordinal']: m['puzzle_id'] for m in json.loads(Path(private_map).read_text())}
+    pmap = json.loads(Path(private_map).read_text())
     sc = json.loads(Path(private_scores).read_text())
-    scores = {ids[int(o)]: v for o, v in sc.items()}
+    scores = join_scores(pmap, sc)
     with connect(connection_file) as conn:
         rows = [r for r in read_answers(conn, min(MIN_ANSWERS)) if r['set'] == sid]
     rng = np.random.default_rng(SEED)
+    by_id = sum(x['puzzle_id'] in scores['id'] for x in rows)
+    joined = [(x, lookup(scores, x)) for x in rows]
     r = {'protocol': 'v7-difficulty-backtest-v1', 'stage': 'v7-format', 'set': sid, 'read_only': True,
-         'answer_puzzles': len(rows), 'joined_puzzles': sum(x['puzzle_id'] in scores for x in rows),
+         'answer_puzzles': len(rows), 'joined_puzzles': sum(v is not None for _, v in joined),
+         'joined_by_puzzle_id': by_id,
+         'answer_puzzles_by_corpus_version': dict(Counter(x['corpus_version'] for x in rows)),
          'by_minimum_answers': {}}
     for minimum in MIN_ANSWERS:
-        rs = [dict(x, **scores[x['puzzle_id']]) for x in rows if x['n'] >= minimum and x['puzzle_id'] in scores]
+        rs = [dict(x, **v) for x, v in joined if x['n'] >= minimum and v is not None]
         r['by_minimum_answers'][str(minimum)] = format_stats(rs, rng)
     write(output, r)
     print(json.dumps({'set': sid, 'answer_puzzles': r['answer_puzzles'], 'joined_puzzles': r['joined_puzzles']}), flush=True)
@@ -500,6 +529,11 @@ def self_test():
             direct[(pred, actual[i])] += 1
     hm = hist_classify(h, .5, .3)
     assert all(hm[p][a] == direct[(p, a)] for p in BANDS for a in BANDS)
+    pm = [{'ordinal': 0, 'puzzle_id': 'new-id', 'source_hash': 'h1', 'pick': 2}, {'ordinal': 1, 'puzzle_id': 'q', 'pick': 1}]
+    js_ = join_scores(pm, {'0': {'findability': .4}, '1': {'findability': .9}})
+    assert lookup(js_, {'puzzle_id': 'old-id', 'source_hash': 'h1', 'pick': 2})['findability'] == .4   # across versions
+    assert lookup(js_, {'puzzle_id': 'q', 'source_hash': None, 'pick': 1})['findability'] == .9
+    assert lookup(js_, {'puzzle_id': 'old-id', 'source_hash': 'h1', 'pick': 3}) is None
     b = baseline_report(rows, rng)
     assert b['50']['puzzles'] == P and b['50']['existing_support_ratio']['puzzles'] == P
     print('self-test ok')
