@@ -27,7 +27,7 @@ export function adsEligible(membership){
 export function sponsorshipPlacementState(membership){
   if(adsEligible(membership))return 'eligible';
   if(membership?.ad_free===true||membership?.google_play_subscription_active===true||
-    ['custom_corpus','unlimited_cube_practice'].every(c=>membership?.account_capabilities?.includes(c)))return 'ad_free';
+    (Array.isArray(membership?.account_capabilities)&&['custom_corpus','unlimited_cube_practice'].every(c=>membership.account_capabilities.includes(c))))return 'ad_free';
   return membership&&typeof membership.ads_allowed==='boolean'&&typeof membership.ad_free==='boolean'&&
     Array.isArray(membership.account_capabilities)?'blocked':'unknown';
 }

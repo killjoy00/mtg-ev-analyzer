@@ -579,7 +579,7 @@ export function sponsorShareablePlanning(rows,from,to,today=gameDateKey()) {
   const days=(Date.parse(to)-Date.parse(from))/86400000+1;
   const totals=rows.filter(r=>r.stage==='result'&&r.environment==='all'&&r.platform==='all');
   const total=totals[0];
-  const validCount=value=>(typeof value==='number'||typeof value==='string'&&/^\\d+$/.test(value))&&Number.isSafeInteger(Number(value))&&Number(value)>=0;
+  const validCount=value=>(typeof value==='number'||typeof value==='string'&&/^\d+$/.test(value))&&Number.isSafeInteger(Number(value))&&Number(value)>=0;
   const fields=['opportunities','observed_days','membership_eligible','eligible_identities','ad_free','unknown','blocked'];
   if(!validDate(from)||!validDate(to)||!validDate(today)||to>=today||days!==30||totals.length!==1||
      !fields.every(k=>validCount(total[k]))||Number(total.observed_days)!==30||Number(total.eligible_identities)<20||
