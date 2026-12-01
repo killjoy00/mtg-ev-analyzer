@@ -380,3 +380,18 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
     - the match-rate distribution below the 12% floor;
     - breakdowns by pick, by trophy/J agreement, and Cube against regular formats.
   - **Matching across corpus versions.** The owner confirms that the v9 and v10 puzzles are the same decisions. Answers are matched to J's scores by puzzle ID, or else by decision identity (source draft hash and pick), so a Daily served under an earlier corpus version is still scored. Coverage is reported by corpus version.
+- **2026-11-30, difficulty backtest baseline (run 46572794878, read-only aggregates).**
+  - **Coverage at 50+ first-encounter answers:** 984 Daily puzzles and 128,928 answers, from 2026-10-21 to 2026-11-30.
+    - **Formats:** 18.
+    - **Environments:** 328 each for Latest Set, Main and Powered Cube.
+    - **Corpus versions:** v10 608, v9 276, Traditional supplements 100.
+  - **Benchmark bands:** Easy 204, Medium 528, Hard 252.
+  - **Existing support-ratio bands:**
+    - accuracy 44.8% and balanced accuracy 38.8%, against 53.7% for always-Medium;
+    - Easy recall 24.0%, Medium 57.8%, Hard 34.5%;
+    - 49 Easy/Hard reversals.
+    - This reproduces the earlier review (45.3% on 920 puzzles).
+  - **Noise ceiling:** 93.0% accuracy (balanced 92.5%; interval 91.6 to 94.4%). Answer noise at 50 answers caps a perfect predictor near 93%, so almost all of the gap is predictor error, not measurement noise.
+  - **Sensitivity:**
+    - **100+ answers (578 puzzles):** existing 45.2% accuracy; ceiling 93.7%.
+    - **150+ answers (215 puzzles):** 47.4%; ceiling 93.7%.
