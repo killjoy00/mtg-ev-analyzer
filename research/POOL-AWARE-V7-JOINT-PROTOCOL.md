@@ -572,3 +572,21 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
   - **Affected:** any metric that grades ordinary drafters' picks. That means conditions 3 and 4, and the Traditional conditions only to the extent they use ordinary rows.
     - **Suspect previews.** The development previews of conditions 3 and 4 (including the -0.006 AUC) used the old scoring and are superseded.
     - **Regenerated.** The recipe's development exports are regenerated for all 31 formats; the reproduction check on strong rows still applies. The condition 3 and 4 preview against the actual retrofit is then rerun.
+- **2026-12-02, independent review: other actions (owner: take as recommended).**
+  - **C1, what "untouched" means.**
+    - **History.** The validation window is untouched by J and by every development decision in this protocol. It is not untouched by the research program: the reviewed retrofit (the comparator) was measured on it earlier (run 46107297635 and its predecessors), and the read checks new retrofit measurements against those reports.
+    - **Claim.** The read is the first evaluation of J on that window, not the first use of the window.
+    - **Separation.** J's training and every J selection used only baseline and residual data.
+  - **H1, how condition 3 is described.** Making condition 3 report-only is a disclosed amendment to the acceptance criteria, made after development results related to it were known (the AUC previews were negative). It was not an unchanged preregistered protocol.
+    - **Stated justification:** power alone. Its disclosure, including the negative previews, stands.
+    - **Superseded previews.** Those previews were computed with the scoring-cohort bug (C3), and their corrected values are recomputed.
+    - **Wording correction.** The round 4 entry describing the selection rule as unchanged was inaccurate: round 4 added the Cube no-worse constraint.
+  - **H2, verdict first.** The acceptance scorer writes the gating decision (JSON and markdown) before any report-only simulation: the 32,000-profile condition 3 AUC and the per-format diagnostics. It then fills those in, refusing to finish if they would change the decision.
+  - **H5, expected outcome coverage.**
+    - **Predeclared gaps:** FRA, HOB, KTK and TMT (Strict) and the selectable-only HBG and PIO lack matched outcome evidence in development, so they may lack it at the read.
+    - **Rule.** Condition 4 is BLOCKED if any other format lacks complete outcome studies, rather than pooling the rest silently. The formats without outcomes are reported.
+  - **M1, frozen selection.** The scorer's `config()` (also run in the read's preflight, before anything is opened) requires a valid frozen rank and ridge for all 31 formats, and the final-mode checks require J's recorded rank, ridge and one-cell grid to equal the frozen selection.
+  - **C2 (partly), early upload.** J's final outputs (`final.json`, per-draft losses, parameters and the tables report, all aggregates) are uploaded right after the J fit, before the retrofit measurement.
+  - **M2, retention.** The combined-transfer artifacts the acceptance job consumes are retained for 90 days instead of 3.
+  - **H4.** An end-to-end rehearsal of the read job with development data standing in for validation follows.
+  - **Not taken:** H3 (MOM runtime, already decided; the shadow table build measured 91 min), H6 (a ledger beyond the existing relaunch guard), M3, and the cosmetic items.

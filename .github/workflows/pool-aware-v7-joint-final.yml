@@ -294,6 +294,17 @@ jobs:
         run: python -u scripts/pool_aware_v7_joint_read.py --stage tables --set "$RESEARCH_SET" --prior artifacts/reviewed/prior --private "$RUNNER_TEMP/prepared-$RESEARCH_SET.pkl" --snapshot artifacts/rarity/snapshot.json --snapshot-sha256 "$RARITY_SNAPSHOT_SHA256" --output artifacts/joint/tables
       - name: J final fit (frozen recipe and temperatures)
         run: python -u scripts/pool_aware_v7_joint_model.py --tables artifacts/joint/tables/joint-tables-${{ matrix.set }}.npz --final "$JOINT_CONFIG" --output artifacts/joint/final
+      - name: Preserve J's final outputs immediately (aggregates; before the retrofit measurement)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pool-aware-v7-joint-final-early-${{ matrix.set }}
+          retention-days: 90
+          if-no-files-found: error
+          path: |
+            artifacts/joint/final/final.json
+            artifacts/joint/final/draft-losses.npz
+            artifacts/joint/final/fitted-parameters.npz
+            artifacts/joint/tables/joint-tables-${{ matrix.set }}.json
       - name: Retrofit measurement on the same prepared cohorts, with the acceptance capture
         run: python -u scripts/pool_aware_v7_joint_read.py --stage measure --set "$RESEARCH_SET" --private "$RUNNER_TEMP/prepared-$RESEARCH_SET.pkl" --prior artifacts/reviewed/prior --fits artifacts/combined/fits --registry artifacts/registry --reviewed artifacts/reviewed/old --weights artifacts/calibration/weights.json --snapshot artifacts/rarity/snapshot.json --output artifacts/combined/measure --joint artifacts/joint/final --temperatures artifacts/retrofit-temperatures/retrofit-temperatures.json --acceptance artifacts/acceptance/${{ matrix.set }}
       - name: Remove private files
@@ -324,7 +335,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: pool-aware-v7-combined-transfer-${{ matrix.set }}
-          retention-days: 3
+          retention-days: 90
           if-no-files-found: error
           path: artifacts/combined/measure/
       - name: Report-only plain J2-s1 (owner decision; after every acceptance output, time-bounded)

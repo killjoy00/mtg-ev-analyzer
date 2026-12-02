@@ -59,6 +59,11 @@ def config(path, dry_run):
         x=c['map_b'][key]
         require(isinstance(x,(int,float)) and not isinstance(x,bool) and math.isfinite(x) and x>0,
                 'missing frozen grading-agent tau')
+    if c['recipe'].get('embedding'):
+        sel=c.get('embedding_selection') or {}
+        require(set(sel)>=SETS and all(isinstance(sel[x].get('rank'),int) and sel[x]['rank']>0
+                and math.isfinite(float(sel[x]['ridge'])) and float(sel[x]['ridge'])>0 for x in SETS),
+                'frozen embedding rank/ridge missing for some format')
     if not dry_run:
         pin=c['metrics_module']
         require(isinstance(pin,dict) and (pin.get('sha256') or pin.get('file_sha256'))==sha256(metrics.SOURCE),
@@ -156,6 +161,11 @@ def read_joint(folder,c,sid,evidence,dry_run,records):
                 'final temperature mismatch')
         source_arm='J';declared=r['config']
         counts=(r['rows']['validation_strong'],r['rows']['validation_ordinary'])
+        if c['recipe'].get('embedding'):
+            sel=c['embedding_selection'][sid]; e=r.get('embedding') or {}
+            require(e.get('rank')==sel['rank'] and e.get('ridge')==float(sel['ridge'])
+                    and e.get('rank_grid')==[sel['rank']] and e.get('ridge_grid')==[float(sel['ridge'])],
+                    'J embedding rank/ridge differ from the frozen selection')
     require(r['set']==sid and r['evidence_class']==evidence and counts==tuple(map(len,records))
             and all(declared.get(k)==v for k,v in c['recipe'].items()),'recipe or output identity mismatch')
     producer_tie_rule=r.get('top1_tie_rule','any-tied-leader' if dry_run else 'fractional')
@@ -561,13 +571,24 @@ def profile_pair(reports,arm,scope,single=None):
             'ci95':np.quantile(samples,[.025,.975]).tolist(),'draws':len(samples)}
 
 
+# Formats with no matched outcome evidence in development (predeclared
+# 2026-12-02, before the read; independent review finding H5): FRA, HOB, KTK and
+# TMT (Strict) and the selectable-only HBG and PIO. Condition 4 is BLOCKED if any
+# other format lacks complete outcome studies, rather than silently pooling the rest.
+EXPECTED_WITHOUT_OUTCOMES=frozenset({'fra','hob','ktk','tmt','hbg','pio'})
+
+
 def outcome_pair(reports,arm):
+    missing=sorted(r['set'] for r in reports
+                   if r['outcomes'][arm].get('status')!='complete' or r['outcomes']['J'].get('status')!='complete')
+    if set(missing)-EXPECTED_WITHOUT_OUTCOMES:return None
     pairs=[(r['outcomes'][arm],r['outcomes']['J']) for r in reports]
     x=ctx.outcome_comparison(pairs)
     if x['status']!='complete':return None
     return {'value':x['revised_r'],'reference':x['full_r'],'delta':x['revised_vs_full'],
             'ci95':x['revised_vs_full_ci95'],'draws':x['valid_bootstrap_draws'],
-            'formats':x['formats'],'missing_formats':x['formats_without_matched_outcomes']}
+            'formats':x['formats'],'missing_formats':x['formats_without_matched_outcomes'],
+            'formats_without_outcomes':missing}
 
 
 def gate(condition,scope,metric,threshold,direction,comparison):
@@ -647,7 +668,7 @@ def score(*,folder,config_path,decision_path,output,dry_run=False,proxy_arm=None
                 'retrofit decision/capture provenance mismatch')
     scopes={k:sorted(s for s,r in reports.items() if s not in SELECTABLE and temp_scope(s,r['evidence_class'])==k)
             for k in ('strict','legacy',CUBE)}
-    rows=[];detail={}
+    rows=[];detail={};deferred={}
     for scope,ids in scopes.items():
         if not ids:
             for n in ([1,5,6] if scope==CUBE else range(1,8)):
@@ -657,7 +678,9 @@ def score(*,folder,config_path,decision_path,output,dry_run=False,proxy_arm=None
         rows.append(gate(1,scope,paired_bank(rs,'loss','J','v6-tempered'),0,'upper_lt','J minus tempered v6 loss'))
         if scope!=CUBE:
             rows.append(gate(2,scope,paired_bank(rs,'loss','J',arm),0,'upper_lt','J minus tempered retrofit loss'))
-            rows.append(gate(3,scope,profile_pair(rs,arm,scope),-.002,'lower_ge','J minus retrofit eight-pick AUC'))
+            # report-only: placeholder now, simulated after the gating verdict is written
+            rows.append(gate(3,scope,None,-.002,'lower_ge','J minus retrofit eight-pick AUC'))
+            deferred[scope]=(rs,arm)
             rows.append(gate(4,scope,outcome_pair(rs,arm),-.001,'lower_ge','J minus retrofit within-skill r'))
         rows.append(gate(5,scope,paired_bank(rs,'top1','J','v6'),-.01,'lower_ge','J minus reviewed v6 top-1'))
         rows.append(gate(6,scope,pooled_tail(rs),.01,'point_le','J Map B severe tail minus production v6'))
@@ -682,26 +705,41 @@ def score(*,folder,config_path,decision_path,output,dry_run=False,proxy_arm=None
             'retrofit_decision_sha256':sha256(decision_path) if decision_path else None,
             'selected_retrofit':{'regular':regular,'powered-cube':cube},
             'decision_table':rows,'decision':decide(rows,regular,cube,dry_run),'scopes':detail,
+            'report_only_status':'pending'}
+    # Write the gating verdict before any report-only simulation (review H2): a
+    # failure or timeout in the diagnostics below cannot lose the decision.
+    exp.write(output,result)
+    write_markdown(output,result,rows,c,regular,cube,dry_run)
+    for row in rows:
+        if row['condition']==3 and row['scope'] in deferred:
+            rs,arm=deferred[row['scope']]
+            row.update(gate(3,row['scope'],profile_pair(rs,arm,row['scope']),-.002,'lower_ge',row['comparison']))
+    require(result['decision']==decide(rows,regular,cube,dry_run),'report-only diagnostics changed the decision')
+    result.update({'report_only_status':'complete',
             'reported_only':{'per_format':{s:{'loss':paired_bank([r],'loss','J','v6-tempered'),
                  'loss_vs_retrofit':paired_bank([r],'loss','J',cube if s==CUBE else regular),
                  'profile_auc_vs_retrofit':profile_pair([r],cube if s==CUBE else regular,temp_scope(s,r['evidence_class']),single=s),
                  'within_skill_r_vs_retrofit':outcome_pair([r],cube if s==CUBE else regular),
                  'top1':paired_bank([r],'top1','J','v6'),'tail':pooled_tail([r]),'traditional':r['traditional'],
                  'lofo':r['lofo'],'movement':r['movement']} for s,r in reports.items()},
-                 'commitment_flag_interval':[.85,1.15]},
-            'release_allowed':False,'archive_reads_by_decision_scorer':0}
+                 'commitment_flag_interval':[.85,1.15]}})
     exp.write(output,result)
+    write_markdown(output,result,rows,c,regular,cube,dry_run)
+    return result
+
+
+def write_markdown(output,result,rows,c,regular,cube,dry_run):
     lines=['# '+('Development dry-run (not acceptance evidence)' if dry_run else 'Single-read acceptance'),
            '', 'Recipe: '+c['recipe']['name']+'; comparator: '+regular+' / '+cube,
            '', '| Scope | Condition | Comparison | Delta | 95% CI | Result |','|---|---|---|---:|---|---|']
     for r in rows:
         x=r['metric'];d='—' if x is None else f"{x['delta']:.6f}";ci='—' if x is None or 'ci95' not in x else ', '.join(f'{v:.6f}' for v in x['ci95'])
-        st=r['status'] if r.get('enters_decision',True) else r['status']+' (report-only)'
+        st=r['status'] if r.get('enters_decision',True) else (r['status'] if x is not None else 'PENDING')+' (report-only)'
         lines.append('| '+' | '.join([r['scope'],str(r['condition']),r['comparison'],d,ci,st])+' |')
-    lines+=['', 'Decision: '+json.dumps(result['decision'],sort_keys=True)]
+    lines+=['', 'Decision: '+json.dumps(result['decision'],sort_keys=True),
+            'Report-only diagnostics: '+result.get('report_only_status','complete')]
     output.with_suffix('.md').write_text('\n'.join(lines)+'\n')
     print('\n'.join(lines),flush=True)
-    return result
 
 
 def capture_development(args):
@@ -749,6 +787,9 @@ def self_test():
     require(rep['status']=='FAIL' and rep['enters_decision'] is False,'condition 3 report-only flag')
     require(max(10000,PROFILES_PER_DRAW)>=PROFILES_PER_DRAW,'pooled profiles generated must cover the per-draw budget')
     require(decide(rows3+[rep],'refit','refit',True)['regular']=='J','report-only condition must not gate')
+    def rep_o(sid,ok):return {'set':sid,'outcomes':{'J':{'status':'complete' if ok else 'unavailable'},
+                                                     'refit':{'status':'complete' if ok else 'unavailable'}}}
+    require(outcome_pair([rep_o('mom',False)],'refit') is None,'unexpected missing outcome evidence must block')
     require(decide(rows3+[gate(4,'strict',m(-.01,-.03,.01),-.001,'lower_ge','x')],'refit','refit',True)['regular']=='refit',
             'gated conditions still decide')
     require(gate(7,'strict',None,0,'upper_lt','x')['status']=='BLOCKED','missing Traditional')
