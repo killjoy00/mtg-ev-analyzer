@@ -1,0 +1,270 @@
+name: Pool-aware v7 joint - corrected strong-cohort C3 C4 preview
+# Development only. Prepared but not launched until a complete successful
+# producer runs are identified and the owner-approved reproduction parity check is met.
+# Current selected recipe/Map B; on-strong primary, remaining arms report-only.
+on:
+  push:
+    branches: [research/v7-selected-recipe-metrics-review]
+    paths: ['.github/workflows/pool-aware-v7-joint-corrected-cohort-preview.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: pool-aware-v7-joint-corrected-cohort-preview
+  cancel-in-progress: false
+env:
+  PYTHONPATH: scripts:.
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+  CURRENT_CONFIG_BLOB: '9ec986264d3e2cd17fc5171e06a70f339779a39b'
+  EXPORT_RUN_IDS: '46705214498 46727998979'
+  OWNER_SCORER_BLOB: '357100fc9eef32d8f772a403168bc26bdf2b158b'
+  J_EXPORT_RUN: '46787067198'
+  J_EXPORT_COMMIT: '9adc57b0bbe74f88ff3ff11393a48c1ae34744f5'
+jobs:
+  gate:
+    if: github.repository == 'killjoy00/mtg-ev-analyzer' && github.ref == 'refs/heads/research/v7-selected-recipe-metrics-review' && contains(github.event.head_commit.message, '[corrected-cohort-preview]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Verify exact current config and immutable certified module
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/config artifacts/export-manifest
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/$CURRENT_CONFIG_BLOB" --jq .content | base64 -d > artifacts/config/config.json
+          echo '8bf1d92117f8523737a65a7f9da9bb85408dbc718250c9251301b228fda81859  artifacts/config/config.json' | sha256sum -c -
+          echo 'b27a571495e6a24111443ecc733b700548deeb62b4ee380fd7f4a6051777fa5d  scripts/pool_aware_v7_joint_metrics.py' | sha256sum -c -
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/$OWNER_SCORER_BLOB" --jq .content | base64 -d > scripts/pool_aware_v7_joint_acceptance.py
+          test "$(git hash-object scripts/pool_aware_v7_joint_acceptance.py)" = "$OWNER_SCORER_BLOB"
+          echo 'b27a571495e6a24111443ecc733b700548deeb62b4ee380fd7f4a6051777fa5d  scripts/pool_aware_v7_joint_metrics.py' | sha256sum -c -
+          python -m py_compile scripts/pool_aware_v7_joint_corrected_cohort_preview.py
+      - run: python -m pip install --disable-pip-version-check -r research/card-strength-requirements.txt
+      - name: Owner scorer self-tests and unchanged gate contract
+        run: python -u scripts/pool_aware_v7_joint_acceptance.py --self-test
+      - name: Authenticate all 31 successful format exports across owner-supplied completed runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, os, subprocess, pathlib
+          repo=os.environ['GITHUB_REPOSITORY']
+          runs=os.environ['EXPORT_RUN_IDS'].split()
+          assert runs and all(x.isdigit() and int(x)>0 for x in runs) and len(set(runs))==len(runs)
+          def get(run,path):
+              return json.loads(subprocess.check_output(['gh','api',f'repos/{repo}/actions/runs/{run}{path}']))
+          expected=set(json.load(open('research/V7-JOINT-RETROFIT-PREVIEW-INPUTS.json'))['formats'])
+          prefix='Retrofit exports - '
+          artifact_prefix='pool-aware-v7-retrofit-export-'
+          m={}; sources=[]
+          for run in runs:
+              r=get(run,'')
+              assert r['status']=='completed',run
+              assert r['path']=='.github/workflows/pool-aware-v7-retrofit-exports.yml'
+              assert r['head_branch']=='claude/quirky-cerf-5d2hex'
+              sources.append({'run_id':int(run),'head_sha':r['head_sha'],'conclusion':r['conclusion']})
+              js=get(run,'/jobs?per_page=100')['jobs']
+              jobs={j['name'][len(prefix):]:j for j in js if j['name'].startswith(prefix)}
+              for x in get(run,'/artifacts?per_page=100')['artifacts']:
+                  if not x['name'].startswith(artifact_prefix): continue
+                  sid=x['name'][len(artifact_prefix):]
+                  assert sid in expected and sid in jobs
+                  j=jobs[sid]
+                  if j['conclusion']!='success' or x['expired']: continue
+                  steps=[v for v in j['steps'] if 'Reproduce the original joined loss banks' in v['name']]
+                  assert len(steps)==1 and steps[0]['conclusion']=='success',sid
+                  assert x['digest'] and x['digest'].startswith('sha256:')
+                  # Later explicitly supplied runs take precedence for repeated successful formats.
+                  m[sid]={'id':x['id'],'sha256':x['digest'].split(':',1)[1],'run_id':int(run),'head_sha':r['head_sha']}
+          assert set(m)==expected,('missing successful exports',sorted(expected-set(m)))
+          out={'run_ids':[int(x) for x in runs],'sources':sources,'formats':m,
+               'reproduction':{'exact_drafts_and_counts':True,'pooled_raw_tolerance':1e-5,'per_draft_gaps':'report-only'}}
+          pathlib.Path('artifacts/export-manifest/manifest.json').write_text(json.dumps(out,indent=2,sort_keys=True)+'\n')
+          print(json.dumps({'sources':sources,'formats':len(m),'reproduction':out['reproduction']}))
+          PY
+      - name: Authenticate regenerated strong-utility J exports
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, os, subprocess, pathlib
+          repo=os.environ['GITHUB_REPOSITORY']; run=os.environ['J_EXPORT_RUN']
+          def get(path):
+              return json.loads(subprocess.check_output(['gh','api',f'repos/{repo}/actions/runs/{run}{path}']))
+          expected=set(json.load(open('research/V7-JOINT-RETROFIT-PREVIEW-INPUTS.json'))['formats'])
+          r=get('')
+          assert r['status']=='completed' and r['conclusion']=='success' and r['head_sha']==os.environ['J_EXPORT_COMMIT']
+          assert r['path']=='.github/workflows/pool-aware-v7-joint-recipe-exports.yml'
+          assert r['head_branch']=='claude/quirky-cerf-5d2hex'
+          prefix='Recipe exports - '
+          jobs={j['name'][len(prefix):]:j for j in get('/jobs?per_page=100')['jobs'] if j['name'].startswith(prefix)}
+          assert set(jobs)==expected and all(j['conclusion']=='success' for j in jobs.values())
+          assert all(any(s['name']=='Refit at the frozen selection, reproduce the combined round, export' and s['conclusion']=='success' for s in j['steps']) for j in jobs.values())
+          prefix='pool-aware-v7-joint-recipe-export-'
+          m={}
+          for x in get('/artifacts?per_page=100')['artifacts']:
+              if not x['name'].startswith(prefix): continue
+              sid=x['name'][len(prefix):]
+              assert sid in expected and sid not in m and not x['expired'] and x['digest'].startswith('sha256:')
+              m[sid]={'id':x['id'],'sha256':x['digest'].split(':',1)[1]}
+          assert set(m)==expected
+          out=pathlib.Path('artifacts/export-manifest/j-corrected.json')
+          out.write_text(json.dumps({'run_id':int(run),'head_sha':r['head_sha'],'formats':m},indent=2,sort_keys=True)+'\n')
+          print('Authenticated',len(m),'corrected J exports')
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: retrofit-preview-export-manifest
+          path: artifacts/export-manifest
+          if-no-files-found: error
+          retention-days: 90
+  capture:
+    needs: gate
+    name: Corrected cohort capture - ${{ matrix.set }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        set: [blb, bro, dft, dmu, dsk, ecl, eoe, fdn, fin, fra, hbg, hob, ktk, lci, ltr, mh3, mkm, mom, msh, neo, one, otj, pio, powered-cube, sir, snc, sos, tdm, tla, tmt, woe]
+    env:
+      AWS_DEFAULT_REGION: auto
+      RESEARCH_SET: ${{ matrix.set }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check -r research/card-strength-requirements.txt
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: retrofit-preview-export-manifest
+          path: artifacts/export-manifest
+      - name: Authenticate current recipe, previous J capture and retrofit artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/config
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/$CURRENT_CONFIG_BLOB" --jq .content | base64 -d > artifacts/config/config.json
+          echo '8bf1d92117f8523737a65a7f9da9bb85408dbc718250c9251301b228fda81859  artifacts/config/config.json' | sha256sum -c -
+          fetch_zip() {
+            local aid=$1 digest=$2 target=$3
+            mkdir -p "$target"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$aid/zip" > "$target.zip"
+            echo "$digest  $target.zip" | sha256sum -c -
+            unzip -q "$target.zip" -d "$target"
+            rm "$target.zip"
+          }
+          manifest=research/V7-JOINT-RETROFIT-PREVIEW-INPUTS.json
+          for key in j_capture original; do
+            aid=$(jq -r --arg s "$RESEARCH_SET" --arg k "$key" '.formats[$s][$k].id' "$manifest")
+            digest=$(jq -r --arg s "$RESEARCH_SET" --arg k "$key" '.formats[$s][$k].sha256' "$manifest")
+            fetch_zip "$aid" "$digest" "artifacts/$key"
+          done
+          manifest=artifacts/export-manifest/manifest.json
+          jq -e --arg s "$RESEARCH_SET" '.formats[$s].run_id as $id | .run_ids | index($id) != null' "$manifest" >/dev/null
+          aid=$(jq -r --arg s "$RESEARCH_SET" '.formats[$s].id' "$manifest")
+          digest=$(jq -r --arg s "$RESEARCH_SET" '.formats[$s].sha256' "$manifest")
+          fetch_zip "$aid" "$digest" artifacts/retrofit
+          manifest=artifacts/export-manifest/j-corrected.json
+          aid=$(jq -r --arg s "$RESEARCH_SET" '.formats[$s].id' "$manifest")
+          digest=$(jq -r --arg s "$RESEARCH_SET" '.formats[$s].sha256' "$manifest")
+          fetch_zip "$aid" "$digest" artifacts/j_export
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/$OWNER_SCORER_BLOB" --jq .content | base64 -d > scripts/pool_aware_v7_joint_acceptance.py
+          test "$(git hash-object scripts/pool_aware_v7_joint_acceptance.py)" = "$OWNER_SCORER_BLOB"
+          echo 'b27a571495e6a24111443ecc733b700548deeb62b4ee380fd7f4a6051777fa5d  scripts/pool_aware_v7_joint_metrics.py' | sha256sum -c -
+      - name: Recover measured expansion fit and rules
+        if: "!contains(fromJSON('[\"woe\",\"bro\",\"dmu\",\"hbg\",\"mom\",\"neo\",\"one\",\"sir\",\"snc\"]'), matrix.set)"
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 45942026287
+          name: pool-aware-expansion-report-${{ matrix.set }}
+          path: artifacts/reviewed/prior
+      - name: Recover measured legacy/duplicate-filtered fit and rules
+        if: contains(fromJSON('["woe","bro","dmu","hbg","mom","neo","one","sir","snc"]'), matrix.set)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46028685209
+          name: pool-aware-recovery-report-${{ matrix.set }}
+          path: artifacts/reviewed/prior
+      - name: Restore exact retained public archives
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: python -u scripts/pool_aware_skill_reviewed_validation.py --stage restore --set "$RESEARCH_SET" --work artifacts/reviewed/input --output artifacts/reviewed/result
+      - name: Authenticate prior fit, metadata and windows
+        run: python -u scripts/pool_aware_skill_reviewed_validation.py --stage inputs --set "$RESEARCH_SET" --prior artifacts/reviewed/prior --work artifacts/reviewed/input --output artifacts/reviewed/result
+      - name: Rebuild corrected J and on-strong grades and exact paired outcome studies
+        run: |
+          python -u scripts/pool_aware_v7_joint_corrected_cohort_preview.py --stage capture \
+            --config artifacts/config/config.json --set "$RESEARCH_SET" \
+            --j-capture artifacts/j_capture/acceptance-input.json --j-export artifacts/j_export \
+            --retrofit artifacts/retrofit --original artifacts/original --prior artifacts/reviewed/prior \
+            --output artifacts/preview/corrected-preview.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: corrected-cohort-preview-${{ matrix.set }}
+          path: artifacts/preview/corrected-preview.json
+          if-no-files-found: error
+          retention-days: 90
+  pool:
+    needs: capture
+    name: Corrected conditions 3 and 4 - ${{ matrix.scope }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: [strict, legacy]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check -r research/card-strength-requirements.txt
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: corrected-cohort-preview-*
+          path: artifacts/inputs
+      - name: Authenticate current config and exact committed scorer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/config
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/$CURRENT_CONFIG_BLOB" --jq .content | base64 -d > artifacts/config/config.json
+          echo '8bf1d92117f8523737a65a7f9da9bb85408dbc718250c9251301b228fda81859  artifacts/config/config.json' | sha256sum -c -
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/$OWNER_SCORER_BLOB" --jq .content | base64 -d > scripts/pool_aware_v7_joint_acceptance.py
+          test "$(git hash-object scripts/pool_aware_v7_joint_acceptance.py)" = "$OWNER_SCORER_BLOB"
+          echo 'b27a571495e6a24111443ecc733b700548deeb62b4ee380fd7f4a6051777fa5d  scripts/pool_aware_v7_joint_metrics.py' | sha256sum -c -
+      - name: Paired current-scorer C3 and C4 (32k profiles, no archive credentials)
+        run: |
+          python -u scripts/pool_aware_v7_joint_corrected_cohort_preview.py --stage pool \
+            --config artifacts/config/config.json --scope "${{ matrix.scope }}" \
+            --input artifacts/inputs --output artifacts/report/corrected-${{ matrix.scope }}.json
+          cat artifacts/report/corrected-${{ matrix.scope }}.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: corrected-conditions-3-4-${{ matrix.scope }}
+          path: artifacts/report
+          if-no-files-found: error
+          retention-days: 90
