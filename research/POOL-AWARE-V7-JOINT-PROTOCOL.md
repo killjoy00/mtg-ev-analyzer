@@ -672,3 +672,21 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
     - If memory grew in proportion to rows (an upper bound, since part of it does not scale), the read's peaks would be about 12.6 GB for the J fit and 11.7 GB for the tables, against about 16 GB. The critical path would be about 215 minutes.
     - This is an estimate: the real validation window's size is not known until the read.
   - **Conclusion.** The memory risk is resolved, with about 3.4 GB of headroom at the upper bound. No further change is needed before the freeze.
+- **2026-12-02, owner freeze ("Approved as is").**
+  - **What changed in the config:** status `frozen`, with a freeze record in `research/POOL-AWARE-V7-JOINT-CONFIG.json`.
+  - **What was frozen:**
+    - recipe `J2-s1-embedding-hl14-norm` at the per-format rank and ridge;
+    - J temperatures 1.05 / 1.05 / 1.00;
+    - Map B τ: 1.6366536582849087 regular, 1.749235305033113 Cube.
+  - **Acceptance:**
+    - conditions 1, 2, 4, 5, 6, 7a and 7b decide;
+    - condition 3 is report-only;
+    - condition 4 is unchanged, per scope, with a lower bound ≥ −0.001.
+  - **Alternatives the owner considered before approving:**
+    - Making condition 4 report-only was declined: no remaining gate would test the link to winning.
+    - Pooling Strict and Legacy was declined: Legacy's game evidence cannot be bounded by game time, so it would carry the cleaner Strict test.
+  - **Checks before launch:**
+    - The preflight checks pass locally: the config is frozen, the metrics digest matches, the combined config is frozen, and the retrofit temperatures are pinned (run 46424908905).
+    - The acceptance, read and model self-tests pass.
+    - No earlier run of the final workflow opened validation: both earlier runs were skipped.
+  - **The production shadow** is not part of the read; it runs in its own isolated-shadow job afterwards.

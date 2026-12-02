@@ -1,7 +1,7 @@
 {
   "protocol": "v7-joint-v1",
-  "status": "recipe-frozen",
-  "status_note": "Recipe selected by the predeclared combined-round rule (2026-12-01): J2-s1 + learned synergy + 14-day normalised recency. Not frozen: Map B tau refit, cold-start rerun, metrics review, serving part 1, the retrofit comparison and the read runtime plan remain, and freezing needs the owner.",
+  "status": "frozen",
+  "status_note": "Frozen by the owner 2026-12-02 (US Central) after the end-to-end rehearsal and the MOM memory re-rehearsal: recipe J2-s1 + learned synergy + 14-day normalised recency at the per-format frozen rank and ridge, frozen temperatures and Map B tau. Acceptance: conditions 1, 2, 4, 5, 6, 7a, 7b decide; condition 3 is report-only; condition 4 unchanged (owner: \"Approved as is\"). One validation read.",
   "issue": 1863,
   "recipe": {
     "name": "J2-s1-embedding-hl14-norm",
@@ -148,7 +148,7 @@
       "retrofit package (research/POOL-AWARE-V7-COMBINED-CONFIG.json)"
     ],
     "acceptance": "research/POOL-AWARE-V7-JOINT-PROTOCOL.md, section 'Validation (one read)'",
-    "production_shadow": "read-only, same job; aggregates only",
+    "production_shadow": "not part of the read: fold-isolated J shadow in .github/workflows/pool-aware-v7-joint-isolated-shadow.yml (read-only, aggregates only), run after the read",
     "workflow": ".github/workflows/pool-aware-v7-joint-final.yml (commit tagged [joint-final-read])",
     "coordinator": "scripts/pool_aware_v7_joint_read.py: validation and Traditional cohorts prepared once per format, shared by J tables, J final fit and the retrofit measurement",
     "retrofit_temperatures": {
@@ -314,5 +314,14 @@
     },
     "enters_acceptance": false,
     "note": "Plain J2-s1 fitted and scored on the same prepared cohorts; whatever it shows, the shipped recipe does not change after the read."
+  },
+  "freeze": {
+    "approved_by": "owner",
+    "date_us_central": "2026-12-02",
+    "owner_words": "Approved as is",
+    "report_only_conditions": [
+      3
+    ],
+    "condition_4": "unchanged (lower bound >= -0.001 per scope)"
   }
 }
