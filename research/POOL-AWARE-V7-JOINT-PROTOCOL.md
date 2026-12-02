@@ -606,3 +606,15 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
   - **Upload regardless.** The verdict is written before the diagnostics, and the final workflow now uploads it even if the scorer step fails later (`if: always()`). The scorer step has a 100-minute timeout inside the job's 120, so a diagnostic timeout cannot stop the upload.
   - **Schema.** The verdict JSON again carries `release_allowed: false` and `archive_reads_by_decision_scorer: 0` at top level.
   - **Superseded.** The earlier condition 3 and 4 previews are superseded by the scoring-cohort fix. The corrected preview is metrics run 46798746057.
+- **2026-12-02, independent model review (owner-requested; open to alternative approaches).**
+  - **Conclusion.** Keep the selected recipe and take it to the read after the rehearsal and the owner freeze. No alternative justifies another development round on the heavily used development holdout. No action before the read.
+  - **Queued for after the read** (estimates are the reviewer's engineering guesses, not measurements):
+    1. **Data-volume calibration for thin new sets.** The pooled exponent moves from 0.85 at 5% of data to 1.10 at 100%. A learned shrinkage curve, with mature temperatures fixed, is estimated at -0.005 to -0.020 per pick at 5%. Part of serving part 2 (new-set temperature).
+    2. **Stricter stored-puzzle isolation** beyond v6 parity (fold-excluded input tables and outcome priors, initialization independent of the source). A serving decision, before claiming no source influence at all.
+    3. **Tie-aware colour commitment.** Tied pool colours are currently ordered by stable WUBRG order.
+    4. **Later development rounds on new data:**
+       - a printed-card prior across sets (the day-zero route);
+       - marginal deck-state features (mana-band counts, prior copies);
+       - a directional synergy residual;
+       - in-pack role substitution.
+  - **Reporting.** Intervals from repeated selection on the same development tail are conditional on the selected recipe. Strict and Legacy are reported separately.
