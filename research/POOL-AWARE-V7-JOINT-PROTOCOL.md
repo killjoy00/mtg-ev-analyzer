@@ -618,3 +618,15 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
        - a directional synergy residual;
        - in-pack role substitution.
   - **Reporting.** Intervals from repeated selection on the same development tail are conditional on the selected recipe. Strict and Legacy are reported separately.
+- **2026-12-02, corrected condition 3 and 4 preview against the actual retrofit** (metrics run 46798746057; development only; on-strong; scorer 35f8c87c; corrected J exports 46787067198).
+  - **J minus retrofit (95% interval):**
+
+    | Condition | Strict | Legacy |
+    |---|---|---|
+    | 3, AUC (report-only) | +0.00921 [-0.00084, +0.01296] | +0.00870 [+0.00025, +0.01542] |
+    | 4, within-skill win r | +0.00278 [-0.00172, +0.00737]: FAIL in development (lower bound misses -0.001 by 0.00072) | +0.00639 [-0.00060, +0.01384]: PASS |
+
+  - **Effect of the fix.** The scoring-cohort correction (C3) reversed the earlier negative AUC estimates. It changed about 39% of ordinary-drafter grades and 0.027% of strong-drafter grades.
+  - **Checks.** No unexpected outcome-coverage gaps; the strong-row reproduction gap is 8.3e-7.
+  - **Risk to the read.** Strict condition 4 is the main remaining acceptance risk. With about 2.5 times the data at validation, the half-width is about 0.003; if the true difference equals the development estimate, Strict passes with roughly 70 to 75% probability (approximate).
+  - **The gate stays unchanged** (owner, metrics agent and coordinator agree). It is passable and measures the outcome link directly; weakening it after a near miss would be result-driven.
