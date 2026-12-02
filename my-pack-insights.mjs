@@ -198,7 +198,7 @@ function highlightsMarkup(data) {
       (selected==='best'?'':' hidden')+'>'+
       highlightCards(data.highlights.best,'best',false,Boolean(finding))+more('best')+'</div>'+
     '<details class="my-insights-how"><summary>How scores work</summary>'+
-    '<p>Match the trophy drafter for 100 points. Other picks earn up to 95 points, depending on how likely drafters are to take that card. Each pick keeps the score it earned when you played it.</p>'+
+    '<p>Match the trophy drafter for 100 points. Other picks earn up to 95 points, depending on how strongly the model supports them relative to its top pick. Each pick keeps the score it earned when you played it.</p>'+
     '<p>Each pick counts once, even if you play it again.</p></details></section>';
 }
 function journeyMarkup(data) {

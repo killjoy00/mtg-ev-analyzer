@@ -310,7 +310,7 @@ function HighlightsStory({highlights,finding,onReview,onLoadMore,morePhase,onCap
       onPress={()=>setShowScoring(value=>!value)} style={styles.disclosure}>
       <Text style={styles.secondaryText}>How scores work</Text>
     </Pressable>
-    {showScoring?<Text style={styles.caption}>Match the trophy drafter for 100 points. Other picks earn up to 95 points, depending on how likely drafters are to take that card. Scores reflect the original result, not a measure of drafting skill.</Text>:null}
+    {showScoring?<Text style={styles.caption}>Match the trophy drafter for 100 points. Other picks earn up to 95 points, depending on how strongly the model supports them relative to its top pick. Scores reflect the original result, not a measure of drafting skill.</Text>:null}
   </Section>;
 }
 function JourneyStory({journey,progress,months}:{

@@ -1508,7 +1508,7 @@ function DraftRunScreen({
             })}
           </View>
           <Text style={styles.modelNote}>
-            Your final score is the average of your {run.run_length} picks. Match the trophy drafter for 100 points. Other picks earn up to 95 points, depending on how likely drafters are to take that card.
+            Your final score is the average of your {run.run_length} picks. Match the trophy drafter for 100 points. Other picks earn up to 95 points, depending on how strongly the model supports them relative to its top pick.
           </Text>
           <View style={styles.guestNote}>
             <Text style={styles.guestNoteTitle}>

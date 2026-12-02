@@ -15,7 +15,7 @@ const sections: ArticleSection[] = [
   {
     title: 'How partial credit works.',
     body: [
-      'Other cards can earn up to 95 points. The model estimates how likely drafters are to take each card. The closer your card’s estimate is to the top pick’s, the more points you earn. The model predicts picks, not wins.',
+      'Other cards can earn up to 95 points. The more strongly the model supports your card relative to its top pick, the more points you earn. The model predicts picks, not wins.',
     ],
     extra: (
       <View style={articleStyles.callout}>
@@ -24,12 +24,6 @@ const sections: ArticleSection[] = [
         <Text style={articleStyles.calloutBody}>The drafter took Card B, so it gets 100 points. The model rates Card A highest, but because it wasn&apos;t the trophy pick, it gets 95.</Text>
       </View>
     ),
-  },
-  {
-    title: 'A partial-credit example.',
-    body: [
-      'Say your card is half as likely to be picked as the model’s top pick. Your pick gets 48 points. If your card is 90% as likely to be picked, it gets 86. Matching the trophy drafter still gets you 100, even if the model preferred something else.',
-    ],
   },
   {
     title: 'Eight picks count equally.',
