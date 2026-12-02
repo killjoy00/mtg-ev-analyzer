@@ -62,7 +62,21 @@ COHORTS = ('strong', 'ordinary')  # production puzzles are scored as strong draf
 AUX_COLUMNS = ('aux_logit_base', 'aux_context', 'aux_weight', 'aux_cards', 'aux_max', 'aux_min', 'aux_pos', 'aux_neg')
 SPLITS = ('train', 'holdout', 'shadow')
 PHASES = ('baseline', 'residual', 'validation', 'production', 'traditional')
-TABLE_PHASES = ('development', 'final', 'shadow')
+TABLE_PHASES = ('development', 'final', 'shadow', 'shipped')
+JOINT_CONFIG = Path('research/POOL-AWARE-V7-JOINT-CONFIG.json')
+
+
+def require_shipped_refit_approved(config_path=JOINT_CONFIG):
+    """The shipped refit trains on the validation window: only after the owner accepts the read.
+
+    The owner records the decision in the config (`shipped_refit.owner_approved`:
+    date and note). Nothing in the pipeline sets it.
+    """
+    c = json.loads(Path(config_path).read_text())
+    note = (c.get('shipped_refit') or {}).get('owner_approved')
+    if c.get('status') != 'frozen' or not isinstance(note, str) or not note.strip():
+        raise SystemExit('shipped refit is blocked: no owner approval recorded in the joint config')
+    return note
 
 
 def colour_code(value):
@@ -440,6 +454,27 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
                       'game_evidence_end_exclusive': residual_windows['validation'][0].isoformat()}
         if production is None:
             raise ValueError('the shadow phase scores the stored puzzles')
+    elif phase == 'shipped':
+        # Shipped coefficients (protocol, "Shipped coefficients"): after the owner
+        # accepts the read, the frozen recipe is refitted on baseline, residual
+        # and validation together. Validation drafts become ordinary training
+        # drafts (fold-assigned, game evidence through the validation window);
+        # the stored puzzles are scored fold-isolated exactly as in the shadow.
+        approval = require_shipped_refit_approved()
+        ve, vo, _, _, vprov, _, _, vwindows = refit.prepare(sid, manifest, prior, 'validation')
+        if vprov['phase'] != 'validation' or vprov['set'] != sid:
+            raise ValueError('validation preparation identity failure')
+        training_end = vwindows['validation'][1] - timedelta(microseconds=1)   # windows are [start, end)
+        holdout = set()
+        reviewed = {(r.source, k): r for r, _, k in e + o + ve + vo}
+        validation_count = len(ve) + len(vo)
+        split_info = {'training': 'baseline + all residual + validation (shipped coefficients)',
+                      'holdout': 'stored Pack One puzzles only', 'owner_approval': approval,
+                      'game_evidence_end_exclusive': vwindows['validation'][1].isoformat(),
+                      'validation_decisions': {'elite': len(ve), 'control': len(vo)}}
+        del ve, vo
+        if production is None:
+            raise ValueError('the shipped phase scores the stored puzzles')
     else:
         # Single read: the coordinator (pool_aware_v7_joint_read.py) prepares the
         # validation and Traditional cohorts once; every contender uses them.
@@ -459,11 +494,11 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
     del e, o
     # Archive choices are parsed for baseline and residual drafts only; in the
     # final phase validation rows come from the prepared records (single read).
-    m, windows, files, cohort, cutoff = load_sources(sid, manifest, prior, PHASES[:2])
+    m, windows, files, cohort, cutoff = load_sources(sid, manifest, prior, PHASES[:3] if phase == 'shipped' else PHASES[:2])
     max_pick = 11 if sid == 'powered-cube' else 10
     split = {d: ('holdout' if d in holdout else 'train') for d in cohort}
     residual_sources = {s for s, _ in reviewed}
-    if holdout - residual_sources or (not holdout and phase != 'shadow'):
+    if holdout - residual_sources or (not holdout and phase not in ('shadow', 'shipped')):
         raise ValueError('holdout split identity failure')
     if phase == 'final' and set(cohort) & holdout:
         raise ValueError('validation drafts must not enter the archive scan')
@@ -571,8 +606,8 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
     # scored as a strong drafter, fold-isolated from their source draft. Never fitted.
     production_audit = None
     if production is not None:
-        if phase != 'shadow':
-            raise ValueError('the production shadow belongs to the isolated shadow phase (not the read)')
+        if phase not in ('shadow', 'shipped'):
+            raise ValueError('the production shadow belongs to the isolated shadow or shipped phase (not the read)')
         import psycopg
         import pool_aware_v7_joint_production as prod
         connection_file, policy, private_output = production
@@ -620,18 +655,21 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
         raise ValueError('rows without an auxiliary model')
     del pack_one
     expected = sum(1 for d, _ in reviewed if d in cohort)
-    got = sum(v for k, v in audit.items() if k.startswith('residual_'))
+    got = sum(v for k, v in audit.items() if k.startswith('residual_') or (phase == 'shipped' and k.startswith('validation_')))
     if got != expected:
         raise ValueError(f'residual decision parity failure {got} != {expected}')
     if phase == 'final' and audit['validation_strong_holdout'] + audit['validation_ordinary_holdout'] != validation_count:
         raise ValueError('validation row parity failure')
+    if phase == 'shipped' and audit['validation_strong_train'] + audit['validation_ordinary_train'] != validation_count:
+        raise ValueError('validation training row parity failure')
     strengths, strength_evidence = (None, {'status': 'not_applicable'}) if sid == 'powered-cube' else \
         restricted_strengths(sid, manifest, holdout, training_end)
     groups = {n: rarity.group_for(sid, n, metadata, snap['sets'][sid])[0] for n in builder.cards}
     output.mkdir(parents=True, exist_ok=True)
     arrays = builder.write(output / f'joint-tables-{sid}.npz', models, groups, strengths)
     report = {'protocol': PROTOCOL, 'schema': TABLES_SCHEMA, 'set': sid, 'phase': phase,
-              'validation_opened': phase == 'final', 'release_allowed': False, 'code_sha256': sha256(SOURCE),
+              'validation_opened': phase in ('final', 'shipped'), 'validation_in_training': phase == 'shipped',
+              'release_allowed': False, 'code_sha256': sha256(SOURCE),
               'tables_sha256': sha256(output / f'joint-tables-{sid}.npz'),
               'provenance': {'sources': prov['sources'], 'windows': m['windows'], 'baseline_cutoff': cutoff,
                              'evidence_class': ((prior['provenance'].get('recovery') or {}).get('chronology') or {}).get(
@@ -694,6 +732,18 @@ def self_test():
     assert shadow_isolation(src, fo, set(), source_hash('ktk', 'c3')) == (None, -1, FULL, FULL)
     assert shadow_isolation(src, fo, set(), None) == (None, -1, FULL, FULL)
     assert source_hash('ktk', 'x') == hashlib.sha256(b'ktk|x').hexdigest()[:32]
+    # the shipped refit needs a recorded owner approval
+    with tempfile.TemporaryDirectory() as d:
+        cfg = Path(d) / 'c.json'
+        for value, ok in (({'status': 'frozen'}, False), ({'status': 'frozen', 'shipped_refit': {'owner_approved': ' '}}, False),
+                          ({'status': 'draft', 'shipped_refit': {'owner_approved': 'yes'}}, False),
+                          ({'status': 'frozen', 'shipped_refit': {'owner_approved': '2026-12-03 approved'}}, True)):
+            cfg.write_text(json.dumps(value))
+            try:
+                require_shipped_refit_approved(cfg)
+                assert ok
+            except SystemExit:
+                assert not ok
     print(f'Joint table contracts passed: v6 decomposition parity on {n} candidates, colour coding, game-time cutoff.')
 
 

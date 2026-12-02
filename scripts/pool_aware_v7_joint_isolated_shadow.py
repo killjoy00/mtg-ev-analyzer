@@ -30,7 +30,8 @@ def report(sid, a):
     import pool_aware_v7_joint_shadow as js
     c = read_json(a.config)
     shadow = read_json(a.joint / 'shadow.json')
-    if shadow.get('set') != sid or shadow.get('phase') != 'shadow' or shadow['config']['name'] != c['recipe']['name']:
+    if shadow.get('set') != sid or shadow.get('phase') not in ('shadow', 'shipped') \
+            or shadow['config']['name'] != c['recipe']['name']:
         raise ValueError('shadow fit identity mismatch')
     with open(a.metadata, 'rb') as h:
         metadata = pickle.load(h)
@@ -41,7 +42,9 @@ def report(sid, a):
     fd = os.open(a.private_scores, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, 'w') as h:
         json.dump({str(k): x for k, x in scores.items()}, h)
-    r.update({'protocol': 'v7-joint-v1', 'phase': 'production-shadow', 'read_only': True, 'validation_opened': False,
+    r.update({'protocol': 'v7-joint-v1', 'phase': 'production-shadow' if shadow['phase'] == 'shadow' else 'shipped-shadow',
+              'read_only': True, 'validation_opened': shadow['phase'] == 'shipped',
+              'validation_in_training': shadow['phase'] == 'shipped',
               'tables_production_audit': audit, 'fold_isolation': shadow['production_isolation'],
               'map_b_status': c['map_b'].get('status', 'current')})
     a.output.parent.mkdir(parents=True, exist_ok=True)

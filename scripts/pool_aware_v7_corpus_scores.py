@@ -132,7 +132,7 @@ def write_private(path, records):
 def run(a):
     c = json.loads(Path(a.config).read_text())
     fit = json.loads((a.joint / 'shadow.json').read_text())
-    if fit.get('set') != a.set or fit.get('phase') != 'shadow' or fit['config']['name'] != c['recipe']['name']:
+    if fit.get('set') != a.set or fit.get('phase') not in ('shadow', 'shipped') or fit['config']['name'] != c['recipe']['name']:
         raise ValueError('shadow fit identity mismatch')
     scope = fit['scope']
     exponent = float(c['temperature_exponents']['J'][scope])

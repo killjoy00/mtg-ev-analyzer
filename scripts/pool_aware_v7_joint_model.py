@@ -1023,8 +1023,12 @@ def shadow_final(tables_path, cfg, exponents, output, shared=None, embedding_sel
     """
     t = Tables(tables_path)
     m = json.loads(Path(str(tables_path)[:-4] + '.json').read_text())
-    if m.get('phase') != 'shadow' or t.validation.any() or t.traditional.any():
-        raise ValueError('shadow_final needs shadow-phase tables (no validation or Traditional rows)')
+    phase = m.get('phase')
+    # shadow: the read's training rows; shipped: validation drafts trained on too
+    # (post-acceptance refit). Either way only stored puzzles are held out.
+    if phase not in ('shadow', 'shipped') or t.traditional.any() or (t.validation & ~t.train).any() \
+            or (phase == 'shadow' and t.validation.any()):
+        raise ValueError('shadow_final needs shadow- or shipped-phase tables (no held-out validation or Traditional rows)')
     if not ((~t.train) == t.production).all():
         raise ValueError('every held-out row must be a stored puzzle')
     scope = 'powered-cube' if m['set'] == 'powered-cube' else (
@@ -1075,7 +1079,8 @@ def shadow_final(tables_path, cfg, exponents, output, shared=None, embedding_sel
     output.mkdir(parents=True, exist_ok=True)
     export_probabilities(t, u, output / 'shadow-probabilities-J.npz', t.production)
     np.savez_compressed(output / 'shadow-parameters.npz', cards=t.cards, **params)
-    out = {'protocol': PROTOCOL, 'phase': 'shadow', 'validation_opened': False, 'set': m['set'],
+    out = {'protocol': PROTOCOL, 'phase': phase, 'validation_opened': phase == 'shipped',
+           'validation_in_training': phase == 'shipped', 'set': m['set'],
            'evidence_class': m['provenance']['evidence_class'], 'tables_sha256': m['tables_sha256'],
            'config': asdict(cfg), 'fit': info, 'scope': scope,
            'frozen_temperature_exponents': {'J': exponents['J'][scope]},
