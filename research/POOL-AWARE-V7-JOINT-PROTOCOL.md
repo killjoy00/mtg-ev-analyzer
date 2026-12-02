@@ -590,3 +590,15 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
   - **M2, retention.** The combined-transfer artifacts the acceptance job consumes are retained for 90 days instead of 3.
   - **H4.** An end-to-end rehearsal of the read job with development data standing in for validation follows.
   - **Not taken:** H3 (MOM runtime, already decided; the shadow table build measured 91 min), H6 (a ledger beyond the existing relaunch guard), M3, and the cosmetic items.
+- **2026-12-02, end-to-end read rehearsal (independent review H4; `pool-aware-v7-joint-rehearsal.yml`, `scripts/pool_aware_v7_joint_rehearsal.py`).**
+  - **What runs.**
+    - The final workflow's combined retrofit fit for all 31 formats.
+    - The read job's own stages for KTK and MOM: prepare, tables, the J final fit with the early upload, the retrofit measurement with the acceptance capture, and the time-bounded report-only J2-s1.
+    - Peak memory per stage is recorded (`/usr/bin/time -v`).
+  - **Substitutions,** listed in the script and logged by every stage:
+    1. **Stand-in data.** The development holdout stands in for the validation window, with the residual window shortened to the split cutoff, so the Traditional "validation" cohort is the residual tail.
+    2. **Archive scan.** The final tables' scan drops those holdout drafts.
+    3. **Configuration.** A frozen copy is made on the runner and never committed.
+    4. **Retrofit parity checks** that cannot match substitute data. The Traditional coverage comes from this run, simulated-AUC parity is not applied, and refit prediction parity is disabled.
+  - **Never touched:** the validation window and production.
+  - **Reading.** Rehearsal numbers are not evidence about v7; the retrofit fits see the holdout. Only completion, identity checks, runtime and memory count.
