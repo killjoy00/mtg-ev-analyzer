@@ -795,7 +795,7 @@ def fold_fit_utilities(t, cfg, k, rows, shared=None, warm=None, embedding=None):
     return u, info, {'w': w, 'v': v, 'w_base': w_base}
 
 
-def fit_embedding(t, cfg, shared=None, fixed=None, folds=(), fold_rows_in_training=False):
+def fit_embedding(t, cfg, shared=None, fixed=None, folds=(), fold_rows_in_training=False, reload=None):
     """Final fit of an embedding recipe with the development procedure.
 
     `pool_aware_v7_joint_embedding.fit_training` on the training rows only
@@ -826,6 +826,12 @@ def fit_embedding(t, cfg, shared=None, fixed=None, folds=(), fold_rows_in_traini
     fold_fits, fold_lp = {}, {}
     with _embedding_settings(emb, cfg):
         train, _ = view(t.train)
+        train_fold_all = training_fold(t)[t.train] if folds else None
+        if reload is not None:
+            # Peak memory (MOM rehearsal: 15.1 GB of about 16): the training view
+            # holds its own copies, so release the full tables while fitting and
+            # reload them from disk for the held-out scoring.
+            release_tables(t)
         if fixed is None:
             w_base, w, v, report = emb.fit_training(train, cfg, EMBED_MAXITER)
         else:
@@ -834,7 +840,7 @@ def fit_embedding(t, cfg, shared=None, fixed=None, folds=(), fold_rows_in_traini
             raise RuntimeError('final embedding fit did not converge')
         dt = report.pop('design', None)
         if folds:
-            train_fold = training_fold(t)[t.train]
+            train_fold = train_fold_all
             ridge = float(report['selection']['ridge'])
             if fold_rows_in_training:
                 lp_in = log_prob_chosen(train, dt.score(w, v))
@@ -857,6 +863,8 @@ def fit_embedding(t, cfg, shared=None, fixed=None, folds=(), fold_rows_in_traini
                 print(json.dumps({'fold_refit': k, 'converged': info_k['converged'],
                                   'iterations': info_k.get('iterations')}), flush=True)
         del dt, train
+    if reload is not None:
+        t = reload()
     hold, ci = view(~t.train)
     d = emb.EmbeddedDesign(hold, cfg)
     u = np.zeros(len(t.z['cand_card']))
@@ -873,8 +881,18 @@ def fit_embedding(t, cfg, shared=None, fixed=None, folds=(), fold_rows_in_traini
              'trials': [{'rank': x['rank'], 'ridge': x['ridge'], 'inner_strong_log_loss': x['inner_strong_log_loss'],
                          'converged': x['fit']['converged']} for x in report['trials']],
              'half_life_days': cfg.half_life_days, 'weight_mode': cfg.weight_mode,
-             'fold_fits': fold_fits, 'fold_row_log_prob': fold_lp, 'hold_design': (d, hold, ci)}
+             'fold_fits': fold_fits, 'fold_row_log_prob': fold_lp, 'hold_design': (d, hold, ci), 'tables': t}
     return w, d, u, info, extra
+
+
+def release_tables(t):
+    """Drop a Tables object's large arrays in place (the caller reloads it)."""
+    import gc
+    t.z.clear()
+    t.struct, t._structs = None, {}
+    for name in ('y', 'row_of', 'offsets', 'starts', 'sizes', 'chosen_index'):
+        setattr(t, name, None)
+    gc.collect()
 
 
 def final(tables_path, cfg, exponents, output, shared=None, embedding_selection=None, report_only=None):
@@ -900,7 +918,9 @@ def final(tables_path, cfg, exponents, output, shared=None, embedding_selection=
         sel = (embedding_selection or {}).get(set_id)
         if sel is None:
             raise ValueError(f'no frozen embedding rank and ridge for {set_id}')
-        w, d, u, info, extra = fit_embedding(t, cfg, shared, fixed=(sel['rank'], sel['ridge']))
+        w, d, u, info, extra = fit_embedding(t, cfg, shared, fixed=(sel['rank'], sel['ridge']),
+                                             reload=lambda: Tables(tables_path))
+        t = extra.pop('tables')
     else:
         d = Design(t, cfg, shared)
         w, info = d.fit()
@@ -1017,7 +1037,9 @@ def shadow_final(tables_path, cfg, exponents, output, shared=None, embedding_sel
         sel = (embedding_selection or {}).get(m['set'])
         if sel is None:
             raise ValueError(f"no frozen embedding rank and ridge for {m['set']}")
-        w, d, u, info, extra = fit_embedding(t, cfg, shared, fixed=(sel['rank'], sel['ridge']), folds=folds)
+        w, d, u, info, extra = fit_embedding(t, cfg, shared, fixed=(sel['rank'], sel['ridge']), folds=folds,
+                                             reload=lambda: Tables(tables_path))
+        t = extra.pop('tables')
         dh, hold, ci = extra['hold_design']
         for k in folds:
             ff = extra['fold_fits'][k]

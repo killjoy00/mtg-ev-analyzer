@@ -630,3 +630,23 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
   - **Checks.** No unexpected outcome-coverage gaps; the strong-row reproduction gap is 8.3e-7.
   - **Risk to the read.** Strict condition 4 is the main remaining acceptance risk. With about 2.5 times the data at validation, the half-width is about 0.003; if the true difference equals the development estimate, Strict passes with roughly 70 to 75% probability (approximate).
   - **The gate stays unchanged** (owner, metrics agent and coordinator agree). It is passable and measures the outcome link directly; weakening it after a near miss would be result-driven.
+- **2026-12-02, end-to-end read rehearsal result (run 46803150534; first attempt 46788317022).**
+  - **Combined fits.** All 31 combined retrofit fits succeeded, so the final workflow's combined-fit job is rehearsed.
+  - **KTK and MOM:** every read stage completed on development data, and every artifact uploaded:
+    - prepare, tables, the J final fit with the early upload;
+    - the retrofit measurement with the acceptance capture (Traditional measured, outcome coverage as predeclared);
+    - the report-only J2-s1, which converged.
+  - **Wrapper bug.** The first attempt's only failure was in the rehearsal wrapper, not the read code: argparse took `--reviewed` as an abbreviation of `--reviewed-real`. It is fixed with `allow_abbrev=False`.
+  - **MOM, measured on a hosted runner:**
+
+    | Step | Time | Peak memory |
+    |---|---:|---:|
+    | Prepare | 25 min | 2.7 GB |
+    | Tables | 91 min | 10.7 GB |
+    | J final fit | 73 min | **15.1 GB** |
+    | Measurement and capture | 5 min | 2.3 GB |
+    | Report-only J2-s1 | 40 min (within budget) | |
+
+  - **Runtime.** The acceptance-critical path took 196 of 355 minutes. The read fits on about 30% more training rows, so the estimate is about 220 minutes: the runtime margin is comfortable.
+  - **Memory is the risk.** The J final fit peaked at 15.1 GB on a runner with about 16 GB, and the read's larger training set could exceed it.
+  - **Mitigation.** `fit_embedding(reload=...)`, used by `final()` and `shadow_final()`, releases the full tables' arrays once the training view is cut, and reloads them from disk for the held-out scoring, so only one copy is held during the fit. It is measured on BLB mock final tables against the previous code, with identical results required, and then re-rehearsed on MOM before the freeze.
