@@ -71,15 +71,22 @@ jobs:
           WORKFLOW_PATH: .github/workflows/pool-aware-v7-joint-final.yml
         run: |
           python - <<'PY'
-          import json, os, subprocess
+          import json, os, subprocess, time
           repo, me = os.environ['GITHUB_REPOSITORY'], int(os.environ['GITHUB_RUN_ID'])
           assert os.environ['GITHUB_RUN_ATTEMPT'] == '1', 're-runs of the single read are refused'
           allowed = set(json.load(open('research/POOL-AWARE-V7-JOINT-CONFIG.json'))['validation_read'].get('relaunch_approved_over_runs') or [])
           def api(path):
               return json.loads(subprocess.check_output(['gh', 'api', '--paginate', '--slurp', path]))
           path = os.environ['WORKFLOW_PATH']
-          runs = [r for page in api(f'repos/{repo}/actions/runs?branch=claude/quirky-cerf-5d2hex&per_page=100')
-                  for r in page['workflow_runs'] if r['path'] == path]
+          # This workflow's own run listing, every branch. The repository-wide
+          # listing filtered by branch lagged by hours (run 46924882344), so it
+          # is not used; the listing must include this run before it is trusted.
+          for attempt in range(20):
+              runs = [r for page in api(f'repos/{repo}/actions/workflows/{os.path.basename(path)}/runs?per_page=100')
+                      for r in page['workflow_runs'] if r['path'] == path]
+              if any(r['id'] == me for r in runs):
+                  break
+              time.sleep(15)
           assert any(r['id'] == me for r in runs), 'run listing does not include this run'
           opened = []
           for r in runs:
