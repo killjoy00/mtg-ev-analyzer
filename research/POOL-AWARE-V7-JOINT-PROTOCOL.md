@@ -602,3 +602,7 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
     4. **Retrofit parity checks** that cannot match substitute data. The Traditional coverage comes from this run, simulated-AUC parity is not applied, and refit prediction parity is disabled.
   - **Never touched:** the validation window and production.
   - **Reading.** Rehearsal numbers are not evidence about v7; the retrofit fits see the holdout. Only completion, identity checks, runtime and memory count.
+- **2026-12-02, metrics review of 35f8c87c.** H5 and M1 are confirmed correct. Two follow-ups:
+  - **Upload regardless.** The verdict is written before the diagnostics, and the final workflow now uploads it even if the scorer step fails later (`if: always()`). The scorer step has a 100-minute timeout inside the job's 120, so a diagnostic timeout cannot stop the upload.
+  - **Schema.** The verdict JSON again carries `release_allowed: false` and `archive_reads_by_decision_scorer: 0` at top level.
+  - **Superseded.** The earlier condition 3 and 4 previews are superseded by the scoring-cohort fix. The corrected preview is metrics run 46798746057.

@@ -558,10 +558,15 @@ jobs:
           name: pool-aware-v7-combined-decision
           path: artifacts/retrofit
       - name: Joint acceptance decision (artifact-only)
+        # The scorer writes the gating verdict before the report-only
+        # diagnostics; the step timeout leaves the job time to upload it.
+        timeout-minutes: 100
         run: |
           python -u scripts/pool_aware_v7_joint_acceptance.py --config "$JOINT_CONFIG" --input artifacts/acceptance --decision artifacts/retrofit/decision.json --output artifacts/joint/decision.json
           cat artifacts/joint/decision.md >> "$GITHUB_STEP_SUMMARY" || true
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - name: Preserve the decision even if report-only diagnostics failed
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: pool-aware-v7-joint-decision
           retention-days: 90

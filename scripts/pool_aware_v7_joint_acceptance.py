@@ -705,7 +705,7 @@ def score(*,folder,config_path,decision_path,output,dry_run=False,proxy_arm=None
             'retrofit_decision_sha256':sha256(decision_path) if decision_path else None,
             'selected_retrofit':{'regular':regular,'powered-cube':cube},
             'decision_table':rows,'decision':decide(rows,regular,cube,dry_run),'scopes':detail,
-            'report_only_status':'pending'}
+            'report_only_status':'pending','release_allowed':False,'archive_reads_by_decision_scorer':0}
     # Write the gating verdict before any report-only simulation (review H2): a
     # failure or timeout in the diagnostics below cannot lose the decision.
     exp.write(output,result)
