@@ -9,6 +9,10 @@ name: Pool-aware v7 joint - isolated production shadow and difficulty backtest
 # shadow report and the difficulty backtest's binned counts. Read-only
 # production transactions; private files stay in RUNNER_TEMP and are removed;
 # aggregates only are uploaded. Map B: the selected recipe's tau (config).
+# v7 corpus step 1 rehearsal: the per-puzzle J scores are checked against the
+# server's v4 grade rule, sealed and copied to private storage (R2, under
+# v7-build/); only counts and digests are uploaded as artifacts. The shipped
+# corpus is scored the same way from the post-acceptance refit.
 # Runs only on commits tagged [isolated-shadow].
 
 on:
@@ -41,9 +45,9 @@ jobs:
       fail-fast: false
       max-parallel: 6
       matrix:
-        # HBG, PIO and SIR have no stored puzzles (selectable-only formats). Cube rerun:
-        # stored picks beyond the model's pick window are now reported, not scored.
-        set: [powered-cube]
+        # HBG, PIO and SIR have no stored puzzles (selectable-only formats).
+        # v7 corpus step 1 rehearsal on three formats: Cube, one Strict, one Legacy.
+        set: [powered-cube, mkm, dmu]
     env:
       AWS_DEFAULT_REGION: auto
       RESEARCH_SET: ${{ matrix.set }}
@@ -68,6 +72,9 @@ jobs:
           python scripts/pool_aware_v7_joint_production.py --self-test
           python scripts/pool_aware_v7_joint_shadow.py
           python scripts/pool_aware_v7_difficulty_backtest.py --self-test
+          python scripts/pool_aware_v7_corpus_scores.py --self-test
+          node scripts/v7-corpus-scores-seal.mjs self-test
+          node scripts/v7-corpus-grade-parity.mjs self-test
       - name: Rarity card snapshot
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
@@ -143,6 +150,32 @@ jobs:
           printf '%s' "$connection" > "$connection_file"
           unset connection
           python -u scripts/pool_aware_v7_difficulty_backtest.py --stage v7-format --set "$RESEARCH_SET" --connection-file "$connection_file" --private-map "$RUNNER_TEMP/puzzles-$RESEARCH_SET.json" --private-scores "$RUNNER_TEMP/scores-$RESEARCH_SET.json" --output artifacts/shadow-out/difficulty-backtest-$RESEARCH_SET.json
+      - name: v7 corpus scores (sealed to private storage; counts only uploaded)
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: |
+          set -euo pipefail
+          umask 077
+          scores="$RUNNER_TEMP/v7-corpus-scores-$RESEARCH_SET.jsonl"
+          sealed="$RUNNER_TEMP/v7-corpus-scores-$RESEARCH_SET.sealed.json"
+          summary="artifacts/shadow-out/v7-corpus-scores-$RESEARCH_SET.json"
+          python -u scripts/pool_aware_v7_corpus_scores.py --set "$RESEARCH_SET" --joint "$RUNNER_TEMP/shadow-fit" --private-map "$RUNNER_TEMP/puzzles-$RESEARCH_SET.json" --private-output "$scores" --summary "$summary"
+          # the server's v4 rule must reproduce every stored grade exactly
+          node scripts/v7-corpus-grade-parity.mjs check "$RESEARCH_SET" "$scores" > "$RUNNER_TEMP/v7-parity.json"
+          node scripts/v7-corpus-scores-seal.mjs seal "$scores" "$sealed"
+          node scripts/v7-corpus-scores-seal.mjs open "$sealed" "$RUNNER_TEMP/v7-roundtrip.jsonl"
+          cmp -s "$scores" "$RUNNER_TEMP/v7-roundtrip.jsonl"
+          rm -f "$RUNNER_TEMP/v7-roundtrip.jsonl"
+          key="v7-build/corpus-scores/isolated-shadow/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/$RESEARCH_SET.sealed.json"
+          aws s3 cp "$sealed" "s3://$R2_BUCKET/$key" --endpoint-url "$R2_ENDPOINT" --only-show-errors
+          jq --slurpfile parity "$RUNNER_TEMP/v7-parity.json" --arg key "$key" --arg sealed "$(sha256sum "$sealed" | cut -d' ' -f1)" \
+            '. + {grade_parity: $parity[0], sealed_r2_key: $key, sealed_sha256: $sealed}' "$summary" > "$RUNNER_TEMP/v7-summary.json"
+          mv "$RUNNER_TEMP/v7-summary.json" "$summary"
+          cat "$summary"
       - name: Aggregates for upload (no puzzle-level files)
         run: |
           cp "$RUNNER_TEMP/shadow-fit/shadow.json" artifacts/shadow-out/shadow-fit-$RESEARCH_SET.json
@@ -150,8 +183,10 @@ jobs:
           cp "$RUNNER_TEMP/shadow-fit/shadow-parameters.npz" artifacts/shadow-out/shadow-parameters-$RESEARCH_SET.npz
       - name: Remove private files
         if: always()
-        run: rm -rf "$RUNNER_TEMP/shadow-tables" "$RUNNER_TEMP/shadow-fit" "$RUNNER_TEMP/puzzles-$RESEARCH_SET.json" "$RUNNER_TEMP/scores-$RESEARCH_SET.json" "$RUNNER_TEMP/metadata-$RESEARCH_SET.pkl"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        run: rm -rf "$RUNNER_TEMP/shadow-tables" "$RUNNER_TEMP/shadow-fit" "$RUNNER_TEMP/puzzles-$RESEARCH_SET.json" "$RUNNER_TEMP/scores-$RESEARCH_SET.json" "$RUNNER_TEMP/metadata-$RESEARCH_SET.pkl" "$RUNNER_TEMP"/v7-corpus-scores-* "$RUNNER_TEMP"/v7-roundtrip.jsonl "$RUNNER_TEMP"/v7-parity.json
+      # aggregates only (private files were removed above), kept even if the v7 rehearsal step fails
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: pool-aware-v7-joint-isolated-shadow-${{ matrix.set }}
           retention-days: 90

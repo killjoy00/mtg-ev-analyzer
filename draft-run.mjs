@@ -100,11 +100,27 @@ export function calibratedSupports(candidates, exponent=SUPPORT_SHARPENING) {
 
 export const DRAFT_RUN_SCORING_V3_LEGACY_PROFILE='trophy-consensus-v3-calibrated-v1';
 export const DRAFT_RUN_SCORING_V3_LINEAR_PROFILE='trophy-consensus-v3-linear-v2';
+// v7 (issue #1863, Map B). Stored model_probability values stay the model's
+// plain probabilities; the award bends the leader ratio by a fixed exponent per
+// environment so grades stay comparable with v6's. Not current until the v7
+// corpus is activated: on any corpus outside DRAFT_RUN_MAP_B_CORPORA, v4 awards
+// exactly what v3 linear does, so the bump can ship before the corpus switch.
+export const DRAFT_RUN_SCORING_V4_PROFILE='trophy-consensus-v4';
+export const DRAFT_RUN_MAP_B_TAU=Object.freeze({regular:1.6366536582849087,'powered-cube':1.749235305033113});
+// Corpora whose stored values are J probabilities. Filled in when the v7
+// corpus and component versions are named; frozen once anything is recorded.
+export const DRAFT_RUN_MAP_B_CORPORA=Object.freeze([]);
+export function mapBAward(selectedProbability,leaderProbability,setId) {
+  const ratio=Math.max(0,Math.min(1,Number(selectedProbability)/Number(leaderProbability)));
+  const tau=setId==='powered-cube'?DRAFT_RUN_MAP_B_TAU['powered-cube']:DRAFT_RUN_MAP_B_TAU.regular;
+  return Math.round(95*ratio**(1/tau));
+}
 export const DRAFT_RUN_REPLAY_SCORING_VERSIONS=Object.freeze([
   'trophy-consensus-v2',
   'trophy-consensus-v3',
   DRAFT_RUN_SCORING_V3_LEGACY_PROFILE,
   DRAFT_RUN_SCORING_V3_LINEAR_PROFILE,
+  DRAFT_RUN_SCORING_V4_PROFILE,
 ]);
 
 // Replay profiles are immutable compatibility code. Keep copies of the ranking,
@@ -241,7 +257,7 @@ function scoredDraftRunPick(puzzle,selectedId,profile) {
     leaderSupport=calibrated.get(leader.id)||0;
     supportRatio=Math.max(0,Math.min(1,selectedSupport/leaderSupport));
     score=historicalMatch?100:Math.round(95*supportRatio**0.5);
-  } else if(profile===DRAFT_RUN_SCORING_V3_LINEAR_PROFILE) {
+  } else if(profile===DRAFT_RUN_SCORING_V3_LINEAR_PROFILE||profile===DRAFT_RUN_SCORING_V4_PROFILE) {
     // Current v3 implementation from 26039b7 onward: display calibration stays
     // corpus-pinned, while awards use the raw ratio to avoid round-trip drift.
     const calibrated=replayCalibratedSupports(ranked,replaySupportSharpening(puzzle.corpus_version));
@@ -249,7 +265,10 @@ function scoredDraftRunPick(puzzle,selectedId,profile) {
     leaderSupport=calibrated.get(leader.id)||0;
     supportRatio=Math.max(0,Math.min(1,selectedSupport/leaderSupport));
     const rawRatio=Math.max(0,Math.min(1,Number(selected.model_probability)/Number(leader.model_probability)));
-    score=historicalMatch?100:Math.round(95*rawRatio);
+    score=historicalMatch?100
+      :profile===DRAFT_RUN_SCORING_V4_PROFILE&&DRAFT_RUN_MAP_B_CORPORA.includes(String(puzzle.corpus_version))
+        ?mapBAward(selected.model_probability,leader.model_probability,puzzle.set_id)
+        :Math.round(95*rawRatio);
   } else {
     throw new Error(`Unsupported Draft Run scoring version: ${profile}`);
   }
@@ -277,7 +296,7 @@ export function replayScoringProfilesForVersion(scoringVersion) {
   if(scoringVersion==='trophy-consensus-v2')return ['trophy-consensus-v2'];
   if(scoringVersion==='trophy-consensus-v3')
     return [DRAFT_RUN_SCORING_V3_LEGACY_PROFILE,DRAFT_RUN_SCORING_V3_LINEAR_PROFILE];
-  if([DRAFT_RUN_SCORING_V3_LEGACY_PROFILE,DRAFT_RUN_SCORING_V3_LINEAR_PROFILE].includes(scoringVersion))
+  if([DRAFT_RUN_SCORING_V3_LEGACY_PROFILE,DRAFT_RUN_SCORING_V3_LINEAR_PROFILE,DRAFT_RUN_SCORING_V4_PROFILE].includes(scoringVersion))
     return [scoringVersion];
   return [];
 }

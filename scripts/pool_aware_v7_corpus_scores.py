@@ -20,8 +20,8 @@ Each record keeps the stored candidate order and carries:
 
 Checks: candidate names, their order and the trophy match the stored payload; the stored
 probabilities are valid and still sum to one within rounding. The server's
-JavaScript rule must reproduce `grades` from these records exactly (parity
-test to be added with the v4 rule; pow() can differ in the last bit).
+JavaScript rule must reproduce `grades` from these records exactly
+(`v7-corpus-grade-parity.mjs`; pow() can differ in the last bit).
 
 The output is private: it names puzzles. It is written mode 0600 to a local
 path and must only leave the job sealed (`v7-corpus-scores-seal.mjs`). The
@@ -45,7 +45,9 @@ FORMAT_VERSION = 'v7-corpus-scores-1'
 
 
 def jsround(x):
-    return math.floor(x + .5)
+    """JavaScript Math.round for x >= 0 (ties up; 0.49999999999999994 rounds down, unlike floor(x + .5))."""
+    r = math.floor(x)
+    return r + 1 if x - r >= .5 else r
 
 
 def temper(p, a):
@@ -56,7 +58,7 @@ def temper(p, a):
 
 
 def map_b(q, t, tau):
-    """The server's v4 rule on stored values (JS Math.round == floor(x + .5) here)."""
+    """The server's v4 rule (draft-run.mjs mapBAward) on stored values."""
     lead = float(max(q))
     return [100 if i == t else jsround(95 * min(1., float(x) / lead) ** (1 / tau)) for i, x in enumerate(q)]
 
@@ -160,6 +162,7 @@ def self_test():
         lead = max(q)
         assert g[t] == 100 and all(0 <= x <= 95 for i, x in enumerate(g) if i != t)
         assert all(g[i] == 95 for i in range(k) if i != t and q[i] == lead)
+    assert jsround(0.49999999999999994) == 0 and jsround(.5) == 1 and jsround(94.5) == 95 and jsround(2.4999) == 2
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
         names = [['a', 'b', 'c', 'd'], ['x', 'y', 'z', 'w', 'v']]
