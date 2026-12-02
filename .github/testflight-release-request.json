@@ -1,4 +1,4 @@
 {
   "operation": "upload-testflight-app-store-eligible",
-  "reason": "Owner authorized internal device acceptance for platform attribution (#1897). Build iOS 1.7 from reviewed current main with the published December 1 policy copy and existing production API and iOS AdMob configuration. Use protected signing and existing internal TestFlight groups. Verify the exact build and processing. This request is for TestFlight only; do not submit to App Review or release publicly."
+  "reason": "Owner authorized iOS 1.7 TestFlight testing of the model-neutral scoring explanation from PR #1947 on December 2, 2026. Reviewed application source: 892a4aafc28eb37ab5c78ba2390fde88cb7b0dc9. Require successful exact-main RC smoke run 46967753054 and unchanged shipped inputs through the release-request merge, plus all required checks. Use existing protected signing and monotonic build allocation, existing production API and approved iOS configuration. Verify exact upload, Apple processing and existing internal TestFlight distribution. This request is for TestFlight only; do not submit to App Review or release publicly."
 }
