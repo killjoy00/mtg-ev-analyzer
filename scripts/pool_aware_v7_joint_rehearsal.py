@@ -118,7 +118,8 @@ def rehearsal_reviewed(private, real_folder, out_folder):
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__)
+    # allow_abbrev=False: the read's own --reviewed must not be taken as --reviewed-real
+    p = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     p.add_argument('--stage', choices=('frozen-copy', 'prepare', 'tables', 'measure'), required=True)
     p.add_argument('--config', type=Path, required=True)
     p.add_argument('--reviewed-real', type=Path)
