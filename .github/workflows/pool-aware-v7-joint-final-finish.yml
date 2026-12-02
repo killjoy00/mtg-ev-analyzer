@@ -1,0 +1,298 @@
+name: Pool-aware v7 joint - finish the single read from its saved outputs
+
+# Issue #1863. Read run 46925112704 (commit 137094a4611c) wrote every
+# acceptance output for all 31 formats, but GitHub shut down the MOM job's
+# machine during the report-only plain J2-s1 step, after its four acceptance
+# uploads had finished. A failed read job skips the read's aggregate, shadow,
+# decision and acceptance jobs. This workflow runs those four jobs unchanged,
+# at the read's commit, on the read's uploaded artifacts. It opens no archive
+# and reads nothing from the validation window: the read is not relaunched.
+# The production shadow reads stored supports in read-only transactions, as in
+# the read. Runs only on a commit whose message carries the finish tag.
+
+on:
+  push:
+    branches: [claude/quirky-cerf-5d2hex]
+    paths: ['.github/workflows/pool-aware-v7-joint-final-finish.yml']
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: pool-aware-v7-joint-final-read
+  cancel-in-progress: false
+
+env:
+  PYTHONPATH: scripts:.
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+  JOINT_CONFIG: research/POOL-AWARE-V7-JOINT-CONFIG.json
+  RARITY_SNAPSHOT_SHA256: caa9ce7a2225831999c95db1ce48840b309a94f7f99e5f3f751448cd227e9123
+  READ_RUN: '46925112704'
+  READ_SHA: 137094a4611c14fb738cf32cce9ed57d44e16574
+
+jobs:
+  preflight:
+    if: github.repository == 'killjoy00/mtg-ev-analyzer' && github.ref == 'refs/heads/claude/quirky-cerf-5d2hex' && contains(github.event.head_commit.message, '[joint-final-finish]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: The read finished every acceptance output and produced no verdict
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess
+          repo, read = os.environ['GITHUB_REPOSITORY'], os.environ['READ_RUN']
+          assert os.environ['GITHUB_RUN_ATTEMPT'] == '1', 're-runs are refused'
+          api = lambda p: json.loads(subprocess.check_output(['gh', 'api', '--paginate', '--slurp', p]))
+          run = api(f'repos/{repo}/actions/runs/{read}')[0]
+          assert run['status'] == 'completed', 'the read is still running'
+          assert run['head_sha'] == os.environ['READ_SHA'] and run['run_attempt'] == 1
+          assert run['path'] == '.github/workflows/pool-aware-v7-joint-final.yml'
+          jobs = [j for page in api(f'repos/{repo}/actions/runs/{read}/jobs?filter=all&per_page=100') for j in page['jobs']]
+          fits = [j for j in jobs if j['name'].startswith('Combined residual fit')]
+          reads = [j for j in jobs if j['name'].startswith('Single read')]
+          assert len(fits) == 31 and all(j['conclusion'] == 'success' for j in fits), 'combined fits incomplete'
+          assert len(reads) == 31, 'read matrix incomplete'
+          stopped = []
+          for j in reads:
+              if j['conclusion'] == 'success':
+                  continue
+              steps = j['steps']
+              cut = next(i for i, s in enumerate(steps) if s['name'].startswith('Report-only plain J2-s1'))
+              before = steps[:cut]
+              assert all(s['conclusion'] in ('success', 'skipped') for s in before), f"{j['name']}: failed before its acceptance outputs"
+              assert sum(s['name'].startswith('Run actions/upload-artifact') and s['conclusion'] == 'success' for s in before) == 4, f"{j['name']}: acceptance uploads incomplete"
+              stopped.append(j['name'])
+          later = [j for j in jobs if j['name'] in ('aggregate', 'decision', 'acceptance') or j['name'].startswith('Stored production')]
+          assert all(j['conclusion'] in ('skipped', None) for j in later), 'the read already ran its decision jobs'
+          names = {a['name'] for page in api(f'repos/{repo}/actions/runs/{read}/artifacts?per_page=100') for a in page['artifacts'] if not a['expired']}
+          for j in reads:
+              s = j['name'].split(' - ', 1)[1]
+              for kind in ('joint-acceptance', 'combined-transfer', 'combined-fit'):
+                  assert f'pool-aware-v7-{kind}-{s}' in names, f'missing {kind} for {s}'
+          print('read jobs stopped after their acceptance outputs:', stopped)
+          PY
+  aggregate:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    outputs:
+      shadow: ${{ steps.arms.outputs.shadow }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ env.READ_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check -r research/card-strength-requirements.txt
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46218343204
+          name: pool-aware-calibration-layer-weights
+          path: artifacts/calibration
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46107297635
+          name: pool-aware-v7-reviewed-combined-report
+          path: artifacts/reviewed
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.READ_RUN }}
+          pattern: pool-aware-v7-combined-transfer-*
+          path: artifacts/combined/sets
+      - name: Pool every scope and apply the predeclared card-term rules
+        run: python -u scripts/pool_aware_v7_combined.py --stage aggregate --banks artifacts/combined/sets --weights artifacts/calibration/weights.json --reviewed-combined artifacts/reviewed/combined-report.json --output artifacts/combined/combined-report.json
+      - id: arms
+        name: Packages to shadow
+        run: |
+          python - >> "$GITHUB_OUTPUT" <<'PY'
+          import json
+          d=json.load(open('artifacts/combined/combined-report.json'))['decision']['packages']
+          print('shadow='+json.dumps([{'arm':v['arm'],'cube_card':v['powered_cube_card_term']} for v in d.values()]))
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pool-aware-v7-combined-report
+          retention-days: 90
+          if-no-files-found: error
+          path: artifacts/combined/combined-report.json
+
+  shadow:
+    needs: aggregate
+    name: Stored production (retrofit) - ${{ matrix.package.arm }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        package: ${{ fromJSON(needs.aggregate.outputs.shadow) }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ env.READ_SHA }}
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '17313c11e8a7aa2b05b0e79cd5dc3b6719ab5889'
+          path: production-policy
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install --disable-pip-version-check -r research/card-strength-requirements.txt 'psycopg[binary]==3.2.9'
+          python scripts/pool_aware_v7_combined_shadow.py --self-test
+          npm install -g neon@4.17.4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 45942026287
+          pattern: pool-aware-expansion-report-*
+          path: artifacts/shadow/rules/expansion
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46028685209
+          pattern: pool-aware-recovery-report-*
+          path: artifacts/shadow/rules/recovery
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.READ_RUN }}
+          pattern: pool-aware-v7-combined-fit-*
+          path: artifacts/combined/fits
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46218343204
+          name: pool-aware-calibration-layer-weights
+          path: artifacts/calibration
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46160457273
+          name: pool-aware-rarity-card-snapshot
+          path: artifacts/rarity
+      - name: Pin production membership and selection policy
+        run: |
+          mkdir -p artifacts/shadow
+          node --input-type=module <<'JS' > artifacts/shadow/policy.json
+          import {corpusMembership} from './production-policy/worker/corpus-components.mjs';
+          import versions from './production-policy/model-versions.json' with {type:'json'};
+          import policy from './production-policy/data/selection-policy.json' with {type:'json'};
+          console.log(JSON.stringify({commit:'17313c11e8a7aa2b05b0e79cd5dc3b6719ab5889',
+            parent:versions.v6.corpus_version,model:versions.v6.model_version,
+            membership:corpusMembership({serving:true}),max_pick:policy.max_pick}));
+          JS
+      - name: Audit stored production supports in read-only transactions
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          V7_ARM: ${{ matrix.package.arm }}
+          V7_CUBE_CARD: ${{ matrix.package.cube_card }}
+        run: |
+          set -euo pipefail
+          umask 077
+          connection_file="$RUNNER_TEMP/v7-combined-shadow.connection"
+          trap 'rm -f "$connection_file"' EXIT
+          connection=$(neon connection-string br-orange-feather-ayps8kep --project-id patient-shadow-91417882 --database-name pack1 --role-name pack1_owner)
+          echo "::add-mask::$connection"
+          printf '%s' "$connection" > "$connection_file"
+          unset connection
+          python -u scripts/pool_aware_v7_combined_shadow.py --connection-file "$connection_file" --policy artifacts/shadow/policy.json --rules artifacts/shadow/rules --fits artifacts/combined/fits --weights artifacts/calibration/weights.json --snapshot artifacts/rarity/snapshot.json --arm "$V7_ARM" --cube-card "$V7_CUBE_CARD" --output artifacts/shadow/production-shadow-report.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pool-aware-v7-combined-shadow-${{ matrix.package.arm }}
+          retention-days: 90
+          if-no-files-found: error
+          path: artifacts/shadow/production-shadow-report.json
+
+  decision:
+    needs: [aggregate, shadow]
+    if: always() && needs.aggregate.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ env.READ_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check -r research/card-strength-requirements.txt
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46218343204
+          name: pool-aware-calibration-layer-weights
+          path: artifacts/calibration
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46107297635
+          name: pool-aware-v7-reviewed-combined-report
+          path: artifacts/reviewed
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: pool-aware-v7-combined-report
+          path: artifacts/combined
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: pool-aware-v7-combined-shadow-*
+          path: artifacts/shadow
+      - name: Apply the retrofit's predeclared package order
+        run: python -u scripts/pool_aware_v7_combined.py --stage decision --combined artifacts/combined/combined-report.json --shadows artifacts/shadow --weights artifacts/calibration/weights.json --reviewed-combined artifacts/reviewed/combined-report.json --output artifacts/combined/decision.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pool-aware-v7-combined-decision
+          retention-days: 90
+          if-no-files-found: error
+          path: artifacts/combined/decision.json
+
+  acceptance:
+    needs: decision
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ env.READ_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check -r research/card-strength-requirements.txt
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.READ_RUN }}
+          pattern: pool-aware-v7-joint-acceptance-*
+          path: artifacts/acceptance
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: pool-aware-v7-combined-decision
+          path: artifacts/retrofit
+      - name: Joint acceptance decision (artifact-only)
+        # The scorer writes the gating verdict before the report-only
+        # diagnostics; the step timeout leaves the job time to upload it.
+        timeout-minutes: 100
+        run: |
+          python -u scripts/pool_aware_v7_joint_acceptance.py --config "$JOINT_CONFIG" --input artifacts/acceptance --decision artifacts/retrofit/decision.json --output artifacts/joint/decision.json
+          cat artifacts/joint/decision.md >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Preserve the decision even if report-only diagnostics failed
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pool-aware-v7-joint-decision
+          retention-days: 90
+          if-no-files-found: error
+          path: artifacts/joint

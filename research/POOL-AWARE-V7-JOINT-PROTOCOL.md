@@ -690,3 +690,10 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
     - The acceptance, read and model self-tests pass.
     - No earlier run of the final workflow opened validation: both earlier runs were skipped.
   - **The production shadow** is not part of the read; it runs in its own isolated-shadow job afterwards.
+- **2026-12-02, read run 46925112704, MOM job:**
+  - GitHub shut down the job's machine at 21:43 UTC, during the report-only plain J2-s1 step. That step enters no acceptance condition.
+  - The job's four acceptance uploads (joint final, joint acceptance, combined report, combined transfer) had already finished at 21:40 UTC.
+  - A failed read job skips the read's aggregate, shadow, decision and acceptance jobs, so the run cannot produce a verdict by itself.
+  - The read is not relaunched. With the owner's approval (2026-12-02), `pool-aware-v7-joint-final-finish.yml` runs those four jobs unchanged, at the read's commit, on the read's uploaded artifacts. It opens no archive and reads nothing from the validation window.
+  - Its preflight refuses to run unless the read has finished, every combined fit succeeded, every read job either succeeded or stopped after its four acceptance uploads, and the read ran none of its decision jobs.
+  - The plain J2-s1 report-only result for MOM is missing; it was report-only.
