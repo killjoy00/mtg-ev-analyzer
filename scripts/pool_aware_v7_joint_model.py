@@ -369,9 +369,29 @@ class Design:
         return r.x, {'objective': loss, 'gradient_inf': float(np.abs(g).max()), 'iterations': int(r.nit),
                      'converged': bool(r.success) or float(np.abs(g).max()) < 1e-5, 'message': str(r.message)}
 
+    def strong_scoring_correction(self, w):
+        """Per candidate: the strong-drafter deviations that ordinary rows lack.
+
+        The design applies J-H's strong-specific card and colour deviations only
+        to strong rows (so ordinary rows are fitted as ordinary drafters). The
+        protocol scores every row with the strong utilities: an ordinary
+        drafter's pick is graded against the same strong-player distribution
+        as a strong drafter's. Zero for J-S and for strong rows.
+        """
+        t, B = self.t, self.block
+        if self.cfg.skill != 'H':
+            return 0.
+        ordinary = ~np.repeat(t.strong, t.sizes)
+        if not ordinary.any():
+            return 0.
+        ws = np.zeros(N_STRUCT)
+        ws[COLOUR_SLICE] = w[B['skill_struct']][COLOUR_SLICE]   # the deviations cover colour terms only
+        dev = w[B['skill_card']][t.z['cand_card']] + self.X[:, B['struct']] @ ws
+        return np.where(ordinary, dev, 0.)
+
     def score_weights(self, w):
-        """Utilities as scored for a strong drafter (H: shared + strong deviation)."""
-        return self.utilities(w)
+        """Utilities as scored for a strong drafter (H: shared + strong deviation), every row."""
+        return self.utilities(w) + self.strong_scoring_correction(w)
 
 
 def row_losses(t, logp_chosen, rows):
@@ -529,6 +549,19 @@ def self_test():
         path = Path(d) / 't.npz'
         np.savez_compressed(path, **arrays)
         t = Tables(path)
+        # Scoring cohort (review finding C3): J-H fits ordinary rows as ordinary
+        # drafters but scores every row as a strong drafter. The same rows
+        # relabelled all-strong must get identical scoring utilities.
+        mixed = {**arrays, 'row_cohort': (np.arange(len(arrays['row_cohort'])) % 2).astype(arrays['row_cohort'].dtype)}
+        allstrong = {**arrays, 'row_cohort': np.zeros(len(arrays['row_cohort']), dtype=arrays['row_cohort'].dtype)}
+        for name, a in (('t_mixed.npz', mixed), ('t_strong.npz', allstrong)):
+            np.savez_compressed(Path(d) / name, **a)
+        hd = Design(Tables(Path(d) / 't_mixed.npz'), Config('h', skill='H', tau_card=.1, tau_band=10.))
+        hs = Design(Tables(Path(d) / 't_strong.npz'), Config('h', skill='H', tau_card=.1, tau_band=10.))
+        wh = rng.normal(size=hd.P) * .3
+        assert np.allclose(hd.score_weights(wh), hs.utilities(wh), atol=1e-10), 'ordinary rows not scored as strong'
+        assert not np.allclose(hd.utilities(wh), hs.utilities(wh)), 'fixture must exercise the strong deviations'
+        del hd, hs
         des = Design(t, Config('s', tau_card=.1, tau_band=10.))
         # Gradient check.
         w = rng.normal(size=des.P) * .1
@@ -757,7 +790,8 @@ def fold_fit_utilities(t, cfg, k, rows, shared=None, warm=None, embedding=None):
     if not info['converged']:
         raise RuntimeError(f'fold {k} embedding fit did not converge')
     hold, ci = _embedding_view(t, rows)
-    u[ci] = emb.EmbeddedDesign(hold, cfg).score(w, v)
+    dh = emb.EmbeddedDesign(hold, cfg)
+    u[ci] = dh.score(w, v) + dh.strong_scoring_correction(w)
     return u, info, {'w': w, 'v': v, 'w_base': w_base}
 
 
@@ -826,7 +860,7 @@ def fit_embedding(t, cfg, shared=None, fixed=None, folds=(), fold_rows_in_traini
     hold, ci = view(~t.train)
     d = emb.EmbeddedDesign(hold, cfg)
     u = np.zeros(len(t.z['cand_card']))
-    u[ci] = d.score(w, v)
+    u[ci] = d.score(w, v) + d.strong_scoring_correction(w)     # every row scored as a strong drafter
     sel = report['selection']
     info = {'converged': True, 'objective': report['final_fit']['objective'],
             'iterations': report['final_fit']['iterations'], 'gradient_inf': report['final_fit']['gradient_inf']}
@@ -989,7 +1023,7 @@ def shadow_final(tables_path, cfg, exponents, output, shared=None, embedding_sel
             ff = extra['fold_fits'][k]
             rows = t.production & (t.isolation == k)
             uk = np.zeros(len(t.z['cand_card']))
-            uk[ci] = dh.score(ff['w'], ff['v'])
+            uk[ci] = dh.score(ff['w'], ff['v']) + dh.strong_scoring_correction(ff['w'])
             cand = np.repeat(rows, t.sizes)
             u[cand] = uk[cand]
             isolation['rows_by_fold'][str(k)] = int(rows.sum())

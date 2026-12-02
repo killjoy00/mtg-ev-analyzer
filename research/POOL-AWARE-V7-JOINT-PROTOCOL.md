@@ -560,3 +560,15 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
   - **Rule (all formats).** Stored puzzles beyond the pick window are counted as `outside_model_pick_window` and reported, never scored by extrapolation. Row reconciliation includes them, but they are not a parity failure.
   - **Unaffected:** the read's validation rows, which come from the same pick windows as training.
   - **Rerun.** Cube is rerun. The 20 regular formats already completed may include a few pick-11 puzzles scored by extrapolation; their shadow is re-run with this rule before any serving decision.
+- **2026-12-02, scoring-cohort bug fixed (independent review, finding C3).**
+  - **The bug.** The protocol says J-H "Scoring uses the strong utilities", but `Design.score_weights` returned `utilities(w)`, where the strong-specific card and colour deviations are masked to strong-cohort rows. The synergy layer's `score()` had the same gap. So ordinary-drafter rows were scored as ordinary drafters, against a different standard from strong drafters' rows.
+  - **Fix.** `strong_scoring_correction` adds those deviations to every ordinary row when scoring; it is exactly zero for strong rows and for J-S. It is applied in `score_weights` and in every synergy-layer scoring path (`fit_embedding`, fold scoring, `shadow_final`).
+  - **Test.** Rows relabelled all-strong must give identical scoring utilities; the test fails on the old code.
+  - **Not affected** (strong rows only, or stored puzzles built as strong-cohort rows):
+    - every development decision: log loss, top-1, the selection rules and the recipe;
+    - temperatures and Map B;
+    - conditions 1, 2, 5 and 6;
+    - the production shadow and the difficulty backtest.
+  - **Affected:** any metric that grades ordinary drafters' picks. That means conditions 3 and 4, and the Traditional conditions only to the extent they use ordinary rows.
+    - **Suspect previews.** The development previews of conditions 3 and 4 (including the -0.006 AUC) used the old scoring and are superseded.
+    - **Regenerated.** The recipe's development exports are regenerated for all 31 formats; the reproduction check on strong rows still applies. The condition 3 and 4 preview against the actual retrofit is then rerun.
