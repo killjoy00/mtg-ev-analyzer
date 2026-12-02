@@ -138,7 +138,7 @@ test('web and native scoring explanations remain model-neutral', () => {
   }
   for (const text of [normalizeMarkupText(webHowTo), howToScreen]) {
     assert.ok(text.includes('Other cards can earn up to 95 points, depending on how strongly the model supports them relative to its top pick.'));
-    assert.ok(text.includes('Matching the trophy drafter earns 100 points.'));
+    assert.match(text, /Matching the trophy drafter earns 100 points\s*\./);
     assert.ok(text.includes("The model isn't always right either."));
   }
 });
