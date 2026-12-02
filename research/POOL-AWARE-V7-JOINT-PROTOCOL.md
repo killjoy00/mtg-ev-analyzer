@@ -650,3 +650,25 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
   - **Runtime.** The acceptance-critical path took 196 of 355 minutes. The read fits on about 30% more training rows, so the estimate is about 220 minutes: the runtime margin is comfortable.
   - **Memory is the risk.** The J final fit peaked at 15.1 GB on a runner with about 16 GB, and the read's larger training set could exceed it.
   - **Mitigation.** `fit_embedding(reload=...)`, used by `final()` and `shadow_final()`, releases the full tables' arrays once the training view is cut, and reloads them from disk for the held-out scoring, so only one copy is held during the fit. It is measured on BLB mock final tables against the previous code, with identical results required, and then re-rehearsed on MOM before the freeze.
+- **2026-12-02, MOM memory re-rehearsal result (run 46881238139, code 8918a2b0 with `fit_embedding(reload=...)`).**
+  - **Identical outputs.** The J final fit's outputs match the earlier rehearsal (run 46803150534) exactly:
+    - the same tables digest;
+    - J validation-stand-in log loss 0.9504752062115606 in both runs, and v6 1.2645287465604826 in both;
+    - the same rank 16 and ridge 1, 1159 iterations and objective;
+    - every per-draft loss, and the fitted weights, identical (maximum difference 0.0).
+  - **MOM, measured on a hosted runner:**
+
+    | Step | Time | Peak memory | Before |
+    |---|---:|---:|---:|
+    | Prepare | 32 min | 2.7 GB | 2.7 GB |
+    | Tables | 111 min | 10.8 GB | 10.7 GB |
+    | J final fit | 51 min | **11.7 GB** | 15.1 GB |
+    | Measurement and capture | 6 min | 2.3 GB | 2.3 GB |
+    | Report-only J2-s1 | 26 min | | |
+
+    The acceptance-critical path took 201 of 355 minutes; the whole job took 227 minutes.
+  - **Correction to the scaling estimate above.** "About 30% more training rows" applies to the residual portion only.
+    - The rehearsal held out 30% of the residual window (97,480 rows) in place of validation. The read's training adds exactly those rows back: 1,228,687 + 97,480 = about 1,326,000 rows, which is 7.9% more than the rehearsal fit.
+    - If memory grew in proportion to rows (an upper bound, since part of it does not scale), the read's peaks would be about 12.6 GB for the J fit and 11.7 GB for the tables, against about 16 GB. The critical path would be about 215 minutes.
+    - This is an estimate: the real validation window's size is not known until the read.
+  - **Conclusion.** The memory risk is resolved, with about 3.4 GB of headroom at the upper bound. No further change is needed before the freeze.
