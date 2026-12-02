@@ -55,7 +55,7 @@ Follow the design system's [dates and times](DESIGN-SYSTEM.md#human-readable-dat
 - Use the word "model" when it clarifies methodology or uncertainty. Avoid anthropomorphism ("the model likes" or "dislikes" a card); use "rates", "estimates" or "ranks" when appropriate.
 - Model estimates are not observed player percentages, calibrated probabilities of correctness, card win rates, or guarantees of a trophy. Do not claim partial credit measures winning or skill. Neither the model nor the trophy drafter is right every time.
 - Preserve the scoring rules: a trophy match earns 100; other picks earn up to 95 according to the model's relative estimate; the final score is the average of the picks. Do not imply that scores are a raw pick rate.
-- Approved result copy (use the actual run length): "Your final score is the average of your 8 picks. Match the trophy drafter for 100 points. Other picks earn up to 95 points, depending on how likely drafters are to take that card."
+- Approved result copy (use the actual run length): "Your final score is the average of your 8 picks. Match the trophy drafter for 100 points. Other picks earn up to 95 points, depending on how strongly the model supports them relative to its top pick."
 - On the detailed scoring page, explain that these are estimates and retain the qualifications and examples. Don't reproduce a full technical explanation on every result. For the short reveal, use: “The trophy pick earns 100 points. Other picks can earn up to 95.” Label normalized estimates “Model rating” and explain that the top pick is 100%, other cards are rated against it, and these are not win rates.
 
 ## Before merging

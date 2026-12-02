@@ -16,7 +16,7 @@ export const aboutSections: ArticleSection[] = [
   {
     title: 'How scoring works',
     body: [
-      'Matching the trophy drafter gets you 100 points. Other picks can earn up to 95 based on the model’s estimate. That doesn’t mean every other card was wrong.',
+      'Matching the trophy drafter gets you 100 points. Other picks can earn up to 95 points, depending on how strongly the model supports them relative to its top pick. That doesn’t mean every other card was wrong.',
     ],
   },
   {

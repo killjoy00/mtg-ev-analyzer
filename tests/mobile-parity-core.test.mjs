@@ -128,6 +128,22 @@ test('native instructional copy preserves current web Daily eligibility semantic
 });
 
 
+test('web and native scoring explanations remain model-neutral', () => {
+  for (const text of [normalizeMarkupText(webScoring), scoringScreen]) {
+    assert.ok(text.includes('Other cards can earn up to 95 points. The more strongly the model supports your card relative to its top pick, the more points you earn. The model predicts picks, not wins.'));
+    assert.ok(text.includes('Match what the trophy drafter took and you get 100.'));
+    assert.ok(text.includes('The model learns from real drafting choices, but it can miss things.'));
+    assert.ok(text.includes('Model’s top pick: Card A: 95.'));
+    assert.doesNotMatch(text, /A partial-credit example|half as likely|90% as likely|gets 48 points|gets 86/);
+  }
+  for (const text of [normalizeMarkupText(webHowTo), howToScreen]) {
+    assert.ok(text.includes('Other cards can earn up to 95 points, depending on how strongly the model supports them relative to its top pick.'));
+    assert.ok(text.includes('Matching the trophy drafter earns 100 points.'));
+    assert.ok(text.includes("The model isn't always right either."));
+  }
+});
+
+
 test('My Pack One keeps Stats, Insights and Settings in accessible section tabs', () => {
   assert.match(careerScreen, /<MyPackSectionTabs active="stats" \/>/);
   for (const label of ['Stats', 'Insights', 'Settings']) {

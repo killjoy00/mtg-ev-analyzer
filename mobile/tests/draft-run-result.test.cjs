@@ -133,7 +133,7 @@ test('a Daily result shares a dated message and the short Daily link, never a "b
     assert.match(screen.text(), /New Dailies in .* · 3-day streak/);
     assert.match(screen.text(), /You matched 2 of 8 trophy picks/);
     assert.match(screen.text(), /Your final score is the average of your\s+8\s+picks/);
-    assert.match(screen.text(), /Other picks earn up to 95 points, depending on how likely drafters are to take that card/);
+    assert.match(screen.text(), /Other picks earn up to 95 points, depending on how strongly the model supports them relative to its top pick/);
   } finally { await screen.close(); }
 });
 
