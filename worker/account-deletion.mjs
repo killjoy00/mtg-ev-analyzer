@@ -166,6 +166,8 @@ export async function cleanupPackOne(query,operation,{recoveryKey=null}={}) {
     SELECT original_transaction_id FROM apple_subscription_entitlements WHERE auth_user_id=$1::uuid
   )`,[auth]);
   await query('DELETE FROM apple_subscription_entitlements WHERE auth_user_id=$1::uuid',[auth]);
+  const playRetired=(await query('SELECT pack1_retire_google_play_account($1::uuid) AS retired',[auth])).rows[0]?.retired;
+  if(playRetired!==true&&playRetired!=='t')throw Error('Google Play account cleanup could not be confirmed.');
   await query('DELETE FROM entitlement_grants WHERE auth_user_id=$1::uuid',[auth]);
   await query('DELETE FROM pack1_admins WHERE auth_user_id=$1::uuid',[auth]);
   // Remove consent, changes, delivery evidence, and registrations before Auth removal.

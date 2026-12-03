@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import {assertSecurePlan} from './support/release-plan.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -212,6 +213,7 @@ test('Pack One cleanup hard-deletes attributable corpus events and preserves ret
     calls.push({sql,params});
     if(sql.includes('FROM account_deletion_operations WHERE operation_id='))return {rows:[current],rowCount:1};
     if(sql.startsWith('UPDATE account_deletion_operations'))return {rows:[{...current,state:'provider_delete_pending'}],rowCount:1};
+    if(sql.startsWith('SELECT pack1_retire_google_play_account'))return {rows:[{retired:true}],rowCount:1};
     return {rows:[],rowCount:1};
   };
   const result=await cleanupPackOne(query,current);
@@ -222,6 +224,8 @@ test('Pack One cleanup hard-deletes attributable corpus events and preserves ret
   assert.match(text,/DELETE FROM mobile_oauth_handoffs WHERE auth_user_id=/);
   assert.match(text,/DELETE FROM apple_subscription_notifications WHERE original_transaction_id IN/);
   assert.match(text,/DELETE FROM apple_subscription_entitlements WHERE auth_user_id=/);
+  assert.match(text,/SELECT pack1_retire_google_play_account/);
+  assert.doesNotMatch(text,/DELETE FROM google_play_(?:reconcile_queue|subscription_entitlements|account_refs)/);
   assert.doesNotMatch(text,/UPDATE corpus_status_events SET auth_user_id=NULL/);
   const retained=calls.find(row=>row.sql.includes('UPDATE game_results SET challenge_id=NULL,opponent_name=NULL'))?.sql||'';
   assert.ok(retained,'retained cross-player result is scrubbed');
@@ -505,3 +509,19 @@ test('secure-auth release smoke waits through stale Neon instances until the rev
   assert.doesNotMatch(smoke,/stableUntil=Date\.now\(\)\+30\*1000/);
 });
 
+
+test('deletion confirmation discloses continued billing and native management access only for the current platform',()=>{
+  const web=readFileSync(new URL('../profile-product.mjs',import.meta.url),'utf8');
+  const native=readFileSync(new URL('../mobile/app/account-delete.tsx',import.meta.url),'utf8');
+  for(const source of [web,native]){
+    assert.match(source,/does not cancel subscriptions/i);
+    assert.match(source,/https:\/\/play\.google\.com\/store\/account\/subscriptions/);
+    assert.match(source,/admin@packone\.pro/);
+  }
+  assert.match(web,/Google Play<\/a>, Apple, or Patreon/i);
+  assert.match(native,/Platform\.OS === 'ios' \? 'Apple or Patreon' : Platform\.OS === 'android' \? 'Google Play or Patreon'/);
+  assert.match(native,/does not cancel \$\{billingProvider\} billing or subscriptions purchased elsewhere/);
+  assert.match(native,/original subscription provider or contact support/);
+  assert.match(native,/Platform\.OS === 'android' \? <Pressable[\s\S]*?Manage Google Play subscriptions[\s\S]*?<\/Pressable> : null/);
+  assert.match(native,/Platform\.OS === 'ios' &&[\s\S]*?appleActive \?[\s\S]*?Manage subscription[\s\S]*?<\/Pressable>[\s\S]*?: null/);
+});

@@ -47,7 +47,7 @@ test('private files never reach an uploaded artifact and are removed',()=>{
 test('modelled on v6: stage, activate, rollback, verify-active; owner-gated migration only here',()=>{
   assert.match(release,/options: \[stage, activate, rollback, verify-active\]/);
   assert.match(release,/group: packone-corpus-mutation/);
-  assert.match(release,/psql "\$connection" -v ON_ERROR_STOP=1 --single-transaction -f migrations\/0086_v7_findability_serving_policies\.sql/);
+  assert.match(release,/psql "\$connection" -v ON_ERROR_STOP=1 --single-transaction -f migrations\/0089_v7_findability_serving_policies\.sql/);
   assert.equal(release.match(/migrations\/\d{4}_/g).length,1);
   assert.match(release,/node tests\/release-functions-smoke\.mjs "\$TARGET_BRANCH" "\$BRIDGE_COMMIT"/);
   assert.match(release,/node scripts\/verify-serving-quality\.mjs/);

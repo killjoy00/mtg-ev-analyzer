@@ -102,16 +102,23 @@ test('neutral files are removed before backend classification and mixed PR noise
   assert.deepEqual(result.domains, ['draft_run']);
 });
 
-test('modules behind the full-path function routers select only their owning domain', () => {
-  for (const [path, domain] of [
-    ['worker/capabilities.mjs', 'subscriptions'],
-    ['worker/account-deletion.mjs', 'account'],
-    ['worker/patreon.mjs', 'subscriptions'],
-    ['worker/public-identity-safety.mjs', 'account'],
+test('modules behind the full-path function routers select all actual dependent domains', () => {
+  // Sponsorship serving is a draft-run feature that reuses authoritative
+  // membership eligibility and player/account identity. Do not discard either
+  // domain's coverage when those shared modules change.
+  for (const [path, domains] of [
+    ['worker/capabilities.mjs', ['draft_run','subscriptions']],
+    ['worker/account-deletion.mjs', ['account']],
+    ['worker/patreon.mjs', ['draft_run','subscriptions']],
+    ['worker/public-identity-safety.mjs', ['account','draft_run']],
+    ['worker/sponsorship-serving.mjs', ['draft_run']],
+    ['worker/sponsorship-policy.mjs', ['draft_run']],
+    ['worker/sponsorship-admin.mjs', ['draft_run']],
+    ['worker/sponsorship-report.mjs', ['draft_run']],
   ]) {
     const result = classifyBackendChanges([path], { map });
     assert.equal(result.fullSuite, false, path);
-    assert.deepEqual(result.domains, [domain], path);
+    assert.deepEqual(result.domains, domains, path);
   }
 });
 

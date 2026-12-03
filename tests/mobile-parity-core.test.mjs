@@ -68,7 +68,8 @@ test('native Draft Run keeps web feedback and result-review parity', () => {
   assert.match(draftApi, /Application\.nativeBuildVersion/);
   assert.match(draftApi, /import \* as Application from 'expo-application'/);
   assert.match(draftApi, /import \{ Platform \} from 'react-native'/);
-  assert.match(draftApi, /Platform\.OS === 'ios'/);
+  assert.match(draftApi, /const os = Platform\?\.OS/);
+  assert.match(draftApi, /os === 'ios' \|\| os === 'android'/);
   assert.doesNotMatch(draftApi, /import\('expo-application'\)|import\('react-native'\)/);
   // The reveal, scoring copy and share text come from native mirrors of the
   // web modules; mobile/tests/reveal-parity.test.mjs runs both side by side.
@@ -127,6 +128,22 @@ test('native instructional copy preserves current web Daily eligibility semantic
 });
 
 
+test('web and native scoring explanations remain model-neutral', () => {
+  for (const text of [normalizeMarkupText(webScoring), scoringScreen]) {
+    assert.ok(text.includes('Other cards can earn up to 95 points. The more strongly the model supports your card relative to its top pick, the more points you earn. The model predicts picks, not wins.'));
+    assert.ok(text.includes('Match what the trophy drafter took and you get 100.'));
+    assert.ok(text.includes('The model learns from real drafting choices, but it can miss things.'));
+    assert.ok(text.includes('Model’s top pick: Card A: 95.'));
+    assert.doesNotMatch(text, /A partial-credit example|half as likely|90% as likely|gets 48 points|gets 86/);
+  }
+  for (const text of [normalizeMarkupText(webHowTo), howToScreen]) {
+    assert.ok(text.includes('Other cards can earn up to 95 points, depending on how strongly the model supports them relative to its top pick.'));
+    assert.match(text, /Matching the trophy drafter earns 100 points\s*\./);
+    assert.ok(text.includes("The model isn't always right either."));
+  }
+});
+
+
 test('My Pack One keeps Stats, Insights and Settings in accessible section tabs', () => {
   assert.match(careerScreen, /<MyPackSectionTabs active="stats" \/>/);
   for (const label of ['Stats', 'Insights', 'Settings']) {
@@ -143,24 +160,25 @@ test('native Account keeps auth on /account and splits signed-in management into
   assert.match(accountScreen, /router\.push\('\/account-profile'\)/);
   assert.match(accountScreen, /router\.push\('\/membership'\)/);
   assert.match(accountScreen, /router\.push\('\/account-security'\)/);
-  assert.match(accountScreen, /router\.push\('\/account-delete'\)/);
+  assert.doesNotMatch(accountScreen, /router\.push\('\/account-delete'\)/);
+  assert.match(accountSecurityScreen, /router\.push\('\/account-delete'\)/);
   assert.match(accountProfileScreen, /Shown on Daily leaderboards and your public profile\./);
-  assert.match(accountSecurityScreen, /Changing your password signs out every device\./);
+  assert.match(accountSecurityScreen, /Changing your password signs you out on every device\./);
   assert.match(accountDeleteScreen, /Deleting your Pack One account does not cancel subscriptions\./);
   assert.match(accountStateHook, /useFocusEffect/);
   assert.match(accountStateHook, /generation\.current/);
-  assert.match(accountLayout, /name="account-profile" options=\{\{ title: 'Profile & visibility' \}\}/);
-  assert.match(accountLayout, /name="account-security" options=\{\{ title: 'Sign-in & security' \}\}/);
+  assert.match(accountLayout, /name="account-profile" options=\{\{ title: 'Profile' \}\}/);
+  assert.match(accountLayout, /name="account-security" options=\{\{ title: 'Account & security' \}\}/);
   assert.match(accountLayout, /name="account-delete" options=\{\{ title: 'Delete account' \}\}/);
   assert.match(homeScreen, /name_not_allowed/);
   assert.match(homeScreen, /That display name is not allowed\. Choose another to join Daily leaderboards\./);
   assert.match(homeScreen, /Choose a different display name\. That one is already taken\./);
-  assert.match(homeScreen, /\{isComplete \? 'View result' : 'Play now'\}/);
+  assert.match(homeScreen, /\{isComplete \? 'View result' : 'Play'\}/);
   assert.match(homeScreen, /isComplete \? styles\.secondaryButton : styles\.primaryButton/);
   assert.match(homeScreen, /minHeight: 48/, 'Daily buttons keep a 48px accessible tap target');
   assert.doesNotMatch(homeScreen, /View Leaders/);
   assert.doesNotMatch(homeScreen, /Explore Practice/);
-  assert.doesNotMatch(homeScreen, /\/3 complete/);
+  assert.match(homeScreen, /phase === 'ready' && completedCount !== null[\s\S]*?\{completedCount\} of 3 complete/);
   assert.match(accountProfileScreen, /if \(!account \|\| !profile\)/);
   assert.match(accountSecurityScreen, /if \(!account\)/);
   assert.match(accountDeleteScreen, /if \(!account\)/);

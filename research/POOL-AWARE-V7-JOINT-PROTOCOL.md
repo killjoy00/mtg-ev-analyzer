@@ -744,3 +744,50 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
     - the app and web scoring copy (the owner's draft exists; open points are the suggested line on rarely-expected cards and mixed curly and straight apostrophes).
 
     Mobile releases go through the EZTrivia request files and the mobilereleases registry, with Android `release_status` kept at draft.
+- **2026-12-02, second KTK rerun (owner approved; recorded in `validation_read.rerun_approved.second_attempt`).**
+  - **Why the first rerun stopped:** run 47008607941 stopped at its match step, before measuring anything. That step compared the raw fitted parameters with the read's at 1e-6. The fit stops at its convergence tolerance, which on a different CPU lands on slightly different parameters (difference relative to the parameter vector's norm: 6.1e-5 for the weights, 7.7e-4 for the embedding; the largest single entry moved by 1.2e-4 and 9.6e-4 of the largest value); the embedding also has directions that move without changing any prediction. Raw parameters were the wrong test.
+  - **Owner approval:** "Approved: run steps 1 to 3, drop step 4, and let KTK use the rerun's own J outputs." The rerun guard allows a second attempt only for a format listed there whose single earlier rerun stopped at that match step without reaching the measurement. There is no third attempt.
+  - **Corrected match step** (prints only PASS or FAIL): the draft sets, draft counts and J top-1 hits are identical; every v6 array is identical (v6 losses within 1e-12 relative); J's per-draft losses are within 1e-4 relative; both fits converged; and the training objectives agree within 1e-6 relative. Raw parameters are no longer compared. On the read and the first rerun, every check passes.
+  - **KTK's J numbers in the verdict come from the rerun, not the read.** How close they are to the read's: identical draft sets and top-1 hits; largest per-draft J loss difference 6.2e-5 relative; training objective 9e-8 relative; pooled strong validation log loss 3.3e-8 relative.
+  - **Why the read's J files are not copied in (step 4 of the proposal, dropped):** the acceptance capture reads J's per-row validation probabilities and checks them against the per-draft losses within 1e-8. The read never saved those probabilities for KTK. Mixing the read's losses with the rerun's probabilities would differ by 2e-7 to 9e-7 and stop the measurement, so the rerun's own J outputs are used together.
+  - **The rerun's tables differ in content, for an unconfirmed reason** (likely last-digit differences from a different CPU). It is not a save time: numpy 2.3.5 writes identical bytes for identical arrays. The evidence bounding it: every row count in the tables report matches the read's, v6 losses match within 4e-16 relative (rounding noise), and J's per-draft losses are within 6.2e-5. The tables code for the final phase is unchanged since the read; later commits only added the shipped-refit phase and a report field. Nothing downstream compares the tables digest across runs.
+  - **Config digest:** the finishing workflow scores at the read's commit and requires every acceptance input to carry the digest of the read's config. The rerun's commit adds the owner's rerun approvals to the config, so the first rerun would have failed that check after measuring. The rerun now checks out the read's config, confirms its digest and that it differs from this commit's only in `rerun_approved`, and runs every read step on the read's own bytes. Every other script used by the finishing workflow is unchanged since the read.
+- **2026-12-02, third KTK rerun (owner approved; recorded in `validation_read.rerun_approved.third_attempt`).**
+  - **Why the second rerun stopped:** run 47012818307 passed every check of the corrected match step, then stopped at the start of the retrofit measurement with "missing combined fits: dsk, fdn, lci, sos". No acceptance output was written or uploaded.
+  - **Cause:** the read run now holds more than 200 artifacts (210 when the rerun downloaded them; the count passed 200 when TLA finished). The pinned download action listed only the newest 200, so the four oldest artifacts, the DSK, FDN, LCI and SOS combined fits, were silently left out. The first rerun downloaded while the run held fewer than 200.
+  - **Fix:** the rerun lists the read run's artifacts page by page, requires exactly 31 combined fits, and downloads each by name. Tested against the read run: all 31 fits, including the four. The finishing workflow downloads three sets of read-run artifacts the same way (acceptance inputs, combined transfers and combined fits) and gets the same fix before it is launched.
+  - **Owner approval:** "Yes, fix and launch" (fix the downloads; one more KTK attempt). The guard allows a third KTK attempt only if the first stopped at the old match step and the second in the measurement, both before any acceptance upload. There is no fourth attempt.
+- **2026-12-02, single-read verdict (finish run 47023989466; artifact `pool-aware-v7-joint-decision`).**
+  - **Decision: J is the model of record for the regular formats and for Powered Cube.** Every gating condition passes in Strict and in Legacy, and conditions 1, 5 and 6 pass on Cube. `release_allowed` stays false: release is the owner's decision.
+  - **Provenance:** scored with the read's frozen config (digest a53b30f7); no format missing; 21 Strict, 6 Legacy and 1 Cube formats in the pooled scopes, with HBG, PIO and SIR reported only, as planned. The selected retrofit comparator is `refit` for both regular formats and Cube. KTK's outputs come from rerun 47020147819; MOM's come from the read.
+  - **Strict (J minus comparator, 95% interval):**
+    - 1. Log loss vs v6 (development temperature): -0.2170 (-0.2193, -0.2151). Pass.
+    - 2. Log loss vs the retrofit: -0.2005 (-0.2028, -0.1986). Pass.
+    - 3. Eight-pick profile AUC vs the retrofit: -0.0035 (-0.0087, 0.0014). Below -0.002; report-only, does not gate.
+    - 4. Within-skill win correlation vs the retrofit: 0.0023 (-0.0006, 0.0046). Pass; the lower bound is 0.0004 above the -0.001 limit.
+    - 5. Top-1 vs v6: 0.0749 (0.0736, 0.0762). Pass.
+    - 6. Severe tail under Map B vs v6: +0.0011 (0.1 point). Pass (limit 1 point).
+    - 7a. Traditional top-1 vs v6: 0.0724 (0.0702, 0.0744). Pass.
+    - 7b. Traditional severe tail vs v6: -0.0040. Pass.
+  - **Legacy:**
+    - 1. -0.2317 (-0.2355, -0.2281). Pass.
+    - 2. -0.2092 (-0.2130, -0.2058). Pass.
+    - 3. 0.0081 (0.0032, 0.0166). Above -0.002; report-only.
+    - 4. 0.0091 (0.0040, 0.0144). Pass.
+    - 5. 0.0744 (0.0720, 0.0768). Pass.
+    - 6. -0.0055. Pass.
+    - 7a. 0.0734 (0.0700, 0.0771). Pass.
+    - 7b. -0.0105. Pass.
+  - **Powered Cube:** 1. -0.3583 (-0.3770, -0.3388); 5. 0.1255 (0.1144, 0.1367); 6. -0.0083. All pass.
+  - **Traditional coverage:** Strict 18 of 21 formats measured (ECL, TLA and TMT are not among the 28 pinned Traditional formats); Legacy 5 of 6 (SNC unavailable); Cube measured.
+  - **Report-only flags:** commitment-cell O/E outside [0.85, 1.15] for J in "other multicolour" cells (single and multi pip) in Strict and Legacy, and in "mono X, multi pip" and "other multicolour, multi pip" on Cube.
+  - **Plain J2-s1 (report-only) result missing for: MOM.** KTK's comes from its rerun and is complete.
+  - **Finish mechanics:** the finishing workflow downloaded the read run's acceptance inputs, combined transfers and combined fits page by page with exact counts (the run holds more than 200 artifacts); its preflight listed exactly MOM (stopped after its acceptance outputs) and KTK (rerun). Production shadow candidates: on-contrast and off-contrast, both read-only and successful.
+- **2026-12-02 22:57 CST, owner decision on the single read.**
+  - **Owner's words (verbatim, in chat):** "Let's do it! Deploy the new model. So exciting" then "Stop and listen to me. Record my decision!!" and "My review is complete", then "Stop. Record my decision. The model passes. Let's do it!!"
+  - **Recorded:** the owner's review of the verdict above is complete, and the owner accepts J (`J2-s1-embedding-hl14-norm`) as passing and approves going ahead with the release.
+  - **Follow-up answers (owner, in chat, same evening):**
+    - Setting `shipped_refit.owner_approved`, which the owner's standing rule reserved to the owner: "Yes, set it for me". The agent set it in the config with the owner's words.
+    - The 28-format isolated shadow: "Launch it now".
+    - Whether "Deploy the new model" covers the separately gated staging and production switches: "Both approved". Both stay conditional on every earlier step and check passing; any failure stops the sequence for the owner.
+  - **Still ahead before anything is live:** the 28-format isolated shadow (`SHADOW_RUN_ID`), the shipped refit, the v7 corpus build and `DRAFT_RUN_MAP_B_CORPORA`, serving, the rebuild and release workflows, then staging and production.

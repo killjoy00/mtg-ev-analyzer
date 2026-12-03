@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {draftStartTiming} from '../worker/draft-start-timing.mjs';
+import {draftStartTiming,draftFailureTiming} from '../worker/draft-start-timing.mjs';
 
 test('isolated start timings retain only phase and query-family durations',async()=>{
   let now=0;const timing=draftStartTiming(true,{clock:()=>now});
@@ -38,4 +38,18 @@ test('isolated reroll timings classify its two read families without payloads',a
   const response=timing.finish(Response.json({ok:true}));
   assert.equal(response.headers.get('x-pack1-start-timing'),null);
   assert.deepEqual(JSON.parse(response.headers.get('x-pack1-reroll-timing')),{v:1,total_ms:50,phases:{metadata:25,selection:25},selector:{metadata:{count:1,sum_ms:25,max_ms:25},reroll:{count:1,sum_ms:25,max_ms:25}}});
+});
+
+
+test('failed isolated start preserves only bounded phase and SQLSTATE, never the message',async()=>{
+ const timing=draftStartTiming(true,{clock:()=>10});
+ const error=Object.assign(new Error('private fixture and SQL message'),{pgCode:'23514'});
+ await assert.rejects(()=>timing.step('session_insert',()=>{throw error;}),e=>e===error);
+ assert.equal(timing.markFailure(error),error);
+ const response=draftFailureTiming(Response.json({error:'generic'},{status:500}),error);
+ const header=response.headers.get('x-pack1-start-timing');
+ assert.deepEqual(JSON.parse(header).failure,{phase:'session_insert',type:'Error',code:'23514'});
+ assert.doesNotMatch(header,/private|fixture|SQL message/);
+ const off=draftStartTiming(false);const unmarked=new Error('private');off.markFailure(unmarked);
+ assert.equal(draftFailureTiming(Response.json({error:'generic'}),unmarked).headers.get('x-pack1-start-timing'),null);
 });

@@ -4,6 +4,7 @@ import {readJson} from './request-json.mjs';
 import {nativePatreonAction,nativePatreonState,validPatreonState,patreonReturnUrl} from './patreon-mobile-policy.mjs';
 import {nativePatreonIdentity,nativePatreonStatus,requestNativePatreonRefresh} from './patreon-mobile.mjs';
 import {APPLE_IAP_PROVIDER} from './apple-subscription-policy.mjs';
+import {GOOGLE_PLAY_PROVIDER} from './google-play-subscription-policy.mjs';
 import {accountCapabilities} from './capabilities.mjs';
 
 const PROVIDER='patreon';
@@ -187,21 +188,32 @@ export function verifyPatreonSignature(raw,signature,secret) {
   return expected.length===supplied.length&&timingSafeEqual(Buffer.from(expected),Buffer.from(supplied));
 }
 
-async function status(query,authUserId) {
+export async function status(query,authUserId) {
   const [provider,grants,allCapabilities]=await Promise.all([
     query(`SELECT provider_campaign_id,membership_status,last_charge_status,currently_entitled_amount_cents,is_free_trial,is_gifted,tier_ids,connected_at,last_synced_at,sync_requested_at
       FROM provider_accounts WHERE auth_user_id=$1::uuid AND provider=$2`,[authUserId,PROVIDER]),
-    // Apple grants are read alongside Patreon's so an Apple Elite subscriber gets
-    // the same ad-free benefit as the Patreon Elite tier it stands in for.
-    query(`SELECT capability,provider FROM entitlement_grants WHERE auth_user_id=$1::uuid AND provider IN ($2,$3)
-      AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now()) ORDER BY capability`,[authUserId,PROVIDER,APPLE_IAP_PROVIDER]),
+    // Read provider provenance without changing legacy Patreon-only capabilities.
+    query(`SELECT capability,provider FROM entitlement_grants WHERE auth_user_id=$1::uuid AND provider IN ($2,$3,$4)
+      AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now()) ORDER BY capability`,[authUserId,PROVIDER,APPLE_IAP_PROVIDER,GOOGLE_PLAY_PROVIDER]),
     // Provider-independent access, so web pages don't treat Elite from another source as Free.
     accountCapabilities({auth_user_id:authUserId},query),
   ]);
   const row=provider.rows[0];
   const appleSubscriptionActive=grants.rows.some(grant=>grant.provider===APPLE_IAP_PROVIDER);
+  const eliteFor=provider=>['custom_corpus','unlimited_cube_practice'].every(capability=>
+    grants.rows.some(grant=>grant.provider===provider&&grant.capability===capability));
+  const googlePlaySubscriptionActive=eliteFor(GOOGLE_PLAY_PROVIDER);
+  const legacyAdvertising=accountAdvertisingStatus(row,{appleSubscriptionActive});
+  // Preserve legacy ad_free attribution: old iOS clients interpret ad_free
+  // without apple_subscription_active as Patreon Supporter. ads_allowed still
+  // denies ads to Google Play Elite on every client, and account_capabilities
+  // continues to report provider-independent access.
   return {
-    ...accountAdvertisingStatus(row,{appleSubscriptionActive}),
+    ...legacyAdvertising,
+    ads_allowed:legacyAdvertising.ads_allowed&&!googlePlaySubscriptionActive,
+    google_play_subscription_active:googlePlaySubscriptionActive,
+    elite_sources:[...new Set([...(eliteFor(PROVIDER)?['patreon']:[]),
+      ...(eliteFor(APPLE_IAP_PROVIDER)?['apple']:[]),...(googlePlaySubscriptionActive?['google-play']:[])])],
     patreon_ad_free:patreonAdvertisingStatus(row).ad_free,
     apple_subscription_active:appleSubscriptionActive,
     configured:configured()&&patreonAccountAllowed(authUserId),
@@ -361,3 +373,5 @@ export async function handlePatreon(request,{query,authSession,json,playerSessio
 }
 
 export {membership as parsePatreonMembership,rawMembershipFromIdentity};
+// Reuse the provider-owned advertising eligibility contract for direct sponsorship.
+export {status as membershipAdvertisingSnapshot};

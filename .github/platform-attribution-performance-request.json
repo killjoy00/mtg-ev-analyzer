@@ -1,0 +1,6 @@
+{
+  "operation": "compare-production-runtime",
+  "pr_number": 1936,
+  "reason": "Run the owner-approved feature regression gate for the production attribution proof correction (#1897). Use the exact live pre-repair revision and the production proof-shaped test path, fixed isolated waves, unchanged route limits, and independent cleanup.",
+  "source_parent": "11a7975bfb0580d7cf1fa30f7dc8a67acc8830ce"
+}

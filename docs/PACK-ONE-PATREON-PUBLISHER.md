@@ -21,11 +21,13 @@ publisher process is required. The user should not install the older packages.
    Windows sign-in registration now points to the unified executable.
    Keep only this application and PostyBirb running.
 
-The UI displays separate statuses for recap, Pick of the Week, season posts
-and Lab. "Not connected yet" means the corresponding content integration is
-not shipped; it must not be represented as an active schedule.
+The supported editorial schedule covers recap, Pick of the Week and season posts.
+Older publisher builds may still display a Lab status; Pack One Lab was retired
+by the owner on November 30, 2026, and is not an active or planned publishing lane.
+Do not interpret a legacy status or an existing code path as authorization to publish.
+"Not connected yet" for a supported format means its integration is not shipped.
 
-## Shared integration contract for #1795, #1796 and #1791
+## Shared integration contract for supported formats (#1795 and #1796)
 
 The single packaged entry is scripts/pack-one-patreon-publisher.mjs.
 It authenticates the current owner pairing through the existing
@@ -45,12 +47,14 @@ Revocation stops all new ticks; it cannot undo an external handoff.
   runPairedSeasonTick({call, bridge}) is discovered automatically once merged.
   Preserve server-authenticated stable season receipts, exact approval,
   name admission and public reconciliation. The lane serves both types.
-- Lab: expose runPairedLabTick({call, bridge}) from the shared private
-  runner. It must select only the exact approved immutable article, respect
-  the Friday policy and reconcile pending receipts without a second queue.
-  Implement the actual server and media contracts in #1791/#1792.
-  Do not expose names, private evidence, credentials or unapproved drafts.
-  Until that export is present, the application reports Not connected yet.
+- Retired Lab (#1791/#1792): retain historical articles, approval records and
+  publication receipts. Existing code may remain for safe reconciliation of
+  previously admitted handoffs; do not generate, approve, admit, or schedule
+  new Lab posts. Keep the server-side publication gate
+  `PACK1_LAB_PUBLICATION_ENABLED` unset or false. Confirm deployed configuration
+  privately; the gate defaults off in source, but this documentation change is
+  not verification of production settings or any previously queued external
+  publication. Do not disable the unified publisher or the other content lanes.
 
 A lane returns {status: ...} with a fixed code; no raw exception text or
 article content in launcher stdout. Extend the dispatcher's fixed status set

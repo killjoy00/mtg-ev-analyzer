@@ -52,7 +52,7 @@ async function renderMembershipState() {
       action.disabled=true;
       location.assign('/?patreon=activate');
     };
-    setStatus('Sign in to the Pack One account you want to use, then connect your existing Patreon membership.',{state:'signed-out',heading:'Sign in to check your access'});
+    setStatus('Sign in to the Pack One account you want to use, then connect your existing Patreon membership.',{state:'signed-out',heading:'Sign in to check your membership'});
     return;
   }
 
@@ -78,6 +78,7 @@ async function renderMembershipState() {
     // Only Patreon-sourced Elite is managed on Patreon; an Apple subscriber is not sent there.
     setStatus(source==='apple'
       ? 'Elite is active through Apple, including ad-free browsing. Use the same Pack One account in the app. Manage billing in Apple subscription settings.'
+      : source==='google-play'?'Elite is active through Google Play, including ad-free browsing. Manage billing in Google Play subscription settings.'
       : 'Your choice of sets, Powered Cube practice, and ad-free browsing are unlocked on this Pack One account.',source==='patreon'
       ? {state:'elite',heading:'Elite is active',showPatreon:true,patreonLabel:'Manage Patreon membership'}
       : {state:'elite',heading:'Elite is active'});
@@ -96,7 +97,7 @@ async function renderMembershipState() {
     action.textContent='Connect Patreon';
     action.disabled=true;
     action.onclick=null;
-    setStatus('Pack One cannot verify Patreon right now. Existing access is unchanged; try again later.',{state:'error',heading:'Patreon connection unavailable',showPatreon:true});
+    setStatus('Couldn’t check Patreon. Your benefits haven’t changed. Try again later.',{state:'error',heading:'Patreon connection unavailable',showPatreon:true});
     return;
   }
 
@@ -104,8 +105,8 @@ async function renderMembershipState() {
   action.disabled=false;
   action.onclick=()=>void openPatreonConnection();
   setStatus(patreon?.connected
-    ? 'Your Patreon account is connected. If you changed your membership, refresh here and Pack One will check your access.'
-    : 'No Patreon account is connected to this Pack One account. Connect the Patreon account you use for Pack One membership.',patreon?.connected
+    ? 'Patreon is connected. If you changed your membership, check it again here.'
+    : 'Connect the Patreon account you use for Pack One.',patreon?.connected
       ? {state:'connected',heading:'Patreon connected',showPatreon:true,patreonLabel:'Manage Patreon membership'}
       : {state:'unconnected',heading:'Connect Patreon to check your membership benefits',showPatreon:true});
 }
@@ -129,7 +130,9 @@ async function bootMembershipState() {
       {state:'error',heading:'Account status unavailable'});
     return;
   }
-  trackEvent('membership_offer_viewed',{source:'membership_page',context:'web'});
+  const entry=new URLSearchParams(location.search).get('from');
+  const entrySources=new Set(['nav','practice_intro','daily_handoff','my_pack_one','account_membership']);
+  trackEvent('membership_offer_viewed',{source:entrySources.has(entry)?entry:'membership_page',context:'web'});
   await renderMembershipState();
 }
 
@@ -138,7 +141,7 @@ document.querySelectorAll('[data-membership-purchase]').forEach(button=>button.a
   const status=document.querySelector('[data-membership-purchase-status]');
   try {
     if(!globalThis.PACK1_API)await import('/leaderboard-config.js');
-    const {beginMembershipPurchase}=await import('/growth.mjs?v=43');
+    const {beginMembershipPurchase}=await import('/growth.mjs?v=44');
     await beginMembershipPurchase(button.dataset.membershipPurchase);
   } catch(error) {if(status)status.textContent=error?.message||'Couldn’t open membership. Try again.';}
   finally {button.disabled=false;}

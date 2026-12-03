@@ -57,7 +57,7 @@ function run(script,overrides={},readArgs=false) {
 test('both release branches use identical, default-off independent channel controls',()=>{
   assert.equal(dev,prod);
   assert.match(workflow,/environment: pack-one-mobile-release/);
-  assert.match(workflow,/paths: \['\.github\/secure-auth-release-request\.json'\]/);
+  assert.match(workflow,/paths: \['\.github\/secure-auth-release-request\.json', '\.github\/sponsorship-delivery\.json'\]/);
   assertSecurePlan(workflow,'0061_daily_reminders.sql');
   assertSecurePlan(workflow,'0062_daily_email_reminder_admission.sql');
   assert.doesNotMatch(workflow,/PACK1_REMINDER_DELIVERY_APPROVED|PACK1_DAILY_REMINDERS_ENABLED/);

@@ -8,11 +8,11 @@ import {resultsCopy as copy} from '@/src/resultsCopy';
 import {colors,spacing} from '@/src/theme';
 import {themedStyles,useAppTheme} from '@/src/appearance';
 
-// Settings splits these controls: Emails & reminders shows news and weekly
-// results; Privacy & results shows the published-results exclusion.
-export function ResultsPreferences({settings=false,section}:{settings?:boolean;section?:'emails'|'privacy'}){
+// The shared settings destination renders the email and publication sections separately.
+export function ResultsPreferences({settings=false,section,between}:{settings?:boolean;section?:'emails'|'privacy';between?:React.ReactNode}){
  useAppTheme();
  const [state,setState]=useState<ResultsSnapshot|null>(null);
+ const retryLoad=useRef<(() => void) | null>(null);
  const [kind,setKind]=useState<'prompt'|'notice'|null>(null);
  const [message,setMessage]=useState(''),[saving,setSaving]=useState(false);
  const [newsChoice,setNewsChoice]=useState<'on'|'off'|null>(null),[weeklyChoice,setWeeklyChoice]=useState(false);
@@ -20,21 +20,20 @@ export function ResultsPreferences({settings=false,section}:{settings?:boolean;s
  useFocusEffect(useCallback(()=>{
   let active=true;
   const load=async()=>{
-   let launched=false;
    const version=++generation.current;setState(null);setKind(null);setMessage('');setSaving(false);owner.current=null;
    try{
     const session=await readSession();if(!session?.accountToken||!active||version!==generation.current)return;
     owner.current=session;
     const snapshot=await resultsRequest(session);
     if(!active||version!==generation.current||!snapshot.active)return;
-    launched=true;
     setState(snapshot);
     const shown=await resultsRequest(session,'present');
     if(active&&version===generation.current)setKind(shown.presentation||null);
-   }catch{if(launched&&active&&version===generation.current&&settings)setMessage('Could not load results preferences.');}
+   }catch{if(active&&version===generation.current&&settings)setMessage('Could not load results preferences.');}
   };
+  retryLoad.current=()=>{void load();};
   void load();const unsubscribe=subscribeSession(()=>{void load();});
-  return ()=>{active=false;generation.current++;owner.current=null;unsubscribe();};
+  return ()=>{active=false;generation.current++;owner.current=null;retryLoad.current=null;unsubscribe();};
  },[settings]));
  const save=async(action:string)=>{
   const session=owner.current,version=generation.current;if(!session)return;
@@ -44,7 +43,7 @@ export function ResultsPreferences({settings=false,section}:{settings?:boolean;s
   finally{if(version===generation.current)setSaving(false);}
  };
  const button=(label:string,action:string,selected?:boolean)=><Pressable key={action} accessibilityRole="button" accessibilityState={{disabled:saving||action.includes('::'),...(selected===undefined?{}:{selected})}} disabled={saving||action.includes('::')} style={styles.button} onPress={()=>void save(action)}><Text style={styles.label}>{label}</Text></Pressable>;
- if(!state?.active)return settings&&message?<Text accessibilityRole="alert" style={styles.body}>{message}</Text>:null;
+ if(!state?.active)return <View style={styles.section}>{null}{null}{settings&&message?<View style={styles.section}><Text accessibilityRole="alert" style={styles.body}>{message}</Text><Pressable accessibilityRole="button" style={styles.button} onPress={()=>retryLoad.current?.()}><Text style={styles.label}>Retry</Text></Pressable></View>:null}{between}{null}{null}</View>;
  return <View style={styles.section}>
   {section!=='privacy'&&kind==='prompt'?<View style={styles.section}>
    <Text style={styles.heading}>{copy.newSetTitle}</Text>
@@ -70,14 +69,16 @@ export function ResultsPreferences({settings=false,section}:{settings?:boolean;s
    <View style={styles.actions}><Pressable accessibilityRole="link" onPress={()=>router.push('/privacy')}><Text style={styles.body}>Privacy Policy</Text></Pressable><Text style={styles.body}> · </Text><Pressable accessibilityRole="link" onPress={()=>router.push('/terms')}><Text style={styles.body}>Terms</Text></Pressable></View>
   </View>:null}
   {settings&&section!=='privacy'?<View style={styles.section}>
-   <Text style={styles.heading}>{copy.emailTitle}</Text>
+   <Text style={styles.heading}>{copy.emailLabel}</Text>
    <Text style={styles.heading}>{copy.newSetLabel}</Text><Text style={styles.body}>{copy.newSetBody}</Text>
-   <Text style={styles.body}>Pack One news: {state.newsEmailState==='on'?'On':'Off'}</Text>
+   <Text style={styles.body}>{state.newsEmailState==='on'?'On':'Off'}</Text>
    <View style={styles.actions}>{button(state.newsEmailState==='on'?'Turn off':'Turn on',state.newsEmailState==='on'?'news:off':'news:on')}</View>
    <Text style={styles.heading}>{copy.weeklyLabel}</Text><Text style={styles.body}>{copy.weeklyBody}</Text>
-   <Text style={styles.body}>Weekly results: {state.emailState==='on'?'On':'Off'}</Text>
+   <Text style={styles.body}>{state.emailState==='on'?'On':'Off'}</Text>
    <View style={styles.actions}>{button(state.emailState==='on'?'Turn off':'Turn on',state.emailState==='on'?'weekly:off':'weekly:on')}</View>
+   <Text style={styles.body}>{copy.emailFoot}</Text>
   </View>:null}
+  {between}
   {settings&&section!=='emails'?<View style={styles.section}>
    <Text style={styles.heading}>{copy.publishedTitle}</Text>
    <Pressable accessibilityRole="checkbox" accessibilityState={{checked:state.excludePublications,disabled:saving}} disabled={saving} onPress={()=>void save('exclude:'+(state.excludePublications?'off':'on'))} style={styles.button}><Text style={styles.body}>{state.excludePublications?'☑':'☐'} {copy.exclude}</Text></Pressable>

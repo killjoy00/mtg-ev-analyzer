@@ -46,8 +46,9 @@ jobs:
       max-parallel: 6
       matrix:
         # HBG, PIO and SIR have no stored puzzles (selectable-only formats).
-        # v7 corpus step 1 rehearsal on three formats: Cube, one Strict, one Legacy.
-        set: [powered-cube, mkm, dmu]
+        # Full matrix (owner, 2026-12-02: "Launch it now"); this run's id becomes the shipped refit's SHADOW_RUN_ID.
+        set: [blb, dft, dsk, ecl, eoe, fdn, fin, fra, hob, ktk, lci, ltr, mh3, mkm, msh, otj, sos, tdm, tla, tmt, woe,
+              bro, dmu, mom, neo, one, snc, powered-cube]
     env:
       AWS_DEFAULT_REGION: auto
       RESEARCH_SET: ${{ matrix.set }}

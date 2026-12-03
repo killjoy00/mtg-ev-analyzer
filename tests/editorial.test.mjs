@@ -23,11 +23,14 @@ assert.match(home, /<main id="app" class="app"><\/main>\s*<aside class="ad-slot"
 assert.match(home, /<script async src="https:\/\/pagead2\.googlesyndication\.com\/pagead\/js\/adsbygoogle\.js\?client=ca-pub-1217971050094766" crossorigin="anonymous"><\/script>/,
   'homepage carries the intended AdSense verification script');
 assert.equal((home.match(/pagead\/js\/adsbygoogle\.js/g)||[]).length,1,'homepage has only one verification script');
-assert.match(home, /href="visual-c\.css\?v=17"/,'home must bust the CSS cache for the hydration and mobile-nav styles');
+assert.match(home, /href="visual-c\.css\?v=19"/,'home must bust the CSS cache for the hydration, mobile-nav, and sponsorship styles');
 assert.match(home, /id="how-nav"[^>]*href="\/how-it-works\/"[^>]*>How To Play<\/a>/);
 assert.doesNotMatch(home, /href="\/methodology\/"[^>]*>Method<\/a>/);
 assert.match(home, /class="topbar"/);
 assert.match(home, /id="daily-nav"[^>]*>Daily Run<\/button>/);
+assert.match(home, /id="elite-nav" href="\/elite\/\?from=nav">Elite<\/a>/);
+assert.doesNotMatch(home, /id="learn-nav"/);
+assert.match(home, /<nav aria-label="Footer"><a href="\/learn\/">Learn<\/a>/);
 assert.doesNotMatch(home, /id="leaderboard-nav"[^>]*>Leaders<\/button>/, 'guest home must not expose Leaders before identity resolves');
 assert.match(home, /<main id="app" class="app"><\/main>/, 'the app shell should not announce every full-page rerender as a live region');
 assert.match(home, /Impact-Site-Verification: 3e227a68-dfc4-4be8-a619-b13df4f67e25/);
@@ -47,7 +50,7 @@ assert.match(howTo, /class="quick-start"/);
 assert.match(howTo, /class="quick-start-action"/);
 assert.match(howTo, /class="quick-start-action">[\s\S]*href="\/\?game=draft-run&daily=1">Play Daily Draft Run<\/a>[\s\S]*No account required\./);
 assert.match(howTo, /No account required/);
-assert.match(howTo, /src="\/site-nav\.mjs\?v=3"/);
+assert.match(howTo, /src="\/site-nav\.mjs\?v=4"/);
 assert.match(howTo, /sign in before midnight Pacific and add your score/);
 assert.match(howTo, /<h2>Scoring<\/h2>/);
 assert.match(howTo, /href="\/scoring\/">View scoring<\/a>/);
@@ -75,14 +78,16 @@ const publicStaticTopbarPages = [
 ];
 for (const path of publicStaticTopbarPages) {
   const html = await readFile(path, 'utf8');
-  assert.match(html, /href="\/visual-c\.css\?v=17"/, `${path} needs the refreshed app header styles`);
+  assert.match(html, /href="\/visual-c\.css\?v=19"/, `${path} needs the refreshed app header styles`);
   assert.match(html, /class="topbar"/, `${path} needs the standard app topbar`);
   assert.match(html, /data-site-nav/, `${path} needs account-aware navigation`);
+  assert.match(html, /class="top-nav-button" href="\/elite\/\?from=nav">Elite<\/a>/);
+  assert.match(html, /<nav aria-label="Footer"><a href="\/learn\/">Learn<\/a>/);
   assert.match(html, /href="\/\?game=draft-run&daily=1">Daily Run<\/a>/, `${path} needs Daily Run navigation`);
   assert.doesNotMatch(html, /href="\/\?game=draft-run&board=daily">Leaders<\/a>/, `${path} guest markup must not expose Leaders`);
   assert.match(html, /href="\/how-it-works\/"[^>]*>How To Play<\/a>/, `${path} needs How To Play navigation`);
   assert.match(html, /id="account-nav" href="\/\?account=1">Sign in<\/a>/, `${path} needs Sign in navigation`);
-  assert.match(html, /src="\/site-nav\.mjs\?v=3"/, `${path} needs signed-in navigation enhancement`);
+  assert.match(html, /src="\/site-nav\.mjs\?v=4"/, `${path} needs signed-in navigation enhancement`);
   assert.doesNotMatch(html, /class="site-header"|class="admin-brand"/, `${path} must not use a legacy top-level header`);
 }
 const adminTopbar = await readFile('admin/index.html','utf8');
@@ -91,8 +96,8 @@ assert.match(adminTopbar, /href="\/\?game=draft-run&daily=1">Daily Run<\/a>/);
 assert.match(adminTopbar, /href="\/how-it-works\/"[^>]*>How To Play<\/a>/);
 assert.match(adminTopbar, /id="account-nav" href="\/\?account=1">Sign in<\/a>/, 'guest fallback stays a sign-in link');
 assert.doesNotMatch(adminTopbar, /href="\/\?game=draft-run&board=daily">Leaders<\/a>/, 'guest fallback stays minimal');
-assert.match(adminTopbar, /src="\/site-nav\.mjs\?v=3"/, 'admin hydrates the shared signed-in account navigation');
-assert.match(adminTopbar, /href="\/visual-c\.css\?v=14"/, 'admin receives responsive signed-in navigation styles');
+assert.match(adminTopbar, /src="\/site-nav\.mjs\?v=4"/, 'admin hydrates the shared signed-in account navigation');
+assert.match(adminTopbar, /href="\/visual-c\.css\?v=19"/, 'admin receives responsive signed-in navigation styles');
 for (const path of ['about/index.html','contact/index.html','privacy/index.html','terms/index.html']) {
   const html = await readFile(path, 'utf8');
   assert.doesNotMatch(html, /Make the decision before you read the answer\./, `${path} should not use the coaching CTA`);
@@ -101,17 +106,21 @@ for (const path of ['about/index.html','contact/index.html','privacy/index.html'
 const siteNav = await readFile('site-nav.mjs','utf8');
 assert.match(siteNav, /link\('\/practice\/'\s*,\s*'Practice'/);
 assert.match(siteNav, /'Leaders'/);
-assert.match(siteNav, /'Learn'/);
+assert.doesNotMatch(siteNav, /'Learn'/);
+assert.match(siteNav, /'Elite'/);
 assert.match(siteNav, /'My Pack One'/);
 assert.match(siteNav, /'How To Play'/);
 const dailyHome = await readFile('daily-home.mjs','utf8');
-assert.match(dailyHome, /These picks come from real trophy drafts/);
+assert.match(dailyHome, /Make your picks from real Magic: The Gathering drafts, then see what the trophy drafters took\./);
 assert.doesNotMatch(dailyHome, /trophy drafter chose —/);
 assert.match(dailyHome, /Start here/);
 assert.match(dailyHome, /Free · No account required/);
 assert.match(dailyHome, /p1-card/);
-assert.match(dailyHome, /Eight picks from Powered Cube trophy drafts\./);
-assert.match(dailyHome, /Eight picks from trophy drafts in the latest set\./);
+assert.match(dailyHome, /A mix of draft sets\./);
+assert.match(dailyHome, /Picks from Arena Cube drafts\./);
+assert.match(dailyHome, /profile\.latest_daily_set_name\.trim\(\)/);
+assert.match(dailyHome, /title: 'Latest Set', description: ''/);
+assert.doesNotMatch(dailyHome, /All three Dailies are free\. No account needed\./);
 assert.doesNotMatch(dailyHome, /Free practice|Elite practice|data-home-elite/);
 const learnHub = await readFile('learn/index.html','utf8');
 assert.match(learnHub, /<h1>How Pack One works\.<\/h1>/);
@@ -122,9 +131,9 @@ assert.match(learnHub, /<h2>Sets<\/h2>/);
 assert.ok(learnHub.indexOf('Play today’s Daily') < learnHub.indexOf('Drafting guides'), 'Daily CTA must appear before the guide directory');
 const practiceHub = await readFile('practice/index.html','utf8');
 assert.match(practiceHub, /<title>Practice · Pack One<\/title>/);
-assert.match(practiceHub, /Play as many regular Draft Runs as you want with a free account\. Elite adds custom set practice and unlimited Powered Cube runs\./, 'Practice hero explains free and Elite modes accurately');
+assert.match(practiceHub, /Play as many regular Draft Runs as you want with a free account\. <a href="\/elite\/\?from=practice_intro">Elite<\/a> adds custom set practice and unlimited Powered Cube runs\./, 'Practice hero explains free and Elite modes accurately');
 assert.doesNotMatch(practiceHub, /With Elite, you can also practice Powered Cube or choose your sets/, 'old longer Practice hero copy is removed');
-assert.match(practiceHub, /src="\/practice-page\.mjs\?v=12"/,'Practice entrypoint must use the same versioned module across navigations');
+assert.match(practiceHub, /src="\/practice-page\.mjs\?v=13"/,'Practice entrypoint must use the same versioned module across navigations');
 assert.match(practiceHub, /href="\/practice\.css\?v=5"/);
 const practicePage = await readFile('practice-page.mjs','utf8');
 assert.match(practiceHub, /<h2>Regular Draft Run<\/h2>/);
@@ -139,7 +148,7 @@ assert.doesNotMatch(howTo, /—/);
 assert.doesNotMatch(learnHub, /—/);
 const bootstrap = await readFile('bootstrap.mjs','utf8');
 assert.match(home, /id="practice-nav"[^>]*href="\/practice\/"[^>]*>Practice<\/a>/,'home pre-seeds the signed-in nav slot so hydration does not shift layout');
-assert.match(bootstrap, /dynamicNavIds=\['leaderboard-nav','learn-nav'\]/);
+assert.match(bootstrap, /dynamicNavIds=\['leaderboard-nav'\]/);
 assert.match(bootstrap, /else if \(params\.has\('account'\)\)[\s\S]*?renderAccount\(\{source:'route'\}\)/);
 const about = await readFile('about/index.html','utf8');
 assert.match(about, /Three free Dailies/);
@@ -258,7 +267,7 @@ assert.ok(privacy.indexOf('<h2>What Pack One stores</h2>') < privacy.indexOf('<h
 assert.ok(privacy.indexOf('<h2 id="accounts">Accounts and sign-in</h2>') < privacy.indexOf('<h2>Gameplay, analytics, and decision reports</h2>'), 'Accounts should be the second substantive section');
 assert.doesNotMatch(privacy, /may earn a commission|membership cannot be verified/i);
 
-const patreonPageHtml = await readFile('patreon/index.html','utf8');
+const patreonPageHtml = await readFile('elite/index.html','utf8');
 assert.match(patreonPageHtml, /No display ads or Daily-home promotions/i);
 assert.match(patreonPageHtml, /\$3\/month/);
 assert.match(patreonPageHtml, /\$7\/month/);
@@ -286,3 +295,26 @@ assert.match(sitemap, /\/sets\/msh\//);
 assert.match(sitemap, /\/learn\/first-pick-discipline\//);
 assert.doesNotMatch(sitemap, /\/disclosure\//);
 console.log('Editorial and monetization shell guardrails passed.');
+
+// Expanded public Learn guides preserve static discoverability, evidence and native links.
+const learnGuides = [
+  'first-pick-discipline', 'reading-consensus', 'staying-open', 'card-strength-vs-fit',
+  'abandon-first-pick', 'mana-fixing', 'choosing-removal', 'counting-payoffs',
+];
+const nativeLearnLinks = await readFile('mobile/src/contentLinks.ts','utf8');
+for (const slug of learnGuides) {
+  const route = '/learn/' + slug + '/';
+  const html = await readFile(route.slice(1) + 'index.html','utf8');
+  assert.ok(learnHub.includes('href="'+route+'"'), route+' is linked from Learn');
+  assert.ok(sitemap.includes('<loc>https://packone.pro'+route+'</loc>'), route+' is in the sitemap');
+  assert.ok(html.includes('rel="canonical" href="https://packone.pro'+route+'"'), route+' has the right canonical');
+  assert.equal((html.match(/class="guide-example"/g)||[]).length,2,route+' has two real pick examples');
+  assert.ok((html.match(/<img src="https:\/\/cards\.scryfall\.io\//g)||[]).length>=4,route+' has actual card images');
+  assert.match(html,/Estimated pick rate/);
+  assert.match(html,/CC BY 4\.0/);
+  assert.match(html,/estimated how likely experienced drafters were to take each card given the pack and earlier picks/);
+  assert.match(html,/Observed picks count actual choices\. Model ratings compare cards with the top pick\. Win rates come from game results\./);
+  assert.match(html,/href="\/learn\/">All drafting guides/);
+  assert.ok(nativeLearnLinks.includes(route), route+' is available to native Learn');
+  assert.doesNotMatch(html,/—/);
+}

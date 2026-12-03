@@ -41,7 +41,7 @@ const isDocs=path=>path==='README.md'||path==='MONETIZATION.md'||path.startsWith
 const isPresentation=path=>{
   if(/^creator\//.test(path)||/^go\//.test(path))return false;
   // HTML contains application behavior and must reach the owning browser group.
-  if(path==='index.html'||/^(?:admin|account|reset-password|profile|practice|daily|open|results|draft-run|patreon)\/.*\.html$/i.test(path))return false;
+  if(path==='index.html'||/^(?:admin|account|reset-password|profile|practice|daily|open|results|draft-run|patreon|elite)\/.*\.html$/i.test(path))return false;
   if(/\.(?:html|css|png|jpe?g|svg|ico|webp)$/i.test(path))return true;
   return /^(?:about|contact|privacy|terms|how-it-works|learn|sets|methodology|disclosure|\.well-known)\//.test(path)
     ||['CNAME','_config.yml','robots.txt','sitemap.xml','ads.txt','ads.txt.example'].includes(path);
@@ -57,7 +57,7 @@ const isWorkflow=path=>/^\.github\/(?:workflows\/|scripts\/|.+-request\.(?:json|
 const isKnownApp=path=>!/^creator\/|^go\//.test(path)&&(/\.(?:mjs|js|cjs|py|sql|sh|json|html)$/i.test(path)
   ||/^(?:worker|scripts|tests|migrations|admin|analytics|edge|open|results)\//.test(path));
 const browserGroupForPath=path=>{
-  if(/(?:^|\/)(?:account|auth|credential|password|reset-password|membership|patreon|apple)/i.test(path))return 'account';
+  if(/(?:^|\/)(?:account|auth|credential|password|reset-password|membership|patreon|elite|apple)/i.test(path))return 'account';
   if(/(?:^|\/)(?:practice|custom-coverage)/i.test(path))return 'practice';
   if(/(?:^|\/)(?:profile|progression)/i.test(path))return 'profile';
   if(/(?:^|\/)(?:daily|home-today|today-status)/i.test(path))return 'daily';

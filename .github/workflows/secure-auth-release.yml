@@ -3,10 +3,13 @@ name: release secure account auth
 on:
   push:
     branches: [main]
-    paths: ['.github/secure-auth-release-request.json']
+    paths: ['.github/secure-auth-release-request.json', '.github/sponsorship-delivery.json']
 
 permissions:
   contents: read
+  # Short-lived Google identity, used only to read reviewed Play billing
+  # runtime secrets when the request explicitly enables Google Play.
+  id-token: write
 
 concurrency:
   group: pack1-secure-auth-release
@@ -61,6 +64,36 @@ jobs:
       - name: Resolve reviewed release request
         id: request
         run: node scripts/edge-production-control.mjs request
+
+      - id: play_auth
+        name: Authenticate for reviewed Google Play billing runtime
+        if: steps.request.outputs.google_play != 'off'
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          project_id: pack-one
+          workload_identity_provider: projects/77537515004/locations/global/workloadIdentityPools/github/providers/mtg-ev-analyzer
+          service_account: packone-play-ci@pack-one.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/cloud-platform
+
+      - name: Load reviewed Google Play billing runtime
+        if: steps.request.outputs.google_play != 'off'
+        env:
+          CLOUD_ACCESS_TOKEN: ${{ steps.play_auth.outputs.access_token }}
+          PLAY_MODE: ${{ steps.request.outputs.google_play }}
+        run: node .github/scripts/google-play-billing-runtime.mjs "$RUNNER_TEMP/play-billing.env.json"
+
+      - name: Prepare the server-only attribution credential
+        run: |
+          node --input-type=module <<'JS'
+          import {appendFileSync} from 'node:fs';
+          import {createHmac} from 'node:crypto';
+          const root=process.env.PACK1_RATE_LIMIT_SECRET || '';
+          if(root.length<32)throw Error('Missing attribution credential source.');
+          const proof=createHmac('sha256',root).update('pack-one:platform-attribution:v1').digest('hex');
+          console.log('::add-mask::'+proof);
+          appendFileSync(process.env.GITHUB_ENV,'PACK1_ATTRIBUTION_SECRET='+proof+'\n');
+          JS
 
       - name: Install pinned release tools
         run: |
@@ -150,10 +183,19 @@ jobs:
           PACK1_RECOVERY_BRANCH_ID="$DEV_BRANCH" PACK1_RECOVERY_REVIEW_TOKEN="reviewed-1272-dev-ledger-recovery-20261115" DATABASE_URL="$connection" node scripts/recover-habits-development-migration.mjs
           DATABASE_URL="$connection" node scripts/apply-release-migrations.mjs secure-auth-release
           DATABASE_URL="$connection" node scripts/verify-neon-schema.mjs
+          # No campaign is authorized to be scheduled during this first rollout.
+          if node -e 'const r=require("./.github/secure-auth-release-request.json");process.exit(r.reason.startsWith("Install dormant sponsorship infrastructure:")?0:1)'; then
+            if ! empty_inventory=$(psql "$connection" -X -v ON_ERROR_STOP=1 -Atc "SELECT NOT EXISTS (SELECT 1 FROM public.pack1_sponsorship_campaigns WHERE state='scheduled')") || [[ "$empty_inventory" != t ]]; then
+              echo "::error::Sponsorship inventory must be unscheduled for the dormant rollout."
+              exit 1
+            fi
+          fi
           DATABASE_URL="$connection" node scripts/verify-results-email-release.mjs schema
           DATABASE_URL="$connection" node scripts/warm-practice-cache.mjs
 
       - name: Deploy exact revision to development
+        env:
+          SPONSORSHIP_DELIVERY: ${{ steps.request.outputs.sponsorship_delivery }}
         shell: bash
         run: |
           set -euo pipefail
@@ -167,8 +209,23 @@ jobs:
             echo "::error::Reviewed application database binding or seeded policy unavailable."
             exit 1
           fi
+          # Live mode may be rehearsed against development only with no scheduled campaigns.
+          if [[ "$SPONSORSHIP_DELIVERY" == 1 ]]; then
+            if ! empty_inventory=$(psql "$connection" -X -v ON_ERROR_STOP=1 -Atc "SELECT NOT EXISTS (SELECT 1 FROM public.pack1_sponsorship_campaigns WHERE state='scheduled')") || [[ "$empty_inventory" != t ]]; then
+              echo "::error::Development sponsorship inventory must be unscheduled for activation."
+              exit 1
+            fi
+          fi
           while IFS=: read -r slug entry; do
             extra=(--env "DATABASE_URL=$connection")
+            if [[ "$slug" == draftrunapi || "$slug" == pack1growth ]]; then
+              extra+=(--env "PACK1_ATTRIBUTION_SECRET=$PACK1_ATTRIBUTION_SECRET")
+            fi
+            # Persistent reviewed mode; management remains owner-only.
+            if [[ "$slug" == draftrunapi ]]; then
+              [[ "$SPONSORSHIP_DELIVERY" == 0 || "$SPONSORSHIP_DELIVERY" == 1 ]]
+              extra+=(--env "PACK1_SPONSORSHIP_ADMIN_ENABLED=1" --env "PACK1_SPONSORSHIP_DELIVERY_ENABLED=$SPONSORSHIP_DELIVERY")
+            fi
             if [[ "$slug" == pack1growth ]]; then
               extra+=(--env "PACK1_RATE_LIMIT_SECRET=$PACK1_RATE_LIMIT_SECRET"
                 --env "PACK1_DELETION_ADMIN_EMAIL=$PACK1_DELETION_ADMIN_EMAIL"
@@ -206,7 +263,7 @@ jobs:
             fi
             "$neon" functions deploy "$slug" --src "$RUNNER_TEMP/pack1-bundles/$slug" --no-bundle               --project-id "$PROJECT_ID" --branch "$DEV_BRANCH" --runtime nodejs24 --wait "${extra[@]}"
           done < .github/neon-functions.txt
-          node tests/secure-auth-release-smoke.mjs "$DEV_BRANCH" "$GITHUB_SHA" --settle --expect-deletion-email=false --expect-launch-recovery=false
+          node tests/secure-auth-release-smoke.mjs "$DEV_BRANCH" "$GITHUB_SHA" --settle --expect-sponsorship-delivery="$SPONSORSHIP_DELIVERY" --expect-deletion-email=false --expect-launch-recovery=false
           node scripts/verify-results-email-release.mjs development
 
       - name: Verify activated Patreon secrets before production
@@ -234,11 +291,19 @@ jobs:
           echo "::add-mask::$connection"
           DATABASE_URL="$connection" node scripts/apply-release-migrations.mjs secure-auth-release
           DATABASE_URL="$connection" node scripts/verify-neon-schema.mjs
+          # No campaign is authorized to be scheduled during this first rollout.
+          if node -e 'const r=require("./.github/secure-auth-release-request.json");process.exit(r.reason.startsWith("Install dormant sponsorship infrastructure:")?0:1)'; then
+            if ! empty_inventory=$(psql "$connection" -X -v ON_ERROR_STOP=1 -Atc "SELECT NOT EXISTS (SELECT 1 FROM public.pack1_sponsorship_campaigns WHERE state='scheduled')") || [[ "$empty_inventory" != t ]]; then
+              echo "::error::Sponsorship inventory must be unscheduled for the dormant rollout."
+              exit 1
+            fi
+          fi
           DATABASE_URL="$connection" node scripts/verify-results-email-release.mjs schema
           DATABASE_URL="$connection" node scripts/warm-practice-cache.mjs
 
       - name: Deploy the development-tested revision to production
         env:
+          SPONSORSHIP_DELIVERY: ${{ steps.request.outputs.sponsorship_delivery }}
           PACK1_LAUNCH_WATCHER_GITHUB_TOKEN: ${{ secrets.PACK1_LAUNCH_WATCHER_GITHUB_TOKEN }}
         shell: bash
         run: |
@@ -255,6 +320,14 @@ jobs:
           fi
           while IFS=: read -r slug entry; do
             extra=(--env "DATABASE_URL=$connection")
+            if [[ "$slug" == draftrunapi || "$slug" == pack1growth ]]; then
+              extra+=(--env "PACK1_ATTRIBUTION_SECRET=$PACK1_ATTRIBUTION_SECRET")
+            fi
+            # Persistent reviewed mode; management remains owner-only.
+            if [[ "$slug" == draftrunapi ]]; then
+              [[ "$SPONSORSHIP_DELIVERY" == 0 || "$SPONSORSHIP_DELIVERY" == 1 ]]
+              extra+=(--env "PACK1_SPONSORSHIP_ADMIN_ENABLED=1" --env "PACK1_SPONSORSHIP_DELIVERY_ENABLED=$SPONSORSHIP_DELIVERY")
+            fi
             if [[ "$slug" == pack1growth ]]; then
               extra+=(--env "PACK1_RATE_LIMIT_SECRET=$PACK1_RATE_LIMIT_SECRET"
                 --env "PACK1_DELETION_ADMIN_EMAIL=$PACK1_DELETION_ADMIN_EMAIL"
@@ -292,10 +365,15 @@ jobs:
               if [[ "$PATREON_RUNTIME_ENABLED" == true ]]; then
                 extra+=(--env "PATREON_CLIENT_ID=$PATREON_CLIENT_ID" --env "PATREON_CLIENT_SECRET=$PATREON_CLIENT_SECRET" --env "PATREON_WEBHOOK_SECRET=$PATREON_WEBHOOK_SECRET")
               fi
+              # Google Play billing is off unless the reviewed request names a
+              # mode; values come from Secret Manager, never repository secrets.
+              if [[ -s "$RUNNER_TEMP/play-billing.env.json" ]]; then
+                while IFS= read -r -d '' pair; do extra+=(--env "$pair"); done < <(node -e 'const e=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));for(const [k,v] of Object.entries(e))process.stdout.write(k+"="+v+"\0")' "$RUNNER_TEMP/play-billing.env.json")
+              fi
             fi
             "$neon" functions deploy "$slug" --src "$RUNNER_TEMP/pack1-bundles/$slug" --no-bundle               --project-id "$PROJECT_ID" --branch "$PROD_BRANCH" --runtime nodejs24 --wait "${extra[@]}"
           done < .github/neon-functions.txt
-          node tests/secure-auth-release-smoke.mjs "$PROD_BRANCH" "$GITHUB_SHA" --settle --expect-deletion-email=true --expect-launch-recovery=true
+          node tests/secure-auth-release-smoke.mjs "$PROD_BRANCH" "$GITHUB_SHA" --settle --expect-sponsorship-delivery="$SPONSORSHIP_DELIVERY" --expect-deletion-email=true --expect-launch-recovery=true
 
       - name: Deploy fixed first-party production gateway
         env:
@@ -303,7 +381,10 @@ jobs:
         run: node scripts/edge-production-control.mjs deploy
 
       - name: Verify live secure gateway and Google OAuth start
-        run: node tests/edge-production-live-smoke.mjs "$GITHUB_SHA"
+        env:
+          SPONSORSHIP_DELIVERY: ${{ steps.request.outputs.sponsorship_delivery }}
+          SPONSORSHIP_WEB_READY: ${{ steps.request.outputs.sponsorship_web_ready }}
+        run: node tests/edge-production-live-smoke.mjs "$GITHUB_SHA" --expect-sponsorship-delivery="$SPONSORSHIP_DELIVERY" --expect-sponsorship-web-ready="$SPONSORSHIP_WEB_READY"
 
       - name: Verify retained gateway timings for this production release
         env:

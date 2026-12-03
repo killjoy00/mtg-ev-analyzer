@@ -128,9 +128,36 @@ Mobile jobs can reuse a successful shared-validation receipt for identical
 repository inputs and runner OS. Every job still validates its current build
 and release configuration. Concurrent first runs can both miss the cache;
 release/upload jobs retain fresh validation. Unit suites are discovered once
-and share one React setup and compiler helper. Test/documentation-only PRs skip
-native screenshot capture; screen, configuration, dependency and unknown mobile
-changes retain it. Unreadable diffs retain full screenshot coverage.
+and share one React setup and compiler helper.
+
+Distinguish the evidence layers:
+
+- **PR validation:** the fast `mobile` workflow covers native unit/type/config
+  checks; run applicable build, browser, backend and other required checks on
+  the current head. Merge only with the repository's required checks passed,
+  no conflicting changes and no unresolved review.
+- **Opt-in native capture:** the direct `Mobile store screenshots` PR event
+  deliberately reports a skipped, nonblocking check even for screen changes.
+  Full capture is available through its existing manual dispatch or a reviewed
+  `.github/store-screenshot-request.json` change on main. Android-only reusable
+  calls can opt in; their diff classifier selects actual capture scope and fails
+  closed for unknown/unreadable changes. A skipped optional screenshot job is
+  neither completed visual evidence nor an independent reason to block an
+  otherwise validated merge. Do not weaken a required gate or ignore a failed
+  check by calling it optional.
+- **Visual and physical acceptance:** inspect actual browser artifacts for
+  affected web layouts (including 320, 390, 768, 1440px and both themes).
+  Inspect native screenshots and physical devices as appropriate to the
+  authorized store/release acceptance criteria. Build success does not establish
+  device rendering, accessibility, distribution or production delivery.
+  Sponsorship screenshot fixtures normally keep delivery off; sponsor-state
+  acceptance requires explicitly enabled isolated fixtures and the separate
+  [device script](SPONSORSHIP-DEVELOPMENT-ACCEPTANCE.md#device-acceptance-script)
+  before public activation. Do not enable production delivery for QA.
+
+Record the actual revision, workflows, inspected artifacts and outstanding
+evidence separately. Do not claim a simulator or physical review was performed
+when it was skipped or unavailable.
 
 Android screenshot CI prepares the SDK before app compilation. Its reviewed
 `mobile/android-toolchain.json` pins match React Native's installed version

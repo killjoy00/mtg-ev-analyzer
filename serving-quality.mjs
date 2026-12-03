@@ -99,7 +99,7 @@ export function servingQualitySql(policyValue,{puzzle='p',rating='r'}={}) {
   return parts.join(' AND ');
 }
 // Database functions read the same settings from draft_run_serving_policies
-// (migration 0086). These are the row values; v7 staging writes and verifies them.
+// (migration 0089). These are the row values; v7 staging writes and verifies them.
 export function servingPolicyRow(policyValue) {
   const policy=policyArgument(policyValue);
   return {policy_version:policy.version,minimum_target_support_ratio:minimumTrophySupportRatio(policy),
@@ -112,6 +112,6 @@ export const CURRENT_SERVING_POLICY=servingPolicy();
 export const MINIMUM_IMPLIED_TROPHY_SCORE=CURRENT_SERVING_POLICY.minimum_implied_trophy_score;
 export const MINIMUM_TROPHY_SUPPORT_RATIO=minimumTrophySupportRatio(IMPLIED_SCORE_SERVING_POLICY_VERSION);
 export const SERVING_QUALITY_SQL=servingQualitySql(CURRENT_SERVING_POLICY);
-// The findability rating column (migration 0086) is selected only under a
+// The findability rating column (migration 0089) is selected only under a
 // policy that uses it, so current code runs unchanged on databases without it.
 export const RATING_FINDABILITY_COLUMN=CURRENT_SERVING_POLICY.minimum_findability==null?'':',r.findability';

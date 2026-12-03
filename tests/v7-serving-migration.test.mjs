@@ -1,4 +1,4 @@
-// Issue #1863 step 5: migration 0086 copies four live serving functions. The
+// Issue #1863 step 5: migration 0089 copies four live serving functions. The
 // copies must equal their current definitions with only the reviewed edits in
 // scripts/v7-serving-migration.mjs, and keep every v6 threshold as a settings row.
 import test from 'node:test';
@@ -7,9 +7,9 @@ import fs from 'node:fs';
 import {derivedFunctions,functionText,DERIVED} from '../scripts/v7-serving-migration.mjs';
 import {servingPolicyRow,IMPLIED_SCORE_SERVING_POLICY_VERSION} from '../serving-quality.mjs';
 
-const sql=fs.readFileSync('migrations/0086_v7_findability_serving_policies.sql','utf8');
+const sql=fs.readFileSync('migrations/0089_v7_findability_serving_policies.sql','utf8');
 
-test('0086 holds exactly the derived serving functions',()=>{
+test('0089 holds exactly the derived serving functions',()=>{
   const derived=derivedFunctions();
   assert.deepEqual(derived.map(f=>f.name),['pack1_register_readiness_key','pack1_build_serving_snapshot',
     'pack1_serving_snapshot_matches_current','pack1_select_serving_run_v1']);
@@ -17,7 +17,7 @@ test('0086 holds exactly the derived serving functions',()=>{
 });
 
 test('the sources are the latest definitions of each function',()=>{
-  const files=JSON.parse(fs.readFileSync('migrations/manifest.json','utf8')).ordered.filter(n=>n<'0086');
+  const files=JSON.parse(fs.readFileSync('migrations/manifest.json','utf8')).ordered.filter(n=>n<'0089');
   for(const [name,source] of DERIVED) {
     const defining=files.filter(file=>{
       const text=fs.readFileSync('migrations/'+file,'utf8');
@@ -34,7 +34,7 @@ test('no serving literal remains outside the v6 settings row',()=>{
   assert.doesNotMatch(sql,/trophy-findability/,'the v7 row is written by the approved release stage, not the migration');
 });
 
-test('0086 is additive: no data rewrite, drop of data, or backfill',()=>{
+test('0089 is additive: no data rewrite, drop of data, or backfill',()=>{
   assert.doesNotMatch(sql,/\bDELETE FROM draft_run_(verified_puzzles|puzzle_ratings|sessions|schedules)\b/i);
   assert.doesNotMatch(sql,/\bUPDATE draft_run_(verified_puzzles|puzzle_ratings|sessions|schedules)\b/i);
   assert.doesNotMatch(sql,/\bDROP (TABLE|COLUMN)\b/i);

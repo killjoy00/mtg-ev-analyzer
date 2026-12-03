@@ -81,7 +81,7 @@ test('season leaderboard renders rating, average and one-day eligibility while r
       if(scored) {
         assert.match(rendered,/RATING/);
         assert.match(rendered,/Avg\s+40.0/);
-        assert.match(rendered,/You rank after your first Daily/);
+        assert.match(rendered,/You’re ranked after your first Daily/);
         assert.ok(root.root.findAllByType('View').some(node=>/rating 34.6, average 40.0, 1 day/.test(node.props.accessibilityLabel||'')));
       } else {
         assert.match(rendered,/SCORE/);
@@ -119,6 +119,8 @@ async function fixture(options = {}) {
     '@/src/api/client': { ApiError },
     '@/src/api/draftRun': { DAILY_ENVIRONMENT_META: Object.fromEntries(['mixed', 'powered-cube', 'latest'].map(name => [name, { title: name, eyebrow: name, description: 'Eight decisions.' }])), loadDailyStatus: () => readDaily() },
     '@/src/api/patreon': { loadNativePatreonStatus: async () => ({ ads_allowed: false }) },
+    '@/src/api/sponsorships': { loadSponsors: options.loadSponsors || (async () => ({})) },
+    '@/src/components/DirectSponsor': { DirectSponsor: host('DirectSponsor') },
     '@/src/tcgplayer': { tcgplayerMagicUrl: () => 'https://example.invalid' },
   };
   const load = compiler(mocks);
@@ -142,6 +144,21 @@ async function fixture(options = {}) {
     async close() { await act(async () => root.unmount()); },
   };
 }
+
+test('Daily progress appears while the sponsor request is pending and survives its failure', async () => {
+  const sponsors = deferred();
+  const home = await fixture({ daily: status([87]), loadSponsors: () => sponsors.promise });
+  try {
+    const completed = () => home.root.root.findAllByType('Pressable').some(
+      node => node.props.accessibilityLabel === 'View result for Daily Draft Run',
+    );
+    assert.match(home.text(), /1\s+of 3 complete/);
+    assert.ok(completed());
+    await act(async () => { sponsors.reject(new Error('Sponsor service unavailable')); await flush(); });
+    assert.ok(completed());
+    assert.doesNotMatch(home.text(), /Couldn’t load your progress/);
+  } finally { await home.close(); }
+});
 
 test('guest/member navigation changes with persisted identity and keeps public route aliases', async () => {
   const h = await fixture({ tabs: true });
@@ -266,24 +283,24 @@ test('accessibility tab bar keeps real navigation events, hidden routes and keyb
 test('Daily preserves loaded completion and zero scores through refresh failure, then retries', async () => {
   const h = await fixture({ daily: status([0, 87, 100]) });
   try {
-    assert.doesNotMatch(h.text(), /\d\/3 complete/);
-    assert.match(h.text(), /Complete · 0\/100/);
+    assert.match(h.text(), /3\s+of 3 complete/);
+    assert.match(h.text(), /Complete ·\s+0\s*\/100/);
     assert.doesNotMatch(h.text(), /0-day streak/, 'zero streak is intentionally omitted to match the website');
     assert.match(h.text(), /Create a free account/);
     const pending = deferred(); h.readDaily(() => pending.promise);
     await h.resume();
-    assert.match(h.text(), /Complete · 100\/100/);
-    assert.doesNotMatch(h.text(), /\d\/3 complete/);
+    assert.match(h.text(), /Complete ·\s+100\s*\/100/);
+    assert.doesNotMatch(h.text(), /\d\s+of 3 complete/,'unknown refresh progress is not reclassified');
     await act(async () => { pending.reject(Error('offline')); await flush(); });
-    assert.match(h.text(), /Couldn’t load your Daily progress\. Play now will still pick up where you left off\./);
-    assert.match(h.text(), /Complete · 100\/100/);
+    assert.match(h.text(), /Couldn’t load your progress\. You can still resume your Daily\./);
+    assert.match(h.text(), /Complete ·\s+100\s*\/100/);
     h.readDaily(async () => status([87]));
     await h.press('Retry');
-    assert.match(h.text(), /Complete · 87\/100/);
-    assert.doesNotMatch(h.text(), /\d\/3 complete/);
+    assert.match(h.text(), /Complete ·\s+87\s*\/100/);
+    assert.match(h.text(), /1\s+of 3 complete/);
     assert.doesNotMatch(h.text(), /temporarily unavailable/);
     const dailyCards = h.root.root.findAllByType('Pressable').filter(node => /^(?:Play Daily |View result for Daily )/.test(node.props.accessibilityLabel || ''));
-    assert.deepEqual(dailyCards.map(node => node.props.accessibilityLabel), ['View result for Daily Draft Run', 'Play Daily Powered Cube', 'Play Daily Latest Set']);
+    assert.deepEqual(dailyCards.map(node => node.props.accessibilityLabel), ['View result for Daily Draft Run', 'Play Daily Latest Set', 'Play Daily Powered Cube']);
   } finally { await h.close(); }
 });
 
@@ -292,11 +309,11 @@ test('unknown progress is never zero and account B cannot retain A completion on
   try {
     const pending = deferred(); h.readDaily(() => pending.promise);
     await h.write(session('B'));
-    assert.doesNotMatch(h.text(), /87\/100|0\/3 complete|0-day streak|Start here/);
+    assert.doesNotMatch(h.text(), /87\s*\/100|0\s+of 3 complete|0-day streak|Start here/);
     assert.doesNotMatch(h.text(), /Checking streak|day streak|New Dailies/i, 'unknown progress must not leak streak or reset info');
     await act(async () => { pending.reject(Error('offline')); await flush(); });
-    assert.match(h.text(), /Couldn’t load your Daily progress\. Play now will still pick up where you left off\./);
-    assert.doesNotMatch(h.text(), /87\/100|0\/3 complete/);
+    assert.match(h.text(), /Couldn’t load your progress\. You can still resume your Daily\./);
+    assert.doesNotMatch(h.text(), /87\s*\/100|0\s+of 3 complete/);
   } finally { await h.close(); }
 });
 
@@ -306,7 +323,7 @@ test('an old account response cannot overwrite new identity progress', async () 
     const old = deferred(); h.readDaily(() => old.promise); await h.resume();
     h.readDaily(async () => status([42], true)); await h.write(session('B'));
     await act(async () => { old.resolve(status([99, 99, 99], true)); await flush(); });
-    assert.match(h.text(), /Complete · 42\/100/); assert.doesNotMatch(h.text(), /99\/100/);
+    assert.match(h.text(), /Complete ·\s+42\s*\/100/); assert.doesNotMatch(h.text(), /99\s*\/100/);
   } finally { await h.close(); }
 });
 
@@ -435,6 +452,17 @@ for (const fails of [false, true]) test(`deletion ${fails ? 'failure retains the
   } finally { await act(async () => root.unmount()); }
 });
 
+test('native Latest Set name uses current-day verified metadata and falls back to the title only', async () => {
+  const h=await fixture({daily:{...status(),latest_daily_set_name:'Fixture Current Set'}});
+  try {
+    assert.match(h.text(), /Fixture Current Set/);
+    h.readDaily(async()=>status());
+    await h.resume();
+    assert.doesNotMatch(h.text(), /Fixture Current Set/);
+    assert.match(h.text(), /Latest Set/);
+  } finally { await h.close(); }
+});
+
 test('native Daily countdown and streak require signed-in completion of all three runs', async () => {
   const cases = [
     ['signed account 0/3', session('A'), [], true, false],
@@ -446,7 +474,8 @@ test('native Daily countdown and streak require signed-in completion of all thre
     const today = { ...status(scores, claimed), daily_streak: 9 };
     const h = await fixture({ session: user, daily: today });
     try {
-      assert.match(h.text(), /Daily Runs/, description);
+      assert.match(h.text(), /Dailies/, description);
+      assert.match(h.text(), new RegExp(scores.length+'\\s+of 3 complete'), description+': verified completion count');
       assert.equal(/New Dailies/.test(h.text()), shouldShow, description + ': reset cue');
       assert.equal(/9\s*-day streak/.test(h.text()), shouldShow, description + ': streak cue');
     } finally { await h.close(); }
@@ -462,6 +491,7 @@ test('native draft navigation titles identify every Daily and practice mode', ()
     'expo-application': {},
     'react-native': { Platform: { OS: 'ios' } },
     '@/src/components/AppleSubscriptionSync': { AppleSubscriptionSync: () => null },
+    '@/src/components/GooglePlayBilling': { GooglePlayBillingRoot: ({children}) => children, GooglePlayElitePanel: () => null },
     '@/src/components/ReminderPushBridge': { ReminderPushBridge: () => null },
     '@/src/components/ScreenErrorBoundary': { ScreenErrorBoundary: () => null },
     '@/src/components/VersionGate': { VersionGate: host('VersionGate') },

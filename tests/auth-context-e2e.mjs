@@ -349,8 +349,8 @@ try {
   assert.deepEqual(savedFlow,{intent:'elite',source:'practice_gate',validateDailyRunId:null});
   nextLinkNewlyClaimed=false;
   await resumeVerificationAfterReload({navigate:true});
-  await page.waitForURL(url=>new URL(url).pathname==='/patreon/');
-  assert.equal(new URL(page.url()).pathname,'/patreon/');
+  await page.waitForURL(url=>new URL(url).pathname==='/elite/');
+  assert.equal(new URL(page.url()).pathname,'/elite/');
 
   // Patreon activation intent also survives the reload and resumes the provider handoff screen.
   savedFlow=await startVerificationSignup({source:'welcome_note',intent:'patreon-activate',email:'patreon-verify@example.invalid'});

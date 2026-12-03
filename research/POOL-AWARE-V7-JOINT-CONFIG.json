@@ -164,7 +164,21 @@
       "scope": "only formats whose read job stopped on the linear award parity check in the retrofit measurement, before any acceptance upload; each at most once",
       "sets": [
         "ktk"
-      ]
+      ],
+      "second_attempt": {
+        "sets": [
+          "ktk"
+        ],
+        "owner_approved": "2026-12-02: \"Approved: run steps 1 to 3, drop step 4, and let KTK use the rerun's own J outputs.\" (second KTK rerun with the corrected match check)",
+        "reason": "first rerun 47008607941 stopped at the over-strict parameter comparison before measuring"
+      },
+      "third_attempt": {
+        "sets": [
+          "ktk"
+        ],
+        "owner_approved": "2026-12-02: \"Yes, fix and launch\" (fix the read-run downloads to list with pagination, check exact counts and download by name; one more KTK attempt)",
+        "reason": "second rerun 47012818307 passed every match check, then stopped because the download listed only 200 of the read run's 210 artifacts and dropped the dsk, fdn, lci and sos combined fits"
+      }
     }
   },
   "constraints": {
@@ -331,5 +345,9 @@
       3
     ],
     "condition_4": "unchanged (lower bound >= -0.001 per scope)"
+  },
+  "shipped_refit": {
+    "owner_approved": "2026-12-02 22:57 CST: \"Stop. Record my decision. The model passes. Let's do it!!\" Asked whether the agent should set this field, the owner answered \"Yes, set it for me\" (2026-12-02, in chat).",
+    "recorded_by": "agent, on the owner's explicit instruction in chat"
   }
 }

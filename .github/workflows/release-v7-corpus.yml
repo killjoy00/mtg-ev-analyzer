@@ -8,7 +8,7 @@ run-name: v7 corpus ${{ inputs.action }} ${{ inputs.target }}
 # .github/v7-corpus-release-request.json whose every field equals the
 # dispatched inputs and which records the owner's approval
 # (scripts/v7-release-request.mjs). Agents never write that file. Never
-# triggered by a push. Migration 0086 is applied only here (owner-gated in
+# triggered by a push. Migration 0089 is applied only here (owner-gated in
 # migrations/manifest.json).
 
 on:
@@ -170,7 +170,7 @@ jobs:
         run: |
           set -euo pipefail
           connection=$(cat "$RUNNER_TEMP/target.connection")
-          psql "$connection" -v ON_ERROR_STOP=1 --single-transaction -f migrations/0086_v7_findability_serving_policies.sql
+          psql "$connection" -v ON_ERROR_STOP=1 --single-transaction -f migrations/0089_v7_findability_serving_policies.sql
           DATABASE_URL="$connection" node scripts/verify-neon-schema.mjs
           state="$RUNNER_TEMP/v7-private/v7-release-state.json"
           node scripts/v7-corpus-release.mjs "$RUNNER_TEMP/target.connection" capture "$CANDIDATE_DIR" "$state"

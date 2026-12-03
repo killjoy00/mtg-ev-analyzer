@@ -1,9 +1,9 @@
-// Issue #1863, v7 serving (step 5). Derives migration 0086's function bodies
+// Issue #1863, v7 serving (step 5). Derives migration 0089's function bodies
 // from their current definitions with an explicit, reviewable list of edits:
 // every serving-quality literal becomes a lookup of draft_run_serving_policies,
 // so thresholds are settings rows and the current v6 policy keeps exactly its
 // literal (0.20526315789473684). tests/v7-serving-migration.test.mjs regenerates
-// the functions and requires 0086 to equal them, so the copies cannot drift.
+// the functions and requires 0089 to equal them, so the copies cannot drift.
 //   node scripts/v7-serving-migration.mjs           print the derived functions
 import fs from 'node:fs';
 import path from 'node:path';

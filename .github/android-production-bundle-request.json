@@ -1,5 +1,6 @@
 {
   "operation": "build-play-signed-aab",
   "android_admob": "enabled",
-  "reason": "Owner approved one combined Android Production update for the existing short Daily App Links (#1822) and copy updates (#1833). Build only from approved current main, preserving live Android AdMob and all signing, runtime, R8 and privacy checks. If subsequent native changes require a backend release, verify it first. Retain the exact signed artifact for the separate reviewed Google Play Production request. No upload or promotion from this build step."
+  "google_play_billing": "enabled",
+  "reason": "Owner authorized Android Internal Testing for model-neutral scoring copy (#1947). Build and sign only the reviewed Pack One 1.0 AAB; exact-main RC smoke 46967753054 passed at 892a4aafc28eb37ab5c78ba2390fde88cb7b0dc9 and release-request-only merge ec89b47d8a6c74e965c558b83076a1b8ce32f5d0 preserves the shipped inputs. Keep the existing production API, approved Android AdMob and Play Billing native build configuration, protected signing and monotonic Play version allocation. Retain the exact signed artifact for a separate verified Internal Testing activation; this request is signing only. Do not promote to Closed Testing or public Production."
 }

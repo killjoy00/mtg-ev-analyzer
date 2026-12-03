@@ -5,18 +5,19 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#f7f7f5" />
-  <meta name="description" content="Look at how close the model thinks the top cards are, not just which one it likes best." />
+  <meta name="description" content="See how far apart the top two picks are and how each pick scores on the reveal." />
   <meta property="og:type" content="article" />
-  <meta property="og:title" content="What the model&rsquo;s numbers actually tell you" />
-  <meta property="og:description" content="Look at how close the model thinks the top cards are, not just which one it likes best." />
+  <meta property="og:title" content="How to read estimated pick rates" />
+  <meta property="og:description" content="See how far apart the top two picks are and how each pick scores on the reveal." />
   <meta property="og:url" content="https://packone.pro/learn/reading-consensus/" />
   <meta property="og:image" content="https://packone.pro/mobile/assets/images/icon.png" />
   <meta property="og:image:alt" content="Pack One" />
   <link rel="canonical" href="https://packone.pro/learn/reading-consensus/" />
   <script src="/appearance.js?v=2"></script>
-  <link rel="stylesheet" href="/visual-c.css?v=17" />
+  <link rel="stylesheet" href="/visual-c.css?v=19" />
   <link rel="stylesheet" href="/editorial.css?v=11" />
-  <title>What the model&rsquo;s numbers actually tell you</title>
+  <title>How to read estimated pick rates</title>
+  <link rel="stylesheet" href="/learn/guide-examples.css?v=1" />
 </head>
 <body data-page="editorial">
 <header class="topbar">
@@ -28,26 +29,48 @@
     <a class="top-nav-button" href="/?game=draft-run&daily=1">Daily Run</a>
     <a class="top-nav-button" href="/practice/">Practice</a>
     <a class="top-nav-button" href="/how-it-works/">How To Play</a>
+    <a class="top-nav-button" href="/elite/?from=nav">Elite</a>
     <a class="top-nav-button" id="account-nav" href="/?account=1">Sign in</a>
   </div>
 </header>
 <main class="editorial-main">
   <article class="article-shell">
-    <header class="article-header"><p class="kicker">Limited study</p><h1>What the model&rsquo;s numbers actually tell you</h1><p class="article-deck">Look at how close the model thinks the top cards are, not just which one it likes best.</p></header>
+    <header class="article-header"><p class="kicker">Limited study</p><h1>How to read estimated pick rates</h1><p class="article-deck">See how far apart the top two picks are and how each pick scores on the reveal.</p></header>
     <aside hidden class="ad-slot ad-slot-wide" data-ad-slot="article-top" aria-label="Advertisement"><span>Advertisement</span></aside>
-    <div class="prose"><h2>The gap matters as much as the winner.</h2><p>Don't just look at which card the model ranks first. Look at how close the next card is. A near tie means there may be more than one good pick. A big gap tells you the model has a clear favorite.</p><h2>Three kinds of disagreement</h2><p>Sometimes you and the model disagree about which cards are even worth considering. Sometimes you agree on the good cards but rank them differently. And sometimes you just disagree about how close the pick is.</p><p>Those disagreements tell you different things. If you overlooked a strong card, that’s worth reviewing. If you and the model prefer different cards among the same top options, it may have been a close call. And if you thought a pick was obvious but the model was split, look at what made it close.</p><h2>Model support isn't win rate.</h2><p>A card with 55% support doesn't mean it wins 55% of games. It just tells you how the model rates that card compared with the other choices in the pack.</p><div class="callout">Think of the model as another opinion, not the final answer. Sometimes the most useful picks are the ones where you disagree with it.</div><h2>Look for patterns across runs.</h2><p>One disagreement can be noise. Ten similar disagreements can be a tendency. If your misses repeatedly involve multicolor cards, expensive interaction, narrow synergy pieces, or flexible lands, that pattern is more useful than any single score.</p></div>
+    <div class="prose">
+      <p>In a sample of 300 Lorwyn Eclipsed opening packs, the two leading cards were within 10 percentage points of each other 42% of the time. The same was true of just 24% of a Marvel Super Heroes sample.</p>
+      <p>Each row below covers 300 opening packs. The last column counts how often the drafter actually took the card with the highest estimated pick rate.</p>
+      <div class="table-wrap"><table class="data-table"><thead><tr><th scope="col">Set</th><th scope="col">Top two within 10 points</th><th scope="col">Drafter took the model's top card</th></tr></thead><tbody><tr><th scope="row"><a href="/sets/ecl/">Lorwyn Eclipsed</a></th><td>42%</td><td>53%</td></tr><tr><th scope="row"><a href="/sets/tmt/">Teenage Mutant Ninja Turtles</a></th><td>42%</td><td>55%</td></tr><tr><th scope="row"><a href="/sets/sos/">Secrets of Strixhaven</a></th><td>26%</td><td>70%</td></tr><tr><th scope="row"><a href="/sets/msh/">Marvel Super Heroes</a></th><td>24%</td><td>68%</td></tr></tbody></table></div>
+      <p>In the Lorwyn Eclipsed sample, drafters took the top card just over half the time. In the Marvel sample, they took it about two-thirds of the time. Those figures describe these drafts and the model versions used for them.</p>
+      <h2>Two opening packs</h2>
+      <p>Take this opening pack from the November 10 Reality Fracture Latest Set Daily.</p>
+      <figure class="guide-example"><figcaption>Reality Fracture · 2026-11-10 · Latest Set · P1P1 · selected cards</figcaption><div class="guide-example-cards"><div><a href="https://cards.scryfall.io/normal/front/c/4/c4554f5b-791b-48f6-bf54-ad28699e1beb.jpg?1788952080"><img src="https://cards.scryfall.io/normal/front/c/4/c4554f5b-791b-48f6-bf54-ad28699e1beb.jpg?1788952080" alt="Overwrite the Multiverse" width="488" height="680" loading="lazy" decoding="async"></a><span>Overwrite the Multiverse</span></div><div><a href="https://cards.scryfall.io/normal/front/0/8/08657053-86f9-4c52-abf0-d9cdd443ae3b.jpg?1789127995"><img src="https://cards.scryfall.io/normal/front/0/8/08657053-86f9-4c52-abf0-d9cdd443ae3b.jpg?1789127995" alt="Kiora of Fire and Ashes" width="488" height="680" loading="lazy" decoding="async"></a><span>Kiora of Fire and Ashes</span></div><div><a href="https://cards.scryfall.io/normal/front/1/1/11ba4fdd-cc03-4bb6-a493-91a9785771d0.jpg?1788878170"><img src="https://cards.scryfall.io/normal/front/1/1/11ba4fdd-cc03-4bb6-a493-91a9785771d0.jpg?1788878170" alt="No Admittance" width="488" height="680" loading="lazy" decoding="async"></a><span>No Admittance</span></div></div></figure><div class="table-wrap"><table class="data-table"><thead><tr><th scope="col">Card</th><th scope="col">Estimated pick rate</th></tr></thead><tbody><tr><th scope="row">Overwrite the Multiverse</th><td>42.4%</td></tr><tr><th scope="row">Kiora of Fire and Ashes</th><td>36.5%</td></tr><tr><th scope="row">No Admittance</th><td>7.1%</td></tr></tbody></table></div>
+      <p>The trophy drafter took Overwrite the Multiverse.</p>
+      <p>Only 5.9 percentage points separate Overwrite and Kiora. Both cost six. You could start in black with a spell that exiles every creature, or in red with Kiora and the 5/5 flying Dragon it brings along.</p>
+      <p>The next day’s opening pack had a much wider gap.</p>
+      <figure class="guide-example"><figcaption>Reality Fracture · 2026-11-11 · Latest Set · P1P1 · selected cards</figcaption><div class="guide-example-cards"><div><a href="https://cards.scryfall.io/normal/front/f/5/f5324741-353a-4a70-adb2-b631b00806dd.jpg?1789556707"><img src="https://cards.scryfall.io/normal/front/f/5/f5324741-353a-4a70-adb2-b631b00806dd.jpg?1789556707" alt="Mindseeker Oculus" width="488" height="680" loading="lazy" decoding="async"></a><span>Mindseeker Oculus</span></div><div><a href="https://cards.scryfall.io/normal/front/2/f/2f5345ae-4489-4d05-b2d5-c71285254f05.jpg?1788866058"><img src="https://cards.scryfall.io/normal/front/2/f/2f5345ae-4489-4d05-b2d5-c71285254f05.jpg?1788866058" alt="Memory Trap" width="488" height="680" loading="lazy" decoding="async"></a><span>Memory Trap</span></div><div><a href="https://cards.scryfall.io/normal/front/a/c/acefc515-bf97-4dc0-b0f7-ae8ae5a61671.jpg?1788329423"><img src="https://cards.scryfall.io/normal/front/a/c/acefc515-bf97-4dc0-b0f7-ae8ae5a61671.jpg?1788329423" alt="Vigorbloom Vanguard" width="488" height="680" loading="lazy" decoding="async"></a><span>Vigorbloom Vanguard</span></div></div></figure><div class="table-wrap"><table class="data-table"><thead><tr><th scope="col">Card</th><th scope="col">Estimated pick rate</th></tr></thead><tbody><tr><th scope="row">Mindseeker Oculus</th><td>48.1%</td></tr><tr><th scope="row">Memory Trap</th><td>14.9%</td></tr><tr><th scope="row">Vigorbloom Vanguard</th><td>8.3%</td></tr></tbody></table></div>
+      <p>The trophy drafter took Mindseeker Oculus.</p>
+      <p>Here the gap between Oculus and Memory Trap is 33.2 percentage points. If you had Trap first, look again at what Oculus does for three mana. It gives you a creature and four loyalty on a Jace token, enough to use Jace’s draw ability right away.</p>
+      <h2>Pick rates, ratings and scores</h2>
+      <p>Pack One learns from real drafts. Its estimated pick rate tells you how likely an experienced drafter is to take a card given this pack and their earlier picks. The 48.1% next to Oculus is one of those estimates.</p>
+      <p>On the reveal, Model rating compares each card with the top pick. Oculus gets 100% there because it has the highest estimate in its pack.</p>
+      <p>For your <a href="/scoring/">score</a>, matching the trophy drafter earns 100 points. Other picks earn up to 95 according to their relative model estimate. Your final score is the average of your picks.</p>
+      <p>To see how often decks win with a card, you need game results. These examples show what drafters picked and what alternatives the model rated highly.</p>
+      <p class="guide-source" data-model="strong-player-colour-stage-v6">For these November 2026 Daily picks, Pack One estimated how likely experienced drafters were to take each card given the pack and earlier picks. Observed picks count actual choices. Model ratings compare cards with the top pick. Win rates come from game results. Draft data from <a href="https://www.17lands.com/public_datasets">17Lands</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Card images from <a href="https://scryfall.com/">Scryfall</a>. See <a href="/terms/">Terms</a> for attribution.</p>
+    </div>
+    <nav class="guide-return" aria-label="Drafting guides"><a href="/learn/">All drafting guides</a></nav>
     <aside class="article-cta is-plain"><a class="button-link" href="/">Play today&rsquo;s Daily</a></aside>
   </article>
 </main>
 <footer class="site-footer">
   <div><strong>Pack One</strong></div>
-  <nav aria-label="Footer"><a href="/about/">About</a><a href="/contact/">Contact</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a></nav>
+  <nav aria-label="Footer"><a href="/learn/">Learn</a><a href="/about/">About</a><a href="/contact/">Contact</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a></nav>
 </footer>
 <script src="/ad-config.js"></script>
 <script src="/tcgplayer-config.js"></script>
 <script type="module" src="/ads.mjs"></script>
 <script type="module" src="/tcgplayer.mjs"></script>
-<script type="module" src="/site-nav.mjs?v=3"></script>
+<script type="module" src="/site-nav.mjs?v=4"></script>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "1e5f4bc7354743d6be1c6382ad704dd2"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
 </html>

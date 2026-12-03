@@ -133,7 +133,7 @@ test('a Daily result shares a dated message and the short Daily link, never a "b
     assert.match(screen.text(), /New Dailies in .* · 3-day streak/);
     assert.match(screen.text(), /You matched 2 of 8 trophy picks/);
     assert.match(screen.text(), /Your final score is the average of your\s+8\s+picks/);
-    assert.match(screen.text(), /Other picks earn up to 95 points, depending on how likely drafters are to take that card/);
+    assert.match(screen.text(), /Other picks earn up to 95 points, depending on how strongly the model supports them relative to its top pick/);
   } finally { await screen.close(); }
 });
 
@@ -155,7 +155,7 @@ test('after the third Daily the share covers all three, and can switch back to j
     await screen.press('Share Pack One result');
     const lines = screen.calls.share[0].split('\n');
     assert.match(lines[0], /^Pack One · [A-Z][a-z]{2} \d{1,2}$/);
-    assert.deepEqual(lines.slice(1, 4).map((line) => line.split(' ').slice(0, -1).join(' ')), ['Draft Run 70', 'Powered Cube 70', 'Latest Set 70']);
+    assert.deepEqual(lines.slice(1, 4).map((line) => line.split(' ').slice(0, -1).join(' ')), ['Draft Run 70', 'Latest Set 70', 'Powered Cube 70']);
     assert.equal(lines[4], `https://packone.pro/d/?d=${TODAY}`, 'the day shares the regular Daily link');
     await screen.press('Share just this Daily');
     assert.match(screen.text(), /Share your result/);
@@ -168,13 +168,19 @@ test('after the third Daily the share covers all three, and can switch back to j
 test('the primary action offers the next unfinished Daily only from today’s authoritative status', async () => {
   const screen = await fixture({ dailyStatus: status(['mixed']) });
   try {
-    await screen.press('Play Daily Powered Cube');
-    assert.deepEqual(screen.calls.replace, [{ pathname: '/draft-run', params: { environment: 'powered-cube' } }]);
+    await screen.press('Play Daily Latest Set');
+    assert.deepEqual(screen.calls.replace, [{ pathname: '/draft-run', params: { environment: 'latest' } }]);
     assert.ok(screen.find('All Dailies'));
   } finally { await screen.close(); }
+  const second = await fixture({ environment: 'latest', dailyStatus: status(['mixed', 'latest']) });
+  try {
+    await second.press('Play Daily Powered Cube');
+    assert.deepEqual(second.calls.replace, [{ pathname: '/draft-run', params: { environment: 'powered-cube' } }]);
+  } finally { await second.close(); }
   const stale = await fixture({ day: '2000-01-01', dailyStatus: status(['mixed']) });
   try {
     assert.ok(stale.find('Back to Dailies'), 'a previous day keeps the safe fallback');
+    assert.equal(stale.find('Play Daily Latest Set'), undefined);
     assert.equal(stale.find('Play Daily Powered Cube'), undefined);
   } finally { await stale.close(); }
 });

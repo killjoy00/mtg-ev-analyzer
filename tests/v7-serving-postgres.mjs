@@ -1,7 +1,7 @@
 // Runs ONLY after the disposable local PostgreSQL fixture was created
-// (scripts/prepare-test-database.mjs). Migration 0086 is owner-gated, so the
+// (scripts/prepare-test-database.mjs). Migration 0089 is owner-gated, so the
 // fixture does not hold it: this test applies it inside its own transaction.
-// Issue #1863 step 5: migration 0086 keeps v6 serving exactly as it was, stores
+// Issue #1863 step 5: migration 0089 keeps v6 serving exactly as it was, stores
 // findability, and the findability policy builds the inventory the JavaScript
 // rule and readiness SQL expect. Everything runs inside one rolled-back
 // transaction; the fixture is unchanged afterwards. Synthetic fixture data only.
@@ -32,13 +32,13 @@ try {
   await query('BEGIN');
   check(!(await query("SELECT to_regclass('draft_run_serving_policies') t")).rows[0].t,'The fresh fixture does not hold the owner-gated migration');
   const existing=(await query('SELECT id FROM draft_run_serving_snapshots WHERE serving_policy_version=$1 ORDER BY id DESC LIMIT 1',[SERVING_POLICY_VERSION])).rows[0]?.id;
-  await query(fs.readFileSync('migrations/0086_v7_findability_serving_policies.sql','utf8'));
-  // v6: the recorded row is the old literal, and the cache built before 0086
+  await query(fs.readFileSync('migrations/0089_v7_findability_serving_policies.sql','utf8'));
+  // v6: the recorded row is the old literal, and the cache built before 0089
   // still equals what the derived functions expect.
   const v6Row=(await query('SELECT * FROM draft_run_serving_policies WHERE policy_version=$1',[SERVING_POLICY_VERSION])).rows[0];
   check(v6Row&&v6Row.minimum_target_support_ratio===servingPolicyRow(SERVING_POLICY_VERSION).minimum_target_support_ratio
     &&v6Row.minimum_findability===null&&v6Row.minimum_candidates===null,'v6 settings row equals serving-quality.mjs');
-  check(existing&&await matches(SERVING_POLICY_VERSION,existing),'Cache built by the pre-0086 function matches the derived function');
+  check(existing&&await matches(SERVING_POLICY_VERSION,existing),'Cache built by the pre-0089 function matches the derived function');
   await query('UPDATE draft_run_serving_revision SET revision=revision+1 WHERE singleton');
   const rebuilt=await build(SERVING_POLICY_VERSION);
   const v6Inventory=await inventory(rebuilt);

@@ -1,6 +1,101 @@
 # Current state
 
-Updated November 7, 2026 for the Android web-parity candidate 1.0/100963 on production-access Closed Testing (first section below). The November 3 update covered the v6 model on corpus v10, its Traditional components, the Full Pack and Top 3 retirement deployment the Traditional card-art repair and the November 3 card-art policy release (first section below). The October 23 update covered the Reality Fracture Traditional supplement, the trophy decklist import check and the serving-cache carry-forward fix. The October 12 update covered the exact trophy-record release and the iOS 1.1/100765 and Android 100772 candidates, after the My Pack One Insights release and the Daily peer-stats, trophy-evidence and account-recovery releases; the October 10 mobile and October 8 Admin/Owner sections below are historical snapshots. Implementation, backend deployment, gateway deployment, Pages deployment, database publication and provider activation remain separate. Older reviews are historical evidence.
+Updated December 1, 2026 for the Daily homepage polish and protected backend promotion, the My Pack One Settings and Stats TestFlight release, the Elite website discoverability release, and the November 30 dormant sponsorship infrastructure and Admin formatting releases (dated sections below). The November 7 update covered the Android web-parity candidate 1.0/100963 on production-access Closed Testing. The November 3 update covered the v6 model on corpus v10, its Traditional components, the Full Pack and Top 3 retirement deployment the Traditional card-art repair and the November 3 card-art policy release (first section below). The October 23 update covered the Reality Fracture Traditional supplement, the trophy decklist import check and the serving-cache carry-forward fix. The October 12 update covered the exact trophy-record release and the iOS 1.1/100765 and Android 100772 candidates, after the My Pack One Insights release and the Daily peer-stats, trophy-evidence and account-recovery releases; the October 10 mobile and October 8 Admin/Owner sections below are historical snapshots. Implementation, backend deployment, gateway deployment, Pages deployment, database publication and provider activation remain separate. Older reviews are historical evidence.
+
+## December 1, 2026: Daily homepage polish
+
+| Change | Verified release state | Evidence |
+| --- | --- | --- |
+| Homepage scorecard and native source | Merged; 14 applicable PR workflows passed, including full backend schema and web/native validation. Browser screenshots inspected at 320/390/768/1440px with fictional sponsor combinations and completion states. | [#1922](https://github.com/killjoy00/mtg-ev-analyzer/pull/1922), merge `b5b5b98`, [visual review](https://github.com/killjoy00/mtg-ev-analyzer/pull/1922#issuecomment-7300706229) |
+| Web publication | Pages build/deploy, parity and live public-route allowlist verification succeeded. | [Pages 46670590286](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46670590286), [parity 46670593381](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46670593381), [verifier 46671829578](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46671829578) |
+| Scheduled set-name backend | Reviewed release request passed CI and merged; protected development-first production promotion, live gateway, schema, retained timing and results controls passed. | [#1928](https://github.com/killjoy00/mtg-ev-analyzer/pull/1928), merge `cac3758`, [release 46678429811](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46678429811), [smoke 46678429540](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46678429540) |
+
+The shipped web contract retains the original guest cue, concise Play/View
+result actions, verified current-day progress, compact completion scores and
+Practice handoff after all three Dailies. Latest Set uses the optional display
+name of its actual pinned Pacific-day schedule, otherwise only the neutral
+heading. The read-only field does not generate or activate schedules. See
+[scorecard design](DESIGN-SYSTEM.md#daily-homepage-scorecard) and
+[writing reference](PACK-ONE-WRITING-GUIDELINES.md#daily-homepage-copy).
+
+Sponsorship layouts are ready for independently gated future delivery; the
+protected release retained management enabled, public delivery disabled and
+Google Play checkout mode. No actual advertiser activation, policy publication,
+set activation or mobile distribution was initiated. The native source is merged
+but this record does not establish an exact distributed mobile build or
+native sponsor-state screenshot/physical-device acceptance. The published
+site passed automated verification; there was no independent fresh interactive
+production homepage capture or live set-name readback in this review.
+
+At the time of #1922, web order remained Draft Run / Powered Cube / Latest
+Set, while native source had prepared Draft Run / Latest Set / Powered Cube.
+The coordinated web change and actual set launch remain governed by
+[#1728](https://github.com/killjoy00/mtg-ev-analyzer/issues/1728), not by this
+release. See [mobile parity](mobile-parity-inventory.md) and
+[sponsorship acceptance](SPONSORSHIP-DEVELOPMENT-ACCEPTANCE.md#december-1-homepage-layout-follow-up).
+
+## December 1, 2026: My Pack One mobile Settings and Stats TestFlight
+
+| Change | Verified or reported state | Evidence |
+| --- | --- | --- |
+| Website-aligned native Settings and private Stats | Merged for iOS and Android. All eight applicable PR CI workflows passed, including unsigned iOS archive and privacy audit, Android validation, lint/typecheck, core, e2e and reminder contracts. | [PR #1921](https://github.com/killjoy00/mtg-ev-analyzer/pull/1921), merge `f111093f`, [mobile PR validation](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46559442421), [iOS PR validation](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46559442430) |
+| Signed iOS 1.7 / 101422 | Owner-authorized TestFlight only. Signing, runtime/privacy audit and upload succeeded; Apple processing reached `VALID` / `APP_STORE_ELIGIBLE`. Final internal-group verification failed immediately after processing; do not describe the overall workflow as green. | [PR #1925](https://github.com/killjoy00/mtg-ev-analyzer/pull/1925), source `42c2d8005c1d9ade57e7516d76cf966493df3d7e`, [signed iOS run 46670212008](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46670212008) |
+| TestFlight availability | Owner confirmed build 101422 live in TestFlight on December 1, 2026; independent beta-group recheck remains unconfirmed. | Owner observation; [release tracker #575](https://github.com/killjoy00/mtg-ev-analyzer/issues/575) |
+| Android distribution / public App Store release | No new Android release or public App Store submission/publication performed by this work. | Separate guarded release decisions |
+
+Settings: Profile, Membership, Email & privacy preferences, Account & security,
+and native About Pack One; card size inside Profile with guest access;
+independent privacy/consent and nested deletion; current-platform billing
+messaging only, without changing account entitlement authority. Stats:
+compact ten-score chart, five-game preview with explicit history expansion,
+best sets, rankings, compact achievements and Daily finishes, collapsed
+secondary details. Public profile and full-detail routes retained.
+
+The [exact-main RC attempt](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46570741112)
+failed the freshness guard after an unrelated web-only main advance; it did
+not produce a successful RC manifest. [Post-merge mobile validation](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46570741063)
+and the protected signed job's full mobile validation passed. The release
+remains distinct from physical-device visual/accessibility acceptance;
+owner confirmation of visibility does not establish the entire acceptance
+checklist. See the [design follow-up](design-proposals/MY-PACK-ONE-ACCOUNT-REDESIGN-2026-11-23.md#december-1-2026-implementation-and-testflight-closeout)
+and [release runbook](mobile-release-runbook.md#testflight-upload-succeeded-but-distribution-verification-failed).
+
+## November 30, 2026 (Central): Elite website discoverability
+
+| Change | Verified release state | Evidence |
+| --- | --- | --- |
+| Organic Elite discovery | Merged. Plain Elite header link for guests and members; Learn in the footer, no Elite footer link; contextual Practice and completed-Dailies links; secondary non-Elite My Pack One upgrade actions. Native navigation, access and prices unchanged. | [#1923](https://github.com/killjoy00/mtg-ev-analyzer/pull/1923), merge `a572f5a` |
+| Canonical membership route | Merged. `/elite/` serves the existing membership page; permanent `/patreon/` redirect preserves query and fragment with JavaScript and falls back to the landing page without it. Existing activation and provider flows retained. | Same PR |
+| Responsive layout and analytics | Required unit and browser checks passed on final PR head `94e7e4b`. Pages parity, CSP isolated preview and results policy checks passed on the preceding website-identical head; the final change only updated an appearance test assertion. | [test 46566276261](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46566276261), [browser 46566276143](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46566276143) |
+| Website release | GitHub Pages build and deploy completed successfully on the merge revision. Independent live-browser inspection was unavailable during closeout. | [Pages 46570866661](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46570866661) |
+
+No proactive membership promotion, new paid-status badge, change to free
+functionality, or native release was part of this work. See
+[Design system](DESIGN-SYSTEM.md) and [Membership](../MONETIZATION.md).
+
+## November 30, 2026: dormant sponsorship infrastructure and Admin formatting
+
+| Change | Verified release state | Evidence |
+| --- | --- | --- |
+| Standalone sponsorship implementation | Merged after all 16 applicable CI workflows passed. Seven exclusive slots, lifecycle and measurement contracts; native code feature-gated. | [#1900](https://github.com/killjoy00/mtg-ev-analyzer/pull/1900), merge `ba141c4` |
+| Production migration and Owner management | Deployed. Additive migration 0088 executed; reservation constraints, serialization trigger and reporting indexes verified. Initial inventory empty, Owner-only management enabled, public issuance disabled; protected routes and published Admin assets verified. | [#1911](https://github.com/killjoy00/mtg-ev-analyzer/pull/1911), merge `154a91a`, [release 46521615010](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46521615010), [Pages 46521613482](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46521613482), [smoke 46521615092](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46521615092) |
+| Admin formatting | Deployed via Pages containing the merged fix. Local date/time pickers, explicit time zone and USD dollar entry; storage/API values unchanged. Five PR checks, subsequent Pages and production smoke passed. | [#1917](https://github.com/killjoy00/mtg-ev-analyzer/pull/1917), merge `db03fc4`, [Pages 46570866661](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46570866661), [smoke 46570868207](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46570868207) |
+
+The [Owner sponsorship workspace](https://packone.pro/admin/?area=sponsorships)
+is installed. Management edit/save and eligibility/lifecycle were tested in
+isolated fixtures; no real campaign or signed-in Owner mutation was used in
+production verification. Direct independent inspection of the later published
+signed-in editor was unavailable. This is a dated release record, not a claim
+about inventory or flags after every subsequent release. Preserve dormant
+configuration unless separately authorized otherwise.
+
+Infrastructure is complete; actual commercial bookings, rights/privacy/store
+review, physical-device acceptance and public activation remain separate.
+No new sponsor-enabled store rollout, policy publication, outreach or payment
+was performed. Android IAP and platform attribution were independent.
+See [acceptance](SPONSORSHIP-DEVELOPMENT-ACCEPTANCE.md),
+[Owner operations](ADMIN-OWNER-OPERATIONS.md#sponsorship-management-owner-only)
+and [release controls](RELEASE-MIGRATIONS-AND-DIAGNOSTICS.md#sponsorship-release-and-emergency-stop).
 
 ## November 7, 2026: Android web-parity candidate 100963 on Closed Testing
 

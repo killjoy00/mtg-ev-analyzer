@@ -1,4 +1,5 @@
 {
   "operation": "deploy-secure-auth",
-  "reason": "Deploy the reviewed database binding repair from #1846 and private Pack One Lab schema from #1792. The prior #1844 release stopped at development acceptance. Require exact branch-local database identity and seeded mobile policy checks, then all existing development and production smoke checks and release protections. Keep both Lab activation switches off, preserve existing account, game, email, Patreon and publishing safeguards, and do not proceed to production on any development failure. No public posting, paid inference, app builds or store submissions."
+  "reason": "Owner authorized completion of the staged attribution release (#1897). Promote the reviewed gateway attribution proof for the existing production ingress topology. Keep direct callers, dormant sponsorship delivery, checkout and all protected release checks in place. The December 1 notice is published. Internal mobile acceptance follows live attribution verification.",
+  "google_play": "checkout"
 }

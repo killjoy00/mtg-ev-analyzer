@@ -63,13 +63,13 @@ document.querySelector('#daily-nav').onclick = () => location.href = '?game=draf
 const topActions=document.querySelector('.top-actions');
 const howNav=document.querySelector('#how-nav');
 const account=document.querySelector('#account-nav');
-const dynamicNavIds=['leaderboard-nav','learn-nav'];
+const dynamicNavIds=['leaderboard-nav'];
 function syncPrimaryNavState(state) {
   const signed=state==='signed-in',checking=state==='checking',unavailable=state==='unavailable';
   topActions.dataset.accountState=state;
   topActions.classList.toggle('is-account-checking',checking);
   // The checking shell reserves the signed-in geometry so returning members do
-  // not watch Practice / Leaders / Learn push the navigation around after auth.
+  // not watch Practice / Leaders push the navigation around after auth.
   topActions.classList.toggle('is-signed-nav',signed||checking);
   if(howNav)howNav.hidden=signed||checking;
   for(const id of dynamicNavIds) {
@@ -114,7 +114,7 @@ if (deletionState==='deleted'||deletionState==='deleting') {
 } else if (historicalShare) {
   const { installHistoricalShare } = await import('./historical-share.mjs');
   await installHistoricalShare();
-  const growth=await import('./growth.mjs?v=43');
+  const growth=await import('./growth.mjs?v=44');
   await growth.installGrowthLayer();
   syncPrimaryNavState(growth.accountState());
   if(account)account.onclick=()=>void growth.renderAccount({source:'nav'});
@@ -122,9 +122,9 @@ if (deletionState==='deleted'||deletionState==='deleting') {
   // Paint the real Daily layout immediately, but keep account/progress-specific
   // claims neutral until the cookie-backed session and Daily status resolve.
   const home = params.get('game') !== 'draft-run' && !params.has('profile') && !params.has('account') && !params.has('patreon')
-    ? await import('./daily-home.mjs?v=43') : null;
+    ? await import('./daily-home.mjs?v=45') : null;
   home?.renderDailyHome(null,'checking');
-  const growthReady = import('./growth.mjs?v=43');
+  const growthReady = import('./growth.mjs?v=44');
   const identityReady = growthReady.then(m => m.installGrowthLayer());
 
   if(account)account.onclick = async () => {
@@ -156,7 +156,7 @@ if (deletionState==='deleted'||deletionState==='deleting') {
     if(patreonResult==='activate'||growth.hasPatreonActivationIntent()) {
       await growth.renderPatreonActivation({result:patreonResult==='activate'?null:patreonResult,source:patreonResult==='activate'?'welcome_note':'oauth_return'});
     } else {
-      const profiles=await import('./profile-product.mjs?v=33');
+      const profiles=await import('./profile-product.mjs?v=34');
       profiles.installProfileProductLayer();
       (await import('./profile-polish.mjs?v=7')).installProfilePolish();
       await profiles.renderMyProfile();
@@ -172,9 +172,9 @@ if (deletionState==='deleted'||deletionState==='deleting') {
     }
   } else if (params.has('profile')) {
     await identityReady;
-    (await import('./profile-product.mjs?v=33')).installProfileProductLayer();
+    (await import('./profile-product.mjs?v=34')).installProfileProductLayer();
   } else {
-    const game = await import('./draft-run-product.mjs?v=46');
+    const game = await import('./draft-run-product.mjs?v=47');
     await identityReady;
     await refreshPrimaryNav();
     await game.installDraftRunPage();

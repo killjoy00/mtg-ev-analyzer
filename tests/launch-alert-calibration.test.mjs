@@ -58,9 +58,17 @@ test('only the actual mobile auth limiter can attach the finite internal classif
   ])assert.equal(confirmedAuthLimit(path,method,status,value),false);
 });
 
-test('three slow actual requests are warnings without weakening 5xx detection',()=>{
-  const s=evaluate(Array(3).fill(event({duration_ms:6000,sample_rate:1})),{});
-  assert.ok(s.alerts.includes('slow_requests'));assert.equal(s.severities.slow_requests,'warning');
+test('slow warnings require five slow requests or two slow server errors',()=>{
+  const slow=Array.from({length:5},()=>event({duration_ms:6000,sample_rate:1}));
+  const quiet=evaluate(slow.slice(0,4),{});
+  assert.equal(quiet.slow_samples,4);
+  assert.ok(!quiet.alerts.includes('slow_requests'));
+  assert.equal(evaluate(slow,{}).severities.slow_requests,'warning');
+  const serverErrors=[event({status:520,duration_ms:5001,sample_rate:1}),event({status:503,duration_ms:6000,sample_rate:1})];
+  assert.deepEqual(evaluate(serverErrors,{}).alerts,['slow_requests']);
+  assert.equal(evaluate(serverErrors,{}).severities.slow_requests,'warning');
+  assert.ok(!evaluate([serverErrors[0],{...serverErrors[1],duration_ms:5000}],{}).alerts.includes('slow_requests'));
+  assert.ok(!evaluate([serverErrors[0],{...serverErrors[1],status:429}],{}).alerts.includes('slow_requests'));
   const errors=evaluate([...Array(10).fill(event()),...Array(5).fill(event({status:503,sample_rate:1}))],{});
   assert.equal(errors.severities.gateway_5xx,'alert');
 });
@@ -87,7 +95,7 @@ test('persistence escalation requires a full half-hour of consecutive bad endpoi
   assert.deepEqual(persistentLatencyConditions(history,target),[]);
 });
 test('admin-only latency cannot become a persistent gameplay incident',()=>{
-  const slow=Array.from({length:3},()=>event({route:'other',sample_rate:1,duration_ms:6000,quota_ms:1200}));
+  const slow=Array.from({length:5},()=>event({route:'admin_insights',sample_rate:1,duration_ms:6000,quota_ms:1200}));
   const s=evaluate(slow,{});assert.ok(s.alerts.includes('slow_requests'));assert.deepEqual(s.persistent_candidates,[]);
   assert.deepEqual(evaluate(slow.map(e=>({...e,route:'draft_pick'})),{}).persistent_candidates,['slow_requests_gameplay','slow_quota_gameplay']);
 });
@@ -96,8 +104,12 @@ test('coverage collection escalates sustained gameplay latency but not isolated 
   const events=Array.from({length:3},()=>event({sample_rate:1,duration_ms:6000}));
   const sustained=await inspectGatewayCoverage({state:base,now,loadWindow:async()=>events});
   assert.ok(sustained.persistent.includes('slow_requests'));
+  assert.ok(sustained.alerts.includes('slow_requests'));
+  assert.ok(sustained.windows.at(-1).alerts.includes('slow_requests'));
+  assert.equal(sustained.windows.at(-1).severities.slow_requests,'alert');
   const isolated=await inspectGatewayCoverage({state:base,now,loadWindow:async(_from,to)=>to>=now-20*60000?events:[]});
   assert.deepEqual(isolated.persistent,[]);
+  assert.ok(!isolated.alerts.includes('slow_requests'));
   const quotaEvents=Array.from({length:3},()=>event({sample_rate:1,quota_ms:1500}));
   const quotaSustained=await inspectGatewayCoverage({state:base,now,loadWindow:async()=>quotaEvents});
   assert.ok(quotaSustained.persistent.includes('slow_quota'));
@@ -188,6 +200,19 @@ test('billing counters validate identity, period, units and nonnegative observat
   const b=parseBillingPeriodUsage(project,now);assert.equal(b.billing_period_compute_cu_hours,451);
   assert.equal(b.billing_period_egress_bytes,200_000_000_000);assert.match(b.billing_period_scope,/all-branches/);
   for(const patch of [{id:'other'},{compute_time_seconds:-1},{data_transfer_bytes:NaN},{consumption_period_end:'2026-01-02T00:00:00Z'}])assert.throws(()=>parseBillingPeriodUsage({...project,...patch},now));
+  assert.equal(b.billing_period_rollover_pending,undefined);
+});
+
+test('billing counters tolerate a bounded Neon period rollover lag, not stale data',()=>{
+  // Observed: a production release at 00:09 UTC on the 1st still saw the closed period.
+  const end=Date.parse(project.consumption_period_end);
+  const lagged=parseBillingPeriodUsage(project,end+9*60*1000);
+  assert.equal(lagged.billing_period_rollover_pending,true);
+  assert.equal(lagged.billing_period_compute_cu_hours,451);
+  assert.match(lagged.billing_period_source,/closed-period/);
+  assert.equal(parseBillingPeriodUsage(project,end+12*3600*1000-1).billing_period_rollover_pending,true);
+  assert.throws(()=>parseBillingPeriodUsage(project,end+12*3600*1000),/unavailable or stale/);
+  assert.throws(()=>parseBillingPeriodUsage(project,Date.parse(project.consumption_period_start)-1),/unavailable or stale/);
 });
 
 function usageFetcher({historyStatus=200,legacyStatus=200}={}) {

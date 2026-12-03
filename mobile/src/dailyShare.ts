@@ -1,5 +1,6 @@
 import type { DailyEnvironment, DailyStatus, DraftRunAnswer, DraftRunState } from '@/src/api/draftRun';
 import { pacificDay } from '@/src/dailyClock';
+import { DAILY_ENVIRONMENTS } from '@/src/dailyOrder';
 
 // Mirrors the Daily share text and links in share-cards.mjs and the
 // completed-Daily checks in today-status.mjs. Native shares through the OS
@@ -56,7 +57,7 @@ export function draftRunShareText(run: ShareRun) {
 
 // The day's three Dailies in one message, offered only after all three are
 // finished. Rows keep a fixed order, and there are still no card names.
-const DAILY_SET_ENVIRONMENTS: readonly DailyEnvironment[] = ['mixed', 'powered-cube', 'latest'];
+const DAILY_SET_ENVIRONMENTS = DAILY_ENVIRONMENTS;
 const DAILY_RUN_ID = /^[a-f0-9-]{8,64}$/i;
 
 // Run IDs of the two other Dailies finished on the result's day, or null when
@@ -94,11 +95,13 @@ export function dailySetShareText(runs: ShareRun[]) {
 // today-status.mjs: used only after a completed real Daily. Never infer an
 // unfinished game from missing/failed status, a stale Pacific date, or a
 // different player's history.
-export const DAILY_NEXT_ORDER: readonly { environment: DailyEnvironment; label: string }[] = [
-  { environment: 'mixed', label: 'Play Daily Draft Run' },
-  { environment: 'powered-cube', label: 'Play Daily Powered Cube' },
-  { environment: 'latest', label: 'Play Daily Latest Set' },
-];
+const DAILY_NEXT_LABELS: Record<DailyEnvironment, string> = {
+  mixed: 'Play Daily Draft Run',
+  latest: 'Play Daily Latest Set',
+  'powered-cube': 'Play Daily Powered Cube',
+};
+export const DAILY_NEXT_ORDER: readonly { environment: DailyEnvironment; label: string }[] =
+  DAILY_ENVIRONMENTS.map((environment) => ({ environment, label: DAILY_NEXT_LABELS[environment] }));
 
 function completedDailyStatus(status: DailyStatus | null | undefined, completedDay: string | null, completedEnvironment: string, now = new Date()) {
   const day = pacificDay(now);

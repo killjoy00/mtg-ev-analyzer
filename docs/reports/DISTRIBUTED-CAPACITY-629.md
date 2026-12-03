@@ -1,5 +1,26 @@
 # Distributed capacity evidence (#629)
 
+## November 30 read-latency investigation (#1924)
+
+The rolling read p99 early stop now requires two successful reads over five
+seconds on the same runner in the current window. Every read is still recorded.
+Rolling p95 and the final stage and phase latency checks use the existing
+budgets, including the 2,000 ms read p95 and 5,000 ms read p99 limits.
+
+In [run 46533289604](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46533289604), all 25 synthetic players completed initial gameplay before sending Daily-status reads together at the start of the hold. One runner crossed the 2,000 ms rolling read p95 at 2,131 ms on 25 samples. The coordinated stop then ended the other four cohorts. The recorded run has no completed capacity stage and cleanup passed.
+
+The five runner artifacts and retained preview timings show slow Daily-status, leaderboard and Practice-set reads in the opening seconds of the hold. For the three slow Daily-status responses, the upstream call accounted for 1.885–2.401 seconds. Quota and measured new connection setup each accounted for at most 160 ms on those requests. The deleted Neon branch no longer exposes its Function logs for this run, so the evidence ends at the gateway's upstream timing.
+
+The hold-opening symptom predates platform attribution. In [PR #879](https://github.com/killjoy00/mtg-ev-analyzer/pull/879) an October occurrence led to consolidation of the Daily-status database calls. A later status-only burst experiment [in #1116](https://github.com/killjoy00/mtg-ev-analyzer/pull/1116) did not reproduce it. The full mixed gameplay hold is the comparison workload, with the existing 25-player policy and five egress networks. Keep the 2,000 ms p95 and 5,000 ms p99 read limits and the ordinary correctness, resource, telemetry and cleanup gates.
+
+### December 1 rehearsal on the deployed application source
+
+[Run 46755865518](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46755865518) exercised the deployed gateway and backend source in a disposable preview with the standard 25-player policy. All 25 actors completed initial gameplay. The hold reached approximately 83 seconds before a successful leaderboard read took 5,248 ms and tripped the rolling read p99 limit. At that stop, the runner's p95 was 1,217 ms and p99 was 5,248 ms across 78 reads. The collector recorded no accepted stage. Preview removal and disposable branch deletion were verified.
+
+The synchronized Daily-status spike also recurred at hold entry. The slowest two responses took 2,460 and 2,226 ms at the gateway. The matching Neon Function handlers took 397 and 10 ms. The gateway spent 2,412 and 2,050 ms in the upstream call. For the leaderboard read that stopped the run, the gateway spent 5,169 ms in the upstream call and 34 ms in quota. That response included a backend acknowledgement, and its Function timing was unavailable after cleanup.
+
+The paired Daily-status timings localize the bulk of that delay outside the measured handler. Provider ingress, invocation queueing, and response transport remain plausible. Capture those timings with the provider before changing SQL or the hold workload. The December run independently failed the existing capacity policy on deployed source.
+
 ## Verified 50-player qualification — 2026-10-07
 
 Reconciled on 2026-10-08 from all five cohort artifacts and the independently

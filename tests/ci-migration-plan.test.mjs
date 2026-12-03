@@ -29,12 +29,12 @@ test('merged midseason schedule migration remains in all clone schema plans with
 
 test('owner-gated migrations run only on their own approved release path',()=>{
   const gated=Object.entries(manifest.owner_gated||{});
-  assert.ok(gated.some(([name])=>name==='0086_v7_findability_serving_policies.sql'));
+  assert.ok(gated.some(([name])=>name==='0089_v7_findability_serving_policies.sql'));
   for(const [name,path] of gated) {
     assert.ok(manifest.ordered.includes(name),name);
     assert.ok(!migrationPlan(manifest,'fresh',{fresh:true}).includes('migrations/'+name),name);
     for(const [plan,release] of Object.entries(manifest.release_paths))
       assert.equal(release.migrations.includes(name),plan===path,`${name} must not ride on ${plan}`);
   }
-  assert.throws(()=>migrationPlan({...manifest,owner_gated:{'0086_v7_findability_serving_policies.sql':'secure-auth-release'}},'fresh',{fresh:true}),/lacks its release path/);
+  assert.throws(()=>migrationPlan({...manifest,owner_gated:{'0089_v7_findability_serving_policies.sql':'secure-auth-release'}},'fresh',{fresh:true}),/lacks its release path/);
 });

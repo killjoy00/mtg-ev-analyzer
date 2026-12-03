@@ -29,7 +29,7 @@ const sections: ArticleSection[] = [
   {
     title: '4. See what the trophy drafter picked.',
     body: [
-      'After you lock in, Pack One shows what the trophy drafter took and how the model rates the other cards. Matching the trophy drafter earns 100 points. Other cards can earn up to 95 points, depending on how likely drafters are to pick them.',
+      'After you lock in, Pack One shows what the trophy drafter took and how the model rates the other cards. Matching the trophy drafter earns 100 points. Other cards can earn up to 95 points, depending on how strongly the model supports them relative to its top pick.',
       "A trophy doesn't mean every pick was perfect. The model isn't always right either. If you disagree with either one, look at the other options and decide whether you'd still make the same pick.",
     ],
   },
@@ -85,7 +85,7 @@ export default function HowToScreen() {
       deck="Eight picks from real trophy drafts. Choose a card, lock it in, then see what the drafter took and what you scored."
       intro={<View style={articleStyles.linkGrid}>
         {[
-          ['01 · Choose a Daily', 'Start with Draft Run, Powered Cube, or the Latest Set.'],
+          ['01 · Choose a Daily', 'Start with Draft Run, the Latest Set, or Powered Cube.'],
           ['02 · Make your pick', 'Read the pack and earlier pool, then lock in your choice.'],
           ['03 · See the trophy pick', 'Find out what the drafter took and what you scored.'],
         ].map(([title, body]) => <View key={title} style={articleStyles.callout}>
