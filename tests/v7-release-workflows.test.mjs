@@ -70,18 +70,23 @@ test('request validation: exact fields, matching inputs and a recorded approval'
   assert.equal(validateRequest('release',activate,{...inputs,action:'activate',stage_run_id:'654321',bridge_commit:other}),activate);
   assert.throws(()=>validateRequest('release',activate,{...inputs,action:'activate',stage_run_id:'654322',bridge_commit:other}),/stage_run_id/);
   const build={operation:'rebuild-v7-corpus',corpus_version:modelVersions.v7.corpus_version,model_version:modelVersions.v7.model_version,
-    shipped_refit_run_id:'987654321',supplement_run_id:null,owner_approval:'Owner approved building the v7 corpus.'};
+    shipped_refit_run_id:'987654321',supplement_run_ids:[],owner_approval:'Owner approved building the v7 corpus.'};
   assert.equal(validateRequest('rebuild',build,{shipped_refit_run_id:'987654321'}),build);
-  assert.equal(validateRequest('rebuild',build,{shipped_refit_run_id:'987654321',supplement_run_id:''}),build);
-  // A split supplement run is named in the request and must equal the dispatched one.
-  const split={...build,supplement_run_id:'987654999'};
-  assert.equal(validateRequest('rebuild',split,{shipped_refit_run_id:'987654321',supplement_run_id:'987654999'}),split);
-  assert.throws(()=>validateRequest('rebuild',split,{shipped_refit_run_id:'987654321'}),/supplement run/);
-  assert.throws(()=>validateRequest('rebuild',build,{shipped_refit_run_id:'987654321',supplement_run_id:'987654999'}),/supplement run/);
-  assert.throws(()=>validateRequest('rebuild',{...build,supplement_run_id:'987654321'},{shipped_refit_run_id:'987654321',supplement_run_id:'987654321'}),/Invalid supplement/);
-  assert.throws(()=>validateRequest('rebuild',{...build,supplement_run_id:'x'},{shipped_refit_run_id:'987654321',supplement_run_id:'x'}),/Invalid supplement/);
-  const {supplement_run_id,...legacy}=build;
+  assert.equal(validateRequest('rebuild',build,{shipped_refit_run_id:'987654321',supplement_run_ids:''}),build);
+  // Split supplement runs are named in the request and must equal the dispatched ones, in order.
+  const split={...build,supplement_run_ids:['987654999','987655000']};
+  const both={shipped_refit_run_id:'987654321',supplement_run_ids:'987654999 987655000'};
+  assert.equal(validateRequest('rebuild',split,both),split);
+  assert.equal(validateRequest('rebuild',split,{...both,supplement_run_ids:' 987654999  987655000 '}),split);
+  assert.throws(()=>validateRequest('rebuild',split,{shipped_refit_run_id:'987654321'}),/supplement runs/);
+  assert.throws(()=>validateRequest('rebuild',split,{...both,supplement_run_ids:'987654999'}),/supplement runs/);
+  assert.throws(()=>validateRequest('rebuild',split,{...both,supplement_run_ids:'987655000 987654999'}),/supplement runs/);
+  assert.throws(()=>validateRequest('rebuild',build,both),/supplement runs/);
+  for(const bad of [['987654321'],['987654999','987654999'],['x'],[987654999],null,'987654999'])
+    assert.throws(()=>validateRequest('rebuild',{...build,supplement_run_ids:bad},{shipped_refit_run_id:'987654321',supplement_run_ids:Array.isArray(bad)?bad.join(' '):String(bad)}),/Invalid supplement runs/);
+  const {supplement_run_ids,...legacy}=build;
   assert.throws(()=>validateRequest('rebuild',legacy,{shipped_refit_run_id:'987654321'}),/unexpected or missing/);
+  assert.throws(()=>validateRequest('rebuild',{...legacy,supplement_run_id:null},{shipped_refit_run_id:'987654321'}),/unexpected or missing/);
   assert.throws(()=>validateRequest('rebuild',build,{shipped_refit_run_id:'987654322'}),/shipped-refit run/);
   assert.throws(()=>validateRequest('rebuild',{...build,corpus_version:'Bad Name'},{shipped_refit_run_id:'987654321'}),/Invalid/);
   assert.throws(()=>validateRequest('rebuild',{...build,corpus_version:'other-corpus-v11'},{shipped_refit_run_id:'987654321'}),/model-versions\.json v7/);

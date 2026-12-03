@@ -6,11 +6,12 @@ name: Pool-aware v7 joint - shipped refit split
 # build the tables, run the full fit and refit some training folds, saving only
 # the fold parameters; the join job builds the same tables, runs the full fit,
 # scores with the saved fold refits and does every later step unchanged. The
-# rebuild takes this run's scores for the sets whose main-run job failed.
+# rebuild takes the scores for the sets whose main-run job failed from split
+# runs (MOM, then DMU and OTJ; owner decisions 2026-12-03).
 # Runs only on commits tagged [shipped-refit-split].
 #
 # The original header follows.
-# Launched 2026-12-03 for MOM (owner-approved follow-up run).
+# Launched 2026-12-03 for MOM, then for DMU and OTJ (owner-approved follow-up runs).
 # Issue #1863, protocol "Shipped coefficients". After the owner accepts the
 # single read, the frozen recipe is refitted on baseline, residual and
 # validation together (six fits per format: the full fit and one per training
@@ -32,8 +33,10 @@ permissions:
   contents: read
   actions: read
 
+# One group per launch commit: a split run for other formats must not wait for
+# (or cancel) one already running.
 concurrency:
-  group: pool-aware-v7-joint-shipped-refit-split
+  group: pool-aware-v7-joint-shipped-refit-split-${{ github.sha }}
   cancel-in-progress: false
 
 env:
@@ -52,9 +55,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     strategy:
-      fail-fast: true
+      # one format's failed fold job must not cancel another format's
+      fail-fast: false
       matrix:
-        set: [mom]
+        set: [dmu, otj]
         group: [a, b, c]
         include:
           - group: a
@@ -180,7 +184,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        set: [mom]
+        set: [dmu, otj]
     env:
       AWS_DEFAULT_REGION: auto
       RESEARCH_SET: ${{ matrix.set }}
