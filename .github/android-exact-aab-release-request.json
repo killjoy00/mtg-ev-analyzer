@@ -1,11 +1,11 @@
 {
   "operation": "upload-promote-existing-android-aab",
-  "reason": "Owner authorized Android Internal Testing for platform attribution (#1897). Release only the exact verified signed attribution bundle to the existing internal track and verify install availability. Preserve all other tracks, tester groups, countries, store declarations and public Production.",
-  "source_run_id": 46747719312,
-  "source_artifact_id": 15542354215,
-  "source_sha": "4cdfd8d1024e08899fc68996aa2472b582289a00",
+  "reason": "Owner authorized Android Internal Testing for the model-neutral scoring copy (#1947). Release only the exact verified signed Pack One 1.0 build 101360 from protected signing run 47024526867 to the existing internal track. Exact-main RC 46967753054 passed; the compare from the signed source through current main contains only Admin, sponsorship documentation and test changes, with no shipped mobile input changes. Preserve all other tracks, tester groups, countries, store declarations and public Production. Verify completed Internal Testing availability after commit.",
+  "source_run_id": 47024526867,
+  "source_artifact_id": 15681789304,
+  "source_sha": "c24f62c1eb1121d6c720b51e8d30b5c4779f56b0",
   "artifact_name": "pack-one-play-signed-aab",
-  "artifact_digest": "sha256:7cb36282431b220406d3ee95220e655bad4ec745ae49ad20ff3de8145e121751",
-  "version_code": "101357",
+  "artifact_digest": "sha256:143c6bbb45b49259c9a84fcff4f48bae8b28643964e146a6d90816bd3e444157",
+  "version_code": "101360",
   "track": "internal"
 }
