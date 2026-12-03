@@ -1,0 +1,393 @@
+name: Pool-aware v7 joint - rerun a read format that stopped on the parity check
+
+# Issue #1863. In read run 46925112704 the KTK job stopped in the retrofit
+# measurement on the linear award parity check: two roundings of the same
+# grade differed by one point on an exact half-point tie (fixed in
+# scripts/pool_aware_statistical_validation.py, linear_parity). The owner
+# approved rerunning such formats, each at most once
+# (validation_read.rerun_approved). The rerun repeats that format's read job at this commit on
+# the read run's combined fits. It must match the read's J results before it
+# measures anything (same drafts and top-1 hits, per-draft losses and the
+# training objective within tolerance); any larger difference stops it. The
+# first KTK rerun (47008607941) stopped on an over-strict comparison of raw
+# fitted parameters; the owner approved one more KTK attempt
+# (validation_read.rerun_approved.second_attempt). That attempt (47012818307)
+# passed every match check, then found four combined fits missing: the read
+# run holds over 200 artifacts and the pattern download listed only 200. The
+# fits are now listed page by page and fetched by name; the owner approved a
+# third KTK attempt (third_attempt). The measurement uses the rerun's own J
+# outputs. Runs only on a commit whose message carries the rerun tag.
+
+on:
+  push:
+    branches: [claude/quirky-cerf-5d2hex]
+    paths: ['.github/workflows/pool-aware-v7-joint-final-rerun.yml']
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: pool-aware-v7-joint-final-rerun
+  cancel-in-progress: false
+
+env:
+  PYTHONPATH: scripts:.
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+  JOINT_CONFIG: research/POOL-AWARE-V7-JOINT-CONFIG.json
+  RARITY_SNAPSHOT_SHA256: caa9ce7a2225831999c95db1ce48840b309a94f7f99e5f3f751448cd227e9123
+  READ_RUN: '46925112704'
+  READ_SHA: 137094a4611c14fb738cf32cce9ed57d44e16574
+  READ_CONFIG_SHA256: a53b30f7eee7bea01684b9655d832b1af510fc876ad06a27b41eaffa3b5a09dc
+
+jobs:
+  guard:
+    if: github.repository == 'killjoy00/mtg-ev-analyzer' && github.ref == 'refs/heads/claude/quirky-cerf-5d2hex' && contains(github.event.head_commit.message, '[joint-final-rerun]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      sets: ${{ steps.check.outputs.sets }}
+      retrofit_run: ${{ steps.check.outputs.retrofit_run }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Owner approval recorded; each set stopped before its acceptance outputs; no earlier rerun
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'PY'
+          import json, os, subprocess, sys
+          repo, read, me = os.environ['GITHUB_REPOSITORY'], int(os.environ['READ_RUN']), int(os.environ['GITHUB_RUN_ID'])
+          assert os.environ['GITHUB_RUN_ATTEMPT'] == '1', 're-runs are refused'
+          c = json.load(open(os.environ['JOINT_CONFIG']))
+          assert c['status'] == 'frozen'
+          v = c['validation_read']
+          ok = v.get('rerun_approved') or {}
+          assert ok.get('read_run') == read and str(ok.get('owner_approved') or '').strip(), 'owner approval is not recorded'
+          approved = ok.get('sets') or []
+          assert approved, 'no rerun sets recorded'
+          api = lambda p: json.loads(subprocess.check_output(['gh', 'api', '--paginate', '--slurp', p]))
+          jobs = {j['name']: j for page in api(f'repos/{repo}/actions/runs/{read}/jobs?filter=all&per_page=100') for j in page['jobs']}
+          for s in approved:
+              j = jobs[f'Single read - {s}']
+              assert j['status'] == 'completed' and j['conclusion'] == 'failure', f'{s} did not fail in the read'
+              ups = [x for x in j['steps'] if x['name'].startswith('Run actions/upload-artifact')]
+              assert ups[0]['conclusion'] == 'skipped', f'{s} uploaded acceptance outputs'
+              failed = [x['name'] for x in j['steps'] if x['conclusion'] == 'failure']
+              assert failed == ['Retrofit measurement on the same prepared cohorts, with the acceptance capture'], (s, failed)
+          path = '.github/workflows/pool-aware-v7-joint-final-rerun.yml'
+          runs = [r for page in api(f'repos/{repo}/actions/workflows/{os.path.basename(path)}/runs?per_page=100') for r in page['workflow_runs']]
+          earlier = {}   # set -> its earlier rerun jobs that ran
+          for r in runs:
+              if r['id'] == me:
+                  continue
+              for page in api(f"repos/{repo}/actions/runs/{r['id']}/jobs?filter=all&per_page=100"):
+                  for j in page['jobs']:
+                      if j['name'].startswith('Single read (rerun)') and j['conclusion'] not in ('skipped', None):
+                          earlier.setdefault(j['name'].split(' - ', 1)[1], []).append(j)
+          # A further attempt only where the owner approved it, and only if every
+          # earlier attempt stopped for the recorded reason, with no acceptance
+          # upload: attempt 1 at the first rerun's match step (fitted parameters
+          # compared at 1e-6), before the measurement; attempt 2 in the
+          # measurement, which found combined fits missing because the download
+          # listed only 200 of the read run's artifacts.
+          def owner_sets(key):
+              a = ok.get(key) or {}
+              return (a.get('sets') or []) if str(a.get('owner_approved') or '').strip() else []
+          first_match = "The rerun reproduces the read's J fit and losses exactly"
+          measurement = 'Retrofit measurement on the same prepared cohorts, with the acceptance capture'
+          def stopped(j, at, measured):
+              failed = [x['name'] for x in j['steps'] if x['conclusion'] == 'failure']
+              ran = any(x['name'] == measurement and x['conclusion'] not in ('skipped', None) for x in j['steps'])
+              uploads = [x for x in j['steps'] if x['name'].startswith('Run actions/upload-artifact')]
+              return (j['conclusion'] == 'failure' and failed == [at] and ran == measured
+                      and uploads and all(x['conclusion'] == 'skipped' for x in uploads))
+          rules = [('second_attempt', first_match, False), ('third_attempt', measurement, True)]
+          def further_allowed(s):
+              prior = sorted(earlier[s], key=lambda j: j['started_at'])
+              if len(prior) > len(rules) or s not in owner_sets(rules[len(prior) - 1][0]):
+                  return False
+              return all(stopped(j, at, measured) for j, (_, at, measured) in zip(prior, rules))
+          sets = [s for s in approved if s not in earlier or further_allowed(s)]   # once, plus each approved further attempt
+          assert sets, 'every approved format has already been rerun'
+          print('sets=' + json.dumps(sets))
+          print('retrofit_run=' + str(v['retrofit_temperatures']['run_id']))
+          print('rerun', sets, file=sys.stderr)
+          PY
+      - run: python3 -m pip install --disable-pip-version-check -q -r research/card-strength-requirements.txt && PYTHONPATH=scripts:. python3 scripts/pool_aware_statistical_validation.py --self-test
+
+  read:
+    needs: guard
+    name: Single read (rerun) - ${{ matrix.set }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        set: ${{ fromJSON(needs.guard.outputs.sets) }}
+    env:
+      AWS_DEFAULT_REGION: auto
+      RESEARCH_SET: ${{ matrix.set }}
+    steps:
+      - name: Refuse re-runs (the validation window is read once)
+        run: |
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          echo "READ_START=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '17313c11e8a7aa2b05b0e79cd5dc3b6719ab5889'
+          path: production-policy
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ env.READ_SHA }}
+          path: read-commit
+          sparse-checkout: research
+          persist-credentials: false
+      - name: The read's frozen config for every read step (this commit's differs only in the owner's rerun approvals)
+        # The acceptance scorer in the finishing workflow runs at the read's
+        # commit and requires each format's acceptance input to carry the
+        # digest of that exact config. The approvals were checked by the guard
+        # job; the read steps use the read's own bytes.
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os
+          read_path = 'read-commit/research/POOL-AWARE-V7-JOINT-CONFIG.json'
+          raw = open(read_path, 'rb').read()
+          assert hashlib.sha256(raw).hexdigest() == os.environ['READ_CONFIG_SHA256'], "the read's config digest differs from the pin"
+          read, head = json.loads(raw), json.load(open(os.environ['JOINT_CONFIG']))
+          assert read['status'] == 'frozen' and 'rerun_approved' not in read['validation_read']
+          head['validation_read'].pop('rerun_approved')
+          assert head == read, 'the configs differ beyond the rerun approvals'
+          open(os.environ['JOINT_CONFIG'], 'wb').write(raw)
+          print('read config in place')
+          PY
+          rm -rf read-commit
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install --disable-pip-version-check -r research/card-strength-requirements.txt 'psycopg[binary]==3.2.9'
+          npm install -g neon@4.17.4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46218343204
+          name: pool-aware-calibration-layer-weights
+          path: artifacts/calibration
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46160457273
+          name: pool-aware-rarity-card-snapshot
+          path: artifacts/rarity
+      - name: All 31 combined fits from the read run (training rows only; listed page by page and fetched by name)
+        # The read run holds more than 200 artifacts, and a pattern download
+        # listed only the newest 200, dropping the oldest fits (second KTK
+        # rerun 47012818307). List every page, require exactly 31, fetch each.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess
+          prefix, dest, expected = 'pool-aware-v7-combined-fit-', 'artifacts/combined/fits', 31
+          repo, run = os.environ['GITHUB_REPOSITORY'], os.environ['READ_RUN']
+          names, page = [], 1
+          while True:
+              a = json.loads(subprocess.check_output(['gh', 'api', f'repos/{repo}/actions/runs/{run}/artifacts?per_page=100&page={page}']))
+              names += [x['name'] for x in a['artifacts'] if not x['expired'] and x['name'].startswith(prefix)]
+              if page * 100 >= a['total_count']:
+                  break
+              page += 1
+          assert len(names) == len(set(names)) == expected, f'found {len(names)} combined fits, expected {expected}'
+          for n in sorted(names):
+              subprocess.check_call(['gh', 'run', 'download', run, '-R', repo, '-n', n, '-D', os.path.join(dest, n)])
+          print(f'{len(names)} combined fits of {a["total_count"]} read-run artifacts')
+          PY
+      - name: Current reviewed refit registry (comparator)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46107297635
+          pattern: pool-aware-v7-refit-*
+          path: artifacts/registry
+      - name: Current reviewed per-format report (parity)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46107297635
+          name: pool-aware-v7-reviewed-report-${{ matrix.set }}
+          path: artifacts/reviewed/old
+      - name: Frozen retrofit development temperatures
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.guard.outputs.retrofit_run }}
+          name: pool-aware-v7-retrofit-develop-pooled
+          path: artifacts/retrofit-temperatures
+      - name: Temperature file digest matches the pin
+        run: |
+          python - <<'PY'
+          import json, hashlib
+          pin = json.load(open('research/POOL-AWARE-V7-JOINT-CONFIG.json'))['validation_read']['retrofit_temperatures']
+          h = hashlib.sha256(open('artifacts/retrofit-temperatures/retrofit-temperatures.json', 'rb').read()).hexdigest()
+          assert h == pin['sha256'], (h, pin)
+          print('retrofit temperatures', h)
+          PY
+      - name: Recover measured expansion fit and rules
+        if: "!contains(fromJSON('[\"woe\",\"bro\",\"dmu\",\"hbg\",\"mom\",\"neo\",\"one\",\"sir\",\"snc\"]'), matrix.set)"
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 45942026287
+          name: pool-aware-expansion-report-${{ matrix.set }}
+          path: artifacts/reviewed/prior
+      - name: Recover measured legacy/duplicate-filtered fit and rules
+        if: contains(fromJSON('["woe","bro","dmu","hbg","mom","neo","one","sir","snc"]'), matrix.set)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46028685209
+          name: pool-aware-recovery-report-${{ matrix.set }}
+          path: artifacts/reviewed/prior
+      - name: Restore exact retained public archives (Premier and Traditional)
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: python -u scripts/pool_aware_skill_reviewed_validation.py --stage restore-all --set "$RESEARCH_SET" --work artifacts/reviewed/input --output artifacts/reviewed/result
+      - name: Authenticate prior fit, metadata and windows
+        run: python -u scripts/pool_aware_skill_reviewed_validation.py --stage inputs --set "$RESEARCH_SET" --prior artifacts/reviewed/prior --work artifacts/reviewed/input --output artifacts/reviewed/result
+      - name: Pin production membership and selection policy
+        run: |
+          mkdir -p artifacts/shadow
+          node --input-type=module <<'JS' > artifacts/shadow/policy.json
+          import {corpusMembership} from './production-policy/worker/corpus-components.mjs';
+          import versions from './production-policy/model-versions.json' with {type:'json'};
+          import policy from './production-policy/data/selection-policy.json' with {type:'json'};
+          console.log(JSON.stringify({commit:'17313c11e8a7aa2b05b0e79cd5dc3b6719ab5889',
+            parent:versions.v6.corpus_version,model:versions.v6.model_version,
+            membership:corpusMembership({serving:true}),max_pick:policy.max_pick}));
+          JS
+      - name: Prepare the validation and Traditional cohorts once (private)
+        run: python -u scripts/pool_aware_v7_joint_read.py --stage prepare --set "$RESEARCH_SET" --prior artifacts/reviewed/prior --private "$RUNNER_TEMP/prepared-$RESEARCH_SET.pkl"
+      - name: J final tables from the prepared cohorts (the production shadow runs in its own job)
+        run: python -u scripts/pool_aware_v7_joint_read.py --stage tables --set "$RESEARCH_SET" --prior artifacts/reviewed/prior --private "$RUNNER_TEMP/prepared-$RESEARCH_SET.pkl" --snapshot artifacts/rarity/snapshot.json --snapshot-sha256 "$RARITY_SNAPSHOT_SHA256" --output artifacts/joint/tables
+      - name: J final fit (frozen recipe and temperatures)
+        run: python -u scripts/pool_aware_v7_joint_model.py --tables artifacts/joint/tables/joint-tables-${{ matrix.set }}.npz --final "$JOINT_CONFIG" --output artifacts/joint/final
+      - name: Preserve J's final outputs immediately (aggregates; before the retrofit measurement)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pool-aware-v7-joint-final-early-${{ matrix.set }}
+          retention-days: 90
+          if-no-files-found: error
+          path: |
+            artifacts/joint/final/final.json
+            artifacts/joint/final/draft-losses.npz
+            artifacts/joint/final/fitted-parameters.npz
+            artifacts/joint/tables/joint-tables-${{ matrix.set }}.json
+      - name: J's outputs from the read run (compared, never printed)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.READ_RUN }}
+          name: pool-aware-v7-joint-final-early-${{ matrix.set }}
+          path: artifacts/first
+      - name: The rerun matches the read's J results (same drafts and top-1 hits; losses and objective within tolerance)
+        run: |
+          python - <<'PY'
+          import json, numpy as np
+          # Same data, code and recipe on a different runner. The first rerun
+          # (47008607941) compared fitted parameters at 1e-6 and stopped: the
+          # fit stops at its convergence tolerance, which on a different CPU
+          # lands on slightly different parameters, and the embedding has
+          # directions that move without changing any prediction. Raw
+          # parameters are not a test of reproduction, so they are no longer
+          # compared; the drafts, top-1 hits, per-draft losses and the training
+          # objective are. Only PASS or FAIL is printed, never values.
+          checks = []
+          with np.load('artifacts/first/final/draft-losses.npz', allow_pickle=False) as a, \
+               np.load('artifacts/joint/final/draft-losses.npz', allow_pickle=False) as b:
+              same = lambda k: k in a.files and k in b.files and a[k].shape == b[k].shape
+              checks.append(('same per-draft arrays', sorted(a.files) == sorted(b.files)))
+              for k in ('J__ids', 'J__n', 'J__hits'):
+                  checks.append((k + ' identical', same(k) and np.array_equal(a[k], b[k])))
+              v6 = sorted(k for k in a.files if k.startswith('v6__'))
+              checks.append(('v6 arrays present', {'v6__ids', 'v6__n', 'v6__hits', 'v6__loss'} <= set(v6)))
+              for k in v6:
+                  if k == 'v6__loss':
+                      checks.append((k + ' within rtol 1e-12', same(k) and np.allclose(a[k], b[k], rtol=1e-12, atol=0)))
+                  else:
+                      checks.append((k + ' identical', same(k) and np.array_equal(a[k], b[k])))
+              checks.append(('J__loss within rtol 1e-4', same('J__loss') and np.allclose(a['J__loss'], b['J__loss'], rtol=1e-4, atol=0)))
+          fa = json.load(open('artifacts/first/final/final.json'))['fit']
+          fb = json.load(open('artifacts/joint/final/final.json'))['fit']
+          checks.append(('both fits converged', fa.get('converged') is True and fb.get('converged') is True))
+          checks.append(('objective within 1e-6 relative', abs(fa['objective'] - fb['objective']) <= 1e-6 * abs(fa['objective'])))
+          for name, ok in checks:
+              print('PASS' if ok else 'FAIL', name)
+          assert all(ok for _, ok in checks), 'the rerun does not match the read; stopping before the measurement'
+          PY
+      - name: Retrofit measurement on the same prepared cohorts, with the acceptance capture
+        run: python -u scripts/pool_aware_v7_joint_read.py --stage measure --set "$RESEARCH_SET" --private "$RUNNER_TEMP/prepared-$RESEARCH_SET.pkl" --prior artifacts/reviewed/prior --fits artifacts/combined/fits --registry artifacts/registry --reviewed artifacts/reviewed/old --weights artifacts/calibration/weights.json --snapshot artifacts/rarity/snapshot.json --output artifacts/combined/measure --joint artifacts/joint/final --temperatures artifacts/retrofit-temperatures/retrofit-temperatures.json --acceptance artifacts/acceptance/${{ matrix.set }}
+      - name: Remove private files
+        if: always()
+        run: rm -f "$RUNNER_TEMP/prepared-$RESEARCH_SET.pkl"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pool-aware-v7-joint-final-${{ matrix.set }}
+          retention-days: 90
+          if-no-files-found: error
+          path: |
+            artifacts/joint/final/final.json
+            artifacts/joint/final/draft-losses.npz
+            artifacts/joint/final/fitted-parameters.npz
+            artifacts/joint/tables/joint-tables-${{ matrix.set }}.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pool-aware-v7-joint-acceptance-${{ matrix.set }}
+          retention-days: 90
+          if-no-files-found: error
+          path: artifacts/acceptance/${{ matrix.set }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pool-aware-v7-combined-report-${{ matrix.set }}
+          retention-days: 90
+          if-no-files-found: error
+          path: artifacts/combined/measure/report.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pool-aware-v7-combined-transfer-${{ matrix.set }}
+          retention-days: 90
+          if-no-files-found: error
+          path: artifacts/combined/measure/
+      - name: Report-only plain J2-s1 (owner decision; after every acceptance output, time-bounded)
+        # Enters no acceptance condition. Runs only in the job time left after
+        # the acceptance outputs are uploaded; skipped (and recorded) rather
+        # than risk the read's job limit (MOM is close to it).
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          left=$(( 340*60 - ($(date +%s) - READ_START) ))
+          mkdir -p artifacts/joint/report-only
+          if [ "$left" -lt 1200 ]; then
+            echo "{\"set\": \"$RESEARCH_SET\", \"status\": \"skipped: job time budget\", \"seconds_left\": $left}" > artifacts/joint/report-only/report-only.json
+            exit 0
+          fi
+          timeout "$left" python -u scripts/pool_aware_v7_joint_model.py --tables artifacts/joint/tables/joint-tables-${{ matrix.set }}.npz --report-only "$JOINT_CONFIG" --output artifacts/joint/report-only \
+            || echo "{\"set\": \"$RESEARCH_SET\", \"status\": \"stopped: job time budget or failure\"}" > artifacts/joint/report-only/report-only.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        continue-on-error: true
+        with:
+          name: pool-aware-v7-joint-report-only-${{ matrix.set }}
+          retention-days: 90
+          if-no-files-found: warn
+          path: artifacts/joint/report-only

@@ -1,0 +1,59 @@
+[
+  {
+    "name": "J2-s1",
+    "skill": "H",
+    "pair_bands": true,
+    "pair_evidence": true,
+    "base": true,
+    "tau_card": 0.3,
+    "tau_band": 1.0,
+    "pair_summary": true,
+    "aux": true,
+    "aux_summary": true,
+    "tau_struct": 1.0
+  },
+  {
+    "name": "J2-s1-hl14",
+    "skill": "H",
+    "pair_bands": true,
+    "pair_evidence": true,
+    "base": true,
+    "tau_card": 0.3,
+    "tau_band": 1.0,
+    "pair_summary": true,
+    "aux": true,
+    "aux_summary": true,
+    "tau_struct": 1.0,
+    "half_life_days": 14.0
+  },
+  {
+    "name": "J2-s1-hl14-norm",
+    "skill": "H",
+    "pair_bands": true,
+    "pair_evidence": true,
+    "base": true,
+    "tau_card": 0.3,
+    "tau_band": 1.0,
+    "pair_summary": true,
+    "aux": true,
+    "aux_summary": true,
+    "tau_struct": 1.0,
+    "half_life_days": 14.0,
+    "weight_mode": "normalised"
+  },
+  {
+    "name": "J2-s1-hl14-uniform",
+    "skill": "H",
+    "pair_bands": true,
+    "pair_evidence": true,
+    "base": true,
+    "tau_card": 0.3,
+    "tau_band": 1.0,
+    "pair_summary": true,
+    "aux": true,
+    "aux_summary": true,
+    "tau_struct": 1.0,
+    "half_life_days": 14.0,
+    "weight_mode": "uniform"
+  }
+]

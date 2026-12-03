@@ -1,0 +1,152 @@
+name: Pool-aware v7 joint - retrofit development probability exports (holdout only)
+
+# Issue #1863. Development preview of acceptance conditions 3 and 4 against
+# the actual retrofit comparator (metrics review, 2026-12-01). Re-runs the
+# retrofit development fit of run 46424908905 on the same 70/30 split and
+# exports every arm's per-decision probabilities (raw, before temperature),
+# strong and ordinary holdout cohorts, in the J export layout. The joined
+# strong loss banks must reproduce run 46424908905 (identical drafts and
+# counts, pooled raw loss per arm within 1e-5; the off-outcome arm moved
+# 1.2e-6 in DFT and OTJ across runners). The validation
+# window is never opened. No production access. Runs only on commits tagged
+# [retrofit-exports].
+
+on:
+  push:
+    branches: [claude/quirky-cerf-5d2hex]
+    paths: ['.github/workflows/pool-aware-v7-retrofit-exports.yml']
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: pool-aware-v7-retrofit-exports
+  cancel-in-progress: false
+
+env:
+  PYTHONPATH: scripts:.
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+  TABLES_RUN_ID: '46274069381'
+  TABLES_RUN_ID_MOM: '46300659059'
+  JOINT_RUN_ID: '46341678103'
+  JOINT_RUN_ID_MOM: '46361079326'
+
+jobs:
+  develop:
+    if: github.repository == 'killjoy00/mtg-ev-analyzer' && github.ref == 'refs/heads/claude/quirky-cerf-5d2hex' && contains(github.event.head_commit.message, '[retrofit-exports]')
+    name: Retrofit exports - ${{ matrix.set }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        # rerun of the formats that missed 1e-6 in run 46705214498
+        set: [dft, otj]
+    env:
+      AWS_DEFAULT_REGION: auto
+      RESEARCH_SET: ${{ matrix.set }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check -r research/card-strength-requirements.txt
+      - run: python scripts/pool_aware_v7_combined_develop.py --self-test
+      - name: Calibration layer weights
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46218343204
+          name: pool-aware-calibration-layer-weights
+          path: artifacts/calibration
+      - name: Rarity card snapshot
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46160457273
+          name: pool-aware-rarity-card-snapshot
+          path: artifacts/rarity
+      - name: Recover measured expansion fit and rules
+        if: "!contains(fromJSON('[\"woe\",\"bro\",\"dmu\",\"hbg\",\"mom\",\"neo\",\"one\",\"sir\",\"snc\"]'), matrix.set)"
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 45942026287
+          name: pool-aware-expansion-report-${{ matrix.set }}
+          path: artifacts/reviewed/prior
+      - name: Recover measured legacy/duplicate-filtered fit and rules
+        if: contains(fromJSON('["woe","bro","dmu","hbg","mom","neo","one","sir","snc"]'), matrix.set)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46028685209
+          name: pool-aware-recovery-report-${{ matrix.set }}
+          path: artifacts/reviewed/prior
+      - name: Restore exact retained public archives
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: python -u scripts/pool_aware_skill_reviewed_validation.py --stage restore --set "$RESEARCH_SET" --work artifacts/reviewed/input --output artifacts/reviewed/result
+      - name: Authenticate prior fit, metadata and windows
+        run: python -u scripts/pool_aware_skill_reviewed_validation.py --stage inputs --set "$RESEARCH_SET" --prior artifacts/reviewed/prior --work artifacts/reviewed/input --output artifacts/reviewed/result
+      - name: Fit retrofit arms on the 70% split and score the 30% strong holdout
+        run: python -u scripts/pool_aware_v7_combined_develop.py --stage develop --export --set "$RESEARCH_SET" --prior artifacts/reviewed/prior --weights artifacts/calibration/weights.json --snapshot artifacts/rarity/snapshot.json --output artifacts/retrofit
+      - name: J round-4 development losses
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ matrix.set == 'mom' && env.JOINT_RUN_ID_MOM || env.JOINT_RUN_ID }}
+          name: pool-aware-v7-joint-develop-${{ matrix.set }}
+          path: artifacts/joint
+      - name: J development tables (draft identities)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ matrix.set == 'mom' && env.TABLES_RUN_ID_MOM || env.TABLES_RUN_ID }}
+          name: pool-aware-v7-joint-tables-${{ matrix.set }}
+          path: artifacts/tables
+      - name: Join to J by draft identity (membership and v6 parity)
+        run: python -u scripts/pool_aware_v7_combined_develop.py --stage join --retrofit artifacts/retrofit --joint artifacts/joint --tables artifacts/tables/joint-tables-${{ matrix.set }}.npz --output artifacts/joined/${{ matrix.set }}
+      - name: Original development loss banks (run 46424908905)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46424908905
+          name: pool-aware-v7-retrofit-develop-${{ matrix.set }}
+          path: artifacts/original
+      - name: Reproduce the original joined loss banks (parity-check standard)
+        run: |
+          python - <<'PY'
+          # identical drafts and counts; pooled raw loss per arm within 1e-5 per
+          # decision (runner-level numeric noise moves single drafts slightly)
+          import numpy as np, json
+          a = np.load('artifacts/joined/${{ matrix.set }}/draft-losses.npz'); b = np.load('artifacts/original/draft-losses.npz')
+          assert set(a.files) == set(b.files), (sorted(a.files), sorted(b.files))
+          arms = sorted({k.split('__')[0] for k in a.files})
+          k1 = [round(x, 2) for x in np.arange(.5, 3.0001, .05)].index(1.0)
+          out = {}
+          for arm in arms:
+              assert np.array_equal(a[arm + '__ids'], b[arm + '__ids']) and np.array_equal(a[arm + '__n'], b[arm + '__n']), arm
+              n = a[arm + '__n'].sum()
+              pooled = float((a[arm + '__loss'][:, k1].sum() - b[arm + '__loss'][:, k1].sum()) / n)
+              out[arm] = {'pooled_raw_gap': pooled, 'max_per_draft_gap': float(np.abs(a[arm + '__loss'] - b[arm + '__loss']).max())}
+              assert abs(pooled) <= 1e-5, (arm, out[arm])
+          print(json.dumps({'reproduced': True, 'arms': out}))
+          PY
+      - name: Collect exports
+        run: |
+          mkdir -p artifacts/export/${{ matrix.set }}
+          cp artifacts/retrofit/retrofit-probabilities-*.npz artifacts/retrofit/retrofit-development.json artifacts/export/${{ matrix.set }}/
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pool-aware-v7-retrofit-export-${{ matrix.set }}
+          retention-days: 90
+          if-no-files-found: error
+          path: artifacts/export/${{ matrix.set }}

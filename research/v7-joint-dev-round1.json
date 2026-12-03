@@ -1,0 +1,105 @@
+[
+ {
+  "name": "S-all"
+ },
+ {
+  "name": "H-all",
+  "skill": "H"
+ },
+ {
+  "name": "H-pb",
+  "skill": "H",
+  "pair_bands": true
+ },
+ {
+  "name": "H-pb-ev",
+  "skill": "H",
+  "pair_bands": true,
+  "pair_evidence": true
+ },
+ {
+  "name": "H-pb-ev-base",
+  "skill": "H",
+  "pair_bands": true,
+  "pair_evidence": true,
+  "base": true
+ },
+ {
+  "name": "J1",
+  "skill": "H",
+  "pair_bands": true,
+  "pair_evidence": true,
+  "base": true,
+  "tau_card": 0.3,
+  "tau_band": 1.0
+ },
+ {
+  "name": "J1-c0.1",
+  "skill": "H",
+  "pair_bands": true,
+  "pair_evidence": true,
+  "base": true,
+  "tau_card": 0.1,
+  "tau_band": 1.0
+ },
+ {
+  "name": "J1-k10",
+  "skill": "H",
+  "pair_bands": true,
+  "pair_evidence": true,
+  "base": true,
+  "tau_card": 0.3,
+  "tau_band": 1.0,
+  "tau_skill": 10.0
+ },
+ {
+  "name": "J1-no-colour",
+  "skill": "H",
+  "pair_bands": true,
+  "pair_evidence": true,
+  "base": true,
+  "tau_card": 0.3,
+  "tau_band": 1.0,
+  "colour": false
+ },
+ {
+  "name": "J1-no-pair",
+  "skill": "H",
+  "pair_bands": false,
+  "pair_evidence": false,
+  "base": true,
+  "tau_card": 0.3,
+  "tau_band": 1.0,
+  "pair": false
+ },
+ {
+  "name": "J1-no-shift",
+  "skill": "H",
+  "pair_bands": true,
+  "pair_evidence": true,
+  "base": true,
+  "tau_card": 0.3,
+  "tau_band": 1.0,
+  "shift": false
+ },
+ {
+  "name": "J1-no-features",
+  "skill": "H",
+  "pair_bands": true,
+  "pair_evidence": true,
+  "base": true,
+  "tau_card": 0.3,
+  "tau_band": 1.0,
+  "features": false
+ },
+ {
+  "name": "J1-no-outcome",
+  "skill": "H",
+  "pair_bands": true,
+  "pair_evidence": true,
+  "base": true,
+  "tau_card": 0.3,
+  "tau_band": 1.0,
+  "outcome": false
+ }
+]

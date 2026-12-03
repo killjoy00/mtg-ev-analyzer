@@ -1,0 +1,314 @@
+name: Pool-aware v7 joint - frozen J2-s1 development-only contract
+# Never accesses validation/assessment labels or production. Every probability
+# and pooled artifact is pinned by exact ID and SHA256. Final module pin must
+# follow successful 31-format, two-map development dry run.
+on:
+  push:
+    branches: [research/v7-joint-metrics]
+    paths: ['.github/workflows/pool-aware-v7-joint-metrics.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: pool-aware-v7-joint-metrics-frozen-j2-s1
+  cancel-in-progress: false
+env:
+  PYTHONPATH: scripts:.
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+jobs:
+  prepare:
+    if: github.repository == 'killjoy00/mtg-ev-analyzer' && github.ref == 'refs/heads/research/v7-joint-metrics'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check -r research/card-strength-requirements.txt
+      - name: Synthetic frozen module contracts and file SHA256
+        run: |
+          python scripts/pool_aware_v7_joint_metrics.py --self-test
+          git rev-parse HEAD
+          sha256sum scripts/pool_aware_v7_joint_metrics.py
+      - name: Authenticate complete frozen pooled ZIP and initial recipe configuration
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/pooled artifacts/config
+          manifest=research/V7-JOINT-METRICS-ROUND3-INPUTS.json
+          aid=$(jq -r '.pooled.id' "$manifest")
+          digest=$(jq -r '.pooled.sha256' "$manifest")
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$aid/zip" > artifacts/pooled.zip
+          echo "$digest  artifacts/pooled.zip" | sha256sum -c -
+          unzip -q artifacts/pooled.zip -d artifacts/pooled
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/890b5e0900104a0bb78735522f84d5e074bd02a4" --jq .content | base64 -d > artifacts/config/config.json
+          python - <<'PY'
+          from pathlib import Path
+          from pool_aware_v7_joint_metrics import frozen_configuration, frozen_temperatures
+          c=frozen_configuration(Path('artifacts/config/config.json'),phase='development',require_tau=False)
+          for evidence,s in [('strict_game_time','dft'),('legacy','hbg'),('strict_game_time','powered-cube')]:
+              print(s,frozen_temperatures(c,evidence,s,Path('artifacts/pooled/pooled.json')))
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: frozen-j2-s1-pooled
+          path: artifacts/pooled
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: frozen-j2-s1-recipe-preflight
+          path: artifacts/config
+          if-no-files-found: error
+
+  agent_tau:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check -r research/card-strength-requirements.txt
+      - name: Require grading-agent handoff recorded in owner configuration
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/config
+          deadline=$((SECONDS + 8400))
+          while (( SECONDS < deadline )); do
+            if gh api --method GET "repos/$GITHUB_REPOSITORY/contents/research/POOL-AWARE-V7-JOINT-CONFIG.json" \
+                 -f ref=claude/quirky-cerf-5d2hex --jq .content | base64 -d > artifacts/config/config.json && \
+                 python -c 'from pathlib import Path; from pool_aware_v7_joint_metrics import frozen_configuration; c=frozen_configuration(Path("artifacts/config/config.json"),phase="development"); print(c["map_b"])'; then
+              sha256sum artifacts/config/config.json
+              exit 0
+            fi
+            sleep 60
+          done
+          echo "::error::Missing complete grading-agent tau handoff in owner configuration"
+          exit 1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: frozen-j2-s1-agent-config
+          path: artifacts/config
+          if-no-files-found: error
+
+  preflight:
+    needs: prepare
+    name: Frozen J2-s1 preflight - ${{ matrix.set }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        set: [hbg, woe, mom, powered-cube]
+    env:
+      AWS_DEFAULT_REGION: auto
+      RESEARCH_SET: ${{ matrix.set }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check -r research/card-strength-requirements.txt
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: frozen-j2-s1-pooled
+          path: artifacts/pooled
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: frozen-j2-s1-recipe-preflight
+          path: artifacts/config
+      - name: Download pinned development artifact and verify SHA256
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/develop
+          manifest=research/V7-JOINT-METRICS-ROUND3-INPUTS.json
+          aid=$(jq -r --arg s "$RESEARCH_SET" '.formats[$s].id' "$manifest")
+          digest=$(jq -r --arg s "$RESEARCH_SET" '.formats[$s].sha256' "$manifest")
+          source=$(jq -r --arg s "$RESEARCH_SET" '.formats[$s].run_id' "$manifest")
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$aid/zip" > artifacts/develop.zip
+          echo "$digest  artifacts/develop.zip" | sha256sum -c -
+          unzip -q artifacts/develop.zip -d artifacts/develop
+          test -f artifacts/develop/holdout-probabilities-J2-s1.npz
+          echo "PROB_RUN_ID=$source" >> "$GITHUB_ENV"
+          rm artifacts/develop.zip
+      - name: Recover measured expansion fit and rules
+        if: "!contains(fromJSON('[\"woe\",\"bro\",\"dmu\",\"hbg\",\"mom\",\"neo\",\"one\",\"sir\",\"snc\"]'), matrix.set)"
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 45942026287
+          name: pool-aware-expansion-report-${{ matrix.set }}
+          path: artifacts/reviewed/prior
+      - name: Recover measured legacy/duplicate-filtered fit and rules
+        if: contains(fromJSON('["woe","bro","dmu","hbg","mom","neo","one","sir","snc"]'), matrix.set)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46028685209
+          name: pool-aware-recovery-report-${{ matrix.set }}
+          path: artifacts/reviewed/prior
+      - name: Restore exact retained public archives
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: python -u scripts/pool_aware_skill_reviewed_validation.py --stage restore --set "$RESEARCH_SET" --work artifacts/reviewed/input --output artifacts/reviewed/result
+      - name: Authenticate prior fit, metadata and windows
+        run: python -u scripts/pool_aware_skill_reviewed_validation.py --stage inputs --set "$RESEARCH_SET" --prior artifacts/reviewed/prior --work artifacts/reviewed/input --output artifacts/reviewed/result
+      - name: Execute frozen recipe metrics using audited residual holdout
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha256sum scripts/pool_aware_v7_joint_metrics.py
+          python -u scripts/pool_aware_v7_joint_metrics.py \
+            --set "$RESEARCH_SET" --run-id 46284666821 --source-run-id "$PROB_RUN_ID" \
+            --arm J2-s1 --probability artifacts/develop/holdout-probabilities-J2-s1.npz \
+            --development-report artifacts/develop/development.json --prior artifacts/reviewed/prior \
+            --phase development --dry-run --grade-map A --config-file artifacts/config/config.json \
+            --temperature-file artifacts/pooled/pooled.json --output artifacts/metrics
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: frozen-j2-s1-preflight-${{ matrix.set }}
+          path: artifacts/metrics
+          retention-days: 90
+          if-no-files-found: error
+
+  full:
+    needs: [prepare, agent_tau]
+    name: Frozen J2-s1 full - ${{ matrix.set }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        set: [blb, bro, dft, dmu, dsk, ecl, eoe, fdn, fin, fra, hbg, hob, ktk, lci, ltr, mh3, mkm, mom, msh, neo, one, otj, pio, powered-cube, sir, snc, sos, tdm, tla, tmt, woe]
+    env:
+      AWS_DEFAULT_REGION: auto
+      RESEARCH_SET: ${{ matrix.set }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check -r research/card-strength-requirements.txt
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: frozen-j2-s1-pooled
+          path: artifacts/pooled
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: frozen-j2-s1-agent-config
+          path: artifacts/config
+      - name: Download pinned development artifact and verify SHA256
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/develop
+          manifest=research/V7-JOINT-METRICS-ROUND3-INPUTS.json
+          aid=$(jq -r --arg s "$RESEARCH_SET" '.formats[$s].id' "$manifest")
+          digest=$(jq -r --arg s "$RESEARCH_SET" '.formats[$s].sha256' "$manifest")
+          source=$(jq -r --arg s "$RESEARCH_SET" '.formats[$s].run_id' "$manifest")
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$aid/zip" > artifacts/develop.zip
+          echo "$digest  artifacts/develop.zip" | sha256sum -c -
+          unzip -q artifacts/develop.zip -d artifacts/develop
+          test -f artifacts/develop/holdout-probabilities-J2-s1.npz
+          echo "PROB_RUN_ID=$source" >> "$GITHUB_ENV"
+          rm artifacts/develop.zip
+      - name: Recover measured expansion fit and rules
+        if: "!contains(fromJSON('[\"woe\",\"bro\",\"dmu\",\"hbg\",\"mom\",\"neo\",\"one\",\"sir\",\"snc\"]'), matrix.set)"
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 45942026287
+          name: pool-aware-expansion-report-${{ matrix.set }}
+          path: artifacts/reviewed/prior
+      - name: Recover measured legacy/duplicate-filtered fit and rules
+        if: contains(fromJSON('["woe","bro","dmu","hbg","mom","neo","one","sir","snc"]'), matrix.set)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46028685209
+          name: pool-aware-recovery-report-${{ matrix.set }}
+          path: artifacts/reviewed/prior
+      - name: Restore exact retained public archives
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: python -u scripts/pool_aware_skill_reviewed_validation.py --stage restore --set "$RESEARCH_SET" --work artifacts/reviewed/input --output artifacts/reviewed/result
+      - name: Authenticate prior fit, metadata and windows
+        run: python -u scripts/pool_aware_skill_reviewed_validation.py --stage inputs --set "$RESEARCH_SET" --prior artifacts/reviewed/prior --work artifacts/reviewed/input --output artifacts/reviewed/result
+      - name: Execute frozen recipe metrics using audited residual holdout
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha256sum scripts/pool_aware_v7_joint_metrics.py
+          python -u scripts/pool_aware_v7_joint_metrics.py \
+            --set "$RESEARCH_SET" --run-id 46284666821 --source-run-id "$PROB_RUN_ID" \
+            --arm J2-s1 --probability artifacts/develop/holdout-probabilities-J2-s1.npz \
+            --development-report artifacts/develop/development.json --prior artifacts/reviewed/prior \
+            --phase development --dry-run --grade-map B --config-file artifacts/config/config.json \
+            --temperature-file artifacts/pooled/pooled.json --output artifacts/metrics
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: frozen-j2-s1-full-${{ matrix.set }}
+          path: artifacts/metrics
+          retention-days: 90
+          if-no-files-found: error
+
+  aggregate:
+    needs: full
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        map: [B, A]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check -r research/card-strength-requirements.txt
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: frozen-j2-s1-full-*
+          path: artifacts/metrics
+      - name: Require all 31 formats and both raw/tempered views
+        run: |
+          mkdir -p artifacts/report
+          python -u scripts/pool_aware_v7_joint_metrics.py --aggregate --phase development --run-id 46284666821 --grade-map "${{ matrix.map }}" --input artifacts/metrics --output artifacts/report/pooled.json
+          cat artifacts/report/pooled.md >> "$GITHUB_STEP_SUMMARY"
+          git rev-parse HEAD
+          sha256sum scripts/pool_aware_v7_joint_metrics.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: frozen-j2-s1-pooled-map-${{ matrix.map }}
+          path: artifacts/report
+          if-no-files-found: error

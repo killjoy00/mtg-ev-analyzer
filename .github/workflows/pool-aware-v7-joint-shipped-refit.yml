@@ -1,0 +1,211 @@
+name: Pool-aware v7 joint - shipped refit and second shadow
+
+# Issue #1863, protocol "Shipped coefficients". After the owner accepts the
+# single read, the frozen recipe is refitted on baseline, residual and
+# validation together (six fits per format: the full fit and one per training
+# fold) and the stored Pack One puzzles are rescored fold-isolated. Blocked in
+# code unless the joint config records the owner's approval
+# (`shipped_refit.owner_approved`). Per format: the second shadow report, the
+# v7 corpus scores (server grade parity checked, sealed to R2 under v7-build/),
+# and how far scores and coefficients moved from the isolated shadow pinned in
+# SHADOW_RUN_ID. Read-only production; private files stay in RUNNER_TEMP and
+# are removed; aggregates only are uploaded. Runs only on commits tagged
+# [shipped-refit].
+
+on:
+  push:
+    branches: [claude/quirky-cerf-5d2hex]
+    paths: ['.github/workflows/pool-aware-v7-joint-shipped-refit.yml']
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: pool-aware-v7-joint-shipped-refit
+  cancel-in-progress: false
+
+env:
+  PYTHONPATH: scripts:.
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+  RARITY_SNAPSHOT_SHA256: caa9ce7a2225831999c95db1ce48840b309a94f7f99e5f3f751448cd227e9123
+  JOINT_CONFIG: research/POOL-AWARE-V7-JOINT-CONFIG.json
+  # The full-matrix isolated shadow run whose sealed scores and parameters are the "before" side.
+  SHADOW_RUN_ID: '47039288854'
+
+jobs:
+  shadow:
+    if: github.repository == 'killjoy00/mtg-ev-analyzer' && github.ref == 'refs/heads/claude/quirky-cerf-5d2hex' && contains(github.event.head_commit.message, '[shipped-refit]')
+    name: Shipped refit - ${{ matrix.set }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        # every format with stored puzzles (HBG, PIO and SIR have none). The longest first: in the
+        # isolated shadow MOM took 313 min, DMU 276 and SNC 215, and the refit trains on about 20% more rows.
+        set: [mom, dmu, snc, otj, ltr, lci, mkm, fin, blb, dsk, dft, fdn, woe, neo, eoe, mh3, sos, tla, ecl, one,
+              msh, powered-cube, tdm, hob, fra, bro, ktk, tmt]
+    env:
+      AWS_DEFAULT_REGION: auto
+      RESEARCH_SET: ${{ matrix.set }}
+    steps:
+      - name: Require the pinned isolated shadow run
+        run: |
+          [[ "$SHADOW_RUN_ID" =~ ^[0-9]+$ ]] || { echo "SHADOW_RUN_ID is not pinned"; exit 1; }
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Require the owner's recorded approval (before any data is read)
+        # the table builder enforces the same rule (require_shipped_refit_approved)
+        run: |
+          jq -e '.status == "frozen" and ((.shipped_refit.owner_approved // "") | type == "string" and (gsub("\\s"; "") | length) > 0)' "$JOINT_CONFIG" > /dev/null \
+            || { echo "shipped refit is blocked: no owner approval recorded in the joint config"; exit 1; }
+          jq -r '"approved: " + .shipped_refit.owner_approved' "$JOINT_CONFIG"
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '17313c11e8a7aa2b05b0e79cd5dc3b6719ab5889'
+          path: production-policy
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install --disable-pip-version-check -r research/card-strength-requirements.txt 'psycopg[binary]==3.2.9'
+          npm install -g neon@4.17.4
+      - run: |
+          python scripts/pool_aware_v7_joint_tables.py --self-test
+          python scripts/pool_aware_v7_joint_model.py --self-test
+          python scripts/pool_aware_v7_joint_production.py --self-test
+          python scripts/pool_aware_v7_joint_shadow.py
+          python scripts/pool_aware_v7_score_movement.py --self-test
+          python scripts/pool_aware_v7_corpus_scores.py --self-test
+          node scripts/v7-corpus-scores-seal.mjs self-test
+          node scripts/v7-corpus-grade-parity.mjs self-test
+      - name: Rarity card snapshot
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46160457273
+          name: pool-aware-rarity-card-snapshot
+          path: artifacts/rarity
+      - name: Recover measured expansion fit and rules
+        if: "!contains(fromJSON('[\"woe\",\"bro\",\"dmu\",\"hbg\",\"mom\",\"neo\",\"one\",\"sir\",\"snc\"]'), matrix.set)"
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 45942026287
+          name: pool-aware-expansion-report-${{ matrix.set }}
+          path: artifacts/reviewed/prior
+      - name: Recover measured legacy/duplicate-filtered fit and rules
+        if: contains(fromJSON('["woe","bro","dmu","hbg","mom","neo","one","sir","snc"]'), matrix.set)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46028685209
+          name: pool-aware-recovery-report-${{ matrix.set }}
+          path: artifacts/reviewed/prior
+      - name: Restore exact retained public archives
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: python -u scripts/pool_aware_skill_reviewed_validation.py --stage restore --set "$RESEARCH_SET" --work artifacts/reviewed/input --output artifacts/reviewed/result
+      - name: Authenticate prior fit, metadata and windows
+        run: python -u scripts/pool_aware_skill_reviewed_validation.py --stage inputs --set "$RESEARCH_SET" --prior artifacts/reviewed/prior --work artifacts/reviewed/input --output artifacts/reviewed/result
+      - name: Pin production membership and selection policy
+        run: |
+          mkdir -p artifacts/shadow
+          node --input-type=module <<'JS' > artifacts/shadow/policy.json
+          import {corpusMembership} from './production-policy/worker/corpus-components.mjs';
+          import versions from './production-policy/model-versions.json' with {type:'json'};
+          import policy from './production-policy/data/selection-policy.json' with {type:'json'};
+          console.log(JSON.stringify({commit:'17313c11e8a7aa2b05b0e79cd5dc3b6719ab5889',
+            parent:versions.v6.corpus_version,model:versions.v6.model_version,
+            membership:corpusMembership({serving:true}),max_pick:policy.max_pick}));
+          JS
+      - name: Shipped tables (baseline + residual + validation, stored puzzles; read-only production)
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          connection_file="$RUNNER_TEMP/v7-shipped.connection"
+          trap 'rm -f "$connection_file"' EXIT
+          connection=$(neon connection-string br-orange-feather-ayps8kep --project-id patient-shadow-91417882 --database-name pack1 --role-name pack1_owner)
+          echo "::add-mask::$connection"
+          printf '%s' "$connection" > "$connection_file"
+          unset connection
+          python -u scripts/pool_aware_v7_joint_tables.py --phase shipped --set "$RESEARCH_SET" --prior artifacts/reviewed/prior --snapshot artifacts/rarity/snapshot.json --snapshot-sha256 "$RARITY_SNAPSHOT_SHA256" --output "$RUNNER_TEMP/shadow-tables" --connection-file "$connection_file" --policy artifacts/shadow/policy.json --private-output "$RUNNER_TEMP/puzzles-$RESEARCH_SET.json" --metadata-output "$RUNNER_TEMP/metadata-$RESEARCH_SET.pkl"
+      - name: Shipped fit, fold refits and isolated scoring
+        run: python -u scripts/pool_aware_v7_joint_model.py --tables "$RUNNER_TEMP/shadow-tables/joint-tables-$RESEARCH_SET.npz" --shadow "$JOINT_CONFIG" --output "$RUNNER_TEMP/shadow-fit"
+      - name: Second shadow report (aggregates)
+        run: python -u scripts/pool_aware_v7_joint_isolated_shadow.py --set "$RESEARCH_SET" --joint "$RUNNER_TEMP/shadow-fit" --metadata "$RUNNER_TEMP/metadata-$RESEARCH_SET.pkl" --private-output "$RUNNER_TEMP/puzzles-$RESEARCH_SET.json" --private-scores "$RUNNER_TEMP/scores-$RESEARCH_SET.json" --policy artifacts/shadow/policy.json --tables-report "$RUNNER_TEMP/shadow-tables/joint-tables-$RESEARCH_SET.json" --output artifacts/shadow-out/shipped-shadow-$RESEARCH_SET.json
+      - name: v7 corpus scores (sealed to private storage; counts only uploaded)
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: |
+          set -euo pipefail
+          umask 077
+          scores="$RUNNER_TEMP/v7-corpus-scores-$RESEARCH_SET.jsonl"
+          sealed="$RUNNER_TEMP/v7-corpus-scores-$RESEARCH_SET.sealed.json"
+          summary="artifacts/shadow-out/v7-corpus-scores-$RESEARCH_SET.json"
+          python -u scripts/pool_aware_v7_corpus_scores.py --set "$RESEARCH_SET" --joint "$RUNNER_TEMP/shadow-fit" --private-map "$RUNNER_TEMP/puzzles-$RESEARCH_SET.json" --private-output "$scores" --summary "$summary"
+          # the server's v4 rule must reproduce every stored grade exactly
+          node scripts/v7-corpus-grade-parity.mjs check "$RESEARCH_SET" "$scores" > "$RUNNER_TEMP/v7-parity.json"
+          node scripts/v7-corpus-scores-seal.mjs seal "$scores" "$sealed"
+          node scripts/v7-corpus-scores-seal.mjs open "$sealed" "$RUNNER_TEMP/v7-roundtrip.jsonl"
+          cmp -s "$scores" "$RUNNER_TEMP/v7-roundtrip.jsonl"
+          rm -f "$RUNNER_TEMP/v7-roundtrip.jsonl"
+          key="v7-build/corpus-scores/shipped/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/$RESEARCH_SET.sealed.json"
+          aws s3 cp "$sealed" "s3://$R2_BUCKET/$key" --endpoint-url "$R2_ENDPOINT" --only-show-errors
+          jq --slurpfile parity "$RUNNER_TEMP/v7-parity.json" --arg key "$key" --arg sealed "$(sha256sum "$sealed" | cut -d' ' -f1)" \
+            '. + {grade_parity: $parity[0], sealed_r2_key: $key, sealed_sha256: $sealed}' "$summary" > "$RUNNER_TEMP/v7-summary.json"
+          mv "$RUNNER_TEMP/v7-summary.json" "$summary"
+          cat "$summary"
+      - name: Isolated shadow parameters (pinned run)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.SHADOW_RUN_ID }}
+          name: pool-aware-v7-joint-isolated-shadow-${{ matrix.set }}
+          path: artifacts/before
+      - name: Score and coefficient movement from the isolated shadow (aggregates)
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key=$(jq -r .sealed_r2_key "artifacts/before/v7-corpus-scores-$RESEARCH_SET.json")
+          [[ "$key" == v7-build/corpus-scores/isolated-shadow/$SHADOW_RUN_ID-*/$RESEARCH_SET.sealed.json ]]
+          aws s3 cp "s3://$R2_BUCKET/$key" "$RUNNER_TEMP/v7-before.sealed.json" --endpoint-url "$R2_ENDPOINT" --only-show-errors
+          [ "$(sha256sum "$RUNNER_TEMP/v7-before.sealed.json" | cut -d' ' -f1)" = "$(jq -r .sealed_sha256 "artifacts/before/v7-corpus-scores-$RESEARCH_SET.json")" ]
+          node scripts/v7-corpus-scores-seal.mjs open "$RUNNER_TEMP/v7-before.sealed.json" "$RUNNER_TEMP/v7-before.jsonl"
+          python -u scripts/pool_aware_v7_score_movement.py --set "$RESEARCH_SET" --before "$RUNNER_TEMP/v7-before.jsonl" --after "$RUNNER_TEMP/v7-corpus-scores-$RESEARCH_SET.jsonl" --before-parameters "artifacts/before/shadow-parameters-$RESEARCH_SET.npz" --after-parameters "$RUNNER_TEMP/shadow-fit/shadow-parameters.npz" --output "artifacts/shadow-out/movement-$RESEARCH_SET.json"
+      - name: Aggregates for upload (no puzzle-level files)
+        run: |
+          cp "$RUNNER_TEMP/shadow-fit/shadow.json" artifacts/shadow-out/shipped-fit-$RESEARCH_SET.json
+          cp "$RUNNER_TEMP/shadow-tables/joint-tables-$RESEARCH_SET.json" artifacts/shadow-out/shipped-tables-$RESEARCH_SET.json
+          cp "$RUNNER_TEMP/shadow-fit/shadow-parameters.npz" artifacts/shadow-out/shipped-parameters-$RESEARCH_SET.npz
+      - name: Remove private files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/shadow-tables" "$RUNNER_TEMP/shadow-fit" "$RUNNER_TEMP/puzzles-$RESEARCH_SET.json" "$RUNNER_TEMP/scores-$RESEARCH_SET.json" "$RUNNER_TEMP/metadata-$RESEARCH_SET.pkl" "$RUNNER_TEMP"/v7-corpus-scores-* "$RUNNER_TEMP"/v7-roundtrip.jsonl "$RUNNER_TEMP"/v7-parity.json "$RUNNER_TEMP"/v7-before.*
+      # aggregates only (private files were removed above), kept even if the v7 rehearsal step fails
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pool-aware-v7-joint-shipped-refit-${{ matrix.set }}
+          retention-days: 90
+          if-no-files-found: error
+          path: artifacts/shadow-out

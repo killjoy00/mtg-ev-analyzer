@@ -1,0 +1,182 @@
+name: Pool-aware v7 joint - development fits (holdout only)
+
+# Issue #1863, protocol research/POOL-AWARE-V7-JOINT-PROTOCOL.md. Fits the
+# listed J configurations on each format's development training rows and
+# scores the 30% residual holdout. The validation window is never opened. No
+# production access or writes. Runs only on commits tagged [joint-develop].
+#
+# Inputs (all pinned here):
+#   TABLES_RUN_ID / TABLES_RUN_ID_MOM  development tables (v4: all 31 formats, draft times)
+#   CONFIGS                            configuration list
+#   SHARED_PRIOR_ARM / SHARED_PRIOR_RUN_*  arm and develop runs whose structural fits
+#                                      give the cross-format shared prior (pass 2)
+#   SETS                               JSON list of formats to fit (default all 31)
+#   EXTRA_DEVELOP_RUN                  optional earlier develop run whose per-format
+#                                      results join this run's aggregate (no duplicates)
+# Round 4: research/v7-joint-dev-round4.json (pooling, per-pick stages, printed colours).
+# Round 4 complete (runs 46341678103 + 46361079326): J2-s1 remains the recipe.
+# Round 5: research/v7-joint-dev-round5-drift.json (age-weighted half-lives 120/60/30/14 days;
+# unweighted J2-s1 must reproduce round 4) on tables run 46446607413 (schema v4).
+# Round 5 complete (run 46507158294): hl14 best, at the grid edge; confounded with prior strength.
+# Round 5b: research/v7-joint-dev-round5b-drift-controls.json (normalised and uniform controls at 14 days;
+# owner: no half-life below 14 days).
+
+on:
+  push:
+    branches: [claude/quirky-cerf-5d2hex]
+    paths: ['.github/workflows/pool-aware-v7-joint-develop.yml']
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: pool-aware-v7-joint-develop
+  cancel-in-progress: false
+
+env:
+  PYTHONPATH: scripts:.
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+  TABLES_RUN_ID: '46446607413'
+  TABLES_RUN_ID_MOM: '46446607413'
+  CONFIGS: research/v7-joint-dev-round5b-drift-controls.json
+  SHARED_PRIOR_ARM: J2-s1
+  SHARED_PRIOR_RUN_1: '46284666821'
+  SHARED_PRIOR_RUN_2: '46310120996'
+  SHARED_PRIOR_RUN_3: '46316888773'
+  SETS: '["blb","bro","dft","dmu","dsk","ecl","eoe","fdn","fin","fra","hbg","hob","ktk","lci","ltr","mh3","mkm","mom","msh","neo","one","otj","pio","powered-cube","sir","snc","sos","tdm","tla","tmt","woe"]'
+  EXTRA_DEVELOP_RUN: ''
+
+jobs:
+  shared-prior:
+    if: github.repository == 'killjoy00/mtg-ev-analyzer' && github.ref == 'refs/heads/claude/quirky-cerf-5d2hex' && contains(github.event.head_commit.message, '[joint-develop]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      sets: ${{ steps.sets.outputs.sets }}
+    steps:
+      - id: sets
+        run: echo "sets=$SETS" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check -r research/card-strength-requirements.txt
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.SHARED_PRIOR_RUN_1 }}
+          pattern: pool-aware-v7-joint-develop-*
+          path: artifacts/pass1/run1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.SHARED_PRIOR_RUN_2 }}
+          pattern: pool-aware-v7-joint-develop-*
+          path: artifacts/pass1/run2
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.SHARED_PRIOR_RUN_3 }}
+          pattern: pool-aware-v7-joint-develop-*
+          path: artifacts/pass1/run3
+      - name: Cross-format shared structural estimate
+        run: |
+          python -u scripts/pool_aware_v7_joint_aggregate.py --input artifacts/pass1 --output artifacts/shared/shared-prior.json --shared-prior-arm "$SHARED_PRIOR_ARM"
+          python -c "import json;r=json.load(open('artifacts/shared/shared-prior.json'));assert len(r['formats'])==30,r['formats'];print(len(r['formats']),'formats')"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pool-aware-v7-joint-shared-prior
+          retention-days: 90
+          if-no-files-found: error
+          path: artifacts/shared
+
+  develop:
+    needs: shared-prior
+    name: Joint development - ${{ matrix.set }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        set: ${{ fromJSON(needs.shared-prior.outputs.sets) }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check -r research/card-strength-requirements.txt
+      - run: python scripts/pool_aware_v7_joint_model.py --self-test
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ matrix.set == 'mom' && env.TABLES_RUN_ID_MOM || env.TABLES_RUN_ID }}
+          name: pool-aware-v7-joint-tables-${{ matrix.set }}
+          path: artifacts/tables
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: pool-aware-v7-joint-shared-prior
+          path: artifacts/shared
+      - name: Verify table digest
+        run: |
+          python - <<'PY'
+          import json, hashlib, pathlib, os
+          s = os.environ['SET']
+          r = json.loads(pathlib.Path(f'artifacts/tables/joint-tables-{s}.json').read_text())
+          h = hashlib.sha256(pathlib.Path(f'artifacts/tables/joint-tables-{s}.npz').read_bytes()).hexdigest()
+          assert r['tables_sha256'] == h and r['validation_opened'] is False and r['set'] == s
+          assert r['schema'] in ('v7-joint-tables-v3', 'v7-joint-tables-v4'), r['schema']
+          print('tables verified', h)
+          PY
+        env:
+          SET: ${{ matrix.set }}
+      - name: Fit configurations and score the holdout
+        run: python -u scripts/pool_aware_v7_joint_model.py --tables artifacts/tables/joint-tables-${{ matrix.set }}.npz --configs "$CONFIGS" --shared-prior artifacts/shared/shared-prior.json --output artifacts/develop/${{ matrix.set }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pool-aware-v7-joint-develop-${{ matrix.set }}
+          retention-days: 90
+          if-no-files-found: error
+          path: artifacts/develop/${{ matrix.set }}
+
+  aggregate:
+    needs: develop
+    if: always() && needs.develop.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check -r research/card-strength-requirements.txt
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: pool-aware-v7-joint-develop-*
+          path: artifacts/develop
+      - name: Per-format results from an earlier develop run
+        if: env.EXTRA_DEVELOP_RUN != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.EXTRA_DEVELOP_RUN }}
+          pattern: pool-aware-v7-joint-develop-*
+          path: artifacts/develop-extra
+      - name: Drop the earlier run's pooled summary (recomputed here)
+        run: rm -rf artifacts/develop-extra/pool-aware-v7-joint-develop-pooled artifacts/develop/pool-aware-v7-joint-develop-pooled
+      - run: python -u scripts/pool_aware_v7_joint_aggregate.py --input artifacts --output artifacts/pooled/pooled.json
+      - run: cat artifacts/pooled/pooled.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pool-aware-v7-joint-develop-pooled
+          retention-days: 90
+          if-no-files-found: error
+          path: artifacts/pooled

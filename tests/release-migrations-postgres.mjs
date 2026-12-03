@@ -8,6 +8,8 @@ import {fixturePool} from './support/postgres-fixture.mjs';
 import {verifyLabQueue} from './support/lab-postgres-contract.mjs';
 import {applyReleaseMigrations as applyReleaseMigrationsCore,runNontransactionalPsql} from '../scripts/apply-release-migrations.mjs';
 import {verifyBaselineSchema} from '../scripts/migration-schema.mjs';
+import {V7_DECLARED} from './support/v7-rollout-fixture.mjs';
+import {restorePreV7Schema,reapplyV7Migration} from './support/v7-staged-schema.mjs';
 // Mirror the production guarded migration executor: concurrent indexes must
 // be built by a separate psql session outside the ledger transaction. This
 // runs only against fixturePool's guarded local disposable PostgreSQL URL.
@@ -43,6 +45,13 @@ try {
    EXISTS(SELECT 1 FROM game_results) scores,
    EXISTS(SELECT 1 FROM draft_run_shares) replays`)).rows[0];
  assert.ok(Object.values(histories).every(Boolean),'All preserved history fixtures must be populated');
+ // In the declared v7 rollout state the fixture also holds the owner-gated 0089,
+ // which production applies only after its ledger exists. Return to the schema
+ // just before 0089 for the first-ledger test; 0089 is applied again below.
+ if(V7_DECLARED) {
+   const restored=await restorePreV7Schema(q);
+   assert.ok(restored.includes('function:pack1_build_serving_snapshot(text,text,text)'),'The declared fixture held 0089 and is returned to the schema before it');
+ }
  // prepare-test-database applies the complete current manifest before this
  // suite. Recreate the frozen production baseline for the first-ledger test:
  // 0074's known new trigger must be absent until the release runner installs it.
@@ -170,5 +179,7 @@ try {
  await assert.rejects(applyReleaseMigrations(client,{root,baseline}),/Immutable migration changed/);
  const history=s=>JSON.parse(s).map(({revision,jobs,snapshots,...saved})=>saved);
  assert.deepEqual(history(await state()),history(before),'Real input edits preserve all saved history');
+ // Apply 0089 again as the v7 release stage does; the staged schema must return exactly.
+ if(V7_DECLARED) await reapplyV7Migration(q,process.env.PACK1_TEST_DATABASE_URL);
  console.log('PASS: real release-plan idempotence, baseline drift, concurrent runners, rollback, failed concurrent build, historical preservation and source/removal/rating/activation invalidation.');
 } finally {await q('ROLLBACK').catch(()=>{});client.release();await pool.end();fs.rmSync(root,{recursive:true,force:true});}

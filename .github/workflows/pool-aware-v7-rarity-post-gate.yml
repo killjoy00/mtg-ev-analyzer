@@ -1,0 +1,231 @@
+name: Pool-aware v7 - rarity decision after per-change calibration gate
+
+on:
+  push:
+    branches: [research/v7-rarity-shrinkage-20261128]
+    paths: ['.github/workflows/pool-aware-v7-rarity-post-gate.yml']
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: pool-aware-v7-rarity-post-per-change-gate
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    if: github.repository == 'killjoy00/mtg-ev-analyzer' && github.ref == 'refs/heads/research/v7-rarity-shrinkage-20261128'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PYTHONPATH: scripts:.
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check numpy==2.3.5 scipy==1.17.0
+      - run: |
+          python -m py_compile scripts/pool_aware_v7_rarity_post_gate.py
+          python scripts/pool_aware_v7_per_change_gate.py --self-test
+          python scripts/pool_aware_v7_rarity_shrinkage_ab.py --self-test
+
+  gate-dependency:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    outputs:
+      both_pass: ${{ steps.select.outputs.both_pass }}
+      gate_sha: ${{ steps.select.outputs.gate_sha }}
+    env:
+      PYTHONPATH: scripts:.
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Wait for exact predeclared gate run
+        run: |
+          while true; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/46208605290" > /tmp/gate-run.json
+            [ "$(jq -r .head_sha /tmp/gate-run.json)" = '9b43330053980c78e389ff265f04b5a48b014d32' ]
+            status=$(jq -r .status /tmp/gate-run.json)
+            if [ "$status" = completed ]; then
+              [ "$(jq -r .conclusion /tmp/gate-run.json)" = success ] || { echo 'Gate did not pass execution; no rarity decision authorized'; exit 1; }
+              break
+            fi
+            echo "Exact gate status: $status"
+            sleep 60
+          done
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46208605290/artifacts?per_page=100" | jq -e '.artifacts | map(select(.name=="pool-aware-per-change-gate-decision" and .expired==false and (.digest|startswith("sha256:")))) | length==1'
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check numpy==2.3.5 scipy==1.17.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46208605290
+          name: pool-aware-per-change-gate-decision
+          path: artifacts/gate
+      - name: Authenticate gate, compute exactly permitted surviving structure
+        id: select
+        run: |
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          from pool_aware_archive import sha256
+          import pool_aware_v7_rarity_post_gate as p
+          g,s=p.gate_input(Path('artifacts/gate/decision.json'))
+          with open(os.environ['GITHUB_OUTPUT'],'a') as out:
+              print('both_pass='+str(all(s.values())).lower(),file=out)
+              print('gate_sha='+sha256(Path('artifacts/gate/decision.json')),file=out)
+          print(json.dumps({'surviving_changes':s,'feature_sha256':p.selected_feature(s)}))
+          PY
+
+  rarity-test:
+    needs: gate-dependency
+    name: Gate-selected rarity residual comparison - ${{ matrix.set }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        set: [blb, bro, dft, dmu, dsk, ecl, eoe, fdn, fin, fra, hbg, hob, ktk, lci, ltr, mh3, mkm, mom, msh, neo, one, otj, pio, powered-cube, sir, snc, sos, tdm, tla, tmt, woe]
+    env:
+      PYTHONPATH: scripts:.
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      AWS_DEFAULT_REGION: auto
+      RESEARCH_SET: ${{ matrix.set }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check numpy==2.3.5 scipy==1.17.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46208605290
+          name: pool-aware-per-change-gate-decision
+          path: artifacts/gate
+      - run: echo '${{ needs.gate-dependency.outputs.gate_sha }}  artifacts/gate/decision.json' | sha256sum -c -
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46183819301
+          name: pool-aware-context-stage-ab-decision
+          path: artifacts/stage
+      - run: echo 'b13cb9be65853f079a6eb942dabe4233d504a141e5027a0edd368c883e08cc1b  artifacts/stage/decision.json' | sha256sum -c -
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46160457273
+          name: pool-aware-rarity-card-snapshot
+          path: artifacts/rarity
+      - run: echo 'caa9ce7a2225831999c95db1ce48840b309a94f7f99e5f3f751448cd227e9123  artifacts/rarity/snapshot.json' | sha256sum -c -
+      - name: Reuse exact original comparison only if A and B both survive
+        if: ${{ needs.gate-dependency.outputs.both_pass == 'true' && contains(fromJSON('["blb","bro","dft","dmu","dsk","ecl","eoe","fdn","fin","fra","hbg","hob","ktk","lci","ltr","mh3","mkm","msh","neo","one"]'), matrix.set) }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46202497571
+          name: pool-aware-rarity-ab-result-${{ matrix.set }}
+          path: artifacts/retained
+      - name: Recover measured expansion fit and rules
+        if: ${{ !(needs.gate-dependency.outputs.both_pass == 'true' && contains(fromJSON('["blb","bro","dft","dmu","dsk","ecl","eoe","fdn","fin","fra","hbg","hob","ktk","lci","ltr","mh3","mkm","msh","neo","one"]'), matrix.set)) && !contains(fromJSON('["woe","bro","dmu","hbg","mom","neo","one","sir","snc"]'), matrix.set) }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 45942026287
+          name: pool-aware-expansion-report-${{ matrix.set }}
+          path: artifacts/reviewed/prior
+      - name: Recover measured legacy/duplicate-filtered fit and rules
+        if: ${{ !(needs.gate-dependency.outputs.both_pass == 'true' && contains(fromJSON('["blb","bro","dft","dmu","dsk","ecl","eoe","fdn","fin","fra","hbg","hob","ktk","lci","ltr","mh3","mkm","msh","neo","one"]'), matrix.set)) && contains(fromJSON('["woe","bro","dmu","hbg","mom","neo","one","sir","snc"]'), matrix.set) }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46028685209
+          name: pool-aware-recovery-report-${{ matrix.set }}
+          path: artifacts/reviewed/prior
+      - name: Restore exact retained public archives
+        if: ${{ !(needs.gate-dependency.outputs.both_pass == 'true' && contains(fromJSON('["blb","bro","dft","dmu","dsk","ecl","eoe","fdn","fin","fra","hbg","hob","ktk","lci","ltr","mh3","mkm","msh","neo","one"]'), matrix.set)) }}
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: python -u scripts/pool_aware_skill_reviewed_validation.py --stage restore --set "$RESEARCH_SET" --work artifacts/reviewed/input --output artifacts/reviewed/result
+      - name: Authenticate prior fit, metadata and windows
+        if: ${{ !(needs.gate-dependency.outputs.both_pass == 'true' && contains(fromJSON('["blb","bro","dft","dmu","dsk","ecl","eoe","fdn","fin","fra","hbg","hob","ktk","lci","ltr","mh3","mkm","msh","neo","one"]'), matrix.set)) }}
+        run: python -u scripts/pool_aware_skill_reviewed_validation.py --stage inputs --set "$RESEARCH_SET" --prior artifacts/reviewed/prior --work artifacts/reviewed/input --output artifacts/reviewed/result
+      - name: Measure or reuse the comparison on the gate-selected features
+        run: |
+          args=()
+          if [ -f artifacts/retained/rarity-report.json ]; then
+            args+=(--retained artifacts/retained/rarity-report.json)
+          fi
+          python -u scripts/pool_aware_v7_rarity_post_gate.py --set "$RESEARCH_SET" --prior artifacts/reviewed/prior --stage-decision artifacts/stage/decision.json --rarity-snapshot artifacts/rarity/snapshot.json --gate artifacts/gate/decision.json "${args[@]}" --output artifacts/post-gate/rarity-report.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pool-aware-post-gate-rarity-${{ matrix.set }}
+          retention-days: 90
+          if-no-files-found: error
+          path: artifacts/post-gate/rarity-report.json
+
+  decision:
+    needs: [gate-dependency, rarity-test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PYTHONPATH: scripts:.
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check numpy==2.3.5 scipy==1.17.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46208605290
+          name: pool-aware-per-change-gate-decision
+          path: artifacts/gate
+      - run: echo '${{ needs.gate-dependency.outputs.gate_sha }}  artifacts/gate/decision.json' | sha256sum -c -
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46183819301
+          name: pool-aware-context-stage-ab-decision
+          path: artifacts/stage
+      - run: echo 'b13cb9be65853f079a6eb942dabe4233d504a141e5027a0edd368c883e08cc1b  artifacts/stage/decision.json' | sha256sum -c -
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: pool-aware-post-gate-rarity-*
+          path: artifacts/post-gate/sets
+      - name: Apply original rarity decision thresholds once to selected feature set
+        run: python -u scripts/pool_aware_v7_rarity_post_gate.py --aggregate artifacts/post-gate/sets --gate artifacts/gate/decision.json --stage-decision artifacts/stage/decision.json --output artifacts/post-gate/decision.json --summary artifacts/post-gate/tables.md
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pool-aware-post-gate-rarity-decision
+          retention-days: 90
+          if-no-files-found: error
+          path: |
+            artifacts/post-gate/decision.json
+            artifacts/post-gate/tables.md
+      - run: cat artifacts/post-gate/tables.md >> "$GITHUB_STEP_SUMMARY"

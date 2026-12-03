@@ -67,6 +67,10 @@ FROM wanted_first_class s
 ORDER BY set_id,source_snapshot_id NULLS FIRST`,[DRAFT_RUN_CORPUS_VERSION])).rows.filter(s=>!requested.length||requested.includes(s.set_id));
 }
 for(const s of sets) {
+ // A v7 snapshot is derived from its v10 parent (v7-corpus-release.mjs stage),
+ // which carries the parent's ready health after exact count, rating and
+ // findability checks. This scan's import accounting is for direct imports.
+ if(parse(s.manifest)?.v7_parent_snapshot_id){console.log(JSON.stringify({set:s.set_id,skipped:'v7 snapshot: health is carried by the v7 release stage'}));continue;}
  const manifest=parse(s.manifest),f=manifest.full_import||{},picks=new Set(corpusHealthPicks(s.set_id,catalog.sets.find(entry=>entry.id===s.set_id)));
  const historical=s.historical===true||s.historical==='t';
  const puzzleSnapshotId=historical?null:(s.source_snapshot_id||null);

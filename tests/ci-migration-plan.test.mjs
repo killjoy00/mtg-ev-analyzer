@@ -5,7 +5,8 @@ import {migrationPlan} from '../scripts/ci-migration-plan.mjs';
 const manifest=JSON.parse(fs.readFileSync('migrations/manifest.json'));
 test('CI migrations use the authoritative dependency order, including duplicate prefixes',()=>{
   const full=migrationPlan(manifest,'fresh',{fresh:true});
-  assert.deepEqual(full,manifest.ordered.map(name=>'migrations/'+name));
+  const gated=new Set(Object.keys(manifest.owner_gated||{}));
+  assert.deepEqual(full,manifest.ordered.filter(name=>!gated.has(name)).map(name=>'migrations/'+name));
   for(const plan of ['backend-gate-backlog','launch-load','launch-distributed']) {
     const selected=migrationPlan(manifest,plan);
     assert.deepEqual(selected,full.filter(path=>manifest.release_paths[plan].migrations.includes(path.slice(11))));
@@ -24,4 +25,16 @@ test('merged midseason schedule migration remains in all clone schema plans with
     const prerequisite=selected.indexOf('migrations/0083_private_patreon_season_receipts.sql');
     assert.ok(prerequisite>=0 && selected.indexOf(migration)>prerequisite,plan);
   }
+});
+
+test('owner-gated migrations run only on their own approved release path',()=>{
+  const gated=Object.entries(manifest.owner_gated||{});
+  assert.ok(gated.some(([name])=>name==='0089_v7_findability_serving_policies.sql'));
+  for(const [name,path] of gated) {
+    assert.ok(manifest.ordered.includes(name),name);
+    assert.ok(!migrationPlan(manifest,'fresh',{fresh:true}).includes('migrations/'+name),name);
+    for(const [plan,release] of Object.entries(manifest.release_paths))
+      assert.equal(release.migrations.includes(name),plan===path,`${name} must not ride on ${plan}`);
+  }
+  assert.throws(()=>migrationPlan({...manifest,owner_gated:{'0089_v7_findability_serving_policies.sql':'secure-auth-release'}},'fresh',{fresh:true}),/lacks its release path/);
 });

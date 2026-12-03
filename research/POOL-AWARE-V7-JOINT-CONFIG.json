@@ -1,0 +1,353 @@
+{
+  "protocol": "v7-joint-v1",
+  "status": "frozen",
+  "status_note": "Frozen by the owner 2026-12-02 (US Central) after the end-to-end rehearsal and the MOM memory re-rehearsal: recipe J2-s1 + learned synergy + 14-day normalised recency at the per-format frozen rank and ridge, frozen temperatures and Map B tau. Acceptance: conditions 1, 2, 4, 5, 6, 7a, 7b decide; condition 3 is report-only; condition 4 unchanged (owner: \"Approved as is\"). One validation read.",
+  "issue": 1863,
+  "recipe": {
+    "name": "J2-s1-embedding-hl14-norm",
+    "skill": "H",
+    "pair_bands": true,
+    "pair_evidence": true,
+    "base": true,
+    "tau_card": 0.3,
+    "tau_band": 1.0,
+    "pair_summary": true,
+    "aux": true,
+    "aux_summary": true,
+    "tau_struct": 1.0,
+    "embedding": true,
+    "half_life_days": 14.0,
+    "weight_mode": "normalised",
+    "embedding_ridges": [
+      0.1,
+      0.3,
+      1.0,
+      10.0,
+      30.0,
+      100.0
+    ]
+  },
+  "selection": {
+    "rule": "lowest pooled tempered strong-player holdout log loss over Strict and Legacy regular formats (development log, finalist rule)",
+    "round3_tempered_strong_log_loss": {
+      "J2-s1": {
+        "strict": 0.9333386,
+        "legacy": 0.9790867,
+        "powered-cube": 1.1438212
+      },
+      "J2": {
+        "strict": 0.9333434,
+        "legacy": 0.9790929,
+        "powered-cube": 1.143822
+      },
+      "J1-aux-as": {
+        "strict": 0.9336792,
+        "legacy": 0.9793754,
+        "powered-cube": 1.1465141
+      },
+      "J2-S": {
+        "strict": 0.9342286,
+        "legacy": 0.9796812,
+        "powered-cube": 1.1504614
+      }
+    },
+    "note": "J2 and J2-s1 differ only in the structural prior precision (1e-3 versus 1) and are equivalent to 5e-6; J2-s1 is lower in every scope."
+  },
+  "temperature_exponents": {
+    "scope_rule": "powered-cube uses powered-cube; every other format uses its evidence class (strict_game_time -> strict, otherwise legacy), including the selectable-only sets",
+    "J": {
+      "strict": 1.05,
+      "legacy": 1.05,
+      "powered-cube": 1.0
+    },
+    "v6": {
+      "strict": 1.75,
+      "legacy": 1.65,
+      "powered-cube": 1.75
+    },
+    "source": "pooled development holdout, grid step 0.05, combined confirmation round (runs 46558848576 and 46606291899; J2-s1-embedding-hl14-norm)"
+  },
+  "map_b": {
+    "tau_regular": 1.6366536582849087,
+    "tau_powered_cube": 1.749235305033113,
+    "definition": "95 * ratio^(1/tau) on J's tempered probabilities; tau so the strong share of actual picks below 25 equals v6's production grade on the round-3 development holdout",
+    "source": "grading agent, selected recipe J2-s1-embedding-hl14-norm (tempered 1.05 / 1.05 / 1.00), development exports runs 46625454908 + 46638342272; issue #1863 comment 7312225481 (2026-12-01)",
+    "fit_scope": "regular = all 30 non-Cube formats, including the selectable-only HBG, PIO and SIR (owner instruction: all 31 formats); Powered Cube separately",
+    "fit_check": "selected-recipe refit; same target: production v6 below-25 count on the development holdout (249,562 strong decisions)",
+    "status": "current for the selected recipe (candidate handoff; not frozen)",
+    "previous_j2_s1": {
+      "tau_regular": 1.7165154447535367,
+      "tau_powered_cube": 1.7369172537280302,
+      "source": "grading-map agent, frozen recipe J2-s1, round-3 runs",
+      "decision_table": {
+        "regular": {
+          "v6": {
+            "below_25": 0.0624,
+            "below_40": 0.1279,
+            "mean": 77.98
+          },
+          "map_b": {
+            "below_25": 0.0624,
+            "below_40": 0.1275,
+            "mean": 79.38
+          },
+          "map_a": {
+            "below_25": 0.1441,
+            "below_40": 0.205,
+            "mean": 74.56
+          }
+        },
+        "powered-cube": {
+          "v6": {
+            "below_25": 0.0697,
+            "below_40": 0.1527,
+            "mean": 73.53
+          },
+          "map_b": {
+            "below_25": 0.0697,
+            "below_40": 0.1417,
+            "mean": 76.91
+          },
+          "map_a": {
+            "below_25": 0.1626,
+            "below_40": 0.2369,
+            "mean": 71.07
+          }
+        }
+      }
+    }
+  },
+  "metrics_module": {
+    "path": "scripts/pool_aware_v7_joint_metrics.py",
+    "commit": "d124aaf613244fd956262075b38d1ae1ff304ac7",
+    "sha256": "b27a571495e6a24111443ecc733b700548deeb62b4ee380fd7f4a6051777fa5d",
+    "verification_run": 46332423142,
+    "certificate_run": 46341284510,
+    "acceptance_dry_run": 46351460758,
+    "scope": "J2-s1 development outputs only; reverify if the recipe changes"
+  },
+  "development_evidence": {
+    "tables_runs": {
+      "v3_main": 46274069381,
+      "v3_mom": 46300659059
+    },
+    "develop_runs": {
+      "round3_main": 46284666821,
+      "round3_woe": 46310120996,
+      "round3_mom_and_31_format_aggregate": 46316888773
+    },
+    "pooled_artifact_sha256": "39d42941b65fc0dae93844ea99447af1d6680f284c091e85658c79fc512a34f3"
+  },
+  "validation_read": {
+    "training": "baseline + all residual (tables --phase final)",
+    "scored": "validation window, strong and ordinary",
+    "contenders": [
+      "J (frozen recipe)",
+      "v6 (frozen development temperature)",
+      "current reviewed refit (run 46107297635)",
+      "retrofit package (research/POOL-AWARE-V7-COMBINED-CONFIG.json)"
+    ],
+    "acceptance": "research/POOL-AWARE-V7-JOINT-PROTOCOL.md, section 'Validation (one read)'",
+    "production_shadow": "not part of the read: fold-isolated J shadow in .github/workflows/pool-aware-v7-joint-isolated-shadow.yml (read-only, aggregates only), run after the read",
+    "workflow": ".github/workflows/pool-aware-v7-joint-final.yml (commit tagged [joint-final-read])",
+    "coordinator": "scripts/pool_aware_v7_joint_read.py: validation and Traditional cohorts prepared once per format, shared by J tables, J final fit and the retrofit measurement",
+    "retrofit_temperatures": {
+      "run_id": 46424908905,
+      "artifact": "pool-aware-v7-retrofit-develop-pooled",
+      "file": "retrofit-temperatures.json",
+      "sha256": "635dac993eed20b7f4d51392d7480c21c34298e46ad8db78221a81add6f84e03"
+    },
+    "relaunch_approved_over_runs": [],
+    "rerun_approved": {
+      "read_run": 46925112704,
+      "owner_approved": "2026-12-02: \"yes rerun ktk and any others that hit it\"",
+      "scope": "only formats whose read job stopped on the linear award parity check in the retrofit measurement, before any acceptance upload; each at most once",
+      "sets": [
+        "ktk"
+      ],
+      "second_attempt": {
+        "sets": [
+          "ktk"
+        ],
+        "owner_approved": "2026-12-02: \"Approved: run steps 1 to 3, drop step 4, and let KTK use the rerun's own J outputs.\" (second KTK rerun with the corrected match check)",
+        "reason": "first rerun 47008607941 stopped at the over-strict parameter comparison before measuring"
+      },
+      "third_attempt": {
+        "sets": [
+          "ktk"
+        ],
+        "owner_approved": "2026-12-02: \"Yes, fix and launch\" (fix the read-run downloads to list with pagination, check exact counts and download by name; one more KTK attempt)",
+        "reason": "second rerun 47012818307 passed every match check, then stopped because the download listed only 200 of the read run's 210 artifacts and dropped the dsk, fdn, lci and sos combined fits"
+      }
+    }
+  },
+  "constraints": {
+    "validation_read_count_max": 1,
+    "production_writes": false,
+    "historical_regrades": false,
+    "ci_gate_changes": false
+  },
+  "embedding_selection": {
+    "blb": {
+      "rank": 16,
+      "ridge": 1.0
+    },
+    "bro": {
+      "rank": 8,
+      "ridge": 1.0
+    },
+    "dft": {
+      "rank": 8,
+      "ridge": 0.1
+    },
+    "dmu": {
+      "rank": 16,
+      "ridge": 1.0
+    },
+    "dsk": {
+      "rank": 16,
+      "ridge": 1.0
+    },
+    "ecl": {
+      "rank": 8,
+      "ridge": 1.0
+    },
+    "eoe": {
+      "rank": 8,
+      "ridge": 1.0
+    },
+    "fdn": {
+      "rank": 8,
+      "ridge": 0.1
+    },
+    "fin": {
+      "rank": 8,
+      "ridge": 1.0
+    },
+    "fra": {
+      "rank": 8,
+      "ridge": 1.0
+    },
+    "hbg": {
+      "rank": 8,
+      "ridge": 0.3
+    },
+    "hob": {
+      "rank": 8,
+      "ridge": 0.3
+    },
+    "ktk": {
+      "rank": 8,
+      "ridge": 1.0
+    },
+    "lci": {
+      "rank": 16,
+      "ridge": 1.0
+    },
+    "ltr": {
+      "rank": 8,
+      "ridge": 0.1
+    },
+    "mh3": {
+      "rank": 16,
+      "ridge": 1.0
+    },
+    "mkm": {
+      "rank": 8,
+      "ridge": 1.0
+    },
+    "mom": {
+      "rank": 16,
+      "ridge": 1.0
+    },
+    "msh": {
+      "rank": 8,
+      "ridge": 1.0
+    },
+    "neo": {
+      "rank": 8,
+      "ridge": 1.0
+    },
+    "one": {
+      "rank": 8,
+      "ridge": 1.0
+    },
+    "otj": {
+      "rank": 16,
+      "ridge": 1.0
+    },
+    "pio": {
+      "rank": 8,
+      "ridge": 1.0
+    },
+    "powered-cube": {
+      "rank": 8,
+      "ridge": 0.1
+    },
+    "sir": {
+      "rank": 8,
+      "ridge": 1.0
+    },
+    "snc": {
+      "rank": 16,
+      "ridge": 1.0
+    },
+    "sos": {
+      "rank": 8,
+      "ridge": 1.0
+    },
+    "tdm": {
+      "rank": 8,
+      "ridge": 0.1
+    },
+    "tla": {
+      "rank": 8,
+      "ridge": 1.0
+    },
+    "tmt": {
+      "rank": 4,
+      "ridge": 1.0
+    },
+    "woe": {
+      "rank": 16,
+      "ridge": 1.0
+    }
+  },
+  "embedding_selection_source": "development inner split (aux fold 0, training rows only), combined confirmation round: run 46558848576 (30 formats) and run 46606291899 (MOM, grid argmin from run 46558848576 refitted at its selection)",
+  "report_only_comparison": {
+    "owner_decision": "2026-11-30",
+    "recipe": {
+      "name": "J2-s1",
+      "skill": "H",
+      "pair_bands": true,
+      "pair_evidence": true,
+      "base": true,
+      "tau_card": 0.3,
+      "tau_band": 1.0,
+      "pair_summary": true,
+      "aux": true,
+      "aux_summary": true,
+      "tau_struct": 1.0
+    },
+    "temperature_exponents": {
+      "strict": 1.1,
+      "legacy": 1.1,
+      "powered-cube": 1.0
+    },
+    "enters_acceptance": false,
+    "note": "Plain J2-s1 fitted and scored on the same prepared cohorts; whatever it shows, the shipped recipe does not change after the read."
+  },
+  "freeze": {
+    "approved_by": "owner",
+    "date_us_central": "2026-12-02",
+    "owner_words": "Approved as is",
+    "report_only_conditions": [
+      3
+    ],
+    "condition_4": "unchanged (lower bound >= -0.001 per scope)"
+  },
+  "shipped_refit": {
+    "owner_approved": "2026-12-02 22:57 CST: \"Stop. Record my decision. The model passes. Let's do it!!\" Asked whether the agent should set this field, the owner answered \"Yes, set it for me\" (2026-12-02, in chat).",
+    "recorded_by": "agent, on the owner's explicit instruction in chat"
+  }
+}

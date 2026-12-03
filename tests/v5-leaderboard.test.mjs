@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {draftRunLeaderboardRows} from '../worker/draft-run-season.mjs';
-import {V5_CORPUS_VERSION,V5_CONTEXT_MODEL_VERSION,V6_CORPUS_VERSION,V6_CONTEXT_MODEL_VERSION,validateDraftRunPuzzle} from '../draft-run.mjs';
+import {V5_CORPUS_VERSION,V5_CONTEXT_MODEL_VERSION,V6_CORPUS_VERSION,V6_CONTEXT_MODEL_VERSION,DRAFT_RUN_CORPUS_VERSION,validateDraftRunPuzzle} from '../draft-run.mjs';
 import fs from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import versions from '../model-versions.json' with {type:'json'};
@@ -34,7 +34,11 @@ test('v4 retains its historical leaderboard behavior',async()=>{
 
 test('a new corpus rejects old or missing model labels while historical payloads still validate',()=>{
   const historical=JSON.parse(gunzipSync(fs.readFileSync(new URL('../corpus/draft-run/blb.json.gz',import.meta.url))))[0];
-  assert.equal(validateDraftRunPuzzle(historical),true);
+  // Validated against its own pinned version: the current corpus until the v7
+  // declaration, and the v7 parent after it.
+  assert.equal(historical.corpus_version,V6_CORPUS_VERSION);
+  assert.equal(validateDraftRunPuzzle(historical,V6_CORPUS_VERSION),true);
+  assert.equal(validateDraftRunPuzzle(historical),DRAFT_RUN_CORPUS_VERSION===V6_CORPUS_VERSION);
   const candidate={...historical,corpus_version:V5_CORPUS_VERSION,model_version:V5_CONTEXT_MODEL_VERSION};
   assert.equal(validateDraftRunPuzzle(candidate,V5_CORPUS_VERSION),true);
   for(const model_version of [versions.v4.model_version,undefined])

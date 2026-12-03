@@ -1,0 +1,62 @@
+name: Pool-aware v7 joint - read runtime and source leakage check (development tables)
+
+# Issue #1863. Times the single read's fitting load for the selected recipe
+# (fixed-selection fit, five fold-isolated refits, report-only J2-s1) on the
+# largest formats' v4 development tables, and measures the in-sample
+# advantage fold isolation removes. Development tables only; validation is
+# never opened. Fold refits reuse the full fit's training design (rows
+# zero-weighted), because a second copy of MOM's tables lost the runner.
+# Runs only on commits tagged [runtime-check].
+
+on:
+  push:
+    branches: [claude/quirky-cerf-5d2hex]
+    paths: ['.github/workflows/pool-aware-v7-joint-runtime-check.yml']
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: pool-aware-v7-joint-runtime-check
+  cancel-in-progress: false
+
+env:
+  PYTHONPATH: scripts:.
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+  TABLES_RUN_ID: '46446607413'
+
+jobs:
+  check:
+    if: github.repository == 'killjoy00/mtg-ev-analyzer' && github.ref == 'refs/heads/claude/quirky-cerf-5d2hex' && contains(github.event.head_commit.message, '[runtime-check]')
+    name: Runtime check - ${{ matrix.set }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        set: [mom, ltr, woe, snc, powered-cube, blb]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check -r research/card-strength-requirements.txt
+      - run: python scripts/pool_aware_v7_joint_model.py --self-test
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.TABLES_RUN_ID }}
+          name: pool-aware-v7-joint-tables-${{ matrix.set }}
+          path: artifacts/tables
+      - name: Time the read's fits and measure fold leakage
+        run: python -u scripts/pool_aware_v7_joint_runtime_check.py --tables artifacts/tables/joint-tables-${{ matrix.set }}.npz --output artifacts/runtime/runtime-${{ matrix.set }}.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pool-aware-v7-joint-runtime-${{ matrix.set }}
+          retention-days: 90
+          if-no-files-found: error
+          path: artifacts/runtime

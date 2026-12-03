@@ -1,0 +1,24 @@
+name: Pool-aware v7 - A+B rarity decision hold for owner per-change gate
+
+on:
+  push:
+    branches: [research/v7-rarity-shrinkage-20261128]
+    paths: ['.github/workflows/pool-aware-v7-rarity-shrinkage-ab.yml']
+
+permissions:
+  contents: read
+
+# Supersede only the earlier rarity comparison in its dedicated group.
+concurrency:
+  group: pool-aware-v7-rarity-shrinkage-ab
+  cancel-in-progress: true
+
+jobs:
+  hold:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: |
+          echo 'Owner per-change residual holdout gate must be resolved BEFORE rarity adoption.'
+          echo 'Retain completed training-model artifacts, do not read earlier rarity comparison metrics for selection.'
+          echo 'No final refit or validation access.'

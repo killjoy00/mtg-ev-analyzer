@@ -5,7 +5,8 @@ import modelVersions from '../../model-versions.json' with {type:'json'};
 import {corpusMembership} from '../../worker/corpus-components.mjs';
 import {CORPUS_GATE_VERSION} from '../../corpus-quality.mjs';
 import {DRAFT_RUN_DIFFICULTY_VERSION} from '../../draft-run-difficulty.mjs';
-import {SERVING_POLICY_VERSION} from '../../serving-quality.mjs';
+import {SERVING_POLICY_VERSION,SERVING_QUALITY_SQL} from '../../serving-quality.mjs';
+import {DRAFT_RUN_CORPUS_VERSION} from '../../draft-run.mjs';
 
 export async function verifyV6Cutover(query) {
   const previous=modelVersions.v5.corpus_version,target=modelVersions.v6.corpus_version;
@@ -25,7 +26,7 @@ export async function verifyV6Cutover(query) {
   const workerRows=async parent=>(await query(`SELECT p.puzzle_id FROM draft_run_verified_puzzles p
     JOIN draft_run_puzzle_ratings r USING(puzzle_id)
     WHERE ${corpusMembership({serving:true})} AND p.interesting AND p.pack_number=1
-      AND r.difficulty_version=$2 AND r.target_support_ratio>=0.20526315789473684::float8
+      AND r.difficulty_version=$2 AND ${SERVING_QUALITY_SQL}
     ORDER BY p.puzzle_id`,[parent,key[1]])).rows.map(r=>r.puzzle_id);
   // Flush the deferred outbox at each simulated commit, then allow a fresh
   // transaction-local revision bump while retaining the outer rollback guard.
@@ -37,20 +38,23 @@ export async function verifyV6Cutover(query) {
   // The contract simulates the cutover moment: v9 serves every environment and
   // v10 is only staged. A fixture prepared from a v10 checkout holds its
   // checked-in rows at v10, so first return them, inside the caller's
-  // disposable transaction, to the v9 state the release activates from.
+  // disposable transaction, to the v9 state the release activates from. A
+  // checkout that already declares a later corpus (v11 for the v7 rollout)
+  // holds its rows at that version instead, so move them from there.
+  const checkedIn=DRAFT_RUN_CORPUS_VERSION;
   if(!(await query('SELECT 1 FROM draft_run_verified_puzzles WHERE corpus_version=$1 LIMIT 1',[previous])).rows.length) {
     // Copy the version rows, move every row that references them, then drop the originals.
     await query(`INSERT INTO corpus_set_versions SELECT (jsonb_populate_record(NULL::corpus_set_versions,
-      to_jsonb(v)||jsonb_build_object('corpus_version',$1::text))).* FROM corpus_set_versions v WHERE v.corpus_version=$2`,[previous,target]);
+      to_jsonb(v)||jsonb_build_object('corpus_version',$1::text))).* FROM corpus_set_versions v WHERE v.corpus_version=$2`,[previous,checkedIn]);
     for(const table of ['corpus_source_exclusions','corpus_health_checks','corpus_trophy_trajectories'])
-      await query(`UPDATE ${table} SET corpus_version=$1 WHERE corpus_version=$2`,[previous,target]);
-    await query('UPDATE corpus_components SET parent_version=$1 WHERE parent_version=$2',[previous,target]);
-    await query('DELETE FROM corpus_set_versions WHERE corpus_version=$1',[target]);
-    await query('UPDATE draft_run_verified_sets SET corpus_version=$1 WHERE corpus_version=$2',[previous,target]);
-    await query('UPDATE corpus_source_snapshots SET corpus_version=$1 WHERE corpus_version=$2',[previous,target]);
+      await query(`UPDATE ${table} SET corpus_version=$1 WHERE corpus_version=$2`,[previous,checkedIn]);
+    await query('UPDATE corpus_components SET parent_version=$1 WHERE parent_version=$2',[previous,checkedIn]);
+    await query('DELETE FROM corpus_set_versions WHERE corpus_version=$1',[checkedIn]);
+    await query('UPDATE draft_run_verified_sets SET corpus_version=$1 WHERE corpus_version=$2',[previous,checkedIn]);
+    await query('UPDATE corpus_source_snapshots SET corpus_version=$1 WHERE corpus_version=$2',[previous,checkedIn]);
     await query(`UPDATE draft_run_verified_puzzles SET corpus_version=$1,
       payload=payload||jsonb_build_object('corpus_version',$1::text,'model_version',$3::text) WHERE corpus_version=$2`,
-      [previous,target,modelVersions.v5.model_version]);
+      [previous,checkedIn,modelVersions.v5.model_version]);
     assert.equal((await query('SELECT count(*)::int n FROM draft_run_verified_puzzles WHERE corpus_version=$1',[target])).rows[0].n,0,
       'Only the synthetic v10 snapshot may exist before activation');
   }
@@ -69,13 +73,16 @@ export async function verifyV6Cutover(query) {
   await query('UPDATE draft_run_verified_puzzles SET source_snapshot_id=$1 WHERE set_id=$2 AND corpus_version=$3 AND pick_number<>2',[old,set,previous]);
   const baselineRows=(await query(`SELECT p.puzzle_id FROM draft_run_verified_puzzles p JOIN draft_run_puzzle_ratings r USING(puzzle_id)
     WHERE p.set_id=$1 AND p.corpus_version=$2 AND p.source_snapshot_id IS NULL AND p.interesting AND p.pack_number=1
-      AND r.difficulty_version=$3 AND r.target_support_ratio>=0.20526315789473684::float8`,[set,previous,key[1]])).rows.map(r=>r.puzzle_id);
+      AND r.difficulty_version=$3 AND ${SERVING_QUALITY_SQL}`,[set,previous,key[1]])).rows.map(r=>r.puzzle_id);
   assert.ok(baselineRows.length,'The fixture keeps eligible unserved v9 baseline rows');
   await query("UPDATE draft_run_environment_policy SET active_snapshot_id=$1,status='Live' WHERE set_id=$2",[old,set]);
-  await query(`INSERT INTO corpus_set_versions(set_id,corpus_version,manifest) VALUES($1,$2,'{}')`,[set,target]);
+  // A checkout that declares a later corpus keeps the v10 version rows its
+  // components were built from, so v10 may already be registered here.
+  await query(`INSERT INTO corpus_set_versions(set_id,corpus_version,manifest) VALUES($1,$2,'{}')
+    ON CONFLICT (set_id,corpus_version) DO NOTHING`,[set,target]);
   const template=(await query(`SELECT p.puzzle_id FROM draft_run_verified_puzzles p JOIN draft_run_puzzle_ratings r USING(puzzle_id)
     WHERE p.set_id=$1 AND p.corpus_version=$2 AND p.source_snapshot_id=$3 AND p.interesting AND p.pack_number=1
-      AND r.target_support_ratio>=0.20526315789473684::float8 ORDER BY p.puzzle_id LIMIT 1`,[set,previous,old])).rows[0].puzzle_id;
+      AND ${SERVING_QUALITY_SQL} ORDER BY p.puzzle_id LIMIT 1`,[set,previous,old])).rows[0].puzzle_id;
   for(const [id,version,snapshot] of [['fixture-v6-target',target,next],['fixture-v6-stale-puzzle',previous,stale]]) {
     await query(`INSERT INTO draft_run_verified_puzzles
       SELECT (jsonb_populate_record(NULL::draft_run_verified_puzzles,to_jsonb(p)||jsonb_build_object(

@@ -46,3 +46,7 @@ physical-device acceptance from source/CI or TestFlight availability.
 # Portfolio mobile release registry
 
 Use [mobilereleases](https://github.com/killjoy00/mobilereleases) for shared status and the standard release request instructions. App ID: `pack-one`. The app's existing release runbook, immutable artifact checks and release authorization remain authoritative; do not start production releases without explicit owner approval. This repository's portfolio store-status workflow uses existing credentials for read-only provider status and publishes only validated, sanitized release metadata. No secrets or personal data may leave the repository's credential boundary.
+
+# Tag-gated workflows
+
+Some research and release workflows launch when their own file is pushed and the head commit message contains their tag (for example a bracketed workflow name), anywhere in the message, body included. Never quote a workflow tag in a commit message unless you mean to launch that workflow. Use scheduled check-ins rather than background watchers to follow long runs: cloud session machines can be replaced while idle, which stops background processes.

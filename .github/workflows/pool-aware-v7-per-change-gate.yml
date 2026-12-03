@@ -1,0 +1,178 @@
+name: Pool-aware v7 - predeclared per-change residual calibration gate
+
+on:
+  push:
+    branches: [research/v7-rarity-shrinkage-20261128]
+    paths: ['.github/workflows/pool-aware-v7-per-change-gate.yml']
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: pool-aware-v7-per-change-residual-gate
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    if: github.repository == 'killjoy00/mtg-ev-analyzer' && github.ref == 'refs/heads/research/v7-rarity-shrinkage-20261128'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PYTHONPATH: scripts:.
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check numpy==2.3.5 scipy==1.17.0
+      - run: |
+          python -m py_compile scripts/pool_aware_v7_second_color_switches.py scripts/pool_aware_v7_per_change_gate.py
+          python scripts/pool_aware_v7_per_change_gate.py --self-test
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46183819301
+          name: pool-aware-context-stage-ab-decision
+          path: artifacts/stage
+      - name: Authenticate frozen stage
+        run: echo 'b13cb9be65853f079a6eb942dabe4233d504a141e5027a0edd368c883e08cc1b  artifacts/stage/decision.json' | sha256sum -c -
+      - name: Authenticate retained artifact inventory (metadata only)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46202497571" > /tmp/prior-run.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46202497571/artifacts?per_page=100" > /tmp/prior-artifacts.json
+          python - <<'PY'
+          import json
+          run=json.load(open('/tmp/prior-run.json'))
+          assert run['head_sha']=='f4bebb9d85216f010ed50a8e49053f48707ea23a' and run['conclusion']=='cancelled'
+          expected=json.loads('{"pool-aware-rarity-ab-result-neo":{"id":15288771708,"digest":"sha256:5510cffd7334eb69ed384da678caf82721efc286b7068eb60f248ce9251875a1"},"pool-aware-rarity-ab-result-ltr":{"id":15288755593,"digest":"sha256:39a3319e33ca08f5e52eca1e48bdb44b81dff694cac1a6acdfc6c45d0b58a0c2"},"pool-aware-rarity-ab-result-msh":{"id":15288631723,"digest":"sha256:8c41d47e0281e3ab51a454fe138c83f88fdae238acaa1d3ea5d91c141d964659"},"pool-aware-rarity-ab-result-mkm":{"id":15288511198,"digest":"sha256:531a118cbc957a945056495ddea51749f85687879a1be65e85d9edd4354a92dd"},"pool-aware-rarity-ab-result-one":{"id":15288158069,"digest":"sha256:6882a360391e2cf5d2bdc7db3d9a0e7bc89590f5498be9b4866d89f60b646203"},"pool-aware-rarity-ab-result-lci":{"id":15288036854,"digest":"sha256:1a3f02f57398dedd2cf2b1ad3a207d018f098af59c84585990ec2cea813a5fc9"},"pool-aware-rarity-ab-result-mh3":{"id":15288036120,"digest":"sha256:d81b468f5dd54579b7c5ab48877c78bc243fd787c4537233a0c779a07a1fb589"},"pool-aware-rarity-ab-result-hob":{"id":15287755397,"digest":"sha256:112ebcd403562f820301de5acad691ec0b54d09610f3a151d2d86b64cf005c43"},"pool-aware-rarity-ab-result-fra":{"id":15287491276,"digest":"sha256:a4a16c3a06e033011b4c102aba05a1dee13a0f930a667fba2e456da0b0362d8f"},"pool-aware-rarity-ab-result-hbg":{"id":15287417374,"digest":"sha256:9a205d7c9e0db598b13a9b0efaffc91fd8b23e89225cb9afcfafb21efa7266e8"},"pool-aware-rarity-ab-result-fin":{"id":15287324426,"digest":"sha256:8f3e22250a07fd0113a223be382e022879507dcdf47f33262f221fde06c59a6f"},"pool-aware-rarity-ab-result-fdn":{"id":15287283207,"digest":"sha256:23b39439fc9006edbd7b187e4d58da8e24a0dfad9c1f5b35234e40a5d69a6ab4"},"pool-aware-rarity-ab-result-ktk":{"id":15287094056,"digest":"sha256:4a7c0758855f5b1ec10aba960daf77d6232e5fce7bf73df995bdda8f3970121c"},"pool-aware-rarity-ab-result-dmu":{"id":15287071489,"digest":"sha256:d4d47eda76663813a9bbcf6926f3294e476bcfe84093eb4cfa15f33a6e30620f"},"pool-aware-rarity-ab-result-eoe":{"id":15286794559,"digest":"sha256:d942d9ff154b777ac2cf3a9df50d923c7f158fdbffafa4aa3138b10eb91a494f"},"pool-aware-rarity-ab-result-dft":{"id":15286737546,"digest":"sha256:5b0675dc9460c6953fa97a7e1ef80170bbc2990bf4c2c03117e4ad636c004494"},"pool-aware-rarity-ab-result-blb":{"id":15286672884,"digest":"sha256:270e55fd6b43d0233904a01598762da0c334dc9e2e388ce4f139cfefd7f1dff9"},"pool-aware-rarity-ab-result-ecl":{"id":15286293786,"digest":"sha256:c979fca7a75990446a37a8daced0243f90e825a70de5c458e2950397789c193e"},"pool-aware-rarity-ab-result-dsk":{"id":15286229935,"digest":"sha256:2fa2fcd5a42be932e7b50e41beaf4b55d37de880a76ffd7d61452cfd1efa3bcb"},"pool-aware-rarity-ab-result-bro":{"id":15285929859,"digest":"sha256:f6b5dbe00a9b235b5ebc7b5e35f47c9d07314348caf598a4ecda5253a0307c18"}}')
+          got={a['name']:{'id':a['id'],'digest':a['digest']} for a in json.load(open('/tmp/prior-artifacts.json'))['artifacts'] if a['name'].startswith('pool-aware-rarity-ab-result-') and not a['expired']}
+          assert got==expected, 'retained training artifact inventory mismatch'
+          print('Authenticated',len(got),'retained training report artifact identities')
+          PY
+
+  gate-measure:
+    needs: preflight
+    name: Per-change residual holdout - ${{ matrix.set }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        set: [blb, bro, dft, dmu, dsk, ecl, eoe, fdn, fin, fra, hbg, hob, ktk, lci, ltr, mh3, mkm, mom, msh, neo, one, otj, pio, powered-cube, sir, snc, sos, tdm, tla, tmt, woe]
+    env:
+      PYTHONPATH: scripts:.
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      AWS_DEFAULT_REGION: auto
+      RESEARCH_SET: ${{ matrix.set }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check numpy==2.3.5 scipy==1.17.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46183819301
+          name: pool-aware-context-stage-ab-decision
+          path: artifacts/stage
+      - name: Authenticate frozen stage
+        run: echo 'b13cb9be65853f079a6eb942dabe4233d504a141e5027a0edd368c883e08cc1b  artifacts/stage/decision.json' | sha256sum -c -
+      - name: Download existing exact rarity baseline (only for retained formats)
+        if: contains(fromJSON('["blb","bro","dft","dmu","dsk","ecl","eoe","fdn","fin","fra","hbg","hob","ktk","lci","ltr","mh3","mkm","msh","neo","one"]'), matrix.set)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46202497571
+          name: pool-aware-rarity-ab-result-${{ matrix.set }}
+          path: artifacts/retained
+      - name: Recover measured expansion fit and rules
+        if: "!contains(fromJSON('[\"woe\",\"bro\",\"dmu\",\"hbg\",\"mom\",\"neo\",\"one\",\"sir\",\"snc\"]'), matrix.set)"
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 45942026287
+          name: pool-aware-expansion-report-${{ matrix.set }}
+          path: artifacts/reviewed/prior
+      - name: Recover measured legacy/duplicate-filtered fit and rules
+        if: contains(fromJSON('["woe","bro","dmu","hbg","mom","neo","one","sir","snc"]'), matrix.set)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46028685209
+          name: pool-aware-recovery-report-${{ matrix.set }}
+          path: artifacts/reviewed/prior
+      - name: Restore exact retained public archives
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: python -u scripts/pool_aware_skill_reviewed_validation.py --stage restore --set "$RESEARCH_SET" --work artifacts/reviewed/input --output artifacts/reviewed/result
+      - name: Authenticate prior fit, metadata and windows
+        run: python -u scripts/pool_aware_skill_reviewed_validation.py --stage inputs --set "$RESEARCH_SET" --prior artifacts/reviewed/prior --work artifacts/reviewed/input --output artifacts/reviewed/result
+      - name: Score the three frozen variants without single-change refits
+        run: |
+          args=()
+          if [ -f artifacts/retained/rarity-report.json ]; then
+            args+=(--retained-zero artifacts/retained/rarity-report.json)
+          fi
+          python -u scripts/pool_aware_v7_per_change_gate.py --set "$RESEARCH_SET" --prior artifacts/reviewed/prior --stage-decision artifacts/stage/decision.json "${args[@]}" --output artifacts/gate/per-change-report.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pool-aware-per-change-gate-${{ matrix.set }}
+          retention-days: 90
+          if-no-files-found: error
+          path: artifacts/gate/per-change-report.json
+
+  gate-decision:
+    needs: gate-measure
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PYTHONPATH: scripts:.
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check numpy==2.3.5 scipy==1.17.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46183819301
+          name: pool-aware-context-stage-ab-decision
+          path: artifacts/stage
+      - name: Authenticate frozen stage
+        run: echo 'b13cb9be65853f079a6eb942dabe4233d504a141e5027a0edd368c883e08cc1b  artifacts/stage/decision.json' | sha256sum -c -
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: pool-aware-per-change-gate-*
+          path: artifacts/gate/sets
+      - name: Apply only the owner-predeclared point-estimate rules
+        run: python -u scripts/pool_aware_v7_per_change_gate.py --aggregate artifacts/gate/sets --stage-decision artifacts/stage/decision.json --output artifacts/gate/decision.json --summary artifacts/gate/tables.md
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: pool-aware-per-change-gate-decision
+          retention-days: 90
+          if-no-files-found: error
+          path: |
+            artifacts/gate/decision.json
+            artifacts/gate/tables.md
+      - run: cat artifacts/gate/tables.md >> "$GITHUB_STEP_SUMMARY"
