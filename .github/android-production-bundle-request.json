@@ -2,5 +2,5 @@
   "operation": "build-play-signed-aab",
   "android_admob": "enabled",
   "google_play_billing": "enabled",
-  "reason": "Owner authorized internal device acceptance for platform attribution (#1897). Build the reviewed Pack One 1.0 AAB with December 1 privacy copy, the existing production API, and existing Android AdMob and Play Billing build configuration. Sign through the protected bundle workflow and retain the exact artifact for separate Internal Testing activation. This request is signing only."
+  "reason": "Owner authorized Android Internal Testing for model-neutral scoring copy (#1947). Build and sign only the reviewed Pack One 1.0 AAB; exact-main RC smoke 46967753054 passed at 892a4aafc28eb37ab5c78ba2390fde88cb7b0dc9 and release-request-only merge ec89b47d8a6c74e965c558b83076a1b8ce32f5d0 preserves the shipped inputs. Keep the existing production API, approved Android AdMob and Play Billing native build configuration, protected signing and monotonic Play version allocation. Retain the exact signed artifact for a separate verified Internal Testing activation; this request is signing only. Do not promote to Closed Testing or public Production."
 }
