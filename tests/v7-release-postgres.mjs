@@ -2,6 +2,9 @@
 // Issue #1863 step 6, inside one rolled-back transaction:
 // - migration 0089's constraints admit the v7 parent and the carried v7
 //   Traditional components, and refuse a wrong model or parent;
+// - after activation, the v7 serving cache serves a J puzzle that fails only the
+//   old interesting shape, and excludes one below the findability floor or
+//   under four cards (owner decision: four-card minimum and floor only);
 // - the v7 activation and rollback compare-and-swaps move one Live set from its
 //   v10 snapshot to a v7 snapshot and back, and rollback returns every Live v7
 //   component to Candidate while v6 components stay Live.
@@ -15,6 +18,9 @@ import {CORPUS_GATE_VERSION} from '../corpus-quality.mjs';
 import {TRADITIONAL_V7_PHASE2_COMPONENT_VERSION} from '../corpus-components.mjs';
 import {ACTIVATE_SQL,ROLLBACK_SQL} from '../scripts/v7-corpus-release.mjs';
 import {v7SnapshotId,v7PuzzleId,V7_RELEASE} from '../scripts/v7-corpus.mjs';
+import {servingPolicyRow,FINDABILITY_SERVING_POLICY_VERSION} from '../serving-quality.mjs';
+import {DRAFT_RUN_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
+import {declaredModules} from './support/v7-declared.mjs';
 
 const pool=fixturePool(),client=await pool.connect();
 const query=(text,values=[])=>client.query(text,values);
@@ -88,6 +94,31 @@ try {
   const active=(await query(`SELECT p.active_snapshot_id,s.lifecycle_status,(SELECT lifecycle_status FROM corpus_source_snapshots WHERE source_snapshot_id=$2) old
     FROM draft_run_environment_policy p JOIN corpus_source_snapshots s ON s.source_snapshot_id=p.active_snapshot_id WHERE p.set_id=$1`,[set,before.active_snapshot_id])).rows[0];
   assert.deepEqual(active,{active_snapshot_id:target,lifecycle_status:'Approved',old:'Superseded'});checks++;
+
+  // Serving under the v7 policy: the loader's interesting flag (declared rule)
+  // and the findability policy decide, not the v6 shape gate.
+  const {draftRun}=await declaredModules();
+  const row=servingPolicyRow(FINDABILITY_SERVING_POLICY_VERSION);
+  await query(`INSERT INTO draft_run_serving_policies(policy_version,minimum_target_support_ratio,minimum_findability,minimum_candidates)
+    VALUES($1,$2,$3,$4)`,[row.policy_version,row.minimum_target_support_ratio,row.minimum_findability,row.minimum_candidates]);
+  const jPuzzle=(name,probs)=>{
+    const payload={...premier,puzzle_id:v7PuzzleId(V7,'fixture-serving-'+name),source_snapshot_id:target,historical_pick_id:'j1',
+      candidates:probs.map((q,i)=>({...base.candidates[i%base.candidates.length],id:'j'+i,name:'J card '+i,model_probability:q}))};
+    return {name,payload,interesting:draftRun.interestingDraftRunPuzzle(payload)};
+  };
+  const served=[jPuzzle('leader-cap',[.8,.12,.05,.03]),jPuzzle('below-floor',[.85,.06,.05,.04]),jPuzzle('three-cards',[.5,.3,.2])];
+  assert.deepEqual(served.map(s=>s.interesting),[true,true,false],'declared interesting: four-card minimum only');checks++;
+  const insertServed=`INSERT INTO draft_run_verified_puzzles(puzzle_id,set_id,source_snapshot_id,source_draft_hash,corpus_version,pick_number,candidate_count,
+      consensus_top_gap,support_entropy,interesting,payload) VALUES($1,$2,$3,$4,$5,$6,$7,0.1,0.8,$8,$9::jsonb)`;
+  const servedArgs=(s,i)=>[s.payload.puzzle_id,set,target,String(i+1).repeat(32),V7,stored.pick_number,s.payload.candidates.length,s.interesting,JSON.stringify(s.payload)];
+  for(const [i,s] of served.slice(0,2).entries())await query(insertServed,servedArgs(s,i));
+  // The table also refuses fewer than four candidates, whatever the flag says.
+  await refused(insertServed,servedArgs({...served[2],interesting:true},2),/candidate_count_check/,'three cards are refused at load');
+  await query('UPDATE draft_run_serving_revision SET revision=revision+1 WHERE singleton');
+  const snapshotId=(await query("SELECT pack1_build_serving_snapshot($1,$2,$3)->>'id' id",[V7,DRAFT_RUN_DIFFICULTY_VERSION,FINDABILITY_SERVING_POLICY_VERSION])).rows[0].id;
+  const inventory=new Set((await query('SELECT puzzle_id FROM draft_run_serving_inventory WHERE snapshot_id=$1::bigint',[snapshotId])).rows.map(r=>r.puzzle_id));
+  assert.deepEqual(served.map(s=>inventory.has(s.payload.puzzle_id)),[true,false,false],'served: leader cap only; excluded: below floor (and three cards, never stored)');checks++;
+  assert.equal((await query('SELECT pack1_serving_snapshot_matches_current($1,$2,$3,$4::bigint) ok',[V7,DRAFT_RUN_DIFFICULTY_VERSION,FINDABILITY_SERVING_POLICY_VERSION,snapshotId])).rows[0].ok,true);checks++;
 
   // As publication does once the environment is Live: the v7 component goes Live.
   await query("UPDATE corpus_components SET status='Live' WHERE set_id=$1 AND component_version=$2 AND parent_version=$3",[set,COMPONENT,V7]);

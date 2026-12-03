@@ -121,11 +121,15 @@ export function candidateCatalog({version,modelVersion,parentVersion,components,
 
 // The generated rollout commit's only source edits. Each pattern must match
 // exactly once, and the result is read back. The Map B list names the v7
-// parent and every v7 component: component puzzles carry their own version.
-export function declareV7(texts,{version=V7_RELEASE.version,components=Object.values(V7_RELEASE.components)}={}) {
-  const listed=[version,...components];
-  if(listed.some(v=>!VERSION_PATTERN.test(v||''))||new Set(listed).size!==listed.length)throw Error('Invalid corpus version.');
-  const list=listed.map(v=>`'${v}'`).join(',');
+// parent and every v7 component (component puzzles carry their own version)
+// through the v7 constants, so no corpus-version literal is copied
+// (tests/test_all_trophies.py refuses copies).
+export const MAP_B_DECLARATION='V7_CORPUS_VERSION,...Object.values(V7_COMPONENT_CARRY)';
+export function declareV7(texts,{version=V7_RELEASE.version}={}) {
+  if(!VERSION_PATTERN.test(version||''))throw Error('Invalid corpus version.');
+  if(!/export const V7_CORPUS_VERSION = /.test(texts['draft-run.mjs'])||!/import \{[^}]*\bV7_COMPONENT_CARRY\b[^}]*\} from '\.\/corpus-components\.mjs'/.test(texts['draft-run.mjs']))
+    throw Error('draft-run.mjs does not define the v7 constants.');
+  const list=MAP_B_DECLARATION;
   const edits=[
     ['draft-run.mjs',/(export const DRAFT_RUN_CORPUS_VERSION = )'[^']+'/,`$1'${version}'`],
     ['draft-run.mjs',/(export const DRAFT_RUN_SCORING_VERSION = )'[^']+'/,"$1'trophy-consensus-v4'"],

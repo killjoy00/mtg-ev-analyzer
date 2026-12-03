@@ -5,9 +5,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {randomUUID} from 'node:crypto';
 import modelVersions from '../model-versions.json' with {type:'json'};
-import {buildV7Corpus,declareV7,v7PuzzleId,v7SnapshotId,candidateCatalog,partFile,exportParentsSql,V7_RELEASE} from '../scripts/v7-corpus.mjs';
+import {buildV7Corpus,declareV7,v7PuzzleId,v7SnapshotId,candidateCatalog,partFile,exportParentsSql,V7_RELEASE,MAP_B_DECLARATION} from '../scripts/v7-corpus.mjs';
 import {TRADITIONAL_V6_PHASE2_COMPONENT_VERSION,CUBE_TRADITIONAL_V6_COMPONENT_VERSION,TRADITIONAL_V6_P1P6_COMPONENT_VERSION,
   TRADITIONAL_V7_PHASE2_COMPONENT_VERSION,CUBE_TRADITIONAL_V7_COMPONENT_VERSION,TRADITIONAL_V7_P1P6_COMPONENT_VERSION,
   V7_COMPONENT_CARRY,TRADITIONAL_V5_PHASE2_COMPONENT_VERSION} from '../corpus-components.mjs';
@@ -18,17 +17,7 @@ import * as serving from '../serving-quality.mjs';
 const V7=V7_RELEASE.version,PARENT=current.V6_CORPUS_VERSION,MODEL=V7_RELEASE.modelVersion;
 const COMPONENTS=Object.values(V7_COMPONENT_CARRY);
 
-// Import draft-run.mjs and serving-quality.mjs as the generated rollout commit
-// would leave them. Copies sit beside the originals so relative imports resolve.
-async function declaredModules() {
-  const texts=declareV7({'draft-run.mjs':fs.readFileSync('draft-run.mjs','utf8'),'serving-quality.mjs':fs.readFileSync('serving-quality.mjs','utf8')});
-  const id=randomUUID(),servingFile=`.v7-declared-serving-${id}.mjs`,draftFile=`.v7-declared-draft-run-${id}.mjs`;
-  fs.writeFileSync(servingFile,texts['serving-quality.mjs']);
-  fs.writeFileSync(draftFile,texts['draft-run.mjs'].replace("from './serving-quality.mjs'",`from './${servingFile}'`));
-  try {
-    return {draftRun:await import('../'+draftFile),servingQuality:await import('../'+servingFile),texts};
-  } finally {fs.rmSync(draftFile,{force:true});fs.rmSync(servingFile,{force:true});}
-}
+import {declaredModules} from './support/v7-declared.mjs';
 
 const cardNames=['Alpha','Bravo','Charlie','Delta','Echo','Foxtrot'];
 const card=(name,i,p)=>({id:'c'+i,name,model_probability:p,image_url:'https://cards.example.invalid/'+i+'.jpg',rarity:'common',type_line:'Creature'});
@@ -133,8 +122,13 @@ test('the declaration switches corpus, scoring, Map B list and serving policy to
   }
   assert.deepEqual(declareV7(texts),texts,'declaring twice is a no-op');
   assert.throws(()=>declareV7(before,{version:'Bad Version'}),/Invalid/);
-  assert.throws(()=>declareV7(before,{version:V7,components:[V7]}),/Invalid/,'duplicate names are refused');
   assert.throws(()=>declareV7({...before,'draft-run.mjs':before['draft-run.mjs'].replace('export const DRAFT_RUN_MAP_B_CORPORA=','export const X=')}),/expected one/);
+  assert.throws(()=>declareV7({...before,'draft-run.mjs':before['draft-run.mjs'].replace('export const V7_CORPUS_VERSION = ','export const OTHER = ')}),/v7 constants/);
+  // The Map B list is written from the v7 constants: no corpus-version literal
+  // is copied, so the corpus-version guard (test_all_trophies) holds.
+  assert.ok(texts['draft-run.mjs'].includes(`DRAFT_RUN_MAP_B_CORPORA=Object.freeze([${MAP_B_DECLARATION}])`));
+  const declarationLine=texts['draft-run.mjs'].split('\n').find(line=>line.startsWith('export const DRAFT_RUN_MAP_B_CORPORA='));
+  assert.doesNotMatch(declarationLine,/['"][a-z0-9-]+['"]/);
 });
 
 test('build: Premier puzzles become v7 parent puzzles with J probabilities and derived ids',async()=>{
@@ -233,4 +227,54 @@ test('the parent export reads exactly the shadow membership, read-only',()=>{
   for(const clause of [corpusMembership({serving:true}),'p.pack_number=1','draft_run_pick_removals q USING(decision_key)','corpus_source_exclusions x'])
     assert.ok(sql.includes(clause),clause);
   assert.match(corpusMembership({serving:true}),/c\.status='Live'/,'Live components are part of the membership');
+});
+
+test('v7 interesting rule: only the four-card minimum, for J corpora only (owner decision)',async()=>{
+  const {draftRun}=await declaredModules();
+  const pack=(corpus_version,probs)=>({corpus_version,historical_pick_id:'c1',candidates:probs.map((p,i)=>card(cardNames[i],i,p))});
+  const cases={
+    leaderCap:[.8,.12,.05,.03],         // leader above 0.75
+    runnerUp:[.7,.1,.1,.1],             // runner-up under 0.2 of the leader
+    threeCards:[.5,.3,.2],
+    shaped:[.5,.3,.15,.05],             // passes the v6 shape gate too
+  };
+  for(const corpus of [V7,...COMPONENTS]) {
+    assert.equal(draftRun.interestingDraftRunPuzzle(pack(corpus,cases.leaderCap)),true,corpus+': leader cap dropped');
+    assert.equal(draftRun.interestingDraftRunPuzzle(pack(corpus,[.7,.1,.1,.1])),true,corpus+': runner-up minimum dropped');
+    assert.equal(draftRun.interestingDraftRunPuzzle(pack(corpus,cases.threeCards)),false,corpus+': four-card minimum kept');
+    assert.equal(draftRun.interestingDraftRunPuzzle(pack(corpus,[0,0,0,0])),false,corpus+': no support is never a decision');
+    // Committed code: not yet a J corpus, so the v6 rule still applies.
+    assert.equal(current.interestingDraftRunPuzzle(pack(corpus,cases.leaderCap)),false,corpus+': inert before the declaration');
+  }
+  // v6 corpora keep the v6 rule byte for byte, before and after the declaration.
+  for(const module of [current,draftRun])
+    for(const corpus of [PARENT,TRADITIONAL_V6_PHASE2_COMPONENT_VERSION])
+      for(const [name,probs] of Object.entries(cases))
+        assert.equal(module.interestingDraftRunPuzzle(pack(corpus,probs)),name==='shaped',`${corpus} ${name}`);
+  // Serving: a J puzzle that fails only the old shape is served above the
+  // findability floor, and excluded below it or under four cards.
+  const v7=serving.FINDABILITY_SERVING_POLICY_VERSION;
+  const served=probs=>draftRun.interestingDraftRunPuzzle(pack(V7,probs))&&serving.meetsServingQuality(pack(V7,probs),v7);
+  assert.equal(served([.8,.12,.05,.03]),true,'leader cap only: served (trophy findability 0.12)');
+  assert.equal(served([.85,.06,.05,.04]),false,'below the findability floor');
+  assert.equal(served([.5,.3,.2]),false,'three cards');
+});
+
+test('health accepts the v10 checked-in catalog as the v7 baseline, and nothing else changes',async()=>{
+  const {checkedInBaselineVersion}=await import('../corpus-components.mjs');
+  const catalog=JSON.parse(fs.readFileSync('corpus/draft-run/catalog.json','utf8'));
+  assert.equal(checkedInBaselineVersion(V7),catalog.corpus_version,'v7 runtime: the v10 catalog is its baseline');
+  assert.equal(checkedInBaselineVersion(current.DRAFT_RUN_CORPUS_VERSION),catalog.corpus_version,'v6 runtime: unchanged');
+  assert.equal(checkedInBaselineVersion(modelVersions.v5.corpus_version),modelVersions.v5.corpus_version);
+  assert.match(fs.readFileSync('worker/draft-run-function.mjs','utf8'),/corpusCatalog\.corpus_version===checkedInBaselineVersion\(DRAFT_RUN_CORPUS_VERSION\)/);
+});
+
+test('corpus health scans skip derived v7 snapshots; the stage carries their health',()=>{
+  const health=fs.readFileSync('scripts/check-corpus-health.mjs','utf8');
+  const skip=health.indexOf('if(parse(s.manifest)?.v7_parent_snapshot_id)');
+  assert.ok(skip>0&&health.indexOf('continue;}',skip)-skip<200&&skip<health.indexOf('const manifest=parse(s.manifest)'),'skips before scanning');
+  const release=fs.readFileSync('scripts/v7-corpus-release.mjs','utf8');
+  assert.match(release,/'v7_parent_snapshot_id',source_snapshot_id/,'derived snapshots carry the marker');
+  assert.match(release,/registerHealthyCandidate\(query,item\.set_id,hash,item\.target_snapshot_id\)/);
+  assert.doesNotMatch(fs.readFileSync('.github/workflows/release-v7-corpus.yml','utf8'),/check-corpus-health/);
 });
