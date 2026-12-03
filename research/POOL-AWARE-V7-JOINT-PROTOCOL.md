@@ -757,3 +757,29 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
   - **Cause:** the read run now holds more than 200 artifacts (210 when the rerun downloaded them; the count passed 200 when TLA finished). The pinned download action listed only the newest 200, so the four oldest artifacts, the DSK, FDN, LCI and SOS combined fits, were silently left out. The first rerun downloaded while the run held fewer than 200.
   - **Fix:** the rerun lists the read run's artifacts page by page, requires exactly 31 combined fits, and downloads each by name. Tested against the read run: all 31 fits, including the four. The finishing workflow downloads three sets of read-run artifacts the same way (acceptance inputs, combined transfers and combined fits) and gets the same fix before it is launched.
   - **Owner approval:** "Yes, fix and launch" (fix the downloads; one more KTK attempt). The guard allows a third KTK attempt only if the first stopped at the old match step and the second in the measurement, both before any acceptance upload. There is no fourth attempt.
+- **2026-12-02, single-read verdict (finish run 47023989466; artifact `pool-aware-v7-joint-decision`).**
+  - **Decision: J is the model of record for the regular formats and for Powered Cube.** Every gating condition passes in Strict and in Legacy, and conditions 1, 5 and 6 pass on Cube. `release_allowed` stays false: release is the owner's decision.
+  - **Provenance:** scored with the read's frozen config (digest a53b30f7); no format missing; 21 Strict, 6 Legacy and 1 Cube formats in the pooled scopes, with HBG, PIO and SIR reported only, as planned. The selected retrofit comparator is `refit` for both regular formats and Cube. KTK's outputs come from rerun 47020147819; MOM's come from the read.
+  - **Strict (J minus comparator, 95% interval):**
+    - 1. Log loss vs v6 (development temperature): -0.2170 (-0.2193, -0.2151). Pass.
+    - 2. Log loss vs the retrofit: -0.2005 (-0.2028, -0.1986). Pass.
+    - 3. Eight-pick profile AUC vs the retrofit: -0.0035 (-0.0087, 0.0014). Below -0.002; report-only, does not gate.
+    - 4. Within-skill win correlation vs the retrofit: 0.0023 (-0.0006, 0.0046). Pass; the lower bound is 0.0004 above the -0.001 limit.
+    - 5. Top-1 vs v6: 0.0749 (0.0736, 0.0762). Pass.
+    - 6. Severe tail under Map B vs v6: +0.0011 (0.1 point). Pass (limit 1 point).
+    - 7a. Traditional top-1 vs v6: 0.0724 (0.0702, 0.0744). Pass.
+    - 7b. Traditional severe tail vs v6: -0.0040. Pass.
+  - **Legacy:**
+    - 1. -0.2317 (-0.2355, -0.2281). Pass.
+    - 2. -0.2092 (-0.2130, -0.2058). Pass.
+    - 3. 0.0081 (0.0032, 0.0166). Above -0.002; report-only.
+    - 4. 0.0091 (0.0040, 0.0144). Pass.
+    - 5. 0.0744 (0.0720, 0.0768). Pass.
+    - 6. -0.0055. Pass.
+    - 7a. 0.0734 (0.0700, 0.0771). Pass.
+    - 7b. -0.0105. Pass.
+  - **Powered Cube:** 1. -0.3583 (-0.3770, -0.3388); 5. 0.1255 (0.1144, 0.1367); 6. -0.0083. All pass.
+  - **Traditional coverage:** Strict 18 of 21 formats measured (ECL, TLA and TMT are not among the 28 pinned Traditional formats); Legacy 5 of 6 (SNC unavailable); Cube measured.
+  - **Report-only flags:** commitment-cell O/E outside [0.85, 1.15] for J in "other multicolour" cells (single and multi pip) in Strict and Legacy, and in "mono X, multi pip" and "other multicolour, multi pip" on Cube.
+  - **Plain J2-s1 (report-only) result missing for: MOM.** KTK's comes from its rerun and is complete.
+  - **Finish mechanics:** the finishing workflow downloaded the read run's acceptance inputs, combined transfers and combined fits page by page with exact counts (the run holds more than 200 artifacts); its preflight listed exactly MOM (stopped after its acceptance outputs) and KTK (rerun). Production shadow candidates: on-contrast and off-contrast, both read-only and successful.
