@@ -6,7 +6,8 @@ import {ADMIN_API_VERSION} from '../admin-api-contract.mjs';
 const browser=await chromium.launch(process.env.CI?{headless:true,channel:'chrome'}:{headless:true});
 const token='a'.repeat(43),ownerId='11111111-1111-4111-8111-111111111111';
 const memberId='22222222-2222-4222-8222-222222222222',inviteId='33333333-3333-4333-8333-333333333333';
-const expiry='2026-12-01T00:00:00Z';
+// Relative, so the fixture invitation stays Pending (admin/team.mjs marks a past expiry Expired).
+const expiry=new Date(Date.now()+7*86400000).toISOString();
 async function pageFor({signedIn=true,role='owner',acceptStatus=200,accountEmail='owner@example.invalid'}={}){
   const page=await browser.newPage({viewport:{width:390,height:844}});
   const requests=[],errors=[];
