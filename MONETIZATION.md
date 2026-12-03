@@ -9,7 +9,9 @@ Giveaways are an in-kind contribution to an existing paid sponsorship, not a sep
 | Single Daily format, 30 days | $49 | $29 | $50 |
 | All three Dailies, introductory 30 days | $99 | $59 | $100 |
 | All three Dailies, renewal 30 days | $149 | $99 | $100 |
-| Set launch, 14 days | $99 | $59 | $100 |
+| Set launch, 14 days | $79 | $59 | $100 |
+
+The December 1 owner-approved set-launch price of $79 supersedes the earlier $99 offer; the qualifying giveaway cash rate stays $59.
 
 The sponsor supplies the prizes and covers shipping; prize value is separate from the discounted cash fee. Use the same duration, reserved placements, reporting and membership safeguards as the underlying package. Approved creative may promote the giveaway and link to its approved destination; do not promise extra placements, reach, social posts or separate promotion as part of the discount. Agree on prize details, eligible regions, free entry, rules, fulfillment and any necessary privacy/platform review before booking or promoting an actual giveaway. Entry handling and winner selection are not implemented in the sponsorship system; agree on an appropriate process for the individual campaign rather than promising a new in-app system.
 
