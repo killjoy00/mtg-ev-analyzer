@@ -786,5 +786,8 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
 - **2026-12-02 22:57 CST, owner decision on the single read.**
   - **Owner's words (verbatim, in chat):** "Let's do it! Deploy the new model. So exciting" then "Stop and listen to me. Record my decision!!" and "My review is complete", then "Stop. Record my decision. The model passes. Let's do it!!"
   - **Recorded:** the owner's review of the verdict above is complete, and the owner accepts J (`J2-s1-embedding-hl14-norm`) as passing and approves going ahead with the release.
-  - **Not yet recorded, pending the owner's confirmation:** `shipped_refit.owner_approved` in the config (the owner's standing rule was that agents never set it), and approval of the staging and production switches, which the plan gates separately.
+  - **Follow-up answers (owner, in chat, same evening):**
+    - Setting `shipped_refit.owner_approved`, which the owner's standing rule reserved to the owner: "Yes, set it for me". The agent set it in the config with the owner's words.
+    - The 28-format isolated shadow: "Launch it now".
+    - Whether "Deploy the new model" covers the separately gated staging and production switches: "Both approved". Both stay conditional on every earlier step and check passing; any failure stops the sequence for the owner.
   - **Still ahead before anything is live:** the 28-format isolated shadow (`SHADOW_RUN_ID`), the shipped refit, the v7 corpus build and `DRAFT_RUN_MAP_B_CORPORA`, serving, the rebuild and release workflows, then staging and production.

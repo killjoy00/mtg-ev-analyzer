@@ -345,5 +345,9 @@
       3
     ],
     "condition_4": "unchanged (lower bound >= -0.001 per scope)"
+  },
+  "shipped_refit": {
+    "owner_approved": "2026-12-02 22:57 CST: \"Stop. Record my decision. The model passes. Let's do it!!\" Asked whether the agent should set this field, the owner answered \"Yes, set it for me\" (2026-12-02, in chat).",
+    "recorded_by": "agent, on the owner's explicit instruction in chat"
   }
 }
