@@ -32,21 +32,22 @@ env:
   RARITY_SNAPSHOT_SHA256: caa9ce7a2225831999c95db1ce48840b309a94f7f99e5f3f751448cd227e9123
   JOINT_CONFIG: research/POOL-AWARE-V7-JOINT-CONFIG.json
   # The full-matrix isolated shadow run whose sealed scores and parameters are the "before" side.
-  SHADOW_RUN_ID: ''
+  SHADOW_RUN_ID: '47039288854'
 
 jobs:
   shadow:
     if: github.repository == 'killjoy00/mtg-ev-analyzer' && github.ref == 'refs/heads/claude/quirky-cerf-5d2hex' && contains(github.event.head_commit.message, '[shipped-refit]')
     name: Shipped refit - ${{ matrix.set }}
     runs-on: ubuntu-latest
-    timeout-minutes: 355
+    timeout-minutes: 360
     strategy:
       fail-fast: false
       max-parallel: 6
       matrix:
-        # every format with stored puzzles (HBG, PIO and SIR have none)
-        set: [blb, dft, dsk, ecl, eoe, fdn, fin, fra, hob, ktk, lci, ltr, mh3, mkm, msh, otj, sos, tdm, tla, tmt, woe,
-              bro, dmu, mom, neo, one, snc, powered-cube]
+        # every format with stored puzzles (HBG, PIO and SIR have none). The longest first: in the
+        # isolated shadow MOM took 313 min, DMU 276 and SNC 215, and the refit trains on about 20% more rows.
+        set: [mom, dmu, snc, otj, ltr, lci, mkm, fin, blb, dsk, dft, fdn, woe, neo, eoe, mh3, sos, tla, ecl, one,
+              msh, powered-cube, tdm, hob, fra, bro, ktk, tmt]
     env:
       AWS_DEFAULT_REGION: auto
       RESEARCH_SET: ${{ matrix.set }}
