@@ -164,7 +164,14 @@
       "scope": "only formats whose read job stopped on the linear award parity check in the retrofit measurement, before any acceptance upload; each at most once",
       "sets": [
         "ktk"
-      ]
+      ],
+      "second_attempt": {
+        "sets": [
+          "ktk"
+        ],
+        "owner_approved": "2026-12-02: \"Approved: run steps 1 to 3, drop step 4, and let KTK use the rerun's own J outputs.\" (second KTK rerun with the corrected match check)",
+        "reason": "first rerun 47008607941 stopped at the over-strict parameter comparison before measuring"
+      }
     }
   },
   "constraints": {
