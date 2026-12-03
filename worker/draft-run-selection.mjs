@@ -16,10 +16,15 @@ const base = `(${corpusMembership()}) AND p.interesting AND p.pack_number=1`;
 const servingCandidatesBase = `(${corpusMembership({serving:true})}) AND p.interesting AND p.pack_number=1 AND NOT EXISTS(SELECT 1 FROM draft_run_pick_removal_members m JOIN draft_run_pick_removals q USING(decision_key) WHERE m.puzzle_id=p.puzzle_id AND q.removed) AND NOT EXISTS(SELECT 1 FROM corpus_source_exclusions x
   WHERE x.set_id=p.set_id AND x.corpus_version=p.corpus_version AND x.source_draft_hash=p.source_draft_hash)`;
 const servingBase = `${SERVING_QUALITY_SQL} AND ${servingCandidatesBase}`;
-export function decodePuzzleMetadata(p) {
+// Migration 0089's practice selector always returns r.findability, while the
+// worker's own queries select it only under a findability policy: keep it only
+// then, so cached and direct selections decode to the same rows.
+const decodesFindability=RATING_FINDABILITY_COLUMN!=='';
+export function decodePuzzleMetadata(row) {
+  const {findability,...p}=row;
   return {...p, rating:Number(p.rating), top_two_ratio:Number(p.top_two_ratio),
     target_support_ratio:p.target_support_ratio==null?null:Number(p.target_support_ratio),
-    ...(p.findability===undefined?{}:{findability:p.findability==null?null:Number(p.findability)}),
+    ...(!decodesFindability||findability===undefined?{}:{findability:findability==null?null:Number(findability)}),
     pick_number:Number(p.pick_number),candidate_count:Number(p.candidate_count),
     consensus_top_gap:Number(p.consensus_top_gap),support_entropy:Number(p.support_entropy)};
 }
