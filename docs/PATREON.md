@@ -39,6 +39,14 @@ account identity; Patreon is a linked provider, not a login replacement.
 
 ## Elite Welcome Note activation
 
+The website membership landing page is now [`/elite/`](https://packone.pro/elite/)
+([#1923](https://github.com/killjoy00/mtg-ev-analyzer/pull/1923)). For new links use
+that canonical page. Keep the legacy `/patreon/` route permanently, including
+query/fragment preservation in the JavaScript redirect and a no-script landing
+fallback. Do not change the post-purchase activation URL below, the provider
+callback, the webhook or the native transport as part of the page move.
+
+
 Phase 0 on September 22, 2026 verified with the same already-linked owner Patreon
 identity that the existing `identity` OAuth scope returns the Pack One campaign
 membership and exact Elite tier. The OAuth callback immediately reapplied the
@@ -89,7 +97,12 @@ members on an unread page. A revision check discards snapshots overtaken by a
 webhook, reconnect, or disconnect. Snapshot and grant changes are atomic.
 
 Membership changes normally take effect at the next hourly sync; GitHub schedules
-may be delayed by several hours. Grants expire twelve hours after the last successful
+may be delayed by several hours. On November 27, 2026, GitHub scheduled only one
+reconciliation in over ten hours, suppressing advertising for six last-known-free
+linked accounts and putting five valid Elite grants at risk. The reviewed Neon
+watchdog (pending deployment) piggybacks on the existing 10-minute account-deletion maintenance trigger (no new scheduled invocations),
+dispatches the existing workflow when due or a refresh is pending, and alerts the
+operator at two hours stale. The GitHub cron remains a backstop. Grants expire twelve hours after the last successful
 provider snapshot so ordinary scheduler delays do not demote valid members between
 syncs. Provider/API failures still cannot extend access indefinitely. The workflow
 fails visibly on an expired creator token; it does not rotate secrets silently.

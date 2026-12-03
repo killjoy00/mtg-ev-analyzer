@@ -207,12 +207,43 @@ class FullTrophyTests(unittest.TestCase):
             self.assertEqual({did for did,_ in colour},{'training'})
 
     def test_discovery_does_not_depend_on_local_catalog(self):
-        def record(exp,fmt,link=True):
-            return {'expansion':[{'text':exp}],'format':[{'text':fmt}],'draft_data':[{'spans':[{'type':'hyperlink','data':{'url':f'{BASE}/draft_data/draft_data_public.{exp}.{fmt}.csv.gz'}}] if link else []}]}
-        doc={'results':[{'data':{'datasets':[record('NEW','PremierDraft'),record('MISSING','PremierDraft',False),record('OM1','PickTwoDraft'),record('Cube_-_Powered','PremierDraft')]}}]}
-        sources,missing=premier_sources(doc)
-        self.assertEqual(sources,{'new':'NEW','powered-cube':'Cube_-_Powered'})
-        self.assertEqual(missing,[{'expansion':'MISSING','reason':'no_public_draft_archive'}])
+        from unittest.mock import patch
+        from import_all_trophies import discover, SOURCE_CATALOG
+
+        current = 'https://data.17landscapes.com/analysis_data'
+        trk = f'{current}/draft_data/draft_data_public.TRK.PremierDraft.csv.gz'
+        cube = {
+            'draft': f'{BASE}/draft_data/draft_data_public.Cube_-_Powered.PremierDraft.csv.gz',
+            'game': f'{current}/game_data/game_data_public.Cube_-_Powered.PremierDraft.csv.gz',
+        }
+        catalog = [
+            {'expansion': 'TRK', 'event_type': 'TradDraft', 'urls': {'draft': 'ignored'}},
+            {'expansion': 'TRK', 'event_type': 'PremierDraft', 'urls': {'draft': trk}},
+            {'expansion': 'NEW', 'event_type': 'PremierDraft', 'urls': {}},
+            {'expansion': 'Powered Cube', 'event_type': 'PremierDraft', 'urls': cube},
+        ]
+        with patch('import_all_trophies.request', return_value=io.StringIO(json.dumps(catalog))) as request:
+            ready, document = discover()
+        request.assert_called_once_with(SOURCE_CATALOG)
+        self.assertEqual(ready, {'powered-cube': {'expansion': 'Cube_-_Powered', **cube}})
+        self.assertEqual(document['archives']['trk'], {'expansion': 'TRK', 'draft': trk})
+        self.assertEqual(document['unavailable'], [{'expansion': 'NEW', 'reason': 'no_public_draft_archive'}])
+        with self.assertRaisesRegex(ValueError, 'unexpected Premier draft archive URL'):
+            premier_sources([{**catalog[1], 'urls': {'draft': trk.replace('TRK', 'FRA')}}])
+
+    def test_retired_archive_host_retries_the_same_path_on_the_current_host(self):
+        import urllib.error
+        from unittest.mock import patch
+        from import_all_trophies import CURRENT_ARCHIVE_BASE, request
+
+        path = '/draft_data/draft_data_public.FRA.PremierDraft.csv.gz'
+        original = BASE + path
+        error = urllib.error.HTTPError(original, 403, 'Forbidden', {}, io.BytesIO())
+        with patch('urllib.request.urlopen', side_effect=[error, 'response']) as fetch:
+            self.assertEqual(request(original, 'HEAD'), 'response')
+        self.assertEqual([call.args[0].full_url for call in fetch.call_args_list],
+                         [original, CURRENT_ARCHIVE_BASE + path])
+        self.assertTrue(all(call.args[0].get_method() == 'HEAD' for call in fetch.call_args_list))
 
     def test_later_packs_cannot_enter_trophy_output(self):
         example=PickExample('d',1,0,'A',['A','B','C','D'],{})
@@ -294,6 +325,7 @@ class CorpusVersionTests(unittest.TestCase):
     # its version does not track the current corpus.
     SUPERSEDED_BUILDERS = ('scripts/build_draft_run_corpus.py',
                            'scripts/verify_draft_run_corpus.py')
+    MAP_B_DECLARATION = 'export const DRAFT_RUN_MAP_B_CORPORA='
 
     def test_no_stale_copy_of_the_version_survives_anywhere(self):
         """Nine places held a version literal. Any one missed during a bump
@@ -314,6 +346,12 @@ class CorpusVersionTests(unittest.TestCase):
                 # stale at the next bump. Field names are not exemptions.
                 literal = re.search(r"(['\"])(elite-trophy-[a-z0-9-]+)\1", line)
                 canonical = path == root/'draft-run.mjs' and line.startswith('export const DRAFT_RUN_CORPUS_VERSION = ')
+                # The Map B list (issue #1863) is a registry, not a copy: it
+                # names the corpora whose stored values are J probabilities and
+                # keeps them after later bumps. `scripts/v7-corpus.mjs declare`
+                # writes it in the same commit as the version itself.
+                if path == root/'draft-run.mjs' and line.startswith(self.MAP_B_DECLARATION):
+                    continue
                 if literal and (not canonical or literal[2] != current):
                     stale.append(f'{path.relative_to(root)}: {line.strip()[:90]}')
         self.assertEqual(stale, [], 'stale corpus version literal(s) found')
@@ -348,12 +386,23 @@ class CorpusVersionTests(unittest.TestCase):
             stage = Path(temp)
             shutil.copy2(root/'draft-run.mjs', stage/'draft-run.mjs')
             before = corpus_version(stage)
+            map_b = lambda text: [line for line in text.splitlines()
+                                  if line.startswith(self.MAP_B_DECLARATION)]
+            original = (stage/'draft-run.mjs').read_text(encoding='utf-8')
+            self.assertEqual(len(map_b(original)), 1)
             self.assertEqual(set_corpus_version('elite-trophy-probe-v99', stage), before)
             self.assertEqual(corpus_version(stage), 'elite-trophy-probe-v99')
             # Exactly one declaration is rewritten, and nothing else moves.
             text = (stage/'draft-run.mjs').read_text(encoding='utf-8')
             self.assertEqual(text.count('elite-trophy-probe-v99'), 1)
-            self.assertNotIn(before, text)
+            self.assertEqual(len(text.splitlines()), len(original.splitlines()))
+            # The Map B registry keeps the corpora it lists (in the declared v7
+            # state, the version just replaced); everywhere else the old
+            # version is gone.
+            self.assertEqual(map_b(text), map_b(original))
+            rest = '\n'.join(line for line in text.splitlines()
+                             if not line.startswith(self.MAP_B_DECLARATION))
+            self.assertNotIn(before, rest)
 
     def test_a_malformed_or_repeated_version_is_refused(self):
         import shutil

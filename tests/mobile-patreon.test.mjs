@@ -60,7 +60,7 @@ test('an active Apple subscription is ad-free and is not reported as Patreon pro
     if(sql.includes('FROM provider_accounts'))return {rows:[]};
     if(sql.includes('SELECT DISTINCT capability'))return {rows:[{capability:'custom_corpus'},{capability:'unlimited_cube_practice'}]};
     if(sql.includes('SELECT capability')) {
-      assert.deepEqual(params,[ACCOUNT,'patreon','apple-app-store']);
+      assert.deepEqual(params,[ACCOUNT,'patreon','apple-app-store','google-play']);
       return {rows:[{capability:'custom_corpus',provider:'apple-app-store'},{capability:'unlimited_cube_practice',provider:'apple-app-store'}]};
     }
     throw Error('Unexpected query: '+sql.slice(0,100));
@@ -210,5 +210,39 @@ test('gateway rejects incomplete native identities and native headers on legacy 
   ]) {
     const response=await gateway(new Request('https://api.packone.pro'+path,{headers:{'cf-connecting-ip':'192.0.2.1',...headers}}),env(),async()=>{throw Error('must not forward');});
     assert.equal(response.status,status);
+  }
+});
+
+test('Google Play Elite suppresses advertising without changing legacy Apple or Patreon provenance',async()=>{
+  for(const [playCapabilities,expected] of [[['custom_corpus','unlimited_cube_practice'],true],[['custom_corpus'],false]]){
+    const response=await handlePatreon(request('status'),deps({query:async(sql,params)=>{
+      if(sql.includes('FROM account_links'))return {rows:[{auth_user_id:ACCOUNT,player_id:PLAYER}]};
+      if(sql.includes('FROM provider_accounts'))return {rows:[]};
+      if(sql.includes('SELECT DISTINCT capability'))return {rows:playCapabilities.map(capability=>({capability}))};
+      if(sql.includes('SELECT capability')){
+        assert.deepEqual(params,[ACCOUNT,'patreon','apple-app-store','google-play']);
+        return {rows:playCapabilities.map(capability=>({capability,provider:'google-play'}))};
+      }
+      throw Error('Unexpected query');
+    }}));
+    const data=await response.json();
+    assert.equal(data.google_play_subscription_active,expected);
+    assert.deepEqual(data.elite_sources,expected?['google-play']:[]);
+    assert.equal(data.apple_subscription_active,false);
+    assert.equal(data.patreon_ad_free,false);
+    assert.equal(data.ad_free,false); // old clients must not report Patreon Supporter
+    assert.equal(data.ads_allowed,!expected);
+    assert.deepEqual(data.capabilities,[]);
+    assert.equal(data.connected,false);
+    assert.deepEqual(data.account_capabilities,['account','unlimited_regular_practice',...playCapabilities]);
+    // iOS 1.6 App Store-eligible build 101320, exact source 48b0867:
+    // home eligibility and card commerce require ads_allowed, !ad_free and
+    // not both provider-independent Elite capabilities. Legacy attribution
+    // must not report a Google purchase as Apple or Patreon Supporter.
+    const legacyElite=['custom_corpus','unlimited_cube_practice'].every(cap=>data.account_capabilities.includes(cap));
+    const legacyAds=data.ads_allowed===true&&!data.ad_free&&!legacyElite;
+    assert.equal(legacyElite,expected);
+    assert.equal(legacyAds,!expected);
+    assert.equal(data.patreon_ad_free===true||(data.ad_free&&!data.apple_subscription_active),false);
   }
 });

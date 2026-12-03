@@ -22,10 +22,10 @@ import {
 } from './growth-api.mjs';
 import { onAppRender } from './render-lifecycle.mjs';
 import { trackEvent } from './retention-events.mjs';
-import { nextMilestones } from './progression.mjs?v=17';
+import { nextMilestones } from './progression.mjs?v=18';
 import { PATREON_POLICY } from './patreon-policy.mjs';
 import { eliteSource } from './membership-source.mjs';
-import { renderAccount, renderDeletionState } from './growth.mjs?v=43';
+import { renderAccount, renderDeletionState } from './growth.mjs?v=44';
 import {dailyReminderSettingsMarkup,bindDailyReminderSettings} from './daily-reminder-settings.mjs?v=5';
 import {
   bestPercentile,
@@ -149,7 +149,7 @@ function dailyRow(row, names, index) {
 }
 
 function deletionBillingWarning(patreon) {
-  return `<p class="profile-deletion-billing-warning"><strong>Deleting your Pack One account does not cancel subscriptions.</strong> Apple subscriptions must be canceled in your Apple subscription settings. Patreon memberships must be canceled on Patreon.${patreon?.connected?` <a href="${esc(PATREON_POLICY.supportUrl)}" target="_blank" rel="noopener noreferrer">Open Patreon membership</a>.`:''}</p>`;
+  return `<p class="profile-deletion-billing-warning"><strong>Deleting your Pack One account does not cancel subscriptions.</strong> Manage or cancel subscriptions through <a href="https://play.google.com/store/account/subscriptions" target="_blank" rel="noopener noreferrer">Google Play</a>, Apple, or Patreon. Need help? <a href="mailto:admin@packone.pro">Contact support</a>.${patreon?.connected?` <a href="${esc(PATREON_POLICY.supportUrl)}" target="_blank" rel="noopener noreferrer">Open Patreon membership</a>.`:''}</p>`;
 }
 
 function deletionControlMarkup(account,patreon) {
@@ -158,7 +158,7 @@ function deletionControlMarkup(account,patreon) {
   const legacyPassword=deletion.method===undefined&&deletion.available===true&&!deletion.googleOnly;
   if(deletion.method==='apple') {
     return `<form class="account-form" id="account-delete-apple">
-      <label class="profile-toggle"><input required type="checkbox" name="confirm"><span><strong>I understand this permanently deletes my account and cannot be undone.</strong></span></label>
+      <label class="profile-toggle"><input required type="checkbox" name="confirm"><span><strong>I understand this permanently deletes my account and does not cancel subscriptions.</strong></span></label>
       <p>Pack One will ask you to verify with Apple again. No deletion email is required.</p>
       ${billing}
       <button class="button secondary" type="submit">Verify with Apple and delete account</button>
@@ -167,7 +167,7 @@ function deletionControlMarkup(account,patreon) {
   }
   if(deletion.method==='email') {
     return `<form class="account-form" id="account-delete-email">
-      <label class="profile-toggle"><input required type="checkbox" name="confirm"><span><strong>I understand this permanently deletes my account and cannot be undone.</strong></span></label>
+      <label class="profile-toggle"><input required type="checkbox" name="confirm"><span><strong>I understand this permanently deletes my account and does not cancel subscriptions.</strong></span></label>
       <button class="button secondary" type="button" id="account-delete-send">Send deletion code</button>
       <div id="account-delete-code-step" hidden>
         <p>Enter the 8-digit code sent to the verified email associated with this account. It expires in about 10 minutes.</p>
@@ -182,7 +182,7 @@ function deletionControlMarkup(account,patreon) {
   if(deletion.method==='password'||legacyPassword) {
     return `<form class="account-form" id="account-delete">
       <label>Current password<input required type="password" name="currentPassword" maxlength="256" autocomplete="current-password"></label>
-      <label class="profile-toggle"><input required type="checkbox" name="confirm"><span><strong>I understand this permanently deletes my account and cannot be undone.</strong></span></label>
+      <label class="profile-toggle"><input required type="checkbox" name="confirm"><span><strong>I understand this permanently deletes my account and does not cancel subscriptions.</strong></span></label>
       ${billing}
       <button class="button secondary" type="submit">Delete account</button>
       <span class="profile-settings-status" aria-live="polite"></span>
@@ -211,11 +211,11 @@ function settingsMarkup(profile, progress, account, patreon) {
   // Elite from the iOS app's Apple subscription (or a manual grant) is a separate
   // source; that member must not be told to join or upgrade on Patreon.
   const source=eliteSource(patreon);
-  const nonPatreonElite=source==='apple'||source==='other';
+  const nonPatreonElite=source==='apple'||source==='google-play'||source==='other';
   const elite=Boolean(source);
   const patreonAdFree=patreon?.patreon_ad_free??patreon?.ad_free;
   const supportUrl=esc(patreon?.support_url||PATREON_POLICY.supportUrl);
-  const membershipUrl=elite?supportUrl:'/patreon/';
+  const membershipUrl=elite?supportUrl:'/elite/?from=account_membership';
   const initial=esc((String(profile.player.display_name||account?.user?.email||'P').trim()[0]||'P').toUpperCase());
   return `<section class="profile-settings profile-account account-settings" id="profile-account" aria-labelledby="profile-account-title">
     <header class="profile-account-session">
@@ -249,23 +249,25 @@ function settingsMarkup(profile, progress, account, patreon) {
     </div>
     <div class="settings-panel" id="settings-panel-membership" data-settings-panel="membership" ${account?.user?'hidden':''}>${account?.user?'<button type="button" class="settings-back" data-settings-back>‹ Back to settings</button>':''}
     ${account?.user?`<section class="settings-row profile-membership profile-settings-membership profile-settings-group" aria-labelledby="patreon-membership-title">
-      <div class="settings-row-label"><h3 id="patreon-membership-title">Membership</h3><p class="profile-settings-intro">Your Pack One Elite access.</p></div>
+      <div class="settings-row-label"><h3 id="patreon-membership-title">Membership</h3><p class="profile-settings-intro">Your Elite benefits.</p></div>
       <div class="settings-row-body"><div class="membership-status">
         ${source==='apple'
           ? `<p><strong>Elite active</strong><br><span>Powered Cube practice and custom-set practice are unlocked through your Apple App Store subscription.</span></p><p>Ad-free browsing is included. Manage or cancel the subscription in your Apple subscription settings.</p>`
+          : source==='google-play'
+          ? `<p><strong>Elite active</strong><br><span>Your membership is billed through Google Play.</span></p><p><a href="https://play.google.com/store/account/subscriptions" target="_blank" rel="noopener noreferrer">Manage Google Play subscription</a></p>`
           : source==='other'
-          ? `<p><strong>Elite active</strong><br><span>Powered Cube practice and custom-set practice are unlocked on this account.</span></p>`
+          ? `<p><strong>Elite active</strong><br><span>You can practice Powered Cube and choose your sets.</span></p>`
           : patreon?.configured!==true
           ? `<p><strong>Membership status unavailable.</strong><br><span>Pack One can’t verify Patreon right now. Your current access is unchanged.</span></p>`
           : elite
             ? `<p><strong>Elite active</strong><br><span>Powered Cube practice and custom-set practice are unlocked.</span></p>${patreonAdFree?'<p>Ad-free browsing is included while your membership is connected.</p>':''}`
             : patreon?.connected
-              ? `<p><strong>Patreon connected</strong><br><span>Elite unlocks Powered Cube practice and custom-set practice. If you just upgraded on Patreon, refresh your access here.</span></p>${patreonAdFree?'<p>Your current paid membership includes ad-free browsing.</p>':''}`
+              ? `<p><strong>Patreon connected</strong><br><span>Elite unlocks Powered Cube practice and custom-set practice. If you just upgraded on Patreon, check your membership here.</span></p>${patreonAdFree?'<p>Your current paid membership includes ad-free browsing.</p>':''}`
               : `<p><strong>Unlock Elite practice.</strong><br><span>Join on Patreon, then connect your Patreon account here so Pack One can activate the benefits.</span></p>`}
       </div>
       ${new URLSearchParams(location.search).has('patreon')?`<p role="status">${esc(({connected:'Patreon connected.',expired:'The connection expired. Please try again.',unavailable:'Patreon linking is not available yet.',conflict:'This Patreon account is already connected to another Pack One account.','identity-mismatch':'This Pack One account is already connected to a different Patreon account. Disconnect Patreon before switching accounts.',error:'Couldn’t connect Patreon. Try again.'})[new URLSearchParams(location.search).get('patreon')]||'Patreon connection returned.')}</p>`:''}
       <div class="profile-membership-actions">
-        ${nonPatreonElite?'':`<a class="button ${patreon?.configured===true&&!elite?'primary':'secondary'}" href="${membershipUrl}"${elite?' rel="noopener noreferrer"':''}>${patreon?.configured!==true?'Learn about Elite':elite?'Open Patreon':patreon?.connected?'Upgrade to Elite':'Become Elite'}</a>`}
+        ${nonPatreonElite?'':`<a class="button secondary" href="${membershipUrl}"${elite?' rel="noopener noreferrer"':''}>${patreon?.configured!==true?'Learn about Elite':elite?'Open Patreon':patreon?.connected?'Upgrade to Elite':'Become Elite'}</a>`}
         ${patreon?.configured===true&&!(nonPatreonElite&&!patreon?.connected)?`<button type="button" class="button secondary" id="patreon-connect">${patreon?.connected?'Refresh Patreon access':'Already a member? Connect Patreon'}</button>`:''}
         ${patreon?.connected?'<button type="button" class="button secondary destructive" id="patreon-disconnect">Disconnect Patreon</button><small class="profile-membership-note">Disconnecting Patreon from Pack One does not cancel Patreon billing.</small>':''}
         <span id="patreon-status" aria-live="polite"></span>
@@ -312,7 +314,7 @@ function profileMarkup(profile, liveCatalog, { own = false, publicKey = null, ac
   const summary = profile.summary || {};
   if(own&&!profile.player.claimed&&Number(summary.games||0)===0) {
     return `<section class="player-profile-page growth-page first-run-profile" data-profile-key="${esc(profile.player.profile_key||'')}">
-      <header class="profile-hero"><div><p class="eyebrow">My Pack One</p><h1>Welcome to My Pack One.</h1><p>Play your first Daily to start your record. Your scores and history will appear here as you play.</p></div></header>
+      <header class="profile-hero"><div><p class="eyebrow">My Pack One</p><h1>Welcome to My Pack One.</h1><p>Play a Daily to start tracking your scores.</p></div></header>
       <section class="profile-welcome"><h2>Start with today’s Daily.</h2><p>Make eight picks, get feedback, and begin your Pack One record.</p><a class="button primary" href="?game=draft-run&daily=1">Play Daily</a></section>
       <aside class="profile-claim" id="profile-account"><div><span>Save your progress</span><strong>Keep this record across devices.</strong><p>Create a free account or sign in when you’re ready. Your guest progress stays here until you claim it.</p></div><button type="button" class="button secondary" id="profile-claim-account">Sign in or create account</button></aside>
     </section>`;
@@ -349,7 +351,7 @@ function profileMarkup(profile, liveCatalog, { own = false, publicKey = null, ac
     </div>
 
     ${currentSeasonMarkup(profile,{surface:'public'})}
-    ${Number(summary.games||0)===0?'<section class="profile-welcome"><h2>Your first eight picks start here.</h2><p>Play a Daily to begin your record.</p><a class="button primary" href="?game=draft-run&daily=1">Play Daily Draft Run</a></section>':''}
+    ${Number(summary.games||0)===0?'<section class="profile-welcome"><h2>Play your first Daily</h2><p>Your scores will appear here.</p><a class="button primary" href="?game=draft-run&daily=1">Play Daily Draft Run</a></section>':''}
     ${own&&next.length?`<section class="profile-next"><h2>Within reach</h2>${next.map(a=>`<div><strong>${esc(a.label)}</strong><span>${esc(a.progress_text)}</span><p>${esc(a.description)}</p><progress value="${Number(a.current)}" max="${Number(a.target)}" aria-label="${esc(a.label)} progress"></progress></div>`).join('')}</section>`:''}
 
     ${showLeaderboardName || favorite || showcased || bestPct ? `<div class="profile-identity-strip">
@@ -434,7 +436,7 @@ async function bindProfile(profile, catalog, { own = false, publicKey = null } =
     e.preventDefault();
     const form=e.currentTarget,button=form.querySelector('button[type="submit"]'),status=form.querySelector('.profile-settings-status');
     const data=Object.fromEntries(new FormData(form));
-    if(data.confirm!=='on'){status.textContent='Confirm that you understand deletion is permanent.';return;}
+    if(data.confirm!=='on'){status.textContent='Confirm that deletion is permanent and does not cancel subscriptions.';return;}
     button.disabled=true;status.textContent='Opening Apple verification…';
     try {
       track('account_delete_apple_verification_started');
@@ -448,7 +450,7 @@ async function bindProfile(profile, catalog, { own = false, publicKey = null } =
     e.preventDefault();
     const form=e.currentTarget,button=form.querySelector('button[type="submit"]'),status=form.querySelector('.profile-settings-status');
     const data=Object.fromEntries(new FormData(form));
-    if(data.confirm!=='on'){status.textContent='Confirm that you understand deletion is permanent.';return;}
+    if(data.confirm!=='on'){status.textContent='Confirm that deletion is permanent and does not cancel subscriptions.';return;}
     button.disabled=true;status.textContent='Deleting account…';
     try {
       const result=await deleteAccount({currentPassword:data.currentPassword});
@@ -471,7 +473,7 @@ async function bindProfile(profile, catalog, { own = false, publicKey = null } =
     const resendButton=emailDeleteForm.querySelector('#account-delete-resend');
     const sendCode=async button=>{
       if(!emailDeleteForm.querySelector('[name="confirm"]')?.checked) {
-        status.textContent='Confirm that you understand deletion is permanent.';
+        status.textContent='Confirm that deletion is permanent and does not cancel subscriptions.';
         return;
       }
       button.disabled=true;
@@ -494,7 +496,7 @@ async function bindProfile(profile, catalog, { own = false, publicKey = null } =
     emailDeleteForm.addEventListener('submit',async e=>{
       e.preventDefault();
       if(!emailDeleteForm.querySelector('[name="confirm"]')?.checked) {
-        status.textContent='Confirm that you understand deletion is permanent.';
+        status.textContent='Confirm that deletion is permanent and does not cancel subscriptions.';
         return;
       }
       const button=emailDeleteForm.querySelector('button[type="submit"]');
@@ -709,12 +711,12 @@ export async function renderMyProfile() {
   resetMyPackOneTab();
   ensureProfileStyles();
   const app = document.querySelector('#app');
-  if (app) app.innerHTML = '<section class="message-card"><p class="eyebrow">Account</p><h1>Loading your record…</h1></section>';
+  if (app) app.innerHTML = '<section class="message-card"><p class="eyebrow">Account</p><h1>Loading your stats…</h1></section>';
   try {
     const profile = await loadMyProfile();
     await renderProfile(profile, { own: true });
   } catch (error) {
-    if (app) app.innerHTML = `<section class="message-card"><p class="eyebrow">Account</p><h1>Couldn’t load your record.</h1><p>${esc(error.message)}</p><button class="button primary" id="profile-retry">Try again</button></section>`;
+    if (app) app.innerHTML = `<section class="message-card"><p class="eyebrow">Account</p><h1>Couldn’t load your stats.</h1><p>${esc(error.message)}</p><button class="button primary" id="profile-retry">Try again</button></section>`;
     document.querySelector('#profile-retry')?.addEventListener('click', () => void renderMyProfile());
   }
 }

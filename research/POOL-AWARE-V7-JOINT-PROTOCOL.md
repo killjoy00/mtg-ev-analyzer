@@ -757,3 +757,57 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
   - **Cause:** the read run now holds more than 200 artifacts (210 when the rerun downloaded them; the count passed 200 when TLA finished). The pinned download action listed only the newest 200, so the four oldest artifacts, the DSK, FDN, LCI and SOS combined fits, were silently left out. The first rerun downloaded while the run held fewer than 200.
   - **Fix:** the rerun lists the read run's artifacts page by page, requires exactly 31 combined fits, and downloads each by name. Tested against the read run: all 31 fits, including the four. The finishing workflow downloads three sets of read-run artifacts the same way (acceptance inputs, combined transfers and combined fits) and gets the same fix before it is launched.
   - **Owner approval:** "Yes, fix and launch" (fix the downloads; one more KTK attempt). The guard allows a third KTK attempt only if the first stopped at the old match step and the second in the measurement, both before any acceptance upload. There is no fourth attempt.
+- **2026-12-02, single-read verdict (finish run 47023989466; artifact `pool-aware-v7-joint-decision`).**
+  - **Decision: J is the model of record for the regular formats and for Powered Cube.** Every gating condition passes in Strict and in Legacy, and conditions 1, 5 and 6 pass on Cube. `release_allowed` stays false: release is the owner's decision.
+  - **Provenance:** scored with the read's frozen config (digest a53b30f7); no format missing; 21 Strict, 6 Legacy and 1 Cube formats in the pooled scopes, with HBG, PIO and SIR reported only, as planned. The selected retrofit comparator is `refit` for both regular formats and Cube. KTK's outputs come from rerun 47020147819; MOM's come from the read.
+  - **Strict (J minus comparator, 95% interval):**
+    - 1. Log loss vs v6 (development temperature): -0.2170 (-0.2193, -0.2151). Pass.
+    - 2. Log loss vs the retrofit: -0.2005 (-0.2028, -0.1986). Pass.
+    - 3. Eight-pick profile AUC vs the retrofit: -0.0035 (-0.0087, 0.0014). Below -0.002; report-only, does not gate.
+    - 4. Within-skill win correlation vs the retrofit: 0.0023 (-0.0006, 0.0046). Pass; the lower bound is 0.0004 above the -0.001 limit.
+    - 5. Top-1 vs v6: 0.0749 (0.0736, 0.0762). Pass.
+    - 6. Severe tail under Map B vs v6: +0.0011 (0.1 point). Pass (limit 1 point).
+    - 7a. Traditional top-1 vs v6: 0.0724 (0.0702, 0.0744). Pass.
+    - 7b. Traditional severe tail vs v6: -0.0040. Pass.
+  - **Legacy:**
+    - 1. -0.2317 (-0.2355, -0.2281). Pass.
+    - 2. -0.2092 (-0.2130, -0.2058). Pass.
+    - 3. 0.0081 (0.0032, 0.0166). Above -0.002; report-only.
+    - 4. 0.0091 (0.0040, 0.0144). Pass.
+    - 5. 0.0744 (0.0720, 0.0768). Pass.
+    - 6. -0.0055. Pass.
+    - 7a. 0.0734 (0.0700, 0.0771). Pass.
+    - 7b. -0.0105. Pass.
+  - **Powered Cube:** 1. -0.3583 (-0.3770, -0.3388); 5. 0.1255 (0.1144, 0.1367); 6. -0.0083. All pass.
+  - **Traditional coverage:** Strict 18 of 21 formats measured (ECL, TLA and TMT are not among the 28 pinned Traditional formats); Legacy 5 of 6 (SNC unavailable); Cube measured.
+  - **Report-only flags:** commitment-cell O/E outside [0.85, 1.15] for J in "other multicolour" cells (single and multi pip) in Strict and Legacy, and in "mono X, multi pip" and "other multicolour, multi pip" on Cube.
+  - **Plain J2-s1 (report-only) result missing for: MOM.** KTK's comes from its rerun and is complete.
+  - **Finish mechanics:** the finishing workflow downloaded the read run's acceptance inputs, combined transfers and combined fits page by page with exact counts (the run holds more than 200 artifacts); its preflight listed exactly MOM (stopped after its acceptance outputs) and KTK (rerun). Production shadow candidates: on-contrast and off-contrast, both read-only and successful.
+- **2026-12-02 22:57 CST, owner decision on the single read.**
+  - **Owner's words (verbatim, in chat):** "Let's do it! Deploy the new model. So exciting" then "Stop and listen to me. Record my decision!!" and "My review is complete", then "Stop. Record my decision. The model passes. Let's do it!!"
+  - **Recorded:** the owner's review of the verdict above is complete, and the owner accepts J (`J2-s1-embedding-hl14-norm`) as passing and approves going ahead with the release.
+  - **Follow-up answers (owner, in chat, same evening):**
+    - Setting `shipped_refit.owner_approved`, which the owner's standing rule reserved to the owner: "Yes, set it for me". The agent set it in the config with the owner's words.
+    - The 28-format isolated shadow: "Launch it now".
+    - Whether "Deploy the new model" covers the separately gated staging and production switches: "Both approved". Both stay conditional on every earlier step and check passing; any failure stops the sequence for the owner.
+  - **Still ahead before anything is live:** the 28-format isolated shadow (`SHADOW_RUN_ID`), the shipped refit, the v7 corpus build and `DRAFT_RUN_MAP_B_CORPORA`, serving, the rebuild and release workflows, then staging and production.
+- **2026-12-03, owner answers on the release path (in chat).**
+  - **Traditional carries over:** "We need to carry over traditional obviously". The v7 build must carry the Traditional component puzzles (their J scores already exist: the isolated shadow scores every stored puzzle, Traditional included) and stage, activate and roll them back with the rest.
+  - **Scoring copy:** the app and web scoring copy is already done and deployed (owner). It is no longer a deferred item.
+  - **Request files:** the v7 rebuild and release request files follow the repository's usual pattern; agents may write them. The earlier note in the pipeline PR saying otherwise was wrong and is being removed.
+  - **Parallel work:** the owner asked for everything that can run in parallel to run in parallel. The pipeline session is doing Traditional carry-over, version names and the request-file note on `claude/v7-release-pipeline-code`. A second session is doing rollout-state test fixtures, an end-to-end stage loader test and corpus health under v7 on `claude/v7-rollout-fixtures`. The 28-format isolated shadow (run 47039288854) continues.
+- **2026-12-03, owner decision on the stored "interesting" gate for v7 (in chat).**
+  - **Owner's words:** "Yes drop the interesting filter".
+  - **Meaning, as asked:** for v7, drop the leader cap (leader support at most 0.75) and the runner-up minimum (at least 0.2 of the leader), at load and in serving. Keep the four-card minimum and the findability floor of about 12% (provisional), as in `research/POOL-AWARE-V7-SERVING-RULES.md` ("Candidates carried to part 2"). v6 serving is unchanged.
+- **2026-12-03, 28-format isolated shadow (run 47039288854) and shipped refit launch.**
+  - **Shadow result:** all 28 format jobs and the aggregate succeeded. 1,020,624 stored puzzles scored, 0 unscored, 0 grade mismatches against the server's v4 rule; every sealed file is under `v7-build/corpus-scores/isolated-shadow/47039288854-1/`. Practice-run counts reproduce (Cube 13,750; MKM 52,157; DMU 62,020). Traditional puzzles are included (for example MKM: 12,048 of 52,157).
+  - **Longest jobs:** MOM 313 min (tables 99, fit 212), DMU 276, SNC 215, against the 355-minute limit.
+  - **Shipped refit:** `SHADOW_RUN_ID` pinned to 47039288854; matrix reordered so the longest formats start first; job limit raised from 355 to 360 minutes (GitHub's maximum). The refit trains on about 20% more rows for MOM (validation 262,449 on top of 1,326,167), so MOM's estimate is about 385 minutes, over the limit (inference from the shadow's timings, assuming time grows with rows). If MOM stops on time, it is handled separately; the other formats are unaffected.
+
+### 2026-12-03, rollout-state PostgreSQL suites and a local release rehearsal (PR #1952)
+
+- **Declared-state PostgreSQL suites.** With the v7 declaration applied, the 11 PostgreSQL suites CI runs now pass locally, and all 13 still pass in the committed state. Fixes: the v6 cutover contract moves rows from whichever corpus the checkout declares and filters by the current serving rule; the release-ledger suite returns the schema to its state just before 0089 for its first-ledger check, then applies 0089 again as the v7 release does and proves the staged schema returns exactly.
+- **Not in CI:** `tests/v7-serving-postgres.mjs` and `tests/v7-release-postgres.mjs` are run by no workflow. Both pass locally in the committed state. They test the move from v6 to v7, so they do not apply as written once the declaration is committed.
+- **Local release rehearsal (scratch copy, local PostgreSQL only; nothing hosted was touched).** The test fixture was first given production's shape: first-class v10 snapshots, a ready health check each, and complete source records. Then the real scripts ran in order: export-parents, build (synthetic scores), 0089, policy, capture, stage, verify-staged, activate, verify-active, verify-serving-quality, rollback. All passed for 27 sets: 7,552 puzzles built, 0 grade mismatches; activation, readiness and rollback all completed; serving quality checked 40 daily runs and 320 decisions. The only change to the release script was a fixed identity in place of the GitHub workflow token, which exists only inside a workflow.
+- **Re-activation after rollback failed in the rehearsal**, at the readiness smoke ("not offered for single-set practice"). Cause: readiness smoke-tests every set whose pointer changed since the previous job for the same serving key. On a first activation the v7 key has no earlier job, so only one practice set and Cube are smoke-tested; after a rollback every set counts as changed. No fixture set meets the practice coverage rule even under v10 (the fixture is too small), so this failure is a fixture artifact. It does mean that re-activating after a rollback requires every Live set to be practice-eligible under v7, and the first activation does not prove that (inference from the code; not yet seen on real data).
+- **Corpus health under v7:** after activation, `check-corpus-health.mjs` skips all 27 v7 snapshots ("health is carried by the v7 release stage") and `corpus-health-freshness.mjs` reports 27 live snapshots, 0 blocked.

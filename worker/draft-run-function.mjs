@@ -1,14 +1,16 @@
 import {revisionSummary} from './revision-summary.mjs';
 const healthSummary=revisionSummary();
 import {observedRoute,tagBackendResponse} from './backend-diagnostics.mjs';
-import {SERVING_POLICY_VERSION,LEGACY_SERVING_POLICY_VERSION,SERVING_QUALITY_SQL} from '../serving-quality.mjs';
+import {SERVING_POLICY_VERSION,LEGACY_SERVING_POLICY_VERSION,SERVING_QUALITY_SQL,CURRENT_SERVING_POLICY} from '../serving-quality.mjs';
 import {accountCapabilities,requireCapability,practiceCapability} from './capabilities.mjs';
 import {componentBelongsTo,corpusMembership} from './corpus-components.mjs';
+import {checkedInBaselineVersion} from '../corpus-components.mjs';
 import {liveRegularSets,recencyWeight} from '../daily-selection.mjs';
 import {accountIdentity,linkedPlayerIdentity,rankingIdentityStatus} from './account-identity.mjs';
 import {releaseMetadata} from './release.mjs';
 import {ADMIN_API_VERSION} from '../admin-api-contract.mjs';
 import {guardIngress} from './ingress-auth.mjs';
+import {requestAttribution,storedAttribution} from './platform-attribution.mjs';
 import {verifyDailyGenerationToken} from './daily-generation-auth.mjs';
 import {neonTriggerInvocationHeader,verifyNeonScheduleTrigger,zonedDateTime} from './neon-trigger.mjs';
 import {DAILY_ENVIRONMENTS,generateDailyEnvironmentResults} from './daily-generation-results.mjs';
@@ -17,7 +19,7 @@ import {DAILY_PEER_STATS_SQL,lockedDailyPeerAnswer,summarizeDailyPeers} from './
 import {draftRunLeaderboardRows,LEADERBOARD_BEST_OF,normalizeLeaderboardPeriod,resolveCurrentSeason} from './draft-run-season.mjs';
 import {seasonRatingPolicy} from './season-rating.mjs';
 import {consumePlayerLimit} from './request-limits.mjs';
-import {draftStartTiming} from './draft-start-timing.mjs';
+import {draftStartTiming,draftFailureTiming} from './draft-start-timing.mjs';
 import {digest} from './account-session.mjs';
 import corpusCatalog from '../corpus/draft-run/catalog.json' with {type:'json'};
 import growth, { query, player, readJson, json, withCors, gameDateKey } from './growth-function.js';
@@ -26,6 +28,7 @@ import { trophySourceLosses } from './trophy-source-record.mjs';
 import {withTrophyDeckAvailability,trophyDeckForRound} from './trophy-decks.mjs';
 import {observeDecisionForRequest,measurementInput,MEASUREMENT_CTE} from './decision-measurements.mjs';
 import {handleAdmin} from './measurement-admin.mjs';
+import {handleSponsorshipServing} from './sponsorship-serving.mjs';
 import {creatorAcquisitionProps,creatorChallengeForPublic,publicCreatorChallenge,loadCreatorChallengeForStart,loadCreatorChallengeForExistingSession,creatorRevealState} from './creator-challenges.mjs';
 import {loadPuzzleMetadata,selectCachedDatabaseRun,selectDatabaseReroll,loadLiveSetMetadata,loadCachedCustomSetMetadata,servingRevisionMatches,servingCacheUnavailable} from './draft-run-selection.mjs';
 import {DRAFT_RUN_DIFFICULTY_VERSION,LEGACY_DIFFICULTY_VERSION,publicDifficulty,rateDraftRunPuzzle} from '../draft-run-difficulty.mjs';
@@ -88,6 +91,7 @@ async function persistResult(s) {
   const opponentName=creator?.challenge.creator_public_name||(exact?other?.display_name:null);
   const opponentScore=creator?.source.score??(exact?other?.score:null);
   const outcome=exact && opponentScore!=null ? score>opponentScore?'win':score<opponentScore?'loss':'tie' : null;
+  const completion=storedAttribution(s.completion_platform,s.completion_native_transport);
   const sets=[...new Set(s.answers.map(a=>a.puzzle.set_id))].map(id=>({set_id:id,score:Math.round(s.answers.filter(a=>a.puzzle.set_id===id).reduce((n,a)=>n+a.score,0)/s.answers.filter(a=>a.puzzle.set_id===id).length)}));
   // The unique result key makes completion retryable after a dropped response.
   // All career, environment, ranked, and funnel writes commit together.
@@ -103,8 +107,8 @@ async function persistResult(s) {
       )
     ON CONFLICT(player_id,challenge_date,set_id,mode) DO NOTHING
   ), result AS (
-    INSERT INTO game_results(player_id,set_id,mode,score,grade,seed,is_daily,challenge_id,opponent_name,opponent_score,outcome,client_result_id,creator_challenge_id)
-    VALUES($1::uuid,$16,'draft_run',$3::int,$4,$7,$2::date IS NOT NULL,$8,$9,$10::int,$11,$12,$19::uuid)
+    INSERT INTO game_results(player_id,set_id,mode,score,grade,seed,is_daily,challenge_id,opponent_name,opponent_score,outcome,client_result_id,creator_challenge_id,completion_platform,completion_native_transport,completion_accepted_at)
+    VALUES($1::uuid,$16,'draft_run',$3::int,$4,$7,$2::date IS NOT NULL,$8,$9,$10::int,$11,$12,$19::uuid,$20,$21::boolean,$22::timestamptz)
     ON CONFLICT(player_id,client_result_id) DO NOTHING RETURNING id
   ), environments AS (
     INSERT INTO game_result_environments(game_result_id,set_id,score)
@@ -117,9 +121,9 @@ async function persistResult(s) {
     s.player_id,s.day,score,grade,JSON.stringify(s.answers.map(a=>a.selectedId)),
     JSON.stringify({run:s.id,corpus_version:s.corpus_version,source_components:s.source_components,serving_policy_version:s.serving_policy_version||LEGACY_SERVING_POLICY_VERSION,scoring_version:s.scoring_version,historical_matches:s.answers.filter(a=>a.historicalMatch).length,run_length:runLength(s),selection_version:s.selection_version,creator_challenge_id:s.creator_challenge_id||null}),
     s.seed,other?s.challenge_id:null,opponentName,opponentScore,outcome,`draft-run:${s.id}`,JSON.stringify(sets),
-    JSON.stringify({mode:'draft_run',set_id:environmentOf(s),daily:Boolean(s.day),score,run_id:s.id,challenge:Boolean(other),outcome,creator_challenge_id:s.creator_challenge_id||null,creator_challenge_slug:creator?.challenge.slug||null,creator_source_type:creator?.challenge.source_type||null}),
+    JSON.stringify({mode:'draft_run',set_id:environmentOf(s),daily:Boolean(s.day),score,run_id:s.id,challenge:Boolean(other),outcome,platform:completion.platform,native_transport:completion.nativeTransport,completion_accepted_at:s.completion_accepted_at||null,creator_challenge_id:s.creator_challenge_id||null,creator_challenge_slug:creator?.challenge.slug||null,creator_source_type:creator?.challenge.source_type||null}),
     JSON.stringify(['game_completed',...(environmentOf(s)==='powered-cube'?['cube_completed']:[]),...(s.day?['daily_completed']:[]),...(exact&&other?['challenge_complete']:[]),...(creator?['creator_challenge_complete']:[])]),
-    environmentOf(s),s.id,s.leaderboard_eligible,s.creator_challenge_id||null,
+    environmentOf(s),s.id,s.leaderboard_eligible,s.creator_challenge_id||null,completion.platform,completion.nativeTransport,s.completion_accepted_at||null,
   ]);
 }
 
@@ -216,7 +220,9 @@ async function generateDailySchedules(request) {
 
 async function start(request) {
   const timing=draftStartTiming(process.env.PACK1_CAPACITY_DIAGNOSTICS==='1');
+  try {
   const owner=await timing.step('player',()=>player(request)),body=await timing.step('body',()=>readJson(request)),daily=body.daily===true;
+  const attribution=await timing.step('attribution',()=>requestAttribution(request));
   const entrySource=daily&&body.source==='result_share'?'result_share':null;
   const source=body.challenge ? await share(String(body.challenge)) : null;
   const creatorState=body.creatorChallenge ? await loadCreatorChallengeForStart(query,String(body.creatorChallenge)) : null;
@@ -345,9 +351,9 @@ async function start(request) {
     const inserted=await timing.step('session_insert',()=>query(`WITH identity_allowed AS MATERIALIZED (
       SELECT 1 WHERE $25::uuid IS NULL OR pack1_identity_attachment_allowed($25::uuid)
     )
-      INSERT INTO draft_run_sessions(player_id,day,seed,corpus_version,scoring_version,puzzle_ids,seen_sources,challenge_id,environment,rerolls,difficulty_version,difficulty_anchors,selection_version,measurement_qa,daily_featured_sets,daily_account_id,leaderboard_eligible,custom_set_ids,serving_policy_version,start_idempotency_hash,start_request_hash,creator_challenge_id,creator_participant_auth_user_id)
+      INSERT INTO draft_run_sessions(player_id,day,seed,corpus_version,scoring_version,puzzle_ids,seen_sources,challenge_id,environment,rerolls,difficulty_version,difficulty_anchors,selection_version,measurement_qa,daily_featured_sets,daily_account_id,leaderboard_eligible,custom_set_ids,serving_policy_version,start_idempotency_hash,start_request_hash,creator_challenge_id,creator_participant_auth_user_id,start_platform,start_native_transport,start_attribution_recorded_at)
       SELECT $1::uuid,$2::date,$3,$4,$5,$6::jsonb,$7::jsonb,$8,$9,$10::jsonb,$11,$12::jsonb,$13,
-        $14::boolean OR COALESCE((SELECT display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)' FROM players WHERE id=$1::uuid),false),$15::jsonb,$16::uuid,$17::boolean,$18::jsonb,$19,$20,$21,$23::uuid,$24::uuid
+        $14::boolean OR COALESCE((SELECT display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)' FROM players WHERE id=$1::uuid),false),$15::jsonb,$16::uuid,$17::boolean,$18::jsonb,$19,$20,$21,$23::uuid,$24::uuid,$26,$27::boolean,now()
       FROM identity_allowed
       WHERE $22::bigint IS NULL OR EXISTS (
         SELECT 1 FROM draft_run_serving_revision WHERE singleton AND revision=$22::bigint FOR SHARE
@@ -356,7 +362,7 @@ async function start(request) {
         owner,day,seed,corpusVersion,scoringVersion,JSON.stringify(ids),JSON.stringify(sources),source?.id||null,environment,JSON.stringify(rerolls),
         difficultyVersion,JSON.stringify(anchors),selectionVersion,body.qa===true,JSON.stringify(featuredSets),dailyAccountId,Boolean(day&&account),
         JSON.stringify(setIds),servingPolicy,startIdempotencyHash,startRequestHash,practiceChoices?.servingRevision||null,
-        creatorState?.challenge?.id||null,creatorParticipantId,identityGuardId,
+        creatorState?.challenge?.id||null,creatorParticipantId,identityGuardId,attribution.platform,attribution.nativeTransport,
       ]));
     let currentSession=inserted.rows[0];
     if(!currentSession&&day)currentSession=(await query('SELECT * FROM draft_run_sessions WHERE (player_id=$1::uuid OR daily_account_id=$4::uuid) AND day=$2::date AND environment=$3',[owner,day,environment,account?.auth_user_id||null])).rows[0];
@@ -384,12 +390,13 @@ async function start(request) {
       [
         owner,
         JSON.stringify([day?'daily_started':'game_started',...(environment==='powered-cube'?['cube_started']:[]),...(creatorState?['creator_challenge_started']:[])]),
-        JSON.stringify({mode:'draft_run',set_id:environment,daily,challenge:Boolean(source||creatorState),run_id:currentSession.id,...(creatorState?{creator_challenge_id:creatorState.challenge.id,creator_challenge_slug:creatorState.challenge.slug,creator_source_type:creatorState.challenge.source_type}:{}),...(entrySource?{source:entrySource}:{})}),
+        JSON.stringify({mode:'draft_run',set_id:environment,daily,challenge:Boolean(source||creatorState),run_id:currentSession.id,platform:attribution.platform,native_transport:attribution.nativeTransport,...(creatorState?{creator_challenge_id:creatorState.challenge.id,creator_challenge_slug:creatorState.challenge.slug,creator_source_type:creatorState.challenge.source_type}:{}),...(entrySource?{source:entrySource}:{})}),
       ],
     ));
     return timing.finish(json(await timing.step('response',()=>responseFor(decode(currentSession),timing))));
   }
   throw servingCacheUnavailable();
+  } catch(error) {throw timing.markFailure(error);}
 }
 
 async function change(request,id,action) {
@@ -430,8 +437,17 @@ async function change(request,id,action) {
     s.puzzle_ids[round]=replacement.puzzle_id;s.seen_sources.push(replacement.source_draft_hash);s.rerolls[type]-=1;
   }
   const answer=action==='pick'?s.answers.at(-1):null,{viewId,activeMs}=measurementInput(body);
-  const updated=await timing.step('update',()=>query(`WITH changed AS (UPDATE draft_run_sessions SET puzzle_ids=$3::jsonb,answers=$4::jsonb,rerolls=$5::jsonb,seen_sources=$6::jsonb,score=$7::int,revision=revision+1,updated_at=now() WHERE id=$1::uuid AND revision=$2::int AND player_id=$8::uuid RETURNING *),
-    ${MEASUREMENT_CTE} SELECT * FROM changed`,[id,s.revision,JSON.stringify(s.puzzle_ids),JSON.stringify(s.answers),JSON.stringify(s.rerolls),JSON.stringify(s.seen_sources),s.score,owner,round+1,body.puzzleId,action==='pick'?'pick':body.type,answer?.selectedId||null,answer?.score??null,answer?.historicalMatch??null,viewId,activeMs]));
+  // Stamp the final answer's transport only on the winning revision update.
+  // responseFor/persistResult may run on a later GET or exact retry, possibly
+  // from another platform; those paths must only read this stored stamp.
+  const completes=action==='pick'&&s.answers.length===runLength(s);
+  const attribution=requestAttribution(request);
+  const updated=await timing.step('update',()=>query(`WITH changed AS (UPDATE draft_run_sessions SET puzzle_ids=$3::jsonb,answers=$4::jsonb,rerolls=$5::jsonb,seen_sources=$6::jsonb,score=$7::int,revision=revision+1,updated_at=now(),
+    completion_platform=CASE WHEN $17::boolean AND completion_accepted_at IS NULL THEN $18 ELSE completion_platform END,
+    completion_native_transport=CASE WHEN $17::boolean AND completion_accepted_at IS NULL THEN $19::boolean ELSE completion_native_transport END,
+    completion_accepted_at=CASE WHEN $17::boolean AND completion_accepted_at IS NULL THEN now() ELSE completion_accepted_at END
+    WHERE id=$1::uuid AND revision=$2::int AND player_id=$8::uuid RETURNING *),
+    ${MEASUREMENT_CTE} SELECT * FROM changed`,[id,s.revision,JSON.stringify(s.puzzle_ids),JSON.stringify(s.answers),JSON.stringify(s.rerolls),JSON.stringify(s.seen_sources),s.score,owner,round+1,body.puzzleId,action==='pick'?'pick':body.type,answer?.selectedId||null,answer?.score??null,answer?.historicalMatch??null,viewId,activeMs,completes,attribution.platform,attribution.nativeTransport]));
   if(!updated.rows[0]) fail('Your run changed in another tab. Reload to continue.',409);
   return timing.finish(json(await timing.step('response',()=>responseFor(decode(updated.rows[0])))));
 }
@@ -515,9 +531,12 @@ async function dailyStatus(request) {
         FROM draft_run_sessions WHERE player_id=$1::uuid AND day=$2::date
           AND jsonb_array_length(answers)=jsonb_array_length(puzzle_ids)
       ), completed_days AS (
-        SELECT DISTINCT day FROM draft_run_sessions
+        SELECT day FROM draft_run_sessions
         WHERE player_id=$1::uuid AND day IS NOT NULL AND day<=$2::date
           AND jsonb_array_length(answers)=jsonb_array_length(puzzle_ids)
+        UNION
+        SELECT challenge_date AS day FROM scores
+        WHERE player_id=$1::uuid AND challenge_date<=$2::date
       ), ordered AS (
         SELECT day,(row_number() OVER(ORDER BY day DESC)-1)::int day_offset FROM completed_days
       )
@@ -532,7 +551,11 @@ async function dailyStatus(request) {
             AND capability IN ('custom_corpus','unlimited_cube_practice')
             AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now())),'[]'::jsonb) paid_capabilities,
         EXISTS(SELECT 1 FROM provider_accounts
-          WHERE $3::uuid IS NOT NULL AND auth_user_id=$3::uuid AND provider='patreon') membership_connected`,
+          WHERE $3::uuid IS NOT NULL AND auth_user_id=$3::uuid AND provider='patreon') membership_connected,
+        (SELECT e.set_name FROM draft_run_schedules s
+          JOIN draft_run_environment_policy e ON e.set_id=s.daily_featured_sets->>0
+          WHERE s.day=$2::date AND s.environment='latest'
+            AND jsonb_array_length(s.daily_featured_sets)=1) latest_daily_set_name`,
       [owner,day,account?.auth_user_id||null]),
     rankingIdentityStatus(query,owner),
   ]);
@@ -540,7 +563,7 @@ async function dailyStatus(request) {
   const capabilities=account?['account','unlimited_regular_practice',...paid]:[];
   const membership={connected:['t','true','1'].includes(String(status.membership_connected))};
   const history=parse(status.daily_history||'[]');
-  return json({day,capabilities,player:{claimed:Boolean(account)},membership,ranking_identity:{eligible:rankingIdentity.eligible,reason:rankingIdentity.reason},daily_streak:Number(status.streak||0),daily_history:history.map(r=>({...r,score:Number(r.score)}))});
+  return json({day,latest_daily_set_name:status.latest_daily_set_name||null,capabilities,player:{claimed:Boolean(account)},membership,ranking_identity:{eligible:rankingIdentity.eligible,reason:rankingIdentity.reason},daily_streak:Number(status.streak||0),daily_history:history.map(r=>({...r,score:Number(r.score)}))});
 }
 
 async function leaderboard(request) {
@@ -563,8 +586,9 @@ async function route(request) {
   if(path==='/v1/trophy-import') return json(await handleTrophyImport(request,query));
   if(request.method==='OPTIONS') return new Response(null,{status:204});
   if(path.startsWith('/v1/admin/')) return json(await handleAdmin(request,query,readJson));
+  if((path==='/v1/sponsorships'&&request.method==='GET')||(path==='/v1/sponsorships/event'&&request.method==='POST'))return json(await handleSponsorshipServing(request,{query,player,readJson}));
   if(request.method==='GET'&&path==='/health') {
-    if(url.searchParams.get('quick')==='1')return json({ok:true,service:'draft-run',admin_api_version:ADMIN_API_VERSION,...releaseMetadata()});
+    if(url.searchParams.get('quick')==='1')return json({ok:true,service:'draft-run',admin_api_version:ADMIN_API_VERSION,sponsorship_admin_enabled:process.env.PACK1_SPONSORSHIP_ADMIN_ENABLED==='1',sponsorship_delivery_enabled:process.env.PACK1_SPONSORSHIP_DELIVERY_ENABLED==='1',...releaseMetadata()});
     const result=await healthSummary(query,()=>query(`SELECT p.set_id,count(*)::int archived,
       count(*) FILTER(WHERE r.puzzle_id IS NULL)::int unrated,
       count(*) FILTER(WHERE r.puzzle_id IS NOT NULL AND ${SERVING_QUALITY_SQL} AND p.pick_number BETWEEN CASE WHEN p.set_id='powered-cube' THEN 2 ELSE 1 END AND CASE WHEN p.set_id='powered-cube' THEN 9 ELSE 8 END)::int decisions,
@@ -581,8 +605,8 @@ async function route(request) {
     const nonServingSets=corpusCatalog.sets.map(s=>s.id).filter(id=>!liveIds.has(id)).sort();
     const by_set=Object.fromEntries(rows.filter(p=>Number(p.decisions)>0).sort((a,b)=>a.set_id.localeCompare(b.set_id)).map(p=>[p.set_id,{drafts:Number(p.drafts),decisions:Number(p.decisions),regular_run:regular.includes(p.set_id),status:live.some(s=>s.set_id===p.set_id)?'Live':'not-serving',daily_optional_weight:regular.includes(p.set_id)?recencyWeight(regular.indexOf(p.set_id)):null}]));
     const total=key=>rows.reduce((n,p)=>n+Number(p[key]),0),mixed=rows.filter(p=>regular.includes(p.set_id));
-    const ok=!unrated&&!missingSets.length&&regular.length>=4&&corpusCatalog.corpus_version===DRAFT_RUN_CORPUS_VERSION;
-    return json({ok,service:'draft-run',admin_api_version:ADMIN_API_VERSION,scoring_version:DRAFT_RUN_SCORING_VERSION,difficulty_version:DRAFT_RUN_DIFFICULTY_VERSION,selection_version:DRAFT_RUN_SELECTION_VERSION,corpus_version:DRAFT_RUN_CORPUS_VERSION,run_length:DRAFT_RUN_LENGTH,serving_policy_version:SERVING_POLICY_VERSION,minimum_implied_trophy_score:20,daily_featured_sets:regular.slice(0,4),daily_policy:{newest_minimum:2,previous_three_minimum:4,recency_half_life_releases:4},...releaseMetadata(),
+    const ok=!unrated&&!missingSets.length&&regular.length>=4&&corpusCatalog.corpus_version===checkedInBaselineVersion(DRAFT_RUN_CORPUS_VERSION);
+    return json({ok,service:'draft-run',admin_api_version:ADMIN_API_VERSION,scoring_version:DRAFT_RUN_SCORING_VERSION,difficulty_version:DRAFT_RUN_DIFFICULTY_VERSION,selection_version:DRAFT_RUN_SELECTION_VERSION,corpus_version:DRAFT_RUN_CORPUS_VERSION,run_length:DRAFT_RUN_LENGTH,serving_policy_version:SERVING_POLICY_VERSION,minimum_implied_trophy_score:CURRENT_SERVING_POLICY.minimum_implied_trophy_score,serving_policy:CURRENT_SERVING_POLICY,daily_featured_sets:regular.slice(0,4),daily_policy:{newest_minimum:2,previous_three_minimum:4,recency_half_life_releases:4},...releaseMetadata(),
       puzzles:total('decisions'),archived_playable_puzzles:total('archived'),sets:sets.size,expansion_sets:rows.filter(p=>p.set_id!=='powered-cube').length,regular_sets:mixed.length,
       mixed_puzzles:mixed.reduce((n,p)=>n+Number(p.decisions),0),cube_puzzles:Number(rows.find(p=>p.set_id==='powered-cube')?.decisions||0),unrated_puzzles:unrated,live_sets:live.length,missing_sets:missingSets,non_serving_sets:nonServingSets,by_set},ok?200:503);
   }
@@ -647,7 +671,7 @@ async function route(request) {
       const timing=draftStartTiming(process.env.PACK1_CAPACITY_DIAGNOSTICS==='1',{header:'x-pack1-view-timing'});
       const owner=await timing.step('player',()=>player(request));
       const body=await timing.step('body',()=>readJson(request));
-      const result=await timing.step('observation',()=>observeDecisionForRequest(query,match[1],owner,body));
+      const result=await timing.step('observation',()=>observeDecisionForRequest(query,match[1],owner,body,requestAttribution(request)));
       return timing.finish(json(result));
     }
     if(request.method==='GET'&&match[2]==='stats') return dailyPeerStatsFor(request,match[1],url.searchParams);
@@ -675,5 +699,5 @@ export default {async fetch(request) {
   const internal=new URL(request.url).pathname===DAILY_GENERATION_PATH;
   if(!internal){const denied=guardIngress(request);if(denied)return denied;}
   try {const response=await observedRoute(request,'draft',route);response.headers.set('cache-control','no-store');return withCors(response,request);}
-  catch(error) {const status=Number(error.status)||500;if(status===500) console.error('Draft Run request failed',error.message);const response=json({error:status===500?'Could not save your run. Please retry.':error.message,...(error.capability?{capability:error.capability}:{}),...(error.code?{code:String(error.code)}:{})},status);if(error.retryAfter)response.headers.set('retry-after',String(error.retryAfter));return withCors(tagBackendResponse(response,error),request);}
+  catch(error) {const status=Number(error.status)||500;if(status===500) console.error('Draft Run request failed',error.message);const response=json({error:status===500?'Could not save your run. Please retry.':error.message,...(error.capability?{capability:error.capability}:{}),...(error.code?{code:String(error.code)}:{})},status);if(error.retryAfter)response.headers.set('retry-after',String(error.retryAfter));return withCors(draftFailureTiming(tagBackendResponse(response,error),error),request);}
 }};

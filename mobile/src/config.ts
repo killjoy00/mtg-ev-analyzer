@@ -11,6 +11,9 @@ function cleanOrigin(value: string) {
 }
 
 const resolvedEnvironment = environment();
+// A separately reviewed production build may prepare sponsorship clients
+// before the common server gate is enabled. Keep this off until that review.
+const productionSponsorshipsReviewed = false;
 const screenshotFixtures = process.env.EXPO_PUBLIC_PACKONE_SCREENSHOT_FIXTURES === '1';
 if (screenshotFixtures && resolvedEnvironment !== 'preview') {
   throw new Error('Store screenshot fixtures are allowed only in the preview mobile environment.');
@@ -36,6 +39,13 @@ function readAdMobOptions(): NativeAdMobOptions | undefined {
   }
 }
 const nativeAdMob = readAdMobOptions();
+function readGooglePlayBilling() {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- ordinary test runtimes may not have Expo native config.
+    const module = require('expo-constants') as typeof import('expo-constants');
+    return module.default?.expoConfig?.extra?.googlePlayBilling?.enabled === true;
+  } catch { return false; }
+}
 
 const apiOrigin = cleanOrigin(
   process.env.EXPO_PUBLIC_PACKONE_API_ORIGIN ?? 'https://api.packone.pro',
@@ -43,9 +53,13 @@ const apiOrigin = cleanOrigin(
 
 export const config = Object.freeze({
   environment: resolvedEnvironment,
+  googlePlayBilling: Object.freeze({enabled: readGooglePlayBilling() && !screenshotFixtures}),
   screenshots: Object.freeze({
     fixtures: screenshotFixtures,
   }),
+  sponsorshipsEnabled: !screenshotFixtures && (resolvedEnvironment === 'production'
+    ? productionSponsorshipsReviewed
+    : process.env.EXPO_PUBLIC_PACKONE_SPONSORSHIPS_ENABLED === '1'),
   adMob: Object.freeze({
     iosEnabled: nativeAdMob?.iosEnabled === true && !screenshotFixtures,
     androidEnabled: nativeAdMob?.androidEnabled === true && !screenshotFixtures,

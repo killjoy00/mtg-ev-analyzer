@@ -27,8 +27,26 @@ Use a squash merge, pinned to the head commit you verified. Never merge with a r
 
 # Pack One writing guidelines
 
-All new or changed player-facing copy (web, native, help, articles, notifications and marketing) must follow [Pack One writing guidelines](docs/PACK-ONE-WRITING-GUIDELINES.md). Review the rendered text in context, preserve meaning and update matching web/native copy and relevant tests together.
+All new or changed player-facing copy (web, native, help, articles, notifications and marketing) must follow [Pack One writing guidelines](docs/PACK-ONE-WRITING-GUIDELINES.md). Review all new player-facing strings in context, preserve meaning, and update matching web/native copy and relevant tests together. When fixing wording, audit nearby and equivalent strings for the same issue; do not let implementation terminology, repeated rhetorical headings, or generic marketing filler leak into the UI.
 
-## Tag-gated workflows
+# Pack One interface formatting
+
+All human-facing UI, including Admin, must follow the design system's [dates and times](docs/DESIGN-SYSTEM.md#human-readable-dates-and-times) and [values and labels](docs/DESIGN-SYSTEM.md#human-readable-values-and-labels) rules. Never expose raw storage/API formats in display or input fields: use readable dates and times, explicit time zones, accessible date/time controls, USD in dollars rather than cents, correctly scaled percentages, grouped counts, readable durations and established product/status names. Distinguish missing data from actual zero; preserve exact underlying values and storage/API contracts. Review affected screens, accessibility, formatting and edit/save round-trip tests before merging.
+
+# Shared web/native design and compact history
+
+Use the current website as the reference for shared screen hierarchy, labels,
+ordering, data and disclosure; review actual reachable screens and preserve
+native interaction patterns. Follow the [web/native parity](docs/DESIGN-SYSTEM.md#web-and-native-product-parity)
+and [compact history](docs/DESIGN-SYSTEM.md#compact-history-charts-and-secondary-statistics)
+rules. Document platform-specific exceptions in the
+[mobile parity inventory](docs/mobile-parity-inventory.md); never infer
+physical-device acceptance from source/CI or TestFlight availability.
+
+# Portfolio mobile release registry
+
+Use [mobilereleases](https://github.com/killjoy00/mobilereleases) for shared status and the standard release request instructions. App ID: `pack-one`. The app's existing release runbook, immutable artifact checks and release authorization remain authoritative; do not start production releases without explicit owner approval. This repository's portfolio store-status workflow uses existing credentials for read-only provider status and publishes only validated, sanitized release metadata. No secrets or personal data may leave the repository's credential boundary.
+
+# Tag-gated workflows
 
 Some research and release workflows launch when their own file is pushed and the head commit message contains their tag (for example a bracketed workflow name), anywhere in the message, body included. Never quote a workflow tag in a commit message unless you mean to launch that workflow. Use scheduled check-ins rather than background watchers to follow long runs: cloud session machines can be replaced while idle, which stops background processes.

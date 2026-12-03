@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {packageDefaults,campaignFields,localCampaignDate,campaignDateISO,campaignPriceDollars,campaignPriceCents} from '../admin/sponsorships.mjs';
+import {adminArea,overviewMarkup} from '../admin/overview.mjs';
+import {adminPath} from '../edge/gateway.mjs';
+test('package defaults preserve approved scope and pricing',()=>{
+  assert.deepEqual(packageDefaults('powered-cube'),{inventory:['format_home:powered-cube','daily_result:powered-cube'],price_cents:4900});
+  assert.equal(packageDefaults('all').inventory.length,7);
+  assert.equal(packageDefaults('all').price_cents,9900);
+  assert.deepEqual(packageDefaults('launch'),{inventory:['home_banner','format_home:latest','daily_result:latest'],price_cents:7900});
+  assert.throws(()=>packageDefaults('unknown'));
+  assert.equal(campaignFields({id:'private',sponsor:'Fixture'}).id,undefined);
+});
+test('management is owner-only and off by default in navigation',()=>{
+  assert.equal(adminArea('?area=sponsorships'),'sponsorships');
+  assert.doesNotMatch(overviewMarkup({role:'admin',sponsorships:true}),/area=sponsorships/);
+  assert.doesNotMatch(overviewMarkup({role:'owner'}),/area=sponsorships/);
+  assert.match(overviewMarkup({role:'owner',sponsorships:true}),/area=sponsorships/);
+});
+test('gateway allows only explicit management methods and paths',()=>{
+  const base='/v1/admin/sponsorships',id='00000000-0000-4000-8000-000000000001';
+  for(const p of [base,base+'/'+id])for(const m of ['GET','POST'])assert.equal(adminPath(p,m),true);
+  assert.equal(adminPath(base,'DELETE'),false);
+  assert.equal(adminPath(base+'/other','GET'),false);
+});
+
+test('campaign price entry uses dollars and converts exact cents without rounding',()=>{
+  for(const [text,cents] of [['49',4900],['49.99',4999],['0.29',29],['.5',50],['0',0],['1000000.00',100000000]])assert.equal(campaignPriceCents(text),cents);
+  for(const cents of [0,1,29,2900,4900,5900,7900,9900,14900,100000000])assert.equal(campaignPriceCents(campaignPriceDollars(cents)),cents);
+  for(const invalid of ['', '-1', '1.999', '1e3', 'Infinity', '1000000.01', '$49', '1,000'])assert.throws(()=>campaignPriceCents(invalid));
+});
+test('local campaign date entry preserves stored instants and rejects clock-change ambiguity',()=>{
+  const prior=process.env.TZ;
+  try{
+    process.env.TZ='America/Chicago';
+    assert.equal(localCampaignDate('2026-12-01T08:00:00.000Z'),'2026-12-01T02:00');
+    assert.equal(campaignDateISO('2026-12-01T09:30'),'2026-12-01T15:30:00.000Z');
+    assert.equal(campaignDateISO('2026-07-01T09:30'),'2026-07-01T14:30:00.000Z');
+    assert.equal(campaignDateISO('2026-12-01T02:00','2026-12-01T08:00:13.123Z'),'2026-12-01T08:00:13.123Z');
+    assert.equal(campaignDateISO('2026-11-01T01:30','2026-11-01T07:30:00.000Z'),'2026-11-01T07:30:00.000Z');
+    for(const invalid of ['','2026-02-30T09:30','2026-03-08T02:30','2026-11-01T01:30','2026-12-01T24:00'])assert.throws(()=>campaignDateISO(invalid));
+    process.env.TZ='UTC';assert.equal(campaignDateISO('2026-12-01T09:30'),'2026-12-01T09:30:00.000Z');
+  }finally{if(prior===undefined)delete process.env.TZ;else process.env.TZ=prior;}
+});

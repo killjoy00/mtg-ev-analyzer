@@ -13,16 +13,16 @@ test('Practice copy and Learn guide cleanup are present',async()=>{
   ]);
   assert.doesNotMatch(practice,/included with your free account/);
   assert.match(practiceHtml,/Unlimited eight-pick runs from real trophy drafts\./);
-  assert.match(practiceHtml,/Play as many regular Draft Runs as you want with a free account\. Elite adds custom set practice and unlimited Powered Cube runs\./);
+  assert.match(practiceHtml,/Play as many regular Draft Runs as you want with a free account\. <a href="\/elite\/\?from=practice_intro">Elite<\/a> adds custom set practice and unlimited Powered Cube runs\./);
   assert.match(learn,/When to take the card that fits your deck/);
   assert.match(learn,/\/learn\/card-strength-vs-fit\//);
-  assert.match(guide,/How much weaker is the card you're taking\?/);
-  assert.match(guide,/Would you still make the same pick\?/);
+  assert.match(guide,/Would you take Countersculpt or Fatehold Chronologist with those four cards\?/);
+  assert.match(guide,/If you already had three copies of Echoes, would you still take another over Plan\?/);
 });
 
-test('Elite acquisition routes through the Pack One Patreon landing page',async()=>{
+test('Elite acquisition routes through the Pack One Elite landing page',async()=>{
   const [html,page,growth,myPack,profile,activation]=await Promise.all([
-    read('patreon/index.html'),
+    read('elite/index.html'),
     read('patreon-page.mjs'),
     read('growth.mjs'),
     read('my-pack-one.mjs'),
@@ -43,10 +43,10 @@ test('Elite acquisition routes through the Pack One Patreon landing page',async(
   assert.match(page,/Refresh Patreon access/);
   assert.match(page,/Connect Patreon to check your membership benefits/);
   assert.match(page,/Patreon connected/);
-  assert.match(growth,/location\.assign\('\/patreon\/'\)/);
+  assert.match(growth,/location\.assign\('\/elite\/'\)/);
   assert.doesNotMatch(growth,/handoffToPatreon/);
-  assert.match(myPack,/membershipUrl=elite\?supportUrl:'\/patreon\/'/);
-  assert.match(profile,/membershipUrl=elite\?supportUrl:'\/patreon\/'/);
+  assert.match(myPack,/membershipUrl=elite\?supportUrl:'\/elite\/\?from=my_pack_one'/);
+  assert.match(profile,/membershipUrl=elite\?supportUrl:'\/elite\/\?from=account_membership'/);
   assert.match(activation,/export async function startPatreonOAuth/);
   assert.doesNotMatch(profile,/Upgrade to Elite on Patreon|Become Elite on Patreon/);
 });

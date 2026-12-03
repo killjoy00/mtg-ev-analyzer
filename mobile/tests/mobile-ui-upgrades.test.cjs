@@ -178,7 +178,8 @@ test('card-size controls are shared between guest account and game', () => {
   assert.doesNotMatch(src, /styles\.sizeControls/);
   const appearance = read('app/account-appearance.tsx');
   assert.match(appearance, /<CardDisplaySettings \/>/, 'Appearance hosts the full card-size choice');
-  assert.equal((account.match(/router\.push\('\/account-appearance'\)/g) || []).length, 2, 'guest and signed-in Settings both open Appearance');
+  assert.equal((account.match(/router\.push\('\/account-appearance'\)/g) || []).length, 1, 'guest Settings keeps Appearance');
+  assert.match(read('app/account-profile.tsx'), /Save profile[\s\S]*Appearance[\s\S]*<CardDisplaySettings \/>/);
   assert.match(account, /\{!account \? <View style=\{styles\.settingsList\}>[\s\S]*?title="Appearance"/);
   assert.doesNotMatch(preferences, /CardDisplaySettings|useCardSizePreference/, 'email/results settings stay separate');
   assert.match(controls, /export function CardDisplaySettings/);
@@ -198,27 +199,28 @@ test('About is available to guests in Learn, not inserted into gameplay or Daily
   assert.doesNotMatch(draft, /About Pack One/);
 });
 
-test('native Settings is one list in the approved order with separate email and privacy screens', () => {
+test('native Settings follows the current website, with About and guest Appearance exceptions', () => {
   const account = read('app/account.tsx');
-  const signedIn = account.slice(account.indexOf('style={styles.title}>Settings</Text>'), account.indexOf(') : verificationPending ?'));
-  const order = ['title="Profile"', 'title="Membership"', 'title="Appearance"', 'title="Emails & reminders"',
-    'title="Privacy & results"', 'title="Sign-in & security"', 'title="About Pack One"', 'title="Delete account"'];
+  const signedIn = account.slice(account.indexOf(') : account ? ('), account.indexOf(') : verificationPending ?'));
+  const order = ['title="Profile"', 'title="Membership"', 'title="Email & privacy preferences"', 'title="Account & security"', 'title="About Pack One"'];
   order.reduce((last, label) => { const at = signedIn.indexOf(label); assert.ok(at > last, label + ' is in order'); return at; }, -1);
-  assert.match(signedIn, /styles\.dangerList[\s\S]*title="Delete account"/, 'Delete account is set apart');
-  assert.doesNotMatch(account, /<ResultsPreferences settings \/>/, 'email and privacy choices are not mixed into the list');
+  assert.doesNotMatch(signedIn, /title="Appearance"|title="Privacy & results"|title="Delete account"/);
   assert.match(account, /!android \? <Text style=\{\[styles\.rowArrow/, 'iOS rows use chevrons; Android rows are flat');
   const reminders = read('app/account-reminders.tsx');
-  assert.match(reminders, /Emails &amp; reminders/);
-  assert.match(reminders, /<ResultsPreferences settings section="emails" \/>/);
-  const privacy = read('app/account-privacy.tsx');
-  assert.match(privacy, /<ResultsPreferences settings section="privacy" \/>/);
-  assert.match(privacy, /<AdMobPrivacyChoices \/>/);
+  assert.match(reminders, /Email preferences[\s\S]*<ResultsPreferences settings between=[\s\S]*Privacy preferences[\s\S]*<ProfileVisibilitySettings/);
+  assert.match(reminders, /<AdMobPrivacyChoices \/>/);
   assert.match(account, /\{!account \? <AdMobPrivacyChoices \/> : null\}/);
+  const privacy = read('app/account-privacy.tsx');
+  assert.match(privacy, /<Redirect href="\/account-reminders" \/>/);
   const preferences = read('src/components/ResultsPreferences.tsx');
-  assert.match(preferences, /settings&&section!=='privacy'\?<View style=\{styles\.section\}>\s*<Text style=\{styles\.heading\}>\{copy\.emailTitle\}/);
-  assert.match(preferences, /settings&&section!=='emails'\?<View style=\{styles\.section\}>\s*<Text style=\{styles\.heading\}>\{copy\.publishedTitle\}/);
+  assert.match(preferences, /copy\.emailLabel[\s\S]*\{between\}[\s\S]*copy\.publishedTitle/);
+  const profile = read('app/account-profile.tsx');
+  assert.doesNotMatch(profile, /profilePublic[, :]/);
+  const security = read('app/account-security.tsx');
+  assert.match(security, /editingPassword[\s\S]*Change password[\s\S]*Cancel[\s\S]*Delete account/);
   const layout = read('app/_layout.tsx');
-  for (const route of ['account-appearance', 'account-privacy']) assert.match(layout, new RegExp('name="' + route + '"'));
+  assert.match(layout, /title: 'Email & privacy preferences'/);
+  assert.match(layout, /title: 'Account & security'/);
 });
 
 test('native Insights and Stats use the reviewed plain wording and dated score rows', () => {

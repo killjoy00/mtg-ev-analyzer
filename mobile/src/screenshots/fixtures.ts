@@ -126,6 +126,7 @@ function feedbackRun(selectedId: string): DraftRunState {
 
 const dailyStatus: DailyStatus = {
   day: '2026-09-27',
+  latest_daily_set_name: 'Marvel Super Heroes',
   capabilities: ['account', 'unlimited_regular_practice', 'unlimited_cube_practice', 'custom_corpus'],
   player: { claimed: true },
   membership: {

@@ -18,7 +18,7 @@ const overflow=async()=>assert.ok(await page.evaluate(()=>document.documentEleme
 try {
  let homepageStart=Date.now(),t=homepageStart;await page.goto('https://packone.pro',{waitUntil:'domcontentloaded'});await page.locator('.daily-home-game a').first().waitFor();
  metrics.push({action:'homepage_play_ctas',ms:Date.now()-t});
- assert.equal(await page.getByRole('link',{name:'Play now',exact:true}).count(),3);
+ assert.equal(await page.locator('.daily-home-action a.primary').filter({hasText:/^Play(?: now)?$/}).count(),3);
  const config=await page.evaluate(()=>window.PACK1_API);
  assert.equal(config.firstParty,true);assert.equal(config.growthUrl,'https://api.packone.pro/growth');assert.equal(config.draftRunUrl,'https://api.packone.pro/draft');
  assert.ok(!requests.some(u=>/\/(app\.js|social\.mjs|home-today\.mjs|data\/catalog\.json|shards\/)/.test(u)),'No historical dependency tree on home');
@@ -33,7 +33,7 @@ try {
  await page.screenshot({path:'artifacts/production/home-mobile.png',fullPage:true});
  for(const [index,environment] of runEnvironments.entries()) {
   t=Date.now();const startResponse=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/v1/runs')&&r.request().method()==='POST');
-  await page.locator(`[data-environment="${environment}"] a`).click();
+  await page.locator(`[data-environment="${environment}"] .daily-home-action a`).click();
   let state=await (await startResponse).json();await page.locator('.run-cards').waitFor();
   const firstCardsAt=Date.now(),clickMs=firstCardsAt-t;
   metrics.push({action:environment+'_first_pack',ms:clickMs});
@@ -64,7 +64,7 @@ try {
   await page.screenshot({path:`artifacts/production/${environment}-result-mobile.png`,fullPage:true});
   await page.goto('https://packone.pro',{waitUntil:'domcontentloaded'});
   await page.waitForFunction(n=>document.querySelector('[data-daily-home]')?.dataset.completed===String(n),index+1);
-  assert.equal(await page.getByRole('link',{name:'Play now',exact:true}).count(),2-index);
+  assert.equal(await page.locator('.daily-home-action a.primary').filter({hasText:/^Play(?: now)?$/}).count(),2-index);
   await page.screenshot({path:`artifacts/production/home-completed-${index+1}.png`,fullPage:true});
  }
  assert.deepEqual(errors,[]);console.log(JSON.stringify({passed:true,measurement_mode:measurementMode,first_environment:requestedFirst,metrics}));

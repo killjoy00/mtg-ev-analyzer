@@ -19,7 +19,9 @@ test('release copies contain every approved paragraph on web and native, with mo
  }
  for(const name of ['privacy','terms']){
   assert.match(output[name+'/index.html'],/Last updated: 2026-11-15/);
-  assert.match(output['mobile/app/'+name+'.tsx'],/Last updated: \{resultsPolicyReleaseDate\}/);
+  const marker=name==='privacy'&&context.privacyPolicyReleaseDate?'privacyPolicyReleaseDate':'resultsPolicyReleaseDate';
+  assert.ok(output['mobile/app/'+name+'.tsx'].includes('Last updated: {'+marker+'}'));
+  assert.equal(context[marker],'2026-11-15');
  }
  assert.ok(context.termsSections.flatMap(s=>s.body).some(p=>p.startsWith('Do not use a public identity to threaten')));
  assert.match(output['privacy/index.html'],/Resend for account and optional emails/);
@@ -65,4 +67,46 @@ test('mutation authentication is used for browser writes and native account sess
 });
 test('private publication bookkeeping rejects credential-bearing or non-HTTPS links',async()=>{
  for(const link of ['http://example.invalid/a','https://user:secret@example.invalid/a','not a URL'])await assert.rejects(recordResultsPublication(()=>{throw Error('SQL must not run');},{authId:'fixture',channel:'website',link}));
+});
+
+test('separate policy dates preserve web/native parity and fail closed on date drift',()=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'results-policy-split-'));
+ try{
+  const prepared=prepareResultsPolicies('.','2026-11-16');
+  const put=(file,contents)=>{fs.mkdirSync(path.dirname(path.join(root,file)),{recursive:true});fs.writeFileSync(path.join(root,file),contents);};
+  for(const [file,contents] of Object.entries(prepared))put(file,contents);
+  const webPrivacy=prepared['privacy/index.html'].replace('Last updated: 2026-11-16','Last updated: 2026-11-30');
+  const native=prepared['mobile/src/nativeEditorial.ts'];
+  const split=/^export const privacyPolicyReleaseDate = "[^"\n]+";$/m;
+  put('privacy/index.html',webPrivacy);
+  put('mobile/src/nativeEditorial.ts',split.test(native)?native.replace(split,'export const privacyPolicyReleaseDate = "2026-11-30";'):native+'\nexport const privacyPolicyReleaseDate = "2026-11-30";\n');
+  const screen=prepared['mobile/app/privacy.tsx'].replaceAll('resultsPolicyReleaseDate','privacyPolicyReleaseDate');
+  put('mobile/app/privacy.tsx',screen);
+  const next=prepareResultsPolicies(root,'2026-12-01');
+  assert.match(next['privacy/index.html'],/Last updated: 2026-12-01/);
+  assert.match(next['terms/index.html'],/Last updated: 2026-12-01/);
+  assert.match(next['mobile/src/nativeEditorial.ts'],/privacyPolicyReleaseDate = "2026-12-01"/);
+  assert.match(next['mobile/src/nativeEditorial.ts'],/resultsPolicyReleaseDate = "2026-12-01"/);
+  put('privacy/index.html',webPrivacy.replace('2026-11-30','2026-11-29'));
+  assert.throws(()=>prepareResultsPolicies(root,'2026-12-01'),/Policy dates differ/);
+  put('privacy/index.html',webPrivacy);
+  put('mobile/app/privacy.tsx',screen.replaceAll('privacyPolicyReleaseDate','resultsPolicyReleaseDate'));
+  assert.throws(()=>prepareResultsPolicies(root,'2026-12-01'),/Native policy date is missing/);
+  put('mobile/app/privacy.tsx',screen);
+  put('terms/index.html',prepared['terms/index.html'].replace('Last updated: 2026-11-16','Last updated: 2026-11-17'));
+  assert.throws(()=>prepareResultsPolicies(root,'2026-12-01'),/Policy dates differ/);
+ }finally{fs.rmSync(root,{recursive:true,force:true});}
+});
+
+test('approved sponsorship disclosure appears exactly once in both advertising sections',()=>{
+ const sentence="We measure ad views and clicks and may share aggregated results with sponsors.";
+ const web=fs.readFileSync('privacy/index.html','utf8');
+ const native=fs.readFileSync('mobile/src/nativeEditorial.ts','utf8');
+ assert.equal(web.split(sentence).length-1,1);
+ assert.equal(native.split(sentence).length-1,1);
+ assert.ok(web.includes('<h2>Advertising and commerce links</h2>\n      <p>'+sentence+'</p>'));
+ assert.ok(native.includes("title: 'Advertising and commerce links',\n    body: [\n      '"+sentence+"',"));
+ const prepared=prepareResultsPolicies('.','2026-12-01');
+ assert.equal(prepared['privacy/index.html'].split(sentence).length-1,1);
+ assert.equal(prepared['mobile/src/nativeEditorial.ts'].split(sentence).length-1,1);
 });

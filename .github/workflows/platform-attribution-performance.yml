@@ -1,0 +1,198 @@
+name: platform attribution regression comparison
+on:
+  pull_request:
+    types: [synchronize]
+    paths: ['.github/platform-attribution-performance-request.json']
+permissions:
+  contents: read
+concurrency:
+  group: pack1-attribution-regression
+  cancel-in-progress: false
+jobs:
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      requested: ${{ steps.scope.outputs.requested }}
+    if: github.repository == 'killjoy00/mtg-ev-analyzer' && (github.event.pull_request.number == 1898 || github.head_ref == 'fix/production-attribution-proof-1897') && github.event.pull_request.head.repo.full_name == github.repository && github.actor == github.repository_owner && github.event.pull_request.draft == false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify one-time reviewed comparison request
+        id: scope
+        env:
+          REVIEWED_HEAD: ${{ github.event.pull_request.head.sha }}
+          REQUEST_PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          if ! git diff --name-only "$REVIEWED_HEAD^1" "$REVIEWED_HEAD" -- .github/platform-attribution-performance-request.json | grep -Fxq .github/platform-attribution-performance-request.json; then
+            echo "requested=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          SOURCE_PARENT="$(git rev-parse "$REVIEWED_HEAD^1")" node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const request=JSON.parse(fs.readFileSync('.github/platform-attribution-performance-request.json','utf8'));
+          assert.deepEqual(Object.keys(request).sort(),['operation','pr_number','reason','source_parent']);
+          assert.equal(request.operation,'compare-production-runtime');
+          assert.equal(request.pr_number,Number(process.env.REQUEST_PR));
+          assert.equal(request.source_parent,process.env.SOURCE_PARENT);
+          assert.match(request.source_parent,/^[a-f0-9]{40}$/);
+          assert.ok(typeof request.reason==='string'&&request.reason.trim());
+          fs.appendFileSync(process.env.GITHUB_OUTPUT,'requested=true\n');
+          JS
+      - name: Check fixed comparison and isolation contracts
+        run: node --test tests/platform-attribution-performance.test.mjs
+
+  compare:
+    needs: scope
+    if: needs.scope.outputs.requested == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      LOAD_FIXTURE_FILE: /tmp/pack1-attribution-comparison-fixture.json
+      CI_BRANCH_MAX_CU: '2'
+      PLATFORM_COMPARE_PRODUCTION_PROOF: ${{ github.head_ref == 'fix/production-attribution-proof-1897' }}
+      PACK1_CAPACITY_TARGET: '25'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Recheck exact reviewed source and identify actual production baseline
+        id: baseline
+        env:
+          REVIEWED_HEAD: ${{ github.event.pull_request.head.sha }}
+          REVIEWED_BRANCH: ${{ github.head_ref }}
+        run: |
+          set -euo pipefail
+          current="$(git ls-remote --exit-code origin "refs/heads/$REVIEWED_BRANCH" | awk 'NR==1 {print $1}')"
+          test "$current" = "$REVIEWED_HEAD"
+          mkdir -p artifacts/attribution-regression
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          const revisions=await Promise.all(['legacy','growth','draft'].map(async service=>{
+            const r=await fetch('https://api.packone.pro/'+service+'/health?quick=1',{redirect:'error',signal:AbortSignal.timeout(30000)});
+            assert.equal(r.status,200,'production_health');
+            const data=await r.json();assert.match(data.release_commit||'',/^[a-f0-9]{40}$/);return data.release_commit;
+          }));
+          assert.equal(new Set(revisions).size,1,'production_release_not_aligned');
+          fs.appendFileSync(process.env.GITHUB_OUTPUT,'sha='+revisions[0]+'\n');
+          fs.writeFileSync('artifacts/attribution-regression/source.json',JSON.stringify({baseline_sha:revisions[0],candidate_sha:process.env.GITHUB_SHA},null,2));
+          JS
+          baseline="$(node -p "require('./artifacts/attribution-regression/source.json').baseline_sha")"
+          git cat-file -e "$baseline^{commit}"
+          git merge-base --is-ancestor "$baseline" "$GITHUB_SHA"
+          test "$baseline" != "$GITHUB_SHA"
+          if [[ "$PLATFORM_COMPARE_PRODUCTION_PROOF" == true ]]; then
+            # This follow-up measures the live first staged release against
+            # the exact repair, using production-shaped attribution proof.
+            test "$baseline" = 1b766772d109a01bcba442e55bbb4a68f4fb5b2b
+          elif git cat-file -e "$baseline:worker/platform-attribution.mjs" 2>/dev/null; then
+            echo '::error::Production already contains platform attribution; comparison requires a reviewed pre-feature baseline.'
+            exit 1
+          fi
+          git worktree add --detach "$RUNNER_TEMP/attribution-baseline" "$baseline"
+          git config --local --unset-all http.https://github.com/.extraheader || true
+      - name: Install reviewed migration runner
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+          fi
+      - name: Set emergency expiry
+        id: expiry
+        run: echo "expires_at=$(date -u --date '+60 minutes' +'%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_OUTPUT"
+      - name: Create one bounded disposable production clone
+        id: neon
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          CI_BRANCH_PREFIX: ci-pr-1898-${{ github.run_id }}-${{ github.run_attempt }}-attribution
+          CI_BRANCH_PARENT: br-orange-feather-ayps8kep
+          CI_BRANCH_EXPIRES: ${{ steps.expiry.outputs.expires_at }}
+          CI_BRANCH_SUSPEND: 300
+        run: node scripts/create-ci-neon-branch.mjs
+      - name: Prepare matched score history and disjoint synthetic cohorts
+        env:
+          DATABASE_URL: ${{ steps.neon.outputs.db_url }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          PREVIEW_BRANCH: ${{ steps.neon.outputs.branch_id }}
+          PREVIEW_CREATED: ${{ steps.neon.outputs.created }}
+        run: |
+          node --input-type=module -e "import {verifyPreviewDatabase} from './scripts/edge-control.mjs';await verifyPreviewDatabase({branch:process.env.PREVIEW_BRANCH,created:process.env.PREVIEW_CREATED,connection:process.env.DATABASE_URL,apiKey:process.env.NEON_API_KEY});"
+          node scripts/launch-load-fixtures.mjs
+      - name: Measure exact deployed production backend code on isolated DB
+        env:
+          DATABASE_URL: ${{ steps.neon.outputs.db_url }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          PREVIEW_BRANCH: ${{ steps.neon.outputs.branch_id }}
+          PREVIEW_CREATED: ${{ steps.neon.outputs.created }}
+          BASELINE_SHA: ${{ steps.baseline.outputs.sha }}
+        run: node scripts/platform-attribution-performance.mjs baseline "$RUNNER_TEMP/attribution-baseline" "$BASELINE_SHA" artifacts/attribution-regression/baseline.json
+      - name: Apply reviewed additive release migration plan ONLY to disposable copy
+        env:
+          DATABASE_URL: ${{ steps.neon.outputs.db_url }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          PREVIEW_BRANCH: ${{ steps.neon.outputs.branch_id }}
+          PREVIEW_CREATED: ${{ steps.neon.outputs.created }}
+        run: |
+          node --input-type=module -e "import {verifyPreviewDatabase} from './scripts/edge-control.mjs';await verifyPreviewDatabase({branch:process.env.PREVIEW_BRANCH,created:process.env.PREVIEW_CREATED,connection:process.env.DATABASE_URL,apiKey:process.env.NEON_API_KEY});"
+          node scripts/apply-release-migrations.mjs secure-auth-release
+          node scripts/verify-neon-schema.mjs
+      - name: Measure exact integrated candidate on matched disjoint cohort
+        env:
+          DATABASE_URL: ${{ steps.neon.outputs.db_url }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          PREVIEW_BRANCH: ${{ steps.neon.outputs.branch_id }}
+          PREVIEW_CREATED: ${{ steps.neon.outputs.created }}
+        run: node scripts/platform-attribution-performance.mjs candidate "$GITHUB_WORKSPACE" "$GITHUB_SHA" artifacts/attribution-regression/candidate.json
+      - name: Verify baseline still live and independently compare fixed route samples
+        env:
+          BASELINE_SHA: ${{ steps.baseline.outputs.sha }}
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          for(const service of ['legacy','growth','draft']){
+            const r=await fetch('https://api.packone.pro/'+service+'/health?quick=1',{redirect:'error',signal:AbortSignal.timeout(30000)});
+            assert.equal(r.status,200,'production_health');assert.equal((await r.json()).release_commit,process.env.BASELINE_SHA,'production_baseline_changed');
+          }
+          JS
+          node scripts/platform-attribution-performance.mjs compare artifacts/attribution-regression/baseline.json artifacts/attribution-regression/candidate.json artifacts/attribution-regression/comparison.json
+      - name: Delete the owned disposable branch
+        if: always() && steps.neon.outputs.created == 'true'
+        uses: neondatabase/delete-branch-action@4468d825d5a88ef4012f1705a82f02ec3072f776
+        with:
+          project_id: patient-shadow-91417882
+          api_key: ${{ secrets.NEON_API_KEY }}
+          branch: ${{ steps.neon.outputs.branch_id }}
+      - name: Verify disposable branch absence
+        if: always() && steps.neon.outputs.created == 'true'
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          PREVIEW_BRANCH: ${{ steps.neon.outputs.branch_id }}
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          import {checkBranch} from './scripts/edge-control.mjs';
+          const branch=process.env.PREVIEW_BRANCH;checkBranch(branch);
+          const r=await fetch('https://console.neon.tech/api/v2/projects/patient-shadow-91417882/branches/'+branch,{headers:{authorization:'Bearer '+process.env.NEON_API_KEY},redirect:'error',signal:AbortSignal.timeout(30000)});
+          fs.mkdirSync('artifacts/attribution-regression',{recursive:true});
+          fs.writeFileSync('artifacts/attribution-regression/cleanup.json',JSON.stringify({branch,branch_get_status:r.status,passed:r.status===404}));
+          assert.equal(r.status,404,'disposable_branch_still_exists');
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: attribution-regression-${{ github.run_attempt }}
+          path: artifacts/attribution-regression
+          retention-days: 30

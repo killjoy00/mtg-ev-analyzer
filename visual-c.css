@@ -1,5 +1,6 @@
 @import url("./pack1.css?v=7");
 @import url("./fonts.css?v=1");
+@import url("./sponsorship.css?v=1");
 
 /* Candidate C — restrained, structured, card-first visual system. */
 :root {
@@ -698,7 +699,7 @@ body .run-review-list li {
 .is-game .app-footer { display: none; }
 
 @media (max-width: 700px) {
-  /* One row: the logo, then the menu, with the account link at the far end. */
+  /* Keep all menu items visible; wrap when the available width is insufficient. */
   .topbar {
     min-height: 0;
     padding-top: 0;
@@ -736,8 +737,8 @@ body .run-review-list li {
     display: flex;
     align-items: stretch;
     justify-content: flex-start;
-    flex-wrap: nowrap;
-    gap: 4px;
+    flex-wrap: wrap;
+    gap: 0 4px;
   }
 
   .top-nav-button {
@@ -822,6 +823,8 @@ body .run-review-list li {
  /* Phones keep the logo mark and drop the wordmark so the menu fits on the same row. */
  .topbar{gap:8px}
  .topbar .brand-copy{display:none}.brand-mark{width:30px;height:34px}
+ .top-actions:not(.is-signed-nav){gap:0}
+ .top-actions:not(.is-signed-nav) .top-nav-button{font-size:13px;padding-left:5px;padding-right:5px}
  .top-actions.is-signed-nav{gap:0}
  .top-actions.is-signed-nav #daily-nav,
  .top-actions.is-signed-nav [data-nav="daily"]{display:none}
@@ -838,7 +841,7 @@ body .run-review-list li {
 
 @media(max-width:380px){
  .top-actions{gap:0}
- .top-nav-button{font-size:12px;padding-left:4px;padding-right:4px}
+ .top-nav-button,.top-actions:not(.is-signed-nav) .top-nav-button{font-size:12px;padding-left:4px;padding-right:4px}
  .top-actions #account-nav{padding-left:4px}
  .top-actions.is-signed-nav .top-nav-button{font-size:12px;padding-left:4px;padding-right:4px}
 }

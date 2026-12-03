@@ -16,7 +16,7 @@ export const aboutSections: ArticleSection[] = [
   {
     title: 'How scoring works',
     body: [
-      'Matching the trophy drafter gets you 100 points. Other picks can score up to 95 if the model supports them. That doesn’t mean every other card was wrong.',
+      'Matching the trophy drafter gets you 100 points. Other picks can earn up to 95 points, depending on how strongly the model supports them relative to its top pick. That doesn’t mean every other card was wrong.',
     ],
   },
   {
@@ -93,6 +93,7 @@ export const privacySections: ArticleSection[] = [
     body: [
       'Pack One stores gameplay inputs and results needed to score runs, preserve progress, show history, support Daily leaderboards, and operate account features. Pack One also records product events such as page views, game starts, reveals, challenge opens and completions, shares, membership checkout and restoration steps, and outbound commerce clicks so it can understand whether the product works and where players stop in the experience.',
       'Analytics use a Pack One player identifier and a random browser or app-session identifier to understand repeat play. Gameplay properties are allowlisted; email addresses, passwords, auth tokens, and raw page URLs are not included in product events. Campaign tags may be recorded, and when no campaign source is present Pack One may record only the referring site’s hostname, not its path or query.',
+      "We record which platform you play on and whether you're eligible to see ads to help us understand how players use Pack One and improve the experience.",
       'Pack One uses Cloudflare Web Analytics to count visits to pages like Learn and the set guides. It does not collect personal data or record query strings.',
       'If you use Report this decision, Pack One stores the selected reason, optional comment, the reported decision and run context, scoring/corpus/release context, client platform/version/build when available, a timestamp, and the existing Pack One player identifier. Decision reports do not include email addresses, passwords, or auth tokens. If the associated player record is deleted, a report may remain without that player identifier so product-quality evidence can still be reviewed in aggregate.',
     ],
@@ -120,11 +121,13 @@ export const privacySections: ArticleSection[] = [
     body: [
       'Connecting Patreon stores the provider account and membership identifiers, current campaign and tier entitlements, membership and charge status, and connection and synchronization times. These records link benefits to your Pack One account. Pack One does not store your Patreon password or Patreon OAuth access token. Disconnecting removes the provider link and Patreon benefits without deleting your Pack One account or game history.',
       'When you subscribe to Pack One Elite through Apple, Pack One stores App Store subscription transaction identifiers, product identifier, environment, expiration and renewal state, and the Pack One account identifier supplied to StoreKit as the app account token. Pack One verifies Apple-signed transaction and server-notification data before granting Apple-provided access. Apple handles payment details; Pack One does not receive your full payment-card information.',
+      'If you subscribe through Google Play, Pack One stores an encrypted purchase token, an opaque account reference, and subscription and renewal status to verify Elite access. Google handles payment details.',
     ],
   },
   {
     title: 'Advertising and commerce links',
     body: [
+      'We measure ad views and clicks and may share aggregated results with sponsors.',
       'Google advertising is currently disabled on the website, so the website does not load Google display ads. While it is disabled, the Daily home can show a TCGplayer affiliate promotion to visitors who are eligible to see advertising.',
       'Pack One’s mobile apps can show one Google AdMob banner on the Daily home to players eligible for advertising. Pack One requests non-personalized ads in its mobile apps. When a banner is enabled, Google may process device or app identifiers, ad interactions, diagnostics, and approximate location inferred from IP address to deliver, measure, and protect ads. The iOS app may ask for Apple’s App Tracking Transparency permission before initializing Google ads. When tracking is denied, Google does not receive Apple’s advertising identifier (IDFA). If Google consent is unavailable or disallows requests, no banner loads; gameplay works normally either way. The apps also provide Google’s consent choices where required and an ad privacy choices control. Pack One does not send account details or draft picks as ad targeting data. A verified Supporter or Elite membership prevents Google ad requests.',
       'The website and the mobile app outside iOS can show a Daily-home TCGplayer promotion through Impact affiliate links. The website uses a logo image served by Pack One; merely viewing it does not load a TCGplayer or Impact script or tracking pixel. Pack One records outbound clicks on the website promotion, including its page surface and affiliate-routing status. Individual card links have been removed. Purchases and payment details are handled by TCGplayer and its partners, not by Pack One.',
@@ -140,7 +143,7 @@ export const privacySections: ArticleSection[] = [
   {
     title: 'Third-party services and email delivery',
     body: [
-      'Pack One uses third-party services where needed to provide the product: Google and Apple for optional sign-in, Patreon for connected membership, Apple for iOS subscriptions, Resend for account and optional emails, Scryfall for card images, and infrastructure providers for hosting, authentication, databases, and related operations. Card-image requests can be made to Scryfall from your device. When you follow a link to an external service, that service applies its own privacy practices.',
+      'Pack One uses third-party services where needed to provide the product: Google and Apple for optional sign-in, Patreon for connected membership, Apple and Google Play for app subscriptions, Resend for account and optional emails, Scryfall for card images, and infrastructure providers for hosting, authentication, databases, and related operations. Card-image requests can be made to Scryfall from your device. When you follow a link to an external service, that service applies its own privacy practices.',
     ],
   },
   {
@@ -150,6 +153,7 @@ export const privacySections: ArticleSection[] = [
       'For supported sign-in methods, Account settings lets you permanently delete your Pack One account after fresh verification. Password accounts use the current password. Accounts without a password use a short-lived one-time code sent to the verified email address already associated with the account; Pack One does not ask the browser to choose the destination. Sign in with Apple accounts may be asked to verify with Apple instead.',
       "Deleting your Pack One account removes your account and player records, public profile, live leaderboard entries, game history, career history, and linked account information, including Patreon and Apple subscription connections.",
       "Deleting your Pack One account does not cancel an Apple App Store subscription. You must manage or cancel that through Apple.",
+      'After account deletion, Pack One keeps only opaque Google Play references and token fingerprints to prevent a deleted purchase from being claimed again, until 60 days after the later of deletion or the last known subscription expiry. Deleting your account does not cancel Google Play billing. Manage Google Play subscriptions.',
       "Anonymous or aggregate statistics may remain.",
       "Published results and player features are stored separately from live leaderboards. If you delete your account, we'll remove or anonymize your display name in the published results and player features we control within 28 days. You don't need to make another request.",
       "You can also ask us to remove your name from published results without deleting your account. Email admin@packone.pro.",
@@ -247,6 +251,12 @@ export const termsSections: ArticleSection[] = [
     ],
   },
   {
+    title: 'Google Play subscriptions',
+    body: [
+      'Pack One Elite may be offered through Google Play. Google Play shows the price and billing period before purchase. Subscriptions renew automatically unless canceled through Google Play, which handles payments, cancellation and refunds. Deleting your Pack One account does not cancel a subscription. Use the same Pack One account to restore eligible access. Manage Google Play subscriptions.',
+    ],
+  },
+  {
     title: 'External links',
     body: [
       'Pack One may link to marketplaces and other external resources. Those destinations control their own products, pricing, availability, terms, and privacy practices. Affiliate relationships do not change Pack One scores or model outputs.',
@@ -268,3 +278,4 @@ export const termsSections: ArticleSection[] = [
 ];
 
 export const resultsPolicyReleaseDate = "2026-11-24";
+export const privacyPolicyReleaseDate = "2026-12-01";

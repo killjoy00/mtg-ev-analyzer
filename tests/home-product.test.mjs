@@ -122,26 +122,26 @@ test('share assets are complete PNGs with genuinely shallow banner dimensions',(
   assert.ok(inflateSync(Buffer.concat(compressed)).length>width*height,'image data must decompress');
  }
 });
-test('Daily hero tagline and second-line invitation match website and mobile',()=>{
+test('Daily hero and concise invitation match website and mobile',()=>{
  const html=dailyHomeMarkup(null,day);
  assert.ok(html.includes("<h1>Eight picks. What would you take?</h1>"),'web hero heading');
- assert.ok(html.includes("These picks come from real trophy drafts.<br>Make your pick. See what the trophy drafter chose."),'web invitation starts on a new line');
+ assert.ok(html.includes("Make your picks from real Magic: The Gathering drafts, then see what the trophy drafters took."),'web introduction is concise');
  const native=fs.readFileSync('mobile/src/screens/index.tsx','utf8');
  assert.ok(native.includes("<Text style={styles.title}>Eight picks. What would you take?</Text>"),'native hero heading');
- assert.ok(native.includes("These picks come from real trophy drafts.{'\\n'}Make your pick. See what the trophy drafter chose."),'native invitation starts on a new line');
+ assert.ok(native.includes("Make your picks from real Magic: The Gathering drafts, then see what the trophy drafters took."),'native introduction matches web');
  assert.ok(!html.includes('and how your pick scored.'),'web hero should not mention scoring');
  assert.ok(!native.includes('and how your pick scored.'),'native hero should not mention scoring');
 });
 
 test('approved editorial copy is consistent across web and native app',()=>{
  const expected={
-  'practice/index.html':'<h1>Want another eight picks?</h1>',
+  'practice/index.html':'<h1>Practice</h1>',
   'learn/index.html':'<h1>How Pack One works.</h1>',
   'methodology/index.html':'Play today&rsquo;s Daily',
   'scoring/index.html':'<h2>What if the model disagrees?</h2>',
   'sets/index.html':'<h1>Which sets are available?</h1>',
-  'mobile/src/screens/index.tsx':'<Text style={styles.utilityTitle}>Want another eight picks?</Text>',
-  'mobile/src/screens/practice.tsx':'<Text style={[styles.title, tablet && styles.tabletTitle]}>Want another eight picks?</Text>',
+  'mobile/src/screens/index.tsx':'<Text style={styles.utilityTitle}>Practice</Text>',
+  'mobile/src/screens/practice.tsx':'<Text style={[styles.title, tablet && styles.tabletTitle]}>Practice</Text>',
   'mobile/src/screens/learn.tsx':'<Text style={styles.title}>How Pack One works.</Text>',
   'mobile/app/scoring.tsx':"title: 'What if the model disagrees?'",
   'mobile/app/sets.tsx':'<Text style={styles.title}>Which sets are available?</Text>',
@@ -160,13 +160,12 @@ test('approved editorial copy is consistent across web and native app',()=>{
   assert.ok(!copy.includes('But the vision and decisions are mine.'));
  }
  const completed=dailyHomeMarkup({daily_history:['mixed','powered-cube','latest'].map(row),player:{claimed:true},capabilities:['account']},day);
- assert.ok(completed.includes('<h2>Want another eight picks?</h2>'));
+ assert.ok(completed.includes('<h2>Practice</h2>'));
 });
 
 
 test('Daily-home copy follows website markup across native cards and states', () => {
  const native=fs.readFileSync('mobile/src/screens/index.tsx','utf8');
- const modes=fs.readFileSync('mobile/src/api/draftRun.ts','utf8');
  const guest=dailyHomeMarkup(null,day);
  const signed=dailyHomeMarkup({player:{claimed:true},capabilities:['account'],daily_history:[]},day);
 
@@ -175,45 +174,62 @@ test('Daily-home copy follows website markup across native cards and states', ()
  assert.doesNotMatch(native, /THE DAILY DRAFT|PLAY TODAY/);
  assert.ok(!guest.includes('<p class="eyebrow">'));
 
- const rows=[...signed.matchAll(/data-environment="([^"]+)"[\s\S]*?<p class="daily-home-label">([^<]+)<\/p><h2>([^<]+)<\/h2><p>([^<]+)<\/p>/g)];
- assert.equal(rows.length,3,'website should be authoritative for three Daily cards');
- for(const [,environment,label,title,description] of rows){
-  const key=environment.includes('-')?`'${environment}'`:`${environment}`;
-  assert.ok(native.includes(`${key}: '${title}'`),`native home title must match website: ${environment}`);
-  assert.ok(native.includes(`${key}: '${label.toUpperCase()}'`),`native card label must match website: ${environment}`);
-  assert.ok(modes.includes(`description: '${description}'`),`native Daily description must match website: ${environment}`);
+ for(const [environment,title,description] of [['mixed','Draft Run','A mix of draft sets.'],['powered-cube','Powered Cube','Picks from Arena Cube drafts.'],['latest','Latest Set','']]){
+  const key=environment.includes('-')?`'${environment}'`:environment;
+  assert.ok(signed.includes('data-environment="'+environment+'"'));
+  assert.ok(signed.includes('<h2>'+title+'</h2>'));
+  assert.ok(native.includes(`${key}: '${title}'`));
+  assert.ok(native.includes(`${key}: '${description}'`));
+  if(description)assert.ok(signed.includes(description));
+  assert.ok(signed.includes('data-sponsor-slot="format_home:'+environment+'" hidden'));
  }
+ assert.doesNotMatch(signed,/daily-home-label/);
  for(const phrase of [
-  'Eight picks. What would you take?', 'Make your pick. See what the trophy drafter chose.',
-  'Start here', 'Free · No account required', 'Play now', 'View result',
-  'Want another eight picks?', 'DAILIES COMPLETE',
-  'Keep playing regular Draft Runs. Elite adds Powered Cube and set-specific practice.',
-  'A free account adds unlimited regular Draft Runs.',
+  'Eight picks. What would you take?', 'Make your picks from real Magic: The Gathering drafts, then see what the trophy drafters took.',
+  'Start here', 'Free · No account required', 'Play', 'View result',
+  'Practice', 'DAILIES COMPLETE',
+  'Play unlimited regular Draft Runs. With Elite, practice Powered Cube or choose your own sets.',
+  'A free account lets you play unlimited regular Draft Runs.',
   'Create a free account', 'Go to Practice',
-  'Couldn’t load your Daily progress. Play now will still pick up where you left off.',
-  'Pick a display name that isn’t taken, or your Daily scores won’t show on the leaderboard.',
+  'Couldn’t load your progress. You can still resume your Daily.',
+  'Your Daily scores need a unique display name to appear on the leaderboard.',
   'Change display name',
  ]) assert.ok(native.includes(phrase === 'Start here' ? 'START HERE' : phrase),`native copy missing website phrase: ${phrase}`);
  assert.ok(guest.includes('Free · No account required'));
  assert.ok(guest.includes('Start here'));
  const completedGuest=dailyHomeMarkup({daily_history:['mixed','powered-cube','latest'].map(row),player:{claimed:false}},day);
- assert.ok(completedGuest.includes('A free account adds unlimited regular Draft Runs.'));
+ assert.ok(completedGuest.includes('A free account lets you play unlimited regular Draft Runs.'));
  assert.ok(completedGuest.includes('Create a free account'));
- assert.ok(signed.includes('A mix of sets'));
+ assert.ok(signed.includes('A mix of draft sets.'));
 });
 
-test('Daily descriptions reinforce trophy-draft provenance',()=>{
+test('Daily descriptions are concise and the Latest Set name is scoped to the pinned game date',()=>{
  const html=dailyHomeMarkup(null,day);
- assert.match(html,/Eight picks from real trophy drafts\./);
- assert.match(html,/Eight picks from Powered Cube trophy drafts\./);
- assert.match(html,/Eight picks from trophy drafts in the latest set\./);
- assert.doesNotMatch(html,/Magic’s most powerful cards|Only the latest set/);
+ assert.match(html,/A mix of draft sets\./);
+ assert.match(html,/Picks from Arena Cube drafts\./);
+ assert.equal((html.match(/<h2>Latest Set<\/h2>/g)||[]).length,1);
+ assert.doesNotMatch(html,/<h2>Latest Set<\/h2><p>/);
+ const profile={day,player:{claimed:true},daily_history:[],latest_daily_set_name:'Fixture & <Set>'};
+ assert.match(dailyHomeMarkup(profile,day),/Fixture &amp; &lt;Set&gt;/);
+ assert.doesNotMatch(dailyHomeMarkup({...profile,day:'2026-09-17'},day),/Fixture/);
+ assert.doesNotMatch(dailyHomeMarkup(profile,day,'unavailable'),/Fixture/);
+ assert.doesNotMatch(dailyHomeMarkup({...profile,latest_daily_set_name:'Latest Set'},day),/<h2>Latest Set<\/h2><p>/);
+ assert.match(dailyHomeMarkup({...profile,daily_history:[row('latest')]},day),/Fixture &amp; &lt;Set&gt; · Complete/);
+});
+test('verified completion count and zero score are visible, unknown progress is not',()=>{
+ const p={day,player:{claimed:true},daily_history:[{...row('mixed'),score:0}]};
+ const html=dailyHomeMarkup(p,day);
+ assert.match(html,/1 of 3 complete/);
+ assert.match(html,/daily-home-score">0<span>\/100/);
+ assert.doesNotMatch(dailyHomeMarkup(null,day,'checking'),/0 of 3 complete/);
+ assert.doesNotMatch(dailyHomeMarkup(p,day,'unavailable'),/1 of 3 complete/);
+ assert.doesNotMatch(dailyHomeMarkup({...p,day:'2026-09-17'},day),/1 of 3 complete/);
 });
 
 test('three direct Dailies dominate before completion, without practice or checklist',()=>{
  const html=dailyHomeMarkup(null,day);
- assert.equal((html.match(/>Play now</g)||[]).length,3);
- assert.match(html,/September 18’s Daily Runs/);assert.doesNotMatch(html,/100 = you matched/);
+ assert.equal((html.match(/>Play</g)||[]).length,3);
+ assert.match(html,/September 18 Dailies/);assert.doesNotMatch(html,/100 = you matched/);
  assert.doesNotMatch(html,/progressbar|Daily board|More modes|Full Pack|Top 3|Keep drafting/);
 });
 test('fresh guests get a larger Start here label instead of the generic first-row label',()=>{
@@ -222,7 +238,7 @@ test('fresh guests get a larger Start here label instead of the generic first-ro
  assert.doesNotMatch(guest,/The daily challenge/);
  const signed=dailyHomeMarkup({player:{claimed:true},capabilities:['account'],daily_history:[]},day);
  assert.doesNotMatch(signed,/daily-home-start">Start here<\/span>/);
- assert.match(signed,/A mix of sets/);
+ assert.match(signed,/A mix of draft sets./);
  assert.match(guest,/Free · No account required/);
 });
 
@@ -232,14 +248,14 @@ test('checking state is neutral instead of pretending the player is a guest',()=
  assert.match(html,/data-completed="pending"/);
  assert.equal((html.match(/is-pending/g)||[]).length,3);
  assert.doesNotMatch(html,/is-unplayed|is-complete|Start here|Free · No account required|Create a free account|Dailies complete/);
- assert.match(html,/A mix of sets/);
+ assert.match(html,/A mix of draft sets./);
 });
 
 test('failed Daily hydration stays unknown and offers a retry',()=>{
  const html=dailyHomeMarkup(null,day,'unavailable');
  assert.match(html,/data-home-state="unavailable"/);
  assert.equal((html.match(/is-pending/g)||[]).length,3);
- assert.match(html,/Couldn’t load your Daily progress/);
+ assert.match(html,/Couldn’t load your progress/);
  assert.match(html,/data-home-retry/);
  assert.doesNotMatch(html,/Start here|Free · No account required|Create a free account/);
 });
@@ -249,7 +265,7 @@ test('Daily card order stays stable as completion data hydrates',()=>{
   const html=dailyHomeMarkup({daily_history:[row(done)]},day);
   assert.ok(html.indexOf('<h2>Draft Run</h2>')<html.indexOf('<h2>Powered Cube</h2>'));
   assert.ok(html.indexOf('<h2>Powered Cube</h2>')<html.indexOf('<h2>Latest Set</h2>'));
-  assert.equal((html.match(/>Play now</g)||[]).length,2);
+  assert.equal((html.match(/>Play</g)||[]).length,2);
   assert.match(html,/View result/);assert.doesNotMatch(html,/Keep drafting/);
  }
 });
@@ -257,7 +273,7 @@ test('all three complete hands signed-in players to Practice or guests to accoun
  const p={daily_history:[row('mixed'),row('powered-cube'),row('latest')],player:{claimed:true},capabilities:['account']};
  const freeHtml=dailyHomeMarkup(p,day);
  assert.match(freeHtml,/Dailies complete/);
- assert.match(freeHtml,/Keep playing regular Draft Runs\. Elite adds Powered Cube and set-specific practice\./);
+ assert.match(freeHtml,/Play unlimited regular Draft Runs\. With <a href="\/elite\/\?from=daily_handoff">Elite<\/a>, practice Powered Cube or choose your own sets\./);
  assert.match(freeHtml,/href="\/practice\/"[^>]*>Go to Practice<\/a>/);
  assert.doesNotMatch(freeHtml,/Start Another Draft Run|Powered Cube Practice|Choose your sets|Become Elite|Upgrade to Elite/);
  p.player.claimed=false;const guestHtml=dailyHomeMarkup(p,day);
@@ -270,7 +286,7 @@ test('linked accounts with unresolved usernames are warned before Dailies',()=>{
  const profile={player:{claimed:true},capabilities:['account'],ranking_identity:{eligible:false,reason:'username_taken'},daily_history:[]};
  const html=dailyHomeMarkup(profile,day);
  assert.match(html,/Choose a different display name\. That one is already taken/);
- assert.match(html,/your Daily scores won’t show on the leaderboard/);
+ assert.match(html,/Your Daily scores need a unique display name to appear on the leaderboard/);
  assert.match(html,/data-home-username/);
  const owned=dailyHomeMarkup({...profile,ranking_identity:{eligible:true,reason:null}},day);
  assert.doesNotMatch(owned,/data-home-username|Display name needs attention|Choose a different display name/);
@@ -344,7 +360,7 @@ test('Daily reset and streak appear only after all three Dailies are complete fo
  const assertHidden=(html,scenario)=>{
    assert.doesNotMatch(html,/data-daily-reset|daily-home-streak|Checking streak/i,scenario);
    assert.doesNotMatch(html,/has-home-status/,scenario);
-   assert.match(html,/daily-home-heading[^]*?Daily Runs/,scenario);
+   assert.match(html,/daily-home-heading[^]*?Dailies/,scenario);
  };
  for(const count of [0,1,2]){
    assertHidden(markup(entries.slice(0,count),true),`signed in, ${count} finished`);
@@ -363,8 +379,8 @@ test('Leaderboards keep website-authored explanations and game names in the nati
  const native=fs.readFileSync('mobile/src/screens/leaderboard.tsx','utf8');
  for(const text of [
    'First attempts only. Everyone gets the same packs.',
-   'Season rating uses every first-attempt Daily score, with a larger deduction when you have played fewer days.',
-   'You rank after your first Daily; missed days do not count as zero.',
+   'Your season rating uses all your first-attempt Daily scores. Playing fewer days means a larger deduction.',
+   'Missed days aren’t scored as zero. You’re ranked after your first Daily.',
    'Average of your best ',
    'days not played count as 0. Days played are shown alongside.',
  ]) {
@@ -428,8 +444,13 @@ test('non-account copy keeps Daily titles short and free Draft Run access explic
  const copy='Play as many regular Draft Runs as you want with a free account. Elite adds custom set practice and unlimited Powered Cube runs.';
  const practice=fs.readFileSync('practice/index.html','utf8');
  const nativePractice=fs.readFileSync('mobile/src/screens/practice.tsx','utf8');
- assert.ok(practice.includes(copy),'website describes free and Elite modes precisely');
+ assert.ok(practice.replace('<a href="/elite/?from=practice_intro">Elite</a>','Elite').includes(copy),'website describes free and Elite modes precisely');
+ assert.ok(practice.includes('<a href="/elite/?from=practice_intro">Elite</a>'),'Practice links the existing Elite copy');
  assert.ok(nativePractice.includes(copy),'native practice mirrors the website');
+ assert.ok(practice.includes('Choose one set or mix several.'));
+ assert.ok(nativePractice.includes('Choose one set or mix several.'));
+ assert.doesNotMatch(practice, /<p class="eyebrow">Practice<\/p>/);
+ assert.doesNotMatch(nativePractice, /<Text style=\{styles\.eyebrow\}>PRACTICE<\/Text>/);
  assert.doesNotMatch(practice,/play what sets you want, when you want/);
 });
 
@@ -457,5 +478,16 @@ test('pick results avoid duplicate visible narration while retaining spoken cont
  for(const content of [web,native]){
   assert.ok(content.includes('Share your score without spoiling the cards.'));
   assert.doesNotMatch(content,/Friends can play the same Daily/,'next-day share links must not promise a replay');
+ }
+});
+
+
+test('player-facing surfaces avoid known internal and filler phrases',()=>{
+ const files=['daily-home.mjs','practice/index.html','practice-page.mjs','draft-run-product.mjs','draft-run-feedback.mjs','results-settings.mjs','mobile/src/screens/index.tsx','mobile/src/screens/practice.tsx','mobile/app/draft-run.tsx','mobile/src/reveal.ts','mobile/app/shared-run.tsx','mobile/app/creator-run.tsx','mobile/app/membership.tsx'];
+ for(const path of files){
+  const source=fs.readFileSync(path,'utf8');
+  for(const phrase of ['Want another eight picks?','failed lookup','current signed-in account','refresh access','real trophy-draft decisions','Your saved run is not discarded or replaced by a new attempt.']){
+   assert.ok(!source.toLowerCase().includes(phrase.toLowerCase()),path+' contains discouraged player-facing copy: '+phrase);
+  }
  }
 });

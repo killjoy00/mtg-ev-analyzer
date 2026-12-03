@@ -189,8 +189,10 @@ for(const [name,type] of [['chromium',chromium],['webkit',webkit]]) {
       const form=page.locator('#account-delete-email');
       await form.waitFor();
       assert.equal(await form.locator('[name="currentPassword"]').count(),0);
+      await form.getByText('I understand this permanently deletes my account and does not cancel subscriptions.').waitFor();
+      assert.equal(await form.locator('a[href="https://play.google.com/store/account/subscriptions"]').count(),1);
       await form.getByRole('button',{name:'Send deletion code'}).click();
-      await form.getByText('Confirm that you understand deletion is permanent.').waitFor();
+      await form.getByText('Confirm that deletion is permanent and does not cancel subscriptions.').waitFor();
       assert.equal(state().startCount,0);
       await form.locator('[name="confirm"]').check();
       await form.getByRole('button',{name:'Send deletion code'}).click();

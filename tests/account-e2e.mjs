@@ -55,8 +55,8 @@ async function fillAuth(kind='signin'){
 }
 
 try {
-  await page.goto(base+'/patreon/');
-  await page.getByRole('heading',{name:'Sign in to check your access',exact:true}).waitFor();
+  await page.goto(base+'/elite/');
+  await page.getByRole('heading',{name:'Sign in to check your membership',exact:true}).waitFor();
   assert.equal((await page.locator('[data-patreon-connect]').textContent())?.trim(),'Sign in to Pack One');
   await page.screenshot({path:'artifacts/ui-patreon-signed-out-390.png',fullPage:true});
 
@@ -97,7 +97,7 @@ try {
     assert.equal(await page.locator('#patreon-connect').count(),1);
     assert.match(await page.locator('.profile-membership').textContent(),/Unlock Elite practice/);
     assert.match(await page.locator('.profile-membership').textContent(),/Become Elite/);
-    assert.equal(await page.locator('.profile-membership-actions a').getAttribute('href'),'/patreon/');
+    assert.equal(await page.locator('.profile-membership-actions a').getAttribute('href'),'/elite/?from=account_membership');
     assert.match(await page.locator('.profile-membership').textContent(),/Already a member\? Connect Patreon/);
     assert.equal(await page.evaluate(()=>localStorage.getItem('pack1-api-session-v1')),'claimed-fixture');
 
@@ -139,7 +139,7 @@ try {
   await page.locator('[data-daily-home]').waitFor();
   assert.equal(await page.locator('[data-home-elite]').count(),0);
   await page.evaluate(async()=>{const growth=await import('./growth.mjs');await growth.beginEliteUpgrade({source:'e2e_explicit_premium'});});
-  await page.waitForURL(base+'/patreon/');
+  await page.waitForURL(base+'/elite/');
   await page.getByRole('heading',{name:'Practice the sets you want.',exact:true}).waitFor();
   assert.equal(await page.locator('#account-signup').count(),0);
   await page.getByRole('button',{name:'Get Elite',exact:true}).click();
@@ -155,8 +155,8 @@ try {
   await page.goto(base+'/practice/');
   await page.getByRole('button',{name:'Upgrade to Elite',exact:true}).first().waitFor();
   await page.getByRole('button',{name:'Upgrade to Elite',exact:true}).first().click();
-  await page.waitForURL(base+'/patreon/');
-  assert.equal(page.url(),base+'/patreon/');
+  await page.waitForURL(base+'/elite/');
+  assert.equal(page.url(),base+'/elite/');
 
   // Signed-in navigation returns to My Pack One; Account remains a dedicated tab.
   await page.goto(base);

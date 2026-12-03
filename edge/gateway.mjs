@@ -2,8 +2,10 @@ import {TRACE_HEADER,REASON_HEADER,traceId,backendReason,providerRay,failureIndi
 import {isIP} from 'node:net';
 import {readJson} from '../worker/request-json.mjs';
 import {PROD_ORIGINS} from '../worker/account-config.mjs';
+import {classifyPlatformTransport} from './platform-attribution.mjs';
 import {nativePatreonAction} from '../worker/patreon-mobile-policy.mjs';
 import {appleSubscriptionAction,nativeAppleSubscriptionAction} from '../worker/apple-subscription-policy.mjs';
+import {googlePlaySubscriptionAction,nativeGooglePlaySubscriptionAction} from '../worker/google-play-subscription-policy.mjs';
 import {ADMIN_API_VERSION} from '../admin-api-contract.mjs';
 import {productionSampleRate,TAIL_SAMPLING_VERSION,RATE_LIMIT_CLASS_HEADER,confirmedAuthLimit} from '../launch-alert-policy.mjs';
 import {QuotaReservations} from './quota-reservations.mjs';
@@ -33,6 +35,8 @@ export function ipNetwork(value) {
 }
 
 export function adminPath(path,method) {
+  if(method==='GET'&&/^\/v1\/admin\/sponsorships\/[a-f0-9-]{36}\/report$/.test(path))return true;
+  if(['GET','POST'].includes(method)&&/^\/v1\/admin\/sponsorships(?:\/[a-f0-9-]{36})?$/.test(path))return true;
   if(method==='GET'&&path==='/v1/admin/lab')return true;
   if(method==='POST'&&path==='/v1/admin/lab/review')return true;
   if(method==='GET'&&path==='/v1/admin/access')return true;
@@ -42,9 +46,9 @@ export function adminPath(path,method) {
   if(method==='POST'&&/^\/v1\/admin\/team\/invitations\/[a-f0-9-]{36}\/revoke$/.test(path))return true;
   if(method==='POST'&&/^\/v1\/admin\/team\/members\/[a-f0-9-]{36}\/revoke$/.test(path))return true;
   if(method==='GET'&&/^\/v1\/admin\/measurements(?:\/(?:habits|reviews))?$/.test(path))return true;
-  // These four read-only dashboard endpoints are protected by the same
+  // These read-only dashboard endpoints are protected by the same
   // backend account/Admin membership checks as the other draft Admin routes.
-  if(method==='GET'&&/^\/v1\/admin\/(?:overview\/(?:trends|health)|insights\/quality-watch|campaign-performance)$/.test(path))return true;
+  if(method==='GET'&&/^\/v1\/admin\/(?:overview\/(?:trends|health|platforms|platform-cohorts|membership-platforms|sponsor-inventory|platform-trends)|insights\/quality-watch|campaign-performance)$/.test(path))return true;
   if(method==='GET'&&path==='/v1/admin/youtube')return true;
   if(method==='GET'&&/^\/v1\/admin\/player-reports(?:\/summary)?$/.test(path))return true;
   if(method==='POST'&&path==='/v1/admin/player-reports/serving/warmup')return true;
@@ -81,6 +85,7 @@ export function adminGrowthPath(path,method,mode) {
 }
 
 function permitted(service,path,method,search,mode) {
+  if(service==='growth'&&googlePlaySubscriptionAction(path,method))return search==='';
   if(service==='growth'&&(nativePatreonAction(path,method)||appleSubscriptionAction(path,method)))return true;
   if(method==='GET'&&path==='/health')return search==='?quick=1';
   if(service==='growth') {
@@ -117,6 +122,7 @@ function permitted(service,path,method,search,mode) {
     return method==='PATCH'&&(path==='/v1/profile'||path==='/v1/mobile/profile');
   }
   if(service==='draft') {
+    if((method==='GET'&&path==='/v1/sponsorships')||(method==='POST'&&path==='/v1/sponsorships/event'))return true;
     if(method==='POST'&&path==='/v1/runs')return true;
     if(method==='POST'&&/^\/v1\/runs\/[a-f0-9-]+\/(pick|reroll|report|share|view)$/.test(path))return true;
     if(method==='GET'&&['/v1/leaderboard','/v1/daily-status','/v1/capabilities','/v1/practice-sets','/v1/set-catalog'].includes(path))return true;
@@ -186,8 +192,9 @@ function validMobileAccount(value) {
   return /^[A-Za-z0-9_-]{43}$/.test(String(value||''));
 }
 function mobileSessionRoute(service,path,method) {
+  if(service==='draft'&&((method==='GET'&&path==='/v1/sponsorships')||(method==='POST'&&path==='/v1/sponsorships/event')))return true;
   if(service==='growth'&&path==='/v1/events'&&method==='POST')return true;
-  if(service==='growth'&&(nativePatreonAction(path,method)||nativeAppleSubscriptionAction(path,method)))return true;
+  if(service==='growth'&&(nativePatreonAction(path,method)||nativeAppleSubscriptionAction(path,method)||nativeGooglePlaySubscriptionAction(path,method)))return true;
   if(service==='growth') {
     if((path==='/v1/mobile/account/results'&&['GET','PATCH'].includes(method))||
       (path==='/v1/mobile/account/reminders'&&['GET','PATCH'].includes(method))||
@@ -214,7 +221,9 @@ function mobileSessionRoute(service,path,method) {
   return method==='GET'&&['/v1/leaderboard','/v1/daily-status','/v1/capabilities','/v1/practice-sets','/v1/set-catalog'].includes(path);
 }
 function mobileAccountRoute(service,path,method) {
-  if(service==='growth'&&(nativePatreonAction(path,method)||nativeAppleSubscriptionAction(path,method)))return true;
+  if(service==='draft'&&((method==='GET'&&path==='/v1/sponsorships')||(method==='POST'&&path==='/v1/sponsorships/event')))return true;
+  if(service==='growth'&&path==='/v1/events'&&method==='POST')return true;
+  if(service==='growth'&&(nativePatreonAction(path,method)||nativeAppleSubscriptionAction(path,method)||nativeGooglePlaySubscriptionAction(path,method)))return true;
   if(service==='growth') {
     if((path==='/v1/mobile/account/results'&&['GET','PATCH'].includes(method))||
       (path==='/v1/mobile/account/reminders'&&['GET','PATCH'].includes(method))||
@@ -382,6 +391,8 @@ export function routeFamily(path) {
   if(/^\/growth\/v1\/patreon\/mobile\/(status|connect|refresh|disconnect)$/.test(path))return 'patreon_mobile_'+path.split('/').at(-1);
   if(/^\/growth\/v1\/apple-subscriptions\/mobile\/(status|verify)$/.test(path))return 'apple_subscription_'+path.split('/').at(-1);
   if(path==='/growth/v1/apple-subscriptions/notifications')return 'apple_subscription_notification';
+  if(/^\/growth\/v1\/google-play-subscriptions\/mobile\/(status|verify)$/.test(path))return 'google_play_subscription_'+path.split('/').at(-1);
+  if(path==='/growth/v1/google-play-subscriptions/notifications')return 'google_play_subscription_notification';
   if(path==='/growth/v1/mobile/version')return 'mobile_version';
   if(path==='/growth/v1/admin/campaign-links/publish')return 'admin_campaign_publish';
   if(/^\/growth\/v1\/admin\/creator-challenges\/[a-f0-9-]{36}\/publication$/.test(path))return 'admin_creator_challenge_publish';
@@ -507,9 +518,19 @@ export async function gateway(request,env,fetcher=fetch) {
     const mobileAccount=request.headers.get('x-pack1-mobile-account');
     if(mobileAccount&&(!validMobileAccount(mobileAccount)||!mobileAccountRoute(match[1],match[2],method)))
       return finish(response(validMobileAccount(mobileAccount)?403:401,validMobileAccount(mobileAccount)?'Mobile account session not allowed on this route.':'Invalid mobile account session.'));
+    // Native analytics remains guest-capable, but an explicit account token
+    // must be paired with its native player credential, not a browser cookie.
+    const sponsorRoute=match[1]==='draft'&&(match[2]==='/v1/sponsorships'||match[2]==='/v1/sponsorships/event');
+    const nativeEvents=((match[1]==='growth'&&match[2]==='/v1/events'&&method==='POST')||sponsorRoute)&&Boolean(mobileSession||mobileAccount);
+    if(nativeEvents&&!mobileSession)return finish(response(401,'Native player session required.'));
     const nativePatreon=match[1]==='growth'&&Boolean(nativePatreonAction(match[2],method));
     const nativeAppleSubscription=match[1]==='growth'&&Boolean(nativeAppleSubscriptionAction(match[2],method));
-    const nativeProvider=nativePatreon||nativeAppleSubscription;
+    const nativeGooglePlay=match[1]==='growth'&&Boolean(nativeGooglePlaySubscriptionAction(match[2],method));
+    const googlePlayNotification=match[1]==='growth'&&googlePlaySubscriptionAction(match[2],method)==='notification';
+    const playAuthorization=googlePlayNotification?request.headers.get('authorization'):null;
+    if(googlePlayNotification&&(origin||request.headers.has('cookie')||mobileSession||mobileAccount||!playAuthorization||playAuthorization.length>16000||!/^Bearer [A-Za-z0-9_.-]+$/.test(playAuthorization)))
+      return finish(response(401,'Notification identity required.'));
+    const nativeProvider=nativePatreon||nativeAppleSubscription||nativeGooglePlay;
     if(nativeProvider&&(!mobileSession||!mobileAccount))return finish(response(401,'Native player and account sessions are required.'));
     const idempotencyKey=request.headers.get('x-idempotency-key');
     const idempotencyRoute=match[1]==='draft'&&match[2]==='/v1/runs'&&method==='POST';
@@ -518,7 +539,7 @@ export async function gateway(request,env,fetcher=fetch) {
 
     // Native membership is bound to both explicit native identities. A browser
     // cookie must never override either side of that pair on these routes.
-    const cookies=nativeProvider?'':selectedCookies(request);
+    const cookies=nativeProvider||nativeEvents||googlePlayNotification?'':selectedCookies(request);
     const playerToken=cookieValue(cookies,'__Host-pack1_player');
     const sessionCreation=request.method==='POST'&&(
       (match[1]==='legacy'&&match[2]==='/v1/session')||
@@ -553,10 +574,22 @@ export async function gateway(request,env,fetcher=fetch) {
     if(env.ORIGIN_SECRET)headers.set('x-pack1-ingress-secret',env.ORIGIN_SECRET);
     if(origin)headers.set('origin',origin);
     if(cookies)headers.set('cookie',cookies);
-    if(weeklyPublisher)headers.set('authorization',weeklyAuthorization);
+    if(googlePlayNotification)headers.set('authorization',playAuthorization);
+    else if(weeklyPublisher)headers.set('authorization',weeklyAuthorization);
     else if(playerToken)headers.set('authorization','Bearer '+playerToken);
     else if(mobileSession)headers.set('authorization','Bearer '+mobileSession);
     else if(preview&&request.headers.has('authorization'))headers.set('authorization',request.headers.get('authorization'));
+    // Rebuild this internal header from the actual selected credential transport.
+    // A caller-supplied internal header is never forwarded. A browser origin or
+    // selected browser cookie cannot assert native OS attribution.
+    const attributionSecret=env.PACK1_ATTRIBUTION_SECRET;
+    const attributionRoute=match[1]==='draft'||(match[1]==='growth'&&match[2]==='/v1/events'&&method==='POST');
+    if(attributionRoute&&(env.ORIGIN_SECRET||secret(attributionSecret))){
+      const platform=classifyPlatformTransport({playerToken,mobileSession,origin,declaredPlatform:request.headers.get('x-pack1-client-platform')});
+      headers.set('x-pack1-attribution-platform',platform);
+      if(platform!=='unknown'&&secret(attributionSecret))headers.set('x-pack1-attribution-proof',attributionSecret);
+      if(sponsorRoute)headers.set('x-pack1-sponsor-platform',platform);
+    }
     if(mobileAccount)headers.set('x-pack1-mobile-account',mobileAccount);
     if(idempotencyKey)headers.set('x-idempotency-key',idempotencyKey);
     if(request.headers.has('x-pack1-csrf'))headers.set('x-pack1-csrf',request.headers.get('x-pack1-csrf'));
@@ -584,8 +617,15 @@ export async function gateway(request,env,fetcher=fetch) {
       body=await request.text();
       if(body.length>20000)throw Object.assign(Error('Apple callback is invalid.'),{status:413});
       headers.set('content-type','application/x-www-form-urlencoded');
+    } else if(googlePlayNotification) {
+      // Bound the body at the edge. For malformed authenticated pushes,
+      // the origin must verify OIDC before acknowledging permanent failure.
+      // Forward only an empty envelope when bounded JSON validation fails.
+      try{body=JSON.stringify(await readJson(request,65536));}
+      catch(error){if(![400,413,415].includes(error?.status))throw error;body='{}';}
+      headers.set('content-type','application/json');
     } else if(['POST','PATCH'].includes(method)||(method==='DELETE'&&match[1]==='growth'&&match[2]==='/v1/mobile/account/reminders/devices')) {
-      body=JSON.stringify(await readJson(request));
+      body=JSON.stringify(await readJson(request,nativeGooglePlay?16384:131072));
       headers.set('content-type','application/json');
     }
     const upstreamOrigin=`https://${branch}-${SERVICES[match[1]]}.compute.c-5.us-east-2.aws.neon.tech`;

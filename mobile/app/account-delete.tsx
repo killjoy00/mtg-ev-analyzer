@@ -28,7 +28,8 @@ import { useAccountState } from '@/src/hooks/useAccountState';
 import { openAppleSubscriptionManagement } from '@/src/iap/apple-store';
 import { colors, spacing } from '@/src/theme';
 
-const BILLING_WARNING = 'Deleting your Pack One account does not cancel subscriptions. Apple subscriptions must be canceled in your Apple subscription settings. Patreon memberships must be canceled on Patreon.';
+const billingProvider = Platform.OS === 'ios' ? 'Apple or Patreon' : Platform.OS === 'android' ? 'Google Play or Patreon' : 'your subscription provider';
+const BILLING_WARNING = `Deleting your Pack One account does not cancel subscriptions. Manage or cancel billing through ${billingProvider}. If you subscribed elsewhere, use your original subscription provider or contact support.`;
 
 function AccountDeleteScreen() {
   const { session, account, busy, message: loadMessage, refresh, clearAccount } = useAccountState({ requireAccount: true });
@@ -41,7 +42,7 @@ function AccountDeleteScreen() {
 
   useEffect(() => {
     let active = true;
-    if (!session?.accountToken || !session.accountUser?.id) {
+    if (Platform.OS !== 'ios' || !session?.accountToken || !session.accountUser?.id) {
       return () => { active = false; };
     }
     void loadNativeAppleSubscriptionStatus(session)
@@ -78,12 +79,12 @@ function AccountDeleteScreen() {
         const start = await startAppleDeletionVerification(session);
         const result = await WebBrowser.openAuthSessionAsync(start.url, 'packone://account');
         if (result.type !== 'success') {
-          throw new Error(result.type === 'cancel' ? 'Apple verification was cancelled.' : 'Apple verification did not finish.');
+          throw new Error(result.type === 'cancel' ? 'Verification was cancelled.' : 'Verification did not finish.');
         }
         const callback = new URL(result.url);
-        if (callback.searchParams.get('appleDelete') === 'error') throw new Error('Apple verification did not finish.');
+        if (callback.searchParams.get('appleDelete') === 'error') throw new Error('Verification did not finish.');
         const handoff = callback.searchParams.get('appleDeleteHandoff');
-        if (!handoff) throw new Error('Apple verification did not finish.');
+        if (!handoff) throw new Error('Verification did not finish.');
         await finishAppleDeletion(session, handoff);
       } else {
         await deleteMobileAccount(
@@ -106,7 +107,7 @@ function AccountDeleteScreen() {
   const confirmDelete = () => {
     Alert.alert(
       'Permanently delete Pack One account?',
-      'This permanently deletes your Pack One profile, career, scores and Draft Runs. It does not cancel Apple or Patreon billing. This cannot be undone.',
+      `This permanently deletes your Pack One profile, career, scores and Draft Runs. It does not cancel ${billingProvider} billing or subscriptions purchased elsewhere. This cannot be undone.`,
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Delete permanently', style: 'destructive', onPress: () => void performDelete() },
@@ -118,7 +119,6 @@ function AccountDeleteScreen() {
     setMessage(null);
     try {
       if (Platform.OS === 'ios') await openAppleSubscriptionManagement();
-      else await Linking.openURL('https://apps.apple.com/account/subscriptions');
     } catch (error: unknown) {
       setMessage(error instanceof Error ? error.message : 'Apple subscription management could not be opened.');
     }
@@ -148,7 +148,6 @@ function AccountDeleteScreen() {
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode="interactive">
-        <Text style={styles.eyebrow}>DELETE ACCOUNT</Text>
         <Text style={styles.title}>Delete your Pack One account</Text>
         <Text style={styles.body}>Deleting your account permanently removes your Pack One profile, career and scores. This cannot be undone.</Text>
 
@@ -168,7 +167,7 @@ function AccountDeleteScreen() {
               value={deletePassword}
             />
           ) : account.deletion.method === 'apple' ? (
-            <Text style={styles.body}>Verify with Apple again to confirm permanent deletion. No email code is required.</Text>
+            <Text style={styles.body}>{Platform.OS === 'ios' ? 'Verify with Apple again to confirm permanent deletion. No email code is required.' : 'Verify your sign-in again to confirm permanent deletion. No email code is required.'}</Text>
           ) : account.deletion.method === 'email' ? (
             <>
               <Pressable accessibilityRole="button" disabled={disabled} onPress={() => void sendDeleteCode()}
@@ -195,13 +194,22 @@ function AccountDeleteScreen() {
           {message ? <Text accessibilityRole="alert" style={styles.message}>{message}</Text> : null}
 
           <View style={styles.warning}>
-            {session?.accountToken && session.accountUser?.id && appleActive ? (
+            {Platform.OS === 'ios' && session?.accountToken && session.accountUser?.id && appleActive ? (
               <Pressable accessibilityRole="button" disabled={disabled} onPress={() => void manageSubscription()}
                 style={[styles.secondaryButton, disabled && styles.disabled]}>
                 <Text style={styles.secondaryButtonText}>Manage subscription</Text>
               </Pressable>
             ) : null}
             <Text style={styles.warningText}>{BILLING_WARNING}</Text>
+            {Platform.OS === 'android' ? <Pressable accessibilityRole="link" disabled={disabled}
+              onPress={() => void Linking.openURL('https://play.google.com/store/account/subscriptions').catch(() => setMessage('Open Google Play and choose Payments & subscriptions.'))}
+              style={[styles.secondaryButton, disabled && styles.disabled]}>
+              <Text style={styles.secondaryButtonText}>Manage Google Play subscriptions</Text>
+            </Pressable> : null}
+            <Pressable accessibilityRole="link" disabled={disabled}
+              onPress={() => void Linking.openURL('mailto:admin@packone.pro').catch(() => setMessage('Email admin@packone.pro for help.'))}>
+              <Text style={styles.secondaryButtonText}>Contact support</Text>
+            </Pressable>
           </View>
 
           {account.deletion.enabled && account.deletion.method ? (
@@ -219,7 +227,7 @@ function AccountDeleteScreen() {
               ]}
             >
               <Text style={styles.dangerButtonText}>
-                {account.deletion.method === 'apple' ? 'Verify with Apple and delete account' : 'Permanently delete account'}
+                {account.deletion.method === 'apple' ? Platform.OS === 'ios' ? 'Verify with Apple and delete account' : 'Verify and delete account' : 'Permanently delete account'}
               </Text>
             </Pressable>
           ) : null}

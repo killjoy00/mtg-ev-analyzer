@@ -5,16 +5,26 @@ import path from 'node:path';
 import {randomBytes} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
+import {readSponsorshipRelease} from './sponsorship-release-control.mjs';
 
 const HOST='api.packone.pro';
 const WORKER='pack1-gateway';
 const BRANCH='br-orange-feather-ayps8kep';
 
+export const GOOGLE_PLAY_RELEASE_MODES=Object.freeze(['off','verify','checkout']);
 export function parseProductionRequest(value) {
-  if(!value||Array.isArray(value)||Object.keys(value).some(k=>!['operation','reason'].includes(k))||
-    value.operation!=='deploy-secure-auth'||typeof value.reason!=='string'||!value.reason.trim())
+  if(!value||Array.isArray(value)||Object.keys(value).some(k=>!['operation','reason','google_play'].includes(k))||
+    value.operation!=='deploy-secure-auth'||typeof value.reason!=='string'||!value.reason.trim()||
+    (Object.hasOwn(value,'google_play')&&!GOOGLE_PLAY_RELEASE_MODES.includes(value.google_play)))
     throw Error('Invalid secure-auth production request.');
   return value.operation;
+}
+// Absent means off: Google Play runtime configuration is never inferred.
+// verify enables server verification, RTDN and maintenance with checkout off;
+// checkout additionally opens new purchases. Production only.
+export function googlePlayReleaseMode(value) {
+  parseProductionRequest(value);
+  return value.google_play||'off';
 }
 
 function variable(name,value){fs.appendFileSync(process.env.GITHUB_ENV,name+'='+value+'\n');}
@@ -72,8 +82,10 @@ function commandFailure(name,args,error) {
 
 async function main(action) {
   if(action==='request') {
-    const operation=parseProductionRequest(JSON.parse(fs.readFileSync('.github/secure-auth-release-request.json','utf8')));
-    fs.appendFileSync(process.env.GITHUB_OUTPUT,'operation='+operation+'\n');
+    const request=JSON.parse(fs.readFileSync('.github/secure-auth-release-request.json','utf8'));
+    const operation=parseProductionRequest(request);
+    const sponsorship=readSponsorshipRelease();
+    fs.appendFileSync(process.env.GITHUB_OUTPUT,'operation='+operation+'\n'+'google_play='+googlePlayReleaseMode(request)+'\n'+'sponsorship_delivery='+sponsorship.delivery+'\n'+'sponsorship_web_ready='+sponsorship.webReady+'\n');
     return;
   }
   if(!process.env.CLOUDFLARE_EDGE_TOKEN)throw Error('CLOUDFLARE_EDGE_TOKEN is required.');
@@ -108,13 +120,18 @@ async function main(action) {
   run('wrangler',['deploy','--config',configPath]);
   const credentialProof=String(process.env.PACK1_RATE_LIMIT_SECRET||'');
   if(credentialProof.length<32)throw Error('Require the credential rate-limit secret for the production gateway.');
+  const attributionProof=process.env.PACK1_ATTRIBUTION_SECRET;
+  if(!/^[a-f0-9]{64}$/.test(attributionProof||''))throw Error('Require the attribution secret for the production gateway.');
   run('wrangler',['secret','bulk','--config',configPath],JSON.stringify({
     ...quotaUpdate,
     CREDENTIAL_PROOF_KEY:credentialProof,
+    PACK1_ATTRIBUTION_SECRET:attributionProof,
   }));
   await cf('/accounts/'+zone.account.id+'/workers/domains',{method:'PUT',body:{hostname:HOST,service:WORKER,zone_id:zone.id}});
   const verifiedSettings=await cf('/accounts/'+zone.account.id+'/workers/scripts/'+WORKER+'/settings');
-  if(!verifiedSettings.result.bindings?.some(b=>b.name==='QUOTA_KEY'&&b.type==='secret_text'))throw Error('Production gateway quota secret was not retained.');
+  for(const name of ['QUOTA_KEY','PACK1_ATTRIBUTION_SECRET']){
+    if(!verifiedSettings.result.bindings?.some(b=>b.name===name&&b.type==='secret_text'))throw Error('Production gateway secret was not retained: '+name);
+  }
   const after=await context();
   if(!after.domain||after.domain.service!==WORKER)throw Error('Production gateway domain verification failed.');
   console.log('Production gateway attached to api.packone.pro.');
@@ -122,6 +139,6 @@ async function main(action) {
 
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url)main(process.argv[2]).catch(error=>{
   const message=String(error.message||'');
-  console.error(/^(CLOUDFLARE|Cloudflare production|Cloudflare rejected|Invalid secure-auth|Expected the|Invalid Cloudflare|Cannot verify|Production API|Existing production|Unknown production|Require an exact|wrangler failed|Production gateway)/.test(message)?message:'Production gateway operation failed.');
+  console.error(/^(CLOUDFLARE|Cloudflare production|Cloudflare rejected|Invalid secure-auth|Expected the|Invalid Cloudflare|Cannot verify|Production API|Existing production|Unknown production|Require an exact|Require the attribution|wrangler failed|Production gateway)/.test(message)?message:'Production gateway operation failed.');
   process.exitCode=1;
 });

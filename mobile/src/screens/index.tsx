@@ -1,6 +1,8 @@
 import { themedStyles, withAppTheme } from '@/src/appearance';
 import { ResultsPreferences } from '@/src/components/ResultsPreferences';
 import { AdMobDailyBanner, type AdDiagnostic } from '@/src/components/AdMobDailyBanner';
+import { DirectSponsor } from '@/src/components/DirectSponsor';
+import { loadSponsors, type SponsorCreatives } from '@/src/api/sponsorships';
 import { dailyHomePromotion } from '@/src/ads/placement';
 import { isTestFlightEnvironment } from '@/src/ads/isTestFlight';
 import { Image } from 'expo-image';
@@ -13,7 +15,6 @@ import { config } from '@/src/config';
 import { ScreenArea as SafeAreaView } from '@/src/components/ScreenArea';
 
 import {
-  DAILY_ENVIRONMENT_META,
   loadDailyStatus,
   type DailyEnvironment,
   type DailyStatus,
@@ -26,8 +27,8 @@ import { pacificDay, dailyDate, dailyResetCue } from '@/src/dailyClock';
 import { useAppResume } from '@/src/hooks/useAppResume';
 import { tcgplayerMagicUrl } from '@/src/tcgplayer';
 import { colors, spacing } from '@/src/theme';
+import { DAILY_ENVIRONMENTS as dailyEnvironments } from '@/src/dailyOrder';
 
-const dailyEnvironments: DailyEnvironment[] = ['mixed', 'powered-cube', 'latest'];
 const brandMarkImage = require('../../assets/images/header-mark.png');
 
 function recordBrandLayout(label: string, event: LayoutChangeEvent) {
@@ -54,7 +55,7 @@ function completed(status: DailyStatus | null, environment: DailyEnvironment) {
 
 // Website daily-home.mjs is the source of truth for Daily-home copy.
 // Keep home-only titles separate from gameplay, profile, and leaderboard labels.
-const HOME_LABELS: Record<DailyEnvironment, string> = { mixed: 'A MIX OF SETS', 'powered-cube': 'POWERED CUBE PICKS', latest: 'ONLY THE NEWEST SET' };
+const HOME_DESCRIPTIONS: Record<DailyEnvironment, string> = { mixed: 'A mix of draft sets.', 'powered-cube': 'Picks from Arena Cube drafts.', latest: '' };
 const HOME_TITLES: Record<DailyEnvironment, string> = { mixed: 'Draft Run', 'powered-cube': 'Powered Cube', latest: 'Latest Set' };
 
 const AD_STATUS_LABELS: Record<AdDiagnostic['stage'], string> = {
@@ -76,6 +77,8 @@ const AD_STATUS_LABELS: Record<AdDiagnostic['stage'], string> = {
 function HomeScreen() {
   const accountState = useNavigationSession();
   const [status, setStatus] = useState<DailyStatus | null>(null);
+  const sponsorViewport = useRef<ScrollView>(null);
+  const [sponsorState, setSponsorState] = useState<{ session: MobileSession; creatives: SponsorCreatives } | null>(null);
   const [promotionAllowed, setPromotionAllowed] = useState<boolean | null>(null);
   const [promotionError, setPromotionError] = useState<string | null>(null);
   const [adStatusOpen, setAdStatusOpen] = useState(false);
@@ -101,7 +104,7 @@ function HomeScreen() {
     const day = pacificDay();
     setNow(new Date());
     setPhase('checking');
-    setPromotionAllowed(null);
+    setPromotionAllowed(null); setSponsorState(null);
     setAdDiagnostic({ stage: 'starting' });
     try {
       const session = await ensureGuestSession();
@@ -113,25 +116,35 @@ function HomeScreen() {
       }
       owner.current = key;
       setClaimed(Boolean(session.accountToken));
-      const [dailyResult, promotionResult] = await Promise.allSettled([
-        loadDailyStatus(session),
+      const isCurrent = async () => {
+        const current = await readSession();
+        return id === requestId.current && identity(current) === key && day === pacificDay();
+      };
+
+      // Resolve ads separately so their requests never delay Daily progress.
+      void Promise.allSettled([
         session.accountToken
           ? loadNativePatreonStatus(session).then((membership) => membership.ads_allowed === true && !membership.ad_free
             && !['custom_corpus', 'unlimited_cube_practice'].every(cap => membership.account_capabilities?.includes(cap)))
           : Promise.resolve(true),
-      ]);
-      const current = await readSession();
-      if (id !== requestId.current || identity(current) !== key || day !== pacificDay()) return;
-      if (dailyResult.status === 'fulfilled' && dailyResult.value.day === day) {
-        statusRef.current = dailyResult.value;
-        setStatus(dailyResult.value);
+        loadSponsors(session, 'home'),
+      ]).then(async ([promotionResult, sponsorResult]) => {
+        if (!await isCurrent()) return;
+        const allowed = promotionResult.status === 'fulfilled' && promotionResult.value === true;
+        setPromotionAllowed(allowed);
+        setSponsorState(allowed && sponsorResult.status === 'fulfilled' ? { session, creatives: sponsorResult.value } : null);
+      }).catch(() => {});
+
+      const daily = await loadDailyStatus(session).catch(() => null);
+      if (!await isCurrent()) return;
+      if (daily?.day === day) {
+        statusRef.current = daily;
+        setStatus(daily);
         setPhase('ready');
       } else setPhase('unavailable');
-      setPromotionAllowed(promotionResult.status === 'fulfilled' && promotionResult.value === true);
     } catch {
       if (id !== requestId.current) return;
       setPhase('unavailable');
-      setPromotionAllowed(false);
     }
   }, []);
 
@@ -144,7 +157,7 @@ function HomeScreen() {
     owner.current = '';
     statusRef.current = null;
     setStatus(null);
-    setPromotionAllowed(null);
+    setPromotionAllowed(null); setSponsorState(null);
     setPromotionError(null);
     setAdDiagnostic({ stage: 'starting' });
     void refresh();
@@ -158,7 +171,7 @@ function HomeScreen() {
     return () => clearInterval(timer);
   }, [refresh]);
 
-  // The website deliberately keeps this order even after a Daily is completed.
+  // Keep the display order and numbering fixed even after a Daily is completed.
   const dailies = dailyEnvironments;
   const currentStatus = status?.day === pacificDay(now) ? status : null;
   const completedCount = currentStatus ? dailyEnvironments.filter((environment) => completed(currentStatus, environment)).length : null;
@@ -174,26 +187,27 @@ function HomeScreen() {
   };
   const displayNameAttention = ['username_taken', 'username_required', 'name_not_allowed'].includes(rankingReason || '');
   const nativeAdMobEnabled = Platform?.OS === 'ios' ? config.adMob?.iosEnabled === true : config.adMob?.androidEnabled === true;
-  const promotion = dailyHomePromotion(promotionAllowed, nativeAdMobEnabled, Platform?.OS === 'ios' ? 'ios' : 'android');
+  const homeSponsor = sponsorState?.creatives.home_banner;
+  const promotion = homeSponsor ? 'direct' : dailyHomePromotion(promotionAllowed, nativeAdMobEnabled, Platform?.OS === 'ios' ? 'ios' : 'android');
 
   return (
     <SafeAreaView style={styles.safe}>
-      <ScrollView contentContainerStyle={styles.page}>
+      <ScrollView ref={sponsorViewport} contentContainerStyle={styles.page}>
         <ResultsPreferences />
         <View onLayout={event => recordBrandLayout('row', event)} style={styles.brandRow}><Brand /></View>
 
         <View style={styles.hero}>
           <Text style={styles.title}>Eight picks. What would you take?</Text>
           <Text style={styles.lede}>
-            These picks come from real trophy drafts.{'\n'}Make your pick. See what the trophy drafter chose.
+            Make your picks from real Magic: The Gathering drafts, then see what the trophy drafters took.
           </Text>
         </View>
 
         {accountState.message ? <Pressable accessibilityRole="button" onPress={() => void accountState.refresh()} style={styles.warning}>
-          <Text style={styles.warningBody}>{accountState.message}</Text><Text style={styles.cardAction}>Retry account check</Text>
+          <Text style={styles.warningBody}>{accountState.message}</Text><Text style={styles.cardAction}>Try again</Text>
         </Pressable> : accountState.status === 'checking' ? <Text style={styles.statusText}>Checking account…</Text> : null}
         {phase === 'unavailable' ? <View style={styles.warning}>
-          <Text accessibilityRole="alert" style={styles.warningBody}>Couldn’t load your Daily progress. Play now will still pick up where you left off.</Text>
+          <Text accessibilityRole="alert" style={styles.warningBody}>Couldn’t load your progress. You can still resume your Daily.</Text>
           <Pressable accessibilityRole="button" onPress={() => void refresh()} style={styles.helpLink}><Text style={styles.cardAction}>Retry</Text></Pressable>
         </View> : null}
 
@@ -208,10 +222,10 @@ function HomeScreen() {
                 ? 'That display name is not allowed. Choose another to join Daily leaderboards.'
                 : rankingReason === 'username_taken'
                   ? 'Choose a different display name. That one is already taken.'
-                  : 'Choose a display name before playing a Daily.'}
+                  : 'Choose a display name to join the leaderboard.'}
             </Text>
             <Text style={styles.warningBody}>
-              Pick a display name that isn’t taken, or your Daily scores won’t show on the leaderboard.
+              Your Daily scores need a unique display name to appear on the leaderboard.
             </Text>
             <Text style={styles.cardAction}>Change display name</Text>
           </Pressable>
@@ -219,7 +233,8 @@ function HomeScreen() {
 
         <View style={styles.dailySection}>
           <View style={styles.dailyHeading} accessibilityLabel="Daily date and progress">
-            <Text style={styles.today}>{dailyDate(pacificDay(now))}’s Daily Runs</Text>
+            <Text style={styles.today}>{dailyDate(pacificDay(now))} Dailies</Text>
+            {phase === 'ready' && completedCount !== null ? <Text style={styles.progress}>{completedCount} of 3 complete</Text> : null}
             {showHomeStatus ? <View style={styles.dailyCue}>
               <Text style={styles.resetCue}>{dailyResetCue(now)}</Text>
               {currentStatus && currentStatus.daily_streak > 0
@@ -227,7 +242,10 @@ function HomeScreen() {
             </View> : null}
           </View>
           {dailies.map((environment, index) => {
-            const meta = DAILY_ENVIRONMENT_META[environment];
+            const verifiedName = typeof currentStatus?.latest_daily_set_name === 'string' ? currentStatus.latest_daily_set_name.trim() : '';
+            const latestName = verifiedName.toLowerCase() === 'latest set' ? '' : verifiedName;
+            const description = environment === 'latest' ? latestName : HOME_DESCRIPTIONS[environment];
+            const formatSponsor = sponsorState?.creatives['format_home:'+environment];
             const isComplete = completed(currentStatus, environment);
             const result = currentStatus?.daily_history.find((row) => row.date === currentStatus.day && row.mode === 'draft_run' && row.set_id === environment);
             const startHere = currentStatus && !claimed && completedCount === 0 && environment === 'mixed';
@@ -246,11 +264,9 @@ function HomeScreen() {
                     {String(index + 1).padStart(2, '0')}
                   </Text>
                   <View style={styles.dailyCardCopy}>
-                    <View style={styles.cardHeading}>
-                      <Text style={styles.cardKicker}>{startHere ? 'START HERE · ' : ''}{HOME_LABELS[environment]}</Text>
-                    </View>
-                    <Text style={index === 0 && !isComplete ? styles.cardTitle : styles.dailyTitle}>{HOME_TITLES[environment]}</Text>
-                    <Text style={styles.cardBody}>{isComplete ? `Complete · ${result?.score}/100` : meta.description}</Text>
+                    {startHere ? <Text style={styles.cardKicker}>START HERE</Text> : null}
+                    <Text style={styles.dailyTitle}>{HOME_TITLES[environment]}</Text>
+                    {isComplete ? <Text style={styles.cardBody}>{environment === 'latest' && latestName ? `${latestName} · ` : ''}Complete · <Text style={styles.dailyScore}>{result?.score}</Text>/100</Text> : description ? <Text style={styles.cardBody}>{description}</Text> : null}
                     {startHere ? <Text style={styles.statusText}>Free · No account required</Text> : null}
                   </View>
                   <Pressable
@@ -258,16 +274,17 @@ function HomeScreen() {
                     accessibilityLabel={`${isComplete ? 'View result for' : 'Play'} Daily ${HOME_TITLES[environment]}`}
                     onPress={() => router.push({ pathname: '/draft-run', params: { environment } })}
                     style={({ pressed }) => [
-                      styles.dailyButton,
                       isComplete ? styles.secondaryButton : styles.primaryButton,
+                      styles.dailyButton,
                       pressed && styles.pressed,
                     ]}
                   >
                     <Text style={isComplete ? styles.secondaryButtonText : styles.primaryButtonText}>
-                      {isComplete ? 'View result' : 'Play now'}
+                      {isComplete ? 'View result' : 'Play'}
                     </Text>
                   </Pressable>
                 </View>
+                {sponsorState && formatSponsor ? <DirectSponsor key={formatSponsor.view_id} creative={formatSponsor} session={sponsorState.session} viewport={sponsorViewport} compact /> : null}
               </View>
             );
           })}
@@ -276,11 +293,11 @@ function HomeScreen() {
         {completedCount === 3 ? (
           <View style={styles.practiceHandoff}>
             <Text style={styles.cardKicker}>DAILIES COMPLETE</Text>
-            <Text style={styles.utilityTitle}>Want another eight picks?</Text>
+            <Text style={styles.utilityTitle}>Practice</Text>
             <Text style={styles.cardBody}>
               {claimed
-                ? 'Keep playing regular Draft Runs. Elite adds Powered Cube and set-specific practice.'
-                : 'A free account adds unlimited regular Draft Runs.'}
+                ? 'Play unlimited regular Draft Runs. With Elite, practice Powered Cube or choose your own sets.'
+                : 'A free account lets you play unlimited regular Draft Runs.'}
             </Text>
             <Pressable
               accessibilityRole="button"
@@ -292,6 +309,7 @@ function HomeScreen() {
           </View>
         ) : null}
 
+        {homeSponsor && sponsorState ? <DirectSponsor key={homeSponsor.view_id} creative={homeSponsor} session={sponsorState.session} viewport={sponsorViewport} /> : null}
         {promotion === 'admob' ? <AdMobDailyBanner eligible={promotionAllowed === true} onStatus={onAdStatus} /> : null}
         {promotion === 'affiliate' ? (
           <View style={styles.affiliatePromo}>
@@ -371,8 +389,8 @@ const styles = themedStyles(StyleSheet.create({
   today: { color: colors.muted, fontSize: 13, fontWeight: '800' },
   dailySection: { gap: 0 },
   dailyCardContent: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, alignItems: 'center' },
-  dailyCardCopy: { flex: 1, minWidth: 150, gap: spacing.xs },
-  dailyButton: { minWidth: 92, flexGrow: 1, alignSelf: 'center' },
+  dailyCardCopy: { flex: 1, minWidth: 108, gap: 2 },
+  dailyButton: { width: 104, flexShrink: 0, alignSelf: 'center', paddingHorizontal: 8 },
   cardIndex: { minWidth: 26, flexShrink: 0, color: colors.accentDark, fontSize: 24, fontWeight: '700' },
   cardIndexCube: { color: colors.cube },
   cardIndexLatest: { color: colors.latest },
@@ -445,7 +463,8 @@ const styles = themedStyles(StyleSheet.create({
   },
   utilityTitle: { color: colors.ink, fontSize: 22, fontWeight: '800' },
   cardKicker: { color: colors.accent, fontSize: 11, fontWeight: '800', letterSpacing: 0.8, flexShrink: 1 },
-  cardTitle: { color: colors.ink, fontSize: 23, fontWeight: '800' },
+  progress: { color: colors.muted, fontSize: 12, fontWeight: '600' },
+  dailyScore: { color: colors.ink, fontSize: 22, fontWeight: '800', fontVariant: ['tabular-nums'] },
   dailyTitle: { color: colors.ink, fontSize: 21, fontWeight: '800' },
   cardBody: { color: colors.muted, fontSize: 14, lineHeight: 20 },
   cardAction: { color: colors.accentDark, fontSize: 15, fontWeight: '800', marginTop: spacing.sm },

@@ -1,0 +1,5 @@
+{
+  "action": "enable",
+  "commit": "a25fb988a3eedbe4a6eee50dfba71c5fe2b1c7bd",
+  "reason": "Owner authorized Google Play billing maintenance. Production backend a25fb98 is deployed in verify mode with google_play_maintenance_configured true. Enable only the two billing triggers (fast every minute, discovery every five minutes); core schedulers and checkout are unchanged."
+}

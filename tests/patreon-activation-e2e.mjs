@@ -114,8 +114,9 @@ async function fill(kind){
 try {
   // Visitors see benefits and prices before the separate account connection panel.
   await reset();
-  await page.goto(base+'/patreon/');
-  await page.getByRole('heading',{name:'Sign in to check your access',exact:true}).waitFor();
+  await page.goto(base+'/patreon/?from=nav#connect');
+  await page.waitForURL(base+'/elite/?from=nav#connect');
+  await page.getByRole('heading',{name:'Sign in to check your membership',exact:true}).waitFor();
   assert.ok(accountSessionRequests>0,'signed-out scenario must request account session');
   assert.equal(await page.getByRole('button',{name:'Sign in to Pack One',exact:true}).count(),1);
   assert.equal(await page.locator('.patreon-troubleshooting').count(),1);
@@ -127,7 +128,7 @@ try {
 
   // The Supporter purchase goes to its existing tier, separately from linking.
   await reset({isSigned:true,status:disconnected});
-  await page.goto(base+'/patreon/');
+  await page.goto(base+'/elite/');
   await page.getByRole('heading',{name:'Connect Patreon to check your membership benefits',exact:true}).waitFor();
   await page.getByRole('button',{name:'Become a Supporter',exact:true}).click();
   await page.waitForURL('https://www.patreon.com/checkout/PackOne?rid=29631835');
@@ -136,7 +137,7 @@ try {
 
   // Apple-backed Elite never sees another purchase or Patreon billing action.
   await reset({isSigned:true,status:{...disconnected,account_capabilities:['custom_corpus','unlimited_cube_practice'],apple_subscription_active:true,ad_free:true,ads_allowed:false}});
-  await page.goto(base+'/patreon/');
+  await page.goto(base+'/elite/');
   await page.getByRole('heading',{name:'Elite is active',exact:true}).waitFor();
   assert.equal(await page.locator('[data-membership-purchase]:visible').count(),0);
   assert.equal(await page.locator('[data-patreon-offsite]:visible').count(),0);
@@ -154,7 +155,7 @@ try {
 
 
   await reset({isSigned:true,status:disconnected});
-  await page.goto(base+'/patreon/');
+  await page.goto(base+'/elite/');
   await page.getByRole('heading',{name:'Connect Patreon to check your membership benefits',exact:true}).waitFor();
   assert.ok(accountSessionRequests>0,'fresh signed-in scenario must request account session');
   assert.equal(await page.getByRole('button',{name:'Connect Patreon',exact:true}).count(),1);
@@ -163,7 +164,7 @@ try {
   await page.screenshot({path:'artifacts/ui-patreon-page-unconnected-390.png',fullPage:true});
 
   await reset({isSigned:true,status:elite});
-  await page.goto(base+'/patreon/');
+  await page.goto(base+'/elite/');
   await page.getByRole('heading',{name:'Elite is active',exact:true}).waitFor();
   assert.equal(await page.getByRole('button',{name:'Open Practice',exact:true}).count(),1);
   assert.equal(await page.getByRole('link',{name:'Manage Patreon membership',exact:true}).count(),1);
@@ -257,14 +258,14 @@ try {
   // Real sync_pending is pending even if the last authoritative row was a Supporter.
   await reset({isSigned:true,status:pending});
   await page.goto(base+'/?patreon=activate');
-  await page.getByText('Still waiting for the latest membership update.',{exact:true}).waitFor();
+  await page.getByText('Waiting for Patreon to confirm your membership.',{exact:true}).waitFor();
   assert.equal(connectCalls,0);
 
   // Authoritative non-entitlement is truthful and is not mislabeled pending.
   await reset({isSigned:true,status:notEntitled});
   await page.goto(base+'/?patreon=activate');
-  await page.getByText('Patreon is connected, but Pack One does not currently see an active Elite membership.',{exact:true}).waitFor();
-  assert.doesNotMatch((await page.locator('.patreon-activation-page').textContent())||'',/waiting for the latest membership update/i);
+  await page.getByText('Patreon is connected, but Elite isn’t active.',{exact:true}).waitFor();
+  assert.doesNotMatch((await page.locator('.patreon-activation-page').textContent())||'',/Waiting for Patreon to confirm your membership/i);
 
   // Provider identity uniqueness gets a safe focused result with no other-account details.
   await reset({isSigned:true,status:disconnected});

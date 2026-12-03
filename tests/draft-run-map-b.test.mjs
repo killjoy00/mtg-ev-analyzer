@@ -13,6 +13,7 @@ import {
   V6_CORPUS_VERSION,
   replayScoringProfilesForVersion,
 } from '../draft-run.mjs';
+import {V7_DECLARED} from './support/v7-rollout-fixture.mjs';
 
 test('Map B exponents are the frozen v7 config values',()=>{
   const config=JSON.parse(readFileSync('research/POOL-AWARE-V7-JOINT-CONFIG.json','utf8'));
@@ -21,7 +22,10 @@ test('Map B exponents are the frozen v7 config values',()=>{
 });
 
 test('v4 is a replayable profile and is not current before the v7 corpus switch',()=>{
-  assert.notEqual(DRAFT_RUN_SCORING_VERSION,DRAFT_RUN_SCORING_V4_PROFILE);
+  // v4 is current exactly when the current corpus is listed for Map B: the
+  // generated v7 rollout commit switches both together.
+  assert.equal(DRAFT_RUN_SCORING_VERSION===DRAFT_RUN_SCORING_V4_PROFILE,V7_DECLARED);
+  if(!V7_DECLARED)assert.deepEqual([...DRAFT_RUN_MAP_B_CORPORA],[]);
   assert.ok(DRAFT_RUN_REPLAY_SCORING_VERSIONS.includes(DRAFT_RUN_SCORING_V4_PROFILE));
   assert.deepEqual(replayScoringProfilesForVersion(DRAFT_RUN_SCORING_V4_PROFILE),[DRAFT_RUN_SCORING_V4_PROFILE]);
   assert.ok(Object.isFrozen(DRAFT_RUN_MAP_B_CORPORA));

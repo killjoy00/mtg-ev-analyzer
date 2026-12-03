@@ -74,6 +74,7 @@
         "worker/apple-subscription*.mjs",
         "worker/apple-subscriptions.mjs",
         "worker/apple-jws.mjs",
+        "worker/google-play-*.mjs",
         "worker/apple-root-certificates.mjs",
         "worker/capabilities.mjs"
       ],
@@ -81,12 +82,14 @@
         "tests/patreon-backend-smoke.mjs",
         "tests/patreon-webhook-backend-smoke.mjs",
         "tests/apple-subscription-backend-smoke.mjs",
+        "tests/google-play-subscription-backend-smoke.mjs",
         "tests/capabilities-backend-smoke.mjs"
       ]
     },
     "draft_run": {
       "paths": [
         "worker/decision-measurements.mjs",
+        "worker/platform-attribution.mjs",
         "worker/measurement-admin.mjs",
         "worker/draft-start-timing.mjs",
         "worker/draft-run-pool.mjs",
@@ -99,12 +102,16 @@
         "corpus/trophy-decks/**",
         "worker/draft-run-insights*.mjs",
         "worker/campaign-link-publish.mjs",
+        "worker/sponsorship-admin.mjs",
+        "worker/sponsorship-policy.mjs",
         "worker/trophy-source-record.mjs",
         "worker/lab-editorial.mjs",
         "worker/lab-writer.mjs",
         "scripts/pack-one-lab-task-bridge.mjs",
         "scripts/pack-one-lab-weekly.mjs",
-        "scripts/pack-one-lab-samples.mjs"
+        "scripts/pack-one-lab-samples.mjs",
+        "worker/sponsorship-serving.mjs",
+        "worker/sponsorship-report.mjs"
       ],
       "suites": [
         "tests/draft-run-backend-smoke.mjs",
