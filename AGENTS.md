@@ -28,3 +28,7 @@ Use a squash merge, pinned to the head commit you verified. Never merge with a r
 # Pack One writing guidelines
 
 All new or changed player-facing copy (web, native, help, articles, notifications and marketing) must follow [Pack One writing guidelines](docs/PACK-ONE-WRITING-GUIDELINES.md). Review the rendered text in context, preserve meaning and update matching web/native copy and relevant tests together.
+
+## Tag-gated workflows
+
+Some research and release workflows launch when their own file is pushed and the head commit message contains their tag (for example a bracketed workflow name), anywhere in the message, body included. Never quote a workflow tag in a commit message unless you mean to launch that workflow. Use scheduled check-ins rather than background watchers to follow long runs: cloud session machines can be replaced while idle, which stops background processes.
