@@ -10,7 +10,10 @@ name: rebuild-v7-draft-run-corpus
 # Runs only by manual dispatch from main, and only when main holds
 # .github/v7-corpus-rebuild-request.json with the owner's approval for exactly
 # the dispatched shipped-refit run (scripts/v7-release-request.mjs), and the
-# joint config records the owner's shipped-refit approval. Never triggered by
+# joint config records the owner's shipped-refit approval. A format whose
+# main-run job could not finish comes from one supplement run of
+# pool-aware-v7-joint-shipped-refit-split.yml, named in the same request
+# (scripts/v7-refit-sources.mjs). Never triggered by
 # a push.
 
 on:
@@ -20,6 +23,11 @@ on:
         description: 'Successful shipped-refit run whose sealed scores the owner approved'
         type: string
         required: true
+      supplement_run_id:
+        description: 'Optional shipped-refit split run for the formats whose main-run job failed'
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -41,6 +49,7 @@ jobs:
     timeout-minutes: 240
     env:
       INPUT_SHIPPED_REFIT_RUN_ID: ${{ inputs.shipped_refit_run_id }}
+      INPUT_SUPPLEMENT_RUN_ID: ${{ inputs.supplement_run_id }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -58,11 +67,6 @@ jobs:
             || { echo 'No owner approval for the shipped refit is recorded in the joint config.'; exit 1; }
           # A fresh rebuild starts from the inert server rule.
           node --input-type=module -e "import {DRAFT_RUN_MAP_B_CORPORA} from './draft-run.mjs'; if(DRAFT_RUN_MAP_B_CORPORA.length) throw Error('main already lists a Map B corpus');"
-      - name: Require the successful shipped-refit run
-        run: |
-          set -euo pipefail
-          gh run view "$INPUT_SHIPPED_REFIT_RUN_ID" --json conclusion,workflowName \
-            | jq -e 'select(.conclusion=="success" and .workflowName=="Pool-aware v7 joint - shipped refit and second shadow")' > /dev/null
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           github-token: ${{ github.token }}
@@ -70,6 +74,31 @@ jobs:
           pattern: pool-aware-v7-joint-shipped-refit-*
           path: artifacts/shipped
           merge-multiple: true
+      - if: inputs.supplement_run_id != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.supplement_run_id }}
+          pattern: pool-aware-v7-joint-shipped-refit-*
+          path: artifacts/supplement
+          merge-multiple: true
+      - name: Require the successful shipped-refit run (or exactly its failed formats from the supplement)
+        run: |
+          set -euo pipefail
+          run() { gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1" --jq '{id: (.id|tostring), status, conclusion, workflowName: .name}'; }
+          run "$INPUT_SHIPPED_REFIT_RUN_ID" > "$RUNNER_TEMP/main-run.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$INPUT_SHIPPED_REFIT_RUN_ID/jobs?per_page=100" --jq '[.jobs[] | {name, status, conclusion}]' > "$RUNNER_TEMP/main-jobs.json"
+          if [ -n "$INPUT_SUPPLEMENT_RUN_ID" ]; then
+            run "$INPUT_SUPPLEMENT_RUN_ID" > "$RUNNER_TEMP/supplement-run.json"
+            node scripts/v7-refit-sources.mjs "$RUNNER_TEMP/main-run.json" "$RUNNER_TEMP/main-jobs.json" "$RUNNER_TEMP/supplement-run.json" artifacts/supplement > "$RUNNER_TEMP/refit-sources.json"
+            # each supplemented format's summary replaces whatever its failed main-run job left
+            for set_id in $(jq -r 'keys[]' "$RUNNER_TEMP/refit-sources.json"); do
+              cp "artifacts/supplement/v7-corpus-scores-$set_id.json" "artifacts/shipped/v7-corpus-scores-$set_id.json"
+            done
+          else
+            node scripts/v7-refit-sources.mjs "$RUNNER_TEMP/main-run.json" "$RUNNER_TEMP/main-jobs.json" > "$RUNNER_TEMP/refit-sources.json"
+          fi
+          cat "$RUNNER_TEMP/refit-sources.json"
       - run: |
           npm ci --ignore-scripts --no-audit --no-fund
           npm install -g neon@4.17.4
@@ -115,7 +144,8 @@ jobs:
             set_id=$(basename "$summary" .json); set_id=${set_id#v7-corpus-scores-}
             [[ "$set_id" =~ ^[a-z0-9-]+$ ]]
             key=$(jq -r .sealed_r2_key "$summary")
-            [[ "$key" == v7-build/corpus-scores/shipped/$INPUT_SHIPPED_REFIT_RUN_ID-*/$set_id.sealed.json ]]
+            source_run=$(jq -r --arg s "$set_id" --arg main "$INPUT_SHIPPED_REFIT_RUN_ID" '.[$s] // $main' "$RUNNER_TEMP/refit-sources.json")
+            [[ "$key" == v7-build/corpus-scores/shipped/$source_run-*/$set_id.sealed.json ]]
             aws s3 cp "s3://$R2_BUCKET/$key" "$RUNNER_TEMP/v7-private/$set_id.sealed.json" --endpoint-url "$R2_ENDPOINT" --only-show-errors
             [ "$(sha256sum "$RUNNER_TEMP/v7-private/$set_id.sealed.json" | cut -d' ' -f1)" = "$(jq -r .sealed_sha256 "$summary")" ]
             node scripts/v7-corpus-scores-seal.mjs open "$RUNNER_TEMP/v7-private/$set_id.sealed.json" "$RUNNER_TEMP/v7-private/scores/$set_id.jsonl"
@@ -164,8 +194,8 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           jq -n --arg run "$GITHUB_RUN_ID" --arg commit "$GITHUB_SHA" --arg refit "$INPUT_SHIPPED_REFIT_RUN_ID" \
-            --arg version "$V7_CORPUS_VERSION" --arg model "$V7_MODEL_VERSION" \
-            '{candidate_run_id: $run, commit: $commit, shipped_refit_run_id: $refit, corpus_version: $version, model_version: $model}' \
+            --arg version "$V7_CORPUS_VERSION" --arg model "$V7_MODEL_VERSION" --slurpfile sources "$RUNNER_TEMP/refit-sources.json" \
+            '{candidate_run_id: $run, commit: $commit, shipped_refit_run_id: $refit, refit_sources: $sources[0], corpus_version: $version, model_version: $model}' \
             > research/v7-validated-release.json
           git add draft-run.mjs serving-quality.mjs research/v7-validated-release.json
           git commit -m "Declare the v7 corpus $V7_CORPUS_VERSION (generated by rebuild-v7-draft-run-corpus)"

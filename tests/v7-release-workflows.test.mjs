@@ -70,8 +70,18 @@ test('request validation: exact fields, matching inputs and a recorded approval'
   assert.equal(validateRequest('release',activate,{...inputs,action:'activate',stage_run_id:'654321',bridge_commit:other}),activate);
   assert.throws(()=>validateRequest('release',activate,{...inputs,action:'activate',stage_run_id:'654322',bridge_commit:other}),/stage_run_id/);
   const build={operation:'rebuild-v7-corpus',corpus_version:modelVersions.v7.corpus_version,model_version:modelVersions.v7.model_version,
-    shipped_refit_run_id:'987654321',owner_approval:'Owner approved building the v7 corpus.'};
+    shipped_refit_run_id:'987654321',supplement_run_id:null,owner_approval:'Owner approved building the v7 corpus.'};
   assert.equal(validateRequest('rebuild',build,{shipped_refit_run_id:'987654321'}),build);
+  assert.equal(validateRequest('rebuild',build,{shipped_refit_run_id:'987654321',supplement_run_id:''}),build);
+  // A split supplement run is named in the request and must equal the dispatched one.
+  const split={...build,supplement_run_id:'987654999'};
+  assert.equal(validateRequest('rebuild',split,{shipped_refit_run_id:'987654321',supplement_run_id:'987654999'}),split);
+  assert.throws(()=>validateRequest('rebuild',split,{shipped_refit_run_id:'987654321'}),/supplement run/);
+  assert.throws(()=>validateRequest('rebuild',build,{shipped_refit_run_id:'987654321',supplement_run_id:'987654999'}),/supplement run/);
+  assert.throws(()=>validateRequest('rebuild',{...build,supplement_run_id:'987654321'},{shipped_refit_run_id:'987654321',supplement_run_id:'987654321'}),/Invalid supplement/);
+  assert.throws(()=>validateRequest('rebuild',{...build,supplement_run_id:'x'},{shipped_refit_run_id:'987654321',supplement_run_id:'x'}),/Invalid supplement/);
+  const {supplement_run_id,...legacy}=build;
+  assert.throws(()=>validateRequest('rebuild',legacy,{shipped_refit_run_id:'987654321'}),/unexpected or missing/);
   assert.throws(()=>validateRequest('rebuild',build,{shipped_refit_run_id:'987654322'}),/shipped-refit run/);
   assert.throws(()=>validateRequest('rebuild',{...build,corpus_version:'Bad Name'},{shipped_refit_run_id:'987654321'}),/Invalid/);
   assert.throws(()=>validateRequest('rebuild',{...build,corpus_version:'other-corpus-v11'},{shipped_refit_run_id:'987654321'}),/model-versions\.json v7/);

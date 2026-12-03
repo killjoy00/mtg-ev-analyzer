@@ -626,6 +626,113 @@ def self_test():
     print(f'Joint model contracts passed: analytic gradient, strength recovery r={corr:.3f}, '
           f'holdout temperature {ev["temperature_exponent"]:.2f}, drift weighting {losses[0.]:.3f} -> {losses[20.]:.3f} '
           f'(normalised {losses["normalised"]:.3f}, uniform {losses["uniform"]:.3f}).')
+    split_self_test()
+
+
+def split_self_test():
+    """shadow_final split into fold jobs and a join job scores every stored
+    puzzle exactly as the single job does (fits stubbed: control flow only)."""
+    import tempfile
+    from types import SimpleNamespace
+    g = globals()
+    saved = {k: g[k] for k in ('Tables', 'fit_embedding', 'export_probabilities')}
+    R, k_per_row = 60, 3
+    isolation = np.array([(-1 if r < 20 else (r % 5)) for r in range(R)], dtype=np.int32)
+    phase = np.where(np.arange(R) < 20, 1, 3)
+
+    class FakeTables:
+        def __init__(self, path):
+            self.R, self.C = R, 4
+            self.cards = np.array(['a', 'b', 'c', 'd'])
+            self.sizes = np.full(R, k_per_row)
+            self.z = {'cand_card': np.tile(np.arange(k_per_row), R)}
+            self.train = phase == 1
+            self.production = phase == 3
+            self.validation = np.zeros(R, bool)
+            self.traditional = np.zeros(R, bool)
+            self.isolation = isolation
+
+    class FakeDesign:
+        def score(self, w, v):
+            return np.full(R * k_per_row, float(w[0] + v[0, 0]))
+
+        def strong_scoring_correction(self, w):
+            return np.zeros(R * k_per_row)
+
+    calls = []
+
+    def fake_fit(t, cfg, shared=None, fixed=None, folds=(), fold_rows_in_training=False, reload=None):
+        calls.append(list(folds))
+        fits = {k: {'w': np.array([10. + k]), 'v': np.array([[.5 * k]]), 'w_base': np.array([k]),
+                    'info': {'converged': True, 'objective': 1., 'iterations': 3}} for k in folds}
+        extra = {'embedding_v': np.array([[.25]]), 'embedding_w_base': np.array([0.]), 'fold_fits': fits,
+                 'hold_design': (FakeDesign(), None, np.arange(R * k_per_row)), 'tables': t,
+                 **{x: 0 for x in ('rank', 'ridge', 'module_sha256', 'half_life_days', 'weight_mode')}}
+        return np.array([1.]), None, np.zeros(R * k_per_row), {'converged': True}, extra
+
+    exported = {}
+    g.update(Tables=FakeTables, fit_embedding=fake_fit,
+             export_probabilities=lambda t, u, path, mask=None: exported.__setitem__(Path(path).parent.name, u.copy()))
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / 't.json').write_text(json.dumps({'phase': 'shipped', 'set': 'mom', 'tables_sha256': 'f' * 64,
+                                                  'provenance': {'evidence_class': 'legacy'}}))
+            cfg = SimpleNamespace(embedding=True)
+            sel = {'mom': {'rank': 16, 'ridge': 1.0}}
+            exps = {'J': {'legacy': 1.0}}
+            g['asdict'], asdict_saved = (lambda c: {}), g['asdict']
+            try:
+                shadow_final(d / 't.npz', cfg, exps, d / 'single', embedding_selection=sel)
+                for name, only in (('a', [0, 1]), ('b', [2, 3]), ('c', [4])):
+                    out = shadow_final(d / 't.npz', cfg, exps, d / name, embedding_selection=sel,
+                                       fold_only=only, fold_fits_out=d / f'fits-{name}.npz')
+                    assert out['folds_refitted'] == only and (d / f'fits-{name}.json').exists(), out
+                files = [d / f'fits-{x}.npz' for x in 'abc']
+                shadow_final(d / 't.npz', cfg, exps, d / 'join', embedding_selection=sel, fold_fits_in=files)
+                assert calls == [[0, 1, 2, 3, 4], [0, 1], [2, 3], [4], []], calls
+                assert np.array_equal(exported['single'], exported['join']), 'join scores differ from the single job'
+                joined = json.loads((d / 'join' / 'shadow.json').read_text())['production_isolation']
+                assert joined['split']['fold_fit_files'] == ['fits-a.npz', 'fits-b.npz', 'fits-c.npz'], joined
+                single = json.loads((d / 'single' / 'shadow.json').read_text())['production_isolation']
+                assert {k: v for k, v in joined.items() if k != 'split'} == single, (joined, single)
+                p1, p2 = np.load(d / 'single' / 'shadow-parameters.npz'), np.load(d / 'join' / 'shadow-parameters.npz')
+                assert sorted(p1.files) == sorted(p2.files) and all(np.array_equal(p1[f], p2[f]) for f in p1.files)
+                for bad, pattern in ((files[:2], 'cover'), (files + [files[0]], 'more than one')):
+                    try:
+                        shadow_final(d / 't.npz', cfg, exps, d / 'bad', embedding_selection=sel, fold_fits_in=bad)
+                    except ValueError as e:
+                        assert pattern in str(e), e
+                    else:
+                        raise AssertionError('accepted ' + pattern)
+                for other, pattern in (({'mom': {'rank': 8, 'ridge': 1.0}}, 'rank or ridge'),):
+                    try:
+                        shadow_final(d / 't.npz', cfg, exps, d / 'bad', embedding_selection=other, fold_fits_in=files)
+                    except ValueError as e:
+                        assert pattern in str(e), e
+                    else:
+                        raise AssertionError('accepted ' + pattern)
+                (d / 't.json').write_text(json.dumps({'phase': 'shipped', 'set': 'mom', 'tables_sha256': 'e' * 64,
+                                                      'provenance': {'evidence_class': 'legacy'}}))
+                try:
+                    shadow_final(d / 't.npz', cfg, exps, d / 'bad', embedding_selection=sel, fold_fits_in=files)
+                except ValueError as e:
+                    assert 'different tables' in str(e), e
+                else:
+                    raise AssertionError('accepted different tables')
+                for kw in ({'fold_only': [0]}, {'fold_fits_out': d / 'x.npz'},
+                           {'fold_only': [0], 'fold_fits_out': d / 'x.npz', 'fold_fits_in': files}):
+                    try:
+                        shadow_final(d / 't.npz', cfg, exps, d / 'bad', embedding_selection=sel, **kw)
+                    except ValueError as e:
+                        assert 'fold-fits' in str(e), e
+                    else:
+                        raise AssertionError(f'accepted {sorted(kw)}')
+            finally:
+                g['asdict'] = asdict_saved
+    finally:
+        g.update(saved)
+    print('Split fold refits: fold jobs plus join score every stored puzzle exactly as the single job.')
 
 
 EMBED_MAXITER = 1500   # pool_aware_v7_joint_embedding CLI default used in development
@@ -1011,7 +1118,62 @@ def report_only_fit(tables_path, report_only, output, shared=None):
     return out
 
 
-def shadow_final(tables_path, cfg, exponents, output, shared=None, embedding_selection=None):
+# --------------------------------------------------------------------------
+# Split fold refits (MOM's shipped refit exceeds one job's time limit). The
+# fold jobs and the join job each build the same tables and run the same full
+# fit; a fold job saves its fold refits (parameters only, no rows), and the
+# join job scores with them. Each fold refit starts from its own job's full
+# fit, as in the single-job procedure.
+FOLD_INFO_KEYS = ('converged', 'objective', 'iterations', 'gradient_inf')
+
+
+def save_fold_fits(path, tables_sha256, selection, w, v, w_base, fold_fits):
+    meta = {'tables_sha256': tables_sha256, 'rank': int(selection['rank']), 'ridge': float(selection['ridge']),
+            'folds': sorted(int(k) for k in fold_fits),
+            'info': {str(k): {x: ff['info'][x] for x in FOLD_INFO_KEYS if x in ff['info']} for k, ff in fold_fits.items()}}
+    arrays = {'full_w': w, 'full_v': v, 'full_w_base': w_base}
+    for k, ff in fold_fits.items():
+        arrays.update({f'fold{k}_w': ff['w'], f'fold{k}_v': ff['v'], f'fold{k}_w_base': ff['w_base']})
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(path, meta=np.array(json.dumps(meta, sort_keys=True)), **arrays)
+    return meta
+
+
+def load_fold_fits(paths, tables_sha256, selection, folds):
+    """Fold refits from the fold jobs, checked against this job's tables,
+    selection and fold set: every fold exactly once, nothing else."""
+    fits, full, seen = {}, [], set()
+    for path in paths:
+        with np.load(path, allow_pickle=False) as z:
+            meta = json.loads(str(z['meta']))
+            if meta['tables_sha256'] != tables_sha256:
+                raise ValueError(f'{Path(path).name}: fold fits were built on different tables')
+            if meta['rank'] != int(selection['rank']) or meta['ridge'] != float(selection['ridge']):
+                raise ValueError(f'{Path(path).name}: fold fits use a different rank or ridge')
+            for k in meta['folds']:
+                if k in seen:
+                    raise ValueError(f'fold {k} appears in more than one fold-fit file')
+                seen.add(k)
+                fits[k] = {'w': z[f'fold{k}_w'], 'v': z[f'fold{k}_v'], 'w_base': z[f'fold{k}_w_base'],
+                           'info': meta['info'][str(k)]}
+            full.append((Path(path).name, {x: z[f'full_{x}'] for x in ('w', 'v', 'w_base')}))
+    if seen != set(int(k) for k in folds):
+        raise ValueError(f'fold fits cover {sorted(seen)}, the tables need {sorted(int(k) for k in folds)}')
+    if not all(fits[k]['info'].get('converged') for k in fits):
+        raise ValueError('a loaded fold refit did not converge')
+    return fits, full
+
+
+def full_fit_difference(full, w, v, w_base):
+    """Largest absolute difference between this job's full fit and each fold
+    job's (recorded, not gated: the fits run on separate machines)."""
+    own = {'w': w, 'v': v, 'w_base': w_base}
+    return {name: {x: float(np.max(np.abs(np.asarray(a[x]) - np.asarray(own[x])))) if np.shape(a[x]) == np.shape(own[x])
+                   else None for x in own} for name, a in full}
+
+
+def shadow_final(tables_path, cfg, exponents, output, shared=None, embedding_selection=None,
+                 fold_only=None, fold_fits_out=None, fold_fits_in=()):
     """Isolated production shadow, outside the single read (no validation rows).
 
     Shadow-phase tables: the read's training rows plus the stored Pack One
@@ -1020,7 +1182,13 @@ def shadow_final(tables_path, cfg, exponents, output, shared=None, embedding_sel
     every puzzle with the fit that never saw its source draft (the full fit
     when its source is not a training draft). Exports the phase-3 rows and
     the parameters of every fit.
+
+    Split runs (embedding recipe only): `fold_only` refits just those folds,
+    saves them to `fold_fits_out` and stops; `fold_fits_in` skips the fold
+    refits and scores with the saved ones.
     """
+    if (fold_only is not None) != (fold_fits_out is not None) or (fold_only is not None and fold_fits_in):
+        raise ValueError('use --fold-only with --fold-fits-out, or --fold-fits-in alone')
     t = Tables(tables_path)
     m = json.loads(Path(str(tables_path)[:-4] + '.json').read_text())
     phase = m.get('phase')
@@ -1041,8 +1209,22 @@ def shadow_final(tables_path, cfg, exponents, output, shared=None, embedding_sel
         sel = (embedding_selection or {}).get(m['set'])
         if sel is None:
             raise ValueError(f"no frozen embedding rank and ridge for {m['set']}")
-        w, d, u, info, extra = fit_embedding(t, cfg, shared, fixed=(sel['rank'], sel['ridge']), folds=folds,
+        fit_folds = folds if fold_only is None and not fold_fits_in else [k for k in folds if fold_only and k in fold_only]
+        w, d, u, info, extra = fit_embedding(t, cfg, shared, fixed=(sel['rank'], sel['ridge']), folds=fit_folds,
                                              reload=lambda: Tables(tables_path))
+        if fold_only is not None:
+            meta = save_fold_fits(fold_fits_out, m['tables_sha256'], sel, w, extra['embedding_v'],
+                                  extra['embedding_w_base'], extra['fold_fits'])
+            out = {'protocol': PROTOCOL, 'phase': phase, 'set': m['set'], 'split': 'fold refits only',
+                   'fold_only': sorted(int(k) for k in fold_only), 'folds_refitted': meta['folds'],
+                   'tables_sha256': m['tables_sha256'], 'fit': info, 'fold_info': meta['info']}
+            Path(fold_fits_out).with_suffix('.json').write_text(json.dumps(out, indent=2, sort_keys=True) + '\n')
+            return out
+        if fold_fits_in:
+            extra['fold_fits'], full = load_fold_fits(fold_fits_in, m['tables_sha256'], sel, folds)
+            isolation['split'] = {'fold_fit_files': [n for n, _ in full],
+                                  'full_fit_max_abs_difference': full_fit_difference(full, w, extra['embedding_v'],
+                                                                                     extra['embedding_w_base'])}
         t = extra.pop('tables')
         dh, hold, ci = extra['hold_design']
         for k in folds:
@@ -1060,6 +1242,8 @@ def shadow_final(tables_path, cfg, exponents, output, shared=None, embedding_sel
         emb_info = {x: extra[x] for x in ('rank', 'ridge', 'module_sha256', 'half_life_days', 'weight_mode')}
         del extra, d, dh
     else:
+        if fold_only is not None or fold_fits_in:
+            raise ValueError('split fold refits are implemented for the embedding recipe only')
         d = Design(t, cfg, shared)
         w, info = d.fit()
         if not info['converged']:
@@ -1100,14 +1284,19 @@ def main():
     p.add_argument('--shared-prior', type=Path, help='cross-format shared structural estimate (aggregate --shared-prior)')
     p.add_argument('--shadow', type=Path, help='configuration; isolated production shadow on shadow-phase tables')
     p.add_argument('--report-only', type=Path, help='frozen configuration; the read\'s report-only J2-s1 comparison')
+    p.add_argument('--fold-only', help='with --shadow: refit only these training folds (comma-separated), save them and stop')
+    p.add_argument('--fold-fits-out', type=Path, help='with --fold-only: where the fold refits are saved (parameters only)')
+    p.add_argument('--fold-fits-in', type=Path, nargs='+', default=(), help='with --shadow: score with these saved fold refits')
     a = p.parse_args()
     if a.self_test:
         self_test()
         return
     if a.shadow:
         c = json.loads(a.shadow.read_text())
+        fold_only = None if a.fold_only is None else sorted({int(x) for x in a.fold_only.split(',') if x.strip()})
         shadow_final(a.tables, Config(**c['recipe']), c['temperature_exponents'], a.output,
-                     c.get('shared_prior', {}).get('struct'), c.get('embedding_selection'))
+                     c.get('shared_prior', {}).get('struct'), c.get('embedding_selection'),
+                     fold_only=fold_only, fold_fits_out=a.fold_fits_out, fold_fits_in=a.fold_fits_in)
         return
     if a.final:
         frozen = json.loads(a.final.read_text())
