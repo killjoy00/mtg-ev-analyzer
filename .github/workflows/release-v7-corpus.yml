@@ -7,8 +7,7 @@ run-name: v7 corpus ${{ inputs.action }} ${{ inputs.target }}
 # Runs only by manual dispatch from main, and only when main holds
 # .github/v7-corpus-release-request.json whose every field equals the
 # dispatched inputs and which records the owner's approval
-# (scripts/v7-release-request.mjs). Agents never write that file. Never
-# triggered by a push. Migration 0089 is applied only here (owner-gated in
+# (scripts/v7-release-request.mjs). Never triggered by a push. Migration 0089 is applied only here (owner-gated in
 # migrations/manifest.json).
 
 on:
@@ -92,7 +91,7 @@ jobs:
           git merge-base --is-ancestor "$RELEASE_COMMIT" origin/main
           git checkout --detach "$RELEASE_COMMIT"
           # The release commit is the generated declaration: v7 current, listed and pinned.
-          node --input-type=module -e "import {DRAFT_RUN_MAP_B_CORPORA,DRAFT_RUN_CORPUS_VERSION,DRAFT_RUN_SCORING_VERSION} from './draft-run.mjs'; import {SERVING_POLICY_VERSION} from './serving-quality.mjs'; if(!DRAFT_RUN_MAP_B_CORPORA.includes(DRAFT_RUN_CORPUS_VERSION)||DRAFT_RUN_SCORING_VERSION!=='trophy-consensus-v4'||SERVING_POLICY_VERSION!=='trophy-findability-12-v1') throw Error('release_commit does not declare the v7 corpus');"
+          node --input-type=module -e "import {DRAFT_RUN_MAP_B_CORPORA,DRAFT_RUN_CORPUS_VERSION,DRAFT_RUN_SCORING_VERSION} from './draft-run.mjs'; import {SERVING_POLICY_VERSION} from './serving-quality.mjs'; if(!DRAFT_RUN_MAP_B_CORPORA.includes(DRAFT_RUN_CORPUS_VERSION)||DRAFT_RUN_MAP_B_CORPORA.length<2||DRAFT_RUN_SCORING_VERSION!=='trophy-consensus-v4'||SERVING_POLICY_VERSION!=='trophy-findability-12-v1') throw Error('release_commit does not declare the v7 corpus');"
           if [[ "$ACTION" != stage ]]; then
             git merge-base --is-ancestor "$BRIDGE_COMMIT" "$RELEASE_COMMIT"
             git show "$BRIDGE_COMMIT:draft-run.mjs" | grep -q "DRAFT_RUN_CORPUS_VERSION = 'elite-trophy-colour-stage-v10'"

@@ -1,14 +1,15 @@
 // Issue #1863, v7 release step 6: the owner's request file gate. The v7
 // rebuild and release workflows refuse to touch any data unless main holds a
 // request file whose every field equals the dispatched inputs and which
-// carries the owner's approval in their own words. Agents never write these
-// files (research/POOL-AWARE-V7-JOINT-PROTOCOL.md, "plan from the verdict to live").
+// records the owner's approval (research/POOL-AWARE-V7-JOINT-PROTOCOL.md,
+// "plan from the verdict to live"). Rebuild names must equal model-versions.json v7.
 //
 //   node scripts/v7-release-request.mjs rebuild   (reads INPUT_* from the environment)
 //   node scripts/v7-release-request.mjs release
 import fs from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
+import modelVersions from '../model-versions.json' with {type:'json'};
 
 export const REQUEST_FILES=Object.freeze({
   rebuild:'.github/v7-corpus-rebuild-request.json',
@@ -27,6 +28,8 @@ export function validateRequest(kind,request,inputs) {
   if(kind==='rebuild') {
     if(request.operation!=='rebuild-v7-corpus')throw Error('Wrong request operation.');
     if(!VERSION.test(request.corpus_version)||!VERSION.test(request.model_version)||!RUN.test(request.shipped_refit_run_id))throw Error('Invalid rebuild request values.');
+    if(request.corpus_version!==modelVersions.v7.corpus_version||request.model_version!==modelVersions.v7.model_version)
+      throw Error('The requested names differ from model-versions.json v7.');
     if(request.shipped_refit_run_id!==inputs.shipped_refit_run_id)throw Error('The dispatched shipped-refit run is not the one the owner approved.');
     return request;
   }

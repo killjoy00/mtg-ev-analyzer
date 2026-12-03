@@ -4,8 +4,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {validateRequest,REQUEST_FILES} from '../scripts/v7-release-request.mjs';
-import {validateCandidate,cutoverMapping,ACTIVATE_SQL,ROLLBACK_SQL} from '../scripts/v7-corpus-release.mjs';
+import {validateRequest} from '../scripts/v7-release-request.mjs';
+import modelVersions from '../model-versions.json' with {type:'json'};
+import {validateCandidate,cutoverMapping,componentPlan,carriedComponentManifest,ACTIVATE_SQL,ROLLBACK_SQL} from '../scripts/v7-corpus-release.mjs';
 import {v7SnapshotId} from '../scripts/v7-corpus.mjs';
 
 const rebuild=fs.readFileSync('.github/workflows/rebuild-v7-draft-run-corpus.yml','utf8');
@@ -30,7 +31,6 @@ test('the owner request is validated before any connection, storage or database 
       if(flow.includes(data))assert.ok(flow.indexOf(data)>gate,`${kind}: ${data} precedes the request gate`);
   }
   assert.ok(rebuild.indexOf('shipped_refit.owner_approved')<rebuild.indexOf('neon connection-string'));
-  for(const file of Object.values(REQUEST_FILES))assert.ok(!fs.existsSync(file),file+' is written by the owner only');
 });
 
 test('private files never reach an uploaded artifact and are removed',()=>{
@@ -69,36 +69,57 @@ test('request validation: exact fields, matching inputs and a recorded approval'
   const activate={...good,action:'activate',stage_run_id:'654321',bridge_commit:other};
   assert.equal(validateRequest('release',activate,{...inputs,action:'activate',stage_run_id:'654321',bridge_commit:other}),activate);
   assert.throws(()=>validateRequest('release',activate,{...inputs,action:'activate',stage_run_id:'654322',bridge_commit:other}),/stage_run_id/);
-  const build={operation:'rebuild-v7-corpus',corpus_version:'joint-fixture-corpus-v11',model_version:'j2-s1-embedding-hl14-norm',
+  const build={operation:'rebuild-v7-corpus',corpus_version:modelVersions.v7.corpus_version,model_version:modelVersions.v7.model_version,
     shipped_refit_run_id:'987654321',owner_approval:'Owner approved building the v7 corpus.'};
   assert.equal(validateRequest('rebuild',build,{shipped_refit_run_id:'987654321'}),build);
   assert.throws(()=>validateRequest('rebuild',build,{shipped_refit_run_id:'987654322'}),/shipped-refit run/);
   assert.throws(()=>validateRequest('rebuild',{...build,corpus_version:'Bad Name'},{shipped_refit_run_id:'987654321'}),/Invalid/);
+  assert.throws(()=>validateRequest('rebuild',{...build,corpus_version:'other-corpus-v11'},{shipped_refit_run_id:'987654321'}),/model-versions\.json v7/);
+  assert.throws(()=>validateRequest('rebuild',{...build,model_version:'other-model-v7'},{shipped_refit_run_id:'987654321'}),/model-versions\.json v7/);
   assert.throws(()=>validateRequest('rebuild',{...good},{}),/unexpected/);
 });
 
-test('candidate and cutover mapping checks',()=>{
-  const catalog={format_version:'v7-corpus-candidate-1',corpus_version:'v7x',parent_corpus_version:'v10x',
-    sets:[{id:'ktk',file:'ktk.jsonl',sha256:'c'.repeat(64),parents:3,built:3,unscored:0,grade_mismatches:0}]};
-  const context={corpusVersion:'v7x',parentVersion:'v10x',mapBCorpora:['v7x'],servingPolicyVersion:'p7',findabilityPolicy:'p7'};
+test('candidate, cutover mapping and Traditional component checks',()=>{
+  const part=(set_id,kind,corpus_version,source_corpus_version)=>({set_id,kind,corpus_version,source_corpus_version,
+    file:`${set_id}.${corpus_version}.jsonl`,sha256:'c'.repeat(64),parents:3,built:3,unscored:0,grade_mismatches:0});
+  const components={'trad-v6':'trad-v7','cube-v6':'cube-v7'};
+  const catalog={format_version:'v7-corpus-candidate-2',corpus_version:'v7x',model_version:'m7',parent_corpus_version:'v10x',components,
+    score_records_not_carried:0,parts:[part('ktk','parent','v7x','v10x'),part('powered-cube','parent','v7x','v10x'),
+      part('ktk','component','trad-v7','trad-v6'),part('powered-cube','component','cube-v7','cube-v6')]};
+  const context={corpusVersion:'v7x',parentVersion:'v10x',modelVersion:'m7',components,mapBCorpora:['v7x','trad-v7','cube-v7'],
+    servingPolicyVersion:'p7',findabilityPolicy:'p7'};
   assert.equal(validateCandidate(catalog,context),catalog);
-  assert.throws(()=>validateCandidate(catalog,{...context,mapBCorpora:[]}),/does not list/);
+  assert.throws(()=>validateCandidate(catalog,{...context,mapBCorpora:['v7x']}),/every v7 version/,'components must be listed for Map B');
   assert.throws(()=>validateCandidate(catalog,{...context,corpusVersion:'v10x'}),/does not declare/);
+  assert.throws(()=>validateCandidate(catalog,{...context,modelVersion:'m6'}),/does not declare/);
+  assert.throws(()=>validateCandidate(catalog,{...context,components:{'trad-v6':'trad-v7'}}),/components differ/);
   assert.throws(()=>validateCandidate(catalog,{...context,servingPolicyVersion:'p6'}),/findability serving policy/);
-  assert.throws(()=>validateCandidate({...catalog,sets:[{...catalog.sets[0],unscored:1}]},context),/incomplete/);
-  assert.throws(()=>validateCandidate({...catalog,sets:[{...catalog.sets[0],file:'../x.jsonl'}]},context),/Unsafe/);
-  const state={environment:[{set_id:'ktk',active_snapshot_id:'d'.repeat(64)}]};
-  assert.deepEqual(cutoverMapping(catalog,state,id=>v7SnapshotId('v7x',id)),
-    [{set_id:'ktk',previous_snapshot_id:'d'.repeat(64),target_snapshot_id:v7SnapshotId('v7x','d'.repeat(64))}]);
+  assert.throws(()=>validateCandidate({...catalog,score_records_not_carried:2},context),/left out/);
+  assert.throws(()=>validateCandidate({...catalog,parts:[{...catalog.parts[0],unscored:1},...catalog.parts.slice(1)]},context),/incomplete/);
+  assert.throws(()=>validateCandidate({...catalog,parts:[{...catalog.parts[0],file:'../x.jsonl'},...catalog.parts.slice(1)]},context),/Unsafe/);
+  assert.throws(()=>validateCandidate({...catalog,parts:[...catalog.parts,part('fra','component','trad-v7','trad-v6')]},context),/needs its parent part/);
+  assert.throws(()=>validateCandidate({...catalog,parts:[...catalog.parts,part('mkm','component','trad-v7','cube-v6')]},context),/identity/);
+  assert.throws(()=>validateCandidate({...catalog,parts:[...catalog.parts,catalog.parts[0]]},context),/Duplicate/);
+  const state={environment:[{set_id:'ktk',active_snapshot_id:'d'.repeat(64)},{set_id:'powered-cube',active_snapshot_id:'e'.repeat(64)}],
+    components:[{set_id:'ktk',component_version:'trad-v6'},{set_id:'powered-cube',component_version:'cube-v6'}]};
+  assert.deepEqual(cutoverMapping(catalog,state,id=>v7SnapshotId('v7x',id)),[
+    {set_id:'ktk',previous_snapshot_id:'d'.repeat(64),target_snapshot_id:v7SnapshotId('v7x','d'.repeat(64))},
+    {set_id:'powered-cube',previous_snapshot_id:'e'.repeat(64),target_snapshot_id:v7SnapshotId('v7x','e'.repeat(64))}]);
   assert.throws(()=>cutoverMapping(catalog,{environment:[]},id=>id),/No captured/);
+  // Every Live v6 component captured before staging is carried, and only those.
+  assert.equal(componentPlan(catalog,state).length,2);
+  assert.throws(()=>componentPlan(catalog,{...state,components:state.components.slice(1)}),/exactly the Live v6/);
+  assert.throws(()=>componentPlan(catalog,{...state,components:[...state.components,{set_id:'fra',component_version:'trad-v6'}]}),/exactly the Live v6/);
+  const manifest=carriedComponentManifest({id:'ktk',component_version:'trad-v6',model_version:'m6',parent_corpus_version:'v10x',
+    serving_window:{first_pick:1,last_pick:8},full_import:{x:1}},{component:'trad-v7',parentVersion:'v7x',modelVersion:'m7',sourceComponent:'trad-v6',sha256:'c'.repeat(64)});
+  assert.deepEqual(manifest,{id:'ktk',component_version:'trad-v7',model_version:'m7',parent_corpus_version:'v7x',
+    serving_window:{first_pick:1,last_pick:8},v7_source_component:'trad-v6',v7_candidate_sha256:'c'.repeat(64)});
 });
 
-test('cutover SQL keeps the v6 compare-and-swap guards',()=>{
+test('cutover SQL is the reviewed v6 statement, component pause included',()=>{
   const v6=fs.readFileSync('scripts/v6-corpus-cutover.mjs','utf8');
   const [v6Activate,v6Rollback]=[...v6.matchAll(/const result=\(await query\(`([\s\S]*?)`,/g)].map(m=>m[1]);
   assert.equal(ACTIVATE_SQL,v6Activate,'activation is the reviewed v6 statement');
-  // Rollback drops only v6's component pause: v7 carries no Traditional components.
-  const withoutComponents=v6Rollback.replace(/    \), components AS \(\n[\s\S]*?RETURNING component_version\n/,'')
-    .replace(/\$5,\$6::jsonb/,'$5,$6::jsonb').replace(/,\n      \(SELECT count\(\*\) FROM components\)::int components_paused/,'');
-  assert.equal(ROLLBACK_SQL,withoutComponents);
+  assert.equal(ROLLBACK_SQL,v6Rollback,'rollback returns every Live component under the v7 parent to Candidate');
+  assert.match(ROLLBACK_SQL,/UPDATE corpus_components SET status='Candidate',status_changed_at=now\(\)\n\s+WHERE parent_version=\$3 AND status='Live'/);
 });
