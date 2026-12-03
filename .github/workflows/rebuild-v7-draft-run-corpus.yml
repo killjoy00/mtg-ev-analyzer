@@ -11,9 +11,9 @@ name: rebuild-v7-draft-run-corpus
 # .github/v7-corpus-rebuild-request.json with the owner's approval for exactly
 # the dispatched shipped-refit run (scripts/v7-release-request.mjs), and the
 # joint config records the owner's shipped-refit approval. A format whose
-# main-run job could not finish comes from one supplement run of
-# pool-aware-v7-joint-shipped-refit-split.yml, named in the same request
-# (scripts/v7-refit-sources.mjs). Never triggered by
+# main-run job could not finish comes from a supplement run of
+# pool-aware-v7-joint-shipped-refit-split.yml; every supplement run is named in
+# the same request (scripts/v7-refit-sources.mjs). Never triggered by
 # a push.
 
 on:
@@ -23,8 +23,8 @@ on:
         description: 'Successful shipped-refit run whose sealed scores the owner approved'
         type: string
         required: true
-      supplement_run_id:
-        description: 'Optional shipped-refit split run for the formats whose main-run job failed'
+      supplement_run_ids:
+        description: 'Optional shipped-refit split runs (space-separated) for the formats whose main-run job failed'
         type: string
         required: false
         default: ''
@@ -49,7 +49,7 @@ jobs:
     timeout-minutes: 240
     env:
       INPUT_SHIPPED_REFIT_RUN_ID: ${{ inputs.shipped_refit_run_id }}
-      INPUT_SUPPLEMENT_RUN_ID: ${{ inputs.supplement_run_id }}
+      INPUT_SUPPLEMENT_RUN_IDS: ${{ inputs.supplement_run_ids }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -74,30 +74,28 @@ jobs:
           pattern: pool-aware-v7-joint-shipped-refit-*
           path: artifacts/shipped
           merge-multiple: true
-      - if: inputs.supplement_run_id != ''
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.supplement_run_id }}
-          pattern: pool-aware-v7-joint-shipped-refit-*
-          path: artifacts/supplement
-          merge-multiple: true
-      - name: Require the successful shipped-refit run (or exactly its failed formats from the supplement)
+      - name: Require the successful shipped-refit run (or exactly its failed formats from the supplements)
         run: |
           set -euo pipefail
           run() { gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1" --jq '{id: (.id|tostring), status, conclusion, workflowName: .name}'; }
           run "$INPUT_SHIPPED_REFIT_RUN_ID" > "$RUNNER_TEMP/main-run.json"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$INPUT_SHIPPED_REFIT_RUN_ID/jobs?per_page=100" --jq '[.jobs[] | {name, status, conclusion}]' > "$RUNNER_TEMP/main-jobs.json"
-          if [ -n "$INPUT_SUPPLEMENT_RUN_ID" ]; then
-            run "$INPUT_SUPPLEMENT_RUN_ID" > "$RUNNER_TEMP/supplement-run.json"
-            node scripts/v7-refit-sources.mjs "$RUNNER_TEMP/main-run.json" "$RUNNER_TEMP/main-jobs.json" "$RUNNER_TEMP/supplement-run.json" artifacts/supplement > "$RUNNER_TEMP/refit-sources.json"
-            # each supplemented format's summary replaces whatever its failed main-run job left
-            for set_id in $(jq -r 'keys[]' "$RUNNER_TEMP/refit-sources.json"); do
-              cp "artifacts/supplement/v7-corpus-scores-$set_id.json" "artifacts/shipped/v7-corpus-scores-$set_id.json"
-            done
-          else
-            node scripts/v7-refit-sources.mjs "$RUNNER_TEMP/main-run.json" "$RUNNER_TEMP/main-jobs.json" > "$RUNNER_TEMP/refit-sources.json"
-          fi
+          pairs=()
+          for id in $INPUT_SUPPLEMENT_RUN_IDS; do
+            [[ "$id" =~ ^[1-9][0-9]{4,20}$ ]]
+            run "$id" > "$RUNNER_TEMP/supplement-run-$id.json"
+            # the join jobs' aggregates only (fold-fit artifacts have another name)
+            gh run download "$id" --repo "$GITHUB_REPOSITORY" --pattern 'pool-aware-v7-joint-shipped-refit-*' --dir "$RUNNER_TEMP/supplement-download-$id"
+            mkdir -p "artifacts/supplement/$id"
+            find "$RUNNER_TEMP/supplement-download-$id" -type f -name 'v7-corpus-scores-*.json' -exec cp -n -t "artifacts/supplement/$id" {} +
+            pairs+=("$RUNNER_TEMP/supplement-run-$id.json" "artifacts/supplement/$id")
+          done
+          node scripts/v7-refit-sources.mjs "$RUNNER_TEMP/main-run.json" "$RUNNER_TEMP/main-jobs.json" "${pairs[@]}" > "$RUNNER_TEMP/refit-sources.json"
+          # each supplemented format's summary replaces whatever its failed main-run job left
+          for set_id in $(jq -r 'keys[]' "$RUNNER_TEMP/refit-sources.json"); do
+            source_run=$(jq -r --arg s "$set_id" '.[$s]' "$RUNNER_TEMP/refit-sources.json")
+            cp "artifacts/supplement/$source_run/v7-corpus-scores-$set_id.json" "artifacts/shipped/v7-corpus-scores-$set_id.json"
+          done
           cat "$RUNNER_TEMP/refit-sources.json"
       - run: |
           npm ci --ignore-scripts --no-audit --no-fund
