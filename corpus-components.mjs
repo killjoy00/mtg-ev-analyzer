@@ -31,6 +31,9 @@ export const TRADITIONAL_V7_P1P6_COMPONENT_VERSION='traditional-premier-v7-p1p6-
 export const CUBE_TRADITIONAL_V7_COMPONENT_VERSION='traditional-cube-p2p7-v7-v1';
 export const V7_CONTEXT_MODEL_VERSION=modelVersions.v7.model_version;
 export const V7_PARENT_CORPUS_VERSION=modelVersions.v7.corpus_version;
+// The v7 corpus is staged from the database alone, so the checked-in baseline
+// (corpus/draft-run/catalog.json) stays the v10 registry it was derived from.
+export const checkedInBaselineVersion=version=>version===V7_PARENT_CORPUS_VERSION?V6_PARENT_CORPUS_VERSION:version;
 export const V7_COMPONENT_CARRY=Object.freeze({
  [TRADITIONAL_V6_PHASE2_COMPONENT_VERSION]:TRADITIONAL_V7_PHASE2_COMPONENT_VERSION,
  [TRADITIONAL_V6_P1P6_COMPONENT_VERSION]:TRADITIONAL_V7_P1P6_COMPONENT_VERSION,

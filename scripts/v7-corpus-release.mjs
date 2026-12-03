@@ -248,6 +248,8 @@ async function main() {
     const {scoreImportedPuzzles}=await import('./score-puzzle-selection.mjs');
     const {refreshServingStatistics}=await import('../worker/serving-statistics.mjs');
     const {checkTrophyDecks,sourcePuzzleCounts}=await import('./trophy-deck-coverage.mjs');
+    const {registerHealthyCandidate}=await import('./corpus-candidate.mjs');
+    const {CORPUS_GATE_VERSION}=await import('../corpus-quality.mjs');
     // Every file is checked, decklists included, before any write.
     for(const part of catalog.parts) {
       const puzzles=[];
@@ -294,10 +296,31 @@ async function main() {
           SELECT set_id,$2,source_draft_hash,reason,evidence FROM corpus_source_exclusions WHERE set_id=$1 AND corpus_version=$3
           ON CONFLICT DO NOTHING`,[item.set_id,TARGET,PARENT]);
       }
-      const count=Number((await query('SELECT count(*)::int n FROM draft_run_verified_puzzles WHERE set_id=$1 AND corpus_version=$2 AND source_snapshot_id=$3',
-        [item.set_id,TARGET,item.target_snapshot_id])).rows[0].n);
-      if(count!==part.built)throw Error(item.set_id+': staged count does not match the candidate');
-      console.log(JSON.stringify({set:item.set_id,staged:count,lifecycle:snapshot.lifecycle_status}));
+      // Health: the v10 snapshot's latest ready corpus health, carried after
+      // exact checks of the staged rows (check-corpus-health.mjs scans direct
+      // imports and skips derived v7 snapshots). Promotion to Candidate uses
+      // the same rule as every health check (corpus-candidate.mjs).
+      const n=(await query(`SELECT count(*)::int n,count(*) FILTER(WHERE interesting)::int usable,
+          count(*) FILTER(WHERE r.puzzle_id IS NULL)::int unrated,count(*) FILTER(WHERE r.puzzle_id IS NOT NULL AND r.findability IS NULL)::int no_findability
+        FROM draft_run_verified_puzzles p LEFT JOIN draft_run_puzzle_ratings r ON r.puzzle_id=p.puzzle_id AND r.difficulty_version='support-ratio-v1'
+        WHERE p.set_id=$1 AND p.corpus_version=$2 AND p.source_snapshot_id=$3`,[item.set_id,TARGET,item.target_snapshot_id])).rows[0];
+      if(Number(n.n)!==part.built)throw Error(item.set_id+': staged count does not match the candidate');
+      const prior=(await query(`SELECT ready,gate_version,report FROM corpus_health_checks WHERE source_snapshot_id=$1
+        ORDER BY checked_at DESC,id DESC LIMIT 1`,[item.previous_snapshot_id])).rows[0];
+      if(!(prior?.ready===true||prior?.ready==='t')||prior.gate_version!==CORPUS_GATE_VERSION)throw Error(item.set_id+': the v10 snapshot has no ready corpus health check');
+      const ready=Number(n.unrated)===0&&Number(n.no_findability)===0;
+      await query(`INSERT INTO corpus_health_checks(set_id,corpus_version,source_snapshot_id,manifest_hash,gate_version,ready,report)
+        SELECT set_id,corpus_version,source_snapshot_id,md5(manifest::text),$2,$3::boolean,$4::jsonb FROM corpus_source_snapshots WHERE source_snapshot_id=$1`,
+        [item.target_snapshot_id,CORPUS_GATE_VERSION,ready,JSON.stringify({carried_from:item.previous_snapshot_id,source_report:parse(prior.report),
+          v7:{puzzles:Number(n.n),usable_puzzles:Number(n.usable),unrated:Number(n.unrated),missing_findability:Number(n.no_findability)}})]);
+      if(!ready)throw Error(item.set_id+': staged ratings or findability are incomplete');
+      if(snapshot.lifecycle_status==='Blocked') {
+        const hash=(await query('SELECT md5(manifest::text) h FROM corpus_source_snapshots WHERE source_snapshot_id=$1',[item.target_snapshot_id])).rows[0].h;
+        await registerHealthyCandidate(query,item.set_id,hash,item.target_snapshot_id);
+      }
+      const lifecycle=(await query('SELECT lifecycle_status FROM corpus_source_snapshots WHERE source_snapshot_id=$1',[item.target_snapshot_id])).rows[0]?.lifecycle_status;
+      if(!['Candidate','Approved'].includes(lifecycle))throw Error(`${item.set_id}: v7 snapshot is ${lifecycle} after its health check`);
+      console.log(JSON.stringify({set:item.set_id,staged:Number(n.n),lifecycle}));
     }
     // Traditional: each Live v6 component is carried as a Candidate v7
     // component under the v7 parent (load-traditional-components.mjs pattern).

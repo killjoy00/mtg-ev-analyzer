@@ -49,12 +49,15 @@ Names are in `model-versions.json` (v7): model `strong-player-colour-stage-v7`, 
    - It applies migration 0089, which is owner-gated and runs on no other release path. 0089 admits the v7 model and components (0069 pattern) and pins the v7 parent's model.
    - It records the v7 serving-policy row. It captures each set's active v10 snapshot and the Live v6 components (sealed; this is the rollback target).
    - It loads the Premier parts under derived Blocked snapshots, and each Traditional part as a Candidate v7 component. The component's health record carries the v6 component's latest ready Traditional health check.
-   - It runs corpus health, then verifies every staged byte and findability value. Serving does not change.
+   - Each v7 snapshot carries its v10 snapshot's latest ready corpus health, after exact count, rating and findability checks, and is then promoted to Candidate by the usual rule. `check-corpus-health.mjs` skips derived v7 snapshots, because its import accounting is for direct imports.
+   - It then verifies every staged byte and findability value. Serving does not change.
 3. **Activate.**
    - One compare-and-swap moves every set from its v10 snapshot to its v7 snapshot. It is the v6 statement, and the bridge revision must be deployed first.
    - After readiness, each v7 component under a Live environment is published through the reviewed admin transition. Components of Candidate environments stay Candidate, as in v6. Component health checks must be under seven days old.
    - Readiness and serving quality are then verified. A re-run after a committed swap publishes what is left without moving pointers.
 4. **Roll back.** Redeploy the v10 bridge first. Then the reverse compare-and-swap restores the captured v10 pointers and returns every v7 component to Candidate. The v6 components under v10 never leave Live.
 5. **Verify.** `verify-active` re-checks the staged bytes, component status, the pointers, readiness and serving quality without changing anything.
+
+For v7 corpora only, the stored "interesting" flag keeps just the four-card minimum. The leader cap and runner-up minimum were dropped by owner decision. Serving adds the findability floor. v6 corpora keep the v6 rule. During a v7 runtime, `/health` accepts the v10 checked-in catalog as its baseline.
 
 Thresholds are settings. Each serving-policy version is a frozen record in `serving-quality.mjs`, mirrored by an immutable row in `draft_run_serving_policies`. Sessions and Dailies keep the version they were created with. To change a threshold, record a new version.

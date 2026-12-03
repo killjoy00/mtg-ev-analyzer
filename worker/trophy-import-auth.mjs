@@ -63,8 +63,10 @@ export const CORPUS_PUBLICATION_AUDIENCE='pack-one-corpus-publication';
 export const CORPUS_PUBLICATION_WORKFLOW=`${REPO}/.github/workflows/publish-puzzle-components.yml@refs/heads/main`;
 export const V5_CORPUS_RELEASE_WORKFLOW=`${REPO}/.github/workflows/release-v5-corpus.yml@refs/heads/main`;
 export const V6_CORPUS_RELEASE_WORKFLOW=`${REPO}/.github/workflows/release-v6-corpus.yml@refs/heads/main`;
+// v7 activation, component publication and rollback (scripts/v7-corpus-release.mjs).
+export const V7_CORPUS_RELEASE_WORKFLOW=`${REPO}/.github/workflows/release-v7-corpus.yml@refs/heads/main`;
 export async function verifyCorpusPublicationToken(token,getKeys=keys,now=Math.floor(Date.now()/1000)) {
- const verified=await verifySignedWorkflow(token,getKeys,now,CORPUS_PUBLICATION_AUDIENCE,new Set([CORPUS_PUBLICATION_WORKFLOW,V5_CORPUS_RELEASE_WORKFLOW,V6_CORPUS_RELEASE_WORKFLOW]));
+ const verified=await verifySignedWorkflow(token,getKeys,now,CORPUS_PUBLICATION_AUDIENCE,new Set([CORPUS_PUBLICATION_WORKFLOW,V5_CORPUS_RELEASE_WORKFLOW,V6_CORPUS_RELEASE_WORKFLOW,V7_CORPUS_RELEASE_WORKFLOW]));
  const claims=JSON.parse(Buffer.from(token.split('.')[1],'base64url'));
  return {...verified,provider:'github_actions',subject:claims.sub,actor:claims.actor};
 }

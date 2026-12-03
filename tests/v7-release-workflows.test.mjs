@@ -123,3 +123,13 @@ test('cutover SQL is the reviewed v6 statement, component pause included',()=>{
   assert.equal(ROLLBACK_SQL,v6Rollback,'rollback returns every Live component under the v7 parent to Candidate');
   assert.match(ROLLBACK_SQL,/UPDATE corpus_components SET status='Candidate',status_changed_at=now\(\)\n\s+WHERE parent_version=\$3 AND status='Live'/);
 });
+
+test('the v7 release workflow is the one main workflow whose identity may activate, publish and roll back',async()=>{
+  const {V7_CORPUS_RELEASE_WORKFLOW}=await import('../worker/trophy-import-auth.mjs');
+  assert.ok(V7_CORPUS_RELEASE_WORKFLOW.endsWith('/.github/workflows/release-v7-corpus.yml@refs/heads/main'));
+  assert.ok(fs.existsSync('.github/workflows/release-v7-corpus.yml'));
+  assert.match(release,/\n  id-token: write\n/,'the release job can request its identity');
+  assert.doesNotMatch(rebuild,/id-token: write/,'the rebuild never asks for a publication identity');
+  const script=fs.readFileSync('scripts/v7-corpus-release.mjs','utf8');
+  assert.ok(script.indexOf('verifyCorpusPublicationToken')<script.indexOf('ACTIVATE_SQL,[mapJson'),'identity is verified before any pointer moves');
+});

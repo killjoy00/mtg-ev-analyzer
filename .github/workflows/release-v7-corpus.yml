@@ -174,7 +174,6 @@ jobs:
           state="$RUNNER_TEMP/v7-private/v7-release-state.json"
           node scripts/v7-corpus-release.mjs "$RUNNER_TEMP/target.connection" capture "$CANDIDATE_DIR" "$state"
           node scripts/v7-corpus-release.mjs "$RUNNER_TEMP/target.connection" stage "$CANDIDATE_DIR" "$state"
-          node scripts/check-corpus-health.mjs "$RUNNER_TEMP/target.connection"
           node scripts/v7-corpus-release.mjs "$RUNNER_TEMP/target.connection" verify-staged "$CANDIDATE_DIR" "$state"
           mkdir -p generated
           jq -n --arg target "$TARGET" --arg candidate "$CANDIDATE_RUN_ID" --arg commit "$RELEASE_COMMIT" --arg run "$GITHUB_RUN_ID" \
