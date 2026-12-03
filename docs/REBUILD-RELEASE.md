@@ -28,3 +28,17 @@ GitHub-hosted runners are ephemeral. If a job ends before both the R2 shard chec
 
 The rebuild workflow is intentionally covered by `tests/test_data_pipeline_workflows.py`. Changes that remove scoped R2 checkpointing, exact shard verification, or final hydration must fail CI rather than silently returning to runner-local shard storage.
 
+
+## v7 corpus release (issue #1863)
+
+The v7 release reuses the v6 shape: rebuild, then stage, activate, roll back and verify. The plan and its approvals are in `research/POOL-AWARE-V7-JOINT-PROTOCOL.md` ("plan from the verdict to live"). Nothing below runs on a push. Each workflow is dispatched by hand from `main` and refuses to read any data unless `main` holds the owner's request file for exactly the dispatched inputs. Agents never write those files.
+
+1. **Rebuild** (`rebuild-v7-draft-run-corpus.yml`, request `.github/v7-corpus-rebuild-request.json`). It also requires the owner's shipped-refit approval in the joint config. It opens the shipped refit's sealed scores and reads the stored v10 parents (read-only). `scripts/v7-corpus.mjs build` checks every grade against the server's v4 rule. The candidate is sealed to private storage, and only counts are uploaded. The generated draft rollout PR changes four lines: the v7 corpus, scoring v4, the Map B list (`DRAFT_RUN_MAP_B_CORPORA`) and the findability serving policy. About 25 fixture-bound tests need v7 fixtures in that PR.
+2. **Stage** (`release-v7-corpus.yml`, request `.github/v7-corpus-release-request.json`). It applies migration 0086, which is owner-gated and runs on no other release path. It records the v7 serving-policy row and captures each set's active v10 snapshot (sealed; this is the rollback target). Then it loads the candidate under derived Blocked snapshots, runs corpus health and verifies every staged byte and findability value. Serving does not change.
+3. **Activate.** One compare-and-swap moves every set from its v10 snapshot to its v7 snapshot. It is the v6 statement, and the bridge revision must be deployed first. Readiness and serving quality are then verified.
+4. **Roll back.** Redeploy the v10 bridge first. Then the reverse compare-and-swap restores the captured v10 pointers.
+5. **Verify.** `verify-active` re-checks the staged bytes, the pointers, readiness and serving quality without changing anything.
+
+Thresholds are settings. Each serving-policy version is a frozen record in `serving-quality.mjs`, mirrored by an immutable row in `draft_run_serving_policies`. Sessions and Dailies keep the version they were created with. To change a threshold, record a new version.
+
+Not covered yet: Traditional components under the v7 parent. The v7 rollback also does not pause components, because v7 carries none.
