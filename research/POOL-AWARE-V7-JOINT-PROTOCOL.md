@@ -711,3 +711,36 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
   - **Shipped refit (protocol "Shipped coefficients"):** `pool-aware-v7-joint-shipped-refit.yml` refits on baseline, residual and validation, runs the second shadow and reports score and coefficient movement (`scripts/pool_aware_v7_score_movement.py`). It refuses to run unless `shipped_refit.owner_approved` is recorded by the owner and a full-matrix isolated shadow run is pinned as `SHADOW_RUN_ID` (not yet run).
   - **Accidental launch:** a commit body quoted the shipped-refit tag, launching run 46964664541. Every job failed at its first guard, before checkout or any data access; it was cancelled with no artifacts. The read was unaffected.
   - **Remaining before staging:** full-matrix isolated shadow (28 formats), fill `DRAFT_RUN_MAP_B_CORPORA`, findability storage and serving policy (floor about 12%, provisional), v7 rebuild and release workflows modelled on v6. Staging to the development database and the production switch each need the owner's approval.
+- **2026-12-02, plan from the verdict to live (owner request: keep it in the repo).**
+  - **Owner decisions in force:**
+    - option A (stored values stay J's plain probabilities; scoring changes through `trophy-consensus-v4`);
+    - Map B with the frozen τ values;
+    - four-card minimum;
+    - findability floor about 12% (provisional);
+    - half-life at least 14 days;
+    - condition 3 report-only;
+    - condition 4 unchanged.
+  - **The release decision is the owner's alone,** made when the owner chooses, even if condition 4 fails. No agent records a decision or approval on the owner's behalf, including `shipped_refit.owner_approved`.
+  - **Sequence:**
+    1. Report the verdict in plain language; the owner decides.
+    2. Full 28-format isolated shadow (production read-only, per-puzzle scores sealed). Its run id becomes the shipped refit's `SHADOW_RUN_ID`.
+    3. After the owner records approval: shipped refit and second shadow, with the movement report given to the owner.
+    4. Build the v7 corpus from the shipped-refit scores and list its version in `DRAFT_RUN_MAP_B_CORPORA`.
+    5. Serving: store findability and add a serving-policy version (`serving-quality.mjs`, `target_support_ratio` and its SQL, worker selection and readiness). Thresholds stay settings until serving part 2.
+    6. v7 rebuild and release workflows modelled on v6: stage, activate, rollback, verify.
+    7. Staging into the development database: owner approval required.
+    8. Production switch: owner approval required.
+  - **May proceed without further approval:**
+    - code and tests for steps 4 to 6 (not their data steps);
+    - step 2 once the read's finish run is done;
+    - a draft PR for this branch once the verdict is in (none open yet, on purpose).
+
+    Before merging, check whether a merge to main deploys anything and tell the owner. The v4 rule changes nothing until the v7 corpus is listed.
+  - **Deferred with the owner (do not start):**
+    - thin-new-set calibration;
+    - stricter isolation;
+    - the colour-tie fix;
+    - serving part 2;
+    - the app and web scoring copy (the owner's draft exists; open points are the suggested line on rarely-expected cards and mixed curly and straight apostrophes).
+
+    Mobile releases go through the EZTrivia request files and the mobilereleases registry, with Android `release_status` kept at draft.
