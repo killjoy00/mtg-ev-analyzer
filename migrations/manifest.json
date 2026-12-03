@@ -89,7 +89,8 @@
     "0082_weekly_publisher_pairing.sql",
     "0083_private_patreon_season_receipts.sql",
     "0084_automatic_midseason_schedule.sql",
-    "0085_pack_one_lab.sql"
+    "0085_pack_one_lab.sql",
+    "0086_v7_findability_serving_policies.sql"
   ],
   "same_prefix_order": {
     "0037": [
@@ -439,6 +440,15 @@
         "0066_removal_aware_serving_carry.sql",
         "0067_restore_serving_invalidation.sql"
       ]
+    },
+    "release-v7-corpus": {
+      "workflow": ".github/workflows/release-v7-corpus.yml",
+      "migrations": [
+        "0086_v7_findability_serving_policies.sql"
+      ]
     }
+  },
+  "owner_gated": {
+    "0086_v7_findability_serving_policies.sql": "release-v7-corpus"
   }
 }
