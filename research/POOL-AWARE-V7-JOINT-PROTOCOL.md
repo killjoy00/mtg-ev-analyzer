@@ -791,3 +791,8 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
     - The 28-format isolated shadow: "Launch it now".
     - Whether "Deploy the new model" covers the separately gated staging and production switches: "Both approved". Both stay conditional on every earlier step and check passing; any failure stops the sequence for the owner.
   - **Still ahead before anything is live:** the 28-format isolated shadow (`SHADOW_RUN_ID`), the shipped refit, the v7 corpus build and `DRAFT_RUN_MAP_B_CORPORA`, serving, the rebuild and release workflows, then staging and production.
+- **2026-12-03, owner answers on the release path (in chat).**
+  - **Traditional carries over:** "We need to carry over traditional obviously". The v7 build must carry the Traditional component puzzles (their J scores already exist: the isolated shadow scores every stored puzzle, Traditional included) and stage, activate and roll them back with the rest.
+  - **Scoring copy:** the app and web scoring copy is already done and deployed (owner). It is no longer a deferred item.
+  - **Request files:** the v7 rebuild and release request files follow the repository's usual pattern; agents may write them. The earlier note in the pipeline PR saying otherwise was wrong and is being removed.
+  - **Parallel work:** the owner asked for everything that can run in parallel to run in parallel. The pipeline session is doing Traditional carry-over, version names and the request-file note on `claude/v7-release-pipeline-code`. A second session is doing rollout-state test fixtures, an end-to-end stage loader test and corpus health under v7 on `claude/v7-rollout-fixtures`. The 28-format isolated shadow (run 47039288854) continues.
