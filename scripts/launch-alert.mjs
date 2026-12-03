@@ -14,7 +14,7 @@ const CONTINUATION_WORKFLOW='launch-alert.yml';
 export const MAX_CONTINUATION_DEPTH=12;
 export const GATEWAY_PAGE_SIZE=2000,GATEWAY_MAX_PAGES=32;
 const RECOVERABLE_ALERTS=new Set(['coverage_pending','coverage_continuation_failed','telemetry_unavailable']);
-export const thresholds={window_minutes:15,minimum_errors:5,estimated_error_fraction:.01,minimum_429:10,minimum_slow_samples:3,slow_ms:SLOW_REQUEST_MS,quota_ms:SLOW_QUOTA_MS,quota_warning_ms:2000,requests_per_day:100000,free_requests_warning:80000,free_requests_alert:95000,compute_cu_hours_per_billing_period:450,egress_bytes_per_billing_period:200_000_000_000};
+export const thresholds={window_minutes:15,minimum_errors:5,estimated_error_fraction:.01,minimum_429:10,minimum_slow_samples:3,minimum_slow_request_warning_samples:5,minimum_slow_server_error_warning_samples:2,slow_ms:SLOW_REQUEST_MS,quota_ms:SLOW_QUOTA_MS,quota_warning_ms:2000,requests_per_day:100000,free_requests_warning:80000,free_requests_alert:95000,compute_cu_hours_per_billing_period:450,egress_bytes_per_billing_period:200_000_000_000};
 
 async function json(fetcher,url,token,body,method=body?'POST':'GET') {
   const r=await fetcher(url,{method,headers:{authorization:'Bearer '+token,'content-type':'application/json',accept:'application/json'},body:body?JSON.stringify(body):undefined,redirect:'error',signal:AbortSignal.timeout(20000)});
@@ -66,13 +66,15 @@ export function quotaStageSummary(events) {
 
 export function evaluate(events,usage) {
   const estimated=events.reduce((n,e)=>n+1/e.sample_rate,0),errors=events.filter(e=>e.status>=500).length,limited=events.filter(e=>e.status===429).length;
-  const slow=events.filter(e=>e.duration_ms>thresholds.slow_ms).length,quotaSlow=events.filter(e=>e.quota_ms>thresholds.quota_ms).length;
+  const slowRequests=events.filter(e=>e.duration_ms>thresholds.slow_ms),quotaSlow=events.filter(e=>e.quota_ms>thresholds.quota_ms).length;
+  const slowServerErrors=slowRequests.filter(e=>e.status>=500).length;
   const alerts=[];
   if(errors>=thresholds.minimum_errors&&errors/Math.max(1,estimated)>thresholds.estimated_error_fraction)alerts.push('gateway_5xx');
   const authLimited=events.filter(e=>e.status===429&&e.rate_limit_class==='player_auth').length;
   if(limited-authLimited>=thresholds.minimum_429)alerts.push('network_or_application_429');
   if(authLimited>=thresholds.minimum_429)alerts.push('authentication_429');
-  if(slow>=thresholds.minimum_slow_samples)alerts.push('slow_requests');
+  if(slowRequests.length>=thresholds.minimum_slow_request_warning_samples||
+    slowServerErrors>=thresholds.minimum_slow_server_error_warning_samples)alerts.push('slow_requests');
   // Keep the 1s tail for diagnostics and sustained core gameplay; only the
   // standalone warning requires the higher threshold.
   if(events.filter(e=>e.quota_ms>thresholds.quota_warning_ms).length>=thresholds.minimum_slow_samples)alerts.push('slow_quota');
@@ -95,15 +97,22 @@ export function evaluate(events,usage) {
   }
   const gameplay=e=>/^draft_(?:start|view|pick|reroll|read|daily_status|shared_read|creator_challenge_read)$/.test(e.route||'')||e.route==='player_session';
   const persistent_candidates=[];
-  if(events.filter(e=>gameplay(e)&&e.duration_ms>thresholds.slow_ms).length>=thresholds.minimum_slow_samples)persistent_candidates.push('slow_requests_gameplay');
+  if(slowRequests.filter(gameplay).length>=thresholds.minimum_slow_samples)persistent_candidates.push('slow_requests_gameplay');
   if(events.filter(e=>gameplay(e)&&e.quota_ms>thresholds.quota_ms).length>=thresholds.minimum_slow_samples)persistent_candidates.push('slow_quota_gameplay');
-  return {alerts,persistent_candidates,severities:Object.fromEntries(alerts.map(c=>[c,alertSeverity(c)])),diagnostic_categories:[...diagnostic_categories].sort(),latency_sampling:events.length&&events.every(e=>e.tail_sampling_version===1)?'complete_tail':'legacy_or_mixed',sampled_events:events.length,estimated_requests:estimated,errors,limited,slow_samples:slow,slow_quota_samples:quotaSlow,quota_stage_summary:quotaStageSummary(events),releases:[...new Set(events.map(e=>e.release))],usage};
+  return {alerts,persistent_candidates,severities:Object.fromEntries(alerts.map(c=>[c,alertSeverity(c)])),diagnostic_categories:[...diagnostic_categories].sort(),latency_sampling:events.length&&events.every(e=>e.tail_sampling_version===1)?'complete_tail':'legacy_or_mixed',sampled_events:events.length,estimated_requests:estimated,errors,limited,slow_samples:slowRequests.length,slow_quota_samples:quotaSlow,quota_stage_summary:quotaStageSummary(events),releases:[...new Set(events.map(e=>e.release))],usage};
 }
 
+// Neon rolls project counters to the new billing period some time after the
+// period ends (observed: a release at 00:09 UTC on the 1st still saw the
+// closed period). Accept the just-closed period's final counters for a bounded
+// window instead of failing every release and watch shortly after midnight on
+// the 1st; anything older is still stale.
+export const BILLING_PERIOD_ROLLOVER_GRACE_MS=12*3600*1000;
 export function parseBillingPeriodUsage(project,now=Date.now()) {
   const p=project,from=Date.parse(p?.consumption_period_start),to=Date.parse(p?.consumption_period_end);
-  if(p?.id!==PROJECT||!Number.isFinite(p.compute_time_seconds)||p.compute_time_seconds<0||!Number.isSafeInteger(p.data_transfer_bytes)||p.data_transfer_bytes<0||!Number.isFinite(from)||!Number.isFinite(to)||from>=to||now<from||now>=to)throw Error('Neon billing-period counters unavailable or stale');
-  return {billing_period_compute_cu_hours:p.compute_time_seconds/3600,billing_period_egress_bytes:p.data_transfer_bytes,billing_period_start:new Date(from).toISOString(),billing_period_end:new Date(to).toISOString(),billing_period_scope:'entire-project/all-branches/public-and-private-network-transfer',billing_period_source:'project counters; observation time is not a consumption watermark'};
+  if(p?.id!==PROJECT||!Number.isFinite(p.compute_time_seconds)||p.compute_time_seconds<0||!Number.isSafeInteger(p.data_transfer_bytes)||p.data_transfer_bytes<0||!Number.isFinite(from)||!Number.isFinite(to)||from>=to||now<from||now>=to+BILLING_PERIOD_ROLLOVER_GRACE_MS)throw Error('Neon billing-period counters unavailable or stale');
+  const rollover=now>=to;
+  return {billing_period_compute_cu_hours:p.compute_time_seconds/3600,billing_period_egress_bytes:p.data_transfer_bytes,billing_period_start:new Date(from).toISOString(),billing_period_end:new Date(to).toISOString(),billing_period_scope:'entire-project/all-branches/public-and-private-network-transfer',billing_period_source:rollover?'closed-period project counters; Neon has not yet rolled to the new period':'project counters; observation time is not a consumption watermark',...(rollover?{billing_period_rollover_pending:true}:{})};
 }
 
 export function parseNeonUsage(data) {
@@ -177,11 +186,10 @@ export async function inspectGatewayCoverage({state,now=Date.now(),loadWindow}) 
       // Durable window evidence must never suppress a retry if GitHub issue routing failed.
       // Open category issues remain the authoritative cross-run alert dedupe layer.
       next=withWindowAlerts(next,end,[...summary.alerts,...summary.persistent_candidates]);
-      // Sustained core gameplay delays retain the original 1s sensitivity.
-      // Route the condition even when every check was below the new 2s warning.
-      if(persistentLatencyConditions(next.alerted_windows,end).includes('slow_quota')) {
-        if(!summary.alerts.includes('slow_quota'))summary.alerts.push('slow_quota');
-        summary.severities.slow_quota=alertSeverity('slow_quota',{persistent:true});
+      // The sustained gameplay gates can alert below the standalone warning thresholds.
+      for(const condition of persistentLatencyConditions(next.alerted_windows,end)) {
+        if(!summary.alerts.includes(condition))summary.alerts.push(condition);
+        summary.severities[condition]=alertSeverity(condition,{persistent:true});
       }
       for(const alert of summary.alerts)routed.add(alert);
       if(newEnds.has(end))next.covered_through=endIso;

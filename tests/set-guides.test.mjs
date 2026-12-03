@@ -54,9 +54,9 @@ test('set-guide headings read like draft advice without losing the evidence',asy
  assert.match(html,/results by deck color, not by archetype/);
  assert.doesNotMatch(html,/Format reminders|Observed color results/);
  for(const [path,oldText,newText] of [
-  ['learn/first-pick-discipline/index.html','A routine that helps:','Try this on your next pick:'],
-  ['learn/staying-open/index.html','A practical test:','What are you keeping open?'],
-  ['learn/card-strength-vs-fit/index.html','A useful routine:','Before the reveal, ask yourself'],
+  ['learn/first-pick-discipline/index.html','A routine that helps:','Which of the remaining cards would you take?'],
+  ['learn/staying-open/index.html','A practical test:','Would you try green for Mirkwood Pathmaker or take Plunder the Trollshaws to go with Bard?'],
+  ['learn/card-strength-vs-fit/index.html','A useful routine:','What would Plan for All Outcomes add?'],
  ]){
   const body=await readFile(path,'utf8');
   assert.ok(body.includes(newText),path+' has the specific prompt');

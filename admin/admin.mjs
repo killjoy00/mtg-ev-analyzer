@@ -1,11 +1,12 @@
 import {renderPatreonPublishing} from './patreon-publishing.mjs?v=20261124-unified';
-import {renderPlayers} from './players.mjs?v=20261122-copy';
-import {renderGrowth} from './growth.mjs?v=20261122-copy';
+import {renderPlayers} from './players.mjs?v=20261129-long-retention';
+import {renderGrowth} from './growth.mjs?v=20261129-membership-platforms';
 import {renderPublishing} from './publishing.mjs?v=20261125-lab-outcome';
-import {renderOverview,adminArea,ADMIN_AREAS} from './overview.mjs?v=20261122-copy';
+import {renderOverview,adminArea,ADMIN_AREAS} from './overview.mjs?v=20261130-placement-checks';
 import {renderCorpus} from './corpus.mjs?v=20261122-copy';
 import {renderUsers} from './users.mjs?v=20261122-copy';
 import {renderAdminTeam} from './team.mjs?v=20261122-copy';
+import {renderSponsorships} from './sponsorships.mjs?v=4';
 import {renderCampaignLinks} from './campaign-links.mjs?v=20261122-copy';
 import {renderPlayerReports} from './player-reports.mjs?v=20261122-copy';
 import {renderPuzzleReview} from './puzzle-review.mjs?v=20261026-puzzle-review-v3';
@@ -51,7 +52,7 @@ if(invitationHash.has('invite')){
 }
 const areaNavigation=document.querySelector('#admin-area-nav');
 const primaryNavigation=document.querySelector('#admin-primary-nav');
-function setAuthorized(authorized,role='admin'){
+function setAuthorized(authorized,role='admin',sponsorships=false){
   areaNavigation.hidden=!authorized;
   primaryNavigation.hidden=!authorized;
   const area=adminArea(location.search);
@@ -60,7 +61,7 @@ function setAuthorized(authorized,role='admin'){
   if(authorized) {
     const items=[['overview','Overview'],['players','Players & Retention'],['growth','Marketing & Growth'],
       ['insights','Puzzle Performance'],['publishing','Publishing'],['reports','Player Feedback'],
-      ['corpus','Sets & Data'],...(role==='owner'?[['team','Settings']]:[])];
+      ['corpus','Sets & Data'],...(role==='owner'&&sponsorships?[['sponsorships','Sponsorships']]:[]),...(role==='owner'?[['team','Settings']]:[])];
     primaryNavigation.innerHTML=items.map(([key,name])=>
       '<a href="'+(key==='overview'?'./':'?area='+key)+'"'+(area===key?' aria-current="page"':'')+'>'+esc(name)+'</a>'
     ).join('');
@@ -309,13 +310,13 @@ async function load() {
     const access=await request('/v1/admin/access');
     if(loadId!==deferredLoad)return;
     authorized=true;
-    setAuthorized(true,access.role);
+    setAuthorized(true,access.role,access.sponsorships===true);
     const authorizedRequest=async (...args)=>{const data=await request(...args);if(loadId!==deferredLoad)throw Error('Administrator account changed.');return data;};
     const authorizedGrowthRequest=async (...args)=>{const data=await growthRequest(...args);if(loadId!==deferredLoad)throw Error('Administrator account changed.');return data;};
     const area=adminArea(location.search);
     showLoading(area==='insights'?'Loading Insights…':`Loading ${ADMIN_AREAS[area]||'administration'}…`,
       area==='insights'?'Administrator access confirmed. Loading decision metrics; additional breakdowns load after the summary.':'Administrator access confirmed. Fetching section data.');
-    if(area==='overview'){await renderOverview(root,authorizedRequest,{role:access.role,isCurrent:()=>loadId===deferredLoad,onRefresh:()=>void load(),serviceRelease:adminRelease});return;}
+    if(area==='overview'){await renderOverview(root,authorizedRequest,{role:access.role,isCurrent:()=>loadId===deferredLoad,onRefresh:()=>void load(),serviceRelease:adminRelease,sponsorships:access.sponsorships===true});return;}
     if(area==='patreon'){if(access.role!=='owner'){denied(session?.user);return;}await renderPatreonPublishing(root,{ownerRequest:authorizedGrowthRequest});return;}
     if(area==='players'){await renderPlayers(root,authorizedRequest);return;}
     if(area==='growth'){await renderGrowth(root,authorizedRequest);return;}
@@ -324,6 +325,7 @@ async function load() {
     if(area==='corpus'){await renderCorpus(root,authorizedRequest);return;}
     if(area==='puzzle-review'){await renderPuzzleReview(root,{accountId:session?.user?.id});return;}
     if(area==='users'){await renderUsers(root,authorizedRequest,authorizedGrowthRequest,access.role);return;}
+    if(area==='sponsorships'){if(access.role!=='owner'){denied(session?.user);return;}if(access.sponsorships!==true){root.textContent='Sponsorship management is not enabled.';return;}await renderSponsorships(root,authorizedRequest,{isCurrent:()=>loadId===deferredLoad});return;}
     if(area==='team'){if(access.role!=='owner'){denied(session?.user);return;}await renderAdminTeam(root,authorizedRequest);return;}
     if(area==='campaign-links'||area==='creator-challenges'){await renderCampaignLinks(root,authorizedGrowthRequest,authorizedRequest,{mode:area==='creator-challenges'?'creator':'campaign'});return;}
     const queryString=params.toString();

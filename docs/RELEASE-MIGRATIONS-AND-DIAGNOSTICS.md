@@ -42,6 +42,117 @@ The PostgreSQL gate runs the actual release plan twice, tests simultaneous
 runners and failures, checks serving invalidation and preserves saved-history
 digests. Production warmup, schema validation and readiness gates remain enabled.
 
+## Reviewed backend promotion
+
+A successful merge and GitHub Pages deployment do not deploy Neon Functions.
+For ordinary current secure-runtime changes (including read-only API additions),
+use the existing reviewed `.github/secure-auth-release-request.json` request,
+not a new dispatcher or an unguarded Functions upload. Inspect the current
+request and actual deployed controls before editing; preserve the approved
+`google_play` mode, dormant sponsorship controls, provider configuration,
+reminder/results approvals and release boundary. The request reason describes
+the authorized change; do not use it to authorize an unrelated feature.
+
+Submit the minimal request as a reviewed PR, pass all required and applicable
+checks, and squash-merge the verified head. The main-only
+`release secure account auth` workflow (`.github/workflows/secure-auth-release.yml`)
+runs in its existing protected environment. It verifies and applies the
+reviewed schema, deploys and tests development first, then promotes that tested
+revision to production, updates the fixed gateway and runs live smoke,
+retained timing and results/scheduler checks. Preserve all gates and inspect
+the exact release run through its final step. A deployment step passing before
+a later gate fails is not complete production acceptance. Diagnose the actual
+failure without bypassing gates or replaying unrelated rollout requests.
+Use other specialized release workflows only for their documented scope;
+the historical generic model-rollout deploy operation is not a substitute for
+the current secure runtime's provider and gateway controls.
+
+For the December 1 Daily homepage change, [#1922](https://github.com/killjoy00/mtg-ev-analyzer/pull/1922)
+merged as `b5b5b98`; the separate [#1928](https://github.com/killjoy00/mtg-ev-analyzer/pull/1928)
+request merged as `cac3758`, retained Google Play checkout mode, and
+[release 46678429811](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46678429811)
+passed every release stage including the production timing check. Website
+[Pages deployment](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46670590286)
+and [public verification](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46671829578)
+are separate evidence. No new migration, set activation, store distribution or
+sponsorship activation was requested by the homepage change.
+
+## Sponsorship release and emergency stop
+
+The initial management-only installation was authorized separately from public
+activation. See the [acceptance record](SPONSORSHIP-DEVELOPMENT-ACCEPTANCE.md#verified-deployment-record).
+Migration `0088_sponsorship_campaigns.sql` is additive and immutable. Do not
+reapply or renumber it or remove its ledger entry, tables, reservation constraints,
+serialization trigger or reporting indexes during a delivery rollback.
+
+| Control | Dormant release configuration |
+| --- | --- |
+| Draft API `PACK1_SPONSORSHIP_ADMIN_ENABLED` | `1`: management available, still requires Owner authorization |
+| Draft API `PACK1_SPONSORSHIP_DELIVERY_ENABLED` | `0`: public issuance and event recording off |
+| Web `sponsorship-config.js` | `enabled: false` |
+| Native `EXPO_PUBLIC_PACKONE_SPONSORSHIPS_ENABLED` | Off unless explicitly set to `1` in a reviewed build; screenshot fixtures remain off |
+
+The guarded secure-auth workflow reads the persistent reviewed mode in
+`.github/sponsorship-delivery.json`. The default is `{"mode":"off"}`.
+The mode is independent of unrelated release requests, and a mode change
+triggers the existing protected release. The ordinary mode is **off**;
+management is still available and every server issuance/event write is blocked.
+Only a separately approved PR may switch public delivery to `all-platforms`.
+The live record must contain nonempty `owner_approval`, `web_release`,
+`ios_release` and `android_release` evidence, and both reviewed client switches
+must be true. These are recorded operator attestations, not automated proof
+of store availability. The release validates them before deployment and checks
+the exact requested server mode in development and production.
+
+**Simultaneous web/iOS/Android launch:** after the applicable privacy, store
+and device checks, prepare and publish the reviewed web client
+(`sponsorship-config.js`, `enabled:true`) and approved native builds
+(`productionSponsorshipsReviewed = true` in `mobile/src/config.ts`) while
+the server mode remains off. Preview/development builds may explicitly opt in
+against isolated fixtures with the existing Expo flag; screenshot fixtures
+stay disabled. Verify the actual public versions and record their identifiers.
+Then, only with explicit owner authorization, merge the mode-change PR with
+the all-platforms activation evidence and execute the protected release.
+Do not assume that a source switch or successful build means a public store
+version is available. The server switch is common across all three platforms;
+older native installations without the reviewed capability cannot show sponsors.
+Do not manually override flags, bypass environment approval or treat another
+billing or gateway release as sponsorship authorization.
+
+Verify the reviewed revision, ledger/schema, Owner authorization and flags
+through protected release tests. The empty-inventory check is specific to
+initial installation; never delete legitimate records to satisfy it.
+The quick health route `https://api.packone.pro/draft/health?quick=1`
+reports `sponsorship_admin_enabled` and `sponsorship_delivery_enabled`.
+With delivery off (including staged client-ready builds), `GET /draft/v1/sponsorships?surface=home` must return
+`{"enabled":false,"creatives":{}}` without a player lookup or event write.
+The management route must require authentication and Owner authorization.
+Verify published assets and use isolated fixtures for signed-in mutations;
+do not create production test bookings.
+
+**Before public activation:** confirm separate commercial authorization,
+rights/creative, privacy/consent, store disclosures and physical-device/
+accessibility acceptance. Prepare and authorize an emergency-off path
+consistent with the protected release mechanism; test it in isolation.
+The browser fixture exercises client expiry and fresh navigation after a
+simulated stop. The real PostgreSQL fixture verifies that disabling the
+server gate blocks new issuance and event writes against a scheduled
+campaign, and separately verifies a campaign pause. These checks require no
+shared staging site or production campaign. The mode parser and smoke expectations are exercised in isolated unit tests;
+verify the protected off-mode deployment and the rehearsed control before public delivery.
+
+**Emergency stop after a future activation:** immediately pause all affected
+campaigns in Owner Admin to stop new issuance and writes without waiting for a
+release. Then merge the reviewed mode change back to `{"mode":"off"}` and
+run the protected release to disable the global server gate across all platforms. Verify disabled issuance/event responses and no new sponsorship
+event recording. Already issued creative expires within five minutes or at
+campaign end, whichever is sooner. Restore client flags to off through
+supported release paths. Keep campaign history, migration ledger, and
+existing affiliate/AdMob consent, ad-free membership, auth, deletion and
+reporting safeguards. Record only sanitized evidence in public records;
+escalate to the Owner if the approved control is unavailable instead of
+bypassing safeguards.
+
 ## Private request diagnostics
 
 The gateway generates a random trace, overwrites caller-supplied traces and sends

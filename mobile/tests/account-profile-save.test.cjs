@@ -90,6 +90,7 @@ async function fixture(t, options = {}) {
     },
     'react-native-safe-area-context': { SafeAreaView: host('SafeAreaView') },
     '@/src/api/client': { ApiError },
+    '@/src/components/CardDisplaySettings': { CardDisplaySettings: () => React.createElement('Text', null, 'Card size') },
     '@/src/api/career': {
       async updateMobileProfile(_session, payload) {
         calls.push(payload);
@@ -277,10 +278,14 @@ test('a successful correction adopts the returned profile without overwriting a 
 });
 
 
-test('Open My Pack One returns to the existing member tabs after profile editing', async (t) => {
+test('Profile has one save, no visibility mutation, and Appearance follows the form', async (t) => {
   const f = await fixture(t);
-  const button = f.root.root.findAll(node => node.type === 'Pressable' && text(node).includes('Open My Pack One'))[0];
-  assert.ok(button);
-  await act(async () => { button.props.onPress(); await drain(); });
-  assert.deepEqual(f.dismissed, ['/career']);
+  const copy = f.text();
+  assert.doesNotMatch(copy, /Open My Pack One|Change name|Public profile\b.*Let players/);
+  assert.match(copy, /Customize your profile/);
+  assert.ok(copy.indexOf('Save profile') < copy.indexOf('Appearance'));
+  assert.match(copy, /Card size/);
+  await f.save();
+  assert.equal(f.calls.length, 1);
+  assert.equal(Object.hasOwn(f.calls[0], 'profilePublic'), false);
 });

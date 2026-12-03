@@ -1,0 +1,88 @@
+name: Google Play scheduler release
+
+on:
+  # A reviewed request file on main is the authenticated trigger path; the
+  # manual dispatch remains for operators.
+  push:
+    branches: [main]
+    paths:
+      - '.github/google-play-scheduler-request.json'
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'Enable or disable only the Google Play maintenance triggers'
+        type: choice
+        options: [disable, enable]
+        default: disable
+        required: true
+      commit:
+        description: 'Exact reviewed deployed main SHA (required for enable)'
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pack1-neon-scheduler-release
+  cancel-in-progress: false
+
+jobs:
+  billing-schedulers:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Resolve manual scheduler inputs
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          INPUT_ACTION: ${{ inputs.action }}
+          INPUT_COMMIT: ${{ inputs.commit }}
+        shell: bash
+        run: printf 'ACTION=%s\nRELEASE_COMMIT=%s\n' "$INPUT_ACTION" "$INPUT_COMMIT" >> "$GITHUB_ENV"
+      - name: Resolve reviewed scheduler request
+        if: github.event_name == 'push'
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const r=JSON.parse(fs.readFileSync('.github/google-play-scheduler-request.json','utf8'));
+          if(Object.keys(r).some(k=>!['action','commit','reason'].includes(k))||!['enable','disable'].includes(r.action)
+            ||typeof r.reason!=='string'||!r.reason.trim()||(r.action==='enable'&&!/^[a-f0-9]{40}$/.test(r.commit||'')))
+            throw Error('Invalid Google Play scheduler request.');
+          fs.appendFileSync(process.env.GITHUB_ENV,`ACTION=${r.action}\nRELEASE_COMMIT=${r.commit||''}\n`);
+          console.log('Reviewed billing scheduler request:',r.action);
+          NODE
+      - name: Require reviewed deployed main ancestor when enabling
+        if: env.ACTION == 'enable'
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_COMMIT" =~ ^[a-f0-9]{40}$ ]]
+          git fetch --no-tags origin main
+          git cat-file -e "$RELEASE_COMMIT^{commit}"
+          git merge-base --is-ancestor "$RELEASE_COMMIT" origin/main
+          git checkout --detach "$RELEASE_COMMIT"
+          grep -F "pack1-google-play-fast" worker/growth-function.js >/dev/null
+          grep -F "GOOGLE_PLAY_SCHEDULERS" scripts/reconcile-neon-schedulers.mjs >/dev/null
+          node --input-type=module <<'NODE'
+          const root='https://br-orange-feather-ayps8kep-pack1growth.compute.c-5.us-east-2.aws.neon.tech';
+          const r=await fetch(root+'/health?quick=1',{redirect:'error',signal:AbortSignal.timeout(30000)});
+          if(!r.ok)throw Error('Billing scheduler health check failed.');
+          const data=await r.json();
+          if(data.release_commit!==process.env.RELEASE_COMMIT||data.google_play_maintenance_configured!==true)
+            throw Error('Reviewed billing maintenance is not configured at the exact deployed revision.');
+          NODE
+      - name: Reconcile only billing triggers
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$NEON_API_KEY"
+          node scripts/reconcile-neon-schedulers.mjs "$ACTION" google-play | tee "$RUNNER_TEMP/google-play-schedulers.json"

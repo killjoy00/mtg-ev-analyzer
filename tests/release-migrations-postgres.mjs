@@ -53,18 +53,71 @@ try {
  await q('DROP TRIGGER pack1_patreon_season_on_deletion ON account_deletion_operations');
  // Recreate the original baseline, then prove 0085 restores this new trigger.
  await q('DROP TRIGGER pack1_lab_task_immutable ON pack1_lab_task_jobs');
+ // 0088 is also newer than the immutable 0066 baseline. Prove the guard
+ // rejects this extra trigger, then remove only this post-baseline fixture
+ // object. The real reviewed release must recreate it and record 0088.
+ await assert.rejects(verifyBaselineSchema(q,baseline.schema),/Unreviewed baseline triggers:.*pack1_sponsorship_campaign_write_lock/);
+ await q('DROP TRIGGER pack1_sponsorship_campaign_write_lock ON public.pack1_sponsorship_campaigns');
+ // 0087 is a post-baseline migration, not part of the frozen production
+ // baseline. The all-migrations fixture already installed its trigger.
+ // Prove the verifier rejects that exact extra trigger, then recreate the
+ // baseline state for the reviewed executor. Do not loosen baseline checks.
+ const mergeTriggerEvidence=async()=>(await q(`SELECT pg_get_triggerdef(t.oid) definition,t.tgenabled,
+   pg_get_functiondef(t.tgfoid) function_definition FROM pg_trigger t
+   WHERE t.tgrelid='public.draft_run_sessions'::regclass AND t.tgname='draft_run_merged_result_attribution' AND NOT t.tgisinternal`)).rows;
+ const installedMergeGuard=await mergeTriggerEvidence();
+ assert.equal(installedMergeGuard.length,1);
+ assert.equal(installedMergeGuard[0].tgenabled,'O');
+ await assert.rejects(verifyBaselineSchema(q,baseline.schema),/Unreviewed baseline triggers:.*draft_run_merged_result_attribution/);
+ await q('DROP TRIGGER draft_run_merged_result_attribution ON draft_run_sessions');
+ assert.deepEqual(await mergeTriggerEvidence(),[]);
+ assert.equal(await verifyBaselineSchema(q,baseline.schema),true,'Frozen baseline passes only after removing reviewed post-baseline fixture triggers');
  const before=await state();
  const first=await applyReleaseMigrations(client,{baseline});
  // Every release migration after the frozen baseline executes once.
  const afterBaseline=manifest.release_paths['secure-auth-release'].migrations.filter(m=>!Object.hasOwn(baseline.migrations,m));
- assert.deepEqual(afterBaseline,['0067_restore_serving_invalidation.sql','0068_puzzle_selection_features.sql','0069_v6_colour_components.sql','0070_v6_bridge_baseline_membership.sql','0071_habits_completed_covering_index.sql','0072_admin_trends_completed_covering_index.sql','0073_habits_acquisition_first_touch_idx.sql','0074_results_privacy_controls.sql','0075_results_privacy_launch.sql','0076_results_email_delivery.sql','0077_clear_easy_features.sql','0078_separate_news_email_consent.sql','0079_results_news_audience_guard.sql','0080_public_standings_eligibility.sql','0081_private_patreon_weekly_receipts.sql','0082_weekly_publisher_pairing.sql','0083_private_patreon_season_receipts.sql','0084_automatic_midseason_schedule.sql','0085_pack_one_lab.sql']);
+ assert.deepEqual(afterBaseline,['0067_restore_serving_invalidation.sql','0068_puzzle_selection_features.sql','0069_v6_colour_components.sql','0070_v6_bridge_baseline_membership.sql','0071_habits_completed_covering_index.sql','0072_admin_trends_completed_covering_index.sql','0073_habits_acquisition_first_touch_idx.sql','0074_results_privacy_controls.sql','0075_results_privacy_launch.sql','0076_results_email_delivery.sql','0077_clear_easy_features.sql','0078_separate_news_email_consent.sql','0079_results_news_audience_guard.sql','0080_public_standings_eligibility.sql','0081_private_patreon_weekly_receipts.sql','0082_weekly_publisher_pairing.sql','0083_private_patreon_season_receipts.sql','0084_automatic_midseason_schedule.sql','0085_pack_one_lab.sql','0086_google_play_subscriptions.sql','0087_platform_attribution.sql','0088_sponsorship_campaigns.sql']);
  assert.equal(first.applied,afterBaseline.length);
+ assert.deepEqual(await mergeTriggerEvidence(),installedMergeGuard,'Reviewed 0087 restores the exact enabled merge trigger and function');
+ // This is the reviewed release path, not just the dev schema replay. Verify
+ // every Play persistence boundary is present after the real release runner.
+ const playSchema=(await q(`SELECT
+   to_regclass('google_play_account_refs') IS NOT NULL refs,
+   to_regclass('google_play_subscription_entitlements') IS NOT NULL subscriptions,
+   to_regclass('google_play_reconcile_queue') IS NOT NULL queue,
+   to_regclass('google_play_retired_refs') IS NOT NULL retired_refs,
+   to_regclass('google_play_retired_tokens') IS NOT NULL retired_tokens,
+   to_regclass('google_play_voided_orders') IS NOT NULL voided_orders,
+   to_regclass('google_play_voided_cursor') IS NOT NULL voided_cursor,
+   to_regprocedure('pack1_apply_google_play_subscription_state(uuid,text,text,text,text,text,text,timestamp with time zone,timestamp with time zone,boolean,boolean,bigint,timestamp with time zone,boolean)') IS NOT NULL apply_state,
+   to_regprocedure('pack1_deny_google_play_subscription_state(uuid,text,text,text,text,bigint,timestamp with time zone,boolean)') IS NOT NULL deny_state,
+   to_regprocedure('pack1_apply_google_play_resubscription(uuid,text,text,text,text,text,timestamp with time zone,timestamp with time zone,boolean,bigint,timestamp with time zone,text,text)') IS NOT NULL recover,
+   to_regprocedure('pack1_retire_google_play_account(uuid)') IS NOT NULL retire,
+   to_regprocedure('pack1_claim_google_play_ack(uuid,text)') IS NOT NULL claim_ack,
+   to_regprocedure('pack1_claim_google_play_reconciliation(uuid)') IS NOT NULL claim_reconcile,
+   to_regprocedure('pack1_record_google_play_voided_order(text,text)') IS NOT NULL voided_record`)).rows[0];
+ assert.ok(Object.values(playSchema).every(Boolean),'Reviewed release installs the Play billing schema');
+ assert.equal((await q("SELECT count(*)::int n FROM google_play_voided_cursor WHERE singleton AND last_complete_ms IS NULL")).rows[0].n,1);
+
  assert.equal((await q("SELECT count(*)::int n FROM pg_trigger WHERE tgname='pack1_lab_task_immutable' AND tgrelid='public.pack1_lab_task_jobs'::regclass AND tgenabled='O'")).rows[0].n,1,'Reviewed release restores the Lab task immutability guard');
+ assert.equal((await q("SELECT count(*)::int n FROM pg_trigger WHERE tgname='pack1_sponsorship_campaign_write_lock' AND tgrelid='public.pack1_sponsorship_campaigns'::regclass AND tgenabled='O' AND NOT tgisinternal AND tgtype=30 AND tgfoid=to_regprocedure('public.pack1_lock_sponsorship_campaign_write()')")).rows[0].n,1,'Reviewed release restores the campaign serialization guard');
+ assert.deepEqual((await q("SELECT state,method FROM public.pack1_applied_migrations WHERE name='0088_sponsorship_campaigns.sql'")).rows,[{state:'applied',method:'executed'}],'0088 is executed, not grandfathered into the baseline');
  assert.equal((await q("SELECT count(*)::int n FROM pg_trigger WHERE tgname='pack1_results_on_deletion' AND tgenabled='O'")).rows[0].n,1,'Reviewed release restores the deletion publication-removal guard');
  assert.equal((await q("SELECT count(*)::int n FROM pg_trigger WHERE tgname='pack1_patreon_weekly_on_deletion' AND tgenabled='O'")).rows[0].n,1,'Reviewed release restores pending Patreon deletion capture');
  assert.equal((await q("SELECT count(*)::int n FROM pg_trigger WHERE tgname='pack1_patreon_season_on_deletion' AND tgenabled='O'")).rows[0].n,1,'Reviewed release restores season pending deletion capture');
  assert.deepEqual(await applyReleaseMigrations(client,{baseline}),{applied:0,skipped:manifest.release_paths['secure-auth-release'].migrations.length});
  assert.equal(await state(),before,'Actual release plan must preserve serving/readiness and historical results');
+ // Reproduce the isolated backend gate's replay on an already migrated DB.
+ // Run the same prelude and immutable migration atomically; the original
+ // guard must still be present and the full queue contract below must pass.
+ await q('BEGIN');
+ try {
+   await q(fs.readFileSync('scripts/ci-lab-replay-prelude.sql','utf8'));
+   await q(fs.readFileSync('migrations/0085_pack_one_lab.sql','utf8'));
+   assert.equal((await q("SELECT count(*)::int n FROM pg_trigger WHERE tgname='pack1_lab_task_immutable' AND tgrelid='public.pack1_lab_task_jobs'::regclass AND tgenabled='O'")).rows[0].n,1);
+   await q('COMMIT');
+ } catch(error) {await q('ROLLBACK');throw error;}
+ assert.equal(await state(),before,'CI replay preserves history and readiness');
  await verifyLabQueue(client);
  assert.equal(await state(),before,'Lab contract rolls back all fixture changes');
  // Two independent sessions are serialized by the ledger advisory lock.

@@ -1,5 +1,30 @@
 # Pack One monetization
 
+## December 1, 2026: giveaway sponsorship discounts
+
+Giveaways are an in-kind contribution to an existing paid sponsorship, not a separate package, additional fee, or source of advertising inventory. This owner decision supersedes the November 29 standalone "$50 + prizes" offer in [#1896](https://github.com/killjoy00/mtg-ev-analyzer/issues/1896).
+
+| Existing sponsorship | Standard cash rate (USD) | Cash rate with qualifying giveaway | Minimum sponsor-provided prize retail value |
+| --- | ---: | ---: | ---: |
+| Single Daily format, 30 days | $49 | $29 | $50 |
+| All three Dailies, introductory 30 days | $99 | $59 | $100 |
+| All three Dailies, renewal 30 days | $149 | $99 | $100 |
+| Set launch, 14 days | $79 | $59 | $100 |
+
+The December 1 owner-approved set-launch price of $79 supersedes the earlier $99 offer; the qualifying giveaway cash rate stays $59.
+
+The sponsor supplies the prizes and covers shipping; prize value is separate from the discounted cash fee. Use the same duration, reserved placements, reporting and membership safeguards as the underlying package. Approved creative may promote the giveaway and link to its approved destination; do not promise extra placements, reach, social posts or separate promotion as part of the discount. Agree on prize details, eligible regions, free entry, rules, fulfillment and any necessary privacy/platform review before booking or promoting an actual giveaway. Entry handling and winner selection are not implemented in the sponsorship system; agree on an appropriate process for the individual campaign rather than promising a new in-app system.
+
+Use the existing campaign price field to enter the agreed discounted cash amount; no new package, automatic discount logic, payment mechanism, schema, giveaway administration, or production activation is needed for this policy change. See the [Owner sponsorship guide](docs/ADMIN-OWNER-OPERATIONS.md#sponsorship-management-owner-only). Presenting-partner pricing remains deferred.
+
+**Media kit and outreach copy:** "Giveaway partnerships: Provide prizes for the Pack One community and receive discounted sponsorship rates." Remove the standalone $50 giveaway offer from current sales materials; do not imply a separate advertising package.
+
+## November 29, 2026: approved direct sponsorship design (not deployed)
+
+The owner approved three first-party direct sponsorship surfaces: the existing Daily-home banner, compact format-specific attribution within the corresponding Daily home row, and a Daily results sponsor card after the action choices and before "Your 8 picks". Format attribution must explicitly name the format, for example "Powered Cube sponsored by [Sponsor]". See the [direct sponsorship placement contract](docs/SPONSORSHIP-PLACEMENTS.md) for responsive design, eligibility, placement, inventory arbitration and acceptance requirements.
+
+This design extends the internal monetization plan without changing the currently released placements or granting approval for production activation. Historical/current Google and affiliate descriptions below continue to apply to those providers; the direct sponsorship design does not extend their permitted placements. Retain AdMob and existing permitted fallbacks, prioritize a direct sponsor within the same inventory, and preserve all ad-free commitments. The owner approved compact format attribution coexisting with the separate general home banner, including AdMob, a permitted affiliate fallback or another direct sponsor; retain one sponsor per format row and at most one general banner. Privacy, membership terms, applicable rights and platform compliance remain release gates.
+
 ## November 18, 2026: ATT-denied iOS banner correction (code review only)
 
 The owner reports that iOS 1.3 build **101036** was approved in the App Store
@@ -20,6 +45,29 @@ a new public App Store submission.
 Updated November 17, 2026. Website Google AdSense remains disabled. The owner confirms that native iOS AdMob is approved and App Privacy disclosures are complete; the separately gated iOS 1.3 TestFlight candidate will enable AdMob. Public Patreon linking and the Elite post-purchase activation flow remain active.
 
 ## Membership
+
+### Website discovery and entry points
+
+The first-party membership comparison and existing purchase/connection page is
+[Pack One Elite](https://packone.pro/elite/). Use ordinary header navigation
+(available to guests and members), contextual links in the Practice introduction
+and completed-Dailies handoff, and secondary non-Elite upgrade actions in My Pack
+One. Learn belongs in the footer; do not add Elite there. Preserve free play and
+existing membership states; do not add proactive promotions or interrupt gameplay.
+
+Keep `/patreon/` permanently as a compatibility redirect. With JavaScript it
+preserves the query string and fragment, including `#connect`; without JavaScript
+it falls back to the membership landing page. The Patreon Welcome Note activation
+route `/?patreon=activate`, OAuth callbacks, webhook paths, and provider-specific
+purchase and restoration flows are unchanged. Use `/elite/` for new membership
+links, not for replacing provider API paths.
+
+The existing `membership_offer_viewed` event distinguishes web entry sources
+`nav`, `practice_intro`, `daily_handoff`, `my_pack_one` and
+`account_membership`; direct or unrecognized entries use `membership_page`.
+These are offer views, not purchases. Use the existing membership funnel; no new
+tracking system or promotional targeting is authorized.
+
 
 The $3 Supporter and $7 Elite Member tiers both include ad-free browsing while signed in to Pack One with Patreon connected and verified. The policy is keyed to the Pack One campaign, tier IDs and provider state, never price: active patrons, former patrons that still retain the qualifying tier, free trials and gifted qualifying memberships are ad-free; declined memberships and declined/refunded/fraud/deleted charge states are not. Only Elite grants unlimited Cube practice and custom-set practice; regular practice remains free for authenticated accounts.
 

@@ -20,10 +20,14 @@ const nativeLinks = [
 ];
 
 const externalLinks: { key: CanonicalContentKey; title: string; body: string }[] = [
-  { key: 'firstPick', title: 'Rank your top three before the reveal', body: 'Pick your top three cards and decide how close they are before seeing the trophy pick.' },
-  { key: 'consensus', title: 'What the model’s numbers actually tell you', body: 'See how close the model thinks a pick is, not just which card it likes best.' },
-  { key: 'stayingOpen', title: 'When staying open is worth it', body: 'When is it worth staying open, and when should you just take the better card?' },
-  { key: 'deckFit', title: 'When to take the card that fits your deck', body: 'How much should the cards already in your pool change what you take?' },
+  { key: 'firstPick', title: 'Rank your top three before the reveal', body: 'If your first choice were gone, which card would you take next?' },
+  { key: 'consensus', title: 'How to read estimated pick rates', body: 'See how far apart the top two picks are and how each pick scores on the reveal.' },
+  { key: 'stayingOpen', title: 'When staying open is worth it', body: 'Weigh an on-color card against what you could gain by trying another color.' },
+  { key: 'deckFit', title: 'When to take the card that fits your deck', body: 'Compare the mana and spells you already have when two cards are close.' },
+  { key: 'abandonFirstPick', title: "Moving on from your first pick", body: "Count the cards you would give up to change colors." },
+  { key: 'manaFixing', title: "When to prioritize mana fixing", body: "Decide when a land or mana creature is worth taking over a good spell." },
+  { key: 'choosingRemoval', title: 'Choosing between two removal spells', body: 'Put Crude Bent Blade and Pinecone Strike up against the same board. Which one gets you through?' },
+  { key: 'countingPayoffs', title: 'Counting the cards that make a payoff work', body: 'Donatello draws a card if you control an artifact. Look through two pools and count what can be in play by turn four.' },
 ];
 
 function LearnScreen() {
@@ -53,7 +57,7 @@ function LearnScreen() {
           onPress={() => router.push('/about')} style={styles.aboutRow}>
           <View style={styles.aboutCopy}>
             <Text style={styles.cardTitle}>About Pack One</Text>
-            <Text style={styles.body}>The project, the data behind the picks, and the people to credit.</Text>
+            <Text style={styles.body}>Who built Pack One and where the draft data comes from.</Text>
           </View>
           <Text style={styles.aboutArrow} accessible={false}>›</Text>
         </Pressable>

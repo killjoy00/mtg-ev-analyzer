@@ -83,7 +83,7 @@ try {
   const guest = await fixture({ account: 'guest' });
   await guest.page.goto(base);
   await guest.page.locator('#account-nav[data-account-state="signed-out"]').waitFor();
-  assert.deepEqual(await guest.page.locator('.top-actions .top-nav-button:visible').allTextContents(), ['Daily Run', 'Practice', 'How To Play', 'Sign in']);
+  assert.deepEqual(await guest.page.locator('.top-actions .top-nav-button:visible').allTextContents(), ['Daily Run', 'Practice', 'How To Play', 'Elite', 'Sign in']);
   await guest.page.locator('#practice-nav').click();
   await guest.page.locator('[data-account-state="guest"][data-practice-hub]').waitFor();
   await cards(guest.page, 0);
@@ -92,13 +92,13 @@ try {
   assert.equal(await guest.page.getByRole('button', { name: 'Upgrade to Elite', exact: true }).count(), 2);
   assert.equal(await guest.page.locator('.practice-card-action a:not([href="/?account=1"])').count(), 0);
   assert.equal(await guest.page.locator('[data-nav="practice"]').getAttribute('aria-current'), 'page');
-  assert.deepEqual(await guest.page.locator('.top-actions .top-nav-button:visible').allTextContents(), ['Daily Run', 'Practice', 'How To Play', 'Sign in']);
+  assert.deepEqual(await guest.page.locator('.top-actions .top-nav-button:visible').allTextContents(), ['Daily Run', 'Practice', 'How To Play', 'Elite', 'Sign in']);
   await responsive(guest.page, 'guest');
   await guest.page.goto(base + '/about/');
   await guest.page.getByRole('link', { name: 'Practice', exact: true }).click();
   await guest.page.locator('[data-practice-hub][data-account-state="guest"]').waitFor();
   await guest.page.getByRole('button', { name: 'Upgrade to Elite', exact: true }).first().click();
-  await guest.page.waitForURL(base + '/patreon/');
+  await guest.page.waitForURL(base + '/elite/');
   await guest.page.getByRole('heading', { name: 'Practice the sets you want.', exact: true }).waitFor();
   assert.equal(await guest.page.locator('#account-signup').count(), 0);
   assert.equal(guest.requests.some(r => r.method === 'POST' && r.path === '/v1/runs'), false);
@@ -113,7 +113,7 @@ try {
   assert.equal(await free.page.getByRole('button', { name: 'Upgrade to Elite', exact: true }).count(), 2);
   await responsive(free.page, 'free');
   await free.page.getByRole('button', { name: 'Upgrade to Elite', exact: true }).last().click();
-  await free.page.waitForURL(base + '/patreon/');
+  await free.page.waitForURL(base + '/elite/');
   assert.equal(free.requests.some(r => r.method === 'POST' && r.path === '/v1/runs'), false);
   assert.deepEqual(free.errors, []);
   await free.context.close();
@@ -170,11 +170,24 @@ try {
     await cards(f.page, failure === 'account' ? 0 : 1);
     assert.equal(await f.page.locator('.practice-card-action button:disabled').count(), failure === 'account' ? 3 : 2);
     assert.equal(await f.page.locator('[data-practice-upgrade]').count(), 0, 'failed reads must not claim an upgrade is required');
+    const note = f.page.locator('[data-practice-note]');
+    const error = f.page.locator('[data-practice-error] p');
+    assert.equal(await f.page.locator('[data-practice-hub]').getAttribute('aria-busy'), 'false');
+    if (failure === 'account') {
+      assert.equal(await note.isHidden(), true);
+      assert.equal(await note.textContent(), '');
+      assert.equal(await error.textContent(), 'Couldn’t check your account. Try again.');
+    } else {
+      assert.equal(await note.isVisible(), true);
+      assert.equal(await note.textContent(), 'You can still play regular Draft Runs.');
+      assert.equal(await error.textContent(), 'Couldn’t check your Elite membership. Try again.');
+    }
     f.state.account = 'signed-in'; f.state.membership = 'elite';
     await f.page.getByRole('button', { name: 'Try again', exact: true }).click();
     await f.page.locator('[data-practice-hub][data-elite="1"]').waitFor();
     await cards(f.page, 3);
     assert.equal(await f.page.locator('[data-practice-error]').isHidden(), true);
+    assert.equal(await note.isVisible(), true, 'retry restores the current membership note');
     assert.deepEqual(f.errors, []);
     await f.context.close();
   }

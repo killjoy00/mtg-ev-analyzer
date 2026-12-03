@@ -12,24 +12,24 @@ const read = (name) => fs.readFileSync(path.join(root, name), 'utf8');
 test('Android Daily-home names and descriptions stay aligned with the website', () => {
   const web = read('daily-home.mjs');
   const home = read('mobile/src/screens/index.tsx');
-  const api = read('mobile/src/api/draftRun.ts');
   const shared = [
-    ['mixed', 'A mix of sets', 'Draft Run', 'Eight picks from real trophy drafts.'],
-    ['powered-cube', 'Powered Cube picks', 'Powered Cube', 'Eight picks from Powered Cube trophy drafts.'],
-    ['latest', 'Only the newest set', 'Latest Set', 'Eight picks from trophy drafts in the latest set.'],
+    ['mixed', 'Draft Run', 'A mix of draft sets.'],
+    ['powered-cube', 'Powered Cube', 'Picks from Arena Cube drafts.'],
+    ['latest', 'Latest Set', ''],
   ];
-  for (const [environment, label, title, description] of shared) {
-    assert.ok(web.includes("label: '" + label + "'"), 'Web label ' + environment);
-    assert.ok(home.toLowerCase().includes(label.toLowerCase()), 'Android label ' + environment);
+  for (const [environment, title, description] of shared) {
     assert.ok(web.includes("title: '" + title + "'"), 'Web title ' + environment);
     assert.ok(home.includes("'" + title + "'"), 'Android title ' + environment);
     assert.ok(web.includes("description: '" + description + "'"), 'Web description ' + environment);
-    assert.ok(api.includes("description: '" + description + "'"), 'Android description ' + environment);
+    const key=environment.includes('-')?"'"+environment+"'":environment;
+    assert.ok(home.includes(key+": '"+description+"'"), 'Android description ' + environment);
   }
+  assert.ok(home.includes('latest_daily_set_name'));
+  assert.ok(web.includes('latest_daily_set_name'));
   for (const value of [
     'Eight picks. What would you take?',
-    'These picks come from real trophy drafts.',
-    'Want another eight picks?',
+    'Make your picks from real Magic: The Gathering drafts, then see what the trophy drafters took.',
+    'Practice',
     'Free · No account required',
     'Create a free account',
     'Go to Practice',
@@ -61,7 +61,8 @@ test('Android store identity, target SDK baseline and Play-billing separation re
   assert.equal(release.playVersionName, '1.0');
   assert.equal(toolchain.compile_sdk, '36');
   assert.ok(pkg.dependencies.expo.startsWith('~57.'), 'Expo SDK 57 targets Android API 36');
-  assert.ok(pkg.expo.autolinking.android.exclude.includes('expo-iap'), 'No unapproved Google Play Billing path');
+  // The isolated opt-in build modifies only its disposable package.json.
+  assert.equal(pkg.expo.autolinking.android.exclude.includes('expo-iap'),process.env.PACKONE_GOOGLE_PLAY_BILLING_NATIVE!=='1','No unapproved Play Billing autolinking');
   assert.match(config, /PACKONE_ADMOB_ANDROID_ENABLED/);
   assert.match(config, /ca-app-pub-1217971050094766~5084711148/, 'Android app must use the registered native App ID');
   assert.match(config, /ca-app-pub-1217971050094766\/8963799298/, 'Android Daily uses the registered banner unit');

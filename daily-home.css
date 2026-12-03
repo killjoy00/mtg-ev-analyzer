@@ -143,3 +143,65 @@
   .daily-home-store-badges:has(a:not([hidden]) + a:not([hidden])) img { height:40px; }
   .daily-home-store-badges:has(a:not([hidden]) + a:not([hidden])) img.google-play-badge { height:60px;margin-block:-10px; }
 }
+
+/* Compact scorecard polish. An active format sponsor gets its own grid space;
+   an empty sponsor slot never reserves space or displaces a play action. */
+.daily-home-heading>p{margin-bottom:22px}
+.daily-home-game{padding-block:22px;grid-template-columns:64px minmax(0,1fr) 102px 152px}
+.daily-home-game h2{margin-bottom:4px;overflow-wrap:anywhere}
+.daily-home-game-copy{min-width:0;overflow-wrap:anywhere}
+.daily-home-game .daily-home-label{margin-bottom:4px}
+.daily-home-mark{opacity:.68;grid-column:3}
+.daily-home-action{grid-column:4}
+.daily-home-game.is-complete{grid-template-columns:64px minmax(0,1fr) 152px}
+.daily-home-game.is-complete .daily-home-action{grid-column:3}
+.daily-home-game .button,.daily-home-game.is-complete .button{min-width:0;width:100%;min-height:48px}
+.daily-home-game .sponsor-format{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.daily-home-game .sponsor-format[hidden]{display:none!important}
+.daily-home-game:has(>.sponsor-format:not([hidden])){grid-template-columns:64px minmax(0,1fr) minmax(150px,240px) 82px 152px}
+.daily-home-game:has(>.sponsor-format:not([hidden])) .daily-home-mark{grid-column:4;transform:scale(.8)}
+.daily-home-game:has(>.sponsor-format:not([hidden])) .daily-home-action{grid-column:5}
+.daily-home-game.is-complete:has(>.sponsor-format:not([hidden])){grid-template-columns:64px minmax(0,1fr) minmax(150px,240px) 152px}
+.daily-home-game.is-complete:has(>.sponsor-format:not([hidden])) .daily-home-action{grid-column:4}
+.daily-home-score{font-family:var(--display);color:var(--ink);font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
+.daily-home-score span{font-family:var(--sans);font-size:14px;font-weight:600;color:var(--muted)}
+.daily-home-progress{font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap}
+.daily-home.has-home-progress .daily-home-heading time{grid-column:1}
+.daily-home>.daily-home-progress-line{grid-column:2;display:flex;align-items:center;justify-content:flex-end;border-top:2px solid var(--ink);border-bottom:1px solid var(--line);padding:8px 0}
+.daily-home-practice{margin-top:22px;padding-block:18px}
+@media(max-width:950px){
+ .daily-home-game,.daily-home-game.is-complete,.daily-home-game:has(>.sponsor-format:not([hidden])),.daily-home-game.is-complete:has(>.sponsor-format:not([hidden])){grid-template-columns:44px minmax(0,1fr) 140px;gap:8px 16px}
+ .daily-home-game .daily-home-mark{display:none}
+ .daily-home-game .daily-home-action,.daily-home-game.is-complete .daily-home-action,.daily-home-game:has(>.sponsor-format:not([hidden])) .daily-home-action,.daily-home-game.is-complete:has(>.sponsor-format:not([hidden])) .daily-home-action{grid-column:3;grid-row:1}
+ .daily-home-game .sponsor-format:not([hidden]){grid-column:2/-1;grid-row:2}
+}
+@media(max-width:600px){
+ .daily-home-heading h1{max-width:none}
+ .daily-home-heading>p{margin-bottom:14px}
+ .daily-home-game,.daily-home-game.is-complete,.daily-home-game:has(>.sponsor-format:not([hidden])),.daily-home-game.is-complete:has(>.sponsor-format:not([hidden])){grid-template-columns:26px minmax(0,1fr) 96px;gap:6px 10px;padding:12px 10px}
+ .daily-home-game .button,.daily-home-game.is-complete .button{min-height:44px;min-width:0;width:100%;padding-inline:8px}
+ .daily-home-action .daily-home-free{white-space:normal;justify-self:start;grid-column:2/-1;grid-row:2}
+ .daily-home-game.is-start-here:has(>.sponsor-format:not([hidden])) .sponsor-format{grid-row:3}
+ .daily-home-score{font-size:22px}
+ .daily-home-progress{font-size:12px}
+}
+
+/* The guest cue must wrap within the action track instead of expanding its
+   min-content width. Use the same numbered, copy and action positions for
+   every row; only the visible sponsorship slot changes the grid. */
+.daily-home-game.is-start-here{border-left-width:3px}
+.daily-home-action{min-width:0;grid-template-columns:minmax(0,1fr);width:100%}
+.daily-home-action .daily-home-free{max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:center}
+.daily-home-game .daily-home-number{grid-column:1;grid-row:1}
+.daily-home-game .daily-home-game-copy{grid-column:2;grid-row:1}
+.daily-home-game .daily-home-mark{grid-row:1}
+.daily-home-game .daily-home-action{grid-row:1}
+@media(min-width:951px){
+ .daily-home-game:has(>.sponsor-format:not([hidden])) .sponsor-format{grid-column:3;grid-row:1}
+}
+@media(max-width:950px){
+ .daily-home-game:has(>.sponsor-format:not([hidden])) .sponsor-format{grid-column:2/-1;grid-row:2}
+}
+@media(max-width:600px){
+ .daily-home-game.is-start-here:has(>.sponsor-format:not([hidden])) .sponsor-format{grid-row:3}
+}

@@ -1,0 +1,56 @@
+name: Google Play billing setup
+
+# Reviewed, request-driven setup for Pack One Elite on Google Play.
+# inspect is read-only. provision-runtime creates the dedicated runtime and
+# RTDN push identities, Secret Manager entries and the Pub/Sub topic and push
+# subscription. configure-catalog creates (never reprices) the monthly Elite
+# subscription and activates its base plan. Nothing here enables checkout.
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/google-play-billing-setup-request.json'
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: google-play-billing-setup
+  cancel-in-progress: false
+
+jobs:
+  setup:
+    name: Google Play billing setup
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: pack-one-mobile-release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Require current approved main revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin main
+          [[ "$(git rev-parse HEAD)" == "$(git rev-parse FETCH_HEAD)" ]] || { echo "Setup runs only at current main." >&2; exit 1; }
+          node --input-type=module -e "import {parseSetupRequest} from './.github/scripts/google-play-billing-setup.mjs'; import fs from 'node:fs'; console.log('Reviewed operation:', parseSetupRequest(JSON.parse(fs.readFileSync('.github/google-play-billing-setup-request.json','utf8'))));"
+      - id: auth
+        name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          project_id: pack-one
+          workload_identity_provider: projects/77537515004/locations/global/workloadIdentityPools/github/providers/mtg-ev-analyzer
+          service_account: packone-play-ci@pack-one.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/cloud-platform,https://www.googleapis.com/auth/androidpublisher
+      - name: Run reviewed setup operation
+        env:
+          CLOUD_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          PLAY_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: node .github/scripts/google-play-billing-setup.mjs

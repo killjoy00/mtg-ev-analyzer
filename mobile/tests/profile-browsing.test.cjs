@@ -56,7 +56,7 @@ async function fixture(t, options = {}) {
       router: { push(value) { pushes.push(value); }, back() { backs += 1; } }, useLocalSearchParams: () => params,
       useFocusEffect(callback) { React.useEffect(() => { focus = callback; const cleanup = callback(); return () => { if (focus === callback) focus = null; cleanup?.(); }; }, [callback]); },
     },
-    'react-native': { useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }), ActivityIndicator: host('ActivityIndicator'), FlatList, Pressable: host('Pressable'), Text: host('Text'), View: host('View'),
+    'react-native': { useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }), ActivityIndicator: host('ActivityIndicator'), FlatList, ScrollView: host('ScrollView'), Pressable: host('Pressable'), Text: host('Text'), View: host('View'),
       StyleSheet: { create: (value) => value }, Share: { share: async (value) => { shares.push(value); return {}; } } },
     'react-native-safe-area-context': { SafeAreaView: host('SafeAreaView') },
     'expo-secure-store': {
@@ -125,7 +125,14 @@ async function fixture(t, options = {}) {
       assert.ok(button, `Expected button ${label}`); assert.notEqual(button.props.disabled, true, `${label} should be enabled`);
       await act(async () => { button.props.onPress(); await drain(); });
     },
-    async more() { await act(async () => { root.root.findByType('FlatList').props.onEndReached(); await drain(); }); },
+    async more() {
+      if (!options.privateView) { await act(async () => { root.root.findByType('FlatList').props.onEndReached(); await drain(); }); return; }
+      const find = (label) => root.root.findAll(node => node.type === 'Pressable' && node.props.accessibilityLabel === label)[0];
+      const expand = find('View all game history');
+      if (expand) await act(async () => { expand.props.onPress(); await drain(); });
+      const more = find('Load more') || find('Retry history');
+      if (more) await act(async () => { more.props.onPress(); await drain(); });
+    },
     async focus() { await act(async () => { focus(); await drain(); }); },
     async resume() { await act(async () => { resume(); await drain(); }); },
     async route(key) { params = { key }; await act(async () => { root.update(React.createElement(Screen)); await drain(); }); },
@@ -331,7 +338,7 @@ test('first-time signed-in Career leads with Play Daily instead of zero metrics 
   zero.achievements = [];
   const f = await fixture(t, { privateView:true, privateProfile:()=>zero, privateHistory:()=>({rows:[],next_cursor:null}) });
   assert.match(f.text(), /Start with today.s Daily/);
-  assert.match(f.text(), /No scores yet\. Play a Daily to start your record/);
+  assert.match(f.text(), /No scores yet\. Play a Daily to get started/);
   assert.doesNotMatch(f.text(), /0\.0 average|Recent Games|Share my record/);
   await f.press('Play Daily');
   assert.equal(f.pushes.at(-1),'/');
@@ -373,7 +380,9 @@ test('a stale Career share action cannot share the previous account record', asy
 test('duplicate private page requests join one read and duplicates within the page are removed', async (t) => {
   const pending = deferred(); const f = await fixture(t, { privateView: true,
     privateHistory: (_other, cursor) => cursor ? pending.promise : { rows: [row()], next_cursor: '90' } });
-  await act(async () => { const more = f.list().props.onEndReached; more(); more(); await drain(); });
+  await f.press('View all game history');
+  const more = f.root.root.findAll(node => node.type === 'Pressable' && node.props.accessibilityLabel === 'Load more')[0];
+  await act(async () => { more.props.onPress(); more.props.onPress(); await drain(); });
   assert.equal(f.calls.filter((call) => call.cursor === '90').length, 1);
   await act(async () => { pending.resolve({ rows: [row('100'), row('80'), row('80')], next_cursor: null }); await drain(); });
   assert.deepEqual(f.rows().map((item) => item.cursor), ['100', '80']);
@@ -417,4 +426,20 @@ test('public profile has no personal rankings, no history grades, and no duplica
   const f = await fixture(t);
   assert.ok(!f.text().includes('Past rankings'));
   assert.doesNotMatch(f.text(), /Draft Run\s*·\s*Draft Run|Daily\s*·\s*A\s*·/);
+});
+
+ test('private Stats previews five games and only fetches another page on explicit request', async (t) => {
+  const f = await fixture(t, { privateView: true, privateHistory: (_other, cursor) => cursor
+    ? { rows: [row('80')], next_cursor: null }
+    : { rows: Array.from({length: 20}, (_, i) => row(String(100 - i))), next_cursor: '80' } });
+  assert.equal(f.rows().length, 5);
+  assert.equal(f.list().props.onEndReached, undefined);
+  assert.equal(f.calls.filter(call => call.path.endsWith('/history')).length, 1);
+  await f.press('View all game history');
+  assert.equal(f.rows().length, 20);
+  assert.equal(f.calls.filter(call => call.path.endsWith('/history')).length, 1);
+  await f.press('Load more');
+  assert.equal(f.rows().length, 21);
+  await f.press('Show fewer games');
+  assert.equal(f.rows().length, 5);
 });

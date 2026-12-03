@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
-import {fingerprint,initialControl,transition,evaluateStage,timing,permittedRequest,quantiles,validatePolicy,selectCapacityPolicy,stageFailureEvidence} from '../scripts/launch-distributed-core.mjs';
+import {fingerprint,initialControl,transition,evaluateStage,timing,permittedRequest,quantiles,rollingRouteLatencyBreach,validatePolicy,selectCapacityPolicy,stageFailureEvidence} from '../scripts/launch-distributed-core.mjs';
 import {heartbeat,coordinatorSQL} from '../scripts/launch-distributed-control.mjs';
 import {inspectBin,inspectPreviewTelemetry,settlePreviewTelemetry,previewTelemetryFailure,queryPreviewEvents} from '../scripts/launch-distributed-telemetry.mjs';
 import {parseStartDiagnostics,requestClient} from '../scripts/launch-distributed-player.mjs';
 import {transportFailureEvidence,undiciTransportObserver} from '../scripts/launch-distributed-transport.mjs';
-import {inspectPreflightEvents,preflightTelemetry} from '../scripts/launch-distributed-setup.mjs';
+import {inspectPreflightEvents,preflightTelemetry,preflightStart} from '../scripts/launch-distributed-setup.mjs';
 import {waitForPreviewReadiness} from '../scripts/edge-control.mjs';
 const policy=selectCapacityPolicy(JSON.parse(fs.readFileSync(new URL('../scripts/launch-distributed-policy.json',import.meta.url),'utf8')),'50');
 const start=1_000_000,scope={sha:'a'.repeat(40),branch:'br-capacity-fixture',run_id:'123',attempt:'2',policy_hash:fingerprint(policy)};
@@ -145,6 +145,26 @@ test('three-second draft-start p95 is accepted but anything slower still fails',
  assert.equal(evaluate(atBudget).passed,true);
  const tooSlow=completeReports();for(const report of tooSlow)for(const request of report.requests)if(request.route==='start')request.ms=3001;
  const result=evaluate(tooSlow);assert.equal(result.passed,false);assert.ok(result.reasons.some(r=>r.reason==='route_latency_start'||r.reason==='initial_latency_start'));
+});
+test('one slow successful read does not abort a sparse runner on rolling p99',()=>{
+ const record=(ms,route='read',status=200)=>({route,ms,status});
+ const reads=Array.from({length:76},()=>record(1200));
+ reads.push(record(5248),record(1100));
+ assert.equal(rollingRouteLatencyBreach(reads,'read',policy),null);
+ assert.equal(rollingRouteLatencyBreach([...reads,record(6000,'read',503)],'read',policy),null);
+ assert.equal(rollingRouteLatencyBreach([...reads,record(5001)],'read',policy).p99_ms,5248);
+ assert.equal(rollingRouteLatencyBreach([...reads.slice(0,23),record(2130),record(2131)],'read',policy).p95_ms,2130);
+ const picks=reads.map(r=>({...r,route:'pick'}));
+ assert.equal(rollingRouteLatencyBreach(picks,'pick',policy).p99_ms,5248);
+});
+test('the same isolated read outlier can fail final stage and phase acceptance',()=>{
+ const reports=completeReports();
+ reports[0].requests.find(r=>r.route==='read'&&r.phase==='hold').ms=5248;
+ const result=evaluate(reports);
+ assert.equal(result.passed,false);
+ assert.equal(result.phase_routes.hold.read.p99_ms,5248);
+ assert.ok(result.reasons.some(r=>r.reason==='route_latency_read'));
+ assert.ok(result.reasons.some(r=>r.reason==='hold_latency_read'));
 });
 for(const [name,mutate] of [
  ['absent runner',r=>r.pop()],['duplicate runner',r=>r[1].shard=0],['missing route',r=>r.forEach(x=>x.requests=x.requests.filter(y=>y.route!=='reroll'))],
@@ -561,4 +581,57 @@ test('stage gate logs expose aggregate causes without fixture or provider secret
  assert.equal(evidence.telemetry.detail,'preview_telemetry_timeout');assert.equal(evidence.telemetry.failed_bins[0].required_events,1);
  assert.equal(evidence.usage.delta_bytes,100);assert.equal(JSON.stringify(evidence).includes('secret'),false);
  s.telemetry.detail='credential secret';assert.equal(stageFailureEvidence(s).telemetry.detail,'unclassified');
+});
+
+test('distributed capacity setup replays immutable Lab migration atomically on fresh isolated copies',()=>{
+ const preview=fs.readFileSync('.github/workflows/launch-distributed-preview.yml','utf8');
+ const block=preview.split('- name: Prepare isolated schema and exact revision')[1]?.split('- name: Prepare accounts, entitlements, score history and query plans')[0];
+ assert.ok(block);
+ const guard=block.indexOf('Fresh isolated branch required');
+ const replay=block.indexOf('if [[ "$migration" == migrations/0085_pack_one_lab.sql ]]; then');
+ const atomic=block.indexOf('ON_ERROR_STOP=1 --single-transaction');
+ const original=block.indexOf('-f scripts/ci-lab-replay-prelude.sql -f "$migration"');
+ const verify=block.indexOf('node scripts/verify-neon-schema.mjs');
+ assert.ok(guard>=0 && guard<replay && replay<atomic && atomic<original && original<verify);
+ assert.ok(block.includes('else\n              psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"'));
+});
+
+
+test('start failure evidence retains only fixed phase/type and SQLSTATE',()=>{
+ const headers=new Headers({'x-pack1-start-timing':JSON.stringify({v:1,total_ms:3,phases:{session_insert:2},selector:{},failure:{phase:'session_insert',type:'Error',code:'23514',message:'private'}})});
+ assert.deepEqual(parseStartDiagnostics(headers).origin.failure,{phase:'session_insert',type:'Error',code:'23514'});
+ headers.set('x-pack1-start-timing',JSON.stringify({v:1,total_ms:3,phases:{},selector:{},failure:{phase:'private account',type:'Error',code:'23514'}}));
+ assert.equal(parseStartDiagnostics(headers).origin.failure,undefined);
+});
+
+test('protected start probe uses only dedicated isolated fixtures and retains bounded diagnostics',async()=>{
+ const token='p1_'+crypto.randomUUID()+'.'+'a'.repeat(43),fixture={branch:'br-ci-fixture',sha:'a'.repeat(40),users:Array.from({length:100},()=>({token,account:'private-account',csrf:'private-csrf'}))};
+ let calls=0;
+ const result=await preflightStart({fixture,originSecret:'b'.repeat(64),fetcher:async(url,options)=>{
+   calls++;
+   assert.equal(url,'https://br-ci-fixture-draftrunapi.compute.c-5.us-east-2.aws.neon.tech/v1/runs');
+   assert.equal(options.headers['x-pack1-attribution-platform'],'web');
+   assert.equal(JSON.parse(options.body).environment,'latest');
+   return Response.json({error:'private provider body'},{status:500,headers:{'x-pack1-start-timing':JSON.stringify({v:1,total_ms:3,phases:{player:1},selector:{},failure:{phase:'player',type:'Error',code:'42703',message:'private'}})}});
+ }});
+ assert.equal(calls,1);assert.equal(result.passed,false);
+ assert.deepEqual(result.requests[0].diagnostics.origin.failure,{phase:'player',type:'Error',code:'42703'});
+ assert.doesNotMatch(JSON.stringify(result),/private|p1_/);
+ await assert.rejects(()=>preflightStart({fixture:{...fixture,branch:'br-orange-feather-ayps8kep'},originSecret:'b'.repeat(64),fetcher:()=>{throw Error('must not call');}}),/disposable_only/);
+});
+
+test('protected start probe verifies both signed latest and guest mixed before capacity',async()=>{
+ const token='p1_'+crypto.randomUUID()+'.'+'a'.repeat(43),guest='p1_'+crypto.randomUUID()+'.'+'b'.repeat(43);
+ const fixture={branch:'br-ci-fixture',sha:'a'.repeat(40),users:Array.from({length:100},()=>({token,account:'private-account',csrf:'private-csrf'}))};
+ const calls=[];
+ const report=await preflightStart({fixture,originSecret:'b'.repeat(64),fetcher:async(url,options)=>{
+   const body=JSON.parse(options.body);calls.push({url,body});
+   if(url.endsWith('/v1/session'))return Response.json({token:guest,playerId:'private-id'},{status:201});
+   const signed=body.environment==='latest';
+   assert.equal(options.headers.authorization,'Bearer '+(signed?token:guest));
+   return Response.json({run_length:8,day:'2026-11-30',environment:body.environment,leaderboard_eligible:signed,current:{puzzle_id:'private-puzzle'}});
+ }});
+ assert.equal(calls.length,3);assert.equal(report.passed,true);
+ assert.deepEqual(report.requests.map(r=>r.label),['signed_latest','guest_session','guest_mixed']);
+ assert.doesNotMatch(JSON.stringify(report),/private|p1_/);
 });

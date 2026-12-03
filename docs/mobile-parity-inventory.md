@@ -1,3 +1,74 @@
+# December 1, 2026: Daily homepage source parity
+
+[#1922](https://github.com/killjoy00/mtg-ev-analyzer/pull/1922) merged as
+`b5b5b98`. Web and native share the approved Daily hero, short format
+descriptions, stable Latest Set heading, optional verified current-day set name,
+Play/View result labels, completion count, prominent completed scores and
+post-completion Practice handoff. The original unclaimed-player Draft Run
+guest cue is preserved. Native has a platform-appropriate compact sponsor beneath
+each row; the general banner is separate and empty placements occupy no space.
+See [design](DESIGN-SYSTEM.md#daily-homepage-scorecard) and
+[approved copy](PACK-ONE-WRITING-GUIDELINES.md#daily-homepage-copy).
+
+The 14 applicable exact-head PR workflows passed, including mobile validation
+and iOS/Android builds; web visual inspection is documented in the
+[PR review](https://github.com/killjoy00/mtg-ev-analyzer/pull/1922#issuecomment-7300706229).
+Pages and the [protected backend release](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46678429811)
+succeeded. The normal native screenshot workflow was intentionally skipped;
+the default screenshot fixture does not render sponsors. This establishes
+merged source parity, not native visual/device acceptance or an identified
+distributed binary. No store upload or mobile rollout was initiated by #1922
+or #1928. Review actual rendered screens, larger text, accessibility and
+physical-device behavior in the next approved release; sponsor-enabled
+device QA remains a separate activation requirement.
+
+The web order at this release was Draft Run / Powered Cube / Latest Set.
+Native source already uses Draft Run / Latest Set / Powered Cube per #1914.
+Coordinate the permanent web reordering with the separately verified
+[Star Trek launch](https://github.com/killjoy00/mtg-ev-analyzer/issues/1728);
+preserve IDs, routes, completion history and sponsorship scope. This record
+does not certify activation or alter the native/web release boundary.
+
+---
+
+# December 1, 2026: My Pack One Settings and Stats parity
+
+[PR #1921](https://github.com/killjoy00/mtg-ev-analyzer/pull/1921) merged the website-aligned private My Pack One redesign for iOS and
+Android. See the [approved follow-up](design-proposals/MY-PACK-ONE-ACCOUNT-REDESIGN-2026-11-23.md#november-30-2026-native-follow-up-to-the-current-website)
+and [design rules](DESIGN-SYSTEM.md#web-and-native-product-parity).
+
+| Shared area | Current native implementation | Remaining evidence |
+| --- | --- | --- |
+| Settings overview and Profile | Website's four destinations in order, plus native About. Real identity/membership state, compact profile controls; card size in Profile and available to guests. | Signed device visual and accessibility review |
+| Email & privacy, Account & security | Combined email/privacy destination; independent consent, profile visibility and publication exclusion; nested deletion, existing verification and security preserved. | Signed-in device save, verification and account-switch smoke |
+| Membership | Real verified access; current platform's billing controls and copy only. Entitlements from other providers still honored; Android purchase availability remains configuration gated. | Appropriate provider/restore/device checks |
+| Private Stats | Your record, Current season, compact last-ten-score chart; five Recent games with explicit expansion/manual pagination, Best sets, Past rankings, six-achievement preview, five Daily finishes, More stats with optional detail. | Signed device visual review, history/details, sparse states and accessibility |
+
+The public-profile and full-detail routes retain their separate behavior. All
+eight applicable PR CI workflows passed, including both platforms' native
+validation; this is not a physical acceptance claim. The owner confirmed
+**iOS 1.7 / 101422** is available in TestFlight on December 1. See
+[current state](CURRENT-STATE.md#december-1-2026-my-pack-one-mobile-settings-and-stats-testflight).
+Android source parity is merged, not a claim of a new Play distribution.
+The November 16 and older snapshots below describe their respective historical
+builds (including then-current no-purchase/standalone settings decisions),
+not today's supported design.
+
+---
+
+## Intentional website navigation difference (November 30, 2026)
+
+[#1923](https://github.com/killjoy00/mtg-ev-analyzer/pull/1923) changes website
+navigation only: Elite replaces Learn in the signed-in header and is visible to
+guests; Learn moves to the website footer. The web membership page is canonical
+at `/elite/` with legacy `/patreon/` compatibility. Native Learn and My Pack One
+membership entry points and platform-specific purchase/restore rules are
+unchanged by this release. Do not treat the lack of a native Elite top-level tab
+as a parity defect or add web purchase links to native screens. Older dated
+inventory rows below remain historical evidence.
+
+---
+
 # November 16, 2026 parity review: iOS 1.2 candidate versus approved 1.0 and TestFlight 1.1
 
 **Apple approved iOS 1.0 on November 16 and reported Ready for Distribution.**
@@ -58,7 +129,7 @@ The last signed Android build, Internal Testing **1.0/100925**, was built from `
 
 | Web change | Native state | Evidence |
 | --- | --- | --- |
-| Score review rewrite and trophy pick support dash (0daa5910, 8dd1c68e) | **Implemented** | Reveal shows the trophy pick, your pick and the model's next card, each with saved score, model support (`-` for the trophy pick) and players' picks. Scoring copy, drafter sentences and the all-cards list match the web. `mobile/src/reveal.ts` is checked against `draft-run-reveal.mjs` and `draft-run-feedback.mjs` in `mobile/tests/reveal-parity.test.mjs`. |
+| Score review and saved model support (0daa5910, 8dd1c68e) | **Implemented** | Reveal shows the trophy pick, your pick and the model's next card, each with saved score, model support (including the trophy pick) and players' picks. Scoring copy, drafter sentences and the all-cards list match the web. `mobile/src/reveal.ts` is checked against `draft-run-reveal.mjs` and `draft-run-feedback.mjs` in `mobile/tests/reveal-parity.test.mjs`. |
 | Next highest on a trophy match (#1297) | **Implemented** | Same `revealCardChoices` labels as the web. |
 | Per-card players' picks (#1295) | **Implemented** | `card_pick_pct` from the Daily stats read; cards nobody picked show 0%. |
 | Trophy drafter decklist and 17Lands draft link (0daa5910, #1341) | **Implemented** | `See the trophy drafter’s deck` appears only when the server sends `deckAvailable`. The sheet loads `GET /draft/v1/runs/:id/deck?round=` on open, shows curve, groups, tags, sideboard, source and license, and a canonical 17Lands draft link. Mounted test plus `mobile/tests/trophy-deck.test.mjs` on a real catalog deck. |
@@ -253,7 +324,7 @@ This historical exact-main evidence does not certify the current repair. Apply t
 
 ## Parity-change rule going forward
 
-A user-facing web change is not complete for v1 maintenance until one of these is recorded:
+A user-facing web change is not complete for v1 maintenance until one of these is recorded (use the actual current web UI and the [design system](DESIGN-SYSTEM.md#web-and-native-product-parity), not a stale mockup):
 
 1. native behavior changes with it and behavioral coverage is updated;
 2. the feature is already backed by the same server/canonical content and native behavior remains equivalent; or

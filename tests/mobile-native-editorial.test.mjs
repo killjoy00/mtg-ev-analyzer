@@ -142,9 +142,9 @@ test('About has discoverable Learn and Account navigation, not loose links on ev
   assert.ok(learnScreen.indexOf('style={styles.aboutRow}') < learnScreen.indexOf('>Game & model<'), 'About leads Learn');
   assert.ok(howToScreen.indexOf('accessibilityLabel="About Pack One"') < howToScreen.indexOf('footer={('), 'About is near the top of How to Play');
   assert.match(accountScreen, /\{account \? null : <AboutLink \/>\}/, 'signed-out Account keeps a standalone About row');
-  assert.ok(accountScreen.indexOf("router.push('/about')") > accountScreen.indexOf("router.push('/account-security')") &&
-    accountScreen.indexOf("router.push('/about')") < accountScreen.indexOf("router.push('/account-delete')"),
-    'signed-in Account lists About with the settings rows, above Delete account');
+  assert.ok(accountScreen.indexOf("router.push('/about')") > accountScreen.indexOf("router.push('/account-security')"),
+    'signed-in Settings lists About after Account & security');
+  assert.doesNotMatch(accountScreen,/router\.push\('\/account-delete'\)/,'account deletion belongs inside Account & security');
   assert.match(aboutLink, /accessibilityLabel="About Pack One"/);
   assert.match(aboutLink, /styles\.row/);
   assert.match(aboutLink, /router\.push\('\/about'\)/);
