@@ -68,5 +68,5 @@ export function derivedFunctions(root='.') {
 }
 
 if(process.argv[1]&&pathToFileURL(path.resolve(process.argv[1])).href===import.meta.url) {
-  for(const f of derivedFunctions())console.log(`-- Derived from ${f.source}.\n${f.text}\n`);
+  console.log(derivedFunctions().map(f=>`-- Derived from ${f.source}.\n${f.text}`).join('\n\n'));
 }
