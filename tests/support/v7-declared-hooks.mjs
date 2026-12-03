@@ -6,7 +6,7 @@ const FILES=['draft-run.mjs','serving-quality.mjs'];
 let declared=null,targets=new Map();
 export async function initialize({version,root}) {
   const texts=Object.fromEntries(FILES.map(file=>[file,fs.readFileSync(fileURLToPath(new URL(file,root)),'utf8')]));
-  declared=declareV7(texts,version);
+  declared=declareV7(texts,{version});
   targets=new Map(FILES.map(file=>[fileURLToPath(new URL(file,root)),file]));
 }
 export async function load(url,context,nextLoad) {

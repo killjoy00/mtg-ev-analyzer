@@ -42,12 +42,13 @@ test('a declared v7 corpus keeps the colour-stage support sharpening of its pare
   // health metrics of every v7 puzzle. Keep the substring in the v7 name.
   assert.equal(draftRun.supportSharpening(draftRun.DRAFT_RUN_CORPUS_VERSION),draftRun.supportSharpening(V7_PARENT_CORPUS_VERSION),
     'the current corpus name must keep "-colour-stage-"');
+  // The preload declares the release name, which follows the same rule.
   assert.match(DEFAULT_DECLARED_VERSION,/-colour-stage-/);
-  assert.doesNotMatch(DEFAULT_DECLARED_VERSION,/^elite-trophy-/);
+  assert.equal(DEFAULT_DECLARED_VERSION,draftRun.V7_CORPUS_VERSION);
 });
 
 test('v7 fixtures are the release builder\'s output for synthetic score records',()=>{
-  const version='fixture-colour-stage-v7';
+  const version=draftRun.V7_CORPUS_VERSION;
   const built=v7FixtureCorpus(parents,{version});
   assert.equal(built.length,parents.length);
   for(const [i,p] of built.entries()) {
@@ -55,6 +56,7 @@ test('v7 fixtures are the release builder\'s output for synthetic score records'
     assert.equal(p.puzzle_id,v7PuzzleId(version,parent.puzzle_id));
     assert.notEqual(p.puzzle_id,parent.puzzle_id);
     assert.equal(p.corpus_version,version);
+    assert.equal(p.model_version,draftRun.V7_CONTEXT_MODEL_VERSION);
     assert.equal(p.source_puzzle_id,parent.puzzle_id);
     assert.equal(p.source_corpus_version,V7_PARENT_CORPUS_VERSION);
     assert.ok(Math.abs(p.candidates.reduce((n,c)=>n+c.model_probability,0)-1)<=1e-9);
