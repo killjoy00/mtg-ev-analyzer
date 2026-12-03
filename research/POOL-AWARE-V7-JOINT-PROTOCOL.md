@@ -796,3 +796,6 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
   - **Scoring copy:** the app and web scoring copy is already done and deployed (owner). It is no longer a deferred item.
   - **Request files:** the v7 rebuild and release request files follow the repository's usual pattern; agents may write them. The earlier note in the pipeline PR saying otherwise was wrong and is being removed.
   - **Parallel work:** the owner asked for everything that can run in parallel to run in parallel. The pipeline session is doing Traditional carry-over, version names and the request-file note on `claude/v7-release-pipeline-code`. A second session is doing rollout-state test fixtures, an end-to-end stage loader test and corpus health under v7 on `claude/v7-rollout-fixtures`. The 28-format isolated shadow (run 47039288854) continues.
+- **2026-12-03, owner decision on the stored "interesting" gate for v7 (in chat).**
+  - **Owner's words:** "Yes drop the interesting filter".
+  - **Meaning, as asked:** for v7, drop the leader cap (leader support at most 0.75) and the runner-up minimum (at least 0.2 of the leader), at load and in serving. Keep the four-card minimum and the findability floor of about 12% (provisional), as in `research/POOL-AWARE-V7-SERVING-RULES.md` ("Candidates carried to part 2"). v6 serving is unchanged.
