@@ -12,6 +12,7 @@ import {scoreImportedPuzzles} from './score-puzzle-selection.mjs';
 import {DRAFT_RUN_CORPUS_VERSION} from '../draft-run.mjs';
 import {servingPolicyRow,FINDABILITY_SERVING_POLICY_VERSION} from '../serving-quality.mjs';
 import {V7_DECLARED,V7_FIXTURE_MODEL_VERSION,currentCorpusPuzzles} from '../tests/support/v7-rollout-fixture.mjs';
+import {V7_MIGRATION,recordV7Schema} from '../tests/support/v7-staged-schema.mjs';
 const pool=fixturePool(),root='tests/fixtures/draft-run';
 const catalog=JSON.parse(fs.readFileSync(root+'/catalog.json'));
 // In the generated v7 rollout commit the current corpus is v7: its puzzles are
@@ -20,7 +21,6 @@ const catalog=JSON.parse(fs.readFileSync(root+'/catalog.json'));
 // v7 release has staged. In the committed state nothing changes.
 const current=V7_DECLARED?{corpus_version:DRAFT_RUN_CORPUS_VERSION,model_version:V7_FIXTURE_MODEL_VERSION}
   :{corpus_version:catalog.corpus_version,model_version:catalog.model_version};
-const V7_MIGRATION='migrations/0089_v7_findability_serving_policies.sql';
 const query=async(sql,params=[])=>pool.query({text:sql,values:params,types:textTypes});
 const apply=path=>execFileSync('psql',[process.env.PACK1_TEST_DATABASE_URL,'-X','-v','ON_ERROR_STOP=1','-f',path],{stdio:'inherit'});
 try {
@@ -35,7 +35,10 @@ try {
     plan.push(V7_MIGRATION);
   }
   for(const path of plan) {
+    // Record the schema around 0089 for the release-ledger suite (tests/support/v7-staged-schema.mjs).
+    if(path===V7_MIGRATION)await recordV7Schema(query,'before');
     console.log('Applying '+path);apply(path);
+    if(path===V7_MIGRATION)await recordV7Schema(query,'after');
     if(path==='migrations/0004_draft_run_product.sql') {
       apply('tests/support/legacy-retirement-schema.sql');
       // Historical migrations ran after these environments had been imported.
