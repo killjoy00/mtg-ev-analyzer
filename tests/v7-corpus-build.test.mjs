@@ -260,8 +260,10 @@ test('v7 interesting rule: only the four-card minimum, for J corpora only (owner
     assert.equal(draftRun.interestingDraftRunPuzzle(pack(corpus,[.7,.1,.1,.1])),true,corpus+': runner-up minimum dropped');
     assert.equal(draftRun.interestingDraftRunPuzzle(pack(corpus,cases.threeCards)),false,corpus+': four-card minimum kept');
     assert.equal(draftRun.interestingDraftRunPuzzle(pack(corpus,[0,0,0,0])),false,corpus+': no support is never a decision');
-    // Committed code: not yet a J corpus, so the v6 rule still applies.
-    assert.equal(current.interestingDraftRunPuzzle(pack(corpus,cases.leaderCap)),false,corpus+': inert before the declaration');
+    // Committed code: not yet a J corpus, so the v6 rule still applies; in the
+    // generated rollout commit the committed code is the declared code.
+    assert.equal(current.interestingDraftRunPuzzle(pack(corpus,cases.leaderCap)),V7_DECLARED,
+      corpus+(V7_DECLARED?': J rule once declared':': inert before the declaration'));
   }
   // v6 corpora keep the v6 rule byte for byte, before and after the declaration.
   for(const module of [current,draftRun])
