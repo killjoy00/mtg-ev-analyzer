@@ -8,7 +8,10 @@ name: Pool-aware v7 joint - finish the single read from its saved outputs
 # at the read's commit, on the read's uploaded artifacts. It opens no archive
 # and reads nothing from the validation window: the read is not relaunched.
 # The production shadow reads stored supports in read-only transactions, as in
-# the read. Runs only on a commit whose message carries the finish tag.
+# the read. KTK stopped on the linear award parity check before its
+# acceptance uploads; with the owner's approval it was rerun with the fix
+# (pool-aware-v7-joint-final-rerun.yml, run RERUN_RUN), and its outputs come
+# from that run. Runs only on a commit whose message carries the finish tag.
 
 on:
   push:
@@ -31,6 +34,7 @@ env:
   RARITY_SNAPSHOT_SHA256: caa9ce7a2225831999c95db1ce48840b309a94f7f99e5f3f751448cd227e9123
   READ_RUN: '46925112704'
   READ_SHA: 137094a4611c14fb738cf32cce9ed57d44e16574
+  RERUN_RUN: '47008607941'
 
 jobs:
   preflight:
@@ -56,9 +60,20 @@ jobs:
           reads = [j for j in jobs if j['name'].startswith('Single read')]
           assert len(fits) == 31 and all(j['conclusion'] == 'success' for j in fits), 'combined fits incomplete'
           assert len(reads) == 31, 'read matrix incomplete'
+          rr = api(f"repos/{repo}/actions/runs/{os.environ['RERUN_RUN']}")[0]
+          assert rr['status'] == 'completed' and rr['path'] == '.github/workflows/pool-aware-v7-joint-final-rerun.yml', 'the rerun is not finished'
+          rerun_jobs = [j for page in api(f"repos/{repo}/actions/runs/{rr['id']}/jobs?filter=all&per_page=100") for j in page['jobs']]
+          rerun = {j['name'].split(' - ', 1)[1] for j in rerun_jobs if j['name'].startswith('Single read (rerun)') and j['conclusion'] == 'success'}
+          rerun_names = {a['name'] for page in api(f"repos/{repo}/actions/runs/{rr['id']}/artifacts?per_page=100") for a in page['artifacts'] if not a['expired']}
           stopped = []
           for j in reads:
               if j['conclusion'] == 'success':
+                  continue
+              s = j['name'].split(' - ', 1)[1]
+              if s in rerun:
+                  for kind in ('joint-acceptance', 'combined-transfer'):
+                      assert f'pool-aware-v7-{kind}-{s}' in rerun_names, f'rerun missing {kind} for {s}'
+                  stopped.append(j['name'] + ' (rerun)')
                   continue
               steps = j['steps']
               cut = next(i for i, s in enumerate(steps) if s['name'].startswith('Report-only plain J2-s1'))
@@ -71,7 +86,11 @@ jobs:
           names = {a['name'] for page in api(f'repos/{repo}/actions/runs/{read}/artifacts?per_page=100') for a in page['artifacts'] if not a['expired']}
           for j in reads:
               s = j['name'].split(' - ', 1)[1]
-              for kind in ('joint-acceptance', 'combined-transfer', 'combined-fit'):
+              assert f'pool-aware-v7-combined-fit-{s}' in names, f'missing combined fit for {s}'
+              if s in rerun:
+                  assert f'pool-aware-v7-joint-acceptance-{s}' not in names, f'{s} has outputs in both runs'
+                  continue
+              for kind in ('joint-acceptance', 'combined-transfer'):
                   assert f'pool-aware-v7-{kind}-{s}' in names, f'missing {kind} for {s}'
           print('read jobs stopped after their acceptance outputs:', stopped)
           PY
@@ -106,6 +125,13 @@ jobs:
         with:
           github-token: ${{ github.token }}
           run-id: ${{ env.READ_RUN }}
+          pattern: pool-aware-v7-combined-transfer-*
+          path: artifacts/combined/sets
+      - name: Rerun formats' outputs (rerun run)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.RERUN_RUN }}
           pattern: pool-aware-v7-combined-transfer-*
           path: artifacts/combined/sets
       - name: Pool every scope and apply the predeclared card-term rules
@@ -275,6 +301,13 @@ jobs:
         with:
           github-token: ${{ github.token }}
           run-id: ${{ env.READ_RUN }}
+          pattern: pool-aware-v7-joint-acceptance-*
+          path: artifacts/acceptance
+      - name: Rerun formats' outputs (rerun run)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.RERUN_RUN }}
           pattern: pool-aware-v7-joint-acceptance-*
           path: artifacts/acceptance
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
