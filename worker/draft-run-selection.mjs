@@ -1,4 +1,4 @@
-import {SERVING_POLICY_VERSION,SERVING_QUALITY_SQL} from '../serving-quality.mjs';
+import {SERVING_POLICY_VERSION,SERVING_QUALITY_SQL,RATING_FINDABILITY_COLUMN} from '../serving-quality.mjs';
 import {DAILY_SELECTION_VERSION,dailySetPlan,latestSetPlan,balancedSetPlan,liveRegularSets} from '../daily-selection.mjs';
 import {seededRandom} from '../gameplay.mjs';
 import {runPickWindows,eligiblePickForRound,selectDraftRunReroll,draftRunDifficulty} from '../draft-run.mjs';
@@ -9,7 +9,7 @@ import {DRAFT_RUN_DIFFICULTY_VERSION,LEGACY_DIFFICULTY_VERSION,MAX_REROLL_RATING
 import {LATEST_DAILY_RULE,MIXED_DAILY_RULE,LATEST_DAILY_CLEAR_EASY_RULE,MIXED_DAILY_CLEAR_EASY_RULE,SELECTION_FEATURE_VERSION,STAKES_RULE,EASY_RULE,stakesTopPoolSize} from '../puzzle-selection.mjs';
 
 const columns = `p.puzzle_id,p.set_id,p.corpus_version,p.source_draft_hash,p.pack_number,p.pick_number,p.candidate_count,
-  p.consensus_top_gap,p.support_entropy,r.difficulty_version,r.rating,r.top_two_ratio,r.target_support_ratio,r.band`;
+  p.consensus_top_gap,p.support_entropy,r.difficulty_version,r.rating,r.top_two_ratio,r.target_support_ratio,r.band${RATING_FINDABILITY_COLUMN}`;
 const from = `FROM draft_run_verified_puzzles p JOIN draft_run_puzzle_ratings r
   ON r.puzzle_id=p.puzzle_id AND r.difficulty_version='support-ratio-v1'`;
 const base = `(${corpusMembership()}) AND p.interesting AND p.pack_number=1`;
@@ -19,6 +19,7 @@ const servingBase = `${SERVING_QUALITY_SQL} AND ${servingCandidatesBase}`;
 export function decodePuzzleMetadata(p) {
   return {...p, rating:Number(p.rating), top_two_ratio:Number(p.top_two_ratio),
     target_support_ratio:p.target_support_ratio==null?null:Number(p.target_support_ratio),
+    ...(p.findability===undefined?{}:{findability:p.findability==null?null:Number(p.findability)}),
     pick_number:Number(p.pick_number),candidate_count:Number(p.candidate_count),
     consensus_top_gap:Number(p.consensus_top_gap),support_entropy:Number(p.support_entropy)};
 }

@@ -48,7 +48,7 @@ const isPresentation=path=>{
 };
 const heavyRoot=new Set([
   'scoring.mjs','replay-data.mjs','draft-run-difficulty.mjs','draft-run-policy.mjs','daily-selection.mjs',
-  'model-versions.json','corpus-components.mjs','corpus-quality.mjs','serving-quality.mjs',
+  'model-versions.json','corpus-components.mjs','corpus-quality.mjs','serving-quality.mjs','map-b.mjs',
 ]);
 const heavyToken=/(?:replay|scor|model|corpus|dataset|troph|traditional|holdout|pick_value|contextual_value|grading_curve|selection|v5[_-])/i;
 const isHeavy=path=>heavyRoot.has(path)||/^(?:data|corpus|scoring|research)\//.test(path)

@@ -1,6 +1,7 @@
 import {publicCardDisplay,cardDisplayName} from './card-metadata.mjs';
 import modelVersions from './model-versions.json' with {type:'json'};
 import {meetsServingQuality} from './serving-quality.mjs';
+import {DRAFT_RUN_MAP_B_TAU,mapBAward} from './map-b.mjs';
 import {DAILY_SELECTION_VERSION,dailySetPlan,liveRegularSets} from './daily-selection.mjs';
 import { rankCandidates } from './scoring.mjs';
 import { seededRandom } from './gameplay.mjs';
@@ -106,15 +107,13 @@ export const DRAFT_RUN_SCORING_V3_LINEAR_PROFILE='trophy-consensus-v3-linear-v2'
 // corpus is activated: on any corpus outside DRAFT_RUN_MAP_B_CORPORA, v4 awards
 // exactly what v3 linear does, so the bump can ship before the corpus switch.
 export const DRAFT_RUN_SCORING_V4_PROFILE='trophy-consensus-v4';
-export const DRAFT_RUN_MAP_B_TAU=Object.freeze({regular:1.6366536582849087,'powered-cube':1.749235305033113});
+export {DRAFT_RUN_MAP_B_TAU,mapBAward};
 // Corpora whose stored values are J probabilities. Filled in when the v7
 // corpus and component versions are named; frozen once anything is recorded.
+// Only `node scripts/v7-corpus.mjs declare` writes this list, in the generated
+// rollout commit that also makes the v7 corpus and serving policy current.
+// Empty until the owner approves the v7 release: v4 then equals v3 linear.
 export const DRAFT_RUN_MAP_B_CORPORA=Object.freeze([]);
-export function mapBAward(selectedProbability,leaderProbability,setId) {
-  const ratio=Math.max(0,Math.min(1,Number(selectedProbability)/Number(leaderProbability)));
-  const tau=setId==='powered-cube'?DRAFT_RUN_MAP_B_TAU['powered-cube']:DRAFT_RUN_MAP_B_TAU.regular;
-  return Math.round(95*ratio**(1/tau));
-}
 export const DRAFT_RUN_REPLAY_SCORING_VERSIONS=Object.freeze([
   'trophy-consensus-v2',
   'trophy-consensus-v3',
