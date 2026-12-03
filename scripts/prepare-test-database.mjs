@@ -9,8 +9,18 @@ import {insertTrophyBatch} from '../worker/trophy-import.mjs';
 import {registerServingReadiness,advanceServingReadiness} from '../worker/corpus-readiness.mjs';
 import {refreshServingStatistics} from '../worker/serving-statistics.mjs';
 import {scoreImportedPuzzles} from './score-puzzle-selection.mjs';
+import {DRAFT_RUN_CORPUS_VERSION} from '../draft-run.mjs';
+import {servingPolicyRow,FINDABILITY_SERVING_POLICY_VERSION} from '../serving-quality.mjs';
+import {V7_DECLARED,V7_FIXTURE_MODEL_VERSION,currentCorpusPuzzles} from '../tests/support/v7-rollout-fixture.mjs';
 const pool=fixturePool(),root='tests/fixtures/draft-run';
 const catalog=JSON.parse(fs.readFileSync(root+'/catalog.json'));
+// In the generated v7 rollout commit the current corpus is v7: its puzzles are
+// built from the checked-in v10 parents (tests/support/v7-rollout-fixture.mjs),
+// and the owner-gated v7 migration is applied, as production holds it once the
+// v7 release has staged. In the committed state nothing changes.
+const current=V7_DECLARED?{corpus_version:DRAFT_RUN_CORPUS_VERSION,model_version:V7_FIXTURE_MODEL_VERSION}
+  :{corpus_version:catalog.corpus_version,model_version:catalog.model_version};
+const V7_MIGRATION='migrations/0089_v7_findability_serving_policies.sql';
 const query=async(sql,params=[])=>pool.query({text:sql,values:params,types:textTypes});
 const apply=path=>execFileSync('psql',[process.env.PACK1_TEST_DATABASE_URL,'-X','-v','ON_ERROR_STOP=1','-f',path],{stdio:'inherit'});
 try {
@@ -19,7 +29,12 @@ try {
   apply('tests/support/neon-auth-schema.sql');
   apply('worker/schema.sql');
   const manifest=JSON.parse(fs.readFileSync('migrations/manifest.json'));
-  for(const path of migrationPlan(manifest,'fresh',{fresh:true})) {
+  const plan=migrationPlan(manifest,'fresh',{fresh:true});
+  if(V7_DECLARED) {
+    if(plan.includes(V7_MIGRATION)||!manifest.owner_gated?.[V7_MIGRATION.replace('migrations/','')])throw Error('The v7 migration is expected to be owner-gated');
+    plan.push(V7_MIGRATION);
+  }
+  for(const path of plan) {
     console.log('Applying '+path);apply(path);
     if(path==='migrations/0004_draft_run_product.sql') {
       apply('tests/support/legacy-retirement-schema.sql');
@@ -31,11 +46,17 @@ try {
       }
     }
   }
+  if(V7_DECLARED) {
+    // The v7 serving-policy row, recorded as the v7 release stage records it.
+    const row=servingPolicyRow(FINDABILITY_SERVING_POLICY_VERSION);
+    await query(`INSERT INTO draft_run_serving_policies(policy_version,minimum_target_support_ratio,minimum_findability,minimum_candidates)
+      VALUES($1,$2,$3,$4)`,[row.policy_version,row.minimum_target_support_ratio,row.minimum_findability,row.minimum_candidates]);
+  }
   for(const set of catalog.sets) {
     const bytes=fs.readFileSync(`${root}/${set.id}.json.gz`);
     if(createHash('sha256').update(bytes).digest('hex')!==set.sha256)throw Error('Fixture checksum changed: '+set.id);
-    const rows=JSON.parse(gunzipSync(bytes));
-    await stageCorpusManifest(query,set.id,catalog.corpus_version,{...set,model_version:catalog.model_version});
+    const rows=currentCorpusPuzzles(JSON.parse(gunzipSync(bytes)));
+    await stageCorpusManifest(query,set.id,current.corpus_version,{...set,model_version:current.model_version});
     for(let i=0;i<rows.length;i+=250) {
       await insertTrophyBatch(query,rows.slice(i,i+250));
       await scoreImportedPuzzles(query,rows.slice(i,i+250));
