@@ -11,9 +11,12 @@ name: Pool-aware v7 joint - rerun a read format that stopped on the parity check
 # training objective within tolerance); any larger difference stops it. The
 # first KTK rerun (47008607941) stopped on an over-strict comparison of raw
 # fitted parameters; the owner approved one more KTK attempt
-# (validation_read.rerun_approved.second_attempt). The measurement then uses
-# the rerun's own J outputs. Runs only on a commit whose message carries the
-# rerun tag.
+# (validation_read.rerun_approved.second_attempt). That attempt (47012818307)
+# passed every match check, then found four combined fits missing: the read
+# run holds over 200 artifacts and the pattern download listed only 200. The
+# fits are now listed page by page and fetched by name; the owner approved a
+# third KTK attempt (third_attempt). The measurement uses the rerun's own J
+# outputs. Runs only on a commit whose message carries the rerun tag.
 
 on:
   push:
@@ -85,20 +88,30 @@ jobs:
                   for j in page['jobs']:
                       if j['name'].startswith('Single read (rerun)') and j['conclusion'] not in ('skipped', None):
                           earlier.setdefault(j['name'].split(' - ', 1)[1], []).append(j)
-          # One more attempt only where the owner approved it, and only if the
-          # single earlier rerun stopped at the first rerun's match step
-          # (fitted parameters compared at 1e-6) and never reached the measurement.
-          second = ok.get('second_attempt') or {}
-          second_sets = (second.get('sets') or []) if str(second.get('owner_approved') or '').strip() else []
+          # A further attempt only where the owner approved it, and only if every
+          # earlier attempt stopped for the recorded reason, with no acceptance
+          # upload: attempt 1 at the first rerun's match step (fitted parameters
+          # compared at 1e-6), before the measurement; attempt 2 in the
+          # measurement, which found combined fits missing because the download
+          # listed only 200 of the read run's artifacts.
+          def owner_sets(key):
+              a = ok.get(key) or {}
+              return (a.get('sets') or []) if str(a.get('owner_approved') or '').strip() else []
           first_match = "The rerun reproduces the read's J fit and losses exactly"
-          def second_allowed(s):
-              if s not in second_sets or len(earlier[s]) != 1:
-                  return False
-              j = earlier[s][0]
+          measurement = 'Retrofit measurement on the same prepared cohorts, with the acceptance capture'
+          def stopped(j, at, measured):
               failed = [x['name'] for x in j['steps'] if x['conclusion'] == 'failure']
-              measured = any(x['name'].startswith('Retrofit measurement') and x['conclusion'] not in ('skipped', None) for x in j['steps'])
-              return j['conclusion'] == 'failure' and failed == [first_match] and not measured
-          sets = [s for s in approved if s not in earlier or second_allowed(s)]   # at most once, or twice if approved above
+              ran = any(x['name'] == measurement and x['conclusion'] not in ('skipped', None) for x in j['steps'])
+              uploads = [x for x in j['steps'] if x['name'].startswith('Run actions/upload-artifact')]
+              return (j['conclusion'] == 'failure' and failed == [at] and ran == measured
+                      and uploads and all(x['conclusion'] == 'skipped' for x in uploads))
+          rules = [('second_attempt', first_match, False), ('third_attempt', measurement, True)]
+          def further_allowed(s):
+              prior = sorted(earlier[s], key=lambda j: j['started_at'])
+              if len(prior) > len(rules) or s not in owner_sets(rules[len(prior) - 1][0]):
+                  return False
+              return all(stopped(j, at, measured) for j, (_, at, measured) in zip(prior, rules))
+          sets = [s for s in approved if s not in earlier or further_allowed(s)]   # once, plus each approved further attempt
           assert sets, 'every approved format has already been rerun'
           print('sets=' + json.dumps(sets))
           print('retrofit_run=' + str(v['retrofit_temperatures']['run_id']))
@@ -175,13 +188,29 @@ jobs:
           run-id: 46160457273
           name: pool-aware-rarity-card-snapshot
           path: artifacts/rarity
-      - name: All 31 combined fits from the read run (training rows only)
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ env.READ_RUN }}
-          pattern: pool-aware-v7-combined-fit-*
-          path: artifacts/combined/fits
+      - name: All 31 combined fits from the read run (training rows only; listed page by page and fetched by name)
+        # The read run holds more than 200 artifacts, and a pattern download
+        # listed only the newest 200, dropping the oldest fits (second KTK
+        # rerun 47012818307). List every page, require exactly 31, fetch each.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess
+          prefix, dest, expected = 'pool-aware-v7-combined-fit-', 'artifacts/combined/fits', 31
+          repo, run = os.environ['GITHUB_REPOSITORY'], os.environ['READ_RUN']
+          names, page = [], 1
+          while True:
+              a = json.loads(subprocess.check_output(['gh', 'api', f'repos/{repo}/actions/runs/{run}/artifacts?per_page=100&page={page}']))
+              names += [x['name'] for x in a['artifacts'] if not x['expired'] and x['name'].startswith(prefix)]
+              if page * 100 >= a['total_count']:
+                  break
+              page += 1
+          assert len(names) == len(set(names)) == expected, f'found {len(names)} combined fits, expected {expected}'
+          for n in sorted(names):
+              subprocess.check_call(['gh', 'run', 'download', run, '-R', repo, '-n', n, '-D', os.path.join(dest, n)])
+          print(f'{len(names)} combined fits of {a["total_count"]} read-run artifacts')
+          PY
       - name: Current reviewed refit registry (comparator)
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
