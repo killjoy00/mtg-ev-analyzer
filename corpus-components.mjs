@@ -23,6 +23,19 @@ export const TRADITIONAL_V6_P1P6_COMPONENT_VERSION='traditional-premier-v6-p1p6-
 export const CUBE_TRADITIONAL_V6_COMPONENT_VERSION='traditional-cube-p2p7-v6-v1';
 export const V6_CONTEXT_MODEL_VERSION=modelVersions.v6.model_version;
 export const V6_PARENT_CORPUS_VERSION=modelVersions.v6.corpus_version;
+// v7 (issue #1863) carries every Live v6 Traditional component to the v7
+// parent on the same approved window, rescored by J (stored probabilities;
+// awards through the v4 Map B rule). Inert until the v7 corpus is staged.
+export const TRADITIONAL_V7_PHASE2_COMPONENT_VERSION='traditional-premier-v7-phase2-v1';
+export const TRADITIONAL_V7_P1P6_COMPONENT_VERSION='traditional-premier-v7-p1p6-v1';
+export const CUBE_TRADITIONAL_V7_COMPONENT_VERSION='traditional-cube-p2p7-v7-v1';
+export const V7_CONTEXT_MODEL_VERSION=modelVersions.v7.model_version;
+export const V7_PARENT_CORPUS_VERSION=modelVersions.v7.corpus_version;
+export const V7_COMPONENT_CARRY=Object.freeze({
+ [TRADITIONAL_V6_PHASE2_COMPONENT_VERSION]:TRADITIONAL_V7_PHASE2_COMPONENT_VERSION,
+ [TRADITIONAL_V6_P1P6_COMPONENT_VERSION]:TRADITIONAL_V7_P1P6_COMPONENT_VERSION,
+ [CUBE_TRADITIONAL_V6_COMPONENT_VERSION]:CUBE_TRADITIONAL_V7_COMPONENT_VERSION,
+});
 
 const COMPONENT_MODELS=Object.freeze({
  [TRADITIONAL_COMPONENT_VERSION]:FROZEN_CONTEXT_MODEL_VERSION,
@@ -36,6 +49,9 @@ const COMPONENT_MODELS=Object.freeze({
  [TRADITIONAL_V6_PHASE2_COMPONENT_VERSION]:V6_CONTEXT_MODEL_VERSION,
  [TRADITIONAL_V6_P1P6_COMPONENT_VERSION]:V6_CONTEXT_MODEL_VERSION,
  [CUBE_TRADITIONAL_V6_COMPONENT_VERSION]:V6_CONTEXT_MODEL_VERSION,
+ [TRADITIONAL_V7_PHASE2_COMPONENT_VERSION]:V7_CONTEXT_MODEL_VERSION,
+ [TRADITIONAL_V7_P1P6_COMPONENT_VERSION]:V7_CONTEXT_MODEL_VERSION,
+ [CUBE_TRADITIONAL_V7_COMPONENT_VERSION]:V7_CONTEXT_MODEL_VERSION,
 });
 export const modelVersionForComponent=v=>COMPONENT_MODELS[v]||null;
 export const supportedComponent=v=>Boolean(modelVersionForComponent(v));
@@ -45,7 +61,9 @@ export function approvedTraditionalSource(p) {
     p?.parent_corpus_version!==V5_PARENT_CORPUS_VERSION)return false;
  if(modelVersionForComponent(p?.corpus_version)===V6_CONTEXT_MODEL_VERSION &&
     p?.parent_corpus_version!==V6_PARENT_CORPUS_VERSION)return false;
- if(p?.set_id==='powered-cube')return [CUBE_TRADITIONAL_COMPONENT_VERSION,CUBE_TRADITIONAL_V4_COMPONENT_VERSION,CUBE_TRADITIONAL_V5_COMPONENT_VERSION,CUBE_TRADITIONAL_V6_COMPONENT_VERSION].includes(p?.corpus_version)&&p.pick_number>=2&&p.pick_number<=7;
- if([TRADITIONAL_V5_P1P6_COMPONENT_VERSION,TRADITIONAL_V6_P1P6_COMPONENT_VERSION].includes(p?.corpus_version))return p.pick_number>=1&&p.pick_number<=6;
- return [TRADITIONAL_COMPONENT_VERSION,TRADITIONAL_PHASE2_COMPONENT_VERSION,TRADITIONAL_V4_PHASE2_COMPONENT_VERSION,TRADITIONAL_V5_PHASE2_COMPONENT_VERSION,TRADITIONAL_V6_PHASE2_COMPONENT_VERSION].includes(p?.corpus_version)&&p.pick_number>=1&&p.pick_number<=8;
+ if(modelVersionForComponent(p?.corpus_version)===V7_CONTEXT_MODEL_VERSION &&
+    p?.parent_corpus_version!==V7_PARENT_CORPUS_VERSION)return false;
+ if(p?.set_id==='powered-cube')return [CUBE_TRADITIONAL_COMPONENT_VERSION,CUBE_TRADITIONAL_V4_COMPONENT_VERSION,CUBE_TRADITIONAL_V5_COMPONENT_VERSION,CUBE_TRADITIONAL_V6_COMPONENT_VERSION,CUBE_TRADITIONAL_V7_COMPONENT_VERSION].includes(p?.corpus_version)&&p.pick_number>=2&&p.pick_number<=7;
+ if([TRADITIONAL_V5_P1P6_COMPONENT_VERSION,TRADITIONAL_V6_P1P6_COMPONENT_VERSION,TRADITIONAL_V7_P1P6_COMPONENT_VERSION].includes(p?.corpus_version))return p.pick_number>=1&&p.pick_number<=6;
+ return [TRADITIONAL_COMPONENT_VERSION,TRADITIONAL_PHASE2_COMPONENT_VERSION,TRADITIONAL_V4_PHASE2_COMPONENT_VERSION,TRADITIONAL_V5_PHASE2_COMPONENT_VERSION,TRADITIONAL_V6_PHASE2_COMPONENT_VERSION,TRADITIONAL_V7_PHASE2_COMPONENT_VERSION].includes(p?.corpus_version)&&p.pick_number>=1&&p.pick_number<=8;
 }

@@ -1,26 +1,31 @@
 // Issue #1863, v7 release step 6: stage, activate, roll back and verify the
-// v7 corpus. Modelled on the v6 release (v6-corpus-cutover.mjs,
-// v6-carry-database-environments.mjs, load_all_trophies.mjs) and run only by
-// release-v7-corpus.yml after the owner's request file is merged to main.
+// v7 corpus: the v7 parent (Premier) and the v7 Traditional components carried
+// from every Live v6 component. Modelled on the v6 release
+// (v6-corpus-cutover.mjs, v6-carry-database-environments.mjs,
+// load_all_trophies.mjs, load-traditional-components.mjs,
+// publish-puzzle-components.mjs) and run only by release-v7-corpus.yml after
+// the owner's request file is on main.
 //
 //   node scripts/v7-corpus-release.mjs CONNECTION policy
-//   node scripts/v7-corpus-release.mjs CONNECTION capture CANDIDATE_DIR STATE.json
-//   node scripts/v7-corpus-release.mjs CONNECTION stage CANDIDATE_DIR STATE.json
-//   node scripts/v7-corpus-release.mjs CONNECTION verify-staged CANDIDATE_DIR STATE.json
+//   node scripts/v7-corpus-release.mjs CONNECTION capture|stage|verify-staged CANDIDATE_DIR STATE.json
 //   node scripts/v7-corpus-release.mjs CONNECTION activate|rollback|verify-active CANDIDATE_DIR STATE.json
 //
 // The candidate directory holds the opened candidate (catalog.json and one
-// <set>.jsonl per set; private, never committed or uploaded in clear). The
-// state file records each set's active v10 snapshot before staging; it is
-// the rollback target and is sealed before it leaves the job.
-// Must run from the generated rollout commit: the v7 corpus, scoring v4, the
-// Map B list and the findability serving policy are all current there.
+// <set>.<corpus version>.jsonl per part; private, never committed or uploaded
+// in clear). The state file records each set's active v10 snapshot and Live
+// v6 components before staging; it is the rollback target and is sealed
+// before it leaves the job. Must run from the generated rollout commit: the
+// v7 corpus, scoring v4, the Map B list and the findability serving policy
+// are all current there.
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
 import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 
+// Activation and rollback are the reviewed v6 statements, unchanged
+// (tests/v7-release-workflows.test.mjs). Rollback also returns every Live
+// component under the v7 parent to Candidate.
 export const ACTIVATE_SQL=`WITH requested AS MATERIALIZED (
       SELECT * FROM jsonb_to_recordset($1::jsonb)
         AS x(set_id text,target_snapshot_id text,previous_snapshot_id text)
@@ -101,6 +106,9 @@ export const ROLLBACK_SQL=`WITH requested AS MATERIALIZED (
       FROM requested r JOIN changed c ON c.set_id=r.set_id
       WHERE s.source_snapshot_id=r.target_snapshot_id
       RETURNING s.source_snapshot_id
+    ), components AS (
+      UPDATE corpus_components SET status='Candidate',status_changed_at=now()
+      WHERE parent_version=$3 AND status='Live' RETURNING component_version
     ), audit AS (
       INSERT INTO corpus_status_events(set_id,auth_user_id,old_status,new_status,reason,admin_identity,source_snapshot_id,previous_source_snapshot_id)
       SELECT c.set_id,NULL,c.status,c.status,$5,$6::jsonb,c.active_snapshot_id,r.target_snapshot_id
@@ -110,6 +118,7 @@ export const ROLLBACK_SQL=`WITH requested AS MATERIALIZED (
       (SELECT count(*) FROM changed)::int changed,
       (SELECT count(*) FROM restored)::int restored,
       (SELECT count(*) FROM staged)::int staged,
+      (SELECT count(*) FROM components)::int components_paused,
       (SELECT count(*) FROM audit)::int audited`;
 
 const sha256=value=>createHash('sha256').update(value).digest('hex');
@@ -118,28 +127,53 @@ const sorted=value=>Array.isArray(value)?value.map(sorted):value&&typeof value==
   Object.fromEntries(Object.keys(value).sort().map(key=>[key,sorted(value[key])])):value;
 
 // Pure checks, unit-tested in tests/v7-release-workflows.test.mjs.
-export function validateCandidate(catalog,{corpusVersion,parentVersion,mapBCorpora,servingPolicyVersion,findabilityPolicy}) {
-  if(catalog?.format_version!=='v7-corpus-candidate-1')throw Error('Unknown v7 candidate format.');
-  if(catalog.corpus_version!==corpusVersion)throw Error('The release commit does not declare this candidate as the current corpus.');
-  if(!mapBCorpora.includes(corpusVersion))throw Error('The release commit does not list the candidate for Map B.');
-  if(servingPolicyVersion!==findabilityPolicy)throw Error('The release commit does not pin the findability serving policy.');
+export function validateCandidate(catalog,{corpusVersion,parentVersion,modelVersion,components,mapBCorpora,servingPolicyVersion,findabilityPolicy}) {
+  if(catalog?.format_version!=='v7-corpus-candidate-2')throw Error('Unknown v7 candidate format.');
+  if(catalog.corpus_version!==corpusVersion||catalog.model_version!==modelVersion)throw Error('The release commit does not declare this candidate as the current corpus.');
   if(catalog.parent_corpus_version!==parentVersion)throw Error('Candidate parent is not the current release parent.');
-  if(!Array.isArray(catalog.sets)||!catalog.sets.length||new Set(catalog.sets.map(s=>s.id)).size!==catalog.sets.length)throw Error('Candidate sets are invalid.');
-  for(const set of catalog.sets) {
-    if(!/^[a-z0-9-]+$/.test(set.id)||set.file!==set.id+'.jsonl'||!/^[a-f0-9]{64}$/.test(set.sha256||''))throw Error('Unsafe candidate entry.');
-    if(set.unscored||set.grade_mismatches||!(set.built>0)||set.built!==set.parents)throw Error(set.id+': candidate is incomplete.');
+  if(JSON.stringify(catalog.components)!==JSON.stringify(components))throw Error('Candidate components differ from the release commit.');
+  const listed=[corpusVersion,...Object.values(components)];
+  if(listed.some(v=>!mapBCorpora.includes(v)))throw Error('The release commit does not list every v7 version for Map B.');
+  if(servingPolicyVersion!==findabilityPolicy)throw Error('The release commit does not pin the findability serving policy.');
+  if(catalog.score_records_not_carried!==0)throw Error('Score records were left out of the candidate.');
+  const parts=catalog.parts;
+  if(!Array.isArray(parts)||!parts.length)throw Error('Candidate parts are missing.');
+  const keys=new Set();
+  for(const part of parts) {
+    const key=part.set_id+'|'+part.corpus_version;
+    if(keys.has(key))throw Error('Duplicate candidate part.');
+    keys.add(key);
+    if(!/^[a-z0-9-]+$/.test(part.set_id||'')||part.file!==`${part.set_id}.${part.corpus_version}.jsonl`||!/^[a-f0-9]{64}$/.test(part.sha256||''))throw Error('Unsafe candidate entry.');
+    if(part.kind==='parent'?part.corpus_version!==corpusVersion||part.source_corpus_version!==parentVersion
+      :part.kind!=='component'||components[part.source_corpus_version]!==part.corpus_version)throw Error('Candidate part identity is invalid.');
+    if(part.unscored||part.grade_mismatches||!(part.built>0)||part.built!==part.parents)throw Error(`${part.set_id} ${part.corpus_version}: candidate is incomplete.`);
   }
+  for(const part of parts.filter(p=>p.kind==='component'))
+    if(!keys.has(part.set_id+'|'+corpusVersion))throw Error(part.set_id+': a component needs its parent part.');
   return catalog;
 }
 export function cutoverMapping(catalog,state,targetSnapshot) {
   const before=new Map((state?.environment||[]).map(e=>[e.set_id,e]));
-  const mapping=catalog.sets.map(set=>{
-    const previous=before.get(set.id);
-    if(!previous?.active_snapshot_id)throw Error('No captured v10 snapshot for '+set.id);
-    return {set_id:set.id,previous_snapshot_id:previous.active_snapshot_id,target_snapshot_id:targetSnapshot(previous.active_snapshot_id)};
+  const mapping=catalog.parts.filter(part=>part.kind==='parent').map(part=>{
+    const previous=before.get(part.set_id);
+    if(!previous?.active_snapshot_id)throw Error('No captured v10 snapshot for '+part.set_id);
+    return {set_id:part.set_id,previous_snapshot_id:previous.active_snapshot_id,target_snapshot_id:targetSnapshot(previous.active_snapshot_id)};
   }).sort((a,b)=>a.set_id.localeCompare(b.set_id));
   if(new Set(mapping.map(x=>x.target_snapshot_id)).size!==mapping.length)throw Error('Duplicate v7 snapshot identity.');
   return mapping;
+}
+// Every Live v6 component captured before staging must be carried, and only those.
+export function componentPlan(catalog,state) {
+  const parts=catalog.parts.filter(part=>part.kind==='component');
+  const live=(state?.components||[]).map(c=>`${c.set_id}|${c.component_version}`).sort();
+  const carried=parts.map(part=>`${part.set_id}|${part.source_corpus_version}`).sort();
+  if(JSON.stringify(live)!==JSON.stringify(carried))throw Error('The candidate does not carry exactly the Live v6 Traditional components.');
+  return parts;
+}
+export function carriedComponentManifest(source,{component,parentVersion,modelVersion,sourceComponent,sha256}) {
+  const {full_import,...manifest}=source||{};
+  return {...manifest,component_version:component,model_version:modelVersion,parent_corpus_version:parentVersion,
+    v7_source_component:sourceComponent,v7_candidate_sha256:sha256};
 }
 
 async function* jsonLines(file) {
@@ -153,10 +187,12 @@ async function main() {
   if(!connection||!actions.includes(action))throw Error('Usage: node scripts/v7-corpus-release.mjs CONNECTION '+actions.join('|')+' [CANDIDATE_DIR STATE.json]');
   const draftRun=await import('../draft-run.mjs');
   const serving=await import('../serving-quality.mjs');
-  const {v7SnapshotId}=await import('./v7-corpus.mjs');
+  const {v7SnapshotId,V7_RELEASE}=await import('./v7-corpus.mjs');
+  const {TRADITIONAL_GATE_VERSION}=await import('../corpus-components.mjs');
   const {corpusDatabase}=await import('./neon-corpus-db.mjs');
   const query=corpusDatabase(connection);
-  const PARENT=draftRun.V6_CORPUS_VERSION,TARGET=draftRun.DRAFT_RUN_CORPUS_VERSION;
+  const PARENT=V7_RELEASE.parentVersion,TARGET=draftRun.DRAFT_RUN_CORPUS_VERSION,MODEL=V7_RELEASE.modelVersion;
+  if(TARGET!==V7_RELEASE.version||draftRun.V6_CORPUS_VERSION!==PARENT)throw Error('Run from the generated v7 rollout commit.');
 
   // The v7 serving policy row: written once from serving-quality.mjs, then
   // verified equal. A differing recorded row is never overwritten.
@@ -175,27 +211,36 @@ async function main() {
 
   if(!candidateRoot||!stateFile)throw Error('CANDIDATE_DIR and STATE.json are required.');
   const catalog=validateCandidate(JSON.parse(fs.readFileSync(path.join(candidateRoot,'catalog.json'),'utf8')),{
-    corpusVersion:TARGET,parentVersion:PARENT,mapBCorpora:draftRun.DRAFT_RUN_MAP_B_CORPORA,
+    corpusVersion:TARGET,parentVersion:PARENT,modelVersion:MODEL,components:V7_RELEASE.components,mapBCorpora:draftRun.DRAFT_RUN_MAP_B_CORPORA,
     servingPolicyVersion:serving.SERVING_POLICY_VERSION,findabilityPolicy:serving.FINDABILITY_SERVING_POLICY_VERSION});
-  for(const set of catalog.sets)
-    if(sha256(fs.readFileSync(path.join(candidateRoot,set.file)))!==set.sha256)throw Error('Candidate checksum mismatch: '+set.id);
-  const ids=catalog.sets.map(s=>s.id);
+  for(const part of catalog.parts)
+    if(sha256(fs.readFileSync(path.join(candidateRoot,part.file)))!==part.sha256)throw Error(`Candidate checksum mismatch: ${part.set_id} ${part.corpus_version}`);
+  const parentParts=catalog.parts.filter(part=>part.kind==='parent');
+  const ids=parentParts.map(part=>part.set_id);
+  const pgArray=values=>'{'+values.map(v=>'"'+v+'"').join(',')+'}';
   const environment=async()=>(await query(`SELECT p.set_id,p.status,p.active_snapshot_id,s.corpus_version,s.lifecycle_status,s.schema_version
     FROM draft_run_environment_policy p JOIN corpus_source_snapshots s ON s.source_snapshot_id=p.active_snapshot_id
-    WHERE p.set_id=ANY($1::text[]) ORDER BY p.set_id`,['{'+ids.map(id=>'"'+id+'"').join(',')+'}'])).rows;
+    WHERE p.set_id=ANY($1::text[]) ORDER BY p.set_id`,[pgArray(ids)])).rows;
+  const liveComponents=async parent=>(await query(`SELECT set_id,component_version,status FROM corpus_components
+    WHERE parent_version=$1 AND status='Live' ORDER BY set_id,component_version`,[parent])).rows;
 
   if(action==='capture') {
     const rows=await environment();
     if(rows.length!==ids.length||rows.some(r=>r.corpus_version!==PARENT||r.schema_version==='historical-frozen'))
       throw Error('Every candidate set must be active on a first-class v10 snapshot before staging.');
-    fs.writeFileSync(stateFile,JSON.stringify({parent_corpus_version:PARENT,corpus_version:TARGET,captured_at:new Date().toISOString(),
-      environment:rows.map(({set_id,status,active_snapshot_id})=>({set_id,status,active_snapshot_id}))},null,2)+'\n',{mode:0o600});
-    console.log(JSON.stringify({captured:rows.length}));
+    const components=(await liveComponents(PARENT)).map(({set_id,component_version})=>({set_id,component_version}));
+    const state={parent_corpus_version:PARENT,corpus_version:TARGET,captured_at:new Date().toISOString(),
+      environment:rows.map(({set_id,status,active_snapshot_id})=>({set_id,status,active_snapshot_id})),components};
+    componentPlan(catalog,state);
+    fs.writeFileSync(stateFile,JSON.stringify(state,null,2)+'\n',{mode:0o600});
+    console.log(JSON.stringify({captured_sets:rows.length,captured_components:components.length}));
     return;
   }
   const state=JSON.parse(fs.readFileSync(stateFile,'utf8'));
   if(state.parent_corpus_version!==PARENT||state.corpus_version!==TARGET)throw Error('State file is for another release.');
   const mapping=cutoverMapping(catalog,state,parent=>v7SnapshotId(TARGET,parent));
+  const componentParts=componentPlan(catalog,state);
+  const partFor=setId=>parentParts.find(part=>part.set_id===setId);
 
   if(action==='stage') {
     await recordPolicy();
@@ -204,17 +249,18 @@ async function main() {
     const {refreshServingStatistics}=await import('../worker/serving-statistics.mjs');
     const {checkTrophyDecks,sourcePuzzleCounts}=await import('./trophy-deck-coverage.mjs');
     // Every file is checked, decklists included, before any write.
-    for(const set of catalog.sets) {
+    for(const part of catalog.parts) {
       const puzzles=[];
-      for await(const puzzle of jsonLines(path.join(candidateRoot,set.file))) {
-        if(puzzle.set_id!==set.id||puzzle.corpus_version!==TARGET)throw Error(set.id+': candidate puzzle identity mismatch');
+      for await(const puzzle of jsonLines(path.join(candidateRoot,part.file))) {
+        if(puzzle.set_id!==part.set_id||puzzle.corpus_version!==part.corpus_version||puzzle.model_version!==MODEL
+          ||(part.kind==='component'&&puzzle.parent_corpus_version!==TARGET))throw Error(`${part.set_id} ${part.corpus_version}: candidate puzzle identity mismatch`);
         puzzles.push(puzzle);
       }
-      if(puzzles.length!==set.built)throw Error(set.id+': candidate count mismatch');
-      await checkTrophyDecks(set.id,sourcePuzzleCounts(puzzles),`${TARGET} ${set.id}`);
+      if(puzzles.length!==part.built)throw Error(`${part.set_id} ${part.corpus_version}: candidate count mismatch`);
+      await checkTrophyDecks(part.set_id,sourcePuzzleCounts(puzzles),`${part.corpus_version} ${part.set_id}`);
     }
     for(const item of mapping) {
-      const set=catalog.sets.find(s=>s.id===item.set_id);
+      const part=partFor(item.set_id);
       // Baseline row: the v10 manifest, carried (v6-carry-database-environments.mjs).
       const parentRow=(await query('SELECT manifest FROM corpus_set_versions WHERE set_id=$1 AND corpus_version=$2',[item.set_id,PARENT])).rows[0];
       if(!parentRow)throw Error(item.set_id+': no v10 baseline row');
@@ -231,15 +277,15 @@ async function main() {
           importer_identity,$4,manifest||jsonb_build_object('v7_parent_snapshot_id',source_snapshot_id,'v7_candidate_sha256',$5::text),'Blocked'
         FROM corpus_source_snapshots WHERE source_snapshot_id=$2 AND set_id=$6 AND corpus_version=$7
         ON CONFLICT(source_snapshot_id) DO NOTHING`,
-        [item.target_snapshot_id,item.previous_snapshot_id,TARGET,catalog.model_version,set.sha256,item.set_id,PARENT]);
+        [item.target_snapshot_id,item.previous_snapshot_id,TARGET,MODEL,part.sha256,item.set_id,PARENT]);
       const snapshot=(await query('SELECT lifecycle_status,manifest FROM corpus_source_snapshots WHERE source_snapshot_id=$1 AND set_id=$2 AND corpus_version=$3',
         [item.target_snapshot_id,item.set_id,TARGET])).rows[0];
       if(!snapshot)throw Error(item.set_id+': v7 snapshot was not created');
-      if(parse(snapshot.manifest).v7_candidate_sha256!==set.sha256)throw Error(item.set_id+': an existing v7 snapshot holds another candidate');
+      if(parse(snapshot.manifest).v7_candidate_sha256!==part.sha256)throw Error(item.set_id+': an existing v7 snapshot holds another candidate');
       if(snapshot.lifecycle_status==='Blocked') {
         let batch=[];
         const flush=async()=>{if(!batch.length)return;await insertTrophyBatch(query,batch,{sourceSnapshotId:item.target_snapshot_id});await scoreImportedPuzzles(query,batch);batch=[];};
-        for await(const puzzle of jsonLines(path.join(candidateRoot,set.file))){batch.push(puzzle);if(batch.length===250)await flush();}
+        for await(const puzzle of jsonLines(path.join(candidateRoot,part.file))){batch.push(puzzle);if(batch.length===250)await flush();}
         await flush();
         await query(`INSERT INTO corpus_source_snapshot_trajectories(source_snapshot_id,source_draft_hash,event_type,wins,losses,qualified,included,puzzle_count,exclusion_reason)
           SELECT $1,source_draft_hash,event_type,wins,losses,qualified,included,puzzle_count,exclusion_reason
@@ -250,39 +296,96 @@ async function main() {
       }
       const count=Number((await query('SELECT count(*)::int n FROM draft_run_verified_puzzles WHERE set_id=$1 AND corpus_version=$2 AND source_snapshot_id=$3',
         [item.set_id,TARGET,item.target_snapshot_id])).rows[0].n);
-      if(count!==set.built)throw Error(item.set_id+': staged count does not match the candidate');
+      if(count!==part.built)throw Error(item.set_id+': staged count does not match the candidate');
       console.log(JSON.stringify({set:item.set_id,staged:count,lifecycle:snapshot.lifecycle_status}));
+    }
+    // Traditional: each Live v6 component is carried as a Candidate v7
+    // component under the v7 parent (load-traditional-components.mjs pattern).
+    // Its gates are the v6 component's latest ready health check; the stored
+    // counts must match the candidate exactly.
+    for(const part of componentParts) {
+      const source=(await query(`SELECT v.manifest,h.ready,h.report,h.gate_version FROM corpus_components c
+        JOIN corpus_set_versions v ON v.set_id=c.set_id AND v.corpus_version=c.component_version
+        LEFT JOIN LATERAL(SELECT * FROM corpus_health_checks q WHERE q.set_id=c.set_id AND q.corpus_version=c.component_version
+          ORDER BY checked_at DESC,id DESC LIMIT 1) h ON true
+        WHERE c.set_id=$1 AND c.component_version=$2 AND c.parent_version=$3 AND c.status='Live'`,[part.set_id,part.source_corpus_version,PARENT])).rows[0];
+      if(!source)throw Error(`${part.set_id}: ${part.source_corpus_version} is not Live under the v10 parent`);
+      if(!(source.ready===true||source.ready==='t')||source.gate_version!==TRADITIONAL_GATE_VERSION)throw Error(`${part.set_id}: ${part.source_corpus_version} has no ready Traditional health check`);
+      const manifest=carriedComponentManifest(parse(source.manifest),{component:part.corpus_version,parentVersion:TARGET,modelVersion:MODEL,
+        sourceComponent:part.source_corpus_version,sha256:part.sha256});
+      await query('INSERT INTO corpus_set_versions(set_id,corpus_version,manifest,last_successful_import) VALUES($1,$2,$3::jsonb,now()) ON CONFLICT DO NOTHING',
+        [part.set_id,part.corpus_version,JSON.stringify(manifest)]);
+      const stored=(await query('SELECT manifest FROM corpus_set_versions WHERE set_id=$1 AND corpus_version=$2',[part.set_id,part.corpus_version])).rows[0];
+      if(JSON.stringify(sorted(parse(stored.manifest)))!==JSON.stringify(sorted(manifest)))throw Error(`${part.set_id}: an existing ${part.corpus_version} manifest differs`);
+      await query("INSERT INTO corpus_components(set_id,parent_version,component_version,event_type,model_version) VALUES($1,$2,$3,'TradDraft',$4) ON CONFLICT DO NOTHING",
+        [part.set_id,TARGET,part.corpus_version,MODEL]);
+      const row=(await query('SELECT status,parent_version FROM corpus_components WHERE set_id=$1 AND component_version=$2',[part.set_id,part.corpus_version])).rows[0];
+      if(row?.parent_version!==TARGET)throw Error(`${part.set_id}: ${part.corpus_version} belongs to another parent`);
+      if(row.status==='Candidate') {
+        let batch=[];
+        const flush=async()=>{if(!batch.length)return;await insertTrophyBatch(query,batch,{componentVersion:part.corpus_version});await scoreImportedPuzzles(query,batch);batch=[];};
+        for await(const puzzle of jsonLines(path.join(candidateRoot,part.file))){batch.push(puzzle);if(batch.length===250)await flush();}
+        await flush();
+        await query(`INSERT INTO corpus_trophy_trajectories(set_id,corpus_version,source_draft_hash,event_type,wins,losses,qualified,included,puzzle_count,exclusion_reason)
+          SELECT set_id,$2,source_draft_hash,event_type,wins,losses,qualified,included,puzzle_count,exclusion_reason
+          FROM corpus_trophy_trajectories WHERE set_id=$1 AND corpus_version=$3 ON CONFLICT DO NOTHING`,[part.set_id,part.corpus_version,part.source_corpus_version]);
+        await query(`INSERT INTO corpus_source_exclusions(set_id,corpus_version,source_draft_hash,reason,evidence)
+          SELECT set_id,$2,source_draft_hash,reason,evidence FROM corpus_source_exclusions WHERE set_id=$1 AND corpus_version=$3
+          ON CONFLICT DO NOTHING`,[part.set_id,part.corpus_version,part.source_corpus_version]);
+      } else if(row.status!=='Live')throw Error(`${part.set_id}: ${part.corpus_version} is ${row.status}`);
+      const n=(await query(`SELECT count(*)::int n,count(*) FILTER(WHERE interesting)::int usable,
+          count(*) FILTER(WHERE NOT EXISTS(SELECT 1 FROM draft_run_puzzle_ratings r WHERE r.puzzle_id=p.puzzle_id AND r.difficulty_version='support-ratio-v1'))::int unrated
+        FROM draft_run_verified_puzzles p WHERE set_id=$1 AND corpus_version=$2`,[part.set_id,part.corpus_version])).rows[0];
+      const ready=Number(n.n)===part.built&&Number(n.unrated)===0;
+      await query(`INSERT INTO corpus_health_checks(set_id,corpus_version,manifest_hash,gate_version,ready,report)
+        SELECT set_id,corpus_version,md5(manifest::text),$3,$4::boolean,$5::jsonb FROM corpus_set_versions WHERE set_id=$1 AND corpus_version=$2`,
+        [part.set_id,part.corpus_version,TRADITIONAL_GATE_VERSION,ready,JSON.stringify({carried_from:part.source_corpus_version,
+          source_report:parse(source.report),v7:{puzzles:Number(n.n),usable_puzzles:Number(n.usable),unrated:Number(n.unrated)}})]);
+      if(!ready)throw Error(`${part.set_id}: staged ${part.corpus_version} does not match the candidate`);
+      console.log(JSON.stringify({set:part.set_id,component:part.corpus_version,staged:Number(n.n),status:row.status}));
     }
     await refreshServingStatistics(query);
     return;
   }
 
-  async function verifyStaged(lifecycles) {
+  // Every staged byte equals the candidate, and findability is stored for every rating.
+  async function verifyPart(part,where,params) {
+    const expected=new Map();
+    for await(const puzzle of jsonLines(path.join(candidateRoot,part.file)))expected.set(puzzle.puzzle_id,sha256(JSON.stringify(sorted(puzzle))));
+    let after='',seen=0;
+    for(;;) {
+      const rows=(await query(`SELECT p.puzzle_id,p.payload,r.findability,pack1_trophy_findability(p.payload) expected_findability
+        FROM draft_run_verified_puzzles p LEFT JOIN draft_run_puzzle_ratings r ON r.puzzle_id=p.puzzle_id AND r.difficulty_version='support-ratio-v1'
+        WHERE ${where} AND p.puzzle_id>$${params.length+1} ORDER BY p.puzzle_id LIMIT 2000`,[...params,after])).rows;
+      if(!rows.length)break;
+      for(const row of rows) {
+        if(expected.get(row.puzzle_id)!==sha256(JSON.stringify(sorted(parse(row.payload)))))throw Error(`${part.set_id} ${part.corpus_version}: a staged payload differs from the candidate`);
+        if(row.findability==null||Number(row.findability)!==Number(row.expected_findability))throw Error(`${part.set_id} ${part.corpus_version}: findability is missing or differs from the payload`);
+        seen++;
+      }
+      after=rows.at(-1).puzzle_id;
+    }
+    if(seen!==expected.size)throw Error(`${part.set_id} ${part.corpus_version}: staged puzzle count differs from the candidate`);
+  }
+  async function verifyStaged(lifecycles,componentStatus) {
     for(const item of mapping) {
-      const set=catalog.sets.find(s=>s.id===item.set_id);
       const snapshot=(await query('SELECT lifecycle_status FROM corpus_source_snapshots WHERE source_snapshot_id=$1',[item.target_snapshot_id])).rows[0];
       if(!lifecycles.includes(snapshot?.lifecycle_status))throw Error(`${item.set_id}: v7 snapshot is ${snapshot?.lifecycle_status||'missing'}, expected ${lifecycles.join(' or ')}`);
-      // Every staged byte equals the candidate, and findability is stored for every rating.
-      const expected=new Map();
-      for await(const puzzle of jsonLines(path.join(candidateRoot,set.file)))expected.set(puzzle.puzzle_id,sha256(JSON.stringify(sorted(puzzle))));
-      let after='',seen=0;
-      for(;;) {
-        const rows=(await query(`SELECT p.puzzle_id,p.payload,r.findability,pack1_trophy_findability(p.payload) expected_findability
-          FROM draft_run_verified_puzzles p LEFT JOIN draft_run_puzzle_ratings r ON r.puzzle_id=p.puzzle_id AND r.difficulty_version='support-ratio-v1'
-          WHERE p.source_snapshot_id=$1 AND p.puzzle_id>$2 ORDER BY p.puzzle_id LIMIT 2000`,[item.target_snapshot_id,after])).rows;
-        if(!rows.length)break;
-        for(const row of rows) {
-          if(expected.get(row.puzzle_id)!==sha256(JSON.stringify(sorted(parse(row.payload)))))throw Error(item.set_id+': a staged payload differs from the candidate');
-          if(row.findability==null||Number(row.findability)!==Number(row.expected_findability))throw Error(item.set_id+': findability is missing or differs from the payload');
-          seen++;
-        }
-        after=rows.at(-1).puzzle_id;
-      }
-      if(seen!==expected.size)throw Error(item.set_id+': staged puzzle count differs from the candidate');
+      await verifyPart(partFor(item.set_id),'p.source_snapshot_id=$1',[item.target_snapshot_id]);
     }
-    return {verified:true,sets:mapping.length};
+    const env=new Map((await environment()).map(row=>[row.set_id,row.status]));
+    for(const part of componentParts) {
+      const row=(await query('SELECT status FROM corpus_components WHERE set_id=$1 AND component_version=$2 AND parent_version=$3',[part.set_id,part.corpus_version,TARGET])).rows[0];
+      const wanted=componentStatus(env.get(part.set_id));
+      if(!wanted.includes(row?.status))throw Error(`${part.set_id}: ${part.corpus_version} is ${row?.status||'missing'}, expected ${wanted.join(' or ')}`);
+      await verifyPart(part,'p.set_id=$1 AND p.corpus_version=$2',[part.set_id,part.corpus_version]);
+    }
+    return {verified:true,sets:mapping.length,components:componentParts.length};
   }
-  if(action==='verify-staged'){console.log(JSON.stringify(await verifyStaged(['Candidate'])));return;}
+  const staged=()=>['Candidate'];
+  // After activation a component serves only where its environment is Live.
+  const published=status=>status==='Live'?['Live']:['Candidate'];
+  if(action==='verify-staged'){console.log(JSON.stringify(await verifyStaged(['Candidate'],staged)));return;}
 
   const {DRAFT_RUN_DIFFICULTY_VERSION}=await import('../draft-run-difficulty.mjs');
   const {CORPUS_GATE_VERSION}=await import('../corpus-quality.mjs');
@@ -298,24 +401,27 @@ async function main() {
       WHERE rv.singleton`,[parent,DRAFT_RUN_DIFFICULTY_VERSION,policy,readiness.READINESS_CACHE_SCHEMA])).rows[0];
     return {...row,ready:row?.ready===true||row?.ready==='t'};
   }
-  async function verifyPointers(expected) {
+  async function pointersAt(expected) {
     const rows=await environment();
-    if(rows.length!==mapping.length)throw Error('Cutover environments are missing.');
-    for(const row of rows) {
+    if(rows.length!==mapping.length)return false;
+    return rows.every(row=>{
       const item=mapping.find(x=>x.set_id===row.set_id);
       const wanted=expected==='target'?item.target_snapshot_id:item.previous_snapshot_id;
-      if(row.active_snapshot_id!==wanted||row.corpus_version!==(expected==='target'?TARGET:PARENT))throw Error(`${row.set_id}: active pointer is not the expected ${expected} snapshot`);
-      if(row.status==='Live'&&row.lifecycle_status!=='Approved')throw Error(row.set_id+': Live environment snapshot is not Approved');
-    }
+      return row.active_snapshot_id===wanted&&row.corpus_version===(expected==='target'?TARGET:PARENT)
+        &&(row.status!=='Live'||row.lifecycle_status==='Approved');
+    });
+  }
+  async function verifyPointers(expected) {
+    if(!await pointersAt(expected))throw Error(`Active pointers are not all at the expected ${expected} snapshots.`);
   }
   // The v10 runtime (bridge) keeps serving under the v6 policy until replaced.
   const bridge=()=>parentReady(PARENT,serving.IMPLIED_SCORE_SERVING_POLICY_VERSION);
   if(action==='verify-active') {
-    await verifyStaged(['Approved','Candidate']);
+    await verifyStaged(['Approved','Candidate'],published);
     await verifyPointers('target');
     const [v10,v7]=await Promise.all([bridge(),parentReady(TARGET,serving.SERVING_POLICY_VERSION)]);
     if(!v7.ready)throw Error('v7 readiness is not ready after activation.');
-    console.log(JSON.stringify({verified:true,v10_bridge_ready:v10.ready,v7_ready:v7.ready,sets:mapping.length}));
+    console.log(JSON.stringify({verified:true,v10_bridge_ready:v10.ready,v7_ready:v7.ready,sets:mapping.length,components:componentParts.length}));
     return;
   }
   const {verifyCorpusPublicationToken,CORPUS_PUBLICATION_AUDIENCE}=await import('../worker/trophy-import-auth.mjs');
@@ -327,21 +433,50 @@ async function main() {
   const reason=`Owner-approved v7 ${action}; candidate run ${process.env.V7_CANDIDATE_RUN_ID||'unknown'}, workflow run ${identity.run_id}`;
   const mapJson=JSON.stringify(mapping);
   if(action==='activate') {
-    await verifyStaged(['Candidate']);
-    const result=(await query(ACTIVATE_SQL,[mapJson,PARENT,TARGET,CORPUS_GATE_VERSION,mapping.length,reason,JSON.stringify(identity)])).rows[0];
-    if(Number(result?.changed)!==mapping.length||Number(result?.superseded)!==mapping.length||Number(result?.audited)!==mapping.length)
-      throw Error('Cross-version activation compare-and-swap failed: '+JSON.stringify(result));
+    let result={resumed:true};
+    if(await pointersAt('target')) {
+      // A re-run after a committed swap publishes what is left; pointers stay.
+      await verifyStaged(['Approved','Candidate'],status=>status==='Live'?['Candidate','Live']:['Candidate']);
+    } else {
+      await verifyStaged(['Candidate'],staged);
+      result=(await query(ACTIVATE_SQL,[mapJson,PARENT,TARGET,CORPUS_GATE_VERSION,mapping.length,reason,JSON.stringify(identity)])).rows[0];
+      if(Number(result?.changed)!==mapping.length||Number(result?.superseded)!==mapping.length||Number(result?.audited)!==mapping.length)
+        throw Error('Cross-version activation compare-and-swap failed: '+JSON.stringify(result));
+    }
     await readiness.registerServingReadiness(query);
-    const ready=await readiness.awaitServingReadiness(query);
+    let ready=await readiness.awaitServingReadiness(query);
     if(!ready.ready)throw Error('v7 activation committed but readiness is not ready: '+JSON.stringify({state:ready.state}));
     await verifyPointers('target');
-    console.log(JSON.stringify({activated:true,...result,v10_bridge:await bridge()}));
+    // Publish each carried Traditional component under a Live environment,
+    // through the reviewed admin transition (publish-puzzle-components.mjs).
+    const {handleCorpusAdmin}=await import('../worker/corpus-admin.mjs');
+    const env=new Map((await environment()).map(row=>[row.set_id,row.status]));
+    const outcome={published:0,already_live:0,deferred:0};
+    for(const part of componentParts) {
+      const row=(await query('SELECT status FROM corpus_components WHERE set_id=$1 AND component_version=$2 AND parent_version=$3',[part.set_id,part.corpus_version,TARGET])).rows[0];
+      if(row?.status==='Live'){outcome.already_live++;continue;}
+      if(row?.status!=='Candidate')throw Error(`${part.set_id}: ${part.corpus_version} is ${row?.status||'missing'}`);
+      if(env.get(part.set_id)!=='Live'){outcome.deferred++;continue;}
+      const change=await handleCorpusAdmin(new Request(`https://packone.pro/v1/admin/corpus/${part.set_id}/components/${part.corpus_version}/status`,{method:'POST'}),
+        query,async()=>({oldStatus:'Candidate',status:'Live',corpusVersion:TARGET,reason}),null,identity);
+      if(!change?.ok)throw Error(`${part.set_id}: ${part.corpus_version} publication was refused`);
+      outcome.published++;
+    }
+    ready=await readiness.awaitServingReadiness(query,{deadlineMs:15*60*1000});
+    if(!ready.ready)throw Error('Components published but readiness is not ready: '+JSON.stringify({state:ready.state}));
+    await verifyStaged(['Approved','Candidate'],published);
+    console.log(JSON.stringify({activated:true,...result,components:outcome,v10_bridge:await bridge()}));
   } else {
     const result=(await query(ROLLBACK_SQL,[mapJson,PARENT,TARGET,mapping.length,reason,JSON.stringify(identity)])).rows[0];
     if(Number(result?.changed)!==mapping.length||Number(result?.audited)!==mapping.length)throw Error('Cross-version rollback compare-and-swap failed: '+JSON.stringify(result));
     const v10=await bridge();
     if(!v10.ready)throw Error('Restored v10 revision is not ready after rollback.');
     await verifyPointers('previous');
+    // Rollback paused every v7 component; the v6 components under v10 never left Live.
+    const v6=(await liveComponents(PARENT)).map(c=>`${c.set_id}|${c.component_version}`).sort();
+    if(JSON.stringify(v6)!==JSON.stringify((state.components||[]).map(c=>`${c.set_id}|${c.component_version}`).sort()))
+      throw Error('The v6 Traditional components are not all Live after rollback.');
+    if((await liveComponents(TARGET)).length)throw Error('A v7 component is still Live after rollback.');
     console.log(JSON.stringify({rolled_back:true,...result,v10}));
   }
 }
