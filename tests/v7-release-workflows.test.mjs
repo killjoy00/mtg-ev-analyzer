@@ -69,7 +69,7 @@ test('request validation: exact fields, matching inputs and a recorded approval'
   const activate={...good,action:'activate',stage_run_id:'654321',bridge_commit:other};
   assert.equal(validateRequest('release',activate,{...inputs,action:'activate',stage_run_id:'654321',bridge_commit:other}),activate);
   assert.throws(()=>validateRequest('release',activate,{...inputs,action:'activate',stage_run_id:'654322',bridge_commit:other}),/stage_run_id/);
-  const build={operation:'rebuild-v7-corpus',corpus_version:'elite-trophy-joint-v11',model_version:'j2-s1-embedding-hl14-norm',
+  const build={operation:'rebuild-v7-corpus',corpus_version:'joint-fixture-corpus-v11',model_version:'j2-s1-embedding-hl14-norm',
     shipped_refit_run_id:'987654321',owner_approval:'Owner approved building the v7 corpus.'};
   assert.equal(validateRequest('rebuild',build,{shipped_refit_run_id:'987654321'}),build);
   assert.throws(()=>validateRequest('rebuild',build,{shipped_refit_run_id:'987654322'}),/shipped-refit run/);

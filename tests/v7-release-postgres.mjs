@@ -11,7 +11,7 @@ import {v7SnapshotId} from '../scripts/v7-corpus.mjs';
 
 const pool=fixturePool(),client=await pool.connect();
 const query=(text,values=[])=>client.query(text,values);
-const V7='elite-trophy-joint-fixture-v1',set='ktk';
+const V7='joint-fixture-corpus-v1',set='ktk';
 try {
   await query('BEGIN');
   const before=(await query(`SELECT p.status,p.active_snapshot_id,s.lifecycle_status FROM draft_run_environment_policy p

@@ -31,7 +31,10 @@ const check=(ok,message)=>{assert.ok(ok,message);tests++;};
 try {
   await query('BEGIN');
   check(!(await query("SELECT to_regclass('draft_run_serving_policies') t")).rows[0].t,'The fresh fixture does not hold the owner-gated migration');
-  const existing=(await query('SELECT id FROM draft_run_serving_snapshots WHERE serving_policy_version=$1 ORDER BY id DESC LIMIT 1',[SERVING_POLICY_VERSION])).rows[0]?.id;
+  // A fresh cache from the pre-0089 function, whatever earlier suites did to the fixture.
+  await query('UPDATE draft_run_serving_revision SET revision=revision+1 WHERE singleton');
+  const existing=await build(SERVING_POLICY_VERSION);
+  check(existing&&await matches(SERVING_POLICY_VERSION,existing),'The pre-0089 builder and carry check agree');
   await query(fs.readFileSync('migrations/0089_v7_findability_serving_policies.sql','utf8'));
   // v6: the recorded row is the old literal, and the cache built before 0089
   // still equals what the derived functions expect.

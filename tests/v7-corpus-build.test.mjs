@@ -9,7 +9,7 @@ import {buildV7Corpus,declareV7,v7PuzzleId,v7SnapshotId,candidateCatalog} from '
 import * as current from '../draft-run.mjs';
 import * as serving from '../serving-quality.mjs';
 
-const V7='elite-trophy-joint-fixture-v1';
+const V7='joint-fixture-corpus-v1';
 const PARENT=current.V6_CORPUS_VERSION;
 
 // Import draft-run.mjs and serving-quality.mjs as the generated rollout commit
