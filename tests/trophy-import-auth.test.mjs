@@ -399,7 +399,7 @@ test('image markers clear only after every served v9 parent or Live component ca
   await assert.rejects(normalizeResolvedImageMarkers(query,['not-a-real-environment']),/registered environments/);
 });
 
-import {verifyCorpusPublicationToken,CORPUS_PUBLICATION_AUDIENCE,CORPUS_PUBLICATION_WORKFLOW,V5_CORPUS_RELEASE_WORKFLOW,V6_CORPUS_RELEASE_WORKFLOW} from '../worker/trophy-import-auth.mjs';
+import {verifyCorpusPublicationToken,CORPUS_PUBLICATION_AUDIENCE,CORPUS_PUBLICATION_WORKFLOW,V5_CORPUS_RELEASE_WORKFLOW,V6_CORPUS_RELEASE_WORKFLOW,V7_CORPUS_RELEASE_WORKFLOW} from '../worker/trophy-import-auth.mjs';
 test('source publication requires its own signed main workflow and audience',async()=>{
  const c={...claims,aud:CORPUS_PUBLICATION_AUDIENCE,workflow_ref:CORPUS_PUBLICATION_WORKFLOW,actor:'release-operator'};
  const identity=await verifyCorpusPublicationToken(token(c),async()=>[jwk],1000);
@@ -408,6 +408,12 @@ test('source publication requires its own signed main workflow and audience',asy
  assert.equal(releaseIdentity.workflow_ref,V5_CORPUS_RELEASE_WORKFLOW);
  const v6Identity=await verifyCorpusPublicationToken(token({...c,workflow_ref:V6_CORPUS_RELEASE_WORKFLOW}),async()=>[jwk],1000);
  assert.equal(v6Identity.workflow_ref,V6_CORPUS_RELEASE_WORKFLOW);
+ const v7Identity=await verifyCorpusPublicationToken(token({...c,workflow_ref:V7_CORPUS_RELEASE_WORKFLOW}),async()=>[jwk],1000);
+ assert.equal(v7Identity.workflow_ref,V7_CORPUS_RELEASE_WORKFLOW);
+ // Only main: the v7 release workflow on any other ref is refused.
+ await assert.rejects(verifyCorpusPublicationToken(token({...c,workflow_ref:V7_CORPUS_RELEASE_WORKFLOW.replace('@refs/heads/main','@refs/heads/claude/v7'),ref:'refs/heads/claude/v7'}),async()=>[jwk],1000),/denied/);
+ // The rebuild workflow never publishes.
+ await assert.rejects(verifyCorpusPublicationToken(token({...c,workflow_ref:V7_CORPUS_RELEASE_WORKFLOW.replace('release-v7-corpus','rebuild-v7-draft-run-corpus')}),async()=>[jwk],1000),/denied/);
  await assert.rejects(verifyCorpusPublicationToken(token(),async()=>[jwk],1000),/denied/);
  await assert.rejects(verifyImportToken(token(c),async()=>[jwk],1000),/denied/);
  for(const patch of [{ref:'refs/heads/pr'},{event_name:'pull_request'},{repository_id:'other'},{workflow_ref:IMPORT_WORKFLOW}])await assert.rejects(verifyCorpusPublicationToken(token({...c,...patch}),async()=>[jwk],1000),/denied/);
