@@ -21,7 +21,7 @@ const approval=value=>typeof value==='string'&&value.replace(/\s/g,'').length>=8
 export function validateRequest(kind,request,inputs) {
   if(!request||typeof request!=='object'||Array.isArray(request))throw Error('The owner request file is missing or invalid.');
   const keys=kind==='rebuild'
-    ?['corpus_version','model_version','operation','owner_approval','shipped_refit_run_id']
+    ?['corpus_version','model_version','operation','owner_approval','shipped_refit_run_id','supplement_run_id']
     :['action','bridge_commit','candidate_run_id','operation','owner_approval','release_commit','stage_run_id','target'];
   if(Object.keys(request).sort().join(',')!==keys.join(','))throw Error('The owner request file has unexpected or missing fields.');
   if(!approval(request.owner_approval))throw Error('The owner request file records no owner approval.');
@@ -31,6 +31,10 @@ export function validateRequest(kind,request,inputs) {
     if(request.corpus_version!==modelVersions.v7.corpus_version||request.model_version!==modelVersions.v7.model_version)
       throw Error('The requested names differ from model-versions.json v7.');
     if(request.shipped_refit_run_id!==inputs.shipped_refit_run_id)throw Error('The dispatched shipped-refit run is not the one the owner approved.');
+    // A split run for formats whose main-run job could not finish (scripts/v7-refit-sources.mjs); null when none.
+    if(request.supplement_run_id!==null&&!(RUN.test(request.supplement_run_id)&&request.supplement_run_id!==request.shipped_refit_run_id))
+      throw Error('Invalid supplement run.');
+    if((request.supplement_run_id||'')!==(inputs.supplement_run_id||''))throw Error('The dispatched supplement run is not the one the owner approved.');
     return request;
   }
   if(kind!=='release')throw Error('Unknown request kind.');
@@ -53,7 +57,7 @@ if(process.argv[1]&&pathToFileURL(path.resolve(process.argv[1])).href===import.m
   const file=REQUEST_FILES[kind];
   if(!file)throw Error('Expected rebuild or release.');
   if(!fs.existsSync(file))throw Error(`No owner request: ${file} is not on this commit. Nothing was read or changed.`);
-  const inputs={shipped_refit_run_id:process.env.INPUT_SHIPPED_REFIT_RUN_ID,target:process.env.INPUT_TARGET,action:process.env.INPUT_ACTION,
+  const inputs={shipped_refit_run_id:process.env.INPUT_SHIPPED_REFIT_RUN_ID,supplement_run_id:process.env.INPUT_SUPPLEMENT_RUN_ID,target:process.env.INPUT_TARGET,action:process.env.INPUT_ACTION,
     candidate_run_id:process.env.INPUT_CANDIDATE_RUN_ID,release_commit:process.env.INPUT_RELEASE_COMMIT,
     stage_run_id:process.env.INPUT_STAGE_RUN_ID,bridge_commit:process.env.INPUT_BRIDGE_COMMIT};
   const request=validateRequest(kind,JSON.parse(fs.readFileSync(file,'utf8')),inputs);
