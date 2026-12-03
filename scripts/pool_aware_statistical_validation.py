@@ -203,6 +203,18 @@ def award_summary(values):
             'bands':dict(Counter('0-24' if v<25 else '25-49' if v<50 else '50-74' if v<75 else '75-89' if v<90 else '90-95' for v in values))}
 
 
+def linear_parity(award, value, lead):
+    """grade() rounds (95*x)/lead; the served rule rounds 95*(x/lead). The two
+    can differ in the last bit, which moves a grade by one point only when it
+    sits exactly on a half point (read run 46925112704, KTK). Any other
+    difference still fails."""
+    served=curve_score(value/lead,1.)
+    if award==served:
+        return True
+    exact=95*value/lead
+    return abs(award-served)==1 and abs(exact-math.floor(exact)-.5)<1e-9
+
+
 def summarize(sid, beta, validation, ordinary, outcome, candidate_name='opportunity'):
     # Report the existing 10/11-pick served slice. Profile windows apply
     # additional exact product-policy restrictions during simulation.
@@ -224,7 +236,7 @@ def summarize(sid, beta, validation, ordinary, outcome, candidate_name='opportun
             p,q=weights(row,ZERO),weights(row,beta)
             a,b=grade(p),grade(q)
             x,y=a[row.chosen],b[row.chosen]
-            if x!=curve_score(p[row.chosen]/max(p),1.) or y!=curve_score(q[row.chosen]/max(q),1.):
+            if not linear_parity(x,p[row.chosen],max(p)) or not linear_parity(y,q[row.chosen],max(q)):
                 raise ValueError('linear award parity failed')
             band=scoring.band(p)
             for g in ('all','pick:'+str(pick),'difficulty:'+band):
@@ -366,6 +378,16 @@ def aggregate(directory,output):
 
 
 def self_test():
+    # half-point ties: the two roundings may differ by one; nothing else may
+    tie=[(k,lead) for k in range(95) for lead in (.3,.7,.123,.9)]
+    hits=0
+    for k,lead in tie:
+        x=lead*(k+.5)/95
+        a=min(95,math.floor(95*x/lead+.5))
+        assert linear_parity(a,x,lead)
+        hits+=a!=curve_score(x/lead,1.)
+    assert hits, 'no last-bit tie in the sample'
+    assert not linear_parity(40,.2,.5) and linear_parity(38,.2,.5)
     from pool_aware_refit import Choice
     r=Choice('source-a','2025-01-01T00:00:00Z',('a','b','c','d'),(.55,.3,.1,.05),
              ((0.,)*8,(1.,)+(0.,)*7,(0.,)*8,(0.,)*8),1)
