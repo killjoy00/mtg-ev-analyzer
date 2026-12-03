@@ -4,6 +4,7 @@ import {selectDatabaseRun,currentPracticeBatchPlan,selectDatabaseReroll,customPr
 import {DRAFT_RUN_PICK_WINDOWS,P1P2_OPENING_PICK_WINDOWS,eligiblePickForRound,runPickWindows} from '../draft-run.mjs';
 import {DRAFT_RUN_SELECTION_VERSION} from '../draft-run-policy.mjs';
 import {DRAFT_RUN_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
+import {servingMetadata} from './support/v7-rollout-fixture.mjs';
 
 // Synthetic serving snapshot. "opener" archives start at P1P1; "late" archives
 // begin at P1P2, as some public 17Lands archives do. "thin" has a P1P1 below
@@ -25,8 +26,10 @@ for(const p of inventory) {
 const snapshot={id:'7',revision:'7',
   metadata:Object.keys(kinds).map((set_id,i)=>({set_id,status:'Live',regular_run:true,release_date:`2026-0${i+1}-01`,set_name:set_id})),
   groups:groups.map(g=>({...g,sources:g.sources.size}))};
-const row=p=>({...p,corpus_version:'v',pack_number:'1',candidate_count:'12',consensus_top_gap:'0.1',support_entropy:'0.5',
-  difficulty_version:'support-ratio-v1',rating:p.band==='easy'?'40':p.band==='medium'?'60':'90',top_two_ratio:'0.5',target_support_ratio:'0.5'});
+// Rows as the selector's query returns them, text-typed; findability is the
+// column the v7 serving policy selects.
+const row=p=>servingMetadata({...p,corpus_version:'v',pack_number:'1',candidate_count:'12',consensus_top_gap:'0.1',support_entropy:'0.5',
+  difficulty_version:'support-ratio-v1',rating:p.band==='easy'?'40':p.band==='medium'?'60':'90',top_two_ratio:'0.5',target_support_ratio:'0.5'},{findability:'0.5'});
 const pgArray=value=>value==='{}'?[]:value.slice(2,-2).split('","');
 
 // Answers the snapshot-path round query exactly as SQL would: C-ordered offset

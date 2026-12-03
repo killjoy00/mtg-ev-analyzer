@@ -8,6 +8,7 @@ import {randomUUID} from 'node:crypto';
 import {buildV7Corpus,declareV7,v7PuzzleId,v7SnapshotId,candidateCatalog} from '../scripts/v7-corpus.mjs';
 import * as current from '../draft-run.mjs';
 import * as serving from '../serving-quality.mjs';
+import {V7_DECLARED} from './support/v7-rollout-fixture.mjs';
 
 const V7='joint-fixture-corpus-v1';
 const PARENT=current.V6_CORPUS_VERSION;
@@ -43,7 +44,9 @@ const fixture=()=>{
 };
 
 test('v4 applies Map B only when the corpus is listed; the committed list is empty',async()=>{
-  assert.deepEqual([...current.DRAFT_RUN_MAP_B_CORPORA],[],'the server rule stays inert until the owner approves');
+  // The server rule stays inert until the owner approves; the generated rollout
+  // commit lists exactly the current corpus.
+  assert.deepEqual([...current.DRAFT_RUN_MAP_B_CORPORA],V7_DECLARED?[current.DRAFT_RUN_CORPUS_VERSION]:[],'the server rule stays inert until the owner approves');
   const {draftRun}=await declaredModules();
   assert.deepEqual([...draftRun.DRAFT_RUN_MAP_B_CORPORA],[V7]);
   const {parents,records}=fixture();
@@ -76,9 +79,17 @@ test('the declaration switches corpus, scoring, Map B list and serving policy to
   assert.equal(servingQuality.RATING_FINDABILITY_COLUMN,',r.findability');
   assert.equal(servingQuality.SERVING_POLICY_VERSION===servingQuality.FINDABILITY_SERVING_POLICY_VERSION,
     draftRun.DRAFT_RUN_MAP_B_CORPORA.includes(draftRun.DRAFT_RUN_CORPUS_VERSION));
+  // Only the four declaration lines may change. From the committed state that
+  // is three lines of draft-run.mjs (corpus, scoring, Map B list) and one of
+  // serving-quality.mjs. From an already declared state, only the lines whose
+  // value differs change (the corpus name and the Map B list).
+  const declaration=/^export const (DRAFT_RUN_CORPUS_VERSION|DRAFT_RUN_SCORING_VERSION|DRAFT_RUN_MAP_B_CORPORA|SERVING_POLICY_VERSION) ?=/;
   for(const file of Object.keys(before)) {
-    const changed=before[file].split('\n').filter((line,i)=>line!==texts[file].split('\n')[i]);
-    assert.equal(changed.length,file==='draft-run.mjs'?3:1,file);
+    const after=texts[file].split('\n'),lines=before[file].split('\n');
+    assert.equal(after.length,lines.length,file);
+    const changed=lines.filter((line,i)=>line!==after[i]);
+    assert.ok(changed.every(line=>declaration.test(line)),file+': only declaration lines change');
+    assert.equal(changed.length,V7_DECLARED?(file==='draft-run.mjs'?2:0):(file==='draft-run.mjs'?3:1),file);
   }
   assert.deepEqual(declareV7(texts,V7),texts,'declaring twice is a no-op');
   assert.throws(()=>declareV7(before,'Bad Version'),/Invalid/);
