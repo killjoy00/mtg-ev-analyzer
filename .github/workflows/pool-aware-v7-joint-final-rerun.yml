@@ -4,8 +4,8 @@ name: Pool-aware v7 joint - rerun a read format that stopped on the parity check
 # measurement on the linear award parity check: two roundings of the same
 # grade differed by one point on an exact half-point tie (fixed in
 # scripts/pool_aware_statistical_validation.py, linear_parity). The owner
-# approved rerunning such formats (validation_read.relaunch_approved_over_runs
-# and rerun_sets). The rerun repeats that format's read job at this commit on
+# approved rerunning such formats, each at most once
+# (validation_read.rerun_approved). The rerun repeats that format's read job at this commit on
 # the read run's combined fits. It must reproduce the read's J fit and
 # validation losses exactly before it measures anything; any difference stops
 # it. Runs only on a commit whose message carries the rerun tag.
@@ -55,12 +55,13 @@ jobs:
           c = json.load(open(os.environ['JOINT_CONFIG']))
           assert c['status'] == 'frozen'
           v = c['validation_read']
-          assert read in (v.get('relaunch_approved_over_runs') or []), 'owner approval is not recorded'
-          sets = v.get('rerun_sets') or []
-          assert sets, 'no rerun sets recorded'
+          ok = v.get('rerun_approved') or {}
+          assert ok.get('read_run') == read and str(ok.get('owner_approved') or '').strip(), 'owner approval is not recorded'
+          approved = ok.get('sets') or []
+          assert approved, 'no rerun sets recorded'
           api = lambda p: json.loads(subprocess.check_output(['gh', 'api', '--paginate', '--slurp', p]))
           jobs = {j['name']: j for page in api(f'repos/{repo}/actions/runs/{read}/jobs?filter=all&per_page=100') for j in page['jobs']}
-          for s in sets:
+          for s in approved:
               j = jobs[f'Single read - {s}']
               assert j['status'] == 'completed' and j['conclusion'] == 'failure', f'{s} did not fail in the read'
               ups = [x for x in j['steps'] if x['name'].startswith('Run actions/upload-artifact')]
@@ -69,13 +70,14 @@ jobs:
               assert failed == ['Retrofit measurement on the same prepared cohorts, with the acceptance capture'], (s, failed)
           path = '.github/workflows/pool-aware-v7-joint-final-rerun.yml'
           runs = [r for page in api(f'repos/{repo}/actions/workflows/{os.path.basename(path)}/runs?per_page=100') for r in page['workflow_runs']]
+          done = set()
           for r in runs:
               if r['id'] == me:
                   continue
-              done = {j['name'] for page in api(f"repos/{repo}/actions/runs/{r['id']}/jobs?filter=all&per_page=100") for j in page['jobs']
-                      if j['name'].startswith('Single read (rerun)') and j['conclusion'] not in ('skipped', None)}
-              again = [s for s in sets if f'Single read (rerun) - {s}' in done]
-              assert not again, f'already rerun in run {r["id"]}: {again}'
+              done |= {j['name'].split(' - ', 1)[1] for page in api(f"repos/{repo}/actions/runs/{r['id']}/jobs?filter=all&per_page=100") for j in page['jobs']
+                       if j['name'].startswith('Single read (rerun)') and j['conclusion'] not in ('skipped', None)}
+          sets = [s for s in approved if s not in done]   # each format at most once
+          assert sets, 'every approved format has already been rerun'
           print('sets=' + json.dumps(sets))
           print('retrofit_run=' + str(v['retrofit_temperatures']['run_id']))
           print('rerun', sets, file=sys.stderr)

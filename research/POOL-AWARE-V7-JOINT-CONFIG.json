@@ -157,7 +157,15 @@
       "file": "retrofit-temperatures.json",
       "sha256": "635dac993eed20b7f4d51392d7480c21c34298e46ad8db78221a81add6f84e03"
     },
-    "relaunch_approved_over_runs": []
+    "relaunch_approved_over_runs": [],
+    "rerun_approved": {
+      "read_run": 46925112704,
+      "owner_approved": "2026-12-02: \"yes rerun ktk and any others that hit it\"",
+      "scope": "only formats whose read job stopped on the linear award parity check in the retrofit measurement, before any acceptance upload; each at most once",
+      "sets": [
+        "ktk"
+      ]
+    }
   },
   "constraints": {
     "validation_read_count_max": 1,

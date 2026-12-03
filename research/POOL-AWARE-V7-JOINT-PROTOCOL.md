@@ -697,3 +697,10 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
   - The read is not relaunched. With the owner's approval (2026-12-02), `pool-aware-v7-joint-final-finish.yml` runs those four jobs unchanged, at the read's commit, on the read's uploaded artifacts. It opens no archive and reads nothing from the validation window.
   - Its preflight refuses to run unless the read has finished, every combined fit succeeded, every read job either succeeded or stopped after its four acceptance uploads, and the read ran none of its decision jobs.
   - The plain J2-s1 report-only result for MOM is missing; it was report-only.
+- **2026-12-02, read run 46925112704, KTK job:**
+  - Stopped at 5:28 PM CT in the retrofit measurement, before any acceptance upload, on the linear award parity check.
+  - Cause: the check compares `grade()`, which rounds (95·x)/lead, with the served rule, which rounds 95·(x/lead). On an exact half-point tie the two can differ by one point in the last bit.
+  - Fix: `linear_parity` accepts a one-point difference only at an exact half-point tie. No grade changes; formats that passed are unaffected.
+  - Owner approval (2026-12-02, recorded in `validation_read.rerun_approved`): "yes rerun ktk and any others that hit it".
+  - `pool-aware-v7-joint-final-rerun.yml` reruns each such format's read job at most once, on the read run's combined fits. It must reproduce the read's J fit and validation losses (equal within 1e-6) before it measures anything, and prints only whether they match.
+  - The finishing workflow then takes those formats' outputs from the rerun.
