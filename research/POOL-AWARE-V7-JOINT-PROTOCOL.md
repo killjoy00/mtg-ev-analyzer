@@ -783,3 +783,8 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
   - **Report-only flags:** commitment-cell O/E outside [0.85, 1.15] for J in "other multicolour" cells (single and multi pip) in Strict and Legacy, and in "mono X, multi pip" and "other multicolour, multi pip" on Cube.
   - **Plain J2-s1 (report-only) result missing for: MOM.** KTK's comes from its rerun and is complete.
   - **Finish mechanics:** the finishing workflow downloaded the read run's acceptance inputs, combined transfers and combined fits page by page with exact counts (the run holds more than 200 artifacts); its preflight listed exactly MOM (stopped after its acceptance outputs) and KTK (rerun). Production shadow candidates: on-contrast and off-contrast, both read-only and successful.
+- **2026-12-02 22:57 CST, owner decision on the single read.**
+  - **Owner's words (verbatim, in chat):** "Let's do it! Deploy the new model. So exciting" then "Stop and listen to me. Record my decision!!" and "My review is complete", then "Stop. Record my decision. The model passes. Let's do it!!"
+  - **Recorded:** the owner's review of the verdict above is complete, and the owner accepts J (`J2-s1-embedding-hl14-norm`) as passing and approves going ahead with the release.
+  - **Not yet recorded, pending the owner's confirmation:** `shipped_refit.owner_approved` in the config (the owner's standing rule was that agents never set it), and approval of the staging and production switches, which the plan gates separately.
+  - **Still ahead before anything is live:** the 28-format isolated shadow (`SHADOW_RUN_ID`), the shipped refit, the v7 corpus build and `DRAFT_RUN_MAP_B_CORPORA`, serving, the rebuild and release workflows, then staging and production.
