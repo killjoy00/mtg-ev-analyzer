@@ -1,6 +1,7 @@
 import {publicCardDisplay,cardDisplayName} from './card-metadata.mjs';
 import modelVersions from './model-versions.json' with {type:'json'};
 import {meetsServingQuality} from './serving-quality.mjs';
+import {DRAFT_RUN_MAP_B_TAU,mapBAward} from './map-b.mjs';
 import {DAILY_SELECTION_VERSION,dailySetPlan,liveRegularSets} from './daily-selection.mjs';
 import { rankCandidates } from './scoring.mjs';
 import { seededRandom } from './gameplay.mjs';
@@ -9,7 +10,7 @@ import {rateDraftRunPuzzle,DRAFT_RUN_DIFFICULTY_VERSION,LEGACY_DIFFICULTY_VERSIO
 import {DRAFT_RUN_SELECTION_VERSION,PREVIOUS_SELECTION_VERSION,DRAFT_RUN_LENGTH,isEightPickVersion,earlyRoundsForSelection,eligibleRunPuzzle,regularRunSet,chooseRunSet,runDifficultyBands,dailyRequiredSets,releasedRunSets,requiredSetRounds} from './draft-run-policy.mjs';
 import {gameDateKey} from './game-date.mjs';
 import {trophyDrafterFacts} from './draft-run-feedback.mjs?v=1';
-import {approvedTraditionalSource,modelVersionForComponent,supportedComponent} from './corpus-components.mjs';
+import {approvedTraditionalSource,modelVersionForComponent,supportedComponent,V7_COMPONENT_CARRY} from './corpus-components.mjs';
 
 const EPSILON = 1e-9;
 export const DRAFT_RUN_SCORING_VERSION = 'trophy-consensus-v3';
@@ -24,6 +25,8 @@ export const V5_CORPUS_VERSION = modelVersions.v5.corpus_version;
 export const V5_CONTEXT_MODEL_VERSION = 'strong-player-colour-stage-v5';
 export const V6_CORPUS_VERSION = modelVersions.v6.corpus_version;
 export const V6_CONTEXT_MODEL_VERSION = 'strong-player-colour-stage-v6';
+export const V7_CORPUS_VERSION = modelVersions.v7.corpus_version;
+export const V7_CONTEXT_MODEL_VERSION = modelVersions.v7.model_version;
 // Pooled validation fitted 2.0 for the old pair model and 1.75 for the
 // colour-stage model. Display calibration follows the puzzle's pinned model.
 export function supportSharpening(corpusVersion=DRAFT_RUN_CORPUS_VERSION) {
@@ -106,15 +109,14 @@ export const DRAFT_RUN_SCORING_V3_LINEAR_PROFILE='trophy-consensus-v3-linear-v2'
 // corpus is activated: on any corpus outside DRAFT_RUN_MAP_B_CORPORA, v4 awards
 // exactly what v3 linear does, so the bump can ship before the corpus switch.
 export const DRAFT_RUN_SCORING_V4_PROFILE='trophy-consensus-v4';
-export const DRAFT_RUN_MAP_B_TAU=Object.freeze({regular:1.6366536582849087,'powered-cube':1.749235305033113});
+export {DRAFT_RUN_MAP_B_TAU,mapBAward};
 // Corpora whose stored values are J probabilities. Filled in when the v7
 // corpus and component versions are named; frozen once anything is recorded.
+// Only `node scripts/v7-corpus.mjs declare` writes this list, in the generated
+// rollout commit that also makes the v7 corpus and serving policy current. It
+// writes the v7 constants (V7_CORPUS_VERSION, V7_COMPONENT_CARRY), not literals.
+// Empty until the owner approves the v7 release: v4 then equals v3 linear.
 export const DRAFT_RUN_MAP_B_CORPORA=Object.freeze([]);
-export function mapBAward(selectedProbability,leaderProbability,setId) {
-  const ratio=Math.max(0,Math.min(1,Number(selectedProbability)/Number(leaderProbability)));
-  const tau=setId==='powered-cube'?DRAFT_RUN_MAP_B_TAU['powered-cube']:DRAFT_RUN_MAP_B_TAU.regular;
-  return Math.round(95*ratio**(1/tau));
-}
 export const DRAFT_RUN_REPLAY_SCORING_VERSIONS=Object.freeze([
   'trophy-consensus-v2',
   'trophy-consensus-v3',
@@ -148,6 +150,12 @@ const REPLAY_COLOUR_STAGE_COMPONENTS=new Set([
   'traditional-premier-v6-phase2-v1',
   'traditional-premier-v6-p1p6-v1',
   'traditional-cube-p2p7-v6-v1',
+  // v7 components carry the v6 windows; their parent (a -colour-stage- name)
+  // keeps 1.75, so they do too. No session was recorded on them before this.
+  // The J display exponent is a separate pending decision (serving rules, 4).
+  'traditional-premier-v7-phase2-v1',
+  'traditional-premier-v7-p1p6-v1',
+  'traditional-cube-p2p7-v7-v1',
 ]);
 function replaySupportSharpening(corpusVersion) {
   // Freeze the component inventory that uses colour-stage display calibration.
@@ -388,6 +396,7 @@ export function eligiblePickForRound(roundIndex, pickNumber, environment = 'mixe
 export function validateDraftRunPuzzle(puzzle, expectedVersion = DRAFT_RUN_CORPUS_VERSION) {
   if(puzzle?.corpus_version===V5_CORPUS_VERSION && puzzle.model_version!==V5_CONTEXT_MODEL_VERSION)return false;
   if(puzzle?.corpus_version===V6_CORPUS_VERSION && puzzle.model_version!==V6_CONTEXT_MODEL_VERSION)return false;
+  if(puzzle?.corpus_version===V7_CORPUS_VERSION && puzzle.model_version!==V7_CONTEXT_MODEL_VERSION)return false;
   const cards = puzzle?.candidates || [];
   const prior = puzzle?.prior_picks || [];
   const pick = Number(puzzle?.pick_number);
@@ -418,6 +427,10 @@ export function interestingDraftRunPuzzle(puzzle) {
   const ranked = rankCandidates(puzzle.candidates || []);
   const a = Number(ranked[0]?.model_probability || 0);
   const b = Number(ranked[1]?.model_probability || 0);
+  // v7 (owner decision, 2026-12-03): J corpora keep only the four-card
+  // minimum. The leader cap and runner-up minimum were tuned to v6's
+  // under-confident supports; the findability floor is in the serving policy.
+  if(DRAFT_RUN_MAP_B_CORPORA.includes(String(puzzle?.corpus_version)))return ranked.length >= 4 && a > 0;
   // Keep real decisions, including near ties, while excluding forced picks and
   // overwhelming bombs. This filter does not favor agreement with the target.
   return ranked.length >= 4 && a > 0 && a <= 0.75 && b / a >= 0.2;

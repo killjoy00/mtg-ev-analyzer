@@ -92,7 +92,8 @@
     "0085_pack_one_lab.sql",
     "0086_google_play_subscriptions.sql",
     "0087_platform_attribution.sql",
-    "0088_sponsorship_campaigns.sql"
+    "0088_sponsorship_campaigns.sql",
+    "0089_v7_findability_serving_policies.sql"
   ],
   "same_prefix_order": {
     "0037": [
@@ -454,6 +455,15 @@
         "0066_removal_aware_serving_carry.sql",
         "0067_restore_serving_invalidation.sql"
       ]
+    },
+    "release-v7-corpus": {
+      "workflow": ".github/workflows/release-v7-corpus.yml",
+      "migrations": [
+        "0089_v7_findability_serving_policies.sql"
+      ]
     }
+  },
+  "owner_gated": {
+    "0089_v7_findability_serving_policies.sql": "release-v7-corpus"
   }
 }

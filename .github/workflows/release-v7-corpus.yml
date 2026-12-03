@@ -1,0 +1,223 @@
+name: Release exact v7 corpus
+run-name: v7 corpus ${{ inputs.action }} ${{ inputs.target }}
+
+# Issue #1863, v7 release steps 7 and 8 (owner approval required for each).
+# Modelled on release-v6-corpus.yml: stage, activate, rollback, verify-active.
+#
+# Runs only by manual dispatch from main, and only when main holds
+# .github/v7-corpus-release-request.json whose every field equals the
+# dispatched inputs and which records the owner's approval
+# (scripts/v7-release-request.mjs). Never triggered by a push. Migration 0089 is applied only here (owner-gated in
+# migrations/manifest.json).
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        type: choice
+        options: [development, production]
+        default: development
+        required: true
+      action:
+        type: choice
+        options: [stage, activate, rollback, verify-active]
+        default: stage
+        required: true
+      candidate_run_id:
+        description: 'Successful rebuild-v7-draft-run-corpus run holding validated-v7-candidate-<run>'
+        type: string
+        required: true
+      release_commit:
+        description: 'Full reviewed main SHA containing the generated v7 declaration'
+        type: string
+        required: true
+      stage_run_id:
+        description: 'Successful stage run for this target and candidate; required after staging'
+        type: string
+        required: false
+      bridge_commit:
+        description: 'Full reviewed v10 runtime SHA currently deployed to the target; required after staging'
+        type: string
+        required: false
+
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+
+concurrency:
+  group: packone-corpus-mutation
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.repository == 'killjoy00/mtg-ev-analyzer' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+      PROJECT_ID: patient-shadow-91417882
+      AWS_DEFAULT_REGION: auto
+      TARGET: ${{ inputs.target }}
+      ACTION: ${{ inputs.action }}
+      CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
+      V7_CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
+      RELEASE_COMMIT: ${{ inputs.release_commit }}
+      PACK1_RELEASE_COMMIT: ${{ inputs.release_commit }}
+      STAGE_RUN_ID: ${{ inputs.stage_run_id }}
+      BRIDGE_COMMIT: ${{ inputs.bridge_commit }}
+      INPUT_TARGET: ${{ inputs.target }}
+      INPUT_ACTION: ${{ inputs.action }}
+      INPUT_CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
+      INPUT_RELEASE_COMMIT: ${{ inputs.release_commit }}
+      INPUT_STAGE_RUN_ID: ${{ inputs.stage_run_id }}
+      INPUT_BRIDGE_COMMIT: ${{ inputs.bridge_commit }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Require the owner's request for exactly these inputs (before any connection)
+        run: node scripts/v7-release-request.mjs release
+      - name: Resolve the reviewed release identities
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          git merge-base --is-ancestor "$RELEASE_COMMIT" origin/main
+          git checkout --detach "$RELEASE_COMMIT"
+          # The release commit is the generated declaration: v7 current, listed and pinned.
+          node --input-type=module -e "import {DRAFT_RUN_MAP_B_CORPORA,DRAFT_RUN_CORPUS_VERSION,DRAFT_RUN_SCORING_VERSION} from './draft-run.mjs'; import {SERVING_POLICY_VERSION} from './serving-quality.mjs'; if(!DRAFT_RUN_MAP_B_CORPORA.includes(DRAFT_RUN_CORPUS_VERSION)||DRAFT_RUN_MAP_B_CORPORA.length<2||DRAFT_RUN_SCORING_VERSION!=='trophy-consensus-v4'||SERVING_POLICY_VERSION!=='trophy-findability-12-v1') throw Error('release_commit does not declare the v7 corpus');"
+          if [[ "$ACTION" != stage ]]; then
+            git merge-base --is-ancestor "$BRIDGE_COMMIT" "$RELEASE_COMMIT"
+            git show "$BRIDGE_COMMIT:draft-run.mjs" | grep -q "DRAFT_RUN_CORPUS_VERSION = 'elite-trophy-colour-stage-v10'"
+          fi
+          case "$TARGET" in
+            development) echo 'TARGET_BRANCH=br-twilight-hill-ayffyd2b' >> "$GITHUB_ENV" ;;
+            production) echo 'TARGET_BRANCH=br-orange-feather-ayps8kep' >> "$GITHUB_ENV" ;;
+            *) exit 1 ;;
+          esac
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm install -g neon@4.17.4
+      - name: Require successful reviewed source runs
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run view "$CANDIDATE_RUN_ID" --json conclusion,workflowName,headBranch,event \
+            | jq -e 'select(.conclusion=="success" and .workflowName=="rebuild-v7-draft-run-corpus" and .headBranch=="main" and .event=="workflow_dispatch")' > /dev/null
+          if [[ "$ACTION" != stage ]]; then
+            gh run view "$STAGE_RUN_ID" --json conclusion,workflowName,headBranch,event \
+              | jq -e 'select(.conclusion=="success" and .workflowName=="Release exact v7 corpus" and .headBranch=="main" and .event=="workflow_dispatch")' > /dev/null
+          fi
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.candidate_run_id }}
+          name: validated-v7-candidate-${{ inputs.candidate_run_id }}
+          path: generated/v7-candidate-summary
+      - name: Open the sealed candidate (private)
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          summary=generated/v7-candidate-summary/candidate.json
+          key=$(jq -r .sealed_r2_key "$summary")
+          [[ "$key" == v7-build/corpus-candidate/$CANDIDATE_RUN_ID-*/candidate.sealed.json ]]
+          mkdir -p "$RUNNER_TEMP/v7-private/candidate"
+          aws s3 cp "s3://$R2_BUCKET/$key" "$RUNNER_TEMP/v7-private/candidate.sealed.json" --endpoint-url "$R2_ENDPOINT" --only-show-errors
+          [ "$(sha256sum "$RUNNER_TEMP/v7-private/candidate.sealed.json" | cut -d' ' -f1)" = "$(jq -r .sealed_sha256 "$summary")" ]
+          node scripts/v7-corpus-scores-seal.mjs open "$RUNNER_TEMP/v7-private/candidate.sealed.json" "$RUNNER_TEMP/v7-private/candidate.tar"
+          tar -C "$RUNNER_TEMP/v7-private/candidate" -xf "$RUNNER_TEMP/v7-private/candidate.tar"
+          cmp <(jq -S .catalog "$summary") <(jq -S . "$RUNNER_TEMP/v7-private/candidate/catalog.json")
+          echo "CANDIDATE_DIR=$RUNNER_TEMP/v7-private/candidate" >> "$GITHUB_ENV"
+      - name: Prepare the reviewed target connection
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          connection=$(neon connection-string "$TARGET_BRANCH" --project-id "$PROJECT_ID" --database-name pack1 --role-name pack1_owner)
+          echo "::add-mask::$connection"
+          printf '%s' "$connection" > "$RUNNER_TEMP/target.connection"
+          if ! command -v psql >/dev/null 2>&1; then sudo apt-get update; sudo apt-get install -y postgresql-client; fi
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: inputs.action != 'stage'
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.stage_run_id }}
+          name: v7-stage-${{ inputs.target }}-${{ inputs.stage_run_id }}
+          path: generated/v7-stage-evidence
+      - name: Verify stage evidence identity
+        if: inputs.action != 'stage'
+        shell: bash
+        run: |
+          set -euo pipefail
+          jq -e --arg target "$TARGET" --arg candidate "$CANDIDATE_RUN_ID" --arg commit "$RELEASE_COMMIT" \
+            '.target == $target and .candidate_run_id == $candidate and .release_commit == $commit' generated/v7-stage-evidence/stage.json > /dev/null
+          node scripts/v7-corpus-scores-seal.mjs open generated/v7-stage-evidence/v7-release-state.enc "$RUNNER_TEMP/v7-private/v7-release-state.json"
+      - name: Stage the v7 candidate without switching serving
+        if: inputs.action == 'stage'
+        shell: bash
+        run: |
+          set -euo pipefail
+          connection=$(cat "$RUNNER_TEMP/target.connection")
+          psql "$connection" -v ON_ERROR_STOP=1 --single-transaction -f migrations/0089_v7_findability_serving_policies.sql
+          DATABASE_URL="$connection" node scripts/verify-neon-schema.mjs
+          state="$RUNNER_TEMP/v7-private/v7-release-state.json"
+          node scripts/v7-corpus-release.mjs "$RUNNER_TEMP/target.connection" capture "$CANDIDATE_DIR" "$state"
+          node scripts/v7-corpus-release.mjs "$RUNNER_TEMP/target.connection" stage "$CANDIDATE_DIR" "$state"
+          node scripts/v7-corpus-release.mjs "$RUNNER_TEMP/target.connection" verify-staged "$CANDIDATE_DIR" "$state"
+          mkdir -p generated
+          jq -n --arg target "$TARGET" --arg candidate "$CANDIDATE_RUN_ID" --arg commit "$RELEASE_COMMIT" --arg run "$GITHUB_RUN_ID" \
+            '{target: $target, candidate_run_id: $candidate, release_commit: $commit, workflow_run_id: $run}' > generated/stage.json
+          node scripts/v7-corpus-scores-seal.mjs seal "$state" generated/v7-release-state.enc
+      - name: Restore serving index visibility after committed bulk writes
+        if: inputs.action == 'stage'
+        run: |
+          set -euo pipefail
+          connection=$(cat "$RUNNER_TEMP/target.connection")
+          psql "$connection" -X -v ON_ERROR_STOP=1 -f .github/scripts/maintain-serving-indexes.sql
+      - name: Require the exact bridge revision before pointer mutation
+        if: inputs.action != 'stage'
+        run: node tests/release-functions-smoke.mjs "$TARGET_BRANCH" "$BRIDGE_COMMIT"
+      - name: Atomically activate every v7 snapshot and build readiness
+        if: inputs.action == 'activate'
+        run: |
+          node scripts/v7-corpus-release.mjs "$RUNNER_TEMP/target.connection" activate "$CANDIDATE_DIR" "$RUNNER_TEMP/v7-private/v7-release-state.json"
+          node scripts/v7-corpus-release.mjs "$RUNNER_TEMP/target.connection" verify-active "$CANDIDATE_DIR" "$RUNNER_TEMP/v7-private/v7-release-state.json"
+          node scripts/verify-serving-quality.mjs "$RUNNER_TEMP/target.connection"
+      - name: Reverify an active v7 release
+        if: inputs.action == 'verify-active'
+        run: |
+          node scripts/v7-corpus-release.mjs "$RUNNER_TEMP/target.connection" verify-active "$CANDIDATE_DIR" "$RUNNER_TEMP/v7-private/v7-release-state.json"
+          node scripts/verify-serving-quality.mjs "$RUNNER_TEMP/target.connection"
+      - name: Roll back to the captured v10 pointers after the bridge redeploy
+        if: inputs.action == 'rollback'
+        run: node scripts/v7-corpus-release.mjs "$RUNNER_TEMP/target.connection" rollback "$CANDIDATE_DIR" "$RUNNER_TEMP/v7-private/v7-release-state.json"
+      - name: Remove private files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/v7-private" "$RUNNER_TEMP/target.connection"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always() && inputs.action == 'stage'
+        with:
+          name: v7-stage-${{ inputs.target }}-${{ github.run_id }}
+          retention-days: 90
+          if-no-files-found: error
+          path: |
+            generated/v7-release-state.enc
+            generated/stage.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always() && inputs.action != 'stage'
+        with:
+          name: v7-${{ inputs.action }}-${{ inputs.target }}-${{ github.run_id }}
+          retention-days: 90
+          if-no-files-found: ignore
+          path: generated/serving-quality-verification.json
