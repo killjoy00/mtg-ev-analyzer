@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import {selectDraftRun,runPickWindows,summarizeDraftRun} from '../draft-run.mjs';
 import {dailyRequiredSets,dailySetWeight,releasedRunSets,TEN_PICK_SELECTION_VERSION} from '../draft-run-policy.mjs';
 import {draftRunLength} from '../draft-run-format.mjs';
+import {servingMetadata} from './support/v7-rollout-fixture.mjs';
 
 const day='2026-09-14';
-const pool=releasedRunSets(day).flatMap(set=>Array.from({length:10},(_,i)=>i+1).flatMap(pick=>[30,65,90].map(rating=>({
+const pool=releasedRunSets(day).flatMap(set=>Array.from({length:10},(_,i)=>i+1).flatMap(pick=>[30,65,90].map(rating=>servingMetadata({
   puzzle_id:`${set}-${pick}-${rating}`,source_draft_hash:`${set}-${pick}-${rating}`,set_id:set,pick_number:pick,
   candidate_count:15-pick,consensus_top_gap:.1,support_entropy:.8,top_two_ratio:rating/100,
   difficulty_version:'support-ratio-v1',target_support_ratio:1,

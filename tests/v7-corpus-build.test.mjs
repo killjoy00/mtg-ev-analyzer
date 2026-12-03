@@ -13,6 +13,7 @@ import {TRADITIONAL_V6_PHASE2_COMPONENT_VERSION,CUBE_TRADITIONAL_V6_COMPONENT_VE
 import {corpusMembership} from '../worker/corpus-components.mjs';
 import * as current from '../draft-run.mjs';
 import * as serving from '../serving-quality.mjs';
+import {V7_DECLARED} from './support/v7-rollout-fixture.mjs';
 
 const V7=V7_RELEASE.version,PARENT=current.V6_CORPUS_VERSION,MODEL=V7_RELEASE.modelVersion;
 const COMPONENTS=Object.values(V7_COMPONENT_CARRY);
@@ -71,7 +72,9 @@ test('v7 names follow the v6 pattern and each v6 Traditional window carries to o
 });
 
 test('v4 applies Map B only when the corpus is listed; the committed list is empty',async()=>{
-  assert.deepEqual([...current.DRAFT_RUN_MAP_B_CORPORA],[],'the server rule stays inert until the owner approves');
+  // The server rule stays inert until the owner approves; the generated rollout
+  // commit lists exactly the v7 corpus and its components.
+  assert.deepEqual([...current.DRAFT_RUN_MAP_B_CORPORA],V7_DECLARED?[V7,...COMPONENTS]:[],'the server rule stays inert until the owner approves');
   const {draftRun}=await declaredModules();
   assert.deepEqual([...draftRun.DRAFT_RUN_MAP_B_CORPORA],[V7,...COMPONENTS]);
   const {parents,records}=fixture();
@@ -87,9 +90,11 @@ test('v4 applies Map B only when the corpus is listed; the committed list is emp
     // Same stored values on an unlisted corpus: v4 equals v3 linear, in both builds.
     assert.deepEqual(draftRun.gradeDraftRunPickForVersion(unlisted,card.id,draftRun.DRAFT_RUN_SCORING_V4_PROFILE),
       draftRun.gradeDraftRunPickForVersion(unlisted,card.id,draftRun.DRAFT_RUN_SCORING_V3_LINEAR_PROFILE));
-    // And in the committed code, the v7 corpus itself is not yet Map B.
+    // And in the committed code, the v7 corpus itself is not yet Map B (in the
+    // declared state, the committed code is the declared code).
     assert.deepEqual(current.gradeDraftRunPickForVersion(listed,card.id,current.DRAFT_RUN_SCORING_V4_PROFILE),
-      current.gradeDraftRunPickForVersion(listed,card.id,current.DRAFT_RUN_SCORING_V3_LINEAR_PROFILE));
+      V7_DECLARED?draftRun.gradeDraftRunPickForVersion(listed,card.id,draftRun.DRAFT_RUN_SCORING_V4_PROFILE)
+        :current.gradeDraftRunPickForVersion(listed,card.id,current.DRAFT_RUN_SCORING_V3_LINEAR_PROFILE));
   }
   assert.ok(differs>0,'the fixture distinguishes Map B from linear');
 });
@@ -102,8 +107,9 @@ test('v4 awards Map B on v7 Traditional components once declared, as on the pare
     const expected=c.id===built.historical_pick_id?100:current.mapBAward(c.model_probability,lead,built.set_id);
     assert.equal(draftRun.gradeDraftRunPickForVersion(built,c.id,draftRun.DRAFT_RUN_SCORING_V4_PROFILE).score,expected);
   }
-  assert.ok(built.candidates.some(c=>current.gradeDraftRunPickForVersion(built,c.id,current.DRAFT_RUN_SCORING_V4_PROFILE).score
-    !==draftRun.gradeDraftRunPickForVersion(built,c.id,draftRun.DRAFT_RUN_SCORING_V4_PROFILE).score),'unlisted in the committed code');
+  // Unlisted in the committed code until the declaration; listed after it.
+  assert.equal(built.candidates.some(c=>current.gradeDraftRunPickForVersion(built,c.id,current.DRAFT_RUN_SCORING_V4_PROFILE).score
+    !==draftRun.gradeDraftRunPickForVersion(built,c.id,draftRun.DRAFT_RUN_SCORING_V4_PROFILE).score),!V7_DECLARED,'unlisted in the committed code');
 });
 
 test('the declaration switches corpus, scoring, Map B list and serving policy together, and nothing else',async()=>{
@@ -116,9 +122,17 @@ test('the declaration switches corpus, scoring, Map B list and serving policy to
   assert.equal(servingQuality.RATING_FINDABILITY_COLUMN,',r.findability');
   assert.equal(servingQuality.SERVING_POLICY_VERSION===servingQuality.FINDABILITY_SERVING_POLICY_VERSION,
     draftRun.DRAFT_RUN_MAP_B_CORPORA.includes(draftRun.DRAFT_RUN_CORPUS_VERSION));
+  // Only the four declaration lines may change. From the committed state that
+  // is three lines of draft-run.mjs (corpus, scoring, Map B list) and one of
+  // serving-quality.mjs. The generated rollout commit is already declared, so
+  // there nothing changes.
+  const declaration=/^export const (DRAFT_RUN_CORPUS_VERSION|DRAFT_RUN_SCORING_VERSION|DRAFT_RUN_MAP_B_CORPORA|SERVING_POLICY_VERSION) ?=/;
   for(const file of Object.keys(before)) {
-    const changed=before[file].split('\n').filter((line,i)=>line!==texts[file].split('\n')[i]);
-    assert.equal(changed.length,file==='draft-run.mjs'?3:1,file);
+    const after=texts[file].split('\n'),lines=before[file].split('\n');
+    assert.equal(after.length,lines.length,file);
+    const changed=lines.filter((line,i)=>line!==after[i]);
+    assert.ok(changed.every(line=>declaration.test(line)),file+': only declaration lines change');
+    assert.equal(changed.length,V7_DECLARED?0:(file==='draft-run.mjs'?3:1),file);
   }
   assert.deepEqual(declareV7(texts),texts,'declaring twice is a no-op');
   assert.throws(()=>declareV7(before,{version:'Bad Version'}),/Invalid/);
@@ -203,9 +217,12 @@ test('build refuses mismatched, incomplete, uncarried or unreproducible inputs',
   await assert.rejects(run({parents:[...premier.parents,{...trad.parents[0],parent_corpus_version:'other-parent'},...trad.parents.slice(1)]}),/does not belong to the parent corpus/);
   await assert.rejects(run({components:{}}),/carried component/);
   await assert.rejects(run({version:PARENT}),/new versions/);
-  // The committed rule does not list the versions, so its grades cannot match Map B.
+  // The committed rule does not list the versions, so its grades cannot match
+  // Map B. In the generated rollout commit it does, and they match.
   const premierOnly={parents:premier.parents,records:premier.records};
-  await assert.rejects(run({...premierOnly,grade:(p,id)=>current.gradeDraftRunPickForVersion(p,id,current.DRAFT_RUN_SCORING_V4_PROFILE).score}),/differ from the server rule/);
+  const committed=run({...premierOnly,grade:(p,id)=>current.gradeDraftRunPickForVersion(p,id,current.DRAFT_RUN_SCORING_V4_PROFILE).score});
+  if(V7_DECLARED)assert.equal((await committed).reduce((n,part)=>n+part.counts.grade_mismatches,0),0);
+  else await assert.rejects(committed,/differ from the server rule/);
 });
 
 test('the catalog carries counts and digests, never puzzle or card ids',async()=>{
@@ -243,8 +260,10 @@ test('v7 interesting rule: only the four-card minimum, for J corpora only (owner
     assert.equal(draftRun.interestingDraftRunPuzzle(pack(corpus,[.7,.1,.1,.1])),true,corpus+': runner-up minimum dropped');
     assert.equal(draftRun.interestingDraftRunPuzzle(pack(corpus,cases.threeCards)),false,corpus+': four-card minimum kept');
     assert.equal(draftRun.interestingDraftRunPuzzle(pack(corpus,[0,0,0,0])),false,corpus+': no support is never a decision');
-    // Committed code: not yet a J corpus, so the v6 rule still applies.
-    assert.equal(current.interestingDraftRunPuzzle(pack(corpus,cases.leaderCap)),false,corpus+': inert before the declaration');
+    // Committed code: not yet a J corpus, so the v6 rule still applies; in the
+    // generated rollout commit the committed code is the declared code.
+    assert.equal(current.interestingDraftRunPuzzle(pack(corpus,cases.leaderCap)),V7_DECLARED,
+      corpus+(V7_DECLARED?': J rule once declared':': inert before the declaration'));
   }
   // v6 corpora keep the v6 rule byte for byte, before and after the declaration.
   for(const module of [current,draftRun])

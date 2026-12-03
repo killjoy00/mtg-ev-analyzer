@@ -8,6 +8,7 @@ import {verifyImportToken,IMPORT_WORKFLOW,IMAGE_REFRESH_WORKFLOW} from '../worke
 import {insertTrophyBatch,handleTrophyImport,refreshTrophyImagePage,refreshTrophyImages,normalizeResolvedImageMarkers} from '../worker/trophy-import.mjs';
 import {SERVING_ANALYZE_SQL,SOURCE_ANALYZE_SQL,SERVING_STATISTICS_COLUMNS,SERVING_STATISTICS_READY_SQL} from '../worker/serving-statistics.mjs';
 import {DRAFT_RUN_CORPUS_VERSION} from '../draft-run.mjs';
+import {currentCorpusPuzzle} from './support/v7-rollout-fixture.mjs';
 import {TRADITIONAL_V4_PHASE2_COMPONENT_VERSION,V4_CONTEXT_MODEL_VERSION,TRADITIONAL_V5_P1P6_COMPONENT_VERSION,V5_CONTEXT_MODEL_VERSION,V5_PARENT_CORPUS_VERSION} from '../corpus-components.mjs';
 
 const {privateKey,publicKey}=generateKeyPairSync('rsa',{modulusLength:2048});
@@ -105,7 +106,8 @@ test('a Candidate component row registers a database-discovered Live set for its
 test('an exact Blocked parent snapshot registers a Live database-discovered set for its own import only',async()=>{
   const blb=JSON.parse(zlib.gunzipSync(fs.readFileSync(new URL('../corpus/draft-run/blb.json.gz',import.meta.url))));
   const snapshot='a'.repeat(64);
-  const p={...structuredClone(blb.find(row=>row.pick_number===3)),set_id:'fra',source_snapshot_id:snapshot};
+  // A puzzle of the current corpus (in the declared v7 state, the v7 puzzle built from this parent).
+  const p={...currentCorpusPuzzle(blb.find(row=>row.pick_number===3)),set_id:'fra',source_snapshot_id:snapshot};
   // Emulates the registration rule: a Live policy registers only through its own Blocked snapshot.
   const database=registeredSnapshot=>{
     const calls=[];

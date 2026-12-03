@@ -4,8 +4,9 @@ import {rateDraftRunPuzzle,publicDifficulty,difficultyBand,DRAFT_RUN_DIFFICULTY_
 import {selectDraftRun,selectDraftRunReroll} from '../draft-run.mjs';
 import {dailySetWeight,practiceSetWeight,chooseRunSet,REGULAR_SET_ORDER,PRACTICE_RECENCY_HALF_LIFE} from '../draft-run-policy.mjs';
 import {seededRandom} from '../gameplay.mjs';
+import {servingMetadata} from './support/v7-rollout-fixture.mjs';
 
-const meta=(id,rating,{set='a',pick=1,entropy=.8,gap=.1}={})=>({puzzle_id:id,source_draft_hash:id,set_id:set,pick_number:pick,candidate_count:15-pick,
+const meta=(id,rating,{set='a',pick=1,entropy=.8,gap=.1}={})=>servingMetadata({puzzle_id:id,source_draft_hash:id,set_id:set,pick_number:pick,candidate_count:15-pick,
   consensus_top_gap:gap,support_entropy:entropy,top_two_ratio:rating/100,target_support_ratio:1,difficulty_version:DRAFT_RUN_DIFFICULTY_VERSION});
 
 test('difficulty boundaries are explicit; ratios are independent of support scale',()=>{

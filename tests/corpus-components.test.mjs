@@ -26,6 +26,7 @@ import {
  supportedComponent
 } from '../corpus-components.mjs';
 import {componentBelongsTo,corpusMembership} from '../worker/corpus-components.mjs';
+import {currentCorpusPuzzle,currentCorpusPuzzles} from './support/v7-rollout-fixture.mjs';
 const original=JSON.parse(gunzipSync(fs.readFileSync(new URL('../corpus/draft-run/blb.json.gz',import.meta.url)))).find(p=>p.pick_number===1);
 const candidate=()=>({...structuredClone(original),corpus_version:component,source_event_type:'TradDraft',model_source_event:'PremierDraft',model_version:model,event_match_wins:3,event_match_losses:0});
 const v4Candidate=()=>({...structuredClone(original),corpus_version:v4Component,parent_corpus_version:DRAFT_RUN_CORPUS_VERSION,source_event_type:'TradDraft',model_source_event:'PremierDraft',model_version:v4Model,event_match_wins:3,event_match_losses:0});
@@ -77,7 +78,8 @@ test('historical membership survives source pauses; new generation requires expl
  assert.ok(serving.includes('c.parent_version=$1'));
  assert.ok(!corpusMembership().includes('active_snapshot_id'));
  let queries=0;const query=async()=>{queries++;return {rows:[{}]};};
- assert.equal(await componentBelongsTo(query,original,DRAFT_RUN_CORPUS_VERSION),true);assert.equal(queries,0);
+ // A puzzle of the current corpus itself (in the declared v7 state, the v7 puzzle built from this parent).
+ assert.equal(await componentBelongsTo(query,currentCorpusPuzzle(original),DRAFT_RUN_CORPUS_VERSION),true);assert.equal(queries,0);
  assert.equal(await componentBelongsTo(query,candidate(),DRAFT_RUN_CORPUS_VERSION),true);assert.equal(queries,1);
  assert.equal(await componentBelongsTo(query,v4Candidate(),DRAFT_RUN_CORPUS_VERSION),true);assert.equal(queries,2);
  assert.equal(await componentBelongsTo(query,{...v4Candidate(),model_version:model},DRAFT_RUN_CORPUS_VERSION),false);assert.equal(queries,2);
@@ -133,7 +135,8 @@ test('loader rejects changed parent evidence before any component mutation',asyn
 });
 
 test('Cube source admission ends at P7 while Premier retains P2-P9',()=>{
- const cube=JSON.parse(gunzipSync(fs.readFileSync(new URL('../corpus/draft-run/powered-cube.json.gz',import.meta.url))));
+ // Premier Cube decisions of the current corpus (built from the checked-in parents in the declared v7 state).
+ const cube=currentCorpusPuzzles(JSON.parse(gunzipSync(fs.readFileSync(new URL('../corpus/draft-run/powered-cube.json.gz',import.meta.url)))));
  for(const p of cube.filter(p=>p.pick_number<=9)) {
   assert.equal(validateDraftRunPuzzle(p),true);
   for(const [version,versionModel] of [[cubeComponent,model],[v4CubeComponent,v4Model]]) {

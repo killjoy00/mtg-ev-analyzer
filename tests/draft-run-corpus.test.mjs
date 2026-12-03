@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import {rateDraftRunPuzzle} from '../draft-run-difficulty.mjs';
-import {validateDraftRunPuzzle,interestingDraftRunPuzzle,gradeDraftRunPick,selectDraftRun,selectDraftRunReroll,eligiblePickForRound,publicDraftRunPuzzle,summarizeDraftRun,poolForEnvironment} from '../draft-run.mjs';
+import {validateDraftRunPuzzle,interestingDraftRunPuzzle,gradeDraftRunPick,selectDraftRun,selectDraftRunReroll,eligiblePickForRound,publicDraftRunPuzzle,summarizeDraftRun,poolForEnvironment,DRAFT_RUN_CORPUS_VERSION} from '../draft-run.mjs';
+import {V7_DECLARED,V7_PARENT_CORPUS_VERSION,currentCorpusPuzzles} from './support/v7-rollout-fixture.mjs';
 
 const exhaustive=process.env.PACK1_TEST_DATA_MODE==='full';
 const corpusRoot=exhaustive?'../corpus/draft-run':'./fixtures/draft-run';
@@ -24,8 +25,14 @@ const registry=JSON.parse(fs.readFileSync(new URL('../data/catalog.json',import.
 
 test('every playable decision has trophy, skill, complete history and valid scoring evidence',()=>{
   assert.ok(all.length>=(exhaustive?5000:1000));
-  for(const p of all){assert.ok(validateDraftRunPuzzle(p),p.puzzle_id);assert.equal(gradeDraftRunPick(p,p.historical_pick_id).score,100);for(const c of [...p.candidates,...p.prior_picks])assert.match(c.image_url,/^https:\/\//,c.name);}
-  for(const patch of [{event_match_wins:6},{player_games_lower_bound:99},{player_win_rate_bucket:.55},{prior_picks:[{id:'extra',name:'Extra'}]},{historical_pick_id:'missing'}]) assert.equal(validateDraftRunPuzzle({...all.find(p=>p.pick_number===1),...patch}),false);
+  // The checked-in sample is the current corpus, or in the declared v7 state its
+  // v10 parent. There, the current puzzles are the v7 puzzles built from it.
+  assert.equal(catalog.corpus_version,V7_DECLARED?V7_PARENT_CORPUS_VERSION:DRAFT_RUN_CORPUS_VERSION);
+  const served=currentCorpusPuzzles(all);
+  assert.equal(served.length,all.length);
+  for(const p of all){assert.ok(validateDraftRunPuzzle(p,catalog.corpus_version),p.puzzle_id);assert.equal(gradeDraftRunPick(p,p.historical_pick_id).score,100);for(const c of [...p.candidates,...p.prior_picks])assert.match(c.image_url,/^https:\/\//,c.name);}
+  for(const p of served){assert.ok(validateDraftRunPuzzle(p),p.puzzle_id);assert.equal(gradeDraftRunPick(p,p.historical_pick_id).score,100);}
+  for(const patch of [{event_match_wins:6},{player_games_lower_bound:99},{player_win_rate_bucket:.55},{prior_picks:[{id:'extra',name:'Extra'}]},{historical_pick_id:'missing'}]) assert.equal(validateDraftRunPuzzle({...served.find(p=>p.pick_number===1),...patch}),false);
 });
 test('unanswered payloads contain neither the answer nor model rankings, support, source identity, or difficulty',()=>{
   const p=all.find(p=>p.pick_number===2);const visible=publicDraftRunPuzzle(p);
