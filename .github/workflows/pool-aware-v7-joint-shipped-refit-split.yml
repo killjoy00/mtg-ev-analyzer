@@ -2,16 +2,20 @@ name: Pool-aware v7 joint - shipped refit split
 
 # Issue #1863: the shipped refit for formats whose single job exceeds GitHub's
 # 360-minute job limit (MOM, owner decision 2026-12-03). Same steps as
-# pool-aware-v7-joint-shipped-refit.yml, split in two stages: fold jobs each
-# build the tables, run the full fit and refit some training folds, saving only
-# the fold parameters; the join job builds the same tables, runs the full fit,
-# scores with the saved fold refits and does every later step unchanged. The
-# rebuild takes the scores for the sets whose main-run job failed from split
-# runs (MOM, then DMU and OTJ; owner decisions 2026-12-03).
+# pool-aware-v7-joint-shipped-refit.yml, split in three stages. One tables job
+# per format builds the tables from read-only production once and seals them to
+# private storage (scripts/v7-split-tables-seal.mjs); one job per training fold
+# opens those same tables, runs the full fit and refits its fold, saving only
+# the fold parameters; the join job opens the same tables, runs the full fit,
+# scores with the saved fold refits and does every later step unchanged.
+# (The first version rebuilt the tables in every job; two table builds of the
+# same format are not always byte-identical, so the join refused to combine
+# them. Sharing one build removes that.) The rebuild takes the scores for the
+# sets whose main-run job failed from a split run (owner decisions 2026-12-03).
 # Runs only on commits tagged [shipped-refit-split].
 #
 # The original header follows.
-# Launched 2026-12-03 for MOM, then for DMU and OTJ, then 2026-12-04 for WOE (owner-approved follow-up runs).
+# Launched 2026-12-03 for MOM, then for DMU and OTJ; relaunched 2026-12-04 for MOM, DMU and OTJ with shared tables.
 # Issue #1863, protocol "Shipped coefficients". After the owner accepts the
 # single read, the frozen recipe is refitted on baseline, residual and
 # validation together (six fits per format: the full fit and one per training
@@ -49,23 +53,153 @@ env:
   SHADOW_RUN_ID: '47039288854'
 
 jobs:
-  folds:
+  tables:
     if: github.repository == 'killjoy00/mtg-ev-analyzer' && github.ref == 'refs/heads/claude/wizardly-johnson-zm5vsn' && contains(github.event.head_commit.message, '[shipped-refit-split]')
-    name: Shipped refit split - ${{ matrix.set }} folds ${{ matrix.folds }}
+    name: Shipped refit split - ${{ matrix.set }} tables
     runs-on: ubuntu-latest
     timeout-minutes: 360
     strategy:
       # one format's failed fold job must not cancel another format's
       fail-fast: false
       matrix:
-        set: [woe]
-        group: [a, b, c]
+        set: [mom, dmu, otj]
+    env:
+      AWS_DEFAULT_REGION: auto
+      RESEARCH_SET: ${{ matrix.set }}
+    steps:
+      - name: Require the pinned isolated shadow run
+        run: |
+          [[ "$SHADOW_RUN_ID" =~ ^[0-9]+$ ]] || { echo "SHADOW_RUN_ID is not pinned"; exit 1; }
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Require the owner's recorded approval (before any data is read)
+        # the table builder enforces the same rule (require_shipped_refit_approved)
+        run: |
+          jq -e '.status == "frozen" and ((.shipped_refit.owner_approved // "") | type == "string" and (gsub("\\s"; "") | length) > 0)' "$JOINT_CONFIG" > /dev/null \
+            || { echo "shipped refit is blocked: no owner approval recorded in the joint config"; exit 1; }
+          jq -r '"approved: " + .shipped_refit.owner_approved' "$JOINT_CONFIG"
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '17313c11e8a7aa2b05b0e79cd5dc3b6719ab5889'
+          path: production-policy
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install --disable-pip-version-check -r research/card-strength-requirements.txt 'psycopg[binary]==3.2.9'
+          npm install -g neon@4.17.4
+      - run: |
+          python scripts/pool_aware_v7_joint_tables.py --self-test
+          node scripts/v7-split-tables-seal.mjs self-test
+          python scripts/pool_aware_v7_joint_model.py --self-test
+          python scripts/pool_aware_v7_joint_production.py --self-test
+          python scripts/pool_aware_v7_joint_shadow.py
+          python scripts/pool_aware_v7_score_movement.py --self-test
+          python scripts/pool_aware_v7_corpus_scores.py --self-test
+          node scripts/v7-corpus-scores-seal.mjs self-test
+          node scripts/v7-corpus-grade-parity.mjs self-test
+      - name: Rarity card snapshot
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46160457273
+          name: pool-aware-rarity-card-snapshot
+          path: artifacts/rarity
+      - name: Recover measured expansion fit and rules
+        if: "!contains(fromJSON('[\"woe\",\"bro\",\"dmu\",\"hbg\",\"mom\",\"neo\",\"one\",\"sir\",\"snc\"]'), matrix.set)"
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 45942026287
+          name: pool-aware-expansion-report-${{ matrix.set }}
+          path: artifacts/reviewed/prior
+      - name: Recover measured legacy/duplicate-filtered fit and rules
+        if: contains(fromJSON('["woe","bro","dmu","hbg","mom","neo","one","sir","snc"]'), matrix.set)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46028685209
+          name: pool-aware-recovery-report-${{ matrix.set }}
+          path: artifacts/reviewed/prior
+      - name: Restore exact retained public archives
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: python -u scripts/pool_aware_skill_reviewed_validation.py --stage restore --set "$RESEARCH_SET" --work artifacts/reviewed/input --output artifacts/reviewed/result
+      - name: Authenticate prior fit, metadata and windows
+        run: python -u scripts/pool_aware_skill_reviewed_validation.py --stage inputs --set "$RESEARCH_SET" --prior artifacts/reviewed/prior --work artifacts/reviewed/input --output artifacts/reviewed/result
+      - name: Pin production membership and selection policy
+        run: |
+          mkdir -p artifacts/shadow
+          node --input-type=module <<'JS' > artifacts/shadow/policy.json
+          import {corpusMembership} from './production-policy/worker/corpus-components.mjs';
+          import versions from './production-policy/model-versions.json' with {type:'json'};
+          import policy from './production-policy/data/selection-policy.json' with {type:'json'};
+          console.log(JSON.stringify({commit:'17313c11e8a7aa2b05b0e79cd5dc3b6719ab5889',
+            parent:versions.v6.corpus_version,model:versions.v6.model_version,
+            membership:corpusMembership({serving:true}),max_pick:policy.max_pick}));
+          JS
+      - name: Shipped tables (baseline + residual + validation, stored puzzles; read-only production)
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          connection_file="$RUNNER_TEMP/v7-shipped.connection"
+          trap 'rm -f "$connection_file"' EXIT
+          connection=$(neon connection-string br-orange-feather-ayps8kep --project-id patient-shadow-91417882 --database-name pack1 --role-name pack1_owner)
+          echo "::add-mask::$connection"
+          printf '%s' "$connection" > "$connection_file"
+          unset connection
+          python -u scripts/pool_aware_v7_joint_tables.py --phase shipped --set "$RESEARCH_SET" --prior artifacts/reviewed/prior --snapshot artifacts/rarity/snapshot.json --snapshot-sha256 "$RARITY_SNAPSHOT_SHA256" --output "$RUNNER_TEMP/shadow-tables" --connection-file "$connection_file" --policy artifacts/shadow/policy.json --private-output "$RUNNER_TEMP/puzzles-$RESEARCH_SET.json" --metadata-output "$RUNNER_TEMP/metadata-$RESEARCH_SET.pkl"
+      - name: Seal the tables once for the fold and join jobs (private storage)
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: |
+          set -euo pipefail
+          umask 077
+          bundle="$RUNNER_TEMP/split-tables-$RESEARCH_SET.tar"
+          tar -C "$RUNNER_TEMP" -cf "$bundle" shadow-tables "puzzles-$RESEARCH_SET.json" "metadata-$RESEARCH_SET.pkl"
+          node scripts/v7-split-tables-seal.mjs seal "$bundle" "$bundle.sealed"
+          rm -f "$bundle"
+          aws s3 cp "$bundle.sealed" "s3://$R2_BUCKET/v7-build/split-tables/$GITHUB_RUN_ID/$RESEARCH_SET.sealed" --endpoint-url "$R2_ENDPOINT" --only-show-errors
+          echo "sealed bundle sha256 $(sha256sum "$bundle.sealed" | cut -d' ' -f1)"
+          echo "tables sha256 $(jq -r .tables_sha256 "$RUNNER_TEMP/shadow-tables/joint-tables-$RESEARCH_SET.json")"
+          rm -f "$bundle.sealed"
+      - name: Remove private files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/shadow-tables" "$RUNNER_TEMP/puzzles-$RESEARCH_SET.json" "$RUNNER_TEMP/metadata-$RESEARCH_SET.pkl" "$RUNNER_TEMP"/split-tables-*
+
+  folds:
+    needs: tables
+    if: github.repository == 'killjoy00/mtg-ev-analyzer' && github.ref == 'refs/heads/claude/wizardly-johnson-zm5vsn' && contains(github.event.head_commit.message, '[shipped-refit-split]')
+    name: Shipped refit split - ${{ matrix.set }} fold ${{ matrix.folds }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    strategy:
+      # one format's failed fold job must not cancel another format's
+      fail-fast: false
+      matrix:
+        set: [mom, dmu, otj]
+        group: [a, b, c, d, e]
         include:
           - group: a
-            folds: '0,1'
+            folds: '0'
           - group: b
-            folds: '2,3'
+            folds: '1'
           - group: c
+            folds: '2'
+          - group: d
+            folds: '3'
+          - group: e
             folds: '4'
     env:
       AWS_DEFAULT_REGION: auto
@@ -96,6 +230,7 @@ jobs:
           npm install -g neon@4.17.4
       - run: |
           python scripts/pool_aware_v7_joint_tables.py --self-test
+          node scripts/v7-split-tables-seal.mjs self-test
           python scripts/pool_aware_v7_joint_model.py --self-test
           python scripts/pool_aware_v7_joint_production.py --self-test
           python scripts/pool_aware_v7_joint_shadow.py
@@ -103,62 +238,26 @@ jobs:
           python scripts/pool_aware_v7_corpus_scores.py --self-test
           node scripts/v7-corpus-scores-seal.mjs self-test
           node scripts/v7-corpus-grade-parity.mjs self-test
-      - name: Rarity card snapshot
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          github-token: ${{ github.token }}
-          run-id: 46160457273
-          name: pool-aware-rarity-card-snapshot
-          path: artifacts/rarity
-      - name: Recover measured expansion fit and rules
-        if: "!contains(fromJSON('[\"woe\",\"bro\",\"dmu\",\"hbg\",\"mom\",\"neo\",\"one\",\"sir\",\"snc\"]'), matrix.set)"
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          github-token: ${{ github.token }}
-          run-id: 45942026287
-          name: pool-aware-expansion-report-${{ matrix.set }}
-          path: artifacts/reviewed/prior
-      - name: Recover measured legacy/duplicate-filtered fit and rules
-        if: contains(fromJSON('["woe","bro","dmu","hbg","mom","neo","one","sir","snc"]'), matrix.set)
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          github-token: ${{ github.token }}
-          run-id: 46028685209
-          name: pool-aware-recovery-report-${{ matrix.set }}
-          path: artifacts/reviewed/prior
-      - name: Restore exact retained public archives
+      - name: Open the format's shared tables (private storage)
         env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
-        run: python -u scripts/pool_aware_skill_reviewed_validation.py --stage restore --set "$RESEARCH_SET" --work artifacts/reviewed/input --output artifacts/reviewed/result
-      - name: Authenticate prior fit, metadata and windows
-        run: python -u scripts/pool_aware_skill_reviewed_validation.py --stage inputs --set "$RESEARCH_SET" --prior artifacts/reviewed/prior --work artifacts/reviewed/input --output artifacts/reviewed/result
-      - name: Pin production membership and selection policy
-        run: |
-          mkdir -p artifacts/shadow
-          node --input-type=module <<'JS' > artifacts/shadow/policy.json
-          import {corpusMembership} from './production-policy/worker/corpus-components.mjs';
-          import versions from './production-policy/model-versions.json' with {type:'json'};
-          import policy from './production-policy/data/selection-policy.json' with {type:'json'};
-          console.log(JSON.stringify({commit:'17313c11e8a7aa2b05b0e79cd5dc3b6719ab5889',
-            parent:versions.v6.corpus_version,model:versions.v6.model_version,
-            membership:corpusMembership({serving:true}),max_pick:policy.max_pick}));
-          JS
-      - name: Shipped tables (baseline + residual + validation, stored puzzles; read-only production)
-        env:
-          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
           set -euo pipefail
           umask 077
-          connection_file="$RUNNER_TEMP/v7-shipped.connection"
-          trap 'rm -f "$connection_file"' EXIT
-          connection=$(neon connection-string br-orange-feather-ayps8kep --project-id patient-shadow-91417882 --database-name pack1 --role-name pack1_owner)
-          echo "::add-mask::$connection"
-          printf '%s' "$connection" > "$connection_file"
-          unset connection
-          python -u scripts/pool_aware_v7_joint_tables.py --phase shipped --set "$RESEARCH_SET" --prior artifacts/reviewed/prior --snapshot artifacts/rarity/snapshot.json --snapshot-sha256 "$RARITY_SNAPSHOT_SHA256" --output "$RUNNER_TEMP/shadow-tables" --connection-file "$connection_file" --policy artifacts/shadow/policy.json --private-output "$RUNNER_TEMP/puzzles-$RESEARCH_SET.json" --metadata-output "$RUNNER_TEMP/metadata-$RESEARCH_SET.pkl"
+          bundle="$RUNNER_TEMP/split-tables-$RESEARCH_SET.tar"
+          aws s3 cp "s3://$R2_BUCKET/v7-build/split-tables/$GITHUB_RUN_ID/$RESEARCH_SET.sealed" "$bundle.sealed" --endpoint-url "$R2_ENDPOINT" --only-show-errors
+          echo "sealed bundle sha256 $(sha256sum "$bundle.sealed" | cut -d' ' -f1)"
+          node scripts/v7-split-tables-seal.mjs open "$bundle.sealed" "$bundle"
+          rm -f "$bundle.sealed"
+          tar -C "$RUNNER_TEMP" -xf "$bundle"
+          rm -f "$bundle"
+          tables="$RUNNER_TEMP/shadow-tables/joint-tables-$RESEARCH_SET"
+          [ "$(sha256sum "$tables.npz" | cut -d' ' -f1)" = "$(jq -r .tables_sha256 "$tables.json")" ]
+          echo "tables sha256 $(jq -r .tables_sha256 "$tables.json")"
       - name: Shipped full fit and fold refits ${{ matrix.folds }} (parameters only)
         run: |
           python -u scripts/pool_aware_v7_joint_model.py --tables "$RUNNER_TEMP/shadow-tables/joint-tables-$RESEARCH_SET.npz" --shadow "$JOINT_CONFIG" --output "$RUNNER_TEMP/shadow-fit" \
@@ -166,7 +265,7 @@ jobs:
           cat "artifacts/fold-fits/fold-fits-$RESEARCH_SET-${{ matrix.group }}.json"
       - name: Remove private files
         if: always()
-        run: rm -rf "$RUNNER_TEMP/shadow-tables" "$RUNNER_TEMP/shadow-fit" "$RUNNER_TEMP/puzzles-$RESEARCH_SET.json" "$RUNNER_TEMP/metadata-$RESEARCH_SET.pkl"
+        run: rm -rf "$RUNNER_TEMP"/split-tables-* "$RUNNER_TEMP/shadow-tables" "$RUNNER_TEMP/shadow-fit" "$RUNNER_TEMP/puzzles-$RESEARCH_SET.json" "$RUNNER_TEMP/metadata-$RESEARCH_SET.pkl"
       # fold parameters and their fit summaries only (card-level coefficients, no rows)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -176,7 +275,7 @@ jobs:
           path: artifacts/fold-fits
 
   join:
-    needs: folds
+    needs: [tables, folds]
     if: github.repository == 'killjoy00/mtg-ev-analyzer' && github.ref == 'refs/heads/claude/wizardly-johnson-zm5vsn' && contains(github.event.head_commit.message, '[shipped-refit-split]')
     name: Shipped refit - ${{ matrix.set }}
     runs-on: ubuntu-latest
@@ -184,7 +283,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        set: [woe]
+        set: [mom, dmu, otj]
     env:
       AWS_DEFAULT_REGION: auto
       RESEARCH_SET: ${{ matrix.set }}
@@ -214,6 +313,7 @@ jobs:
           npm install -g neon@4.17.4
       - run: |
           python scripts/pool_aware_v7_joint_tables.py --self-test
+          node scripts/v7-split-tables-seal.mjs self-test
           python scripts/pool_aware_v7_joint_model.py --self-test
           python scripts/pool_aware_v7_joint_production.py --self-test
           python scripts/pool_aware_v7_joint_shadow.py
@@ -221,38 +321,6 @@ jobs:
           python scripts/pool_aware_v7_corpus_scores.py --self-test
           node scripts/v7-corpus-scores-seal.mjs self-test
           node scripts/v7-corpus-grade-parity.mjs self-test
-      - name: Rarity card snapshot
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          github-token: ${{ github.token }}
-          run-id: 46160457273
-          name: pool-aware-rarity-card-snapshot
-          path: artifacts/rarity
-      - name: Recover measured expansion fit and rules
-        if: "!contains(fromJSON('[\"woe\",\"bro\",\"dmu\",\"hbg\",\"mom\",\"neo\",\"one\",\"sir\",\"snc\"]'), matrix.set)"
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          github-token: ${{ github.token }}
-          run-id: 45942026287
-          name: pool-aware-expansion-report-${{ matrix.set }}
-          path: artifacts/reviewed/prior
-      - name: Recover measured legacy/duplicate-filtered fit and rules
-        if: contains(fromJSON('["woe","bro","dmu","hbg","mom","neo","one","sir","snc"]'), matrix.set)
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          github-token: ${{ github.token }}
-          run-id: 46028685209
-          name: pool-aware-recovery-report-${{ matrix.set }}
-          path: artifacts/reviewed/prior
-      - name: Restore exact retained public archives
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
-          R2_BUCKET: ${{ secrets.R2_BUCKET }}
-        run: python -u scripts/pool_aware_skill_reviewed_validation.py --stage restore --set "$RESEARCH_SET" --work artifacts/reviewed/input --output artifacts/reviewed/result
-      - name: Authenticate prior fit, metadata and windows
-        run: python -u scripts/pool_aware_skill_reviewed_validation.py --stage inputs --set "$RESEARCH_SET" --prior artifacts/reviewed/prior --work artifacts/reviewed/input --output artifacts/reviewed/result
       - name: Pin production membership and selection policy
         run: |
           mkdir -p artifacts/shadow
@@ -264,19 +332,26 @@ jobs:
             parent:versions.v6.corpus_version,model:versions.v6.model_version,
             membership:corpusMembership({serving:true}),max_pick:policy.max_pick}));
           JS
-      - name: Shipped tables (baseline + residual + validation, stored puzzles; read-only production)
+      - name: Open the format's shared tables (private storage)
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
         run: |
           set -euo pipefail
           umask 077
-          connection_file="$RUNNER_TEMP/v7-shipped.connection"
-          trap 'rm -f "$connection_file"' EXIT
-          connection=$(neon connection-string br-orange-feather-ayps8kep --project-id patient-shadow-91417882 --database-name pack1 --role-name pack1_owner)
-          echo "::add-mask::$connection"
-          printf '%s' "$connection" > "$connection_file"
-          unset connection
-          python -u scripts/pool_aware_v7_joint_tables.py --phase shipped --set "$RESEARCH_SET" --prior artifacts/reviewed/prior --snapshot artifacts/rarity/snapshot.json --snapshot-sha256 "$RARITY_SNAPSHOT_SHA256" --output "$RUNNER_TEMP/shadow-tables" --connection-file "$connection_file" --policy artifacts/shadow/policy.json --private-output "$RUNNER_TEMP/puzzles-$RESEARCH_SET.json" --metadata-output "$RUNNER_TEMP/metadata-$RESEARCH_SET.pkl"
+          bundle="$RUNNER_TEMP/split-tables-$RESEARCH_SET.tar"
+          aws s3 cp "s3://$R2_BUCKET/v7-build/split-tables/$GITHUB_RUN_ID/$RESEARCH_SET.sealed" "$bundle.sealed" --endpoint-url "$R2_ENDPOINT" --only-show-errors
+          echo "sealed bundle sha256 $(sha256sum "$bundle.sealed" | cut -d' ' -f1)"
+          node scripts/v7-split-tables-seal.mjs open "$bundle.sealed" "$bundle"
+          rm -f "$bundle.sealed"
+          tar -C "$RUNNER_TEMP" -xf "$bundle"
+          rm -f "$bundle"
+          tables="$RUNNER_TEMP/shadow-tables/joint-tables-$RESEARCH_SET"
+          [ "$(sha256sum "$tables.npz" | cut -d' ' -f1)" = "$(jq -r .tables_sha256 "$tables.json")" ]
+          echo "tables sha256 $(jq -r .tables_sha256 "$tables.json")"
       - name: Fold refits from the fold jobs (parameters only)
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
@@ -287,7 +362,7 @@ jobs:
         run: |
           shopt -s nullglob
           fits=(artifacts/fold-fits/fold-fits-$RESEARCH_SET-*.npz)
-          (( ${#fits[@]} == 3 )) || { echo "expected 3 fold-fit files, found ${#fits[@]}"; exit 1; }
+          (( ${#fits[@]} == 5 )) || { echo "expected 5 fold-fit files, found ${#fits[@]}"; exit 1; }
           python -u scripts/pool_aware_v7_joint_model.py --tables "$RUNNER_TEMP/shadow-tables/joint-tables-$RESEARCH_SET.npz" --shadow "$JOINT_CONFIG" --output "$RUNNER_TEMP/shadow-fit" --fold-fits-in "${fits[@]}"
           jq '.production_isolation.split' "$RUNNER_TEMP/shadow-fit/shadow.json"
       - name: Second shadow report (aggregates)
@@ -347,9 +422,16 @@ jobs:
           cp "$RUNNER_TEMP/shadow-tables/joint-tables-$RESEARCH_SET.json" artifacts/shadow-out/shipped-tables-$RESEARCH_SET.json
           cp "$RUNNER_TEMP/shadow-fit/shadow-parameters.npz" artifacts/shadow-out/shipped-parameters-$RESEARCH_SET.npz
           cp artifacts/fold-fits/fold-fits-$RESEARCH_SET-*.json artifacts/shadow-out/
+      - name: Delete the shared sealed tables (the scores are sealed and stored)
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: aws s3 rm "s3://$R2_BUCKET/v7-build/split-tables/$GITHUB_RUN_ID/$RESEARCH_SET.sealed" --endpoint-url "$R2_ENDPOINT" --only-show-errors
       - name: Remove private files
         if: always()
-        run: rm -rf "$RUNNER_TEMP/shadow-tables" "$RUNNER_TEMP/shadow-fit" "$RUNNER_TEMP/puzzles-$RESEARCH_SET.json" "$RUNNER_TEMP/scores-$RESEARCH_SET.json" "$RUNNER_TEMP/metadata-$RESEARCH_SET.pkl" "$RUNNER_TEMP"/v7-corpus-scores-* "$RUNNER_TEMP"/v7-roundtrip.jsonl "$RUNNER_TEMP"/v7-parity.json "$RUNNER_TEMP"/v7-before.*
+        run: rm -rf "$RUNNER_TEMP"/split-tables-* "$RUNNER_TEMP/shadow-tables" "$RUNNER_TEMP/shadow-fit" "$RUNNER_TEMP/puzzles-$RESEARCH_SET.json" "$RUNNER_TEMP/scores-$RESEARCH_SET.json" "$RUNNER_TEMP/metadata-$RESEARCH_SET.pkl" "$RUNNER_TEMP"/v7-corpus-scores-* "$RUNNER_TEMP"/v7-roundtrip.jsonl "$RUNNER_TEMP"/v7-parity.json "$RUNNER_TEMP"/v7-before.*
       # aggregates only (private files were removed above), kept even if the v7 rehearsal step fails
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
