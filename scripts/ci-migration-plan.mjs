@@ -16,7 +16,12 @@ export function migrationPlan(manifest,plan,{changes=[],fresh=false}={}) {
   for(const [status,path] of changes) {
     if(status!=='A')throw Error('Existing migrations are immutable; add a new migration: '+path);
     if(!/^migrations\/\d{4}_[A-Za-z0-9_]+\.sql$/.test(path))throw Error('Invalid migration path: '+path);
-    selected.add(path.slice('migrations/'.length));
+    const name=path.slice('migrations/'.length);
+    selected.add(name);
+    // An added owner-gated migration is applied with its whole release path, in
+    // order, as its release will apply it (0090 needs 0089, which production
+    // does not hold until the v7 release).
+    if(!fresh&&gated.has(name))for(const step of manifest.release_paths?.[manifest.owner_gated[name]]?.migrations||[])selected.add(step);
   }
   for(const name of selected)if(!ordered.includes(name))throw Error('Unregistered migration: '+name);
   return ordered.filter(name=>selected.has(name)).map(name=>'migrations/'+name);
