@@ -996,3 +996,10 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
 - **Backend gate red at merge (owner decision, in chat: "Merge").** The gate runs the PR's code against a production clone. That clone serves v10 and lacks the owner-gated migrations 0089 and 0090, so the corpus, corpus_readiness, daily, draft_run and subscriptions domains fail, either on the missing findability column or with "Not enough verified puzzles". The v6 rollout PR (#1457) never ran these checks, because the bot-opened PR started no CI. The owner merged it, and production activation followed the same day.
 - **Rule until v7 production activation:** main's backend does not work against current production. Deploy no backend functions to production from main. The backend gate on main, and on PRs that run these domains, stays red for the same reason until production holds v7.
 - **Next:** stage the candidate into the development database (`.github/v7-corpus-release-request.json`, action stage, target development), then stop before activation.
+
+### 2026-12-04 CT, Traditional admission recheck
+
+- Use the v6 admission thresholds, linear support scores and approved windows on the reconstructed Premier and Traditional archive cohorts. Check the v6 aggregate and sealed shipped J scores before reading the J verdict. Retain the historical serving subset and draft-level uncertainty checks.
+- Measure the 23 Live components first. MH3, KTK, HBG and PIO are the later research group. SIR is retired.
+- Reality Fracture picks 7–8 and Powered Cube picks 8–9 are a separate report-only measurement. They do not alter the approved-window verdict.
+- Owner authorization to start the Live measurement: “Authorize”. This is research only. Results and supporting diagnostics are encrypted for owner review.

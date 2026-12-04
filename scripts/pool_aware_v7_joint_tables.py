@@ -411,7 +411,7 @@ def restricted_strengths(sid, manifest, holdout, end):
 
 
 def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='development', production=None,
-           training_limit=None, validation=None, metadata_out=None):
+           training_limit=None, validation=None, metadata_out=None, archive_rows=None, fitted_cards=None):
     """Development: train = baseline + first 70% of residual, holdout = last 30%.
 
     Final (the single validation read): train = baseline + all residual,
@@ -419,6 +419,10 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
     """
     if phase not in TABLE_PHASES:
         raise ValueError('unknown table phase')
+    if archive_rows is not None and (phase != 'shipped' or production is not None):
+        raise ValueError('archive scoring requires the shipped feature pipeline without production access')
+    if fitted_cards is not None and (archive_rows is None or len(set(fitted_cards)) != len(fitted_cards)):
+        raise ValueError('invalid frozen scoring registry')
     started = time.monotonic()
     prior = rv.frozen_prior(prior_folder, sid)
     manifest = exp.directory(sid) / 'manifest.json'
@@ -473,7 +477,7 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
                       'game_evidence_end_exclusive': vwindows['validation'][1].isoformat(),
                       'validation_decisions': {'elite': len(ve), 'control': len(vo)}}
         del ve, vo
-        if production is None:
+        if production is None and archive_rows is None:
             raise ValueError('the shipped phase scores the stored puzzles')
     else:
         # Single read: the coordinator (pool_aware_v7_joint_read.py) prepares the
@@ -541,6 +545,9 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
     served = {d: [x for x in xs if x.raw_pick_number + 1 - pick_min <= max_pick] for d, xs in pack_one.items()}
     rules = parser.index(metadata)
     builder = Builder(rules)
+    if fitted_cards is not None:
+        for card in fitted_cards:
+            builder.card(card)
     builder.draft_time.update({d: v[2].timestamp() for d, v in cohort.items()})
     builder.training_end = training_end.timestamp()
     audit = Counter()
@@ -567,7 +574,10 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
             else:
                 v6_support = None
             ai = br.stable_fold(d, FOLDS) if sp == 'train' else FULL
-            builder.add(d, coh, sp, row_phase, pick, ex, models[mi], mi, v6_support, ai)
+            # Reuse the original feature models and training audits, but do not
+            # materialize training rows when applying authenticated coefficients.
+            if fitted_cards is None:
+                builder.add(d, coh, sp, row_phase, pick, ex, models[mi], mi, v6_support, ai)
             audit[f'{row_phase}_{coh}_{sp}'] += 1
     # Traditional validation (final phase only): the protocol scores Traditional
     # puzzles with the Premier model. Rows come from the pinned Traditional
@@ -605,23 +615,29 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
     # Read-only production shadow (final phase only): stored Pack One puzzles
     # scored as a strong drafter, fold-isolated from their source draft. Never fitted.
     production_audit = None
-    if production is not None:
+    if production is not None or archive_rows is not None:
         if phase not in ('shadow', 'shipped'):
             raise ValueError('the production shadow belongs to the isolated shadow or shipped phase (not the read)')
-        import psycopg
         import pool_aware_v7_joint_production as prod
-        connection_file, policy, private_output = production
-        with psycopg.connect(Path(connection_file).read_text().strip(), autocommit=False,
-                             options='-c default_transaction_read_only=on -c statement_timeout=120000 '
-                                     '-c application_name=packone-v7-joint-shadow') as conn:
-            puzzles, production_audit = prod.puzzles(conn, read_json(policy), sid)
+        if archive_rows is None:
+            import psycopg
+            connection_file, policy, private_output = production
+            with psycopg.connect(Path(connection_file).read_text().strip(), autocommit=False,
+                                 options='-c default_transaction_read_only=on -c statement_timeout=120000 '
+                                         '-c application_name=packone-v7-joint-shadow') as conn:
+                puzzles, production_audit = prod.puzzles(conn, read_json(policy), sid)
+        else:
+            puzzles, production_audit = archive_rows, {'archive_scoring_rows': len(archive_rows)}
         # The model's pick window (picks 1-10, Cube 1-11; the training rows'
         # domain): later stored picks are reported, never scored by extrapolation.
         inside = [z for z in puzzles if z['pick'] <= max_pick]
         production_audit['outside_model_pick_window'] = len(puzzles) - len(inside)
         production_audit['scorable'] = len(inside)
         puzzles = inside
-        prod.write_private(private_output, puzzles)
+        if archive_rows is None:
+            prod.write_private(private_output, puzzles)
+        elif len(inside) != len(archive_rows):
+            raise ValueError('admission rows outside the J model window')
         # Fold isolation, as v6 serves: a puzzle whose source draft is a J
         # training draft is scored by the v6 components, the auxiliary counts
         # and (in the model's final fit) the J fit that exclude that draft's
@@ -636,17 +652,23 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
                 production_audit['invalid_payload'] += 1
                 continue
             d, k, mi, ai = shadow_isolation(source_of, fold_of, aux_set, z.get('source_hash'))
+            if archive_rows is not None and z['mode'] == 'TradDraft' and d is not None:
+                raise ValueError('Traditional decision matched a J training draft')
             builder.add(f'puzzle:{i}', 'strong', 'shadow', 'production', z['pick'], ex, models[mi], mi,
                         [x / total for x in z['support']], ai, k)
             audit['production_puzzles'] += 1
             audit['production_source_in_training' if d is not None else 'production_source_not_in_training'] += 1
             audit['production_source_strong_training'] += d in fold_of
         del puzzles
+    if fitted_cards is not None and tuple(builder.cards) != tuple(fitted_cards):
+        raise ValueError('admission cards are absent from the frozen J registry')
     # One auxiliary model at a time (memory): fold k excludes fold k's drafts
     # from every count and expectation, exactly as build_fold_training does.
     models = [SimpleNamespace(fit_colours=m.fit_colours) for m in models]   # free count stores
     aux_fold = {d: br.stable_fold(d, FOLDS) for d in aux_ids}
     for k in list(range(FOLDS)) + [FULL]:
+        if fitted_cards is not None and k not in builder.pending:
+            continue
         allowed = [d for d in aux_ids if k == FULL or aux_fold[d] != k]
         built = full_training([(d, x) for d in allowed for x in pack_one[d]], allowed)
         builder.fill_aux(k, br.OutOfFoldModel(built.counts, br.CountStore.empty()))

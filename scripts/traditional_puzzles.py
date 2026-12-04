@@ -47,16 +47,20 @@ def record(sid,event,did,p,model):
     raw=normalize([model.card_tendency(c,p.raw_pack_number,p.raw_pick_number,p.pool) for c in cards])
     # Production persists six decimal places; use exactly that evidence here.
     raw=[round(v,6) for v in raw];chosen=cards.index(p.historical_pick)
+    return {'set':sid,'event':event,'draft':sid+'|'+event+'|'+did,
+        'pick':p.raw_pick_number+1,'cards':cards,'chosen':chosen,'raw':raw,
+        'commitments':{c:commitment(p.pool,model.fit_colours,c) for c in cards},
+        **score_metrics(raw,chosen)}
+
+def score_metrics(raw,chosen):
+    """Convert stored supports to the historical linear admission metrics."""
     if any(not math.isfinite(v) or v<0 for v in raw) or max(raw)<=0:
         raise ValueError('Invalid model support')
     scores=[js_round(95*v/max(raw)) for v in raw]
     alternatives=[s for i,s in enumerate(scores) if i!=chosen]
     if not alternatives:raise ValueError('Missing alternatives')
     rating=js_round(100*sorted(raw,reverse=True)[1]/max(raw))
-    return {'set':sid,'event':event,'draft':sid+'|'+event+'|'+did,
-        'pick':p.raw_pick_number+1,'cards':cards,'chosen':chosen,'raw':raw,
-        'combined':normalize(raw,1.75), # residual adapter: this is Premier v3, never combined training
-        'commitments':{c:commitment(p.pool,model.fit_colours,c) for c in cards},
+    return {'combined':normalize(raw,1.75),
         'band':'easy' if rating<50 else 'medium' if rating<80 else 'hard',
         'disagreement':int(raw[chosen]<max(raw)),
         'low_support':int(scores[chosen]<25),'support_score':scores[chosen],
