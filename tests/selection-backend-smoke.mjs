@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {verifyRerollIndexSchema,REROLL_INDEX_SCHEMA_SQL} from '../scripts/reroll-index-schema.mjs';
-import {impliedTrophyScore,SERVING_QUALITY_SQL} from '../serving-quality.mjs';
+import {meetsServingQuality,SERVING_QUALITY_SQL} from '../serving-quality.mjs';
+import {difficultyVersionForCorpus,recordedRatingVersion,slotSql} from '../draft-run-difficulty.mjs';
 import {selectDraftRun,selectDraftRunReroll} from '../draft-run.mjs';
 import {loadLiveSetMetadata,decodePuzzleMetadata,decisionKey,selectDatabaseRun,selectDatabaseReroll} from '../worker/draft-run-selection.mjs';
 import {corpusMembership} from '../worker/corpus-components.mjs';
@@ -39,6 +40,9 @@ async function checkRerollPlan(source,options) {
 }
 const tag=crypto.randomUUID().replaceAll('-',''),pTable=`qa_selection_p_${tag}`,rTable=`qa_selection_r_${tag}`;
 const {DRAFT_RUN_CORPUS_VERSION:version}=await import('../draft-run.mjs');
+// The fixture uses the ratings and difficulty slots of the corpus under test
+// (gameplay-risk-v1 for v7), with the findability its serving policy needs.
+const difficultyVersion=difficultyVersionForCorpus(version),ratingVersion=recordedRatingVersion(difficultyVersion);
 try {
   // Stratify the actual serving pool across every available set, pick and band.
   // Staged and retained snapshots can share a version with the active snapshot;
@@ -46,18 +50,18 @@ try {
   // SQL retains each stored real's text representation, matching the API loader.
   await query(`CREATE TABLE ${pTable} AS SELECT * FROM (
     SELECT p.puzzle_id,p.corpus_version,p.source_snapshot_id,p.interesting,p.set_id,p.source_draft_hash,p.pack_number,p.pick_number,p.candidate_count,p.consensus_top_gap,p.support_entropy,
-      row_number() OVER(PARTITION BY p.set_id,p.pick_number,r.band ORDER BY p.puzzle_id) fixture_row
-    FROM draft_run_verified_puzzles p JOIN draft_run_puzzle_ratings r ON r.puzzle_id=p.puzzle_id AND r.difficulty_version='support-ratio-v1'
+      row_number() OVER(PARTITION BY p.set_id,p.pick_number,${slotSql(difficultyVersion)} ORDER BY p.puzzle_id) fixture_row
+    FROM draft_run_verified_puzzles p JOIN draft_run_puzzle_ratings r ON r.puzzle_id=p.puzzle_id AND r.difficulty_version=$2
     WHERE (${corpusMembership({serving:true})}) AND p.interesting AND NOT EXISTS(SELECT 1 FROM corpus_source_exclusions x WHERE x.set_id=p.set_id AND x.corpus_version=p.corpus_version AND x.source_draft_hash=p.source_draft_hash)
-  ) p WHERE fixture_row<=8`,[version]);
+  ) p WHERE fixture_row<=8`,[version,ratingVersion]);
   await query(`CREATE TABLE ${rTable} AS SELECT r.* FROM draft_run_puzzle_ratings r JOIN ${pTable} p USING(puzzle_id)`);
   const fixtureQuery=(sql,params)=>query(sql.replaceAll('draft_run_verified_puzzles',pTable).replaceAll('draft_run_puzzle_ratings',rTable),params);
-  const pool=(await query(`SELECT p.*,r.difficulty_version,r.rating,r.top_two_ratio,r.target_support_ratio FROM ${pTable} p JOIN ${rTable} r USING(puzzle_id)`)).rows.map(decodePuzzleMetadata);
+  const pool=(await query(`SELECT p.*,r.difficulty_version,r.rating,r.top_two_ratio,r.target_support_ratio,r.findability FROM ${pTable} p JOIN ${rTable} r USING(puzzle_id) WHERE r.difficulty_version=$1`,[ratingVersion])).rows.map(decodePuzzleMetadata);
   const metadata=await loadLiveSetMetadata(query,version);
   for(const selectionVersion of ['eight-pick-v4','eight-pick-v3','first-pack-v2'])for(const environment of ['mixed','powered-cube'])for(const daily of [false,true])for(const seed of ['selection-check-a','selection-check-b']) {
     const expected=selectDraftRun(pool,seed,environment,{daily,selectionVersion,metadata:selectionVersion==='eight-pick-v4'?metadata:null});
     const actual=await selectDatabaseRun(fixtureQuery,version,seed,environment,{daily,selectionVersion,metadata:selectionVersion==='eight-pick-v4'?metadata:null});
-    assert.ok(actual.every(p=>impliedTrophyScore(p)>=20),'New selections respect the implied trophy score floor');
+    assert.ok(actual.every(p=>meetsServingQuality(p)),'New selections meet the current serving policy');
     if(selectionVersion==='eight-pick-v4'&&environment==='mixed'&&daily) {
       // Main Daily intentionally switches its puzzle draw while retaining
       // the established per-round set plan. Other selectors retain exact parity.
