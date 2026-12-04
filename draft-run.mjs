@@ -29,7 +29,13 @@ export const V7_CORPUS_VERSION = modelVersions.v7.corpus_version;
 export const V7_CONTEXT_MODEL_VERSION = modelVersions.v7.model_version;
 // Pooled validation fitted 2.0 for the old pair model and 1.75 for the
 // colour-stage model. Display calibration follows the puzzle's pinned model.
+// v7 (J) is close to calibrated and displays its plain probabilities, exponent
+// 1.0: owner decision 2026-12-04 (research/POOL-AWARE-V7-SERVING-RULES.md,
+// section 4). Its names keep "-colour-stage-", so they are matched first.
+export const V7_DISPLAY_CORPORA=Object.freeze([V7_CORPUS_VERSION,...Object.values(V7_COMPONENT_CARRY)]);
+export const V7_SUPPORT_SHARPENING=1;
 export function supportSharpening(corpusVersion=DRAFT_RUN_CORPUS_VERSION) {
+  if(V7_DISPLAY_CORPORA.includes(String(corpusVersion)))return V7_SUPPORT_SHARPENING;
   return supportedComponent(corpusVersion)||String(corpusVersion).includes('-colour-stage-') ? 1.75 : 2;
 }
 export const SUPPORT_SHARPENING = supportSharpening();
@@ -150,17 +156,15 @@ const REPLAY_COLOUR_STAGE_COMPONENTS=new Set([
   'traditional-premier-v6-phase2-v1',
   'traditional-premier-v6-p1p6-v1',
   'traditional-cube-p2p7-v6-v1',
-  // v7 components carry the v6 windows; their parent (a -colour-stage- name)
-  // keeps 1.75, so they do too. No session was recorded on them before this.
-  // The J display exponent is a separate pending decision (serving rules, 4).
-  'traditional-premier-v7-phase2-v1',
-  'traditional-premier-v7-p1p6-v1',
-  'traditional-cube-p2p7-v7-v1',
 ]);
+// v7 parent and components (J): exponent 1.0, owner decision 2026-12-04
+// (serving rules, section 4). No session was recorded on a v7 corpus before it.
+const REPLAY_V7_DISPLAY_CORPORA=new Set([V7_CORPUS_VERSION,...Object.values(V7_COMPONENT_CARRY)]);
 function replaySupportSharpening(corpusVersion) {
   // Freeze the component inventory that uses colour-stage display calibration.
   // Adding a future component must require a scoring-profile decision rather
   // than silently changing supports on already-recorded v3 sessions.
+  if(REPLAY_V7_DISPLAY_CORPORA.has(String(corpusVersion)))return 1;
   return String(corpusVersion).includes('-colour-stage-')
     ||REPLAY_COLOUR_STAGE_COMPONENTS.has(String(corpusVersion))?1.75:2;
 }

@@ -14,6 +14,7 @@ import {trophyFindability,meetsServingQuality,FINDABILITY_SERVING_POLICY_VERSION
 import {v7PuzzleId} from '../scripts/v7-corpus.mjs';
 import {V7_DECLARED,V7_PARENT_CORPUS_VERSION,v7FixtureCorpus,v7FixtureRecord,currentCorpusPuzzle,currentCorpusPuzzles,servingMetadata} from './support/v7-rollout-fixture.mjs';
 import {DEFAULT_DECLARED_VERSION} from './support/v7-declared-state.mjs';
+import {V7_COMPONENT_CARRY} from '../corpus-components.mjs';
 
 // Suites that read the current corpus, scoring or serving policy. Each must pass
 // in both states. v7-corpus-build.test.mjs is not listed: it reads
@@ -36,14 +37,15 @@ test('the declared state is all four lines or none of them',()=>{
   }
 });
 
-test('a declared v7 corpus keeps the colour-stage support sharpening of its parent',()=>{
-  // supportSharpening() reads the corpus name: 1.75 for "-colour-stage-" names,
-  // otherwise 2. A v7 name without it would change displayed supports and the
-  // health metrics of every v7 puzzle. Keep the substring in the v7 name.
-  assert.equal(draftRun.supportSharpening(draftRun.DRAFT_RUN_CORPUS_VERSION),draftRun.supportSharpening(V7_PARENT_CORPUS_VERSION),
-    'the current corpus name must keep "-colour-stage-"');
-  // The preload declares the release name, which follows the same rule.
-  assert.match(DEFAULT_DECLARED_VERSION,/-colour-stage-/);
+test('v7 displays plain J probabilities (exponent 1.0) in either state',()=>{
+  // Owner decision 2026-12-04 (serving rules, section 4): v7 must not inherit
+  // 1.75 from its "-colour-stage-" name. v6 and earlier keep their exponents.
+  for(const version of draftRun.V7_DISPLAY_CORPORA)assert.equal(draftRun.supportSharpening(version),1,version);
+  assert.deepEqual([...draftRun.V7_DISPLAY_CORPORA],[draftRun.V7_CORPUS_VERSION,...Object.values(V7_COMPONENT_CARRY)]);
+  assert.equal(draftRun.supportSharpening(draftRun.V6_CORPUS_VERSION),1.75);
+  for(const v6 of Object.keys(V7_COMPONENT_CARRY))assert.equal(draftRun.supportSharpening(v6),1.75,v6);
+  assert.equal(draftRun.SUPPORT_SHARPENING,V7_DECLARED?1:1.75);
+  // The preload declares the release name, which the v7 rule matches.
   assert.equal(DEFAULT_DECLARED_VERSION,draftRun.V7_CORPUS_VERSION);
 });
 

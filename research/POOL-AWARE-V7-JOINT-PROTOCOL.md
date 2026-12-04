@@ -822,3 +822,17 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
 - **Main-run timeouts at 22:46 UTC:** MOM, DMU and OTJ all reached the 360-minute limit in the fit step. OTJ had finished 4 of 5 fold refits, DMU 4 of 5 and MOM 1 of 5. Refit fit timings (inner trial, full refit, each fold refit), in minutes: OTJ 45, 35, about 33; DMU 42, 33, about 34; MOM 67, 50, about 51. The tables phase now also builds the validation tables (about 31 more minutes for MOM), so tables took 120 to 178 minutes against 76 to 101 in the shadow. LCI, LTR, SNC and MKM succeeded.
 - **Owner decisions (in chat):** "Split run for both" (DMU and OTJ). The rebuild request now names a list of supplement runs (`supplement_run_ids`); each failed format comes from exactly one of them, and together they cover exactly the failed formats. Split runs get a concurrency group per launch commit. "Yes, re-run it": if MOM's fold-4 split job (projected to finish about 1 minute past its limit) times out, only that job is re-run inside the same run.
 - **Launch:** DMU and OTJ split run 47230050861 started at 23:44 UTC.
+
+### 2026-12-04, owner decisions before the production switch
+
+- **Owner's instruction (in chat):** staging can proceed; the production switch (activation) waits until both items below are settled.
+- **Display exponent:** v7 displays J's probabilities with exponent 1.0 ("J is close to calibrated"); it must not inherit 1.75 from the "-colour-stage-" name. Applied to the v7 parent and the three v7 Traditional components in `supportSharpening` and the frozen replay profile, with tests. Recorded in `research/POOL-AWARE-V7-SERVING-RULES.md`, section 4. Grades and difficulty bands read raw probabilities, so nothing but displayed support shares changes.
+- **Difficulty:** v7 keeps `support-ratio-v1` bands on J's probabilities. Before activation, report the Easy, Medium and Hard counts per format from the refit's sealed scores, next to v6's (aggregates only), and flag any format that cannot fill a run (1 Easy, 4 to 6 Medium, 1 to 3 Hard). If any format falls short, stop for the owner.
+- **Movement report:** send it to the owner when ready, and proceed without waiting unless any of these holds:
+  - the mean absolute findability change is over 0.03;
+  - more than 3% of stored puzzles cross the 12% floor (down plus up);
+  - the leading card changes in more than 10% of puzzles;
+  - there is any grade mismatch.
+
+  Otherwise, report in one line that the movement was within the predeclared limits, with the largest value of each measure and its format. Formats finished by split runs (MOM, DMU, OTJ, and WOE if needed) are judged the same way.
+- **Standing rule (2026-12-03):** "Just run things the way that gets them complete." Timeouts and infrastructure failures are handled without asking (re-runs or further splits) and reported afterward.
