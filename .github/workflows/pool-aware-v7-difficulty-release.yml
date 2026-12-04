@@ -16,9 +16,9 @@ jobs:
     timeout-minutes: 45
     env:
       AWS_DEFAULT_REGION: auto
-      SCORE_RUN_ID: '47039288854'
-      SCORE_AREA: isolated-shadow
-      SUPPLEMENT_RUN_IDS: ""
+      SCORE_RUN_ID: '47154526208'
+      SCORE_AREA: shipped
+      SUPPLEMENT_RUN_IDS: '47277410253'
       END_DAY: "2026-12-03"
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
