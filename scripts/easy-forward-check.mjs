@@ -39,7 +39,7 @@ export const FORWARD_CHECK_SQL=`WITH scheduled AS (
   SELECT s.day,s.environment,e.ord,e.puzzle_id
   FROM draft_run_schedules s
   CROSS JOIN LATERAL jsonb_array_elements_text(s.puzzle_ids) WITH ORDINALITY e(puzzle_id,ord)
-  JOIN draft_run_puzzle_ratings r ON r.puzzle_id=e.puzzle_id AND r.difficulty_version='support-ratio-v1' AND r.band='easy'
+  JOIN draft_run_puzzle_ratings r ON r.puzzle_id=e.puzzle_id AND r.difficulty_version=CASE WHEN s.difficulty_version='legacy' THEN 'support-ratio-v1' ELSE s.difficulty_version END AND r.band='easy'
   WHERE s.selection_rule=ANY($1::text[]) AND s.day<$2::date
 ), observed AS (
   SELECT o.puzzle_id,o.score,o.first_seen_at,(s.day IS NOT NULL) daily,

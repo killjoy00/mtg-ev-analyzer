@@ -1,0 +1,6 @@
+{
+  "hard_quantile": 0.20,
+  "easy_quantile": 0.85,
+  "early_bands": ["easy", "easy", "medium", "medium", "medium"],
+  "late_bands": ["medium", "medium", "hard"]
+}

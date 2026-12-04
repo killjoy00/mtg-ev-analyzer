@@ -7,6 +7,8 @@
 import assert from 'node:assert/strict';
 import {fixturePool,textTypes} from './support/postgres-fixture.mjs';
 import {DRAFT_RUN_CORPUS_VERSION} from '../draft-run.mjs';
+import {DRAFT_RUN_DIFFICULTY_VERSION,V7_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
+import {SERVING_QUALITY_SQL} from '../serving-quality.mjs';
 import {DRAFT_RUN_SELECTION_VERSION,runDifficultyBands} from '../draft-run-policy.mjs';
 import {dailySetPlan} from '../daily-selection.mjs';
 import {seededRandom} from '../gameplay.mjs';
@@ -33,7 +35,8 @@ const ids=run=>run.map(p=>p.puzzle_id).join();
 const mixed=day=>select('mixed',day,mixedSeed(day));
 const DAYS=['2026-11-02','2026-11-03','2026-11-04','2026-11-05','2026-11-06'];
 // The fixture's serving filters, as the selector applies them.
-const SERVING=`p.interesting AND r.target_support_ratio>=0.2 AND NOT EXISTS(SELECT 1 FROM draft_run_pick_removal_members m
+const usesQuantiles=DRAFT_RUN_DIFFICULTY_VERSION===V7_DIFFICULTY_VERSION;
+const SERVING=`p.interesting AND ${usesQuantiles?SERVING_QUALITY_SQL:'r.target_support_ratio>=0.2'} AND NOT EXISTS(SELECT 1 FROM draft_run_pick_removal_members m
   JOIN draft_run_pick_removals q USING(decision_key) WHERE m.puzzle_id=p.puzzle_id AND q.removed)`;
 let tests=0;
 const check=(ok,message)=>{assert.ok(ok,message);tests++;};
@@ -45,7 +48,7 @@ const recentAnswers=async day=>(await query(RECENT_EASY_ANSWERS,[day,EASY_RULE.a
 async function easyPools({setId,pick,used,day,exclusion={sources:[],decisions:[]}}) {
   const recent=new Set(await recentAnswers(day));
   const rows=(await query(`SELECT p.puzzle_id,p.set_id,f.trophy_card_id FROM draft_run_verified_puzzles p
-    JOIN draft_run_puzzle_ratings r ON r.puzzle_id=p.puzzle_id AND r.difficulty_version='support-ratio-v1'
+    JOIN draft_run_puzzle_ratings r ON r.puzzle_id=p.puzzle_id AND r.difficulty_version='${DRAFT_RUN_DIFFICULTY_VERSION}'
     JOIN draft_run_puzzle_selection_features f ON f.puzzle_id=p.puzzle_id AND f.feature_version=$1
     WHERE ${SERVING} AND p.set_id=$2 AND p.pick_number=$3 AND p.source_draft_hash<>ALL($4::text[])
       AND (p.source_draft_hash||':'||p.pick_number)<>ALL($10::text[])
@@ -68,35 +71,43 @@ try {
   check(full.sets.reduce((n,r)=>n+r.scored,0)===total,'A full rescore visits every puzzle exactly once');
   check(full.sets.every(r=>r.written===0),'Backfill scoring equals import scoring, so a rescore writes nothing');
 
-  let contested=0,ruleRounds=0,easyRounds=0,clearRounds=0;
+  let contested=0,ruleRounds=0,difficultyFallbacks=0,easyRounds=0,clearRounds=0;
   for(const day of DAYS) {
     const {run,rule}=await latest(day);
     check(rule===LATEST_DAILY_CLEAR_EASY_RULE&&run.length===8,`${day}: the scored latest set uses the stakes and clear-Easy rules`);
     const rows=new Map((await query(`SELECT p.puzzle_id,p.source_draft_hash,p.pick_number,r.band,r.target_support_ratio,f.stakes_points,f.credible_count,f.trophy_in_main_deck,f.trophy_is_land,
         f.trophy_strength_margin,f.trophy_off_colour
-      FROM draft_run_verified_puzzles p JOIN draft_run_puzzle_ratings r ON r.puzzle_id=p.puzzle_id AND r.difficulty_version='support-ratio-v1'
+      FROM draft_run_verified_puzzles p JOIN draft_run_puzzle_ratings r ON r.puzzle_id=p.puzzle_id AND r.difficulty_version='${DRAFT_RUN_DIFFICULTY_VERSION}'
       JOIN draft_run_puzzle_selection_features f ON f.puzzle_id=p.puzzle_id AND f.feature_version=$2 WHERE p.puzzle_id=ANY($1::text[])`,
       [array(run.map(p=>p.puzzle_id)),SELECTION_FEATURE_VERSION])).rows.map(r=>[r.puzzle_id,r]));
-    const used=[];
+    const used=[],bands=runDifficultyBands(seededRandom(seed(day)),DRAFT_RUN_SELECTION_VERSION,DRAFT_RUN_DIFFICULTY_VERSION);
     for(const [round,choice] of run.entries()) {
       const f=rows.get(choice.puzzle_id),pick=Number(f.pick_number);
       check(pick===round+1,`${day}: round ${round+1} asks P1P${round+1}`);
-      check(!(pick>=STAKES_RULE.no_land_answer_from_pick&&f.trophy_is_land==='t'),`${day}: no land answer at P1P${pick}`);
-      check(pick<STAKES_RULE.deck_gate_from_pick||f.trophy_in_main_deck==='t',`${day}: the P1P${pick} answer made the main deck`);
+      const checkStakesGates=()=>{
+        check(!(pick>=STAKES_RULE.no_land_answer_from_pick&&f.trophy_is_land==='t'),`${day}: no land answer at P1P${pick}`);
+        check(pick<STAKES_RULE.deck_gate_from_pick||f.trophy_in_main_deck==='t',`${day}: the P1P${pick} answer made the main deck`);
+      };
+      if(!usesQuantiles)checkStakesGates();
+      if(usesQuantiles)check(f.band===bands[round]||bands[round]==='easy'&&f.band==='medium',
+        `${day}: P1P${pick} preserves its requested difficulty or uses the existing Easy fallback`);
       if(f.band!=='easy') {
         contested++;
-        check(Number(f.credible_count)>=2&&f.stakes_points!==null,`${day}: P1P${pick} has two credible options and a stakes value`);
+        if(!usesQuantiles)check(Number(f.credible_count)>=2&&f.stakes_points!==null,`${day}: P1P${pick} has two credible options and a stakes value`);
         // Recompute the round's ranked pool with the sources already used.
         const ranked=(await query(`SELECT p.puzzle_id FROM draft_run_verified_puzzles p
-          JOIN draft_run_puzzle_ratings r ON r.puzzle_id=p.puzzle_id AND r.difficulty_version='support-ratio-v1'
+          JOIN draft_run_puzzle_ratings r ON r.puzzle_id=p.puzzle_id AND r.difficulty_version='${DRAFT_RUN_DIFFICULTY_VERSION}'
           JOIN draft_run_puzzle_selection_features f ON f.puzzle_id=p.puzzle_id AND f.feature_version=$1
           WHERE ${SERVING} AND p.set_id=$2 AND p.pick_number=$3 AND p.source_draft_hash<>ALL($4::text[])
-            AND r.band IN ('medium','hard') AND f.credible_count>=2 AND f.stakes_points IS NOT NULL
+            AND ${usesQuantiles?'r.band=$7':"r.band IN ('medium','hard')"} AND f.credible_count>=2 AND f.stakes_points IS NOT NULL
             AND NOT (p.pick_number>=$5 AND f.trophy_is_land) AND (p.pick_number<$6 OR f.trophy_in_main_deck)
           ORDER BY f.stakes_points DESC,p.puzzle_id COLLATE "C"`,
-          [SELECTION_FEATURE_VERSION,choice.set_id,pick,array(used),STAKES_RULE.no_land_answer_from_pick,STAKES_RULE.deck_gate_from_pick])).rows.map(r=>r.puzzle_id);
+          [SELECTION_FEATURE_VERSION,choice.set_id,pick,array(used),STAKES_RULE.no_land_answer_from_pick,STAKES_RULE.deck_gate_from_pick,...(usesQuantiles?[f.band]:[])])).rows.map(r=>r.puzzle_id);
         const top=ranked.slice(0,stakesTopPoolSize(ranked.length));
-        if(top.includes(choice.puzzle_id))ruleRounds++;
+        if(top.includes(choice.puzzle_id)) {
+          ruleRounds++;
+          if(usesQuantiles)checkStakesGates();
+        } else if(usesQuantiles&&!ranked.length)difficultyFallbacks++;
       } else {
         easyRounds++;
         // Recompute the round's clear-Easy pool with the sources already used.
@@ -104,6 +115,7 @@ try {
         const features={pick_number:pick,target_support_ratio:f.target_support_ratio,
           trophy_strength_margin:f.trophy_strength_margin,trophy_off_colour:f.trophy_off_colour===null?null:f.trophy_off_colour==='t'};
         if(clear.length) {
+          if(usesQuantiles)checkStakesGates();
           clearRounds++;
           check((fresh.length?fresh:clear).includes(choice.puzzle_id)&&isClearEasy(features),`${day}: the Easy P1P${pick} is a clear-Easy decision`);
         } else check(!isClearEasy(features),`${day}: without a clear-Easy decision P1P${pick} uses the uniform easy draw`);
@@ -114,7 +126,8 @@ try {
   }
   const plain=await selectDatabaseRun(query,DRAFT_RUN_CORPUS_VERSION,seed(DAYS[0]),'latest',{daily:true,day:DAYS[0]});
   assert.deepStrictEqual(plain,(await latest(DAYS[0])).run,'The report option does not change the returned run');tests++;
-  check(contested>=DAYS.length*5&&ruleRounds===contested,`Every contested round came from its top stakes pool (${ruleRounds}/${contested})`);
+  check(contested>=DAYS.length*5&&ruleRounds+difficultyFallbacks===contested,
+    `Each contested pick uses its stakes pool when available (${ruleRounds}/${contested}), with ${difficultyFallbacks} band fallbacks`);
   check(easyRounds>=1&&clearRounds>=1,`Easy rounds drew from the clear-Easy pool (${clearRounds}/${easyRounds})`);
 
   // The clear-Easy switch, a row scored before its columns existed, and a
@@ -130,7 +143,7 @@ try {
   check(legacy.rule===LATEST_DAILY_RULE&&ids(legacy.run)===ids(switched.run),'A database without the clear-Easy columns keeps the stakes rule');
   const latestSet=switched.run[0].set_id;
   const unscored=(await query(`SELECT p.puzzle_id FROM draft_run_verified_puzzles p
-    JOIN draft_run_puzzle_ratings r ON r.puzzle_id=p.puzzle_id AND r.difficulty_version='support-ratio-v1'
+    JOIN draft_run_puzzle_ratings r ON r.puzzle_id=p.puzzle_id AND r.difficulty_version='${DRAFT_RUN_DIFFICULTY_VERSION}'
     WHERE ${SERVING} AND p.set_id=$1 AND p.pick_number=8 ORDER BY p.puzzle_id DESC LIMIT 1`,[latestSet])).rows[0].puzzle_id;
   const clearRun=ids((await latest(DAYS[0])).run);
   await query('UPDATE draft_run_puzzle_selection_features SET trophy_strength_margin=NULL,trophy_off_colour=NULL WHERE puzzle_id=$1',[unscored]);
@@ -146,7 +159,7 @@ try {
   const mixedDay=DAYS[0],mixedResult=await mixed(mixedDay);
   check(mixedResult.rule===MIXED_DAILY_CLEAR_EASY_RULE&&mixedResult.run.length===8,'Main Daily applies its stakes and clear-Easy rules to eight picks');
   const plannedRandom=seededRandom(mixedSeed(mixedDay));
-  runDifficultyBands(plannedRandom,DRAFT_RUN_SELECTION_VERSION);
+  runDifficultyBands(plannedRandom,DRAFT_RUN_SELECTION_VERSION,DRAFT_RUN_DIFFICULTY_VERSION);
   const metadata=await loadLiveSetMetadata(query,DRAFT_RUN_CORPUS_VERSION);
   const expectedSets=dailySetPlan(metadata,mixedDay,plannedRandom);
   check(JSON.stringify(mixedResult.run.map(p=>p.set_id).sort())===JSON.stringify([...expectedSets].sort()),
@@ -175,7 +188,7 @@ try {
   // One unscored serving puzzle of the latest set turns the rule off.
   const setId=(await latest(DAYS[0])).run[0].set_id;
   const victim=(await query(`SELECT p.puzzle_id FROM draft_run_verified_puzzles p
-    JOIN draft_run_puzzle_ratings r ON r.puzzle_id=p.puzzle_id AND r.difficulty_version='support-ratio-v1'
+    JOIN draft_run_puzzle_ratings r ON r.puzzle_id=p.puzzle_id AND r.difficulty_version='${DRAFT_RUN_DIFFICULTY_VERSION}'
     WHERE ${SERVING} AND p.set_id=$1 AND p.pick_number=8 ORDER BY p.puzzle_id LIMIT 1`,[setId])).rows[0].puzzle_id;
   const ruled=(await latest(DAYS[0])).run.map(p=>p.puzzle_id);
   await query('DELETE FROM draft_run_puzzle_selection_features WHERE puzzle_id=$1',[victim]);
@@ -248,7 +261,7 @@ try {
   // move to another answer card, stay clear, and return once that schedule
   // leaves the window. With every answer recent it stays in the clear pool.
   const cardsOf=async puzzleIds=>new Map((await query(`SELECT p.puzzle_id,p.set_id,p.pick_number,p.source_draft_hash,r.band,f.trophy_card_id
-    FROM draft_run_verified_puzzles p JOIN draft_run_puzzle_ratings r ON r.puzzle_id=p.puzzle_id AND r.difficulty_version='support-ratio-v1'
+    FROM draft_run_verified_puzzles p JOIN draft_run_puzzle_ratings r ON r.puzzle_id=p.puzzle_id AND r.difficulty_version='${DRAFT_RUN_DIFFICULTY_VERSION}'
     JOIN draft_run_puzzle_selection_features f ON f.puzzle_id=p.puzzle_id AND f.feature_version=$2 WHERE p.puzzle_id=ANY($1::text[])`,
     [array(puzzleIds),SELECTION_FEATURE_VERSION])).rows.map(r=>[r.puzzle_id,r]));
   let scenario=null;

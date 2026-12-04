@@ -1551,6 +1551,8 @@ function DraftRunScreen({
     : null;
   const cardShares: CardShares = peersForReview?.card_pick_pct && typeof peersForReview.card_pick_pct === 'object' ? peersForReview.card_pick_pct : null;
   const compactSentence = answer ? compactRevealFeedback(answer) : '';
+  const difficulty = answer?.difficulty?.band;
+  const difficultyLabel = difficulty ? {easy:'Easy pick', medium:'Medium pick', hard:'Hard pick'}[difficulty] : null;
   const picksLeft = run.run_length - run.answers.length;
 
   return (
@@ -1593,6 +1595,7 @@ function DraftRunScreen({
                     </Text>
                   </View>
                 </View>
+                {difficultyLabel ? <Text style={styles.dailyPeerStats}>{difficultyLabel}</Text> : null}
                 {peersForReview ? (
                   <Text accessibilityRole="text" style={styles.dailyPeerStats}>
                     {peersForReview.matching_pick_pct}% picked this · {peersForReview.trophy_pick_pct}% matched the trophy drafter · {peersForReview.players} players

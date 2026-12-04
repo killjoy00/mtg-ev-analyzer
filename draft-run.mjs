@@ -6,7 +6,7 @@ import {DAILY_SELECTION_VERSION,dailySetPlan,liveRegularSets} from './daily-sele
 import { rankCandidates } from './scoring.mjs';
 import { seededRandom } from './gameplay.mjs';
 import { sortPackByRarity } from './replay-data.mjs';
-import {rateDraftRunPuzzle,DRAFT_RUN_DIFFICULTY_VERSION,LEGACY_DIFFICULTY_VERSION,MAX_REROLL_RATING_DELTA} from './draft-run-difficulty.mjs';
+import {rateDraftRunPuzzle,SUPPORT_RATIO_DIFFICULTY_VERSION,LEGACY_DIFFICULTY_VERSION,MAX_REROLL_RATING_DELTA,supportsDifficultyVersion} from './draft-run-difficulty.mjs';
 import {DRAFT_RUN_SELECTION_VERSION,PREVIOUS_SELECTION_VERSION,DRAFT_RUN_LENGTH,isEightPickVersion,earlyRoundsForSelection,eligibleRunPuzzle,regularRunSet,chooseRunSet,runDifficultyBands,dailyRequiredSets,releasedRunSets,requiredSetRounds} from './draft-run-policy.mjs';
 import {gameDateKey} from './game-date.mjs';
 import {trophyDrafterFacts} from './draft-run-feedback.mjs?v=1';
@@ -448,7 +448,7 @@ export function selectDraftRun(pool, seed, environment = 'mixed', {daily=false,d
   const bandsByPuzzle = new Map(sorted.map(p=>[p.puzzle_id,rateDraftRunPuzzle(p).band]));
   // Shuffle the composition, so difficulty does not disclose the round's role.
   // An unavailable easy slot can become medium; never exceed one easy choice.
-  const bands = runDifficultyBands(random,selectionVersion),windows=runPickWindows(environment,selectionVersion);
+  const bands = runDifficultyBands(random,selectionVersion,sorted[0]?.difficulty_version),windows=runPickWindows(environment,selectionVersion);
   const required=daily&&environment==='mixed'&&selectionVersion===DAILY_SELECTION_VERSION?dailySetPlan(metadata||[],day,random):daily&&environment==='mixed'&&isEightPickVersion(selectionVersion)?dailyRequiredSets(day):[];
   const forced=requiredSetRounds(sorted.map(p=>({set_id:p.set_id,pick_number:p.pick_number,band:bandsByPuzzle.get(p.puzzle_id),n:1})),bands,windows,random,required);
   const selected = [], sources = new Set(), sets = new Set();
@@ -475,16 +475,16 @@ export function selectDraftRun(pool, seed, environment = 'mixed', {daily=false,d
   return selected;
 }
 
-export function selectDraftRunReroll(pool, source, { type, round, seed, excludedSources = [], environment = 'mixed', difficultyVersion = DRAFT_RUN_DIFFICULTY_VERSION, selectionVersion=DRAFT_RUN_SELECTION_VERSION,daily=false,day=gameDateKey(), anchor = null, openingPick = 1 }) {
+export function selectDraftRunReroll(pool, source, { type, round, seed, excludedSources = [], environment = 'mixed', difficultyVersion = source?.difficulty_version??SUPPORT_RATIO_DIFFICULTY_VERSION, selectionVersion=DRAFT_RUN_SELECTION_VERSION,daily=false,day=gameDateKey(), anchor = null, openingPick = 1, servingPolicyVersion }) {
   if (!['set','pack'].includes(type)) throw new Error('Invalid reroll.');
   if (environment === POWERED_CUBE_ENVIRONMENT && type === 'set') throw new Error('Cube rerolls stay within Powered Cube.');
   const excluded = new Set([...excludedSources,source.source_draft_hash]);
   const sourceRating = rateDraftRunPuzzle(source);
   const origin = anchor || sourceRating;
-  if (![LEGACY_DIFFICULTY_VERSION,DRAFT_RUN_DIFFICULTY_VERSION].includes(difficultyVersion)) throw Error('Unsupported difficulty version.');
+  if (!supportsDifficultyVersion(difficultyVersion)) throw Error('Unsupported difficulty version.');
   const previous=selectionVersion===PREVIOUS_SELECTION_VERSION;
   const released=new Set(releasedRunSets(day));
-  const eligible = poolForEnvironment(pool, environment).filter(meetsServingQuality).filter(p=>previous||(eligibleRunPuzzle(p)&&(environment==='powered-cube'||regularRunSet(p.set_id))&&(round<earlyRoundsForSelection(selectionVersion)||rateDraftRunPuzzle(p).band!=='easy'))).filter(p=>(!daily||selectionVersion===DAILY_SELECTION_VERSION||!isEightPickVersion(selectionVersion)||environment==='powered-cube'||released.has(p.set_id)) && !excluded.has(p.source_draft_hash) &&
+  const eligible = poolForEnvironment(pool, environment).filter(p=>meetsServingQuality(p,servingPolicyVersion)).filter(p=>previous||(eligibleRunPuzzle(p)&&(environment==='powered-cube'||regularRunSet(p.set_id))&&(round<earlyRoundsForSelection(selectionVersion)||rateDraftRunPuzzle(p).band!=='easy'))).filter(p=>(!daily||selectionVersion===DAILY_SELECTION_VERSION||!isEightPickVersion(selectionVersion)||environment==='powered-cube'||released.has(p.set_id)) && !excluded.has(p.source_draft_hash) &&
     (type === 'set' ? p.set_id !== source.set_id : p.set_id === source.set_id) &&
     eligiblePickForRound(round,p.pick_number,environment,selectionVersion,openingPick) && Math.abs(p.pick_number-source.pick_number) <= 1)
     .filter(p => {

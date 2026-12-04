@@ -7,7 +7,7 @@
 // the owner's request file is on main.
 //
 //   node scripts/v7-corpus-release.mjs CONNECTION policy
-//   node scripts/v7-corpus-release.mjs CONNECTION capture|stage|verify-staged CANDIDATE_DIR STATE.json
+//   node scripts/v7-corpus-release.mjs CONNECTION capture|stage|prepare-difficulty|verify-staged|verify-difficulty-supply CANDIDATE_DIR STATE.json
 //   node scripts/v7-corpus-release.mjs CONNECTION activate|rollback|verify-active CANDIDATE_DIR STATE.json
 //
 // The candidate directory holds the opened candidate (catalog.json and one
@@ -22,6 +22,10 @@ import path from 'node:path';
 import readline from 'node:readline';
 import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
+import {difficultyVersionForCorpus,V7_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
+import difficultyPolicy from '../data/v7-difficulty-policy.json' with {type:'json'};
+import {refreshServingStatistics} from '../worker/serving-statistics.mjs';
+import {runPickWindows} from '../draft-run.mjs';
 
 // Activation and rollback are the reviewed v6 statements, unchanged
 // (tests/v7-release-workflows.test.mjs). Rollback also returns every Live
@@ -181,9 +185,39 @@ async function* jsonLines(file) {
   for await(const line of lines)if(line.trim())yield JSON.parse(line);
 }
 
+// At most seven sources have been used when the last pick is drawn. The
+// custom selector additionally requires 16 distinct medium and hard sources
+// from P1P2 to P1P8, and uses P1P2 twice if P1P1 has insufficient coverage.
+export function difficultySupply(live,rows) {
+  const groups=new Map(rows.map(r=>[`${r.set_id}:${r.pick_number}:${r.band}`,r]));
+  return live.map(setId=>{
+    const cube=setId==='powered-cube';
+    const available=(pick,band)=>Number(groups.get(`${setId}:${pick}:${band}`)?.sources||0);
+    const opensAtTwo=!cube&&['medium','hard'].some(b=>available(1,b)<16);
+    const windows=runPickWindows(cube?'powered-cube':'mixed',undefined,opensAtTwo?2:1);
+    const missing=[],counts=[];
+    for(const [round,[pick]] of windows.entries()) {
+      const bands=new Set(round<difficultyPolicy.early_bands.length?difficultyPolicy.early_bands:difficultyPolicy.late_bands);
+      for(const band of bands) {
+        const sources=available(pick,band);
+        if(sources<8)missing.push({round:round+1,pick,band,sources,required:8});
+      }
+      if(!cube)for(const band of ['medium','hard']) {
+        const sources=available(pick,band);
+        if(sources<16)missing.push({round:round+1,pick,band,sources,required:16});
+      }
+      counts.push({pick,bands:Object.fromEntries(['easy','medium','hard'].map(b=>{
+        const row=groups.get(`${setId}:${pick}:${b}`);
+        return [b,{sources:Number(row?.sources||0),puzzles:Number(row?.puzzles||0),traditional:Number(row?.traditional||0)}];
+      }))});
+    }
+    return {set_id:setId,opening_pick:windows[0][0],counts,missing};
+  });
+}
+
 async function main() {
   const [connection,action,candidateRoot,stateFile]=process.argv.slice(2);
-  const actions=['policy','capture','stage','verify-staged','activate','rollback','verify-active'];
+  const actions=['policy','capture','stage','prepare-difficulty','verify-staged','verify-difficulty-supply','activate','rollback','verify-active'];
   if(!connection||!actions.includes(action))throw Error('Usage: node scripts/v7-corpus-release.mjs CONNECTION '+actions.join('|')+' [CANDIDATE_DIR STATE.json]');
   const draftRun=await import('../draft-run.mjs');
   const serving=await import('../serving-quality.mjs');
@@ -246,7 +280,6 @@ async function main() {
     await recordPolicy();
     const {insertTrophyBatch}=await import('../worker/trophy-import.mjs');
     const {scoreImportedPuzzles}=await import('./score-puzzle-selection.mjs');
-    const {refreshServingStatistics}=await import('../worker/serving-statistics.mjs');
     const {checkTrophyDecks,sourcePuzzleCounts}=await import('./trophy-deck-coverage.mjs');
     const {registerHealthyCandidate}=await import('./corpus-candidate.mjs');
     const {CORPUS_GATE_VERSION}=await import('../corpus-quality.mjs');
@@ -367,23 +400,41 @@ async function main() {
       if(!ready)throw Error(`${part.set_id}: staged ${part.corpus_version} does not match the candidate`);
       console.log(JSON.stringify({set:part.set_id,component:part.corpus_version,staged:Number(n.n),status:row.status}));
     }
-    await refreshServingStatistics(query);
+    await prepareDifficulty();
     return;
   }
 
-  // Every staged byte equals the candidate, and findability is stored for every rating.
+  async function prepareDifficulty() {
+    let inserted=0;
+    for(const setId of ids) {
+      const counts=(await query('SELECT pack1_prepare_v7_difficulty($1,$2::float8,$3::float8)::int inserted',
+        [setId,difficultyPolicy.hard_quantile,difficultyPolicy.easy_quantile])).rows[0];
+      inserted+=Number(counts.inserted);
+    }
+    await refreshServingStatistics(query);
+    await query('ANALYZE public.draft_run_puzzle_ratings (findability)');
+    console.log(JSON.stringify({difficulty_version:V7_DIFFICULTY_VERSION,ratings_inserted:inserted}));
+  }
+
+  // Every staged byte equals the candidate; the independent readback also
+  // checks the new rating against its stored probability and pinned cuts.
   async function verifyPart(part,where,params) {
     const expected=new Map();
     for await(const puzzle of jsonLines(path.join(candidateRoot,part.file)))expected.set(puzzle.puzzle_id,sha256(JSON.stringify(sorted(puzzle))));
     let after='',seen=0;
     for(;;) {
-      const rows=(await query(`SELECT p.puzzle_id,p.payload,r.findability,pack1_trophy_findability(p.payload) expected_findability
-        FROM draft_run_verified_puzzles p LEFT JOIN draft_run_puzzle_ratings r ON r.puzzle_id=p.puzzle_id AND r.difficulty_version='support-ratio-v1'
+      const rows=(await query(`SELECT p.puzzle_id,p.payload,r.findability,pack1_trophy_findability(p.payload) expected_findability,r.rating,
+          pack1_v7_difficulty_rating(r.findability,c.hard_findability,c.easy_findability) expected_rating
+        FROM draft_run_verified_puzzles p
+        LEFT JOIN draft_run_puzzle_ratings r ON r.puzzle_id=p.puzzle_id AND r.difficulty_version='${V7_DIFFICULTY_VERSION}'
+        LEFT JOIN draft_run_v7_difficulty_cuts c ON c.set_id=p.set_id
         WHERE ${where} AND p.puzzle_id>$${params.length+1} ORDER BY p.puzzle_id LIMIT 2000`,[...params,after])).rows;
       if(!rows.length)break;
       for(const row of rows) {
         if(expected.get(row.puzzle_id)!==sha256(JSON.stringify(sorted(parse(row.payload)))))throw Error(`${part.set_id} ${part.corpus_version}: a staged payload differs from the candidate`);
         if(row.findability==null||Number(row.findability)!==Number(row.expected_findability))throw Error(`${part.set_id} ${part.corpus_version}: findability is missing or differs from the payload`);
+        if(row.rating==null||row.expected_rating==null||Number(row.rating)!==Number(row.expected_rating))
+          throw Error(`${part.set_id} ${part.corpus_version}: the difficulty rating is missing or incorrect`);
         seen++;
       }
       after=rows.at(-1).puzzle_id;
@@ -408,9 +459,42 @@ async function main() {
   const staged=()=>['Candidate'];
   // After activation a component serves only where its environment is Live.
   const published=status=>status==='Live'?['Live']:['Candidate'];
+  if(action==='verify-difficulty-supply') {
+    const live=(await query("SELECT set_id FROM draft_run_environment_policy WHERE status='Live' AND (regular_run OR set_id='powered-cube') ORDER BY set_id")).rows.map(r=>r.set_id);
+    const parts=[...mapping.map(m=>({set_id:m.set_id,corpus_version:TARGET,snapshot:m.target_snapshot_id})),
+      ...componentParts.map(p=>({set_id:p.set_id,corpus_version:p.corpus_version,snapshot:null}))];
+    const rows=(await query(`WITH parts AS (
+        SELECT * FROM jsonb_to_recordset($1::jsonb) AS t(set_id text,corpus_version text,snapshot text)
+      )
+      SELECT p.set_id,p.pick_number,r.band,count(*)::int puzzles,
+        count(*) FILTER(WHERE p.corpus_version<>$2)::int traditional,
+        count(DISTINCT p.source_draft_hash)::int sources
+      FROM parts t JOIN draft_run_verified_puzzles p ON p.set_id=t.set_id AND p.corpus_version=t.corpus_version
+        AND (t.snapshot IS NULL OR p.source_snapshot_id=t.snapshot)
+      JOIN draft_run_puzzle_ratings r ON r.puzzle_id=p.puzzle_id AND r.difficulty_version=$3
+      WHERE p.set_id=ANY($4::text[]) AND p.interesting AND p.pack_number=1 AND p.candidate_count>=4 AND r.findability>=.12
+        AND NOT EXISTS(SELECT 1 FROM corpus_source_exclusions x WHERE x.set_id=p.set_id
+          AND x.corpus_version=p.corpus_version AND x.source_draft_hash=p.source_draft_hash)
+        AND NOT EXISTS(SELECT 1 FROM draft_run_pick_removal_members m JOIN draft_run_pick_removals q USING(decision_key)
+          WHERE m.puzzle_id=p.puzzle_id AND q.removed)
+      GROUP BY p.set_id,p.pick_number,r.band ORDER BY p.set_id,p.pick_number,r.band`,
+      [JSON.stringify(parts),TARGET,V7_DIFFICULTY_VERSION,pgArray(live)])).rows;
+    const formats=difficultySupply(live,rows);
+    const short=formats.filter(f=>f.missing.length).map(f=>f.set_id);
+    console.log(JSON.stringify({difficulty_version:V7_DIFFICULTY_VERSION,formats,short}));
+    if(short.length)throw Error('Difficulty inventory is incomplete for '+short.join(', '));
+    return;
+  }
+  if(action==='prepare-difficulty') {
+    const rows=await environment();
+    if(rows.length!==mapping.length||rows.some(r=>r.corpus_version!==PARENT))
+      throw Error('Difficulty preparation requires an inactive v7 candidate.');
+    await prepareDifficulty();
+    console.log(JSON.stringify(await verifyStaged(['Candidate'],staged)));
+    return;
+  }
   if(action==='verify-staged'){console.log(JSON.stringify(await verifyStaged(['Candidate'],staged)));return;}
 
-  const {DRAFT_RUN_DIFFICULTY_VERSION}=await import('../draft-run-difficulty.mjs');
   const {CORPUS_GATE_VERSION}=await import('../corpus-quality.mjs');
   const readiness=await import('../worker/corpus-readiness.mjs');
   async function parentReady(parent,policy) {
@@ -421,7 +505,7 @@ async function main() {
         AND k.serving_policy_version=$3 AND k.cache_schema=$4
       LEFT JOIN draft_run_readiness_jobs j ON j.key_id=k.id AND j.revision=rv.revision
       LEFT JOIN draft_run_serving_snapshots s ON s.id=j.cache_snapshot_id AND s.revision=rv.revision
-      WHERE rv.singleton`,[parent,DRAFT_RUN_DIFFICULTY_VERSION,policy,readiness.READINESS_CACHE_SCHEMA])).rows[0];
+      WHERE rv.singleton`,[parent,difficultyVersionForCorpus(parent),policy,readiness.READINESS_CACHE_SCHEMA])).rows[0];
     return {...row,ready:row?.ready===true||row?.ready==='t'};
   }
   async function pointersAt(expected) {

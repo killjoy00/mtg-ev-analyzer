@@ -1,3 +1,5 @@
+import v7DifficultyPolicy from './data/v7-difficulty-policy.json' with {type:'json'};
+import {V7_DIFFICULTY_VERSION} from './draft-run-difficulty.mjs';
 import policy from './data/selection-policy.json' with {type:'json'};
 import {gameDateKey} from './game-date.mjs';
 
@@ -55,8 +57,10 @@ export function chooseRunSet(setIds,random,daily=false,version=DRAFT_RUN_SELECTI
   return setIds.at(-1);
 }
 
-export function runDifficultyBands(random,version=DRAFT_RUN_SELECTION_VERSION) {
+export function runDifficultyBands(random,version=DRAFT_RUN_SELECTION_VERSION,difficultyVersion) {
   const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
+  if(version===DRAFT_RUN_SELECTION_VERSION&&difficultyVersion===V7_DIFFICULTY_VERSION)
+    return [...shuffle([...v7DifficultyPolicy.early_bands]),...shuffle([...v7DifficultyPolicy.late_bands])];
   return isEightPickVersion(version)
     ? [...shuffle(['easy','medium','medium','medium','hard']),...shuffle(['medium','medium','hard'])]
     : [...shuffle(['easy','medium','medium','medium','medium','hard']),...shuffle(['medium','medium','hard','hard'])];

@@ -14,6 +14,7 @@
 import {execFileSync} from 'node:child_process';
 
 export const V7_MIGRATION='migrations/0089_v7_findability_serving_policies.sql';
+export const V7_DIFFICULTY_MIGRATION='migrations/0090_v7_difficulty_quantiles.sql';
 
 const definitions=`
   SELECT 'function' kind,p.oid::regprocedure::text object,NULL::text relation,pg_get_functiondef(p.oid) definition
@@ -73,7 +74,7 @@ export async function restorePreV7Schema(query) {
 // Applies 0089 again as the v7 release stage does, then proves the schema equals
 // the one the fixture held after 0089.
 export async function reapplyV7Migration(query,databaseUrl) {
-  execFileSync('psql',[databaseUrl,'-X','-v','ON_ERROR_STOP=1','--single-transaction','-q','-f',V7_MIGRATION],{stdio:['ignore','ignore','inherit']});
+  execFileSync('psql',[databaseUrl,'-X','-v','ON_ERROR_STOP=1','--single-transaction','-q','-f',V7_MIGRATION,'-f',V7_DIFFICULTY_MIGRATION],{stdio:['ignore','ignore','inherit']});
   const changed=await differences(query,'after');
-  if(changed.length)throw Error('0089 did not restore the staged schema: '+changed.map(d=>d.kind+':'+d.object).join(', '));
+  if(changed.length)throw Error('The v7 migrations did not restore the staged schema: '+changed.map(d=>d.kind+':'+d.object).join(', '));
 }

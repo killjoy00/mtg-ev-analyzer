@@ -1,3 +1,4 @@
+import {DRAFT_RUN_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
 // Read-only, bounded admin reporting. These routes are mounted only *after*
 // account-session authentication and pack1_admins authorization in handleAdmin.
 import {DRAFT_RUN_CORPUS_VERSION} from '../draft-run.mjs';
@@ -117,7 +118,7 @@ export const ADMIN_HEALTH_SERVING_SQL=`SELECT rv.revision::text revision,
 FROM draft_run_serving_revision rv
 LEFT JOIN LATERAL (
   SELECT id FROM draft_run_serving_snapshots s
-  WHERE s.corpus_version=$1 AND s.difficulty_version='support-ratio-v1'
+  WHERE s.corpus_version=$1 AND s.difficulty_version='${DRAFT_RUN_DIFFICULTY_VERSION}'
     AND s.serving_policy_version=$2 AND s.cache_schema='serving-cache-v1'
     AND s.revision=rv.revision
   ORDER BY id DESC LIMIT 1
@@ -141,7 +142,7 @@ export const ADMIN_QUALITY_SQL=`WITH candidate_views AS MATERIALIZED (
   JOIN players p ON p.id=s.player_id
   JOIN draft_run_verified_puzzles v ON v.puzzle_id=o.puzzle_id
   LEFT JOIN draft_run_puzzle_ratings r ON r.puzzle_id=o.puzzle_id
-    AND r.difficulty_version='support-ratio-v1'
+    AND r.difficulty_version='${DRAFT_RUN_DIFFICULTY_VERSION}'
   WHERE o.first_seen_at>=now()-interval '30 days'
     AND s.corpus_version=$1 AND (o.observed OR o.outcome='pick') AND NOT s.measurement_qa
     AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)

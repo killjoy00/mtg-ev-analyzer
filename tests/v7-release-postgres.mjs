@@ -19,7 +19,7 @@ import {TRADITIONAL_V7_PHASE2_COMPONENT_VERSION} from '../corpus-components.mjs'
 import {ACTIVATE_SQL,ROLLBACK_SQL} from '../scripts/v7-corpus-release.mjs';
 import {v7SnapshotId,v7PuzzleId,V7_RELEASE} from '../scripts/v7-corpus.mjs';
 import {servingPolicyRow,FINDABILITY_SERVING_POLICY_VERSION} from '../serving-quality.mjs';
-import {DRAFT_RUN_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
+import {DRAFT_RUN_DIFFICULTY_VERSION,V7_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
 import {declaredModules} from './support/v7-declared.mjs';
 
 const pool=fixturePool(),client=await pool.connect();
@@ -114,11 +114,28 @@ try {
   for(const [i,s] of served.slice(0,2).entries())await query(insertServed,servedArgs(s,i));
   // The table also refuses fewer than four candidates, whatever the flag says.
   await refused(insertServed,servedArgs({...served[2],interesting:true},2),/candidate_count_check/,'three cards are refused at load');
+  // Upgrade an already-staged parent and component using only stored values.
+  const legacy=(await query('SELECT * FROM draft_run_puzzle_ratings WHERE puzzle_id=$1',[trad.puzzle_id])).rows[0];
+  await query(fs.readFileSync('migrations/0090_v7_difficulty_quantiles.sql','utf8'));
+  assert.equal((await query('SELECT pack1_prepare_v7_difficulty($1,.20,.85) inserted',[set])).rows[0].inserted,4);checks++;
+  assert.equal((await query('SELECT pack1_prepare_v7_difficulty($1,.20,.85) inserted',[set])).rows[0].inserted,0);checks++;
+  await refused('SELECT pack1_prepare_v7_difficulty($1,.21,.85)',[set],/Quantiles differ/,'pinned cuts are immutable');
+  assert.deepEqual((await query('SELECT * FROM draft_run_puzzle_ratings WHERE puzzle_id=$1 AND difficulty_version=$2',
+    [trad.puzzle_id,DRAFT_RUN_DIFFICULTY_VERSION])).rows[0],legacy);checks++;
+  const derived=(await query('SELECT findability,band FROM draft_run_puzzle_ratings WHERE puzzle_id=$1 AND difficulty_version=$2',
+    [trad.puzzle_id,V7_DIFFICULTY_VERSION])).rows[0];
+  assert.equal(derived.findability,findability);checks++;
+  const bins=(await query(`SELECT f,pack1_v7_difficulty_rating(f,.20,.85) rating
+    FROM unnest(ARRAY[.12,.20,.85,.850001,1]::float8[]) f`)).rows.map(r=>r.rating);
+  assert.ok(bins[0]>=80&&bins[1]>=50&&bins[1]<80&&bins[2]===50&&bins[3]<50&&bins[4]===0);checks++;
+  const key=(await query('SELECT pack1_register_readiness_key($1,$2,$3,$4) id',
+    [V7,V7_DIFFICULTY_VERSION,FINDABILITY_SERVING_POLICY_VERSION,'serving-cache-v1'])).rows[0].id;
+  assert.ok(key!=null);checks++;
   await query('UPDATE draft_run_serving_revision SET revision=revision+1 WHERE singleton');
-  const snapshotId=(await query("SELECT pack1_build_serving_snapshot($1,$2,$3)->>'id' id",[V7,DRAFT_RUN_DIFFICULTY_VERSION,FINDABILITY_SERVING_POLICY_VERSION])).rows[0].id;
+  const snapshotId=(await query("SELECT pack1_build_serving_snapshot($1,$2,$3)->>'id' id",[V7,V7_DIFFICULTY_VERSION,FINDABILITY_SERVING_POLICY_VERSION])).rows[0].id;
   const inventory=new Set((await query('SELECT puzzle_id FROM draft_run_serving_inventory WHERE snapshot_id=$1::bigint',[snapshotId])).rows.map(r=>r.puzzle_id));
   assert.deepEqual(served.map(s=>inventory.has(s.payload.puzzle_id)),[true,false,false],'served: leader cap only; excluded: below floor (and three cards, never stored)');checks++;
-  assert.equal((await query('SELECT pack1_serving_snapshot_matches_current($1,$2,$3,$4::bigint) ok',[V7,DRAFT_RUN_DIFFICULTY_VERSION,FINDABILITY_SERVING_POLICY_VERSION,snapshotId])).rows[0].ok,true);checks++;
+  assert.equal((await query('SELECT pack1_serving_snapshot_matches_current($1,$2,$3,$4::bigint) ok',[V7,V7_DIFFICULTY_VERSION,FINDABILITY_SERVING_POLICY_VERSION,snapshotId])).rows[0].ok,true);checks++;
 
   // As publication does once the environment is Live: the v7 component goes Live.
   await query("UPDATE corpus_components SET status='Live' WHERE set_id=$1 AND component_version=$2 AND parent_version=$3",[set,COMPONENT,V7]);

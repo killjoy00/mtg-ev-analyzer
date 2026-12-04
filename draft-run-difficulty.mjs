@@ -1,5 +1,15 @@
-export const DRAFT_RUN_DIFFICULTY_VERSION = 'support-ratio-v1';
+import {V7_PARENT_CORPUS_VERSION,V7_COMPONENT_CARRY} from './corpus-components.mjs';
+import {SERVING_POLICY_VERSION,FINDABILITY_SERVING_POLICY_VERSION} from './serving-quality.mjs';
+
+export const SUPPORT_RATIO_DIFFICULTY_VERSION = 'support-ratio-v1';
+export const V7_DIFFICULTY_VERSION = 'findability-quantile-v1';
+export const DRAFT_RUN_DIFFICULTY_VERSION = SERVING_POLICY_VERSION===FINDABILITY_SERVING_POLICY_VERSION
+  ? V7_DIFFICULTY_VERSION : SUPPORT_RATIO_DIFFICULTY_VERSION;
+const v7Corpora=new Set([V7_PARENT_CORPUS_VERSION,...Object.values(V7_COMPONENT_CARRY)]);
+export const difficultyVersionForCorpus=corpus=>v7Corpora.has(corpus)?V7_DIFFICULTY_VERSION:SUPPORT_RATIO_DIFFICULTY_VERSION;
 export const LEGACY_DIFFICULTY_VERSION = 'legacy';
+export const recordedRatingVersion=version=>version===LEGACY_DIFFICULTY_VERSION?SUPPORT_RATIO_DIFFICULTY_VERSION:version;
+export const supportsDifficultyVersion=version=>[LEGACY_DIFFICULTY_VERSION,SUPPORT_RATIO_DIFFICULTY_VERSION,V7_DIFFICULTY_VERSION].includes(version);
 export const MAX_REROLL_RATING_DELTA = 10;
 
 export function difficultyBand(rating) {
@@ -9,7 +19,17 @@ export function difficultyBand(rating) {
 
 // This measures ambiguity between leading choices, not a calibrated human
 // success probability. Model/target disagreement is separate evidence.
-export function rateDraftRunPuzzle(puzzle) {
+export function rateDraftRunPuzzle(puzzle, version=puzzle?.difficulty_version??SUPPORT_RATIO_DIFFICULTY_VERSION) {
+  if(version===V7_DIFFICULTY_VERSION) {
+    const rating=Number(puzzle?.rating),ratio=Number(puzzle?.top_two_ratio);
+    const targetRatio=puzzle?.target_support_ratio==null?null:Number(puzzle.target_support_ratio);
+    if(puzzle?.difficulty_version!==version||puzzle.rating==null||puzzle.top_two_ratio==null||
+      !Number.isFinite(ratio)||ratio<0||ratio>1||targetRatio==null||!Number.isFinite(targetRatio)||targetRatio<0||targetRatio>1)
+      throw Error('Missing versioned difficulty evidence.');
+    return {version,rating,band:difficultyBand(rating),topTwoRatio:ratio,targetSupportRatio:targetRatio,
+      modelTargetDisagreement:targetRatio<0.2};
+  }
+  if(version!==SUPPORT_RATIO_DIFFICULTY_VERSION)throw Error('Unsupported difficulty version.');
   const cards = puzzle?.candidates || puzzle?.pack;
   let ratio, targetRatio;
   if (cards) {
@@ -19,13 +39,13 @@ export function rateDraftRunPuzzle(puzzle) {
     const target = cards.find(c => c.id === (puzzle.historical_pick_id || puzzle.historicalPickId));
     targetRatio = target ? Number(target.model_probability) / values[0] : null;
   } else {
-    if (puzzle?.difficulty_version !== DRAFT_RUN_DIFFICULTY_VERSION || puzzle.top_two_ratio == null) throw Error('Missing versioned difficulty evidence.');
+    if (puzzle?.difficulty_version !== SUPPORT_RATIO_DIFFICULTY_VERSION || puzzle.top_two_ratio == null) throw Error('Missing versioned difficulty evidence.');
     ratio = Number(puzzle.top_two_ratio);
     targetRatio = puzzle.target_support_ratio == null ? null : Number(puzzle.target_support_ratio);
   }
   if (!Number.isFinite(ratio) || ratio < 0 || ratio > 1) throw Error('Invalid difficulty evidence.');
   const rating = Math.round(100 * ratio);
-  return { version:DRAFT_RUN_DIFFICULTY_VERSION, rating, band:difficultyBand(rating), topTwoRatio:ratio,
+  return { version:SUPPORT_RATIO_DIFFICULTY_VERSION, rating, band:difficultyBand(rating), topTwoRatio:ratio,
     targetSupportRatio:targetRatio, modelTargetDisagreement:targetRatio != null && targetRatio < 0.2 };
 }
 

@@ -93,7 +93,8 @@
     "0086_google_play_subscriptions.sql",
     "0087_platform_attribution.sql",
     "0088_sponsorship_campaigns.sql",
-    "0089_v7_findability_serving_policies.sql"
+    "0089_v7_findability_serving_policies.sql",
+    "0090_v7_difficulty_quantiles.sql"
   ],
   "same_prefix_order": {
     "0037": [
@@ -459,11 +460,13 @@
     "release-v7-corpus": {
       "workflow": ".github/workflows/release-v7-corpus.yml",
       "migrations": [
-        "0089_v7_findability_serving_policies.sql"
+        "0089_v7_findability_serving_policies.sql",
+        "0090_v7_difficulty_quantiles.sql"
       ]
     }
   },
   "owner_gated": {
-    "0089_v7_findability_serving_policies.sql": "release-v7-corpus"
+    "0089_v7_findability_serving_policies.sql": "release-v7-corpus",
+    "0090_v7_difficulty_quantiles.sql": "release-v7-corpus"
   }
 }

@@ -1,3 +1,4 @@
+import {difficultyVersionForCorpus} from '../draft-run-difficulty.mjs';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {corpusDatabase} from './neon-corpus-db.mjs';
@@ -21,7 +22,7 @@ export async function verifyComponents(query,prepared,status=null) {
   else if(status==='staged')assert.ok(row.status==='Candidate'||(row.status==='Live'&&row.parent_status==='Live'),s.sid+': development component is neither staged nor published');
   else if(status)assert.equal(row.status,status);
   assert.equal(hash(parse(row.manifest)),hash(s.manifest),s.sid+': immutable artifact differs');
-  const n=(await query("SELECT count(*)::int n,count(*) FILTER(WHERE interesting)::int usable,count(*) FILTER(WHERE NOT EXISTS(SELECT 1 FROM draft_run_puzzle_ratings r WHERE r.puzzle_id=p.puzzle_id AND r.difficulty_version='support-ratio-v1'))::int unrated FROM draft_run_verified_puzzles p WHERE set_id=$1 AND corpus_version=$2",[s.sid,v])).rows[0];
+  const n=(await query(`SELECT count(*)::int n,count(*) FILTER(WHERE interesting)::int usable,count(*) FILTER(WHERE NOT EXISTS(SELECT 1 FROM draft_run_puzzle_ratings r WHERE r.puzzle_id=p.puzzle_id AND r.difficulty_version='${difficultyVersionForCorpus(v)}'))::int unrated FROM draft_run_verified_puzzles p WHERE set_id=$1 AND corpus_version=$2`,[s.sid,v])).rows[0];
   assert.equal(Number(n.n),s.health.puzzles);assert.equal(Number(n.usable),s.health.usable_puzzles);assert.equal(Number(n.unrated),0);
   // Traditional cards must show Premier's art for the same environment. This
   // runs before and after every publication, so a component carrying art from
