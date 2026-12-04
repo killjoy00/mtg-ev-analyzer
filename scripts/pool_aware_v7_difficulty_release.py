@@ -21,14 +21,20 @@ MIXES = [(1, 6, 1), (1, 5, 2), (1, 4, 3), (2, 5, 1), (2, 4, 2)]
 # median time, the continuous legacy rating and an indexed cross-version join.
 ANSWERS = backtest.ANSWERS.replace(
     'o.score,o.trophy_match,o.first_seen_at',
-    'o.score,o.trophy_match,o.first_seen_at,o.timing_reliable,o.active_ms').replace(
+    'o.score,o.trophy_match,o.first_seen_at,o.timing_reliable,o.active_ms,o.selected_id').replace(
+    'SELECT f.puzzle_id,count(*) n', """, choice_counts AS (
+    SELECT puzzle_id, selected_id, count(*) n FROM f GROUP BY puzzle_id,selected_id
+    )
+    SELECT f.puzzle_id,count(*) n""").replace(
     'p.source_draft_hash,p.corpus_version',
     """p.source_draft_hash,p.corpus_version, r.rating,
     count(*) FILTER (WHERE timing_reliable AND active_ms IS NOT NULL),
     percentile_cont(.5) WITHIN GROUP (ORDER BY active_ms)
-      FILTER (WHERE timing_reliable AND active_ms IS NOT NULL)""", 1).replace(
+      FILTER (WHERE timing_reliable AND active_ms IS NOT NULL),
+    (SELECT jsonb_object_agg(c->>'name',ch.n) FROM jsonb_array_elements(p.payload->'candidates') c
+      JOIN choice_counts ch ON ch.puzzle_id=p.puzzle_id AND ch.selected_id=c->>'id')""", 1).replace(
     'r.band,p.source_draft_hash,p.corpus_version HAVING',
-    'r.band,r.rating,p.source_draft_hash,p.corpus_version HAVING')
+    'r.band,r.rating,p.source_draft_hash,p.corpus_version,p.puzzle_id HAVING')
 
 TARGET = """SELECT count(*),avg(s.score)::float8,
   percentile_cont(ARRAY[.1,.5,.9]) WITHIN GROUP (ORDER BY s.score)
@@ -46,7 +52,7 @@ def version_inputs():
 
 def read(connection_file, end):
     fields = ('puzzle_id', 'n', 'tm', 'mean_score', 'lt50', 'lt25', 'd0', 'envs', 'set', 'pick', 'band',
-              'source_hash', 'corpus_version', 'rating', 'timings', 'median_ms')
+              'source_hash', 'corpus_version', 'rating', 'timings', 'median_ms', 'choices')
     with backtest.connect(connection_file) as conn:
         conn.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
         if conn.execute('SHOW transaction_read_only').fetchone()[0] != 'on':
@@ -87,7 +93,8 @@ def evidence(scores, rows, peers):
                 if grades[s['trophy_index']] != 100 or find != p[s['trophy_index']]:
                     raise ValueError('Invalid sealed Map B evidence.')
                 if s['puzzle_id'] in wanted:
-                    observed[s['puzzle_id']] = (find, sum(a * b for a, b in zip(p, grades)), s['candidates'] >= 4)
+                    observed[s['puzzle_id']] = (find, sum(a * b for a, b in zip(p, grades)), s['candidates'] >= 4,
+                                                tuple(zip(s['names'], grades)))
                 if find >= backtest.FLOOR and s['candidates'] >= 4 and s['pick'] <= (11 if sid == backtest.CUBE else 10):
                     stored.append((find, s['pick'], s['mode'], p, grades))
         inventory[sid] = stored
@@ -97,8 +104,17 @@ def evidence(scores, rows, peers):
                 alternatives = {observed[p] for p in peers[row['puzzle_id']] if p in observed}
                 hit = next(iter(alternatives)) if len(alternatives) == 1 else None
             if hit is not None and row['rating'] is not None:
+                hist = np.zeros(101)
+                choice_counts = row['choices'] or {}
+                for name, grade in hit[3]:
+                    hist[grade] += choice_counts.get(name, 0)
+                # Ambiguous card names, incomplete choices and changed cards
+                # are outside the empirical simulation. Keep their measured
+                # outcomes in the predictor and calibration backtests.
+                if hist.sum() != row['n'] or hist[100] != row['tm']:
+                    hist = None
                 joined.append(dict(row, find=hit[0], expected=hit[1] / 100, ratio=row['rating'] / 100,
-                                   eligible=hit[0] >= backtest.FLOOR and hit[2]))
+                                   eligible=hit[0] >= backtest.FLOOR and hit[2], rescored=hist))
     return joined, inventory
 
 
@@ -208,7 +224,7 @@ def split_mix(mix):
     return ([0] * easy + [1] * (medium - 2) + [2] * (hard - 1), [1, 1, 2])
 
 
-def supply_and_simulate(inventory, cuts, target, live, rng):
+def supply_and_simulate(inventory, cuts, target, live, rng, empirical=None):
     report, banks, windows_by_set = {}, {}, {}
     for sid, rows in inventory.items():
         low, high = cuts[sid]
@@ -251,7 +267,10 @@ def supply_and_simulate(inventory, cuts, target, live, rng):
             for slot, pick in enumerate(windows_by_set[sid]):
                 for band in np.unique(orders[:, slot]):
                     mask = orders[:, slot] == band
-                    dist = banks[sid][pick, int(band)]
+                    if empirical is None:
+                        dist = banks[sid][pick, int(band)]
+                    else:
+                        dist = empirical[sid == backtest.CUBE, slot >= 5, int(band)]
                     total[mask] += rng.choice(101, mask.sum(), p=dist / dist.sum())
             rounded = np.floor(total / 8 + .5)
             by_format[sid] = [float(x) for x in np.quantile(rounded, [.1, .5, .9])]
@@ -289,9 +308,31 @@ def evaluate_quantiles(eligible, inventory, cuts, target, live, rng, robust=Fals
         if len(test) >= 20:
             by_format[s] = outcomes_by_band(test, held[sel], rng)
     supply, simulation = supply_and_simulate(inventory, cuts[full], target, live, rng)
+    histories = defaultdict(list)
+    for row, band in zip(eligible, band_indices(eligible, cuts[full])):
+        if row['rescored'] is None:
+            continue
+        cube = row['set'] == backtest.CUBE
+        late = row['pick'] >= (7 if cube else 6)
+        histories[cube, late, int(band)].append(row['rescored'] / row['n'])
+    empirical = {}
+    for cube in (False, True):
+        for late in (False, True):
+            for band in range(3):
+                local = histories[cube, late, band]
+                within_scope = histories[cube, False, band] + histories[cube, True, band]
+                all_rows = within_scope + histories[not cube, False, band] + histories[not cube, True, band]
+                if all_rows:
+                    empirical[cube, late, band] = np.mean(local if len(local) >= 10 else
+                                                         within_scope if len(within_scope) >= 10 else all_rows, axis=0)
+    empirical_sim = None
+    if len(empirical) == 12:
+        _, empirical_sim = supply_and_simulate(inventory, cuts[full], target, live, rng, empirical)
     return {'selected_format_inventory_quantiles': list(full), 'training_quantiles_by_held_out_format': trained_cuts,
             'held_out_bands': outcomes_by_band(eligible, held, rng), 'held_out_bands_by_format': by_format,
-            'supply': supply, 'simulation_one_format_uniform_j': simulation}
+            'supply': supply, 'simulation_one_format_uniform_j': simulation,
+            'simulation_pack_one_picks_rescored': empirical_sim,
+            'simulation_rescored_puzzles': sum(len(x) for x in histories.values())}
 
 
 def main():

@@ -64,7 +64,7 @@ jobs:
             node scripts/v7-corpus-scores-seal.mjs open "$sealed" "$RUNNER_TEMP/difficulty-private/$format.jsonl"
             rm -f "$sealed"
           done
-      - name: Evaluate Pack One outcomes and format supply
+      - name: Evaluate Pack One outcomes, rescored run mixes and format supply
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
