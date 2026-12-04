@@ -618,9 +618,9 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
     if production is not None or archive_rows is not None:
         if phase not in ('shadow', 'shipped'):
             raise ValueError('the production shadow belongs to the isolated shadow or shipped phase (not the read)')
-        import pool_aware_v7_joint_production as prod
         if archive_rows is None:
             import psycopg
+            import pool_aware_v7_joint_production as prod
             connection_file, policy, private_output = production
             with psycopg.connect(Path(connection_file).read_text().strip(), autocommit=False,
                                  options='-c default_transaction_read_only=on -c statement_timeout=120000 '
