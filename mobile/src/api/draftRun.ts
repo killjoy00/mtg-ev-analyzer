@@ -92,7 +92,6 @@ export type DraftRunAnswer = {
   supportRatio?: number;
   pickNumber?: number;
   modelTargetDisagreement?: boolean;
-  difficulty?: { version: string; rating: number; band: 'easy' | 'medium' | 'hard' };
   ranking?: DraftRunRanking[];
   /** True only when the server can return this revealed pick's trophy decklist. */
   deckAvailable?: boolean;
