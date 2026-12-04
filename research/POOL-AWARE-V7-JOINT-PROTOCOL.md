@@ -863,3 +863,17 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
   - The practice selector functions (0045, 0051, re-derived in 0089) join ratings on that literal.
   - So do `scripts/check-corpus-health.mjs`, `scripts/load-traditional-components.mjs`, `worker/corpus-admin.mjs`, `worker/admin-dashboard.mjs`, serving statistics and the v7 release script.
   - A new version therefore needs a migration that rates (trigger or backfill) the staged v7 rows under it, accepts it in the readiness and snapshot functions and the selectors, and bumps `DRAFT_RUN_DIFFICULTY_VERSION` with the v7 declaration. The v7 corpus itself would not need rebuilding if the rating reads only the payload.
+
+### 2026-12-04, overnight refit status, movement check dropped, split runs relaunched
+
+- **Owner decision (in chat):** "I don't care about movement anymore. You can stop that effort." The movement report and the movement stop are withdrawn.
+  - The checks built into the workflows still gate the release: server grade parity on every refit score record, the score seals, and the rebuild's own grade check.
+  - Before the decision, 17 of 28 formats had been checked; every one was within the predeclared limits, with no grade mismatch.
+- **Owner decision (in chat):** the new difficulty rating needs no rebuild. It uses only J's probabilities and Map B grades from each stored payload; its risk forecast coefficients are fixed policy values. The rebuild and development staging go ahead as planned. The rating rows, migration and release-script changes come from the difficulty session's `prepare-difficulty` step on the staged rows. Activation stays on hold.
+- **Main shipped-refit run 47154526208:** WOE and DSK finished inside the job limit, so no split run was needed for them. A pre-emptive WOE split run (47255620099) was cancelled unused.
+- **Split runs failed and were relaunched.** The first split design rebuilt the tables from read-only production in every job.
+  - Two builds of the same format were not always byte-identical. For MOM, fold jobs `a` and `b` share one tables digest and fold job `c` and the join share another (the join's full fit reproduces fold job `c`'s objective exactly). DMU's fold jobs split the same way. OTJ's three agreed.
+  - The join's check that every fold refit was built on its own tables refused the MOM fold refits, as designed. The MOM run (47182828920) failed there; the DMU and OTJ run (47230050861) was cancelled because its DMU join could not pass the same check.
+  - Cause not yet established. Inference: the table build is not deterministic in row or column order (two builds minutes apart differ, and a later build matches an earlier one), not new production data. The main-run formats are unaffected, because each of their jobs builds and uses one set of tables.
+  - Fix: one tables job per format seals its build to private storage (`scripts/v7-split-tables-seal.mjs`, AES-256-GCM under its own key context, streamed); five fold jobs (one per training fold) and the join open that same build. The model code and every later step are unchanged, including the join's tables check.
+  - Relaunched for MOM, DMU and OTJ as run 47277410253, which replaces both earlier split runs as the rebuild's supplement.
