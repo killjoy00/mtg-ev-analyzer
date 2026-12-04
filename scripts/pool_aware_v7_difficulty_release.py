@@ -93,8 +93,8 @@ def evidence(scores, rows, peers):
                 if grades[s['trophy_index']] != 100 or find != p[s['trophy_index']]:
                     raise ValueError('Invalid sealed Map B evidence.')
                 if s['puzzle_id'] in wanted:
-                    observed[s['puzzle_id']] = (find, sum(a * b for a, b in zip(p, grades)), s['candidates'] >= 4,
-                                                tuple(zip(s['names'], grades)))
+                    observed[s['puzzle_id']] = (find, sum(a * b for a, b in zip(p, grades)) / sum(p), s['candidates'] >= 4,
+                                                tuple(zip(s['names'], grades)), int(np.floor(100 * find / max(p) + .5)))
                 if find >= backtest.FLOOR and s['candidates'] >= 4 and s['pick'] <= (11 if sid == backtest.CUBE else 10):
                     stored.append((find, s['pick'], s['mode'], p, grades))
         inventory[sid] = stored
@@ -113,7 +113,7 @@ def evidence(scores, rows, peers):
                 # outcomes in the predictor and calibration backtests.
                 if hist.sum() != row['n'] or hist[100] != row['tm']:
                     hist = None
-                joined.append(dict(row, find=hit[0], expected=hit[1] / 100, ratio=row['rating'] / 100,
+                joined.append(dict(row, find=hit[0], expected=hit[1] / 100, ratio=row['rating'] / 100, trophy_model_rating=hit[4],
                                    eligible=hit[0] >= backtest.FLOOR and hit[2], rescored=hist))
     return joined, inventory
 
