@@ -143,7 +143,8 @@ const calibrationPuzzle = (probabilities) => ({
 
 test('calibrated supports are a proper distribution and keep the pack order', () => {
   const probabilities = [0.52, 0.21, 0.15, 0.07, 0.05];
-  const calibrated = calibratedSupports(calibrationPuzzle(probabilities).candidates);
+  // A sharpened (pre-v7) display corpus; v7 displays plain J probabilities (exponent 1).
+  const calibrated = calibratedSupports(calibrationPuzzle(probabilities).candidates, supportSharpening('qa-colour-stage-v7'));
   const values = [...calibrated.values()];
   assert.ok(Math.abs(values.reduce((a, b) => a + b, 0) - 1) < 1e-12);
   // sharpening is monotone, so nothing is reordered
