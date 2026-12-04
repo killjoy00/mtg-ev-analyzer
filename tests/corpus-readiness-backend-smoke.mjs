@@ -4,7 +4,7 @@ import {spawn} from 'node:child_process';
 import {randomBytes} from 'node:crypto';
 import {corpusDatabase} from '../scripts/neon-corpus-db.mjs';
 import {DRAFT_RUN_CORPUS_VERSION} from '../draft-run.mjs';
-import {DRAFT_RUN_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
+import {DRAFT_RUN_DIFFICULTY_VERSION,difficultyVersionForCorpus} from '../draft-run-difficulty.mjs';
 import {CORPUS_GATE_VERSION} from '../corpus-quality.mjs';
 import {TRADITIONAL_GATE_VERSION} from '../corpus-components.mjs';
 import {gameDateKey} from '../game-date.mjs';
@@ -84,7 +84,7 @@ try {
   ORDER BY p.puzzle_id LIMIT 1`,[futurePuzzle,futureVersion,setId,DRAFT_RUN_CORPUS_VERSION]);
  assert.equal(Number((await query(
   'SELECT count(*)::int n FROM draft_run_puzzle_ratings WHERE puzzle_id=$1 AND difficulty_version=$2',
-  [futurePuzzle,DRAFT_RUN_DIFFICULTY_VERSION]
+  [futurePuzzle,difficultyVersionForCorpus(futureVersion)]
  )).rows[0].n),1,'Puzzle insertion must derive its rating automatically');
  assert.equal(await revision(),beforeFutureStage,'Inactive future-parent baseline and ratings must not churn the serving revision');
  await query('DELETE FROM draft_run_verified_puzzles WHERE puzzle_id=$1',[futurePuzzle]);

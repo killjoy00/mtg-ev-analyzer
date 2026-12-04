@@ -447,7 +447,7 @@ export function selectDraftRun(pool, seed, environment = 'mixed', {daily=false,d
   const sorted = poolForEnvironment(pool, environment).filter(p=>meetsServingQuality(p)&&(!live||live.has(p.set_id))&&eligibleRunPuzzle(p)&&(environment==='powered-cube'||regularRunSet(p.set_id))&&(!daily||selectionVersion===DAILY_SELECTION_VERSION||!isEightPickVersion(selectionVersion)||environment==='powered-cube'||released.has(p.set_id))).sort((a,b) => a.puzzle_id.localeCompare(b.puzzle_id));
   const bandsByPuzzle = new Map(sorted.map(p=>[p.puzzle_id,rateDraftRunPuzzle(p).band]));
   // Shuffle the composition, so difficulty does not disclose the round's role.
-  // An unavailable easy slot can become medium; never exceed one easy choice.
+  // An unavailable Easy slot can fall back to Medium.
   const bands = runDifficultyBands(random,selectionVersion,sorted[0]?.difficulty_version),windows=runPickWindows(environment,selectionVersion);
   const required=daily&&environment==='mixed'&&selectionVersion===DAILY_SELECTION_VERSION?dailySetPlan(metadata||[],day,random):daily&&environment==='mixed'&&isEightPickVersion(selectionVersion)?dailyRequiredSets(day):[];
   const forced=requiredSetRounds(sorted.map(p=>({set_id:p.set_id,pick_number:p.pick_number,band:bandsByPuzzle.get(p.puzzle_id),n:1})),bands,windows,random,required);

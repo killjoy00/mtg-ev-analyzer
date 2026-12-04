@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {DRAFT_RUN_DIFFICULTY_VERSION,V7_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
 import {fixturePool,postgresTransport,SQL_CONNECTION,textTypes} from './support/postgres-fixture.mjs';
 import {gateway} from '../edge/gateway.mjs';
 import {DRAFT_RUN_SELECTION_VERSION} from '../draft-run-policy.mjs';
@@ -105,6 +106,8 @@ try {
     assert.equal(before.completion_platform,'unknown');
     assert.equal(before.completion_accepted_at,null);
     assert.equal(run.selection_version,DRAFT_RUN_SELECTION_VERSION);assert.equal(run.run_length,8);
+    assert.equal(run.difficulty_version,DRAFT_RUN_DIFFICULTY_VERSION);
+    assert.equal(run.current.difficulty,undefined,'Findability-derived difficulty is revealed after the pick');
     assert.equal((await request('/v1/runs',{daily:true,environment})).id,run.id,'Daily retry must recover the same persisted run');
     assert.equal(run.current.historical_pick_id,undefined,'Unanswered API response must conceal the answer');
     await request(`/v1/runs/${run.id}/stats?round=0`,undefined,403);
@@ -176,6 +179,13 @@ try {
       assert.equal(Object.hasOwn(answer,'trophyRecord'),false,'Responses never send the legacy headline string');
       assert.equal(answer.trophyDrafter?.record,await expectedRecord(answer.puzzle.puzzle_id),'Each pick carries its source draft\u2019s ledger record');
       assert.equal(answer.puzzle.event_match_losses,undefined,'The public puzzle still conceals source results');
+      if(DRAFT_RUN_DIFFICULTY_VERSION===V7_DIFFICULTY_VERSION) {
+        assert.equal(answer.difficulty.version,run.difficulty_version);
+        const rating=(await fixtureQuery('SELECT rating,band FROM draft_run_puzzle_ratings WHERE puzzle_id=$1 AND difficulty_version=$2',
+          [answer.puzzle.puzzle_id,run.difficulty_version])).rows[0];
+        assert.deepEqual(answer.difficulty,{version:run.difficulty_version,rating:Number(rating.rating),band:rating.band});
+      } else assert.equal(answer.difficulty,undefined);
+
     }
     await request(`/v1/runs/${run.id}`);
     const result=await pool.query({text:'SELECT count(*)::text n FROM game_results WHERE player_id=$1::uuid AND client_result_id=$2',values:[player.playerId,'draft-run:'+run.id],types:textTypes});
