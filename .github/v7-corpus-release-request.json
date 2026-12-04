@@ -1,10 +1,10 @@
 {
   "operation": "release-v7-corpus",
   "target": "production",
-  "action": "stage",
+  "action": "activate",
   "candidate_run_id": "47352830437",
   "release_commit": "5bd8bfdb2f1b3b919665ef2becdf7f5ee19d4565",
-  "stage_run_id": null,
-  "bridge_commit": null,
-  "owner_approval": "Owner, issue #1863, in chat on 2026-12-04: after approving gameplay-risk-v1 (\"i approve, lift the hold\"), asked whether to start production staging alongside development activation instead of after development acceptance, the owner answered \"start staging now\". Production staging only: it loads the candidate as inactive Candidate rows and changes nothing served. Production activation still waits for development activation and acceptance to pass and needs its own request."
+  "stage_run_id": "47402472365",
+  "bridge_commit": "81613494ab540a2e3a1126b6b2908687f4b13f4d",
+  "owner_approval": "Owner, issue #1863, in chat on 2026-12-04: \"i approve, lift the hold\" (gameplay-risk-v1 for v7), reinstating the owner's earlier \"Both approved\" for the staging and production switches, each conditional on every earlier step and check passing. Development staging (run 47373543871), development activation (run 47393129295), development deploy and acceptance of 5bd8bfdb (run 47418716089) and production staging (run 47402472365) have all passed. This request covers production activation of stage run 47402472365 with the v10 runtime 81613494 as the bridge."
 }
