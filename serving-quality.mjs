@@ -28,7 +28,7 @@ export const SERVING_POLICIES=Object.freeze({
 // tests/serving-quality.test.mjs requires the findability policy exactly when
 // DRAFT_RUN_CORPUS_VERSION is a Map B (v7) corpus. Only the generated v7
 // rollout commit (`node scripts/v7-corpus.mjs declare`) changes this line.
-export const SERVING_POLICY_VERSION = 'trophy-implied-score-20-v1';
+export const SERVING_POLICY_VERSION = 'trophy-findability-12-v1';
 
 export function servingPolicy(value=SERVING_POLICY_VERSION) {
   const policy=typeof value==='string'?SERVING_POLICIES[value]:value?.version&&SERVING_POLICIES[value.version]===value?value:null;
