@@ -966,3 +966,9 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
   - The local PostgreSQL release test passes (36 checks, including each bucket and the near-tie protection).
   - The fast JavaScript lane passes in the committed and declared-v7 states.
 - **Owner decision (in chat, 2026-12-04):** "i don't want anyone to see difficulty". The web reveal label added earlier on this branch ("Easy pick" and so on) is removed, as the mobile one was. Difficulty is used only to choose puzzles.
+
+### 2026-12-04, the v7 rebuild carries only the model pick window
+
+- **What happened.** Rebuild run 47346085229 stopped at the candidate build: 74,244 stored parents had no score record. That is exactly the shipped refit's `outside_model_pick_window` total across the 28 formats (no other skips). The refit follows the 2026-12-01 rule: stored puzzles beyond J's pick window (picks 1-10, Cube 1-11) are counted, never scored by extrapolation. The rebuild export did not apply the same window, so it asked for scores the refit never makes.
+- **Why leaving them out changes nothing players see.** The window equals the selection policy's `max_pick` (mixed 10, powered-cube 11), and the run selector filters every draw by it (`maxRunPick`). Eight-pick-v4 runs use picks 1-8 (Cube 2-9). No served or servable puzzle is dropped.
+- **Change.** The parent export now reads only rows inside that window, taken from `data/selection-policy.json`. Every row inside it must still have a score record (`--max-unscored 0` unchanged), and score records with no exported parent still fail the build.
