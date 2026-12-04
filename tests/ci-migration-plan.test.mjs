@@ -38,3 +38,12 @@ test('owner-gated migrations run only on their own approved release path',()=>{
   }
   assert.throws(()=>migrationPlan({...manifest,owner_gated:{'0089_v7_findability_serving_policies.sql':'secure-auth-release'}},'fresh',{fresh:true}),/lacks its release path/);
 });
+
+test('an added owner-gated migration brings its whole release path, in order',()=>{
+  const manifest={ordered:['0001_a.sql','0002_gate.sql','0003_next.sql'],
+    owner_gated:{'0002_gate.sql':'release-x','0003_next.sql':'release-x'},
+    release_paths:{'backend-gate-backlog':{migrations:['0001_a.sql']},'release-x':{migrations:['0002_gate.sql','0003_next.sql']}}};
+  assert.deepEqual(migrationPlan(manifest,'backend-gate-backlog',{changes:[['A','migrations/0003_next.sql']]}),
+    ['migrations/0001_a.sql','migrations/0002_gate.sql','migrations/0003_next.sql']);
+  assert.deepEqual(migrationPlan(manifest,'fresh',{fresh:true}),['migrations/0001_a.sql'],'a fresh fixture still holds no gated migration');
+});

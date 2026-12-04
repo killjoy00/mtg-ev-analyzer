@@ -27,7 +27,7 @@ test('insights query is bounded, owner-scoped and selects only eight-pick origin
     /ORDER BY s\.created_at DESC,s\.id DESC\s+LIMIT 1000/,
     /jsonb_array_elements\(s\.answers\) WITH ORDINALITY/,
     /o\.session_id=s\.id AND o\.round=picked\.ordinality::int AND o\.outcome='pick'/,
-    /o\.answered_at/,/r\.difficulty_version='support-ratio-v1'/,/LIMIT 8000/,
+    /o\.answered_at/,/r\.difficulty_version=CASE WHEN s\.difficulty_version='legacy' THEN 'support-ratio-v1' ELSE s\.difficulty_version END/,/LIMIT 8000/,
   ])assert.match(INSIGHTS_SQL,fragment);
   assert.doesNotMatch(INSIGHTS_SQL,/UPDATE |DELETE |INSERT |TRUNCATE /i);
 });

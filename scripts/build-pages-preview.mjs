@@ -13,7 +13,7 @@ const ROUTE_DIRS=new Set([
   'share','d','open','reset-password','mobile-membership-complete','sets'
 ]);
 const WEB_FILE=/\.(?:html|js|mjs|css|json|png|jpe?g|svg|webp|ico)$/i;
-const DATA_ROOT=new Set(['data/catalog.json','data/selection-policy.json','data/set-display-names.json','data/status.json']);
+const DATA_ROOT=new Set(['data/catalog.json','data/selection-policy.json','data/v7-difficulty-policy.json','data/set-display-names.json','data/status.json']);
 const ASSETS_ROOT=new Set(['assets/pack-one-share-banner-v1.svg','assets/tcgplayer-logo-primary-stroke.webp',
   'assets/store-badges/app-store-en-black.svg','assets/store-badges/google-play-en.png']);
 export const REQUIRED_SITE_PATHS=Object.freeze([
@@ -26,7 +26,7 @@ export const REQUIRED_SITE_PATHS=Object.freeze([
   'reset-password/index.html','mobile-membership-complete/index.html',
   'open/daily/index.html','open/profile/index.html','open/shared/index.html',
   'share/daily/index.html','d/index.html','go/reddit/index.html',
-  'creator/lordsoflimited/index.html','data/catalog.json','data/selection-policy.json',
+  'creator/lordsoflimited/index.html','data/catalog.json','data/selection-policy.json','data/v7-difficulty-policy.json',
   'corpus/draft-run/catalog.json'
 ]);
 

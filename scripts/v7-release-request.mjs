@@ -43,7 +43,9 @@ export function validateRequest(kind,request,inputs) {
   if(kind!=='release')throw Error('Unknown request kind.');
   if(request.operation!=='release-v7-corpus')throw Error('Wrong request operation.');
   if(!['development','production'].includes(request.target))throw Error('Invalid target.');
-  if(!['stage','activate','rollback','verify-active'].includes(request.action))throw Error('Invalid action.');
+  if(!['stage','prepare-difficulty','activate','rollback','verify-active'].includes(request.action))throw Error('Invalid action.');
+  if(request.action==='prepare-difficulty'&&request.target!=='development')
+    throw Error('Difficulty-only preparation is for the staged development target.');
   if(!RUN.test(request.candidate_run_id)||!SHA.test(request.release_commit))throw Error('Invalid release request values.');
   const needsStage=request.action!=='stage';
   if(needsStage?!(RUN.test(request.stage_run_id||'')&&SHA.test(request.bridge_commit||'')):(request.stage_run_id!==null||request.bridge_commit!==null))

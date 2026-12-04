@@ -1,3 +1,4 @@
+import {DRAFT_RUN_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
 import {registerServingReadiness,readServingReadiness,advanceServingReadiness,retryServingReadiness,readinessKey} from './corpus-readiness.mjs';
 import {SERVING_POLICY_VERSION,SERVING_QUALITY_SQL,MINIMUM_IMPLIED_TROPHY_SCORE} from '../serving-quality.mjs';
 import {corpusMembership} from './corpus-components.mjs';
@@ -157,7 +158,7 @@ async function handleCorpusLifecycle(request,query,readJson,accountId,automation
     FROM draft_run_serving_revision rv
     LEFT JOIN LATERAL (
      SELECT id,groups FROM draft_run_serving_snapshots s
-     WHERE s.corpus_version=$1 AND s.difficulty_version='support-ratio-v1'
+     WHERE s.corpus_version=$1 AND s.difficulty_version='${DRAFT_RUN_DIFFICULTY_VERSION}'
       AND s.serving_policy_version=$2 AND s.cache_schema='serving-cache-v1' AND s.revision=rv.revision
      ORDER BY s.id DESC LIMIT 1
     ) s ON true WHERE rv.singleton`,[DRAFT_RUN_CORPUS_VERSION,SERVING_POLICY_VERSION])
@@ -202,7 +203,7 @@ async function handleCorpusLifecycle(request,query,readJson,accountId,automation
     count(*) FILTER(WHERE x.source_draft_hash IS NULL AND removed.decision_key IS NULL AND r.puzzle_id IS NOT NULL AND ${SERVING_QUALITY_SQL})::int eligible,
     count(*) FILTER(WHERE x.source_draft_hash IS NULL AND removed.decision_key IS NULL AND (r.puzzle_id IS NULL OR NOT coalesce((${SERVING_QUALITY_SQL}),false)))::int under_floor
     FROM draft_run_verified_puzzles p
-    LEFT JOIN draft_run_puzzle_ratings r ON r.puzzle_id=p.puzzle_id AND r.difficulty_version='support-ratio-v1'
+    LEFT JOIN draft_run_puzzle_ratings r ON r.puzzle_id=p.puzzle_id AND r.difficulty_version='${DRAFT_RUN_DIFFICULTY_VERSION}'
     LEFT JOIN corpus_source_exclusions x ON x.set_id=p.set_id AND x.corpus_version=p.corpus_version AND x.source_draft_hash=p.source_draft_hash
     LEFT JOIN draft_run_pick_removal_members removal_member ON removal_member.puzzle_id=p.puzzle_id
     LEFT JOIN draft_run_pick_removals removed ON removed.decision_key=removal_member.decision_key AND removed.removed
@@ -214,7 +215,7 @@ async function handleCorpusLifecycle(request,query,readJson,accountId,automation
     count(*) FILTER(WHERE r.puzzle_id IS NULL OR NOT coalesce((${SERVING_QUALITY_SQL}),false))::int under_floor,
     0::int excluded
     FROM draft_run_verified_puzzles p
-    LEFT JOIN draft_run_puzzle_ratings r ON r.puzzle_id=p.puzzle_id AND r.difficulty_version='support-ratio-v1'
+    LEFT JOIN draft_run_puzzle_ratings r ON r.puzzle_id=p.puzzle_id AND r.difficulty_version='${DRAFT_RUN_DIFFICULTY_VERSION}'
     CROSS JOIN draft_run_serving_revision rv
     WHERE (${corpusMembership({serving:true})}) AND p.set_id=$2 AND p.interesting AND p.pack_number=1
     AND p.pick_number BETWEEN CASE WHEN p.set_id='powered-cube' THEN 2 ELSE 1 END AND CASE WHEN p.set_id='powered-cube' THEN 9 ELSE 8 END

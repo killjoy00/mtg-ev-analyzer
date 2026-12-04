@@ -1,0 +1,58 @@
+{
+  "version": "gameplay-risk-v1",
+  "hard_quantile": 0.8,
+  "easy_quantile": 0.85,
+  "credible_probability": 0.1,
+  "low_grade": 50,
+  "split_grade": 75,
+  "near_tie_grade": 90,
+  "near_tie_count": 3,
+  "near_tie_mass": 0.75,
+  "map_b_tau": {
+    "regular": 1.6366536582849087,
+    "powered-cube": 1.749235305033113
+  },
+  "forecast": {
+    "features": [
+      "expected_score_over_100",
+      "findability",
+      "under_50_probability",
+      "top_under_50_probability",
+      "good_choices"
+    ],
+    "mean": [
+      0.8387788060812412,
+      0.5831686205073996,
+      0.1648603316948383,
+      0.08569161943189593,
+      1.4080338266384778
+    ],
+    "std": [
+      0.07541995885744504,
+      0.2574826274770329,
+      0.11111984098411593,
+      0.05670487997546683,
+      0.6173144309654267
+    ],
+    "weights": [
+      -1.179534555116981,
+      0.010666225848872139,
+      0.10387925192731888,
+      0.41502955465555397,
+      0.1281098169597467,
+      -0.07285058460270445
+    ],
+    "fit_run": 47276252724,
+    "puzzles": 946,
+    "answers": 121874
+  },
+  "run_mix": {
+    "easy": 2,
+    "split": [
+      1,
+      2
+    ],
+    "hard": 1,
+    "early_rounds": 5
+  }
+}

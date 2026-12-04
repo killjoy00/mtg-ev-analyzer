@@ -12,7 +12,8 @@ import {scoreImportedPuzzles} from './score-puzzle-selection.mjs';
 import {DRAFT_RUN_CORPUS_VERSION} from '../draft-run.mjs';
 import {servingPolicyRow,FINDABILITY_SERVING_POLICY_VERSION} from '../serving-quality.mjs';
 import {V7_DECLARED,V7_FIXTURE_MODEL_VERSION,currentCorpusPuzzles} from '../tests/support/v7-rollout-fixture.mjs';
-import {V7_MIGRATION,recordV7Schema} from '../tests/support/v7-staged-schema.mjs';
+import difficultyPolicy from '../data/v7-difficulty-policy.json' with {type:'json'};
+import {V7_MIGRATION,V7_DIFFICULTY_MIGRATION,recordV7Schema} from '../tests/support/v7-staged-schema.mjs';
 const pool=fixturePool(),root='tests/fixtures/draft-run';
 const catalog=JSON.parse(fs.readFileSync(root+'/catalog.json'));
 // In the generated v7 rollout commit the current corpus is v7: its puzzles are
@@ -32,13 +33,13 @@ try {
   const plan=migrationPlan(manifest,'fresh',{fresh:true});
   if(V7_DECLARED) {
     if(plan.includes(V7_MIGRATION)||!manifest.owner_gated?.[V7_MIGRATION.replace('migrations/','')])throw Error('The v7 migration is expected to be owner-gated');
-    plan.push(V7_MIGRATION);
+    plan.push(V7_MIGRATION,V7_DIFFICULTY_MIGRATION);
   }
   for(const path of plan) {
     // Record the schema around 0089 for the release-ledger suite (tests/support/v7-staged-schema.mjs).
     if(path===V7_MIGRATION)await recordV7Schema(query,'before');
     console.log('Applying '+path);apply(path);
-    if(path===V7_MIGRATION)await recordV7Schema(query,'after');
+    if(path===V7_DIFFICULTY_MIGRATION)await recordV7Schema(query,'after');
     if(path==='migrations/0004_draft_run_product.sql') {
       apply('tests/support/legacy-retirement-schema.sql');
       // Historical migrations ran after these environments had been imported.
@@ -64,6 +65,10 @@ try {
       await insertTrophyBatch(query,rows.slice(i,i+250));
       await scoreImportedPuzzles(query,rows.slice(i,i+250));
     }
+  }
+  if(V7_DECLARED)for(const set of catalog.sets) {
+    await query('SELECT pack1_prepare_v7_difficulty($1,$2::jsonb)',
+      [set.id,JSON.stringify(difficultyPolicy)]);
   }
   await refreshServingStatistics(query);
   await registerServingReadiness(query);

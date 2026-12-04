@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {rateDraftRunPuzzle,publicDifficulty,difficultyBand,DRAFT_RUN_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
+import {rateDraftRunPuzzle,publicDifficulty,difficultyBand,SUPPORT_RATIO_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
 import {selectDraftRun,selectDraftRunReroll} from '../draft-run.mjs';
 import {dailySetWeight,practiceSetWeight,chooseRunSet,REGULAR_SET_ORDER,PRACTICE_RECENCY_HALF_LIFE} from '../draft-run-policy.mjs';
 import {seededRandom} from '../gameplay.mjs';
 import {servingMetadata} from './support/v7-rollout-fixture.mjs';
 
 const meta=(id,rating,{set='a',pick=1,entropy=.8,gap=.1}={})=>servingMetadata({puzzle_id:id,source_draft_hash:id,set_id:set,pick_number:pick,candidate_count:15-pick,
-  consensus_top_gap:gap,support_entropy:entropy,top_two_ratio:rating/100,target_support_ratio:1,difficulty_version:DRAFT_RUN_DIFFICULTY_VERSION});
+  consensus_top_gap:gap,support_entropy:entropy,top_two_ratio:rating/100,target_support_ratio:1,difficulty_version:SUPPORT_RATIO_DIFFICULTY_VERSION});
 
 test('difficulty boundaries are explicit; ratios are independent of support scale',()=>{
   assert.deepEqual([0,49,50,79,80,100].map(difficultyBand),['easy','easy','medium','medium','hard','hard']);
@@ -97,4 +97,62 @@ test('equal difficulty does not override source, environment, depth, or decision
   const options={type:'pack',round:0,seed:'test',environment:'powered-cube',excludedSources:['seen']};
   const candidates=[meta('seen',65,{set:'powered-cube',pick:2}),meta('expansion',65,{pick:2}),meta('late',65,{set:'powered-cube',pick:12}),meta('shape',65,{set:'powered-cube',pick:2,entropy:0,gap:1})];
   assert.equal(selectDraftRunReroll(candidates,source,options),null);
+});
+
+test('a pinned v7 rating uses its stored band, even when the v6 ratio disagrees',async()=>{
+  const {publicDifficulty,V7_DIFFICULTY_VERSION,SUPPORT_RATIO_DIFFICULTY_VERSION,difficultyVersionForCorpus}=await import('../draft-run-difficulty.mjs');
+  const {V7_PARENT_CORPUS_VERSION,V6_PARENT_CORPUS_VERSION,V7_COMPONENT_CARRY}=await import('../corpus-components.mjs');
+  const row={difficulty_version:V7_DIFFICULTY_VERSION,rating:'35',band:'easy',top_two_ratio:'.92',target_support_ratio:'1'};
+  assert.deepEqual(publicDifficulty(row),{version:V7_DIFFICULTY_VERSION,rating:35,band:'easy'});
+  assert.equal(difficultyVersionForCorpus(V6_PARENT_CORPUS_VERSION),SUPPORT_RATIO_DIFFICULTY_VERSION);
+  assert.equal(difficultyVersionForCorpus(V7_PARENT_CORPUS_VERSION),V7_DIFFICULTY_VERSION);
+  for(const version of Object.values(V7_COMPONENT_CARRY))assert.equal(difficultyVersionForCorpus(version),V7_DIFFICULTY_VERSION);
+  assert.throws(()=>publicDifficulty({...row,rating:null}),/Missing versioned difficulty/);
+});
+test('v7 shuffles its simulated mix while v6 keeps its original composition',async()=>{
+  const {runDifficultyBands,DRAFT_RUN_SELECTION_VERSION}=await import('../draft-run-policy.mjs');
+  const {V7_DIFFICULTY_VERSION,SUPPORT_RATIO_DIFFICULTY_VERSION}=await import('../draft-run-difficulty.mjs');
+  const counts=version=>Object.groupBy(runDifficultyBands(()=>.7,DRAFT_RUN_SELECTION_VERSION,version),x=>x);
+  const v7=Object.fromEntries(Object.entries(counts(V7_DIFFICULTY_VERSION)).map(([b,n])=>[b,n.length]));
+  assert.equal(v7.easy,2);assert.equal(v7.hard,1);
+  assert.ok([1,2].includes(v7['medium-split']));assert.equal(v7['medium-split']+v7['medium-normal'],5);
+  assert.deepEqual(Object.fromEntries(Object.entries(counts(SUPPORT_RATIO_DIFFICULTY_VERSION)).map(([b,n])=>[b,n.length])),{easy:1,medium:5,hard:2});
+});
+
+test('v7 run mix: 2 Easy in rounds 1-5, 1 Hard in rounds 6-8, 1-2 Medium Split, Normal for the rest',async()=>{
+  const {v7RunSlots}=await import('../draft-run-policy.mjs');
+  const {seededRandom}=await import('../gameplay.mjs');
+  const splits=new Set();
+  for(let seed=1;seed<=400;seed++){
+    const slots=v7RunSlots(seededRandom(seed));
+    assert.equal(slots.length,8);
+    assert.deepEqual(slots.map((s,i)=>s==='easy'?i:-1).filter(i=>i>=0).every(i=>i<5),true);
+    assert.equal(slots.filter(s=>s==='easy').length,2);
+    assert.deepEqual(slots.map((s,i)=>s==='hard'?i:-1).filter(i=>i>=0).map(i=>i>=5),[true]);
+    const split=slots.filter(s=>s==='medium-split').length;
+    assert.ok(split===1||split===2);splits.add(split);
+    assert.equal(slots.filter(s=>s==='medium-normal').length,5-split);
+  }
+  assert.deepEqual([...splits].sort(),[1,2],'both Split counts occur');
+});
+
+test('gameplay-risk-v1 ratings encode four buckets; other versions keep three bands',async()=>{
+  const {difficultySlot,slotBand,slotSql,SLOT_FALLBACKS,V7_DIFFICULTY_VERSION,SUPPORT_RATIO_DIFFICULTY_VERSION}=await import('../draft-run-difficulty.mjs');
+  const v7=r=>difficultySlot(r,V7_DIFFICULTY_VERSION);
+  assert.deepEqual([0,49,50,64,65,79,80,100].map(v7),['easy','easy','medium-split','medium-split','medium-normal','medium-normal','hard','hard']);
+  assert.deepEqual([49,64,65,80].map(r=>difficultySlot(r,SUPPORT_RATIO_DIFFICULTY_VERSION)),['easy','medium','medium','hard']);
+  assert.equal(slotBand('medium-split'),'medium');assert.equal(slotBand('hard'),'hard');
+  assert.deepEqual(SLOT_FALLBACKS.easy.slice(0,2),['medium','medium-split']);
+  assert.deepEqual(SLOT_FALLBACKS['medium-split'],['medium-normal']);assert.deepEqual(SLOT_FALLBACKS.hard,[]);
+  assert.match(slotSql(V7_DIFFICULTY_VERSION),/r\.rating<=64 THEN 'medium-split'/);assert.equal(slotSql(SUPPORT_RATIO_DIFFICULTY_VERSION),'r.band');
+});
+
+test('v7 practice is a free-for-all: each round\'s band follows the eligible inventory',async()=>{
+  const {practiceBands}=await import('../worker/draft-run-selection.mjs');
+  const {seededRandom}=await import('../gameplay.mjs');
+  const groups=[{set_id:'a',pick_number:2,band:'easy',n:10},{set_id:'a',pick_number:2,band:'medium',n:60},{set_id:'a',pick_number:2,band:'hard',n:30}];
+  const random=seededRandom(7),tally={easy:0,medium:0,hard:0};
+  for(let i=0;i<4000;i++)tally[practiceBands(groups,[[1,3]],random)[0]]++;
+  assert.ok(Math.abs(tally.easy/4000-.1)<.02&&Math.abs(tally.medium/4000-.6)<.03&&Math.abs(tally.hard/4000-.3)<.03,JSON.stringify(tally));
+  assert.deepEqual(practiceBands(groups,[[5,6]],random),['medium'],'an empty window keeps Medium');
 });

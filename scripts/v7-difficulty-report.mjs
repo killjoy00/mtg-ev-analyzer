@@ -1,7 +1,5 @@
-// Issue #1863, owner decision 2026-12-04: v7 keeps the support-ratio-v1
-// difficulty bands, computed on J's probabilities. Before the production
-// switch, report the Easy, Medium and Hard counts per format for the v7
-// candidate next to v6's, and flag any format that cannot fill a run.
+// Issue #1863. Compare the v6 and v7 candidate using the old support-ratio
+// rating on both sides. The v7 release uses a separate quantile rating.
 //
 //   node scripts/v7-difficulty-report.mjs PARENTS.jsonl CANDIDATE_DIR
 //

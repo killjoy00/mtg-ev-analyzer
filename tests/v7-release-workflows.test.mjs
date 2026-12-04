@@ -44,11 +44,14 @@ test('private files never reach an uploaded artifact and are removed',()=>{
   assert.match(release,/v7-corpus-scores-seal\.mjs seal "\$state" generated\/v7-release-state\.enc/);
 });
 
-test('modelled on v6: stage, activate, rollback, verify-active; owner-gated migration only here',()=>{
-  assert.match(release,/options: \[stage, activate, rollback, verify-active\]/);
+test('modelled on v6: stage, prepare-difficulty, activate, rollback, verify-active; owner-gated migration only here',()=>{
+  assert.match(release,/options: \[stage, prepare-difficulty, activate, rollback, verify-active\]/);
   assert.match(release,/group: packone-corpus-mutation/);
   assert.match(release,/psql "\$connection" -v ON_ERROR_STOP=1 --single-transaction -f migrations\/0089_v7_findability_serving_policies\.sql/);
-  assert.equal(release.match(/migrations\/\d{4}_/g).length,1);
+  assert.equal(release.match(/migrations\/\d{4}_/g).length,2);
+  assert.match(release,/migrations\/0090_v7_difficulty_quantiles\.sql/);
+  assert.match(release,/node scripts\/v7-corpus-release\.mjs .* prepare-difficulty/);
+  assert.match(release,/node scripts\/v7-corpus-release\.mjs .* verify-difficulty-supply/);
   assert.match(release,/node tests\/release-functions-smoke\.mjs "\$TARGET_BRANCH" "\$BRIDGE_COMMIT"/);
   assert.match(release,/node scripts\/verify-serving-quality\.mjs/);
   assert.match(rebuild,/gh api "repos\/\$GITHUB_REPOSITORY\/pulls"[^\n]*\n[^\n]*-F draft=true/);
@@ -69,6 +72,9 @@ test('request validation: exact fields, matching inputs and a recorded approval'
   const activate={...good,action:'activate',stage_run_id:'654321',bridge_commit:other};
   assert.equal(validateRequest('release',activate,{...inputs,action:'activate',stage_run_id:'654321',bridge_commit:other}),activate);
   assert.throws(()=>validateRequest('release',activate,{...inputs,action:'activate',stage_run_id:'654322',bridge_commit:other}),/stage_run_id/);
+  const prepare={...activate,action:'prepare-difficulty'};
+  assert.equal(validateRequest('release',prepare,{...inputs,action:prepare.action,stage_run_id:prepare.stage_run_id,bridge_commit:prepare.bridge_commit}),prepare);
+  assert.throws(()=>validateRequest('release',{...prepare,target:'production'},{...inputs,target:'production',action:prepare.action,stage_run_id:prepare.stage_run_id,bridge_commit:prepare.bridge_commit}),/development target/);
   const build={operation:'rebuild-v7-corpus',corpus_version:modelVersions.v7.corpus_version,model_version:modelVersions.v7.model_version,
     shipped_refit_run_id:'987654321',supplement_run_ids:[],owner_approval:'Owner approved building the v7 corpus.'};
   assert.equal(validateRequest('rebuild',build,{shipped_refit_run_id:'987654321'}),build);
@@ -147,4 +153,23 @@ test('the v7 release workflow is the one main workflow whose identity may activa
   assert.doesNotMatch(rebuild,/id-token: write/,'the rebuild never asks for a publication identity');
   const script=fs.readFileSync('scripts/v7-corpus-release.mjs','utf8');
   assert.ok(script.indexOf('verifyCorpusPublicationToken')<script.indexOf('ACTIVATE_SQL,[mapJson'),'identity is verified before any pointer moves');
+});
+
+test('the v7 rating migration keeps the selector functions in sync with 0089',async()=>{
+  const {v7DifficultyFunctions}=await import('../scripts/v7-difficulty-migration.mjs');
+  const base=fs.readFileSync('migrations/0089_v7_findability_serving_policies.sql','utf8');
+  const difficulty=fs.readFileSync('migrations/0090_v7_difficulty_quantiles.sql','utf8');
+  assert.ok(difficulty.endsWith(v7DifficultyFunctions(base)+'\n'));
+});
+
+test('staged supply counts Traditional and respects existing P1P2 openings',async()=>{
+  const {difficultySupply}=await import('../scripts/v7-corpus-release.mjs');
+  const inventory=Array.from({length:7},(_,i)=>i+2).flatMap(pick_number=>['easy','medium','hard']
+    .map(band=>({set_id:'ecl',pick_number,band,sources:26,puzzles:26,traditional:7})));
+  const [available,absent]=difficultySupply(['ecl','powered-cube'],inventory);
+  assert.equal(available.opening_pick,2);
+  assert.deepEqual(available.counts.slice(0,2).map(r=>r.pick),[2,2]);
+  assert.equal(available.counts[0].bands.easy.traditional,7);
+  assert.deepEqual(available.missing,[]);
+  assert.ok(absent.missing.length);
 });

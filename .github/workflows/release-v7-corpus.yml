@@ -2,12 +2,12 @@ name: Release exact v7 corpus
 run-name: v7 corpus ${{ inputs.action }} ${{ inputs.target }}
 
 # Issue #1863, v7 release steps 7 and 8 (owner approval required for each).
-# Modelled on release-v6-corpus.yml: stage, activate, rollback, verify-active.
+# Modelled on release-v6-corpus.yml: stage, prepare-difficulty, activate, rollback, verify-active.
 #
 # Runs only by manual dispatch from main, and only when main holds
 # .github/v7-corpus-release-request.json whose every field equals the
 # dispatched inputs and which records the owner's approval
-# (scripts/v7-release-request.mjs). Never triggered by a push. Migration 0089 is applied only here (owner-gated in
+# (scripts/v7-release-request.mjs). Never triggered by a push. Migrations 0089 and 0090 are applied only here (owner-gated in
 # migrations/manifest.json).
 
 on:
@@ -20,7 +20,7 @@ on:
         required: true
       action:
         type: choice
-        options: [stage, activate, rollback, verify-active]
+        options: [stage, prepare-difficulty, activate, rollback, verify-active]
         default: stage
         required: true
       candidate_run_id:
@@ -160,33 +160,55 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          jq -e --arg target "$TARGET" --arg candidate "$CANDIDATE_RUN_ID" --arg commit "$RELEASE_COMMIT" \
-            '.target == $target and .candidate_run_id == $candidate and .release_commit == $commit' generated/v7-stage-evidence/stage.json > /dev/null
+          evidence=generated/v7-stage-evidence/stage.json
+          jq -e --arg target "$TARGET" --arg candidate "$CANDIDATE_RUN_ID" --arg run "$STAGE_RUN_ID" \
+            '.target == $target and .candidate_run_id == $candidate and .workflow_run_id == $run' "$evidence" > /dev/null
+          staged_commit=$(jq -er .release_commit "$evidence")
+          [[ "$staged_commit" =~ ^[0-9a-f]{40}$ ]]
+          if [[ "$ACTION" == prepare-difficulty ]]; then
+            [[ "$TARGET" == development ]]
+            git merge-base --is-ancestor "$staged_commit" "$RELEASE_COMMIT"
+          else
+            [[ "$staged_commit" == "$RELEASE_COMMIT" ]]
+          fi
           node scripts/v7-corpus-scores-seal.mjs open generated/v7-stage-evidence/v7-release-state.enc "$RUNNER_TEMP/v7-private/v7-release-state.json"
-      - name: Stage the v7 candidate without switching serving
-        if: inputs.action == 'stage'
+      - name: Install v7 schema while the current corpus stays live
+        if: inputs.action == 'stage' || inputs.action == 'prepare-difficulty'
         shell: bash
         run: |
           set -euo pipefail
           connection=$(cat "$RUNNER_TEMP/target.connection")
-          psql "$connection" -v ON_ERROR_STOP=1 --single-transaction -f migrations/0089_v7_findability_serving_policies.sql
+          if [[ "$ACTION" == stage ]]; then
+            psql "$connection" -v ON_ERROR_STOP=1 --single-transaction -f migrations/0089_v7_findability_serving_policies.sql
+          fi
+          psql "$connection" -v ON_ERROR_STOP=1 --single-transaction -f migrations/0090_v7_difficulty_quantiles.sql
           DATABASE_URL="$connection" node scripts/verify-neon-schema.mjs
+      - name: Stage the candidate or rate the already-staged development candidate
+        if: inputs.action == 'stage' || inputs.action == 'prepare-difficulty'
+        shell: bash
+        run: |
+          set -euo pipefail
           state="$RUNNER_TEMP/v7-private/v7-release-state.json"
-          node scripts/v7-corpus-release.mjs "$RUNNER_TEMP/target.connection" capture "$CANDIDATE_DIR" "$state"
-          node scripts/v7-corpus-release.mjs "$RUNNER_TEMP/target.connection" stage "$CANDIDATE_DIR" "$state"
-          node scripts/v7-corpus-release.mjs "$RUNNER_TEMP/target.connection" verify-staged "$CANDIDATE_DIR" "$state"
+          if [[ "$ACTION" == stage ]]; then
+            node scripts/v7-corpus-release.mjs "$RUNNER_TEMP/target.connection" capture "$CANDIDATE_DIR" "$state"
+            node scripts/v7-corpus-release.mjs "$RUNNER_TEMP/target.connection" stage "$CANDIDATE_DIR" "$state"
+            node scripts/v7-corpus-release.mjs "$RUNNER_TEMP/target.connection" verify-staged "$CANDIDATE_DIR" "$state"
+          else
+            node scripts/v7-corpus-release.mjs "$RUNNER_TEMP/target.connection" prepare-difficulty "$CANDIDATE_DIR" "$state"
+          fi
           mkdir -p generated
+          node scripts/v7-corpus-release.mjs "$RUNNER_TEMP/target.connection" verify-difficulty-supply "$CANDIDATE_DIR" "$state" > generated/v7-difficulty-supply.json
           jq -n --arg target "$TARGET" --arg candidate "$CANDIDATE_RUN_ID" --arg commit "$RELEASE_COMMIT" --arg run "$GITHUB_RUN_ID" \
             '{target: $target, candidate_run_id: $candidate, release_commit: $commit, workflow_run_id: $run}' > generated/stage.json
           node scripts/v7-corpus-scores-seal.mjs seal "$state" generated/v7-release-state.enc
       - name: Restore serving index visibility after committed bulk writes
-        if: inputs.action == 'stage'
+        if: inputs.action == 'stage' || inputs.action == 'prepare-difficulty'
         run: |
           set -euo pipefail
           connection=$(cat "$RUNNER_TEMP/target.connection")
           psql "$connection" -X -v ON_ERROR_STOP=1 -f .github/scripts/maintain-serving-indexes.sql
       - name: Require the exact bridge revision before pointer mutation
-        if: inputs.action != 'stage'
+        if: inputs.action == 'activate' || inputs.action == 'rollback' || inputs.action == 'verify-active'
         run: node tests/release-functions-smoke.mjs "$TARGET_BRANCH" "$BRIDGE_COMMIT"
       - name: Atomically activate every v7 snapshot and build readiness
         if: inputs.action == 'activate'
@@ -206,7 +228,7 @@ jobs:
         if: always()
         run: rm -rf "$RUNNER_TEMP/v7-private" "$RUNNER_TEMP/target.connection"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always() && inputs.action == 'stage'
+        if: always() && (inputs.action == 'stage' || inputs.action == 'prepare-difficulty')
         with:
           name: v7-stage-${{ inputs.target }}-${{ github.run_id }}
           retention-days: 90
@@ -214,8 +236,9 @@ jobs:
           path: |
             generated/v7-release-state.enc
             generated/stage.json
+            generated/v7-difficulty-supply.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always() && inputs.action != 'stage'
+        if: always() && inputs.action != 'stage' && inputs.action != 'prepare-difficulty'
         with:
           name: v7-${{ inputs.action }}-${{ inputs.target }}-${{ github.run_id }}
           retention-days: 90

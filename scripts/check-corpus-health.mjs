@@ -1,3 +1,5 @@
+import {DRAFT_RUN_DIFFICULTY_VERSION,V7_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
+import difficultyPolicy from '../data/v7-difficulty-policy.json' with {type:'json'};
 import {effectiveCardMetadata,matchesStardatesPrinting} from '../card-metadata.mjs';
 import {meetsServingQuality,SERVING_QUALITY_SQL,SERVING_POLICY_VERSION} from '../serving-quality.mjs';
 // Read every included puzzle once; persist an operational report, never gameplay mutations.
@@ -9,7 +11,7 @@ import {validateAudit} from './load-source-exclusions.mjs';
 import {probabilityMetrics,trajectoryHealth,matchesFrozenSourceAudit} from './corpus-health-evidence.mjs';
 import {registerHealthyCandidate} from './corpus-candidate.mjs';
 import {corpusDatabase} from './neon-corpus-db.mjs';
-import {DRAFT_RUN_CORPUS_VERSION,validateDraftRunPuzzle,interestingDraftRunPuzzle,runPickWindows} from '../draft-run.mjs';
+import {DRAFT_RUN_CORPUS_VERSION,V7_CONTEXT_MODEL_VERSION,validateDraftRunPuzzle,interestingDraftRunPuzzle,runPickWindows} from '../draft-run.mjs';
 import catalog from '../corpus/draft-run/catalog.json' with {type:'json'};
 import {corpusGates} from '../corpus-quality.mjs';
 import {corpusHealthPicks} from './corpus-health-picks.mjs';
@@ -74,7 +76,6 @@ for(const s of sets) {
  const manifest=parse(s.manifest),f=manifest.full_import||{},picks=new Set(corpusHealthPicks(s.set_id,catalog.sets.find(entry=>entry.id===s.set_id)));
  const historical=s.historical===true||s.historical==='t';
  const puzzleSnapshotId=historical?null:(s.source_snapshot_id||null);
- const groups=(await query(`SELECT p.pick_number,r.band,count(DISTINCT p.source_draft_hash)::int sources FROM draft_run_verified_puzzles p JOIN draft_run_puzzle_ratings r USING(puzzle_id) WHERE p.set_id=$1 AND p.corpus_version=$2 AND p.source_snapshot_id IS NOT DISTINCT FROM $3::text AND p.interesting AND ${SERVING_QUALITY_SQL} AND NOT EXISTS(SELECT 1 FROM corpus_source_exclusions x WHERE x.set_id=p.set_id AND x.corpus_version=p.corpus_version AND x.source_draft_hash=p.source_draft_hash) AND r.difficulty_version='support-ratio-v1' GROUP BY p.pick_number,r.band`,[s.set_id,DRAFT_RUN_CORPUS_VERSION,puzzleSnapshotId])).rows;
  const ledger=s.source_snapshot_id&&!historical
   ?(await query(`SELECT count(*)::int trophies,count(*) FILTER(WHERE qualified)::int qualified,count(*) FILTER(WHERE included)::int included,count(*) FILTER(WHERE qualified AND NOT included)::int qualified_excluded,sum(puzzle_count)::int puzzles FROM corpus_source_snapshot_trajectories WHERE source_snapshot_id=$1`,[s.source_snapshot_id])).rows[0]
   :(await query(`SELECT count(*)::int trophies,count(*) FILTER(WHERE qualified)::int qualified,count(*) FILTER(WHERE included)::int included,count(*) FILTER(WHERE qualified AND NOT included)::int qualified_excluded,sum(puzzle_count)::int puzzles FROM corpus_trophy_trajectories WHERE set_id=$1 AND corpus_version=$2`,[s.set_id,DRAFT_RUN_CORPUS_VERSION])).rows[0];
@@ -105,9 +106,18 @@ for(const s of sets) {
    probabilitiesAudit.add(p);
   }
  }
- const metrics={archiveValid:Boolean(f.source_archive?.sha256&&f.input_signature&&(f.schema_verified||sourceAuditMatches)),versionValid:f.corpus_version===DRAFT_RUN_CORPUS_VERSION&&f.model_version===catalog.model_version,qualifiedTrophies:Number(ledger.qualified),usablePuzzles:usable,
+ const usesQuantiles=DRAFT_RUN_DIFFICULTY_VERSION===V7_DIFFICULTY_VERSION;
+ const accountingValid=Number(ledger.trophies)===f.source_trophies&&Number(ledger.included)===f.included_trophies&&
+  Number(ledger.qualified)===f.qualified_trophies&&Number(ledger.puzzles)===total&&total===f.total_puzzles;
+ // Fit the first cuts for a newly imported set only after the complete,
+ // verified inventory is present. Existing cuts stay pinned across imports.
+ if(usesQuantiles&&accountingValid&&!broken&&!invalidSupport&&usable>0&&f.model_version===V7_CONTEXT_MODEL_VERSION)
+  await query('SELECT pack1_prepare_v7_difficulty($1,$2::jsonb)',
+   [s.set_id,JSON.stringify(difficultyPolicy)]);
+ const groups=(await query(`SELECT p.pick_number,r.band,count(DISTINCT p.source_draft_hash)::int sources FROM draft_run_verified_puzzles p JOIN draft_run_puzzle_ratings r USING(puzzle_id) WHERE p.set_id=$1 AND p.corpus_version=$2 AND p.source_snapshot_id IS NOT DISTINCT FROM $3::text AND p.interesting AND ${SERVING_QUALITY_SQL} AND NOT EXISTS(SELECT 1 FROM corpus_source_exclusions x WHERE x.set_id=p.set_id AND x.corpus_version=p.corpus_version AND x.source_draft_hash=p.source_draft_hash) AND r.difficulty_version='${DRAFT_RUN_DIFFICULTY_VERSION}' GROUP BY p.pick_number,r.band`,[s.set_id,DRAFT_RUN_CORPUS_VERSION,puzzleSnapshotId])).rows;
+ const metrics={archiveValid:Boolean(f.source_archive?.sha256&&f.input_signature&&(f.schema_verified||sourceAuditMatches)),versionValid:f.corpus_version===DRAFT_RUN_CORPUS_VERSION&&f.model_version===(usesQuantiles?V7_CONTEXT_MODEL_VERSION:catalog.model_version),qualifiedTrophies:Number(ledger.qualified),usablePuzzles:usable,
   servedPicks:[...picks],minimumPickBandSources:Math.min(...[...picks].flatMap(p=>['medium','hard'].map(b=>Number(groups.find(g=>Number(g.pick_number)===p&&g.band===b)?.sources||0)))),
-  accountingValid:Number(ledger.trophies)===f.source_trophies&&Number(ledger.included)===f.included_trophies&&Number(ledger.qualified)===f.qualified_trophies&&Number(ledger.puzzles)===total&&total===f.total_puzzles,
+  accountingValid,
   servingPolicyVersion:SERVING_POLICY_VERSION,fingerprintVariations:trajectoryAudit.fingerprintVariations(),brokenTrajectories:broken+trajectoryAudit.errors(),excludedDecisions,sourceAudit:sourceAuditMatches?{sourceArchiveSha256:audit.source_archive.sha256,outcomes:audit.approved_outcomes,approvedSources:audit.approved_sources,excludedSources:audit.blocked_sources.length}:null,qualifiedExclusionRate:Number(ledger.qualified)?Number(ledger.qualified_excluded)/Number(ledger.qualified):null,previousQualifiedExclusionRate:parse(previous?.report)?.metrics?.qualifiedExclusionRate,
   metadataCoverage:cards?metadata/cards:0,storedMetadataCoverage:cards?storedMetadata/cards:0,metadataRepairs:metadata-storedMetadata,imageCoverage:cards?images/cards:0,invalidSupport,puzzlesByPick:byPick,totalPuzzles:total,
   validation:{heldout:f.holdout==='5-fold by draft_id',cohort:'Qualified trophy decisions, first eight; source-held-out model probabilities with the frozen display calibration. Raw log loss is also reported. Not population-wide calibration.',...probabilitiesAudit.report()}};

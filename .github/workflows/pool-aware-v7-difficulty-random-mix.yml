@@ -1,0 +1,85 @@
+name: Pool-aware v7 - randomized run mix study
+on:
+  push:
+    branches: [codex/v7-difficulty-random-mix-study]
+    paths: ['.github/workflows/pool-aware-v7-difficulty-random-mix.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: v7-difficulty-random-mix-study
+  cancel-in-progress: false
+jobs:
+  backtest:
+    if: github.repository == 'killjoy00/mtg-ev-analyzer' && contains(github.event.head_commit.message, '[random-mix-study]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      AWS_DEFAULT_REGION: auto
+      SCORE_RUN_ID: '47039288854'
+      END_DAY: "2026-12-03"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install --disable-pip-version-check -r research/card-strength-requirements.txt 'psycopg[binary]==3.2.9'
+          npm install -g neon@4.17.4
+          python scripts/pool_aware_v7_random_mix_study.py --self-test
+          node scripts/v7-corpus-scores-seal.mjs self-test
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.SCORE_RUN_ID }}
+          pattern: pool-aware-v7-joint-isolated-shadow-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/difficulty-summaries
+      - name: Authenticate and open the sealed fold-isolated scores inside the runner
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir "$RUNNER_TEMP/difficulty-private"
+          shopt -s nullglob
+          summaries=("$RUNNER_TEMP"/difficulty-summaries/v7-corpus-scores-*.json)
+          (( ${#summaries[@]} == 28 ))
+          for summary in "${summaries[@]}"; do
+            format=$(basename "$summary" .json)
+            format=${format#v7-corpus-scores-}
+            [[ "$format" =~ ^[a-z0-9-]+$ ]]
+            key=$(jq -er .sealed_r2_key "$summary")
+            [[ "$key" == "v7-build/corpus-scores/isolated-shadow/$SCORE_RUN_ID-"*/"$format.sealed.json" ]]
+            sealed="$RUNNER_TEMP/difficulty-private/score.sealed"
+            aws s3 cp "s3://$R2_BUCKET/$key" "$sealed" --endpoint-url "$R2_ENDPOINT" --only-show-errors
+            [[ "$(sha256sum "$sealed" | cut -d' ' -f1)" == "$(jq -er .sealed_sha256 "$summary")" ]]
+            node scripts/v7-corpus-scores-seal.mjs open "$sealed" "$RUNNER_TEMP/difficulty-private/$format.jsonl"
+            rm -f "$sealed"
+          done
+      - name: Evaluate the randomized mix with historical Pack One choices and check supply
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          connection_file="$RUNNER_TEMP/difficulty-private/read.connection"
+          connection=$(neon connection-string br-orange-feather-ayps8kep --project-id patient-shadow-91417882 --database-name pack1 --role-name pack1_owner)
+          echo "::add-mask::$connection"
+          printf '%s' "$connection" > "$connection_file"
+          unset connection
+          python scripts/pool_aware_v7_random_mix_study.py --connection-file "$connection_file" \
+            --scores "$RUNNER_TEMP/difficulty-private" --end "$END_DAY" --output artifacts/difficulty/random-mix-study.json
+      - if: always()
+        run: rm -rf "$RUNNER_TEMP/difficulty-private"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: v7-difficulty-random-mix-study
+          if-no-files-found: error
+          path: artifacts/difficulty/random-mix-study.json

@@ -108,7 +108,7 @@ jobs:
       # The full suite is not run here: fixtures hold v10 puzzles, so about 25
       # fixture-bound tests need v7 fixtures in the rollout PR itself.
       - name: Check the declaration (the v4 rule now lists the version)
-        run: node --input-type=module -e "import {DRAFT_RUN_MAP_B_CORPORA,DRAFT_RUN_CORPUS_VERSION} from './draft-run.mjs'; import {SERVING_POLICY_VERSION} from './serving-quality.mjs'; import {V7_RELEASE} from './scripts/v7-corpus.mjs'; const listed=[V7_RELEASE.version,...Object.values(V7_RELEASE.components)]; if(DRAFT_RUN_MAP_B_CORPORA.join()!==listed.join()||DRAFT_RUN_CORPUS_VERSION!==process.env.V7_CORPUS_VERSION||SERVING_POLICY_VERSION!=='trophy-findability-12-v1') throw Error('declaration did not apply');"
+        run: node --input-type=module -e "import {DRAFT_RUN_MAP_B_CORPORA,DRAFT_RUN_CORPUS_VERSION} from './draft-run.mjs'; import {SERVING_POLICY_VERSION} from './serving-quality.mjs'; import {V7_RELEASE} from './scripts/v7-corpus.mjs'; import {DRAFT_RUN_DIFFICULTY_VERSION,V7_DIFFICULTY_VERSION} from './draft-run-difficulty.mjs'; const listed=[V7_RELEASE.version,...Object.values(V7_RELEASE.components)]; if(DRAFT_RUN_DIFFICULTY_VERSION!==V7_DIFFICULTY_VERSION||DRAFT_RUN_MAP_B_CORPORA.join()!==listed.join()||DRAFT_RUN_CORPUS_VERSION!==process.env.V7_CORPUS_VERSION||SERVING_POLICY_VERSION!=='trophy-findability-12-v1') throw Error('declaration did not apply');"
       - name: Stored v10 parents (production, read-only SELECT; private)
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
@@ -175,9 +175,8 @@ jobs:
           jq --arg key "$key" --arg sealed "$(sha256sum "$RUNNER_TEMP/v7-private/candidate.sealed.json" | cut -d' ' -f1)" \
             '{catalog: ., sealed_r2_key: $key, sealed_sha256: $sealed}' "$RUNNER_TEMP/v7-private/candidate/catalog.json" > artifacts/v7-candidate/candidate.json
           cat artifacts/v7-candidate/candidate.json
-      # Owner decision 2026-12-04: v7 keeps support-ratio-v1 bands on J's
-      # probabilities; the production switch waits for these counts. A short
-      # format is reported, not failed here: the owner decides before activation.
+      # Keep the same-rating v6/v7 comparison for the owner. The new v7 rating
+      # is derived from the staged rows and requires no candidate data changes.
       - name: Difficulty bands per format, v7 next to v6 (aggregates only)
         run: |
           set -euo pipefail

@@ -4,13 +4,14 @@ import assert from 'node:assert/strict';
 import modelVersions from '../../model-versions.json' with {type:'json'};
 import {corpusMembership} from '../../worker/corpus-components.mjs';
 import {CORPUS_GATE_VERSION} from '../../corpus-quality.mjs';
-import {DRAFT_RUN_DIFFICULTY_VERSION} from '../../draft-run-difficulty.mjs';
-import {SERVING_POLICY_VERSION,SERVING_QUALITY_SQL} from '../../serving-quality.mjs';
+import {SUPPORT_RATIO_DIFFICULTY_VERSION} from '../../draft-run-difficulty.mjs';
+import {IMPLIED_SCORE_SERVING_POLICY_VERSION,servingQualitySql} from '../../serving-quality.mjs';
 import {DRAFT_RUN_CORPUS_VERSION} from '../../draft-run.mjs';
 
 export async function verifyV6Cutover(query) {
   const previous=modelVersions.v5.corpus_version,target=modelVersions.v6.corpus_version;
-  const key=[previous,DRAFT_RUN_DIFFICULTY_VERSION,SERVING_POLICY_VERSION];
+  const key=[previous,SUPPORT_RATIO_DIFFICULTY_VERSION,IMPLIED_SCORE_SERVING_POLICY_VERSION];
+  const quality=servingQualitySql(IMPLIED_SCORE_SERVING_POLICY_VERSION);
   // Execute the actual release compare-and-swap, not a test copy of its SQL.
   const source=fs.readFileSync(new URL('../../scripts/v6-corpus-cutover.mjs',import.meta.url),'utf8');
   const statements=[...source.matchAll(/const result=\(await query\(`([\s\S]*?)`,/g)].map(m=>m[1]);
@@ -26,7 +27,7 @@ export async function verifyV6Cutover(query) {
   const workerRows=async parent=>(await query(`SELECT p.puzzle_id FROM draft_run_verified_puzzles p
     JOIN draft_run_puzzle_ratings r USING(puzzle_id)
     WHERE ${corpusMembership({serving:true})} AND p.interesting AND p.pack_number=1
-      AND r.difficulty_version=$2 AND ${SERVING_QUALITY_SQL}
+      AND r.difficulty_version=$2 AND ${quality}
     ORDER BY p.puzzle_id`,[parent,key[1]])).rows.map(r=>r.puzzle_id);
   // Flush the deferred outbox at each simulated commit, then allow a fresh
   // transaction-local revision bump while retaining the outer rollback guard.
@@ -73,7 +74,7 @@ export async function verifyV6Cutover(query) {
   await query('UPDATE draft_run_verified_puzzles SET source_snapshot_id=$1 WHERE set_id=$2 AND corpus_version=$3 AND pick_number<>2',[old,set,previous]);
   const baselineRows=(await query(`SELECT p.puzzle_id FROM draft_run_verified_puzzles p JOIN draft_run_puzzle_ratings r USING(puzzle_id)
     WHERE p.set_id=$1 AND p.corpus_version=$2 AND p.source_snapshot_id IS NULL AND p.interesting AND p.pack_number=1
-      AND r.difficulty_version=$3 AND ${SERVING_QUALITY_SQL}`,[set,previous,key[1]])).rows.map(r=>r.puzzle_id);
+      AND r.difficulty_version=$3 AND ${quality}`,[set,previous,key[1]])).rows.map(r=>r.puzzle_id);
   assert.ok(baselineRows.length,'The fixture keeps eligible unserved v9 baseline rows');
   await query("UPDATE draft_run_environment_policy SET active_snapshot_id=$1,status='Live' WHERE set_id=$2",[old,set]);
   // A checkout that declares a later corpus keeps the v10 version rows its
@@ -82,7 +83,7 @@ export async function verifyV6Cutover(query) {
     ON CONFLICT (set_id,corpus_version) DO NOTHING`,[set,target]);
   const template=(await query(`SELECT p.puzzle_id FROM draft_run_verified_puzzles p JOIN draft_run_puzzle_ratings r USING(puzzle_id)
     WHERE p.set_id=$1 AND p.corpus_version=$2 AND p.source_snapshot_id=$3 AND p.interesting AND p.pack_number=1
-      AND ${SERVING_QUALITY_SQL} ORDER BY p.puzzle_id LIMIT 1`,[set,previous,old])).rows[0].puzzle_id;
+      AND ${quality} ORDER BY p.puzzle_id LIMIT 1`,[set,previous,old])).rows[0].puzzle_id;
   for(const [id,version,snapshot] of [['fixture-v6-target',target,next],['fixture-v6-stale-puzzle',previous,stale]]) {
     await query(`INSERT INTO draft_run_verified_puzzles
       SELECT (jsonb_populate_record(NULL::draft_run_verified_puzzles,to_jsonb(p)||jsonb_build_object(

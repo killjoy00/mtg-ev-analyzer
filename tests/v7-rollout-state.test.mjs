@@ -1,3 +1,4 @@
+import {DRAFT_RUN_DIFFICULTY_VERSION,V7_DIFFICULTY_VERSION,SUPPORT_RATIO_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
 // Issue #1863: the suite must pass both in the committed state and in the
 // declared v7 rollout state (`node scripts/v7-corpus.mjs declare`). This file
 // checks the v7 fixtures and runs the rollout-bound suites a second time with
@@ -26,8 +27,9 @@ export const ROLLOUT_BOUND_SUITES=Object.freeze([
 ]);
 const parents=JSON.parse(gunzipSync(fs.readFileSync(new URL('./fixtures/draft-run/ktk.json.gz',import.meta.url)))).slice(0,40);
 
-test('the declared state is all four lines or none of them',()=>{
+test('the declaration switches the difficulty version together with the v7 serving policy',()=>{
   assert.equal(V7_DECLARED,draftRun.DRAFT_RUN_MAP_B_CORPORA.includes(draftRun.DRAFT_RUN_CORPUS_VERSION));
+  assert.equal(DRAFT_RUN_DIFFICULTY_VERSION,V7_DECLARED?V7_DIFFICULTY_VERSION:SUPPORT_RATIO_DIFFICULTY_VERSION);
   if(V7_DECLARED) {
     assert.equal(draftRun.DRAFT_RUN_SCORING_VERSION,draftRun.DRAFT_RUN_SCORING_V4_PROFILE);
     assert.notEqual(draftRun.DRAFT_RUN_CORPUS_VERSION,V7_PARENT_CORPUS_VERSION);

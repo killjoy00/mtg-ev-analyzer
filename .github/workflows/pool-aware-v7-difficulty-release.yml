@@ -1,0 +1,133 @@
+name: Pool-aware v7 - release difficulty evaluation
+on:
+  push:
+    branches: [codex/v7-draft-run-difficulty]
+    paths: ['.github/workflows/pool-aware-v7-difficulty-release.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: v7-release-difficulty-evaluation
+  cancel-in-progress: false
+jobs:
+  backtest:
+    if: github.repository == 'killjoy00/mtg-ev-analyzer' && contains(github.event.head_commit.message, '[release-difficulty]')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - score_area: isolated-shadow
+            score_run_id: '47039288854'
+            supplement_run_ids: ''
+          - score_area: shipped
+            score_run_id: '47154526208'
+            supplement_run_ids: '47277410253'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      AWS_DEFAULT_REGION: auto
+      SCORE_RUN_ID: ${{ matrix.score_run_id }}
+      SCORE_AREA: ${{ matrix.score_area }}
+      SUPPLEMENT_RUN_IDS: ${{ matrix.supplement_run_ids }}
+      END_DAY: "2026-12-03"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install --disable-pip-version-check -r research/card-strength-requirements.txt 'psycopg[binary]==3.2.9'
+          npm install -g neon@4.17.4
+          python scripts/pool_aware_v7_difficulty_backtest.py --self-test
+          node scripts/v7-corpus-scores-seal.mjs self-test
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: env.SCORE_AREA == 'isolated-shadow'
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.SCORE_RUN_ID }}
+          pattern: pool-aware-v7-joint-isolated-shadow-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/difficulty-summaries
+      - name: Resolve the terminal shipped refit and its exact supplement formats
+        if: env.SCORE_AREA == 'shipped'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$SCORE_RUN_ID" =~ ^[1-9][0-9]{4,20}$ ]]
+          summaries="$RUNNER_TEMP/difficulty-summaries"
+          mkdir "$summaries"
+          run() { gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1" --jq '{id: (.id|tostring), status, conclusion, workflowName: .name}'; }
+          run "$SCORE_RUN_ID" > "$RUNNER_TEMP/difficulty-main-run.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SCORE_RUN_ID/jobs?per_page=100" \
+            --jq '[.jobs[] | {name, status, conclusion}]' > "$RUNNER_TEMP/difficulty-main-jobs.json"
+          gh run download "$SCORE_RUN_ID" --dir "$RUNNER_TEMP/difficulty-main-download" --pattern 'pool-aware-v7-joint-shipped-refit-*'
+          find "$RUNNER_TEMP/difficulty-main-download" -type f -name 'v7-corpus-scores-*.json' -exec cp -n -t "$summaries" {} +
+          pairs=()
+          for id in $SUPPLEMENT_RUN_IDS; do
+            [[ "$id" =~ ^[1-9][0-9]{4,20}$ ]]
+            run "$id" > "$RUNNER_TEMP/difficulty-supplement-$id.json"
+            gh run download "$id" --dir "$RUNNER_TEMP/difficulty-download-$id" --pattern 'pool-aware-v7-joint-shipped-refit-*'
+            mkdir "$RUNNER_TEMP/difficulty-source-$id"
+            find "$RUNNER_TEMP/difficulty-download-$id" -type f -name 'v7-corpus-scores-*.json' \
+              -exec cp -n -t "$RUNNER_TEMP/difficulty-source-$id" {} +
+            pairs+=("$RUNNER_TEMP/difficulty-supplement-$id.json" "$RUNNER_TEMP/difficulty-source-$id")
+          done
+          node scripts/v7-refit-sources.mjs "$RUNNER_TEMP/difficulty-main-run.json" "$RUNNER_TEMP/difficulty-main-jobs.json" \
+            "${pairs[@]}" > "$RUNNER_TEMP/difficulty-refit-sources.json"
+          for format in $(jq -r 'keys[]' "$RUNNER_TEMP/difficulty-refit-sources.json"); do
+            id=$(jq -er --arg s "$format" '.[$s]' "$RUNNER_TEMP/difficulty-refit-sources.json")
+            cp "$RUNNER_TEMP/difficulty-source-$id/v7-corpus-scores-$format.json" "$summaries/v7-corpus-scores-$format.json"
+          done
+      - name: Authenticate and open the sealed fold-isolated scores inside the runner
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir "$RUNNER_TEMP/difficulty-private"
+          shopt -s nullglob
+          summaries=("$RUNNER_TEMP"/difficulty-summaries/v7-corpus-scores-*.json)
+          (( ${#summaries[@]} == 28 ))
+          for summary in "${summaries[@]}"; do
+            format=$(basename "$summary" .json)
+            format=${format#v7-corpus-scores-}
+            [[ "$format" =~ ^[a-z0-9-]+$ ]]
+            key=$(jq -er .sealed_r2_key "$summary")
+            source_run="$SCORE_RUN_ID"
+            if [[ "$SCORE_AREA" == shipped ]]; then
+              source_run=$(jq -er --arg s "$format" --arg main "$SCORE_RUN_ID" '.[$s] // $main' "$RUNNER_TEMP/difficulty-refit-sources.json")
+            fi
+            [[ "$key" == "v7-build/corpus-scores/$SCORE_AREA/$source_run-"*/"$format.sealed.json" ]]
+            sealed="$RUNNER_TEMP/difficulty-private/score.sealed"
+            aws s3 cp "s3://$R2_BUCKET/$key" "$sealed" --endpoint-url "$R2_ENDPOINT" --only-show-errors
+            [[ "$(sha256sum "$sealed" | cut -d' ' -f1)" == "$(jq -er .sealed_sha256 "$summary")" ]]
+            node scripts/v7-corpus-scores-seal.mjs open "$sealed" "$RUNNER_TEMP/difficulty-private/$format.jsonl"
+            rm -f "$sealed"
+          done
+      - name: Evaluate Pack One outcomes, rescored run mixes and format supply
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          connection_file="$RUNNER_TEMP/difficulty-private/read.connection"
+          connection=$(neon connection-string br-orange-feather-ayps8kep --project-id patient-shadow-91417882 --database-name pack1 --role-name pack1_owner)
+          echo "::add-mask::$connection"
+          printf '%s' "$connection" > "$connection_file"
+          unset connection
+          python scripts/pool_aware_v7_difficulty_release.py --connection-file "$connection_file" \
+            --fixed-p20-p85 --scores "$RUNNER_TEMP/difficulty-private" --end "$END_DAY" --output artifacts/difficulty/release-study.json
+      - if: always()
+        run: rm -rf "$RUNNER_TEMP/difficulty-private"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: v7-release-difficulty-fixed-${{ matrix.score_area }}
+          if-no-files-found: error
+          path: artifacts/difficulty/release-study.json

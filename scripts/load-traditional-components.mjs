@@ -1,3 +1,4 @@
+import {difficultyVersionForCorpus} from '../draft-run-difficulty.mjs';
 // Import reviewed research artifacts as independently gated Candidates only.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -187,7 +188,7 @@ export async function importComponents(query,prepared) {
   const ledger=[...s.ledger.values()].map(d=>({source_draft_hash:d.source_draft_hash,event_type:'TradDraft',wins:3,losses:0,qualified:d.qualified,included:d.status==='included',puzzle_count:d.puzzles||0,exclusion_reason:d.reason||null}));
   for(let i=0;i<ledger.length;i+=1000)await query(`INSERT INTO corpus_trophy_trajectories(set_id,corpus_version,source_draft_hash,event_type,wins,losses,qualified,included,puzzle_count,exclusion_reason)
    SELECT $1,$2,x.* FROM jsonb_to_recordset($3::jsonb) x(source_draft_hash text,event_type text,wins smallint,losses smallint,qualified boolean,included boolean,puzzle_count integer,exclusion_reason text) ON CONFLICT DO NOTHING`,[s.sid,component,JSON.stringify(ledger.slice(i,i+1000))]);
-  const counts=(await query("SELECT count(*)::int n,count(*) FILTER(WHERE interesting)::int usable,count(*) FILTER(WHERE NOT EXISTS(SELECT 1 FROM draft_run_puzzle_ratings r WHERE r.puzzle_id=p.puzzle_id AND r.difficulty_version='support-ratio-v1'))::int unrated FROM draft_run_verified_puzzles p WHERE set_id=$1 AND corpus_version=$2",[s.sid,component])).rows[0];
+  const counts=(await query(`SELECT count(*)::int n,count(*) FILTER(WHERE interesting)::int usable,count(*) FILTER(WHERE NOT EXISTS(SELECT 1 FROM draft_run_puzzle_ratings r WHERE r.puzzle_id=p.puzzle_id AND r.difficulty_version='${difficultyVersionForCorpus(component)}'))::int unrated FROM draft_run_verified_puzzles p WHERE set_id=$1 AND corpus_version=$2`,[s.sid,component])).rows[0];
   if(Number(counts.n)!==s.manifest.puzzles||Number(counts.usable)!==s.health.usable_puzzles||Number(counts.unrated))throw Error('Stored Candidate health differs from verified files');
   await query(`INSERT INTO corpus_health_checks(set_id,corpus_version,manifest_hash,gate_version,ready,report)
    SELECT set_id,corpus_version,md5(manifest::text),$3,$4::boolean,$5::jsonb FROM corpus_set_versions WHERE set_id=$1 AND corpus_version=$2`,[s.sid,component,gate,s.health.ready,JSON.stringify(s.health)]);
