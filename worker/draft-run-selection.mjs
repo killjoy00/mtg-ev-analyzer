@@ -5,7 +5,7 @@ import {runPickWindows,eligiblePickForRound,selectDraftRunReroll,draftRunDifficu
 import {DRAFT_RUN_SELECTION_VERSION,PREVIOUS_SELECTION_VERSION,SELECTABLE_ONLY_SETS,chooseRunSet,practiceSetWeight,runDifficultyBands,maxRunPick,isEightPickVersion,earlyRoundsForSelection,dailyRequiredSets,releasedRunSets,requiredSetRounds} from '../draft-run-policy.mjs';
 import {gameDateKey} from '../game-date.mjs';
 import {corpusMembership} from './corpus-components.mjs';
-import {DRAFT_RUN_DIFFICULTY_VERSION,LEGACY_DIFFICULTY_VERSION,MAX_REROLL_RATING_DELTA,V7_DIFFICULTY_VERSION,DIFFICULTY_SLOTS,SLOT_FALLBACKS,difficultySlot,slotBand,slotSql,difficultyVersionForCorpus,recordedRatingVersion,supportsDifficultyVersion} from '../draft-run-difficulty.mjs';
+import {DRAFT_RUN_DIFFICULTY_VERSION,LEGACY_DIFFICULTY_VERSION,MAX_REROLL_RATING_DELTA,V7_DIFFICULTY_VERSION,DIFFICULTY_SLOTS,SLOT_FALLBACKS,difficultySlot,slotBand,slotSql,slotPredicate,difficultyVersionForCorpus,recordedRatingVersion,supportsDifficultyVersion} from '../draft-run-difficulty.mjs';
 import {LATEST_DAILY_RULE,MIXED_DAILY_RULE,LATEST_DAILY_CLEAR_EASY_RULE,MIXED_DAILY_CLEAR_EASY_RULE,SELECTION_FEATURE_VERSION,STAKES_RULE,EASY_RULE,stakesTopPoolSize} from '../puzzle-selection.mjs';
 
 const metadataColumns = `p.puzzle_id,p.set_id,p.corpus_version,p.source_draft_hash,p.pack_number,p.pick_number,p.candidate_count,
@@ -194,7 +194,7 @@ async function stakesRound(query,where,params,{setId,band,draw,clearEasy=false,r
   };
   if(contested) {
     if(difficultyVersion===V7_DIFFICULTY_VERSION&&!DIFFICULTY_SLOTS.includes(band))throw Error('Invalid difficulty slot.');
-    const bandFilter=difficultyVersion===V7_DIFFICULTY_VERSION?`${slotSql(difficultyVersion)}='${band}'`:"r.band IN ('medium','hard')";
+    const bandFilter=difficultyVersion===V7_DIFFICULTY_VERSION?slotPredicate(difficultyVersion,band):"r.band IN ('medium','hard')";
     return picked(`${bandFilter} AND f.credible_count>=2 AND f.stakes_points IS NOT NULL`);
   }
   let chosen=null;
@@ -286,7 +286,14 @@ export async function selectDatabaseRun(query,version,seed,environment='mixed',{
     if(!count)throw Object.assign(new Error('Not enough verified puzzles for a balanced run.'),{status:503});
     const draw=random();
     let result=stakes?await stakesRound(query,where,params,{setId,band,draw,clearEasy,recentEasyAnswers,difficultyVersion}):null;
-    params.push(setId,band,Math.floor(draw*count));
+    // A v7 slot is filtered on the band and rating columns (slotPredicate), so
+    // the planner starts from this set's puzzles; other versions bind the band.
+    params.push(setId);
+    const setParam=params.length;
+    let bandSql=null;
+    if(slots)bandSql=slotPredicate(difficultyVersion,band);
+    else{params.push(band);bandSql=`${slot}=$${params.length}`;}
+    params.push(Math.floor(draw*count));
     if(!result&&snapshot) {
       // Preserve the live selector's C ordering and random offset exactly.
       // Only inventory members can decrement this snapshot's group counts.
@@ -308,7 +315,7 @@ export async function selectDatabaseRun(query,version,seed,environment='mixed',{
       WHERE ${base} AND ${SERVING_QUALITY_SQL}`,
       [version,snapshot.id,window[0],window[1],toPgArray(sources),setId,band,params.at(-1)]);
     } else if(!result)result=await query(`WITH chosen AS (
-      SELECT p.puzzle_id,p.source_draft_hash ${from} WHERE ${where} AND p.set_id=$${params.length-2} AND ${slot}=$${params.length-1}
+      SELECT p.puzzle_id,p.source_draft_hash ${from} WHERE ${where} AND p.set_id=$${setParam} AND ${bandSql}
       ORDER BY p.puzzle_id COLLATE "C" LIMIT 1 OFFSET $${params.length}::int
     ) SELECT ${columns},chosen.puzzle_id selected_id ${from} JOIN chosen ON chosen.source_draft_hash=p.source_draft_hash WHERE ${servingBase}`,params);
     const trajectory=result.rows.map(decodePuzzleMetadata),p=trajectory.find(p=>p.puzzle_id===p.selected_id);
