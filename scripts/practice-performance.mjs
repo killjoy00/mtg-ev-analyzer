@@ -6,6 +6,7 @@ import {pathToFileURL} from 'node:url';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {checkBranch} from './edge-control.mjs';
+import {pendingMigrations,readCopyState} from './ci-pending-migrations.mjs';
 import {selectDatabaseRun,loadCustomSetMetadata,loadPuzzleMetadata,selectCachedDatabaseRun,loadCachedCustomSetMetadata,loadServingSnapshot} from '../worker/draft-run-selection.mjs';
 import {DRAFT_RUN_CORPUS_VERSION} from '../draft-run.mjs';
 import {DRAFT_RUN_SELECTION_VERSION} from '../draft-run-policy.mjs';
@@ -110,7 +111,11 @@ export async function main() {
   const [branchData,endpointData]=await Promise.all([control('/branches/'+branch),control('/branches/'+branch+'/endpoints')]);
   const endpoint=verifyTarget({branch,connection,branchRecord:branchData.branch,endpoints:endpointData.endpoints||[]});
   const cached=process.env.PACK1_BENCHMARK_CACHE==='1';
-  if(cached)for(const migration of ['0039_practice_serving_cache.sql','0041_corpus_source_snapshots.sql','0042_serving_revision_snapshot_staging.sql'])execFileSync('psql',['-X','-d',connection,'-v','ON_ERROR_STOP=1','-f','migrations/'+migration],{
+  // Install the cache schema only where this copy lacks it. Replaying it over a
+  // later release would put back that release's replaced serving functions.
+  const cacheSchema=cached?pendingMigrations(['0039_practice_serving_cache.sql','0041_corpus_source_snapshots.sql','0042_serving_revision_snapshot_staging.sql'].map(name=>'migrations/'+name),
+    {...readCopyState(connection),ordered:JSON.parse(fs.readFileSync('migrations/manifest.json','utf8')).ordered}):[];
+  for(const migration of cacheSchema)execFileSync('psql',['-X','-d',connection,'-v','ON_ERROR_STOP=1','-f',migration],{
     env:process.env,stdio:['ignore','ignore','pipe'],timeout:120000,
   });
   const query=sqlQuery(connection),day=gameDateKey();

@@ -282,7 +282,10 @@ jobs:
           stack_base_sha="$(git merge-base origin/main "$HEAD_SHA")"
           echo "STACK_BASE_SHA=$stack_base_sha" >> "$GITHUB_ENV"
 
-          node scripts/ci-migration-plan.mjs backend-gate-backlog "$stack_base_sha" "$HEAD_SHA" > "$RUNNER_TEMP/pack1-migrations.txt"
+          # Apply only what this production copy lacks: replaying a migration it
+          # already holds can put back functions a later release replaced.
+          node scripts/ci-migration-plan.mjs backend-gate-backlog "$stack_base_sha" "$HEAD_SHA" \
+            | node scripts/ci-pending-migrations.mjs > "$RUNNER_TEMP/pack1-migrations.txt"
           mapfile -t pending < "$RUNNER_TEMP/pack1-migrations.txt"
           if (( ${#pending[@]} == 0 )); then
             echo 'No pending migrations in this PR.'
@@ -361,10 +364,14 @@ jobs:
           # still v8. An unchanged Git diff does not make that clone current.
           # A verified full import can supersede legacy catalog hashes: accept
           # it only while its schema, version, and active snapshot all match.
+          # After a release whose corpus is not checked in (v7), the copy is
+          # current when every Live set serves an approved snapshot of the
+          # corpus version the code declares.
           current_baseline=$(node --input-type=module - <<'NODE'
           import fs from 'node:fs';
           import {corpusDatabase} from './scripts/neon-corpus-db.mjs';
-          import {clonedCorpusMatchesCatalog} from './scripts/ci-corpus-baseline.mjs';
+          import {clonedCorpusMatchesCatalog,clonedCorpusServesRelease} from './scripts/ci-corpus-baseline.mjs';
+          import {DRAFT_RUN_CORPUS_VERSION} from './draft-run.mjs';
           const catalog=JSON.parse(fs.readFileSync('corpus/draft-run/catalog.json','utf8'));
           const query=corpusDatabase(process.env.PACK1_CI_CONNECTION);
           const rows=(await query(`SELECT v.set_id,v.manifest->>'sha256' checksum,s.corpus_version active_version,
@@ -376,7 +383,12 @@ jobs:
             LEFT JOIN draft_run_environment_policy p ON p.set_id=v.set_id
             LEFT JOIN corpus_source_snapshots s ON s.source_snapshot_id=p.active_snapshot_id
             WHERE v.corpus_version=$1`,[catalog.corpus_version])).rows;
-          console.log(clonedCorpusMatchesCatalog(catalog,rows));
+          const live=(await query(`SELECT p.status,s.corpus_version active_version,s.lifecycle_status,p.active_snapshot_id active_snapshot
+            FROM draft_run_environment_policy p
+            LEFT JOIN corpus_source_snapshots s ON s.source_snapshot_id=p.active_snapshot_id
+            WHERE p.status='Live'`)).rows;
+          const release=catalog.corpus_version!==DRAFT_RUN_CORPUS_VERSION&&clonedCorpusServesRelease(DRAFT_RUN_CORPUS_VERSION,live);
+          console.log(clonedCorpusMatchesCatalog(catalog,rows)||release);
           NODE
           )
           if [[ "$current_baseline" == true ]] && git diff --quiet "$STACK_BASE_SHA" "$HEAD_SHA" -- 'corpus/draft-run/**' scripts/load_verified_draft_run.mjs worker/trophy-import.mjs; then
