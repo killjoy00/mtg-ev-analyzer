@@ -282,15 +282,11 @@ def supply_and_simulate(inventory, cuts, target, live, rng, empirical=None):
     return report, summaries
 
 
-def analyze(rows, inventory, target, live, fixed=False):
+def analyze(rows, inventory, target, live):
     rng = np.random.default_rng(backtest.SEED)
     eligible = [r for r in rows if r['eligible']]
     sorted_find = {sid: sorted(r[0] for r in rs) for sid, rs in inventory.items() if rs}
     cuts = {pair: {s: tuple(empirical_cut(v, q) for q in pair) for s, v in sorted_find.items()} for pair in QUANTILES}
-    if fixed:
-        return {'puzzles': len(rows), 'eligible_puzzles': len(eligible),
-                'fixed_p20_p85': evaluate_quantiles(eligible, inventory, cuts, target, live, rng,
-                                                    fixed=(.20, .85))}
     return {'puzzles': len(rows), 'eligible_puzzles': len(eligible),
             'predictive_comparison': predictive_comparison(rows, rng),
             'run_target_historical_daily': target,
@@ -298,14 +294,14 @@ def analyze(rows, inventory, target, live, fixed=False):
             'format_robust_calibration': evaluate_quantiles(eligible, inventory, cuts, target, live, rng, robust=True)}
 
 
-def evaluate_quantiles(eligible, inventory, cuts, target, live, rng, robust=False, fixed=None):
-    full = fixed or fits_quantiles(eligible, cuts, robust)
+def evaluate_quantiles(eligible, inventory, cuts, target, live, rng, robust=False):
+    full = fits_quantiles(eligible, cuts, robust)
     held, trained_cuts = np.empty(len(eligible), dtype=int), {}
     formats = np.array([r['set'] for r in eligible])
     by_format = {}
     for s in sorted(set(formats)):
         sel = formats == s
-        pair = fixed or fits_quantiles([r for r, keep in zip(eligible, sel) if not keep], cuts, robust)
+        pair = fits_quantiles([r for r, keep in zip(eligible, sel) if not keep], cuts, robust)
         trained_cuts[s] = list(pair)
         test = [r for r, keep in zip(eligible, sel) if keep]
         held[sel] = band_indices(test, cuts[pair])
@@ -344,7 +340,6 @@ def main():
     parser.add_argument('--connection-file', type=Path, required=True)
     parser.add_argument('--scores', type=Path, required=True)
     parser.add_argument('--end', default='2026-12-03')
-    parser.add_argument('--fixed-p20-p85', action='store_true')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     rows, peers, target, live = read(args.connection_file, args.end)
@@ -354,7 +349,7 @@ def main():
     if not joined or target['completed_runs'] == 0:
         raise ValueError('No comparable outcomes.')
     backtest.write(args.output, {'start_inclusive': backtest.START_DAY, 'end_exclusive': args.end,
-        'answer_puzzles': len(rows), **analyze(joined, inventory, target, live, args.fixed_p20_p85)})
+        'answer_puzzles': len(rows), **analyze(joined, inventory, target, live)})
 
 
 if __name__ == '__main__':

@@ -12,23 +12,13 @@ concurrency:
 jobs:
   backtest:
     if: github.repository == 'killjoy00/mtg-ev-analyzer' && contains(github.event.head_commit.message, '[release-difficulty]')
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - score_area: isolated-shadow
-            score_run_id: '47039288854'
-            supplement_run_ids: ''
-          - score_area: shipped
-            score_run_id: '47154526208'
-            supplement_run_ids: '47277410253'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
       AWS_DEFAULT_REGION: auto
-      SCORE_RUN_ID: ${{ matrix.score_run_id }}
-      SCORE_AREA: ${{ matrix.score_area }}
-      SUPPLEMENT_RUN_IDS: ${{ matrix.supplement_run_ids }}
+      SCORE_RUN_ID: '47154526208'
+      SCORE_AREA: shipped
+      SUPPLEMENT_RUN_IDS: '47277410253'
       END_DAY: "2026-12-03"
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -123,11 +113,11 @@ jobs:
           printf '%s' "$connection" > "$connection_file"
           unset connection
           python scripts/pool_aware_v7_difficulty_release.py --connection-file "$connection_file" \
-            --fixed-p20-p85 --scores "$RUNNER_TEMP/difficulty-private" --end "$END_DAY" --output artifacts/difficulty/release-study.json
+            --scores "$RUNNER_TEMP/difficulty-private" --end "$END_DAY" --output artifacts/difficulty/release-study.json
       - if: always()
         run: rm -rf "$RUNNER_TEMP/difficulty-private"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: v7-release-difficulty-fixed-${{ matrix.score_area }}
+          name: v7-release-difficulty-study
           if-no-files-found: error
           path: artifacts/difficulty/release-study.json
