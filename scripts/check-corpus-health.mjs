@@ -112,8 +112,8 @@ for(const s of sets) {
  // Fit the first cuts for a newly imported set only after the complete,
  // verified inventory is present. Existing cuts stay pinned across imports.
  if(usesQuantiles&&accountingValid&&!broken&&!invalidSupport&&usable>0&&f.model_version===V7_CONTEXT_MODEL_VERSION)
-  await query('SELECT pack1_prepare_v7_difficulty($1,$2::float8,$3::float8)',
-   [s.set_id,difficultyPolicy.hard_quantile,difficultyPolicy.easy_quantile]);
+  await query('SELECT pack1_prepare_v7_difficulty($1,$2::jsonb)',
+   [s.set_id,JSON.stringify(difficultyPolicy)]);
  const groups=(await query(`SELECT p.pick_number,r.band,count(DISTINCT p.source_draft_hash)::int sources FROM draft_run_verified_puzzles p JOIN draft_run_puzzle_ratings r USING(puzzle_id) WHERE p.set_id=$1 AND p.corpus_version=$2 AND p.source_snapshot_id IS NOT DISTINCT FROM $3::text AND p.interesting AND ${SERVING_QUALITY_SQL} AND NOT EXISTS(SELECT 1 FROM corpus_source_exclusions x WHERE x.set_id=p.set_id AND x.corpus_version=p.corpus_version AND x.source_draft_hash=p.source_draft_hash) AND r.difficulty_version='${DRAFT_RUN_DIFFICULTY_VERSION}' GROUP BY p.pick_number,r.band`,[s.set_id,DRAFT_RUN_CORPUS_VERSION,puzzleSnapshotId])).rows;
  const metrics={archiveValid:Boolean(f.source_archive?.sha256&&f.input_signature&&(f.schema_verified||sourceAuditMatches)),versionValid:f.corpus_version===DRAFT_RUN_CORPUS_VERSION&&f.model_version===(usesQuantiles?V7_CONTEXT_MODEL_VERSION:catalog.model_version),qualifiedTrophies:Number(ledger.qualified),usablePuzzles:usable,
   servedPicks:[...picks],minimumPickBandSources:Math.min(...[...picks].flatMap(p=>['medium','hard'].map(b=>Number(groups.find(g=>Number(g.pick_number)===p&&g.band===b)?.sources||0)))),

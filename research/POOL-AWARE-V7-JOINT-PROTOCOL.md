@@ -882,3 +882,23 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
 - **Run target and candidate mix:** match the observed v6 Daily 10th/50th/90th percentiles of 62/82/95 as closely as possible (15,758 runs, mean 79.85). Independent draws from historical card choices rescored under Map B give 64/80/94, mean 79.52, for **2 Easy / 5 Medium / 1 Hard**, the closest tested mix by percentile RMSE. The closest one-Easy candidate was 1/4/3 at 64/79/93, mean 78.67. The recommended mix shuffles 2 Easy and 3 Medium in rounds 1–5 and 2 Medium and 1 Hard in rounds 6–8. J-only simulations predict higher scores and are a strong-drafter sensitivity. Neither simulation models same-player score correlation or the Daily selector's repeat exclusion and set rotation.
 - **Inventory:** all 28 Live formats in the isolated candidate have sufficient pick/band counts for the proposed mix. Traditional accounts for 138,389 eligible rows across the eight-pick windows, counting P1P2 once when a format opens there twice. KTK has the smallest requested pick/band pool, 33 rows. ECL, TLA and TMT use the existing single-set P1P2 opening. These counts are from sealed shadow scores. Confirm against the shipped-refit scores and on the exact staged candidate with distinct source counts.
 - **Release sequence:** keep the sealed v7 build and its catalog. On an already-staged development candidate, the owner-gated `prepare-difficulty` action applies migration 0090, appends new ratings from existing payloads, refreshes rating statistics, verifies the staged bytes and rating rows, and publishes aggregate supply evidence plus a refreshed stage receipt for the same candidate. A first stage with this code does those steps as part of stage. The old ratio rows and archived session and schedule versions remain available. The declaration selects the new difficulty key together with the v7 serving policy. After separately approved activation, run readiness against that key for the new active revision and verify exact inventory and serving. These steps require no corpus rebuild or restage. The release session must keep the activation hold until the owner approves #1958 and the shipped-score and staged checks pass.
+
+### 2026-12-04, gameplay-risk-v1: four difficulty buckets, run mix and free-for-all practice (owner decisions, implemented)
+
+- **Owner decisions (in chat):**
+  - Difficulty uses four buckets: Easy, Medium Split, Medium Normal, Hard, as in the gameplay difficulty definition study (run 47268312873). Score risk decides Hard; a forgiving near-tie is never Hard.
+  - Daily run mix: 2 Easy, 1 or 2 Medium Split, Medium Normal for the rest, 1 Hard, random per run. Easy in rounds 1-5, Hard in rounds 6-8, the Medium kinds mixed across all rounds.
+  - No score target. Reasons: one Hard limits frustration; few near-ties keep picks interesting. Of 22 player reports since October 7, the one genuine "uninteresting" report was a near-tie between two equivalent fetch lands.
+  - Practice is a free-for-all: no difficulty mix.
+- **Forecast (run 47276252724, read-only, aggregates only):** one fit of the study's tail-aware forecast on every format with Daily history (946 puzzles, 121,874 answers, 17 formats). The standardisation and weights are in `data/v7-difficulty-policy.json`. On the isolated inventory the per-format cuts are about 0.30 to 0.33 predicted risk for Hard and 0.86 to 0.95 findability for Easy.
+- **Rating (`gameplay-risk-v1`, migration 0090):** computed in the database from each stored payload only. No rebuild.
+  - Inputs: Map B grades, findability, expected score, J's probability on cards below 50 (total and largest), and the count of credible choices earning 75 or more.
+  - Cuts: per format, from the staged eligible inventory (80th percentile of risk, 85th of findability). They are recorded once with the policy and are immutable.
+  - Encoding: Easy 0-49, Medium Split 50-64, Medium Normal 65-79, Hard 80-100, so the stored band stays easy, medium or hard. The run picker reads Split or Normal from the rating.
+- **Selection:**
+  - Live Daily selection draws by the four slots. An unavailable Easy falls back to Medium (Split first); the two Medium kinds cover each other.
+  - Practice draws each round's band in proportion to the eligible inventory, in both the batched plan and the reference selector.
+- **Checks:**
+  - On 3,000 random packs (Cube included), the database features and risk equal the study code's to 1e-15, with no near-tie mismatches.
+  - The local PostgreSQL release test passes (36 checks, including each bucket and the near-tie protection).
+  - The fast JavaScript lane passes in the committed and declared-v7 states.

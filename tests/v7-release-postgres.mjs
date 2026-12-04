@@ -20,6 +20,7 @@ import {ACTIVATE_SQL,ROLLBACK_SQL} from '../scripts/v7-corpus-release.mjs';
 import {v7SnapshotId,v7PuzzleId,V7_RELEASE} from '../scripts/v7-corpus.mjs';
 import {servingPolicyRow,FINDABILITY_SERVING_POLICY_VERSION} from '../serving-quality.mjs';
 import {DRAFT_RUN_DIFFICULTY_VERSION,V7_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
+import difficultyPolicy from '../data/v7-difficulty-policy.json' with {type:'json'};
 import {declaredModules} from './support/v7-declared.mjs';
 
 const pool=fixturePool(),client=await pool.connect();
@@ -117,17 +118,34 @@ try {
   // Upgrade an already-staged parent and component using only stored values.
   const legacy=(await query('SELECT * FROM draft_run_puzzle_ratings WHERE puzzle_id=$1',[trad.puzzle_id])).rows[0];
   await query(fs.readFileSync('migrations/0090_v7_difficulty_quantiles.sql','utf8'));
-  assert.equal((await query('SELECT pack1_prepare_v7_difficulty($1,.20,.85) inserted',[set])).rows[0].inserted,4);checks++;
-  assert.equal((await query('SELECT pack1_prepare_v7_difficulty($1,.20,.85) inserted',[set])).rows[0].inserted,0);checks++;
-  await refused('SELECT pack1_prepare_v7_difficulty($1,.21,.85)',[set],/Quantiles differ/,'pinned cuts are immutable');
+  const policy=JSON.stringify(difficultyPolicy);
+  assert.equal((await query('SELECT pack1_prepare_v7_difficulty($1,$2::jsonb) inserted',[set,policy])).rows[0].inserted,4);checks++;
+  assert.equal((await query('SELECT pack1_prepare_v7_difficulty($1,$2::jsonb) inserted',[set,policy])).rows[0].inserted,0);checks++;
+  await refused('SELECT pack1_prepare_v7_difficulty($1,$2::jsonb)',[set,JSON.stringify({...difficultyPolicy,hard_quantile:.81})],
+    /Policy differs/,'pinned cuts and forecast are immutable');
+  await refused('SELECT pack1_prepare_v7_difficulty($1,$2::jsonb)',['zz-none',JSON.stringify({...difficultyPolicy,version:'other'})],
+    /Invalid v7 difficulty policy/,'only gameplay-risk-v1 is accepted');
   assert.deepEqual((await query('SELECT * FROM draft_run_puzzle_ratings WHERE puzzle_id=$1 AND difficulty_version=$2',
     [trad.puzzle_id,DRAFT_RUN_DIFFICULTY_VERSION])).rows[0],legacy);checks++;
   const derived=(await query('SELECT findability,band FROM draft_run_puzzle_ratings WHERE puzzle_id=$1 AND difficulty_version=$2',
     [trad.puzzle_id,V7_DIFFICULTY_VERSION])).rows[0];
   assert.equal(derived.findability,findability);checks++;
-  const bins=(await query(`SELECT f,pack1_v7_difficulty_rating(f,.20,.85) rating
-    FROM unnest(ARRAY[.12,.20,.85,.850001,1]::float8[]) f`)).rows.map(r=>r.rating);
-  assert.ok(bins[0]>=80&&bins[1]>=50&&bins[1]<80&&bins[2]===50&&bins[3]<50&&bins[4]===0);checks++;
+  // Four buckets from stored probabilities only, against fixed cuts (risks from
+  // the fitted forecast: trap .593, normal .239, near-tie .128).
+  await query(`INSERT INTO draft_run_v7_difficulty_cuts(set_id,difficulty_version,policy,hard_risk,easy_findability,eligible)
+    VALUES('zz-a','gameplay-risk-v1',$1::jsonb,.3,.9,100),('zz-b','gameplay-risk-v1',$1::jsonb,.05,.9,100)`,[policy]);
+  const pack=probs=>JSON.stringify({historical_pick_id:'c0',candidates:probs.map((q,i)=>({id:'c'+i,model_probability:q}))});
+  const trophyAt=(probs,t)=>JSON.stringify({historical_pick_id:'c'+t,candidates:probs.map((q,i)=>({id:'c'+i,model_probability:q}))});
+  const rate=async(payload,cut)=>Number((await query('SELECT pack1_v7_difficulty_rating($1::jsonb,$2) r',[payload,cut])).rows[0].r);
+  const {difficultySlot}=await import('../draft-run-difficulty.mjs');
+  const slotOf=async(payload,cut)=>difficultySlot(await rate(payload,cut),V7_DIFFICULTY_VERSION);
+  assert.equal(await rate(pack([.95,.02,.02,.01]),'zz-a'),25,'obvious trophy: Easy');checks++;
+  assert.equal(await rate(pack([.45,.1,.1,.1,.1,.15]),'zz-a'),88,'costly temptations: Hard');checks++;
+  assert.equal(await slotOf(pack([.6,.25,.1,.05]),'zz-a'),'medium-normal');checks++;
+  assert.equal(await slotOf(trophyAt([.33,.31,.30,.06],2),'zz-a'),'medium-split');checks++;
+  assert.equal(await slotOf(trophyAt([.33,.31,.30,.06],2),'zz-b'),'medium-split','a forgiving near-tie is never Hard');checks++;
+  assert.equal(await slotOf(pack([.4,.2,.2,.2]),'zz-b'),'medium-normal','no card below 50: no risk, never Hard');checks++;
+  assert.equal(await slotOf(pack([.45,.1,.1,.1,.1,.15]),'zz-b'),'hard');checks++;
   const key=(await query('SELECT pack1_register_readiness_key($1,$2,$3,$4) id',
     [V7,V7_DIFFICULTY_VERSION,FINDABILITY_SERVING_POLICY_VERSION,'serving-cache-v1'])).rows[0].id;
   assert.ok(key!=null);checks++;

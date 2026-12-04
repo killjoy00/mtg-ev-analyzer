@@ -1,5 +1,5 @@
 import v7DifficultyPolicy from './data/v7-difficulty-policy.json' with {type:'json'};
-import {V7_DIFFICULTY_VERSION} from './draft-run-difficulty.mjs';
+import {V7_DIFFICULTY_VERSION,SLOT_FALLBACKS} from './draft-run-difficulty.mjs';
 import policy from './data/selection-policy.json' with {type:'json'};
 import {gameDateKey} from './game-date.mjs';
 
@@ -59,11 +59,23 @@ export function chooseRunSet(setIds,random,daily=false,version=DRAFT_RUN_SELECTI
 
 export function runDifficultyBands(random,version=DRAFT_RUN_SELECTION_VERSION,difficultyVersion) {
   const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
-  if(version===DRAFT_RUN_SELECTION_VERSION&&difficultyVersion===V7_DIFFICULTY_VERSION)
-    return [...shuffle([...v7DifficultyPolicy.early_bands]),...shuffle([...v7DifficultyPolicy.late_bands])];
+  if(version===DRAFT_RUN_SELECTION_VERSION&&difficultyVersion===V7_DIFFICULTY_VERSION)return v7RunSlots(random);
   return isEightPickVersion(version)
     ? [...shuffle(['easy','medium','medium','medium','hard']),...shuffle(['medium','medium','hard'])]
     : [...shuffle(['easy','medium','medium','medium','medium','hard']),...shuffle(['medium','medium','hard','hard'])];
+}
+
+// v7 run mix (owner decision, 2026-12-04): 2 Easy in rounds 1-5, 1 Hard in
+// rounds 6-8, 1 or 2 Medium Split (even odds) and Medium Normal for the rest,
+// the two Medium kinds mixed across all rounds.
+export function v7RunSlots(random,mix=v7DifficultyPolicy.run_mix) {
+  const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
+  const early=mix.early_rounds,total=DRAFT_RUN_LENGTH,mediums=total-mix.easy-mix.hard;
+  const [low,high]=mix.split,split=low+Math.floor(random()*(high-low+1));
+  const kinds=shuffle([...Array(split).fill('medium-split'),...Array(mediums-split).fill('medium-normal')]);
+  const shape=[...shuffle([...Array(mix.easy).fill('easy'),...Array(early-mix.easy).fill('medium')]),
+    ...shuffle([...Array(mix.hard).fill('hard'),...Array(total-early-mix.hard).fill('medium')])];
+  return shape.map(slot=>slot==='medium'?kinds.shift():slot);
 }
 
 // Match each required set to a distinct feasible round before drawing packs.
@@ -78,7 +90,7 @@ export function requiredSetRounds(groups,bands,windows,random,required=[]) {
   // is legal only if the full requested assignment cannot be made exactly.
   // Keep the shuffled slot order (and RNG consumption) identical in both passes.
   const available=(set,round,allowFallback)=>groups.some(g=>g.set_id===set&&g.n>0
-    &&(g.band===bands[round]||(allowFallback&&bands[round]==='easy'&&g.band==='medium'))
+    &&(g.band===bands[round]||(allowFallback&&(SLOT_FALLBACKS[bands[round]]||[]).includes(g.band)))
     &&g.pick_number>=windows[round][0]&&g.pick_number<=windows[round][1]);
   const place=(i,allowFallback)=>{
     if(i===required.length)return true;

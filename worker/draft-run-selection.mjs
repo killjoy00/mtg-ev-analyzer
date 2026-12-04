@@ -5,7 +5,7 @@ import {runPickWindows,eligiblePickForRound,selectDraftRunReroll,draftRunDifficu
 import {DRAFT_RUN_SELECTION_VERSION,PREVIOUS_SELECTION_VERSION,SELECTABLE_ONLY_SETS,chooseRunSet,practiceSetWeight,runDifficultyBands,maxRunPick,isEightPickVersion,earlyRoundsForSelection,dailyRequiredSets,releasedRunSets,requiredSetRounds} from '../draft-run-policy.mjs';
 import {gameDateKey} from '../game-date.mjs';
 import {corpusMembership} from './corpus-components.mjs';
-import {DRAFT_RUN_DIFFICULTY_VERSION,LEGACY_DIFFICULTY_VERSION,MAX_REROLL_RATING_DELTA,V7_DIFFICULTY_VERSION,difficultyVersionForCorpus,recordedRatingVersion,supportsDifficultyVersion} from '../draft-run-difficulty.mjs';
+import {DRAFT_RUN_DIFFICULTY_VERSION,LEGACY_DIFFICULTY_VERSION,MAX_REROLL_RATING_DELTA,V7_DIFFICULTY_VERSION,DIFFICULTY_SLOTS,SLOT_FALLBACKS,difficultySlot,slotBand,slotSql,difficultyVersionForCorpus,recordedRatingVersion,supportsDifficultyVersion} from '../draft-run-difficulty.mjs';
 import {LATEST_DAILY_RULE,MIXED_DAILY_RULE,LATEST_DAILY_CLEAR_EASY_RULE,MIXED_DAILY_CLEAR_EASY_RULE,SELECTION_FEATURE_VERSION,STAKES_RULE,EASY_RULE,stakesTopPoolSize} from '../puzzle-selection.mjs';
 
 const metadataColumns = `p.puzzle_id,p.set_id,p.corpus_version,p.source_draft_hash,p.pack_number,p.pick_number,p.candidate_count,
@@ -193,7 +193,8 @@ async function stakesRound(query,where,params,{setId,band,draw,clearEasy=false,r
     return result.rows.length?result:null;
   };
   if(contested) {
-    const bandFilter=difficultyVersion===V7_DIFFICULTY_VERSION?`r.band='${band}'`:"r.band IN ('medium','hard')";
+    if(difficultyVersion===V7_DIFFICULTY_VERSION&&!DIFFICULTY_SLOTS.includes(band))throw Error('Invalid difficulty slot.');
+    const bandFilter=difficultyVersion===V7_DIFFICULTY_VERSION?`${slotSql(difficultyVersion)}='${band}'`:"r.band IN ('medium','hard')";
     return picked(`${bandFilter} AND f.credible_count>=2 AND f.stakes_points IS NOT NULL`);
   }
   let chosen=null;
@@ -222,7 +223,13 @@ export const easyAnswerKey=row=>`${row.set_id}:${row.trophy_card_id}`;
 // keeps the stakes rule and returns Easy rounds to the uniform easy draw.
 export async function selectDatabaseRun(query,version,seed,environment='mixed',{daily=false,day=gameDateKey(),selectionVersion=DRAFT_RUN_SELECTION_VERSION,setIds=[],snapshot=null,exclude=null,report=null,mixedStakesEnabled=process.env.PACK1_MIXED_DAILY_STAKES!=='off',clearEasyEnabled=process.env.PACK1_DAILY_CLEAR_EASY!=='off'}={}) {
   const difficultyVersion=difficultyVersionForCorpus(version),from=ratingsFrom(difficultyVersion),columns=columnsFor(difficultyVersion);
-  const random=seededRandom(seed),bands=runDifficultyBands(random,selectionVersion,difficultyVersion),selected=[],sources=[],sets=new Set();
+  const random=seededRandom(seed),selected=[],sources=[],sets=new Set();
+  // A serving snapshot groups by stored band only; live v7 selection uses the
+  // Medium kinds (Split/Normal) read from the rating.
+  // v7 practice (not a Daily) is a free-for-all, drawn exactly as currentPracticeBatchPlan does.
+  const freeForAll=!daily&&DRAFT_RUN_DIFFICULTY_VERSION===V7_DIFFICULTY_VERSION&&selectionVersion===DRAFT_RUN_SELECTION_VERSION;
+  const slots=!snapshot&&!freeForAll&&difficultyVersion===V7_DIFFICULTY_VERSION,slot=slots?slotSql(difficultyVersion):'r.band';
+  let bands=freeForAll?null:runDifficultyBands(random,selectionVersion,difficultyVersion).map(b=>slots?b:slotBand(b));
   let windows=runPickWindows(environment,selectionVersion);
   const released=new Set(releasedRunSets(day));
   const metadata=selectionVersion===DAILY_SELECTION_VERSION?(snapshot?snapshot.metadata:await loadLiveSetMetadata(query,version)):null;
@@ -242,13 +249,14 @@ export async function selectDatabaseRun(query,version,seed,environment='mixed',{
     (g.set_id==='powered-cube')===(environment==='powered-cube') && Number(g.pick_number)<=maxRunPick(environment) &&
     (environment==='powered-cube'||!SELECTABLE_ONLY_SETS.has(g.set_id)) &&
     (!(environment==='latest'||setIds.length||daily&&environment==='mixed'&&selectionVersion===DAILY_SELECTION_VERSION)||required.includes(g.set_id))
-  ):(await query(`SELECT p.set_id,p.pick_number,r.band,count(*)::int n ${from} WHERE ${groupWhere} GROUP BY p.set_id,p.pick_number,r.band`,groupParams)).rows;
+  ):(await query(`SELECT p.set_id,p.pick_number,${slot} band,count(*)::int n ${from} WHERE ${groupWhere} GROUP BY p.set_id,p.pick_number,${slot}`,groupParams)).rows;
   // Counts are mutable per-run state; never mutate a shared snapshot.
   let groups=rows.map(g=>({...g,pick_number:Number(g.pick_number),n:Number(g.n)})).filter(g=>(!live||live.has(g.set_id))&&(!daily||selectionVersion===DAILY_SELECTION_VERSION||!isEightPickVersion(selectionVersion)||environment==='powered-cube'||released.has(g.set_id)));
   if(setIds.length){
     const coverage=requireCustomSets(snapshot?customPracticeFromSnapshot(snapshot,day,setIds):await loadCustomPractice(query,version,day,setIds),setIds);
     ({windows,groups}=customRunShape(required,coverage,groups,environment,selectionVersion));
   }
+  if(freeForAll)bands=practiceBands(groups,windows,random);
   const forced=requiredSetRounds(groups,bands,windows,random,required);
   const stakesRequested=daily&&!snapshot&&selectionVersion===DAILY_SELECTION_VERSION
     &&(environment==='latest'||environment==='mixed'&&mixedStakesEnabled);
@@ -257,7 +265,7 @@ export async function selectDatabaseRun(query,version,seed,environment='mixed',{
   const recentEasyAnswers=clearEasy?(await query(RECENT_EASY_ANSWERS,[day,EASY_RULE.answer_repeat_days-1,SELECTION_FEATURE_VERSION])).rows.map(easyAnswerKey).sort():[];
   if(report)report.selectionRule=!stakes?null:environment==='latest'
     ?(clearEasy?LATEST_DAILY_CLEAR_EASY_RULE:LATEST_DAILY_RULE):(clearEasy?MIXED_DAILY_CLEAR_EASY_RULE:MIXED_DAILY_RULE);
-  const key=p=>`${p.set_id}:${p.pick_number}:${p.band}`;
+  const key=p=>`${p.set_id}:${p.pick_number}:${slots&&p.rating!=null&&p.difficulty_version?difficultySlot(p.rating,p.difficulty_version):p.band}`;
   const remaining=new Map(groups.map(g=>[key(g),g]));
   for(let round=0;round<windows.length;round++) {
     const window=windows[round];
@@ -269,7 +277,7 @@ export async function selectDatabaseRun(query,version,seed,environment='mixed',{
       return [...counts].map(([set_id,n])=>({set_id,n}));
     };
     let band=bands[round],available=availableFor(band);
-    if(!available.length&&band==='easy'){band='medium';available=availableFor(band);}
+    for(const fallback of SLOT_FALLBACKS[band]||[]){if(available.length)break;const next=availableFor(fallback);if(next.length){band=fallback;available=next;}}
     const fresh=available.filter(g=>!sets.has(g.set_id));
     if(fresh.length&&!forced.has(round))available=fresh;
     else {const different=available.filter(g=>g.set_id!==selected.at(-1)?.set_id);if(different.length)available=different;}
@@ -300,7 +308,7 @@ export async function selectDatabaseRun(query,version,seed,environment='mixed',{
       WHERE ${base} AND ${SERVING_QUALITY_SQL}`,
       [version,snapshot.id,window[0],window[1],toPgArray(sources),setId,band,params.at(-1)]);
     } else if(!result)result=await query(`WITH chosen AS (
-      SELECT p.puzzle_id,p.source_draft_hash ${from} WHERE ${where} AND p.set_id=$${params.length-2} AND r.band=$${params.length-1}
+      SELECT p.puzzle_id,p.source_draft_hash ${from} WHERE ${where} AND p.set_id=$${params.length-2} AND ${slot}=$${params.length-1}
       ORDER BY p.puzzle_id COLLATE "C" LIMIT 1 OFFSET $${params.length}::int
     ) SELECT ${columns},chosen.puzzle_id selected_id ${from} JOIN chosen ON chosen.source_draft_hash=p.source_draft_hash WHERE ${servingBase}`,params);
     const trajectory=result.rows.map(decodePuzzleMetadata),p=trajectory.find(p=>p.puzzle_id===p.selected_id);
@@ -316,11 +324,30 @@ export async function selectDatabaseRun(query,version,seed,environment='mixed',{
 }
 
 
+// Band per round, weighted by how many eligible puzzles each band has in that
+// round's pick window: a practice pick is as likely to be Easy, Medium or Hard
+// as the inventory is. Rounds with nothing eligible keep Medium (the selector
+// reports a shortage exactly as before).
+export function practiceBands(groups,windows,random) {
+  return windows.map(([start,end])=>{
+    const counts={easy:0,medium:0,hard:0};
+    for(const g of groups)if(g.n>0&&g.pick_number>=start&&g.pick_number<=end&&g.band in counts)counts[g.band]+=g.n;
+    const total=counts.easy+counts.medium+counts.hard;
+    if(!total)return 'medium';
+    let ticket=random()*total;
+    for(const band of ['easy','medium','hard']){ticket-=counts[band];if(ticket<0)return band;}
+    return 'hard';
+  });
+}
+
 export function currentPracticeBatchPlan(snapshot,seed,environment='mixed',{day=gameDateKey(),setIds=[]}={}) {
   if(!snapshot||!Array.isArray(snapshot.groups)||!Array.isArray(snapshot.metadata))throw servingCacheUnavailable();
   let planningDraws=0;
   const seeded=seededRandom(seed),random=()=>{planningDraws++;return seeded();};
-  const bands=runDifficultyBands(random,DRAFT_RUN_SELECTION_VERSION,DRAFT_RUN_DIFFICULTY_VERSION);
+  // v7 practice is a free-for-all (owner decision, 2026-12-04): no difficulty
+  // mix; each round's band is drawn in proportion to the eligible inventory.
+  const freeForAll=DRAFT_RUN_DIFFICULTY_VERSION===V7_DIFFICULTY_VERSION;
+  let bands=freeForAll?null:runDifficultyBands(random,DRAFT_RUN_SELECTION_VERSION,DRAFT_RUN_DIFFICULTY_VERSION);
   let windows=runPickWindows(environment,DRAFT_RUN_SELECTION_VERSION);
   const metadata=snapshot.metadata;
   const live=new Set(metadata.filter(s=>environment==='powered-cube'?s.set_id==='powered-cube':s.regular_run&&s.release_date&&s.release_date<=day).map(s=>s.set_id));
@@ -334,6 +361,7 @@ export function currentPracticeBatchPlan(snapshot,seed,environment='mixed',{day=
     const coverage=requireCustomSets(customPracticeFromSnapshot(snapshot,day,setIds),setIds);
     ({windows,groups}=customRunShape(required,coverage,groups,environment));
   }
+  if(freeForAll)bands=practiceBands(groups,windows,random);
   const forced=requiredSetRounds(groups,bands,windows,random,required);
   const setWeights=Object.fromEntries([...live].map(setId=>[setId,practiceSetWeight(setId,DRAFT_RUN_SELECTION_VERSION,day,metadata)]));
   // Keep policy RNG authoritative in JS. Replay only the already-consumed

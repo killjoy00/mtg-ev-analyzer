@@ -1,81 +1,149 @@
--- Issue #1863. Prepare rating rows for an approved v7 candidate without
+-- Issue #1863. Prepare v7 difficulty ratings for an approved candidate without
 -- rewriting its payloads, scores, schedules, sessions or existing ratings.
+-- gameplay-risk-v1 (owner decisions, 2026-12-04): four buckets from J's stored
+-- probabilities and Map B grades only (no rebuild):
+--   Hard    the highest predicted risk of a Pack One score below 50 (per format,
+--           above the hard quantile of the eligible inventory); a pack with no
+--           card below 50, or a forgiving near-tie, is never Hard;
+--   Easy    otherwise, trophy findability above the easy quantile;
+--   Medium  otherwise; Split when at least two credible choices earn 75+,
+--           Normal when not.
+-- Ratings encode the bucket: Easy 0-49, Medium Split 50-64, Medium Normal 65-79,
+-- Hard 80-100, so the stored band (easy/medium/hard) is unchanged and the run
+-- picker reads Split or Normal from the rating. The forecast and its fixed
+-- coefficients are recorded with each format's cuts and never change.
 -- Stage calls pack1_prepare_v7_difficulty per set once its Premier and Traditional
 -- rows are present. The same call backfills an already-staged candidate.
 CREATE TABLE IF NOT EXISTS draft_run_v7_difficulty_cuts (
   set_id text PRIMARY KEY,
-  hard_findability double precision NOT NULL CHECK (hard_findability BETWEEN 0.12 AND 1),
-  easy_findability double precision NOT NULL CHECK (easy_findability BETWEEN hard_findability AND 1),
-  hard_quantile double precision NOT NULL CHECK (hard_quantile > 0 AND hard_quantile < 1),
-  easy_quantile double precision NOT NULL CHECK (easy_quantile > hard_quantile AND easy_quantile < 1)
+  difficulty_version text NOT NULL CHECK (difficulty_version='gameplay-risk-v1'),
+  policy jsonb NOT NULL,
+  hard_risk double precision NOT NULL CHECK (hard_risk BETWEEN 0 AND 1),
+  easy_findability double precision NOT NULL CHECK (easy_findability BETWEEN 0.12 AND 1),
+  eligible integer NOT NULL CHECK (eligible>0)
 );
 
 CREATE OR REPLACE FUNCTION pack1_protect_v7_difficulty_cuts()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  RAISE EXCEPTION 'Record a new difficulty version to change quantile cuts';
+  RAISE EXCEPTION 'Record a new difficulty version to change difficulty cuts';
 END;
 $$;
 CREATE OR REPLACE TRIGGER draft_run_v7_difficulty_cuts_immutable
 BEFORE UPDATE OR DELETE ON draft_run_v7_difficulty_cuts
 FOR EACH ROW EXECUTE FUNCTION pack1_protect_v7_difficulty_cuts();
 
-CREATE OR REPLACE FUNCTION pack1_v7_difficulty_rating(f double precision,h double precision,e double precision)
-RETURNS smallint LANGUAGE sql IMMUTABLE STRICT AS $$
-  SELECT CASE
-    WHEN f>e THEN LEAST(49,floor(49*(1-f)/NULLIF(1-e,0)+0.5))
-    WHEN f<h THEN LEAST(100,80+floor(20*(h-f)/h+0.5))
-    WHEN e=h THEN 65
-    ELSE 50+floor(29*(e-f)/(e-h)+0.5)
-  END::smallint;
+-- Features of scripts/pool_aware_v7_difficulty_band_study.py pack_features, from
+-- the stored payload: grades are the server's Map B awards (trophy 100).
+CREATE OR REPLACE FUNCTION pack1_v7_gameplay_features(p jsonb,p_set text,policy jsonb,
+  OUT expected double precision,OUT findability double precision,OUT downside double precision,
+  OUT top_downside double precision,OUT good_choices integer,OUT near_tie boolean)
+LANGUAGE sql IMMUTABLE STRICT AS $$
+  WITH c AS (
+    SELECT (e->>'model_probability')::double precision v,(e->>'id')=(p->>'historical_pick_id') trophy
+    FROM jsonb_array_elements(p->'candidates') e
+  ), t AS (SELECT sum(v) total,max(v) lead FROM c),
+  k AS (SELECT (policy->'map_b_tau'->>CASE WHEN p_set='powered-cube' THEN 'powered-cube' ELSE 'regular' END)::double precision tau,
+      (policy->>'credible_probability')::double precision cred,(policy->>'low_grade')::double precision low,
+      (policy->>'split_grade')::double precision split,(policy->>'near_tie_grade')::double precision nt,
+      (policy->>'near_tie_count')::int ntc,(policy->>'near_tie_mass')::double precision ntm),
+  g AS (
+    SELECT c.v,c.v/t.total pn,c.trophy,
+      CASE WHEN c.trophy THEN 100 ELSE floor(95*power(least(1,c.v/t.lead),1/k.tau)+0.5) END grade
+    FROM c,t,k WHERE t.total>0 AND t.lead>0
+  )
+  SELECT sum(g.pn*g.grade)/100,max(g.v) FILTER (WHERE g.trophy),
+    coalesce(sum(g.pn) FILTER (WHERE g.grade<k.low),0),coalesce(max(g.pn) FILTER (WHERE g.grade<k.low),0),
+    (count(*) FILTER (WHERE g.grade>=k.split AND g.pn>=k.cred))::int,
+    count(*) FILTER (WHERE g.grade>=k.nt AND g.pn>=k.cred)>=k.ntc
+      AND coalesce(sum(g.pn) FILTER (WHERE g.grade>=k.nt AND g.pn>=k.cred),0)>=k.ntm
+  FROM g,k GROUP BY k.low,k.split,k.nt,k.cred,k.ntc,k.ntm;
 $$;
 
-CREATE OR REPLACE FUNCTION pack1_prepare_v7_difficulty(p_set text,p_hard double precision,p_easy double precision)
+-- Predicted chance of a Pack One score below 50 (logistic, fixed coefficients
+-- fitted once on every format with Daily history). No card below 50: no risk.
+CREATE OR REPLACE FUNCTION pack1_v7_gameplay_risk(f record,policy jsonb)
+RETURNS double precision LANGUAGE plpgsql IMMUTABLE STRICT AS $$
+DECLARE x double precision[]; m jsonb := policy->'forecast'; z double precision; i int;
+BEGIN
+  IF f.downside<=0 THEN RETURN 0; END IF;
+  x := ARRAY[f.expected,f.findability,f.downside,f.top_downside,f.good_choices::double precision];
+  z := (m->'weights'->>0)::double precision;
+  FOR i IN 1..5 LOOP
+    z := z+(m->'weights'->>i)::double precision*(x[i]-(m->'mean'->>(i-1))::double precision)/(m->'std'->>(i-1))::double precision;
+  END LOOP;
+  RETURN 1/(1+exp(-z));
+END;
+$$;
+
+-- The recorded rating of a v7 puzzle: NULL until its format's cuts exist.
+CREATE OR REPLACE FUNCTION pack1_v7_difficulty_rating(p jsonb,p_set text)
+RETURNS smallint LANGUAGE plpgsql STABLE STRICT AS $$
+DECLARE c draft_run_v7_difficulty_cuts%ROWTYPE; f record; risk double precision; scaled double precision;
+BEGIN
+  SELECT * INTO c FROM draft_run_v7_difficulty_cuts WHERE set_id=p_set;
+  IF NOT FOUND THEN RETURN NULL; END IF;
+  SELECT * INTO f FROM pack1_v7_gameplay_features(p,p_set,c.policy);
+  IF f.findability IS NULL THEN RETURN NULL; END IF;
+  risk := pack1_v7_gameplay_risk(f,c.policy);
+  scaled := least(1,risk/greatest(c.hard_risk,1e-9));
+  IF risk>c.hard_risk AND f.downside>0 AND NOT f.near_tie THEN
+    RETURN (80+least(20,floor(20*(risk-c.hard_risk)/greatest(1-c.hard_risk,1e-9)+0.5)))::smallint;
+  ELSIF f.findability>c.easy_findability THEN
+    RETURN greatest(0,least(49,floor(49*(1-f.findability)/greatest(1-c.easy_findability,1e-9)+0.5)))::smallint;
+  ELSIF f.good_choices>=2 THEN
+    RETURN (50+least(14,floor(14*scaled+0.5)))::smallint;
+  END IF;
+  RETURN (65+least(14,floor(14*scaled+0.5)))::smallint;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION pack1_prepare_v7_difficulty(p_set text,p_policy jsonb)
 RETURNS integer LANGUAGE plpgsql AS $$
 DECLARE changed integer;
 BEGIN
   -- Serialize initial cut calculation and retries. A recorded version never
   -- changes, including when exclusions or a component change later.
-  IF p_set IS NULL OR p_hard IS NULL OR p_easy IS NULL OR NOT (0<p_hard AND p_hard<p_easy AND p_easy<1) THEN
-    RAISE EXCEPTION 'Invalid v7 difficulty quantiles';
+  IF p_set IS NULL OR p_policy IS NULL OR p_policy->>'version'<>'gameplay-risk-v1'
+    OR jsonb_array_length(p_policy->'forecast'->'weights')<>6 OR jsonb_array_length(p_policy->'forecast'->'mean')<>5
+    OR jsonb_array_length(p_policy->'forecast'->'std')<>5
+    OR NOT (0<(p_policy->>'easy_quantile')::float8 AND (p_policy->>'easy_quantile')::float8<1
+      AND 0<(p_policy->>'hard_quantile')::float8 AND (p_policy->>'hard_quantile')::float8<1) THEN
+    RAISE EXCEPTION 'Invalid v7 difficulty policy';
   END IF;
   PERFORM pg_advisory_xact_lock(hashtext('pack1_prepare_v7_difficulty'),hashtext(p_set));
-  IF EXISTS (
-    SELECT 1 FROM draft_run_v7_difficulty_cuts
-    WHERE set_id=p_set AND (hard_quantile,easy_quantile) IS DISTINCT FROM (p_hard,p_easy)
-  ) THEN
-    RAISE EXCEPTION 'Quantiles differ from the recorded difficulty version';
+  IF EXISTS (SELECT 1 FROM draft_run_v7_difficulty_cuts WHERE set_id=p_set AND policy<>p_policy) THEN
+    RAISE EXCEPTION 'Policy differs from the recorded difficulty version';
   END IF;
 
-  INSERT INTO draft_run_v7_difficulty_cuts(set_id,hard_findability,easy_findability,hard_quantile,easy_quantile)
-  SELECT p.set_id,percentile_disc(p_hard) WITHIN GROUP (ORDER BY r.findability),
-    percentile_disc(p_easy) WITHIN GROUP (ORDER BY r.findability),p_hard,p_easy
+  INSERT INTO draft_run_v7_difficulty_cuts(set_id,difficulty_version,policy,hard_risk,easy_findability,eligible)
+  SELECT p_set,'gameplay-risk-v1',p_policy,
+    percentile_disc((p_policy->>'hard_quantile')::float8) WITHIN GROUP (ORDER BY pack1_v7_gameplay_risk(f,p_policy)),
+    percentile_disc((p_policy->>'easy_quantile')::float8) WITHIN GROUP (ORDER BY f.findability),count(*)
   FROM draft_run_verified_puzzles p
-  JOIN draft_run_puzzle_ratings r ON r.puzzle_id=p.puzzle_id AND r.difficulty_version='support-ratio-v1'
+  CROSS JOIN LATERAL pack1_v7_gameplay_features(p.payload,p.set_id,p_policy) f
   WHERE p.set_id=p_set AND p.corpus_version IN ('elite-trophy-colour-stage-v11','traditional-premier-v7-phase2-v1',
       'traditional-premier-v7-p1p6-v1','traditional-cube-p2p7-v7-v1')
-    AND p.interesting AND p.pack_number=1 AND p.candidate_count>=4 AND r.findability>=0.12
+    AND p.interesting AND p.pack_number=1 AND p.candidate_count>=4 AND f.findability>=0.12
     AND p.pick_number<=CASE WHEN p.set_id='powered-cube' THEN 11 ELSE 10 END
     AND NOT EXISTS (SELECT 1 FROM draft_run_v7_difficulty_cuts c WHERE c.set_id=p.set_id)
     AND NOT EXISTS (SELECT 1 FROM corpus_source_exclusions x WHERE x.set_id=p.set_id
       AND x.corpus_version=p.corpus_version AND x.source_draft_hash=p.source_draft_hash)
     AND NOT EXISTS (SELECT 1 FROM draft_run_pick_removal_members m JOIN draft_run_pick_removals q USING(decision_key)
       WHERE m.puzzle_id=p.puzzle_id AND q.removed)
-  GROUP BY p.set_id
+  HAVING count(*)>0
   ON CONFLICT (set_id) DO NOTHING;
 
   INSERT INTO draft_run_puzzle_ratings(puzzle_id,difficulty_version,rating,top_two_ratio,target_support_ratio,findability)
-  SELECT p.puzzle_id,'findability-quantile-v1',
-    pack1_v7_difficulty_rating(r.findability,c.hard_findability,c.easy_findability),
+  SELECT p.puzzle_id,'gameplay-risk-v1',pack1_v7_difficulty_rating(p.payload,p.set_id),
     r.top_two_ratio,r.target_support_ratio,r.findability
   FROM draft_run_verified_puzzles p
   JOIN draft_run_puzzle_ratings r ON r.puzzle_id=p.puzzle_id AND r.difficulty_version='support-ratio-v1'
-  JOIN draft_run_v7_difficulty_cuts c ON c.set_id=p.set_id
   WHERE p.set_id=p_set AND p.corpus_version IN ('elite-trophy-colour-stage-v11','traditional-premier-v7-phase2-v1',
       'traditional-premier-v7-p1p6-v1','traditional-cube-p2p7-v7-v1')
-    AND r.findability IS NOT NULL
+    AND r.findability IS NOT NULL AND pack1_v7_difficulty_rating(p.payload,p.set_id) IS NOT NULL
     AND NOT EXISTS(SELECT 1 FROM draft_run_puzzle_ratings present WHERE present.puzzle_id=p.puzzle_id
-      AND present.difficulty_version='findability-quantile-v1')
+      AND present.difficulty_version='gameplay-risk-v1')
   ON CONFLICT (puzzle_id,difficulty_version) DO NOTHING;
   GET DIAGNOSTICS changed = ROW_COUNT;
   RETURN changed;
@@ -84,18 +152,20 @@ $$;
 
 CREATE OR REPLACE FUNCTION draft_run_rate_inserted_puzzle()
 RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE f double precision := pack1_trophy_findability(NEW.payload);
+DECLARE f double precision := pack1_trophy_findability(NEW.payload); v smallint;
 BEGIN
   INSERT INTO draft_run_puzzle_ratings(puzzle_id,difficulty_version,rating,top_two_ratio,target_support_ratio,findability)
     SELECT NEW.puzzle_id,'support-ratio-v1',r.*,f FROM draft_run_rate_v1(NEW.payload) r
     ON CONFLICT DO NOTHING;
   IF f IS NOT NULL AND NEW.corpus_version IN ('elite-trophy-colour-stage-v11','traditional-premier-v7-phase2-v1',
       'traditional-premier-v7-p1p6-v1','traditional-cube-p2p7-v7-v1') THEN
-    INSERT INTO draft_run_puzzle_ratings(puzzle_id,difficulty_version,rating,top_two_ratio,target_support_ratio,findability)
-    SELECT NEW.puzzle_id,'findability-quantile-v1',pack1_v7_difficulty_rating(f,c.hard_findability,c.easy_findability),
-      r.top_two_ratio,r.target_support_ratio,f
-    FROM draft_run_rate_v1(NEW.payload) r JOIN draft_run_v7_difficulty_cuts c ON c.set_id=NEW.set_id
-    ON CONFLICT DO NOTHING;
+    v := pack1_v7_difficulty_rating(NEW.payload,NEW.set_id);
+    IF v IS NOT NULL THEN
+      INSERT INTO draft_run_puzzle_ratings(puzzle_id,difficulty_version,rating,top_two_ratio,target_support_ratio,findability)
+      SELECT NEW.puzzle_id,'gameplay-risk-v1',v,r.top_two_ratio,r.target_support_ratio,f
+      FROM draft_run_rate_v1(NEW.payload) r
+      ON CONFLICT DO NOTHING;
+    END IF;
   END IF;
   RETURN NEW;
 END;
@@ -108,7 +178,7 @@ DECLARE rev bigint; key_id bigint;
 BEGIN
  -- All readiness writers take revision before job locks, matching invalidation.
  SELECT revision INTO rev FROM draft_run_serving_revision WHERE singleton FOR SHARE;
- IF p_schema<>'serving-cache-v1' OR p_difficulty NOT IN ('support-ratio-v1','findability-quantile-v1') OR (p_difficulty='findability-quantile-v1' AND p_parent<>'elite-trophy-colour-stage-v11')
+ IF p_schema<>'serving-cache-v1' OR p_difficulty NOT IN ('support-ratio-v1','gameplay-risk-v1') OR (p_difficulty='gameplay-risk-v1' AND p_parent<>'elite-trophy-colour-stage-v11')
   OR NOT EXISTS(SELECT 1 FROM draft_run_serving_policies WHERE policy_version=p_policy) THEN
   RAISE EXCEPTION 'Unsupported readiness cache key';
  END IF;
@@ -130,7 +200,7 @@ DECLARE
   snapshot draft_run_serving_snapshots%ROWTYPE;
 BEGIN
   SELECT * INTO serving_policy FROM draft_run_serving_policies WHERE policy_version=p_policy_version;
-  IF p_difficulty NOT IN ('support-ratio-v1','findability-quantile-v1') OR (p_difficulty='findability-quantile-v1' AND p_parent_version<>'elite-trophy-colour-stage-v11') OR serving_policy.policy_version IS NULL THEN
+  IF p_difficulty NOT IN ('support-ratio-v1','gameplay-risk-v1') OR (p_difficulty='gameplay-risk-v1' AND p_parent_version<>'elite-trophy-colour-stage-v11') OR serving_policy.policy_version IS NULL THEN
     RAISE EXCEPTION 'Unsupported serving cache policy';
   END IF;
   SELECT revision INTO input_revision FROM draft_run_serving_revision WHERE singleton;

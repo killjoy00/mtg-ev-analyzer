@@ -197,7 +197,9 @@ export function difficultySupply(live,rows) {
     const windows=runPickWindows(cube?'powered-cube':'mixed',undefined,opensAtTwo?2:1);
     const missing=[],counts=[];
     for(const [round,[pick]] of windows.entries()) {
-      const bands=new Set(round<difficultyPolicy.early_bands.length?difficultyPolicy.early_bands:difficultyPolicy.late_bands);
+      // Easy is drawn in the early rounds and Hard in the late ones; the two
+      // Medium kinds cover each other, so Medium is checked as one band.
+      const bands=new Set(round<difficultyPolicy.run_mix.early_rounds?['easy','medium']:['medium','hard']);
       for(const band of bands) {
         const sources=available(pick,band);
         if(sources<8)missing.push({round:round+1,pick,band,sources,required:8});
@@ -407,8 +409,8 @@ async function main() {
   async function prepareDifficulty() {
     let inserted=0;
     for(const setId of ids) {
-      const counts=(await query('SELECT pack1_prepare_v7_difficulty($1,$2::float8,$3::float8)::int inserted',
-        [setId,difficultyPolicy.hard_quantile,difficultyPolicy.easy_quantile])).rows[0];
+      const counts=(await query('SELECT pack1_prepare_v7_difficulty($1,$2::jsonb)::int inserted',
+        [setId,JSON.stringify(difficultyPolicy)])).rows[0];
       inserted+=Number(counts.inserted);
     }
     await refreshServingStatistics(query);
@@ -424,10 +426,9 @@ async function main() {
     let after='',seen=0;
     for(;;) {
       const rows=(await query(`SELECT p.puzzle_id,p.payload,r.findability,pack1_trophy_findability(p.payload) expected_findability,r.rating,
-          pack1_v7_difficulty_rating(r.findability,c.hard_findability,c.easy_findability) expected_rating
+          pack1_v7_difficulty_rating(p.payload,p.set_id) expected_rating
         FROM draft_run_verified_puzzles p
         LEFT JOIN draft_run_puzzle_ratings r ON r.puzzle_id=p.puzzle_id AND r.difficulty_version='${V7_DIFFICULTY_VERSION}'
-        LEFT JOIN draft_run_v7_difficulty_cuts c ON c.set_id=p.set_id
         WHERE ${where} AND p.puzzle_id>$${params.length+1} ORDER BY p.puzzle_id LIMIT 2000`,[...params,after])).rows;
       if(!rows.length)break;
       for(const row of rows) {
