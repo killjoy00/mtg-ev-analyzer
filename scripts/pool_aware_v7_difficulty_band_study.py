@@ -228,6 +228,35 @@ def evaluate(inventory, rows):
             'all_forgiving_near_ties': m(x[:, 5] == 1, boot), 'policies': all_masks}
 
 
+FEATURES = ('expected_score_over_100', 'findability', 'under_50_probability', 'top_under_50_probability',
+            'good_choices')
+
+
+def final_fit(inventory, rows):
+    """The released forecast: one fit on every format with Daily history (owner decision, 2026-12-04).
+
+    Aggregates only: the standardisation, the weights, and per-format cut values on the isolated
+    inventory (the 80th percentile of risk and the 85th percentile of findability), so the database
+    rating can be checked against them.
+    """
+    x = np.array([r[1] for r in rows])
+    n, _, bad = np.array([r[2:5] for r in rows], dtype=float).T
+    tail = RiskFit([0, 1, 2, 3, 4]).fit(x, n, bad)
+    cuts = {}
+    for sid, data in sorted(inventory.items()):
+        inv = data[:, 1:]
+        risk = tail.predict(inv)
+        cuts[sid] = {'eligible': int(len(inv)), 'hard_risk_p80': float(release.empirical_cut(sorted(risk), .80)),
+                     'easy_findability_p85': float(release.empirical_cut(sorted(inv[:, 1]), .85))}
+    return {'version': 'gameplay-risk-v1', 'features': list(FEATURES), 'mean': tail.mean.tolist(),
+            'std': tail.std.tolist(), 'weights': tail.weights.tolist(), 'ridge': .02,
+            'training': {'puzzles': len(rows), 'answers': int(n.sum()), 'under_50': int(bad.sum()),
+                         'formats': sorted({r[0] for r in rows})},
+            'rules': {'hard_quantile': .80, 'easy_quantile': .85, 'credible_probability': CREDIBLE,
+                      'split_good_grade': 75, 'near_tie_grade': 90, 'near_tie_mass': .75, 'low_grade': 50},
+            'cuts_on_isolated_inventory': cuts}
+
+
 def self_test():
     near = pack_features([.33,.31,.30,.06], [95,93,100,20], 2)
     dangerous = pack_features([.60,.14,.10,.09,.07], [100,45,35,33,30], 0)
@@ -249,6 +278,7 @@ if __name__ == '__main__':
     p.add_argument('--output', type=Path)
     p.add_argument('--end', default='2026-12-03')
     p.add_argument('--self-test', action='store_true')
+    p.add_argument('--fit', action='store_true', help='write the released forecast instead of the study')
     args = p.parse_args()
     if args.self_test:
         self_test()
@@ -257,4 +287,4 @@ if __name__ == '__main__':
         inv, joined = read_evidence(args.scores, rows, peers)
         if sorted(live) != sorted(inv) or len(joined) < 900:
             raise ValueError('The evaluation cohort has changed.')
-        backtest.write(args.output, evaluate(inv, joined))
+        backtest.write(args.output, final_fit(inv, joined) if args.fit else evaluate(inv, joined))
