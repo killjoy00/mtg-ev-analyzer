@@ -175,6 +175,15 @@ jobs:
           jq --arg key "$key" --arg sealed "$(sha256sum "$RUNNER_TEMP/v7-private/candidate.sealed.json" | cut -d' ' -f1)" \
             '{catalog: ., sealed_r2_key: $key, sealed_sha256: $sealed}' "$RUNNER_TEMP/v7-private/candidate/catalog.json" > artifacts/v7-candidate/candidate.json
           cat artifacts/v7-candidate/candidate.json
+      # Owner decision 2026-12-04: v7 keeps support-ratio-v1 bands on J's
+      # probabilities; the production switch waits for these counts. A short
+      # format is reported, not failed here: the owner decides before activation.
+      - name: Difficulty bands per format, v7 next to v6 (aggregates only)
+        run: |
+          set -euo pipefail
+          node scripts/v7-difficulty-report.mjs "$RUNNER_TEMP/v7-private/parents.jsonl" "$RUNNER_TEMP/v7-private/candidate" > artifacts/v7-candidate/difficulty-bands.json
+          cat artifacts/v7-candidate/difficulty-bands.json
+          jq -r 'if (.short | length) > 0 then "Formats that cannot fill a v7 run: " + (.short | join(", ")) else "Every format can fill a v7 run." end' artifacts/v7-candidate/difficulty-bands.json
       - name: Remove private files
         if: always()
         run: rm -rf "$RUNNER_TEMP/v7-private" "$RUNNER_TEMP/v7-read.connection"

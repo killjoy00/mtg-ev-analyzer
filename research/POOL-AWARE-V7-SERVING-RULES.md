@@ -73,6 +73,11 @@ For the v7 corpus, replace the implied-score floor with a **findability floor**.
 
 ## 3. Difficulty (direction decided; design pending)
 
+**For the v7 release (owner, 2026-12-04):** v7 keeps the `support-ratio-v1` bands, computed on J's probabilities. The J-based design below stays future work. Before the production switch:
+- report the Easy, Medium and Hard counts per format from the refit's sealed scores, next to v6's (aggregates only);
+- flag any format that cannot fill a run (1 Easy, 4 to 6 Medium, 1 to 3 Hard);
+- if any format falls short, the owner decides before activation.
+
 Replace the top-two support ratio (`draft-run-difficulty.mjs:5-29`), which barely tracks player experience (`docs/DIFFICULTY-REVIEW-2026-11.md`, section 1), with two J measures:
 
 - **Findability:** J's probability for the trophy pick. It answers how hard the 100-point answer is to find, and it qualifies Easy.
@@ -86,9 +91,14 @@ Bands become quantiles of the eligible inventory on expected score, so supply su
 - **Why it matters.** Without isolation, findability on a puzzle's own trophy is flattered. Measured on development tables (J2-s1, one fold held out): the net in-sample log-loss advantage is 0.023 on KTK (1,469 training drafts) and 0.004 on BLB (12,779). Findability moves by 1.6 and 0.6 points on average (95th percentile 4.7 and 2.0), and 1.2% and 0.5% of decisions cross the 12% floor.
 - **Where it is built.** The single read's shadow and the shipped serving fit both use it.
 
-## 4. Display sharpening (pending)
+## 4. Display sharpening (decided)
 
-The 1.75 exponent applied to displayed support shares (`draft-run.mjs:29-30`, `86-99`) corrects v6's under-confidence. Re-fit it for J by the method of `docs/MODEL-EVALUATION.md` finding 1; expect a value near 1.
+The 1.75 exponent applied to displayed support shares (`supportSharpening` and `calibratedSupports` in `draft-run.mjs`) corrects v6's under-confidence.
+
+**Decision (owner, 2026-12-04):** v7 displays J's probabilities with exponent 1.0, because J is close to calibrated (pooled holdout temperature exponent about 1.10). v7 must not inherit 1.75 from the "-colour-stage-" in its corpus name.
+- **Scope:** the v7 parent corpus and the three v7 Traditional components, in both `supportSharpening` and the frozen replay profile (`replaySupportSharpening`). v6 and earlier corpora keep their exponents.
+- **Effect:** displayed support shares only. Grades read the raw probabilities (Map B), and difficulty reads the raw stored values, so no grade or band moves.
+- **Timing:** required before the production switch.
 
 ## 5. The stored "interesting" gate (pending)
 
@@ -131,7 +141,7 @@ These run after the recipe is frozen, once the read-only production shadow has s
    - Bootstrap by puzzle, not by pick.
    - Repeat within band and pick-number groups to rule out confounding.
 2. **Difficulty.** Test, out of format, which rating best predicts players' match rate, share under 50, mean score and decision time: the current ratio, findability, or expected score. Use the method of `docs/DIFFICULTY-REVIEW-2026-11.md`.
-3. **Run mix and display exponent.** Fix both from the results.
+3. **Run mix.** Fix it from the results. (The display exponent is decided: section 4.)
 
 ## Implementation scope at release
 

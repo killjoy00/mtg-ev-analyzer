@@ -59,7 +59,7 @@ test('v5 components require their separate parent and preserve the Cube serving 
 test('Traditional source and Premier evidence are independent; trophy match remains 100',()=>{
  for(const [p,version] of [[candidate(),component],[v4Candidate(),v4Component]]) {
   assert.equal(validateDraftRunPuzzle(p,version),true);assert.equal(validateDraftRunPuzzle(p),false);
-  assert.equal(supportSharpening(version),supportSharpening(DRAFT_RUN_CORPUS_VERSION));
+  assert.equal(supportSharpening(version),1.75,'colour-stage components display at 1.75');
   for(const c of p.candidates){const score=gradeDraftRunPick(p,c.id).score;assert.ok(c.id===p.historical_pick_id?score===100:score>=0&&score<=95);}
   for(const patch of [{event_match_losses:1},{event_match_losses:null},{event_match_wins:2},{model_source_event:'TradDraft'},{model_version:'different'},{source_event_type:'unknown'}])assert.equal(validateDraftRunPuzzle({...p,...patch},version),false);
  }
@@ -142,7 +142,7 @@ test('Cube source admission ends at P7 while Premier retains P2-P9',()=>{
   for(const [version,versionModel] of [[cubeComponent,model],[v4CubeComponent,v4Model]]) {
    const trad={...p,corpus_version:version,parent_corpus_version:DRAFT_RUN_CORPUS_VERSION,source_event_type:'TradDraft',model_source_event:'PremierDraft',model_version:versionModel,event_match_wins:3,event_match_losses:0};
    assert.equal(validateDraftRunPuzzle(trad,version),p.pick_number<=7);
-   assert.equal(supportSharpening(version),supportSharpening(DRAFT_RUN_CORPUS_VERSION));
+   assert.equal(supportSharpening(version),1.75,'colour-stage components display at 1.75');
   }
  }
 });

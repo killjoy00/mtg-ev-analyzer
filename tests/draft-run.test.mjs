@@ -17,6 +17,9 @@ import {
   SCORE_EXPONENT,
   SUPPORT_SHARPENING,
   supportSharpening,
+  V7_DISPLAY_CORPORA,
+  DRAFT_RUN_MAP_B_CORPORA,
+  mapBAward,
   summarizeDraftRun,
 } from '../draft-run.mjs';
 
@@ -170,11 +173,31 @@ test('calibration does not move a single score', () => {
 test('colour-stage display calibration preserves linear awards at rounding boundaries',()=>{
   assert.equal(supportSharpening('qa-pair-model'),2);
   assert.equal(supportSharpening('qa-colour-stage-v7'),1.75);
+  // The real v7 names keep "-colour-stage-" but display at 1.0 (owner decision 2026-12-04).
+  for(const version of V7_DISPLAY_CORPORA)assert.equal(supportSharpening(version),1,version);
   for(const supports of [[1,0.5,0.3,0.1],[0.9,0.45,0.15,0.01],[0.4,0.4,0.1,0.1]]) {
     const item=puzzle({supports,historical:'d'});
     const scores=version=>item.candidates.map(c=>gradeDraftRunPick({...item,corpus_version:version},c.id).score);
     assert.deepEqual(scores('qa-colour-stage-v7'),scores('qa-pair-model'));
     assert.deepEqual(scores('qa-colour-stage-v7'),supports.map((p,i)=>i===3?100:Math.round(95*p/Math.max(...supports))));
+  }
+});
+
+test('v7 displays plain J probabilities and its awards do not depend on the display exponent',()=>{
+  // Owner decision 2026-12-04 (serving rules, section 4): exponent 1.0 for the
+  // v7 parent and components. Awards read raw probabilities (v4 Map B once the
+  // v7 corpus is declared, linear before), so no grade moves.
+  const supports=[0.5,0.3,0.15,0.05],item=puzzle({supports,historical:'d'});
+  for(const version of V7_DISPLAY_CORPORA) {
+    const p={...item,corpus_version:version};
+    for(const [i,c] of p.candidates.entries()) {
+      const result=gradeDraftRunPickForVersion(p,c.id,'trophy-consensus-v4');
+      assert.ok(Math.abs(result.selectedSupport-supports[i])<1e-12,`${version} ${c.id}`);
+      assert.ok(Math.abs(result.consensusSupport-supports[0])<1e-12);
+      assert.equal(result.score,i===3?100:DRAFT_RUN_MAP_B_CORPORA.includes(version)
+        ?mapBAward(supports[i],supports[0],p.set_id):Math.round(95*supports[i]/supports[0]));
+    }
+    assert.deepEqual([...calibratedSupports(p.candidates,supportSharpening(version)).values()],supports);
   }
 });
 
