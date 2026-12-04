@@ -13,14 +13,14 @@ import {trophyDrafterFacts} from './draft-run-feedback.mjs?v=1';
 import {approvedTraditionalSource,modelVersionForComponent,supportedComponent,V7_COMPONENT_CARRY} from './corpus-components.mjs';
 
 const EPSILON = 1e-9;
-export const DRAFT_RUN_SCORING_VERSION = 'trophy-consensus-v3';
+export const DRAFT_RUN_SCORING_VERSION = 'trophy-consensus-v4';
 // Hashed into every puzzle id, so a bump publishes a parallel corpus rather
 // than editing the old one: existing rows stay resolvable, in-flight sessions
 // and old challenges keep working, and recorded scores are untouched.
 // scripts/set_policy.py reads this value rather than copying it, and a test
 // refuses any stale literal elsewhere - a half-landed bump is what lets the
 // importer reuse old payloads under a new label and ship two models as one.
-export const DRAFT_RUN_CORPUS_VERSION = 'elite-trophy-colour-stage-v10';
+export const DRAFT_RUN_CORPUS_VERSION = 'elite-trophy-colour-stage-v11';
 export const V5_CORPUS_VERSION = modelVersions.v5.corpus_version;
 export const V5_CONTEXT_MODEL_VERSION = 'strong-player-colour-stage-v5';
 export const V6_CORPUS_VERSION = modelVersions.v6.corpus_version;
@@ -122,7 +122,7 @@ export {DRAFT_RUN_MAP_B_TAU,mapBAward};
 // rollout commit that also makes the v7 corpus and serving policy current. It
 // writes the v7 constants (V7_CORPUS_VERSION, V7_COMPONENT_CARRY), not literals.
 // Empty until the owner approves the v7 release: v4 then equals v3 linear.
-export const DRAFT_RUN_MAP_B_CORPORA=Object.freeze([]);
+export const DRAFT_RUN_MAP_B_CORPORA=Object.freeze([V7_CORPUS_VERSION,...Object.values(V7_COMPONENT_CARRY)]);
 export const DRAFT_RUN_REPLAY_SCORING_VERSIONS=Object.freeze([
   'trophy-consensus-v2',
   'trophy-consensus-v3',

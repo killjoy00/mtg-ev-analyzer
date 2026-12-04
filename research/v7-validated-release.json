@@ -1,0 +1,12 @@
+{
+  "candidate_run_id": "47352830437",
+  "commit": "872eadf1ef732f76bc6661f0cf67f0e3ba9c94ea",
+  "shipped_refit_run_id": "47154526208",
+  "refit_sources": {
+    "dmu": "47277410253",
+    "mom": "47277410253",
+    "otj": "47277410253"
+  },
+  "corpus_version": "elite-trophy-colour-stage-v11",
+  "model_version": "strong-player-colour-stage-v7"
+}
