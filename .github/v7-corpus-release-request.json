@@ -1,10 +1,10 @@
 {
   "operation": "release-v7-corpus",
   "target": "development",
-  "action": "stage",
+  "action": "activate",
   "candidate_run_id": "47352830437",
   "release_commit": "5bd8bfdb2f1b3b919665ef2becdf7f5ee19d4565",
-  "stage_run_id": null,
-  "bridge_commit": null,
-  "owner_approval": "Owner, issue #1863, in chat on 2026-12-04: \"Continue the rebuild and development staging tonight as planned ... Still stop before activation.\" On merging the v7 declaration: \"I'm not worried about the merge. Continue moving forward\" and, with the backend gate red because production does not yet hold v7: \"Merge\". Development staging only. Production activation stays on hold until the owner approves the new difficulty rating."
+  "stage_run_id": "47373543871",
+  "bridge_commit": "81613494ab540a2e3a1126b6b2908687f4b13f4d",
+  "owner_approval": "Owner, issue #1863, in chat on 2026-12-04, after development staging passed: asked to approve gameplay-risk-v1 for v7 and lift the production hold, the owner answered \"i approve, lift the hold\". This reinstates the owner's earlier \"Both approved\" for the staging and production switches, each conditional on every earlier step and check passing. This request covers development activation of stage run 47373543871 only."
 }
