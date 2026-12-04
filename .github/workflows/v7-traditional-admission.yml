@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: traditional-j-admission-1863
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event.head_commit.message == 'Recheck Live Traditional with shipped J confidence [traditional-j-live]' }}
 
 jobs:
   scope:
@@ -34,6 +34,8 @@ jobs:
               sets='["fra"]' ;;
             'Measure remaining Live Traditional formats [traditional-j-live]')
               sets='["mom","dmu","otj","snc","lci","mkm","woe","fin","dsk","blb","ltr","neo","dft","fdn","eoe","sos","one","msh","powered-cube","tdm","hob","bro"]' ;;
+            'Recheck Live Traditional with shipped J confidence [traditional-j-live]')
+              sets='["fra","mom","dmu","otj","snc","lci","mkm","woe","fin","dsk","blb","ltr","neo","dft","fdn","eoe","sos","one","msh","powered-cube","tdm","hob","bro"]' ;;
             'Measure excluded Traditional formats [traditional-j-excluded]')
               sets='["mh3","ktk","hbg","pio"]' ;;
             *) echo 'Unrecognized research run request'; exit 1 ;;
@@ -68,6 +70,7 @@ jobs:
       - run: python -m pip install --disable-pip-version-check -r research/card-strength-requirements.txt
       - name: Verify model and scoring contracts
         run: |
+          python -m unittest discover -s tests -p test_traditional_puzzles.py
           python scripts/pool_aware_v7_joint_tables.py --self-test
           python scripts/pool_aware_v7_joint_model.py --self-test
           node scripts/v7-corpus-scores-seal.mjs self-test

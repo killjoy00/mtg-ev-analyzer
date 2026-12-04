@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Evaluate the unchanged v6 Traditional admission rules on shipped J support.
+"""Compare pinned v6 admission and symmetric calibration on shipped J support.
 
 This job consumes pinned public archives and sealed historical scores. It
 produces one aggregate report and never connects to a database.
@@ -7,6 +7,7 @@ produces one aggregate report and never connects to a database.
 
 import argparse
 from collections import Counter
+from functools import partial
 from hashlib import sha256
 import json
 import os
@@ -23,7 +24,7 @@ import pool_aware_v7_joint_model as joint
 import pool_aware_v7_joint_tables as features
 from format_research import cohort
 from import_all_trophies import read_gzip_jsonl
-from traditional_puzzles import EVENTS, THRESHOLDS, record, score_metrics
+from traditional_puzzles import EVENTS, THRESHOLDS, compare, record, score_metrics
 from traditional_v4_revalidation import build_v4_models, complete_source, cube_traditional_cohort, grader_for
 import v6_traditional as v6
 from v6_rebuild import ROOT, phase_files, pins, read, sha, traditional_pin
@@ -174,7 +175,7 @@ def load_cohorts(args):
     return baseline, rows, references, expected, len(tr)
 
 
-def compare_window(sid, records, rows, expected, complete, expanded=False):
+def compare_window(sid, records, rows, expected, complete, *, expanded=False, compare_records=compare):
     name = v6.approved_window(sid)
     spec = v6.WINDOWS[name]
     if expanded:
@@ -182,7 +183,8 @@ def compare_window(sid, records, rows, expected, complete, expanded=False):
         spec = {'first': first, 'last': last, 'late': late}
     inventory = [{'pick_number': row['pick']} for row in rows if row['inventory'] and row['mode'] == EVENTS[1]]
     with patch.dict(v6.WINDOWS, {name: spec}):
-        return v6.evaluate(name, records, inventory, complete, expected.get('snapshot'))
+        return v6.evaluate(name, records, inventory, complete, expected.get('snapshot'),
+                           compare_records=compare_records)
 
 
 def read_sealed(sid, root, private, config):
@@ -299,9 +301,11 @@ def run(args):
         score = calculated[str(i)]
         p = score['probability']
         after.append({**row, 'cards': score['names'], 'chosen': score['trophy_index'], 'raw': p,
-                      **score_metrics(p, score['trophy_index'])})
+                      **score_metrics(p, score['trophy_index'], confidence_exponent=1)})
+    j_compare = partial(compare, symmetric_calibration=True)
     report = {'set': args.set, 'window': before['window'], 'thresholds': THRESHOLDS, 'v6': before,
-              'J': compare_window(args.set, after, rows, expected, complete), 'J_scope': scope,
+              'J': compare_window(args.set, after, rows, expected, complete, compare_records=j_compare),
+              'J_scope': scope, 'J_confidence_exponent': 1, 'J_calibration_ceiling': 'both_cohorts',
               'shipped_parity_by_event': dict(overlap), 'archive_rows': len(rows),
               'fresh_fit': args.set in FRESH}
     if args.set in WIDEN:
@@ -313,7 +317,7 @@ def run(args):
                     eligible[row['pick']] += 1
         report['widening_report_only'] = {
             'v6': compare_window(args.set, baseline, rows, expected, complete, expanded=True),
-            'J': compare_window(args.set, after, rows, expected, complete, expanded=True),
+            'J': compare_window(args.set, after, rows, expected, complete, expanded=True, compare_records=j_compare),
             'additional_eligible_traditional_sources_by_pick': dict(eligible),
         }
     args.output.parent.mkdir(parents=True, exist_ok=True)

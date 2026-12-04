@@ -42,22 +42,22 @@ def approved_window(sid):
     return APPROVED.get(sid, 'phase2')
 
 
-def evaluate(name, records, puzzles, complete_trajectories, snapshot=None):
-    """Score one window with the unchanged gates; never fitted on these outcomes."""
+def evaluate(name, records, puzzles, complete_trajectories, snapshot=None, *, compare_records=compare):
+    """Score one window with its comparison gates."""
     window = WINDOWS[name]
     inside = [r for r in records if window['first'] <= r['pick'] <= window['last']]
     chosen = [p for p in puzzles if window['first'] <= p['pick_number'] <= window['last']]
     width = window['last'] - window['first'] + 1
     unusable = 1 - len(chosen)/width/max(1, complete_trajectories)
     result = {'window': {'first_pick': window['first'], 'last_pick': window['last']},
-              'all_picks': compare(inside), 'serving_picks': compare(interesting(inside)),
+              'all_picks': compare_records(inside), 'serving_picks': compare_records(interesting(inside)),
               'quality': {'usable_traditional_puzzles': len(chosen), 'unusable_fraction': unusable,
                           'pass': unusable <= THRESHOLDS['unusable_trajectory_fraction_max']}}
     checks = ['all_picks', 'serving_picks', 'quality']
     if window['late']:
         late = [r for r in inside if r['pick'] >= window['late']]
-        result['late_picks'] = compare(late)
-        result['serving_late_picks'] = compare(interesting(late))
+        result['late_picks'] = compare_records(late)
+        result['serving_late_picks'] = compare_records(interesting(late))
         checks += ['late_picks', 'serving_late_picks']
     if snapshot is not None:
         result['snapshot'] = snapshot
