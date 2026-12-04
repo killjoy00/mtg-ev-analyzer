@@ -11,7 +11,7 @@ name: Pool-aware v7 joint - shipped refit split
 # Runs only on commits tagged [shipped-refit-split].
 #
 # The original header follows.
-# Launched 2026-12-03 for MOM, then for DMU and OTJ (owner-approved follow-up runs).
+# Launched 2026-12-03 for MOM, then for DMU and OTJ, then 2026-12-04 for WOE (owner-approved follow-up runs).
 # Issue #1863, protocol "Shipped coefficients". After the owner accepts the
 # single read, the frozen recipe is refitted on baseline, residual and
 # validation together (six fits per format: the full fit and one per training
@@ -58,7 +58,7 @@ jobs:
       # one format's failed fold job must not cancel another format's
       fail-fast: false
       matrix:
-        set: [dmu, otj]
+        set: [woe]
         group: [a, b, c]
         include:
           - group: a
@@ -184,7 +184,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        set: [dmu, otj]
+        set: [woe]
     env:
       AWS_DEFAULT_REGION: auto
       RESEARCH_SET: ${{ matrix.set }}
