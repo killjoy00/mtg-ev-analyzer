@@ -55,6 +55,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 240
     env:
+      # The whole v7 membership (every format) is held in memory by the build and release scripts.
+      NODE_OPTIONS: --max-old-space-size=12288
       NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
       PROJECT_ID: patient-shadow-91417882
       AWS_DEFAULT_REGION: auto
