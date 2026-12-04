@@ -26,6 +26,7 @@ import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import modelVersions from '../model-versions.json' with {type:'json'};
 import {V7_COMPONENT_CARRY} from '../corpus-components.mjs';
+import selectionPolicy from '../data/selection-policy.json' with {type:'json'};
 
 export const SCORE_FORMAT_VERSION='v7-corpus-scores-1';
 export const CANDIDATE_FORMAT_VERSION='v7-corpus-candidate-2';
@@ -164,9 +165,18 @@ function args(argv) {
 // The shadow's exact membership (pool_aware_v7_joint_production.where_clause):
 // the v10 serving membership, Live components included, pack one, without
 // removed picks or excluded sources. Read-only: one bounded SELECT per page.
+// J's pick window, which is also the selection policy's max pick (2026-12-01
+// protocol rule): the shipped refit never scores a stored puzzle beyond it, and
+// no run serves one, so the v7 corpus does not carry it. Every puzzle inside
+// the window still needs its score record (--max-unscored 0).
+export function modelPickWindowSql(policy=selectionPolicy) {
+  const cube=Number(policy.max_pick?.['powered-cube']),mixed=Number(policy.max_pick?.mixed);
+  if(!Number.isInteger(cube)||!Number.isInteger(mixed))throw Error('The selection policy has no max pick.');
+  return `p.pick_number<=CASE WHEN p.set_id='powered-cube' THEN ${cube} ELSE ${mixed} END`;
+}
 export function exportParentsSql(membership) {
   return `SELECT p.puzzle_id,p.payload FROM draft_run_verified_puzzles p
-    WHERE (${membership}) AND p.pack_number=1
+    WHERE (${membership}) AND p.pack_number=1 AND ${modelPickWindowSql()}
       AND NOT EXISTS(SELECT 1 FROM draft_run_pick_removal_members m JOIN draft_run_pick_removals q USING(decision_key)
         WHERE m.puzzle_id=p.puzzle_id AND q.removed)
       AND NOT EXISTS(SELECT 1 FROM corpus_source_exclusions x WHERE x.set_id=p.set_id

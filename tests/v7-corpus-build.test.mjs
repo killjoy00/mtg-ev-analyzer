@@ -246,6 +246,16 @@ test('the parent export reads exactly the shadow membership, read-only',()=>{
   assert.match(corpusMembership({serving:true}),/c\.status='Live'/,'Live components are part of the membership');
 });
 
+test('the parent export stops at the model pick window, which is the selection max pick',()=>{
+  const policy=JSON.parse(fs.readFileSync(new URL('../data/selection-policy.json',import.meta.url)));
+  assert.deepEqual(policy.max_pick,{mixed:10,'powered-cube':11});
+  assert.ok(exportParentsSql(corpusMembership({serving:true})).includes("p.pick_number<=CASE WHEN p.set_id='powered-cube' THEN 11 ELSE 10 END"));
+  // The shipped refit's tables use the same window and never score a puzzle beyond it.
+  const tables=fs.readFileSync(new URL('../scripts/pool_aware_v7_joint_tables.py',import.meta.url),'utf8');
+  assert.ok(tables.includes("max_pick = 11 if sid == 'powered-cube' else 10"));
+  assert.ok(tables.includes("inside = [z for z in puzzles if z['pick'] <= max_pick]"));
+});
+
 test('v7 interesting rule: only the four-card minimum, for J corpora only (owner decision)',async()=>{
   const {draftRun}=await declaredModules();
   const pack=(corpus_version,probs)=>({corpus_version,historical_pick_id:'c1',candidates:probs.map((p,i)=>card(cardNames[i],i,p))});
