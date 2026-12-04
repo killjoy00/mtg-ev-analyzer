@@ -951,3 +951,4 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
   - On 3,000 random packs (Cube included), the database features and risk equal the study code's to 1e-15, with no near-tie mismatches.
   - The local PostgreSQL release test passes (36 checks, including each bucket and the near-tie protection).
   - The fast JavaScript lane passes in the committed and declared-v7 states.
+- **Owner decision (in chat, 2026-12-04):** "i don't want anyone to see difficulty". The web reveal label added earlier on this branch ("Easy pick" and so on) is removed, as the mobile one was. Difficulty is used only to choose puzzles.
