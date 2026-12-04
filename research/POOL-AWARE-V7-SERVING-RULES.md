@@ -73,10 +73,7 @@ For the v7 corpus, replace the implied-score floor with a **findability floor**.
 
 ## 3. Difficulty (direction decided; design pending)
 
-**For the v7 release (owner, 2026-12-04):** v7 keeps the `support-ratio-v1` bands, computed on J's probabilities. The J-based design below stays future work. Before the production switch:
-- report the Easy, Medium and Hard counts per format from the refit's sealed scores, next to v6's (aggregates only);
-- flag any format that cannot fill a run (1 Easy, 4 to 6 Medium, 1 to 3 Hard);
-- if any format falls short, the owner decides before activation.
+**For the v7 release (owner, 2026-12-04, superseding an earlier answer the same day):** v7 ships with a new difficulty rating (a new difficulty version), designed, tested and approved by the owner. It does not keep `support-ratio-v1`, and it is not deferred until after the release. The production switch is held until then; the refit, movement check, rebuild and staging to the development database go ahead. The per-format `support-ratio-v1` band counts (v7 next to v6, aggregates only, with a flag for formats that cannot fill a run of 1 Easy, 4 to 6 Medium and 1 to 3 Hard) are still produced, so the old and new ratings can be compared.
 
 Replace the top-two support ratio (`draft-run-difficulty.mjs:5-29`), which barely tracks player experience (`docs/DIFFICULTY-REVIEW-2026-11.md`, section 1), with two J measures:
 

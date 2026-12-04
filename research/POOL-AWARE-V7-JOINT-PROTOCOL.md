@@ -836,3 +836,30 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
 
   Otherwise, report in one line that the movement was within the predeclared limits, with the largest value of each measure and its format. Formats finished by split runs (MOM, DMU, OTJ, and WOE if needed) are judged the same way.
 - **Standing rule (2026-12-03):** "Just run things the way that gets them complete." Timeouts and infrastructure failures are handled without asking (re-runs or further splits) and reported afterward.
+
+### 2026-12-04, production switch on hold for a new v7 difficulty rating
+
+- **Owner decision (in chat):** "hold the production switch. Do not activate v7 until the new difficulty rating is designed, tested and approved by me; it ships with v7, not after."
+  - This supersedes the earlier answer the same day that v7 keeps `support-ratio-v1`.
+  - Go ahead as planned with the refit, the movement check (predeclared limits), the rebuild and staging into the development database. Then stop before activation and report to the owner.
+  - The display exponent change (1.0 for v7, PR #1956) and the per-format `support-ratio-v1` count report still ship, so the old and new ratings can be compared.
+  - A separate session builds the new rating. If it needs per-puzzle values the v7 build does not store, the v7 corpus is rebuilt and restaged.
+- **What the v7 build stores, per puzzle** (`scripts/v7-corpus.mjs build`, staged as `draft_run_verified_puzzles.payload`):
+  - the stored v10 or v6-component payload unchanged (pack, candidate ids and names, `pick_number`, `historical_pick_id`, `prior_picks`, source and event fields);
+  - each candidate's `model_probability` replaced by J's fold-isolated probability;
+  - new `puzzle_id`, `corpus_version`, `model_version` and source ids.
+
+  No other per-puzzle value is stored in the corpus. The private sealed score records (R2, never in clear outside a job) hold `probability`, `grades` (Map B, server-checked), `findability`, `trophy_index`, `pick` and `names`. Any rating that is a function of the payload needs no rebuild: findability, the top-two ratio, the expected Map B score (sum of p times the Map B award), entropy and similar. It needs only new rating rows. A rebuild and restage is needed only for inputs outside the payload, such as Pack One player outcomes per puzzle, v6 probabilities, or model quantities other than the candidate probabilities.
+- **How staging uses difficulty:**
+  - Inserting a row into `draft_run_verified_puzzles` fires `draft_run_rate_inserted_puzzle()` (migration 0089). The trigger writes one `draft_run_puzzle_ratings` row with `difficulty_version='support-ratio-v1'`, `rating` = round(100 times the second-highest over the highest probability) from `draft_run_rate_v1()`, `top_two_ratio`, `target_support_ratio` and `findability` (`pack1_trophy_findability()`).
+  - `band` is a generated column: rating under 50 is Easy, under 80 Medium, otherwise Hard.
+  - The v7 stage, `verify-staged` and `verify-active` steps (`scripts/v7-corpus-release.mjs`) require every staged puzzle to have a `support-ratio-v1` row with findability. That version is written as a literal there.
+- **How readiness and serving use difficulty:**
+  - The readiness key is the corpus version, `DRAFT_RUN_DIFFICULTY_VERSION` (`draft-run-difficulty.mjs`), the serving policy and the cache schema (`worker/corpus-readiness.mjs`).
+  - The readiness job builds the serving snapshot and inventory with a band per set, pick and puzzle, joined on that difficulty version. Activation requires a ready job for the key, and the readiness smoke checks single-set practice coverage per pick and band.
+  - Sessions and schedules pin their `difficulty_version`.
+- **What a new difficulty version touches:**
+  - `pack1_register_readiness_key` and `pack1_build_serving_snapshot` (0089) reject any difficulty other than `support-ratio-v1`.
+  - The practice selector functions (0045, 0051, re-derived in 0089) join ratings on that literal.
+  - So do `scripts/check-corpus-health.mjs`, `scripts/load-traditional-components.mjs`, `worker/corpus-admin.mjs`, `worker/admin-dashboard.mjs`, serving statistics and the v7 release script.
+  - A new version therefore needs a migration that rates (trigger or backfill) the staged v7 rows under it, accepts it in the readiness and snapshot functions and the selectors, and bumps `DRAFT_RUN_DIFFICULTY_VERSION` with the v7 declaration. The v7 corpus itself would not need rebuilding if the rating reads only the payload.
