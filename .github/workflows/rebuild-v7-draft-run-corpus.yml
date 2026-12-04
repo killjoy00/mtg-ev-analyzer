@@ -48,6 +48,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 240
     env:
+      # The whole v7 membership (every format) is held in memory by the build and release scripts.
+      NODE_OPTIONS: --max-old-space-size=12288
       INPUT_SHIPPED_REFIT_RUN_ID: ${{ inputs.shipped_refit_run_id }}
       INPUT_SUPPLEMENT_RUN_IDS: ${{ inputs.supplement_run_ids }}
       GH_TOKEN: ${{ github.token }}

@@ -177,19 +177,26 @@ async function exportParents(connection,output) {
   const {corpusDatabase}=await import('./neon-corpus-db.mjs');
   const {corpusMembership}=await import('../worker/corpus-components.mjs');
   const query=corpusDatabase(connection),parentVersion=V7_RELEASE.parentVersion,sql=exportParentsSql(corpusMembership({serving:true}));
-  let after='',text='';const counts={};
-  for(;;) {
-    const rows=(await query(sql,[parentVersion,after])).rows;
-    if(!rows.length)break;
-    for(const row of rows) {
-      const payload=typeof row.payload==='string'?JSON.parse(row.payload):row.payload;
-      if(payload.puzzle_id!==row.puzzle_id)throw Error('Stored payload identity mismatch.');
-      counts[payload.corpus_version]=(counts[payload.corpus_version]||0)+1;
-      text+=JSON.stringify(payload)+'\n';
+  // Written page by page: the whole membership is larger than one string can hold.
+  let after='';const counts={};
+  fs.mkdirSync(path.dirname(output),{recursive:true});
+  const partial=`${output}.partial`,fd=fs.openSync(partial,'w',0o600);
+  try {
+    for(;;) {
+      const rows=(await query(sql,[parentVersion,after])).rows;
+      if(!rows.length)break;
+      let page='';
+      for(const row of rows) {
+        const payload=typeof row.payload==='string'?JSON.parse(row.payload):row.payload;
+        if(payload.puzzle_id!==row.puzzle_id)throw Error('Stored payload identity mismatch.');
+        counts[payload.corpus_version]=(counts[payload.corpus_version]||0)+1;
+        page+=JSON.stringify(payload)+'\n';
+      }
+      fs.writeSync(fd,page);
+      after=rows.at(-1).puzzle_id;
     }
-    after=rows.at(-1).puzzle_id;
-  }
-  writePrivate(output,text);
+  } catch(error) {fs.closeSync(fd);fs.rmSync(partial,{force:true});throw error;}
+  fs.closeSync(fd);fs.chmodSync(partial,0o600);fs.renameSync(partial,output);
   console.log(JSON.stringify({parent_corpus_version:parentVersion,parents_by_version:counts}));
 }
 
