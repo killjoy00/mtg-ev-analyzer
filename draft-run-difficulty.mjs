@@ -2,7 +2,7 @@ import {V7_PARENT_CORPUS_VERSION,V7_COMPONENT_CARRY} from './corpus-components.m
 import {SERVING_POLICY_VERSION,FINDABILITY_SERVING_POLICY_VERSION} from './serving-quality.mjs';
 
 export const SUPPORT_RATIO_DIFFICULTY_VERSION = 'support-ratio-v1';
-export const V7_DIFFICULTY_VERSION = 'findability-quantile-v1';
+export const V7_DIFFICULTY_VERSION = 'gameplay-risk-v1';
 export const DRAFT_RUN_DIFFICULTY_VERSION = SERVING_POLICY_VERSION===FINDABILITY_SERVING_POLICY_VERSION
   ? V7_DIFFICULTY_VERSION : SUPPORT_RATIO_DIFFICULTY_VERSION;
 const v7Corpora=new Set([V7_PARENT_CORPUS_VERSION,...Object.values(V7_COMPONENT_CARRY)]);
@@ -16,6 +16,27 @@ export function difficultyBand(rating) {
   if (!Number.isInteger(rating) || rating < 0 || rating > 100) throw Error('Invalid difficulty rating.');
   return rating < 50 ? 'easy' : rating < 80 ? 'medium' : 'hard';
 }
+
+// gameplay-risk-v1 (owner decisions, 2026-12-04) encodes four buckets in the
+// rating: Easy 0-49, Medium Split 50-64, Medium Normal 65-79, Hard 80-100. The
+// stored band stays easy/medium/hard; only the run picker uses the medium kind.
+export const MEDIUM_SPLIT_MAX_RATING = 64;
+export const DIFFICULTY_SLOTS = Object.freeze(['easy','medium-split','medium-normal','hard']);
+export function difficultySlot(rating, version) {
+  const band = difficultyBand(Number(rating));
+  if (version !== V7_DIFFICULTY_VERSION || band !== 'medium') return band;
+  return Number(rating) <= MEDIUM_SPLIT_MAX_RATING ? 'medium-split' : 'medium-normal';
+}
+export const slotBand = slot => String(slot).startsWith('medium') ? 'medium' : slot;
+// An unavailable slot may draw from these, in order (exact first). Easy falls
+// back to the gentler Medium first; the two Medium kinds cover each other.
+export const SLOT_FALLBACKS = Object.freeze({easy:Object.freeze(['medium','medium-split','medium-normal']),
+  'medium-split':Object.freeze(['medium-normal']),'medium-normal':Object.freeze(['medium-split']),
+  medium:Object.freeze([]),hard:Object.freeze([])});
+// SQL for the same slot from draft_run_puzzle_ratings (alias r).
+export const slotSql = (version, alias='r') => version === V7_DIFFICULTY_VERSION
+  ? `CASE WHEN ${alias}.band='medium' THEN CASE WHEN ${alias}.rating<=${MEDIUM_SPLIT_MAX_RATING} THEN 'medium-split' ELSE 'medium-normal' END ELSE ${alias}.band END`
+  : `${alias}.band`;
 
 // This measures ambiguity between leading choices, not a calibrated human
 // success probability. Model/target disagreement is separate evidence.

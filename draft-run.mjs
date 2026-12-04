@@ -6,7 +6,7 @@ import {DAILY_SELECTION_VERSION,dailySetPlan,liveRegularSets} from './daily-sele
 import { rankCandidates } from './scoring.mjs';
 import { seededRandom } from './gameplay.mjs';
 import { sortPackByRarity } from './replay-data.mjs';
-import {rateDraftRunPuzzle,SUPPORT_RATIO_DIFFICULTY_VERSION,LEGACY_DIFFICULTY_VERSION,MAX_REROLL_RATING_DELTA,supportsDifficultyVersion} from './draft-run-difficulty.mjs';
+import {rateDraftRunPuzzle,difficultySlot,SLOT_FALLBACKS,SUPPORT_RATIO_DIFFICULTY_VERSION,LEGACY_DIFFICULTY_VERSION,MAX_REROLL_RATING_DELTA,supportsDifficultyVersion} from './draft-run-difficulty.mjs';
 import {DRAFT_RUN_SELECTION_VERSION,PREVIOUS_SELECTION_VERSION,DRAFT_RUN_LENGTH,isEightPickVersion,earlyRoundsForSelection,eligibleRunPuzzle,regularRunSet,chooseRunSet,runDifficultyBands,dailyRequiredSets,releasedRunSets,requiredSetRounds} from './draft-run-policy.mjs';
 import {gameDateKey} from './game-date.mjs';
 import {trophyDrafterFacts} from './draft-run-feedback.mjs?v=1';
@@ -445,7 +445,7 @@ export function selectDraftRun(pool, seed, environment = 'mixed', {daily=false,d
   const released=new Set(releasedRunSets(day));
   const live=metadata?new Set(metadata.filter(s=>s.status==='Live').map(s=>s.set_id)):null;
   const sorted = poolForEnvironment(pool, environment).filter(p=>meetsServingQuality(p)&&(!live||live.has(p.set_id))&&eligibleRunPuzzle(p)&&(environment==='powered-cube'||regularRunSet(p.set_id))&&(!daily||selectionVersion===DAILY_SELECTION_VERSION||!isEightPickVersion(selectionVersion)||environment==='powered-cube'||released.has(p.set_id))).sort((a,b) => a.puzzle_id.localeCompare(b.puzzle_id));
-  const bandsByPuzzle = new Map(sorted.map(p=>[p.puzzle_id,rateDraftRunPuzzle(p).band]));
+  const bandsByPuzzle = new Map(sorted.map(p=>{const r=rateDraftRunPuzzle(p);return [p.puzzle_id,difficultySlot(r.rating,r.version)];}));
   // Shuffle the composition, so difficulty does not disclose the round's role.
   // An unavailable Easy slot can fall back to Medium.
   const bands = runDifficultyBands(random,selectionVersion,sorted[0]?.difficulty_version),windows=runPickWindows(environment,selectionVersion);
@@ -456,7 +456,10 @@ export function selectDraftRun(pool, seed, environment = 'mixed', {daily=false,d
     let available = sorted.filter(p => eligiblePickForRound(round,p.pick_number,environment,selectionVersion) && !sources.has(p.source_draft_hash) && (forced.has(round)?p.set_id===forced.get(round):!required.includes(p.set_id)));
     const band = bands[round];
     let matching = available.filter(p => bandsByPuzzle.get(p.puzzle_id) === band);
-    if (!matching.length && band === 'easy') matching = available.filter(p => bandsByPuzzle.get(p.puzzle_id) === 'medium');
+    for (const fallback of SLOT_FALLBACKS[band] || []) {
+      if (matching.length) break;
+      matching = available.filter(p => bandsByPuzzle.get(p.puzzle_id) === fallback);
+    }
     available = matching;
     const fresh = available.filter(p => !sets.has(p.set_id));
     if (fresh.length && !forced.has(round)) available = fresh;

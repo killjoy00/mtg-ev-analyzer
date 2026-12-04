@@ -931,3 +931,24 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
 - The owner proposed treating the two Medium cohorts as Medium Split and Medium Normal. The [four-bucket simulation](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/47270222622/artifacts/15811451057) uses the prior exploratory band assignments unchanged. It compares 36 compositions with 1 to 3 Easy, 0 to 2 Hard, at least one of each Medium, and eight picks total. Easy slots go in rounds 1 to 5 and Hard slots in rounds 6 to 8. The score model draws independently from the 946 historical Daily puzzles rescored under Map B and weights the 28 formats equally. It does not model the same player's correlated scores across the run or the live Daily set rotation.
 - Recommend **2 Easy / 2 Medium Split / 3 Medium Normal / 1 Hard**. Its 10th/50th/90th run-score percentiles are 64/80/94, the closest of the mixes using all four buckets and one Hard to the historical target of 62/82/95. Its mean is 79.34 against a target of 79.85. Moving one slot from Medium Normal to Medium Split gives 65/81/94 and a mean of 80.18. A two-Hard composition (2 Easy / 2 Split / 2 Normal / 2 Hard) ties on percentile error at 63/80/93, with a mean of 78.92. The one-Hard recommendation keeps one slot for the highest-risk bucket.
 - The recommended mix filled all 300 allowed bucket orders in each of the 28 isolated formats. The smallest pool had 33 eligible puzzle rows in KTK. The Easy-to-Medium fallback was available and unused. This is shadow supply with Premier and Traditional pooled. Confirm distinct sources and the shipped candidate before release. The study changes no serving policy.
+
+### 2026-12-04, gameplay-risk-v1: four difficulty buckets, run mix and free-for-all practice (owner decisions, implemented)
+
+- **Owner decisions (in chat):**
+  - Difficulty uses four buckets: Easy, Medium Split, Medium Normal, Hard, as in the gameplay difficulty definition study (run 47268312873). Score risk decides Hard; a forgiving near-tie is never Hard.
+  - Daily run mix: 2 Easy, 1 or 2 Medium Split, Medium Normal for the rest, 1 Hard, random per run. Easy in rounds 1-5, Hard in rounds 6-8, the Medium kinds mixed across all rounds.
+  - No score target. Reasons: one Hard limits frustration; few near-ties keep picks interesting. Of 22 player reports since October 7, the one genuine "uninteresting" report was a near-tie between two equivalent fetch lands.
+  - Practice is a free-for-all: no difficulty mix.
+- **Forecast (run 47276252724, read-only, aggregates only):** one fit of the study's tail-aware forecast on every format with Daily history (946 puzzles, 121,874 answers, 17 formats). The standardisation and weights are in `data/v7-difficulty-policy.json`. On the isolated inventory the per-format cuts are about 0.30 to 0.33 predicted risk for Hard and 0.86 to 0.95 findability for Easy.
+- **Rating (`gameplay-risk-v1`, migration 0090):** computed in the database from each stored payload only. No rebuild.
+  - Inputs: Map B grades, findability, expected score, J's probability on cards below 50 (total and largest), and the count of credible choices earning 75 or more.
+  - Cuts: per format, from the staged eligible inventory (80th percentile of risk, 85th of findability). They are recorded once with the policy and are immutable.
+  - Encoding: Easy 0-49, Medium Split 50-64, Medium Normal 65-79, Hard 80-100, so the stored band stays easy, medium or hard. The run picker reads Split or Normal from the rating.
+- **Selection:**
+  - Live Daily selection draws by the four slots. An unavailable Easy falls back to Medium (Split first); the two Medium kinds cover each other.
+  - Practice draws each round's band in proportion to the eligible inventory, in both the batched plan and the reference selector.
+- **Checks:**
+  - On 3,000 random packs (Cube included), the database features and risk equal the study code's to 1e-15, with no near-tie mismatches.
+  - The local PostgreSQL release test passes (36 checks, including each bucket and the near-tie protection).
+  - The fast JavaScript lane passes in the committed and declared-v7 states.
+- **Owner decision (in chat, 2026-12-04):** "i don't want anyone to see difficulty". The web reveal label added earlier on this branch ("Easy pick" and so on) is removed, as the mobile one was. Difficulty is used only to choose puzzles.

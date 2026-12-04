@@ -67,8 +67,8 @@ try {
     }
   }
   if(V7_DECLARED)for(const set of catalog.sets) {
-    await query('SELECT pack1_prepare_v7_difficulty($1,$2::float8,$3::float8)',
-      [set.id,difficultyPolicy.hard_quantile,difficultyPolicy.easy_quantile]);
+    await query('SELECT pack1_prepare_v7_difficulty($1,$2::jsonb)',
+      [set.id,JSON.stringify(difficultyPolicy)]);
   }
   await refreshServingStatistics(query);
   await registerServingReadiness(query);
