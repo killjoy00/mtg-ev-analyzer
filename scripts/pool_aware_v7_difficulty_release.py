@@ -88,7 +88,7 @@ def evidence(scores, rows, peers):
                     raise ValueError('Invalid sealed Map B evidence.')
                 if s['puzzle_id'] in wanted:
                     observed[s['puzzle_id']] = (find, sum(a * b for a, b in zip(p, grades)), s['candidates'] >= 4)
-                if find >= backtest.FLOOR and s['candidates'] >= 4:
+                if find >= backtest.FLOOR and s['candidates'] >= 4 and s['pick'] <= (11 if sid == backtest.CUBE else 10):
                     stored.append((find, s['pick'], s['mode'], p, grades))
         inventory[sid] = stored
         for row in by_format[sid]:
@@ -146,17 +146,30 @@ def empirical_cut(values, quantile):
     return values[max(0, int(np.ceil(quantile * len(values))) - 1)]
 
 
-def fits_quantiles(rows, cuts):
+def fits_quantiles(rows, cuts, robust=False):
+    k = np.array([r['tm'] for r in rows])
+    n = np.array([r['n'] for r in rows])
+    formats = np.array([r['set'] for r in rows])
+    groups = [np.ones(len(rows), dtype=bool)]
+    if robust:
+        groups.extend(formats == s for s, count in Counter(formats).items() if count >= 50)
+
     def loss(pair):
-        group = band_indices(rows, cuts[pair])
-        k = np.array([r['tm'] for r in rows])
-        n = np.array([r['n'] for r in rows])
-        totals = np.bincount(group, weights=n, minlength=3)
-        if not np.all(totals):
-            return (1., 0.)
-        easy, medium, hard = np.bincount(group, weights=k, minlength=3) / totals
-        mismatch = max(.750001 - easy, 0) + max(medium - .75, .30 - medium, 0) + max(hard - .299999, 0)
-        return (mismatch, -(pair[0] + 1 - pair[1]))
+        bands = band_indices(rows, cuts[pair])
+        gaps = []
+        for mask in groups:
+            group = bands[mask]
+            totals = np.bincount(group, weights=n[mask], minlength=3)
+            if np.any(np.bincount(group, minlength=3) < 5):
+                gaps.append(1.)
+                continue
+            easy, medium, hard = np.bincount(group, weights=k[mask], minlength=3) / totals
+            # Pre-specified robustness sensitivity for both tails: look for a
+            # 2-point buffer pooled, and measure the worst format separately.
+            buffer = .02 if robust and mask is groups[0] else 0
+            gaps.append(max(.750001 + buffer - easy, 0) + max(medium - .75, .30 - medium, 0)
+                        + max(hard - (.299999 - buffer), 0))
+        return (max(gaps), sum(gaps), -(pair[0] + 1 - pair[1]))
     return min(QUANTILES, key=loss)
 
 
@@ -184,10 +197,10 @@ def outcomes_by_band(rows, predicted, rng):
     return report
 
 
-def windows(sid):
+def windows(sid, opens_at_two=False):
     if sid == backtest.CUBE:
         return range(2, 10)
-    return range(1, 9)
+    return [2, 2, 3, 4, 5, 6, 7, 8] if opens_at_two else range(1, 9)
 
 
 def split_mix(mix):
@@ -196,17 +209,20 @@ def split_mix(mix):
 
 
 def supply_and_simulate(inventory, cuts, target, live, rng):
-    report, banks = {}, {}
+    report, banks, windows_by_set = {}, {}, {}
     for sid, rows in inventory.items():
         low, high = cuts[sid]
         counts = defaultdict(Counter)
         bank = defaultdict(lambda: np.zeros(101))
-        picks = tuple(windows(sid))
+
         for f, pick, mode, p, grades in rows:
             band = 0 if f > high else 2 if f < low else 1
             counts[pick, band][mode] += 1
             np.add.at(bank[pick, band], grades, p)
-        report[sid] = {'hard_cut': low, 'easy_cut': high, 'live': sid in live,
+        opens_at_two = sid != backtest.CUBE and min(sum(counts[1, b].values()) for b in (1, 2)) < 16
+        picks = tuple(windows(sid, opens_at_two))
+        windows_by_set[sid] = picks
+        report[sid] = {'opening_pick': picks[0], 'hard_cut': low, 'easy_cut': high, 'live': sid in live,
                        'counts_by_pick_and_band': {str(p): {b: dict(counts[p, i]) for i, b in enumerate(backtest.BANDS)}
                                                    for p in picks},
                        'mixes': {}}
@@ -232,7 +248,7 @@ def supply_and_simulate(inventory, cuts, target, live, rng):
             draws = 12000
             orders = np.column_stack([rng.permuted(np.tile(b, (draws, 1)), axis=1) for b in (early, late)])
             total = np.zeros(draws)
-            for slot, pick in enumerate(windows(sid)):
+            for slot, pick in enumerate(windows_by_set[sid]):
                 for band in np.unique(orders[:, slot]):
                     mask = orders[:, slot] == band
                     dist = banks[sid][pick, int(band)]
@@ -252,25 +268,30 @@ def analyze(rows, inventory, target, live):
     eligible = [r for r in rows if r['eligible']]
     sorted_find = {sid: sorted(r[0] for r in rs) for sid, rs in inventory.items() if rs}
     cuts = {pair: {s: tuple(empirical_cut(v, q) for q in pair) for s, v in sorted_find.items()} for pair in QUANTILES}
-    full = fits_quantiles(eligible, cuts)
+    return {'puzzles': len(rows), 'eligible_puzzles': len(eligible),
+            'predictive_comparison': predictive_comparison(rows, rng),
+            'run_target_historical_daily': target,
+            'pooled_calibration': evaluate_quantiles(eligible, inventory, cuts, target, live, rng),
+            'format_robust_calibration': evaluate_quantiles(eligible, inventory, cuts, target, live, rng, robust=True)}
+
+
+def evaluate_quantiles(eligible, inventory, cuts, target, live, rng, robust=False):
+    full = fits_quantiles(eligible, cuts, robust)
     held, trained_cuts = np.empty(len(eligible), dtype=int), {}
     formats = np.array([r['set'] for r in eligible])
     by_format = {}
     for s in sorted(set(formats)):
         sel = formats == s
-        pair = fits_quantiles([r for r, keep in zip(eligible, sel) if not keep], cuts)
+        pair = fits_quantiles([r for r, keep in zip(eligible, sel) if not keep], cuts, robust)
         trained_cuts[s] = list(pair)
         test = [r for r, keep in zip(eligible, sel) if keep]
         held[sel] = band_indices(test, cuts[pair])
         if len(test) >= 20:
             by_format[s] = outcomes_by_band(test, held[sel], rng)
     supply, simulation = supply_and_simulate(inventory, cuts[full], target, live, rng)
-    return {'puzzles': len(rows), 'eligible_puzzles': len(eligible),
-            'predictive_comparison': predictive_comparison(rows, rng),
-            'all_joined_floor_summary': {'removed_puzzles': len(rows) - len(eligible)},
-            'selected_format_inventory_quantiles': list(full), 'training_quantiles_by_held_out_format': trained_cuts,
+    return {'selected_format_inventory_quantiles': list(full), 'training_quantiles_by_held_out_format': trained_cuts,
             'held_out_bands': outcomes_by_band(eligible, held, rng), 'held_out_bands_by_format': by_format,
-            'supply': supply, 'run_target_historical_daily': target, 'simulation_one_format_uniform_j': simulation}
+            'supply': supply, 'simulation_one_format_uniform_j': simulation}
 
 
 def main():

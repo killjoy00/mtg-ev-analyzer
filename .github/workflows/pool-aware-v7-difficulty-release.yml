@@ -18,6 +18,7 @@ jobs:
       AWS_DEFAULT_REGION: auto
       SCORE_RUN_ID: '47039288854'
       SCORE_AREA: isolated-shadow
+      END_DAY: "2026-12-03"
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -75,7 +76,7 @@ jobs:
           printf '%s' "$connection" > "$connection_file"
           unset connection
           python scripts/pool_aware_v7_difficulty_release.py --connection-file "$connection_file" \
-            --scores "$RUNNER_TEMP/difficulty-private" --output artifacts/difficulty/release-study.json
+            --scores "$RUNNER_TEMP/difficulty-private" --end "$END_DAY" --output artifacts/difficulty/release-study.json
       - if: always()
         run: rm -rf "$RUNNER_TEMP/difficulty-private"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
