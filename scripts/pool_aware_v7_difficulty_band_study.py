@@ -34,7 +34,7 @@ def pack_features(probabilities, grades, trophy):
             float(len(very_safe) >= 3 and sum(very_safe) >= .75))
 
 
-def read_evidence(path, rows, peers):
+def read_evidence(path, rows, peers, include_histograms=False):
     use = defaultdict(list)
     inventory, puzzles = {}, []
     for row in rows:
@@ -70,8 +70,13 @@ def read_evidence(path, rows, peers):
                 continue
             mistakes = [c for c, g in per_card if g < 50]
             good_choices = sum(c / n >= CREDIBLE for c, g in per_card if g >= 75)
-            puzzles.append((sid, item[0], n, row['tm'], sum(mistakes), sum(c*g for c,g in per_card),
-                            max(mistakes, default=0) / n >= CREDIBLE, good_choices >= 2))
+            item_row = (sid, item[0], n, row['tm'], sum(mistakes), sum(c*g for c,g in per_card),
+                        max(mistakes, default=0) / n >= CREDIBLE, good_choices >= 2)
+            if include_histograms:
+                histogram = np.bincount([grade for _, grade in per_card],
+                                        weights=[count for count, _ in per_card], minlength=101)
+                item_row += (row['pick'], histogram / n)
+            puzzles.append(item_row)
     return inventory, puzzles
 
 

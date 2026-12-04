@@ -1,4 +1,4 @@
-name: Pool-aware v7 - gameplay difficulty definitions
+name: Pool-aware v7 - four-bucket run mixes
 on:
   push:
     branches: [codex/v7-difficulty-band-study]
@@ -7,11 +7,11 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: v7-difficulty-band-study
+  group: v7-difficulty-four-bucket-mix
   cancel-in-progress: false
 jobs:
   backtest:
-    if: github.repository == 'killjoy00/mtg-ev-analyzer' && contains(github.event.head_commit.message, '[difficulty-band-study]')
+    if: github.repository == 'killjoy00/mtg-ev-analyzer' && contains(github.event.head_commit.message, '[difficulty-four-bucket-mix]')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -28,7 +28,7 @@ jobs:
       - run: |
           python -m pip install --disable-pip-version-check -r research/card-strength-requirements.txt 'psycopg[binary]==3.2.9'
           npm install -g neon@4.17.4
-          python scripts/pool_aware_v7_difficulty_band_study.py --self-test
+          python scripts/pool_aware_v7_difficulty_four_bucket_mix.py --self-test
           node scripts/v7-corpus-scores-seal.mjs self-test
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
@@ -63,7 +63,7 @@ jobs:
             node scripts/v7-corpus-scores-seal.mjs open "$sealed" "$RUNNER_TEMP/difficulty-private/$format.jsonl"
             rm -f "$sealed"
           done
-      - name: Evaluate gameplay difficulty definitions on historical card choices
+      - name: Simulate four-bucket run mixes from historical card choices
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
@@ -74,12 +74,12 @@ jobs:
           echo "::add-mask::$connection"
           printf '%s' "$connection" > "$connection_file"
           unset connection
-          python scripts/pool_aware_v7_difficulty_band_study.py --connection-file "$connection_file" \
-            --scores "$RUNNER_TEMP/difficulty-private" --end "$END_DAY" --output artifacts/difficulty/difficulty-band-study.json
+          python scripts/pool_aware_v7_difficulty_four_bucket_mix.py --connection-file "$connection_file" \
+            --scores "$RUNNER_TEMP/difficulty-private" --end "$END_DAY" --output artifacts/difficulty/difficulty-four-bucket-mix.json
       - if: always()
         run: rm -rf "$RUNNER_TEMP/difficulty-private"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: v7-difficulty-band-study
+          name: v7-difficulty-four-bucket-mix
           if-no-files-found: error
-          path: artifacts/difficulty/difficulty-band-study.json
+          path: artifacts/difficulty/difficulty-four-bucket-mix.json
