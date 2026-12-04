@@ -60,16 +60,23 @@ test('the rebuild and the split workflow use the sources',()=>{
   assert.ok(rebuild.indexOf('v7-refit-sources.mjs')<rebuild.indexOf('neon connection-string'),'sources are checked before any data is read');
   const split=fs.readFileSync('.github/workflows/pool-aware-v7-joint-shipped-refit-split.yml','utf8');
   assert.match(split,/^name: Pool-aware v7 joint - shipped refit split$/m);
-  assert.equal(split.match(/contains\(github\.event\.head_commit\.message, '\[shipped-refit-split\]'\)/g).length,2,'both jobs are tag-gated');
+  assert.equal(split.match(/contains\(github\.event\.head_commit\.message, '\[shipped-refit-split\]'\)/g).length,3,'all three jobs are tag-gated');
   assert.match(split,/paths: \['\.github\/workflows\/pool-aware-v7-joint-shipped-refit-split\.yml'\]/);
   assert.match(split,/--fold-only '\$\{\{ matrix\.folds \}\}' --fold-fits-out/);
   assert.match(split,/--fold-fits-in "\$\{fits\[@\]\}"/);
-  assert.match(split,/needs: folds/);
+  assert.match(split,/  folds:\n    needs: tables\n/);
+  assert.match(split,/  join:\n    needs: \[tables, folds\]\n/);
+  // one table build per format, sealed, opened by every fold job and the join (two builds can differ)
+  assert.equal(split.match(/pool_aware_v7_joint_tables\.py --phase shipped/g).length,1,'the tables are built once per format');
+  assert.equal(split.match(/node scripts\/v7-split-tables-seal\.mjs seal /g).length,1);
+  assert.equal(split.match(/node scripts\/v7-split-tables-seal\.mjs open /g).length,2);
+  assert.equal(split.match(/sha256sum "\$tables\.npz"/g).length,2);
+  assert.match(split,/\(\( \$\{#fits\[@\]\} == 5 \)\)/);
   assert.match(split,/group: pool-aware-v7-joint-shipped-refit-split-\$\{\{ github\.sha \}\}\n\s+cancel-in-progress: false/);
-  assert.match(split,/fail-fast: false\n\s+matrix:\n\s+set: \[[a-z0-9, -]+\]\n\s+group: \[a, b, c\]/);
-  // the fold jobs and the join cover the same formats
+  assert.match(split,/fail-fast: false\n\s+matrix:\n\s+set: \[[a-z0-9, -]+\]\n\s+group: \[a, b, c, d, e\]/);
+  // the tables, fold and join jobs cover the same formats
   const sets=[...split.matchAll(/^\s+set: \[([a-z0-9, -]+)\]$/gm)].map(m=>m[1]);
-  assert.equal(sets.length,2);assert.equal(sets[0],sets[1]);
+  assert.equal(sets.length,3);assert.equal(new Set(sets).size,1);
   // the join's artifact name matches the rebuild's download pattern; fold artifacts do not
   assert.match(split,/name: pool-aware-v7-joint-shipped-refit-\$\{\{ matrix\.set \}\}/);
   assert.match(split,/name: pool-aware-v7-joint-fold-fits-\$\{\{ matrix\.set \}\}-\$\{\{ matrix\.group \}\}/);

@@ -1,0 +1,10 @@
+{
+  "operation": "rebuild-v7-corpus",
+  "corpus_version": "elite-trophy-colour-stage-v11",
+  "model_version": "strong-player-colour-stage-v7",
+  "shipped_refit_run_id": "47154526208",
+  "supplement_run_ids": [
+    "47277410253"
+  ],
+  "owner_approval": "Owner, issue #1863, 2026-12-04: finish the refit, the rebuild and staging into the development database as planned, then stop before activation. Split runs approved for the formats whose main-run jobs hit the job time limit (MOM, DMU and OTJ). The movement check was withdrawn by the owner. Production activation is on hold until the owner approves the new difficulty rating."
+}
