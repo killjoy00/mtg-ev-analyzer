@@ -118,10 +118,15 @@ export async function verifyLabQueue(client){
     const events=(await q('SELECT action,revision FROM pack1_lab_events WHERE week_key=$1::date ORDER BY id',[week])).rows;
     assert.deepEqual(events,[{action:'review_ready',revision:1},{action:'revise',revision:1},{action:'review_ready',revision:2},{action:'approve',revision:2}]);
     // Exercise the real SQL publication receipt lifecycle in the rollback-only DB.
-    const publishNow=new Date(result.publish_at),tokenHash='a'.repeat(64),imageHash='b'.repeat(64);
+    // Admission is stamped by the database clock (clock_timestamp()), so the
+    // device clock follows real time once the fixed publish time has passed;
+    // otherwise a run after 2026-12-04T18:00Z sees a post published before
+    // its own admission and fails lab-publication-unverified.
+    const publishAt=Date.parse(result.publish_at),publishNow=new Date(publishAt),tokenHash='a'.repeat(64),imageHash='b'.repeat(64);
+    const deviceNow=()=>new Date(Math.max(publishAt,Date.now()));
     const ticketEnv={PACK1_RATE_LIMIT_SECRET:'fixture-lab-receipt-secret-0000000000'};
     let found=null;
-    const device={query:raw,clock:()=>publishNow,find:async()=>found,tokenHash,seal:d=>sealSnapshot(d,ticketEnv),open:(t,o)=>openSnapshot(t,ticketEnv,o),metadata:b=>({hash:b.image_sha256,width:b.width,height:b.height})};
+    const device={query:raw,clock:deviceNow,find:async()=>found,tokenHash,seal:d=>sealSnapshot(d,ticketEnv),open:(t,o)=>openSnapshot(t,ticketEnv,o),metadata:b=>({hash:b.image_sha256,width:b.width,height:b.height})};
     assert.equal((await labDeviceAction({action:'lab-prepare'},device)).status,'lab-disabled');
     assert.equal((await labDeviceAction({action:'lab-prepare'},{...device,enabled:true,clock:()=>new Date(publishNow.getTime()-1)})).status,'lab-awaiting-approval');
     const enabled={...device,enabled:true};
@@ -136,7 +141,7 @@ export async function verifyLabQueue(client){
     await assert.rejects(labDeviceAction({action:'lab-admit',...params},enabled),/lab-claim-mismatch/);
     assert.equal((await labDeviceAction({action:'lab-queued',...params},enabled)).status,'queued-awaiting-verification');
     assert.equal((await labDeviceAction({action:'lab-status'},device)).pending.length,1);
-    found={title:prepared.title,url:'https://www.patreon.com/posts/987654',publishedAt:publishNow.toISOString()};
+    found={title:prepared.title,url:'https://www.patreon.com/posts/987654',publishedAt:deviceNow().toISOString()};
     // Provider and browser are mocked; actual SQL receipt transitions are not.
     assert.equal((await labDeviceAction({action:'lab-find',week},device)).found.url,found.url);
     assert.equal((await labDeviceAction({action:'lab-finish',week,url:found.url,publishedAt:found.publishedAt,visualVerified:true},device)).status,'verified');
