@@ -1,0 +1,346 @@
+#!/usr/bin/env python3
+"""Compare pinned v6 admission and symmetric calibration on shipped J support.
+
+This job consumes pinned public archives and sealed historical scores. It
+produces one aggregate report and never connects to a database.
+"""
+
+import argparse
+from collections import Counter
+from functools import partial
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+from unittest.mock import patch
+
+import numpy as np
+
+import pool_aware_v7_corpus_scores as scores
+import pool_aware_v7_joint_embedding as embedding
+import pool_aware_v7_joint_model as joint
+import pool_aware_v7_joint_tables as features
+from format_research import cohort
+from import_all_trophies import read_gzip_jsonl
+from traditional_puzzles import EVENTS, THRESHOLDS, compare, record, score_metrics
+from traditional_v4_revalidation import build_v4_models, complete_source, cube_traditional_cohort, grader_for
+import v6_traditional as v6
+from v6_rebuild import ROOT, phase_files, pins, read, sha, traditional_pin
+
+CONFIG = ROOT / 'research/POOL-AWARE-V7-JOINT-CONFIG.json'
+RARITY_SHA = 'caa9ce7a2225831999c95db1ce48840b309a94f7f99e5f3f751448cd227e9123'
+MAIN, SUPPLEMENT = 47154526208, 47277410253
+SPLIT = {'mom', 'dmu', 'otj'}
+LIVE = frozenset('blb bro dft dmu dsk eoe fdn fin fra hob lci ltr mkm mom msh neo one otj powered-cube snc sos tdm woe'.split())
+EXCLUDED = frozenset(('mh3', 'ktk', 'hbg', 'pio'))
+FRESH = frozenset(('hbg', 'pio'))
+WIDEN = {'fra': (1, 8, 7), 'powered-cube': (2, 9, 8)}
+
+
+class AdmissionError(Exception):
+    """A short, aggregate-only reason safe to display in public CI."""
+
+
+def require(condition, message):
+    if not condition:
+        raise AdmissionError(message)
+
+
+def restored_archive(pin, directory):
+    file = directory / (pin['sha256'] + '.csv.gz')
+    base = 's3://' + os.environ['R2_BUCKET']
+    for prefix in ('v6-build', 'v5-build'):
+        result = subprocess.run([
+            'aws', 's3', 'cp', f'{base}/{prefix}/sources/{file.name}', str(file),
+            '--endpoint-url', os.environ['R2_ENDPOINT'], '--only-show-errors',
+        ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if result.returncode == 0:
+            require(file.stat().st_size == pin['compressed_bytes'] and sha(file) == pin['sha256'],
+                    'v6 archive length or fingerprint mismatch')
+            return file
+    raise AdmissionError('pinned v6 archive could not be restored')
+
+
+def draft_hash(sid, event, did):
+    value = f'{sid}|{did}' if event == EVENTS[0] else f'{sid}|{event}|{did}'
+    return sha256(value.encode()).hexdigest()[:32]
+
+
+def key_for(sid, event, did, pick):
+    return event, draft_hash(sid, event, did), pick
+
+
+def stored_puzzles(path, event):
+    return {(event, p['source_draft_hash'], p['pick_number']): p for p in read_gzip_jsonl(path)}
+
+
+def ensure_trajectory(puzzle, example):
+    names = [c['name'] for c in puzzle['candidates']]
+    chosen = next(c['name'] for c in puzzle['candidates'] if c['id'] == puzzle['historical_pick_id'])
+    pool = [c['name'] for c in puzzle['prior_picks']]
+    require(set(names) == set(example.candidates) and chosen == example.historical_pick
+            and Counter(pool) == example.pool, 'stored and archive trajectory mismatch')
+    return names, pool
+
+
+def reference(v6_dir, sid):
+    origin = read(ROOT / 'results/v6-rebuild/v6-environment-origin.json')
+    identity = origin['build_identity']
+    for folder in ('trophies', 'traditional'):
+        directory = v6_dir / folder
+        require(read(directory / 'checkpoint.json') == {
+            'identity': identity, 'files': phase_files(directory),
+        }, 'v6 reference checkpoint identity mismatch')
+    path = v6_dir / 'trophies' / sid
+    manifest = read(path / 'manifest.json')
+    summary = read(v6_dir / 'traditional/summary.json')
+    pin = pins()[sid]
+    require(summary['set'] == sid and summary['model_version'] == v6.V6_MODEL
+            and manifest['input_signature'] == summary['production_input_signature']
+            and manifest['source_archive'] == pin['source_archive']
+            and manifest['skill_source'] == pin['skill_source'],
+            'v6 reference provenance mismatch')
+    require(summary['pass'] == (sid in LIVE), 'v6 reference verdict mismatch')
+    return path, manifest, summary
+
+
+def read_original(directory, pin):
+    manifest = read(directory / 'manifest.json')
+    require(manifest['source_archive'] == pin['source_archive'], 'original Traditional archive pin mismatch')
+    for filename, field in (('puzzles', 'puzzle_file_sha256'), ('trophies', 'ledger_file_sha256')):
+        expected = pin['artifact'][field]
+        require(expected == manifest[field] == sha(directory / f'{filename}.jsonl.gz'),
+                'original Traditional artifact fingerprint mismatch')
+    return stored_puzzles(directory / 'puzzles.jsonl.gz', EVENTS[1])
+
+
+def load_cohorts(args):
+    sid = args.set
+    path, manifest, summary = reference(args.v6, sid)
+    trad_pin = traditional_pin(sid)
+    premier = restored_archive(manifest['source_archive'], args.private)
+    games = restored_archive(manifest['skill_source'], args.private)
+    trad = restored_archive(trad_pin['source_archive'], args.private)
+    built = build_v4_models(sid, premier, games, manifest)
+    with patch.object(v6, 'BUILD', args.v6.parent):
+        require(v6.parity(sid, built) == summary['v6_parity_picks'], 'v6 reference probability parity count mismatch')
+    tr, tr_audit = cube_traditional_cohort(trad) if sid == 'powered-cube' else cohort(trad, EVENTS[1])
+    require(tr_audit == summary['traditional_cohort'] and not set(tr) & built['training'],
+            'v6 Traditional cohort or isolation mismatch')
+    pr = {}
+    for did in sorted(built['qualified']):
+        valid, _, reason = complete_source(built['output'][did], sid)
+        if not reason:
+            pr[did] = valid
+    stored = stored_puzzles(path / 'puzzles.jsonl.gz', EVENTS[0])
+    old_trad = (args.v6 / 'traditional/puzzles.jsonl.gz')
+    if old_trad.exists():
+        stored.update(stored_puzzles(old_trad, EVENTS[1]))
+    original = read_original(args.original, trad_pin) if args.original else None
+
+    baseline, rows, references = [], [], {}
+    window = v6.WINDOWS[v6.approved_window(sid)]
+    first, last = (WIDEN[sid][:2] if sid in WIDEN else (window['first'], window['last']))
+    for event, drafts in zip(EVENTS, (pr, tr)):
+        for did, decisions in sorted(drafts.items()):
+            for example in decisions:
+                pick = example.raw_pick_number + 1
+                if not first <= pick <= last:
+                    continue
+                v6_row = record(sid, event, did, example, grader_for(event, did, built))
+                key = key_for(sid, event, did, pick)
+                old = stored.get(key)
+                names, pool = (ensure_trajectory(old, example) if old else
+                               (v6_row['cards'], list(Counter(example.pool).elements())))
+                support = dict(zip(v6_row['cards'], v6_row['raw']))
+                index = len(rows)
+                if old:
+                    references[index] = old['puzzle_id']
+                if original is not None and key in original:
+                    ensure_trajectory(original[key], example)
+                baseline.append(v6_row)
+                rows.append({
+                    'mode': event, 'pick': pick, 'names': names, 'pool': pool, 'stored': {}, 'interesting': False,
+                    'trophy': example.historical_pick, 'support': [support[name] for name in names],
+                    'source_hash': key[1], 'puzzle_id': str(index), 'corpus_version': 'traditional-admission-research',
+                    'inventory': key in (original if original is not None else stored),
+                })
+    expected = summary['windows'][v6.approved_window(sid)]
+    official = [r for r, row in zip(baseline, rows)
+                if row['inventory'] and row['mode'] == EVENTS[1] and window['first'] <= r['pick'] <= window['last']]
+    require(len(official) == expected['quality']['usable_traditional_puzzles'],
+            'v6 Traditional publication cohort count mismatch')
+    return baseline, rows, references, expected, len(tr)
+
+
+def compare_window(sid, records, rows, expected, complete, *, expanded=False, compare_records=compare):
+    name = v6.approved_window(sid)
+    spec = v6.WINDOWS[name]
+    if expanded:
+        first, last, late = WIDEN[sid]
+        spec = {'first': first, 'last': last, 'late': late}
+    inventory = [{'pick_number': row['pick']} for row in rows if row['inventory'] and row['mode'] == EVENTS[1]]
+    with patch.dict(v6.WINDOWS, {name: spec}):
+        return v6.evaluate(name, records, inventory, complete, expected.get('snapshot'),
+                           compare_records=compare_records)
+
+
+def read_sealed(sid, root, private, config):
+    report = read(root / f'v7-corpus-scores-{sid}.json')
+    fit = read(root / f'shipped-fit-{sid}.json')
+    exponent = float(config['temperature_exponents']['J'][report['scope']])
+    tau = float(config['map_b']['tau_powered_cube' if sid == 'powered-cube' else 'tau_regular'])
+    run = SUPPLEMENT if sid in SPLIT else MAIN
+    key = report['sealed_r2_key']
+    prefix = f'v7-build/corpus-scores/shipped/{run}-'
+    require(key.startswith(prefix) and key.endswith(f'/{sid}.sealed.json')
+            and key[len(prefix):].split('/')[0].isdigit()
+            and report['set'] == fit['set'] == sid and report['fit_phase'] == fit['phase'] == 'shipped'
+            and report['scope'] == fit['scope'] and report['recipe'] == config['recipe']['name']
+            and report['temperature_exponent'] == exponent and report['tau'] == tau
+            and report['grade_parity']['mismatches'] == 0,
+            'sealed J score manifest or fit identity mismatch')
+    sealed, plain = private / 'score.sealed', private / 'score.jsonl'
+    subprocess.run(['aws', 's3', 'cp', f's3://{os.environ["R2_BUCKET"]}/{key}', str(sealed),
+                    '--endpoint-url', os.environ['R2_ENDPOINT'], '--only-show-errors'],
+                   check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    require(sha(sealed) == report['sealed_sha256'], 'sealed J score fingerprint mismatch')
+    subprocess.run(['node', 'scripts/v7-corpus-scores-seal.mjs', 'open', sealed, plain], check=True)
+    records = {}
+    with plain.open() as handle:
+        for line in handle:
+            row = json.loads(line)
+            require(row['puzzle_id'] not in records, 'duplicate sealed J puzzle record')
+            records[row['puzzle_id']] = row
+    require(len(records) == report['counts']['scored'] and scores.digest(records) == report['records_sha256'],
+            'opened J score inventory mismatch')
+    parameters = root / f'shipped-parameters-{sid}.npz'
+    with np.load(parameters, allow_pickle=False) as data:
+        params = {key: data[key] for key in data.files}
+    require(params['embedding_v'].shape[1] == config['embedding_selection'][sid]['rank'],
+            'shipped J coefficient rank mismatch')
+    return records, params, report
+
+
+def archive_scores(args, rows, params, config):
+    sid, private = args.set, args.private
+    tables = private / 'tables'
+    features.tables(sid, args.prior, args.rarity, RARITY_SHA, tables, phase='shipped', archive_rows=rows,
+                    fitted_cards=None if params is None else params['cards'].tolist())
+    table = tables / f'joint-tables-{sid}.npz'
+    cfg = joint.Config(**config['recipe'])
+    result = private / 'fit'
+    if params is None:
+        require(sid in FRESH, 'a shipped fit is required for this format')
+        meta = joint.shadow_final(table, cfg, config['temperature_exponents'], result,
+                                  embedding_selection=config['embedding_selection'])
+        export = result / 'shadow-probabilities-J.npz'
+        scope = meta['scope']
+    else:
+        t = joint.Tables(table)
+        require(t.production.all() and not t.train.any() and np.array_equal(t.cards, params['cards']),
+                'J inference table dimensions changed')
+        require(not np.any(t.isolation[[row['mode'] == EVENTS[1] for row in rows]] >= 0),
+                'Traditional rows intersect the fitted Premier cohort')
+        design = embedding.EmbeddedDesign(t, cfg)
+        utility = design.score(params['w'], params['embedding_v']) + design.strong_scoring_correction(params['w'])
+        for fold in sorted(set(t.isolation) - {-1}):
+            w, vector = f'fold{fold}_w', f'fold{fold}_v'
+            require(w in params and vector in params, 'a required shipped source-excluding J fold is absent')
+            use = np.repeat(t.isolation == fold, t.sizes)
+            fold_utility = design.score(params[w], params[vector]) + design.strong_scoring_correction(params[w])
+            utility[use] = fold_utility[use]
+        export = private / 'production.npz'
+        joint.export_probabilities(t, utility, export, t.production)
+        evidence = read(table.with_suffix('.json'))['provenance']['evidence_class']
+        scope = 'powered-cube' if sid == 'powered-cube' else 'strict' if evidence == 'strict_game_time' else 'legacy'
+    map_path = private / 'map.json'
+    map_path.write_text(json.dumps([{**row, 'ordinal': i} for i, row in enumerate(rows)]))
+    exponent = config['temperature_exponents']['J'][scope]
+    tau = config['map_b']['tau_powered_cube' if sid == 'powered-cube' else 'tau_regular']
+    calculated, counts = scores.score(sid, export, map_path, scope, exponent, tau)
+    require(counts['scored'] == len(rows) and not counts['unscored'], 'admission decisions were unscored')
+    checked = private / 'checked.jsonl'
+    scores.write_private(checked, calculated)
+    subprocess.run(['node', 'scripts/v7-corpus-grade-parity.mjs', 'check', sid, checked], check=True)
+    return calculated, scope
+
+
+def compare_sealed(rows, references, calculated, sealed):
+    overlap = Counter()
+    for index, puzzle_id in references.items():
+        pinned = sealed.get(puzzle_id)
+        if pinned is None:
+            continue
+        new = calculated[str(index)]
+        require(all(new[key] == pinned[key] for key in ('mode', 'pick', 'names', 'trophy_index')),
+                'archive and sealed J puzzle identity mismatch')
+        require(new['probability'] == pinned['probability'] and new['grades'] == pinned['grades'],
+                'shipped J probability or grade parity mismatch')
+        overlap[rows[index]['mode']] += 1
+        calculated[str(index)] = pinned
+    return overlap
+
+
+def run(args):
+    config = read(CONFIG)
+    baseline, rows, references, expected, complete = load_cohorts(args)
+    before = compare_window(args.set, baseline, rows, expected, complete)
+    require(before == expected, 'reconstructed v6 gate differs from the pinned reference')
+    sealed, params, pinned = read_sealed(args.set, args.shipped, args.private, config) if args.shipped else ({}, None, None)
+    calculated, scope = archive_scores(args, rows, params, config)
+    require(pinned is None or pinned['scope'] == scope, 'shipped J score scope mismatch')
+    overlap = compare_sealed(rows, references, calculated, sealed)
+    if pinned:
+        require(overlap[EVENTS[0]] > 200 and (args.set not in LIVE or overlap[EVENTS[1]] > 200),
+                'insufficient independently matched sealed J score records')
+    after = []
+    for i, row in enumerate(baseline):
+        score = calculated[str(i)]
+        p = score['probability']
+        after.append({**row, 'cards': score['names'], 'chosen': score['trophy_index'], 'raw': p,
+                      **score_metrics(p, score['trophy_index'], confidence_exponent=1)})
+    j_compare = partial(compare, symmetric_calibration=True)
+    report = {'set': args.set, 'window': before['window'], 'thresholds': THRESHOLDS, 'v6': before,
+              'J': compare_window(args.set, after, rows, expected, complete, compare_records=j_compare),
+              'J_scope': scope, 'J_confidence_exponent': 1, 'J_calibration_ceiling': 'both_cohorts',
+              'shipped_parity_by_event': dict(overlap), 'archive_rows': len(rows),
+              'fresh_fit': args.set in FRESH}
+    if args.set in WIDEN:
+        eligible = Counter()
+        for i, row in enumerate(rows):
+            if row['mode'] == EVENTS[1] and row['inventory'] and row['pick'] >= WIDEN[args.set][2]:
+                result = calculated[str(i)]
+                if result['candidates'] >= 4 and result['findability'] >= .12:
+                    eligible[row['pick']] += 1
+        report['widening_report_only'] = {
+            'v6': compare_window(args.set, baseline, rows, expected, complete, expanded=True),
+            'J': compare_window(args.set, after, rows, expected, complete, expanded=True, compare_records=j_compare),
+            'additional_eligible_traditional_sources_by_pick': dict(eligible),
+        }
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(report, indent=2, sort_keys=True) + '\n')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--set', choices=sorted(LIVE | EXCLUDED), required=True)
+    for name in ('v6', 'original', 'shipped', 'prior', 'rarity', 'output'):
+        parser.add_argument('--' + name, type=Path, required=name not in ('original', 'shipped'))
+    args = parser.parse_args()
+    os.umask(0o077)
+    try:
+        require(bool(args.shipped) == (args.set not in FRESH), 'incorrect shipped score source')
+        require(bool(args.original) == (args.set in WIDEN or args.set in EXCLUDED), 'missing original measured inventory')
+        with tempfile.TemporaryDirectory(prefix='traditional-admission-') as work:
+            args.private = Path(work)
+            run(args)
+    except AdmissionError as exc:
+        print(f'Admission measurement blocked: {exc}', flush=True)
+        raise SystemExit(2) from None
+
+
+if __name__ == '__main__':
+    main()
