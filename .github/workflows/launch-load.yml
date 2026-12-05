@@ -76,7 +76,9 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y postgresql-client
           fi
-          node scripts/ci-migration-plan.mjs launch-load > "$RUNNER_TEMP/pack1-migrations.txt"
+          # Apply only what this production copy lacks: replaying a migration it
+          # already holds can put back functions a later release replaced.
+          node scripts/ci-migration-plan.mjs launch-load | node scripts/ci-pending-migrations.mjs > "$RUNNER_TEMP/pack1-migrations.txt"
           while IFS= read -r migration; do
             if [[ "$migration" == migrations/0085_pack_one_lab.sql ]]; then
               psql "$DATABASE_URL" -v ON_ERROR_STOP=1 --single-transaction \
