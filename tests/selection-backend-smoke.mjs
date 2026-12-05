@@ -60,7 +60,7 @@ try {
     SELECT p.puzzle_id,p.corpus_version,p.source_snapshot_id,p.interesting,p.set_id,p.source_draft_hash,p.pack_number,p.pick_number,p.candidate_count,p.consensus_top_gap,p.support_entropy,
       row_number() OVER(PARTITION BY p.set_id,p.pick_number,${slotSql(difficultyVersion)} ORDER BY p.puzzle_id) fixture_row
     FROM draft_run_verified_puzzles p JOIN draft_run_puzzle_ratings r ON r.puzzle_id=p.puzzle_id AND r.difficulty_version=$2
-    WHERE (${corpusMembership({serving:true})}) AND p.interesting AND NOT EXISTS(SELECT 1 FROM corpus_source_exclusions x WHERE x.set_id=p.set_id AND x.corpus_version=p.corpus_version AND x.source_draft_hash=p.source_draft_hash)
+    WHERE (${corpusMembership({serving:true})}) AND p.interesting AND ${SERVING_QUALITY_SQL} AND NOT EXISTS(SELECT 1 FROM corpus_source_exclusions x WHERE x.set_id=p.set_id AND x.corpus_version=p.corpus_version AND x.source_draft_hash=p.source_draft_hash)
   ) p WHERE fixture_row<=8`,[version,ratingVersion]);
   await query(`CREATE TABLE ${rTable} AS SELECT r.* FROM draft_run_puzzle_ratings r JOIN ${pTable} p USING(puzzle_id)`);
   const fixtureQuery=(sql,params)=>query(sql.replaceAll('draft_run_verified_puzzles',pTable).replaceAll('draft_run_puzzle_ratings',rTable),params);
@@ -73,8 +73,10 @@ try {
     // backend-smoke holds its exact parity against the cached selector; here,
     // check the run's shape and reroll from the run it drew.
     const freeForAll=!daily&&selectionVersion===DRAFT_RUN_SELECTION_VERSION&&DRAFT_RUN_DIFFICULTY_VERSION===V7_DIFFICULTY_VERSION;
-    const actual=await selectDatabaseRun(fixtureQuery,version,seed,environment,{daily,selectionVersion,metadata:selectionVersion==='eight-pick-v4'?metadata:null});
-    const expected=freeForAll?actual:selectDraftRun(pool,seed,environment,{daily,selectionVersion,metadata:selectionVersion==='eight-pick-v4'?metadata:null});
+    const label=`${selectionVersion}/${environment}/${daily}/${seed}`;
+    const named=async run=>{try{return await run();}catch(error){error.message=`${label}: ${error.message}`;throw error;}};
+    const actual=await named(()=>selectDatabaseRun(fixtureQuery,version,seed,environment,{daily,selectionVersion,metadata:selectionVersion==='eight-pick-v4'?metadata:null}));
+    const expected=freeForAll?actual:await named(()=>selectDraftRun(pool,seed,environment,{daily,selectionVersion,metadata:selectionVersion==='eight-pick-v4'?metadata:null}));
     assert.ok(actual.every(p=>meetsServingQuality(p)),'New selections meet the current serving policy');
     if(selectionVersion==='eight-pick-v4'&&environment==='mixed'&&daily) {
       // Main Daily intentionally switches its puzzle draw while retaining
