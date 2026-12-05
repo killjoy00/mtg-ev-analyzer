@@ -1,0 +1,27 @@
+{
+  "ecl": {
+    "first_pick": 2,
+    "last_pick": 8,
+    "report_sha256": "3d12ba61d06829e640afb875523e7401a0826b4f8ce5f595df8a676cbd7981d7"
+  },
+  "ktk": {
+    "first_pick": 1,
+    "last_pick": 8,
+    "report_sha256": "8259210522e988ebb8797672ad5f5310456e8f8afa336e22dfadc66363a84377"
+  },
+  "mh3": {
+    "first_pick": 1,
+    "last_pick": 8,
+    "report_sha256": "d8eda985f38c9b49b1dd8dc016c0b987344a5b6003504da470a9f9ad8606c2c3"
+  },
+  "tla": {
+    "first_pick": 2,
+    "last_pick": 8,
+    "report_sha256": "beb5b5f0a490a93eb9936240d0b8786abbd713953c60e57f1c364d1eb6d13894"
+  },
+  "tmt": {
+    "first_pick": 2,
+    "last_pick": 8,
+    "report_sha256": "7e76b8a018c1cfa34ed00812263f809d0a0323eaa7851a388862fca8388d8318"
+  }
+}

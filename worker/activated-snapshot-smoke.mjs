@@ -91,9 +91,8 @@ export function assertFromActiveSnapshot(env,picks,snapshots,label,{requirePremi
  return premier;
 }
 
-// A Daily's seed fixes its draw for the day, and a Live Traditional component
-// of the newest set can fill every newest-set slot of that one draw. Draw
-// again with numbered seeds until a Premier decision exercises the snapshot;
+// A Live Traditional component can fill every slot in a Practice or Daily
+// draw. Draw again with numbered seeds until a Premier decision exercises the snapshot;
 // any pick from the wrong set or snapshot still fails at once.
 export const DAILY_DRAW_ATTEMPTS=8;
 export async function drawExercisingSnapshot(query,env,label,draw,attempts=DAILY_DRAW_ATTEMPTS) {
@@ -176,14 +175,14 @@ export async function runActivatedSnapshotSmoke(query,{setId,snapshotId=null,day
   Object.assign(result.checks,await verifyMixedOnlySnapshot(query,env,cache,{day,seed,readiness}));
  } else {
   assert.ok(eligible,`${setId}: not offered for single-set practice (needs P1P2-P1P8 medium and hard coverage of at least 16 sources)`);
-  const practice=await selectCachedDatabaseRun(query,DRAFT_RUN_CORPUS_VERSION,seed,environment,{setIds:cube?[]:[setId],day,readiness});
+  const {picks:practice,attempt}=await drawExercisingSnapshot(query,env,'practice',attempt=>
+   selectCachedDatabaseRun(query,DRAFT_RUN_CORPUS_VERSION,attempt?`${seed}:practice:${attempt}`:seed,
+    environment,{setIds:cube?[]:[setId],day,readiness}));
   const openingPick=cube?1:customOpeningPick([setId],customPracticeCoverage(cache.groups));
   assert.deepEqual(practice.map(p=>Number(p.pick_number)),runPickWindows(environment,DRAFT_RUN_SELECTION_VERSION,openingPick).map(w=>w[0]),`${setId}: practice picks do not follow the run windows`);
   assert.equal(new Set(practice.map(p=>p.source_draft_hash)).size,practice.length,`${setId}: practice repeated a source draft`);
   assert.equal(String(practice.servingRevision),String(cache.revision),'Practice smoke changed serving revision');
-  let snapshots=await puzzleSnapshots(query,practice.map(p=>p.puzzle_id));
-  assertFromActiveSnapshot(env,practice,snapshots,'practice');
-  result.checks.practice={puzzles:practice.map(p=>p.puzzle_id)};
+  result.checks.practice={puzzles:practice.map(p=>p.puzzle_id),attempt};
 
   // Pack reroll: a comparable replacement from the same active snapshot.
   // Try rounds in order until one yields a Premier replacement.
@@ -195,7 +194,7 @@ export async function runActivatedSnapshotSmoke(query,{setId,snapshotId=null,day
     difficultyVersion:DRAFT_RUN_DIFFICULTY_VERSION,selectionVersion:DRAFT_RUN_SELECTION_VERSION,daily:false,day});
    if(!candidate)continue;
    assert.ok(!excludedSources.includes(candidate.source_draft_hash),`${setId}: reroll reused a source already in the run`);
-   snapshots=await puzzleSnapshots(query,[candidate.puzzle_id]);
+   const snapshots=await puzzleSnapshots(query,[candidate.puzzle_id]);
    if(snapshots.get(candidate.puzzle_id)?.corpus_version!==DRAFT_RUN_CORPUS_VERSION)continue;
    assertFromActiveSnapshot(env,[candidate],snapshots,'reroll');
    reroll=candidate;round=i;
