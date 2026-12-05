@@ -37,15 +37,18 @@ async function seedParent(s) {
  const sample=s.puzzles[0],variants=new Map();
  for(const p of s.puzzles)for(const {model_probability,...card} of [...p.candidates,...p.prior_picks])variants.set(json(card),card);
  for(const [index,card] of [...variants.values()].entries()) {
+  const pick=index%8+1;
+  const leader=[.40,.55,.64][index%3];
   const candidates=[card,...sample.candidates.filter(c=>c.id!==card.id).slice(0,3)]
-   .map((c,i)=>({...c,model_probability:i===0?.55:.15}));
+   .map((c,i)=>({...c,model_probability:i===0?leader:(1-leader)/3}));
+  const prior_picks=Array.from({length:pick-1},(_,i)=>({id:'fixture-prior-'+i,name:'Fixture prior '+i}));
   const puzzle={...sample,puzzle_id:id(set+'|fixture-puzzle|'+index).slice(0,32),
    source_draft_hash:id(set+'|fixture-draft|'+index).slice(0,32),source_snapshot_id:next,corpus_version:parent,
-   event_match_wins:7,event_match_losses:0,source_event_type:'PremierDraft',pick_number:1,prior_picks:[],
-   historical_pick_id:card.id,candidates};
+   event_match_wins:7,event_match_losses:0,source_event_type:'PremierDraft',pick_number:pick,prior_picks,
+   historical_pick_id:candidates[index%2].id,candidates};
   await query(`INSERT INTO draft_run_verified_puzzles(puzzle_id,set_id,source_snapshot_id,source_draft_hash,corpus_version,pick_number,
-   candidate_count,consensus_top_gap,support_entropy,interesting,payload) VALUES($1,$2,$3,$4,$5,1,$6,.2,.4,true,$7)`,
-   [puzzle.puzzle_id,set,next,puzzle.source_draft_hash,parent,puzzle.candidates.length,json(puzzle)]);
+   candidate_count,consensus_top_gap,support_entropy,interesting,payload) VALUES($1,$2,$3,$4,$5,$6,$7,.2,.4,true,$8)`,
+   [puzzle.puzzle_id,set,next,puzzle.source_draft_hash,parent,pick,puzzle.candidates.length,json(puzzle)]);
  }
  await query('SELECT pack1_prepare_v7_difficulty($1,$2::jsonb)',[set,json(policy)]);
 }

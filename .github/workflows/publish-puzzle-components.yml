@@ -180,7 +180,9 @@ jobs:
             node scripts/load-source-exclusions.mjs "$RUNNER_TEMP/target.connection" results/rebuild-2026-09-18/frozen-premier-outcomes.json
           fi
           node scripts/load-traditional-components.mjs "$RUNNER_TEMP/target.connection" "$ARTIFACT_ROOT"
-          node scripts/verify-puzzle-components.mjs "$RUNNER_TEMP/target.connection" "$ARTIFACT_ROOT" Candidate
+          status=Candidate
+          if [[ "$SOURCE" == v7-additions ]]; then status=staged; fi
+          node scripts/verify-puzzle-components.mjs "$RUNNER_TEMP/target.connection" "$ARTIFACT_ROOT" "$status"
           DATABASE_URL="$connection" node scripts/verify-neon-schema.mjs
       - name: Restore serving index visibility after committed bulk writes
         run: |

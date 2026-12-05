@@ -201,6 +201,7 @@ export async function verifyV7AdditionParent(query,s) {
 }
 
 export async function importComponents(query,prepared) {
+ const alreadyLive=new Set();
  for(const s of prepared.filter(s=>s.health.ready)) {
   const component=s.manifest.component_version,expectedModel=modelVersionForComponent(component);
   const signature=s.manifest.frozen_input_signature||s.manifest.model_input_signature;
@@ -210,9 +211,14 @@ export async function importComponents(query,prepared) {
    if(!expectedModel||base?.model_version!==expectedModel||base.input_signature!==signature)throw Error('Parent model evidence differs from the validated artifact');
   }
   const current=(await query('SELECT v.manifest,c.status FROM corpus_set_versions v LEFT JOIN corpus_components c ON c.set_id=v.set_id AND c.component_version=v.corpus_version WHERE v.set_id=$1 AND v.corpus_version=$2',[s.sid,component])).rows[0];
-  if(current&&(hashObject(parse(current.manifest))!==hashObject(s.manifest)||current.status!=='Candidate'))throw Error('Existing component revision is immutable or published');
+  if(current) {
+   if(hashObject(parse(current.manifest))!==hashObject(s.manifest))throw Error('Existing component revision is immutable');
+   if(current.status==='Live'&&s.manifest.schema==='v7-traditional-addition-v1')alreadyLive.add(s.sid);
+   else if(current.status!=='Candidate')throw Error('Existing component is outside the staging lifecycle');
+  }
  }
  for(const s of prepared) {
+  if(alreadyLive.has(s.sid))continue;
   const component=s.manifest.component_version,expectedModel=modelVersionForComponent(component);
   if(!expectedModel)throw Error('Unsupported component identity');
   if(!s.health.ready) {
