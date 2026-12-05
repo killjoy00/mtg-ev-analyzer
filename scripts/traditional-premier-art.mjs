@@ -73,6 +73,19 @@ export async function checkTraditionalArt(query,sid,component,parent=DRAFT_RUN_C
  return {set:sid,component,...artDrift(premier,traditional)};
 }
 
+export async function checkCandidateTraditionalArt(query,sid,parent,puzzles) {
+ const rows=await premierRows(query,sid,parent);
+ if(!rows.length)throw Error(sid+': no Premier art to verify the candidate');
+ const options=premierArt(rows);
+ let mismatches=0;
+ for(const puzzle of puzzles)for(const card of [...puzzle.candidates,...puzzle.prior_picks]) {
+  const entry=options.get(card.name);
+  const display=Object.fromEntries(DISPLAY_FIELDS.filter(field=>Object.hasOwn(card,field)).map(field=>[field,card[field]]));
+  if(entry&&!entry.variants.has(canon(display)))mismatches++;
+ }
+ if(mismatches)throw Error(sid+': candidate artwork differs from Premier on '+mismatches+' cards');
+}
+
 // Replace the five display keys only on cards whose display matches no Premier
 // variant. Every other key and the card order are kept, and only rows whose
 // payload changes are written. Rows are processed in 16 puzzle-id chunks so no

@@ -13,6 +13,7 @@ import {interestingDraftRunPuzzle,validateDraftRunPuzzle} from '../draft-run.mjs
 import {meetsServingQuality,FINDABILITY_SERVING_POLICY_VERSION} from '../serving-quality.mjs';
 
 const approvals = JSON.parse(fs.readFileSync(new URL('../research/v7-traditional-addition-pins.json',import.meta.url)));
+export const v7AdditionSets=Object.freeze(Object.keys(approvals).sort());
 const hex = (length,value) => typeof value==='string' && value.length===length && /^[a-f0-9]+$/.test(value);
 const checksum = value => createHash('sha256').update(value).digest('hex');
 
@@ -22,7 +23,7 @@ function readRecords(directory,name,expected) {
   return gunzipSync(bytes).toString('utf8').trim().split('\n').filter(Boolean).map(line=>JSON.parse(line));
 }
 
-export function verifyAddition(directory,set) {
+export function readVerifiedAddition(directory,set) {
   const approval=approvals[set];
   assert.ok(approval,'Format is outside the approved additions');
   const first=approval.first_pick,last=approval.last_pick;
@@ -82,7 +83,11 @@ export function verifyAddition(directory,set) {
   }
   assert.ok(Object.values(eligible).every(n=>n>0),'Missing eligible puzzles for an approved pick');
   assert.deepEqual(eligible,manifest.eligible_by_pick);
-  return {set,puzzles:puzzles.length,source_trophies:sources.size,eligible_by_pick:eligible};
+  return {manifest,puzzles,sources,summary:{set,puzzles:puzzles.length,source_trophies:sources.size,eligible_by_pick:eligible}};
+}
+
+export function verifyAddition(directory,set) {
+  return readVerifiedAddition(directory,set).summary;
 }
 
 if(process.argv[1]&&pathToFileURL(path.resolve(process.argv[1])).href===import.meta.url) {

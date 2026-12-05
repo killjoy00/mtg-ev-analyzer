@@ -20,6 +20,8 @@ import {effectiveCardMetadata} from '../card-metadata.mjs';
 import {corpusDatabase} from './neon-corpus-db.mjs';
 import {checkTrophyDecks} from './trophy-deck-coverage.mjs';
 import {scoreImportedPuzzles} from './score-puzzle-selection.mjs';
+import {readVerifiedAddition,v7AdditionSets} from './verify-v7-traditional-addition.mjs';
+import {checkCandidateTraditionalArt} from './traditional-premier-art.mjs';
 const hash=file=>createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const parse=x=>typeof x==='string'?JSON.parse(x):x;
 const files=root=>fs.readdirSync(root,{withFileTypes:true}).flatMap(e=>e.isDirectory()?files(path.join(root,e.name)):[path.join(root,e.name)]);
@@ -62,6 +64,8 @@ export function sourceQuality(report,sid,{puzzles,usable,metadataComplete,stored
 }
 export async function validateComponents(root) {
  const all=files(root),reports=all.filter(f=>path.basename(f)==='report.json');
+ const manifests=all.filter(f=>path.basename(f)==='manifest.json').map(file=>({file,value:JSON.parse(fs.readFileSync(file))}));
+ if(manifests.some(({value})=>value.schema==='v7-traditional-addition-v1'))return validateV7Additions(manifests,reports);
  if(reports.length!==1)throw Error('One complete research report required');
  const report=JSON.parse(fs.readFileSync(reports[0]));
  const v5=report.schema==='v5-traditional-rescore-v1';
@@ -164,12 +168,47 @@ export async function validateComponents(root) {
  if(!sameSet(seen,expectedSets)||!sameSet(prepared.map(s=>s.sid),preparedSets))throw Error('Complete reviewed component artifact set required');
  return prepared;
 }
+
+async function validateV7Additions(manifests,reports) {
+ if(parent!==modelVersions.v7.corpus_version||reports.length||!sameSet(manifests.map(({value})=>value.id),v7AdditionSets))throw Error('Incorrect v7 addition artifact scope');
+ const prepared=[];
+ for(const {file,value} of manifests) {
+  const sid=value.id,dir=path.dirname(file);
+  const {manifest,puzzles,sources,summary}=readVerifiedAddition(dir,sid);
+  const trophyDecks=await checkTrophyDecks(sid,new Map([...sources].filter(([,s])=>s.status==='included').map(([id,s])=>[id,s.puzzles])));
+  prepared.push({sid,dir,manifest,ledger:sources,trophyDecks,puzzles,
+   health:{ready:true,gates:{verified_candidate:true,approved_window:true},
+    puzzles:summary.puzzles,usable_puzzles:puzzles.filter(interestingDraftRunPuzzle).length,eligible_by_pick:summary.eligible_by_pick}});
+ }
+ return prepared;
+}
+
+export async function verifyV7AdditionParent(query,s) {
+ const old=modelVersions.v6;
+ const result=(await query(`SELECT legacy.manifest->'full_import' AS m
+  FROM corpus_set_versions target
+  JOIN corpus_source_snapshots next ON next.set_id=target.set_id AND next.corpus_version=target.corpus_version
+  JOIN corpus_source_snapshots previous ON previous.source_snapshot_id=next.manifest->>'v7_parent_snapshot_id'
+    AND previous.set_id=next.set_id AND previous.event_type='PremierDraft'
+  JOIN corpus_set_versions legacy ON legacy.set_id=previous.set_id AND legacy.corpus_version=previous.corpus_version
+  JOIN draft_run_v7_difficulty_cuts cuts ON cuts.set_id=target.set_id
+  WHERE target.set_id=$1 AND target.corpus_version=$2 AND next.event_type='PremierDraft'
+    AND previous.corpus_version=$3 AND next.model_identity=$4 AND next.lifecycle_status IN ('Candidate','Approved')
+  ORDER BY next.status_changed_at DESC LIMIT 1`,[s.sid,parent,old.corpus_version,modelVersions.v7.model_version])).rows[0];
+ const base=parse(result?.m);
+ if(base?.model_version!==old.model_version||base.input_signature!==s.manifest.model_input_signature)throw Error(s.sid+': staged v7 Premier parent provenance or difficulty is missing');
+ await checkCandidateTraditionalArt(query,s.sid,parent,s.puzzles);
+}
+
 export async function importComponents(query,prepared) {
  for(const s of prepared.filter(s=>s.health.ready)) {
   const component=s.manifest.component_version,expectedModel=modelVersionForComponent(component);
   const signature=s.manifest.frozen_input_signature||s.manifest.model_input_signature;
-  const base=parse((await query("SELECT manifest->'full_import' AS m FROM corpus_set_versions WHERE set_id=$1 AND corpus_version=$2",[s.sid,parent])).rows[0]?.m);
-  if(!expectedModel||base?.model_version!==expectedModel||base.input_signature!==signature)throw Error('Parent model evidence differs from the validated artifact');
+  if(s.manifest.schema==='v7-traditional-addition-v1')await verifyV7AdditionParent(query,s);
+  else {
+   const base=parse((await query("SELECT manifest->'full_import' AS m FROM corpus_set_versions WHERE set_id=$1 AND corpus_version=$2",[s.sid,parent])).rows[0]?.m);
+   if(!expectedModel||base?.model_version!==expectedModel||base.input_signature!==signature)throw Error('Parent model evidence differs from the validated artifact');
+  }
   const current=(await query('SELECT v.manifest,c.status FROM corpus_set_versions v LEFT JOIN corpus_components c ON c.set_id=v.set_id AND c.component_version=v.corpus_version WHERE v.set_id=$1 AND v.corpus_version=$2',[s.sid,component])).rows[0];
   if(current&&(hashObject(parse(current.manifest))!==hashObject(s.manifest)||current.status!=='Candidate'))throw Error('Existing component revision is immutable or published');
  }
@@ -203,5 +242,15 @@ const hashObject=value=>createHash('sha256').update(JSON.stringify(sorted(value)
 if(process.argv[1]?.endsWith('/load-traditional-components.mjs')) {
  const prepared=await validateComponents(process.argv[3]);
  if(process.argv.includes('--validate-only'))console.log(JSON.stringify(prepared.map(s=>({set:s.sid,...s.health,trophy_decks:s.trophyDecks}))));
+ else if(process.argv.includes('--preflight-v7')) {
+  if(prepared.some(s=>s.manifest.schema!=='v7-traditional-addition-v1'))throw Error('Expected only v7 additions for preflight');
+  const query=corpusDatabase(process.argv[2]);
+  for(const s of prepared) {
+   await verifyV7AdditionParent(query,s);
+   const row=(await query(`SELECT p.status,a.corpus_version,a.lifecycle_status FROM draft_run_environment_policy p
+    LEFT JOIN corpus_source_snapshots a ON a.source_snapshot_id=p.active_snapshot_id WHERE p.set_id=$1`,[s.sid])).rows[0];
+   console.log(JSON.stringify({set:s.sid,parent_staged:true,parent_serving:row?.status==='Live'&&row.corpus_version===parent&&row.lifecycle_status==='Approved'}));
+  }
+ }
  else await importComponents(corpusDatabase(process.argv[2]),prepared);
 }

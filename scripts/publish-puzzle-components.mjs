@@ -13,6 +13,13 @@ const r=await fetch(endpoint,{headers:{authorization:`Bearer ${process.env.ACTIO
 if(!r.ok)throw Error('Administrative workflow identity unavailable');
 const identity=await verifyCorpusPublicationToken((await r.json()).value);
 await verifyComponents(query,prepared);
+for(const s of prepared.filter(s=>s.manifest.schema==='v7-traditional-addition-v1')) {
+ const active=(await query(`SELECT 1
+  FROM draft_run_environment_policy p JOIN corpus_source_snapshots a ON a.source_snapshot_id=p.active_snapshot_id
+  WHERE p.set_id=$1 AND p.status='Live' AND a.set_id=p.set_id AND a.corpus_version=$2
+    AND a.event_type='PremierDraft' AND a.lifecycle_status='Approved'`,[s.sid,parent])).rows[0];
+ if(!active)throw Error(s.sid+': the v7 Premier snapshot must be Live before publishing Traditional');
+}
 const live=[],pending=[];
 for(const s of prepared.filter(s=>s.health.ready)) {
  const component=s.manifest.component_version;

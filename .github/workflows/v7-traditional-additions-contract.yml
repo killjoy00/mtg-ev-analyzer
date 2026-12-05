@@ -1,0 +1,75 @@
+name: Traditional additions contract
+on:
+  push:
+    branches: [research/v7-traditional-additions]
+    paths:
+      - '.github/workflows/v7-traditional-additions-contract.yml'
+      - 'scripts/**'
+      - 'tests/v7-traditional-additions-postgres.mjs'
+      - 'research/v7-traditional-addition-artifacts.json'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: traditional-additions-contract-${{ github.head_ref || github.ref }}
+  cancel-in-progress: false
+jobs:
+  additions:
+    if: github.repository == 'killjoy00/mtg-ev-analyzer'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:17.6
+        env:
+          POSTGRES_DB: pack1
+          POSTGRES_USER: pack1_ci
+          POSTGRES_PASSWORD: fixture-only
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U pack1_ci -d pack1"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PACK1_TEST_DATABASE_URL: postgresql://pack1_ci:fixture-only@127.0.0.1:5432/pack1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm install -g neon@4.17.4
+      - run: node scripts/prepare-test-database.mjs
+      - name: Rehearse the exact additions in disposable PostgreSQL
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          dir=$(mktemp -d)
+          trap 'rm -rf "$dir"' EXIT
+          development=$(neon connection-string br-twilight-hill-ayffyd2b --project-id patient-shadow-91417882 --database-name pack1 --role-name pack1_owner)
+          echo "::add-mask::$development"
+          printf '%s' "$development" > "$dir/development.connection"
+          status=0
+          {
+            bash scripts/prepare-v7-traditional-additions.sh "$dir/candidates" &&
+            node tests/v7-traditional-additions-postgres.mjs "$dir/candidates" &&
+            node scripts/load-traditional-components.mjs "$dir/development.connection" "$dir/candidates" --preflight-v7
+          } >"$dir/verification.log" 2>&1 || status=$?
+          mkdir -p "$RUNNER_TEMP/owner-evidence"
+          openssl cms -encrypt -binary -aes-256-gcm -outform DER -in "$dir/verification.log" \
+            -out "$RUNNER_TEMP/owner-evidence/verification.log.cms" research/v7-traditional-admission-report-cert.pem
+          if [[ "$status" == 0 ]]; then
+            echo 'Staging, retry, publication and serving checks passed.'
+          else
+            echo 'Traditional additions rehearsal failed. Owner evidence was sealed.'
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: traditional-additions-contract-owner-diagnostics
+          path: ${{ runner.temp }}/owner-evidence/*.cms
+          if-no-files-found: ignore

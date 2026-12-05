@@ -16,7 +16,7 @@ on:
         required: true
       source:
         type: choice
-        options: [v4-powered-cube, v4-regular-phase2, powered-cube, regular-study, regular-phase2, v5-fra-p1p6]
+        options: [v4-powered-cube, v4-regular-phase2, powered-cube, regular-study, regular-phase2, v5-fra-p1p6, v7-additions]
         default: v4-regular-phase2
         required: true
 permissions:
@@ -38,6 +38,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: test "$GITHUB_REF" = refs/heads/main
+      - name: Scope v7 additions to development
+        if: inputs.source == 'v7-additions'
+        run: |
+          test "$TARGET" = development
+          umask 077
+          touch "$RUNNER_TEMP/v7-traditional-additions.log"
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -88,6 +94,8 @@ jobs:
           pattern: traditional-phase2-*
           path: generated/regular-phase2
       - name: Verify pinned evidence before any database mutation
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           case "$SOURCE" in
@@ -103,11 +111,18 @@ jobs:
               root=generated/admission ;;
             regular-study) root=generated/regular-study ;;
             regular-phase2) root=generated/regular-phase2 ;;
+            v7-additions)
+              umask 077
+              exec >> "$RUNNER_TEMP/v7-traditional-additions.log" 2>&1
+              root="$RUNNER_TEMP/v7-traditional-additions"
+              bash scripts/prepare-v7-traditional-additions.sh "$root" ;;
             *) exit 1 ;;
           esac
           echo "ARTIFACT_ROOT=$root" >> "$GITHUB_ENV"
           node scripts/load-traditional-components.mjs unused "$root" --validate-only > generated/component-health.json
-          node scripts/load-source-exclusions.mjs unused results/rebuild-2026-09-18/frozen-premier-outcomes.json --validate-only
+          if [[ "$SOURCE" != v7-additions ]]; then
+            node scripts/load-source-exclusions.mjs unused results/rebuild-2026-09-18/frozen-premier-outcomes.json --validate-only
+          fi
       - name: Prepare explicit administrative connections
         run: |
           set -euo pipefail
@@ -130,16 +145,28 @@ jobs:
           if [[ "$ACTION" == publish ]]; then status=eligible; fi
           node scripts/verify-puzzle-components.mjs "$RUNNER_TEMP/development.connection" "$ARTIFACT_ROOT" "$status"
       - name: Snapshot retained Premier Cube and existing universal Dailies
-        run: node scripts/verify-preserved-corpus.mjs "$RUNNER_TEMP/target.connection" "$RUNNER_TEMP/preserved.json" --capture
+        run: |
+          args=()
+          if [[ "$SOURCE" == v7-additions ]]; then
+            umask 077
+            exec >> "$RUNNER_TEMP/v7-traditional-additions.log" 2>&1
+            args+=(--v7-additions)
+          fi
+          node scripts/verify-preserved-corpus.mjs "$RUNNER_TEMP/target.connection" "$RUNNER_TEMP/preserved.json" --capture "${args[@]}"
       - name: Apply additive source migrations and stage Candidates
         if: inputs.action == 'stage'
         run: |
           set -euo pipefail
           connection=$(cat "$RUNNER_TEMP/target.connection")
-          for migration in migrations/0020_source_eligibility.sql migrations/0021_corpus_components.sql migrations/0022_corpus_admin_identity.sql migrations/0023_serving_policy_snapshots.sql migrations/0024_serving_quality_lookup.sql migrations/0025_traditional_phase2_components.sql migrations/0026_provider_accounts.sql migrations/0032_traditional_v4_components.sql migrations/0048_uncapped_v5_components.sql migrations/0049_cross_version_corpus_cutover.sql migrations/0065_traditional_p1p6_component.sql; do
-            psql "$connection" -v ON_ERROR_STOP=1 --single-transaction -f "$migration"
-          done
-          node scripts/load-source-exclusions.mjs "$RUNNER_TEMP/target.connection" results/rebuild-2026-09-18/frozen-premier-outcomes.json
+          if [[ "$SOURCE" == v7-additions ]]; then
+            exec >> "$RUNNER_TEMP/v7-traditional-additions.log" 2>&1
+          fi
+          if [[ "$SOURCE" != v7-additions ]]; then
+            for migration in migrations/0020_source_eligibility.sql migrations/0021_corpus_components.sql migrations/0022_corpus_admin_identity.sql migrations/0023_serving_policy_snapshots.sql migrations/0024_serving_quality_lookup.sql migrations/0025_traditional_phase2_components.sql migrations/0026_provider_accounts.sql migrations/0032_traditional_v4_components.sql migrations/0048_uncapped_v5_components.sql migrations/0049_cross_version_corpus_cutover.sql migrations/0065_traditional_p1p6_component.sql; do
+              psql "$connection" -v ON_ERROR_STOP=1 --single-transaction -f "$migration"
+            done
+            node scripts/load-source-exclusions.mjs "$RUNNER_TEMP/target.connection" results/rebuild-2026-09-18/frozen-premier-outcomes.json
+          fi
           node scripts/load-traditional-components.mjs "$RUNNER_TEMP/target.connection" "$ARTIFACT_ROOT"
           node scripts/verify-puzzle-components.mjs "$RUNNER_TEMP/target.connection" "$ARTIFACT_ROOT" Candidate
           DATABASE_URL="$connection" node scripts/verify-neon-schema.mjs
@@ -154,9 +181,19 @@ jobs:
           psql "$connection" -X -v ON_ERROR_STOP=1 -f .github/scripts/maintain-serving-indexes.sql
       - name: Publish explicitly through the authenticated administrative lifecycle
         if: inputs.action == 'publish'
-        run: node scripts/publish-puzzle-components.mjs "$RUNNER_TEMP/target.connection" "$ARTIFACT_ROOT"
+        run: |
+          if [[ "$SOURCE" == v7-additions ]]; then
+            exec >> "$RUNNER_TEMP/v7-traditional-additions.log" 2>&1
+          fi
+          node scripts/publish-puzzle-components.mjs "$RUNNER_TEMP/target.connection" "$ARTIFACT_ROOT"
       - name: Verify existing payloads and Dailies remain unchanged
-        run: node scripts/verify-preserved-corpus.mjs "$RUNNER_TEMP/target.connection" "$RUNNER_TEMP/preserved.json"
+        run: |
+          args=()
+          if [[ "$SOURCE" == v7-additions ]]; then
+            exec >> "$RUNNER_TEMP/v7-traditional-additions.log" 2>&1
+            args+=(--v7-additions)
+          fi
+          node scripts/verify-preserved-corpus.mjs "$RUNNER_TEMP/target.connection" "$RUNNER_TEMP/preserved.json" "${args[@]}"
       - name: Verify Cube selection and historical preservation
         if: inputs.action == 'publish' && (inputs.source == 'powered-cube' || inputs.source == 'v4-powered-cube')
         run: |
@@ -164,9 +201,15 @@ jobs:
           if [[ "$SOURCE" == v4-powered-cube ]]; then component=traditional-cube-p2p7-v4-v1; fi
           node scripts/verify-cube-expansion.mjs "$RUNNER_TEMP/target.connection" "$component"
       - name: Verify current serving quality and Daily coverage
-        run: node scripts/verify-serving-quality.mjs "$RUNNER_TEMP/target.connection"
+        if: inputs.source != 'v7-additions' || inputs.action == 'publish'
+        run: |
+          if [[ "$SOURCE" == v7-additions ]]; then
+            umask 077
+            exec >> "$RUNNER_TEMP/v7-traditional-additions.log" 2>&1
+          fi
+          node scripts/verify-serving-quality.mjs "$RUNNER_TEMP/target.connection"
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && inputs.source != 'v7-additions'
         with:
           name: source-release-${{ inputs.source }}-${{ inputs.target }}-${{ inputs.action }}
           path: |
@@ -174,3 +217,20 @@ jobs:
             generated/admission/report.json
             generated/cube-expansion-verification.json
             generated/serving-quality-verification.json
+      - name: Seal v7 addition diagnostics for review
+        if: always() && inputs.source == 'v7-additions'
+        run: |
+          umask 077
+          if [[ -f "$RUNNER_TEMP/v7-traditional-additions.log" ]]; then
+            openssl cms -encrypt -binary -aes-256-gcm -outform DER -in "$RUNNER_TEMP/v7-traditional-additions.log" \
+              -out "$RUNNER_TEMP/v7-traditional-additions.log.cms" research/v7-traditional-admission-report-cert.pem
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always() && inputs.source == 'v7-additions'
+        with:
+          name: v7-traditional-additions-development-${{ inputs.action }}-owner-evidence
+          path: ${{ runner.temp }}/v7-traditional-additions.log.cms
+          if-no-files-found: ignore
+      - name: Remove private v7 candidate files
+        if: always() && inputs.source == 'v7-additions'
+        run: rm -rf "$RUNNER_TEMP/v7-traditional-additions" "$RUNNER_TEMP/v7-traditional-additions.log" "$RUNNER_TEMP/target.connection" "$RUNNER_TEMP/development.connection" "$RUNNER_TEMP/preserved.json" generated/component-health.json generated/serving-quality-verification.json
