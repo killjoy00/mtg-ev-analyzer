@@ -67,21 +67,23 @@ try {
   const pool=(await query(`SELECT p.*,r.difficulty_version,r.rating,r.top_two_ratio,r.target_support_ratio,r.findability FROM ${pTable} p JOIN ${rTable} r USING(puzzle_id) WHERE r.difficulty_version=$1`,[ratingVersion])).rows.map(decodePuzzleMetadata);
   const metadata=await loadLiveSetMetadata(query,version);
   for(const selectionVersion of ['eight-pick-v4','eight-pick-v3','first-pack-v2'])for(const environment of ['mixed','powered-cube'])for(const daily of [false,true])for(const seed of ['selection-check-a','selection-check-b']) {
-    const expected=selectDraftRun(pool,seed,environment,{daily,selectionVersion,metadata:selectionVersion==='eight-pick-v4'?metadata:null});
+    // v7 Practice is a free-for-all: each round's band follows the eligible
+    // inventory (practiceBands), which the fixed-mix JavaScript reference does
+    // not model, so that reference is not computed for it. serving-cache-
+    // backend-smoke holds its exact parity against the cached selector; here,
+    // check the run's shape and reroll from the run it drew.
+    const freeForAll=!daily&&selectionVersion===DRAFT_RUN_SELECTION_VERSION&&DRAFT_RUN_DIFFICULTY_VERSION===V7_DIFFICULTY_VERSION;
     const actual=await selectDatabaseRun(fixtureQuery,version,seed,environment,{daily,selectionVersion,metadata:selectionVersion==='eight-pick-v4'?metadata:null});
+    const expected=freeForAll?actual:selectDraftRun(pool,seed,environment,{daily,selectionVersion,metadata:selectionVersion==='eight-pick-v4'?metadata:null});
     assert.ok(actual.every(p=>meetsServingQuality(p)),'New selections meet the current serving policy');
     if(selectionVersion==='eight-pick-v4'&&environment==='mixed'&&daily) {
       // Main Daily intentionally switches its puzzle draw while retaining
       // the established per-round set plan. Other selectors retain exact parity.
       assert.deepEqual(actual.map(p=>p.set_id),expected.map(p=>p.set_id),
         `${selectionVersion}/${environment}/${daily}/${seed}: identical Main Daily set mix`);
-    } else if(!daily&&selectionVersion===DRAFT_RUN_SELECTION_VERSION&&DRAFT_RUN_DIFFICULTY_VERSION===V7_DIFFICULTY_VERSION) {
-      // v7 Practice is a free-for-all: each round's band follows the eligible
-      // inventory (practiceBands), which the fixed-mix JavaScript reference
-      // does not model. serving-cache-backend-smoke holds its exact parity
-      // against the cached selector; here, check the run's shape.
+    } else if(freeForAll) {
       const label=`${selectionVersion}/${environment}/${seed}: free-for-all Practice`;
-      assert.equal(actual.length,expected.length,label+' length');
+      assert.equal(actual.length,8,label+' length');
       assert.equal(new Set(actual.map(p=>p.source_draft_hash)).size,actual.length,label+' uses distinct source drafts');
       assert.ok(actual.every(p=>(p.set_id==='powered-cube')===(environment==='powered-cube')),label+' stays in its environment');
     } else sameIds(actual,expected,`${selectionVersion}/${environment}/${daily}/${seed}: exact selector parity`);
