@@ -134,12 +134,18 @@ try {
   await verifyCreatorEventSchema(schemaQuery);
 
   // Actual lookup eligibility, not a source-string assertion.
-  // On this small table the general player index can cost the same as the
-  // release index, so the planner may pick either. Hide the general indexes in
-  // a rolled-back transaction: the plan then shows whether the release index
-  // is eligible for the lookup, instead of which index won a cost tie.
+  // On this small table other player_id indexes can cost the same as the
+  // release index, so the planner may pick any of them. Hide every other
+  // droppable index in a rolled-back transaction: the plan then shows whether
+  // the release index is eligible for the lookup, not which index won a tie.
   const plan=sql(`BEGIN; SET LOCAL lock_timeout='10s';
-    DROP INDEX analytics_events_player_created_idx; DROP INDEX analytics_events_name_created_idx;
+    DO $$DECLARE other regclass; BEGIN
+      FOR other IN SELECT i.indexrelid::regclass FROM pg_index i
+        WHERE i.indrelid='analytics_events'::regclass
+          AND i.indexrelid<>'analytics_creator_challenge_event_lookup_idx'::regclass
+          AND NOT EXISTS (SELECT 1 FROM pg_constraint c WHERE c.conindid=i.indexrelid)
+      LOOP EXECUTE format('DROP INDEX %s',other); END LOOP;
+    END$$;
     SET LOCAL enable_seqscan=off; EXPLAIN SELECT 1 FROM analytics_events existing
     WHERE existing.player_id='${p}' AND existing.event_name='acquisition_touch'
       AND existing.event_name IN ('creator_challenge_open','acquisition_touch')
