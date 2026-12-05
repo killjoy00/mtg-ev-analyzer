@@ -14,11 +14,11 @@ export function dailyGradeGatePasses(puzzle,slot) {
   const candidates=puzzle.candidates;
   const leader=Math.max(...candidates.map(c=>Number(c.model_probability)));
   if(!(leader>0))return false;
-  return candidates.filter(c=>{
+  return new Set(candidates.filter(c=>{
     if(c.id===puzzle.historical_pick_id)return false;
     const grade=mapBAward(c.model_probability,leader,puzzle.set_id);
     return grade>=gate.min&&grade<=gate.max;
-  }).length>=gate.count;
+  }).map(c=>c.id)).size>=gate.count;
 }
 
 // Correlated predicate for the live selector (p=verified puzzle, r=rating).
@@ -28,12 +28,12 @@ export function dailyGradeGatePasses(puzzle,slot) {
 export function dailyGradeGateSql() {
   const hard=DAILY_GRADE_GATES.hard,normal=DAILY_GRADE_GATES['medium-normal'];
   const tau=`CASE WHEN p.set_id='powered-cube' THEN ${DRAFT_RUN_MAP_B_TAU['powered-cube']}::float8 ELSE ${DRAFT_RUN_MAP_B_TAU.regular}::float8 END`;
-  return `(CASE WHEN r.band='hard' OR (r.band='medium' AND r.rating>64) THEN (
+  return `(CASE WHEN r.band='hard' OR (r.band='medium' AND (r.rating>64 OR r.rating IS NULL)) THEN (
     SELECT CASE WHEN r.band='hard'
-      THEN count(*) FILTER (WHERE grade BETWEEN ${hard.min} AND ${hard.max})>=${hard.count}
-      ELSE count(*) FILTER (WHERE grade BETWEEN ${normal.min} AND ${normal.max})>=${normal.count} END
+      THEN count(DISTINCT card_id) FILTER (WHERE grade BETWEEN ${hard.min} AND ${hard.max})>=${hard.count}
+      ELSE count(DISTINCT card_id) FILTER (WHERE grade BETWEEN ${normal.min} AND ${normal.max})>=${normal.count} END
     FROM (
-      SELECT CASE WHEN e->>'id'=p.payload->>'historical_pick_id' THEN 100
+      SELECT e->>'id' AS card_id,CASE WHEN e->>'id'=p.payload->>'historical_pick_id' THEN 100
         ELSE floor(95*power(least(1,(e->>'model_probability')::float8/nullif(max((e->>'model_probability')::float8) OVER(),0)),1/(${tau}))+0.5) END AS grade
       FROM jsonb_array_elements(p.payload->'candidates') e
     ) grade_options
