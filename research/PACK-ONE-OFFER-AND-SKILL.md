@@ -18,6 +18,8 @@ For discrimination, the scorer reads the frozen fit with the existing source-fol
 
 The simulations measure expected grades and risks under these cohort choice distributions. The estimate of a run with two or more scores below 50 treats choices as independent conditional on its scheduled puzzles. The observed comparison is at the set-and-pick level. Neither the simulation nor the observed check measures drafting improvement after playing the game.
 
+The existing V7 acceptance artifacts provided 2,409,008 actual choices across 27 formats. In 208 of 213 comparable set-and-pick cells, the strong cohort's observed average Map B grade was higher. The equal-cell mean gap was 2.11 points. The predicted and observed gaps averaged 2.15 and 2.20 points in the 24 cells with frozen pilot comparisons, with an across-cell correlation of 0.47.
+
 ## Experimental weights
 
 - Neutral uses the current uniform choice within the resolved eligible pool.
@@ -74,3 +76,5 @@ Across the 47,081 gated pilot decisions in set/event/pick/difficulty cells with 
 The archive pass read 5.59 GB compressed. Median measured scan time was 43 seconds per set/event, with 4,007 seconds summed across the 52 parallel tasks. The read-only inventory export took 15 minutes. The three cohort scoring passes took 13, 21 and 66 seconds after reconstructing their original feature tables. Reconstructing those tables took approximately 15, 16 and 48 minutes. It was a one-time research cost. The existing ingestion and refresh steps can compute any approved weights alongside the features they already build. The four-arm schedule replay took 92 seconds on the fixed inventory. All research runs used standard hosted runners for the public repository. [GitHub Actions billing](https://docs.github.com/en/actions/concepts/billing-and-usage)
 
 An offer-only implementation needs one stored weight per eligible puzzle, about 2.9 MB of raw four-byte numeric values for this inventory. Daily generation would read that value inside the existing candidate draw. The pack scan, percentile calculation, and cohort inference all belong to ingestion or refresh.
+
+The [scoring-only FRA check](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/47531766349) reproduced all 11,145 full-table cohort score records exactly. Its reconstruction step took 16.1 minutes versus 15.1 minutes originally. The archive and feature recovery remains the dominant one-time research cost.

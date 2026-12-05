@@ -93,7 +93,7 @@ def compute_weights(rows, reference, offer_calibration='initial'):
 
     cells = defaultdict(list)
     for row in rows:
-        if deck_land_gate(row):
+        if deck_land_gate(row) and not row.get('unrated_cards'):
             cells[opportunity_cell(row)].append(row)
     # A single penalty per decision. A measured top-decile excess of at least two
     # points in a populated reference and candidate cell is the experimental signal.
@@ -115,7 +115,7 @@ def compute_weights(rows, reference, offer_calibration='initial'):
     for row in rows:
         shares = enrichments.get(opportunity_cell(row))
         penalty = 0.
-        if shares and row['opportunity']:
+        if shares and row['opportunity'] and not row.get('unrated_cards'):
             for share, offer in zip(shares, row['opportunity']):
                 if share is not None and share >= .12 and offer:
                     penalty = max(penalty, (1 - max(.5, .10 / share)) * offer[2])
