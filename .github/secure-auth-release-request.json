@@ -1,5 +1,5 @@
 {
   "operation": "deploy-secure-auth",
-  "reason": "Owner authorized completion of the staged attribution release (#1897). Promote the reviewed gateway attribution proof for the existing production ingress topology. Keep direct callers, dormant sponsorship delivery, checkout and all protected release checks in place. The December 1 notice is published. Internal mobile acceptance follows live attribution verification.",
+  "reason": "Owner authorized release of Daily grade eligibility gates (#1981, #1982). Promote the reviewed grade-gates revision through the existing protected development-first workflow; preserve checkout, sponsorship settings, historical schedules, V7 scoring and all release protections. Only the cold Daily generation timing gate is waived as recorded in #1982.",
   "google_play": "checkout"
 }
