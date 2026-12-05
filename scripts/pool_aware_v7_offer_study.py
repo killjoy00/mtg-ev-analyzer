@@ -175,7 +175,7 @@ def report(cells, include_reference=False):
                     trophy_rate = trophy / cell['trophy_packs']
                     availability.append(dict(card=name, strong_packs=count, trophy_packs=trophy,
                                              strong_share=rate, trophy_share=trophy_rate))
-        availability.sort(key=lambda row: abs(row['trophy_share'] - row['strong_share']), reverse=True)
+        availability.sort(key=lambda row: (-abs(row['trophy_share'] - row['strong_share']), row['card']))
         output[pick] = {key: cell[key] for key in ('packs', 'trophy_packs', 'unrated', 'trophy_unrated')}
         output[pick].update(metrics=metrics, availability_supported=len(availability),
                             availability_largest_changes=availability[:5])

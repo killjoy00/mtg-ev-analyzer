@@ -49,17 +49,25 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   cohort_scores:
-    if: github.repository == 'killjoy00/mtg-ev-analyzer' && contains(github.event.head_commit.message, '[selection-study-pilot]')
+    if: github.repository == 'killjoy00/mtg-ev-analyzer' && contains(github.event.head_commit.message, '[selection-study-full]')
     runs-on: ubuntu-latest
-    timeout-minutes: 100
+    timeout-minutes: 180
     strategy:
       fail-fast: false
+      max-parallel: 12
       matrix:
-        set: [fra, hob, snc]
+        set: [mom, dmu, otj, ltr, lci, mkm, fin, blb, dsk, dft, fdn, woe, neo, eoe, mh3, sos, tla, ecl, one, msh, tdm, bro, ktk, tmt]
+        include:
+          - set: mom
+            split_fit: '47277410253'
+          - set: dmu
+            split_fit: '47277410253'
+          - set: otj
+            split_fit: '47277410253'
     env:
       AWS_DEFAULT_REGION: auto
       RESEARCH_SET: ${{ matrix.set }}
-      FIT_RUN: '47154526208'
+      FIT_RUN: ${{ matrix.split_fit || '47154526208' }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:

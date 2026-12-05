@@ -5,6 +5,7 @@ import argparse
 from collections import defaultdict
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from time import perf_counter
 
 import numpy as np
@@ -111,6 +112,38 @@ def self_test():
     assert abs(scores['gap'] - (scores['strong'] - scores['ordinary'])) < 1e-12
     assert abs(scores['gap'] - scores['gap_map_b'] - (.55 - .35) * 5) < 1e-12
     assert scores['findability'] == .55
+    fixture = dict(
+        cards=np.array(['A', 'B', 'C', 'D']), drafts=np.array(['train', 'puzzle:0', 'puzzle:1']),
+        card_group=np.array(['common'] * 4), card_strength=np.zeros(4),
+        card_status=np.array(['readable'] * 4), card_pips=np.ones((4, 5), dtype=np.int8),
+        card_colours=np.tile([1, 2, 4, 0], (6, 1)).astype(np.int8),
+        cand_offsets=np.array([0, 4, 8, 12]), pool_offsets=np.array([0, 1, 2, 3]),
+        pool_card=np.array([0, 0, 0]), row_draft=np.arange(3), row_cohort=np.zeros(3, int),
+        row_split=np.array([0, 2, 2]), row_phase=np.array([0, 3, 3]), row_pick=np.array([2, 2, 2]),
+        row_chosen=np.zeros(3, int), row_model=np.array([5, 5, 1]), row_isolation=np.array([-1, -1, 1]),
+        cand_card=np.tile(np.arange(4), 3), cand_logit_base=np.zeros(12), cand_shift=np.zeros(12),
+        cand_context=np.zeros(12), cand_context_weight=np.zeros(12),
+        cand_features=np.zeros((12, 6)), cand_v6_reviewed=np.full(12, .25),
+    )
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / 'tables.npz'
+        np.savez_compressed(path, **fixture)
+        tables = joint.Tables(path)
+        config = joint.Config('study-fixture', skill='H', embedding=True)
+        ref, _ = joint._embedding_view(tables, tables.production)
+        strong_design = EmbeddedDesign(ref, config)
+        w = np.zeros(strong_design.P)
+        w[strong_design.block['skill_card']] = [.8, -.5, .1, .0]
+        w[strong_design.block['skill_struct']] = .2
+        v = np.asarray([[1., 0.], [0., 1.], [.4, .4], [.2, .1]])
+        params = dict(cards=tables.cards, w=w, embedding_v=v, fold1_w=-w, fold1_v=v)
+        view, strong, ordinary = score_cohorts(tables, tables.production, config, params, 1.05)
+        assert view.R == 2 and view.isolation.tolist() == [-1, 1]
+        expected = [strong_design.probabilities(1.05 * strong_design.score(fit, v))[0]
+                    for fit in (w, -w)]
+        assert np.allclose(strong, np.r_[expected[0][:4], expected[1][4:]])
+        shared = strong_design.probabilities(1.05 * strong_design.score(np.zeros_like(w), v))[0]
+        assert np.allclose(ordinary, shared) and not np.allclose(strong, ordinary)
 
 
 def main():
