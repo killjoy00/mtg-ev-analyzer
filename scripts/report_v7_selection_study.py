@@ -118,6 +118,7 @@ def main():
     p.add_argument('--archives', required=True, type=Path)
     p.add_argument('--skill', required=True, type=Path)
     p.add_argument('--simulations', required=True, type=Path)
+    p.add_argument('--offer-sensitivity', type=Path)
     p.add_argument('--observed', required=True, type=Path)
     p.add_argument('--output', required=True, type=Path)
     a = p.parse_args()
@@ -126,6 +127,12 @@ def main():
     observed = json.loads(a.observed.read_text())
     rng = np.random.default_rng(1975)
     arms = simulations['results']
+    if a.offer_sensitivity:
+        extra = json.loads(a.offer_sensitivity.read_text())
+        if ((extra['start'], extra['days']) != (simulations['start'], simulations['days'])
+                or extra['results']['neutral'] != arms['neutral']):
+            raise ValueError('The offer sensitivity needs the identical neutral comparison.')
+        arms['offer_slot_half'] = extra['results']['offer']
     comparisons = {arm: {env: paired_intervals(arms['neutral'][env]['trace'], results['trace'], rng)
                          for env, results in mode.items()} for arm, mode in arms.items() if arm != 'neutral'}
     for mode in arms.values():

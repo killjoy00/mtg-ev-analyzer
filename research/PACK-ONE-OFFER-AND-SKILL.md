@@ -31,7 +31,9 @@ The single offer sensitivity estimates excess within each difficulty slot and ha
 
 If adopted, compute the features during the existing per-format ingestion and `score-puzzle-selection.mjs` refresh. Read the Pack 1 offer reference while the draft archive is open and keep one reference distribution per event and pick. Join the result to the active source snapshot and version the weights by both strength-table digest and scoring-model or fit digest. A separate feature-version record can use an absent or stale weight as 1 without changing existing feature readiness.
 
-The checked-in V7 new-set preparation emits a versioned cross-format starting configuration and optionally a later local fit. The starting configuration does not contain an authenticated pair of frozen J-H cohort predictions. Such a set can use the normal V7 path immediately with neutral selection weights while opportunity or cohort evidence accumulates. The existing configuration self-test and the study's missing-input contract both passed. Attaching a research weight to a new set does not require a different grading or publication gate.
+The checked-in V7 new-set preparation emits a versioned cross-format starting configuration and optionally a later local fit. The starting configuration lacks an authenticated pair of frozen J-H cohort predictions. Under the documented V7 ingestion path, selection would use neutral weights while the inputs accumulate. The existing configuration self-test and the study's missing-input contract both passed. Attaching a research weight to a new set does not require a different grading or publication gate.
+
+The December 4 source revision still documents the new-set configuration hook as offline. Its general-purpose `current_model_version()` also resolves the (v11) parent to the legacy V4 constructor. The study verified the configuration and neutral-weight contracts in that revision. A live new-set J-H ingestion check is outside what the checked-in path currently supports.
 
 ## Opportunity results and pilot selection results
 
@@ -63,6 +65,12 @@ The milder offer correction moved expected trophy findability from 72.13% to 72.
 
 In the full-coverage Latest pilot, skill weighting moved strong/ordinary expected grades from 86.65/84.76 to 86.69/84.50. The expected gap rose from 1.89 to 2.19. The changes were concentrated in Medium Normal and Hard. The estimated ordinary-drafter rate of two or more grades below 50 rose from 35.07% to 36.52%. The strongest and top-three top-decile shares were effectively flat.
 
+The milder offer setting moved Latest ordinary expected grade from 84.76 to 84.75. Its modeled rate of at least two grades below 50 moved from 35.07% to 35.23%. The paired 28-day block intervals for strongest-card top-decile exposure were a decrease of 0.26–2.43 percentage points in Main and 0.39–2.51 points in Latest.
+
+Across the 47,081 gated pilot decisions in set/event/pick/difficulty cells with at least 30 decisions, the within-cell correlations of score separation with strongest-card and top-three opportunity percentile were +0.16 and +0.06. The two opportunity percentiles correlated +0.85. Separation and the initial offer penalty correlated +0.06. The pilot therefore supports a single offer penalty and gives little reason to expect weighting by discrimination to solve the exposure problem.
+
 ## Measured processing costs
 
 The archive pass read 5.59 GB compressed. Median measured scan time was 43 seconds per set/event, with 4,007 seconds summed across the 52 parallel tasks. The read-only inventory export took 15 minutes. The three cohort scoring passes took 13, 21 and 66 seconds after reconstructing their original feature tables. Reconstructing those tables took approximately 15, 16 and 48 minutes. It was a one-time research cost. The existing ingestion and refresh steps can compute any approved weights alongside the features they already build. The four-arm schedule replay took 92 seconds on the fixed inventory. All research runs used standard hosted runners for the public repository. [GitHub Actions billing](https://docs.github.com/en/actions/concepts/billing-and-usage)
+
+An offer-only implementation needs one stored weight per eligible puzzle, about 2.9 MB of raw four-byte numeric values for this inventory. Daily generation would read that value inside the existing candidate draw. The pack scan, percentile calculation, and cohort inference all belong to ingestion or refresh.
