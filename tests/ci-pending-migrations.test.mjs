@@ -27,8 +27,9 @@ test('a copy holding the owner-gated v7 release replays nothing ordered before i
   // 0049 is held by production outside the ledger and redefines a v7 serving function.
   const planned=manifest.release_paths['backend-gate-backlog'].migrations.map(path);
   assert.ok(planned.includes(path('0049_cross_version_corpus_cutover.sql')));
-  assert.deepEqual(pendingMigrations(planned,{ledger:[],installed:['0090_v7_difficulty_quantiles.sql'],ordered}),[]);
   const later=ordered.filter(name=>ordered.indexOf(name)>ordered.indexOf('0090_v7_difficulty_quantiles.sql'));
+  assert.deepEqual(pendingMigrations(planned,{ledger:[],installed:['0090_v7_difficulty_quantiles.sql'],ordered}),
+    planned.filter(p=>later.includes(p.slice('migrations/'.length))),'only migrations ordered after the release replay');
   assert.deepEqual(pendingMigrations(later.map(path),{ledger:[],installed:['0090_v7_difficulty_quantiles.sql'],ordered}),later.map(path),
     'migrations after the release still apply');
   assert.deepEqual(pendingMigrations(planned,{ledger:[],installed:[],ordered}),planned,'without the release, nothing is skipped by order');
