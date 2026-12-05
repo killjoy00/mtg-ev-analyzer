@@ -34,7 +34,7 @@ jobs:
     if: >-
       github.repository == 'killjoy00/mtg-ev-analyzer' &&
       (github.event_name == 'workflow_dispatch' ||
-       github.event.head_commit.message == 'Retry Traditional additions in development after preflight fix')
+       github.event.head_commit.message == 'Resume Traditional development release with bounded inventory checks')
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
