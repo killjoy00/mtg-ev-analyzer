@@ -95,7 +95,7 @@ async function clonePuzzle({setId,version=DRAFT_RUN_CORPUS_VERSION,snapshotId=nu
  await query(`INSERT INTO draft_run_puzzle_ratings(puzzle_id,difficulty_version,rating,top_two_ratio,target_support_ratio,findability)
   SELECT $1,v,60,.5,$3,$3 FROM unnest($2::text[]) v
   ON CONFLICT(puzzle_id,difficulty_version) DO UPDATE SET rating=60,top_two_ratio=.5,target_support_ratio=$3,findability=$3`,
- [puzzleId,[...new Set(['support-ratio-v1',DRAFT_RUN_DIFFICULTY_VERSION])],ratio]);
+ [puzzleId,`{${[...new Set(['support-ratio-v1',DRAFT_RUN_DIFFICULTY_VERSION])].join(',')}}`,ratio]);
  return {puzzleId,sourceHash};
 }
 
