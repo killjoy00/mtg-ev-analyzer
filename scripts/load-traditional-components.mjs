@@ -249,7 +249,9 @@ if(process.argv[1]?.endsWith('/load-traditional-components.mjs')) {
    await verifyV7AdditionParent(query,s);
    const row=(await query(`SELECT p.status,a.corpus_version,a.lifecycle_status FROM draft_run_environment_policy p
     LEFT JOIN corpus_source_snapshots a ON a.source_snapshot_id=p.active_snapshot_id WHERE p.set_id=$1`,[s.sid])).rows[0];
-   console.log(JSON.stringify({set:s.sid,parent_staged:true,parent_serving:row?.status==='Live'&&row.corpus_version===parent&&row.lifecycle_status==='Approved'}));
+   const serving=row?.status==='Live'&&row.corpus_version===parent&&row.lifecycle_status==='Approved';
+   console.log(JSON.stringify({set:s.sid,parent_staged:true,parent_serving:serving}));
+   if(process.argv.includes('--require-serving')&&!serving)throw Error(s.sid+': v7 Premier is not serving');
   }
  }
  else await importComponents(corpusDatabase(process.argv[2]),prepared);

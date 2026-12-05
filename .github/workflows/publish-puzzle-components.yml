@@ -1,6 +1,9 @@
 name: Reviewed puzzle source release
-run-name: puzzle sources ${{ inputs.action }} ${{ inputs.source }} ${{ inputs.target }}
+run-name: puzzle sources ${{ inputs.action || 'stage-and-publish' }} ${{ inputs.source || 'v7-additions' }} ${{ inputs.target || 'development' }}
 on:
+  push:
+    branches: [main]
+    paths: ['research/v7-traditional-addition-artifacts.json']
   workflow_dispatch:
     inputs:
       target:
@@ -28,18 +31,22 @@ concurrency:
   cancel-in-progress: false
 jobs:
   source-release:
+    if: >-
+      github.repository == 'killjoy00/mtg-ev-analyzer' &&
+      (github.event_name == 'workflow_dispatch' ||
+       github.event.head_commit.message == 'Stage and publish v7 Traditional additions in development [v7-traditional-dev]')
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
       NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
-      TARGET: ${{ inputs.target }}
-      ACTION: ${{ inputs.action }}
-      SOURCE: ${{ inputs.source }}
+      TARGET: ${{ inputs.target || 'development' }}
+      ACTION: ${{ inputs.action || 'stage-and-publish' }}
+      SOURCE: ${{ inputs.source || 'v7-additions' }}
     steps:
       - uses: actions/checkout@v4
       - run: test "$GITHUB_REF" = refs/heads/main
       - name: Scope v7 additions to development
-        if: inputs.source == 'v7-additions'
+        if: env.SOURCE == 'v7-additions'
         run: |
           test "$TARGET" = development
           umask 077
@@ -153,8 +160,13 @@ jobs:
             args+=(--v7-additions)
           fi
           node scripts/verify-preserved-corpus.mjs "$RUNNER_TEMP/target.connection" "$RUNNER_TEMP/preserved.json" --capture "${args[@]}"
+      - name: Verify all v7 Premier parents are serving in development
+        if: github.event_name == 'push'
+        run: |
+          exec >> "$RUNNER_TEMP/v7-traditional-additions.log" 2>&1
+          node scripts/load-traditional-components.mjs "$RUNNER_TEMP/target.connection" "$ARTIFACT_ROOT" --preflight-v7 --require-serving
       - name: Apply additive source migrations and stage Candidates
-        if: inputs.action == 'stage'
+        if: inputs.action == 'stage' || github.event_name == 'push'
         run: |
           set -euo pipefail
           connection=$(cat "$RUNNER_TEMP/target.connection")
@@ -180,7 +192,7 @@ jobs:
           connection=$(cat "$RUNNER_TEMP/target.connection")
           psql "$connection" -X -v ON_ERROR_STOP=1 -f .github/scripts/maintain-serving-indexes.sql
       - name: Publish explicitly through the authenticated administrative lifecycle
-        if: inputs.action == 'publish'
+        if: inputs.action == 'publish' || github.event_name == 'push'
         run: |
           if [[ "$SOURCE" == v7-additions ]]; then
             exec >> "$RUNNER_TEMP/v7-traditional-additions.log" 2>&1
@@ -201,7 +213,7 @@ jobs:
           if [[ "$SOURCE" == v4-powered-cube ]]; then component=traditional-cube-p2p7-v4-v1; fi
           node scripts/verify-cube-expansion.mjs "$RUNNER_TEMP/target.connection" "$component"
       - name: Verify current serving quality and Daily coverage
-        if: inputs.source != 'v7-additions' || inputs.action == 'publish'
+        if: env.SOURCE != 'v7-additions' || inputs.action == 'publish' || github.event_name == 'push'
         run: |
           if [[ "$SOURCE" == v7-additions ]]; then
             umask 077
@@ -209,7 +221,7 @@ jobs:
           fi
           node scripts/verify-serving-quality.mjs "$RUNNER_TEMP/target.connection"
       - uses: actions/upload-artifact@v4
-        if: always() && inputs.source != 'v7-additions'
+        if: always() && env.SOURCE != 'v7-additions'
         with:
           name: source-release-${{ inputs.source }}-${{ inputs.target }}-${{ inputs.action }}
           path: |
@@ -218,7 +230,7 @@ jobs:
             generated/cube-expansion-verification.json
             generated/serving-quality-verification.json
       - name: Seal v7 addition diagnostics for review
-        if: always() && inputs.source == 'v7-additions'
+        if: always() && env.SOURCE == 'v7-additions'
         run: |
           umask 077
           if [[ -f "$RUNNER_TEMP/v7-traditional-additions.log" ]]; then
@@ -226,11 +238,11 @@ jobs:
               -out "$RUNNER_TEMP/v7-traditional-additions.log.cms" research/v7-traditional-admission-report-cert.pem
           fi
       - uses: actions/upload-artifact@v4
-        if: always() && inputs.source == 'v7-additions'
+        if: always() && env.SOURCE == 'v7-additions'
         with:
-          name: v7-traditional-additions-development-${{ inputs.action }}-owner-evidence
+          name: v7-traditional-additions-development-${{ env.ACTION }}-owner-evidence
           path: ${{ runner.temp }}/v7-traditional-additions.log.cms
           if-no-files-found: ignore
       - name: Remove private v7 candidate files
-        if: always() && inputs.source == 'v7-additions'
+        if: always() && env.SOURCE == 'v7-additions'
         run: rm -rf "$RUNNER_TEMP/v7-traditional-additions" "$RUNNER_TEMP/v7-traditional-additions.log" "$RUNNER_TEMP/target.connection" "$RUNNER_TEMP/development.connection" "$RUNNER_TEMP/preserved.json" generated/component-health.json generated/serving-quality-verification.json
