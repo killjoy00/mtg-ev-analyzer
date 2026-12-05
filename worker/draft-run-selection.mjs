@@ -5,8 +5,8 @@ import {runPickWindows,eligiblePickForRound,selectDraftRunReroll,draftRunDifficu
 import {DRAFT_RUN_SELECTION_VERSION,PREVIOUS_SELECTION_VERSION,SELECTABLE_ONLY_SETS,chooseRunSet,practiceSetWeight,runDifficultyBands,maxRunPick,isEightPickVersion,earlyRoundsForSelection,dailyRequiredSets,releasedRunSets,requiredSetRounds} from '../draft-run-policy.mjs';
 import {gameDateKey} from '../game-date.mjs';
 import {corpusMembership} from './corpus-components.mjs';
-import {DRAFT_RUN_DIFFICULTY_VERSION,LEGACY_DIFFICULTY_VERSION,MAX_REROLL_RATING_DELTA,V7_DIFFICULTY_VERSION,DIFFICULTY_SLOTS,SLOT_FALLBACKS,difficultySlot,slotBand,slotSql,difficultyVersionForCorpus,recordedRatingVersion,supportsDifficultyVersion} from '../draft-run-difficulty.mjs';
-import {LATEST_DAILY_RULE,MIXED_DAILY_RULE,LATEST_DAILY_CLEAR_EASY_RULE,MIXED_DAILY_CLEAR_EASY_RULE,SELECTION_FEATURE_VERSION,STAKES_RULE,EASY_RULE,stakesTopPoolSize} from '../puzzle-selection.mjs';
+import {DRAFT_RUN_DIFFICULTY_VERSION,LEGACY_DIFFICULTY_VERSION,MAX_REROLL_RATING_DELTA,V7_DIFFICULTY_VERSION,DIFFICULTY_SLOTS,SLOT_FALLBACKS,difficultySlot,slotBand,slotSql,slotPredicate,difficultyVersionForCorpus,recordedRatingVersion,supportsDifficultyVersion} from '../draft-run-difficulty.mjs';
+import {LATEST_DAILY_GATED_RULE,MIXED_DAILY_GATED_RULE,LATEST_DAILY_GATED_CLEAR_EASY_RULE,MIXED_DAILY_GATED_CLEAR_EASY_RULE,SELECTION_FEATURE_VERSION,STAKES_RULE,EASY_RULE} from '../puzzle-selection.mjs';
 
 const metadataColumns = `p.puzzle_id,p.set_id,p.corpus_version,p.source_draft_hash,p.pack_number,p.pick_number,p.candidate_count,
   p.consensus_top_gap,p.support_entropy,r.difficulty_version,r.rating,r.top_two_ratio,r.target_support_ratio,r.band`;
@@ -111,21 +111,21 @@ function repeatExclusionSql(exclude,params) {
 }
 export const decisionKey=p=>`${p.source_draft_hash}:${Number(p.pick_number)}`;
 
-// Daily stakes require every serving puzzle of each planned set to have
-// features scored with a strength table. Main Daily validates just its chosen
+// Daily deck/land gates require every serving puzzle of each planned set to
+// have a feature row, but do not require a card-strength table. Main Daily validates just its chosen
 // sets, not the whole archive, and either applies the rule for the entire run
 // or uses the existing band draw. A partly scored set never gets partial stakes.
 // The clear-Easy rule has the same all-or-nothing guard over its own columns
 // (migration 0077): one row scored before them keeps every Easy round of the
-// Daily on the previous uniform draw, while stakes still rank contested rounds.
+// Daily on the previous uniform Easy draw, while contested rounds retain their gates.
 async function dailyStakesReady(query,version,setIds) {
   const from=ratingsFrom(difficultyVersionForCorpus(version));
   const sets=[...new Set(setIds)];
   if(!sets.length)return {stakes:false,clearEasy:false};
   const complete=(rows,column)=>rows.length===sets.length&&rows.every(row=>Number(row.total)>0&&Number(row[column])===Number(row.total));
-  const counts=withClearEasy=>query(`SELECT p.set_id,count(*)::int total,count(f.puzzle_id)::int scored${withClearEasy?',count(f.trophy_off_colour)::int clear_easy':''} ${from}
+  const counts=withClearEasy=>query(`SELECT p.set_id,count(*)::int total,count(f.puzzle_id)::int scored${withClearEasy?',count(f.trophy_off_colour) FILTER (WHERE f.strength_version IS NOT NULL)::int clear_easy':''} ${from}
       LEFT JOIN draft_run_puzzle_selection_features f
-        ON f.puzzle_id=p.puzzle_id AND f.feature_version=$2 AND f.strength_version IS NOT NULL
+        ON f.puzzle_id=p.puzzle_id AND f.feature_version=$2
       WHERE ${servingBase} AND p.set_id=ANY($3::text[]) AND p.pick_number BETWEEN 1 AND 8
       GROUP BY p.set_id`,[version,SELECTION_FEATURE_VERSION,toPgArray(sets)]);
   const code=error=>String(error?.pgCode||error?.code||'');
@@ -149,8 +149,8 @@ async function dailyStakesReady(query,version,setIds) {
 
 // One rule round. Every round drops land trophy picks from P1P5 and, from
 // P1P4, trophy picks absent from the trophy deck's main deck. A contested
-// round (medium or hard) keeps decisions with two credible options and draws
-// from the top quarter by stakes. An easy round draws uniformly from the
+// round (medium or hard) draws uniformly from the full gated difficulty pool.
+// Neither relative support nor standalone card strength filters or ranks it. An easy round draws uniformly from the
 // clear-Easy decisions (EASY_RULE: the trophy pick is the model's leader and
 // the strongest rated card in the pack, and from P1P3 is not off-colour). When
 // that rule is not active, or no decision qualifies, it draws uniformly from
@@ -170,32 +170,28 @@ async function stakesRound(query,where,params,{setId,band,draw,clearEasy=false,r
   // implementation scanned this expensive serving/feature join twice for
   // each attempt (once for COUNT, once for LIMIT/OFFSET), making a cold Main
   // Daily exceed the unchanged 30s start SLA on the isolated corpus.
-  // SQL uses the exact original C order, stakes rank, top-quarter size and
-  // JavaScript RNG draw. A missing pool returns no row for the same fallback.
+  // SQL uses C order, the full eligible pool and the JavaScript RNG draw. A missing pool returns no row for the same fallback.
   const picked=async(kind,extra=[])=>{
     const values=[...rule,...extra,draw];
     const pool=`${from} JOIN draft_run_puzzle_selection_features f ON f.puzzle_id=p.puzzle_id AND f.feature_version=$${n-3}
       WHERE ${where} AND p.set_id=$${n-2} AND ${kind}
       AND NOT (p.pick_number>=$${n-1}::int AND f.trophy_is_land)
       AND (p.pick_number<$${n}::int OR f.trophy_in_main_deck IS TRUE)`;
-    const poolSize=contested
-      ?`LEAST(s.n,GREATEST(${STAKES_RULE.min_top_pool},CEIL(s.n*${Number(STAKES_RULE.top_share)}::float8)::int))`
-      :'s.n';
     const result=await query(`WITH eligible AS MATERIALIZED (
-      SELECT p.puzzle_id,p.source_draft_hash,f.stakes_points ${pool}
+      SELECT p.puzzle_id,p.source_draft_hash ${pool}
     ), pool_size AS (SELECT count(*)::int n FROM eligible),
     chosen AS (
       SELECT e.puzzle_id,e.source_draft_hash FROM eligible e
-      ORDER BY ${contested?'e.stakes_points DESC,':''}e.puzzle_id COLLATE "C"
-      LIMIT 1 OFFSET (SELECT FLOOR($${values.length}::float8 * ${poolSize})::int FROM pool_size s)
+      ORDER BY e.puzzle_id COLLATE "C"
+      LIMIT 1 OFFSET (SELECT FLOOR($${values.length}::float8 * s.n)::int FROM pool_size s)
     ) SELECT ${columns},chosen.puzzle_id selected_id ${from}
       JOIN chosen ON chosen.source_draft_hash=p.source_draft_hash WHERE ${servingBase}`,values);
     return result.rows.length?result:null;
   };
   if(contested) {
     if(difficultyVersion===V7_DIFFICULTY_VERSION&&!DIFFICULTY_SLOTS.includes(band))throw Error('Invalid difficulty slot.');
-    const bandFilter=difficultyVersion===V7_DIFFICULTY_VERSION?`${slotSql(difficultyVersion)}='${band}'`:"r.band IN ('medium','hard')";
-    return picked(`${bandFilter} AND f.credible_count>=2 AND f.stakes_points IS NOT NULL`);
+    const bandFilter=difficultyVersion===V7_DIFFICULTY_VERSION?slotPredicate(difficultyVersion,band):"r.band IN ('medium','hard')";
+    return picked(bandFilter);
   }
   let chosen=null;
   if(clearEasy&&recentEasyAnswers.length)
@@ -264,7 +260,7 @@ export async function selectDatabaseRun(query,version,seed,environment='mixed',{
   const stakes=ready.stakes,clearEasy=stakes&&clearEasyEnabled&&ready.clearEasy;
   const recentEasyAnswers=clearEasy?(await query(RECENT_EASY_ANSWERS,[day,EASY_RULE.answer_repeat_days-1,SELECTION_FEATURE_VERSION])).rows.map(easyAnswerKey).sort():[];
   if(report)report.selectionRule=!stakes?null:environment==='latest'
-    ?(clearEasy?LATEST_DAILY_CLEAR_EASY_RULE:LATEST_DAILY_RULE):(clearEasy?MIXED_DAILY_CLEAR_EASY_RULE:MIXED_DAILY_RULE);
+    ?(clearEasy?LATEST_DAILY_GATED_CLEAR_EASY_RULE:LATEST_DAILY_GATED_RULE):(clearEasy?MIXED_DAILY_GATED_CLEAR_EASY_RULE:MIXED_DAILY_GATED_RULE);
   const key=p=>`${p.set_id}:${p.pick_number}:${slots&&p.rating!=null&&p.difficulty_version?difficultySlot(p.rating,p.difficulty_version):p.band}`;
   const remaining=new Map(groups.map(g=>[key(g),g]));
   for(let round=0;round<windows.length;round++) {
@@ -286,7 +282,14 @@ export async function selectDatabaseRun(query,version,seed,environment='mixed',{
     if(!count)throw Object.assign(new Error('Not enough verified puzzles for a balanced run.'),{status:503});
     const draw=random();
     let result=stakes?await stakesRound(query,where,params,{setId,band,draw,clearEasy,recentEasyAnswers,difficultyVersion}):null;
-    params.push(setId,band,Math.floor(draw*count));
+    // A v7 slot is filtered on the band and rating columns (slotPredicate), so
+    // the planner starts from this set's puzzles; other versions bind the band.
+    params.push(setId);
+    const setParam=params.length;
+    let bandSql=null;
+    if(slots)bandSql=slotPredicate(difficultyVersion,band);
+    else{params.push(band);bandSql=`${slot}=$${params.length}`;}
+    params.push(Math.floor(draw*count));
     if(!result&&snapshot) {
       // Preserve the live selector's C ordering and random offset exactly.
       // Only inventory members can decrement this snapshot's group counts.
@@ -308,7 +311,7 @@ export async function selectDatabaseRun(query,version,seed,environment='mixed',{
       WHERE ${base} AND ${SERVING_QUALITY_SQL}`,
       [version,snapshot.id,window[0],window[1],toPgArray(sources),setId,band,params.at(-1)]);
     } else if(!result)result=await query(`WITH chosen AS (
-      SELECT p.puzzle_id,p.source_draft_hash ${from} WHERE ${where} AND p.set_id=$${params.length-2} AND ${slot}=$${params.length-1}
+      SELECT p.puzzle_id,p.source_draft_hash ${from} WHERE ${where} AND p.set_id=$${setParam} AND ${bandSql}
       ORDER BY p.puzzle_id COLLATE "C" LIMIT 1 OFFSET $${params.length}::int
     ) SELECT ${columns},chosen.puzzle_id selected_id ${from} JOIN chosen ON chosen.source_draft_hash=p.source_draft_hash WHERE ${servingBase}`,params);
     const trajectory=result.rows.map(decodePuzzleMetadata),p=trajectory.find(p=>p.puzzle_id===p.selected_id);

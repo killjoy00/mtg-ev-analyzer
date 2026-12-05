@@ -1,8 +1,33 @@
-# Daily stakes selection
+# Daily selection
+
+## Current owner decision (2026-12-04; #1975)
+
+Main and Latest Set Dailies retain the deck and land gates below, but no
+longer filter contested rounds by relative support or rank by the strongest
+credible card. Every qualifying puzzle in the chosen difficulty pool has
+equal probability, subject to existing serving, set, pick, repeat and source
+restrictions. V7 uses its exact requested difficulty slot (with the existing
+slot fallbacks); the legacy selector still pools Medium and Hard as before.
+The top-quarter restriction is removed along with its ranking.
+
+New schedules record `latest-stakes-v3` / `mixed-stakes-v3` when only the
+deck/land gates are active and `latest-stakes-v4` / `mixed-stakes-v4`
+when the separate clear-Easy rule is also active. Already-published schedules
+and their original rule tags stay frozen. The old `stakes-v1` feature rows,
+including credible count and stakes points, remain available for historical
+research but are not read as contested-round selection criteria. No schema
+migration or corpus rescore is required for the change.
+
+The separate clear-Easy rule and its answer-card rotation are unchanged,
+including its own strength-margin check. Its historical, predeclared
+forward-check cohort remains locked to v2; analyze v4/V7 separately rather
+than quietly pooling distinct selection and scoring policies (see #1975).
+
+The rollout history and the original v1/v2 selector are documented below.
 
 The latest-set Daily always draws from the newest Live regular set; its initial
 stakes rollout on 2026-10-27 used Reality Fracture (`fra`). The Main (`mixed`)
-Daily now applies the **same stakes puzzle ranking within each chosen set**,
+Daily adopted the same original stakes puzzle ranking within each chosen set,
 without changing its eight-slot set plan: two newest, four from the next three,
 and two weighted across all Live regular sets. Its rollout is independent of
 Latest Set and opt-out controlled.
@@ -11,32 +36,32 @@ The rule was chosen in the blinded puzzle review (`docs/PUZZLE-REVIEW.md`).
 Grading, scoring, the run shape (P1P1–P1P8, one puzzle per pick) and the
 difficulty plan are unchanged. Powered Cube and Practice keep the band draw.
 
-## The shared stakes rule (`latest-stakes-v1` / `mixed-stakes-v1`)
+## Historical shared stakes rule (`latest-stakes-v1` / `mixed-stakes-v1`)
 
-Each round keeps the Daily's planned band (one easy, five medium, two hard)
-as its type. Every round:
+The original difficulty plan was one easy, five medium, two hard. The two
+retained gates apply to each round when their feature data and pool are available:
 
 - never serves a land trophy pick from P1P5 on;
 - from P1P4 on, serves only trophy picks that made the trophy deck's main deck.
 
-A contested round (planned medium or hard) draws from medium and hard puzzles
-together, keeps those with at least two credible options (model support at
-least 35% of the leader's, top three counted), ranks them by **stakes** (the
-strongest credible option's strength) and draws uniformly from the top quarter
+Historically, a contested round (planned medium or hard) drew from medium and hard puzzles
+together, kept those with at least two credible options (model support at
+least 35% of the leader's, top three counted), ranked them by **stakes** (the
+strongest credible option's strength) and drew uniformly from the top quarter
 (at least three). An easy round draws uniformly from the clear-Easy puzzles
 described next.
 
 The existing serving filters, the `interesting` flag, source exclusion within
 a run and the 28-day decision / 7-day source repeat windows all still apply
-first, so the top quarter is taken over what remains.
+first. Under v3/v4 the whole remaining gated pool is used.
 
 If no puzzle qualifies in a round, that round makes today's band draw.
-When enabled and scored, the schedule records `selection_rule='latest-stakes-v2'`
+Under the historical v1/v2 implementation, the schedule recorded `selection_rule='latest-stakes-v2'`
 for Latest Set or `selection_rule='mixed-stakes-v2'` for Main Daily. It records
 the `-v1` names when the stakes rule ran without the clear-Easy rule, and null
 if the whole Daily falls back to the original selector.
 
-## The clear-Easy rule (`latest-stakes-v2` / `mixed-stakes-v2`)
+## The separate clear-Easy rule (historical v2; current v4)
 
 An easy decision leaves little room for partial credit: every card but the
 leader earns under 50. So an Easy round serves an easy-band puzzle only when
@@ -84,9 +109,9 @@ each Easy pool.
 
 ## Activation guard
 
-The rule runs only when **every** serving P1P1–P1P8 puzzle of **each set in
-the Daily's selected set plan** has a features row scored against a strength
-table. Main Daily checks its selected sets, not all 27 Live sets on every run.
+The deck/land gates run only when **every** serving P1P1–P1P8 puzzle of
+**each set in the Daily's selected set plan** has a feature row. A strength
+table is no longer required for these gates. Main Daily checks its selected sets, not all 27 Live sets on every run.
 If any planned set is incompletely scored, the **whole Daily** uses the old
 band draw, never a partially converted run. A round with no eligible stakes
 puzzle also independently falls back to its planned band.
@@ -98,10 +123,11 @@ or any other value leaves it enabled. Main Daily's `selection_rule` is
 recorded independently, and **existing schedules are never rewritten**.
 
 The clear-Easy rule has its own guard on top of the stakes guard: every
-serving P1P1–P1P8 puzzle of the planned sets must carry the 0077 features. A
+serving P1P1–P1P8 puzzle of the planned sets must carry the 0077 features
+and have a strength table. A
 row scored before 0077, or a database without those columns, keeps the stakes
 rule for contested rounds and returns **every Easy round of that Daily** to
-the uniform easy draw; the schedule then records the `-v1` rule.
+the uniform easy draw; the schedule then records the current `-v3` rule (historically `-v1`).
 `PACK1_DAILY_CLEAR_EASY=off` does the same on purpose, for both Dailies.
 
 ## Release steps (clear-Easy rule)
@@ -198,8 +224,9 @@ omits snapshot membership and removed picks):
 - The rule comes from blinded ratings by the owner and other raters over
   three rounds (32 pairs, `docs/PUZZLE-REVIEW.md`): a directional result, not
   a measurement of player enjoyment.
-- Stakes are a static ranking, so a top-quarter puzzle can return once the
-  28-day decision window passes.
+- Historical stakes were a static ranking, so a top-quarter puzzle could return
+  once the 28-day decision window passed. The current contested draw no longer
+  uses that ranking.
 - Strength is observational: winning decks that played a card.
 - The clear-Easy rule was checked on player outcomes (fewer low scores, more
   trophy matches), which are proxies, not a measurement of enjoyment, and the

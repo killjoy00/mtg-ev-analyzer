@@ -15,6 +15,14 @@ export const MIXED_DAILY_RULE='mixed-stakes-v1';
 export const LATEST_DAILY_CLEAR_EASY_RULE='latest-stakes-v2';
 export const MIXED_DAILY_CLEAR_EASY_RULE='mixed-stakes-v2';
 
+// Owner decision 2026-12-04 (#1975): new Dailies keep the deck/land gates,
+// but contested rounds draw uniformly from their eligible difficulty pool.
+// Keep the historical rule labels and computed features for audit/research.
+export const LATEST_DAILY_GATED_RULE='latest-stakes-v3';
+export const MIXED_DAILY_GATED_RULE='mixed-stakes-v3';
+export const LATEST_DAILY_GATED_CLEAR_EASY_RULE='latest-stakes-v4';
+export const MIXED_DAILY_GATED_CLEAR_EASY_RULE='mixed-stakes-v4';
+
 export const STAKES_RULE=Object.freeze({
   // An option is credible with at least 35% of the leader's model support;
   // the top three credible options count.
@@ -24,7 +32,7 @@ export const STAKES_RULE=Object.freeze({
   deck_gate_from_pick:4,
   // From this pick a land trophy pick is never served.
   no_land_answer_from_pick:5,
-  // Contested rounds draw from the top quarter by stakes, at least three.
+  // Historical v1/v2 contested ranking (retained for the research baseline).
   top_share:0.25,
   min_top_pool:3,
 });
@@ -97,6 +105,6 @@ export function isClearEasy({pick_number,target_support_ratio,trophy_strength_ma
     && (Number(pick_number)<rule.colour_fit_from_pick||trophy_off_colour===false);
 }
 
-// Contested pools keep the top quarter by stakes, at least three puzzles.
+// Historical v1/v2 research baseline: top quarter, at least three puzzles.
 export const stakesTopPoolSize=(count,rule=STAKES_RULE)=>
   Math.min(count,Math.max(rule.min_top_pool,Math.ceil(rule.top_share*count)));

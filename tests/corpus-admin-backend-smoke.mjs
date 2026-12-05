@@ -7,10 +7,22 @@ import {registerHealthyCandidate} from '../scripts/corpus-candidate.mjs';
 import {CORPUS_GATE_VERSION} from '../corpus-quality.mjs';
 import {SERVING_POLICY_VERSION} from '../serving-quality.mjs';
 import {TRADITIONAL_GATE_VERSION} from '../corpus-components.mjs';
+import {DRAFT_RUN_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
 
 if(!process.argv.includes('--dev-fixtures'))throw Error('Isolated development branch required.');
 process.env.DATABASE_URL=fs.readFileSync(process.argv[2],'utf8').trim();
-const {query}=await import('../worker/growth-function.js');
+const {query:databaseQuery}=await import('../worker/growth-function.js');
+// The adapter hides provider error text (it can carry SQL parameters). Add only
+// the SQLSTATE, constraint name and elapsed time, so a failure in this public
+// log says what failed without exposing fixture values.
+const query=async(sql,params)=>{
+ const started=performance.now();
+ try {return await databaseQuery(sql,params);}
+ catch(error) {
+  error.message+=` [SQLSTATE ${error.pgCode??'none'}${error.pgConstraint?', constraint '+error.pgConstraint:''}, ${Math.round(performance.now()-started)} ms]`;
+  throw error;
+ }
+};
 const {default:api}=await import('../worker/draft-run-function.mjs');
 const user=crypto.randomUUID(),token=crypto.randomUUID();
 async function call(path,body,status=200,auth=token){const r=await api.fetch(new Request('https://packone.pro/v1/admin/corpus'+path,{method:body?'POST':'GET',headers:{'content-type':'application/json',...(auth?{'x-pack1-auth-session':auth}:{})},body:body?JSON.stringify(body):undefined}));const data=await r.json();assert.equal(r.status,status,JSON.stringify(data));return data;}
@@ -64,7 +76,7 @@ async function clonePuzzle({setId,version=DRAFT_RUN_CORPUS_VERSION,snapshotId=nu
  const template=(await query(`SELECT p.puzzle_id FROM draft_run_verified_puzzles p
   JOIN draft_run_puzzle_ratings r ON r.puzzle_id=p.puzzle_id AND r.difficulty_version='support-ratio-v1'
   WHERE p.corpus_version=$1 AND p.pick_number=1 AND p.pack_number=1 AND p.interesting
-   AND coalesce(p.payload->>'source_event_type','PremierDraft')='PremierDraft'
+   AND coalesce(p.payload->>'source_event_type','PremierDraft')='PremierDraft' AND p.candidate_count>=4
   ORDER BY p.puzzle_id LIMIT 1`,[DRAFT_RUN_CORPUS_VERSION])).rows[0];
  assert.ok(template?.puzzle_id,'Eligible first-pick template is required.');
  await query(`INSERT INTO draft_run_verified_puzzles
@@ -76,12 +88,19 @@ async function clonePuzzle({setId,version=DRAFT_RUN_CORPUS_VERSION,snapshotId=nu
    ))).*
   FROM draft_run_verified_puzzles p WHERE p.puzzle_id=$1`,
  [template.puzzle_id,puzzleId,setId,sourceHash,version,snapshotId,JSON.stringify(patch)]);
- await query("UPDATE draft_run_puzzle_ratings SET rating=60,top_two_ratio=.5,target_support_ratio=$2 WHERE puzzle_id=$1 AND difficulty_version='support-ratio-v1'",[puzzleId,ratio]);
+ // The fixture ratio decides eligibility under either policy: as the trophy
+ // support ratio (implied score) and as trophy findability (v7). Write it to
+ // the rating the current policy serves from; a v7 rating exists only once the
+ // set has difficulty cuts, which these fixture sets do not.
+ await query(`INSERT INTO draft_run_puzzle_ratings(puzzle_id,difficulty_version,rating,top_two_ratio,target_support_ratio,findability)
+  SELECT $1,v,60,.5,$3,$3 FROM unnest($2::text[]) v
+  ON CONFLICT(puzzle_id,difficulty_version) DO UPDATE SET rating=60,top_two_ratio=.5,target_support_ratio=$3,findability=$3`,
+ [puzzleId,`{${[...new Set(['support-ratio-v1',DRAFT_RUN_DIFFICULTY_VERSION])].join(',')}}`,ratio]);
  return {puzzleId,sourceHash};
 }
 
 async function cacheCount(setId) {
- const built=parse((await query("SELECT pack1_build_serving_snapshot($1,'support-ratio-v1',$2) snapshot",[DRAFT_RUN_CORPUS_VERSION,SERVING_POLICY_VERSION])).rows[0].snapshot);
+ const built=parse((await query("SELECT pack1_build_serving_snapshot($1,$2,$3) snapshot",[DRAFT_RUN_CORPUS_VERSION,DRAFT_RUN_DIFFICULTY_VERSION,SERVING_POLICY_VERSION])).rows[0].snapshot);
  assert.ok(built?.id,`${setId}: serving cache did not build`);
  const count=Number((await query('SELECT count(*)::int n FROM draft_run_serving_inventory WHERE snapshot_id=$1::bigint AND set_id=$2',[built.id,setId])).rows[0].n);
  return {count,revision:String(built.revision),id:String(built.id)};

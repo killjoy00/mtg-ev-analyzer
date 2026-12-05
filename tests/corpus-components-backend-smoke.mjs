@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {DRAFT_RUN_CORPUS_VERSION as parent,gradeDraftRunPick} from '../draft-run.mjs';
-import {TRADITIONAL_COMPONENT_VERSION as component,FROZEN_CONTEXT_MODEL_VERSION as model,TRADITIONAL_GATE_VERSION as gate} from '../corpus-components.mjs';
+import {TRADITIONAL_COMPONENT_VERSION,FROZEN_CONTEXT_MODEL_VERSION,TRADITIONAL_V7_PHASE2_COMPONENT_VERSION,V7_CONTEXT_MODEL_VERSION,V7_PARENT_CORPUS_VERSION,TRADITIONAL_GATE_VERSION as gate} from '../corpus-components.mjs';
 import {corpusMembership,componentBelongsTo} from '../worker/corpus-components.mjs';
 import {loadPuzzleMetadata} from '../worker/draft-run-selection.mjs';
 import {insertTrophyBatch} from '../worker/trophy-import.mjs';
 if(!process.argv.includes('--dev-fixtures'))throw Error('Isolated development branch required.');
+// The fixture component is one the declared parent can carry. A v7 component
+// puzzle is only served with a gameplay-risk-v1 rating, which needs its set's
+// v7 difficulty cuts; the fixture set borrows blb's.
+const v7=parent===V7_PARENT_CORPUS_VERSION;
+const component=v7?TRADITIONAL_V7_PHASE2_COMPONENT_VERSION:TRADITIONAL_COMPONENT_VERSION,model=v7?V7_CONTEXT_MODEL_VERSION:FROZEN_CONTEXT_MODEL_VERSION;
 process.env.DATABASE_URL=fs.readFileSync(process.argv[2],'utf8').trim();
 const {query}=await import('../worker/growth-function.js'),{default:api}=await import('../worker/draft-run-function.mjs');
 const parse=x=>typeof x==='string'?JSON.parse(x):x;
@@ -22,7 +27,10 @@ try {
  await query('INSERT INTO corpus_set_versions(set_id,corpus_version,manifest) VALUES($1,$2,$3::jsonb)',[sid,component,JSON.stringify({fixture:pid})]);
  await query("INSERT INTO corpus_components(set_id,parent_version,component_version,event_type,model_version) VALUES($1,$2,$3,'TradDraft',$4)",[sid,parent,component,model]);
  const original=parse((await query('SELECT payload FROM draft_run_verified_puzzles WHERE set_id=$1 AND corpus_version=$2 AND pick_number=1 AND interesting LIMIT 1',['blb',parent])).rows[0].payload);
- const p={...original,set_id:sid,puzzle_id:pid,source_draft_hash:pid,source_fingerprint:pid+pid,corpus_version:component,source_event_type:'TradDraft',event_match_wins:3,event_match_losses:0,model_version:model,model_source_event:'PremierDraft'};
+ const p={...original,set_id:sid,puzzle_id:pid,source_draft_hash:pid,source_fingerprint:pid+pid,corpus_version:component,source_event_type:'TradDraft',event_match_wins:3,event_match_losses:0,model_version:model,model_source_event:'PremierDraft',parent_corpus_version:parent};
+ // Cuts are immutable once recorded; the disposable branch keeps this row.
+ if(v7)await query(`INSERT INTO draft_run_v7_difficulty_cuts(set_id,difficulty_version,policy,hard_risk,easy_findability,eligible)
+   SELECT $1,difficulty_version,policy,hard_risk,easy_findability,eligible FROM draft_run_v7_difficulty_cuts WHERE set_id='blb'`,[sid]);
  assert.equal(await insertTrophyBatch(query,[p],{componentVersion:component}),1);
  await query("UPDATE draft_run_environment_policy SET status='Live' WHERE set_id=$1",[sid]);
  const count=async serving=>Number((await query(`SELECT count(*) n FROM draft_run_verified_puzzles p WHERE (${corpusMembership({serving})}) AND p.puzzle_id=$2`,[parent,pid])).rows[0].n);

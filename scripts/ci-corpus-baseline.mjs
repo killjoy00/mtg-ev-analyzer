@@ -15,3 +15,14 @@ export function clonedCorpusMatchesCatalog(catalog,rows) {
     return original||upgraded;
   }));
 }
+
+// After an owner-approved release whose corpus is not checked in (v7), the
+// copy's Live sets serve the release the code declares and the checked-in
+// catalog is older. The release workflow already verified that corpus, so the
+// copy is current when every Live set serves an approved snapshot of exactly
+// the declared version.
+export function clonedCorpusServesRelease(version,liveRows) {
+  if(typeof version!=='string'||!version||!Array.isArray(liveRows)||!liveRows.length)return false;
+  return liveRows.every(row=>row.status==='Live'&&row.active_version===version&&row.lifecycle_status==='Approved'&&
+    typeof row.active_snapshot==='string'&&SNAPSHOT_ID.test(row.active_snapshot));
+}

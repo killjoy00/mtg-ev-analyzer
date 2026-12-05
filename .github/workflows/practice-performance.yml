@@ -97,7 +97,9 @@ jobs:
         env:
           DATABASE_URL: ${{ steps.neon.outputs.db_url }}
         run: |
-          node scripts/ci-migration-plan.mjs practice-performance > "$RUNNER_TEMP/practice-migrations.txt"
+          # Apply only what this production copy lacks: replaying a migration it
+          # already holds can put back functions a later release replaced.
+          node scripts/ci-migration-plan.mjs practice-performance | node scripts/ci-pending-migrations.mjs > "$RUNNER_TEMP/practice-migrations.txt"
           while IFS= read -r migration; do
             psql -X -d "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
           done < "$RUNNER_TEMP/practice-migrations.txt"

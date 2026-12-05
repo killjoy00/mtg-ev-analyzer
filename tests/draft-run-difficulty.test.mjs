@@ -147,6 +147,33 @@ test('gameplay-risk-v1 ratings encode four buckets; other versions keep three ba
   assert.match(slotSql(V7_DIFFICULTY_VERSION),/r\.rating<=64 THEN 'medium-split'/);assert.equal(slotSql(SUPPORT_RATIO_DIFFICULTY_VERSION),'r.band');
 });
 
+test('the slot predicate selects exactly the rows whose slot SQL equals the slot',async()=>{
+  const {slotPredicate,slotSql,DIFFICULTY_SLOTS,V7_DIFFICULTY_VERSION,SUPPORT_RATIO_DIFFICULTY_VERSION}=await import('../draft-run-difficulty.mjs');
+  // The CASE in slotSql, as JavaScript: a NULL rating falls to Medium Normal,
+  // a NULL band yields NULL (never equal). Pinned to the SQL text below.
+  assert.equal(slotSql(V7_DIFFICULTY_VERSION),"CASE WHEN r.band='medium' THEN CASE WHEN r.rating<=64 THEN 'medium-split' ELSE 'medium-normal' END ELSE r.band END");
+  const viaCase=(version,{band,rating})=>version!==V7_DIFFICULTY_VERSION||band!=='medium'?band:(rating!=null&&rating<=64?'medium-split':'medium-normal');
+  // The predicate's SQL, evaluated with SQL NULL semantics (NULL is not selected).
+  const cmp=(v,op,n)=>v==null?null:op==='<='?v<=n:op==='>'?v>n:v===n;
+  const and=(a,b)=>a===false||b===false?false:a==null||b==null?null:true;
+  const or=(a,b)=>a===true||b===true?true:a==null||b==null?null:false;
+  const evalPredicate=(sql,{band,rating})=>{
+    if(sql==='FALSE')return false;
+    let m=sql.match(/^r\.band='([a-z-]+)'$/);if(m)return cmp(band,'=',m[1]);
+    m=sql.match(/^\(r\.band='medium' AND r\.rating<=64\)$/);if(m)return and(cmp(band,'=','medium'),cmp(rating,'<=',64));
+    m=sql.match(/^\(r\.band='medium' AND \(r\.rating>64 OR r\.rating IS NULL\)\)$/);if(m)return and(cmp(band,'=','medium'),or(cmp(rating,'>',64),rating==null));
+    throw Error('Unexpected predicate: '+sql);
+  };
+  for(const version of [V7_DIFFICULTY_VERSION,SUPPORT_RATIO_DIFFICULTY_VERSION])
+    for(const slot of [...DIFFICULTY_SLOTS,'medium'])
+      for(const band of ['easy','medium','hard',null])
+        for(const rating of [null,0,49,50,64,65,79,80,100]) {
+          const row={band,rating};
+          assert.equal(evalPredicate(slotPredicate(version,slot),row)===true,viaCase(version,row)===slot,`${version} ${slot} ${band} ${rating}`);
+        }
+  assert.throws(()=>slotPredicate(V7_DIFFICULTY_VERSION,"easy' OR 1=1 --"),/Invalid difficulty slot/);
+});
+
 test('v7 practice is a free-for-all: each round\'s band follows the eligible inventory',async()=>{
   const {practiceBands}=await import('../worker/draft-run-selection.mjs');
   const {seededRandom}=await import('../gameplay.mjs');

@@ -6,6 +6,7 @@ import {corpusDatabase} from '../scripts/neon-corpus-db.mjs';
 import {DRAFT_RUN_CORPUS_VERSION} from '../draft-run.mjs';
 import {DRAFT_RUN_DIFFICULTY_VERSION,difficultyVersionForCorpus} from '../draft-run-difficulty.mjs';
 import {CORPUS_GATE_VERSION} from '../corpus-quality.mjs';
+import {SERVING_QUALITY_SQL} from '../serving-quality.mjs';
 import {TRADITIONAL_GATE_VERSION} from '../corpus-components.mjs';
 import {gameDateKey} from '../game-date.mjs';
 import {loadServingSnapshot,customSetsFromSnapshot} from '../worker/draft-run-selection.mjs';
@@ -93,16 +94,43 @@ try {
  check('future-parent NULL-snapshot baseline and ratings stage without serving revision churn');
 
  // A future-corpus pointer must not strand the still-deployed parent release.
- // Establish the retained Cube baseline as an explicit historical parent. This
- // keeps the historical bridge contract distinct from modern v9 full snapshots.
- // The baseline already has the reviewed two-reroll admission proof.
+ // When the Cube still serves a retained baseline (rows with no source
+ // snapshot), establish it as an explicit historical parent. This keeps the
+ // historical bridge contract distinct from modern full snapshots. The
+ // baseline already has the reviewed two-reroll admission proof.
+ // When every parent row comes from a first-class snapshot (the v7 release),
+ // the bridge is that snapshot superseded by the future-corpus one, as an
+ // activation records it.
  const bridgeSet='powered-cube';
- bridgeOriginal=(await query('SELECT active_snapshot_id FROM draft_run_environment_policy WHERE set_id=$1',[bridgeSet])).rows[0];
- historicalBridge=randomBytes(32).toString('hex');
- await query(`INSERT INTO corpus_source_snapshots(source_snapshot_id,set_id,event_type,corpus_version,schema_version,importer_identity,model_identity,manifest,lifecycle_status)
-  VALUES($1,$2,'PremierDraft',$3,'historical-frozen','isolated-fixture','retained-model',$4::jsonb,'Approved')`,
- [historicalBridge,bridgeSet,DRAFT_RUN_CORPUS_VERSION,JSON.stringify({fixture:reason,historical_baseline:true})]);
- await query('UPDATE draft_run_environment_policy SET active_snapshot_id=$2 WHERE set_id=$1',[bridgeSet,historicalBridge]);
+ bridgeOriginal=(await query(`SELECT p.active_snapshot_id,s.lifecycle_status,s.superseded_by,
+   EXISTS(SELECT 1 FROM draft_run_verified_puzzles v WHERE v.set_id=p.set_id AND v.corpus_version=$2 AND v.source_snapshot_id IS NULL) has_baseline
+  FROM draft_run_environment_policy p LEFT JOIN corpus_source_snapshots s ON s.source_snapshot_id=p.active_snapshot_id
+  WHERE p.set_id=$1`,[bridgeSet,DRAFT_RUN_CORPUS_VERSION])).rows[0];
+ const historicalPath=yes(bridgeOriginal.has_baseline);
+ assert.ok(historicalPath||bridgeOriginal.active_snapshot_id,'The Cube needs a retained baseline or an active first-class snapshot');
+ const pointBridge=async target=>{
+  if(historicalPath) {
+   await query('UPDATE draft_run_environment_policy SET active_snapshot_id=$2 WHERE set_id=$1',[bridgeSet,target]);
+   return;
+  }
+  // One statement, as an activation: the pointer and the superseded link move together.
+  const forward=target!==bridgeOriginal.active_snapshot_id;
+  await query(`WITH pointer AS (
+    UPDATE draft_run_environment_policy SET active_snapshot_id=$2 WHERE set_id=$1 RETURNING set_id
+   )
+   UPDATE corpus_source_snapshots s SET lifecycle_status=$4,superseded_by=$5
+   FROM pointer WHERE s.source_snapshot_id=$3`,
+  [bridgeSet,target,bridgeOriginal.active_snapshot_id,
+   forward?'Superseded':bridgeOriginal.lifecycle_status,forward?target:bridgeOriginal.superseded_by]);
+ };
+ if(historicalPath) {
+  historicalBridge=randomBytes(32).toString('hex');
+  await query(`INSERT INTO corpus_source_snapshots(source_snapshot_id,set_id,event_type,corpus_version,schema_version,importer_identity,model_identity,manifest,lifecycle_status)
+   VALUES($1,$2,'PremierDraft',$3,'historical-frozen','isolated-fixture','retained-model',$4::jsonb,'Approved')`,
+  [historicalBridge,bridgeSet,DRAFT_RUN_CORPUS_VERSION,JSON.stringify({fixture:reason,historical_baseline:true})]);
+  await pointBridge(historicalBridge);
+ }
+ const bridgeParent=historicalPath?historicalBridge:bridgeOriginal.active_snapshot_id;
  const preparedBridge=await advanceServingReadiness(query);
  assert.equal(preparedBridge.ready,true,JSON.stringify(preparedBridge));
  // The bridge keeps historical-frozen membership stable, and migration 0049
@@ -119,7 +147,7 @@ try {
  await query(`INSERT INTO corpus_source_snapshots(source_snapshot_id,set_id,event_type,corpus_version,schema_version,importer_identity,model_identity,manifest,lifecycle_status)
   VALUES($1,$2,'PremierDraft',$3,'qa-cross-version-v1','isolated-fixture','future-model',$4::jsonb,'Candidate')`,
  [crossSnapshot,bridgeSet,crossVersion,JSON.stringify({fixture:reason,cross_version:true})]);
- await query('UPDATE draft_run_environment_policy SET active_snapshot_id=$2 WHERE set_id=$1',[bridgeSet,crossSnapshot]);
+ await pointBridge(crossSnapshot);
  const bridged=await loadServingSnapshot(query,DRAFT_RUN_CORPUS_VERSION);
  const bridgedReadiness=await readServingReadiness(query);
  assert.notEqual(bridgedReadiness.revision,bridgeRevision);
@@ -128,7 +156,7 @@ try {
  assert.equal(bridgedReadiness.evidence.day,priorEvidenceDay,'Carry must preserve the original evidence day rather than claim a fresh Daily verification');
  assert.equal(bridgedReadiness.evidence.samples[0].mode,'exact-serving-input-carry-forward');
  assert.equal(bridgedReadiness.evidence.samples[0].carried_evidence_day,priorEvidenceDay);
- await query('UPDATE draft_run_environment_policy SET active_snapshot_id=$2 WHERE set_id=$1',[bridgeSet,historicalBridge]);
+ await pointBridge(bridgeParent);
  const restoredBridge=await readServingReadiness(query);
  assert.equal(restoredBridge.ready,true,JSON.stringify(restoredBridge));
  assert.equal(String((await loadServingSnapshot(query,DRAFT_RUN_CORPUS_VERSION)).id),String(bridgeBefore.id));
@@ -153,7 +181,7 @@ try {
   SELECT p.* FROM draft_run_verified_puzzles p
   JOIN draft_run_puzzle_ratings r ON r.puzzle_id=p.puzzle_id AND r.difficulty_version=$4
   WHERE p.set_id=$2 AND p.corpus_version=$3 AND p.interesting AND p.pack_number=1
-   AND r.target_support_ratio>=0.20526315789473684::float8
+   AND ${SERVING_QUALITY_SQL}
    AND (p.source_snapshot_id=$5 OR (p.source_snapshot_id IS NULL AND $6='historical-frozen'))
    AND p.puzzle_id>$7 ORDER BY p.puzzle_id LIMIT 500
  ), inserted AS (
@@ -324,6 +352,9 @@ try {
  // All of these mutations are restricted to the disposable branch above.
  await query('DELETE FROM draft_run_readiness_keys');
  if(bridgeOriginal)await query('UPDATE draft_run_environment_policy SET active_snapshot_id=$2 WHERE set_id=$1',['powered-cube',bridgeOriginal.active_snapshot_id]);
+ // Clear the superseded link before the future-corpus snapshot it names is deleted.
+ if(bridgeOriginal?.active_snapshot_id)await query('UPDATE corpus_source_snapshots SET lifecycle_status=$2,superseded_by=$3 WHERE source_snapshot_id=$1',
+  [bridgeOriginal.active_snapshot_id,bridgeOriginal.lifecycle_status,bridgeOriginal.superseded_by]);
  if(component)await query('UPDATE corpus_components SET status=$3 WHERE set_id=$1 AND component_version=$2',[component.set_id,component.component_version,component.status]);
  if(componentHealth)await query('DELETE FROM corpus_health_checks WHERE id=$1::bigint',[componentHealth]);
  if(original) {
