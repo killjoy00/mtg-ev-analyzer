@@ -21,7 +21,7 @@ export function choiceStudy(input) {
   const d=fs.length,all=train.flatMap(r=>r.cards),mu=fs.map(k=>sum(all,c=>c.x[k])/all.length),sd=fs.map((k,i)=>Math.max(.02,Math.sqrt(sum(all,c=>(c.x[k]-mu[i])**2)/all.length)));
   const x=c=>Float64Array.from(fs,(k,i)=>(c.x[k]-mu[i])/sd[i]),a=train.map(r=>({r,x:r.cards.map(x),p:new Float64Array(r.cards.length)})),w=new Float64Array(d),N=sum(train,r=>r.n);
   function probs(x,p){let mx=-Infinity;for(let j=0;j<x.length;j++){let l=0;for(let k=0;k<d;k++)l+=x[j][k]*w[k];p[j]=l;if(l>mx)mx=l}let z=0;for(let j=0;j<x.length;j++){p[j]=Math.exp(p[j]-mx);z+=p[j]}for(let j=0;j<x.length;j++)p[j]/=z;return p}
-  for(let iter=0;iter<160;iter++){const grad=new Float64Array(d);for(const {r,x,p} of a){probs(x,p);for(let j=0;j<x.length;j++){const e=(r.n*p[j]-r.cards[j].n)/N;for(let k=0;k<d;k++)grad[k]+=e*x[j][k]}}for(let k=0;k<d;k++)w[k]-=.25*(grad[k]+reg*w[k])}
+  for(let iter=0;iter<(d>10?400:160);iter++){const grad=new Float64Array(d);for(const {r,x,p} of a){probs(x,p);for(let j=0;j<x.length;j++){const e=(r.n*p[j]-r.cards[j].n)/N;for(let k=0;k<d;k++)grad[k]+=e*x[j][k]}}for(let k=0;k<d;k++)w[k]-=(d>10?.045:.25)*(grad[k]+reg*w[k])}
   return {predict:r=>{const p=probs(r.cards.map(x),new Float64Array(r.cards.length));let t=0,s=0;for(let j=0;j<p.length;j++){t+=r.cards[j].t?p[j]:0;s+=r.cards[j].g*p[j]}return {t,s}}}
  }
  const raw=r=>({t:r.findability,s:r.expected}),stat=a=>a.length?{puzzles:a.length,answers:sum(a,r=>r.n),trophy:round(100*sum(a,r=>r.tm/r.n)/a.length,1),grade:round(sum(a,r=>r.earned/r.n)/a.length,1),answer_trophy:round(100*sum(a,r=>r.tm)/sum(a,r=>r.n),1),answer_grade:round(sum(a,r=>r.earned)/sum(a,r=>r.n),1)}:{puzzles:0,answers:0};
