@@ -1,0 +1,190 @@
+name: Pack One offer and skill research
+on:
+  push:
+    branches: [research/1975-offer-skill]
+    paths: ['.github/workflows/pack-one-selection-research.yml']
+permissions:
+  contents: read
+  actions: read
+
+env:
+  PYTHONPATH: scripts:.
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+  RARITY_SNAPSHOT_SHA256: caa9ce7a2225831999c95db1ce48840b309a94f7f99e5f3f751448cd227e9123
+  JOINT_CONFIG: research/POOL-AWARE-V7-JOINT-CONFIG.json
+
+jobs:
+  inventory:
+    if: github.repository == 'killjoy00/mtg-ev-analyzer' && contains(github.event.head_commit.message, '[selection-study-pilot]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Read the active V7 inventory and seal the snapshot
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          dir="$(mktemp -d)"
+          trap 'rm -rf "$dir"' EXIT
+          python -m pip install --disable-pip-version-check 'psycopg[binary]==3.2.9'
+          npm install -g neon@4.17.4
+          connection=$(neon connection-string br-orange-feather-ayps8kep --project-id patient-shadow-91417882 --database-name pack1 --role-name pack1_owner)
+          echo "::add-mask::$connection"
+          printf '%s' "$connection" > "$dir/connection"
+          unset connection
+          python scripts/export_v7_selection_inventory.py --connection-file "$dir/connection" --day 2026-12-04 --output "$dir/inventory.jsonl.gz"
+          openssl cms -encrypt -binary -aes-256-cbc -outform DER -in "$dir/inventory.jsonl.gz" -out inventory.cms research/selection-study-1975.pem
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: selection-study-inventory-sealed
+          path: inventory.cms
+          if-no-files-found: error
+          retention-days: 7
+  cohort_scores:
+    if: github.repository == 'killjoy00/mtg-ev-analyzer' && contains(github.event.head_commit.message, '[selection-study-pilot]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        set: [fra, hob, snc]
+    env:
+      AWS_DEFAULT_REGION: auto
+      RESEARCH_SET: ${{ matrix.set }}
+      FIT_RUN: '47154526208'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Require the owner's recorded approval (before any data is read)
+        # the table builder enforces the same rule (require_shipped_refit_approved)
+        run: |
+          jq -e '.status == "frozen" and ((.shipped_refit.owner_approved // "") | type == "string" and (gsub("\\s"; "") | length) > 0)' "$JOINT_CONFIG" > /dev/null \
+            || { echo "shipped refit is blocked: no owner approval recorded in the joint config"; exit 1; }
+          jq -r '"approved: " + .shipped_refit.owner_approved' "$JOINT_CONFIG"
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '17313c11e8a7aa2b05b0e79cd5dc3b6719ab5889'
+          path: production-policy
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install --disable-pip-version-check -r research/card-strength-requirements.txt 'psycopg[binary]==3.2.9'
+          npm install -g neon@4.17.4
+      - run: |
+          python scripts/pool_aware_v7_joint_tables.py --self-test
+          python scripts/pool_aware_v7_joint_model.py --self-test
+          python scripts/pool_aware_v7_joint_production.py --self-test
+          python scripts/pool_aware_v7_joint_shadow.py
+          python scripts/pool_aware_v7_score_movement.py --self-test
+          python scripts/pool_aware_v7_corpus_scores.py --self-test
+          node scripts/v7-corpus-scores-seal.mjs self-test
+          node scripts/v7-corpus-grade-parity.mjs self-test
+      - name: Rarity card snapshot
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46160457273
+          name: pool-aware-rarity-card-snapshot
+          path: artifacts/rarity
+      - name: Recover measured expansion fit and rules
+        if: "!contains(fromJSON('[\"woe\",\"bro\",\"dmu\",\"hbg\",\"mom\",\"neo\",\"one\",\"sir\",\"snc\"]'), matrix.set)"
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 45942026287
+          name: pool-aware-expansion-report-${{ matrix.set }}
+          path: artifacts/reviewed/prior
+      - name: Recover measured legacy/duplicate-filtered fit and rules
+        if: contains(fromJSON('["woe","bro","dmu","hbg","mom","neo","one","sir","snc"]'), matrix.set)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46028685209
+          name: pool-aware-recovery-report-${{ matrix.set }}
+          path: artifacts/reviewed/prior
+      - name: Restore exact retained public archives
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: python -u scripts/pool_aware_skill_reviewed_validation.py --stage restore --set "$RESEARCH_SET" --work artifacts/reviewed/input --output artifacts/reviewed/result
+      - name: Authenticate prior fit, metadata and windows
+        run: python -u scripts/pool_aware_skill_reviewed_validation.py --stage inputs --set "$RESEARCH_SET" --prior artifacts/reviewed/prior --work artifacts/reviewed/input --output artifacts/reviewed/result
+      - name: Pin production membership and selection policy
+        run: |
+          mkdir -p artifacts/shadow
+          node --input-type=module <<'JS' > artifacts/shadow/policy.json
+          import {corpusMembership} from './production-policy/worker/corpus-components.mjs';
+          import versions from './production-policy/model-versions.json' with {type:'json'};
+          import policy from './production-policy/data/selection-policy.json' with {type:'json'};
+          console.log(JSON.stringify({commit:'17313c11e8a7aa2b05b0e79cd5dc3b6719ab5889',
+            parent:versions.v6.corpus_version,model:versions.v6.model_version,
+            membership:corpusMembership({serving:true}),max_pick:policy.max_pick}));
+          JS
+      - name: Shipped tables (baseline + residual + validation, stored puzzles; read-only production)
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          connection_file="$RUNNER_TEMP/v7-shipped.connection"
+          trap 'rm -f "$connection_file"' EXIT
+          connection=$(neon connection-string br-orange-feather-ayps8kep --project-id patient-shadow-91417882 --database-name pack1 --role-name pack1_owner)
+          echo "::add-mask::$connection"
+          printf '%s' "$connection" > "$connection_file"
+          unset connection
+          python -u scripts/pool_aware_v7_joint_tables.py --phase shipped --set "$RESEARCH_SET" --prior artifacts/reviewed/prior --snapshot artifacts/rarity/snapshot.json --snapshot-sha256 "$RARITY_SNAPSHOT_SHA256" --output "$RUNNER_TEMP/shadow-tables" --connection-file "$connection_file" --policy artifacts/shadow/policy.json --private-output "$RUNNER_TEMP/puzzles-$RESEARCH_SET.json" --metadata-output "$RUNNER_TEMP/metadata-$RESEARCH_SET.pkl"
+      - name: Recover frozen shipped coefficients and score provenance
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.FIT_RUN }}
+          name: pool-aware-v7-joint-shipped-refit-${{ matrix.set }}
+          path: artifacts/frozen
+      - name: Score both cohorts using the frozen parameters and seal per-puzzle output
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python scripts/pool_aware_v7_selection_skill.py --self-test
+          dir="$(mktemp -d)"
+          trap 'rm -rf "$dir"' EXIT
+          summary="artifacts/frozen/v7-corpus-scores-$RESEARCH_SET.json"
+          key=$(jq -er .sealed_r2_key "$summary")
+          [[ "$key" == "v7-build/corpus-scores/shipped/$FIT_RUN-"*/"$RESEARCH_SET.sealed.json" ]]
+          aws s3 cp "s3://$R2_BUCKET/$key" "$dir/original.sealed" --endpoint-url "$R2_ENDPOINT" --only-show-errors
+          [[ "$(sha256sum "$dir/original.sealed" | cut -d' ' -f1)" == "$(jq -er .sealed_sha256 "$summary")" ]]
+          node scripts/v7-corpus-scores-seal.mjs open "$dir/original.sealed" "$dir/original.jsonl"
+          scope=$(jq -er .scope "$summary")
+          python -u scripts/pool_aware_v7_selection_skill.py --scope "$scope" \
+            --tables "$RUNNER_TEMP/shadow-tables/joint-tables-$RESEARCH_SET.npz" \
+            --parameters "artifacts/frozen/shipped-parameters-$RESEARCH_SET.npz" \
+            --private-map "$RUNNER_TEMP/puzzles-$RESEARCH_SET.json" --sealed-scores "$dir/original.jsonl" \
+            --private-output "$dir/skill.json" --summary "skill-$RESEARCH_SET-summary.json"
+          gzip -1 "$dir/skill.json"
+          openssl cms -encrypt -binary -aes-256-cbc -outform DER -in "$dir/skill.json.gz" -out "skill-$RESEARCH_SET.cms" research/selection-study-1975.pem
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: selection-study-skill-${{ matrix.set }}
+          path: |
+            skill-*.cms
+            skill-*-summary.json
+          if-no-files-found: error
+          retention-days: 7
