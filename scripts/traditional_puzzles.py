@@ -47,16 +47,21 @@ def record(sid,event,did,p,model):
     raw=normalize([model.card_tendency(c,p.raw_pack_number,p.raw_pick_number,p.pool) for c in cards])
     # Production persists six decimal places; use exactly that evidence here.
     raw=[round(v,6) for v in raw];chosen=cards.index(p.historical_pick)
+    return {'set':sid,'event':event,'draft':sid+'|'+event+'|'+did,
+        'pick':p.raw_pick_number+1,'cards':cards,'chosen':chosen,'raw':raw,
+        'commitments':{c:commitment(p.pool,model.fit_colours,c) for c in cards},
+        **score_metrics(raw,chosen)}
+
+def score_metrics(raw,chosen,*,confidence_exponent=1.75):
+    """Convert stored supports to the historical linear admission metrics."""
     if any(not math.isfinite(v) or v<0 for v in raw) or max(raw)<=0:
         raise ValueError('Invalid model support')
     scores=[js_round(95*v/max(raw)) for v in raw]
     alternatives=[s for i,s in enumerate(scores) if i!=chosen]
     if not alternatives:raise ValueError('Missing alternatives')
     rating=js_round(100*sorted(raw,reverse=True)[1]/max(raw))
-    return {'set':sid,'event':event,'draft':sid+'|'+event+'|'+did,
-        'pick':p.raw_pick_number+1,'cards':cards,'chosen':chosen,'raw':raw,
-        'combined':normalize(raw,1.75), # residual adapter: this is Premier v3, never combined training
-        'commitments':{c:commitment(p.pool,model.fit_colours,c) for c in cards},
+    confidence=raw if confidence_exponent==1 else normalize(raw,confidence_exponent)
+    return {'combined':confidence,
         'band':'easy' if rating<50 else 'medium' if rating<80 else 'hard',
         'disagreement':int(raw[chosen]<max(raw)),
         'low_support':int(scores[chosen]<25),'support_score':scores[chosen],
@@ -84,7 +89,7 @@ def difference(premier,traditional,key,draws=500):
     return {'delta':statistics.fmean(b)-statistics.fmean(a),
         'low':samples[int(.025*draws)],'high':samples[min(draws-1,int(.975*draws))]}
 
-def compare(records):
+def compare(records,*,symmetric_calibration=False):
     a=[r for r in records if r['event']==EVENTS[0]];b=[r for r in records if r['event']==EVENTS[1]]
     summaries={EVENTS[0]:describe(a),EVENTS[1]:describe(b)}
     intervals={k:difference(a,b,k) for k in METRICS}
@@ -92,7 +97,14 @@ def compare(records):
     gates['sufficient_sources']=all(v['drafts']>=THRESHOLDS['minimum_trajectories_each'] for v in summaries.values())
     if not a or not b:return {'summaries':summaries,'gates':gates,'pass':False}
     ea=summaries[EVENTS[0]]['calibration']['confidence_ece'];eb=summaries[EVENTS[1]]['calibration']['confidence_ece']
-    gates['calibration']=eb<=THRESHOLDS['absolute_ece_max'] and eb-ea<=THRESHOLDS['ece_increase_max']
+    traditional_calibration=eb<=THRESHOLDS['absolute_ece_max']
+    calibration_transfer=eb-ea<=THRESHOLDS['ece_increase_max']
+    if symmetric_calibration:
+        gates['calibration_premier_absolute']=ea<=THRESHOLDS['absolute_ece_max']
+        gates['calibration_traditional_absolute']=traditional_calibration
+        gates['calibration_transfer']=calibration_transfer
+    else:
+        gates['calibration']=traditional_calibration and calibration_transfer
     for key,limit in [('disagreement','disagreement_increase_max'),('low_support','low_support_increase_max'),('alternative_low','alternative_low_increase_max')]:
         gates[key]=intervals[key]['high']<=THRESHOLDS[limit]
     gates['support_score']=intervals['support_score']['low']>=-THRESHOLDS['mean_support_score_drop_max']
