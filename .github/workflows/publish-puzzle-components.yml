@@ -3,7 +3,7 @@ run-name: puzzle sources ${{ inputs.action }} ${{ inputs.source }} ${{ inputs.ta
 on:
   push:
     branches: [main]
-    paths: ['research/v7-traditional-addition-artifacts.json']
+    paths: ['.github/workflows/publish-puzzle-components.yml']
   workflow_dispatch:
     inputs:
       target:
@@ -34,7 +34,7 @@ jobs:
     if: >-
       github.repository == 'killjoy00/mtg-ev-analyzer' &&
       (github.event_name == 'workflow_dispatch' ||
-       github.event.head_commit.message == 'Stage and publish v7 Traditional additions in development [v7-traditional-dev]')
+       github.event.head_commit.message == 'Retry Traditional additions in development after preflight fix')
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
@@ -105,6 +105,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          mkdir -p generated
           case "$SOURCE" in
             v4-powered-cube)
               python scripts/prepare_v4_cube_admission.py generated/v4-cube-research/powered-cube generated/admission
