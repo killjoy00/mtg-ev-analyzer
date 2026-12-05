@@ -66,7 +66,12 @@ try {
   const fixtureQuery=(sql,params)=>query(sql.replaceAll('draft_run_verified_puzzles',pTable).replaceAll('draft_run_puzzle_ratings',rTable),params);
   const pool=(await query(`SELECT p.*,r.difficulty_version,r.rating,r.top_two_ratio,r.target_support_ratio,r.findability FROM ${pTable} p JOIN ${rTable} r USING(puzzle_id) WHERE r.difficulty_version=$1`,[ratingVersion])).rows.map(decodePuzzleMetadata);
   const metadata=await loadLiveSetMetadata(query,version);
-  for(const selectionVersion of ['eight-pick-v4','eight-pick-v3','first-pack-v2'])for(const environment of ['mixed','powered-cube'])for(const daily of [false,true])for(const seed of ['selection-check-a','selection-check-b']) {
+  // Earlier selection versions never draw from a v7 corpus: new runs use the
+  // current selector, and older sessions and Daily schedules stay pinned to
+  // the corpus they were created with (rerolls follow the session's corpus).
+  // Their fixed bands use the stored Medium, which v7 splits into two kinds.
+  const selectionVersions=difficultyVersion===V7_DIFFICULTY_VERSION?[DRAFT_RUN_SELECTION_VERSION]:['eight-pick-v4','eight-pick-v3','first-pack-v2'];
+  for(const selectionVersion of selectionVersions)for(const environment of ['mixed','powered-cube'])for(const daily of [false,true])for(const seed of ['selection-check-a','selection-check-b']) {
     // v7 Practice is a free-for-all: each round's band follows the eligible
     // inventory (practiceBands), which the fixed-mix JavaScript reference does
     // not model, so that reference is not computed for it. serving-cache-
