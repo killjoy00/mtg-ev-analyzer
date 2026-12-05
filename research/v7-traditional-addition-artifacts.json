@@ -1,6 +1,12 @@
 {
   "run_id": 47475166456,
   "commit": "1075f6abc39e6e051a9e00fa0e6197abeb3b8f78",
+  "display_revision": {
+    "run_id": 47531727572,
+    "commit": "56b6cc05594791dec8976727a66c333c75f73050",
+    "artifact_id": 15937643362,
+    "sha256": "396bcd230ffe6b1459001366ce9336b87deb0332023b3bc4a997a55add36f2ee"
+  },
   "artifacts": {
     "ecl": {"id": 15915641627, "sha256": "810600013fe1e049b8c8ccca829ddf5f6c05e81002e8e746479ad6d3c933331c"},
     "ktk": {"id": 15913418292, "sha256": "18563adfc95b344647f93b88cdbdde8c5f5708e6ed87c03213126c6ba6cd0c11"},

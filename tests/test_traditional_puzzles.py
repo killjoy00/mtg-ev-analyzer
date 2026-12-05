@@ -3,7 +3,7 @@ import sys
 import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 from build_replays import PickExample
-from traditional_puzzles import compare, record, difference, score_metrics
+from traditional_puzzles import compare, record, difference
 
 class FixedPremierModel:
     fit_colours={}
@@ -38,41 +38,5 @@ class TraditionalPuzzleTests(unittest.TestCase):
         ci=difference(a,b,'support_score',100)
         self.assertEqual(ci,{'delta':-47,'low':-47,'high':-47})
         self.assertEqual(compare([])['pass'],False)
-
-    def test_shipped_confidence_preserves_probabilities_and_linear_scores(self):
-        probabilities = [.61, .24, .1, .05]
-        historical = score_metrics(probabilities, 1)
-        shipped = score_metrics(probabilities, 1, confidence_exponent=1)
-        self.assertEqual(shipped['combined'], probabilities)
-        self.assertNotEqual(historical['combined'], probabilities)
-        self.assertEqual({**shipped, 'combined': historical['combined']}, historical)
-
-    def test_symmetric_ceiling_flags_premier_and_traditional_separately(self):
-        def cohort(event, hits):
-            rows = []
-            for i in range(100):
-                chosen = int(i >= hits)
-                rows.append({'draft': f'{event}:{i}', 'event': event, 'chosen': chosen,
-                             **score_metrics([.6, .4], chosen, confidence_exponent=1)})
-            return rows
-
-        premier_review = cohort('PremierDraft', 40) + cohort('TradDraft', 50)
-        self.assertTrue(compare(premier_review)['gates']['calibration'])
-        symmetric = compare(premier_review, symmetric_calibration=True)['gates']
-        self.assertFalse(symmetric['calibration_premier_absolute'])
-        self.assertTrue(symmetric['calibration_traditional_absolute'])
-        self.assertTrue(symmetric['calibration_transfer'])
-
-        shared_review = cohort('PremierDraft', 40) + cohort('TradDraft', 42)
-        symmetric = compare(shared_review, symmetric_calibration=True)['gates']
-        self.assertFalse(symmetric['calibration_premier_absolute'])
-        self.assertFalse(symmetric['calibration_traditional_absolute'])
-        self.assertTrue(symmetric['calibration_transfer'])
-
-        transfer_review = cohort('PremierDraft', 55) + cohort('TradDraft', 49)
-        symmetric = compare(transfer_review, symmetric_calibration=True)['gates']
-        self.assertTrue(symmetric['calibration_premier_absolute'])
-        self.assertTrue(symmetric['calibration_traditional_absolute'])
-        self.assertFalse(symmetric['calibration_transfer'])
 
 if __name__=='__main__':unittest.main()

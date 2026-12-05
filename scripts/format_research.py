@@ -44,17 +44,7 @@ def first_game_decks(path,wanted,event):
         for card in cards:hits[card][colors]+=1
     return played,hits
 
-def verified_picks_2_to_8(examples):
-    """Keep the recorded picks 2–8, with the opening choice checked in the pool."""
-    valid, prior, reason = trajectory(examples, 8)
-    if not reason and len(valid) == 8 and not prior:
-        return valid[1:], None
-    if not reason and len(valid) == 7 and len(prior) == 1 and valid[0].raw_pick_number == 1:
-        return valid, None
-    return [], reason or 'missing_complete_picks_2_to_8'
-
-
-def cohort(path,event,include_sources=False,*,picks_2_to_8=False):
+def cohort(path,event,include_sources=False):
     drafts={};conflicts=set()
     with csv_bytes(path) as f:
         header=next(csv.reader([f.readline().decode('utf-8-sig')]))
@@ -88,14 +78,6 @@ def cohort(path,event,include_sources=False,*,picks_2_to_8=False):
         if p: examples[p.draft_id].append(p)
     clean={};excluded=Counter();source_reasons={}
     for did in sorted(wanted):
-        if picks_2_to_8:
-            valid,reason=verified_picks_2_to_8(examples[did])
-            if reason:
-                excluded[reason]+=1
-                source_reasons[did]=reason
-            else:
-                clean[did]=valid
-            continue
         valid,prior,reason=trajectory(examples[did],8)
         if prior or len(valid)!=8 or valid[0].raw_pick_number!=0:
             excluded[reason or 'missing_complete_first_eight']+=1
