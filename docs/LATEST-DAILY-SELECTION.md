@@ -1,5 +1,12 @@
 # Daily selection
 
+## Grade-based Daily eligibility (#1981, December 5)
+
+For new V7 Main, Latest Set and Powered Cube Dailies, Medium Normal must offer at least one non-trophy card whose actual Map B award is 30–80 inclusive; Hard must offer at least two distinct non-trophy cards whose awards are 20–70 inclusive. Easy and Medium Split are unchanged. The original risk classifier, randomized slot plan, deck/land rules, uniform draw within each eligible pool, source/repeat exclusions and existing slot fallbacks remain. A fallback drawing Normal or Hard still must meet that slot's gate; a shortage never silently relaxes the gate. Practice stays a free-for-all, and saved schedules are read unchanged.
+
+The worker uses the same predicate in the group counts, exact draw (both stakes and ordinary paths), and selected-source trajectory accounting. No new rating, model, schema or corpus rebuild is required. A newly created V7 schedule appends `+grade-gates-v1` to its regular selection rule, or records `grade-gates-v1` when the prior rule was the plain band draw (including Cube). Treat these schedules as a separate forward-check cohort. The internal `dailyGradeGatesEnabled: false` argument exists only for explicitly ungated reference tests/replay; the actual schedule builder does not turn it off.
+
+
 ## Current owner decision (2026-12-04; #1975)
 
 Main and Latest Set Dailies retain the deck and land gates below, but no
