@@ -269,14 +269,16 @@ async function simulate(data,meta,arm,start,days) {
 }
 
 async function main() {
-  const [file,out,start='2026-12-05',count='360']=process.argv.slice(2);
-  if(!file||!out)throw Error('Usage: node scripts/simulate-v7-selection-study.mjs inventory.jsonl.gz results.json [start] [days]');
+  const [file,out,start='2026-12-05',count='360',requested]=process.argv.slice(2);
+  if(!file||!out)throw Error('Usage: node scripts/simulate-v7-selection-study.mjs inventory.jsonl.gz results.json [start] [days] [arms]');
+  const selectedApproaches=requested?requested.split(','):approaches;
+  if(!selectedApproaches.every(arm=>approaches.includes(arm)))throw Error('Unknown selection research arm.');
   const started=performance.now();
   const lines=readline.createInterface({input:fs.createReadStream(file).pipe(createGunzip()),crlfDelay:Infinity});
   let meta;const rows=[];
   for await(const line of lines){if(!meta)meta=JSON.parse(line);else rows.push(JSON.parse(line));}
   const data=inventory(rows),results={};
-  for(const arm of approaches)results[arm]=await simulate(data,meta,arm,start,Number(count));
+  for(const arm of selectedApproaches)results[arm]=await simulate(data,meta,arm,start,Number(count));
   const eligible=scoreCounter(),gated=scoreCounter();
   for(const row of rows){scoreRow(eligible,row);if(isGate(row))scoreRow(gated,row);}
   fs.writeFileSync(out,JSON.stringify({start,days:Number(count),seconds:(performance.now()-started)/1000,
