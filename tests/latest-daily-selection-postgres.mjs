@@ -15,9 +15,9 @@ import {seededRandom} from '../gameplay.mjs';
 import {loadLiveSetMetadata,selectDatabaseRun,RECENT_EASY_ANSWERS,easyAnswerKey} from '../worker/draft-run-selection.mjs';
 import {ensureDailySchedule,RECENT_DAILY_DECISIONS,DAILY_REPEAT_WINDOW_DAYS,dailyRepeatExclusion,selectDailyWithoutRepeats} from '../worker/draft-run-daily.mjs';
 import {decisionKey} from '../worker/draft-run-selection.mjs';
-import {LATEST_DAILY_RULE,MIXED_DAILY_RULE,LATEST_DAILY_CLEAR_EASY_RULE,MIXED_DAILY_CLEAR_EASY_RULE,SELECTION_FEATURE_VERSION,STAKES_RULE,EASY_RULE,isClearEasy,stakesTopPoolSize} from '../puzzle-selection.mjs';
+import {LATEST_DAILY_GATED_RULE as LATEST_DAILY_RULE,MIXED_DAILY_GATED_RULE as MIXED_DAILY_RULE,LATEST_DAILY_GATED_CLEAR_EASY_RULE as LATEST_DAILY_CLEAR_EASY_RULE,MIXED_DAILY_GATED_CLEAR_EASY_RULE as MIXED_DAILY_CLEAR_EASY_RULE,SELECTION_FEATURE_VERSION,STAKES_RULE,EASY_RULE,isClearEasy} from '../puzzle-selection.mjs';
 import {scorePuzzleSelection} from '../scripts/score-puzzle-selection.mjs';
-import {loadForwardCheck,forwardCheckOutcome} from '../scripts/easy-forward-check.mjs';
+import {loadForwardCheck,FORWARD_CHECK_SQL,forwardCheckOutcome} from '../scripts/easy-forward-check.mjs';
 
 const pool=fixturePool();
 const query=async(text,values=[])=>pool.query({text,values,types:textTypes});
@@ -91,26 +91,24 @@ try {
         check(!(pick>=STAKES_RULE.no_land_answer_from_pick&&f.trophy_is_land==='t'),`${day}: no land answer at P1P${pick}`);
         check(pick<STAKES_RULE.deck_gate_from_pick||f.trophy_in_main_deck==='t',`${day}: the P1P${pick} answer made the main deck`);
       };
-      if(!usesQuantiles)checkStakesGates();
       if(usesQuantiles)check(slot===bands[round]||(SLOT_FALLBACKS[bands[round]]||[]).includes(slot),
         `${day}: P1P${pick} preserves its requested difficulty or uses its slot fallback`);
       if(f.band!=='easy') {
         contested++;
-        if(!usesQuantiles)check(Number(f.credible_count)>=2&&f.stakes_points!==null,`${day}: P1P${pick} has two credible options and a stakes value`);
-        // Recompute the round's ranked pool with the sources already used.
-        const ranked=(await query(`SELECT p.puzzle_id FROM draft_run_verified_puzzles p
+        // Recompute the full eligible pool, without the old credibility or strength gates.
+        const eligible=(await query(`SELECT p.puzzle_id FROM draft_run_verified_puzzles p
           JOIN draft_run_puzzle_ratings r ON r.puzzle_id=p.puzzle_id AND r.difficulty_version='${DRAFT_RUN_DIFFICULTY_VERSION}'
           JOIN draft_run_puzzle_selection_features f ON f.puzzle_id=p.puzzle_id AND f.feature_version=$1
           WHERE ${SERVING} AND p.set_id=$2 AND p.pick_number=$3 AND p.source_draft_hash<>ALL($4::text[])
-            AND ${usesQuantiles?`${slotSql(DRAFT_RUN_DIFFICULTY_VERSION)}=$7`:"r.band IN ('medium','hard')"} AND f.credible_count>=2 AND f.stakes_points IS NOT NULL
+            AND ${usesQuantiles?`${slotSql(DRAFT_RUN_DIFFICULTY_VERSION)}=$7`:"r.band IN ('medium','hard')"}
             AND NOT (p.pick_number>=$5 AND f.trophy_is_land) AND (p.pick_number<$6 OR f.trophy_in_main_deck)
-          ORDER BY f.stakes_points DESC,p.puzzle_id COLLATE "C"`,
+          ORDER BY p.puzzle_id COLLATE "C"`,
           [SELECTION_FEATURE_VERSION,choice.set_id,pick,array(used),STAKES_RULE.no_land_answer_from_pick,STAKES_RULE.deck_gate_from_pick,...(usesQuantiles?[slot]:[])])).rows.map(r=>r.puzzle_id);
-        const top=ranked.slice(0,stakesTopPoolSize(ranked.length));
-        if(top.includes(choice.puzzle_id)) {
+        if(eligible.length) {
+          check(eligible.includes(choice.puzzle_id),`${day}: P1P${pick} is from the full gated pool`);
           ruleRounds++;
-          if(usesQuantiles)checkStakesGates();
-        } else if(usesQuantiles&&!ranked.length)difficultyFallbacks++;
+          checkStakesGates();
+        } else difficultyFallbacks++;
       } else {
         easyRounds++;
         // Recompute the round's clear-Easy pool with the sources already used.
@@ -118,7 +116,7 @@ try {
         const features={pick_number:pick,target_support_ratio:f.target_support_ratio,
           trophy_strength_margin:f.trophy_strength_margin,trophy_off_colour:f.trophy_off_colour===null?null:f.trophy_off_colour==='t'};
         if(clear.length) {
-          if(usesQuantiles)checkStakesGates();
+          checkStakesGates();
           clearRounds++;
           check((fresh.length?fresh:clear).includes(choice.puzzle_id)&&isClearEasy(features),`${day}: the Easy P1P${pick} is a clear-Easy decision`);
         } else check(!isClearEasy(features),`${day}: without a clear-Easy decision P1P${pick} uses the uniform easy draw`);
@@ -130,8 +128,23 @@ try {
   const plain=await selectDatabaseRun(query,DRAFT_RUN_CORPUS_VERSION,seed(DAYS[0]),'latest',{daily:true,day:DAYS[0]});
   assert.deepStrictEqual(plain,(await latest(DAYS[0])).run,'The report option does not change the returned run');tests++;
   check(contested>=DAYS.length*5&&ruleRounds+difficultyFallbacks===contested,
-    `Each contested pick uses its stakes pool when available (${ruleRounds}/${contested}), with ${difficultyFallbacks} band fallbacks`);
+    `Each contested pick uses its full gated difficulty pool when available (${ruleRounds}/${contested}), with ${difficultyFallbacks} band fallbacks`);
   check(easyRounds>=1&&clearRounds>=1,`Easy rounds drew from the clear-Easy pool (${clearRounds}/${easyRounds})`);
+
+  // Regression: neither historical credibility nor strength can alter a
+  // new Daily. Mutate them in the disposable fixture and restore by rescoring.
+  const originalLatest=await latest(DAYS[0]),originalMixed=await mixed(DAYS[0]);
+  try {
+    await query("UPDATE draft_run_puzzle_selection_features SET credible_count=1, stakes_points=CASE WHEN strength_version IS NOT NULL THEN (hashtext(puzzle_id)%1000)::real ELSE NULL END WHERE feature_version=$1",[SELECTION_FEATURE_VERSION]);
+    assert.deepStrictEqual(await latest(DAYS[0]),originalLatest,'Latest ignores the old credibility threshold and strength ranking');tests++;
+    assert.deepStrictEqual(await mixed(DAYS[0]),originalMixed,'Main ignores the old credibility threshold and strength ranking');tests++;
+    await query("UPDATE draft_run_puzzle_selection_features SET stakes_points=NULL WHERE feature_version=$1",[SELECTION_FEATURE_VERSION]);
+    assert.deepStrictEqual(await latest(DAYS[0]),originalLatest,'Latest does not require a stakes value');tests++;
+    assert.deepStrictEqual(await mixed(DAYS[0]),originalMixed,'Main does not require a stakes value');tests++;
+  } finally {
+    const restoration=await scorePuzzleSelection(query,{rescore:true,log:()=>{}});
+    check(restoration.remaining===0,'Historical research features restored');
+  }
 
   // The clear-Easy switch, a row scored before its columns existed, and a
   // database without those columns all keep the stakes rule and return Easy
@@ -197,7 +210,6 @@ try {
   await query('DELETE FROM draft_run_puzzle_selection_features WHERE puzzle_id=$1',[victim]);
   const fallback=await latest(DAYS[0]);
   check(fallback.rule===null&&fallback.run.length===8,'A partly scored latest set keeps the band draw');
-  check(fallback.run.map(p=>p.puzzle_id).join()!==ruled.join(),'The band draw chooses differently from the rule');
   const restored=await scorePuzzleSelection(query,{setIds:[setId],log:()=>{}});
   check(restored.sets[0].written===1&&restored.remaining===0,'The backfill scores the missing puzzle');
   check((await latest(DAYS[0])).run.map(p=>p.puzzle_id).join()===ruled.join(),'Scored again, the rule returns the same Daily');
@@ -247,13 +259,16 @@ try {
     check(stored.selection_rule===LATEST_DAILY_CLEAR_EASY_RULE,'The schedule records the rule that chose it');
     check(JSON.parse(schedule.puzzle_ids).join()===expected.map(p=>p.puzzle_id).join(),'Latest uses the repeat-aware rule selection');
 
-    // The forward check queries real schema and includes both Daily schedules
-    // only when the day is over, not while today's picks are still in progress.
+    // Keep the predeclared historical v2 check intact. The new version must
+    // be separately identifiable rather than silently changing that sample.
     const during=await loadForwardCheck(query,day),after=await loadForwardCheck(query,nextDay);
-    check(after.rows.length>during.rows.length&&after.rows.every(row=>Number.isInteger(row.answers)&&Number.isInteger(row.under_50)),
-      'The forward check reads Easy puzzles of -v2 schedules and leaves out the unfinished day');
-    check(typeof after.ruleActive==='boolean'&&['collecting','not_started'].includes(forwardCheckOutcome(during.rows).status)
-      &&forwardCheckOutcome(after.rows).status==='collecting','Without answers the forward check only reports progress');
+    check(after.rows.length===during.rows.length,'New v4 schedules are not included in the locked historical v2 sample');
+    const cohort=array([LATEST_DAILY_CLEAR_EASY_RULE,MIXED_DAILY_CLEAR_EASY_RULE]);
+    const newDuring=(await query(FORWARD_CHECK_SQL,[cohort,day])).rows;
+    const newAfter=(await query(FORWARD_CHECK_SQL,[cohort,nextDay])).rows;
+    check(newAfter.length>newDuring.length,'The new clear-Easy cohort can be measured separately after the day ends');
+    check(typeof after.ruleActive==='boolean'&&['collecting','not_started'].includes(forwardCheckOutcome(after.rows).status),
+      'Without answers the historical check only reports progress');
   } finally {
     await query('DELETE FROM draft_run_schedules WHERE day=$1::date',[day]);
   }
