@@ -19,7 +19,8 @@ jobs:
       github.repository == 'killjoy00/mtg-ev-analyzer' &&
       (contains(github.event.head_commit.message, '[traditional-j-pilot]') ||
        contains(github.event.head_commit.message, '[traditional-j-live]') ||
-       contains(github.event.head_commit.message, '[traditional-j-excluded]'))
+       contains(github.event.head_commit.message, '[traditional-j-excluded]') ||
+       contains(github.event.head_commit.message, '[traditional-j-new-archives]'))
     runs-on: ubuntu-latest
     outputs:
       sets: ${{ steps.cohort.outputs.sets }}
@@ -38,6 +39,8 @@ jobs:
               sets='["fra","mom","dmu","otj","snc","lci","mkm","woe","fin","dsk","blb","ltr","neo","dft","fdn","eoe","sos","one","msh","powered-cube","tdm","hob","bro"]' ;;
             'Measure excluded Traditional formats [traditional-j-excluded]')
               sets='["mh3","ktk","hbg","pio"]' ;;
+            'Measure Traditional archive picks 2–8 [traditional-j-new-archives]')
+              sets='["ecl","tla","tmt"]' ;;
             *) echo 'Unrecognized research run request'; exit 1 ;;
           esac
           printf 'sets=%s\n' "$sets" >> "$GITHUB_OUTPUT"
@@ -98,6 +101,7 @@ jobs:
           export TMPDIR="$work"
           optional=()
           if [[ -d "$work/shipped" ]]; then optional+=(--shipped "$work/shipped"); fi
+          if [[ -f "$work/new-traditional.csv.gz" ]]; then optional+=(--new-traditional "$work/new-traditional.csv.gz"); fi
           if [[ -d "$work/original" ]]; then
             mapfile -t original < <(find "$work/original" -name manifest.json -type f)
             [[ ${#original[@]} == 1 ]]

@@ -44,6 +44,13 @@ if [[ "$set_id" =~ ^(fra|powered-cube|mh3|ktk|hbg|pio)$ ]]; then
   row=$(jq -ce --arg id "$set_id" '.sets[] | select(.set_id==$id)' research/v6-traditional-source-pins.json)
   download "$(jq -er .run_id <<< "$row")" "$(jq -er .artifact_name <<< "$row")" "$work/original"
 fi
+if [[ "$set_id" =~ ^(ecl|tla|tmt)$ ]]; then
+  row=$(jq -ce --arg id "$set_id" '.[$id]' research/v7-traditional-new-archive-pins.json)
+  archive="$work/new-traditional.csv.gz"
+  curl --fail --silent --show-error --location --retry 3 --max-time 120 --output "$archive" "$(jq -er .url <<< "$row")"
+  [[ "$(wc -c < "$archive")" == "$(jq -er .compressed_bytes <<< "$row")" ]]
+  [[ "$(sha256sum "$archive" | cut -d ' ' -f 1)" == "$(jq -er .sha256 <<< "$row")" ]]
+fi
 
 if [[ ! "$set_id" =~ ^(hbg|pio)$ ]]; then
   refit_run=47154526208

@@ -22,8 +22,8 @@ import pool_aware_v7_corpus_scores as scores
 import pool_aware_v7_joint_embedding as embedding
 import pool_aware_v7_joint_model as joint
 import pool_aware_v7_joint_tables as features
-from format_research import cohort
-from import_all_trophies import read_gzip_jsonl
+from format_research import cohort, verified_picks_2_to_8
+from import_all_trophies import read_gzip_jsonl, slugify
 from traditional_puzzles import EVENTS, THRESHOLDS, compare, record, score_metrics
 from traditional_v4_revalidation import build_v4_models, complete_source, cube_traditional_cohort, grader_for
 import v6_traditional as v6
@@ -36,6 +36,9 @@ SPLIT = {'mom', 'dmu', 'otj'}
 LIVE = frozenset('blb bro dft dmu dsk eoe fdn fin fra hob lci ltr mkm mom msh neo one otj powered-cube snc sos tdm woe'.split())
 EXCLUDED = frozenset(('mh3', 'ktk', 'hbg', 'pio'))
 FRESH = frozenset(('hbg', 'pio'))
+NEW_ARCHIVES = frozenset(('ecl', 'tla', 'tmt'))
+NEW_PINS = ROOT / 'research/v7-traditional-new-archive-pins.json'
+NEW_WINDOW = {'first': 2, 'last': 8, 'late': 7}
 WIDEN = {'fra': (1, 8, 7), 'powered-cube': (2, 9, 8)}
 
 
@@ -88,19 +91,26 @@ def ensure_trajectory(puzzle, example):
 def reference(v6_dir, sid):
     origin = read(ROOT / 'results/v6-rebuild/v6-environment-origin.json')
     identity = origin['build_identity']
-    for folder in ('trophies', 'traditional'):
+    folders = ('trophies',) if sid in NEW_ARCHIVES else ('trophies', 'traditional')
+    for folder in folders:
         directory = v6_dir / folder
         require(read(directory / 'checkpoint.json') == {
             'identity': identity, 'files': phase_files(directory),
         }, 'v6 reference checkpoint identity mismatch')
     path = v6_dir / 'trophies' / sid
     manifest = read(path / 'manifest.json')
-    summary = read(v6_dir / 'traditional/summary.json')
     pin = pins()[sid]
+    require(manifest['source_archive'] == pin['source_archive']
+            and manifest['skill_source'] == pin['skill_source'], 'v6 Premier source pin mismatch')
+    if sid in NEW_ARCHIVES:
+        require(not (v6_dir / 'traditional/summary.json').exists(),
+                'unexpected historical Traditional reference')
+        v6.validate_training_manifest(manifest, v6.V6_MODEL)
+        require(manifest['corpus_version'] == v6.V6_CORPUS, 'v6 Premier corpus mismatch')
+        return path, manifest, None
+    summary = read(v6_dir / 'traditional/summary.json')
     require(summary['set'] == sid and summary['model_version'] == v6.V6_MODEL
-            and manifest['input_signature'] == summary['production_input_signature']
-            and manifest['source_archive'] == pin['source_archive']
-            and manifest['skill_source'] == pin['skill_source'],
+            and manifest['input_signature'] == summary['production_input_signature'],
             'v6 reference provenance mismatch')
     require(summary['pass'] == (sid in LIVE), 'v6 reference verdict mismatch')
     return path, manifest, summary
@@ -119,19 +129,37 @@ def read_original(directory, pin):
 def load_cohorts(args):
     sid = args.set
     path, manifest, summary = reference(args.v6, sid)
-    trad_pin = traditional_pin(sid)
+    first_measurement = sid in NEW_ARCHIVES
     premier = restored_archive(manifest['source_archive'], args.private)
     games = restored_archive(manifest['skill_source'], args.private)
-    trad = restored_archive(trad_pin['source_archive'], args.private)
+    if first_measurement:
+        archive_pin = read(NEW_PINS)[sid]
+        trad = args.new_traditional
+        require(trad.stat().st_size == archive_pin['compressed_bytes'] and sha(trad) == archive_pin['sha256'],
+                'new Traditional archive length or fingerprint mismatch')
+    else:
+        trad_pin = traditional_pin(sid)
+        trad = restored_archive(trad_pin['source_archive'], args.private)
     built = build_v4_models(sid, premier, games, manifest)
     with patch.object(v6, 'BUILD', args.v6.parent):
-        require(v6.parity(sid, built) == summary['v6_parity_picks'], 'v6 reference probability parity count mismatch')
-    tr, tr_audit = cube_traditional_cohort(trad) if sid == 'powered-cube' else cohort(trad, EVENTS[1])
-    require(tr_audit == summary['traditional_cohort'] and not set(tr) & built['training'],
-            'v6 Traditional cohort or isolation mismatch')
+        v6_parity = v6.parity(sid, built)
+        display = v6.premier_display(sid) if first_measurement else {}
+    if summary is not None:
+        require(v6_parity == summary['v6_parity_picks'], 'v6 reference probability parity count mismatch')
+    tr, tr_audit = (cube_traditional_cohort(trad) if sid == 'powered-cube'
+                    else cohort(trad, EVENTS[1], picks_2_to_8=first_measurement))
+    require(not set(tr) & built['training'], 'Traditional cohort intersects v6 training')
+    if summary is not None:
+        require(tr_audit == summary['traditional_cohort'], 'v6 Traditional cohort mismatch')
+    else:
+        require(len(tr) == archive_pin['verified_trajectories'],
+                'new Traditional trajectory count disagrees with archive preflight')
     pr = {}
     for did in sorted(built['qualified']):
-        valid, _, reason = complete_source(built['output'][did], sid)
+        if first_measurement:
+            valid, reason = verified_picks_2_to_8(built['output'][did])
+        else:
+            valid, _, reason = complete_source(built['output'][did], sid)
         if not reason:
             pr[did] = valid
     stored = stored_puzzles(path / 'puzzles.jsonl.gz', EVENTS[0])
@@ -141,10 +169,17 @@ def load_cohorts(args):
     original = read_original(args.original, trad_pin) if args.original else None
 
     baseline, rows, references = [], [], {}
-    window = v6.WINDOWS[v6.approved_window(sid)]
+    window = NEW_WINDOW if first_measurement else v6.WINDOWS[v6.approved_window(sid)]
     first, last = (WIDEN[sid][:2] if sid in WIDEN else (window['first'], window['last']))
+    quality_exclusions = Counter()
     for event, drafts in zip(EVENTS, (pr, tr)):
         for did, decisions in sorted(drafts.items()):
+            new_inventory = first_measurement and event == EVENTS[1]
+            if new_inventory:
+                reason = new_inventory_exclusion(decisions, display)
+                if reason:
+                    quality_exclusions[reason] += 1
+                new_inventory = reason is None
             for example in decisions:
                 pick = example.raw_pick_number + 1
                 if not first <= pick <= last:
@@ -165,19 +200,36 @@ def load_cohorts(args):
                     'mode': event, 'pick': pick, 'names': names, 'pool': pool, 'stored': {}, 'interesting': False,
                     'trophy': example.historical_pick, 'support': [support[name] for name in names],
                     'source_hash': key[1], 'puzzle_id': str(index), 'corpus_version': 'traditional-admission-research',
-                    'inventory': key in (original if original is not None else stored),
+                    'inventory': new_inventory or key in (original if original is not None else stored),
                 })
+    if first_measurement:
+        diagnostics = {'v6_premier_parity_picks': v6_parity, 'traditional_cohort': tr_audit,
+                       'premier_complete_trajectories': len(pr), 'traditional_archive': archive_pin,
+                       'candidate_trajectory_exclusions': dict(quality_exclusions)}
+        return baseline, rows, references, {}, len(tr), diagnostics
     expected = summary['windows'][v6.approved_window(sid)]
     official = [r for r, row in zip(baseline, rows)
                 if row['inventory'] and row['mode'] == EVENTS[1] and window['first'] <= r['pick'] <= window['last']]
     require(len(official) == expected['quality']['usable_traditional_puzzles'],
             'v6 Traditional publication cohort count mismatch')
-    return baseline, rows, references, expected, len(tr)
+    return baseline, rows, references, expected, len(tr), None
+
+
+def new_inventory_exclusion(decisions, display):
+    if any(len(example.candidates) < 4 for example in decisions):
+        return 'fewer_than_four_candidates'
+    if any(not str(display.get(card, {}).get('image_url') or '').startswith('https://')
+           for example in decisions for card in (*example.candidates, *example.pool)):
+        return 'metadata_or_image_missing'
+    if any(len({slugify(card) for card in example.candidates}) != len(example.candidates)
+           for example in decisions):
+        return 'card_identity_collision'
+    return None
 
 
 def compare_window(sid, records, rows, expected, complete, *, expanded=False, compare_records=compare):
     name = v6.approved_window(sid)
-    spec = v6.WINDOWS[name]
+    spec = NEW_WINDOW if sid in NEW_ARCHIVES else v6.WINDOWS[name]
     if expanded:
         first, last, late = WIDEN[sid]
         spec = {'first': first, 'last': last, 'late': late}
@@ -286,9 +338,10 @@ def compare_sealed(rows, references, calculated, sealed):
 
 def run(args):
     config = read(CONFIG)
-    baseline, rows, references, expected, complete = load_cohorts(args)
+    baseline, rows, references, expected, complete, diagnostics = load_cohorts(args)
     before = compare_window(args.set, baseline, rows, expected, complete)
-    require(before == expected, 'reconstructed v6 gate differs from the pinned reference')
+    if expected:
+        require(before == expected, 'reconstructed v6 gate differs from the pinned reference')
     sealed, params, pinned = read_sealed(args.set, args.shipped, args.private, config) if args.shipped else ({}, None, None)
     calculated, scope = archive_scores(args, rows, params, config)
     require(pinned is None or pinned['scope'] == scope, 'shipped J score scope mismatch')
@@ -308,6 +361,17 @@ def run(args):
               'J_scope': scope, 'J_confidence_exponent': 1, 'J_calibration_ceiling': 'both_cohorts',
               'shipped_parity_by_event': dict(overlap), 'archive_rows': len(rows),
               'fresh_fit': args.set in FRESH}
+    if diagnostics is not None:
+        eligible = Counter()
+        for index, row in enumerate(rows):
+            score = calculated[str(index)]
+            if row['inventory'] and row['mode'] == EVENTS[1] and score['findability'] >= .12 and score['candidates'] >= 4:
+                eligible[row['pick']] += 1
+        report['first_traditional_measurement'] = {
+            **diagnostics, 'historical_v6_admission_exists': False,
+            'traditional_sealed_overlap_expected': False,
+            'traditional_candidates_meeting_v7_floor_by_pick': dict(eligible),
+        }
     if args.set in WIDEN:
         eligible = Counter()
         for i, row in enumerate(rows):
@@ -326,7 +390,8 @@ def run(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--set', choices=sorted(LIVE | EXCLUDED), required=True)
+    parser.add_argument('--set', choices=sorted(LIVE | EXCLUDED | NEW_ARCHIVES), required=True)
+    parser.add_argument('--new-traditional', type=Path)
     for name in ('v6', 'original', 'shipped', 'prior', 'rarity', 'output'):
         parser.add_argument('--' + name, type=Path, required=name not in ('original', 'shipped'))
     args = parser.parse_args()
@@ -334,6 +399,7 @@ def main():
     try:
         require(bool(args.shipped) == (args.set not in FRESH), 'incorrect shipped score source')
         require(bool(args.original) == (args.set in WIDEN or args.set in EXCLUDED), 'missing original measured inventory')
+        require(bool(args.new_traditional) == (args.set in NEW_ARCHIVES), 'incorrect new Traditional archive input')
         with tempfile.TemporaryDirectory(prefix='traditional-admission-') as work:
             args.private = Path(work)
             run(args)
