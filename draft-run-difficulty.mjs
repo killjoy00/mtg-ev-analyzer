@@ -37,6 +37,21 @@ export const SLOT_FALLBACKS = Object.freeze({easy:Object.freeze(['medium','mediu
 export const slotSql = (version, alias='r') => version === V7_DIFFICULTY_VERSION
   ? `CASE WHEN ${alias}.band='medium' THEN CASE WHEN ${alias}.rating<=${MEDIUM_SPLIT_MAX_RATING} THEN 'medium-split' ELSE 'medium-normal' END ELSE ${alias}.band END`
   : `${alias}.band`;
+// The same test as `${slotSql(version)}='<slot>'`, written on the stored band
+// and rating columns. The planner cannot estimate the CASE expression and
+// guessed about 800 matching ratings where there are about 285,000, so it
+// scanned every rating instead of starting from the format's puzzles (a v7
+// Daily took 60 s to generate on development). Column comparisons have
+// statistics. NULL ratings behave as in the CASE (Medium Normal).
+const SLOT_VALUES = new Set([...DIFFICULTY_SLOTS, 'medium']);
+export function slotPredicate(version, slot, alias='r') {
+  if (!SLOT_VALUES.has(slot)) throw Error('Invalid difficulty slot.');
+  if (version !== V7_DIFFICULTY_VERSION) return `${alias}.band='${slot}'`;
+  if (slot === 'medium-split') return `(${alias}.band='medium' AND ${alias}.rating<=${MEDIUM_SPLIT_MAX_RATING})`;
+  if (slot === 'medium-normal') return `(${alias}.band='medium' AND (${alias}.rating>${MEDIUM_SPLIT_MAX_RATING} OR ${alias}.rating IS NULL))`;
+  // The CASE never yields 'medium' for a v7 rating; Easy and Hard are the band.
+  return slot === 'medium' ? 'FALSE' : `${alias}.band='${slot}'`;
+}
 
 // This measures ambiguity between leading choices, not a calibrated human
 // success probability. Model/target disagreement is separate evidence.

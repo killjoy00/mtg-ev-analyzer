@@ -1012,6 +1012,13 @@ After acceptance, refit the frozen J recipe on baseline, residual and validation
 - **Owner decision (in chat):** asked whether to start production staging now, alongside development activation, rather than after development acceptance, the owner answered "start staging now". Staging loads the candidate as inactive rows and changes nothing served. Production activation still waits for development activation and acceptance.
 - **Request file:** `.github/v7-corpus-release-request.json` now asks for production staging. The development activation run validated its request at dispatch; a development rerun would need the development request restored first.
 
+### 2026-12-04, v7 Daily selection query plan fixed before production
+
+- **Found in development acceptance (deploy run 47418716089):** the first v7 Daily start per environment, which generates that day's Daily, took 60 s, 21 s and 15 s. Under v10, run starts in acceptance took at most 0.4 s.
+- **Cause:** for v7, the Daily stakes query and the live draw filter on the Medium Split/Normal slot through a CASE expression. The planner cannot estimate it: it expected about 800 matching ratings where there are about 285,000. So it scanned every v7 rating instead of starting from the chosen format's puzzles (about 2.7 s per stakes round against about 0.1 s under v10).
+- **Fix:** `slotPredicate` writes the same test on the stored band and rating columns, which have statistics. Selections are unchanged. On development data, 9 Daily selections with fixed seeds (3 each for Mixed, Latest and Cube) picked identical puzzles under the old and new code. Selection time fell from about 30 s to 10-14 s (Mixed), 20 s to 2 s (Latest) and 14 s to 1-2 s (Cube); the rest of the Mixed time is the setup queries v10 also runs.
+- **Release (owner's choice, 2026-12-04):** production first receives 5bd8bfdb, the runtime development accepted, once production activation passes. This fix follows, after it is deployed to development and passes acceptance. Corpus release scripts still run from release commit 5bd8bfdb.
+
 ### 2026-12-04, development activated and accepted; production staged; production activation requested
 
 - **Development activation (run 47393129295) passed:** the compare-and-swap moved 28 of 28 formats, 23 Traditional components were published, both read-backs matched, the v10 bridge and v7 readiness were ready, and serving quality passed. After the last component publication, v7 readiness took under 4 minutes to warm, well inside the 15-minute deadline.
