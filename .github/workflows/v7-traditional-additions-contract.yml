@@ -54,10 +54,13 @@ jobs:
           printf '%s' "$development" > "$dir/development.connection"
           status=0
           {
-            bash scripts/prepare-v7-traditional-additions.sh "$dir/candidates" &&
-            node tests/v7-traditional-additions-postgres.mjs "$dir/candidates" &&
-            node scripts/load-traditional-components.mjs "$dir/development.connection" "$dir/candidates" --preflight-v7
-          } >"$dir/verification.log" 2>&1 || status=$?
+            if bash scripts/prepare-v7-traditional-additions.sh "$dir/candidates"; then
+              node tests/v7-traditional-additions-postgres.mjs "$dir/candidates" || status=1
+              node scripts/load-traditional-components.mjs "$dir/development.connection" "$dir/candidates" --preflight-v7 || status=1
+            else
+              status=1
+            fi
+          } >"$dir/verification.log" 2>&1
           mkdir -p "$RUNNER_TEMP/owner-evidence"
           openssl cms -encrypt -binary -aes-256-gcm -outform DER -in "$dir/verification.log" \
             -out "$RUNNER_TEMP/owner-evidence/verification.log.cms" research/v7-traditional-admission-report-cert.pem

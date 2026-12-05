@@ -43,12 +43,12 @@ async function seedParent(s) {
    .map((c,i)=>({...c,model_probability:i===0?leader:(1-leader)/3}));
   const prior_picks=Array.from({length:pick-1},(_,i)=>({id:'fixture-prior-'+i,name:'Fixture prior '+i}));
   const puzzle={...sample,puzzle_id:id(set+'|fixture-puzzle|'+index).slice(0,32),
-   source_draft_hash:id(set+'|fixture-draft|'+index).slice(0,32),source_snapshot_id:next,corpus_version:parent,
+   source_draft_hash:id(set+'|fixture-draft|'+index).slice(0,32),source_snapshot_id:undefined,corpus_version:parent,
    event_match_wins:7,event_match_losses:0,source_event_type:'PremierDraft',pick_number:pick,prior_picks,
    historical_pick_id:candidates[index%2].id,candidates};
   await query(`INSERT INTO draft_run_verified_puzzles(puzzle_id,set_id,source_snapshot_id,source_draft_hash,corpus_version,pick_number,
    candidate_count,consensus_top_gap,support_entropy,interesting,payload) VALUES($1,$2,$3,$4,$5,$6,$7,.2,.4,true,$8)`,
-   [puzzle.puzzle_id,set,next,puzzle.source_draft_hash,parent,pick,puzzle.candidates.length,json(puzzle)]);
+   [puzzle.puzzle_id,set,null,puzzle.source_draft_hash,parent,pick,puzzle.candidates.length,json(puzzle)]);
  }
  await query('SELECT pack1_prepare_v7_difficulty($1,$2::jsonb)',[set,json(policy)]);
 }
@@ -75,7 +75,7 @@ try {
    oldStatus:'Candidate',status:'Live',corpusVersion:parent,reason:'Disposable fixture publication',
   }),null,{provider:'github_actions',run_id:'fixture'});
   const readiness=result.ok?result.readiness:await awaitServingReadiness(query,{operationId:result.readiness?.operation_id??null,deadlineMs:180000});
-  assert.ok(readiness.ready,'Fixture publication failed serving readiness');
+  assert.ok(readiness.ready,`${s.sid}: fixture serving readiness ${readiness.state}: ${readiness.last_error?.message??readiness.message??'no diagnostic'}`);
  }
  await verifyComponents(query,prepared,'Live');
  assert.deepEqual(await preserved(),before,'Fixture changed existing Premier puzzles or Dailies');
