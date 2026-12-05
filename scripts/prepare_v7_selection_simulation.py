@@ -30,15 +30,17 @@ def key(set_id, event, source_hash, pick):
     return (set_id, event, source_hash, pick)
 
 
-def read_scores(directory):
+def read_scores(directory, set_id):
     result = {}
-    for file in sorted(directory.glob('*.json.gz')):
-        with gzip.open(file, 'rt', encoding='utf-8') as source:
-            for score in json.load(source).values():
-                identity = key(file.name.removesuffix('.json.gz'), score['event'], score['source_hash'], score['pick'])
-                if identity in result:
-                    raise ValueError('Multiple frozen coefficient scores for one source decision.')
-                result[identity] = score
+    file = directory / f'{set_id}.json.gz'
+    if not file.is_file():
+        return result
+    with gzip.open(file, 'rt', encoding='utf-8') as source:
+        for score in json.load(source).values():
+            identity = key(set_id, score['event'], score['source_hash'], score['pick'])
+            if identity in result:
+                raise ValueError('Multiple frozen coefficient scores for one source decision.')
+            result[identity] = score
     return result
 
 
@@ -209,7 +211,8 @@ def main():
     strength = {f.stem: {n: values[0] for n, values in json.loads(f.read_text())['cards'].items()}
                 for f in Path('corpus/card-strength').glob('*.json')}
     tau = json.loads(Path('data/v7-difficulty-policy.json').read_text())['map_b_tau']['regular']
-    reference, skills = read_reference(a.reference), read_scores(a.skill)
+    reference = read_reference(a.reference)
+    current_set, skills = None, {}
     rows = []
     with gzip.open(a.inventory, 'rt', encoding='utf-8') as source:
         meta = json.loads(next(source))
@@ -217,6 +220,8 @@ def main():
             sid, event, pick = row['set_id'], row['event'], row['pick_number']
             if pick > 8:
                 continue
+            if sid != current_set:
+                current_set, skills = sid, read_scores(a.skill, sid)
             row['slot'] = slot(row)
             names = names_and_scores(row, skills.get(key(sid, event, row['source_draft_hash'], pick)), tau)
             pack, missing = measure(names, strength.get(sid, {}))

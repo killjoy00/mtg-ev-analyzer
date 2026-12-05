@@ -16,16 +16,16 @@ Opportunity is the strongest rated choice or the mean of the three strongest dis
 
 For discrimination, the scorer reads the frozen fit with the existing source-fold isolation. It explicitly evaluates the ordinary cohort, then applies the strong-only card and color terms to obtain strong probabilities. Both distributions share the learned synergy, other context, calibration and one stored Map B grading vector with the historical trophy pick worth 100. The secondary measure applies Map B to every card. The observed check uses actual choices from the existing V7 validation bank and grades every card with Map B.
 
-The simulations measure expected grades and risks under these cohort choice distributions. The estimate of a run with two or more scores below 50 treats choices as independent conditional on its scheduled puzzles. The observed comparison is at the set-and-pick level. Neither the simulation nor the observed check measures drafting improvement after playing the game.
+The simulations measure expected grades and risks under these cohort choice distributions. The estimate of a run with two or more scores below 50 treats choices as independent conditional on its scheduled puzzles. The observed comparison checks how well cohort separation tracks the grades earned by actual picks at the set-and-pick level.
 
-The existing V7 acceptance artifacts provided 2,409,008 actual choices across 27 formats. In 208 of 213 comparable set-and-pick cells, the strong cohort's observed average Map B grade was higher. The equal-cell mean gap was 2.11 points. The predicted and observed gaps averaged 2.15 and 2.20 points in the 24 cells with frozen pilot comparisons, with an across-cell correlation of 0.47.
+The existing V7 acceptance artifacts provided 2,409,008 actual choices across 27 formats. In 208 of 213 comparable set-and-pick cells, the strong cohort's observed average Map B grade was higher. The observed and predicted gaps averaged 2.11 and 2.17 points, with an across-cell correlation of 0.54.
 
 ## Experimental weights
 
 - Neutral uses the current uniform choice within the resolved eligible pool.
 - Offer-only uses the larger of the two top-decile corrections as one discount. A reference stratum needs 500 measured offers and a gated candidate stratum needs 100 measured offers. For a gated tail share of at least 12%, the full top-decile weight is the larger of 0.50 and 0.10 divided by the gated tail share. Fractional tail ties receive a proportional discount. The remaining offers receive weight 1.
 - Skill-only gives Medium Normal and Hard weight 1 at or below the greater of zero and the set/slot median gap, rising linearly to 1.50 at the 95th percentile. A set/slot needs at least 100 matched eligible decisions. Easy and Medium Split have weight 1.
-- Combined multiplies the offer and skill weights. Existing fallback draws run neutrally. All weights are positive and do not change the eligible pools.
+- Combined multiplies the offer and skill weights. Existing fallback draws run neutrally. Positive weights preserve every eligible candidate in each pool.
 
 The single offer sensitivity estimates excess within each difficulty slot and halves the original discount. It uses a 0.75–1.00 range and keeps the same minimum evidence counts. This checks the risk of reducing exceptional offers in slots that the neutral policy already exposes less often.
 
@@ -33,11 +33,11 @@ The single offer sensitivity estimates excess within each difficulty slot and ha
 
 If adopted, compute the features during the existing per-format ingestion and `score-puzzle-selection.mjs` refresh. Read the Pack 1 offer reference while the draft archive is open and keep one reference distribution per event and pick. Join the result to the active source snapshot and version the weights by both strength-table digest and scoring-model or fit digest. A separate feature-version record can use an absent or stale weight as 1 without changing existing feature readiness.
 
-The checked-in V7 new-set preparation emits a versioned cross-format starting configuration and optionally a later local fit. The starting configuration lacks an authenticated pair of frozen J-H cohort predictions. Under the documented V7 ingestion path, selection would use neutral weights while the inputs accumulate. The existing configuration self-test and the study's missing-input contract both passed. Attaching a research weight to a new set does not require a different grading or publication gate.
+The checked-in V7 new-set preparation emits a versioned cross-format starting configuration and optionally a later local fit. The starting configuration lacks an authenticated pair of frozen J-H cohort predictions. Under the documented V7 ingestion path, selection would use neutral weights while the inputs accumulate. The existing configuration self-test and the study's missing-input contract both passed. Weight metadata attaches to the candidate draw independently of staging and publication.
 
 The December 4 source revision still documents the new-set configuration hook as offline. Its general-purpose `current_model_version()` also resolves the (v11) parent to the legacy V4 constructor. The study verified the configuration and neutral-weight contracts in that revision. A live new-set J-H ingestion check is outside what the checked-in path currently supports.
 
-## Opportunity results and pilot selection results
+## Opportunity results
 
 The archive pass measured 3,849,386 qualified P1P1–P1P8 strong-drafter packs in 52 set/event archives. That count includes 860,249 trophy packs. The active Daily snapshot contains 724,339 eligible decisions. Of those, 603,267 pass the Daily deck and land filters when active.
 
@@ -53,28 +53,96 @@ The archive pass measured 3,849,386 qualified P1P1–P1P8 strong-drafter packs i
 
 Easy contributed most of the neutral excess. The neutral strongest-card top-decile share was 29.41% in Main Easy and 26.23% in Latest Easy. It was 7.75% and 8.67% in Medium Split. The initial offer correction moved Main Hard from 12.43% to 7.93%. The single milder, slot-specific sensitivity moves it to 10.03%.
 
-The four-arm pilot has field-matched cohort evidence for all active FRA, HOB and SNC decisions, or 57,451 of the 724,339 eligible decisions. Latest Set draws all eight picks from FRA in this snapshot, so the pilot's Latest skill simulation has full coverage. Main skill weights were neutral in other formats during the pilot. The standalone offer estimates already use the entire serving corpus and have no dependency on the remaining cohort work.
+## Full-corpus discrimination
 
-| Selector | Main top-decile strongest / top-three | Latest top-decile strongest / top-three | Main strong expected grade | Latest strong expected grade |
-| --- | ---: | ---: | ---: | ---: |
-| Neutral | 15.51% / 13.82% | 15.58% / 14.94% | 87.80 | 86.65 |
-| Offer only, initial | 13.61% / 11.92% | 12.54% / 11.64% | 87.68 | 86.64 |
-| Skill only, pilot coverage | 15.40% / 13.69% | 15.58% / 14.94% | 87.80 | 86.69 |
-| Combined, pilot coverage | 13.50% / 11.97% | 13.77% / 12.56% | 87.71 | 86.63 |
-| Offer only, milder slot-specific setting | 14.23% / 12.86% | 14.09% / 13.33% | 87.83 | 86.63 |
+The frozen coefficients reproduced the sealed strong-drafter probabilities and shared V7 grades on 1,006,874 stored decisions across all 27 regular formats. All 724,339 active eligible P1P1–P1P8 decisions matched their frozen scores.
 
-The milder offer correction moved expected trophy findability from 72.13% to 72.10% in Main and from 70.31% to 70.25% in Latest. It moved the modeled share of Main runs with two or more grades below 50 from 24.43% to 24.17% and Latest from 27.80% to 28.01%. All five trial arms completed all 720 schedules in each environment with the strict decision/source repeat tier and the requested difficulty slots. The milder offer correction increased answer-card diversity from 1,230 to 1,239 distinct set/card pairs in Main and from 214 to 219 in Latest.
+| Eligible category | Puzzles | Mean gap | P50 | P75 | P90 | P95 | P99 | Mean gap with Map B for every card |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Easy | 110,410 | 1.31 | 0.89 | 1.98 | 3.36 | 4.41 | 6.93 | 1.24 |
+| Medium Split | 228,992 | 1.52 | 1.26 | 3.02 | 4.95 | 6.26 | 9.07 | 1.80 |
+| Medium Normal | 236,259 | 2.78 | 2.53 | 5.04 | 7.71 | 9.58 | 13.67 | 2.61 |
+| Hard | 148,678 | 3.04 | 2.89 | 6.04 | 9.19 | 11.19 | 15.25 | 2.85 |
+| All | 724,339 | 2.21 | 1.69 | 4.06 | 6.81 | 8.76 | 12.94 | 2.20 |
 
-In the full-coverage Latest pilot, skill weighting moved strong/ordinary expected grades from 86.65/84.76 to 86.69/84.50. The expected gap rose from 1.89 to 2.19. The changes were concentrated in Medium Normal and Hard. The estimated ordinary-drafter rate of two or more grades below 50 rose from 35.07% to 36.52%. The strongest and top-three top-decile shares were effectively flat.
+At least a six-point gap appeared in 18.3% of Medium Normal and 25.3% of Hard puzzles. Within comparable set/event/pick/difficulty cells, moving from the other nine deciles to the highest-separation decile moved strong and ordinary expectations from 85.95/83.97 to 85.51/75.52 in Medium Normal and from 78.37/76.29 to 78.50/66.99 in Hard. The gap came mainly from lower expected grades for ordinary drafters. [Breakdown by format, event, pick, and difficulty](selection-study-1975-skill.csv)
 
-The milder offer setting moved Latest ordinary expected grade from 84.76 to 84.75. Its modeled rate of at least two grades below 50 moved from 35.07% to 35.23%. The paired 28-day block intervals for strongest-card top-decile exposure were a decrease of 0.26–2.43 percentage points in Main and 0.39–2.51 points in Latest.
+Across 602,866 gated decisions in comparable cells, the within-cell correlations of score separation with strongest-card and top-three opportunity percentiles were +0.16 and +0.07. The two opportunity percentiles correlated +0.85. Separation and the initial offer penalty correlated +0.05.
 
-Across the 47,081 gated pilot decisions in set/event/pick/difficulty cells with at least 30 decisions, the within-cell correlations of score separation with strongest-card and top-three opportunity percentile were +0.16 and +0.06. The two opportunity percentiles correlated +0.85. Separation and the initial offer penalty correlated +0.06. The pilot therefore supports a single offer penalty and gives little reason to expect weighting by discrimination to solve the exposure problem.
+## Daily simulations
+
+The frozen inventory was replayed over 720 consecutive dates per arm and environment. Each completed run kept two Easy picks, one or two Medium Split picks, three or four Medium Normal picks, and one Hard pick. The selector completed every schedule using its strict decision and source repeat rules. All arms used the same dated seeds and release snapshot.
+
+| Daily | Selector | Strongest top 10% / 5% / 1% | Top three top 10% / 5% / 1% | Mean strength, strongest / top three |
+| --- | --- | --- | --- | --- |
+| Main | Neutral | 15.51% / 8.26% / 2.20% | 13.82% / 7.42% / 2.05% | 3.34 / 2.03 |
+| Main | Offer only | 13.62% / 7.18% / 2.15% | 11.95% / 6.61% / 1.89% | 3.26 / 1.98 |
+| Main | Skill only | 15.41% / 8.61% / 2.27% | 13.98% / 7.84% / 2.15% | 3.33 / 2.03 |
+| Main | Combined | 13.76% / 7.50% / 2.10% | 12.24% / 6.16% / 1.74% | 3.26 / 1.98 |
+| Main | Milder offer only | 14.23% / 7.39% / 2.13% | 12.86% / 7.07% / 1.75% | 3.28 / 2.00 |
+| Latest Set | Neutral | 15.58% / 8.73% / 2.51% | 14.94% / 8.55% / 2.44% | 3.42 / 2.15 |
+| Latest Set | Offer only | 12.54% / 7.14% / 1.83% | 11.64% / 6.64% / 1.99% | 3.33 / 2.09 |
+| Latest Set | Skill only | 15.58% / 8.78% / 2.48% | 14.94% / 8.68% / 2.34% | 3.45 / 2.16 |
+| Latest Set | Combined | 13.77% / 7.76% / 2.27% | 12.56% / 7.22% / 2.22% | 3.39 / 2.12 |
+| Latest Set | Milder offer only | 14.09% / 7.99% / 2.12% | 13.33% / 7.21% / 1.90% | 3.40 / 2.13 |
+
+| Daily | Selector | Expected grade, strong / ordinary | Expected run, strong / ordinary | Mean gap, actual / Map B only | Gap by slot, Easy / Split / Normal / Hard |
+| --- | --- | --- | --- | --- | --- |
+| Main | Neutral | 87.80 / 85.73 | 702.42 / 685.87 | 2.07 / 2.03 | 1.30 / 1.54 / 2.70 / 2.14 |
+| Main | Offer only | 87.67 / 85.64 | 701.34 / 685.13 | 2.03 / 2.00 | 1.41 / 1.51 / 2.56 / 2.14 |
+| Main | Skill only | 87.76 / 85.44 | 702.07 / 683.55 | 2.32 / 2.27 | 1.32 / 1.54 / 3.18 / 2.37 |
+| Main | Combined | 87.69 / 85.38 | 701.52 / 683.02 | 2.31 / 2.26 | 1.37 / 1.45 / 3.12 / 2.61 |
+| Main | Milder offer only | 87.83 / 85.88 | 702.68 / 687.06 | 1.95 / 1.94 | 1.35 / 1.35 / 2.52 / 2.05 |
+| Latest Set | Neutral | 86.65 / 84.76 | 693.21 / 678.09 | 1.89 / 1.84 | 1.15 / 1.36 / 2.56 / 1.78 |
+| Latest Set | Offer only | 86.64 / 84.80 | 693.16 / 678.37 | 1.85 / 1.82 | 1.05 / 1.41 / 2.51 / 1.80 |
+| Latest Set | Skill only | 86.69 / 84.50 | 693.54 / 675.99 | 2.19 / 2.14 | 1.06 / 1.40 / 3.16 / 2.23 |
+| Latest Set | Combined | 86.63 / 84.55 | 693.05 / 676.39 | 2.08 / 2.02 | 1.05 / 1.25 / 3.00 / 2.18 |
+| Latest Set | Milder offer only | 86.63 / 84.75 | 693.02 / 678.00 | 1.88 / 1.85 | 1.11 / 1.31 / 2.58 / 1.79 |
+
+| Daily | Selector | Below 50, strong / ordinary | Below 25, strong / ordinary | Runs with two below 50, strong / ordinary | Trophy findability |
+| --- | --- | --- | --- | --- | --- |
+| Main | Neutral | 11.97% / 14.42% | 6.15% / 8.00% | 24.43% / 32.39% | 72.13% |
+| Main | Offer only | 12.02% / 14.41% | 6.14% / 8.01% | 24.62% / 32.38% | 71.82% |
+| Main | Skill only | 11.98% / 14.74% | 6.11% / 8.17% | 24.47% / 33.46% | 72.12% |
+| Main | Combined | 12.08% / 14.83% | 6.15% / 8.20% | 24.77% / 33.72% | 71.98% |
+| Main | Milder offer only | 11.88% / 14.21% | 6.04% / 7.83% | 24.17% / 31.72% | 72.10% |
+| Latest Set | Neutral | 13.01% / 15.24% | 6.42% / 8.08% | 27.80% / 35.07% | 70.31% |
+| Latest Set | Offer only | 13.04% / 15.23% | 6.47% / 8.09% | 27.90% / 35.05% | 70.17% |
+| Latest Set | Skill only | 13.11% / 15.68% | 6.51% / 8.38% | 28.11% / 36.52% | 70.41% |
+| Latest Set | Combined | 13.17% / 15.60% | 6.52% / 8.28% | 28.33% / 36.25% | 70.43% |
+| Latest Set | Milder offer only | 13.08% / 15.29% | 6.34% / 7.99% | 28.01% / 35.23% | 70.25% |
+
+| Daily | Selector | Distinct answer / offered cards | Top ten share, answer / offered | Mean available candidates | Empty gated attempts |
+| --- | --- | --- | --- | --- | --- |
+| Main | Neutral | 1,230 / 3,796 | 7.26% / 3.10% | 398.52 | 4 |
+| Main | Offer only | 1,258 / 3,784 | 7.05% / 3.11% | 398.74 | 9 |
+| Main | Skill only | 1,233 / 3,806 | 7.52% / 3.17% | 398.92 | 4 |
+| Main | Combined | 1,255 / 3,802 | 7.24% / 3.14% | 398.78 | 12 |
+| Main | Milder offer only | 1,238 / 3,797 | 7.15% / 3.10% | 398.94 | 8 |
+| Latest Set | Neutral | 214 / 295 | 18.89% / 9.27% | 165.20 | 33 |
+| Latest Set | Offer only | 214 / 293 | 18.77% / 9.41% | 165.15 | 24 |
+| Latest Set | Skill only | 214 / 295 | 19.95% / 9.34% | 165.10 | 23 |
+| Latest Set | Combined | 215 / 295 | 19.34% / 9.41% | 165.37 | 36 |
+| Latest Set | Milder offer only | 219 / 295 | 18.75% / 9.47% | 165.32 | 39 |
+
+An empty gated attempt can trigger an existing clear-Easy retry inside the same round. Across all arms, the simulations recorded zero ungated band draws, zero difficulty-slot substitutions, zero source or decision repeat relaxations, and zero unavailable runs. Diversity counts use the distinct set and card pair. The run score is the sum of eight grades, out of 800.
+
+## Recommendation
+
+**Implement A only, with the milder offer weight of 0.75–1.00.** Estimate excess within each set, event, pick and difficulty slot. Use an offer measure only where its reference has at least 500 measured packs, the gated cell has at least 100 measured puzzles, and its upper-decile share is at least 12%. Use one correction per puzzle. With upper-decile share `s` and fractional top-decile membership `t`, compute `t × (1 − max(0.50, 0.10 / s))` for each eligible measure. Subtract half the larger correction from 1. A pack with incomplete strength coverage receives weight 1. The existing fallback draws also use weight 1.
+
+The milder setting reduced strongest-card top-decile exposure by 1.29 percentage points in Main and 1.49 points in Latest. The paired block intervals for the reductions were 0.19–2.44 and 0.46–2.47 points. The change amounted to about one fewer exceptional strongest-card offer every eight to ten Dailies. Main Hard exposure moved from 12.43% to 10.03%. The initial, wider offer correction reduced it to 7.93%. Strong and ordinary expected pick grades moved by +0.03 and +0.15 in Main and by −0.02 and −0.01 in Latest.
+
+Skill weighting increased the gap by roughly a quarter point in Main and three tenths in Latest. Ordinary expectations fell about 0.29 and 0.26 points, respectively. The share of ordinary runs with at least two grades below 50 rose from 32.39% to 33.46% in Main and from 35.07% to 36.52% in Latest. The strongest and top-three offer exposure barely moved. Combining weights retained the ordinary-score cost and gave no consistent offer advantage over offer weighting alone.
+
+Production activation awaits review.
 
 ## Measured processing costs
 
-The archive pass read 5.59 GB compressed. Median measured scan time was 43 seconds per set/event, with 4,007 seconds summed across the 52 parallel tasks. The read-only inventory export took 15 minutes. The three cohort scoring passes took 13, 21 and 66 seconds after reconstructing their original feature tables. Reconstructing those tables took approximately 15, 16 and 48 minutes. It was a one-time research cost. The existing ingestion and refresh steps can compute any approved weights alongside the features they already build. The four-arm schedule replay took 92 seconds on the fixed inventory. All research runs used standard hosted runners for the public repository. [GitHub Actions billing](https://docs.github.com/en/actions/concepts/billing-and-usage)
+The archive pass read 5.59 GB compressed. Median measured scan time was 43 seconds per set/event, with 4,007 seconds summed across the 52 parallel tasks. The read-only Daily inventory export took 15 minutes. Frozen-cohort scoring took 6–169 seconds per format once its features were ready, with a median of 87 seconds. Recovering the 24 remaining legacy feature tables was a one-time step of about 29.5 runner-hours, or 2 hours 54 minutes elapsed with parallel jobs. The four-arm schedule replay took 98 seconds. All research runs used standard hosted runners for the public repository. [GitHub Actions billing](https://docs.github.com/en/actions/concepts/billing-and-usage)
 
-An offer-only implementation needs one stored weight per eligible puzzle, about 2.9 MB of raw four-byte numeric values for this inventory. Daily generation would read that value inside the existing candidate draw. The pack scan, percentile calculation, and cohort inference all belong to ingestion or refresh.
+The [scoring-only FRA check](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/47531766349) reproduced all 11,145 full-table cohort score records exactly. Its reconstruction step took 16.1 minutes, compared with 15.1 minutes originally. Archive and feature recovery dominated time.
 
-The [scoring-only FRA check](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/47531766349) reproduced all 11,145 full-table cohort score records exactly. Its reconstruction step took 16.1 minutes versus 15.1 minutes originally. The archive and feature recovery remains the dominant one-time research cost.
+An offer-only implementation needs one stored weight per eligible puzzle, about 2.9 MB of raw four-byte numeric values for this inventory, plus normal row or index overhead. Daily generation would read that value inside the existing candidate draw. Pack scans and percentile calculations belong to ingestion or refresh. The chosen offer weights require no ongoing cohort replay.
+
+The [card availability diagnostic](selection-study-1975-availability.csv) retains the largest measured availability shifts by set, event and pick above the sample threshold. The offer weight uses pack-level measures.

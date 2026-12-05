@@ -3,6 +3,7 @@
 
 import argparse
 from collections import defaultdict
+import csv
 import json
 from pathlib import Path
 from statistics import median
@@ -113,6 +114,39 @@ def paired_intervals(baseline, treatment, rng):
     return out
 
 
+def write_skill_table(path, inventory):
+    quantiles = ('p50', 'p75', 'p90', 'p95', 'p99')
+    fields = ('strong', 'ordinary', 'gap', 'gap_map_b')
+    with path.open('w', newline='', encoding='utf-8') as target:
+        out = csv.writer(target)
+        out.writerow(['group', 'eligible_puzzles', 'scored_puzzles'] +
+                     [f'{field}_{stat}' for field in fields for stat in ('mean', *quantiles)] +
+                     ['share_gap_at_least_6'])
+        for group, row in sorted(inventory.items()):
+            values = []
+            for field in fields:
+                if row.get(field):
+                    values.extend(round(value, 4) for value in
+                                  [row[field]['mean'], *row[field]['p50_p75_p90_p95_p99']])
+                else:
+                    values.extend([''] * 6)
+            share = row.get('gap_at_least', {}).get('6')
+            out.writerow([group, row['n'], row['skill_n'], *values,
+                          round(share, 6) if share is not None else ''])
+
+
+def write_availability_table(path, cells):
+    with path.open('w', newline='', encoding='utf-8') as target:
+        out = csv.writer(target)
+        out.writerow(['set', 'event', 'pick', 'card', 'strong_offers', 'strong_packs',
+                      'trophy_offers', 'trophy_packs', 'strong_share', 'trophy_share'])
+        for key, row in cells.items():
+            for card in row['availability_largest_changes']:
+                out.writerow([*key.split('/'), card['card'], card['strong_packs'], row['packs'],
+                              card['trophy_packs'], row['trophy_packs'], round(card['strong_share'], 6),
+                              round(card['trophy_share'], 6)])
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--archives', required=True, type=Path)
@@ -121,6 +155,8 @@ def main():
     p.add_argument('--offer-sensitivity', type=Path)
     p.add_argument('--observed', required=True, type=Path)
     p.add_argument('--output', required=True, type=Path)
+    p.add_argument('--skill-table', type=Path)
+    p.add_argument('--availability-table', type=Path)
     a = p.parse_args()
     skill = json.loads(a.skill.read_text())
     simulations = json.loads(a.simulations.read_text())
@@ -141,6 +177,10 @@ def main():
     report = dict(archives=archive_report(a.archives), skill=skill, simulations=simulations,
                   observed=observed_report(observed, skill), simulation_deltas=comparisons)
     a.output.write_text(json.dumps(report, indent=2) + '\n')
+    if a.skill_table:
+        write_skill_table(a.skill_table, skill['inventory'])
+    if a.availability_table:
+        write_availability_table(a.availability_table, report['archives']['cells'])
 
 
 if __name__ == '__main__':

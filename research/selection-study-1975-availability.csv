@@ -1,0 +1,2559 @@
+set,event,pick,card,strong_offers,strong_packs,trophy_offers,trophy_packs,strong_share,trophy_share
+blb,PremierDraft,1,Alania's Pathmaker,1572,16463,346,3173,0.095487,0.109045
+blb,PremierDraft,1,Skyskipper Duo,1570,16463,262,3173,0.095365,0.082572
+blb,PremierDraft,1,Kindlespark Duo,1563,16463,261,3173,0.09494,0.082257
+blb,PremierDraft,1,Sonar Strike,1501,16463,254,3173,0.091174,0.08005
+blb,PremierDraft,1,Thought Shucker,1546,16463,264,3173,0.093908,0.083202
+blb,PremierDraft,2,Thornplate Intimidator,1517,16453,336,3173,0.092202,0.105893
+blb,PremierDraft,2,Nightwhorl Hermit,1638,16453,285,3173,0.099556,0.08982
+blb,PremierDraft,2,Starlit Soothsayer,1543,16453,327,3173,0.093782,0.103057
+blb,PremierDraft,2,Take Out the Trash,1512,16453,321,3173,0.091898,0.101166
+blb,PremierDraft,2,Pawpatch Formation,644,16453,96,3173,0.039142,0.030255
+blb,PremierDraft,3,Mind Drill Assailant,1563,16441,349,3170,0.095067,0.110095
+blb,PremierDraft,3,Wax-Wane Witness,1550,16441,253,3170,0.094277,0.079811
+blb,PremierDraft,3,Sunshower Druid,1477,16441,317,3170,0.089836,0.1
+blb,PremierDraft,3,Crumb and Get It,1434,16441,249,3170,0.087221,0.078549
+blb,PremierDraft,3,Hidden Grotto,1527,16441,267,3170,0.092878,0.084227
+blb,PremierDraft,4,Thistledown Players,1490,16432,249,3169,0.090677,0.078574
+blb,PremierDraft,4,Bumbleflower's Sharepot,1534,16432,264,3169,0.093354,0.083307
+blb,PremierDraft,4,Head of the Homestead,1271,16432,274,3169,0.077349,0.086463
+blb,PremierDraft,4,Bellowing Crier,1505,16432,263,3169,0.09159,0.082991
+blb,PremierDraft,4,Whiskerquill Scribe,1529,16432,268,3169,0.09305,0.084569
+blb,PremierDraft,5,Shore Up,1435,16430,323,3170,0.08734,0.101893
+blb,PremierDraft,5,Savor,703,16430,173,3170,0.042788,0.054574
+blb,PremierDraft,5,Whiskerquill Scribe,1521,16430,257,3170,0.092575,0.081073
+blb,PremierDraft,5,Psychic Whorl,1518,16430,327,3170,0.092392,0.103155
+blb,PremierDraft,5,Seedpod Squire,1432,16430,246,3170,0.087158,0.077603
+blb,PremierDraft,6,Nightwhorl Hermit,1525,16421,260,3168,0.092869,0.082071
+blb,PremierDraft,6,Veteran Guardmouse,1363,16421,230,3168,0.083003,0.072601
+blb,PremierDraft,6,Shore Up,1393,16421,236,3168,0.08483,0.074495
+blb,PremierDraft,6,Thistledown Players,1284,16421,280,3168,0.078193,0.088384
+blb,PremierDraft,6,Glidedive Duo,1156,16421,253,3168,0.070398,0.079861
+blb,PremierDraft,7,Bakersbane Duo,487,16419,125,3169,0.029661,0.039445
+blb,PremierDraft,7,Agate-Blade Assassin,1026,16419,226,3169,0.062489,0.071316
+blb,PremierDraft,7,Diresight,1344,16419,232,3169,0.081856,0.073209
+blb,PremierDraft,7,Roughshod Duo,1119,16419,243,3169,0.068153,0.07668
+blb,PremierDraft,7,Mind Drill Assailant,1361,16419,288,3169,0.082892,0.09088
+blb,PremierDraft,8,Bellowing Crier,1226,16417,208,3170,0.074679,0.065615
+blb,PremierDraft,8,Scales of Shale,1023,16417,171,3170,0.062313,0.053943
+blb,PremierDraft,8,Bumbleflower's Sharepot,1269,16417,221,3170,0.077298,0.069716
+blb,PremierDraft,8,Pond Prophet,531,16417,126,3170,0.032345,0.039748
+blb,PremierDraft,8,Nightwhorl Hermit,1418,16417,297,3170,0.086374,0.093691
+blb,PremierDraft,9,Bonebind Orator,607,16409,153,3167,0.036992,0.048311
+blb,PremierDraft,9,Thought Shucker,1273,16409,213,3167,0.077579,0.067256
+blb,PremierDraft,9,Bumbleflower's Sharepot,1136,16409,248,3167,0.06923,0.078308
+blb,PremierDraft,9,Alania's Pathmaker,961,16409,210,3167,0.058565,0.066309
+blb,PremierDraft,9,Run Away Together,1183,16409,252,3167,0.072095,0.079571
+blb,PremierDraft,10,Thornplate Intimidator,628,16404,156,3165,0.038283,0.049289
+blb,PremierDraft,10,Lightshell Duo,1024,16404,225,3165,0.062424,0.07109
+blb,PremierDraft,10,Nightwhorl Hermit,1303,16404,225,3165,0.079432,0.07109
+blb,PremierDraft,10,Shore Up,922,16404,156,3165,0.056206,0.049289
+blb,PremierDraft,10,Psychic Whorl,1152,16404,202,3165,0.070227,0.063823
+blb,TradDraft,1,Nettle Guard,235,2473,98,861,0.095026,0.113821
+blb,TradDraft,1,Warren Elder,236,2473,67,861,0.095431,0.077816
+blb,TradDraft,1,Longstalk Brawl,199,2473,83,861,0.080469,0.0964
+blb,TradDraft,1,Junkblade Bruiser,220,2473,63,861,0.088961,0.073171
+blb,TradDraft,1,Head of the Homestead,233,2473,68,861,0.094218,0.078978
+blb,TradDraft,2,Skyskipper Duo,238,2473,61,861,0.096239,0.070848
+blb,TradDraft,2,Crumb and Get It,222,2473,58,861,0.08977,0.067364
+blb,TradDraft,2,Seedpod Squire,270,2473,111,861,0.109179,0.12892
+blb,TradDraft,2,Waterspout Warden,243,2473,101,861,0.098261,0.117305
+blb,TradDraft,2,Bumbleflower's Sharepot,239,2473,70,861,0.096644,0.081301
+blb,TradDraft,3,Banishing Light,182,2464,79,856,0.073864,0.09229
+blb,TradDraft,3,Seedpod Squire,230,2464,66,856,0.093344,0.077103
+blb,TradDraft,3,Bonebind Orator,221,2464,63,856,0.089692,0.073598
+blb,TradDraft,3,Huskburster Swarm,95,2464,46,856,0.038555,0.053738
+blb,TradDraft,3,Junkblade Bruiser,212,2464,61,856,0.086039,0.071262
+blb,TradDraft,4,Crumb and Get It,213,2467,58,859,0.08634,0.06752
+blb,TradDraft,4,Carrot Cake,140,2467,63,859,0.056749,0.073341
+blb,TradDraft,4,Ruthless Negotiation,91,2467,43,859,0.036887,0.050058
+blb,TradDraft,4,Longstalk Brawl,178,2467,73,859,0.072152,0.084983
+blb,TradDraft,4,Barkform Harvester,237,2467,93,859,0.096068,0.108265
+blb,TradDraft,5,Raccoon Rallier,204,2468,54,859,0.082658,0.062864
+blb,TradDraft,5,Three Tree Mascot,219,2468,93,859,0.088736,0.108265
+blb,TradDraft,5,Early Winter,215,2468,59,859,0.087115,0.068685
+blb,TradDraft,5,Nettle Guard,160,2468,70,859,0.06483,0.08149
+blb,TradDraft,5,Bellowing Crier,214,2468,88,859,0.08671,0.102445
+blb,TradDraft,6,War Squeak,215,2467,88,858,0.08715,0.102564
+blb,TradDraft,6,Cindering Cutthroat,210,2467,83,858,0.085124,0.096737
+blb,TradDraft,6,Carrot Cake,75,2467,36,858,0.030401,0.041958
+blb,TradDraft,6,Mind Drill Assailant,201,2467,60,858,0.081475,0.06993
+blb,TradDraft,6,Druid of the Spade,193,2467,77,858,0.078233,0.089744
+blb,TradDraft,7,Run Away Together,205,2465,56,857,0.083164,0.065344
+blb,TradDraft,7,Fountainport Bell,191,2465,79,857,0.077485,0.092182
+blb,TradDraft,7,Sazacap's Brew,218,2465,88,857,0.088438,0.102684
+blb,TradDraft,7,Barkform Harvester,210,2465,61,857,0.085193,0.071179
+blb,TradDraft,7,Daggerfang Duo,143,2465,38,857,0.058012,0.044341
+blb,TradDraft,8,Thornplate Intimidator,176,2463,47,857,0.071458,0.054842
+blb,TradDraft,8,Thought Shucker,200,2463,56,857,0.081202,0.065344
+blb,TradDraft,8,Lightshell Duo,169,2463,72,857,0.068616,0.084014
+blb,TradDraft,8,Pileated Provisioner,150,2463,65,857,0.060901,0.075846
+blb,TradDraft,8,Thistledown Players,150,2463,42,857,0.060901,0.049008
+blb,TradDraft,9,Druid of the Spade,139,2463,35,857,0.056435,0.04084
+blb,TradDraft,9,Three Tree Mascot,179,2463,73,857,0.072676,0.085181
+blb,TradDraft,9,Ravine Raider,158,2463,45,857,0.064149,0.052509
+blb,TradDraft,9,High Stride,174,2463,51,857,0.070646,0.05951
+blb,TradDraft,9,Scales of Shale,121,2463,51,857,0.049127,0.05951
+blb,TradDraft,10,Seedpod Squire,141,2462,66,857,0.057271,0.077013
+blb,TradDraft,10,Waterspout Warden,174,2462,76,857,0.070674,0.088681
+blb,TradDraft,10,Skyskipper Duo,137,2462,34,857,0.055646,0.039673
+blb,TradDraft,10,Bumbleflower's Sharepot,136,2462,35,857,0.05524,0.04084
+blb,TradDraft,10,Thought Shucker,175,2462,71,857,0.07108,0.082847
+bro,PremierDraft,1,Urza's Rebuff,778,7898,138,1701,0.098506,0.081129
+bro,PremierDraft,1,Curate,808,7898,202,1701,0.102304,0.118754
+bro,PremierDraft,1,Kill-Zone Acrobat,796,7898,197,1701,0.100785,0.115814
+bro,PremierDraft,1,Third Path Savant,778,7898,192,1701,0.098506,0.112875
+bro,PremierDraft,1,Prison Sentence,785,7898,193,1701,0.099392,0.113463
+bro,PremierDraft,2,Airlift Chaplain,778,7882,197,1700,0.098706,0.115882
+bro,PremierDraft,2,Veteran's Powerblade,777,7882,195,1700,0.098579,0.114706
+bro,PremierDraft,2,Fog of War,783,7882,194,1700,0.09934,0.114118
+bro,PremierDraft,2,Gix's Caress,741,7882,184,1700,0.094012,0.108235
+bro,PremierDraft,2,Bitter Reunion,773,7882,144,1700,0.098072,0.084706
+bro,PremierDraft,3,Airlift Chaplain,707,7866,188,1700,0.08988,0.110588
+bro,PremierDraft,3,Supply Drop,821,7866,206,1700,0.104373,0.121176
+bro,PremierDraft,3,Gix's Caress,776,7866,194,1700,0.098652,0.114118
+bro,PremierDraft,3,Machine Over Matter,774,7866,188,1700,0.098398,0.110588
+bro,PremierDraft,3,Warlord's Elite,722,7866,136,1700,0.091787,0.08
+bro,PremierDraft,4,Military Discipline,788,7859,145,1700,0.100267,0.085294
+bro,PremierDraft,4,Goblin Firebomb,802,7859,151,1700,0.102049,0.088824
+bro,PremierDraft,4,Survivor of Korlis,749,7859,140,1700,0.095305,0.082353
+bro,PremierDraft,4,Lat-Nam Adept,741,7859,179,1700,0.094287,0.105294
+bro,PremierDraft,4,Mishra's Juggernaut,803,7859,156,1700,0.102176,0.091765
+bro,PremierDraft,5,Veteran's Powerblade,776,7857,145,1697,0.098765,0.085445
+bro,PremierDraft,5,Stone Retrieval Unit,697,7857,172,1697,0.088711,0.101355
+bro,PremierDraft,5,Moment of Defiance,711,7857,133,1697,0.090493,0.078374
+bro,PremierDraft,5,Recommission,646,7857,160,1697,0.08222,0.094284
+bro,PremierDraft,5,Evolving Wilds,663,7857,163,1697,0.084383,0.096052
+bro,PremierDraft,6,Tocasia's Dig Site,758,7856,193,1697,0.096487,0.11373
+bro,PremierDraft,6,Loran's Escape,722,7856,130,1697,0.091904,0.076606
+bro,PremierDraft,6,Aeronaut Cavalry,506,7856,133,1697,0.064409,0.078374
+bro,PremierDraft,6,Sibling Rivalry,704,7856,172,1697,0.089613,0.101355
+bro,PremierDraft,6,Mine Worker,661,7856,124,1697,0.08414,0.07307
+bro,PremierDraft,7,Hoarding Recluse,628,7855,107,1698,0.079949,0.063015
+bro,PremierDraft,7,Gix's Caress,588,7855,151,1698,0.074857,0.088928
+bro,PremierDraft,7,Depth Charge Colossus,690,7855,128,1698,0.087842,0.075383
+bro,PremierDraft,7,Perimeter Patrol,643,7855,160,1698,0.081859,0.094229
+bro,PremierDraft,7,Tower Worker,578,7855,145,1698,0.073584,0.085395
+bro,PremierDraft,8,Retrieval Agent,710,7852,182,1696,0.090423,0.107311
+bro,PremierDraft,8,Mishra's Domination,727,7852,180,1696,0.092588,0.106132
+bro,PremierDraft,8,Roc Hunter,612,7852,110,1696,0.077942,0.064858
+bro,PremierDraft,8,Whirling Strike,585,7852,147,1696,0.074503,0.086675
+bro,PremierDraft,8,Fog of War,771,7852,146,1696,0.098192,0.086085
+bro,PremierDraft,9,Curate,581,7853,154,1696,0.073984,0.090802
+bro,PremierDraft,9,Urza's Rebuff,583,7853,99,1696,0.074239,0.058373
+bro,PremierDraft,9,Bitter Reunion,551,7853,140,1696,0.070164,0.082547
+bro,PremierDraft,9,Koilos Roc,343,7853,55,1696,0.043678,0.032429
+bro,PremierDraft,9,Military Discipline,656,7853,124,1696,0.083535,0.073113
+bro,PremierDraft,10,Veteran's Powerblade,662,7852,167,1696,0.08431,0.098467
+bro,PremierDraft,10,Fog of War,749,7852,183,1696,0.09539,0.107901
+bro,PremierDraft,10,Depth Charge Colossus,565,7852,103,1696,0.071956,0.060731
+bro,PremierDraft,10,Bitter Reunion,462,7852,81,1696,0.058839,0.047759
+bro,PremierDraft,10,Tocasia's Dig Site,634,7852,154,1696,0.080744,0.090802
+bro,TradDraft,1,Tomakul Scrapsmith,142,1580,30,490,0.089873,0.061224
+bro,TradDraft,1,Retrieval Agent,144,1580,31,490,0.091139,0.063265
+bro,TradDraft,1,Supply Drop,151,1580,60,490,0.09557,0.122449
+bro,TradDraft,1,Mishra's Onslaught,154,1580,36,490,0.097468,0.073469
+bro,TradDraft,1,Goblin Firebomb,162,1580,62,490,0.102532,0.126531
+bro,TradDraft,2,Swiftgear Drake,169,1580,36,491,0.106962,0.07332
+bro,TradDraft,2,Sibling Rivalry,147,1580,61,491,0.093038,0.124236
+bro,TradDraft,2,Fallaji Archaeologist,153,1580,36,491,0.096835,0.07332
+bro,TradDraft,2,Goblin Blast-Runner,177,1580,44,491,0.112025,0.089613
+bro,TradDraft,2,Supply Drop,157,1580,59,491,0.099367,0.120163
+bro,TradDraft,3,Scatter Ray,178,1577,37,490,0.112873,0.07551
+bro,TradDraft,3,Penregon Strongbull,150,1577,63,490,0.095117,0.128571
+bro,TradDraft,3,Lat-Nam Adept,160,1577,62,490,0.101458,0.126531
+bro,TradDraft,3,Stern Lesson,138,1577,55,490,0.087508,0.112245
+bro,TradDraft,3,Mishra's Onslaught,146,1577,57,490,0.092581,0.116327
+bro,TradDraft,4,Bitter Reunion,152,1578,63,491,0.096324,0.12831
+bro,TradDraft,4,Tomakul Honor Guard,155,1578,61,491,0.098226,0.124236
+bro,TradDraft,4,Goring Warplow,136,1578,31,491,0.086185,0.063136
+bro,TradDraft,4,Hoarding Recluse,138,1578,32,491,0.087452,0.065173
+bro,TradDraft,4,Dwarven Forge-Chanter,164,1578,41,491,0.103929,0.083503
+bro,TradDraft,5,Fallaji Chaindancer,165,1576,38,491,0.104695,0.077393
+bro,TradDraft,5,Shoot Down,143,1576,56,491,0.090736,0.114053
+bro,TradDraft,5,Koilos Roc,130,1576,50,491,0.082487,0.101833
+bro,TradDraft,5,Roc Hunter,163,1576,60,491,0.103426,0.1222
+bro,TradDraft,5,Yotian Medic,145,1576,36,491,0.092005,0.07332
+bro,TradDraft,6,Ashnod's Intervention,157,1577,64,491,0.099556,0.130346
+bro,TradDraft,6,Giant Growth,141,1577,56,491,0.08941,0.114053
+bro,TradDraft,6,Tocasia's Onulet,158,1577,38,491,0.10019,0.077393
+bro,TradDraft,6,Perimeter Patrol,138,1577,53,491,0.087508,0.107943
+bro,TradDraft,6,Argothian Sprite,97,1577,39,491,0.061509,0.07943
+bro,TradDraft,7,Mine Worker,159,1577,66,491,0.100824,0.13442
+bro,TradDraft,7,Goblin Firebomb,160,1577,37,491,0.101458,0.075356
+bro,TradDraft,7,Scatter Ray,127,1577,51,491,0.080533,0.10387
+bro,TradDraft,7,Gixian Infiltrator,113,1577,45,491,0.071655,0.09165
+bro,TradDraft,7,Depth Charge Colossus,162,1577,41,491,0.102727,0.083503
+bro,TradDraft,8,Mishra's Onslaught,145,1576,32,491,0.092005,0.065173
+bro,TradDraft,8,Weakstone's Subjugation,76,1576,34,491,0.048223,0.069246
+bro,TradDraft,8,Third Path Savant,140,1576,53,491,0.088832,0.107943
+bro,TradDraft,8,Veteran's Powerblade,159,1576,41,491,0.100888,0.083503
+bro,TradDraft,8,Tomakul Honor Guard,149,1576,38,491,0.094543,0.077393
+bro,TradDraft,9,Supply Drop,129,1576,54,491,0.081853,0.10998
+bro,TradDraft,9,Goblin Firebomb,155,1576,61,491,0.09835,0.124236
+bro,TradDraft,9,Retrieval Agent,132,1576,30,491,0.083756,0.0611
+bro,TradDraft,9,Aeronaut's Wings,140,1576,53,491,0.088832,0.107943
+bro,TradDraft,9,Power Plant Worker,121,1576,45,491,0.076777,0.09165
+bro,TradDraft,10,Swiftgear Drake,147,1576,33,491,0.093274,0.06721
+bro,TradDraft,10,Sibling Rivalry,86,1576,36,491,0.054569,0.07332
+bro,TradDraft,10,Desynchronize,123,1576,46,491,0.078046,0.093686
+bro,TradDraft,10,Burrowing Razormaw,118,1576,30,491,0.074873,0.0611
+bro,TradDraft,10,Supply Drop,123,1576,45,491,0.078046,0.09165
+dft,PremierDraft,1,Daring Mechanic,1885,18966,304,3581,0.099388,0.084892
+dft,PremierDraft,1,Hulldrifter,1855,18966,394,3581,0.097807,0.110025
+dft,PremierDraft,1,Silken Strength,1826,18966,386,3581,0.096278,0.107791
+dft,PremierDraft,1,Venomsac Lagac,1822,18966,306,3581,0.096067,0.085451
+dft,PremierDraft,1,Run Over,1800,18966,302,3581,0.094907,0.084334
+dft,PremierDraft,2,Broadside Barrage,705,18950,170,3577,0.037203,0.047526
+dft,PremierDraft,2,Syphon Fuel,1832,18950,380,3577,0.096675,0.106234
+dft,PremierDraft,2,Veloheart Bike,1818,18950,310,3577,0.095937,0.086665
+dft,PremierDraft,2,Pedal to the Metal,1764,18950,300,3577,0.093087,0.083869
+dft,PremierDraft,2,Loxodon Surveyor,1837,18950,314,3577,0.096939,0.087783
+dft,PremierDraft,3,Skystreak Engineer,1742,18932,372,3574,0.092014,0.104085
+dft,PremierDraft,3,Beastrider Vanguard,1733,18932,364,3574,0.091538,0.101847
+dft,PremierDraft,3,Streaking Oilgorger,1700,18932,291,3574,0.089795,0.081421
+dft,PremierDraft,3,Slick Imitator,710,18932,105,3574,0.037503,0.029379
+dft,PremierDraft,3,Guidelight Optimizer,1739,18932,301,3574,0.091855,0.084219
+dft,PremierDraft,4,Voyager Quickwelder,1648,18921,354,3572,0.087099,0.099104
+dft,PremierDraft,4,Mutant Surveyor,1715,18921,362,3572,0.09064,0.101344
+dft,PremierDraft,4,Guidelight Optimizer,1670,18921,282,3572,0.088262,0.078947
+dft,PremierDraft,4,Grim Bauble,1221,18921,263,3572,0.064531,0.073628
+dft,PremierDraft,4,Lightwheel Enhancements,1767,18921,302,3572,0.093388,0.084546
+dft,PremierDraft,5,Wind-Scarred Crag,849,18916,195,3570,0.044883,0.054622
+dft,PremierDraft,5,Stall Out,1699,18916,287,3570,0.089818,0.080392
+dft,PremierDraft,5,Broadcast Rambler,1601,18916,271,3570,0.084637,0.07591
+dft,PremierDraft,5,Engine Rat,1379,18916,291,3570,0.072901,0.081513
+dft,PremierDraft,5,Voyager Quickwelder,1520,18916,317,3570,0.080355,0.088796
+dft,PremierDraft,6,Nimble Thopterist,1327,18899,284,3567,0.070215,0.079619
+dft,PremierDraft,6,Gilded Ghoda,1456,18899,244,3567,0.077041,0.068405
+dft,PremierDraft,6,Stampeding Scurryfoot,504,18899,124,3567,0.026668,0.034763
+dft,PremierDraft,6,Rugged Highlands,828,18899,185,3567,0.043812,0.051864
+dft,PremierDraft,6,Migrating Ketradon,642,18899,149,3567,0.03397,0.041772
+dft,PremierDraft,7,Risky Shortcut,1524,18890,331,3565,0.080678,0.092847
+dft,PremierDraft,7,Ripclaw Wrangler,1591,18890,264,3565,0.084224,0.074053
+dft,PremierDraft,7,Veloheart Bike,971,18890,216,3565,0.051403,0.060589
+dft,PremierDraft,7,Guidelight Matrix,1677,18890,284,3565,0.088777,0.079663
+dft,PremierDraft,7,Howler's Heavy,1544,18890,259,3565,0.081736,0.072651
+dft,PremierDraft,8,Interface Ace,1263,18884,209,3566,0.066882,0.058609
+dft,PremierDraft,8,Gilded Ghoda,1130,18884,242,3566,0.059839,0.067863
+dft,PremierDraft,8,Camera Launcher,1536,18884,318,3566,0.081339,0.089176
+dft,PremierDraft,8,Wild Roads,622,18884,145,3566,0.032938,0.040662
+dft,PremierDraft,8,Scrap Compactor,1323,18884,223,3566,0.070059,0.062535
+dft,PremierDraft,9,Silken Strength,1433,18878,316,3565,0.075908,0.08864
+dft,PremierDraft,9,Hulldrifter,740,18878,181,3565,0.039199,0.050771
+dft,PremierDraft,9,Daring Mechanic,1304,18878,211,3565,0.069075,0.059187
+dft,PremierDraft,9,Ticket Tortoise,1465,18878,307,3565,0.077604,0.086115
+dft,PremierDraft,9,Scoured Barrens,628,18878,144,3565,0.033266,0.040393
+dft,PremierDraft,10,Pedal to the Metal,1336,18869,210,3562,0.070804,0.058956
+dft,PremierDraft,10,Starting Column,1125,18869,238,3562,0.059622,0.066816
+dft,PremierDraft,10,Syphon Fuel,672,18869,150,3562,0.035614,0.042111
+dft,PremierDraft,10,Lightshield Parry,1528,18869,311,3562,0.080979,0.08731
+dft,PremierDraft,10,Chitin Gravestalker,788,18869,171,3562,0.041762,0.048007
+dft,TradDraft,1,Flood the Engine,213,2236,55,782,0.095259,0.070332
+dft,TradDraft,1,Scrap Compactor,196,2236,54,782,0.087657,0.069054
+dft,TradDraft,1,Pothole Mole,212,2236,61,782,0.094812,0.078005
+dft,TradDraft,1,Grim Bauble,217,2236,89,782,0.097048,0.113811
+dft,TradDraft,1,Lightning Strike,200,2236,57,782,0.089445,0.07289
+dft,TradDraft,2,Bounce Off,223,2236,64,782,0.099732,0.081841
+dft,TradDraft,2,Broken Wings,210,2236,60,782,0.093918,0.076726
+dft,TradDraft,2,Ride's End,189,2236,79,782,0.084526,0.101023
+dft,TradDraft,2,Guidelight Optimizer,212,2236,87,782,0.094812,0.111253
+dft,TradDraft,2,Burner Rocket,210,2236,61,782,0.093918,0.078005
+dft,TradDraft,3,Howler's Heavy,247,2234,68,782,0.110564,0.086957
+dft,TradDraft,3,Trip Up,195,2234,84,782,0.087287,0.107417
+dft,TradDraft,3,Streaking Oilgorger,198,2234,84,782,0.08863,0.107417
+dft,TradDraft,3,Magmakin Artillerist,214,2234,62,782,0.095792,0.079284
+dft,TradDraft,3,Gastal Blockbuster,209,2234,86,782,0.093554,0.109974
+dft,TradDraft,4,Ripclaw Wrangler,216,2232,91,780,0.096774,0.116667
+dft,TradDraft,4,Gearseeker Serpent,203,2232,86,780,0.09095,0.110256
+dft,TradDraft,4,Goblin Surveyor,201,2232,56,780,0.090054,0.071795
+dft,TradDraft,4,Thornwood Falls,104,2232,50,780,0.046595,0.064103
+dft,TradDraft,4,Hulldrifter,212,2232,61,780,0.094982,0.078205
+dft,TradDraft,5,Voyager Quickwelder,173,2232,44,780,0.077509,0.05641
+dft,TradDraft,5,Broken Wings,188,2232,82,780,0.084229,0.105128
+dft,TradDraft,5,Lightshield Parry,243,2232,100,780,0.108871,0.128205
+dft,TradDraft,5,Lightwheel Enhancements,195,2232,83,780,0.087366,0.10641
+dft,TradDraft,5,Venomsac Lagac,141,2232,35,780,0.063172,0.044872
+dft,TradDraft,6,Glitch Ghost Surveyor,208,2232,88,781,0.09319,0.112676
+dft,TradDraft,6,Lightwheel Enhancements,187,2232,52,781,0.083781,0.066581
+dft,TradDraft,6,Kickoff Celebrations,169,2232,72,781,0.075717,0.09219
+dft,TradDraft,6,Daring Mechanic,197,2232,81,781,0.088262,0.103713
+dft,TradDraft,6,Broken Wings,170,2232,48,781,0.076165,0.06146
+dft,TradDraft,7,Alacrian Jaguar,201,2232,86,781,0.090054,0.110115
+dft,TradDraft,7,Midnight Mangler,155,2232,68,781,0.069444,0.087068
+dft,TradDraft,7,Pedal to the Metal,201,2232,84,781,0.090054,0.107554
+dft,TradDraft,7,Interface Ace,173,2232,48,781,0.077509,0.06146
+dft,TradDraft,7,Walking Sarcophagus,186,2232,77,781,0.083333,0.098592
+dft,TradDraft,8,Risky Shortcut,143,2231,34,781,0.064097,0.043534
+dft,TradDraft,8,Prowcatcher Specialist,139,2231,63,781,0.062304,0.080666
+dft,TradDraft,8,Gearseeker Serpent,191,2231,81,781,0.085612,0.103713
+dft,TradDraft,8,Aetherjacket,174,2231,48,781,0.077992,0.06146
+dft,TradDraft,8,Hulldrifter,118,2231,54,781,0.052891,0.069142
+dft,TradDraft,9,Skybox Ferry,192,2231,78,781,0.08606,0.099872
+dft,TradDraft,9,Ancient Vendetta,78,2231,38,781,0.034962,0.048656
+dft,TradDraft,9,Camera Launcher,142,2231,60,781,0.063649,0.076825
+dft,TradDraft,9,Collision Course,95,2231,43,781,0.042582,0.055058
+dft,TradDraft,9,Interface Ace,154,2231,45,781,0.069027,0.057618
+dft,TradDraft,10,Guidelight Matrix,136,2231,34,781,0.060959,0.043534
+dft,TradDraft,10,Ripclaw Wrangler,133,2231,58,781,0.059615,0.074264
+dft,TradDraft,10,Guidelight Optimizer,82,2231,39,781,0.036755,0.049936
+dft,TradDraft,10,Clamorous Ironclad,103,2231,46,781,0.046168,0.058899
+dft,TradDraft,10,Gilded Ghoda,88,2231,39,781,0.039444,0.049936
+dmu,PremierDraft,1,Artillery Blast,1840,18928,509,4793,0.09721,0.106197
+dmu,PremierDraft,1,Hammerhand,1812,18928,496,4793,0.095731,0.103484
+dmu,PremierDraft,1,Writhing Necromass,1880,18928,512,4793,0.099324,0.106822
+dmu,PremierDraft,1,Automatic Librarian,1882,18928,512,4793,0.099429,0.106822
+dmu,PremierDraft,1,Wingmantle Chaplain,693,18928,210,4793,0.036612,0.043814
+dmu,PremierDraft,2,Wooded Ridgeline,1893,18900,424,4789,0.100159,0.088536
+dmu,PremierDraft,2,Tattered Apparition,1877,18900,427,4789,0.099312,0.089163
+dmu,PremierDraft,2,Samite Herbalist,1805,18900,499,4789,0.095503,0.104197
+dmu,PremierDraft,2,Haunted Mire,1838,18900,505,4789,0.097249,0.10545
+dmu,PremierDraft,2,Wingmantle Chaplain,406,18900,141,4789,0.021481,0.029442
+dmu,PremierDraft,3,Phyrexian Vivisector,1840,18909,422,4788,0.097308,0.088137
+dmu,PremierDraft,3,Impulse,1812,18909,415,4788,0.095827,0.086675
+dmu,PremierDraft,3,Tolarian Terror,1516,18909,426,4788,0.080173,0.088972
+dmu,PremierDraft,3,Soaring Drake,1821,18909,424,4788,0.096303,0.088555
+dmu,PremierDraft,3,Radiant Grove,1832,18909,500,4788,0.096885,0.104428
+dmu,PremierDraft,4,Llanowar Stalker,1878,18901,417,4787,0.09936,0.087111
+dmu,PremierDraft,4,Ghitu Amplifier,1633,18901,465,4787,0.086398,0.097138
+dmu,PremierDraft,4,Radiant Grove,1730,18901,404,4787,0.09153,0.084395
+dmu,PremierDraft,4,Snarespinner,1841,18901,500,4787,0.097402,0.10445
+dmu,PremierDraft,4,Voda Sea Scavenger,1804,18901,424,4787,0.095445,0.088573
+dmu,PremierDraft,5,Sunbathing Rootwalla,1396,18895,395,4785,0.073882,0.08255
+dmu,PremierDraft,5,Writhing Necromass,1502,18895,342,4785,0.079492,0.071473
+dmu,PremierDraft,5,Tattered Apparition,1744,18895,404,4785,0.0923,0.084431
+dmu,PremierDraft,5,Snarespinner,1854,18895,433,4785,0.098121,0.090491
+dmu,PremierDraft,5,Sacred Peaks,1550,18895,428,4785,0.082032,0.089446
+dmu,PremierDraft,6,Benalish Sleeper,1346,18889,292,4784,0.071258,0.061037
+dmu,PremierDraft,6,Argivian Cavalier,743,18889,231,4784,0.039335,0.048286
+dmu,PremierDraft,6,Vineshaper Prodigy,1348,18889,302,4784,0.071364,0.063127
+dmu,PremierDraft,6,Gibbering Barricade,1458,18889,405,4784,0.077188,0.084657
+dmu,PremierDraft,6,Scout the Wilderness,1636,18889,450,4784,0.086611,0.094064
+dmu,PremierDraft,7,Salvaged Manaworker,1826,18884,400,4784,0.096696,0.083612
+dmu,PremierDraft,7,Llanowar Stalker,1807,18884,412,4784,0.095689,0.08612
+dmu,PremierDraft,7,Take Up the Shield,1165,18884,340,4784,0.061692,0.07107
+dmu,PremierDraft,7,Crystal Grotto,1574,18884,437,4784,0.083351,0.091346
+dmu,PremierDraft,7,Artillery Blast,1332,18884,374,4784,0.070536,0.078177
+dmu,PremierDraft,8,Tidepool Turtle,1739,18881,482,4781,0.092103,0.100816
+dmu,PremierDraft,8,Impulse,1179,18881,340,4781,0.062444,0.071115
+dmu,PremierDraft,8,Smash to Dust,1779,18881,410,4781,0.094222,0.085756
+dmu,PremierDraft,8,Heroic Charge,1227,18881,274,4781,0.064986,0.05731
+dmu,PremierDraft,8,Tangled Islet,773,18881,230,4781,0.040941,0.048107
+dmu,PremierDraft,9,Haunting Figment,1228,18875,270,4781,0.06506,0.056474
+dmu,PremierDraft,9,Automatic Librarian,1573,18875,432,4781,0.083338,0.090358
+dmu,PremierDraft,9,Phyrexian Espionage,845,18875,246,4781,0.044768,0.051454
+dmu,PremierDraft,9,Hexbane Tortoise,1539,18875,359,4781,0.081536,0.075089
+dmu,PremierDraft,9,Hammerhand,1636,18875,443,4781,0.086675,0.092658
+dmu,PremierDraft,10,Tattered Apparition,1317,18878,300,4781,0.069764,0.062748
+dmu,PremierDraft,10,Battle-Rage Blessing,1260,18878,290,4781,0.066744,0.060657
+dmu,PremierDraft,10,Yavimaya Sojourner,868,18878,247,4781,0.045979,0.051663
+dmu,PremierDraft,10,Phyrexian Vivisector,746,18878,162,4781,0.039517,0.033884
+dmu,PremierDraft,10,Essence Scatter,332,18878,107,4781,0.017587,0.02238
+dmu,TradDraft,1,Shield-Wall Sentinel,557,5417,216,1789,0.102824,0.120738
+dmu,TradDraft,1,Phyrexian Warhorse,565,5417,162,1789,0.104301,0.090553
+dmu,TradDraft,1,Writhing Necromass,519,5417,147,1789,0.095809,0.082169
+dmu,TradDraft,1,Tangled Islet,558,5417,162,1789,0.103009,0.090553
+dmu,TradDraft,1,Molten Tributary,502,5417,188,1789,0.092671,0.105087
+dmu,TradDraft,2,Tidepool Turtle,522,5394,142,1779,0.096774,0.07982
+dmu,TradDraft,2,Shore Up,518,5394,146,1779,0.096033,0.082069
+dmu,TradDraft,2,Salvaged Manaworker,523,5394,197,1779,0.09696,0.110736
+dmu,TradDraft,2,Phyrexian Espionage,530,5394,199,1779,0.098257,0.111861
+dmu,TradDraft,2,Juniper Order Rootweaver,516,5394,193,1779,0.095662,0.108488
+dmu,TradDraft,3,Writhing Necromass,515,5411,148,1787,0.095176,0.08282
+dmu,TradDraft,3,Thrill of Possibility,517,5411,149,1787,0.095546,0.08338
+dmu,TradDraft,3,In Thrall to the Pit,522,5411,155,1787,0.09647,0.086738
+dmu,TradDraft,3,Timely Interference,549,5411,164,1787,0.10146,0.091774
+dmu,TradDraft,3,Shield-Wall Sentinel,517,5411,154,1787,0.095546,0.086178
+dmu,TradDraft,4,Griffin Protector,493,5408,133,1785,0.091161,0.07451
+dmu,TradDraft,4,Phyrexian Warhorse,507,5408,196,1785,0.09375,0.109804
+dmu,TradDraft,4,Stall for Time,508,5408,194,1785,0.093935,0.108683
+dmu,TradDraft,4,Radiant Grove,484,5408,185,1785,0.089497,0.103641
+dmu,TradDraft,4,Barkweave Crusher,544,5408,158,1785,0.100592,0.088515
+dmu,TradDraft,5,Battlefly Swarm,493,5408,139,1786,0.091161,0.077828
+dmu,TradDraft,5,Toxic Abomination,507,5408,189,1786,0.09375,0.105823
+dmu,TradDraft,5,Writhing Necromass,429,5408,123,1786,0.079327,0.068869
+dmu,TradDraft,5,Viashino Branchrider,492,5408,180,1786,0.090976,0.100784
+dmu,TradDraft,5,Crystal Grotto,504,5408,149,1786,0.093195,0.083427
+dmu,TradDraft,6,Viashino Branchrider,467,5409,126,1786,0.086338,0.070549
+dmu,TradDraft,6,Artillery Blast,436,5409,120,1786,0.080606,0.067189
+dmu,TradDraft,6,Scout the Wilderness,434,5409,120,1786,0.080237,0.067189
+dmu,TradDraft,6,Yavimaya Steelcrusher,508,5409,188,1786,0.093918,0.105263
+dmu,TradDraft,6,Coalition Warbrute,485,5409,140,1786,0.089665,0.078387
+dmu,TradDraft,7,Clockwork Drawbridge,425,5408,165,1786,0.078587,0.092385
+dmu,TradDraft,7,Yavimaya Steelcrusher,414,5408,117,1786,0.076553,0.06551
+dmu,TradDraft,7,Battle-Rage Blessing,426,5408,121,1786,0.078772,0.067749
+dmu,TradDraft,7,Heroic Charge,435,5408,124,1786,0.080436,0.069429
+dmu,TradDraft,7,Thrill of Possibility,491,5408,144,1786,0.090791,0.080627
+dmu,TradDraft,8,Vanquisher's Axe,564,5409,161,1786,0.104271,0.090146
+dmu,TradDraft,8,Contaminated Aquifer,182,5409,82,1786,0.033648,0.045913
+dmu,TradDraft,8,Thrill of Possibility,451,5409,130,1786,0.08338,0.072788
+dmu,TradDraft,8,Gaea's Might,428,5409,123,1786,0.079127,0.068869
+dmu,TradDraft,8,Clockwork Drawbridge,402,5409,150,1786,0.074321,0.083987
+dmu,TradDraft,9,Shield-Wall Sentinel,338,5408,137,1786,0.0625,0.076708
+dmu,TradDraft,9,Tidepool Turtle,547,5408,198,1786,0.101146,0.110862
+dmu,TradDraft,9,Furious Bellow,439,5408,161,1786,0.081176,0.090146
+dmu,TradDraft,9,Goblin Picker,406,5408,150,1786,0.075074,0.083987
+dmu,TradDraft,9,Yavimaya Steelcrusher,313,5408,88,1786,0.057877,0.049272
+dmu,TradDraft,10,Tidepool Turtle,462,5404,124,1785,0.085492,0.069468
+dmu,TradDraft,10,In Thrall to the Pit,463,5404,133,1785,0.085677,0.07451
+dmu,TradDraft,10,Salvaged Manaworker,389,5404,148,1785,0.071984,0.082913
+dmu,TradDraft,10,Juniper Order Rootweaver,320,5404,122,1785,0.059215,0.068347
+dmu,TradDraft,10,Bog Badger,323,5404,122,1785,0.059771,0.068347
+dsk,PremierDraft,1,Fear of Surveillance,1854,19188,331,3840,0.096623,0.086198
+dsk,PremierDraft,1,Moldering Gym // Weight Room,1782,19188,394,3840,0.092871,0.102604
+dsk,PremierDraft,1,Cryptid Inspector,1895,19188,343,3840,0.09876,0.089323
+dsk,PremierDraft,1,Hardened Escort,1826,19188,332,3840,0.095164,0.086458
+dsk,PremierDraft,1,Vicious Clown,1818,19188,397,3840,0.094747,0.103385
+dsk,PremierDraft,2,Creeping Peeper,1828,19168,316,3837,0.095367,0.082356
+dsk,PremierDraft,2,Unable to Scream,1735,19168,395,3837,0.090515,0.102945
+dsk,PremierDraft,2,Friendly Teddy,1827,19168,399,3837,0.095315,0.103987
+dsk,PremierDraft,2,Moldering Gym // Weight Room,1807,19168,329,3837,0.094272,0.085744
+dsk,PremierDraft,2,Cryptid Inspector,1835,19168,335,3837,0.095732,0.087308
+dsk,PremierDraft,3,Clockwork Percussionist,1791,19156,398,3835,0.093496,0.103781
+dsk,PremierDraft,3,Living Phone,1727,19156,308,3835,0.090155,0.080313
+dsk,PremierDraft,3,Slavering Branchsnapper,1770,19156,388,3835,0.092399,0.101173
+dsk,PremierDraft,3,Meat Locker // Drowned Diner,1694,19156,372,3835,0.088432,0.097001
+dsk,PremierDraft,3,Clammy Prowler,1780,19156,324,3835,0.092921,0.084485
+dsk,PremierDraft,4,Meat Locker // Drowned Diner,1522,19154,344,3836,0.079461,0.089677
+dsk,PremierDraft,4,Resurrected Cultist,1707,19154,305,3836,0.08912,0.07951
+dsk,PremierDraft,4,Unsettling Twins,1607,19154,286,3836,0.083899,0.074557
+dsk,PremierDraft,4,Intruding Soulrager,701,19154,105,3836,0.036598,0.027372
+dsk,PremierDraft,4,Hardened Escort,1687,19154,305,3836,0.088076,0.07951
+dsk,PremierDraft,5,Anthropede,1732,19144,300,3834,0.090472,0.078247
+dsk,PremierDraft,5,Clockwork Percussionist,1482,19144,331,3834,0.077413,0.086333
+dsk,PremierDraft,5,Turn Inside Out,1624,19144,358,3834,0.084831,0.093375
+dsk,PremierDraft,5,Bashful Beastie,1650,19144,300,3834,0.086189,0.078247
+dsk,PremierDraft,5,Cautious Survivor,1679,19144,311,3834,0.087704,0.081116
+dsk,PremierDraft,6,Spectral Snatcher,1607,19137,370,3831,0.083973,0.096581
+dsk,PremierDraft,6,Erratic Apparition,1585,19137,281,3831,0.082824,0.073349
+dsk,PremierDraft,6,Stalked Researcher,1573,19137,350,3831,0.082197,0.09136
+dsk,PremierDraft,6,Daggermaw Megalodon,1715,19137,376,3831,0.089617,0.098147
+dsk,PremierDraft,6,Jump Scare,1589,19137,350,3831,0.083033,0.09136
+dsk,PremierDraft,7,Vicious Clown,1519,19129,340,3831,0.079408,0.08875
+dsk,PremierDraft,7,Friendly Ghost,1372,19129,239,3831,0.071724,0.062386
+dsk,PremierDraft,7,Cryptid Inspector,1283,19129,290,3831,0.067071,0.075698
+dsk,PremierDraft,7,Glimmerburst,1078,19129,248,3831,0.056354,0.064735
+dsk,PremierDraft,7,Meat Locker // Drowned Diner,818,19129,194,3831,0.042762,0.05064
+dsk,PremierDraft,8,Creeping Peeper,1242,19125,293,3830,0.064941,0.076501
+dsk,PremierDraft,8,Stalked Researcher,1297,19125,224,3830,0.067817,0.058486
+dsk,PremierDraft,8,Horrid Vigor,1513,19125,269,3830,0.079111,0.070235
+dsk,PremierDraft,8,Daggermaw Megalodon,1427,19125,254,3830,0.074614,0.066319
+dsk,PremierDraft,8,Glimmerlight,1049,19125,240,3830,0.05485,0.062663
+dsk,PremierDraft,9,Vicious Clown,1248,19120,283,3829,0.065272,0.07391
+dsk,PremierDraft,9,Possessed Goat,1256,19120,223,3829,0.06569,0.05824
+dsk,PremierDraft,9,Strangled Cemetery,568,19120,86,3829,0.029707,0.02246
+dsk,PremierDraft,9,Cracked Skull,1496,19120,275,3829,0.078243,0.07182
+dsk,PremierDraft,9,Clockwork Percussionist,702,19120,165,3829,0.036715,0.043092
+dsk,PremierDraft,10,Frantic Strength,1355,19118,239,3827,0.070876,0.062451
+dsk,PremierDraft,10,Give In to Violence,1399,19118,249,3827,0.073177,0.065064
+dsk,PremierDraft,10,Creeping Peeper,831,19118,136,3827,0.043467,0.035537
+dsk,PremierDraft,10,Cackling Slasher,1491,19118,271,3827,0.077989,0.070813
+dsk,PremierDraft,10,Slavering Branchsnapper,676,19118,110,3827,0.035359,0.028743
+dsk,TradDraft,1,Living Phone,336,3160,76,939,0.106329,0.080937
+dsk,TradDraft,1,Hand That Feeds,301,3160,72,939,0.095253,0.076677
+dsk,TradDraft,1,Fear of Lost Teeth,298,3160,105,939,0.094304,0.111821
+dsk,TradDraft,1,Shepherding Spirits,268,3160,96,939,0.08481,0.102236
+dsk,TradDraft,1,Valgavoth's Faithful,113,3160,49,939,0.035759,0.052183
+dsk,TradDraft,2,Cautious Survivor,268,3158,93,939,0.084864,0.099042
+dsk,TradDraft,2,Unable to Scream,286,3158,98,939,0.090564,0.104366
+dsk,TradDraft,2,Most Valuable Slayer,309,3158,79,939,0.097847,0.084132
+dsk,TradDraft,2,Glimmer Seeker,98,3158,42,939,0.031032,0.044728
+dsk,TradDraft,2,Twist Reality,290,3158,99,939,0.09183,0.105431
+dsk,TradDraft,3,Living Phone,294,3155,113,939,0.093185,0.120341
+dsk,TradDraft,3,Boilerbilges Ripper,288,3155,62,939,0.091284,0.066028
+dsk,TradDraft,3,Spineseeker Centipede,239,3155,87,939,0.075753,0.092652
+dsk,TradDraft,3,Bear Trap,329,3155,113,939,0.104279,0.120341
+dsk,TradDraft,3,Ticket Booth // Tunnel of Hate,304,3155,105,939,0.096355,0.111821
+dsk,TradDraft,4,Rampaging Soulrager,288,3156,106,939,0.091255,0.112886
+dsk,TradDraft,4,Bashful Beastie,287,3156,103,939,0.090938,0.109691
+dsk,TradDraft,4,Terramorphic Expanse,256,3156,92,939,0.081115,0.097977
+dsk,TradDraft,4,Innocuous Rat,268,3156,64,939,0.084918,0.068158
+dsk,TradDraft,4,Balemurk Leech,312,3156,79,939,0.098859,0.084132
+dsk,TradDraft,5,Slavering Branchsnapper,294,3156,69,939,0.093156,0.073482
+dsk,TradDraft,5,Winter's Intervention,290,3156,103,939,0.091888,0.109691
+dsk,TradDraft,5,Cryptid Inspector,276,3156,66,939,0.087452,0.070288
+dsk,TradDraft,5,Wary Watchdog,263,3156,94,939,0.083333,0.100106
+dsk,TradDraft,5,Balemurk Leech,271,3156,94,939,0.085868,0.100106
+dsk,TradDraft,6,Seized from Slumber,203,3154,74,938,0.064363,0.078891
+dsk,TradDraft,6,Manifest Dread,185,3154,42,938,0.058656,0.044776
+dsk,TradDraft,6,Ticket Booth // Tunnel of Hate,225,3154,54,938,0.071338,0.057569
+dsk,TradDraft,6,Flesh Burrower,245,3154,60,938,0.077679,0.063966
+dsk,TradDraft,6,Resurrected Cultist,270,3154,93,938,0.085606,0.099147
+dsk,TradDraft,7,Resurrected Cultist,282,3153,101,937,0.089439,0.107791
+dsk,TradDraft,7,Frantic Strength,274,3153,97,937,0.086901,0.103522
+dsk,TradDraft,7,Etched Cornfield,146,3153,58,937,0.046305,0.0619
+dsk,TradDraft,7,Don't Make a Sound,263,3153,64,937,0.083413,0.068303
+dsk,TradDraft,7,Final Vengeance,195,3153,72,937,0.061846,0.076841
+dsk,TradDraft,8,Cracked Skull,269,3151,64,937,0.08537,0.068303
+dsk,TradDraft,8,Piranha Fly,231,3151,57,937,0.07331,0.060832
+dsk,TradDraft,8,Glimmerlight,157,3151,58,937,0.049825,0.0619
+dsk,TradDraft,8,Hand That Feeds,180,3151,44,937,0.057125,0.046958
+dsk,TradDraft,8,Innocuous Rat,206,3151,52,937,0.065376,0.055496
+dsk,TradDraft,9,Living Phone,252,3150,47,936,0.08,0.050214
+dsk,TradDraft,9,Stalked Researcher,203,3150,72,936,0.064444,0.076923
+dsk,TradDraft,9,Shepherding Spirits,193,3150,69,936,0.06127,0.073718
+dsk,TradDraft,9,Cult Healer,196,3150,48,936,0.062222,0.051282
+dsk,TradDraft,9,Clammy Prowler,246,3150,63,936,0.078095,0.067308
+dsk,TradDraft,10,Horrid Vigor,215,3149,82,936,0.068276,0.087607
+dsk,TradDraft,10,Twist Reality,143,3149,55,936,0.045411,0.058761
+dsk,TradDraft,10,Vanish from Sight,164,3149,60,936,0.05208,0.064103
+dsk,TradDraft,10,Found Footage,243,3149,61,936,0.077167,0.065171
+dsk,TradDraft,10,Boilerbilges Ripper,261,3149,88,936,0.082883,0.094017
+ecl,PremierDraft,2,Flame-Chain Mauler,1082,11553,188,2395,0.093655,0.078497
+ecl,PremierDraft,2,Chitinous Graspling,1130,11553,202,2395,0.09781,0.084342
+ecl,PremierDraft,2,Enraged Flamecaster,1089,11553,201,2395,0.094261,0.083925
+ecl,PremierDraft,2,Liminal Hold,1085,11553,249,2395,0.093915,0.103967
+ecl,PremierDraft,2,Wary Farmer,1026,11553,189,2395,0.088808,0.078914
+ecl,PremierDraft,3,Chitinous Graspling,1148,11553,277,2395,0.099368,0.115658
+ecl,PremierDraft,3,Gallant Fowlknight,1075,11553,250,2395,0.093049,0.104384
+ecl,PremierDraft,3,Bogslither's Embrace,925,11553,218,2395,0.080066,0.091023
+ecl,PremierDraft,3,Tend the Sprigs,1102,11553,253,2395,0.095386,0.105637
+ecl,PremierDraft,3,Dream Seizer,1106,11553,205,2395,0.095733,0.085595
+ecl,PremierDraft,4,Unexpected Assistance,1045,11553,250,2395,0.090453,0.104384
+ecl,PremierDraft,4,Flame-Chain Mauler,1072,11553,193,2395,0.09279,0.080585
+ecl,PremierDraft,4,Barbed Bloodletter,1153,11553,265,2395,0.099801,0.110647
+ecl,PremierDraft,4,Kulrath Zealot,1008,11553,185,2395,0.08725,0.077244
+ecl,PremierDraft,4,Wary Farmer,951,11553,219,2395,0.082316,0.091441
+ecl,PremierDraft,5,Moonglove Extractor,963,11553,234,2395,0.083355,0.097704
+ecl,PremierDraft,5,Mistmeadow Council,857,11553,209,2395,0.07418,0.087265
+ecl,PremierDraft,5,Boggart Prankster,1005,11553,178,2395,0.08699,0.074322
+ecl,PremierDraft,5,Changeling Wayfinder,912,11553,160,2395,0.078941,0.066806
+ecl,PremierDraft,5,Temporal Cleansing,1014,11553,184,2395,0.087769,0.076827
+ecl,PremierDraft,6,Keep Out,763,11553,122,2395,0.066043,0.050939
+ecl,PremierDraft,6,Surly Farrier,966,11553,231,2395,0.083615,0.096451
+ecl,PremierDraft,6,Moonglove Extractor,927,11553,166,2395,0.080239,0.069311
+ecl,PremierDraft,6,Stalactite Dagger,1025,11553,187,2395,0.088722,0.078079
+ecl,PremierDraft,6,Wildvine Pummeler,941,11553,171,2395,0.081451,0.071399
+ecl,PremierDraft,7,Dream Seizer,906,11553,160,2395,0.078421,0.066806
+ecl,PremierDraft,7,Run Away Together,1023,11553,236,2395,0.088548,0.098539
+ecl,PremierDraft,7,Foraging Wickermaw,915,11553,169,2395,0.0792,0.070564
+ecl,PremierDraft,7,Unexpected Assistance,686,11553,162,2395,0.059379,0.067641
+ecl,PremierDraft,7,Keep Out,629,11553,111,2395,0.054445,0.046347
+ecl,PremierDraft,8,Flaring Cinder,705,11553,119,2395,0.061023,0.049687
+ecl,PremierDraft,8,Boggart Prankster,833,11553,150,2395,0.072102,0.06263
+ecl,PremierDraft,8,Prideful Feastling,468,11553,79,2395,0.040509,0.032985
+ecl,PremierDraft,8,Mischievous Sneakling,581,11553,104,2395,0.05029,0.043424
+ecl,PremierDraft,8,Gallant Fowlknight,763,11553,142,2395,0.066043,0.05929
+ecl,PremierDraft,9,Boneclub Berserker,905,11553,212,2395,0.078335,0.088518
+ecl,PremierDraft,9,Summit Sentinel,703,11553,167,2395,0.06085,0.069729
+ecl,PremierDraft,9,Riverguard's Reflexes,888,11553,163,2395,0.076863,0.068058
+ecl,PremierDraft,9,Chaos Spewer,690,11553,123,2395,0.059725,0.051357
+ecl,PremierDraft,9,Keep Out,397,11553,64,2395,0.034363,0.026722
+ecl,PremierDraft,10,Dream Seizer,662,11553,117,2395,0.057301,0.048852
+ecl,PremierDraft,10,Flaring Cinder,469,11553,117,2395,0.040596,0.048852
+ecl,PremierDraft,10,Gangly Stompling,370,11553,95,2395,0.032026,0.039666
+ecl,PremierDraft,10,Chaos Spewer,588,11553,139,2395,0.050896,0.058038
+ecl,PremierDraft,10,Glamermite,589,11553,105,2395,0.050982,0.043841
+ecl,TradDraft,2,Wild Unraveling,151,1495,30,477,0.101003,0.062893
+ecl,TradDraft,2,Kulrath Zealot,166,1495,66,477,0.111037,0.138365
+ecl,TradDraft,2,Stratosoarer,132,1495,54,477,0.088294,0.113208
+ecl,TradDraft,2,Heirloom Auntie,165,1495,42,477,0.110368,0.08805
+ecl,TradDraft,2,Boggart Prankster,154,1495,59,477,0.10301,0.12369
+ecl,TradDraft,3,Bile-Vial Boggart,134,1495,31,477,0.089632,0.06499
+ecl,TradDraft,3,Barbed Bloodletter,145,1495,58,477,0.09699,0.121593
+ecl,TradDraft,3,Liminal Hold,137,1495,33,477,0.091639,0.069182
+ecl,TradDraft,3,Kulrath Mystic,140,1495,34,477,0.093645,0.071279
+ecl,TradDraft,3,Firdoch Core,150,1495,38,477,0.100334,0.079665
+ecl,TradDraft,4,Blossombind,136,1495,58,477,0.09097,0.121593
+ecl,TradDraft,4,Flamekin Gildweaver,138,1495,58,477,0.092308,0.121593
+ecl,TradDraft,4,Tributary Vaulter,137,1495,31,477,0.091639,0.06499
+ecl,TradDraft,4,Timid Shieldbearer,142,1495,58,477,0.094983,0.121593
+ecl,TradDraft,4,Chitinous Graspling,137,1495,56,477,0.091639,0.1174
+ecl,TradDraft,5,Summit Sentinel,123,1495,51,477,0.082274,0.106918
+ecl,TradDraft,5,Barbed Bloodletter,137,1495,33,477,0.091639,0.069182
+ecl,TradDraft,5,Boggart Prankster,158,1495,40,477,0.105686,0.083857
+ecl,TradDraft,5,Burning Curiosity,134,1495,52,477,0.089632,0.109015
+ecl,TradDraft,5,Riverguard's Reflexes,147,1495,38,477,0.098328,0.079665
+ecl,TradDraft,6,Chitinous Graspling,129,1495,51,477,0.086288,0.106918
+ecl,TradDraft,6,Unforgiving Aim,133,1495,52,477,0.088963,0.109015
+ecl,TradDraft,6,Scarblade's Malice,128,1495,50,477,0.085619,0.104822
+ecl,TradDraft,6,Bile-Vial Boggart,130,1495,33,477,0.086957,0.069182
+ecl,TradDraft,6,Auntie's Sentence,121,1495,47,477,0.080936,0.098532
+ecl,TradDraft,7,Flamekin Gildweaver,101,1495,44,477,0.067559,0.092243
+ecl,TradDraft,7,Temporal Cleansing,124,1495,51,477,0.082943,0.106918
+ecl,TradDraft,7,Prideful Feastling,76,1495,35,477,0.050836,0.073375
+ecl,TradDraft,7,Midnight Tilling,114,1495,47,477,0.076254,0.098532
+ecl,TradDraft,7,Kulrath Mystic,138,1495,52,477,0.092308,0.109015
+ecl,TradDraft,8,Sun-Dappled Celebrant,91,1495,39,477,0.06087,0.081761
+ecl,TradDraft,8,Flame-Chain Mauler,100,1495,41,477,0.06689,0.085954
+ecl,TradDraft,8,Blighted Blackthorn,111,1495,44,477,0.074247,0.092243
+ecl,TradDraft,8,Appeal to Eirdu,130,1495,33,477,0.086957,0.069182
+ecl,TradDraft,8,Tend the Sprigs,106,1495,41,477,0.070903,0.085954
+ecl,TradDraft,9,Wanderwine Distracter,128,1495,51,477,0.085619,0.106918
+ecl,TradDraft,9,Shore Lurker,91,1495,36,477,0.06087,0.075472
+ecl,TradDraft,9,Temporal Cleansing,91,1495,35,477,0.06087,0.073375
+ecl,TradDraft,9,Chaos Spewer,95,1495,36,477,0.063545,0.075472
+ecl,TradDraft,9,Gristle Glutton,77,1495,30,477,0.051505,0.062893
+ecl,TradDraft,10,Boggart Prankster,89,1495,36,477,0.059532,0.075472
+ecl,TradDraft,10,Reckless Ransacking,128,1495,47,477,0.085619,0.098532
+ecl,TradDraft,10,Burning Curiosity,103,1495,39,477,0.068896,0.081761
+ecl,TradDraft,10,Aquitect's Defenses,78,1495,31,477,0.052174,0.06499
+ecl,TradDraft,10,Chaos Spewer,86,1495,32,477,0.057525,0.067086
+eoe,PremierDraft,1,Sinister Cryologist,1257,13238,227,2743,0.094954,0.082756
+eoe,PremierDraft,1,Blooming Stinger,1316,13238,305,2743,0.099411,0.111192
+eoe,PremierDraft,1,Zealous Display,1191,13238,217,2743,0.089968,0.07911
+eoe,PremierDraft,1,Depressurize,1230,13238,226,2743,0.092914,0.082392
+eoe,PremierDraft,1,Selfcraft Mechan,1193,13238,276,2743,0.090119,0.10062
+eoe,PremierDraft,2,Perigee Beckoner,1286,13238,303,2743,0.097145,0.110463
+eoe,PremierDraft,2,Bombard,1177,13238,274,2743,0.088911,0.099891
+eoe,PremierDraft,2,Flight-Deck Coordinator,1219,13238,223,2743,0.092083,0.081298
+eoe,PremierDraft,2,Atmospheric Greenhouse,471,13238,69,2743,0.035579,0.025155
+eoe,PremierDraft,2,Molecular Modifier,501,13238,76,2743,0.037846,0.027707
+eoe,PremierDraft,3,Cloudsculpt Technician,1230,13238,217,2743,0.092914,0.07911
+eoe,PremierDraft,3,Icecave Crasher,1220,13238,222,2743,0.092159,0.080933
+eoe,PremierDraft,3,Starport Security,1227,13238,282,2743,0.092688,0.102807
+eoe,PremierDraft,3,Blade of the Swarm,522,13238,82,2743,0.039432,0.029894
+eoe,PremierDraft,3,Intrepid Tenderfoot,1252,13238,285,2743,0.094576,0.103901
+eoe,PremierDraft,4,Cloudsculpt Technician,1258,13238,233,2743,0.095029,0.084943
+eoe,PremierDraft,4,Oreplate Pangolin,1156,13238,267,2743,0.087324,0.097339
+eoe,PremierDraft,4,Skystinger,1267,13238,289,2743,0.095709,0.105359
+eoe,PremierDraft,4,Melded Moxite,1248,13238,285,2743,0.094274,0.103901
+eoe,PremierDraft,4,Comet Crawler,1198,13238,224,2743,0.090497,0.081662
+eoe,PremierDraft,5,Decode Transmissions,1187,13238,298,2743,0.089666,0.10864
+eoe,PremierDraft,5,Rig for War,1325,13238,306,2743,0.100091,0.111557
+eoe,PremierDraft,5,Shattered Wings,1159,13238,212,2743,0.087551,0.077288
+eoe,PremierDraft,5,Insatiable Skittermaw,1173,13238,215,2743,0.088609,0.078381
+eoe,PremierDraft,5,Exosuit Savior,1198,13238,221,2743,0.090497,0.080569
+eoe,PremierDraft,6,Command Bridge,1118,13238,196,2743,0.084454,0.071455
+eoe,PremierDraft,6,Comet Crawler,1202,13238,278,2743,0.090799,0.101349
+eoe,PremierDraft,6,Dark Endurance,1216,13238,225,2743,0.091857,0.082027
+eoe,PremierDraft,6,Rig for War,1242,13238,282,2743,0.093821,0.102807
+eoe,PremierDraft,6,Starfighter Pilot,1005,13238,232,2743,0.075918,0.084579
+eoe,PremierDraft,7,Gravblade Heavy,1172,13238,212,2743,0.088533,0.077288
+eoe,PremierDraft,7,Rig for War,1282,13238,295,2743,0.096842,0.107546
+eoe,PremierDraft,7,Mental Modulation,1107,13238,203,2743,0.083623,0.074007
+eoe,PremierDraft,7,Decode Transmissions,1033,13238,239,2743,0.078033,0.087131
+eoe,PremierDraft,7,Auxiliary Boosters,957,13238,178,2743,0.072292,0.064892
+eoe,PremierDraft,8,Cloudsculpt Technician,1050,13238,259,2743,0.079317,0.094422
+eoe,PremierDraft,8,Insatiable Skittermaw,886,13238,210,2743,0.066929,0.076559
+eoe,PremierDraft,8,Starfighter Pilot,760,13238,183,2743,0.05741,0.066715
+eoe,PremierDraft,8,Nebula Dragon,1051,13238,243,2743,0.079393,0.088589
+eoe,PremierDraft,8,Kavaron Skywarden,1107,13238,253,2743,0.083623,0.092235
+eoe,PremierDraft,9,Sinister Cryologist,1125,13238,195,2743,0.084983,0.07109
+eoe,PremierDraft,9,Zealous Display,1075,13238,194,2743,0.081206,0.070725
+eoe,PremierDraft,9,Selfcraft Mechan,404,13238,112,2743,0.030518,0.040831
+eoe,PremierDraft,9,Gravpack Monoist,381,13238,97,2743,0.028781,0.035363
+eoe,PremierDraft,9,Nebula Dragon,920,13238,208,2743,0.069497,0.075829
+eoe,PremierDraft,10,Decode Transmissions,668,13238,114,2743,0.050461,0.04156
+eoe,PremierDraft,10,Mechan Shieldmate,785,13238,185,2743,0.059299,0.067444
+eoe,PremierDraft,10,Illvoi Light Jammer,815,13238,190,2743,0.061565,0.069267
+eoe,PremierDraft,10,Kav Landseeker,339,13238,91,2743,0.025608,0.033175
+eoe,PremierDraft,10,Perigee Beckoner,430,13238,109,2743,0.032482,0.039738
+eoe,TradDraft,1,Comet Crawler,219,2132,55,661,0.10272,0.083207
+eoe,TradDraft,1,Scrounge for Eternity,97,2132,41,661,0.045497,0.062027
+eoe,TradDraft,1,Perigee Beckoner,210,2132,76,661,0.098499,0.114977
+eoe,TradDraft,1,Mechan Shieldmate,206,2132,74,661,0.096623,0.111952
+eoe,TradDraft,1,Nutrient Block,228,2132,61,661,0.106942,0.092284
+eoe,TradDraft,2,Shattered Wings,216,2132,52,661,0.101313,0.078669
+eoe,TradDraft,2,Hullcarver,210,2132,80,661,0.098499,0.121029
+eoe,TradDraft,2,Mechanozoa,196,2132,75,661,0.091932,0.113464
+eoe,TradDraft,2,Pull Through the Weft,93,2132,43,661,0.043621,0.065053
+eoe,TradDraft,2,Monoist Sentry,71,2132,36,661,0.033302,0.054463
+eoe,TradDraft,3,Perigee Beckoner,186,2132,44,661,0.087242,0.066566
+eoe,TradDraft,3,Hullcarver,190,2132,46,661,0.089118,0.069592
+eoe,TradDraft,3,Kavaron Turbodrone,185,2132,70,661,0.086773,0.1059
+eoe,TradDraft,3,Melded Moxite,202,2132,50,661,0.094747,0.075643
+eoe,TradDraft,3,Pinnacle Kill-Ship,178,2132,43,661,0.08349,0.065053
+eoe,TradDraft,4,Insatiable Skittermaw,165,2132,68,661,0.077392,0.102874
+eoe,TradDraft,4,Biosynthic Burst,189,2132,73,661,0.088649,0.110439
+eoe,TradDraft,4,Decode Transmissions,197,2132,47,661,0.092402,0.071104
+eoe,TradDraft,4,Shattered Wings,167,2132,64,661,0.07833,0.096823
+eoe,TradDraft,4,Red Tiger Mechan,168,2132,40,661,0.078799,0.060514
+eoe,TradDraft,5,Sinister Cryologist,206,2132,79,661,0.096623,0.119516
+eoe,TradDraft,5,Dual-Sun Technique,85,2132,38,661,0.039869,0.057489
+eoe,TradDraft,5,Illvoi Galeblade,203,2132,74,661,0.095216,0.111952
+eoe,TradDraft,5,Cloudsculpt Technician,180,2132,45,661,0.084428,0.068079
+eoe,TradDraft,5,Gravpack Monoist,143,2132,55,661,0.067073,0.083207
+eoe,TradDraft,6,Rig for War,189,2132,42,661,0.088649,0.06354
+eoe,TradDraft,6,Plasma Bolt,128,2132,53,661,0.060038,0.080182
+eoe,TradDraft,6,Squire's Lightblade,187,2132,71,661,0.087711,0.107413
+eoe,TradDraft,6,Kavaron Skywarden,199,2132,49,661,0.09334,0.07413
+eoe,TradDraft,6,Slagdrill Scrapper,151,2132,59,661,0.070826,0.089259
+eoe,TradDraft,7,Temporal Intervention,180,2132,40,661,0.084428,0.060514
+eoe,TradDraft,7,Kavaron Turbodrone,157,2132,35,661,0.07364,0.05295
+eoe,TradDraft,7,Thaumaton Torpedo,195,2132,73,661,0.091463,0.110439
+eoe,TradDraft,7,Flight-Deck Coordinator,184,2132,69,661,0.086304,0.104387
+eoe,TradDraft,7,Mental Modulation,167,2132,41,661,0.07833,0.062027
+eoe,TradDraft,8,Mechan Shieldmate,182,2132,70,661,0.085366,0.1059
+eoe,TradDraft,8,Chrome Companion,186,2132,46,661,0.087242,0.069592
+eoe,TradDraft,8,Nutrient Block,146,2132,34,661,0.06848,0.051437
+eoe,TradDraft,8,Pinnacle Kill-Ship,108,2132,43,661,0.050657,0.065053
+eoe,TradDraft,8,Sinister Cryologist,183,2132,48,661,0.085835,0.072617
+eoe,TradDraft,9,Frontline War-Rager,155,2132,37,661,0.072702,0.055976
+eoe,TradDraft,9,Slagdrill Scrapper,135,2132,52,661,0.063321,0.078669
+eoe,TradDraft,9,Thawbringer,87,2132,36,661,0.040807,0.054463
+eoe,TradDraft,9,Dark Endurance,171,2132,62,661,0.080206,0.093797
+eoe,TradDraft,9,Chrome Companion,164,2132,59,661,0.076923,0.089259
+eoe,TradDraft,10,Temporal Intervention,176,2132,67,661,0.082552,0.101362
+eoe,TradDraft,10,Brightspear Zealot,163,2132,62,661,0.076454,0.093797
+eoe,TradDraft,10,Gravblade Heavy,156,2132,37,661,0.073171,0.055976
+eoe,TradDraft,10,Thaumaton Torpedo,164,2132,40,661,0.076923,0.060514
+eoe,TradDraft,10,Thawbringer,64,2132,30,661,0.030019,0.045386
+fdn,PremierDraft,1,Goldvein Pick,1260,13413,231,2822,0.093939,0.081857
+fdn,PremierDraft,1,Goblin Surprise,1285,13413,238,2822,0.095803,0.084337
+fdn,PremierDraft,1,Think Twice,1320,13413,247,2822,0.098412,0.087527
+fdn,PremierDraft,1,Hare Apparent,1300,13413,302,2822,0.096921,0.107016
+fdn,PremierDraft,1,Quick-Draw Katana,1304,13413,301,2822,0.097219,0.106662
+fdn,PremierDraft,2,Tolarian Terror,1272,13399,304,2821,0.094932,0.107763
+fdn,PremierDraft,2,Involuntary Employment,1259,13399,235,2821,0.093962,0.083304
+fdn,PremierDraft,2,Dazzling Angel,1151,13399,272,2821,0.085902,0.09642
+fdn,PremierDraft,2,Spitfire Lagac,1299,13399,303,2821,0.096948,0.107409
+fdn,PremierDraft,2,Run Away Together,1290,13399,301,2821,0.096276,0.1067
+fdn,PremierDraft,3,Cackling Prowler,1227,13390,219,2820,0.091636,0.07766
+fdn,PremierDraft,3,Burglar Rat,1189,13390,283,2820,0.088798,0.100355
+fdn,PremierDraft,3,Gorehorn Raider,1234,13390,232,2820,0.092158,0.08227
+fdn,PremierDraft,3,Axgard Cavalry,1296,13390,298,2820,0.096789,0.105674
+fdn,PremierDraft,3,Sower of Chaos,1277,13390,293,2820,0.09537,0.103901
+fdn,PremierDraft,4,Blossoming Sands,634,13388,164,2819,0.047356,0.058177
+fdn,PremierDraft,4,Gutless Plunderer,1214,13388,286,2819,0.090678,0.101454
+fdn,PremierDraft,4,Witness Protection,1208,13388,224,2819,0.09023,0.079461
+fdn,PremierDraft,4,Dazzling Angel,640,13388,163,2819,0.047804,0.057822
+fdn,PremierDraft,4,Fanatical Firebrand,1243,13388,234,2819,0.092844,0.083008
+fdn,PremierDraft,5,Apothecary Stomper,1257,13386,304,2820,0.093904,0.107801
+fdn,PremierDraft,5,Thornwood Falls,666,13386,176,2820,0.049753,0.062411
+fdn,PremierDraft,5,Luminous Rebuke,747,13386,190,2820,0.055805,0.067376
+fdn,PremierDraft,5,Giant Growth,1165,13386,275,2820,0.087031,0.097518
+fdn,PremierDraft,5,Run Away Together,1279,13386,242,2820,0.095548,0.085816
+fdn,PremierDraft,6,Gleaming Barrier,1221,13383,292,2820,0.091235,0.103546
+fdn,PremierDraft,6,Sanguine Syphoner,1040,13383,194,2820,0.077711,0.068794
+fdn,PremierDraft,6,Vampire Soulcaller,1179,13383,272,2820,0.088097,0.096454
+fdn,PremierDraft,6,Grow from the Ashes,1086,13383,207,2820,0.081148,0.073404
+fdn,PremierDraft,6,Icewind Elemental,1107,13383,254,2820,0.082717,0.090071
+fdn,PremierDraft,7,Fake Your Own Death,992,13371,239,2817,0.07419,0.084842
+fdn,PremierDraft,7,Aegis Turtle,1257,13371,236,2817,0.094009,0.083777
+fdn,PremierDraft,7,Burglar Rat,602,13371,155,2817,0.045023,0.055023
+fdn,PremierDraft,7,Squad Rallier,1034,13371,241,2817,0.077332,0.085552
+fdn,PremierDraft,7,Campus Guide,1138,13371,218,2817,0.08511,0.077387
+fdn,PremierDraft,8,Hare Apparent,875,13371,210,2817,0.06544,0.074547
+fdn,PremierDraft,8,Mocking Sprite,871,13371,159,2817,0.065141,0.056443
+fdn,PremierDraft,8,Incinerating Blast,1081,13371,252,2817,0.080847,0.089457
+fdn,PremierDraft,8,Axgard Cavalry,1083,13371,205,2817,0.080996,0.072772
+fdn,PremierDraft,8,Run Away Together,1104,13371,254,2817,0.082567,0.090167
+fdn,PremierDraft,9,Vampire Soulcaller,755,13367,134,2817,0.056482,0.047568
+fdn,PremierDraft,9,Tolarian Terror,501,13367,82,2817,0.03748,0.029109
+fdn,PremierDraft,9,Squad Rallier,719,13367,172,2817,0.053789,0.061058
+fdn,PremierDraft,9,Goldvein Pick,643,13367,116,2817,0.048104,0.041179
+fdn,PremierDraft,9,Hare Apparent,786,13367,185,2817,0.058802,0.065673
+fdn,PremierDraft,10,Run Away Together,830,13361,204,2817,0.062121,0.072417
+fdn,PremierDraft,10,Icewind Elemental,604,13361,152,2817,0.045206,0.053958
+fdn,PremierDraft,10,Involuntary Employment,769,13361,138,2817,0.057556,0.048988
+fdn,PremierDraft,10,Elementalist Adept,693,13361,122,2817,0.051867,0.043308
+fdn,PremierDraft,10,Crackling Cyclops,1150,13361,221,2817,0.086071,0.078452
+fdn,TradDraft,1,Gnarlid Colony,240,2379,84,688,0.100883,0.122093
+fdn,TradDraft,1,Aegis Turtle,233,2379,53,688,0.09794,0.077035
+fdn,TradDraft,1,Vampire Soulcaller,224,2379,51,688,0.094157,0.074128
+fdn,TradDraft,1,Crypt Feaster,230,2379,80,688,0.096679,0.116279
+fdn,TradDraft,1,Luminous Rebuke,205,2379,72,688,0.086171,0.104651
+fdn,TradDraft,2,Cackling Prowler,234,2378,49,687,0.098402,0.071325
+fdn,TradDraft,2,Treetop Snarespinner,222,2378,82,687,0.093356,0.11936
+fdn,TradDraft,2,Macabre Waltz,219,2378,78,687,0.092094,0.113537
+fdn,TradDraft,2,Firebrand Archer,207,2378,46,687,0.087048,0.066958
+fdn,TradDraft,2,Inspiring Paladin,231,2378,53,687,0.09714,0.077147
+fdn,TradDraft,3,Healer's Hawk,199,2376,75,686,0.083754,0.109329
+fdn,TradDraft,3,Vanguard Seraph,218,2376,46,686,0.091751,0.067055
+fdn,TradDraft,3,Gutless Plunderer,214,2376,78,686,0.090067,0.113703
+fdn,TradDraft,3,Broken Wings,225,2376,81,686,0.094697,0.118076
+fdn,TradDraft,3,Felidar Savior,190,2376,69,686,0.079966,0.100583
+fdn,TradDraft,4,Mocking Sprite,215,2375,46,687,0.090526,0.066958
+fdn,TradDraft,4,Erudite Wizard,229,2375,82,687,0.096421,0.11936
+fdn,TradDraft,4,Infestation Sage,203,2375,73,687,0.085474,0.106259
+fdn,TradDraft,4,Axgard Cavalry,222,2375,77,687,0.093474,0.112082
+fdn,TradDraft,4,Aegis Turtle,230,2375,54,687,0.096842,0.078603
+fdn,TradDraft,5,Armasaur Guide,228,2374,54,687,0.09604,0.078603
+fdn,TradDraft,5,Sure Strike,233,2374,56,687,0.098147,0.081514
+fdn,TradDraft,5,Self-Reflection,95,2374,38,687,0.040017,0.055313
+fdn,TradDraft,5,Incinerating Blast,235,2374,78,687,0.098989,0.113537
+fdn,TradDraft,5,Quakestrider Ceratops,90,2374,36,687,0.037911,0.052402
+fdn,TradDraft,6,Giant Growth,210,2373,75,687,0.088496,0.10917
+fdn,TradDraft,6,Bushwhack,149,2373,57,687,0.06279,0.082969
+fdn,TradDraft,6,Ambush Wolf,231,2373,54,687,0.097345,0.078603
+fdn,TradDraft,6,Mocking Sprite,184,2373,66,687,0.077539,0.09607
+fdn,TradDraft,6,Thrill of Possibility,210,2373,73,687,0.088496,0.106259
+fdn,TradDraft,7,Strix Lookout,129,2372,52,687,0.054384,0.075691
+fdn,TradDraft,7,Incinerating Blast,176,2372,39,687,0.074199,0.056769
+fdn,TradDraft,7,Fanatical Firebrand,204,2372,71,687,0.086003,0.103348
+fdn,TradDraft,7,Run Away Together,225,2372,77,687,0.094857,0.112082
+fdn,TradDraft,7,Gutless Plunderer,146,2372,54,687,0.061551,0.078603
+fdn,TradDraft,8,Gleaming Barrier,190,2372,72,687,0.080101,0.104803
+fdn,TradDraft,8,Armasaur Guide,207,2372,44,687,0.087268,0.064047
+fdn,TradDraft,8,Icewind Elemental,179,2372,66,687,0.075464,0.09607
+fdn,TradDraft,8,Fake Your Own Death,147,2372,56,687,0.061973,0.081514
+fdn,TradDraft,8,Squad Rallier,141,2372,54,687,0.059444,0.078603
+fdn,TradDraft,9,Aegis Turtle,207,2371,45,687,0.087305,0.065502
+fdn,TradDraft,9,Goblin Surprise,140,2371,54,687,0.059047,0.078603
+fdn,TradDraft,9,Spitfire Lagac,206,2371,50,687,0.086883,0.07278
+fdn,TradDraft,9,Fishing Pole,78,2371,32,687,0.032898,0.046579
+fdn,TradDraft,9,Squad Rallier,124,2371,44,687,0.052299,0.064047
+fdn,TradDraft,10,Macabre Waltz,113,2371,45,687,0.047659,0.065502
+fdn,TradDraft,10,Pilfer,121,2371,47,687,0.051033,0.068413
+fdn,TradDraft,10,Gleaming Barrier,194,2371,67,687,0.081822,0.097525
+fdn,TradDraft,10,Armasaur Guide,158,2371,36,687,0.066639,0.052402
+fdn,TradDraft,10,Aegis Turtle,200,2371,49,687,0.084353,0.071325
+fin,PremierDraft,1,Magitek Infantry,1922,20366,461,4341,0.094373,0.106197
+fin,PremierDraft,1,Blitzball Shot,1972,20366,463,4341,0.096828,0.106657
+fin,PremierDraft,1,Coeurl,1857,20366,356,4341,0.091181,0.082009
+fin,PremierDraft,1,White Mage's Staff,1912,20366,446,4341,0.093882,0.102741
+fin,PremierDraft,1,Fate of the Sun-Cryst,1913,20366,370,4341,0.093931,0.085234
+fin,PremierDraft,2,Aerith Rescue Mission,1855,20366,348,4341,0.091083,0.080166
+fin,PremierDraft,2,Magitek Infantry,1852,20366,441,4341,0.090936,0.101589
+fin,PremierDraft,2,Suplex,1830,20366,432,4341,0.089856,0.099516
+fin,PremierDraft,2,Sage's Nouliths,1836,20366,428,4341,0.09015,0.098595
+fin,PremierDraft,2,Weapons Vendor,1882,20366,436,4341,0.092409,0.100438
+fin,PremierDraft,3,Paladin's Arms,1788,20366,429,4341,0.087793,0.098825
+fin,PremierDraft,3,Vayne's Treachery,1432,20366,347,4341,0.070313,0.079935
+fin,PremierDraft,3,"Windurst, Federation Center",1327,20366,242,4341,0.065158,0.055748
+fin,PremierDraft,3,Laughing Mad,1812,20366,424,4341,0.088972,0.097673
+fin,PremierDraft,3,Scorpion Sentinel,1817,20366,354,4341,0.089217,0.081548
+fin,PremierDraft,4,Commune with Beavers,1931,20366,374,4341,0.094815,0.086155
+fin,PremierDraft,4,Summon: Choco/Mog,1804,20366,352,4341,0.088579,0.081087
+fin,PremierDraft,4,Red Mage's Rapier,1815,20366,419,4341,0.089119,0.096522
+fin,PremierDraft,4,Adventurer's Inn,1909,20366,439,4341,0.093735,0.101129
+fin,PremierDraft,4,"Fang, Fearless l'Cie",530,20366,84,4341,0.026024,0.01935
+fin,PremierDraft,5,Adventurer's Airship,1911,20366,368,4341,0.093833,0.084773
+fin,PremierDraft,5,Gysahl Greens,1573,20366,297,4341,0.077237,0.068417
+fin,PremierDraft,5,Sidequest: Play Blitzball,623,20366,101,4341,0.03059,0.023267
+fin,PremierDraft,5,Fate of the Sun-Cryst,1325,20366,313,4341,0.065059,0.072103
+fin,PremierDraft,5,Ether,733,20366,186,4341,0.035991,0.042847
+fin,PremierDraft,6,Qiqirn Merchant,1814,20366,344,4341,0.08907,0.079244
+fin,PremierDraft,6,Dreams of Laguna,1288,20366,315,4341,0.063243,0.072564
+fin,PremierDraft,6,Blitzball,1689,20366,398,4341,0.082932,0.091684
+fin,PremierDraft,6,Slash of Light,1377,20366,257,4341,0.067613,0.059203
+fin,PremierDraft,6,Ice Magic,990,20366,246,4341,0.04861,0.056669
+fin,PremierDraft,7,Bard's Bow,1388,20366,348,4341,0.068153,0.080166
+fin,PremierDraft,7,Blitzball,1629,20366,311,4341,0.079986,0.071642
+fin,PremierDraft,7,Loporrit Scout,1742,20366,404,4341,0.085535,0.093066
+fin,PremierDraft,7,Instant Ramen,1807,20366,356,4341,0.088726,0.082009
+fin,PremierDraft,7,Fight On!,1462,20366,283,4341,0.071786,0.065192
+fin,PremierDraft,8,Red Mage's Rapier,1383,20366,256,4341,0.067907,0.058973
+fin,PremierDraft,8,Loporrit Scout,1723,20366,336,4341,0.084602,0.077402
+fin,PremierDraft,8,Fate of the Sun-Cryst,702,20366,120,4341,0.034469,0.027643
+fin,PremierDraft,8,Blitzball,1519,20366,296,4341,0.074585,0.068187
+fin,PremierDraft,8,Combat Tutorial,720,20366,181,4341,0.035353,0.041695
+fin,PremierDraft,9,Blitzball Shot,1596,20366,374,4341,0.078366,0.086155
+fin,PremierDraft,9,Magitek Infantry,520,20366,140,4341,0.025533,0.032251
+fin,PremierDraft,9,Adventurer's Airship,1689,20366,389,4341,0.082932,0.089611
+fin,PremierDraft,9,Monk's Fist,1495,20366,290,4341,0.073407,0.066805
+fin,PremierDraft,9,Iron Giant,1697,20366,390,4341,0.083325,0.089841
+fin,PremierDraft,10,Aerith Rescue Mission,1107,20366,197,4341,0.054355,0.045381
+fin,PremierDraft,10,Loporrit Scout,1561,20366,300,4341,0.076647,0.069109
+fin,PremierDraft,10,Qutrub Forayer,1401,20366,268,4341,0.068791,0.061737
+fin,PremierDraft,10,Gigantoad,1039,20366,251,4341,0.051016,0.057821
+fin,PremierDraft,10,Magic Pot,1729,20366,341,4341,0.084896,0.078553
+fin,TradDraft,1,Dwarven Castle Guard,360,3611,147,1275,0.099695,0.115294
+fin,TradDraft,1,Ice Magic,321,3611,131,1275,0.088895,0.102745
+fin,TradDraft,1,Thunder Magic,347,3611,108,1275,0.096095,0.084706
+fin,TradDraft,1,"Gohn, Town of Ruin",217,3611,63,1275,0.060094,0.049412
+fin,TradDraft,1,Gran Pulse Ochu,314,3611,98,1275,0.086957,0.076863
+fin,TradDraft,2,Lunatic Pandora,366,3611,112,1275,0.101357,0.087843
+fin,TradDraft,2,Dreams of Laguna,335,3611,134,1275,0.092772,0.105098
+fin,TradDraft,2,Aerith Rescue Mission,327,3611,100,1275,0.090557,0.078431
+fin,TradDraft,2,Balamb T-Rexaur,331,3611,102,1275,0.091664,0.08
+fin,TradDraft,2,Light of Judgment,344,3611,136,1275,0.095264,0.106667
+fin,TradDraft,3,Sage's Nouliths,337,3611,141,1275,0.093326,0.110588
+fin,TradDraft,3,Gaelicat,341,3611,140,1275,0.094434,0.109804
+fin,TradDraft,3,Paladin's Arms,323,3611,95,1275,0.089449,0.07451
+fin,TradDraft,3,Summon: Choco/Mog,332,3611,135,1275,0.091941,0.105882
+fin,TradDraft,3,Airship Crash,336,3611,102,1275,0.093049,0.08
+fin,TradDraft,4,Shinra Reinforcements,316,3611,133,1275,0.08751,0.104314
+fin,TradDraft,4,World Map,347,3611,141,1275,0.096095,0.110588
+fin,TradDraft,4,Red Mage's Rapier,299,3611,123,1275,0.082803,0.096471
+fin,TradDraft,4,Blitzball Shot,311,3611,93,1275,0.086126,0.072941
+fin,TradDraft,4,Gigantoad,336,3611,135,1275,0.093049,0.105882
+fin,TradDraft,5,Item Shopkeep,313,3611,90,1275,0.08668,0.070588
+fin,TradDraft,5,Goobbue Gardener,232,3611,63,1275,0.064248,0.049412
+fin,TradDraft,5,Magic Pot,329,3611,134,1275,0.09111,0.105098
+fin,TradDraft,5,Vincent's Limit Break,315,3611,129,1275,0.087233,0.101176
+fin,TradDraft,5,Paladin's Arms,261,3611,75,1275,0.072279,0.058824
+fin,TradDraft,6,"Gongaga, Reactor Town",218,3611,101,1275,0.060371,0.079216
+fin,TradDraft,6,Haste Magic,315,3611,134,1275,0.087233,0.105098
+fin,TradDraft,6,Ahriman,224,3611,100,1275,0.062033,0.078431
+fin,TradDraft,6,Blitzball Shot,303,3611,88,1275,0.08391,0.06902
+fin,TradDraft,6,Airship Crash,328,3611,99,1275,0.090834,0.077647
+fin,TradDraft,7,Lunatic Pandora,328,3611,94,1275,0.090834,0.073725
+fin,TradDraft,7,"Windurst, Federation Center",229,3611,62,1275,0.063417,0.048627
+fin,TradDraft,7,Magitek Infantry,178,3611,80,1275,0.049294,0.062745
+fin,TradDraft,7,Laughing Mad,293,3611,89,1275,0.081141,0.069804
+fin,TradDraft,7,Warrior's Sword,227,3611,66,1275,0.062863,0.051765
+fin,TradDraft,8,Adventurer's Inn,296,3611,89,1275,0.081972,0.069804
+fin,TradDraft,8,Prishe's Wanderings,181,3611,49,1275,0.050125,0.038431
+fin,TradDraft,8,Ice Magic,117,3611,54,1275,0.032401,0.042353
+fin,TradDraft,8,Red Mage's Rapier,214,3611,87,1275,0.059263,0.068235
+fin,TradDraft,8,Shinra Reinforcements,260,3611,81,1275,0.072002,0.063529
+fin,TradDraft,9,Qutrub Forayer,258,3611,77,1275,0.071448,0.060392
+fin,TradDraft,9,Gran Pulse Ochu,155,3611,41,1275,0.042924,0.032157
+fin,TradDraft,9,Ice Magic,72,3611,38,1275,0.019939,0.029804
+fin,TradDraft,9,"Gongaga, Reactor Town",151,3611,41,1275,0.041817,0.032157
+fin,TradDraft,9,Dwarven Castle Guard,225,3611,91,1275,0.06231,0.071373
+fin,TradDraft,10,Lunatic Pandora,291,3611,84,1275,0.080587,0.065882
+fin,TradDraft,10,Coeurl,171,3611,75,1275,0.047355,0.058824
+fin,TradDraft,10,Dreams of Laguna,78,3611,39,1275,0.021601,0.030588
+fin,TradDraft,10,Haste Magic,252,3611,78,1275,0.069787,0.061176
+fin,TradDraft,10,Adventurer's Inn,244,3611,97,1275,0.067571,0.076078
+fra,PremierDraft,1,Campus Crier,880,8623,204,1744,0.102053,0.116972
+fra,PremierDraft,1,Blossom-Blessed Angel,799,8623,136,1744,0.092659,0.077982
+fra,PremierDraft,1,Stingerquill Annex,471,8623,120,1744,0.054621,0.068807
+fra,PremierDraft,1,Solve for Disappointment,849,8623,150,1744,0.098458,0.086009
+fra,PremierDraft,1,Koth of the Homestead,377,8623,55,1744,0.04372,0.031537
+fra,PremierDraft,2,Blessed Ghoul,779,8623,136,1744,0.09034,0.077982
+fra,PremierDraft,2,Hallway Heckler,781,8623,179,1744,0.090572,0.102638
+fra,PremierDraft,2,Blazing Crescendo,739,8623,170,1744,0.085701,0.097477
+fra,PremierDraft,2,Wrath of the Bloodmane,748,8623,171,1744,0.086745,0.09805
+fra,PremierDraft,2,Icy Reception,877,8623,196,1744,0.101705,0.112385
+fra,PremierDraft,3,Infinite Coursework,713,8623,175,1744,0.082686,0.100344
+fra,PremierDraft,3,Charge the Sanctum,819,8623,140,1744,0.094979,0.080275
+fra,PremierDraft,3,Rampart Hunter,807,8623,188,1744,0.093587,0.107798
+fra,PremierDraft,3,Medic's Kitesail,830,8623,190,1744,0.096254,0.108945
+fra,PremierDraft,3,Unflinching Hortimancer,758,8623,132,1744,0.087904,0.075688
+fra,PremierDraft,4,Ferocity of the Hunt,812,8623,138,1744,0.094167,0.079128
+fra,PremierDraft,4,Chandra's Emberling,806,8623,138,1744,0.093471,0.079128
+fra,PremierDraft,4,Room of Refuge,760,8623,131,1744,0.088136,0.075115
+fra,PremierDraft,4,"Tetsuko Umezawa, Fugitive",346,8623,92,1744,0.040125,0.052752
+fra,PremierDraft,4,Protege's Awakening,687,8623,117,1744,0.079671,0.067087
+fra,PremierDraft,5,Compel Brutality,565,8623,85,1744,0.065522,0.048739
+fra,PremierDraft,5,Tethermage's Advantage,800,8623,187,1744,0.092775,0.107225
+fra,PremierDraft,5,Unsummon,616,8623,146,1744,0.071437,0.083716
+fra,PremierDraft,5,Tam's Resistance,723,8623,166,1744,0.083846,0.095183
+fra,PremierDraft,5,Konstrari Improviser,565,8623,96,1744,0.065522,0.055046
+fra,PremierDraft,6,Academic Ascent,775,8623,132,1744,0.089876,0.075688
+fra,PremierDraft,6,Campus Crier,603,8623,99,1744,0.069929,0.056766
+fra,PremierDraft,6,Unflinching Hortimancer,508,8623,124,1744,0.058912,0.071101
+fra,PremierDraft,6,Afterthought Sentry,777,8623,178,1744,0.090108,0.102064
+fra,PremierDraft,6,Screeching Soulbreaker,694,8623,161,1744,0.080482,0.092317
+fra,PremierDraft,7,Living Library,803,8623,132,1744,0.093123,0.075688
+fra,PremierDraft,7,Semester Foreseer,572,8623,135,1744,0.066334,0.077408
+fra,PremierDraft,7,Charge the Sanctum,777,8623,176,1744,0.090108,0.100917
+fra,PremierDraft,7,Graft Surgeon,709,8623,162,1744,0.082222,0.09289
+fra,PremierDraft,7,Greenhouse Propagator,331,8623,49,1744,0.038386,0.028096
+fra,PremierDraft,8,Skilled Battlecarver,628,8623,106,1744,0.072828,0.06078
+fra,PremierDraft,8,Tam's Resistance,483,8623,118,1744,0.056013,0.067661
+fra,PremierDraft,8,Tethermage's Advantage,785,8623,179,1744,0.091036,0.102638
+fra,PremierDraft,8,Cast Away Doubt,671,8623,116,1744,0.077815,0.066514
+fra,PremierDraft,8,Afterthought Sentry,813,8623,146,1744,0.094283,0.083716
+fra,PremierDraft,9,Artifist Acumen,803,8623,140,1744,0.093123,0.080275
+fra,PremierDraft,9,Solve for Disappointment,649,8623,110,1744,0.075264,0.063073
+fra,PremierDraft,9,Terminal Criticism,336,8623,87,1744,0.038966,0.049885
+fra,PremierDraft,9,Stingerquill Annex,335,8623,86,1744,0.03885,0.049312
+fra,PremierDraft,9,Vigorbloom Annex,337,8623,86,1744,0.039082,0.049312
+fra,PremierDraft,10,Tether Technician,606,8623,101,1744,0.070277,0.057913
+fra,PremierDraft,10,Afterthought Sentry,707,8623,164,1744,0.08199,0.094037
+fra,PremierDraft,10,Wrecking Gecko,435,8623,68,1744,0.050446,0.038991
+fra,PremierDraft,10,Shatterwing Pegasus,469,8623,78,1744,0.054389,0.044725
+fra,PremierDraft,10,Cryotheory Adept,458,8623,76,1744,0.053114,0.043578
+fra,TradDraft,1,Extended Absence,79,708,41,270,0.111582,0.151852
+fra,TradDraft,1,Academic Ascent,75,708,39,270,0.105932,0.144444
+fra,TradDraft,1,Hexhaven Battalion,68,708,34,270,0.096045,0.125926
+fra,TradDraft,1,Theorix Metamage,76,708,36,270,0.107345,0.133333
+fra,TradDraft,1,Murmuring Volume,69,708,33,270,0.097458,0.122222
+fra,TradDraft,2,Silence the Echo,69,708,34,270,0.097458,0.125926
+fra,TradDraft,2,Tam's Resistance,74,708,35,270,0.10452,0.12963
+fra,TradDraft,2,Memory Trap,71,708,31,270,0.100282,0.114815
+fra,TradDraft,2,Shatterwing Pegasus,74,708,32,270,0.10452,0.118519
+fra,TradDraft,2,Hallway Heckler,69,708,30,270,0.097458,0.111111
+fra,TradDraft,3,Cast Away Doubt,60,708,31,270,0.084746,0.114815
+fra,TradDraft,3,Infinite Coursework,68,708,33,270,0.096045,0.122222
+fra,TradDraft,3,Compel Brutality,61,708,30,270,0.086158,0.111111
+fra,TradDraft,3,Skilled Battlecarver,70,708,33,270,0.09887,0.122222
+fra,TradDraft,3,Tethermage's Advantage,74,708,33,270,0.10452,0.122222
+fra,TradDraft,4,Undulating Witness,62,708,32,270,0.087571,0.118519
+fra,TradDraft,4,Budding Insurgent,68,708,32,270,0.096045,0.118519
+fra,TradDraft,4,Emergency Phytomedic,70,708,31,270,0.09887,0.114815
+fra,TradDraft,4,Whiplash Wordsmith,69,708,30,270,0.097458,0.111111
+fra,TradDraft,4,Tethermage's Advantage,71,708,30,270,0.100282,0.111111
+fra,TradDraft,5,Void Extrapolator,63,708,30,270,0.088983,0.111111
+fra,TradDraft,5,Inspired Tethermage,70,708,32,270,0.09887,0.118519
+fra,TradDraft,5,Silence the Echo,70,708,31,270,0.09887,0.114815
+fra,TradDraft,5,Chandra's Emberling,68,708,30,270,0.096045,0.111111
+fra,TradDraft,5,Shatterwing Pegasus,72,708,31,270,0.101695,0.114815
+fra,TradDraft,6,Charge the Sanctum,76,708,38,270,0.107345,0.140741
+fra,TradDraft,6,Inspired Tethermage,62,708,31,270,0.087571,0.114815
+fra,TradDraft,7,Tethermage's Advantage,75,708,33,270,0.105932,0.122222
+fra,TradDraft,7,Rampart Hunter,74,708,32,270,0.10452,0.118519
+fra,TradDraft,7,Wrecking Gecko,77,708,30,270,0.108757,0.111111
+fra,TradDraft,9,Academic Ascent,61,708,31,270,0.086158,0.114815
+fra,TradDraft,9,Afterthought Sentry,70,708,32,270,0.09887,0.118519
+hob,PremierDraft,1,Lakeshore Apothecary,568,4191,180,1119,0.135529,0.160858
+hob,PremierDraft,1,Bilbo's Deadly Slice,605,4191,137,1119,0.144357,0.122431
+hob,PremierDraft,1,Lake-town,422,4191,95,1119,0.100692,0.084897
+hob,PremierDraft,1,Nasty Little Rabbit,260,4191,87,1119,0.062038,0.077748
+hob,PremierDraft,1,Bothersome Noisemaker,273,4191,90,1119,0.06514,0.080429
+hob,PremierDraft,2,Gundabad Opportunist,578,4191,127,1119,0.137915,0.113494
+hob,PremierDraft,2,Thorin's Last Stand,562,4191,171,1119,0.134097,0.152815
+hob,PremierDraft,2,Ordinary Bear,586,4191,177,1119,0.139823,0.158177
+hob,PremierDraft,2,"Nori, Teller of Tales",583,4191,175,1119,0.139108,0.15639
+hob,PremierDraft,2,"Beorn, Reluctant Host",570,4191,133,1119,0.136006,0.118856
+hob,PremierDraft,3,"Smaug, the Great Calamity",553,4191,122,1119,0.131949,0.109026
+hob,PremierDraft,3,Thorin's Last Stand,573,4191,175,1119,0.136722,0.15639
+hob,PremierDraft,3,Little Bear,556,4191,170,1119,0.132665,0.151921
+hob,PremierDraft,3,Gundabad Opportunist,596,4191,177,1119,0.142209,0.158177
+hob,PremierDraft,3,Mirkwood Nurturer,558,4191,132,1119,0.133142,0.117962
+hob,PremierDraft,4,Thorin's Last Stand,539,4191,167,1119,0.128609,0.14924
+hob,PremierDraft,4,Dwarven Provisioner,548,4191,126,1119,0.130756,0.112601
+hob,PremierDraft,4,"Nori, Teller of Tales",552,4191,128,1119,0.131711,0.114388
+hob,PremierDraft,4,Long-Bodied Grey Dog,540,4191,125,1119,0.128848,0.111707
+hob,PremierDraft,4,Old Fat Spider Can't See Me,229,4191,42,1119,0.054641,0.037534
+hob,PremierDraft,5,Old Thrush,560,4191,119,1119,0.13362,0.106345
+hob,PremierDraft,5,"Ori, Keeper of Songs",542,4191,171,1119,0.129325,0.152815
+hob,PremierDraft,5,Thorin's Last Stand,572,4191,131,1119,0.136483,0.117069
+hob,PremierDraft,5,Hobbit Hole,543,4191,126,1119,0.129563,0.112601
+hob,PremierDraft,5,Moment of Glory,604,4191,178,1119,0.144118,0.159071
+hob,PremierDraft,6,"Nori, Teller of Tales",414,4191,87,1119,0.098783,0.077748
+hob,PremierDraft,6,Little Bear,508,4191,117,1119,0.121212,0.104558
+hob,PremierDraft,6,Patient Instructor,446,4191,102,1119,0.106419,0.091153
+hob,PremierDraft,6,Hobbit Hole,515,4191,153,1119,0.122882,0.136729
+hob,PremierDraft,6,Óin the Brave,469,4191,140,1119,0.111906,0.125112
+hob,PremierDraft,7,"Gollum, Silent Slinker",223,4191,78,1119,0.053209,0.069705
+hob,PremierDraft,7,Warg Tactics,486,4191,113,1119,0.115963,0.100983
+hob,PremierDraft,7,Smaug's Fury,563,4191,134,1119,0.134335,0.11975
+hob,PremierDraft,7,Rage into the Valley,295,4191,95,1119,0.070389,0.084897
+hob,PremierDraft,7,Stir Up Trouble,203,4191,41,1119,0.048437,0.03664
+hob,PremierDraft,8,Giant's Boulder,535,4191,119,1119,0.127654,0.106345
+hob,PremierDraft,8,Stony-Voiced Goblins,252,4191,44,1119,0.060129,0.039321
+hob,PremierDraft,8,Plunder the Trollshaws,295,4191,96,1119,0.070389,0.085791
+hob,PremierDraft,8,Confusticate and Bebother,455,4191,137,1119,0.108566,0.122431
+hob,PremierDraft,8,Iron Hills,326,4191,101,1119,0.077786,0.090259
+hob,PremierDraft,9,Hobbit Hole,350,4191,114,1119,0.083512,0.101877
+hob,PremierDraft,9,Lakeshore Apothecary,203,4191,73,1119,0.048437,0.065237
+hob,PremierDraft,9,Dwarven Provisioner,323,4191,101,1119,0.07707,0.090259
+hob,PremierDraft,9,Iron Hills,286,4191,62,1119,0.068241,0.055407
+hob,PremierDraft,9,"Nori, Teller of Tales",222,4191,73,1119,0.052971,0.065237
+hob,PremierDraft,10,Gundabad Opportunist,170,4191,30,1119,0.040563,0.02681
+hob,PremierDraft,10,Velvetwing Butterflies,344,4191,107,1119,0.082081,0.095621
+hob,PremierDraft,10,Uneasy Partings,314,4191,97,1119,0.074922,0.086685
+hob,PremierDraft,10,Thorin's Last Stand,465,4191,137,1119,0.110952,0.122431
+hob,PremierDraft,10,Lake-town Lookout,467,4191,112,1119,0.111429,0.100089
+hob,TradDraft,1,Attercop,188,1312,52,484,0.143293,0.107438
+hob,TradDraft,1,Well-Worn Spatula,190,1312,85,484,0.144817,0.17562
+hob,TradDraft,1,Goblin Plate Mail,159,1312,45,484,0.121189,0.092975
+hob,TradDraft,1,Bolg of the North,77,1312,41,484,0.058689,0.084711
+hob,TradDraft,1,Dwarven Provisioner,165,1312,50,484,0.125762,0.103306
+hob,TradDraft,2,Plunder the Trollshaws,192,1312,85,484,0.146341,0.17562
+hob,TradDraft,2,Goblin Plate Mail,175,1312,78,484,0.133384,0.161157
+hob,TradDraft,2,Mirkwood Nurturer,175,1312,52,484,0.133384,0.107438
+hob,TradDraft,2,Snowslope Hunter,72,1312,37,484,0.054878,0.076446
+hob,TradDraft,2,"Smaug, the Great Calamity",197,1312,83,484,0.150152,0.171488
+hob,TradDraft,3,Stony-Voiced Goblins,163,1312,39,484,0.124238,0.080579
+hob,TradDraft,3,"Smaug, the Great Calamity",165,1312,41,484,0.125762,0.084711
+hob,TradDraft,3,Ordinary Bear,175,1312,80,484,0.133384,0.165289
+hob,TradDraft,3,Patient Instructor,175,1312,77,484,0.133384,0.159091
+hob,TradDraft,3,Bolg of the North,54,1312,32,484,0.041159,0.066116
+hob,TradDraft,4,"Bombur, Gentle Dreamer",76,1312,41,484,0.057927,0.084711
+hob,TradDraft,4,Ragged Short Spear,182,1312,80,484,0.13872,0.165289
+hob,TradDraft,4,Elvenking's Harper,173,1312,53,484,0.13186,0.109504
+hob,TradDraft,4,"Beorn, Reluctant Host",161,1312,49,484,0.122713,0.10124
+hob,TradDraft,4,Little Bear,163,1312,50,484,0.124238,0.103306
+hob,TradDraft,5,"Dori, Bearer of Friends",130,1312,33,484,0.099085,0.068182
+hob,TradDraft,5,"Beorn, Reluctant Host",171,1312,51,484,0.130335,0.105372
+hob,TradDraft,5,Mirkwood Meditator,177,1312,77,484,0.134909,0.159091
+hob,TradDraft,5,Dwarven Provisioner,162,1312,71,484,0.123476,0.146694
+hob,TradDraft,5,Boughside Wanderers,154,1312,67,484,0.117378,0.13843
+hob,TradDraft,6,"Beorn, Reluctant Host",152,1312,41,484,0.115854,0.084711
+hob,TradDraft,6,Quarrel,122,1312,59,484,0.092988,0.121901
+hob,TradDraft,6,Ordinary Bear,155,1312,44,484,0.11814,0.090909
+hob,TradDraft,6,Magnificent End,116,1312,33,484,0.088415,0.068182
+hob,TradDraft,6,Velvetwing Butterflies,145,1312,44,484,0.110518,0.090909
+hob,TradDraft,7,"Nori, Teller of Tales",138,1312,66,484,0.105183,0.136364
+hob,TradDraft,7,Ordinary Bear,143,1312,64,484,0.108994,0.132231
+hob,TradDraft,7,Smaug's Fury,165,1312,52,484,0.125762,0.107438
+hob,TradDraft,7,Stony-Voiced Goblins,105,1312,30,484,0.08003,0.061983
+hob,TradDraft,7,Dwarven Provisioner,159,1312,50,484,0.121189,0.103306
+hob,TradDraft,8,Warg Tactics,151,1312,65,484,0.115091,0.134298
+hob,TradDraft,8,Guardian of the Halls,132,1312,40,484,0.10061,0.082645
+hob,TradDraft,8,Little Bear,137,1312,42,484,0.104421,0.086777
+hob,TradDraft,8,Front Porch Sentries,104,1312,30,484,0.079268,0.061983
+hob,TradDraft,8,Giant's Boulder,141,1312,44,484,0.10747,0.090909
+hob,TradDraft,9,Old Thrush,126,1312,57,484,0.096037,0.117769
+hob,TradDraft,9,Boughside Wanderers,147,1312,45,484,0.112043,0.092975
+hob,TradDraft,9,Giant's Boulder,145,1312,62,484,0.110518,0.128099
+hob,TradDraft,9,Vow to Erebor,156,1312,65,484,0.118902,0.134298
+hob,TradDraft,9,Wood Elves,84,1312,38,484,0.064024,0.078512
+hob,TradDraft,10,Ragged Short Spear,67,1312,34,484,0.051067,0.070248
+hob,TradDraft,10,Smaug's Fury,128,1312,41,484,0.097561,0.084711
+hob,TradDraft,10,Vow to Erebor,137,1312,45,484,0.104421,0.092975
+hob,TradDraft,10,Guardian of the Halls,107,1312,45,484,0.081555,0.092975
+hob,TradDraft,10,Velvetwing Butterflies,123,1312,40,484,0.09375,0.082645
+ktk,PremierDraft,1,Savage Punch,259,2548,33,489,0.101648,0.067485
+ktk,PremierDraft,1,Crippling Chill,243,2548,63,489,0.095369,0.128834
+ktk,PremierDraft,1,Rush of Battle,255,2548,60,489,0.100078,0.122699
+ktk,PremierDraft,1,Jeskai Banner,229,2548,55,489,0.089874,0.112474
+ktk,PremierDraft,1,Awaken the Bear,254,2548,38,489,0.099686,0.07771
+ktk,PremierDraft,2,Hooting Mandrills,257,2542,34,489,0.101101,0.06953
+ktk,PremierDraft,2,Abzan Guide,227,2542,59,489,0.0893,0.120654
+ktk,PremierDraft,2,Embodiment of Spring,246,2542,61,489,0.096774,0.124744
+ktk,PremierDraft,2,Jungle Hollow,251,2542,60,489,0.098741,0.122699
+ktk,PremierDraft,2,Rotting Mastodon,241,2542,35,489,0.094807,0.071575
+ktk,PremierDraft,3,Barrage of Boulders,284,2541,70,489,0.111767,0.143149
+ktk,PremierDraft,3,Kin-Tree Warden,265,2541,36,489,0.10429,0.07362
+ktk,PremierDraft,3,Rugged Highlands,238,2541,58,489,0.093664,0.118609
+ktk,PremierDraft,3,Salt Road Patrol,238,2541,34,489,0.093664,0.06953
+ktk,PremierDraft,3,Dismal Backwater,234,2541,34,489,0.09209,0.06953
+ktk,PremierDraft,4,Sultai Banner,255,2541,64,489,0.100354,0.130879
+ktk,PremierDraft,4,Alabaster Kirin,217,2541,55,489,0.085399,0.112474
+ktk,PremierDraft,4,Cancel,281,2541,41,489,0.110586,0.083845
+ktk,PremierDraft,4,Summit Prowler,233,2541,33,489,0.091696,0.067485
+ktk,PremierDraft,4,Ainok Bond-Kin,136,2541,38,489,0.053522,0.07771
+ktk,PremierDraft,5,Krumar Bond-Kin,232,2542,62,489,0.091267,0.126789
+ktk,PremierDraft,5,War Behemoth,246,2542,30,489,0.096774,0.06135
+ktk,PremierDraft,5,Woolly Loxodon,198,2542,50,489,0.077891,0.102249
+ktk,PremierDraft,5,Valley Dasher,233,2542,56,489,0.09166,0.114519
+ktk,PremierDraft,5,Ponyback Brigade,180,2542,45,489,0.07081,0.092025
+ktk,PremierDraft,6,Kheru Dreadmaw,267,2542,65,489,0.105035,0.132924
+ktk,PremierDraft,6,Dragonscale Boon,226,2542,56,489,0.088906,0.114519
+ktk,PremierDraft,6,Jeskai Student,176,2542,45,489,0.069237,0.092025
+ktk,PremierDraft,6,Kin-Tree Warden,226,2542,33,489,0.088906,0.067485
+ktk,PremierDraft,6,Weave Fate,235,2542,55,489,0.092447,0.112474
+ktk,PremierDraft,7,Defiant Strike,187,2541,53,489,0.073593,0.108384
+ktk,PremierDraft,7,Erase,272,2541,65,489,0.107044,0.132924
+ktk,PremierDraft,7,War Behemoth,212,2541,52,489,0.083432,0.106339
+ktk,PremierDraft,7,Molting Snakeskin,227,2541,33,489,0.089335,0.067485
+ktk,PremierDraft,7,Whirlwind Adept,207,2541,30,489,0.081464,0.06135
+ktk,PremierDraft,8,Krumar Bond-Kin,168,2542,48,489,0.06609,0.09816
+ktk,PremierDraft,8,Tusked Colossodon,217,2542,56,489,0.085366,0.114519
+ktk,PremierDraft,8,Archers' Parapet,143,2542,40,489,0.056255,0.0818
+ktk,PremierDraft,8,Act of Treason,222,2542,54,489,0.087333,0.110429
+ktk,PremierDraft,8,Rite of the Serpent,164,2542,41,489,0.064516,0.083845
+ktk,PremierDraft,9,Smoke Teller,200,2542,47,489,0.078678,0.096115
+ktk,PremierDraft,9,Sage-Eye Harrier,171,2542,41,489,0.06727,0.083845
+ktk,PremierDraft,9,Bloodfire Mentor,226,2542,36,489,0.088906,0.07362
+ktk,PremierDraft,9,Awaken the Bear,199,2542,31,489,0.078285,0.063395
+ktk,PremierDraft,9,Feed the Clan,215,2542,48,489,0.084579,0.09816
+ktk,PremierDraft,10,Wetland Sambar,239,2542,33,489,0.09402,0.067485
+ktk,PremierDraft,10,Abzan Banner,156,2542,41,489,0.061369,0.083845
+ktk,PremierDraft,10,Scout the Borders,195,2542,48,489,0.076711,0.09816
+ktk,PremierDraft,10,Defiant Strike,138,2542,37,489,0.054288,0.075665
+ktk,PremierDraft,10,Embodiment of Spring,129,2542,34,489,0.050747,0.06953
+ktk,TradDraft,1,Mardu Warshrieker,75,788,36,263,0.095178,0.136882
+ktk,TradDraft,1,Feed the Clan,68,788,32,263,0.086294,0.121673
+ktk,TradDraft,1,Dragonscale Boon,71,788,33,263,0.090102,0.125475
+ktk,TradDraft,1,Embodiment of Spring,76,788,34,263,0.096447,0.129278
+ktk,TradDraft,1,Abomination of Gudul,81,788,34,263,0.102792,0.129278
+ktk,TradDraft,2,Bloodfire Expert,69,788,36,263,0.087563,0.136882
+ktk,TradDraft,2,Rotting Mastodon,75,788,36,263,0.095178,0.136882
+ktk,TradDraft,2,Ainok Tracker,73,788,33,263,0.09264,0.125475
+ktk,TradDraft,2,Jeskai Windscout,82,788,34,263,0.104061,0.129278
+ktk,TradDraft,2,Embodiment of Spring,74,788,31,263,0.093909,0.117871
+ktk,TradDraft,3,Scout the Borders,71,788,32,263,0.090102,0.121673
+ktk,TradDraft,3,Kheru Dreadmaw,77,788,32,263,0.097716,0.121673
+ktk,TradDraft,3,Bloodfell Caves,80,788,33,263,0.101523,0.125475
+ktk,TradDraft,3,Dismal Backwater,74,788,30,263,0.093909,0.114068
+ktk,TradDraft,3,Act of Treason,80,788,32,263,0.101523,0.121673
+ktk,TradDraft,4,Arrow Storm,64,787,30,263,0.081321,0.114068
+ktk,TradDraft,4,Jeskai Windscout,65,787,30,263,0.082592,0.114068
+ktk,TradDraft,4,Leaping Master,74,787,31,263,0.094028,0.117871
+ktk,TradDraft,4,Ainok Tracker,77,787,32,263,0.09784,0.121673
+ktk,TradDraft,4,Erase,78,787,32,263,0.099111,0.121673
+ktk,TradDraft,5,Trumpet Blast,93,787,42,263,0.11817,0.159696
+ktk,TradDraft,5,Firehoof Cavalry,74,787,32,263,0.094028,0.121673
+ktk,TradDraft,5,Jeskai Banner,72,787,30,263,0.091487,0.114068
+ktk,TradDraft,5,Feed the Clan,76,787,31,263,0.096569,0.117871
+ktk,TradDraft,5,Disdainful Stroke,75,787,30,263,0.095299,0.114068
+ktk,TradDraft,6,Canyon Lurkers,85,786,38,263,0.108142,0.144487
+ktk,TradDraft,6,Abomination of Gudul,67,786,30,263,0.085242,0.114068
+ktk,TradDraft,6,Sage-Eye Harrier,79,786,34,263,0.100509,0.129278
+ktk,TradDraft,6,Shatter,82,786,35,263,0.104326,0.13308
+ktk,TradDraft,6,Bloodfire Expert,82,786,33,263,0.104326,0.125475
+ktk,TradDraft,7,Lens of Clarity,73,785,30,262,0.092994,0.114504
+ktk,TradDraft,7,Weave Fate,82,785,31,262,0.104459,0.118321
+ktk,TradDraft,7,Kheru Dreadmaw,83,785,30,262,0.105732,0.114504
+ktk,TradDraft,8,Naturalize,71,785,31,262,0.090446,0.118321
+ktk,TradDraft,8,Canyon Lurkers,80,785,30,262,0.101911,0.114504
+ktk,TradDraft,9,Tusked Colossodon,77,784,30,262,0.098214,0.114504
+ktk,TradDraft,10,Rotting Mastodon,64,784,32,262,0.081633,0.122137
+lci,PremierDraft,1,Mephitic Draught,1838,19443,330,3939,0.094533,0.083778
+lci,PremierDraft,1,Tectonic Hazard,1867,19443,419,3939,0.096024,0.106372
+lci,PremierDraft,1,Oaken Siren,1858,19443,415,3939,0.095561,0.105357
+lci,PremierDraft,1,Inverted Iceberg,1753,19443,317,3939,0.090161,0.080477
+lci,PremierDraft,1,Marauding Brinefang,1819,19443,332,3939,0.093556,0.084285
+lci,PremierDraft,2,Hidden Volcano,1625,19434,371,3939,0.083616,0.094186
+lci,PremierDraft,2,Adaptive Gemguard,1835,19434,334,3939,0.094422,0.084793
+lci,PremierDraft,2,Broodrage Mycoid,1788,19434,331,3939,0.092004,0.084031
+lci,PremierDraft,2,Disruptor Wanderglyph,1796,19434,333,3939,0.092415,0.084539
+lci,PremierDraft,2,Zoetic Glyph,605,19434,153,3939,0.031131,0.038842
+lci,PremierDraft,3,Oaken Siren,1491,19423,334,3938,0.076765,0.084815
+lci,PremierDraft,3,Malamet Brawler,1819,19423,338,3938,0.093652,0.08583
+lci,PremierDraft,3,Waterwind Scout,1225,19423,278,3938,0.06307,0.070594
+lci,PremierDraft,3,Lodestone Needle,600,19423,150,3938,0.030891,0.03809
+lci,PremierDraft,3,Dinotomaton,1728,19423,324,3938,0.088967,0.082275
+lci,PremierDraft,4,Ray of Ruin,1690,19419,404,3938,0.087028,0.10259
+lci,PremierDraft,4,Deep Goblin Skulltaker,1707,19419,298,3938,0.087904,0.075673
+lci,PremierDraft,4,Didact Echo,1869,19419,337,3938,0.096246,0.085576
+lci,PremierDraft,4,Cavern Stomper,1629,19419,292,3938,0.083887,0.074149
+lci,PremierDraft,4,Deathcap Marionette,1596,19419,289,3938,0.082188,0.073388
+lci,PremierDraft,5,Thousand Moons Infantry,1670,19414,295,3934,0.08602,0.074987
+lci,PremierDraft,5,Petrify,759,19414,194,3934,0.039095,0.049314
+lci,PremierDraft,5,Attentive Sunscribe,1595,19414,358,3934,0.082157,0.091002
+lci,PremierDraft,5,Hidden Volcano,1536,19414,344,3934,0.079118,0.087443
+lci,PremierDraft,5,Poison Dart Frog,946,19414,223,3934,0.048728,0.056685
+lci,PremierDraft,6,Burning Sun Cavalry,1538,19402,265,3933,0.07927,0.067379
+lci,PremierDraft,6,Over the Edge,1594,19402,368,3933,0.082156,0.093567
+lci,PremierDraft,6,Waylaying Pirates,1410,19402,330,3933,0.072673,0.083905
+lci,PremierDraft,6,Mephitic Draught,1630,19402,292,3933,0.084012,0.074244
+lci,PremierDraft,6,Frilled Cave-Wurm,1743,19402,317,3933,0.089836,0.0806
+lci,PremierDraft,7,Cogwork Wrestler,1169,19398,275,3933,0.060264,0.069921
+lci,PremierDraft,7,Oltec Archaeologists,1641,19398,301,3933,0.084596,0.076532
+lci,PremierDraft,7,Compass Gnome,1466,19398,326,3933,0.075575,0.082888
+lci,PremierDraft,7,Sage of Days,1679,19398,312,3933,0.086555,0.079329
+lci,PremierDraft,7,Shipwreck Sentry,1450,19398,266,3933,0.07475,0.067633
+lci,PremierDraft,8,Deconstruction Hammer,1261,19387,298,3929,0.065044,0.075846
+lci,PremierDraft,8,Out of Air,1542,19387,281,3929,0.079538,0.071519
+lci,PremierDraft,8,Ancestral Reminiscence,1626,19387,361,3929,0.083871,0.091881
+lci,PremierDraft,8,Marauding Brinefang,1436,19387,261,3929,0.07407,0.066429
+lci,PremierDraft,8,River Herald Scout,792,19387,188,3929,0.040852,0.047849
+lci,PremierDraft,9,Thousand Moons Infantry,1344,19384,230,3931,0.069336,0.058509
+lci,PremierDraft,9,Mephitic Draught,1240,19384,210,3931,0.06397,0.053422
+lci,PremierDraft,9,Tectonic Hazard,1701,19384,382,3931,0.087753,0.097176
+lci,PremierDraft,9,Goblin Tomb Raider,715,19384,178,3931,0.036886,0.045281
+lci,PremierDraft,9,Malamet Veteran,1271,19384,226,3931,0.06557,0.057492
+lci,PremierDraft,10,Disruptor Wanderglyph,1607,19377,294,3929,0.082933,0.074828
+lci,PremierDraft,10,Hidden Volcano,806,19377,192,3929,0.041596,0.048867
+lci,PremierDraft,10,Over the Edge,1037,19377,182,3929,0.053517,0.046322
+lci,PremierDraft,10,Marauding Brinefang,1064,19377,244,3929,0.05491,0.062102
+lci,PremierDraft,10,Volatile Wanderglyph,404,19377,110,3929,0.020849,0.027997
+lci,TradDraft,1,River Herald Scout,480,4889,121,1456,0.09818,0.083104
+lci,TradDraft,1,Oltec Cloud Guard,451,4889,156,1456,0.092248,0.107143
+lci,TradDraft,1,Spyglass Siren,172,4889,71,1456,0.035181,0.048764
+lci,TradDraft,1,Volatile Wanderglyph,420,4889,144,1456,0.085907,0.098901
+lci,TradDraft,1,Contested Game Ball,188,4889,38,1456,0.038454,0.026099
+lci,TradDraft,2,Broodrage Mycoid,399,4881,96,1453,0.081746,0.06607
+lci,TradDraft,2,Oltec Cloud Guard,437,4881,108,1453,0.089531,0.074329
+lci,TradDraft,2,Disturbed Slumber,443,4881,153,1453,0.09076,0.105299
+lci,TradDraft,2,Disruptor Wanderglyph,468,4881,120,1453,0.095882,0.082588
+lci,TradDraft,2,Shipwreck Sentry,463,4881,119,1453,0.094858,0.0819
+lci,TradDraft,3,Plundering Pirate,449,4875,109,1452,0.092103,0.075069
+lci,TradDraft,3,Attentive Sunscribe,440,4875,108,1452,0.090256,0.07438
+lci,TradDraft,3,Greedy Freebooter,397,4875,97,1452,0.081436,0.066804
+lci,TradDraft,3,Hidden Necropolis,429,4875,108,1452,0.088,0.07438
+lci,TradDraft,3,Waylaying Pirates,431,4875,147,1452,0.08841,0.10124
+lci,TradDraft,4,Tithing Blade,348,4875,125,1452,0.071385,0.086088
+lci,TradDraft,4,Armored Kincaller,383,4875,135,1452,0.078564,0.092975
+lci,TradDraft,4,Family Reunion,416,4875,103,1452,0.085333,0.070937
+lci,TradDraft,4,Orazca Puzzle-Door,485,4875,126,1452,0.099487,0.086777
+lci,TradDraft,4,Kaslem's Stonetree,409,4875,104,1452,0.083897,0.071625
+lci,TradDraft,5,Hidden Necropolis,368,4870,89,1451,0.075565,0.061337
+lci,TradDraft,5,Sage of Days,456,4870,116,1451,0.093634,0.079945
+lci,TradDraft,5,Didact Echo,434,4870,149,1451,0.089117,0.102688
+lci,TradDraft,5,Primordial Gnawer,424,4870,107,1451,0.087064,0.073742
+lci,TradDraft,5,Hurl into History,167,4870,31,1451,0.034292,0.021365
+lci,TradDraft,6,Tectonic Hazard,421,4868,161,1451,0.086483,0.110958
+lci,TradDraft,6,Thousand Moons Infantry,432,4868,100,1451,0.088743,0.068918
+lci,TradDraft,6,Shipwreck Sentry,382,4868,134,1451,0.078472,0.09235
+lci,TradDraft,6,Seeker of Sunlight,407,4868,102,1451,0.083607,0.070296
+lci,TradDraft,6,Buried Treasure,410,4868,104,1451,0.084224,0.071675
+lci,TradDraft,7,River Herald Guide,287,4869,108,1451,0.058944,0.074431
+lci,TradDraft,7,Didact Echo,416,4869,145,1451,0.085438,0.099931
+lci,TradDraft,7,Staggering Size,368,4869,89,1451,0.07558,0.061337
+lci,TradDraft,7,Deep Goblin Skulltaker,336,4869,80,1451,0.069008,0.055134
+lci,TradDraft,7,Hotfoot Gnome,355,4869,87,1451,0.07291,0.059959
+lci,TradDraft,8,Child of the Volcano,380,4866,142,1451,0.078093,0.097864
+lci,TradDraft,8,Another Chance,274,4866,100,1451,0.056309,0.068918
+lci,TradDraft,8,Fungal Fortitude,365,4866,91,1451,0.07501,0.062715
+lci,TradDraft,8,Attentive Sunscribe,229,4866,86,1451,0.047061,0.059269
+lci,TradDraft,8,Greedy Freebooter,317,4866,77,1451,0.065146,0.053067
+lci,TradDraft,9,Nurturing Bristleback,207,4863,46,1451,0.042566,0.031702
+lci,TradDraft,9,Contested Game Ball,169,4863,35,1451,0.034752,0.024121
+lci,TradDraft,9,Hidden Cataract,218,4863,50,1451,0.044828,0.034459
+lci,TradDraft,9,Hidden Courtyard,269,4863,95,1451,0.055316,0.065472
+lci,TradDraft,9,Orazca Puzzle-Door,272,4863,67,1451,0.055933,0.046175
+lci,TradDraft,10,Cartographer's Companion,241,4861,55,1451,0.049578,0.037905
+lci,TradDraft,10,Marauding Brinefang,274,4861,65,1451,0.056367,0.044797
+lci,TradDraft,10,Disturbed Slumber,371,4861,127,1451,0.076322,0.087526
+lci,TradDraft,10,Disruptor Wanderglyph,405,4861,105,1451,0.083316,0.072364
+lci,TradDraft,10,Vito's Inquisitor,324,4861,81,1451,0.066653,0.055824
+ltr,PremierDraft,1,Gimli's Fury,2679,28016,546,5131,0.095624,0.106412
+ltr,PremierDraft,1,Gimli's Axe,2795,28016,458,5131,0.099764,0.089261
+ltr,PremierDraft,1,Uruk-hai Berserker,2871,28016,473,5131,0.102477,0.092185
+ltr,PremierDraft,1,Rally at the Hornburg,2849,28016,570,5131,0.101692,0.111089
+ltr,PremierDraft,1,"Now for Wrath, Now for Ruin!",2815,28016,562,5131,0.100478,0.10953
+ltr,PremierDraft,2,Battle-Scarred Goblin,2716,27985,542,5129,0.097052,0.105674
+ltr,PremierDraft,2,Rush the Room,2821,27985,479,5129,0.100804,0.093391
+ltr,PremierDraft,2,Chance-Met Elves,2696,27985,531,5129,0.096337,0.103529
+ltr,PremierDraft,2,Generous Ent,2779,27985,474,5129,0.099303,0.092416
+ltr,PremierDraft,2,Dunland Crebain,2386,27985,471,5129,0.08526,0.091831
+ltr,PremierDraft,3,Haradrim Spearmaster,2678,27952,561,5126,0.095807,0.109442
+ltr,PremierDraft,3,Slip On the Ring,2796,27952,449,5126,0.100029,0.087593
+ltr,PremierDraft,3,Protector of Gondor,2658,27952,541,5126,0.095092,0.10554
+ltr,PremierDraft,3,Errand-Rider of Gondor,2398,27952,491,5126,0.08579,0.095786
+ltr,PremierDraft,3,Dunland Crebain,1808,27952,376,5126,0.064682,0.073352
+ltr,PremierDraft,4,Hithlain Knots,2555,27944,523,5127,0.091433,0.102009
+ltr,PremierDraft,4,Dúnedain Blade,2682,27944,441,5127,0.095978,0.086015
+ltr,PremierDraft,4,Rally at the Hornburg,1809,27944,379,5127,0.064737,0.073922
+ltr,PremierDraft,4,The Black Breath,2628,27944,529,5127,0.094045,0.103179
+ltr,PremierDraft,4,Cast into the Fire,2768,27944,465,5127,0.099055,0.090696
+ltr,PremierDraft,5,Birthday Escape,1644,27934,356,5126,0.058853,0.06945
+ltr,PremierDraft,5,Rally at the Hornburg,1403,27934,305,5126,0.050226,0.059501
+ltr,PremierDraft,5,Protector of Gondor,2199,27934,451,5126,0.078721,0.087983
+ltr,PremierDraft,5,Mirrormere Guardian,2637,27934,522,5126,0.094401,0.101834
+ltr,PremierDraft,5,Snarling Warg,2543,27934,429,5126,0.091036,0.083691
+ltr,PremierDraft,6,Isolation at Orthanc,2385,27932,486,5125,0.085386,0.094829
+ltr,PremierDraft,6,Rally at the Hornburg,1081,27932,245,5125,0.038701,0.047805
+ltr,PremierDraft,6,Quarrel's End,2083,27932,426,5125,0.074574,0.083122
+ltr,PremierDraft,6,Nasty End,2246,27932,373,5125,0.08041,0.07278
+ltr,PremierDraft,6,The Torment of Gollum,1249,27932,267,5125,0.044716,0.052098
+ltr,PremierDraft,7,Nasty End,1908,27925,397,5123,0.068326,0.077494
+ltr,PremierDraft,7,Pelargir Survivor,1710,27925,352,5123,0.061235,0.06871
+ltr,PremierDraft,7,Stone of Erech,910,27925,131,5123,0.032587,0.025571
+ltr,PremierDraft,7,Errand-Rider of Gondor,843,27925,189,5123,0.030188,0.036892
+ltr,PremierDraft,7,Fire of Orthanc,2582,27925,442,5123,0.092462,0.086278
+ltr,PremierDraft,8,Birthday Escape,632,27919,156,5124,0.022637,0.030445
+ltr,PremierDraft,8,Wizard's Rockets,2587,27919,436,5124,0.092661,0.08509
+ltr,PremierDraft,8,Mirkwood Spider,1891,27919,311,5124,0.067732,0.060695
+ltr,PremierDraft,8,Sam's Desperate Rescue,1384,27919,289,5124,0.049572,0.056401
+ltr,PremierDraft,8,Soothing of Sméagol,1315,27919,274,5124,0.047101,0.053474
+ltr,PremierDraft,9,Gimli's Axe,2486,27913,405,5123,0.089062,0.079055
+ltr,PremierDraft,9,Gimli's Fury,2254,27913,460,5123,0.080751,0.089791
+ltr,PremierDraft,9,Oliphaunt,911,27913,211,5123,0.032637,0.041187
+ltr,PremierDraft,9,"Now for Wrath, Now for Ruin!",2236,27913,449,5123,0.080106,0.087644
+ltr,PremierDraft,9,Knights of Dol Amroth,2152,27913,358,5123,0.077097,0.069881
+ltr,PremierDraft,10,Shower of Arrows,2346,27902,386,5121,0.08408,0.075376
+ltr,PremierDraft,10,Haradrim Spearmaster,876,27902,198,5121,0.031396,0.038664
+ltr,PremierDraft,10,Sam's Desperate Rescue,680,27902,161,5121,0.024371,0.031439
+ltr,PremierDraft,10,You Cannot Pass!,534,27902,64,5121,0.019138,0.012498
+ltr,PremierDraft,10,Rush the Room,2427,27902,413,5121,0.086983,0.080648
+ltr,TradDraft,1,Mordor Trebuchet,400,3805,93,1177,0.105125,0.079014
+ltr,TradDraft,1,Dunland Crebain,361,3805,131,1177,0.094875,0.1113
+ltr,TradDraft,1,Mirkwood Spider,374,3805,97,1177,0.098292,0.082413
+ltr,TradDraft,1,Slip On the Ring,382,3805,100,1177,0.100394,0.084962
+ltr,TradDraft,1,Breaking of the Fellowship,392,3805,138,1177,0.103022,0.117247
+ltr,TradDraft,2,Rohirrim Lancer,382,3805,150,1177,0.100394,0.127443
+ltr,TradDraft,2,Escape from Orthanc,378,3805,96,1177,0.099343,0.081563
+ltr,TradDraft,2,Lórien Revealed,350,3805,128,1177,0.091984,0.108751
+ltr,TradDraft,2,Snarling Warg,410,3805,144,1177,0.107753,0.122345
+ltr,TradDraft,2,Esquire of the King,363,3805,129,1177,0.095401,0.109601
+ltr,TradDraft,3,Fire of Orthanc,382,3801,139,1176,0.1005,0.118197
+ltr,TradDraft,3,Mushroom Watchdogs,385,3801,99,1176,0.101289,0.084184
+ltr,TradDraft,3,Great Hall of the Citadel,400,3801,104,1176,0.105235,0.088435
+ltr,TradDraft,3,Snarling Warg,389,3801,140,1176,0.102341,0.119048
+ltr,TradDraft,3,Ithilien Kingfisher,375,3801,135,1176,0.098658,0.114796
+ltr,TradDraft,4,Mirkwood Bats,316,3803,77,1177,0.083092,0.065421
+ltr,TradDraft,4,Brandywine Farmer,361,3803,95,1177,0.094925,0.080714
+ltr,TradDraft,4,Easterling Vanguard,288,3803,105,1177,0.07573,0.08921
+ltr,TradDraft,4,Orcish Medicine,343,3803,122,1177,0.090192,0.103653
+ltr,TradDraft,4,Goblin Fireleaper,87,3803,42,1177,0.022877,0.035684
+ltr,TradDraft,5,Shower of Arrows,394,3801,101,1177,0.103657,0.085811
+ltr,TradDraft,5,Dreadful as the Storm,358,3801,129,1177,0.094186,0.109601
+ltr,TradDraft,5,Wose Pathfinder,260,3801,63,1177,0.068403,0.053526
+ltr,TradDraft,5,Surrounded by Orcs,366,3801,96,1177,0.09629,0.081563
+ltr,TradDraft,5,Escape from Orthanc,373,3801,100,1177,0.098132,0.084962
+ltr,TradDraft,6,Pippin's Bravery,360,3799,92,1177,0.094762,0.078165
+ltr,TradDraft,6,Deceive the Messenger,290,3799,71,1177,0.076336,0.060323
+ltr,TradDraft,6,Surrounded by Orcs,315,3799,79,1177,0.082917,0.06712
+ltr,TradDraft,6,Elven Farsight,362,3799,94,1177,0.095288,0.079864
+ltr,TradDraft,6,Shire Scarecrow,377,3799,133,1177,0.099237,0.112999
+ltr,TradDraft,7,Bombadil's Song,344,3799,128,1177,0.09055,0.108751
+ltr,TradDraft,7,Sam's Desperate Rescue,206,3799,80,1177,0.054225,0.067969
+ltr,TradDraft,7,Nimrodel Watcher,347,3799,123,1177,0.09134,0.104503
+ltr,TradDraft,7,Willow-Wind,355,3799,125,1177,0.093446,0.106202
+ltr,TradDraft,7,Captain of Umbar,301,3799,107,1177,0.079231,0.090909
+ltr,TradDraft,8,Dreadful as the Storm,317,3797,115,1177,0.083487,0.097706
+ltr,TradDraft,8,Chance-Met Elves,282,3797,103,1177,0.074269,0.087511
+ltr,TradDraft,8,Brandywine Farmer,337,3797,90,1177,0.088754,0.076466
+ltr,TradDraft,8,Morgul-Knife Wound,249,3797,64,1177,0.065578,0.054376
+ltr,TradDraft,8,Rush the Room,342,3797,119,1177,0.090071,0.101105
+ltr,TradDraft,9,Mirkwood Spider,252,3796,56,1177,0.066386,0.047579
+ltr,TradDraft,9,Bombadil's Song,343,3796,88,1177,0.090358,0.074766
+ltr,TradDraft,9,Shower of Arrows,329,3796,88,1177,0.08667,0.074766
+ltr,TradDraft,9,Nimrodel Watcher,290,3796,103,1177,0.076396,0.087511
+ltr,TradDraft,9,Breaking of the Fellowship,163,3796,63,1177,0.04294,0.053526
+ltr,TradDraft,10,Escape from Orthanc,292,3795,68,1177,0.076943,0.057774
+ltr,TradDraft,10,Slip On the Ring,229,3795,54,1177,0.060343,0.045879
+ltr,TradDraft,10,Lórien Revealed,67,3795,33,1177,0.017655,0.028037
+ltr,TradDraft,10,Shower of Arrows,333,3795,92,1177,0.087747,0.078165
+ltr,TradDraft,10,Knights of Dol Amroth,277,3795,75,1177,0.072991,0.063721
+mh3,PremierDraft,1,Galvanic Discharge,1711,18090,395,3627,0.094583,0.108905
+mh3,PremierDraft,1,Nyxborn Hydra,1762,18090,393,3627,0.097402,0.108354
+mh3,PremierDraft,1,Breathe Your Last,1708,18090,378,3627,0.094417,0.104218
+mh3,PremierDraft,1,Hexgold Slith,1644,18090,362,3627,0.090879,0.099807
+mh3,PremierDraft,1,Molten Gatekeeper,1701,18090,310,3627,0.09403,0.08547
+mh3,PremierDraft,2,Writhing Chrysalis,994,18073,246,3626,0.054999,0.067843
+mh3,PremierDraft,2,Sage of the Unknowable,1779,18073,313,3626,0.098434,0.086321
+mh3,PremierDraft,2,Faithful Watchdog,1655,18073,290,3626,0.091573,0.079978
+mh3,PremierDraft,2,Siege Smash,1661,18073,299,3626,0.091905,0.08246
+mh3,PremierDraft,2,Nyxborn Hydra,1606,18073,289,3626,0.088862,0.079702
+mh3,PremierDraft,3,Cyclops Superconductor,1620,18062,285,3626,0.089691,0.078599
+mh3,PremierDraft,3,Writhing Chrysalis,491,18062,133,3626,0.027184,0.03668
+mh3,PremierDraft,3,Galvanic Discharge,939,18062,221,3626,0.051988,0.060949
+mh3,PremierDraft,3,Gift of the Viper,1673,18062,306,3626,0.092625,0.084391
+mh3,PremierDraft,3,Temperamental Oozewagg,1591,18062,349,3626,0.088085,0.096249
+mh3,PremierDraft,4,Gravedig,1707,18063,296,3625,0.094503,0.081655
+mh3,PremierDraft,4,Molten Gatekeeper,1471,18063,328,3625,0.081437,0.090483
+mh3,PremierDraft,4,Inventor's Axe,1689,18063,371,3625,0.093506,0.102345
+mh3,PremierDraft,4,Retrofitted Transmogrant,1656,18063,357,3625,0.091679,0.098483
+mh3,PremierDraft,4,Contaminated Landscape,1705,18063,318,3625,0.094392,0.087724
+mh3,PremierDraft,5,Warped Tusker,1309,18055,219,3625,0.072501,0.060414
+mh3,PremierDraft,5,Thraben Charm,1393,18055,320,3625,0.077153,0.088276
+mh3,PremierDraft,5,Conduit Goblin,1085,18055,258,3625,0.060094,0.071172
+mh3,PremierDraft,5,Fetid Gargantua,1514,18055,273,3625,0.083855,0.07531
+mh3,PremierDraft,5,Petrifying Meddler,1293,18055,231,3625,0.071615,0.063724
+mh3,PremierDraft,6,Deceptive Landscape,1517,18051,338,3625,0.08404,0.093241
+mh3,PremierDraft,6,Dreamdrinker Vampire,1365,18051,241,3625,0.075619,0.066483
+mh3,PremierDraft,6,Scurrilous Sentry,1470,18051,266,3625,0.081436,0.073379
+mh3,PremierDraft,6,"Skoa, Embermage",1368,18051,302,3625,0.075785,0.08331
+mh3,PremierDraft,6,Thraben Charm,1216,18051,218,3625,0.067365,0.060138
+mh3,PremierDraft,7,Cyclops Superconductor,1285,18048,217,3625,0.071199,0.059862
+mh3,PremierDraft,7,Siege Smash,1554,18048,349,3625,0.086104,0.096276
+mh3,PremierDraft,7,Gift of the Viper,1380,18048,243,3625,0.076463,0.067034
+mh3,PremierDraft,7,Bountiful Landscape,1072,18048,249,3625,0.059397,0.06869
+mh3,PremierDraft,7,"Skoa, Embermage",1334,18048,240,3625,0.073914,0.066207
+mh3,PremierDraft,8,Inventor's Axe,1472,18037,265,3621,0.08161,0.073184
+mh3,PremierDraft,8,Siege Smash,1475,18037,266,3621,0.081776,0.07346
+mh3,PremierDraft,8,Hexgold Slith,723,18037,174,3621,0.040084,0.048053
+mh3,PremierDraft,8,Conduit Goblin,603,18037,149,3621,0.033431,0.041149
+mh3,PremierDraft,8,Smelted Chargebug,872,18037,202,3621,0.048345,0.055786
+mh3,PremierDraft,9,Drossclaw,1272,18031,226,3621,0.070545,0.062414
+mh3,PremierDraft,9,Perilous Landscape,967,18031,219,3621,0.05363,0.060481
+mh3,PremierDraft,9,Deem Inferior,950,18031,215,3621,0.052687,0.059376
+mh3,PremierDraft,9,Nyxborn Hydra,377,18031,98,3621,0.020908,0.027064
+mh3,PremierDraft,9,Meteoric Mace,594,18031,97,3621,0.032943,0.026788
+mh3,PremierDraft,10,Fowl Strike,1093,18026,191,3622,0.060635,0.052733
+mh3,PremierDraft,10,Molten Gatekeeper,531,18026,134,3622,0.029457,0.036996
+mh3,PremierDraft,10,Snow-Covered Wastes,567,18026,90,3622,0.031455,0.024848
+mh3,PremierDraft,10,Siege Smash,1272,18026,234,3622,0.070565,0.064605
+mh3,PremierDraft,10,Shattered Landscape,876,18026,155,3622,0.048596,0.042794
+mh3,TradDraft,1,Sheltering Landscape,239,2512,68,863,0.095143,0.078795
+mh3,TradDraft,1,Lethal Throwdown,96,2512,46,863,0.038217,0.053302
+mh3,TradDraft,1,Gravedig,215,2512,61,863,0.085589,0.070684
+mh3,TradDraft,1,Unfathomable Truths,254,2512,100,863,0.101115,0.115875
+mh3,TradDraft,1,Molten Gatekeeper,245,2512,72,863,0.097532,0.08343
+mh3,TradDraft,2,Gift of the Viper,259,2511,106,862,0.103146,0.12297
+mh3,TradDraft,2,The Creation of Avacyn,82,2511,44,862,0.032656,0.051044
+mh3,TradDraft,2,Riddle Gate Gargoyle,242,2511,98,862,0.096376,0.113689
+mh3,TradDraft,2,Cranial Ram,225,2511,63,862,0.089606,0.073086
+mh3,TradDraft,2,Tempest Harvester,223,2511,63,862,0.088809,0.073086
+mh3,TradDraft,3,Fanged Flames,177,2509,46,861,0.070546,0.053426
+mh3,TradDraft,3,Glimpse the Impossible,216,2509,61,861,0.08609,0.070848
+mh3,TradDraft,3,Proud Pack-Rhino,96,2509,46,861,0.038262,0.053426
+mh3,TradDraft,3,Retrofitted Transmogrant,231,2509,92,861,0.092069,0.106852
+mh3,TradDraft,3,Bountiful Landscape,206,2509,82,861,0.082104,0.095238
+mh3,TradDraft,4,Jolted Awake,223,2509,58,861,0.08888,0.067364
+mh3,TradDraft,4,Cyclops Superconductor,191,2509,48,861,0.076126,0.055749
+mh3,TradDraft,4,Galvanic Discharge,89,2509,47,861,0.035472,0.054588
+mh3,TradDraft,4,Refurbished Familiar,178,2509,45,861,0.070945,0.052265
+mh3,TradDraft,4,Deceptive Landscape,211,2509,58,861,0.084097,0.067364
+mh3,TradDraft,5,Deceptive Landscape,213,2509,57,861,0.084894,0.066202
+mh3,TradDraft,5,Voidpouncer,177,2509,46,861,0.070546,0.053426
+mh3,TradDraft,5,Sarpadian Simulacrum,217,2509,87,861,0.086489,0.101045
+mh3,TradDraft,5,Aether Spike,188,2509,77,861,0.07493,0.089431
+mh3,TradDraft,5,Petrifying Meddler,197,2509,80,861,0.078517,0.092915
+mh3,TradDraft,6,Drossclaw,190,2507,87,861,0.075788,0.101045
+mh3,TradDraft,6,Expel the Unworthy,218,2507,91,861,0.086957,0.105691
+mh3,TradDraft,6,Sarpadian Simulacrum,236,2507,66,861,0.094136,0.076655
+mh3,TradDraft,6,Aether Spike,176,2507,75,861,0.070203,0.087108
+mh3,TradDraft,6,Aerie Auxiliary,115,2507,52,861,0.045872,0.060395
+mh3,TradDraft,7,Thriving Skyclaw,187,2506,81,861,0.074621,0.094077
+mh3,TradDraft,7,Warped Tusker,128,2506,56,861,0.051077,0.065041
+mh3,TradDraft,7,Gravedig,195,2506,55,861,0.077813,0.063879
+mh3,TradDraft,7,Deem Inferior,166,2506,69,861,0.066241,0.080139
+mh3,TradDraft,7,Cyclops Superconductor,187,2506,53,861,0.074621,0.061556
+mh3,TradDraft,8,Perilous Landscape,152,2506,37,861,0.060654,0.042973
+mh3,TradDraft,8,Infernal Captor,176,2506,46,861,0.070231,0.053426
+mh3,TradDraft,8,Nadier's Nightblade,74,2506,39,861,0.029529,0.045296
+mh3,TradDraft,8,Sarpadian Simulacrum,202,2506,81,861,0.080607,0.094077
+mh3,TradDraft,8,Sheltering Landscape,157,2506,65,861,0.06265,0.075494
+mh3,TradDraft,9,Deem Inferior,130,2506,56,861,0.051875,0.065041
+mh3,TradDraft,9,Unfathomable Truths,111,2506,49,861,0.044294,0.056911
+mh3,TradDraft,9,Obstinate Gargoyle,164,2506,64,861,0.065443,0.074332
+mh3,TradDraft,9,Charitable Levy,77,2506,34,861,0.030726,0.039489
+mh3,TradDraft,9,Expel the Unworthy,118,2506,33,861,0.047087,0.038328
+mh3,TradDraft,10,The Creation of Avacyn,60,2505,34,861,0.023952,0.039489
+mh3,TradDraft,10,Rosecot Knight,182,2505,51,861,0.072655,0.059233
+mh3,TradDraft,10,Cyclops Superconductor,130,2505,36,861,0.051896,0.041812
+mh3,TradDraft,10,Inventor's Axe,142,2505,57,861,0.056687,0.066202
+mh3,TradDraft,10,Fowl Strike,140,2505,41,861,0.055888,0.047619
+mkm,PremierDraft,1,Behind the Mask,2024,21445,321,4024,0.094381,0.079771
+mkm,PremierDraft,1,Rubblebelt Braggart,1949,21445,324,4024,0.090884,0.080517
+mkm,PremierDraft,1,Make Your Move,2067,21445,425,4024,0.096386,0.105616
+mkm,PremierDraft,1,Case of the Gateway Express,846,21445,195,4024,0.03945,0.048459
+mkm,PremierDraft,1,Dramatic Accusation,1934,21445,399,4024,0.090184,0.099155
+mkm,PremierDraft,2,Crowd-Control Warden,1985,21436,328,4024,0.092601,0.081511
+mkm,PremierDraft,2,Auspicious Arrival,1989,21436,410,4024,0.092788,0.101889
+mkm,PremierDraft,2,Bubble Smuggler,2069,21436,352,4024,0.09652,0.087475
+mkm,PremierDraft,2,Vitu-Ghazi Inspector,1940,21436,400,4024,0.090502,0.099404
+mkm,PremierDraft,2,Topiary Panther,1984,21436,341,4024,0.092555,0.084742
+mkm,PremierDraft,3,Innocent Bystander,1950,21425,411,4022,0.091015,0.102188
+mkm,PremierDraft,3,Cerebral Confiscation,2021,21425,418,4022,0.094329,0.103928
+mkm,PremierDraft,3,Novice Inspector,1131,21425,250,4022,0.052789,0.062158
+mkm,PremierDraft,3,Make Your Move,1878,21425,319,4022,0.087655,0.079314
+mkm,PremierDraft,3,Suspicious Detonation,1938,21425,332,4022,0.090455,0.082546
+mkm,PremierDraft,4,Rubblebelt Maverick,1755,21419,365,4021,0.081937,0.090773
+mkm,PremierDraft,4,Behind the Mask,1965,21419,335,4021,0.091741,0.083313
+mkm,PremierDraft,4,On the Job,1858,21419,316,4021,0.086745,0.078587
+mkm,PremierDraft,4,Make Your Move,1862,21419,382,4021,0.086932,0.095001
+mkm,PremierDraft,4,Snarling Gorehound,1892,21419,387,4021,0.088333,0.096245
+mkm,PremierDraft,5,Faerie Snoop,1745,21407,281,4019,0.081515,0.069918
+mkm,PremierDraft,5,Branch of Vitu-Ghazi,829,21407,195,4019,0.038726,0.04852
+mkm,PremierDraft,5,Goblin Maskmaker,1866,21407,385,4019,0.087168,0.095795
+mkm,PremierDraft,5,Inside Source,741,21407,173,4019,0.034615,0.043046
+mkm,PremierDraft,5,Suspicious Detonation,1808,21407,308,4019,0.084458,0.076636
+mkm,PremierDraft,6,Innocent Bystander,1736,21409,277,4020,0.081087,0.068905
+mkm,PremierDraft,6,Slime Against Humanity,1795,21409,302,4020,0.083843,0.075124
+mkm,PremierDraft,6,Behind the Mask,1940,21409,330,4020,0.090616,0.08209
+mkm,PremierDraft,6,Toxin Analysis,1846,21409,313,4020,0.086225,0.077861
+mkm,PremierDraft,6,Reasonable Doubt,1684,21409,347,4020,0.078659,0.086318
+mkm,PremierDraft,7,The Chase Is On,1607,21399,268,4019,0.075097,0.066683
+mkm,PremierDraft,7,Bubble Smuggler,1667,21399,341,4019,0.077901,0.084847
+mkm,PremierDraft,7,Basilica Stalker,1593,21399,327,4019,0.074443,0.081364
+mkm,PremierDraft,7,Offender at Large,1571,21399,268,4019,0.073415,0.066683
+mkm,PremierDraft,7,Shady Informant,1686,21399,290,4019,0.078789,0.072157
+mkm,PremierDraft,8,Unauthorized Exit,1360,21393,221,4018,0.063572,0.055002
+mkm,PremierDraft,8,Rubblebelt Braggart,1705,21393,353,4018,0.079699,0.087855
+mkm,PremierDraft,8,Reasonable Doubt,1438,21393,238,4018,0.067218,0.059233
+mkm,PremierDraft,8,Unscrupulous Agent,1069,21393,170,4018,0.04997,0.04231
+mkm,PremierDraft,8,Loxodon Eavesdropper,628,21393,148,4018,0.029355,0.036834
+mkm,PremierDraft,9,Behind the Mask,1866,21391,296,4017,0.087233,0.073687
+mkm,PremierDraft,9,Rubblebelt Braggart,1463,21391,241,4017,0.068393,0.059995
+mkm,PremierDraft,9,Goblin Maskmaker,1231,21391,259,4017,0.057548,0.064476
+mkm,PremierDraft,9,Auspicious Arrival,655,21391,150,4017,0.03062,0.037341
+mkm,PremierDraft,9,Haazda Vigilante,989,21391,212,4017,0.046234,0.052776
+mkm,PremierDraft,10,Riftburst Hellion,789,21386,182,4016,0.036893,0.045319
+mkm,PremierDraft,10,Offender at Large,877,21386,194,4016,0.041008,0.048307
+mkm,PremierDraft,10,Rakish Scoundrel,1204,21386,197,4016,0.056299,0.049054
+mkm,PremierDraft,10,Faerie Snoop,754,21386,115,4016,0.035257,0.028635
+mkm,PremierDraft,10,Auspicious Arrival,463,21386,113,4016,0.02165,0.028137
+mkm,TradDraft,1,Suspicious Detonation,459,4897,162,1511,0.093731,0.107214
+mkm,TradDraft,1,Loxodon Eavesdropper,470,4897,127,1511,0.095977,0.08405
+mkm,TradDraft,1,Due Diligence,463,4897,127,1511,0.094548,0.08405
+mkm,TradDraft,1,Snarling Gorehound,479,4897,132,1511,0.097815,0.087359
+mkm,TradDraft,1,"Ezrim, Agency Chief",71,4897,37,1511,0.014499,0.024487
+mkm,TradDraft,2,Riftburst Hellion,471,4889,175,1510,0.096339,0.115894
+mkm,TradDraft,2,Fanatical Strength,469,4889,123,1510,0.09593,0.081457
+mkm,TradDraft,2,Sanguine Savior,464,4889,124,1510,0.094907,0.082119
+mkm,TradDraft,2,Flourishing Bloom-Kin,182,4889,75,1510,0.037226,0.049669
+mkm,TradDraft,2,Unscrupulous Agent,477,4889,129,1510,0.097566,0.08543
+mkm,TradDraft,3,Rakish Scoundrel,458,4886,163,1508,0.093737,0.10809
+mkm,TradDraft,3,Demand Answers,464,4886,123,1508,0.094965,0.081565
+mkm,TradDraft,3,Public Thoroughfare,457,4886,161,1508,0.093533,0.106764
+mkm,TradDraft,3,Granite Witness,392,4886,140,1508,0.080229,0.092838
+mkm,TradDraft,3,Magnetic Snuffler,191,4886,76,1508,0.039091,0.050398
+mkm,TradDraft,4,Griffnaut Tracker,433,4884,160,1508,0.088657,0.106101
+mkm,TradDraft,4,Seasoned Consultant,388,4884,143,1508,0.079443,0.094828
+mkm,TradDraft,4,Due Diligence,487,4884,129,1508,0.099713,0.085544
+mkm,TradDraft,4,Haazda Vigilante,460,4884,122,1508,0.094185,0.080902
+mkm,TradDraft,4,Slice from the Shadows,362,4884,131,1508,0.07412,0.08687
+mkm,TradDraft,5,Magnifying Glass,441,4884,111,1508,0.090295,0.073607
+mkm,TradDraft,5,Rot Farm Mortipede,443,4884,158,1508,0.090704,0.104775
+mkm,TradDraft,5,Bubble Smuggler,411,4884,106,1508,0.084152,0.070292
+mkm,TradDraft,5,Out Cold,401,4884,103,1508,0.082105,0.068302
+mkm,TradDraft,5,Repeat Offender,395,4884,103,1508,0.080876,0.068302
+mkm,TradDraft,6,Undercover Crocodelf,377,4881,95,1507,0.077238,0.063039
+mkm,TradDraft,6,Gadget Technician,287,4881,72,1507,0.058799,0.047777
+mkm,TradDraft,6,Magnifying Glass,478,4881,132,1507,0.097931,0.087591
+mkm,TradDraft,6,Rubblebelt Maverick,333,4881,118,1507,0.068224,0.078301
+mkm,TradDraft,6,Defenestrated Phantom,434,4881,119,1507,0.088916,0.078965
+mkm,TradDraft,7,Behind the Mask,452,4877,157,1507,0.09268,0.10418
+mkm,TradDraft,7,Macabre Reconstruction,405,4877,142,1507,0.083043,0.094227
+mkm,TradDraft,7,Museum Nightwatch,227,4877,85,1507,0.046545,0.056403
+mkm,TradDraft,7,Airtight Alibi,415,4877,143,1507,0.085093,0.094891
+mkm,TradDraft,7,Alley Assailant,409,4877,112,1507,0.083863,0.07432
+mkm,TradDraft,8,Slime Against Humanity,407,4875,149,1507,0.083487,0.098872
+mkm,TradDraft,8,Goblin Maskmaker,366,4875,132,1507,0.075077,0.087591
+mkm,TradDraft,8,Curious Cadaver,84,4875,42,1507,0.017231,0.02787
+mkm,TradDraft,8,Sudden Setback,124,4875,53,1507,0.025436,0.035169
+mkm,TradDraft,8,Airtight Alibi,366,4875,127,1507,0.075077,0.084273
+mkm,TradDraft,9,Due Diligence,321,4869,82,1505,0.065927,0.054485
+mkm,TradDraft,9,The Chase Is On,281,4869,70,1505,0.057712,0.046512
+mkm,TradDraft,9,Snarling Gorehound,215,4869,51,1505,0.044157,0.033887
+mkm,TradDraft,9,Vitu-Ghazi Inspector,212,4869,79,1505,0.043541,0.052492
+mkm,TradDraft,9,On the Job,196,4869,74,1505,0.040255,0.049169
+mkm,TradDraft,10,Riftburst Hellion,193,4870,76,1506,0.03963,0.050465
+mkm,TradDraft,10,Shady Informant,279,4870,70,1506,0.05729,0.046481
+mkm,TradDraft,10,Benthic Criminologists,365,4870,99,1506,0.074949,0.065737
+mkm,TradDraft,10,Unscrupulous Agent,141,4870,32,1506,0.028953,0.021248
+mkm,TradDraft,10,Haazda Vigilante,185,4870,46,1506,0.037988,0.030544
+mom,PremierDraft,1,Hangar Scrounger,2284,29313,389,5562,0.077918,0.069939
+mom,PremierDraft,1,Rampaging Geoderm,1309,29313,209,5562,0.044656,0.037576
+mom,PremierDraft,1,Final Flourish,2351,29313,408,5562,0.080203,0.073355
+mom,PremierDraft,1,Ephara's Dispersal,2358,29313,484,5562,0.080442,0.087019
+mom,PremierDraft,1,Golden-Scale Aeronaut,2413,29313,422,5562,0.082318,0.075872
+mom,PremierDraft,2,Flitting Guerrilla,2283,29282,398,5562,0.077966,0.071557
+mom,PremierDraft,2,Sigiled Sentinel,2305,29282,471,5562,0.078717,0.084682
+mom,PremierDraft,2,Halo-Charged Skaab,2356,29282,415,5562,0.080459,0.074613
+mom,PremierDraft,2,Tarkir Duneshaper,2697,29282,544,5562,0.092104,0.097807
+mom,PremierDraft,2,Knight of the New Coalition,2338,29282,475,5562,0.079844,0.085401
+mom,PremierDraft,3,Preening Champion,1410,29252,312,5559,0.048202,0.056125
+mom,PremierDraft,3,Pyretic Prankster,2558,29252,530,5559,0.087447,0.095341
+mom,PremierDraft,3,Alabaster Host Intercessor,2097,29252,358,5559,0.071687,0.0644
+mom,PremierDraft,3,Iridescent Blademaster,2334,29252,483,5559,0.079789,0.086886
+mom,PremierDraft,3,Ichor Shade,2321,29252,403,5559,0.079345,0.072495
+mom,PremierDraft,4,Swordsworn Cavalier,2138,29243,455,5557,0.073112,0.081879
+mom,PremierDraft,4,Preening Champion,889,29243,217,5557,0.0304,0.03905
+mom,PremierDraft,4,Phyrexian Archivist,2298,29243,393,5557,0.078583,0.070722
+mom,PremierDraft,4,Akki Scrapchomper,2269,29243,472,5557,0.077591,0.084938
+mom,PremierDraft,4,Tranquil Cove,1385,29243,304,5557,0.047362,0.054706
+mom,PremierDraft,5,Flitting Guerrilla,2146,29230,453,5556,0.073418,0.081533
+mom,PremierDraft,5,Aetherblade Agent,1507,29230,244,5556,0.051557,0.043916
+mom,PremierDraft,5,Dreg Recycler,2218,29230,463,5556,0.075881,0.083333
+mom,PremierDraft,5,Seed of Hope,2240,29230,466,5556,0.076634,0.083873
+mom,PremierDraft,5,Ral's Reinforcements,1897,29230,324,5556,0.064899,0.058315
+mom,PremierDraft,6,Halo-Charged Skaab,2188,29222,462,5555,0.074875,0.083168
+mom,PremierDraft,6,Enduring Bondwarden,1995,29222,420,5555,0.06827,0.075608
+mom,PremierDraft,6,Skittering Surveyor,1347,29222,220,5555,0.046095,0.039604
+mom,PremierDraft,6,War Historian,1986,29222,412,5555,0.067962,0.074167
+mom,PremierDraft,6,Alabaster Host Sanctifier,1737,29222,302,5555,0.059442,0.054365
+mom,PremierDraft,7,Bladed Battle-Fan,2175,29210,379,5553,0.074461,0.068251
+mom,PremierDraft,7,Mirrodin Avenged,2066,29210,425,5553,0.070729,0.076535
+mom,PremierDraft,7,Tidal Terror,1831,29210,316,5553,0.062684,0.056906
+mom,PremierDraft,7,Etched Host Doombringer,2002,29210,352,5553,0.068538,0.063389
+mom,PremierDraft,7,Swiftwater Cliffs,1160,29210,192,5553,0.039712,0.034576
+mom,PremierDraft,8,Consuming Aetherborn,1990,29197,336,5551,0.068158,0.06053
+mom,PremierDraft,8,Serpent-Blade Assailant,1350,29197,295,5551,0.046238,0.053144
+mom,PremierDraft,8,Eyes of Gitaxias,1074,29197,240,5551,0.036785,0.043235
+mom,PremierDraft,8,Temporal Cleansing,1183,29197,260,5551,0.040518,0.046838
+mom,PremierDraft,8,Searing Barb,1878,29197,390,5551,0.064322,0.070258
+mom,PremierDraft,9,Unseal the Necropolis,1206,29194,264,5552,0.04131,0.04755
+mom,PremierDraft,9,Mirrodin Avenged,1853,29194,318,5552,0.063472,0.057277
+mom,PremierDraft,9,Vengeant Earth,2161,29194,378,5552,0.074022,0.068084
+mom,PremierDraft,9,Blighted Burgeoning,720,29194,168,5552,0.024663,0.030259
+mom,PremierDraft,9,Ephara's Dispersal,408,29194,106,5552,0.013975,0.019092
+mom,PremierDraft,10,Dreg Recycler,1268,29179,278,5550,0.043456,0.05009
+mom,PremierDraft,10,Seed of Hope,1918,29179,333,5550,0.065732,0.06
+mom,PremierDraft,10,Redcap Heelslasher,1614,29179,278,5550,0.055314,0.05009
+mom,PremierDraft,10,Etched Host Doombringer,1618,29179,280,5550,0.055451,0.05045
+mom,PremierDraft,10,Kitesail,1980,29179,351,5550,0.067857,0.063243
+mom,TradDraft,1,Golden-Scale Aeronaut,217,3087,48,952,0.070295,0.05042
+mom,TradDraft,1,Converter Beast,254,3087,63,952,0.082281,0.066176
+mom,TradDraft,1,Bonded Herdbeast,296,3087,76,952,0.095886,0.079832
+mom,TradDraft,1,Knight of the New Coalition,260,3087,65,952,0.084224,0.068277
+mom,TradDraft,1,Scoured Barrens,169,3087,67,952,0.054746,0.070378
+mom,TradDraft,2,Gloomfang Mauler,251,3085,99,952,0.081361,0.103992
+mom,TradDraft,2,Serpent-Blade Assailant,224,3085,87,952,0.072609,0.091387
+mom,TradDraft,2,Invasion of Moag,149,3085,32,952,0.048298,0.033613
+mom,TradDraft,2,Coming In Hot,224,3085,56,952,0.072609,0.058824
+mom,TradDraft,2,Chomping Kavu,275,3085,72,952,0.089141,0.07563
+mom,TradDraft,3,Realmbreaker's Grasp,205,3084,48,952,0.066472,0.05042
+mom,TradDraft,3,Shatter the Source,224,3084,84,952,0.072633,0.088235
+mom,TradDraft,3,Mirran Banesplitter,234,3084,58,952,0.075875,0.060924
+mom,TradDraft,3,Bladed Battle-Fan,255,3084,92,952,0.082685,0.096639
+mom,TradDraft,3,Karsus Depthguard,237,3084,60,952,0.076848,0.063025
+mom,TradDraft,4,Crystal Carapace,242,3079,93,952,0.078597,0.097689
+mom,TradDraft,4,Order of the Mirror,236,3079,89,952,0.076648,0.093487
+mom,TradDraft,4,Dismal Backwater,154,3079,35,952,0.050016,0.036765
+mom,TradDraft,4,Stasis Field,238,3079,61,952,0.077298,0.064076
+mom,TradDraft,4,Sunder the Gateway,225,3079,82,952,0.073076,0.086134
+mom,TradDraft,5,Atraxa's Fall,239,3076,92,952,0.077698,0.096639
+mom,TradDraft,5,Bladed Battle-Fan,236,3076,58,952,0.076723,0.060924
+mom,TradDraft,5,Temporal Cleansing,185,3076,69,952,0.060143,0.072479
+mom,TradDraft,5,Infected Defector,209,3076,53,952,0.067945,0.055672
+mom,TradDraft,5,Arachnoid Adaptation,270,3076,72,952,0.087776,0.07563
+mom,TradDraft,6,Atraxa's Fall,201,3076,46,952,0.065345,0.048319
+mom,TradDraft,6,Stasis Field,203,3076,79,952,0.065995,0.082983
+mom,TradDraft,6,Tidal Terror,207,3076,48,952,0.067295,0.05042
+mom,TradDraft,6,Coming In Hot,222,3076,84,952,0.072172,0.088235
+mom,TradDraft,6,Assimilate Essence,177,3076,68,952,0.057542,0.071429
+mom,TradDraft,7,Swordsworn Cavalier,165,3074,69,952,0.053676,0.072479
+mom,TradDraft,7,Negate,230,3074,86,952,0.074821,0.090336
+mom,TradDraft,7,Ichor Drinker,131,3074,55,952,0.042615,0.057773
+mom,TradDraft,7,Furtive Analyst,248,3074,64,952,0.080677,0.067227
+mom,TradDraft,7,Tidal Terror,174,3074,66,952,0.056604,0.069328
+mom,TradDraft,8,Flywheel Racer,231,3074,90,952,0.075146,0.094538
+mom,TradDraft,8,Protocol Knight,184,3074,69,952,0.059857,0.072479
+mom,TradDraft,8,Bladed Battle-Fan,217,3074,79,952,0.070592,0.082983
+mom,TradDraft,8,Furtive Analyst,245,3074,65,952,0.079701,0.068277
+mom,TradDraft,8,Invasion of Kaladesh,86,3074,37,952,0.027977,0.038866
+mom,TradDraft,9,Bonded Herdbeast,251,3074,61,952,0.081653,0.064076
+mom,TradDraft,9,Golden-Scale Aeronaut,161,3074,36,952,0.052375,0.037815
+mom,TradDraft,9,Burning Sun's Fury,225,3074,83,952,0.073195,0.087185
+mom,TradDraft,9,Bola Slinger,122,3074,51,952,0.039688,0.053571
+mom,TradDraft,9,Halo-Charged Skaab,159,3074,38,952,0.051724,0.039916
+mom,TradDraft,10,Phyrexian Archivist,229,3073,56,952,0.07452,0.058824
+mom,TradDraft,10,Serpent-Blade Assailant,85,3073,39,952,0.02766,0.040966
+mom,TradDraft,10,Oculus Whelp,192,3073,48,952,0.06248,0.05042
+mom,TradDraft,10,Assimilate Essence,73,3073,34,952,0.023755,0.035714
+mom,TradDraft,10,Vengeant Earth,222,3073,80,952,0.072242,0.084034
+msh,PremierDraft,1,Kree Sentinel,929,9728,242,2090,0.095498,0.115789
+msh,PremierDraft,1,Kree Commandos,892,9728,219,2090,0.091694,0.104785
+msh,PremierDraft,1,Depower,943,9728,177,2090,0.096937,0.084689
+msh,PremierDraft,1,Blazing Crescendo,941,9728,177,2090,0.096731,0.084689
+msh,PremierDraft,1,Take Up the Shield,887,9728,166,2090,0.09118,0.079426
+msh,PremierDraft,2,Ninja of the Hand,905,9728,223,2090,0.09303,0.106699
+msh,PremierDraft,2,Machinesmith Automaton,863,9728,158,2090,0.088713,0.075598
+msh,PremierDraft,2,Powerful Broker,924,9728,172,2090,0.094984,0.082297
+msh,PremierDraft,2,Vibranium Energy Daggers,917,9728,223,2090,0.094264,0.106699
+msh,PremierDraft,2,Raft Security Officer,865,9728,210,2090,0.088919,0.100478
+msh,PremierDraft,3,Brave Brawler,865,9728,215,2090,0.088919,0.102871
+msh,PremierDraft,3,Bold Biochemist,933,9728,176,2090,0.095909,0.084211
+msh,PremierDraft,3,Decoy Ploy,890,9728,167,2090,0.091488,0.079904
+msh,PremierDraft,3,Savage Land Dinosaur,956,9728,229,2090,0.098273,0.109569
+msh,PremierDraft,3,Go Nuts!,888,9728,214,2090,0.091283,0.102392
+msh,PremierDraft,4,Stolen Stark Tech,939,9728,236,2090,0.096525,0.112919
+msh,PremierDraft,4,Trickster's Stratagem,764,9728,192,2090,0.078536,0.091866
+msh,PremierDraft,4,Super Strength,905,9728,167,2090,0.09303,0.079904
+msh,PremierDraft,4,Kingpin's Enforcers,904,9728,219,2090,0.092928,0.104785
+msh,PremierDraft,4,Panther Pounce,897,9728,216,2090,0.092208,0.103349
+msh,PremierDraft,5,Agents of HYDRA,857,9728,146,2090,0.088096,0.069856
+msh,PremierDraft,5,Surveillance Room,916,9728,226,2090,0.094161,0.108134
+msh,PremierDraft,5,Hero in Training,309,9728,90,2090,0.031764,0.043062
+msh,PremierDraft,5,Hire a Crew,918,9728,174,2090,0.094367,0.083254
+msh,PremierDraft,5,Stolen Stark Tech,926,9728,220,2090,0.095189,0.105263
+msh,PremierDraft,6,Vibranium Energy Daggers,928,9728,164,2090,0.095395,0.078469
+msh,PremierDraft,6,Savage Land Dinosaur,779,9728,190,2090,0.080078,0.090909
+msh,PremierDraft,6,We Say Thee Nay!,494,9728,128,2090,0.050781,0.061244
+msh,PremierDraft,6,Raft Security Officer,553,9728,140,2090,0.056846,0.066986
+msh,PremierDraft,6,K'un-Lun Warrior,879,9728,168,2090,0.090358,0.080383
+msh,PremierDraft,7,H.E.R.B.I.E. Scout Unit,485,9728,136,2090,0.049856,0.065072
+msh,PremierDraft,7,I Am Iron Man,813,9728,151,2090,0.083573,0.072249
+msh,PremierDraft,7,Vision of Love,857,9728,207,2090,0.088096,0.099043
+msh,PremierDraft,7,Depower,780,9728,187,2090,0.080181,0.089474
+msh,PremierDraft,7,Super Speed,895,9728,173,2090,0.092002,0.082775
+msh,PremierDraft,8,Guerrilla Gorilla,636,9728,115,2090,0.065378,0.055024
+msh,PremierDraft,8,Brave Brawler,266,9728,78,2090,0.027344,0.037321
+msh,PremierDraft,8,Agents of HYDRA,726,9728,136,2090,0.07463,0.065072
+msh,PremierDraft,8,Hell's Kitchen,401,9728,105,2090,0.041221,0.050239
+msh,PremierDraft,8,Crowd of True Believers,732,9728,176,2090,0.075247,0.084211
+msh,PremierDraft,9,I Am Iron Man,717,9728,176,2090,0.073705,0.084211
+msh,PremierDraft,9,Volcanic Villain,809,9728,152,2090,0.083162,0.072727
+msh,PremierDraft,9,Kree Commandos,645,9728,160,2090,0.066303,0.076555
+msh,PremierDraft,9,Depower,618,9728,112,2090,0.063528,0.053589
+msh,PremierDraft,9,S.H.I.E.L.D. Spy Kit,281,9728,80,2090,0.028886,0.038278
+msh,PremierDraft,10,Vibranium Energy Daggers,681,9728,173,2090,0.070004,0.082775
+msh,PremierDraft,10,Powerful Broker,632,9728,117,2090,0.064967,0.055981
+msh,PremierDraft,10,Ninja of the Hand,411,9728,107,2090,0.042249,0.051196
+msh,PremierDraft,10,Volcanic Villain,739,9728,142,2090,0.075966,0.067943
+msh,PremierDraft,10,A.I.M. Synthoids,592,9728,111,2090,0.060855,0.05311
+msh,TradDraft,1,Crimson Operative,83,972,42,338,0.085391,0.12426
+msh,TradDraft,1,Bold Biochemist,77,972,37,338,0.079218,0.109467
+msh,TradDraft,1,Rapid Rescue,92,972,41,338,0.09465,0.121302
+msh,TradDraft,1,A.I.M. Synthoids,94,972,41,338,0.096708,0.121302
+msh,TradDraft,1,Agent of Atlas,74,972,34,338,0.076132,0.100592
+msh,TradDraft,2,Serpent Specialist,117,972,51,338,0.12037,0.150888
+msh,TradDraft,2,Atlantean Cavalry,112,972,48,338,0.115226,0.142012
+msh,TradDraft,2,Machinesmith Automaton,111,972,30,338,0.114198,0.088757
+msh,TradDraft,2,Atlantis Attacks,102,972,44,338,0.104938,0.130178
+msh,TradDraft,2,Super Speed,91,972,40,338,0.093621,0.118343
+msh,TradDraft,3,A.I.M. Scientists,80,972,38,338,0.082305,0.112426
+msh,TradDraft,3,Agents of HYDRA,88,972,40,338,0.090535,0.118343
+msh,TradDraft,3,Kingpin's Enforcers,94,972,41,338,0.096708,0.121302
+msh,TradDraft,3,Super Strength,92,972,40,338,0.09465,0.118343
+msh,TradDraft,3,Super Speed,79,972,35,338,0.081276,0.10355
+msh,TradDraft,4,Decoy Ploy,109,972,54,338,0.11214,0.159763
+msh,TradDraft,4,Agents of S.H.I.E.L.D.,95,972,45,338,0.097737,0.133136
+msh,TradDraft,4,Blazing Crescendo,94,972,43,338,0.096708,0.127219
+msh,TradDraft,4,Hydraulic Helper,110,972,47,338,0.113169,0.139053
+msh,TradDraft,4,Restorative Technique,80,972,36,338,0.082305,0.106509
+msh,TradDraft,5,Knight of Wundagore,94,972,43,338,0.096708,0.127219
+msh,TradDraft,5,Kingpin's Enforcers,88,972,39,338,0.090535,0.115385
+msh,TradDraft,5,Agents of HYDRA,88,972,39,338,0.090535,0.115385
+msh,TradDraft,5,S.H.I.E.L.D. Spy Kit,74,972,34,338,0.076132,0.100592
+msh,TradDraft,5,Repulsor Blast,82,972,36,338,0.084362,0.106509
+msh,TradDraft,6,Bold Biochemist,66,972,31,338,0.067901,0.091716
+msh,TradDraft,6,K'un-Lun Warrior,106,972,43,338,0.109053,0.127219
+msh,TradDraft,6,Depower,81,972,34,338,0.083333,0.100592
+msh,TradDraft,6,Aerial Doombot,70,972,30,338,0.072016,0.088757
+msh,TradDraft,6,Volcanic Villain,85,972,35,338,0.087449,0.10355
+msh,TradDraft,7,Hire a Crew,89,972,40,338,0.091564,0.118343
+msh,TradDraft,7,A.I.M. Synthoids,77,972,34,338,0.079218,0.100592
+msh,TradDraft,7,Unliving Legionnaire,81,972,35,338,0.083333,0.10355
+msh,TradDraft,7,Kree Commandos,73,972,31,338,0.075103,0.091716
+msh,TradDraft,7,Visions of Villainy,76,972,32,338,0.078189,0.094675
+msh,TradDraft,8,Rapid Rescue,88,972,44,338,0.090535,0.130178
+msh,TradDraft,8,Decoy Ploy,87,972,38,338,0.089506,0.112426
+msh,TradDraft,8,Crimson Operative,72,972,32,338,0.074074,0.094675
+msh,TradDraft,8,Kingpin's Enforcers,80,972,32,338,0.082305,0.094675
+msh,TradDraft,8,Powerful Broker,76,972,30,338,0.078189,0.088757
+msh,TradDraft,9,K'un-Lun Warrior,92,972,39,338,0.09465,0.115385
+msh,TradDraft,9,A.I.M. Synthoids,70,972,30,338,0.072016,0.088757
+msh,TradDraft,9,Rapid Rescue,79,972,33,338,0.081276,0.097633
+msh,TradDraft,9,Super Suit,71,972,30,338,0.073045,0.088757
+msh,TradDraft,9,Unliving Legionnaire,76,972,31,338,0.078189,0.091716
+msh,TradDraft,10,Super Speed,69,972,31,338,0.070988,0.091716
+msh,TradDraft,10,Decoy Ploy,71,972,30,338,0.073045,0.088757
+msh,TradDraft,10,Volcanic Villain,81,972,33,338,0.083333,0.097633
+msh,TradDraft,10,Atlantean Cavalry,76,972,30,338,0.078189,0.088757
+neo,PremierDraft,1,Lethal Exploit,1370,15562,380,3747,0.088035,0.101414
+neo,PremierDraft,1,Ironhoof Boar,1370,15562,286,3747,0.088035,0.076328
+neo,PremierDraft,1,Era of Enlightenment,1434,15562,387,3747,0.092148,0.103283
+neo,PremierDraft,1,Moonfolk Puzzlemaker,1403,15562,303,3747,0.090156,0.080865
+neo,PremierDraft,1,Imperial Oath,1415,15562,374,3747,0.090927,0.099813
+neo,PremierDraft,2,Kami of Restless Shadows,1416,15489,392,3731,0.09142,0.105066
+neo,PremierDraft,2,Befriending the Moths,1562,15489,335,3731,0.100846,0.089788
+neo,PremierDraft,2,Twisted Embrace,1242,15489,340,3731,0.080186,0.091128
+neo,PremierDraft,2,Towashi Songshaper,1437,15489,383,3731,0.092776,0.102653
+neo,PremierDraft,2,Moonfolk Puzzlemaker,1430,15489,310,3731,0.092324,0.083088
+neo,PremierDraft,3,Kami of Restless Shadows,1374,15533,367,3744,0.088457,0.098024
+neo,PremierDraft,3,Lucky Offering,1374,15533,299,3744,0.088457,0.079861
+neo,PremierDraft,3,Saiba Trespassers,1351,15533,355,3744,0.086976,0.094818
+neo,PremierDraft,3,Return to Action,1432,15533,371,3744,0.092191,0.099092
+neo,PremierDraft,3,Shrine Steward,1310,15533,290,3744,0.084337,0.077457
+neo,PremierDraft,4,Ninja's Kunai,1325,15525,373,3745,0.085346,0.099599
+neo,PremierDraft,4,Explosive Entry,1354,15525,359,3745,0.087214,0.095861
+neo,PremierDraft,4,Towashi Songshaper,1292,15525,341,3745,0.083221,0.091055
+neo,PremierDraft,4,Jukai Trainee,1245,15525,329,3745,0.080193,0.08785
+neo,PremierDraft,4,Kami's Flare,822,15525,171,3745,0.052947,0.045661
+neo,PremierDraft,5,Thundersteel Colossus,1326,15512,375,3742,0.085482,0.100214
+neo,PremierDraft,5,Kami of Restless Shadows,1275,15512,260,3742,0.082194,0.069482
+neo,PremierDraft,5,Gift of Wrath,1411,15512,379,3742,0.090962,0.101283
+neo,PremierDraft,5,Grafted Growth,1306,15512,280,3742,0.084193,0.074826
+neo,PremierDraft,5,Seven-Tail Mentor,1231,15512,262,3742,0.079358,0.070016
+neo,PremierDraft,6,Akki War Paint,1373,15509,288,3742,0.088529,0.076964
+neo,PremierDraft,6,Tamiyo's Safekeeping,1242,15509,263,3742,0.080083,0.070283
+neo,PremierDraft,6,Network Disruptor,844,15509,238,3742,0.05442,0.063602
+neo,PremierDraft,6,Ironhoof Boar,1137,15509,307,3742,0.073312,0.082042
+neo,PremierDraft,6,Spirited Companion,526,15509,159,3742,0.033916,0.042491
+neo,PremierDraft,7,Uncharted Haven,919,15509,260,3742,0.059256,0.069482
+neo,PremierDraft,7,Grafted Growth,1175,15509,249,3742,0.075762,0.066542
+neo,PremierDraft,7,Imperial Oath,882,15509,246,3742,0.05687,0.06574
+neo,PremierDraft,7,Season of Renewal,1075,15509,231,3742,0.069315,0.061732
+neo,PremierDraft,7,Regent's Authority,1334,15509,297,3742,0.086015,0.079369
+neo,PremierDraft,8,Dragonfly Suit,975,15509,201,3742,0.062867,0.053715
+neo,PremierDraft,8,Geothermal Kami,785,15509,214,3742,0.050616,0.057189
+neo,PremierDraft,8,Experimental Synthesizer,832,15509,225,3742,0.053646,0.060128
+neo,PremierDraft,8,Unstoppable Ogre,1138,15509,251,3742,0.073377,0.067076
+neo,PremierDraft,8,Wind-Scarred Crag,442,15509,130,3742,0.0285,0.034741
+neo,PremierDraft,9,Fade into Antiquity,539,15503,169,3742,0.034767,0.045163
+neo,PremierDraft,9,Kami of Industry,1183,15503,251,3742,0.076308,0.067076
+neo,PremierDraft,9,Dramatist's Puppet,1250,15503,272,3742,0.08063,0.072688
+neo,PremierDraft,9,Ironhoof Boar,744,15503,151,3742,0.047991,0.040353
+neo,PremierDraft,9,Blossoming Sands,319,15503,104,3742,0.020577,0.027793
+neo,PremierDraft,10,Towashi Songshaper,729,15501,212,3742,0.047029,0.056654
+neo,PremierDraft,10,Akki Ember-Keeper,885,15501,247,3742,0.057093,0.066007
+neo,PremierDraft,10,Kami of Restless Shadows,939,15501,255,3742,0.060577,0.068145
+neo,PremierDraft,10,Kindled Fury,1261,15501,277,3742,0.08135,0.074025
+neo,PremierDraft,10,Thundersteel Colossus,966,15501,208,3742,0.062319,0.055585
+neo,TradDraft,1,Debt to the Kami,313,3110,100,1168,0.100643,0.085616
+neo,TradDraft,1,Searchlight Companion,274,3110,86,1168,0.088103,0.07363
+neo,TradDraft,1,Iron Apprentice,301,3110,97,1168,0.096785,0.083048
+neo,TradDraft,1,Wanderer's Intervention,280,3110,121,1168,0.090032,0.103596
+neo,TradDraft,1,Saiba Trespassers,297,3110,127,1168,0.095498,0.108733
+neo,TradDraft,2,Kitsune Ace,286,3081,135,1160,0.092827,0.116379
+neo,TradDraft,2,Voltage Surge,273,3081,83,1160,0.088608,0.071552
+neo,TradDraft,2,Akki War Paint,248,3081,112,1160,0.080493,0.096552
+neo,TradDraft,2,Ambitious Assault,274,3081,119,1160,0.088932,0.102586
+neo,TradDraft,2,Mirrorshell Crab,267,3081,116,1160,0.08666,0.1
+neo,TradDraft,3,Coiling Stalker,247,3105,111,1165,0.079549,0.095279
+neo,TradDraft,3,Imperial Oath,240,3105,106,1165,0.077295,0.090987
+neo,TradDraft,3,Scrapyard Steelbreaker,263,3105,114,1165,0.084702,0.097854
+neo,TradDraft,3,Guardians of Oboro,255,3105,81,1165,0.082126,0.069528
+neo,TradDraft,3,Disruption Protocol,255,3105,109,1165,0.082126,0.093562
+neo,TradDraft,4,Eiganjo Exemplar,257,3102,117,1165,0.08285,0.100429
+neo,TradDraft,4,Lethal Exploit,215,3102,100,1165,0.06931,0.085837
+neo,TradDraft,4,The Shattered States Era,305,3102,133,1165,0.098324,0.114163
+neo,TradDraft,4,Bearer of Memory,274,3102,85,1165,0.08833,0.072961
+neo,TradDraft,4,Dokuchi Shadow-Walker,273,3102,85,1165,0.088008,0.072961
+neo,TradDraft,5,Imperial Subduer,265,3102,122,1164,0.085429,0.104811
+neo,TradDraft,5,Dragonfly Suit,269,3102,120,1164,0.086718,0.103093
+neo,TradDraft,5,Fade into Antiquity,198,3102,91,1164,0.06383,0.078179
+neo,TradDraft,5,Ancestral Katana,259,3102,82,1164,0.083495,0.070447
+neo,TradDraft,5,Jukai Preserver,186,3102,58,1164,0.059961,0.049828
+neo,TradDraft,6,Moon-Circuit Hacker,141,3100,70,1165,0.045484,0.060086
+neo,TradDraft,6,Guardians of Oboro,293,3100,95,1165,0.094516,0.081545
+neo,TradDraft,6,Mothrider Patrol,212,3100,65,1165,0.068387,0.055794
+neo,TradDraft,6,Kindled Fury,285,3100,93,1165,0.091935,0.079828
+neo,TradDraft,6,Greater Tanuki,150,3100,70,1165,0.048387,0.060086
+neo,TradDraft,7,Guardians of Oboro,252,3100,112,1165,0.08129,0.096137
+neo,TradDraft,7,Season of Renewal,189,3100,85,1165,0.060968,0.072961
+neo,TradDraft,7,Akki War Paint,259,3100,84,1165,0.083548,0.072103
+neo,TradDraft,7,Debt to the Kami,221,3100,70,1165,0.07129,0.060086
+neo,TradDraft,7,Ironhoof Boar,232,3100,75,1165,0.074839,0.064378
+neo,TradDraft,8,Network Terminal,221,3099,103,1164,0.071313,0.088488
+neo,TradDraft,8,Kindled Fury,267,3099,117,1164,0.086157,0.100515
+neo,TradDraft,8,Undercity Scrounger,196,3099,90,1164,0.063246,0.07732
+neo,TradDraft,8,Dragonfly Suit,218,3099,66,1164,0.070345,0.056701
+neo,TradDraft,8,Imperial Subduer,200,3099,89,1164,0.064537,0.07646
+neo,TradDraft,9,Debt to the Kami,210,3099,63,1164,0.067764,0.054124
+neo,TradDraft,9,Boon of Boseiju,78,3099,42,1164,0.025169,0.036082
+neo,TradDraft,9,Thundersteel Colossus,205,3099,89,1164,0.06615,0.07646
+neo,TradDraft,9,Futurist Sentinel,234,3099,76,1164,0.075508,0.065292
+neo,TradDraft,9,Unstoppable Ogre,211,3099,91,1164,0.068086,0.078179
+neo,TradDraft,10,Akki War Paint,213,3098,96,1164,0.068754,0.082474
+neo,TradDraft,10,Kitsune Ace,196,3098,89,1164,0.063267,0.07646
+neo,TradDraft,10,Ambitious Assault,242,3098,106,1164,0.078115,0.091065
+neo,TradDraft,10,Short Circuit,240,3098,102,1164,0.077469,0.087629
+neo,TradDraft,10,Jukai Trainee,124,3098,58,1164,0.040026,0.049828
+one,PremierDraft,1,Orthodoxy Enforcer,950,9722,191,2308,0.097717,0.082756
+one,PremierDraft,1,Bladegraft Aspirant,935,9722,190,2308,0.096174,0.082322
+one,PremierDraft,1,Vraska's Fall,984,9722,265,2308,0.101214,0.114818
+one,PremierDraft,1,Duress,959,9722,256,2308,0.098642,0.110919
+one,PremierDraft,1,Sheoldred's Headcleaver,938,9722,195,2308,0.096482,0.084489
+one,PremierDraft,2,Predation Steward,947,9711,263,2308,0.097518,0.113951
+one,PremierDraft,2,Furnace Skullbomb,984,9711,201,2308,0.101328,0.087088
+one,PremierDraft,2,Myr Custodian,916,9711,248,2308,0.094326,0.107452
+one,PremierDraft,2,Vivisurgeon's Insight,997,9711,207,2308,0.102667,0.089688
+one,PremierDraft,2,Free from Flesh,956,9711,200,2308,0.098445,0.086655
+one,PremierDraft,3,Offer Immortality,942,9703,188,2308,0.097083,0.081456
+one,PremierDraft,3,Orthodoxy Enforcer,976,9703,199,2308,0.100587,0.086222
+one,PremierDraft,3,Barbed Batterfist,914,9703,248,2308,0.094198,0.107452
+one,PremierDraft,3,The Fair Basilica,998,9703,210,2308,0.102855,0.090988
+one,PremierDraft,3,Duress,965,9703,255,2308,0.099454,0.110485
+one,PremierDraft,4,Skyscythe Engulfer,908,9699,184,2306,0.093618,0.079792
+one,PremierDraft,4,The Dross Pits,964,9699,201,2306,0.099392,0.087164
+one,PremierDraft,4,Duress,945,9699,197,2306,0.097433,0.085429
+one,PremierDraft,4,Gitaxian Raptor,930,9699,248,2306,0.095886,0.107546
+one,PremierDraft,4,Carnivorous Canopy,886,9699,187,2306,0.09135,0.081093
+one,PremierDraft,5,Surgical Skullbomb,854,9697,171,2305,0.088068,0.074187
+one,PremierDraft,5,Blazing Crescendo,911,9697,243,2305,0.093947,0.105423
+one,PremierDraft,5,Axiom Engraver,809,9697,215,2305,0.083428,0.093275
+one,PremierDraft,5,Charge of the Mites,641,9697,131,2305,0.066103,0.056833
+one,PremierDraft,5,Testament Bearer,940,9697,243,2305,0.096937,0.105423
+one,PremierDraft,6,Vulshok Splitter,841,9694,164,2306,0.086755,0.071119
+one,PremierDraft,6,Axiom Engraver,734,9694,209,2306,0.075717,0.090633
+one,PremierDraft,6,Orthodoxy Enforcer,855,9694,228,2306,0.088199,0.098873
+one,PremierDraft,6,Titanic Growth,886,9694,188,2306,0.091397,0.081526
+one,PremierDraft,6,Gitaxian Anatomist,899,9694,193,2306,0.092738,0.083695
+one,PremierDraft,7,Phyrexian Atlas,901,9691,180,2305,0.092973,0.078091
+one,PremierDraft,7,Meldweb Curator,887,9691,181,2305,0.091528,0.078525
+one,PremierDraft,7,Chrome Prowler,745,9691,206,2305,0.076875,0.089371
+one,PremierDraft,7,Reject Imperfection,240,9691,85,2305,0.024765,0.036876
+one,PremierDraft,7,Barbed Batterfist,482,9691,142,2305,0.049737,0.061605
+one,PremierDraft,8,Thrill of Possibility,897,9687,249,2304,0.092598,0.108073
+one,PremierDraft,8,Shrapnel Slinger,714,9687,200,2304,0.073707,0.086806
+one,PremierDraft,8,The Autonomous Furnace,882,9687,235,2304,0.09105,0.101997
+one,PremierDraft,8,The Dross Pits,833,9687,173,2304,0.085992,0.075087
+one,PremierDraft,8,Orthodoxy Enforcer,715,9687,145,2304,0.07381,0.062934
+one,PremierDraft,9,Eye of Malcator,656,9684,126,2303,0.067741,0.054711
+one,PremierDraft,9,Vulshok Splitter,689,9684,191,2303,0.071148,0.082935
+one,PremierDraft,9,Gulping Scraptrap,547,9684,155,2303,0.056485,0.067304
+one,PremierDraft,9,Forgehammer Centurion,666,9684,135,2303,0.068773,0.058619
+one,PremierDraft,9,The Hunter Maze,728,9684,194,2303,0.075176,0.084238
+one,PremierDraft,10,Cutthroat Centurion,784,9681,157,2303,0.080983,0.068172
+one,PremierDraft,10,Aspirant's Ascent,793,9681,160,2303,0.081913,0.069475
+one,PremierDraft,10,Myr Custodian,839,9681,228,2303,0.086665,0.099001
+one,PremierDraft,10,Vivisurgeon's Insight,672,9681,133,2303,0.069414,0.057751
+one,PremierDraft,10,Carnivorous Canopy,569,9681,161,2303,0.058775,0.069909
+one,TradDraft,1,Blightbelly Rat,180,1805,74,587,0.099723,0.126065
+one,TradDraft,1,Bring the Ending,188,1805,46,587,0.104155,0.078365
+one,TradDraft,1,Aspirant's Ascent,164,1805,67,587,0.090859,0.11414
+one,TradDraft,1,Basilica Shepherd,169,1805,42,587,0.093629,0.07155
+one,TradDraft,1,Annihilating Glare,185,1805,48,587,0.102493,0.081772
+one,TradDraft,2,Mirran Bardiche,187,1804,71,587,0.103659,0.120954
+one,TradDraft,2,Maze Skullbomb,200,1804,55,587,0.110865,0.093697
+one,TradDraft,2,Furnace Skullbomb,178,1804,48,587,0.09867,0.081772
+one,TradDraft,2,Aspirant's Ascent,185,1804,70,587,0.10255,0.11925
+one,TradDraft,2,Testament Bearer,183,1804,50,587,0.101441,0.085179
+one,TradDraft,3,Infectious Inquiry,172,1801,41,585,0.095502,0.070085
+one,TradDraft,3,Chimney Rabble,149,1801,37,585,0.082732,0.063248
+one,TradDraft,3,Titanic Growth,172,1801,67,585,0.095502,0.11453
+one,TradDraft,3,Molten Rebuke,197,1801,75,585,0.109384,0.128205
+one,TradDraft,3,Copper Longlegs,163,1801,42,585,0.090505,0.071795
+one,TradDraft,4,Furnace Skullbomb,185,1800,45,585,0.102778,0.076923
+one,TradDraft,4,Vraska's Fall,137,1800,58,585,0.076111,0.099145
+one,TradDraft,4,Escaped Experiment,208,1800,81,585,0.115556,0.138462
+one,TradDraft,4,Whisper of the Dross,156,1800,64,585,0.086667,0.109402
+one,TradDraft,4,Oil-Gorger Troll,150,1800,37,585,0.083333,0.063248
+one,TradDraft,5,Hazardous Blast,162,1802,37,586,0.0899,0.06314
+one,TradDraft,5,Gulping Scraptrap,171,1802,41,586,0.094895,0.069966
+one,TradDraft,5,Dross Skullbomb,149,1802,63,586,0.082686,0.107509
+one,TradDraft,5,Quicksilver Fisher,170,1802,68,586,0.09434,0.116041
+one,TradDraft,5,The Dross Pits,177,1802,68,586,0.098224,0.116041
+one,TradDraft,6,Orthodoxy Enforcer,173,1797,44,584,0.096272,0.075342
+one,TradDraft,6,Charge of the Mites,99,1797,44,584,0.055092,0.075342
+one,TradDraft,6,Cruel Grimnarch,159,1797,41,584,0.088481,0.070205
+one,TradDraft,6,Fleshless Gladiator,165,1797,64,584,0.09182,0.109589
+one,TradDraft,6,Tyrranax Atrocity,127,1797,31,584,0.070673,0.053082
+one,TradDraft,7,The Fair Basilica,157,1800,64,585,0.087222,0.109402
+one,TradDraft,7,Sheoldred's Headcleaver,131,1800,32,585,0.072778,0.054701
+one,TradDraft,7,Orthodoxy Enforcer,152,1800,39,585,0.084444,0.066667
+one,TradDraft,7,Meldweb Curator,178,1800,68,585,0.098889,0.116239
+one,TradDraft,7,Myr Kinsmith,169,1800,65,585,0.093889,0.111111
+one,TradDraft,8,The Autonomous Furnace,142,1801,63,586,0.078845,0.107509
+one,TradDraft,8,Skyscythe Engulfer,152,1801,61,586,0.084398,0.104096
+one,TradDraft,8,Thrill of Possibility,143,1801,58,586,0.0794,0.098976
+one,TradDraft,8,Fleshless Gladiator,140,1801,57,586,0.077735,0.09727
+one,TradDraft,8,The Hunter Maze,145,1801,36,586,0.080511,0.061433
+one,TradDraft,9,Aspirant's Ascent,151,1800,62,585,0.083889,0.105983
+one,TradDraft,9,Cruel Grimnarch,146,1800,36,585,0.081111,0.061538
+one,TradDraft,9,Fleshless Gladiator,136,1800,34,585,0.075556,0.05812
+one,TradDraft,9,Blazing Crescendo,101,1800,43,585,0.056111,0.073504
+one,TradDraft,9,Forgehammer Centurion,146,1800,56,585,0.081111,0.095726
+one,TradDraft,10,Gulping Scraptrap,120,1799,49,585,0.066704,0.083761
+one,TradDraft,10,Gitaxian Anatomist,147,1799,38,585,0.081712,0.064957
+one,TradDraft,10,The Surgical Bay,142,1799,38,585,0.078933,0.064957
+one,TradDraft,10,Free from Flesh,89,1799,36,585,0.049472,0.061538
+one,TradDraft,10,Eye of Malcator,96,1799,38,585,0.053363,0.064957
+otj,PremierDraft,1,Trick Shot,1849,21902,402,4202,0.084422,0.095669
+otj,PremierDraft,1,Snakeskin Veil,1856,21902,313,4202,0.084741,0.074488
+otj,PremierDraft,1,Ornery Tumblewagg,374,21902,112,4202,0.017076,0.026654
+otj,PremierDraft,1,Djinn of Fool's Fall,1878,21902,400,4202,0.085746,0.095193
+otj,PremierDraft,1,Take Up the Shield,1893,21902,325,4202,0.08643,0.077344
+otj,PremierDraft,2,Inventive Wingsmith,1876,21885,411,4202,0.085721,0.097811
+otj,PremierDraft,2,Take the Fall,1915,21885,407,4202,0.087503,0.096859
+otj,PremierDraft,2,Discerning Peddler,1843,21885,392,4202,0.084213,0.093289
+otj,PremierDraft,2,Outlaw Medic,1924,21885,335,4202,0.087914,0.079724
+otj,PremierDraft,2,Rooftop Assassin,1885,21885,332,4202,0.086132,0.07901
+otj,PremierDraft,3,Inventive Wingsmith,1882,21875,397,4201,0.086034,0.094501
+otj,PremierDraft,3,Geyser Drake,1815,21875,314,4201,0.082971,0.074744
+otj,PremierDraft,3,Phantom Interference,1774,21875,309,4201,0.081097,0.073554
+otj,PremierDraft,3,Rodeo Pyromancers,1837,21875,324,4201,0.083977,0.077124
+otj,PremierDraft,3,Nezumi Linkbreaker,1814,21875,322,4201,0.082926,0.076648
+otj,PremierDraft,4,Trick Shot,1827,21869,312,4201,0.083543,0.074268
+otj,PremierDraft,4,Rodeo Pyromancers,1987,21869,420,4201,0.090859,0.099976
+otj,PremierDraft,4,Loan Shark,1717,21869,296,4201,0.078513,0.070459
+otj,PremierDraft,4,Harrier Strix,1863,21869,391,4201,0.085189,0.093073
+otj,PremierDraft,4,Trained Arynx,1394,21869,300,4201,0.063743,0.071412
+otj,PremierDraft,5,Inventive Wingsmith,1856,21862,390,4200,0.084896,0.092857
+otj,PremierDraft,5,Djinn of Fool's Fall,1778,21862,370,4200,0.081328,0.088095
+otj,PremierDraft,5,Prickly Pair,1411,21862,243,4200,0.064541,0.057857
+otj,PremierDraft,5,Bristlepack Sentry,1613,21862,282,4200,0.073781,0.067143
+otj,PremierDraft,5,Razzle-Dazzler,1794,21862,318,4200,0.08206,0.075714
+otj,PremierDraft,6,Jailbreak Scheme,1700,21858,377,4200,0.077775,0.089762
+otj,PremierDraft,6,Steer Clear,1653,21858,361,4200,0.075624,0.085952
+otj,PremierDraft,6,Freestrider Commando,1290,21858,216,4200,0.059017,0.051429
+otj,PremierDraft,6,Failed Fording,1771,21858,370,4200,0.081023,0.088095
+otj,PremierDraft,6,Prickly Pair,1250,21858,212,4200,0.057187,0.050476
+otj,PremierDraft,7,Spring Splasher,1718,21853,296,4200,0.078616,0.070476
+otj,PremierDraft,7,Inventive Wingsmith,1722,21853,363,4200,0.078799,0.086429
+otj,PremierDraft,7,Loan Shark,1246,21853,208,4200,0.057017,0.049524
+otj,PremierDraft,7,Failed Fording,1662,21853,289,4200,0.076054,0.06881
+otj,PremierDraft,7,Ambush Gigapede,1516,21853,319,4200,0.069373,0.075952
+otj,PremierDraft,8,Quick Draw,1783,21848,301,4197,0.081609,0.071718
+otj,PremierDraft,8,Snakeskin Veil,751,21848,181,4197,0.034374,0.043126
+otj,PremierDraft,8,Corrupted Conviction,1671,21848,357,4197,0.076483,0.085061
+otj,PremierDraft,8,Djinn of Fool's Fall,1645,21848,281,4197,0.075293,0.066953
+otj,PremierDraft,8,Eriette's Lullaby,1060,21848,169,4197,0.048517,0.040267
+otj,PremierDraft,9,Trick Shot,1447,21845,311,4197,0.066239,0.074101
+otj,PremierDraft,9,Nezumi Linkbreaker,1314,21845,229,4197,0.060151,0.054563
+otj,PremierDraft,9,Steer Clear,1118,21845,192,4197,0.051179,0.045747
+otj,PremierDraft,9,Jagged Barrens,371,21845,90,4197,0.016983,0.021444
+otj,PremierDraft,9,Oasis Gardener,1284,21845,265,4197,0.058778,0.06314
+otj,PremierDraft,10,Inventive Wingsmith,1341,21838,294,4194,0.061407,0.0701
+otj,PremierDraft,10,Irascible Wolverine,790,21838,119,4194,0.036175,0.028374
+otj,PremierDraft,10,Fleeting Reflection,593,21838,140,4194,0.027155,0.033381
+otj,PremierDraft,10,Rooftop Assassin,699,21838,111,4194,0.032008,0.026466
+otj,PremierDraft,10,Highway Robbery,1357,21838,239,4194,0.062139,0.056986
+otj,TradDraft,1,Iron-Fist Pulverizer,365,4519,134,1375,0.08077,0.097455
+otj,TradDraft,1,Sterling Supplier,392,4519,139,1375,0.086745,0.101091
+otj,TradDraft,1,Gila Courser,176,4519,34,1375,0.038947,0.024727
+otj,TradDraft,1,Take Up the Shield,386,4519,98,1375,0.085417,0.071273
+otj,TradDraft,1,Throw from the Saddle,376,4519,99,1375,0.083204,0.072
+otj,TradDraft,2,Peerless Ropemaster,426,4518,104,1375,0.09429,0.075636
+otj,TradDraft,2,Gila Courser,175,4518,34,1375,0.038734,0.024727
+otj,TradDraft,2,Slickshot Vault-Buster,358,4518,127,1375,0.079239,0.092364
+otj,TradDraft,2,Cactarantula,400,4518,105,1375,0.088535,0.076364
+otj,TradDraft,2,Trick Shot,371,4518,129,1375,0.082116,0.093818
+otj,TradDraft,3,Blacksnag Buzzard,358,4517,84,1375,0.079256,0.061091
+otj,TradDraft,3,Seize the Secrets,370,4517,94,1375,0.081913,0.068364
+otj,TradDraft,3,Requisition Raid,175,4517,71,1375,0.038743,0.051636
+otj,TradDraft,3,Sterling Supplier,400,4517,105,1375,0.088554,0.076364
+otj,TradDraft,3,Mourner's Surprise,376,4517,98,1375,0.083241,0.071273
+otj,TradDraft,4,Armored Armadillo,360,4515,133,1375,0.079734,0.096727
+otj,TradDraft,4,Prickly Pair,342,4515,124,1375,0.075748,0.090182
+otj,TradDraft,4,Iron-Fist Pulverizer,446,4515,155,1375,0.098782,0.112727
+otj,TradDraft,4,Sterling Hound,400,4515,140,1375,0.088594,0.101818
+otj,TradDraft,4,Desperate Bloodseeker,332,4515,83,1375,0.073533,0.060364
+otj,TradDraft,5,Rodeo Pyromancers,384,4514,138,1375,0.085069,0.100364
+otj,TradDraft,5,Daring Thunder-Thief,365,4514,129,1375,0.08086,0.093818
+otj,TradDraft,5,Boneyard Desecrator,337,4514,85,1375,0.074657,0.061818
+otj,TradDraft,5,Abraded Bluffs,193,4514,43,1375,0.042756,0.031273
+otj,TradDraft,5,Thornado,158,4514,33,1375,0.035002,0.024
+otj,TradDraft,6,Heartless Pillage,108,4514,55,1375,0.023926,0.04
+otj,TradDraft,6,Rooftop Assassin,323,4514,78,1375,0.071555,0.056727
+otj,TradDraft,6,Ankle Biter,309,4514,77,1375,0.068454,0.056
+otj,TradDraft,6,Boneyard Desecrator,361,4514,127,1375,0.079973,0.092364
+otj,TradDraft,6,Desert's Due,119,4514,51,1375,0.026362,0.037091
+otj,TradDraft,7,Slickshot Vault-Buster,390,4514,140,1375,0.086398,0.101818
+otj,TradDraft,7,Highway Robbery,356,4514,127,1375,0.078866,0.092364
+otj,TradDraft,7,Silver Deputy,328,4514,117,1375,0.072663,0.085091
+otj,TradDraft,7,Inventive Wingsmith,375,4514,98,1375,0.083075,0.071273
+otj,TradDraft,7,Trick Shot,356,4514,123,1375,0.078866,0.089455
+otj,TradDraft,8,Ambush Gigapede,286,4511,67,1373,0.063401,0.048798
+otj,TradDraft,8,Harrier Strix,295,4511,77,1373,0.065396,0.056082
+otj,TradDraft,8,Daring Thunder-Thief,313,4511,83,1373,0.069386,0.060452
+otj,TradDraft,8,Vengeful Townsfolk,291,4511,77,1373,0.064509,0.056082
+otj,TradDraft,8,Overzealous Muscle,339,4511,92,1373,0.07515,0.067007
+otj,TradDraft,9,Iron-Fist Pulverizer,300,4512,106,1374,0.066489,0.077147
+otj,TradDraft,9,Deadeye Duelist,202,4512,48,1374,0.04477,0.034934
+otj,TradDraft,9,Sterling Supplier,246,4512,87,1374,0.054521,0.063319
+otj,TradDraft,9,Boneyard Desecrator,282,4512,75,1374,0.0625,0.054585
+otj,TradDraft,9,Fake Your Own Death,267,4512,92,1374,0.059176,0.066958
+otj,TradDraft,10,Peerless Ropemaster,349,4511,86,1373,0.077366,0.062637
+otj,TradDraft,10,Rodeo Pyromancers,288,4511,107,1373,0.063844,0.077932
+otj,TradDraft,10,Trick Shot,269,4511,98,1373,0.059632,0.071377
+otj,TradDraft,10,Slickshot Vault-Buster,314,4511,111,1373,0.069608,0.080845
+otj,TradDraft,10,Djinn of Fool's Fall,285,4511,73,1373,0.063179,0.053168
+snc,PremierDraft,1,Inspiring Overseer,1768,18412,522,4927,0.096024,0.105947
+snc,PremierDraft,1,Riveteers Initiate,1802,18412,435,4927,0.097871,0.088289
+snc,PremierDraft,1,Rakish Revelers,1858,18412,544,4927,0.100912,0.110412
+snc,PremierDraft,1,Demon's Due,1810,18412,439,4927,0.098305,0.089101
+snc,PremierDraft,1,Sky Crier,1814,18412,442,4927,0.098523,0.08971
+snc,PremierDraft,2,Inspiring Overseer,1308,18315,434,4907,0.071417,0.088445
+snc,PremierDraft,2,Masked Bandits,1764,18315,422,4907,0.096314,0.086
+snc,PremierDraft,2,Jewel Thief,1500,18315,448,4907,0.0819,0.091298
+snc,PremierDraft,2,Social Climber,1721,18315,506,4907,0.093967,0.103118
+snc,PremierDraft,2,Angelic Observer,670,18315,222,4907,0.036582,0.045241
+snc,PremierDraft,3,Inspiring Overseer,683,18373,235,4920,0.037174,0.047764
+snc,PremierDraft,3,Kill Shot,1684,18373,495,4920,0.091656,0.10061
+snc,PremierDraft,3,Quick-Draw Dagger,1785,18373,435,4920,0.097153,0.088415
+snc,PremierDraft,3,Revel Ruiner,1775,18373,518,4920,0.096609,0.105285
+snc,PremierDraft,3,Warm Welcome,1815,18373,446,4920,0.098786,0.09065
+snc,PremierDraft,4,Civil Servant,1138,18358,343,4919,0.061989,0.06973
+snc,PremierDraft,4,Daring Escape,1781,18358,514,4919,0.097015,0.104493
+snc,PremierDraft,4,Light 'Em Up,1521,18358,373,4919,0.082852,0.075828
+snc,PremierDraft,4,Cutthroat Contender,1807,18358,450,4919,0.098431,0.091482
+snc,PremierDraft,4,Rhox Pummeler,1671,18358,415,4919,0.091023,0.084367
+snc,PremierDraft,5,Sticky Fingers,1647,18338,388,4917,0.089814,0.07891
+snc,PremierDraft,5,Echo Inspector,717,18338,243,4917,0.039099,0.04942
+snc,PremierDraft,5,Riveteers Initiate,1689,18338,413,4917,0.092104,0.083994
+snc,PremierDraft,5,Racers' Ring,1639,18338,404,4917,0.089377,0.082164
+snc,PremierDraft,5,Prizefight,1326,18338,391,4917,0.072309,0.07952
+snc,PremierDraft,6,Most Wanted,1703,18321,498,4912,0.092953,0.101384
+snc,PremierDraft,6,Goldhound,1541,18321,375,4912,0.084111,0.076344
+snc,PremierDraft,6,Cutthroat Contender,1779,18321,514,4912,0.097102,0.104642
+snc,PremierDraft,6,Ready to Rumble,1667,18321,413,4912,0.090988,0.08408
+snc,PremierDraft,6,Disdainful Stroke,1757,18321,502,4912,0.095901,0.102199
+snc,PremierDraft,7,Crooked Custodian,1243,18309,376,4908,0.06789,0.07661
+snc,PremierDraft,7,Ready to Rumble,1641,18309,398,4908,0.089628,0.081092
+snc,PremierDraft,7,Shattered Seraph,1138,18309,340,4908,0.062155,0.069275
+snc,PremierDraft,7,Racers' Ring,1268,18309,306,4908,0.069256,0.062347
+snc,PremierDraft,7,Cutthroat Contender,1704,18309,425,4908,0.093069,0.086593
+snc,PremierDraft,8,Witty Roastmaster,1042,18290,233,4902,0.056971,0.047532
+snc,PremierDraft,8,Sewer Crocodile,1588,18290,464,4902,0.086823,0.094655
+snc,PremierDraft,8,Obscura Storefront,980,18290,300,4902,0.053581,0.0612
+snc,PremierDraft,8,Raffine's Guidance,1581,18290,389,4902,0.086441,0.079355
+snc,PremierDraft,8,Gathering Throng,491,18290,166,4902,0.026845,0.033864
+snc,PremierDraft,9,Demon's Due,1553,18276,371,4901,0.084975,0.075699
+snc,PremierDraft,9,Brokers Hideout,543,18276,183,4901,0.029711,0.037339
+snc,PremierDraft,9,Paragon of Modernity,1331,18276,320,4901,0.072828,0.065293
+snc,PremierDraft,9,Chrome Cat,1578,18276,391,4901,0.086343,0.07978
+snc,PremierDraft,9,Riveteers Initiate,1036,18276,246,4901,0.056686,0.050194
+snc,PremierDraft,10,Masked Bandits,737,18255,161,4897,0.040373,0.032877
+snc,PremierDraft,10,For the Family,1159,18255,347,4897,0.063489,0.07086
+snc,PremierDraft,10,Incriminate,1418,18255,345,4897,0.077677,0.070451
+snc,PremierDraft,10,Rhox Pummeler,792,18255,180,4897,0.043385,0.036757
+snc,PremierDraft,10,Expendable Lackey,476,18255,159,4897,0.026075,0.032469
+snc,TradDraft,1,Obscura Storefront,224,2189,45,618,0.10233,0.072816
+snc,TradDraft,1,Riveteers Overlook,213,2189,77,618,0.097305,0.124595
+snc,TradDraft,1,Cutthroat Contender,218,2189,77,618,0.099589,0.124595
+snc,TradDraft,1,Light 'Em Up,239,2189,82,618,0.109182,0.132686
+snc,TradDraft,1,Brokers Veteran,202,2189,43,618,0.09228,0.069579
+snc,TradDraft,2,Girder Goons,207,2164,74,613,0.095656,0.120718
+snc,TradDraft,2,Demon's Due,204,2164,72,613,0.09427,0.117455
+snc,TradDraft,2,Plasma Jockey,199,2164,44,613,0.091959,0.071778
+snc,TradDraft,2,Backup Agent,197,2164,68,613,0.091035,0.11093
+snc,TradDraft,2,Skybridge Towers,200,2164,45,613,0.092421,0.073409
+snc,TradDraft,3,Girder Goons,187,2175,72,618,0.085977,0.116505
+snc,TradDraft,3,Warm Welcome,202,2175,75,618,0.092874,0.121359
+snc,TradDraft,3,Cutthroat Contender,197,2175,39,618,0.090575,0.063107
+snc,TradDraft,3,Halo Scarab,229,2175,82,618,0.105287,0.132686
+snc,TradDraft,3,Dapper Shieldmate,216,2175,45,618,0.09931,0.072816
+snc,TradDraft,4,Case the Joint,220,2169,49,617,0.101429,0.079417
+snc,TradDraft,4,Obscura Storefront,190,2169,41,617,0.087598,0.066451
+snc,TradDraft,4,Glittermonger,211,2169,48,617,0.09728,0.077796
+snc,TradDraft,4,Cabaretti Courtyard,170,2169,37,617,0.078377,0.059968
+snc,TradDraft,4,Civic Gardener,207,2169,70,617,0.095436,0.113452
+snc,TradDraft,5,Waterfront District,192,2166,73,615,0.088643,0.118699
+snc,TradDraft,5,Halo Scarab,212,2166,43,615,0.097876,0.069919
+snc,TradDraft,5,Mayhem Patrol,154,2166,58,615,0.071099,0.094309
+snc,TradDraft,5,Glittermonger,190,2166,40,615,0.087719,0.065041
+snc,TradDraft,5,Social Climber,220,2166,76,615,0.10157,0.123577
+snc,TradDraft,6,Quick-Draw Dagger,183,2164,67,614,0.084566,0.109121
+snc,TradDraft,6,Masked Bandits,179,2164,37,614,0.082717,0.060261
+snc,TradDraft,6,Sewer Crocodile,218,2164,49,614,0.100739,0.079805
+snc,TradDraft,6,Wrecking Crew,222,2164,75,614,0.102588,0.12215
+snc,TradDraft,6,For the Family,207,2164,70,614,0.095656,0.114007
+snc,TradDraft,7,Security Bypass,195,2161,43,612,0.090236,0.070261
+snc,TradDraft,7,Run Out of Town,155,2161,56,612,0.071726,0.091503
+snc,TradDraft,7,Maestros Initiate,171,2161,37,612,0.07913,0.060458
+snc,TradDraft,7,Brokers Initiate,169,2161,57,612,0.078205,0.093137
+snc,TradDraft,7,Waterfront District,138,2161,30,612,0.063859,0.04902
+snc,TradDraft,8,Halo Scarab,203,2158,42,611,0.094069,0.06874
+snc,TradDraft,8,Daring Escape,204,2158,72,611,0.094532,0.11784
+snc,TradDraft,8,Glamorous Outlaw,124,2158,49,611,0.057461,0.080196
+snc,TradDraft,8,Witty Roastmaster,113,2158,44,611,0.052363,0.072013
+snc,TradDraft,8,Attended Socialite,167,2158,58,611,0.077386,0.094926
+snc,TradDraft,9,Cutthroat Contender,191,2156,67,611,0.08859,0.109656
+snc,TradDraft,9,Social Climber,182,2156,40,611,0.084416,0.065466
+snc,TradDraft,9,Buy Your Silence,142,2156,51,611,0.065863,0.08347
+snc,TradDraft,9,Quick-Draw Dagger,129,2156,46,611,0.059833,0.075286
+snc,TradDraft,9,Capenna Express,174,2156,40,611,0.080705,0.065466
+snc,TradDraft,10,Psionic Snoop,167,2155,36,611,0.077494,0.05892
+snc,TradDraft,10,Case the Joint,165,2155,56,611,0.076566,0.091653
+snc,TradDraft,10,Wrecking Crew,133,2155,30,611,0.061717,0.0491
+snc,TradDraft,10,Extract the Truth,189,2155,46,611,0.087703,0.075286
+snc,TradDraft,10,Broken Wings,174,2155,56,611,0.080742,0.091653
+sos,PremierDraft,1,Stone Docent,1274,15476,231,3206,0.082321,0.072052
+sos,PremierDraft,1,Chase Inspiration,1360,15476,313,3206,0.087878,0.097629
+sos,PremierDraft,1,Rehearsed Debater,1299,15476,300,3206,0.083936,0.093575
+sos,PremierDraft,1,Ulna Alley Shopkeep,1335,15476,250,3206,0.086263,0.077979
+sos,PremierDraft,1,"Abigale, Poet Laureate",583,15476,95,3206,0.037671,0.029632
+sos,PremierDraft,2,Zombify,581,15477,156,3206,0.03754,0.048659
+sos,PremierDraft,2,Unsubtle Mockery,1239,15477,290,3206,0.080054,0.090455
+sos,PremierDraft,2,Titan's Grave,1552,15477,289,3206,0.100278,0.090143
+sos,PremierDraft,2,Shattered Acolyte,1353,15477,312,3206,0.08742,0.097318
+sos,PremierDraft,2,Artistic Process,545,15477,144,3206,0.035214,0.044916
+sos,PremierDraft,3,Hydro-Channeler,1377,15477,323,3206,0.088971,0.100749
+sos,PremierDraft,3,Melancholic Poet,1261,15477,231,3206,0.081476,0.072052
+sos,PremierDraft,3,Heated Argument,1242,15477,287,3206,0.080248,0.08952
+sos,PremierDraft,3,Sundering Archaic,498,15477,132,3206,0.032177,0.041173
+sos,PremierDraft,3,Hungry Graffalon,1327,15477,248,3206,0.08574,0.077355
+sos,PremierDraft,4,Potioner's Trove,1075,15477,275,3206,0.069458,0.085777
+sos,PremierDraft,4,Follow the Lumarets,1330,15477,242,3206,0.085934,0.075483
+sos,PremierDraft,4,"Page, Loose Leaf",1291,15477,295,3206,0.083414,0.092015
+sos,PremierDraft,4,Honorbound Page,1234,15477,283,3206,0.079731,0.088272
+sos,PremierDraft,4,Adventurous Eater,1195,15477,221,3206,0.077211,0.068933
+sos,PremierDraft,5,Potioner's Trove,870,15477,218,3206,0.056212,0.067998
+sos,PremierDraft,5,Ascendant Dustspeaker,1176,15477,214,3206,0.075984,0.06675
+sos,PremierDraft,5,Wander Off,717,15477,178,3206,0.046327,0.055521
+sos,PremierDraft,5,Embrace the Paradox,1131,15477,263,3206,0.073076,0.082034
+sos,PremierDraft,5,Melancholic Poet,1094,15477,199,3206,0.070686,0.062071
+sos,PremierDraft,6,Sneering Shadewriter,1217,15477,219,3206,0.078633,0.068309
+sos,PremierDraft,6,Burrog Barrage,964,15477,231,3206,0.062286,0.072052
+sos,PremierDraft,6,Spirit Mascot,937,15477,224,3206,0.060541,0.069869
+sos,PremierDraft,6,Procrastinate,1227,15477,227,3206,0.079279,0.070805
+sos,PremierDraft,6,Spellbook Seeker,1177,15477,217,3206,0.076048,0.067686
+sos,PremierDraft,7,Visionary's Dance,817,15477,199,3206,0.052788,0.062071
+sos,PremierDraft,7,Quick Study,983,15477,231,3206,0.063514,0.072052
+sos,PremierDraft,7,Mindful Biomancer,1060,15477,246,3206,0.068489,0.076731
+sos,PremierDraft,7,Embrace the Paradox,934,15477,219,3206,0.060348,0.068309
+sos,PremierDraft,7,Pull from the Grave,1137,15477,211,3206,0.073464,0.065814
+sos,PremierDraft,8,Masterful Flourish,1051,15477,253,3206,0.067907,0.078915
+sos,PremierDraft,8,Expressive Firedancer,911,15477,157,3206,0.058862,0.048971
+sos,PremierDraft,8,Pull from the Grave,1069,15477,190,3206,0.06907,0.059264
+sos,PremierDraft,8,Efflorescence,1218,15477,227,3206,0.078697,0.070805
+sos,PremierDraft,8,Goblin Glasswright,685,15477,163,3206,0.044259,0.050842
+sos,PremierDraft,9,Rehearsed Debater,833,15477,202,3206,0.053822,0.063007
+sos,PremierDraft,9,Ulna Alley Shopkeep,1089,15477,202,3206,0.070362,0.063007
+sos,PremierDraft,9,Chase Inspiration,1151,15477,262,3206,0.074368,0.081722
+sos,PremierDraft,9,Efflorescence,1124,15477,210,3206,0.072624,0.065502
+sos,PremierDraft,9,Run Behind,618,15477,148,3206,0.03993,0.046163
+sos,PremierDraft,10,Honorbound Page,678,15477,117,3206,0.043807,0.036494
+sos,PremierDraft,10,Quick Study,578,15477,141,3206,0.037346,0.04398
+sos,PremierDraft,10,Wild Hypothesis,832,15477,153,3206,0.053757,0.047723
+sos,PremierDraft,10,Strife Scholar,863,15477,160,3206,0.05576,0.049906
+sos,PremierDraft,10,Locust Spray,282,15477,40,3206,0.018221,0.012477
+sos,TradDraft,1,Cheerful Osteomancer,151,1858,60,576,0.08127,0.104167
+sos,TradDraft,1,Unsubtle Mockery,153,1858,35,576,0.082347,0.060764
+sos,TradDraft,1,Paradox Gardens,164,1858,62,576,0.088267,0.107639
+sos,TradDraft,1,Graduation Day,72,1858,33,576,0.038751,0.057292
+sos,TradDraft,1,Rancorous Archaic,173,1858,64,576,0.093111,0.111111
+sos,TradDraft,2,Efflorescence,169,1858,40,576,0.090958,0.069444
+sos,TradDraft,2,Tenured Concocter,168,1858,40,576,0.09042,0.069444
+sos,TradDraft,2,Eager Glyphmage,176,1858,43,576,0.094726,0.074653
+sos,TradDraft,2,Oracle's Restoration,175,1858,65,576,0.094187,0.112847
+sos,TradDraft,2,Procrastinate,179,1858,66,576,0.09634,0.114583
+sos,TradDraft,3,Ulna Alley Shopkeep,166,1858,64,576,0.089343,0.111111
+sos,TradDraft,3,Rehearsed Debater,131,1858,52,576,0.070506,0.090278
+sos,TradDraft,3,Forum of Amity,169,1858,42,576,0.090958,0.072917
+sos,TradDraft,3,Shopkeeper's Bane,175,1858,44,576,0.094187,0.076389
+sos,TradDraft,3,Inkshape Demonstrator,67,1858,31,576,0.03606,0.053819
+sos,TradDraft,4,Hungry Graffalon,142,1858,59,576,0.076426,0.102431
+sos,TradDraft,4,Landscape Painter,161,1858,62,576,0.086652,0.107639
+sos,TradDraft,4,Seize the Spoils,161,1858,62,576,0.086652,0.107639
+sos,TradDraft,4,Wild Hypothesis,154,1858,36,576,0.082885,0.0625
+sos,TradDraft,4,Fractal Mascot,137,1858,53,576,0.073735,0.092014
+sos,TradDraft,5,Melancholic Poet,126,1858,56,576,0.067815,0.097222
+sos,TradDraft,5,Embrace the Paradox,145,1858,32,576,0.078041,0.055556
+sos,TradDraft,5,Adventurous Eater,136,1858,30,576,0.073197,0.052083
+sos,TradDraft,5,Rancorous Archaic,127,1858,50,576,0.068353,0.086806
+sos,TradDraft,5,"Page, Loose Leaf",159,1858,59,576,0.085576,0.102431
+sos,TradDraft,6,Efflorescence,158,1858,37,576,0.085038,0.064236
+sos,TradDraft,6,Hydro-Channeler,120,1858,48,576,0.064586,0.083333
+sos,TradDraft,6,Quick Study,146,1858,35,576,0.078579,0.060764
+sos,TradDraft,6,Rearing Embermare,162,1858,40,576,0.087191,0.069444
+sos,TradDraft,6,Fields of Strife,161,1858,60,576,0.086652,0.104167
+sos,TradDraft,7,Muse's Encouragement,145,1858,32,576,0.078041,0.055556
+sos,TradDraft,7,Forum of Amity,141,1858,53,576,0.075888,0.092014
+sos,TradDraft,7,Seize the Spoils,132,1858,32,576,0.071044,0.055556
+sos,TradDraft,7,Run Behind,123,1858,47,576,0.0662,0.081597
+sos,TradDraft,7,Rancorous Archaic,146,1858,54,576,0.078579,0.09375
+sos,TradDraft,8,Mage Tower Referee,155,1858,39,576,0.083423,0.067708
+sos,TradDraft,8,Strife Scholar,137,1858,50,576,0.073735,0.086806
+sos,TradDraft,8,Muse's Encouragement,152,1858,40,576,0.081808,0.069444
+sos,TradDraft,8,Biblioplex Tomekeeper,142,1858,51,576,0.076426,0.088542
+sos,TradDraft,8,Deluge Virtuoso,122,1858,31,576,0.065662,0.053819
+sos,TradDraft,9,Cheerful Osteomancer,85,1858,36,576,0.045748,0.0625
+sos,TradDraft,9,Rancorous Archaic,138,1858,52,576,0.074273,0.090278
+sos,TradDraft,9,Owlin Historian,71,1858,30,576,0.038213,0.052083
+sos,TradDraft,9,Wild Hypothesis,110,1858,42,576,0.059203,0.072917
+sos,TradDraft,9,Render Speechless,98,1858,38,576,0.052745,0.065972
+sos,TradDraft,10,Zealous Lorecaster,98,1858,41,576,0.052745,0.071181
+sos,TradDraft,10,Rehearsed Debater,79,1858,34,576,0.042519,0.059028
+sos,TradDraft,10,Procrastinate,103,1858,41,576,0.055436,0.071181
+sos,TradDraft,10,Chase Inspiration,125,1858,31,576,0.067277,0.053819
+sos,TradDraft,10,Mindful Biomancer,85,1858,34,576,0.045748,0.059028
+tdm,PremierDraft,1,Rescue Leopard,1129,11887,195,2409,0.094978,0.080946
+tdm,PremierDraft,1,Poised Practitioner,1202,11887,274,2409,0.101119,0.11374
+tdm,PremierDraft,1,Gurmag Nightwatch,1083,11887,194,2409,0.091108,0.080531
+tdm,PremierDraft,1,Boulderborn Dragon,1078,11887,243,2409,0.090687,0.100872
+tdm,PremierDraft,1,Twin Bolt,1139,11887,255,2409,0.095819,0.105853
+tdm,PremierDraft,2,Boulderborn Dragon,1083,11887,256,2409,0.091108,0.106268
+tdm,PremierDraft,2,Champion of Dusan,1065,11887,252,2409,0.089594,0.104608
+tdm,PremierDraft,2,Jade-Cast Sentinel,1114,11887,257,2409,0.093716,0.106683
+tdm,PremierDraft,2,Heritage Reclamation,1128,11887,199,2409,0.094894,0.082607
+tdm,PremierDraft,2,Agent of Kotis,1107,11887,253,2409,0.093127,0.105023
+tdm,PremierDraft,3,Lightfoot Technique,1182,11887,278,2409,0.099436,0.115401
+tdm,PremierDraft,3,Caustic Exhale,819,11887,200,2409,0.068899,0.083022
+tdm,PremierDraft,3,Sagu Pummeler,1079,11887,191,2409,0.090771,0.079286
+tdm,PremierDraft,3,Sarkhan's Resolve,1212,11887,219,2409,0.10196,0.090909
+tdm,PremierDraft,3,Salt Road Packbeast,985,11887,223,2409,0.082864,0.09257
+tdm,PremierDraft,4,Temur Tawnyback,1044,11887,181,2409,0.087827,0.075135
+tdm,PremierDraft,4,Bearer of Glory,1048,11887,241,2409,0.088164,0.100042
+tdm,PremierDraft,4,Blossoming Sands,967,11887,224,2409,0.081349,0.092985
+tdm,PremierDraft,4,Delta Bloodflies,1114,11887,198,2409,0.093716,0.082192
+tdm,PremierDraft,4,Summit Intimidator,1150,11887,210,2409,0.096744,0.087173
+tdm,PremierDraft,5,Lightfoot Technique,1156,11887,200,2409,0.097249,0.083022
+tdm,PremierDraft,5,Jade-Cast Sentinel,1115,11887,260,2409,0.0938,0.107929
+tdm,PremierDraft,5,Arashin Sunshield,1103,11887,254,2409,0.09279,0.105438
+tdm,PremierDraft,5,Rugged Highlands,875,11887,147,2409,0.07361,0.061021
+tdm,PremierDraft,5,Undergrowth Leopard,1083,11887,244,2409,0.091108,0.101287
+tdm,PremierDraft,6,Fire-Rim Form,1124,11887,260,2409,0.094557,0.107929
+tdm,PremierDraft,6,Reputable Merchant,1062,11887,247,2409,0.089341,0.102532
+tdm,PremierDraft,6,Wild Ride,1137,11887,259,2409,0.095651,0.107513
+tdm,PremierDraft,6,Krotiq Nestguard,1109,11887,198,2409,0.093295,0.082192
+tdm,PremierDraft,6,Wingspan Stride,1175,11887,263,2409,0.098847,0.109174
+tdm,PremierDraft,7,Worthy Cost,902,11887,151,2409,0.075881,0.062682
+tdm,PremierDraft,7,Roamer's Routine,885,11887,150,2409,0.074451,0.062267
+tdm,PremierDraft,7,Kin-Tree Nurturer,949,11887,220,2409,0.079835,0.091324
+tdm,PremierDraft,7,Reigning Victor,932,11887,162,2409,0.078405,0.067248
+tdm,PremierDraft,7,Reputable Merchant,1011,11887,231,2409,0.085051,0.09589
+tdm,PremierDraft,8,Lightfoot Technique,954,11887,171,2409,0.080256,0.070984
+tdm,PremierDraft,8,Arashin Sunshield,1055,11887,192,2409,0.088752,0.079701
+tdm,PremierDraft,8,Fortress Kin-Guard,497,11887,122,2409,0.04181,0.050643
+tdm,PremierDraft,8,Gurmag Nightwatch,1044,11887,191,2409,0.087827,0.079286
+tdm,PremierDraft,8,Monastery Messenger,920,11887,166,2409,0.077395,0.068908
+tdm,PremierDraft,9,Boulderborn Dragon,883,11887,209,2409,0.074283,0.086758
+tdm,PremierDraft,9,Tempest Hawk,837,11887,145,2409,0.070413,0.060191
+tdm,PremierDraft,9,Twin Bolt,782,11887,181,2409,0.065786,0.075135
+tdm,PremierDraft,9,Snowmelt Stag,1031,11887,187,2409,0.086733,0.077626
+tdm,PremierDraft,9,Adorned Crocodile,961,11887,174,2409,0.080845,0.072229
+tdm,PremierDraft,10,Jade-Cast Sentinel,1081,11887,247,2409,0.09094,0.102532
+tdm,PremierDraft,10,Boulderborn Dragon,779,11887,184,2409,0.065534,0.07638
+tdm,PremierDraft,10,Heritage Reclamation,922,11887,161,2409,0.077564,0.066833
+tdm,PremierDraft,10,Dusyut Earthcarver,742,11887,129,2409,0.062421,0.053549
+tdm,PremierDraft,10,Snowmelt Stag,956,11887,215,2409,0.080424,0.089249
+tdm,TradDraft,1,Arashin Sunshield,174,1764,73,589,0.098639,0.123939
+tdm,TradDraft,1,Ainok Wayfarer,148,1764,64,589,0.0839,0.108659
+tdm,TradDraft,1,Dusyut Earthcarver,172,1764,45,589,0.097506,0.076401
+tdm,TradDraft,1,Host of the Hereafter,73,1764,36,589,0.041383,0.061121
+tdm,TradDraft,1,Dirgur Island Dragon,160,1764,43,589,0.090703,0.073005
+tdm,TradDraft,2,Tempest Hawk,178,1764,43,589,0.100907,0.073005
+tdm,TradDraft,2,Swiftwater Cliffs,139,1764,61,589,0.078798,0.103565
+tdm,TradDraft,2,Heritage Reclamation,183,1764,47,589,0.103741,0.079796
+tdm,TradDraft,2,Humbling Elder,190,1764,77,589,0.10771,0.13073
+tdm,TradDraft,2,Monastery Messenger,162,1764,66,589,0.091837,0.112054
+tdm,TradDraft,3,Kin-Tree Nurturer,159,1764,41,589,0.090136,0.06961
+tdm,TradDraft,3,Summit Intimidator,171,1764,69,589,0.096939,0.117148
+tdm,TradDraft,3,Dismal Backwater,137,1764,34,589,0.077664,0.057725
+tdm,TradDraft,3,Sagu Pummeler,180,1764,49,589,0.102041,0.083192
+tdm,TradDraft,3,Meticulous Artisan,174,1764,69,589,0.098639,0.117148
+tdm,TradDraft,4,Sagu Pummeler,152,1764,31,589,0.086168,0.052632
+tdm,TradDraft,4,Gurmag Nightwatch,165,1764,74,589,0.093537,0.125637
+tdm,TradDraft,4,Wild Ride,154,1764,39,589,0.087302,0.066214
+tdm,TradDraft,4,Iceridge Serpent,162,1764,65,589,0.091837,0.110357
+tdm,TradDraft,4,Salt Road Packbeast,148,1764,60,589,0.0839,0.101868
+tdm,TradDraft,5,Fortress Kin-Guard,145,1764,67,589,0.0822,0.113752
+tdm,TradDraft,5,Worthy Cost,166,1764,40,589,0.094104,0.067912
+tdm,TradDraft,5,Scoured Barrens,131,1764,30,589,0.074263,0.050934
+tdm,TradDraft,5,Iceridge Serpent,166,1764,43,589,0.094104,0.073005
+tdm,TradDraft,5,Meticulous Artisan,174,1764,46,589,0.098639,0.078098
+tdm,TradDraft,6,Dragonback Lancer,149,1764,32,589,0.084467,0.054329
+tdm,TradDraft,6,Iceridge Serpent,148,1764,34,589,0.0839,0.057725
+tdm,TradDraft,6,Coordinated Maneuver,132,1764,58,589,0.07483,0.098472
+tdm,TradDraft,6,Wind-Scarred Crag,123,1764,54,589,0.069728,0.091681
+tdm,TradDraft,6,Jade-Cast Sentinel,179,1764,48,589,0.101474,0.081494
+tdm,TradDraft,7,Humbling Elder,155,1764,36,589,0.087868,0.061121
+tdm,TradDraft,7,Meticulous Artisan,160,1764,43,589,0.090703,0.073005
+tdm,TradDraft,7,Heritage Reclamation,156,1764,62,589,0.088435,0.105263
+tdm,TradDraft,7,Highspire Bell-Ringer,168,1764,66,589,0.095238,0.112054
+tdm,TradDraft,7,Delta Bloodflies,154,1764,61,589,0.087302,0.103565
+tdm,TradDraft,8,Arashin Sunshield,160,1764,38,589,0.090703,0.064516
+tdm,TradDraft,8,Monastery Messenger,139,1764,59,589,0.078798,0.10017
+tdm,TradDraft,8,Rescue Leopard,136,1764,55,589,0.077098,0.093379
+tdm,TradDraft,8,Riverwalk Technique,128,1764,34,589,0.072562,0.057725
+tdm,TradDraft,8,Lightfoot Technique,139,1764,55,589,0.078798,0.093379
+tdm,TradDraft,9,Arashin Sunshield,146,1764,62,589,0.082766,0.105263
+tdm,TradDraft,9,Summit Intimidator,132,1764,56,589,0.07483,0.095076
+tdm,TradDraft,9,Dusyut Earthcarver,120,1764,30,589,0.068027,0.050934
+tdm,TradDraft,9,Riverwalk Technique,117,1764,49,589,0.066327,0.083192
+tdm,TradDraft,9,Wingspan Stride,131,1764,53,589,0.074263,0.089983
+tdm,TradDraft,10,Monastery Messenger,106,1764,49,589,0.060091,0.083192
+tdm,TradDraft,10,Heritage Reclamation,131,1764,33,589,0.074263,0.056027
+tdm,TradDraft,10,Unburied Earthcarver,121,1764,51,589,0.068594,0.086587
+tdm,TradDraft,10,Jade-Cast Sentinel,159,1764,63,589,0.090136,0.106961
+tdm,TradDraft,10,Humbling Elder,154,1764,61,589,0.087302,0.103565
+tla,PremierDraft,1,Lost Days,1582,16683,358,3408,0.094827,0.105047
+tla,PremierDraft,1,Platypus-Bear,1561,16683,289,3408,0.093568,0.0848
+tla,PremierDraft,1,Foggy Bottom Swamp,854,16683,147,3408,0.05119,0.043134
+tla,PremierDraft,1,It'll Quench Ya!,1541,16683,288,3408,0.092369,0.084507
+tla,PremierDraft,1,Earth Kingdom General,558,16683,89,3408,0.033447,0.026115
+tla,PremierDraft,2,Jeong Jeong's Deserters,1499,16683,345,3408,0.089852,0.101232
+tla,PremierDraft,2,Watery Grasp,1442,16683,256,3408,0.086435,0.075117
+tla,PremierDraft,2,Lightning Strike,1090,16683,256,3408,0.065336,0.075117
+tla,PremierDraft,2,Flexible Waterbender,1507,16683,338,3408,0.090331,0.099178
+tla,PremierDraft,2,Canyon Crawler,1559,16683,347,3408,0.093448,0.101819
+tla,PremierDraft,3,Foggy Swamp Hunters,1573,16683,359,3408,0.094288,0.10534
+tla,PremierDraft,3,Merchant of Many Hats,1560,16683,285,3408,0.093508,0.083627
+tla,PremierDraft,3,Cat-Owl,1436,16683,261,3408,0.086076,0.076585
+tla,PremierDraft,3,Path to Redemption,1030,16683,239,3408,0.061739,0.070129
+tla,PremierDraft,3,Rabaroo Troop,1471,16683,272,3408,0.088174,0.079812
+tla,PremierDraft,4,Rebellious Captives,1374,16683,247,3408,0.082359,0.072477
+tla,PremierDraft,4,Hog-Monkey,1512,16683,340,3408,0.090631,0.099765
+tla,PremierDraft,4,Boar-q-pine,1430,16683,263,3408,0.085716,0.077171
+tla,PremierDraft,4,Bender's Waterskin,1479,16683,331,3408,0.088653,0.097124
+tla,PremierDraft,4,Pillar Launch,1485,16683,276,3408,0.089013,0.080986
+tla,PremierDraft,5,Barrels of Blasting Jelly,1449,16683,266,3408,0.086855,0.078052
+tla,PremierDraft,5,How to Start a Riot,1489,16683,330,3408,0.089253,0.096831
+tla,PremierDraft,5,Avatar Enthusiasts,835,16683,145,3408,0.050051,0.042547
+tla,PremierDraft,5,Canyon Crawler,1406,16683,312,3408,0.084277,0.091549
+tla,PremierDraft,5,Foggy Swamp Hunters,1536,16683,289,3408,0.09207,0.0848
+tla,PremierDraft,6,Waterbending Lesson,858,16683,217,3408,0.05143,0.063674
+tla,PremierDraft,6,Aang's Journey,1121,16683,268,3408,0.067194,0.078638
+tla,PremierDraft,6,Earth Kingdom Soldier,1253,16683,285,3408,0.075106,0.083627
+tla,PremierDraft,6,Rumble Arena,1328,16683,243,3408,0.079602,0.071303
+tla,PremierDraft,6,Earth Village Ruffians,1269,16683,232,3408,0.076065,0.068075
+tla,PremierDraft,7,Bumi Bash,1054,16683,186,3408,0.063178,0.054577
+tla,PremierDraft,7,Dai Li Indoctrination,1378,16683,253,3408,0.082599,0.074237
+tla,PremierDraft,7,Foggy Swamp Vinebender,1276,16683,289,3408,0.076485,0.0848
+tla,PremierDraft,7,Sandbenders' Storm,1071,16683,191,3408,0.064197,0.056045
+tla,PremierDraft,7,Rowdy Snowballers,1054,16683,188,3408,0.063178,0.055164
+tla,PremierDraft,8,Rough Rhino Cavalry,1342,16683,239,3408,0.080441,0.070129
+tla,PremierDraft,8,Flexible Waterbender,1377,16683,251,3408,0.082539,0.07365
+tla,PremierDraft,8,Hog-Monkey,1306,16683,237,3408,0.078283,0.069542
+tla,PremierDraft,8,Canyon Crawler,1120,16683,255,3408,0.067134,0.074824
+tla,PremierDraft,8,Azula Always Lies,1034,16683,236,3408,0.061979,0.069249
+tla,PremierDraft,9,Lost Days,276,16683,84,3408,0.016544,0.024648
+tla,PremierDraft,9,Beetle-Headed Merchants,1064,16683,242,3408,0.063777,0.071009
+tla,PremierDraft,9,Yip Yip!,759,16683,179,3408,0.045495,0.052523
+tla,PremierDraft,9,Hog-Monkey,1231,16683,230,3408,0.073788,0.067488
+tla,PremierDraft,9,Foggy Swamp Hunters,1424,16683,271,3408,0.085356,0.079519
+tla,PremierDraft,10,Flexible Waterbender,1048,16683,249,3408,0.062818,0.073063
+tla,PremierDraft,10,Vindictive Warden,685,16683,109,3408,0.04106,0.031984
+tla,PremierDraft,10,Earthbending Lesson,816,16683,189,3408,0.048912,0.055458
+tla,PremierDraft,10,Dai Li Indoctrination,996,16683,182,3408,0.059701,0.053404
+tla,PremierDraft,10,Earth Village Ruffians,632,16683,109,3408,0.037883,0.031984
+tmt,PremierDraft,1,Foot Ninjas,417,3126,72,701,0.133397,0.10271
+tmt,PremierDraft,1,Negate,459,3126,84,701,0.146833,0.119829
+tmt,PremierDraft,1,"Jennika, Bad Apple Big Sister",452,3126,120,701,0.144594,0.171184
+tmt,PremierDraft,1,Grounded for Life,424,3126,113,701,0.135637,0.161198
+tmt,PremierDraft,1,Mutant Chain Reaction,390,3126,101,701,0.12476,0.14408
+tmt,PremierDraft,2,Squirrelanoids,415,3126,114,701,0.132758,0.162625
+tmt,PremierDraft,2,Manhole Missile,370,3126,102,701,0.118362,0.145506
+tmt,PremierDraft,2,"Donatello, Turtle Techie",439,3126,81,701,0.140435,0.115549
+tmt,PremierDraft,2,Purple Dragon Punks,404,3126,74,701,0.129239,0.105563
+tmt,PremierDraft,2,Uneasy Alliance,375,3126,68,701,0.119962,0.097004
+tmt,PremierDraft,3,Return to the Sewers,431,3126,114,701,0.137876,0.162625
+tmt,PremierDraft,3,Nobody,381,3126,102,701,0.121881,0.145506
+tmt,PremierDraft,3,"Donatello, Turtle Techie",422,3126,111,701,0.134997,0.158345
+tmt,PremierDraft,3,Cowabunga!,429,3126,111,701,0.137236,0.158345
+tmt,PremierDraft,3,Mutant Town Musicians,414,3126,79,701,0.132438,0.112696
+tmt,PremierDraft,4,Pain 101,418,3126,76,701,0.133717,0.108417
+tmt,PremierDraft,4,Mouser Attack!,430,3126,113,701,0.137556,0.161198
+tmt,PremierDraft,4,Mouser Foundry,325,3126,88,701,0.103967,0.125535
+tmt,PremierDraft,4,Return to the Sewers,422,3126,80,701,0.134997,0.114123
+tmt,PremierDraft,4,Nobody,380,3126,72,701,0.121561,0.10271
+tmt,PremierDraft,5,East Wind Avatar,400,3126,72,701,0.127959,0.10271
+tmt,PremierDraft,5,Foot Mystic,410,3126,78,701,0.131158,0.11127
+tmt,PremierDraft,5,Foot Elite,394,3126,76,701,0.12604,0.108417
+tmt,PremierDraft,5,Uneasy Alliance,180,3126,52,701,0.057582,0.07418
+tmt,PremierDraft,5,High-Flying Ace,358,3126,91,701,0.114523,0.129815
+tmt,PremierDraft,6,Utrom Scientists,340,3126,100,701,0.108765,0.142653
+tmt,PremierDraft,6,"Stockman, Mad Fly-entist",419,3126,110,701,0.134037,0.156919
+tmt,PremierDraft,6,Mouser Mark III,361,3126,65,701,0.115483,0.092725
+tmt,PremierDraft,6,Purple Dragon Punks,387,3126,74,701,0.1238,0.105563
+tmt,PremierDraft,6,Mind Transfer Protocol,370,3126,71,701,0.118362,0.101284
+tmt,PremierDraft,7,Null Group Biological Assets,378,3126,104,701,0.120921,0.148359
+tmt,PremierDraft,7,High-Flying Ace,280,3126,46,701,0.089571,0.065621
+tmt,PremierDraft,7,Primordial Pachyderm,236,3126,38,701,0.075496,0.054208
+tmt,PremierDraft,7,Ragamuffin Raptor,236,3126,65,701,0.075496,0.092725
+tmt,PremierDraft,7,"Jennika, Bad Apple Big Sister",304,3126,57,701,0.097249,0.081312
+tmt,PremierDraft,8,Null Group Biological Assets,370,3126,96,701,0.118362,0.136947
+tmt,PremierDraft,8,"Zog, Triceraton Castaway",354,3126,67,701,0.113244,0.095578
+tmt,PremierDraft,8,Nobody,226,3126,63,701,0.072297,0.089872
+tmt,PremierDraft,8,Insectoid Exterminator,310,3126,58,701,0.099168,0.082739
+tmt,PremierDraft,8,Zoo Escapees,253,3126,68,701,0.080934,0.097004
+tmt,PremierDraft,9,Negate,377,3126,69,701,0.120601,0.098431
+tmt,PremierDraft,9,Shredder's Revenge,278,3126,49,701,0.088932,0.0699
+tmt,PremierDraft,9,Punk Frogs,312,3126,58,701,0.099808,0.082739
+tmt,PremierDraft,9,Mouser Attack!,341,3126,66,701,0.109085,0.094151
+tmt,PremierDraft,9,Mind Transfer Protocol,294,3126,76,701,0.09405,0.108417
+tmt,PremierDraft,10,"Raphael, Tough Turtle",125,3126,38,701,0.039987,0.054208
+tmt,PremierDraft,10,Tunnel Rats,218,3126,40,701,0.069738,0.057061
+tmt,PremierDraft,10,Hamato Guardian Stance,286,3126,73,701,0.091491,0.104137
+tmt,PremierDraft,10,"Zog, Triceraton Castaway",275,3126,70,701,0.087972,0.099857
+tmt,PremierDraft,10,Mutant Town Musicians,313,3126,62,701,0.100128,0.088445
+woe,PremierDraft,1,Return Triumphant,2123,23355,451,4499,0.090901,0.100244
+woe,PremierDraft,1,Diminisher Witch,2097,23355,364,4499,0.089788,0.080907
+woe,PremierDraft,1,Curse of the Werefox,2093,23355,366,4499,0.089617,0.081351
+woe,PremierDraft,1,Feed the Cauldron,2176,23355,452,4499,0.093171,0.100467
+woe,PremierDraft,1,Fell Horseman,2062,23355,429,4499,0.088289,0.095355
+woe,PremierDraft,2,Brave the Wilds,2022,23273,434,4494,0.086882,0.096573
+woe,PremierDraft,2,Rowan's Grim Search,2083,23273,363,4494,0.089503,0.080774
+woe,PremierDraft,2,Hamlet Glutton,1944,23273,344,4494,0.08353,0.076547
+woe,PremierDraft,2,Titanic Growth,2020,23273,419,4494,0.086796,0.093235
+woe,PremierDraft,2,Stormkeld Prowler,2070,23273,371,4494,0.088944,0.082555
+woe,PremierDraft,3,Flick a Coin,2077,23231,448,4488,0.089406,0.099822
+woe,PremierDraft,3,Evolving Wilds,2077,23231,363,4488,0.089406,0.080882
+woe,PremierDraft,3,Fell Horseman,2024,23231,353,4488,0.087125,0.078654
+woe,PremierDraft,3,Prophetic Prism,2006,23231,352,4488,0.08635,0.078431
+woe,PremierDraft,3,Torch the Tower,1298,23231,284,4488,0.055874,0.06328
+woe,PremierDraft,4,Charmed Clothier,1982,23203,439,4487,0.08542,0.097838
+woe,PremierDraft,4,Grand Ball Guest,1940,23203,421,4487,0.08361,0.093827
+woe,PremierDraft,4,Witch's Mark,1996,23203,431,4487,0.086023,0.096055
+woe,PremierDraft,4,Leaping Ambush,2013,23203,431,4487,0.086756,0.096055
+woe,PremierDraft,4,Hopeless Nightmare,1697,23203,367,4487,0.073137,0.081792
+woe,PremierDraft,5,Territorial Witchstalker,1831,23177,403,4484,0.079001,0.089875
+woe,PremierDraft,5,Tuinvale Guide,1945,23177,335,4484,0.083919,0.07471
+woe,PremierDraft,5,Plunge into Winter,2044,23177,366,4484,0.088191,0.081624
+woe,PremierDraft,5,Ferocious Werefox,1503,23177,319,4484,0.064849,0.071142
+woe,PremierDraft,5,Rimefur Reindeer,1892,23177,338,4484,0.081633,0.075379
+woe,PremierDraft,6,Stormkeld Prowler,1898,23162,320,4483,0.081945,0.071381
+woe,PremierDraft,6,Plunge into Winter,1884,23162,403,4483,0.08134,0.089895
+woe,PremierDraft,6,Into the Fae Court,1755,23162,303,4483,0.075771,0.067589
+woe,PremierDraft,6,Protective Parents,1891,23162,401,4483,0.081642,0.089449
+woe,PremierDraft,6,Armory Mice,1897,23162,333,4483,0.081901,0.074281
+woe,PremierDraft,7,Hopeless Nightmare,1043,23139,239,4480,0.045075,0.053348
+woe,PremierDraft,7,Moment of Valor,1715,23139,296,4480,0.074117,0.066071
+woe,PremierDraft,7,Skewer Slinger,1816,23139,386,4480,0.078482,0.086161
+woe,PremierDraft,7,Witch's Mark,1668,23139,356,4480,0.072086,0.079464
+woe,PremierDraft,7,Beanstalk Wurm,1331,23139,225,4480,0.057522,0.050223
+woe,PremierDraft,8,Bellowing Bruiser,1538,23108,331,4476,0.066557,0.07395
+woe,PremierDraft,8,Beluna's Gatekeeper,1148,23108,191,4476,0.04968,0.042672
+woe,PremierDraft,8,Slumbering Keepguard,1619,23108,283,4476,0.070062,0.063226
+woe,PremierDraft,8,Merfolk Coralsmith,1957,23108,349,4476,0.084689,0.077971
+woe,PremierDraft,8,Rootrider Faun,574,23108,141,4476,0.02484,0.031501
+woe,PremierDraft,9,Diminisher Witch,1557,23089,270,4476,0.067435,0.060322
+woe,PremierDraft,9,Scarecrow Guide,1705,23089,362,4476,0.073845,0.080876
+woe,PremierDraft,9,Return Triumphant,1339,23089,291,4476,0.057993,0.065013
+woe,PremierDraft,9,Freeze in Place,1662,23089,292,4476,0.071982,0.065237
+woe,PremierDraft,9,Gingerbrute,1009,23089,224,4476,0.0437,0.050045
+woe,PremierDraft,10,Kindled Heroism,1818,23071,322,4472,0.0788,0.072004
+woe,PremierDraft,10,Brave the Wilds,932,23071,211,4472,0.040397,0.047182
+woe,PremierDraft,10,Stormkeld Prowler,1645,23071,289,4472,0.071302,0.064624
+woe,PremierDraft,10,Rat Out,710,23071,167,4472,0.030775,0.037343
+woe,PremierDraft,10,Merry Bards,1033,23071,229,4472,0.044775,0.051208
+woe,TradDraft,1,Rootrider Faun,279,3446,77,1290,0.080963,0.05969
+woe,TradDraft,1,Ratcatcher Trainee,310,3446,89,1290,0.089959,0.068992
+woe,TradDraft,1,Obyra's Attendants,324,3446,101,1290,0.094022,0.078295
+woe,TradDraft,1,Return from the Wilds,317,3446,138,1290,0.091991,0.106977
+woe,TradDraft,1,Cut In,294,3446,128,1290,0.085316,0.099225
+woe,TradDraft,2,Diminisher Witch,283,3434,87,1290,0.082411,0.067442
+woe,TradDraft,2,Wicked Visitor,312,3434,135,1290,0.090856,0.104651
+woe,TradDraft,2,Unassuming Sage,317,3434,104,1290,0.092312,0.08062
+woe,TradDraft,2,Beluna's Gatekeeper,266,3434,85,1290,0.077461,0.065891
+woe,TradDraft,2,Harried Spearguard,304,3434,129,1290,0.088526,0.1
+woe,TradDraft,3,Grand Ball Guest,275,3430,82,1289,0.080175,0.063615
+woe,TradDraft,3,Edgewall Pack,281,3430,126,1289,0.081924,0.09775
+woe,TradDraft,3,Diminisher Witch,318,3430,100,1289,0.092711,0.07758
+woe,TradDraft,3,Redtooth Genealogist,312,3430,135,1289,0.090962,0.104732
+woe,TradDraft,3,Flick a Coin,285,3430,124,1289,0.08309,0.096199
+woe,TradDraft,4,Candy Trail,309,3424,143,1286,0.090245,0.111198
+woe,TradDraft,4,Conceited Witch,277,3424,82,1286,0.0809,0.063764
+woe,TradDraft,4,Tuinvale Guide,294,3424,130,1286,0.085864,0.101089
+woe,TradDraft,4,Shatter the Oath,251,3424,110,1286,0.073306,0.085537
+woe,TradDraft,4,Spell Stutter,285,3424,92,1286,0.083236,0.07154
+woe,TradDraft,5,Rat Out,245,3423,65,1286,0.071575,0.050544
+woe,TradDraft,5,Cooped Up,162,3423,46,1286,0.047327,0.03577
+woe,TradDraft,5,Ground Seal,126,3423,62,1286,0.03681,0.048212
+woe,TradDraft,5,Sleight of Hand,271,3423,89,1286,0.07917,0.069207
+woe,TradDraft,5,Bestial Bloodline,284,3423,94,1286,0.082968,0.073095
+woe,TradDraft,6,Vantress Transmuter,232,3423,106,1286,0.067777,0.082426
+woe,TradDraft,6,Bestial Bloodline,300,3423,95,1286,0.087642,0.073872
+woe,TradDraft,6,Armory Mice,301,3423,129,1286,0.087935,0.100311
+woe,TradDraft,6,Soul-Guide Lantern,145,3423,39,1286,0.042361,0.030327
+woe,TradDraft,6,Toadstool Admirer,281,3423,121,1286,0.082092,0.09409
+woe,TradDraft,7,Ice Out,247,3421,75,1284,0.072201,0.058411
+woe,TradDraft,7,Tuinvale Guide,271,3421,86,1284,0.079217,0.066978
+woe,TradDraft,7,Compulsion,134,3421,35,1284,0.03917,0.027259
+woe,TradDraft,7,Gnawing Crescendo,288,3421,123,1284,0.084186,0.095794
+woe,TradDraft,7,Frostbridge Guard,258,3421,111,1284,0.075417,0.086449
+woe,TradDraft,8,Misleading Motes,275,3416,84,1285,0.080504,0.06537
+woe,TradDraft,8,Sugar Rush,297,3416,97,1285,0.086944,0.075486
+woe,TradDraft,8,Skybeast Tracker,271,3416,89,1285,0.079333,0.069261
+woe,TradDraft,8,Fell Horseman,195,3416,86,1285,0.057084,0.066926
+woe,TradDraft,8,Moment of Valor,231,3416,75,1285,0.067623,0.058366
+woe,TradDraft,9,Break the Spell,266,3413,116,1285,0.077937,0.090272
+woe,TradDraft,9,Bespoke Battlegarb,279,3413,90,1285,0.081746,0.070039
+woe,TradDraft,9,Obyra's Attendants,185,3413,56,1285,0.054205,0.04358
+woe,TradDraft,9,Sugar Rush,230,3413,75,1285,0.067389,0.058366
+woe,TradDraft,9,Return from the Wilds,149,3413,67,1285,0.043657,0.05214
+woe,TradDraft,10,Eriette's Whisper,196,3406,57,1285,0.057546,0.044358
+woe,TradDraft,10,Leaping Ambush,222,3406,71,1285,0.065179,0.055253
+woe,TradDraft,10,Diminisher Witch,195,3406,61,1285,0.057252,0.047471
+woe,TradDraft,10,Water Wings,249,3406,106,1285,0.073106,0.08249
+woe,TradDraft,10,Stingblade Assassin,135,3406,40,1285,0.039636,0.031128
