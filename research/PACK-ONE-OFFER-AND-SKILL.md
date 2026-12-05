@@ -1,6 +1,16 @@
-# Pack One Daily selection research
+# Pack One trophy-selection bias study
 
-Issue [#1975](https://github.com/killjoy00/mtg-ev-analyzer/issues/1975) evaluates puzzle selection under the frozen V7 grading and eligibility rules. The study uses 17Lands archives and a read-only snapshot of the 27 active regular formats. It uses no Pack One player data. Powered Cube is outside the study.
+Pack One uses picks from real trophy drafts. Issue [#1975](https://github.com/killjoy00/mtg-ev-analyzer/issues/1975) asks whether conditioning on those successes skews the drafting situations Pack One represents, and whether a meaningful skew can be reduced while keeping the trophy requirement and V7 grading. The study uses 17Lands archives and a read-only snapshot of the 27 active regular formats. It uses no Pack One player data. Powered Cube is outside the study.
+
+## Conclusion on trophy-selection bias
+
+**Keep the trophy requirement and neutral selector. Adopt neither experimental weight on this evidence.**
+
+The direct source comparison is between all qualified strong-drafter packs and the subset from trophies, with pack strength measured against offers at the same set, event and pick. Trophy packs in the strongest-card top tenth account for 11.22% in Premier and 10.87% in Traditional, against 10% in the reference population. The three-best-card measure yields 11.22% and 10.85%. These are pooled associations between trophy status and the strength of the offers that appeared. They show modest aggregate enrichment on these measures. The broad reference includes the trophies. The comparison does not estimate the effect of pack strength on winning. P1P2 and later offers also reflect draft and table context.
+
+Neutral Dailies reach roughly 15.5% on the strongest-card measure after the other rules and the scheduled mix of difficulty slots apply. Easy accounts for most of that excess. The source and Daily rows summarize different populations and slot mixes, so their difference is not an estimate of a particular gate's contribution. The offer-weight experiment shows that a bounded weight can reduce premium-card exposure. It does not establish a correction for the broader bias inherent in conditioning on a trophy. The cohort replay measures differences in choices and grades within eligible trophy puzzles. It cannot establish whether signals, pivots or other decisions are missing from the source population, or whether matching a trophy pick teaches a transferable skill.
+
+The next source comparison would use picks from equally experienced strong drafters across outcomes, holding the set, event, pick, offered choices and prior pool or color commitment comparable where there is overlap. Report P1P1 separately from later picks and give the rate of comparable and missing situations. Pursue mitigation only for a persistent, material skew. For a situation that remains well represented among eligible trophies, test whether a small within-trophy weight improves coverage while preserving the existing rules and the Daily experience. If overlap is thin, report the representational limit. The trophy pick records what the winning drafter chose. The counterfactual outcome of choosing another card is unobserved.
 
 ## Reproduction
 
@@ -127,15 +137,15 @@ The frozen inventory was replayed over 720 consecutive dates per arm and environ
 
 An empty gated attempt can trigger an existing clear-Easy retry inside the same round. Across all arms, the simulations recorded zero ungated band draws, zero difficulty-slot substitutions, zero source or decision repeat relaxations, and zero unavailable runs. Diversity counts use the distinct set and card pair. The run score is the sum of eight grades, out of 800.
 
-## Recommendation
+## Interpretation of the Daily experiments
 
-**Implement A only, with the milder offer weight of 0.75–1.00.** Estimate excess within each set, event, pick and difficulty slot. Use an offer measure only where its reference has at least 500 measured packs, the gated cell has at least 100 measured puzzles, and its upper-decile share is at least 12%. Use one correction per puzzle. With upper-decile share `s` and fractional top-decile membership `t`, compute `t × (1 − max(0.50, 0.10 / s))` for each eligible measure. Subtract half the larger correction from 1. A pack with incomplete strength coverage receives weight 1. The existing fallback draws also use weight 1.
+The milder experimental offer arm used weights of 0.75–1.00. It estimated excess within each set, event, pick and difficulty slot. An offer measure was used where the reference had at least 500 measured packs, the gated cell had at least 100 measured puzzles, and its upper-decile share was at least 12%. With upper-decile share `s` and fractional top-decile membership `t`, the per-measure discount was `t × (1 − max(0.50, 0.10 / s))`. The weight subtracted half the larger discount from 1. Incomplete strength coverage and fallback draws received weight 1.
 
-The milder setting reduced strongest-card top-decile exposure by 1.29 percentage points in Main and 1.49 points in Latest. The paired block intervals for the reductions were 0.19–2.44 and 0.46–2.47 points. The change amounted to about one fewer exceptional strongest-card offer every eight to ten Dailies. Main Hard exposure moved from 12.43% to 10.03%. The initial, wider offer correction reduced it to 7.93%. Strong and ordinary expected pick grades moved by +0.03 and +0.15 in Main and by −0.02 and −0.01 in Latest.
+This arm reduced strongest-card top-decile exposure by 1.29 percentage points in Main and 1.49 points in Latest. The paired block intervals for the reductions were 0.19–2.44 and 0.46–2.47 points. Main Hard exposure moved from 12.43% to 10.03%. The initial wider correction reduced it to 7.93%. Strong and ordinary expected pick grades moved by +0.03 and +0.15 in Main and by −0.02 and −0.01 in Latest. These measurements describe the effect on premium-card exposure and expected scores under the simulated schedules.
 
 Skill weighting increased the gap by roughly a quarter point in Main and three tenths in Latest. Ordinary expectations fell about 0.29 and 0.26 points, respectively. The share of ordinary runs with at least two grades below 50 rose from 32.39% to 33.46% in Main and from 35.07% to 36.52% in Latest. The strongest and top-three offer exposure barely moved. Combining weights retained the ordinary-score cost and gave no consistent offer advantage over offer weighting alone.
 
-Production activation awaits review.
+No experimental selection policy was activated.
 
 ## Measured processing costs
 
@@ -143,6 +153,6 @@ The archive pass read 5.59 GB compressed. Median measured scan time was 43 secon
 
 The [scoring-only FRA check](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/47531766349) reproduced all 11,145 full-table cohort score records exactly. Its reconstruction step took 16.1 minutes, compared with 15.1 minutes originally. Archive and feature recovery dominated time.
 
-An offer-only implementation needs one stored weight per eligible puzzle, about 2.9 MB of raw four-byte numeric values for this inventory, plus normal row or index overhead. Daily generation would read that value inside the existing candidate draw. Pack scans and percentile calculations belong to ingestion or refresh. The chosen offer weights require no ongoing cohort replay.
+An offer-only implementation needs one stored weight per eligible puzzle, about 2.9 MB of raw four-byte numeric values for this inventory, plus normal row or index overhead. Daily generation would read that value inside the existing candidate draw. Pack scans and percentile calculations belong to ingestion or refresh. The experimental offer weights require no ongoing cohort replay.
 
 The [card availability diagnostic](selection-study-1975-availability.csv) retains the largest measured availability shifts by set, event and pick above the sample threshold. The offer weight uses pack-level measures.
