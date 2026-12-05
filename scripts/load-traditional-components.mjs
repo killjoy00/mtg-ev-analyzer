@@ -199,9 +199,9 @@ export async function verifyV7AdditionParentProvenance(query,s) {
  if(base?.model_version!==old.model_version||base.input_signature!==s.manifest.model_input_signature)throw Error(s.sid+': staged v7 Premier parent provenance or difficulty is missing');
 }
 
-export async function verifyV7AdditionParent(query,s) {
+export async function verifyV7AdditionParent(query,s,artOptions) {
  await verifyV7AdditionParentProvenance(query,s);
- await checkCandidateTraditionalArt(query,s.sid,parent,s.puzzles);
+ await checkCandidateTraditionalArt(query,s.sid,parent,s.puzzles,artOptions);
 }
 
 export async function importComponents(query,prepared) {
@@ -256,7 +256,7 @@ if(process.argv[1]?.endsWith('/load-traditional-components.mjs')) {
   if(prepared.some(s=>s.manifest.schema!=='v7-traditional-addition-v1'))throw Error('Expected only v7 additions for preflight');
   const query=corpusDatabase(process.argv[2]);
   for(const s of prepared) {
-   await verifyV7AdditionParent(query,s);
+   await verifyV7AdditionParent(query,s,{requireMatch:process.argv.includes('--require-all-art')});
    const row=(await query(`SELECT p.status,a.corpus_version,a.lifecycle_status FROM draft_run_environment_policy p
     LEFT JOIN corpus_source_snapshots a ON a.source_snapshot_id=p.active_snapshot_id WHERE p.set_id=$1`,[s.sid])).rows[0];
    const serving=row?.status==='Live'&&row.corpus_version===parent&&row.lifecycle_status==='Approved';
