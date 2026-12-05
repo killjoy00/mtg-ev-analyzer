@@ -11,7 +11,18 @@ import {DRAFT_RUN_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
 
 if(!process.argv.includes('--dev-fixtures'))throw Error('Isolated development branch required.');
 process.env.DATABASE_URL=fs.readFileSync(process.argv[2],'utf8').trim();
-const {query}=await import('../worker/growth-function.js');
+const {query:databaseQuery}=await import('../worker/growth-function.js');
+// The adapter hides provider error text (it can carry SQL parameters). Add only
+// the SQLSTATE, constraint name and elapsed time, so a failure in this public
+// log says what failed without exposing fixture values.
+const query=async(sql,params)=>{
+ const started=performance.now();
+ try {return await databaseQuery(sql,params);}
+ catch(error) {
+  error.message+=` [SQLSTATE ${error.pgCode??'none'}${error.pgConstraint?', constraint '+error.pgConstraint:''}, ${Math.round(performance.now()-started)} ms]`;
+  throw error;
+ }
+};
 const {default:api}=await import('../worker/draft-run-function.mjs');
 const user=crypto.randomUUID(),token=crypto.randomUUID();
 async function call(path,body,status=200,auth=token){const r=await api.fetch(new Request('https://packone.pro/v1/admin/corpus'+path,{method:body?'POST':'GET',headers:{'content-type':'application/json',...(auth?{'x-pack1-auth-session':auth}:{})},body:body?JSON.stringify(body):undefined}));const data=await r.json();assert.equal(r.status,status,JSON.stringify(data));return data;}

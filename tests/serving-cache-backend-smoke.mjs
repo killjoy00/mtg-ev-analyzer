@@ -190,14 +190,18 @@ await query("UPDATE draft_run_verified_puzzles SET payload=payload WHERE false")
 assert.equal(await revision(),before,'display payload maintenance does not invalidate eligibility');
 
 // Empty isolated cache keys make race/cleanup tests cheap, independent of corpus size.
+// The v7 builder accepts gameplay-risk-v1 only for the v7 parent corpus, so the
+// synthetic key uses support-ratio-v1, which takes the same build, lock and
+// generation path.
 const fixture='qa-cache-'+crypto.randomUUID();
-const first=await loadServingSnapshot(query,fixture);
+const fixtureQuery=(sql,params)=>query(sql,/pack1_(build_)?serving_snapshot\(/.test(sql)?[params[0],'support-ratio-v1',params[2]]:params);
+const first=await loadServingSnapshot(fixtureQuery,fixture);
 assert.deepEqual(first.groups,[]);
 for(let i=0;i<3;i++) {
   // Exercise bounded generations without coupling this cache test to an
   // unrelated statement-trigger side effect.
   await query('SELECT pack1_bump_serving_revision()');
-  assert.notEqual((await loadServingSnapshot(query,fixture)).id,first.id);
+  assert.notEqual((await loadServingSnapshot(fixtureQuery,fixture)).id,first.id);
 }
 assert.equal(Number((await query('SELECT count(*) n FROM draft_run_serving_snapshots WHERE corpus_version=$1',[fixture])).rows[0].n),2);
 // A held builder lock causes a fast miss rather than another expensive rebuild.
@@ -207,7 +211,7 @@ for(let i=0;i<30&&!lockStarted;i++) {
   lockStarted=(await query("SELECT EXISTS(SELECT 1 FROM pg_locks WHERE locktype='advisory' AND classid=516 AND objid=1 AND granted) held")).rows[0].held==='t';
 }
 assert.ok(lockStarted);
-await assert.rejects(loadServingSnapshot(query,fixture+'-locked'),e=>e.status===503);
+await assert.rejects(loadServingSnapshot(fixtureQuery,fixture+'-locked'),e=>e.status===503);
 await holding;
 await query('DELETE FROM draft_run_serving_snapshots WHERE corpus_version=$1',[fixture]);
 console.log('PASS: serving cache parity, non-serving snapshot staging isolation, activation invalidation, live snapshot selection, bounded generations and single-builder contention.');

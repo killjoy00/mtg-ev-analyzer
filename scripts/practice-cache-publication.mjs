@@ -21,7 +21,7 @@ function nativeSnapshot(sql,params) {
  return new Promise((resolve,reject)=>{
   const child=execFile('psql',['-X','-q','-A','-t','-d',connection,'-v','ON_ERROR_STOP=1','-v','VERBOSITY=verbose',
     '-v','corpus='+params[0],'-v','difficulty='+params[1],'-v','policy='+params[2]],
-   {encoding:'utf8',timeout:90000},(error,stdout,stderr)=>{
+   {encoding:'utf8',timeout:360000},(error,stdout,stderr)=>{
     if(error)reject(Object.assign(Error('Native publication probe rejected.'),{pgCode:stderr.match(/ERROR:\s+([A-Z0-9]{5}):/)?.[1]||null}));
     else resolve({rows:[{snapshot:stdout.trim()}]});
    });
@@ -34,7 +34,10 @@ try {
  await query('CREATE TABLE qa_publication_gates(gate text PRIMARY KEY,released boolean NOT NULL DEFAULT false)');
  await query("INSERT INTO qa_publication_gates(gate) VALUES ('builder'),('writer')");
  await query(`CREATE FUNCTION qa_wait_publication(p_gate text) RETURNS void LANGUAGE plpgsql VOLATILE AS $publication$
-   DECLARE deadline timestamptz:=clock_timestamp()+interval '60 seconds';
+   -- A committed revision change runs the readiness carry check, which compares
+   -- the whole serving inventory. On production that check ran for over a
+   -- minute, so the barrier allows five.
+   DECLARE deadline timestamptz:=clock_timestamp()+interval '300 seconds';
    BEGIN
     LOOP
      EXIT WHEN (SELECT released FROM qa_publication_gates WHERE gate=p_gate);
