@@ -46,7 +46,11 @@ try {
    IF NEW.corpus_version LIKE 'qa-publication-%' THEN PERFORM pg_advisory_xact_lock(516,2);PERFORM qa_wait_publication('builder');END IF;RETURN NEW;END; $publication$`);
  await query('CREATE TRIGGER qa_pause_snapshot BEFORE INSERT ON draft_run_serving_snapshots FOR EACH ROW EXECUTE FUNCTION qa_pause_snapshot()');
  const revisionBefore=String((await query('SELECT revision::text FROM draft_run_serving_revision WHERE singleton')).rows[0].revision);
- const build=loadServingSnapshot(nativeSnapshot,fixture).then(value=>({value}),error=>({error}));
+ // The v7 builder accepts gameplay-risk-v1 only for the v7 parent corpus. The
+ // synthetic fixture corpus uses support-ratio-v1, which takes the same build
+ // and revision check.
+ const raceSnapshot=(sql,params)=>nativeSnapshot(sql,[params[0],'support-ratio-v1',params[2]]);
+ const build=loadServingSnapshot(raceSnapshot,fixture).then(value=>({value}),error=>({error}));
  let held=false;
  for(let i=0;i<50&&!held;i++)held=(await query("SELECT EXISTS(SELECT 1 FROM pg_locks WHERE locktype='advisory' AND classid=516 AND objid=2 AND granted) held")).rows[0].held==='t';
  assert.ok(held,'builder pause observed');
