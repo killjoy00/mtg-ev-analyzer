@@ -49,25 +49,19 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   cohort_scores:
-    if: github.repository == 'killjoy00/mtg-ev-analyzer' && contains(github.event.head_commit.message, '[selection-study-full]')
+    if: github.repository == 'killjoy00/mtg-ev-analyzer' && (contains(github.event.head_commit.message, '[selection-study-full]') || contains(github.event.head_commit.message, '[selection-study-lean-pilot]'))
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 240
     strategy:
       fail-fast: false
       max-parallel: 12
       matrix:
-        set: [mom, dmu, otj, ltr, lci, mkm, fin, blb, dsk, dft, fdn, woe, neo, eoe, mh3, sos, tla, ecl, one, msh, tdm, bro, ktk, tmt]
-        include:
-          - set: mom
-            split_fit: '47277410253'
-          - set: dmu
-            split_fit: '47277410253'
-          - set: otj
-            split_fit: '47277410253'
+        set: ${{ fromJSON(contains(github.event.head_commit.message, '[selection-study-lean-pilot]') && '["fra"]' || '["mom","dmu","otj","ltr","lci","mkm","fin","blb","dsk","dft","fdn","woe","neo","eoe","mh3","sos","tla","ecl","one","msh","tdm","bro","ktk","tmt"]') }}
     env:
       AWS_DEFAULT_REGION: auto
       RESEARCH_SET: ${{ matrix.set }}
-      FIT_RUN: ${{ matrix.split_fit || '47154526208' }}
+      FIT_RUN: ${{ contains(fromJSON('["mom","dmu","otj"]'), matrix.set) && '47277410253' || '47154526208' }}
+      SCORING_ONLY: ${{ contains(github.event.head_commit.message, '[selection-study-lean-pilot]') }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -141,6 +135,13 @@ jobs:
             parent:versions.v6.corpus_version,model:versions.v6.model_version,
             membership:corpusMembership({serving:true}),max_pick:policy.max_pick}));
           JS
+      - name: Recover frozen shipped coefficients and score provenance
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.FIT_RUN }}
+          name: pool-aware-v7-joint-shipped-refit-${{ matrix.set }}
+          path: artifacts/frozen
       - name: Shipped tables (baseline + residual + validation, stored puzzles; read-only production)
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
@@ -153,14 +154,11 @@ jobs:
           echo "::add-mask::$connection"
           printf '%s' "$connection" > "$connection_file"
           unset connection
-          python -u scripts/pool_aware_v7_joint_tables.py --phase shipped --set "$RESEARCH_SET" --prior artifacts/reviewed/prior --snapshot artifacts/rarity/snapshot.json --snapshot-sha256 "$RARITY_SNAPSHOT_SHA256" --output "$RUNNER_TEMP/shadow-tables" --connection-file "$connection_file" --policy artifacts/shadow/policy.json --private-output "$RUNNER_TEMP/puzzles-$RESEARCH_SET.json" --metadata-output "$RUNNER_TEMP/metadata-$RESEARCH_SET.pkl"
-      - name: Recover frozen shipped coefficients and score provenance
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ env.FIT_RUN }}
-          name: pool-aware-v7-joint-shipped-refit-${{ matrix.set }}
-          path: artifacts/frozen
+          if [[ "$SCORING_ONLY" == 'true' ]]; then
+            python -u scripts/build_v7_selection_scoring_tables.py --set "$RESEARCH_SET" --prior artifacts/reviewed/prior --snapshot artifacts/rarity/snapshot.json --snapshot-sha256 "$RARITY_SNAPSHOT_SHA256" --output "$RUNNER_TEMP/shadow-tables" --connection-file "$connection_file" --policy artifacts/shadow/policy.json --private-output "$RUNNER_TEMP/puzzles-$RESEARCH_SET.json" --parameters "artifacts/frozen/shipped-parameters-$RESEARCH_SET.npz"
+          else
+            python -u scripts/pool_aware_v7_joint_tables.py --phase shipped --set "$RESEARCH_SET" --prior artifacts/reviewed/prior --snapshot artifacts/rarity/snapshot.json --snapshot-sha256 "$RARITY_SNAPSHOT_SHA256" --output "$RUNNER_TEMP/shadow-tables" --connection-file "$connection_file" --policy artifacts/shadow/policy.json --private-output "$RUNNER_TEMP/puzzles-$RESEARCH_SET.json" --metadata-output "$RUNNER_TEMP/metadata-$RESEARCH_SET.pkl"
+          fi
       - name: Score both cohorts using the frozen parameters and seal per-puzzle output
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
