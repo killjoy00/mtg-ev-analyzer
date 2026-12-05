@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/v7-traditional-additions-contract.yml'
       - 'scripts/**'
+      - 'worker/activated-snapshot-smoke.mjs'
       - 'tests/v7-traditional-additions-postgres.mjs'
       - 'research/v7-traditional-addition-artifacts.json'
 permissions:
@@ -44,6 +45,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          REVISE_DISPLAY: ${{ github.event.head_commit.message == 'Align five Traditional candidates to Premier display metadata [traditional-additions-display]' }}
         run: |
           set -euo pipefail
           umask 077
@@ -52,16 +54,26 @@ jobs:
           development=$(neon connection-string br-twilight-hill-ayffyd2b --project-id patient-shadow-91417882 --database-name pack1 --role-name pack1_owner)
           echo "::add-mask::$development"
           printf '%s' "$development" > "$dir/development.connection"
+          mkdir -p "$RUNNER_TEMP/owner-evidence"
+          candidates="$dir/candidates"
           status=0
           {
-            if bash scripts/prepare-v7-traditional-additions.sh "$dir/candidates"; then
-              node tests/v7-traditional-additions-postgres.mjs "$dir/candidates" || status=1
-              node scripts/load-traditional-components.mjs "$dir/development.connection" "$dir/candidates" --preflight-v7 || status=1
-            else
-              status=1
+            bash scripts/prepare-v7-traditional-additions.sh "$candidates" || status=1
+            if [[ "$status" == 0 && "$REVISE_DISPLAY" == true ]]; then
+              node scripts/align-v7-traditional-addition-art.mjs "$dir/development.connection" "$candidates" "$dir/aligned" || status=1
+              candidates="$dir/aligned"
+            fi
+            if [[ "$status" == 0 ]]; then
+              node scripts/load-traditional-components.mjs "$dir/development.connection" "$candidates" --preflight-v7 --require-serving || status=1
+              node tests/v7-traditional-additions-postgres.mjs "$candidates" || status=1
+            fi
+            if [[ "$status" == 0 && "$REVISE_DISPLAY" == true ]]; then
+              for set_id in ecl ktk mh3 tla tmt; do
+                tar -C "$candidates/$set_id" -czf "$dir/bundle.tgz" manifest.json puzzles.jsonl.gz trophies.jsonl.gz
+                node scripts/v7-corpus-scores-seal.mjs seal "$dir/bundle.tgz" "$RUNNER_TEMP/owner-evidence/candidate-$set_id.sealed" || status=1
+              done
             fi
           } >"$dir/verification.log" 2>&1
-          mkdir -p "$RUNNER_TEMP/owner-evidence"
           openssl cms -encrypt -binary -aes-256-gcm -outform DER -in "$dir/verification.log" \
             -out "$RUNNER_TEMP/owner-evidence/verification.log.cms" research/v7-traditional-admission-report-cert.pem
           if [[ "$status" == 0 ]]; then
@@ -74,5 +86,5 @@ jobs:
         if: always()
         with:
           name: traditional-additions-contract-owner-diagnostics
-          path: ${{ runner.temp }}/owner-evidence/*.cms
+          path: ${{ runner.temp }}/owner-evidence/*
           if-no-files-found: ignore

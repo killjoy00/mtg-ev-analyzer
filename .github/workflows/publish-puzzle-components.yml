@@ -1,5 +1,5 @@
 name: Reviewed puzzle source release
-run-name: puzzle sources ${{ inputs.action || 'stage-and-publish' }} ${{ inputs.source || 'v7-additions' }} ${{ inputs.target || 'development' }}
+run-name: puzzle sources ${{ inputs.action }} ${{ inputs.source }} ${{ inputs.target }}
 on:
   push:
     branches: [main]
@@ -122,6 +122,7 @@ jobs:
               umask 077
               exec >> "$RUNNER_TEMP/v7-traditional-additions.log" 2>&1
               root="$RUNNER_TEMP/v7-traditional-additions"
+              jq -e '.display_revision != null' research/v7-traditional-addition-artifacts.json >/dev/null
               bash scripts/prepare-v7-traditional-additions.sh "$root" ;;
             *) exit 1 ;;
           esac

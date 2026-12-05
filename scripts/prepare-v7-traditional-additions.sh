@@ -6,16 +6,31 @@ mkdir -p "$root"
 pin=research/v7-traditional-addition-artifacts.json
 run=$(jq -er .run_id "$pin")
 commit=$(jq -er .commit "$pin")
+revision=$(jq -r '.display_revision != null' "$pin")
+if [[ "$revision" == true ]]; then
+  run=$(jq -er .display_revision.run_id "$pin")
+  commit=$(jq -er .display_revision.commit "$pin")
+fi
 gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" |
   jq -e --arg commit "$commit" '.head_sha==$commit and .status=="completed" and .conclusion=="success"' >/dev/null
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-for set_id in ecl ktk mh3 tla tmt; do
-  id=$(jq -er --arg set "$set_id" '.artifacts[$set].id' "$pin")
-  digest=$(jq -er --arg set "$set_id" '.artifacts[$set].sha256' "$pin")
+if [[ "$revision" == true ]]; then
+  id=$(jq -er .display_revision.artifact_id "$pin")
+  digest=$(jq -er .display_revision.sha256 "$pin")
   gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$work/owner.zip"
   [[ "$(sha256sum "$work/owner.zip" | cut -d ' ' -f 1)" == "$digest" ]]
-  unzip -p "$work/owner.zip" candidate.sealed > "$work/bundle.sealed"
+fi
+for set_id in ecl ktk mh3 tla tmt; do
+  if [[ "$revision" == true ]]; then
+    unzip -p "$work/owner.zip" "candidate-$set_id.sealed" > "$work/bundle.sealed"
+  else
+    id=$(jq -er --arg set "$set_id" '.artifacts[$set].id' "$pin")
+    digest=$(jq -er --arg set "$set_id" '.artifacts[$set].sha256' "$pin")
+    gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$work/owner.zip"
+    [[ "$(sha256sum "$work/owner.zip" | cut -d ' ' -f 1)" == "$digest" ]]
+    unzip -p "$work/owner.zip" candidate.sealed > "$work/bundle.sealed"
+  fi
   node scripts/v7-corpus-scores-seal.mjs open "$work/bundle.sealed" "$work/bundle.tgz" >/dev/null
   python - "$work/bundle.tgz" "$root/$set_id" <<'PY'
 import sys

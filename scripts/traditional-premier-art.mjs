@@ -73,18 +73,27 @@ export async function checkTraditionalArt(query,sid,component,parent=DRAFT_RUN_C
  return {set:sid,component,...artDrift(premier,traditional)};
 }
 
-export async function checkCandidateTraditionalArt(query,sid,parent,puzzles) {
+export async function candidateTraditionalArt(query,sid,parent,puzzles,{align=false}={}) {
  const rows=await premierRows(query,sid,parent);
  if(!rows.length)throw Error(sid+': no Premier art to verify the candidate');
  const options=premierArt(rows);
  let mismatches=0;
- for(const puzzle of puzzles)for(const card of [...puzzle.candidates,...puzzle.prior_picks]) {
+ function cardArt(card) {
   const entry=options.get(card.name);
   const display=Object.fromEntries(DISPLAY_FIELDS.filter(field=>Object.hasOwn(card,field)).map(field=>[field,card[field]]));
-  if(entry&&!entry.variants.has(canon(display)))mismatches++;
+  if(!entry||entry.variants.has(canon(display)))return card;
+  mismatches++;
+  if(!align)return card;
+  const next={...card};
+  for(const field of DISPLAY_FIELDS)delete next[field];
+  return Object.assign(next,entry.chosen);
  }
- if(mismatches)throw Error(sid+': candidate artwork differs from Premier on '+mismatches+' cards');
+ const aligned=puzzles.map(p=>({...p,candidates:p.candidates.map(cardArt),prior_picks:p.prior_picks.map(cardArt)}));
+ if(mismatches&&!align)throw Error(sid+': candidate artwork differs from Premier on '+mismatches+' cards');
+ return {puzzles:aligned,mismatches};
 }
+
+export const checkCandidateTraditionalArt=candidateTraditionalArt;
 
 // Replace the five display keys only on cards whose display matches no Premier
 // variant. Every other key and the card order are kept, and only rows whose

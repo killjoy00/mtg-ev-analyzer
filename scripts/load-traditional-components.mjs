@@ -183,7 +183,7 @@ async function validateV7Additions(manifests,reports) {
  return prepared;
 }
 
-export async function verifyV7AdditionParent(query,s) {
+export async function verifyV7AdditionParentProvenance(query,s) {
  const old=modelVersions.v6;
  const result=(await query(`SELECT legacy.manifest->'full_import' AS m
   FROM corpus_set_versions target
@@ -197,6 +197,10 @@ export async function verifyV7AdditionParent(query,s) {
   ORDER BY next.status_changed_at DESC LIMIT 1`,[s.sid,parent,old.corpus_version,modelVersions.v7.model_version])).rows[0];
  const base=parse(result?.m);
  if(base?.model_version!==old.model_version||base.input_signature!==s.manifest.model_input_signature)throw Error(s.sid+': staged v7 Premier parent provenance or difficulty is missing');
+}
+
+export async function verifyV7AdditionParent(query,s) {
+ await verifyV7AdditionParentProvenance(query,s);
  await checkCandidateTraditionalArt(query,s.sid,parent,s.puzzles);
 }
 
