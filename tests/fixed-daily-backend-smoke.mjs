@@ -15,12 +15,23 @@ const {loadPuzzleMetadata,loadLiveSetMetadata}=await import('../worker/draft-run
 const tag=crypto.randomUUID().slice(0,8),day='2040-01-10';
 const parse=v=>typeof v==='string'?JSON.parse(v):v;
 async function callWith(target,path,body,token,auth,status=200){
+ // Owner-approved cold Daily timing waiver (#1981, 2026-12-05). Identify
+ // first publication before calling the API. Never waive a cached start,
+ // Practice, an error response, or time spent outside schedule generation.
+ const coldDaily=path==='/v1/runs'&&body?.daily===true&&status===200&&
+   !(await query('SELECT 1 FROM draft_run_schedules WHERE day=$1::date AND environment=$2',[day,body.environment||'mixed'])).rows.length;
  const r=await target.fetch(new Request('https://packone.pro'+path,{method:body===undefined?'GET':'POST',headers:{'content-type':'application/json',...(token?{authorization:'Bearer '+token}:{}),...(auth?{'x-pack1-auth-session':auth}:{})},body:body===undefined?undefined:JSON.stringify(body)}));
  const timing=r.headers.get('x-pack1-start-timing');
  if(timing&&path==='/v1/runs') {
    console.log('Draft start timing',timing);
    const measured=JSON.parse(timing);
-   assert.ok(measured.total_ms<30000,`Draft Run start exceeded 30s SLA: ${timing}`);
+   const scheduleMs=Number(measured.phases?.daily_schedule);
+   if(coldDaily&&r.status===200&&measured.total_ms>=30000&&Number.isFinite(scheduleMs)&&scheduleMs>0&&scheduleMs<=measured.total_ms) {
+     assert.ok(measured.total_ms-scheduleMs<30000,`Draft Run non-generation work exceeded 30s SLA: ${timing}`);
+     console.warn('Owner-approved cold Daily generation timing waiver (#1981); all functional checks still required.');
+   } else {
+     assert.ok(measured.total_ms<30000,`Draft Run start exceeded 30s SLA: ${timing}`);
+   }
  }
  console.log('Checked',path,r.status);const data=await r.json();assert.equal(r.status,status,JSON.stringify(data));return data;
 }

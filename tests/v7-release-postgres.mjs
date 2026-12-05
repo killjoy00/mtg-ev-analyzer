@@ -21,6 +21,8 @@ import {v7SnapshotId,v7PuzzleId,V7_RELEASE} from '../scripts/v7-corpus.mjs';
 import {servingPolicyRow,FINDABILITY_SERVING_POLICY_VERSION} from '../serving-quality.mjs';
 import {DRAFT_RUN_DIFFICULTY_VERSION,V7_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
 import difficultyPolicy from '../data/v7-difficulty-policy.json' with {type:'json'};
+import {dailyGradeGateSql,dailyGradeGatePasses} from '../daily-grade-gates.mjs';
+import {mapBTau} from '../map-b.mjs';
 import {declaredModules} from './support/v7-declared.mjs';
 
 const pool=fixturePool(),client=await pool.connect();
@@ -146,6 +148,30 @@ try {
   assert.equal(await slotOf(trophyAt([.33,.31,.30,.06],2),'zz-b'),'medium-split','a forgiving near-tie is never Hard');checks++;
   assert.equal(await slotOf(pack([.4,.2,.2,.2]),'zz-b'),'medium-normal','no card below 50: no risk, never Hard');checks++;
   assert.equal(await slotOf(pack([.45,.1,.1,.1,.1,.15]),'zz-b'),'hard');checks++;
+  // Actual SQL gate parity at every inclusive boundary (regular and Cube);
+  // no rating or payload writes are needed for these synthetic cases.
+  for(const set_id of ['fra','powered-cube'])for(const [slot,band,rating,grades,expected] of [
+    ['medium-normal','medium',70,[100,30,1,0],true],
+    ['medium-normal','medium',70,[100,80,1,0],true],
+    ['medium-normal','medium',70,[100,29,1,0],false],
+    ['medium-normal','medium',70,[100,81,1,0],false],
+    ['hard','hard',82,[100,20,70,0],true],
+    ['hard','hard',82,[100,19,70,0],false],
+    ['hard','hard',82,[100,20,71,0],false],
+    ['hard','hard',82,[100,20,20,0],true],
+    ['hard','hard',82,[100,95,95,0],false],
+    ['medium-split','medium',57,[100,95,95,0],true],
+    ['easy','easy',30,[100,1,1,0],true],
+  ]) {
+    const payload={set_id,historical_pick_id:'c0',candidates:grades.map((g,i)=>({
+      id:'c'+i,model_probability:i===0?1:(g/95)**mapBTau(set_id)
+    }))};
+    const actual=(await query(`SELECT ${dailyGradeGateSql()} passes
+      FROM (SELECT $1::text set_id,$2::jsonb payload) p CROSS JOIN (SELECT $3::text band,$4::int rating) r`,
+      [set_id,JSON.stringify(payload),band,rating])).rows[0].passes;
+    assert.equal(actual,expected,'SQL exact grade boundary');checks++;
+    assert.equal(actual,dailyGradeGatePasses(payload,slot),'SQL/server award parity');checks++;
+  }
   const key=(await query('SELECT pack1_register_readiness_key($1,$2,$3,$4) id',
     [V7,V7_DIFFICULTY_VERSION,FINDABILITY_SERVING_POLICY_VERSION,'serving-cache-v1'])).rows[0].id;
   assert.ok(key!=null);checks++;

@@ -15,7 +15,8 @@ import {seededRandom} from '../gameplay.mjs';
 import {loadLiveSetMetadata,selectDatabaseRun,RECENT_EASY_ANSWERS,easyAnswerKey} from '../worker/draft-run-selection.mjs';
 import {ensureDailySchedule,RECENT_DAILY_DECISIONS,DAILY_REPEAT_WINDOW_DAYS,dailyRepeatExclusion,selectDailyWithoutRepeats} from '../worker/draft-run-daily.mjs';
 import {decisionKey} from '../worker/draft-run-selection.mjs';
-import {LATEST_DAILY_GATED_RULE as LATEST_DAILY_RULE,MIXED_DAILY_GATED_RULE as MIXED_DAILY_RULE,LATEST_DAILY_GATED_CLEAR_EASY_RULE as LATEST_DAILY_CLEAR_EASY_RULE,MIXED_DAILY_GATED_CLEAR_EASY_RULE as MIXED_DAILY_CLEAR_EASY_RULE,SELECTION_FEATURE_VERSION,STAKES_RULE,EASY_RULE,isClearEasy} from '../puzzle-selection.mjs';
+import {LATEST_DAILY_GATED_RULE,MIXED_DAILY_GATED_RULE,LATEST_DAILY_GATED_CLEAR_EASY_RULE,MIXED_DAILY_GATED_CLEAR_EASY_RULE,SELECTION_FEATURE_VERSION,STAKES_RULE,EASY_RULE,isClearEasy} from '../puzzle-selection.mjs';
+import {dailyGradeGateSql,dailyGradeGatePasses,dailyGradeRuleTag} from '../daily-grade-gates.mjs';
 import {scorePuzzleSelection} from '../scripts/score-puzzle-selection.mjs';
 import {loadForwardCheck,FORWARD_CHECK_SQL,forwardCheckOutcome} from '../scripts/easy-forward-check.mjs';
 
@@ -36,6 +37,9 @@ const mixed=day=>select('mixed',day,mixedSeed(day));
 const DAYS=['2026-11-02','2026-11-03','2026-11-04','2026-11-05','2026-11-06'];
 // The fixture's serving filters, as the selector applies them.
 const usesQuantiles=DRAFT_RUN_DIFFICULTY_VERSION===V7_DIFFICULTY_VERSION;
+const ruleTag=base=>usesQuantiles?dailyGradeRuleTag(base):base;
+const LATEST_DAILY_RULE=ruleTag(LATEST_DAILY_GATED_RULE),MIXED_DAILY_RULE=ruleTag(MIXED_DAILY_GATED_RULE);
+const LATEST_DAILY_CLEAR_EASY_RULE=ruleTag(LATEST_DAILY_GATED_CLEAR_EASY_RULE),MIXED_DAILY_CLEAR_EASY_RULE=ruleTag(MIXED_DAILY_GATED_CLEAR_EASY_RULE);
 const SERVING=`p.interesting AND ${usesQuantiles?SERVING_QUALITY_SQL:'r.target_support_ratio>=0.2'} AND NOT EXISTS(SELECT 1 FROM draft_run_pick_removal_members m
   JOIN draft_run_pick_removals q USING(decision_key) WHERE m.puzzle_id=p.puzzle_id AND q.removed)`;
 let tests=0;
@@ -75,7 +79,7 @@ try {
   for(const day of DAYS) {
     const {run,rule}=await latest(day);
     check(rule===LATEST_DAILY_CLEAR_EASY_RULE&&run.length===8,`${day}: the scored latest set uses the stakes and clear-Easy rules`);
-    const rows=new Map((await query(`SELECT p.puzzle_id,p.source_draft_hash,p.pick_number,r.band,r.rating,r.target_support_ratio,f.stakes_points,f.credible_count,f.trophy_in_main_deck,f.trophy_is_land,
+    const rows=new Map((await query(`SELECT p.puzzle_id,p.payload,p.source_draft_hash,p.pick_number,r.band,r.rating,r.target_support_ratio,f.stakes_points,f.credible_count,f.trophy_in_main_deck,f.trophy_is_land,
         f.trophy_strength_margin,f.trophy_off_colour
       FROM draft_run_verified_puzzles p JOIN draft_run_puzzle_ratings r ON r.puzzle_id=p.puzzle_id AND r.difficulty_version='${DRAFT_RUN_DIFFICULTY_VERSION}'
       JOIN draft_run_puzzle_selection_features f ON f.puzzle_id=p.puzzle_id AND f.feature_version=$2 WHERE p.puzzle_id=ANY($1::text[])`,
@@ -86,6 +90,7 @@ try {
       // v7 Dailies ask for a slot (Easy, Medium Split, Medium Normal, Hard); the
       // stored band stays easy, medium or hard and the rating names the Medium kind.
       const slot=usesQuantiles?difficultySlot(f.rating,DRAFT_RUN_DIFFICULTY_VERSION):f.band;
+      if(usesQuantiles)check(dailyGradeGatePasses(typeof f.payload==='string'?JSON.parse(f.payload):f.payload,slot),'Every selected Latest decision obeys the actual Map B grade gate');
       check(pick===round+1,`${day}: round ${round+1} asks P1P${round+1}`);
       const checkStakesGates=()=>{
         check(!(pick>=STAKES_RULE.no_land_answer_from_pick&&f.trophy_is_land==='t'),`${day}: no land answer at P1P${pick}`);
@@ -100,7 +105,7 @@ try {
           JOIN draft_run_puzzle_ratings r ON r.puzzle_id=p.puzzle_id AND r.difficulty_version='${DRAFT_RUN_DIFFICULTY_VERSION}'
           JOIN draft_run_puzzle_selection_features f ON f.puzzle_id=p.puzzle_id AND f.feature_version=$1
           WHERE ${SERVING} AND p.set_id=$2 AND p.pick_number=$3 AND p.source_draft_hash<>ALL($4::text[])
-            AND ${usesQuantiles?`${slotSql(DRAFT_RUN_DIFFICULTY_VERSION)}=$7`:"r.band IN ('medium','hard')"}
+            AND ${usesQuantiles?`${slotSql(DRAFT_RUN_DIFFICULTY_VERSION)}=$7 AND ${dailyGradeGateSql()}`:"r.band IN ('medium','hard')"}
             AND NOT (p.pick_number>=$5 AND f.trophy_is_land) AND (p.pick_number<$6 OR f.trophy_in_main_deck)
           ORDER BY p.puzzle_id COLLATE "C"`,
           [SELECTION_FEATURE_VERSION,choice.set_id,pick,array(used),STAKES_RULE.no_land_answer_from_pick,STAKES_RULE.deck_gate_from_pick,...(usesQuantiles?[slot]:[])])).rows.map(r=>r.puzzle_id);
@@ -182,10 +187,23 @@ try {
     'Main Daily keeps its exact set composition under stakes selection');
   check(new Set(mixedResult.run.map(p=>p.source_draft_hash)).size===8,'Main Daily uses eight distinct trophy sources');
 
+  // Full live-selection contract in every Daily environment, including Cube,
+  // which has no stakes feature join. A replay uses the same exact gate.
+  if(usesQuantiles) {
+    for(const environment of ['mixed','latest','powered-cube']) {
+      const report={};
+      const run=await selectDatabaseRun(query,DRAFT_RUN_CORPUS_VERSION,'grade-gate-contract-'+environment,environment,{daily:true,day:mixedDay,report});
+      check(run.length===8&&new Set(run.map(p=>p.source_draft_hash)).size===8,'Grade-gated '+environment+' fills eight distinct sources');
+      check(report.selectionRule.endsWith('grade-gates-v1'),'Grade-gated '+environment+' records its policy');
+      const payloads=new Map((await query('SELECT puzzle_id,payload FROM draft_run_verified_puzzles WHERE puzzle_id=ANY($1::text[])',[array(run.map(p=>p.puzzle_id))])).rows.map(p=>[p.puzzle_id,typeof p.payload==='string'?JSON.parse(p.payload):p.payload]));
+      for(const p of run)check(dailyGradeGatePasses(payloads.get(p.puzzle_id),difficultySlot(p.rating,DRAFT_RUN_DIFFICULTY_VERSION)),'Selected '+environment+' decision passes the exact awarded-grade gate');
+    }
+  }
+
   const disabledReport={};
   const disabledMixed=await selectDatabaseRun(query,DRAFT_RUN_CORPUS_VERSION,mixedSeed(mixedDay),'mixed',
     {daily:true,day:mixedDay,mixedStakesEnabled:false,report:disabledReport});
-  check(disabledReport.selectionRule===null&&disabledMixed.length===8,"Main Daily's independent switch restores the band draw");
+  check(disabledReport.selectionRule===ruleTag(null)&&disabledMixed.length===8,"Main Daily's independent switch restores the band draw");
   const latestWithMixedDisabled=await selectDatabaseRun(query,DRAFT_RUN_CORPUS_VERSION,seed(mixedDay),'latest',
     {daily:true,day:mixedDay,mixedStakesEnabled:false,report:disabledReport});
   check(disabledReport.selectionRule===LATEST_DAILY_CLEAR_EASY_RULE&&latestWithMixedDisabled.length===8,
@@ -194,7 +212,7 @@ try {
   const mixedVictim=mixedResult.run.at(-1);
   await query('DELETE FROM draft_run_puzzle_selection_features WHERE puzzle_id=$1',[mixedVictim.puzzle_id]);
   const mixedFallback=await mixed(mixedDay);
-  check(mixedFallback.rule===null&&JSON.stringify(mixedFallback.run.map(p=>p.puzzle_id))===JSON.stringify(disabledMixed.map(p=>p.puzzle_id)),
+  check(mixedFallback.rule===ruleTag(null)&&JSON.stringify(mixedFallback.run.map(p=>p.puzzle_id))===JSON.stringify(disabledMixed.map(p=>p.puzzle_id)),
     'One unscored Main Daily set returns the entire Daily to the old selector');
   const mixedRestored=await scorePuzzleSelection(query,{setIds:[mixedVictim.set_id],log:()=>{}});
   check(mixedRestored.remaining===0&&JSON.stringify((await mixed(mixedDay)).run.map(p=>p.puzzle_id))===
@@ -209,7 +227,7 @@ try {
   const ruled=(await latest(DAYS[0])).run.map(p=>p.puzzle_id);
   await query('DELETE FROM draft_run_puzzle_selection_features WHERE puzzle_id=$1',[victim]);
   const fallback=await latest(DAYS[0]);
-  check(fallback.rule===null&&fallback.run.length===8,'A partly scored latest set keeps the band draw');
+  check(fallback.rule===ruleTag(null)&&fallback.run.length===8,'A partly scored latest set keeps the band draw');
   const restored=await scorePuzzleSelection(query,{setIds:[setId],log:()=>{}});
   check(restored.sets[0].written===1&&restored.remaining===0,'The backfill scores the missing puzzle');
   check((await latest(DAYS[0])).run.map(p=>p.puzzle_id).join()===ruled.join(),'Scored again, the rule returns the same Daily');

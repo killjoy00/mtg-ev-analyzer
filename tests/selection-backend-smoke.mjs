@@ -52,6 +52,9 @@ const {DRAFT_RUN_CORPUS_VERSION:version}=await import('../draft-run.mjs');
 // (gameplay-risk-v1 for v7), with the findability its serving policy needs.
 const difficultyVersion=difficultyVersionForCorpus(version),ratingVersion=recordedRatingVersion(difficultyVersion);
 try {
+  // This intentionally tiny, metadata-only fixture exercises ungated reference
+  // parity. Full grade-gated Daily selection is covered by the real PostgreSQL
+  // latest-daily-selection contract and release smoke on the actual inventory.
   // Stratify the actual serving pool across every available set, pick and band.
   // Staged and retained snapshots can share a version with the active snapshot;
   // their puzzles must not enter the exhaustive reference or displace its rows.
@@ -80,8 +83,8 @@ try {
     const freeForAll=!daily&&selectionVersion===DRAFT_RUN_SELECTION_VERSION&&DRAFT_RUN_DIFFICULTY_VERSION===V7_DIFFICULTY_VERSION;
     const label=`${selectionVersion}/${environment}/${daily}/${seed}`;
     const named=async run=>{try{return await run();}catch(error){error.message=`${label}: ${error.message}`;throw error;}};
-    const actual=await named(()=>selectDatabaseRun(fixtureQuery,version,seed,environment,{daily,selectionVersion,metadata:selectionVersion==='eight-pick-v4'?metadata:null}));
-    const expected=freeForAll?actual:await named(()=>selectDraftRun(pool,seed,environment,{daily,selectionVersion,metadata:selectionVersion==='eight-pick-v4'?metadata:null}));
+    const actual=await named(()=>selectDatabaseRun(fixtureQuery,version,seed,environment,{daily,selectionVersion,metadata:selectionVersion==='eight-pick-v4'?metadata:null,dailyGradeGatesEnabled:false}));
+    const expected=freeForAll?actual:await named(()=>selectDraftRun(pool,seed,environment,{daily,selectionVersion,metadata:selectionVersion==='eight-pick-v4'?metadata:null,dailyGradeGatesEnabled:false}));
     assert.ok(actual.every(p=>meetsServingQuality(p)),'New selections meet the current serving policy');
     if(selectionVersion==='eight-pick-v4'&&environment==='mixed'&&daily) {
       // Main Daily intentionally switches its puzzle draw while retaining
@@ -105,9 +108,9 @@ try {
   // Daily repeat exclusion: an excluded source draft and an excluded exact
   // decision never return, and the run still fills every round.
   {
-    const first=await selectDatabaseRun(fixtureQuery,version,'repeat-window','mixed',{daily:true});
+    const first=await selectDatabaseRun(fixtureQuery,version,'repeat-window','mixed',{daily:true,dailyGradeGatesEnabled:false});
     const exclude={sources:[first[0].source_draft_hash],decisions:[decisionKey(first[1])]};
-    const next=await selectDatabaseRun(fixtureQuery,version,'repeat-window','mixed',{daily:true,exclude});
+    const next=await selectDatabaseRun(fixtureQuery,version,'repeat-window','mixed',{daily:true,exclude,dailyGradeGatesEnabled:false});
     assert.equal(next.length,first.length);
     assert.ok(next.every(p=>p.source_draft_hash!==first[0].source_draft_hash),'excluded source draft is not reused');
     assert.ok(next.every(p=>!exclude.decisions.includes(decisionKey(p))),'excluded exact decision is not repeated');
