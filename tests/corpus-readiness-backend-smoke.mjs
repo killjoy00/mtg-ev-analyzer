@@ -6,6 +6,7 @@ import {corpusDatabase} from '../scripts/neon-corpus-db.mjs';
 import {DRAFT_RUN_CORPUS_VERSION} from '../draft-run.mjs';
 import {DRAFT_RUN_DIFFICULTY_VERSION,difficultyVersionForCorpus} from '../draft-run-difficulty.mjs';
 import {CORPUS_GATE_VERSION} from '../corpus-quality.mjs';
+import {SERVING_QUALITY_SQL} from '../serving-quality.mjs';
 import {TRADITIONAL_GATE_VERSION} from '../corpus-components.mjs';
 import {gameDateKey} from '../game-date.mjs';
 import {loadServingSnapshot,customSetsFromSnapshot} from '../worker/draft-run-selection.mjs';
@@ -153,7 +154,7 @@ try {
   SELECT p.* FROM draft_run_verified_puzzles p
   JOIN draft_run_puzzle_ratings r ON r.puzzle_id=p.puzzle_id AND r.difficulty_version=$4
   WHERE p.set_id=$2 AND p.corpus_version=$3 AND p.interesting AND p.pack_number=1
-   AND r.target_support_ratio>=0.20526315789473684::float8
+   AND ${SERVING_QUALITY_SQL}
    AND (p.source_snapshot_id=$5 OR (p.source_snapshot_id IS NULL AND $6='historical-frozen'))
    AND p.puzzle_id>$7 ORDER BY p.puzzle_id LIMIT 500
  ), inserted AS (
