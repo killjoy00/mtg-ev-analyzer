@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {verifyRerollIndexSchema,REROLL_INDEX_SCHEMA_SQL} from '../scripts/reroll-index-schema.mjs';
 import {meetsServingQuality,SERVING_QUALITY_SQL} from '../serving-quality.mjs';
-import {difficultyVersionForCorpus,recordedRatingVersion,slotSql} from '../draft-run-difficulty.mjs';
+import {difficultyVersionForCorpus,recordedRatingVersion,slotSql,DRAFT_RUN_DIFFICULTY_VERSION,V7_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
+import {DRAFT_RUN_SELECTION_VERSION} from '../draft-run-policy.mjs';
 import {selectDraftRun,selectDraftRunReroll} from '../draft-run.mjs';
 import {loadLiveSetMetadata,decodePuzzleMetadata,decisionKey,selectDatabaseRun,selectDatabaseReroll} from '../worker/draft-run-selection.mjs';
 import {corpusMembership} from '../worker/corpus-components.mjs';
@@ -17,6 +18,13 @@ function pg(sql) {
   const result=spawnSync('psql',[connection,'-X','-qAt','-v','ON_ERROR_STOP=1'],{input:sql,encoding:'utf8'});
   assert.equal(result.status,0,result.stderr);
   return result.stdout.trim();
+}
+// Puzzle IDs stay inside the job: a parity failure reports only how many
+// positions differ, never the IDs themselves (CI logs are public).
+function sameIds(actual,expected,label) {
+  const a=actual.map(p=>p?.puzzle_id??null),b=expected.map(p=>p?.puzzle_id??null);
+  const differ=Array.from({length:Math.max(a.length,b.length)},(_,i)=>a[i]!==b[i]).filter(Boolean).length;
+  assert.ok(differ===0,`${label}: ${differ} of ${Math.max(a.length,b.length)} positions differ`);
 }
 const literal=value=>value==null?'NULL':typeof value==='number'?String(value):typeof value==='boolean'?String(value):"'"+String(value).replaceAll("'","''")+"'";
 const containsCoveringScan=plan=>plan['Node Type']==='Index Only Scan'&&plan['Index Name']==='draft_run_reroll_covering_idx'||(plan.Plans||[]).some(containsCoveringScan);
@@ -67,14 +75,22 @@ try {
       // the established per-round set plan. Other selectors retain exact parity.
       assert.deepEqual(actual.map(p=>p.set_id),expected.map(p=>p.set_id),
         `${selectionVersion}/${environment}/${daily}/${seed}: identical Main Daily set mix`);
-    } else assert.deepEqual(actual.map(p=>p.puzzle_id),expected.map(p=>p.puzzle_id),
-      `${selectionVersion}/${environment}/${daily}/${seed}: exact selector parity`);
+    } else if(!daily&&selectionVersion===DRAFT_RUN_SELECTION_VERSION&&DRAFT_RUN_DIFFICULTY_VERSION===V7_DIFFICULTY_VERSION) {
+      // v7 Practice is a free-for-all: each round's band follows the eligible
+      // inventory (practiceBands), which the fixed-mix JavaScript reference
+      // does not model. serving-cache-backend-smoke holds its exact parity
+      // against the cached selector; here, check the run's shape.
+      const label=`${selectionVersion}/${environment}/${seed}: free-for-all Practice`;
+      assert.equal(actual.length,expected.length,label+' length');
+      assert.equal(new Set(actual.map(p=>p.source_draft_hash)).size,actual.length,label+' uses distinct source drafts');
+      assert.ok(actual.every(p=>(p.set_id==='powered-cube')===(environment==='powered-cube')),label+' stays in its environment');
+    } else sameIds(actual,expected,`${selectionVersion}/${environment}/${daily}/${seed}: exact selector parity`);
     if(selectionVersion==='eight-pick-v4'&&!daily&&seed==='selection-check-a')
       await checkRerollPlan(expected[0],{type:'pack',round:0,seed,environment,selectionVersion,excludedSources:expected.map(p=>p.source_draft_hash)});
     for(const type of environment==='powered-cube'?['pack']:['pack','set'])for(const round of (selectionVersion.startsWith('eight-pick')?[0,4,7]:[0,5,9])) {
       const options={type,round,seed,environment,daily,selectionVersion,excludedSources:expected.map(p=>p.source_draft_hash)};
-      assert.equal((await selectDatabaseReroll(fixtureQuery,version,expected[round],options))?.puzzle_id,
-        selectDraftRunReroll(pool,expected[round],options)?.puzzle_id,`reroll parity: ${environment}/${type}/${round}`);
+      sameIds([await selectDatabaseReroll(fixtureQuery,version,expected[round],options)],
+        [selectDraftRunReroll(pool,expected[round],options)],`reroll parity: ${environment}/${type}/${round}`);
     }
   }
   // Daily repeat exclusion: an excluded source draft and an excluded exact
