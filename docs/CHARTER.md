@@ -2,6 +2,17 @@
 
 Authoritative rebuild contract, 2026-09-18. Deployment evidence is separate in [CURRENT-STATE](CURRENT-STATE.md).
 
+## Product purpose and priorities
+
+Pack One has two equally important purposes:
+
+1. Provide a fun and interesting game that people enjoy playing.
+2. Provide an educational foundation that helps people become better Magic drafters.
+
+Whenever these purposes conflict, the first takes precedence. Educational value, statistical representativeness, and model quality should improve the gameplay experience, not come at its expense. Apply this principle to puzzle selection, scoring, difficulty, and future product decisions.
+
+For selection-bias research (#1975), reducing overrepresentation of unusually favorable draft opportunities is worthwhile only insofar as it preserves a fun and interesting game. Statistical balance is not a reason to favor dull decisions between uniformly weak cards. Keep the qualified trophy-source premise and existing game rules unless separately approved; evaluate any proposed selection change for enjoyment as well as educational value.
+
 ## One game, three Dailies
 
 A Draft Run contains exactly eight independent decisions from distinct, qualified trophy source drafts. Each shows the real pack and the drafter's earlier pool. The player's earlier answers do not modify subsequent historical states. Regular Draft Run and Powered Cube are separate environments.
