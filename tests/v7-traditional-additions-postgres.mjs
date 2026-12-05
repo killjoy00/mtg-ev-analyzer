@@ -31,14 +31,22 @@ async function seedParent(s) {
  await query(`INSERT INTO draft_run_environment_policy(set_id,regular_run,maximum_pick,daily_weight,selection_version,status,active_snapshot_id)
   VALUES($1,true,10,1,'first-pack-v2','Live',$2)
   ON CONFLICT(set_id) DO UPDATE SET status='Live',active_snapshot_id=EXCLUDED.active_snapshot_id`,[set,next]);
- const sample=s.puzzles[0], puzzle={...sample,puzzle_id:id(set+'|fixture-puzzle').slice(0,32),
-  source_draft_hash:id(set+'|fixture-draft').slice(0,32),source_snapshot_id:next,corpus_version:parent,
-  event_match_wins:7,event_match_losses:0,source_event_type:'PremierDraft',pick_number:1,prior_picks:[]};
- puzzle.candidates=puzzle.candidates.map((card,i)=>({...card,model_probability:i===0?.5:.5/(puzzle.candidates.length-1)}));
- puzzle.historical_pick_id=puzzle.candidates[0].id;
- await query(`INSERT INTO draft_run_verified_puzzles(puzzle_id,set_id,source_snapshot_id,source_draft_hash,corpus_version,pick_number,
-  candidate_count,consensus_top_gap,support_entropy,interesting,payload) VALUES($1,$2,$3,$4,$5,1,$6,.2,.4,true,$7)`,
-  [puzzle.puzzle_id,set,next,puzzle.source_draft_hash,parent,puzzle.candidates.length,json(puzzle)]);
+ // The disposable parent has no production artwork. Give each reviewed display
+ // variant a Premier occurrence so the same-art check can exercise the import.
+ // The separate development preflight compares against the actual Premier pool.
+ const sample=s.puzzles[0],variants=new Map();
+ for(const p of s.puzzles)for(const {model_probability,...card} of [...p.candidates,...p.prior_picks])variants.set(json(card),card);
+ for(const [index,card] of [...variants.values()].entries()) {
+  const candidates=[card,...sample.candidates.filter(c=>c.id!==card.id).slice(0,3)]
+   .map((c,i)=>({...c,model_probability:i===0?.55:.15}));
+  const puzzle={...sample,puzzle_id:id(set+'|fixture-puzzle|'+index).slice(0,32),
+   source_draft_hash:id(set+'|fixture-draft|'+index).slice(0,32),source_snapshot_id:next,corpus_version:parent,
+   event_match_wins:7,event_match_losses:0,source_event_type:'PremierDraft',pick_number:1,prior_picks:[],
+   historical_pick_id:card.id,candidates};
+  await query(`INSERT INTO draft_run_verified_puzzles(puzzle_id,set_id,source_snapshot_id,source_draft_hash,corpus_version,pick_number,
+   candidate_count,consensus_top_gap,support_entropy,interesting,payload) VALUES($1,$2,$3,$4,$5,1,$6,.2,.4,true,$7)`,
+   [puzzle.puzzle_id,set,next,puzzle.source_draft_hash,parent,puzzle.candidates.length,json(puzzle)]);
+ }
  await query('SELECT pack1_prepare_v7_difficulty($1,$2::jsonb)',[set,json(policy)]);
 }
 
@@ -46,7 +54,7 @@ async function preserved() {
  const result=(await query(`SELECT
    (SELECT md5(string_agg(puzzle_id||md5(payload::text),',' ORDER BY puzzle_id))
     FROM draft_run_verified_puzzles WHERE corpus_version=$1) AS premier,
-   (SELECT md5(string_agg(row::text,',' ORDER BY day,environment)) FROM draft_run_schedules row) AS dailies`,[parent])).rows[0];
+   (SELECT md5(string_agg(d::text,',' ORDER BY day,environment)) FROM draft_run_schedules d) AS dailies`,[parent])).rows[0];
  return result;
 }
 
