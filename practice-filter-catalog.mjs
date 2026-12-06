@@ -172,6 +172,7 @@ export const FILTER_CATALOG={
     "group": "pack",
     "label": "Mana curve",
     "choice": "multiple",
+    "note": "Inexpensive: at least three mana value 0–2 spells, at least half of nonland cards. Expensive: at least three mana value 5+ spells, at least one-third of nonland cards. Variable-cost spells do not count.",
     "options": [
       {
         "value": "cheap-heavy",

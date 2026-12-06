@@ -37,6 +37,7 @@ jobs:
       - name: Materialize and validate the six representative sets
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          FILTERED_REPRESENTATIVE_SCOPE: fra-repair
         run: node scripts/validate-filtered-practice-representative.mjs
       - name: Retain only public printing metadata and sanitized aggregate validation results
         if: always()

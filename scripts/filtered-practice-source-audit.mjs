@@ -118,7 +118,7 @@ export function expectedOption(e,k,v){
  case 'packCardNames':return includes(a.pack_names,v);
  case 'packColorComposition':return ({'has-multicolor':ge(a.pack_multicolor,1),'multiple-multicolor':ge(a.pack_multicolor,2),colorless:ge(a.pack_colorless,1)})[v];
  case 'packConcentratedColors':return has(a.pack_concentrated_colors,v);
- case 'packManaCurve':return ge(v==='cheap-heavy'?a.pack_cheap_spells:a.pack_expensive_spells,3);
+ case 'packManaCurve':{const n=v==='cheap-heavy'?a.pack_cheap_spells:a.pack_expensive_spells;return and(ge(n,3),n==null||a.pack_nonland_spells==null?null:(v==='cheap-heavy'?2:3)*n>=a.pack_nonland_spells);}
  case 'packCreatureTypes':return includes(a.pack_creature_types,v);
  case 'packStrengthQuintile':return eq(e.quintile,Number(v));
  case 'packStrengthTraits':return strength();

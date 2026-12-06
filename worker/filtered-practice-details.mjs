@@ -3,9 +3,9 @@ import {cardDisplayName,matchesStardatesPrinting} from '../card-metadata.mjs';
 export const DETAILS_VERSION="filtered-practice-facts-v2";
 export const COLOR_BITS=Object.freeze({W:1,U:2,B:4,R:8,G:16});
 export const FILTER_THRESHOLDS=Object.freeze({
-  // Provisional until the representative-set distribution review. Preserve
-  // the counts, not a guessed mana-cost classification, in the fact row.
-  concentratedNumerator:2,concentratedDenominator:3,cheapMax:2,expensiveMin:5,manySpells:3,deepStrong:3
+  // Calibrated on six complete representative sets. Preserve the underlying
+  // counts so thresholds can be revised without regenerating card facts.
+  concentratedNumerator:2,concentratedDenominator:3,cheapMax:2,expensiveMin:5,manySpells:3,cheapShareDenominator:2,expensiveShareDenominator:3,deepStrong:3
 });
 const MAIN_TYPES=new Set(['Artifact','Battle','Creature','Enchantment','Instant','Kindred','Land','Planeswalker','Sorcery','Tribal','Dungeon','Conspiracy','Phenomenon','Plane','Scheme','Vanguard']);
 const RARITIES=new Set(['common','uncommon','rare','mythic','special','bonus']);

@@ -50,3 +50,8 @@ test('unscored or stale scope fails closed; sets-only stays on existing selector
     await assert.rejects(()=>inv.sample('seed'),{status:503});
   }
 });
+
+test('mana curve requires absolute count and calibrated nonland share',()=>{
+ assert.match(compileFilteredPracticePredicate({packManaCurve:['cheap-heavy']}).sql,/a\.pack_cheap_spells>=3 AND 2\*a\.pack_cheap_spells>=a\.pack_nonland_spells/);
+ assert.match(compileFilteredPracticePredicate({packManaCurve:['expensive-heavy']}).sql,/a\.pack_expensive_spells>=3 AND 3\*a\.pack_expensive_spells>=a\.pack_nonland_spells/);
+});

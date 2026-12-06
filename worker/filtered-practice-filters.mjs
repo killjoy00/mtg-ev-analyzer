@@ -23,8 +23,8 @@ const fixed={
     "G": "(a.pack_concentrated_colors::int & 16)<>0"
   },
   "packManaCurve": {
-    "cheap-heavy": `a.pack_cheap_spells>=${FILTER_THRESHOLDS.manySpells}`,
-    "expensive-heavy": `a.pack_expensive_spells>=${FILTER_THRESHOLDS.manySpells}`
+    "cheap-heavy": `a.pack_cheap_spells>=${FILTER_THRESHOLDS.manySpells} AND ${FILTER_THRESHOLDS.cheapShareDenominator}*a.pack_cheap_spells>=a.pack_nonland_spells`,
+    "expensive-heavy": `a.pack_expensive_spells>=${FILTER_THRESHOLDS.manySpells} AND ${FILTER_THRESHOLDS.expensiveShareDenominator}*a.pack_expensive_spells>=a.pack_nonland_spells`
   },
   "packStrengthQuintile": {
     "1": "pack1_filter_strength_quintile(a.pack_top3_strength,c.cohort_size,c.cutoff_1,c.cutoff_2,c.cutoff_3,c.cutoff_4)=1",

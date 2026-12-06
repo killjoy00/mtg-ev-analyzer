@@ -15,7 +15,9 @@ import {sampleFilteredPractice} from '../worker/filtered-practice-sampler.mjs';
 import {maxRunPick} from '../draft-run-policy.mjs';
 import {auditFact,expectedOption,rankQuintiles} from './filtered-practice-source-audit.mjs';
 const PROJECT='patient-shadow-91417882',PARENT='br-orange-feather-ayps8kep',NAME='tmp-1992-elite-filtered-practice';
-const SETS=['fra','hob','ktk','powered-cube','otj','mkm'];
+const ALL_SETS=['fra','hob','ktk','powered-cube','otj','mkm'];
+const REPAIR=process.env.FILTERED_REPRESENTATIVE_SCOPE==='fra-repair';
+const SETS=REPAIR?['fra']:ALL_SETS;
 const SNAPSHOT='144',REVISION='362',DIFFICULTY='gameplay-risk-v1';
 const expiry='2026-12-13T05:00:00Z';
 const ROOT='artifacts/filtered-practice-representative';
@@ -232,6 +234,28 @@ try{
    receipts.push({set,puzzles:scored.puzzles,printings,missing,strengthRatedPicks:scored.ready.strengthRatedPicks,validatedOptions:report.validatedOptions});
    progress({stage:set+':audited',...receipts.at(-1),benchmark:report.benchmark.map(b=>({preset:b.preset,matchingDrafts:b.matchingDrafts,count_ms:b.count_ms,sample_ms:b.sample_ms}))});
   }catch(error){const receipt=safeFailure(stage,error);failures.push(receipt);progress({status:'failed',...receipt});}
+ }
+ // Only the follow-up repair job executes the final optimized multi-set
+ // adapter. Check every selected set has a ready marker and measure without
+ // expanding the authorized inventory. Do not return puzzle/source IDs.
+ if(REPAIR){
+  stage='optimized-multi-set-benchmark';
+  const benchmark=[];
+  for(const setIds of [ALL_SETS.filter(s=>s!=='powered-cube'),['powered-cube'],ALL_SETS]){
+   for(const [label,filters] of [['hard',{difficulty:['hard']}],['contested',{split:['two-way','three-way']}],['rare-fest',{packRarity:['three-plus-rares-mythics']}],['cheap',{packManaCurve:['cheap-heavy']}],['expensive',{packManaCurve:['expensive-heavy']}],['bottom-strength',{packStrengthQuintile:['1'],packStrengthTraits:['no-strong']}]]){
+    const inv=createFilteredPracticeInventory(query,{snapshotId:SNAPSHOT,snapshotRevision:REVISION,difficultyVersion:DIFFICULTY,setIds,filters});
+    const durations=[],draws=[];let counts;
+    for(let i=0;i<3;i++){
+     let t=performance.now();const value=await inv.counts();durations.push(Math.round(performance.now()-t));
+     if(counts&&JSON.stringify(value)!==JSON.stringify(counts))throw Error('Optimized counts changed.');
+     counts=value;
+     if(counts.matchingDrafts>=8){t=performance.now();const run=await sampleFilteredPractice(inv,'optimized-'+i);draws.push(Math.round(performance.now()-t));if(run.length!==8)throw Error('Invalid optimized draw.');}
+    }
+    benchmark.push({scope:setIds.length===1?'cube':setIds.length===ALL_SETS.length?'all-six':'five-regular',filter:label,...counts,count_ms:durations,sample_ms:draws});
+   }
+  }
+  save('optimized-multi-set-benchmark',{cases:benchmark});
+  progress({stage:'optimized-multi-set-benchmark',cases:benchmark});
  }
  const status=receipts.length===SETS.length&&!failures.length?'passed':'failed';
  save('summary',{status,materialized:materialized.map(x=>({set:x.set,puzzles:x.scored.puzzles})),sets:receipts,failures});
