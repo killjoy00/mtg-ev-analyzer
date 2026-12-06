@@ -1,0 +1,148 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import artifact from '../research/player-calibration-rank-age-env-43-fit.json' with {type:'json'};
+import {validatePlayerDailyArtifact,validateServingCalendar,PLAYER_DAILY_SELECTION_VERSION,PLAYER_DAILY_POLICY,PLAYER_DAILY_CALENDAR_SQL,PLAYER_DAILY_SNAPSHOT_SQL,playerDailyBatchParams} from '../worker/player-daily-model.mjs';
+import {playerDailyPoolSQL,RECENT_EASY_ANSWERS} from '../worker/draft-run-selection.mjs';
+import {buildDailySchedule,DAILY_SCHEDULE_SELECT,RECENT_DAILY_DECISIONS} from '../worker/draft-run-daily.mjs';
+import {planPlayerDaily} from '../worker/player-daily-shadow.mjs';
+import {selectPreparedPlayerDaily,playerDailyReceipt} from '../worker/player-daily-live.mjs';
+import {inventoryChoiceSQL} from '../scripts/packone-player-difficulty-env-inventory.mjs';
+import {isEightPickVersion,DRAFT_RUN_SELECTION_VERSION} from '../draft-run-policy.mjs';
+import {DRAFT_RUN_CORPUS_VERSION} from '../draft-run.mjs';
+const day='2026-12-06',environment='powered-cube';
+const calendarRows=artifact.trainingReleaseDates.map((release_date,i)=>({set_id:'set-'+i,status:'Live',release_date}));
+const rows=[...calendarRows,{set_id:'stx',status:'Retired',release_date:null}];
+const context=()=>({...validateServingCalendar(rows,day),snapshotId:'144',servingRevision:'362',corpusVersion:DRAFT_RUN_CORPUS_VERSION});
+test('artifact identity and historical calendar prefix are immutable; legitimate future releases extend the calendar',()=>{
+ const a=validatePlayerDailyArtifact();
+ assert.match(a.modelHash,/^[a-f0-9]{64}$/);
+ assert.throws(()=>validatePlayerDailyArtifact({...artifact,modelVersion:'other'}),/identity/);
+ assert.throws(()=>validatePlayerDailyArtifact({...artifact,featureNames:[...artifact.featureNames].reverse()}),/identity/);
+ assert.throws(()=>validatePlayerDailyArtifact({...artifact,trainingReleaseCalendarSha256:'0'.repeat(64)}),/fingerprint/);
+ const original=context();
+ const future=[...rows,{set_id:'new',status:'Live',release_date:'2026-12-07'}];
+ assert.equal(validateServingCalendar(future,day).calendarHash,original.calendarHash);
+ const next=validateServingCalendar(future,'2026-12-07');
+ assert.notEqual(next.calendarHash,original.calendarHash);
+ assert.equal(next.releaseDates.at(-1),'2026-12-07');
+ assert.throws(()=>validateServingCalendar(rows.map(r=>r.set_id==='stx'?{...r,status:'Live'}:r),day),/Missing or invalid/);
+ assert.throws(()=>validateServingCalendar([...rows,{set_id:'new',status:'Retired',release_date:null}],day),/Missing or invalid/);
+ assert.throws(()=>validateServingCalendar(rows.filter(r=>r.set_id!=='set-0'),day),/historical release calendar changed/);
+});
+test('precompute is uncapped, selects exactly one environment, and binds identity to day/revision',()=>{
+ const c=context(),sql=inventoryChoiceSQL(c.fit,['powered-cube'],144,null,{latestSet:'set-28',recency:c,materializeEnvironment:environment});
+ assert.match(sql,/WHERE envs\.env='powered-cube'/);
+ assert.match(sql,/SELECT puzzle_id,round,combined slot,t trophy,s score FROM labels$/);
+ assert.doesNotMatch(sql,/row_number\(\) over\(partition by set_id,pick_number/);
+ assert.throws(()=>inventoryChoiceSQL(c.fit,['powered-cube'],144,10,{recency:c,materializeEnvironment:environment}),/uncapped/);
+ assert.deepEqual(playerDailyBatchParams(c,environment,'powered-cube').slice(-2),['144','362']);
+});
+test('cached candidate counts and draws reuse live removal, source and quality gates; Easy history reads actual served slot',()=>{
+ const q=playerDailyPoolSQL(DRAFT_RUN_CORPUS_VERSION,'mixed',['12'],{sources:['old'],decisions:['old:3']});
+ assert.match(q.where,/draft_run_pick_removals/);
+ assert.match(q.where,/corpus_source_exclusions/);
+ assert.match(q.where,/trophy_in_main_deck IS TRUE/);
+ assert.match(q.where,/trophy_is_land IS FALSE/);
+ assert.match(q.where,/source_draft_hash<>ALL/);
+ assert.match(q.where,/source_draft_hash\|\|':'\|\|p.pick_number/);
+ assert.match(q.from,/draft_run_player_daily_predictions/);
+ assert.match(RECENT_EASY_ANSWERS,/WITH ORDINALITY/);
+ assert.match(RECENT_EASY_ANSWERS,/served_slot'='easy'/);
+ assert.match(RECENT_EASY_ANSWERS,/ELSE r.band='easy'/);
+ assert.ok(isEightPickVersion(PLAYER_DAILY_SELECTION_VERSION));
+ assert.notEqual(DRAFT_RUN_SELECTION_VERSION,PLAYER_DAILY_SELECTION_VERSION);
+});
+const selected=Array.from({length:8},(_,i)=>({puzzle_id:'p'+i,set_id:environment,source_draft_hash:'s'+i,pick_number:i+2,slot:i===2?'hard':'normal',requested_slot:i===2?'hard':'normal',trophy:.45,score:.75}));
+const prepared={ctx:context()};
+function adapter({rejectRevision=false,oldSchema=false,saved=null}={}){
+ const writes=[],reads=[];
+ const query=async(sql,params)=>{
+  reads.push(sql);
+  if(sql===DAILY_SCHEDULE_SELECT)return {rows:saved?[saved]:[]};
+  if(sql===RECENT_DAILY_DECISIONS)return {rows:[{source_draft_hash:'old',pick_number:2,recent_source:true}]};
+  if(sql.startsWith('INSERT INTO draft_run_schedules')){
+   const receipt=params[10]?JSON.parse(params[10]):null;
+   writes.push({receipt,selectionVersion:params[5]});
+   if(oldSchema&&receipt)throw Object.assign(Error('Missing column'),{pgCode:'42703'});
+   if(rejectRevision&&receipt?.strategy==='player')return {rows:[]};
+   saved={puzzle_ids:JSON.parse(params[3]),selection_version:params[5]};
+   return {rows:[{day}]};
+  }
+  throw Error('Unexpected adapter SQL: '+sql);
+ };
+ return {query,writes,reads};
+}
+const legacy=async(q,v,s,e,{report})=>{report.selectionRule='legacy';return selected.map(r=>({...r,rating:90}));};
+test('flag off never reads the model and preserves legacy write shape',async()=>{
+ const a=adapter();
+ const saved=await buildDailySchedule(a.query,day,environment,{playerEnabled:false,preparePlayer:()=>assert.fail('flag off'),legacySelector:legacy});
+ assert.equal(saved.created,true);
+ assert.equal(a.writes.length,1);assert.equal(a.writes[0].receipt,null);
+ assert.equal(a.writes[0].selectionVersion,DRAFT_RUN_SELECTION_VERSION);
+});
+test('new Daily applies the same three repeat tiers and atomically records actual round labels',async()=>{
+ const a=adapter(),exclusions=[],warnings=[];
+ const saved=await buildDailySchedule(a.query,day,environment,{playerEnabled:true,preparePlayer:async()=>prepared,
+   selectPlayer:async(q,p,exclude)=>{exclusions.push(exclude);if(exclusions.length<3)throw Object.assign(Error('shortage'),{status:503});return selected;},
+   legacySelector:()=>assert.fail('unexpected legacy fallback'),warn:(...x)=>warnings.push(x)});
+ assert.equal(saved.schedule.selection_version,PLAYER_DAILY_SELECTION_VERSION);
+ assert.deepEqual(exclusions,[{sources:['old'],decisions:['old:2']},{sources:[],decisions:['old:2']},null]);
+ const receipt=a.writes[0].receipt;
+ assert.equal(receipt.strategy,'player');assert.equal(receipt.repeat_tier,'none');assert.equal(receipt.policy_version,PLAYER_DAILY_POLICY);
+ assert.equal(receipt.rounds.length,8);assert.equal(receipt.rounds[2].served_slot,'hard');
+ assert.equal(receipt.rounds[2].predicted_trophy,.45);
+ assert.equal(warnings.length,1);
+});
+test('missing cache, exhausted player candidates and stale write all publish legacy with explicit fallback receipt',async()=>{
+ for(const mode of ['missing','shortage','stale']){
+  const a=adapter({rejectRevision:mode==='stale'}),warn=[];
+  const saved=await buildDailySchedule(a.query,day,environment,{playerEnabled:true,
+   preparePlayer:async()=>{if(mode==='missing')throw Object.assign(Error('missing'),{status:503,playerDailyReason:'prediction_batch_missing'});return prepared;},
+   selectPlayer:async()=>{if(mode==='shortage')throw Object.assign(Error('shortage'),{status:503});return selected;},
+   legacySelector:legacy,warn:(...x)=>warn.push(x)});
+  assert.equal(saved.schedule.selection_version,DRAFT_RUN_SELECTION_VERSION);
+  const receipt=a.writes.at(-1).receipt;
+  assert.equal(receipt.strategy,'legacy_fallback');assert.equal(receipt.rounds.length,8);
+  assert.ok(receipt.rounds.every(r=>r.predicted_score===null));
+  assert.equal(receipt.fallback_reason,{missing:'prediction_batch_missing',shortage:'candidate_shortage',stale:'serving_revision_changed'}[mode]);
+  assert.ok(warn.length);
+ }
+});
+test('pre-migration fallback can still write legacy schedule and existing schedule never regenerates',async()=>{
+ const a=adapter({oldSchema:true}),warnings=[];
+ const got=await buildDailySchedule(a.query,day,environment,{playerEnabled:true,preparePlayer:async()=>{throw Error('schema');},legacySelector:legacy,warn:(...x)=>warnings.push(x)});
+ assert.equal(got.created,true);assert.equal(a.writes.at(-1).receipt,null);assert.equal(warnings.length,2);
+ const b=adapter({saved:got.schedule});
+ assert.equal((await buildDailySchedule(b.query,day,environment,{playerEnabled:true,preparePlayer:()=>assert.fail('already served'),legacySelector:()=>assert.fail('already served')})).created,false);
+ assert.equal(b.writes.length,0);
+});
+test('cached live picker uses eight deterministic round draws and correct environment windows',async()=>{
+ const c=context(),metadata=calendarRows.slice(-4).map(r=>({...r,regular_run:true,set_name:r.set_id}));
+ for(const env of ['mixed','latest','powered-cube']){
+  const plan=planPlayerDaily({metadata,day,environment:env,seed:'fixture:'+env}),cube=env==='powered-cube';
+  const p={ctx:c,input:{day,corpusVersion:c.corpusVersion,difficultyVersion:'gameplay-risk-v1',servingPolicyVersion:'trophy-findability-12-v1'},plan,batches:['1']};
+  const run=async()=>{
+   const seen=[];
+   const query=async(sql,params)=>{
+    if(sql===PLAYER_DAILY_CALENDAR_SQL)return {rows};
+    if(sql===PLAYER_DAILY_SNAPSHOT_SQL)return {rows:[{snapshot_id:'144',serving_revision:'362'}]};
+    if(sql===RECENT_EASY_ANSWERS)return {rows:[{set_id:'set-28',trophy_card_id:'old'}]};
+    if(sql.includes('GROUP BY p.set_id,p.pick_number,c.slot'))return {rows:[...new Set(plan.sets)].flatMap(set_id=>Array.from({length:8},(_,i)=>i+1+Number(cube)).flatMap(pick_number=>['easy','normal','split','hard'].map(slot=>({set_id,pick_number,slot,n:3}))))};
+    if(sql.startsWith('WITH available AS MATERIALIZED')){
+     const m=sql.match(/AND p\.set_id=\$(\d+) AND p\.pick_number=\$(\d+)::int/),k=sql.match(/array_position\(\$(\d+)::text\[\],c.slot\)/);
+     assert.ok(m&&k);const set_id=params[Number(m[1])-1],pick_number=Number(params[Number(m[2])-1]),slot=JSON.parse('['+params[Number(k[1])-1].slice(1,-1)+']')[0];
+     seen.push({set_id,pick_number,slot});
+     return {rows:[{puzzle_id:set_id+':'+pick_number,source_draft_hash:set_id+':'+pick_number,set_id,pick_number,slot,trophy:.45,score:.75,trophy_card_id:'card'+pick_number}]};
+    }
+    throw Error('Unexpected cached query');
+   };
+   const out=await selectPreparedPlayerDaily(query,p,{sources:['old'],decisions:['old:2']});
+   assert.equal(seen.length,8);assert.equal(new Set(out.map(r=>r.source_draft_hash)).size,8);
+   return playerDailyReceipt(p,out,'decision_and_source');
+  };
+  const a=await run(),b=await run();assert.deepEqual(a,b);
+  assert.equal(a.rounds.filter(r=>r.served_slot==='easy').length,2);
+  assert.equal(a.rounds.filter(r=>r.served_slot==='hard').length,1);
+  assert.ok(a.rounds.every(r=>!r.slot_fallback));
+ }
+});
