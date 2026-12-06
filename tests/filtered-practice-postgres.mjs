@@ -15,6 +15,8 @@ import {FILTER_CATALOG} from '../practice-filter-catalog.mjs';
 import {deriveFilteredPracticeDetails} from '../worker/filtered-practice-details.mjs';
 import {createFilteredPracticeInventory,compileFilteredPracticeMatrixPredicate,FILTERED_DAILY_PROTECTION_SQL,FILTER_LAYOUT_SHA256} from '../worker/filtered-practice-filters.mjs';
 import {sampleFilteredPractice} from '../worker/filtered-practice-sampler.mjs';
+import {countFilteredPractice,drawFilteredPractice,rerollFilteredPractice,filteredPracticeValues} from '../worker/filtered-practice-service.mjs';
+import {customSetsFromSnapshot} from '../worker/draft-run-selection.mjs';
 import {expectedOption,rankQuintiles} from '../scripts/filtered-practice-source-audit.mjs';
 
 const pool=fixturePool(),client=await pool.connect(),q=(sql,params=[])=>client.query(sql,params);
@@ -188,6 +190,30 @@ try{
  assert.deepEqual(after,expect(broad));assert.ok(after.matchingPicks<before.matchingPicks);
  for(let i=0;i<5;i++)assert.ok(!(await sampleFilteredPractice(inv(broad),'after-'+i)).some(x=>x.source_draft_hash===victim.source_draft_hash));
 
+ // Service layer used by the API: server-resolved scope, counts, draws,
+ // rerolls and name search, all on the same protected inventory.
+ const V=DRAFT_RUN_CORPUS_VERSION,cube={environment:'powered-cube',setIds:[],day:today};
+ const cubeCount=await countFilteredPractice(q,V,{...cube,filters:broad});
+ assert.deepEqual(cubeCount,{...expect(broad,['powered-cube']),set_ids:['powered-cube']});
+ const drawn=await drawFilteredPractice(q,V,{...cube,filters:broad,seed:'service'});
+ assert.equal(new Set(drawn.picked.map(x=>x.source_draft_hash)).size,8);
+ assert.deepEqual(drawn.setIds,['powered-cube']);assert.equal(String(drawn.servingRevision),snapshotRevision);
+ const fakeSession={environment:'powered-cube',custom_set_ids:[],practice_filters:broad,seed:'service',seen_sources:drawn.picked.map(x=>x.source_draft_hash),puzzle_ids:drawn.picked.map(x=>x.puzzle_id)};
+ const swapped=await rerollFilteredPractice(q,V,fakeSession,{round:0,day:today});
+ assert.ok(swapped&&!fakeSession.seen_sources.includes(swapped.source_draft_hash)&&combine(byId.get(swapped.puzzle_id),broad)===true);
+ assert.equal(await rerollFilteredPractice(q,V,{...fakeSession,practice_filters:{packCardNames:['Zulu']}},{round:0,day:today}),null,'no match keeps the reroll');
+ const names=await filteredPracticeValues(q,V,{...cube,kind:'card',search:'alph'});
+ assert.equal(names[0].value,'Alpha');assert.ok(names[0].picks>0);
+ assert.deepEqual(await filteredPracticeValues(q,V,{...cube,kind:'card',search:'a'}),[],'one letter does not search');
+ await fails(()=>filteredPracticeValues(q,V,{...cube,kind:'deck',search:'alpha'}),{status:400});
+ const live=customSetsFromSnapshot((await q('SELECT pack1_serving_snapshot($1,$2,$3) AS s',[V,DRAFT_RUN_DIFFICULTY_VERSION,SERVING_POLICY_VERSION])).rows[0].s,today).map(x=>x.set_id).filter(id=>SETS.includes(id));
+ // The small fixture has too few picks for regular sets to qualify for custom
+ // practice, so only cube scope runs end to end here; chosen regular sets
+ // still have to be available for practice.
+ if(live.length)assert.deepEqual(await countFilteredPractice(q,V,{environment:'mixed',setIds:live,filters:broad,day:today}),{...expect(broad,live),set_ids:[...live].sort()});
+ else await fails(()=>countFilteredPractice(q,V,{environment:'mixed',setIds:['dsk'],filters:broad,day:today}),{status:400});
+ await fails(()=>countFilteredPractice(q,V,{environment:'mixed',setIds:['not-a-set'],filters:broad,day:today}),{status:400});
+
  // Readiness fails closed: changed facts, incomplete processing, layout drift.
  const first=bySet('dsk')[0];
  assert.equal(await writeFacts('dsk',[{...first,pack_names:null}]),1);
@@ -199,5 +225,8 @@ try{
  await q("UPDATE draft_run_filtered_practice_ready SET layout_sha256=repeat('0',64) WHERE snapshot_id=$1::bigint AND set_id='mom'",[snapshotId]);
  await fails(()=>inv(broad).counts(),{status:503});
  assert.deepEqual(await inv(broad,['dsk']).counts(),expect(broad,['dsk']),'other sets keep working');
+ // A chosen set that is not ready waits; the default scope uses ready sets only.
+ if(live.includes('mom'))await fails(()=>countFilteredPractice(q,V,{environment:'mixed',setIds:['mom'],filters:broad,day:today}),{status:503});
+ if(live.includes('dsk'))assert.ok((await countFilteredPractice(q,V,{environment:'mixed',setIds:[],filters:broad,day:today})).set_ids.every(id=>id!=='mom'));
  console.log('PASS: '+checked+' exact filter counts on real PostgreSQL ('+positive+' with matches, '+negative+' with non-matches, '+unknownChecked+' with unknowns), '+draws+' draws identical to a full per-draft draw, today-only Daily protection and fail-closed readiness.');
 }finally{await q('ROLLBACK').catch(()=>{});client.release();await pool.end();}
