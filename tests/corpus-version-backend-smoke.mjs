@@ -19,19 +19,34 @@ async function call(path,body,token,status=200) {
   const data=await response.json();assert.equal(response.status,status,JSON.stringify(data));return data;
 }
 const player=await call('/v1/session',{displayName:`QA versions ${tag.slice(0,8)}`});
-// This fixture invents an older Premier revision, so it needs a Premier-only
-// environment: published Traditional components must retain their approved
-// versions. Which sets qualify changes with each release (HOB gained
-// Traditional in v10), so choose one from the serving state.
-const premierOnly=(await query(`SELECT e.set_id FROM draft_run_environment_policy e
+// This fixture invents an older Premier revision, so it copies Premier puzzles
+// only: published Traditional components must retain their approved versions.
+// Since the December 5 Traditional additions every Live set has a Traditional
+// component, so prefer a Premier-only set when one exists and otherwise swap
+// each Traditional puzzle in the run for a Premier puzzle at the same set,
+// pack and pick from a source the run does not already use.
+const fixtureSet=(await query(`SELECT e.set_id FROM draft_run_environment_policy e
   JOIN corpus_source_snapshots s ON s.source_snapshot_id=e.active_snapshot_id
   WHERE e.status='Live' AND e.set_id<>'powered-cube' AND s.corpus_version=$1
-    AND NOT EXISTS(SELECT 1 FROM corpus_components c WHERE c.set_id=e.set_id AND c.parent_version=$1 AND c.status='Live')
-  ORDER BY e.set_id LIMIT 1`,[DRAFT_RUN_CORPUS_VERSION])).rows[0]?.set_id;
-assert.ok(premierOnly,'corpus transition smoke requires a Live Premier-only environment');
-let run=await call('/v1/runs',{qa:true,setIds:[premierOnly]},player.token);
+  ORDER BY EXISTS(SELECT 1 FROM corpus_components c WHERE c.set_id=e.set_id AND c.parent_version=$1 AND c.status='Live'),e.set_id LIMIT 1`,[DRAFT_RUN_CORPUS_VERSION])).rows[0]?.set_id;
+assert.ok(fixtureSet,'corpus transition smoke requires a Live regular environment');
+let run=await call('/v1/runs',{qa:true,setIds:[fixtureSet]},player.token);
 const session=(await query('SELECT puzzle_ids FROM draft_run_sessions WHERE id=$1::uuid',[run.id])).rows[0];
-const ids=parse(session.puzzle_ids);
+const drawn=(await query(`SELECT x.ord::int ord,p.puzzle_id,p.set_id,p.pack_number,p.pick_number,p.source_draft_hash,p.corpus_version
+  FROM jsonb_array_elements_text($1::jsonb) WITH ORDINALITY x(id,ord) JOIN draft_run_verified_puzzles p ON p.puzzle_id=x.id ORDER BY x.ord`,
+  [JSON.stringify(parse(session.puzzle_ids))])).rows;
+assert.equal(drawn.length,8);
+const usedSources=new Set(drawn.map(p=>p.source_draft_hash)),ids=[];
+for(const p of drawn) {
+  if(p.corpus_version===DRAFT_RUN_CORPUS_VERSION){ids.push(p.puzzle_id);continue;}
+  const premier=(await query(`SELECT p.puzzle_id,p.source_draft_hash FROM draft_run_verified_puzzles p
+    WHERE p.corpus_version=$1 AND p.set_id=$2 AND p.pack_number IS NOT DISTINCT FROM $3 AND p.pick_number=$4 AND p.interesting
+      AND p.source_draft_hash<>ALL($5::text[])
+      AND EXISTS(SELECT 1 FROM draft_run_puzzle_ratings r WHERE r.puzzle_id=p.puzzle_id)
+    ORDER BY p.puzzle_id LIMIT 1`,[DRAFT_RUN_CORPUS_VERSION,p.set_id,p.pack_number,p.pick_number,'{'+[...usedSources].join(',')+'}'])).rows[0];
+  assert.ok(premier,`no Premier puzzle for ${p.set_id} pick ${p.pick_number}`);
+  usedSources.add(premier.source_draft_hash);ids.push(premier.puzzle_id);
+}
 await query(`INSERT INTO draft_run_verified_puzzles(puzzle_id,set_id,source_draft_hash,corpus_version,pick_number,candidate_count,consensus_top_gap,support_entropy,interesting,payload)
   SELECT md5($1 || p.puzzle_id),set_id,source_draft_hash,$1,pick_number,candidate_count,consensus_top_gap,support_entropy,interesting,
     payload || jsonb_build_object('puzzle_id',md5($1 || p.puzzle_id),'corpus_version',$1::text)
