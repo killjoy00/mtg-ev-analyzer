@@ -1,0 +1,30 @@
+{
+  "snapshot": 144,
+  "day": "2026-12-06",
+  "model": "rank-age-env-43-clamped",
+  "policy": "combined-2-8",
+  "source": "development read-only SQL and exact fetched JS module bodies",
+  "packs": 487,
+  "summary": {
+    "latest": 127,
+    "mixed": 216,
+    "powered-cube": 144
+  },
+  "groups": {
+    "fra:latest": 127,
+    "fra:mixed": 127,
+    "ktk:mixed": 89,
+    "powered-cube:powered-cube": 144
+  },
+  "cardCount": 5265,
+  "maxFeatureError": 1.4210854715202004e-14,
+  "maxProbabilityError": 4.440892098500626e-16,
+  "maxTrophyError": 4.440892098500626e-16,
+  "maxScoreError": 7.771561172376096e-16,
+  "gradeDisagreements": 0,
+  "classDisagreements": 0,
+  "oldSetMaxTrophyChangePP": 10.100066635984584,
+  "oldSetMaxScoreChange": 9.586462626397896,
+  "oldSetChangedLabels": 29,
+  "pass": true
+}
