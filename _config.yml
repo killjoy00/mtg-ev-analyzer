@@ -22,6 +22,8 @@ exclude:
   - "tests"
   - "worker"
   - "daily-grade-gates.mjs"
+  # Draft filtered-Practice catalog is not a browser asset until UI release.
+  - "practice-filter-catalog.mjs"
   - "patreon-post-read.mjs"
   - "weekly-patreon-contract.mjs"
   - "lab-patreon-contract.mjs"
