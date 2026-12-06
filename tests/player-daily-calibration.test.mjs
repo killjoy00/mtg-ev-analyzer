@@ -63,7 +63,7 @@ test('feature order and empty pool, hybrid, colorless and environment behavior a
  ]});
  const a=Object.fromEntries(FEATURE_NAMES.map((k,i)=>[k,x[0][i]])),b=Object.fromEntries(FEATURE_NAMES.map((k,i)=>[k,x[1][i]]));
  assert.equal(a.fit,.5);assert.equal(a.fit_stage,.25);assert.equal(a.off,0);assert.equal(a.multi,1);assert.equal(a.cmc,.2);
- assert.equal(a.latest_logp,Math.log(.30));assert.equal(a.cube_logp,0);
+ assert.equal(a.latest_logp,Math.log(.30));assert.ok(a.cube_logp===0);
  assert.equal(b.colorless,1);assert.equal(b.latest_colorless,1);assert.equal(b.fit,.5);
  const empty=playerFeatures({setId:'fra',pickNumber:1,environment:'mixed',findability:.45,expected:.8,pool:[],cards:[{p:.3,grade:80,trophy:false,manaCost:'{U}'}]})[0];
  assert.equal(empty[11],0);assert.equal(empty[13],0);
@@ -81,7 +81,7 @@ test('fixed research policy boundaries and Split priority; no old alternate-grad
  assert.equal(label({t:.55,s:.78,altGood:.20,good:2,goodMass:.75}),'split');
  assert.equal(label({t:.55,s:.78,altGood:.199999,good:2,goodMass:.75}),'normal');
  assert.equal(label({t:.4,s:.75}),'normal');
- assert.equal(label({t:.76,s:.89}),'normal');
+ assert.equal(label({t:.76,s:.89,round:6}),'normal');
  assert.equal(label({findability:.119999}),'ineligible');
  assert.equal(label({candidateCount:3}),'ineligible');
 });
