@@ -96,7 +96,8 @@
     "0089_v7_findability_serving_policies.sql",
     "0090_v7_difficulty_quantiles.sql",
     "0091_v7_rating_serving_lookup.sql",
-    "0092_filtered_practice_attributes.sql"
+    "0092_filtered_practice_attributes.sql",
+    "0093_filtered_practice_details.sql"
   ],
   "same_prefix_order": {
     "0037": [
@@ -247,7 +248,8 @@
         "0087_platform_attribution.sql",
         "0088_sponsorship_campaigns.sql",
         "0091_v7_rating_serving_lookup.sql",
-        "0092_filtered_practice_attributes.sql"
+        "0092_filtered_practice_attributes.sql",
+        "0093_filtered_practice_details.sql"
       ]
     },
     "daily-calendar": {
@@ -332,7 +334,8 @@
         "0087_platform_attribution.sql",
         "0088_sponsorship_campaigns.sql",
         "0091_v7_rating_serving_lookup.sql",
-        "0092_filtered_practice_attributes.sql"
+        "0092_filtered_practice_attributes.sql",
+        "0093_filtered_practice_details.sql"
       ]
     },
     "launch-load": {
@@ -392,7 +395,8 @@
         "0087_platform_attribution.sql",
         "0088_sponsorship_campaigns.sql",
         "0091_v7_rating_serving_lookup.sql",
-        "0092_filtered_practice_attributes.sql"
+        "0092_filtered_practice_attributes.sql",
+        "0093_filtered_practice_details.sql"
       ]
     },
     "launch-distributed": {
@@ -454,7 +458,8 @@
         "0087_platform_attribution.sql",
         "0088_sponsorship_campaigns.sql",
         "0091_v7_rating_serving_lookup.sql",
-        "0092_filtered_practice_attributes.sql"
+        "0092_filtered_practice_attributes.sql",
+        "0093_filtered_practice_details.sql"
       ]
     },
     "practice-performance": {
