@@ -5,6 +5,7 @@
 // retained for comparability. Fixed reference difficulty rules across fit arms.
 // DM alpha=30 and traffic/early weighting are separate exploratory sensitivity.
 import {Client} from 'pg';
+import {conservativePrintedCost as printedCost} from '../worker/player-daily-calibration.mjs';
 import {DAY_CHOICE_SQL} from './packone-player-difficulty-day-choice-panel.mjs';
 export function environmentCalibration(input,arm="env-age-color",opts={}){
  const sum=(a,f)=>a.reduce((s,r)=>s+f(r),0),rnd=(v,d=2)=>Number.isFinite(v)?+v.toFixed(d):null,parse=x=>typeof x==="string"?JSON.parse(x):x,clip=(v,a,b)=>Math.max(a,Math.min(b,v)),logit=p=>Math.log(clip(p,1e-6,1-1e-6)/(1-clip(p,1e-6,1-1e-6))),sig=x=>1/(1+Math.exp(-clip(x,-35,35)));
@@ -15,14 +16,7 @@ export function environmentCalibration(input,arm="env-age-color",opts={}){
  // Printed composite costs without face/layout rules are unknown; do not
  // sum them or commit the prior pool to both face colors. For alternative
  // payment symbols distinguish possible colors from mandatory prior colors.
- function printedCost(cost,type=""){
-  const raw=String(cost??""),complex=raw.includes("//")||String(type).includes("//"),symbols=[...raw.matchAll(/\\{([^{}]+)\\}/g)].map(x=>x[1]),land=/\\bLand\\b/i.test(String(type).split("—")[0]);
-  if(complex||(!symbols.length&&!land))return {unknown:true,colors:[],required:[],mv:0,options:[]};
-  if(!symbols.length)return {unknown:false,colors:[],required:[],mv:0,options:[]};
-  const options=symbols.map(s=>s.split("/")),colors=[...new Set(options.flat().filter(s=>s.length===1&&"WUBRG".includes(s)))],required=[...new Set(options.filter(p=>p.length===1&&p[0].length===1&&"WUBRG".includes(p[0])).map(p=>p[0]))];
-  const mv=sum(options,p=>Math.max(...p.map(s=>/^\\d+$/.test(s)?Number(s):["X","Y","Z"].includes(s)?0:1)));
-  return {unknown:false,colors,required,mv,options};
- }
+
  const spec={
   "baseline":{base:true,eligible:true},"baseline-all":{base:true},"env":{env:true},"age":{age:true},"env-age":{env:true,age:true},"env-age-color":{env:true,age:true,color:true},
   "env-color":{env:true,color:true},"env-color-conservative":{env:true,color:true,safeMana:true},"env-age-color-conservative":{env:true,age:true,color:true,safeMana:true},"env-color-no-mana":{env:true,color:true,noMana:true},"env-age-color-no-shape":{env:true,age:true,color:true,prune:true},
