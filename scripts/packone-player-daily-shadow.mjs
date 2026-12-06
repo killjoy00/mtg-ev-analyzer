@@ -1,39 +1,30 @@
 #!/usr/bin/env node
-// #1986 read-only shadow schedule. No schedule writes, no private candidate
-// identities in stdout. Only sets selected by the existing planner are read.
+// #1986 read-only uncapped acceptance using the actual cached serving path.
+// Precompute the target day first in development. This does not publish.
 import {Client} from 'pg';
-import {readFile} from 'node:fs/promises';
-import {planPlayerDaily,choosePlayerDaily,summarizePlayerDaily} from '../worker/player-daily-shadow.mjs';
-import {shadowCandidateSQL} from './packone-player-difficulty-env-inventory.mjs';
-import {liveRegularSets} from '../daily-selection.mjs';
-import {releaseCalendar} from '../worker/player-daily-recency.mjs';
-import {validateRecencyFit,FEATURE_NAMES_43,RECENCY_CALIBRATION_VERSION} from '../worker/player-daily-calibration.mjs';
-if(!process.env.DATABASE_URL)throw Error('Private read-only DATABASE_URL required');
-const day=process.argv[2]||'2026-12-06',seed=process.argv[3]||'1986-shadow-smoke',snapshot=144;
-const frozen=JSON.parse(await readFile(new URL('../research/player-calibration-rank-age-env-43-fit.json',import.meta.url),'utf8'));
-validateRecencyFit(frozen.fit);
-if(frozen.modelVersion!==RECENCY_CALIBRATION_VERSION||frozen.policyVersion!=='combined-2-8'||JSON.stringify(frozen.featureNames)!==JSON.stringify(FEATURE_NAMES_43))throw Error('Unexpected frozen Daily model or policy');
-const client=new Client({connectionString:process.env.DATABASE_URL,statement_timeout:120000});
+import {DRAFT_RUN_CORPUS_VERSION} from '../draft-run.mjs';
+import {DRAFT_RUN_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
+import {SERVING_POLICY_VERSION} from '../serving-quality.mjs';
+import {DAILY_REPEAT_WINDOW_DAYS,RECENT_DAILY_DECISIONS,dailyRepeatExclusion,selectDailyWithoutRepeats} from '../worker/draft-run-daily.mjs';
+import {preparePlayerDaily,selectPreparedPlayerDaily,playerDailyReceipt} from '../worker/player-daily-live.mjs';
+import {decisionKey,easyAnswerKey} from '../worker/draft-run-selection.mjs';
+if(!process.env.DATABASE_URL||!process.argv[2])throw Error('Private read-only DATABASE_URL and scheduled day required');
+const day=process.argv[2],client=new Client({connectionString:process.env.DATABASE_URL,statement_timeout:55000});
 await client.connect();
 try{
- await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
- if((await client.query('SHOW transaction_read_only')).rows[0].transaction_read_only!=='on')throw Error('Read-only transaction required');
- const metadata=(await client.query("SELECT e.set_id,e.release_date::text,e.set_name,e.status,e.regular_run FROM draft_run_environment_policy e WHERE e.status='Live' AND (e.regular_run OR e.set_id='powered-cube') AND EXISTS (SELECT 1 FROM draft_run_serving_inventory i WHERE i.snapshot_id=$1 AND i.set_id=e.set_id)",[snapshot])).rows;
- const latestSet=liveRegularSets(metadata,day)[0]?.set_id;
- if(latestSet!=='fra')throw Error('Pinned research Latest Set changed; this smoke does not extrapolate to new sets');
- if(metadata.some(e=>e.regular_run&&!e.release_date))throw Error('Live regular set missing release date');
- const calendar=releaseCalendar((await client.query("SELECT DISTINCT release_date::text release_date FROM draft_run_environment_policy WHERE set_id<>'powered-cube' AND regular_run AND release_date IS NOT NULL ORDER BY 1")).rows.map(x=>x.release_date));
- const recency={day,releaseDates:calendar,setReleaseDates:Object.fromEntries(metadata.filter(e=>e.regular_run).map(e=>[e.set_id,e.release_date]))};
- const report=[],sources=new Set,decisions=new Set,easy=new Set;
- for(const environment of ['mixed','latest','powered-cube']){
-  const started=Date.now(),plan=planPlayerDaily({metadata,day,environment,seed:seed+':'+environment}),rows=[];
-  for(const set of new Set(plan.sets))rows.push(...(await client.query(shadowCandidateSQL(frozen.fit,[set],snapshot,{environment,day,latestSet,recency}))).rows);
-  const selected=choosePlayerDaily(plan,rows,{excludeSources:sources,excludeDecisions:decisions,recentEasyAnswers:easy});
-  for(const r of selected){
-   sources.add(r.source_draft_hash);decisions.add(r.source_draft_hash+':'+(r.round+(environment==='powered-cube'?1:0)));
-   if(r.slot==='easy'&&environment!=='powered-cube')easy.add(r.set_id+':'+r.card);
-  }
-  report.push({...summarizePlayerDaily(plan,selected),elapsedMs:Date.now()-started});
+ const query=(...args)=>client.query(...args);
+ await query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+ if((await query('SHOW transaction_read_only')).rows[0].transaction_read_only!=='on')throw Error('Read-only transaction required');
+ const recent=(await query(RECENT_DAILY_DECISIONS,[day,DAILY_REPEAT_WINDOW_DAYS.decision-1,DAILY_REPEAT_WINDOW_DAYS.source-1])).rows;
+ const history=dailyRepeatExclusion(recent),sources=new Set(history.sources),decisions=new Set(history.decisions),easy=new Set,servedSources=new Set,reports=[];
+ for(const environment of ['mixed','powered-cube','latest']){
+  const start=Date.now(),prepared=await preparePlayerDaily(query,{day,environment,corpusVersion:DRAFT_RUN_CORPUS_VERSION,difficultyVersion:DRAFT_RUN_DIFFICULTY_VERSION,servingPolicyVersion:SERVING_POLICY_VERSION});
+  let tier;
+  const chosen=await selectDailyWithoutRepeats((exclude,t)=>{tier=t;return selectPreparedPlayerDaily(query,prepared,exclude,{extraRecentEasyAnswers:[...easy]});},{sources:[...sources],decisions:[...decisions]},{environment,day});
+  const receipt=playerDailyReceipt(prepared,chosen,tier),composition={easy:0,normal:0,split:0,hard:0};
+  for(const row of chosen){sources.add(row.source_draft_hash);servedSources.add(row.source_draft_hash);decisions.add(decisionKey(row));composition[row.slot]++;if(environment!=='powered-cube'&&row.slot==='easy'&&row.trophy_card_id)easy.add(easyAnswerKey(row));}
+  reports.push({environment,day,elapsedMs:Date.now()-start,composition,repeatTier:tier,fallbacks:receipt.rounds.filter(r=>r.slot_fallback).length,sets:chosen.map(r=>r.set_id),snapshot:receipt.snapshot_id,revision:receipt.serving_revision,rounds:receipt.rounds.map(({puzzle_id,...r})=>r)});
  }
- await client.query('ROLLBACK');console.log(JSON.stringify({snapshot,model:frozen.modelVersion,policy:frozen.policyVersion,bounds:frozen.fit.bounds,day,report,crossEnvironmentUniqueSources:sources.size},null,2));
+ await query('ROLLBACK');
+ console.log(JSON.stringify({day,crossEnvironmentUniqueSources:servedSources.size,reports},null,2));
 }finally{await client.end();}
