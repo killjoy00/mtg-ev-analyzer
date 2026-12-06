@@ -56,3 +56,9 @@ test('catalog uses last main-deck names and separates recorded main/splash color
  assert.equal(trophyDeckFilterFacts(catalog,'s','TradDraft'),null);
  assert.equal(trophyDeckFilterFacts(catalog,'absent','PremierDraft'),null);
 });
+
+test('prepare cards use authoritative front colors rather than the prepared spell colors',()=>{
+ const c=card('Front','common','Creature — Bird Wizard',7);
+ const f=exactCardFacts(c,lookup([{id:printingId(c),name:'Front // Prepared',layout:'prepare',rarity:'common',cmc:2,colors:['U','W'],card_faces:[{name:'Front',type_line:'Creature — Bird Wizard',mana_cost:'{1}{W/U}'},{name:'Prepared',type_line:'Sorcery',mana_cost:'{2}{R/G}'}]}]));
+ assert.equal(f.colors,3);assert.equal(f.manaValue,2);assert.deepEqual(f.types,['Creature']);
+});

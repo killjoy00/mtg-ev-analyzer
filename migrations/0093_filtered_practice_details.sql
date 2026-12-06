@@ -107,7 +107,7 @@ $fn$;
 
 CREATE OR REPLACE FUNCTION pack1_refresh_filtered_practice_set(snapshot bigint,expected_revision bigint,selected_set text,metadata_digest text,strength_digest text,catalog_digest text)
 RETURNS jsonb LANGUAGE plpgsql VOLATILE AS $fn$
-DECLARE current_revision bigint; dv text; total integer; rated integer; groups integer;
+DECLARE current_revision bigint; dv text; total integer; rated integer; groups integer; invalid integer;
 BEGIN
  IF selected_set IS NULL OR metadata_digest IS NULL OR metadata_digest !~ '^[a-f0-9]{64}$' THEN RAISE EXCEPTION 'Invalid filtered Practice readiness scope'; END IF;
  PERFORM pg_advisory_xact_lock(hashtextextended('filtered-practice:'||selected_set,0));
@@ -115,27 +115,28 @@ BEGIN
  IF current_revision IS DISTINCT FROM expected_revision THEN RAISE EXCEPTION 'Filtered Practice serving revision changed' USING ERRCODE='40001'; END IF;
  SELECT difficulty_version INTO dv FROM draft_run_serving_snapshots WHERE id=snapshot AND revision=expected_revision;
  IF dv IS NULL THEN RAISE EXCEPTION 'Unknown filtered Practice serving snapshot'; END IF;
- SELECT count(*)::int,count(a.pack_top3_strength)::int INTO total,rated
- FROM draft_run_serving_inventory i LEFT JOIN draft_run_filtered_practice_facts a ON a.puzzle_id=i.puzzle_id AND a.attribute_version='filtered-practice-facts-v2'
- WHERE i.snapshot_id=snapshot AND i.set_id=selected_set;
- IF total=0 OR EXISTS(
-   SELECT 1 FROM draft_run_serving_inventory i
-   LEFT JOIN draft_run_filtered_practice_facts a ON a.puzzle_id=i.puzzle_id AND a.attribute_version='filtered-practice-facts-v2'
-   LEFT JOIN draft_run_puzzle_ratings r ON r.puzzle_id=i.puzzle_id AND r.difficulty_version=dv
-   LEFT JOIN draft_run_puzzle_selection_features f ON f.puzzle_id=i.puzzle_id AND f.feature_version='stakes-v1'
-   LEFT JOIN draft_run_filtered_practice_decks d ON d.set_id=i.set_id AND d.source_draft_hash=i.source_draft_hash AND d.source_event_type=a.source_event_type AND d.attribute_version='filtered-practice-facts-v2'
-   WHERE i.snapshot_id=snapshot AND i.set_id=selected_set AND (
-      a.puzzle_id IS NULL OR a.metadata_sha256 IS DISTINCT FROM metadata_digest OR a.strength_sha256 IS DISTINCT FROM strength_digest
-      OR r.puzzle_id IS NULL OR f.puzzle_id IS NULL
-      OR (a.source_event_type IS NOT NULL AND (d.source_draft_hash IS NULL OR d.catalog_sha256 IS DISTINCT FROM catalog_digest))
-   )
- ) THEN RAISE EXCEPTION 'Incomplete or stale filtered Practice attributes'; END IF;
+ -- Aggregate complete scope; avoid a pathological LIMIT 1 outer-join plan.
+ WITH scoped AS MATERIALIZED (
+   SELECT puzzle_id,set_id,source_draft_hash FROM draft_run_serving_inventory
+   WHERE snapshot_id=snapshot AND set_id=selected_set
+ )
+ SELECT count(*)::int,count(a.pack_top3_strength)::int,
+   count(*) FILTER(WHERE a.puzzle_id IS NULL OR a.metadata_sha256 IS DISTINCT FROM metadata_digest
+     OR a.strength_sha256 IS DISTINCT FROM strength_digest OR r.puzzle_id IS NULL OR f.puzzle_id IS NULL
+     OR (a.source_event_type IS NOT NULL AND (d.source_draft_hash IS NULL OR d.catalog_sha256 IS DISTINCT FROM catalog_digest)))::int
+ INTO total,rated,invalid
+ FROM scoped i
+ LEFT JOIN draft_run_filtered_practice_facts a ON a.puzzle_id=i.puzzle_id COLLATE "default" AND a.attribute_version='filtered-practice-facts-v2'
+ LEFT JOIN draft_run_puzzle_ratings r ON r.puzzle_id=i.puzzle_id COLLATE "default" AND r.difficulty_version=dv
+ LEFT JOIN draft_run_puzzle_selection_features f ON f.puzzle_id=i.puzzle_id COLLATE "default" AND f.feature_version='stakes-v1'
+ LEFT JOIN draft_run_filtered_practice_decks d ON d.set_id=i.set_id AND d.source_draft_hash=i.source_draft_hash AND d.source_event_type=a.source_event_type AND d.attribute_version='filtered-practice-facts-v2';
+ IF total=0 OR invalid>0 THEN RAISE EXCEPTION 'Incomplete or stale filtered Practice attributes'; END IF;
  -- Only the changed set is refreshed. Tied values share their midpoint rank;
  -- empty lower quintiles have NULL cutoffs. Unrated offers remain unknown.
  DELETE FROM draft_run_filtered_practice_cutoffs WHERE snapshot_id=snapshot AND set_id=selected_set AND attribute_version='filtered-practice-facts-v2';
  WITH grouped AS (
    SELECT a.source_event_type,i.pick_number,a.pack_top3_strength AS strength,count(*)::bigint AS ties
-   FROM draft_run_serving_inventory i JOIN draft_run_filtered_practice_facts a ON a.puzzle_id=i.puzzle_id AND a.attribute_version='filtered-practice-facts-v2'
+   FROM draft_run_serving_inventory i JOIN draft_run_filtered_practice_facts a ON a.puzzle_id=i.puzzle_id COLLATE "default" AND a.attribute_version='filtered-practice-facts-v2'
    WHERE i.snapshot_id=snapshot AND i.set_id=selected_set AND a.source_event_type IS NOT NULL AND a.pack_top3_strength IS NOT NULL AND a.strength_sha256 IS NOT NULL
    GROUP BY a.source_event_type,i.pick_number,a.pack_top3_strength
  ), ranks AS (

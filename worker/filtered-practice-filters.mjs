@@ -277,9 +277,9 @@ export function createFilteredPracticeInventory(query,{snapshotId,snapshotRevisi
   const predicate=compileFilteredPracticePredicate(filters,params,{difficultyVersion});
   if(!Object.keys(predicate.filters).length)throw Error("Sets-only practice must use the existing selector.");
   const from="FROM draft_run_serving_inventory i "+
-    "LEFT JOIN draft_run_filtered_practice_facts a ON a.puzzle_id=i.puzzle_id AND a.attribute_version=$4 "+
-    "LEFT JOIN draft_run_puzzle_ratings r ON r.puzzle_id=i.puzzle_id AND r.difficulty_version=$3 "+
-    "LEFT JOIN draft_run_puzzle_selection_features f ON f.puzzle_id=i.puzzle_id AND f.feature_version=$5"+
+    "LEFT JOIN draft_run_filtered_practice_facts a ON a.puzzle_id=i.puzzle_id COLLATE \"default\" AND a.attribute_version=$4 "+
+    "LEFT JOIN draft_run_puzzle_ratings r ON r.puzzle_id=i.puzzle_id COLLATE \"default\" AND r.difficulty_version=$3 "+
+    "LEFT JOIN draft_run_puzzle_selection_features f ON f.puzzle_id=i.puzzle_id COLLATE \"default\" AND f.feature_version=$5"+
     (Object.keys(predicate.filters).some(k=>k.startsWith("deck"))?" LEFT JOIN draft_run_filtered_practice_decks d ON d.set_id=i.set_id AND d.source_draft_hash=i.source_draft_hash AND d.source_event_type=a.source_event_type AND d.attribute_version=$4":"")+
     (Object.hasOwn(predicate.filters,"packStrengthQuintile")?" LEFT JOIN draft_run_filtered_practice_cutoffs c ON c.snapshot_id=i.snapshot_id AND c.set_id=i.set_id AND c.source_event_type=a.source_event_type AND c.pick_number=i.pick_number AND c.attribute_version=$4 AND c.strength_sha256=a.strength_sha256":"");
   const base="i.snapshot_id=$1::bigint AND i.set_id=ANY(ARRAY(SELECT jsonb_array_elements_text($2::jsonb))) "+

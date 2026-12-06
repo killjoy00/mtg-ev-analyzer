@@ -33,7 +33,7 @@ function readCard(card,inputs,set){
   const valid=cs=>Array.isArray(cs)&&cs.every(c=>C.includes(c)&&c.length===1)&&new Set(cs).size===cs.length;
   if(split&&faces.length>=2&&faces.every(f=>valid(f.colors)))out.colors=mask(uniq(faces.flatMap(f=>f.colors)));
   else if(split||!faces.length){if(valid(raw.colors))out.colors=mask(raw.colors);}
-  else if(['transform','modal_dfc','adventure','flip','meld','battle','reversible_card','double_faced_token'].includes(raw.layout)){
+  else if(['transform','modal_dfc','adventure','flip','meld','battle','reversible_card','double_faced_token','prepare'].includes(raw.layout)){
    const cs=valid(front.colors)?front.colors:raw.colors;if(valid(cs))out.colors=mask(cs);
   }
   out.rarity=rarities.has(raw.rarity)?raw.rarity:null;
