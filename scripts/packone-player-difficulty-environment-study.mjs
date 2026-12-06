@@ -36,11 +36,13 @@ export function environmentCalibration(input,arm="env-age-color",opts={}){
   for(const [environment,period,n,tm,earned,bad,historic,day,coreN,coreTM,coreEarned] of r.cells){
    const latest=+(environment==="latest"),age=r.cube?0:Math.log1p(Math.max(0,(Date.parse(day)-Date.parse(r.release))/86400000)/30);
    if(!Number.isFinite(age))throw Error("missing release date for "+r.set);
+   const rank=r.cube?null:(opts.releaseDates||[]).filter(x=>x>r.release&&x<=day).length;
    const cards=baseCards.map(c=>{let x=[...c.x];if(spec.prune)x=x.filter((v,i)=>![3,4,5].includes(i));
     // Environment constants alone cancel within the softmax. All added terms
     // interact with card-specific attributes and are available before selection.
     if(spec.env)x.push(latest*c.l,latest*c.trophy,latest*stage*c.l,latest*stage*c.trophy);
     if(spec.age)x.push(age*c.l,age*c.trophy,age*stage*c.l,age*stage*c.trophy);
+    if(spec.rank){const rankLog=r.cube?0:Math.log1p(rank),current=+(rank===0),previous=+(rank===1);x.push(rankLog*c.l,rankLog*c.trophy,current*c.l,current*c.trophy,previous*c.l,previous*c.trophy);}
     if(spec.env||spec.age||spec.cubeDepth)x.push(+r.cube*stage*c.l,+r.cube*stage*c.trophy);
     if(spec.color){x.push(c.colorless,c.colorless*stage,+r.cube*c.colorless);if(!spec.noLatestColor)x.push(latest*c.colorless);}
     if(spec.safeMana)x.push(c.unknown);
@@ -48,7 +50,7 @@ export function environmentCalibration(input,arm="env-age-color",opts={}){
     if(opts.dropFeatures)x=x.filter((v,i)=>!opts.dropFeatures.includes(i));
     return {...c,n:c.counts.get(environment+":"+day)||0,x};
    });
-   const a={...r,cards,environment,period:+period,n:+n,tm:+tm,earned:+earned,day,age,coreN:coreN==null?null:+coreN,coreTM:coreTM==null?null:+coreTM,coreEarned:coreEarned==null?null:+coreEarned,early:day<"2026-10-19",t:+tm/+n,s:+earned/+n/100};
+   const a={...r,cards,environment,period:+period,n:+n,tm:+tm,earned:+earned,day,age,rank,coreN:coreN==null?null:+coreN,coreTM:coreTM==null?null:+coreTM,coreEarned:coreEarned==null?null:+coreEarned,early:day<"2026-10-19",t:+tm/+n,s:+earned/+n/100};
    if(sum(cards,c=>c.n)!==a.n||sum(cards,c=>c.t?c.n:0)!==a.tm||Math.round(100*sum(cards,c=>c.n*c.g))!==a.earned)throw Error("cell reconciliation");
    rows.push(a);cells.push(a);
   }
