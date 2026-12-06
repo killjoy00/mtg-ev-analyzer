@@ -247,9 +247,7 @@
         "0086_google_play_subscriptions.sql",
         "0087_platform_attribution.sql",
         "0088_sponsorship_campaigns.sql",
-        "0091_v7_rating_serving_lookup.sql",
-        "0092_filtered_practice_attributes.sql",
-        "0093_filtered_practice_details.sql"
+        "0091_v7_rating_serving_lookup.sql"
       ]
     },
     "daily-calendar": {
@@ -394,9 +392,7 @@
         "0086_google_play_subscriptions.sql",
         "0087_platform_attribution.sql",
         "0088_sponsorship_campaigns.sql",
-        "0091_v7_rating_serving_lookup.sql",
-        "0092_filtered_practice_attributes.sql",
-        "0093_filtered_practice_details.sql"
+        "0091_v7_rating_serving_lookup.sql"
       ]
     },
     "launch-distributed": {
@@ -457,9 +453,7 @@
         "0086_google_play_subscriptions.sql",
         "0087_platform_attribution.sql",
         "0088_sponsorship_campaigns.sql",
-        "0091_v7_rating_serving_lookup.sql",
-        "0092_filtered_practice_attributes.sql",
-        "0093_filtered_practice_details.sql"
+        "0091_v7_rating_serving_lookup.sql"
       ]
     },
     "practice-performance": {

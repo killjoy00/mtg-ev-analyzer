@@ -7,7 +7,7 @@ process.env.DATABASE_URL=fs.readFileSync(process.argv[2],'utf8').trim();
 process.env.PACK1_REQUIRE_INGRESS='1';
 process.env.PACK1_INGRESS_SECRET='a'.repeat(64);
 
-const RealDate=Date,instant=RealDate.parse('2041-06-15T16:00:00Z');
+const RealDate=Date;let instant=RealDate.parse('2041-06-15T16:00:00Z');
 globalThis.Date=class extends RealDate{
   constructor(...args){super(...(args.length?args:[instant]));}
   static now(){return instant;}
@@ -165,6 +165,30 @@ assert.equal(run.day,day);assert.equal(run.environment,'latest');assert.equal(ru
 rows=(await query("SELECT jsonb_array_length(puzzle_ids)::int decisions FROM draft_run_schedules WHERE day=$1::date AND environment='latest'",[day])).rows;
 assert.deepEqual(rows.map(row=>({decisions:Number(row.decisions)})),[{decisions:8}]);
 
+// Prebuild: the 23:07 Pacific trigger stores the next game day without
+// touching today's rows, and after rollover players read that stored row.
+const tomorrow='2041-06-16';
+const scheduleRows=date=>query('SELECT environment,puzzle_ids::text ids FROM draft_run_schedules WHERE day=$1::date ORDER BY environment',[date]).then(r=>r.rows);
+const todayBefore=await scheduleRows(day);
+assert.equal(todayBefore.length,3);
+const prebuilt=await neonTrigger('pack1-daily-prebuild','2041-06-16T06:07:00Z',{invocationId:'qa-neon-trigger-prebuild'});
+assert.equal(prebuilt.ok,true);assert.equal(prebuilt.success,true);assert.equal(prebuilt.date,tomorrow);
+assert.deepEqual(prebuilt.results.map(row=>row.environment),environments);
+assert.ok(prebuilt.results.every(row=>row.status==='created'));
+assert.doesNotMatch(JSON.stringify(prebuilt),sensitive);
+assert.deepEqual(await scheduleRows(day),todayBefore,'prebuild leaves today unchanged');
+const stored=await scheduleRows(tomorrow);
+assert.equal(stored.length,3);
+const prebuildRetry=await neonTrigger('pack1-daily-prebuild-retry','2041-06-16T06:37:00Z',{invocationId:'qa-neon-trigger-prebuild-retry'});
+assert.ok(prebuildRetry.results.every(row=>row.status==='already_exists'));
+assert.deepEqual(await neonTrigger('pack1-daily-prebuild','2041-06-16T07:07:00Z',{invocationId:'qa-neon-trigger-prebuild-skipped'}),{ok:true,skipped:true});
+const beforeRollover=await playerCall('/v1/runs',{daily:true,environment:'mixed'},guest.token);
+assert.equal(beforeRollover.day,day,'players keep today until rollover');
+instant=RealDate.parse('2041-06-16T07:01:00Z');
+const afterRollover=await playerCall('/v1/runs',{daily:true,environment:'latest'},guest.token);
+assert.equal(afterRollover.day,tomorrow);assert.equal(afterRollover.run_length,8);
+assert.deepEqual(await scheduleRows(tomorrow),stored,'rollover serves the prebuilt schedule without regenerating it');
+
 console.log(JSON.stringify({
   daily_generation:'passed',
   date:day,
@@ -178,5 +202,7 @@ console.log(JSON.stringify({
   concurrent_daily_generation:'passed',
   shared_generation_ms:sharedGenerationMs,
   cross_adapter_daily_uniqueness:'passed',
+  prebuild_next_day:'passed',
+  rollover_serves_prebuilt:'passed',
   sensitive_output:false,
 }));

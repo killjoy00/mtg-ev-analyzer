@@ -111,7 +111,8 @@
         "scripts/pack-one-lab-weekly.mjs",
         "scripts/pack-one-lab-samples.mjs",
         "worker/sponsorship-serving.mjs",
-        "worker/sponsorship-report.mjs"
+        "worker/sponsorship-report.mjs",
+        "worker/filtered-practice-*.mjs"
       ],
       "suites": [
         "tests/draft-run-backend-smoke.mjs",
@@ -152,7 +153,8 @@
         "worker/trophy-import*.mjs",
         "scripts/*corpus*manifest.mjs",
         "scripts/load*tro*.mjs",
-        "worker/revision-summary.mjs"
+        "worker/revision-summary.mjs",
+        "worker/filtered-practice-*.mjs"
       ],
       "suites": [
         "tests/staged-manifest-backend-smoke.mjs",
@@ -178,7 +180,8 @@
         "worker/trophy-import*.mjs",
         "scripts/*corpus*manifest.mjs",
         "scripts/load*tro*.mjs",
-        "worker/revision-summary.mjs"
+        "worker/revision-summary.mjs",
+        "worker/filtered-practice-*.mjs"
       ],
       "suites": [
         "tests/corpus-admin-backend-smoke.mjs",
