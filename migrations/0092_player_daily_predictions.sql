@@ -1,0 +1,43 @@
+-- #1986 Selection-only cache. Historical schedules and V7 awards are immutable.
+-- Batch and prediction rows become visible together in one precompute transaction.
+CREATE TABLE IF NOT EXISTS public.draft_run_player_daily_batches (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  day date NOT NULL,
+  environment text NOT NULL CHECK(environment IN ('mixed','latest','powered-cube')),
+  set_id text NOT NULL,
+  corpus_version text NOT NULL,
+  model_version text NOT NULL,
+  policy_version text NOT NULL,
+  model_hash text NOT NULL CHECK(model_hash ~ '^[a-f0-9]{64}$'),
+  calendar_hash text NOT NULL CHECK(calendar_hash ~ '^[a-f0-9]{64}$'),
+  snapshot_id bigint NOT NULL,
+  serving_revision bigint NOT NULL,
+  row_count integer NOT NULL DEFAULT 0 CHECK(row_count>=0),
+  completed_at timestamptz,
+  UNIQUE(day,environment,set_id,corpus_version,model_hash,calendar_hash,snapshot_id,serving_revision)
+);
+CREATE TABLE IF NOT EXISTS public.draft_run_player_daily_predictions (
+  batch_id bigint NOT NULL REFERENCES public.draft_run_player_daily_batches(id) ON DELETE CASCADE,
+  puzzle_id text NOT NULL,
+  round smallint NOT NULL CHECK(round BETWEEN 1 AND 8),
+  slot text NOT NULL CHECK(slot IN ('easy','normal','split','hard','out')),
+  trophy double precision NOT NULL CHECK(trophy BETWEEN 0 AND 1),
+  score double precision NOT NULL CHECK(score BETWEEN trophy AND 1),
+  PRIMARY KEY(batch_id,puzzle_id)
+);
+CREATE INDEX IF NOT EXISTS player_daily_prediction_draw_idx
+  ON public.draft_run_player_daily_predictions(batch_id,round,slot,puzzle_id COLLATE "C")
+  INCLUDE(trophy,score);
+ALTER TABLE public.draft_run_schedules
+  ADD COLUMN IF NOT EXISTS player_selection jsonb;
+-- NULL is intentional for historical and legacy schedules. New selection
+-- persists a single atomic receipt alongside the puzzle IDs (same INSERT).
+ALTER TABLE public.draft_run_schedules
+  ADD CONSTRAINT draft_run_schedules_player_selection_check
+  CHECK(player_selection IS NULL OR
+    (jsonb_typeof(player_selection)='object'
+     AND player_selection ? 'rounds'
+     AND jsonb_typeof(player_selection->'rounds')='array'
+     AND jsonb_array_length(player_selection->'rounds')=jsonb_array_length(puzzle_ids)));
+-- Cache and receipts are internal server data, not direct public API tables.
+REVOKE ALL ON public.draft_run_player_daily_batches, public.draft_run_player_daily_predictions FROM PUBLIC;
