@@ -137,3 +137,68 @@ Full per-environment E/N/H: Main 80.7/58.0/39.4% and 83.7/69.3/64.2; Latest 84.5
 Original Split 566 puzzles/44,404 answers: 74.4% actual selections earn >=75; 77.6% of answers occur on puzzles with two >=75 options each actually selected by >=15% of observed players. New Split 343/28,071: 81.1% and 84.5%; later 80.8% and 76.4%. Finite sample and observed share thresholds are descriptive; do not infer individual intentions.
 
 Findability ablation: removing floor fixed policy full Hard 42.7%/70.2, later 41.8%/69.5; newly included below-.12 Hard subset 11 puzzles/684 answers actual 10.7%/71.3; later 3/255 actual 9.0%/74.1. Thus raw floor removal lowers trophy matches without meaningfully reducing score and may permit unfair/obscure targets; test human-findability and puzzle quality before changing. No final policy frozen. Review independent architecture, candidate-level alternatives including nested choice, parser/feature leakage, exact actual slot metadata, player clustering, training/selection bias, calibration and unseen-format robustness. Prospective evidence remains necessary. No integration or release.
+
+
+## Independent-review follow-up: environment, colorless, history weighting, and clustered validation
+Owner authorized another exploratory research cycle, strictly prediction of Pack One player behavior using frozen V7. Predeclared work in issue comment 7450984643. No grading, live selection, or production changes. All SQL reads executed in read-only transactions with 55-second statement timeout. Data remained live during the Dec 5 reruns (138,712–138,724 answers); minor count drift disclosed.
+
+### Panel
+`scripts/packone-player-difficulty-day-choice-panel.mjs` (ca456ed): 1,754 canonical V7 decisions, 1,782 puzzle/environment/day cells; candidate counts, trophy counts and frozen award totals reconcile exactly. All regular set release dates present. Actual first encounters retained. Early before Oct 19: 626 puzzles / 1,626 answers; not dropped. Only five puzzles have both Main and Latest responses (231 Main / 261 Latest), insufficient to identify a causal environment effect. Latest raw records: HOB Sep19–Oct20, 192 historical IDs / 441 answers; FRA Oct21–Dec5, 368 IDs / 46,328 answers at audit. Matched Latest early training is 35,268 FRA / 419 HOB answers. Later unseen-source Latest 109 FRA puzzles / 8,016 answers. No other Latest set in the observed matched history; do not claim robust cross-set Latest transfer. Earlier unmapped historical IDs remain outside frozen-score training.
+
+`scripts/packone-player-difficulty-environment-study.mjs` (b2fb034, 65da975): reuse prior conditional card-choice model, same frozen award formula and fixed reference classification, separate environment/day cells. L2 .01. Baseline 23 features. All-history baseline versus old eligibility-only fit; environment-by-log-support/trophy and depth interactions (including Cube-by-depth); release-age alternative log(1+days/30) and interactions; colorless corrected with neutral fit .5 plus indicator and depth/Cube/Latest interactions. Full history arms train even on prior below-floor puzzles. No player ID or regular-set ID features, no changes to V7. Grouped ablation of squared log probability and trophy interactions. Separate sensitivity early .25 weight, traffic weight 1/(1+(n-1)/50), fixed concentration 30 Dirichlet-multinomial likelihood (not a fitted predictive uncertainty distribution). DM normalized by effective sample size; not evidence of a fully calibrated hierarchical model. Fit on source-held five folds and pre-Nov18 training only; later unseen-source cells and source-seen later cells separately counted. Cold Latest fit excludes all held set rows from earlier training.
+
+| Fit | Full log loss / trophy Brier | Later log loss / trophy Brier | Full noise-corrected trophy / score RMSE (well-sampled cells) | Full Hard trophy / score | Later Hard trophy / score |
+|---|---|---|---|---|---|
+| Previous eligible fit | 1.2560 / .2084 | 1.1964 / .2069 | 14.99 / 10.47 | 45.6 / 70.1 | 46.3 / 68.9 |
+| Same, all history | 1.2557 / .2083 | 1.1968 / .2069 | 14.96 / 10.45 | 44.5 / 70.3 | 47.0 / 69.7 |
+| Environment | 1.2474 / .2063 | 1.1871 / .2051 | 14.27 / 9.60 | 43.3 / 67.2 | 46.0 / 67.2 |
+| Age | 1.2495 / .2068 | 1.1921 / .2065 | 14.44 / 9.72 | 44.4 / 67.8 | 45.8 / 67.6 |
+| Env+age | 1.2464 / .2060 | 1.1872 / .2054 | 14.18 / 9.44 | 43.7 / 67.4 | 46.0 / 67.2 |
+| Env+colorless (33 features) | 1.2464 / .2060 | 1.1850 / .2046 | 14.17 / 9.54 | 43.2 / 67.1 | 44.2 / 66.4 |
+| Env+age+colorless (37) | 1.2455 / .2058 | 1.1852 / .2049 | 14.09 / 9.39 | 43.1 / 66.4 | 44.3 / 66.1 |
+| Above without shape features | 1.2474 / .2060 | 1.1874 / .2050 | 14.16 / 9.45 | 42.2 / 67.9 | 46.3 / 67.8 |
+| Above full 37, early .25 | 1.2455 / .2058 | 1.1851 / .2049 | 14.08 / 9.39 | 43.9 / 67.4 | 44.3 / 66.1 |
+| Above full 37, traffic cap | 1.2449 / .2057 | 1.1842 / .2049 | 14.07 / 9.37 | 42.6 / 66.8 | 47.9 / 68.2 |
+| Above full 37, DM alpha30 | 1.2488 / .2060 | 1.1872 / .2046 | 14.16 / 9.45 | 42.2 / 66.4 | 47.9 / 68.2 |
+
+Environment improvement dominates; age alone not enough. Colorless correction helps, particularly Cube. Retain full historical data; traffic/DM/sparse-weight variants do not establish decisive superiority. Grouped shape ablation worsens log loss. Noise-adjusted RMSE estimates subtract binomial/score sampling variance among cells n>=50, assuming iid within a cell for this adjustment; not a player-cluster uncertainty estimate.
+
+Baseline full biases predicted minus observed Main +4.25pp/+4.01pts, Latest -4.53/-5.03, Cube +.23/+.85. Env-only full -0.03/-.39, +.04/-.07, -.02/+.40. Env+colorless full Main -.03/-.36, Latest -.01/-.09, Cube +.01/+.40; later -2.38/-1.03, -2.64/-2.18, -3.71/-3.80. Full trophy calibration slope .933, score slope .864; later .952/.824 overall; individual later score slopes Main .760, Latest .784, Cube .732 still below .8. Env+age+colorless gives slightly stronger full fit, worse later absolute bias (-3.78pp/-2.87pts vs -2.86/-2.20). Keep env+colorless as simpler reference and env+age+colorless challenger, not a final selection. Deep runner 150 optimizer steps yields gradients <1e-6 all five source folds for both.
+
+Cold Latest: only FRA in later cohort, holding it out leaves 419 HOB Latest observations in training. Reference env+colorless bias -12.19pp/-11.22pts, Brier .2045, logloss 1.0180, score slope .533; age challenger -12.28/-11.22, slope .527. Prior eligible baseline -14.23/-14.01; DM improves cold to -10.62/-9.21, still unacceptable. Cannot infer a transferable Latest correction from one heavily represented set. Real cold-start validation on new set is essential; no post-hoc FRA intercept. No claim Star Trek appeared in the matched Latest history.
+
+### Stronger uncertainty and cohort check
+`scripts/packone-player-difficulty-day-segment-panel.mjs` (5ca1d86) and `scripts/packone-player-difficulty-environment-validation.mjs` (9377595). First segment query hit 55s timeout; rewritten with aggregated counts, succeeded; no invalid segment counts. 95,669 core (>=40 observed first encounters) / 43,051 occasional choices at 138,720 snapshot. Cohort membership computed over entire historical window and used only descriptively, not for predictions or train/test assignment. Core 51.3% / 77.7, occasional 48.5% / 74.2 across all observed decisions.
+
+Source × environment-day independent cluster resampling (pigeonhole bootstrap, 1,200 replicates; product multiplicities). Conditional on fitted predictions and labels, no person-cluster uncertainty, no multiplicity correction; exploratory only. Per-environment intervals often wide. Fixed env+colorless, full 138,720 / later 28,002 first encounters, 346 later unseen-source puzzles:
+
+| Category | Full puzzles/answers | Full actual trophy / score | Later puzzles/answers | Later actual trophy / score |
+|---|---|---|---|---|
+| Easy | 175/15,257 | 80.8 / 84.7 | 36/2,771 | 82.4 / 85.8 |
+| Normal | 240/17,375 | 64.2 / 76.9 | 47/3,624 | 65.3 / 79.0 |
+| Hard | 99/7,630 | 43.2 / 67.1 | 22/1,769 | 44.2 / 66.4 |
+| Split | 323/27,035 | 35.2 / 84.2 | 56/4,470 | 35.2 / 86.1 |
+
+Full 95% clustered gaps E-N trophy [9.6,23.5], N-H [8.8,32.4], E-N score [3.7,13.3], N-H [1.4,17.3]. Later [5.7,28.6], [4.0,37.1], [-1.2,14.4], [2.2,23.6]. All-history gaps positive; later Easy-Normal score still uncertain. Env+age+colorless full gaps [7.4,21.4], [12.6,34.1], [2.0,9.4], [6.2,19.2]; later [4.1,27.2], [5.4,38.7], [-3.1,12.3], [4.4,24.1].
+
+Env+colorless full Main E/N/H 83.2/59.5/39.6% and 87.1/70.4/63.3; Latest 80.7/66.1/52.0% and 84.4/79.0/74.5; Cube 78.7/64.1/43.3% and 83.3/77.5/69.7. Later Main 82.0/62.2/43.0% and 83.6/77.9/63.7; Latest 83.5/66.4/52.4% and 87.6/77.7/74.0 (only 2 Hard puzzles); Cube 80.1/66.4/46.0% and 83.5/81.3/75.5 (4 Hard puzzles). Correct point ordering, not significant per-environment proof. Latest Hard score still high. Full core E/N/H 82.7/65.7/43.7% and 86.5/78.5/68.0; occasional 77.0/60.1/42.1% and 81.3/72.6/65.2. Later core 84.3/66.9/44.7% and 87.6/79.9/67.1; occasional 73.6/57.3/41.9% and 77.5/74.2/62.9. Cohort gaps descriptive; player-level cluster variance still outstanding.
+
+### Fixed policy variations (reference env+colorless)
+Same predicted outcomes; no old grade count gates, fixed 12% raw floor unless noted, no scalarized difficulty rating. No new fitting or threshold search.
+
+| Policy | Full Hard count; actual trophy / score | Later Hard count; actual trophy / score |
+|---|---|---|
+| Rounds 6–8 | 99; 43.2 / 67.1 | 22; 44.2 / 66.4 |
+| Rounds 4–8 | 205; 41.7 / 67.0 | 41; 44.4 / 69.5 |
+| Rounds 2–8 | 336; 41.4 / 67.5 | 62; 44.8 / 68.4 |
+| Replace raw floor with Hard predicted trophy >=20% | 94; 46.2 / 67.6 | 22; 44.2 / 66.4 |
+| Keep raw and add Hard human floor 20% | 92; 46.8 / 67.7 | 22; 44.2 / 66.4 |
+| Rounds 2–8, both floors | 318; 43.9 / 67.7 | 58; 46.1 / 68.1 |
+| Above plus predicted conditional miss <=55 | 251; 46.7 / 67.1 | 50; 48.9 / 67.7 |
+
+Rounds2–8 + both floors expands pool 3.2x; full 6/189 well-sampled Hard cells observed <10% trophy, later 1/58, vs fixed 3/62 and 0/22. Full two-way gaps [9.9,24.4], [13.0,27.7], [3.3,14.1], [3.4,13.9]; later [6.1,28.3], [6.2,31.0], [-1.5,13.7], [3.2,18.4]. Latest later Hard 53.2%/79.0 (6 puzzles) vs Normal 66.4/77.7: score inversion. Cube later Hard 46.6/72.2 (16) vs Normal 66.4/81.3. More placement flexibility helps coverage/Cube but does not fix Latest. Conditional miss cap reduces pool with little score benefit and makes later Latest worse. Keep raw floor pending validation; no claim that adding human floor solves fairness, no production change.
+
+Stronger Split test requires predicted trophy <=.55 (>=.15), predicted non-trophy >=75 award option share >=.20, predicted total >=75 grade mass >=.75; retain prior minimum predicted score, two good options and top share restriction. Reference fixed Split 323 puzzles/27,035 choices, actual 35.2%/84.2; 81.7% choices earn >=75, 85.9% answer-weighted occurrence of two actual >=15%-share high-grade options. Stronger 254/21,001, 36.6%/85.2, 85.1%/89.9% on those diagnostics; later 40/3,229, 35.6%/85.8, 86.9%/84.4%. Age challenger stronger Split full 247/20,823, 37.3%/85.9 and 86.1%/90.2%; later 35/2,840, 35.8%/86.8 and 88.1%/82.2%. Good candidate, evaluate composition and inventory only after validation.
+
+### Decision
+Reference improved human-prediction architecture and stronger Split are promising, not accepted/frozen. Keep both outcomes explicit; do not optimize a single difficulty score. No classification or composition changes yet. Main/Latest adjustment may reflect training-set identity rather than durable environment effects; no new-set evidence beyond FRA holdout with extremely sparse HOB. Remaining: prospectively pre-register fixed reference/challenger and policy comparisons, robust transfer using actual new Latest sets, calibration slopes and within-environment separation, player-cluster inference and tenure/drop-off, mana parsing parity (no V7 changes), and prospective/fairness checks. Consider regular-format partially pooled nuisance calibration or regularization sensitivity only as a small predeclared follow-up; cannot solve missing independent set data via more tuning. Do not repeatedly optimize on later historical data. No merge/deploy.
