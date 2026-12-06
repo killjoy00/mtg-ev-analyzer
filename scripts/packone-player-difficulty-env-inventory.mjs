@@ -1,11 +1,11 @@
 // #1986 bounded inventory test of the existing-player calibration; never a write.
 // Exact 33-feature reference formula: within-pack centering cancels in softmax.
 // The frozen fit is research-only. Latest environment is FRA in snapshot 144.
-export function inventoryChoiceSQL(fit,sets,snapshot=144,cap=480){
- if(!sets.length||sets.some(s=>!/^[a-z0-9-]+$/.test(s))||!Number.isInteger(snapshot)||!Number.isInteger(cap)||cap<1||fit.d!==33||fit.weights.length!==33||fit.sd.length!==33||[...fit.weights,...fit.sd].some(x=>!Number.isFinite(x))||fit.sd.some(x=>x<=0))throw Error("Invalid inventory inputs");
+export function inventoryChoiceSQL(fit,sets,snapshot=144,cap=480,{latestSet='fra',aggregateOnly=false}={}){
+ if(!sets.length||sets.some(s=>!/^[a-z0-9-]+$/.test(s))||!Number.isInteger(snapshot)||(cap!==null&&(!Number.isInteger(cap)||cap<1))||!/^[a-z0-9-]+$/.test(latestSet)||fit.d!==33||fit.weights.length!==33||fit.sd.length!==33||[...fit.weights,...fit.sd].some(x=>!Number.isFinite(x))||fit.sd.some(x=>x<=0))throw Error("Invalid inventory inputs");
  const f=["l","trophy","grade/100.0","l*l/20","find*trophy","expected*trophy","rare","uncommon","creature","land","spell","fit","fit*stage","off","multi","cmc","stage*l","stage*trophy","cube*l","cube*trophy","cube*rare","cube*land","cube*fit","latest*l","latest*trophy","latest*stage*l","latest*stage*trophy","cube*stage*l","cube*stage*trophy","colorless","colorless*stage","cube*colorless","latest*colorless"];
  const z=f.map((v,i)=>`(${fit.weights[i]/fit.sd[i]})::float8*(${v})`).join("+");
- return `WITH recent AS MATERIALIZED (
+ const sql=`WITH recent AS MATERIALIZED (
  SELECT p.source_draft_hash,p.pick_number,max(s.day) last_decision
  FROM draft_run_schedules s CROSS JOIN LATERAL jsonb_array_elements_text(s.puzzle_ids) x(id) JOIN draft_run_verified_puzzles p ON p.puzzle_id=x.id
  WHERE s.day BETWEEN '2026-11-09' AND '2026-12-05' GROUP BY 1,2
@@ -18,11 +18,10 @@ recent_easy AS MATERIALIZED (
  LEFT JOIN draft_run_puzzle_selection_features f ON f.puzzle_id=p.puzzle_id AND f.feature_version='stakes-v1'
  WHERE s.environment IN ('mixed','latest') AND s.day BETWEEN '2026-11-09' AND '2026-12-05' GROUP BY 1
 ), sampled AS MATERIALIZED (
- SELECT * FROM (
- SELECT i.*,row_number() over(partition by set_id,pick_number order by md5(puzzle_id||':1986-env-color')) rk
+ ${cap===null?'SELECT i.*':'SELECT * FROM (SELECT i.*,row_number() over(partition by set_id,pick_number order by md5(puzzle_id||\':1986-env-color\')) rk'}
  FROM draft_run_serving_inventory i WHERE snapshot_id=${snapshot} AND set_id IN (${sets.map(s=>"'"+s+"'").join(",")})
  AND pick_number BETWEEN (CASE WHEN set_id='powered-cube' THEN 2 ELSE 1 END) AND (CASE WHEN set_id='powered-cube' THEN 9 ELSE 8 END)
- ) s WHERE rk<=${cap}
+ ${cap===null?'':') s WHERE rk<='+cap}
 ), base AS MATERIALIZED (
  SELECT i.set_id,i.pick_number,i.source_draft_hash,p.payload,r.rating,c.policy,p.puzzle_id,
  (r.target_support_ratio>=1 AND f.trophy_strength_margin>=0 AND (i.pick_number<3 OR f.trophy_off_colour IS FALSE)) clear_easy,
@@ -65,7 +64,7 @@ recent_easy AS MATERIALIZED (
  FROM feature0
 ), logits AS (
  SELECT feature1.*,envs.env, (envs.env='latest')::int latest
- FROM feature1 CROSS JOIN LATERAL (SELECT 'powered-cube' env WHERE cube=1 UNION ALL SELECT 'mixed' WHERE cube=0 UNION ALL SELECT 'latest' WHERE set_id='fra') envs
+ FROM feature1 CROSS JOIN LATERAL (SELECT 'powered-cube' env WHERE cube=1 UNION ALL SELECT 'mixed' WHERE cube=0 UNION ALL SELECT 'latest' WHERE set_id='${latestSet}') envs
 ), z AS (
  SELECT *,${z} logit FROM logits
 ), ex AS (
@@ -96,4 +95,8 @@ recent_easy AS MATERIALIZED (
 SELECT arm,set_id,env,round,slot,count(*) n,count(distinct source_draft_hash) sources,
  jsonb_agg(jsonb_build_array(substr(md5(source_draft_hash),1,16),case when slot='easy' then substr(md5(set_id||':'||card),1,12) else null end,clear_easy,round(t*1000)::int,round(s*1000)::int,d,sd,ed) ORDER BY md5(puzzle_id||':1986-order')) sample
  FROM labeled GROUP BY 1,2,3,4,5 ORDER BY 1,2,3,4,5`;
+ if(!aggregateOnly)return sql;
+ return sql.split("), labeled AS (")[0]+`) SELECT set_id,env,round,a.arm,a.slot,count(*)::int n,count(distinct source_draft_hash)::int sources
+ FROM labels CROSS JOIN LATERAL (VALUES ('baseline',baseline),('combined',combined)) a(arm,slot)
+ GROUP BY 1,2,3,4,5 ORDER BY 1,2,3,4,5`;
 }
