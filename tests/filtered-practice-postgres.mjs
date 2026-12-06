@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {fixturePool} from './support/postgres-fixture.mjs';
 import {DRAFT_RUN_CORPUS_VERSION} from '../draft-run.mjs';
 import {DRAFT_RUN_DIFFICULTY_VERSION,V7_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
-import {DRAFT_RUN_SELECTION_VERSION} from '../draft-run-policy.mjs';
+import {DRAFT_RUN_SELECTION_VERSION,maxRunPick} from '../draft-run-policy.mjs';
 import {SERVING_POLICY_VERSION} from '../serving-quality.mjs';
 import {FILTER_CATALOG} from '../practice-filter-catalog.mjs';
 import {createFilteredPracticeInventory} from '../worker/filtered-practice-filters.mjs';
@@ -56,7 +56,7 @@ try{
  const future=(await q("SELECT ((statement_timestamp() AT TIME ZONE 'America/Los_Angeles')::date+10000)::text AS day")).rows[0].day;
  await q("INSERT INTO draft_run_schedules(day,environment,corpus_version,puzzle_ids,difficulty_version,selection_version,daily_featured_sets,scoring_version,serving_policy_version) VALUES($1::date,'mixed',$2,$3::jsonb,$4,$5,'[]'::jsonb,'trophy-consensus-v3',$6)",[future,DRAFT_RUN_CORPUS_VERSION,JSON.stringify([victim.puzzle_id,...others.map(x=>x.puzzle_id)]),DRAFT_RUN_DIFFICULTY_VERSION,DRAFT_RUN_SELECTION_VERSION,SERVING_POLICY_VERSION]);
  const after=await combined.counts();assert.equal(after.matchingDrafts,before.matchingDrafts-1);
- assert.equal(after.matchingPicks,before.matchingPicks-rows.filter(x=>x.source_draft_hash===victim.source_draft_hash).length);
+ assert.equal(after.matchingPicks,before.matchingPicks-rows.filter(x=>x.source_draft_hash===victim.source_draft_hash&&Number(x.pick_number)>=1&&Number(x.pick_number)<=maxRunPick('mixed')).length);
  assert.ok(!(await sampleFilteredPractice(combined,'fixture-seed')).some(x=>x.source_draft_hash===victim.source_draft_hash));
  assert.equal(await writeFacts([{...facts[0],pack_common:2,pack_uncommon:2}]),1);
  await assert.rejects(()=>broad.counts(),{status:503});await refresh();
