@@ -100,3 +100,40 @@ Temporal test: fit pre-Nov18 (1,337 decisions/104,061 answers), predict later pr
 
 ### Model comparison and decision
 Tested fixed cutoffs with six specifications: prior miss-shape, all-history fit including ineligible rows, threefold late-depth weighting, explicit depth/Cube interactions, additional distribution shape, direct mean-score regression. All were assessed against every matched Daily decision with source-held folds and forward new-source test, with separate slot restriction. None established reliable answer-weighted slot-specific N–H score separation. Additional shape improved later point estimates (N 64.7%/77.7, H 51.1%/71.2) but grade CI [-0.8,13.0], full-history slot grade CI [-1.6,6.6]; not sufficient to select post hoc. Earlier-only joint threshold searches (including a conditional miss cap) repeatedly selected too-strict Hard cuts and weakened/reversed later score ordering. Retain simpler prior seven-input specification, fixed eligibility cuts, preserved current Easy and Split. Primary result now meets all-history continuum; slot-restricted confidence and fresh prospective validation remain open, and new-set transfer and schedule integration are secondary checks. No deployment authorization. Data is live within Dec 5; record counts can drift slightly on rerun. Do not present inventory forecasts as observed outcomes.
+
+
+## Card-choice architecture, revised unconstrained research (owner-approved)
+The Medium Regular and Hard grade-count gates are temporary heuristics; old Easy/Split membership, findability floor, placement and composition are open to testing. No V7 scoring changes, production writes or deployment. Prioritize actual Daily outcomes; inventory is secondary.
+
+### Data and model
+`scripts/packone-player-difficulty-full-choice-panel.mjs` (43e231a): 1,754 exact V7 decisions, 138,687 first canonical-person choices, 18,380 alternatives including zero-choice cards. All per-puzzle and period/environment cell counts, trophy matches and grade totals reconcile exactly. Pre-Nov18 1,337/104,061; later unseen sources 346/27,973; later repeat-source cells 86/6,653 separately accounted. No minimum volume. Thirteen historical IDs remain unmatched. Current slot windows P1P1–8 regular/P1P2–9 Cube; historical out-of-window decisions still in fit and errors. Slot restrictions represent current eligibility, not necessarily actual historical round positions.
+
+`scripts/packone-player-difficulty-full-choice-study.mjs` (ddd28fe): conditional multinomial logit, L2 penalty .01, within-pack centered and training-standardized features, analytic-gradient backtracking L-BFGS. Predict one human probability distribution over the candidate cards, then trophy probability = predicted probability of trophy card; expected score = sum of choice probability times frozen V7 award. Feature families: log normalized V7 probability, squared log probability, trophy flag/grade, trophy interactions with raw findability and expected model score, rarity, card type, approximate mana value, prior-pool color fit/off-color/multicolor, depth interactions, Cube interactions with support/trophy/rarity/land/color fit. No card ID or set ID memorization. Approximate mana parser and type/color proxies are research features requiring review. Known target and award attributes are available at selection time, not observed human responses. Largest observed convergence gradient in format holdouts ~2.5e-4; context fits hit 65-iteration cap, so optimizer tolerance sensitivity remains open.
+
+| Fit | Full OOF trophy/score MAE | Later new-source trophy/score MAE | Later choice logloss |
+|---|---|---|---|
+| Temperature | 20.45 / 14.90 | 14.27 / 10.03 | 1.2204 |
+| Grade shape | 20.49 / 14.42 | 13.61 / 9.39 | 1.2078 |
+| Context | 20.17 / 14.23 | 13.62 / 9.41 | 1.2035 |
+| Context + Cube | 19.76 / 13.91 | 13.28 / 9.01 | 1.1964 |
+| Context + Cube, all-history fit | 19.71 / 13.93 | 13.27 / 9.03 | 1.1969 |
+
+Leading fixed reference uses context + Cube (trained on currently findability/candidate-eligible rows), no legacy grade gates/labels/protections. Easy rounds 1–5: predicted trophy >=.65, score >=.80. Hard 6–8: trophy <=.55, score <=.74. Split: trophy .15–.60, score >=.78, >=2 choices with awards >=75 and predicted share >=.15, one of them a non-trophy choice, no choice >.70. Normal: trophy .40–.76, score .75–.89. Order Easy, Hard, Split, Normal, otherwise unassigned. Keep .12 raw findability for reference. Cuts fixed for this comparison but informed by prior history; all findings exploratory.
+
+| Category | Full OOF puzzles/answers | Full OOF actual trophy/score | Later new-source puzzles/answers | Later actual trophy/score |
+|---|---|---|---|---|
+| Easy | 150/12,515 | 81.2%/84.5 | 30/2,422 | 81.8%/84.6 |
+| Normal | 259/20,890 | 64.1%/75.5 | 56/4,445 | 68.8%/79.1 |
+| Hard | 93/7,378 | 45.6%/70.1 | 24/1,834 | 46.3%/68.9 |
+| Split | 343/28,071 | 34.3%/83.6 | 60/4,847 | 33.3%/84.0 |
+
+Source-bootstrap 95% full intervals E-N trophy [12.7,21.6], N-H [11.1,26.1]; E-N grade [5.9,12.3], N-H [1.2,9.4]. Later [6.5,19.7], [12.8,32.1], [0.6,10.3], [3.9,16.3]. Conditional on fixed policy/predictions; no player-level clustering, not adjusted for multiple experiments. Full equal-puzzle E/N/H 81.1/66.1/37.3% and 83.6/77.7/65.4. Later 82.2/69.5/46.8% and 85.1/79.5/69.6. All-history fit similar full Hard 44.5%/70.3; later 47.0%/69.7, with uncertain E-N later grade gap.
+
+Full per-environment E/N/H: Main 80.7/58.0/39.4% and 83.7/69.3/64.2; Latest 84.5/73.3/49.5% and 86.8/83.5/73.4; Cube 77.8/62.7/48.5% and 83.1/75.4/73.5. Later Cube E/N/H 76.9/70.1/55.5% and 82.2/82.5/76.4: slight E-N grade reversal, small cells (9/13/8 puzzles). Tightening Hard to .50/.72 gives full 47.4%/71.0 (51) vs later 40.0%/66.0 (14); not reliable across both samples. Earlier-only threshold search overfits, narrow Hard selection on later data. Expanding Hard slots to rounds 4–8 yields full 43.2%/69.4 (177) and later 46.9%/71.3 (39), positive source intervals for all four gaps, but do not change composition/placement without evaluation.
+
+### Transfer and Split integrity
+`scripts/packone-player-difficulty-choice-transfer-study.mjs` (66f0930): 21 regular-format leave-one-out, retaining Cube as a known separate environment. Held-format total 1,142/99,783; later new-source + unseen-format 241/19,465. Fixed reference full held-format E/N/H 79.2/64.4/47.3% and 82.8/73.8/72.6; N-H grade CI [-4.2,6.5]. Later held-format E/N/H 78.8/65.5/45.6% and 83.2/76.3/68.1; N-H grade CI [0.7,15.7], E-N grade [-0.1,13.8]. Unseen-format calibration bias -3.78pp/-4.19pts, later -5.20pp/-4.37pts. Not robust proof of transfer; inspect set composition and calibration.
+
+Original Split 566 puzzles/44,404 answers: 74.4% actual selections earn >=75; 77.6% of answers occur on puzzles with two >=75 options each actually selected by >=15% of observed players. New Split 343/28,071: 81.1% and 84.5%; later 80.8% and 76.4%. Finite sample and observed share thresholds are descriptive; do not infer individual intentions.
+
+Findability ablation: removing floor fixed policy full Hard 42.7%/70.2, later 41.8%/69.5; newly included below-.12 Hard subset 11 puzzles/684 answers actual 10.7%/71.3; later 3/255 actual 9.0%/74.1. Thus raw floor removal lowers trophy matches without meaningfully reducing score and may permit unfair/obscure targets; test human-findability and puzzle quality before changing. No final policy frozen. Review independent architecture, candidate-level alternatives including nested choice, parser/feature leakage, exact actual slot metadata, player clustering, training/selection bias, calibration and unseen-format robustness. Prospective evidence remains necessary. No integration or release.
