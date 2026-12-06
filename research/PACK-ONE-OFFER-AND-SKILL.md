@@ -2,6 +2,8 @@
 
 Pack One uses picks from real trophy drafts. Issue [#1975](https://github.com/killjoy00/mtg-ev-analyzer/issues/1975) asks whether conditioning on those successes skews the drafting situations Pack One represents, and whether a meaningful skew can be reduced while keeping the trophy requirement and V7 grading. The study uses 17Lands archives and a read-only snapshot of the 27 active regular formats. It uses no Pack One player data. Powered Cube is outside the study.
 
+The [direct trophy and non-trophy source comparison](PACK-ONE-TROPHY-SOURCE-COMPARISON.md) is the primary result for that question. This report preserves the earlier offer and Daily experiments. The earlier archive scan inferred pick numbering from the first observed row. Some archives omit P1P1 and start with a nonempty pool at P1P2. The direct comparison keeps those rows at their actual pick positions. Treat the earlier archive-based opportunity figures below as results of the original experiment.
+
 ## Conclusion on trophy-selection bias
 
 **Keep the trophy requirement and neutral selector. Adopt neither experimental weight on this evidence.**
@@ -10,7 +12,7 @@ The direct source comparison is between all qualified strong-drafter packs and t
 
 Neutral Dailies reach roughly 15.5% on the strongest-card measure after the other rules and the scheduled mix of difficulty slots apply. Easy accounts for most of that excess. The source and Daily rows summarize different populations and slot mixes, so their difference is not an estimate of a particular gate's contribution. The offer-weight experiment shows that a bounded weight can reduce premium-card exposure. It does not establish a correction for the broader bias inherent in conditioning on a trophy. The cohort replay measures differences in choices and grades within eligible trophy puzzles. It cannot establish whether signals, pivots or other decisions are missing from the source population, or whether matching a trophy pick teaches a transferable skill.
 
-The next source comparison would use picks from equally experienced strong drafters across outcomes, holding the set, event, pick, offered choices and prior pool or color commitment comparable where there is overlap. Report P1P1 separately from later picks and give the rate of comparable and missing situations. Pursue mitigation only for a persistent, material skew. For a situation that remains well represented among eligible trophies, test whether a small within-trophy weight improves coverage while preserving the existing rules and the Daily experience. If overlap is thin, report the representational limit. The trophy pick records what the winning drafter chose. The counterfactual outcome of choosing another card is unobserved.
+The follow-up compares similarly experienced strong drafters across outcomes, with P1P1 and later picks reported separately. If a material coverage gap is found in a specific situation, a small within-trophy sampling adjustment could preserve the existing rules and the Daily experience where enough eligible examples exist. The trophy pick records what the winning drafter chose. The counterfactual outcome of choosing another card is unobserved.
 
 ## Reproduction
 
