@@ -11,13 +11,13 @@ BEGIN
     OR jsonb_typeof(records) IS DISTINCT FROM 'array' THEN RAISE EXCEPTION 'Invalid filtered Practice fact batch'; END IF;
  IF jsonb_array_length(records)>2000 THEN RAISE EXCEPTION 'Filtered Practice batch exceeds 2000'; END IF;
  PERFORM pg_advisory_xact_lock(hashtextextended('filtered-practice:'||selected_set,0));
- SELECT array_agg(attname::text ORDER BY attname::text) INTO fact_keys FROM pg_attribute
+ SELECT array_agg(attname::text COLLATE "C" ORDER BY attname::text COLLATE "C") INTO fact_keys FROM pg_attribute
  WHERE attrelid='draft_run_filtered_practice_facts'::regclass AND attnum>0 AND NOT attisdropped
    AND attname NOT IN ('attribute_version','metadata_sha256','strength_version','strength_sha256');
  -- Each record carries exactly the derived keys. A renamed or missing key must
  -- fail here rather than silently store NULL.
  IF EXISTS(SELECT 1 FROM jsonb_array_elements(records) x
-   WHERE jsonb_typeof(x)<>'object' OR ARRAY(SELECT k FROM jsonb_object_keys(x) k ORDER BY k)<>fact_keys) THEN
+   WHERE jsonb_typeof(x)<>'object' OR ARRAY(SELECT k FROM jsonb_object_keys(x) k ORDER BY k COLLATE "C")<>fact_keys) THEN
    RAISE EXCEPTION 'Filtered Practice fact records do not match the fact schema'; END IF;
  IF EXISTS(SELECT 1 FROM jsonb_array_elements(records) x LEFT JOIN draft_run_verified_puzzles p ON p.puzzle_id=x->>'puzzle_id'
    WHERE p.puzzle_id IS NULL OR p.set_id IS DISTINCT FROM selected_set OR p.pack_number IS DISTINCT FROM 1) THEN
@@ -46,7 +46,7 @@ BEGIN
     OR jsonb_typeof(records) IS DISTINCT FROM 'array' THEN RAISE EXCEPTION 'Invalid filtered Practice deck batch'; END IF;
  IF jsonb_array_length(records)>2000 THEN RAISE EXCEPTION 'Filtered Practice deck batch exceeds 2000'; END IF;
  IF EXISTS(SELECT 1 FROM jsonb_array_elements(records) x WHERE jsonb_typeof(x)<>'object'
-   OR ARRAY(SELECT k FROM jsonb_object_keys(x) k ORDER BY k)<>ARRAY['deck_names','main_colors','source_draft_hash','source_event_type','splash_colors']) THEN
+   OR ARRAY(SELECT k FROM jsonb_object_keys(x) k ORDER BY k COLLATE "C")<>ARRAY['deck_names','main_colors','source_draft_hash','source_event_type','splash_colors']) THEN
    RAISE EXCEPTION 'Filtered Practice deck records do not match the deck schema'; END IF;
  PERFORM pg_advisory_xact_lock(hashtextextended('filtered-practice:'||selected_set,0));
  WITH incoming AS (
