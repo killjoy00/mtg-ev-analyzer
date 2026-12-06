@@ -30,7 +30,7 @@ export async function preparePlayerDaily(query,{day,environment,corpusVersion,di
  return {ctx,input,plan,batches};
 }
 
-export async function selectPreparedPlayerDaily(query,prepared,exclude,{clearEasyEnabled=process.env.PACK1_DAILY_CLEAR_EASY!=='off'}={}){
+export async function selectPreparedPlayerDaily(query,prepared,exclude,{clearEasyEnabled=process.env.PACK1_DAILY_CLEAR_EASY!=='off',extraRecentEasyAnswers=[]}={}){
  const {ctx,input,plan,batches}=prepared,{environment,day}=plan,cube=environment==='powered-cube';
  const random=seededRandom(plan.seed+':player-daily-draw');
  const pool=()=>playerDailyPoolSQL(input.corpusVersion,environment,batches,exclude);
@@ -39,7 +39,7 @@ export async function selectPreparedPlayerDaily(query,prepared,exclude,{clearEas
   GROUP BY p.set_id,p.pick_number,c.slot`,g.params)).rows.map(r=>({set_id:r.set_id,pick_number:Number(r.pick_number),band:bands[r.slot],n:Number(r.n)}));
  const windows=Array.from({length:8},(_,i)=>[i+1+Number(cube),i+1+Number(cube)]);
  const assignment=requiredSetRounds(groups,plan.bands,windows,random,plan.sets);
- const recentEasy=new Set(clearEasyEnabled&&!cube?(await query(RECENT_EASY_ANSWERS,[day,EASY_RULE.answer_repeat_days-1,SELECTION_FEATURE_VERSION])).rows.map(easyAnswerKey):[]);
+ const recentEasy=new Set(clearEasyEnabled&&!cube?[...(await query(RECENT_EASY_ANSWERS,[day,EASY_RULE.answer_repeat_days-1,SELECTION_FEATURE_VERSION])).rows.map(easyAnswerKey),...extraRecentEasyAnswers]:[]);
  const selected=[],used=new Set;
  for(let i=0;i<8;i++){
   const requested=plan.bands[i],setId=assignment.get(i),k=pool();
