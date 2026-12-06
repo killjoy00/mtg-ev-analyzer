@@ -26,7 +26,9 @@ export function personClusterSQL(labels){
 ), paired AS (
  SELECT a.scope,a.policy,a.env,a.bucket b1,b.bucket b2,count(*) paired_people,
  avg(100.0*a.tm/a.n-100.0*b.tm/b.n) paired_t,
- avg(1.0*a.earned/a.n-1.0*b.earned/b.n) paired_s
+ avg(1.0*a.earned/a.n-1.0*b.earned/b.n) paired_s,
+ stddev_samp(100.0*a.tm/a.n-100.0*b.tm/b.n)/sqrt(count(*)::numeric) paired_t_se,
+ stddev_samp(1.0*a.earned/a.n-1.0*b.earned/b.n)/sqrt(count(*)::numeric) paired_s_se
  FROM expanded a JOIN expanded b USING(scope,policy,env,person)
  JOIN pairs p ON a.bucket=p.b1 AND b.bucket=p.b2 GROUP BY 1,2,3,4,5
 ), contribution AS (
@@ -38,14 +40,16 @@ export function personClusterSQL(labels){
 ), variance AS (
  SELECT scope,policy,env,b1,b2,count(*) clusters,sum(dt*dt)*count(*)/nullif(count(*)-1,0) vt,sum(ds*ds)*count(*)/nullif(count(*)-1,0) vs FROM contribution GROUP BY 1,2,3,4,5
 )
-SELECT v.scope,v.policy,v.env,v.b1,v.b2,v.clusters,a.n n1,b.n n2,
+SELECT v.scope,v.policy,v.env,v.b1,v.b2,v.clusters,a.n n1,b.n n2,a.tm tm1,b.tm tm2,a.earned earned1,b.earned earned2,
  round(100.0*a.tm/a.n-100.0*b.tm/b.n,2) trophy_gap,
  round(1.0*a.earned/a.n-1.0*b.earned/b.n,2) score_gap,
  round(100.0*a.tm/a.n-100.0*b.tm/b.n-1.96*sqrt(v.vt),2) trophy_lo,
  round(100.0*a.tm/a.n-100.0*b.tm/b.n+1.96*sqrt(v.vt),2) trophy_hi,
  round(1.0*a.earned/a.n-1.0*b.earned/b.n-1.96*sqrt(v.vs),2) score_lo,
  round(1.0*a.earned/a.n-1.0*b.earned/b.n+1.96*sqrt(v.vs),2) score_hi,
- p.paired_people,round(p.paired_t,2) paired_t,round(p.paired_s,2) paired_s
+ p.paired_people,round(p.paired_t,2) paired_t,round(p.paired_s,4) paired_s,
+ round(p.paired_t-1.96*p.paired_t_se,2) paired_t_lo,round(p.paired_t+1.96*p.paired_t_se,2) paired_t_hi,
+ round(p.paired_s-1.96*p.paired_s_se,2) paired_s_lo,round(p.paired_s+1.96*p.paired_s_se,2) paired_s_hi
  FROM variance v JOIN totals a ON a.scope=v.scope AND a.policy=v.policy AND a.env=v.env AND a.bucket=v.b1
  JOIN totals b ON b.scope=v.scope AND b.policy=v.policy AND b.env=v.env AND b.bucket=v.b2
  LEFT JOIN paired p ON p.scope=v.scope AND p.policy=v.policy AND p.env=v.env AND p.b1=v.b1 AND p.b2=v.b2
