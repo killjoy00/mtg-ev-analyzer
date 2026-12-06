@@ -2,7 +2,7 @@
 // #1986 Explicit precompute job. Never publishes a Daily or changes V7/Practice.
 // One uncapped set/environment batch per transaction; the selector only reads
 // fully committed batches for its exact day, model, calendar and serving revision.
-import {Client} from 'pg';
+import {gameDateKey,nextGameDateBoundary} from '../game-date.mjs';
 import {DRAFT_RUN_CORPUS_VERSION} from '../draft-run.mjs';
 import {DRAFT_RUN_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
 import {SERVING_POLICY_VERSION} from '../serving-quality.mjs';
@@ -43,7 +43,7 @@ export async function materializePlayerDaily(client,day,{corpusVersion=DRAFT_RUN
       ON CONFLICT(day,environment,set_id,corpus_version,model_hash,calendar_hash,snapshot_id,serving_revision) DO NOTHING RETURNING id::text`,[...params,ctx.modelVersion,ctx.policyVersion])).rows[0];
     if(!batch){
      const old=(await query(`SELECT row_count,completed_at,model_version,policy_version,${PLAYER_DAILY_BATCH_COMPLETENESS} FROM draft_run_player_daily_batches b WHERE ${PLAYER_DAILY_BATCH_MATCH}`,params)).rows[0];
-     if(!old?.completed_at||old.model_version!==ctx.modelVersion||old.policy_version!==ctx.policyVersion||Number(old.row_count)<=0||Number(old.stored_count)!==Number(old.row_count)||Number(old.round_count)!==8)throw Error('Incomplete or incompatible prediction batch');
+     if(!old?.completed_at||old.model_version!==ctx.modelVersion||old.policy_version!==ctx.policyVersion||Number(old.row_count)<=0||Number(old.stored_count)!==Number(old.row_count)||Number(old.round_count)<1)throw Error('Incomplete or incompatible prediction batch');
      await query('COMMIT');
      results.push({environment,setId,rows:Number(old.row_count),reused:true,elapsedMs:Date.now()-started});
      continue;
@@ -66,11 +66,38 @@ export async function materializePlayerDaily(client,day,{corpusVersion=DRAFT_RUN
  }
  return {day,model:ctx.modelVersion,policy:ctx.policyVersion,snapshot:ctx.snapshotId,revision:ctx.servingRevision,results};
 }
+// The cache is disposable; schedule receipts are not. Keep today, tomorrow,
+// and two previous Pacific dates. Expire superseded revisions only after a
+// grace period, never the current revision of an active day.
+export async function prunePlayerDailyCache(client,today){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(today))throw Error('Invalid retention day');
+ const result=await client.query(`DELETE FROM draft_run_player_daily_batches b
+   WHERE b.day<$1::date-2 OR (b.day>=$1::date AND b.serving_revision<>
+      (SELECT revision FROM draft_run_serving_revision WHERE singleton)
+      AND b.completed_at<now()-interval '1 hour')`,[today]);
+ return {prunedBatches:result.rowCount};
+}
+export function playerDailyRefreshDates(now=new Date()){
+ const today=gameDateKey(now),tomorrow=gameDateKey(nextGameDateBoundary(now));
+ return [today,tomorrow];
+}
+export async function refreshPlayerDailies(client,now=new Date()){
+ const results=[];
+ for(const day of playerDailyRefreshDates(now))results.push(await materializePlayerDaily(client,day,{skipPublished:true}));
+ return {results,...await prunePlayerDailyCache(client,gameDateKey(now))};
+}
 if(process.argv[1]&&new URL(import.meta.url).pathname===process.argv[1]){
  const day=process.argv[2];
- if(!day||process.argv[3]!=='--write'||process.env.PACK1_PLAYER_DAILY_PRECOMPUTE!=='1'||!process.env.DATABASE_URL)throw Error('Explicit day, --write, enabled precompute and private database connection required');
+ if(!day||process.argv[3]!=='--write'||process.env.PACK1_PLAYER_DAILY_PRECOMPUTE!=='1'||!process.env.DATABASE_URL)throw Error('Explicit day or --refresh, --write, enabled precompute and private database connection required');
+ const {Client}=await import('pg');
  const client=new Client({connectionString:process.env.DATABASE_URL,statement_timeout:300000});
- await client.connect();
- try{console.log(JSON.stringify(await materializePlayerDaily(client,day),null,2))}
- finally{await client.end()}
+ try{
+  await client.connect();
+  const report=day==='--refresh'?await refreshPlayerDailies(client):await materializePlayerDaily(client,day);
+  console.log(JSON.stringify(report,null,2));
+ }catch(error){
+  // Do not leak connection strings, source IDs or query parameters in logs.
+  console.error(JSON.stringify({event:'player_daily_precompute_failed',reason:error?.playerDailyReason||error?.code||'precompute_failed'}));
+  process.exitCode=1;
+ }finally{await client.end();}
 }

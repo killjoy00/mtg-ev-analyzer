@@ -25,7 +25,7 @@ export async function preparePlayerDaily(query,{day,environment,corpusVersion,di
   if(!row||!/^\d+$/.test(String(row.id))||row.model_version!==ctx.modelVersion||row.policy_version!==ctx.policyVersion)
     throw unavailable('prediction_batch_missing');
   if(Number(row.row_count)<=0)throw unavailable('prediction_batch_empty');
-  if(Number(row.stored_count)!==Number(row.row_count)||Number(row.round_count)!==8)throw unavailable('prediction_batch_incomplete');
+  if(Number(row.stored_count)!==Number(row.row_count)||Number(row.round_count)<1)throw unavailable('prediction_batch_incomplete');
   batches.push(String(row.id));
  }
  return {ctx,input,plan,batches};

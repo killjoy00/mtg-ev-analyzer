@@ -140,7 +140,8 @@
       "suites": [
         "tests/selection-backend-smoke.mjs",
         "tests/fixed-daily-backend-smoke.mjs",
-        "tests/daily-generation-backend-smoke.mjs"
+        "tests/daily-generation-backend-smoke.mjs",
+        "tests/player-daily-backend-smoke.mjs"
       ]
     },
     "corpus": {
