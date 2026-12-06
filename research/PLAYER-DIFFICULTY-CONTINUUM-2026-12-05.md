@@ -33,3 +33,41 @@ Read-only snapshot 139, production snapshot dated December 4. Four newest regula
 
 ## Next decision
 Retain minimal, temperature and conditional miss-shape as research candidates. Freeze the latter's recipe before fresh prospective observations; run whole-format-fold strong-arm evaluation and a full all-format source inventory/repeat simulation using the real set allocation, slot windows and gate predicates. Preserve existing Split semantics; check grade shape for Hard vs genuinely forgiving alternatives. Require reliable positive adjacent trophy and grade separation, practical supply and no cold-start regression; the user has not approved a deployment. Full CLI integration/CI and fresh prospective assessment remain outstanding. No model change on the basis of the current exploratory backtests.
+
+
+## Full Daily history — revised primary population (owner direction)
+Supersedes the >=50-answer cohort as the primary evidence. Every recorded Daily pick Sept 16–Dec 5 (Main, Latest, Cube), matched against the scheduled puzzle, QA/admin excluded: 1,789 historical puzzle IDs / 139,119 answers. Mapping audit: 1,626 eligible exact historical IDs / 128,922 answers; 150 exact but below current 12% findability / 9,593; 13 without corresponding V7 source / 604 (FRA, HOB, STX). No ambiguous eligible mappings. 1,776 mapped historical IDs collapse to 1,744 unique V7 decisions. Of 138,515 exact-mapped answers, 214 repeat canonical-person encounters are removed, leaving 138,301 independent answers; all reconcile exactly to V7 grades and trophy flags. 1,596 eligible decisions / 128,711 answers; 148 below-floor / 9,590; 650 sparse (<50) / 1,841, retained. 1,578 source groups and 22 formats actually played. The remaining 604 answers cannot be defensibly assigned V7 grades until their exact source payloads are recovered. Do not substitute guessed grades. Under-floor puzzles are included in history, excluded only from serving classification, and tested both in and out of fit.
+
+Reproducible `scripts/packone-player-difficulty-full-daily-panel.mjs` and `scripts/packone-player-difficulty-full-daily-study.mjs`. Distinct per-environment and period outcome counts. Source-isolated five-fold crossfit on all 1,744 matched puzzles, fixed earlier exploratory thresholds, fit without any outcomes from held source drafts. Temporal assessment: pre-Nov18 1,327 puzzles / 103,912 independent answers; later new sources 346 / 27,781; later previously seen sources 86 / 6,608 separately accounted, not temporal holdout. All outcomes are historical V7 rescoring of choices under previous serving policies. Full crossfit is exploratory because the fixed cutoffs were previously investigated on a subset of this same history; not a pristine confirmatory test. No practice answers; no player data required from a new set at inference.
+
+### Full-history actual player outcomes (answer-weighted; no slot position restriction)
+| Category | Current puzzle count | Current trophy / grade | Candidate puzzle count | Candidate trophy / grade |
+|---|---:|---|---:|---|
+| Easy | 176 | 84.1% / 85.4 | 176 | 84.1% / 85.4 |
+| Medium Regular | 259 | 50.5% / 72.4 | 135 | 61.2% / 75.5 |
+| Hard | 254 | 54.9% / 70.0 | 234 | 48.1% / 71.4 |
+| Split | 560 | 32.4% / 79.8 | 560 | 32.4% / 79.8 |
+| Pooled Medium | 819 | 38.3% / 77.4 | 695 | 37.8% / 79.0 |
+| Other eligible, unassigned | 347 | 69.3% / 75.5 | 491 | 64.7% / 73.1 |
+| Below findability | 148 | 16.6% / 75.2 | 148 | 16.6% / 75.2 |
+
+Leading fixed seven-input conditional miss model, answer weights, train on eligible; keep current Easy and Split membership, apply exact grade gates plus original candidate Hard protections. Hard t<=.55 and score<=.74; Normal t .40–.76 and score .75–.89. Source-cluster bootstrap answer-weighted 95% intervals for E–N and N–H respectively: trophy [18.3,28.0] and [7.5,18.3] pp; grades [6.3,13.6] and [0.7,7.2] pts. Equal-puzzle actual E/N/H 83.0/65.3/47.0% and 84.4/78.1/69.9, all four bootstrap gaps positive. Sparse high-variance cells are reported separately; they are not discarded. >=50-answer subset E/N/H 84.2/60.9/48.2% and 85.4/75.3/71.5, preserving ordering.
+
+### Environment-level actual full-history outcomes
+| Environment | Easy trophy / grade | Regular trophy / grade | Hard trophy / grade |
+|---|---|---|---|
+| Main | 81.6% / 82.6 | 57.7% / 70.9 | 39.3% / 66.0 |
+| Latest | 87.4% / 88.7 | 65.2% / 80.7 | 55.6% / 75.6 |
+| Cube | 84.2% / 85.8 | 61.2% / 75.5 | 51.0% / 73.5 |
+
+Use actual environment-specific choices, not pooled outcome repeated across environment membership. All three show a positive continuum. Latest and Cube absolute difficulty levels differ; no per-format player-history model required.
+
+### Actual slot-restricted assessment
+Full-history crossfit with Easy rounds 1–5, Hard rounds 6–8: E 84.3%/85.6 (131 puzzles), N 61.2%/75.5 (135), H 51.6%/73.0 (87); N–H score difference +2.5, answer-weighted source bootstrap [-1.9,6.7], equal-puzzle +6.9 [1.9,11.8]. Later new-source test of earlier-trained model: E 84.2%/85.6, N 62.2%/76.1, H 50.5%/71.0, Split 33.1%/81.6, pooled Medium 39.5%/80.4. N–H trophy +11.7 pp [1.9,21.2], grade +5.1 [-1.7,11.4]. Later actual per-environment E/N/H:
+- Main 81.3/57.2/35.9% and 82.7/71.6/60.0 points.
+- Latest 89.9/71.3/61.4% and 90.8/82.9/78.1 points.
+- Cube 83.6/67.3/59.9% and 85.3/81.8/78.8 points.
+Small per-environment late cells (5–14 Regular/Hard puzzles), so not proof of stable gaps. Combined Medium actual pooled historical results are NOT a planned 3–4 Normal + 1–2 Split Daily; report both. Historical pooled combined Medium can have lower trophy match than Hard because of disproportionate Split mix; this is expected. Do not collapse the two subtypes.
+
+### Sensitivity and decision
+Seven feature/weight/training-floor arms tested using earlier-only source-held threshold search. Including below-floor history, square-root weights or capped n/(n+20) effective puzzle weights changes fits slightly; no demonstrated improvement on the primary joint continuum. Threshold optimization using early data frequently chose overstrict trophy cuts (.45) and reversed later score ordering. Reject those cutoffs; retain prior frozen eligibility as the research challenger. The unrestricted full-history continuum is now supported on both axes; real slot-constrained average score separation remains uncertain. Do not activate. Primary next work: slot-specific diagnostic on complete player history, predeclared future holdout and exact worker integration tests. Inventory is a secondary operational check, not a model target. 28-format sampled replay previously filled 1,080/1,080 schedules, but no exact production replay or new-set validation has occurred. No production writes.
