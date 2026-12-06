@@ -61,6 +61,8 @@ export function environmentCalibration(input,arm="env-age-color",opts={}){
   }
   byPuzzle.set(id,cells);
  }
+ // Test hook: expose the exact training feature builder before fitting, on synthetic fixtures only.
+ if(opts.featuresOnly)return rows.map(r=>({environment:r.environment,day:r.day,features:r.cards.map(c=>c.x)}));
  function fit(input){
   const a=input.filter(r=>!spec.eligible||r.eligible),d=a[0].cards[0].x.length,reg=.01,A=sum(a,r=>r.cards.length),alpha=spec.dm;
   const bounds=spec.rank?recencyBounds(a):null;
