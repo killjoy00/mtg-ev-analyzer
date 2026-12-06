@@ -32,7 +32,7 @@ ALTER TABLE public.draft_run_schedules
   ADD COLUMN IF NOT EXISTS player_selection jsonb;
 -- NULL is intentional for historical and legacy schedules. New selection
 -- persists a single atomic receipt alongside the puzzle IDs (same INSERT).
-DO $
+DO $player_daily$
 BEGIN
  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='public.draft_run_schedules'::regclass AND conname='draft_run_schedules_player_selection_check') THEN
  ALTER TABLE public.draft_run_schedules
@@ -44,6 +44,6 @@ BEGIN
      AND jsonb_array_length(player_selection->'rounds')=jsonb_array_length(puzzle_ids)));
  END IF;
 END
-$;
+$player_daily$;
 -- Cache and receipts are internal server data, not direct public API tables.
 REVOKE ALL ON public.draft_run_player_daily_batches, public.draft_run_player_daily_predictions FROM PUBLIC;
