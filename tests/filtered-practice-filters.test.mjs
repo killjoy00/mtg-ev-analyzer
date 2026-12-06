@@ -8,7 +8,7 @@ test('strict validation, canonical ordering, empty selections and versioned medi
   assert.throws(()=>normalizeFilteredPracticeFilters({difficulty:['medium-split']},{difficultyVersion:'support-ratio-v1'}),{status:400});
 });
 test('OR within a criterion, AND across criteria; names are bound, not interpolated',()=>{
-  const name="Foo's \\"Card\\"";
+  const name="Foo's \"Card\"";
   const result=compileFilteredPracticePredicate({packRarity:['no-rares','has-mythic'],pickPosition:['late'],trophyCardNames:[name]},['seed']);
   assert.match(result.sql,/a\.pack_mythic>=1.*OR.*a\.pack_rare=0/);
   assert.match(result.sql,/AND.*i\.pick_number>=7/);
