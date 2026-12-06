@@ -39,17 +39,17 @@ recent_easy AS MATERIALIZED (
  e->>'id' cid,(e->>'id'=b.payload->>'historical_pick_id')::int trophy,(e->>'model_probability')::float8 q,
  lower(coalesce(e->>'rarity','')) rarity,lower(coalesce(e->>'type_line','')) typ,coalesce(e->>'mana_cost','') mana
  FROM base b CROSS JOIN LATERAL (
- SELECT count(*) filter(where x->>'mana_cost' ~ '\\\\{[^}]*W[^}]*\\\\}')::float8 pool_w,
- count(*) filter(where x->>'mana_cost' ~ '\\\\{[^}]*U[^}]*\\\\}')::float8 pool_u,
- count(*) filter(where x->>'mana_cost' ~ '\\\\{[^}]*B[^}]*\\\\}')::float8 pool_b,
- count(*) filter(where x->>'mana_cost' ~ '\\\\{[^}]*R[^}]*\\\\}')::float8 pool_r,
- count(*) filter(where x->>'mana_cost' ~ '\\\\{[^}]*G[^}]*\\\\}')::float8 pool_g,count(*) pool_n
+ SELECT count(*) filter(where x->>'mana_cost' ~ '[{][^}]*W[^}]*[}]')::float8 pool_w,
+ count(*) filter(where x->>'mana_cost' ~ '[{][^}]*U[^}]*[}]')::float8 pool_u,
+ count(*) filter(where x->>'mana_cost' ~ '[{][^}]*B[^}]*[}]')::float8 pool_b,
+ count(*) filter(where x->>'mana_cost' ~ '[{][^}]*R[^}]*[}]')::float8 pool_r,
+ count(*) filter(where x->>'mana_cost' ~ '[{][^}]*G[^}]*[}]')::float8 pool_g,count(*) pool_n
  FROM jsonb_array_elements(coalesce(b.payload->'prior_picks','[]'::jsonb)) x
  ) k CROSS JOIN LATERAL jsonb_array_elements(b.payload->'candidates') e
 ), grades AS (
  SELECT *,q/sum(q) over(partition by puzzle_id) pn,
  CASE WHEN trophy=1 THEN 100 ELSE floor(95*power(least(1,q/max(q) over(partition by puzzle_id)),1/((policy->'map_b_tau'->>case when set_id='powered-cube' then 'powered-cube' else 'regular' end)::float8))+.5) END grade,
- (mana ~ '\\\\{[^}]*W[^}]*\\\\}')::int cw,(mana ~ '\\\\{[^}]*U[^}]*\\\\}')::int cu,(mana ~ '\\\\{[^}]*B[^}]*\\\\}')::int cb,(mana ~ '\\\\{[^}]*R[^}]*\\\\}')::int cr,(mana ~ '\\\\{[^}]*G[^}]*\\\\}')::int cg
+ (mana ~ '[{][^}]*W[^}]*[}]')::int cw,(mana ~ '[{][^}]*U[^}]*[}]')::int cu,(mana ~ '[{][^}]*B[^}]*[}]')::int cb,(mana ~ '[{][^}]*R[^}]*[}]')::int cr,(mana ~ '[{][^}]*G[^}]*[}]')::int cg
  FROM raw
 ), feature0 AS (
  SELECT *,ln(greatest(1e-6,pn)) l,max(q) filter(where trophy=1) over(partition by puzzle_id) find,
@@ -61,7 +61,7 @@ recent_easy AS MATERIALIZED (
 ), feature1 AS (
  SELECT *,case when nc=0 then .5 else (cw*pool_w+cu*pool_u+cb*pool_b+cr*pool_r+cg*pool_g)/nc/pmax end fit,
  (nc>0 AND pool_n>0 AND cw*pool_w+cu*pool_u+cb*pool_b+cr*pool_r+cg*pool_g=0)::int off,(nc>1)::int multi,(nc=0)::int colorless,
- least(10,coalesce((SELECT sum(case when m[1] ~ '^[0-9]+$' then m[1]::int when m[1]='X' then 0 when m[1] LIKE '2/%' then 2 else 1 end) FROM regexp_matches(mana,'\\\\{([^}]+)\\\\}','g') m),0))/5.0 cmc
+ least(10,coalesce((SELECT sum(case when m[1] ~ '^[0-9]+$' then m[1]::int when m[1]='X' then 0 when m[1] LIKE '2/%' then 2 else 1 end) FROM regexp_matches(mana,'[{]([^}]+)[}]','g') m),0))/5.0 cmc
  FROM feature0
 ), logits AS (
  SELECT feature1.*,envs.env, (envs.env='latest')::int latest
