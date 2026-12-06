@@ -47,7 +47,7 @@ export const FORWARD_CHECK_SQL=`WITH scheduled AS (
   FROM draft_run_decision_observations o
   JOIN draft_run_sessions s ON s.id=o.session_id
   JOIN players p ON p.id=s.player_id
-  WHERE o.puzzle_id IN (SELECT puzzle_id FROM scheduled) AND o.observed AND o.outcome='pick' AND NOT s.measurement_qa
+  WHERE o.puzzle_id IN (SELECT puzzle_id FROM scheduled) AND o.observed AND o.outcome='pick' AND s.practice_filters IS NULL AND NOT s.measurement_qa
     AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
     AND NOT EXISTS (SELECT 1 FROM account_links al JOIN pack1_admins ad ON ad.auth_user_id=al.auth_user_id WHERE al.player_id=s.player_id)
 ), first_encounter AS (

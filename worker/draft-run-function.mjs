@@ -92,7 +92,7 @@ async function persistResult(s) {
   const opponentScore=creator?.source.score??(exact?other?.score:null);
   const outcome=exact && opponentScore!=null ? score>opponentScore?'win':score<opponentScore?'loss':'tie' : null;
   const completion=storedAttribution(s.completion_platform,s.completion_native_transport);
-  const sets=[...new Set(s.answers.map(a=>a.puzzle.set_id))].map(id=>({set_id:id,score:Math.round(s.answers.filter(a=>a.puzzle.set_id===id).reduce((n,a)=>n+a.score,0)/s.answers.filter(a=>a.puzzle.set_id===id).length)}));
+  const sets=s.practice_filters!=null?[]:[...new Set(s.answers.map(a=>a.puzzle.set_id))].map(id=>({set_id:id,score:Math.round(s.answers.filter(a=>a.puzzle.set_id===id).reduce((n,a)=>n+a.score,0)/s.answers.filter(a=>a.puzzle.set_id===id).length)}));
   // The unique result key makes completion retryable after a dropped response.
   // All career, environment, ranked, and funnel writes commit together.
   await query(`WITH ranked AS (
@@ -122,14 +122,14 @@ async function persistResult(s) {
     JSON.stringify({run:s.id,corpus_version:s.corpus_version,source_components:s.source_components,serving_policy_version:s.serving_policy_version||LEGACY_SERVING_POLICY_VERSION,scoring_version:s.scoring_version,historical_matches:s.answers.filter(a=>a.historicalMatch).length,run_length:runLength(s),selection_version:s.selection_version,creator_challenge_id:s.creator_challenge_id||null}),
     s.seed,other?s.challenge_id:null,opponentName,opponentScore,outcome,`draft-run:${s.id}`,JSON.stringify(sets),
     JSON.stringify({mode:'draft_run',set_id:environmentOf(s),daily:Boolean(s.day),score,run_id:s.id,challenge:Boolean(other),outcome,platform:completion.platform,native_transport:completion.nativeTransport,completion_accepted_at:s.completion_accepted_at||null,creator_challenge_id:s.creator_challenge_id||null,creator_challenge_slug:creator?.challenge.slug||null,creator_source_type:creator?.challenge.source_type||null}),
-    JSON.stringify(['game_completed',...(environmentOf(s)==='powered-cube'?['cube_completed']:[]),...(s.day?['daily_completed']:[]),...(exact&&other?['challenge_complete']:[]),...(creator?['creator_challenge_complete']:[])]),
-    environmentOf(s),s.id,s.leaderboard_eligible,s.creator_challenge_id||null,completion.platform,completion.nativeTransport,s.completion_accepted_at||null,
+    JSON.stringify(s.practice_filters!=null?['custom_practice_completed']:['game_completed',...(environmentOf(s)==='powered-cube'?['cube_completed']:[]),...(s.day?['daily_completed']:[]),...(exact&&other?['challenge_complete']:[]),...(creator?['creator_challenge_complete']:[])]),
+    environmentOf(s),s.id,s.practice_filters==null&&s.leaderboard_eligible,s.creator_challenge_id||null,completion.platform,completion.nativeTransport,s.completion_accepted_at||null,
   ]);
 }
 
 async function dailyPeerStatsFor(request,id,searchParams) {
   const owner=await player(request),s=await session(id,owner);
-  if(!s.day)fail('Peer comparisons are available on fixed Dailies only.',404);
+  if(!s.day||s.practice_filters!=null)fail('Peer comparisons are available on fixed Dailies only.',404);
   const value=searchParams.get('round');
   if(!/^(?:0|[1-9][0-9]?)$/.test(value||''))fail('Invalid Daily round.');
   const round=Number(value),answer=lockedDailyPeerAnswer(s,round);
@@ -570,11 +570,11 @@ async function dailyStatus(request) {
   const [statusResult,rankingIdentity]=await Promise.all([
     query(`WITH history AS (
         SELECT day::text date,environment set_id,'draft_run' mode,score,id run_id
-        FROM draft_run_sessions WHERE player_id=$1::uuid AND day=$2::date
+        FROM draft_run_sessions WHERE player_id=$1::uuid AND practice_filters IS NULL AND day=$2::date
           AND jsonb_array_length(answers)=jsonb_array_length(puzzle_ids)
       ), completed_days AS (
         SELECT day FROM draft_run_sessions
-        WHERE player_id=$1::uuid AND day IS NOT NULL AND day<=$2::date
+        WHERE player_id=$1::uuid AND practice_filters IS NULL AND day IS NOT NULL AND day<=$2::date
           AND jsonb_array_length(answers)=jsonb_array_length(puzzle_ids)
         UNION
         SELECT challenge_date AS day FROM scores
@@ -733,7 +733,7 @@ async function route(request) {
       AND p.public_identity_hidden_at IS NULL
       THEN p.display_name ELSE 'A friend' END name,r.score
       FROM draft_run_sessions r JOIN players p ON p.id=r.player_id
-      WHERE r.score IS NOT NULL AND r.puzzle_ids=$2::jsonb
+      WHERE r.practice_filters IS NULL AND r.score IS NOT NULL AND r.puzzle_ids=$2::jsonb
         AND (r.id=$3::uuid OR (r.challenge_id=$1 AND r.player_id<>$4::uuid))
       ORDER BY r.score DESC,r.created_at LIMIT 100`,[s.id,JSON.stringify(s.puzzle_ids),s.session_id,s.owner_player_id]);return json({id:s.id,name:s.display_name,score:s.score,scores:scores.rows,environment:s.environment,run_length:s.puzzle_ids.length}); }
   return json({error:'Not found.'},404);
