@@ -76,7 +76,7 @@ async function auditSet(query,set,inputs){
  const note=(field)=>{mismatches[field]=(mismatches[field]??0)+1;};
  const measure=(key,val)=>{const obj=stats[key]??(stats[key]={known:0,unknown:0,at2:0,at3:0,at4:0,half:0,twoThirds:0,threeQuarters:0});if(val==null)obj.unknown++;else{obj.known++;if(val>=2)obj.at2++;if(val>=3)obj.at3++;if(val>=4)obj.at4++;if(val>=.5)obj.half++;if(val>=2/3)obj.twoThirds++;if(val>=.75)obj.threeQuarters++;}};
  for await(const page of scanFilterPuzzles(query,scope(set),{batchSize:1000})){
-  const read=(await query("SELECT i.puzzle_id,i.band,r.rating,r.target_support_ratio,f.credible_count,f.trophy_off_colour,to_jsonb(a) AS facts,to_jsonb(d) AS deck,pack1_filter_strength_quintile(a.pack_top3_strength,c.cohort_size,c.cutoff_1,c.cutoff_2,c.cutoff_3,c.cutoff_4) AS quintile FROM draft_run_serving_inventory i JOIN draft_run_filtered_practice_facts a ON a.puzzle_id=i.puzzle_id AND a.attribute_version=$3 JOIN draft_run_puzzle_ratings r ON r.puzzle_id=i.puzzle_id AND r.difficulty_version=$4 JOIN draft_run_puzzle_selection_features f ON f.puzzle_id=i.puzzle_id AND f.feature_version='stakes-v1' LEFT JOIN draft_run_filtered_practice_decks d ON d.set_id=i.set_id AND d.source_draft_hash=i.source_draft_hash AND d.source_event_type=a.source_event_type AND d.attribute_version=$3 LEFT JOIN draft_run_filtered_practice_cutoffs c ON c.snapshot_id=i.snapshot_id AND c.set_id=i.set_id AND c.source_event_type=a.source_event_type AND c.pick_number=i.pick_number AND c.attribute_version=$3 AND c.strength_sha256=a.strength_sha256 WHERE i.snapshot_id=$1::bigint AND i.puzzle_id IN (SELECT jsonb_array_elements_text($2::jsonb))",[SNAPSHOT,JSON.stringify(page.map(p=>p.puzzle_id)),FILTERED_PRACTICE_ATTRIBUTE_VERSION,DIFFICULTY])).rows;
+  const read=(await query("SELECT i.puzzle_id,i.band,r.rating,r.target_support_ratio,f.credible_count,f.trophy_off_colour,to_jsonb(a) AS facts,to_jsonb(d) AS deck,pack1_filter_strength_quintile(a.pack_top3_strength,c.cohort_size,c.cutoff_1,c.cutoff_2,c.cutoff_3,c.cutoff_4) AS quintile FROM draft_run_serving_inventory i JOIN draft_run_filtered_practice_facts a ON a.puzzle_id=i.puzzle_id COLLATE \"default\" AND a.attribute_version=$3 JOIN draft_run_puzzle_ratings r ON r.puzzle_id=i.puzzle_id COLLATE \"default\" AND r.difficulty_version=$4 JOIN draft_run_puzzle_selection_features f ON f.puzzle_id=i.puzzle_id COLLATE \"default\" AND f.feature_version='stakes-v1' LEFT JOIN draft_run_filtered_practice_decks d ON d.set_id=i.set_id AND d.source_draft_hash=i.source_draft_hash AND d.source_event_type=a.source_event_type AND d.attribute_version=$3 LEFT JOIN draft_run_filtered_practice_cutoffs c ON c.snapshot_id=i.snapshot_id AND c.set_id=i.set_id AND c.source_event_type=a.source_event_type AND c.pick_number=i.pick_number AND c.attribute_version=$3 AND c.strength_sha256=a.strength_sha256 WHERE i.snapshot_id=$1::bigint AND i.puzzle_id IN (SELECT jsonb_array_elements_text($2::jsonb))",[SNAPSHOT,JSON.stringify(page.map(p=>p.puzzle_id)),FILTERED_PRACTICE_ATTRIBUTE_VERSION,DIFFICULTY])).rows;
   const byId=new Map(read.map(x=>[x.puzzle_id,x]));
   if(byId.size!==page.length)throw Error('Incomplete stored facts.');
   for(const puzzle of page){
@@ -107,6 +107,7 @@ async function auditSet(query,set,inputs){
  for(const list of cohorts.values())rankQuintiles(list);
  for(const entry of audited)if(entry.quintile!==entry.storedQuintile)note('strength_quintile');
  if(Object.keys(mismatches).length){save(set+'-source-mismatches',{set,mismatches,puzzles:audited.length});throw Error('Stored facts differ from independent source audit.');}
+ progress({stage:set+':source-facts-verified',puzzles:audited.length});
  const eligible=audited.filter(x=>!protectedIds.has(x.id)&&!protectedSources.has(x.source)&&x.pick>=1&&x.pick<=maxRunPick(set==='powered-cube'?'powered-cube':'mixed'));
  // Search criteria use a known-present value (plus an explicit absent
  // sentinel) rather than asserting coverage of arbitrary user text.
@@ -133,7 +134,7 @@ async function auditSet(query,set,inputs){
    const pred=compileFilteredPracticePredicate(c.filters,params,{difficultyVersion:DIFFICULTY}).sql;
    return 'count(*) FILTER(WHERE ('+pred+') IS TRUE)::int AS p'+j+', count(DISTINCT i.source_draft_hash) FILTER(WHERE ('+pred+') IS TRUE)::int AS d'+j+',count(*) FILTER(WHERE ('+pred+') IS NULL)::int AS u'+j;
   });
-  const out=(await query('WITH protected AS MATERIALIZED ('+FILTERED_DAILY_PROTECTION_SQL+') SELECT '+expr.join(',')+" FROM draft_run_serving_inventory i JOIN draft_run_filtered_practice_facts a ON a.puzzle_id=i.puzzle_id AND a.attribute_version=$4 JOIN draft_run_puzzle_ratings r ON r.puzzle_id=i.puzzle_id AND r.difficulty_version=$3 JOIN draft_run_puzzle_selection_features f ON f.puzzle_id=i.puzzle_id AND f.feature_version='stakes-v1' LEFT JOIN draft_run_filtered_practice_decks d ON d.set_id=i.set_id AND d.source_draft_hash=i.source_draft_hash AND d.source_event_type=a.source_event_type AND d.attribute_version=$4 LEFT JOIN draft_run_filtered_practice_cutoffs c ON c.snapshot_id=i.snapshot_id AND c.set_id=i.set_id AND c.source_event_type=a.source_event_type AND c.pick_number=i.pick_number AND c.attribute_version=$4 AND c.strength_sha256=a.strength_sha256 WHERE i.snapshot_id=$1::bigint AND i.set_id=$2 AND i.pick_number BETWEEN 1 AND $5::int AND NOT EXISTS(SELECT 1 FROM protected x WHERE x.puzzle_id=i.puzzle_id OR x.source_draft_hash=i.source_draft_hash)",params)).rows[0];
+  const out=(await query('WITH protected AS MATERIALIZED ('+FILTERED_DAILY_PROTECTION_SQL+') SELECT '+expr.join(',')+" FROM draft_run_serving_inventory i JOIN draft_run_filtered_practice_facts a ON a.puzzle_id=i.puzzle_id COLLATE \"default\" AND a.attribute_version=$4 JOIN draft_run_puzzle_ratings r ON r.puzzle_id=i.puzzle_id COLLATE \"default\" AND r.difficulty_version=$3 JOIN draft_run_puzzle_selection_features f ON f.puzzle_id=i.puzzle_id COLLATE \"default\" AND f.feature_version='stakes-v1' LEFT JOIN draft_run_filtered_practice_decks d ON d.set_id=i.set_id AND d.source_draft_hash=i.source_draft_hash AND d.source_event_type=a.source_event_type AND d.attribute_version=$4 LEFT JOIN draft_run_filtered_practice_cutoffs c ON c.snapshot_id=i.snapshot_id AND c.set_id=i.set_id AND c.source_event_type=a.source_event_type AND c.pick_number=i.pick_number AND c.attribute_version=$4 AND c.strength_sha256=a.strength_sha256 WHERE i.snapshot_id=$1::bigint AND i.set_id=$2 AND i.pick_number BETWEEN 1 AND $5::int AND NOT EXISTS(SELECT 1 FROM protected x WHERE x.puzzle_id=i.puzzle_id OR x.source_draft_hash=i.source_draft_hash)",params)).rows[0];
   for(const [j,c] of batch.entries()){
    let picks=0,unknown=0;const sources=new Set();
    for(const entry of eligible){
@@ -148,7 +149,7 @@ async function auditSet(query,set,inputs){
   }
  }
  const inv=filters=>createFilteredPracticeInventory(query,{snapshotId:SNAPSHOT,snapshotRevision:REVISION,difficultyVersion:DIFFICULTY,setIds:[set],filters});
- const benchmark=[];
+ const benchmark=[],byId=new Map(eligible.map(x=>[x.id,x]));
  for(const preset of FILTER_PRESETS){
   const durations=[],draws=[];let observed;
   for(let trial=0;trial<3;trial++){
@@ -158,7 +159,6 @@ async function auditSet(query,set,inputs){
    observed=c;
    if(c.matchingDrafts>=8){
     start=performance.now();const run=await sampleFilteredPractice(inventory,'representative-'+trial);draws.push(Math.round(performance.now()-start));
-    const byId=new Map(eligible.map(x=>[x.id,x]));
     for(const item of run){
      const e=byId.get(item.puzzle_id);
      if(!e||!Object.entries(preset.filters).every(([k,values])=>values.some(v=>expectedOption(e,k,v)===true)))throw Error('Sampled puzzle fails raw source oracle.');
@@ -172,33 +172,71 @@ async function auditSet(query,set,inputs){
 try{
  fs.mkdirSync(ROOT+'/pins',{recursive:true});fs.mkdirSync(ROOT+'/results',{recursive:true});
  const query=await target();progress({stage:'authorized-clone-verified'});
- // Sequential sets bound the existing clone's load. Cache public printings
- // in memory across sets; request only exact IDs not retrieved earlier.
- const cache=new Map(),missing=new Set();
+ // First finish the scoped materialization, then audit the materialized
+ // sets. A single audit failure must not hide other successful set receipts.
+ const cache=new Map(),missing=new Set(),materialized=[],failures=[];
  for(const set of SETS){
-  stage=set+':printing-inventory';
-  const inventory=await printingInventory(query,set);
-  stage=set+':scryfall';
-  const wanted=inventory.ids.filter(id=>!cache.has(id)&&!missing.has(id));
-  const fetched=await fetchExactPrintings(wanted);
-  for(const record of fetched.records)cache.set(record.id,record);
-  for(const id of fetched.missing)missing.add(id);
-  const pin={schema:METADATA_SCHEMA,set_id:set,source:{provider:'Scryfall',endpoint:'https://api.scryfall.com/cards/collection'},requested_ids:inventory.ids,missing_ids:inventory.ids.filter(id=>missing.has(id)),records:inventory.ids.filter(id=>cache.has(id)).map(id=>cache.get(id)),scan_coverage:{puzzles:inventory.puzzles,unresolved_entries:inventory.unresolved}};
-  const bytes=Buffer.from(JSON.stringify(pin,null,2)+'\n');
-  const checked=readPinnedPrintingMetadata(bytes,set);
-  fs.writeFileSync(ROOT+'/pins/'+set+'.json',bytes);
-  progress({stage:set+':metadata',printings:pin.records.length,missing:pin.missing_ids.length,sha256:checked.sha256});
-  stage=set+':materialize';
-  const inputs=await loadFilteredPracticeInputs(set,bytes);
-  const scored=await scoreFilteredPracticeSet(query,scope(set),inputs,{batchSize:1000});
-  save(set+'-materialized',{set,metadataSha:checked.sha256,...scored});
-  progress({stage:set+':materialized',puzzles:scored.puzzles,deckRows:scored.deckRows,strengthRatedPicks:scored.ready.strengthRatedPicks,cutoffGroups:scored.ready.cutoffGroups});
-  stage=set+':audit';
-  const report=await auditSet(query,set,inputs);save(set+'-audit',{set,...report});
-  receipts.push({set,puzzles:scored.puzzles,printings:pin.records.length,missing:pin.missing_ids.length,strengthRatedPicks:scored.ready.strengthRatedPicks,validatedOptions:report.validatedOptions});
-  progress({stage:set+':audited',...receipts.at(-1),benchmark:report.benchmark.map(b=>({preset:b.preset,matchingDrafts:b.matchingDrafts,count_ms:b.count_ms,sample_ms:b.sample_ms}))});
+  try{
+   stage=set+':printing-inventory';
+   const inventory=await printingInventory(query,set);
+   stage=set+':scryfall';
+   const retainedPath='artifacts/filtered-practice-prior/pins/'+set+'.json';
+   let bytes,pin;
+   if(fs.existsSync(retainedPath)){
+    bytes=fs.readFileSync(retainedPath);
+    const retained=readPinnedPrintingMetadata(bytes,set);
+    if(JSON.stringify([...retained.requested].sort())!==JSON.stringify(inventory.ids)||retained.data.scan_coverage.puzzles!==inventory.puzzles||retained.data.scan_coverage.unresolved_entries!==inventory.unresolved)throw Error('Retained printing inventory differs.');
+    pin=retained.data;
+    for(const record of retained.byPrinting.values())cache.set(record.id,record);
+    for(const id of retained.missing)missing.add(id);
+   }else{
+    const wanted=inventory.ids.filter(id=>!cache.has(id)&&!missing.has(id));
+    const fetched=await fetchExactPrintings(wanted);
+    for(const record of fetched.records)cache.set(record.id,record);
+    for(const id of fetched.missing)missing.add(id);
+    pin={schema:METADATA_SCHEMA,set_id:set,source:{provider:'Scryfall',endpoint:'https://api.scryfall.com/cards/collection'},requested_ids:inventory.ids,missing_ids:inventory.ids.filter(id=>missing.has(id)),records:inventory.ids.filter(id=>cache.has(id)).map(id=>cache.get(id)),scan_coverage:{puzzles:inventory.puzzles,unresolved_entries:inventory.unresolved}};
+    bytes=Buffer.from(JSON.stringify(pin,null,2)+'\n');
+   }
+   const checked=readPinnedPrintingMetadata(bytes,set);
+   fs.writeFileSync(ROOT+'/pins/'+set+'.json',bytes);
+   progress({stage:set+':metadata',printings:pin.records.length,missing:pin.missing_ids.length,sha256:checked.sha256});
+   stage=set+':materialize';
+   const inputs=await loadFilteredPracticeInputs(set,bytes);
+   let scored;
+   // All HOB rows were written in the first attempt; the repaired readiness
+   // function verifies exact input digests and all rows before reuse. FRA is
+   // rescored because its prepare-card metadata interpretation changed.
+   if(set==='hob'&&fs.existsSync(retainedPath)&&!pin.records.some(r=>r.layout==='prepare')){
+    const row=(await query('SELECT pack1_refresh_filtered_practice_set($1::bigint,$2::bigint,$3,$4,$5,$6) AS ready',[SNAPSHOT,REVISION,set,checked.sha256,inputs.strength?.sha256??null,inputs.catalogSha??null])).rows[0];
+    const ready=json(row.ready);
+    if(Number(ready.scoredPicks)!==inventory.puzzles)throw Error('Retained HOB completeness mismatch.');
+    const decks=Number((await query("SELECT count(*)::int AS n FROM draft_run_filtered_practice_decks WHERE set_id=$1 AND attribute_version=$2",[set,FILTERED_PRACTICE_ATTRIBUTE_VERSION])).rows[0].n);
+    scored={set,puzzles:inventory.puzzles,written:0,deckRows:decks,deckWritten:0,ready,reused:true};
+   }else scored=await scoreFilteredPracticeSet(query,scope(set),inputs,{batchSize:1000});
+   save(set+'-materialized',{set,metadataSha:checked.sha256,...scored});
+   progress({stage:set+':materialized',puzzles:scored.puzzles,deckRows:scored.deckRows,strengthRatedPicks:scored.ready.strengthRatedPicks,cutoffGroups:scored.ready.cutoffGroups});
+   materialized.push({set,scored,printings:pin.records.length,missing:pin.missing_ids.length});
+  }catch(error){
+   const receipt=safeFailure(stage,error);failures.push(receipt);progress({status:'failed',...receipt});
+   // A rate limit or failed metadata transport is not permission to send
+   // more requests. Stop acquisition, but retain verified completed sets.
+   if(stage.endsWith(':scryfall'))break;
+  }
  }
- save('summary',{status:'passed',sets:receipts});progress({stage:'complete',sets:receipts});
+ for(const item of materialized){
+  const {set,scored,printings,missing}=item;
+  stage=set+':audit';
+  try{
+   const inputs=await loadFilteredPracticeInputs(set,fs.readFileSync(ROOT+'/pins/'+set+'.json'));
+   const report=await auditSet(query,set,inputs);save(set+'-audit',{set,...report});
+   receipts.push({set,puzzles:scored.puzzles,printings,missing,strengthRatedPicks:scored.ready.strengthRatedPicks,validatedOptions:report.validatedOptions});
+   progress({stage:set+':audited',...receipts.at(-1),benchmark:report.benchmark.map(b=>({preset:b.preset,matchingDrafts:b.matchingDrafts,count_ms:b.count_ms,sample_ms:b.sample_ms}))});
+  }catch(error){const receipt=safeFailure(stage,error);failures.push(receipt);progress({status:'failed',...receipt});}
+ }
+ const status=receipts.length===SETS.length&&!failures.length?'passed':'failed';
+ save('summary',{status,materialized:materialized.map(x=>({set:x.set,puzzles:x.scored.puzzles})),sets:receipts,failures});
+ progress({stage:'complete',status,sets:receipts,failures});
+ if(status!=='passed')process.exitCode=1;
 }catch(error){
  const result={status:'failed',...safeFailure(stage,error),completed:receipts};
  save('summary',result);progress(result);process.exitCode=1;
