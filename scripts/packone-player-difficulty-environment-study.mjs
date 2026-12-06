@@ -17,13 +17,13 @@ export function environmentCalibration(input,arm="env-age-color",opts={}){
  // sum them or commit the prior pool to both face colors. For alternative
  // payment symbols distinguish possible colors from mandatory prior colors.
 
- const spec={
+ const spec=opts.auditSpec||({
   "baseline":{base:true,eligible:true},"baseline-all":{base:true},"env":{env:true},"age":{age:true},"env-age":{env:true,age:true},"env-age-color":{env:true,age:true,color:true},
   "env-color":{env:true,color:true},"env-color-conservative":{env:true,color:true,safeMana:true},"env-age-color-conservative":{env:true,age:true,color:true,safeMana:true},"env-color-no-mana":{env:true,color:true,noMana:true},"env-age-color-no-shape":{env:true,age:true,color:true,prune:true},
   "env-age-color-early25":{env:true,age:true,color:true,early:.25},
   "env-age-color-cap":{env:true,age:true,color:true,cap:true},
   "env-age-color-dm":{env:true,age:true,color:true,dm:30}
- }[arm];if(!spec)throw Error("unknown arm "+arm);
+ }[arm]);if(!spec)throw Error("unknown arm "+arm);
  const rows=[],byPuzzle=new Map;
  for(const [id,o] of input.entries()){
   const r={id,key:o.audit_key??null,set:String(o.set_id),pick:+o.pick_number,source:+o.source_group,sourcePeriod:+o.source_period,eligible:o.eligible===true||o.eligible==="t"||o.eligible==="true"||o.eligible===1,find:+o.findability,expected:+o.expected,rating:+o.rating,release:o.release_date,cube:o.set_id==="powered-cube",round:+o.pick_number-(o.set_id==="powered-cube"?1:0),cells:parse(o.cells),cards:parse(o.cards)};
@@ -42,9 +42,10 @@ export function environmentCalibration(input,arm="env-age-color",opts={}){
     if(spec.env)x.push(latest*c.l,latest*c.trophy,latest*stage*c.l,latest*stage*c.trophy);
     if(spec.age)x.push(age*c.l,age*c.trophy,age*stage*c.l,age*stage*c.trophy);
     if(spec.env||spec.age)x.push(+r.cube*stage*c.l,+r.cube*stage*c.trophy);
-    if(spec.color)x.push(c.colorless,c.colorless*stage,+r.cube*c.colorless,latest*c.colorless);
+    if(spec.color){x.push(c.colorless,c.colorless*stage,+r.cube*c.colorless);if(!spec.noLatestColor)x.push(latest*c.colorless);}
     if(spec.safeMana)x.push(c.unknown);
     if(spec.noMana)x=x.filter((v,i)=>![11,12,13,14,15,22,29,30,31,32].includes(i));
+    if(opts.dropFeatures)x=x.filter((v,i)=>!opts.dropFeatures.includes(i));
     return {...c,n:c.counts.get(environment+":"+day)||0,x};
    });
    const a={...r,cards,environment,period:+period,n:+n,tm:+tm,earned:+earned,day,age,coreN:coreN==null?null:+coreN,coreTM:coreTM==null?null:+coreTM,coreEarned:coreEarned==null?null:+coreEarned,early:day<"2026-10-19",t:+tm/+n,s:+earned/+n/100};
@@ -81,6 +82,7 @@ export function environmentCalibration(input,arm="env-age-color",opts={}){
  const train=rows.filter(r=>r.period===0),later=rows.filter(r=>r.sourcePeriod>0&&r.period>0),oldLater=rows.filter(r=>r.sourcePeriod===0&&r.period>0);
  if(opts.fitOnly){const fitted=fit(rows);return {arm,fit:fitted.diagnostic,puzzles:new Set(rows.map(r=>r.id)).size,cells:rows.length,answers:sum(rows,r=>r.n)};}
  const m=fit(train),pLater=r=>m.predict(r),full=cross(rows);
+ if(opts.onAudit)return opts.onAudit({rows,train,later,fullPredict:full.p,laterPredict:pLater,diagnostics:{full:full.diag,train:m.diagnostic}});
  const stat=a=>{const N=sum(a,r=>r.n);return N?{puzzles:new Set(a.map(r=>r.id)).size,cells:a.length,answers:N,t:rnd(100*sum(a,r=>r.tm)/N,1),s:rnd(sum(a,r=>r.earned)/N,1)}:{puzzles:0,cells:0,answers:0,t:null,s:null}};
  function logisticCalibration(a,p){let b=0,k=1;for(let iter=0;iter<30;iter++){let g0=0,g1=0,h00=1e-6,h01=0,h11=1e-6;for(const r of a){const x=logit(p(r).t),q=sig(b+k*x),err=r.tm-r.n*q,w=r.n*q*(1-q);g0+=err;g1+=err*x;h00+=w;h01+=w*x;h11+=w*x*x}const det=h00*h11-h01*h01;if(det<=0)break;const d0=(h11*g0-h01*g1)/det,d1=(h00*g1-h01*g0)/det;b+=clip(d0,-2,2);k+=clip(d1,-2,2);if(Math.abs(d0)+Math.abs(d1)<1e-7)break;}return {intercept:rnd(b,3),slope:rnd(k,3)}}
  function metric(a,p){const N=sum(a,r=>r.n);if(!N)return null;const preds=new Map(a.map(r=>[r,p(r)])),pr=r=>preds.get(r),mp=sum(a,r=>r.n*pr(r).s)/N,ms=sum(a,r=>r.earned)/N/100,hi=a.filter(r=>r.n>=50),H=sum(hi,r=>r.n);
