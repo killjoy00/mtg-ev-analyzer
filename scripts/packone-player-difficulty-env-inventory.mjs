@@ -1,9 +1,25 @@
 // #1986 bounded inventory test of the existing-player calibration; never a write.
-// Exact 33-feature reference formula: within-pack centering cancels in softmax.
+// Exact 33- or 43-feature formula: within-pack centering cancels in softmax.
 // The frozen fit is research-only. Latest environment is FRA in snapshot 144.
-export function inventoryChoiceSQL(fit,sets,snapshot=144,cap=480,{latestSet='fra',aggregateOnly=false}={}){
- if(!sets.length||sets.some(s=>!/^[a-z0-9-]+$/.test(s))||!Number.isInteger(snapshot)||(cap!==null&&(!Number.isInteger(cap)||cap<1))||!/^[a-z0-9-]+$/.test(latestSet)||fit.d!==33||fit.weights.length!==33||fit.sd.length!==33||[...fit.weights,...fit.sd].some(x=>!Number.isFinite(x))||fit.sd.some(x=>x<=0))throw Error("Invalid inventory inputs");
+export function inventoryChoiceSQL(fit,sets,snapshot=144,cap=480,{latestSet='fra',aggregateOnly=false,recency=null,parityOnly=false}={}){
+ const dim=recency?43:33;
+ if(!sets.length||sets.some(s=>!/^[a-z0-9-]+$/.test(s))||!Number.isInteger(snapshot)||(cap!==null&&(!Number.isInteger(cap)||cap<1))||!/^[a-z0-9-]+$/.test(latestSet)||fit.d!==dim||fit.weights.length!==dim||fit.sd.length!==dim||[...fit.weights,...fit.sd].some(x=>!Number.isFinite(x))||fit.sd.some(x=>x<=0))throw Error("Invalid inventory inputs");
  const f=["l","trophy","grade/100.0","l*l/20","find*trophy","expected*trophy","rare","uncommon","creature","land","spell","fit","fit*stage","off","multi","cmc","stage*l","stage*trophy","cube*l","cube*trophy","cube*rare","cube*land","cube*fit","latest*l","latest*trophy","latest*stage*l","latest*stage*trophy","cube*stage*l","cube*stage*trophy","colorless","colorless*stage","cube*colorless","latest*colorless"];
+ let recencyJoin='',recencyFields='';
+ if(recency){
+  const {day,releaseDates,setReleaseDates}=recency,b=fit.bounds;
+  const iso=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(Date.parse(d)).toISOString().slice(0,10)===d;
+  if(!iso(day)||!Array.isArray(releaseDates)||!releaseDates.length||releaseDates.some(d=>!iso(d))||!b||!Number.isInteger(b.maxAgeDays)||b.maxAgeDays<0||!Number.isInteger(b.maxRank)||b.maxRank<2)throw Error('Invalid recency SQL context');
+  const dates=[...new Set(releaseDates)].sort();
+  const regular=sets.filter(k=>k!=='powered-cube');
+  for(const k of regular)if(!iso(setReleaseDates?.[k])||setReleaseDates[k]>day||!dates.includes(setReleaseDates[k]))throw Error('Missing or invalid release date for '+k);
+  const values=regular.map(k=>"('"+k+"','"+setReleaseDates[k]+"'::date)").join(',');
+  const lookup=regular.length?'(VALUES '+values+')':'(SELECT NULL::text,NULL::date WHERE false)';
+  const dateArray="ARRAY["+dates.map(d=>"'"+d+"'::date").join(',')+"]";
+  recencyJoin=" LEFT JOIN "+lookup+" rel(set_id,release_day) ON rel.set_id=feature1.set_id CROSS JOIN LATERAL (SELECT count(*)::int k FROM unnest("+dateArray+") AS cal(d) WHERE cal.d>rel.release_day AND cal.d<='"+day+"'::date) rank_info";
+  recencyFields=",case when cube=1 then 0::float8 else ln(1+least("+b.maxAgeDays+",'"+day+"'::date-rel.release_day)/30.0::float8) end age_log,case when cube=1 then 0::float8 else ln(1+least("+b.maxRank+",rank_info.k)::float8) end rank_log,(cube=0 AND rank_info.k=0)::int current_release,(cube=0 AND rank_info.k=1)::int previous_release";
+  f.splice(27,0,"age_log*l","age_log*trophy","age_log*stage*l","age_log*stage*trophy","rank_log*l","rank_log*trophy","current_release*l","current_release*trophy","previous_release*l","previous_release*trophy");
+ }
  const z=f.map((v,i)=>`(${fit.weights[i]/fit.sd[i]})::float8*(${v})`).join("+");
  const sql=`WITH recent AS MATERIALIZED (
  SELECT p.source_draft_hash,p.pick_number,max(s.day) last_decision
@@ -63,10 +79,10 @@ recent_easy AS MATERIALIZED (
  least(10,coalesce((SELECT sum(case when m[1] ~ '^[0-9]+$' then m[1]::int when m[1]='X' then 0 when m[1] LIKE '2/%' then 2 else 1 end) FROM regexp_matches(mana,'[{]([^}]+)[}]','g') m),0))/5.0 cmc
  FROM feature0
 ), logits AS (
- SELECT feature1.*,envs.env, (envs.env='latest')::int latest
- FROM feature1 CROSS JOIN LATERAL (SELECT 'powered-cube' env WHERE cube=1 UNION ALL SELECT 'mixed' WHERE cube=0 UNION ALL SELECT 'latest' WHERE set_id='${latestSet}') envs
+ SELECT feature1.*,envs.env, (envs.env='latest')::int latest${recencyFields}
+ FROM feature1 CROSS JOIN LATERAL (SELECT 'powered-cube' env WHERE cube=1 UNION ALL SELECT 'mixed' WHERE cube=0 UNION ALL SELECT 'latest' WHERE set_id='${latestSet}') envs${recencyJoin}
 ), z AS (
- SELECT *,${z} logit FROM logits
+ SELECT *,${z} logit${parityOnly?',ARRAY['+f.map(v=>'('+v+')::float8').join(',')+'] features':''} FROM logits
 ), ex AS (
  SELECT *,exp(logit-max(logit) over(partition by puzzle_id,env)) e FROM z
 ), predictions AS (
@@ -95,6 +111,10 @@ recent_easy AS MATERIALIZED (
 SELECT arm,set_id,env,round,slot,count(*) n,count(distinct source_draft_hash) sources,
  jsonb_agg(jsonb_build_array(substr(md5(source_draft_hash),1,16),case when slot='easy' then substr(md5(set_id||':'||card),1,12) else null end,clear_easy,round(t*1000)::int,round(s*1000)::int,d,sd,ed) ORDER BY md5(puzzle_id||':1986-order')) sample
  FROM labeled GROUP BY 1,2,3,4,5 ORDER BY 1,2,3,4,5`;
+ if(parityOnly)return sql.split("), pack AS (")[0]+`) SELECT set_id,round,env,
+ jsonb_build_object('historical_pick_id',max(cid) filter(where trophy=1),'prior_picks',(array_agg(payload->'prior_picks'))[1],'candidates',jsonb_agg(jsonb_build_object('id',cid,'model_probability',q,'rarity',rarity,'type_line',typ,'mana_cost',mana) ORDER BY cid)) payload,
+ jsonb_agg(jsonb_build_object('id',cid,'grade',grade,'probability',hp,'features',features) ORDER BY cid) cards
+ FROM predictions GROUP BY puzzle_id,set_id,round,env ORDER BY set_id,round,env,puzzle_id`;
  if(!aggregateOnly)return sql;
  return sql.split("), labeled AS (")[0]+`) SELECT set_id,env,round,a.arm,a.slot,count(*)::int n,count(distinct source_draft_hash)::int sources
  FROM labels CROSS JOIN LATERAL (VALUES ('baseline',baseline),('combined',combined)) a(arm,slot)
@@ -104,11 +124,12 @@ SELECT arm,set_id,env,round,slot,count(*) n,count(distinct source_draft_hash) so
 // Planned-set shadow candidates, with actual IDs kept inside the private
 // runner. No cap by default; the optional post-classification cap is only for
 // a bounded connector smoke, never a production selection mechanism.
-export function shadowCandidateSQL(fit,sets,snapshot,{environment,day,latestSet='fra',postClassCap=null}){
+export function shadowCandidateSQL(fit,sets,snapshot,{environment,day,latestSet='fra',postClassCap=null,recency=null}){
  if(!['mixed','latest','powered-cube'].includes(environment)||! /^\d{4}-\d{2}-\d{2}$/.test(day)||
     !Number.isFinite(Date.parse(day))||(postClassCap!==null&&(!Number.isInteger(postClassCap)||postClassCap<1)))
   throw Error('Invalid shadow query context');
- const base=inventoryChoiceSQL(fit,sets,snapshot,null,{latestSet});
+ if(recency&&recency.day!==day)throw Error('Recency must use scheduled day');
+ const base=inventoryChoiceSQL(fit,sets,snapshot,null,{latestSet,recency});
  const marker='\nSELECT arm,set_id,env,round,slot,count(*) n';
  const i=base.indexOf(marker);if(i<0)throw Error('Shadow inventory SQL structure changed');
  const ctes=base.slice(0,i)
