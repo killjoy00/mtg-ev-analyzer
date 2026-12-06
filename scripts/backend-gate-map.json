@@ -113,7 +113,10 @@
         "worker/sponsorship-serving.mjs",
         "worker/sponsorship-report.mjs",
         "worker/filtered-practice-*.mjs",
-        "practice-filter-catalog.mjs"
+        "practice-filter-catalog.mjs",
+        "scripts/filtered-practice-*.mjs",
+        "scripts/build-filtered-practice-metadata.mjs",
+        "scripts/score-filtered-practice.mjs"
       ],
       "suites": [
         "tests/draft-run-backend-smoke.mjs",
@@ -155,7 +158,10 @@
         "scripts/*corpus*manifest.mjs",
         "scripts/load*tro*.mjs",
         "worker/revision-summary.mjs",
-        "worker/filtered-practice-*.mjs"
+        "worker/filtered-practice-*.mjs",
+        "scripts/filtered-practice-*.mjs",
+        "scripts/build-filtered-practice-metadata.mjs",
+        "scripts/score-filtered-practice.mjs"
       ],
       "suites": [
         "tests/staged-manifest-backend-smoke.mjs",
@@ -182,7 +188,10 @@
         "scripts/*corpus*manifest.mjs",
         "scripts/load*tro*.mjs",
         "worker/revision-summary.mjs",
-        "worker/filtered-practice-*.mjs"
+        "worker/filtered-practice-*.mjs",
+        "scripts/filtered-practice-*.mjs",
+        "scripts/build-filtered-practice-metadata.mjs",
+        "scripts/score-filtered-practice.mjs"
       ],
       "suites": [
         "tests/corpus-admin-backend-smoke.mjs",
