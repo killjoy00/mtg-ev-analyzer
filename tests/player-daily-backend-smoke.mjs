@@ -5,63 +5,50 @@ import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {Client} from 'pg';
 import {gameDateKey,nextGameDateBoundary} from '../game-date.mjs';
-import {buildDailySchedule,DAILY_REPEAT_WINDOW_DAYS,RECENT_DAILY_DECISIONS,dailyRepeatExclusion} from '../worker/draft-run-daily.mjs';
+import {buildDailySchedule,DAILY_REPEAT_WINDOW_DAYS,RECENT_DAILY_DECISIONS,dailyRepeatExclusion,selectDailyWithoutRepeats} from '../worker/draft-run-daily.mjs';
 import {preparePlayerDaily,selectPreparedPlayerDaily,validatePlayerDailyReceipt} from '../worker/player-daily-live.mjs';
 import {PLAYER_DAILY_SELECTION_VERSION} from '../worker/player-daily-model.mjs';
 import {DRAFT_RUN_CORPUS_VERSION} from '../draft-run.mjs';
 import {DRAFT_RUN_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
 import {SERVING_POLICY_VERSION} from '../serving-quality.mjs';
 import {DRAFT_RUN_SELECTION_VERSION} from '../draft-run-policy.mjs';
-import {materializePlayerDaily,playerDailyRefreshDates} from '../scripts/packone-materialize-player-daily.mjs';
+import {materializePlayerDaily,playerDailyRefreshDates,refreshPlayerDailies} from '../scripts/packone-materialize-player-daily.mjs';
 if(!process.argv.includes('--dev-fixtures')||!process.env.PACK1_CI_CONNECTION||process.argv[2]!==process.env.PACK1_CI_CONNECTION||!process.env.CI_RESOURCE_EXPIRES)
  throw Error('Requires the disposable backend gate connection and expiry');
 const connection=fs.readFileSync(process.argv[2],'utf8').trim();
 const client=new Client({connectionString:connection,statement_timeout:300000});
 const q=(...args)=>client.query(...args);
 const next=day=>new Date(Date.parse(day+'T00:00:00Z')+86400000).toISOString().slice(0,10);
+const acceptanceDays=process.env.GITHUB_HEAD_REF==='feature/1986-player-daily-integration'?7:1;
 const input={corpusVersion:DRAFT_RUN_CORPUS_VERSION,difficultyVersion:DRAFT_RUN_DIFFICULTY_VERSION,servingPolicyVersion:SERVING_POLICY_VERSION};
-try{
- await client.connect();
- let day=gameDateKey(nextGameDateBoundary());
- for(let i=0;i<7;i++){
-  if(!(await q('SELECT 1 FROM draft_run_schedules WHERE day=$1::date UNION ALL SELECT 1 FROM draft_run_player_daily_batches WHERE day=$1::date LIMIT 1',[day])).rows.length)break;
-  day=next(day);
- }
- assert.ok(!(await q('SELECT 1 FROM draft_run_schedules WHERE day=$1::date UNION ALL SELECT 1 FROM draft_run_player_daily_batches WHERE day=$1::date LIMIT 1',[day])).rows.length,'Need an unused QA serving day');
- const started=Date.now(),child=spawnSync(process.execPath,['scripts/packone-materialize-player-daily.mjs',day,'--write'],{
-   env:{...process.env,DATABASE_URL:connection,PACK1_PLAYER_DAILY_PRECOMPUTE:'1'},encoding:'utf8',timeout:900000,maxBuffer:1024*1024});
- assert.equal(child.status,0,'Native materializer failed (private diagnostics withheld)');
- const cold=JSON.parse(child.stdout);
- assert.ok(new Set(cold.results.map(x=>x.environment)).size===3&&cold.results.every(x=>x.rows>0&&!x.reused),'Cold planned batches must materialize');
- const reuse=await materializePlayerDaily(client,day);
- assert.ok(reuse.results.length===cold.results.length&&reuse.results.every(x=>x.reused),'Exact repeat must reuse every completed batch');
- const report=[],allSources=new Set();
- for(const environment of ['mixed','powered-cube','latest']){
-  const begin=Date.now(),saved=await buildDailySchedule(q,day,environment,{playerEnabled:true});
-  assert.ok(saved.created&&saved.schedule.selection_version===PLAYER_DAILY_SELECTION_VERSION,'Actual publication must choose the player selector');
-  const row=(await q('SELECT puzzle_ids,player_selection FROM draft_run_schedules WHERE day=$1::date AND environment=$2',[day,environment])).rows[0];
-  validatePlayerDailyReceipt(row.player_selection,row.puzzle_ids);
-  const receipt=row.player_selection,composition={easy:0,normal:0,split:0,hard:0};
-  for(const pick of receipt.rounds)composition[pick.served_slot]++;
-  const stored=(await q(`SELECT count(*)::int n,count(DISTINCT p.source_draft_hash)::int sources,
-    count(*) FILTER(WHERE c.puzzle_id IS NOT NULL AND c.slot=x.value->>'served_slot'
-      AND c.trophy=(x.value->>'predicted_trophy')::float8 AND c.score=(x.value->>'predicted_score')::float8)::int matched
-    FROM draft_run_schedules s CROSS JOIN LATERAL jsonb_array_elements(s.player_selection->'rounds') x(value)
-    JOIN draft_run_verified_puzzles p ON p.puzzle_id=x.value->>'puzzle_id'
-    LEFT JOIN draft_run_player_daily_batches b ON b.day=s.day AND b.environment=s.environment AND b.set_id=p.set_id
-      AND b.model_hash=s.player_selection->>'model_hash' AND b.calendar_hash=s.player_selection->>'calendar_hash'
-      AND b.snapshot_id=(s.player_selection->>'snapshot_id')::bigint AND b.serving_revision=(s.player_selection->>'serving_revision')::bigint
-    LEFT JOIN draft_run_player_daily_predictions c ON c.batch_id=b.id AND c.puzzle_id=p.puzzle_id
-    WHERE s.day=$1::date AND s.environment=$2`,[day,environment])).rows[0];
-  assert.ok(stored.n===8&&stored.sources===8&&stored.matched===8,'Published rows must reconcile exactly to eight cached predictions');
-  const sources=(await q('SELECT source_draft_hash FROM draft_run_verified_puzzles WHERE puzzle_id=ANY($1::text[])',[row.puzzle_ids])).rows;
-  if(receipt.repeat_tier==='decision_and_source')assert.ok(sources.every(p=>!allSources.has(p.source_draft_hash)),'Strict repeat tier must respect same-day history');
-  sources.forEach(p=>allSources.add(p.source_draft_hash));
-  assert.ok(!(await buildDailySchedule(q,day,environment,{playerEnabled:false})).created,'Flag rollback must preserve published schedule');
-  report.push({environment,elapsedMs:Date.now()-begin,composition,repeatTier:receipt.repeat_tier,slotFallbacks:receipt.rounds.filter(r=>r.slot_fallback).length});
- }
- // Native PostgreSQL serialization proof: hold the revision row on one
- // connection, then try the same conditional publication lock on another.
+
+// This one-time integration branch exercises seven sequential dates; the
+// ordinary protected Daily suite retains one cold date after integration.
+async function verifyPublished(day,environment,begin){
+ const row=(await q('SELECT puzzle_ids,player_selection FROM draft_run_schedules WHERE day=$1::date AND environment=$2',[day,environment])).rows[0];
+ validatePlayerDailyReceipt(row.player_selection,row.puzzle_ids);
+ const receipt=row.player_selection,composition={easy:0,normal:0,split:0,hard:0};
+ for(const pick of receipt.rounds)composition[pick.served_slot]++;
+ const stored=(await q(`SELECT count(*)::int n,count(DISTINCT p.source_draft_hash)::int sources,
+   count(*) FILTER(WHERE c.puzzle_id IS NOT NULL AND c.slot=x.value->>'served_slot'
+     AND c.trophy=(x.value->>'predicted_trophy')::float8 AND c.score=(x.value->>'predicted_score')::float8)::int matched
+   FROM draft_run_schedules s CROSS JOIN LATERAL jsonb_array_elements(s.player_selection->'rounds') x(value)
+   JOIN draft_run_verified_puzzles p ON p.puzzle_id=x.value->>'puzzle_id'
+   LEFT JOIN draft_run_player_daily_batches b ON b.day=s.day AND b.environment=s.environment AND b.set_id=p.set_id
+     AND b.model_hash=s.player_selection->>'model_hash' AND b.calendar_hash=s.player_selection->>'calendar_hash'
+     AND b.snapshot_id=(s.player_selection->>'snapshot_id')::bigint AND b.serving_revision=(s.player_selection->>'serving_revision')::bigint
+   LEFT JOIN draft_run_player_daily_predictions c ON c.batch_id=b.id AND c.puzzle_id=p.puzzle_id
+   WHERE s.day=$1::date AND s.environment=$2`,[day,environment])).rows[0];
+ assert.ok(stored.n===8&&stored.sources===8&&stored.matched===8,'Published rows must reconcile exactly to eight cached predictions');
+ assert.equal(receipt.rounds.filter(r=>r.requested_slot==='easy').length,2,'Requested Easy count');
+ assert.equal(receipt.rounds.filter(r=>r.requested_slot==='hard').length,1,'Requested Hard count');
+ assert.ok(receipt.rounds.filter(r=>r.requested_slot==='split').length>=1&&receipt.rounds.filter(r=>r.requested_slot==='split').length<=2,'Requested Split count');
+ assert.ok(receipt.rounds.every(r=>r.requested_slot!=='easy'||r.round<=5),'Easy placement');
+ assert.ok(receipt.rounds.every(r=>r.requested_slot!=='hard'||r.round>=2),'Hard placement');
+ assert.ok(!(await buildDailySchedule(q,day,environment,{playerEnabled:false})).created,'Flag rollback must preserve published schedule');
+ return {receipt,report:{environment,elapsedMs:Date.now()-begin,composition,repeatTier:receipt.repeat_tier,slotFallbacks:receipt.rounds.filter(r=>r.slot_fallback).length}};
+}
+async function verifyRevisionLock(day,priorDay){
  const updater=new Client({connectionString:connection,statement_timeout:30000}),reader=new Client({connectionString:connection,statement_timeout:30000});
  await updater.connect();await reader.connect();
  try{
@@ -69,18 +56,107 @@ try{
   await updater.query('BEGIN');
   await updater.query('UPDATE draft_run_serving_revision SET revision=revision+1 WHERE singleton');
   let finished=false;
-  const waiting=reader.query('SELECT EXISTS(SELECT 1 FROM draft_run_serving_revision WHERE singleton AND revision=$1::bigint FOR SHARE) valid',[rev]).then(x=>{finished=true;return x});
+  // Exact publication shape, with a prior QA receipt as the intentionally
+  // stale proposal. No fallback or new puzzle identities are injected here.
+  const waiting=reader.query(`INSERT INTO draft_run_schedules(day,environment,corpus_version,puzzle_ids,difficulty_version,selection_version,daily_featured_sets,scoring_version,serving_policy_version,selection_rule,player_selection)
+    SELECT $1::date,s.environment,s.corpus_version,s.puzzle_ids,s.difficulty_version,s.selection_version,s.daily_featured_sets,s.scoring_version,s.serving_policy_version,s.selection_rule,s.player_selection
+    FROM draft_run_schedules s WHERE s.day=$2::date AND s.environment='powered-cube'
+      AND EXISTS(SELECT 1 FROM draft_run_serving_revision WHERE singleton AND revision=$3::bigint FOR SHARE)
+    ON CONFLICT(day,environment) DO NOTHING RETURNING day`,[day,priorDay,rev]).then(x=>{finished=true;return x});
   await new Promise(resolve=>setTimeout(resolve,300));
-  assert.equal(finished,false,'Publication lock must wait for concurrent invalidation');
+  assert.equal(finished,false,'Publication must wait for concurrent revision invalidation');
   await updater.query('COMMIT');
-  assert.equal((await waiting).rows[0].valid,false,'Stale revision must be rejected after invalidation commits');
+  assert.equal((await waiting).rowCount,0,'Stale schedule must not be published after invalidation commits');
+  assert.equal((await q('SELECT count(*)::int n FROM draft_run_schedules WHERE day=$1::date',[day])).rows[0].n,0,'Stale proposal left no schedule');
  }finally{await updater.query('ROLLBACK').catch(()=>{});await updater.end();await reader.end();}
- const fallbackDay=next(day),fallback=await buildDailySchedule(q,fallbackDay,'powered-cube',{playerEnabled:true});
+}
+try{
+ await client.connect();
+ let first=gameDateKey(nextGameDateBoundary());
+ for(let i=0;i<14;i++){
+  const found=(await q('SELECT 1 FROM draft_run_schedules WHERE day BETWEEN $1::date AND $1::date+$2::int UNION ALL SELECT 1 FROM draft_run_player_daily_batches WHERE day BETWEEN $1::date AND $1::date+$2::int LIMIT 1',[first,acceptanceDays])).rows.length;
+  if(!found)break;
+  first=next(first);
+ }
+ assert.ok(!(await q('SELECT 1 FROM draft_run_schedules WHERE day BETWEEN $1::date AND $1::date+$2::int UNION ALL SELECT 1 FROM draft_run_player_daily_batches WHERE day BETWEEN $1::date AND $1::date+$2::int LIMIT 1',[first,acceptanceDays])).rows.length,'Need consecutive unused QA serving days');
+ let day=first,totalPredictions=0,interruption=false,revisionLock=false,shortage=false;
+ const started=Date.now(),reports=[];
+ for(let index=0;index<acceptanceDays;index++,day=next(day)){
+  let cold;
+  if(index===0){
+   const child=spawnSync(process.execPath,['scripts/packone-materialize-player-daily.mjs',day,'--write'],{
+     env:{...process.env,DATABASE_URL:connection,PACK1_PLAYER_DAILY_PRECOMPUTE:'1'},encoding:'utf8',timeout:900000,maxBuffer:1024*1024});
+   assert.equal(child.status,0,'Native materializer failed (private diagnostics withheld)');
+   cold=JSON.parse(child.stdout);
+  }else{
+   if(index===1){
+    // Fail after inserting prediction rows but before completion. A real
+    // transaction must roll back every partial row and batch marker.
+    let injected=false;
+    const failing={query:async(sql,params)=>{
+     const result=await q(sql,params);
+     if(!injected&&sql.startsWith('INSERT INTO draft_run_player_daily_predictions')){
+      injected=true;throw Error('intentional interrupted precompute fixture');
+     }
+     return result;
+    }};
+    await assert.rejects(materializePlayerDaily(failing,day),/intentional interrupted precompute fixture/);
+    assert.ok(injected,'Interruption must reach the prediction insert');
+    assert.equal((await q('SELECT count(*)::int n FROM draft_run_player_daily_batches WHERE day=$1::date',[day])).rows[0].n,0,'Interrupted batch must not commit');
+    interruption=true;
+   }
+   cold=await materializePlayerDaily(client,day);
+  }
+  assert.ok(new Set(cold.results.map(x=>x.environment)).size===3&&cold.results.every(x=>x.rows>0&&!x.reused),'Cold planned batches must materialize');
+  totalPredictions+=cold.results.reduce((n,x)=>n+x.rows,0);
+  if(index===0){
+   const reuse=await materializePlayerDaily(client,day);
+   assert.ok(reuse.results.length===cold.results.length&&reuse.results.every(x=>x.reused),'Exact repeat must reuse every completed batch');
+   // A real exhausted source pool, then the first permitted repeat relaxation.
+   const prepared=await preparePlayerDaily(q,{...input,day,environment:'powered-cube'});
+   const all=(await q(`SELECT DISTINCT p.source_draft_hash FROM draft_run_player_daily_predictions c
+     JOIN draft_run_serving_inventory p ON p.puzzle_id=c.puzzle_id AND p.snapshot_id=$1::bigint
+     WHERE c.batch_id=ANY($2::bigint[]) AND c.slot<>'out'`,[prepared.ctx.snapshotId,prepared.batches])).rows.map(x=>x.source_draft_hash);
+   assert.ok(all.length>0,'Shortage fixture must have real cached sources');
+   let tier;
+   const picked=await selectDailyWithoutRepeats((exclude,t)=>{tier=t;return selectPreparedPlayerDaily(q,prepared,exclude);},
+     {sources:all,decisions:[]},{environment:'powered-cube',day,warn:()=>{}});
+   assert.ok(picked.length===8&&tier==='decision_only','Exhausted source tier must recover with the real next tier');
+   shortage=true;
+  }
+  const report=[];
+  for(const environment of ['mixed','powered-cube','latest']){
+   const begin=Date.now();
+   const history=dailyRepeatExclusion((await q(RECENT_DAILY_DECISIONS,[day,DAILY_REPEAT_WINDOW_DAYS.decision-1,DAILY_REPEAT_WINDOW_DAYS.source-1])).rows);
+   const saved=await buildDailySchedule(q,day,environment,{playerEnabled:true});
+   assert.ok(saved.created&&saved.schedule.selection_version===PLAYER_DAILY_SELECTION_VERSION,'Actual publication must choose the player selector');
+   const {receipt,report:row}=await verifyPublished(day,environment,begin);
+   const picks=(await q('SELECT source_draft_hash,pick_number FROM draft_run_verified_puzzles WHERE puzzle_id=ANY($1::text[])',[saved.schedule.puzzle_ids])).rows;
+   assert.equal(picks.length,8,'Published source readback');
+   if(receipt.repeat_tier==='decision_and_source')assert.ok(picks.every(p=>!history.sources.includes(p.source_draft_hash)),'Strict source history must hold across simulated dates');
+   if(receipt.repeat_tier!=='none')assert.ok(picks.every(p=>!history.decisions.includes(p.source_draft_hash+':'+p.pick_number)),'Decision history must hold across simulated dates');
+   report.push(row);
+  }
+  reports.push({day,materialized:cold.results.length,report});
+  console.log(JSON.stringify({nativePlayerDailyDate:day,materialized:cold.results.length,report}));
+  if(index===0){await verifyRevisionLock(next(day),day);revisionLock=true;}
+ }
+ // The next day has no exact cache: use the actual legacy selector and receipt.
+ const fallback=await buildDailySchedule(q,day,'powered-cube',{playerEnabled:true});
  assert.equal(fallback.schedule.selection_version,DRAFT_RUN_SELECTION_VERSION,'Missing exact batch must use legacy selector');
- const fallbackReceipt=(await q("SELECT player_selection FROM draft_run_schedules WHERE day=$1::date AND environment='powered-cube'",[fallbackDay])).rows[0].player_selection;
+ const fallbackReceipt=(await q("SELECT player_selection FROM draft_run_schedules WHERE day=$1::date AND environment='powered-cube'",[day])).rows[0].player_selection;
  assert.ok(fallbackReceipt?.strategy==='legacy_fallback'&&fallbackReceipt.fallback_reason,'Fallback must be recorded');
+ // Retention/refresh exercises only derived cache tables, never schedules.
+ if(acceptanceDays>1){
+  const last=reports.at(-1).day;
+  const fingerprint=async()=>(await q("SELECT md5(string_agg(to_jsonb(s)::text,'' ORDER BY day,environment)) digest FROM draft_run_schedules s WHERE day BETWEEN $1::date AND $2::date",[first,last])).rows[0].digest;
+  const before=await fingerprint(),refresh=await refreshPlayerDailies(client,new Date(reports.at(-2).day+'T20:00:00Z'));
+  assert.ok(refresh.results.every(r=>r.skippedPublished),'Published dates must not regenerate cache');
+  assert.ok(refresh.prunedBatches>0,'Obsolete simulated batches must be pruned');
+  assert.equal(await fingerprint(),before,'Cache retention must preserve every published receipt');
+ }
  assert.deepEqual(playerDailyRefreshDates(new Date('2026-11-01T07:30:00Z')),['2026-11-01','2026-11-02']);
- console.log(JSON.stringify({nativePlayerDaily:'passed',day,materialized:cold.results.length,rows:cold.results.reduce((n,x)=>n+x.rows,0),elapsedMs:Date.now()-started,reuse:reuse.results.length,report,revisionLock:true,legacyFallback:true}));
+ console.log(JSON.stringify({nativePlayerDaily:'passed',dates:reports.length,totalPredictions,elapsedMs:Date.now()-started,revisionLock,shortage,interruption,legacyFallback:true,reports}));
 }catch(error){
  console.error(JSON.stringify({nativePlayerDaily:'failed',reason:error?.playerDailyReason||error?.code||'acceptance_failed',assertion:error?.code==='ERR_ASSERTION'?error.message:undefined}));
  process.exitCode=1;

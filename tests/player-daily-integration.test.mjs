@@ -1,3 +1,4 @@
+import {playerDailyRefreshDates,materializePlayerDaily,prunePlayerDailyCache} from '../scripts/packone-materialize-player-daily.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import artifact from '../research/player-calibration-rank-age-env-43-fit.json' with {type:'json'};
@@ -160,4 +161,39 @@ test('receipt rejects reordered or duplicate puzzle identities and operational f
  assert.equal(playerDailyFallbackReason({pgCode:'42501'}),'database_permission');
  assert.equal(playerDailyFallbackReason({pgCode:'57014'}),'database_timeout');
  assert.equal(playerDailyFallbackReason({playerDailyReason:'serving_inputs_changed'}),'serving_inputs_changed');
+});
+
+test('refresh targets Pacific current/next day across DST, and skips already published dates',async()=>{
+ for(const [instant,expected] of [
+  ['2026-03-08T07:59:59Z',['2026-03-07','2026-03-08']],
+  ['2026-03-08T08:00:00Z',['2026-03-08','2026-03-09']],
+  ['2026-11-01T06:59:59Z',['2026-10-31','2026-11-01']],
+  ['2026-11-01T07:00:00Z',['2026-11-01','2026-11-02']],
+  ['2026-12-07T07:59:59Z',['2026-12-06','2026-12-07']],
+  ['2026-12-07T08:00:00Z',['2026-12-07','2026-12-08']]
+ ])assert.deepEqual(playerDailyRefreshDates(new Date(instant)),expected);
+ const client={query:async(sql,params)=>{
+  assert.equal(sql,'SELECT environment FROM draft_run_schedules WHERE day=$1::date');
+  assert.deepEqual(params,['2026-12-07']);
+  return {rows:['mixed','latest','powered-cube'].map(environment=>({environment}))};
+ }};
+ assert.deepEqual(await materializePlayerDaily(client,'2026-12-07',{skipPublished:true}),{day:'2026-12-07',results:[],skippedPublished:true});
+});
+test('retention deletes only derived expired batches and keeps the current revision',async()=>{
+ const client={query:async(sql,params)=>{
+  assert.match(sql,/DELETE FROM draft_run_player_daily_batches/);
+  assert.match(sql,/b.day<\$1::date-2/);
+  assert.match(sql,/b.serving_revision<>/);
+  assert.doesNotMatch(sql,/draft_run_schedules/);
+  assert.deepEqual(params,['2026-12-07']);return {rowCount:3};
+ }};
+ assert.deepEqual(await prunePlayerDailyCache(client,'2026-12-07'),{prunedBatches:3});
+});
+test('future release changes Latest plan on its serving day, not before',()=>{
+ const metadata=calendarRows.slice(-4).map(r=>({...r,regular_run:true,set_name:r.set_id}));
+ metadata.push({set_id:'future-fixture',release_date:'2026-12-07',status:'Live',regular_run:true,set_name:'Future'});
+ const before=planPlayerDaily({metadata,day:'2026-12-06',environment:'latest',seed:'transition-before'});
+ const after=planPlayerDaily({metadata,day:'2026-12-07',environment:'latest',seed:'transition-after'});
+ assert.ok(before.sets.every(s=>s!=='future-fixture'));
+ assert.ok(after.sets.every(s=>s==='future-fixture'));
 });

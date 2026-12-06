@@ -38,22 +38,26 @@ export async function materializePlayerDaily(client,day,{corpusVersion=DRAFT_RUN
    const params=playerDailyBatchParams(ctx,environment,setId),started=Date.now();
    await query('BEGIN');
    try{
+    const score=inventoryChoiceSQL(ctx.fit,[setId],snapshot,null,{latestSet,recency:ctx,materializeEnvironment:environment});
+    const marker='), raw AS MATERIALIZED (';
+    if(!score.includes(marker))throw Error('Prediction eligibility projection changed');
+    const expected=Number((await query(score.split(marker)[0]+') SELECT count(*)::int n FROM base')).rows[0]?.n);
+    if(!Number.isInteger(expected)||expected<=0)throw Error('Empty eligible prediction inventory');
     const batch=(await query(`INSERT INTO draft_run_player_daily_batches(day,environment,set_id,corpus_version,model_hash,calendar_hash,snapshot_id,serving_revision,model_version,policy_version)
       VALUES($1::date,$2,$3,$4,$5,$6,$7::bigint,$8::bigint,$9,$10)
       ON CONFLICT(day,environment,set_id,corpus_version,model_hash,calendar_hash,snapshot_id,serving_revision) DO NOTHING RETURNING id::text`,[...params,ctx.modelVersion,ctx.policyVersion])).rows[0];
     if(!batch){
      const old=(await query(`SELECT row_count,completed_at,model_version,policy_version,${PLAYER_DAILY_BATCH_COMPLETENESS} FROM draft_run_player_daily_batches b WHERE ${PLAYER_DAILY_BATCH_MATCH}`,params)).rows[0];
-     if(!old?.completed_at||old.model_version!==ctx.modelVersion||old.policy_version!==ctx.policyVersion||Number(old.row_count)<=0||Number(old.stored_count)!==Number(old.row_count)||Number(old.round_count)<1)throw Error('Incomplete or incompatible prediction batch');
+     if(!old?.completed_at||old.model_version!==ctx.modelVersion||old.policy_version!==ctx.policyVersion||Number(old.row_count)!==expected||Number(old.stored_count)!==expected||Number(old.round_count)<1)throw Error('Incomplete or incompatible prediction batch');
      await query('COMMIT');
      results.push({environment,setId,rows:Number(old.row_count),reused:true,elapsedMs:Date.now()-started});
      continue;
     }
-    const score=inventoryChoiceSQL(ctx.fit,[setId],snapshot,null,{latestSet,recency:ctx,materializeEnvironment:environment});
     const inserted=await query(`INSERT INTO draft_run_player_daily_predictions(batch_id,puzzle_id,round,slot,trophy,score)
       SELECT $1::bigint,puzzle_id,round,slot,trophy,score FROM (${score}) predictions`,[batch.id]);
     const current=await loadPlayerDailyContext(query,{day,corpusVersion,difficultyVersion,servingPolicyVersion});
     if(current.snapshotId!==ctx.snapshotId||current.servingRevision!==ctx.servingRevision||current.calendarHash!==ctx.calendarHash||current.modelHash!==ctx.modelHash)throw Error('Serving inputs changed while computing predictions');
-    if(!inserted.rowCount)throw Error('Empty prediction batch');
+    if(inserted.rowCount!==expected)throw Error('Prediction batch does not cover eligible inventory');
     // Serialize completion with the same row locked at publication. The
     // conditional row lock is rechecked if an invalidation wins the race.
     const completed=await query(`UPDATE draft_run_player_daily_batches SET row_count=$2,completed_at=now() WHERE id=$1::bigint
