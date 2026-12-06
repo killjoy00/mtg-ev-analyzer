@@ -159,7 +159,7 @@ async function auditSet(query,set,inputs){
    let start=performance.now();const c=await inventory.counts();durations.push(Math.round(performance.now()-start));
    if(observed&&JSON.stringify(observed)!==JSON.stringify(c))throw Error('Counts changed during benchmark.');
    observed=c;
-   if(c.matchingDrafts>=8){
+   if(c.playable){
     start=performance.now();const run=await sampleFilteredPractice(inventory,'representative-'+trial);draws.push(Math.round(performance.now()-start));
     for(const item of run){
      const e=byId.get(item.puzzle_id);
@@ -232,7 +232,7 @@ try{
    const inputs=await loadFilteredPracticeInputs(set,fs.readFileSync(ROOT+'/pins/'+set+'.json'));
    const report=await auditSet(query,set,inputs);save(set+'-audit',{set,...report});
    receipts.push({set,puzzles:scored.puzzles,printings,missing,strengthRatedPicks:scored.ready.strengthRatedPicks,validatedOptions:report.validatedOptions});
-   progress({stage:set+':audited',...receipts.at(-1),benchmark:report.benchmark.map(b=>({preset:b.preset,matchingDrafts:b.matchingDrafts,count_ms:b.count_ms,sample_ms:b.sample_ms}))});
+   progress({stage:set+':audited',...receipts.at(-1),benchmark:report.benchmark.map(b=>({preset:b.preset,playable:b.playable,count_ms:b.count_ms,sample_ms:b.sample_ms}))});
   }catch(error){const receipt=safeFailure(stage,error);failures.push(receipt);progress({status:'failed',...receipt});}
  }
  // Only the follow-up repair job executes the final optimized multi-set
@@ -249,7 +249,7 @@ try{
      let t=performance.now();const value=await inv.counts();durations.push(Math.round(performance.now()-t));
      if(counts&&JSON.stringify(value)!==JSON.stringify(counts))throw Error('Optimized counts changed.');
      counts=value;
-     if(counts.matchingDrafts>=8){t=performance.now();const run=await sampleFilteredPractice(inv,'optimized-'+i);draws.push(Math.round(performance.now()-t));if(run.length!==8)throw Error('Invalid optimized draw.');}
+     if(counts.playable){t=performance.now();const run=await sampleFilteredPractice(inv,'optimized-'+i);draws.push(Math.round(performance.now()-t));if(run.length!==8)throw Error('Invalid optimized draw.');}
     }
     benchmark.push({scope:setIds.length===1?'cube':setIds.length===ALL_SETS.length?'all-six':'five-regular',filter:label,...counts,count_ms:durations,sample_ms:draws});
    }

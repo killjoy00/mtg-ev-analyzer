@@ -44,10 +44,6 @@ export const FILTER_CATALOG={
         "label": "No rares"
       },
       {
-        "value": "no-rares-or-mythics",
-        "label": "No rares or mythics"
-      },
-      {
         "value": "one-rare",
         "label": "Exactly one rare"
       },
@@ -92,7 +88,7 @@ export const FILTER_CATALOG={
         "label": "Commons and uncommons only"
       }
     ],
-    "note": "Counts the cards shown. Rare and mythic are distinct."
+    "note": "Counts the cards in the pack. Rare and mythic are separate."
   },
   "packComposition": {
     "group": "pack",
@@ -145,6 +141,7 @@ export const FILTER_CATALOG={
     "group": "pack",
     "label": "Color concentration",
     "choice": "multiple",
+    "note": "At least half of the nonland cards are this color.",
     "options": [
       {
         "value": "W",
@@ -362,17 +359,6 @@ export const FILTER_CATALOG={
       }
     ]
   },
-  "trophyLand": {
-    "group": "trophy",
-    "label": "Land",
-    "choice": "multiple",
-    "options": [
-      {
-        "value": "land",
-        "label": "Land"
-      }
-    ]
-  },
   "trophyCardNames": {
     "group": "trophy",
     "label": "Selected card",
@@ -434,8 +420,9 @@ export const FILTER_CATALOG={
   },
   "priorColorPairs": {
     "group": "earlier",
-    "label": "Earlier color combinations",
+    "label": "Earlier color pairs",
     "choice": "multiple",
+    "note": "Earlier picks include both colors. They can include other colors too.",
     "options": [
       {
         "value": "WU",
@@ -588,7 +575,7 @@ export const FILTER_CATALOG={
   "pickPosition": {
     "group": "pick",
     "label": "Pick position",
-    "choice": "single",
+    "choice": "multiple",
     "options": [
       {
         "value": "p1p1",
@@ -774,9 +761,49 @@ export const FILTER_CATALOG={
       {
         "value": "RG",
         "label": "Red–Green"
+      },
+      {
+        "value": "WUB",
+        "label": "White–Blue–Black"
+      },
+      {
+        "value": "WUR",
+        "label": "White–Blue–Red"
+      },
+      {
+        "value": "WUG",
+        "label": "White–Blue–Green"
+      },
+      {
+        "value": "WBR",
+        "label": "White–Black–Red"
+      },
+      {
+        "value": "WBG",
+        "label": "White–Black–Green"
+      },
+      {
+        "value": "WRG",
+        "label": "White–Red–Green"
+      },
+      {
+        "value": "UBR",
+        "label": "Blue–Black–Red"
+      },
+      {
+        "value": "UBG",
+        "label": "Blue–Black–Green"
+      },
+      {
+        "value": "URG",
+        "label": "Blue–Red–Green"
+      },
+      {
+        "value": "BRG",
+        "label": "Black–Red–Green"
       }
     ],
-    "note": "Recorded main colors, even when the deck has a splash."
+    "note": "The deck's main colors, not counting a splash."
   },
   "deckColorCount": {
     "group": "deck",
@@ -784,15 +811,11 @@ export const FILTER_CATALOG={
     "choice": "multiple",
     "options": [
       {
-        "value": "mono",
-        "label": "Mono-colored"
-      },
-      {
         "value": "three-plus",
         "label": "Three or more colors"
       }
     ],
-    "note": "Three or more includes recorded splash colors."
+    "note": "Includes splash colors."
   }
 };
 export const FILTER_PRESETS=[
@@ -811,9 +834,6 @@ export const FILTER_PRESETS=[
     "filters": {
       "packStrengthQuintile": [
         "1"
-      ],
-      "packStrengthTraits": [
-        "no-strong"
       ]
     }
   },

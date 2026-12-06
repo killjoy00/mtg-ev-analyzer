@@ -69,7 +69,7 @@ export function auditFact(p,inputs){
  const trophy=targets.length===1?pack[targets[0]]:null;
  const pg=group(pack),eg=group(early),sp=spells(pack),es=spells(early);
  const colorShares=known(sp,'colors')?[...C].map(c=>sp.length?sp.filter(x=>x.colors&bit(c)).length/sp.length:0):null;
- const concentrated=colorShares?mask([...C].filter((_,i)=>colorShares[i]>=2/3)):null;
+ const colorSpells=known(sp,'colors')?[...C].map(c=>sp.filter(x=>x.colors&bit(c)).length):null;
  const earlierColors=known(es,'colors')?mask(uniq(es.flatMap(x=>[...C].filter(c=>x.colors&bit(c))))):null;
  const rated=known(pack,'strengthBasic')?pack.filter(x=>!x.strengthBasic):null;
  const ss=inputs.strength&&rated?.length&&known(rated,'points')?[...rated].sort((x,y)=>y.points-x.points):null;
@@ -84,7 +84,7 @@ export function auditFact(p,inputs){
  pack_size:pg.size,pack_names:pg.names,pack_common:pg.common,pack_uncommon:pg.uncommon,pack_rare:pg.rare,pack_mythic:pg.mythic,pack_special:pg.special,pack_creatures:pg.creatures,pack_planeswalkers:pg.planeswalkers,pack_nonbasic_lands:pg.nonbasicLands,
  trophy_name:trophy?.name??null,trophy_rarity:trophy?.rarity??null,trophy_types:trophy?.types??null,
  prior_size:eg.size,prior_names:eg.names,prior_rare:eg.rare,prior_mythic:eg.mythic,prior_creatures:eg.creatures,first_rarity:early?.[0]?.rarity??null,
- source_event_type:event,premier_record:record,pack_multicolor:cnt(pack,'colors',x=>pop(x.colors)>=2),pack_colorless:cnt(sp,'colors',x=>x.colors===0),pack_concentrated_colors:concentrated,pack_nonland_spells:sp?.length??null,
+ source_event_type:event,premier_record:record,pack_multicolor:cnt(pack,'colors',x=>pop(x.colors)>=2),pack_colorless:cnt(sp,'colors',x=>x.colors===0),pack_color_spells:colorSpells,pack_nonland_spells:sp?.length??null,
  pack_cheap_spells:mana(pack,x=>x.mv<=2),pack_expensive_spells:mana(pack,x=>x.mv>=5),pack_creature_types:known(pack,'subtypes')?uniq(pack.flatMap(x=>x.subtypes)):null,
  trophy_colors:trophy?.colors??null,trophy_mana_value:trophy?.mv??null,prior_colors:earlierColors,prior_multicolor:boolCount(cnt(es,'colors',x=>pop(x.colors)>=2)),prior_cheap_creature:boolCount(mana(early,x=>x.creature&&x.mv<=2)),prior_expensive_spell:boolCount(mana(early,x=>x.mv>=5)),
  pack_best_strength:ss?ss[0].points:null,pack_top3_strength:ss?.length>=3?Math.round((ss[0].points+ss[1].points+ss[2].points)/3*1e6)/1e6:null,pack_strength_gap:ss?.length>=2?ss[0].points-ss[1].points:null,
@@ -113,11 +113,11 @@ export function expectedOption(e,k,v){
  const size=a.pack_size,pc=a.pack_creatures;
  const strength=()=>({ 'no-strong':eq(a.pack_strong_count,0),'one-exceptional':eq(a.pack_exceptional_count,1),'multiple-exceptional':ge(a.pack_exceptional_count,2),deep:ge(a.pack_strong_count,3),'strong-common':a.pack_strong_common,'weak-rare-strong-common':a.pack_weak_rare_strong_common})[v];
  switch(k){
- case 'packRarity':return ({'no-rares':eq(rar,0),'no-rares-or-mythics':eq(sum(rar,my),0),'one-rare':eq(rar,1),'two-rares':eq(rar,2),'three-rares':eq(rar,3),'three-plus-rares':ge(rar,3),'four-plus-rares':ge(rar,4),'has-mythic':ge(my,1),'multiple-mythics':ge(my,2),'no-mythics':eq(my,0),'three-plus-rares-mythics':ge(sum(rar,my),3),'commons-only':size==null?null:eq(a.pack_common,size),'commons-uncommons-only':size==null?null:eq(sum(a.pack_common,a.pack_uncommon),size)})[v];
+ case 'packRarity':return ({'no-rares':eq(rar,0),'one-rare':eq(rar,1),'two-rares':eq(rar,2),'three-rares':eq(rar,3),'three-plus-rares':ge(rar,3),'four-plus-rares':ge(rar,4),'has-mythic':ge(my,1),'multiple-mythics':ge(my,2),'no-mythics':eq(my,0),'three-plus-rares-mythics':ge(sum(rar,my),3),'commons-only':size==null?null:eq(a.pack_common,size),'commons-uncommons-only':size==null?null:eq(sum(a.pack_common,a.pack_uncommon),size)})[v];
  case 'packComposition':return ({planeswalker:gt(a.pack_planeswalkers,0),'nonbasic-land':gt(a.pack_nonbasic_lands,0),'creature-heavy':pc==null||size==null?null:3*pc>=2*size,'noncreature-heavy':pc==null||size==null?null:3*(size-pc)>=2*size})[v];
  case 'packCardNames':return includes(a.pack_names,v);
  case 'packColorComposition':return ({'has-multicolor':ge(a.pack_multicolor,1),'multiple-multicolor':ge(a.pack_multicolor,2),colorless:ge(a.pack_colorless,1)})[v];
- case 'packConcentratedColors':return has(a.pack_concentrated_colors,v);
+ case 'packConcentratedColors':return a.pack_color_spells==null||a.pack_nonland_spells==null?null:a.pack_nonland_spells>0&&2*a.pack_color_spells[C.indexOf(v)]>=a.pack_nonland_spells;
  case 'packManaCurve':{const n=v==='cheap-heavy'?a.pack_cheap_spells:a.pack_expensive_spells;return and(ge(n,3),n==null||a.pack_nonland_spells==null?null:(v==='cheap-heavy'?2:3)*n>=a.pack_nonland_spells);}
  case 'packCreatureTypes':return includes(a.pack_creature_types,v);
  case 'packStrengthQuintile':return eq(e.quintile,Number(v));
@@ -126,7 +126,6 @@ export function expectedOption(e,k,v){
  case 'trophyRarity':return eq(a.trophy_rarity,v);
  case 'trophyManaValue':return cmp(a.trophy_mana_value,n=>v==='0-2'?n>=0&&n<=2:v==='3-4'?n>=3&&n<=4:n>=5);
  case 'trophyTypes':return includes(a.trophy_types,v);
- case 'trophyLand':return includes(a.trophy_types,'Land');
  case 'trophyCardNames':return eq(a.trophy_name,v);
  case 'trophyStrength':return v==='strongest'?a.trophy_strongest:a.trophy_passed_stronger;
  case 'trophyColorFit':return row.trophy_off_colour;
@@ -146,7 +145,7 @@ export function expectedOption(e,k,v){
  case 'premierRecord':return and(eq(a.source_event_type,'PremierDraft'),eq(a.premier_record,v));
  case 'deckCardNames':return includes(d?.deck_names,v);
  case 'deckMainColors':return eq(d?.main_colors,mask([...v]));
- case 'deckColorCount':return d?.main_colors==null||d?.splash_colors==null?null:v==='mono'?pop(d.main_colors|d.splash_colors)===1:pop(d.main_colors|d.splash_colors)>=3;
+ case 'deckColorCount':return d?.main_colors==null||d?.splash_colors==null?null:pop(d.main_colors|d.splash_colors)>=3;
  default:throw Error('Unexpected filter criterion.');
  }
 }
