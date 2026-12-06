@@ -1,3 +1,4 @@
+import {FILTER_THRESHOLDS} from './filtered-practice-details.mjs';
 import {normalizePracticeFilters} from '../practice-filter-catalog.mjs';
 import {maxRunPick} from '../draft-run-policy.mjs';
 import {slotPredicate} from '../draft-run-difficulty.mjs';
@@ -8,6 +9,110 @@ export const FILTERED_PRACTICE_ATTRIBUTE_VERSION="filtered-practice-facts-v2";
 const ATTRIBUTE_VERSION=FILTERED_PRACTICE_ATTRIBUTE_VERSION;
 const V7_VERSION="gameplay-risk-v1";
 const fixed={
+  ...{
+  "packColorComposition": {
+    "has-multicolor": "a.pack_multicolor>=1",
+    "multiple-multicolor": "a.pack_multicolor>=2",
+    "colorless": "a.pack_colorless>=1"
+  },
+  "packConcentratedColors": {
+    "W": "(a.pack_concentrated_colors::int & 1)<>0",
+    "U": "(a.pack_concentrated_colors::int & 2)<>0",
+    "B": "(a.pack_concentrated_colors::int & 4)<>0",
+    "R": "(a.pack_concentrated_colors::int & 8)<>0",
+    "G": "(a.pack_concentrated_colors::int & 16)<>0"
+  },
+  "packManaCurve": {
+    "cheap-heavy": `a.pack_cheap_spells>=${FILTER_THRESHOLDS.manySpells}`,
+    "expensive-heavy": `a.pack_expensive_spells>=${FILTER_THRESHOLDS.manySpells}`
+  },
+  "packStrengthQuintile": {
+    "1": "pack1_filter_strength_quintile(a.pack_top3_strength,c.cohort_size,c.cutoff_1,c.cutoff_2,c.cutoff_3,c.cutoff_4)=1",
+    "2": "pack1_filter_strength_quintile(a.pack_top3_strength,c.cohort_size,c.cutoff_1,c.cutoff_2,c.cutoff_3,c.cutoff_4)=2",
+    "3": "pack1_filter_strength_quintile(a.pack_top3_strength,c.cohort_size,c.cutoff_1,c.cutoff_2,c.cutoff_3,c.cutoff_4)=3",
+    "4": "pack1_filter_strength_quintile(a.pack_top3_strength,c.cohort_size,c.cutoff_1,c.cutoff_2,c.cutoff_3,c.cutoff_4)=4",
+    "5": "pack1_filter_strength_quintile(a.pack_top3_strength,c.cohort_size,c.cutoff_1,c.cutoff_2,c.cutoff_3,c.cutoff_4)=5"
+  },
+  "packStrengthTraits": {
+    "no-strong": "a.pack_strong_count=0",
+    "one-exceptional": "a.pack_exceptional_count=1",
+    "multiple-exceptional": "a.pack_exceptional_count>=2",
+    "deep": `a.pack_strong_count>=${FILTER_THRESHOLDS.deepStrong}`,
+    "strong-common": "a.pack_strong_common",
+    "weak-rare-strong-common": "a.pack_weak_rare_strong_common"
+  },
+  "trophyColors": {
+    "W": "(a.trophy_colors::int & 1)<>0",
+    "U": "(a.trophy_colors::int & 2)<>0",
+    "B": "(a.trophy_colors::int & 4)<>0",
+    "R": "(a.trophy_colors::int & 8)<>0",
+    "G": "(a.trophy_colors::int & 16)<>0",
+    "multicolor": "bit_count((a.trophy_colors)::int::bit(5))>=2",
+    "colorless": "a.trophy_colors=0"
+  },
+  "trophyManaValue": {
+    "0-2": "a.trophy_mana_value BETWEEN 0 AND 2",
+    "3-4": "a.trophy_mana_value BETWEEN 3 AND 4",
+    "5-plus": "a.trophy_mana_value>=5"
+  },
+  "trophyStrength": {
+    "strongest": "a.trophy_strongest",
+    "passed-stronger": "a.trophy_passed_stronger"
+  },
+  "trophyColorFit": {
+    "off-color": "f.trophy_off_colour"
+  },
+  "priorColors": {
+    "W": "(a.prior_colors::int & 1)<>0",
+    "U": "(a.prior_colors::int & 2)<>0",
+    "B": "(a.prior_colors::int & 4)<>0",
+    "R": "(a.prior_colors::int & 8)<>0",
+    "G": "(a.prior_colors::int & 16)<>0"
+  },
+  "priorColorPairs": {
+    "WU": "(a.prior_colors::int & 3)=3",
+    "WB": "(a.prior_colors::int & 5)=5",
+    "WR": "(a.prior_colors::int & 9)=9",
+    "WG": "(a.prior_colors::int & 17)=17",
+    "UB": "(a.prior_colors::int & 6)=6",
+    "UR": "(a.prior_colors::int & 10)=10",
+    "UG": "(a.prior_colors::int & 18)=18",
+    "BR": "(a.prior_colors::int & 12)=12",
+    "BG": "(a.prior_colors::int & 20)=20",
+    "RG": "(a.prior_colors::int & 24)=24"
+  },
+  "priorMulticolor": {
+    "multicolor": "a.prior_multicolor"
+  },
+  "priorMana": {
+    "cheap-creature": "a.prior_cheap_creature",
+    "expensive-spell": "a.prior_expensive_spell"
+  },
+  "priorFirstStrength": {
+    "exceptional": "a.first_exceptional"
+  },
+  "priorColorCount": {
+    "one": "bit_count((a.prior_colors)::int::bit(5))=1",
+    "two": "bit_count((a.prior_colors)::int::bit(5))=2",
+    "three-plus": "bit_count((a.prior_colors)::int::bit(5))>=3"
+  },
+  "deckMainColors": {
+    "WU": "d.main_colors=3",
+    "WB": "d.main_colors=5",
+    "WR": "d.main_colors=9",
+    "WG": "d.main_colors=17",
+    "UB": "d.main_colors=6",
+    "UR": "d.main_colors=10",
+    "UG": "d.main_colors=18",
+    "BR": "d.main_colors=12",
+    "BG": "d.main_colors=20",
+    "RG": "d.main_colors=24"
+  },
+  "deckColorCount": {
+    "mono": "bit_count(((d.main_colors::int | d.splash_colors::int))::int::bit(5))=1",
+    "three-plus": "bit_count(((d.main_colors::int | d.splash_colors::int))::int::bit(5))>=3"
+  }
+},
   "packRarity": {
     "no-rares": "a.pack_rare=0",
     "no-rares-or-mythics": "a.pack_rare+a.pack_mythic=0",
@@ -61,15 +166,15 @@ const fixed={
     "disagree": "r.target_support_ratio<0.2"
   },
   "trophyLand": {
-    "land": "f.trophy_is_land"
+    "land": "'Land'=ANY(a.trophy_types)"
   },
   "priorRarity": {
     "rare": "a.prior_rare>0",
     "mythic": "a.prior_mythic>0"
   },
   "priorFirstRarity": {
-    "common": "a.first_rarity='common'",
-    "rare-or-mythic": "a.first_rarity IN ('rare','mythic')"
+    "common": "a.prior_size>0 AND a.first_rarity='common'",
+    "rare-or-mythic": "a.prior_size>0 AND a.first_rarity IN ('rare','mythic')"
   },
   "priorComposition": {
     "creature-heavy": "a.prior_size>0 AND 3*a.prior_creatures>=2*a.prior_size",
@@ -77,6 +182,8 @@ const fixed={
   }
 };
 const scalar={
+  "packCreatureTypes": {"column":"a.pack_creature_types","array":true,"names":true},
+  "deckCardNames": {"column":"d.deck_names","array":true,"names":true},
   "trophyRarity": {
     "column": "a.trophy_rarity",
     "values": [
@@ -172,7 +279,9 @@ export function createFilteredPracticeInventory(query,{snapshotId,snapshotRevisi
   const from="FROM draft_run_serving_inventory i "+
     "LEFT JOIN draft_run_filtered_practice_facts a ON a.puzzle_id=i.puzzle_id AND a.attribute_version=$4 "+
     "LEFT JOIN draft_run_puzzle_ratings r ON r.puzzle_id=i.puzzle_id AND r.difficulty_version=$3 "+
-    "LEFT JOIN draft_run_puzzle_selection_features f ON f.puzzle_id=i.puzzle_id AND f.feature_version=$5";
+    "LEFT JOIN draft_run_puzzle_selection_features f ON f.puzzle_id=i.puzzle_id AND f.feature_version=$5"+
+    (Object.keys(predicate.filters).some(k=>k.startsWith("deck"))?" LEFT JOIN draft_run_filtered_practice_decks d ON d.set_id=i.set_id AND d.source_draft_hash=i.source_draft_hash AND d.source_event_type=a.source_event_type AND d.attribute_version=$4":"")+
+    (Object.hasOwn(predicate.filters,"packStrengthQuintile")?" LEFT JOIN draft_run_filtered_practice_cutoffs c ON c.snapshot_id=i.snapshot_id AND c.set_id=i.set_id AND c.source_event_type=a.source_event_type AND c.pick_number=i.pick_number AND c.attribute_version=$4 AND c.strength_sha256=a.strength_sha256":"");
   const base="i.snapshot_id=$1::bigint AND i.set_id=ANY(ARRAY(SELECT jsonb_array_elements_text($2::jsonb))) "+
     "AND i.pick_number BETWEEN 1 AND CASE WHEN i.set_id='powered-cube' THEN $8::int ELSE $7::int END "+
     "AND NOT EXISTS(SELECT 1 FROM protected x WHERE x.puzzle_id=i.puzzle_id) "+
