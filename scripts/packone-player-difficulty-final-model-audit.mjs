@@ -5,7 +5,9 @@
 import {Client} from 'pg';
 import {environmentCalibration} from './packone-player-difficulty-environment-study.mjs';
 import {DAY_CHOICE_SQL} from './packone-player-difficulty-day-choice-panel.mjs';
-export function finalModelAudit(input, mode='all'){
+export const RELEASE_ORDER_SQL = `SELECT DISTINCT release_date::text release_date FROM draft_run_environment_policy WHERE set_id<>'powered-cube' AND regular_run AND release_date IS NOT NULL ORDER BY 1`;
+export function finalModelAudit(input, mode='all', releaseDates=[]){
+ if(mode==='rank'&&!releaseDates.length)throw Error('Historical release dates required');
  const sum=(a,f)=>a.reduce((s,r)=>s+f(r),0), rd=(v,d=2)=>Number.isFinite(v)?+v.toFixed(d):null, clip=(v,a,b)=>Math.max(a,Math.min(b,v));
  const metric=(a,p)=>{
   if(!a.length)return null;
@@ -17,6 +19,14 @@ export function finalModelAudit(input, mode='all'){
  const ageDays=r=>Math.round((Date.parse(r.day)-Date.parse(r.release))/86400000);
  const ageBands=[['0–60',0,60],['61–120',61,120],['121–365',121,365],['366–730',366,730],['731+',731,100000]];
  const mainGroups=(rows,p)=>{const a=rows.filter(r=>r.environment==='mixed'&&!r.cube);return {bands:Object.fromEntries(ageBands.map(([k,l,h])=>[k,metric(a.filter(r=>ageDays(r)>=l&&ageDays(r)<=h),p)])),sets:Object.fromEntries([...new Set(a.map(r=>r.set))].sort().map(k=>[k,metric(a.filter(r=>r.set===k),p)]))}};
+ const overlap=(rows,p,key)=>{
+  const bins=new Map;for(const r of rows.filter(r=>r.environment==='mixed'||r.environment==='latest')){const k=key(r),b=bins.get(k)||{mixed:[],latest:[]};b[r.environment].push(r);bins.set(k,b)}
+  const comparable=[...bins.values()].filter(b=>b.mixed.length&&b.latest.length),stats=a=>{const n=sum(a,r=>r.n);return {n,t:100*sum(a,r=>r.tm)/n,s:sum(a,r=>r.earned)/n,pt:100*sum(a,r=>r.n*p(r).t)/n,ps:100*sum(a,r=>r.n*p(r).s)/n}};
+  const pairs=comparable.map(b=>({a:stats(b.mixed),b:stats(b.latest)})),W=sum(pairs,v=>Math.min(v.a.n,v.b.n));if(!W)return null;
+  const gap=k=>rd(sum(pairs,v=>Math.min(v.a.n,v.b.n)*(v.b[k]-v.a[k]))/W);
+  return {groups:pairs.length,mainAnswers:sum(pairs,v=>v.a.n),latestAnswers:sum(pairs,v=>v.b.n),weight:W,actualT:gap('t'),actualS:gap('s'),predT:gap('pt'),predS:gap('ps'),unexplainedT:rd(gap('t')-gap('pt')),unexplainedS:rd(gap('s')-gap('ps'))};
+ };
+ const rankAudit=(rows,p)=>({rankGroups:Object.fromEntries(['mixed','latest'].map(e=>[e,Object.fromEntries([0,1,2,'3+'].map(k=>[k,metric(rows.filter(r=>r.environment===e&&(k==='3+'?r.rank>=3:r.rank===k)),p)]))])),sameSetWeek:overlap(rows,p,r=>r.set+':'+Math.floor((Date.parse(r.day)/86400000+3)/7)),samePuzzle:overlap(rows,p,r=>r.id)});
  const residuals=(rows,p)=>{
   const a=rows.filter(r=>r.n>=50);
   const group=(name,test)=>{const b=a.filter(test);if(b.length<10)return null;const N=sum(b,r=>r.n);return {name,cells:b.length,answers:N,biasT:rd(100*sum(b,r=>r.n*(p(r).t-r.t))/N),biasS:rd(100*sum(b,r=>r.n*(p(r).s-r.s))/N),absT:rd(100*sum(b,r=>r.n*Math.abs(p(r).t-r.t))/N),absS:rd(100*sum(b,r=>r.n*Math.abs(p(r).s-r.s))/N)}};
@@ -30,7 +40,8 @@ export function finalModelAudit(input, mode='all'){
   ['reference',{env:true,color:true}],['conservative-mana',{env:true,color:true,safeMana:true}],['no-mana',{env:true,color:true,noMana:true}],
   ['no-regular-age-or-env',{cubeDepth:true,color:true,noLatestColor:true}],['age-only',{age:true,color:true,noLatestColor:true}],['age-plus-env',{env:true,age:true,color:true}],
   ['no-shape',{env:true,color:true},[3,4,5]],['no-rarity',{env:true,color:true},[6,7,20]],['no-type',{env:true,color:true},[8,9,10,21]],
-  ['no-depth-interactions',{env:true,color:true},[12,16,17,25,26,27,28,30]],['no-grade',{env:true,color:true},[2,5]]
+  ['no-depth-interactions',{env:true,color:true},[12,16,17,25,26,27,28,30]],['no-grade',{env:true,color:true},[2,5]],
+  ['rank-only',{rank:true,cubeDepth:true,color:true,noLatestColor:true}],['rank-age',{rank:true,age:true,color:true,noLatestColor:true}],['rank-age-env',{rank:true,age:true,env:true,color:true}]
  ];
  function solve(A,b){const n=b.length;A=A.map((r,i)=>[...r,b[i]]);for(let k=0;k<n;k++){let m=k;for(let i=k+1;i<n;i++)if(Math.abs(A[i][k])>Math.abs(A[m][k]))m=i;[A[m],A[k]]=[A[k],A[m]];const d=A[k][k];if(Math.abs(d)<1e-12)throw Error('singular direct fit');for(let j=k;j<=n;j++)A[k][j]/=d;for(let i=0;i<n;i++)if(i!==k){const x=A[i][k];for(let j=k;j<=n;j++)A[i][j]-=x*A[k][j]}}return A.map(r=>r[n])}
  function directFeatures(r,context){const alt=r.cards.filter(c=>!c.t), a=sum(alt,c=>c.p*c.g)/Math.max(1e-10,sum(alt,c=>c.p)),lo=Math.min(...alt.map(c=>c.g)),hi=Math.max(...alt.map(c=>c.g)),l=Math.log(Math.max(.001,r.find)/Math.max(.001,1-r.find)),x=[l,r.expected,a,a*l,sum(r.cards,c=>c.g<.5?c.p:0),sum(alt,c=>c.g>=.2&&c.g<=.7?c.p:0),hi];if(context){const stage=r.round/8,latest=+(r.environment==='latest');x.push(stage,stage*l,stage*r.expected,+r.cube,+r.cube*stage,latest,latest*l,latest*r.expected,r.age,r.age*l,r.age*r.expected)}return {x,lo,hi}}
@@ -40,19 +51,22 @@ export function finalModelAudit(input, mode='all'){
    return f=>sig(x(f).reduce((s,z,j)=>s+z*w[j],0))};
   const t=fit('t'),m=fit('m');return r=>{const f=directFeatures(r,context),p=t(f);return {t:p,s:p+(1-p)*(f.lo+(f.hi-f.lo)*m(f))}}}
  function directAudit(rows,train,later,context,all){const p=new Map;for(let f=0;f<5;f++){const fit=directFit(rows.filter(r=>r.source%5!==f),context,all);for(const r of rows.filter(r=>r.source%5===f))p.set(r,fit(r))}const m=directFit(train,context,all);return {full:compare(rows,r=>p.get(r)),later:compare(later,m)}}
- const report={mode,models:{},direct:{},recency:{},residuals:{}};
+ const report={mode,models:{},direct:{},recency:{},residuals:{},rank:{}};
  for(const [name,spec,drop] of specs){
+  if(mode==='rank'&&!['reference','age-only','rank-only','rank-age','rank-age-env'].includes(name))continue;
+  if(mode!=='rank'&&name.startsWith('rank-'))continue;
   if(mode==='recency'&&!['reference','no-regular-age-or-env','age-only','age-plus-env'].includes(name))continue;
   if(mode==='ablation'&&['no-regular-age-or-env','age-only','age-plus-env'].includes(name))continue;
-  environmentCalibration(input,name,{maxIter:150,cold:false,auditSpec:spec,dropFeatures:drop,onAudit:({rows,train,later,fullPredict,laterPredict,diagnostics})=>{
+  environmentCalibration(input,name,{maxIter:150,cold:false,auditSpec:spec,releaseDates,dropFeatures:drop,onAudit:({rows,train,later,fullPredict,laterPredict,diagnostics})=>{
    const fp=new Map(rows.map(r=>[r,fullPredict(r)])),lp=new Map(later.map(r=>[r,laterPredict(r)])),p=r=>fp.get(r),q=r=>lp.get(r);
    report.models[name]={features:diagnostics.train.d,gradient:Math.max(diagnostics.train.gradient,...diagnostics.full.map(f=>f.gradient)),full:compare(rows,p),later:compare(later,q)};
    if(['reference','no-regular-age-or-env','age-only','age-plus-env'].includes(name))report.recency[name]={full:mainGroups(rows,p),later:mainGroups(later,q)};
-   if(name==='reference'){report.residuals={full:residuals(rows,p),later:residuals(later,q)};if(mode!=='recency'){report.direct.prior=directAudit(rows,train,later,false,false);report.direct.all=directAudit(rows,train,later,false,true);report.direct.context=directAudit(rows,train,later,true,true)}}
+   if(mode==='rank')report.rank[name]={full:rankAudit(rows,p),later:rankAudit(later,q)};
+   if(name==='reference'){report.residuals={full:residuals(rows,p),later:residuals(later,q)};if(!['recency','rank'].includes(mode)){report.direct.prior=directAudit(rows,train,later,false,false);report.direct.all=directAudit(rows,train,later,false,true);report.direct.context=directAudit(rows,train,later,true,true)}}
   }});
  }
  return report;
 }
 if(process.argv[1]&&new URL(import.meta.url).pathname===process.argv[1]){
- if(!process.env.DATABASE_URL)throw Error('Private read-only DATABASE_URL required');const client=new Client({connectionString:process.env.DATABASE_URL,statement_timeout:55000});await client.connect();try{await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');if((await client.query('SHOW transaction_read_only')).rows[0].transaction_read_only!=='on')throw Error('Read-only transaction required');const panel=await client.query(DAY_CHOICE_SQL);const report=finalModelAudit(panel.rows,process.argv[2]||'all');await client.query('ROLLBACK');console.log(JSON.stringify(report,null,2))}finally{await client.end()}
+ if(!process.env.DATABASE_URL)throw Error('Private read-only DATABASE_URL required');const client=new Client({connectionString:process.env.DATABASE_URL,statement_timeout:55000});await client.connect();try{await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');if((await client.query('SHOW transaction_read_only')).rows[0].transaction_read_only!=='on')throw Error('Read-only transaction required');const panel=await client.query(DAY_CHOICE_SQL);const mode=process.argv[2]||'all';const dates=mode==='rank'?(await client.query(RELEASE_ORDER_SQL)).rows.map(r=>r.release_date):[];const report=finalModelAudit(panel.rows,mode,dates);await client.query('ROLLBACK');console.log(JSON.stringify(report,null,2))}finally{await client.end()}
 }
