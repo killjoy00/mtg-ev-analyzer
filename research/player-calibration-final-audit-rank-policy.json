@@ -1,0 +1,3656 @@
+{
+  "reference": {
+    "cohort": {
+      "all": {
+        "puzzles": 1754,
+        "cells": 1782,
+        "answers": 138791,
+        "t": 50.4,
+        "s": 76.6
+      },
+      "early": {
+        "puzzles": 626,
+        "cells": 631,
+        "answers": 1626,
+        "t": 43.2,
+        "s": 71
+      },
+      "train": {
+        "puzzles": 1337,
+        "cells": 1350,
+        "answers": 104061,
+        "t": 49.1,
+        "s": 76.1
+      },
+      "later": {
+        "puzzles": 346,
+        "cells": 346,
+        "answers": 28062,
+        "t": 54,
+        "s": 78.1
+      },
+      "seenLater": {
+        "puzzles": 86,
+        "cells": 86,
+        "answers": 6668,
+        "t": 55.8,
+        "s": 78.8
+      },
+      "matchedMainLatest": 5,
+      "matchedTotals": {
+        "main": 231,
+        "latest": 263
+      }
+    },
+    "metrics": {
+      "full": {
+        "all": {
+          "puzzles": 1754,
+          "cells": 1782,
+          "answers": 138791,
+          "t": 50.4,
+          "s": 76.6,
+          "biasT": -0.01,
+          "biasS": -0.06,
+          "brier": 0.206,
+          "logloss": 1.2462,
+          "scoreRMSE": 32.48,
+          "trophyCalibration": {
+            "intercept": 0,
+            "slope": 0.933
+          },
+          "scoreSlope": 0.864,
+          "wellSampled": {
+            "puzzles": 1096,
+            "cells": 1099,
+            "answers": 136803,
+            "t": 50.5,
+            "s": 76.7
+          },
+          "noiseCorrectedT": 14.17,
+          "noiseCorrectedS": 9.54
+        },
+        "recent": {
+          "puzzles": 1142,
+          "cells": 1151,
+          "answers": 137165,
+          "t": 50.5,
+          "s": 76.7,
+          "biasT": -0.05,
+          "biasS": -0.11,
+          "brier": 0.206,
+          "logloss": 1.2436,
+          "scoreRMSE": 32.45,
+          "trophyCalibration": {
+            "intercept": 0.002,
+            "slope": 0.933
+          },
+          "scoreSlope": 0.862,
+          "wellSampled": {
+            "puzzles": 1096,
+            "cells": 1099,
+            "answers": 136803,
+            "t": 50.5,
+            "s": 76.7
+          },
+          "noiseCorrectedT": 14.17,
+          "noiseCorrectedS": 9.54
+        },
+        "env": {
+          "mixed": {
+            "puzzles": 604,
+            "cells": 605,
+            "answers": 53775,
+            "t": 48,
+            "s": 73,
+            "biasT": -0.03,
+            "biasS": -0.36,
+            "brier": 0.2153,
+            "logloss": 1.3178,
+            "scoreRMSE": 35.31,
+            "trophyCalibration": {
+              "intercept": -0.004,
+              "slope": 0.936
+            },
+            "scoreSlope": 0.86,
+            "wellSampled": {
+              "puzzles": 368,
+              "cells": 368,
+              "answers": 52994,
+              "t": 48.1,
+              "s": 73.1
+            },
+            "noiseCorrectedT": 14.2,
+            "noiseCorrectedS": 10.68
+          },
+          "latest": {
+            "puzzles": 543,
+            "cells": 548,
+            "answers": 46080,
+            "t": 56.6,
+            "s": 81.7,
+            "biasT": -0.01,
+            "biasS": -0.09,
+            "brier": 0.1915,
+            "logloss": 1.0235,
+            "scoreRMSE": 29.61,
+            "trophyCalibration": {
+              "intercept": 0.018,
+              "slope": 0.918
+            },
+            "scoreSlope": 0.767,
+            "wellSampled": {
+              "puzzles": 363,
+              "cells": 364,
+              "answers": 45549,
+              "t": 56.7,
+              "s": 81.8
+            },
+            "noiseCorrectedT": 13.79,
+            "noiseCorrectedS": 8.18
+          },
+          "powered-cube": {
+            "puzzles": 612,
+            "cells": 629,
+            "answers": 38936,
+            "t": 46.5,
+            "s": 75.6,
+            "biasT": 0.01,
+            "biasS": 0.4,
+            "brier": 0.2103,
+            "logloss": 1.4108,
+            "scoreRMSE": 31.64,
+            "trophyCalibration": {
+              "intercept": -0.008,
+              "slope": 0.944
+            },
+            "scoreSlope": 0.879,
+            "wellSampled": {
+              "puzzles": 366,
+              "cells": 367,
+              "answers": 38260,
+              "t": 46.5,
+              "s": 75.6
+            },
+            "noiseCorrectedT": 14.58,
+            "noiseCorrectedS": 9.39
+          }
+        }
+      },
+      "later": {
+        "all": {
+          "puzzles": 346,
+          "cells": 346,
+          "answers": 28062,
+          "t": 54,
+          "s": 78.1,
+          "biasT": -2.88,
+          "biasS": -2.22,
+          "brier": 0.2046,
+          "logloss": 1.1842,
+          "scoreRMSE": 32.11,
+          "trophyCalibration": {
+            "intercept": 0.143,
+            "slope": 0.952
+          },
+          "scoreSlope": 0.823,
+          "wellSampled": {
+            "puzzles": 346,
+            "cells": 346,
+            "answers": 28062,
+            "t": 54,
+            "s": 78.1
+          },
+          "noiseCorrectedT": 14.9,
+          "noiseCorrectedS": 9.71
+        },
+        "recent": {
+          "puzzles": 346,
+          "cells": 346,
+          "answers": 28062,
+          "t": 54,
+          "s": 78.1,
+          "biasT": -2.88,
+          "biasS": -2.22,
+          "brier": 0.2046,
+          "logloss": 1.1842,
+          "scoreRMSE": 32.11,
+          "trophyCalibration": {
+            "intercept": 0.143,
+            "slope": 0.952
+          },
+          "scoreSlope": 0.823,
+          "wellSampled": {
+            "puzzles": 346,
+            "cells": 346,
+            "answers": 28062,
+            "t": 54,
+            "s": 78.1
+          },
+          "noiseCorrectedT": 14.9,
+          "noiseCorrectedS": 9.71
+        },
+        "env": {
+          "mixed": {
+            "puzzles": 132,
+            "cells": 132,
+            "answers": 11495,
+            "t": 53.5,
+            "s": 73.2,
+            "biasT": -2.39,
+            "biasS": -1.05,
+            "brier": 0.2157,
+            "logloss": 1.2585,
+            "scoreRMSE": 35.9,
+            "trophyCalibration": {
+              "intercept": 0.114,
+              "slope": 0.926
+            },
+            "scoreSlope": 0.758,
+            "wellSampled": {
+              "puzzles": 132,
+              "cells": 132,
+              "answers": 11495,
+              "t": 53.5,
+              "s": 73.2
+            },
+            "noiseCorrectedT": 14.97,
+            "noiseCorrectedS": 10.53
+          },
+          "latest": {
+            "puzzles": 109,
+            "cells": 109,
+            "answers": 8031,
+            "t": 58.1,
+            "s": 84.4,
+            "biasT": -2.65,
+            "biasS": -2.19,
+            "brier": 0.1866,
+            "logloss": 0.9477,
+            "scoreRMSE": 27.7,
+            "trophyCalibration": {
+              "intercept": 0.154,
+              "slope": 0.938
+            },
+            "scoreSlope": 0.785,
+            "wellSampled": {
+              "puzzles": 109,
+              "cells": 109,
+              "answers": 8031,
+              "t": 58.1,
+              "s": 84.4
+            },
+            "noiseCorrectedT": 15.02,
+            "noiseCorrectedS": 9.12
+          },
+          "powered-cube": {
+            "puzzles": 105,
+            "cells": 105,
+            "answers": 8536,
+            "t": 50.8,
+            "s": 78.5,
+            "biasT": -3.76,
+            "biasS": -3.83,
+            "brier": 0.2065,
+            "logloss": 1.3066,
+            "scoreRMSE": 30.52,
+            "trophyCalibration": {
+              "intercept": 0.184,
+              "slope": 1.008
+            },
+            "scoreSlope": 0.731,
+            "wellSampled": {
+              "puzzles": 105,
+              "cells": 105,
+              "answers": 8536,
+              "t": 50.8,
+              "s": 78.5
+            },
+            "noiseCorrectedT": 14.69,
+            "noiseCorrectedS": 9.07
+          }
+        }
+      },
+      "coldLatest": null
+    },
+    "diagnostics": {
+      "full": [
+        {
+          "d": 33,
+          "gradient": 7.779930648339067e-7,
+          "iterations": 101
+        },
+        {
+          "d": 33,
+          "gradient": 9.194184741222124e-7,
+          "iterations": 113
+        },
+        {
+          "d": 33,
+          "gradient": 9.745803477732504e-7,
+          "iterations": 108
+        },
+        {
+          "d": 33,
+          "gradient": 6.203772947691347e-7,
+          "iterations": 108
+        },
+        {
+          "d": 33,
+          "gradient": 9.319862796001131e-7,
+          "iterations": 104
+        }
+      ],
+      "train": {
+        "d": 33,
+        "iterations": 113,
+        "gradient": 8.611931093233495e-7,
+        "weights": [
+          0.7967776862071776,
+          0.14990461329992433,
+          0.2963865208751443,
+          -0.4489441378954052,
+          -0.036611661454117886,
+          -0.11794526149499947,
+          0.11957741387160924,
+          0.030805018495702496,
+          -0.11235909217577653,
+          -0.0633351988693992,
+          0.022782374084109578,
+          -0.06957481433441955,
+          0.14035452007879823,
+          -0.148704781758479,
+          0.020355580777699403,
+          0.123393299149011,
+          0.1379010727474962,
+          -0.05550022996005409,
+          0.22426297018596805,
+          -0.012040471834254414,
+          -0.08842561222350419,
+          0.1911605848218417,
+          -0.0015581362871912021,
+          0.2710335696779561,
+          0.012512882804372965,
+          0.07706317037839164,
+          0.007636899578941866,
+          -0.04275141976316976,
+          0.06080583275764843,
+          -0.0522255289776542,
+          -0.007267955075832792,
+          -0.06541588795088772,
+          0.03276395483851151
+        ],
+        "sd": [
+          2.915227982628337,
+          0.29294611583377633,
+          0.31905590618575635,
+          1.7864209704594205,
+          0.17520043368715107,
+          0.2463759473897333,
+          0.30912842965589604,
+          0.403193644906549,
+          0.47384761958682753,
+          0.33778197010514455,
+          0.4068938932247056,
+          0.326972718263488,
+          0.18901245378827042,
+          0.4256884340809437,
+          0.29507889268337123,
+          0.3330076384695036,
+          1.5931759652000723,
+          0.18320667395621645,
+          1.3743211056756222,
+          0.17555700943154232,
+          0.2579616646027965,
+          0.2314233466578529,
+          0.1907844115838007,
+          1.7647842535996319,
+          0.1602783628646781,
+          0.9748333800810149,
+          0.10009051946635203,
+          0.7452521130083753,
+          0.11058197173260842,
+          0.4029619961654378,
+          0.23667302076526633,
+          0.27536180358501605,
+          0.2027115110890336
+        ],
+        "training": 104061,
+        "loss": 1.272862738053155,
+        "dm": null
+      },
+      "cold": []
+    },
+    "policy": {
+      "name": "combined-2-8",
+      "c": {
+        "et": 0.65,
+        "es": 0.8,
+        "nt": 0.4,
+        "ns": 0.75,
+        "ut": 0.76,
+        "us": 0.89,
+        "ht": 0.55,
+        "hs": 0.74,
+        "floor": 0.12,
+        "from": 2,
+        "humanFloor": 0.2,
+        "strongSplit": true
+      },
+      "full": {
+        "all": {
+          "easy": {
+            "puzzles": 176,
+            "cells": 178,
+            "answers": 15357,
+            "t": 80.9,
+            "s": 84.8
+          },
+          "normal": {
+            "puzzles": 248,
+            "cells": 255,
+            "answers": 18061,
+            "t": 63.1,
+            "s": 77.2
+          },
+          "hard": {
+            "puzzles": 319,
+            "cells": 319,
+            "answers": 24506,
+            "t": 43.9,
+            "s": 67.7
+          },
+          "split": {
+            "puzzles": 254,
+            "cells": 259,
+            "answers": 21005,
+            "t": 36.6,
+            "s": 85.2
+          },
+          "out": {
+            "puzzles": 611,
+            "cells": 620,
+            "answers": 50258,
+            "t": 52,
+            "s": 75
+          },
+          "ineligible": {
+            "puzzles": 149,
+            "cells": 151,
+            "answers": 9604,
+            "t": 16.6,
+            "s": 75.2
+          }
+        },
+        "env": {
+          "mixed": {
+            "easy": {
+              "puzzles": 31,
+              "cells": 31,
+              "answers": 2905,
+              "t": 83.4,
+              "s": 87.3
+            },
+            "normal": {
+              "puzzles": 39,
+              "cells": 40,
+              "answers": 3319,
+              "t": 59.5,
+              "s": 70.5
+            },
+            "hard": {
+              "puzzles": 188,
+              "cells": 188,
+              "answers": 14414,
+              "t": 42.1,
+              "s": 65.1
+            },
+            "split": {
+              "puzzles": 70,
+              "cells": 70,
+              "answers": 7463,
+              "t": 32.7,
+              "s": 83.2
+            },
+            "out": {
+              "puzzles": 235,
+              "cells": 235,
+              "answers": 22623,
+              "t": 54.3,
+              "s": 72.9
+            },
+            "ineligible": {
+              "puzzles": 41,
+              "cells": 41,
+              "answers": 3051,
+              "t": 20.9,
+              "s": 75.1
+            }
+          },
+          "latest": {
+            "easy": {
+              "puzzles": 101,
+              "cells": 103,
+              "answers": 9963,
+              "t": 80.7,
+              "s": 84.4
+            },
+            "normal": {
+              "puzzles": 113,
+              "cells": 114,
+              "answers": 8804,
+              "t": 64.6,
+              "s": 79.3
+            },
+            "hard": {
+              "puzzles": 41,
+              "cells": 41,
+              "answers": 3791,
+              "t": 51,
+              "s": 74.1
+            },
+            "split": {
+              "puzzles": 101,
+              "cells": 101,
+              "answers": 8872,
+              "t": 37.7,
+              "s": 86.9
+            },
+            "out": {
+              "puzzles": 145,
+              "cells": 147,
+              "answers": 11557,
+              "t": 57.4,
+              "s": 80.4
+            },
+            "ineligible": {
+              "puzzles": 42,
+              "cells": 42,
+              "answers": 3093,
+              "t": 13.7,
+              "s": 78.6
+            }
+          },
+          "powered-cube": {
+            "easy": {
+              "puzzles": 44,
+              "cells": 44,
+              "answers": 2489,
+              "t": 78.7,
+              "s": 83.3
+            },
+            "normal": {
+              "puzzles": 96,
+              "cells": 101,
+              "answers": 5938,
+              "t": 62.8,
+              "s": 77.8
+            },
+            "hard": {
+              "puzzles": 90,
+              "cells": 90,
+              "answers": 6301,
+              "t": 43.9,
+              "s": 69.6
+            },
+            "split": {
+              "puzzles": 84,
+              "cells": 88,
+              "answers": 4670,
+              "t": 40.8,
+              "s": 84.9
+            },
+            "out": {
+              "puzzles": 232,
+              "cells": 238,
+              "answers": 16078,
+              "t": 44.9,
+              "s": 74
+            },
+            "ineligible": {
+              "puzzles": 66,
+              "cells": 68,
+              "answers": 3460,
+              "t": 15.4,
+              "s": 72.3
+            }
+          }
+        },
+        "hardBelow10": {
+          "puzzles": 6,
+          "cells": 6,
+          "answers": 656,
+          "t": 8.1,
+          "s": 58.4
+        },
+        "hardWellSampled": {
+          "puzzles": 189,
+          "cells": 189,
+          "answers": 24082,
+          "t": 44,
+          "s": 67.7
+        },
+        "deep": {
+          "cluster": {
+            "sources": 705,
+            "environmentDays": 222,
+            "valid": 1200,
+            "gaps": [
+              [
+                11.4,
+                24.4
+              ],
+              [
+                12.1,
+                26.3
+              ],
+              [
+                3.2,
+                13.2
+              ],
+              [
+                4.2,
+                14
+              ]
+            ]
+          },
+          "envCluster": {
+            "mixed": {
+              "sources": 253,
+              "environmentDays": 75,
+              "valid": 1200,
+              "gaps": [
+                [
+                  0.5,
+                  40.5
+                ],
+                [
+                  3.9,
+                  35.1
+                ],
+                [
+                  3.7,
+                  30.2
+                ],
+                [
+                  -6.7,
+                  17.6
+                ]
+              ]
+            },
+            "latest": {
+              "sources": 242,
+              "environmentDays": 69,
+              "valid": 1200,
+              "gaps": [
+                [
+                  8,
+                  24.8
+                ],
+                [
+                  -0.3,
+                  29.7
+                ],
+                [
+                  0.8,
+                  10
+                ],
+                [
+                  -1.1,
+                  12.6
+                ]
+              ]
+            },
+            "powered-cube": {
+              "sources": 220,
+              "environmentDays": 78,
+              "valid": 1200,
+              "gaps": [
+                [
+                  2.5,
+                  30.1
+                ],
+                [
+                  7.9,
+                  30.4
+                ],
+                [
+                  -4.3,
+                  14.7
+                ],
+                [
+                  1.6,
+                  15.1
+                ]
+              ]
+            }
+          },
+          "cohorts": {
+            "core": {
+              "easy": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "normal": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "hard": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "split": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "out": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "ineligible": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              }
+            },
+            "occasional": {
+              "easy": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "normal": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "hard": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "split": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "out": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "ineligible": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              }
+            }
+          },
+          "splitQuality": {
+            "goodMass": 85.1,
+            "twoGoodChoices": 89.9
+          }
+        }
+      },
+      "later": {
+        "all": {
+          "easy": {
+            "puzzles": 36,
+            "cells": 36,
+            "answers": 2789,
+            "t": 82.4,
+            "s": 85.9
+          },
+          "normal": {
+            "puzzles": 52,
+            "cells": 52,
+            "answers": 4022,
+            "t": 63.2,
+            "s": 80
+          },
+          "hard": {
+            "puzzles": 58,
+            "cells": 58,
+            "answers": 4923,
+            "t": 46.2,
+            "s": 68.2
+          },
+          "split": {
+            "puzzles": 40,
+            "cells": 40,
+            "answers": 3233,
+            "t": 35.6,
+            "s": 85.8
+          },
+          "out": {
+            "puzzles": 134,
+            "cells": 134,
+            "answers": 10919,
+            "t": 58.9,
+            "s": 77.7
+          },
+          "ineligible": {
+            "puzzles": 26,
+            "cells": 26,
+            "answers": 2176,
+            "t": 21.1,
+            "s": 77.2
+          }
+        },
+        "env": {
+          "mixed": {
+            "easy": {
+              "puzzles": 7,
+              "cells": 7,
+              "answers": 630,
+              "t": 82.1,
+              "s": 83.7
+            },
+            "normal": {
+              "puzzles": 11,
+              "cells": 11,
+              "answers": 964,
+              "t": 62.1,
+              "s": 77.8
+            },
+            "hard": {
+              "puzzles": 36,
+              "cells": 36,
+              "answers": 3178,
+              "t": 45,
+              "s": 65
+            },
+            "split": {
+              "puzzles": 14,
+              "cells": 14,
+              "answers": 1163,
+              "t": 32.6,
+              "s": 78.4
+            },
+            "out": {
+              "puzzles": 57,
+              "cells": 57,
+              "answers": 4933,
+              "t": 61.2,
+              "s": 74.6
+            },
+            "ineligible": {
+              "puzzles": 7,
+              "cells": 7,
+              "answers": 627,
+              "t": 32.9,
+              "s": 77
+            }
+          },
+          "latest": {
+            "easy": {
+              "puzzles": 22,
+              "cells": 22,
+              "answers": 1574,
+              "t": 83.4,
+              "s": 87.6
+            },
+            "normal": {
+              "puzzles": 23,
+              "cells": 23,
+              "answers": 1661,
+              "t": 62.6,
+              "s": 79.2
+            },
+            "hard": {
+              "puzzles": 6,
+              "cells": 6,
+              "answers": 440,
+              "t": 53.2,
+              "s": 79
+            },
+            "split": {
+              "puzzles": 19,
+              "cells": 19,
+              "answers": 1499,
+              "t": 37.6,
+              "s": 91.3
+            },
+            "out": {
+              "puzzles": 30,
+              "cells": 30,
+              "answers": 2143,
+              "t": 64.3,
+              "s": 84.2
+            },
+            "ineligible": {
+              "puzzles": 9,
+              "cells": 9,
+              "answers": 714,
+              "t": 19,
+              "s": 79.4
+            }
+          },
+          "powered-cube": {
+            "easy": {
+              "puzzles": 7,
+              "cells": 7,
+              "answers": 585,
+              "t": 80.2,
+              "s": 83.5
+            },
+            "normal": {
+              "puzzles": 18,
+              "cells": 18,
+              "answers": 1397,
+              "t": 64.6,
+              "s": 82.4
+            },
+            "hard": {
+              "puzzles": 16,
+              "cells": 16,
+              "answers": 1305,
+              "t": 46.7,
+              "s": 72.3
+            },
+            "split": {
+              "puzzles": 7,
+              "cells": 7,
+              "answers": 571,
+              "t": 36.3,
+              "s": 86.3
+            },
+            "out": {
+              "puzzles": 47,
+              "cells": 47,
+              "answers": 3843,
+              "t": 52.8,
+              "s": 78
+            },
+            "ineligible": {
+              "puzzles": 10,
+              "cells": 10,
+              "answers": 835,
+              "t": 14,
+              "s": 75.4
+            }
+          }
+        },
+        "hardBelow10": {
+          "puzzles": 1,
+          "cells": 1,
+          "answers": 73,
+          "t": 6.8,
+          "s": 71.9
+        },
+        "hardWellSampled": {
+          "puzzles": 58,
+          "cells": 58,
+          "answers": 4923,
+          "t": 46.2,
+          "s": 68.2
+        },
+        "deep": {
+          "cluster": {
+            "sources": 144,
+            "environmentDays": 54,
+            "valid": 1200,
+            "gaps": [
+              [
+                8.1,
+                31
+              ],
+              [
+                4.6,
+                28.7
+              ],
+              [
+                -2.3,
+                13.3
+              ],
+              [
+                4.3,
+                19.3
+              ]
+            ]
+          },
+          "envCluster": {
+            "mixed": {
+              "sources": 54,
+              "environmentDays": 18,
+              "valid": 1183,
+              "gaps": [
+                [
+                  -1.2,
+                  47.6
+                ],
+                [
+                  -7.9,
+                  38.4
+                ],
+                [
+                  -5.9,
+                  19.5
+                ],
+                [
+                  2.7,
+                  22.9
+                ]
+              ]
+            },
+            "latest": {
+              "sources": 49,
+              "environmentDays": 18,
+              "valid": 1147,
+              "gaps": [
+                [
+                  4.7,
+                  36.6
+                ],
+                [
+                  -17,
+                  57.5
+                ],
+                [
+                  -1.9,
+                  19.3
+                ],
+                [
+                  -12.7,
+                  13.4
+                ]
+              ]
+            },
+            "powered-cube": {
+              "sources": 41,
+              "environmentDays": 18,
+              "valid": 1166,
+              "gaps": [
+                [
+                  -8,
+                  34.9
+                ],
+                [
+                  -1.5,
+                  35.8
+                ],
+                [
+                  -19.9,
+                  15.6
+                ],
+                [
+                  -0.2,
+                  20.3
+                ]
+              ]
+            }
+          },
+          "cohorts": {
+            "core": {
+              "easy": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "normal": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "hard": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "split": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "out": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "ineligible": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              }
+            },
+            "occasional": {
+              "easy": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "normal": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "hard": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "split": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "out": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "ineligible": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              }
+            }
+          },
+          "splitQuality": {
+            "goodMass": 86.9,
+            "twoGoodChoices": 84.4
+          }
+        }
+      }
+    }
+  },
+  "rank-age": {
+    "cohort": {
+      "all": {
+        "puzzles": 1754,
+        "cells": 1782,
+        "answers": 138791,
+        "t": 50.4,
+        "s": 76.6
+      },
+      "early": {
+        "puzzles": 626,
+        "cells": 631,
+        "answers": 1626,
+        "t": 43.2,
+        "s": 71
+      },
+      "train": {
+        "puzzles": 1337,
+        "cells": 1350,
+        "answers": 104061,
+        "t": 49.1,
+        "s": 76.1
+      },
+      "later": {
+        "puzzles": 346,
+        "cells": 346,
+        "answers": 28062,
+        "t": 54,
+        "s": 78.1
+      },
+      "seenLater": {
+        "puzzles": 86,
+        "cells": 86,
+        "answers": 6668,
+        "t": 55.8,
+        "s": 78.8
+      },
+      "matchedMainLatest": 5,
+      "matchedTotals": {
+        "main": 231,
+        "latest": 263
+      }
+    },
+    "metrics": {
+      "full": {
+        "all": {
+          "puzzles": 1754,
+          "cells": 1782,
+          "answers": 138791,
+          "t": 50.4,
+          "s": 76.6,
+          "biasT": 0.06,
+          "biasS": -0.02,
+          "brier": 0.2056,
+          "logloss": 1.2438,
+          "scoreRMSE": 32.39,
+          "trophyCalibration": {
+            "intercept": -0.004,
+            "slope": 0.933
+          },
+          "scoreSlope": 0.879,
+          "wellSampled": {
+            "puzzles": 1096,
+            "cells": 1099,
+            "answers": 136803,
+            "t": 50.5,
+            "s": 76.7
+          },
+          "noiseCorrectedT": 14.06,
+          "noiseCorrectedS": 9.26
+        },
+        "recent": {
+          "puzzles": 1142,
+          "cells": 1151,
+          "answers": 137165,
+          "t": 50.5,
+          "s": 76.7,
+          "biasT": 0.04,
+          "biasS": -0.05,
+          "brier": 0.2057,
+          "logloss": 1.2412,
+          "scoreRMSE": 32.36,
+          "trophyCalibration": {
+            "intercept": -0.002,
+            "slope": 0.932
+          },
+          "scoreSlope": 0.876,
+          "wellSampled": {
+            "puzzles": 1096,
+            "cells": 1099,
+            "answers": 136803,
+            "t": 50.5,
+            "s": 76.7
+          },
+          "noiseCorrectedT": 14.06,
+          "noiseCorrectedS": 9.26
+        },
+        "env": {
+          "mixed": {
+            "puzzles": 604,
+            "cells": 605,
+            "answers": 53775,
+            "t": 48,
+            "s": 73,
+            "biasT": 0.77,
+            "biasS": 0.61,
+            "brier": 0.2141,
+            "logloss": 1.3126,
+            "scoreRMSE": 35.09,
+            "trophyCalibration": {
+              "intercept": -0.045,
+              "slope": 0.89
+            },
+            "scoreSlope": 0.855,
+            "wellSampled": {
+              "puzzles": 368,
+              "cells": 368,
+              "answers": 52994,
+              "t": 48.1,
+              "s": 73.1
+            },
+            "noiseCorrectedT": 13.8,
+            "noiseCorrectedS": 9.96
+          },
+          "latest": {
+            "puzzles": 543,
+            "cells": 548,
+            "answers": 46080,
+            "t": 56.6,
+            "s": 81.7,
+            "biasT": -0.69,
+            "biasS": -0.97,
+            "brier": 0.1919,
+            "logloss": 1.0232,
+            "scoreRMSE": 29.63,
+            "trophyCalibration": {
+              "intercept": 0.046,
+              "slope": 0.947
+            },
+            "scoreSlope": 0.753,
+            "wellSampled": {
+              "puzzles": 363,
+              "cells": 364,
+              "answers": 45549,
+              "t": 56.7,
+              "s": 81.8
+            },
+            "noiseCorrectedT": 13.97,
+            "noiseCorrectedS": 8.27
+          },
+          "powered-cube": {
+            "puzzles": 612,
+            "cells": 629,
+            "answers": 38936,
+            "t": 46.5,
+            "s": 75.6,
+            "biasT": -0.03,
+            "biasS": 0.25,
+            "brier": 0.2102,
+            "logloss": 1.4099,
+            "scoreRMSE": 31.63,
+            "trophyCalibration": {
+              "intercept": -0.005,
+              "slope": 0.95
+            },
+            "scoreSlope": 0.884,
+            "wellSampled": {
+              "puzzles": 366,
+              "cells": 367,
+              "answers": 38260,
+              "t": 46.5,
+              "s": 75.6
+            },
+            "noiseCorrectedT": 14.53,
+            "noiseCorrectedS": 9.35
+          }
+        }
+      },
+      "later": {
+        "all": {
+          "puzzles": 346,
+          "cells": 346,
+          "answers": 28062,
+          "t": 54,
+          "s": 78.1,
+          "biasT": -1.76,
+          "biasS": -1.49,
+          "brier": 0.2048,
+          "logloss": 1.1849,
+          "scoreRMSE": 32.08,
+          "trophyCalibration": {
+            "intercept": 0.092,
+            "slope": 0.898
+          },
+          "scoreSlope": 0.782,
+          "wellSampled": {
+            "puzzles": 346,
+            "cells": 346,
+            "answers": 28062,
+            "t": 54,
+            "s": 78.1
+          },
+          "noiseCorrectedT": 14.98,
+          "noiseCorrectedS": 9.61
+        },
+        "recent": {
+          "puzzles": 346,
+          "cells": 346,
+          "answers": 28062,
+          "t": 54,
+          "s": 78.1,
+          "biasT": -1.76,
+          "biasS": -1.49,
+          "brier": 0.2048,
+          "logloss": 1.1849,
+          "scoreRMSE": 32.08,
+          "trophyCalibration": {
+            "intercept": 0.092,
+            "slope": 0.898
+          },
+          "scoreSlope": 0.782,
+          "wellSampled": {
+            "puzzles": 346,
+            "cells": 346,
+            "answers": 28062,
+            "t": 54,
+            "s": 78.1
+          },
+          "noiseCorrectedT": 14.98,
+          "noiseCorrectedS": 9.61
+        },
+        "env": {
+          "mixed": {
+            "puzzles": 132,
+            "cells": 132,
+            "answers": 11495,
+            "t": 53.5,
+            "s": 73.2,
+            "biasT": -0.83,
+            "biasS": 0.25,
+            "brier": 0.2165,
+            "logloss": 1.2609,
+            "scoreRMSE": 35.86,
+            "trophyCalibration": {
+              "intercept": 0.052,
+              "slope": 0.811
+            },
+            "scoreSlope": 0.692,
+            "wellSampled": {
+              "puzzles": 132,
+              "cells": 132,
+              "answers": 11495,
+              "t": 53.5,
+              "s": 73.2
+            },
+            "noiseCorrectedT": 15.23,
+            "noiseCorrectedS": 10.41
+          },
+          "latest": {
+            "puzzles": 109,
+            "cells": 109,
+            "answers": 8031,
+            "t": 58.1,
+            "s": 84.4,
+            "biasT": -0.94,
+            "biasS": -1.31,
+            "brier": 0.1864,
+            "logloss": 0.9474,
+            "scoreRMSE": 27.62,
+            "trophyCalibration": {
+              "intercept": 0.069,
+              "slope": 0.926
+            },
+            "scoreSlope": 0.834,
+            "wellSampled": {
+              "puzzles": 109,
+              "cells": 109,
+              "answers": 8031,
+              "t": 58.1,
+              "s": 84.4
+            },
+            "noiseCorrectedT": 14.97,
+            "noiseCorrectedS": 8.87
+          },
+          "powered-cube": {
+            "puzzles": 105,
+            "cells": 105,
+            "answers": 8536,
+            "t": 50.8,
+            "s": 78.5,
+            "biasT": -3.79,
+            "biasS": -4.01,
+            "brier": 0.2063,
+            "logloss": 1.3062,
+            "scoreRMSE": 30.54,
+            "trophyCalibration": {
+              "intercept": 0.186,
+              "slope": 1.011
+            },
+            "scoreSlope": 0.733,
+            "wellSampled": {
+              "puzzles": 105,
+              "cells": 105,
+              "answers": 8536,
+              "t": 50.8,
+              "s": 78.5
+            },
+            "noiseCorrectedT": 14.64,
+            "noiseCorrectedS": 9.13
+          }
+        }
+      },
+      "coldLatest": null
+    },
+    "diagnostics": {
+      "full": [
+        {
+          "d": 38,
+          "gradient": 9.539318575001697e-7,
+          "iterations": 126
+        },
+        {
+          "d": 38,
+          "gradient": 9.385508436648678e-7,
+          "iterations": 130
+        },
+        {
+          "d": 38,
+          "gradient": 8.295120037454329e-7,
+          "iterations": 128
+        },
+        {
+          "d": 38,
+          "gradient": 9.928065301816774e-7,
+          "iterations": 127
+        },
+        {
+          "d": 38,
+          "gradient": 9.553916875184318e-7,
+          "iterations": 132
+        }
+      ],
+      "train": {
+        "d": 38,
+        "iterations": 130,
+        "gradient": 8.24824475325215e-7,
+        "weights": [
+          0.6369853897567049,
+          0.10901772688383544,
+          0.24281480384476348,
+          -0.35918183733243475,
+          -0.0424884144319244,
+          -0.14075017169642423,
+          0.10371703968150246,
+          0.026324188540623492,
+          -0.10488987703247019,
+          -0.06764810670393152,
+          0.030074442330546666,
+          -0.06304086577292316,
+          0.14130307199716285,
+          -0.13986017554194968,
+          0.016219632146015815,
+          0.11860145941093454,
+          0.16778442283424153,
+          -0.029065962225555367,
+          0.33916203931742744,
+          0.03704040413997753,
+          -0.0744508192327516,
+          0.1909155121179118,
+          -0.0018411056163254518,
+          0.21766153710702663,
+          0.09345512207893315,
+          -0.012008663935795694,
+          -0.0075847605499283575,
+          -0.10339406612725448,
+          -0.06260864642341564,
+          0.39419183065213026,
+          0.022561443191469147,
+          0.07162547790196039,
+          0.004433969691403292,
+          -0.03975289242638734,
+          0.04328306578128522,
+          -0.01803737631986791,
+          -0.007195432817593682,
+          -0.08292033228438137
+        ],
+        "sd": [
+          2.915227982628337,
+          0.29294611583377633,
+          0.31905590618575635,
+          1.7864209704594205,
+          0.17520043368715107,
+          0.2463759473897333,
+          0.30912842965589604,
+          0.403193644906549,
+          0.47384761958682753,
+          0.33778197010514455,
+          0.4068938932247056,
+          0.326972718263488,
+          0.18901245378827042,
+          0.4256884340809437,
+          0.29507889268337123,
+          0.3330076384695036,
+          1.5931759652000723,
+          0.18320667395621645,
+          1.3743211056756222,
+          0.17555700943154232,
+          0.2579616646027965,
+          0.2314233466578529,
+          0.1907844115838007,
+          3.631805028379813,
+          0.33377680663922915,
+          1.9534575157295413,
+          0.20506363713617382,
+          2.3503290901400478,
+          0.21711725702644172,
+          1.7659905583592155,
+          0.16166971730111182,
+          1.2548854367058697,
+          0.11222057557710594,
+          0.7452521130083753,
+          0.11058197173260842,
+          0.4029619961654378,
+          0.23667302076526633,
+          0.27536180358501605
+        ],
+        "training": 104061,
+        "loss": 1.268964096188597,
+        "dm": null
+      },
+      "cold": []
+    },
+    "policy": {
+      "name": "combined-2-8",
+      "c": {
+        "et": 0.65,
+        "es": 0.8,
+        "nt": 0.4,
+        "ns": 0.75,
+        "ut": 0.76,
+        "us": 0.89,
+        "ht": 0.55,
+        "hs": 0.74,
+        "floor": 0.12,
+        "from": 2,
+        "humanFloor": 0.2,
+        "strongSplit": true
+      },
+      "full": {
+        "all": {
+          "easy": {
+            "puzzles": 167,
+            "cells": 169,
+            "answers": 14636,
+            "t": 81.3,
+            "s": 85.2
+          },
+          "normal": {
+            "puzzles": 259,
+            "cells": 264,
+            "answers": 20240,
+            "t": 64.2,
+            "s": 78.7
+          },
+          "hard": {
+            "puzzles": 338,
+            "cells": 339,
+            "answers": 24908,
+            "t": 43,
+            "s": 67.3
+          },
+          "split": {
+            "puzzles": 241,
+            "cells": 246,
+            "answers": 20689,
+            "t": 37.7,
+            "s": 85.5
+          },
+          "out": {
+            "puzzles": 605,
+            "cells": 613,
+            "answers": 48714,
+            "t": 51.3,
+            "s": 74.5
+          },
+          "ineligible": {
+            "puzzles": 149,
+            "cells": 151,
+            "answers": 9604,
+            "t": 16.6,
+            "s": 75.2
+          }
+        },
+        "env": {
+          "mixed": {
+            "easy": {
+              "puzzles": 40,
+              "cells": 40,
+              "answers": 4474,
+              "t": 82.5,
+              "s": 85.7
+            },
+            "normal": {
+              "puzzles": 55,
+              "cells": 55,
+              "answers": 4019,
+              "t": 60.5,
+              "s": 76.7
+            },
+            "hard": {
+              "puzzles": 186,
+              "cells": 186,
+              "answers": 14361,
+              "t": 41.5,
+              "s": 64.4
+            },
+            "split": {
+              "puzzles": 72,
+              "cells": 72,
+              "answers": 8319,
+              "t": 33.5,
+              "s": 83.5
+            },
+            "out": {
+              "puzzles": 211,
+              "cells": 211,
+              "answers": 19551,
+              "t": 52.7,
+              "s": 70.9
+            },
+            "ineligible": {
+              "puzzles": 41,
+              "cells": 41,
+              "answers": 3051,
+              "t": 20.9,
+              "s": 75.1
+            }
+          },
+          "latest": {
+            "easy": {
+              "puzzles": 84,
+              "cells": 86,
+              "answers": 7740,
+              "t": 81.3,
+              "s": 85.4
+            },
+            "normal": {
+              "puzzles": 105,
+              "cells": 105,
+              "answers": 10173,
+              "t": 66.4,
+              "s": 79.9
+            },
+            "hard": {
+              "puzzles": 62,
+              "cells": 62,
+              "answers": 4122,
+              "t": 48.4,
+              "s": 74.1
+            },
+            "split": {
+              "puzzles": 90,
+              "cells": 90,
+              "answers": 7871,
+              "t": 39.6,
+              "s": 87.9
+            },
+            "out": {
+              "puzzles": 162,
+              "cells": 163,
+              "answers": 13081,
+              "t": 57.1,
+              "s": 80.3
+            },
+            "ineligible": {
+              "puzzles": 42,
+              "cells": 42,
+              "answers": 3093,
+              "t": 13.7,
+              "s": 78.6
+            }
+          },
+          "powered-cube": {
+            "easy": {
+              "puzzles": 43,
+              "cells": 43,
+              "answers": 2422,
+              "t": 79.1,
+              "s": 83.7
+            },
+            "normal": {
+              "puzzles": 99,
+              "cells": 104,
+              "answers": 6048,
+              "t": 62.9,
+              "s": 77.9
+            },
+            "hard": {
+              "puzzles": 91,
+              "cells": 91,
+              "answers": 6425,
+              "t": 42.8,
+              "s": 69.3
+            },
+            "split": {
+              "puzzles": 80,
+              "cells": 84,
+              "answers": 4499,
+              "t": 42,
+              "s": 85.1
+            },
+            "out": {
+              "puzzles": 233,
+              "cells": 239,
+              "answers": 16082,
+              "t": 44.9,
+              "s": 74.1
+            },
+            "ineligible": {
+              "puzzles": 66,
+              "cells": 68,
+              "answers": 3460,
+              "t": 15.4,
+              "s": 72.3
+            }
+          }
+        },
+        "hardBelow10": {
+          "puzzles": 9,
+          "cells": 9,
+          "answers": 920,
+          "t": 7.6,
+          "s": 63.2
+        },
+        "hardWellSampled": {
+          "puzzles": 189,
+          "cells": 189,
+          "answers": 24436,
+          "t": 43.1,
+          "s": 67.3
+        },
+        "deep": {
+          "cluster": {
+            "sources": 723,
+            "environmentDays": 224,
+            "valid": 1200,
+            "gaps": [
+              [
+                10.1,
+                23.7
+              ],
+              [
+                14.3,
+                28.6
+              ],
+              [
+                2.6,
+                10.3
+              ],
+              [
+                7.6,
+                15.4
+              ]
+            ]
+          },
+          "envCluster": {
+            "mixed": {
+              "sources": 276,
+              "environmentDays": 77,
+              "valid": 1200,
+              "gaps": [
+                [
+                  5.2,
+                  36.4
+                ],
+                [
+                  5.3,
+                  32.7
+                ],
+                [
+                  1.8,
+                  16.9
+                ],
+                [
+                  4.1,
+                  19.7
+                ]
+              ]
+            },
+            "latest": {
+              "sources": 236,
+              "environmentDays": 69,
+              "valid": 1200,
+              "gaps": [
+                [
+                  6.1,
+                  24.8
+                ],
+                [
+                  2.3,
+                  35.2
+                ],
+                [
+                  0.5,
+                  10.4
+                ],
+                [
+                  -0.8,
+                  12.4
+                ]
+              ]
+            },
+            "powered-cube": {
+              "sources": 222,
+              "environmentDays": 78,
+              "valid": 1200,
+              "gaps": [
+                [
+                  1.9,
+                  29.4
+                ],
+                [
+                  10,
+                  31.2
+                ],
+                [
+                  -3.8,
+                  14.9
+                ],
+                [
+                  2.4,
+                  15.2
+                ]
+              ]
+            }
+          },
+          "cohorts": {
+            "core": {
+              "easy": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "normal": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "hard": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "split": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "out": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "ineligible": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              }
+            },
+            "occasional": {
+              "easy": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "normal": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "hard": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "split": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "out": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "ineligible": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              }
+            }
+          },
+          "splitQuality": {
+            "goodMass": 86.1,
+            "twoGoodChoices": 88.1
+          }
+        }
+      },
+      "later": {
+        "all": {
+          "easy": {
+            "puzzles": 44,
+            "cells": 44,
+            "answers": 3407,
+            "t": 81.5,
+            "s": 85.4
+          },
+          "normal": {
+            "puzzles": 61,
+            "cells": 61,
+            "answers": 4704,
+            "t": 62.9,
+            "s": 79.1
+          },
+          "hard": {
+            "puzzles": 59,
+            "cells": 59,
+            "answers": 5111,
+            "t": 44.1,
+            "s": 67.7
+          },
+          "split": {
+            "puzzles": 36,
+            "cells": 36,
+            "answers": 2956,
+            "t": 33.9,
+            "s": 85.4
+          },
+          "out": {
+            "puzzles": 120,
+            "cells": 120,
+            "answers": 9708,
+            "t": 58.7,
+            "s": 78.4
+          },
+          "ineligible": {
+            "puzzles": 26,
+            "cells": 26,
+            "answers": 2176,
+            "t": 21.1,
+            "s": 77.2
+          }
+        },
+        "env": {
+          "mixed": {
+            "easy": {
+              "puzzles": 11,
+              "cells": 11,
+              "answers": 988,
+              "t": 79.8,
+              "s": 83.2
+            },
+            "normal": {
+              "puzzles": 16,
+              "cells": 16,
+              "answers": 1341,
+              "t": 61.1,
+              "s": 74.7
+            },
+            "hard": {
+              "puzzles": 37,
+              "cells": 37,
+              "answers": 3327,
+              "t": 43.6,
+              "s": 64.6
+            },
+            "split": {
+              "puzzles": 14,
+              "cells": 14,
+              "answers": 1163,
+              "t": 32.6,
+              "s": 78.4
+            },
+            "out": {
+              "puzzles": 47,
+              "cells": 47,
+              "answers": 4049,
+              "t": 62,
+              "s": 75.4
+            },
+            "ineligible": {
+              "puzzles": 7,
+              "cells": 7,
+              "answers": 627,
+              "t": 32.9,
+              "s": 77
+            }
+          },
+          "latest": {
+            "easy": {
+              "puzzles": 26,
+              "cells": 26,
+              "answers": 1834,
+              "t": 82.8,
+              "s": 87.3
+            },
+            "normal": {
+              "puzzles": 27,
+              "cells": 27,
+              "answers": 1949,
+              "t": 62.4,
+              "s": 79.2
+            },
+            "hard": {
+              "puzzles": 3,
+              "cells": 3,
+              "answers": 254,
+              "t": 49.2,
+              "s": 79.5
+            },
+            "split": {
+              "puzzles": 16,
+              "cells": 16,
+              "answers": 1292,
+              "t": 35.1,
+              "s": 91.7
+            },
+            "out": {
+              "puzzles": 28,
+              "cells": 28,
+              "answers": 1988,
+              "t": 61.1,
+              "s": 84.7
+            },
+            "ineligible": {
+              "puzzles": 9,
+              "cells": 9,
+              "answers": 714,
+              "t": 19,
+              "s": 79.4
+            }
+          },
+          "powered-cube": {
+            "easy": {
+              "puzzles": 7,
+              "cells": 7,
+              "answers": 585,
+              "t": 80.2,
+              "s": 83.5
+            },
+            "normal": {
+              "puzzles": 18,
+              "cells": 18,
+              "answers": 1414,
+              "t": 65.5,
+              "s": 83.1
+            },
+            "hard": {
+              "puzzles": 19,
+              "cells": 19,
+              "answers": 1530,
+              "t": 44.4,
+              "s": 72.5
+            },
+            "split": {
+              "puzzles": 6,
+              "cells": 6,
+              "answers": 501,
+              "t": 33.7,
+              "s": 85.6
+            },
+            "out": {
+              "puzzles": 45,
+              "cells": 45,
+              "answers": 3671,
+              "t": 53.8,
+              "s": 78.2
+            },
+            "ineligible": {
+              "puzzles": 10,
+              "cells": 10,
+              "answers": 835,
+              "t": 14,
+              "s": 75.4
+            }
+          }
+        },
+        "hardBelow10": {
+          "puzzles": 4,
+          "cells": 4,
+          "answers": 325,
+          "t": 5.5,
+          "s": 64.7
+        },
+        "hardWellSampled": {
+          "puzzles": 59,
+          "cells": 59,
+          "answers": 5111,
+          "t": 44.1,
+          "s": 67.7
+        },
+        "deep": {
+          "cluster": {
+            "sources": 160,
+            "environmentDays": 54,
+            "valid": 1200,
+            "gaps": [
+              [
+                8.4,
+                29.2
+              ],
+              [
+                6.4,
+                31.3
+              ],
+              [
+                -0.9,
+                13.7
+              ],
+              [
+                3.4,
+                18.8
+              ]
+            ]
+          },
+          "envCluster": {
+            "mixed": {
+              "sources": 64,
+              "environmentDays": 18,
+              "valid": 1196,
+              "gaps": [
+                [
+                  -1.9,
+                  41.2
+                ],
+                [
+                  -4.4,
+                  35.8
+                ],
+                [
+                  -5.2,
+                  23.9
+                ],
+                [
+                  -2.5,
+                  20.2
+                ]
+              ]
+            },
+            "latest": {
+              "sources": 53,
+              "environmentDays": 18,
+              "valid": 982,
+              "gaps": [
+                [
+                  6.3,
+                  36.1
+                ],
+                [
+                  -19.3,
+                  62.7
+                ],
+                [
+                  -2.2,
+                  20.1
+                ],
+                [
+                  -13.6,
+                  12.4
+                ]
+              ]
+            },
+            "powered-cube": {
+              "sources": 44,
+              "environmentDays": 18,
+              "valid": 1165,
+              "gaps": [
+                [
+                  -7.8,
+                  35.4
+                ],
+                [
+                  0,
+                  40
+                ],
+                [
+                  -20.5,
+                  16.4
+                ],
+                [
+                  0.4,
+                  20.2
+                ]
+              ]
+            }
+          },
+          "cohorts": {
+            "core": {
+              "easy": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "normal": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "hard": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "split": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "out": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "ineligible": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              }
+            },
+            "occasional": {
+              "easy": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "normal": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "hard": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "split": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "out": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "ineligible": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              }
+            }
+          },
+          "splitQuality": {
+            "goodMass": 86.7,
+            "twoGoodChoices": 82.9
+          }
+        }
+      }
+    }
+  },
+  "rank-age-env": {
+    "cohort": {
+      "all": {
+        "puzzles": 1754,
+        "cells": 1782,
+        "answers": 138791,
+        "t": 50.4,
+        "s": 76.6
+      },
+      "early": {
+        "puzzles": 626,
+        "cells": 631,
+        "answers": 1626,
+        "t": 43.2,
+        "s": 71
+      },
+      "train": {
+        "puzzles": 1337,
+        "cells": 1350,
+        "answers": 104061,
+        "t": 49.1,
+        "s": 76.1
+      },
+      "later": {
+        "puzzles": 346,
+        "cells": 346,
+        "answers": 28062,
+        "t": 54,
+        "s": 78.1
+      },
+      "seenLater": {
+        "puzzles": 86,
+        "cells": 86,
+        "answers": 6668,
+        "t": 55.8,
+        "s": 78.8
+      },
+      "matchedMainLatest": 5,
+      "matchedTotals": {
+        "main": 231,
+        "latest": 263
+      }
+    },
+    "metrics": {
+      "full": {
+        "all": {
+          "puzzles": 1754,
+          "cells": 1782,
+          "answers": 138791,
+          "t": 50.4,
+          "s": 76.6,
+          "biasT": 0.02,
+          "biasS": -0.04,
+          "brier": 0.2055,
+          "logloss": 1.2436,
+          "scoreRMSE": 32.38,
+          "trophyCalibration": {
+            "intercept": -0.002,
+            "slope": 0.931
+          },
+          "scoreSlope": 0.877,
+          "wellSampled": {
+            "puzzles": 1096,
+            "cells": 1099,
+            "answers": 136803,
+            "t": 50.5,
+            "s": 76.7
+          },
+          "noiseCorrectedT": 14.01,
+          "noiseCorrectedS": 9.21
+        },
+        "recent": {
+          "puzzles": 1142,
+          "cells": 1151,
+          "answers": 137165,
+          "t": 50.5,
+          "s": 76.7,
+          "biasT": 0,
+          "biasS": -0.08,
+          "brier": 0.2055,
+          "logloss": 1.2411,
+          "scoreRMSE": 32.35,
+          "trophyCalibration": {
+            "intercept": 0,
+            "slope": 0.931
+          },
+          "scoreSlope": 0.874,
+          "wellSampled": {
+            "puzzles": 1096,
+            "cells": 1099,
+            "answers": 136803,
+            "t": 50.5,
+            "s": 76.7
+          },
+          "noiseCorrectedT": 14.01,
+          "noiseCorrectedS": 9.21
+        },
+        "env": {
+          "mixed": {
+            "puzzles": 604,
+            "cells": 605,
+            "answers": 53775,
+            "t": 48,
+            "s": 73,
+            "biasT": 0.07,
+            "biasS": -0.23,
+            "brier": 0.214,
+            "logloss": 1.3126,
+            "scoreRMSE": 35.09,
+            "trophyCalibration": {
+              "intercept": -0.01,
+              "slope": 0.932
+            },
+            "scoreSlope": 0.885,
+            "wellSampled": {
+              "puzzles": 368,
+              "cells": 368,
+              "answers": 52994,
+              "t": 48.1,
+              "s": 73.1
+            },
+            "noiseCorrectedT": 13.75,
+            "noiseCorrectedS": 9.95
+          },
+          "latest": {
+            "puzzles": 543,
+            "cells": 548,
+            "answers": 46080,
+            "t": 56.6,
+            "s": 81.7,
+            "biasT": 0.01,
+            "biasS": -0.05,
+            "brier": 0.1917,
+            "logloss": 1.0228,
+            "scoreRMSE": 29.6,
+            "trophyCalibration": {
+              "intercept": 0.018,
+              "slope": 0.912
+            },
+            "scoreSlope": 0.771,
+            "wellSampled": {
+              "puzzles": 363,
+              "cells": 364,
+              "answers": 45549,
+              "t": 56.7,
+              "s": 81.8
+            },
+            "noiseCorrectedT": 13.86,
+            "noiseCorrectedS": 8.14
+          },
+          "powered-cube": {
+            "puzzles": 612,
+            "cells": 629,
+            "answers": 38936,
+            "t": 46.5,
+            "s": 75.6,
+            "biasT": -0.02,
+            "biasS": 0.24,
+            "brier": 0.2102,
+            "logloss": 1.4098,
+            "scoreRMSE": 31.63,
+            "trophyCalibration": {
+              "intercept": -0.005,
+              "slope": 0.954
+            },
+            "scoreSlope": 0.882,
+            "wellSampled": {
+              "puzzles": 366,
+              "cells": 367,
+              "answers": 38260,
+              "t": 46.5,
+              "s": 75.6
+            },
+            "noiseCorrectedT": 14.53,
+            "noiseCorrectedS": 9.35
+          }
+        }
+      },
+      "later": {
+        "all": {
+          "puzzles": 346,
+          "cells": 346,
+          "answers": 28062,
+          "t": 54,
+          "s": 78.1,
+          "biasT": -1.82,
+          "biasS": -1.48,
+          "brier": 0.2045,
+          "logloss": 1.1836,
+          "scoreRMSE": 32.05,
+          "trophyCalibration": {
+            "intercept": 0.095,
+            "slope": 0.902
+          },
+          "scoreSlope": 0.786,
+          "wellSampled": {
+            "puzzles": 346,
+            "cells": 346,
+            "answers": 28062,
+            "t": 54,
+            "s": 78.1
+          },
+          "noiseCorrectedT": 14.89,
+          "noiseCorrectedS": 9.53
+        },
+        "recent": {
+          "puzzles": 346,
+          "cells": 346,
+          "answers": 28062,
+          "t": 54,
+          "s": 78.1,
+          "biasT": -1.82,
+          "biasS": -1.48,
+          "brier": 0.2045,
+          "logloss": 1.1836,
+          "scoreRMSE": 32.05,
+          "trophyCalibration": {
+            "intercept": 0.095,
+            "slope": 0.902
+          },
+          "scoreSlope": 0.786,
+          "wellSampled": {
+            "puzzles": 346,
+            "cells": 346,
+            "answers": 28062,
+            "t": 54,
+            "s": 78.1
+          },
+          "noiseCorrectedT": 14.89,
+          "noiseCorrectedS": 9.53
+        },
+        "env": {
+          "mixed": {
+            "puzzles": 132,
+            "cells": 132,
+            "answers": 11495,
+            "t": 53.5,
+            "s": 73.2,
+            "biasT": -1.33,
+            "biasS": -0.22,
+            "brier": 0.2159,
+            "logloss": 1.2587,
+            "scoreRMSE": 35.83,
+            "trophyCalibration": {
+              "intercept": 0.071,
+              "slope": 0.85
+            },
+            "scoreSlope": 0.717,
+            "wellSampled": {
+              "puzzles": 132,
+              "cells": 132,
+              "answers": 11495,
+              "t": 53.5,
+              "s": 73.2
+            },
+            "noiseCorrectedT": 15.04,
+            "noiseCorrectedS": 10.29
+          },
+          "latest": {
+            "puzzles": 109,
+            "cells": 109,
+            "answers": 8031,
+            "t": 58.1,
+            "s": 84.4,
+            "biasT": -0.4,
+            "biasS": -0.57,
+            "brier": 0.1863,
+            "logloss": 0.9458,
+            "scoreRMSE": 27.58,
+            "trophyCalibration": {
+              "intercept": 0.049,
+              "slope": 0.895
+            },
+            "scoreSlope": 0.855,
+            "wellSampled": {
+              "puzzles": 109,
+              "cells": 109,
+              "answers": 8031,
+              "t": 58.1,
+              "s": 84.4
+            },
+            "noiseCorrectedT": 14.91,
+            "noiseCorrectedS": 8.75
+          },
+          "powered-cube": {
+            "puzzles": 105,
+            "cells": 105,
+            "answers": 8536,
+            "t": 50.8,
+            "s": 78.5,
+            "biasT": -3.82,
+            "biasS": -4.03,
+            "brier": 0.2064,
+            "logloss": 1.3062,
+            "scoreRMSE": 30.55,
+            "trophyCalibration": {
+              "intercept": 0.188,
+              "slope": 1.015
+            },
+            "scoreSlope": 0.729,
+            "wellSampled": {
+              "puzzles": 105,
+              "cells": 105,
+              "answers": 8536,
+              "t": 50.8,
+              "s": 78.5
+            },
+            "noiseCorrectedT": 14.67,
+            "noiseCorrectedS": 9.15
+          }
+        }
+      },
+      "coldLatest": null
+    },
+    "diagnostics": {
+      "full": [
+        {
+          "d": 43,
+          "gradient": 9.871333401833323e-7,
+          "iterations": 136
+        },
+        {
+          "d": 43,
+          "gradient": 6.253396024249319e-7,
+          "iterations": 143
+        },
+        {
+          "d": 43,
+          "gradient": 8.493147353382468e-7,
+          "iterations": 148
+        },
+        {
+          "d": 43,
+          "gradient": 7.174934715864154e-7,
+          "iterations": 134
+        },
+        {
+          "d": 43,
+          "gradient": 7.465013969379483e-7,
+          "iterations": 141
+        }
+      ],
+      "train": {
+        "d": 43,
+        "iterations": 144,
+        "gradient": 8.933583828537412e-7,
+        "weights": [
+          0.6278032674326367,
+          0.11835492136659381,
+          0.2416171862654923,
+          -0.35329908751188094,
+          -0.04775019547899581,
+          -0.1302445909371814,
+          0.1052127643051395,
+          0.026910266884532758,
+          -0.10487804691073246,
+          -0.06985970310661431,
+          0.028701478543979263,
+          -0.061939294457969786,
+          0.13787149446040972,
+          -0.14349340381753856,
+          0.01736728821290839,
+          0.11777195524770223,
+          0.13105739380263629,
+          -0.04111884481087082,
+          0.347054507036375,
+          0.028149670509248853,
+          -0.0757690809219878,
+          0.1926839786543176,
+          -0.0022601105828152657,
+          0.12488542603200159,
+          -0.008160915824749013,
+          0.04182666509948588,
+          0.006562612854045169,
+          0.21270053655512994,
+          0.08820032074188397,
+          0.003328310651124544,
+          -0.0017847654742201217,
+          -0.0855210974802396,
+          -0.06518557882752003,
+          0.31425177979388,
+          0.020544355052804237,
+          0.07781611447802693,
+          0.003949395700265547,
+          -0.02260738463690836,
+          0.05015897393427739,
+          -0.03496330830228887,
+          -0.01142817025157392,
+          -0.07041785014160379,
+          0.03231535257496902
+        ],
+        "sd": [
+          2.915227982628337,
+          0.29294611583377633,
+          0.31905590618575635,
+          1.7864209704594205,
+          0.17520043368715107,
+          0.2463759473897333,
+          0.30912842965589604,
+          0.403193644906549,
+          0.47384761958682753,
+          0.33778197010514455,
+          0.4068938932247056,
+          0.326972718263488,
+          0.18901245378827042,
+          0.4256884340809437,
+          0.29507889268337123,
+          0.3330076384695036,
+          1.5931759652000723,
+          0.18320667395621645,
+          1.3743211056756222,
+          0.17555700943154232,
+          0.2579616646027965,
+          0.2314233466578529,
+          0.1907844115838007,
+          1.7647842535996319,
+          0.1602783628646781,
+          0.9748333800810149,
+          0.10009051946635203,
+          3.631805028379813,
+          0.33377680663922915,
+          1.9534575157295413,
+          0.20506363713617382,
+          2.3503290901400478,
+          0.21711725702644172,
+          1.7659905583592155,
+          0.16166971730111182,
+          1.2548854367058697,
+          0.11222057557710594,
+          0.7452521130083753,
+          0.11058197173260842,
+          0.4029619961654378,
+          0.23667302076526633,
+          0.27536180358501605,
+          0.2027115110890336
+        ],
+        "training": 104061,
+        "loss": 1.268151070831253,
+        "dm": null
+      },
+      "cold": []
+    },
+    "policy": {
+      "name": "combined-2-8",
+      "c": {
+        "et": 0.65,
+        "es": 0.8,
+        "nt": 0.4,
+        "ns": 0.75,
+        "ut": 0.76,
+        "us": 0.89,
+        "ht": 0.55,
+        "hs": 0.74,
+        "floor": 0.12,
+        "from": 2,
+        "humanFloor": 0.2,
+        "strongSplit": true
+      },
+      "full": {
+        "all": {
+          "easy": {
+            "puzzles": 175,
+            "cells": 177,
+            "answers": 15852,
+            "t": 80.5,
+            "s": 84.7
+          },
+          "normal": {
+            "puzzles": 256,
+            "cells": 261,
+            "answers": 18363,
+            "t": 63.5,
+            "s": 78.5
+          },
+          "hard": {
+            "puzzles": 334,
+            "cells": 335,
+            "answers": 24962,
+            "t": 43.5,
+            "s": 67.4
+          },
+          "split": {
+            "puzzles": 245,
+            "cells": 251,
+            "answers": 20560,
+            "t": 37.7,
+            "s": 85.8
+          },
+          "out": {
+            "puzzles": 599,
+            "cells": 607,
+            "answers": 49450,
+            "t": 51.3,
+            "s": 74.4
+          },
+          "ineligible": {
+            "puzzles": 149,
+            "cells": 151,
+            "answers": 9604,
+            "t": 16.6,
+            "s": 75.2
+          }
+        },
+        "env": {
+          "mixed": {
+            "easy": {
+              "puzzles": 33,
+              "cells": 33,
+              "answers": 4021,
+              "t": 83,
+              "s": 86.3
+            },
+            "normal": {
+              "puzzles": 52,
+              "cells": 52,
+              "answers": 3596,
+              "t": 60.2,
+              "s": 76.5
+            },
+            "hard": {
+              "puzzles": 193,
+              "cells": 193,
+              "answers": 14690,
+              "t": 42.1,
+              "s": 64.7
+            },
+            "split": {
+              "puzzles": 68,
+              "cells": 68,
+              "answers": 7583,
+              "t": 33.8,
+              "s": 84.8
+            },
+            "out": {
+              "puzzles": 218,
+              "cells": 218,
+              "answers": 20834,
+              "t": 52.5,
+              "s": 71.2
+            },
+            "ineligible": {
+              "puzzles": 41,
+              "cells": 41,
+              "answers": 3051,
+              "t": 20.9,
+              "s": 75.1
+            }
+          },
+          "latest": {
+            "easy": {
+              "puzzles": 98,
+              "cells": 100,
+              "answers": 9342,
+              "t": 79.9,
+              "s": 84.4
+            },
+            "normal": {
+              "puzzles": 106,
+              "cells": 106,
+              "answers": 8904,
+              "t": 65.3,
+              "s": 79.7
+            },
+            "hard": {
+              "puzzles": 50,
+              "cells": 50,
+              "answers": 3777,
+              "t": 49.7,
+              "s": 74.2
+            },
+            "split": {
+              "puzzles": 98,
+              "cells": 98,
+              "answers": 8476,
+              "t": 38.8,
+              "s": 87.1
+            },
+            "out": {
+              "puzzles": 151,
+              "cells": 152,
+              "answers": 12488,
+              "t": 57.6,
+              "s": 80.4
+            },
+            "ineligible": {
+              "puzzles": 42,
+              "cells": 42,
+              "answers": 3093,
+              "t": 13.7,
+              "s": 78.6
+            }
+          },
+          "powered-cube": {
+            "easy": {
+              "puzzles": 44,
+              "cells": 44,
+              "answers": 2489,
+              "t": 78.7,
+              "s": 83.3
+            },
+            "normal": {
+              "puzzles": 98,
+              "cells": 103,
+              "answers": 5863,
+              "t": 62.7,
+              "s": 77.8
+            },
+            "hard": {
+              "puzzles": 92,
+              "cells": 92,
+              "answers": 6495,
+              "t": 43.3,
+              "s": 69.5
+            },
+            "split": {
+              "puzzles": 81,
+              "cells": 85,
+              "answers": 4501,
+              "t": 42,
+              "s": 85.1
+            },
+            "out": {
+              "puzzles": 231,
+              "cells": 237,
+              "answers": 16128,
+              "t": 45,
+              "s": 74.1
+            },
+            "ineligible": {
+              "puzzles": 66,
+              "cells": 68,
+              "answers": 3460,
+              "t": 15.4,
+              "s": 72.3
+            }
+          }
+        },
+        "hardBelow10": {
+          "puzzles": 8,
+          "cells": 8,
+          "answers": 807,
+          "t": 7.6,
+          "s": 61
+        },
+        "hardWellSampled": {
+          "puzzles": 189,
+          "cells": 189,
+          "answers": 24508,
+          "t": 43.7,
+          "s": 67.5
+        },
+        "deep": {
+          "cluster": {
+            "sources": 724,
+            "environmentDays": 224,
+            "valid": 1200,
+            "gaps": [
+              [
+                9.6,
+                24.6
+              ],
+              [
+                13,
+                27.2
+              ],
+              [
+                2.1,
+                10.2
+              ],
+              [
+                7,
+                14.9
+              ]
+            ]
+          },
+          "envCluster": {
+            "mixed": {
+              "sources": 273,
+              "environmentDays": 77,
+              "valid": 1200,
+              "gaps": [
+                [
+                  4.3,
+                  39.4
+                ],
+                [
+                  3.6,
+                  32.6
+                ],
+                [
+                  1.6,
+                  19
+                ],
+                [
+                  3.8,
+                  19.6
+                ]
+              ]
+            },
+            "latest": {
+              "sources": 238,
+              "environmentDays": 69,
+              "valid": 1200,
+              "gaps": [
+                [
+                  6,
+                  23.6
+                ],
+                [
+                  0.7,
+                  33
+                ],
+                [
+                  -0.4,
+                  9.8
+                ],
+                [
+                  -0.9,
+                  12.2
+                ]
+              ]
+            },
+            "powered-cube": {
+              "sources": 223,
+              "environmentDays": 78,
+              "valid": 1200,
+              "gaps": [
+                [
+                  2.8,
+                  29.7
+                ],
+                [
+                  7.9,
+                  31.3
+                ],
+                [
+                  -3.8,
+                  15.9
+                ],
+                [
+                  1.6,
+                  14.6
+                ]
+              ]
+            }
+          },
+          "cohorts": {
+            "core": {
+              "easy": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "normal": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "hard": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "split": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "out": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "ineligible": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              }
+            },
+            "occasional": {
+              "easy": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "normal": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "hard": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "split": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "out": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "ineligible": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              }
+            }
+          },
+          "splitQuality": {
+            "goodMass": 86.5,
+            "twoGoodChoices": 89.5
+          }
+        }
+      },
+      "later": {
+        "all": {
+          "easy": {
+            "puzzles": 49,
+            "cells": 49,
+            "answers": 3771,
+            "t": 80.6,
+            "s": 84.8
+          },
+          "normal": {
+            "puzzles": 55,
+            "cells": 55,
+            "answers": 4229,
+            "t": 63.1,
+            "s": 79.2
+          },
+          "hard": {
+            "puzzles": 57,
+            "cells": 57,
+            "answers": 4928,
+            "t": 45.3,
+            "s": 67.5
+          },
+          "split": {
+            "puzzles": 41,
+            "cells": 41,
+            "answers": 3308,
+            "t": 33.9,
+            "s": 85.2
+          },
+          "out": {
+            "puzzles": 118,
+            "cells": 118,
+            "answers": 9650,
+            "t": 58.3,
+            "s": 78
+          },
+          "ineligible": {
+            "puzzles": 26,
+            "cells": 26,
+            "answers": 2176,
+            "t": 21.1,
+            "s": 77.2
+          }
+        },
+        "env": {
+          "mixed": {
+            "easy": {
+              "puzzles": 10,
+              "cells": 10,
+              "answers": 916,
+              "t": 81.8,
+              "s": 84.4
+            },
+            "normal": {
+              "puzzles": 15,
+              "cells": 15,
+              "answers": 1259,
+              "t": 63.5,
+              "s": 75.6
+            },
+            "hard": {
+              "puzzles": 37,
+              "cells": 37,
+              "answers": 3290,
+              "t": 45.2,
+              "s": 64.6
+            },
+            "split": {
+              "puzzles": 14,
+              "cells": 14,
+              "answers": 1163,
+              "t": 32.6,
+              "s": 78.4
+            },
+            "out": {
+              "puzzles": 49,
+              "cells": 49,
+              "answers": 4240,
+              "t": 59.7,
+              "s": 74.9
+            },
+            "ineligible": {
+              "puzzles": 7,
+              "cells": 7,
+              "answers": 627,
+              "t": 32.9,
+              "s": 77
+            }
+          },
+          "latest": {
+            "easy": {
+              "puzzles": 32,
+              "cells": 32,
+              "answers": 2270,
+              "t": 80.3,
+              "s": 85.3
+            },
+            "normal": {
+              "puzzles": 22,
+              "cells": 22,
+              "answers": 1573,
+              "t": 61.3,
+              "s": 79.3
+            },
+            "hard": {
+              "puzzles": 3,
+              "cells": 3,
+              "answers": 254,
+              "t": 49.2,
+              "s": 79.5
+            },
+            "split": {
+              "puzzles": 20,
+              "cells": 20,
+              "answers": 1545,
+              "t": 35,
+              "s": 89.9
+            },
+            "out": {
+              "puzzles": 23,
+              "cells": 23,
+              "answers": 1675,
+              "t": 64.2,
+              "s": 86
+            },
+            "ineligible": {
+              "puzzles": 9,
+              "cells": 9,
+              "answers": 714,
+              "t": 19,
+              "s": 79.4
+            }
+          },
+          "powered-cube": {
+            "easy": {
+              "puzzles": 7,
+              "cells": 7,
+              "answers": 585,
+              "t": 80.2,
+              "s": 83.5
+            },
+            "normal": {
+              "puzzles": 18,
+              "cells": 18,
+              "answers": 1397,
+              "t": 64.6,
+              "s": 82.4
+            },
+            "hard": {
+              "puzzles": 17,
+              "cells": 17,
+              "answers": 1384,
+              "t": 44.8,
+              "s": 72.4
+            },
+            "split": {
+              "puzzles": 7,
+              "cells": 7,
+              "answers": 600,
+              "t": 33.7,
+              "s": 86.2
+            },
+            "out": {
+              "puzzles": 46,
+              "cells": 46,
+              "answers": 3735,
+              "t": 54.2,
+              "s": 78
+            },
+            "ineligible": {
+              "puzzles": 10,
+              "cells": 10,
+              "answers": 835,
+              "t": 14,
+              "s": 75.4
+            }
+          }
+        },
+        "hardBelow10": {
+          "puzzles": 2,
+          "cells": 2,
+          "answers": 157,
+          "t": 5.7,
+          "s": 67.4
+        },
+        "hardWellSampled": {
+          "puzzles": 57,
+          "cells": 57,
+          "answers": 4928,
+          "t": 45.3,
+          "s": 67.5
+        },
+        "deep": {
+          "cluster": {
+            "sources": 158,
+            "environmentDays": 54,
+            "valid": 1200,
+            "gaps": [
+              [
+                5.8,
+                27.7
+              ],
+              [
+                6,
+                30.2
+              ],
+              [
+                -2.2,
+                13.3
+              ],
+              [
+                4,
+                19.2
+              ]
+            ]
+          },
+          "envCluster": {
+            "mixed": {
+              "sources": 62,
+              "environmentDays": 18,
+              "valid": 1194,
+              "gaps": [
+                [
+                  -1,
+                  40
+                ],
+                [
+                  -1.6,
+                  35.9
+                ],
+                [
+                  -4.4,
+                  24
+                ],
+                [
+                  -3,
+                  21.2
+                ]
+              ]
+            },
+            "latest": {
+              "sources": 55,
+              "environmentDays": 18,
+              "valid": 980,
+              "gaps": [
+                [
+                  1.5,
+                  37.3
+                ],
+                [
+                  -21.6,
+                  63.5
+                ],
+                [
+                  -6,
+                  18.2
+                ],
+                [
+                  -14.7,
+                  14.5
+                ]
+              ]
+            },
+            "powered-cube": {
+              "sources": 42,
+              "environmentDays": 18,
+              "valid": 1171,
+              "gaps": [
+                [
+                  -8.7,
+                  34.9
+                ],
+                [
+                  1.2,
+                  36.7
+                ],
+                [
+                  -21.2,
+                  16.2
+                ],
+                [
+                  0,
+                  19.4
+                ]
+              ]
+            }
+          },
+          "cohorts": {
+            "core": {
+              "easy": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "normal": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "hard": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "split": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "out": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "ineligible": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              }
+            },
+            "occasional": {
+              "easy": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "normal": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "hard": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "split": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "out": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              },
+              "ineligible": {
+                "puzzles": 0,
+                "cells": 0,
+                "answers": 0,
+                "t": null,
+                "s": null
+              }
+            }
+          },
+          "splitQuality": {
+            "goodMass": 85.7,
+            "twoGoodChoices": 84.7
+          }
+        }
+      }
+    }
+  }
+}
