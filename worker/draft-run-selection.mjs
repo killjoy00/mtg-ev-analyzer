@@ -240,6 +240,24 @@ export function playerDailyPoolSQL(version,environment,batchIds,exclude){
 }
 
 
+// Group counts need only the immutable current-revision inventory and
+// the exact committed batch labels. Avoid re-expanding the corpus and ratings
+// for every group. Each individual draw still uses playerDailyPoolSQL's full
+// live gates; publication takes the revision lock. A concurrent invalidation
+// makes the counts unusable rather than allowing a stale publication.
+export function playerDailyInventoryCountsSQL(batchIds,exclude){
+  if(!batchIds.length||batchIds.some(id=>!/^\d+$/.test(String(id))))throw Error('Invalid player Daily count pool');
+  const params=[toPgArray(batchIds)];
+  const from=`FROM draft_run_player_daily_batches b
+    JOIN draft_run_player_daily_predictions c ON c.batch_id=b.id
+    JOIN draft_run_serving_inventory p ON p.snapshot_id=b.snapshot_id AND p.puzzle_id=c.puzzle_id AND p.set_id=b.set_id`;
+  const repeat={sources:[...new Set(exclude?.sources||[])],decisions:new Set(exclude?.decisions||[])};
+  const where=`b.id=ANY($1::bigint[]) AND b.completed_at IS NOT NULL AND c.slot<>'out'
+    AND b.serving_revision=(SELECT revision FROM draft_run_serving_revision WHERE singleton)
+    AND p.pick_number=c.round+CASE WHEN p.set_id='powered-cube' THEN 1 ELSE 0 END`+repeatExclusionSql(repeat,params);
+  return {from,where,params};
+}
+
 // report, when given, receives selectionRule: the rule that chose this run, or
 // null for the band draw. clearEasyEnabled=false (PACK1_DAILY_CLEAR_EASY=off)
 // keeps the stakes rule and returns Easy rounds to the uniform easy draw.

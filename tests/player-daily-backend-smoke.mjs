@@ -32,7 +32,7 @@ try{
    env:{...process.env,DATABASE_URL:connection,PACK1_PLAYER_DAILY_PRECOMPUTE:'1'},encoding:'utf8',timeout:900000,maxBuffer:1024*1024});
  assert.equal(child.status,0,'Native materializer failed (private diagnostics withheld)');
  const cold=JSON.parse(child.stdout);
- assert.ok(cold.results.length>=6&&cold.results.every(x=>x.rows>0&&!x.reused),'Cold planned batches must materialize');
+ assert.ok(new Set(cold.results.map(x=>x.environment)).size===3&&cold.results.every(x=>x.rows>0&&!x.reused),'Cold planned batches must materialize');
  const reuse=await materializePlayerDaily(client,day);
  assert.ok(reuse.results.length===cold.results.length&&reuse.results.every(x=>x.reused),'Exact repeat must reuse every completed batch');
  const report=[],allSources=new Set();

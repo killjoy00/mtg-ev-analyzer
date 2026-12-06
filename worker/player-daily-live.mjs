@@ -1,5 +1,5 @@
 // #1986 gated Daily-only selector. Cheap indexed label reads, never scoring.
-import {loadLiveSetMetadata,playerDailyPoolSQL,RECENT_EASY_ANSWERS,easyAnswerKey,toPgArray} from './draft-run-selection.mjs';
+import {loadLiveSetMetadata,playerDailyPoolSQL,playerDailyInventoryCountsSQL,RECENT_EASY_ANSWERS,easyAnswerKey,toPgArray} from './draft-run-selection.mjs';
 import {planPlayerDaily} from './player-daily-shadow.mjs';
 import {loadPlayerDailyContext,playerDailySeed,playerDailyBatchParams,PLAYER_DAILY_BATCH_MATCH,PLAYER_DAILY_BATCH_COMPLETENESS} from './player-daily-model.mjs';
 import {requiredSetRounds} from '../draft-run-policy.mjs';
@@ -35,7 +35,7 @@ export async function selectPreparedPlayerDaily(query,prepared,exclude,{clearEas
  const {ctx,input,plan,batches}=prepared,{environment,day}=plan,cube=environment==='powered-cube';
  const random=seededRandom(plan.seed+':player-daily-draw');
  const pool=()=>playerDailyPoolSQL(input.corpusVersion,environment,batches,exclude);
- const g=pool();
+ const g=playerDailyInventoryCountsSQL(batches,exclude);
  const groups=(await query(`SELECT p.set_id,p.pick_number,c.slot,count(*)::int n ${g.from} WHERE ${g.where}
   GROUP BY p.set_id,p.pick_number,c.slot`,g.params)).rows.map(r=>({set_id:r.set_id,pick_number:Number(r.pick_number),band:bands[r.slot],n:Number(r.n)}));
  const windows=Array.from({length:8},(_,i)=>[i+1+Number(cube),i+1+Number(cube)]);
