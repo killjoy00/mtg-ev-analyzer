@@ -130,6 +130,7 @@
       "paths": [
         "worker/daily-generation-*.mjs",
         "worker/draft-run-daily.mjs",
+        "worker/player-daily-*.mjs",
         "daily-selection.mjs",
         "data/selection-policy.json",
         "worker/daily-peer-stats.mjs",
