@@ -848,8 +848,8 @@ export const FILTER_PRESETS=[
     "label": "Tough Calls",
     "filters": {
       "split": [
-        "two-way",
-        "three-way"
+        "three-way",
+        "two-way"
       ]
     }
   },

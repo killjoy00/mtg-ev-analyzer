@@ -31,6 +31,7 @@ test('count and single-pass sample use same protected scope and verify revision'
     assert.ok(call.sql.includes(FILTERED_DAILY_PROTECTION_SQL));
     assert.match(call.sql,/x\.puzzle_id=i\.puzzle_id/);assert.match(call.sql,/x\.source_draft_hash=i\.source_draft_hash/);
     assert.match(call.sql,/s\.revision=\$6::bigint/);
+    assert.match(call.sql,/draft_run_filtered_practice_ready ready/);
     assert.match(call.sql,/a\.pack_rare\+a\.pack_mythic=0/);
     assert.doesNotMatch(call.sql,/\bOFFSET\b/);
   }

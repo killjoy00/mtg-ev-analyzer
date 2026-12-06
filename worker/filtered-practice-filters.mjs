@@ -4,7 +4,7 @@ import {slotPredicate} from '../draft-run-difficulty.mjs';
 // Private filtered-Practice query contract. Fixed predicates are allowlisted;
 // card names and all runtime inputs are bound parameters. SQL NULL never matches
 // a filter unless another explicitly chosen OR alternative matches.
-export const FILTERED_PRACTICE_ATTRIBUTE_VERSION="filtered-practice-v1";
+export const FILTERED_PRACTICE_ATTRIBUTE_VERSION="filtered-practice-facts-v2";
 const ATTRIBUTE_VERSION=FILTERED_PRACTICE_ATTRIBUTE_VERSION;
 const V7_VERSION="gameplay-risk-v1";
 const fixed={
@@ -170,7 +170,7 @@ export function createFilteredPracticeInventory(query,{snapshotId,snapshotRevisi
   const predicate=compileFilteredPracticePredicate(filters,params,{difficultyVersion});
   if(!Object.keys(predicate.filters).length)throw Error("Sets-only practice must use the existing selector.");
   const from="FROM draft_run_serving_inventory i "+
-    "LEFT JOIN draft_run_puzzle_filter_attributes a ON a.puzzle_id=i.puzzle_id AND a.attribute_version=$4 "+
+    "LEFT JOIN draft_run_filtered_practice_facts a ON a.puzzle_id=i.puzzle_id AND a.attribute_version=$4 "+
     "LEFT JOIN draft_run_puzzle_ratings r ON r.puzzle_id=i.puzzle_id AND r.difficulty_version=$3 "+
     "LEFT JOIN draft_run_puzzle_selection_features f ON f.puzzle_id=i.puzzle_id AND f.feature_version=$5";
   const base="i.snapshot_id=$1::bigint AND i.set_id=ANY(ARRAY(SELECT jsonb_array_elements_text($2::jsonb))) "+
@@ -184,12 +184,13 @@ export function createFilteredPracticeInventory(query,{snapshotId,snapshotRevisi
       if(values.length){bindings.push(JSON.stringify(values));extra.push(column+" <> ALL(ARRAY(SELECT jsonb_array_elements_text($"+bindings.length+"::jsonb)))");}
     }
     const where=[base,...extra].join(" AND ");
-    // Temporary completeness guard until the publication marker is wired.
-    // Do not drop it before the consolidated attribute readiness gate exists.
-    const sql="WITH guard AS (SELECT EXISTS(SELECT 1 FROM draft_run_serving_snapshots s JOIN draft_run_serving_revision v ON v.singleton AND v.revision=s.revision WHERE s.id=$1::bigint AND s.revision=$6::bigint AND s.difficulty_version=$3) AS ok), "+
+    // Publication validates all facts and writes one readiness row per set.
+    // Writers invalidate markers; the guard checks the current revision and
+    // all selected set markers without rescanning the corpus.
+    const sql="WITH guard AS (SELECT EXISTS(SELECT 1 FROM draft_run_serving_snapshots s JOIN draft_run_serving_revision v ON v.singleton AND v.revision=s.revision WHERE s.id=$1::bigint AND s.revision=$6::bigint AND s.difficulty_version=$3) AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements_text($2::jsonb) wanted(set_id) WHERE NOT EXISTS(SELECT 1 FROM draft_run_filtered_practice_ready ready WHERE ready.snapshot_id=$1::bigint AND ready.set_id=wanted.set_id AND ready.attribute_version=$4 AND ready.revision=$6::bigint)) AS ok), "+
       "protected AS MATERIALIZED ("+FILTERED_DAILY_PROTECTION_SQL+"), "+
       "scoped AS MATERIALIZED (SELECT i.puzzle_id,i.source_draft_hash,("+predicate.sql+") AS matches, "+
-      "(a.puzzle_id IS NULL OR r.puzzle_id IS NULL OR f.puzzle_id IS NULL) AS unscored "+from+" CROSS JOIN guard WHERE guard.ok AND "+where+"), "+
+      "FALSE AS unscored "+from+" CROSS JOIN guard WHERE guard.ok AND "+where+"), "+
       "summary AS (SELECT count(*) FILTER(WHERE matches IS TRUE)::text AS picks,count(DISTINCT source_draft_hash) FILTER(WHERE matches IS TRUE)::text AS drafts,count(*) FILTER(WHERE matches IS NULL)::text AS unknown_picks,count(*) FILTER(WHERE unscored)::text AS unscored FROM scoped)";
     return {sql,bindings};
   }

@@ -64,3 +64,9 @@ Star Trek (trk) had zero records in the clone's verified puzzles, environment po
 ### Revised sampler smoke
 
 On the isolated clone, a SQL-equivalent query for mythic + early + Premier 7–0 in Reality Fracture returned eight distinct source drafts, reproduced the same seed, avoided the prior sample when sufficient fresh picks remained, and rejected a stale revision. This is representative-set validation, not full-scale integration or performance certification. The API and Daily schedule/session race protections are not yet wired.
+
+### Consolidated draft schema
+
+The exploratory 0092/0093 migrations have been revised on the draft branch only. The production release plan remains unchanged. The current schema uses `draft_run_filtered_practice_facts` (one versioned row per puzzle), `draft_run_filtered_practice_decks` (one row per source/event), `draft_run_filtered_practice_cutoffs` (one row per snapshot/set/event/pick), and `draft_run_filtered_practice_ready` (one marker per set/snapshot/revision). There is no per-puzzle rank table. Bounded batch writes invalidate readiness for the affected set only when values change. The refresh function locks that set, verifies current serving revision, exact input digests, fact/rating/feature/deck coverage, and recomputes tie-aware cutoff groups before setting readiness. Unrated offers and cohorts smaller than 20 have no strength quintile.
+
+The new DDL was applied successfully on the existing isolated clone, leaving earlier exploratory data untouched. SQL scalar tests passed for ties, small cohorts, missing strengths and cutoff boundaries. The adapter now requires the new readiness marker. The consolidated table is not yet populated; the pinned card metadata generator, full consolidated writer orchestration, remaining filter predicates, and real-data readiness tests are next. The earlier one-set smoke refers to the exploratory table, not a completed consolidated backfill.
