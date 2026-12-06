@@ -71,3 +71,32 @@ Small per-environment late cells (5–14 Regular/Hard puzzles), so not proof of 
 
 ### Sensitivity and decision
 Seven feature/weight/training-floor arms tested using earlier-only source-held threshold search. Including below-floor history, square-root weights or capped n/(n+20) effective puzzle weights changes fits slightly; no demonstrated improvement on the primary joint continuum. Threshold optimization using early data frequently chose overstrict trophy cuts (.45) and reversed later score ordering. Reject those cutoffs; retain prior frozen eligibility as the research challenger. The unrestricted full-history continuum is now supported on both axes; real slot-constrained average score separation remains uncertain. Do not activate. Primary next work: slot-specific diagnostic on complete player history, predeclared future holdout and exact worker integration tests. Inventory is a secondary operational check, not a model target. 28-format sampled replay previously filled 1,080/1,080 schedules, but no exact production replay or new-set validation has occurred. No production writes.
+
+
+## Full persisted Daily answer reconciliation and slot calibration
+Supersedes the observation-only panel for primary research. The persisted session answer arrays recover 281 scheduled answers absent from observed-choice telemetry at the first audit. Restrict to actual published Daily schedule membership (one non-scheduled session answer excluded), Sept 16–Dec 5 inclusive; no minimum answer count; QA/admin excluded. Latest separate mapping audit found 1,799 historical puzzle IDs / 139,404 recorded answers; 1,786 exact historical IDs / 138,799 answers, 13 unmapped / 605 (FRA 1/583, HOB 11/21, STX 1/1). Exact historical IDs collapse to 1,754 V7 decisions and 138,585 first canonical-person encounters after 214 repeats. Four additional live answers arrived between executions; primary backtest snapshot contained 138,581 answers. All represented 22 historically played formats, not inventory. 660 sparse decisions / 1,887 answers and 149 below-current-eligibility decisions / 9,604 answers retained. The 13 unmapped IDs' historical trophy/score outcomes can be audited, but frozen V7 grades cannot be guessed. Their old grades must not be mixed with V7 targets. Session answers and observation flags agree for 139,119 original scheduled telemetry records at initial reconciliation.
+
+New scripts: `scripts/packone-player-difficulty-session-answer-panel.mjs` and `scripts/packone-player-difficulty-session-slot-study.mjs`. Existing observation-only scripts retained for reproducibility. No production data or schedule mutations. The new SQL uses exact unique source/event/pack/trophy/candidate mapping; authoritative session answers; canonical first encounters; separate period/environment cells; all matches retained even when current eligibility fails.
+
+### Primary all-history crossfit, first execution, 138,581 answers
+Five source-disjoint folds, previously specified fixed thresholds, answer-weighted outcomes; earlier-only threshold search is separate. Seven-feature conditional-miss fit on eligible training rows; all mapped rows scored (ineligible reported separately). The broader-training arm using all matched answers was also tested, but did not improve the target continuum.
+
+| Category | Current actual trophy / grade | Candidate actual trophy / grade | Candidate puzzles |
+|---|---:|---:|---:|
+| Easy | 84.1% / 85.3 | 84.1% / 85.3 | 177 |
+| Medium Regular | 50.5% / 72.4 | 62.3% / 76.3 | 133 |
+| Hard | 54.9% / 70.0 | 48.3% / 71.3 | 234 |
+| Medium Split | 32.4% / 79.8 | 32.4% / 79.8 | 566 |
+
+All four unrestricted gaps positive in source bootstrap: E–N trophy [17.2,26.3] pp, N–H [8.8,19.3]; E–N score [5.4,12.8], N–H [1.3,8.3] points. Equal-puzzle E/N/H 83.0/65.6/46.8% trophy and 84.3/78.3/69.7 grade. Candidate unassigned 495 eligible decisions; 149 ineligible accounted separately. These retrospective comparisons are exploratory, not independent final confirmation (thresholds had already been explored on subsets of this history).
+
+### Actual current slot restriction (Easy rounds 1–5, Hard 6–8)
+Full-history OOF: E 84.3%/85.6, N 62.3%/76.3, H 52.4%/73.6. N–H trophy [2.5,17.5] pp; score [-1.5,6.9]; equal-puzzle grade gap 6.7 [1.8,11.6]. Latest four-answer refresh does not change these point estimates. Per-environment answer-weighted:
+- Main E/N/H 83.7/57.0/39.2% and 84.6/70.6/65.6.
+- Latest 85.6/67.8/59.9% and 87.1/82.3/77.9.
+- Cube 83.7/61.5/54.2% and 85.3/75.3/75.0. Cube's 0.3-point difference is especially weak, despite correct point ordering.
+
+Temporal test: fit pre-Nov18 (1,337 decisions/104,061 answers), predict later previously unseen sources (346/27,885); 86/6,635 later encounters of previously seen sources separately accounted and excluded from independent temporal validation. Later actual slot E 84.2%/85.6; N 62.1%/76.1; H 50.5%/71.1; Split 33.0%/81.6. All positive point gaps; N–H trophy 11.6pp [1.9,21.3], grade 5.0 [-1.7,11.3]. Main N/H 57.2/36.1% and 71.6/60.0; Latest 71.3/61.4% and 82.9/78.1; Cube 67.3/60.0% and 81.8/78.9. Planned 5-medium mixes (equal-puzzle projections) 1 Split 57.1%/78.0; 2 Split 51.0%/78.9. No individual difficulty labels or historic scores changed.
+
+### Model comparison and decision
+Tested fixed cutoffs with six specifications: prior miss-shape, all-history fit including ineligible rows, threefold late-depth weighting, explicit depth/Cube interactions, additional distribution shape, direct mean-score regression. All were assessed against every matched Daily decision with source-held folds and forward new-source test, with separate slot restriction. None established reliable answer-weighted slot-specific N–H score separation. Additional shape improved later point estimates (N 64.7%/77.7, H 51.1%/71.2) but grade CI [-0.8,13.0], full-history slot grade CI [-1.6,6.6]; not sufficient to select post hoc. Earlier-only joint threshold searches (including a conditional miss cap) repeatedly selected too-strict Hard cuts and weakened/reversed later score ordering. Retain simpler prior seven-input specification, fixed eligibility cuts, preserved current Easy and Split. Primary result now meets all-history continuum; slot-restricted confidence and fresh prospective validation remain open, and new-set transfer and schedule integration are secondary checks. No deployment authorization. Data is live within Dec 5; record counts can drift slightly on rerun. Do not present inventory forecasts as observed outcomes.
