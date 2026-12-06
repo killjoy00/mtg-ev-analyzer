@@ -95,7 +95,7 @@ export function sampledInventorySQL(fit,sets,snapshot=144,cap=96,olderCap=480){
  ), sampled AS MATERIALIZED (
  SELECT * FROM (
   SELECT i.*,row_number() over(partition by set_id,pick_number order by md5(puzzle_id||':1986-universe')) sample_rank
-  FROM draft_run_serving_inventory i WHERE snapshot_id=${snapshot} AND set_id IN (${sets.map(s=>"'"+s+"'").join(",")}) 
+  FROM draft_run_serving_inventory i WHERE snapshot_id=${snapshot} AND set_id IN (${sets.map(s=>"'"+s+"'").join(",")})
   AND pick_number BETWEEN (CASE WHEN set_id='powered-cube' THEN 2 ELSE 1 END) AND (CASE WHEN set_id='powered-cube' THEN 9 ELSE 8 END)
  ) i WHERE set_id IN ('fra','hob','msh','sos','powered-cube') OR sample_rank<=${olderCap}
  ), base AS MATERIALIZED (`);
