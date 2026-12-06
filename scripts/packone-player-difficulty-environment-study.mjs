@@ -4,7 +4,6 @@
 // All-history arms are preferred research population; legacy-eligible baseline
 // retained for comparability. Fixed reference difficulty rules across fit arms.
 // DM alpha=30 and traffic/early weighting are separate exploratory sensitivity.
-import {Client} from 'pg';
 import {conservativePrintedCost as printedCost} from '../worker/player-daily-calibration.mjs';
 import {releaseCalendar,rawRecency,recencyBounds,recencyTerms} from '../worker/player-daily-recency.mjs';
 import {DAY_CHOICE_SQL} from './packone-player-difficulty-day-choice-panel.mjs';
@@ -164,6 +163,7 @@ export function environmentCalibration(input,arm="env-age-color",opts={}){
 }
 if(process.argv[1]&&new URL(import.meta.url).pathname===process.argv[1]){
  if(!process.env.DATABASE_URL)throw Error('Private read-only DATABASE_URL required');
+ const {Client}=await import('pg');
  const client=new Client({connectionString:process.env.DATABASE_URL,statement_timeout:55000});await client.connect();
  try{await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');if((await client.query('SHOW transaction_read_only')).rows[0].transaction_read_only!=='on')throw Error('Read-only transaction required');const panel=await client.query(DAY_CHOICE_SQL);const report=environmentCalibration(panel.rows,process.argv[2]||'env-age-color');await client.query('ROLLBACK');console.log(JSON.stringify(report,null,2))}finally{await client.end()}
 }
