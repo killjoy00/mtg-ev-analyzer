@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {mapBAward} from '../map-b.mjs';
-import {FEATURE_NAMES,legacyManaColors,legacyManaValue,conservativePrintedCost,validateFit,playerFeatures,predictPlayerDaily,classifyPlayerDaily} from '../worker/player-daily-calibration.mjs';
+import {FEATURE_NAMES,legacyManaColors,legacyManaValue,conservativePrintedCost,validateFit,playerFeatures,predictPlayerDaily,classifyPlayerDaily,FEATURE_NAMES_43,RECENCY_CALIBRATION_VERSION,validateRecencyFit,predictPlayerDailyRecency} from '../worker/player-daily-calibration.mjs';
+
+import {releaseCalendar,rawRecency,boundedRecency,recencyTerms} from '../worker/player-daily-recency.mjs';
+import {inventoryChoiceSQL,shadowCandidateSQL} from '../scripts/packone-player-difficulty-env-inventory.mjs';
 
 const fit=JSON.parse(readFileSync(new URL('../research/player-calibration-env-color-replay-fit.json',import.meta.url))).fit;
 const payload={historical_pick_id:'t',prior_picks:[{mana_cost:'{2}{U}'},{mana_cost:'{U}{R}'}],candidates:[
@@ -92,4 +95,58 @@ test('malformed payloads or context do not quietly invent predictions',()=>{
  assert.throws(()=>pred({payload:{...payload,candidates:payload.candidates.map(c=>({...c,model_probability:0}))}}),/Empty probability/);
  assert.throws(()=>pred({environment:'powered-cube'}),/context/);
  assert.throws(()=>pred({pickNumber:9}),/context/);
+});
+
+const recencyArtifact=JSON.parse(readFileSync(new URL('../research/player-calibration-rank-age-env-43-fit.json',import.meta.url)));
+const recencyFit=recencyArtifact.fit,calendar=recencyArtifact.trainingReleaseDates;
+const releaseContext={...arg,day:'2026-12-06',releaseDate:'2026-10-02',releaseDates:calendar};
+test('43-feature artifact is exact, versioned and validated',()=>{
+ assert.equal(recencyArtifact.modelVersion,RECENCY_CALIBRATION_VERSION);
+ assert.equal(recencyArtifact.policyVersion,'combined-2-8');
+ assert.deepEqual(recencyArtifact.featureNames,FEATURE_NAMES_43);
+ assert.equal(new Set(FEATURE_NAMES_43).size,43);
+ assert.deepEqual(recencyFit.bounds,{maxAgeDays:1474,maxRank:22});
+ assert.equal(validateRecencyFit(recencyFit),recencyFit);
+ assert.throws(()=>validateRecencyFit({...recencyFit,bounds:{maxAgeDays:0,maxRank:1}}),/bounds/);
+});
+test('serving-day recency excludes future releases and transitions only on release day',()=>{
+ const dates=releaseCalendar([...calendar,'2026-12-07','2026-12-07']);
+ const before=rawRecency({...releaseContext,releaseDates:dates,day:'2026-12-06'});
+ const after=rawRecency({...releaseContext,releaseDates:dates,day:'2026-12-07'});
+ assert.deepEqual(before,{ageDays:65,rank:0});
+ assert.deepEqual(after,{ageDays:66,rank:1});
+ assert.equal(boundedRecency(before,recencyFit.bounds).current,1);
+ assert.equal(boundedRecency(after,recencyFit.bounds).previous,1);
+ assert.throws(()=>rawRecency({...releaseContext,releaseDate:null}),/ISO calendar date/);
+ assert.throws(()=>rawRecency({...releaseContext,releaseDate:'2026-12-07',releaseDates:dates}),/after scheduled day/);
+ assert.throws(()=>rawRecency({...releaseContext,releaseDate:'2026-10-01'}),/Missing regular set release/);
+ assert.throws(()=>releaseCalendar(['2026-02-30']),/Invalid calendar date/);
+});
+test('recency clamps cap independent covariates and never make an old set current',()=>{
+ const old=rawRecency({...releaseContext,setId:'ktk',releaseDate:'2014-09-26'});
+ assert.ok(old.ageDays>1474);assert.ok(old.rank>22);
+ const capped=boundedRecency(old,recencyFit.bounds);
+ assert.equal(capped.ageDays,1474);assert.equal(capped.boundedRank,22);
+ assert.equal(capped.current,0);assert.equal(capped.previous,0);
+ assert.deepEqual(recencyTerms(old,-1,1,.5,recencyFit.bounds),recencyTerms({ageDays:1474,rank:22},-1,1,.5));
+ const p=predictPlayerDailyRecency(releaseContext,recencyFit);
+ const u=predictPlayerDailyRecency(releaseContext,{...recencyFit,bounds:{maxAgeDays:99999,maxRank:999}});
+ assert.deepEqual(p,u);
+ const oldContext={...releaseContext,setId:'ktk',releaseDate:'2014-09-26'};
+ const k=predictPlayerDailyRecency(oldContext,recencyFit),ku=predictPlayerDailyRecency(oldContext,{...recencyFit,bounds:{maxAgeDays:99999,maxRank:999}});
+ assert.notEqual(k.t,ku.t);
+ assert.deepEqual(k.cards.map(c=>c.grade),ku.cards.map(c=>c.grade));
+});
+test('Cube has zero recency features and is independent of regular release dates',()=>{
+ const cube={...releaseContext,setId:'powered-cube',environment:'powered-cube',pickNumber:5,releaseDate:undefined,releaseDates:undefined};
+ assert.deepEqual(recencyTerms(rawRecency(cube),-1,1,.5,recencyFit.bounds).map(v=>v||0),Array(10).fill(0));
+ assert.deepEqual(predictPlayerDailyRecency(cube,recencyFit),predictPlayerDailyRecency({...cube,day:'2027-12-06',releaseDates:['2027-01-01']},recencyFit));
+});
+test('SQL recency context fails closed on missing, invalid and wrong-day metadata',()=>{
+ const recency={day:releaseContext.day,releaseDates:calendar,setReleaseDates:{fra:'2026-10-02'}};
+ const sql=inventoryChoiceSQL(recencyFit,['fra'],144,10,{recency,parityOnly:true});
+ assert.ok(sql.includes('least(1474'));assert.ok(sql.includes('least(22'));assert.ok(sql.includes('l.combined slot'));
+ assert.throws(()=>inventoryChoiceSQL(recencyFit,['fra'],144,10,{recency:{...recency,setReleaseDates:{}}}),/Missing or invalid release date/);
+ assert.throws(()=>inventoryChoiceSQL(recencyFit,['fra'],144,10,{recency:{...recency,day:'2026-10-01'}}),/Missing or invalid release date/);
+ assert.throws(()=>shadowCandidateSQL(recencyFit,['fra'],144,{environment:'mixed',day:'2026-12-07',recency}),/scheduled day/);
 });
