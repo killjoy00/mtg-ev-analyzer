@@ -9,7 +9,7 @@ export const FILTER_THRESHOLDS=Object.freeze({
 });
 const MAIN_TYPES=new Set(['Artifact','Battle','Creature','Enchantment','Instant','Kindred','Land','Planeswalker','Sorcery','Tribal','Dungeon','Conspiracy','Phenomenon','Plane','Scheme','Vanguard']);
 const RARITIES=new Set(['common','uncommon','rare','mythic','special','bonus']);
-const FRONT_LAYOUTS=new Set(['transform','modal_dfc','adventure','flip','meld','battle','reversible_card','double_faced_token']);
+const FRONT_LAYOUTS=new Set(['transform','modal_dfc','adventure','flip','meld','battle','reversible_card','double_faced_token','prepare']);
 const popcount=n=>Object.values(COLOR_BITS).filter(bit=>(n&bit)!==0).length;
 const all=(xs,fn)=>Array.isArray(xs)&&xs.every(x=>fn(x)!=null);
 const sortedUnique=xs=>[...new Set(xs)].sort();
