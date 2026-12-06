@@ -1,6 +1,5 @@
 // Shared web/native/server contract. Definitions are stable IDs, not evidence
-// that a filter is available; the server must publish supported scope/coverage.
-// Until the complete backend passes readiness, no UI should expose this catalog.
+// that a filter has matches; the server counts and draws from ready sets only.
 export const FILTERED_PRACTICE_CONTRACT_VERSION='filtered-practice-v1';
 export const FILTERED_PRACTICE_SELECTION_VERSION='filtered-eight-pick-v1';
 export const FILTER_GROUPS=[
