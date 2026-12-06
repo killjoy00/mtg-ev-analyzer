@@ -32,6 +32,8 @@ test('count and single-pass sample use same protected scope and verify revision'
     assert.match(call.sql,/x\.puzzle_id=i\.puzzle_id/);assert.match(call.sql,/x\.source_draft_hash=i\.source_draft_hash/);
     assert.match(call.sql,/s\.revision=\$6::bigint/);
     assert.match(call.sql,/draft_run_filtered_practice_ready ready/);
+    assert.match(call.sql,/eligible AS MATERIALIZED/);assert.match(call.sql,/i.set_id=ANY\(\$2::text\[\]\)/);
+    assert.match(call.sql,/FROM eligible i LEFT JOIN/);assert.equal(call.params[1],'{fra}');
     assert.match(call.sql,/a\.pack_rare\+a\.pack_mythic=0/);
     assert.doesNotMatch(call.sql,/\bOFFSET\b/);
   }
