@@ -55,6 +55,8 @@ test('production scheduler definitions are narrow, UTC and point only at reviewe
     path:row.function_path,
     cron:row.schedule.cron,
   })),[
+    {name:'pack1-daily-prebuild',slug:'draftrunapi',path:'/internal/daily-generation',cron:'7 6,7 * * *'},
+    {name:'pack1-daily-prebuild-retry',slug:'draftrunapi',path:'/internal/daily-generation',cron:'37 6,7 * * *'},
     {name:'pack1-daily-primary',slug:'draftrunapi',path:'/internal/daily-generation',cron:'7 7,8 * * *'},
     {name:'pack1-daily-retry',slug:'draftrunapi',path:'/internal/daily-generation',cron:'37 7,8 * * *'},
     {name:'pack1-account-deletion-maintenance',slug:'pack1growth',path:'/internal/account-deletion-maintenance',cron:'9,19,29,39,49,59 * * * *'},
@@ -86,12 +88,12 @@ test('scheduler reconciliation prepares every definition disabled before enablin
   };
   const result=await reconcileNeonSchedulers({enabled:true,apiKey:'napi_'+'x'.repeat(40),fetcher});
   assert.equal(result.enabled,true);
-  assert.equal(result.results.length,6);
-  assert.equal(calls.filter(call=>call.method==='POST').length,5);
-  assert.equal(calls.filter(call=>call.method==='PATCH').length,7);
+  assert.equal(result.results.length,NEON_SCHEDULERS.length);
+  assert.equal(calls.filter(call=>call.method==='POST').length,NEON_SCHEDULERS.length-1);
+  assert.equal(calls.filter(call=>call.method==='PATCH').length,NEON_SCHEDULERS.length+1);
   const mutations=calls.filter(call=>call.method!=='GET');
-  assert.deepEqual(mutations.slice(0,6).map(call=>call.body.enabled),[false,false,false,false,false,false]);
-  assert.deepEqual(mutations.slice(6).map(call=>call.body.enabled),[true,true,true,true,true,true]);
+  assert.deepEqual(mutations.slice(0,NEON_SCHEDULERS.length).map(call=>call.body.enabled),NEON_SCHEDULERS.map(()=>false));
+  assert.deepEqual(mutations.slice(NEON_SCHEDULERS.length).map(call=>call.body.enabled),NEON_SCHEDULERS.map(()=>true));
   assert.equal(calls.some(call=>JSON.stringify(call.body||{}).includes('unrelated-trigger')),false);
 });
 
@@ -110,7 +112,7 @@ test('scheduler activation rolls every prepared trigger back to disabled when an
     /Neon trigger control failed/,
   );
   const afterFailure=calls.slice(calls.findIndex(call=>call.body?.enabled===true)+2);
-  assert.equal(afterFailure.length,6);
+  assert.equal(afterFailure.length,NEON_SCHEDULERS.length);
   assert.ok(afterFailure.every(call=>call.method==='PATCH'&&call.body.enabled===false));
 });
 
@@ -122,7 +124,8 @@ test('scheduler release is manual-only and verifies a deployed reviewed main anc
   assert.match(flow,/RELEASE_COMMIT/);
   assert.match(flow,/git merge-base --is-ancestor "\$RELEASE_COMMIT" origin\/main/);
   assert.match(flow,/git cat-file -e "\$RELEASE_COMMIT\^\{commit\}"/);
-  assert.match(flow,/grep -F "pack1-daily-primary"/);
+  assert.match(flow,/grep -F "pack1-daily-prebuild" worker\/daily-generation-trigger\.mjs/);
+  assert.match(flow,/grep -F "pack1-daily-primary" worker\/daily-generation-trigger\.mjs/);
   assert.match(flow,/grep -F "pack1-account-deletion-maintenance"/);
   assert.match(flow,/br-orange-feather-ayps8kep-draftrunapi/);
   assert.match(flow,/br-orange-feather-ayps8kep-pack1growth/);
