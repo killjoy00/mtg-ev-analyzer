@@ -40,9 +40,10 @@ function optionsMarkup(key,rule,selected) {
     const placeholder=rule.choice==='type-search'?'Search creature types':'Search card names';
     return `<div class="cp-search" data-search="${key}"><input type="search" autocomplete="off" placeholder="${placeholder}" aria-label="${esc(rule.label)}: ${placeholder.toLowerCase()}"><ul class="cp-results" hidden></ul><ul class="cp-chosen">${[...chosen].map(v=>chipMarkup(v)).join('')}</ul></div>`;
   }
-  const single=rule.choice==='single';
-  const any=single?`<label><input type="radio" name="${key}" value="" ${chosen.size?'':'checked'}>Any</label>`:'';
-  return any+rule.options.map(o=>`<label><input type="${single?'radio':'checkbox'}" name="${key}" value="${esc(o.value)}" ${chosen.has(o.value)?'checked':''}>${esc(o.label)}</label>`).join('');
+  // One choice from a mid-length list: a dropdown. Several choices: checkboxes,
+  // never a dropdown (NN/g listbox guidance; GOV.UK select and checkboxes).
+  if(rule.choice==='single')return `<select name="${key}" id="cp-${key}"><option value="">Any</option>${rule.options.map(o=>`<option value="${esc(o.value)}" ${chosen.has(o.value)?'selected':''}>${esc(o.label)}</option>`).join('')}</select>`;
+  return rule.options.map(o=>`<label><input type="checkbox" name="${key}" value="${esc(o.value)}" ${chosen.has(o.value)?'checked':''}>${esc(o.label)}</label>`).join('');
 }
 const chipMarkup=value=>`<li><span>${esc(value)}</span><button type="button" data-remove="${esc(value)}" aria-label="Remove ${esc(value)}">×</button></li>`;
 
@@ -52,7 +53,9 @@ function groupMarkup(group,selected) {
   const active=keys.filter(k=>selected[k]?.length).length;
   return `<details class="cp-group" data-group="${group.id}" ${active?'open':''}><summary>${esc(group.label)}<span data-active>${active?`${active} selected`:''}</span></summary>${keys.map(key=>{
     const rule=FILTER_CATALOG[key];
-    return `<fieldset class="cp-filter" data-filter="${key}"><legend>${esc(rule.label)}</legend>${rule.note?`<p class="cp-note">${esc(rule.note)}</p>`:''}<div class="cp-options">${optionsMarkup(key,rule,selected)}</div></fieldset>`;
+    const note=rule.note?`<p class="cp-note">${esc(rule.note)}</p>`:'';
+    if(rule.choice==='single')return `<div class="cp-filter" data-filter="${key}"><label class="cp-label" for="cp-${key}">${esc(rule.label)}</label>${note}${optionsMarkup(key,rule,selected)}</div>`;
+    return `<fieldset class="cp-filter" data-filter="${key}"><legend>${esc(rule.label)}</legend>${note}<div class="cp-options${SEARCH_KIND[rule.choice]?' is-search':''}">${optionsMarkup(key,rule,selected)}</div></fieldset>`;
   }).join('')}</details>`;
 }
 
@@ -64,7 +67,7 @@ export function renderCustomPractice(root,{sets,api,start,saved=savedCustomPract
   <form id="practice-sets" novalidate>
    <fieldset class="cp-sets"><legend>Sets</legend>${sets.map(s=>`<label><input type="checkbox" name="set" value="${esc(s.set_id)}" ${state.setIds.includes(s.set_id)?'checked':''}>${esc(s.set_name||s.set_id.toUpperCase())}</label>`).join('')}</fieldset>
    <div class="cp-presets-block"><p class="cp-heading" id="cp-presets-label">Presets</p><div class="cp-presets" role="group" aria-labelledby="cp-presets-label">${FILTER_PRESETS.map(p=>`<button type="button" data-preset="${p.id}" aria-pressed="false">${esc(p.label)}</button>`).join('')}</div></div>
-   <div class="cp-groups"><p class="cp-heading">Filters</p>${FILTER_GROUPS.map(g=>groupMarkup(g,state.filters)).join('')}</div>
+   <div class="cp-groups"><p class="cp-heading">Filters</p><p class="cp-hint">Checking more options in one filter widens it. Adding another filter narrows it.</p>${FILTER_GROUPS.map(g=>groupMarkup(g,state.filters)).join('')}</div>
    <div class="cp-footer"><p class="cp-count" role="status" aria-live="polite"></p><div class="cp-actions"><button type="button" class="button secondary" data-clear>Clear filters</button><button class="button primary" data-start>Start practice</button></div></div>
   </form><p id="run-error" role="alert"></p><a href="/practice/">Back to Practice</a></section>`;
   const form=root.querySelector('#practice-sets'),status=root.querySelector('.cp-count'),startButton=root.querySelector('[data-start]'),error=root.querySelector('#run-error');
@@ -90,10 +93,8 @@ export function renderCustomPractice(root,{sets,api,start,saved=savedCustomPract
   };
   const changed=()=>{refreshPresets();refreshGroups();scheduleCount();};
   const syncInputs=()=>{
-    for(const input of form.querySelectorAll('.cp-filter input[type=checkbox],.cp-filter input[type=radio]')){
-      const values=state.filters[input.name]||[];
-      input.checked=input.value?values.includes(input.value):!values.length;
-    }
+    for(const input of form.querySelectorAll('.cp-filter input[type=checkbox]'))input.checked=(state.filters[input.name]||[]).includes(input.value);
+    for(const select of form.querySelectorAll('.cp-filter select'))select.value=state.filters[select.name]?.[0]||'';
     for(const box of root.querySelectorAll('[data-search]'))box.querySelector('.cp-chosen').innerHTML=(state.filters[box.dataset.search]||[]).map(chipMarkup).join('');
     for(const d of root.querySelectorAll('.cp-group'))if([...d.querySelectorAll('[data-filter]')].some(f=>state.filters[f.dataset.filter]?.length))d.open=true;
   };
@@ -104,7 +105,7 @@ export function renderCustomPractice(root,{sets,api,start,saved=savedCustomPract
     if(input.name==='set'){state.setIds=new FormData(form).getAll('set');changed();return;}
     const rule=FILTER_CATALOG[input.name];
     if(!rule||SEARCH_KIND[rule.choice])return;
-    setValues(input.name,[...form.querySelectorAll(`input[name="${input.name}"]:checked`)].map(i=>i.value).filter(Boolean));
+    setValues(input.name,input.tagName==='SELECT'?[input.value].filter(Boolean):[...form.querySelectorAll(`input[name="${input.name}"]:checked`)].map(i=>i.value));
     changed();
   });
   root.querySelector('.cp-presets').addEventListener('click',event=>{

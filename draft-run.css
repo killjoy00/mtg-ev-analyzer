@@ -308,10 +308,7 @@ body .run-next-dock #run-next:disabled{opacity:1;cursor:default}
 .practice-picker .cp-filter{display:block;margin:4px 0 20px}
 .practice-picker .cp-filter legend{margin-bottom:8px;font-size:14px;font-weight:650;letter-spacing:0;text-transform:none;color:var(--ink)}
 .cp-note{margin:0 0 8px;font-size:14px;color:var(--muted)}
-.cp-options{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));gap:8px}
-.practice-picker .cp-options label{min-height:44px;padding:8px 12px;font-size:15px}
-.cp-search{grid-column:1/-1}
-.cp-search input{width:100%;min-height:44px;padding:0 12px;border:1px solid var(--line);background:var(--surface);color:inherit;font:inherit;accent-color:auto}
+.practice-picker .cp-search input{width:100%;height:auto;margin:0;min-height:44px;padding:0 12px;border:1px solid var(--line);background:var(--surface);color:inherit;font:inherit;accent-color:auto}
 .cp-results,.cp-chosen{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
 .cp-results button{min-height:40px;padding:6px 12px;border:1px solid var(--line);background:var(--surface);color:inherit;font:inherit;font-size:15px;cursor:pointer}
 .cp-results .cp-empty{color:var(--muted);font-size:14px}
@@ -322,3 +319,11 @@ body .run-next-dock #run-next:disabled{opacity:1;cursor:default}
 .practice-picker .cp-actions .button{min-height:48px}
 .cp-actions .button{white-space:nowrap}
 @media (max-width:640px){.cp-footer{padding:12px 0;gap:10px}.cp-count{font-size:15px}.cp-actions{width:100%}.cp-actions .button{flex:1}}
+.cp-hint{margin:-4px 0 12px;font-size:15px;color:var(--muted)}
+.cp-options{display:flex;flex-wrap:wrap;gap:8px}.cp-options.is-search{display:block}
+.practice-picker .cp-options label{min-height:44px;gap:8px;padding:6px 12px;font-size:15px}
+.practice-picker .cp-options input[type=checkbox]{width:16px;height:16px}
+.practice-picker div.cp-filter{margin:4px 0 20px}
+.practice-picker .cp-label{display:block;min-height:0;margin-bottom:8px;padding:0;border:0;background:none;font-size:14px;font-weight:650;cursor:default}
+.cp-filter select{width:min(100%,360px);min-height:44px;padding:0 36px 0 12px;border:1px solid var(--line);background:var(--surface);color:inherit;font:inherit;font-size:15px}
+.cp-filter select:focus-visible{outline:2px solid var(--green);outline-offset:3px}
