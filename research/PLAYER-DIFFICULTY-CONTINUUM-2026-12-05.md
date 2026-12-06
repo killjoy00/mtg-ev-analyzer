@@ -235,3 +235,62 @@ All-history 33-feature fit for replay only committed as `research/player-calibra
 Three seeds × 120 days × three environments, each arm 1,080/1,080 exact schedules, 8,640 picks, zero fallback or repeat-window violation. Minimum available candidate pool among draws baseline Main/Latest/Cube 15/13/35; combined 3/3/12; sampled only, not exact full inventory minima. Combined unique decisions per 120-day seed: Main 855–865, Latest 755–766, Cube 789–800 of 960 picks; bounded repeat-window rules enforced. Combined predicted (not observed) Hard Main 39.7–41.9%/63.7–64.9, Latest 42.6–44.5%/69.5–69.6, Cube 41.3–41.7%/67.8–69.0; all E/N/H predicted gaps in each sampled environment ordered. Existing mix remains feasible in bounded replay; no change to composition recommended. Full live-set availability/production integration, actual player outcomes on prospectively selected puzzles, final quality sampling and automated parity tests remain open. `scripts/packone-player-difficulty-final-validation.mjs replay` reproduces the bounded test. No new-set study in this cycle.
 
 **Research decision:** carry the 33-feature environment+color reference into implementation preparation and the combined policy as an operational candidate; do not tune toward exact numeric scores. Preserve V7 and existing source/deck/land constraints, composition, historical labels and Practice. Wider Hard placement and stronger Split materially improve coverage and measured quality, but compare against fixed placement for within-player fairness. Do not adopt based solely on pooled averages or simulated predictions. Remaining implementation work is shared feature/prediction parity tests, full operational inventory check and non-serving shadow integration with versioned configuration, preserving the existing selection until a separately approved activation.
+
+
+## Final model audit — Dec 6, 2026 (owner-requested)
+
+No grading, serving, inventory scan, model deployment, or new-set generalization work. Same exact frozen-V7 day-choice panel for all comparisons: 1,754 canonical decisions, 1,782 puzzle/environment/day cells, 138,791 first canonical-person answers, 346 later unseen-source cells/28,062 answers. Five source-disjoint folds and earlier-only fit (before Nov 18); historical validation repeatedly examined and exploratory. Production queries read-only. All multinomial fits converged with max gradient <1e-6. Reported noise-adjusted RMSE uses answer-weighted n>=50 cells, not individual answer errors or independent confidence intervals.
+
+### Recency is a material predictor in its own right
+
+Within Main alone, age on the day served (not today's set age):
+
+| Set age | Cells / answers | Actual trophy / V7 score | 33-feature prediction score bias |
+|---|---|---|---|
+| 0–60 days | 139 / 14,862 | 51.4% / 78.0 | -5.80 |
+| 61–120 | 170 / 14,932 | 49.2% / 72.5 | +0.95 |
+| 121–365 | 229 / 20,098 | 46.3% / 71.5 | +1.23 |
+| 366–730 | 48 / 2,492 | 40.5% / 64.5 | +5.19 |
+| 731+ | 19 / 1,391 | 37.3% / 61.5 | +10.80 |
+
+Main FRA 15,343 answers 51.47%/77.98; HOB 11,853 52.10%/73.50; OTJ 505 40.59%/61.41 (only five OTJ cells). Later Main recent sets also outperform older sets; individual bins need not be monotone. Selection, population, set identity and familiarity confounding preclude causal inference.
+
+Hold Cube depth and neutral colorless representation constant. Exclude all Latest interaction features including latest-colorless in age-only and rank-only arms. Release rank counts known regular release dates strictly newer than puzzle set and no later than day served, using 29 distinct dates from environment policy, not future dates or player outcomes. Rank features interact log(1+rank), current-release and previous-release indicators with log normalized V7 probability and trophy indicator. Calendar age = log(1+days/30), interactions with log probability/trophy and stage. No card ID, person ID or set intercept. Rank is a proxy for draft recency, not measured drafts played.
+
+| Model | Features | Full trophy/score RMSE | Later trophy/score RMSE | Later Brier / log loss | Later bias trophy/score |
+|---|---:|---|---|---|---|
+| No regular recency/environment | 28 | 14.91/10.43 | 15.56/10.65 | .20658/1.19489 | -2.25/-1.76 |
+| Env reference | 33 | 14.17/9.54 | 14.90/9.71 | .20457/1.18421 | -2.88/-2.22 |
+| Calendar age only | 32 | 14.38/9.69 | 15.41/10.24 | .20612/1.18976 | -4.18/-3.40 |
+| Age + env | 37 | 14.09/9.39 | 15.00/9.70 | .20487/1.18438 | -3.80/-2.89 |
+| Release rank only | 34 | 14.05/9.27 | 15.04/9.77 | .20500/1.18558 | -3.03/-2.44 |
+| Rank + age, no Latest label | 38 | 14.06/9.26 | 14.98/9.61 | .20481/1.18493 | -1.76/-1.49 |
+| Rank + age + env | 43 | 14.01/9.21 | 14.89/9.53 | .20454/1.18357 | -1.82/-1.48 |
+
+The 38-feature model removes nearly all historical aggregate Main/Latest bias (+.73–.77pp / +.56–.61 Main, -.69–.74pp / -.97–1 Latest for rank arms). Current-release Main score bias +2.67 and Latest -.97 remain for rank+age; 43-feature biases approximately zero in both. Same set and calendar week: 13 overlapping groups (18,997 Main and 46,080 Latest answers; balanced min-count weighting 15,593), observed Latest minus Main +5.10pp/+3.72 points. 33 predicts +10.64/+9.45, 38 predicts +1.88/+.03, 43 predicts +4.93/+3.62. Only five identical puzzles have both environments (231/263 answers, balanced weight 103); observed gap +4.62pp/+1.33 score, 38 predicts -.49/+.07, 43 predicts +1.48/+3.34. This is too small to identify a causal environment effect. The 13-week comparison compares different puzzles and users, conditional on the model's V7 covariates, not a randomized or same-player comparison. Rank+age mostly explains the old coarse environment adjustment; a smaller residual environment interaction still predicts better in this sample.
+
+### Corrected mana ablation and direct two-target comparison
+
+Corrected conservative parser actually changes outputs; no-mana is independently refit (23 features, removes ten mana-context features). Conservative 34-feature full RMSE 14.18/9.53, later 14.93/9.67, log loss 1.18471; no mana 14.42/9.88, later 14.93/9.96, log loss 1.18637. Reference 14.17/9.54, later 14.90/9.71. Retain original proxy, not a rules-mana parser.
+
+Same day-level rows, folds and chronology for direct models, bounded conditional miss score fit using 7 prior puzzle-level inputs, logistic ridge .02, Newton fit, with eligible-only and all-history variants. Expanded all-history challenger adds stage, Cube, environment and calendar-age interactions. Full/later RMSE: prior 15.16/10.91 and 15.93/11.14; all-history 15.17/10.86 and 15.87/10.95; expanded 14.41/9.84 and 15.32/10.13. Even expanded direct underperforms 33 on both targets in both populations; also cannot predict competing card shares. No fabricated choice distribution or log loss for direct models.
+
+Drop whole feature groups independently, refit. Reference later RMSE 14.90/9.71, log loss 1.18421. No shape 14.96/9.64 / 1.18614; no rarity 14.92/9.71 / 1.18792; no type 15.13/9.92 / 1.18811; no depth interactions 14.94/9.74 / 1.18486; no grade-related terms 15.18/9.91 / 1.18724. No convincing group removal; retained all. This is group ablation, not proof every individual feature is indispensable.
+
+### Large residuals (>=50 answers per cell)
+
+Reference: 1,099 well-sampled historical cells/136,803 answers. Later 346/28,062. Absolute score residuals historically Main 8.75, Latest 6.45, Cube 7.64; later 8.96, 7.54, 7.56. Later off-color trophy proxy mean trophy bias -5.01pp versus -2.37 otherwise, score MAE 8.97 vs 7.92. Later no alternative award >=80 score MAE 9.12 vs 6.08 otherwise. Largest later 10% score underpredictions (35 cells/2,862 answers) mean signed score error -18.63; only 2.9% have an >=80 alternative vs 32.1% overall; off-color trophy 28.6% vs 18.5%, rare/mythic trophy 40% vs 34.4%. Largest overpredictions 35 cells/2,775 answers mean +16.69, 28.6% >=80 alternative, 48.6% Main vs 38.2% overall. These are descriptive, not proof of causal missing features. Some high-stakes packs have substantially better human choices than the model predicts; do not adjust V7 awards or add post-hoc heuristics. Recency is the clearest systematic correction; no additional large residual feature justified without independent evidence.
+
+### Fixed combined policy, no new thresholds
+
+| Model | Full E/N/H/S actual trophy / score | Later E/N/H/S actual trophy / score |
+|---|---|---|
+| 33 | 80.9/84.8, 63.1/77.2, 43.9/67.7, 36.6/85.2 | 82.4/85.9, 63.2/80.0, 46.2/68.2, 35.6/85.8 |
+| 38 | 81.3/85.2, 64.2/78.7, 43.0/67.3, 37.7/85.5 | 81.5/85.4, 62.9/79.1, 44.1/67.7, 33.9/85.4 |
+| 43 | 80.5/84.7, 63.5/78.5, 43.5/67.4, 37.7/85.8 | 80.6/84.8, 63.1/79.2, 45.3/67.5, 33.9/85.2 |
+
+43 full source×day clustered gap intervals [9.6,24.6], [13.0,27.2], [2.1,10.2], [7.0,14.9] (trophy E-N/N-H, score E-N/N-H); later [5.8,27.7], [6.0,30.2], [-2.2,13.3], [4.0,19.2]. Full Main 43 E/N/H 83.0/60.2/42.1% and 86.3/76.5/64.7; previously 83.4/59.5/42.1% and 87.3/70.5/65.1. Later Latest Hard only three decisions (254 answers), 49.2%/79.5, versus Normal 61.3%/79.3; not a reliable score continuum there. Below 10% observed trophy among well-sampled Hard: full 33/38/43 respectively 6/9/8 of 189; later 1/4/2 of 58/59/57. Split quality 43 full 86.5% of choices >=75, 89.5% competing-choice diagnostic; later 85.7%/84.7%. No exact target optimization. Earlier paired-person tests apply only to 33; rerun for whichever new specification is adopted, not claimed done for new arms.
+
+**Recommendation:** retain card-choice architecture, all current mana/shape/type/rarity/depth/grade groups and Cube treatment. Replace coarse Main/Latest-only recency proxy with explicit release rank and calendar age. Prefer 43-feature rank+age+env as the best measured prediction specification; 38 without Latest label is a credible simpler challenger, nearly as good, and residual environment correction is not causally established. Differences between 38 and 43 are small; compare prospectively with frozen specifications, not further historical threshold optimization. No production adoption yet: current worker/SQL shadow artifact remains 33-feature. To adopt the 43 recipe must export full-history fit, implement versioned feature parity with a release-date/rank lookup as of serving day, update shadow selector, rerun paired-person and targeted end-to-end tests, obtain activation approval. No comprehensive inventory scan or new-set study required by owner. No claim of independent confirmation.
+
+Reproduction: `scripts/packone-player-difficulty-final-model-audit.mjs recency|ablation|rank`, read-only DATABASE_URL. Output files `research/player-calibration-final-audit-recency.json`, `...-ablation.json`, `...-release-rank.json`, `...-rank-policy.json`. Policy comparison uses environmentCalibration with auditSpec reference {env:true,color:true}, rank-age {rank:true,age:true,color:true,noLatestColor:true}, rank-age-env {rank:true,age:true,env:true,color:true}; releaseDates from RELEASE_ORDER_SQL, maxIter 150, cold false, policyNames ["combined-2-8"], deep true. Executed connector read-only panel plus actual fetched JS functions in isolated runtime, not native CLI or full CI. No user, card or puzzle identifiers in saved aggregate reports.
