@@ -1375,6 +1375,30 @@
     "trigger:corpus_set_versions.serving_version_rows": [
       null,
       "9a12ea96358522b0f1f103d1ba744b60"
+    ],
+    "trigger:draft_run_puzzle_ratings.player_daily_findability_update": [
+      null,
+      "d1c6e136a62dfebe8a3942cb5a549858"
+    ],
+    "trigger:draft_run_puzzle_selection_features.player_daily_stakes_delete": [
+      null,
+      "1f51c6e41adfe26d1c31773ae6ca076e"
+    ],
+    "trigger:draft_run_puzzle_selection_features.player_daily_stakes_insert": [
+      null,
+      "6bafa11127d9c79c238417fd3a3f05fb"
+    ],
+    "trigger:draft_run_puzzle_selection_features.player_daily_stakes_truncate": [
+      null,
+      "bd37c11a694678727caa7c1182aef1de"
+    ],
+    "trigger:draft_run_puzzle_selection_features.player_daily_stakes_update": [
+      null,
+      "b8e9e9eb5ecb395f6ec96c9e2278e478"
+    ],
+    "trigger:draft_run_verified_puzzles.player_daily_payload_update": [
+      null,
+      "58ab9a7c95e5bb2f4cb4da3c214bb1b3"
     ]
   },
   "identities": {

@@ -48,6 +48,32 @@ async function verifyPublished(day,environment,begin){
  assert.ok(!(await buildDailySchedule(q,day,environment,{playerEnabled:false})).created,'Flag rollback must preserve published schedule');
  return {receipt,report:{environment,elapsedMs:Date.now()-begin,composition,repeatTier:receipt.repeat_tier,slotFallbacks:receipt.rounds.filter(r=>r.slot_fallback).length}};
 }
+async function verifyInputInvalidation(prepared){
+ const victim=(await q(`SELECT p.puzzle_id FROM draft_run_player_daily_predictions c
+ JOIN draft_run_verified_puzzles p ON p.puzzle_id=c.puzzle_id
+ JOIN draft_run_puzzle_selection_features f ON f.puzzle_id=p.puzzle_id AND f.feature_version='stakes-v1'
+ JOIN draft_run_puzzle_ratings r ON r.puzzle_id=p.puzzle_id AND r.difficulty_version='gameplay-risk-v1'
+ WHERE c.batch_id=ANY($1::bigint[]) AND p.pick_number>=4 AND f.trophy_in_main_deck IS TRUE
+ AND (p.pick_number<5 OR f.trophy_is_land IS FALSE) AND r.findability>=.12
+ AND pack1_rating_can_affect_serving(p.puzzle_id) LIMIT 1`,[prepared.batches])).rows[0]?.puzzle_id;
+ assert.ok(victim,'Need an eligible late regular puzzle for real invalidation tests');
+ const revision=async()=>BigInt((await q('SELECT revision::text FROM draft_run_serving_revision WHERE singleton')).rows[0].revision);
+ const initial=await revision();
+ const cases=[
+  ["UPDATE draft_run_puzzle_selection_features SET computed_at=computed_at+interval '1 second' WHERE puzzle_id=$1 AND feature_version='stakes-v1'",false],
+  ["UPDATE draft_run_puzzle_selection_features SET trophy_in_main_deck=false WHERE puzzle_id=$1 AND feature_version='stakes-v1'",true],
+  ["DELETE FROM draft_run_puzzle_selection_features WHERE puzzle_id=$1 AND feature_version='stakes-v1'",true],
+  ["UPDATE draft_run_puzzle_ratings SET findability=.11 WHERE puzzle_id=$1 AND difficulty_version='gameplay-risk-v1'",true],
+  ["UPDATE draft_run_verified_puzzles SET payload=jsonb_set(payload,'{candidates,0,image_url}',to_jsonb('https://example.invalid/qa-art'::text)) WHERE puzzle_id=$1",false],
+  ["UPDATE draft_run_verified_puzzles SET payload=jsonb_set(payload,'{candidates,0,mana_cost}',to_jsonb('{99}'::text)) WHERE puzzle_id=$1",true]
+ ];
+ for(const [sql,shouldBump] of cases){
+  await q('BEGIN');
+  try{await q(sql,[victim]);assert.equal(await revision(),initial+BigInt(shouldBump),'Only relevant changes invalidate the revision');}
+  finally{await q('ROLLBACK');}
+  assert.equal(await revision(),initial,'Fixture rollback preserves the original revision');
+ }
+}
 async function verifyRevisionLock(day,priorDay){
  const updater=new Client({connectionString:connection,statement_timeout:30000}),reader=new Client({connectionString:connection,statement_timeout:30000});
  await updater.connect();await reader.connect();
@@ -117,6 +143,7 @@ try{
   assert.ok(new Set(cold.results.map(x=>x.environment)).size===3&&cold.results.every(x=>x.rows>0&&!x.reused),'Cold planned batches must materialize');
   totalPredictions+=cold.results.reduce((n,x)=>n+x.rows,0);
   if(index===0){
+   await verifyInputInvalidation(await preparePlayerDaily(q,{...input,day,environment:'latest'}));
    const reuse=await materializePlayerDaily(client,day);
    assert.ok(reuse.results.length===cold.results.length&&reuse.results.every(x=>x.reused),'Exact repeat must reuse every completed batch');
    // A real exhausted source pool, then the first permitted repeat relaxation.
@@ -163,7 +190,7 @@ try{
   assert.equal(await fingerprint(),before,'Cache retention must preserve every published receipt');
  }
  assert.deepEqual(playerDailyRefreshDates(new Date('2026-11-01T07:30:00Z')),['2026-11-01','2026-11-02']);
- console.log(JSON.stringify({nativePlayerDaily:'passed',dates:reports.length,totalPredictions,elapsedMs:Date.now()-started,revisionLock,shortage,interruption,legacyFallback:true,reports}));
+ console.log(JSON.stringify({nativePlayerDaily:'passed',dates:reports.length,totalPredictions,elapsedMs:Date.now()-started,revisionLock,shortage,interruption,inputInvalidation:true,legacyFallback:true,reports}));
 }catch(error){
  console.error(JSON.stringify({nativePlayerDaily:'failed',reason:error?.playerDailyReason||error?.code||'acceptance_failed',assertion:error?.code==='ERR_ASSERTION'?'native_acceptance_assertion':undefined}));
  process.exitCode=1;

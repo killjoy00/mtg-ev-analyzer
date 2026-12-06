@@ -123,6 +123,7 @@ try {
    to_regclass('player_daily_prediction_draw_idx') IS NOT NULL draw_index,
    EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='public.draft_run_schedules'::regclass AND conname='draft_run_schedules_player_selection_check' AND convalidated) receipt_check`)).rows[0];
  assert.ok(Object.values(playerDailySchema).every(Boolean),'Reviewed release installs the player Daily cache schema and validated receipt check');
+ assert.equal((await q("SELECT count(*)::int n FROM pg_trigger WHERE tgname LIKE 'player_daily_%' AND tgenabled='O'")).rows[0].n,6,'Reviewed release installs all Daily input invalidation triggers');
  assert.equal((await q("SELECT count(*)::int n FROM pg_trigger WHERE tgname='pack1_results_on_deletion' AND tgenabled='O'")).rows[0].n,1,'Reviewed release restores the deletion publication-removal guard');
  assert.equal((await q("SELECT count(*)::int n FROM pg_trigger WHERE tgname='pack1_patreon_weekly_on_deletion' AND tgenabled='O'")).rows[0].n,1,'Reviewed release restores pending Patreon deletion capture');
  assert.equal((await q("SELECT count(*)::int n FROM pg_trigger WHERE tgname='pack1_patreon_season_on_deletion' AND tgenabled='O'")).rows[0].n,1,'Reviewed release restores season pending deletion capture');
