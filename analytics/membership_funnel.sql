@@ -46,7 +46,7 @@ WITH excluded AS (
   SELECT v.*, EXISTS (
     SELECT 1 FROM draft_run_sessions s WHERE s.player_id=v.player_id
       AND s.created_at>=v.created_at AND s.created_at<v.created_at+interval '24 hours'
-      AND s.day IS NULL AND s.challenge_id IS NULL AND NOT s.measurement_qa
+      AND s.day IS NULL AND s.challenge_id IS NULL AND s.practice_filters IS NULL AND NOT s.measurement_qa
       AND (s.environment='powered-cube' OR jsonb_array_length(s.custom_set_ids)>0)
   ) AS used_premium
   FROM verified v WHERE v.created_at>=now()-interval '30 days'

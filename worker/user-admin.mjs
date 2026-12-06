@@ -65,7 +65,7 @@ export function playActivityWindow(url,now=new Date()) {
 // whether the player is linked to an account today. Guests count once per browser identity.
 // Runs on every corpus version count, so "first Daily" is a player's first-ever Daily and a
 // corpus release does not make returning players look new.
-const PLAY_ACTIVITY_SQL=`WITH eligible AS (
+export const PLAY_ACTIVITY_SQL=`WITH eligible AS (
   SELECT coalesce(a.auth_user_id::text,'guest:'||s.player_id::text) person_id,s.day,
     coalesce(s.day,(s.created_at AT TIME ZONE 'America/Los_Angeles')::date) play_day
   FROM draft_run_sessions s

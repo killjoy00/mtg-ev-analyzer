@@ -20,3 +20,27 @@ JOIN players p ON p.id=s.player_id
 JOIN draft_run_verified_puzzles v ON v.puzzle_id=o.puzzle_id
 LEFT JOIN draft_run_puzzle_ratings r ON r.puzzle_id=o.puzzle_id AND r.difficulty_version=s.difficulty_version
 WHERE s.practice_filters IS NULL;
+
+-- statement
+-- The legacy career funnel consumes saved results. Preserve its shape and dates.
+-- Additive reporting views. Identity merges keep the player key continuous.
+CREATE OR REPLACE VIEW analytics_player_career_funnel AS
+WITH visits AS (
+  SELECT player_id,min(created_at) FILTER(WHERE event_name='page_view') first_visit_at,
+    min(created_at) FILTER(WHERE event_name IN('game_start','game_started','daily_started','cube_started')) first_start_at,
+    min(created_at) FILTER(WHERE event_name='public_profile_enabled') public_enabled_at
+  FROM analytics_events WHERE player_id IS NOT NULL
+    AND event_name NOT IN ('custom_practice_started','custom_practice_completed') GROUP BY player_id
+), ordered_games AS (
+  SELECT player_id,played_at,row_number() OVER(PARTITION BY player_id ORDER BY played_at,id) ordinal
+  FROM game_results g
+  WHERE NOT EXISTS (SELECT 1 FROM draft_run_sessions s WHERE s.practice_filters IS NOT NULL
+    AND s.player_id=g.player_id AND g.client_result_id='draft-run:'||s.id::text)
+), games AS (
+  SELECT player_id,min(played_at) FILTER(WHERE ordinal=1) first_result_at,
+    min(played_at) FILTER(WHERE ordinal=2) second_result_at,count(*) games
+  FROM ordered_games GROUP BY player_id
+)
+SELECT v.player_id,v.first_visit_at,v.first_start_at,g.first_result_at,g.second_result_at,
+  a.claimed_at,v.public_enabled_at,coalesce(g.games,0) games
+FROM visits v LEFT JOIN games g USING(player_id) LEFT JOIN account_links a USING(player_id);
