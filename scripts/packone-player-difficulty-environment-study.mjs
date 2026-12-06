@@ -85,6 +85,7 @@ export function environmentCalibration(input,arm="env-age-color",opts={}){
  }
  function cross(a){const out=new Map,diag=[];for(let f=0;f<5;f++){const m=fit(a.filter(r=>r.source%5!==f));diag.push(m.diagnostic);for(const r of a.filter(r=>r.source%5===f))out.set(r,m.predict(r))}return {p:r=>out.get(r),diag}}
  const train=rows.filter(r=>r.period===0),later=rows.filter(r=>r.sourcePeriod>0&&r.period>0),oldLater=rows.filter(r=>r.sourcePeriod===0&&r.period>0);
+ if(opts.fitOnly){const fitted=fit(rows);return {arm,fit:fitted.diagnostic,puzzles:new Set(rows.map(r=>r.id)).size,cells:rows.length,answers:sum(rows,r=>r.n)};}
  const m=fit(train),pLater=r=>m.predict(r),full=cross(rows);
  const stat=a=>{const N=sum(a,r=>r.n);return N?{puzzles:new Set(a.map(r=>r.id)).size,cells:a.length,answers:N,t:rnd(100*sum(a,r=>r.tm)/N,1),s:rnd(sum(a,r=>r.earned)/N,1)}:{puzzles:0,cells:0,answers:0,t:null,s:null}};
  function logisticCalibration(a,p){let b=0,k=1;for(let iter=0;iter<30;iter++){let g0=0,g1=0,h00=1e-6,h01=0,h11=1e-6;for(const r of a){const x=logit(p(r).t),q=sig(b+k*x),err=r.tm-r.n*q,w=r.n*q*(1-q);g0+=err;g1+=err*x;h00+=w;h01+=w*x;h11+=w*x*x}const det=h00*h11-h01*h01;if(det<=0)break;const d0=(h11*g0-h01*g1)/det,d1=(h00*g1-h01*g0)/det;b+=clip(d0,-2,2);k+=clip(d1,-2,2);if(Math.abs(d0)+Math.abs(d1)<1e-7)break;}return {intercept:rnd(b,3),slope:rnd(k,3)}}
