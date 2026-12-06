@@ -32,7 +32,7 @@ test('artifact identity and historical calendar prefix are immutable; legitimate
 test('precompute is uncapped, selects exactly one environment, and binds identity to day/revision',()=>{
  const c=context(),sql=inventoryChoiceSQL(c.fit,['powered-cube'],144,null,{latestSet:'set-28',recency:c,materializeEnvironment:environment});
  assert.match(sql,/WHERE envs\.env='powered-cube'/);
- assert.match(sql,/SELECT puzzle_id,round,combined slot,t trophy,s score FROM labels$/);
+ assert.match(sql,/SELECT puzzle_id,round,combined slot,t trophy,CASE WHEN s<t AND s>=t-1e-12 THEN t WHEN s>1 AND s<=1\+1e-12 THEN 1 ELSE s END score FROM labels$/);
  assert.doesNotMatch(sql,/row_number\(\) over\(partition by set_id,pick_number/);
  assert.throws(()=>inventoryChoiceSQL(c.fit,['powered-cube'],144,10,{recency:c,materializeEnvironment:environment}),/uncapped/);
  assert.deepEqual(playerDailyBatchParams(c,environment,'powered-cube').slice(-2),['144','362']);
