@@ -93,7 +93,13 @@ CREATE OR REPLACE FUNCTION public.pack1_player_daily_invalidate_findability()
  LANGUAGE plpgsql
 AS $function$
 BEGIN
- IF pack1_rating_can_affect_serving(NEW.puzzle_id) THEN PERFORM pack1_bump_serving_revision(); END IF;
+ -- The legacy bootstrap does not yet have the findability column. Read
+ -- the row as JSON so this migration can precede the V7 schema safely.
+ IF coalesce((to_jsonb(OLD)->>'findability')::float8>=.12,false)
+       IS DISTINCT FROM coalesce((to_jsonb(NEW)->>'findability')::float8>=.12,false)
+    AND pack1_rating_can_affect_serving(NEW.puzzle_id) THEN
+  PERFORM pack1_bump_serving_revision();
+ END IF;
  RETURN NULL;
 END;
 $function$;
@@ -122,7 +128,7 @@ BEGIN
 END;
 $function$;
 
-CREATE OR REPLACE TRIGGER player_daily_findability_update AFTER UPDATE OF findability ON public.draft_run_puzzle_ratings FOR EACH ROW WHEN (((new.difficulty_version = 'gameplay-risk-v1'::text) AND ((old.findability >= (0.12)::double precision) IS DISTINCT FROM (new.findability >= (0.12)::double precision)))) EXECUTE FUNCTION pack1_player_daily_invalidate_findability();
+CREATE OR REPLACE TRIGGER player_daily_findability_update AFTER UPDATE ON public.draft_run_puzzle_ratings FOR EACH ROW WHEN ((new.difficulty_version = 'gameplay-risk-v1'::text)) EXECUTE FUNCTION pack1_player_daily_invalidate_findability();
 CREATE OR REPLACE TRIGGER player_daily_stakes_delete AFTER DELETE ON public.draft_run_puzzle_selection_features REFERENCING OLD TABLE AS old_inputs FOR EACH STATEMENT EXECUTE FUNCTION pack1_player_daily_invalidate_stakes();
 CREATE OR REPLACE TRIGGER player_daily_stakes_insert AFTER INSERT ON public.draft_run_puzzle_selection_features REFERENCING NEW TABLE AS new_inputs FOR EACH STATEMENT EXECUTE FUNCTION pack1_player_daily_invalidate_stakes();
 CREATE OR REPLACE TRIGGER player_daily_stakes_truncate AFTER TRUNCATE ON public.draft_run_puzzle_selection_features FOR EACH STATEMENT EXECUTE FUNCTION pack1_invalidate_serving_inputs();
