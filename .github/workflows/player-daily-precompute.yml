@@ -27,7 +27,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   precompute:
-    if: github.repository == 'killjoy00/mtg-ev-analyzer' && ((github.event_name == 'workflow_dispatch' && inputs.target == 'development') || (github.ref == 'refs/heads/main' && vars.PACK1_PLAYER_DAILY_PRECOMPUTE == '1' && (github.event_name != 'workflow_run' || (github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.conclusion == 'success'))))
+    if: github.repository == 'killjoy00/mtg-ev-analyzer' && ((github.event_name == 'workflow_dispatch' && inputs.target == 'development') || (github.ref == 'refs/heads/main' && vars.PACK1_PLAYER_DAILY_PRECOMPUTE == '1' && (github.event_name != 'workflow_run' || (github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.conclusion == 'success'))))
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:

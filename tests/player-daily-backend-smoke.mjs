@@ -53,6 +53,8 @@ async function verifyRevisionLock(day,priorDay){
  await updater.connect();await reader.connect();
  try{
   const rev=(await q('SELECT revision::text FROM draft_run_serving_revision WHERE singleton')).rows[0].revision;
+  const updaterPid=(await updater.query('SELECT pg_backend_pid() pid')).rows[0].pid;
+  const readerPid=(await reader.query('SELECT pg_backend_pid() pid')).rows[0].pid;
   await updater.query('BEGIN');
   await updater.query('UPDATE draft_run_serving_revision SET revision=revision+1 WHERE singleton');
   let finished=false;
@@ -63,8 +65,13 @@ async function verifyRevisionLock(day,priorDay){
     FROM draft_run_schedules s WHERE s.day=$2::date AND s.environment='powered-cube'
       AND EXISTS(SELECT 1 FROM draft_run_serving_revision WHERE singleton AND revision=$3::bigint FOR SHARE)
     ON CONFLICT(day,environment) DO NOTHING RETURNING day`,[day,priorDay,rev]).then(x=>{finished=true;return x});
-  await new Promise(resolve=>setTimeout(resolve,300));
-  assert.equal(finished,false,'Publication must wait for concurrent revision invalidation');
+  let blocked=false;
+  for(let attempt=0;attempt<30&&!finished;attempt++){
+   const state=(await q('SELECT $1::int=ANY(pg_blocking_pids($2::int)) blocked',[updaterPid,readerPid])).rows[0];
+   if(state.blocked){blocked=true;break;}
+   await new Promise(resolve=>setTimeout(resolve,100));
+  }
+  assert.ok(blocked&&!finished,'PostgreSQL must report the updater as the publication blocker');
   await updater.query('COMMIT');
   assert.equal((await waiting).rowCount,0,'Stale schedule must not be published after invalidation commits');
   assert.equal((await q('SELECT count(*)::int n FROM draft_run_schedules WHERE day=$1::date',[day])).rows[0].n,0,'Stale proposal left no schedule');
@@ -158,6 +165,6 @@ try{
  assert.deepEqual(playerDailyRefreshDates(new Date('2026-11-01T07:30:00Z')),['2026-11-01','2026-11-02']);
  console.log(JSON.stringify({nativePlayerDaily:'passed',dates:reports.length,totalPredictions,elapsedMs:Date.now()-started,revisionLock,shortage,interruption,legacyFallback:true,reports}));
 }catch(error){
- console.error(JSON.stringify({nativePlayerDaily:'failed',reason:error?.playerDailyReason||error?.code||'acceptance_failed',assertion:error?.code==='ERR_ASSERTION'?error.message:undefined}));
+ console.error(JSON.stringify({nativePlayerDaily:'failed',reason:error?.playerDailyReason||error?.code||'acceptance_failed',assertion:error?.code==='ERR_ASSERTION'?'native_acceptance_assertion':undefined}));
  process.exitCode=1;
 }finally{await client.end();}
