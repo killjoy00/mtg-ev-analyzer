@@ -1,3 +1,4 @@
+import {normalizePracticeFilters} from '../practice-filter-catalog.mjs';
 import {maxRunPick} from '../draft-run-policy.mjs';
 import {slotPredicate} from '../draft-run-difficulty.mjs';
 // Private filtered-Practice query contract. Fixed predicates are allowlisted;
@@ -122,22 +123,12 @@ const scalar={
   }
 };
 function badFilter(message="Choose valid practice filters."){return Object.assign(Error(message),{status:400});}
-export function normalizeFilteredPracticeFilters(raw,{difficultyVersion=V7_VERSION}={}){
-  if(raw===undefined)return {};
-  if(!raw||typeof raw!=="object"||Array.isArray(raw))throw badFilter();
-  const result={};
-  for(const key of Object.keys(raw).sort()){
-    if(!Object.hasOwn(fixed,key)&&!Object.hasOwn(scalar,key))throw badFilter("This practice filter is not available.");
-    const values=raw[key],rule=scalar[key];
-    if(!Array.isArray(values)||values.length>32||values.some(value=>typeof value!=="string"||!value.length||value.length>256||/[\x00-\x1f\x7f]/.test(value)||value.trim()!==value))throw badFilter();
-    const options=Object.hasOwn(fixed,key)?Object.keys(fixed[key]):rule.values;
-    if(options&&values.some(value=>!options.includes(value)))throw badFilter();
-    if(key==="difficulty"&&difficultyVersion!==V7_VERSION&&values.some(v=>v.startsWith("medium-")))throw badFilter("This corpus does not support split medium difficulty.");
-    const distinct=[...new Set(values)].sort();
-    if(['packRarity','pickPosition'].includes(key)&&distinct.length>1)throw badFilter('Choose one option for this filter.');
-    if(distinct.length)result[key]=distinct;
-  }
-  return result;
+export function normalizeFilteredPracticeFilters(raw,options={}){
+  const filters=normalizePracticeFilters(raw,options);
+  // A valid shared contract is not yet proof of backend support. Reject an
+  // unimplemented criterion; never silently treat it as unrestricted.
+  for(const key of Object.keys(filters))if(!Object.hasOwn(fixed,key)&&!Object.hasOwn(scalar,key))throw badFilter("This practice filter is not available.");
+  return filters;
 }
 export function compileFilteredPracticePredicate(raw,params=[],options={}){
   const filters=normalizeFilteredPracticeFilters(raw,options),conditions=[];

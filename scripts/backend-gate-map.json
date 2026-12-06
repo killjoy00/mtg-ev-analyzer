@@ -112,7 +112,8 @@
         "scripts/pack-one-lab-samples.mjs",
         "worker/sponsorship-serving.mjs",
         "worker/sponsorship-report.mjs",
-        "worker/filtered-practice-*.mjs"
+        "worker/filtered-practice-*.mjs",
+        "practice-filter-catalog.mjs"
       ],
       "suites": [
         "tests/draft-run-backend-smoke.mjs",
