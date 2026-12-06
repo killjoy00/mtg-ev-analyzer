@@ -1,8 +1,9 @@
 // #1986 bounded inventory test of the existing-player calibration; never a write.
 // Exact 33- or 43-feature formula: within-pack centering cancels in softmax.
 // The frozen fit is research-only. Latest environment is FRA in snapshot 144.
-export function inventoryChoiceSQL(fit,sets,snapshot=144,cap=480,{latestSet='fra',aggregateOnly=false,recency=null,parityOnly=false}={}){
+export function inventoryChoiceSQL(fit,sets,snapshot=144,cap=480,{latestSet='fra',aggregateOnly=false,recency=null,parityOnly=false,materializeEnvironment=null}={}){
  const dim=recency?43:33;
+ if(materializeEnvironment&&(!recency||cap!==null||!['mixed','latest','powered-cube'].includes(materializeEnvironment)))throw Error('Materialization requires uncapped 43-feature scoring');
  if(!sets.length||sets.some(s=>!/^[a-z0-9-]+$/.test(s))||!Number.isInteger(snapshot)||(cap!==null&&(!Number.isInteger(cap)||cap<1))||!/^[a-z0-9-]+$/.test(latestSet)||fit.d!==dim||fit.weights.length!==dim||fit.sd.length!==dim||[...fit.weights,...fit.sd].some(x=>!Number.isFinite(x))||fit.sd.some(x=>x<=0))throw Error("Invalid inventory inputs");
  const f=["l","trophy","grade/100.0","l*l/20","find*trophy","expected*trophy","rare","uncommon","creature","land","spell","fit","fit*stage","off","multi","cmc","stage*l","stage*trophy","cube*l","cube*trophy","cube*rare","cube*land","cube*fit","latest*l","latest*trophy","latest*stage*l","latest*stage*trophy","cube*stage*l","cube*stage*trophy","colorless","colorless*stage","cube*colorless","latest*colorless"];
  let recencyJoin='',recencyFields='';
@@ -81,6 +82,7 @@ recent_easy AS MATERIALIZED (
 ), logits AS (
  SELECT feature1.*,envs.env, (envs.env='latest')::int latest${recencyFields}
  FROM feature1 CROSS JOIN LATERAL (SELECT 'powered-cube' env WHERE cube=1 UNION ALL SELECT 'mixed' WHERE cube=0 UNION ALL SELECT 'latest' WHERE set_id='${latestSet}') envs${recencyJoin}
+ ${materializeEnvironment?"WHERE envs.env='"+materializeEnvironment+"'":''}
 ), z AS (
  SELECT *,${z} logit${parityOnly?',ARRAY['+f.map(v=>'('+v+')::float8').join(',')+'] features':''} FROM logits
 ), ex AS (
@@ -111,6 +113,7 @@ recent_easy AS MATERIALIZED (
 SELECT arm,set_id,env,round,slot,count(*) n,count(distinct source_draft_hash) sources,
  jsonb_agg(jsonb_build_array(substr(md5(source_draft_hash),1,16),case when slot='easy' then substr(md5(set_id||':'||card),1,12) else null end,clear_easy,round(t*1000)::int,round(s*1000)::int,d,sd,ed) ORDER BY md5(puzzle_id||':1986-order')) sample
  FROM labeled GROUP BY 1,2,3,4,5 ORDER BY 1,2,3,4,5`;
+ if(materializeEnvironment)return sql.split("), labeled AS (")[0]+") SELECT puzzle_id,round,combined slot,t trophy,s score FROM labels";
  if(parityOnly)return sql.split("), labeled AS (")[0]+`), parity AS (SELECT puzzle_id,set_id,round,env,
  jsonb_build_object('historical_pick_id',max(cid) filter(where trophy=1),'prior_picks',(array_agg(payload->'prior_picks'))[1],'candidates',jsonb_agg(jsonb_build_object('id',cid,'model_probability',q,'rarity',rarity,'type_line',typ,'mana_cost',mana) ORDER BY cid)) payload,
  jsonb_agg(jsonb_build_object('id',cid,'grade',grade,'probability',hp,'features',features) ORDER BY cid) cards
