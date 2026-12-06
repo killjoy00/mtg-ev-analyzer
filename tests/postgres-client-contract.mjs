@@ -492,7 +492,7 @@ try {
   // finish through the public worker. No separate paid corpus is needed.
   const filteredId=crypto.randomUUID();
   const statsResponse=async()=>{const response=await fetch('https://api-preview.packone.pro/growth/v1/stats');assert.equal(response.status,200);return response.json();};
-  const profileResponse=async()=>{const response=await fetch('https://api-preview.packone.pro/growth/v1/profile');assert.equal(response.status,200);return response.json();};
+  const profileResponse=async()=>{const response=await fetch('https://api-preview.packone.pro/growth/v1/profile/me');assert.equal(response.status,200);return response.json();};
   const statsBefore=await statsResponse(),profileBefore=await profileResponse();
   await fixtureQuery("INSERT INTO draft_run_sessions(id,player_id,seed,corpus_version,scoring_version,puzzle_ids,seen_sources,answers,environment,difficulty_version,selection_version,serving_policy_version,revision,practice_filters,leaderboard_eligible) SELECT $1::uuid,player_id,$1::text,corpus_version,scoring_version,puzzle_ids,seen_sources,answers-7,environment,difficulty_version,'filtered-eight-pick-v1',serving_policy_version,7,'{\"difficulty\":[\"hard\"]}'::jsonb,false FROM draft_run_sessions WHERE player_id=$2::uuid AND day=$3::date AND environment='mixed'",[filteredId,player.playerId,status.day]);
   let customRun=await request('/v1/runs/'+filteredId);
@@ -511,7 +511,7 @@ try {
   assert.deepEqual((await fixtureQuery("SELECT event_name FROM analytics_events WHERE player_id=$1::uuid AND event_props->>'run_id'=$2 ORDER BY event_name",[player.playerId,filteredId])).rows,[{event_name:'custom_practice_completed'}]);
   assert.deepEqual(await statsResponse(),statsBefore,'All standard stats, including legacy recent form, remain unchanged');
   const profileAfter=await profileResponse();
-  for(const key of ['summary','bySet','byMode','trend','achievements'])assert.deepEqual(profileAfter[key],profileBefore[key],key+' remains unchanged');
+  for(const key of ['summary','by_set','by_mode','trend','achievements'])assert.deepEqual(profileAfter[key],profileBefore[key],key+' remains unchanged');
   const historyResponse=await fetch('https://api-preview.packone.pro/growth/v1/profile/history');
   assert.equal(historyResponse.status,200);
   assert.ok((await historyResponse.json()).rows.some(row=>row.cursor===resultRows.rows[0].cursor),'Owner still sees the completed Custom Practice run');
