@@ -1,5 +1,5 @@
 {
   "operation": "deploy-secure-auth",
-  "reason": "Owner authorized release of Daily grade eligibility gates (#1981, #1982). Promote the reviewed grade-gates revision through the existing protected development-first workflow; preserve checkout, sponsorship settings, historical schedules, V7 scoring and all release protections. Only the cold Daily generation timing gate is waived as recorded in #1982.",
+  "reason": "Owner authorized in chat on 2026-12-06 the release of the Daily prebuild triggers (#1995). Promote the reviewed revision through the existing protected development-first workflow; afterwards the reviewed Neon scheduler release enables the two prebuild triggers. Preserve checkout, sponsorship settings, historical schedules, V7 scoring, grade gates and all release protections.",
   "google_play": "checkout"
 }
