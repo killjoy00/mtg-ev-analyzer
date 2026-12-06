@@ -72,7 +72,7 @@ export const P1P2_OPENING_PICK_WINDOWS = Object.freeze([[2,2],...DRAFT_RUN_PICK_
 export function runPickWindows(environment='mixed',version=DRAFT_RUN_SELECTION_VERSION,openingPick=1) {
   if(version===PREVIOUS_SELECTION_VERSION)return environment===POWERED_CUBE_ENVIRONMENT?PREVIOUS_CUBE_WINDOWS:PREVIOUS_PICK_WINDOWS;
   if(openingPick===2&&version===DAILY_SELECTION_VERSION&&environment==='mixed')return P1P2_OPENING_PICK_WINDOWS;
-  const windows=version===DAILY_SELECTION_VERSION?DRAFT_RUN_PICK_WINDOWS:version==='eight-pick-v3'?HISTORICAL_EIGHT_WINDOWS:TEN_PICK_WINDOWS;
+  const windows=version===DAILY_SELECTION_VERSION||version==='eight-pick-player-v1'?DRAFT_RUN_PICK_WINDOWS:version==='eight-pick-v3'?HISTORICAL_EIGHT_WINDOWS:TEN_PICK_WINDOWS;
   return environment===POWERED_CUBE_ENVIRONMENT?windows.map(([a,b])=>[a+1,b+1]):windows;
 }
 
