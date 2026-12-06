@@ -70,6 +70,11 @@ try {
  const trendsBefore=(await q(dashboard.ADMIN_TRENDS_SQL,[today])).rows;
  const beforeReport=await reports();
  const userBefore=await report('/v1/admin/users/'+userId);
+ assert.equal(userBefore.user.banned,false,'New fixture accounts are not banned');
+ assert.equal(userBefore.user.ban_reason,null);
+ assert.equal(userBefore.user.ban_expires,null);
+ assert.equal(userBefore.stats.runs,1);
+ assert.equal(userBefore.stats.completed_runs,1);
  const normalFacts=await q("SELECT first_encounter FROM draft_run_source_measurements WHERE session_id=$1::uuid",[normal]);
  assert.equal(normalFacts.rows[0].first_encounter,true);
  // Prior Custom Practice must not steal the normal player's first encounter.
