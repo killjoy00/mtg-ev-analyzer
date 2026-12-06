@@ -72,7 +72,7 @@ const PLAY_ACTIVITY_SQL=`WITH eligible AS (
   JOIN players p ON p.id=s.player_id
   LEFT JOIN account_links a ON a.player_id=s.player_id
   WHERE jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids)
-    AND NOT s.measurement_qa
+    AND s.practice_filters IS NULL AND NOT s.measurement_qa
     AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
     AND NOT EXISTS (
       SELECT 1 FROM account_links admin_link JOIN pack1_admins admin ON admin.auth_user_id=admin_link.auth_user_id
@@ -264,7 +264,7 @@ export async function handleUserAdmin(request,query,url=new URL(request.url),{re
           round(avg(score) FILTER(WHERE score IS NOT NULL),1) average_score,
           max(score)::int best_score,max(updated_at) last_run
         FROM draft_run_sessions
-        WHERE player_id=(SELECT player_id FROM account_links WHERE auth_user_id=$1::uuid)`,[id]),
+        WHERE practice_filters IS NULL AND player_id=(SELECT player_id FROM account_links WHERE auth_user_id=$1::uuid)`,[id]),
       query(`SELECT capability,provider,granted_at,expires_at,revoked_at,
           (revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now())) active
         FROM entitlement_grants WHERE auth_user_id=$1::uuid
@@ -274,6 +274,7 @@ export async function handleUserAdmin(request,query,url=new URL(request.url),{re
       query(`SELECT environment,day::text,score,created_at,updated_at,
           CASE WHEN day IS NOT NULL THEN 'Daily'
             WHEN challenge_id IS NOT NULL THEN 'Shared run'
+            WHEN practice_filters IS NOT NULL THEN 'Custom Practice'
             WHEN jsonb_array_length(custom_set_ids)>0 THEN 'Custom practice'
             ELSE 'Practice' END run_type,
           jsonb_array_length(answers)::int answered,jsonb_array_length(puzzle_ids)::int total,
@@ -342,8 +343,8 @@ export async function handleUserAdmin(request,query,url=new URL(request.url),{re
   // Overview only needs global account totals; avoid scanning directory rows or lifetime play cohorts.
   const summaryRequest=query(`WITH activity AS (
         SELECT u.id,GREATEST(
-          (SELECT max(s.updated_at) FROM account_links a JOIN draft_run_sessions s ON s.player_id=a.player_id WHERE a.auth_user_id=u.id),
-          (SELECT max(e.created_at) FROM account_links a JOIN analytics_events e ON e.player_id=a.player_id WHERE a.auth_user_id=u.id),
+          (SELECT max(s.updated_at) FROM account_links a JOIN draft_run_sessions s ON s.player_id=a.player_id WHERE a.auth_user_id=u.id AND s.practice_filters IS NULL),
+          (SELECT max(e.created_at) FROM account_links a JOIN analytics_events e ON e.player_id=a.player_id WHERE a.auth_user_id=u.id AND e.event_name NOT IN ('custom_practice_started','custom_practice_completed')),
           (SELECT max(ns."updatedAt") FROM neon_auth.session ns WHERE ns."userId"=u.id)
         ) last_active
         FROM neon_auth."user" u
@@ -391,9 +392,9 @@ export async function handleUserAdmin(request,query,url=new URL(request.url),{re
       LEFT JOIN LATERAL (
         SELECT count(*)::int runs,count(*) FILTER(WHERE score IS NOT NULL)::int completed_runs,
           round(avg(score) FILTER(WHERE score IS NOT NULL),1) average_score,max(score)::int best_score,max(updated_at) last_run
-        FROM draft_run_sessions s WHERE s.player_id=a.player_id
+        FROM draft_run_sessions s WHERE s.player_id=a.player_id AND s.practice_filters IS NULL
       ) rs ON true
-      LEFT JOIN LATERAL (SELECT max(created_at) last_event FROM analytics_events e WHERE e.player_id=a.player_id) ev ON true
+      LEFT JOIN LATERAL (SELECT max(created_at) last_event FROM analytics_events e WHERE e.player_id=a.player_id AND e.event_name NOT IN ('custom_practice_started','custom_practice_completed')) ev ON true
       LEFT JOIN LATERAL (SELECT max("updatedAt") last_auth FROM neon_auth.session ns WHERE ns."userId"=u.id) au ON true
       ${where}
       ORDER BY ${sortOrder}

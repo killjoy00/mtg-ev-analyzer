@@ -1,3 +1,4 @@
+import {standardGameResultSql} from './custom-practice-stats.mjs';
 import {handleSponsorshipAdmin} from './sponsorship-admin.mjs';
 import {handleLabAdmin} from './lab-editorial.mjs';
 import {youtubeReport} from './youtube-report.mjs';
@@ -84,7 +85,7 @@ const HABIT_METRICS_SQL=`WITH eligible_daily_sessions AS (
   LEFT JOIN account_links a ON a.player_id=s.player_id
   WHERE s.day IS NOT NULL
     AND jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids)
-    AND NOT s.measurement_qa
+    AND s.practice_filters IS NULL AND NOT s.measurement_qa
     AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
     AND NOT EXISTS (
       SELECT 1 FROM account_links admin_link JOIN pack1_admins admin ON admin.auth_user_id=admin_link.auth_user_id
@@ -112,9 +113,9 @@ const HABIT_METRICS_SQL=`WITH eligible_daily_sessions AS (
   SELECT min(created_at) started_at FROM analytics_events WHERE event_name='acquisition_touch'
 ), first_activity AS MATERIALIZED (
   SELECT f.player_id,least(
-    coalesce((SELECT min(s.created_at) FROM draft_run_sessions s WHERE s.player_id=f.player_id),'infinity'::timestamptz),
-    coalesce((SELECT min(e.created_at) FROM analytics_events e WHERE e.player_id=f.player_id AND e.event_name<>'acquisition_touch'),'infinity'::timestamptz),
-    coalesce((SELECT min(g.played_at) FROM game_results g WHERE g.player_id=f.player_id),'infinity'::timestamptz),
+    coalesce((SELECT min(s.created_at) FROM draft_run_sessions s WHERE s.player_id=f.player_id AND s.practice_filters IS NULL),'infinity'::timestamptz),
+    coalesce((SELECT min(e.created_at) FROM analytics_events e WHERE e.player_id=f.player_id AND e.event_name NOT IN ('acquisition_touch','custom_practice_started','custom_practice_completed')),'infinity'::timestamptz),
+    coalesce((SELECT min(g.played_at) FROM game_results g WHERE g.player_id=f.player_id AND ${standardGameResultSql('g')}),'infinity'::timestamptz),
     coalesce((SELECT min(sc.created_at) FROM scores sc WHERE sc.player_id=f.player_id),'infinity'::timestamptz)
   ) first_activity
   FROM cohort_first_daily f
@@ -261,7 +262,7 @@ export async function handleAdmin(request,query,readJson) {
     // history lookups repeatedly decoded wide session answers for each decision.
     // Use distinct player/puzzle keys and scan each relevant player's history
     // once instead. Keep all earlier observed encounters (tuple order) and
-    // answer timestamps, even from other dates, corpora, or QA sessions.
+    // answer timestamps, even from other dates, corpora, or QA sessions, but never Custom Practice.
     // In the final scope only eligible non-QA observations/picks use the flag.
     // Strictly earlier session creation also excludes the current session.
     // The answers column is a JSON array; only a string puzzle_id matches the
@@ -283,6 +284,7 @@ export async function handleAdmin(request,query,readJson) {
       JOIN players p ON p.id=s.player_id
       JOIN draft_run_verified_puzzles v ON v.puzzle_id=o.puzzle_id
       LEFT JOIN draft_run_puzzle_ratings r ON r.puzzle_id=o.puzzle_id AND r.difficulty_version=s.difficulty_version
+      WHERE s.practice_filters IS NULL
     ) population${SCOPE_FILTERS}
   ), history_keys AS MATERIALIZED (
     SELECT player_id,puzzle_id,max(session_created_at) latest_session_created_at
@@ -294,7 +296,7 @@ export async function handleAdmin(request,query,readJson) {
     FROM history_keys GROUP BY player_id
   ), historical_sessions AS MATERIALIZED (
     SELECT ps.id,ps.player_id FROM relevant_players rp
-    JOIN draft_run_sessions ps ON ps.player_id=rp.player_id
+    JOIN draft_run_sessions ps ON ps.player_id=rp.player_id AND ps.practice_filters IS NULL
   ), earliest_observation AS MATERIALIZED (
     SELECT DISTINCT ON (k.player_id,k.puzzle_id) k.player_id,k.puzzle_id,
       prior.first_seen_at,prior.session_id,prior.revision
@@ -306,7 +308,7 @@ export async function handleAdmin(request,query,readJson) {
   ), earliest_answer AS MATERIALIZED (
     SELECT old.player_id,entry.value#>>'{puzzle,puzzle_id}' puzzle_id,min(old.created_at) created_at
     FROM relevant_players rp
-    JOIN draft_run_sessions old ON old.player_id=rp.player_id AND old.created_at<rp.latest_session_created_at
+    JOIN draft_run_sessions old ON old.player_id=rp.player_id AND old.created_at<rp.latest_session_created_at AND old.practice_filters IS NULL
     CROSS JOIN LATERAL jsonb_array_elements(old.answers) entry(value)
     WHERE jsonb_typeof(entry.value#>'{puzzle,puzzle_id}')='string'
     GROUP BY old.player_id,entry.value#>>'{puzzle,puzzle_id}'
@@ -353,12 +355,12 @@ export async function handleAdmin(request,query,readJson) {
           WHERE e.event_name='daily_started' AND e.event_props->>'source'='result_share'
             AND e.created_at >= ${PACIFIC_RANGE_START} AND e.created_at < ${PACIFIC_RANGE_END}
             AND ($3='all' OR e.event_props->>'set_id'=$3)
-            AND NOT s.measurement_qa
+            AND s.practice_filters IS NULL AND NOT s.measurement_qa
         ), completed AS (
           SELECT DISTINCT e.event_props->>'run_id' run_id
           FROM analytics_events e
           JOIN draft_run_sessions s ON s.id::text=e.event_props->>'run_id'
-          WHERE e.event_name='daily_completed'
+          WHERE e.event_name='daily_completed' AND s.practice_filters IS NULL
         ), finishers AS (
           -- Sharing participation: browser players who finished a Daily in the
           -- range, against those who completed a share (text, copy or image).
@@ -366,7 +368,7 @@ export async function handleAdmin(request,query,readJson) {
           FROM draft_run_sessions s JOIN players p ON p.id=s.player_id
           WHERE s.day BETWEEN $1::date AND $2::date
             AND jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids)
-            AND NOT s.measurement_qa AND ($3='all' OR s.environment=$3)
+            AND s.practice_filters IS NULL AND NOT s.measurement_qa AND ($3='all' OR s.environment=$3)
             AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
         ), sharers AS (
           SELECT count(DISTINCT e.player_id)::int people,
