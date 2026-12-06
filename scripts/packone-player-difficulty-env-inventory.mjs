@@ -100,3 +100,22 @@ SELECT arm,set_id,env,round,slot,count(*) n,count(distinct source_draft_hash) so
  FROM labels CROSS JOIN LATERAL (VALUES ('baseline',baseline),('combined',combined)) a(arm,slot)
  GROUP BY 1,2,3,4,5 ORDER BY 1,2,3,4,5`;
 }
+
+// Planned-set shadow candidates, with actual IDs kept inside the private
+// runner. No cap by default; the optional post-classification cap is only for
+// a bounded connector smoke, never a production selection mechanism.
+export function shadowCandidateSQL(fit,sets,snapshot,{environment,day,latestSet='fra',postClassCap=null}){
+ if(!['mixed','latest','powered-cube'].includes(environment)||! /^\d{4}-\d{2}-\d{2}$/.test(day)||
+    !Number.isFinite(Date.parse(day))||(postClassCap!==null&&(!Number.isInteger(postClassCap)||postClassCap<1)))
+  throw Error('Invalid shadow query context');
+ const base=inventoryChoiceSQL(fit,sets,snapshot,null,{latestSet});
+ const marker='\nSELECT arm,set_id,env,round,slot,count(*) n';
+ const i=base.indexOf(marker);if(i<0)throw Error('Shadow inventory SQL structure changed');
+ const ctes=base.slice(0,i)
+  .replaceAll("'2026-11-09' AND '2026-12-05'","'"+day+"'::date-27 AND '"+day+"'::date")
+  .replaceAll("'2026-12-06'::date","'"+day+"'::date");
+ const columns='puzzle_id,source_draft_hash,set_id,env,round,slot,card,clear_easy,t,s,d,sd,ed';
+ const eligible="SELECT "+columns+" FROM labeled WHERE arm='combined' AND env='"+environment+"' AND sd < -6 AND d < -27";
+ if(postClassCap===null)return ctes+'\n'+eligible+' ORDER BY set_id,round,slot,puzzle_id COLLATE "C"';
+ return ctes+', shadow_sample AS (SELECT *,row_number() OVER(PARTITION BY set_id,round,slot ORDER BY md5(puzzle_id||\':shadow-smoke\')) AS sample_rank FROM ('+eligible+') e) SELECT '+columns+' FROM shadow_sample WHERE sample_rank<='+postClassCap+' ORDER BY set_id,round,slot,puzzle_id COLLATE "C"';
+}
