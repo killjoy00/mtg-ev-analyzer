@@ -41,7 +41,7 @@ export function environmentCalibration(input,arm="env-age-color",opts={}){
     // interact with card-specific attributes and are available before selection.
     if(spec.env)x.push(latest*c.l,latest*c.trophy,latest*stage*c.l,latest*stage*c.trophy);
     if(spec.age)x.push(age*c.l,age*c.trophy,age*stage*c.l,age*stage*c.trophy);
-    if(spec.env||spec.age)x.push(+r.cube*stage*c.l,+r.cube*stage*c.trophy);
+    if(spec.env||spec.age||spec.cubeDepth)x.push(+r.cube*stage*c.l,+r.cube*stage*c.trophy);
     if(spec.color){x.push(c.colorless,c.colorless*stage,+r.cube*c.colorless);if(!spec.noLatestColor)x.push(latest*c.colorless);}
     if(spec.safeMana)x.push(c.unknown);
     if(spec.noMana)x=x.filter((v,i)=>![11,12,13,14,15,22,29,30,31,32].includes(i));
