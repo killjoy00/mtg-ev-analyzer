@@ -24,35 +24,3 @@ export function plainStyleIssue(text,{heading=false}={}){
   }
   return null;
 }
-
-// Owner-authored, long-form Patreon editorial (not the independent automated
-// Lab voice above). Use these references for manually drafted posts. Do not
-// reproduce paywalled articles or claim to have read an unavailable source.
-export const PATREON_EDITORIAL_REFERENCES=Object.freeze([
-  {
-    title:'Seven Versions',
-    url:'https://www.patreon.com/PackOne/posts/seven-versions-177306231',
-    status:'Owner-approved reference; full text not available for review yet.'
-  },
-  {
-    title:'Trophy-draft selection bias (owner-supplied article; descriptive title)',
-    status:'Owner-supplied complete text reviewed.',
-    examples:[
-      'Draft is hard to untangle.',
-      'The gap mostly goes away after the opener',
-      'Successful drafting, not perfect drafting',
-      'The bias is real (these players did trophy after all), but it\'s mild.'
-    ],
-    structure:'Start with the actual drafting problem, explain the product decision it raises, state the strongest objection fairly, define the comparison in plain English, report the primary result and a second relevant check, acknowledge the remaining limitation, then explain what the result changes (or does not change) for players.'
-  }
-]);
-export const PATREON_EDITORIAL_GUIDE=[
-  'Write as the person building Pack One, speaking to fellow Magic drafters. Use I for real research, decisions and opinions the owner has supplied or approved; use you for the reader. Do not use authorial we, or invent personal experience or intent. The independent automated Lab voice remains unchanged.',
-  'A longer article may open with the difficulty of a real drafting decision or a reasonable objection, rather than a product announcement. Establish why the question matters before introducing research. A skeptical reader should recognize their own objection in the article.',
-  'Explain research in accessible language: what was measured, whose drafts or picks were compared, why the comparison is fair, and what a threshold actually means. Prefer concrete frequencies such as 12 in 100 when they make the result easier to understand. Retain relevant sample sizes, denominators, cohort definitions, source and limitations; never make up numbers.',
-  'Give a finding enough room to be useful. Follow it with a substantive second check, counterexample or breakdown, such as opening packs versus later picks or the weak end of the distribution. Tie the second result to the first, explain why a drafter would care, and distinguish observation from causal inference.',
-  'Be candid about imperfect evidence, selection bias, and disagreement. A trophy is evidence of a successful draft, not proof that every choice was optimal. Pack One agreement, statistical grading and actual draft outcomes are distinct measurements. Do not equate any one of them with objective correctness.',
-  'Use short natural paragraphs, contractions, ordinary words, and descriptive headings only when they help the reader follow the reasoning. Genuine drafting questions are welcome in owner-authored articles; do not force questions, a summary or a lesson. Avoid stock transitions, hype, em dashes and generic promotional language.',
-  'Finish with a real implication for drafting or a specific Pack One decision when supported, including a decision to leave something unchanged. A simple relevant Play Pack One link at the end is appropriate for an owner-authored Patreon article; do not interrupt the research with a sales pitch.',
-  'These are editorial directions, not a mandatory article template. Let the evidence determine the conclusion. For new research ideas, separate the question and proposed analysis from verified results.'
-].join('\n');
