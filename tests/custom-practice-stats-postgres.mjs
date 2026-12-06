@@ -33,6 +33,9 @@ try {
  };
  const observe=async(id,offset,match)=>q("INSERT INTO draft_run_decision_observations(session_id,revision,round,puzzle_id,observed,outcome,first_seen_at,last_seen_at,answered_at,selected_id,score,trophy_match) VALUES($1::uuid,0,1,$2,true,'pick',(($3::date+$4::int)::timestamp+interval '10 hours') AT TIME ZONE 'America/Los_Angeles',(($3::date+$4::int)::timestamp+interval '10 hours') AT TIME ZONE 'America/Los_Angeles',(($3::date+$4::int)::timestamp+interval '10 hours') AT TIME ZONE 'America/Los_Angeles',$5,$6::int,$7::boolean)",[id,first,today,offset,selected,match?100:0,match]);
  const result=async(id,player,score)=>q("INSERT INTO game_results(player_id,set_id,mode,score,grade,seed,is_daily,client_result_id) VALUES($1::uuid,'mixed','draft_run',$2::int,'B',$3,false,$4)",[player,score,id,'draft-run:'+id]);
+ const userId=uuid();
+ await q('INSERT INTO neon_auth."user"(id,name,email,"emailVerified") VALUES($1::uuid,$2,$3,false)',[userId,'Isolation fixture','isolation-'+userId+'@example.invalid']);
+ await q('INSERT INTO account_links(auth_user_id,player_id) VALUES($1::uuid,$2::uuid)',[userId,owner]);
  const normal=await add(owner,{day:true});await observe(normal,0,true);await result(normal,owner,80);
  await q("INSERT INTO analytics_events(player_id,event_name,event_props) VALUES($1::uuid,'page_view','{}'::jsonb)",[owner]);
  // Execute the actual measurement endpoints, with only the authorization
@@ -48,7 +51,7 @@ try {
  const reports=async()=>{
   const core=await report('/v1/admin/measurements'+range),review=await report('/v1/admin/measurements/reviews'+range);
   const habits=await report('/v1/admin/measurements/habits'+range);
-  return {summary:core.summary,coverage:core.coverage,groups:core.groups,reviews:review.reviews,habit_metrics:habits.habit_metrics};
+  return {summary:core.summary,coverage:core.coverage,groups:core.groups,share_funnel:core.share_funnel,reviews:review.reviews,habit_metrics:habits.habit_metrics};
  };
  const queries=[
   [dashboard.ADMIN_QUALITY_SQL,[source.corpus_version]],
@@ -66,6 +69,7 @@ try {
  const baseline=[];for(const [sql,params] of queries)baseline.push(sorted((await q(sql,params)).rows));
  const trendsBefore=(await q(dashboard.ADMIN_TRENDS_SQL,[today])).rows;
  const beforeReport=await reports();
+ const userBefore=await report('/v1/admin/users/'+userId);
  const normalFacts=await q("SELECT first_encounter FROM draft_run_source_measurements WHERE session_id=$1::uuid",[normal]);
  assert.equal(normalFacts.rows[0].first_encounter,true);
  // Prior Custom Practice must not steal the normal player's first encounter.
@@ -83,6 +87,13 @@ try {
  assert.equal(Number((await q('SELECT count(*) n FROM draft_run_resume_observations WHERE session_id=$1::uuid',[unfinished])).rows[0].n),0);
  for(const [i,[sql,params]] of queries.entries())assert.deepEqual(sorted((await q(sql,params)).rows),baseline[i],'Existing statistic changed: query '+i);
  assert.deepEqual(await reports(),beforeReport,'Core, reviews, and habits must not include custom observations or history');
+ const userAfter=await report('/v1/admin/users/'+userId);
+ assert.deepEqual(userAfter.stats,userBefore.stats,'Admin user performance summary unchanged');
+ assert.ok(userAfter.recent_runs.some(row=>row.run_type==='Custom Practice'),'Individual admin run history remains readable and labeled');
+ const directory=await report('/v1/admin/users?activity=0&search='+encodeURIComponent('isolation-'+userId));
+ assert.equal(directory.users.length,1);
+ assert.equal(directory.users[0].runs,1);
+ assert.equal(directory.users[0].completed_runs,1);
  const trendAfter=(await q(dashboard.ADMIN_TRENDS_SQL,[today])).rows;
  assert.deepEqual(withoutUsage(trendAfter),withoutUsage(trendsBefore),'Normal trend counts remain exactly unchanged');
  const delta=(kind,label)=>fields.map(key=>Number(trendAfter.find(x=>x.kind===kind&&x.label===label)[key])-Number(trendsBefore.find(x=>x.kind===kind&&x.label===label)[key]));
@@ -95,6 +106,10 @@ try {
  assert.deepEqual(standard,{games:1,average:80});
  assert.equal(Number((await q('SELECT count(*) n FROM game_results WHERE player_id=$1::uuid',[owner])).rows[0].n),3,'All saved results remain in owner history');
  assert.equal(Number((await q('SELECT games FROM analytics_player_career_funnel WHERE player_id=$1::uuid',[owner])).rows[0].games),1);
+ // Directly prove the Daily peer guard on a marked session in the same
+ // date/format/puzzle/round, despite that impossible-in-normal-use state.
+ await q('UPDATE draft_run_sessions SET day=$2::date WHERE id=$1::uuid',[markedDaily,today]);
+ assert.deepEqual(sorted((await q(DAILY_PEER_STATS_SQL,[today,'mixed',first,0,selected,trophy])).rows),baseline[9]);
  console.log('Custom Practice: real PostgreSQL statistics, first encounters, mixed history, and daily/weekly usage passed.');
 } finally {
  await q('ROLLBACK');client.release();await pool.end();
