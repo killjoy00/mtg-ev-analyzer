@@ -10,20 +10,33 @@ export function environmentCalibration(input,arm="env-age-color",opts={}){
  const sum=(a,f)=>a.reduce((s,r)=>s+f(r),0),rnd=(v,d=2)=>Number.isFinite(v)?+v.toFixed(d):null,parse=x=>typeof x==="string"?JSON.parse(x):x,clip=(v,a,b)=>Math.max(a,Math.min(b,v)),logit=p=>Math.log(clip(p,1e-6,1-1e-6)/(1-clip(p,1e-6,1-1e-6))),sig=x=>1/(1+Math.exp(-clip(x,-35,35)));
  const color=s=>[...new Set((String(s||"").match(/\{[^}]+\}/g)||[]).flatMap(x=>[...x].filter(c=>"WUBRG".includes(c))))];
  const mana=s=>(String(s||"").match(/\{[^}]+\}/g)||[]).reduce((v,x)=>v+(/^\{\d+\}$/.test(x)?+x.slice(1,-1):x==="{X}"?0:x.startsWith("{2/")?2:1),0);
+
+ // Player-behavior covariates, not V7's mana scoring features.
+ // Printed composite costs without face/layout rules are unknown; do not
+ // sum them or commit the prior pool to both face colors. For alternative
+ // payment symbols distinguish possible colors from mandatory prior colors.
+ function printedCost(cost,type=""){
+  const raw=String(cost??""),complex=raw.includes("//")||String(type).includes("//"),symbols=[...raw.matchAll(/\\{([^{}]+)\\}/g)].map(x=>x[1]),land=/\\bLand\\b/i.test(String(type).split("—")[0]);
+  if(complex||(!symbols.length&&!land))return {unknown:true,colors:[],required:[],mv:0,options:[]};
+  if(!symbols.length)return {unknown:false,colors:[],required:[],mv:0,options:[]};
+  const options=symbols.map(s=>s.split("/")),colors=[...new Set(options.flat().filter(s=>s.length===1&&"WUBRG".includes(s)))],required=[...new Set(options.filter(p=>p.length===1&&p[0].length===1&&"WUBRG".includes(p[0])).map(p=>p[0]))];
+  const mv=sum(options,p=>Math.max(...p.map(s=>/^\\d+$/.test(s)?Number(s):["X","Y","Z"].includes(s)?0:1)));
+  return {unknown:false,colors,required,mv,options};
+ }
  const spec={
   "baseline":{base:true,eligible:true},"baseline-all":{base:true},"env":{env:true},"age":{age:true},"env-age":{env:true,age:true},"env-age-color":{env:true,age:true,color:true},
-  "env-color":{env:true,color:true},"env-age-color-no-shape":{env:true,age:true,color:true,prune:true},
+  "env-color":{env:true,color:true},"env-color-conservative":{env:true,color:true,safeMana:true},"env-age-color-conservative":{env:true,age:true,color:true,safeMana:true},"env-color-no-mana":{env:true,color:true,noMana:true},"env-age-color-no-shape":{env:true,age:true,color:true,prune:true},
   "env-age-color-early25":{env:true,age:true,color:true,early:.25},
   "env-age-color-cap":{env:true,age:true,color:true,cap:true},
   "env-age-color-dm":{env:true,age:true,color:true,dm:30}
  }[arm];if(!spec)throw Error("unknown arm "+arm);
  const rows=[],byPuzzle=new Map;
  for(const [id,o] of input.entries()){
-  const r={id,set:String(o.set_id),pick:+o.pick_number,source:+o.source_group,sourcePeriod:+o.source_period,eligible:o.eligible===true||o.eligible==="t"||o.eligible==="true"||o.eligible===1,find:+o.findability,expected:+o.expected,rating:+o.rating,release:o.release_date,cube:o.set_id==="powered-cube",round:+o.pick_number-(o.set_id==="powered-cube"?1:0),cells:parse(o.cells),cards:parse(o.cards)};
-  const pool=parse(o.pool),colors=Object.fromEntries([..."WUBRG"].map(c=>[c,sum(pool,x=>+color(x).includes(c))])),pmax=Math.max(1,...Object.values(colors)),stage=r.round/8;
+  const r={id,key:o.audit_key??null,set:String(o.set_id),pick:+o.pick_number,source:+o.source_group,sourcePeriod:+o.source_period,eligible:o.eligible===true||o.eligible==="t"||o.eligible==="true"||o.eligible===1,find:+o.findability,expected:+o.expected,rating:+o.rating,release:o.release_date,cube:o.set_id==="powered-cube",round:+o.pick_number-(o.set_id==="powered-cube"?1:0),cells:parse(o.cells),cards:parse(o.cards)};
+  const pool=parse(o.pool),colors=Object.fromEntries([..."WUBRG"].map(c=>[c,sum(pool,x=>+(spec.safeMana?printedCost(x).required:color(x)).includes(c))])),pmax=Math.max(1,...Object.values(colors)),stage=r.round/8;
   const baseCards=r.cards.map(([p,g,t,rarity,manaCost,type,counts])=>{
-   const C=color(manaCost),R=String(rarity).toLowerCase(),T=String(type||"").toLowerCase(),l=Math.log(Math.max(1e-6,+p)),rare=+(R==="rare"||R==="mythic"),uncommon=+(R==="uncommon"),creature=+T.includes("creature"),land=+T.includes("land"),spell=+(/instant|sorcery/.test(T)),fit=C.length?sum(C,c=>colors[c]/pmax)/C.length:(spec.color?.5:0),off=+(C.length>0&&pool.length>0&&C.every(c=>!colors[c])),cmc=Math.min(10,mana(manaCost))/5,trophy=+!!t;
-   return {p:+p,g:g/100,t:!!t,counts:new Map(counts.map(c=>[c[0]+":"+c[3],+c[2]])),l,trophy,rare,land,fit,colorless:+(C.length===0),off,x:[l,trophy,g/100,l*l/20,r.find*trophy,r.expected*trophy,rare,uncommon,creature,land,spell,fit,fit*stage,off,+(C.length>1),cmc,stage*l,stage*trophy,+r.cube*l,+r.cube*trophy,+r.cube*rare,+r.cube*land,+r.cube*fit]};
+   const parsed=printedCost(manaCost,type),C=spec.safeMana?parsed.colors:color(manaCost),R=String(rarity).toLowerCase(),T=String(type||"").toLowerCase(),l=Math.log(Math.max(1e-6,+p)),rare=+(R==="rare"||R==="mythic"),uncommon=+(R==="uncommon"),creature=+T.includes("creature"),land=+T.includes("land"),spell=+(/instant|sorcery/.test(T)),fit=spec.safeMana?(parsed.unknown||!C.length?.5:sum(parsed.options.filter(p=>p.some(s=>s.length===1&&"WUBRG".includes(s))),p=>Math.max(...p.map(s=>s.length===1&&"WUBRG".includes(s)?colors[s]/pmax:.5)))/Math.max(1,parsed.options.filter(p=>p.some(s=>s.length===1&&"WUBRG".includes(s))).length)):C.length?sum(C,c=>colors[c]/pmax)/C.length:(spec.color?.5:0),off=+(pool.length>0&&(spec.safeMana?parsed.required.length>0&&parsed.required.every(c=>!colors[c]):C.length>0&&C.every(c=>!colors[c]))),cmc=spec.safeMana?(parsed.unknown?.5:Math.min(10,parsed.mv)/5):Math.min(10,mana(manaCost))/5,trophy=+!!t;
+   return {p:+p,g:g/100,t:!!t,counts:new Map(counts.map(c=>[c[0]+":"+c[3],+c[2]])),l,trophy,rare,land,fit,colorless:+(C.length===0&&(!spec.safeMana||!parsed.unknown)),unknown:+parsed.unknown,off,x:[l,trophy,g/100,l*l/20,r.find*trophy,r.expected*trophy,rare,uncommon,creature,land,spell,fit,fit*stage,off,+(C.length>1),cmc,stage*l,stage*trophy,+r.cube*l,+r.cube*trophy,+r.cube*rare,+r.cube*land,+r.cube*fit]};
   });
   const cells=[];
   for(const [environment,period,n,tm,earned,bad,historic,day,coreN,coreTM,coreEarned] of r.cells){
@@ -36,6 +49,8 @@ export function environmentCalibration(input,arm="env-age-color",opts={}){
     if(spec.age)x.push(age*c.l,age*c.trophy,age*stage*c.l,age*stage*c.trophy);
     if(spec.env||spec.age)x.push(+r.cube*stage*c.l,+r.cube*stage*c.trophy);
     if(spec.color)x.push(c.colorless,c.colorless*stage,+r.cube*c.colorless,latest*c.colorless);
+    if(spec.safeMana)x.push(c.unknown);
+    if(spec.noMana)x=x.filter((v,i)=>![11,12,13,14,15,22,29,30,31,32].includes(i));
     return {...c,n:c.counts.get(environment+":"+day)||0,x};
    });
    const a={...r,cards,environment,period:+period,n:+n,tm:+tm,earned:+earned,day,age,coreN:coreN==null?null:+coreN,coreTM:coreTM==null?null:+coreTM,coreEarned:coreEarned==null?null:+coreEarned,early:day<"2026-10-19",t:+tm/+n,s:+earned/+n/100};
@@ -120,13 +135,15 @@ export function environmentCalibration(input,arm="env-age-color",opts={}){
    splitQuality:splitQuality(g.split)};
  }
  function policyReport(a,p,c){const g=classify(a,p,c);return {all:summarize(g),env:Object.fromEntries(["mixed","latest","powered-cube"].map(e=>[e,summarize(Object.fromEntries(Object.entries(g).map(([k,a])=>[k,a.filter(r=>r.environment===e)])))])),hardBelow10:stat(g.hard.filter(r=>r.n>=50&&r.t<.10)),hardWellSampled:stat(g.hard.filter(r=>r.n>=50)),deep:opts.deep?deepReport(g):undefined}}
- const policies=[["fixed",policy],["rounds2-8",{...policy,from:2}],["rounds4-8",{...policy,from:4}],["human-floor-20",{...policy,floor:0,humanFloor:.2}],["raw-and-human-floor",{...policy,humanFloor:.2}],["rounds2-8-raw-human",{...policy,from:2,humanFloor:.2}],["rounds4-8-raw-human",{...policy,from:4,humanFloor:.2}],["rounds2-8-raw-human-miss55",{...policy,from:2,humanFloor:.2,missCap:.55}],["stronger-split",{...policy,strongSplit:true}]];
- const fixedReports=policies.map(([name,c])=>({name,c,full:policyReport(rows,full.p,c),later:policyReport(later,pLater,c)}));
+ const policies=[["fixed",policy],["rounds2-8",{...policy,from:2}],["rounds4-8",{...policy,from:4}],["human-floor-20",{...policy,floor:0,humanFloor:.2}],["raw-and-human-floor",{...policy,humanFloor:.2}],["rounds2-8-raw-human",{...policy,from:2,humanFloor:.2}],["rounds4-8-raw-human",{...policy,from:4,humanFloor:.2}],["rounds2-8-raw-human-miss55",{...policy,from:2,humanFloor:.2,missCap:.55}],["stronger-split",{...policy,strongSplit:true}],["combined-2-8",{...policy,from:2,humanFloor:.2,strongSplit:true}],["combined-4-8",{...policy,from:4,humanFloor:.2,strongSplit:true}]];
+ const selected=opts.policyNames?policies.filter(([name])=>opts.policyNames.includes(name)):policies;
+ const fixedReports=selected.map(([name,c])=>({name,c,full:policyReport(rows,full.p,c),later:policyReport(later,pLater,c)}));
  const cold= later.filter(r=>r.environment==="latest"&&!r.cube),sets=[...new Set(cold.map(r=>r.set))].sort(),pred=new Map,coldDiag=[];
  if(opts.cold!==false)for(const set of sets){const f=fit(train.filter(r=>r.set!==set));coldDiag.push({set,gradient:f.diagnostic.gradient,training:f.diagnostic.training,latestTraining:sum(train.filter(r=>r.set!==set&&r.environment==='latest'),r=>r.n)});for(const r of cold.filter(r=>r.set===set))pred.set(r,f.predict(r))}
  const coldP=r=>pred.get(r);
  const match=[];for(const [id,cells] of byPuzzle){const a=cells.filter(r=>r.environment==="mixed"),b=cells.filter(r=>r.environment==="latest");if(a.length&&b.length)match.push({a:stat(a),b:stat(b)})}
- return {arm,cohort:{all:stat(rows),early:stat(rows.filter(r=>r.early)),train:stat(train),later:stat(later),seenLater:stat(oldLater),matchedMainLatest:match.length,matchedTotals:{main:sum(match,r=>r.a.answers),latest:sum(match,r=>r.b.answers)}},
+ const auditLabels=opts.auditLabels?selected.flatMap(([policy,c])=>[...rows.map(r=>({r,scope:'full',p:full.p(r)})),...later.map(r=>({r,scope:'later',p:pLater(r)}))].map(({r,scope,p})=>({key:r.key,env:r.environment,day:r.day,scope,policy,bucket:label(r,p,c),n:r.n,tm:r.tm,earned:r.earned})).filter(x=>['easy','normal','hard','split'].includes(x.bucket))):undefined;
+ return {arm,auditLabels,cohort:{all:stat(rows),early:stat(rows.filter(r=>r.early)),train:stat(train),later:stat(later),seenLater:stat(oldLater),matchedMainLatest:match.length,matchedTotals:{main:sum(match,r=>r.a.answers),latest:sum(match,r=>r.b.answers)}},
   diagnostics:{full:full.diag.map(x=>({d:x.d,gradient:x.gradient,iterations:x.iterations})),train:m.diagnostic,cold:coldDiag},
   metrics:{full:breakdown(rows,full.p),later:breakdown(later,pLater),coldLatest:opts.cold!==false?metric(cold,coldP):null},policies:fixedReports,
   coldPolicy:opts.cold!==false?policyReport(cold,coldP,policy):null};
