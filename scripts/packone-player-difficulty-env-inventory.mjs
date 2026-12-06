@@ -111,10 +111,10 @@ recent_easy AS MATERIALIZED (
 SELECT arm,set_id,env,round,slot,count(*) n,count(distinct source_draft_hash) sources,
  jsonb_agg(jsonb_build_array(substr(md5(source_draft_hash),1,16),case when slot='easy' then substr(md5(set_id||':'||card),1,12) else null end,clear_easy,round(t*1000)::int,round(s*1000)::int,d,sd,ed) ORDER BY md5(puzzle_id||':1986-order')) sample
  FROM labeled GROUP BY 1,2,3,4,5 ORDER BY 1,2,3,4,5`;
- if(parityOnly)return sql.split("), pack AS (")[0]+`) SELECT set_id,round,env,
+ if(parityOnly)return sql.split("), labeled AS (")[0]+`), parity AS (SELECT puzzle_id,set_id,round,env,
  jsonb_build_object('historical_pick_id',max(cid) filter(where trophy=1),'prior_picks',(array_agg(payload->'prior_picks'))[1],'candidates',jsonb_agg(jsonb_build_object('id',cid,'model_probability',q,'rarity',rarity,'type_line',typ,'mana_cost',mana) ORDER BY cid)) payload,
  jsonb_agg(jsonb_build_object('id',cid,'grade',grade,'probability',hp,'features',features) ORDER BY cid) cards
- FROM predictions GROUP BY puzzle_id,set_id,round,env ORDER BY set_id,round,env,puzzle_id`;
+ FROM predictions GROUP BY puzzle_id,set_id,round,env) SELECT p.set_id,p.round,p.env,p.payload,p.cards,l.t,l.s,l.combined slot FROM parity p JOIN labels l USING(puzzle_id,env) ORDER BY p.set_id,p.round,p.env,p.puzzle_id`;
  if(!aggregateOnly)return sql;
  return sql.split("), labeled AS (")[0]+`) SELECT set_id,env,round,a.arm,a.slot,count(*)::int n,count(distinct source_draft_hash)::int sources
  FROM labels CROSS JOIN LATERAL (VALUES ('baseline',baseline),('combined',combined)) a(arm,slot)
