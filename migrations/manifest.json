@@ -142,8 +142,7 @@
     "edge-preview": {
       "workflow": ".github/workflows/edge-preview.yml",
       "migrations": [
-        "0016_retire_third_source.sql",
-        "0092_player_daily_predictions.sql"
+        "0016_retire_third_source.sql"
       ]
     },
     "prepare-rebuild": {
@@ -158,8 +157,7 @@
         "0023_serving_policy_snapshots.sql",
         "0024_serving_quality_lookup.sql",
         "0025_traditional_phase2_components.sql",
-        "0026_provider_accounts.sql",
-        "0092_player_daily_predictions.sql"
+        "0026_provider_accounts.sql"
       ]
     },
     "publish-puzzle-components": {
@@ -248,7 +246,8 @@
         "0086_google_play_subscriptions.sql",
         "0087_platform_attribution.sql",
         "0088_sponsorship_campaigns.sql",
-        "0091_v7_rating_serving_lookup.sql"
+        "0091_v7_rating_serving_lookup.sql",
+        "0092_player_daily_predictions.sql"
       ]
     },
     "daily-calendar": {
