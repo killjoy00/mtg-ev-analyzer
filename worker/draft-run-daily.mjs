@@ -1,8 +1,11 @@
 import {SERVING_POLICY_VERSION} from '../serving-quality.mjs';
 import {DRAFT_RUN_CORPUS_VERSION,DRAFT_RUN_SCORING_VERSION} from '../draft-run.mjs';
-import {DRAFT_RUN_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
+import {DRAFT_RUN_DIFFICULTY_VERSION,difficultySlot} from '../draft-run-difficulty.mjs';
 import {DRAFT_RUN_SELECTION_VERSION} from '../draft-run-policy.mjs';
 import {decisionKey,loadLiveSetMetadata,selectDatabaseRun} from './draft-run-selection.mjs';
+import {preparePlayerDaily,selectPreparedPlayerDaily,playerDailyReceipt} from './player-daily-live.mjs';
+import {PLAYER_DAILY_SELECTION_VERSION,PLAYER_DAILY_POLICY} from './player-daily-model.mjs';
+import {RECENCY_CALIBRATION_VERSION} from './player-daily-calibration.mjs';
 
 export const DAILY_SCHEDULE_SELECT='SELECT puzzle_ids,corpus_version,scoring_version,difficulty_version,selection_version,daily_featured_sets,serving_policy_version FROM draft_run_schedules WHERE day=$1::date AND environment=$2';
 
@@ -41,7 +44,7 @@ export async function selectDailyWithoutRepeats(select,exclusion,{environment,da
   const tiers=dailyRepeatTiers(exclusion);
   for(let i=0;i<tiers.length;i++) {
     try {
-      const selected=await select(tiers[i].exclude);
+      const selected=await select(tiers[i].exclude,tiers[i].tier);
       if(i)warn('Daily repeat exclusion relaxed',JSON.stringify({environment,day,tier:tiers[i].tier}));
       return selected;
     } catch(error) {
@@ -82,21 +85,63 @@ async function buildDailySchedule(query,day,environment) {
     :[];
   const seed=`daily:${environment}:${day}:${DRAFT_RUN_CORPUS_VERSION}:${DRAFT_RUN_SELECTION_VERSION}`;
   const recent=(await query(RECENT_DAILY_DECISIONS,[day,DAILY_REPEAT_WINDOW_DAYS.decision-1,DAILY_REPEAT_WINDOW_DAYS.source-1])).rows;
-  // The tier that succeeds runs last, so its rule is the one recorded.
-  const report={selectionRule:null};
-  const selected=await selectDailyWithoutRepeats(
-    exclude=>selectDatabaseRun(query,DRAFT_RUN_CORPUS_VERSION,seed,environment,{daily:true,day,exclude,report}),
-    dailyRepeatExclusion(recent),{environment,day});
-  if(!selected.length)throw unavailable('Daily schedule unavailable.');
-  const plan=selected.map(p=>p.puzzle_id);
-  if(environment==='latest')featuredSets=[selected[0].set_id];
-  const inserted=await query(
-    'INSERT INTO draft_run_schedules(day,environment,corpus_version,puzzle_ids,difficulty_version,selection_version,daily_featured_sets,scoring_version,serving_policy_version,selection_rule) VALUES($1::date,$2,$3,$4::jsonb,$5,$6,$7::jsonb,$8,$9,$10) ON CONFLICT(day,environment) DO NOTHING RETURNING day',
-    [day,environment,DRAFT_RUN_CORPUS_VERSION,JSON.stringify(plan),DRAFT_RUN_DIFFICULTY_VERSION,DRAFT_RUN_SELECTION_VERSION,JSON.stringify(featuredSets),DRAFT_RUN_SCORING_VERSION,SERVING_POLICY_VERSION,report.selectionRule],
-  );
-  schedule=(await query(DAILY_SCHEDULE_SELECT,[day,environment])).rows[0];
-  if(!schedule)throw unavailable('Daily schedule unavailable.');
-  return {schedule,created:Boolean(inserted.rows.length)};
+  const exclusion=dailyRepeatExclusion(recent);
+  const report={selectionRule:null,repeatTier:null};
+  const legacy=()=>selectDailyWithoutRepeats((exclude,tier)=>{
+    report.repeatTier=tier;
+    return selectDatabaseRun(query,DRAFT_RUN_CORPUS_VERSION,seed,environment,{daily:true,day,exclude,report});
+  },exclusion,{environment,day});
+  // Legacy schedules retain their exact original INSERT and version. New
+  // receipts are atomic with the schedule; a changed serving revision cannot
+  // publish a stale model-selected schedule. ON CONFLICT keeps the winner.
+  const write=async(selected,selectionVersion,receipt=null)=>{
+    if(!selected.length)throw unavailable('Daily schedule unavailable.');
+    const plan=selected.map(p=>p.puzzle_id);
+    const featured=environment==='latest'?[selected[0].set_id]:featuredSets;
+    const args=[day,environment,DRAFT_RUN_CORPUS_VERSION,JSON.stringify(plan),DRAFT_RUN_DIFFICULTY_VERSION,selectionVersion,JSON.stringify(featured),DRAFT_RUN_SCORING_VERSION,SERVING_POLICY_VERSION,report.selectionRule];
+    const insert=receipt
+      ?await query(`INSERT INTO draft_run_schedules(day,environment,corpus_version,puzzle_ids,difficulty_version,selection_version,daily_featured_sets,scoring_version,serving_policy_version,selection_rule,player_selection)
+        SELECT $1::date,$2,$3,$4::jsonb,$5,$6,$7::jsonb,$8,$9,$10,$11::jsonb
+        WHERE $12::bigint IS NULL OR EXISTS(SELECT 1 FROM draft_run_serving_revision WHERE singleton AND revision=$12::bigint)
+        ON CONFLICT(day,environment) DO NOTHING RETURNING day`,[...args,JSON.stringify(receipt),receipt.strategy==='player'?receipt.serving_revision:null])
+      :await query('INSERT INTO draft_run_schedules(day,environment,corpus_version,puzzle_ids,difficulty_version,selection_version,daily_featured_sets,scoring_version,serving_policy_version,selection_rule) VALUES($1::date,$2,$3,$4::jsonb,$5,$6,$7::jsonb,$8,$9,$10) ON CONFLICT(day,environment) DO NOTHING RETURNING day',args);
+    const saved=(await query(DAILY_SCHEDULE_SELECT,[day,environment])).rows[0];
+    return saved?{schedule:saved,created:Boolean(insert.rows.length)}:null;
+  };
+  let fallbackReason=null;
+  if(process.env.PACK1_PLAYER_DAILY_SELECTION==='on'){
+    try{
+      const prepared=await preparePlayerDaily(query,{day,environment,corpusVersion:DRAFT_RUN_CORPUS_VERSION,difficultyVersion:DRAFT_RUN_DIFFICULTY_VERSION,servingPolicyVersion:SERVING_POLICY_VERSION});
+      const chosen=await selectDailyWithoutRepeats((exclude,tier)=>{
+        report.repeatTier=tier;
+        return selectPreparedPlayerDaily(query,prepared,exclude);
+      },exclusion,{environment,day});
+      report.selectionRule=PLAYER_DAILY_POLICY;
+      const saved=await write(chosen,PLAYER_DAILY_SELECTION_VERSION,playerDailyReceipt(prepared,chosen,report.repeatTier));
+      if(saved)return saved;
+      fallbackReason='serving_revision_changed';
+    }catch(error){
+      fallbackReason=error?.playerDailyReason||((Number(error?.status)===503)?'candidate_shortage':'model_or_cache_unavailable');
+    }
+    console.warn('Player Daily fallback',JSON.stringify({environment,day,reason:fallbackReason}));
+  }
+  const selected=await legacy();
+  const receipt=fallbackReason?{strategy:'legacy_fallback',attempted_model_version:RECENCY_CALIBRATION_VERSION,attempted_policy_version:PLAYER_DAILY_POLICY,
+    fallback_reason:fallbackReason,repeat_tier:report.repeatTier,
+    rounds:selected.map((p,i)=>({round:i+1,puzzle_id:p.puzzle_id,requested_slot:null,
+      served_slot:p.rating==null?null:({easy:'easy',hard:'hard','medium-normal':'normal','medium-split':'split',medium:'medium'}[difficultySlot(p.rating,p.difficulty_version||DRAFT_RUN_DIFFICULTY_VERSION)]??null),
+      predicted_trophy:null,predicted_score:null}))}:null;
+  let saved;
+  try{saved=await write(selected,DRAFT_RUN_SELECTION_VERSION,receipt);}
+  catch(error){
+    // A mistakenly enabled flag before the additive migration must still
+    // serve the existing Daily. The explicit warning is the fallback receipt.
+    if(!receipt||String(error?.pgCode||error?.code)!=='42703')throw error;
+    console.warn('Player Daily receipt schema unavailable',JSON.stringify({environment,day}));
+    saved=await write(selected,DRAFT_RUN_SELECTION_VERSION);
+  }
+  if(!saved)throw unavailable('Daily schedule unavailable.');
+  return saved;
 }
 
 // Coalesce only overlapping work on the same database adapter. The database
