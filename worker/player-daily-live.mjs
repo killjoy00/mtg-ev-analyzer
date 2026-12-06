@@ -1,0 +1,89 @@
+// #1986 gated Daily-only selector. Cheap indexed label reads, never scoring.
+import {loadLiveSetMetadata,playerDailyPoolSQL,RECENT_EASY_ANSWERS,easyAnswerKey,toPgArray} from './draft-run-selection.mjs';
+import {planPlayerDaily} from './player-daily-shadow.mjs';
+import {loadPlayerDailyContext,playerDailySeed,playerDailyBatchParams,PLAYER_DAILY_BATCH_MATCH} from './player-daily-model.mjs';
+import {requiredSetRounds} from '../draft-run-policy.mjs';
+import {SLOT_FALLBACKS} from '../draft-run-difficulty.mjs';
+import {seededRandom} from '../gameplay.mjs';
+import {EASY_RULE,SELECTION_FEATURE_VERSION} from '../puzzle-selection.mjs';
+
+const bands={easy:'easy',normal:'medium-normal',split:'medium-split',hard:'hard'};
+const slots=Object.fromEntries(Object.entries(bands).map(([a,b])=>[b,a]));
+const unavailable=(reason)=>Object.assign(Error('Player Daily unavailable: '+reason),{status:503,playerDailyReason:reason});
+const probability=v=>v!=null&&v!==''&&Number.isFinite(Number(v))&&Number(v)>=0&&Number(v)<=1;
+export async function preparePlayerDaily(query,{day,environment,corpusVersion,difficultyVersion,servingPolicyVersion}){
+ const input={day,corpusVersion,difficultyVersion,servingPolicyVersion};
+ const ctx=await loadPlayerDailyContext(query,input);
+ const metadata=await loadLiveSetMetadata(query,corpusVersion);
+ if(metadata.some(s=>s.regular_run&&(!s.release_date||ctx.setReleaseDates[s.set_id]!==s.release_date)))
+  throw unavailable('release_metadata');
+ const plan=planPlayerDaily({metadata,day,environment,seed:playerDailySeed(day,environment,corpusVersion)});
+ const batches=[];
+ for(const setId of new Set(plan.sets)){
+  const row=(await query(`SELECT id::text,row_count,model_version,policy_version FROM draft_run_player_daily_batches
+    WHERE ${PLAYER_DAILY_BATCH_MATCH} AND completed_at IS NOT NULL`,playerDailyBatchParams(ctx,environment,setId))).rows[0];
+  if(!row||!/^\d+$/.test(String(row.id))||row.model_version!==ctx.modelVersion||row.policy_version!==ctx.policyVersion)
+    throw unavailable('prediction_batch_missing');
+  if(Number(row.row_count)<=0)throw unavailable('prediction_batch_empty');
+  batches.push(String(row.id));
+ }
+ return {ctx,input,plan,batches};
+}
+
+export async function selectPreparedPlayerDaily(query,prepared,exclude,{clearEasyEnabled=process.env.PACK1_DAILY_CLEAR_EASY!=='off'}={}){
+ const {ctx,input,plan,batches}=prepared,{environment,day}=plan,cube=environment==='powered-cube';
+ const random=seededRandom(plan.seed+':player-daily-draw');
+ const pool=()=>playerDailyPoolSQL(input.corpusVersion,environment,batches,exclude);
+ const g=pool();
+ const groups=(await query(`SELECT p.set_id,p.pick_number,c.slot,count(*)::int n ${g.from} WHERE ${g.where}
+  GROUP BY p.set_id,p.pick_number,c.slot`,g.params)).rows.map(r=>({set_id:r.set_id,pick_number:Number(r.pick_number),band:bands[r.slot],n:Number(r.n)}));
+ const windows=Array.from({length:8},(_,i)=>[i+1+Number(cube),i+1+Number(cube)]);
+ const assignment=requiredSetRounds(groups,plan.bands,windows,random,plan.sets);
+ const recentEasy=new Set(clearEasyEnabled&&!cube?(await query(RECENT_EASY_ANSWERS,[day,EASY_RULE.answer_repeat_days-1,SELECTION_FEATURE_VERSION])).rows.map(easyAnswerKey):[]);
+ const selected=[],used=new Set;
+ for(let i=0;i<8;i++){
+  const requested=plan.bands[i],setId=assignment.get(i),k=pool();
+  if(!setId)throw unavailable('incomplete_set_assignment');
+  const allowed=[requested,...(SLOT_FALLBACKS[requested]||[])].map(s=>slots[s]).filter(Boolean);
+  const bind=(v,cast='')=>{k.params.push(v);return '$'+k.params.length+cast;};
+  const requestedSlots=bind(toPgArray(allowed),'::text[]'),setParam=bind(setId),pickParam=bind(windows[i][0],'::int');
+  const usedParam=bind(toPgArray([...used]),'::text[]');
+  const recentParam=clearEasyEnabled&&!cube?bind(toPgArray([...recentEasy]),'::text[]'):null;
+  const preference=recentParam?`CASE WHEN c.slot='easy' AND f.trophy_card_id IS NOT NULL
+    AND r.target_support_ratio>=${EASY_RULE.min_trophy_support_ratio}
+    AND f.trophy_strength_margin>=${EASY_RULE.min_strength_margin}
+    AND (p.pick_number<${EASY_RULE.colour_fit_from_pick} OR f.trophy_off_colour IS FALSE)
+    THEN CASE WHEN (p.set_id||':'||f.trophy_card_id)<>ALL(${recentParam}) THEN 2 ELSE 1 END ELSE 0 END`:'0';
+  const draw=bind(random(),'::float8');
+  // Choose the requested slot first (then permitted slot fallback); within
+  // Easy prefer clear and fresh answers. Draw uniformly in stable C order.
+  const row=(await query(`WITH available AS MATERIALIZED (
+    SELECT p.puzzle_id,p.set_id,p.source_draft_hash,p.pick_number,c.slot,c.trophy,c.score,f.trophy_card_id,
+      array_position(${requestedSlots},c.slot) slot_rank,${preference} preference
+    ${k.from} WHERE ${k.where} AND p.set_id=${setParam} AND p.pick_number=${pickParam}
+      AND c.slot=ANY(${requestedSlots}) AND p.source_draft_hash<>ALL(${usedParam})
+  ), best_slot AS (SELECT min(slot_rank) rank FROM available),
+  best_preference AS (SELECT max(preference) pref FROM available,best_slot WHERE slot_rank=rank),
+  pool AS (SELECT a.* FROM available a,best_slot,best_preference WHERE a.slot_rank=rank AND a.preference=pref)
+  SELECT * FROM pool ORDER BY puzzle_id COLLATE "C" LIMIT 1 OFFSET (SELECT floor(count(*)*${draw})::bigint FROM pool)`,k.params)).rows[0];
+  if(!row)throw unavailable('candidate_shortage');
+  if(!row.puzzle_id||!row.source_draft_hash||used.has(row.source_draft_hash)||row.set_id!==setId||
+     Number(row.pick_number)!==windows[i][0]||!allowed.includes(row.slot)||!probability(row.trophy)||!probability(row.score)||
+     Number(row.score)<Number(row.trophy))throw unavailable('invalid_cached_candidate');
+  used.add(row.source_draft_hash);
+  if(!cube&&row.slot==='easy'&&row.trophy_card_id)recentEasy.add(easyAnswerKey(row));
+  selected.push({...row,requested_slot:slots[requested]});
+ }
+ const current=await loadPlayerDailyContext(query,input);
+ if(current.snapshotId!==ctx.snapshotId||current.servingRevision!==ctx.servingRevision||current.modelHash!==ctx.modelHash||current.calendarHash!==ctx.calendarHash)
+  throw unavailable('serving_inputs_changed');
+ return selected;
+}
+export function playerDailyReceipt(prepared,selected,tier){
+ const {ctx}=prepared;
+ if(selected.length!==8)throw Error('Incomplete player Daily receipt');
+ return {strategy:'player',model_version:ctx.modelVersion,policy_version:ctx.policyVersion,model_hash:ctx.modelHash,calendar_hash:ctx.calendarHash,
+  snapshot_id:ctx.snapshotId,serving_revision:ctx.servingRevision,repeat_tier:tier,
+  rounds:selected.map((r,i)=>({round:i+1,puzzle_id:r.puzzle_id,requested_slot:r.requested_slot,served_slot:r.slot,
+   predicted_trophy:Number(r.trophy),predicted_score:Number(r.score),slot_fallback:r.requested_slot!==r.slot}))};
+}
