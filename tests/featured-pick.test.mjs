@@ -144,3 +144,7 @@ test('YouTube cleanup recognizes insufficient upload-only authorization without 
   }});
  assert.equal(result,'requires-delete-scope');
 });
+
+test('featured pick peer counts explicitly omit filtered sessions',()=>{
+ assert.match(FEATURED_SQL,/s\.practice_filters IS NULL/);
+});

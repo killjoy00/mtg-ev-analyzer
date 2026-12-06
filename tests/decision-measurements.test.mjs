@@ -208,3 +208,17 @@ test('resume attribution is bounded and the validated view stays a single atomic
     assert.equal(calls,1);
   }
 });
+
+test('Custom Practice view and mutation paths exclude performance observations',async()=>{
+ const {observeDecision,MEASUREMENT_CTE}=await import('../worker/decision-measurements.mjs');
+ let writes=0;
+ assert.deepEqual(await observeDecision(async()=>{writes++;throw Error('No performance write expected');},{practice_filters:{difficulty:['hard']}},{viewId:crypto.randomUUID()}),{ok:true});
+ assert.equal(writes,0);
+ assert.match(MEASUREMENT_CTE,/FROM changed WHERE practice_filters IS NULL/);
+ const id=crypto.randomUUID(),owner=crypto.randomUUID();
+ await observeDecisionForRequest(async(sql)=>{
+   assert.match(sql,/FROM current_run[\s\S]*AND practice_filters IS NULL/);
+   assert.match(sql,/FROM current_run WHERE practice_filters IS NOT NULL AND revision=\$3::int/);
+   return {rows:[{found:true,matches:true,ok:true,resumed:false}]};
+ },id,owner,{revision:0,puzzleId:'p',viewId:crypto.randomUUID()});
+});

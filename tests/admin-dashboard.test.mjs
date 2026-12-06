@@ -168,3 +168,17 @@ test('platform trends are admin protected, period-deduplicated and date bounded'
   await assert.rejects(handleAdmin(request(path+'?scope=invalid'),queryFixture,async()=>({})),e=>e.status===400);
   await assert.rejects(handleAdmin(request(path+'?from=2024-01-01&to=2026-10-01'),queryFixture,async()=>({})),e=>e.status===400);
 });
+
+test('Custom Practice usage is separate from performance and distinguishes zero from unavailable',async()=>{
+ const {ADMIN_TRENDS_SQL,ADMIN_QUALITY_SQL,ADMIN_PLATFORM_SQL,ADMIN_PLATFORM_TRENDS_SQL,ADMIN_PLATFORM_DETAILS_SQL,ADMIN_PLATFORM_COHORT_SQL,ADMIN_CAMPAIGN_SQL,ADMIN_NATIVE_ADOPTION_SQL,ADMIN_ATTRIBUTION_COVERAGE_SQL}=await import('../worker/admin-dashboard.mjs');
+ for(const sql of [ADMIN_TRENDS_SQL,ADMIN_QUALITY_SQL,ADMIN_PLATFORM_SQL,ADMIN_PLATFORM_TRENDS_SQL,ADMIN_PLATFORM_DETAILS_SQL,ADMIN_PLATFORM_COHORT_SQL,ADMIN_CAMPAIGN_SQL,ADMIN_NATIVE_ADOPTION_SQL,ADMIN_ATTRIBUTION_COVERAGE_SQL])assert.match(sql,/practice_filters IS NULL/);
+ assert.match(ADMIN_TRENDS_SQL,/WHERE s\.practice_filters IS NOT NULL/);
+ assert.match(ADMIN_TRENDS_SQL,/count\(DISTINCT e\.player_id\)::int custom_practice_players/);
+ const html=trendsMarkup({weekly:[{label:'current',custom_practice_started:1234,custom_practice_completed:0,custom_practice_players:987},{label:'previous',custom_practice_started:null,custom_practice_completed:0}],daily:[{label:'2026-10-24',custom_practice_started:1234,custom_practice_completed:0,custom_practice_players:987}]});
+ assert.match(html,/Custom Practice/);
+ assert.match(html,/>1,234</);
+ assert.match(html,/>0</);
+ assert.match(html,/Custom Practice by day/);
+ assert.match(html,/Runs started<\/td>|Runs started<\/th>/);
+ assert.match(html,/—|Unavailable/);
+});
