@@ -37,7 +37,8 @@ export async function fetchExactPrintings(ids,{fetcher=fetch,wait=sleep}={}){
     body:JSON.stringify({identifiers:batch.map(id=>({id}))}),signal:AbortSignal.timeout(30000)
    });
    if(response.ok)break;
-   if(![429,502,503,504].includes(response.status)||attempt===2)throw Error('Scryfall metadata request failed ('+response.status+').');
+   if(response.status===429)throw Error('Scryfall rate limit reached; stop and retry later or use a bulk input.');
+   if(![502,503,504].includes(response.status)||attempt===2)throw Error('Scryfall metadata request failed ('+response.status+').');
    await wait(1000*(attempt+1));
   }
   const body=await response.json();

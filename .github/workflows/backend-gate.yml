@@ -51,6 +51,11 @@ on:
       - 'tests/admin-invitations-postgres.mjs'
       - 'tests/serving-carry-postgres.mjs'
       - 'tests/latest-daily-selection-postgres.mjs'
+      - 'tests/filtered-practice-postgres.mjs'
+      - 'practice-filter-catalog.mjs'
+      - 'scripts/filtered-practice-*.mjs'
+      - 'scripts/build-filtered-practice-metadata.mjs'
+      - 'scripts/score-filtered-practice.mjs'
       - 'puzzle-selection.mjs'
       - 'scripts/score-puzzle-selection.mjs'
       - 'corpus/card-strength/**'
@@ -119,6 +124,8 @@ jobs:
         run: node tests/serving-carry-postgres.mjs
       - name: Verify the latest-set Daily stakes rule, its fallback and import scoring
         run: node tests/latest-daily-selection-postgres.mjs
+      - name: Verify filtered Practice on local PostgreSQL
+        run: node tests/filtered-practice-postgres.mjs
       - name: Verify reviewed release plan, ledger and serving invalidation
         run: node tests/release-migrations-postgres.mjs
       - name: Check migration rollout, concurrent writes and rollback safety
