@@ -19,14 +19,14 @@ export function environmentCalibration(input,arm="env-age-color",opts={}){
  }[arm];if(!spec)throw Error("unknown arm "+arm);
  const rows=[],byPuzzle=new Map;
  for(const [id,o] of input.entries()){
-  const r={id,set:String(o.set_id),pick:+o.pick_number,source:+o.source_group,sourcePeriod:+o.source_period,eligible:o.eligible===true||o.eligible==="t"||o.eligible===1,find:+o.findability,expected:+o.expected,rating:+o.rating,release:o.release_date,cube:o.set_id==="powered-cube",round:+o.pick_number-(o.set_id==="powered-cube"?1:0),cells:parse(o.cells),cards:parse(o.cards)};
+  const r={id,set:String(o.set_id),pick:+o.pick_number,source:+o.source_group,sourcePeriod:+o.source_period,eligible:o.eligible===true||o.eligible==="t"||o.eligible==="true"||o.eligible===1,find:+o.findability,expected:+o.expected,rating:+o.rating,release:o.release_date,cube:o.set_id==="powered-cube",round:+o.pick_number-(o.set_id==="powered-cube"?1:0),cells:parse(o.cells),cards:parse(o.cards)};
   const pool=parse(o.pool),colors=Object.fromEntries([..."WUBRG"].map(c=>[c,sum(pool,x=>+color(x).includes(c))])),pmax=Math.max(1,...Object.values(colors)),stage=r.round/8;
   const baseCards=r.cards.map(([p,g,t,rarity,manaCost,type,counts])=>{
    const C=color(manaCost),R=String(rarity).toLowerCase(),T=String(type||"").toLowerCase(),l=Math.log(Math.max(1e-6,+p)),rare=+(R==="rare"||R==="mythic"),uncommon=+(R==="uncommon"),creature=+T.includes("creature"),land=+T.includes("land"),spell=+(/instant|sorcery/.test(T)),fit=C.length?sum(C,c=>colors[c]/pmax)/C.length:(spec.color?.5:0),off=+(C.length>0&&pool.length>0&&C.every(c=>!colors[c])),cmc=Math.min(10,mana(manaCost))/5,trophy=+!!t;
    return {p:+p,g:g/100,t:!!t,counts:new Map(counts.map(c=>[c[0]+":"+c[3],+c[2]])),l,trophy,rare,land,fit,colorless:+(C.length===0),off,x:[l,trophy,g/100,l*l/20,r.find*trophy,r.expected*trophy,rare,uncommon,creature,land,spell,fit,fit*stage,off,+(C.length>1),cmc,stage*l,stage*trophy,+r.cube*l,+r.cube*trophy,+r.cube*rare,+r.cube*land,+r.cube*fit]};
   });
   const cells=[];
-  for(const [environment,period,n,tm,earned,bad,historic,day] of r.cells){
+  for(const [environment,period,n,tm,earned,bad,historic,day,coreN,coreTM,coreEarned] of r.cells){
    const latest=+(environment==="latest"),age=r.cube?0:Math.log1p(Math.max(0,(Date.parse(day)-Date.parse(r.release))/86400000)/30);
    if(!Number.isFinite(age))throw Error("missing release date for "+r.set);
    const cards=baseCards.map(c=>{let x=[...c.x];if(spec.prune)x=x.filter((v,i)=>![3,4,5].includes(i));
@@ -38,7 +38,7 @@ export function environmentCalibration(input,arm="env-age-color",opts={}){
     if(spec.color)x.push(c.colorless,c.colorless*stage,+r.cube*c.colorless,latest*c.colorless);
     return {...c,n:c.counts.get(environment+":"+day)||0,x};
    });
-   const a={...r,cards,environment,period:+period,n:+n,tm:+tm,earned:+earned,day,age,early:day<"2026-10-19",t:+tm/+n,s:+earned/+n/100};
+   const a={...r,cards,environment,period:+period,n:+n,tm:+tm,earned:+earned,day,age,coreN:coreN==null?null:+coreN,coreTM:coreTM==null?null:+coreTM,coreEarned:coreEarned==null?null:+coreEarned,early:day<"2026-10-19",t:+tm/+n,s:+earned/+n/100};
    if(sum(cards,c=>c.n)!==a.n||sum(cards,c=>c.t?c.n:0)!==a.tm||Math.round(100*sum(cards,c=>c.n*c.g))!==a.earned)throw Error("cell reconciliation");
    rows.push(a);cells.push(a);
   }
@@ -52,7 +52,7 @@ export function environmentCalibration(input,arm="env-age-color",opts={}){
   for(const r of a){const m=Array.from({length:d},(_,k)=>sum(r.cards,c=>c.x[k])/r.cards.length);for(const c of r.cards)for(let k=0;k<d;k++)sd[k]+=(c.x[k]-m[k])**2/A}
   for(let k=0;k<d;k++)sd[k]=Math.max(.02,Math.sqrt(sd[k]));
   const pack=r=>{const m=Array.from({length:d},(_,k)=>sum(r.cards,c=>c.x[k])/r.cards.length),x=new Float64Array(r.cards.length*d);for(let j=0;j<r.cards.length;j++)for(let k=0;k<d;k++)x[j*d+k]=(r.cards[j].x[k]-m[k])/sd[k];return {x,n:r.n,y:r.cards.map(c=>c.n),len:r.cards.length,weight:weight(r)}};
-  const data=a.map(pack),dot=(a,b)=>sum(a,(x)=>0)+a.reduce((v,x,i)=>v+x*b[i],0),sub=(a,b)=>Float64Array.from(a,(v,k)=>v-b[k]),maxAbs=a=>Math.max(...a.map(Math.abs));
+  const data=a.map(pack),dot=(a,b)=>a.reduce((v,x,i)=>v+x*b[i],0),sub=(a,b)=>Float64Array.from(a,(v,k)=>v-b[k]),maxAbs=a=>Math.max(...a.map(Math.abs));
   function probs(x,w,len){const z=new Float64Array(len);let top=-Infinity;for(let j=0;j<len;j++){let l=0;for(let k=0;k<d;k++)l+=x[j*d+k]*w[k];z[j]=l;top=Math.max(top,l)}let tot=0;for(let j=0;j<len;j++){z[j]=Math.exp(z[j]-top);tot+=z[j]}for(let j=0;j<len;j++)z[j]/=tot;return z}
   // Stable log-gamma and digamma for the Dirichlet-multinomial sensitivity.
   function lg(x){let s=0;while(x<8){s-=Math.log(x);x++}const q=1/x;return s+(x-.5)*Math.log(x)-x+.9189385332046727+q/12-q**3/360+q**5/1260-q**7/1680}
@@ -86,14 +86,44 @@ export function environmentCalibration(input,arm="env-age-color",opts={}){
  }
  function breakdown(a,p){return {all:metric(a,p),recent:metric(a.filter(r=>!r.early),p),env:Object.fromEntries(["mixed","latest","powered-cube"].map(e=>[e,metric(a.filter(r=>r.environment===e),p)]))}}
  const policy={et:.65,es:.8,nt:.4,ns:.75,ut:.76,us:.89,ht:.55,hs:.74,floor:.12,from:6};
- function label(r,p,c){if(r.cards.length<4||r.find<c.floor)return "ineligible";if(r.round<1||r.round>8)return "out";if(r.round<=5&&p.t>=c.et&&p.s>=c.es)return "easy";if(r.round>=c.from&&p.t<=c.ht&&p.s<=c.hs&&p.t>=(c.humanFloor||0))return "hard";if(p.t>=.15&&p.t<=.6&&p.s>=.78&&p.altGood>=.15&&p.good>=2&&p.top<=.7)return "split";if(p.t>=c.nt&&p.t<=c.ut&&p.s>=c.ns&&p.s<=c.us)return "normal";return "out"}
+ function label(r,p,c){if(r.cards.length<4||r.find<c.floor)return "ineligible";if(r.round<1||r.round>8)return "out";if(r.round<=5&&p.t>=c.et&&p.s>=c.es)return "easy";if(r.round>=c.from&&p.t<=c.ht&&p.s<=c.hs&&p.t>=(c.humanFloor||0)&&(!c.missCap||(p.s-p.t)/Math.max(1e-8,1-p.t)<=c.missCap))return "hard";if(p.t>=.15&&p.t<=(c.strongSplit?.55:.6)&&p.s>=.78&&p.altGood>=(c.strongSplit?.20:.15)&&p.good>=2&&p.top<=.7&&(!c.strongSplit||p.goodMass>=.75))return "split";if(p.t>=c.nt&&p.t<=c.ut&&p.s>=c.ns&&p.s<=c.us)return "normal";return "out"}
  function classify(a,p,c){const g={easy:[],normal:[],hard:[],split:[],out:[],ineligible:[]};for(const r of a)g[label(r,p(r),c)].push(r);return g}
  const summarize=g=>Object.fromEntries(Object.entries(g).map(([k,a])=>[k,stat(a)]));
- function policyReport(a,p,c){const g=classify(a,p,c);return {all:summarize(g),env:Object.fromEntries(["mixed","latest","powered-cube"].map(e=>[e,summarize(Object.fromEntries(Object.entries(g).map(([k,a])=>[k,a.filter(r=>r.environment===e)])))])),hardBelow10:stat(g.hard.filter(r=>r.n>=50&&r.t<.10)),hardWellSampled:stat(g.hard.filter(r=>r.n>=50))}}
- const policies=[["fixed",policy],["rounds2-8",{...policy,from:2}],["rounds4-8",{...policy,from:4}],["human-floor-20",{...policy,floor:0,humanFloor:.2}],["raw-and-human-floor",{...policy,humanFloor:.2}]];
+
+ // Pigeonhole bootstrap: independently resample whole source drafts and
+ // environment-days; use the product of cluster multiplicities. Conditional
+ // on fitted predictions and labels; not a substitute for player clustering
+ // or for a fresh confirmatory sample.
+ function clustered(g,reps=1200){
+  const a=["easy","normal","hard"].flatMap((k,i)=>g[k].map(r=>({r,i})));
+  if(["easy","normal","hard"].some(k=>!g[k].length))return null;
+  const source=[...new Set(a.map(v=>v.r.source))],days=[...new Set(a.map(v=>v.r.environment+":"+v.r.day))],S=new Map(source.map((x,i)=>[x,i])),D=new Map(days.map((x,i)=>[x,i]));
+  const rows=a.map(({r,i})=>[S.get(r.source),D.get(r.environment+":"+r.day),3*i,r.n,r.tm,r.earned]);
+  let seed=198604;const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
+  const ds=Array.from({length:4},()=>[]);
+  for(let it=0;it<reps;it++){const sw=new Uint16Array(source.length),dw=new Uint16Array(days.length),v=new Float64Array(9);
+   for(let j=0;j<sw.length;j++)sw[Math.floor(rand()*sw.length)]++;
+   for(let j=0;j<dw.length;j++)dw[Math.floor(rand()*dw.length)]++;
+   for(const [s,d,k,n,t,earned] of rows){const w=sw[s]*dw[d];v[k]+=w*n;v[k+1]+=w*t;v[k+2]+=w*earned;}
+   if(!v[0]||!v[3]||!v[6])continue;
+   const t=[0,3,6].map(k=>100*v[k+1]/v[k]),s=[0,3,6].map(k=>v[k+2]/v[k]);
+   [t[0]-t[1],t[1]-t[2],s[0]-s[1],s[1]-s[2]].forEach((x,i)=>ds[i].push(x));
+  }
+  return {sources:source.length,environmentDays:days.length,valid:ds[0].length,gaps:ds.map(a=>{a.sort((x,y)=>x-y);return a.length?[rnd(a[Math.floor(.025*a.length)],1),rnd(a[Math.floor(.975*a.length)],1)]:null})};
+ }
+ function cohortGroup(g,core){return Object.fromEntries(Object.entries(g).map(([k,a])=>[k,a.filter(r=>r.coreN!=null).map(r=>({...r,n:core?r.coreN:r.n-r.coreN,tm:core?r.coreTM:r.tm-r.coreTM,earned:core?r.coreEarned:r.earned-r.coreEarned})).filter(r=>r.n>0)]))}
+ function splitQuality(a){const N=sum(a,r=>r.n);if(!N)return null;return {goodMass:rnd(100*sum(a,r=>sum(r.cards,c=>c.g>=.75?c.n:0))/N,1),twoGoodChoices:rnd(100*sum(a,r=>r.n*Number(r.cards.filter(c=>c.g>=.75&&c.n/r.n>=.15).length>=2))/N,1)}}
+ function deepReport(g){
+  const sub=e=>Object.fromEntries(Object.entries(g).map(([k,a])=>[k,a.filter(r=>r.environment===e)]));
+  return {cluster:clustered(g),envCluster:Object.fromEntries(["mixed","latest","powered-cube"].map(e=>[e,clustered(sub(e))])),
+   cohorts:{core:summarize(cohortGroup(g,true)),occasional:summarize(cohortGroup(g,false))},
+   splitQuality:splitQuality(g.split)};
+ }
+ function policyReport(a,p,c){const g=classify(a,p,c);return {all:summarize(g),env:Object.fromEntries(["mixed","latest","powered-cube"].map(e=>[e,summarize(Object.fromEntries(Object.entries(g).map(([k,a])=>[k,a.filter(r=>r.environment===e)])))])),hardBelow10:stat(g.hard.filter(r=>r.n>=50&&r.t<.10)),hardWellSampled:stat(g.hard.filter(r=>r.n>=50)),deep:opts.deep?deepReport(g):undefined}}
+ const policies=[["fixed",policy],["rounds2-8",{...policy,from:2}],["rounds4-8",{...policy,from:4}],["human-floor-20",{...policy,floor:0,humanFloor:.2}],["raw-and-human-floor",{...policy,humanFloor:.2}],["rounds2-8-raw-human",{...policy,from:2,humanFloor:.2}],["rounds4-8-raw-human",{...policy,from:4,humanFloor:.2}],["rounds2-8-raw-human-miss55",{...policy,from:2,humanFloor:.2,missCap:.55}],["stronger-split",{...policy,strongSplit:true}]];
  const fixedReports=policies.map(([name,c])=>({name,c,full:policyReport(rows,full.p,c),later:policyReport(later,pLater,c)}));
  const cold= later.filter(r=>r.environment==="latest"&&!r.cube),sets=[...new Set(cold.map(r=>r.set))].sort(),pred=new Map,coldDiag=[];
- if(opts.cold!==false)for(const set of sets){const f=fit(train.filter(r=>r.set!==set));coldDiag.push({set,gradient:f.diagnostic.gradient,training:f.diagnostic.training});for(const r of cold.filter(r=>r.set===set))pred.set(r,f.predict(r))}
+ if(opts.cold!==false)for(const set of sets){const f=fit(train.filter(r=>r.set!==set));coldDiag.push({set,gradient:f.diagnostic.gradient,training:f.diagnostic.training,latestTraining:sum(train.filter(r=>r.set!==set&&r.environment==='latest'),r=>r.n)});for(const r of cold.filter(r=>r.set===set))pred.set(r,f.predict(r))}
  const coldP=r=>pred.get(r);
  const match=[];for(const [id,cells] of byPuzzle){const a=cells.filter(r=>r.environment==="mixed"),b=cells.filter(r=>r.environment==="latest");if(a.length&&b.length)match.push({a:stat(a),b:stat(b)})}
  return {arm,cohort:{all:stat(rows),early:stat(rows.filter(r=>r.early)),train:stat(train),later:stat(later),seenLater:stat(oldLater),matchedMainLatest:match.length,matchedTotals:{main:sum(match,r=>r.a.answers),latest:sum(match,r=>r.b.answers)}},
