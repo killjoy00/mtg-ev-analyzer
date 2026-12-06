@@ -73,7 +73,7 @@ function timedDailyQuery(query,environment) {
   };
 }
 
-async function buildDailySchedule(query,day,environment) {
+export async function buildDailySchedule(query,day,environment,{playerEnabled=process.env.PACK1_PLAYER_DAILY_SELECTION==='on',preparePlayer=preparePlayerDaily,selectPlayer=selectPreparedPlayerDaily,legacySelector=selectDatabaseRun,warn=console.warn}={}) {
   query=timedDailyQuery(query,environment);
   let schedule=(await query(DAILY_SCHEDULE_SELECT,[day,environment])).rows[0];
   if(schedule)return {schedule,created:false};
@@ -89,8 +89,8 @@ async function buildDailySchedule(query,day,environment) {
   const report={selectionRule:null,repeatTier:null};
   const legacy=()=>selectDailyWithoutRepeats((exclude,tier)=>{
     report.repeatTier=tier;
-    return selectDatabaseRun(query,DRAFT_RUN_CORPUS_VERSION,seed,environment,{daily:true,day,exclude,report});
-  },exclusion,{environment,day});
+    return legacySelector(query,DRAFT_RUN_CORPUS_VERSION,seed,environment,{daily:true,day,exclude,report});
+  },exclusion,{environment,day,warn});
   // Legacy schedules retain their exact original INSERT and version. New
   // receipts are atomic with the schedule; a changed serving revision cannot
   // publish a stale model-selected schedule. ON CONFLICT keeps the winner.
@@ -109,13 +109,13 @@ async function buildDailySchedule(query,day,environment) {
     return saved?{schedule:saved,created:Boolean(insert.rows.length)}:null;
   };
   let fallbackReason=null;
-  if(process.env.PACK1_PLAYER_DAILY_SELECTION==='on'){
+  if(playerEnabled){
     try{
-      const prepared=await preparePlayerDaily(query,{day,environment,corpusVersion:DRAFT_RUN_CORPUS_VERSION,difficultyVersion:DRAFT_RUN_DIFFICULTY_VERSION,servingPolicyVersion:SERVING_POLICY_VERSION});
+      const prepared=await preparePlayer(query,{day,environment,corpusVersion:DRAFT_RUN_CORPUS_VERSION,difficultyVersion:DRAFT_RUN_DIFFICULTY_VERSION,servingPolicyVersion:SERVING_POLICY_VERSION});
       const chosen=await selectDailyWithoutRepeats((exclude,tier)=>{
         report.repeatTier=tier;
-        return selectPreparedPlayerDaily(query,prepared,exclude);
-      },exclusion,{environment,day});
+        return selectPlayer(query,prepared,exclude);
+      },exclusion,{environment,day,warn});
       report.selectionRule=PLAYER_DAILY_POLICY;
       const saved=await write(chosen,PLAYER_DAILY_SELECTION_VERSION,playerDailyReceipt(prepared,chosen,report.repeatTier));
       if(saved)return saved;
@@ -123,7 +123,7 @@ async function buildDailySchedule(query,day,environment) {
     }catch(error){
       fallbackReason=error?.playerDailyReason||((Number(error?.status)===503)?'candidate_shortage':'model_or_cache_unavailable');
     }
-    console.warn('Player Daily fallback',JSON.stringify({environment,day,reason:fallbackReason}));
+    warn('Player Daily fallback',JSON.stringify({environment,day,reason:fallbackReason}));
   }
   const selected=await legacy();
   const receipt=fallbackReason?{strategy:'legacy_fallback',attempted_model_version:RECENCY_CALIBRATION_VERSION,attempted_policy_version:PLAYER_DAILY_POLICY,
@@ -137,7 +137,7 @@ async function buildDailySchedule(query,day,environment) {
     // A mistakenly enabled flag before the additive migration must still
     // serve the existing Daily. The explicit warning is the fallback receipt.
     if(!receipt||String(error?.pgCode||error?.code)!=='42703')throw error;
-    console.warn('Player Daily receipt schema unavailable',JSON.stringify({environment,day}));
+    warn('Player Daily receipt schema unavailable',JSON.stringify({environment,day}));
     saved=await write(selected,DRAFT_RUN_SELECTION_VERSION);
   }
   if(!saved)throw unavailable('Daily schedule unavailable.');
