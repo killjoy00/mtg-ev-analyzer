@@ -64,7 +64,7 @@ recent_easy AS MATERIALIZED (
  least(10,coalesce((SELECT sum(case when m[1] ~ '^[0-9]+$' then m[1]::int when m[1]='X' then 0 when m[1] LIKE '2/%' then 2 else 1 end) FROM regexp_matches(mana,'\\\\{([^}]+)\\\\}','g') m),0))/5.0 cmc
  FROM feature0
 ), logits AS (
- SELECT *,env, (env='latest')::int latest
+ SELECT feature1.*,envs.env, (envs.env='latest')::int latest
  FROM feature1 CROSS JOIN LATERAL (SELECT 'powered-cube' env WHERE cube=1 UNION ALL SELECT 'mixed' WHERE cube=0 UNION ALL SELECT 'latest' WHERE set_id='fra') envs
 ), z AS (
  SELECT *,${z} logit FROM logits
