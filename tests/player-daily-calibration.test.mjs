@@ -1,8 +1,9 @@
+import {environmentCalibration} from '../scripts/packone-player-difficulty-environment-study.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {mapBAward} from '../map-b.mjs';
-import {FEATURE_NAMES,legacyManaColors,legacyManaValue,conservativePrintedCost,validateFit,playerFeatures,predictPlayerDaily,classifyPlayerDaily,FEATURE_NAMES_43,RECENCY_CALIBRATION_VERSION,validateRecencyFit,predictPlayerDailyRecency} from '../worker/player-daily-calibration.mjs';
+import {FEATURE_NAMES,legacyManaColors,legacyManaValue,conservativePrintedCost,validateFit,playerFeatures,predictPlayerDaily,classifyPlayerDaily,FEATURE_NAMES_43,RECENCY_CALIBRATION_VERSION,validateRecencyFit,predictPlayerDailyRecency,playerFeatures43} from '../worker/player-daily-calibration.mjs';
 
 import {releaseCalendar,rawRecency,boundedRecency,recencyTerms} from '../worker/player-daily-recency.mjs';
 import {inventoryChoiceSQL,shadowCandidateSQL} from '../scripts/packone-player-difficulty-env-inventory.mjs';
@@ -149,4 +150,18 @@ test('SQL recency context fails closed on missing, invalid and wrong-day metadat
  assert.throws(()=>inventoryChoiceSQL(recencyFit,['fra'],144,10,{recency:{...recency,setReleaseDates:{}}}),/Missing or invalid release date/);
  assert.throws(()=>inventoryChoiceSQL(recencyFit,['fra'],144,10,{recency:{...recency,day:'2026-10-01'}}),/Missing or invalid release date/);
  assert.throws(()=>shadowCandidateSQL(recencyFit,['fra'],144,{environment:'mixed',day:'2026-12-07',recency}),/scheduled day/);
+});
+
+test('training and serving builders agree on all 43 features across release ranks and Cube',()=>{
+ const day='2026-12-06',dates=calendar;
+ for(const [setId,releaseDate,environment,pickNumber] of [['fra','2026-10-02','mixed',4],['fra','2026-10-02','latest',1],['hob','2026-08-14','mixed',2],['msh','2026-06-26','mixed',6],['bro','2022-11-18','mixed',8],['powered-cube',null,'powered-cube',5]]){
+  const q=payload.candidates.map(c=>+c.model_probability),total=q.reduce((a,b)=>a+b,0),leader=Math.max(...q);
+  const cards=payload.candidates.map((c,i)=>({p:q[i]/total,grade:c.id===payload.historical_pick_id?100:mapBAward(q[i],leader,setId),trophy:c.id===payload.historical_pick_id,rarity:c.rarity,manaCost:c.mana_cost,type:c.type_line}));
+  const findability=q[0],expected=cards.reduce((s,c)=>s+c.p*c.grade/100,0),pool=payload.prior_picks.map(p=>p.mana_cost);
+  const actual=playerFeatures43({setId,pickNumber,environment,findability,expected,pool,cards},rawRecency({setId,day,releaseDate,releaseDates:dates}),null);
+  const row={set_id:setId,pick_number:pickNumber,source_group:1,source_period:0,eligible:true,findability,expected,rating:70,release_date:releaseDate,pool,cells:[[environment,0,4,1,cards.reduce((s,c)=>s+c.grade,0),0,0,day,4,1,cards.reduce((s,c)=>s+c.grade,0)]],cards:cards.map(c=>[c.p,c.grade,c.trophy,c.rarity,c.manaCost,c.type,[[environment,0,1,day]]])};
+  const [training]=environmentCalibration([row],'rank-age-env',{auditSpec:{rank:true,age:true,env:true,color:true},releaseDates:dates,featuresOnly:true});
+  assert.equal(training.features.length,actual.length);
+  for(let i=0;i<actual.length;i++)for(let j=0;j<43;j++)assert.ok(Math.abs(training.features[i][j]-actual[i][j])<1e-12,setId+' '+FEATURE_NAMES_43[j]);
+ }
 });
