@@ -6,6 +6,7 @@
 // DM alpha=30 and traffic/early weighting are separate exploratory sensitivity.
 import {Client} from 'pg';
 import {conservativePrintedCost as printedCost} from '../worker/player-daily-calibration.mjs';
+import {releaseCalendar,rawRecency,recencyBounds,recencyTerms} from '../worker/player-daily-recency.mjs';
 import {DAY_CHOICE_SQL} from './packone-player-difficulty-day-choice-panel.mjs';
 export function environmentCalibration(input,arm="env-age-color",opts={}){
  const sum=(a,f)=>a.reduce((s,r)=>s+f(r),0),rnd=(v,d=2)=>Number.isFinite(v)?+v.toFixed(d):null,parse=x=>typeof x==="string"?JSON.parse(x):x,clip=(v,a,b)=>Math.max(a,Math.min(b,v)),logit=p=>Math.log(clip(p,1e-6,1-1e-6)/(1-clip(p,1e-6,1-1e-6))),sig=x=>1/(1+Math.exp(-clip(x,-35,35)));
@@ -25,6 +26,8 @@ export function environmentCalibration(input,arm="env-age-color",opts={}){
   "env-age-color-dm":{env:true,age:true,color:true,dm:30}
  }[arm]);if(!spec)throw Error("unknown arm "+arm);
  const rows=[],byPuzzle=new Map;
+ const calendar=spec.rank?releaseCalendar(opts.releaseDates):null;
+ if(opts.clampRecency&&(!spec.rank||!spec.age||!spec.env||spec.prune||spec.noMana||opts.dropFeatures))throw Error('Clamps require fixed rank+age+env recipe');
  for(const [id,o] of input.entries()){
   const r={id,key:o.audit_key??null,set:String(o.set_id),pick:+o.pick_number,source:+o.source_group,sourcePeriod:+o.source_period,eligible:o.eligible===true||o.eligible==="t"||o.eligible==="true"||o.eligible===1,find:+o.findability,expected:+o.expected,rating:+o.rating,release:o.release_date,cube:o.set_id==="powered-cube",round:+o.pick_number-(o.set_id==="powered-cube"?1:0),cells:parse(o.cells),cards:parse(o.cards)};
   const pool=parse(o.pool),colors=Object.fromEntries([..."WUBRG"].map(c=>[c,sum(pool,x=>+(spec.safeMana?printedCost(x).required:color(x)).includes(c))])),pmax=Math.max(1,...Object.values(colors)),stage=r.round/8;
@@ -36,13 +39,15 @@ export function environmentCalibration(input,arm="env-age-color",opts={}){
   for(const [environment,period,n,tm,earned,bad,historic,day,coreN,coreTM,coreEarned] of r.cells){
    const latest=+(environment==="latest"),age=r.cube?0:Math.log1p(Math.max(0,(Date.parse(day)-Date.parse(r.release))/86400000)/30);
    if(!Number.isFinite(age))throw Error("missing release date for "+r.set);
-   const rank=r.cube?null:(opts.releaseDates||[]).filter(x=>x>r.release&&x<=day).length;
+   const raw=spec.rank?rawRecency({setId:r.set,day,releaseDate:r.release,releaseDates:calendar}):null;
+   const rank=raw?.rank??null,ageDays=raw?.ageDays??(r.cube?0:Math.max(0,(Date.parse(day)-Date.parse(r.release))/86400000));
    const cards=baseCards.map(c=>{let x=[...c.x];if(spec.prune)x=x.filter((v,i)=>![3,4,5].includes(i));
     // Environment constants alone cancel within the softmax. All added terms
     // interact with card-specific attributes and are available before selection.
     if(spec.env)x.push(latest*c.l,latest*c.trophy,latest*stage*c.l,latest*stage*c.trophy);
-    if(spec.age)x.push(age*c.l,age*c.trophy,age*stage*c.l,age*stage*c.trophy);
-    if(spec.rank){const rankLog=r.cube?0:Math.log1p(rank),current=+(rank===0),previous=+(rank===1);x.push(rankLog*c.l,rankLog*c.trophy,current*c.l,current*c.trophy,previous*c.l,previous*c.trophy);}
+    if(spec.rank&&spec.age)x.push(...recencyTerms(raw,c.l,c.trophy,stage));
+    else if(spec.age)x.push(age*c.l,age*c.trophy,age*stage*c.l,age*stage*c.trophy);
+    else if(spec.rank)x.push(...recencyTerms(raw,c.l,c.trophy,stage).slice(4));
     if(spec.env||spec.age||spec.cubeDepth)x.push(+r.cube*stage*c.l,+r.cube*stage*c.trophy);
     if(spec.color){x.push(c.colorless,c.colorless*stage,+r.cube*c.colorless);if(!spec.noLatestColor)x.push(latest*c.colorless);}
     if(spec.safeMana)x.push(c.unknown);
@@ -50,7 +55,7 @@ export function environmentCalibration(input,arm="env-age-color",opts={}){
     if(opts.dropFeatures)x=x.filter((v,i)=>!opts.dropFeatures.includes(i));
     return {...c,n:c.counts.get(environment+":"+day)||0,x};
    });
-   const a={...r,cards,environment,period:+period,n:+n,tm:+tm,earned:+earned,day,age,rank,coreN:coreN==null?null:+coreN,coreTM:coreTM==null?null:+coreTM,coreEarned:coreEarned==null?null:+coreEarned,early:day<"2026-10-19",t:+tm/+n,s:+earned/+n/100};
+   const a={...r,cards,environment,period:+period,n:+n,tm:+tm,earned:+earned,day,age,ageDays,rank,coreN:coreN==null?null:+coreN,coreTM:coreTM==null?null:+coreTM,coreEarned:coreEarned==null?null:+coreEarned,early:day<"2026-10-19",t:+tm/+n,s:+earned/+n/100};
    if(sum(cards,c=>c.n)!==a.n||sum(cards,c=>c.t?c.n:0)!==a.tm||Math.round(100*sum(cards,c=>c.n*c.g))!==a.earned)throw Error("cell reconciliation");
    rows.push(a);cells.push(a);
   }
@@ -58,6 +63,7 @@ export function environmentCalibration(input,arm="env-age-color",opts={}){
  }
  function fit(input){
   const a=input.filter(r=>!spec.eligible||r.eligible),d=a[0].cards[0].x.length,reg=.01,A=sum(a,r=>r.cards.length),alpha=spec.dm;
+  const bounds=spec.rank?recencyBounds(a):null;
   const weight=r=>(r.early&&spec.early!=null?spec.early:1)*(spec.cap?1/(1+(r.n-1)/50):1);
   const N=sum(a,r=>weight(r)*(alpha?r.n/(1+(r.n-1)/(alpha+1)):r.n));
   const sd=new Float64Array(d);
@@ -77,10 +83,15 @@ export function environmentCalibration(input,arm="env-age-color",opts={}){
    const h=hist.at(-1),scale=h?dot(h.s,h.y)/Math.max(1e-16,dot(h.y,h.y)):1;let dir=Float64Array.from(q,x=>x*scale);for(let j=0;j<hist.length;j++){const h=hist[j],b=h.rho*dot(h.y,dir);for(let k=0;k<d;k++)dir[k]+=h.s[k]*(alphas[j]-b)}dir=dir.map(x=>-x);if(dot(dir,v.g)>=0)dir=v.g.map(x=>-x);
    let step=1,next,wn;for(let j=0;j<24;j++){wn=Float64Array.from(w,(x,k)=>x+step*dir[k]);next=objective(wn);if(next.loss<=v.loss+1e-4*step*dot(dir,v.g))break;step/=2;next=null}
    if(!next)break;const s=sub(wn,w),y=sub(next.g,v.g),sy=dot(s,y);if(sy>1e-12){hist.push({s,y,rho:1/sy});if(hist.length>8)hist.shift()}w=wn;v=next;iterations++;}
-  const predict=r=>{const ps=probs(pack(r).x,w,r.cards.length);let t=0,s=0,altGood=0,good=0,goodMass=0,top=0,bad=0;for(let j=0;j<ps.length;j++){const c=r.cards[j],p=ps[j];if(c.t)t=p;else if(c.g>=.75)altGood=Math.max(altGood,p);s+=p*c.g;if(c.g>=.75){goodMass+=p;if(p>=.15)good++}if(c.g<.5)bad+=p;top=Math.max(top,p)}return {t,s,altGood,good,goodMass,top,bad,ps}};
-  return {predict,diagnostic:{d,iterations,gradient:maxAbs(v.g),weights:[...w],sd:[...sd],training:sum(a,r=>r.n),loss:v.loss,dm:alpha||null}};
+  const predict=(r,unbounded=false)=>{
+   // Training features and coefficients are unchanged. Only out-of-range
+   // inference covariates are capped using THIS fit's training bounds.
+   const raw={ageDays:r.ageDays,rank:r.rank},outOfBounds=opts.clampRecency&&!unbounded&&r.rank!==null&&(r.ageDays>bounds.maxAgeDays||r.rank>bounds.maxRank);
+   const row=outOfBounds?{...r,cards:r.cards.map(c=>({...c,x:[...c.x.slice(0,27),...recencyTerms(raw,c.l,c.trophy,r.round/8,bounds),...c.x.slice(37)]}))}:r;
+   const ps=probs(pack(row).x,w,r.cards.length);let t=0,s=0,altGood=0,good=0,goodMass=0,top=0,bad=0;for(let j=0;j<ps.length;j++){const c=r.cards[j],p=ps[j];if(c.t)t=p;else if(c.g>=.75)altGood=Math.max(altGood,p);s+=p*c.g;if(c.g>=.75){goodMass+=p;if(p>=.15)good++}if(c.g<.5)bad+=p;top=Math.max(top,p)}return {t,s,altGood,good,goodMass,top,bad,ps}};
+  return {predict,diagnostic:{d,iterations,gradient:maxAbs(v.g),weights:[...w],sd:[...sd],training:sum(a,r=>r.n),loss:v.loss,dm:alpha||null,bounds}};
  }
- function cross(a){const out=new Map,diag=[];for(let f=0;f<5;f++){const m=fit(a.filter(r=>r.source%5!==f));diag.push(m.diagnostic);for(const r of a.filter(r=>r.source%5===f))out.set(r,m.predict(r))}return {p:r=>out.get(r),diag}}
+ function cross(a){const out=new Map,raw=new Map,diag=[];for(let f=0;f<5;f++){const m=fit(a.filter(r=>r.source%5!==f));diag.push(m.diagnostic);for(const r of a.filter(r=>r.source%5===f)){out.set(r,m.predict(r));if(opts.clampRecency)raw.set(r,m.predict(r,true));}}return {p:r=>out.get(r),raw:r=>raw.get(r),diag}}
  const train=rows.filter(r=>r.period===0),later=rows.filter(r=>r.sourcePeriod>0&&r.period>0),oldLater=rows.filter(r=>r.sourcePeriod===0&&r.period>0);
  if(opts.fitOnly){const fitted=fit(rows);return {arm,fit:fitted.diagnostic,puzzles:new Set(rows.map(r=>r.id)).size,cells:rows.length,answers:sum(rows,r=>r.n)};}
  const m=fit(train),pLater=r=>m.predict(r),full=cross(rows);
@@ -136,14 +147,16 @@ export function environmentCalibration(input,arm="env-age-color",opts={}){
  function policyReport(a,p,c){const g=classify(a,p,c);return {all:summarize(g),env:Object.fromEntries(["mixed","latest","powered-cube"].map(e=>[e,summarize(Object.fromEntries(Object.entries(g).map(([k,a])=>[k,a.filter(r=>r.environment===e)])))])),hardBelow10:stat(g.hard.filter(r=>r.n>=50&&r.t<.10)),hardWellSampled:stat(g.hard.filter(r=>r.n>=50)),deep:opts.deep?deepReport(g):undefined}}
  const policies=[["fixed",policy],["rounds2-8",{...policy,from:2}],["rounds4-8",{...policy,from:4}],["human-floor-20",{...policy,floor:0,humanFloor:.2}],["raw-and-human-floor",{...policy,humanFloor:.2}],["rounds2-8-raw-human",{...policy,from:2,humanFloor:.2}],["rounds4-8-raw-human",{...policy,from:4,humanFloor:.2}],["rounds2-8-raw-human-miss55",{...policy,from:2,humanFloor:.2,missCap:.55}],["stronger-split",{...policy,strongSplit:true}],["combined-2-8",{...policy,from:2,humanFloor:.2,strongSplit:true}],["combined-4-8",{...policy,from:4,humanFloor:.2,strongSplit:true}]];
  const selected=opts.policyNames?policies.filter(([name])=>opts.policyNames.includes(name)):policies;
+ const clampReport=(a,p,q)=>{const changed=a.filter(r=>Math.abs(p(r).t-q(r).t)>1e-12||Math.abs(p(r).s-q(r).s)>1e-12);return {cells:changed.length,answers:sum(changed,r=>r.n),sets:[...new Set(changed.map(r=>r.set))].sort(),maxTrophyDelta:Math.max(0,...changed.map(r=>100*Math.abs(p(r).t-q(r).t))),maxScoreDelta:Math.max(0,...changed.map(r=>100*Math.abs(p(r).s-q(r).s))),labelChanges:Object.fromEntries(selected.map(([k,c])=>[k,changed.filter(r=>label(r,p(r),c)!==label(r,q(r),c)).length]))}};
+ const clampAudit=opts.clampRecency?{full:clampReport(rows,full.p,full.raw),later:clampReport(later,pLater,r=>m.predict(r,true))}:null;
  const fixedReports=selected.map(([name,c])=>({name,c,full:policyReport(rows,full.p,c),later:policyReport(later,pLater,c)}));
  const cold= later.filter(r=>r.environment==="latest"&&!r.cube),sets=[...new Set(cold.map(r=>r.set))].sort(),pred=new Map,coldDiag=[];
  if(opts.cold!==false)for(const set of sets){const f=fit(train.filter(r=>r.set!==set));coldDiag.push({set,gradient:f.diagnostic.gradient,training:f.diagnostic.training,latestTraining:sum(train.filter(r=>r.set!==set&&r.environment==='latest'),r=>r.n)});for(const r of cold.filter(r=>r.set===set))pred.set(r,f.predict(r))}
  const coldP=r=>pred.get(r);
  const match=[];for(const [id,cells] of byPuzzle){const a=cells.filter(r=>r.environment==="mixed"),b=cells.filter(r=>r.environment==="latest");if(a.length&&b.length)match.push({a:stat(a),b:stat(b)})}
  const auditLabels=opts.auditLabels?selected.flatMap(([policy,c])=>[...rows.map(r=>({r,scope:'full',p:full.p(r)})),...later.map(r=>({r,scope:'later',p:pLater(r)}))].map(({r,scope,p})=>({key:r.key,env:r.environment,day:r.day,scope,policy,bucket:label(r,p,c),n:r.n,tm:r.tm,earned:r.earned})).filter(x=>['easy','normal','hard','split'].includes(x.bucket))):undefined;
- return {arm,auditLabels,cohort:{all:stat(rows),early:stat(rows.filter(r=>r.early)),train:stat(train),later:stat(later),seenLater:stat(oldLater),matchedMainLatest:match.length,matchedTotals:{main:sum(match,r=>r.a.answers),latest:sum(match,r=>r.b.answers)}},
-  diagnostics:{full:full.diag.map(x=>({d:x.d,gradient:x.gradient,iterations:x.iterations})),train:m.diagnostic,cold:coldDiag},
+ return {arm,auditLabels,clampAudit,cohort:{all:stat(rows),early:stat(rows.filter(r=>r.early)),train:stat(train),later:stat(later),seenLater:stat(oldLater),matchedMainLatest:match.length,matchedTotals:{main:sum(match,r=>r.a.answers),latest:sum(match,r=>r.b.answers)}},
+  diagnostics:{full:full.diag.map(x=>({d:x.d,gradient:x.gradient,iterations:x.iterations,bounds:x.bounds})),train:m.diagnostic,cold:coldDiag},
   metrics:{full:breakdown(rows,full.p),later:breakdown(later,pLater),coldLatest:opts.cold!==false?metric(cold,coldP):null},policies:fixedReports,
   coldPolicy:opts.cold!==false?policyReport(cold,coldP,policy):null};
 }
