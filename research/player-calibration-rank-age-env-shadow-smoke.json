@@ -1,0 +1,392 @@
+{
+  "model": "rank-age-env-43-clamped",
+  "policy": "combined-2-8",
+  "snapshot": 144,
+  "day": "2026-12-06",
+  "seed": "1986-shadow-smoke",
+  "postClassificationSampleCap": 24,
+  "readOnly": true,
+  "receipts": [
+    {
+      "set": "fra",
+      "candidates": 1328,
+      "ok": true
+    },
+    {
+      "set": "hob",
+      "candidates": 672,
+      "ok": true
+    },
+    {
+      "set": "msh",
+      "candidates": 672,
+      "ok": true
+    },
+    {
+      "set": "lci",
+      "candidates": 672,
+      "ok": true
+    },
+    {
+      "set": "powered-cube",
+      "candidates": 672,
+      "ok": true
+    }
+  ],
+  "reports": [
+    {
+      "environment": "mixed",
+      "day": "2026-12-06",
+      "requested": [
+        "split",
+        "easy",
+        "normal",
+        "easy",
+        "hard",
+        "normal",
+        "split",
+        "normal"
+      ],
+      "sets": [
+        "fra",
+        "fra",
+        "hob",
+        "msh",
+        "hob",
+        "hob",
+        "fra",
+        "lci"
+      ],
+      "composition": {
+        "easy": 2,
+        "normal": 3,
+        "split": 2,
+        "hard": 1
+      },
+      "fallbacks": 0,
+      "uniqueSources": 8,
+      "minimumPool": 24,
+      "predictedTrophy": 59.27554852413386,
+      "predictedScore": 77.54211465140592,
+      "rounds": [
+        {
+          "round": 1,
+          "set": "msh",
+          "slot": "split",
+          "requested": "split",
+          "predictedTrophy": 40.69939623026035,
+          "predictedScore": 79.7927073261286,
+          "poolSize": 24,
+          "drawPoolSize": 24
+        },
+        {
+          "round": 2,
+          "set": "lci",
+          "slot": "easy",
+          "requested": "easy",
+          "predictedTrophy": 86.73846932230866,
+          "predictedScore": 87.62224846468395,
+          "poolSize": 24,
+          "drawPoolSize": 21
+        },
+        {
+          "round": 3,
+          "set": "fra",
+          "slot": "normal",
+          "requested": "normal",
+          "predictedTrophy": 69.5315810315626,
+          "predictedScore": 78.22940659698875,
+          "poolSize": 24,
+          "drawPoolSize": 24
+        },
+        {
+          "round": 4,
+          "set": "hob",
+          "slot": "easy",
+          "requested": "easy",
+          "predictedTrophy": 80.57742647535537,
+          "predictedScore": 82.22248067862901,
+          "poolSize": 24,
+          "drawPoolSize": 22
+        },
+        {
+          "round": 5,
+          "set": "hob",
+          "slot": "hard",
+          "requested": "hard",
+          "predictedTrophy": 35.45031624986613,
+          "predictedScore": 53.32375868990338,
+          "poolSize": 24,
+          "drawPoolSize": 24
+        },
+        {
+          "round": 6,
+          "set": "fra",
+          "slot": "normal",
+          "requested": "normal",
+          "predictedTrophy": 68.70598278017042,
+          "predictedScore": 77.26664270236581,
+          "poolSize": 24,
+          "drawPoolSize": 24
+        },
+        {
+          "round": 7,
+          "set": "hob",
+          "slot": "split",
+          "requested": "split",
+          "predictedTrophy": 33.935746374100674,
+          "predictedScore": 86.577775737192,
+          "poolSize": 24,
+          "drawPoolSize": 24
+        },
+        {
+          "round": 8,
+          "set": "fra",
+          "slot": "normal",
+          "requested": "normal",
+          "predictedTrophy": 58.56546972944662,
+          "predictedScore": 75.3018970153558,
+          "poolSize": 24,
+          "drawPoolSize": 24
+        }
+      ]
+    },
+    {
+      "environment": "latest",
+      "day": "2026-12-06",
+      "requested": [
+        "easy",
+        "easy",
+        "normal",
+        "split",
+        "normal",
+        "normal",
+        "hard",
+        "normal"
+      ],
+      "sets": [
+        "fra",
+        "fra",
+        "fra",
+        "fra",
+        "fra",
+        "fra",
+        "fra",
+        "fra"
+      ],
+      "composition": {
+        "easy": 2,
+        "normal": 4,
+        "split": 1,
+        "hard": 1
+      },
+      "fallbacks": 0,
+      "uniqueSources": 8,
+      "minimumPool": 20,
+      "predictedTrophy": 65.60225173920169,
+      "predictedScore": 80.9928798689201,
+      "rounds": [
+        {
+          "round": 1,
+          "set": "fra",
+          "slot": "easy",
+          "requested": "easy",
+          "predictedTrophy": 92.23441563750633,
+          "predictedScore": 92.57661401842216,
+          "poolSize": 23,
+          "drawPoolSize": 20
+        },
+        {
+          "round": 2,
+          "set": "fra",
+          "slot": "easy",
+          "requested": "easy",
+          "predictedTrophy": 85.4430022734922,
+          "predictedScore": 86.4320161302707,
+          "poolSize": 24,
+          "drawPoolSize": 15
+        },
+        {
+          "round": 3,
+          "set": "fra",
+          "slot": "normal",
+          "requested": "normal",
+          "predictedTrophy": 58.09049714137928,
+          "predictedScore": 76.28372280821655,
+          "poolSize": 24,
+          "drawPoolSize": 24
+        },
+        {
+          "round": 4,
+          "set": "fra",
+          "slot": "split",
+          "requested": "split",
+          "predictedTrophy": 35.46075805712667,
+          "predictedScore": 88.28283888983702,
+          "poolSize": 24,
+          "drawPoolSize": 24
+        },
+        {
+          "round": 5,
+          "set": "fra",
+          "slot": "normal",
+          "requested": "normal",
+          "predictedTrophy": 60.922565706884576,
+          "predictedScore": 76.54581249309479,
+          "poolSize": 24,
+          "drawPoolSize": 24
+        },
+        {
+          "round": 6,
+          "set": "fra",
+          "slot": "normal",
+          "requested": "normal",
+          "predictedTrophy": 66.6849081474881,
+          "predictedScore": 80.60761987480478,
+          "poolSize": 23,
+          "drawPoolSize": 23
+        },
+        {
+          "round": 7,
+          "set": "fra",
+          "slot": "hard",
+          "requested": "hard",
+          "predictedTrophy": 53.75594926295142,
+          "predictedScore": 68.3224754550635,
+          "poolSize": 20,
+          "drawPoolSize": 20
+        },
+        {
+          "round": 8,
+          "set": "fra",
+          "slot": "normal",
+          "requested": "normal",
+          "predictedTrophy": 72.22591768678494,
+          "predictedScore": 78.89193928165135,
+          "poolSize": 23,
+          "drawPoolSize": 23
+        }
+      ]
+    },
+    {
+      "environment": "powered-cube",
+      "day": "2026-12-06",
+      "requested": [
+        "normal",
+        "easy",
+        "normal",
+        "normal",
+        "easy",
+        "split",
+        "split",
+        "hard"
+      ],
+      "sets": [
+        "powered-cube",
+        "powered-cube",
+        "powered-cube",
+        "powered-cube",
+        "powered-cube",
+        "powered-cube",
+        "powered-cube",
+        "powered-cube"
+      ],
+      "composition": {
+        "easy": 2,
+        "normal": 3,
+        "split": 2,
+        "hard": 1
+      },
+      "fallbacks": 0,
+      "uniqueSources": 8,
+      "minimumPool": 24,
+      "predictedTrophy": 57.32964127109883,
+      "predictedScore": 79.72333795313845,
+      "rounds": [
+        {
+          "round": 1,
+          "set": "powered-cube",
+          "slot": "normal",
+          "requested": "normal",
+          "predictedTrophy": 44.223367799867184,
+          "predictedScore": 76.30428689037308,
+          "poolSize": 24,
+          "drawPoolSize": 24
+        },
+        {
+          "round": 2,
+          "set": "powered-cube",
+          "slot": "easy",
+          "requested": "easy",
+          "predictedTrophy": 82.67453404052588,
+          "predictedScore": 85.15665967628058,
+          "poolSize": 24,
+          "drawPoolSize": 24
+        },
+        {
+          "round": 3,
+          "set": "powered-cube",
+          "slot": "normal",
+          "requested": "normal",
+          "predictedTrophy": 48.36080439287644,
+          "predictedScore": 76.727521835854,
+          "poolSize": 24,
+          "drawPoolSize": 24
+        },
+        {
+          "round": 4,
+          "set": "powered-cube",
+          "slot": "normal",
+          "requested": "normal",
+          "predictedTrophy": 62.79139765725448,
+          "predictedScore": 75.32687594098903,
+          "poolSize": 24,
+          "drawPoolSize": 24
+        },
+        {
+          "round": 5,
+          "set": "powered-cube",
+          "slot": "easy",
+          "requested": "easy",
+          "predictedTrophy": 84.25564727447694,
+          "predictedScore": 86.01838868086186,
+          "poolSize": 24,
+          "drawPoolSize": 24
+        },
+        {
+          "round": 6,
+          "set": "powered-cube",
+          "slot": "split",
+          "requested": "split",
+          "predictedTrophy": 32.15247368609248,
+          "predictedScore": 89.77651634958312,
+          "poolSize": 24,
+          "drawPoolSize": 24
+        },
+        {
+          "round": 7,
+          "set": "powered-cube",
+          "slot": "split",
+          "requested": "split",
+          "predictedTrophy": 54.70794915551329,
+          "predictedScore": 82.37610929741923,
+          "poolSize": 24,
+          "drawPoolSize": 24
+        },
+        {
+          "round": 8,
+          "set": "powered-cube",
+          "slot": "hard",
+          "requested": "hard",
+          "predictedTrophy": 49.47095616218392,
+          "predictedScore": 66.1003449537467,
+          "poolSize": 24,
+          "drawPoolSize": 24
+        }
+      ]
+    }
+  ],
+  "crossEnvironmentUniqueSources": 24,
+  "deterministic": true,
+  "pass": true
+}
