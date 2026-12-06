@@ -67,7 +67,7 @@ export function renderCustomPractice(root,{sets,api,start,saved=savedCustomPract
   <form id="practice-sets" novalidate>
    <fieldset class="cp-sets"><legend>Sets</legend>${sets.map(s=>`<label><input type="checkbox" name="set" value="${esc(s.set_id)}" ${state.setIds.includes(s.set_id)?'checked':''}>${esc(s.set_name||s.set_id.toUpperCase())}</label>`).join('')}</fieldset>
    <div class="cp-presets-block"><p class="cp-heading" id="cp-presets-label">Presets</p><div class="cp-presets" role="group" aria-labelledby="cp-presets-label">${FILTER_PRESETS.map(p=>`<button type="button" data-preset="${p.id}" aria-pressed="false">${esc(p.label)}</button>`).join('')}</div></div>
-   <div class="cp-groups"><p class="cp-heading">Filters</p><p class="cp-hint">Checking more options in one filter widens it. Adding another filter narrows it.</p>${FILTER_GROUPS.map(g=>groupMarkup(g,state.filters)).join('')}</div>
+   <div class="cp-groups"><p class="cp-heading">Filters</p>${FILTER_GROUPS.map(g=>groupMarkup(g,state.filters)).join('')}</div>
    <div class="cp-footer"><p class="cp-count" role="status" aria-live="polite"></p><div class="cp-actions"><button type="button" class="button secondary" data-clear>Clear filters</button><button class="button primary" data-start>Start practice</button></div></div>
   </form><p id="run-error" role="alert"></p><a href="/practice/">Back to Practice</a></section>`;
   const form=root.querySelector('#practice-sets'),status=root.querySelector('.cp-count'),startButton=root.querySelector('[data-start]'),error=root.querySelector('#run-error');
