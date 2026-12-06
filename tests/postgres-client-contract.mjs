@@ -488,6 +488,36 @@ try {
   const noMobileAuth=await fetch('https://api-preview.packone.pro/growth/v1/mobile/profile/insights?environment=mixed');
   assert.notEqual(noMobileAuth.status,200,'Missing native account token denies private Insights');
   console.log('Real PostgreSQL Insights SQL, filtering and private-API denial contract passed.');
+  // Use an actual saved fixture run as the first seven decisions, then
+  // finish through the public worker. No separate paid corpus is needed.
+  const filteredId=crypto.randomUUID();
+  const statsResponse=async()=>{const response=await fetch('https://api-preview.packone.pro/growth/v1/stats');assert.equal(response.status,200);return response.json();};
+  const profileResponse=async()=>{const response=await fetch('https://api-preview.packone.pro/growth/v1/profile');assert.equal(response.status,200);return response.json();};
+  const statsBefore=await statsResponse(),profileBefore=await profileResponse();
+  await fixtureQuery("INSERT INTO draft_run_sessions(id,player_id,seed,corpus_version,scoring_version,puzzle_ids,seen_sources,answers,environment,difficulty_version,selection_version,serving_policy_version,revision,practice_filters,leaderboard_eligible) SELECT $1::uuid,player_id,$1::text,corpus_version,scoring_version,puzzle_ids,seen_sources,answers-7,environment,difficulty_version,'filtered-eight-pick-v1',serving_policy_version,7,'{\"difficulty\":[\"hard\"]}'::jsonb,false FROM draft_run_sessions WHERE player_id=$2::uuid AND day=$3::date AND environment='mixed'",[filteredId,player.playerId,status.day]);
+  let customRun=await request('/v1/runs/'+filteredId);
+  assert.equal(customRun.answers.length,7);
+  const viewId=crypto.randomUUID();
+  assert.deepEqual(await request('/v1/runs/'+filteredId+'/view',{revision:7,puzzleId:customRun.current.puzzle_id,viewId}),{ok:true});
+  const pick={revision:7,round:7,puzzleId:customRun.current.puzzle_id,cardId:customRun.current.candidates[0].id,viewId,activeMs:1000};
+  customRun=await request('/v1/runs/'+filteredId+'/pick',pick);
+  assert.equal(customRun.complete,true);assert.equal(customRun.answers.length,8);
+  await request('/v1/runs/'+filteredId+'/pick',pick);
+  assert.equal((await fixtureQuery('SELECT count(*) n FROM draft_run_decision_observations WHERE session_id=$1::uuid',[filteredId])).rows[0].n,'0');
+  assert.equal((await fixtureQuery('SELECT count(*) n FROM draft_run_resume_observations WHERE session_id=$1::uuid',[filteredId])).rows[0].n,'0');
+  const resultRows=await fixtureQuery('SELECT id::text cursor FROM game_results WHERE player_id=$1::uuid AND client_result_id=$2',[player.playerId,'draft-run:'+filteredId]);
+  assert.equal(resultRows.rows.length,1,'Custom Practice saves exactly one owned history result');
+  assert.equal((await fixtureQuery('SELECT count(*) n FROM game_result_environments WHERE game_result_id=$1::bigint',[resultRows.rows[0].cursor])).rows[0].n,'0');
+  assert.deepEqual((await fixtureQuery("SELECT event_name FROM analytics_events WHERE player_id=$1::uuid AND event_props->>'run_id'=$2 ORDER BY event_name",[player.playerId,filteredId])).rows,[{event_name:'custom_practice_completed'}]);
+  assert.deepEqual(await statsResponse(),statsBefore,'All standard stats, including legacy recent form, remain unchanged');
+  const profileAfter=await profileResponse();
+  for(const key of ['summary','bySet','byMode','trend','achievements'])assert.deepEqual(profileAfter[key],profileBefore[key],key+' remains unchanged');
+  const historyResponse=await fetch('https://api-preview.packone.pro/growth/v1/profile/history');
+  assert.equal(historyResponse.status,200);
+  assert.ok((await historyResponse.json()).rows.some(row=>row.cursor===resultRows.rows[0].cursor),'Owner still sees the completed Custom Practice run');
+  const insightsAfter=await loadDraftRunInsights(insightQuery,player.playerId,{environment:'mixed',period:'all'});
+  assert.deepEqual(insightsAfter,insightResult,'Insights already excludes the filtered selection version');
+  console.log('Custom Practice final pick, retry, result history, and standard profile isolation passed.');
   // Merge the actual completed fixture guest into a synthetic linked account
   // using the production merge routine, inside a transaction we roll back.
   // The copied result must not lose the original immutable completion stamp.
