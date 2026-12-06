@@ -215,6 +215,7 @@ export const RECENT_EASY_ANSWERS=`SELECT DISTINCT p.set_id,f.trophy_card_id
   WHERE s.environment IN ('latest','mixed') AND s.day BETWEEN $1::date-$2::int AND $1::date
   AND CASE WHEN to_jsonb(s)->'player_selection'->>'strategy'='player'
     THEN to_jsonb(s)->'player_selection'->'rounds'->(scheduled.ord::int-1)->>'served_slot'='easy'
+      AND to_jsonb(s)->'player_selection'->'rounds'->(scheduled.ord::int-1)->>'puzzle_id'=scheduled.puzzle_id
     ELSE r.band='easy' END`;
 export const easyAnswerKey=row=>`${row.set_id}:${row.trophy_card_id}`;
 

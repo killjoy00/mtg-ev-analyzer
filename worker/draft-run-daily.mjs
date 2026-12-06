@@ -3,12 +3,23 @@ import {DRAFT_RUN_CORPUS_VERSION,DRAFT_RUN_SCORING_VERSION} from '../draft-run.m
 import {DRAFT_RUN_DIFFICULTY_VERSION,difficultySlot} from '../draft-run-difficulty.mjs';
 import {DRAFT_RUN_SELECTION_VERSION} from '../draft-run-policy.mjs';
 import {decisionKey,loadLiveSetMetadata,selectDatabaseRun} from './draft-run-selection.mjs';
-import {preparePlayerDaily,selectPreparedPlayerDaily,playerDailyReceipt} from './player-daily-live.mjs';
+import {preparePlayerDaily,selectPreparedPlayerDaily,playerDailyReceipt,validatePlayerDailyReceipt} from './player-daily-live.mjs';
 import {PLAYER_DAILY_SELECTION_VERSION,PLAYER_DAILY_POLICY} from './player-daily-model.mjs';
 import {RECENCY_CALIBRATION_VERSION} from './player-daily-calibration.mjs';
 
 export const DAILY_SCHEDULE_SELECT='SELECT puzzle_ids,corpus_version,scoring_version,difficulty_version,selection_version,daily_featured_sets,serving_policy_version FROM draft_run_schedules WHERE day=$1::date AND environment=$2';
 
+// No raw SQL or parameters in operational diagnostics.
+export function playerDailyFallbackReason(error){
+  if(error?.playerDailyReason)return error.playerDailyReason;
+  const code=String(error?.pgCode||error?.code||'');
+  if(code==='42501')return 'database_permission';
+  if(code==='42P01'||code==='42703')return 'cache_schema_unavailable';
+  if(code==='57014'||code==='55P03')return 'database_timeout';
+  if(code.startsWith('08')||code.startsWith('40'))return 'database_transient';
+  if(code)return 'database_query_failed';
+  return Number(error?.status)===503?'candidate_shortage':'model_or_cache_unavailable';
+}
 const unavailable=message=>Object.assign(new Error(message),{status:503});
 
 // A Daily never repeats an exact decision scheduled by any Daily in the last
@@ -97,12 +108,13 @@ export async function buildDailySchedule(query,day,environment,{playerEnabled=pr
   const write=async(selected,selectionVersion,receipt=null)=>{
     if(!selected.length)throw unavailable('Daily schedule unavailable.');
     const plan=selected.map(p=>p.puzzle_id);
+    if(receipt?.strategy==='player')validatePlayerDailyReceipt(receipt,plan);
     const featured=environment==='latest'?[selected[0].set_id]:featuredSets;
     const args=[day,environment,DRAFT_RUN_CORPUS_VERSION,JSON.stringify(plan),DRAFT_RUN_DIFFICULTY_VERSION,selectionVersion,JSON.stringify(featured),DRAFT_RUN_SCORING_VERSION,SERVING_POLICY_VERSION,report.selectionRule];
     const insert=receipt
       ?await query(`INSERT INTO draft_run_schedules(day,environment,corpus_version,puzzle_ids,difficulty_version,selection_version,daily_featured_sets,scoring_version,serving_policy_version,selection_rule,player_selection)
         SELECT $1::date,$2,$3,$4::jsonb,$5,$6,$7::jsonb,$8,$9,$10,$11::jsonb
-        WHERE $12::bigint IS NULL OR EXISTS(SELECT 1 FROM draft_run_serving_revision WHERE singleton AND revision=$12::bigint)
+        WHERE $12::bigint IS NULL OR EXISTS(SELECT 1 FROM draft_run_serving_revision WHERE singleton AND revision=$12::bigint FOR SHARE)
         ON CONFLICT(day,environment) DO NOTHING RETURNING day`,[...args,JSON.stringify(receipt),receipt.strategy==='player'?receipt.serving_revision:null])
       :await query('INSERT INTO draft_run_schedules(day,environment,corpus_version,puzzle_ids,difficulty_version,selection_version,daily_featured_sets,scoring_version,serving_policy_version,selection_rule) VALUES($1::date,$2,$3,$4::jsonb,$5,$6,$7::jsonb,$8,$9,$10) ON CONFLICT(day,environment) DO NOTHING RETURNING day',args);
     const saved=(await query(DAILY_SCHEDULE_SELECT,[day,environment])).rows[0];
@@ -121,7 +133,7 @@ export async function buildDailySchedule(query,day,environment,{playerEnabled=pr
       if(saved)return saved;
       fallbackReason='serving_revision_changed';
     }catch(error){
-      fallbackReason=error?.playerDailyReason||((Number(error?.status)===503)?'candidate_shortage':'model_or_cache_unavailable');
+      fallbackReason=playerDailyFallbackReason(error);
     }
     warn('Player Daily fallback',JSON.stringify({environment,day,reason:fallbackReason}));
   }

@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import artifact from '../research/player-calibration-rank-age-env-43-fit.json' with {type:'json'};
 import {validatePlayerDailyArtifact,validateServingCalendar,PLAYER_DAILY_SELECTION_VERSION,PLAYER_DAILY_POLICY,PLAYER_DAILY_CALENDAR_SQL,PLAYER_DAILY_SNAPSHOT_SQL,playerDailyBatchParams} from '../worker/player-daily-model.mjs';
 import {playerDailyPoolSQL,RECENT_EASY_ANSWERS} from '../worker/draft-run-selection.mjs';
-import {buildDailySchedule,DAILY_SCHEDULE_SELECT,RECENT_DAILY_DECISIONS} from '../worker/draft-run-daily.mjs';
+import {buildDailySchedule,DAILY_SCHEDULE_SELECT,RECENT_DAILY_DECISIONS,playerDailyFallbackReason} from '../worker/draft-run-daily.mjs';
 import {planPlayerDaily} from '../worker/player-daily-shadow.mjs';
-import {selectPreparedPlayerDaily,playerDailyReceipt} from '../worker/player-daily-live.mjs';
+import {selectPreparedPlayerDaily,playerDailyReceipt,validatePlayerDailyReceipt} from '../worker/player-daily-live.mjs';
 import {inventoryChoiceSQL} from '../scripts/packone-player-difficulty-env-inventory.mjs';
 import {isEightPickVersion,DRAFT_RUN_SELECTION_VERSION} from '../draft-run-policy.mjs';
 import {DRAFT_RUN_CORPUS_VERSION} from '../draft-run.mjs';
@@ -145,4 +145,14 @@ test('cached live picker uses eight deterministic round draws and correct enviro
   assert.equal(a.rounds.filter(r=>r.served_slot==='hard').length,1);
   assert.ok(a.rounds.every(r=>!r.slot_fallback));
  }
+});
+
+test('receipt rejects reordered or duplicate puzzle identities and operational faults have distinct codes',()=>{
+ const receipt=playerDailyReceipt(prepared,selected,'decision_and_source'),ids=selected.map(r=>r.puzzle_id);
+ assert.equal(validatePlayerDailyReceipt(receipt,ids),receipt);
+ assert.throws(()=>validatePlayerDailyReceipt(receipt,[...ids].reverse()),/ordering or identity/);
+ assert.throws(()=>validatePlayerDailyReceipt({...receipt,rounds:receipt.rounds.map((r,i)=>i===1?{...r,round:1}:r)},ids),/ordering or identity/);
+ assert.equal(playerDailyFallbackReason({pgCode:'42501'}),'database_permission');
+ assert.equal(playerDailyFallbackReason({pgCode:'57014'}),'database_timeout');
+ assert.equal(playerDailyFallbackReason({playerDailyReason:'serving_inputs_changed'}),'serving_inputs_changed');
 });

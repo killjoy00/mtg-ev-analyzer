@@ -30,13 +30,13 @@ export function validateServingCalendar(rows,day,a=artifact){
  for(const row of rows){
   if(typeof row.set_id!=='string'||! /^[a-z0-9-]+$/.test(row.set_id)||Object.hasOwn(releaseBySet,row.set_id))throw Error('Invalid or duplicate release metadata');
   if(row.release_date==null&&row.set_id==='stx'&&row.status==='Retired')continue;
-  if(!dayValid(row.release_date))throw Error('Missing or invalid regular release date for '+row.set_id);
+  if(!dayValid(row.release_date))throw Object.assign(Error('Missing or invalid regular release date for '+row.set_id),{playerDailyReason:'release_metadata'});
   releaseBySet[row.set_id]=row.release_date;
  }
  const dates=releaseCalendar(Object.values(releaseBySet));
  const prefix=dates.filter(d=>d<=a.trainingPeriod[1]);
  if(!same(prefix,a.trainingReleaseDates)||hash(prefix.join(','))!==a.trainingReleaseCalendarSha256)
-  throw Error('Player Daily historical release calendar changed; review required');
+  throw Object.assign(Error('Player Daily historical release calendar changed; review required'),{playerDailyReason:'release_calendar_changed'});
  const releaseDates=dates.filter(d=>d<=day);
  if(!releaseDates.length)throw Error('No released regular sets');
  return {day,releaseDates,setReleaseDates:releaseBySet,modelHash,
@@ -54,9 +54,12 @@ export async function loadPlayerDailyContext(query,{day,corpusVersion,difficulty
  const calendar=validateServingCalendar((await query(PLAYER_DAILY_CALENDAR_SQL,[])).rows,day);
  const snapshot=(await query(PLAYER_DAILY_SNAPSHOT_SQL,[corpusVersion,difficultyVersion,servingPolicyVersion])).rows[0];
  if(!snapshot||!/^\d+$/.test(String(snapshot.snapshot_id))||!/^\d+$/.test(String(snapshot.serving_revision)))
-  throw Object.assign(Error('Current player Daily inventory snapshot unavailable'),{status:503});
+  throw Object.assign(Error('Current player Daily inventory snapshot unavailable'),{status:503,playerDailyReason:'serving_snapshot_unavailable'});
  return {...calendar,corpusVersion,snapshotId:String(snapshot.snapshot_id),servingRevision:String(snapshot.serving_revision)};
 }
 export const playerDailySeed=(day,environment,version)=>`daily:${environment}:${day}:${version}:${PLAYER_DAILY_SELECTION_VERSION}`;
 export const playerDailyBatchParams=(c,environment,setId)=>[c.day,environment,setId,c.corpusVersion,c.modelHash,c.calendarHash,c.snapshotId,c.servingRevision];
+// A complete marker is not enough: validate retained count and all rounds.
+export const PLAYER_DAILY_BATCH_COMPLETENESS=`(SELECT count(*)::int FROM draft_run_player_daily_predictions p WHERE p.batch_id=b.id) stored_count,
+ (SELECT count(DISTINCT p.round)::int FROM draft_run_player_daily_predictions p WHERE p.batch_id=b.id) round_count`;
 export const PLAYER_DAILY_BATCH_MATCH=`day=$1::date AND environment=$2 AND set_id=$3 AND corpus_version=$4 AND model_hash=$5 AND calendar_hash=$6 AND snapshot_id=$7::bigint AND serving_revision=$8::bigint`;
