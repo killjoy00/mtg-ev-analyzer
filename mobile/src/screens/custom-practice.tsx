@@ -24,6 +24,7 @@ import type { MobileSession } from '@/src/storage/session';
 import {
   activePreset,
   encodeFilters,
+  filterErrorMessage,
   knownFilters,
   matchCountText,
   NOT_ENOUGH_PICKS,
@@ -103,7 +104,7 @@ function CustomPracticeScreen() {
         })
         .catch((error: unknown) => {
           if (seq !== countSeq.current) return;
-          setCounted({ key: countKey, value: { kind: 'error', message: error instanceof Error && error.message ? error.message : 'Couldn’t check your filters. Try again.' } });
+          setCounted({ key: countKey, value: { kind: 'error', message: filterErrorMessage(error, 'Couldn’t check your filters. Try again.') } });
         });
     }, 350);
     return () => clearTimeout(timer);
@@ -347,7 +348,7 @@ function SearchFilter({ filterKey, label, placeholder, kind, session, setIds, ch
     const timer = setTimeout(() => {
       searchPracticeFilterValues(session, { kind, setIds, q })
         .then(({ values }) => { if (mine === seq.current) setFound({ q, values: values.map((v) => v.value) }); })
-        .catch((error: unknown) => { if (mine === seq.current) setFound({ q, message: error instanceof Error && error.message ? error.message : 'Couldn’t search. Try again.' }); });
+        .catch((error: unknown) => { if (mine === seq.current) setFound({ q, message: filterErrorMessage(error, 'Couldn’t search. Try again.') }); });
     }, 250);
     return () => clearTimeout(timer);
   }, [session, kind, setIds, q]);

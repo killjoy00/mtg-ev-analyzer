@@ -5,6 +5,14 @@ import { FILTER_CATALOG, FILTER_PRESETS, type PracticeFilters } from '../../prac
 export type { PracticeFilters };
 
 // Same wording as the web screen and the server's 409 message.
+// Before the filter routes are live, or while sets are being processed, the
+// API answers 404 or 503. Both read as an update; sets-only runs still work.
+export const FILTERS_UPDATING = 'Custom Practice is updating. Try again in a minute.';
+export function filterErrorMessage(error: unknown, fallback: string): string {
+  if (error && typeof error === 'object' && (error as { status?: unknown }).status === 404) return FILTERS_UPDATING;
+  return error instanceof Error && error.message ? error.message : fallback;
+}
+
 export const NOT_ENOUGH_PICKS = 'Not enough picks match these filters. Try removing a filter or choosing more sets.';
 export const SEARCH_KIND: Record<string, 'card' | 'creature-type'> = { 'card-search': 'card', 'type-search': 'creature-type' };
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {knownFilters,savedCustomPractice,saveCustomPractice,NOT_ENOUGH_PICKS,orderSets,setSummary} from '../custom-practice.mjs';
+import {knownFilters,savedCustomPractice,saveCustomPractice,NOT_ENOUGH_PICKS,orderSets,setSummary,filterErrorMessage,FILTERS_UPDATING} from '../custom-practice.mjs';
 import {FILTER_PRESETS,normalizePracticeFilters} from '../practice-filter-catalog.mjs';
 import {NOT_ENOUGH_PICKS_MESSAGE} from '../worker/filtered-practice-sampler.mjs';
 
@@ -41,4 +41,11 @@ test('sets list newest first and the closed Sets row stays short',()=>{
   assert.equal(setSummary(['A','B','C','D'],30),'A +3 more');
   assert.equal(setSummary(Array.from({length:30},(_,i)=>'S'+i),30),'All sets (30)');
   assert.equal(setSummary(['Only'],1),'Only');
+});
+
+test('a missing filter route reads as an update, other errors keep their message',()=>{
+  assert.equal(filterErrorMessage({status:404,message:'Not found.'},'fallback'),FILTERS_UPDATING);
+  assert.equal(filterErrorMessage({status:503,message:'Custom Practice is updating. Try again in a minute.'},'fallback'),FILTERS_UPDATING);
+  assert.equal(filterErrorMessage({status:400,message:'Choose at least one set.'},'fallback'),'Choose at least one set.');
+  assert.equal(filterErrorMessage({},'fallback'),'fallback');
 });
