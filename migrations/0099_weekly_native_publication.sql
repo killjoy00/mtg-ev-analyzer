@@ -26,6 +26,14 @@ CREATE INDEX IF NOT EXISTS patreon_weekly_native_pending_owner_idx
  ON patreon_weekly_native_pending_names(auth_user_id) WHERE auth_user_id IS NOT NULL;
 REVOKE ALL ON patreon_weekly_native_runs,patreon_weekly_native_pending_names FROM PUBLIC;
 
+-- Disabled until the owner verifies the native creator-editor transport.
+CREATE TABLE IF NOT EXISTS patreon_weekly_native_config (
+ singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),
+ enabled boolean NOT NULL DEFAULT false
+);
+INSERT INTO patreon_weekly_native_config(singleton) VALUES(true) ON CONFLICT DO NOTHING;
+REVOKE ALL ON patreon_weekly_native_config FROM PUBLIC;
+
 -- A corrected edition is distinct from the rejected legacy receipt. Authorization
 -- is owner-only, following official API absence of the exact old post ID/title.
 CREATE TABLE IF NOT EXISTS patreon_weekly_native_replacements (
@@ -38,7 +46,7 @@ REVOKE ALL ON patreon_weekly_native_replacements FROM PUBLIC;
 
 CREATE OR REPLACE FUNCTION pack1_patreon_weekly_native_due(p_week date)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $body$
- SELECT p_week>='2026-12-06'::date AND (
+ SELECT coalesce((SELECT enabled FROM patreon_weekly_native_config WHERE singleton),false) AND p_week>='2026-12-06'::date AND (
   (NOT EXISTS(SELECT 1 FROM patreon_weekly_runs WHERE week_end=p_week)
    AND extract(isodow from statement_timestamp() AT TIME ZONE 'America/Chicago')=1
    AND extract(hour from statement_timestamp() AT TIME ZONE 'America/Chicago')>=12
