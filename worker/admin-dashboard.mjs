@@ -175,6 +175,18 @@ export const ADMIN_QUALITY_SQL=`WITH candidate_views AS MATERIALIZED (
     AND r.difficulty_version='${DRAFT_RUN_DIFFICULTY_VERSION}'
   WHERE o.first_seen_at>=now()-interval '30 days'
     AND s.corpus_version=$1 AND (o.observed OR o.outcome='pick') AND s.practice_filters IS NULL AND NOT s.measurement_qa
+    AND NOT EXISTS (
+      SELECT 1 FROM draft_run_sessions earlier
+      JOIN draft_run_decision_observations prior ON prior.session_id=earlier.id
+      WHERE earlier.player_id=s.player_id AND earlier.practice_filters IS NOT NULL
+        AND prior.observed AND prior.puzzle_id=o.puzzle_id
+        AND (prior.first_seen_at,prior.session_id,prior.revision)<(o.first_seen_at,o.session_id,o.revision)
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM draft_run_sessions earlier WHERE earlier.player_id=s.player_id
+        AND earlier.practice_filters IS NOT NULL AND earlier.created_at<s.created_at
+        AND earlier.answers @> jsonb_build_array(jsonb_build_object('puzzle',jsonb_build_object('puzzle_id',o.puzzle_id)))
+    )
     AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
 ), decision_metrics AS (
   SELECT puzzle_id,max(set_id) set_id,max(pick_number) pick_number,
@@ -296,12 +308,12 @@ const PLATFORM_SCOPE_CTE=`WITH bounds AS (
     (CASE WHEN s.score IS NOT NULL THEN true ELSE jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) END) complete,
     s.start_attribution_recorded_at,s.completion_accepted_at,
     coalesce(s.day,(s.created_at AT TIME ZONE 'America/Los_Angeles')::date) start_day,
-    coalesce(s.day,(coalesce(s.completion_accepted_at,s.result_persisted_at,CASE WHEN jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) THEN s.updated_at END) AT TIME ZONE 'America/Los_Angeles')::date) finish_day,
+    coalesce(s.day,(coalesce(s.completion_accepted_at,s.result_persisted_at) AT TIME ZONE 'America/Los_Angeles')::date) finish_day,
     CASE WHEN s.start_platform='unknown' AND s.start_native_transport THEN 'native_unknown' ELSE s.start_platform END start_platform,
     CASE WHEN s.completion_platform='unknown' AND s.completion_native_transport THEN 'native_unknown' ELSE s.completion_platform END completion_platform,
     CASE WHEN s.day IS NOT NULL THEN true ELSE s.created_at>=b.lo AND s.created_at<b.hi END started_in_window,
     CASE WHEN s.day IS NOT NULL THEN true ELSE
-      coalesce(coalesce(s.completion_accepted_at,s.result_persisted_at,CASE WHEN jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) THEN s.updated_at END)>=b.lo AND coalesce(s.completion_accepted_at,s.result_persisted_at,CASE WHEN jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) THEN s.updated_at END)<b.hi,false) END finished_in_window,
+      coalesce(coalesce(s.completion_accepted_at,s.result_persisted_at)>=b.lo AND coalesce(s.completion_accepted_at,s.result_persisted_at)<b.hi,false) END finished_in_window,
     s.day IS NULL AND s.completion_accepted_at IS NULL AND s.result_persisted_at IS NOT NULL legacy_finish_time,
     s.day IS NULL AND s.completion_accepted_at IS NULL AND s.result_persisted_at IS NULL unplaced_finish_time
   FROM draft_run_sessions s JOIN players p ON p.id=s.player_id

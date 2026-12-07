@@ -247,6 +247,15 @@ try {
  assert.equal(Number(watched.mature_views),12,'only the twelve aged views count as mature');
  assert.equal(Number(watched.likely_left),4,'eight resumed views must no longer be counted abandoned');
  assert.equal(Number(watched.answers),2,'native/web answers without view pings appear in quality review');
+ // Earlier Custom Practice viewing disqualifies a later standard first
+ // encounter in the quality watch without adding a Custom Practice outcome.
+ const returning=(await query('SELECT player_id FROM draft_run_sessions WHERE id=$1::uuid',[agedIds[0]])).rows[0].player_id;
+ const earlierCustom=await addSyntheticSession(returning,[],'mixed',qualityPuzzles);
+ await query("UPDATE draft_run_sessions SET practice_filters='{\"difficulty\":[\"hard\"]}'::jsonb,selection_version='filtered-eight-pick-v1',created_at=now()-interval '48 hours' WHERE id=$1::uuid",[earlierCustom]);
+ await addSyntheticObservation(earlierCustom,{observed:true,outcome:null,puzzleId:qualityPuzzle});
+ await query("UPDATE draft_run_decision_observations SET first_seen_at=now()-interval '48 hours',last_seen_at=now()-interval '48 hours' WHERE session_id=$1::uuid",[earlierCustom]);
+ const afterExposure=(await watchRows()).find(row=>row.puzzle_id===qualityPuzzle);
+ assert.equal(afterExposure,undefined,'The remaining eleven mature views are below the watch threshold after excluding a Custom Practice repeat');
  await query("UPDATE draft_run_decision_observations SET last_seen_at=now() WHERE session_id=ANY($1::uuid[])",['{'+agedIds.join(',')+'}']);
  const afterReturn=(await watchRows()).find(row=>row.puzzle_id===qualityPuzzle);
  assert.equal(afterReturn,undefined,'returning players clear the abandonment watchlist for this puzzle');
