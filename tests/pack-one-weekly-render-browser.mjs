@@ -6,7 +6,7 @@ import {chromium} from 'playwright';
 import {captureWeeklyEditorial,captureWeeklyRecap,weeklyHtml,loadWeeklyBrand,jpegDimensions} from '../scripts/pack-one-weekly-render.mjs';
 import {buildWeeklyEditorial,weeklyEditorialHtml} from '../scripts/pack-one-weekly-editorial.mjs';
 import {nativePackage} from '../weekly-native-contract.mjs';
-import {scanNativeElements,matchNativeElements,assertNativeCreatorSettings} from '../scripts/pack-one-weekly-native-editor.mjs';
+import {scanNativeElements,matchNativeElements,assertNativeCreatorSettings,choosePublic,assertPublicAudience,uploadInlineImage} from '../scripts/pack-one-weekly-native-editor.mjs';
 import {FORMATS,easiestPick} from '../scripts/pack-one-weekly-data.mjs';
 const cardArt='<svg xmlns="http://www.w3.org/2000/svg" width="250" height="350"><rect width="250" height="350" fill="#dce6ed"/><rect x="10" y="12" width="230" height="38" fill="#1e4d7a"/><rect x="10" y="60" width="230" height="160" fill="#94b5ce"/><rect x="10" y="230" width="230" height="108" fill="#fafafa"/></svg>';
 const cards=Array.from({length:13},(_,i)=>({id:'fixture-'+i,name:'Synthetic card '+i,image_url:'https://cards.scryfall.io/normal/front/a/b/fixture-'+i+'.jpg',rarity:i===0?'rare':'common'}));
@@ -96,5 +96,31 @@ test('creator URL proof accepts current labelled settings and rejects public, un
   await page.goto('https://www.patreon.com/c/PackOne');await assert.rejects(()=>assertNativeCreatorSettings(page,100),/creator-page-unrecognized/);
   await page.goto('https://www.patreon.com/login');await assert.rejects(()=>assertNativeCreatorSettings(page,100),/login-required/);
   await page.close();await assert.rejects(()=>assertNativeCreatorSettings(page,100),/browser-closed/);
+ }finally{await browser.close();}
+});
+
+test('current desktop audience requires explicit selected public visitors option, not just Free access',async()=>{
+ const browser=await chromium.launch({headless:true});
+ try{
+  const page=await browser.newPage();
+  await page.setContent('<label><input type="radio" name="access" checked>Free access</label><label><input type="radio" name="access">Paid access</label><button id="more">More options</button><div id="options" hidden><label><input type="radio" name="visibility" checked>Free and paid members</label><label><input type="radio" name="visibility">Everyone</label></div><script>document.querySelector("#more").onclick=()=>document.querySelector("#options").hidden=false</script>');
+  await assert.rejects(()=>assertPublicAudience(page),/public-audience-unverified/);
+  await choosePublic(page);
+  await assertPublicAudience(page);
+  await page.getByRole('radio',{name:'Free and paid members',exact:true}).check();
+  await assert.rejects(()=>assertPublicAudience(page),/public-audience-unverified/);
+ }finally{await browser.close();}
+});
+test('inline image uses the documented insert menu and in-memory file at the correct marker',async()=>{
+ const browser=await chromium.launch({headless:true});
+ try{
+  const page=await browser.newPage();
+  await page.setContent('<div id="body" contenteditable="true"><p>Before</p><p>P1-marker-1</p><p>After</p></div><button aria-label="Add media" id="add">+</button><button id="image" hidden>Image</button><input id="file" type="file" accept="image/png" hidden><script>document.querySelector("#add").onclick=()=>document.querySelector("#image").hidden=false;document.querySelector("#image").onclick=()=>document.querySelector("#file").click();document.querySelector("#file").addEventListener("change",e=>{const p=[...document.querySelectorAll("#body p")].find(p=>!p.innerText.trim());const img=document.createElement("img");img.src=URL.createObjectURL(e.target.files[0]);p.replaceWith(img);});</script>');
+  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/f2QAAAAASUVORK5CYII=','base64');
+  const body=page.locator('#body');
+  await uploadInlineImage(page,body,'P1-marker-1',{id:'fixture',png});
+  await body.locator('img').waitFor({state:'attached'});
+  assert.deepEqual(await body.evaluate(e=>[...e.children].map(c=>c.tagName)),['P','IMG','P']);
+  assert.equal(await page.locator('#file').evaluate(e=>e.files[0].name),'fixture.png');
  }finally{await browser.close();}
 });
