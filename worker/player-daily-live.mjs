@@ -34,7 +34,7 @@ export async function preparePlayerDaily(query,{day,environment,corpusVersion,di
 export async function selectPreparedPlayerDaily(query,prepared,exclude,{clearEasyEnabled=process.env.PACK1_DAILY_CLEAR_EASY!=='off',extraRecentEasyAnswers=[]}={}){
  const {ctx,input,plan,batches}=prepared,{environment,day}=plan,cube=environment==='powered-cube';
  const random=seededRandom(plan.seed+':player-daily-draw');
- const pool=()=>playerDailyPoolSQL(input.corpusVersion,environment,batches,exclude);
+ const pool=()=>playerDailyInventoryCountsSQL(batches,exclude);
  const g=playerDailyInventoryCountsSQL(batches,exclude);
  const groups=(await query(`SELECT p.set_id,p.pick_number,c.slot,count(*)::int n ${g.from} WHERE ${g.where}
   GROUP BY p.set_id,p.pick_number,c.slot`,g.params)).rows.map(r=>({set_id:r.set_id,pick_number:Number(r.pick_number),band:bands[r.slot],n:Number(r.n)}));
@@ -51,6 +51,13 @@ export async function selectPreparedPlayerDaily(query,prepared,exclude,{clearEas
   const requestedSlots=bind(toPgArray(allowed),'::text[]'),setParam=bind(setId),pickParam=bind(windows[i][0],'::int');
   const usedParam=bind(toPgArray([...used]),'::text[]');
   const recentParam=clearEasyEnabled&&!cube?bind(toPgArray([...recentEasy]),'::text[]'):null;
+  // Restrict the expensive work to one materialized batch/round/slot pool.
+  // Current-revision inventory and the cache cover all eligibility inputs.
+  // Clear-Easy features remain live. Independently validate every chosen row
+  // against the original full serving predicate before publication.
+  const featureParam=bind(SELECTION_FEATURE_VERSION);
+  const ratingParam=bind(input.difficultyVersion);
+  const batchRound=bind(i+1,'::int');
   const preference=recentParam?`CASE WHEN c.slot='easy' AND f.trophy_card_id IS NOT NULL
     AND r.target_support_ratio>=${EASY_RULE.min_trophy_support_ratio}
     AND f.trophy_strength_margin>=${EASY_RULE.min_strength_margin}
@@ -62,7 +69,11 @@ export async function selectPreparedPlayerDaily(query,prepared,exclude,{clearEas
   const row=(await query(`WITH available AS MATERIALIZED (
     SELECT p.puzzle_id,p.set_id,p.source_draft_hash,p.pick_number,c.slot,c.trophy,c.score,f.trophy_card_id,
       array_position(${requestedSlots},c.slot) slot_rank,${preference} preference
-    ${k.from} WHERE ${k.where} AND p.set_id=${setParam} AND p.pick_number=${pickParam}
+    ${k.from}
+    JOIN draft_run_puzzle_ratings r ON r.puzzle_id=p.puzzle_id AND r.difficulty_version=${ratingParam}
+    LEFT JOIN draft_run_puzzle_selection_features f ON f.puzzle_id=p.puzzle_id AND f.feature_version=${featureParam}
+    WHERE ${k.where} AND p.set_id=${setParam} AND p.pick_number=${pickParam}
+      AND b.set_id=${setParam} AND c.round=${batchRound}
       AND c.slot=ANY(${requestedSlots}) AND p.source_draft_hash<>ALL(${usedParam})
   ), best_slot AS (SELECT min(slot_rank) rank FROM available),
   best_preference AS (SELECT max(preference) pref FROM available,best_slot WHERE slot_rank=rank),
@@ -76,6 +87,49 @@ export async function selectPreparedPlayerDaily(query,prepared,exclude,{clearEas
   if(!cube&&row.slot==='easy'&&row.trophy_card_id)recentEasy.add(easyAnswerKey(row));
   selected.push({...row,requested_slot:slots[requested]});
  }
+ // Keep the full original live serving checks, including removals and
+ // exclusions. Eight point lookups avoid a planner-dependent full corpus scan.
+ const checked=playerDailyPoolSQL(input.corpusVersion,environment,batches,exclude);
+ checked.params.push(toPgArray(selected.map(r=>r.puzzle_id)));
+ const idsParam='
+ if(current.snapshotId!==ctx.snapshotId||current.servingRevision!==ctx.servingRevision||current.modelHash!==ctx.modelHash||current.calendarHash!==ctx.calendarHash)
+  throw Object.assign(Error('Player Daily serving inputs changed'),{playerDailyReason:'serving_inputs_changed'});
+ return selected;
+}
+export function playerDailyReceipt(prepared,selected,tier){
+ const {ctx}=prepared;
+ if(selected.length!==8)throw Error('Incomplete player Daily receipt');
+ const receipt={strategy:'player',model_version:ctx.modelVersion,policy_version:ctx.policyVersion,model_hash:ctx.modelHash,calendar_hash:ctx.calendarHash,
+  snapshot_id:ctx.snapshotId,serving_revision:ctx.servingRevision,repeat_tier:tier,
+  rounds:selected.map((r,i)=>({round:i+1,puzzle_id:r.puzzle_id,requested_slot:r.requested_slot,served_slot:r.slot,
+   predicted_trophy:Number(r.trophy),predicted_score:Number(r.score),slot_fallback:r.requested_slot!==r.slot}))};
+ validatePlayerDailyReceipt(receipt,selected.map(r=>r.puzzle_id));
+ return receipt;
+}
+export function validatePlayerDailyReceipt(receipt,ids){
+ if(receipt?.strategy!=='player'||!Array.isArray(ids)||ids.length!==8||new Set(ids).size!==8||
+    !Array.isArray(receipt.rounds)||receipt.rounds.length!==ids.length||
+    receipt.rounds.some((r,i)=>r.round!==i+1||r.puzzle_id!==ids[i]||
+      !Object.hasOwn(bands,r.requested_slot)||!Object.hasOwn(bands,r.served_slot)||
+      !probability(r.predicted_trophy)||!probability(r.predicted_score)||r.predicted_score<r.predicted_trophy||
+      r.slot_fallback!==(r.requested_slot!==r.served_slot)))
+  throw Error('Invalid player Daily receipt ordering or identity');
+ return receipt;
+}
++checked.params.length+'::text[]';
+ const verified=(await query(`WITH chosen AS MATERIALIZED (SELECT unnest(${idsParam}) puzzle_id)
+  SELECT live.* FROM chosen z CROSS JOIN LATERAL (
+   SELECT p.puzzle_id,p.set_id,p.source_draft_hash,p.pick_number,c.slot,c.trophy,c.score,f.trophy_card_id
+   ${checked.from} WHERE ${checked.where} AND p.puzzle_id=z.puzzle_id OFFSET 0
+  ) live`,checked.params)).rows;
+ const byId=new Map(verified.map(r=>[r.puzzle_id,r]));
+ if(verified.length!==8||selected.some(r=>{
+  const v=byId.get(r.puzzle_id);
+  return !v||v.set_id!==r.set_id||v.source_draft_hash!==r.source_draft_hash||
+    Number(v.pick_number)!==Number(r.pick_number)||v.slot!==r.slot||
+    Number(v.trophy)!==Number(r.trophy)||Number(v.score)!==Number(r.score)||
+    (r.slot==='easy'&&v.trophy_card_id!==r.trophy_card_id);
+ }))throw Object.assign(Error('Cached choice failed live validation'),{playerDailyReason:'cached_choice_ineligible'});
  const current=await loadPlayerDailyContext(query,input);
  if(current.snapshotId!==ctx.snapshotId||current.servingRevision!==ctx.servingRevision||current.modelHash!==ctx.modelHash||current.calendarHash!==ctx.calendarHash)
   throw Object.assign(Error('Player Daily serving inputs changed'),{playerDailyReason:'serving_inputs_changed'});

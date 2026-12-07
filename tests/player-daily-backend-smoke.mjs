@@ -162,14 +162,22 @@ try{
   for(const environment of ['mixed','powered-cube','latest']){
    const begin=Date.now();
    const history=dailyRepeatExclusion((await q(RECENT_DAILY_DECISIONS,[day,DAILY_REPEAT_WINDOW_DAYS.decision-1,DAILY_REPEAT_WINDOW_DAYS.source-1])).rows);
-   const saved=await buildDailySchedule(q,day,environment,{playerEnabled:true});
+   const queryTimings={};
+   const timed=async(sql,params)=>{
+    const start=performance.now();
+    const kind=sql.startsWith('WITH available AS MATERIALIZED')?'draw':sql.startsWith('WITH chosen AS MATERIALIZED')?'live_validation':sql.includes('GROUP BY p.set_id,p.pick_number,c.slot')?'counts':sql.includes('stored_count')?'batch_check':sql.startsWith('INSERT INTO draft_run_schedules')?'publish':'other';
+    try{return await q(sql,params)}finally{(queryTimings[kind]??=[]).push(Math.round(performance.now()-start));}
+   };
+   const saved=await buildDailySchedule(timed,day,environment,{playerEnabled:true});
+   const generationMs=Date.now()-begin;
    assert.ok(saved.created&&saved.schedule.selection_version===PLAYER_DAILY_SELECTION_VERSION,'Actual publication must choose the player selector');
    const {receipt,report:row}=await verifyPublished(day,environment,begin);
    const picks=(await q('SELECT source_draft_hash,pick_number FROM draft_run_verified_puzzles WHERE puzzle_id=ANY($1::text[])',[saved.schedule.puzzle_ids])).rows;
    assert.equal(picks.length,8,'Published source readback');
    if(receipt.repeat_tier==='decision_and_source')assert.ok(picks.every(p=>!history.sources.includes(p.source_draft_hash)),'Strict source history must hold across simulated dates');
    if(receipt.repeat_tier!=='none')assert.ok(picks.every(p=>!history.decisions.includes(p.source_draft_hash+':'+p.pick_number)),'Decision history must hold across simulated dates');
-   report.push(row);
+   report.push({...row,generationMs,queryTimings});
+   assert.ok(generationMs<30000,'Cached Daily generation exceeded the 30-second isolated acceptance budget: '+environment+' '+generationMs+'ms');
   }
   reports.push({day,materialized:cold.results.length,report});
   console.log(JSON.stringify({nativePlayerDailyDate:day,materialized:cold.results.length,report}));

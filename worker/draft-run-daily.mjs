@@ -73,6 +73,11 @@ function timedDailyQuery(query,environment) {
     const kind=sql===DAILY_SCHEDULE_SELECT?'schedule_read':
       sql===RECENT_DAILY_DECISIONS?'repeat_history':
       sql.startsWith('SELECT p.set_id,p.release_date')?'live_sets':
+      sql.includes('GROUP BY p.set_id,p.pick_number,c.slot')?'player_group_counts':
+      sql.startsWith('WITH available AS MATERIALIZED')?'player_round_draw':
+      sql.startsWith('WITH chosen AS MATERIALIZED')?'player_live_validation':
+      sql.includes('stored_count')?'player_batch_check':
+      sql.includes('draft_run_serving_snapshots s JOIN draft_run_serving_revision')?'player_snapshot':
       sql.includes('GROUP BY p.set_id,p.pick_number,r.band')?'round_inventory':
       sql.startsWith('SELECT p.set_id,count(*)')?'stakes_readiness':
       sql.startsWith('SELECT DISTINCT p.set_id,f.trophy_card_id')?'recent_easy_answers':
