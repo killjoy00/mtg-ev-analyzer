@@ -1,4 +1,5 @@
 import {expectedPlayerDailySelection,assertPlayerDailyRuntime} from '../scripts/player-daily-release-control.mjs';
+import {expectedPlayerPracticeMode,assertPlayerPracticeRuntime} from '../scripts/player-practice-release-control.mjs';
 import {expectedSponsorshipDelivery,expectedSponsorshipWebReady} from '../scripts/sponsorship-release-control.mjs';
 import {verifyResultsLaunch} from '../scripts/verify-results-launch.mjs';
 import assert from 'node:assert/strict';
@@ -30,9 +31,14 @@ async function exactRelease(service) {
 }
 for(const service of ['legacy','growth','draft'])await exactRelease(service);
 const expectedPlayerDaily=expectedPlayerDailySelection(process.argv);
+const expectedPractice=expectedPlayerPracticeMode(process.argv);
 if(expectedPlayerDaily!==null){
   const {data}=await call('/draft/health?quick=1');
   assertPlayerDailyRuntime(data,expectedPlayerDaily,commit);
+}
+if(expectedPractice!==null){
+  const {data}=await call('/draft/health?quick=1');
+  assertPlayerPracticeRuntime(data,expectedPractice,commit);
 }
 // A deployment is not Admin-ready until all three independently released
 // surfaces agree: published Pages, gateway and Draft backend. Cloudflare

@@ -8,7 +8,8 @@ import {liveRegularSets} from '../daily-selection.mjs';
 import {DRAFT_RUN_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
 import {SERVING_POLICY_VERSION} from '../serving-quality.mjs';
 
-export const practiceDifficultyEnabled=()=>process.env.PACK1_PLAYER_PRACTICE_DIFFICULTY==='on';
+export const practiceDifficultyMode=()=>{const mode=process.env.PACK1_PLAYER_PRACTICE_DIFFICULTY||'off';if(!['off','on','drain'].includes(mode))throw Error('Invalid Practice difficulty runtime mode');return mode;};
+export const practiceDifficultyEnabled=()=>practiceDifficultyMode()==='on';
 const digest=v=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const id=v=>/^[1-9][0-9]*$/.test(String(v));
 const hex=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
@@ -26,8 +27,8 @@ export async function loadPracticeContext(query,{day,corpusVersion}){
  const metadata=await loadLiveSetMetadata(query,corpusVersion);
  const regular=liveRegularSets(metadata,day).map(s=>s.set_id);
  const cube=metadata.some(s=>s.set_id==='powered-cube');
- if(!regular.length||!cube)throw servingCacheUnavailable();
- const sets={mixed:regular,latest:[regular[0]],'powered-cube':['powered-cube']};
+ if(!regular.length)throw servingCacheUnavailable();
+ const sets={mixed:regular,latest:[regular[0]],'powered-cube':cube?['powered-cube']:[]};
  return {...ctx,sets};
 }
 export function practiceBatchKeys(ctx,environment,setIds=ctx.sets[environment]){
