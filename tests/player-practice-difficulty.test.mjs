@@ -1,0 +1,64 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {predictPlayerDailyRecency,predictPlayerPracticeRecency} from '../worker/player-daily-calibration.mjs';
+import {mapBAward} from '../map-b.mjs';
+import {classifyPlayerPractice,ratePlayerPractice,playerPracticeBand,PLAYER_PRACTICE_DIFFICULTY_VERSION,comparablePlayerPracticeReroll,playerPracticeRerollDistance} from '../worker/player-practice-difficulty.mjs';
+const artifact=JSON.parse(readFileSync(new URL('../research/player-calibration-rank-age-env-43-fit.json',import.meta.url)));
+const payload={historical_pick_id:'t',prior_picks:[{mana_cost:'{2}{U}'},{mana_cost:'{U}{R}'}],candidates:[
+ {id:'t',model_probability:.45,mana_cost:'{2}{U}',rarity:'uncommon',type_line:'Creature'},
+ {id:'a',model_probability:.30,mana_cost:'{W/U}',rarity:'rare',type_line:'Instant'},
+ {id:'b',model_probability:.15,mana_cost:'{3}',rarity:'common',type_line:'Artifact'},
+ {id:'c',model_probability:.10,mana_cost:'',rarity:'common',type_line:'Land'},
+]};
+const context=(environment,round)=>({setId:environment==='powered-cube'?'powered-cube':'fra',environment,pickNumber:round+Number(environment==='powered-cube'),payload,day:'2026-12-06',releaseDate:'2026-10-02',releaseDates:artifact.trainingReleaseDates});
+const choice={t:.5,s:.76,altGood:.25,good:2,top:.5,goodMass:.8};
+
+test('exact frozen Daily prediction and award parity for all shared positions',()=>{
+ for(const environment of ['mixed','latest','powered-cube'])for(let round=1;round<=8;round++){
+  const c=context(environment,round),{slot,...daily}=predictPlayerDailyRecency(c,artifact.fit);
+  assert.deepEqual(predictPlayerPracticeRecency(c,artifact.fit),daily);
+  assert.deepEqual(daily.cards.map(x=>x.grade),payload.candidates.map(x=>x.id==='t'?100:mapBAward(x.model_probability,.45,c.setId)));
+ }
+});
+test('actual later positions supported only by Practice, including Cube P1P11',()=>{
+ for(const environment of ['mixed','latest','powered-cube']){
+  let prior=predictPlayerPracticeRecency(context(environment,8),artifact.fit);
+  for(const round of [9,10]){
+   const c=context(environment,round),p=predictPlayerPracticeRecency(c,artifact.fit);
+   assert.equal(p.round,round);assert.notDeepEqual(p.cards,prior.cards);
+   assert.ok(p.t>=0&&p.t<=1&&p.s>=p.t&&p.s<=1);
+   assert.ok(Math.abs(p.cards.reduce((n,x)=>n+x.probability,0)-1)<1e-12);
+   assert.throws(()=>predictPlayerDailyRecency(c,artifact.fit),/context/);
+   assert.equal(ratePlayerPractice(c,artifact.fit).version,PLAYER_PRACTICE_DIFFICULTY_VERSION);
+   prior=p;
+  }
+  for(const round of [0,11])assert.throws(()=>predictPlayerPracticeRecency(context(environment,round),artifact.fit),/context/);
+ }
+});
+test('exhaustive Practice labels omit Daily selection gates and preserve split shape',()=>{
+ assert.equal(classifyPlayerPractice({...choice,t:.65,s:.8,round:10,findability:.05,candidateCount:3}),'easy');
+ assert.equal(classifyPlayerPractice({...choice,t:.05,s:.6,round:1}),'hard');
+ assert.equal(classifyPlayerPractice({...choice,t:.1,s:.8}),'medium-split');
+ assert.equal(classifyPlayerPractice({...choice,t:.1,s:.8,altGood:.19}),'medium-normal');
+ assert.equal(classifyPlayerPractice({...choice,t:.62,s:.75}),'medium-normal');
+ assert.equal(classifyPlayerPractice({...choice,t:.8,s:.85}),'easy');
+ assert.equal(classifyPlayerPractice({...choice,t:.55,s:.74}),'hard');
+ assert.equal(playerPracticeBand('medium-split'),'medium');
+ assert.equal(playerPracticeBand('medium-normal'),'medium');
+ for(let ti=0;ti<=100;ti++)for(let si=ti;si<=100;si++){
+  const p={...choice,t:ti/100,s:si/100};
+  assert.ok(['easy','medium-normal','medium-split','hard'].includes(classifyPlayerPractice(p)));
+ }
+ for(const p of [{...choice,t:NaN},{...choice,s:.2},{...choice,good:1.5}])assert.throws(()=>classifyPlayerPractice(p),/Invalid/);
+});
+test('rerolls use both axes and current plus immutable original anchor',()=>{
+ const r=(t,s,slot='easy')=>({t,s,slot,band:playerPracticeBand(slot),version:PLAYER_PRACTICE_DIFFICULTY_VERSION});
+ const anchor=r(.75,.85),current=r(.83,.91);
+ assert.equal(comparablePlayerPracticeReroll(r(.80,.9),current,anchor),true);
+ assert.equal(comparablePlayerPracticeReroll(r(.92,.97),current,anchor),false);
+ assert.equal(comparablePlayerPracticeReroll(r(.78,.95),current,anchor),false);
+ assert.equal(comparablePlayerPracticeReroll(r(.73,.84,'medium-normal'),current,anchor),false);
+ assert.equal(playerPracticeRerollDistance(anchor,anchor,anchor),0);
+ assert.throws(()=>comparablePlayerPracticeReroll({...anchor,version:'gameplay-risk-v1'},current,anchor),/identity/);
+});
