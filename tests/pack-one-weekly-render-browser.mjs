@@ -161,7 +161,9 @@ test('native Create refuses existing content, login, or an inert Create menu wit
     const path=new URL(route.request().url()).pathname;
     if(path==='/posts/new'){
      visits++;
-     if(variant==='login')return route.fulfill({status:302,headers:{location:'https://www.patreon.com/login'},body:''});
+     // Client navigation keeps the synthetic login target inside the intercepted
+     // browser context. A mocked HTTP redirect can escape Playwright routing.
+     if(variant==='login')return route.fulfill({contentType:'text/html',body:'<script>location.replace("/login")</script>'});
      return route.fulfill({contentType:'text/html',body:'<input aria-label="Title" value="Existing draft"><div contenteditable="true" class="tiptap">Do not overwrite</div><button>Publish</button>'});
     }
     return route.fulfill({contentType:'text/html',body:variant==='inert'?'<nav><button aria-label="Create post" id="create">+</button></nav><script>document.querySelector("#create").onclick=()=>{window.clicks=(window.clicks||0)+1}</script>':'<nav>Home</nav>'});
