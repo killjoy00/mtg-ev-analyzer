@@ -7,10 +7,12 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import * as paired from './pack-one-weekly-private-runner.mjs';
 import {runPairedNativeTick} from './pack-one-weekly-native-runner.mjs';
 import {openNativeCreator} from './pack-one-weekly-native-editor.mjs';
+import {NATIVE_REVIEW_STAGES} from '../weekly-native-contract.mjs';
 
 const STATUSES=new Set([
  'outside-window','waiting-feed','public-confirmed','already-verified','verified',
  'receipt-exists','queued-awaiting-verification','review-required','unexpected-public-post',
+ ...NATIVE_REVIEW_STAGES.map(stage=>'review-'+stage),
  'failed-closed','not-connected','schema-unavailable','guide-draft-awaiting-approval',
  'guide-evidence-unavailable','lab-disabled','lab-awaiting-approval','season-check-failed','lab-check-failed','native-disabled','editor-login-required'
 ]);
