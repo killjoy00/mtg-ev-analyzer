@@ -3,7 +3,7 @@
 import {captureWeeklyEditorial} from './pack-one-weekly-render.mjs';
 import {buildWeeklyEditorial} from './pack-one-weekly-editorial.mjs';
 import {nativePackage,checkNativePackage,nativeTitle,nativeReviewStage,nativeReviewStatus} from '../weekly-native-contract.mjs';
-import {openNativeCreator,publishNativeInEditor,verifyNativePublic} from './pack-one-weekly-native-editor.mjs';
+import {openNativeCreator,publishNativeInEditor,verifyNativePublic,nativeNavigationDiagnosticCode} from './pack-one-weekly-native-editor.mjs';
 
 async function reconcile(call,receipt,verify){
  if(!checkNativePackage(receipt))throw Error('native-receipt-invalid');
@@ -88,6 +88,6 @@ export async function runNativeEditorDiagnostic({env=process.env,capture=capture
   const result=await publish({session,editorial,media:rendered.media,pack,diagnostic:true});
   return result?.diagnosticVerified===true?'native-diagnostic-verified':'review-unknown';
  }catch(error){
-  return 'review-'+nativeReviewStage(error?.nativeReviewStage||'unknown');
+  return nativeNavigationDiagnosticCode(error?.nativeDiagnosticCode)||'review-'+nativeReviewStage(error?.nativeReviewStage||'unknown');
  }finally{if(session)await session.close().catch(()=>{});}
 }
