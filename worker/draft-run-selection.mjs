@@ -248,9 +248,20 @@ export function playerDailyPoolSQL(version,environment,batchIds,exclude){
 export function playerDailyInventoryCountsSQL(batchIds,exclude){
   if(!batchIds.length||batchIds.some(id=>!/^\d+$/.test(String(id))))throw Error('Invalid player Daily count pool');
   const params=[toPgArray(batchIds)];
+  // Anchor on the exact batch, then probe the inventory's (snapshot_id,
+  // puzzle_id COLLATE "C") primary key. As the prediction table grows over
+  // consecutive days, an unrestricted join can pick a cross-inventory scan
+  // under the repeat filters. Keep the same bounded lookup as the round draw.
   const from=`FROM draft_run_player_daily_batches b
-    JOIN draft_run_player_daily_predictions c ON c.batch_id=b.id
-    JOIN draft_run_serving_inventory p ON p.snapshot_id=b.snapshot_id AND p.puzzle_id=c.puzzle_id AND p.set_id=b.set_id`;
+    CROSS JOIN LATERAL (
+      SELECT c.puzzle_id,c.round,c.slot FROM draft_run_player_daily_predictions c
+      WHERE c.batch_id=b.id AND c.slot<>'out' OFFSET 0
+    ) c
+    CROSS JOIN LATERAL (
+      SELECT i.puzzle_id,i.set_id,i.pick_number,i.source_draft_hash FROM draft_run_serving_inventory i
+      WHERE i.snapshot_id=b.snapshot_id AND i.puzzle_id=c.puzzle_id COLLATE "C"
+        AND i.set_id=b.set_id OFFSET 0
+    ) p`;
   const repeat={sources:[...new Set(exclude?.sources||[])],decisions:new Set(exclude?.decisions||[])};
   const where=`b.id=ANY($1::bigint[]) AND b.completed_at IS NOT NULL AND c.slot<>'out'
     AND b.serving_revision=(SELECT revision FROM draft_run_serving_revision WHERE singleton)

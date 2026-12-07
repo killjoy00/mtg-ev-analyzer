@@ -49,6 +49,12 @@ test('cached candidate counts and draws reuse live removal, source and quality g
  assert.match(q.from,/draft_run_player_daily_predictions/);
  const counts=playerDailyInventoryCountsSQL(['12'],{sources:['old'],decisions:['old:3']});
  assert.match(counts.from,/draft_run_serving_inventory/);
+ assert.match(counts.from,/c\.batch_id=b\.id AND c\.slot<>'out' OFFSET 0/);
+ assert.match(counts.from,/i\.snapshot_id=b\.snapshot_id AND i\.puzzle_id=c\.puzzle_id COLLATE "C"/);
+ assert.match(counts.from,/i\.set_id=b\.set_id OFFSET 0/);
+ assert.match(counts.where,/b\.id=ANY\(\$1::bigint\[\]\)/);
+ assert.match(counts.where,/p\.pick_number=c\.round\+CASE/);
+ assert.deepEqual(counts.params,['{"12"}','{"old"}','{"old:3"}']);
  assert.match(counts.where,/b.serving_revision=\(SELECT revision/);
  assert.match(counts.where,/source_draft_hash<>ALL/);
  assert.match(counts.where,/source_draft_hash\|\|':'\|\|p.pick_number/);
