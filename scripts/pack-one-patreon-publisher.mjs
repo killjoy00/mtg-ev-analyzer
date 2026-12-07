@@ -5,19 +5,21 @@
 import {fileURLToPath} from 'node:url';
 import {setTimeout as sleep} from 'node:timers/promises';
 import * as paired from './pack-one-weekly-private-runner.mjs';
+import {runPairedNativeTick} from './pack-one-weekly-native-runner.mjs';
+import {openNativeCreator} from './pack-one-weekly-native-editor.mjs';
 
 const STATUSES=new Set([
  'outside-window','waiting-feed','public-confirmed','already-verified','verified',
  'receipt-exists','queued-awaiting-verification','review-required','unexpected-public-post',
  'failed-closed','not-connected','schema-unavailable','guide-draft-awaiting-approval',
- 'guide-evidence-unavailable','lab-disabled','lab-awaiting-approval','season-check-failed','lab-check-failed'
+ 'guide-evidence-unavailable','lab-disabled','lab-awaiting-approval','season-check-failed','lab-check-failed','native-disabled','editor-login-required'
 ]);
 export function pickDue(now=new Date()){
  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',weekday:'short',hour:'2-digit',hourCycle:'h23'}).formatToParts(now).map(p=>[p.type,p.value]));
  return ['Wed','Thu'].includes(parts.weekday)&&Number(parts.hour)>=9;
 }
 export async function runUnifiedTick({call,bridge,now=new Date(),
- recap=paired.runPairedWeeklyTick,season=paired.runPairedSeasonTick,lab=paired.runPairedLabTick}){
+ recap=runPairedNativeTick,season=paired.runPairedSeasonTick,lab=paired.runPairedLabTick}){
  // The existing status call authenticates the current owner pairing. A
  // revoked or unavailable pairing stops every automatic publication lane.
  const history=await call('status');
@@ -41,9 +43,17 @@ export async function runUnifiedTick({call,bridge,now=new Date(),
  }
  return result;
 }
-export async function publisherMain({env=process.env,once=false,check=false}={}){
+export async function publisherMain({env=process.env,once=false,check=false,connectNative=false}={}){
  const call=paired.createWeeklyApi({env});
  const bridge=(action,post)=>paired.callLocalBridge(action,post,{env});
+ if(connectNative){
+  const history=await call('status');
+  if(!Array.isArray(history.pending))throw Error('publisher-pairing-unavailable');
+  const session=await openNativeCreator({env,connect:true});
+  await session.close();
+  console.log('pack-one-publisher:native-editor-connected');
+  return;
+ }
  if(check){
   const result=await call('check');
   if(result.status!=='connections-verified')throw Error('publisher-connection-unavailable');
@@ -63,7 +73,7 @@ export async function publisherMain({env=process.env,once=false,check=false}={})
  }while(!once);
 }
 if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
- publisherMain({once:process.argv.includes('--once'),check:process.argv.includes('--check-config')}).catch(()=>{
+ publisherMain({once:process.argv.includes('--once'),check:process.argv.includes('--check-config'),connectNative:process.argv.includes('--connect-native-editor')}).catch(()=>{
   console.error('pack-one-publisher:configuration-unavailable');process.exitCode=1;
  });
 }

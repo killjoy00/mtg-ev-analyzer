@@ -70,5 +70,37 @@ try{
  assert.equal((await first('SELECT snapshot_ticket_sha256 FROM patreon_weekly_runs WHERE week_end=$1::date',[week])).snapshot_ticket_sha256,hash);
  await q('DELETE FROM patreon_weekly_publisher_pairing WHERE singleton');
  assert.equal((await first('SELECT count(*) n FROM patreon_weekly_publisher_pairing')).n,'0');
+ // Exercise the real native migration with synthetic data and frozen fixture
+ // clock only. The original legacy receipt must survive the correction.
+ const nativeMigration=readFileSync('migrations/0099_weekly_native_publication.sql','utf8');
+ await q(nativeMigration.replaceAll('clock_timestamp()', "('"+at+"'::timestamptz)").replaceAll('statement_timestamp()', "('"+at+"'::timestamptz)").replaceAll('2026-11-30T15:33:00Z','2020-01-01T00:00:00Z').replaceAll('2026-12-06','2020-01-05'));
+ const d=await make(),nativePlacements=[a,d].map(({auth_id,name})=>({auth_id,name})),nativeLink='https://www.patreon.com/posts/999999999997';
+ await q("INSERT INTO patreon_weekly_native_runs(week_end,title,state,text_manifest,body_sha256,manifest_sha256,media_manifest,snapshot_ticket_sha256) VALUES($1::date,'Fixture native recap','claimed','[{}]'::jsonb,$2,$2,'[{}]'::jsonb,$2)",[week,hash]);
+ const nativeAdmit=()=>first('SELECT pack1_patreon_weekly_native_admit($1::date,$2::jsonb) ok',[week,JSON.stringify(nativePlacements)]);
+ const nativeConfirm=()=>first('SELECT pack1_patreon_weekly_native_confirm($1::date,$2::jsonb) ok',[week,JSON.stringify(nativePlacements)]);
+ assert.equal((await nativeAdmit()).ok,'f','disabled native publisher cannot admit');
+ await q('UPDATE patreon_weekly_native_config SET enabled=true WHERE singleton');
+ assert.equal((await nativeAdmit()).ok,'f','legacy receipt blocks replacement absent owner authorization');
+ await q("INSERT INTO patreon_weekly_native_replacements(week_end,original_public_url,authorized_at,expires_at) VALUES($1::date,$2,$3::timestamptz,$3::timestamptz+interval '7 days')",[week,link,at]);
+ await q('INSERT INTO results_preferences(auth_user_id,exclude_publications) VALUES($1::uuid,true)',[d.auth_id]);
+ assert.equal((await nativeAdmit()).ok,'f','opted-out name prevents external draft');
+ await q('UPDATE results_preferences SET exclude_publications=false WHERE auth_user_id=$1::uuid',[d.auth_id]);
+ assert.equal((await nativeAdmit()).ok,'t');
+ assert.equal((await nativeAdmit()).ok,'f','same native receipt cannot admit twice');
+ await q('UPDATE results_preferences SET exclude_publications=true WHERE auth_user_id=$1::uuid',[d.auth_id]);
+ assert.equal((await nativeConfirm()).ok,'f','opt-out between draft and Publish prevents confirmation');
+ await q('UPDATE results_preferences SET exclude_publications=false WHERE auth_user_id=$1::uuid',[d.auth_id]);
+ assert.equal((await nativeConfirm()).ok,'t');
+ assert.equal((await nativeConfirm()).ok,'f','Publish confirmation is one-shot');
+ await q('SELECT * FROM pack1_begin_account_deletion($1::uuid,$2::uuid)',[d.auth_id,d.player]);
+ const nativePending=await first('SELECT auth_user_id,deletion_requested_at FROM patreon_weekly_native_pending_names WHERE week_end=$1::date AND name_to_remove=$2',[week,d.name]);
+ assert.equal(nativePending.auth_user_id,null);assert.ok(nativePending.deletion_requested_at);
+ const nativeFinish=()=>first('SELECT pack1_patreon_weekly_native_finish($1::date,$2,$3::timestamptz) ok',[week,nativeLink,at]);
+ assert.equal((await nativeFinish()).ok,'t');
+ assert.equal((await nativeFinish()).ok,'t');
+ const nativeRemoved=await first('SELECT p.auth_user_id,t.reason,t.due_at=t.requested_at+interval \'28 days\' exact FROM results_publications p JOIN results_removal_tasks t ON p.id=t.publication_id WHERE p.link=$1 AND p.name_to_remove=$2',[nativeLink,d.name]);
+ assert.equal(nativeRemoved.auth_user_id,null);assert.equal(nativeRemoved.reason,'deletion');assert.equal(nativeRemoved.exact,'t');
+ assert.equal((await first('SELECT public_url FROM patreon_weekly_runs WHERE week_end=$1::date',[week])).public_url,link);
+ assert.equal((await first('SELECT public_url FROM patreon_weekly_native_runs WHERE week_end=$1::date',[week])).public_url,nativeLink);
  console.log('PASS private Patreon receipt, opt-out, pending deletion, removal, pairing rotation and snapshot binding');
 }finally{await q('ROLLBACK').catch(()=>{});client.release();await pool.end();}

@@ -17,6 +17,8 @@ on:
       - 'tests/pack-one-patreon-publisher.test.mjs'
       - 'scripts/package-weekly-windows.mjs'
       - 'weekly-patreon-contract.mjs'
+      - 'weekly-native-contract.mjs'
+      - 'worker/weekly-native-publisher.mjs'
       - 'patreon-post-read.mjs'
       - 'worker/weekly-publisher.mjs'
       - 'worker/season-publisher.mjs'
@@ -46,6 +48,8 @@ on:
       - 'tests/pack-one-patreon-publisher.test.mjs'
       - 'scripts/package-weekly-windows.mjs'
       - 'weekly-patreon-contract.mjs'
+      - 'weekly-native-contract.mjs'
+      - 'worker/weekly-native-publisher.mjs'
       - 'patreon-post-read.mjs'
       - 'worker/weekly-publisher.mjs'
       - 'worker/season-publisher.mjs'
@@ -81,7 +85,7 @@ jobs:
           python -m pip install pyinstaller==6.22.3 tzdata==2026.5
       - name: Validate private recap state machine and desktop adapter
         run: |
-          node --test tests/pack-one-weekly.test.mjs tests/pack-one-weekly-publish.test.mjs tests/pack-one-weekly-paired.test.mjs tests/pack-one-patreon-publisher.test.mjs tests/pack-one-season-editorial.test.mjs tests/pack-one-season-publisher.test.mjs tests/pack-one-lab-publisher.test.mjs
+          node --test tests/pack-one-weekly.test.mjs tests/pack-one-weekly-publish.test.mjs tests/pack-one-weekly-paired.test.mjs tests/pack-one-weekly-native.test.mjs tests/pack-one-patreon-publisher.test.mjs tests/pack-one-season-editorial.test.mjs tests/pack-one-season-publisher.test.mjs tests/pack-one-lab-publisher.test.mjs
           if ($LASTEXITCODE -ne 0) { throw 'Weekly JavaScript contract tests failed' }
           python -m unittest discover -s tests -p test_patreon_weekly_private.py -v
           if ($LASTEXITCODE -ne 0) { throw 'Private bridge contracts failed' }
@@ -146,4 +150,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "patreon-publisher-windows-${{ github.sha }}" dist/PackOnePatreonPublisher.zip dist/PublisherSHA256.txt --repo "${{ github.repository }}" --latest=false --target "${{ github.sha }}" --title 'Pack One Patreon Publisher for Windows' --notes 'Replaces both previous helpers. Close old helpers, extract the ZIP, and open PackOnePatreonPublisher.exe. Keep the existing pairing or generate one code in Pack One Admin > Patreon. Enable automatic posting once. All connected article types share this application and PostyBirb session; no database login or Patreon API token is needed.'
+          gh release create "patreon-publisher-windows-${{ github.sha }}" dist/PackOnePatreonPublisher.zip dist/PublisherSHA256.txt --repo "${{ github.repository }}" --latest=false --target "${{ github.sha }}" --title 'Pack One Patreon Publisher for Windows' --notes 'Replaces both previous helpers. Close old helpers, extract the ZIP, and open PackOnePatreonPublisher.exe. Keep the existing pairing or generate one code in Pack One Admin > Patreon. Enable automatic posting once. Monday uses the local Patreon creator editor; use Connect Patreon creator editor for a one-time sign-in, then enable native recaps in Pack One Admin after backend deployment. Other articles still use PostyBirb. No database login or Patreon API token is needed.'

@@ -76,6 +76,15 @@ try {
  await assert.rejects(verifyBaselineSchema(q,baseline.schema),/Unreviewed baseline triggers:.*pack1_results_on_deletion/);
  await q('DROP TRIGGER pack1_results_on_deletion ON account_deletion_operations');
  await q('DROP TRIGGER pack1_patreon_weekly_on_deletion ON account_deletion_operations');
+ // 0099 adds native recap pending-deletion capture after the frozen baseline.
+ // Check the guard rejects it, then remove only this later fixture trigger.
+ const nativeTriggerEvidence=async()=>(await q("SELECT pg_get_triggerdef(t.oid) definition,t.tgenabled,pg_get_functiondef(t.tgfoid) function_definition FROM pg_trigger t WHERE t.tgrelid='public.account_deletion_operations'::regclass AND t.tgname='pack1_patreon_weekly_native_on_deletion' AND NOT t.tgisinternal")).rows;
+ const installedNativeGuard=await nativeTriggerEvidence();
+ assert.equal(installedNativeGuard.length,1);
+ assert.equal(installedNativeGuard[0].tgenabled,'O');
+ await assert.rejects(verifyBaselineSchema(q,baseline.schema),/Unreviewed baseline triggers:.*pack1_patreon_weekly_native_on_deletion/);
+ await q('DROP TRIGGER pack1_patreon_weekly_native_on_deletion ON account_deletion_operations');
+ assert.deepEqual(await nativeTriggerEvidence(),[]);
  await q('DROP TRIGGER pack1_patreon_season_on_deletion ON account_deletion_operations');
  // Recreate the original baseline, then prove 0085 restores this new trigger.
  await q('DROP TRIGGER pack1_lab_task_immutable ON pack1_lab_task_jobs');
@@ -102,12 +111,15 @@ try {
  const first=await applyReleaseMigrations(client,{baseline});
  // Every release migration after the frozen baseline executes once.
  const afterBaseline=manifest.release_paths['secure-auth-release'].migrations.filter(m=>!Object.hasOwn(baseline.migrations,m));
- assert.deepEqual(afterBaseline,['0067_restore_serving_invalidation.sql','0068_puzzle_selection_features.sql','0069_v6_colour_components.sql','0070_v6_bridge_baseline_membership.sql','0071_habits_completed_covering_index.sql','0072_admin_trends_completed_covering_index.sql','0073_habits_acquisition_first_touch_idx.sql','0074_results_privacy_controls.sql','0075_results_privacy_launch.sql','0076_results_email_delivery.sql','0077_clear_easy_features.sql','0078_separate_news_email_consent.sql','0079_results_news_audience_guard.sql','0080_public_standings_eligibility.sql','0081_private_patreon_weekly_receipts.sql','0082_weekly_publisher_pairing.sql','0083_private_patreon_season_receipts.sql','0084_automatic_midseason_schedule.sql','0085_pack_one_lab.sql','0086_google_play_subscriptions.sql','0087_platform_attribution.sql','0088_sponsorship_campaigns.sql','0091_v7_rating_serving_lookup.sql','0092_filtered_practice_attributes.sql','0093_filtered_practice_details.sql','0094_filtered_practice_matrix.sql','0095_filtered_practice_sessions.sql','0096_filtered_practice_usage_index.sql','0097_custom_practice_measurement_exclusion.sql','0098_player_daily_predictions.sql']);
+ assert.deepEqual(afterBaseline,['0067_restore_serving_invalidation.sql','0068_puzzle_selection_features.sql','0069_v6_colour_components.sql','0070_v6_bridge_baseline_membership.sql','0071_habits_completed_covering_index.sql','0072_admin_trends_completed_covering_index.sql','0073_habits_acquisition_first_touch_idx.sql','0074_results_privacy_controls.sql','0075_results_privacy_launch.sql','0076_results_email_delivery.sql','0077_clear_easy_features.sql','0078_separate_news_email_consent.sql','0079_results_news_audience_guard.sql','0080_public_standings_eligibility.sql','0081_private_patreon_weekly_receipts.sql','0082_weekly_publisher_pairing.sql','0083_private_patreon_season_receipts.sql','0084_automatic_midseason_schedule.sql','0085_pack_one_lab.sql','0086_google_play_subscriptions.sql','0087_platform_attribution.sql','0088_sponsorship_campaigns.sql','0091_v7_rating_serving_lookup.sql','0092_filtered_practice_attributes.sql','0093_filtered_practice_details.sql','0094_filtered_practice_matrix.sql','0095_filtered_practice_sessions.sql','0096_filtered_practice_usage_index.sql','0097_custom_practice_measurement_exclusion.sql','0098_player_daily_predictions.sql','0099_weekly_native_publication.sql']);
  assert.equal(first.applied,afterBaseline.length);
  // Custom Practice ships through the reviewed release runner, not a side path.
  assert.deepEqual((await q("SELECT name,state,method FROM public.pack1_applied_migrations WHERE name ~ '^009[2-7]_' ORDER BY name")).rows.map(r=>[r.name,r.state,r.method]),afterBaseline.filter(m=>/^009[2-7]_/.test(m)).map(m=>[m,'applied','executed']));
  assert.deepEqual(await viewEvidence(),installedCustomViews,'The release runner installs the Custom Practice reporting views');
  assert.deepEqual(await mergeTriggerEvidence(),installedMergeGuard,'Reviewed 0087 restores the exact enabled merge trigger and function');
+ assert.deepEqual(await nativeTriggerEvidence(),installedNativeGuard,'Reviewed 0099 restores the exact enabled native publication deletion trigger and function');
+ assert.deepEqual((await q("SELECT state,method FROM public.pack1_applied_migrations WHERE name='0099_weekly_native_publication.sql'")).rows,[{state:'applied',method:'executed'}]);
+ assert.equal((await q('SELECT enabled FROM patreon_weekly_native_config WHERE singleton')).rows[0].enabled,false,'Native recaps remain disabled after migration');
  // This is the reviewed release path, not just the dev schema replay. Verify
  // every Play persistence boundary is present after the real release runner.
  const playSchema=(await q(`SELECT

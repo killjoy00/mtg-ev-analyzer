@@ -148,22 +148,24 @@ export async function collectWeeklyRecap(query,window,{now=new Date(),nameFor=pu
   weekly.push({environment,rows:await board(query,{start,end,environment,bestOf:LEADERBOARD_BEST_OF.week},placements,nameFor)});
   if(season)seasonBoards.push({environment,rows:await board(query,{start:date(season.start_date),end,environment,ratingPolicy:seasonRatingPolicy(environment,date(season.start_date))},placements,nameFor)});
  }
- const {STANDINGS_LINEAGE}=await import('../worker/draft-run-season.mjs');
- const {DRAFT_RUN_CORPUS_VERSION}=await import('../draft-run.mjs');
- const lineage=STANDINGS_LINEAGE[DRAFT_RUN_CORPUS_VERSION]||[DRAFT_RUN_CORPUS_VERSION];
+ // Highlight eligibility follows each saved Daily schedule, not the current
+ // deployment's corpus. A model release midweek must not erase earlier days.
+ const scheduledCorpus=(alias)=>`EXISTS (SELECT 1 FROM draft_run_schedules d
+  WHERE d.day=${alias}.challenge_date AND d.environment=${alias}.set_id
+  AND d.corpus_version=${alias}.details_json->>'corpus_version')`;
  const rows=(await query(`SELECT challenge_date::text AS day,set_id AS environment,count(*)::int AS runs,avg(score)::float8 AS mean
-  FROM scores WHERE mode='draft_run' AND challenge_date BETWEEN $1::date AND $2::date
-  AND set_id=ANY($3::text[]) AND details_json->>'corpus_version'=ANY($4::text[])
-  GROUP BY 1,2`,[start,end,pgArray(FORMATS),pgArray(lineage)])).rows;
+  FROM scores s WHERE mode='draft_run' AND challenge_date BETWEEN $1::date AND $2::date
+  AND set_id=ANY($3::text[]) AND ${scheduledCorpus('s')}
+  GROUP BY 1,2`,[start,end,pgArray(FORMATS)])).rows;
  const hardest=hardestDaily(rows);
  if(hardest)hardest.rows=await board(query,{start:hardest.day,end:hardest.day,environment:hardest.environment},placements,nameFor);
  const perfect=(await query(`SELECT s.challenge_date::text AS day,s.set_id AS environment,s.player_id::text,p.display_name
   FROM scores s JOIN players p ON p.id=s.player_id
   WHERE s.mode='draft_run' AND s.challenge_date BETWEEN $1::date AND $2::date
-  AND s.set_id=ANY($3::text[]) AND s.details_json->>'corpus_version'=ANY($4::text[]) AND s.score=100
+  AND s.set_id=ANY($3::text[]) AND ${scheduledCorpus('s')} AND s.score=100
   AND p.username_owned=true AND p.public_identity_hidden_at IS NULL
   AND EXISTS(SELECT 1 FROM account_links a WHERE a.player_id=s.player_id)
-  ORDER BY s.challenge_date,s.set_id,p.display_name LIMIT 1001`,[start,end,pgArray(FORMATS),pgArray(lineage)])).rows;
+  ORDER BY s.challenge_date,s.set_id,p.display_name LIMIT 1001`,[start,end,pgArray(FORMATS)])).rows;
  if(perfect.length===1001)throw Error('weekly-truncated-perfects');
  const perfectNames=await admitRows(query,perfect.map(r=>({...r,rank:1,score:100,average_score:100,days:1})),placements,nameFor);
  const perfectDailies=perfect.map((r,i)=>({day:r.day,environment:r.environment,name:perfectNames[i].name}));
