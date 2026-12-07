@@ -6,6 +6,7 @@ import {createHash,createHmac,randomBytes,createCipheriv,createDecipheriv} from 
 import {collectWeeklyRecap,weeklyDue,assertNamedPublicationTime} from '../scripts/pack-one-weekly-data.mjs';
 import {seasonAdminAction,seasonDeviceAction} from './season-publisher.mjs';
 import {labDeviceAction} from './lab-publisher.mjs';
+import {nativeAdminAction,nativeDeviceAction} from './weekly-native-publisher.mjs';
 import {findPublishedPatreonPost} from '../patreon-post-read.mjs';
 import {WEEKLY_PATH,ADMIN_WEEKLY_PATH,WEEKLY_TOKEN,WEEKLY_HASH,validWeekEnd,recapTitle,recapBody,uniquePlacements,validPublication} from '../weekly-patreon-contract.mjs';
 
@@ -39,7 +40,7 @@ export function openSnapshot(token,env,{tokenHash,now=new Date(),expectedVersion
   decipher.setAAD(AAD);decipher.setAuthTag(raw.subarray(12,28));
   const data=JSON.parse(Buffer.concat([decipher.update(raw.subarray(28)),decipher.final()]).toString('utf8'));
   if(data.version!==expectedVersion||data.tokenHash!==tokenHash||!Number.isFinite(data.expires)||data.expires<=now.getTime()||!Array.isArray(data.placements))throw Error();
-  if(expectedVersion===1)validWeekEnd(data.end);
+  if(expectedVersion===1||expectedVersion===4)validWeekEnd(data.end);
   else if(![2,3].includes(expectedVersion))throw Error();
   // Ticket integrity authenticates exact server-generated names and placement IDs.
   if(data.placements.length>2000)throw Error();
@@ -66,6 +67,7 @@ async function pairAdmin(request,{query,authAdmin,readJson,env,find,clock}){
  }
  if(request.method!=='POST')safe('not-found',404);
  const body=await readJson(request);
+ if(typeof body.action==='string'&&body.action.startsWith('native-admin-'))return nativeAdminAction(body,{query,find,clock});
  if(typeof body.action==='string'&&body.action.startsWith('season-admin-'))return seasonAdminAction(body,{query,clock});
  fields(body,['action','noticeConfirmed']);
  if(body.action==='revoke'){
@@ -111,6 +113,7 @@ async function device(request,{query,readJson,env,find,clock,collect}){
  if(!configured(env))safe('publisher-unavailable',503);
  const body=await readJson(request);
  const now=clock();
+ if(typeof body.action==='string'&&body.action.startsWith('native-'))return nativeDeviceAction(body,{query,clock,find,tokenHash,seal:data=>sealSnapshot(data,env),open:(token,options)=>openSnapshot(token,env,options),collect});
  if(typeof body.action==='string'&&body.action.startsWith('season-'))return seasonDeviceAction(body,{query,clock,find,tokenHash,seal:data=>sealSnapshot(data,env),open:(token,options)=>openSnapshot(token,env,options),metadata});
  if(typeof body.action==='string'&&body.action.startsWith('lab-'))return labDeviceAction(body,{query,clock,find,tokenHash,seal:data=>sealSnapshot(data,env),open:(token,options)=>openSnapshot(token,env,options),metadata,enabled:env.PACK1_LAB_PUBLICATION_ENABLED==='true'});
  switch(body.action){
@@ -126,6 +129,8 @@ async function device(request,{query,readJson,env,find,clock,collect}){
   }
   case 'prepare': {
    fields(body,['action']);
+   // Never submit the rejected composite on old desktop builds after cutover.
+   if(env.PACKONE_WEEKLY_LEGACY_RECAP_ENABLED!=='true')return {status:'outside-window'};
    const gate=recapDue(now);
    if(!gate)return {status:'outside-window'};
    const existing=await rowFor(query,gate.end);
@@ -140,6 +145,7 @@ async function device(request,{query,readJson,env,find,clock,collect}){
   }
   case 'claim': {
    fields(body,['action','ticket','image_sha256','width','height']);
+   if(env.PACKONE_WEEKLY_LEGACY_RECAP_ENABLED!=='true')safe('legacy-recap-disabled',409);
    const data=openSnapshot(body.ticket,env,{tokenHash,now}),gate=due(now),image=metadata(body);
    if(gate.end!==data.end)safe('outside-window',409);
    await assertNamedPublicationTime(query,now);
@@ -150,6 +156,7 @@ async function device(request,{query,readJson,env,find,clock,collect}){
   }
   case 'admit': {
    fields(body,['action','ticket','image_sha256']);
+   if(env.PACKONE_WEEKLY_LEGACY_RECAP_ENABLED!=='true')safe('legacy-recap-disabled',409);
    const data=openSnapshot(body.ticket,env,{tokenHash,now}),gate=due(now),run=await rowFor(query,data.end);
    if(gate.end!==data.end||!run||run.state!=='claimed'||run.snapshot_ticket_sha256!==digest(body.ticket)||run.image_sha256!==body.image_sha256)safe('claim-mismatch',409);
    if(await find(run.title))return {status:'unexpected-public-post'};
@@ -189,7 +196,7 @@ async function device(request,{query,readJson,env,find,clock,collect}){
   default:safe('invalid-request',400);
  }
 }
-export async function weeklyPublisherRoute(request,{query,json,readJson,authAdmin,env=process.env,clock=()=>new Date(),collect=collectWeeklyRecap,find=title=>findPublishedPatreonPost({title,token:env.PACKONE_WEEKLY_PATREON_READ_TOKEN,includePublishedAt:true})}){
+export async function weeklyPublisherRoute(request,{query,json,readJson,authAdmin,env=process.env,clock=()=>new Date(),collect=collectWeeklyRecap,find=(title,{absentId=null}={})=>findPublishedPatreonPost({title,token:env.PACKONE_WEEKLY_PATREON_READ_TOKEN,includePublishedAt:true,absentId})}){
  const path=new URL(request.url).pathname;
  try{
   const deps={query,readJson,authAdmin,env,clock,collect,find};
