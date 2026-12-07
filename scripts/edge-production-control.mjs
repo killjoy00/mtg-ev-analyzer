@@ -92,8 +92,8 @@ async function main(action) {
     const playerDaily=readPlayerDailyRelease();
     reviewedPlayerDailyRequest(request,playerDaily);
     const practice=readPlayerPracticeRelease();
-    reviewedPlayerPracticeRequest(request,practice);
-    fs.appendFileSync(process.env.GITHUB_OUTPUT,'operation='+operation+'\n'+'google_play='+googlePlayReleaseMode(request)+'\n'+'player_daily_selection='+playerDaily+'\n'+'player_practice_difficulty='+practice+'\n'+'sponsorship_delivery='+sponsorship.delivery+'\n'+'sponsorship_web_ready='+sponsorship.webReady+'\n');
+    const practiceRequest=reviewedPlayerPracticeRequest(request,practice);
+    fs.appendFileSync(process.env.GITHUB_OUTPUT,'operation='+operation+'\n'+'google_play='+googlePlayReleaseMode(request)+'\n'+'player_daily_selection='+playerDaily+'\n'+'player_practice_difficulty='+practice+'\n'+'player_practice_prepare='+(practiceRequest==='on')+'\n'+'sponsorship_delivery='+sponsorship.delivery+'\n'+'sponsorship_web_ready='+sponsorship.webReady+'\n');
     return;
   }
   if(!process.env.CLOUDFLARE_EDGE_TOKEN)throw Error('CLOUDFLARE_EDGE_TOKEN is required.');

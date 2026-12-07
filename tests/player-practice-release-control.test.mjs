@@ -51,3 +51,17 @@ test('dormant production maintenance cannot start even by ordinary dispatch',()=
  assert.equal(playerPracticeMaintenanceEnabled('off',{target:'development',event:'workflow_dispatch',authorizedPreparation:true}),true);
  assert.throws(()=>playerPracticeMaintenanceEnabled('invalid',{target:'production',event:'schedule'}));
 });
+
+test('active hotfix schema gate requires both reviewed migrations and enabled guards, never prediction readiness',async()=>{
+ const {verifyPlayerPracticeSchema}=await import('../scripts/verify-player-practice-schema.mjs');
+ const {createHash}=await import('node:crypto');
+ const rows=['0100_player_practice_predictions.sql','0101_player_practice_measurement_receipts.sql'].map(name=>({name,state:'applied',sha256:createHash('sha256').update(fs.readFileSync('migrations/'+name)).digest('hex')}));
+ let calls=0;
+ assert.equal(await verifyPlayerPracticeSchema(async sql=>{
+  assert.doesNotMatch(sql,/completed_at|row_count|SELECT .*trophy.*score|INSERT |UPDATE |DELETE /i);
+  return {rows:++calls===1?rows:[{ok:'t'}]};
+ }),true);
+ assert.equal(calls,2);
+ await assert.rejects(verifyPlayerPracticeSchema(async()=>({rows:rows.slice(0,1)})),/ledger incomplete/);
+ calls=0;await assert.rejects(verifyPlayerPracticeSchema(async()=>({rows:++calls===1?rows:[{ok:false}]})),/prerequisites/);
+});

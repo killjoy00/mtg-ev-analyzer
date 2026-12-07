@@ -189,8 +189,11 @@ jobs:
           PACK1_RECOVERY_BRANCH_ID="$DEV_BRANCH" PACK1_RECOVERY_REVIEW_TOKEN="reviewed-1272-dev-ledger-recovery-20261115" DATABASE_URL="$connection" node scripts/recover-habits-development-migration.mjs
           DATABASE_URL="$connection" node scripts/apply-release-migrations.mjs secure-auth-release
           # Separate owner-gated Practice schema; ordinary releases must not install it.
-          if [[ "${{ steps.request.outputs.player_practice_difficulty }}" != off ]]; then
+          if [[ "${{ steps.request.outputs.player_practice_prepare }}" == true ]]; then
             DATABASE_URL="$connection" node scripts/apply-release-migrations.mjs player-practice-release
+          fi
+          if [[ "${{ steps.request.outputs.player_practice_difficulty }}" != off ]]; then
+            DATABASE_URL="$connection" node scripts/verify-player-practice-schema.mjs
           fi
           DATABASE_URL="$connection" node scripts/verify-neon-schema.mjs
           # No campaign is authorized to be scheduled during this first rollout.
@@ -218,7 +221,7 @@ jobs:
           DATABASE_URL="$connection" bash scripts/run-player-daily-precompute.sh --verify
 
       - name: Prepare and verify Practice predictions for development
-        if: steps.request.outputs.player_practice_difficulty != 'off'
+        if: steps.request.outputs.player_practice_prepare == 'true'
         env:
           PACK1_PLAYER_PRACTICE_PRECOMPUTE: '1'
         shell: bash
@@ -333,8 +336,11 @@ jobs:
           echo "::add-mask::$connection"
           DATABASE_URL="$connection" node scripts/apply-release-migrations.mjs secure-auth-release
           # Separate owner-gated Practice schema; ordinary releases must not install it.
-          if [[ "${{ steps.request.outputs.player_practice_difficulty }}" != off ]]; then
+          if [[ "${{ steps.request.outputs.player_practice_prepare }}" == true ]]; then
             DATABASE_URL="$connection" node scripts/apply-release-migrations.mjs player-practice-release
+          fi
+          if [[ "${{ steps.request.outputs.player_practice_difficulty }}" != off ]]; then
+            DATABASE_URL="$connection" node scripts/verify-player-practice-schema.mjs
           fi
           DATABASE_URL="$connection" node scripts/verify-neon-schema.mjs
           # No campaign is authorized to be scheduled during this first rollout.
@@ -362,7 +368,7 @@ jobs:
           DATABASE_URL="$connection" bash scripts/run-player-daily-precompute.sh --verify
 
       - name: Prepare and verify Practice predictions for production
-        if: steps.request.outputs.player_practice_difficulty != 'off'
+        if: steps.request.outputs.player_practice_prepare == 'true'
         env:
           PACK1_PLAYER_PRACTICE_PRECOMPUTE: '1'
         shell: bash

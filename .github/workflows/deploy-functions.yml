@@ -157,12 +157,12 @@ jobs:
           echo "YOUTUBE_ANALYTICS_CONFIGURED=$([[ $present -eq 3 ]] && echo true || echo false)" >> "$GITHUB_ENV"
           if [[ $present -eq 0 ]]; then echo '::notice::YouTube Analytics is not configured; Admin Insights will say so.'; fi
 
-      - name: Verify already prepared Practice ratings before deployment
+      - name: Verify installed Practice schema without blocking a hotfix on missing batches
         if: env.PLAYER_PRACTICE_DIFFICULTY != 'off'
         run: |
           set -euo pipefail
           connection=$(cat "$RUNNER_TEMP/target.connection")
-          PACK1_PLAYER_PRACTICE_PRECOMPUTE=1 DATABASE_URL="$connection" node scripts/packone-materialize-player-practice.mjs --verify
+          DATABASE_URL="$connection" node scripts/verify-player-practice-schema.mjs
 
       - name: Build and verify all bundles before upload
         run: node scripts/build-neon-functions.mjs "$RUNNER_TEMP/pack1-bundles" "$RELEASE_COMMIT"

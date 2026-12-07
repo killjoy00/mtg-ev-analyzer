@@ -127,7 +127,8 @@
         "scripts/featured-pick.mjs",
         "worker/player-practice-*.mjs",
         "scripts/packone-materialize-player-practice.mjs",
-        ".github/workflows/player-practice-precompute.yml"
+        ".github/workflows/player-practice-precompute.yml",
+        "scripts/verify-player-practice-schema.mjs"
       ],
       "suites": [
         "tests/draft-run-backend-smoke.mjs",
@@ -215,7 +216,8 @@
         "scripts/score-filtered-practice.mjs",
         "worker/player-practice-*.mjs",
         "scripts/packone-materialize-player-practice.mjs",
-        ".github/workflows/player-practice-precompute.yml"
+        ".github/workflows/player-practice-precompute.yml",
+        "scripts/verify-player-practice-schema.mjs"
       ],
       "suites": [
         "tests/corpus-admin-backend-smoke.mjs",

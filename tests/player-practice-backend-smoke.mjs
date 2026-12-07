@@ -8,8 +8,10 @@ import {DRAFT_RUN_CORPUS_VERSION} from '../draft-run.mjs';
 import {DRAFT_RUN_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
 import {PLAYER_PRACTICE_DIFFICULTY_VERSION,comparablePlayerPracticeReroll,ratePlayerPractice} from '../worker/player-practice-difficulty.mjs';
 import {loadPracticeContext,loadPracticeRatingScope,currentPracticeAnchor} from '../worker/player-practice-cache.mjs';
-import {selectCachedDatabaseRun,loadCachedCustomSetMetadata} from '../worker/draft-run-selection.mjs';
+import {selectCachedDatabaseRun,loadCachedCustomSetMetadata,loadPuzzleMetadata,selectDatabaseReroll} from '../worker/draft-run-selection.mjs';
 import {countFilteredPractice} from '../worker/filtered-practice-service.mjs';
+import {selectPlayerPracticeReroll} from '../worker/player-practice-reroll.mjs';
+import {publicDifficulty} from '../draft-run-difficulty.mjs';
 import {materializePracticeDay,verifyPracticeDay,refreshPractice,verifyPractice} from '../scripts/packone-materialize-player-practice.mjs';
 import {maintainFilteredPractice} from '../scripts/filtered-practice-maintain.mjs';
 if(!process.argv.includes('--dev-fixtures')||!process.env.PACK1_CI_CONNECTION||process.argv[2]!==process.env.PACK1_CI_CONNECTION||!process.env.CI_RESOURCE_EXPIRES||!/^br-[a-z0-9-]+$/.test(process.env.PACK1_CI_BRANCH_ID||''))
@@ -260,6 +262,58 @@ try{
  stage='filtered-reroll';
  filtered=await checkedMove(filtered);assert.equal((await stored(filtered)).difficulty_anchors[0].current.band,'medium');
  await pickTrophy(filtered);
+ stage='performance';
+ if(full){
+  const perfGuest=await call(growth,'/v1/session',{displayName:'QA calibrated benchmark fixture'});
+  const samples={legacy:{start:[],reroll:[]},calibrated:{start:[],reroll:[]}},plans=[];
+  const planSummary=p=>{
+   const nodes=[];const walk=n=>{nodes.push({node:n['Node Type'],index:n['Index Name']||null,rows:n['Actual Rows'],loops:n['Actual Loops']});for(const c of n.Plans||[])walk(c);};walk(p.Plan);
+   return {execution_ms:p['Execution Time'],planning_ms:p['Planning Time'],shared_hit:p.Plan['Shared Hit Blocks'],shared_read:p.Plan['Shared Read Blocks'],nodes};
+  };
+  // Same endpoint, same branch, alternating mode/order. QA-only sessions,
+  // six samples for each mode/environment. Report all outcomes and timings.
+  for(const environment of ['powered-cube','mixed']){
+   for(let i=0;i<6;i++)for(const mode of i%2?['calibrated','legacy']:['legacy','calibrated']){
+    process.env.PACK1_PLAYER_PRACTICE_DIFFICULTY=mode==='calibrated'?'on':'off';
+    const startLabel='perf-'+environment+'-'+mode+'-start',rerollLabel='perf-'+environment+'-'+mode+'-reroll';
+    const run=await call(api,'/v1/runs',{environment},perfGuest.token,200,startLabel);
+    assert.equal(run.difficulty_version,mode==='calibrated'?version:DRAFT_RUN_DIFFICULTY_VERSION);
+    const response=await call(api,'/v1/runs/'+run.id+'/reroll',{round:0,puzzleId:run.current.puzzle_id,revision:run.revision,type:'pack'},perfGuest.token,[200,409],rerollLabel);
+    samples[mode].start.push({environment,ms:timings[startLabel].at(-1)});
+    samples[mode].reroll.push({environment,status:response.status,ms:timings[rerollLabel].at(-1)});
+    // Capture one actual candidate-query plan in each mode and environment,
+    // using the recorded pre-reroll source and seed from the real API run.
+    if(i===0){
+     const row=await stored(run),[source]=await loadPuzzleMetadata(q,V,[run.current.puzzle_id],DRAFT_RUN_DIFFICULTY_VERSION);
+     const raw=(await q('SELECT environment,selection_version,serving_policy_version,day FROM draft_run_sessions WHERE id=$1::uuid',[run.id])).rows[0];
+     let candidate=null;
+     const capture=async(sql,params)=>{if(/ORDER BY (?:p\\.)?distance.*LIMIT 20/s.test(sql))candidate={sql,params};return q(sql,params);};
+     if(mode==='legacy')await selectDatabaseReroll(capture,V,source,{environment,type:'pack',round:0,seed:row.seed,excludedSources:row.seen_sources,selectionVersion:raw.selection_version,servingPolicyVersion:raw.serving_policy_version,difficultyVersion:DRAFT_RUN_DIFFICULTY_VERSION,anchor:publicDifficulty(source),day});
+     else {
+      const receipts=unpack((await q('SELECT difficulty_anchors FROM draft_run_sessions WHERE id=$1::uuid',[run.id])).rows[0].difficulty_anchors);
+      const original=receipts[0].original;
+      await selectPlayerPracticeReroll(capture,{...row,...raw,corpus_version:V,puzzle_ids:[run.current.puzzle_id,...row.puzzle_ids.slice(1)],difficulty_anchors:[{original,current:original,history:[original]},...row.difficulty_anchors.slice(1)]},{round:0,type:'pack',day});
+     }
+     assert.ok(candidate,'Expected actual candidate SQL for plan');
+     const plan=(await q('EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) '+candidate.sql,candidate.params)).rows[0]['QUERY PLAN'][0];
+     plans.push({environment,mode,...planSummary(plan)});
+    }
+   }
+  }
+  const summary={};
+  for(const [mode,data] of Object.entries(samples))for(const kind of ['start','reroll'])for(const environment of ['mixed','powered-cube']){
+   const rows=data[kind].filter(x=>x.environment===environment),values=rows.filter(x=>kind==='start'||x.status===200).map(x=>x.ms).sort((a,b)=>a-b);
+   assert.ok(values.length>=4,'Insufficient successful paired performance samples');
+   summary[environment+'-'+mode+'-'+kind]={n:rows.length,success:values.length,p50_ms:values[Math.ceil(values.length*.5)-1],p95_ms:values[Math.ceil(values.length*.95)-1]};
+  }
+  const storage=(await q(`SELECT (SELECT count(*)::bigint FROM draft_run_player_practice_predictions) rows,
+   pg_relation_size('draft_run_player_practice_predictions') heap_bytes,
+   pg_indexes_size('draft_run_player_practice_predictions') index_bytes,
+   pg_total_relation_size('draft_run_player_practice_predictions') total_bytes,
+   pg_total_relation_size('draft_run_player_practice_batches') batch_bytes`)).rows[0];
+  console.log(JSON.stringify({playerPracticePerformance:'measured',summary,plans,storage}));
+  process.env.PACK1_PLAYER_PRACTICE_DIFFICULTY='on';
+ }
  stage='availability';
  if(full){
   // One deterministic anchor per public band and pick position in every

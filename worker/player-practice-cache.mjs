@@ -1,9 +1,9 @@
 // #2018: authoritative private Practice cache and immutable session receipts.
 import {createHash} from 'node:crypto';
-import {loadPlayerDailyContext} from './player-daily-model.mjs';
+import {validateServingCalendar,PLAYER_DAILY_CALENDAR_SQL,PLAYER_DAILY_SNAPSHOT_SQL} from './player-daily-model.mjs';
 import {rawRecency,boundedRecency} from './player-daily-recency.mjs';
 import {PLAYER_PRACTICE_DIFFICULTY_VERSION,playerPracticeBand,comparablePlayerPracticeReroll,PRACTICE_REROLL_TOLERANCES} from './player-practice-difficulty.mjs';
-import {loadLiveSetMetadata,toPgArray,servingCacheUnavailable} from './draft-run-selection.mjs';
+import {toPgArray,servingCacheUnavailable} from './draft-run-selection.mjs';
 import {liveRegularSets} from '../daily-selection.mjs';
 import {DRAFT_RUN_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
 import {SERVING_POLICY_VERSION} from '../serving-quality.mjs';
@@ -23,8 +23,23 @@ export function practiceFeatureHash(ctx,setId){
  return digest([b.age,b.rankLog,b.current,b.previous]);
 }
 export async function loadPracticeContext(query,{day,corpusVersion}){
- const ctx=await loadPlayerDailyContext(query,{day,corpusVersion,difficultyVersion:DRAFT_RUN_DIFFICULTY_VERSION,servingPolicyVersion:SERVING_POLICY_VERSION});
- const metadata=await loadLiveSetMetadata(query,corpusVersion);
+ // One consistent MVCC read, rather than three sequential SQL-over-HTTP
+ // requests. Reuse the exact frozen calendar/snapshot queries; never change
+ // Daily's own context path or its model.
+ const row=(await query(`SELECT
+  (SELECT jsonb_agg(to_jsonb(c) ORDER BY c.set_id) FROM (${PLAYER_DAILY_CALENDAR_SQL}) c) calendar,
+  (SELECT to_jsonb(s) FROM (${PLAYER_DAILY_SNAPSHOT_SQL}) s) snapshot,
+  (SELECT jsonb_agg(to_jsonb(p) ORDER BY p.set_id) FROM (
+    SELECT e.set_id,e.release_date::text,e.status,e.regular_run,e.set_name
+    FROM draft_run_environment_policy e JOIN corpus_set_versions v ON v.set_id=e.set_id
+    WHERE v.corpus_version=$1 AND e.status='Live'
+  ) p) metadata`,[corpusVersion,DRAFT_RUN_DIFFICULTY_VERSION,SERVING_POLICY_VERSION])).rows[0];
+ const unpack=v=>typeof v==='string'?JSON.parse(v):v;
+ const calendar=validateServingCalendar(unpack(row?.calendar)||[],day),snapshot=unpack(row?.snapshot);
+ if(!snapshot||!/^\\d+$/.test(String(snapshot.snapshot_id))||!/^\\d+$/.test(String(snapshot.serving_revision)))
+  throw Object.assign(servingCacheUnavailable(),{playerDailyReason:'serving_snapshot_unavailable'});
+ const ctx={...calendar,corpusVersion,snapshotId:String(snapshot.snapshot_id),servingRevision:String(snapshot.serving_revision)};
+ const metadata=unpack(row?.metadata)||[];
  const regular=liveRegularSets(metadata,day).map(s=>s.set_id);
  const cube=metadata.some(s=>s.set_id==='powered-cube');
  if(!regular.length)throw servingCacheUnavailable();
