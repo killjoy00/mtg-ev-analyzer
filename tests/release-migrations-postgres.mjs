@@ -76,6 +76,15 @@ try {
  await assert.rejects(verifyBaselineSchema(q,baseline.schema),/Unreviewed baseline triggers:.*pack1_results_on_deletion/);
  await q('DROP TRIGGER pack1_results_on_deletion ON account_deletion_operations');
  await q('DROP TRIGGER pack1_patreon_weekly_on_deletion ON account_deletion_operations');
+ // 0099 adds native recap pending-deletion capture after the frozen baseline.
+ // Check the guard rejects it, then remove only this later fixture trigger.
+ const nativeTriggerEvidence=async()=>(await q("SELECT pg_get_triggerdef(t.oid) definition,t.tgenabled,pg_get_functiondef(t.tgfoid) function_definition FROM pg_trigger t WHERE t.tgrelid='public.account_deletion_operations'::regclass AND t.tgname='pack1_patreon_weekly_native_on_deletion' AND NOT t.tgisinternal")).rows;
+ const installedNativeGuard=await nativeTriggerEvidence();
+ assert.equal(installedNativeGuard.length,1);
+ assert.equal(installedNativeGuard[0].tgenabled,'O');
+ await assert.rejects(verifyBaselineSchema(q,baseline.schema),/Unreviewed baseline triggers:.*pack1_patreon_weekly_native_on_deletion/);
+ await q('DROP TRIGGER pack1_patreon_weekly_native_on_deletion ON account_deletion_operations');
+ assert.deepEqual(await nativeTriggerEvidence(),[]);
  await q('DROP TRIGGER pack1_patreon_season_on_deletion ON account_deletion_operations');
  // Recreate the original baseline, then prove 0085 restores this new trigger.
  await q('DROP TRIGGER pack1_lab_task_immutable ON pack1_lab_task_jobs');
@@ -108,6 +117,9 @@ try {
  assert.deepEqual((await q("SELECT name,state,method FROM public.pack1_applied_migrations WHERE name ~ '^009[2-7]_' ORDER BY name")).rows.map(r=>[r.name,r.state,r.method]),afterBaseline.filter(m=>/^009[2-7]_/.test(m)).map(m=>[m,'applied','executed']));
  assert.deepEqual(await viewEvidence(),installedCustomViews,'The release runner installs the Custom Practice reporting views');
  assert.deepEqual(await mergeTriggerEvidence(),installedMergeGuard,'Reviewed 0087 restores the exact enabled merge trigger and function');
+ assert.deepEqual(await nativeTriggerEvidence(),installedNativeGuard,'Reviewed 0099 restores the exact enabled native publication deletion trigger and function');
+ assert.deepEqual((await q("SELECT state,method FROM public.pack1_applied_migrations WHERE name='0099_weekly_native_publication.sql'")).rows,[{state:'applied',method:'executed'}]);
+ assert.equal((await q('SELECT enabled FROM patreon_weekly_native_config WHERE singleton')).rows[0].enabled,false,'Native recaps remain disabled after migration');
  // This is the reviewed release path, not just the dev schema replay. Verify
  // every Play persistence boundary is present after the real release runner.
  const playSchema=(await q(`SELECT
