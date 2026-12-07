@@ -218,6 +218,9 @@ jobs:
           token_format: access_token
           access_token_scopes: https://www.googleapis.com/auth/androidpublisher
 
+      # A bundle Play already holds (released to Internal Testing first) is
+      # reused when its digest matches; Play refuses a second upload of a
+      # version code. A new bundle is uploaded as an Internal Testing draft.
       - id: upload
         name: Upload exact AAB to Google Play Internal Testing
         env:
@@ -225,7 +228,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          result="$(node .github/scripts/play-exact-internal-release.mjs             "${{ steps.artifact.outputs.aab }}"             "${{ steps.request.outputs.version_code }}")"
+          result="$(node .github/scripts/play-exact-internal-release.mjs             "${{ steps.artifact.outputs.aab }}"             "${{ steps.request.outputs.version_code }}" --reuse-existing)"
           echo "$result"
           version="$(node -e 'const v=JSON.parse(process.argv[1]); process.stdout.write(String(v.versionCode))' "$result")"
           [[ "$version" == "${{ steps.request.outputs.version_code }}" ]]
