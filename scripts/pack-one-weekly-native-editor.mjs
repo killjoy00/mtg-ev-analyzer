@@ -245,8 +245,10 @@ async function setAlt(page,image,alt){
  const until=Date.now()+12000;
  while(await image.getAttribute('alt')!==alt){if(Date.now()>=until)throw Error('native-editor-alt-not-retained');await sleep(250);}
 }
-export async function publishNativeInEditor({session,editorial,media,pack,onSubmit}){
- if(!checkNativePackage(pack)||typeof onSubmit!=='function')throw Error('native-editor-package-invalid');
+export const NATIVE_DIAGNOSTIC_TITLE='Pack One publisher diagnostic — DO NOT PUBLISH';
+export async function publishNativeInEditor({session,editorial,media,pack,onSubmit,diagnostic=false}){
+ if(!checkNativePackage(pack)||(diagnostic?onSubmit!==undefined:typeof onSubmit!=='function'))throw Error('native-editor-package-invalid');
+ const draftTitle=diagnostic?NATIVE_DIAGNOSTIC_TITLE:editorial.title;
  const {context,page}=session;
  let stage='creator';
  try{
@@ -266,8 +268,8 @@ export async function publishNativeInEditor({session,editorial,media,pack,onSubm
   stage='audience';
   await choosePublic(page);
   stage='text';
-  await title.fill(editorial.title);
-  if(await title.inputValue()!==editorial.title)throw Error('native-editor-title-mismatch');
+  await title.fill(draftTitle);
+  if(await title.inputValue()!==draftTitle)throw Error('native-editor-title-mismatch');
 
   // Paste native headings and paragraphs with a unique short placeholder per
   // inline media position. Use the documented inline file chooser, never
@@ -299,7 +301,7 @@ export async function publishNativeInEditor({session,editorial,media,pack,onSubm
    if(Date.now()>=expectedUntil)throw Error('native-editor-draft-content-mismatch');
    await sleep(400);
   }
-  if(await title.inputValue()!==editorial.title||!creatorUrl(page)||await body.locator('[data-type="paywallBreakpoint"]').count())throw Error('native-editor-draft-invalid');
+  if(await title.inputValue()!==draftTitle||!creatorUrl(page)||await body.locator('[data-type="paywallBreakpoint"]').count())throw Error('native-editor-draft-invalid');
   // Recheck audience and all names immediately before the external handoff.
   stage='audience';
   await assertPublicAudience(page);
@@ -307,6 +309,9 @@ export async function publishNativeInEditor({session,editorial,media,pack,onSubm
   await assertNativeCreator(page);
   await page.bringToFront();
   const publish=await required(page,[role('button',/^Publish(?: now)?$/i)]);
+  // Explicit owner-invoked, synthetic-only diagnostic stops before any
+  // Publish action or consent handoff, even when all editor checks pass.
+  if(diagnostic)return {diagnosticVerified:true};
   await onSubmit();
   stage='publish';
   await publish.click();
