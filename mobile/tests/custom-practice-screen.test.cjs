@@ -27,7 +27,7 @@ async function fixture({ capabilities = ['custom_corpus'], saved = null } = {}) 
     '@/src/api/guest': { ensureGuestSession: async () => session },
     '@/src/api/draftRun': {
       loadPracticeCapabilities: async () => ({ capabilities }),
-      loadPracticeSets: async () => ({ sets: [{ set_id: 'hob', set_name: 'The Hobbit' }, { set_id: 'msh', set_name: 'Marvel Super Heroes' }] }),
+      loadPracticeSets: async () => ({ sets: [{ set_id: 'ktk', set_name: 'Khans of Tarkir', release_date: '2014-09-26' }, { set_id: 'msh', set_name: 'Marvel Super Heroes', release_date: '2026-06-26' }, { set_id: 'hob', set_name: 'The Hobbit', release_date: '2026-11-14' }] }),
       countPracticeFilters: async (_session, request) => {
         calls.counts.push(request);
         return request.filters.packRarity ? { matchingPicks: 5, playable: false } : { matchingPicks: 1284, playable: true };
@@ -111,6 +111,9 @@ test('card search adds a removable choice from the chosen sets', async () => {
 test('saved choices reopen, and players without Elite see the membership path', async () => {
   const saved = await fixture({ saved: { setIds: ['msh', 'gone'], filters: { difficulty: ['hard'], retired: ['x'] } } });
   try {
+    // A saved choice reopens with Sets closed and summarized.
+    assert.equal(saved.find('Marvel Super Heroes'), undefined);
+    await saved.press('Sets, Marvel Super Heroes');
     assert.equal(saved.find('Marvel Super Heroes').props.accessibilityState.checked, true);
     assert.equal(saved.find('The Hobbit').props.accessibilityState.checked, false);
     assert.equal(saved.find('Expert Mode').props.accessibilityState.selected, true);
@@ -121,4 +124,26 @@ test('saved choices reopen, and players without Elite see the membership path', 
     await locked.press('Membership');
     assert.deepEqual(locked.calls.push, ['/membership']);
   } finally { await locked.close(); }
+});
+
+test('many sets: newest first, search narrows the list, All sets and Clear change every box', async () => {
+  const screen = await fixture();
+  try {
+    const order = screen.root.root.findAll((node) => node.type === 'Pressable' && node.props.accessibilityRole === 'checkbox')
+      .slice(0, 3).map((node) => rendered(node).replace('✓', '').trim());
+    assert.deepEqual(order, ['The Hobbit', 'Marvel Super Heroes', 'Khans of Tarkir']);
+    const search = screen.root.root.findAll((node) => node.type === 'TextInput' && node.props.accessibilityLabel === 'Search sets')[0];
+    await act(async () => { search.props.onChangeText('khan'); });
+    assert.ok(screen.find('Khans of Tarkir'));
+    assert.equal(screen.find('The Hobbit'), undefined);
+    await act(async () => { search.props.onChangeText('zzz'); });
+    assert.match(screen.text(), /No sets match\. Try another name\./);
+    await act(async () => { search.props.onChangeText(''); });
+    await screen.press('All sets');
+    assert.ok(screen.find('Sets, All sets (3)'));
+    await screen.press('Clear');
+    assert.ok(screen.find('Sets, None chosen'));
+    assert.match(screen.text(), /Choose at least one set\./);
+    assert.equal(screen.start().props.disabled, true);
+  } finally { await screen.close(); }
 });

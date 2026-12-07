@@ -34,3 +34,12 @@ test('rarity stays single-choice and presets are recognized in any order', () =>
   assert.equal(native.matchCountText(1), '1 pick matches');
   assert.equal(native.matchCountText(1284), '1,284 picks match');
 });
+
+test('set order and the closed Sets summary match the web', () => {
+  const sets = [{ set_id: 'ktk', set_name: 'Khans of Tarkir', release_date: '2014-09-26' }, { set_id: 'hob', set_name: 'The Hobbit', release_date: '2026-11-14' }, { set_id: 'aaa', set_name: 'Alpha', release_date: null }];
+  assert.deepEqual(native.orderSets(sets).map((set) => set.set_id), ['hob', 'ktk', 'aaa']);
+  assert.equal(native.setSummary([], 30), 'None chosen');
+  assert.equal(native.setSummary(['The Hobbit', 'Khans of Tarkir'], 30), 'The Hobbit, Khans of Tarkir');
+  assert.equal(native.setSummary(['A', 'B', 'C', 'D'], 30), 'A +3 more');
+  assert.equal(native.setSummary(Array.from({ length: 30 }, (_, i) => 'S' + i), 30), 'All sets (30)');
+});

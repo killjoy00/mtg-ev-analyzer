@@ -59,13 +59,31 @@ function groupMarkup(group,selected) {
   }).join('')}</details>`;
 }
 
-export function renderCustomPractice(root,{sets,api,start,saved=savedCustomPractice()}) {
+// Newest sets first, as players look for the latest set.
+export function orderSets(sets) {
+  return [...sets].sort((a,b)=>String(b.release_date??'').localeCompare(String(a.release_date??''))||String(a.set_name??a.set_id).localeCompare(String(b.set_name??b.set_id)));
+}
+
+// The closed Sets row names what's chosen without listing thirty sets.
+export function setSummary(names,total) {
+  if(!names.length)return 'None chosen';
+  if(total>1&&names.length===total)return `All sets (${total})`;
+  if(names.length<=2)return names.join(', ');
+  return `${names[0]} +${names.length-1} more`;
+}
+
+export function renderCustomPractice(root,{sets:rawSets,api,start,saved=savedCustomPractice()}) {
+  const sets=orderSets(rawSets);
   const available=new Set(sets.map(s=>s.set_id));
   const initialSets=(saved?.setIds||[]).filter(id=>available.has(id));
   const state={setIds:initialSets.length?initialSets:sets.slice(0,1).map(s=>s.set_id),filters:knownFilters(saved?.filters),playable:true,countSeq:0};
   root.innerHTML=`<section class="practice-picker custom-practice"><p class="eyebrow">Elite practice</p><h1>Custom Practice</h1><p>Choose your sets, then pick the spots you want to practice. You’ll get eight picks that match.</p>
   <form id="practice-sets" novalidate>
-   <fieldset class="cp-sets"><legend>Sets</legend>${sets.map(s=>`<label><input type="checkbox" name="set" value="${esc(s.set_id)}" ${state.setIds.includes(s.set_id)?'checked':''}>${esc(s.set_name||s.set_id.toUpperCase())}</label>`).join('')}</fieldset>
+   <details class="cp-setbox" ${initialSets.length?'':'open'}><summary>Sets<span data-set-summary></span></summary>
+    <div class="cp-set-tools"><input type="search" autocomplete="off" placeholder="Search sets" aria-label="Search sets" data-set-search><button type="button" class="button secondary" data-all-sets>All sets</button><button type="button" class="button secondary" data-clear-sets>Clear</button></div>
+    <fieldset class="cp-sets"><legend class="cp-hidden">Sets</legend>${sets.map(s=>`<label data-set-name="${esc(`${s.set_name||''} ${s.set_id}`.toLowerCase())}"><input type="checkbox" name="set" value="${esc(s.set_id)}" ${state.setIds.includes(s.set_id)?'checked':''}>${esc(s.set_name||s.set_id.toUpperCase())}</label>`).join('')}</fieldset>
+    <p class="cp-empty" data-no-sets hidden>No sets match. Try another name.</p>
+   </details>
    <div class="cp-presets-block"><p class="cp-heading" id="cp-presets-label">Presets</p><div class="cp-presets" role="group" aria-labelledby="cp-presets-label">${FILTER_PRESETS.map(p=>`<button type="button" data-preset="${p.id}" aria-pressed="false">${esc(p.label)}</button>`).join('')}</div></div>
    <div class="cp-groups"><p class="cp-heading">Filters</p>${FILTER_GROUPS.map(g=>groupMarkup(g,state.filters)).join('')}</div>
    <div class="cp-footer"><p class="cp-count" role="status" aria-live="polite"></p><div class="cp-actions"><button type="button" class="button secondary" data-clear>Clear filters</button><button class="button primary" data-start>Start practice</button></div></div>
@@ -91,7 +109,9 @@ export function renderCustomPractice(root,{sets,api,start,saved=savedCustomPract
       }catch(e){if(seq===state.countSeq)setStatus(esc(e.message||'Couldn’t check your filters. Try again.'),false);}
     },350);
   };
-  const changed=()=>{refreshPresets();refreshGroups();scheduleCount();};
+  const nameOf=new Map(sets.map(s=>[s.set_id,s.set_name||s.set_id.toUpperCase()]));
+  const refreshSets=()=>{root.querySelector('[data-set-summary]').textContent=setSummary(sets.filter(s=>state.setIds.includes(s.set_id)).map(s=>nameOf.get(s.set_id)),sets.length);};
+  const changed=()=>{refreshSets();refreshPresets();refreshGroups();scheduleCount();};
   const syncInputs=()=>{
     for(const input of form.querySelectorAll('.cp-filter input[type=checkbox]'))input.checked=(state.filters[input.name]||[]).includes(input.value);
     for(const select of form.querySelectorAll('.cp-filter select'))select.value=state.filters[select.name]?.[0]||'';
@@ -115,6 +135,15 @@ export function renderCustomPractice(root,{sets,api,start,saved=savedCustomPract
     syncInputs();changed();
   });
   root.querySelector('[data-clear]').addEventListener('click',()=>{state.filters={};syncInputs();changed();});
+  const setBoxes=()=>[...form.querySelectorAll('input[name="set"]')];
+  const chooseSets=ids=>{for(const box of setBoxes())box.checked=ids.includes(box.value);state.setIds=setBoxes().filter(b=>b.checked).map(b=>b.value);changed();};
+  root.querySelector('[data-all-sets]').addEventListener('click',()=>chooseSets(sets.map(s=>s.set_id)));
+  root.querySelector('[data-clear-sets]').addEventListener('click',()=>chooseSets([]));
+  root.querySelector('[data-set-search]').addEventListener('input',event=>{
+    const term=event.target.value.trim().toLowerCase();let shown=0;
+    for(const label of form.querySelectorAll('[data-set-name]')){const match=!term||label.dataset.setName.includes(term);label.hidden=!match;if(match)shown++;}
+    root.querySelector('[data-no-sets]').hidden=shown>0;
+  });
 
   for(const box of root.querySelectorAll('[data-search]')) {
     const key=box.dataset.search,kind=SEARCH_KIND[FILTER_CATALOG[key].choice],input=box.querySelector('input'),results=box.querySelector('.cp-results');
@@ -157,5 +186,5 @@ export function renderCustomPractice(root,{sets,api,start,saved=savedCustomPract
       else throw e;
     }
   });
-  refreshPresets();scheduleCount();
+  refreshSets();refreshPresets();scheduleCount();
 }

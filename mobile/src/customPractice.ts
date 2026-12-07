@@ -60,3 +60,19 @@ export function decodeFilters(value: unknown): PracticeFilters {
   if (typeof value !== 'string' || !value || value.length > 4000) return {};
   try { return knownFilters(JSON.parse(value)); } catch { return {}; }
 }
+
+type NamedSet = { set_id: string; set_name?: string; release_date?: string | null };
+
+// Newest sets first, as players look for the latest set. Same order as the web.
+export function orderSets<T extends NamedSet>(sets: T[]) {
+  return [...sets].sort((a, b) => String(b.release_date ?? '').localeCompare(String(a.release_date ?? ''))
+    || String(a.set_name ?? a.set_id).localeCompare(String(b.set_name ?? b.set_id)));
+}
+
+// The closed Sets row names what's chosen without listing thirty sets. Same wording as the web.
+export function setSummary(names: string[], total: number) {
+  if (!names.length) return 'None chosen';
+  if (total > 1 && names.length === total) return `All sets (${total})`;
+  if (names.length <= 2) return names.join(', ');
+  return `${names[0]} +${names.length - 1} more`;
+}

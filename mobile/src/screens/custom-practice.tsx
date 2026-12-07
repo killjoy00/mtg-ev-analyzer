@@ -27,6 +27,8 @@ import {
   knownFilters,
   matchCountText,
   NOT_ENOUGH_PICKS,
+  orderSets,
+  setSummary,
   SEARCH_KIND,
   toggleValue,
   withValues,
@@ -49,6 +51,7 @@ type CountState =
   | { kind: 'not-enough' }
   | { kind: 'error'; message: string };
 
+const SETS_GROUP = 'chosen-sets';
 const filterKeys = (group: string) => Object.keys(FILTER_CATALOG).filter((key) => FILTER_CATALOG[key]?.group === group);
 
 function CustomPracticeScreen() {
@@ -58,6 +61,7 @@ function CustomPracticeScreen() {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [counted, setCounted] = useState<{ key: string; value: CountState } | null>(null);
   const [picker, setPicker] = useState<string | null>(null);
+  const [setSearch, setSetSearch] = useState('');
   const generation = useRef(0);
 
   const refresh = useCallback(async () => {
@@ -67,15 +71,17 @@ function CustomPracticeScreen() {
       if (!session.accountToken) { if (id === generation.current) setLoad({ status: 'signin-required' }); return; }
       const { capabilities } = await loadPracticeCapabilities(session);
       if (!capabilities.includes('custom_corpus')) { if (id === generation.current) setLoad({ status: 'locked' }); return; }
-      const [{ sets }, saved] = await Promise.all([loadPracticeSets(session), readCustomPractice()]);
+      const [{ sets: rawSets }, saved] = await Promise.all([loadPracticeSets(session), readCustomPractice()]);
+      const sets = orderSets(rawSets);
       if (id !== generation.current) return;
       const available = new Set(sets.map((set) => set.set_id));
       const savedSets = (saved?.setIds ?? []).filter((setId) => available.has(setId));
       const savedFilters = knownFilters(saved?.filters);
       setSetIds((current) => current.length ? current.filter((setId) => available.has(setId)) : savedSets.length ? savedSets : sets.slice(0, 1).map((set) => set.set_id));
       setFilters((current) => Object.keys(current).length ? current : savedFilters);
+      // Sets start open for a first visit and closed once a choice is saved, like the web.
       setOpen((current) => Object.keys(current).length ? current
-        : Object.fromEntries(FILTER_GROUPS.map((group) => [group.id, filterKeys(group.id).some((key) => savedFilters[key]?.length)])));
+        : { [SETS_GROUP]: !savedSets.length, ...Object.fromEntries(FILTER_GROUPS.map((group) => [group.id, filterKeys(group.id).some((key) => savedFilters[key]?.length)])) });
       setLoad({ status: 'ready', session, sets });
     } catch {
       if (id === generation.current) setLoad((current) => current.status === 'ready' ? current : { status: 'error' });
@@ -160,6 +166,10 @@ function CustomPracticeScreen() {
     });
   };
   const pickerRule = picker ? FILTER_CATALOG[picker] : null;
+  const setsOpen = Boolean(open[SETS_GROUP]);
+  const setsSummary = setSummary(load.sets.filter((set) => setIds.includes(set.set_id)).map((set) => set.set_name), load.sets.length);
+  const term = setSearch.trim().toLowerCase();
+  const visibleSets = term ? load.sets.filter((set) => `${set.set_name} ${set.set_id}`.toLowerCase().includes(term)) : load.sets;
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -168,18 +178,40 @@ function CustomPracticeScreen() {
         <Text accessibilityRole="header" style={styles.title}>Custom Practice</Text>
         <Text style={styles.body}>Choose your sets, then pick the spots you want to practice. You’ll get eight picks that match.</Text>
 
-        <Text style={styles.sectionLabel}>SETS</Text>
-        <View style={styles.list}>
-          {load.sets.map((set) => {
-            const checked = setIds.includes(set.set_id);
-            return (
-              <Pressable key={set.set_id} accessibilityRole="checkbox" accessibilityState={{ checked }} onPress={() => toggleSet(set.set_id)}
-                style={[styles.checkRow, checked && styles.selected]}>
-                <View style={[styles.box, checked && styles.boxChecked]}>{checked ? <Text style={styles.tick}>✓</Text> : null}</View>
-                <Text style={styles.optionText}>{set.set_name}</Text>
-              </Pressable>
-            );
-          })}
+        <View style={[styles.group, styles.setGroup]}>
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: setsOpen }} accessibilityLabel={`Sets, ${setsSummary}`}
+            onPress={() => setOpen((current) => ({ ...current, [SETS_GROUP]: !setsOpen }))} style={styles.groupHeader}>
+            <Text style={styles.groupTitle}>Sets</Text>
+            <Text numberOfLines={1} style={[styles.groupMeta, styles.grow, styles.alignEnd]}>{setsSummary}</Text>
+            <Chevron up={setsOpen} />
+          </Pressable>
+          {setsOpen ? (
+            <View style={styles.setBody}>
+              <TextInput value={setSearch} onChangeText={setSetSearch} placeholder="Search sets" placeholderTextColor={themeColor('muted')}
+                accessibilityLabel="Search sets" autoCorrect={false} autoCapitalize="none" style={styles.input} />
+              <View style={styles.actions}>
+                <Pressable accessibilityRole="button" onPress={() => setSetIds(load.sets.map((set) => set.set_id))} style={styles.secondaryButton}>
+                  <Text style={styles.secondaryButtonText}>All sets</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" onPress={() => setSetIds([])} style={styles.secondaryButton}>
+                  <Text style={styles.secondaryButtonText}>Clear</Text>
+                </Pressable>
+              </View>
+              <View style={styles.list}>
+                {visibleSets.map((set) => {
+                  const checked = setIds.includes(set.set_id);
+                  return (
+                    <Pressable key={set.set_id} accessibilityRole="checkbox" accessibilityState={{ checked }} onPress={() => toggleSet(set.set_id)}
+                      style={[styles.checkRow, checked && styles.selected]}>
+                      <View style={[styles.box, checked && styles.boxChecked]}>{checked ? <Text style={styles.tick}>✓</Text> : null}</View>
+                      <Text style={styles.optionText}>{set.set_name}</Text>
+                    </Pressable>
+                  );
+                })}
+                {visibleSets.length ? null : <Text style={styles.note}>No sets match. Try another name.</Text>}
+              </View>
+            </View>
+          ) : null}
         </View>
 
         <Text style={styles.sectionLabel}>PRESETS</Text>
@@ -366,7 +398,7 @@ const styles = themedStyles(StyleSheet.create({
   sectionLabel: { color: colors.muted, fontSize: 12, fontWeight: '800', letterSpacing: 1.2, marginTop: spacing.md },
   list: { gap: spacing.sm },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  checkRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
+  checkRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
   checkChip: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
   chip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
   chosenChip: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
@@ -381,6 +413,9 @@ const styles = themedStyles(StyleSheet.create({
   groupHeader: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 12 },
   groupTitle: { color: colors.ink, fontSize: 17, fontWeight: '800', flexShrink: 1 },
   grow: { flex: 1 },
+  alignEnd: { textAlign: 'right' },
+  setGroup: { marginTop: spacing.sm, borderBottomWidth: 1 },
+  setBody: { gap: spacing.sm, paddingBottom: spacing.md },
   groupMeta: { color: colors.muted, fontSize: 14 },
   chevronSlot: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
   chevron: { width: 9, height: 9, marginTop: -4, borderRightWidth: 2, borderBottomWidth: 2, borderColor: colors.ink, transform: [{ rotate: '45deg' }] },
