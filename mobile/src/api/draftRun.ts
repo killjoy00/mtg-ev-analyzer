@@ -104,6 +104,8 @@ export type DraftRunState = {
   run_length: number;
   set_reroll_allowed: boolean;
   custom_set_ids?: string[];
+  /** Present on Custom Practice runs with filters. These runs can't be shared. */
+  practice_filters?: Record<string, string[]> | null;
   rerolls: {
     set: number;
     pack: number;
@@ -276,7 +278,7 @@ export function loadSetCatalog(session: MobileSession) {
 }
 
 export function loadPracticeSets(session: MobileSession) {
-  if (!session.accountToken) throw new Error('Sign in to load custom practice sets.');
+  if (!session.accountToken) throw new Error('Sign in to use Custom Practice.');
   return requestJson<{ sets: PracticeSet[] }>('/draft/v1/practice-sets', {
     mobileSessionToken: session.playerToken,
     mobileAccountToken: session.accountToken,
@@ -334,10 +336,12 @@ export function startPracticeDraftRun(
   {
     environment = 'mixed',
     setIds = [],
+    filters,
     idempotencyKey,
   }: {
     environment?: PracticeEnvironment;
     setIds?: string[];
+    filters?: Record<string, string[]>;
     idempotencyKey: string;
   },
 ) {
@@ -352,8 +356,40 @@ export function startPracticeDraftRun(
       daily: false,
       environment,
       ...(setIds.length ? { setIds } : {}),
+      ...(filters && Object.keys(filters).length ? { filters } : {}),
     },
     timeoutMs: 30_000,
+  });
+}
+
+export type PracticeFilterCount = { matchingPicks: number; matchingDrafts?: number; unknownPicks?: number; playable: boolean };
+
+export function countPracticeFilters(
+  session: MobileSession,
+  { setIds, filters }: { setIds: string[]; filters: Record<string, string[]> },
+) {
+  if (!session.accountToken) throw new Error('Sign in to use Custom Practice.');
+  return requestJson<PracticeFilterCount>('/draft/v1/practice-filters/count', {
+    method: 'POST',
+    mobileSessionToken: session.playerToken,
+    clientPlatform,
+    mobileAccountToken: session.accountToken,
+    body: { environment: 'mixed', setIds, filters },
+    timeoutMs: 20_000,
+  });
+}
+
+export function searchPracticeFilterValues(
+  session: MobileSession,
+  { kind, setIds, q }: { kind: 'card' | 'creature-type'; setIds: string[]; q: string },
+) {
+  if (!session.accountToken) throw new Error('Sign in to use Custom Practice.');
+  const query = `kind=${kind}&environment=mixed&setIds=${encodeURIComponent(setIds.join(','))}&q=${encodeURIComponent(q)}`;
+  return requestJson<{ values: { value: string }[] }>(`/draft/v1/practice-filters/values?${query}`, {
+    mobileSessionToken: session.playerToken,
+    clientPlatform,
+    mobileAccountToken: session.accountToken,
+    timeoutMs: 15_000,
   });
 }
 
