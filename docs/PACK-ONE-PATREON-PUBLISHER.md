@@ -1,7 +1,7 @@
 # One Pack One Patreon Publisher
 
 There is exactly one supported Windows application, one Pack One pairing and
-one PostyBirb session for **every** Patreon article. The separate reviewed
+one PostyBirb session for the non-recap Patreon articles. Native recaps use a local creator-editor session in the same application. The separate reviewed
 Windows releases from #1793/#1797/#1800 are superseded. No database login,
 Patreon API token, secondary installer, additional startup task, or separate
 publisher process is required. The user should not install the older packages.
@@ -32,14 +32,13 @@ Do not interpret a legacy status or an existing code path as authorization to pu
 The single packaged entry is scripts/pack-one-patreon-publisher.mjs.
 It authenticates the current owner pairing through the existing
 /v1/weekly-publisher status operation before any automatic submission.
-It calls the lanes sequentially, with the same call(action, params) and
-bridge(action, post) functions from scripts/pack-one-weekly-private-runner.mjs.
+It calls the lanes sequentially, with the same call(action, params) function and, for non-recap lanes,
+bridge(action, post) function from scripts/pack-one-weekly-private-runner.mjs.
 Never start another process or run a competing cloud publisher. Failed
 individual lanes do not suppress independent due work after authentication.
 Revocation stops all new ticks; it cannot undo an external handoff.
 
-- Monday: runPairedWeeklyTick({call, bridge}); existing receipt and
-  server-side name admission, at noon Central.
+- Monday: runPairedNativeTick({call}); native headings, inline panels, separate receipt and two-stage server-side name admission, at noon Central. Requires one local creator-editor sign-in and verified native activation.
 - Wednesday/Thursday: pick-tick on the same pinned bridge; only a current v2
   immutable aggregate manifest is eligible, with the original Wednesday
   journal and provider confirmation. No legacy daily v1 submission.
@@ -81,3 +80,5 @@ does not need a new database migration or service credential. First
 new-format public posts remain subject to local setup, scheduled eligibility,
 provider confirmation, and public presentation verification. Do not call a
 passing build a live publication. Keep #1790 open through live acceptance.
+
+Native recap cutover and deleted-edition reconciliation are documented in PACK-ONE-WEEKLY.md. One-time local creator-editor connection is distinct from the existing PostyBirb session; no second application, pairing, remote profile or credential export is supported.
