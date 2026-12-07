@@ -47,3 +47,24 @@ test('colors, mana symbols and links follow the web dialog rules', () => {
   assert.equal(deckView.deckMeta({ event_type: 'SomethingNew', size: 41 }), 'SomethingNew · 41 cards');
   assert.equal(deckView.sideboardCount({ sideboard: [{ count: 2 }, { count: 3 }] }), 5);
 });
+
+test('basic lands without type metadata stay out of spells and the mana curve', () => {
+  const basics = ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', 'Wastes',
+    'Snow-Covered Plains', 'Snow-Covered Island', 'Snow-Covered Swamp',
+    'Snow-Covered Mountain', 'Snow-Covered Forest'];
+  for (const name of basics) {
+    assert.equal(deckView.deckGroup({ name }), 'Lands');
+    assert.equal(deckView.deckGroup({ name, type_line: '' }), 'Lands');
+  }
+  const cards = [
+    { id: 'swamp', name: 'Swamp', count: 8, mana_value: 0 },
+    { id: 'snow', name: 'Snow-Covered Island', count: 2, mana_value: 0, type_line: '' },
+    { id: 'land', name: 'Evolving Wilds', count: 1, mana_value: 0, type_line: 'Land' },
+    { id: 'spell', name: 'Swamp Mosquito', count: 2, mana_value: 2, type_line: 'Creature' },
+    { id: 'other', name: 'Mountain of Trouble', count: 1, mana_value: 0, type_line: '' },
+  ];
+  const groups = deckView.deckGroups({ deck: cards });
+  assert.deepEqual(groups.map(({ label, count }) => [label, count]),
+    [['Creatures', 2], ['Other spells', 1], ['Lands', 11]]);
+  assert.deepEqual(deckView.deckCurve({ deck: cards }), [1, 0, 2, 0, 0, 0, 0, 0]);
+});

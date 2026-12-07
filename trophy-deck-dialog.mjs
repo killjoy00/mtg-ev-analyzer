@@ -3,7 +3,9 @@ import {openCardViewer} from './card-viewer.mjs?v=2';
 
 const events={PremierDraft:'Premier Draft',TradDraft:'Traditional Draft',PickTwoDraft:'Pick Two Draft'};
 const mana=cost=>[...String(cost||'').matchAll(/\{([^}]+)\}/g)].map(([,symbol])=>`<span class="run-deck-mana ${/^[WUBRG]$/.test(symbol)?'mana-'+symbol:''}">${esc(symbol)}</span>`).join('');
-const group=card=>/\bLand\b/.test(card.type_line)?'Lands':/\bCreature\b/.test(card.type_line)?'Creatures':'Other spells';
+// Canonical basic land names remain reliable when legacy deck metadata is incomplete.
+const basicLandName=/^(?:(?:Snow-Covered )?(?:Plains|Island|Swamp|Mountain|Forest)|Wastes)$/i;
+const group=card=>basicLandName.test(String(card.name??'').trim())||/\bLand\b/.test(card.type_line)?'Lands':/\bCreature\b/.test(card.type_line)?'Creatures':'Other spells';
 
 function deckMarkup(deck,context) {
   const draftUrl=deck.source?.draft_url;

@@ -10,7 +10,7 @@ import {achievementMark} from './achievement-icons.mjs';
 import {renderCustomPractice} from './custom-practice.mjs?v=4';
 import { compactDraftRunFeedback, consensusFeedback, trophyDrafterDetails, trophyDrafterFacts, trophyRevealSentence } from './draft-run-feedback.mjs?v=1';
 import {revealCardChoices,modelSupportLabel} from './draft-run-reveal.mjs?v=3';
-import {openTrophyDeck} from './trophy-deck-dialog.mjs?v=3';
+import {openTrophyDeck} from './trophy-deck-dialog.mjs?v=4';
 import { dailyResetCue, nextGameDateBoundary } from './game-date.mjs';
 import {completedAllDailies,nextUnfinishedDaily} from './today-status.mjs';
 import {sharedRunAppPath,sharedRunInvitationId} from './shared-run-links.mjs';
