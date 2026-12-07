@@ -47,7 +47,7 @@ test('native lane admits before the external draft, confirms just before Publish
    if(action==='native-admit')return {status:failure==='admit'?'identity-changed':'admitted'};
    if(action==='native-confirm')return {status:failure==='confirm'?'identity-changed':'publish-confirmed'};
    if(action==='native-queued'){if(failure==='queue')throw Error('fixture timeout');return {status:'queued-awaiting-verification'};}
-   if(action==='native-review')return {status:'review-required'};
+   if(action==='native-review'){assert.ok(['admission','confirmation','publish','receipt'].includes(params.failure_stage));return {status:'review-required'};}
    assert.fail(action);
   };
   const openEditor=async()=>{events.push('open');if(failure==='login')throw Error('fixture');return {close:async()=>events.push('close')};};
@@ -59,7 +59,7 @@ test('native lane admits before the external draft, confirms just before Publish
   };
   const options={call,capture,openEditor,publish};
   const first=await runPairedNativeTick(options);
-  assert.equal(first.status,failure==='none'?'queued-awaiting-verification':failure==='login'?'editor-login-required':'review-required');
+  assert.equal(first.status,({none:'queued-awaiting-verification',login:'editor-login-required',admit:'review-admission',confirm:'review-confirmation',publish:'review-publish',queue:'review-receipt'})[failure]);
   if(failure==='login'){assert.ok(!events.includes('native-claim'));continue;}
   assert.ok(events.indexOf('native-claim')<events.indexOf('native-admit'));
   if(failure==='admit')assert.ok(!events.includes('draft'));
