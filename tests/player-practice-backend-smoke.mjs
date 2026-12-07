@@ -118,7 +118,26 @@ try{
   assert.equal(record.difficulty_version,DRAFT_RUN_DIFFICULTY_VERSION);
   assert.ok(record.difficulty_anchors.every(a=>a.version===DRAFT_RUN_DIFFICULTY_VERSION));
   assert.equal((await q(`SELECT EXISTS(SELECT 1 FROM analytics_events WHERE event_props->>'run_id'=$1 AND event_props->>'practice_rating_deferred'='true') recorded`,[deferred.id])).rows[0].recorded,true);
+  // Keep the standard Custom Practice matrix ready, independently of
+  // the new prediction batches. Non-difficulty counts/draws must work;
+  // explicit calibrated bands still fail closed.
+  const ready=await maintainFilteredPractice(q,{sets:['powered-cube'],fetchPrintings:async()=>{throw Error('Missing retained filter facts');}});
+  assert.equal(ready.status,'ready');
+  const ordinaryFilters={pickPosition:['early','middle','late']},body={environment:'powered-cube',filters:ordinaryFilters};
+  const noDifficulty=await call(api,'/v1/practice-filters/count',body,guest.token);
+  assert.ok(noDifficulty.playable&&noDifficulty.matchingPicks>=8);
+  const suggestions=await call(api,'/v1/practice-filters/values?environment=powered-cube&kind=card&q=land',undefined,guest.token);
+  assert.ok(Array.isArray(suggestions.values));
+  const customDeferred=await start(body,'filtered-deferred-start');
+  assert.equal(customDeferred.difficulty_version,DRAFT_RUN_DIFFICULTY_VERSION);
+  const customRecord=await stored(customDeferred);
+  assert.ok(customRecord.practice_filters&&customRecord.difficulty_anchors.every(a=>a.version===DRAFT_RUN_DIFFICULTY_VERSION));
+  assert.equal((await q(`SELECT EXISTS(SELECT 1 FROM analytics_events WHERE event_props->>'run_id'=$1 AND event_props->>'practice_rating_deferred'='true') recorded`,[customDeferred.id])).rows[0].recorded,true);
+  const hard={...body,filters:{...ordinaryFilters,difficulty:['hard']}};
+  await call(api,'/v1/practice-filters/count',hard,guest.token,503);
+  await call(api,'/v1/runs',hard,guest.token,503);
   process.env.PACK1_PLAYER_PRACTICE_DIFFICULTY='off';
+  assert.deepEqual(await call(api,'/v1/practice-filters/count',body,guest.token),noDifficulty);
  }
  stage='materialization';
  const clock=new Date(),started=performance.now();
@@ -246,6 +265,9 @@ try{
  stage='filtered-readiness';
  const maintenance=await maintainFilteredPractice(q,{sets:['powered-cube'],fetchPrintings:async()=>{throw Error('Missing retained filter facts');}});
  assert.equal(maintenance.status,'ready','Retained Cube filter facts must publish the current matrix');
+ const nonDifficulty={pickPosition:['early','middle','late']};
+ const nonDifficultyRun=await start({environment:'powered-cube',filters:nonDifficulty},'active-non-difficulty-filtered-start');
+ await checkNew(nonDifficultyRun);
  const filters={difficulty:['medium'],pickPosition:['early','middle','late']};
  stage='filtered-count';
  const count=await countFilteredPractice(q,V,{environment:'powered-cube',setIds:[],filters,day});
@@ -287,7 +309,7 @@ try{
      const row=await stored(run),[source]=await loadPuzzleMetadata(q,V,[run.current.puzzle_id],DRAFT_RUN_DIFFICULTY_VERSION);
      const raw=(await q('SELECT environment,selection_version,serving_policy_version,day FROM draft_run_sessions WHERE id=$1::uuid',[run.id])).rows[0];
      let candidate=null;
-     const capture=async(sql,params)=>{if(/ORDER BY (?:p\\.)?distance.*LIMIT 20/s.test(sql))candidate={sql,params};return q(sql,params);};
+     const capture=async(sql,params)=>{if(/ORDER BY (?:p\.)?distance.*LIMIT 20/s.test(sql))candidate={sql,params};return q(sql,params);};
      if(mode==='legacy')await selectDatabaseReroll(capture,V,source,{environment,type:'pack',round:0,seed:row.seed,excludedSources:row.seen_sources,selectionVersion:raw.selection_version,servingPolicyVersion:raw.serving_policy_version,difficultyVersion:DRAFT_RUN_DIFFICULTY_VERSION,anchor:publicDifficulty(source),day});
      else {
       const receipts=unpack((await q('SELECT difficulty_anchors FROM draft_run_sessions WHERE id=$1::uuid',[run.id])).rows[0].difficulty_anchors);

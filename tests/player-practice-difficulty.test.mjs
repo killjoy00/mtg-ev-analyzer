@@ -62,3 +62,24 @@ test('rerolls use both axes and current plus immutable original anchor',()=>{
  assert.equal(playerPracticeRerollDistance(anchor,anchor,anchor),0);
  assert.throws(()=>comparablePlayerPracticeReroll({...anchor,version:'gameplay-risk-v1'},current,anchor),/identity/);
 });
+
+test('combined Practice context accepts real numeric snapshot IDs and raw JSON HTTP rows',async()=>{
+ const {loadPracticeContext}=await import('../worker/player-practice-cache.mjs');
+ const {validateServingCalendar}=await import('../worker/player-daily-model.mjs');
+ const calendar=artifact.trainingReleaseDates.map((date,i)=>({set_id:'fixture-'+i,status:'Live',release_date:date}));
+ const day='2026-12-07',metadata=[...calendar.map(c=>({...c,regular_run:true})),{set_id:'powered-cube',status:'Live',regular_run:false}];
+ const snapshot={snapshot_id:'123',serving_revision:'456'};
+ const row={calendar,snapshot,metadata};
+ for(const raw of [false,true]){
+  let queries=0;
+  const ctx=await loadPracticeContext(async()=>{queries++;return {rows:[raw?Object.fromEntries(Object.entries(row).map(([k,v])=>[k,JSON.stringify(v)])):row]};},{day,corpusVersion:'test-corpus'});
+  assert.equal(queries,1);
+  assert.equal(ctx.snapshotId,'123');assert.equal(ctx.servingRevision,'456');
+  assert.equal(ctx.modelHash,validateServingCalendar(calendar,day).modelHash);
+  assert.deepEqual(ctx.sets.latest,[calendar.at(-1).set_id]);
+  assert.deepEqual(ctx.sets['powered-cube'],['powered-cube']);
+ }
+ for(const snapshot of [null,{snapshot_id:'abc',serving_revision:'456'},{snapshot_id:'123',serving_revision:'abc'}]){
+  await assert.rejects(loadPracticeContext(async()=>({rows:[{...row,snapshot}]}),{day,corpusVersion:'test-corpus'}),e=>e.status===503&&e.playerDailyReason==='serving_snapshot_unavailable');
+ }
+});

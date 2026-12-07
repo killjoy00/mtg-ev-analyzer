@@ -378,7 +378,12 @@ async function start(request) {
     } else {
       practiceChoices=await timing.step('selection',()=>selectCachedDatabaseRun(timing.selectionQuery(query),DRAFT_RUN_CORPUS_VERSION,seed,environment,{setIds,day:practiceDay}));
       ids=practiceChoices.map(item=>item.puzzle_id);
-      if(practiceDifficultyEnabled()){
+    }
+    // Non-difficulty filtered starts and unrestricted starts have the same
+    // optional rating assignment; difficulty-filtered draws already carry
+    // strict calibrated receipts from their version-specific predicate.
+    if(practiceChoices&&!day&&!replaySource&&practiceDifficultyEnabled()&&!playerRatings){
+        if(practiceFilters?.difficulty?.length)throw servingCacheUnavailable();
         const ctx=await timing.step('practice_rating_scope',()=>loadPracticeContext(query,{day:practiceDay,corpusVersion}));
         if(ctx.servingRevision!==String(practiceChoices.servingRevision))continue;
         try{
@@ -394,7 +399,6 @@ async function start(request) {
           // a completed batch, filtered runs and calibrated rerolls never fall back.
           ratingsDeferred=true;
         }
-      }
     }
     const replayPlayerRating=replaySource?.difficulty_version===PLAYER_PRACTICE_DIFFICULTY_VERSION;
     if(playerRatings)difficultyVersion=PLAYER_PRACTICE_DIFFICULTY_VERSION;

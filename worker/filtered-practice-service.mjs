@@ -25,7 +25,7 @@ export function filteredPracticeRequest(raw){
 // Sets in scope: Powered Cube, the player's chosen sets, or every set that is
 // available for custom practice today. Chosen sets that are not ready make the
 // request wait rather than silently narrowing the player's choice.
-export async function resolveFilteredScope(query,corpusVersion,{environment,setIds=[],day,playerDifficulty=practiceDifficultyEnabled()}){
+export async function resolveFilteredScope(query,corpusVersion,{environment,setIds=[],day,playerDifficulty=false}){
   if(!['mixed','powered-cube'].includes(environment))throw badRequest('Choose regular sets or Powered Cube for Custom Practice.');
   if(environment==='powered-cube'&&setIds.length)throw badRequest('Custom sets use regular Draft Runs.');
   const snapshot=await loadServingSnapshot(query,corpusVersion);
@@ -56,7 +56,9 @@ function inventory(query,scope,filters){
 }
 
 export async function countFilteredPractice(query,corpusVersion,{environment,setIds,filters,day}){
-  const scope=await resolveFilteredScope(query,corpusVersion,{environment,setIds,day});
+  // Non-difficulty counts and names use the same existing filter inventory,
+  // regardless of whether the optional rating cache is currently ready.
+  const scope=await resolveFilteredScope(query,corpusVersion,{environment,setIds,day,playerDifficulty:practiceDifficultyEnabled()&&Boolean(filters?.difficulty?.length)});
   const counts=await inventory(query,scope,filters).counts();
   return {...counts,set_ids:scope.setIds};
 }
@@ -64,7 +66,10 @@ export async function countFilteredPractice(query,corpusVersion,{environment,set
 // Eight picks from eight different drafts; the caller stores the scope's
 // serving revision so a concurrent publication retries instead of mixing.
 export async function drawFilteredPractice(query,corpusVersion,{environment,setIds,filters,day,seed}){
-  const scope=await resolveFilteredScope(query,corpusVersion,{environment,setIds,day});
+  // Only difficulty-sensitive selection needs a complete calibrated scope.
+  // Non-difficulty draws get their versioned ratings after metadata lookup,
+  // exactly like unrestricted starts; readiness cannot change their draw.
+  const scope=await resolveFilteredScope(query,corpusVersion,{environment,setIds,day,playerDifficulty:practiceDifficultyEnabled()&&Boolean(filters?.difficulty?.length)});
   const picked=await sampleFilteredPractice(inventory(query,scope,filters),seed);
   const ratings=scope.playerRatingScope?await loadPracticeRatings(query,scope.playerRatingScope,picked.map(p=>p.puzzle_id)):null;
   return {picked,setIds:scope.setIds,servingRevision:scope.snapshot.revision,...(ratings?{ratings}:{})};

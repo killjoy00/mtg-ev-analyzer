@@ -36,7 +36,7 @@ export async function loadPracticeContext(query,{day,corpusVersion}){
   ) p) metadata`,[corpusVersion,DRAFT_RUN_DIFFICULTY_VERSION,SERVING_POLICY_VERSION])).rows[0];
  const unpack=v=>typeof v==='string'?JSON.parse(v):v;
  const calendar=validateServingCalendar(unpack(row?.calendar)||[],day),snapshot=unpack(row?.snapshot);
- if(!snapshot||!/^\\d+$/.test(String(snapshot.snapshot_id))||!/^\\d+$/.test(String(snapshot.serving_revision)))
+ if(!snapshot||!/^\d+$/.test(String(snapshot.snapshot_id))||!/^\d+$/.test(String(snapshot.serving_revision)))
   throw Object.assign(servingCacheUnavailable(),{playerDailyReason:'serving_snapshot_unavailable'});
  const ctx={...calendar,corpusVersion,snapshotId:String(snapshot.snapshot_id),servingRevision:String(snapshot.serving_revision)};
  const metadata=unpack(row?.metadata)||[];
