@@ -47,11 +47,16 @@ export async function publisherMain({env=process.env,once=false,check=false,conn
  const call=paired.createWeeklyApi({env});
  const bridge=(action,post)=>paired.callLocalBridge(action,post,{env});
  if(connectNative){
-  const history=await call('status');
-  if(!Array.isArray(history.pending))throw Error('publisher-pairing-unavailable');
-  const session=await openNativeCreator({env,connect:true});
-  await session.close();
-  console.log('pack-one-publisher:native-editor-connected');
+  const safe=new Set(['native-editor-browser-closed','native-editor-browser-unavailable','native-editor-creator-page-unrecognized','native-editor-creator-mismatch','native-editor-login-timeout','native-editor-login-required']);
+  try{
+   const history=await call('status');
+   if(!Array.isArray(history.pending))throw Error('publisher-pairing-unavailable');
+   const session=await openNativeCreator({env,connect:true});
+   await session.close();
+   console.log('pack-one-publisher:native-editor-connected');
+  }catch(error){
+   console.log('pack-one-publisher:'+(safe.has(error.message)?error.message:'native-editor-check-failed'));
+  }
   return;
  }
  if(check){
