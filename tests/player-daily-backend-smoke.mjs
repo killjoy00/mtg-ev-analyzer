@@ -19,10 +19,10 @@ const connection=fs.readFileSync(process.argv[2],'utf8').trim();
 const client=new Client({connectionString:connection,statement_timeout:300000});
 const q=(...args)=>client.query(...args);
 const next=day=>new Date(Date.parse(day+'T00:00:00Z')+86400000).toISOString().slice(0,10);
-const acceptanceDays=process.env.GITHUB_HEAD_REF==='feature/1986-player-daily-integration'?7:1;
+const acceptanceDays=['feature/1986-player-daily-integration','fix/1986-single-release-activation'].includes(process.env.GITHUB_HEAD_REF)?7:1;
 const input={corpusVersion:DRAFT_RUN_CORPUS_VERSION,difficultyVersion:DRAFT_RUN_DIFFICULTY_VERSION,servingPolicyVersion:SERVING_POLICY_VERSION};
 
-// This one-time integration branch exercises seven sequential dates; the
+// These one-time integration and release-fix branches exercise seven sequential dates; the
 // ordinary protected Daily suite retains one cold date after integration.
 async function verifyPublished(day,environment,begin){
  const row=(await q('SELECT puzzle_ids,player_selection FROM draft_run_schedules WHERE day=$1::date AND environment=$2',[day,environment])).rows[0];
