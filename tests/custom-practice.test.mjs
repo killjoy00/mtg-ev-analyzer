@@ -45,7 +45,7 @@ test('sets list newest first and the closed Sets row stays short',()=>{
 
 test('a missing filter route reads as an update, other errors keep their message',()=>{
   assert.equal(filterErrorMessage({status:404,message:'Not found.'},'fallback'),FILTERS_UPDATING);
-  assert.equal(filterErrorMessage({status:503,message:'Custom Practice is updating. Try again in a minute.'},'fallback'),FILTERS_UPDATING);
+  assert.equal(filterErrorMessage({status:503,message:'Filters are updating. Clear filters to practice these sets now.'},'fallback'),FILTERS_UPDATING);
   assert.equal(filterErrorMessage({status:400,message:'Choose at least one set.'},'fallback'),'Choose at least one set.');
   assert.equal(filterErrorMessage({},'fallback'),'fallback');
 });

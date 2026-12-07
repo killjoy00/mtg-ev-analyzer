@@ -3,9 +3,19 @@ name: Custom Practice maintenance
 # (corpus import or release, live components, an Admin pick removal). A run
 # with nothing to do makes a few small reads. Rebuilds and rescoring run here,
 # never on a player's request. See scripts/filtered-practice-maintain.mjs.
+# Corpus workflows that write a database start it as soon as they finish, for
+# both databases. The schedule covers Admin pick removals and anything else.
 on:
   schedule:
     - cron: '17,47 * * * *'
+  workflow_run:
+    workflows:
+      - Release exact v5 corpus
+      - Release exact v6 corpus
+      - Release exact v7 corpus
+      - Corpus Operations
+      - Retire superseded corpus versions
+    types: [completed]
   workflow_dispatch:
     inputs:
       target:
@@ -24,12 +34,16 @@ on:
         default: false
 permissions:
   contents: read
-concurrency:
-  group: filtered-practice-maintenance
-  cancel-in-progress: false
 jobs:
   maintain:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(github.event_name == 'workflow_run' && '["development","production"]' || format('["{0}"]', inputs.target || 'production')) }}
+    concurrency:
+      group: filtered-practice-maintenance-${{ matrix.target }}
+      cancel-in-progress: false
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
@@ -44,7 +58,7 @@ jobs:
       - name: Prepare explicit connection
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
-          TARGET: ${{ inputs.target || 'production' }}
+          TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
           umask 077

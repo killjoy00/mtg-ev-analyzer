@@ -105,8 +105,8 @@ Representative read-only screening of 500 ID-ordered packs per FRA, HOB, KTK, Po
 Owner-approved release (2026-12-07), without an isolated full-corpus run or load rehearsal; the first production processing run provides the timings.
 
 - Migrations 0092 to 0097 are in the `secure-auth-release` plan (and the two launch-load plans). The secure-auth release workflow applies them to development first, then production, then deploys Functions and the API gateway.
-- The website can publish before the backend. Until the routes and sets are ready, the filters panel shows "Custom Practice is updating. Try again in a minute." Sets-only runs keep working.
-- Processing and upkeep: `scripts/filtered-practice-maintain.mjs`, run by `.github/workflows/filtered-practice-maintenance.yml` from `main` (manual runs against development or production, and every 30 minutes against production). Each run:
+- The website can publish before the backend. Until the routes and sets are ready, and whenever the corpus changes until maintenance catches up, the filters panel shows "Filters are updating. Clear filters to practice these sets now." Choosing sets never depends on filter data: sets-only runs use the regular practice selector and keep working throughout, as they did before Custom Practice.
+- Processing and upkeep: `scripts/filtered-practice-maintain.mjs`, run by `.github/workflows/filtered-practice-maintenance.yml` from `main` (manual runs against development or production; every 30 minutes against production, which covers Admin pick removals; and against both databases as soon as a corpus release, Corpus Operations or corpus retirement run finishes). Each run:
   - does nothing until the schema is installed;
   - finds the current serving snapshot and every set that isn't ready for its revision;
   - rebuilds a set from stored facts when its input digests haven't changed, and otherwise reads card metadata and rescores the set;
