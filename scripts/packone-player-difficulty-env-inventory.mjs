@@ -1,7 +1,14 @@
 // #1986 bounded inventory test of the existing-player calibration; never a write.
 // Exact 33- or 43-feature formula: within-pack centering cancels in softmax.
 // The frozen fit is research-only. Latest environment is FRA in snapshot 144.
-export function inventoryChoiceSQL(fit,sets,snapshot=144,cap=480,{latestSet='fra',aggregateOnly=false,recency=null,parityOnly=false,materializeEnvironment=null}={}){
+import {DRAFT_RUN_MAP_B_TAU} from '../map-b.mjs';
+import {PRACTICE_THRESHOLDS} from '../worker/player-practice-difficulty.mjs';
+export function inventoryChoiceSQL(fit,sets,snapshot=144,cap=480,{latestSet='fra',aggregateOnly=false,recency=null,parityOnly=false,materializeEnvironment=null,practiceOnly=false}={}){
+ if(practiceOnly&&(!materializeEnvironment||aggregateOnly||parityOnly||cap!==null||!recency||sets.length!==1))
+  throw Error('Practice prediction requires one uncapped set/environment');
+ if(practiceOnly&&((sets[0]==='powered-cube')!==(materializeEnvironment==='powered-cube')||
+    (materializeEnvironment==='latest'&&sets[0]!==latestSet)))
+  throw Error('Invalid Practice prediction environment');
  const dim=recency?43:33;
  if(materializeEnvironment&&(!recency||cap!==null||!['mixed','latest','powered-cube'].includes(materializeEnvironment)))throw Error('Materialization requires uncapped 43-feature scoring');
  if(!sets.length||sets.some(s=>!/^[a-z0-9-]+$/.test(s))||!Number.isInteger(snapshot)||(cap!==null&&(!Number.isInteger(cap)||cap<1))||!/^[a-z0-9-]+$/.test(latestSet)||fit.d!==dim||fit.weights.length!==dim||fit.sd.length!==dim||[...fit.weights,...fit.sd].some(x=>!Number.isFinite(x))||fit.sd.some(x=>x<=0))throw Error("Invalid inventory inputs");
@@ -37,10 +44,14 @@ recent_easy AS MATERIALIZED (
 ), sampled AS MATERIALIZED (
  ${cap===null?'SELECT i.*':'SELECT * FROM (SELECT i.*,row_number() over(partition by set_id,pick_number order by md5(puzzle_id||\':1986-env-color\')) rk'}
  FROM draft_run_serving_inventory i WHERE snapshot_id=${snapshot} AND set_id IN (${sets.map(s=>"'"+s+"'").join(",")})
- AND pick_number BETWEEN (CASE WHEN set_id='powered-cube' THEN 2 ELSE 1 END) AND (CASE WHEN set_id='powered-cube' THEN 9 ELSE 8 END)
+ AND pick_number BETWEEN (CASE WHEN set_id='powered-cube' THEN 2 ELSE 1 END) AND (CASE WHEN set_id='powered-cube' THEN ${practiceOnly?11:9} ELSE ${practiceOnly?10:8} END)
  ${cap===null?'':') s WHERE rk<='+cap}
 ), base AS MATERIALIZED (
- SELECT i.set_id,i.pick_number,i.source_draft_hash,p.payload,r.rating,c.policy,p.puzzle_id,
+${practiceOnly?` SELECT i.set_id,i.pick_number,i.source_draft_hash,p.payload,0 rating,
+  '${JSON.stringify({map_b_tau:DRAFT_RUN_MAP_B_TAU})}'::jsonb policy,i.puzzle_id,
+  false clear_easy,p.payload->>'historical_pick_id' card,
+  i.pick_number-case when i.set_id='powered-cube' then 1 else 0 end round
+  FROM sampled i JOIN draft_run_verified_puzzles p ON p.puzzle_id=i.puzzle_id COLLATE "default"`:` SELECT i.set_id,i.pick_number,i.source_draft_hash,p.payload,r.rating,c.policy,p.puzzle_id,
  (r.target_support_ratio>=1 AND f.trophy_strength_margin>=0 AND (i.pick_number<3 OR f.trophy_off_colour IS FALSE)) clear_easy,
  coalesce(f.trophy_card_id,p.payload->>'historical_pick_id') card,
  i.pick_number-case when i.set_id='powered-cube' then 1 else 0 end round
@@ -49,7 +60,7 @@ recent_easy AS MATERIALIZED (
  JOIN draft_run_v7_difficulty_cuts c ON c.set_id=i.set_id AND c.difficulty_version='gameplay-risk-v1'
  LEFT JOIN draft_run_puzzle_selection_features f ON f.puzzle_id=p.puzzle_id AND f.feature_version='stakes-v1'
  WHERE (i.set_id='powered-cube' OR ((i.pick_number<5 OR NOT f.trophy_is_land) AND (i.pick_number<4 OR f.trophy_in_main_deck IS TRUE)))
- AND p.candidate_count>=4 AND r.findability>=.12
+ AND p.candidate_count>=4 AND r.findability>=.12`}
 ), raw AS MATERIALIZED (
  SELECT b.*,k.pool_w,k.pool_u,k.pool_b,k.pool_r,k.pool_g,k.pool_n,
  e->>'id' cid,(e->>'id'=b.payload->>'historical_pick_id')::int trophy,(e->>'model_probability')::float8 q,
@@ -96,7 +107,7 @@ recent_easy AS MATERIALIZED (
  max(hp) filter(where trophy=0 AND grade>=75) altgood,
  sum(hp) filter(where grade>=75) goodmass,max(hp) top,
  count(*) filter(where trophy=0 AND grade between 30 and 80) normal_count,
- count(*) filter(where trophy=0 AND grade between 20 and 70) hard_count
+ count(*) filter(where trophy=0 AND grade between 20 and 70) hard_count${practiceOnly?`,\n  (count(*)=count(DISTINCT cid) AND count(*)=count(q) AND count(*) filter(where trophy=1)=1 AND bool_and(cid IS NOT NULL AND q BETWEEN 0 AND 1) AND sum(q)>0) input_valid`:''}
  FROM predictions GROUP BY 1,2,3,4,5,6,7,8
 ), labels AS (
  SELECT *,case when rating<50 and round<=5 then 'easy' when rating between 50 and 64 then 'split' when rating between 65 and 79 and normal_count>=1 then 'normal' when rating>=80 and round>=6 and hard_count>=2 then 'hard' else 'out' end baseline,
@@ -113,7 +124,23 @@ recent_easy AS MATERIALIZED (
 SELECT arm,set_id,env,round,slot,count(*) n,count(distinct source_draft_hash) sources,
  jsonb_agg(jsonb_build_array(substr(md5(source_draft_hash),1,16),case when slot='easy' then substr(md5(set_id||':'||card),1,12) else null end,clear_easy,round(t*1000)::int,round(s*1000)::int,d,sd,ed) ORDER BY md5(puzzle_id||':1986-order')) sample
  FROM labeled GROUP BY 1,2,3,4,5 ORDER BY 1,2,3,4,5`;
- // Correct only floating-point roundoff at the mathematical score bounds.
+ if(practiceOnly){
+   // Identical candidate logits and frozen awards, different exhaustive label.
+   // Invalid packs remain visible as NULL predictions; exact publication counts
+   // and NOT NULL constraints must reject them rather than narrowing inventory.
+   const q=PRACTICE_THRESHOLDS;
+   const label=`CASE WHEN t>=${q.easyTrophy} AND s>=${q.easyScore} THEN 'easy'
+    WHEN t<=${q.hardTrophy} AND s<=${q.hardScore} THEN 'hard'
+    WHEN t<=${q.splitTrophy} AND s>=${q.splitScore} AND coalesce(altgood,0)>=${q.splitAlternative}
+     AND good>=${q.splitGoodChoices} AND top<=${q.splitTop} AND goodmass>=${q.splitGoodMass} THEN 'medium-split'
+    ELSE 'medium-normal' END`;
+   return sql.split("), labels AS (")[0]+`) SELECT puzzle_id,set_id,env,round,
+    CASE WHEN input_valid THEN ${label} END slot,
+    CASE WHEN input_valid THEN t END trophy,
+    CASE WHEN input_valid THEN CASE WHEN s<t AND s>=t-1e-12 THEN t WHEN s>1 AND s<=1+1e-12 THEN 1 ELSE s END END score
+    FROM pack`;
+  }
+  // Correct only floating-point roundoff at the mathematical score bounds.
  if(materializeEnvironment)return sql.split("), labeled AS (")[0]+") SELECT puzzle_id,round,combined slot,t trophy,CASE WHEN s<t AND s>=t-1e-12 THEN t WHEN s>1 AND s<=1+1e-12 THEN 1 ELSE s END score FROM labels";
  if(parityOnly)return sql.split("), labeled AS (")[0]+`), parity AS (SELECT puzzle_id,set_id,round,env,
  jsonb_build_object('historical_pick_id',max(cid) filter(where trophy=1),'prior_picks',(array_agg(payload->'prior_picks'))[1],'candidates',jsonb_agg(jsonb_build_object('id',cid,'model_probability',q,'rarity',rarity,'type_line',typ,'mana_cost',mana) ORDER BY cid)) payload,
