@@ -1,9 +1,16 @@
 import stardates from './corpus/stardates-printings.json' with {type:'json'};
 import repairs from './corpus/card-metadata-repairs.json' with {type:'json'};
+import nameRepairs from './corpus/card-name-repairs.json' with {type:'json'};
 import faceMetadata from './corpus/card-face-metadata.json' with {type:'json'};
 import {normalizedDisplayFaces} from './card-faces.mjs';
 import {safeCardImageUrl} from './card-image-policy.mjs';
 const byName=new Map(repairs.cards.map(c=>[c.name,c]));
+// Corpus names damaged on import ("Bespoke B?") are shown as printed.
+const repairedNames=new Map(nameRepairs.cards.map(c=>[c.corpus_name,c]));
+function repairedName(name,setId){
+  const repair=repairedNames.get(name);
+  return repair&&(setId==null||setId===repair.set_id)?repair.printed_name:name;
+}
 // The launch inventory decides which of these exact SDS printings are served.
 const stardatesByName=new Map();
 const stardatesByImage=new Map();
@@ -14,7 +21,7 @@ for(const printing of stardates) {
 }
 
 export function cardDisplayName(name,setId) {
-  return setId==='trk' ? stardatesByName.get(name)?.printed_name ?? name : name;
+  return setId==='trk' ? stardatesByName.get(name)?.printed_name ?? name : repairedName(name,setId);
 }
 
 // Used on the raw corpus before any public presentation repairs.
@@ -27,7 +34,10 @@ export function matchesStardatesPrinting(card,setId) {
 
 export function displayCardPrinting(card,setId) {
   const printing=setId==='trk' && stardatesByName.get(card.name);
-  if(!printing)return card;
+  if(!printing){
+    const name=typeof card?.name==='string'?repairedName(card.name,setId):card?.name;
+    return name===card?.name?card:{...card,name};
+  }
   // All thirty reference printings have one face. A stale face array would
   // otherwise override image_url when either client opens the card viewer.
   const {display_faces,...rest}=card;

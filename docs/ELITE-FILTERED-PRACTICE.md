@@ -112,4 +112,5 @@ Owner-approved release (2026-12-07), without an isolated full-corpus run or load
   - rebuilds a set from stored facts when its input digests haven't changed, and otherwise reads card metadata and rescores the set;
   - stops early if the serving revision changes mid-run, or if card metadata can't be fetched, and picks up on the next run;
   - deletes filter rows for superseded snapshots in batches.
+- A fix that changes a set's facts (a card name repair, say) needs that set rescored even though it is ready: run the workflow with the set names and "Rescore" ticked. Only those sets answer "updating", for the seconds their facts are rewritten.
 - A serving revision change (a corpus publication, a component change, or an Admin pick removal or restore) makes the sets unready until the next run rebuilds them. During that gap, filtered requests get the "updating" message; sets-only runs are unaffected.
