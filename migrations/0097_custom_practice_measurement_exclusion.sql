@@ -35,16 +35,7 @@ WITH visits AS (
   SELECT player_id,played_at,row_number() OVER(PARTITION BY player_id ORDER BY played_at,id) ordinal
   FROM game_results g
   WHERE NOT EXISTS (SELECT 1 FROM draft_run_sessions s WHERE s.practice_filters IS NOT NULL
-    AND s.player_id=g.player_id AND s.id=CASE WHEN g.client_result_id ~ '^draft-run:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
-), games AS (
-  SELECT player_id,min(played_at) FILTER(WHERE ordinal=1) first_result_at,
-    min(played_at) FILTER(WHERE ordinal=2) second_result_at,count(*) games
-  FROM ordered_games GROUP BY player_id
-)
-SELECT v.player_id,v.first_visit_at,v.first_start_at,g.first_result_at,g.second_result_at,
-  a.claimed_at,v.public_enabled_at,coalesce(g.games,0) games
-FROM visits v LEFT JOIN games g USING(player_id) LEFT JOIN account_links a USING(player_id);
- THEN substring(g.client_result_id FROM 11)::uuid END)
+    AND s.player_id=g.player_id AND s.id=CASE WHEN g.client_result_id ~ '^draft-run:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN substring(g.client_result_id FROM 11)::uuid END)
 ), games AS (
   SELECT player_id,min(played_at) FILTER(WHERE ordinal=1) first_result_at,
     min(played_at) FILTER(WHERE ordinal=2) second_result_at,count(*) games

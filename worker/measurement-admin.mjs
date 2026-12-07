@@ -295,7 +295,7 @@ export async function handleAdmin(request,query,readJson) {
     FROM history_keys GROUP BY player_id
   ), historical_sessions AS MATERIALIZED (
     SELECT ps.id,ps.player_id FROM relevant_players rp
-    JOIN draft_run_sessions ps ON ps.player_id=rp.player_id  
+    JOIN draft_run_sessions ps ON ps.player_id=rp.player_id
   ), earliest_observation AS MATERIALIZED (
     SELECT DISTINCT ON (k.player_id,k.puzzle_id) k.player_id,k.puzzle_id,
       prior.first_seen_at,prior.session_id,prior.revision

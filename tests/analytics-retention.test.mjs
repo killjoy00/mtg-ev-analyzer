@@ -28,11 +28,14 @@ test('release schema verification requires Pacific retention views', () => {
 test('the additive isolation migration preserves career funnel and first encounters',()=>{
  const migration=fs.readFileSync('migrations/0097_custom_practice_measurement_exclusion.sql','utf8');
  assert.match(migration,/CREATE OR REPLACE VIEW analytics_player_career_funnel AS/);
- assert.match(migration,/g\.client_result_id='draft-run:'\|\|s\.id::text/);
- assert.match(migration,/ps\.practice_filters IS NULL/);
- assert.match(migration,/old\.practice_filters IS NULL/);
+ assert.match(migration,/s\.id=CASE WHEN g\.client_result_id ~ /);
+ assert.match(migration,/substring\(g\.client_result_id FROM 11\)::uuid/);
+ assert.doesNotMatch(migration,/ps\.practice_filters IS NULL/);
+ assert.doesNotMatch(migration,/old\.practice_filters IS NULL/);
  assert.match(migration,/WHERE s\.practice_filters IS NULL;/);
- assert.match(fs.readFileSync('analytics/membership_funnel.sql','utf8'),/s\.practice_filters IS NULL/);
+ const membership=fs.readFileSync('analytics/membership_funnel.sql','utf8');
+ assert.doesNotMatch(membership,/s\.practice_filters IS NULL/);
+ assert.match(membership,/s\.practice_filters IS NOT NULL OR s\.environment='powered-cube'/);
  const manifest=JSON.parse(fs.readFileSync('migrations/manifest.json','utf8'));
  assert.deepEqual(Object.entries(manifest.release_paths).filter(([,x])=>x.migrations.includes('0097_custom_practice_measurement_exclusion.sql')).map(([key])=>key),['backend-gate-backlog']);
 });

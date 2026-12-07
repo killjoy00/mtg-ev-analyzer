@@ -581,7 +581,7 @@ async function buildProfile(playerId, meta, { own = false } = {}) {
         FROM game_results WHERE player_id=$1::uuid AND ${standardGameResultSql()} ORDER BY id DESC LIMIT 30
       )
       SELECT id::text cursor,played_at,set_id,mode,score,grade,is_daily,outcome,standard
-      FROM (SELECT * FROM recent UNION SELECT * FROM standard_recent) rows ORDER BY id DESC`:
+      FROM (SELECT * FROM recent UNION SELECT * FROM standard_recent) combined_results ORDER BY id DESC`:
       `SELECT id::text cursor,played_at,set_id,mode,score,grade,is_daily,outcome,true standard
        FROM game_results WHERE player_id=$1::uuid AND ${standardGameResultSql()} ORDER BY id DESC LIMIT 30`,
       [playerId],
