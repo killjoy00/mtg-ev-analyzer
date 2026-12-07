@@ -44,8 +44,8 @@ export async function nativeAdminAction(body,{query,find,clock}){
    return {status:'available',enabled:await enabled(query),latest,legacy,replacements};
   }
   case 'native-admin-enable':
-   fields(body,['action','enabled','editorVerified']);
-   if(typeof body.enabled!=='boolean'||body.enabled&&body.editorVerified!==true)fail('native-editor-verification-required',400);
+   fields(body,['action','enabled','editorConnected']);
+   if(typeof body.enabled!=='boolean'||body.enabled&&body.editorConnected!==true)fail('native-editor-connection-required',400);
    await query('UPDATE patreon_weekly_native_config SET enabled=$1::boolean WHERE singleton',[body.enabled]);
    return {status:body.enabled?'native-enabled':'native-disabled'};
   case 'native-admin-authorize-replacement':{
