@@ -22,7 +22,7 @@ export async function renderNativeRecapControls(root,{ownerRequest}={}){
  <label><input type="checkbox" data-native-deleted> I deleted the original post and authorize its corrected replacement.</label>
  <div class="actions"><button data-native-replace type="button" disabled>Authorize replacement</button><button data-native-refresh type="button" class="secondary">Refresh</button></div>
  <h3>Recover a failed replacement</h3>
- <p>Only for a replacement in review. Pause native recaps and close the Windows publisher. In Patreon Creator studio → Library, inspect Posts, scheduled posts and Drafts, including blank drafts created by the failed attempt. Remove only confirmed abandoned copies; do not delete an already correct public post. Wait at least 20 minutes after the failed claim. The server verifies the official campaign listing and preserves the retired attempt.</p>
+ <p>Only for a failed or uncertain replacement. Pause native recaps and close the Windows publisher. In Patreon Creator studio → Library, inspect Posts, scheduled posts and Drafts, including blank drafts created by the failed attempt. Remove only confirmed abandoned copies; do not delete an already correct public post. Wait at least 20 minutes after the failed claim. The server verifies the official campaign listing and preserves the retired attempt.</p>
  <p data-native-rearm-info role="status"></p>
  <label><input type="checkbox" data-native-cleaned> I closed the publisher and confirmed no draft, scheduled or published copy of this failed attempt remains. I authorize one fresh replacement after the reviewed update.</label>
  <div class="actions"><button data-native-rearm type="button" disabled>Arm one corrected retry</button></div>`;
@@ -43,7 +43,7 @@ export async function renderNativeRecapControls(root,{ownerRequest}={}){
    const r=await call('status');ready=r.status==='available';enabled=r.enabled===true;
    if(!ready){status.textContent='Native backend release pending.';return;}
    const last=r.latest?.[0],old=r.legacy?.[0],replacement=r.replacements?.[0];
-   recovery=r.recovery_ready&&last?.state==='review'&&replacement?.week_end===last.week_end&&!last.public_url?last:null;
+   recovery=r.recovery_ready&&['claimed','handoff','queued','review'].includes(last?.state)&&replacement?.week_end===last.week_end&&!last.public_url?last:null;
    get('rearm-info').textContent=recovery?'Failed attempt '+recovery.week_end+': '+recovery.last_status+'. Claimed '+new Date(recovery.claimed_at).toLocaleString()+'.':'No eligible failed replacement, or recovery release pending.';
    if(!week.value&&old?.week_end)week.value=old.week_end;
    if(!url.value&&old?.public_url)url.value=old.public_url;
