@@ -69,7 +69,7 @@ export function orderSets(sets) {
   return [...sets].sort((a,b)=>String(b.release_date??'').localeCompare(String(a.release_date??''))||String(a.set_name??a.set_id).localeCompare(String(b.set_name??b.set_id)));
 }
 
-// The closed Sets row names what's chosen without listing thirty sets.
+// The Sets row names what's chosen without listing every set.
 export function setSummary(names,total) {
   if(!names.length)return 'None chosen';
   if(total>1&&names.length===total)return `All sets (${total})`;
@@ -77,22 +77,38 @@ export function setSummary(names,total) {
   return `${names[0]} +${names.length-1} more`;
 }
 
+// The line under the summary: what "+N more" covers when it's short enough to read.
+export function setNote(names,total,latestOnly) {
+  if(latestOnly)return 'Latest set';
+  if(!names.length)return 'Choose at least one set.';
+  if(names.length>2&&names.length<=4&&names.length<total)return names.slice(1).join(', ');
+  return '';
+}
+
 export function renderCustomPractice(root,{sets:rawSets,api,start,saved=savedCustomPractice()}) {
   const sets=orderSets(rawSets);
   const available=new Set(sets.map(s=>s.set_id));
   const initialSets=(saved?.setIds||[]).filter(id=>available.has(id));
+  // Nearly everyone practices the latest set, so it is the default and the
+  // page shows the choice, not the whole list. Other sets live in a dialog.
+  const latest=sets[0]?.set_id??null;
   const state={setIds:initialSets.length?initialSets:sets.slice(0,1).map(s=>s.set_id),filters:knownFilters(saved?.filters),playable:true,countSeq:0};
   root.innerHTML=`<section class="practice-picker custom-practice"><p class="eyebrow">Elite practice</p><h1>Custom Practice</h1><p>Choose your sets, then pick the spots you want to practice. You’ll get eight picks that match.</p>
   <form id="practice-sets" novalidate>
-   <details class="cp-setbox" ${initialSets.length?'':'open'}><summary>Sets<span data-set-summary></span></summary>
-    <div class="cp-set-tools"><input type="search" autocomplete="off" placeholder="Search sets" aria-label="Search sets" data-set-search><button type="button" class="button secondary" data-all-sets>All sets</button><button type="button" class="button secondary" data-clear-sets>Clear</button></div>
-    <fieldset class="cp-sets"><legend class="cp-hidden">Sets</legend>${sets.map(s=>`<label data-set-name="${esc(`${s.set_name||''} ${s.set_id}`.toLowerCase())}"><input type="checkbox" name="set" value="${esc(s.set_id)}" ${state.setIds.includes(s.set_id)?'checked':''}>${esc(s.set_name||s.set_id.toUpperCase())}</label>`).join('')}</fieldset>
-    <p class="cp-empty" data-no-sets hidden>No sets match. Try another name.</p>
-   </details>
+   <div class="cp-setpick" role="group" aria-labelledby="cp-sets-label"><p class="cp-heading" id="cp-sets-label">Sets</p>
+    <div class="cp-setpick-row"><div class="cp-setpick-choice"><strong data-set-summary></strong><span data-set-note></span></div>
+    <div class="cp-setpick-actions"><button type="button" class="button secondary" data-open-sets aria-haspopup="dialog"></button><button type="button" class="cp-link" data-latest-only hidden>Latest set only</button></div></div>
+   </div>
    <div class="cp-presets-block"><p class="cp-heading" id="cp-presets-label">Presets</p><div class="cp-presets" role="group" aria-labelledby="cp-presets-label">${FILTER_PRESETS.map(p=>`<button type="button" data-preset="${p.id}" aria-pressed="false">${esc(p.label)}</button>`).join('')}</div></div>
    <div class="cp-groups"><p class="cp-heading">Filters</p>${FILTER_GROUPS.map(g=>groupMarkup(g,state.filters)).join('')}</div>
    <div class="cp-footer"><p class="cp-count" role="status" aria-live="polite"></p><div class="cp-actions"><button type="button" class="button secondary" data-clear>Clear filters</button><button class="button primary" data-start>Start practice</button></div></div>
-  </form><p id="run-error" role="alert"></p><a href="/practice/">Back to Practice</a></section>`;
+  </form><p id="run-error" role="alert"></p><a href="/practice/">Back to Practice</a>
+  <dialog class="cp-set-dialog" aria-labelledby="cp-set-dialog-title"><div class="cp-dialog-head"><h2 id="cp-set-dialog-title">Choose sets</h2><button type="button" class="cp-dialog-close" data-close-sets aria-label="Close">×</button></div>
+   <div class="cp-set-tools"><input type="search" autocomplete="off" placeholder="Search sets" aria-label="Search sets" data-set-search><button type="button" class="button secondary" data-all-sets>All sets</button><button type="button" class="button secondary" data-clear-sets>Clear</button></div>
+   <div class="cp-set-scroll"><fieldset class="cp-sets"><legend class="cp-hidden">Sets</legend>${sets.map(s=>`<label data-set-name="${esc(`${s.set_name||''} ${s.set_id}`.toLowerCase())}"><input type="checkbox" name="set" value="${esc(s.set_id)}" ${state.setIds.includes(s.set_id)?'checked':''}><span>${esc(s.set_name||s.set_id.toUpperCase())}</span>${s.set_id===latest?'<span class="cp-tag">Latest</span>':''}</label>`).join('')}</fieldset></div>
+   <p class="cp-empty" data-no-sets hidden>No sets match. Try another name.</p>
+   <div class="cp-dialog-foot"><span data-chosen-count></span><button type="button" class="button primary" data-close-sets>Done</button></div>
+  </dialog></section>`;
   const form=root.querySelector('#practice-sets'),status=root.querySelector('.cp-count'),startButton=root.querySelector('[data-start]'),error=root.querySelector('#run-error');
   let countTimer=null;
 
@@ -115,7 +131,16 @@ export function renderCustomPractice(root,{sets:rawSets,api,start,saved=savedCus
     },350);
   };
   const nameOf=new Map(sets.map(s=>[s.set_id,s.set_name||s.set_id.toUpperCase()]));
-  const refreshSets=()=>{root.querySelector('[data-set-summary]').textContent=setSummary(sets.filter(s=>state.setIds.includes(s.set_id)).map(s=>nameOf.get(s.set_id)),sets.length);};
+  const dialog=root.querySelector('.cp-set-dialog');
+  const latestOnly=()=>state.setIds.length===1&&state.setIds[0]===latest;
+  const refreshSets=()=>{
+    const names=sets.filter(s=>state.setIds.includes(s.set_id)).map(s=>nameOf.get(s.set_id));
+    root.querySelector('[data-set-summary]').textContent=setSummary(names,sets.length);
+    root.querySelector('[data-set-note]').textContent=setNote(names,sets.length,latestOnly());
+    root.querySelector('[data-open-sets]').textContent=latestOnly()?'Choose other sets':'Change sets';
+    root.querySelector('[data-latest-only]').hidden=!latest||latestOnly();
+    const n=state.setIds.length;root.querySelector('[data-chosen-count]').textContent=n===1?'1 set chosen':`${n} sets chosen`;
+  };
   const changed=()=>{refreshSets();refreshPresets();refreshGroups();scheduleCount();};
   const syncInputs=()=>{
     for(const input of form.querySelectorAll('.cp-filter input[type=checkbox]'))input.checked=(state.filters[input.name]||[]).includes(input.value);
@@ -127,7 +152,6 @@ export function renderCustomPractice(root,{sets:rawSets,api,start,saved=savedCus
 
   form.addEventListener('change',event=>{
     const input=event.target;
-    if(input.name==='set'){state.setIds=new FormData(form).getAll('set');changed();return;}
     const rule=FILTER_CATALOG[input.name];
     if(!rule||SEARCH_KIND[rule.choice])return;
     setValues(input.name,input.tagName==='SELECT'?[input.value].filter(Boolean):[...form.querySelectorAll(`input[name="${input.name}"]:checked`)].map(i=>i.value));
@@ -140,13 +164,20 @@ export function renderCustomPractice(root,{sets:rawSets,api,start,saved=savedCus
     syncInputs();changed();
   });
   root.querySelector('[data-clear]').addEventListener('click',()=>{state.filters={};syncInputs();changed();});
-  const setBoxes=()=>[...form.querySelectorAll('input[name="set"]')];
+  const setBoxes=()=>[...dialog.querySelectorAll('input[name="set"]')];
+  dialog.addEventListener('change',event=>{if(event.target.name==='set'){state.setIds=setBoxes().filter(b=>b.checked).map(b=>b.value);changed();}});
+  // Each visit starts from the full list. Only mouse users get the search box focused, so phones don't open the keyboard over the list.
+  root.querySelector('[data-open-sets]').addEventListener('click',()=>{const search=dialog.querySelector('[data-set-search]');search.value='';search.dispatchEvent(new Event('input'));dialog.showModal();if(matchMedia('(pointer:fine)').matches)search.focus();});
+  for(const b of dialog.querySelectorAll('[data-close-sets]'))b.addEventListener('click',()=>dialog.close());
+  // A click on the backdrop (outside the panel) closes it, like Escape.
+  dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close();});
+  root.querySelector('[data-latest-only]').addEventListener('click',()=>chooseSets([latest]));
   const chooseSets=ids=>{for(const box of setBoxes())box.checked=ids.includes(box.value);state.setIds=setBoxes().filter(b=>b.checked).map(b=>b.value);changed();};
   root.querySelector('[data-all-sets]').addEventListener('click',()=>chooseSets(sets.map(s=>s.set_id)));
   root.querySelector('[data-clear-sets]').addEventListener('click',()=>chooseSets([]));
   root.querySelector('[data-set-search]').addEventListener('input',event=>{
     const term=event.target.value.trim().toLowerCase();let shown=0;
-    for(const label of form.querySelectorAll('[data-set-name]')){const match=!term||label.dataset.setName.includes(term);label.hidden=!match;if(match)shown++;}
+    for(const label of dialog.querySelectorAll('[data-set-name]')){const match=!term||label.dataset.setName.includes(term);label.hidden=!match;if(match)shown++;}
     root.querySelector('[data-no-sets]').hidden=shown>0;
   });
 
@@ -181,7 +212,8 @@ export function renderCustomPractice(root,{sets:rawSets,api,start,saved=savedCus
     if(!state.setIds.length){error.textContent='Choose at least one set.';return;}
     if(!state.playable)return;
     const filters=Object.keys(state.filters).length?state.filters:undefined;
-    saveCustomPractice({setIds:state.setIds,filters:state.filters});
+    // "Latest set only" is saved as no sets, so it follows the next release instead of pinning today's set.
+    saveCustomPractice({setIds:latestOnly()?[]:state.setIds,filters:state.filters});
     startButton.disabled=true;
     try{await start({setIds:state.setIds,filters});}
     catch(e){
