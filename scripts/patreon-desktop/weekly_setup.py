@@ -200,7 +200,14 @@ NATIVE_CONNECTION_MESSAGES = {
 
 DIAGNOSTIC_MESSAGES = {
     'native-diagnostic-verified': 'Editor test passed. A synthetic draft was verified; nothing was published. Delete the diagnostic draft in Patreon Library before resuming.',
-    'native-diagnostic-pause-required': 'Pause native recaps in Pack One Patreon admin before testing.'
+    'native-diagnostic-pause-required': 'Pause native recaps in Pack One Patreon admin before testing.',
+    'native-diagnostic-navigation-ambiguous': 'More than one editor tab opened. Nothing was published.',
+    'native-diagnostic-navigation-closed': 'The editor browser closed during navigation.',
+    'native-diagnostic-navigation-login': 'Patreon redirected away from the signed-in editor. Reconnect the creator editor.',
+    'native-diagnostic-navigation-menu': 'Create icon was found, but the Post menu or editor did not open. No second creation action was attempted.',
+    'native-diagnostic-navigation-route': 'No Create icon was available and the new-post page did not expose a blank editor.',
+    'native-diagnostic-navigation-existing-draft': 'A non-empty draft was encountered. Its contents were not changed.',
+    'native-diagnostic-navigation-editor': 'Post was selected but a blank title/body and Publish control could not be verified.'
 }
 
 LANE_MESSAGES = {
