@@ -346,7 +346,9 @@ try {
  // Old product activity is pre_tracking even if the first captured touch later
  // carries a campaign.
  const pre=await addPlayer('Habit pre '+tag);
- await completeDaily(pre.player,firstDay,'mixed',{createdAt:beforeTracking});
+ const prePractice=await completeDaily(pre.player,firstDay,'mixed',{createdAt:beforeTracking});
+ await query("UPDATE draft_run_sessions SET day=NULL,selection_version='filtered-eight-pick-v1',practice_filters='{\"difficulty\":[\"hard\"]}'::jsonb WHERE id=$1::uuid",[prePractice]);
+ await completeDaily(pre.player,firstDay,'mixed',{createdAt:afterTracking(2)});
  await touch(pre.player,{source:'reddit_'+tag,campaign:'pre_'+tag},afterTracking(1));
 
  // Shared exclusions: measurement QA, QA-name traffic and admin-linked traffic.
@@ -384,7 +386,7 @@ try {
  assert.equal(Number(sameDayRow.three_in_seven_reached),0,'three Dailies on day zero plus one next-day Daily are only two distinct days');
  const crossOnly=await handleAdmin(new Request(habitUrl(crossDay,crossDay),{headers:{'x-pack1-auth-session':token}}),query,readJson);
  assert.equal(Number((crossOnly.habit_metrics.cohorts||[]).find(r=>r.source===crossSource&&r.campaign===crossCampaign)?.cohort_people||0),1,'Daily is bucketed by stored day, not activity timestamp');
- const afterPre=cohorts.filter(r=>r.source==='pre_tracking').reduce((n,r)=>n+Number(r.cohort_people||0),0);assert.equal(afterPre,beforePre+1,'pre-release activity is labeled pre_tracking');
+ const afterPre=cohorts.filter(r=>r.source==='pre_tracking').reduce((n,r)=>n+Number(r.cohort_people||0),0);assert.equal(afterPre,beforePre+1,'Earlier Custom Practice activity is labeled pre_tracking');
  assert.equal(row(excludedSource,excludedCampaign),undefined,'QA and admin-linked Daily sessions are excluded');
  const identityRow=row(identitySource,identityCampaign);assert.ok(identityRow);assert.equal(Number(identityRow.cohort_people),3,'one merged linked account plus two guests counts as three people');
  const kpiRow=row(kpiSource,kpiCampaign);assert.ok(kpiRow);assert.equal(Number(kpiRow.three_in_seven_mature),1);assert.equal(Number(kpiRow.three_in_seven_reached),1);assert.equal(Number(kpiRow.three_in_seven_rate),100);assert.equal(Number(kpiRow.ever_three_in_seven_people),1);

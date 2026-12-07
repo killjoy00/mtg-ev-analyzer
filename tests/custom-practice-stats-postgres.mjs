@@ -1,6 +1,7 @@
 // Real local PostgreSQL; the fixture connection refuses non-local hosts.
 // Roll back every synthetic session, observation, result and account.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {fixturePool} from './support/postgres-fixture.mjs';
 import * as dashboard from '../worker/admin-dashboard.mjs';
 import {PLAY_ACTIVITY_SQL} from '../worker/user-admin.mjs';
@@ -77,9 +78,11 @@ try {
  assert.equal(userBefore.stats.completed_runs,1);
  const normalFacts=await q("SELECT first_encounter FROM draft_run_source_measurements WHERE session_id=$1::uuid",[normal]);
  assert.equal(normalFacts.rows[0].first_encounter,true);
- // Prior Custom Practice must not steal the normal player's first encounter.
+ // Prior Custom Practice establishes exposure, but never a measured pick.
  const prior=await add(owner,{custom:true,start:-8,finish:0});await observe(prior,-8,false);await result(prior,owner,0);
  const custom=await add(owner,{custom:true});await observe(custom,0,false);await result(custom,owner,0);
+ // A complete legacy row with neither completion stamp uses its last update.
+ const fallback=(await q("UPDATE draft_run_sessions SET completion_accepted_at=NULL,result_persisted_at=NULL,updated_at=(($2::date)::timestamp+interval '12 hours') AT TIME ZONE 'America/Los_Angeles' WHERE id=$1::uuid RETURNING updated_at",[custom,today])).rows[0].updated_at;
  const unfinished=await add(other,{custom:true,complete:false});
  const qaRun=await add(qa,{custom:true,qa:true});await observe(qaRun,0,false);
  // Deliberately retain a legacy observation on a malformed marked Daily to
@@ -88,17 +91,28 @@ try {
  await observe(markedDaily,-9,false);
  assert.deepEqual(await observeDecisionForRequest(q,unfinished,other,{revision:0,puzzleId:first,viewId:uuid()}),{ok:true});
  await assert.rejects(observeDecisionForRequest(q,unfinished,other,{revision:1,puzzleId:first,viewId:uuid()}),e=>e.status===409);
- assert.equal(Number((await q('SELECT count(*) n FROM draft_run_decision_observations WHERE session_id=$1::uuid',[unfinished])).rows[0].n),0);
+ assert.deepEqual((await q('SELECT observed,outcome,answered_at,score,trophy_match,active_ms FROM draft_run_decision_observations WHERE session_id=$1::uuid',[unfinished])).rows,[{observed:true,outcome:null,answered_at:null,score:null,trophy_match:null,active_ms:null}], 'Only exposure is recorded');
  assert.equal(Number((await q('SELECT count(*) n FROM draft_run_resume_observations WHERE session_id=$1::uuid',[unfinished])).rows[0].n),0);
  for(const [i,[sql,params]] of queries.entries())assert.deepEqual(sorted((await q(sql,params)).rows),baseline[i],'Existing statistic changed: query '+i);
- assert.deepEqual(await reports(),beforeReport,'Core, reviews, and habits must not include custom observations or history');
+ const afterReport=await reports();
+ assert.equal(Number(afterReport.coverage.recorded),Number(beforeReport.coverage.recorded),'Filtered views do not enter the measured population');
+ assert.equal(Number(afterReport.coverage.repeats_excluded),Number(beforeReport.coverage.repeats_excluded)+1,'Earlier Custom Practice correctly makes the standard pick a repeat');
+ assert.equal(Number(afterReport.summary.answers),Number(beforeReport.summary.answers)-1);
+ assert.equal(Number(afterReport.summary.exposures),Number(beforeReport.summary.exposures)-1);
+ assert.deepEqual(afterReport.share_funnel,beforeReport.share_funnel);
  const userAfter=await report('/v1/admin/users/'+userId);
- assert.deepEqual(userAfter.stats,userBefore.stats,'Admin user performance summary unchanged');
+ const {last_run:lastRunBefore,...performanceBefore}=userBefore.stats;
+ const {last_run:lastRunAfter,...performanceAfter}=userAfter.stats;
+ assert.deepEqual(performanceAfter,performanceBefore,'Admin user performance summary unchanged');
+ assert.equal(Date.parse(lastRunAfter),Date.parse(fallback),'Last run includes Custom Practice');
+ assert.ok(Date.parse(lastRunAfter)>Date.parse(lastRunBefore));
+ assert.ok(Date.parse(userAfter.user.last_active)>=Date.parse(fallback));
  assert.ok(userAfter.recent_runs.some(row=>row.run_type==='Custom Practice'),'Individual admin run history remains readable and labeled');
  const directory=await report('/v1/admin/users?activity=0&search='+encodeURIComponent('isolation-'+userId));
  assert.equal(directory.users.length,1);
  assert.equal(directory.users[0].runs,1);
  assert.equal(directory.users[0].completed_runs,1);
+ assert.ok(Date.parse(directory.users[0].last_active)>=Date.parse(fallback),'Directory activity includes Custom Practice');
  const trendAfter=(await q(dashboard.ADMIN_TRENDS_SQL,[today])).rows;
  assert.deepEqual(withoutUsage(trendAfter),withoutUsage(trendsBefore),'Normal trend counts remain exactly unchanged');
  const delta=(kind,label)=>fields.map(key=>Number(trendAfter.find(x=>x.kind===kind&&x.label===label)[key])-Number(trendsBefore.find(x=>x.kind===kind&&x.label===label)[key]));
@@ -106,7 +120,7 @@ try {
  assert.deepEqual(delta('week','previous'),[2,1,2],'Cross-window completion not attributed to its creation day');
  assert.deepEqual(delta('day',today),[2,2,2],'Daily usage is independently deduplicated');
  const view=(await q("SELECT session_id::text,first_encounter FROM draft_run_source_measurements WHERE session_id=ANY($1::uuid[]) ORDER BY session_id",[[normal,prior,custom,qaRun,markedDaily]])).rows;
- assert.deepEqual(view,[{session_id:normal,first_encounter:true}]);
+ assert.deepEqual(view,[{session_id:normal,first_encounter:false}]);
  const standard=(await q("SELECT count(*)::int games,avg(score)::int average FROM game_results g WHERE player_id=$1::uuid AND "+standardGameResultSql('g'),[owner])).rows[0];
  assert.deepEqual(standard,{games:1,average:80});
  assert.equal(Number((await q('SELECT count(*) n FROM game_results WHERE player_id=$1::uuid',[owner])).rows[0].n),3,'All saved results remain in owner history');
@@ -115,7 +129,40 @@ try {
  // date/format/puzzle/round, despite that impossible-in-normal-use state.
  await q('UPDATE draft_run_sessions SET day=$2::date WHERE id=$1::uuid',[markedDaily,today]);
  assert.deepEqual(sorted((await q(DAILY_PEER_STATS_SQL,[today,'mixed',first,0,selected,trophy])).rows),baseline[9]);
- console.log('Custom Practice: real PostgreSQL statistics, first encounters, mixed history, and daily/weekly usage passed.');
+ // Test view-only and answer-only history independently of the mixed fixture.
+ for(const viewed of [true,false]){
+  const fresh=uuid();await q("INSERT INTO players(id,display_name) VALUES($1::uuid,'Exposure fixture')",[fresh]);
+  const earlier=await add(fresh,{custom:true,start:-8,finish:-8,complete:!viewed});
+  if(viewed){
+   assert.deepEqual(await observeDecisionForRequest(q,earlier,fresh,{revision:0,puzzleId:first,viewId:uuid()}),{ok:true});
+   await q("UPDATE draft_run_decision_observations SET first_seen_at=(($2::date-8)::timestamp+interval '10 hours') AT TIME ZONE 'America/Los_Angeles',last_seen_at=(($2::date-8)::timestamp+interval '10 hours') AT TIME ZONE 'America/Los_Angeles' WHERE session_id=$1::uuid",[earlier,today]);
+  }
+  const later=await add(fresh,{day:true});await observe(later,0,true);
+  assert.deepEqual((await q('SELECT session_id::text,first_encounter FROM draft_run_source_measurements WHERE session_id=ANY($1::uuid[])',[[earlier,later]])).rows,[{session_id:later,first_encounter:false}],viewed?'Unanswered view establishes exposure':'Saved answer establishes exposure without a view');
+  if(viewed){
+   const campaign='filtered-'+uuid();
+   await q("INSERT INTO analytics_events(player_id,event_name,event_props,created_at) VALUES($1::uuid,'acquisition_touch',jsonb_build_object('source','fixture','campaign',$3::text),(($2::date)::timestamp+interval '9 hours') AT TIME ZONE 'America/Los_Angeles')",[fresh,today,campaign]);
+   const row=(await q(dashboard.ADMIN_CAMPAIGN_SQL,[today,today])).rows.find(r=>r.campaign===campaign);
+   assert.ok(row);assert.equal(Number(row.arriving_players),1);
+   assert.equal(Number(row.new_tracked_players),0,'Earlier Custom Practice is existing activity');
+  }
+ }
+ // A mixed, unchosen-set filtered run is sufficient premium use.
+ const membershipSource=fs.readFileSync('analytics/membership_funnel.sql','utf8');
+ const membershipSql=membershipSource.slice(membershipSource.lastIndexOf('WITH excluded AS ('));
+ const premiumRow=async()=>(await q(membershipSql)).rows.find(r=>r.source==='patreon'&&r.environment==='Production');
+ const premiumBefore=await premiumRow();
+ const premiumPlayer=uuid();await q("INSERT INTO players(id,display_name) VALUES($1::uuid,'Premium fixture')",[premiumPlayer]);
+ const premiumRun=await add(premiumPlayer,{custom:true,start:-2,complete:false});
+ await q("INSERT INTO analytics_events(player_id,event_name,event_props,created_at) SELECT player_id,'elite_activated','{}'::jsonb,created_at-interval '1 hour' FROM draft_run_sessions WHERE id=$1::uuid",[premiumRun]);
+ const premiumAfter=await premiumRow();
+ assert.equal(Number(premiumAfter.mature_verified_observations),Number(premiumBefore?.mature_verified_observations||0)+1);
+ assert.equal(Number(premiumAfter.used_premium_within_24h),Number(premiumBefore?.used_premium_within_24h||0)+1);
+ // Legacy client keys are not necessarily UUIDs; they must not fail the
+ // canonical session-PK exclusion or be misclassified as Custom Practice.
+ await q("INSERT INTO game_results(player_id,set_id,mode,score,grade,seed,is_daily,client_result_id) VALUES($1::uuid,'mixed','draft_run',90,'A','legacy',false,'draft-run:not-a-uuid')",[owner]);
+ assert.equal(Number((await q("SELECT count(*) n FROM game_results g WHERE player_id=$1::uuid AND "+standardGameResultSql('g'),[owner])).rows[0].n),2);
+ console.log('Custom Practice: local PostgreSQL performance isolation, prior exposure, premium use, activity, and daily/weekly usage passed.');
 } finally {
  await q('ROLLBACK');client.release();await pool.end();
 }
