@@ -118,6 +118,15 @@ export async function nativeDeviceAction(body,{query,find,clock,tokenHash,seal,o
    const admitted=await one(query,'SELECT pack1_patreon_weekly_native_admit($1::date,$2::jsonb) ok',[d.end,JSON.stringify(d.placements)]);
    return {status:yes(admitted?.ok)?'admitted':'identity-changed'};
   }
+  case 'native-confirm':{
+   fields(body,['action','ticket','manifest_sha256']);
+   const {d,r}=await bound();
+   if(r.state!=='handoff')fail('native-claim-mismatch');
+   const old=await replacement(query,d.end);
+   if(old&&await find(recapTitle(d.end),{absentId:old.original_public_url.split('/').at(-1)}))fail('native-original-still-present');
+   const result=await one(query,'SELECT pack1_patreon_weekly_native_confirm($1::date,$2::jsonb) ok',[d.end,JSON.stringify(d.placements)]);
+   return {status:yes(result?.ok)?'publish-confirmed':'identity-changed'};
+  }
   case 'native-queued':
   case 'native-review':{
    fields(body,['action','ticket','manifest_sha256']);
