@@ -1,0 +1,10 @@
+{
+  "operation": "publish-v7-traditional-additions",
+  "target": "production",
+  "owner_approval": "Deploy to production",
+  "development_run_id": 47561155584,
+  "development_commit": "7cb6350a7fa2feecca1b2a341f18988cb47c65ed",
+  "development_artifact_id": 15952680440,
+  "development_zip_sha256": "64610d54a32b2bfa9d0b592424b40d3bb733ad41038ee6554d5e566bee0b6257",
+  "display_zip_sha256": "396bcd230ffe6b1459001366ce9336b87deb0332023b3bc4a997a55add36f2ee"
+}

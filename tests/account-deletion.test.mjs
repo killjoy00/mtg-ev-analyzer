@@ -507,6 +507,11 @@ test('secure-auth release smoke waits through stale Neon instances until the rev
   assert.match(smoke,/else \{\s*stableSince=0;/);
   assert.match(smoke,/release markers did not stabilize on the reviewed revision/);
   assert.doesNotMatch(smoke,/stableUntil=Date\.now\(\)\+30\*1000/);
+  // The sponsorship mode read can land on a stale instance after the marker
+  // loop passes (December 5 grade-gates release), so it settles too.
+  assert.match(smoke,/async function waitForSponsorshipHealth/);
+  assert.match(smoke,/const draft=await waitForSponsorshipHealth\(\)/);
+  assert.match(smoke,/if\(!settle\|\|Date\.now\(\)>=deadline\)assert\.equal\(draft\.release_commit,commit,'sponsorship runtime revision'\)/);
 });
 
 

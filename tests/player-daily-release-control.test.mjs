@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {playerDailyReleaseSettings,readPlayerDailyRelease,reviewedPlayerDailyRequest,expectedPlayerDailySelection,assertPlayerDailyRuntime,authorizePlayerDailyTransition,verifyProductionPlayerDailyTransition} from '../scripts/player-daily-release-control.mjs';
+import {playerDailyReleaseSettings,readPlayerDailyRelease,reviewedPlayerDailyRequest,expectedPlayerDailySelection,assertPlayerDailyRuntime,authorizePlayerDailyTransition,verifyProductionPlayerDailyTransition,playerDailyPrecomputeEnabled} from '../scripts/player-daily-release-control.mjs';
 import api from '../worker/draft-run-function.mjs';
 
 const commit='a'.repeat(40),health=active=>({ok:true,service:'draft-run',release_commit:commit,player_daily_selection_enabled:active});
@@ -41,12 +41,29 @@ test('only explicit protected transitions can activate or roll back production',
   authorizePlayerDailyTransition(health(old),desired,desired,{protectedRelease:true});
  }
  const legacy={ok:true,service:'draft-run',release_commit:commit};
- authorizePlayerDailyTransition(legacy,'off',null,{protectedRelease:true});
- assert.throws(()=>authorizePlayerDailyTransition(legacy,'on','on',{protectedRelease:true}),/dormant/);
- assert.throws(()=>authorizePlayerDailyTransition(legacy,'off',null),/dormant/);
+ for(const desired of ['off','on']){
+  authorizePlayerDailyTransition(legacy,desired,desired,{protectedRelease:true});
+  assert.throws(()=>authorizePlayerDailyTransition(legacy,desired,null,{protectedRelease:true}),/explicit protected/);
+  assert.throws(()=>authorizePlayerDailyTransition(legacy,desired,desired),/explicit protected/);
+  assert.throws(()=>authorizePlayerDailyTransition(legacy,desired,desired==='on'?'off':'on',{protectedRelease:true}),/explicit protected/);
+  assert.throws(()=>authorizePlayerDailyTransition({...legacy,release_commit:'unknown'},desired,desired,{protectedRelease:true}),/explicit protected/);
+  assert.throws(()=>authorizePlayerDailyTransition({...legacy,player_daily_selection_enabled:null},desired,desired,{protectedRelease:true}),/explicit protected/);
+ }
  assert.throws(()=>authorizePlayerDailyTransition({...health(false),ok:false},'off',null));
  assert.throws(()=>reviewedPlayerDailyRequest({player_daily_selection:'on'},'off'),/disagree/);
  assert.equal(reviewedPlayerDailyRequest({player_daily_selection:'off'},'off'),'off');
+});
+
+test('ongoing production refresh follows reviewed mode, override only applies to manual dispatch',()=>{
+ for(const event of ['schedule','workflow_run','workflow_dispatch']){
+  assert.equal(playerDailyPrecomputeEnabled('on',{target:'production',event}),true);
+  assert.equal(playerDailyPrecomputeEnabled('off',{target:'production',event}),false);
+  assert.equal(playerDailyPrecomputeEnabled('off',{target:'production',event,override:'1'}),event==='workflow_dispatch');
+  assert.equal(playerDailyPrecomputeEnabled('off',{target:'development',event}),event==='workflow_dispatch');
+ }
+ assert.throws(()=>playerDailyPrecomputeEnabled('invalid',{target:'production',event:'schedule'}));
+ assert.throws(()=>playerDailyPrecomputeEnabled('on',{target:'unknown',event:'schedule'}));
+ assert.throws(()=>playerDailyPrecomputeEnabled('on',{target:'production',event:'push'}));
 });
 
 test('production guard only uses fixed read-only health and fails closed on unavailable runtime',async()=>{
@@ -101,4 +118,27 @@ test('both deployment paths explicitly install and verify the persistent flag; o
  assert.ok(manual.indexOf('guard-manual')<manual.indexOf('Restore serving index visibility'));
  assert.equal(manual.split('PACK1_PLAYER_DAILY_SELECTION=$PLAYER_DAILY_SELECTION').length-1,1);
  assert.equal(manual.split('--expect-player-daily-selection="$PLAYER_DAILY_SELECTION"').length-1,2);
+});
+
+test('protected activation verifies caches after each migration and before either enabled deployment',()=>{
+ const release=fs.readFileSync('.github/workflows/secure-auth-release.yml','utf8');
+ for(const [schema,env,deploy] of [
+  ['Apply additive secure-session schema to development','development','Deploy exact revision to development'],
+  ['Apply additive secure-account schema to production','production','Deploy the development-tested revision to production']
+ ]){
+  const start=release.indexOf('Prepare and verify player Daily predictions for '+env);
+  const end=release.indexOf(deploy);
+  assert.ok(release.indexOf(schema)<start&&start<end);
+  const step=release.slice(start,end);
+  assert.match(step,/if: steps\.request\.outputs\.player_daily_selection == 'on'/);
+  assert.match(step,/PACK1_PLAYER_DAILY_PRECOMPUTE: '1'/);
+  assert.ok(step.indexOf('run-player-daily-precompute.sh --refresh')<step.indexOf('run-player-daily-precompute.sh --verify'));
+  assert.match(step,/run-player-daily-precompute\.sh --verify/);
+ }
+ const refresh=fs.readFileSync('.github/workflows/player-daily-precompute.yml','utf8');
+ const gate=refresh.slice(refresh.indexOf('  gate:'),refresh.indexOf('  precompute:'));
+ assert.match(gate,/precompute-enabled/);
+ assert.doesNotMatch(gate,/NEON_API_KEY|DATABASE_URL/);
+ assert.match(refresh,/needs\.gate\.outputs\.enabled == 'true'/);
+ assert.doesNotMatch(refresh,/vars\.PACK1_PLAYER_DAILY_PRECOMPUTE == '1'/);
 });

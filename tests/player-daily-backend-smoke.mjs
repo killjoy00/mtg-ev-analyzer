@@ -19,10 +19,10 @@ const connection=fs.readFileSync(process.argv[2],'utf8').trim();
 const client=new Client({connectionString:connection,statement_timeout:300000});
 const q=(...args)=>client.query(...args);
 const next=day=>new Date(Date.parse(day+'T00:00:00Z')+86400000).toISOString().slice(0,10);
-const acceptanceDays=process.env.GITHUB_HEAD_REF==='feature/1986-player-daily-integration'?7:1;
+const acceptanceDays=['feature/1986-player-daily-integration','fix/1986-single-release-activation'].includes(process.env.GITHUB_HEAD_REF)?7:1;
 const input={corpusVersion:DRAFT_RUN_CORPUS_VERSION,difficultyVersion:DRAFT_RUN_DIFFICULTY_VERSION,servingPolicyVersion:SERVING_POLICY_VERSION};
 
-// This one-time integration branch exercises seven sequential dates; the
+// These one-time integration and release-fix branches exercise seven sequential dates; the
 // ordinary protected Daily suite retains one cold date after integration.
 async function verifyPublished(day,environment,begin){
  const row=(await q('SELECT puzzle_ids,player_selection FROM draft_run_schedules WHERE day=$1::date AND environment=$2',[day,environment])).rows[0];
@@ -127,6 +127,16 @@ try{
    }
   }
   assert.ok(refresh.results.some(x=>x.results.some(b=>!b.reused)),'Automated refresh must exercise actual cold materialization');
+  // Exercise the exact release preflight command on the disposable branch.
+  const verification=spawnSync('bash',['scripts/run-player-daily-precompute.sh','--verify'],{
+    env:{...process.env,DATABASE_URL:connection,PACK1_PLAYER_DAILY_PRECOMPUTE:'1'},
+    encoding:'utf8',timeout:900000,maxBuffer:1024*1024});
+  assert.equal(verification.status,0,'Release cache verification failed (private diagnostics withheld)');
+  const verified=JSON.parse(verification.stdout);
+  assert.ok(verified.verified&&verified.results.length===2,'Release verification must check both Pacific dates');
+  assert.ok(verified.results.some(d=>d.results.length>0)&&verified.results.every(d=>d.results.every(e=>e.rounds===8&&e.rows>0&&e.batches>0)),'Every unpublished environment must have a complete verified draw');
+  assert.equal(await scheduleFingerprint(),before,'Release verification must never publish or change schedules');
+  console.log(JSON.stringify({nativePlayerDailyReleaseCacheVerification:'passed',dates:verified.results.map(d=>({day:d.day,environments:d.results.length,skippedPublished:d.skippedPublished===true}))}));
   console.log(JSON.stringify({nativePlayerDailyRefresh:'passed',dates:refresh.results.map(x=>({day:x.day,batches:x.results.length,skippedPublished:x.skippedPublished===true})),elapsedMs:Date.now()-startedRefresh}));
  }
  let first=gameDateKey(nextGameDateBoundary());

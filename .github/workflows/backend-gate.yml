@@ -205,14 +205,14 @@ jobs:
       matrix:
         domain: ${{ fromJSON(needs.precheck.result == 'success' && needs.precheck.outputs.neon_domains_json || '["account","subscriptions","draft_run","daily","corpus","corpus_readiness","seasons"]') }}
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ matrix.domain == 'daily' && github.head_ref == 'feature/1986-player-daily-integration' && 75 || 40 }}
+    timeout-minutes: ${{ matrix.domain == 'daily' && (github.head_ref == 'feature/1986-player-daily-integration' || github.head_ref == 'fix/1986-single-release-activation') && 75 || 40 }}
     env:
       # Routine suites stay below the project's 8 CU ceiling. At 2 CU on #1323,
       # draft_run and corpus saturated 2 CU in prior measurements. Split the
       # serial 40-minute corpus lane into separate corpus/corpus_readiness
       # branches without reducing coverage; keep both within the same 2 CU cap.
       # The other domains rarely needed more than 1 CU.
-      CI_BRANCH_MAX_CU: ${{ (matrix.domain == 'draft_run' || matrix.domain == 'corpus' || matrix.domain == 'corpus_readiness' || (matrix.domain == 'daily' && github.head_ref == 'feature/1986-player-daily-integration')) && 2 || 1 }}
+      CI_BRANCH_MAX_CU: ${{ (matrix.domain == 'draft_run' || matrix.domain == 'corpus' || matrix.domain == 'corpus_readiness' || (matrix.domain == 'daily' && (github.head_ref == 'feature/1986-player-daily-integration' || github.head_ref == 'fix/1986-single-release-activation'))) && 2 || 1 }}
     steps:
       - uses: actions/checkout@v4
         with:

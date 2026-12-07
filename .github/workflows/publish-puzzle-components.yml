@@ -3,7 +3,9 @@ run-name: puzzle sources ${{ inputs.action }} ${{ inputs.source }} ${{ inputs.ta
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/publish-puzzle-components.yml']
+    paths:
+      - .github/workflows/publish-puzzle-components.yml
+      - .github/v7-traditional-production-request.json
   workflow_dispatch:
     inputs:
       target:
@@ -34,23 +36,29 @@ jobs:
     if: >-
       github.repository == 'killjoy00/mtg-ev-analyzer' &&
       (github.event_name == 'workflow_dispatch' ||
-       github.event.head_commit.message == 'Resume Traditional development release with bounded inventory checks')
+       github.event.head_commit.message == 'Resume Traditional development release with bounded inventory checks' ||
+       github.event.head_commit.message == 'Publish five reviewed v7 Traditional additions in production')
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
       NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
-      TARGET: ${{ inputs.target || 'development' }}
+      TARGET: ${{ github.event.head_commit.message == 'Publish five reviewed v7 Traditional additions in production' && 'production' || inputs.target || 'development' }}
       ACTION: ${{ inputs.action || 'stage-and-publish' }}
       SOURCE: ${{ inputs.source || 'v7-additions' }}
     steps:
       - uses: actions/checkout@v4
       - run: test "$GITHUB_REF" = refs/heads/main
-      - name: Scope v7 additions to development
+      - name: Require reviewed scope for v7 additions
         if: env.SOURCE == 'v7-additions'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          test "$TARGET" = development
+          set -euo pipefail
           umask 077
           touch "$RUNNER_TEMP/v7-traditional-additions.log"
+          if [[ "$TARGET" == development ]]; then exit 0; fi
+          test "$TARGET:$ACTION:$GITHUB_EVENT_NAME" = production:stage-and-publish:push
+          bash scripts/verify-v7-traditional-production-request.sh
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -148,10 +156,15 @@ jobs:
             printf '%s' "$connection" > "$RUNNER_TEMP/$name.connection"
           done
       - name: Require matching verified development inventory first
-        if: inputs.target == 'production'
+        if: env.TARGET == 'production'
         run: |
           status=staged
-          if [[ "$ACTION" == publish ]]; then status=eligible; fi
+          if [[ "$SOURCE" == v7-additions ]]; then
+            exec >> "$RUNNER_TEMP/v7-traditional-additions.log" 2>&1
+            status=Live
+          elif [[ "$ACTION" == publish ]]; then
+            status=eligible
+          fi
           node scripts/verify-puzzle-components.mjs "$RUNNER_TEMP/development.connection" "$ARTIFACT_ROOT" "$status"
       - name: Snapshot retained Premier Cube and existing universal Dailies
         run: |
@@ -162,11 +175,13 @@ jobs:
             args+=(--v7-additions)
           fi
           node scripts/verify-preserved-corpus.mjs "$RUNNER_TEMP/target.connection" "$RUNNER_TEMP/preserved.json" --capture "${args[@]}"
-      - name: Verify all v7 Premier parents are serving in development
+      - name: Verify all target v7 Premier parents are serving and match card art
         if: github.event_name == 'push'
         run: |
           exec >> "$RUNNER_TEMP/v7-traditional-additions.log" 2>&1
-          node scripts/load-traditional-components.mjs "$RUNNER_TEMP/target.connection" "$ARTIFACT_ROOT" --preflight-v7 --require-serving
+          args=(--preflight-v7 --require-serving)
+          if [[ "$TARGET" == production ]]; then args+=(--require-all-art); fi
+          node scripts/load-traditional-components.mjs "$RUNNER_TEMP/target.connection" "$ARTIFACT_ROOT" "${args[@]}"
       - name: Apply additive source migrations and stage Candidates
         if: inputs.action == 'stage' || github.event_name == 'push'
         run: |
@@ -244,7 +259,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always() && env.SOURCE == 'v7-additions'
         with:
-          name: v7-traditional-additions-development-${{ env.ACTION }}-owner-evidence
+          name: v7-traditional-additions-${{ env.TARGET }}-${{ env.ACTION }}-owner-evidence
           path: ${{ runner.temp }}/v7-traditional-additions.log.cms
           if-no-files-found: ignore
       - name: Remove private v7 candidate files
