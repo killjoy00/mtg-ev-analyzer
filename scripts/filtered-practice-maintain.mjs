@@ -140,14 +140,17 @@ export async function installed(query){
  return Boolean((await query("SELECT to_regprocedure('pack1_refresh_filtered_practice_set(bigint,bigint,text,text,text,text)') IS NOT NULL AND to_regclass('draft_run_filtered_practice_matrix') IS NOT NULL AS ok")).rows[0]?.ok);
 }
 
-export async function maintainFilteredPractice(query,{log=()=>{},sets:only=null,fetchPrintings,pinDir,loadSnapshot=loadServingSnapshot,digests=currentInputDigests,rescoreSet=rescore}={}){
+export async function maintainFilteredPractice(query,{log=()=>{},sets:only=null,force=false,fetchPrintings,pinDir,loadSnapshot=loadServingSnapshot,digests=currentInputDigests,rescoreSet=rescore}={}){
+ if(force&&!only?.length)throw Error('Forced rescoring needs explicit sets.');
  const started=performance.now();
  if(!await installed(query)){log({stage:'not-installed'});return {status:'not_installed'};}
  const t=performance.now();
  const snapshot=await loadSnapshot(query,DRAFT_RUN_CORPUS_VERSION,{readiness:true});
  log({stage:'snapshot',revision:String(snapshot.revision),snapshot_ms:elapsed(t)});
  const all=await servingSets(query,snapshot.id),ready=await readySets(query,snapshot);
- const pending=all.filter(id=>!ready.has(id)&&(!only||only.includes(id)));
+ // Forced: rescore the named sets even when ready (after a fix that changes
+ // their facts). They answer "updating" only while their facts are rewritten.
+ const pending=all.filter(id=>(force||!ready.has(id))&&(!only||only.includes(id)));
  log({stage:'plan',sets:all.length,ready:ready.size,pending:pending.length});
  const results=[];let stop=false;
  for(const setId of pending){
@@ -157,7 +160,7 @@ export async function maintainFilteredPractice(query,{log=()=>{},sets:only=null,
    let result=null;
    // Stored facts that no longer pass readiness (made before a derivation
    // fix, say) are rescored rather than retried on every run.
-   if(reusable(stored,current))try{result=await rebuild(query,snapshot,setId,stored);}catch(error){if(failureClass(error)!=='facts_incomplete')throw error;}
+   if(!force&&reusable(stored,current))try{result=await rebuild(query,snapshot,setId,stored);}catch(error){if(failureClass(error)!=='facts_incomplete')throw error;}
    result??=await rescoreSet(query,snapshot,setId,{fetchPrintings,pinDir});
    results.push({set:setId,...result});log({stage:'set',set:setId,...result});
   }catch(error){
@@ -181,9 +184,9 @@ export async function maintainFilteredPractice(query,{log=()=>{},sets:only=null,
 
 if(process.argv[1]===fileURLToPath(import.meta.url)){
  const [connectionFile,...flags]=process.argv.slice(2);
- if(!connectionFile)throw Error('Usage: node scripts/filtered-practice-maintain.mjs CONNECTION_FILE [--sets=a,b] [--pins=DIR] [--summary=FILE]');
+ if(!connectionFile)throw Error('Usage: node scripts/filtered-practice-maintain.mjs CONNECTION_FILE [--sets=a,b] [--rescore] [--pins=DIR] [--summary=FILE]');
  const flag=name=>flags.find(f=>f.startsWith('--'+name+'='))?.slice(name.length+3);
- const chosen=(flag('sets')||'').split(',').map(x=>x.trim()).filter(Boolean),sets=chosen.length?chosen:null;
+ const chosen=(flag('sets')||'').split(',').map(x=>x.trim()).filter(Boolean),sets=chosen.length?chosen:null,force=flags.includes('--rescore');
  const {default:pg}=await import('pg');
  const connection=fs.readFileSync(connectionFile,'utf8').trim();
  const pool=new pg.Pool({connectionString:connection,max:1,ssl:{rejectUnauthorized:true}});
@@ -192,7 +195,7 @@ if(process.argv[1]===fileURLToPath(import.meta.url)){
  const query=(sql,params=[])=>pool.query(sql,params);
  const pinDir=flag('pins');if(pinDir)fs.mkdirSync(pinDir,{recursive:true});
  try{
-  const summary=await maintainFilteredPractice(query,{log:record=>console.log(JSON.stringify(record)),sets,pinDir});
+  const summary=await maintainFilteredPractice(query,{log:record=>console.log(JSON.stringify(record)),sets,force,pinDir});
   const file=flag('summary');if(file)fs.writeFileSync(file,JSON.stringify(summary,null,2)+'\n');
   if(summary.status==='incomplete')process.exitCode=1;
  }catch(error){console.log(JSON.stringify({stage:'failed',failure:failureClass(error)}));process.exitCode=1;}

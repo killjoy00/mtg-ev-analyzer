@@ -272,5 +272,12 @@ try{
  assert.deepEqual(rescored,[gapSet],'only the set whose stored facts fail readiness is rescored');
  assert.equal(healed.status,'ready');
  assert.deepEqual(healed.results.map(r=>[r.set,r.action]),[[gapSet,'rescored']]);
+ // A forced run rescores named sets even when ready (after a fix that changes
+ // their facts) and never touches the others.
+ const forcedSets=[];
+ const forced=await maintainFilteredPractice(statement,{sets:[SETS[1]],force:true,fetchPrintings:noScryfall,digests:async()=>({strength,catalog}),
+   rescoreSet:async(query,snap,set)=>{forcedSets.push(set);return {action:'rescored'};}});
+ assert.deepEqual([forced.status,forcedSets],['ready',[SETS[1]]]);
+ await assert.rejects(maintainFilteredPractice(statement,{force:true}),/explicit sets/);
  console.log('PASS: '+checked+' exact filter counts on real PostgreSQL ('+positive+' with matches, '+negative+' with non-matches, '+unknownChecked+' with unknowns), '+draws+' draws identical to a full per-draft draw, today-only Daily protection, fail-closed readiness, and maintenance after a revision change and after stored facts fail readiness.');
 }finally{await q('ROLLBACK').catch(()=>{});client.release();await pool.end();}
