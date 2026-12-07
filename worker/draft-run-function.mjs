@@ -34,6 +34,9 @@ import {handleSponsorshipServing} from './sponsorship-serving.mjs';
 import {creatorAcquisitionProps,creatorChallengeForPublic,publicCreatorChallenge,loadCreatorChallengeForStart,loadCreatorChallengeForExistingSession,creatorRevealState} from './creator-challenges.mjs';
 import {loadPuzzleMetadata,selectCachedDatabaseRun,selectDatabaseReroll,loadLiveSetMetadata,loadCachedCustomSetMetadata,servingRevisionMatches,servingCacheUnavailable} from './draft-run-selection.mjs';
 import {DRAFT_RUN_DIFFICULTY_VERSION,LEGACY_DIFFICULTY_VERSION,V7_DIFFICULTY_VERSION,publicDifficulty,rateDraftRunPuzzle} from '../draft-run-difficulty.mjs';
+import {PLAYER_PRACTICE_DIFFICULTY_VERSION} from './player-practice-difficulty.mjs';
+import {practiceDifficultyEnabled,loadPracticeContext,loadPracticeRatingScope,loadPracticeRatings,initialPracticeAnchor,currentPracticeAnchor,publicPracticeDifficulty} from './player-practice-cache.mjs';
+import {selectPlayerPracticeReroll} from './player-practice-reroll.mjs';
 import {DRAFT_RUN_SELECTION_VERSION,PREVIOUS_SELECTION_VERSION,regularRunSet,dailySetWeight,dailyRequiredSets,DRAFT_RUN_LENGTH} from '../draft-run-policy.mjs';
 import {
   DRAFT_RUN_CORPUS_VERSION, DRAFT_RUN_SCORING_VERSION, gradeDraftRunPickForVersion,
@@ -73,7 +76,7 @@ async function session(id,owner) {
 
 async function share(id) {
   if(!/^[a-f0-9]{24}$/.test(id||'')) fail('Invalid shared run.');
-  const r=await query('SELECT sh.id,sh.session_id,sh.display_name,sh.score,sh.puzzle_ids,s.player_id owner_player_id,s.environment,s.corpus_version,s.scoring_version,s.difficulty_version,s.selection_version,s.serving_policy_version,s.source_components,s.custom_set_ids FROM draft_run_shares sh JOIN draft_run_sessions s ON s.id=sh.session_id WHERE sh.id=$1 AND s.practice_filters IS NULL',[id]);
+  const r=await query('SELECT sh.id,sh.session_id,sh.display_name,sh.score,sh.puzzle_ids,s.player_id owner_player_id,s.environment,s.corpus_version,s.scoring_version,s.difficulty_version,s.selection_version,s.serving_policy_version,s.source_components,s.custom_set_ids,s.difficulty_anchors FROM draft_run_shares sh JOIN draft_run_sessions s ON s.id=sh.session_id WHERE sh.id=$1 AND s.practice_filters IS NULL',[id]);
   if(!r.rows[0]) fail('Shared run not found.',404);
   return {...r.rows[0],score:Number(r.rows[0].score),puzzle_ids:parse(r.rows[0].puzzle_ids),source_components:parse(r.rows[0].source_components||'[]'),custom_set_ids:parse(r.rows[0].custom_set_ids||'[]')};
 }
@@ -354,7 +357,7 @@ async function start(request) {
   let servingPolicy=replaySource?.serving_policy_version||(replaySource?LEGACY_SERVING_POLICY_VERSION:SERVING_POLICY_VERSION);
   let ids,featuredSets=[],difficultyVersion=replaySource?.difficulty_version||DRAFT_RUN_DIFFICULTY_VERSION,selectionVersion=replaySource?.selection_version||DRAFT_RUN_SELECTION_VERSION;
   for(let attempt=0;attempt<2;attempt++) {
-    let practiceChoices=null,storedSetIds=setIds;
+    let practiceChoices=null,storedSetIds=setIds,playerRatings=null;const practiceDay=gameDateKey();
     if(creatorState)ids=creatorState.source.puzzle_ids;
     else if(source)ids=source.puzzle_ids;
     else if(day) {
@@ -365,18 +368,32 @@ async function start(request) {
       featuredSets=parse(schedule.daily_featured_sets||'[]');
       seed=`daily:${environment}:${day}:${schedule.corpus_version}:${selectionVersion}`;
     } else if(practiceFilters) {
-      const drawn=await timing.step('selection',()=>drawFilteredPractice(timing.selectionQuery(query),DRAFT_RUN_CORPUS_VERSION,{environment,setIds,filters:practiceFilters,day:gameDateKey(),seed}));
+      const drawn=await timing.step('selection',()=>drawFilteredPractice(timing.selectionQuery(query),DRAFT_RUN_CORPUS_VERSION,{environment,setIds,filters:practiceFilters,day:practiceDay,seed}));
       ids=drawn.picked.map(item=>item.puzzle_id);
       practiceChoices=Object.assign(await timing.step('metadata',()=>loadPuzzleMetadata(query,corpusVersion,ids,difficultyVersion)),{servingRevision:drawn.servingRevision});
+      playerRatings=drawn.ratings||null;
       storedSetIds=environment==='powered-cube'?[]:drawn.setIds;
       selectionVersion=FILTERED_SELECTION_VERSION;
     } else {
-      practiceChoices=await timing.step('selection',()=>selectCachedDatabaseRun(timing.selectionQuery(query),DRAFT_RUN_CORPUS_VERSION,seed,environment,{setIds}));
+      practiceChoices=await timing.step('selection',()=>selectCachedDatabaseRun(timing.selectionQuery(query),DRAFT_RUN_CORPUS_VERSION,seed,environment,{setIds,day:practiceDay}));
       ids=practiceChoices.map(item=>item.puzzle_id);
+      if(practiceDifficultyEnabled()){
+        const ctx=await timing.step('practice_rating_scope',()=>loadPracticeContext(query,{day:practiceDay,corpusVersion}));
+        if(ctx.servingRevision!==String(practiceChoices.servingRevision))continue;
+        const scope=await loadPracticeRatingScope(query,ctx,environment,setIds.length?setIds:ctx.sets[environment]);
+        playerRatings=await loadPracticeRatings(query,scope,ids);
+      }
     }
-    const choices=practiceChoices||await timing.step('metadata',()=>loadPuzzleMetadata(query,corpusVersion,ids,difficultyVersion));
+    const replayPlayerRating=replaySource?.difficulty_version===PLAYER_PRACTICE_DIFFICULTY_VERSION;
+    if(playerRatings)difficultyVersion=PLAYER_PRACTICE_DIFFICULTY_VERSION;
+    const choices=practiceChoices||await timing.step('metadata',()=>loadPuzzleMetadata(query,corpusVersion,ids,replayPlayerRating?DRAFT_RUN_DIFFICULTY_VERSION:difficultyVersion));
     if(choices.some(item=>!item || (environment==='powered-cube')!==(item.set_id==='powered-cube')))fail('This run uses an unavailable corpus.',409);
-    const sources=choices.map(item=>item.source_draft_hash),anchors=choices.map(publicDifficulty);
+    const sources=choices.map(item=>item.source_draft_hash);
+    // Replays reuse the actual rating served in each source position, even if
+    // the puzzle was rerolled or its cache has since expired.
+    const anchors=playerRatings?playerRatings.map(initialPracticeAnchor):replayPlayerRating
+      ?ids.map((p,i)=>initialPracticeAnchor(currentPracticeAnchor(parse(replaySource.difficulty_anchors)[i],p).current))
+      :choices.map(publicDifficulty);
     const rerolls=day||source||creatorState?{set:0,pack:0}:environment==='powered-cube'||setIds.length||practiceFilters?{set:0,pack:2}:{set:1,pack:1};
     const dailyAccountId=day?account?.auth_user_id||null:null;
     const creatorParticipantId=creatorState?account?.auth_user_id||null:null;
@@ -442,17 +459,20 @@ async function change(request,id,action) {
   if(s.answers.length>=runLength(s)) fail('This run is complete.',409);
   if(s.day && s.day!==gameDateKey()) fail('This Daily has closed. Start today’s run.',410);
   if(s.revision!==body.revision || round!==s.answers.length || body.puzzleId!==s.puzzle_ids[round]) fail('Your run changed in another tab. Reload to continue.',409);
+  let rerollServingRevision=null;
   if(action==='pick') {
     const [stored,sourceLosses]=await Promise.all([puzzle(body.puzzleId,s.corpus_version),trophySourceLosses(query,body.puzzleId)]);
     const p=withSourceDraftRecord(stored,sourceLosses);
     if(!p.candidates.some(c=>c.id===body.cardId)) fail('Choose a card from this pack.');
     const grade=gradeDraftRunPickForVersion(p,body.cardId,s.scoring_version);
-    const [rated]=s.difficulty_version===V7_DIFFICULTY_VERSION
-      ? await loadPuzzleMetadata(query,s.corpus_version,[p.puzzle_id],s.difficulty_version) : [];
-    if(s.difficulty_version===V7_DIFFICULTY_VERSION&&!rated)fail('This puzzle is missing its difficulty rating.',503);
+    const playerRated=s.difficulty_version===PLAYER_PRACTICE_DIFFICULTY_VERSION
+      ?currentPracticeAnchor(s.difficulty_anchors[round],p.puzzle_id).current:null;
+    const [rated]=(s.difficulty_version===V7_DIFFICULTY_VERSION||playerRated)
+      ? await loadPuzzleMetadata(query,s.corpus_version,[p.puzzle_id],playerRated?DRAFT_RUN_DIFFICULTY_VERSION:s.difficulty_version) : [];
+    if((s.difficulty_version===V7_DIFFICULTY_VERSION||playerRated)&&!rated)fail('This puzzle is missing its difficulty rating.',503);
     const evidence=rateDraftRunPuzzle(rated||p);
     grade.modelTargetDisagreement=evidence.modelTargetDisagreement;
-    s.answers.push({...grade,...(rated?{difficulty:publicDifficulty(rated)}:{}),puzzle:storedDraftRunPuzzle(p),ranking:[...p.candidates]
+    s.answers.push({...grade,...(playerRated?{difficulty:publicPracticeDifficulty(playerRated)}:rated?{difficulty:publicDifficulty(rated)}:{}),puzzle:storedDraftRunPuzzle(p),ranking:[...p.candidates]
       .sort((a,b)=>b.model_probability-a.model_probability)
       .map(card=>{
         const candidate=gradeDraftRunPickForVersion(p,card.id,s.scoring_version);
@@ -466,15 +486,18 @@ async function change(request,id,action) {
     if(!['set','pack'].includes(type)) fail('Invalid reroll.');
     if(environmentOf(s)==='powered-cube' && type==='set') fail('Powered Cube has two pack rerolls and no set reroll.');
     if(!Number.isInteger(s.rerolls[type]) || s.rerolls[type]<1) fail('That reroll has already been used.',409);
-    const [current]=await timing.step('metadata',()=>loadPuzzleMetadata(timing.selectionQuery(query),s.corpus_version,[body.puzzleId],s.difficulty_version||LEGACY_DIFFICULTY_VERSION));
+    const playerRated=s.difficulty_version===PLAYER_PRACTICE_DIFFICULTY_VERSION;
+    const [current]=await timing.step('metadata',()=>loadPuzzleMetadata(timing.selectionQuery(query),s.corpus_version,[body.puzzleId],playerRated?DRAFT_RUN_DIFFICULTY_VERSION:s.difficulty_version||LEGACY_DIFFICULTY_VERSION));
     if(!current) fail('This puzzle is unavailable.',503);
     if(s.practice_filters) {
       const replacement=await timing.step('selection',()=>rerollFilteredPractice(timing.selectionQuery(query),s.corpus_version,s,{round,day:gameDateKey()}));
       if(!replacement) fail('No other picks match your filters. Your reroll is still yours.',409);
+      if(playerRated){s.difficulty_anchors[round]=replacement.practiceAnchor;rerollServingRevision=replacement.servingRevision;}
       s.puzzle_ids[round]=replacement.puzzle_id;s.seen_sources.push(replacement.source_draft_hash);s.rerolls[type]-=1;
     } else {
-    const replacement=await timing.step('selection',()=>selectDatabaseReroll(timing.selectionQuery(query),s.corpus_version,current,{type,round,seed:s.seed,excludedSources:s.seen_sources,environment:environmentOf(s),difficultyVersion:s.difficulty_version||LEGACY_DIFFICULTY_VERSION,selectionVersion:s.selection_version||PREVIOUS_SELECTION_VERSION,servingPolicyVersion:s.difficulty_version===V7_DIFFICULTY_VERSION?s.serving_policy_version:undefined,daily:Boolean(s.day),day:s.day||gameDateKey(),anchor:s.difficulty_anchors[round],setIds:s.custom_set_ids}));
+    const replacement=await timing.step('selection',()=>playerRated?selectPlayerPracticeReroll(timing.selectionQuery(query),s,{type,round,day:gameDateKey()}):selectDatabaseReroll(timing.selectionQuery(query),s.corpus_version,current,{type,round,seed:s.seed,excludedSources:s.seen_sources,environment:environmentOf(s),difficultyVersion:s.difficulty_version||LEGACY_DIFFICULTY_VERSION,selectionVersion:s.selection_version||PREVIOUS_SELECTION_VERSION,servingPolicyVersion:s.difficulty_version===V7_DIFFICULTY_VERSION?s.serving_policy_version:undefined,daily:Boolean(s.day),day:s.day||gameDateKey(),anchor:s.difficulty_anchors[round],setIds:s.custom_set_ids}));
     if(!replacement) fail('No comparable replacement is available. Your reroll is still yours.',409);
+    if(playerRated){s.difficulty_anchors[round]=replacement.practiceAnchor;rerollServingRevision=replacement.servingRevision;}
     s.puzzle_ids[round]=replacement.puzzle_id;s.seen_sources.push(replacement.source_draft_hash);s.rerolls[type]-=1;
     }
   }
@@ -487,9 +510,11 @@ async function change(request,id,action) {
   const updated=await timing.step('update',()=>query(`WITH changed AS (UPDATE draft_run_sessions SET puzzle_ids=$3::jsonb,answers=$4::jsonb,rerolls=$5::jsonb,seen_sources=$6::jsonb,score=$7::int,revision=revision+1,updated_at=now(),
     completion_platform=CASE WHEN $17::boolean AND completion_accepted_at IS NULL THEN $18 ELSE completion_platform END,
     completion_native_transport=CASE WHEN $17::boolean AND completion_accepted_at IS NULL THEN $19::boolean ELSE completion_native_transport END,
-    completion_accepted_at=CASE WHEN $17::boolean AND completion_accepted_at IS NULL THEN now() ELSE completion_accepted_at END
-    WHERE id=$1::uuid AND revision=$2::int AND player_id=$8::uuid RETURNING *),
-    ${MEASUREMENT_CTE} SELECT * FROM changed`,[id,s.revision,JSON.stringify(s.puzzle_ids),JSON.stringify(s.answers),JSON.stringify(s.rerolls),JSON.stringify(s.seen_sources),s.score,owner,round+1,body.puzzleId,action==='pick'?'pick':body.type,answer?.selectedId||null,answer?.score??null,answer?.historicalMatch??null,viewId,activeMs,completes,attribution.platform,attribution.nativeTransport]));
+    completion_accepted_at=CASE WHEN $17::boolean AND completion_accepted_at IS NULL THEN now() ELSE completion_accepted_at END,
+    difficulty_anchors=CASE WHEN $20::jsonb IS NULL THEN difficulty_anchors ELSE $20::jsonb END
+    WHERE id=$1::uuid AND revision=$2::int AND player_id=$8::uuid
+      AND ($21::bigint IS NULL OR EXISTS(SELECT 1 FROM draft_run_serving_revision WHERE singleton AND revision=$21::bigint FOR SHARE)) RETURNING *),
+    ${MEASUREMENT_CTE} SELECT * FROM changed`,[id,s.revision,JSON.stringify(s.puzzle_ids),JSON.stringify(s.answers),JSON.stringify(s.rerolls),JSON.stringify(s.seen_sources),s.score,owner,round+1,body.puzzleId,action==='pick'?'pick':body.type,answer?.selectedId||null,answer?.score??null,answer?.historicalMatch??null,viewId,activeMs,completes,attribution.platform,attribution.nativeTransport,rerollServingRevision==null?null:JSON.stringify(s.difficulty_anchors),rerollServingRevision]));
   if(!updated.rows[0]) fail('Your run changed in another tab. Reload to continue.',409);
   return timing.finish(json(await timing.step('response',()=>responseFor(decode(updated.rows[0])))));
 }
@@ -631,7 +656,7 @@ async function route(request) {
   if(path.startsWith('/v1/admin/')) return json(await handleAdmin(request,query,readJson));
   if((path==='/v1/sponsorships'&&request.method==='GET')||(path==='/v1/sponsorships/event'&&request.method==='POST'))return json(await handleSponsorshipServing(request,{query,player,readJson}));
   if(request.method==='GET'&&path==='/health') {
-    if(url.searchParams.get('quick')==='1')return json({ok:true,service:'draft-run',admin_api_version:ADMIN_API_VERSION,sponsorship_admin_enabled:process.env.PACK1_SPONSORSHIP_ADMIN_ENABLED==='1',sponsorship_delivery_enabled:process.env.PACK1_SPONSORSHIP_DELIVERY_ENABLED==='1',player_daily_selection_enabled:playerDailySelectionEnabled(),...releaseMetadata()});
+    if(url.searchParams.get('quick')==='1')return json({ok:true,service:'draft-run',admin_api_version:ADMIN_API_VERSION,sponsorship_admin_enabled:process.env.PACK1_SPONSORSHIP_ADMIN_ENABLED==='1',sponsorship_delivery_enabled:process.env.PACK1_SPONSORSHIP_DELIVERY_ENABLED==='1',player_daily_selection_enabled:playerDailySelectionEnabled(),player_practice_difficulty_enabled:practiceDifficultyEnabled(),...releaseMetadata()});
     const result=await healthSummary(query,()=>query(`SELECT p.set_id,count(*)::int archived,
       count(*) FILTER(WHERE r.puzzle_id IS NULL)::int unrated,
       count(*) FILTER(WHERE r.puzzle_id IS NOT NULL AND ${SERVING_QUALITY_SQL} AND p.pick_number BETWEEN CASE WHEN p.set_id='powered-cube' THEN 2 ELSE 1 END AND CASE WHEN p.set_id='powered-cube' THEN 9 ELSE 8 END)::int decisions,

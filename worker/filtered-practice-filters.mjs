@@ -265,7 +265,12 @@ const pgText=values=>"{"+values.map(v=>'"'+v.replaceAll("\\","\\\\").replaceAll(
 export function compileFilteredPracticeMatrixPredicate(raw,params,options={}){
   const filters=normalizeFilteredPracticeFilters(raw,options),trues=[],falses=[],where=[];
   for(const [key,values] of Object.entries(filters)){
-    if(Object.hasOwn(fixed,key)){
+    if(key==='difficulty'&&options.playerPracticeRating){
+      params.push(pgText(values));
+      const p="$"+params.length+"::text[]";
+      trues.push(`pr.band=ANY(${p})`);
+      falses.push(`NOT (pr.band=ANY(${p}))`);
+    }else if(Object.hasOwn(fixed,key)){
       // True when any chosen option matches; false when none matches and
       // every chosen option is known; otherwise unknown.
       const {word,mask}=criterionMask(key,values);
@@ -301,10 +306,18 @@ export function compileFilteredPracticeMatrixPredicate(raw,params,options={}){
 }
 // One statement per count or draw over the matrix. The server resolves the
 // snapshot, revision and set scope; clients never pass them through.
-export function createFilteredPracticeInventory(query,{snapshotId,snapshotRevision,difficultyVersion,setIds,filters}){
+export function createFilteredPracticeInventory(query,{snapshotId,snapshotRevision,difficultyVersion,setIds,filters,playerRatingScope=null}){
   if(!/^[1-9][0-9]*$/.test(String(snapshotId))||!/^[0-9]+$/.test(String(snapshotRevision))||typeof difficultyVersion!=="string"||!Array.isArray(setIds)||!setIds.length||setIds.some(s=>typeof s!=="string"||!/^[-a-z0-9]{2,40}$/.test(s)))throw Error("Invalid filtered inventory scope.");
   const params=[String(snapshotId),"{"+[...new Set(setIds)].sort().join(",")+"}",difficultyVersion,String(snapshotRevision),FILTER_LAYOUT_SHA256];
-  const predicate=compileFilteredPracticeMatrixPredicate(filters,params,{difficultyVersion});
+  const predicate=compileFilteredPracticeMatrixPredicate(filters,params,{difficultyVersion,playerPracticeRating:Boolean(playerRatingScope)});
+  let batchParam=null;
+  if(playerRatingScope){
+    if(String(playerRatingScope.ctx.snapshotId)!==String(snapshotId)||String(playerRatingScope.ctx.servingRevision)!==String(snapshotRevision)||
+       !Array.isArray(playerRatingScope.batches)||playerRatingScope.batches.length!==new Set(setIds).size||
+       playerRatingScope.batches.some(b=>!setIds.includes(b.set_id)||!/^\d+$/.test(String(b.batch_id))))throw unavailable();
+    params.push(pgText(playerRatingScope.batches.map(b=>String(b.batch_id))));
+    batchParam="$"+params.length+"::bigint[]";
+  }
   if(!Object.keys(predicate.filters).length)throw Error("Sets-only practice must use the existing selector.");
   // No request groups the whole matrix by draft. Each ready marker records the
   // most picks any one draft has (P). Among any n*P matching picks there are
@@ -318,11 +331,25 @@ export function createFilteredPracticeInventory(query,{snapshotId,snapshotRevisi
     }
     // Ready markers are written only after facts, cutoffs and the matrix for
     // that snapshot/set validate; writers delete them, so stale data fails closed.
+    let ratingJoin="",ratingGuard="";
+    if(batchParam){
+      ratingGuard=" AND NOT EXISTS(SELECT 1 FROM unnest($2::text[]) wanted(set_id) WHERE NOT EXISTS(SELECT 1 FROM draft_run_player_practice_batches pb WHERE pb.id=ANY("+batchParam+") AND pb.set_id=wanted.set_id AND pb.snapshot_id=$1::bigint AND pb.serving_revision=$4::bigint AND pb.completed_at IS NOT NULL))";
+      if(predicate.filters.difficulty||scope.ratingBounds){
+        ratingJoin=" JOIN draft_run_player_practice_batches pb ON pb.set_id=m.set_id AND pb.snapshot_id=m.snapshot_id AND pb.id=ANY("+batchParam+") JOIN draft_run_player_practice_predictions pr ON pr.batch_id=pb.id AND pr.puzzle_id=m.puzzle_id COLLATE \"C\"";
+      }
+      if(scope.ratingBounds){
+        const q=scope.ratingBounds;
+        if(!['easy','medium','hard'].includes(q.band)||![q.minT,q.maxT,q.minS,q.maxS].every(Number.isFinite))throw unavailable();
+        bindings.push(q.band,q.minT,q.maxT,q.minS,q.maxS);
+        const n=bindings.length;
+        extra.push("pr.band=$"+(n-4)+" AND pr.trophy BETWEEN $"+(n-3)+"::float8 AND $"+(n-2)+"::float8 AND pr.score BETWEEN $"+(n-1)+"::float8 AND $"+n+"::float8");
+      }
+    }else if(scope.ratingBounds)throw unavailable();
     const readyFor="ready.snapshot_id=$1::bigint AND ready.attribute_version='"+ATTRIBUTE_VERSION+"' AND ready.revision=$4::bigint AND ready.layout_sha256=$5";
-    const head="WITH guard AS (SELECT EXISTS(SELECT 1 FROM draft_run_serving_snapshots s JOIN draft_run_serving_revision v ON v.singleton AND v.revision=s.revision WHERE s.id=$1::bigint AND s.revision=$4::bigint AND s.difficulty_version=$3) AND NOT EXISTS(SELECT 1 FROM unnest($2::text[]) wanted(set_id) WHERE NOT EXISTS(SELECT 1 FROM draft_run_filtered_practice_ready ready WHERE ready.set_id=wanted.set_id AND "+readyFor+")) AS ok, "+
+    const head="WITH guard AS (SELECT EXISTS(SELECT 1 FROM draft_run_serving_snapshots s JOIN draft_run_serving_revision v ON v.singleton AND v.revision=s.revision WHERE s.id=$1::bigint AND s.revision=$4::bigint AND s.difficulty_version=$3) AND NOT EXISTS(SELECT 1 FROM unnest($2::text[]) wanted(set_id) WHERE NOT EXISTS(SELECT 1 FROM draft_run_filtered_practice_ready ready WHERE ready.set_id=wanted.set_id AND "+readyFor+"))"+ratingGuard+" AS ok, "+
       "(SELECT max(ready.max_draft_picks) FROM draft_run_filtered_practice_ready ready WHERE ready.set_id=ANY($2::text[]) AND "+readyFor+") AS draft_picks), "+
       "protected AS MATERIALIZED ("+PROTECTED_KEYS_SQL+")";
-    const from="FROM draft_run_filtered_practice_matrix m WHERE (SELECT ok FROM guard) AND m.snapshot_id=$1::bigint AND m.set_id=ANY($2::text[]) AND m.source_key<>ALL((SELECT keys FROM protected)::bigint[])"+
+    const from="FROM draft_run_filtered_practice_matrix m"+ratingJoin+" WHERE (SELECT ok FROM guard) AND m.snapshot_id=$1::bigint AND m.set_id=ANY($2::text[]) AND m.source_key<>ALL((SELECT keys FROM protected)::bigint[])"+
       [...predicate.where,...extra].map(x=>" AND "+x).join("");
     return {head,from,bindings};
   }
@@ -352,9 +379,9 @@ export function createFilteredPracticeInventory(query,{snapshotId,snapshotRevisi
   // number of matching picks. Fresh picks precede recently seen ones within
   // and across drafts. Reading the size*P lowest tickets is exactly the same
   // as taking each draft's lowest ticket (see above). A second hash shuffles.
-  async function sample(seed,{size=RUN_PICKS,excludedSources=[],excludedPuzzleIds=[],recentPuzzleIds=[]}={}){
+  async function sample(seed,{size=RUN_PICKS,excludedSources=[],excludedPuzzleIds=[],recentPuzzleIds=[],ratingBounds=null}={}){
     if(typeof seed!=="string"||!seed.length||seed.length>256||!Number.isInteger(size)||size<1||size>RUN_PICKS)throw Error("Invalid filtered draw.");
-    const {head,from,bindings}=buildScope({excludedSources,excludedPuzzleIds});
+    const {head,from,bindings}=buildScope({excludedSources,excludedPuzzleIds,ratingBounds});
     bindings.push(seed,pgText(stringList(recentPuzzleIds)),size);
     const seedParam="$"+(bindings.length-2),recentParam="$"+(bindings.length-1),sizeParam="$"+bindings.length+"::int";
     const ticket="hashint8extended(m.source_key # m.pick_number,hashtextextended("+seedParam+"::text,0))";

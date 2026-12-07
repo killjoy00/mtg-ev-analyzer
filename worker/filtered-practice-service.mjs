@@ -8,6 +8,8 @@ import {loadServingSnapshot,customSetsFromSnapshot,servingRevisionMatches,servin
 import {createFilteredPracticeInventory,normalizeFilteredPracticeFilters,FILTER_LAYOUT_SHA256,FILTERED_PRACTICE_ATTRIBUTE_VERSION} from './filtered-practice-filters.mjs';
 import {sampleFilteredPractice} from './filtered-practice-sampler.mjs';
 import {DRAFT_RUN_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
+import {PLAYER_PRACTICE_DIFFICULTY_VERSION} from './player-practice-difficulty.mjs';
+import {practiceDifficultyEnabled,loadPracticeContext,loadPracticeRatingScope,loadPracticeRatings,practiceRerollBounds,replacePracticeAnchor} from './player-practice-cache.mjs';
 
 export const FILTERED_SELECTION_VERSION='filtered-eight-pick-v1';
 const updating=()=>Object.assign(Error('Filters are updating. Clear filters to practice these sets now.'),{status:503,retryAfter:5});
@@ -23,7 +25,7 @@ export function filteredPracticeRequest(raw){
 // Sets in scope: Powered Cube, the player's chosen sets, or every set that is
 // available for custom practice today. Chosen sets that are not ready make the
 // request wait rather than silently narrowing the player's choice.
-export async function resolveFilteredScope(query,corpusVersion,{environment,setIds=[],day}){
+export async function resolveFilteredScope(query,corpusVersion,{environment,setIds=[],day,playerDifficulty=practiceDifficultyEnabled()}){
   if(!['mixed','powered-cube'].includes(environment))throw badRequest('Choose regular sets or Powered Cube for Custom Practice.');
   if(environment==='powered-cube'&&setIds.length)throw badRequest('Custom sets use regular Draft Runs.');
   const snapshot=await loadServingSnapshot(query,corpusVersion);
@@ -40,11 +42,17 @@ export async function resolveFilteredScope(query,corpusVersion,{environment,setI
   )).rows.map(r=>r.set_id));
   const scoped=setIds.length||environment==='powered-cube'?wanted:wanted.filter(id=>ready.has(id));
   if(!scoped.length||scoped.some(id=>!ready.has(id)))throw updating();
-  return {snapshot,setIds:scoped.sort()};
+  let playerRatingScope=null;
+  if(playerDifficulty){
+    const ctx=await loadPracticeContext(query,{day,corpusVersion});
+    if(ctx.snapshotId!==String(snapshot.id)||ctx.servingRevision!==String(snapshot.revision))throw updating();
+    playerRatingScope=await loadPracticeRatingScope(query,ctx,environment,scoped);
+  }
+  return {snapshot,setIds:scoped.sort(),playerRatingScope};
 }
 
 function inventory(query,scope,filters){
-  return createFilteredPracticeInventory(query,{snapshotId:scope.snapshot.id,snapshotRevision:scope.snapshot.revision,difficultyVersion:DRAFT_RUN_DIFFICULTY_VERSION,setIds:scope.setIds,filters});
+  return createFilteredPracticeInventory(query,{snapshotId:scope.snapshot.id,snapshotRevision:scope.snapshot.revision,difficultyVersion:DRAFT_RUN_DIFFICULTY_VERSION,setIds:scope.setIds,filters,...(scope.playerRatingScope?{playerRatingScope:scope.playerRatingScope}:{})});
 }
 
 export async function countFilteredPractice(query,corpusVersion,{environment,setIds,filters,day}){
@@ -58,7 +66,8 @@ export async function countFilteredPractice(query,corpusVersion,{environment,set
 export async function drawFilteredPractice(query,corpusVersion,{environment,setIds,filters,day,seed}){
   const scope=await resolveFilteredScope(query,corpusVersion,{environment,setIds,day});
   const picked=await sampleFilteredPractice(inventory(query,scope,filters),seed);
-  return {picked,setIds:scope.setIds,servingRevision:scope.snapshot.revision};
+  const ratings=scope.playerRatingScope?await loadPracticeRatings(query,scope.playerRatingScope,picked.map(p=>p.puzzle_id)):null;
+  return {picked,setIds:scope.setIds,servingRevision:scope.snapshot.revision,...(ratings?{ratings}:{})};
 }
 
 // A pack reroll keeps the session's filters and sets and never repeats a
@@ -67,11 +76,19 @@ export async function rerollFilteredPractice(query,corpusVersion,session,{round,
   const environment=session.environment==='powered-cube'?'powered-cube':'mixed';
   const setIds=environment==='powered-cube'?[]:session.custom_set_ids;
   for(let attempt=0;attempt<2;attempt++){
-    const scope=await resolveFilteredScope(query,corpusVersion,{environment,setIds,day});
+    const playerDifficulty=session.difficulty_version===PLAYER_PRACTICE_DIFFICULTY_VERSION;
+    const scope=await resolveFilteredScope(query,corpusVersion,{environment,setIds,day,playerDifficulty});
+    const bounds=playerDifficulty?practiceRerollBounds(session.difficulty_anchors[round],session.puzzle_ids[round]):null;
     const [replacement]=await sampleFilteredPractice(inventory(query,scope,session.practice_filters),`${session.seed}:filtered-reroll:${round}:${session.seen_sources.length}`,{
-      size:1,excludedSources:session.seen_sources,excludedPuzzleIds:session.puzzle_ids,recentPuzzleIds:session.puzzle_ids,
+      size:1,excludedSources:session.seen_sources,excludedPuzzleIds:session.puzzle_ids,recentPuzzleIds:session.puzzle_ids,...(bounds?{ratingBounds:bounds}:{}),
     }).catch(error=>{if(error.status===409)return [null];throw error;});
-    if(await servingRevisionMatches(query,scope.snapshot.revision))return replacement;
+    if(!await servingRevisionMatches(query,scope.snapshot.revision))continue;
+    if(replacement&&playerDifficulty){
+      const [rating]=await loadPracticeRatings(query,scope.playerRatingScope,[replacement.puzzle_id]);
+      const anchor=replacePracticeAnchor(session.difficulty_anchors[round],session.puzzle_ids[round],rating);
+      return {...replacement,practiceAnchor:anchor,servingRevision:scope.snapshot.revision};
+    }
+    return replacement;
   }
   throw servingCacheUnavailable();
 }
