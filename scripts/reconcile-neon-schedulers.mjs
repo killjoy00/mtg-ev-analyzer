@@ -4,6 +4,18 @@ export const NEON_PROJECT_ID='patient-shadow-91417882';
 export const PRODUCTION_BRANCH='br-orange-feather-ayps8kep';
 export const NEON_SCHEDULERS=Object.freeze([
   Object.freeze({
+    name:'pack1-daily-prebuild',
+    function_slug:'draftrunapi',
+    function_path:'/internal/daily-generation',
+    schedule:Object.freeze({cron:'7 6,7 * * *'}),
+  }),
+  Object.freeze({
+    name:'pack1-daily-prebuild-retry',
+    function_slug:'draftrunapi',
+    function_path:'/internal/daily-generation',
+    schedule:Object.freeze({cron:'37 6,7 * * *'}),
+  }),
+  Object.freeze({
     name:'pack1-daily-primary',
     function_slug:'draftrunapi',
     function_path:'/internal/daily-generation',

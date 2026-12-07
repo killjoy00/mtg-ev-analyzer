@@ -65,11 +65,23 @@ async function waitForRevision() {
 
 await waitForRevision();
 
+// A request after the marker loop can still reach a stale instance (the
+// December 5 grade-gates release failed here once), so this read settles too.
+async function waitForSponsorshipHealth() {
+  const deadline=Date.now()+settleMs;
+  for(;;) {
+    const draft=await request('draftrunapi','/health?quick=1');
+    assert.equal(draft.ok,true,'draftrunapi quick health');
+    if(draft.release_commit===commit)return draft;
+    if(!settle||Date.now()>=deadline)assert.equal(draft.release_commit,commit,'sponsorship runtime revision');
+    await new Promise(resolve=>setTimeout(resolve,pollMs));
+  }
+}
+
 // Verify the requested server mode, not merely the presence of the feature.
 const expectedSponsorships=expectedSponsorshipDelivery(process.argv);
 if(expectedSponsorships!==null){
-  const draft=await request('draftrunapi','/health?quick=1');
-  assert.equal(draft.release_commit,commit,'sponsorship runtime revision');
+  const draft=await waitForSponsorshipHealth();
   assert.equal(draft.sponsorship_admin_enabled,true,'owner-only sponsorship management enabled');
   assert.equal(draft.sponsorship_delivery_enabled,expectedSponsorships,'reviewed public sponsorship delivery mode');
 }

@@ -32,7 +32,10 @@ export async function verifyComponents(query,prepared,status=null) {
   // be checked and are reported, not failed.
   const art=await checkTraditionalArt(query,s.sid,v,parent);
   assert.equal(art.mismatched_cards,0,`${s.sid}: ${art.mismatched_cards} Traditional cards show different art from Premier (${art.mismatched.slice(0,5).map(m=>m.name).join(', ')}). Repair Traditional rows with scripts/traditional-premier-art.mjs, not the full card-image refresh.`);
-  if(s.manifest.schema==='v7-traditional-addition-v1')await verifyV7AdditionRows(query,s,row);
+  if(s.manifest.schema==='v7-traditional-addition-v1') {
+   assert.equal(art.unmatched.length,0,s.sid+': all Traditional cards must have a Premier counterpart');
+   await verifyV7AdditionRows(query,s,row);
+  }
   console.log(JSON.stringify({set:s.sid,component:v,status:row.status,parent_status:row.parent_status,puzzles:Number(n.n),usable:Number(n.usable),
    art:{cards:art.cards,matches_premier:true,unmatched_names:art.unmatched},verified:true}));
  }
