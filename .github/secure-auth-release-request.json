@@ -1,5 +1,5 @@
 {
   "operation": "deploy-secure-auth",
-  "reason": "Owner authorized in chat on 2026-12-06 the release of the Daily prebuild triggers (#1995). Promote the reviewed revision through the existing protected development-first workflow; afterwards the reviewed Neon scheduler release enables the two prebuild triggers. Preserve checkout, sponsorship settings, historical schedules, V7 scoring, grade gates and all release protections.",
+  "reason": "Owner authorized in chat on 2026-12-07 the release of Elite Custom Practice (#1992). Promote the reviewed revision through the existing protected development-first workflow: apply migrations 0092 to 0097, deploy Functions and the API gateway with the Custom Practice count, values and filtered-start routes. The Custom Practice maintenance workflow then prepares each set. Preserve checkout, sponsorship settings, historical schedules, V7 scoring, grade gates and all release protections.",
   "google_play": "checkout"
 }
