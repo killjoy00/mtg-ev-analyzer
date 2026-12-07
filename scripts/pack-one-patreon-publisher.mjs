@@ -5,12 +5,14 @@
 import {fileURLToPath} from 'node:url';
 import {setTimeout as sleep} from 'node:timers/promises';
 import * as paired from './pack-one-weekly-private-runner.mjs';
-import {runPairedNativeTick} from './pack-one-weekly-native-runner.mjs';
+import {runPairedNativeTick,runNativeEditorDiagnostic} from './pack-one-weekly-native-runner.mjs';
 import {openNativeCreator} from './pack-one-weekly-native-editor.mjs';
+import {NATIVE_REVIEW_STAGES} from '../weekly-native-contract.mjs';
 
 const STATUSES=new Set([
  'outside-window','waiting-feed','public-confirmed','already-verified','verified',
  'receipt-exists','queued-awaiting-verification','review-required','unexpected-public-post',
+ ...NATIVE_REVIEW_STAGES.map(stage=>'review-'+stage),
  'failed-closed','not-connected','schema-unavailable','guide-draft-awaiting-approval',
  'guide-evidence-unavailable','lab-disabled','lab-awaiting-approval','season-check-failed','lab-check-failed','native-disabled','editor-login-required'
 ]);
@@ -43,15 +45,27 @@ export async function runUnifiedTick({call,bridge,now=new Date(),
  }
  return result;
 }
-export async function publisherMain({env=process.env,once=false,check=false,connectNative=false}={}){
+export async function publisherMain({env=process.env,once=false,check=false,connectNative=false,diagnostic=false}={}){
  const call=paired.createWeeklyApi({env});
  const bridge=(action,post)=>paired.callLocalBridge(action,post,{env});
+ if(diagnostic){
+  // Explicit local action only; refuse if production recaps are still enabled.
+  const history=await call('native-status');
+  if(history.status!=='native-disabled'){console.log('pack-one-publisher:native-diagnostic-pause-required');return;}
+  console.log('pack-one-publisher:'+await runNativeEditorDiagnostic({env}));
+  return;
+ }
  if(connectNative){
-  const history=await call('status');
-  if(!Array.isArray(history.pending))throw Error('publisher-pairing-unavailable');
-  const session=await openNativeCreator({env,connect:true});
-  await session.close();
-  console.log('pack-one-publisher:native-editor-connected');
+  const safe=new Set(['native-editor-browser-closed','native-editor-browser-unavailable','native-editor-creator-page-unrecognized','native-editor-creator-mismatch','native-editor-login-timeout','native-editor-login-required']);
+  try{
+   const history=await call('status');
+   if(!Array.isArray(history.pending))throw Error('publisher-pairing-unavailable');
+   const session=await openNativeCreator({env,connect:true});
+   await session.close();
+   console.log('pack-one-publisher:native-editor-connected');
+  }catch(error){
+   console.log('pack-one-publisher:'+(safe.has(error.message)?error.message:'native-editor-check-failed'));
+  }
   return;
  }
  if(check){
@@ -73,7 +87,7 @@ export async function publisherMain({env=process.env,once=false,check=false,conn
  }while(!once);
 }
 if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
- publisherMain({once:process.argv.includes('--once'),check:process.argv.includes('--check-config'),connectNative:process.argv.includes('--connect-native-editor')}).catch(()=>{
+ publisherMain({once:process.argv.includes('--once'),check:process.argv.includes('--check-config'),connectNative:process.argv.includes('--connect-native-editor'),diagnostic:process.argv.includes('--test-native-editor')}).catch(()=>{
   console.error('pack-one-publisher:configuration-unavailable');process.exitCode=1;
  });
 }

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {buildWeeklyEditorial} from '../scripts/pack-one-weekly-editorial.mjs';
 import {nativeHash,nativeTitle,nativePackage,nativeTextManifest,checkNativePackage,blockText} from '../weekly-native-contract.mjs';
 import {matchNativeElements} from '../scripts/pack-one-weekly-native-editor.mjs';
-import {runPairedNativeTick} from '../scripts/pack-one-weekly-native-runner.mjs';
+import {runPairedNativeTick,runNativeEditorDiagnostic} from '../scripts/pack-one-weekly-native-runner.mjs';
+import {nativeAdminAction} from '../worker/weekly-native-publisher.mjs';
 import {findPublishedPatreonPost} from '../patreon-post-read.mjs';
 const end='2026-12-06',start='2026-11-30';
 const board=environment=>({environment,rows:[{rank:1,name:'Fixture Leader',score:98.1,average_score:90,days:5},{rank:2,name:'Fixture B',score:95,average_score:88,days:4}]});
@@ -47,7 +48,7 @@ test('native lane admits before the external draft, confirms just before Publish
    if(action==='native-admit')return {status:failure==='admit'?'identity-changed':'admitted'};
    if(action==='native-confirm')return {status:failure==='confirm'?'identity-changed':'publish-confirmed'};
    if(action==='native-queued'){if(failure==='queue')throw Error('fixture timeout');return {status:'queued-awaiting-verification'};}
-   if(action==='native-review')return {status:'review-required'};
+   if(action==='native-review'){assert.ok(['admission','confirmation','publish','receipt'].includes(params.failure_stage));return {status:'review-required'};}
    assert.fail(action);
   };
   const openEditor=async()=>{events.push('open');if(failure==='login')throw Error('fixture');return {close:async()=>events.push('close')};};
@@ -59,7 +60,7 @@ test('native lane admits before the external draft, confirms just before Publish
   };
   const options={call,capture,openEditor,publish};
   const first=await runPairedNativeTick(options);
-  assert.equal(first.status,failure==='none'?'queued-awaiting-verification':failure==='login'?'editor-login-required':'review-required');
+  assert.equal(first.status,({none:'queued-awaiting-verification',login:'editor-login-required',admit:'review-admission',confirm:'review-confirmation',publish:'review-publish',queue:'review-receipt'})[failure]);
   if(failure==='login'){assert.ok(!events.includes('native-claim'));continue;}
   assert.ok(events.indexOf('native-claim')<events.indexOf('native-admit'));
   if(failure==='admit')assert.ok(!events.includes('draft'));
@@ -90,4 +91,51 @@ test('official complete campaign read refuses a deleted-post claim if old ID sur
  const options={title:'old title',token:'fixture',campaignId:'123',absentId:'44',fetchImpl:async()=>Response.json({data:[{id:'44',attributes:{title:'renamed'}}]})};
  await assert.rejects(()=>findPublishedPatreonPost(options),/patreon-original-post-still-present/);
  assert.equal(await findPublishedPatreonPost({...options,fetchImpl:async()=>Response.json({data:[]})}),null);
+});
+
+test('owner recovery requires explicit cleanup, pause, exact attempt and complete provider absence',async()=>{
+ const hash='a'.repeat(64),oldUrl='https://www.patreon.com/posts/12345';
+ const body={action:'native-admin-rearm',week_end:end,expected_ticket_sha256:hash,cleanupConfirmed:true};
+ for(const problem of ['none','missing-cleanup','enabled','stale','existing','api-error']){
+  const calls=[];
+  const query=async(sql,args=[])=>{
+   calls.push(sql);
+   let rows;
+   if(sql.includes('to_regclass')||sql.includes('to_regprocedure'))rows=[{ok:true}];
+   else if(sql.includes('SELECT enabled'))rows=[{enabled:problem==='enabled'}];
+   else if(sql.includes('FROM patreon_weekly_native_runs WHERE'))rows=[{state:'review',snapshot_ticket_sha256:problem==='stale'?'b'.repeat(64):hash,public_url:null}];
+   else if(sql.includes('FROM patreon_weekly_native_replacements'))rows=[{original_public_url:oldUrl}];
+   else if(sql.includes('SELECT pack1_patreon_weekly_native_rearm'))rows=[{ok:true}];
+   else assert.fail(sql);
+   return {rows};
+  };
+  const find=async(title,options)=>{
+   calls.push('find:'+title);
+   if(problem==='api-error')throw Error('provider unavailable');
+   if(options?.absentId)assert.equal(options.absentId,'12345');
+   return problem==='existing'&&!options?.absentId?{url:'https://www.patreon.com/posts/99'}:null;
+  };
+  const run=()=>nativeAdminAction({...body,cleanupConfirmed:problem!=='missing-cleanup'},{query,find});
+  if(problem==='none')assert.equal((await run()).status,'retry-armed');
+  else await assert.rejects(run);
+  assert.equal(calls.some(c=>c.includes('SELECT pack1_patreon_weekly_native_rearm')),problem==='none');
+ }
+});
+test('draft-only diagnostic never accesses production data or invokes the Publish confirmation',async()=>{
+ const seen=[];
+ const result=await runNativeEditorDiagnostic({
+  openEditor:async()=>({close:async()=>seen.push('close')}),
+  capture:async fixture=>{
+   assert.ok(fixture.weekly.every(b=>b.rows.every(r=>r.name.startsWith('Synthetic test'))));
+   const built=buildWeeklyEditorial(fixture);
+   return {...built,media:built.media.map((m,i)=>({...m,png:Buffer.alloc(1000,i+1),width:960,height:480}))};
+  },
+  publish:async opts=>{
+   assert.equal(opts.diagnostic,true);assert.equal(opts.onSubmit,undefined);
+   assert.equal(checkNativePackage(opts.pack),true);seen.push('draft');
+   return {diagnosticVerified:true};
+  }
+ });
+ assert.equal(result,'native-diagnostic-verified');
+ assert.deepEqual(seen,['draft','close']);
 });

@@ -2,7 +2,7 @@
 // No provider credentials or personal identifiers leave the server.
 import {collectWeeklyRecap,weeklyDue,addDays,assertNamedPublicationTime} from '../scripts/pack-one-weekly-data.mjs';
 import {buildWeeklyEditorial} from '../scripts/pack-one-weekly-editorial.mjs';
-import {nativeHash,nativeTitle,nativeTextManifest,validateNativeMedia,checkNativePackage} from '../weekly-native-contract.mjs';
+import {nativeHash,nativeTitle,nativeTextManifest,validateNativeMedia,checkNativePackage,nativeReviewStage,NATIVE_REVIEW_STAGES} from '../weekly-native-contract.mjs';
 import {WEEKLY_HASH,validWeekEnd,publicLocator,recapTitle,uniquePlacements,validPublication} from '../weekly-patreon-contract.mjs';
 
 const one=async(q,sql,args=[])=>(await q(sql,args)).rows[0]||null;
@@ -10,14 +10,15 @@ const yes=v=>v===true||v==='t'||v==='true';
 const fail=(message,status=409)=>{throw Object.assign(Error(message),{weeklySafe:true,status});};
 const fields=(body,allowed)=>{if(Object.keys(body).some(k=>!allowed.includes(k)))fail('native-invalid-request',400);};
 const object=v=>typeof v==='string'?JSON.parse(v):v;
-const columns='week_end::text,title,state,body_sha256,manifest_sha256,text_manifest,media_manifest,snapshot_ticket_sha256,admitted_at,public_url,published_at';
+const columns='week_end::text,title,state,body_sha256,manifest_sha256,text_manifest,media_manifest,snapshot_ticket_sha256,claimed_at,admitted_at,last_status,public_url,published_at';
 const receipt=(q,end)=>one(q,'SELECT '+columns+' FROM patreon_weekly_native_runs WHERE week_end=$1::date',[validWeekEnd(end)]);
 const replacement=(q,end)=>one(q,'SELECT original_public_url FROM patreon_weekly_native_replacements WHERE week_end=$1::date AND expires_at>clock_timestamp()',[end]);
 const due=async(q,end)=>yes((await one(q,'SELECT pack1_patreon_weekly_native_due($1::date) ok',[end]))?.ok);
 const ready=async q=>yes((await one(q,"SELECT to_regclass('patreon_weekly_native_config') IS NOT NULL ok"))?.ok);
+const recoveryReady=async q=>yes((await one(q,"SELECT to_regprocedure('pack1_patreon_weekly_native_rearm(date,text)') IS NOT NULL ok"))?.ok);
 const enabled=async q=>yes((await one(q,'SELECT enabled FROM patreon_weekly_native_config WHERE singleton'))?.enabled);
 const pending=r=>r&&['handoff','queued','review'].includes(r.state)&&r.admitted_at;
-const readReceipt=r=>({week_end:r.week_end,title:r.title,state:r.state,body_sha256:r.body_sha256,manifest_sha256:r.manifest_sha256,text_manifest:object(r.text_manifest),media_manifest:object(r.media_manifest)});
+const readReceipt=r=>({week_end:r.week_end,title:r.title,state:r.state,last_status:r.last_status,body_sha256:r.body_sha256,manifest_sha256:r.manifest_sha256,text_manifest:object(r.text_manifest),media_manifest:object(r.media_manifest)});
 
 async function absent(find,title,old){
  if(old){
@@ -38,10 +39,10 @@ export async function nativeAdminAction(body,{query,find,clock}){
  switch(body.action){
   case 'native-admin-status':{
    fields(body,['action']);
-   const latest=(await query('SELECT week_end::text,title,state,last_status,public_url FROM patreon_weekly_native_runs ORDER BY week_end DESC LIMIT 5')).rows;
+   const latest=(await query('SELECT week_end::text,title,state,last_status,public_url,claimed_at,snapshot_ticket_sha256 FROM patreon_weekly_native_runs ORDER BY week_end DESC LIMIT 5')).rows;
    const legacy=(await query("SELECT week_end::text,state,public_url FROM patreon_weekly_runs WHERE admitted_at IS NOT NULL ORDER BY week_end DESC LIMIT 5")).rows;
    const replacements=(await query('SELECT week_end::text,original_public_url,expires_at FROM patreon_weekly_native_replacements ORDER BY week_end DESC LIMIT 5')).rows;
-   return {status:'available',enabled:await enabled(query),latest,legacy,replacements};
+   return {status:'available',enabled:await enabled(query),recovery_ready:await recoveryReady(query),latest,legacy,replacements};
   }
   case 'native-admin-enable':
    fields(body,['action','enabled','editorConnected']);
@@ -60,6 +61,21 @@ export async function nativeAdminAction(body,{query,find,clock}){
    const saved=await one(query,"INSERT INTO patreon_weekly_native_replacements(week_end,original_public_url,expires_at) VALUES($1::date,$2,clock_timestamp()+interval '7 days') ON CONFLICT(week_end) DO UPDATE SET expires_at=excluded.expires_at WHERE patreon_weekly_native_replacements.original_public_url=excluded.original_public_url AND NOT EXISTS(SELECT 1 FROM patreon_weekly_native_runs WHERE week_end=$1::date) RETURNING week_end::text",[end,url]);
    if(!saved)fail('native-replacement-ineligible');
    return {status:'replacement-authorized',week_end:end};
+  }
+  case 'native-admin-rearm':{
+   fields(body,['action','week_end','expected_ticket_sha256','cleanupConfirmed']);
+   const end=validWeekEnd(body.week_end);
+   if(body.cleanupConfirmed!==true||!WEEKLY_HASH.test(body.expected_ticket_sha256||''))fail('native-cleanup-confirmation-required',400);
+   if(!await recoveryReady(query)||await enabled(query))fail('native-rearm-paused-required');
+   const previous=await receipt(query,end);
+   const old=await one(query,'SELECT original_public_url FROM patreon_weekly_native_replacements WHERE week_end=$1::date',[end]);
+   if(!previous||!['claimed','handoff','queued','review'].includes(previous.state)||previous.public_url||previous.published_at||previous.snapshot_ticket_sha256!==body.expected_ticket_sha256||!old)fail('native-rearm-ineligible');
+   // The official API rejects existing nonpublic/unpublished matches too.
+   // Owner cleanup confirmation covers blank or renamed private drafts.
+   await absent(find,nativeTitle(end),{...old,week_end:end});
+   const saved=await one(query,'SELECT pack1_patreon_weekly_native_rearm($1::date,$2) ok',[end,body.expected_ticket_sha256]);
+   if(!yes(saved?.ok))fail('native-rearm-ineligible');
+   return {status:'retry-armed',week_end:end};
   }
   default:fail('native-invalid-request',400);
  }
@@ -129,10 +145,17 @@ export async function nativeDeviceAction(body,{query,find,clock,tokenHash,seal,o
   }
   case 'native-queued':
   case 'native-review':{
-   fields(body,['action','ticket','manifest_sha256']);
-   const {d}=await bound();
-   if(body.action==='native-queued')await query("UPDATE patreon_weekly_native_runs SET state='queued',last_status='queued' WHERE week_end=$1::date AND state='handoff' AND snapshot_ticket_sha256=$2",[d.end,nativeHash(body.ticket)]);
-   else await query("UPDATE patreon_weekly_native_runs SET state='review',last_status='review-required' WHERE week_end=$1::date AND state<>'verified' AND snapshot_ticket_sha256=$2",[d.end,nativeHash(body.ticket)]);
+   fields(body,body.action==='native-review'?['action','ticket','manifest_sha256','failure_stage']:['action','ticket','manifest_sha256']);
+   const {d,r}=await bound();
+   if(body.action==='native-queued'){
+    if(r.state==='queued'||r.state==='verified')return {status:'queued-awaiting-verification'};
+    const queued=await one(query,"UPDATE patreon_weekly_native_runs SET state='queued',last_status='queued' WHERE week_end=$1::date AND state='handoff' AND last_status='publish-confirmed' AND snapshot_ticket_sha256=$2 RETURNING state",[d.end,nativeHash(body.ticket)]);
+    if(!queued)fail('native-publish-confirmation-required');
+   }else {
+    if(body.failure_stage!==undefined&&!NATIVE_REVIEW_STAGES.includes(body.failure_stage))fail('native-invalid-request',400);
+    const stage=nativeReviewStage(body.failure_stage);
+    await query("UPDATE patreon_weekly_native_runs SET state='review',last_status=CASE WHEN last_status IN ('publish-confirmed','queued') THEN 'review-after-confirm-' ELSE 'review-before-confirm-' END||$3 WHERE week_end=$1::date AND state IN ('claimed','handoff','queued') AND snapshot_ticket_sha256=$2",[d.end,nativeHash(body.ticket),stage]);
+   }
    return {status:body.action==='native-queued'?'queued-awaiting-verification':'review-required'};
   }
   case 'native-find':{

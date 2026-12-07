@@ -13,6 +13,9 @@ try:
     spec = importlib.util.spec_from_file_location('weekly_private_bridge_fixture', ROOT / 'weekly_private_bridge.py')
     bridge = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(bridge)
+    setup_spec = importlib.util.spec_from_file_location('weekly_setup_fixture', ROOT / 'weekly_setup.py')
+    setup = importlib.util.module_from_spec(setup_spec)
+    setup_spec.loader.exec_module(setup)
 finally:
     sys.path.remove(str(ROOT))
 
@@ -85,6 +88,23 @@ class WeeklyPrivateBridgeTests(unittest.TestCase):
         with self.assertRaises(Exception):
             bridge.handle(data, client)
         self.assertEqual(client.request.call_count, 2)
+
+class WeeklyPublisherSetupTests(unittest.TestCase):
+    def test_connection_and_native_review_status_are_executable(self):
+        config = {'pairing': 'fixture', 'enabled': True}
+        for code in ['native-editor-connected', 'native-editor-browser-closed', 'native-editor-creator-mismatch']:
+            with patch.object(setup.subprocess, 'run', return_value=Mock(returncode=0, stdout='pack-one-publisher:'+code+'\n')):
+                self.assertEqual(setup.run_tick(ROOT, config, native_connect=True), code)
+                self.assertTrue(setup.NATIVE_CONNECTION_MESSAGES[code])
+        import json
+        status = {key: 'outside-window' for key in setup.LANES}
+        status['recap'] = 'review-audience'
+        with patch.object(setup.subprocess, 'run', return_value=Mock(returncode=0, stdout='pack-one-publisher:'+json.dumps(status)+'\n')):
+            self.assertEqual(setup.run_tick(ROOT, config), status)
+            self.assertIn('public audience', setup.LANE_MESSAGES[status['recap']])
+        with patch.object(setup.subprocess, 'run', return_value=Mock(returncode=0, stdout='pack-one-publisher:native-diagnostic-verified\n')) as run:
+            self.assertEqual(setup.run_tick(ROOT, config, diagnostic=True), 'native-diagnostic-verified')
+            self.assertIn('--test-native-editor', run.call_args.args[0])
 
 if __name__ == '__main__':
     unittest.main()

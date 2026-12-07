@@ -5,8 +5,8 @@ import fs from 'node:fs';
 import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 export async function verifyPlayerPracticeSchema(query,root='.'){
- const names=['0100_player_practice_predictions.sql','0101_player_practice_measurement_receipts.sql'];
- const result=await query(`SELECT name,sha256,state FROM pack1_applied_migrations WHERE name IN ('0100_player_practice_predictions.sql','0101_player_practice_measurement_receipts.sql')`,[]);
+ const names=['0101_player_practice_predictions.sql','0102_player_practice_measurement_receipts.sql'];
+ const result=await query(`SELECT name,sha256,state FROM pack1_applied_migrations WHERE name IN ('0101_player_practice_predictions.sql','0102_player_practice_measurement_receipts.sql')`,[]);
  if(result.rows.length!==names.length)throw Error('Practice schema migration ledger incomplete');
  for(const name of names){
   const expected=createHash('sha256').update(fs.readFileSync(root+'/migrations/'+name)).digest('hex');

@@ -241,7 +241,7 @@ try{
  // #2018: run the same actual count/draw adapter against a separately
  // published, complete calibrated rating cache. Old-schema/dormant checks
  // above run first; install only the owner-gated cache on this fixture.
- await q(fs.readFileSync('migrations/0100_player_practice_predictions.sql','utf8'));
+ await q(fs.readFileSync('migrations/0101_player_practice_predictions.sql','utf8'));
  const ctx={snapshotId,servingRevision:snapshotRevision,day:today,modelHash:'a'.repeat(64),calendarHash:'b'.repeat(64),
   setReleaseDates:{dsk:'2024-09-27',mom:'2023-04-21'},releaseDates:['2023-04-21','2024-09-27'],
   fit:{bounds:{"maxAgeDays":1474,"maxRank":22}},sets:{mixed:['dsk','mom'],'powered-cube':['powered-cube']}};

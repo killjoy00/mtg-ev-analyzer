@@ -15,44 +15,96 @@ const css=value=>p=>p.locator(value);
 async function control(page,locators,timeout=12000){
  const end=Date.now()+timeout;
  do{
-  for(const pick of locators){const loc=pick(page);if(await loc.count()===1&&await loc.isVisible())return loc;}
+  for(const pick of locators){
+   const loc=pick(page),count=await loc.count();
+   if(count>50)continue;
+   const visible=[];
+   for(let i=0;i<count;i++){const item=loc.nth(i);if(await item.isVisible())visible.push(item);}
+   if(visible.length===1)return visible[0];
+  }
   if(Date.now()>=end)return null;
   await sleep(200);
  }while(true);
 }
 async function required(page,specs){const found=await control(page,specs);if(!found)throw Error('native-editor-control-missing');return found;}
+const CREATOR_SETTINGS=ORIGIN+'/edit/about';
+const CREATOR_SLUG='packone';
+const urlLabel=/^(?:Your Patreon URL|Patreon URL|Custom URL|Vanity URL|Page URL)$/i;
+const creatorPath=value=>['/c/'+CREATOR_SLUG,'/'+CREATOR_SLUG].includes(value.replace(/\/$/,'').toLowerCase());
 function creatorUrl(page){
  const u=new URL(page.url());
  return u.origin===ORIGIN&&!/login|auth|challenge|captcha/i.test(u.pathname);
 }
-export async function assertNativeCreator(page){
- if(!creatorUrl(page))throw Error('native-editor-login-required');
- const own=await control(page,[role('link',/^My page$/i)],2500);
- if(!own)throw Error('native-editor-login-required');
- const url=new URL(await own.getAttribute('href'),page.url());
- if(url.origin!==ORIGIN||!['/c/PackOne','/PackOne'].includes(url.pathname.replace(/\/$/,'')))throw Error('native-editor-creator-mismatch');
+function matchesCreatorUrl(value){
+ const v=String(value||'').trim();
+ if(v.toLowerCase()===CREATOR_SLUG)return true;
+ try{
+  const u=new URL(v.startsWith('patreon.com/')?'https://www.'+v:v.startsWith('www.patreon.com/')?'https://'+v:v);
+  return u.origin===ORIGIN&&!u.username&&!u.password&&!u.search&&!u.hash&&creatorPath(u.pathname);
+ }catch{return false;}
 }
-
-// These are separate local browser credentials established by the owner in
-// Patreon's normal sign-in page. Keep them in the Windows profile, not GitHub,
-// the pairing API, Playwright storage-state files or the PostyBirb session.
-export async function openNativeCreator({env=process.env,chromiumImpl,connect=false}={}){
+// Read only the official authenticated creator Page details field. A public
+// page, profile display name, generic Create button, or user assertion is not
+// sufficient to prove that this local session manages the Pack One campaign.
+export async function assertNativeCreatorSettings(page,timeout=2500){
+ if(page.isClosed())throw Error('native-editor-browser-closed');
+ if(!creatorUrl(page))throw Error('native-editor-login-required');
+ if(new URL(page.url()).pathname.replace(/\/$/,'')!=='/edit/about')throw Error('native-editor-creator-page-unrecognized');
+ const field=await control(page,[role('textbox',urlLabel),p=>p.getByLabel(urlLabel),
+  p=>p.getByText(urlLabel,{exact:true}).locator('..').getByRole('textbox'),
+  p=>p.getByText(urlLabel,{exact:true}).locator('../..').getByRole('textbox')],timeout);
+ if(!field||!await field.isEditable())throw Error('native-editor-creator-page-unrecognized');
+ const value=await field.inputValue();
+ if(!value.trim())throw Error('native-editor-creator-page-unrecognized');
+ if(!matchesCreatorUrl(value))throw Error('native-editor-creator-mismatch');
+}
+export async function assertNativeCreator(page){
+ if(page.isClosed())throw Error('native-editor-browser-closed');
+ if(!creatorUrl(page))throw Error('native-editor-login-required');
+ const probe=await page.context().newPage();
+ try{
+  await probe.goto(CREATOR_SETTINGS,{waitUntil:'domcontentloaded',timeout:30000});
+  await assertNativeCreatorSettings(probe,12000);
+ }finally{await probe.close().catch(()=>{});}
+}
+// Local profile, ordinary browser login, and a documented read-only creator
+// settings screen. Never export cookies or read unrelated settings fields.
+export async function openNativeCreator({env=process.env,chromiumImpl,connect=false,loginTimeout=180000}={}){
  assertPrivateRuntime(env);
  if(!env.LOCALAPPDATA)throw Error('native-editor-windows-profile-required');
  const profile=join(env.LOCALAPPDATA,'PackOnePatreon','native-creator');
  await mkdir(profile,{recursive:true});
  const chromium=chromiumImpl||(await import('playwright')).chromium;
- const context=await chromium.launchPersistentContext(profile,{headless:false,acceptDownloads:false,viewport:{width:1200,height:900}});
+ let context;
+ try{context=await chromium.launchPersistentContext(profile,{headless:false,acceptDownloads:false,viewport:{width:1200,height:900}});}
+ catch{throw Error('native-editor-browser-unavailable');}
+ let closed=false;
+ context.on('close',()=>{closed=true;});
  try{
   const page=context.pages()[0]||await context.newPage();
   page.setDefaultTimeout(12000);
-  await page.goto(ORIGIN+'/',{waitUntil:'domcontentloaded',timeout:30000});
+  await page.goto(CREATOR_SETTINGS,{waitUntil:'domcontentloaded',timeout:30000});
   if(connect){
-   const expires=Date.now()+180000;
-   while(true){try{await assertNativeCreator(page);break;}catch(e){if(e.message==='native-editor-creator-mismatch'||Date.now()>=expires)throw e;await sleep(1000);}}
-  }else await assertNativeCreator(page);
+   const expires=Date.now()+loginTimeout;
+   while(true){
+    if(closed||page.isClosed())throw Error('native-editor-browser-closed');
+    try{await assertNativeCreatorSettings(page);break;}
+    catch(e){
+     if(closed||page.isClosed())throw Error('native-editor-browser-closed');
+     if(e.message==='native-editor-creator-mismatch')throw e;
+     if(Date.now()>=expires)throw Error(creatorUrl(page)?'native-editor-creator-page-unrecognized':'native-editor-login-timeout');
+     await sleep(500);
+    }
+   }
+  }else{
+   await assertNativeCreatorSettings(page,12000);
+   await page.goto(ORIGIN+'/',{waitUntil:'domcontentloaded',timeout:30000});
+   const studio=await control(page,[role('link',/^Creator studio$/i),role('button',/^Creator studio$/i)],2500);
+   if(studio)await studio.click();
+   if(!creatorUrl(page))throw Error('native-editor-login-required');
+  }
   return {context,page,close:()=>context.close()};
- }catch(error){await context.close().catch(()=>{});throw error;}
+ }catch(error){await context.close().catch(()=>{});if(closed&&error.message.includes('Target page'))throw Error('native-editor-browser-closed');throw error;}
 }
 
 // Extract only semantic content and image properties. This callback runs in
@@ -97,25 +149,88 @@ async function writeClipboard(page,html,plain){
   await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([html],{type:'text/html'}),'text/plain':new Blob([plain],{type:'text/plain'})})]);
  },{html,plain});
 }
-async function pasteImage(page,png){
- await page.evaluate(async base64=>{
-  const bytes=Uint8Array.from(atob(base64),c=>c.charCodeAt(0));
-  await navigator.clipboard.write([new ClipboardItem({'image/png':new Blob([bytes],{type:'image/png'})})]);
- },png.toString('base64'));
- await page.keyboard.press('Control+V');
+// Use Patreon's documented inline + > Image upload. Supply the already
+// verified image buffer directly through the browser file chooser.
+async function chooseFile(page,button,media){
+ const pending=page.waitForEvent('filechooser',{timeout:3500}).catch(()=>null);
+ await button.click();
+ const chooser=await pending;
+ if(chooser){await chooser.setFiles({name:media.id+'.png',mimeType:'image/png',buffer:media.png});return true;}
+ return false;
 }
-async function choosePublic(page){
- const audience=await control(page,[role('button',/^(?:Audience|Public|Everyone|Free access|Paid access)(?:.*)?$/i)],3000);
- if(audience)await audience.click();
- const selected=await required(page,[role('radio',/^(?:Public|Everyone)$/i),role('option',/^(?:Public|Everyone)$/i),role('menuitemradio',/^(?:Public|Everyone)$/i),role('button',/^(?:Public|Everyone)$/i)]);
- await selected.click();
- await assertPublicAudience(page);
+export async function uploadInlineImage(page,body,marker,media){
+ const paragraph=body.locator('p').filter({hasText:new RegExp('^'+marker+'$')});
+ if(await paragraph.count()!==1||!await paragraph.isVisible())throw Error('native-editor-marker-missing');
+ await paragraph.click();
+ await page.keyboard.press('Home');
+ await page.keyboard.press('Shift+End');
+ await page.keyboard.press('Backspace');
+ const line=await body.evaluate(e=>{
+  const selection=window.getSelection(),node=selection?.anchorNode;
+  const paragraph=(node?.nodeType===1?node:node?.parentElement)?.closest('p');
+  if(!paragraph||!e.contains(paragraph)||paragraph.innerText.trim())return null;
+  const rect=paragraph.getBoundingClientRect();return {x:rect.x+Math.min(10,rect.width/2),y:rect.y+rect.height/2};
+ });
+ if(!line)throw Error('native-editor-marker-not-cleared');
+ await page.mouse.move(line.x,line.y);
+ const plus=await required(page,[role('button',/^(?:\+|Add media|Insert media|Insert content|Add content|Insert block|Add block|Insert)$/i)]);
+ await plus.click();
+ const image=await required(page,[role('menuitem',/^Image$/i),role('button',/^Image$/i),role('option',/^Image$/i)]);
+ if(await chooseFile(page,image,media))return;
+ const upload=await control(page,[role('button',/^(?:Upload(?: from (?:your )?computer| image| file)?|Browse(?: files)?|Choose file)$/i),role('link',/^(?:Upload from (?:your )?computer|Browse files)$/i)],8000);
+ if(upload&&await chooseFile(page,upload,media))return;
+ // Do not choose an arbitrary global image, preview, or attachment input.
+ const modal=page.getByRole('dialog');
+ const input=modal.locator('input[type="file"][accept*="image"]');
+ if(await modal.count()===1&&await modal.isVisible()&&await input.count()===1){
+  await input.setInputFiles({name:media.id+'.png',mimeType:'image/png',buffer:media.png});return;
+ }
+ throw Error('native-editor-inline-file-control-missing');
 }
-async function assertPublicAudience(page){
- // Accept only an explicit selected public audience, not Free members.
- const verified=await control(page,[role('button',/^(?:Audience:\s*)?(?:Public|Everyone)$/i),
-  css('[role="radio"][aria-checked="true"]')],2500);
- if(!verified||!/(?:^|\b)(?:Public|Everyone)(?:\b|$)/i.test((await verified.innerText())+' '+(await verified.getAttribute('aria-label')||'')))throw Error('native-editor-public-audience-unverified');
+const publicName=/^(?:Public|Everyone|Anyone|Anyone who visits your (?:page|Patreon)|Free members and public visitors)$/i;
+const freeName=/^Free access$/i;
+const choices=name=>[role('radio',name),role('menuitemradio',name),role('option',name),role('button',name)];
+async function selectedChoice(loc){
+ return await loc.evaluate(e=>{
+  if(e.matches('input[type="radio"],input[type="checkbox"]'))return e.checked;
+  const input=e.querySelector('input[type="radio"],input[type="checkbox"]');
+  return input?.checked===true||e.getAttribute('aria-checked')==='true'||e.getAttribute('aria-selected')==='true'||e.getAttribute('aria-pressed')==='true'||e.getAttribute('data-state')==='checked';
+ });
+}
+async function selectChoice(loc){
+ if(!await selectedChoice(loc))await loc.click();
+}
+async function openAudience(page){
+ const existing=await control(page,[...choices(publicName),...choices(freeName)],1000);
+ if(existing)return;
+ const button=await control(page,[role('button',/^(?:Audience(?:.*)?|Public|Everyone|Free access|Paid access)$/i)],2500);
+ if(button)await button.click();
+}
+async function publicChoice(page,{select=false}={}){
+ await openAudience(page);
+ let visible=await control(page,choices(publicName),1200);
+ if(visible){
+  if(select)await selectChoice(visible);
+  if(await selectedChoice(visible))return true;
+ }
+ const free=await control(page,choices(freeName),2500);
+ if(!free)return false;
+ if(select)await selectChoice(free);
+ if(!await selectedChoice(free))return false;
+ // Free access alone is not proof: Patreon permits members-only access
+ // within this mode. Require an explicit selected public-visitors option.
+ const more=await control(page,[role('button',/^More options$/i)],2000);
+ visible=await control(page,choices(publicName),500);
+ if(!visible&&more){await more.click();visible=await control(page,choices(publicName),5000);}
+ if(!visible)return false;
+ if(select)await selectChoice(visible);
+ return await selectedChoice(visible);
+}
+export async function choosePublic(page){
+ if(!await publicChoice(page,{select:true}))throw Error('native-editor-public-audience-unverified');
+}
+export async function assertPublicAudience(page){
+ if(!await publicChoice(page))throw Error('native-editor-public-audience-unverified');
 }
 async function setAlt(page,image,alt){
  await image.click();
@@ -130,27 +245,35 @@ async function setAlt(page,image,alt){
  const until=Date.now()+12000;
  while(await image.getAttribute('alt')!==alt){if(Date.now()>=until)throw Error('native-editor-alt-not-retained');await sleep(250);}
 }
-export async function publishNativeInEditor({session,editorial,media,pack,onSubmit}){
- if(!checkNativePackage(pack)||typeof onSubmit!=='function')throw Error('native-editor-package-invalid');
+export const NATIVE_DIAGNOSTIC_TITLE='Pack One publisher diagnostic — DO NOT PUBLISH';
+export async function publishNativeInEditor({session,editorial,media,pack,onSubmit,diagnostic=false}){
+ if(!checkNativePackage(pack)||(diagnostic?onSubmit!==undefined:typeof onSubmit!=='function'))throw Error('native-editor-package-invalid');
+ const draftTitle=diagnostic?NATIVE_DIAGNOSTIC_TITLE:editorial.title;
  const {context,page}=session;
- await assertNativeCreator(page);
- await context.grantPermissions(['clipboard-read','clipboard-write'],{origin:ORIGIN});
+ let stage='creator';
  try{
-  const create=await required(page,[role('button',/^Create(?: post)?$/i),role('link',/^Create(?: post)?$/i)]);
+  await assertNativeCreator(page);
+  await page.bringToFront();
+  await context.grantPermissions(['clipboard-read','clipboard-write'],{origin:ORIGIN});
+  stage='create';
+  const create=await required(page,[role('button',/^(?:Create(?: a)?(?: post)?|New post)$/i),role('link',/^(?:Create(?: a)?(?: post)?|New post)$/i)]);
   await create.click();
   const post=await control(page,[role('menuitem',/^Post$/i),role('link',/^Post$/i),role('button',/^Post$/i)],2500);
   if(post)await post.click();
+  stage='editor';
   // Patreon's standard text post editor. No image-gallery post or attachments.
   const title=await required(page,[role('textbox',/^Title$/i),p=>p.getByPlaceholder(/title/i),css('input[name="title"]'),css('textarea[name="title"]')]);
   const body=await required(page,[role('textbox',/^(?:Content|Description|Body|Post body)$/i),css('[contenteditable="true"].tiptap'),css('[contenteditable="true"][role="textbox"]'),css('[contenteditable="true"]')]);
   if(!creatorUrl(page)||await title.inputValue()||normalText(await body.innerText())||(await body.locator('img').count()))throw Error('native-editor-not-new-draft');
+  stage='audience';
   await choosePublic(page);
-  await title.fill(editorial.title);
-  if(await title.inputValue()!==editorial.title)throw Error('native-editor-title-mismatch');
+  stage='text';
+  await title.fill(draftTitle);
+  if(await title.inputValue()!==draftTitle)throw Error('native-editor-title-mismatch');
 
   // Paste native headings and paragraphs with a unique short placeholder per
-  // inline media position. Replace each marker via ordinary PNG clipboard
-  // paste, never a data URL or publicly hosted named leaderboard.
+  // inline media position. Use the documented inline file chooser, never
+  // a gallery, a data URL or publicly hosted named leaderboard.
   const nonce=randomBytes(6).toString('hex');
   const markers=new Map(media.map((m,i)=>[m.id,'P1-'+nonce+'-'+(i+1)]));
   const blocks=editorial.blocks.map(b=>b.type==='image'?{type:'p',text:markers.get(b.id)}:b);
@@ -159,21 +282,18 @@ export async function publishNativeInEditor({session,editorial,media,pack,onSubm
   await writeClipboard(page,html,'');
   await page.keyboard.press('Control+V');
   for(const [i,m] of media.entries()){
+   stage='inline-upload';
    if(nativeHash(m.png)!==pack.media_manifest[i].sha256)throw Error('native-editor-media-changed');
-   const marker=body.getByText(markers.get(m.id),{exact:true});
-   if(await marker.count()!==1||!await marker.isVisible())throw Error('native-editor-marker-missing');
-   await marker.click();
-   await page.keyboard.press('Home');
-   await page.keyboard.press('Shift+End');
-   await page.keyboard.press('Backspace');
-   await pasteImage(page,m.png);
+   await uploadInlineImage(page,body,markers.get(m.id),m);
    const images=body.locator('img');
    const until=Date.now()+45000;
    while(await images.count()!==i+1){if(Date.now()>=until)throw Error('native-editor-inline-upload-unverified');await sleep(250);}
    const image=images.nth(i);
    await image.waitFor({state:'visible',timeout:45000});
+   stage='alt-text';
    await setAlt(page,image,m.alt);
   }
+  stage='draft-validation';
   // Verify each heading, text row, link, image position and alt text against
   // the claimed package. Unknown editor transformations stop before publish.
   const expectedUntil=Date.now()+30000;
@@ -181,18 +301,35 @@ export async function publishNativeInEditor({session,editorial,media,pack,onSubm
    if(Date.now()>=expectedUntil)throw Error('native-editor-draft-content-mismatch');
    await sleep(400);
   }
-  if(await title.inputValue()!==editorial.title||!creatorUrl(page)||await body.locator('[data-type="paywallBreakpoint"]').count())throw Error('native-editor-draft-invalid');
+  if(await title.inputValue()!==draftTitle||!creatorUrl(page)||await body.locator('[data-type="paywallBreakpoint"]').count())throw Error('native-editor-draft-invalid');
   // Recheck audience and all names immediately before the external handoff.
+  stage='audience';
   await assertPublicAudience(page);
+  stage='confirmation';
+  await assertNativeCreator(page);
+  await page.bringToFront();
   const publish=await required(page,[role('button',/^Publish(?: now)?$/i)]);
+  // Explicit owner-invoked, synthetic-only diagnostic stops before any
+  // Publish action or consent handoff, even when all editor checks pass.
+  if(diagnostic)return {diagnosticVerified:true};
   await onSubmit();
+  stage='publish';
   await publish.click();
-  const dialog=page.getByRole('dialog');
-  if(await dialog.count()===1&&await dialog.isVisible()){
-   const confirm=await required(dialog,[role('button',/^Publish(?: now)?$/i)]);
-   await confirm.click();
+  const until=Date.now()+8000;
+  while(Date.now()<until&&!page.isClosed()){
+   const dialog=page.getByRole('dialog');
+   if(await dialog.count()===1&&await dialog.isVisible()){
+    const confirm=await required(dialog,[role('button',/^Publish(?: now)?$/i)]);
+    await confirm.click();
+    break;
+   }
+   if(!await publish.isVisible().catch(()=>false))break;
+   await sleep(250);
   }
   return {submitted:true};
+ }catch{
+  // Never send raw provider exceptions or personal data outside the editor.
+  throw Object.assign(Error('native-editor-stage-'+stage),{nativeReviewStage:stage});
  }finally{
   // Do not leave a named result or an image on the user's system clipboard.
   await page.evaluate(()=>navigator.clipboard.writeText('')).catch(()=>{});

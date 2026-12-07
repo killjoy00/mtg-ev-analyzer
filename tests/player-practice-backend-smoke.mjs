@@ -96,8 +96,8 @@ try{
  const published=await fingerprint();
  stage='install';
  if(!(await q("SELECT to_regclass('draft_run_player_practice_batches') IS NOT NULL installed")).rows[0].installed){
-  await q(fs.readFileSync('migrations/0100_player_practice_predictions.sql','utf8'));
-  await q(fs.readFileSync('migrations/0101_player_practice_measurement_receipts.sql','utf8'));
+  await q(fs.readFileSync('migrations/0101_player_practice_predictions.sql','utf8'));
+  await q(fs.readFileSync('migrations/0102_player_practice_measurement_receipts.sql','utf8'));
  }
  stage='revision-recovery';
  const earlier=await loadPracticeContext(q,{day,corpusVersion:V});

@@ -55,7 +55,7 @@ test('dormant production maintenance cannot start even by ordinary dispatch',()=
 test('active hotfix schema gate requires both reviewed migrations and enabled guards, never prediction readiness',async()=>{
  const {verifyPlayerPracticeSchema}=await import('../scripts/verify-player-practice-schema.mjs');
  const {createHash}=await import('node:crypto');
- const rows=['0100_player_practice_predictions.sql','0101_player_practice_measurement_receipts.sql'].map(name=>({name,state:'applied',sha256:createHash('sha256').update(fs.readFileSync('migrations/'+name)).digest('hex')}));
+ const rows=['0101_player_practice_predictions.sql','0102_player_practice_measurement_receipts.sql'].map(name=>({name,state:'applied',sha256:createHash('sha256').update(fs.readFileSync('migrations/'+name)).digest('hex')}));
  let calls=0;
  assert.equal(await verifyPlayerPracticeSchema(async sql=>{
   assert.doesNotMatch(sql,/completed_at|row_count|SELECT .*trophy.*score|INSERT |UPDATE |DELETE /i);
