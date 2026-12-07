@@ -145,7 +145,7 @@ test('native Create navigation handles icon menu, normal new-post route, and a n
    const result=await openBlankNativePost({context,page},{timeout:4000,findTimeout:250});
    assert.equal(result.page.url(),'https://www.patreon.com/posts/new',variant);
    assert.equal(await result.title.inputValue(),'');
-   assert.equal(await result.body.innerText(),'');
+   assert.equal((await result.body.innerText()).trim(),'');
    assert.equal(newVisits,1,variant);
    await context.close();
   }
@@ -164,11 +164,12 @@ test('native Create refuses existing content, login, or an inert Create menu wit
      if(variant==='login')return route.fulfill({status:302,headers:{location:'https://www.patreon.com/login'},body:''});
      return route.fulfill({contentType:'text/html',body:'<input aria-label="Title" value="Existing draft"><div contenteditable="true" class="tiptap">Do not overwrite</div><button>Publish</button>'});
     }
-    return route.fulfill({contentType:'text/html',body:variant==='inert'?'<nav><button aria-label="Create">+</button></nav>':'<nav>Home</nav>'});
+    return route.fulfill({contentType:'text/html',body:variant==='inert'?'<nav><button aria-label="Create post" id="create">+</button></nav><script>document.querySelector("#create").onclick=()=>{window.clicks=(window.clicks||0)+1}</script>':'<nav>Home</nav>'});
    });
    await page.goto('https://www.patreon.com/home');
    await assert.rejects(()=>openBlankNativePost({context,page},{timeout:500,findTimeout:100}),new RegExp('navigation-'+({existing:'existing-draft',login:'login',inert:'menu'})[variant]));
    assert.equal(visits,variant==='inert'?0:1);
+   if(variant==='inert')assert.equal(await page.evaluate(()=>window.clicks),1);
    if(variant==='existing')assert.equal(await page.getByRole('textbox',{name:'Title'}).inputValue(),'Existing draft');
    await context.close();
   }
