@@ -1,6 +1,6 @@
 # Practice player-calibrated difficulty (#2018) — implementation foundation
 
-Status: **implemented in draft PR #2022; acceptance incomplete, not activated, not release-ready**.
+Status: **independent review fixes in PR #2022; mode off; not approved for activation**.
 
 ## Shared model and provisional Practice policy
 
@@ -56,3 +56,17 @@ Tolerances remain provisional pending all-set and full-session availability acce
 ### Full isolated acceptance readback (December 7)
 
 The first non-draft full run verified 29 complete batches and 914,089 predictions on each of December 7–8, including exact membership and snapshot recovery, in 858 seconds. Concurrent batch finalization serialized and published rows remained immutable. Active Cube, drain, replay and exhausted-source checks advanced to the mixed/custom stage; six other backend domains and the PostgreSQL contract passed. That stage failed with a database HTTP 400. Inspection found direct JavaScript-array parameters in the filtered readiness and value lookups, which native pg accepts but the worker's stringifying SQL transport does not. Both now use the shared PostgreSQL array encoder. The local regression exercises the real HTTP adapter, including count, deterministic draw, reroll and value lookup. The full suite distinguishes the remaining API stages and verifies the actual count/values routes. A new exact-head run is required; no prior run is considered final acceptance.
+
+### Independent review follow-up
+
+Prior exact-head 3491088 passed all seven backend domains; the full isolated lane verified 914,089 predictions in 29 batches on each date, 861/861 sampled chained replacements, actual active/drain/replay/filtered endpoints, and publication and reroll races. Timings were single starts (legacy 1057 ms, active Cube 1451 ms, Mixed 1365 ms), seven rerolls (median 1088 ms, max 2181 ms) and eleven picks. These do not establish production latency equivalence. Independent reviewer confirmed synthetic SQL/JS parity on 360 cases.
+
+- B1: both web and native explanatory copy now follows actual recorded rating groups; API methodology does the same. No feature claim for old-only histories.
+- H1: ordinary unrestricted starts with a specifically missing completed batch keep the entire legacy version and record a deferred-rating event property. Corruption, calendar errors, filtered starts/counts and saved calibrated rerolls fail closed; no silent per-puzzle substitution. Readiness maintenance completion triggers preparation and the periodic cadence is 30 minutes. A gap can still temporarily disable calibrated filters and rerolls; tokens are retained. Confirm operational recovery and fallback acceptance before activation.
+- M1: actual stored SQL/JS parity now runs in CI; the full lane runs permanently for related code changes and scheduled/manual gates. Initial regression floors for the conservative all-set anchor sample are 98% first availability, 95% chained overall and 80% chained per set/environment. These are engineering gates, not difficulty quotas or a universal availability guarantee.
+- M2 remains open: comparative latency, query plans and storage cost need measured evidence.
+- M3 remains open: drain continues to retain new-version historical reroll support; do not promise cold retirement or hotfix availability until separately resolved.
+- M4: rounds 9–10 use stage >1 outside the model's fitted domain. Arithmetic parity and valid predictions are verified; empirical calibration is not. No refit, clamping or dropping eligible picks. Owner must explicitly accept this extrapolation or approve a different treatment before activation.
+- L1: numerical geometry mismatch now skips only that candidate, not the entire valid replacement set. Historical scales remain separate; older clients still see the compatible old-group projection, not calibrated labels. The old support-ratio disagreement metric is intentionally a model-support metric rather than a predicted-human metric; review other low findings separately.
+
+New-head checks and independent re-review are required. No production access or activation.

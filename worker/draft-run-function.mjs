@@ -357,7 +357,7 @@ async function start(request) {
   let servingPolicy=replaySource?.serving_policy_version||(replaySource?LEGACY_SERVING_POLICY_VERSION:SERVING_POLICY_VERSION);
   let ids,featuredSets=[],difficultyVersion=replaySource?.difficulty_version||DRAFT_RUN_DIFFICULTY_VERSION,selectionVersion=replaySource?.selection_version||DRAFT_RUN_SELECTION_VERSION;
   for(let attempt=0;attempt<2;attempt++) {
-    let practiceChoices=null,storedSetIds=setIds,playerRatings=null;const practiceDay=gameDateKey();
+    let practiceChoices=null,storedSetIds=setIds,playerRatings=null,ratingsDeferred=false;const practiceDay=gameDateKey();
     if(!day&&!replaySource)difficultyVersion=DRAFT_RUN_DIFFICULTY_VERSION;
     if(creatorState)ids=creatorState.source.puzzle_ids;
     else if(source)ids=source.puzzle_ids;
@@ -381,8 +381,19 @@ async function start(request) {
       if(practiceDifficultyEnabled()){
         const ctx=await timing.step('practice_rating_scope',()=>loadPracticeContext(query,{day:practiceDay,corpusVersion}));
         if(ctx.servingRevision!==String(practiceChoices.servingRevision))continue;
-        const scope=await loadPracticeRatingScope(query,ctx,environment,setIds.length?setIds:ctx.sets[environment]);
-        playerRatings=await loadPracticeRatings(query,scope,ids);
+        try{
+          // Only the already-drawn sets need complete batches. Do not
+          // change or repeat the draw based on the availability of ratings.
+          const drawnSets=[...new Set(practiceChoices.map(p=>p.set_id))];
+          const scope=await loadPracticeRatingScope(query,ctx,environment,drawnSets);
+          playerRatings=await loadPracticeRatings(query,scope,ids);
+        }catch(error){
+          if(error.playerPracticeReason!=='ratings_pending')throw error;
+          // Preserve availability without a mixed-version session: all eight
+          // picks keep the legacy version and anchors. Missing/corrupt rows in
+          // a completed batch, filtered runs and calibrated rerolls never fall back.
+          ratingsDeferred=true;
+        }
       }
     }
     const replayPlayerRating=replaySource?.difficulty_version===PLAYER_PRACTICE_DIFFICULTY_VERSION;
@@ -442,7 +453,7 @@ async function start(request) {
       [
         owner,
         JSON.stringify(practiceFilters?['custom_practice_started']:[day?'daily_started':'game_started',...(environment==='powered-cube'?['cube_started']:[]),...(creatorState?['creator_challenge_started']:[])]),
-        JSON.stringify({mode:'draft_run',set_id:environment,daily,challenge:Boolean(source||creatorState),run_id:currentSession.id,platform:attribution.platform,native_transport:attribution.nativeTransport,...(creatorState?{creator_challenge_id:creatorState.challenge.id,creator_challenge_slug:creatorState.challenge.slug,creator_source_type:creatorState.challenge.source_type}:{}),...(entrySource?{source:entrySource}:{})}),
+        JSON.stringify({mode:'draft_run',set_id:environment,daily,challenge:Boolean(source||creatorState),run_id:currentSession.id,difficulty_version:currentSession.difficulty_version,...(ratingsDeferred?{practice_rating_deferred:true}:{}),platform:attribution.platform,native_transport:attribution.nativeTransport,...(creatorState?{creator_challenge_id:creatorState.challenge.id,creator_challenge_slug:creatorState.challenge.slug,creator_source_type:creatorState.challenge.source_type}:{}),...(entrySource?{source:entrySource}:{})}),
       ],
     ));
     return timing.finish(json(await timing.step('response',()=>responseFor(decode(currentSession),timing))));

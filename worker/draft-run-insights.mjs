@@ -198,7 +198,9 @@ export function aggregateDraftRunInsights(source,{environment='mixed',period='al
     methodology:'Only your first included answer to each puzzle counts. We use scored picks from up to 1,000 recent eight-pick runs, excluding test runs. '+
       'Pick positions come from the source draft, not the eight questions. Averages need 5 picks (monthly groups need 10). '+
       'Comparisons need at least 40 in each group and a 10-point gap within compatible versions. '+
-      'Easy, Medium and Hard stats keep earlier model-based ratings separate from Practice ratings that estimate both trophy matches and earned points.',
+      (difficulty_by_version.some(g=>g.version==='player-practice-v1')
+        ?'Easy, Medium and Hard stats keep earlier model-based ratings separate from Practice ratings that estimate both trophy matches and earned points.'
+        :'“Hard” means the model rated two or more cards similarly. That doesn’t necessarily mean players found the pick difficult.'),
   };
 }
 

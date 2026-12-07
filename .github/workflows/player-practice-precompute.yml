@@ -3,9 +3,9 @@ name: precompute player Practice ratings
 # This workflow never activates the feature or generates a Daily.
 on:
   schedule:
-    - cron: '13 * * * *'
+    - cron: '13,43 * * * *'
   workflow_run:
-    workflows: ['Import all Premier trophies','Release exact v7 corpus','Corpus Operations','Score puzzle selection']
+    workflows: ['Import all Premier trophies','Release exact v7 corpus','Corpus Operations','Score puzzle selection','Custom Practice maintenance','Retire superseded corpus versions']
     branches: [main]
     types: [completed]
   workflow_dispatch:

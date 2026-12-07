@@ -46,9 +46,12 @@ export async function selectPlayerPracticeReroll(query,session,{round,type,day})
   loadPracticeRatings(query,scope,ids),loadPuzzleMetadata(query,corpusVersion,ids,DRAFT_RUN_DIFFICULTY_VERSION)]);
  const eligible=rows.map((row,i)=>{
   const m=metadata[i];
-  if(!m||m.source_draft_hash!==row.source_draft_hash||!picks.includes(m.pick_number)||draftRunRerollDistance(source,m)>0.16)throw servingCacheUnavailable();
+  if(!m||m.source_draft_hash!==row.source_draft_hash||!picks.includes(m.pick_number))throw servingCacheUnavailable();
+  // A numerical disagreement for one candidate must not strand other valid candidates.
+  if(draftRunRerollDistance(source,m)>0.16)return null;
   return {...row,practiceAnchor:replacePracticeAnchor(session.difficulty_anchors[round],puzzleId,ratings[i]),servingRevision:ctx.servingRevision};
- });
+ }).filter(Boolean);
+ if(!eligible.length)return null;
  const random=seededRandom(`${session.seed}:${round}:${type}:${puzzleId}`);
  return eligible[Math.floor(random()*eligible.length)];
 }

@@ -35,6 +35,10 @@ export function practiceBatchKeys(ctx,environment,setIds=ctx.sets[environment]){
  if(!envValid(environment)||!Array.isArray(setIds)||!setIds.length||setIds.some(s=>!ctx.sets[environment].includes(s)))throw servingCacheUnavailable();
  return [...new Set(setIds)].sort().map(set_id=>({set_id,feature_hash:practiceFeatureHash(ctx,set_id)}));
 }
+// A missing *completed* batch is an operational readiness gap, not a
+// model failure or a malformed stored rating. Only this exact condition may
+// defer assigning calibrated ratings to an unrestricted new session.
+export const practiceRatingsPending=()=>Object.assign(servingCacheUnavailable(),{playerPracticeReason:'ratings_pending'});
 export async function loadPracticeRatingScope(query,ctx,environment,setIds=ctx.sets[environment]){
  const keys=practiceBatchKeys(ctx,environment,setIds);
  const result=await query(`SELECT b.id::text batch_id,b.set_id,b.feature_hash,b.row_count
@@ -45,6 +49,7 @@ export async function loadPracticeRatingScope(query,ctx,environment,setIds=ctx.s
  AND b.difficulty_version=$5 AND b.model_hash=$6 AND b.completed_at IS NOT NULL AND b.row_count>0
  ORDER BY b.set_id`,[JSON.stringify(keys),ctx.snapshotId,ctx.servingRevision,environment,PLAYER_PRACTICE_DIFFICULTY_VERSION,ctx.modelHash]);
  const bySet=new Map(result.rows.map(b=>[b.set_id,b]));
+ if(keys.some(k=>!bySet.has(k.set_id)))throw practiceRatingsPending();
  if(result.rows.length!==keys.length||keys.some(k=>!id(bySet.get(k.set_id)?.batch_id)||bySet.get(k.set_id)?.feature_hash!==k.feature_hash||!Number.isSafeInteger(Number(bySet.get(k.set_id)?.row_count))))throw servingCacheUnavailable();
  return {ctx,environment,batches:keys.map(k=>bySet.get(k.set_id)),setIds:keys.map(k=>k.set_id)};
 }

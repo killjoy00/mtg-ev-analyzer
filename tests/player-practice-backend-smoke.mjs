@@ -6,7 +6,7 @@ import {Client} from 'pg';
 import {gameDateKey} from '../game-date.mjs';
 import {DRAFT_RUN_CORPUS_VERSION} from '../draft-run.mjs';
 import {DRAFT_RUN_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
-import {PLAYER_PRACTICE_DIFFICULTY_VERSION,comparablePlayerPracticeReroll} from '../worker/player-practice-difficulty.mjs';
+import {PLAYER_PRACTICE_DIFFICULTY_VERSION,comparablePlayerPracticeReroll,ratePlayerPractice} from '../worker/player-practice-difficulty.mjs';
 import {loadPracticeContext,loadPracticeRatingScope,currentPracticeAnchor} from '../worker/player-practice-cache.mjs';
 import {selectCachedDatabaseRun,loadCachedCustomSetMetadata} from '../worker/draft-run-selection.mjs';
 import {countFilteredPractice} from '../worker/filtered-practice-service.mjs';
@@ -14,7 +14,7 @@ import {materializePracticeDay,verifyPracticeDay,refreshPractice,verifyPractice}
 import {maintainFilteredPractice} from '../scripts/filtered-practice-maintain.mjs';
 if(!process.argv.includes('--dev-fixtures')||!process.env.PACK1_CI_CONNECTION||process.argv[2]!==process.env.PACK1_CI_CONNECTION||!process.env.CI_RESOURCE_EXPIRES||!/^br-[a-z0-9-]+$/.test(process.env.PACK1_CI_BRANCH_ID||''))
  throw Error('Requires the disposable backend gate connection and expiry');
-const full=process.env.GITHUB_HEAD_REF==='feat/2018-player-practice-difficulty';
+const full=process.env.PACK1_FULL_PRACTICE_ACCEPTANCE==='1';
 const connection=fs.readFileSync(process.argv[2],'utf8').trim();
 process.env.DATABASE_URL=connection;
 process.env.PACK1_PLAYER_PRACTICE_DIFFICULTY='off';
@@ -103,6 +103,21 @@ try{
   await q('SELECT pack1_bump_serving_revision()');
   await assert.rejects(loadPracticeContext(q,{day,corpusVersion:V}),e=>e.playerDailyReason==='serving_snapshot_unavailable');
  }
+ stage='missing-batch-fallback';
+ // Restore the standard serving snapshot, not the calibrated cache. A
+ // new ordinary run must work with one recorded legacy version.
+ if(full){
+  const {preparePracticeContext}=await import('../scripts/packone-materialize-player-practice.mjs');
+  await preparePracticeContext(q,{day,corpusVersion:V});
+  process.env.PACK1_PLAYER_PRACTICE_DIFFICULTY='on';
+  const deferred=await start({environment:'powered-cube'},'deferred-start');
+  assert.equal(deferred.difficulty_version,DRAFT_RUN_DIFFICULTY_VERSION);
+  const record=await stored(deferred);
+  assert.equal(record.difficulty_version,DRAFT_RUN_DIFFICULTY_VERSION);
+  assert.ok(record.difficulty_anchors.every(a=>a.version===DRAFT_RUN_DIFFICULTY_VERSION));
+  assert.equal((await q(`SELECT EXISTS(SELECT 1 FROM analytics_events WHERE event_props->>'run_id'=$1 AND event_props->>'practice_rating_deferred'='true') recorded`,[deferred.id])).rows[0].recorded,true);
+  process.env.PACK1_PLAYER_PRACTICE_DIFFICULTY='off';
+ }
  stage='materialization';
  const clock=new Date(),started=performance.now();
  const refresh=full?await refreshPractice(client,clock):{days:[await materializePracticeDay(client,day,{environments:['powered-cube']})]};
@@ -118,6 +133,27 @@ try{
  // Check the real batch-finalization lock against a concurrent prediction
  // mutation. The second batch is a QA-only clone with a synthetic feature
  // hash, never a current serving key. The isolated branch expires.
+ stage='sql-js-parity';
+ // Compare stored SQL output with the frozen JS evaluation on real
+ // retained puzzle payloads across every requested environment and round.
+ let parityCount=0,maxTrophyError=0,maxScoreError=0;
+ for(const environment of full?['mixed','latest','powered-cube']:['powered-cube']){
+  if(!ctx.sets[environment].length)continue;
+  const scope=await loadPracticeRatingScope(q,ctx,environment);
+  for(const batch of scope.batches){
+   const rows=(await q(`WITH sampled AS (SELECT DISTINCT ON(round) puzzle_id,round,slot,trophy,score
+    FROM draft_run_player_practice_predictions WHERE batch_id=$1::bigint ORDER BY round,md5(puzzle_id||'2018-ci-parity'))
+    SELECT s.*,p.payload FROM sampled s JOIN draft_run_verified_puzzles p ON p.puzzle_id=s.puzzle_id COLLATE "default"`,[batch.batch_id])).rows;
+   assert.ok(rows.length>0);
+   for(const p of rows){
+    const js=ratePlayerPractice({setId:batch.set_id,environment,pickNumber:Number(p.round)+Number(environment==='powered-cube'),payload:unpack(p.payload),day:ctx.day,releaseDate:ctx.setReleaseDates[batch.set_id],releaseDates:ctx.releaseDates},ctx.fit);
+    const t=Math.abs(js.t-Number(p.trophy)),score=Math.abs(js.s-Number(p.score));
+    assert.ok(t<=1e-10&&score<=1e-10&&js.slot===p.slot,'Stored SQL/JS prediction mismatch');
+    parityCount++;maxTrophyError=Math.max(maxTrophyError,t);maxScoreError=Math.max(maxScoreError,score);
+   }
+  }
+ }
+ console.log(JSON.stringify({playerPracticeParity:'passed',parityCount,maxTrophyError,maxScoreError}));
  stage='publication-race';
  const cubeScope=await loadPracticeRatingScope(q,ctx,'powered-cube');
  const real=cubeScope.batches[0].batch_id;
@@ -262,7 +298,15 @@ try{
    }
   }
   assert.ok(report.length===Object.values(context.sets).reduce((n,ids)=>n+ids.length,0));
-  console.log(JSON.stringify({playerPracticeAvailability:'passed',setsAndEnvironments:report.length,report}));
+  // Availability is sampled, not guaranteed. Reject a material regression
+  // against the recorded 861/861 baseline rather than merely logging counts.
+  const total=report.flatMap(x=>x.bands).reduce((a,b)=>({anchors:a.anchors+b.anchors,available:a.available+b.available,chained:a.chained+b.chained}),{anchors:0,available:0,chained:0});
+  assert.ok(total.anchors>0&&total.available/total.anchors>=.98&&total.chained/total.anchors>=.95,'Sampled replacement availability fell below provisional acceptance floors');
+  for(const set of report){
+   const n=set.bands.reduce((a,b)=>a+b.anchors,0),chains=set.bands.reduce((a,b)=>a+b.chained,0);
+   assert.ok(n>0&&chains/n>=.80,'A set/environment has insufficient sampled chained replacements');
+  }
+  console.log(JSON.stringify({playerPracticeAvailability:'passed',setsAndEnvironments:report.length,total,report}));
  }
  assert.equal(await fingerprint(),published,'Acceptance never regenerates existing Dailies');
  const summary=Object.fromEntries(Object.entries(timings).map(([k,a])=>{const b=[...a].sort((x,y)=>x-y);return [k,{n:a.length,median_ms:b[Math.floor(b.length/2)],max_ms:b.at(-1)}];}));
