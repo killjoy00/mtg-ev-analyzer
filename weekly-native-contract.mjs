@@ -59,3 +59,11 @@ export function checkNativePackage(pack){
  if(pack.manifest_sha256!==nativeHash(media))throw Error('native-manifest-mismatch');
  return true;
 }
+
+// Closed, non-personal diagnostics. Never retain raw provider errors or HTML.
+export const NATIVE_REVIEW_STAGES=Object.freeze(['unknown','admission','creator','create','editor','audience','text','inline-upload','alt-text','draft-validation','confirmation','publish','receipt']);
+export const nativeReviewStage=value=>NATIVE_REVIEW_STAGES.includes(value)?value:'unknown';
+export function nativeReviewStatus(value){
+ const m=String(value||'').match(/^review-(?:before-confirm|after-confirm)-(.+)$/);
+ return m?'review-'+nativeReviewStage(m[1]):'review-required';
+}
