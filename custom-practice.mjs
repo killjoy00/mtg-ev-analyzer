@@ -61,8 +61,9 @@ function groupMarkup(group,selected) {
 
 // Newest sets first, as players look for the latest set.
 // Before the filter routes are live, or while sets are being processed, the
-// API answers 404 or 503. Both read as an update; sets-only runs still work.
-export const FILTERS_UPDATING='Custom Practice is updating. Try again in a minute.';
+// API answers 404 or 503. Both read as an update: filters are off, but
+// sets-only runs never depend on them, so the message points to Clear filters.
+export const FILTERS_UPDATING='Filters are updating. Clear filters to practice these sets now.';
 export function filterErrorMessage(error,fallback){return error?.status===404?FILTERS_UPDATING:error?.message||fallback;}
 export function orderSets(sets) {
   return [...sets].sort((a,b)=>String(b.release_date??'').localeCompare(String(a.release_date??''))||String(a.set_name??a.set_id).localeCompare(String(b.set_name??b.set_id)));
