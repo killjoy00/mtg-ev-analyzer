@@ -148,7 +148,7 @@ def instance_lock():
         raise
     return handle
 
-def run_tick(root, config, check=False, native_connect=False):
+def run_tick(root, config, check=False, native_connect=False, diagnostic=False):
     runtime = root / 'runtime'
     # Inherited credentials and CI flags are deliberately not passed. Never
     # put secrets into args, persistent environment variables, or a log file.
@@ -156,7 +156,7 @@ def run_tick(root, config, check=False, native_connect=False):
              'LOCALAPPDATA', 'USERPROFILE', 'HOME', 'TEMP', 'TMP', 'PATHEXT',
              'ProgramFiles', 'ProgramFiles(x86)', 'COMSPEC', 'ComSpec')
     env = {k: v for k, v in os.environ.items() if k in allow}
-    if not check and not native_connect and not config['enabled']:
+    if not check and not native_connect and not diagnostic and not config['enabled']:
         return 'paused'
     env.update({flag: 'true' for flag in FLAGS})
     env.update(PACKONE_WEEKLY_PAIRING_CODE=config['pairing'],
@@ -164,18 +164,20 @@ def run_tick(root, config, check=False, native_connect=False):
                PLAYWRIGHT_BROWSERS_PATH=str(runtime / 'browsers'))
     try:
         result = subprocess.run([str(runtime / 'node.exe'), str(runtime / 'scripts/pack-one-patreon-publisher.mjs'),
-                                 '--connect-native-editor' if native_connect else '--check-config' if check else '--once'],
-                                cwd=runtime, env=env, creationflags=CREATE_NO_WINDOW, timeout=420,
+                                 '--test-native-editor' if diagnostic else '--connect-native-editor' if native_connect else '--check-config' if check else '--once'],
+                                cwd=runtime, env=env, creationflags=CREATE_NO_WINDOW, timeout=240 if native_connect else 1200,
                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                 text=True, encoding='utf-8', errors='replace')
         lines = result.stdout.strip().splitlines()
         if result.returncode == 0 and len(lines) == 1 and lines[0].startswith('pack-one-publisher:'):
             value = lines[0].split(':', 1)[1]
+            if diagnostic and (value in DIAGNOSTIC_MESSAGES or value.startswith('review-') and value in LANE_MESSAGES):
+                return value
             if native_connect and value in NATIVE_CONNECTION_MESSAGES:
                 return value
             if check and value == 'connections-verified':
                 return value
-            if not check and not native_connect:
+            if not check and not native_connect and not diagnostic:
                 result = json.loads(value)
                 if (isinstance(result, dict) and set(result) == set(LANES)
                         and all(isinstance(v, str) and v in LANE_MESSAGES for v in result.values())):
@@ -185,7 +187,7 @@ def run_tick(root, config, check=False, native_connect=False):
     return 'failed-closed'
 
 LANES = {'recap': 'Monday recap', 'pick': 'Pick of the Week', 'season': 'Season posts', 'lab': 'Pack One Lab'}
-LANE_NATIVE_CONNECTION_MESSAGES = {
+NATIVE_CONNECTION_MESSAGES = {
     'native-editor-connected': 'Connected to Pack One creator editor. Your login is saved.',
     'native-editor-browser-closed': 'Browser closed before verification. Click Connect Patreon creator editor to retry.',
     'native-editor-browser-unavailable': 'Could not open the private browser. Close any leftover publisher browser and retry.',
@@ -196,7 +198,12 @@ LANE_NATIVE_CONNECTION_MESSAGES = {
     'native-editor-check-failed': 'Creator editor check failed. Check your Pack One pairing and retry.'
 }
 
-MESSAGES = {
+DIAGNOSTIC_MESSAGES = {
+    'native-diagnostic-verified': 'Editor test passed. A synthetic draft was verified; nothing was published. Delete the diagnostic draft in Patreon Library before resuming.',
+    'native-diagnostic-pause-required': 'Pause native recaps in Pack One Patreon admin before testing.'
+}
+
+LANE_MESSAGES = {
     'outside-window': 'Not due', 'waiting-feed': 'Waiting for weekly feed',
     'public-confirmed': 'Public post confirmed by Patreon', 'already-verified': 'Verified', 'verified': 'Verified',
     'receipt-exists': 'Receipt exists; no duplicate', 'queued-awaiting-verification': 'Waiting for public verification',
@@ -206,7 +213,20 @@ MESSAGES = {
     'guide-evidence-unavailable': 'Guide evidence unavailable', 'lab-awaiting-approval': 'Article awaiting approval', 'lab-disabled': 'Lab publishing disabled',
     'season-check-failed': 'Season check failed', 'lab-check-failed': 'Lab check failed',
     'native-disabled': 'Native recap disabled in Patreon admin',
-    'editor-login-required': 'Connect the Patreon creator editor'
+    'editor-login-required': 'Connect the Patreon creator editor',
+    'review-unknown': 'Review required: exact failure unavailable; no duplicate',
+    'review-admission': 'Review required: consent or admission check',
+    'review-creator': 'Review required: creator verification',
+    'review-create': 'Review required: Create / Post navigation',
+    'review-editor': 'Review required: text editor controls',
+    'review-audience': 'Review required: public audience could not be verified',
+    'review-text': 'Review required: text insertion',
+    'review-inline-upload': 'Review required: inline image upload',
+    'review-alt-text': 'Review required: inline image alt text',
+    'review-draft-validation': 'Review required: article content or layout verification',
+    'review-confirmation': 'Review required: final consent confirmation',
+    'review-publish': 'Review required: uncertain Publish response; do not retry',
+    'review-receipt': 'Review required: publication receipt; do not retry'
 }
 
 MESSAGES = {
@@ -215,7 +235,7 @@ MESSAGES = {
     'outside-window': 'Automatic mode is on. No connected article is due.',
     'already-verified': 'This week’s recap is verified.',
     'receipt-exists': 'This week already has a receipt. No duplicate will be sent.',
-    'queued-awaiting-verification': 'Sent to PostyBirb. Waiting for public verification.',
+    'queued-awaiting-verification': 'Submitted. Waiting for public verification.',
     'review-required': 'Review required. No duplicate will be sent.',
     'unexpected-public-post': 'A matching post already exists. No duplicate will be sent.',
     'paused': 'Automatic posting is paused.',
@@ -225,7 +245,7 @@ MESSAGES = {
 def gui():
     root = tk.Tk()
     root.title('Pack One Patreon Publisher')
-    root.geometry('690x680')
+    root.geometry('690x720')
     root.resizable(False, False)
     lock = legacy_lock = None
     try:
@@ -316,8 +336,13 @@ def gui():
         if mode != 'tick' and not re.fullmatch(r'p1w_[A-Za-z0-9_-]{43}', snapshot['pairing']):
             status.set('Enter the pairing code from Pack One’s Patreon admin.')
             return
+        if mode == 'diagnostic' and not messagebox.askyesno('Test Patreon editor', 'This creates a clearly labelled synthetic draft on Patreon, but never publishes it. Pause native recaps first. Continue?'):
+            return
         set_busy(True, mode)
-        if mode == 'native':
+        if mode == 'diagnostic':
+            editor_status.set('Testing the native editor with synthetic content only…')
+            status.set('Do not interact with the browser during the test. Nothing will be published.')
+        elif mode == 'native':
             editor_status.set('Creator editor: verifying sign-in and Pack One creator URL…')
             status.set('In the opened browser, sign in if requested. It will close automatically once the creator URL is verified. Closing it cancels this check.')
         elif mode != 'tick':
@@ -325,7 +350,11 @@ def gui():
         else:
             status.set('Automatic posting enabled. Checking scheduled articles…')
         def worker():
-            result = run_tick(installed, snapshot, check=mode not in ('tick', 'native'), native_connect=mode == 'native')
+            try:
+                result = run_tick(installed, snapshot, check=mode not in ('tick', 'native', 'diagnostic'), native_connect=mode == 'native', diagnostic=mode == 'diagnostic')
+            except Exception:
+                # Always release the GUI busy state; no exception text or private data.
+                result = 'failed-closed'
             results.put((mode, result, snapshot))
         threading.Thread(target=worker, daemon=True).start()
 
@@ -336,6 +365,9 @@ def gui():
     native_button = ttk.Button(frame, text='Connect Patreon creator editor', command=lambda: work('native'))
     native_button.pack(anchor='w', pady=(0, 6))
     actions.append(native_button)
+    diagnostic_button = ttk.Button(frame, text='Test Patreon editor (draft only)', command=lambda: work('diagnostic'))
+    diagnostic_button.pack(anchor='w', pady=(0, 6))
+    actions.append(diagnostic_button)
     ttk.Label(frame, text='The pairing code is encrypted for this Windows account. Keep the PC, this window and PostyBirb running. '
               'Automatic mode starts at Windows sign-in.', wraplength=590).pack(anchor='w', pady=5)
 
@@ -344,7 +376,10 @@ def gui():
         try:
             mode, result, snapshot = results.get_nowait()
             set_busy(False)
-            if mode == 'native':
+            if mode == 'diagnostic':
+                editor_status.set(DIAGNOSTIC_MESSAGES.get(result, LANE_MESSAGES.get(result, MESSAGES['failed-closed'])))
+                status.set('No Publish action was performed by the diagnostic. Inspect the synthetic draft in Patreon Library.')
+            elif mode == 'native':
                 editor_status.set('Creator editor: '+NATIVE_CONNECTION_MESSAGES.get(result, NATIVE_CONNECTION_MESSAGES['native-editor-check-failed']))
                 status.set('No post was created by this connection check.')
             elif mode == 'enable' and result == 'connections-verified':
