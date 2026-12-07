@@ -140,16 +140,22 @@
       "paths": [
         "worker/daily-generation-*.mjs",
         "worker/draft-run-daily.mjs",
+        "worker/player-daily-*.mjs",
         "daily-selection.mjs",
         "data/selection-policy.json",
         "worker/daily-peer-stats.mjs",
         "worker/daily-social-dispatch.mjs",
-        "worker/launch-watcher-*.mjs"
+        "worker/launch-watcher-*.mjs",
+        "scripts/run-player-daily-precompute.sh",
+        "scripts/packone-materialize-player-daily.mjs",
+        "scripts/packone-player-difficulty-env-inventory.mjs",
+        ".github/workflows/player-daily-precompute.yml"
       ],
       "suites": [
         "tests/selection-backend-smoke.mjs",
         "tests/fixed-daily-backend-smoke.mjs",
-        "tests/daily-generation-backend-smoke.mjs"
+        "tests/daily-generation-backend-smoke.mjs",
+        "tests/player-daily-backend-smoke.mjs"
       ]
     },
     "corpus": {

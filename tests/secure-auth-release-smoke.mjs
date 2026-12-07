@@ -1,3 +1,4 @@
+import {expectedPlayerDailySelection,assertPlayerDailyRuntime} from '../scripts/player-daily-release-control.mjs';
 import {expectedSponsorshipDelivery} from '../scripts/sponsorship-release-control.mjs';
 // Secure-account release acceptance intentionally avoids Draft Run corpus/gameplay.
 // It proves the exact reviewed revision is live on all three shared runtimes,
@@ -22,6 +23,7 @@ if(launchExpectationArg) {
   if(!['true','false'].includes(value))throw Error('--expect-launch-recovery must be true or false.');
   expectedLaunchRecovery=value==='true';
 }
+const expectedPlayerDaily=expectedPlayerDailySelection(process.argv);
 const settle=process.argv.includes('--settle');
 const settleMs=settle?10*60*1000:0;
 const pollMs=10*1000;
@@ -42,6 +44,10 @@ async function request(slug,path,{method='GET',body,headers={},status=200}={}) {
 async function marker(slug) {
   const data=await request(slug,'/health?quick=1');
   assert.equal(data.ok,true,`${slug} quick health`);
+  if(slug==='draftrunapi'&&data.release_commit===commit&&expectedPlayerDaily!==null){
+    if(data.player_daily_selection_enabled!==expectedPlayerDaily)return null;
+    assertPlayerDailyRuntime(data,expectedPlayerDaily,commit);
+  }
   return data.release_commit;
 }
 

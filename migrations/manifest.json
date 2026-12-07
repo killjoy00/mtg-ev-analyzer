@@ -101,7 +101,8 @@
     "0094_filtered_practice_matrix.sql",
     "0095_filtered_practice_sessions.sql",
     "0096_filtered_practice_usage_index.sql",
-    "0097_custom_practice_measurement_exclusion.sql"
+    "0097_custom_practice_measurement_exclusion.sql",
+    "0098_player_daily_predictions.sql"
   ],
   "same_prefix_order": {
     "0037": [
@@ -257,7 +258,8 @@
         "0094_filtered_practice_matrix.sql",
         "0095_filtered_practice_sessions.sql",
         "0096_filtered_practice_usage_index.sql",
-        "0097_custom_practice_measurement_exclusion.sql"
+        "0097_custom_practice_measurement_exclusion.sql",
+        "0098_player_daily_predictions.sql"
       ]
     },
     "daily-calendar": {
@@ -347,7 +349,8 @@
         "0094_filtered_practice_matrix.sql",
         "0095_filtered_practice_sessions.sql",
         "0096_filtered_practice_usage_index.sql",
-        "0097_custom_practice_measurement_exclusion.sql"
+        "0097_custom_practice_measurement_exclusion.sql",
+        "0098_player_daily_predictions.sql"
       ]
     },
     "launch-load": {
@@ -412,7 +415,8 @@
         "0094_filtered_practice_matrix.sql",
         "0095_filtered_practice_sessions.sql",
         "0096_filtered_practice_usage_index.sql",
-        "0097_custom_practice_measurement_exclusion.sql"
+        "0097_custom_practice_measurement_exclusion.sql",
+        "0098_player_daily_predictions.sql"
       ]
     },
     "launch-distributed": {
@@ -479,7 +483,8 @@
         "0094_filtered_practice_matrix.sql",
         "0095_filtered_practice_sessions.sql",
         "0096_filtered_practice_usage_index.sql",
-        "0097_custom_practice_measurement_exclusion.sql"
+        "0097_custom_practice_measurement_exclusion.sql",
+        "0098_player_daily_predictions.sql"
       ]
     },
     "practice-performance": {
