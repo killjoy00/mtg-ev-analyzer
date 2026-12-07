@@ -16,7 +16,7 @@ const exactBoards=boards=>formats.map(environment=>{const found=boards.filter(b=
 // references. No giant composite and no editorial content hidden in pixels.
 // The provider adapter must prove support for these blocks before live use.
 export function buildWeeklyEditorial(article){
- const range=date(article.start)+' – '+date(article.end);
+ const range=date(article.start)+' – '+date(article.end)+', '+article.end.slice(0,4);
  const weekly=exactBoards(article.weekly), season=article.seasonBoards.length?exactBoards(article.seasonBoards):[];
  const perfect=article.perfectDailies||[], hard=article.hardest, easy=article.easiest;
  const blocks=[], media=[];
@@ -61,7 +61,7 @@ export function buildWeeklyEditorial(article){
  if(easy){
   add('h2','Easiest Pick');
   add('h3',number(easy.match_pct,Number.isInteger(Number(easy.match_pct))?0:1)+'% of you got this one right!');
-  add('p',date(easy.day,true)+' · '+label(easy.environment,easy.environment==='latest'?article.seasonName:null)+' · P1P'+number(easy.pick_number,0));
+  add('p',date(easy.day,true)+' · '+label(easy.environment)+' · P1P'+number(easy.pick_number,0));
   if(easy.prior_picks?.length)add('p','Prior picks: '+easy.prior_picks.map(c=>c.name).join(', ')+'.');
   add('p',number(easy.matches,0)+' of '+number(easy.total,0)+' players chose '+easy.trophy_name+', matching the original trophy drafter.');
   picture('easiest-pick','Historical pick with prior picks and highlighted trophy choice');
