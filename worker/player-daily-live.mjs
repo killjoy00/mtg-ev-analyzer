@@ -58,7 +58,7 @@ export async function selectPreparedPlayerDaily(query,prepared,exclude,{clearEas
   const featureParam=bind(SELECTION_FEATURE_VERSION);
   const ratingParam=bind(input.difficultyVersion);
   const batchRound=bind(i+1,'::int');
-  const preference=recentParam?`CASE WHEN c.slot='easy' AND f.trophy_card_id IS NOT NULL
+  const preference=recentParam?`CASE WHEN p.slot='easy' AND f.trophy_card_id IS NOT NULL
     AND r.target_support_ratio>=${EASY_RULE.min_trophy_support_ratio}
     AND f.trophy_strength_margin>=${EASY_RULE.min_strength_margin}
     AND (p.pick_number<${EASY_RULE.colour_fit_from_pick} OR f.trophy_off_colour IS FALSE)
@@ -67,14 +67,19 @@ export async function selectPreparedPlayerDaily(query,prepared,exclude,{clearEas
   // Choose the requested slot first (then permitted slot fallback); within
   // Easy prefer clear and fresh answers. Draw uniformly in stable C order.
   const row=(await query(`WITH available AS MATERIALIZED (
-    SELECT p.puzzle_id,p.set_id,p.source_draft_hash,p.pick_number,c.slot,c.trophy,c.score,f.trophy_card_id,
-      array_position(${requestedSlots},c.slot) slot_rank,${preference} preference
-    ${k.from}
-    JOIN draft_run_puzzle_ratings r ON r.puzzle_id=p.puzzle_id AND r.difficulty_version=${ratingParam}
-    LEFT JOIN draft_run_puzzle_selection_features f ON f.puzzle_id=p.puzzle_id AND f.feature_version=${featureParam}
-    WHERE ${k.where} AND p.set_id=${setParam} AND p.pick_number=${pickParam}
-      AND b.set_id=${setParam} AND c.round=${batchRound}
-      AND c.slot=ANY(${requestedSlots}) AND p.source_draft_hash<>ALL(${usedParam})
+    WITH round_candidates AS MATERIALIZED (
+      SELECT p.puzzle_id,p.set_id,p.source_draft_hash,p.pick_number,c.slot,c.trophy,c.score
+      ${k.from}
+      WHERE ${k.where} AND p.set_id=${setParam} AND p.pick_number=${pickParam}
+        AND b.set_id=${setParam} AND c.round=${batchRound}
+        AND c.slot=ANY(${requestedSlots}) AND p.source_draft_hash<>ALL(${usedParam})
+    )
+    SELECT p.*,f.trophy_card_id,array_position(${requestedSlots},p.slot) slot_rank,${preference} preference
+    FROM round_candidates p
+    JOIN LATERAL (SELECT r.target_support_ratio FROM draft_run_puzzle_ratings r
+      WHERE r.puzzle_id=p.puzzle_id AND r.difficulty_version=${ratingParam} OFFSET 0) r ON true
+    LEFT JOIN LATERAL (SELECT f.trophy_card_id,f.trophy_strength_margin,f.trophy_off_colour
+      FROM draft_run_puzzle_selection_features f WHERE f.puzzle_id=p.puzzle_id AND f.feature_version=${featureParam} OFFSET 0) f ON true
   ), best_slot AS (SELECT min(slot_rank) rank FROM available),
   best_preference AS (SELECT max(preference) pref FROM available,best_slot WHERE slot_rank=rank),
   pool AS (SELECT a.* FROM available a,best_slot,best_preference WHERE a.slot_rank=rank AND a.preference=pref)
@@ -91,7 +96,7 @@ export async function selectPreparedPlayerDaily(query,prepared,exclude,{clearEas
  // exclusions. Eight point lookups avoid a planner-dependent full corpus scan.
  const checked=playerDailyPoolSQL(input.corpusVersion,environment,batches,exclude);
  checked.params.push(toPgArray(selected.map(r=>r.puzzle_id)));
- const idsParam=String.fromCharCode(36)+checked.params.length+'::text[]';
+ const idsParam=`$${checked.params.length}::text[]`;
  const verified=(await query(`WITH chosen AS MATERIALIZED (SELECT unnest(${idsParam}) puzzle_id)
   SELECT live.* FROM chosen z CROSS JOIN LATERAL (
    SELECT p.puzzle_id,p.set_id,p.source_draft_hash,p.pick_number,c.slot,c.trophy,c.score,f.trophy_card_id

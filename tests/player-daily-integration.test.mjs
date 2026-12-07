@@ -127,7 +127,7 @@ test('cached live picker uses eight deterministic round draws and correct enviro
  for(const env of ['mixed','latest','powered-cube']){
   const plan=planPlayerDaily({metadata,day,environment:env,seed:'fixture:'+env}),cube=env==='powered-cube';
   const p={ctx:c,input:{day,corpusVersion:c.corpusVersion,difficultyVersion:'gameplay-risk-v1',servingPolicyVersion:'trophy-findability-12-v1'},plan,batches:['1']};
-  const run=async()=>{
+  const run=async({ineligible=false}={})=>{
    const seen=[],chosen=[];
    const query=async(sql,params)=>{
     if(sql===PLAYER_DAILY_CALENDAR_SQL)return {rows};
@@ -135,7 +135,8 @@ test('cached live picker uses eight deterministic round draws and correct enviro
     if(sql===RECENT_EASY_ANSWERS)return {rows:[{set_id:'set-28',trophy_card_id:'old'}]};
     if(sql.includes('GROUP BY p.set_id,p.pick_number,c.slot'))return {rows:[...new Set(plan.sets)].flatMap(set_id=>Array.from({length:8},(_,i)=>i+1+Number(cube)).flatMap(pick_number=>['easy','normal','split','hard'].map(slot=>({set_id,pick_number,slot,n:3}))))};
     if(sql.startsWith('WITH available AS MATERIALIZED')){
-     const m=sql.match(/AND p\.set_id=\$(\d+) AND p\.pick_number=\$(\d+)::int/),k=sql.match(/array_position\(\$(\d+)::text\[\],c.slot\)/);
+     const m=sql.match(/AND p\.set_id=\$(\d+) AND p\.pick_number=\$(\d+)::int/),k=sql.match(/array_position\(\$(\d+)::text\[\],p.slot\)/);
+     assert.match(sql,/round_candidates AS MATERIALIZED/);
      assert.ok(m&&k);const set_id=params[Number(m[1])-1],pick_number=Number(params[Number(m[2])-1]),slot=JSON.parse('['+params[Number(k[1])-1].slice(1,-1)+']')[0];
      seen.push({set_id,pick_number,slot});
      const row={puzzle_id:set_id+':'+pick_number,source_draft_hash:set_id+':'+pick_number,set_id,pick_number,slot,trophy:.45,score:.75,trophy_card_id:'card'+pick_number};
@@ -143,7 +144,7 @@ test('cached live picker uses eight deterministic round draws and correct enviro
     }
     if(sql.startsWith('WITH chosen AS MATERIALIZED')){
      assert.match(sql,/draft_run_pick_removals/);assert.match(sql,/corpus_source_exclusions/);assert.match(sql,/p.puzzle_id=z.puzzle_id OFFSET 0/);
-     return {rows:chosen};
+     return {rows:ineligible?chosen.slice(0,7):chosen};
     }
     throw Error('Unexpected cached query');
    };
@@ -152,6 +153,7 @@ test('cached live picker uses eight deterministic round draws and correct enviro
    return playerDailyReceipt(p,out,'decision_and_source');
   };
   const a=await run(),b=await run();assert.deepEqual(a,b);
+  await assert.rejects(run({ineligible:true}),error=>error.playerDailyReason==='cached_choice_ineligible');
   assert.equal(a.rounds.filter(r=>r.served_slot==='easy').length,2);
   assert.equal(a.rounds.filter(r=>r.served_slot==='hard').length,1);
   assert.ok(a.rounds.every(r=>!r.slot_fallback));

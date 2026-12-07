@@ -5,7 +5,7 @@ on:
   schedule:
     - cron: '17,47 1-8 * * *'
   workflow_run:
-    workflows: ['Import all Premier trophies','Release exact v7 corpus','Corpus Operations']
+    workflows: ['Import all Premier trophies','Release exact v7 corpus','Corpus Operations','Score puzzle selection']
     branches: [main]
     types: [completed]
   workflow_dispatch:
@@ -52,8 +52,6 @@ jobs:
             production) branch=br-orange-feather-ayps8kep ;;
             *) exit 1 ;;
           esac
-          day=${DAY_OVERRIDE:---refresh}
-          [[ "$day" == --refresh || "$day" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || exit 1
           connection=$(neon connection-string "$branch" --project-id "$PROJECT_ID" --database-name pack1 --role-name pack1_owner)
           echo "::add-mask::$connection"
-          DATABASE_URL="$connection" node scripts/packone-materialize-player-daily.mjs "$day" --write | tee -a "$GITHUB_STEP_SUMMARY"
+          DATABASE_URL="$connection" bash scripts/run-player-daily-precompute.sh "$DAY_OVERRIDE" | tee -a "$GITHUB_STEP_SUMMARY"

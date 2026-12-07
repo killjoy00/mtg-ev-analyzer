@@ -105,22 +105,50 @@ async function verifyRevisionLock(day,priorDay){
 }
 try{
  await client.connect();
+ let refresh=null;
+ if(acceptanceDays>1){
+  const scheduleFingerprint=async()=>(await q("SELECT md5(string_agg(to_jsonb(s)::text,'' ORDER BY day,environment)) digest FROM draft_run_schedules s")).rows[0].digest;
+  const before=await scheduleFingerprint(),startedRefresh=Date.now();
+  // The scheduled workflow calls this exact script with no date override.
+  const child=spawnSync('bash',['scripts/run-player-daily-precompute.sh'],{
+    env:{...process.env,DATABASE_URL:connection,PACK1_PLAYER_DAILY_PRECOMPUTE:'1'},
+    encoding:'utf8',timeout:900000,maxBuffer:1024*1024});
+  assert.equal(child.status,0,'Automated refresh command failed (private diagnostics withheld)');
+  refresh=JSON.parse(child.stdout);
+  assert.ok(Array.isArray(refresh.results)&&refresh.results.length===2&&refresh.results[1].day===next(refresh.results[0].day),'Refresh must prepare consecutive Pacific dates');
+  assert.equal(await scheduleFingerprint(),before,'Refresh must never publish or change schedules');
+  for(const report of refresh.results){
+   const published=new Set((await q('SELECT environment FROM draft_run_schedules WHERE day=$1::date',[report.day])).rows.map(x=>x.environment));
+   for(const environment of ['mixed','latest','powered-cube']){
+    if(published.has(environment))continue;
+    const prepared=await preparePlayerDaily(q,{...input,day:report.day,environment});
+    const materialized=report.results.filter(x=>x.environment===environment);
+    assert.ok(materialized.length===prepared.batches.length&&materialized.every(x=>x.rows>0),'Refresh produced every exact unpublished batch');
+   }
+  }
+  assert.ok(refresh.results.some(x=>x.results.some(b=>!b.reused)),'Automated refresh must exercise actual cold materialization');
+  console.log(JSON.stringify({nativePlayerDailyRefresh:'passed',dates:refresh.results.map(x=>({day:x.day,batches:x.results.length,skippedPublished:x.skippedPublished===true})),elapsedMs:Date.now()-startedRefresh}));
+ }
  let first=gameDateKey(nextGameDateBoundary());
+ const refreshedDay=refresh?.results.find(x=>x.day===first&&new Set(x.results.map(r=>r.environment)).size===3&&x.results.every(r=>!r.reused))?.day??null;
  for(let i=0;i<14;i++){
-  const found=(await q('SELECT 1 FROM draft_run_schedules WHERE day BETWEEN $1::date AND $1::date+$2::int UNION ALL SELECT 1 FROM draft_run_player_daily_batches WHERE day BETWEEN $1::date AND $1::date+$2::int LIMIT 1',[first,acceptanceDays])).rows.length;
+  const found=(await q('SELECT 1 FROM draft_run_schedules WHERE day BETWEEN $1::date AND $1::date+$2::int UNION ALL SELECT 1 FROM draft_run_player_daily_batches WHERE day BETWEEN $1::date AND $1::date+$2::int AND ($3::date IS NULL OR day<>$3::date) LIMIT 1',[first,acceptanceDays,first===refreshedDay?refreshedDay:null])).rows.length;
   if(!found)break;
   first=next(first);
  }
- assert.ok(!(await q('SELECT 1 FROM draft_run_schedules WHERE day BETWEEN $1::date AND $1::date+$2::int UNION ALL SELECT 1 FROM draft_run_player_daily_batches WHERE day BETWEEN $1::date AND $1::date+$2::int LIMIT 1',[first,acceptanceDays])).rows.length,'Need consecutive unused QA serving days');
+ assert.ok(!(await q('SELECT 1 FROM draft_run_schedules WHERE day BETWEEN $1::date AND $1::date+$2::int UNION ALL SELECT 1 FROM draft_run_player_daily_batches WHERE day BETWEEN $1::date AND $1::date+$2::int AND ($3::date IS NULL OR day<>$3::date) LIMIT 1',[first,acceptanceDays,first===refreshedDay?refreshedDay:null])).rows.length,'Need consecutive unused QA serving days');
  let day=first,totalPredictions=0,interruption=false,revisionLock=false,shortage=false;
  const started=Date.now(),reports=[];
  for(let index=0;index<acceptanceDays;index++,day=next(day)){
   let cold;
   if(index===0){
-   const child=spawnSync(process.execPath,['scripts/packone-materialize-player-daily.mjs',day,'--write'],{
+   if(day===refreshedDay)cold=refresh.results.find(x=>x.day===day);
+   else {
+   const child=spawnSync('bash',['scripts/run-player-daily-precompute.sh',day],{
      env:{...process.env,DATABASE_URL:connection,PACK1_PLAYER_DAILY_PRECOMPUTE:'1'},encoding:'utf8',timeout:900000,maxBuffer:1024*1024});
    assert.equal(child.status,0,'Native materializer failed (private diagnostics withheld)');
    cold=JSON.parse(child.stdout);
+   }
   }else{
    if(index===1){
     // Fail after inserting prediction rows but before completion. A real
@@ -177,7 +205,8 @@ try{
    if(receipt.repeat_tier==='decision_and_source')assert.ok(picks.every(p=>!history.sources.includes(p.source_draft_hash)),'Strict source history must hold across simulated dates');
    if(receipt.repeat_tier!=='none')assert.ok(picks.every(p=>!history.decisions.includes(p.source_draft_hash+':'+p.pick_number)),'Decision history must hold across simulated dates');
    report.push({...row,generationMs,queryTimings});
-   assert.ok(generationMs<30000,'Cached Daily generation exceeded the 30-second isolated acceptance budget: '+environment+' '+generationMs+'ms');
+   if(generationMs>=30000)console.log(JSON.stringify({nativePlayerDailyLatencyFailure:environment,generationMs,queryTimings}));
+   assert.ok(generationMs<30000,'Cached Daily generation exceeded the 30-second isolated acceptance budget');
   }
   reports.push({day,materialized:cold.results.length,report});
   console.log(JSON.stringify({nativePlayerDailyDate:day,materialized:cold.results.length,report}));
@@ -198,7 +227,7 @@ try{
   assert.equal(await fingerprint(),before,'Cache retention must preserve every published receipt');
  }
  assert.deepEqual(playerDailyRefreshDates(new Date('2026-11-01T07:30:00Z')),['2026-11-01','2026-11-02']);
- console.log(JSON.stringify({nativePlayerDaily:'passed',dates:reports.length,totalPredictions,elapsedMs:Date.now()-started,revisionLock,shortage,interruption,inputInvalidation:true,legacyFallback:true,reports}));
+ console.log(JSON.stringify({nativePlayerDaily:'passed',dates:reports.length,totalPredictions,elapsedMs:Date.now()-started,revisionLock,shortage,interruption,inputInvalidation:true,legacyFallback:true,workflowRefresh:refresh!==null,reports}));
 }catch(error){
  console.error(JSON.stringify({nativePlayerDaily:'failed',reason:error?.playerDailyReason||error?.code||'acceptance_failed',assertion:error?.code==='ERR_ASSERTION'?'native_acceptance_assertion':undefined}));
  process.exitCode=1;
