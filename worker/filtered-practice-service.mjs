@@ -44,16 +44,23 @@ export async function resolveFilteredScope(query,corpusVersion,{environment,setI
   if(!scoped.length||scoped.some(id=>!ready.has(id)))throw updating();
   let playerRatingScope=null;
   if(playerDifficulty){
-    const ctx=await loadPracticeContext(query,{day,corpusVersion});
-    if(ctx.snapshotId!==String(snapshot.id)||ctx.servingRevision!==String(snapshot.revision))throw updating();
-    if(requireAllRatings){
-      // The owner's sets-only readiness policy is environment-wide. A
-      // partially published environment must not enable any advanced filter.
-      const all=await loadPracticeRatingScope(query,ctx,environment);
-      const selected=all.batches.filter(b=>scoped.includes(b.set_id));
-      if(selected.length!==scoped.length)throw updating();
-      playerRatingScope={...all,batches:selected,setIds:scoped};
-    }else playerRatingScope=await loadPracticeRatingScope(query,ctx,environment,scoped);
+    try{
+      const ctx=await loadPracticeContext(query,{day,corpusVersion});
+      if(ctx.snapshotId!==String(snapshot.id)||ctx.servingRevision!==String(snapshot.revision))throw updating();
+      if(requireAllRatings){
+        // All advanced choices stay disabled until the environment is ready.
+        const all=await loadPracticeRatingScope(query,ctx,environment);
+        const selected=all.batches.filter(b=>scoped.includes(b.set_id));
+        if(selected.length!==scoped.length)throw updating();
+        playerRatingScope={...all,batches:selected,setIds:scoped};
+      }else playerRatingScope=await loadPracticeRatingScope(query,ctx,environment,scoped);
+    }catch(error){
+      // Translate optional rating failures for new advanced requests into the
+      // same readiness response used by both pickers. Historical calibrated
+      // rerolls keep their strict prior error path.
+      if(requireAllRatings)throw updating();
+      throw error;
+    }
   }
   return {snapshot,setIds:scoped.sort(),playerRatingScope};
 }

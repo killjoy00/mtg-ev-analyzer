@@ -127,6 +127,44 @@ try{
   assert.equal(setOnly.difficulty_version,DRAFT_RUN_DIFFICULTY_VERSION);
   assert.equal(setOnly.current.set_id,chosen[0]);
   assert.deepEqual((await stored(setOnly)).custom_set_ids,chosen);
+  // Fault injection is restricted to the calibrated context read on the
+  // disposable HTTP transport. The ordinary selector and session INSERT use
+  // the real unchanged database path. No release metadata is mutated.
+  stage='rating-context-faults';
+  const savedFetch=globalThis.fetch;
+  for(const fault of ['undated-candidate','older-candidate','transport']){
+   let hits=0;
+   globalThis.fetch=async(input,init)=>{
+    let sql;
+    try{sql=JSON.parse(init?.body||'{}').query;}catch{}
+    if(typeof sql!=='string'||!sql.includes('jsonb_agg(to_jsonb(c) ORDER BY c.set_id)'))return savedFetch(input,init);
+    hits++;
+    if(fault==='transport')return new Response(JSON.stringify({code:'22000',message:'QA calibrated context unavailable'}),{status:400,headers:{'content-type':'application/json'}});
+    const response=await savedFetch(input,init);
+    if(!response.ok)return response;
+    const result=await response.json(),index=result.fields.findIndex(f=>f.name==='calendar');
+    assert.ok(index>=0&&result.rows.length===1);
+    const calendar=unpack(result.rows[0][index]);
+    const extra={set_id:'qa-practice-calendar-fault',status:'Candidate',release_date:fault==='undated-candidate'?null:'1990-01-01'};
+    result.rows[0][index]=JSON.stringify([...calendar,extra]);
+    return new Response(JSON.stringify(result),{status:response.status,headers:{'content-type':'application/json'}});
+   };
+   try{
+    const available=await call(api,'/v1/practice-sets',undefined,guest.token);
+    assert.equal(available.filters_ready,false);assert.deepEqual(available.sets,setsResponse.sets);
+    const run=await start({setIds:chosen},'fault-set-only-start');
+    const record=await stored(run);
+    assert.equal(run.difficulty_version,DRAFT_RUN_DIFFICULTY_VERSION);
+    assert.deepEqual(record.custom_set_ids,chosen);
+    assert.ok(record.difficulty_anchors.every(a=>a.version===DRAFT_RUN_DIFFICULTY_VERSION));
+    const baseline=await selectCachedDatabaseRun(q,V,record.seed,'mixed',{day,setIds:chosen});
+    assert.deepEqual(record.puzzle_ids,baseline.map(p=>p.puzzle_id));
+    assert.equal((await q(`SELECT EXISTS(SELECT 1 FROM analytics_events WHERE event_props->>'run_id'=$1 AND event_props->>'practice_rating_deferred'='true') recorded`,[run.id])).rows[0].recorded,true);
+    assert.ok(hits>=2,'Both actual catalog and start must exercise the faulty rating context');
+   }finally{globalThis.fetch=savedFetch;}
+  }
+  console.log(JSON.stringify({playerPracticeContextFallback:'passed',cases:3,setChoicePreserved:true}));
+  stage='missing-batch-fallback';
   const ready=await maintainFilteredPractice(q,{sets:['powered-cube'],fetchPrintings:async()=>{throw Error('Missing retained filter facts');}});
   assert.equal(ready.status,'ready');
   for(const filters of [{pickPosition:['early','middle','late']},{difficulty:['hard']}]){

@@ -50,9 +50,8 @@ export function practiceBatchKeys(ctx,environment,setIds=ctx.sets[environment]){
  if(!envValid(environment)||!Array.isArray(setIds)||!setIds.length||setIds.some(s=>!ctx.sets[environment].includes(s)))throw servingCacheUnavailable();
  return [...new Set(setIds)].sort().map(set_id=>({set_id,feature_hash:practiceFeatureHash(ctx,set_id)}));
 }
-// A missing *completed* batch is an operational readiness gap, not a
-// model failure or a malformed stored rating. Only this exact condition may
-// defer assigning calibrated ratings to an unrestricted new session.
+// Keep a missing completed batch distinguishable from malformed data for
+// offline preparation and strict filtered/reroll consumers.
 export const practiceRatingsPending=()=>Object.assign(servingCacheUnavailable(),{playerPracticeReason:'ratings_pending'});
 export async function loadPracticeRatingScope(query,ctx,environment,setIds=ctx.sets[environment]){
  const keys=practiceBatchKeys(ctx,environment,setIds);
@@ -95,6 +94,27 @@ export async function loadPracticeRatings(query,scope,ids){
  const byId=new Map(result.rows.map(row=>[row.puzzle_id,practiceReceipt(scope,row)]));
  if(result.rows.length!==ids.length||ids.some(p=>!byId.has(p)))throw servingCacheUnavailable();
  return ids.map(p=>byId.get(p));
+}
+// The owner prioritizes ordinary and sets-only Practice over calibrated
+// rating availability. This optional assignment runs AFTER the existing
+// selector: it may neither redraw nor mix rating versions. It is not used
+// for filtered starts, saved-session rerolls, replays, or Daily selection.
+// A known revision mismatch must retry; when the optional query itself
+// fails, the caller's existing revision-locked INSERT still enforces this.
+export async function loadOptionalPracticeRatings(query,{day,corpusVersion,environment,choices,ids,servingRevision}){
+ try{
+  const ctx=await loadPracticeContext(query,{day,corpusVersion});
+  if(ctx.servingRevision!==String(servingRevision))return {retry:true,ratings:null,deferred:false};
+  const drawnSets=[...new Set(choices.map(p=>p.set_id))];
+  const scope=await loadPracticeRatingScope(query,ctx,environment,drawnSets);
+  const ratings=await loadPracticeRatings(query,scope,ids);
+  return {retry:false,ratings,deferred:false};
+ }catch{
+  // Invalid/missing calendars, unexpected sets, transport failures, missing
+  // batches and invalid receipts all keep the complete old rating version.
+  // Do not expose the underlying error or any private prediction metadata.
+  return {retry:false,ratings:null,deferred:true};
+ }
 }
 // The existing rating field is a display ordinal, not a predicted outcome.
 // Keep it strictly inside the public band. No raw probabilities or hashes

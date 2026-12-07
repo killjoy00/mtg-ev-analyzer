@@ -83,3 +83,43 @@ test('combined Practice context accepts real numeric snapshot IDs and raw JSON H
   await assert.rejects(loadPracticeContext(async()=>({rows:[{...row,snapshot}]}),{day,corpusVersion:'test-corpus'}),e=>e.status===503&&e.playerDailyReason==='serving_snapshot_unavailable');
  }
 });
+
+test('optional ratings preserve unrestricted set choices on any rating failure, but retry revision changes',async()=>{
+ const {loadOptionalPracticeRatings,loadPracticeContext,practiceBatchKeys}=await import('../worker/player-practice-cache.mjs');
+ const calendar=artifact.trainingReleaseDates.map((date,i)=>({set_id:'fixture-'+i,status:'Live',release_date:date}));
+ const setId=calendar.at(-1).set_id,day='2026-12-07',metadata=calendar.map(c=>({...c,regular_run:true}));
+ const row={calendar,snapshot:{snapshot_id:'123',serving_revision:'456'},metadata};
+ const args={day,corpusVersion:'fixture',environment:'mixed',choices:[{set_id:setId}],ids:['fixture-puzzle'],servingRevision:'456'};
+ const ctx=await loadPracticeContext(async()=>({rows:[row]}),args);
+ const [key]=practiceBatchKeys(ctx,'mixed',[setId]);
+ const batch={batch_id:'99',set_id:setId,feature_hash:key.feature_hash,row_count:1};
+ const prediction={batch_id:'99',puzzle_id:args.ids[0],set_id:setId,slot:'easy',trophy:.8,score:.9};
+ const cases=[
+  {name:'calendar metadata absent',rows:[{...row,calendar:[...calendar,{set_id:'candidate-undated',status:'Candidate',release_date:null}]}]},
+  {name:'historical calendar changed',rows:[{...row,calendar:[...calendar,{set_id:'candidate-older',status:'Candidate',release_date:'1990-01-01'}]}]},
+  {name:'unexpected selector set',rows:[row],args:{...args,choices:[{set_id:'missing-set'}]}},
+  {name:'context transport',failAt:0,rows:[]},
+  {name:'batch transport',failAt:1,rows:[row]},
+  {name:'missing batch',rows:[row,null]},
+  {name:'invalid batch',rows:[row,{...batch,batch_id:'invalid'}]},
+  {name:'prediction transport',failAt:2,rows:[row,batch]},
+  {name:'missing receipt',rows:[row,batch,null]},
+  {name:'corrupt receipt',rows:[row,batch,{...prediction,trophy:2}]},
+ ];
+ for(const c of cases){
+  let i=0;
+  const result=await loadOptionalPracticeRatings(async()=>{
+   const n=i++;if(n===c.failAt)throw Error('fixture transport failure');
+   if(n>=c.rows.length)throw Error('unexpected extra query');
+   return {rows:c.rows[n]?[c.rows[n]]:[]};
+  },c.args||args);
+  assert.deepEqual(result,{retry:false,ratings:null,deferred:true},c.name);
+ }
+ let calls=0;
+ assert.deepEqual(await loadOptionalPracticeRatings(async()=>{calls++;return {rows:[{...row,snapshot:{...row.snapshot,serving_revision:'457'}}]};},args),{retry:true,ratings:null,deferred:false});
+ assert.equal(calls,1);
+ const inputs=[row,batch,prediction];calls=0;
+ const ready=await loadOptionalPracticeRatings(async()=>({rows:[inputs[calls++]]}),args);
+ assert.equal(calls,3);assert.equal(ready.retry,false);assert.equal(ready.deferred,false);
+ assert.equal(ready.ratings.length,1);assert.equal(ready.ratings[0].puzzleId,args.ids[0]);assert.equal(ready.ratings[0].version,PLAYER_PRACTICE_DIFFICULTY_VERSION);
+});

@@ -35,7 +35,7 @@ import {creatorAcquisitionProps,creatorChallengeForPublic,publicCreatorChallenge
 import {loadPuzzleMetadata,selectCachedDatabaseRun,selectDatabaseReroll,loadLiveSetMetadata,loadCachedCustomSetMetadata,servingRevisionMatches,servingCacheUnavailable} from './draft-run-selection.mjs';
 import {DRAFT_RUN_DIFFICULTY_VERSION,LEGACY_DIFFICULTY_VERSION,V7_DIFFICULTY_VERSION,publicDifficulty,rateDraftRunPuzzle} from '../draft-run-difficulty.mjs';
 import {PLAYER_PRACTICE_DIFFICULTY_VERSION} from './player-practice-difficulty.mjs';
-import {practiceDifficultyMode,practiceDifficultyEnabled,loadPracticeContext,loadPracticeRatingScope,loadPracticeRatings,initialPracticeAnchor,currentPracticeAnchor,publicPracticeDifficulty} from './player-practice-cache.mjs';
+import {practiceDifficultyMode,practiceDifficultyEnabled,loadOptionalPracticeRatings,initialPracticeAnchor,currentPracticeAnchor,publicPracticeDifficulty} from './player-practice-cache.mjs';
 import {selectPlayerPracticeReroll} from './player-practice-reroll.mjs';
 import {DRAFT_RUN_SELECTION_VERSION,PREVIOUS_SELECTION_VERSION,regularRunSet,dailySetWeight,dailyRequiredSets,DRAFT_RUN_LENGTH} from '../draft-run-policy.mjs';
 import {
@@ -382,22 +382,13 @@ async function start(request) {
     // Advanced filtered draws already carry strict calibrated receipts.
     // Only unrestricted/sets-only starts may defer whole-run ratings.
     if(practiceChoices&&!day&&!replaySource&&practiceDifficultyEnabled()&&!playerRatings){
-        if(practiceFilters)throw servingCacheUnavailable();
-        const ctx=await timing.step('practice_rating_scope',()=>loadPracticeContext(query,{day:practiceDay,corpusVersion}));
-        if(ctx.servingRevision!==String(practiceChoices.servingRevision))continue;
-        try{
-          // Only the already-drawn sets need complete batches. Do not
-          // change or repeat the draw based on the availability of ratings.
-          const drawnSets=[...new Set(practiceChoices.map(p=>p.set_id))];
-          const scope=await loadPracticeRatingScope(query,ctx,environment,drawnSets);
-          playerRatings=await loadPracticeRatings(query,scope,ids);
-        }catch(error){
-          if(error.playerPracticeReason!=='ratings_pending')throw error;
-          // Preserve availability without a mixed-version session: all eight
-          // picks keep the legacy version and anchors. Missing/corrupt rows in
-          // a completed batch, filtered runs and calibrated rerolls never fall back.
-          ratingsDeferred=true;
-        }
+      if(practiceFilters)throw servingCacheUnavailable();
+      const assignment=await timing.step('practice_rating_scope',()=>loadOptionalPracticeRatings(query,{
+        day:practiceDay,corpusVersion,environment,choices:practiceChoices,ids,servingRevision:practiceChoices.servingRevision,
+      }));
+      if(assignment.retry)continue;
+      playerRatings=assignment.ratings;
+      ratingsDeferred=assignment.deferred;
     }
     const replayPlayerRating=replaySource?.difficulty_version===PLAYER_PRACTICE_DIFFICULTY_VERSION;
     if(playerRatings)difficultyVersion=PLAYER_PRACTICE_DIFFICULTY_VERSION;
