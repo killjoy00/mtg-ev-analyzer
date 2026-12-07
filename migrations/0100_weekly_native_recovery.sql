@@ -26,7 +26,7 @@ BEGIN
   PERFORM pack1_identity_attachment_allowed(rec.auth_user_id);
  END LOOP;
  SELECT * INTO old_run FROM patreon_weekly_native_runs WHERE week_end=p_week FOR UPDATE;
- IF NOT FOUND OR old_run.state<>'review' OR old_run.snapshot_ticket_sha256<>p_expected
+ IF NOT FOUND OR old_run.state NOT IN ('claimed','handoff','queued','review') OR old_run.snapshot_ticket_sha256<>p_expected
   OR old_run.public_url IS NOT NULL OR old_run.published_at IS NOT NULL OR old_run.verified_at IS NOT NULL
   -- Tickets expire 20 minutes after preparation (before claim). Prevent an
   -- old admitted device from racing a freshly authorized replacement.
