@@ -65,6 +65,9 @@ jobs:
         id: request
         run: node scripts/edge-production-control.mjs request
 
+      - name: Verify reviewed player Daily transition before any release changes
+        run: node scripts/player-daily-release-control.mjs guard-protected
+
       - id: play_auth
         name: Authenticate for reviewed Google Play billing runtime
         if: steps.request.outputs.google_play != 'off'
@@ -193,9 +196,24 @@ jobs:
           DATABASE_URL="$connection" node scripts/verify-results-email-release.mjs schema
           DATABASE_URL="$connection" node scripts/warm-practice-cache.mjs
 
+      - name: Prepare and verify player Daily predictions for development
+        if: steps.request.outputs.player_daily_selection == 'on'
+        env:
+          PACK1_PLAYER_DAILY_PRECOMPUTE: '1'
+        shell: bash
+        run: |
+          set -euo pipefail
+          neon="$RUNNER_TEMP/edge-tools/node_modules/.bin/neon"
+          connection=$("$neon" connection-string "$DEV_BRANCH" --project-id "$PROJECT_ID" --database-name pack1 --role-name pack1_owner)
+          test -n "$connection"
+          echo "::add-mask::$connection"
+          DATABASE_URL="$connection" bash scripts/run-player-daily-precompute.sh --refresh
+          DATABASE_URL="$connection" bash scripts/run-player-daily-precompute.sh --verify
+
       - name: Deploy exact revision to development
         env:
           SPONSORSHIP_DELIVERY: ${{ steps.request.outputs.sponsorship_delivery }}
+          PLAYER_DAILY_SELECTION: ${{ steps.request.outputs.player_daily_selection }}
         shell: bash
         run: |
           set -euo pipefail
@@ -224,6 +242,8 @@ jobs:
             # Persistent reviewed mode; management remains owner-only.
             if [[ "$slug" == draftrunapi ]]; then
               [[ "$SPONSORSHIP_DELIVERY" == 0 || "$SPONSORSHIP_DELIVERY" == 1 ]]
+              [[ "$PLAYER_DAILY_SELECTION" == off || "$PLAYER_DAILY_SELECTION" == on ]]
+              extra+=(--env "PACK1_PLAYER_DAILY_SELECTION=$PLAYER_DAILY_SELECTION")
               extra+=(--env "PACK1_SPONSORSHIP_ADMIN_ENABLED=1" --env "PACK1_SPONSORSHIP_DELIVERY_ENABLED=$SPONSORSHIP_DELIVERY")
             fi
             if [[ "$slug" == pack1growth ]]; then
@@ -263,7 +283,7 @@ jobs:
             fi
             "$neon" functions deploy "$slug" --src "$RUNNER_TEMP/pack1-bundles/$slug" --no-bundle               --project-id "$PROJECT_ID" --branch "$DEV_BRANCH" --runtime nodejs24 --wait "${extra[@]}"
           done < .github/neon-functions.txt
-          node tests/secure-auth-release-smoke.mjs "$DEV_BRANCH" "$GITHUB_SHA" --settle --expect-sponsorship-delivery="$SPONSORSHIP_DELIVERY" --expect-deletion-email=false --expect-launch-recovery=false
+          node tests/secure-auth-release-smoke.mjs "$DEV_BRANCH" "$GITHUB_SHA" --settle --expect-player-daily-selection="$PLAYER_DAILY_SELECTION" --expect-sponsorship-delivery="$SPONSORSHIP_DELIVERY" --expect-deletion-email=false --expect-launch-recovery=false
           node scripts/verify-results-email-release.mjs development
 
       - name: Verify activated Patreon secrets before production
@@ -301,9 +321,24 @@ jobs:
           DATABASE_URL="$connection" node scripts/verify-results-email-release.mjs schema
           DATABASE_URL="$connection" node scripts/warm-practice-cache.mjs
 
+      - name: Prepare and verify player Daily predictions for production
+        if: steps.request.outputs.player_daily_selection == 'on'
+        env:
+          PACK1_PLAYER_DAILY_PRECOMPUTE: '1'
+        shell: bash
+        run: |
+          set -euo pipefail
+          neon="$RUNNER_TEMP/edge-tools/node_modules/.bin/neon"
+          connection=$("$neon" connection-string "$PROD_BRANCH" --project-id "$PROJECT_ID" --database-name pack1 --role-name pack1_owner)
+          test -n "$connection"
+          echo "::add-mask::$connection"
+          DATABASE_URL="$connection" bash scripts/run-player-daily-precompute.sh --refresh
+          DATABASE_URL="$connection" bash scripts/run-player-daily-precompute.sh --verify
+
       - name: Deploy the development-tested revision to production
         env:
           SPONSORSHIP_DELIVERY: ${{ steps.request.outputs.sponsorship_delivery }}
+          PLAYER_DAILY_SELECTION: ${{ steps.request.outputs.player_daily_selection }}
           PACK1_LAUNCH_WATCHER_GITHUB_TOKEN: ${{ secrets.PACK1_LAUNCH_WATCHER_GITHUB_TOKEN }}
         shell: bash
         run: |
@@ -326,6 +361,8 @@ jobs:
             # Persistent reviewed mode; management remains owner-only.
             if [[ "$slug" == draftrunapi ]]; then
               [[ "$SPONSORSHIP_DELIVERY" == 0 || "$SPONSORSHIP_DELIVERY" == 1 ]]
+              [[ "$PLAYER_DAILY_SELECTION" == off || "$PLAYER_DAILY_SELECTION" == on ]]
+              extra+=(--env "PACK1_PLAYER_DAILY_SELECTION=$PLAYER_DAILY_SELECTION")
               extra+=(--env "PACK1_SPONSORSHIP_ADMIN_ENABLED=1" --env "PACK1_SPONSORSHIP_DELIVERY_ENABLED=$SPONSORSHIP_DELIVERY")
             fi
             if [[ "$slug" == pack1growth ]]; then
@@ -373,7 +410,7 @@ jobs:
             fi
             "$neon" functions deploy "$slug" --src "$RUNNER_TEMP/pack1-bundles/$slug" --no-bundle               --project-id "$PROJECT_ID" --branch "$PROD_BRANCH" --runtime nodejs24 --wait "${extra[@]}"
           done < .github/neon-functions.txt
-          node tests/secure-auth-release-smoke.mjs "$PROD_BRANCH" "$GITHUB_SHA" --settle --expect-sponsorship-delivery="$SPONSORSHIP_DELIVERY" --expect-deletion-email=true --expect-launch-recovery=true
+          node tests/secure-auth-release-smoke.mjs "$PROD_BRANCH" "$GITHUB_SHA" --settle --expect-player-daily-selection="$PLAYER_DAILY_SELECTION" --expect-sponsorship-delivery="$SPONSORSHIP_DELIVERY" --expect-deletion-email=true --expect-launch-recovery=true
 
       - name: Deploy fixed first-party production gateway
         env:
@@ -383,8 +420,9 @@ jobs:
       - name: Verify live secure gateway and Google OAuth start
         env:
           SPONSORSHIP_DELIVERY: ${{ steps.request.outputs.sponsorship_delivery }}
+          PLAYER_DAILY_SELECTION: ${{ steps.request.outputs.player_daily_selection }}
           SPONSORSHIP_WEB_READY: ${{ steps.request.outputs.sponsorship_web_ready }}
-        run: node tests/edge-production-live-smoke.mjs "$GITHUB_SHA" --expect-sponsorship-delivery="$SPONSORSHIP_DELIVERY" --expect-sponsorship-web-ready="$SPONSORSHIP_WEB_READY"
+        run: node tests/edge-production-live-smoke.mjs "$GITHUB_SHA" --expect-player-daily-selection="$PLAYER_DAILY_SELECTION" --expect-sponsorship-delivery="$SPONSORSHIP_DELIVERY" --expect-sponsorship-web-ready="$SPONSORSHIP_WEB_READY"
 
       - name: Verify retained gateway timings for this production release
         env:

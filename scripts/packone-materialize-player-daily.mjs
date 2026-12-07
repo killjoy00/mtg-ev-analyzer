@@ -1,0 +1,155 @@
+#!/usr/bin/env node
+// #1986 Explicit precompute job. Never publishes a Daily or changes V7/Practice.
+// One uncapped set/environment batch per transaction; the selector only reads
+// fully committed batches for its exact day, model, calendar and serving revision.
+import {gameDateKey,nextGameDateBoundary} from '../game-date.mjs';
+import {DRAFT_RUN_CORPUS_VERSION} from '../draft-run.mjs';
+import {DRAFT_RUN_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
+import {SERVING_POLICY_VERSION} from '../serving-quality.mjs';
+import {liveRegularSets} from '../daily-selection.mjs';
+import {loadLiveSetMetadata} from '../worker/draft-run-selection.mjs';
+import {planPlayerDaily} from '../worker/player-daily-shadow.mjs';
+import {loadPlayerDailyContext,playerDailySeed,playerDailyBatchParams,PLAYER_DAILY_BATCH_MATCH,PLAYER_DAILY_BATCH_COMPLETENESS} from '../worker/player-daily-model.mjs';
+import {inventoryChoiceSQL} from './packone-player-difficulty-env-inventory.mjs';
+import {preparePlayerDaily,selectPreparedPlayerDaily} from '../worker/player-daily-live.mjs';
+
+function predictionInventorySQL(ctx,setId,environment,latestSet){
+ const snapshot=Number(ctx.snapshotId);
+ if(!Number.isSafeInteger(snapshot))throw Error('Invalid inventory snapshot');
+ const score=inventoryChoiceSQL(ctx.fit,[setId],snapshot,null,{latestSet,recency:ctx,materializeEnvironment:environment});
+ const marker='), raw AS MATERIALIZED (';
+ if(!score.includes(marker))throw Error('Prediction eligibility projection changed');
+ return {score,count:score.split(marker)[0]+') SELECT count(*)::int n FROM base'};
+}
+async function expectedPredictionCount(query,countSQL){
+ const expected=Number((await query(countSQL)).rows[0]?.n);
+ if(!Number.isInteger(expected)||expected<=0)throw Error('Empty eligible prediction inventory');
+ return expected;
+}
+
+export async function materializePlayerDaily(client,day,{corpusVersion=DRAFT_RUN_CORPUS_VERSION,difficultyVersion=DRAFT_RUN_DIFFICULTY_VERSION,servingPolicyVersion=SERVING_POLICY_VERSION,skipPublished=false}={}){
+ const query=(...args)=>client.query(...args);
+ const environments=['mixed','latest','powered-cube'];
+ const published=skipPublished?new Set((await query('SELECT environment FROM draft_run_schedules WHERE day=$1::date',[day])).rows.map(r=>r.environment)):new Set();
+ if(environments.every(e=>published.has(e)))return {day,results:[],skippedPublished:true};
+ // The producer may build the standard revisioned inventory; a request-time
+ // selector must never build an inventory or score a pack.
+ const input={day,corpusVersion,difficultyVersion,servingPolicyVersion};
+ let ctx;
+ try{ctx=await loadPlayerDailyContext(query,input)}catch(error){
+  if(error.playerDailyReason!=='serving_snapshot_unavailable')throw error;
+  await query('SELECT pack1_build_serving_snapshot($1,$2,$3)',[corpusVersion,difficultyVersion,servingPolicyVersion]);
+  ctx=await loadPlayerDailyContext(query,input);
+ }
+ const metadata=await loadLiveSetMetadata(query,corpusVersion);
+ const latestSet=liveRegularSets(metadata,day)[0]?.set_id;
+ if(!latestSet)throw Error('No released Latest Set');
+ const results=[];
+ for(const environment of environments.filter(e=>!published.has(e))){
+  const plan=planPlayerDaily({metadata,day,environment,seed:playerDailySeed(day,environment,corpusVersion)});
+  for(const setId of new Set(plan.sets)){
+   const params=playerDailyBatchParams(ctx,environment,setId),started=Date.now();
+   await query('BEGIN');
+   try{
+    const {score,count}=predictionInventorySQL(ctx,setId,environment,latestSet);
+    const expected=await expectedPredictionCount(query,count);
+    const batch=(await query(`INSERT INTO draft_run_player_daily_batches(day,environment,set_id,corpus_version,model_hash,calendar_hash,snapshot_id,serving_revision,model_version,policy_version)
+      VALUES($1::date,$2,$3,$4,$5,$6,$7::bigint,$8::bigint,$9,$10)
+      ON CONFLICT(day,environment,set_id,corpus_version,model_hash,calendar_hash,snapshot_id,serving_revision) DO NOTHING RETURNING id::text`,[...params,ctx.modelVersion,ctx.policyVersion])).rows[0];
+    if(!batch){
+     const old=(await query(`SELECT row_count,completed_at,model_version,policy_version,${PLAYER_DAILY_BATCH_COMPLETENESS} FROM draft_run_player_daily_batches b WHERE ${PLAYER_DAILY_BATCH_MATCH}`,params)).rows[0];
+     if(!old?.completed_at||old.model_version!==ctx.modelVersion||old.policy_version!==ctx.policyVersion||Number(old.row_count)!==expected||Number(old.stored_count)!==expected||Number(old.round_count)<1)throw Error('Incomplete or incompatible prediction batch');
+     await query('COMMIT');
+     results.push({environment,setId,rows:Number(old.row_count),reused:true,elapsedMs:Date.now()-started});
+     continue;
+    }
+    const inserted=await query(`INSERT INTO draft_run_player_daily_predictions(batch_id,puzzle_id,round,slot,trophy,score)
+      SELECT $1::bigint,puzzle_id,round,slot,trophy,score FROM (${score}) predictions`,[batch.id]);
+    const current=await loadPlayerDailyContext(query,{day,corpusVersion,difficultyVersion,servingPolicyVersion});
+    if(current.snapshotId!==ctx.snapshotId||current.servingRevision!==ctx.servingRevision||current.calendarHash!==ctx.calendarHash||current.modelHash!==ctx.modelHash)throw Error('Serving inputs changed while computing predictions');
+    if(inserted.rowCount!==expected)throw Error('Prediction batch does not cover eligible inventory');
+    // Serialize completion with the same row locked at publication. The
+    // conditional row lock is rechecked if an invalidation wins the race.
+    const completed=await query(`UPDATE draft_run_player_daily_batches SET row_count=$2,completed_at=now() WHERE id=$1::bigint
+      AND EXISTS(SELECT 1 FROM draft_run_serving_revision WHERE singleton AND revision=$3::bigint FOR SHARE)`,[batch.id,inserted.rowCount,ctx.servingRevision]);
+    if(completed.rowCount!==1)throw Error('Serving revision changed before batch completion');
+    await query('COMMIT');
+    results.push({environment,setId,rows:inserted.rowCount,reused:false,elapsedMs:Date.now()-started});
+   }catch(error){await query('ROLLBACK');throw error;}
+  }
+ }
+ return {day,model:ctx.modelVersion,policy:ctx.policyVersion,snapshot:ctx.snapshotId,revision:ctx.servingRevision,results};
+}
+// The cache is disposable; schedule receipts are not. Keep today, tomorrow,
+// and two previous Pacific dates. Expire superseded revisions only after a
+// grace period, never the current revision of an active day.
+export async function prunePlayerDailyCache(client,today){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(today))throw Error('Invalid retention day');
+ const result=await client.query(`DELETE FROM draft_run_player_daily_batches b
+   WHERE b.day<$1::date-2 OR (b.day>=$1::date AND b.serving_revision<>
+      (SELECT revision FROM draft_run_serving_revision WHERE singleton)
+      AND b.completed_at<now()-interval '1 hour')`,[today]);
+ return {prunedBatches:result.rowCount};
+}
+export function playerDailyRefreshDates(now=new Date()){
+ const today=gameDateKey(now),tomorrow=gameDateKey(nextGameDateBoundary(now));
+ return [today,tomorrow];
+}
+export async function refreshPlayerDailies(client,now=new Date()){
+ const results=[];
+ for(const day of playerDailyRefreshDates(now))results.push(await materializePlayerDaily(client,day,{skipPublished:true}));
+ return {results,...await prunePlayerDailyCache(client,gameDateKey(now))};
+}
+// Release preflight: consistent read-only snapshot, same plan and cache
+// checks as live serving, exact eligible count, eight-round dry selection.
+// Repeat history and the publication revision lock remain authoritative live.
+export async function verifyPlayerDailies(client,now=new Date(),{corpusVersion=DRAFT_RUN_CORPUS_VERSION,difficultyVersion=DRAFT_RUN_DIFFICULTY_VERSION,servingPolicyVersion=SERVING_POLICY_VERSION}={}){
+ const query=(...args)=>client.query(...args),results=[];
+ await query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+ try{
+  for(const day of playerDailyRefreshDates(now)){
+   const published=new Set((await query('SELECT environment FROM draft_run_schedules WHERE day=$1::date',[day])).rows.map(r=>r.environment));
+   const environments=['mixed','latest','powered-cube'].filter(e=>!published.has(e));
+   const report={day,results:[]};
+   if(!environments.length){results.push({...report,skippedPublished:true});continue;}
+   const metadata=await loadLiveSetMetadata(query,corpusVersion);
+   const latestSet=liveRegularSets(metadata,day)[0]?.set_id;
+   if(!latestSet)throw Error('No released Latest Set');
+   for(const environment of environments){
+    const prepared=await preparePlayerDaily(query,{day,environment,corpusVersion,difficultyVersion,servingPolicyVersion});
+    const sets=[...new Set(prepared.plan.sets)];
+    if(sets.length!==prepared.batches.length)throw Error('Incomplete planned prediction batches');
+    let rows=0;
+    for(const [i,setId] of sets.entries()){
+     const {count}=predictionInventorySQL(prepared.ctx,setId,environment,latestSet);
+     const expected=await expectedPredictionCount(query,count);
+     const batch=(await query('SELECT set_id,row_count FROM draft_run_player_daily_batches WHERE id=$1::bigint AND completed_at IS NOT NULL',[prepared.batches[i]])).rows[0];
+     if(batch?.set_id!==setId||Number(batch.row_count)!==expected)throw Error('Prediction batch does not cover eligible inventory');
+     rows+=expected;
+    }
+    const selected=await selectPreparedPlayerDaily(query,prepared,{sources:[],decisions:[]});
+    if(selected.length!==8)throw Error('Incomplete prepared Daily rounds');
+    report.results.push({environment,batches:sets.length,rows,rounds:selected.length});
+   }
+   results.push(report);
+  }
+  await query('COMMIT');
+  return {verified:true,results};
+ }catch(error){await query('ROLLBACK');throw error;}
+}
+
+if(process.argv[1]&&new URL(import.meta.url).pathname===process.argv[1]){
+ const day=process.argv[2],verify=day==='--verify';
+ if(!day||process.argv[3]!==(verify?'--read-only':'--write')||process.env.PACK1_PLAYER_DAILY_PRECOMPUTE!=='1'||!process.env.DATABASE_URL)throw Error('Explicit refresh/write or verify/read-only mode, enabled precompute and private database connection required');
+ const {Client}=await import('pg');
+ const client=new Client({connectionString:process.env.DATABASE_URL,statement_timeout:300000});
+ try{
+  await client.connect();
+  const report=verify?await verifyPlayerDailies(client):day==='--refresh'?await refreshPlayerDailies(client):await materializePlayerDaily(client,day);
+  console.log(JSON.stringify(report,null,2));
+ }catch(error){
+  // Do not leak connection strings, source IDs or query parameters in logs.
+  console.error(JSON.stringify({event:'player_daily_precompute_failed',reason:error?.playerDailyReason||error?.code||'precompute_failed'}));
+  process.exitCode=1;
+ }finally{await client.end();}
+}

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
-import { ALWAYS_STEPS, classifyBackendChanges, filterBackendChangedPaths, loadBackendMap, matchesGlob } from '../scripts/backend-gate-scope.mjs';
+import { ALWAYS_STEPS, backendExecutionPlan, classifyBackendChanges, filterBackendChangedPaths, loadBackendMap, matchesGlob } from '../scripts/backend-gate-scope.mjs';
 
 const map = loadBackendMap();
 
@@ -220,4 +220,16 @@ test('serving maintenance remains a full-suite input even beside a narrow backen
   const maintenance='.github/scripts/maintain-serving-indexes.sql';
   assert.deepEqual(filterBackendChangedPaths([maintenance,'worker/draft-run-pool.mjs']),[maintenance,'worker/draft-run-pool.mjs']);
   assert.equal(classifyBackendChanges([maintenance,'worker/draft-run-pool.mjs'],{map}).fullSuite,true);
+});
+
+test('fail-closed full suites name every domain, as the backend gate verifier requires', async () => {
+  const {verifyBackendExecution}=await import('../scripts/verify-backend-execution.mjs');
+  const all=Object.keys(map.domains);
+  for (const paths of [[], ['README.md', 'tests/unit.test.mjs'], ['.github/scripts/play-exact-internal-release.mjs']]) {
+    const result = classifyBackendChanges(paths, { map });
+    assert.equal(result.fullSuite, true, paths.join(', '));
+    assert.deepEqual([...result.domains].sort(), [...all].sort(), paths.join(', '));
+    const plan = backendExecutionPlan(result, map);
+    assert.doesNotThrow(() => verifyBackendExecution({precheck:'success',postgres:'success',neon:'success',full:true,domains:result.domains,neonDomains:plan.neonDomains},map), paths.join(', '));
+  }
 });

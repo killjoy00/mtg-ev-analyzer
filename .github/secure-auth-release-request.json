@@ -1,5 +1,6 @@
 {
   "operation": "deploy-secure-auth",
-  "reason": "Owner directed in chat on 2026-12-07 that choosing sets in Custom Practice must keep working while filters update after a corpus change. Change only the filters-updating message to tell players to clear filters and practice their chosen sets, which already use the regular practice selector. Promote the reviewed revision through the existing protected development-first workflow: no new migrations; deploy Functions and the API gateway. Preserve checkout, sponsorship settings, historical schedules, V7 scoring, grade gates and all release protections.",
-  "google_play": "checkout"
+  "reason": "Owner-approved single protected activation of the validated player Daily selector (#1986). Apply and verify additive migrations, prepare and verify prediction caches before enabled deployment in development and production, and verify direct and gateway health at the exact release revision. Preserve existing checkout, sponsorship settings, scheduler timing, V7 grading and published Dailies.",
+  "google_play": "checkout",
+  "player_daily_selection": "on"
 }
