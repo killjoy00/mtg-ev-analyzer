@@ -4,6 +4,7 @@ import {withPracticeAccess} from './practice-access-fixture.mjs';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import {DRAFT_RUN_CORPUS_VERSION,gradeDraftRunPick} from '../draft-run.mjs';
+import {nextGameDateBoundary} from '../game-date.mjs';
 import {corpusMembership} from '../worker/corpus-components.mjs';
 import {SERVING_QUALITY_SQL} from '../serving-quality.mjs';
 import {DRAFT_RUN_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
@@ -79,6 +80,11 @@ assert.equal((await query('SELECT corpus_version FROM draft_run_sessions WHERE i
 const unavailable=await call(`/v1/runs/${challenge.id}/reroll`,{revision:challenge.revision,round:0,puzzleId:challenge.current.puzzle_id,type:'pack'},peer.token,409);
 assert.match(unavailable.error,/already been used/);
 
+// The pinned schedule and the Daily start must fall on the same game day: a
+// run that crosses midnight in the game time zone would start the next day's
+// Daily instead. Wait out a boundary less than five minutes away.
+const boundary=nextGameDateBoundary().getTime()-Date.now();
+if(boundary<300_000)await new Promise(resolve=>setTimeout(resolve,boundary+1_000));
 const dailyPlayer=await call('/v1/session',{displayName:`QA daily ${tag.slice(0,8)}`});
 await call('/v1/runs',{daily:true,qa:true},dailyPlayer.token);
 await query(`UPDATE draft_run_schedules SET corpus_version=$2,puzzle_ids=$3::jsonb

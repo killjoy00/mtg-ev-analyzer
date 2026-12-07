@@ -46,7 +46,7 @@ days AS (
   WHERE o.first_seen_at>= (($1::date-13)::timestamp AT TIME ZONE 'America/Los_Angeles')
     AND o.first_seen_at< (($1::date+1)::timestamp AT TIME ZONE 'America/Los_Angeles')
     AND (o.observed OR o.outcome='pick')
-    AND NOT s.measurement_qa
+    AND s.practice_filters IS NULL AND NOT s.measurement_qa
     AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
 ), observation_metrics AS (
   SELECT d.kind,d.label,count(DISTINCT o.player_id)::int observed_players,
@@ -63,7 +63,7 @@ days AS (
   FROM draft_run_sessions s JOIN players p ON p.id=s.player_id
   WHERE s.created_at>= (($1::date-15)::timestamp AT TIME ZONE 'America/Los_Angeles')
     AND s.created_at< (($1::date+1)::timestamp AT TIME ZONE 'America/Los_Angeles')
-    AND NOT s.measurement_qa
+    AND s.practice_filters IS NULL AND NOT s.measurement_qa
     -- Only completed sessions contribute to completed_runs/daily_players/
     -- daily_completions. Filter now to use the narrow completion index.
     AND jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids)
@@ -78,6 +78,32 @@ days AS (
     ('week',CASE WHEN s.report_day>$1::date-7 THEN 'current' ELSE 'previous' END)
   ) d(kind,label)
   WHERE s.report_day BETWEEN $1::date-13 AND $1::date
+  GROUP BY d.kind,d.label
+), custom_usage AS MATERIALIZED (
+  -- Accepted/persisted completion dates are authoritative. A completed
+  -- legacy row without either stamp uses its last update as an estimate.
+  SELECT s.player_id,(s.created_at AT TIME ZONE 'America/Los_Angeles')::date start_day,
+    (coalesce(s.completion_accepted_at,s.result_persisted_at,CASE WHEN jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) THEN s.updated_at END) AT TIME ZONE 'America/Los_Angeles')::date finish_day,
+    jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) complete
+  FROM draft_run_sessions s JOIN players p ON p.id=s.player_id
+  WHERE s.practice_filters IS NOT NULL AND NOT s.measurement_qa
+    AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
+    AND ((s.created_at>= (($1::date-13)::timestamp AT TIME ZONE 'America/Los_Angeles')
+      AND s.created_at< (($1::date+1)::timestamp AT TIME ZONE 'America/Los_Angeles'))
+      OR (coalesce(s.completion_accepted_at,s.result_persisted_at,CASE WHEN jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) THEN s.updated_at END)>= (($1::date-13)::timestamp AT TIME ZONE 'America/Los_Angeles')
+      AND coalesce(s.completion_accepted_at,s.result_persisted_at,CASE WHEN jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) THEN s.updated_at END)< (($1::date+1)::timestamp AT TIME ZONE 'America/Los_Angeles')))
+), custom_events AS (
+  SELECT player_id,start_day report_day,'start' event_kind FROM custom_usage
+  UNION ALL SELECT player_id,finish_day,'completion' FROM custom_usage WHERE complete
+), custom_metrics AS (
+  SELECT d.kind,d.label,count(*) FILTER(WHERE e.event_kind='start')::int custom_practice_started,
+    count(*) FILTER(WHERE e.event_kind='completion')::int custom_practice_completed,
+    count(DISTINCT e.player_id)::int custom_practice_players
+  FROM custom_events e CROSS JOIN LATERAL (VALUES
+    ('day',e.report_day::text),
+    ('week',CASE WHEN e.report_day>$1::date-7 THEN 'current' ELSE 'previous' END)
+  ) d(kind,label)
+  WHERE e.report_day BETWEEN $1::date-13 AND $1::date
   GROUP BY d.kind,d.label
 ), accounts AS MATERIALIZED (
   SELECT ("createdAt" AT TIME ZONE 'America/Los_Angeles')::date report_day
@@ -96,10 +122,14 @@ SELECT d.kind,d.label,coalesce(o.observed_players,0) observed_players,
   coalesce(o.answers,0) answers,coalesce(o.trophy_matches,0) trophy_matches,
   coalesce(s.completed_runs,0) completed_runs,
   coalesce(s.daily_players,0) daily_players,coalesce(s.daily_completions,0) daily_completions,
-  coalesce(a.new_accounts,0) new_accounts
+  coalesce(a.new_accounts,0) new_accounts,
+  coalesce(c.custom_practice_started,0) custom_practice_started,
+  coalesce(c.custom_practice_completed,0) custom_practice_completed,
+  coalesce(c.custom_practice_players,0) custom_practice_players
 FROM dimensions d LEFT JOIN observation_metrics o USING(kind,label)
   LEFT JOIN session_metrics s USING(kind,label)
   LEFT JOIN account_metrics a USING(kind,label)
+  LEFT JOIN custom_metrics c USING(kind,label)
 ORDER BY d.kind,d.label`;
 
 export const ADMIN_HEALTH_DAILIES_SQL=`SELECT expected.environment,
@@ -144,7 +174,19 @@ export const ADMIN_QUALITY_SQL=`WITH candidate_views AS MATERIALIZED (
   LEFT JOIN draft_run_puzzle_ratings r ON r.puzzle_id=o.puzzle_id
     AND r.difficulty_version='${DRAFT_RUN_DIFFICULTY_VERSION}'
   WHERE o.first_seen_at>=now()-interval '30 days'
-    AND s.corpus_version=$1 AND (o.observed OR o.outcome='pick') AND NOT s.measurement_qa
+    AND s.corpus_version=$1 AND (o.observed OR o.outcome='pick') AND s.practice_filters IS NULL AND NOT s.measurement_qa
+    AND NOT EXISTS (
+      SELECT 1 FROM draft_run_sessions earlier
+      JOIN draft_run_decision_observations prior ON prior.session_id=earlier.id
+      WHERE earlier.player_id=s.player_id AND earlier.practice_filters IS NOT NULL
+        AND prior.observed AND prior.puzzle_id=o.puzzle_id
+        AND (prior.first_seen_at,prior.session_id,prior.revision)<(o.first_seen_at,o.session_id,o.revision)
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM draft_run_sessions earlier WHERE earlier.player_id=s.player_id
+        AND earlier.practice_filters IS NOT NULL AND earlier.created_at<s.created_at
+        AND earlier.answers @> jsonb_build_array(jsonb_build_object('puzzle',jsonb_build_object('puzzle_id',o.puzzle_id)))
+    )
     AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
 ), decision_metrics AS (
   SELECT puzzle_id,max(set_id) set_id,max(pick_number) pick_number,
@@ -211,7 +253,7 @@ export const ADMIN_CAMPAIGN_SQL=`WITH first_touch AS MATERIALIZED (
   JOIN players p ON p.id=s.player_id
   LEFT JOIN first_touch t ON t.player_id=s.player_id AND t.created_at<=s.created_at
   WHERE s.day BETWEEN $1::date AND $2::date
-    AND NOT s.measurement_qa
+    AND s.practice_filters IS NULL AND NOT s.measurement_qa
     AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
     AND NOT EXISTS(SELECT 1 FROM account_links l JOIN pack1_admins a ON a.auth_user_id=l.auth_user_id WHERE l.player_id=s.player_id)
   GROUP BY 1,2
@@ -285,7 +327,7 @@ const PLATFORM_SCOPE_CTE=`WITH bounds AS (
       OR EXISTS(SELECT 1 FROM resume_window r WHERE r.session_id=s.id)
     ))
   )
-    AND NOT s.measurement_qa
+    AND s.practice_filters IS NULL AND NOT s.measurement_qa
     AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
     AND NOT EXISTS (SELECT 1 FROM account_links l JOIN pack1_admins admin ON admin.auth_user_id=l.auth_user_id WHERE l.player_id=s.player_id)
 ), scoped_runs AS MATERIALIZED (
@@ -331,7 +373,7 @@ export const ADMIN_PLATFORM_TRENDS_SQL=PLATFORM_SCOPE_CTE+`, activity AS (
   LEFT JOIN account_links a ON a.player_id=s.player_id
   JOIN relevant r ON r.person_id=coalesce(a.auth_user_id::text,'guest:'||s.player_id::text)
   WHERE s.day IS NOT NULL AND (CASE WHEN s.score IS NOT NULL THEN true ELSE jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) END)
-    AND NOT s.measurement_qa AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
+    AND s.practice_filters IS NULL AND NOT s.measurement_qa AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
     AND NOT EXISTS(SELECT 1 FROM pack1_admins admin WHERE admin.auth_user_id=a.auth_user_id)
   GROUP BY r.person_id
 ), periods AS (
@@ -352,9 +394,9 @@ SELECT * FROM counts ORDER BY period,period_start,environment,platform`;
 
 // First stored stamp is evidence, not an asserted deployment timestamp.
 export const ADMIN_ATTRIBUTION_COVERAGE_SQL=`SELECT
-  (SELECT min(start_attribution_recorded_at)::text FROM draft_run_sessions WHERE start_attribution_recorded_at IS NOT NULL) first_start_stamp,
-  (SELECT min(completion_accepted_at)::text FROM draft_run_sessions WHERE completion_accepted_at IS NOT NULL) first_completion_stamp,
-  (SELECT min(first_resumed_at)::text FROM draft_run_resume_observations) first_resume_stamp`;
+  (SELECT min(start_attribution_recorded_at)::text FROM draft_run_sessions WHERE practice_filters IS NULL AND start_attribution_recorded_at IS NOT NULL) first_start_stamp,
+  (SELECT min(completion_accepted_at)::text FROM draft_run_sessions WHERE practice_filters IS NULL AND completion_accepted_at IS NOT NULL) first_completion_stamp,
+  (SELECT min(r.first_resumed_at)::text FROM draft_run_resume_observations r JOIN draft_run_sessions s ON s.id=r.session_id WHERE s.practice_filters IS NULL) first_resume_stamp`;
 
 // Only completions in the requested window contribute. The transition matrix
 // counts runs; adoption counts existing linked-account or guest identities.
@@ -401,7 +443,7 @@ export const ADMIN_PLATFORM_COHORT_SQL=`WITH eligible_daily AS MATERIALIZED (
   FROM draft_run_sessions s JOIN players p ON p.id=s.player_id
   LEFT JOIN account_links a ON a.player_id=s.player_id
   WHERE s.day IS NOT NULL AND s.day<=$3::date
-    AND NOT s.measurement_qa
+    AND s.practice_filters IS NULL AND NOT s.measurement_qa
     AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
     AND NOT EXISTS(SELECT 1 FROM account_links l JOIN pack1_admins admin ON admin.auth_user_id=l.auth_user_id WHERE l.player_id=s.player_id)
 ), identity_days AS (
@@ -621,7 +663,7 @@ export const ADMIN_NATIVE_ADOPTION_SQL=`WITH completed AS MATERIALIZED (
     CASE WHEN s.completion_platform='unknown' AND s.completion_native_transport THEN 'native_unknown' ELSE s.completion_platform END platform
   FROM draft_run_sessions s JOIN account_links a ON a.player_id=s.player_id JOIN players p ON p.id=s.player_id
   WHERE s.day IS NOT NULL AND s.day<$3::date AND (CASE WHEN s.score IS NOT NULL THEN true ELSE jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) END)
-    AND NOT s.measurement_qa AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
+    AND s.practice_filters IS NULL AND NOT s.measurement_qa AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
     AND NOT EXISTS(SELECT 1 FROM pack1_admins admin WHERE admin.auth_user_id=a.auth_user_id)
 ), first_native AS (
   SELECT auth_user_id,min(day) FILTER(WHERE platform IN ('ios','android','native_unknown')) anchor_day

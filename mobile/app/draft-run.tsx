@@ -61,6 +61,7 @@ import { config } from '@/src/config';
 import { maybeRequestPackOneRating } from '@/src/ratingPrompt';
 import { useAppResume } from '@/src/hooks/useAppResume';
 import { clearPracticeIdempotencyKey, practiceIdempotencyKey } from '@/src/storage/idempotency';
+import { decodeFilters, encodeFilters, type PracticeFilters } from '@/src/customPractice';
 import { readSession, subscribeSession, type MobileSession } from '@/src/storage/session';
 import type { SharedRunSurface } from '@/src/state/sharedRunSurface';
 import { colors, spacing } from '@/src/theme';
@@ -545,17 +546,20 @@ async function loadDraftSurface(
   environment: DailyEnvironment,
   practice: boolean,
   setIds: string[],
+  filters: PracticeFilters,
   onShareArrival?: (session: MobileSession) => void,
 ) {
   const session = await ensureGuestSession();
   if (practice) {
     if (!session.accountToken) return { status: 'signin-required' as const };
     const practiceEnvironment: PracticeEnvironment = environment === 'powered-cube' ? 'powered-cube' : 'mixed';
-    const fingerprint = `${practiceEnvironment}:${setIds.join(',')}`;
+    // Filters are part of the request, so a retry with different filters is a new run.
+    const fingerprint = `${practiceEnvironment}:${setIds.join(',')}${Object.keys(filters).length ? `:${encodeFilters(filters)}` : ''}`;
     const key = await practiceIdempotencyKey(fingerprint);
     const run = await startPracticeDraftRun(session, {
       environment: practiceEnvironment,
       setIds,
+      filters,
       idempotencyKey: key,
     });
     if (run.complete) await clearPracticeIdempotencyKey();
@@ -570,7 +574,7 @@ function DraftRunScreen({
   shared,
   screenshotFeedback: screenshotFeedbackOverride = false,
 }: { shared?: SharedRunSurface; screenshotFeedback?: boolean } = {}) {
-  const params = useLocalSearchParams<{ environment?: string; mode?: string; setIds?: string; screenshot?: string; ref?: string; d?: string }>();
+  const params = useLocalSearchParams<{ environment?: string; mode?: string; setIds?: string; filters?: string; screenshot?: string; ref?: string; d?: string }>();
   const screenshotFeedback = config.screenshots.fixtures
     && (screenshotFeedbackOverride || params.screenshot === 'feedback');
   const screenshotFocusCards = config.screenshots.fixtures && (Settings?.get?.('packoneScreenshotScene') === 'daily-decision' || params.screenshot === 'decision');
@@ -583,6 +587,8 @@ function DraftRunScreen({
     : isDailyEnvironment(requestedEnvironment) ? requestedEnvironment : 'mixed';
   const setIdsParam = practice && typeof params.setIds === 'string' ? params.setIds : '';
   const setIds = useMemo(() => parsePracticeSets(setIdsParam), [setIdsParam]);
+  const filtersParam = practice && typeof params.filters === 'string' ? params.filters : '';
+  const practiceFilters = useMemo(() => decodeFilters(filtersParam), [filtersParam]);
   const fromDailyShare = !shared && !practice && params.ref === 'result_share';
   const sharedDay = typeof params.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(params.d) ? params.d : '';
   const lastShareArrival = useRef('');
@@ -954,7 +960,7 @@ function DraftRunScreen({
     const identityEpoch = identityGeneration.current;
     const initial = shared
       ? Promise.resolve({ status: 'ready' as const, run: shared.initialRun, session: shared.session })
-      : loadDraftSurface(environment, practice, setIds, shareArrival);
+      : loadDraftSurface(environment, practice, setIds, practiceFilters, shareArrival);
     void initial
       .then(async (loaded) => {
         if (!active) return;
@@ -1000,7 +1006,7 @@ function DraftRunScreen({
       refreshGeneration.current += 1;
       mutationGeneration.current += 1;
     };
-  }, [environment, practice, screenshotFeedback, setIds, shared, shareArrival]);
+  }, [environment, practice, practiceFilters, screenshotFeedback, setIds, shared, shareArrival]);
 
   const retry = async () => {
     refreshGeneration.current += 1;
@@ -1013,7 +1019,7 @@ function DraftRunScreen({
     try {
       const loaded = shared
         ? { status: 'ready' as const, run: await shared.loadRun(), session: shared.session }
-        : await loadDraftSurface(environment, practice, setIds, shareArrival);
+        : await loadDraftSurface(environment, practice, setIds, practiceFilters, shareArrival);
       if (loaded.status === 'signin-required') {
         commitState({ status: 'signin-required' });
         return;
@@ -1180,7 +1186,7 @@ function DraftRunScreen({
   };
 
   const shareResult = async () => {
-    if (state.status !== 'ready' || !state.run.complete || sharing) return;
+    if (state.status !== 'ready' || !state.run.complete || state.run.practice_filters != null || sharing) return;
     const resultRun = state.run;
     setShareError(null);
     setSharing(true);
@@ -1355,7 +1361,10 @@ function DraftRunScreen({
     const streak = Number(dailyStatus?.daily_streak || 0);
     const back = creatorChallenge || realDaily
       ? { label: 'Back to Dailies', go: () => router.dismissTo('/') }
-      : practice || shared
+      : practice && (run.practice_filters || run.custom_set_ids?.length)
+        // Same labels as the web result: back to the picker with the last choices.
+        ? { label: run.practice_filters ? 'Change Filters for Another Run' : 'Choose Sets for Another Run', go: () => router.dismissTo('/custom-practice') }
+        : practice || shared
         ? { label: 'Return to Practice', go: () => router.dismissTo('/practice') }
         : { label: 'Back to Dailies', go: () => router.dismissTo('/') };
     const primary = nextDaily && !creatorChallenge
@@ -1450,7 +1459,8 @@ function DraftRunScreen({
               <Text style={styles.inlineLinkText}>All Dailies</Text>
             </Pressable>
           ) : null}
-          {!realDaily ? (
+          {/* Custom Practice runs with filters can't be shared, matching the web result. */}
+          {!realDaily && !run.practice_filters ? (
             <>
               <Pressable
                 accessibilityRole="button"

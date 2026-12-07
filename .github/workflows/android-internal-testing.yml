@@ -9,6 +9,8 @@ on:
       - 'mobile/**'
       - 'card-faces.mjs'
       - 'card-faces.d.mts'
+      - 'practice-filter-catalog.mjs'
+      - 'practice-filter-catalog.d.mts'
       - '.github/actions/mobile-validate/**'
       - '.github/android-internal-release-request.json'
       - '.github/workflows/android-internal-testing.yml'

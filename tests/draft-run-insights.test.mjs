@@ -216,3 +216,11 @@ test('Source-pick positions are the headline comparison, not game round',()=>{
  assert.match(view.observations.find(x=>x.id==='pick-depth').text,/not eight-question game rounds/i);
  assert.match(view.methodology,/Hard|hard/);
 });
+
+test('all Insights SQL paths retain the explicit standard eight-pick selection-version allowlist',async()=>{
+ const {INSIGHTS_DECISION_ELIGIBILITY_SQL,INSIGHTS_DECISION_SQL}=await import('../worker/draft-run-insights.mjs');
+ for(const sql of [INSIGHTS_SQL,INSIGHTS_PREVIEW_SQL,INSIGHTS_DECISION_ELIGIBILITY_SQL,INSIGHTS_DECISION_SQL]){
+   assert.match(sql,/selection_version IN \('eight-pick-v3','eight-pick-v4','eight-pick-player-v1'\)/);
+   assert.doesNotMatch(sql,/filtered-eight-pick-v1/);
+ }
+});
