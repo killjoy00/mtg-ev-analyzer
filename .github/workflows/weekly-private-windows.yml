@@ -17,6 +17,8 @@ on:
       - 'tests/pack-one-patreon-publisher.test.mjs'
       - 'scripts/package-weekly-windows.mjs'
       - 'weekly-patreon-contract.mjs'
+      - 'weekly-native-contract.mjs'
+      - 'worker/weekly-native-publisher.mjs'
       - 'patreon-post-read.mjs'
       - 'worker/weekly-publisher.mjs'
       - 'worker/season-publisher.mjs'
@@ -46,6 +48,8 @@ on:
       - 'tests/pack-one-patreon-publisher.test.mjs'
       - 'scripts/package-weekly-windows.mjs'
       - 'weekly-patreon-contract.mjs'
+      - 'weekly-native-contract.mjs'
+      - 'worker/weekly-native-publisher.mjs'
       - 'patreon-post-read.mjs'
       - 'worker/weekly-publisher.mjs'
       - 'worker/season-publisher.mjs'
@@ -81,7 +85,7 @@ jobs:
           python -m pip install pyinstaller==6.22.3 tzdata==2026.5
       - name: Validate private recap state machine and desktop adapter
         run: |
-          node --test tests/pack-one-weekly.test.mjs tests/pack-one-weekly-publish.test.mjs tests/pack-one-weekly-paired.test.mjs tests/pack-one-patreon-publisher.test.mjs tests/pack-one-season-editorial.test.mjs tests/pack-one-season-publisher.test.mjs tests/pack-one-lab-publisher.test.mjs
+          node --test tests/pack-one-weekly.test.mjs tests/pack-one-weekly-publish.test.mjs tests/pack-one-weekly-paired.test.mjs tests/pack-one-weekly-native.test.mjs tests/pack-one-patreon-publisher.test.mjs tests/pack-one-season-editorial.test.mjs tests/pack-one-season-publisher.test.mjs tests/pack-one-lab-publisher.test.mjs
           if ($LASTEXITCODE -ne 0) { throw 'Weekly JavaScript contract tests failed' }
           python -m unittest discover -s tests -p test_patreon_weekly_private.py -v
           if ($LASTEXITCODE -ne 0) { throw 'Private bridge contracts failed' }
