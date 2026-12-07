@@ -1,11 +1,11 @@
 {
   "operation": "upload-promote-existing-android-aab",
-  "reason": "Owner authorized Android Internal Testing for the model-neutral scoring copy (#1947). Release only the exact verified signed Pack One 1.0 build 101360 from protected signing run 47024526867 to the existing internal track. Exact-main RC 46967753054 passed; the compare from the signed source through current main contains only Admin, sponsorship documentation and test changes, with no shipped mobile input changes. Preserve all other tracks, tester groups, countries, store declarations and public Production. Verify completed Internal Testing availability after commit.",
-  "source_run_id": 47024526867,
-  "source_artifact_id": 15681789304,
-  "source_sha": "c24f62c1eb1121d6c720b51e8d30b5c4779f56b0",
+  "reason": "Owner authorized Android Internal Testing of Elite Custom Practice (#1992) and chose in chat on 2026-12-07 to include the filters-updating message change (#2009) first. Release only the exact verified signed Pack One 1.0 build 101383 from protected signing run 47839183963 to the existing internal track, replacing the unpromoted draft 101361; signed build 101379 is not released. Exact-main RC smoke 47839183576 runs at the same source revision and must pass before this request merges; main has no mobile changes after the signed source. Preserve all other tracks, tester groups, countries, store declarations and public Production. Verify completed Internal Testing availability after commit.",
+  "source_run_id": 47839183963,
+  "source_artifact_id": 16070460684,
+  "source_sha": "09dc6b2192b8b7c0be97f007f692804494f1a793",
   "artifact_name": "pack-one-play-signed-aab",
-  "artifact_digest": "sha256:143c6bbb45b49259c9a84fcff4f48bae8b28643964e146a6d90816bd3e444157",
-  "version_code": "101360",
+  "artifact_digest": "sha256:8051de58dd5bf6b47a14322a2c826ab4025bf0e6690391f58a1ccbd21e6c582d",
+  "version_code": "101383",
   "track": "internal"
 }
