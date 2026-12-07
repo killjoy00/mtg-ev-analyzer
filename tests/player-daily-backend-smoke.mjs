@@ -127,6 +127,16 @@ try{
    }
   }
   assert.ok(refresh.results.some(x=>x.results.some(b=>!b.reused)),'Automated refresh must exercise actual cold materialization');
+  // Exercise the exact release preflight command on the disposable branch.
+  const verification=spawnSync('bash',['scripts/run-player-daily-precompute.sh','--verify'],{
+    env:{...process.env,DATABASE_URL:connection,PACK1_PLAYER_DAILY_PRECOMPUTE:'1'},
+    encoding:'utf8',timeout:900000,maxBuffer:1024*1024});
+  assert.equal(verification.status,0,'Release cache verification failed (private diagnostics withheld)');
+  const verified=JSON.parse(verification.stdout);
+  assert.ok(verified.verified&&verified.results.length===2,'Release verification must check both Pacific dates');
+  assert.ok(verified.results.some(d=>d.results.length>0)&&verified.results.every(d=>d.results.every(e=>e.rounds===8&&e.rows>0&&e.batches>0)),'Every unpublished environment must have a complete verified draw');
+  assert.equal(await scheduleFingerprint(),before,'Release verification must never publish or change schedules');
+  console.log(JSON.stringify({nativePlayerDailyReleaseCacheVerification:'passed',dates:verified.results.map(d=>({day:d.day,environments:d.results.length,skippedPublished:d.skippedPublished===true}))}));
   console.log(JSON.stringify({nativePlayerDailyRefresh:'passed',dates:refresh.results.map(x=>({day:x.day,batches:x.results.length,skippedPublished:x.skippedPublished===true})),elapsedMs:Date.now()-startedRefresh}));
  }
  let first=gameDateKey(nextGameDateBoundary());

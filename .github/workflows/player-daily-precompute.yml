@@ -1,6 +1,7 @@
 name: precompute player Daily predictions
-# Runs well before Pacific midnight/prebuild. Production is inert unless the
-# owner explicitly enables the repository variable; this never serves a Daily.
+# Runs well before Pacific midnight/prebuild. Reviewed mode on enables
+# production refresh; an explicit manual override may prepare a dormant cache.
+# This workflow never serves a Daily.
 on:
   schedule:
     - cron: '17,47 1-8 * * *'
@@ -26,8 +27,33 @@ concurrency:
   group: player-daily-precompute-${{ inputs.target || 'production' }}
   cancel-in-progress: false
 jobs:
+  gate:
+    if: github.repository == 'killjoy00/mtg-ev-analyzer' && ((github.event_name == 'workflow_dispatch' && inputs.target == 'development') || (github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || (github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.conclusion == 'success'))))
+    runs-on: ubuntu-latest
+    outputs:
+      enabled: ${{ steps.mode.outputs.enabled }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Resolve reviewed precompute mode without database access
+        id: mode
+        env:
+          TARGET: ${{ inputs.target || 'production' }}
+          EVENT: ${{ github.event_name }}
+          OVERRIDE: ${{ vars.PACK1_PLAYER_DAILY_PRECOMPUTE }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          enabled=$(node scripts/player-daily-release-control.mjs precompute-enabled "$TARGET" "$EVENT" "$OVERRIDE")
+          [[ "$enabled" == true || "$enabled" == false ]]
+          echo "enabled=$enabled" >> "$GITHUB_OUTPUT"
   precompute:
-    if: github.repository == 'killjoy00/mtg-ev-analyzer' && ((github.event_name == 'workflow_dispatch' && inputs.target == 'development') || (github.ref == 'refs/heads/main' && vars.PACK1_PLAYER_DAILY_PRECOMPUTE == '1' && (github.event_name != 'workflow_run' || (github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.conclusion == 'success'))))
+    needs: gate
+    if: needs.gate.outputs.enabled == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
@@ -38,6 +64,8 @@ jobs:
       PACK1_PLAYER_DAILY_PRECOMPUTE: '1'
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: 24

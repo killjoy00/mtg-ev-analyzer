@@ -1,4 +1,4 @@
-import {playerDailyRefreshDates,materializePlayerDaily,prunePlayerDailyCache} from '../scripts/packone-materialize-player-daily.mjs';
+import {playerDailyRefreshDates,materializePlayerDaily,prunePlayerDailyCache,verifyPlayerDailies} from '../scripts/packone-materialize-player-daily.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import artifact from '../research/player-calibration-rank-age-env-43-fit.json' with {type:'json'};
@@ -233,4 +233,26 @@ test('effective deployed environment controls activation and rollback without an
   if(original===undefined)delete process.env.PACK1_PLAYER_DAILY_SELECTION;
   else process.env.PACK1_PLAYER_DAILY_SELECTION=original;
  }
+});
+
+test('release cache verification uses a read-only transaction, skips published dates and rolls back on missing inputs',async()=>{
+ const calls=[];
+ const published={query:async(sql,params)=>{
+  calls.push(sql);
+  if(sql==='SELECT environment FROM draft_run_schedules WHERE day=$1::date')return {rows:['mixed','latest','powered-cube'].map(environment=>({environment}))};
+  assert.ok(['BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY','COMMIT'].includes(sql));
+  return {rows:[]};
+ }};
+ const verified=await verifyPlayerDailies(published,new Date('2026-12-07T01:00:00Z'));
+ assert.equal(verified.verified,true);
+ assert.deepEqual(verified.results.map(r=>[r.day,r.skippedPublished]),[['2026-12-06',true],['2026-12-07',true]]);
+ assert.equal(calls[0],'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+ assert.equal(calls.at(-1),'COMMIT');
+ const failed=[];
+ await assert.rejects(verifyPlayerDailies({query:async(sql)=>{
+  failed.push(sql);
+  if(sql==='BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY'||sql==='ROLLBACK')return {rows:[]};
+  throw Error('missing verification input');
+ }},new Date('2026-12-07T01:00:00Z')),/missing verification input/);
+ assert.equal(failed.at(-1),'ROLLBACK');
 });

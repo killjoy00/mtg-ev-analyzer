@@ -196,6 +196,20 @@ jobs:
           DATABASE_URL="$connection" node scripts/verify-results-email-release.mjs schema
           DATABASE_URL="$connection" node scripts/warm-practice-cache.mjs
 
+      - name: Prepare and verify player Daily predictions for development
+        if: steps.request.outputs.player_daily_selection == 'on'
+        env:
+          PACK1_PLAYER_DAILY_PRECOMPUTE: '1'
+        shell: bash
+        run: |
+          set -euo pipefail
+          neon="$RUNNER_TEMP/edge-tools/node_modules/.bin/neon"
+          connection=$("$neon" connection-string "$DEV_BRANCH" --project-id "$PROJECT_ID" --database-name pack1 --role-name pack1_owner)
+          test -n "$connection"
+          echo "::add-mask::$connection"
+          DATABASE_URL="$connection" bash scripts/run-player-daily-precompute.sh --refresh
+          DATABASE_URL="$connection" bash scripts/run-player-daily-precompute.sh --verify
+
       - name: Deploy exact revision to development
         env:
           SPONSORSHIP_DELIVERY: ${{ steps.request.outputs.sponsorship_delivery }}
@@ -306,6 +320,20 @@ jobs:
           fi
           DATABASE_URL="$connection" node scripts/verify-results-email-release.mjs schema
           DATABASE_URL="$connection" node scripts/warm-practice-cache.mjs
+
+      - name: Prepare and verify player Daily predictions for production
+        if: steps.request.outputs.player_daily_selection == 'on'
+        env:
+          PACK1_PLAYER_DAILY_PRECOMPUTE: '1'
+        shell: bash
+        run: |
+          set -euo pipefail
+          neon="$RUNNER_TEMP/edge-tools/node_modules/.bin/neon"
+          connection=$("$neon" connection-string "$PROD_BRANCH" --project-id "$PROJECT_ID" --database-name pack1 --role-name pack1_owner)
+          test -n "$connection"
+          echo "::add-mask::$connection"
+          DATABASE_URL="$connection" bash scripts/run-player-daily-precompute.sh --refresh
+          DATABASE_URL="$connection" bash scripts/run-player-daily-precompute.sh --verify
 
       - name: Deploy the development-tested revision to production
         env:

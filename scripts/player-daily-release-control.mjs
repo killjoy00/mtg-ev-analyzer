@@ -1,4 +1,4 @@
-// Persistent reviewed selection mode, independent of prediction precompute.
+// Persistent reviewed selection mode; scheduled precompute follows this mode.
 // Only the protected release can change the effective production mode.
 // No URLs, branch IDs, commands, credentials or arbitrary env names in state.
 import fs from 'node:fs';
@@ -45,13 +45,20 @@ export function authorizePlayerDailyTransition(health,desired,explicit,{protecte
      health?.ok!==true||health.service!=='draft-run')throw Error('Cannot verify current player Daily release mode.');
   const actual=health.player_daily_selection_enabled;
   if(typeof actual!=='boolean'){
-    // An old runtime without the marker must first be installed dormant
-    // by the protected path. Never infer that an unknown state can turn on.
-    if(actual===undefined&&protectedRelease&&desired==='off')return;
-    throw Error('Install and verify the dormant player Daily runtime through the protected release first.');
+    // A healthy legacy runtime with a pinned revision may be replaced in
+    // one protected release. An explicit matching request is required.
+    if(actual===undefined&&/^[a-f0-9]{40}$/.test(health.release_commit||'')&&protectedRelease&&explicit===desired)return;
+    throw Error('Player Daily legacy runtime requires an explicit protected release request.');
   }
   if(actual===(desired==='on'))return;
   if(!protectedRelease||explicit!==desired)throw Error('Player Daily mode changes require an explicit protected release request.');
+}
+export function playerDailyPrecomputeEnabled(mode,{target,event,override=''}={}){
+  if(!PLAYER_DAILY_RELEASE_MODES.includes(mode)||!['development','production'].includes(target)||
+     !['schedule','workflow_run','workflow_dispatch'].includes(event))throw Error('Player Daily invalid precompute context.');
+  if(target==='development')return event==='workflow_dispatch';
+  // The override only permits an explicitly dispatched dormant preparation.
+  return mode==='on'||(event==='workflow_dispatch'&&override==='1');
 }
 export async function verifyProductionPlayerDailyTransition(desired,explicit,protectedRelease,fetcher=fetch){
   let response;
@@ -65,7 +72,10 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
     const mode=readPlayerDailyRelease();
     const action=process.argv[2];
     if(action==='mode')console.log(mode);
-    else if(action==='guard-protected'){
+    else if(action==='precompute-enabled'){
+      const [target,event,override]=process.argv.slice(3);
+      console.log(playerDailyPrecomputeEnabled(mode,{target,event,override})?'true':'false');
+    }else if(action==='guard-protected'){
       const request=JSON.parse(fs.readFileSync('.github/secure-auth-release-request.json','utf8'));
       await verifyProductionPlayerDailyTransition(mode,reviewedPlayerDailyRequest(request,mode),true);
     }else if(action==='guard-manual'){
