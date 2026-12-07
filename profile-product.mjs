@@ -139,7 +139,7 @@ function achievementCard(achievement, { own = false, showcaseId = null } = {}) {
 function historyRow(row, names) {
   const setName = environmentName(names,row.set_id);
   const date = row.played_at ? new Date(row.played_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '';
-  return `<li data-history-cursor="${esc(row.cursor || '')}"><div><strong>${esc(setName)}</strong><span>${esc([historyModeName(row.set_id,row.mode),row.is_daily?'Daily':'',date,row.outcome?challengeOutcomeLabel(row.outcome):''].filter(Boolean).join(' · '))}</span></div><b>${Number(row.score || 0)}</b></li>`;
+  return `<li data-history-cursor="${esc(row.cursor || '')}"><div><strong>${esc(setName)}</strong><span>${esc([row.custom_practice?'Custom Practice':historyModeName(row.set_id,row.mode),row.is_daily?'Daily':'',date,row.outcome?challengeOutcomeLabel(row.outcome):''].filter(Boolean).join(' · '))}</span></div><b>${Number(row.score || 0)}</b></li>`;
 }
 
 function dailyRow(row, names, index) {

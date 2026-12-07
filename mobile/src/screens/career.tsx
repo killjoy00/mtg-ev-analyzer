@@ -43,7 +43,7 @@ function challengeOutcomeLabel(outcome: CareerHistoryRow['outcome']) {
     : outcome === 'tie' ? 'Matched shared score' : outcome;
 }
 function HistoryRow({ item, names, expanded }: { item: CareerHistoryRow; names: Record<string, string>; expanded: boolean }) {
-  const mode = item.mode === 'draft_run' ? (item.set_id === 'powered-cube' ? 'Powered Cube Run' : 'Draft Run') : item.mode === 'top3' ? 'Top 3' : item.mode === 'full' ? (item.set_id === 'powered-cube' ? 'Cube Pack Run' : 'Full Pack') : item.mode;
+  const mode = item.custom_practice ? 'Custom Practice' : item.mode === 'draft_run' ? (item.set_id === 'powered-cube' ? 'Powered Cube Run' : 'Draft Run') : item.mode === 'top3' ? 'Top 3' : item.mode === 'full' ? (item.set_id === 'powered-cube' ? 'Cube Pack Run' : 'Full Pack') : item.mode;
   const detail = [names[item.set_id] || environmentLabel(item.set_id), mode, item.is_daily ? 'Daily' : null,
     challengeOutcomeLabel(item.outcome) || null].filter(Boolean).join(' \u00b7 ');
   return (

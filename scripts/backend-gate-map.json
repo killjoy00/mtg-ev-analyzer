@@ -116,7 +116,12 @@
         "practice-filter-catalog.mjs",
         "scripts/filtered-practice-*.mjs",
         "scripts/build-filtered-practice-metadata.mjs",
-        "scripts/score-filtered-practice.mjs"
+        "scripts/score-filtered-practice.mjs",
+        "worker/custom-practice-stats.mjs",
+        "worker/admin-dashboard.mjs",
+        "worker/creator-challenges.mjs",
+        "scripts/easy-forward-check.mjs",
+        "scripts/featured-pick.mjs"
       ],
       "suites": [
         "tests/draft-run-backend-smoke.mjs",

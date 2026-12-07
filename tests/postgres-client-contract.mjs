@@ -488,6 +488,66 @@ try {
   const noMobileAuth=await fetch('https://api-preview.packone.pro/growth/v1/mobile/profile/insights?environment=mixed');
   assert.notEqual(noMobileAuth.status,200,'Missing native account token denies private Insights');
   console.log('Real PostgreSQL Insights SQL, filtering and private-API denial contract passed.');
+  // Use an actual saved fixture run as the first seven decisions, then
+  // finish through the public worker. No separate paid corpus is needed.
+  const filteredId=crypto.randomUUID();
+  const statsResponse=async()=>{const response=await fetch('https://api-preview.packone.pro/growth/v1/stats');assert.equal(response.status,200);return response.json();};
+  const profileResponse=async()=>{const response=await fetch('https://api-preview.packone.pro/growth/v1/profile/me');assert.equal(response.status,200);return response.json();};
+  const statsBefore=await statsResponse(),profileBefore=await profileResponse();
+  await fixtureQuery("INSERT INTO draft_run_sessions(id,player_id,seed,corpus_version,scoring_version,puzzle_ids,seen_sources,answers,environment,difficulty_version,selection_version,serving_policy_version,revision,practice_filters,leaderboard_eligible) SELECT $1::uuid,player_id,$1::text,corpus_version,scoring_version,puzzle_ids,seen_sources,answers-7,environment,difficulty_version,'filtered-eight-pick-v1',serving_policy_version,7,'{\"difficulty\":[\"hard\"]}'::jsonb,false FROM draft_run_sessions WHERE player_id=$2::uuid AND day=$3::date AND environment='mixed'",[filteredId,player.playerId,status.day]);
+  let customRun=await request('/v1/runs/'+filteredId);
+  assert.equal(customRun.answers.length,7);
+  const viewId=crypto.randomUUID();
+  assert.deepEqual(await request('/v1/runs/'+filteredId+'/view',{revision:7,puzzleId:customRun.current.puzzle_id,viewId}),{ok:true});
+  const pick={revision:7,round:7,puzzleId:customRun.current.puzzle_id,cardId:customRun.current.candidates[0].id,viewId,activeMs:1000};
+  customRun=await request('/v1/runs/'+filteredId+'/pick',pick);
+  assert.equal(customRun.complete,true);assert.equal(customRun.answers.length,8);
+  await request('/v1/runs/'+filteredId+'/pick',pick);
+  const filteredExposure=(await fixtureQuery('SELECT observed,outcome,answered_at,score,trophy_match,active_ms FROM draft_run_decision_observations WHERE session_id=$1::uuid',[filteredId])).rows;
+  assert.equal(filteredExposure.length,1);
+  assert.ok(filteredExposure[0].observed===true||filteredExposure[0].observed==='t');
+  for(const key of ['outcome','answered_at','score','trophy_match','active_ms'])assert.equal(filteredExposure[0][key],null,'No performance outcome: '+key);
+  const refusedShare=await request('/v1/runs/'+filteredId+'/share',{},409);
+  assert.match(refusedShare.error,/Custom Practice runs can.t be shared/);
+  assert.equal(Number((await fixtureQuery('SELECT count(*) n FROM draft_run_shares WHERE session_id=$1::uuid',[filteredId])).rows[0].n),0);
+  // Old preview links must not permit replay into a standard challenge.
+  const staleShare=crypto.randomUUID().replaceAll('-','').slice(0,24);
+  await fixtureQuery("INSERT INTO draft_run_shares(id,session_id,display_name,score,puzzle_ids) SELECT $2,id,'Fixture',score,puzzle_ids FROM draft_run_sessions WHERE id=$1::uuid",[filteredId,staleShare]);
+  try { await request('/v1/shared-runs/'+staleShare,undefined,404); }
+  finally {await fixtureQuery('DELETE FROM draft_run_shares WHERE id=$1',[staleShare]);}
+  assert.equal((await fixtureQuery('SELECT count(*) n FROM draft_run_resume_observations WHERE session_id=$1::uuid',[filteredId])).rows[0].n,'0');
+  const resultRows=await fixtureQuery('SELECT id::text cursor FROM game_results WHERE player_id=$1::uuid AND client_result_id=$2',[player.playerId,'draft-run:'+filteredId]);
+  assert.equal(resultRows.rows.length,1,'Custom Practice saves exactly one owned history result');
+  assert.equal((await fixtureQuery('SELECT count(*) n FROM game_result_environments WHERE game_result_id=$1::bigint',[resultRows.rows[0].cursor])).rows[0].n,'0');
+  assert.deepEqual((await fixtureQuery("SELECT event_name FROM analytics_events WHERE player_id=$1::uuid AND event_props->>'run_id'=$2 ORDER BY event_name",[player.playerId,filteredId])).rows,[{event_name:'custom_practice_completed'}]);
+  assert.deepEqual(await statsResponse(),statsBefore,'All standard stats, including legacy recent form, remain unchanged');
+  const profileAfter=await profileResponse();
+  for(const key of ['summary','by_set','by_mode','trend','achievements'])assert.deepEqual(profileAfter[key],profileBefore[key],key+' remains unchanged');
+  const historyResponse=await fetch('https://api-preview.packone.pro/growth/v1/profile/history');
+  assert.equal(historyResponse.status,200);
+  assert.ok((await historyResponse.json()).rows.some(row=>row.cursor===resultRows.rows[0].cursor&&row.custom_practice===true),'Owner still sees and can identify the completed Custom Practice run');
+  // Fill the recent-history limit entirely with Custom Practice. One profile
+  // request must still retrieve the prior thirty standard trend points.
+  const extraIds=Array.from({length:31},()=>crypto.randomUUID());
+  try {
+   await fixtureQuery(`WITH added AS (
+     INSERT INTO draft_run_sessions(id,player_id,seed,corpus_version,scoring_version,puzzle_ids,seen_sources,answers,environment,difficulty_version,selection_version,serving_policy_version,revision,practice_filters,leaderboard_eligible,score,result_persisted_at)
+     SELECT x.id,player_id,x.id::text,corpus_version,scoring_version,puzzle_ids,seen_sources,answers,environment,difficulty_version,selection_version,serving_policy_version,revision,practice_filters,false,score,now()
+     FROM draft_run_sessions CROSS JOIN unnest($2::uuid[]) x(id) WHERE draft_run_sessions.id=$1::uuid
+     RETURNING id,player_id,seed,score)
+     INSERT INTO game_results(player_id,set_id,mode,score,grade,seed,is_daily,client_result_id)
+     SELECT player_id,'mixed','draft_run',score,'B',seed,false,'draft-run:'||id::text FROM added`,[filteredId,'{'+extraIds.join(',')+'}']);
+   const filled=await profileResponse();
+   assert.equal(filled.recent.length,30);
+   assert.ok(filled.recent.every(row=>row.custom_practice===true));
+   assert.deepEqual(filled.trend,profileBefore.trend,'Filtered history does not crowd standard chart points out');
+  } finally {
+   await fixtureQuery("DELETE FROM game_results WHERE player_id=$1::uuid AND client_result_id=ANY($2::text[])",[player.playerId,'{'+extraIds.map(id=>'draft-run:'+id).join(',')+'}']);
+   await fixtureQuery('DELETE FROM draft_run_sessions WHERE id=ANY($1::uuid[])',['{'+extraIds.join(',')+'}']);
+  }
+  const insightsAfter=await loadDraftRunInsights(insightQuery,player.playerId,{environment:'mixed',period:'all'});
+  assert.deepEqual(insightsAfter,insightResult,'Insights already excludes the filtered selection version');
+  console.log('Custom Practice final pick, retry, result history, and standard profile isolation passed.');
   // Merge the actual completed fixture guest into a synthetic linked account
   // using the production merge routine, inside a transaction we roll back.
   // The copied result must not lose the original immutable completion stamp.

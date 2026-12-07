@@ -208,3 +208,25 @@ test('resume attribution is bounded and the validated view stays a single atomic
     assert.equal(calls,1);
   }
 });
+
+test('Custom Practice records authorized exposure but not performance outcomes or resumes',async()=>{
+ const {observeDecision,MEASUREMENT_CTE}=await import('../worker/decision-measurements.mjs');
+ const id=crypto.randomUUID(),owner=crypto.randomUUID(),viewId=crypto.randomUUID();
+ let writes=0;
+ assert.deepEqual(await observeDecision(async(sql)=>{
+   writes++;
+   assert.match(sql,/INSERT INTO draft_run_decision_observations/);
+   assert.doesNotMatch(sql,/practice_filters IS NULL/);
+   return {rows:[{session_id:id}]};
+ },{id,player_id:owner,revision:0,practice_filters:{difficulty:['hard']}},{viewId}),{ok:true});
+ assert.equal(writes,1);
+ assert.match(MEASUREMENT_CTE,/FROM changed WHERE practice_filters IS NULL/);
+ await observeDecisionForRequest(async(sql)=>{
+   const resumeHistory=sql.slice(sql.indexOf('prior_activity AS'),sql.indexOf('observed AS'));
+   const observe=sql.slice(sql.indexOf('observed AS'),sql.indexOf('resumed AS'));
+   assert.match(resumeHistory,/c\.practice_filters IS NULL/);
+   assert.doesNotMatch(observe,/practice_filters IS NULL/);
+   assert.match(sql,/EXISTS\(SELECT 1 FROM observed\) ok/);
+   return {rows:[{found:true,matches:true,ok:true,resumed:false}]};
+ },id,owner,{revision:0,puzzleId:'p',viewId});
+});

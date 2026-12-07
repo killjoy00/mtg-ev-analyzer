@@ -52,6 +52,7 @@ on:
       - 'tests/serving-carry-postgres.mjs'
       - 'tests/latest-daily-selection-postgres.mjs'
       - 'tests/filtered-practice-postgres.mjs'
+      - 'tests/custom-practice-stats-postgres.mjs'
       - 'practice-filter-catalog.mjs'
       - 'scripts/filtered-practice-*.mjs'
       - 'scripts/build-filtered-practice-metadata.mjs'
@@ -126,6 +127,8 @@ jobs:
         run: node tests/latest-daily-selection-postgres.mjs
       - name: Verify filtered Practice on local PostgreSQL
         run: node tests/filtered-practice-postgres.mjs
+      - name: Verify Custom Practice statistics isolation on local PostgreSQL
+        run: node tests/custom-practice-stats-postgres.mjs
       - name: Verify reviewed release plan, ledger and serving invalidation
         run: node tests/release-migrations-postgres.mjs
       - name: Check migration rollout, concurrent writes and rollback safety

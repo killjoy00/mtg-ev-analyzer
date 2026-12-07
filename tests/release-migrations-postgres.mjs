@@ -52,6 +52,23 @@ try {
    const restored=await restorePreV7Schema(q);
    assert.ok(restored.includes('function:pack1_build_serving_snapshot(text,text,text)'),'The declared fixture held 0089 and is returned to the schema before it');
  }
+ // 0097 replaces two baseline reporting views. The first-ledger contract
+ // deliberately verifies the OLD reviewed baseline, not the post-feature
+ // fixture. Prove the actual verifier detects these exact view changes,
+ // restore their immutable migration definitions, then reapply 0097 below.
+ // No production baseline fingerprint is edited or relaxed.
+ const reviewedViewNames=['analytics_player_career_funnel','draft_run_measurements'];
+ const viewEvidence=async()=>(await q("SELECT c.relname,pg_get_viewdef(c.oid) definition FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='v' AND c.relname=ANY($1::text[]) ORDER BY c.relname",[reviewedViewNames])).rows;
+ const installedCustomViews=await viewEvidence();
+ assert.equal(installedCustomViews.length,2);
+ assert.ok(installedCustomViews.find(row=>row.relname==='draft_run_measurements').definition.includes('practice_filters'));
+ assert.ok(installedCustomViews.find(row=>row.relname==='analytics_player_career_funnel').definition.includes('custom_practice_started'));
+ await assert.rejects(verifyBaselineSchema(q,baseline.schema),/Migration baseline schema mismatch:.*view:analytics_player_career_funnel.*view:draft_run_measurements/);
+ const retention=fs.readFileSync('migrations/0006_retention_funnels.sql','utf8').split('-- statement')[0];
+ const historicalMeasurement=fs.readFileSync('migrations/0014_eight_pick_runs.sql','utf8').split('CREATE OR REPLACE VIEW draft_run_measurements AS')[1].split('-- Auditable release-date')[0];
+ await q(retention);
+ await q('CREATE OR REPLACE VIEW draft_run_measurements AS'+historicalMeasurement);
+ assert.ok((await viewEvidence()).every(row=>!row.definition.includes('practice_filters')&&!row.definition.includes('custom_practice_started')));
  // prepare-test-database applies the complete current manifest before this
  // suite. Recreate the frozen production baseline for the first-ledger test:
  // 0074's known new trigger must be absent until the release runner installs it.
@@ -185,5 +202,10 @@ try {
  assert.deepEqual(history(await state()),history(before),'Real input edits preserve all saved history');
  // Apply 0089 again as the v7 release stage does; the staged schema must return exactly.
  if(V7_DECLARED) await reapplyV7Migration(q,process.env.PACK1_TEST_DATABASE_URL);
+ // Restore the new, CI-only feature migration after all original baseline
+ // and release-ledger checks, and verify exact definitions and saved history.
+ await q(fs.readFileSync('migrations/0097_custom_practice_measurement_exclusion.sql','utf8'));
+ assert.deepEqual(await viewEvidence(),installedCustomViews);
+ assert.deepEqual(history(await state()),history(before),'Custom Practice view migration preserves saved history');
  console.log('PASS: real release-plan idempotence, baseline drift, concurrent runners, rollback, failed concurrent build, historical preservation and source/removal/rating/activation invalidation.');
 } finally {await q('ROLLBACK').catch(()=>{});client.release();await pool.end();fs.rmSync(root,{recursive:true,force:true});}
