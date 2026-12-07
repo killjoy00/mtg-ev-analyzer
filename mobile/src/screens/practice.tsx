@@ -16,8 +16,6 @@ import { ScreenArea as SafeAreaView } from '@/src/components/ScreenArea';
 
 import {
   loadPracticeCapabilities,
-  loadPracticeSets,
-  type PracticeSet,
 } from '@/src/api/draftRun';
 import { ensureGuestSession } from '@/src/api/guest';
 import { readSession, subscribeSession } from '@/src/storage/session';
@@ -29,7 +27,7 @@ import { config } from '@/src/config';
 type PracticeState =
   | { status: 'loading' }
   | { status: 'signin-required' }
-  | { status: 'ready'; capabilities: string[]; sets: PracticeSet[] }
+  | { status: 'ready'; capabilities: string[] }
   | { status: 'error'; message: string };
 
 function PracticeScreen() {
@@ -38,7 +36,6 @@ function PracticeScreen() {
   const tablet = windowWidth >= 840 && fontScale <= 1.35;
   const screenshotFocusModes = config.screenshots.fixtures && (Settings?.get?.('packoneScreenshotScene') === 'acceptance:elite:practice' || params.screenshot === 'store');
   const [state, setState] = useState<PracticeState>({ status: 'loading' });
-  const [selectedSets, setSelectedSets] = useState<string[]>([]);
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const generation = useRef(0);
   const owner = useRef('');
@@ -51,15 +48,12 @@ function PracticeScreen() {
       if (key !== owner.current) {
         owner.current = key;
         setState({ status: 'loading' });
-        setSelectedSets([]);
       }
       if (!session.accountToken) { setState({ status: 'signin-required' }); return; }
       const { capabilities } = await loadPracticeCapabilities(session);
-      const sets = capabilities.includes('custom_corpus') ? (await loadPracticeSets(session)).sets : [];
       const current = await readSession();
       if (id !== generation.current || key !== `${current?.playerToken}:${current?.accountToken ?? ''}`) return;
-      setState({ status: 'ready', capabilities, sets });
-      setSelectedSets((current) => current.filter((id) => sets.some((set) => set.set_id === id)));
+      setState({ status: 'ready', capabilities });
       setRefreshError(null);
     } catch {
       if (id !== generation.current) return;
@@ -73,20 +67,11 @@ function PracticeScreen() {
     generation.current += 1;
     owner.current = '';
     setState({ status: 'loading' });
-    setSelectedSets([]);
     setRefreshError(null);
     void refresh();
   }), [refresh]);
   useAppResume(refresh);
   const retry = refresh;
-
-  const toggleSet = (setId: string) => {
-    setSelectedSets((current) => (
-      current.includes(setId)
-        ? current.filter((id) => id !== setId)
-        : [...current, setId]
-    ));
-  };
 
   if (state.status === 'loading') {
     return (
@@ -118,15 +103,10 @@ function PracticeScreen() {
   // Android offers no Elite purchase, so no upgrade button is shown here.
   const guest = state.status === 'signin-required';
   const capabilities = state.status === 'ready' ? state.capabilities : [];
-  const sets = state.status === 'ready' ? state.sets : [];
   const regularUnlocked = capabilities.includes('unlimited_regular_practice');
   const cubeUnlocked = capabilities.includes('unlimited_cube_practice');
   const customUnlocked = capabilities.includes('custom_corpus');
   const elite = cubeUnlocked && customUnlocked;
-  const orderedSets = [...sets].sort((a, b) => (
-    String(b.release_date ?? '').localeCompare(String(a.release_date ?? ''))
-      || a.set_name.localeCompare(b.set_name)
-  ));
   const signIn = () => router.push({ pathname: '/account', params: { returnTo: 'practice' } });
 
   return (
@@ -198,56 +178,25 @@ function PracticeScreen() {
           </Text>
         </Pressable>
 
-        <View style={[styles.optionCard, tablet && styles.tabletCustomCard, !customUnlocked && styles.lockedCard]}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Custom Practice: choose your sets"
+          accessibilityState={{ disabled: !customUnlocked }}
+          disabled={!customUnlocked}
+          onPress={() => router.push('/custom-practice')}
+          style={({ pressed }) => [
+            styles.optionCard,
+            !customUnlocked && styles.lockedCard,
+            pressed && customUnlocked && styles.pressed,
+          ]}
+        >
           <Text style={styles.cardKicker}>PACK ONE ELITE</Text>
           <Text style={[styles.cardTitle, tablet && styles.tabletCardTitle]}>Choose your sets</Text>
-          <Text style={[styles.body, tablet && styles.tabletBody]}>Choose one set or mix several.</Text>
-
-          {customUnlocked ? (
-            <>
-              <View style={styles.setGrid}>
-                {orderedSets.map((set) => {
-                  const selected = selectedSets.includes(set.set_id);
-                  return (
-                    <Pressable
-                      key={set.set_id}
-                      accessibilityRole="button"
-                      accessibilityLabel={(selected ? 'Remove ' : 'Add ') + set.set_name}
-                      accessibilityState={{ selected }}
-                      onPress={() => toggleSet(set.set_id)}
-                      style={[styles.setButton, selected && styles.setButtonSelected]}
-                    >
-                      <Text style={[styles.setCode, selected && styles.setCodeSelected]}>{set.set_id.toUpperCase()}</Text>
-                      <Text style={[styles.setName, selected && styles.setNameSelected]} >{set.set_name}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-              <Text style={styles.selectionMeta}>
-                {selectedSets.length
-                  ? `${selectedSets.length} set${selectedSets.length === 1 ? '' : 's'} selected`
-                  : 'Choose at least one set.'}
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                disabled={!selectedSets.length}
-                onPress={() => router.push({
-                  pathname: '/draft-run',
-                  params: {
-                    mode: 'practice',
-                    environment: 'mixed',
-                    setIds: selectedSets.join(','),
-                  },
-                })}
-                style={[styles.primaryButton, !selectedSets.length && styles.disabled]}
-              >
-                <Text style={styles.primaryButtonText}>Start custom practice</Text>
-              </Pressable>
-            </>
-          ) : (
-            <Text style={styles.lockedText}>Pack One Elite required</Text>
-          )}
-        </View>
+          <Text style={[styles.body, tablet && styles.tabletBody]}>Choose one set or mix several, then filter by rarity, pick, difficulty and more.</Text>
+          <Text style={customUnlocked ? styles.cardAction : styles.lockedText}>
+            {customUnlocked ? 'Choose your sets →' : 'Pack One Elite required'}
+          </Text>
+        </Pressable>
 
         {guest ? null : <SharedRunRecovery />}
         {refreshError ? <Pressable accessibilityRole="button" onPress={() => void refresh()} style={styles.note}><Text style={[styles.body, tablet && styles.tabletBody]}>{refreshError}</Text><Text style={styles.cardAction}>Retry</Text></Pressable> : null}
@@ -279,7 +228,6 @@ const styles = themedStyles(StyleSheet.create({
   tabletBody: { fontSize: 16, lineHeight: 23 },
   tabletCardTitle: { fontSize: 26 },
   tabletOptionCard: { minHeight: 188, padding: spacing.lg, gap: spacing.md, justifyContent: 'center' },
-  tabletCustomCard: { padding: spacing.lg, gap: spacing.md },
   title: { color: colors.ink, fontSize: 30, lineHeight: 34, fontWeight: '800', letterSpacing: -0.7 },
   centerTitle: { color: colors.ink, fontSize: 30, lineHeight: 34, fontWeight: '800', textAlign: 'center' },
   body: { color: colors.muted, fontSize: 14, lineHeight: 20 },
@@ -297,23 +245,6 @@ const styles = themedStyles(StyleSheet.create({
   cardTitle: { color: colors.ink, fontSize: 22, fontWeight: '800' },
   cardAction: { color: colors.accentDark, fontSize: 15, fontWeight: '800', marginTop: spacing.xs },
   lockedText: { color: colors.muted, fontSize: 14, fontWeight: '800', marginTop: spacing.xs },
-  setGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.sm },
-  setButton: {
-    flexBasis: 150, flexGrow: 1, flexShrink: 1, minWidth: 0,
-    minHeight: 72,
-    borderWidth: 1,
-    borderColor: colors.lineStrong,
-    backgroundColor: colors.surface,
-    padding: spacing.sm,
-    gap: spacing.xs,
-    justifyContent: 'center',
-  },
-  setButtonSelected: { borderColor: colors.accent, backgroundColor: colors.accentSoft },
-  setCode: { color: colors.accent, fontSize: 10, fontWeight: '800', letterSpacing: 1.1 },
-  setCodeSelected: { color: colors.accentDark },
-  setName: { color: colors.ink, fontSize: 13, lineHeight: 17, fontWeight: '700' },
-  setNameSelected: { color: colors.accentDark },
-  selectionMeta: { color: colors.muted, fontSize: 13, fontWeight: '700' },
   primaryButton: {
     minHeight: 48,
     backgroundColor: colors.accent,

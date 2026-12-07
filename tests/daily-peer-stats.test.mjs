@@ -55,3 +55,9 @@ test('per-card pick shares follow the same ten-player threshold and drop malform
     assert.equal('card_pick_pct' in result,false);
   }
 });
+
+test('even a filtered session marked with a Daily date cannot enter Daily peer statistics',()=>{
+ const session={day:'2026-10-10',practice_filters:{difficulty:['hard']},puzzle_ids:['p'],answers:[{puzzle:{puzzle_id:'p'},selectedId:'a',historicalId:'b'}]};
+ assert.equal(lockedDailyPeerAnswer(session,0),null);
+ assert.match(DAILY_PEER_STATS_SQL,/s\.practice_filters IS NULL/);
+});

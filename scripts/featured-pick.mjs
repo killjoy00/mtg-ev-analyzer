@@ -19,7 +19,7 @@ WITH scheduled AS (
   ORDER BY s.created_at,s.id,o.revision
  ) AS occurrence
  FROM draft_run_decision_observations o JOIN draft_run_sessions s ON s.id=o.session_id
- WHERE s.day=$1::date AND o.outcome='pick' AND NOT s.measurement_qa
+ WHERE s.day=$1::date AND o.outcome='pick' AND s.practice_filters IS NULL AND NOT s.measurement_qa
   AND EXISTS(SELECT 1 FROM scheduled d WHERE d.environment=s.environment
    AND d.puzzle_id=o.puzzle_id AND d.round=o.round)
 ), counts AS (

@@ -88,3 +88,9 @@ test('the scheduled workflow is read-only, runs reviewed code and needs no input
   assert.match(workflow,/node scripts\/easy-forward-check\.mjs "\$RUNNER_TEMP\/easy-forward-check\.connection" --summary "\$GITHUB_STEP_SUMMARY"/);
   assert.doesNotMatch(workflow,/inputs\.|score-puzzle-selection|wrangler|PACK1_DAILY_CLEAR_EASY/,'it reports; it never changes data or configuration');
 });
+
+test('filtered Practice contributes exposure but not answers to the forward check',()=>{
+ assert.match(FORWARD_CHECK_SQL,/s\.day IS NOT NULL AND s\.practice_filters IS NULL\) daily/);
+ assert.match(FORWARD_CHECK_SQL,/o\.outcome='pick' OR s\.practice_filters IS NOT NULL/);
+ assert.match(FORWARD_CHECK_SQL,/old\.practice_filters IS NOT NULL[\s\S]*old\.answers @>/);
+});

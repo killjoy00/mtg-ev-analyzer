@@ -127,6 +127,7 @@ export default function RootLayout() {
           <Stack.Screen name="how-to" options={{ title: 'How to Play' }} />
           <Stack.Screen name="scoring" options={{ title: 'Scoring' }} />
           <Stack.Screen name="method" options={{ title: 'Method' }} />
+          <Stack.Screen name="custom-practice" options={{ title: 'Custom Practice' }} />
           <Stack.Screen name="sets" options={{ title: 'Sets' }} />
           <Stack.Screen name="set-archive" options={{ title: 'Set Archive' }} />
           <Stack.Screen name="insights" options={{ title: 'My Pack One' }} />

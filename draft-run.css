@@ -296,3 +296,51 @@ body .run-next-dock #run-next:disabled{opacity:1;cursor:default}
 .run-steps li button[data-review-round]:focus-visible{outline:2px solid currentColor;outline-offset:2px;border-radius:2px}
 .run-score-rank{font-size:14px;margin:8px 0;color:var(--ink)}
 .run-scoring-copy a{font:inherit;line-height:inherit;text-align:left;text-decoration:underline;text-underline-offset:2px}
+.custom-practice .cp-heading{margin:28px 0 12px;font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.cp-presets{display:flex;flex-wrap:wrap;gap:8px}
+.cp-presets button{min-height:44px;padding:8px 14px;border:1px solid var(--line);background:var(--surface);color:inherit;font:inherit;font-size:15px;cursor:pointer}
+.cp-presets button[aria-pressed=true]{border-color:var(--green);background:var(--green-soft);font-weight:650}
+.cp-presets button:focus-visible,.cp-group summary:focus-visible,.cp-search button:focus-visible{outline:2px solid var(--green);outline-offset:3px}
+.cp-group{border-top:1px solid var(--line)}.cp-group:last-child{border-bottom:1px solid var(--line)}
+.cp-setbox{margin:20px 0 8px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.cp-setbox summary{display:flex;align-items:center;gap:12px;min-height:52px;padding:12px 2px;font-weight:650;font-size:17px;cursor:pointer;list-style:none}
+.cp-setbox summary::-webkit-details-marker{display:none}
+.cp-setbox summary span{margin-left:auto;font-weight:450;font-size:14px;color:var(--muted);text-align:right}
+.cp-setbox summary::after{content:"";flex:none;width:8px;height:8px;margin:0 6px 4px 0;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg)}
+.cp-setbox[open] summary::after{margin:4px 6px 0 0;transform:rotate(-135deg)}
+.cp-setbox summary:focus-visible{outline:2px solid var(--green);outline-offset:3px}
+.cp-set-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.practice-picker .cp-set-tools input{flex:1 1 220px;width:auto;height:auto;min-height:44px;margin:0;padding:10px 12px;border:1px solid var(--line);background:var(--surface);font:inherit}
+.cp-set-tools .button{min-height:44px;white-space:nowrap}
+.practice-picker .cp-sets{grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:8px;margin:0 0 12px}
+.practice-picker .cp-sets label{min-height:44px;padding:8px 12px}
+.practice-picker .cp-sets label[hidden]{display:none}
+.cp-setbox .cp-empty{margin:0 0 12px;color:var(--muted);font-size:14px}
+.cp-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.cp-group summary{display:flex;align-items:center;gap:12px;min-height:52px;padding:12px 2px;font-weight:650;font-size:17px;cursor:pointer;list-style:none}
+.cp-group summary::-webkit-details-marker{display:none}
+.cp-group summary span{margin-left:auto;font-weight:450;font-size:14px;color:var(--muted)}
+/* A flex summary loses the browser's disclosure triangle, so draw a chevron that turns when the group opens. */
+.cp-group summary::after{content:"";flex:none;width:8px;height:8px;margin:0 6px 4px 0;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg)}
+.cp-group[open] summary::after{margin:4px 6px 0 0;transform:rotate(-135deg)}
+.practice-picker .cp-filter{display:block;margin:4px 0 20px}
+.practice-picker .cp-filter legend{margin-bottom:8px;font-size:14px;font-weight:650;letter-spacing:0;text-transform:none;color:var(--ink)}
+.cp-note{margin:0 0 8px;font-size:14px;color:var(--muted)}
+.practice-picker .cp-search input{width:100%;height:auto;margin:0;min-height:44px;padding:0 12px;border:1px solid var(--line);background:var(--surface);color:inherit;font:inherit;accent-color:auto}
+.cp-results,.cp-chosen{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.cp-results button{min-height:40px;padding:6px 12px;border:1px solid var(--line);background:var(--surface);color:inherit;font:inherit;font-size:15px;cursor:pointer}
+.cp-results .cp-empty{color:var(--muted);font-size:14px}
+.cp-chosen li{display:inline-flex;align-items:center;gap:4px;padding:4px 4px 4px 12px;border:1px solid var(--green);background:var(--green-soft);font-size:15px}
+.cp-chosen button{min-width:36px;min-height:36px;border:0;background:none;color:inherit;font-size:18px;cursor:pointer}
+.cp-footer{position:sticky;bottom:0;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px 20px;margin-top:24px;padding:16px 0;border-top:2px solid var(--ink);background:var(--page)}
+.cp-count{margin:0;font-size:16px}.cp-actions{display:flex;gap:8px}
+.practice-picker .cp-actions .button{min-height:48px}
+.cp-actions .button{white-space:nowrap}
+@media (max-width:640px){.cp-footer{padding:12px 0;gap:10px}.cp-count{font-size:15px}.cp-actions{width:100%}.cp-actions .button{flex:1}.practice-picker .cp-set-tools input{flex-basis:100%}.practice-picker .cp-set-tools .button{flex:1 1 0;width:auto}}
+.cp-options{display:flex;flex-wrap:wrap;gap:8px}.cp-options.is-search{display:block}
+.practice-picker .cp-options label{min-height:44px;gap:8px;padding:6px 12px;font-size:15px}
+.practice-picker .cp-options input[type=checkbox]{width:16px;height:16px}
+.practice-picker div.cp-filter{margin:4px 0 20px}
+.practice-picker .cp-label{display:block;min-height:0;margin-bottom:8px;padding:0;border:0;background:none;font-size:14px;font-weight:650;cursor:default}
+.cp-filter select{width:min(100%,360px);min-height:44px;padding:0 36px 0 12px;border:1px solid var(--line);background:var(--surface);color:inherit;font:inherit;font-size:15px}
+.cp-filter select:focus-visible{outline:2px solid var(--green);outline-offset:3px}

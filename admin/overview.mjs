@@ -52,8 +52,8 @@ export function trendChange(current,previous){
   return (delta>0?'+':'')+delta.toFixed(1)+'%';
 }
 const trendRow=(name,key,current,previous,{ratio=false}={})=>{
-  const curr=ratio?(Number(current.answers)>0?100*Number(current.trophy_matches)/Number(current.answers):null):Number(current[key]??0);
-  const prev=ratio?(Number(previous.answers)>0?100*Number(previous.trophy_matches)/Number(previous.answers):null):Number(previous[key]??0);
+  const curr=ratio?(Number(current.answers)>0?100*Number(current.trophy_matches)/Number(current.answers):null):number(current[key]);
+  const prev=ratio?(Number(previous.answers)>0?100*Number(previous.trophy_matches)/Number(previous.answers):null):number(previous[key]);
   const change=ratio&&curr!=null&&prev!=null?((curr-prev)>=0?'+':'')+(curr-prev).toFixed(1)+' pp':trendChange(curr,prev);
   return '<tr><th>'+escape(name)+'</th><td>'+escape(ratio?percent(curr):count(curr))+'</td><td>'+escape(ratio?percent(prev):count(prev))+'</td><td>'+escape(change)+'</td></tr>';
 };
@@ -71,12 +71,15 @@ export function trendsMarkup(data){
     metric('Completed Dailies · 7 days',count(current.daily_completions),'?area=players',trendChange(current.daily_completions,previous.daily_completions)+' vs previous week')+
     metric('New accounts · 7 days',count(current.new_accounts),'?area=users',trendChange(current.new_accounts,previous.new_accounts)+' vs previous week')+
     '</div>';
+  const customRows=[['Runs started','custom_practice_started'],['Runs completed','custom_practice_completed'],['Players','custom_practice_players']];
+  const custom='<h3>Custom Practice</h3><p class="subpage-help">Players who started or finished a Custom Practice run. Each player counts once per week. Custom Practice is separate from the other performance figures. For older completed runs without a completion time, the last saved update is used.</p><div class="scroll"><table><thead><tr><th>Metric</th><th>Latest 7 days</th><th>Previous 7</th><th>Change</th></tr></thead><tbody>'+customRows.map(([name,key])=>trendRow(name,key,current,previous)).join('')+'</tbody></table></div>'+
+    (days.length?'<details class="admin-method"><summary>Custom Practice by day</summary><div class="scroll"><table><thead><tr><th>Pacific date</th><th>Runs started</th><th>Runs completed</th><th>Players</th></tr></thead><tbody>'+days.map(day=>'<tr><th>'+escape(day.label)+'</th>'+customRows.map(([,key])=>'<td>'+escape(count(day[key]))+'</td>').join('')+'</tr>').join('')+'</tbody></table></div></details>':'');
   return summary+bars+labels+
     '<details class="admin-method"><summary>Weekly breakdown and definitions</summary>'+
     '<p class="subpage-help">The last seven Pacific dates versus the seven before. Each player counts once per week. A trophy match means agreeing with the trophy drafter, not necessarily making the best pick.</p>'+
     '<div class="scroll"><table><thead><tr><th>Metric</th><th>Latest 7 days</th><th>Previous 7</th><th>Change</th></tr></thead><tbody>'+
     [['Players who viewed a pick','observed_players'],['Completed runs','completed_runs'],['Daily players','daily_players'],['Completed Dailies','daily_completions'],['New accounts','new_accounts']].map(([name,key])=>trendRow(name,key,current,previous)).join('')+
-    trendRow('Matched trophy drafter','',current,previous,{ratio:true})+'</tbody></table></div></details>';
+    trendRow('Matched trophy drafter','',current,previous,{ratio:true})+'</tbody></table></div></details>'+custom;
 }
 export function healthMarkup(data,serviceRelease=null){
  const day=data?.day||'unknown',daily=data?.dailies||[],cache=data?.serving||{},attention=data?.attention||{};

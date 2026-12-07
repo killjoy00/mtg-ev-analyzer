@@ -168,3 +168,17 @@ test('account column sorting is whitelisted, global, and stable across pages',as
   for(const query of ['sort=id','sort=last_active%3BDROP%20TABLE%20users','direction=ascending','direction=DESC','sort=admin&direction=foo'])
     assert.throws(()=>userAdminSort(new URL('https://packone.pro/v1/admin/users?'+query)),error=>error.status===400);
 });
+
+test('user admin counts Custom Practice as activity but not performance',async()=>{
+ const calls=[];
+ const query=async(sql)=>{calls.push(sql);return {rows:[],rowCount:0};};
+ await handleUserAdmin(new Request('https://packone.pro/v1/admin/users'),query,undefined,{adminAuthUserId:ADMIN});
+ const activity=calls.find(sql=>sql.includes("'signed_out'"));
+ assert.doesNotMatch(activity,/s\.practice_filters IS NULL AND NOT s\.measurement_qa/);
+ assert.match(activity,/CASE WHEN s\.practice_filters IS NULL THEN s\.day END AS day/,'Custom Practice never counts as a Daily');
+ const directory=calls.find(sql=>sql.includes('LIMIT 100 OFFSET'));
+ assert.match(directory,/SELECT count\(\*\)::int runs,\s+count\(\*\) FILTER\(WHERE score IS NOT NULL\)::int completed_runs/);
+ assert.match(directory,/avg\(score\) FILTER\(WHERE s\.practice_filters IS NULL AND score IS NOT NULL\)/);
+ assert.match(directory,/max\(score\) FILTER\(WHERE s\.practice_filters IS NULL\)/);
+ assert.match(directory,/max\(updated_at\) last_run/);
+});
