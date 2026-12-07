@@ -20,6 +20,7 @@ import {DAILY_PEER_STATS_SQL,lockedDailyPeerAnswer,summarizeDailyPeers} from './
 import {draftRunLeaderboardRows,LEADERBOARD_BEST_OF,normalizeLeaderboardPeriod,resolveCurrentSeason} from './draft-run-season.mjs';
 import {seasonRatingPolicy} from './season-rating.mjs';
 import {consumePlayerLimit} from './request-limits.mjs';
+import {FILTERED_SELECTION_VERSION,filteredPracticeRequest,countFilteredPractice,drawFilteredPractice,rerollFilteredPractice,filteredPracticeValues} from './filtered-practice-service.mjs';
 import {draftStartTiming,draftFailureTiming} from './draft-start-timing.mjs';
 import {digest} from './account-session.mjs';
 import corpusCatalog from '../corpus/draft-run/catalog.json' with {type:'json'};
@@ -60,7 +61,7 @@ async function puzzle(id,corpusVersion) {
 }
 
 function decode(row) {
-  return {...row,source_components:parse(row.source_components||'[]'),custom_set_ids:parse(row.custom_set_ids||'[]'),leaderboard_eligible:row.leaderboard_eligible===true||row.leaderboard_eligible==='t',revision:Number(row.revision),puzzle_ids:parse(row.puzzle_ids),daily_featured_sets:parse(row.daily_featured_sets||'[]'),answers:parse(row.answers),rerolls:parse(row.rerolls),difficulty_anchors:parse(row.difficulty_anchors||'[]'),seen_sources:parse(row.seen_sources),score:row.score==null?null:Number(row.score)};
+  return {...row,practice_filters:row.practice_filters==null?null:parse(row.practice_filters),source_components:parse(row.source_components||'[]'),custom_set_ids:parse(row.custom_set_ids||'[]'),leaderboard_eligible:row.leaderboard_eligible===true||row.leaderboard_eligible==='t',revision:Number(row.revision),puzzle_ids:parse(row.puzzle_ids),daily_featured_sets:parse(row.daily_featured_sets||'[]'),answers:parse(row.answers),rerolls:parse(row.rerolls),difficulty_anchors:parse(row.difficulty_anchors||'[]'),seen_sources:parse(row.seen_sources),score:row.score==null?null:Number(row.score)};
 }
 
 async function session(id,owner) {
@@ -182,7 +183,34 @@ async function responseFor(s,timing=null) {
   }
   answers=await withTrophyDeckAvailability(query,answers.map(publicDraftRunAnswer));
   const rankedName=rankedIdentity?.display_name||null;
-  return {ranked_name:rankedName,ranking_identity:identityStatus?{eligible:identityStatus.eligible,reason:identityStatus.reason}:null,id:s.id,corpus_version:s.corpus_version,source_components:s.source_components,serving_policy_version:s.serving_policy_version||LEGACY_SERVING_POLICY_VERSION,run_length:runLength(s),daily_featured_sets:s.daily_featured_sets,set_reroll_allowed:!s.day&&!s.challenge_id&&!s.creator_challenge_id&&!s.custom_set_ids.length,custom_set_ids:s.custom_set_ids,leaderboard_eligible:Boolean(s.leaderboard_eligible&&rankedIdentity),environment:environmentOf(s),day:s.day,revision:s.revision,round:s.answers.length+1,complete,score:s.score,answers,rerolls:s.day||s.creator_challenge_id?{set:0,pack:0}:s.rerolls,current,comparison,standing,scoring_version:s.scoring_version,difficulty_version:s.difficulty_version,selection_version:s.selection_version,creator_challenge_id:s.creator_challenge_id||null};
+  return {ranked_name:rankedName,ranking_identity:identityStatus?{eligible:identityStatus.eligible,reason:identityStatus.reason}:null,id:s.id,corpus_version:s.corpus_version,source_components:s.source_components,serving_policy_version:s.serving_policy_version||LEGACY_SERVING_POLICY_VERSION,run_length:runLength(s),daily_featured_sets:s.daily_featured_sets,set_reroll_allowed:!s.day&&!s.challenge_id&&!s.creator_challenge_id&&!s.custom_set_ids.length,custom_set_ids:s.custom_set_ids,practice_filters:s.practice_filters??null,leaderboard_eligible:Boolean(s.leaderboard_eligible&&rankedIdentity),environment:environmentOf(s),day:s.day,revision:s.revision,round:s.answers.length+1,complete,score:s.score,answers,rerolls:s.day||s.creator_challenge_id?{set:0,pack:0}:s.rerolls,current,comparison,standing,scoring_version:s.scoring_version,difficulty_version:s.difficulty_version,selection_version:s.selection_version,creator_challenge_id:s.creator_challenge_id||null};
+}
+
+// Custom Practice: live match counts while the player edits filters, and
+// exact names for card and creature-type search. Elite only; rate limited.
+async function customPracticeAccess(request,scope,limit) {
+  const owner=await player(request);
+  requireCapability(await accountCapabilities(await accountIdentity(request,query,owner),query),'custom_corpus');
+  await consumePlayerLimit(query,owner,scope,{limit,seconds:60});
+  return owner;
+}
+function customPracticeScope(environment,setIds) {
+  if(!['mixed','powered-cube'].includes(environment))fail('Choose regular sets or Powered Cube for Custom Practice.');
+  if(!Array.isArray(setIds)||setIds.length>100||setIds.some(value=>typeof value!=='string'||!/^[-a-z0-9]{2,40}$/.test(value)))fail('Choose valid sets.');
+  return {environment,setIds};
+}
+async function practiceFilterCount(request) {
+  await customPracticeAccess(request,'practice_filter_count',120);
+  const body=await readJson(request),scope=customPracticeScope(body.environment??'mixed',body.setIds??[]);
+  const filters=filteredPracticeRequest(body.filters);
+  if(!filters)fail('Choose at least one filter.');
+  return json(await countFilteredPractice(query,DRAFT_RUN_CORPUS_VERSION,{...scope,filters,day:gameDateKey()}));
+}
+async function practiceFilterValues(request,url) {
+  await customPracticeAccess(request,'practice_filter_values',120);
+  const params=url.searchParams,setIds=(params.get('setIds')||'').split(',').filter(Boolean);
+  const scope=customPracticeScope(params.get('environment')||'mixed',setIds);
+  return json({values:await filteredPracticeValues(query,DRAFT_RUN_CORPUS_VERSION,{...scope,kind:params.get('kind'),search:params.get('q')||'',day:gameDateKey()})});
 }
 
 const ensureDailySchedule=(day,environment)=>ensureDailyScheduleForQuery(query,day,environment);
@@ -265,8 +293,10 @@ async function start(request) {
   if(daily&&setIds.length)fail('Daily sets are fixed.');
   if(environment==='latest'&&!daily&&!creatorState)fail('Latest-set runs are Daily only. Choose sets for custom practice.');
   if(environment!=='mixed'&&setIds.length)fail('Custom sets use regular Draft Runs.');
+  if(body.filters!=null&&(daily||source||creatorState))fail('Filters are only available in Custom Practice.');
+  const practiceFilters=daily||source||creatorState?null:filteredPracticeRequest(body.filters);
   if(!daily) {
-    const requiredPracticeCapability=practiceCapability(environment,setIds);
+    const requiredPracticeCapability=practiceCapability(environment,setIds,{filtered:Boolean(practiceFilters)});
     // Shared runs and published creator challenges replay fixed decisions, so
     // everyone can accept them, including guests playing Cube or custom sets.
     // Fresh practice runs still require their normal account or Elite access.
@@ -285,7 +315,7 @@ async function start(request) {
       ? digest(`creator:${creatorState.challenge.id}`)
       : rawIdempotency?digest(rawIdempotency):null;
   const startRequestHash=startIdempotencyHash?digest(JSON.stringify({
-    version:1,environment,setIds:[...setIds].sort(),challenge:source?.id||null,creatorChallenge:creatorState?.challenge.id||null,qa:body.qa===true,
+    version:1,environment,setIds:[...setIds].sort(),challenge:source?.id||null,creatorChallenge:creatorState?.challenge.id||null,qa:body.qa===true,...(practiceFilters?{filters:practiceFilters}:{}),
   })):null;
   if(startIdempotencyHash) {
     const previous=(await timing.step('idempotency',()=>query(
@@ -324,7 +354,7 @@ async function start(request) {
   let servingPolicy=replaySource?.serving_policy_version||(replaySource?LEGACY_SERVING_POLICY_VERSION:SERVING_POLICY_VERSION);
   let ids,featuredSets=[],difficultyVersion=replaySource?.difficulty_version||DRAFT_RUN_DIFFICULTY_VERSION,selectionVersion=replaySource?.selection_version||DRAFT_RUN_SELECTION_VERSION;
   for(let attempt=0;attempt<2;attempt++) {
-    let practiceChoices=null;
+    let practiceChoices=null,storedSetIds=setIds;
     if(creatorState)ids=creatorState.source.puzzle_ids;
     else if(source)ids=source.puzzle_ids;
     else if(day) {
@@ -334,6 +364,12 @@ async function start(request) {
       selectionVersion=schedule.selection_version||PREVIOUS_SELECTION_VERSION;
       featuredSets=parse(schedule.daily_featured_sets||'[]');
       seed=`daily:${environment}:${day}:${schedule.corpus_version}:${selectionVersion}`;
+    } else if(practiceFilters) {
+      const drawn=await timing.step('selection',()=>drawFilteredPractice(timing.selectionQuery(query),DRAFT_RUN_CORPUS_VERSION,{environment,setIds,filters:practiceFilters,day:gameDateKey(),seed}));
+      ids=drawn.picked.map(item=>item.puzzle_id);
+      practiceChoices=Object.assign(await timing.step('metadata',()=>loadPuzzleMetadata(query,corpusVersion,ids,difficultyVersion)),{servingRevision:drawn.servingRevision});
+      storedSetIds=environment==='powered-cube'?[]:drawn.setIds;
+      selectionVersion=FILTERED_SELECTION_VERSION;
     } else {
       practiceChoices=await timing.step('selection',()=>selectCachedDatabaseRun(timing.selectionQuery(query),DRAFT_RUN_CORPUS_VERSION,seed,environment,{setIds}));
       ids=practiceChoices.map(item=>item.puzzle_id);
@@ -341,16 +377,16 @@ async function start(request) {
     const choices=practiceChoices||await timing.step('metadata',()=>loadPuzzleMetadata(query,corpusVersion,ids,difficultyVersion));
     if(choices.some(item=>!item || (environment==='powered-cube')!==(item.set_id==='powered-cube')))fail('This run uses an unavailable corpus.',409);
     const sources=choices.map(item=>item.source_draft_hash),anchors=choices.map(publicDifficulty);
-    const rerolls=day||source||creatorState?{set:0,pack:0}:environment==='powered-cube'||setIds.length?{set:0,pack:2}:{set:1,pack:1};
+    const rerolls=day||source||creatorState?{set:0,pack:0}:environment==='powered-cube'||setIds.length||practiceFilters?{set:0,pack:2}:{set:1,pack:1};
     const dailyAccountId=day?account?.auth_user_id||null:null;
     const creatorParticipantId=creatorState?account?.auth_user_id||null:null;
     const identityGuardId=dailyAccountId||creatorParticipantId;
     const inserted=await timing.step('session_insert',()=>query(`WITH identity_allowed AS MATERIALIZED (
       SELECT 1 WHERE $25::uuid IS NULL OR pack1_identity_attachment_allowed($25::uuid)
     )
-      INSERT INTO draft_run_sessions(player_id,day,seed,corpus_version,scoring_version,puzzle_ids,seen_sources,challenge_id,environment,rerolls,difficulty_version,difficulty_anchors,selection_version,measurement_qa,daily_featured_sets,daily_account_id,leaderboard_eligible,custom_set_ids,serving_policy_version,start_idempotency_hash,start_request_hash,creator_challenge_id,creator_participant_auth_user_id,start_platform,start_native_transport,start_attribution_recorded_at)
+      INSERT INTO draft_run_sessions(player_id,day,seed,corpus_version,scoring_version,puzzle_ids,seen_sources,challenge_id,environment,rerolls,difficulty_version,difficulty_anchors,selection_version,measurement_qa,daily_featured_sets,daily_account_id,leaderboard_eligible,custom_set_ids,serving_policy_version,start_idempotency_hash,start_request_hash,creator_challenge_id,creator_participant_auth_user_id,start_platform,start_native_transport,start_attribution_recorded_at${practiceFilters?',practice_filters':''})
       SELECT $1::uuid,$2::date,$3,$4,$5,$6::jsonb,$7::jsonb,$8,$9,$10::jsonb,$11,$12::jsonb,$13,
-        $14::boolean OR COALESCE((SELECT display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)' FROM players WHERE id=$1::uuid),false),$15::jsonb,$16::uuid,$17::boolean,$18::jsonb,$19,$20,$21,$23::uuid,$24::uuid,$26,$27::boolean,now()
+        $14::boolean OR COALESCE((SELECT display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)' FROM players WHERE id=$1::uuid),false),$15::jsonb,$16::uuid,$17::boolean,$18::jsonb,$19,$20,$21,$23::uuid,$24::uuid,$26,$27::boolean,now()${practiceFilters?',$28::jsonb':''}
       FROM identity_allowed
       WHERE $22::bigint IS NULL OR EXISTS (
         SELECT 1 FROM draft_run_serving_revision WHERE singleton AND revision=$22::bigint FOR SHARE
@@ -358,8 +394,9 @@ async function start(request) {
       ON CONFLICT DO NOTHING RETURNING *`,[
         owner,day,seed,corpusVersion,scoringVersion,JSON.stringify(ids),JSON.stringify(sources),source?.id||null,environment,JSON.stringify(rerolls),
         difficultyVersion,JSON.stringify(anchors),selectionVersion,body.qa===true,JSON.stringify(featuredSets),dailyAccountId,Boolean(day&&account),
-        JSON.stringify(setIds),servingPolicy,startIdempotencyHash,startRequestHash,practiceChoices?.servingRevision||null,
+        JSON.stringify(storedSetIds),servingPolicy,startIdempotencyHash,startRequestHash,practiceChoices?.servingRevision||null,
         creatorState?.challenge?.id||null,creatorParticipantId,identityGuardId,attribution.platform,attribution.nativeTransport,
+        ...(practiceFilters?[JSON.stringify(practiceFilters)]:[]),
       ]));
     let currentSession=inserted.rows[0];
     if(!currentSession&&day)currentSession=(await query('SELECT * FROM draft_run_sessions WHERE (player_id=$1::uuid OR daily_account_id=$4::uuid) AND day=$2::date AND environment=$3',[owner,day,environment,account?.auth_user_id||null])).rows[0];
@@ -386,7 +423,7 @@ async function start(request) {
       'INSERT INTO analytics_events(player_id,event_name,event_props) SELECT $1::uuid,value,$3::jsonb FROM jsonb_array_elements_text($2::jsonb)',
       [
         owner,
-        JSON.stringify([day?'daily_started':'game_started',...(environment==='powered-cube'?['cube_started']:[]),...(creatorState?['creator_challenge_started']:[])]),
+        JSON.stringify(practiceFilters?['custom_practice_started']:[day?'daily_started':'game_started',...(environment==='powered-cube'?['cube_started']:[]),...(creatorState?['creator_challenge_started']:[])]),
         JSON.stringify({mode:'draft_run',set_id:environment,daily,challenge:Boolean(source||creatorState),run_id:currentSession.id,platform:attribution.platform,native_transport:attribution.nativeTransport,...(creatorState?{creator_challenge_id:creatorState.challenge.id,creator_challenge_slug:creatorState.challenge.slug,creator_source_type:creatorState.challenge.source_type}:{}),...(entrySource?{source:entrySource}:{})}),
       ],
     ));
@@ -431,10 +468,15 @@ async function change(request,id,action) {
     if(!Number.isInteger(s.rerolls[type]) || s.rerolls[type]<1) fail('That reroll has already been used.',409);
     const [current]=await timing.step('metadata',()=>loadPuzzleMetadata(timing.selectionQuery(query),s.corpus_version,[body.puzzleId],s.difficulty_version||LEGACY_DIFFICULTY_VERSION));
     if(!current) fail('This puzzle is unavailable.',503);
-    
+    if(s.practice_filters) {
+      const replacement=await timing.step('selection',()=>rerollFilteredPractice(timing.selectionQuery(query),s.corpus_version,s,{round,day:gameDateKey()}));
+      if(!replacement) fail('No other picks match your filters. Your reroll is still yours.',409);
+      s.puzzle_ids[round]=replacement.puzzle_id;s.seen_sources.push(replacement.source_draft_hash);s.rerolls[type]-=1;
+    } else {
     const replacement=await timing.step('selection',()=>selectDatabaseReroll(timing.selectionQuery(query),s.corpus_version,current,{type,round,seed:s.seed,excludedSources:s.seen_sources,environment:environmentOf(s),difficultyVersion:s.difficulty_version||LEGACY_DIFFICULTY_VERSION,selectionVersion:s.selection_version||PREVIOUS_SELECTION_VERSION,servingPolicyVersion:s.difficulty_version===V7_DIFFICULTY_VERSION?s.serving_policy_version:undefined,daily:Boolean(s.day),day:s.day||gameDateKey(),anchor:s.difficulty_anchors[round],setIds:s.custom_set_ids}));
     if(!replacement) fail('No comparable replacement is available. Your reroll is still yours.',409);
     s.puzzle_ids[round]=replacement.puzzle_id;s.seen_sources.push(replacement.source_draft_hash);s.rerolls[type]-=1;
+    }
   }
   const answer=action==='pick'?s.answers.at(-1):null,{viewId,activeMs}=measurementInput(body);
   // Stamp the final answer's transport only on the winning revision update.
@@ -633,6 +675,8 @@ async function route(request) {
     return json({corpus_version:DRAFT_RUN_CORPUS_VERSION,sets:result.rows.map(s=>({...s,regular_run:s.regular_run===true||s.regular_run==='t',training_drafts:Number(s.training_drafts||0),win_rate_cutoff:s.win_rate_cutoff==null?null:Number(s.win_rate_cutoff),qualified_trophy_drafts:Number(s.qualified_trophy_drafts||0),verified_decisions:Number(s.verified_decisions||0)}))});
   }
   if(request.method==='GET'&&path==='/v1/practice-sets') {const owner=await player(request),caps=await accountCapabilities(await accountIdentity(request,query,owner),query);requireCapability(caps,'custom_corpus');return json({sets:await loadCachedCustomSetMetadata(query,DRAFT_RUN_CORPUS_VERSION)});}
+  if(request.method==='POST'&&path==='/v1/practice-filters/count') return practiceFilterCount(request);
+  if(request.method==='GET'&&path==='/v1/practice-filters/values') return practiceFilterValues(request,url);
   if(request.method==='GET'&&path==='/v1/daily-status') return dailyStatus(request);
   if(request.method==='GET'&&path==='/v1/leaderboard') return leaderboard(request);
   const creatorPublic=path.match(/^\/v1\/creator-challenges\/([a-z0-9-]{1,64})$/);

@@ -1,11 +1,14 @@
 // Filter-only facts. Neither grades nor existing selection features are changed.
 import {cardDisplayName,matchesStardatesPrinting} from '../card-metadata.mjs';
-export const DETAILS_VERSION="filtered-practice-facts-v2";
+// Bump on ANY change to derived output (see tests/filtered-practice-derivation.test.mjs).
+// Readiness and stored rows are keyed by this version, so an unbumped change
+// would leave stale facts looking current.
+export const DETAILS_VERSION="filtered-practice-facts-v3";
 export const COLOR_BITS=Object.freeze({W:1,U:2,B:4,R:8,G:16});
 export const FILTER_THRESHOLDS=Object.freeze({
-  // Calibrated on six complete representative sets. Preserve the underlying
-  // counts so thresholds can be revised without regenerating card facts.
-  concentratedNumerator:2,concentratedDenominator:3,cheapMax:2,expensiveMin:5,manySpells:3,cheapShareDenominator:2,expensiveShareDenominator:3,deepStrong:3
+  // Calibrated on six complete representative sets. Facts store counts, so
+  // thresholds are applied when the match matrix is built, not when cards are read.
+  concentratedNumerator:1,concentratedDenominator:2,cheapMax:2,expensiveMin:5,manySpells:3,cheapShareDenominator:2,expensiveShareDenominator:3,deepStrong:3
 });
 const MAIN_TYPES=new Set(['Artifact','Battle','Creature','Enchantment','Instant','Kindred','Land','Planeswalker','Sorcery','Tribal','Dungeon','Conspiracy','Phenomenon','Plane','Scheme','Vanguard']);
 const RARITIES=new Set(['common','uncommon','rare','mythic','special','bonus']);
@@ -109,7 +112,7 @@ export function deriveFilteredPracticeDetails(puzzle,{byPrinting=new Map(),stren
   const nonland=packTypesKnown?P.filter(c=>!c.land):null,earlierNonland=priorTypesKnown?E.filter(c=>!c.land):null;
   const colorsKnown=all(P,c=>c?.colors),spellColorsKnown=all(nonland,c=>c?.colors),priorKnown=all(earlierNonland,c=>c?.colors);
   const earlierMask=priorKnown?earlierNonland.reduce((n,c)=>n|c.colors,0):null;
-  const concentration=spellColorsKnown?Object.values(COLOR_BITS).reduce((n,bit)=>n|(nonland.length&&FILTER_THRESHOLDS.concentratedDenominator*nonland.filter(c=>c.colors&bit).length>=FILTER_THRESHOLDS.concentratedNumerator*nonland.length?bit:0),0):null;
+  const colorSpells=spellColorsKnown?Object.values(COLOR_BITS).map(bit=>nonland.filter(c=>c.colors&bit).length):null;
   const inexpensive=countMana(P,c=>c.manaValue<=FILTER_THRESHOLDS.cheapMax),expensive=countMana(P,c=>c.manaValue>=FILTER_THRESHOLDS.expensiveMin);
   const priorCheap=countMana(E,c=>c.creature&&c.manaValue<=FILTER_THRESHOLDS.cheapMax),priorExpensive=countMana(E,c=>c.manaValue>=FILTER_THRESHOLDS.expensiveMin);
   const ctx=strengthFacts??strengthContext(strength);
@@ -133,7 +136,7 @@ export function deriveFilteredPracticeDetails(puzzle,{byPrinting=new Map(),stren
     source_event_type:eventType,premier_record:eventType==='PremierDraft'&&wins===7&&Number.isInteger(losses)&&losses>=0&&losses<=2?'7-'+losses:null,
     pack_multicolor:colorsKnown?P.filter(c=>popcount(c.colors)>=2).length:null,
     pack_colorless:spellColorsKnown?nonland.filter(c=>c.colors===0).length:null,
-    pack_concentrated_colors:concentration,pack_nonland_spells:nonland?.length??null,
+    pack_color_spells:colorSpells,pack_nonland_spells:nonland?.length??null,
     pack_cheap_spells:inexpensive,pack_expensive_spells:expensive,
     pack_creature_types:all(P,c=>c?.creatureTypes)?sortedUnique(P.flatMap(c=>c.creatureTypes)):null,
     trophy_colors:T?.colors??null,trophy_mana_value:T?.manaValue??null,

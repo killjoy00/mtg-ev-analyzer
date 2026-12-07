@@ -41,7 +41,7 @@ export async function scoreFilteredPracticeSet(query,scope,inputs,{batchSize=500
  await requireFilterSnapshot(query,pinned);
  const strengthSha=strength?.sha256??null;
  let puzzles=0,written=0,deckRows=0,deckWritten=0;
- const seenDecks=new Set(),coverage={},counts={pack_creatures:{},pack_multicolor:{},pack_concentrated_colors:{},pack_cheap_spells:{},pack_expensive_spells:{},pack_strong_count:{}};
+ const seenDecks=new Set(),coverage={},counts={pack_creatures:{},pack_multicolor:{},pack_cheap_spells:{},pack_expensive_spells:{},pack_strong_count:{}};
  for await(const page of scan(query,pinned,{batchSize})){
   const facts=[],decks=[];
   for(const puzzle of page){

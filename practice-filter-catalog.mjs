@@ -1,6 +1,5 @@
 // Shared web/native/server contract. Definitions are stable IDs, not evidence
-// that a filter is available; the server must publish supported scope/coverage.
-// Until the complete backend passes readiness, no UI should expose this catalog.
+// that a filter has matches; the server counts and draws from ready sets only.
 export const FILTERED_PRACTICE_CONTRACT_VERSION='filtered-practice-v1';
 export const FILTERED_PRACTICE_SELECTION_VERSION='filtered-eight-pick-v1';
 export const FILTER_GROUPS=[
@@ -42,10 +41,6 @@ export const FILTER_CATALOG={
       {
         "value": "no-rares",
         "label": "No rares"
-      },
-      {
-        "value": "no-rares-or-mythics",
-        "label": "No rares or mythics"
       },
       {
         "value": "one-rare",
@@ -92,7 +87,7 @@ export const FILTER_CATALOG={
         "label": "Commons and uncommons only"
       }
     ],
-    "note": "Counts the cards shown. Rare and mythic are distinct."
+    "note": "Counts the cards in the pack. Rare and mythic are separate."
   },
   "packComposition": {
     "group": "pack",
@@ -145,6 +140,7 @@ export const FILTER_CATALOG={
     "group": "pack",
     "label": "Color concentration",
     "choice": "multiple",
+    "note": "At least half of the nonland cards are this color.",
     "options": [
       {
         "value": "W",
@@ -172,7 +168,7 @@ export const FILTER_CATALOG={
     "group": "pack",
     "label": "Mana curve",
     "choice": "multiple",
-    "note": "Inexpensive: at least three mana value 0–2 spells, at least half of nonland cards. Expensive: at least three mana value 5+ spells, at least one-third of nonland cards. Variable-cost spells do not count.",
+    "note": "Many inexpensive spells: at least 3 spells with mana value 2 or less, making up at least half of the nonland cards. Many expensive spells: at least 3 spells with mana value 5 or more, making up at least a third of the nonland cards. Spells with a variable cost, like X spells, don’t count.",
     "options": [
       {
         "value": "cheap-heavy",
@@ -188,7 +184,7 @@ export const FILTER_CATALOG={
     "group": "pack",
     "label": "Creature types",
     "choice": "type-search",
-    "note": "Matches printed creature types; Changeling is not expanded."
+    "note": "Matches the creature types printed on cards. A changeling only matches the types printed on it."
   },
   "packStrengthQuintile": {
     "group": "strength",
@@ -362,17 +358,6 @@ export const FILTER_CATALOG={
       }
     ]
   },
-  "trophyLand": {
-    "group": "trophy",
-    "label": "Land",
-    "choice": "multiple",
-    "options": [
-      {
-        "value": "land",
-        "label": "Land"
-      }
-    ]
-  },
   "trophyCardNames": {
     "group": "trophy",
     "label": "Selected card",
@@ -434,8 +419,9 @@ export const FILTER_CATALOG={
   },
   "priorColorPairs": {
     "group": "earlier",
-    "label": "Earlier color combinations",
+    "label": "Earlier color pairs",
     "choice": "multiple",
+    "note": "Earlier picks include both colors. They can include other colors too.",
     "options": [
       {
         "value": "WU",
@@ -588,7 +574,7 @@ export const FILTER_CATALOG={
   "pickPosition": {
     "group": "pick",
     "label": "Pick position",
-    "choice": "single",
+    "choice": "multiple",
     "options": [
       {
         "value": "p1p1",
@@ -664,14 +650,6 @@ export const FILTER_CATALOG={
       {
         "value": "hard",
         "label": "Hard"
-      },
-      {
-        "value": "medium-split",
-        "label": "Medium Split"
-      },
-      {
-        "value": "medium-normal",
-        "label": "Medium Normal"
       }
     ]
   },
@@ -774,9 +752,49 @@ export const FILTER_CATALOG={
       {
         "value": "RG",
         "label": "Red–Green"
+      },
+      {
+        "value": "WUB",
+        "label": "White–Blue–Black"
+      },
+      {
+        "value": "WUR",
+        "label": "White–Blue–Red"
+      },
+      {
+        "value": "WUG",
+        "label": "White–Blue–Green"
+      },
+      {
+        "value": "WBR",
+        "label": "White–Black–Red"
+      },
+      {
+        "value": "WBG",
+        "label": "White–Black–Green"
+      },
+      {
+        "value": "WRG",
+        "label": "White–Red–Green"
+      },
+      {
+        "value": "UBR",
+        "label": "Blue–Black–Red"
+      },
+      {
+        "value": "UBG",
+        "label": "Blue–Black–Green"
+      },
+      {
+        "value": "URG",
+        "label": "Blue–Red–Green"
+      },
+      {
+        "value": "BRG",
+        "label": "Black–Red–Green"
       }
     ],
-    "note": "Recorded main colors, even when the deck has a splash."
+    "note": "The deck's main colors, not counting a splash."
   },
   "deckColorCount": {
     "group": "deck",
@@ -784,15 +802,11 @@ export const FILTER_CATALOG={
     "choice": "multiple",
     "options": [
       {
-        "value": "mono",
-        "label": "Mono-colored"
-      },
-      {
         "value": "three-plus",
         "label": "Three or more colors"
       }
     ],
-    "note": "Three or more includes recorded splash colors."
+    "note": "Includes splash colors."
   }
 };
 export const FILTER_PRESETS=[
@@ -811,9 +825,6 @@ export const FILTER_PRESETS=[
     "filters": {
       "packStrengthQuintile": [
         "1"
-      ],
-      "packStrengthTraits": [
-        "no-strong"
       ]
     }
   },
@@ -903,7 +914,6 @@ export function normalizePracticeFilters(raw,{difficultyVersion='gameplay-risk-v
     if(!Array.isArray(values)||values.length>32||values.some(value=>typeof value!=='string'||!value.length||value.length>256||/[\x00-\x1f\x7f]/.test(value)||value.trim()!==value))throw invalid();
     const allowed=rule.options?.map(x=>x.value);
     if(allowed&&values.some(value=>!allowed.includes(value)))throw invalid();
-    if(key==='difficulty'&&difficultyVersion!=='gameplay-risk-v1'&&values.some(v=>v.startsWith('medium-')))throw invalid('This corpus does not support split medium difficulty.');
     const distinct=[...new Set(values)].sort();
     if(rule.choice==='single'&&distinct.length>1)throw invalid('Choose one option for this filter.');
     if(distinct.length)out[key]=distinct;
