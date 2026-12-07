@@ -91,32 +91,7 @@ export async function selectPreparedPlayerDaily(query,prepared,exclude,{clearEas
  // exclusions. Eight point lookups avoid a planner-dependent full corpus scan.
  const checked=playerDailyPoolSQL(input.corpusVersion,environment,batches,exclude);
  checked.params.push(toPgArray(selected.map(r=>r.puzzle_id)));
- const idsParam='
- if(current.snapshotId!==ctx.snapshotId||current.servingRevision!==ctx.servingRevision||current.modelHash!==ctx.modelHash||current.calendarHash!==ctx.calendarHash)
-  throw Object.assign(Error('Player Daily serving inputs changed'),{playerDailyReason:'serving_inputs_changed'});
- return selected;
-}
-export function playerDailyReceipt(prepared,selected,tier){
- const {ctx}=prepared;
- if(selected.length!==8)throw Error('Incomplete player Daily receipt');
- const receipt={strategy:'player',model_version:ctx.modelVersion,policy_version:ctx.policyVersion,model_hash:ctx.modelHash,calendar_hash:ctx.calendarHash,
-  snapshot_id:ctx.snapshotId,serving_revision:ctx.servingRevision,repeat_tier:tier,
-  rounds:selected.map((r,i)=>({round:i+1,puzzle_id:r.puzzle_id,requested_slot:r.requested_slot,served_slot:r.slot,
-   predicted_trophy:Number(r.trophy),predicted_score:Number(r.score),slot_fallback:r.requested_slot!==r.slot}))};
- validatePlayerDailyReceipt(receipt,selected.map(r=>r.puzzle_id));
- return receipt;
-}
-export function validatePlayerDailyReceipt(receipt,ids){
- if(receipt?.strategy!=='player'||!Array.isArray(ids)||ids.length!==8||new Set(ids).size!==8||
-    !Array.isArray(receipt.rounds)||receipt.rounds.length!==ids.length||
-    receipt.rounds.some((r,i)=>r.round!==i+1||r.puzzle_id!==ids[i]||
-      !Object.hasOwn(bands,r.requested_slot)||!Object.hasOwn(bands,r.served_slot)||
-      !probability(r.predicted_trophy)||!probability(r.predicted_score)||r.predicted_score<r.predicted_trophy||
-      r.slot_fallback!==(r.requested_slot!==r.served_slot)))
-  throw Error('Invalid player Daily receipt ordering or identity');
- return receipt;
-}
-+checked.params.length+'::text[]';
+ const idsParam=String.fromCharCode(36)+checked.params.length+'::text[]';
  const verified=(await query(`WITH chosen AS MATERIALIZED (SELECT unnest(${idsParam}) puzzle_id)
   SELECT live.* FROM chosen z CROSS JOIN LATERAL (
    SELECT p.puzzle_id,p.set_id,p.source_draft_hash,p.pick_number,c.slot,c.trophy,c.score,f.trophy_card_id
