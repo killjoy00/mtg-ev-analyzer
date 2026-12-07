@@ -110,9 +110,7 @@ const fixed={
   difficulty:{
     "easy":"i.band='easy'",
     "medium":"i.band='medium'",
-    "hard":"i.band='hard'",
-    "medium-split":slotPredicate(V7_VERSION,"medium-split"),
-    "medium-normal":slotPredicate(V7_VERSION,"medium-normal")
+    "hard":"i.band='hard'"
   },
   split:{"two-way":"f.credible_count=2","three-way":"f.credible_count=3"},
   modelAgreement:{"agree":"r.target_support_ratio=1","disagree":"r.target_support_ratio<0.2"},
