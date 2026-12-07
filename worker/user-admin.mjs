@@ -65,14 +65,14 @@ export function playActivityWindow(url,now=new Date()) {
 // whether the player is linked to an account today. Guests count once per browser identity.
 // Runs on every corpus version count, so "first Daily" is a player's first-ever Daily and a
 // corpus release does not make returning players look new.
-const PLAY_ACTIVITY_SQL=`WITH eligible AS (
+export const PLAY_ACTIVITY_SQL=`WITH eligible AS (
   SELECT coalesce(a.auth_user_id::text,'guest:'||s.player_id::text) person_id,s.day,
     coalesce(s.day,(s.created_at AT TIME ZONE 'America/Los_Angeles')::date) play_day
   FROM draft_run_sessions s
   JOIN players p ON p.id=s.player_id
   LEFT JOIN account_links a ON a.player_id=s.player_id
   WHERE jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids)
-    AND NOT s.measurement_qa
+    AND s.practice_filters IS NULL AND NOT s.measurement_qa
     AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
     AND NOT EXISTS (
       SELECT 1 FROM account_links admin_link JOIN pack1_admins admin ON admin.auth_user_id=admin_link.auth_user_id
@@ -255,14 +255,14 @@ export async function handleUserAdmin(request,query,url=new URL(request.url),{re
         LEFT JOIN account_links a ON a.auth_user_id=u.id
         LEFT JOIN players p ON p.id=a.player_id
         WHERE u.id=$1::uuid`,[id]),
-      query(`SELECT count(*)::int runs,
-          count(*) FILTER(WHERE score IS NOT NULL)::int completed_runs,
-          count(*) FILTER(WHERE day IS NOT NULL)::int dailies,
-          count(*) FILTER(WHERE day IS NULL AND challenge_id IS NULL)::int practice_runs,
-          count(*) FILTER(WHERE environment='powered-cube')::int cube_runs,
-          count(*) FILTER(WHERE jsonb_array_length(custom_set_ids)>0)::int custom_runs,
-          round(avg(score) FILTER(WHERE score IS NOT NULL),1) average_score,
-          max(score)::int best_score,max(updated_at) last_run
+      query(`SELECT count(*) FILTER(WHERE practice_filters IS NULL)::int runs,
+          count(*) FILTER(WHERE practice_filters IS NULL AND score IS NOT NULL)::int completed_runs,
+          count(*) FILTER(WHERE practice_filters IS NULL AND day IS NOT NULL)::int dailies,
+          count(*) FILTER(WHERE practice_filters IS NULL AND day IS NULL AND challenge_id IS NULL)::int practice_runs,
+          count(*) FILTER(WHERE practice_filters IS NULL AND environment='powered-cube')::int cube_runs,
+          count(*) FILTER(WHERE practice_filters IS NULL AND jsonb_array_length(custom_set_ids)>0)::int custom_runs,
+          round(avg(score) FILTER(WHERE practice_filters IS NULL AND score IS NOT NULL),1) average_score,
+          max(score) FILTER(WHERE practice_filters IS NULL)::int best_score,max(updated_at) last_run
         FROM draft_run_sessions
         WHERE player_id=(SELECT player_id FROM account_links WHERE auth_user_id=$1::uuid)`,[id]),
       query(`SELECT capability,provider,granted_at,expires_at,revoked_at,
@@ -274,7 +274,8 @@ export async function handleUserAdmin(request,query,url=new URL(request.url),{re
       query(`SELECT environment,day::text,score,created_at,updated_at,
           CASE WHEN day IS NOT NULL THEN 'Daily'
             WHEN challenge_id IS NOT NULL THEN 'Shared run'
-            WHEN jsonb_array_length(custom_set_ids)>0 THEN 'Custom practice'
+            WHEN practice_filters IS NOT NULL THEN 'Custom Practice'
+            WHEN jsonb_array_length(custom_set_ids)>0 THEN 'Chosen sets'
             ELSE 'Practice' END run_type,
           jsonb_array_length(answers)::int answered,jsonb_array_length(puzzle_ids)::int total,
           leaderboard_eligible
@@ -389,8 +390,10 @@ export async function handleUserAdmin(request,query,url=new URL(request.url),{re
       LEFT JOIN account_links a ON a.auth_user_id=u.id
       LEFT JOIN players p ON p.id=a.player_id
       LEFT JOIN LATERAL (
-        SELECT count(*)::int runs,count(*) FILTER(WHERE score IS NOT NULL)::int completed_runs,
-          round(avg(score) FILTER(WHERE score IS NOT NULL),1) average_score,max(score)::int best_score,max(updated_at) last_run
+        SELECT count(*) FILTER(WHERE s.practice_filters IS NULL)::int runs,
+          count(*) FILTER(WHERE s.practice_filters IS NULL AND score IS NOT NULL)::int completed_runs,
+          round(avg(score) FILTER(WHERE s.practice_filters IS NULL AND score IS NOT NULL),1) average_score,
+          max(score) FILTER(WHERE s.practice_filters IS NULL)::int best_score,max(updated_at) last_run
         FROM draft_run_sessions s WHERE s.player_id=a.player_id
       ) rs ON true
       LEFT JOIN LATERAL (SELECT max(created_at) last_event FROM analytics_events e WHERE e.player_id=a.player_id) ev ON true

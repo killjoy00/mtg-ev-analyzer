@@ -168,3 +168,15 @@ test('account column sorting is whitelisted, global, and stable across pages',as
   for(const query of ['sort=id','sort=last_active%3BDROP%20TABLE%20users','direction=ascending','direction=DESC','sort=admin&direction=foo'])
     assert.throws(()=>userAdminSort(new URL('https://packone.pro/v1/admin/users?'+query)),error=>error.status===400);
 });
+
+test('user admin counts exclude Custom Practice but preserve explicitly labeled individual history',async()=>{
+ const calls=[];
+ const query=async(sql)=>{calls.push(sql);return {rows:[],rowCount:0};};
+ await handleUserAdmin(new Request('https://packone.pro/v1/admin/users'),query,undefined,{adminAuthUserId:ADMIN});
+ assert.match(calls.find(sql=>sql.includes("'signed_out'")),/s\.practice_filters IS NULL/);
+ const directory=calls.find(sql=>sql.includes('LIMIT 100 OFFSET'));
+ assert.match(directory,/count\(\*\) FILTER\(WHERE s\.practice_filters IS NULL\)/);
+ assert.match(directory,/max\(updated_at\) last_run/);
+ assert.doesNotMatch(directory,/s\.player_id=a\.player_id AND s\.practice_filters IS NULL/);
+ assert.doesNotMatch(directory,/custom_practice_started','custom_practice_completed/);
+});

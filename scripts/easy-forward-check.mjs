@@ -42,14 +42,19 @@ export const FORWARD_CHECK_SQL=`WITH scheduled AS (
   JOIN draft_run_puzzle_ratings r ON r.puzzle_id=e.puzzle_id AND r.difficulty_version=CASE WHEN s.difficulty_version='legacy' THEN 'support-ratio-v1' ELSE s.difficulty_version END AND r.band='easy'
   WHERE s.selection_rule=ANY($1::text[]) AND s.day<$2::date
 ), observed AS (
-  SELECT o.puzzle_id,o.score,o.first_seen_at,(s.day IS NOT NULL) daily,
+  SELECT o.puzzle_id,o.score,o.first_seen_at,(s.day IS NOT NULL AND s.practice_filters IS NULL) daily,
     coalesce(s.daily_account_id::text,(SELECT min(a.auth_user_id::text) FROM account_links a WHERE a.player_id=s.player_id),'g:'||s.player_id::text) person
   FROM draft_run_decision_observations o
   JOIN draft_run_sessions s ON s.id=o.session_id
   JOIN players p ON p.id=s.player_id
-  WHERE o.puzzle_id IN (SELECT puzzle_id FROM scheduled) AND o.observed AND o.outcome='pick' AND NOT s.measurement_qa
+  WHERE o.puzzle_id IN (SELECT puzzle_id FROM scheduled) AND o.observed AND (o.outcome='pick' OR s.practice_filters IS NOT NULL) AND NOT s.measurement_qa
     AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
     AND NOT EXISTS (SELECT 1 FROM account_links al JOIN pack1_admins ad ON ad.auth_user_id=al.auth_user_id WHERE al.player_id=s.player_id)
+    -- A Custom Practice answer can also establish exposure without a view.
+    AND NOT EXISTS (SELECT 1 FROM draft_run_sessions old
+      WHERE old.player_id=s.player_id AND old.practice_filters IS NOT NULL
+        AND old.created_at<s.created_at
+        AND old.answers @> jsonb_build_array(jsonb_build_object('puzzle',jsonb_build_object('puzzle_id',o.puzzle_id))))
 ), first_encounter AS (
   SELECT DISTINCT ON (person,puzzle_id) puzzle_id,score,daily FROM observed ORDER BY person,puzzle_id,first_seen_at
 ), totals AS (
