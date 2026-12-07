@@ -74,3 +74,20 @@ export async function runPairedNativeTick({call,capture=captureWeeklyEditorial,o
   }
  }finally{await session.close();}
 }
+
+/** Owner-invoked disposable draft only. No weekly API, production content,
+ * admission, or publish confirmation can be reached by this function. */
+export async function runNativeEditorDiagnostic({env=process.env,capture=captureWeeklyEditorial,openEditor=openNativeCreator,publish=publishNativeInEditor}={}){
+ const formats=['mixed','powered-cube','latest'];
+ const board=environment=>({environment,rows:[{rank:1,name:'Synthetic test A',score:98.1,average_score:90,days:5},{rank:2,name:'Synthetic test B',score:95,average_score:88,days:4}]});
+ const article={start:'2020-01-06',end:'2020-01-12',weekly:formats.map(board),seasonName:'Synthetic test format',seasonBoards:formats.map(board),perfectDailies:[],hardest:null,easiest:null};
+ let session;
+ try{
+  session=await openEditor({env});
+  const editorial=buildWeeklyEditorial(article),rendered=await capture(article),pack=nativePackage(editorial,rendered.media,article.end);
+  const result=await publish({session,editorial,media:rendered.media,pack,diagnostic:true});
+  return result?.diagnosticVerified===true?'native-diagnostic-verified':'review-unknown';
+ }catch(error){
+  return 'review-'+nativeReviewStage(error?.nativeReviewStage||'unknown');
+ }finally{if(session)await session.close().catch(()=>{});}
+}
