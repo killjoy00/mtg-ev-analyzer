@@ -3,10 +3,29 @@
 // coefficients. No request-time inference, no schedule or legacy-rating writes.
 import {gameDateKey,nextGameDateBoundary} from '../game-date.mjs';
 import {DRAFT_RUN_CORPUS_VERSION} from '../draft-run.mjs';
+import {DRAFT_RUN_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
+import {SERVING_POLICY_VERSION} from '../serving-quality.mjs';
 import {loadPracticeContext,practiceBatchKeys,loadPracticeRatingScope} from '../worker/player-practice-cache.mjs';
 import {PLAYER_PRACTICE_DIFFICULTY_VERSION} from '../worker/player-practice-difficulty.mjs';
 import {inventoryChoiceSQL} from './packone-player-difficulty-env-inventory.mjs';
 const envs=['mixed','latest','powered-cube'];
+// The CLI always prepares and verifies all environments. A bounded
+// programmatic scope lets recurring isolated tests exercise the real writer
+// without rebuilding the entire production-sized prediction corpus.
+function checkedEnvironments(environments){
+ if(!Array.isArray(environments)||!environments.length||new Set(environments).size!==environments.length||environments.some(e=>!envs.includes(e)))throw Error('Invalid Practice preparation scope');
+ return environments;
+}
+export async function preparePracticeContext(query,{day,corpusVersion}){
+ try{return await loadPracticeContext(query,{day,corpusVersion});}
+ catch(error){
+  if(error?.playerDailyReason!=='serving_snapshot_unavailable')throw error;
+  // The offline producer may build/reuse the standard snapshot after an
+  // import or eligibility change. The request path must never build it.
+  await query('SELECT pack1_build_serving_snapshot($1,$2,$3)',[corpusVersion,DRAFT_RUN_DIFFICULTY_VERSION,SERVING_POLICY_VERSION]);
+  return loadPracticeContext(query,{day,corpusVersion});
+ }
+}
 const expectedSQL=`SELECT count(*)::int n FROM draft_run_serving_inventory
  WHERE snapshot_id=$1::bigint AND set_id=$2 AND pick_number BETWEEN CASE WHEN set_id='powered-cube' THEN 2 ELSE 1 END AND CASE WHEN set_id='powered-cube' THEN 11 ELSE 10 END`;
 function parameters(ctx,environment,k){return [ctx.snapshotId,environment,k.set_id,PLAYER_PRACTICE_DIFFICULTY_VERSION,ctx.modelHash,k.feature_hash];}
@@ -24,9 +43,9 @@ async function assertBatch(query,ctx,environment,k,expected){
   throw Error('Practice batch is incomplete');
  return row.id;
 }
-export async function materializePracticeDay(client,day,{corpusVersion=DRAFT_RUN_CORPUS_VERSION}={}){
- const query=(...a)=>client.query(...a),ctx=await loadPracticeContext(query,{day,corpusVersion}),results=[];
- for(const environment of envs)for(const k of ctx.sets[environment].length?practiceBatchKeys(ctx,environment):[]){
+export async function materializePracticeDay(client,day,{corpusVersion=DRAFT_RUN_CORPUS_VERSION,environments=envs}={}){
+ const requested=checkedEnvironments(environments),query=(...a)=>client.query(...a),ctx=await preparePracticeContext(query,{day,corpusVersion}),results=[];
+ for(const environment of requested)for(const k of ctx.sets[environment].length?practiceBatchKeys(ctx,environment):[]){
   const params=parameters(ctx,environment,k),setId=k.set_id;
   await query('BEGIN');
   try{
@@ -56,12 +75,12 @@ export async function materializePracticeDay(client,day,{corpusVersion=DRAFT_RUN
  }
  return {day,results};
 }
-export async function verifyPracticeDay(client,day,{corpusVersion=DRAFT_RUN_CORPUS_VERSION}={}){
- const query=(...a)=>client.query(...a),results=[];
+export async function verifyPracticeDay(client,day,{corpusVersion=DRAFT_RUN_CORPUS_VERSION,environments=envs}={}){
+ const requested=checkedEnvironments(environments),query=(...a)=>client.query(...a),results=[];
  await query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
  try{
   const ctx=await loadPracticeContext(query,{day,corpusVersion});
-  for(const environment of envs){
+  for(const environment of requested){
    if(!ctx.sets[environment].length)continue;
    const scope=await loadPracticeRatingScope(query,ctx,environment);
    for(const k of practiceBatchKeys(ctx,environment)){
@@ -105,6 +124,7 @@ export async function prunePracticeCache(client,days,{corpusVersion=DRAFT_RUN_CO
  }catch(error){await query('ROLLBACK');throw error;}
 }
 export async function refreshPractice(client,now=new Date(),options={}){
+ if(options.environments)throw Error('Practice refresh must prepare every environment before retention');
  const days=practiceRefreshDays(now),results=[];
  for(const day of days)results.push(await materializePracticeDay(client,day,options));
  return {days:results,retention:await prunePracticeCache(client,days,options)};

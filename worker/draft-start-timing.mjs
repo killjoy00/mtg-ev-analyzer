@@ -4,7 +4,7 @@ const rounded=value=>Math.round(value*100)/100;
 // These fields are fixed, low-cardinality diagnostic categories. Never carry
 // an exception message, stack, SQL text, constraint name or user identifier.
 const failureTimings=new WeakMap();
-const phasesAllowed=new Set(['player','body','attribution','identity','capability','idempotency','daily_session','daily_schedule','quota','selection','metadata','session_insert','analytics_insert','response','first_puzzle']);
+const phasesAllowed=new Set(['player','body','attribution','identity','capability','idempotency','daily_session','daily_schedule','quota','selection','metadata','session_insert','analytics_insert','response','first_puzzle','practice_rating_scope']);
 const errorTypes=new Set(['Error','TypeError','ReferenceError','RangeError','SyntaxError','AbortError','TimeoutError']);
 export function draftFailureTiming(response,error){
   const attach=error&&typeof error==='object'?failureTimings.get(error):null;

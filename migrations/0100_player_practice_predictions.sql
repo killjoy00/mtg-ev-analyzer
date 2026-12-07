@@ -31,23 +31,42 @@ CREATE INDEX IF NOT EXISTS player_practice_rating_match_idx
  ON public.draft_run_player_practice_predictions(batch_id,band,trophy,score,puzzle_id)
  INCLUDE(slot,round);
 REVOKE ALL ON public.draft_run_player_practice_batches,public.draft_run_player_practice_predictions FROM PUBLIC;
--- Prevent silent loss or alteration of completed predictions. Insert batches
--- before publication; cascaded retention deletes see the removed parent.
+-- Lock each affected parent batch once per statement. Finalization and
+-- mutation serialize on the same parent row, including concurrent inserts
+-- and the final UPDATE. Statement-level transition tables avoid a parent
+-- index lookup for every scored puzzle in a million-row cold preparation.
 CREATE OR REPLACE FUNCTION public.pack1_guard_player_practice_prediction() RETURNS trigger
 LANGUAGE plpgsql SET search_path=public,pg_temp AS $$
+DECLARE published boolean;
 BEGIN
- IF TG_OP IN ('UPDATE','DELETE') AND EXISTS(SELECT 1 FROM draft_run_player_practice_batches WHERE id=OLD.batch_id AND completed_at IS NOT NULL) THEN
-  RAISE EXCEPTION 'Published Practice prediction is immutable';
+ IF TG_OP='INSERT' THEN
+  FOR published IN SELECT b.completed_at IS NOT NULL FROM draft_run_player_practice_batches b
+    WHERE b.id IN (SELECT DISTINCT batch_id FROM new_rows) ORDER BY b.id FOR SHARE OF b
+  LOOP IF published THEN RAISE EXCEPTION 'Published Practice prediction is immutable'; END IF; END LOOP;
+ ELSIF TG_OP='DELETE' THEN
+  -- Parent-driven retention cascades see the removed parent, so they remain
+  -- valid. Direct mutation of a still-published batch fails closed.
+  FOR published IN SELECT b.completed_at IS NOT NULL FROM draft_run_player_practice_batches b
+    WHERE b.id IN (SELECT DISTINCT batch_id FROM old_rows) ORDER BY b.id FOR SHARE OF b
+  LOOP IF published THEN RAISE EXCEPTION 'Published Practice prediction is immutable'; END IF; END LOOP;
+ ELSE
+  FOR published IN SELECT b.completed_at IS NOT NULL FROM draft_run_player_practice_batches b
+    WHERE b.id IN (SELECT batch_id FROM old_rows UNION SELECT batch_id FROM new_rows) ORDER BY b.id FOR SHARE OF b
+  LOOP IF published THEN RAISE EXCEPTION 'Published Practice prediction is immutable'; END IF; END LOOP;
  END IF;
- IF TG_OP IN ('INSERT','UPDATE') AND EXISTS(SELECT 1 FROM draft_run_player_practice_batches WHERE id=NEW.batch_id AND completed_at IS NOT NULL) THEN
-  RAISE EXCEPTION 'Published Practice prediction is immutable';
- END IF;
- RETURN CASE WHEN TG_OP='DELETE' THEN OLD ELSE NEW END;
+ RETURN NULL;
 END;
 $$;
 DROP TRIGGER IF EXISTS player_practice_prediction_immutable ON public.draft_run_player_practice_predictions;
-CREATE TRIGGER player_practice_prediction_immutable BEFORE INSERT OR UPDATE OR DELETE ON public.draft_run_player_practice_predictions
-FOR EACH ROW EXECUTE FUNCTION public.pack1_guard_player_practice_prediction();
+DROP TRIGGER IF EXISTS player_practice_prediction_insert_guard ON public.draft_run_player_practice_predictions;
+DROP TRIGGER IF EXISTS player_practice_prediction_update_guard ON public.draft_run_player_practice_predictions;
+DROP TRIGGER IF EXISTS player_practice_prediction_delete_guard ON public.draft_run_player_practice_predictions;
+CREATE TRIGGER player_practice_prediction_insert_guard AFTER INSERT ON public.draft_run_player_practice_predictions
+REFERENCING NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION public.pack1_guard_player_practice_prediction();
+CREATE TRIGGER player_practice_prediction_update_guard AFTER UPDATE ON public.draft_run_player_practice_predictions
+REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION public.pack1_guard_player_practice_prediction();
+CREATE TRIGGER player_practice_prediction_delete_guard AFTER DELETE ON public.draft_run_player_practice_predictions
+REFERENCING OLD TABLE AS old_rows FOR EACH STATEMENT EXECUTE FUNCTION public.pack1_guard_player_practice_prediction();
 -- Finalization is a one-way transition and independently proves coverage
 -- against the exact immutable serving inventory, including its pick depth.
 CREATE OR REPLACE FUNCTION public.pack1_finalize_player_practice_batch() RETURNS trigger

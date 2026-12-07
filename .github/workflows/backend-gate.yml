@@ -61,6 +61,8 @@ on:
       - 'scripts/score-puzzle-selection.mjs'
       - 'scripts/run-player-daily-precompute.sh'
       - 'scripts/packone-materialize-player-daily.mjs'
+      - 'scripts/packone-materialize-player-practice.mjs'
+      - '.github/workflows/player-practice-precompute.yml'
       - 'scripts/packone-player-difficulty-env-inventory.mjs'
       - '.github/workflows/player-daily-precompute.yml'
       - 'corpus/card-strength/**'
@@ -215,7 +217,7 @@ jobs:
       matrix:
         domain: ${{ fromJSON(needs.precheck.result == 'success' && needs.precheck.outputs.neon_domains_json || '["account","subscriptions","draft_run","daily","corpus","corpus_readiness","seasons"]') }}
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ matrix.domain == 'daily' && (github.head_ref == 'feature/1986-player-daily-integration' || github.head_ref == 'fix/1986-single-release-activation') && 75 || 40 }}
+    timeout-minutes: ${{ ((matrix.domain == 'daily' && (github.head_ref == 'feature/1986-player-daily-integration' || github.head_ref == 'fix/1986-single-release-activation')) || (matrix.domain == 'draft_run' && github.head_ref == 'feat/2018-player-practice-difficulty')) && 75 || 40 }}
     env:
       # Routine suites stay below the project's 8 CU ceiling. At 2 CU on #1323,
       # draft_run and corpus saturated 2 CU in prior measurements. Split the
@@ -233,7 +235,7 @@ jobs:
           node-version: 24
 
       - name: Install pinned native PostgreSQL test dependencies
-        if: matrix.domain == 'daily'
+        if: matrix.domain == 'daily' || matrix.domain == 'draft_run'
         run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Verify Neon CI credential
