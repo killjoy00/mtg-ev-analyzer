@@ -28,6 +28,9 @@ async function control(page,locators,timeout=12000){
 }
 async function required(page,specs){const found=await control(page,specs);if(!found)throw Error('native-editor-control-missing');return found;}
 const CREATOR_SETTINGS=ORIGIN+'/edit/about';
+// Ordinary browser-visible new-post URL. A signed-out request redirects
+// to Patreon's login. Never call an undocumented write API.
+const NEW_POST=ORIGIN+'/posts/new';
 const CREATOR_SLUG='packone';
 const urlLabel=/^(?:Your Patreon URL|Patreon URL|Custom URL|Vanity URL|Page URL)$/i;
 const creatorPath=value=>['/c/'+CREATOR_SLUG,'/'+CREATOR_SLUG].includes(value.replace(/\/$/,'').toLowerCase());
@@ -105,6 +108,137 @@ export async function openNativeCreator({env=process.env,chromiumImpl,connect=fa
   }
   return {context,page,close:()=>context.close()};
  }catch(error){await context.close().catch(()=>{});if(closed&&error.message.includes('Target page'))throw Error('native-editor-browser-closed');throw error;}
+}
+
+
+// A real blank standard post editor is the only acceptable destination.
+// In particular, never reuse a non-empty draft or assume a click succeeded.
+const titleControls=[
+ role('textbox',/^(?:Title|Post title|Add a title)$/i),
+ p=>p.getByPlaceholder(/^(?:Title|Post title|Add a title|Enter a title)$/i),
+ css('input[name="title"],textarea[name="title"]'),
+ css('[contenteditable="true"][data-placeholder="Title"],[contenteditable="true"][aria-label="Title"]')
+];
+const bodyControls=[
+ role('textbox',/^(?:Content|Description|Body|Post body|Post content|Write your post)$/i),
+ css('[contenteditable="true"].tiptap,[contenteditable="true"].ProseMirror'),
+ css('[contenteditable="true"][role="textbox"]'),
+ css('[contenteditable="true"]')
+];
+const createName=/^(?:Create(?: a)?(?: post)?|Create icon|New post)$/i;
+const postName=/^(?:Post|New post|Create (?:a )?post)$/i;
+const newPostControls=[
+ role('menuitem',postName),role('link',postName),role('button',postName),
+ p=>p.getByRole('menu').getByText(postName,{exact:true}),
+ p=>p.getByRole('dialog').getByText(postName,{exact:true}),
+ p=>p.getByText(/^Post$/i,{exact:true}).locator('xpath=ancestor-or-self::*[self::a or self::button or @role="menuitem" or @role="button"][1]')
+];
+const creatorControls=[
+ role('button',createName),role('link',createName),role('menuitem',createName),
+ p=>p.getByTitle(createName).locator('xpath=ancestor-or-self::*[self::a or self::button or @role="button" or @role="menuitem"][1]'),
+ p=>p.getByText(/^Create$/i,{exact:true}).locator('xpath=ancestor-or-self::*[self::a or self::button or @role="button" or @role="menuitem"][1]'),
+ // Patreon replaced the labelled Create button with a small plus in the
+ // left navigation. Never click an unlabeled plus elsewhere in the page.
+ p=>p.locator('nav,[role="navigation"],aside,[role="complementary"]').getByRole('button',{name:/^(?:\+|Create icon)$/i}),
+ p=>p.locator('nav,[role="navigation"],aside,[role="complementary"]').getByRole('link',{name:/^(?:\+|Create icon)$/i})
+];
+const navigationError=code=>Object.assign(Error(code),{nativeDiagnosticCode:code});
+const NAVIGATION_CODES=new Set(['native-diagnostic-navigation-ambiguous','native-diagnostic-navigation-closed','native-diagnostic-navigation-login','native-diagnostic-navigation-menu','native-diagnostic-navigation-route','native-diagnostic-navigation-existing-draft','native-diagnostic-navigation-editor']);
+export const nativeNavigationDiagnosticCode=value=>NAVIGATION_CODES.has(value)?value:null;
+async function titleValue(loc){
+ return loc.evaluate(e=>('value' in e)?String(e.value):String(e.innerText||e.textContent||''));
+}
+async function editorFields(page,timeout=300){
+ const title=await control(page,titleControls,timeout);
+ if(!title||!await title.isEditable())return null;
+ // Prefer editor-specific body controls. A generic fallback must identify
+ // exactly one distinct editable other than the already proven title.
+ let body=null;
+ for(const spec of bodyControls){
+  const matches=spec(page),count=await matches.count(),eligible=[];
+  if(count>50)continue;
+  for(let i=0;i<count;i++){
+   const candidate=matches.nth(i);
+   if(!await candidate.isVisible()||!await candidate.isEditable())continue;
+   const th=await title.elementHandle();
+   try{if(!await candidate.evaluate((e,t)=>e===t||e.contains(t)||t.contains(e),th))eligible.push(candidate);}
+   finally{await th?.dispose();}
+  }
+  if(eligible.length===1){body=eligible[0];break;}
+ }
+ if(!body)return null;
+ return {title,body};
+}
+async function blankPostFields(page){
+ if(page.isClosed())throw navigationError('native-diagnostic-navigation-closed');
+ if(!creatorUrl(page))throw navigationError('native-diagnostic-navigation-login');
+ const fields=await editorFields(page);
+ if(!fields)return null;
+ const {title,body}=fields;
+ // A Publish control is required to distinguish a post editor from a
+ // creator settings form; it is never clicked by navigation/diagnostic.
+ const publish=await control(page,[role('button',/^Publish(?: now)?$/i)],150);
+ if(!publish)return null;
+ if(normalText(await titleValue(title))||normalText(await body.innerText())||await body.locator('img').count())
+  throw navigationError('native-diagnostic-navigation-existing-draft');
+ return {page,title,body};
+}
+async function chosenPage(context,original,initial){
+ const extra=context.pages().filter(p=>!initial.has(p)&&!p.isClosed());
+ if(extra.length>1)throw navigationError('native-diagnostic-navigation-ambiguous');
+ if(extra.length===1)return extra[0];
+ if(original.isClosed())throw navigationError('native-diagnostic-navigation-closed');
+ return original;
+}
+async function waitForBlankPost(context,original,initial,timeout){
+ const until=Date.now()+timeout;
+ do{
+  const page=await chosenPage(context,original,initial);
+  if(page.url()==='about:blank'){await sleep(150);continue;}
+  const blank=await blankPostFields(page);
+  if(blank){await page.bringToFront();return blank;}
+  if(Date.now()>=until)break;
+  await sleep(200);
+ }while(Date.now()<until);
+ return null;
+}
+// This helper is called ONLY after the authenticated Pack One creator
+// proof. Try the documented left-nav Create/Post path. If no Create
+// control is visible, navigate once to the normal new-post URL instead.
+// Never try another creation action after a click or direct navigation.
+export async function openBlankNativePost(session,{timeout=16000,findTimeout=2500}={}){
+ const {context,page}=session;
+ if(!creatorUrl(page))throw navigationError('native-diagnostic-navigation-login');
+ const initial=new Set(context.pages());
+ const create=await control(page,creatorControls,findTimeout);
+ if(!create){
+  try{await page.goto(NEW_POST,{waitUntil:'domcontentloaded',timeout:30000});}
+  catch{throw navigationError('native-diagnostic-navigation-route');}
+  const result=await waitForBlankPost(context,page,initial,timeout);
+  if(!result)throw navigationError('native-diagnostic-navigation-route');
+  return result;
+ }
+ try{await create.click();}
+ catch{throw navigationError('native-diagnostic-navigation-menu');}
+ const until=Date.now()+timeout;
+ do{
+  const current=await chosenPage(context,page,initial);
+  if(current.url()!=='about:blank'){
+   if(!creatorUrl(current))throw navigationError('native-diagnostic-navigation-login');
+   const blank=await blankPostFields(current);
+   if(blank){await current.bringToFront();return blank;}
+   const post=await control(current,newPostControls,250);
+   if(post){
+    try{await post.click();}
+    catch{throw navigationError('native-diagnostic-navigation-menu');}
+    const result=await waitForBlankPost(context,page,initial,timeout);
+    if(!result)throw navigationError('native-diagnostic-navigation-editor');
+    return result;
+   }
+  }
+  await sleep(200);
+ }while(Date.now()<until);
+ throw navigationError('native-diagnostic-navigation-menu');
 }
 
 // Extract only semantic content and image properties. This callback runs in
@@ -187,7 +321,7 @@ export async function uploadInlineImage(page,body,marker,media){
  }
  throw Error('native-editor-inline-file-control-missing');
 }
-const publicName=/^(?:Public|Everyone|Anyone|Anyone who visits your (?:page|Patreon)|Free members and public visitors)$/i;
+const publicName=/^(?:Public|Everyone(?: \(recommended\))?|Anyone|Anyone who visits your (?:page|Patreon))$/i;
 const freeName=/^Free access$/i;
 const choices=name=>[role('radio',name),role('menuitemradio',name),role('option',name),role('button',name)];
 async function selectedChoice(loc){
@@ -249,27 +383,26 @@ export const NATIVE_DIAGNOSTIC_TITLE='Pack One publisher diagnostic — DO NOT P
 export async function publishNativeInEditor({session,editorial,media,pack,onSubmit,diagnostic=false}){
  if(!checkNativePackage(pack)||(diagnostic?onSubmit!==undefined:typeof onSubmit!=='function'))throw Error('native-editor-package-invalid');
  const draftTitle=diagnostic?NATIVE_DIAGNOSTIC_TITLE:editorial.title;
- const {context,page}=session;
- let stage='creator';
+ const {context}=session;
+ let page=session.page,stage='creator';
  try{
   await assertNativeCreator(page);
   await page.bringToFront();
   await context.grantPermissions(['clipboard-read','clipboard-write'],{origin:ORIGIN});
   stage='create';
-  const create=await required(page,[role('button',/^(?:Create(?: a)?(?: post)?|New post)$/i),role('link',/^(?:Create(?: a)?(?: post)?|New post)$/i)]);
-  await create.click();
-  const post=await control(page,[role('menuitem',/^Post$/i),role('link',/^Post$/i),role('button',/^Post$/i)],2500);
-  if(post)await post.click();
+  const editor=await openBlankNativePost({context,page});
+  page=editor.page;
+  const {title,body}=editor;
   stage='editor';
-  // Patreon's standard text post editor. No image-gallery post or attachments.
-  const title=await required(page,[role('textbox',/^Title$/i),p=>p.getByPlaceholder(/title/i),css('input[name="title"]'),css('textarea[name="title"]')]);
-  const body=await required(page,[role('textbox',/^(?:Content|Description|Body|Post body)$/i),css('[contenteditable="true"].tiptap'),css('[contenteditable="true"][role="textbox"]'),css('[contenteditable="true"]')]);
-  if(!creatorUrl(page)||await title.inputValue()||normalText(await body.innerText())||(await body.locator('img').count()))throw Error('native-editor-not-new-draft');
+  // Check the account again in the actual editor, including a new tab.
+  await assertNativeCreator(page);
+  await page.bringToFront();
+  if(!creatorUrl(page)||normalText(await titleValue(title))||normalText(await body.innerText())||(await body.locator('img').count()))throw Error('native-editor-not-new-draft');
   stage='audience';
   await choosePublic(page);
   stage='text';
   await title.fill(draftTitle);
-  if(await title.inputValue()!==draftTitle)throw Error('native-editor-title-mismatch');
+  if(await titleValue(title)!==draftTitle)throw Error('native-editor-title-mismatch');
 
   // Paste native headings and paragraphs with a unique short placeholder per
   // inline media position. Use the documented inline file chooser, never
@@ -301,7 +434,7 @@ export async function publishNativeInEditor({session,editorial,media,pack,onSubm
    if(Date.now()>=expectedUntil)throw Error('native-editor-draft-content-mismatch');
    await sleep(400);
   }
-  if(await title.inputValue()!==draftTitle||!creatorUrl(page)||await body.locator('[data-type="paywallBreakpoint"]').count())throw Error('native-editor-draft-invalid');
+  if(await titleValue(title)!==draftTitle||!creatorUrl(page)||await body.locator('[data-type="paywallBreakpoint"]').count())throw Error('native-editor-draft-invalid');
   // Recheck audience and all names immediately before the external handoff.
   stage='audience';
   await assertPublicAudience(page);
@@ -327,9 +460,11 @@ export async function publishNativeInEditor({session,editorial,media,pack,onSubm
    await sleep(250);
   }
   return {submitted:true};
- }catch{
-  // Never send raw provider exceptions or personal data outside the editor.
-  throw Object.assign(Error('native-editor-stage-'+stage),{nativeReviewStage:stage});
+ }catch(error){
+  // Only a closed diagnostic enum may be shown locally. The production
+  // review-stage protocol remains unchanged; no raw provider error leaves.
+  throw Object.assign(Error('native-editor-stage-'+stage),{nativeReviewStage:stage,
+   nativeDiagnosticCode:nativeNavigationDiagnosticCode(error?.nativeDiagnosticCode)});
  }finally{
   // Do not leave a named result or an image on the user's system clipboard.
   await page.evaluate(()=>navigator.clipboard.writeText('')).catch(()=>{});
