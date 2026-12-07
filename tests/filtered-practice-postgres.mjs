@@ -230,7 +230,8 @@ try{
  const environment='powered-cube',setIds=['powered-cube'];
  const [key]=practiceBatchKeys(ctx,environment);
  const batch=(await q("INSERT INTO draft_run_player_practice_batches(snapshot_id,serving_revision,environment,set_id,difficulty_version,model_hash,feature_hash,created_for_day,calendar_hash) VALUES($1::bigint,$2::bigint,$3,$4,$5,$6,$7,$8::date,$9) RETURNING id::text",[snapshotId,snapshotRevision,environment,key.set_id,PLAYER_PRACTICE_DIFFICULTY_VERSION,ctx.modelHash,key.feature_hash,today,ctx.calendarHash])).rows[0].id;
- const calibrated=new Map(),cubeEntries=entries.filter(e=>e.set==='powered-cube');
+ const calibrated=new Map(),cubeEntries=entries.filter(e=>e.set==='powered-cube'&&e.pick>=2&&e.pick<=maxRunPick('powered-cube'));
+ assert.ok(entries.some(e=>e.set==='powered-cube'&&e.pick>maxRunPick('powered-cube')),'Fixture contains archived out-of-window picks');
  const slots=['easy','medium-normal','medium-split','hard'];
  const ratingValues=[[.75,.85],[.5,.76],[.45,.85],[.35,.6]];
  for(const [i,e] of cubeEntries.entries()){

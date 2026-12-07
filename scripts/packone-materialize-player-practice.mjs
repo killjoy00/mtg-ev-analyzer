@@ -8,7 +8,7 @@ import {PLAYER_PRACTICE_DIFFICULTY_VERSION} from '../worker/player-practice-diff
 import {inventoryChoiceSQL} from './packone-player-difficulty-env-inventory.mjs';
 const envs=['mixed','latest','powered-cube'];
 const expectedSQL=`SELECT count(*)::int n FROM draft_run_serving_inventory
- WHERE snapshot_id=$1::bigint AND set_id=$2`;
+ WHERE snapshot_id=$1::bigint AND set_id=$2 AND pick_number BETWEEN CASE WHEN set_id='powered-cube' THEN 2 ELSE 1 END AND CASE WHEN set_id='powered-cube' THEN 11 ELSE 10 END`;
 function parameters(ctx,environment,k){return [ctx.snapshotId,environment,k.set_id,PLAYER_PRACTICE_DIFFICULTY_VERSION,ctx.modelHash,k.feature_hash];}
 const keySQL='snapshot_id=$1::bigint AND environment=$2 AND set_id=$3 AND difficulty_version=$4 AND model_hash=$5 AND feature_hash=$6';
 async function expectedCount(query,ctx,setId){
@@ -69,7 +69,7 @@ export async function verifyPracticeDay(client,day,{corpusVersion=DRAFT_RUN_CORP
     const batchId=await assertBatch(query,ctx,environment,k,expected);
     // Exact membership, not just cardinality. Missing/unexpected rows fail.
     const row=(await query(`SELECT NOT EXISTS(
-       SELECT i.puzzle_id FROM draft_run_serving_inventory i WHERE i.snapshot_id=$1::bigint AND i.set_id=$2
+       SELECT i.puzzle_id FROM draft_run_serving_inventory i WHERE i.snapshot_id=$1::bigint AND i.set_id=$2 AND i.pick_number BETWEEN CASE WHEN i.set_id='powered-cube' THEN 2 ELSE 1 END AND CASE WHEN i.set_id='powered-cube' THEN 11 ELSE 10 END
        EXCEPT SELECT p.puzzle_id FROM draft_run_player_practice_predictions p WHERE p.batch_id=$3::bigint
      ) exact`,[ctx.snapshotId,k.set_id,batchId])).rows[0];
     if(row?.exact!==true||!scope.batches.some(b=>b.batch_id===batchId))throw Error('Practice batch membership mismatch');
