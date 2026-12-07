@@ -69,7 +69,7 @@ export async function nativeAdminAction(body,{query,find,clock}){
    if(!await recoveryReady(query)||await enabled(query))fail('native-rearm-paused-required');
    const previous=await receipt(query,end);
    const old=await one(query,'SELECT original_public_url FROM patreon_weekly_native_replacements WHERE week_end=$1::date',[end]);
-   if(!previous||previous.state!=='review'||previous.public_url||previous.published_at||previous.snapshot_ticket_sha256!==body.expected_ticket_sha256||!old)fail('native-rearm-ineligible');
+   if(!previous||!['claimed','handoff','queued','review'].includes(previous.state)||previous.public_url||previous.published_at||previous.snapshot_ticket_sha256!==body.expected_ticket_sha256||!old)fail('native-rearm-ineligible');
    // The official API rejects existing nonpublic/unpublished matches too.
    // Owner cleanup confirmation covers blank or renamed private drafts.
    await absent(find,nativeTitle(end),{...old,week_end:end});
@@ -146,9 +146,12 @@ export async function nativeDeviceAction(body,{query,find,clock,tokenHash,seal,o
   case 'native-queued':
   case 'native-review':{
    fields(body,body.action==='native-review'?['action','ticket','manifest_sha256','failure_stage']:['action','ticket','manifest_sha256']);
-   const {d}=await bound();
-   if(body.action==='native-queued')await query("UPDATE patreon_weekly_native_runs SET state='queued',last_status='queued' WHERE week_end=$1::date AND state='handoff' AND last_status='publish-confirmed' AND snapshot_ticket_sha256=$2",[d.end,nativeHash(body.ticket)]);
-   else {
+   const {d,r}=await bound();
+   if(body.action==='native-queued'){
+    if(r.state==='queued'||r.state==='verified')return {status:'queued-awaiting-verification'};
+    const queued=await one(query,"UPDATE patreon_weekly_native_runs SET state='queued',last_status='queued' WHERE week_end=$1::date AND state='handoff' AND last_status='publish-confirmed' AND snapshot_ticket_sha256=$2 RETURNING state",[d.end,nativeHash(body.ticket)]);
+    if(!queued)fail('native-publish-confirmation-required');
+   }else {
     if(body.failure_stage!==undefined&&!NATIVE_REVIEW_STAGES.includes(body.failure_stage))fail('native-invalid-request',400);
     const stage=nativeReviewStage(body.failure_stage);
     await query("UPDATE patreon_weekly_native_runs SET state='review',last_status=CASE WHEN last_status IN ('publish-confirmed','queued') THEN 'review-after-confirm-' ELSE 'review-before-confirm-' END||$3 WHERE week_end=$1::date AND state IN ('claimed','handoff','queued') AND snapshot_ticket_sha256=$2",[d.end,nativeHash(body.ticket),stage]);
