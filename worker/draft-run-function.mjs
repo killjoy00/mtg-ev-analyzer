@@ -73,7 +73,7 @@ async function session(id,owner) {
 
 async function share(id) {
   if(!/^[a-f0-9]{24}$/.test(id||'')) fail('Invalid shared run.');
-  const r=await query('SELECT sh.id,sh.session_id,sh.display_name,sh.score,sh.puzzle_ids,s.player_id owner_player_id,s.environment,s.corpus_version,s.scoring_version,s.difficulty_version,s.selection_version,s.serving_policy_version,s.source_components,s.custom_set_ids FROM draft_run_shares sh JOIN draft_run_sessions s ON s.id=sh.session_id WHERE sh.id=$1',[id]);
+  const r=await query('SELECT sh.id,sh.session_id,sh.display_name,sh.score,sh.puzzle_ids,s.player_id owner_player_id,s.environment,s.corpus_version,s.scoring_version,s.difficulty_version,s.selection_version,s.serving_policy_version,s.source_components,s.custom_set_ids FROM draft_run_shares sh JOIN draft_run_sessions s ON s.id=sh.session_id WHERE sh.id=$1 AND s.practice_filters IS NULL',[id]);
   if(!r.rows[0]) fail('Shared run not found.',404);
   return {...r.rows[0],score:Number(r.rows[0].score),puzzle_ids:parse(r.rows[0].puzzle_ids),source_components:parse(r.rows[0].source_components||'[]'),custom_set_ids:parse(r.rows[0].custom_set_ids||'[]')};
 }
@@ -542,6 +542,7 @@ async function reportDecision(request,id) {
 
 async function createShare(request,id) {
   const owner=await player(request),s=await session(id,owner);
+  if(s.practice_filters!=null)fail('Custom Practice runs can’t be shared.',409);
   if(s.answers.length!==runLength(s)) fail('Finish the run before sharing it.');
   if(s.day)return json({daily:true,day:s.day,environment:environmentOf(s),url:`/?game=draft-run&daily=1${environmentOf(s)!=='mixed'?'&set='+environmentOf(s):''}`});
   if(s.creator_challenge_id) {

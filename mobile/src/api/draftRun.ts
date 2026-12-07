@@ -104,6 +104,7 @@ export type DraftRunState = {
   run_length: number;
   set_reroll_allowed: boolean;
   custom_set_ids?: string[];
+  practice_filters?: Record<string, unknown> | null;
   rerolls: {
     set: number;
     pack: number;

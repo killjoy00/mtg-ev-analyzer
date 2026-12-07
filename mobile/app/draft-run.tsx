@@ -1180,7 +1180,7 @@ function DraftRunScreen({
   };
 
   const shareResult = async () => {
-    if (state.status !== 'ready' || !state.run.complete || sharing) return;
+    if (state.status !== 'ready' || !state.run.complete || state.run.practice_filters != null || sharing) return;
     const resultRun = state.run;
     setShareError(null);
     setSharing(true);
@@ -1450,7 +1450,7 @@ function DraftRunScreen({
               <Text style={styles.inlineLinkText}>All Dailies</Text>
             </Pressable>
           ) : null}
-          {!realDaily ? (
+          {!realDaily && run.practice_filters == null ? (
             <>
               <Pressable
                 accessibilityRole="button"

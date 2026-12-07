@@ -1,4 +1,3 @@
-import {standardGameResultSql} from './custom-practice-stats.mjs';
 import {DRAFT_RUN_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
 // Read-only, bounded admin reporting. These routes are mounted only *after*
 // account-session authentication and pack1_admins authorization in handleAdmin.
@@ -81,16 +80,18 @@ days AS (
   WHERE s.report_day BETWEEN $1::date-13 AND $1::date
   GROUP BY d.kind,d.label
 ), custom_usage AS MATERIALIZED (
+  -- Accepted/persisted completion dates are authoritative. A completed
+  -- legacy row without either stamp uses its last update as an estimate.
   SELECT s.player_id,(s.created_at AT TIME ZONE 'America/Los_Angeles')::date start_day,
-    (coalesce(s.completion_accepted_at,s.result_persisted_at) AT TIME ZONE 'America/Los_Angeles')::date finish_day,
+    (coalesce(s.completion_accepted_at,s.result_persisted_at,CASE WHEN jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) THEN s.updated_at END) AT TIME ZONE 'America/Los_Angeles')::date finish_day,
     jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) complete
   FROM draft_run_sessions s JOIN players p ON p.id=s.player_id
   WHERE s.practice_filters IS NOT NULL AND NOT s.measurement_qa
     AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
     AND ((s.created_at>= (($1::date-13)::timestamp AT TIME ZONE 'America/Los_Angeles')
       AND s.created_at< (($1::date+1)::timestamp AT TIME ZONE 'America/Los_Angeles'))
-      OR (coalesce(s.completion_accepted_at,s.result_persisted_at)>= (($1::date-13)::timestamp AT TIME ZONE 'America/Los_Angeles')
-      AND coalesce(s.completion_accepted_at,s.result_persisted_at)< (($1::date+1)::timestamp AT TIME ZONE 'America/Los_Angeles')))
+      OR (coalesce(s.completion_accepted_at,s.result_persisted_at,CASE WHEN jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) THEN s.updated_at END)>= (($1::date-13)::timestamp AT TIME ZONE 'America/Los_Angeles')
+      AND coalesce(s.completion_accepted_at,s.result_persisted_at,CASE WHEN jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) THEN s.updated_at END)< (($1::date+1)::timestamp AT TIME ZONE 'America/Los_Angeles')))
 ), custom_events AS (
   SELECT player_id,start_day report_day,'start' event_kind FROM custom_usage
   UNION ALL SELECT player_id,finish_day,'completion' FROM custom_usage WHERE complete
@@ -249,8 +250,8 @@ export const ADMIN_CAMPAIGN_SQL=`WITH first_touch AS MATERIALIZED (
   FROM first_touch t
   WHERE t.created_at>=($1::date::timestamp AT TIME ZONE 'America/Los_Angeles')
     AND t.created_at<(($2::date+1)::timestamp AT TIME ZONE 'America/Los_Angeles')
-    AND NOT EXISTS(SELECT 1 FROM draft_run_sessions old WHERE old.player_id=t.player_id AND old.practice_filters IS NULL AND old.created_at<t.created_at)
-    AND NOT EXISTS(SELECT 1 FROM game_results old WHERE old.player_id=t.player_id AND old.played_at<t.created_at AND ${standardGameResultSql('old')})
+    AND NOT EXISTS(SELECT 1 FROM draft_run_sessions old WHERE old.player_id=t.player_id AND old.created_at<t.created_at)
+    AND NOT EXISTS(SELECT 1 FROM game_results old WHERE old.player_id=t.player_id AND old.played_at<t.created_at)
   GROUP BY 1,2
 ), keys AS (
   SELECT source,campaign FROM arrivals UNION SELECT source,campaign FROM daily_runs
@@ -295,12 +296,12 @@ const PLATFORM_SCOPE_CTE=`WITH bounds AS (
     (CASE WHEN s.score IS NOT NULL THEN true ELSE jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) END) complete,
     s.start_attribution_recorded_at,s.completion_accepted_at,
     coalesce(s.day,(s.created_at AT TIME ZONE 'America/Los_Angeles')::date) start_day,
-    coalesce(s.day,(coalesce(s.completion_accepted_at,s.result_persisted_at) AT TIME ZONE 'America/Los_Angeles')::date) finish_day,
+    coalesce(s.day,(coalesce(s.completion_accepted_at,s.result_persisted_at,CASE WHEN jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) THEN s.updated_at END) AT TIME ZONE 'America/Los_Angeles')::date) finish_day,
     CASE WHEN s.start_platform='unknown' AND s.start_native_transport THEN 'native_unknown' ELSE s.start_platform END start_platform,
     CASE WHEN s.completion_platform='unknown' AND s.completion_native_transport THEN 'native_unknown' ELSE s.completion_platform END completion_platform,
     CASE WHEN s.day IS NOT NULL THEN true ELSE s.created_at>=b.lo AND s.created_at<b.hi END started_in_window,
     CASE WHEN s.day IS NOT NULL THEN true ELSE
-      coalesce(coalesce(s.completion_accepted_at,s.result_persisted_at)>=b.lo AND coalesce(s.completion_accepted_at,s.result_persisted_at)<b.hi,false) END finished_in_window,
+      coalesce(coalesce(s.completion_accepted_at,s.result_persisted_at,CASE WHEN jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) THEN s.updated_at END)>=b.lo AND coalesce(s.completion_accepted_at,s.result_persisted_at,CASE WHEN jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) THEN s.updated_at END)<b.hi,false) END finished_in_window,
     s.day IS NULL AND s.completion_accepted_at IS NULL AND s.result_persisted_at IS NOT NULL legacy_finish_time,
     s.day IS NULL AND s.completion_accepted_at IS NULL AND s.result_persisted_at IS NULL unplaced_finish_time
   FROM draft_run_sessions s JOIN players p ON p.id=s.player_id

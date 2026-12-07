@@ -1,4 +1,3 @@
-import {standardGameResultSql} from './custom-practice-stats.mjs';
 import {handleSponsorshipAdmin} from './sponsorship-admin.mjs';
 import {handleLabAdmin} from './lab-editorial.mjs';
 import {youtubeReport} from './youtube-report.mjs';
@@ -113,9 +112,9 @@ const HABIT_METRICS_SQL=`WITH eligible_daily_sessions AS (
   SELECT min(created_at) started_at FROM analytics_events WHERE event_name='acquisition_touch'
 ), first_activity AS MATERIALIZED (
   SELECT f.player_id,least(
-    coalesce((SELECT min(s.created_at) FROM draft_run_sessions s WHERE s.player_id=f.player_id AND s.practice_filters IS NULL),'infinity'::timestamptz),
-    coalesce((SELECT min(e.created_at) FROM analytics_events e WHERE e.player_id=f.player_id AND e.event_name NOT IN ('acquisition_touch','custom_practice_started','custom_practice_completed')),'infinity'::timestamptz),
-    coalesce((SELECT min(g.played_at) FROM game_results g WHERE g.player_id=f.player_id AND ${standardGameResultSql('g')}),'infinity'::timestamptz),
+    coalesce((SELECT min(s.created_at) FROM draft_run_sessions s WHERE s.player_id=f.player_id),'infinity'::timestamptz),
+    coalesce((SELECT min(e.created_at) FROM analytics_events e WHERE e.player_id=f.player_id AND e.event_name<>'acquisition_touch'),'infinity'::timestamptz),
+    coalesce((SELECT min(g.played_at) FROM game_results g WHERE g.player_id=f.player_id),'infinity'::timestamptz),
     coalesce((SELECT min(sc.created_at) FROM scores sc WHERE sc.player_id=f.player_id),'infinity'::timestamptz)
   ) first_activity
   FROM cohort_first_daily f
@@ -262,7 +261,7 @@ export async function handleAdmin(request,query,readJson) {
     // history lookups repeatedly decoded wide session answers for each decision.
     // Use distinct player/puzzle keys and scan each relevant player's history
     // once instead. Keep all earlier observed encounters (tuple order) and
-    // answer timestamps, even from other dates, corpora, or QA sessions, but never Custom Practice.
+    // answer timestamps, even from other dates, corpora, QA sessions or Custom Practice.
     // In the final scope only eligible non-QA observations/picks use the flag.
     // Strictly earlier session creation also excludes the current session.
     // The answers column is a JSON array; only a string puzzle_id matches the
@@ -296,7 +295,7 @@ export async function handleAdmin(request,query,readJson) {
     FROM history_keys GROUP BY player_id
   ), historical_sessions AS MATERIALIZED (
     SELECT ps.id,ps.player_id FROM relevant_players rp
-    JOIN draft_run_sessions ps ON ps.player_id=rp.player_id AND ps.practice_filters IS NULL
+    JOIN draft_run_sessions ps ON ps.player_id=rp.player_id  
   ), earliest_observation AS MATERIALIZED (
     SELECT DISTINCT ON (k.player_id,k.puzzle_id) k.player_id,k.puzzle_id,
       prior.first_seen_at,prior.session_id,prior.revision
@@ -308,7 +307,7 @@ export async function handleAdmin(request,query,readJson) {
   ), earliest_answer AS MATERIALIZED (
     SELECT old.player_id,entry.value#>>'{puzzle,puzzle_id}' puzzle_id,min(old.created_at) created_at
     FROM relevant_players rp
-    JOIN draft_run_sessions old ON old.player_id=rp.player_id AND old.created_at<rp.latest_session_created_at AND old.practice_filters IS NULL
+    JOIN draft_run_sessions old ON old.player_id=rp.player_id AND old.created_at<rp.latest_session_created_at
     CROSS JOIN LATERAL jsonb_array_elements(old.answers) entry(value)
     WHERE jsonb_typeof(entry.value#>'{puzzle,puzzle_id}')='string'
     GROUP BY old.player_id,entry.value#>>'{puzzle,puzzle_id}'

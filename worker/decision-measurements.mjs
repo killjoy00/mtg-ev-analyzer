@@ -7,10 +7,11 @@ export function measurementInput(body) {
 export async function observeDecision(query,s,body) {
   const {viewId}=measurementInput(body);
   if(!viewId)throw Object.assign(Error('Valid view ID required.'),{status:400});
-  if(s.practice_filters!=null)return {ok:true};
+  // Custom Practice views record exposure only; performance outcomes and
+  // observed resumes remain excluded by the mutation and resume guards.
   const result=await query(`INSERT INTO draft_run_decision_observations(session_id,revision,round,puzzle_id,observed,view_id)
     SELECT id,revision,jsonb_array_length(answers)+1,puzzle_ids->>jsonb_array_length(answers),true,$4::uuid
-    FROM draft_run_sessions WHERE id=$1::uuid AND player_id=$2::uuid AND revision=$3::int AND practice_filters IS NULL AND jsonb_array_length(answers)<jsonb_array_length(puzzle_ids)
+    FROM draft_run_sessions WHERE id=$1::uuid AND player_id=$2::uuid AND revision=$3::int AND jsonb_array_length(answers)<jsonb_array_length(puzzle_ids)
     ON CONFLICT(session_id,revision) DO UPDATE SET last_seen_at=now(),
       timing_reliable=draft_run_decision_observations.timing_reliable AND draft_run_decision_observations.view_id=EXCLUDED.view_id
     WHERE draft_run_decision_observations.outcome IS NULL RETURNING session_id`,[s.id,s.player_id,s.revision,viewId]);
@@ -45,7 +46,7 @@ export async function observeDecisionForRequest(query,id,playerId,body,attributi
       INSERT INTO draft_run_decision_observations(session_id,revision,round,puzzle_id,observed,view_id)
       SELECT id,revision,round,puzzle_id,true,$5::uuid FROM current_run
       WHERE revision=$3::int AND puzzle_id IS NOT DISTINCT FROM $4::text
-        AND $6::boolean AND in_progress AND $5::uuid IS NOT NULL AND practice_filters IS NULL
+        AND $6::boolean AND in_progress AND $5::uuid IS NOT NULL
       ON CONFLICT(session_id,revision) DO UPDATE SET last_seen_at=now(),
         timing_reliable=draft_run_decision_observations.timing_reliable AND draft_run_decision_observations.view_id=EXCLUDED.view_id
       WHERE draft_run_decision_observations.outcome IS NULL RETURNING session_id
@@ -59,7 +60,7 @@ export async function observeDecisionForRequest(query,id,playerId,body,attributi
       ON CONFLICT(session_id,resume_day,platform) DO NOTHING RETURNING session_id
     ) SELECT EXISTS(SELECT 1 FROM current_run) found,
       coalesce((SELECT revision=$3::int AND puzzle_id IS NOT DISTINCT FROM $4::text AND $6::boolean FROM current_run),false) matches,
-      (EXISTS(SELECT 1 FROM observed) OR EXISTS(SELECT 1 FROM current_run WHERE practice_filters IS NOT NULL AND revision=$3::int AND puzzle_id IS NOT DISTINCT FROM $4::text AND $6::boolean AND in_progress AND $5::uuid IS NOT NULL)) ok,EXISTS(SELECT 1 FROM resumed) resumed`,[id,playerId,revision,typeof body.puzzleId==='string'?body.puzzleId:null,viewId,validPuzzleType,platform]);
+      EXISTS(SELECT 1 FROM observed) ok,EXISTS(SELECT 1 FROM resumed) resumed`,[id,playerId,revision,typeof body.puzzleId==='string'?body.puzzleId:null,viewId,validPuzzleType,platform]);
   const row=result.rows[0],truth=value=>value===true||value==='t';
   if(!truth(row?.found))fail('Run not found.',404);
   if(!truth(row.matches))fail('Run changed.',409);

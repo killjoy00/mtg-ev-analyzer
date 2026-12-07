@@ -537,7 +537,7 @@ async function currentSeasonForProfile(playerId) {
 }
 
 async function buildProfile(playerId, meta, { own = false } = {}) {
-  const [summaryResult, bySetResult, byModeResult, recentResult, dailyHistory, liveIds, streakDates, currentSeason, trendResult] = await Promise.all([
+  const [summaryResult, bySetResult, byModeResult, recentResult, dailyHistory, liveIds, streakDates, currentSeason] = await Promise.all([
     query(
       `SELECT count(*) games,round(avg(score),1) average_score,max(score) best_score,
               count(*) FILTER (WHERE outcome='win') challenge_wins,
@@ -570,12 +570,20 @@ async function buildProfile(playerId, meta, { own = false } = {}) {
        ORDER BY mode`,
       [playerId],
     ),
-    query(
-      `SELECT id::text cursor,played_at,set_id,mode,score,grade,is_daily,outcome
-       FROM game_results
-       WHERE player_id=$1::uuid${own?'':' AND '+standardGameResultSql()}
-       ORDER BY id DESC
-       LIMIT 30`,
+    // Fetch both bounded populations in one request. A long series of Custom
+    // Practice runs must not crowd earlier standard results out of the chart.
+    query(own?
+      `WITH recent AS (
+        SELECT id,played_at,set_id,mode,score,grade,is_daily,outcome,${standardGameResultSql()} standard
+        FROM game_results WHERE player_id=$1::uuid ORDER BY id DESC LIMIT 30
+      ), standard_recent AS (
+        SELECT id,played_at,set_id,mode,score,grade,is_daily,outcome,true standard
+        FROM game_results WHERE player_id=$1::uuid AND ${standardGameResultSql()} ORDER BY id DESC LIMIT 30
+      )
+      SELECT id::text cursor,played_at,set_id,mode,score,grade,is_daily,outcome,standard
+      FROM (SELECT * FROM recent UNION SELECT * FROM standard_recent) rows ORDER BY id DESC`:
+      `SELECT id::text cursor,played_at,set_id,mode,score,grade,is_daily,outcome,true standard
+       FROM game_results WHERE player_id=$1::uuid AND ${standardGameResultSql()} ORDER BY id DESC LIMIT 30`,
       [playerId],
     ),
     dailyHistoryFor(playerId),
@@ -592,9 +600,6 @@ async function buildProfile(playerId, meta, { own = false } = {}) {
         WHERE player_id=$1::uuid AND challenge_date<=$2::date
     ) completed_days ORDER BY day`,[playerId,gameDateKey()]),
     currentSeasonForProfile(playerId),
-    // An owner's history includes Custom Practice; the chart must not, even
-    // if recent custom runs fill all thirty history rows.
-    own?query(`SELECT played_at,set_id,mode,score FROM game_results WHERE player_id=$1::uuid AND ${standardGameResultSql()} ORDER BY id DESC LIMIT 30`,[playerId]):Promise.resolve(null),
   ]);
 
   const summary = summaryResult.rows[0] || {};
@@ -612,7 +617,7 @@ async function buildProfile(playerId, meta, { own = false } = {}) {
     average_score: num(row.average_score),
     best_score: num(row.best_score),
   }));
-  const recent = recentResult.rows.map((row) => ({
+  const recent = recentResult.rows.slice(0,30).map((row) => ({
     cursor: row.cursor,
     played_at: row.played_at,
     set_id: row.set_id,
@@ -621,6 +626,7 @@ async function buildProfile(playerId, meta, { own = false } = {}) {
     grade: row.grade,
     is_daily: bool(row.is_daily),
     outcome: row.outcome || null,
+    ...(own?{custom_practice:!bool(row.standard)}:{}),
   }));
   const dates = streakDates.rows.map(row=>row.date);
   const streak = computeStreak(dates);
@@ -695,7 +701,7 @@ async function buildProfile(playerId, meta, { own = false } = {}) {
     current_season: currentSeason,
     daily_history: dailyHistory.slice(0,120),
     recent,
-    trend: [...(trendResult?.rows??recent)].slice(0, 40).reverse().map((row) => ({
+    trend: recentResult.rows.filter(row=>bool(row.standard)).slice(0,30).reverse().map((row) => ({
       played_at: row.played_at,
       score: num(row.score),
       set_id: row.set_id,
@@ -710,14 +716,14 @@ async function historyPage(playerId, cursor, limit = 25, {own=true}={}) {
   const safeCursor = /^\d+$/.test(String(cursor || '')) ? String(cursor) : null;
   const result = safeCursor
     ? await query(
-      `SELECT id::text cursor,played_at,set_id,mode,score,grade,is_daily,outcome
+      `SELECT id::text cursor,played_at,set_id,mode,score,grade,is_daily,outcome,${own?standardGameResultSql():'true'} standard
        FROM game_results
        WHERE player_id=$1::uuid AND id<$2::bigint${own?'':' AND '+standardGameResultSql()}
        ORDER BY id DESC LIMIT $3::int`,
       [playerId, safeCursor, safeLimit],
     )
     : await query(
-      `SELECT id::text cursor,played_at,set_id,mode,score,grade,is_daily,outcome
+      `SELECT id::text cursor,played_at,set_id,mode,score,grade,is_daily,outcome,${own?standardGameResultSql():'true'} standard
        FROM game_results
        WHERE player_id=$1::uuid${own?'':' AND '+standardGameResultSql()}
        ORDER BY id DESC LIMIT $2::int`,
@@ -732,6 +738,7 @@ async function historyPage(playerId, cursor, limit = 25, {own=true}={}) {
     grade: row.grade,
     is_daily: bool(row.is_daily),
     outcome: row.outcome || null,
+    ...(own?{custom_practice:!bool(row.standard)}:{}),
   }));
   return { rows, next_cursor: rows.length === safeLimit ? rows.at(-1)?.cursor || null : null };
 }
