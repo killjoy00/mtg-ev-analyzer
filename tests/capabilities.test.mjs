@@ -15,3 +15,13 @@ test('provider events cannot grant arbitrary capabilities or bypass verification
   await assert.rejects(applyProviderEvent({id:'future-provider',verifyAndResolve:async()=>({capability:'admin'})},{},query),/Invalid/);
   assert.equal(writes,0);
 });
+
+test('non-default filters require Elite even for any regular set or Cube',()=>{
+  for(const environment of ['mixed','powered-cube']){
+    const required=practiceCapability(environment,[],{filtered:true});
+    assert.equal(required,'custom_corpus');
+    assert.throws(()=>requireCapability(['account','unlimited_regular_practice','unlimited_cube_practice'],required),{status:403,capability:'custom_corpus'});
+    requireCapability(['custom_corpus'],required);
+  }
+  assert.equal(practiceCapability('mixed',[],{filtered:false}),'unlimited_regular_practice');
+});

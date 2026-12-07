@@ -7,6 +7,7 @@ import {decisionClock} from './decision-clock.mjs';
 import { sortPackByRarity } from './replay-data.mjs';
 import { escapeHtml as esc } from './html.mjs';
 import {achievementMark} from './achievement-icons.mjs';
+import {renderCustomPractice} from './custom-practice.mjs?v=4';
 import { compactDraftRunFeedback, consensusFeedback, trophyDrafterDetails, trophyDrafterFacts, trophyRevealSentence } from './draft-run-feedback.mjs?v=1';
 import {revealCardChoices,modelSupportLabel} from './draft-run-reveal.mjs?v=3';
 import {openTrophyDeck} from './trophy-deck-dialog.mjs?v=3';
@@ -74,7 +75,7 @@ const app=()=>document.querySelector('#app');
 function styles() {
   installSetGuides();
   if(document.querySelector('[data-draft-run-style]')) return;
-  const link=document.createElement('link');link.rel='stylesheet';link.href='./draft-run.css?v=27';link.dataset.draftRunStyle='1';document.head.appendChild(link);
+  const link=document.createElement('link');link.rel='stylesheet';link.href='./draft-run.css?v=31';link.dataset.draftRunStyle='1';document.head.appendChild(link);
 }
 async function api(path,body,auth=true) {
   const method=body===undefined?'GET':'POST',headers={'content-type':'application/json'};
@@ -422,8 +423,10 @@ function dailySharePanelMarkup() {
     <div id="run-share-status" role="status"></div></section>`;
 }
 function bindSharePanel() {
-  document.querySelector('#run-share').onclick=()=>shareResult();
-  document.querySelector('#run-copy-result').onclick=()=>shareResult({copy:true});
+  // Custom Practice runs can't be shared, so their result has no share buttons.
+  const shareButton=document.querySelector('#run-share'),copyButton=document.querySelector('#run-copy-result');
+  if(shareButton)shareButton.onclick=()=>shareResult();
+  if(copyButton)copyButton.onclick=()=>shareResult({copy:true});
   const scope=document.querySelector('#run-share-scope');
   if(scope)scope.onclick=()=>{shareScope=shareScope==='day'?'run':'day';refreshSharePanel();document.querySelector('#run-share-scope')?.focus();};
 }
@@ -455,6 +458,7 @@ async function loadDailySet(resultId,status) {
 }
 function resultRepeatAction() {
   if(run.day||run.comparison?.kind==='creator')return {href:'./',label:'Back to Dailies'};
+  if(run.practice_filters)return {href:'?game=draft-run&custom=1',label:'Change Filters for Another Run'};
   if(run.custom_set_ids?.length)return {href:'?game=draft-run&custom=1',label:'Choose Sets for Another Run'};
   return {href:gameUrl(),label:`Start Another ${title()}`};
 }
@@ -510,7 +514,7 @@ function renderResult() {
     ${dailySetCompleteMarkup()}
     ${run.comparison&&run.comparison.kind!=='creator'?`<p class="run-friend">${run.comparison.exact?`You: ${run.score} · ${esc(run.comparison.name)}: ${run.comparison.score}`:'You and your friend played different packs, so the scores aren’t directly comparable.'}</p>`:''}
     ${creator?.creator_post_run_note?`<blockquote class="run-friend"><strong>${esc(creator.name)} after the run:</strong> “${esc(creator.creator_post_run_note)}”</blockquote>`:''}
-    <div class="run-result-actions"><a class="button primary" data-next-daily-action href="${repeat.href}">${repeat.label}</a>${run.day?'':'<button class="button secondary" id="run-share">Challenge a friend</button><button class="button secondary" id="run-copy-result" type="button">Copy result</button>'}<a class="button secondary" href="${gameUrl('board=daily')}">Leaderboard</a><button class="button secondary" id="run-career">${run.day&&!run.leaderboard_eligible?(['username_taken','username_required','name_not_allowed'].includes(run.ranking_identity?.reason)?'Choose display name to add score':hasAccountSession()?'Add score to leaderboard':'Sign in to add score'):'View your stats'}</button></div>
+    <div class="run-result-actions"><a class="button primary" data-next-daily-action href="${repeat.href}">${repeat.label}</a>${run.day||run.practice_filters?'':'<button class="button secondary" id="run-share">Challenge a friend</button><button class="button secondary" id="run-copy-result" type="button">Copy result</button>'}<a class="button secondary" href="${gameUrl('board=daily')}">Leaderboard</a><button class="button secondary" id="run-career">${run.day&&!run.leaderboard_eligible?(['username_taken','username_required','name_not_allowed'].includes(run.ranking_identity?.reason)?'Choose display name to add score':hasAccountSession()?'Add score to leaderboard':'Sign in to add score'):'View your stats'}</button></div>
     ${run.day?'<p data-all-dailies hidden><a class="text-button" href="./">All Dailies</a></p>':''}
     ${run.day&&!run.comparison&&!run.creator_challenge_id&&!creator?`<div class="sponsor-result" data-sponsor-run="${esc(run.id)}" data-sponsor-slot="daily_result:${esc(run.environment)}" hidden></div>`:''}
     <h2>Your ${runLength()} picks</h2><ol class="run-review-list">${run.answers.map((a,i)=>{const {cards,trophy}=reviewCards(a);return `<li><button data-review="${i}"><span>${i+1}</span>${cards}<div><strong>${esc(setName(a.puzzle.set_id))} · Pick ${a.pickNumber}</strong><small>${esc(a.selectedName)}${a.historicalMatch?' · Trophy match':trophy?` · Trophy pick: ${esc(trophy.name)}`:''}</small></div><b>${a.score}</b></button></li>`;}).join('')}</ol>
@@ -627,7 +631,7 @@ async function showBoard(period='daily') {
 async function launch(options={}) {
   app().innerHTML='<section class="message-card"><h1>Loading packs…</h1></section>';
   const entrySource=!options.id&&options.daily===true&&window.PACK1_ENTRY_SOURCE==='result_share'?'result_share':null;
-  run=options.id?await api(`/v1/runs/${options.id}`):await api('/v1/runs',{daily:options.daily===true,challenge:options.challenge,creatorChallenge:options.creatorChallenge,environment,setIds:options.setIds,...(entrySource?{source:entrySource}:{})});
+  run=options.id?await api(`/v1/runs/${options.id}`):await api('/v1/runs',{daily:options.daily===true,challenge:options.challenge,creatorChallenge:options.creatorChallenge,environment,setIds:options.setIds,...(options.filters?{filters:options.filters}:{}),...(entrySource?{source:entrySource}:{})});
   if(entrySource)delete window.PACK1_ENTRY_SOURCE;
   sharedDay=entrySource&&/^\d{4}-\d{2}-\d{2}$/.test(String(window.PACK1_SHARED_DAY||''))?window.PACK1_SHARED_DAY:null;
   delete window.PACK1_SHARED_DAY;
@@ -700,6 +704,5 @@ export async function installDraftRunPage() {
 
 async function customPractice() {
   const {sets}=await api('/v1/practice-sets');
-  app().innerHTML=`<section class="practice-picker"><p class="eyebrow">Elite practice</p><h1>Choose your sets</h1><p>Choose one or more sets and you’ll get eight picks from them.</p><form id="practice-sets"><fieldset><legend>Choose one or more sets</legend>${sets.map((s,i)=>`<label><input type="checkbox" name="set" value="${esc(s.set_id)}" ${i===0?'checked':''}>${esc(s.set_name||s.set_id.toUpperCase())}</label>`).join('')}</fieldset><button class="button primary">Start practice</button></form><p id="run-error" role="alert"></p><a href="./">Back to Dailies</a></section>`;
-  document.querySelector('#practice-sets').onsubmit=async event=>{event.preventDefault();const setIds=new FormData(event.currentTarget).getAll('set');if(!setIds.length){document.querySelector('#run-error').textContent='Choose at least one set.';return;}try{environment='mixed';await launch({setIds});}catch(e){renderLoadFailure(e,false);}};
+  renderCustomPractice(app(),{sets,api,start:async({setIds,filters})=>{environment='mixed';try{await launch({setIds,filters});}catch(e){if([400,409,503].includes(e?.status))throw e;renderLoadFailure(e,false);}}});
 }

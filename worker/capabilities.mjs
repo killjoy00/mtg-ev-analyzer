@@ -17,8 +17,8 @@ export async function providerMembership(account,query) {
   return {connected:result.rows.length>0};
 }
 
-export function practiceCapability(environment,setIds=[]) {
-  return setIds.length?'custom_corpus':environment==='powered-cube'?'unlimited_cube_practice':'unlimited_regular_practice';
+export function practiceCapability(environment,setIds=[],{filtered=false}={}) {
+  return filtered||setIds.length?'custom_corpus':environment==='powered-cube'?'unlimited_cube_practice':'unlimited_regular_practice';
 }
 export function requireCapability(capabilities,capability) {
   if(capabilities.includes(capability))return;

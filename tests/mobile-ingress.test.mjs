@@ -496,3 +496,28 @@ test('production gateway proves platform without closing existing direct origin 
     assert.equal(response.headers.get('x-pack1-attribution-proof'),null);
   }
 });
+
+test('Custom Practice count and search reach Draft Run from web and native',async()=>{
+  const routes=[
+    {method:'POST',path:'/draft/v1/practice-filters/count',body:'{"setIds":["hob"],"filters":{"difficulty":["hard"]}}'},
+    {method:'GET',path:'/draft/v1/practice-filters/values?kind=card&environment=mixed&setIds=hob&q=gand'},
+  ];
+  const credentials=[
+    {origin:'https://packone.pro',cookie:'__Host-pack1_player='+token},
+    {'x-pack1-mobile-session':token},
+    {'x-pack1-mobile-session':token,'x-pack1-mobile-account':account},
+  ];
+  for(const route of routes)for(const credential of credentials) {
+    let forwarded=null;
+    const request=new Request('https://api.packone.pro'+route.path,{method:route.method,
+      headers:headers({...(route.body?{'content-type':'application/json'}:{}),...credential}),...(route.body?{body:route.body}:{})});
+    const response=await gateway(request,env(),async url=>{forwarded=url;return Response.json({ok:true});});
+    assert.equal(response.status,200,route.path);
+    assert.equal(new URL(forwarded).pathname+new URL(forwarded).search,route.path.replace('/draft',''));
+  }
+  // Only the documented method is open on each route.
+  for(const [method,path] of [['GET','/draft/v1/practice-filters/count'],['POST','/draft/v1/practice-filters/values']]) {
+    const response=await gateway(new Request('https://api.packone.pro'+path,{method,headers:headers({'content-type':'application/json'}),...(method==='POST'?{body:'{}'}:{})}),env(),async()=>{throw new Error('must not reach upstream');});
+    assert.equal(response.status,404);
+  }
+});

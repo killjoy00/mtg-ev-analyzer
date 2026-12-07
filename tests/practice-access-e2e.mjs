@@ -6,13 +6,17 @@ import {publicDraftRunPuzzle,interestingDraftRunPuzzle} from '../draft-run.mjs';
 const fixture=JSON.parse(gunzipSync(fs.readFileSync('corpus/draft-run/hob.json.gz'))).find(p=>p.pick_number===1&&interestingDraftRunPuzzle(p));
 const browser=await chromium.launch(process.env.CI?{headless:true,channel:'chrome'}:{headless:true});
 const page=await browser.newPage({viewport:{width:390,height:844}});
-let selected=null;
+let selected=null,sentFilters=null;
 await page.route('**/*.neon.tech/**',async route=>{
  const path=new URL(route.request().url()).pathname;let body={ok:true},status=200;
  if(path==='/v1/session')body={token:'practice-browser'};
  if(path==='/v1/practice-sets')body={sets:[{set_id:'hob',set_name:'The Hobbit'},{set_id:'msh',set_name:'Marvel Super Heroes'},{set_id:'sos',set_name:'Secrets of Strixhaven'}]};
+ if(path==='/v1/practice-filters/count'){
+   const {filters}=route.request().postDataJSON();
+   body=filters.packRarity?{matchingPicks:5,unknownPicks:0,playable:false}:{matchingPicks:1284,unknownPicks:0,playable:true};
+ }
  if(path==='/v1/runs'){
-   const request=route.request().postDataJSON();selected=request.setIds;
+   const request=route.request().postDataJSON();selected=request.setIds;sentFilters=request.filters??null;
    if(!selected){status=403;body={error:'A free account is required for regular practice.',capability:'unlimited_regular_practice'};}
    else body={id:'11111111-1111-4111-8111-111111111111',environment:'mixed',run_length:8,round:1,revision:0,answers:[],rerolls:{set:0,pack:2},custom_set_ids:selected,current:publicDraftRunPuzzle(fixture)};
  }
@@ -31,12 +35,38 @@ try{
  const separated=backBox.x>=signInBox.x+signInBox.width-1||backBox.y>=signInBox.y+signInBox.height-1;
  assert.ok(separated,'Practice gate actions must not overlap');
  await page.goto(base+'/?game=draft-run&custom=1');
- await page.getByRole('heading',{name:'Choose your sets'}).waitFor();
+ await page.getByRole('heading',{name:'Custom Practice'}).waitFor();
  assert.equal(await page.locator('input:checked').count(),1);
+ // Many sets: search narrows the list, and All sets / Clear change every box.
+ await page.getByLabel('Search sets').fill('marvel');
+ assert.equal(await page.locator('[data-set-name]:visible').count(),1);
+ await page.getByLabel('Search sets').fill('');
+ await page.getByRole('button',{name:'All sets',exact:true}).click();
+ assert.equal(await page.locator('[data-set-summary]').textContent(),'All sets (3)');
+ await page.getByRole('button',{name:'Clear',exact:true}).click();
+ assert.equal(await page.locator('[data-set-summary]').textContent(),'None chosen');
+ await page.getByRole('status').filter({hasText:'Choose at least one set.'}).waitFor();
+ await page.getByLabel('The Hobbit').check();
  await page.getByLabel('Marvel Super Heroes').check();
+ const status=page.getByRole('status');
+ const start=page.getByRole('button',{name:'Start practice',exact:true});
+ await status.filter({hasText:'No filters chosen'}).waitFor();
+ // Too few matches: a plain explanation, and Start waits for a change.
+ await page.getByText('Pack Composition').click();
+ await page.getByLabel('Rarity').selectOption({label:'Commons only'});
+ await status.filter({hasText:'Not enough picks match these filters.'}).waitFor();
+ assert.ok(await start.isDisabled());
+ await page.getByLabel('Rarity').selectOption({label:'Any'});
+ // A preset fills in its filters and shows the live count.
+ await page.getByRole('button',{name:'Expert Mode'}).click();
+ assert.equal(await page.getByRole('button',{name:'Expert Mode'}).getAttribute('aria-pressed'),'true');
+ await status.filter({hasText:'1,284 picks match'}).waitFor();
+ assert.ok(await page.getByLabel('Hard',{exact:true}).isChecked());
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
  await page.screenshot({path:'artifacts/custom-sets-mobile.png',fullPage:true});
- await page.getByRole('button',{name:'Start practice',exact:true}).click();
- await page.locator('.run-cards').waitFor();assert.deepEqual(selected,['hob','msh']);
+ await start.click();
+ await page.locator('.run-cards').waitFor();assert.deepEqual([...selected].sort(),['hob','msh']);
+ assert.deepEqual(sentFilters,{difficulty:['hard']});
  assert.equal(await page.locator('[data-reroll="set"]').count(),0);
  assert.ok(await page.locator('[data-reroll="pack"]').isVisible());
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));

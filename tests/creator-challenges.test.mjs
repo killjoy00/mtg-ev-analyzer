@@ -19,6 +19,8 @@ import {
   parsePracticeShareReference,
   publicCreatorChallenge,
   resolveCreatorSourceInput,
+  resolvePracticeSource,
+  creatorChallengeById,
   validateCreatorChallengeSource,
 } from '../worker/creator-challenges.mjs';
 import {
@@ -909,4 +911,17 @@ test('hard deletion is restricted to verified QA-only canaries, not real creator
     ()=>purgeVerifiedCreatorCanary(async()=>({rows:[]}),id,'canary-practice-1234abcd'),
     /not a fully verified QA-only canary/,
   );
+});
+
+test('filtered Practice cannot contribute a public creator benchmark or its attempt counts',async()=>{
+ const id='22222222-2222-4222-8222-222222222222';
+ const owner='33333333-3333-4333-8333-333333333333';
+ await assert.rejects(resolvePracticeSource(async(sql)=>{
+   if(sql.includes('FROM draft_run_shares'))return {rows:[{session_id:id}]};
+   return {rows:[{id,player_id:owner,day:null,practice_filters:{difficulty:['hard']},puzzle_ids:[],answers:[]}]};
+ },SHARE),error=>error.code==='CREATOR_SOURCE_CUSTOM_PRACTICE');
+ await creatorChallengeById(async(sql)=>{
+   assert.match(sql,/x\.practice_filters IS NULL/);
+   return {rows:[]};
+ },CHALLENGE,{includeStats:true});
 });

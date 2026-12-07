@@ -38,8 +38,9 @@ function run(environment, { complete = false, day = TODAY } = {}) {
 const status = (environments) => ({ day: TODAY, capabilities: [], player: { claimed: false }, daily_streak: 3,
   daily_history: environments.map((environment) => ({ date: TODAY, set_id: environment, mode: 'draft_run', score: 70, run_id: IDS[environment] })) });
 
-async function fixture({ environment = 'mixed', guest = false, dailyStatus = status(['mixed']), day = TODAY, simulateRollover = false, stopBeforeConfirm = false, offlineRollover = false } = {}) {
-  const calls = { share: [], replace: [], push: [], runs: [], starts: [], picks: 0 };
+async function fixture({ practice = null, environment = 'mixed', guest = false, dailyStatus = status(['mixed']), day = TODAY, simulateRollover = false, stopBeforeConfirm = false, offlineRollover = false } = {}) {
+  const calls = { share: [], replace: [], push: [], dismiss: [], runs: [], starts: [], practiceStarts: [], picks: 0 };
+  const practiceRun = (complete) => ({ ...run('mixed', { complete, day: null }), ...practice?.run });
   let clockDay = day;
   let resumeCallback = null;
   const ticks = new Set();
@@ -57,7 +58,7 @@ async function fixture({ environment = 'mixed', guest = false, dailyStatus = sta
     'expo-web-browser': { openBrowserAsync: async () => ({ type: 'dismiss' }) },
     'expo-haptics': { selectionAsync: async () => {}, notificationAsync: async () => {}, NotificationFeedbackType: { Success: 'success' } },
     'expo-image': { Image },
-    'expo-router': { router: { push: (value) => calls.push.push(value), replace: (value) => calls.replace.push(value), dismissTo() {} }, useLocalSearchParams: () => ({ environment }), useFocusEffect(callback) { React.useEffect(callback, [callback]); } },
+    'expo-router': { router: { push: (value) => calls.push.push(value), replace: (value) => calls.replace.push(value), dismissTo: (value) => calls.dismiss.push(value) }, useLocalSearchParams: () => practice?.params ?? ({ environment }), useFocusEffect(callback) { React.useEffect(callback, [callback]); } },
     'react-native': { AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) }, useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }), AccessibilityInfo: { announceForAccessibility() {} },
       ActivityIndicator: host('ActivityIndicator'), KeyboardAvoidingView: host('KeyboardAvoidingView'), Modal: host('Modal'), Platform: { OS: 'android' },
       Pressable: host('Pressable'), ScrollView, Share: { share: async (value) => { calls.share.push(value.message); } }, Linking: { openURL: async () => {} },
@@ -79,9 +80,9 @@ async function fixture({ environment = 'mixed', guest = false, dailyStatus = sta
         return { ...run(env, { day: clockDay }), id: '99999999-9999-4999-8999-999999999999',
           answers: [], round: 0, revision: 0, complete: false, current: puzzle(0), score: null };
       },
-      startPracticeDraftRun: async () => { throw new Error('not used'); },
+      startPracticeDraftRun: async (_session, options) => { if (!practice) throw new Error('not used'); calls.practiceStarts.push(options); return practiceRun(false); },
       loadDraftRun: async (id) => { calls.runs.push(id); return run(Object.keys(IDS).find((key) => IDS[key] === id), { complete: true }); },
-      submitDraftRunPick: async () => { calls.picks++; return run(environment, { complete: true, day }); },
+      submitDraftRunPick: async () => { calls.picks++; return practice ? practiceRun(true) : run(environment, { complete: true, day }); },
       submitDraftRunDecisionReport: async () => ({ ok: true }),
       rerollDraftRun: async () => { throw new Error('not used'); },
       loadDailyStatus: async () => dailyStatus,
@@ -231,5 +232,33 @@ test('an offline midnight pick shows a useful error rather than silently droppin
     assert.equal(screen.calls.starts.length,2,'client attempts recovery once');
     assert.match(screen.text(),/Your pick was not submitted/);
     assert.match(screen.text(),/Check your connection/);
+  } finally { await screen.close(); }
+});
+
+test('a Custom Practice run with filters sends them, hides sharing and returns to the filters', async () => {
+  const filters = { difficulty: ['hard'] };
+  const screen = await fixture({ practice: {
+    params: { mode: 'practice', environment: 'mixed', setIds: 'hob', filters: JSON.stringify(filters) },
+    run: { custom_set_ids: ['hob'], practice_filters: filters },
+  } });
+  try {
+    assert.deepEqual(screen.calls.practiceStarts.map(({ setIds, filters: sent }) => ({ setIds, filters: sent })), [{ setIds: ['hob'], filters }]);
+    assert.equal(screen.find('Share Pack One result'), undefined);
+    assert.doesNotMatch(screen.text(), /Challenge a friend/);
+    await screen.press('Change Filters for Another Run');
+    assert.deepEqual(screen.calls.dismiss, ['/custom-practice']);
+  } finally { await screen.close(); }
+});
+
+test('a set-only Custom Practice run keeps sharing and returns to set choice', async () => {
+  const screen = await fixture({ practice: {
+    params: { mode: 'practice', environment: 'mixed', setIds: 'hob,msh' },
+    run: { custom_set_ids: ['hob', 'msh'] },
+  } });
+  try {
+    assert.equal(screen.calls.practiceStarts[0].filters && Object.keys(screen.calls.practiceStarts[0].filters).length, 0);
+    assert.ok(screen.find('Share Pack One result'));
+    await screen.press('Choose Sets for Another Run');
+    assert.deepEqual(screen.calls.dismiss, ['/custom-practice']);
   } finally { await screen.close(); }
 });

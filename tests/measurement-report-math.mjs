@@ -247,6 +247,15 @@ try {
  assert.equal(Number(watched.mature_views),12,'only the twelve aged views count as mature');
  assert.equal(Number(watched.likely_left),4,'eight resumed views must no longer be counted abandoned');
  assert.equal(Number(watched.answers),2,'native/web answers without view pings appear in quality review');
+ // Earlier Custom Practice viewing disqualifies a later standard first
+ // encounter in the quality watch without adding a Custom Practice outcome.
+ const returning=(await query('SELECT player_id FROM draft_run_sessions WHERE id=$1::uuid',[agedIds[0]])).rows[0].player_id;
+ const earlierCustom=await addSyntheticSession(returning,[],'mixed',qualityPuzzles);
+ await query("UPDATE draft_run_sessions SET practice_filters='{\"difficulty\":[\"hard\"]}'::jsonb,selection_version='filtered-eight-pick-v1',created_at=now()-interval '48 hours' WHERE id=$1::uuid",[earlierCustom]);
+ await addSyntheticObservation(earlierCustom,{observed:true,outcome:null,puzzleId:qualityPuzzle});
+ await query("UPDATE draft_run_decision_observations SET first_seen_at=now()-interval '48 hours',last_seen_at=now()-interval '48 hours' WHERE session_id=$1::uuid",[earlierCustom]);
+ const afterExposure=(await watchRows()).find(row=>row.puzzle_id===qualityPuzzle);
+ assert.equal(afterExposure,undefined,'The remaining eleven mature views are below the watch threshold after excluding a Custom Practice repeat');
  await query("UPDATE draft_run_decision_observations SET last_seen_at=now() WHERE session_id=ANY($1::uuid[])",['{'+agedIds.join(',')+'}']);
  const afterReturn=(await watchRows()).find(row=>row.puzzle_id===qualityPuzzle);
  assert.equal(afterReturn,undefined,'returning players clear the abandonment watchlist for this puzzle');
@@ -346,7 +355,9 @@ try {
  // Old product activity is pre_tracking even if the first captured touch later
  // carries a campaign.
  const pre=await addPlayer('Habit pre '+tag);
- await completeDaily(pre.player,firstDay,'mixed',{createdAt:beforeTracking});
+ const prePractice=await completeDaily(pre.player,firstDay,'mixed',{createdAt:beforeTracking});
+ await query("UPDATE draft_run_sessions SET day=NULL,selection_version='filtered-eight-pick-v1',practice_filters='{\"difficulty\":[\"hard\"]}'::jsonb WHERE id=$1::uuid",[prePractice]);
+ await completeDaily(pre.player,firstDay,'mixed',{createdAt:afterTracking(2)});
  await touch(pre.player,{source:'reddit_'+tag,campaign:'pre_'+tag},afterTracking(1));
 
  // Shared exclusions: measurement QA, QA-name traffic and admin-linked traffic.
@@ -384,7 +395,7 @@ try {
  assert.equal(Number(sameDayRow.three_in_seven_reached),0,'three Dailies on day zero plus one next-day Daily are only two distinct days');
  const crossOnly=await handleAdmin(new Request(habitUrl(crossDay,crossDay),{headers:{'x-pack1-auth-session':token}}),query,readJson);
  assert.equal(Number((crossOnly.habit_metrics.cohorts||[]).find(r=>r.source===crossSource&&r.campaign===crossCampaign)?.cohort_people||0),1,'Daily is bucketed by stored day, not activity timestamp');
- const afterPre=cohorts.filter(r=>r.source==='pre_tracking').reduce((n,r)=>n+Number(r.cohort_people||0),0);assert.equal(afterPre,beforePre+1,'pre-release activity is labeled pre_tracking');
+ const afterPre=cohorts.filter(r=>r.source==='pre_tracking').reduce((n,r)=>n+Number(r.cohort_people||0),0);assert.equal(afterPre,beforePre+1,'Earlier Custom Practice activity is labeled pre_tracking');
  assert.equal(row(excludedSource,excludedCampaign),undefined,'QA and admin-linked Daily sessions are excluded');
  const identityRow=row(identitySource,identityCampaign);assert.ok(identityRow);assert.equal(Number(identityRow.cohort_people),3,'one merged linked account plus two guests counts as three people');
  const kpiRow=row(kpiSource,kpiCampaign);assert.ok(kpiRow);assert.equal(Number(kpiRow.three_in_seven_mature),1);assert.equal(Number(kpiRow.three_in_seven_reached),1);assert.equal(Number(kpiRow.three_in_seven_rate),100);assert.equal(Number(kpiRow.ever_three_in_seven_people),1);

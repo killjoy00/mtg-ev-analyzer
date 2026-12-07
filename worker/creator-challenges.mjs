@@ -142,6 +142,7 @@ async function sourceSession(query,id,{expectedPlayerId=null,expectedType=null,s
   if(expectedPlayerId&&String(source.player_id)!==String(expectedPlayerId))fail('The selected creator does not own that Daily.',409,'CREATOR_SOURCE_MISMATCH');
   const type=source.day?'daily':'practice';
   if(expectedType&&type!==expectedType)fail(`This source is not a completed ${expectedType==='daily'?'Daily':'Practice'} run.`,409,'CREATOR_SOURCE_TYPE');
+  if(source.practice_filters!=null)fail('Custom Practice runs cannot become creator challenges.',409,'CREATOR_SOURCE_CUSTOM_PRACTICE');
   if(source.measurement_qa)fail('QA-only runs cannot become public creator challenges.',409,'CREATOR_SOURCE_QA');
   // A private profile can supply an explicitly consented public challenge without
   // making its account/profile public. Anonymous or moderated sources remain blocked.
@@ -265,7 +266,7 @@ const CREATOR_STATS_JOINS=`
       WHERE x.creator_challenge_id=c.id
         AND x.score IS NOT NULL
         AND jsonb_array_length(x.answers)=jsonb_array_length(x.puzzle_ids)
-        AND NOT x.measurement_qa
+        AND x.practice_filters IS NULL AND NOT x.measurement_qa
         AND NOT EXISTS (
           SELECT 1 FROM account_links ax
           JOIN pack1_admins admin ON admin.auth_user_id=ax.auth_user_id
@@ -490,7 +491,7 @@ export async function listCompletedDailies(query,playerId,{limit=20,before=null}
     FROM draft_run_sessions s
     JOIN players p ON p.id=s.player_id
     WHERE s.player_id=$1::uuid
-      AND s.day IS NOT NULL
+      AND s.practice_filters IS NULL AND s.day IS NOT NULL
       AND s.score IS NOT NULL
       AND jsonb_array_length(s.puzzle_ids)=8
       AND jsonb_array_length(s.answers)=8
