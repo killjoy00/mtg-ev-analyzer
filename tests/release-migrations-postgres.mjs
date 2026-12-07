@@ -85,7 +85,7 @@ try {
  const first=await applyReleaseMigrations(client,{baseline});
  // Every release migration after the frozen baseline executes once.
  const afterBaseline=manifest.release_paths['secure-auth-release'].migrations.filter(m=>!Object.hasOwn(baseline.migrations,m));
- assert.deepEqual(afterBaseline,['0067_restore_serving_invalidation.sql','0068_puzzle_selection_features.sql','0069_v6_colour_components.sql','0070_v6_bridge_baseline_membership.sql','0071_habits_completed_covering_index.sql','0072_admin_trends_completed_covering_index.sql','0073_habits_acquisition_first_touch_idx.sql','0074_results_privacy_controls.sql','0075_results_privacy_launch.sql','0076_results_email_delivery.sql','0077_clear_easy_features.sql','0078_separate_news_email_consent.sql','0079_results_news_audience_guard.sql','0080_public_standings_eligibility.sql','0081_private_patreon_weekly_receipts.sql','0082_weekly_publisher_pairing.sql','0083_private_patreon_season_receipts.sql','0084_automatic_midseason_schedule.sql','0085_pack_one_lab.sql','0086_google_play_subscriptions.sql','0087_platform_attribution.sql','0088_sponsorship_campaigns.sql','0091_v7_rating_serving_lookup.sql']);
+ assert.deepEqual(afterBaseline,['0067_restore_serving_invalidation.sql','0068_puzzle_selection_features.sql','0069_v6_colour_components.sql','0070_v6_bridge_baseline_membership.sql','0071_habits_completed_covering_index.sql','0072_admin_trends_completed_covering_index.sql','0073_habits_acquisition_first_touch_idx.sql','0074_results_privacy_controls.sql','0075_results_privacy_launch.sql','0076_results_email_delivery.sql','0077_clear_easy_features.sql','0078_separate_news_email_consent.sql','0079_results_news_audience_guard.sql','0080_public_standings_eligibility.sql','0081_private_patreon_weekly_receipts.sql','0082_weekly_publisher_pairing.sql','0083_private_patreon_season_receipts.sql','0084_automatic_midseason_schedule.sql','0085_pack_one_lab.sql','0086_google_play_subscriptions.sql','0087_platform_attribution.sql','0088_sponsorship_campaigns.sql','0091_v7_rating_serving_lookup.sql','0092_player_daily_predictions.sql']);
  assert.equal(first.applied,afterBaseline.length);
  assert.deepEqual(await mergeTriggerEvidence(),installedMergeGuard,'Reviewed 0087 restores the exact enabled merge trigger and function');
  // This is the reviewed release path, not just the dev schema replay. Verify
@@ -115,6 +115,15 @@ try {
  const v7Ratings=(await q("SELECT count(*)::int n FROM information_schema.columns WHERE table_schema='public' AND table_name='draft_run_puzzle_ratings' AND column_name='findability'")).rows[0].n===1;
  assert.equal((await q("SELECT count(*)::int n FROM pg_indexes WHERE schemaname='public' AND indexname='draft_run_rating_v7_serving_lookup_idx' AND indexdef LIKE '%INCLUDE (band, rating, top_two_ratio, target_support_ratio, findability)%' AND indexdef LIKE '%gameplay-risk-v1%'")).rows[0].n,v7Ratings?1:0,'Reviewed release builds the v7 rating lookup exactly when v7 ratings exist');
  assert.deepEqual((await q("SELECT state,method FROM public.pack1_applied_migrations WHERE name='0091_v7_rating_serving_lookup.sql'")).rows,[{state:'applied',method:'executed'}]);
+ // 0092 is additive and replay-safe on the all-migrations fixture.
+ assert.deepEqual((await q("SELECT state,method FROM public.pack1_applied_migrations WHERE name='0092_player_daily_predictions.sql'")).rows,[{state:'applied',method:'executed'}]);
+ const playerDailySchema=(await q(`SELECT
+   to_regclass('draft_run_player_daily_batches') IS NOT NULL batches,
+   to_regclass('draft_run_player_daily_predictions') IS NOT NULL predictions,
+   to_regclass('player_daily_prediction_draw_idx') IS NOT NULL draw_index,
+   EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='public.draft_run_schedules'::regclass AND conname='draft_run_schedules_player_selection_check' AND convalidated) receipt_check`)).rows[0];
+ assert.ok(Object.values(playerDailySchema).every(Boolean),'Reviewed release installs the player Daily cache schema and validated receipt check');
+ assert.equal((await q("SELECT count(*)::int n FROM pg_trigger WHERE tgname LIKE 'player_daily_%' AND tgenabled='O'")).rows[0].n,6,'Reviewed release installs all Daily input invalidation triggers');
  assert.equal((await q("SELECT count(*)::int n FROM pg_trigger WHERE tgname='pack1_results_on_deletion' AND tgenabled='O'")).rows[0].n,1,'Reviewed release restores the deletion publication-removal guard');
  assert.equal((await q("SELECT count(*)::int n FROM pg_trigger WHERE tgname='pack1_patreon_weekly_on_deletion' AND tgenabled='O'")).rows[0].n,1,'Reviewed release restores pending Patreon deletion capture');
  assert.equal((await q("SELECT count(*)::int n FROM pg_trigger WHERE tgname='pack1_patreon_season_on_deletion' AND tgenabled='O'")).rows[0].n,1,'Reviewed release restores season pending deletion capture');

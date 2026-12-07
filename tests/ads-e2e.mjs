@@ -121,6 +121,9 @@ try{
     assert.equal(await page.locator('.tcg-affiliate-cta').textContent(),'Shop TCGplayer →');
     assert.equal(await page.locator('.tcg-affiliate-disclosure').textContent(),'Affiliate link. Pack One may earn a commission from purchases.');
     await logo.waitFor({state:'visible'});
+    // Visibility is independent of image loading. Keep the exact dimension
+    // assertions, but wait for the actual image decode rather than racing it.
+    await logo.evaluate(el=>el.decode());
     const image=await logo.evaluate(el=>({
       src:new URL(el.currentSrc||el.src).pathname,
       naturalWidth:el.naturalWidth,

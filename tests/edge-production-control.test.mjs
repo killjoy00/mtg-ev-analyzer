@@ -18,3 +18,9 @@ test('Google Play runtime mode is explicit, enumerated and defaults off',()=>{
   for(const mode of ['off','verify','checkout'])assert.equal(googlePlayReleaseMode({...base,google_play:mode}),mode);
   for(const mode of ['on',true,1,'',null,'CHECKOUT'])assert.throws(()=>parseProductionRequest({...base,google_play:mode}));
 });
+
+test('player Daily request is explicit and enumerated',()=>{
+  const base={operation:'deploy-secure-auth',reason:'reviewed release'};
+  for(const mode of ['off','on'])assert.equal(parseProductionRequest({...base,player_daily_selection:mode}),base.operation);
+  for(const mode of [null,true,1,'','ON','verify','on\nignored'])assert.throws(()=>parseProductionRequest({...base,player_daily_selection:mode}));
+});

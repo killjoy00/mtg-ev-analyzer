@@ -1,3 +1,4 @@
+import {expectedPlayerDailySelection,assertPlayerDailyRuntime} from '../scripts/player-daily-release-control.mjs';
 // HTTP acceptance using private QA guests. Dailies are unranked and immutable.
 import assert from 'node:assert/strict';
 import {ADMIN_API_VERSION} from '../admin-api-contract.mjs';
@@ -10,6 +11,8 @@ if(emailExpectationArg) {
   if(!['true','false'].includes(value))throw Error('--expect-deletion-email must be true or false.');
   expectedDeletionEmail=value==='true';
 }
+const expectedPlayerDaily=expectedPlayerDailySelection(process.argv);
+const matchesMarker=(slug,h)=>h.release_commit===commit&&(slug!=='draftrunapi'||expectedPlayerDaily===null||h.player_daily_selection_enabled===expectedPlayerDaily);
 const timings=[];
 async function call(slug,path,body,token,status=200) {
   const start=performance.now();
@@ -35,7 +38,8 @@ async function verifyMarkers({settle=false}={}) {
     for(;;) {
       const h=await call(slug,'/health?quick=1');
       assert.equal(h.ok,true);
-      if(h.release_commit===commit) {
+      if(matchesMarker(slug,h)) {
+        if(slug==='draftrunapi'&&expectedPlayerDaily!==null)assertPlayerDailyRuntime(h,expectedPlayerDaily,commit);
         if(slug==='draftrunapi')assert.equal(h.admin_api_version,ADMIN_API_VERSION,'draftrunapi admin API version');
         if(slug==='pack1growth'&&expectedDeletionEmail!==null)
           assert.equal(h.deletion_email_configured,expectedDeletionEmail,'pack1growth deletion email configuration');
@@ -46,7 +50,10 @@ async function verifyMarkers({settle=false}={}) {
       }
       // The closing pass is a different question - has something redeployed
       // underneath the acceptance run? - so it gets no grace at all.
-      if(!settle||Date.now()>=deadline) assert.equal(h.release_commit,commit,`${slug} revision`);
+      if(!settle||Date.now()>=deadline) {
+        assert.equal(h.release_commit,commit,`${slug} revision`);
+        if(slug==='draftrunapi'&&expectedPlayerDaily!==null)assertPlayerDailyRuntime(h,expectedPlayerDaily,commit);
+      }
       await new Promise(resolve=>setTimeout(resolve,POLL_MS));
     }
   }
@@ -62,7 +69,7 @@ async function waitForStableMarkers() {
       const h=await call(slug,'/health?quick=1');
       assert.equal(h.ok,true);
       last[slug]=h.release_commit;
-      if(h.release_commit!==commit)all=false;
+      if(!matchesMarker(slug,h))all=false;
     }
     if(all) {
       if(!stableSince)stableSince=Date.now();
@@ -95,7 +102,7 @@ if(dailyAcceptance) {
     for(let round=0;round<8;round++) {
       if(environment==='powered-cube')assert.equal(run.current.set_id,environment);
       if(environment==='latest')assert.equal(run.current.set_id,run.daily_featured_sets[0]);
-      if(run.selection_version==='eight-pick-v4')assert.equal(run.current.pick_number,round+(environment==='powered-cube'?2:1));
+      if(['eight-pick-v4','eight-pick-player-v1'].includes(run.selection_version))assert.equal(run.current.pick_number,round+(environment==='powered-cube'?2:1));
       const pick={revision:run.revision,round,puzzleId:run.current.puzzle_id,cardId:run.current.candidates[0].id};
       run=await call('draftrunapi',`/v1/runs/${run.id}/pick`,pick,guest.token);
       const answer=run.answers[round];

@@ -45,7 +45,9 @@ jobs:
           git merge-base --is-ancestor "$RELEASE_COMMIT" origin/main
           git checkout --detach "$RELEASE_COMMIT"
           test -f scripts/reconcile-neon-schedulers.mjs
-          grep -F "pack1-daily-primary" worker/draft-run-function.mjs >/dev/null
+          grep -F "pack1-daily-prebuild" worker/daily-generation-trigger.mjs >/dev/null
+          grep -F "pack1-daily-primary" worker/daily-generation-trigger.mjs >/dev/null
+          grep -F "daily-generation-trigger.mjs" worker/draft-run-function.mjs >/dev/null
           grep -F "pack1-account-deletion-maintenance" worker/growth-function.js >/dev/null
           grep -F "pack1-daily-reminders" worker/daily-reminders.mjs >/dev/null
 
