@@ -66,7 +66,7 @@ export function scanNativeElements(root){
    renderedWidth:rect.width,renderedHeight:rect.height,left:rect.left,right:rect.right,viewport:window.innerWidth,complete:el.complete}];
   const value=norm(el.innerText||el.textContent);if(!value)return [];
   const links=[...el.querySelectorAll('a[href]')].map(a=>a.href);
-  return [{type:el.tagName.toLowerCase(),text:value,bold:[...el.querySelectorAll('strong,b')].some(b=>norm(b.innerText||b.textContent)===value),links}];
+  return [{type:el.tagName.toLowerCase(),text:value,left:rect.left,right:rect.right,viewport:window.innerWidth,fontSize:parseFloat(getComputedStyle(el).fontSize),overflow:el.scrollWidth>el.clientWidth+2,bold:[...el.querySelectorAll('strong,b')].some(b=>norm(b.innerText||b.textContent)===value),links}];
  });
 }
 export function matchNativeElements(actual,pack,{exact=false,publicView=false}={}){
@@ -80,6 +80,7 @@ export function matchNativeElements(actual,pack,{exact=false,publicView=false}={
    if(publicView&&(got.left<0||got.right>got.viewport+2||got.renderedWidth<Math.min(220,got.viewport*.55)))return false;
    return true;
   }
+  if(publicView&&(got.left<0||got.right>got.viewport+2||got.overflow===true||got.fontSize<14))return false;
   return nativeHash(normalText(got.text))===want.sha256&&(!want.bold||got.bold===true)&&
    (!want.href||got.links?.length===1&&got.links[0]===want.href)&&(!want.href?!(got.links||[]).length:true);
  };
@@ -108,6 +109,9 @@ async function choosePublic(page){
  if(audience)await audience.click();
  const selected=await required(page,[role('radio',/^(?:Public|Everyone)$/i),role('option',/^(?:Public|Everyone)$/i),role('menuitemradio',/^(?:Public|Everyone)$/i),role('button',/^(?:Public|Everyone)$/i)]);
  await selected.click();
+ await assertPublicAudience(page);
+}
+async function assertPublicAudience(page){
  // Accept only an explicit selected public audience, not Free members.
  const verified=await control(page,[role('button',/^(?:Audience:\s*)?(?:Public|Everyone)$/i),
   css('[role="radio"][aria-checked="true"]')],2500);
@@ -179,6 +183,7 @@ export async function publishNativeInEditor({session,editorial,media,pack,onSubm
   }
   if(await title.inputValue()!==editorial.title||!creatorUrl(page)||await body.locator('[data-type="paywallBreakpoint"]').count())throw Error('native-editor-draft-invalid');
   // Recheck audience and all names immediately before the external handoff.
+  await assertPublicAudience(page);
   const publish=await required(page,[role('button',/^Publish(?: now)?$/i)]);
   await onSubmit();
   await publish.click();
