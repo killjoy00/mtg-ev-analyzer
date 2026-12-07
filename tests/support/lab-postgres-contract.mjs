@@ -18,7 +18,12 @@ const sampleCopy=()=>({title:'The case for keeping options open',
 export async function verifyLabQueue(client){
   const q=(sql,params=[])=>client.query(sql,params);
   const raw=(sql,params=[])=>client.query({text:sql,values:params,types:textTypes});
-  const now=new Date('2026-12-02T15:00:00Z'),week=centralDate(now).week;
+  // The device actions below derive the Lab week from their clock, and
+  // admission is stamped by the database clock, so the fixture must sit in
+  // the real current Central week: Wednesday 15:00 UTC of that week.
+  const week=centralDate(new Date()).week,now=new Date(week+'T15:00:00Z');
+  now.setUTCDate(now.getUTCDate()+2);
+  assert.equal(centralDate(now).week,week);
   const packets=await readPackets();
   const nonOwner=crypto.randomUUID();
   await q('BEGIN');
@@ -110,7 +115,7 @@ export async function verifyLabQueue(client){
     await assert.rejects(reviewLab(q,owner,{...base,action:'approve'},now),{status:409});
     const result=await reviewLab(q,owner,{week,revision:second.revision,hash:second.hash,action:'approve'},now);
     assert.equal(result.publishing_available,false);
-    assert.equal(result.publish_at,'2026-12-04T18:00:00.000Z');
+    assert.deepEqual((({week:w,weekday,hour,minute})=>({w,weekday,hour,minute}))(centralDate(new Date(result.publish_at))),{w:week,weekday:'Fri',hour:12,minute:0});
     assert.equal(await cycle(q,config),'terminal-no-publication');
     assert.equal(calls,2);assert.equal(mail.length,2);
     const approved=(await readLab(raw)).issues.find(x=>x.week===week);
@@ -119,9 +124,8 @@ export async function verifyLabQueue(client){
     assert.deepEqual(events,[{action:'review_ready',revision:1},{action:'revise',revision:1},{action:'review_ready',revision:2},{action:'approve',revision:2}]);
     // Exercise the real SQL publication receipt lifecycle in the rollback-only DB.
     // Admission is stamped by the database clock (clock_timestamp()), so the
-    // device clock follows real time once the fixed publish time has passed;
-    // otherwise a run after 2026-12-04T18:00Z sees a post published before
-    // its own admission and fails lab-publication-unverified.
+    // device clock follows real time once the week's publish time has passed;
+    // otherwise a post would appear published before its own admission.
     const publishAt=Date.parse(result.publish_at),publishNow=new Date(publishAt),tokenHash='a'.repeat(64),imageHash='b'.repeat(64);
     const deviceNow=()=>new Date(Math.max(publishAt,Date.now()));
     const ticketEnv={PACK1_RATE_LIMIT_SECRET:'fixture-lab-receipt-secret-0000000000'};

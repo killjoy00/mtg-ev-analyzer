@@ -18,6 +18,7 @@ import {sampleFilteredPractice} from '../worker/filtered-practice-sampler.mjs';
 import {countFilteredPractice,drawFilteredPractice,rerollFilteredPractice,filteredPracticeValues} from '../worker/filtered-practice-service.mjs';
 import {customSetsFromSnapshot} from '../worker/draft-run-selection.mjs';
 import {expectedOption,rankQuintiles} from '../scripts/filtered-practice-source-audit.mjs';
+import {maintainFilteredPractice} from '../scripts/filtered-practice-maintain.mjs';
 
 const pool=fixturePool(),client=await pool.connect(),q=(sql,params=[])=>client.query(sql,params);
 const metadata='a'.repeat(64),strength='b'.repeat(64),catalog='c'.repeat(64);
@@ -228,5 +229,29 @@ try{
  // A chosen set that is not ready waits; the default scope uses ready sets only.
  if(live.includes('mom'))await fails(()=>countFilteredPractice(q,V,{environment:'mixed',setIds:['mom'],filters:broad,day:today}),{status:503});
  if(live.includes('dsk'))assert.ok((await countFilteredPractice(q,V,{environment:'mixed',setIds:[],filters:broad,day:today})).set_ids.every(id=>id!=='mom'));
- console.log('PASS: '+checked+' exact filter counts on real PostgreSQL ('+positive+' with matches, '+negative+' with non-matches, '+unknownChecked+' with unknowns), '+draws+' draws identical to a full per-draft draw, today-only Daily protection and fail-closed readiness.');
+ // Maintenance after a revision change (#1992 release): a new snapshot is
+ // rebuilt from stored facts without Scryfall, the set with layout drift is
+ // repaired, superseded rows are pruned, and a second run has nothing to do.
+ const noScryfall=async()=>{throw Error('Scryfall must not be called when stored facts cover the set.');};
+ const maintain=()=>maintainFilteredPractice(q,{sets:SETS,fetchPrintings:noScryfall,digests:async()=>({strength,catalog})});
+ const repaired=await maintain();
+ assert.equal(repaired.status,'ready');
+ assert.deepEqual(repaired.results.map(r=>[r.set,r.action]),[['mom','rebuilt']],'only the drifted set is processed');
+ await q('SELECT pack1_bump_serving_revision()');
+ const oldMatrix=Number((await q('SELECT count(*)::int n FROM draft_run_filtered_practice_matrix WHERE snapshot_id=$1::bigint',[snapshotId])).rows[0].n);
+ assert.ok(oldMatrix>0);
+ const moved=await maintain();
+ assert.equal(moved.status,'ready');
+ assert.notEqual(moved.revision,snapshotRevision);
+ assert.deepEqual(moved.results.map(r=>[r.set,r.action]).sort(),SETS.map(set=>[set,'rebuilt']).sort());
+ assert.ok(moved.results.every(r=>Number.isInteger(r.rebuild_ms)&&r.matrix_picks>0));
+ assert.equal(moved.pruned.matrix_rows,oldMatrix,'superseded matrix rows are pruned');
+ assert.equal(Number((await q('SELECT count(*)::int n FROM draft_run_filtered_practice_ready WHERE snapshot_id=$1::bigint',[snapshotId])).rows[0].n),0);
+ const next=(await q('SELECT pack1_build_serving_snapshot($1,$2,$3) AS s',[V,DRAFT_RUN_DIFFICULTY_VERSION,SERVING_POLICY_VERSION])).rows[0].s;
+ assert.equal(String(next.revision),moved.revision);
+ const nextInv=createFilteredPracticeInventory(q,{snapshotId:String(next.id),snapshotRevision:String(next.revision),difficultyVersion:DRAFT_RUN_DIFFICULTY_VERSION,setIds:SETS,filters:broad});
+ assert.deepEqual(await nextInv.counts(),after,'the rebuilt snapshot counts exactly as before');
+ const idle=await maintain();
+ assert.deepEqual([idle.status,idle.results.length,idle.pruned.matrix_rows],['ready',0,0],'nothing to do once ready');
+ console.log('PASS: '+checked+' exact filter counts on real PostgreSQL ('+positive+' with matches, '+negative+' with non-matches, '+unknownChecked+' with unknowns), '+draws+' draws identical to a full per-draft draw, today-only Daily protection, fail-closed readiness and maintenance after a revision change.');
 }finally{await q('ROLLBACK').catch(()=>{});client.release();await pool.end();}

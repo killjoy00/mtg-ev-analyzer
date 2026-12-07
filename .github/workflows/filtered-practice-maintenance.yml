@@ -1,0 +1,66 @@
+name: Custom Practice maintenance
+# Keeps every set ready for Custom Practice after the serving revision changes
+# (corpus import or release, live components, an Admin pick removal). A run
+# with nothing to do makes a few small reads. Rebuilds and rescoring run here,
+# never on a player's request. See scripts/filtered-practice-maintain.mjs.
+on:
+  schedule:
+    - cron: '17,47 * * * *'
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Database to maintain'
+        type: choice
+        options: [development, production]
+        default: development
+      sets:
+        description: 'Optional comma-separated set codes; empty means every set that is not ready'
+        required: false
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: filtered-practice-maintenance
+  cancel-in-progress: false
+jobs:
+  maintain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require reviewed code
+        run: test "$GITHUB_REF" = refs/heads/main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm install -g neon@4.17.4
+      - name: Prepare explicit connection
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          TARGET: ${{ inputs.target || 'production' }}
+        run: |
+          set -euo pipefail
+          umask 077
+          case "$TARGET" in
+            development) branch=br-twilight-hill-ayffyd2b ;;
+            production) branch=br-orange-feather-ayps8kep ;;
+            *) exit 1 ;;
+          esac
+          connection=$(neon connection-string "$branch" --project-id patient-shadow-91417882 --database-name pack1 --role-name pack1_owner)
+          echo "::add-mask::$connection"
+          printf '%s' "$connection" > "$RUNNER_TEMP/filtered-practice.connection"
+      - name: Bring Custom Practice up to date
+        env:
+          SETS: ${{ inputs.sets }}
+        run: |
+          set -euo pipefail
+          node scripts/filtered-practice-maintain.mjs "$RUNNER_TEMP/filtered-practice.connection" --sets="$SETS" --summary="$RUNNER_TEMP/filtered-practice-summary.json"
+      - name: Report
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/filtered-practice.connection"
+          if [ -f "$RUNNER_TEMP/filtered-practice-summary.json" ]; then
+            node -e 'const s=require(process.argv[1]);console.log("Custom Practice: "+s.status+"; "+(s.processed??0)+" sets processed, "+(s.failed?.length??0)+" failed, "+(s.total_ms??0)+" ms");' "$RUNNER_TEMP/filtered-practice-summary.json" >> "$GITHUB_STEP_SUMMARY"
+          fi

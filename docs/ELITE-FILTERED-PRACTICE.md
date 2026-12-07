@@ -1,6 +1,6 @@
 # Elite filtered Practice (Custom Practice) (#1992)
 
-Status: backend, API, web and native screens and statistics handling implemented on the feature branch; not released. Physical-device checks and full-corpus processing are still pending. Representative-set facts and the one-query adapter have been tested on the owner-approved isolated clone. No production migration or release without owner approval. The approved direction below supersedes early design notes, and the "Current player experience" section supersedes earlier catalog notes where they differ.
+Status: backend, API, web and native screens and statistics handling implemented; release approved by the owner (see "Release and maintenance"). Physical-device checks and full-corpus processing are still pending. Representative-set facts and the one-query adapter have been tested on the owner-approved isolated clone. Production changes run only through the reviewed release workflows. The approved direction below supersedes early design notes, and the "Current player experience" section supersedes earlier catalog notes where they differ.
 
 - Sets-only requests continue to use the existing custom-set engine. Additional filters will use a separate sampler, bound to the existing eligible trophy inventory. No changes to current Daily, standard Practice, scoring, or replay paths in this slice.
 - Each fresh filtered run draws eight distinct puzzles from eight different source drafts. There is no forced pick progression, set mix or difficulty mix. Sequential draws are uniform over remaining matching puzzles, not uniform over source drafts. Recent filtered-run puzzles are excluded until no fresh source remains; the sampler then permits repeats without relaxing any filter. The returned order is shuffled, so fresh/repeat preference is not a pick-position constraint.
@@ -99,3 +99,17 @@ Representative read-only screening of 500 ID-ordered packs per FRA, HOB, KTK, Po
   - The player's own history keeps these runs, labeled Custom Practice.
 - Native (iOS and Android source, #2001): a Custom Practice screen opened from the Practice card, with the same sets, presets, groups, search, live count, not-enough state and result behavior as the web. Platform differences are in [the mobile parity inventory](mobile-parity-inventory.md). Not yet checked on physical devices.
 - The API gateway forwards `POST /v1/practice-filters/count` and `GET /v1/practice-filters/values` for web and native sessions. Before #2001 these routes weren't allowlisted, so the count and search would have failed on packone.pro. The gateway change ships with the edge release, which needs owner approval like the rest of this feature.
+
+## Release and maintenance
+
+Owner-approved release (2026-12-07), without an isolated full-corpus run or load rehearsal; the first production processing run provides the timings.
+
+- Migrations 0092 to 0097 are in the `secure-auth-release` plan (and the two launch-load plans). The secure-auth release workflow applies them to development first, then production, then deploys Functions and the API gateway.
+- The website can publish before the backend. Until the routes and sets are ready, the filters panel shows "Custom Practice is updating. Try again in a minute." Sets-only runs keep working.
+- Processing and upkeep: `scripts/filtered-practice-maintain.mjs`, run by `.github/workflows/filtered-practice-maintenance.yml` from `main` (manual runs against development or production, and every 30 minutes against production). Each run:
+  - does nothing until the schema is installed;
+  - finds the current serving snapshot and every set that isn't ready for its revision;
+  - rebuilds a set from stored facts when its input digests haven't changed, and otherwise reads card metadata and rescores the set;
+  - stops early if the serving revision changes mid-run, or if card metadata can't be fetched, and picks up on the next run;
+  - deletes filter rows for superseded snapshots in batches.
+- A serving revision change (a corpus publication, a component change, or an Admin pick removal or restore) makes the sets unready until the next run rebuilds them. During that gap, filtered requests get the "updating" message; sets-only runs are unaffected.

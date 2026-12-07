@@ -60,6 +60,10 @@ function groupMarkup(group,selected) {
 }
 
 // Newest sets first, as players look for the latest set.
+// Before the filter routes are live, or while sets are being processed, the
+// API answers 404 or 503. Both read as an update; sets-only runs still work.
+export const FILTERS_UPDATING='Custom Practice is updating. Try again in a minute.';
+export function filterErrorMessage(error,fallback){return error?.status===404?FILTERS_UPDATING:error?.message||fallback;}
 export function orderSets(sets) {
   return [...sets].sort((a,b)=>String(b.release_date??'').localeCompare(String(a.release_date??''))||String(a.set_name??a.set_id).localeCompare(String(b.set_name??b.set_id)));
 }
@@ -106,7 +110,7 @@ export function renderCustomPractice(root,{sets:rawSets,api,start,saved=savedCus
         if(seq!==state.countSeq)return;
         if(r.playable)setStatus(`<strong>${count(r.matchingPicks)} ${r.matchingPicks===1?'pick matches':'picks match'}</strong> these filters.`,true);
         else setStatus(`<strong>${esc(NOT_ENOUGH_PICKS)}</strong>`,false);
-      }catch(e){if(seq===state.countSeq)setStatus(esc(e.message||'Couldn’t check your filters. Try again.'),false);}
+      }catch(e){if(seq===state.countSeq)setStatus(esc(filterErrorMessage(e,'Couldn’t check your filters. Try again.')),false);}
     },350);
   };
   const nameOf=new Map(sets.map(s=>[s.set_id,s.set_name||s.set_id.toUpperCase()]));
@@ -161,7 +165,7 @@ export function renderCustomPractice(root,{sets:rawSets,api,start,saved=savedCus
           const fresh=values.filter(v=>!chosen.has(v.value));
           results.innerHTML=fresh.length?fresh.map(v=>`<li><button type="button" data-add="${esc(v.value)}">${esc(v.value)}</button></li>`).join(''):'<li class="cp-empty">No matches in these sets.</li>';
           results.hidden=false;
-        }catch(e){if(mine===seq){results.innerHTML=`<li class="cp-empty">${esc(e.message||'Couldn’t search. Try again.')}</li>`;results.hidden=false;}}
+        }catch(e){if(mine===seq){results.innerHTML=`<li class="cp-empty">${esc(filterErrorMessage(e,'Couldn’t search. Try again.'))}</li>`;results.hidden=false;}}
       },250);
     });
     box.addEventListener('click',event=>{

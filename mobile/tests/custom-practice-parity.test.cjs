@@ -43,3 +43,12 @@ test('set order and the closed Sets summary match the web', () => {
   assert.equal(native.setSummary(['A', 'B', 'C', 'D'], 30), 'A +3 more');
   assert.equal(native.setSummary(Array.from({ length: 30 }, (_, i) => 'S' + i), 30), 'All sets (30)');
 });
+
+test('a missing filter route reads as the same update message as web and server', async () => {
+  const web = await import('../../custom-practice.mjs');
+  assert.equal(native.FILTERS_UPDATING, web.FILTERS_UPDATING);
+  const notFound = Object.assign(new Error('Not found.'), { status: 404 });
+  assert.equal(native.filterErrorMessage(notFound, 'fallback'), native.FILTERS_UPDATING);
+  assert.equal(native.filterErrorMessage(Object.assign(new Error('Choose at least one set.'), { status: 400 }), 'fallback'), 'Choose at least one set.');
+  assert.equal(native.filterErrorMessage(null, 'fallback'), 'fallback');
+});
