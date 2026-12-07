@@ -21,38 +21,84 @@ async function control(page,locators,timeout=12000){
  }while(true);
 }
 async function required(page,specs){const found=await control(page,specs);if(!found)throw Error('native-editor-control-missing');return found;}
+const CREATOR_SETTINGS=ORIGIN+'/edit/about';
+const CREATOR_SLUG='packone';
+const urlLabel=/^(?:Your Patreon URL|Patreon URL|Custom URL|Vanity URL|Page URL)$/i;
+const creatorPath=value=>['/c/'+CREATOR_SLUG,'/'+CREATOR_SLUG].includes(value.replace(/\/$/,'').toLowerCase());
 function creatorUrl(page){
  const u=new URL(page.url());
  return u.origin===ORIGIN&&!/login|auth|challenge|captcha/i.test(u.pathname);
 }
-export async function assertNativeCreator(page){
- if(!creatorUrl(page))throw Error('native-editor-login-required');
- const own=await control(page,[role('link',/^My page$/i)],2500);
- if(!own)throw Error('native-editor-login-required');
- const url=new URL(await own.getAttribute('href'),page.url());
- if(url.origin!==ORIGIN||!['/c/PackOne','/PackOne'].includes(url.pathname.replace(/\/$/,'')))throw Error('native-editor-creator-mismatch');
+function matchesCreatorUrl(value){
+ const v=String(value||'').trim();
+ if(v.toLowerCase()===CREATOR_SLUG)return true;
+ try{
+  const u=new URL(v.startsWith('patreon.com/')?'https://www.'+v:v.startsWith('www.patreon.com/')?'https://'+v:v);
+  return u.origin===ORIGIN&&!u.username&&!u.password&&!u.search&&!u.hash&&creatorPath(u.pathname);
+ }catch{return false;}
 }
-
-// These are separate local browser credentials established by the owner in
-// Patreon's normal sign-in page. Keep them in the Windows profile, not GitHub,
-// the pairing API, Playwright storage-state files or the PostyBirb session.
-export async function openNativeCreator({env=process.env,chromiumImpl,connect=false}={}){
+// Read only the official authenticated creator Page details field. A public
+// page, profile display name, generic Create button, or user assertion is not
+// sufficient to prove that this local session manages the Pack One campaign.
+export async function assertNativeCreatorSettings(page,timeout=2500){
+ if(page.isClosed())throw Error('native-editor-browser-closed');
+ if(!creatorUrl(page))throw Error('native-editor-login-required');
+ if(new URL(page.url()).pathname.replace(/\/$/,'')!=='/edit/about')throw Error('native-editor-creator-page-unrecognized');
+ const field=await control(page,[role('textbox',urlLabel),p=>p.getByLabel(urlLabel),
+  p=>p.getByText(urlLabel,{exact:true}).locator('..').getByRole('textbox'),
+  p=>p.getByText(urlLabel,{exact:true}).locator('../..').getByRole('textbox')],timeout);
+ if(!field||!await field.isEditable())throw Error('native-editor-creator-page-unrecognized');
+ const value=await field.inputValue();
+ if(!value.trim())throw Error('native-editor-creator-page-unrecognized');
+ if(!matchesCreatorUrl(value))throw Error('native-editor-creator-mismatch');
+}
+export async function assertNativeCreator(page){
+ if(page.isClosed())throw Error('native-editor-browser-closed');
+ if(!creatorUrl(page))throw Error('native-editor-login-required');
+ const probe=await page.context().newPage();
+ try{
+  await probe.goto(CREATOR_SETTINGS,{waitUntil:'domcontentloaded',timeout:30000});
+  await assertNativeCreatorSettings(probe,12000);
+ }finally{await probe.close().catch(()=>{});}
+}
+// Local profile, ordinary browser login, and a documented read-only creator
+// settings screen. Never export cookies or read unrelated settings fields.
+export async function openNativeCreator({env=process.env,chromiumImpl,connect=false,loginTimeout=180000}={}){
  assertPrivateRuntime(env);
  if(!env.LOCALAPPDATA)throw Error('native-editor-windows-profile-required');
  const profile=join(env.LOCALAPPDATA,'PackOnePatreon','native-creator');
  await mkdir(profile,{recursive:true});
  const chromium=chromiumImpl||(await import('playwright')).chromium;
- const context=await chromium.launchPersistentContext(profile,{headless:false,acceptDownloads:false,viewport:{width:1200,height:900}});
+ let context;
+ try{context=await chromium.launchPersistentContext(profile,{headless:false,acceptDownloads:false,viewport:{width:1200,height:900}});}
+ catch{throw Error('native-editor-browser-unavailable');}
+ let closed=false;
+ context.on('close',()=>{closed=true;});
  try{
   const page=context.pages()[0]||await context.newPage();
   page.setDefaultTimeout(12000);
-  await page.goto(ORIGIN+'/',{waitUntil:'domcontentloaded',timeout:30000});
+  await page.goto(CREATOR_SETTINGS,{waitUntil:'domcontentloaded',timeout:30000});
   if(connect){
-   const expires=Date.now()+180000;
-   while(true){try{await assertNativeCreator(page);break;}catch(e){if(e.message==='native-editor-creator-mismatch'||Date.now()>=expires)throw e;await sleep(1000);}}
-  }else await assertNativeCreator(page);
+   const expires=Date.now()+loginTimeout;
+   while(true){
+    if(closed||page.isClosed())throw Error('native-editor-browser-closed');
+    try{await assertNativeCreatorSettings(page);break;}
+    catch(e){
+     if(closed||page.isClosed())throw Error('native-editor-browser-closed');
+     if(e.message==='native-editor-creator-mismatch')throw e;
+     if(Date.now()>=expires)throw Error(creatorUrl(page)?'native-editor-creator-page-unrecognized':'native-editor-login-timeout');
+     await sleep(500);
+    }
+   }
+  }else{
+   await assertNativeCreatorSettings(page,12000);
+   await page.goto(ORIGIN+'/',{waitUntil:'domcontentloaded',timeout:30000});
+   const studio=await control(page,[role('link',/^Creator studio$/i),role('button',/^Creator studio$/i)],2500);
+   if(studio)await studio.click();
+   if(!creatorUrl(page))throw Error('native-editor-login-required');
+  }
   return {context,page,close:()=>context.close()};
- }catch(error){await context.close().catch(()=>{});throw error;}
+ }catch(error){await context.close().catch(()=>{});if(closed&&error.message.includes('Target page'))throw Error('native-editor-browser-closed');throw error;}
 }
 
 // Extract only semantic content and image properties. This callback runs in

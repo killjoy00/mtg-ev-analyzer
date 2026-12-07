@@ -171,7 +171,7 @@ def run_tick(root, config, check=False, native_connect=False):
         lines = result.stdout.strip().splitlines()
         if result.returncode == 0 and len(lines) == 1 and lines[0].startswith('pack-one-publisher:'):
             value = lines[0].split(':', 1)[1]
-            if native_connect and value == 'native-editor-connected':
+            if native_connect and value in NATIVE_CONNECTION_MESSAGES:
                 return value
             if check and value == 'connections-verified':
                 return value
@@ -185,7 +185,18 @@ def run_tick(root, config, check=False, native_connect=False):
     return 'failed-closed'
 
 LANES = {'recap': 'Monday recap', 'pick': 'Pick of the Week', 'season': 'Season posts', 'lab': 'Pack One Lab'}
-LANE_MESSAGES = {
+LANE_NATIVE_CONNECTION_MESSAGES = {
+    'native-editor-connected': 'Connected to Pack One creator editor. Your login is saved.',
+    'native-editor-browser-closed': 'Browser closed before verification. Click Connect Patreon creator editor to retry.',
+    'native-editor-browser-unavailable': 'Could not open the private browser. Close any leftover publisher browser and retry.',
+    'native-editor-creator-page-unrecognized': 'Signed-in page could not be verified. Open Creator studio > Dashboard > Page details and check the Patreon URL.',
+    'native-editor-creator-mismatch': 'The creator URL is not Pack One. Sign in with the Pack One creator account.',
+    'native-editor-login-timeout': 'Sign-in check timed out. Click Connect Patreon creator editor to retry.',
+    'native-editor-login-required': 'Patreon sign-in is required. Reconnect the creator editor.',
+    'native-editor-check-failed': 'Creator editor check failed. Check your Pack One pairing and retry.'
+}
+
+MESSAGES = {
     'outside-window': 'Not due', 'waiting-feed': 'Waiting for weekly feed',
     'public-confirmed': 'Public post confirmed by Patreon', 'already-verified': 'Verified', 'verified': 'Verified',
     'receipt-exists': 'Receipt exists; no duplicate', 'queued-awaiting-verification': 'Waiting for public verification',
@@ -214,7 +225,7 @@ MESSAGES = {
 def gui():
     root = tk.Tk()
     root.title('Pack One Patreon Publisher')
-    root.geometry('690x590')
+    root.geometry('690x680')
     root.resizable(False, False)
     lock = legacy_lock = None
     try:
@@ -261,8 +272,25 @@ def gui():
     ttk.Label(frame, text='Generate a pairing code in the owner-only Patreon admin, then paste it here once. No database login or Patreon API token is needed.', wraplength=590).pack(anchor='w', pady=4)
     status = tk.StringVar(value='Automatic mode is on.' if current['enabled'] else 'Keep PostyBirb open. Check the connection first.')
     ttk.Label(frame, textvariable=status, wraplength=590).pack(anchor='w', pady=10)
+    editor_status = tk.StringVar(value='Creator editor: not verified in this session.')
+    ttk.Label(frame, textvariable=editor_status, wraplength=590).pack(anchor='w', pady=(0, 8))
+    progress = ttk.Progressbar(frame, mode='indeterminate', length=590)
+    progress.pack(fill='x', pady=(0, 6))
     results = queue.Queue()
     busy = False
+    active_mode = None
+    actions = []
+
+    def set_busy(value, mode=None):
+        nonlocal busy, active_mode
+        busy, active_mode = value, mode
+        for button in actions:
+            button.configure(state='disabled' if value else 'normal')
+        if value:
+            progress.start(12)
+        else:
+            progress.stop()
+            progress.configure(value=0)
     buttons = ttk.Frame(frame)
     buttons.pack(anchor='w', pady=(3, 10))
 
@@ -272,6 +300,8 @@ def gui():
     def work(mode):
         nonlocal busy, current, installed
         if busy:
+            if mode != 'tick':
+                status.set('A '+('creator-editor connection' if active_mode == 'native' else 'publisher')+' check is running. Finish it before starting another action.')
             return
         if mode == 'pause':
             try:
@@ -286,18 +316,26 @@ def gui():
         if mode != 'tick' and not re.fullmatch(r'p1w_[A-Za-z0-9_-]{43}', snapshot['pairing']):
             status.set('Enter the pairing code from Pack One’s Patreon admin.')
             return
-        busy = True
-        if mode != 'tick':
-            status.set('Sign in to Pack One in the opened Patreon browser.' if mode == 'native' else 'Checking the private connection…')
+        set_busy(True, mode)
+        if mode == 'native':
+            editor_status.set('Creator editor: verifying sign-in and Pack One creator URL…')
+            status.set('In the opened browser, sign in if requested. It will close automatically once the creator URL is verified. Closing it cancels this check.')
+        elif mode != 'tick':
+            status.set('Checking the private connection…')
+        else:
+            status.set('Automatic posting enabled. Checking scheduled articles…')
         def worker():
             result = run_tick(installed, snapshot, check=mode not in ('tick', 'native'), native_connect=mode == 'native')
             results.put((mode, result, snapshot))
         threading.Thread(target=worker, daemon=True).start()
 
-    ttk.Button(buttons, text='Check connection', command=lambda: work('check')).pack(side='left', padx=(0, 8))
-    ttk.Button(buttons, text='Enable automatic posts', command=lambda: work('enable')).pack(side='left', padx=(0, 8))
-    ttk.Button(buttons, text='Pause', command=lambda: work('pause')).pack(side='left')
-    ttk.Button(frame, text='Connect Patreon creator editor', command=lambda: work('native')).pack(anchor='w', pady=(0, 6))
+    for label, mode in [('Check connection', 'check'), ('Enable automatic posts', 'enable'), ('Pause', 'pause')]:
+        button = ttk.Button(buttons, text=label, command=lambda mode=mode: work(mode))
+        button.pack(side='left', padx=(0, 8))
+        actions.append(button)
+    native_button = ttk.Button(frame, text='Connect Patreon creator editor', command=lambda: work('native'))
+    native_button.pack(anchor='w', pady=(0, 6))
+    actions.append(native_button)
     ttk.Label(frame, text='The pairing code is encrypted for this Windows account. Keep the PC, this window and PostyBirb running. '
               'Automatic mode starts at Windows sign-in.', wraplength=590).pack(anchor='w', pady=5)
 
@@ -305,8 +343,11 @@ def gui():
         nonlocal busy, installed, current
         try:
             mode, result, snapshot = results.get_nowait()
-            busy = False
-            if mode == 'enable' and result == 'connections-verified':
+            set_busy(False)
+            if mode == 'native':
+                editor_status.set('Creator editor: '+NATIVE_CONNECTION_MESSAGES.get(result, NATIVE_CONNECTION_MESSAGES['native-editor-check-failed']))
+                status.set('No post was created by this connection check.')
+            elif mode == 'enable' and result == 'connections-verified':
                 try:
                     installed = install_runtime(location)
                     candidate = {**snapshot, 'enabled': True}
@@ -325,7 +366,9 @@ def gui():
                     status.set('Setup could not be installed. Automatic mode is off.')
             else:
                 if isinstance(result, dict):
-                    status.set('\n'.join(label + ': ' + LANE_MESSAGES[result[key]] for key, label in LANES.items()))
+                    status.set('Automatic posting enabled.\n'+'\n'.join(label + ': ' + LANE_MESSAGES[result[key]] for key, label in LANES.items()))
+                    if result['recap'] == 'editor-login-required':
+                        editor_status.set('Creator editor: connection needs verification. Click Connect Patreon creator editor.')
                 else:
                     status.set(MESSAGES.get(result, MESSAGES['failed-closed']))
         except queue.Empty:

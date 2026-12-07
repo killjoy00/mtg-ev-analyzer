@@ -6,7 +6,7 @@ import {chromium} from 'playwright';
 import {captureWeeklyEditorial,captureWeeklyRecap,weeklyHtml,loadWeeklyBrand,jpegDimensions} from '../scripts/pack-one-weekly-render.mjs';
 import {buildWeeklyEditorial,weeklyEditorialHtml} from '../scripts/pack-one-weekly-editorial.mjs';
 import {nativePackage} from '../weekly-native-contract.mjs';
-import {scanNativeElements,matchNativeElements} from '../scripts/pack-one-weekly-native-editor.mjs';
+import {scanNativeElements,matchNativeElements,assertNativeCreatorSettings} from '../scripts/pack-one-weekly-native-editor.mjs';
 import {FORMATS,easiestPick} from '../scripts/pack-one-weekly-data.mjs';
 const cardArt='<svg xmlns="http://www.w3.org/2000/svg" width="250" height="350"><rect width="250" height="350" fill="#dce6ed"/><rect x="10" y="12" width="230" height="38" fill="#1e4d7a"/><rect x="10" y="60" width="230" height="160" fill="#94b5ce"/><rect x="10" y="230" width="230" height="108" fill="#fafafa"/></svg>';
 const cards=Array.from({length:13},(_,i)=>({id:'fixture-'+i,name:'Synthetic card '+i,image_url:'https://cards.scryfall.io/normal/front/a/b/fixture-'+i+'.jpg',rarity:i===0?'rare':'common'}));
@@ -73,5 +73,28 @@ test('native article real Chromium rendering produces independent media in order
    assert.equal(matchNativeElements(await page.locator('article').evaluate(scanNativeElements),pack,{exact:true,publicView:true}),false);
    await page.close();
   }
+ }finally{await browser.close();}
+});
+
+// Current official Patreon Page details URL (read only). Test actual role and
+// label resolution with Chromium, no real login, settings change or publication.
+test('creator URL proof accepts current labelled settings and rejects public, unrecognized and wrong-account pages',async()=>{
+ const browser=await chromium.launch({headless:true});
+ try{
+  const page=await browser.newPage();
+  let html='';
+  await page.route('https://www.patreon.com/**',r=>r.fulfill({contentType:'text/html',body:html}));
+  for(const value of ['PackOne','https://www.patreon.com/c/PackOne','https://www.patreon.com/PackOne']){
+   html='<label for="vanity">Your Patreon URL</label><input id="vanity" value="'+value+'">';
+   await page.goto('https://www.patreon.com/edit/about');
+   await assertNativeCreatorSettings(page,100);
+  }
+  html='<label>Patreon URL<input value="DifferentCreator"></label>';
+  await page.reload();await assert.rejects(()=>assertNativeCreatorSettings(page,100),/creator-mismatch/);
+  html='<a href="/c/PackOne">Pack One</a><button>Create</button>';
+  await page.reload();await assert.rejects(()=>assertNativeCreatorSettings(page,100),/creator-page-unrecognized/);
+  await page.goto('https://www.patreon.com/c/PackOne');await assert.rejects(()=>assertNativeCreatorSettings(page,100),/creator-page-unrecognized/);
+  await page.goto('https://www.patreon.com/login');await assert.rejects(()=>assertNativeCreatorSettings(page,100),/login-required/);
+  await page.close();await assert.rejects(()=>assertNativeCreatorSettings(page,100),/browser-closed/);
  }finally{await browser.close();}
 });
