@@ -6,7 +6,7 @@ import {chromium} from 'playwright';
 import {captureWeeklyEditorial,captureWeeklyRecap,weeklyHtml,loadWeeklyBrand,jpegDimensions} from '../scripts/pack-one-weekly-render.mjs';
 import {buildWeeklyEditorial,weeklyEditorialHtml} from '../scripts/pack-one-weekly-editorial.mjs';
 import {nativePackage} from '../weekly-native-contract.mjs';
-import {scanNativeElements,matchNativeElements,assertNativeCreatorSettings,choosePublic,assertPublicAudience,uploadInlineImage} from '../scripts/pack-one-weekly-native-editor.mjs';
+import {scanNativeElements,matchNativeElements,assertNativeCreatorSettings,choosePublic,assertPublicAudience,uploadInlineImage,openBlankNativePost} from '../scripts/pack-one-weekly-native-editor.mjs';
 import {FORMATS,easiestPick} from '../scripts/pack-one-weekly-data.mjs';
 const cardArt='<svg xmlns="http://www.w3.org/2000/svg" width="250" height="350"><rect width="250" height="350" fill="#dce6ed"/><rect x="10" y="12" width="230" height="38" fill="#1e4d7a"/><rect x="10" y="60" width="230" height="160" fill="#94b5ce"/><rect x="10" y="230" width="230" height="108" fill="#fafafa"/></svg>';
 const cards=Array.from({length:13},(_,i)=>({id:'fixture-'+i,name:'Synthetic card '+i,image_url:'https://cards.scryfall.io/normal/front/a/b/fixture-'+i+'.jpg',rarity:i===0?'rare':'common'}));
@@ -122,5 +122,58 @@ test('inline image uses the documented insert menu and in-memory file at the cor
   await body.locator('img').waitFor({state:'attached'});
   assert.deepEqual(await body.evaluate(e=>[...e.children].map(c=>c.tagName)),['P','IMG','P']);
   assert.equal(await page.locator('#file').evaluate(e=>e.files[0].name),'fixture.png');
+ }finally{await browser.close();}
+});
+
+test('native Create navigation handles icon menu, normal new-post route, and a new tab without duplicate actions',async()=>{
+ const browser=await chromium.launch({headless:true});
+ try{
+  const blank='<input aria-label="Title"><div class="tiptap" contenteditable="true" aria-label="Post body" role="textbox"><p><br></p></div><button disabled>Publish</button>';
+  for(const variant of ['icon','direct','popup','label']){
+   const context=await browser.newContext(),page=await context.newPage();
+   let newVisits=0;
+   const start=variant==='direct'?'<nav><a href="/home">Home</a></nav>':
+    variant==='popup'?'<nav><button aria-label="Create" onclick="window.open(\'/posts/new\',\'_blank\')">+</button></nav>':
+    variant==='label'?'<nav><button title="Create" id="create"><svg aria-hidden="true"></svg></button></nav><div role="menu" hidden id="menu"><a role="menuitem" href="/posts/new">Post</a></div><script>document.querySelector("#create").onclick=()=>document.querySelector("#menu").hidden=false</script>':
+    '<nav><button aria-label="+" id="create">+</button></nav><div role="menu" hidden id="menu"><a role="menuitem" href="/posts/new">Post</a></div><script>document.querySelector("#create").onclick=()=>document.querySelector("#menu").hidden=false</script>';
+   await context.route('https://www.patreon.com/**',route=>{
+    const pathname=new URL(route.request().url()).pathname;
+    if(pathname==='/posts/new'){newVisits++;return route.fulfill({contentType:'text/html',body:blank});}
+    return route.fulfill({contentType:'text/html',body:start});
+   });
+   await page.goto('https://www.patreon.com/home');
+   const result=await openBlankNativePost({context,page},{timeout:4000,findTimeout:250});
+   assert.equal(result.page.url(),'https://www.patreon.com/posts/new',variant);
+   assert.equal(await result.title.inputValue(),'');
+   assert.equal((await result.body.innerText()).trim(),'');
+   assert.equal(newVisits,1,variant);
+   await context.close();
+  }
+ }finally{await browser.close();}
+});
+test('native Create refuses existing content, login, or an inert Create menu without a second creation action',async()=>{
+ const browser=await chromium.launch({headless:true});
+ try{
+  for(const variant of ['existing','login','inert']){
+   const context=await browser.newContext(),page=await context.newPage();
+   let visits=0;
+   await context.route('https://www.patreon.com/**',route=>{
+    const path=new URL(route.request().url()).pathname;
+    if(path==='/posts/new'){
+     visits++;
+     // Client navigation keeps the synthetic login target inside the intercepted
+     // browser context. A mocked HTTP redirect can escape Playwright routing.
+     if(variant==='login')return route.fulfill({contentType:'text/html',body:'<script>location.replace("/login")</script>'});
+     return route.fulfill({contentType:'text/html',body:'<input aria-label="Title" value="Existing draft"><div contenteditable="true" class="tiptap">Do not overwrite</div><button>Publish</button>'});
+    }
+    return route.fulfill({contentType:'text/html',body:variant==='inert'?'<nav><button aria-label="Create post" id="create">+</button></nav><script>document.querySelector("#create").onclick=()=>{window.clicks=(window.clicks||0)+1}</script>':'<nav>Home</nav>'});
+   });
+   await page.goto('https://www.patreon.com/home');
+   await assert.rejects(()=>openBlankNativePost({context,page},{timeout:500,findTimeout:100}),new RegExp('navigation-'+({existing:'existing-draft',login:'login',inert:'menu'})[variant]));
+   assert.equal(visits,variant==='inert'?0:1);
+   if(variant==='inert')assert.equal(await page.evaluate(()=>window.clicks),1);
+   if(variant==='existing')assert.equal(await page.getByRole('textbox',{name:'Title'}).inputValue(),'Existing draft');
+   await context.close();
+  }
  }finally{await browser.close();}
 });

@@ -10,6 +10,7 @@ import policy from '../data/selection-policy.json' with {type:'json'};
 import {regularRunSet} from '../draft-run-policy.mjs';
 import {latestSetPlan} from '../daily-selection.mjs';
 import {hasSetGuide} from '../set-guides.mjs';
+import {safeCardImageUrl} from '../card-image-policy.mjs';
 
 const base=process.env.PACK1_E2E_URL||'http://127.0.0.1:4173';
 const corpus=fs.readdirSync('corpus/draft-run').filter(f=>f.endsWith('.gz')).flatMap(f=>JSON.parse(gunzipSync(fs.readFileSync('corpus/draft-run/'+f)))).filter(interestingDraftRunPuzzle);
@@ -29,6 +30,20 @@ const page=await browser.newPage({viewport:{width:390,height:844}});
 await page.clock.setFixedTime(new Date(fixtureDay+'T18:00:00Z'));
 page.on('pageerror',e=>errors.push(e.message));
 const imageRequests=new Set();page.on('request',r=>imageRequests.add(r.url()));
+// This is a browser gameplay/layout regression, with the API already fully
+// intercepted. Do not require a live third-party CDN to deliver every card
+// to CI. Preserve the actual corpus URLs and requests; only serve a
+// deterministic card-sized image for policy-approved Scryfall image URLs.
+// Real artwork availability is a separate check; opt in to the original
+// live-image behavior with PACK1_E2E_LIVE_CARD_IMAGES=1.
+const fixtureCardArt='<svg xmlns="http://www.w3.org/2000/svg" width="488" height="680" viewBox="0 0 488 680"><rect width="488" height="680" rx="20" fill="#283342"/><rect x="25" y="25" width="438" height="365" rx="8" fill="#8fa8bb"/><rect x="25" y="410" width="438" height="245" rx="8" fill="#dbe4eb"/><path d="M48 455h392M48 500h365M48 545h380" stroke="#788897" stroke-width="8"/></svg>';
+if(process.env.PACK1_E2E_LIVE_CARD_IMAGES!=='1'){
+  await page.route('https://cards.scryfall.io/**',route=>{
+    const req=route.request();
+    if(req.method()!=='GET'||req.resourceType()!=='image'||!safeCardImageUrl(req.url()))return route.abort();
+    return route.fulfill({contentType:'image/svg+xml',body:fixtureCardArt});
+  });
+}
 await page.addInitScript(()=>{Object.defineProperty(navigator,'share',{configurable:true,value:async value=>{window.__runShare=value;}});Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>false});Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{if(window.__denyClipboard)throw new Error('Clipboard permission denied');window.__runCopied=value;}}});});
 // Stub Google before the first navigation. The homepage carries the AdSense
 // verification snippet; left unstubbed, the real script runs there and keeps
@@ -176,7 +191,22 @@ try{
   assert.equal(puzzles[0].set_id,replacementSet);
   }
   await noOverflow();
-  await page.waitForFunction(()=>[...document.querySelectorAll('.run-cards img')].every(img=>img.complete&&img.naturalWidth>0),null,{timeout:30000});
+  // Bind each actual card image request to the original corpus identity.
+  // A placeholder cannot make a wrong card URL or missing image pass.
+  for(const card of puzzles[0].candidates){
+    const expected=safeCardImageUrl(card.image_url);
+    assert.ok(expected,'candidate has a policy-approved card image URL: '+card.name);
+    const image=page.locator(`[data-pick="${card.id}"] img`);
+    assert.equal(await image.count(),1,'one card image for '+card.name);
+    assert.equal(await image.evaluate(el=>el.src),expected,'card image URL matches corpus: '+card.name);
+  }
+  try{
+    await page.waitForFunction(()=>[...document.querySelectorAll('.run-cards img')].every(img=>img.complete&&img.naturalWidth>0),null,{timeout:30000});
+  }catch(error){
+    const missing=await page.locator('.run-cards img').evaluateAll(images=>images.filter(img=>!img.complete||img.naturalWidth===0).map(img=>({src:img.getAttribute('src'),complete:img.complete,loading:img.loading})));
+    console.error('Draft Run card image decode failure:',JSON.stringify(missing));
+    throw error;
+  }
   // The first frame after render can lay the caption out before the pack
   // settles (name column 0px); measure once the layout holds across frames.
   await page.evaluate(()=>new Promise(resolve=>{let last=null,stable=0,frames=0;const read=()=>{const z=document.querySelector('.run-zoom'),n=document.querySelector('.run-card-name');return z&&n?JSON.stringify([z.getBoundingClientRect(),n.getBoundingClientRect()]):null};const tick=()=>{const now=read();stable=now!==null&&now===last?stable+1:0;last=now;if(stable>=2||++frames>300)resolve();else requestAnimationFrame(tick)};requestAnimationFrame(tick)}));
