@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {practiceBatchKeys,loadPracticeRatingScope,loadPracticeRatings,initialPracticeAnchor,replacePracticeAnchor,practiceRerollBounds,publicPracticeDifficulty} from '../worker/player-practice-cache.mjs';
 import {PLAYER_PRACTICE_DIFFICULTY_VERSION,playerPracticeBand} from '../worker/player-practice-difficulty.mjs';
-import {fixturePool} from './support/postgres-fixture.mjs';
+import {fixturePool,postgresTransport,SQL_CONNECTION} from './support/postgres-fixture.mjs';
 import {DRAFT_RUN_CORPUS_VERSION} from '../draft-run.mjs';
 import {DRAFT_RUN_DIFFICULTY_VERSION,V7_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
 import {DRAFT_RUN_SELECTION_VERSION,maxRunPick} from '../draft-run-policy.mjs';
@@ -217,6 +217,26 @@ try{
  if(live.length)assert.deepEqual(await countFilteredPractice(q,V,{environment:'mixed',setIds:live,filters:broad,day:today}),{...expect(broad,live),set_ids:[...live].sort()});
  else await fails(()=>countFilteredPractice(q,V,{environment:'mixed',setIds:['dsk'],filters:broad,day:today}),{status:400});
  await fails(()=>countFilteredPractice(q,V,{environment:'mixed',setIds:['not-a-set'],filters:broad,day:today}),{status:400});
+
+ // Exercise the exact worker SQL-over-HTTP transport on this same
+ // uncommitted fixture. Native pg accepts array parameters that the
+ // worker stringifies; the production adapter must encode them itself.
+ const savedFetch=globalThis.fetch,savedConnection=process.env.DATABASE_URL;
+ try{
+  process.env.DATABASE_URL=SQL_CONNECTION;
+  globalThis.fetch=postgresTransport(client);
+  const {query:wireQuery}=await import('../worker/growth-function.js');
+  assert.deepEqual(await countFilteredPractice(wireQuery,V,{...cube,filters:broad}),cubeCount);
+  const wireDraw=await drawFilteredPractice(wireQuery,V,{...cube,filters:broad,seed:'service'});
+  assert.deepEqual(wireDraw.picked,drawn.picked);
+  assert.deepEqual(await rerollFilteredPractice(wireQuery,V,fakeSession,{round:0,day:today}),swapped);
+  assert.deepEqual(await filteredPracticeValues(wireQuery,V,{...cube,kind:'card',search:'alph'}),names);
+  if(live.length)assert.deepEqual(await countFilteredPractice(wireQuery,V,{environment:'mixed',setIds:live,filters:broad,day:today}),{...expect(broad,live),set_ids:[...live].sort()});
+ }finally{
+  globalThis.fetch=savedFetch;
+  if(savedConnection===undefined)delete process.env.DATABASE_URL;else process.env.DATABASE_URL=savedConnection;
+ }
+ console.log('Filtered Practice service: real SQL-over-HTTP parameter encoding and raw-text result contract passed.');
 
  // #2018: run the same actual count/draw adapter against a separately
  // published, complete calibrated rating cache. Old-schema/dormant checks

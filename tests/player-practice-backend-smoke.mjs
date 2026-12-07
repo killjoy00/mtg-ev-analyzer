@@ -192,10 +192,12 @@ try{
  assert.deepEqual(unchanged.rerolls,exhausted.rerolls);
  assert.equal(unchanged.current.puzzle_id,exhausted.current.puzzle_id);
  assert.deepEqual((await stored(exhausted)).difficulty_anchors,exhaustedRow.difficulty_anchors);
- stage='mixed-and-custom';
+ stage='mixed-start';
  if(full){
   let mixed=await start({},'active-mixed-start');await checkParity(mixed,{});
+  stage='mixed-set-reroll';
   mixed=await checkedMove(mixed,'set');
+  stage='sets-only-start';
   const sets=await loadCachedCustomSetMetadata(q,V,day);assert.ok(sets.length>0);
   const chosen=[sets[0].set_id];
   const selected=await start({setIds:chosen},'active-sets-start');await checkParity(selected,{setIds:chosen});
@@ -203,14 +205,23 @@ try{
  }
  // Rebuild only from already-retained facts if a revision invalidated
  // readiness. Never fetch external provider data in this acceptance suite.
+ stage='filtered-readiness';
  const maintenance=await maintainFilteredPractice(q,{sets:['powered-cube'],fetchPrintings:async()=>{throw Error('Missing retained filter facts');}});
  assert.equal(maintenance.status,'ready','Retained Cube filter facts must publish the current matrix');
  const filters={difficulty:['medium'],pickPosition:['early','middle','late']};
+ stage='filtered-count';
  const count=await countFilteredPractice(q,V,{environment:'powered-cube',setIds:[],filters,day});
  assert.ok(count.playable&&count.matchingPicks>=8&&count.unknownPicks===0);
+ const wireCount=await call(api,'/v1/practice-filters/count',{environment:'powered-cube',filters},guest.token,200,'filtered-count');
+ assert.deepEqual(wireCount,count);
+ stage='filtered-values';
+ const names=await call(api,'/v1/practice-filters/values?environment=powered-cube&kind=card&q=land',undefined,guest.token,200,'filtered-values');
+ assert.ok(Array.isArray(names.values)&&names.values.every(v=>typeof v.value==='string'&&Number.isSafeInteger(v.picks)));
+ stage='filtered-start';
  let filtered=await start({environment:'powered-cube',filters},'active-filtered-start');
  const filteredStored=await checkNew(filtered);
  assert.ok(filteredStored.difficulty_anchors.every(a=>a.current.band==='medium'));
+ stage='filtered-reroll';
  filtered=await checkedMove(filtered);assert.equal((await stored(filtered)).difficulty_anchors[0].current.band,'medium');
  await pickTrophy(filtered);
  stage='availability';

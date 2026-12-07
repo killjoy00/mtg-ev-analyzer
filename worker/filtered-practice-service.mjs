@@ -4,7 +4,7 @@
 // ready for Custom Practice; clients only send their chosen sets and filters.
 // Sessions record their filters in draft_run_sessions.practice_filters so
 // usage can be tracked separately from performance and community stats.
-import {loadServingSnapshot,customSetsFromSnapshot,servingRevisionMatches,servingCacheUnavailable} from './draft-run-selection.mjs';
+import {loadServingSnapshot,customSetsFromSnapshot,servingRevisionMatches,servingCacheUnavailable,toPgArray} from './draft-run-selection.mjs';
 import {createFilteredPracticeInventory,normalizeFilteredPracticeFilters,FILTER_LAYOUT_SHA256,FILTERED_PRACTICE_ATTRIBUTE_VERSION} from './filtered-practice-filters.mjs';
 import {sampleFilteredPractice} from './filtered-practice-sampler.mjs';
 import {DRAFT_RUN_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
@@ -38,7 +38,7 @@ export async function resolveFilteredScope(query,corpusVersion,{environment,setI
   }
   const ready=new Set((await query(
     'SELECT set_id FROM draft_run_filtered_practice_ready WHERE snapshot_id=$1::bigint AND revision=$2::bigint AND layout_sha256=$3 AND attribute_version=$4 AND set_id=ANY($5::text[])',
-    [snapshot.id,snapshot.revision,FILTER_LAYOUT_SHA256,FILTERED_PRACTICE_ATTRIBUTE_VERSION,wanted],
+    [snapshot.id,snapshot.revision,FILTER_LAYOUT_SHA256,FILTERED_PRACTICE_ATTRIBUTE_VERSION,toPgArray(wanted)],
   )).rows.map(r=>r.set_id));
   const scoped=setIds.length||environment==='powered-cube'?wanted:wanted.filter(id=>ready.has(id));
   if(!scoped.length||scoped.some(id=>!ready.has(id)))throw updating();
@@ -104,7 +104,7 @@ export async function filteredPracticeValues(query,corpusVersion,{environment,se
   const pattern='%'+term.replace(/[\\%_]/g,c=>'\\'+c)+'%';
   return (await query(
     'SELECT value,sum(picks)::int AS picks FROM draft_run_filtered_practice_values WHERE snapshot_id=$1::bigint AND kind=$2 AND set_id=ANY($3::text[]) AND value ILIKE $4 GROUP BY value ORDER BY (lower(value)=lower($5)) DESC,sum(picks) DESC,value LIMIT 20',
-    [scope.snapshot.id,kind,scope.setIds,pattern,term],
+    [scope.snapshot.id,kind,toPgArray(scope.setIds),pattern,term],
   )).rows.map(r=>({value:r.value,picks:Number(r.picks)}));
 }
 
