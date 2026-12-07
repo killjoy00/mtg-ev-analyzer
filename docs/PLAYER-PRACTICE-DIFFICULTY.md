@@ -1,6 +1,6 @@
 # Practice player-calibrated difficulty (#2018) — implementation foundation
 
-Status: **draft, not activated, not release-ready**.
+Status: **implemented in draft PR #2022; acceptance incomplete, not activated, not release-ready**.
 
 ## Shared model and provisional Practice policy
 
@@ -29,34 +29,26 @@ t is predicted trophy match and s is predicted mean frozen V7 award, divided by
 100. Split retains the genuine high-quality-alternatives criteria. No Daily
 eligibility, round gate, lower trophy bound or normal-envelope cap is imported.
 The medium remainder deliberately includes discordant two-target outcomes;
-combined Medium includes both subtypes. Inventory aggregates by set, environment
-and position must be checked before finalizing this mapping; no quota tuning.
+combined Medium includes both subtypes. No quota tuning. The read-only full QA inventory evaluation covered 904,361 distinct eligible puzzles across 28 sets/formats plus 9,728 separate Latest Set environment predictions, with no invalid outputs. This is predicted coverage, not observed player calibration.
 
 Reroll distance is the maximum of absolute trophy and score differences
 normalized by .10 and .08, respectively, to each of the current and original
 anchors. Match the same public band. No late Easy restriction in this helper.
-Tolerances are initial engineering choices, not measured availability results.
-Pack/set/pick/source/custom predicates and token consumption still need to be
-wired and tested by the existing serving paths.
+Tolerances remain provisional pending all-set and chained-reroll acceptance. A deterministic QA sample of 600 Reality Fracture same-pick anchors (200 per public band, 40 per band at positions 9–10) each had at least one distinct-source replacement within the two-axis tolerances and geometry distance; minima were 15 Easy, 9 Medium and 2 Hard. This did not exercise a full session's exclusions or second reroll. The serving paths now enforce both anchors, scope and existing source constraints.
 
-## Remaining integration gates
+## Integrated implementation
 
-- Use existing serving inventory, retain legacy snapshots and Daily version;
-  store Practice ratings separately, including environment, model identity,
-  serving date, calendar and snapshot/revision. Atomically verify complete
-  coverage before readiness. Avoid per-request inference.
-- Integrate ordinary and filtered Practice selection, coherent counts and
-  sampling, new-version rerolls and persistent session anchors, old-session
-  behavior and historical/version-separated analytics.
-- Audit Custom Practice stats isolation and client parity.
-- Add owner-gated migration under a dedicated release path; integrate the
-  persistent dormant setting into CI, protected and manual release workflows,
-  runtime health and maintenance. Do not change Daily release settings.
-- Complete full inventory, availability, performance, old-schema/dormant/new
-  schema/rollback and concurrent publication tests on approved disposable
-  infrastructure; verify exact Daily/V7 regression and CI on final head.
-- Merge only after repository acceptance. Separate owner authorization is
-  required for production migrations, rating generation, deployment and activation.
+- Precompute private per-set/environment batches against the current standard serving inventory; no request-time prediction or separate snapshot. Batch identity includes frozen model, serving revision and exact bounded recency features. Each private served receipt also retains the calendar and serving date. Completed batches have exact-membership validation and immutable ratings. Today/tomorrow preparation reuses unchanged bounded inputs; old unneeded keys are retained for a two-day grace period and then pruned.
+- Ordinary and sets-only Practice keep the existing selector and its distribution exactly; new ratings are read after the draw. Custom Practice uses the same non-difficulty matrix, candidate tickets, protected Daily sources and set availability; only the difficulty criterion reads the new batch. Both Medium subtypes map to the single public Medium filter. The public Latest Set start route remains Daily-only.
+- New rerolls use the calibrated band and both axes against original/current receipts, plus existing ordinary reroll geometry and scope. Filtered rerolls continue to respect the same filter choices and draft exclusions. Saved receipts retain the initial and every replacement for analytics, even if the old cache expires. Only the safe public band, display ordinal and version are serialized on answers. Historical sessions and V7 grading remain unchanged.
+- Player and Admin Insights separate difficulty versions. Custom Practice remains excluded from performance/community metrics while earlier exposure counts toward first-encounter eligibility and activity remains activity. The web and native presentation use version labels. Older clients receive only their compatible legacy difficulty aggregate.
+- Dedicated owner-gated migrations 0100 and 0101; persistent configuration defaults off. Protected release verifies the currently deployed mode, applies the isolated migration plan, materializes and verifies exact coverage before activation, and checks exact revision and mode afterward. Unrelated/manual releases cannot activate the feature. Drain mode stops new assignments but maintains predictions for saved calibrated sessions and their rerolls; cold rollback would strand them and is refused.
+- The periodic/import-success workflow is gated by the reviewed persistent mode. No production database access or writes occur for dormant maintenance.
 
-The release-control primitives in this foundation are not yet wired into live
-workflows. No production action is authorized by this draft.
+## Verified evidence and remaining acceptance
+
+- Prior frozen Daily prediction comparison, extended-depth model fixtures and classification-grid checks passed; default Daily SQL was byte-identical.
+- Full read-only QA classification completed; one complete 9,728-row Reality Fracture mixed batch was actually written and reconciled on a disposable copy. No production write. The copy had an older Custom Practice schema; the predecessor column and measurement view migration were separately installed there. No actual matching non-QA first-encounter Practice observations were available in that isolated Reality Fracture batch, so the sample cannot establish observed calibration.
+- The PostgreSQL contract fixture now exercises incomplete publication, exact calibrated filter counts, deterministic draws, receipt redaction, reroll bounds and immutability, in addition to existing legacy cases. Required CI on the final revision has not yet completed.
+- Still required: complete end-to-end active/draining and old-schema tests, full all-set/current+tomorrow publication and refresh, all-set availability and chained reroll tests, isolated latency and concurrency acceptance, final independent review and all required checks. No threshold/availability or performance claim beyond the evidence above.
+- Merge only after repository acceptance; production schema, rating generation, activation, and deployment require separate owner authorization. The checked-in mode stays off.

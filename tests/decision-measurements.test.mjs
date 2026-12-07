@@ -74,7 +74,7 @@ test('core admin measurements cannot regress to deferred habit or review aggrega
 test('decision metrics default to the current corpus while player metrics span every corpus version',()=>{
   const source=fs.readFileSync('worker/measurement-admin.mjs','utf8');
   assert.match(source,/AND \(\$9='all' OR corpus_version=\$9\)/,'decision aggregates filter the session parent corpus unless corpus=all');
-  assert.match(source,/puzzle_id=\$10/,'decision detail must keep its puzzle parameter after the corpus scope parameter');
+  assert.match(source,/puzzle_id=\$11/,'decision detail must keep its puzzle parameter after the corpus and difficulty scopes');
   const habits=source.match(/const HABIT_METRICS_SQL=`([\s\S]*?)`;/)?.[1];
   assert.ok(habits,'the habit SQL must be defined');
   assert.doesNotMatch(habits,/corpus_version/,'Daily habit cohorts count every corpus version');
