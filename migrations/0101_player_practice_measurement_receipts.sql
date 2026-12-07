@@ -34,4 +34,3 @@ LEFT JOIN LATERAL (
   LIMIT 1
 ) pr ON true
 WHERE s.practice_filters IS NULL;
-

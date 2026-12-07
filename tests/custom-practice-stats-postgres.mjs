@@ -95,7 +95,13 @@ try {
  await assert.rejects(observeDecisionForRequest(q,unfinished,other,{revision:1,puzzleId:first,viewId:uuid()}),e=>e.status===409);
  assert.deepEqual((await q('SELECT observed,outcome,answered_at,score,trophy_match,active_ms FROM draft_run_decision_observations WHERE session_id=$1::uuid',[unfinished])).rows,[{observed:true,outcome:null,answered_at:null,score:null,trophy_match:null,active_ms:null}], 'Only exposure is recorded');
  assert.equal(Number((await q('SELECT count(*) n FROM draft_run_resume_observations WHERE session_id=$1::uuid',[unfinished])).rows[0].n),0);
- for(const [i,[sql,params]] of queries.entries())assert.deepEqual(sorted((await q(sql,params)).rows),baseline[i],'Existing statistic changed: query '+i);
+ for(const [i,[sql,params]] of queries.entries()){
+  const actual=(await q(sql,params)).rows;
+  // Earlier Custom Practice establishes a first encounter, including in
+  // private difficulty Insights. It never contributes a performance row.
+  const expected=sql===INSIGHTS_SQL?baseline[i].filter(row=>JSON.parse(row).puzzle_id!==first):baseline[i];
+  assert.deepEqual(sorted(actual),expected,'Existing statistic changed: query '+i);
+ }
  const afterReport=await reports();
  assert.equal(Number(afterReport.coverage.recorded),Number(beforeReport.coverage.recorded),'Filtered views do not enter the measured population');
  assert.equal(Number(afterReport.coverage.repeats_excluded),Number(beforeReport.coverage.repeats_excluded)+1,'Earlier Custom Practice correctly makes the standard pick a repeat');

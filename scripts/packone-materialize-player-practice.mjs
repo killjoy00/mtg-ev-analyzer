@@ -26,7 +26,7 @@ async function assertBatch(query,ctx,environment,k,expected){
 }
 export async function materializePracticeDay(client,day,{corpusVersion=DRAFT_RUN_CORPUS_VERSION}={}){
  const query=(...a)=>client.query(...a),ctx=await loadPracticeContext(query,{day,corpusVersion}),results=[];
- for(const environment of envs)for(const k of practiceBatchKeys(ctx,environment)){
+ for(const environment of envs)for(const k of ctx.sets[environment].length?practiceBatchKeys(ctx,environment):[]){
   const params=parameters(ctx,environment,k),setId=k.set_id;
   await query('BEGIN');
   try{
@@ -62,6 +62,7 @@ export async function verifyPracticeDay(client,day,{corpusVersion=DRAFT_RUN_CORP
  try{
   const ctx=await loadPracticeContext(query,{day,corpusVersion});
   for(const environment of envs){
+   if(!ctx.sets[environment].length)continue;
    const scope=await loadPracticeRatingScope(query,ctx,environment);
    for(const k of practiceBatchKeys(ctx,environment)){
     const expected=await expectedCount(query,ctx,k.set_id);
@@ -79,8 +80,34 @@ export async function verifyPracticeDay(client,day,{corpusVersion=DRAFT_RUN_CORP
  }catch(error){await query('ROLLBACK');throw error;}
 }
 export function practiceRefreshDays(now=new Date()){return [gameDateKey(now),gameDateKey(nextGameDateBoundary(now))];}
+// Preserve the two currently required feature keys, including reused old
+// clamped/Cube batches, and a two-day grace period for in-flight requests.
+// Served session receipts are independent of the prediction cache.
+export async function prunePracticeCache(client,days,{corpusVersion=DRAFT_RUN_CORPUS_VERSION}={}){
+ const query=(...a)=>client.query(...a);
+ await query('BEGIN');
+ try{
+  const contexts=[];
+  for(const day of days)contexts.push(await loadPracticeContext(query,{day,corpusVersion}));
+  const ctx=contexts[0];
+  if(contexts.some(c=>c.snapshotId!==ctx.snapshotId||c.servingRevision!==ctx.servingRevision))throw Error('Practice snapshot changed during retention');
+  const keep=new Set();
+  for(const c of contexts)for(const environment of envs){
+   if(!c.sets[environment].length)continue;
+   for(const b of (await loadPracticeRatingScope(query,c,environment)).batches)keep.add(b.batch_id);
+  }
+  const lock=await query('SELECT revision FROM draft_run_serving_revision WHERE singleton AND revision=$1::bigint FOR SHARE',[ctx.servingRevision]);
+  if(lock.rowCount!==1||!keep.size)throw Error('Practice retention scope unavailable');
+  const removed=await query(`DELETE FROM draft_run_player_practice_batches
+   WHERE snapshot_id=$1::bigint AND serving_revision=$2::bigint
+   AND created_for_day<$3::date-2 AND NOT(id=ANY($4::bigint[]))`,[ctx.snapshotId,ctx.servingRevision,days[0],[...keep]]);
+  await query('COMMIT');return {pruned_batches:removed.rowCount};
+ }catch(error){await query('ROLLBACK');throw error;}
+}
 export async function refreshPractice(client,now=new Date(),options={}){
- const results=[];for(const day of practiceRefreshDays(now))results.push(await materializePracticeDay(client,day,options));return results;
+ const days=practiceRefreshDays(now),results=[];
+ for(const day of days)results.push(await materializePracticeDay(client,day,options));
+ return {days:results,retention:await prunePracticeCache(client,days,options)};
 }
 export async function verifyPractice(client,now=new Date(),options={}){
  const results=[];for(const day of practiceRefreshDays(now))results.push(await verifyPracticeDay(client,day,options));return results;

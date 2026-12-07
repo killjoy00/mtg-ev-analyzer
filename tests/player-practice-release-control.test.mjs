@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {playerPracticeReleaseSettings,readPlayerPracticeRelease,reviewedPlayerPracticeRequest,authorizePlayerPracticeTransition,assertPlayerPracticeRuntime,playerPracticeMaintenanceEnabled} from '../scripts/player-practice-release-control.mjs';
 const commit='a'.repeat(40),legacy={ok:true,service:'draft-run',release_commit:commit};
-const health=active=>({...legacy,player_practice_difficulty_enabled:active});
+const health=mode=>({...legacy,player_practice_difficulty_enabled:mode==='on',player_practice_difficulty_mode:mode});
 test('persistent setting is explicitly dormant; malformed or missing settings fail closed',()=>{
  assert.equal(readPlayerPracticeRelease(),'off');
  assert.equal(playerPracticeReleaseSettings({mode:'on',owner_approval:'Approved isolated fixture'}),'on');
@@ -24,22 +24,28 @@ test('unrelated protected release can deploy dormant code on a healthy legacy ru
  assert.throws(()=>reviewedPlayerPracticeRequest({player_practice_difficulty:'on'},'off'));
 });
 test('preserve authorized active mode; transitions require explicit protected request',()=>{
- authorizePlayerPracticeTransition(health(true),'on',null,{protectedRelease:true});
- authorizePlayerPracticeTransition(health(false),'off',null);
- for(const [from,to] of [[false,'on'],[true,'off']]){
+ authorizePlayerPracticeTransition(health('on'),'on',null,{protectedRelease:true});
+ authorizePlayerPracticeTransition(health('off'),'off',null);
+ for(const [from,to] of [['off','on'],['on','drain'],['drain','on']]){
   assert.throws(()=>authorizePlayerPracticeTransition(health(from),to,null,{protectedRelease:true}));
   assert.throws(()=>authorizePlayerPracticeTransition(health(from),to,to));
   authorizePlayerPracticeTransition(health(from),to,to,{protectedRelease:true});
  }
  authorizePlayerPracticeTransition(legacy,'on','on',{protectedRelease:true});
- assertPlayerPracticeRuntime(health(true),'on',commit);
+ assertPlayerPracticeRuntime(health('on'),'on',commit);
+ assertPlayerPracticeRuntime(health('drain'),'drain',commit);
  assert.throws(()=>assertPlayerPracticeRuntime(legacy,'off',commit));
- assert.throws(()=>assertPlayerPracticeRuntime(health(false),'on',commit));
+ assert.throws(()=>assertPlayerPracticeRuntime(health('off'),'on',commit));
+ assert.throws(()=>authorizePlayerPracticeTransition(health('on'),'off','off',{protectedRelease:true}));
+ assert.throws(()=>authorizePlayerPracticeTransition(health('drain'),'off','off',{protectedRelease:true}));
+ assert.throws(()=>authorizePlayerPracticeTransition(health('off'),'drain','drain',{protectedRelease:true}));
+ assert.equal(playerPracticeReleaseSettings({mode:'drain',owner_approval:'Approved drain fixture'}),'drain');
 });
 test('dormant production maintenance cannot start even by ordinary dispatch',()=>{
  for(const event of ['schedule','workflow_run','workflow_dispatch','protected_release']){
   assert.equal(playerPracticeMaintenanceEnabled('off',{target:'production',event,authorizedPreparation:true}),false);
   assert.equal(playerPracticeMaintenanceEnabled('on',{target:'production',event,authorizedPreparation:true}),true);
+  assert.equal(playerPracticeMaintenanceEnabled('drain',{target:'production',event,authorizedPreparation:true}),true);
  }
  assert.equal(playerPracticeMaintenanceEnabled('on',{target:'production',event:'protected_release'}),false);
  assert.equal(playerPracticeMaintenanceEnabled('off',{target:'development',event:'workflow_dispatch',authorizedPreparation:true}),true);

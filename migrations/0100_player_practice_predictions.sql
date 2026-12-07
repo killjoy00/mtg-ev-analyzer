@@ -31,5 +31,22 @@ CREATE INDEX IF NOT EXISTS player_practice_rating_match_idx
  ON public.draft_run_player_practice_predictions(batch_id,band,trophy,score,puzzle_id)
  INCLUDE(slot,round);
 REVOKE ALL ON public.draft_run_player_practice_batches,public.draft_run_player_practice_predictions FROM PUBLIC;
+-- Prevent silent loss or alteration of completed predictions. Insert batches
+-- before publication; cascaded retention deletes see the removed parent.
+CREATE OR REPLACE FUNCTION public.pack1_guard_player_practice_prediction() RETURNS trigger
+LANGUAGE plpgsql SET search_path=public,pg_temp AS $$
+BEGIN
+ IF TG_OP IN ('UPDATE','DELETE') AND EXISTS(SELECT 1 FROM draft_run_player_practice_batches WHERE id=OLD.batch_id AND completed_at IS NOT NULL) THEN
+  RAISE EXCEPTION 'Published Practice prediction is immutable';
+ END IF;
+ IF TG_OP IN ('INSERT','UPDATE') AND EXISTS(SELECT 1 FROM draft_run_player_practice_batches WHERE id=NEW.batch_id AND completed_at IS NOT NULL) THEN
+  RAISE EXCEPTION 'Published Practice prediction is immutable';
+ END IF;
+ RETURN CASE WHEN TG_OP='DELETE' THEN OLD ELSE NEW END;
+END;
+$$;
+DROP TRIGGER IF EXISTS player_practice_prediction_immutable ON public.draft_run_player_practice_predictions;
+CREATE TRIGGER player_practice_prediction_immutable BEFORE INSERT OR UPDATE OR DELETE ON public.draft_run_player_practice_predictions
+FOR EACH ROW EXECUTE FUNCTION public.pack1_guard_player_practice_prediction();
 -- Session receipts reuse the existing private difficulty_anchors JSON field.
 -- No historical rows are changed. Do not install in ordinary secure releases.
