@@ -118,26 +118,24 @@ try{
   assert.equal(record.difficulty_version,DRAFT_RUN_DIFFICULTY_VERSION);
   assert.ok(record.difficulty_anchors.every(a=>a.version===DRAFT_RUN_DIFFICULTY_VERSION));
   assert.equal((await q(`SELECT EXISTS(SELECT 1 FROM analytics_events WHERE event_props->>'run_id'=$1 AND event_props->>'practice_rating_deferred'='true') recorded`,[deferred.id])).rows[0].recorded,true);
-  // Keep the standard Custom Practice matrix ready, independently of
-  // the new prediction batches. Non-difficulty counts/draws must work;
-  // explicit calibrated bands still fail closed.
+  // Set choice is the only required availability during a rating gap.
+  const setsResponse=await call(api,'/v1/practice-sets',undefined,guest.token);
+  assert.equal(setsResponse.filters_ready,false);
+  assert.ok(setsResponse.sets.length>0);
+  const chosen=[setsResponse.sets[0].set_id];
+  const setOnly=await start({setIds:chosen},'gap-set-only-start');
+  assert.equal(setOnly.difficulty_version,DRAFT_RUN_DIFFICULTY_VERSION);
+  assert.equal(setOnly.current.set_id,chosen[0]);
+  assert.deepEqual((await stored(setOnly)).custom_set_ids,chosen);
   const ready=await maintainFilteredPractice(q,{sets:['powered-cube'],fetchPrintings:async()=>{throw Error('Missing retained filter facts');}});
   assert.equal(ready.status,'ready');
-  const ordinaryFilters={pickPosition:['early','middle','late']},body={environment:'powered-cube',filters:ordinaryFilters};
-  const noDifficulty=await call(api,'/v1/practice-filters/count',body,guest.token);
-  assert.ok(noDifficulty.playable&&noDifficulty.matchingPicks>=8);
-  const suggestions=await call(api,'/v1/practice-filters/values?environment=powered-cube&kind=card&q=land',undefined,guest.token);
-  assert.ok(Array.isArray(suggestions.values));
-  const customDeferred=await start(body,'filtered-deferred-start');
-  assert.equal(customDeferred.difficulty_version,DRAFT_RUN_DIFFICULTY_VERSION);
-  const customRecord=await stored(customDeferred);
-  assert.ok(customRecord.practice_filters&&customRecord.difficulty_anchors.every(a=>a.version===DRAFT_RUN_DIFFICULTY_VERSION));
-  assert.equal((await q(`SELECT EXISTS(SELECT 1 FROM analytics_events WHERE event_props->>'run_id'=$1 AND event_props->>'practice_rating_deferred'='true') recorded`,[customDeferred.id])).rows[0].recorded,true);
-  const hard={...body,filters:{...ordinaryFilters,difficulty:['hard']}};
-  await call(api,'/v1/practice-filters/count',hard,guest.token,503);
-  await call(api,'/v1/runs',hard,guest.token,503);
+  for(const filters of [{pickPosition:['early','middle','late']},{difficulty:['hard']}]){
+   const body={environment:'powered-cube',filters};
+   await call(api,'/v1/practice-filters/count',body,guest.token,503);
+   await call(api,'/v1/runs',body,guest.token,503);
+  }
+  await call(api,'/v1/practice-filters/values?environment=powered-cube&kind=card&q=land',undefined,guest.token,503);
   process.env.PACK1_PLAYER_PRACTICE_DIFFICULTY='off';
-  assert.deepEqual(await call(api,'/v1/practice-filters/count',body,guest.token),noDifficulty);
  }
  stage='materialization';
  const clock=new Date(),started=performance.now();
@@ -211,6 +209,7 @@ try{
  day=gameDateKey();
  stage='active';
  process.env.PACK1_PLAYER_PRACTICE_DIFFICULTY='on';
+ if(full)assert.equal((await call(api,'/v1/practice-sets',undefined,guest.token)).filters_ready,true);
  let cube=await start({environment:'powered-cube'},'active-start');
  await checkParity(cube,{environment:'powered-cube'});
  // The actual mode-aware path must retain frozen scores and two original-
@@ -233,6 +232,16 @@ try{
  const resumed=await call(api,'/v1/runs/'+legacy.id,undefined,guest.token);
  assert.equal(resumed.difficulty_version,DRAFT_RUN_DIFFICULTY_VERSION);
  await pickTrophy(resumed);
+ process.env.PACK1_PLAYER_PRACTICE_DIFFICULTY='on';
+ stage='direct-off';
+ const abandoned=await start({environment:'powered-cube'},'before-off-start');
+ await checkNew(abandoned);
+ process.env.PACK1_PLAYER_PRACTICE_DIFFICULTY='off';
+ const offRun=await call(api,'/v1/runs/'+abandoned.id,undefined,guest.token);
+ assert.deepEqual(offRun.rerolls,{pack:0,set:0});
+ await move(abandoned,'pack',409);
+ assert.equal((await stored(abandoned)).difficulty_version,version);
+ assert.equal((await start({environment:'powered-cube'},'off-start')).difficulty_version,DRAFT_RUN_DIFFICULTY_VERSION);
  process.env.PACK1_PLAYER_PRACTICE_DIFFICULTY='on';
  stage='exhaustion';
  // Force a genuinely exhausted source pool on one explicitly QA-owned

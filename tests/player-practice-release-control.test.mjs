@@ -26,7 +26,7 @@ test('unrelated protected release can deploy dormant code on a healthy legacy ru
 test('preserve authorized active mode; transitions require explicit protected request',()=>{
  authorizePlayerPracticeTransition(health('on'),'on',null,{protectedRelease:true});
  authorizePlayerPracticeTransition(health('off'),'off',null);
- for(const [from,to] of [['off','on'],['on','drain'],['drain','on']]){
+ for(const [from,to] of [['off','on'],['on','drain'],['drain','on'],['on','off'],['drain','off']]){
   assert.throws(()=>authorizePlayerPracticeTransition(health(from),to,null,{protectedRelease:true}));
   assert.throws(()=>authorizePlayerPracticeTransition(health(from),to,to));
   authorizePlayerPracticeTransition(health(from),to,to,{protectedRelease:true});
@@ -36,8 +36,8 @@ test('preserve authorized active mode; transitions require explicit protected re
  assertPlayerPracticeRuntime(health('drain'),'drain',commit);
  assert.throws(()=>assertPlayerPracticeRuntime(legacy,'off',commit));
  assert.throws(()=>assertPlayerPracticeRuntime(health('off'),'on',commit));
- assert.throws(()=>authorizePlayerPracticeTransition(health('on'),'off','off',{protectedRelease:true}));
- assert.throws(()=>authorizePlayerPracticeTransition(health('drain'),'off','off',{protectedRelease:true}));
+ authorizePlayerPracticeTransition(health('on'),'off','off',{protectedRelease:true});
+ authorizePlayerPracticeTransition(health('drain'),'off','off',{protectedRelease:true});
  assert.throws(()=>authorizePlayerPracticeTransition(health('off'),'drain','drain',{protectedRelease:true}));
  assert.equal(playerPracticeReleaseSettings({mode:'drain',owner_approval:'Approved drain fixture'}),'drain');
 });

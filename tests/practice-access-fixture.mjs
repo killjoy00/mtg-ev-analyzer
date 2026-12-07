@@ -5,7 +5,7 @@ import {player} from '../worker/growth-function.js';
 export async function withPracticeAccess(request,query,dispatch) {
   const path=new URL(request.url).pathname;
   const start=request.method==='POST'&&path==='/v1/runs';
-  const filters=request.method==='POST'&&path==='/v1/practice-filters/count'||request.method==='GET'&&path==='/v1/practice-filters/values';
+  const filters=request.method==='POST'&&path==='/v1/practice-filters/count'||request.method==='GET'&&(path==='/v1/practice-filters/values'||path==='/v1/practice-sets');
   if(!start&&!filters)return dispatch(request);
   if(start&&(await request.clone().json()).daily)return dispatch(request);
   if(!process.argv.includes('--dev-fixtures'))throw Error('Practice fixtures require an isolated branch.');

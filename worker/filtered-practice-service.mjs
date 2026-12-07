@@ -25,7 +25,7 @@ export function filteredPracticeRequest(raw){
 // Sets in scope: Powered Cube, the player's chosen sets, or every set that is
 // available for custom practice today. Chosen sets that are not ready make the
 // request wait rather than silently narrowing the player's choice.
-export async function resolveFilteredScope(query,corpusVersion,{environment,setIds=[],day,playerDifficulty=false}){
+export async function resolveFilteredScope(query,corpusVersion,{environment,setIds=[],day,playerDifficulty=false,requireAllRatings=false}){
   if(!['mixed','powered-cube'].includes(environment))throw badRequest('Choose regular sets or Powered Cube for Custom Practice.');
   if(environment==='powered-cube'&&setIds.length)throw badRequest('Custom sets use regular Draft Runs.');
   const snapshot=await loadServingSnapshot(query,corpusVersion);
@@ -46,7 +46,14 @@ export async function resolveFilteredScope(query,corpusVersion,{environment,setI
   if(playerDifficulty){
     const ctx=await loadPracticeContext(query,{day,corpusVersion});
     if(ctx.snapshotId!==String(snapshot.id)||ctx.servingRevision!==String(snapshot.revision))throw updating();
-    playerRatingScope=await loadPracticeRatingScope(query,ctx,environment,scoped);
+    if(requireAllRatings){
+      // The owner's sets-only readiness policy is environment-wide. A
+      // partially published environment must not enable any advanced filter.
+      const all=await loadPracticeRatingScope(query,ctx,environment);
+      const selected=all.batches.filter(b=>scoped.includes(b.set_id));
+      if(selected.length!==scoped.length)throw updating();
+      playerRatingScope={...all,batches:selected,setIds:scoped};
+    }else playerRatingScope=await loadPracticeRatingScope(query,ctx,environment,scoped);
   }
   return {snapshot,setIds:scoped.sort(),playerRatingScope};
 }
@@ -56,9 +63,7 @@ function inventory(query,scope,filters){
 }
 
 export async function countFilteredPractice(query,corpusVersion,{environment,setIds,filters,day}){
-  // Non-difficulty counts and names use the same existing filter inventory,
-  // regardless of whether the optional rating cache is currently ready.
-  const scope=await resolveFilteredScope(query,corpusVersion,{environment,setIds,day,playerDifficulty:practiceDifficultyEnabled()&&Boolean(filters?.difficulty?.length)});
+  const scope=await resolveFilteredScope(query,corpusVersion,{environment,setIds,day,playerDifficulty:practiceDifficultyEnabled(),requireAllRatings:true});
   const counts=await inventory(query,scope,filters).counts();
   return {...counts,set_ids:scope.setIds};
 }
@@ -66,10 +71,9 @@ export async function countFilteredPractice(query,corpusVersion,{environment,set
 // Eight picks from eight different drafts; the caller stores the scope's
 // serving revision so a concurrent publication retries instead of mixing.
 export async function drawFilteredPractice(query,corpusVersion,{environment,setIds,filters,day,seed}){
-  // Only difficulty-sensitive selection needs a complete calibrated scope.
-  // Non-difficulty draws get their versioned ratings after metadata lookup,
-  // exactly like unrestricted starts; readiness cannot change their draw.
-  const scope=await resolveFilteredScope(query,corpusVersion,{environment,setIds,day,playerDifficulty:practiceDifficultyEnabled()&&Boolean(filters?.difficulty?.length)});
+  // All advanced filters wait for complete ratings; sets-only starts use
+  // the independent ordinary selector and do not pass through this service.
+  const scope=await resolveFilteredScope(query,corpusVersion,{environment,setIds,day,playerDifficulty:practiceDifficultyEnabled(),requireAllRatings:true});
   const picked=await sampleFilteredPractice(inventory(query,scope,filters),seed);
   const ratings=scope.playerRatingScope?await loadPracticeRatings(query,scope.playerRatingScope,picked.map(p=>p.puzzle_id)):null;
   return {picked,setIds:scope.setIds,servingRevision:scope.snapshot.revision,...(ratings?{ratings}:{})};
@@ -105,7 +109,7 @@ export async function filteredPracticeValues(query,corpusVersion,{environment,se
   if(typeof search!=='string'||search.length>64)throw badRequest('Search for a shorter name.');
   const term=search.trim();
   if(term.length<2)return [];
-  const scope=await resolveFilteredScope(query,corpusVersion,{environment,setIds,day});
+  const scope=await resolveFilteredScope(query,corpusVersion,{environment,setIds,day,playerDifficulty:practiceDifficultyEnabled(),requireAllRatings:true});
   const pattern='%'+term.replace(/[\\%_]/g,c=>'\\'+c)+'%';
   return (await query(
     'SELECT value,sum(picks)::int AS picks FROM draft_run_filtered_practice_values WHERE snapshot_id=$1::bigint AND kind=$2 AND set_id=ANY($3::text[]) AND value ILIKE $4 GROUP BY value ORDER BY (lower(value)=lower($5)) DESC,sum(picks) DESC,value LIMIT 20',
@@ -113,4 +117,14 @@ export async function filteredPracticeValues(query,corpusVersion,{environment,se
   )).rows.map(r=>({value:r.value,picks:Number(r.picks)}));
 }
 
+// Set metadata remains usable even if the separate advanced-filter cache
+// is unavailable. Never expose batch keys, probabilities or error details.
+export async function practiceFiltersReady(query,corpusVersion,day){
+ if(!practiceDifficultyEnabled())return true;
+ try{
+  const ctx=await loadPracticeContext(query,{day,corpusVersion});
+  await loadPracticeRatingScope(query,ctx,'mixed');
+  return true;
+ }catch{return false;}
+}
 export {updating as filteredPracticeUpdating};

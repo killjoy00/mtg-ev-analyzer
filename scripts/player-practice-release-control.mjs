@@ -30,7 +30,8 @@ export function authorizePlayerPracticeTransition(health,desired,explicit,{prote
  const actual=marker===undefined&&enabled===undefined?'off':marker;
  if(!validMode(actual)||(marker!==undefined&&enabled!==(actual==='on')))throw Error('Unverifiable Practice difficulty runtime');
  if(actual===desired)return;
- if(actual!=='off'&&desired==='off')throw Error('Active Practice ratings must drain; cold rollback would strand saved sessions');
+ // Owner decision (2026-12-07): a protected explicit off request may retire
+ // calibrated assignments immediately; unfinished reroll rights are not a gate.
  if(actual==='off'&&desired==='drain')throw Error('Cannot drain an inactive Practice rating system');
  if(!protectedRelease||explicit!==desired)throw Error('Practice difficulty mode changes require an explicit protected release request');
 }
