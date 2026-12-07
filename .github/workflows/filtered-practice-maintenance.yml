@@ -17,6 +17,11 @@ on:
         description: 'Optional comma-separated set codes; empty means every set that is not ready'
         required: false
         type: string
+      rescore:
+        description: 'Rescore the named sets even if ready (after a fix that changes their facts)'
+        required: false
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -54,9 +59,10 @@ jobs:
       - name: Bring Custom Practice up to date
         env:
           SETS: ${{ inputs.sets }}
+          RESCORE: ${{ inputs.rescore && '--rescore' || '' }}
         run: |
           set -euo pipefail
-          node scripts/filtered-practice-maintain.mjs "$RUNNER_TEMP/filtered-practice.connection" --sets="$SETS" --summary="$RUNNER_TEMP/filtered-practice-summary.json"
+          node scripts/filtered-practice-maintain.mjs "$RUNNER_TEMP/filtered-practice.connection" --sets="$SETS" $RESCORE --summary="$RUNNER_TEMP/filtered-practice-summary.json"
       - name: Report
         if: always()
         run: |

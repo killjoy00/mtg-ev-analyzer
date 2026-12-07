@@ -1,0 +1,14 @@
+{
+  "verified_on": "2026-12-07",
+  "source": "Scryfall exact card identities",
+  "note": "Display-only repairs for corpus names damaged on import. Stored corpus names, scoring evidence, strength tables and images keep the original spelling.",
+  "cards": [
+    {
+      "set_id": "tmt",
+      "corpus_name": "Bespoke B?",
+      "printed_name": "Bespoke Bō",
+      "scryfall_id": "6c517308-831b-4e41-a82c-02ddf6383a0c",
+      "source": "https://scryfall.com/card/tmt/31/bespoke-b%C5%8D"
+    }
+  ]
+}
