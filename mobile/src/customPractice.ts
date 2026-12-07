@@ -9,6 +9,8 @@ export type { PracticeFilters };
 // API answers 404 or 503. Both read as an update: filters are off, but
 // sets-only runs never depend on them, so the message points to Clear filters.
 export const FILTERS_UPDATING = 'Filters are updating. Clear filters to practice these sets now.';
+export const SETS_ONLY_UPDATING = 'Filters are updating. You can still practice your chosen sets.';
+export const filterReadinessError = (error: unknown): boolean => Boolean(error && typeof error === 'object' && [404,503].includes(Number((error as { status?: unknown }).status)));
 export function filterErrorMessage(error: unknown, fallback: string): string {
   if (error && typeof error === 'object' && (error as { status?: unknown }).status === 404) return FILTERS_UPDATING;
   return error instanceof Error && error.message ? error.message : fallback;

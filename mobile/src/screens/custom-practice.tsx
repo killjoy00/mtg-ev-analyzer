@@ -27,6 +27,8 @@ import {
   activePreset,
   encodeFilters,
   filterErrorMessage,
+  filterReadinessError,
+  SETS_ONLY_UPDATING,
   knownFilters,
   matchCountText,
   NOT_ENOUGH_PICKS,
@@ -61,6 +63,7 @@ function CustomPracticeScreen() {
   const [load, setLoad] = useState<LoadState>({ status: 'loading' });
   const [setIds, setSetIds] = useState<string[]>([]);
   const [filters, setFilters] = useState<PracticeFilters>({});
+  const [filtersReady, setFiltersReady] = useState(true);
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [counted, setCounted] = useState<{ key: string; value: CountState } | null>(null);
   const [picker, setPicker] = useState<string | null>(null);
@@ -75,14 +78,17 @@ function CustomPracticeScreen() {
       if (!session.accountToken) { if (id === generation.current) setLoad({ status: 'signin-required' }); return; }
       const { capabilities } = await loadPracticeCapabilities(session);
       if (!capabilities.includes('custom_corpus')) { if (id === generation.current) setLoad({ status: 'locked' }); return; }
-      const [{ sets: rawSets }, saved] = await Promise.all([loadPracticeSets(session), readCustomPractice()]);
+      const [{ sets: rawSets, filters_ready }, saved] = await Promise.all([loadPracticeSets(session), readCustomPractice()]);
       const sets = orderSets(rawSets);
       if (id !== generation.current) return;
       const available = new Set(sets.map((set) => set.set_id));
       const savedSets = (saved?.setIds ?? []).filter((setId) => available.has(setId));
-      const savedFilters = knownFilters(saved?.filters);
+      const ready = filters_ready !== false;
+      const savedFilters = ready ? knownFilters(saved?.filters) : {};
+      setFiltersReady(ready);
+      if (!ready) setPicker(null);
       setSetIds((current) => current.length ? current.filter((setId) => available.has(setId)) : savedSets.length ? savedSets : sets.slice(0, 1).map((set) => set.set_id));
-      setFilters((current) => Object.keys(current).length ? current : savedFilters);
+      setFilters((current) => ready ? Object.keys(current).length ? current : savedFilters : {});
       setOpen((current) => Object.keys(current).length ? current
         : Object.fromEntries(FILTER_GROUPS.map((group) => [group.id, filterKeys(group.id).some((key) => savedFilters[key]?.length)])));
       setLoad({ status: 'ready', session, sets });
@@ -95,10 +101,30 @@ function CustomPracticeScreen() {
   // Live count, debounced like the web screen. Only the latest request may update the footer.
   const countSeq = useRef(0);
   const session = load.status === 'ready' ? load.session : null;
+  const applyReadiness = useCallback((ready: boolean) => {
+    setFiltersReady(ready);
+    if (!ready) { setFilters({}); setPicker(null); setCounted(null); }
+  }, []);
+  const readinessGeneration = useRef(0);
+  const checkReadiness = useCallback(async () => {
+    if (!session) return;
+    const id = ++readinessGeneration.current;
+    try {
+      const result = await loadPracticeSets(session);
+      if (id === readinessGeneration.current) applyReadiness(result.filters_ready !== false);
+    } catch (error) {
+      if (id === readinessGeneration.current && filterReadinessError(error)) applyReadiness(false);
+    }
+  }, [session, applyReadiness]);
+  useFocusEffect(useCallback(() => {
+    if (!session) return;
+    const timer = setInterval(() => { void checkReadiness(); }, 30000);
+    return () => { readinessGeneration.current += 1; clearInterval(timer); };
+  }, [session, checkReadiness]));
   const countKey = JSON.stringify([setIds, filters]);
   useEffect(() => {
     const seq = ++countSeq.current;
-    if (!session || !setIds.length || !Object.keys(filters).length) return;
+    if (!session || !filtersReady || !setIds.length || !Object.keys(filters).length) return;
     const timer = setTimeout(() => {
       countPracticeFilters(session, { setIds, filters })
         .then((result) => {
@@ -106,11 +132,12 @@ function CustomPracticeScreen() {
         })
         .catch((error: unknown) => {
           if (seq !== countSeq.current) return;
+          if (filterReadinessError(error)) { applyReadiness(false); return; }
           setCounted({ key: countKey, value: { kind: 'error', message: filterErrorMessage(error, 'Couldn’t check your filters. Try again.') } });
         });
     }, 350);
     return () => clearTimeout(timer);
-  }, [session, setIds, filters, countKey]);
+  }, [session, setIds, filters, countKey, filtersReady, applyReadiness]);
   const count = counted?.key === countKey ? counted.value : null;
 
   if (load.status === 'loading') {
@@ -144,7 +171,7 @@ function CustomPracticeScreen() {
   }
 
   const preset = activePreset(filters);
-  const hasFilters = Object.keys(filters).length > 0;
+  const hasFilters = filtersReady && Object.keys(filters).length > 0;
   const playable = setIds.length > 0 && (!hasFilters || count?.kind === 'match');
   const status = !setIds.length ? 'Choose at least one set.'
     : !hasFilters ? 'No filters chosen. You’ll get any picks from these sets.'
@@ -163,13 +190,13 @@ function CustomPracticeScreen() {
   const start = () => {
     if (!playable) return;
     // "Latest set only" is saved as no sets, so it follows the next release instead of pinning today's set.
-    void saveCustomPractice({ setIds: latestOnly ? [] : setIds, filters });
+    void saveCustomPractice({ setIds: latestOnly ? [] : setIds, filters: filtersReady ? filters : {} });
     router.push({
       pathname: '/draft-run',
       params: { mode: 'practice', environment: 'mixed', setIds: setIds.join(','), ...(hasFilters ? { filters: encodeFilters(filters) } : {}) },
     });
   };
-  const pickerRule = picker ? FILTER_CATALOG[picker] : null;
+  const pickerRule = filtersReady && picker ? FILTER_CATALOG[picker] : null;
   // The latest set leads; every other set lives in the Choose sets sheet, like the web dialog.
   const latest = load.sets[0]?.set_id ?? null;
   const latestOnly = setIds.length === 1 && setIds[0] === latest;
@@ -203,6 +230,7 @@ function CustomPracticeScreen() {
           </View>
         </View>
 
+        {!filtersReady ? <View style={styles.group}><Text style={styles.body}>{SETS_ONLY_UPDATING}</Text><Pressable accessibilityRole="button" onPress={() => void checkReadiness()} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>Check again</Text></Pressable></View> : <>
         <Text style={styles.sectionLabel}>PRESETS</Text>
         <View style={styles.wrap}>
           {FILTER_PRESETS.map((item) => {
@@ -273,6 +301,7 @@ function CustomPracticeScreen() {
             );
           })}
         </View>
+        </>}
         <Pressable accessibilityRole="link" onPress={() => router.back()} style={styles.backLink}>
           <Text style={styles.backLinkText}>Back to Practice</Text>
         </Pressable>
@@ -281,9 +310,9 @@ function CustomPracticeScreen() {
       <View style={styles.footer}>
         <Text accessibilityLiveRegion="polite" style={[styles.status, (count?.kind === 'not-enough' || count?.kind === 'match') && hasFilters && styles.statusStrong]}>{status}</Text>
         <View style={styles.actions}>
-          <Pressable accessibilityRole="button" onPress={() => setFilters({})} style={styles.secondaryButton}>
+          {filtersReady ? <Pressable accessibilityRole="button" onPress={() => setFilters({})} style={styles.secondaryButton}>
             <Text style={styles.secondaryButtonText}>Clear filters</Text>
-          </Pressable>
+          </Pressable> : null}
           <Pressable accessibilityRole="button" accessibilityState={{ disabled: !playable }} disabled={!playable} onPress={start}
             style={[styles.primaryButton, styles.actionButton, !playable && styles.disabled]}>
             <Text style={styles.primaryButtonText}>Start practice</Text>
