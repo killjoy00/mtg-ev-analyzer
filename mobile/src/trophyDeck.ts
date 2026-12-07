@@ -15,9 +15,12 @@ export type DeckRow = TrophyDeckCard & { tag: 'Trophy pick' | 'Earlier pick' | n
 export type DeckGroup = { label: DeckGroupLabel; count: number; rows: DeckRow[] };
 export type DeckContext = { record?: string | null; trophyName?: string | null; priorNames?: string[] };
 
-export function deckGroup(card: Pick<TrophyDeckCard, 'type_line'>): DeckGroupLabel {
+// Canonical basic land names remain reliable when legacy deck metadata is incomplete.
+const BASIC_LAND_NAME = /^(?:(?:Snow-Covered )?(?:Plains|Island|Swamp|Mountain|Forest)|Wastes)$/i;
+
+export function deckGroup(card: Pick<TrophyDeckCard, 'type_line'> & Partial<Pick<TrophyDeckCard, 'name'>>): DeckGroupLabel {
   const type = String(card.type_line ?? '');
-  return /\bLand\b/.test(type) ? 'Lands' : /\bCreature\b/.test(type) ? 'Creatures' : 'Other spells';
+  return BASIC_LAND_NAME.test(String(card.name ?? '').trim()) || /\bLand\b/.test(type) ? 'Lands' : /\bCreature\b/.test(type) ? 'Creatures' : 'Other spells';
 }
 
 export function manaSymbols(cost: string | undefined) {

@@ -46,6 +46,28 @@ try {
   assert.equal(await page.getByRole('link',{name:'View full draft on 17Lands',exact:true}).count(),0);
   await page.getByRole('button',{name:'Close decklist'}).click();
  }
+ // Regression: legacy basic land rows can lack type_line. They must remain
+ // lands, including in section totals, and never enter the spell mana curve.
+ await page.evaluate(deck=>{
+  window.deckOverride={...deck, size:14, deck:[
+   {id:'basic-swamp',name:'Swamp',count:8,mana_value:0},
+   {id:'snow-island',name:'Snow-Covered Island',count:2,mana_value:0,type_line:''},
+   {id:'nonbasic',name:'Evolving Wilds',count:1,mana_value:0,type_line:'Land'},
+   {id:'creature',name:'Swamp Mosquito',count:2,mana_value:2,type_line:'Creature'},
+   {id:'other',name:'Mountain of Trouble',count:1,mana_value:0,type_line:''}
+  ],sideboard:[]};
+ },deck);
+ await page.locator('#open').click();
+ await page.locator('.run-deck-group').first().waitFor();
+ const groups=await page.locator('.run-deck-group').evaluateAll(nodes=>nodes.map(node=>({
+  title:node.querySelector('h3').firstChild.textContent,
+  count:Number(node.querySelector('h3 span').textContent),
+  names:[...node.querySelectorAll('[data-deck-card]')].map(button=>button.firstChild.textContent)
+ })));
+ assert.deepEqual(groups.map(({title,count})=>[title,count]),[['Creatures',2],['Other spells',1],['Lands',11]]);
+ assert.deepEqual(groups[2].names,['Evolving Wilds','Snow-Covered Island','Swamp']);
+ assert.deepEqual(await page.locator('.run-deck-curve > div > span').evaluateAll(nodes=>nodes.map(node=>Number(node.textContent))),[1,0,2,0,0,0,0,0]);
+ await page.getByRole('button',{name:'Close decklist'}).click();
  assert.deepEqual(errors,[]);
  console.log('Trophy deck UI verified: lazy loading, exact list, mobile widths, retry, card zoom and focus restoration.');
 } finally {await browser.close();}
