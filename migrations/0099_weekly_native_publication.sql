@@ -545,3 +545,32 @@ END $body$;
 REVOKE ALL ON FUNCTION pack1_patreon_weekly_native_admit(date,jsonb) FROM PUBLIC;
 REVOKE ALL ON FUNCTION pack1_patreon_weekly_native_finish(date,text,timestamptz) FROM PUBLIC;
 REVOKE ALL ON FUNCTION pack1_patreon_weekly_native_on_deletion() FROM PUBLIC;
+
+-- A native draft is itself an external handoff, so initial admission precedes
+-- creation. Recheck the exact placements again immediately before Publish.
+CREATE OR REPLACE FUNCTION pack1_patreon_weekly_native_confirm(p_week date,p_placements jsonb)
+RETURNS boolean LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $body$
+DECLARE rec record; current_state text;
+BEGIN
+ IF jsonb_typeof(p_placements) IS DISTINCT FROM 'array' OR jsonb_array_length(p_placements)>2000
+  OR NOT pack1_patreon_weekly_native_due(p_week)
+  OR NOT EXISTS(SELECT 1 FROM results_launch WHERE singleton AND launch_at+interval '14 days'<=clock_timestamp())
+  OR clock_timestamp()<'2026-11-30T15:33:00Z'::timestamptz THEN RETURN false; END IF;
+ FOR rec IN SELECT DISTINCT auth_id,name FROM jsonb_to_recordset(p_placements) AS x(auth_id uuid,name text) ORDER BY auth_id LOOP
+  IF rec.auth_id IS NULL OR NOT pack1_identity_attachment_allowed(rec.auth_id)
+   OR pack1_results_publishable_name(rec.auth_id) IS DISTINCT FROM rec.name
+   OR rec.name='Anonymous player' THEN RETURN false; END IF;
+ END LOOP;
+ SELECT state INTO current_state FROM patreon_weekly_native_runs WHERE week_end=p_week FOR UPDATE;
+ IF current_state IS DISTINCT FROM 'handoff' OR NOT pack1_patreon_weekly_native_due(p_week) THEN RETURN false; END IF;
+ IF EXISTS(SELECT 1 FROM patreon_weekly_native_pending_names p WHERE p.week_end=p_week AND
+  (p.auth_user_id IS NULL OR NOT EXISTS(SELECT 1 FROM jsonb_to_recordset(p_placements) AS x(auth_id uuid,name text)
+   WHERE x.auth_id=p.auth_user_id AND x.name=p.name_to_remove))) OR
+  (SELECT count(*) FROM patreon_weekly_native_pending_names WHERE week_end=p_week)<>jsonb_array_length(p_placements)
+ THEN RETURN false; END IF;
+ -- The confirm transition is one-shot. A lost response must not authorize a
+ -- second Publish click. queued/review reconciliation may still finish it.
+ UPDATE patreon_weekly_native_runs SET last_status='publish-confirmed' WHERE week_end=p_week AND last_status='admitted';
+ RETURN FOUND;
+END $body$;
+REVOKE ALL ON FUNCTION pack1_patreon_weekly_native_confirm(date,jsonb) FROM PUBLIC;
