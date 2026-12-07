@@ -2,7 +2,8 @@
 // in receipts. Names and source artwork remain in the private paired runtime.
 import {createHash} from 'node:crypto';
 import {STORE_LINKS,WEEKLY_HASH,validWeekEnd} from './weekly-patreon-contract.mjs';
-export const nativeHash=value=>createHash('sha256').update(typeof value==='string'||Buffer.isBuffer(value)?value:JSON.stringify(value)).digest('hex');
+const canonical=value=>Array.isArray(value)?'['+value.map(canonical).join(',')+']':value&&typeof value==='object'?'{'+Object.keys(value).sort().map(k=>JSON.stringify(k)+':'+canonical(value[k])).join(',')+'}':JSON.stringify(value);
+export const nativeHash=value=>createHash('sha256').update(typeof value==='string'||Buffer.isBuffer(value)?value:canonical(value)).digest('hex');
 export const normalText=s=>String(s).replace(/\s+/gu,' ').trim();
 const ids=['week-mixed','week-powered-cube','week-latest','perfect-dailies','hardest-daily','easiest-pick','season-mixed','season-powered-cube','season-latest','weekly-footer'];
 const allowedLinks=new Set(Object.values(STORE_LINKS));
