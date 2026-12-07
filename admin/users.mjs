@@ -118,7 +118,7 @@ export async function renderUsers(root,request,growthRequest=request,viewerRole=
       <div class="scroll"><table class="play-activity-table"><thead><tr><th>Status</th><th>Players</th><th>Completed runs</th><th>First Daily in range</th><th>Next-day return</th></tr></thead><tbody>
         ${rows.map(row=>`<tr><th>${esc(labels[row.group]||row.group)}</th><td>${fmt(row.players)}</td><td>${fmt(row.completed_runs)}</td><td>${fmt(row.first_daily_people)}</td><td>${pct(row.next_day_rate)}<br><small>${fmt(row.next_day_returned)} / ${fmt(row.next_day_mature)} returned · ${fmt(row.next_day_immature)} too new</small></td></tr>`).join('')||'<tr><td colspan="5">No completed runs in this range.</td></tr>'}
       </tbody></table></div>
-      <p class="users-activity-note">Pacific dates; completed Draft Runs (Daily, practice, and shared challenges) on every corpus version, with QA and admin players excluded. Dailies use their assigned Daily date; practice uses the run creation date. Guests count per browser; linked players count by account, including earlier runs. These totals are not directly subtractable from Overview’s first-encounter observations. Next-day return counts first-ever Daily players who completed another Daily the next day; “too new” means that next day is not fully over.</p>`;
+      <p class="users-activity-note">Pacific dates; completed Draft Runs (Daily, practice, Custom Practice and shared challenges) on every corpus version, with QA and admin players excluded. Dailies use their assigned Daily date; practice uses the run creation date. Guests count per browser; linked players count by account, including earlier runs. These totals are not directly subtractable from Overview’s first-encounter observations. Next-day return counts first-ever Daily players who completed another Daily the next day; “too new” means that next day is not fully over.</p>`;
   }
 
   function access(user) {
@@ -342,7 +342,7 @@ function render() {
           ${u.banned?`<dt>Account status</dt><dd>${badge('Banned','blocked')} ${esc(u.ban_reason||'')}</dd>`:''}
         </dl>
         <div class="cards user-detail-cards">
-          ${[['Runs',stats.runs],['Completed',stats.completed_runs],['Dailies',stats.dailies],['Practice',stats.practice_runs],['Avg. score',stats.average_score],['Best',stats.best_score]].map(([label,value])=>`<div class="card"><span>${esc(label)}</span><strong>${fmt(value)}</strong></div>`).join('')}
+          ${[['Runs',stats.runs],['Completed',stats.completed_runs],['Dailies',stats.dailies],['Practice',stats.practice_runs],['Custom Practice',stats.custom_practice_runs],['Avg. score',stats.average_score],['Best',stats.best_score]].map(([label,value])=>`<div class="card"><span>${esc(label)}</span><strong>${fmt(value)}</strong></div>`).join('')}
         </div>
         <section class="user-section"><h3>Public username</h3>
           ${u.linked?`<form id="change-username-form">

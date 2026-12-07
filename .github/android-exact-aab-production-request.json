@@ -1,12 +1,12 @@
 {
   "operation": "upload-exact-android-aab-production",
-  "reason": "Owner authorized the Google Play Elite billing release to Production, including the dormant direct-sponsorship infrastructure (#1900, #1911) and the existing Android Patreon account-link button. Submit the exact signed Android 1.0 versionCode 101313 from protected main build 46522177425 at 405d0c6: Google Play Billing linked (Billing Library 9, BILLING permission, zero billing manifest policy errors), registered upload signer verified, live AdMob runtime config, R8 mapping and native privacy audit passed. Mobile exact-main RC smoke passed at ba141c4 with no mobile changes through 405d0c6. Data safety with Purchase history submitted in run 46507333785. Checkout remains server-controlled and off until a separate backend release. Preserve existing Production countries, tracks, testers and disclosures. No iOS action or mandatory-update change.",
-  "source_run_id": 46522177425,
-  "source_artifact_id": 15428269216,
-  "source_sha": "405d0c66b81d1ef5068bf1abf422de47cb219f35",
+  "reason": "Owner verified Elite Custom Practice (#1992) on real phones and authorized in chat on 2026-12-07 the Android release to Production. Submit the exact signed Android 1.0 versionCode 101383 that the owner tested from Internal Testing: protected main build 47839183963 at 09dc6b2 with live AdMob runtime config, registered upload signer, R8 mapping and native privacy audit passed. Mobile exact-main RC smoke 47839183576 passed at 09dc6b2, with no mobile changes after it. Google Play already holds this exact bundle, so the release reuses it after matching its digest, leaving Internal Testing unchanged. Data safety run 46507333785 stays current: Custom Practice choices and sessions fall under the declared App activity (Other actions) for app functionality and analytics, with no new data type. Preserve existing Production countries, tracks, testers and disclosures. No iOS action or mandatory-update change.",
+  "source_run_id": 47839183963,
+  "source_artifact_id": 16070460684,
+  "source_sha": "09dc6b2192b8b7c0be97f007f692804494f1a793",
   "artifact_name": "pack-one-play-signed-aab",
-  "artifact_digest": "sha256:0aea5bafcd95740fa01a6c90457707a29ea4f340262016435d852bb3baff8676",
-  "version_code": 101313,
+  "artifact_digest": "sha256:8051de58dd5bf6b47a14322a2c826ab4025bf0e6690391f58a1ccbd21e6c582d",
+  "version_code": 101383,
   "track": "production",
   "data_safety_run_id": 46507333785
 }

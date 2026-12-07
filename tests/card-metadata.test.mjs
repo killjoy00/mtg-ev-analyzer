@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {effectiveCardMetadata,cardDisplayName,displayCardPrinting,matchesStardatesPrinting} from '../card-metadata.mjs';
+import {effectiveCardMetadata,cardDisplayName,displayCardPrinting,matchesStardatesPrinting,publicCardDisplay} from '../card-metadata.mjs';
 import {publicDraftRunPuzzle,publicDraftRunAnswer,storedDraftRunPuzzle,gradeDraftRunPick} from '../draft-run.mjs';
 
 import printings from '../corpus/stardates-printings.json' with {type:'json'};
@@ -114,4 +114,15 @@ test('TRK Stardates titles display Star Trek names while canonical IDs and scori
 
  const otherSet=publicDraftRunPuzzle({...puzzle,set_id:'dmu'});
  assert.equal(otherSet.candidates.find(c=>c.id==='sds-11').name,'Sheoldred, the Apocalypse');
+});
+
+test('corpus names damaged on import are shown as printed without changing stored names',()=>{
+ const original={id:'7',name:'Bespoke B?',rarity:'uncommon',type_line:'Artifact — Equipment',
+  image_url:'https://cards.scryfall.io/normal/front/6/c/6c517308-831b-4e41-a82c-02ddf6383a0c.jpg'};
+ assert.equal(cardDisplayName('Bespoke B?','tmt'),'Bespoke Bō');
+ assert.equal(cardDisplayName('Bespoke B?','dmu'),'Bespoke B?','repairs are tied to their set');
+ assert.equal(publicCardDisplay(original,'tmt').name,'Bespoke Bō');
+ assert.equal(publicCardDisplay(original,'tmt').image_url,original.image_url);
+ assert.equal(original.name,'Bespoke B?','the stored corpus name is unchanged');
+ assert.equal(cardDisplayName('Shock','tmt'),'Shock');
 });

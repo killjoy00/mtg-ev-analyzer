@@ -52,6 +52,23 @@ try {
    const restored=await restorePreV7Schema(q);
    assert.ok(restored.includes('function:pack1_build_serving_snapshot(text,text,text)'),'The declared fixture held 0089 and is returned to the schema before it');
  }
+ // 0097 replaces two baseline reporting views. The first-ledger contract
+ // deliberately verifies the OLD reviewed baseline, not the post-feature
+ // fixture. Prove the actual verifier detects these exact view changes,
+ // restore their immutable migration definitions; the release runner then applies 0097.
+ // No production baseline fingerprint is edited or relaxed.
+ const reviewedViewNames=['analytics_player_career_funnel','draft_run_measurements'];
+ const viewEvidence=async()=>(await q("SELECT c.relname,pg_get_viewdef(c.oid) definition FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='v' AND c.relname=ANY($1::text[]) ORDER BY c.relname",[reviewedViewNames])).rows;
+ const installedCustomViews=await viewEvidence();
+ assert.equal(installedCustomViews.length,2);
+ assert.ok(installedCustomViews.find(row=>row.relname==='draft_run_measurements').definition.includes('practice_filters'));
+ assert.ok(installedCustomViews.find(row=>row.relname==='analytics_player_career_funnel').definition.includes('custom_practice_started'));
+ await assert.rejects(verifyBaselineSchema(q,baseline.schema),/Migration baseline schema mismatch:.*view:analytics_player_career_funnel.*view:draft_run_measurements/);
+ const retention=fs.readFileSync('migrations/0006_retention_funnels.sql','utf8').split('-- statement')[0];
+ const historicalMeasurement=fs.readFileSync('migrations/0014_eight_pick_runs.sql','utf8').split('CREATE OR REPLACE VIEW draft_run_measurements AS')[1].split('-- Auditable release-date')[0];
+ await q(retention);
+ await q('CREATE OR REPLACE VIEW draft_run_measurements AS'+historicalMeasurement);
+ assert.ok((await viewEvidence()).every(row=>!row.definition.includes('practice_filters')&&!row.definition.includes('custom_practice_started')));
  // prepare-test-database applies the complete current manifest before this
  // suite. Recreate the frozen production baseline for the first-ledger test:
  // 0074's known new trigger must be absent until the release runner installs it.
@@ -85,8 +102,11 @@ try {
  const first=await applyReleaseMigrations(client,{baseline});
  // Every release migration after the frozen baseline executes once.
  const afterBaseline=manifest.release_paths['secure-auth-release'].migrations.filter(m=>!Object.hasOwn(baseline.migrations,m));
- assert.deepEqual(afterBaseline,['0067_restore_serving_invalidation.sql','0068_puzzle_selection_features.sql','0069_v6_colour_components.sql','0070_v6_bridge_baseline_membership.sql','0071_habits_completed_covering_index.sql','0072_admin_trends_completed_covering_index.sql','0073_habits_acquisition_first_touch_idx.sql','0074_results_privacy_controls.sql','0075_results_privacy_launch.sql','0076_results_email_delivery.sql','0077_clear_easy_features.sql','0078_separate_news_email_consent.sql','0079_results_news_audience_guard.sql','0080_public_standings_eligibility.sql','0081_private_patreon_weekly_receipts.sql','0082_weekly_publisher_pairing.sql','0083_private_patreon_season_receipts.sql','0084_automatic_midseason_schedule.sql','0085_pack_one_lab.sql','0086_google_play_subscriptions.sql','0087_platform_attribution.sql','0088_sponsorship_campaigns.sql','0091_v7_rating_serving_lookup.sql']);
+ assert.deepEqual(afterBaseline,['0067_restore_serving_invalidation.sql','0068_puzzle_selection_features.sql','0069_v6_colour_components.sql','0070_v6_bridge_baseline_membership.sql','0071_habits_completed_covering_index.sql','0072_admin_trends_completed_covering_index.sql','0073_habits_acquisition_first_touch_idx.sql','0074_results_privacy_controls.sql','0075_results_privacy_launch.sql','0076_results_email_delivery.sql','0077_clear_easy_features.sql','0078_separate_news_email_consent.sql','0079_results_news_audience_guard.sql','0080_public_standings_eligibility.sql','0081_private_patreon_weekly_receipts.sql','0082_weekly_publisher_pairing.sql','0083_private_patreon_season_receipts.sql','0084_automatic_midseason_schedule.sql','0085_pack_one_lab.sql','0086_google_play_subscriptions.sql','0087_platform_attribution.sql','0088_sponsorship_campaigns.sql','0091_v7_rating_serving_lookup.sql','0092_filtered_practice_attributes.sql','0093_filtered_practice_details.sql','0094_filtered_practice_matrix.sql','0095_filtered_practice_sessions.sql','0096_filtered_practice_usage_index.sql','0097_custom_practice_measurement_exclusion.sql','0098_player_daily_predictions.sql']);
  assert.equal(first.applied,afterBaseline.length);
+ // Custom Practice ships through the reviewed release runner, not a side path.
+ assert.deepEqual((await q("SELECT name,state,method FROM public.pack1_applied_migrations WHERE name ~ '^009[2-7]_' ORDER BY name")).rows.map(r=>[r.name,r.state,r.method]),afterBaseline.filter(m=>/^009[2-7]_/.test(m)).map(m=>[m,'applied','executed']));
+ assert.deepEqual(await viewEvidence(),installedCustomViews,'The release runner installs the Custom Practice reporting views');
  assert.deepEqual(await mergeTriggerEvidence(),installedMergeGuard,'Reviewed 0087 restores the exact enabled merge trigger and function');
  // This is the reviewed release path, not just the dev schema replay. Verify
  // every Play persistence boundary is present after the real release runner.
@@ -115,6 +135,15 @@ try {
  const v7Ratings=(await q("SELECT count(*)::int n FROM information_schema.columns WHERE table_schema='public' AND table_name='draft_run_puzzle_ratings' AND column_name='findability'")).rows[0].n===1;
  assert.equal((await q("SELECT count(*)::int n FROM pg_indexes WHERE schemaname='public' AND indexname='draft_run_rating_v7_serving_lookup_idx' AND indexdef LIKE '%INCLUDE (band, rating, top_two_ratio, target_support_ratio, findability)%' AND indexdef LIKE '%gameplay-risk-v1%'")).rows[0].n,v7Ratings?1:0,'Reviewed release builds the v7 rating lookup exactly when v7 ratings exist');
  assert.deepEqual((await q("SELECT state,method FROM public.pack1_applied_migrations WHERE name='0091_v7_rating_serving_lookup.sql'")).rows,[{state:'applied',method:'executed'}]);
+ // 0098 is additive and replay-safe on the all-migrations fixture.
+ assert.deepEqual((await q("SELECT state,method FROM public.pack1_applied_migrations WHERE name='0098_player_daily_predictions.sql'")).rows,[{state:'applied',method:'executed'}]);
+ const playerDailySchema=(await q(`SELECT
+   to_regclass('draft_run_player_daily_batches') IS NOT NULL batches,
+   to_regclass('draft_run_player_daily_predictions') IS NOT NULL predictions,
+   to_regclass('player_daily_prediction_draw_idx') IS NOT NULL draw_index,
+   EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='public.draft_run_schedules'::regclass AND conname='draft_run_schedules_player_selection_check' AND convalidated) receipt_check`)).rows[0];
+ assert.ok(Object.values(playerDailySchema).every(Boolean),'Reviewed release installs the player Daily cache schema and validated receipt check');
+ assert.equal((await q("SELECT count(*)::int n FROM pg_trigger WHERE tgname LIKE 'player_daily_%' AND tgenabled='O'")).rows[0].n,6,'Reviewed release installs all Daily input invalidation triggers');
  assert.equal((await q("SELECT count(*)::int n FROM pg_trigger WHERE tgname='pack1_results_on_deletion' AND tgenabled='O'")).rows[0].n,1,'Reviewed release restores the deletion publication-removal guard');
  assert.equal((await q("SELECT count(*)::int n FROM pg_trigger WHERE tgname='pack1_patreon_weekly_on_deletion' AND tgenabled='O'")).rows[0].n,1,'Reviewed release restores pending Patreon deletion capture');
  assert.equal((await q("SELECT count(*)::int n FROM pg_trigger WHERE tgname='pack1_patreon_season_on_deletion' AND tgenabled='O'")).rows[0].n,1,'Reviewed release restores season pending deletion capture');
@@ -138,6 +167,9 @@ try {
  try {const result=await Promise.all([applyReleaseMigrations(client,{baseline}),applyReleaseMigrations(other,{baseline})]);assert.ok(result.every(r=>r.applied===0));}finally{other.release();}
  // The baseline rejects obsolete/unknown triggers before recording application.
  await q('BEGIN');
+ // 0097's reviewed views are post-baseline; restore the baseline definitions
+ // inside this rolled-back transaction so only the trigger check is exercised.
+ await q(retention);await q('CREATE OR REPLACE VIEW draft_run_measurements AS'+historicalMeasurement);
  await q('DROP TRIGGER pack1_results_on_deletion ON account_deletion_operations');
  await q("CREATE TRIGGER obsolete_replay AFTER UPDATE ON draft_run_environment_policy FOR EACH STATEMENT EXECUTE FUNCTION pack1_invalidate_serving_inputs()");
  await assert.rejects(verifyBaselineSchema(q,baseline.schema),/Unreviewed baseline triggers:.*obsolete_replay/);
@@ -185,5 +217,8 @@ try {
  assert.deepEqual(history(await state()),history(before),'Real input edits preserve all saved history');
  // Apply 0089 again as the v7 release stage does; the staged schema must return exactly.
  if(V7_DECLARED) await reapplyV7Migration(q,process.env.PACK1_TEST_DATABASE_URL);
+ // The views survive the later ledger checks and the v7 reapply unchanged.
+ assert.deepEqual(await viewEvidence(),installedCustomViews);
+ assert.deepEqual(history(await state()),history(before),'Custom Practice view migration preserves saved history');
  console.log('PASS: real release-plan idempotence, baseline drift, concurrent runners, rollback, failed concurrent build, historical preservation and source/removal/rating/activation invalidation.');
 } finally {await q('ROLLBACK').catch(()=>{});client.release();await pool.end();fs.rmSync(root,{recursive:true,force:true});}

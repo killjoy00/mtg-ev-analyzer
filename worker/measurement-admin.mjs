@@ -84,7 +84,7 @@ const HABIT_METRICS_SQL=`WITH eligible_daily_sessions AS (
   LEFT JOIN account_links a ON a.player_id=s.player_id
   WHERE s.day IS NOT NULL
     AND jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids)
-    AND NOT s.measurement_qa
+    AND s.practice_filters IS NULL AND NOT s.measurement_qa
     AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
     AND NOT EXISTS (
       SELECT 1 FROM account_links admin_link JOIN pack1_admins admin ON admin.auth_user_id=admin_link.auth_user_id
@@ -261,7 +261,7 @@ export async function handleAdmin(request,query,readJson) {
     // history lookups repeatedly decoded wide session answers for each decision.
     // Use distinct player/puzzle keys and scan each relevant player's history
     // once instead. Keep all earlier observed encounters (tuple order) and
-    // answer timestamps, even from other dates, corpora, or QA sessions.
+    // answer timestamps, even from other dates, corpora, QA sessions or Custom Practice.
     // In the final scope only eligible non-QA observations/picks use the flag.
     // Strictly earlier session creation also excludes the current session.
     // The answers column is a JSON array; only a string puzzle_id matches the
@@ -283,6 +283,7 @@ export async function handleAdmin(request,query,readJson) {
       JOIN players p ON p.id=s.player_id
       JOIN draft_run_verified_puzzles v ON v.puzzle_id=o.puzzle_id
       LEFT JOIN draft_run_puzzle_ratings r ON r.puzzle_id=o.puzzle_id AND r.difficulty_version=s.difficulty_version
+      WHERE s.practice_filters IS NULL
     ) population${SCOPE_FILTERS}
   ), history_keys AS MATERIALIZED (
     SELECT player_id,puzzle_id,max(session_created_at) latest_session_created_at
@@ -353,12 +354,12 @@ export async function handleAdmin(request,query,readJson) {
           WHERE e.event_name='daily_started' AND e.event_props->>'source'='result_share'
             AND e.created_at >= ${PACIFIC_RANGE_START} AND e.created_at < ${PACIFIC_RANGE_END}
             AND ($3='all' OR e.event_props->>'set_id'=$3)
-            AND NOT s.measurement_qa
+            AND s.practice_filters IS NULL AND NOT s.measurement_qa
         ), completed AS (
           SELECT DISTINCT e.event_props->>'run_id' run_id
           FROM analytics_events e
           JOIN draft_run_sessions s ON s.id::text=e.event_props->>'run_id'
-          WHERE e.event_name='daily_completed'
+          WHERE e.event_name='daily_completed' AND s.practice_filters IS NULL
         ), finishers AS (
           -- Sharing participation: browser players who finished a Daily in the
           -- range, against those who completed a share (text, copy or image).
@@ -366,7 +367,7 @@ export async function handleAdmin(request,query,readJson) {
           FROM draft_run_sessions s JOIN players p ON p.id=s.player_id
           WHERE s.day BETWEEN $1::date AND $2::date
             AND jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids)
-            AND NOT s.measurement_qa AND ($3='all' OR s.environment=$3)
+            AND s.practice_filters IS NULL AND NOT s.measurement_qa AND ($3='all' OR s.environment=$3)
             AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
         ), sharers AS (
           SELECT count(DISTINCT e.player_id)::int people,

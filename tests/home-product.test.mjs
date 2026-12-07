@@ -447,8 +447,8 @@ test('non-account copy keeps Daily titles short and free Draft Run access explic
  assert.ok(practice.replace('<a href="/elite/?from=practice_intro">Elite</a>','Elite').includes(copy),'website describes free and Elite modes precisely');
  assert.ok(practice.includes('<a href="/elite/?from=practice_intro">Elite</a>'),'Practice links the existing Elite copy');
  assert.ok(nativePractice.includes(copy),'native practice mirrors the website');
- assert.ok(practice.includes('Choose one set or mix several.'));
- assert.ok(nativePractice.includes('Choose one set or mix several.'));
+ assert.ok(practice.includes('Choose one set or mix several, then filter by rarity, pick, difficulty and more.'));
+ assert.ok(nativePractice.includes('Choose one set or mix several, then filter by rarity, pick, difficulty and more.'));
  assert.doesNotMatch(practice, /<p class="eyebrow">Practice<\/p>/);
  assert.doesNotMatch(nativePractice, /<Text style=\{styles\.eyebrow\}>PRACTICE<\/Text>/);
  assert.doesNotMatch(practice,/play what sets you want, when you want/);

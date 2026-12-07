@@ -48,6 +48,7 @@ export type DailyHistoryRow = {
 
 export type CareerHistoryRow = {
   cursor: string;
+  custom_practice?: boolean;
   played_at: string;
   set_id: string;
   mode: string;

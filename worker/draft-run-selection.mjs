@@ -208,12 +208,66 @@ async function stakesRound(query,where,params,{setId,band,draw,clearEasy=false,r
 // when the clear-Easy rule is active, so its columns exist.
 export const RECENT_EASY_ANSWERS=`SELECT DISTINCT p.set_id,f.trophy_card_id
   FROM draft_run_schedules s
-  CROSS JOIN LATERAL jsonb_array_elements_text(s.puzzle_ids) scheduled(puzzle_id)
+  CROSS JOIN LATERAL jsonb_array_elements_text(s.puzzle_ids) WITH ORDINALITY scheduled(puzzle_id,ord)
   JOIN draft_run_verified_puzzles p ON p.puzzle_id=scheduled.puzzle_id
-  JOIN draft_run_puzzle_ratings r ON r.puzzle_id=p.puzzle_id AND r.difficulty_version=CASE WHEN s.difficulty_version='legacy' THEN 'support-ratio-v1' ELSE s.difficulty_version END AND r.band='easy'
+  LEFT JOIN draft_run_puzzle_ratings r ON r.puzzle_id=p.puzzle_id AND r.difficulty_version=CASE WHEN s.difficulty_version='legacy' THEN 'support-ratio-v1' ELSE s.difficulty_version END
   JOIN draft_run_puzzle_selection_features f ON f.puzzle_id=p.puzzle_id AND f.feature_version=$3 AND f.trophy_card_id IS NOT NULL
-  WHERE s.environment IN ('latest','mixed') AND s.day BETWEEN $1::date-$2::int AND $1::date`;
+  WHERE s.environment IN ('latest','mixed') AND s.day BETWEEN $1::date-$2::int AND $1::date
+  AND CASE WHEN to_jsonb(s)->'player_selection'->>'strategy'='player'
+    THEN to_jsonb(s)->'player_selection'->'rounds'->(scheduled.ord::int-1)->>'served_slot'='easy'
+      AND to_jsonb(s)->'player_selection'->'rounds'->(scheduled.ord::int-1)->>'puzzle_id'=scheduled.puzzle_id
+    ELSE r.band='easy' END`;
 export const easyAnswerKey=row=>`${row.set_id}:${row.trophy_card_id}`;
+
+// #1986 materialized player predictions are a label index, NOT an eligibility
+// authority. Every count and draw joins the very same live servingBase used
+// by the established selector. Repeat tiers change only the exclusion inputs.
+export function playerDailyPoolSQL(version,environment,batchIds,exclude){
+  if(!['mixed','latest','powered-cube'].includes(environment)||!batchIds.length||
+     batchIds.some(id=>!/^\d+$/.test(String(id))))throw Error('Invalid player Daily pool');
+  const params=[version,toPgArray(batchIds),SELECTION_FEATURE_VERSION];
+  const from=ratingsFrom(difficultyVersionForCorpus(version))+
+    ` JOIN draft_run_player_daily_predictions c ON c.puzzle_id=p.puzzle_id AND c.batch_id=ANY($2::bigint[])
+       JOIN draft_run_player_daily_batches b ON b.id=c.batch_id AND b.set_id=p.set_id
+       LEFT JOIN draft_run_puzzle_selection_features f ON f.puzzle_id=p.puzzle_id AND f.feature_version=$3`;
+  const repeat={sources:[...new Set(exclude?.sources||[])],decisions:new Set(exclude?.decisions||[])};
+  const where=`${servingBase} AND ${environmentFilter(environment,params)}
+    AND b.completed_at IS NOT NULL AND c.slot<>'out'
+    AND p.pick_number=c.round+CASE WHEN p.set_id='powered-cube' THEN 1 ELSE 0 END
+    AND (p.set_id='powered-cube' OR ((p.pick_number<${STAKES_RULE.no_land_answer_from_pick} OR f.trophy_is_land IS FALSE)
+      AND (p.pick_number<${STAKES_RULE.deck_gate_from_pick} OR f.trophy_in_main_deck IS TRUE)))`+repeatExclusionSql(repeat,params);
+  return {from,where,params};
+}
+
+
+// Group counts need only the immutable current-revision inventory and
+// the exact committed batch labels. Avoid re-expanding the corpus and ratings
+// for every group. Each individual draw still uses playerDailyPoolSQL's full
+// live gates; publication takes the revision lock. A concurrent invalidation
+// makes the counts unusable rather than allowing a stale publication.
+export function playerDailyInventoryCountsSQL(batchIds,exclude){
+  if(!batchIds.length||batchIds.some(id=>!/^\d+$/.test(String(id))))throw Error('Invalid player Daily count pool');
+  const params=[toPgArray(batchIds)];
+  // Anchor on the exact batch, then probe the inventory's (snapshot_id,
+  // puzzle_id COLLATE "C") primary key. As the prediction table grows over
+  // consecutive days, an unrestricted join can pick a cross-inventory scan
+  // under the repeat filters. Keep the same bounded lookup as the round draw.
+  const from=`FROM draft_run_player_daily_batches b
+    CROSS JOIN LATERAL (
+      SELECT c.puzzle_id,c.round,c.slot FROM draft_run_player_daily_predictions c
+      WHERE c.batch_id=b.id AND c.slot<>'out' OFFSET 0
+    ) c
+    CROSS JOIN LATERAL (
+      SELECT i.puzzle_id,i.set_id,i.pick_number,i.source_draft_hash FROM draft_run_serving_inventory i
+      WHERE i.snapshot_id=b.snapshot_id AND i.puzzle_id=c.puzzle_id COLLATE "C"
+        AND i.set_id=b.set_id OFFSET 0
+    ) p`;
+  const repeat={sources:[...new Set(exclude?.sources||[])],decisions:new Set(exclude?.decisions||[])};
+  const where=`b.id=ANY($1::bigint[]) AND b.completed_at IS NOT NULL AND c.slot<>'out'
+    AND b.serving_revision=(SELECT revision FROM draft_run_serving_revision WHERE singleton)
+    AND p.pick_number=c.round+CASE WHEN p.set_id='powered-cube' THEN 1 ELSE 0 END`+repeatExclusionSql(repeat,params);
+  return {from,where,params};
+}
 
 // report, when given, receives selectionRule: the rule that chose this run, or
 // null for the band draw. clearEasyEnabled=false (PACK1_DAILY_CLEAR_EASY=off)

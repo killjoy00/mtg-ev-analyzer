@@ -23,7 +23,7 @@ test('insights query is bounded, owner-scoped and selects only eight-pick origin
   for(const fragment of [
     /s\.player_id=\$1::uuid/,/NOT s\.measurement_qa/,/p\.display_name !~\*/,
     /jsonb_array_length\(s\.puzzle_ids\)=8/,
-    /s\.selection_version IN \('eight-pick-v3','eight-pick-v4'\)/,
+    /s\.selection_version IN \('eight-pick-v3','eight-pick-v4','eight-pick-player-v1'\)/,
     /ORDER BY s\.created_at DESC,s\.id DESC\s+LIMIT 1000/,
     /jsonb_array_elements\(s\.answers\) WITH ORDINALITY/,
     /o\.session_id=s\.id AND o\.round=picked\.ordinality::int AND o\.outcome='pick'/,
@@ -215,4 +215,12 @@ test('Source-pick positions are the headline comparison, not game round',()=>{
  assert.match(view.observations.find(x=>x.id==='pick-depth').text,/P1P2 source picks/);
  assert.match(view.observations.find(x=>x.id==='pick-depth').text,/not eight-question game rounds/i);
  assert.match(view.methodology,/Hard|hard/);
+});
+
+test('all Insights SQL paths retain the explicit standard eight-pick selection-version allowlist',async()=>{
+ const {INSIGHTS_DECISION_ELIGIBILITY_SQL,INSIGHTS_DECISION_SQL}=await import('../worker/draft-run-insights.mjs');
+ for(const sql of [INSIGHTS_SQL,INSIGHTS_PREVIEW_SQL,INSIGHTS_DECISION_ELIGIBILITY_SQL,INSIGHTS_DECISION_SQL]){
+   assert.match(sql,/selection_version IN \('eight-pick-v3','eight-pick-v4','eight-pick-player-v1'\)/);
+   assert.doesNotMatch(sql,/filtered-eight-pick-v1/);
+ }
 });

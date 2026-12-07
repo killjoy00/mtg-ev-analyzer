@@ -20,11 +20,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: deploy-neon-functions
+  # Serialize with protected activation and rollback, not just other promotions.
+  group: pack1-secure-auth-release
   cancel-in-progress: false
 
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -63,7 +65,16 @@ jobs:
           [[ "$RELEASE_COMMIT" =~ ^[a-f0-9]{40}$ ]] || { echo '::error::Use a full commit SHA.'; exit 1; }
           git merge-base --is-ancestor "$RELEASE_COMMIT" origin/main
           git show "$GITHUB_SHA:.github/scripts/maintain-serving-indexes.sql" > "$RUNNER_TEMP/maintain-serving-indexes.sql"
+          # Read persistent state from current main, not a stale selected commit.
+          player_daily_mode=$(node scripts/player-daily-release-control.mjs mode)
           git checkout --detach "$RELEASE_COMMIT"
+          [[ "$(node scripts/player-daily-release-control.mjs mode)" == "$player_daily_mode" ]] || { echo '::error::Pinned and current player Daily release settings disagree.'; exit 1; }
+          echo "PLAYER_DAILY_SELECTION=$player_daily_mode" >> "$GITHUB_ENV"
+          # Manual promotion must preserve the actual deployed mode. Only the
+          # protected secure-auth path may bootstrap or change production mode.
+          if [[ "$RELEASE_TARGET" == production ]]; then
+            node scripts/player-daily-release-control.mjs guard-manual "$player_daily_mode"
+          fi
           case "$RELEASE_TARGET" in
             development)
               branch=br-twilight-hill-ayffyd2b
@@ -107,7 +118,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          node tests/release-functions-smoke.mjs br-twilight-hill-ayffyd2b "$RELEASE_COMMIT" --daily --expect-deletion-email=false
+          node tests/release-functions-smoke.mjs br-twilight-hill-ayffyd2b "$RELEASE_COMMIT" --daily --expect-deletion-email=false --expect-player-daily-selection="$PLAYER_DAILY_SELECTION"
           if grep -qE "DRAFT_RUN_CORPUS_VERSION = 'elite-trophy-colour-stage-v(9|10)'" draft-run.mjs; then
             umask 077
             development_connection=$(neon connection-string br-twilight-hill-ayffyd2b --project-id "$PROJECT_ID" --database-name pack1 --role-name pack1_owner)
@@ -151,6 +162,10 @@ jobs:
           set -euo pipefail
           while IFS=: read -r slug entry; do
             extra=()
+            if [[ "$slug" == draftrunapi ]]; then
+              [[ "$PLAYER_DAILY_SELECTION" == off || "$PLAYER_DAILY_SELECTION" == on ]]
+              extra+=(--env "PACK1_PLAYER_DAILY_SELECTION=$PLAYER_DAILY_SELECTION")
+            fi
             if [[ "$slug" == draftrunapi && "$RELEASE_TARGET" == production && "$YOUTUBE_ANALYTICS_CONFIGURED" == true ]]; then
               extra+=(--env "PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID=$PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID"
                 --env "PACKONE_YOUTUBE_ANALYTICS_CLIENT_SECRET=$PACKONE_YOUTUBE_ANALYTICS_CLIENT_SECRET"
@@ -177,7 +192,7 @@ jobs:
       # "completed" deployment is not yet guaranteed to be what every instance
       # answers with. The closing marker check inside the smoke stays strict.
       - name: Verify revision, coverage and complete all three unranked Daily flows
-        run: node tests/release-functions-smoke.mjs "$TARGET_BRANCH" "$RELEASE_COMMIT" --daily --settle "--expect-deletion-email=$DELETION_EMAIL_EXPECTED"
+        run: node tests/release-functions-smoke.mjs "$TARGET_BRANCH" "$RELEASE_COMMIT" --daily --settle "--expect-deletion-email=$DELETION_EMAIL_EXPECTED" --expect-player-daily-selection="$PLAYER_DAILY_SELECTION"
 
       - name: Verify live v5 account-linked Practice flows
         shell: bash

@@ -237,7 +237,7 @@ export function classifyBackendChanges(paths, { repoRoot = process.cwd(), map = 
     return {
       needsNeon: true,
       fullSuite: true,
-      domains: [],
+      domains: Object.keys(map.domains),
       suites: allSuites(map),
       seasonDestructive: true,
       alwaysSteps: [...ALWAYS_STEPS],
@@ -250,7 +250,7 @@ export function classifyBackendChanges(paths, { repoRoot = process.cwd(), map = 
     return {
       needsNeon: true,
       fullSuite: true,
-      domains: [],
+      domains: Object.keys(map.domains),
       suites: allSuites(map),
       seasonDestructive: true,
       alwaysSteps: [...ALWAYS_STEPS],

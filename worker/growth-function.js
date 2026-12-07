@@ -1,3 +1,4 @@
+import {standardGameResultSql} from './custom-practice-stats.mjs';
 import {resultsRoute} from './results-privacy.mjs';
 import {weeklyPublisherRoute} from './weekly-publisher.mjs';
 import {resultsEmailRoute,resultsDeliveryConfiguration} from './results-email-delivery.mjs';
@@ -544,7 +545,7 @@ async function buildProfile(playerId, meta, { own = false } = {}) {
               count(*) FILTER (WHERE outcome='tie') challenge_ties,
               count(*) FILTER (WHERE is_daily) daily_games,
               count(DISTINCT set_id) environments_played
-       FROM game_results WHERE player_id=$1::uuid`,
+       FROM game_results WHERE player_id=$1::uuid AND ${standardGameResultSql()}`,
       [playerId],
     ),
     query(
@@ -553,7 +554,7 @@ async function buildProfile(playerId, meta, { own = false } = {}) {
          FROM game_results g JOIN LATERAL (
            SELECT e.set_id,e.score FROM game_result_environments e WHERE e.game_result_id=g.id
            UNION ALL SELECT g.set_id,g.score WHERE g.mode<>'draft_run'
-         ) e ON true WHERE g.player_id=$1::uuid
+         ) e ON true WHERE g.player_id=$1::uuid AND ${standardGameResultSql('g')}
        ) SELECT set_id,count(*) games,round(avg(score),1) average_score,max(score) best_score,
               count(*) FILTER (WHERE is_daily) daily_games,max(played_at) last_played_at
        FROM environment_results
@@ -564,17 +565,25 @@ async function buildProfile(playerId, meta, { own = false } = {}) {
     query(
       `SELECT CASE WHEN set_id='powered-cube' THEN 'cube' ELSE mode END mode,count(*) games,round(avg(score),1) average_score,max(score) best_score
        FROM game_results
-       WHERE player_id=$1::uuid
+       WHERE player_id=$1::uuid AND ${standardGameResultSql()}
        GROUP BY CASE WHEN set_id='powered-cube' THEN 'cube' ELSE mode END
        ORDER BY mode`,
       [playerId],
     ),
-    query(
-      `SELECT id::text cursor,played_at,set_id,mode,score,grade,is_daily,outcome
-       FROM game_results
-       WHERE player_id=$1::uuid
-       ORDER BY id DESC
-       LIMIT 30`,
+    // Fetch both bounded populations in one request. A long series of Custom
+    // Practice runs must not crowd earlier standard results out of the chart.
+    query(own?
+      `WITH recent AS (
+        SELECT id,played_at,set_id,mode,score,grade,is_daily,outcome,${standardGameResultSql()} standard
+        FROM game_results WHERE player_id=$1::uuid ORDER BY id DESC LIMIT 30
+      ), standard_recent AS (
+        SELECT id,played_at,set_id,mode,score,grade,is_daily,outcome,true standard
+        FROM game_results WHERE player_id=$1::uuid AND ${standardGameResultSql()} ORDER BY id DESC LIMIT 30
+      )
+      SELECT id::text cursor,played_at,set_id,mode,score,grade,is_daily,outcome,standard
+      FROM (SELECT * FROM recent UNION SELECT * FROM standard_recent) combined_results ORDER BY id DESC`:
+      `SELECT id::text cursor,played_at,set_id,mode,score,grade,is_daily,outcome,true standard
+       FROM game_results WHERE player_id=$1::uuid AND ${standardGameResultSql()} ORDER BY id DESC LIMIT 30`,
       [playerId],
     ),
     dailyHistoryFor(playerId),
@@ -584,7 +593,7 @@ async function buildProfile(playerId, meta, { own = false } = {}) {
     // keep older ranked-only dates so established streaks are not lost.
     query(`SELECT day::text date FROM (
       SELECT day FROM draft_run_sessions
-        WHERE player_id=$1::uuid AND day IS NOT NULL AND day<=$2::date
+        WHERE player_id=$1::uuid AND practice_filters IS NULL AND day IS NOT NULL AND day<=$2::date
           AND jsonb_array_length(answers)=jsonb_array_length(puzzle_ids)
       UNION
       SELECT challenge_date AS day FROM scores
@@ -608,7 +617,7 @@ async function buildProfile(playerId, meta, { own = false } = {}) {
     average_score: num(row.average_score),
     best_score: num(row.best_score),
   }));
-  const recent = recentResult.rows.map((row) => ({
+  const recent = recentResult.rows.slice(0,30).map((row) => ({
     cursor: row.cursor,
     played_at: row.played_at,
     set_id: row.set_id,
@@ -617,6 +626,7 @@ async function buildProfile(playerId, meta, { own = false } = {}) {
     grade: row.grade,
     is_daily: bool(row.is_daily),
     outcome: row.outcome || null,
+    ...(own?{custom_practice:!bool(row.standard)}:{}),
   }));
   const dates = streakDates.rows.map(row=>row.date);
   const streak = computeStreak(dates);
@@ -691,9 +701,9 @@ async function buildProfile(playerId, meta, { own = false } = {}) {
     current_season: currentSeason,
     daily_history: dailyHistory.slice(0,120),
     recent,
-    trend: [...recent].slice(0, 40).reverse().map((row) => ({
+    trend: recentResult.rows.filter(row=>bool(row.standard)).slice(0,30).reverse().map((row) => ({
       played_at: row.played_at,
-      score: row.score,
+      score: num(row.score),
       set_id: row.set_id,
       mode: row.mode,
     })),
@@ -701,21 +711,21 @@ async function buildProfile(playerId, meta, { own = false } = {}) {
   };
 }
 
-async function historyPage(playerId, cursor, limit = 25) {
+async function historyPage(playerId, cursor, limit = 25, {own=true}={}) {
   const safeLimit = Math.max(5, Math.min(50, num(limit, 25)));
   const safeCursor = /^\d+$/.test(String(cursor || '')) ? String(cursor) : null;
   const result = safeCursor
     ? await query(
-      `SELECT id::text cursor,played_at,set_id,mode,score,grade,is_daily,outcome
+      `SELECT id::text cursor,played_at,set_id,mode,score,grade,is_daily,outcome,${own?standardGameResultSql():'true'} standard
        FROM game_results
-       WHERE player_id=$1::uuid AND id<$2::bigint
+       WHERE player_id=$1::uuid AND id<$2::bigint${own?'':' AND '+standardGameResultSql()}
        ORDER BY id DESC LIMIT $3::int`,
       [playerId, safeCursor, safeLimit],
     )
     : await query(
-      `SELECT id::text cursor,played_at,set_id,mode,score,grade,is_daily,outcome
+      `SELECT id::text cursor,played_at,set_id,mode,score,grade,is_daily,outcome,${own?standardGameResultSql():'true'} standard
        FROM game_results
-       WHERE player_id=$1::uuid
+       WHERE player_id=$1::uuid${own?'':' AND '+standardGameResultSql()}
        ORDER BY id DESC LIMIT $2::int`,
       [playerId, safeLimit],
     );
@@ -728,6 +738,7 @@ async function historyPage(playerId, cursor, limit = 25) {
     grade: row.grade,
     is_daily: bool(row.is_daily),
     outcome: row.outcome || null,
+    ...(own?{custom_practice:!bool(row.standard)}:{}),
   }));
   return { rows, next_cursor: rows.length === safeLimit ? rows.at(-1)?.cursor || null : null };
 }
@@ -1419,7 +1430,7 @@ async function handleSession(request) {
   return json({ token, playerId: id, displayName, profileKey: meta?.profile_key || null });
 }
 
-const SERVER_EVENTS=new Set(['account_claimed','username_ownership_conflict','public_profile_enabled','leaderboard_name_changed','achievement_unlocked','archive_milestone_reached','streak_milestone_reached','game_started','daily_started','game_completed','elite_activated','sponsor_placement_checked','sponsor_eligible','sponsor_rendered','sponsor_viewable','sponsor_click']);
+const SERVER_EVENTS=new Set(['account_claimed','username_ownership_conflict','public_profile_enabled','leaderboard_name_changed','achievement_unlocked','archive_milestone_reached','streak_milestone_reached','game_started','daily_started','game_completed','custom_practice_started','custom_practice_completed','elite_activated','sponsor_placement_checked','sponsor_eligible','sponsor_rendered','sponsor_viewable','sponsor_click']);
 const MEMBERSHIP_MEASUREMENT_EVENTS=new Set(['membership_offer_viewed','membership_purchase_clicked','membership_checkout_started',
   'membership_connection_started','membership_connection_succeeded','membership_restore_started','membership_verification_succeeded',
   'membership_purchase_cancelled','membership_purchase_failed']);
@@ -1461,22 +1472,22 @@ async function handleStats(request) {
               count(*) FILTER (WHERE outcome='win') challenge_wins,
               count(*) FILTER (WHERE outcome='loss') challenge_losses,
               count(*) FILTER (WHERE outcome='tie') challenge_ties
-       FROM game_results WHERE player_id=$1::uuid`,
+       FROM game_results WHERE player_id=$1::uuid AND ${standardGameResultSql()}`,
       [id],
     ),
     query(
       `SELECT set_id,count(*) games,round(avg(score),1) average_score,max(score) best_score
-       FROM game_results WHERE player_id=$1::uuid GROUP BY set_id ORDER BY games DESC,set_id`,
+       FROM game_results WHERE player_id=$1::uuid AND ${standardGameResultSql()} GROUP BY set_id ORDER BY games DESC,set_id`,
       [id],
     ),
     query(
       `SELECT mode,count(*) games,round(avg(score),1) average_score,max(score) best_score
-       FROM game_results WHERE player_id=$1::uuid GROUP BY mode ORDER BY mode`,
+       FROM game_results WHERE player_id=$1::uuid AND ${standardGameResultSql()} GROUP BY mode ORDER BY mode`,
       [id],
     ),
     query(
       `SELECT played_at,set_id,mode,score,grade,is_daily,challenge_id,opponent_name,opponent_score,outcome,seed,client_result_id
-       FROM game_results WHERE player_id=$1::uuid ORDER BY played_at DESC LIMIT 50`,
+       FROM game_results WHERE player_id=$1::uuid AND ${standardGameResultSql()} ORDER BY played_at DESC LIMIT 50`,
       [id],
     ),
   ]);
@@ -1490,7 +1501,7 @@ async function validateDailyRunScore(runId, playerId, authUserId) {
     ), candidate AS MATERIALIZED (
        SELECT s.*
        FROM draft_run_sessions s
-       WHERE s.id=$1::uuid AND s.player_id=$2::uuid AND s.day=$4::date
+       WHERE s.id=$1::uuid AND s.player_id=$2::uuid AND s.day=$4::date AND s.practice_filters IS NULL
          AND EXISTS(SELECT 1 FROM identity_allowed)
          AND EXISTS(SELECT 1 FROM players p WHERE p.id=s.player_id AND p.username_owned=true)
          AND s.score IS NOT NULL AND NOT s.leaderboard_eligible
@@ -2503,7 +2514,7 @@ async function handlePublicHistory(profileKey, request) {
   const meta = await profileMetaByKey(profileKey,{viewerPlayerId});
   if (!meta) return json({ error: 'Profile not found or private.' }, 404);
   const url = new URL(request.url);
-  return json(await historyPage(meta.player_id, url.searchParams.get('cursor'), url.searchParams.get('limit')));
+  return json(await historyPage(meta.player_id, url.searchParams.get('cursor'), url.searchParams.get('limit'),{own:false}));
 }
 
 async function handleProfileLookup(request) {

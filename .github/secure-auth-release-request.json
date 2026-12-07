@@ -1,5 +1,6 @@
 {
   "operation": "deploy-secure-auth",
-  "reason": "Owner authorized release of Daily grade eligibility gates (#1981, #1982). Promote the reviewed grade-gates revision through the existing protected development-first workflow; preserve checkout, sponsorship settings, historical schedules, V7 scoring and all release protections. Only the cold Daily generation timing gate is waived as recorded in #1982.",
-  "google_play": "checkout"
+  "reason": "Owner-approved single protected activation of the validated player Daily selector (#1986). Apply and verify additive migrations, prepare and verify prediction caches before enabled deployment in development and production, and verify direct and gateway health at the exact release revision. Preserve existing checkout, sponsorship settings, scheduler timing, V7 grading and published Dailies.",
+  "google_play": "checkout",
+  "player_daily_selection": "on"
 }
