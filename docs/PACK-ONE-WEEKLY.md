@@ -43,3 +43,11 @@ The repository's existing provider-verification blocker still applies. A prepare
 `python -m unittest discover -s tests -p test_patreon_desktop.py -v`
 
 PR tests use synthetic fixtures and no named production data. Before activation verify the actual historical screenshot layout, private runtime and publication verification; do not publish any named recap before the privacy gate.
+
+## December 7 publication incident and native article replacement (#1790)
+
+The owner deleted the first recap and approved a native article structure instead. The legacy one-JPEG path is not editorially accepted. Keep the original receipt and removal evidence; do not delete a queued receipt, blindly retry, backdate, bypass consent admission, or write named content to GitHub. Reconcile the deleted external post through the private owner/operator flow before allowing an explicitly authorized replacement under an immutable revision identity.
+
+The replacement generator builds semantic title/section/placement/link blocks and a separate ordered media manifest; it never embeds the entire recap in a single graphic. The preview renderer returns individually checked PNG buffers with real historical art and canonical styles. The generated HTML is a text preview, with inline media positions represented by the block manifest. No provider compatibility is assumed. Highlights select scores from the saved scheduled corpus for each game date, including weeks that cross a corpus deployment.
+
+**Required before live activation:** verify the supported local provider can publish native headings, readable placement rows, and multiple ordered inline images (not just attachments or a giant JPEG). If not, use a supported authenticated creator-editor path through the same private publisher/operator architecture; do not bypass provider security. Bind the exact immutable native body and ordered media digests to the server receipt and re-admit each name immediately before the single handoff. Validate actual signed-out mobile and desktop post content, media order, readability and clickable links. Preserve other publishing lanes and the original cutoff. Add private replacement/reconciliation receipts and test failure, consent changes, ambiguous sends, old clients and duplicate prevention. Do not deploy or enable the replacement until these gates are satisfied.
