@@ -64,15 +64,17 @@ export function playActivityWindow(url,now=new Date()) {
 // Same people, exclusions and next-day maturity as the Daily habit cohorts report, split by
 // whether the player is linked to an account today. Guests count once per browser identity.
 // Runs on every corpus version count, so "first Daily" is a player's first-ever Daily and a
-// corpus release does not make returning players look new.
+// corpus release does not make returning players look new. Custom Practice is activity:
+// it counts toward players and completed runs, but never as a Daily.
 export const PLAY_ACTIVITY_SQL=`WITH eligible AS (
-  SELECT coalesce(a.auth_user_id::text,'guest:'||s.player_id::text) person_id,s.day,
+  SELECT coalesce(a.auth_user_id::text,'guest:'||s.player_id::text) person_id,
+    CASE WHEN s.practice_filters IS NULL THEN s.day END AS day,
     coalesce(s.day,(s.created_at AT TIME ZONE 'America/Los_Angeles')::date) play_day
   FROM draft_run_sessions s
   JOIN players p ON p.id=s.player_id
   LEFT JOIN account_links a ON a.player_id=s.player_id
   WHERE jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids)
-    AND s.practice_filters IS NULL AND NOT s.measurement_qa
+    AND NOT s.measurement_qa
     AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
     AND NOT EXISTS (
       SELECT 1 FROM account_links admin_link JOIN pack1_admins admin ON admin.auth_user_id=admin_link.auth_user_id
@@ -255,8 +257,10 @@ export async function handleUserAdmin(request,query,url=new URL(request.url),{re
         LEFT JOIN account_links a ON a.auth_user_id=u.id
         LEFT JOIN players p ON p.id=a.player_id
         WHERE u.id=$1::uuid`,[id]),
-      query(`SELECT count(*) FILTER(WHERE practice_filters IS NULL)::int runs,
-          count(*) FILTER(WHERE practice_filters IS NULL AND score IS NOT NULL)::int completed_runs,
+      // Run counts are activity and include Custom Practice; scores are performance and don't.
+      query(`SELECT count(*)::int runs,
+          count(*) FILTER(WHERE score IS NOT NULL)::int completed_runs,
+          count(*) FILTER(WHERE practice_filters IS NOT NULL)::int custom_practice_runs,
           count(*) FILTER(WHERE practice_filters IS NULL AND day IS NOT NULL)::int dailies,
           count(*) FILTER(WHERE practice_filters IS NULL AND day IS NULL AND challenge_id IS NULL)::int practice_runs,
           count(*) FILTER(WHERE practice_filters IS NULL AND environment='powered-cube')::int cube_runs,
@@ -308,6 +312,7 @@ export async function handleUserAdmin(request,query,url=new URL(request.url),{re
       practice_runs:num(stats.rows[0]?.practice_runs),
       cube_runs:num(stats.rows[0]?.cube_runs),
       custom_runs:num(stats.rows[0]?.custom_runs),
+      custom_practice_runs:num(stats.rows[0]?.custom_practice_runs),
       average_score:stats.rows[0]?.average_score==null?null:Number(stats.rows[0].average_score),
       best_score:stats.rows[0]?.best_score==null?null:Number(stats.rows[0].best_score),
     };
@@ -390,8 +395,8 @@ export async function handleUserAdmin(request,query,url=new URL(request.url),{re
       LEFT JOIN account_links a ON a.auth_user_id=u.id
       LEFT JOIN players p ON p.id=a.player_id
       LEFT JOIN LATERAL (
-        SELECT count(*) FILTER(WHERE s.practice_filters IS NULL)::int runs,
-          count(*) FILTER(WHERE s.practice_filters IS NULL AND score IS NOT NULL)::int completed_runs,
+        SELECT count(*)::int runs,
+          count(*) FILTER(WHERE score IS NOT NULL)::int completed_runs,
           round(avg(score) FILTER(WHERE s.practice_filters IS NULL AND score IS NOT NULL),1) average_score,
           max(score) FILTER(WHERE s.practice_filters IS NULL)::int best_score,max(updated_at) last_run
         FROM draft_run_sessions s WHERE s.player_id=a.player_id

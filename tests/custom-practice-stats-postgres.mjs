@@ -63,12 +63,14 @@ try {
   [dashboard.ADMIN_PLATFORM_COHORT_SQL,[today,today,today]],
   [dashboard.ADMIN_NATIVE_ADOPTION_SQL,[today,today,today]],
   [dashboard.ADMIN_CAMPAIGN_SQL,[today,today]],
-  [PLAY_ACTIVITY_SQL,[today,today]],
   [DAILY_PEER_STATS_SQL,[today,'mixed',first,0,selected,trophy]],
   [INSIGHTS_SQL,[owner]],
  ];
  const baseline=[];for(const [sql,params] of queries)baseline.push(sorted((await q(sql,params)).rows));
  const trendsBefore=(await q(dashboard.ADMIN_TRENDS_SQL,[today])).rows;
+ const peerBaseline=baseline[queries.findIndex(([sql])=>sql===DAILY_PEER_STATS_SQL)];
+ const activity=async()=>Object.fromEntries((await q(PLAY_ACTIVITY_SQL,[today,today])).rows.map(row=>[row.group,row]));
+ const activityBefore=await activity();
  const beforeReport=await reports();
  const userBefore=await report('/v1/admin/users/'+userId);
  assert.equal(userBefore.user.banned,false,'New fixture accounts are not banned');
@@ -101,17 +103,19 @@ try {
  assert.equal(Number(afterReport.summary.exposures),Number(beforeReport.summary.exposures)-1);
  assert.deepEqual(afterReport.share_funnel,beforeReport.share_funnel);
  const userAfter=await report('/v1/admin/users/'+userId);
- const {last_run:lastRunBefore,...performanceBefore}=userBefore.stats;
- const {last_run:lastRunAfter,...performanceAfter}=userAfter.stats;
+ const {last_run:lastRunBefore,runs:runsBefore,completed_runs:completedBefore,custom_practice_runs:customBefore,...performanceBefore}=userBefore.stats;
+ const {last_run:lastRunAfter,runs:runsAfter,completed_runs:completedAfter,custom_practice_runs:customAfter,...performanceAfter}=userAfter.stats;
  assert.deepEqual(performanceAfter,performanceBefore,'Admin user performance summary unchanged');
+ assert.deepEqual([runsBefore,completedBefore,customBefore],[1,1,0]);
+ assert.deepEqual([runsAfter,completedAfter,customAfter],[3,3,2],'Admin run counts include Custom Practice as activity');
  assert.equal(Date.parse(lastRunAfter),Date.parse(fallback),'Last run includes Custom Practice');
  assert.ok(Date.parse(lastRunAfter)>Date.parse(lastRunBefore));
  assert.ok(Date.parse(userAfter.user.last_active)>=Date.parse(fallback));
  assert.ok(userAfter.recent_runs.some(row=>row.run_type==='Custom Practice'),'Individual admin run history remains readable and labeled');
  const directory=await report('/v1/admin/users?activity=0&search='+encodeURIComponent('isolation-'+userId));
  assert.equal(directory.users.length,1);
- assert.equal(directory.users[0].runs,1);
- assert.equal(directory.users[0].completed_runs,1);
+ assert.equal(directory.users[0].runs,3,'Directory runs include Custom Practice');
+ assert.equal(directory.users[0].completed_runs,3);
  assert.ok(Date.parse(directory.users[0].last_active)>=Date.parse(fallback),'Directory activity includes Custom Practice');
  const trendAfter=(await q(dashboard.ADMIN_TRENDS_SQL,[today])).rows;
  assert.deepEqual(withoutUsage(trendAfter),withoutUsage(trendsBefore),'Normal trend counts remain exactly unchanged');
@@ -124,11 +128,20 @@ try {
  const standard=(await q("SELECT count(*)::int games,avg(score)::int average FROM game_results g WHERE player_id=$1::uuid AND "+standardGameResultSql('g'),[owner])).rows[0];
  assert.deepEqual(standard,{games:1,average:80});
  assert.equal(Number((await q('SELECT count(*) n FROM game_results WHERE player_id=$1::uuid',[owner])).rows[0].n),3,'All saved results remain in owner history');
- assert.equal(Number((await q('SELECT games FROM analytics_player_career_funnel WHERE player_id=$1::uuid',[owner])).rows[0].games),1);
+ assert.equal(Number((await q('SELECT games FROM analytics_player_career_funnel WHERE player_id=$1::uuid',[owner])).rows[0].games),3,'New-player funnel counts Custom Practice results');
+ // Play activity: Custom Practice completions are activity, but never a Daily.
+ const activityAfter=await activity();
+ assert.equal(Number(activityAfter.signed_in.players),Number(activityBefore.signed_in.players),'The owner already played today');
+ assert.equal(Number(activityAfter.signed_in.completed_runs),Number(activityBefore.signed_in.completed_runs)+1,'Today\'s completed Custom Practice run counts');
+ assert.deepEqual(activityAfter.signed_out,activityBefore.signed_out,'Unfinished and QA runs do not count');
  // Directly prove the Daily peer guard on a marked session in the same
  // date/format/puzzle/round, despite that impossible-in-normal-use state.
  await q('UPDATE draft_run_sessions SET day=$2::date WHERE id=$1::uuid',[markedDaily,today]);
- assert.deepEqual(sorted((await q(DAILY_PEER_STATS_SQL,[today,'mixed',first,0,selected,trophy])).rows),baseline[9]);
+ assert.deepEqual(sorted((await q(DAILY_PEER_STATS_SQL,[today,'mixed',first,0,selected,trophy])).rows),peerBaseline);
+ const markedActivity=(await activity()).signed_out;
+ assert.equal(Number(markedActivity.players),Number(activityBefore.signed_out.players)+1);
+ assert.equal(Number(markedActivity.completed_runs),Number(activityBefore.signed_out.completed_runs)+1);
+ assert.equal(Number(markedActivity.first_daily_people),Number(activityBefore.signed_out.first_daily_people),'Custom Practice never starts a Daily cohort');
  // Test view-only and answer-only history independently of the mixed fixture.
  for(const viewed of [true,false]){
   const fresh=uuid();await q("INSERT INTO players(id,display_name) VALUES($1::uuid,'Exposure fixture')",[fresh]);
@@ -162,7 +175,10 @@ try {
  // canonical session-PK exclusion or be misclassified as Custom Practice.
  await q("INSERT INTO game_results(player_id,set_id,mode,score,grade,seed,is_daily,client_result_id) VALUES($1::uuid,'mixed','draft_run',90,'A','legacy',false,'draft-run:not-a-uuid')",[owner]);
  assert.equal(Number((await q("SELECT count(*) n FROM game_results g WHERE player_id=$1::uuid AND "+standardGameResultSql('g'),[owner])).rows[0].n),2);
- console.log('Custom Practice: local PostgreSQL performance isolation, prior exposure, premium use, activity, and daily/weekly usage passed.');
+ const starter=uuid();await q("INSERT INTO players(id,display_name) VALUES($1::uuid,'Funnel fixture')",[starter]);
+ await q("INSERT INTO analytics_events(player_id,event_name,event_props) VALUES($1::uuid,'page_view','{}'::jsonb),($1::uuid,'custom_practice_started','{}'::jsonb)",[starter]);
+ assert.ok((await q('SELECT first_start_at FROM analytics_player_career_funnel WHERE player_id=$1::uuid',[starter])).rows[0].first_start_at,'A Custom Practice start is a first start');
+ console.log('Custom Practice: local PostgreSQL performance isolation, prior exposure, premium use, activity, new-player funnel and daily/weekly usage passed.');
 } finally {
  await q('ROLLBACK');client.release();await pool.end();
 }

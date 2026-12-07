@@ -22,20 +22,17 @@ LEFT JOIN draft_run_puzzle_ratings r ON r.puzzle_id=o.puzzle_id AND r.difficulty
 WHERE s.practice_filters IS NULL;
 
 -- statement
--- The legacy career funnel consumes saved results. Preserve its shape and dates.
--- Additive reporting views. Identity merges keep the player key continuous.
+-- Custom Practice is activity: its start and saved results count toward the
+-- new-player funnel. Same shape as 0006, with the Custom Practice start event.
 CREATE OR REPLACE VIEW analytics_player_career_funnel AS
 WITH visits AS (
   SELECT player_id,min(created_at) FILTER(WHERE event_name='page_view') first_visit_at,
-    min(created_at) FILTER(WHERE event_name IN('game_start','game_started','daily_started','cube_started')) first_start_at,
+    min(created_at) FILTER(WHERE event_name IN('game_start','game_started','daily_started','cube_started','custom_practice_started')) first_start_at,
     min(created_at) FILTER(WHERE event_name='public_profile_enabled') public_enabled_at
-  FROM analytics_events WHERE player_id IS NOT NULL
-    AND event_name NOT IN ('custom_practice_started','custom_practice_completed') GROUP BY player_id
+  FROM analytics_events WHERE player_id IS NOT NULL GROUP BY player_id
 ), ordered_games AS (
   SELECT player_id,played_at,row_number() OVER(PARTITION BY player_id ORDER BY played_at,id) ordinal
-  FROM game_results g
-  WHERE NOT EXISTS (SELECT 1 FROM draft_run_sessions s WHERE s.practice_filters IS NOT NULL
-    AND s.player_id=g.player_id AND s.id=CASE WHEN g.client_result_id ~ '^draft-run:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN substring(g.client_result_id FROM 11)::uuid END)
+  FROM game_results
 ), games AS (
   SELECT player_id,min(played_at) FILTER(WHERE ordinal=1) first_result_at,
     min(played_at) FILTER(WHERE ordinal=2) second_result_at,count(*) games

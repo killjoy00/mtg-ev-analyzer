@@ -61,13 +61,14 @@ try {
  const viewEvidence=async()=>(await q("SELECT c.relname,pg_get_viewdef(c.oid) definition FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='v' AND c.relname=ANY($1::text[]) ORDER BY c.relname",[reviewedViewNames])).rows;
  const installedCustomViews=await viewEvidence();
  assert.equal(installedCustomViews.length,2);
- assert.ok(installedCustomViews.every(row=>row.definition.includes('practice_filters')));
+ assert.ok(installedCustomViews.find(row=>row.relname==='draft_run_measurements').definition.includes('practice_filters'));
+ assert.ok(installedCustomViews.find(row=>row.relname==='analytics_player_career_funnel').definition.includes('custom_practice_started'));
  await assert.rejects(verifyBaselineSchema(q,baseline.schema),/Migration baseline schema mismatch:.*view:analytics_player_career_funnel.*view:draft_run_measurements/);
  const retention=fs.readFileSync('migrations/0006_retention_funnels.sql','utf8').split('-- statement')[0];
  const historicalMeasurement=fs.readFileSync('migrations/0014_eight_pick_runs.sql','utf8').split('CREATE OR REPLACE VIEW draft_run_measurements AS')[1].split('-- Auditable release-date')[0];
  await q(retention);
  await q('CREATE OR REPLACE VIEW draft_run_measurements AS'+historicalMeasurement);
- assert.ok((await viewEvidence()).every(row=>!row.definition.includes('practice_filters')));
+ assert.ok((await viewEvidence()).every(row=>!row.definition.includes('practice_filters')&&!row.definition.includes('custom_practice_started')));
  // prepare-test-database applies the complete current manifest before this
  // suite. Recreate the frozen production baseline for the first-ledger test:
  // 0074's known new trigger must be absent until the release runner installs it.
