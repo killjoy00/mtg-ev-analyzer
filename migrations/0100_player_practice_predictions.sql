@@ -77,7 +77,7 @@ BEGIN
  END IF;
  IF NEW.completed_at IS NULL THEN RETURN NEW; END IF;
  IF TG_OP='INSERT' THEN RAISE EXCEPTION 'Practice batches must be built before finalization'; END IF;
- IF NOT EXISTS(SELECT 1 FROM draft_run_serving_snapshots s JOIN draft_run_serving_revision v ON v.singleton AND v.revision=s.revision WHERE s.id=NEW.snapshot_id AND s.revision=NEW.serving_revision) THEN
+ IF NOT EXISTS(SELECT 1 FROM draft_run_serving_snapshots s JOIN draft_run_serving_revision v ON v.singleton AND v.revision=s.revision WHERE s.id=NEW.snapshot_id AND s.revision=NEW.serving_revision FOR SHARE OF v) THEN
   RAISE EXCEPTION 'Practice serving revision changed';
  END IF;
  IF NEW.row_count<>(SELECT count(*) FROM draft_run_serving_inventory i WHERE i.snapshot_id=NEW.snapshot_id AND i.set_id=NEW.set_id AND i.pick_number BETWEEN CASE WHEN NEW.environment='powered-cube' THEN 2 ELSE 1 END AND CASE WHEN NEW.environment='powered-cube' THEN 11 ELSE 10 END)

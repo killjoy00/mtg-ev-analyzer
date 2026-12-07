@@ -7,7 +7,7 @@ import {gameDateKey} from '../game-date.mjs';
 import {DRAFT_RUN_CORPUS_VERSION} from '../draft-run.mjs';
 import {DRAFT_RUN_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
 import {PLAYER_PRACTICE_DIFFICULTY_VERSION,comparablePlayerPracticeReroll} from '../worker/player-practice-difficulty.mjs';
-import {loadPracticeContext,currentPracticeAnchor} from '../worker/player-practice-cache.mjs';
+import {loadPracticeContext,loadPracticeRatingScope,currentPracticeAnchor} from '../worker/player-practice-cache.mjs';
 import {selectCachedDatabaseRun,loadCachedCustomSetMetadata} from '../worker/draft-run-selection.mjs';
 import {countFilteredPractice} from '../worker/filtered-practice-service.mjs';
 import {materializePracticeDay,verifyPracticeDay,refreshPractice,verifyPractice} from '../scripts/packone-materialize-player-practice.mjs';
@@ -36,11 +36,11 @@ try{
    const start=performance.now();try{return await service.fetch(request);}finally{if(timing)measure(timing,start);}
   });
   const data=await result.json();
-  assert.equal(result.status,expected,'Unexpected isolated API status');
+  assert.ok((Array.isArray(expected)?expected:[expected]).includes(result.status),'Unexpected isolated API status: '+result.status);
   assert.doesNotMatch(JSON.stringify(data),privateFields,'Private prediction receipts must never reach clients');
-  return data;
+  return Array.isArray(expected)?{status:result.status,data}:data;
  };
- const day=gameDateKey(),guest=await call(growth,'/v1/session',{displayName:'QA calibrated Practice fixture'}),friend=await call(growth,'/v1/session',{displayName:'QA calibrated replay fixture'});
+ let day=gameDateKey();const guest=await call(growth,'/v1/session',{displayName:'QA calibrated Practice fixture'}),friend=await call(growth,'/v1/session',{displayName:'QA calibrated replay fixture'});
  const start=(body,kind)=>call(api,'/v1/runs',body,guest.token,200,kind);
  const stored=async run=>{
   const row=(await q('SELECT puzzle_ids,seen_sources,difficulty_anchors,difficulty_version,seed,custom_set_ids,practice_filters FROM draft_run_sessions WHERE id=$1::uuid',[run.id])).rows[0];
@@ -60,9 +60,14 @@ try{
   return row;
  };
  const move=async(run,type='pack',expected=200)=>call(api,'/v1/runs/'+run.id+'/reroll',{round:run.answers.length,puzzleId:run.current.puzzle_id,revision:run.revision,type},guest.token,expected,'reroll');
- const checkedMove=async(run,type='pack')=>{
+ const checkedMove=async(run,type='pack',{concurrent=false}={})=>{
   const old=await checkNew(run),index=run.answers.length;
-  const result=await move(run,type);
+  let result;
+  if(concurrent){
+   const both=await Promise.all([move(run,type,[200,409]),move(run,type,[200,409])]);
+   assert.deepEqual(both.map(r=>r.status).sort((a,b)=>a-b),[200,409],'Exactly one concurrent reroll may commit');
+   result=both.find(r=>r.status===200).data;
+  }else result=await move(run,type);
   const next=await checkNew(result),before=currentPracticeAnchor(old.difficulty_anchors[index],old.puzzle_ids[index]),after=currentPracticeAnchor(next.difficulty_anchors[index],next.puzzle_ids[index]);
   assert.notEqual(next.puzzle_ids[index],old.puzzle_ids[index]);
   assert.deepEqual(after.original,before.original);assert.equal(after.history.length,before.history.length+1);
@@ -110,13 +115,50 @@ try{
  assert.ok(repeated.results.length===1&&repeated.results.every(r=>r.reused));
  assert.equal(await fingerprint(),published,'Practice preparation must not touch any Daily schedule');
  console.log(JSON.stringify({playerPracticeMaterialization:'passed',full,days:verified.map(d=>({day:d.day,batches:d.results.length,predictions:d.results.reduce((n,r)=>n+r.rows,0)})),elapsedMs:Math.round(performance.now()-started)}));
+ // Check the real batch-finalization lock against a concurrent prediction
+ // mutation. The second batch is a QA-only clone with a synthetic feature
+ // hash, never a current serving key. The isolated branch expires.
+ stage='publication-race';
+ const cubeScope=await loadPracticeRatingScope(q,ctx,'powered-cube');
+ const real=cubeScope.batches[0].batch_id;
+ const shadow=(await q(`INSERT INTO draft_run_player_practice_batches(snapshot_id,serving_revision,environment,set_id,difficulty_version,model_hash,feature_hash,created_for_day,calendar_hash)
+ SELECT snapshot_id,serving_revision,environment,set_id,difficulty_version,model_hash,repeat('f',64),created_for_day,calendar_hash FROM draft_run_player_practice_batches WHERE id=$1::bigint RETURNING id::text`,[real])).rows[0].id;
+ const copied=await q(`INSERT INTO draft_run_player_practice_predictions(batch_id,puzzle_id,round,slot,trophy,score)
+ SELECT $1::bigint,puzzle_id,round,slot,trophy,score FROM draft_run_player_practice_predictions WHERE batch_id=$2::bigint`,[shadow,real]);
+ const writer=new Client({connectionString:connection,statement_timeout:20000}),publisher=new Client({connectionString:connection,statement_timeout:20000});
+ let pending=null,blocked=false;
+ try{
+  await Promise.all([writer.connect(),publisher.connect()]);
+  const pid=(await publisher.query('SELECT pg_backend_pid() pid')).rows[0].pid;
+  await writer.query('BEGIN');
+  await writer.query('UPDATE draft_run_player_practice_predictions SET score=score WHERE batch_id=$1::bigint AND puzzle_id=(SELECT puzzle_id FROM draft_run_player_practice_predictions WHERE batch_id=$1::bigint LIMIT 1)',[shadow]);
+  pending=publisher.query('UPDATE draft_run_player_practice_batches SET row_count=$2,completed_at=now() WHERE id=$1::bigint',[shadow,copied.rowCount]).then(result=>({result}),error=>({error}));
+  for(let i=0;i<30;i++){
+   if((await q('SELECT cardinality(pg_blocking_pids($1::int))>0 blocked',[pid])).rows[0].blocked){blocked=true;break;}
+   await new Promise(resolve=>setTimeout(resolve,100));
+  }
+  assert.ok(blocked,'Finalization must serialize with prediction mutations');
+  await writer.query('ROLLBACK');
+  const finished=await pending;
+  if(finished.error)throw finished.error;
+  assert.equal(finished.result.rowCount,1);
+  await assert.rejects(q('UPDATE draft_run_player_practice_predictions SET score=score WHERE batch_id=$1::bigint AND puzzle_id=(SELECT puzzle_id FROM draft_run_player_practice_predictions WHERE batch_id=$1::bigint LIMIT 1)',[shadow]),/immutable/);
+ }finally{
+  await writer.query('ROLLBACK').catch(()=>{});
+  if(pending)await pending;
+  await Promise.allSettled([writer.end(),publisher.end()]);
+ }
+ console.log(JSON.stringify({playerPracticePublicationRace:'passed',finalizationBlocked:true,immutableAfterCommit:true}));
+ // A run can cross Pacific midnight during full cold materialization. Both
+ // dates were prepared above; derive the actual day again for API parity.
+ day=gameDateKey();
  stage='active';
  process.env.PACK1_PLAYER_PRACTICE_DIFFICULTY='on';
  let cube=await start({environment:'powered-cube'},'active-start');
  await checkParity(cube,{environment:'powered-cube'});
  // The actual mode-aware path must retain frozen scores and two original-
  // anchored pack rerolls. Also exercise a saved session across drain mode.
- cube=await checkedMove(cube);
+ cube=await checkedMove(cube,'pack',{concurrent:true});
  process.env.PACK1_PLAYER_PRACTICE_DIFFICULTY='drain';
  const drain=await start({environment:'powered-cube'},'drain-start');
  assert.equal(drain.difficulty_version,DRAFT_RUN_DIFFICULTY_VERSION);
@@ -135,6 +177,21 @@ try{
  assert.equal(resumed.difficulty_version,DRAFT_RUN_DIFFICULTY_VERSION);
  await pickTrophy(resumed);
  process.env.PACK1_PLAYER_PRACTICE_DIFFICULTY='on';
+ stage='exhaustion';
+ // Force a genuinely exhausted source pool on one explicitly QA-owned
+ // session. Use the actual API and verify that the failed request leaves
+ // the revision, token, current decision and private anchor unchanged.
+ const exhausted=await start({environment:'powered-cube'},'exhaustion-start');
+ const exhaustedRow=await checkNew(exhausted);
+ const currentContext=await loadPracticeContext(q,{day,corpusVersion:V});
+ const marked=await q(`UPDATE draft_run_sessions SET seen_sources=(SELECT jsonb_agg(DISTINCT source_draft_hash) FROM draft_run_serving_inventory WHERE snapshot_id=$2::bigint AND set_id='powered-cube') WHERE id=$1::uuid AND measurement_qa AND player_id=$3::uuid`,[exhausted.id,currentContext.snapshotId,guest.playerId]);
+ assert.equal(marked.rowCount,1);
+ await move(exhausted,'pack',409);
+ const unchanged=await call(api,'/v1/runs/'+exhausted.id,undefined,guest.token);
+ assert.equal(unchanged.revision,exhausted.revision);
+ assert.deepEqual(unchanged.rerolls,exhausted.rerolls);
+ assert.equal(unchanged.current.puzzle_id,exhausted.current.puzzle_id);
+ assert.deepEqual((await stored(exhausted)).difficulty_anchors,exhaustedRow.difficulty_anchors);
  stage='mixed-and-custom';
  if(full){
   let mixed=await start({},'active-mixed-start');await checkParity(mixed,{});
@@ -156,9 +213,49 @@ try{
  assert.ok(filteredStored.difficulty_anchors.every(a=>a.current.band==='medium'));
  filtered=await checkedMove(filtered);assert.equal((await stored(filtered)).difficulty_anchors[0].current.band,'medium');
  await pickTrophy(filtered);
+ stage='availability';
+ if(full){
+  // One deterministic anchor per public band and pick position in every
+  // current set/environment batch. This conservative same-pick sample
+  // measures availability without pretending to cover all session histories.
+  const context=await loadPracticeContext(q,{day,corpusVersion:V}),report=[];
+  for(const environment of ['mixed','latest','powered-cube']){
+   if(!context.sets[environment].length)continue;
+   const scope=await loadPracticeRatingScope(q,context,environment);
+   for(const batch of scope.batches){
+    const a=(await q(`WITH inv AS MATERIALIZED (
+     SELECT pr.puzzle_id,pr.band,pr.trophy,pr.score,i.source_draft_hash,i.pick_number,p.candidate_count,p.consensus_top_gap::float8 gap,p.support_entropy::float8 entropy
+     FROM draft_run_player_practice_predictions pr JOIN draft_run_player_practice_batches b ON b.id=pr.batch_id
+     JOIN draft_run_serving_inventory i ON i.snapshot_id=b.snapshot_id AND i.puzzle_id=pr.puzzle_id
+     JOIN draft_run_verified_puzzles p ON p.puzzle_id=i.puzzle_id COLLATE "default"
+     WHERE pr.batch_id=$1::bigint
+    ), anchors AS (
+     SELECT DISTINCT ON(band,pick_number) * FROM inv ORDER BY band,pick_number,md5(puzzle_id||'practice-acceptance')
+    ), first_pass AS (
+     SELECT a.*,b.puzzle_id b_id,b.trophy b_t,b.score b_s,b.source_draft_hash b_source,b.candidate_count b_count,b.gap b_gap,b.entropy b_entropy
+     FROM anchors a LEFT JOIN LATERAL (
+      SELECT b.* FROM inv b WHERE b.source_draft_hash<>a.source_draft_hash AND b.band=a.band AND b.pick_number=a.pick_number
+       AND abs(b.trophy-a.trophy)<=.1 AND abs(b.score-a.score)<=.08
+       AND (abs(b.candidate_count-a.candidate_count)::float8/greatest(1,b.candidate_count,a.candidate_count)*.15+abs(b.gap-a.gap)*.25+abs(b.entropy-a.entropy)*.15)<=.16
+      ORDER BY md5(b.puzzle_id||a.puzzle_id) LIMIT 1
+     ) b ON true
+    ), chain AS (
+     SELECT a.*,EXISTS(SELECT 1 FROM inv c WHERE a.b_id IS NOT NULL AND c.source_draft_hash NOT IN(a.source_draft_hash,a.b_source)
+      AND c.band=a.band AND c.pick_number=a.pick_number
+      AND abs(c.trophy-a.trophy)<=.1 AND abs(c.score-a.score)<=.08 AND abs(c.trophy-a.b_t)<=.1 AND abs(c.score-a.b_s)<=.08
+      AND (abs(c.candidate_count-a.b_count)::float8/greatest(1,c.candidate_count,a.b_count)*.15+abs(c.gap-a.b_gap)*.25+abs(c.entropy-a.b_entropy)*.15)<=.16) chained
+     FROM first_pass a
+    ) SELECT band,count(*)::int anchors,count(b_id)::int available,count(*) FILTER(WHERE chained)::int chained FROM chain GROUP BY band ORDER BY band`,[batch.batch_id])).rows;
+    assert.ok(a.length>0&&a.every(x=>x.anchors>=x.available&&x.available>=x.chained));
+    report.push({environment,set:batch.set_id,bands:a});
+   }
+  }
+  assert.ok(report.length===Object.values(context.sets).reduce((n,ids)=>n+ids.length,0));
+  console.log(JSON.stringify({playerPracticeAvailability:'passed',setsAndEnvironments:report.length,report}));
+ }
  assert.equal(await fingerprint(),published,'Acceptance never regenerates existing Dailies');
  const summary=Object.fromEntries(Object.entries(timings).map(([k,a])=>{const b=[...a].sort((x,y)=>x-y);return [k,{n:a.length,median_ms:b[Math.floor(b.length/2)],max_ms:b.at(-1)}];}));
- console.log(JSON.stringify({playerPracticeEndpoints:'passed',full,legacy:true,active:true,drain:true,replay:true,filtered:true,matchedFilteredPicks:count.matchingPicks,timings:summary}));
+ console.log(JSON.stringify({playerPracticeEndpoints:'passed',full,legacy:true,active:true,drain:true,replay:true,filtered:true,concurrentReroll:true,exhaustedReroll:true,matchedFilteredPicks:count.matchingPicks,timings:summary}));
 }catch(error){
  console.error(JSON.stringify({playerPracticeAcceptance:'failed',stage,reason:/^[0-9A-Z]{5}$/.test(error?.code||'')?error.code:error?.code==='ERR_ASSERTION'?'assertion':'acceptance_failed'}));
  process.exitCode=1;
