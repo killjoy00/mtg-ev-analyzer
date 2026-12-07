@@ -8,12 +8,17 @@ const bundlePath=process.argv[2];
 const expectedVersionCode=String(process.argv[3]||'').trim();
 const mode=process.argv[4];
 const activate=mode==='--activate-internal';
+// Production reuses a bundle Google Play already holds (for example one
+// released to Internal Testing first) when its digest matches the reviewed
+// AAB. Play refuses a second upload of a version code, and the reused path
+// leaves every track, Internal Testing included, untouched.
+const reuseExisting=mode==='--reuse-existing';
 const releaseStatus=activate?'completed':'draft';
 
 if(!token)throw Error('PLAY_ACCESS_TOKEN is required.');
 if(!bundlePath)throw Error('Usage: node play-exact-internal-release.mjs /path/to/app-release.aab VERSION_CODE');
 if(!/^[1-9][0-9]*$/.test(expectedVersionCode))throw Error('Expected version code must be a positive integer.');
-if(mode!==undefined&&!activate)throw Error('Unsupported Internal Testing upload mode.');
+if(mode!==undefined&&!activate&&!reuseExisting)throw Error('Unsupported Internal Testing upload mode.');
 
 const apiBase='https://androidpublisher.googleapis.com/androidpublisher/v3/applications/'+packageName;
 const uploadBase='https://androidpublisher.googleapis.com/upload/androidpublisher/v3/applications/'+packageName;
@@ -63,7 +68,12 @@ try{
 
   const editUrl=apiBase+'/edits/'+encodeURIComponent(editId);
   const bundle=readFileSync(bundlePath);
-  let before, uploaded;
+  let before, uploaded, reused=false;
+  if(reuseExisting){
+    const bundles=await request(editUrl+'/bundles');
+    uploaded=bundles?.bundles?.find(candidate=>String(candidate.versionCode)===expectedVersionCode);
+    reused=Boolean(uploaded);
+  }
   if(activate){
     const [tracks,bundles]=await Promise.all([
       request(editUrl+'/tracks'),
@@ -84,12 +94,12 @@ try{
   if(versionCode!==expectedVersionCode){
     throw Error('Refusing to commit unexpected uploaded versionCode '+versionCode+'; expected '+expectedVersionCode+'.');
   }
-  if(activate&&uploaded.sha256!==createHash('sha256').update(bundle).digest('hex')){
+  if((activate||reuseExisting)&&uploaded.sha256!==createHash('sha256').update(bundle).digest('hex')){
     throw Error('Google Play bundle digest does not match the reviewed signed AAB.');
   }
 
   const releaseName='Pack One internal exact '+expectedVersionCode;
-  await request(apiBase+'/edits/'+encodeURIComponent(editId)+'/tracks/internal',{
+  if(!reused)await request(apiBase+'/edits/'+encodeURIComponent(editId)+'/tracks/internal',{
     method:'PUT',
     body:JSON.stringify({
       track:'internal',
@@ -101,8 +111,10 @@ try{
     verifyActiveInternal(trackInventory(await request(editUrl+'/tracks')),before);
     await request(editUrl+':validate',{method:'POST',body:'{}'});
   }
-  await request(editUrl+':commit',{method:'POST',body:'{}'});
-  committed=true;
+  if(!reused){
+    await request(editUrl+':commit',{method:'POST',body:'{}'});
+    committed=true;
+  }
 
   if(activate){
     const verificationEdit=await request(apiBase+'/edits',{method:'POST',body:'{}'});
@@ -118,9 +130,10 @@ try{
     versionCode,
     expectedVersionCode,
     releaseName,
-    releaseStatus,
-    committed:true,
+    releaseStatus:reused?'unchanged':releaseStatus,
+    committed,
     exactVersionVerified:true,
+    ...(reused?{reusedExistingBundle:true}:{}),
     ...(activate?{verifiedAfterCommit:true}:{}),
   }));
 }finally{
