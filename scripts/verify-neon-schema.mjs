@@ -17,6 +17,8 @@ const result=await query(`SELECT
   to_regclass('results_removal_tasks') IS NOT NULL results_removals,
   to_regclass('patreon_weekly_runs') IS NOT NULL weekly_publication_receipts,
   to_regclass('patreon_weekly_native_runs') IS NOT NULL weekly_native_receipts,
+  to_regclass('patreon_weekly_native_retired_attempts') IS NOT NULL weekly_native_retired_attempts,
+  to_regprocedure('pack1_patreon_weekly_native_rearm(date,text)') IS NOT NULL weekly_native_recovery,
   to_regclass('patreon_weekly_native_config') IS NOT NULL weekly_native_config,
   to_regclass('patreon_weekly_native_replacements') IS NOT NULL weekly_native_replacements,
   to_regclass('patreon_weekly_native_pending_names') IS NOT NULL weekly_native_removal_evidence,
