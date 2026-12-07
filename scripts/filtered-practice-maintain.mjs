@@ -140,7 +140,7 @@ export async function installed(query){
  return Boolean((await query("SELECT to_regprocedure('pack1_refresh_filtered_practice_set(bigint,bigint,text,text,text,text)') IS NOT NULL AND to_regclass('draft_run_filtered_practice_matrix') IS NOT NULL AS ok")).rows[0]?.ok);
 }
 
-export async function maintainFilteredPractice(query,{log=()=>{},sets:only=null,fetchPrintings,pinDir,loadSnapshot=loadServingSnapshot,digests=currentInputDigests}={}){
+export async function maintainFilteredPractice(query,{log=()=>{},sets:only=null,fetchPrintings,pinDir,loadSnapshot=loadServingSnapshot,digests=currentInputDigests,rescoreSet=rescore}={}){
  const started=performance.now();
  if(!await installed(query)){log({stage:'not-installed'});return {status:'not_installed'};}
  const t=performance.now();
@@ -154,7 +154,11 @@ export async function maintainFilteredPractice(query,{log=()=>{},sets:only=null,
   if(stop)break;
   try{
    const stored=await storedFacts(query,snapshot.id,setId),current=await digests(setId);
-   const result=reusable(stored,current)?await rebuild(query,snapshot,setId,stored):await rescore(query,snapshot,setId,{fetchPrintings,pinDir});
+   let result=null;
+   // Stored facts that no longer pass readiness (made before a derivation
+   // fix, say) are rescored rather than retried on every run.
+   if(reusable(stored,current))try{result=await rebuild(query,snapshot,setId,stored);}catch(error){if(failureClass(error)!=='facts_incomplete')throw error;}
+   result??=await rescoreSet(query,snapshot,setId,{fetchPrintings,pinDir});
    results.push({set:setId,...result});log({stage:'set',set:setId,...result});
   }catch(error){
    const failure=failureClass(error);
