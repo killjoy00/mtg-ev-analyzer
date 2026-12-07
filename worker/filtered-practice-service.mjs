@@ -10,7 +10,7 @@ import {sampleFilteredPractice} from './filtered-practice-sampler.mjs';
 import {DRAFT_RUN_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
 
 export const FILTERED_SELECTION_VERSION='filtered-eight-pick-v1';
-const updating=()=>Object.assign(Error('Custom Practice is updating. Try again in a minute.'),{status:503,retryAfter:5});
+const updating=()=>Object.assign(Error('Filters are updating. Clear filters to practice these sets now.'),{status:503,retryAfter:5});
 const badRequest=message=>Object.assign(Error(message),{status:400});
 
 // Filters with at least one criterion, or null for sets-only practice.

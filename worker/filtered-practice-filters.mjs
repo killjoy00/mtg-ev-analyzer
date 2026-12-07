@@ -248,7 +248,7 @@ $fn$;
 `;
 }
 const RUN_PICKS=8;
-const unavailable=()=>Object.assign(Error("Custom Practice is updating. Try again in a minute."),{status:503,retryAfter:5});
+const unavailable=()=>Object.assign(Error("Filters are updating. Clear filters to practice these sets now."),{status:503,retryAfter:5});
 const asCount=value=>{
   const n=Number(value);
   if(value==null||!Number.isSafeInteger(n)||n<0)throw unavailable();

@@ -6,8 +6,9 @@ export type { PracticeFilters };
 
 // Same wording as the web screen and the server's 409 message.
 // Before the filter routes are live, or while sets are being processed, the
-// API answers 404 or 503. Both read as an update; sets-only runs still work.
-export const FILTERS_UPDATING = 'Custom Practice is updating. Try again in a minute.';
+// API answers 404 or 503. Both read as an update: filters are off, but
+// sets-only runs never depend on them, so the message points to Clear filters.
+export const FILTERS_UPDATING = 'Filters are updating. Clear filters to practice these sets now.';
 export function filterErrorMessage(error: unknown, fallback: string): string {
   if (error && typeof error === 'object' && (error as { status?: unknown }).status === 404) return FILTERS_UPDATING;
   return error instanceof Error && error.message ? error.message : fallback;

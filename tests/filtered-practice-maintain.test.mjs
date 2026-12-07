@@ -33,11 +33,21 @@ test('a database without the Custom Practice schema is left alone',async()=>{
   assert.equal(sql.length,1);
 });
 
-test('the scheduled job runs reviewed main code with one run at a time',()=>{
+test('the scheduled job runs reviewed main code with one run at a time per database',()=>{
   const workflow=fs.readFileSync('.github/workflows/filtered-practice-maintenance.yml','utf8');
   assert.match(workflow,/test "\$GITHUB_REF" = refs\/heads\/main/);
-  assert.match(workflow,/concurrency:\n\s+group: filtered-practice-maintenance\n\s+cancel-in-progress: false/);
+  assert.match(workflow,/concurrency:\n\s+group: filtered-practice-maintenance-\$\{\{ matrix\.target \}\}\n\s+cancel-in-progress: false/);
+  assert.match(workflow,/TARGET: \$\{\{ matrix\.target \}\}/);
   assert.match(workflow,/::add-mask::/);
   assert.match(workflow,/node scripts\/filtered-practice-maintain\.mjs/);
   assert.doesNotMatch(workflow,/pull_request/);
+});
+
+test('corpus workflows that write a database start maintenance by their exact names',()=>{
+  const workflow=fs.readFileSync('.github/workflows/filtered-practice-maintenance.yml','utf8');
+  const listed=workflow.match(/workflow_run:\n\s+workflows:\n((?:\s+- .+\n)+)/)[1].trim().split('\n').map(line=>line.replace(/^\s*- /,'').trim());
+  const names=new Set(fs.readdirSync('.github/workflows').filter(f=>f.endsWith('.yml')).map(f=>fs.readFileSync('.github/workflows/'+f,'utf8').match(/^name: (.+)$/m)?.[1].trim()));
+  assert.deepEqual(listed,['Release exact v5 corpus','Release exact v6 corpus','Release exact v7 corpus','Corpus Operations','Retire superseded corpus versions']);
+  for(const name of listed)assert.ok(names.has(name),name);
+  assert.match(workflow,/'\["development","production"\]'/);
 });

@@ -4,7 +4,7 @@ export const NOT_ENOUGH_PICKS_MESSAGE='Not enough picks match these filters. Try
 export async function sampleFilteredPractice(inventory,seed,{size=8,excludedSources=[],excludedPuzzleIds=[],recentPuzzleIds=[]}={}){
   if(!Number.isInteger(size)||size<1||size>8)throw Error('Invalid filtered sample size.');
   if(typeof seed!=='string'||!seed.length||seed.length>256)throw Error('Invalid filtered sample seed.');
-  const unavailable=()=>Object.assign(Error('Custom Practice is updating. Try again in a minute.'),{status:503,retryAfter:5});
+  const unavailable=()=>Object.assign(Error('Filters are updating. Clear filters to practice these sets now.'),{status:503,retryAfter:5});
   const result=await inventory.sample(seed,{size,excludedSources,excludedPuzzleIds,recentPuzzleIds});
   if(!Array.isArray(result?.selected)||result.selected.length>size)throw unavailable();
   if(result.selected.length<size)throw Object.assign(Error(NOT_ENOUGH_PICKS_MESSAGE),{status:409});
