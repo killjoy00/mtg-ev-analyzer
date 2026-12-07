@@ -48,5 +48,31 @@ $$;
 DROP TRIGGER IF EXISTS player_practice_prediction_immutable ON public.draft_run_player_practice_predictions;
 CREATE TRIGGER player_practice_prediction_immutable BEFORE INSERT OR UPDATE OR DELETE ON public.draft_run_player_practice_predictions
 FOR EACH ROW EXECUTE FUNCTION public.pack1_guard_player_practice_prediction();
+-- Finalization is a one-way transition and independently proves coverage
+-- against the exact immutable serving inventory, including its pick depth.
+CREATE OR REPLACE FUNCTION public.pack1_finalize_player_practice_batch() RETURNS trigger
+LANGUAGE plpgsql SET search_path=public,pg_temp AS $$
+BEGIN
+ IF TG_OP='UPDATE' AND OLD.completed_at IS NOT NULL THEN
+  RAISE EXCEPTION 'Published Practice batch is immutable';
+ END IF;
+ IF NEW.completed_at IS NULL THEN RETURN NEW; END IF;
+ IF TG_OP='INSERT' THEN RAISE EXCEPTION 'Practice batches must be built before finalization'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM draft_run_serving_snapshots s JOIN draft_run_serving_revision v ON v.singleton AND v.revision=s.revision WHERE s.id=NEW.snapshot_id AND s.revision=NEW.serving_revision) THEN
+  RAISE EXCEPTION 'Practice serving revision changed';
+ END IF;
+ IF NEW.row_count<>(SELECT count(*) FROM draft_run_serving_inventory i WHERE i.snapshot_id=NEW.snapshot_id AND i.set_id=NEW.set_id)
+ OR NEW.row_count<>(SELECT count(*) FROM draft_run_player_practice_predictions p WHERE p.batch_id=NEW.id)
+ OR EXISTS(
+  SELECT 1 FROM draft_run_player_practice_predictions p
+  LEFT JOIN draft_run_serving_inventory i ON i.snapshot_id=NEW.snapshot_id AND i.set_id=NEW.set_id AND i.puzzle_id=p.puzzle_id
+  WHERE p.batch_id=NEW.id AND (i.puzzle_id IS NULL OR p.round<>i.pick_number-CASE WHEN NEW.environment='powered-cube' THEN 1 ELSE 0 END)
+ ) THEN RAISE EXCEPTION 'Practice batch coverage mismatch'; END IF;
+ RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS player_practice_batch_finalize ON public.draft_run_player_practice_batches;
+CREATE TRIGGER player_practice_batch_finalize BEFORE INSERT OR UPDATE ON public.draft_run_player_practice_batches
+FOR EACH ROW EXECUTE FUNCTION public.pack1_finalize_player_practice_batch();
 -- Session receipts reuse the existing private difficulty_anchors JSON field.
 -- No historical rows are changed. Do not install in ordinary secure releases.
