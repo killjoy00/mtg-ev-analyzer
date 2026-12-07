@@ -253,5 +253,24 @@ try{
  assert.deepEqual(await nextInv.counts(),after,'the rebuilt snapshot counts exactly as before');
  const idle=await maintain();
  assert.deepEqual([idle.status,idle.results.length,idle.pruned.matrix_rows],['ready',0,0],'nothing to do once ready');
- console.log('PASS: '+checked+' exact filter counts on real PostgreSQL ('+positive+' with matches, '+negative+' with non-matches, '+unknownChecked+' with unknowns), '+draws+' draws identical to a full per-draft draw, today-only Daily protection, fail-closed readiness and maintenance after a revision change.');
+ // Stored facts that fail readiness (made before a derivation fix) are
+ // rescored, not retried from storage on every run.
+ const [gapSet]=SETS,gapPick=bySet(gapSet)[0];
+ assert.equal((await q("UPDATE draft_run_filtered_practice_facts SET pack_common=NULL WHERE puzzle_id=$1 AND attribute_version='filtered-practice-facts-v3'",[gapPick.puzzle_id])).rowCount,1);
+ await q('DELETE FROM draft_run_filtered_practice_ready WHERE set_id=$1',[gapSet]);
+ // Production runs each statement on its own; give each one a savepoint so a
+ // failed refresh does not abort the enclosing fixture transaction.
+ const statement=async(sql,params)=>{await q('SAVEPOINT maintenance_statement');try{const r=await q(sql,params);await q('RELEASE SAVEPOINT maintenance_statement');return r;}catch(error){await q('ROLLBACK TO SAVEPOINT maintenance_statement');throw error;}};
+ const rescored=[];
+ const healed=await maintainFilteredPractice(statement,{sets:SETS,fetchPrintings:noScryfall,digests:async()=>({strength,catalog}),
+   rescoreSet:async(query,snap,set)=>{
+     rescored.push(set);
+     await query('SELECT pack1_write_filtered_practice_facts($1,$2,$3,$4::jsonb)',[set,metadata,strength,JSON.stringify([gapPick])]);
+     await query('SELECT pack1_refresh_filtered_practice_set($1::bigint,$2::bigint,$3,$4,$5,$6)',[snap.id,snap.revision,set,metadata,strength,catalog]);
+     return {action:'rescored'};
+   }});
+ assert.deepEqual(rescored,[gapSet],'only the set whose stored facts fail readiness is rescored');
+ assert.equal(healed.status,'ready');
+ assert.deepEqual(healed.results.map(r=>[r.set,r.action]),[[gapSet,'rescored']]);
+ console.log('PASS: '+checked+' exact filter counts on real PostgreSQL ('+positive+' with matches, '+negative+' with non-matches, '+unknownChecked+' with unknowns), '+draws+' draws identical to a full per-draft draw, today-only Daily protection, fail-closed readiness, and maintenance after a revision change and after stored facts fail readiness.');
 }finally{await q('ROLLBACK').catch(()=>{});client.release();await pool.end();}

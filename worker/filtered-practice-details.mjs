@@ -33,12 +33,25 @@ function lineFacts(line){
   const creatureTypes=creature&&parts[1]?parts[1].replace(/\bTime Lord\b/g,"Time_Lord").split(/\s+/).filter(Boolean).map(s=>s.replaceAll("_"," ")):[];
   return {types:sortedUnique(types),creature,land,basic:land&&words.includes("Basic"),creatureTypes:sortedUnique(creatureTypes)};
 }
+// The exact printing ID identifies the card; the name only corroborates it.
+// Some corpus names differ from Scryfall in letter case ("Sol'kanar") or lost
+// a non-ASCII letter to "?" ("Bespoke B?" for "Bespoke Bō"). Accept exactly
+// those two differences, never a different card name. This needed no version
+// bump: a failed name check always leaves required facts null, so no ready set
+// ever held facts it changes, and maintenance rescores sets whose stored facts
+// fail readiness.
+export function corpusNameMatches(corpusName,name){
+  if(typeof corpusName!=="string"||typeof name!=="string")return false;
+  if(corpusName===name)return true;
+  const a=[...corpusName.toLowerCase()],b=[...name.toLowerCase()];
+  return a.length===b.length&&a.every((c,i)=>c===b[i]||(c==="?"&&b[i].codePointAt(0)>127));
+}
 export function exactCardFacts(card,byPrinting,setId=null){
   const id=printingId(card),record=id&&byPrinting.get(id);
   if(!record||record.id!==id||!matchesStardatesPrinting(card,setId))return null;
   const faces=Array.isArray(record.card_faces)?record.card_faces:[];
   const aliases=[record,...faces].flatMap(x=>[x.name,x.printed_name,x.flavor_name]).filter(x=>typeof x==="string");
-  if(!aliases.includes(card.name)&&!aliases.some(name=>cardDisplayName(name,setId)===card.name))return null;
+  if(!aliases.some(name=>corpusNameMatches(card.name,name)||cardDisplayName(name,setId)===card.name))return null;
   const split=record.layout==="split",front=faces[0]??record;
   const represented=split?faces:[front];
   const types=represented.map(f=>lineFacts(f.type_line?.split(" // ")[0]));

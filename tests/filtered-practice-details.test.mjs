@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {printingId,exactCardFacts,deriveFilteredPracticeDetails,strengthContext,trophyDeckFilterFacts} from '../worker/filtered-practice-details.mjs';
+import {printingId,corpusNameMatches,exactCardFacts,deriveFilteredPracticeDetails,strengthContext,trophyDeckFilterFacts} from '../worker/filtered-practice-details.mjs';
 import stardates from '../corpus/stardates-printings.json' with {type:'json'};
 const id=i=>('12345678-1234-1234-1234-'+String(i).padStart(12,'0'));
 const card=(name,rarity,type_line,index=1)=>({id:String(index),name,rarity,type_line,image_url:'https://cards.scryfall.io/normal/front/1/2/'+id(index)+'.jpg'});
@@ -15,6 +15,16 @@ test('exact printing, printing rarity overrides payload and printed type; no Cha
  assert.equal(exactCardFacts({...c,image_url:c.image_url.replace('cards.scryfall.io','example.com')},lookup([record(c,['W'],2)])),null);
  const changeling=card('C','common','Creature — Shapeshifter',3);
  assert.deepEqual(exactCardFacts(changeling,lookup([record(changeling,['G'],2,{oracle_text:'Changeling'})])).creatureTypes,['Shapeshifter']);
+});
+test('corpus names that differ only in letter case or a lost non-ASCII letter still match their exact printing',()=>{
+ assert.equal(corpusNameMatches("Sol'kanar the Tainted","Sol'Kanar the Tainted"),true);
+ assert.equal(corpusNameMatches('Bespoke B?','Bespoke Bō'),true);
+ for(const [corpus,name] of [['Bespoke B?','Bespoke Bo'],['Bespoke Bo','Bespoke Bō'],['Shock','Shocks'],['Shock','Shack'],['?','A'],[null,'A']])
+  assert.equal(corpusNameMatches(corpus,name),false,corpus+' / '+name);
+ const c=card('Bespoke B?','uncommon','Artifact — Equipment',4);
+ const printed=record(c,['U'],3,{name:'Bespoke Bō'});
+ assert.equal(exactCardFacts(c,lookup([printed])).rarity,'uncommon');
+ assert.equal(exactCardFacts({...c,name:'Bespoke Bo'},lookup([printed])),null,'a plain ASCII substitute is a different name');
 });
 test('front characteristics, split combined, canonical mana value and X',()=>{
  const c=card('Front','rare','Creature');
