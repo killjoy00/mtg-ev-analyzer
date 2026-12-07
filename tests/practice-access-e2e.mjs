@@ -10,7 +10,7 @@ let selected=null,sentFilters=null;
 await page.route('**/*.neon.tech/**',async route=>{
  const path=new URL(route.request().url()).pathname;let body={ok:true},status=200;
  if(path==='/v1/session')body={token:'practice-browser'};
- if(path==='/v1/practice-sets')body={sets:[{set_id:'hob',set_name:'The Hobbit'},{set_id:'msh',set_name:'Marvel Super Heroes'},{set_id:'sos',set_name:'Secrets of Strixhaven'}]};
+ if(path==='/v1/practice-sets')body={sets:[{set_id:'hob',set_name:'The Hobbit',release_date:'2026-08-14'},{set_id:'msh',set_name:'Marvel Super Heroes',release_date:'2026-06-26'},{set_id:'sos',set_name:'Secrets of Strixhaven',release_date:'2026-04-24'}]};
  if(path==='/v1/practice-filters/count'){
    const {filters}=route.request().postDataJSON();
    body=filters.packRarity?{matchingPicks:5,unknownPicks:0,playable:false}:{matchingPicks:1284,unknownPicks:0,playable:true};
@@ -36,18 +36,39 @@ try{
  assert.ok(separated,'Practice gate actions must not overlap');
  await page.goto(base+'/?game=draft-run&custom=1');
  await page.getByRole('heading',{name:'Custom Practice'}).waitFor();
- assert.equal(await page.locator('input:checked').count(),1);
+ // The latest set leads; the full list stays in the Choose sets dialog.
+ assert.equal(await page.locator('[data-set-summary]').textContent(),'The Hobbit');
+ assert.equal(await page.locator('[data-set-note]').textContent(),'Latest set');
+ assert.equal(await page.getByLabel('Marvel Super Heroes').isVisible(),false);
+ assert.equal(await page.getByRole('button',{name:'Latest set only'}).isVisible(),false);
+ await page.getByRole('button',{name:'Choose other sets'}).click();
+ const dialog=page.getByRole('dialog',{name:'Choose sets'});
+ await dialog.waitFor();
+ assert.equal(await dialog.locator('input:checked').count(),1);
  // Many sets: search narrows the list, and All sets / Clear change every box.
- await page.getByLabel('Search sets').fill('marvel');
- assert.equal(await page.locator('[data-set-name]:visible').count(),1);
- await page.getByLabel('Search sets').fill('');
- await page.getByRole('button',{name:'All sets',exact:true}).click();
+ await dialog.getByLabel('Search sets').fill('marvel');
+ assert.equal(await dialog.locator('[data-set-name]:visible').count(),1);
+ await dialog.getByLabel('Search sets').fill('');
+ await dialog.getByRole('button',{name:'All sets',exact:true}).click();
  assert.equal(await page.locator('[data-set-summary]').textContent(),'All sets (3)');
- await page.getByRole('button',{name:'Clear',exact:true}).click();
+ assert.equal(await dialog.locator('[data-chosen-count]').textContent(),'3 sets chosen');
+ await dialog.getByRole('button',{name:'Clear',exact:true}).click();
  assert.equal(await page.locator('[data-set-summary]').textContent(),'None chosen');
  await page.getByRole('status').filter({hasText:'Choose at least one set.'}).waitFor();
- await page.getByLabel('The Hobbit').check();
- await page.getByLabel('Marvel Super Heroes').check();
+ await dialog.getByLabel('The Hobbit').check();
+ await dialog.getByLabel('Marvel Super Heroes').check();
+ await dialog.getByRole('button',{name:'Done'}).click();
+ await dialog.waitFor({state:'hidden'});
+ assert.equal(await page.locator('[data-set-summary]').textContent(),'The Hobbit, Marvel Super Heroes');
+ assert.equal(await page.getByRole('button',{name:'Change sets'}).count(),1);
+ // Latest set only returns to the default, and the picker reopens on the full list.
+ await page.getByRole('button',{name:'Latest set only'}).click();
+ assert.equal(await page.locator('[data-set-summary]').textContent(),'The Hobbit');
+ await page.getByRole('button',{name:'Choose other sets'}).click();
+ assert.equal(await dialog.getByLabel('Search sets').inputValue(),'');
+ await dialog.getByLabel('Marvel Super Heroes').check();
+ await page.keyboard.press('Escape');
+ await dialog.waitFor({state:'hidden'});
  const status=page.getByRole('status');
  const start=page.getByRole('button',{name:'Start practice',exact:true});
  await status.filter({hasText:'No filters chosen'}).waitFor();

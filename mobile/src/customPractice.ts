@@ -85,3 +85,11 @@ export function setSummary(names: string[], total: number) {
   if (names.length <= 2) return names.join(', ');
   return `${names[0]} +${names.length - 1} more`;
 }
+
+// The line under the summary: what "+N more" covers when it's short enough to read. Matches the web.
+export function setNote(names: string[], total: number, latestOnly: boolean) {
+  if (latestOnly) return 'Latest set';
+  if (!names.length) return 'Choose at least one set.';
+  if (names.length > 2 && names.length <= 4 && names.length < total) return names.slice(1).join(', ');
+  return '';
+}

@@ -3,7 +3,9 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -29,6 +31,7 @@ import {
   matchCountText,
   NOT_ENOUGH_PICKS,
   orderSets,
+  setNote,
   setSummary,
   SEARCH_KIND,
   toggleValue,
@@ -52,7 +55,6 @@ type CountState =
   | { kind: 'not-enough' }
   | { kind: 'error'; message: string };
 
-const SETS_GROUP = 'chosen-sets';
 const filterKeys = (group: string) => Object.keys(FILTER_CATALOG).filter((key) => FILTER_CATALOG[key]?.group === group);
 
 function CustomPracticeScreen() {
@@ -63,6 +65,7 @@ function CustomPracticeScreen() {
   const [counted, setCounted] = useState<{ key: string; value: CountState } | null>(null);
   const [picker, setPicker] = useState<string | null>(null);
   const [setSearch, setSetSearch] = useState('');
+  const [setsSheet, setSetsSheet] = useState(false);
   const generation = useRef(0);
 
   const refresh = useCallback(async () => {
@@ -80,9 +83,8 @@ function CustomPracticeScreen() {
       const savedFilters = knownFilters(saved?.filters);
       setSetIds((current) => current.length ? current.filter((setId) => available.has(setId)) : savedSets.length ? savedSets : sets.slice(0, 1).map((set) => set.set_id));
       setFilters((current) => Object.keys(current).length ? current : savedFilters);
-      // Sets start open for a first visit and closed once a choice is saved, like the web.
       setOpen((current) => Object.keys(current).length ? current
-        : { [SETS_GROUP]: !savedSets.length, ...Object.fromEntries(FILTER_GROUPS.map((group) => [group.id, filterKeys(group.id).some((key) => savedFilters[key]?.length)])) });
+        : Object.fromEntries(FILTER_GROUPS.map((group) => [group.id, filterKeys(group.id).some((key) => savedFilters[key]?.length)])));
       setLoad({ status: 'ready', session, sets });
     } catch {
       if (id === generation.current) setLoad((current) => current.status === 'ready' ? current : { status: 'error' });
@@ -160,15 +162,21 @@ function CustomPracticeScreen() {
   };
   const start = () => {
     if (!playable) return;
-    void saveCustomPractice({ setIds, filters });
+    // "Latest set only" is saved as no sets, so it follows the next release instead of pinning today's set.
+    void saveCustomPractice({ setIds: latestOnly ? [] : setIds, filters });
     router.push({
       pathname: '/draft-run',
       params: { mode: 'practice', environment: 'mixed', setIds: setIds.join(','), ...(hasFilters ? { filters: encodeFilters(filters) } : {}) },
     });
   };
   const pickerRule = picker ? FILTER_CATALOG[picker] : null;
-  const setsOpen = Boolean(open[SETS_GROUP]);
-  const setsSummary = setSummary(load.sets.filter((set) => setIds.includes(set.set_id)).map((set) => set.set_name), load.sets.length);
+  // The latest set leads; every other set lives in the Choose sets sheet, like the web dialog.
+  const latest = load.sets[0]?.set_id ?? null;
+  const latestOnly = setIds.length === 1 && setIds[0] === latest;
+  const chosenNames = load.sets.filter((set) => setIds.includes(set.set_id)).map((set) => set.set_name);
+  const setsSummary = setSummary(chosenNames, load.sets.length);
+  const setsNote = setNote(chosenNames, load.sets.length, latestOnly);
+  const openSets = () => { setSetSearch(''); setSetsSheet(true); };
   const term = setSearch.trim().toLowerCase();
   const visibleSets = term ? load.sets.filter((set) => `${set.set_name} ${set.set_id}`.toLowerCase().includes(term)) : load.sets;
 
@@ -179,40 +187,20 @@ function CustomPracticeScreen() {
         <Text accessibilityRole="header" style={styles.title}>Custom Practice</Text>
         <Text style={styles.body}>Choose your sets, then pick the spots you want to practice. You’ll get eight picks that match.</Text>
 
-        <View style={[styles.group, styles.setGroup]}>
-          <Pressable accessibilityRole="button" accessibilityState={{ expanded: setsOpen }} accessibilityLabel={`Sets, ${setsSummary}`}
-            onPress={() => setOpen((current) => ({ ...current, [SETS_GROUP]: !setsOpen }))} style={styles.groupHeader}>
-            <Text style={styles.groupTitle}>Sets</Text>
-            <Text numberOfLines={1} style={[styles.groupMeta, styles.grow, styles.alignEnd]}>{setsSummary}</Text>
-            <Chevron up={setsOpen} />
-          </Pressable>
-          {setsOpen ? (
-            <View style={styles.setBody}>
-              <TextInput value={setSearch} onChangeText={setSetSearch} placeholder="Search sets" placeholderTextColor={themeColor('muted')}
-                accessibilityLabel="Search sets" autoCorrect={false} autoCapitalize="none" style={styles.input} />
-              <View style={styles.actions}>
-                <Pressable accessibilityRole="button" onPress={() => setSetIds(load.sets.map((set) => set.set_id))} style={styles.secondaryButton}>
-                  <Text style={styles.secondaryButtonText}>All sets</Text>
-                </Pressable>
-                <Pressable accessibilityRole="button" onPress={() => setSetIds([])} style={styles.secondaryButton}>
-                  <Text style={styles.secondaryButtonText}>Clear</Text>
-                </Pressable>
-              </View>
-              <View style={styles.list}>
-                {visibleSets.map((set) => {
-                  const checked = setIds.includes(set.set_id);
-                  return (
-                    <Pressable key={set.set_id} accessibilityRole="checkbox" accessibilityState={{ checked }} onPress={() => toggleSet(set.set_id)}
-                      style={[styles.checkRow, checked && styles.selected]}>
-                      <View style={[styles.box, checked && styles.boxChecked]}>{checked ? <Text style={styles.tick}>✓</Text> : null}</View>
-                      <Text style={styles.optionText}>{set.set_name}</Text>
-                    </Pressable>
-                  );
-                })}
-                {visibleSets.length ? null : <Text style={styles.note}>No sets match. Try another name.</Text>}
-              </View>
-            </View>
-          ) : null}
+        <Text style={styles.sectionLabel}>SETS</Text>
+        <View style={styles.setPick}>
+          <Text accessibilityLiveRegion="polite" style={styles.setPickName}>{setsSummary}</Text>
+          {setsNote ? <Text style={styles.note}>{setsNote}</Text> : null}
+          <View style={styles.setPickActions}>
+            <Pressable accessibilityRole="button" accessibilityHint="Opens the list of sets" onPress={openSets} style={styles.setPickButton}>
+              <Text style={styles.secondaryButtonText}>{latestOnly ? 'Choose other sets' : 'Change sets'}</Text>
+            </Pressable>
+            {latest && !latestOnly ? (
+              <Pressable accessibilityRole="button" onPress={() => setSetIds([latest])} style={styles.textButton}>
+                <Text style={styles.backLinkText}>Latest set only</Text>
+              </Pressable>
+            ) : null}
+          </View>
         </View>
 
         <Text style={styles.sectionLabel}>PRESETS</Text>
@@ -322,6 +310,51 @@ function CustomPracticeScreen() {
           </View>
         </Pressable>
       </Modal>
+
+      <Modal visible={setsSheet} transparent animationType="slide" onRequestClose={() => setSetsSheet(false)}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.scrim}>
+          <Pressable accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={() => setSetsSheet(false)} />
+          <View accessibilityViewIsModal style={[styles.sheet, styles.setSheet]}>
+            <View style={styles.sheetHead}>
+              <Text accessibilityRole="header" style={[styles.sheetTitle, styles.grow]}>Choose sets</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => setSetsSheet(false)} style={styles.closeButton}>
+                <Text accessibilityElementsHidden importantForAccessibility="no" style={styles.closeText}>×</Text>
+              </Pressable>
+            </View>
+            <TextInput value={setSearch} onChangeText={setSetSearch} placeholder="Search sets" placeholderTextColor={themeColor('muted')}
+              accessibilityLabel="Search sets" autoCorrect={false} autoCapitalize="none" style={styles.input} />
+            <View style={styles.actions}>
+              <Pressable accessibilityRole="button" onPress={() => setSetIds(load.sets.map((set) => set.set_id))} style={styles.secondaryButton}>
+                <Text style={styles.secondaryButtonText}>All sets</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" onPress={() => setSetIds([])} style={styles.secondaryButton}>
+                <Text style={styles.secondaryButtonText}>Clear</Text>
+              </Pressable>
+            </View>
+            <ScrollView style={styles.grow} contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled">
+              {visibleSets.map((set) => {
+                const checked = setIds.includes(set.set_id);
+                return (
+                  <Pressable key={set.set_id} accessibilityRole="checkbox" accessibilityState={{ checked }}
+                    accessibilityLabel={set.set_id === latest ? `${set.set_name}, latest set` : set.set_name}
+                    onPress={() => toggleSet(set.set_id)} style={[styles.checkRow, checked && styles.selected]}>
+                    <View style={[styles.box, checked && styles.boxChecked]}>{checked ? <Text style={styles.tick}>✓</Text> : null}</View>
+                    <Text style={[styles.optionText, styles.grow]}>{set.set_name}</Text>
+                    {set.set_id === latest ? <Text style={styles.tag}>Latest</Text> : null}
+                  </Pressable>
+                );
+              })}
+              {visibleSets.length ? null : <Text style={styles.note}>No sets match. Try another name.</Text>}
+            </ScrollView>
+            <View style={styles.sheetFoot}>
+              <Text style={[styles.note, styles.grow]}>{setIds.length === 1 ? '1 set chosen' : `${setIds.length} sets chosen`}</Text>
+              <Pressable accessibilityRole="button" onPress={() => setSetsSheet(false)} style={[styles.primaryButton, styles.doneButton]}>
+                <Text style={styles.primaryButtonText}>Done</Text>
+              </Pressable>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -415,8 +448,19 @@ const styles = themedStyles(StyleSheet.create({
   groupTitle: { color: colors.ink, fontSize: 17, fontWeight: '800', flexShrink: 1 },
   grow: { flex: 1 },
   alignEnd: { textAlign: 'right' },
-  setGroup: { marginTop: spacing.sm, borderBottomWidth: 1 },
-  setBody: { gap: spacing.sm, paddingBottom: spacing.md },
+  setPick: { gap: spacing.xs, padding: spacing.md, borderWidth: 1, borderColor: colors.accent, backgroundColor: colors.accentSoft },
+  setPickName: { color: colors.ink, fontSize: 18, fontWeight: '800' },
+  setPickActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.md, marginTop: spacing.sm },
+  setPickButton: { minHeight: 48, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.lg, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.surface },
+  textButton: { minHeight: 48, justifyContent: 'center' },
+  setSheet: { height: '88%', maxHeight: '88%', paddingBottom: spacing.md },
+  sheetHead: { flexDirection: 'row', alignItems: 'center' },
+  sheetTitle: { color: colors.ink, fontSize: 22, fontWeight: '800' },
+  closeButton: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  closeText: { color: colors.ink, fontSize: 30, lineHeight: 32 },
+  tag: { color: colors.accentDark, fontSize: 12, fontWeight: '800', paddingHorizontal: spacing.sm, paddingVertical: 2, borderWidth: 1, borderColor: colors.accentDark },
+  sheetFoot: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingTop: spacing.sm, borderTopWidth: 1, borderColor: colors.line },
+  doneButton: { minWidth: 120 },
   groupMeta: { color: colors.muted, fontSize: 14 },
   chevronSlot: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
   chevron: { width: 9, height: 9, marginTop: -4, borderRightWidth: 2, borderBottomWidth: 2, borderColor: colors.ink, transform: [{ rotate: '45deg' }] },
