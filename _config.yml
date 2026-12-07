@@ -24,6 +24,7 @@ exclude:
   - "daily-grade-gates.mjs"
   - "patreon-post-read.mjs"
   - "weekly-patreon-contract.mjs"
+  - "weekly-native-contract.mjs"
   - "lab-patreon-contract.mjs"
   # Root documentation, package metadata, source declarations.
   - "**/*.md"

@@ -3,7 +3,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
-import {captureWeeklyRecap,weeklyHtml,loadWeeklyBrand,jpegDimensions} from '../scripts/pack-one-weekly-render.mjs';
+import {captureWeeklyEditorial,captureWeeklyRecap,weeklyHtml,loadWeeklyBrand,jpegDimensions} from '../scripts/pack-one-weekly-render.mjs';
+import {buildWeeklyEditorial,weeklyEditorialHtml} from '../scripts/pack-one-weekly-editorial.mjs';
+import {nativePackage} from '../weekly-native-contract.mjs';
+import {scanNativeElements,matchNativeElements} from '../scripts/pack-one-weekly-native-editor.mjs';
 import {FORMATS,easiestPick} from '../scripts/pack-one-weekly-data.mjs';
 const cardArt='<svg xmlns="http://www.w3.org/2000/svg" width="250" height="350"><rect width="250" height="350" fill="#dce6ed"/><rect x="10" y="12" width="230" height="38" fill="#1e4d7a"/><rect x="10" y="60" width="230" height="160" fill="#94b5ce"/><rect x="10" y="230" width="230" height="108" fill="#fafafa"/></svg>';
 const cards=Array.from({length:13},(_,i)=>({id:'fixture-'+i,name:'Synthetic card '+i,image_url:'https://cards.scryfall.io/normal/front/a/b/fixture-'+i+'.jpg',rarity:i===0?'rare':'common'}));
@@ -47,5 +50,28 @@ test('mobile markup shows actual link targets, top-five styling and no excluded 
   const content=await page.locator('main').innerText();
   assert.doesNotMatch(content,/Hardest Pick|A pick from the Daily|moved into/i);
   assert.ok(await page.locator('.weekly-article').evaluate(e=>e.scrollWidth<=e.clientWidth+2));
+ }finally{await browser.close();}
+});
+
+test('native article real Chromium rendering produces independent media in order, with readable semantic body on mobile and desktop',async()=>{
+ const captured=await captureWeeklyEditorial(article,{chromiumImpl:syntheticChromium});
+ const editorial=buildWeeklyEditorial(article),pack=nativePackage(editorial,captured.media,article.end);
+ assert.equal(captured.full,undefined);assert.equal(captured.jpeg,undefined);
+ assert.equal(captured.media.length,10);
+ assert.ok(captured.media.every(m=>m.width<=2000&&m.height<=5000));
+ const browser=await chromium.launch({headless:true});
+ try{
+  const byId=new Map(captured.media.map(m=>[m.id,m]));
+  // Use only synthetic rendered images and the actual native text encoder.
+  const html=editorial.blocks.map(b=>b.type==='image'?'<figure><img alt="'+b.alt.replaceAll('&','&amp;').replaceAll('"','&quot;')+'" src="data:image/png;base64,'+byId.get(b.id).png.toString('base64')+'"></figure>':weeklyEditorialHtml({...editorial,blocks:[b]})).join('');
+  for(const width of [390,1100]){
+   const page=await browser.newPage({viewport:{width,height:900}});
+   await page.setContent('<style>body{margin:16px;font:16px sans-serif;max-width:750px}img{display:block;max-width:100%;height:auto}figure{margin:10px 0}</style><article>'+html+'</article>',{waitUntil:'load'});
+   const elements=await page.locator('article').evaluate(scanNativeElements);
+   assert.equal(matchNativeElements(elements,pack,{exact:true,publicView:true}),true);
+   await page.locator('article img').first().evaluate(e=>e.remove());
+   assert.equal(matchNativeElements(await page.locator('article').evaluate(scanNativeElements),pack,{exact:true,publicView:true}),false);
+   await page.close();
+  }
  }finally{await browser.close();}
 });

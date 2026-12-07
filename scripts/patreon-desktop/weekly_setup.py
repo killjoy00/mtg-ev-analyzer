@@ -148,7 +148,7 @@ def instance_lock():
         raise
     return handle
 
-def run_tick(root, config, check=False):
+def run_tick(root, config, check=False, native_connect=False):
     runtime = root / 'runtime'
     # Inherited credentials and CI flags are deliberately not passed. Never
     # put secrets into args, persistent environment variables, or a log file.
@@ -156,7 +156,7 @@ def run_tick(root, config, check=False):
              'LOCALAPPDATA', 'USERPROFILE', 'HOME', 'TEMP', 'TMP', 'PATHEXT',
              'ProgramFiles', 'ProgramFiles(x86)', 'COMSPEC', 'ComSpec')
     env = {k: v for k, v in os.environ.items() if k in allow}
-    if not check and not config['enabled']:
+    if not check and not native_connect and not config['enabled']:
         return 'paused'
     env.update({flag: 'true' for flag in FLAGS})
     env.update(PACKONE_WEEKLY_PAIRING_CODE=config['pairing'],
@@ -164,16 +164,18 @@ def run_tick(root, config, check=False):
                PLAYWRIGHT_BROWSERS_PATH=str(runtime / 'browsers'))
     try:
         result = subprocess.run([str(runtime / 'node.exe'), str(runtime / 'scripts/pack-one-patreon-publisher.mjs'),
-                                 '--check-config' if check else '--once'],
+                                 '--connect-native-editor' if native_connect else '--check-config' if check else '--once'],
                                 cwd=runtime, env=env, creationflags=CREATE_NO_WINDOW, timeout=420,
                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                 text=True, encoding='utf-8', errors='replace')
         lines = result.stdout.strip().splitlines()
         if result.returncode == 0 and len(lines) == 1 and lines[0].startswith('pack-one-publisher:'):
             value = lines[0].split(':', 1)[1]
+            if native_connect and value == 'native-editor-connected':
+                return value
             if check and value == 'connections-verified':
                 return value
-            if not check:
+            if not check and not native_connect:
                 result = json.loads(value)
                 if (isinstance(result, dict) and set(result) == set(LANES)
                         and all(isinstance(v, str) and v in LANE_MESSAGES for v in result.values())):
@@ -191,11 +193,14 @@ LANE_MESSAGES = {
     'failed-closed': 'Check failed; no retry of uncertain submission', 'not-connected': 'Not connected yet',
     'schema-unavailable': 'Backend release pending', 'guide-draft-awaiting-approval': 'Guide awaiting approval',
     'guide-evidence-unavailable': 'Guide evidence unavailable', 'lab-awaiting-approval': 'Article awaiting approval', 'lab-disabled': 'Lab publishing disabled',
-    'season-check-failed': 'Season check failed', 'lab-check-failed': 'Lab check failed'
+    'season-check-failed': 'Season check failed', 'lab-check-failed': 'Lab check failed',
+    'native-disabled': 'Native recap disabled in Patreon admin',
+    'editor-login-required': 'Connect the Patreon creator editor'
 }
 
 MESSAGES = {
     'connections-verified': 'Connected to Pack One and Patreon. No post was created.',
+    'native-editor-connected': 'Creator editor connected. No post was created. Enable native recaps in Pack One Patreon admin.',
     'outside-window': 'Automatic mode is on. No connected article is due.',
     'already-verified': 'This week’s recap is verified.',
     'receipt-exists': 'This week already has a receipt. No duplicate will be sent.',
@@ -209,7 +214,7 @@ MESSAGES = {
 def gui():
     root = tk.Tk()
     root.title('Pack One Patreon Publisher')
-    root.geometry('690x530')
+    root.geometry('690x590')
     root.resizable(False, False)
     lock = legacy_lock = None
     try:
@@ -248,7 +253,7 @@ def gui():
     frame = ttk.Frame(root, padding=20)
     frame.pack(fill='both', expand=True)
     ttk.Label(frame, text='Pack One Patreon Publisher', font=('Segoe UI', 22, 'bold')).pack(anchor='w')
-    ttk.Label(frame, text='One publisher for all Pack One articles · Uses your existing PostyBirb+ login.').pack(anchor='w', pady=(0, 14))
+    ttk.Label(frame, text='One publisher · Native creator editor for recaps; PostyBirb+ for other posts.').pack(anchor='w', pady=(0, 14))
     ttk.Label(frame, text='Pack One publisher pairing code').pack(anchor='w')
     pairing = tk.StringVar(value=current['pairing'])
     ttk.Entry(frame, textvariable=pairing, show='*', width=75).pack(fill='x', pady=(2, 10))
@@ -283,15 +288,16 @@ def gui():
             return
         busy = True
         if mode != 'tick':
-            status.set('Checking the private connection…')
+            status.set('Sign in to Pack One in the opened Patreon browser.' if mode == 'native' else 'Checking the private connection…')
         def worker():
-            result = run_tick(installed, snapshot, check=mode != 'tick')
+            result = run_tick(installed, snapshot, check=mode not in ('tick', 'native'), native_connect=mode == 'native')
             results.put((mode, result, snapshot))
         threading.Thread(target=worker, daemon=True).start()
 
     ttk.Button(buttons, text='Check connection', command=lambda: work('check')).pack(side='left', padx=(0, 8))
     ttk.Button(buttons, text='Enable automatic posts', command=lambda: work('enable')).pack(side='left', padx=(0, 8))
     ttk.Button(buttons, text='Pause', command=lambda: work('pause')).pack(side='left')
+    ttk.Button(frame, text='Connect Patreon creator editor', command=lambda: work('native')).pack(anchor='w', pady=(0, 6))
     ttk.Label(frame, text='The pairing code is encrypted for this Windows account. Keep the PC, this window and PostyBirb running. '
               'Automatic mode starts at Windows sign-in.', wraplength=590).pack(anchor='w', pady=5)
 

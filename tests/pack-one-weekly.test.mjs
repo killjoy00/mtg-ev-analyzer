@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {weeklyDue,weeklyWindow,hardestDaily,easiestPick,topFive,pickOfWeek,assertNamedPublicationTime,FORMATS} from '../scripts/pack-one-weekly-data.mjs';
+import {buildWeeklyEditorial,weeklyEditorialHtml} from '../scripts/pack-one-weekly-editorial.mjs';
 import {weeklyArticleMarkup,loadWeeklyBrand,STORE_LINKS} from '../scripts/pack-one-weekly-render.mjs';
 import {weeklyPickGate,weeklyPickTitle,makeWeeklyPickFeed,checkFrozenWeeklyPick,refreshWeeklyPick,runWeeklyPickFeed,coverFor} from '../scripts/patreon-weekly-pick-feed.mjs';
 
@@ -129,3 +130,30 @@ test('weekly pick cover completes the asynchronous screenshot before closing Chr
  assert.equal(await coverFor(feature,{chromiumImpl}),cover);
  assert.equal(screenshots,1);assert.equal(closed,true);
 });
+
+ test('native weekly editorial preserves headings, ties, privacy escaping, separate media and real highlights',()=>{
+ const board=environment=>({environment,rows:[{rank:1,name:'Fixture <leader>',score:98.7,average_score:97.1,days:6},{rank:2,name:'Fixture B',score:96},{rank:2,name:'Fixture C',score:96},{rank:6,name:'Excluded',score:80}]});
+ const weekly=FORMATS.map(board).reverse();
+ const seasonBoards=FORMATS.map(environment=>({environment,rows:[{rank:1,name:'Fixture',score:85.1,average_score:90,days:12}]}));
+ const easy=easiestPick([row('2026-11-25','latest',{two:100})]);
+ const article={start:'2026-11-23',end:'2026-11-29',weekly,seasonBoards,seasonName:'Fixture Set',
+  perfectDailies:FORMATS.map(environment=>({day:'2026-11-25',environment,name:'Fixture <leader>'})),
+  hardest:{...board('mixed'),day:'2026-11-25',mean:73,rest:83},easiest:easy};
+ const result=buildWeeklyEditorial(article),html=weeklyEditorialHtml(result);
+ assert.match(html,/<h2>Last Week&#39;s Weekly Winners<\/h2>/);
+ assert.match(html,/Fixture &lt;leader&gt; scored 100 in all three Daily formats/);
+ assert.match(html,/100% of you got this one right!/);
+ assert.match(html,/73\.0, compared with 83\.0/);
+ assert.match(html,/85\.1 rating · 90\.0 average · 12 days/);
+ assert.doesNotMatch(html,/<leader>|Excluded|<img|Hardest Pick/);
+ assert.equal(result.blocks.filter(b=>b.type==='rank'&&b.rank===2).length,8);
+ assert.deepEqual(result.media.map(x=>x.id),['week-mixed','week-powered-cube','week-latest','perfect-dailies','hardest-daily','easiest-pick','season-mixed','season-powered-cube','season-latest','weekly-footer']);
+ const reduced=buildWeeklyEditorial({...article,perfectDailies:[],hardest:null,easiest:null});
+ assert.doesNotMatch(weeklyEditorialHtml(reduced),/Perfect Dailies|Hardest Daily|Easiest Pick/);
+ });
+ test('weekly highlight queries use the saved schedule corpus rather than current deployment lineage',()=>{
+ const source=readFileSync(new URL('../scripts/pack-one-weekly-data.mjs',import.meta.url),'utf8');
+ assert.match(source,/d\.corpus_version=\$\{alias\}\.details_json/);
+ assert.equal((source.match(/\$\{scheduledCorpus\('s'\)\}/g)||[]).length,2);
+ assert.doesNotMatch(source,/pgArray\(lineage\)/);
+ });

@@ -20,8 +20,9 @@ export function safePostUrl(input,expectedId) {
 // Read-only, supported API for exact-title deduplication and publish confirmation.
 // A failed or incomplete search must never be interpreted as "safe to post".
 export async function findPublishedPatreonPost({title,token,
- campaignId=PATREON_POLICY.campaignId,fetchImpl=fetch,includePublishedAt=false}) {
+ campaignId=PATREON_POLICY.campaignId,fetchImpl=fetch,includePublishedAt=false,absentId=null}) {
  if(!token||!/^\d+$/.test(String(campaignId)))throw Error('patreon-post-read-not-configured');
+ if(absentId!==null&&!/^\d+$/.test(String(absentId)))throw Error('patreon-post-id-invalid');
  const initial=new URL('campaigns/'+campaignId+'/posts',POST_API);
  initial.searchParams.set('fields[post]','title,is_public,published_at,url');
  initial.searchParams.set('page[count]','100');
@@ -42,6 +43,7 @@ export async function findPublishedPatreonPost({title,token,
   const page=await response.json();
   if(!Array.isArray(page?.data))throw Error('patreon-post-read-malformed');
   for(const item of page.data) {
+   if(absentId!==null&&String(item?.id)===String(absentId))throw Error('patreon-original-post-still-present');
    if(item?.attributes?.title!==title)continue;
    const a=item.attributes;
    if(!a.published_at||a.is_public!==true||!safePostUrl(a.url,item.id)) {

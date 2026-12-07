@@ -1474,6 +1474,7 @@
     "0066_removal_aware_serving_carry.sql": "10f70794bad01149df35b2b127b3a5ce2044984c0ff6bfbb72a6ad8524359529"
   },
   "plans": [
-    "secure-auth-release"
+    "secure-auth-release",
+    "player-practice-release"
   ]
 }

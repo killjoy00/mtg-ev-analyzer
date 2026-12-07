@@ -1,0 +1,108 @@
+// #2018: authoritative private Practice cache and immutable session receipts.
+import {createHash} from 'node:crypto';
+import {loadPlayerDailyContext} from './player-daily-model.mjs';
+import {rawRecency,boundedRecency} from './player-daily-recency.mjs';
+import {PLAYER_PRACTICE_DIFFICULTY_VERSION,playerPracticeBand,comparablePlayerPracticeReroll,PRACTICE_REROLL_TOLERANCES} from './player-practice-difficulty.mjs';
+import {loadLiveSetMetadata,toPgArray,servingCacheUnavailable} from './draft-run-selection.mjs';
+import {liveRegularSets} from '../daily-selection.mjs';
+import {DRAFT_RUN_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
+import {SERVING_POLICY_VERSION} from '../serving-quality.mjs';
+
+export const practiceDifficultyEnabled=()=>process.env.PACK1_PLAYER_PRACTICE_DIFFICULTY==='on';
+const digest=v=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
+const id=v=>/^[1-9][0-9]*$/.test(String(v));
+const hex=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
+const dayValid=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(Date.parse(v)).toISOString().slice(0,10)===v;
+const envValid=v=>['mixed','latest','powered-cube'].includes(v);
+// Same exact bounded inputs => same logits. Actual date and calendar identity
+// still belong to each served receipt, not to the reused prediction batch.
+export function practiceFeatureHash(ctx,setId){
+ const raw=rawRecency({setId,day:ctx.day,releaseDate:ctx.setReleaseDates[setId],releaseDates:ctx.releaseDates});
+ const b=boundedRecency(raw,ctx.fit.bounds);
+ return digest([b.age,b.rankLog,b.current,b.previous]);
+}
+export async function loadPracticeContext(query,{day,corpusVersion}){
+ const ctx=await loadPlayerDailyContext(query,{day,corpusVersion,difficultyVersion:DRAFT_RUN_DIFFICULTY_VERSION,servingPolicyVersion:SERVING_POLICY_VERSION});
+ const metadata=await loadLiveSetMetadata(query,corpusVersion);
+ const regular=liveRegularSets(metadata,day).map(s=>s.set_id);
+ const cube=metadata.some(s=>s.set_id==='powered-cube');
+ if(!regular.length||!cube)throw servingCacheUnavailable();
+ const sets={mixed:regular,latest:[regular[0]],'powered-cube':['powered-cube']};
+ return {...ctx,sets};
+}
+export function practiceBatchKeys(ctx,environment,setIds=ctx.sets[environment]){
+ if(!envValid(environment)||!Array.isArray(setIds)||!setIds.length||setIds.some(s=>!ctx.sets[environment].includes(s)))throw servingCacheUnavailable();
+ return [...new Set(setIds)].sort().map(set_id=>({set_id,feature_hash:practiceFeatureHash(ctx,set_id)}));
+}
+export async function loadPracticeRatingScope(query,ctx,environment,setIds=ctx.sets[environment]){
+ const keys=practiceBatchKeys(ctx,environment,setIds);
+ const result=await query(`SELECT b.id::text batch_id,b.set_id,b.feature_hash,b.row_count
+ FROM jsonb_to_recordset($1::jsonb) k(set_id text,feature_hash text)
+ JOIN draft_run_player_practice_batches b ON b.set_id=k.set_id AND b.feature_hash=k.feature_hash
+ JOIN draft_run_serving_revision v ON v.singleton AND v.revision=b.serving_revision
+ WHERE b.snapshot_id=$2::bigint AND b.serving_revision=$3::bigint AND b.environment=$4
+ AND b.difficulty_version=$5 AND b.model_hash=$6 AND b.completed_at IS NOT NULL AND b.row_count>0
+ ORDER BY b.set_id`,[JSON.stringify(keys),ctx.snapshotId,ctx.servingRevision,environment,PLAYER_PRACTICE_DIFFICULTY_VERSION,ctx.modelHash]);
+ const bySet=new Map(result.rows.map(b=>[b.set_id,b]));
+ if(result.rows.length!==keys.length||keys.some(k=>!id(bySet.get(k.set_id)?.batch_id)||bySet.get(k.set_id)?.feature_hash!==k.feature_hash||!Number.isSafeInteger(Number(bySet.get(k.set_id)?.row_count))))throw servingCacheUnavailable();
+ return {ctx,environment,batches:keys.map(k=>bySet.get(k.set_id)),setIds:keys.map(k=>k.set_id)};
+}
+export function validatePracticeReceipt(r,puzzleId=r?.puzzleId){
+ if(!r||r.version!==PLAYER_PRACTICE_DIFFICULTY_VERSION||!puzzleId||r.puzzleId!==puzzleId||
+ !envValid(r.environment)||!dayValid(r.day)||!hex(r.calendarHash)||!hex(r.modelHash)||!hex(r.featureHash)||!id(r.snapshotId)||!id(r.servingRevision)||!id(r.batchId)||
+ !Number.isFinite(r.t)||!Number.isFinite(r.s)||r.t<0||r.t>1||r.s<r.t||r.s>1||r.band!==playerPracticeBand(r.slot))
+  throw servingCacheUnavailable();
+ return r;
+}
+export function practiceReceipt(scope,row){
+ const b=scope.batches.find(x=>String(x.batch_id)===String(row.batch_id)&&x.set_id===row.set_id);
+ if(!b||row.trophy==null||row.score==null)throw servingCacheUnavailable();
+ return validatePracticeReceipt({
+  version:PLAYER_PRACTICE_DIFFICULTY_VERSION,puzzleId:row.puzzle_id,environment:scope.environment,day:scope.ctx.day,
+  modelHash:scope.ctx.modelHash,calendarHash:scope.ctx.calendarHash,featureHash:b.feature_hash,
+  snapshotId:scope.ctx.snapshotId,servingRevision:scope.ctx.servingRevision,batchId:String(b.batch_id),
+  slot:row.slot,band:playerPracticeBand(row.slot),t:Number(row.trophy),s:Number(row.score),
+ });
+}
+export async function loadPracticeRatings(query,scope,ids){
+ if(!Array.isArray(ids)||!ids.length||new Set(ids).size!==ids.length||ids.some(p=>typeof p!=='string'||!p))throw servingCacheUnavailable();
+ const result=await query(`SELECT p.batch_id::text,p.puzzle_id,b.set_id,p.slot,p.trophy,p.score
+ FROM draft_run_player_practice_predictions p JOIN draft_run_player_practice_batches b ON b.id=p.batch_id
+ JOIN draft_run_serving_revision v ON v.singleton AND v.revision=b.serving_revision
+ WHERE p.batch_id=ANY($1::bigint[]) AND p.puzzle_id=ANY($2::text[]) AND b.completed_at IS NOT NULL`,
+ [toPgArray(scope.batches.map(b=>b.batch_id)),toPgArray(ids)]);
+ const byId=new Map(result.rows.map(row=>[row.puzzle_id,practiceReceipt(scope,row)]));
+ if(result.rows.length!==ids.length||ids.some(p=>!byId.has(p)))throw servingCacheUnavailable();
+ return ids.map(p=>byId.get(p));
+}
+// The existing rating field is a display ordinal, not a predicted outcome.
+// Keep it strictly inside the public band. No raw probabilities or hashes
+// enter answer, share, or client responses; original/current remain private.
+export function publicPracticeDifficulty(receipt){
+ const r=validatePracticeReceipt(receipt);
+ const range=r.band==='easy'?[0,49]:r.band==='medium'?[50,79]:[80,100];
+ const difficulty=1-(r.t+r.s)/2;
+ return {version:r.version,band:r.band,rating:Math.round(range[0]+(range[1]-range[0])*difficulty)};
+}
+export function initialPracticeAnchor(receipt){
+ const r=validatePracticeReceipt(receipt);return {original:r,current:r};
+}
+export function currentPracticeAnchor(anchor,puzzleId){
+ if(!anchor)throw servingCacheUnavailable();
+ const current=validatePracticeReceipt(anchor.current,puzzleId),original=validatePracticeReceipt(anchor.original);
+ if(current.environment!==original.environment||current.modelHash!==original.modelHash||current.version!==original.version)throw servingCacheUnavailable();
+ return {original,current};
+}
+export function replacePracticeAnchor(anchor,puzzleId,replacement){
+ const a=currentPracticeAnchor(anchor,puzzleId),r=validatePracticeReceipt(replacement);
+ if(r.environment!==a.current.environment||r.modelHash!==a.current.modelHash||!comparablePlayerPracticeReroll(r,a.current,a.original))throw servingCacheUnavailable();
+ return {original:a.original,current:r};
+}
+// Bound each predicted axis independently around both the current and initial
+// receipts. SQL and JS use identical tolerances; recheck after SQL selection.
+export function practiceRerollBounds(anchor,puzzleId){
+ const {current,original}=currentPracticeAnchor(anchor,puzzleId),{t,s}=PRACTICE_REROLL_TOLERANCES;
+ if(current.band!==original.band)throw servingCacheUnavailable();
+ return {band:current.band,minT:Math.max(current.t,original.t)-t,maxT:Math.min(current.t,original.t)+t,
+ minS:Math.max(current.s,original.s)-s,maxS:Math.min(current.s,original.s)+s};
+}

@@ -5,6 +5,7 @@ import {readFile} from 'node:fs/promises';
 import {sortPackByRarity} from '../replay-data.mjs';
 import {imageUrl,formatPercent} from './featured-pick.mjs';
 import {FORMATS,validDay} from './pack-one-weekly-data.mjs';
+import {buildWeeklyEditorial,weeklyEditorialHtml} from './pack-one-weekly-editorial.mjs';
 
 const ROOT=new URL('../',import.meta.url);
 const read=path=>readFile(new URL(path,ROOT));
@@ -111,12 +112,12 @@ export function jpegDimensions(bytes){
 }
 // No screenshot saved to disk; the caller must use an authenticated private
 // publisher runtime, never upload these named captures to the public repo.
-export async function captureWeeklyRecap(article,{chromiumImpl,brand,jpeg=false,renderHtml=weeklyHtml}={}) {
+export async function captureWeeklyRecap(article,{chromiumImpl,brand,jpeg=false,panelsOnly=false,renderHtml=weeklyHtml}={}) {
  brand=brand||await loadWeeklyBrand();
  const chromium=chromiumImpl||(await import('playwright')).chromium;
  const browser=await chromium.launch({headless:true});
  try{
-  const page=await browser.newPage({viewport:{width:jpeg?480:850,height:1100},deviceScaleFactor:2});
+  const page=await browser.newPage({viewport:{width:jpeg||panelsOnly?480:850,height:1100},deviceScaleFactor:2});
   await page.route('**/*',route=>{
    const request=route.request();
    const url=request.url();
@@ -139,7 +140,7 @@ export async function captureWeeklyRecap(article,{chromiumImpl,brand,jpeg=false,
   });
   if(!verified.fonts)throw Error('weekly-render-fonts-not-loaded');
   if(!verified.images)throw Error('weekly-render-images-not-loaded');
-  if(jpeg){
+  if(jpeg||panelsOnly){
    const fits=await page.evaluate(()=>[...document.querySelectorAll('.weekly-article,.weekly-article .run-board,.weekly-article .run-board li,.weekly-pack,.weekly-footer')].every(e=>e.scrollWidth<=e.clientWidth+2));
    if(!fits)throw Error('weekly-render-horizontal-overflow');
   }
@@ -148,6 +149,7 @@ export async function captureWeeklyRecap(article,{chromiumImpl,brand,jpeg=false,
    const locator=page.locator('#'+id);
    if(await locator.count()===1)panels[id]=await locator.screenshot({type:'png',animations:'disabled',timeout:15000});
   }
+  if(panelsOnly)return {panels};
   const articleLocator=page.locator('.weekly-article');
   if(jpeg){
    // PostyBirb's verified local protocol accepts one JPEG. Retain the full
@@ -163,4 +165,20 @@ export async function captureWeeklyRecap(article,{chromiumImpl,brand,jpeg=false,
   }
   return {panels,full:await articleLocator.screenshot({type:'png',animations:'disabled',timeout:15000})};
  }finally{await browser.close();}
+}
+
+// New native article preview: text and independent media, never a composite.
+// The private writer must support ordered inline media and verified readback
+// before this can replace the legacy publishing protocol.
+export async function captureWeeklyEditorial(article,options={}) {
+ const editorial=buildWeeklyEditorial(article);
+ const {panels}=await captureWeeklyRecap(article,{...options,jpeg:false,panelsOnly:true});
+ const media=editorial.media.map(slot=>{
+  const png=panels[slot.id];
+  if(!Buffer.isBuffer(png)||png.length<24||!png.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))throw Error('weekly-editorial-media-missing');
+  const width=png.readUInt32BE(16),height=png.readUInt32BE(20);
+  if(width<100||height<100||width>2000||height>5000)throw Error('weekly-editorial-media-dimensions');
+  return {...slot,png,width,height};
+ });
+ return {...editorial,html:weeklyEditorialHtml(editorial),media};
 }

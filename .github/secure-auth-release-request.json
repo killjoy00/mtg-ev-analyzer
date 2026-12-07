@@ -1,6 +1,6 @@
 {
   "operation": "deploy-secure-auth",
-  "reason": "Owner-approved single protected activation of the validated player Daily selector (#1986). Apply and verify additive migrations, prepare and verify prediction caches before enabled deployment in development and production, and verify direct and gateway health at the exact release revision. Preserve existing checkout, sponsorship settings, scheduler timing, V7 grading and published Dailies.",
+  "reason": "Owner-authorized #1790 / #2019 native weekly Patreon recovery. Apply and verify additive native recap receipts and backend routes with native publishing disabled by default, reject new legacy composites, preserve existing receipt and privacy evidence, and deploy the exact reviewed revision. Keep Google Play checkout, player Daily selection, V7 grading, sponsorship delivery, other Patreon formats and social schedules unchanged. Do not authorize or submit a replacement until the owner-local creator editor connection and explicit deleted-edition authorization are available. Retry the same reviewed release once after GitHub Actions startup failures created zero jobs; production readback confirms migration 0099 was not applied. No additional activation is authorized.",
   "google_play": "checkout",
   "player_daily_selection": "on"
 }

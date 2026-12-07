@@ -185,6 +185,10 @@ jobs:
           # refuse any other state; never run this on production.
           PACK1_RECOVERY_BRANCH_ID="$DEV_BRANCH" PACK1_RECOVERY_REVIEW_TOKEN="reviewed-1272-dev-ledger-recovery-20261115" DATABASE_URL="$connection" node scripts/recover-habits-development-migration.mjs
           DATABASE_URL="$connection" node scripts/apply-release-migrations.mjs secure-auth-release
+          # Separate owner-gated Practice schema; ordinary releases must not install it.
+          if [[ "${{ steps.request.outputs.player_practice_difficulty }}" == on ]]; then
+            DATABASE_URL="$connection" node scripts/apply-release-migrations.mjs player-practice-release
+          fi
           DATABASE_URL="$connection" node scripts/verify-neon-schema.mjs
           # No campaign is authorized to be scheduled during this first rollout.
           if node -e 'const r=require("./.github/secure-auth-release-request.json");process.exit(r.reason.startsWith("Install dormant sponsorship infrastructure:")?0:1)'; then
@@ -310,6 +314,10 @@ jobs:
           connection=$("$neon" connection-string "$PROD_BRANCH" --project-id "$PROJECT_ID" --database-name pack1 --role-name pack1_owner)
           echo "::add-mask::$connection"
           DATABASE_URL="$connection" node scripts/apply-release-migrations.mjs secure-auth-release
+          # Separate owner-gated Practice schema; ordinary releases must not install it.
+          if [[ "${{ steps.request.outputs.player_practice_difficulty }}" == on ]]; then
+            DATABASE_URL="$connection" node scripts/apply-release-migrations.mjs player-practice-release
+          fi
           DATABASE_URL="$connection" node scripts/verify-neon-schema.mjs
           # No campaign is authorized to be scheduled during this first rollout.
           if node -e 'const r=require("./.github/secure-auth-release-request.json");process.exit(r.reason.startsWith("Install dormant sponsorship infrastructure:")?0:1)'; then
