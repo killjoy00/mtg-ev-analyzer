@@ -303,8 +303,12 @@ body .run-next-dock #run-next:disabled{opacity:1;cursor:default}
 .cp-presets button[aria-pressed=true]{border-color:var(--green);background:var(--green-soft);font-weight:650}
 .cp-presets button:focus-visible,.cp-group summary:focus-visible,.cp-search button:focus-visible{outline:2px solid var(--green);outline-offset:3px}
 .cp-group{border-top:1px solid var(--line)}.cp-group:last-child{border-bottom:1px solid var(--line)}
-.cp-group summary{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:52px;padding:12px 2px;font-weight:650;font-size:17px;cursor:pointer}
-.cp-group summary span{font-weight:450;font-size:14px;color:var(--muted)}
+.cp-group summary{display:flex;align-items:center;gap:12px;min-height:52px;padding:12px 2px;font-weight:650;font-size:17px;cursor:pointer;list-style:none}
+.cp-group summary::-webkit-details-marker{display:none}
+.cp-group summary span{margin-left:auto;font-weight:450;font-size:14px;color:var(--muted)}
+/* A flex summary loses the browser's disclosure triangle, so draw a chevron that turns when the group opens. */
+.cp-group summary::after{content:"";flex:none;width:8px;height:8px;margin:0 6px 4px 0;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg)}
+.cp-group[open] summary::after{margin:4px 6px 0 0;transform:rotate(-135deg)}
 .practice-picker .cp-filter{display:block;margin:4px 0 20px}
 .practice-picker .cp-filter legend{margin-bottom:8px;font-size:14px;font-weight:650;letter-spacing:0;text-transform:none;color:var(--ink)}
 .cp-note{margin:0 0 8px;font-size:14px;color:var(--muted)}
