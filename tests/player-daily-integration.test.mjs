@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import artifact from '../research/player-calibration-rank-age-env-43-fit.json' with {type:'json'};
 import {validatePlayerDailyArtifact,validateServingCalendar,PLAYER_DAILY_SELECTION_VERSION,PLAYER_DAILY_POLICY,PLAYER_DAILY_CALENDAR_SQL,PLAYER_DAILY_SNAPSHOT_SQL,playerDailyBatchParams} from '../worker/player-daily-model.mjs';
 import {playerDailyPoolSQL,playerDailyInventoryCountsSQL,RECENT_EASY_ANSWERS} from '../worker/draft-run-selection.mjs';
-import {buildDailySchedule,DAILY_SCHEDULE_SELECT,RECENT_DAILY_DECISIONS,playerDailyFallbackReason} from '../worker/draft-run-daily.mjs';
+import {buildDailySchedule,DAILY_SCHEDULE_SELECT,RECENT_DAILY_DECISIONS,playerDailyFallbackReason,playerDailySelectionEnabled} from '../worker/draft-run-daily.mjs';
 import {planPlayerDaily} from '../worker/player-daily-shadow.mjs';
 import {selectPreparedPlayerDaily,playerDailyReceipt,validatePlayerDailyReceipt} from '../worker/player-daily-live.mjs';
 import {inventoryChoiceSQL} from '../scripts/packone-player-difficulty-env-inventory.mjs';
@@ -207,4 +207,30 @@ test('future release changes Latest plan on its serving day, not before',()=>{
  const after=planPlayerDaily({metadata,day:'2026-12-07',environment:'latest',seed:'transition-after'});
  assert.ok(before.sets.every(s=>s!=='future-fixture'));
  assert.ok(after.sets.every(s=>s==='future-fixture'));
+});
+
+test('effective deployed environment controls activation and rollback without an injected flag',async()=>{
+ const original=process.env.PACK1_PLAYER_DAILY_SELECTION;
+ try{
+  for(const value of [undefined,'','off','true','1','ON','on','off']){
+   if(value===undefined)delete process.env.PACK1_PLAYER_DAILY_SELECTION;
+   else process.env.PACK1_PLAYER_DAILY_SELECTION=value;
+   const active=value==='on';
+   assert.equal(playerDailySelectionEnabled(),active);
+   const a=adapter();
+   const got=await buildDailySchedule(a.query,day,environment,{
+    preparePlayer:async()=>{assert.ok(active,'Only exact on may prepare');return prepared;},
+    selectPlayer:async()=>selected,
+    legacySelector:async(...args)=>{assert.ok(!active,'Exact on must use player selection');return legacy(...args);}
+   });
+   assert.equal(got.schedule.selection_version,active?PLAYER_DAILY_SELECTION_VERSION:DRAFT_RUN_SELECTION_VERSION);
+   assert.equal(a.writes[0].receipt?.strategy??null,active?'player':null);
+  }
+  const b=adapter({saved:{puzzle_ids:selected.map(r=>r.puzzle_id),selection_version:PLAYER_DAILY_SELECTION_VERSION}});
+  assert.equal((await buildDailySchedule(b.query,day,environment,{preparePlayer:()=>assert.fail('immutable'),legacySelector:()=>assert.fail('immutable')})).created,false);
+  assert.equal(b.writes.length,0);
+ }finally{
+  if(original===undefined)delete process.env.PACK1_PLAYER_DAILY_SELECTION;
+  else process.env.PACK1_PLAYER_DAILY_SELECTION=original;
+ }
 });

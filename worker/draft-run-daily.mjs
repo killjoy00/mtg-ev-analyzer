@@ -89,7 +89,10 @@ function timedDailyQuery(query,environment) {
   };
 }
 
-export async function buildDailySchedule(query,day,environment,{playerEnabled=process.env.PACK1_PLAYER_DAILY_SELECTION==='on',preparePlayer=preparePlayerDaily,selectPlayer=selectPreparedPlayerDaily,legacySelector=selectDatabaseRun,warn=console.warn}={}) {
+// Shared effective runtime check used by both generation and quick health.
+export const playerDailySelectionEnabled=(env=process.env)=>env.PACK1_PLAYER_DAILY_SELECTION==='on';
+
+export async function buildDailySchedule(query,day,environment,{playerEnabled=playerDailySelectionEnabled(),preparePlayer=preparePlayerDaily,selectPlayer=selectPreparedPlayerDaily,legacySelector=selectDatabaseRun,warn=console.warn}={}) {
   query=timedDailyQuery(query,environment);
   let schedule=(await query(DAILY_SCHEDULE_SELECT,[day,environment])).rows[0];
   if(schedule)return {schedule,created:false};
