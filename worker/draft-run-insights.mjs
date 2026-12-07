@@ -1,7 +1,8 @@
 import {cardDisplayName} from '../card-metadata.mjs';
 import {buildDraftingJourney,buildDraftingDNA,buildCardChoiceContext,selectInsightHighlights,publicLockedDecision} from './draft-run-insights-extras.mjs';
 // Private My Pack One decision insights. Original stored answer score is authoritative.
-export const INSIGHTS_SQL="WITH recent_sessions AS MATERIALIZED (\n  SELECT s.id,s.environment,s.answers,s.scoring_version,s.selection_version,s.corpus_version,s.difficulty_version\n  FROM draft_run_sessions s JOIN players p ON p.id=s.player_id\n  WHERE s.player_id=$1::uuid AND NOT s.measurement_qa\n    AND p.display_name !~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)'\n    AND jsonb_array_length(s.puzzle_ids)=8\n    AND s.selection_version IN ('eight-pick-v3','eight-pick-v4','eight-pick-player-v1')\n  ORDER BY s.created_at DESC,s.id DESC\n  LIMIT 1000\n)\nSELECT s.id::text session_id,s.environment,s.scoring_version,s.selection_version,s.corpus_version,\n       picked.ordinality::int answer_round,\n       picked.answer->>'selectedId' selected_id,picked.answer->>'historicalId' historical_id,\n       picked.answer->>'selectedName' selected_name,picked.answer->>'historicalName' historical_name,\n       picked.answer->'puzzle'->>'set_id' set_id,\n       picked.answer->'puzzle'->>'puzzle_id' puzzle_id,\n       (picked.answer->'puzzle'->>'pick_number')::int pick_number,\n       (picked.answer->>'score')::int score,\n       (picked.answer->>'historicalMatch')::boolean trophy_match,\n       o.answered_at,COALESCE(r.band,'unknown') difficulty_band,\n       (SELECT jsonb_agg(jsonb_build_object('id',c->>'id','type_line',c->>'type_line','rarity',c->>'rarity'))\n        FROM jsonb_array_elements(CASE WHEN jsonb_typeof(picked.answer->'puzzle'->'candidates')='array'\n          THEN picked.answer->'puzzle'->'candidates' ELSE '[]'::jsonb END) c) choice_candidates,\n       picked.answer->'ranking' choice_ranking\nFROM recent_sessions s\nCROSS JOIN LATERAL jsonb_array_elements(s.answers) WITH ORDINALITY picked(answer,ordinality)\nJOIN draft_run_decision_observations o\n  ON o.session_id=s.id AND o.round=picked.ordinality::int AND o.outcome='pick'\n  AND o.puzzle_id=(picked.answer->'puzzle'->>'puzzle_id')\nLEFT JOIN draft_run_puzzle_ratings r ON r.puzzle_id=o.puzzle_id AND r.difficulty_version=CASE WHEN s.difficulty_version='legacy' THEN 'support-ratio-v1' ELSE s.difficulty_version END\nWHERE jsonb_typeof(picked.answer->'puzzle')='object'\n  AND picked.answer->>'score' ~ '^(100|[0-9]{1,2})$'\n  AND picked.answer->'puzzle'->>'pick_number' ~ '^[0-9]{1,2}$'\n  AND picked.answer->>'historicalMatch' IN ('true','false')\nORDER BY o.answered_at ASC,s.id,picked.ordinality\nLIMIT 8000";
+const CUSTOM_PRACTICE_PRIOR_SQL="NOT EXISTS (\n    SELECT 1 FROM draft_run_sessions earlier\n    JOIN draft_run_decision_observations prior ON prior.session_id=earlier.id\n    WHERE earlier.player_id=s.player_id AND earlier.practice_filters IS NOT NULL AND prior.observed\n      AND prior.puzzle_id=o.puzzle_id\n      AND (prior.first_seen_at,prior.session_id,prior.revision)<(o.first_seen_at,o.session_id,o.revision)\n  ) AND NOT EXISTS (\n    SELECT 1 FROM draft_run_sessions earlier WHERE earlier.player_id=s.player_id AND earlier.practice_filters IS NOT NULL\n      AND earlier.created_at<s.created_at AND earlier.answers @> jsonb_build_array(jsonb_build_object('puzzle',jsonb_build_object('puzzle_id',o.puzzle_id)))\n  )";
+export const INSIGHTS_SQL="WITH recent_sessions AS MATERIALIZED (\n  SELECT s.id,s.player_id,s.created_at,s.environment,s.answers,s.scoring_version,s.selection_version,s.corpus_version,s.difficulty_version\n  FROM draft_run_sessions s JOIN players p ON p.id=s.player_id\n  WHERE s.player_id=$1::uuid AND s.practice_filters IS NULL AND NOT s.measurement_qa\n    AND p.display_name !~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)'\n    AND jsonb_array_length(s.puzzle_ids)=8\n    AND s.selection_version IN ('eight-pick-v3','eight-pick-v4','eight-pick-player-v1')\n  ORDER BY s.created_at DESC,s.id DESC\n  LIMIT 1000\n)\nSELECT s.id::text session_id,s.environment,s.scoring_version,s.selection_version,s.corpus_version,\n       picked.ordinality::int answer_round,\n       picked.answer->>'selectedId' selected_id,picked.answer->>'historicalId' historical_id,\n       picked.answer->>'selectedName' selected_name,picked.answer->>'historicalName' historical_name,\n       picked.answer->'puzzle'->>'set_id' set_id,\n       picked.answer->'puzzle'->>'puzzle_id' puzzle_id,\n       (picked.answer->'puzzle'->>'pick_number')::int pick_number,\n       (picked.answer->>'score')::int score,\n       (picked.answer->>'historicalMatch')::boolean trophy_match,\n       o.answered_at,s.difficulty_version,\n       CASE WHEN s.difficulty_version='player-practice-v1' THEN coalesce(picked.answer#>>'{difficulty,band}','unknown') ELSE COALESCE(r.band,'unknown') END difficulty_band,\n       (SELECT jsonb_agg(jsonb_build_object('id',c->>'id','type_line',c->>'type_line','rarity',c->>'rarity'))\n        FROM jsonb_array_elements(CASE WHEN jsonb_typeof(picked.answer->'puzzle'->'candidates')='array'\n          THEN picked.answer->'puzzle'->'candidates' ELSE '[]'::jsonb END) c) choice_candidates,\n       picked.answer->'ranking' choice_ranking\nFROM recent_sessions s\nCROSS JOIN LATERAL jsonb_array_elements(s.answers) WITH ORDINALITY picked(answer,ordinality)\nJOIN draft_run_decision_observations o\n  ON o.session_id=s.id AND o.round=picked.ordinality::int AND o.outcome='pick'\n  AND o.puzzle_id=(picked.answer->'puzzle'->>'puzzle_id')\nLEFT JOIN draft_run_puzzle_ratings r ON r.puzzle_id=o.puzzle_id AND r.difficulty_version=CASE WHEN s.difficulty_version='legacy' THEN 'support-ratio-v1' ELSE s.difficulty_version END\nWHERE NOT EXISTS (\n    SELECT 1 FROM draft_run_sessions earlier\n    JOIN draft_run_decision_observations prior ON prior.session_id=earlier.id\n    WHERE earlier.player_id=s.player_id AND earlier.practice_filters IS NOT NULL AND prior.observed\n      AND prior.puzzle_id=o.puzzle_id\n      AND (prior.first_seen_at,prior.session_id,prior.revision)<(o.first_seen_at,o.session_id,o.revision)\n  ) AND NOT EXISTS (\n    SELECT 1 FROM draft_run_sessions earlier WHERE earlier.player_id=s.player_id AND earlier.practice_filters IS NOT NULL\n      AND earlier.created_at<s.created_at AND earlier.answers @> jsonb_build_array(jsonb_build_object('puzzle',jsonb_build_object('puzzle_id',o.puzzle_id)))\n  )\n  AND jsonb_typeof(picked.answer->'puzzle')='object'\n  AND picked.answer->>'score' ~ '^(100|[0-9]{1,2})$'\n  AND picked.answer->'puzzle'->>'pick_number' ~ '^[0-9]{1,2}$'\n  AND picked.answer->>'historicalMatch' IN ('true','false')\nORDER BY o.answered_at ASC,s.id,picked.ordinality\nLIMIT 8000";
 export const INSIGHTS_SESSION_LIMIT=1000;
 export const INSIGHTS_GROUP_MIN=5;
 export const INSIGHTS_MONTH_MIN=10;
@@ -72,6 +73,7 @@ export function normaliseInsightsRows(rows) {
       set_id:String(row.set_id||''),
       score,pick_number:pick,trophy_match:row.trophy_match===true||row.trophy_match==='true'||row.trophy_match==='t',
       difficulty_band:BANDS.includes(row.difficulty_band)?row.difficulty_band:'unknown',
+      difficulty_version:row.difficulty_version==='legacy'?'support-ratio-v1':String(row.difficulty_version||'unversioned'),
       answered_at:new Date(when).toISOString(),
       scoring_version:String(row.scoring_version||''),selection_version:String(row.selection_version||''),
       corpus_version:String(row.corpus_version||''),
@@ -104,8 +106,16 @@ export function aggregateDraftRunInsights(source,{environment='mixed',period='al
   const total=selected.length;
   const depth=grouped(selected,r=>r.pick_number).sort((a,b)=>a.value-b.value)
     .map(({value,...result})=>({pick_number:value,label:'P1P'+value,...result}));
-  const difficulty=BANDS.map(band=>({band,...countSummary(selected.filter(r=>r.difficulty_band===band))}))
-    .filter(row=>row.count>0);
+  const versionsOfDifficulty=[...new Set(selected.map(r=>r.difficulty_version))];
+  const difficulty_by_version=versionsOfDifficulty.map(version=>{
+    const rows=selected.filter(r=>r.difficulty_version===version);
+    return {version,count:rows.length,unknown_difficulty:rows.filter(r=>r.difficulty_band==='unknown').length,
+      bands:BANDS.map(band=>({band,...countSummary(rows.filter(r=>r.difficulty_band===band))})).filter(row=>row.count>0)};
+  });
+  // Installed legacy clients have the old definition of Hard. Never send
+  // calibrated Practice labels under that definition or pool different scales.
+  const legacyDifficulty=difficulty_by_version.find(g=>g.version!=='player-practice-v1');
+  const difficulty=legacyDifficulty?.bands||[];
   const months=grouped(selected,row=>monthKey(row.answered_at),INSIGHTS_MONTH_MIN)
     .filter(row=>row.count>=INSIGHTS_MONTH_MIN)
     .sort((a,b)=>a.value.localeCompare(b.value))
@@ -180,15 +190,15 @@ export function aggregateDraftRunInsights(source,{environment='mixed',period='al
     environment:filter.environment,period:filter.period,environment_label:LABELS[environment],
     comparison_contract:'compatible-source-groups-v1',
     eligible_decisions:total,unlocked:total>=INSIGHTS_UNLOCK_MIN,unlock_at:INSIGHTS_UNLOCK_MIN,
-    total_eligible_decisions:eligible.length,unknown_difficulty:selected.filter(r=>r.difficulty_band==='unknown').length,
-    pick_depth:depth,difficulty,months,formats,progress,observations,versions,
+    total_eligible_decisions:eligible.length,unknown_difficulty:legacyDifficulty?.unknown_difficulty||0,
+    pick_depth:depth,difficulty,difficulty_by_version,months,formats,progress,observations,versions,
     drafting_dna,card_choices,journey,highlights,leading_finding,
     default_environment:all[0]?.environment||'mixed',
     range:oldestNewest(selected),session_limit:INSIGHTS_SESSION_LIMIT,
     methodology:'Only your first included answer to each puzzle counts. We use scored picks from up to 1,000 recent eight-pick runs, excluding test runs. '+
       'Pick positions come from the source draft, not the eight questions. Averages need 5 picks (monthly groups need 10). '+
       'Comparisons need at least 40 in each group and a 10-point gap within compatible versions. '+
-      'The hard rating measures how close the model support was between cards, not how difficult humans found the pick.',
+      'Difficulty stats keep earlier model-based ratings separate from player-calibrated Practice ratings.',
   };
 }
 
@@ -251,6 +261,7 @@ WHERE picked.answer->'puzzle'->>'puzzle_id'=$2
   AND picked.answer->>'historicalMatch' IN ('true','false')
   AND o.answered_at IS NOT NULL
   AND s.environment IN ('mixed','latest','powered-cube')
+  AND ${CUSTOM_PRACTICE_PRIOR_SQL}
 ORDER BY o.answered_at ASC,s.id,picked.ordinality
 LIMIT 1`;
 
@@ -262,7 +273,7 @@ JOIN draft_run_decision_observations o
   AND o.puzzle_id=picked.answer->'puzzle'->>'puzzle_id'
 WHERE s.player_id=$1::uuid AND s.id=$2::uuid AND picked.ordinality=$3::int
   AND picked.answer->'puzzle'->>'puzzle_id'=$4
-  AND NOT s.measurement_qa AND jsonb_array_length(s.puzzle_ids)=8
+  AND s.practice_filters IS NULL AND NOT s.measurement_qa AND jsonb_array_length(s.puzzle_ids)=8
   AND s.selection_version IN ('eight-pick-v3','eight-pick-v4','eight-pick-player-v1')
 LIMIT 1`;
 export async function loadDraftRunInsightDecision(query,owner,params={}) {

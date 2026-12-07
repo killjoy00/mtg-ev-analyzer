@@ -61,6 +61,7 @@ export type DraftInsights = {
   unknown_difficulty: number;
   pick_depth: InsightPick[];
   difficulty: InsightDifficulty[];
+  difficulty_by_version?: {version:string;count?:number;unknown_difficulty:number;bands:InsightDifficulty[]}[];
   months: InsightMonth[];
   formats: InsightFormat[];
   progress: InsightProgress | null;

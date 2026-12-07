@@ -224,3 +224,14 @@ test('all Insights SQL paths retain the explicit standard eight-pick selection-v
    assert.doesNotMatch(sql,/filtered-eight-pick-v1/);
  }
 });
+
+test('difficulty scales stay separate and legacy clients never receive calibrated labels',()=>{
+  const source=[...Array.from({length:8},(_,i)=>({...row(i,{band:'hard'}),difficulty_version:'gameplay-risk-v1'})),
+    ...Array.from({length:8},(_,i)=>({...row(i+8,{band:'easy'}),difficulty_version:'player-practice-v1'}))];
+  const data=result(source);
+  assert.equal(data.eligible_decisions,16);
+  assert.deepEqual(data.difficulty.map(r=>[r.band,r.count]),[['hard',8]]);
+  assert.deepEqual(data.difficulty_by_version.map(g=>[g.version,g.bands[0].band,g.count]),[['player-practice-v1','easy',8],['gameplay-risk-v1','hard',8]]);
+  assert.match(INSIGHTS_SQL,/earlier\.practice_filters IS NOT NULL/);
+  assert.match(INSIGHTS_SQL,/picked\.answer#>>'\{difficulty,band\}'/);
+});

@@ -430,9 +430,12 @@ function InsightSections({data,onReview,onLoadMore,morePhase,onCaptureLayout}:{
         <Text style={styles.caption}>These pick numbers come from the original drafts, not the order you saw the questions in Pack One. We show averages once you’ve made at least five picks.</Text>
         <Metrics rows={(data.pick_depth||[]).map(row=>({...row,label:row.label}))}/>
         <Text style={styles.subheading}>Pick difficulty</Text>
-        <Text style={styles.caption}>“Hard” means the model rated two or more cards similarly. That doesn’t necessarily mean players found the pick difficult.</Text>
-        <Metrics rows={(data.difficulty||[]).map(row=>({...row,label:row.band.charAt(0).toUpperCase()+row.band.slice(1)}))}/>
-        {data.unknown_difficulty?<Text style={styles.caption}>{num(data.unknown_difficulty)} picks have no rating.</Text>:null}
+        <Text style={styles.caption}>New Practice ratings estimate how often players match the trophy pick and how many points they earn. Earlier ratings use the draft model. The groups are separate.</Text>
+        {(data.difficulty_by_version||[{version:'legacy',bands:data.difficulty||[],unknown_difficulty:data.unknown_difficulty}]).map(group=><View key={group.version}>
+          <Text style={styles.subheading}>{({'player-practice-v1':'Player-calibrated Practice','gameplay-risk-v1':'Earlier ratings','support-ratio-v1':'Legacy ratings',legacy:'Earlier ratings'} as Record<string,string>)[group.version]||'Other ratings'}</Text>
+          <Metrics rows={group.bands.map(row=>({...row,label:row.band.charAt(0).toUpperCase()+row.band.slice(1)}))}/>
+          {group.unknown_difficulty?<Text style={styles.caption}>{num(group.unknown_difficulty)} picks have no rating.</Text>:null}
+        </View>)}
         <Text style={styles.subheading}>Scores by format</Text>
         <Text style={styles.caption}>The card pools are different across formats, so higher scores in one don’t necessarily mean you’re better at it.</Text>
         <View style={styles.formats}>{(data.formats||[]).map(row=><View key={row.environment}

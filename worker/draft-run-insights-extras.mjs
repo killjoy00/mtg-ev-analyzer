@@ -48,7 +48,7 @@ export function buildDraftingJourney(rows) {
       to:chunk.at(-1).answered_at.slice(0,10),
       from_at:chunk[0].answered_at,to_at:chunk.at(-1).answered_at,count:chunk.length,
       average_score:chunk.length>=5?mean(chunk):null,complete,cohort:key});
-    hardCounts.push(chunk.filter(r=>r.difficulty_band==='hard').length);
+    hardCounts.push(new Set(chunk.map(r=>r.difficulty_version||'unversioned')).size===1?chunk.filter(r=>r.difficulty_band==='hard').length:0);
   }
   const complete=windows.filter(w=>w.complete);
   const compatible=complete.length>0&&complete.every(w=>w.cohort===complete[0].cohort);
@@ -118,7 +118,7 @@ function qualifiedDNA(rows) {
   const cohorts=new Map();
   for(const pick of all){
     if(!['easy','medium','hard'].includes(pick.difficulty_band))continue;
-    const key=pick.environment+'|'+version(pick)+'|'+pick.difficulty_band;
+    const key=pick.environment+'|'+version(pick)+'|'+(pick.difficulty_version||'unversioned')+'|'+pick.difficulty_band;
     if(!cohorts.has(key))cohorts.set(key,[]);
     cohorts.get(key).push(pick);
   }

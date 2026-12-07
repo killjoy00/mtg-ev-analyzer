@@ -36,7 +36,8 @@ test('reports reject malformed dates and filters and bound the query range',()=>
   const filters=reportFilters(new URL('https://test/?from=2026-09-01&to=2026-09-12'));
   assert.equal(filters.start,'2026-09-01');
   assert.equal(filters.corpus_version,DRAFT_RUN_CORPUS_VERSION);
-  assert.equal(filters.params.at(-1),DRAFT_RUN_CORPUS_VERSION);
+  assert.equal(filters.params.at(-2),DRAFT_RUN_CORPUS_VERSION);
+  assert.equal(filters.params.at(-1),'all');
   const all=reportFilters(new URL('https://test/?from=2026-09-01&to=2026-09-12&corpus=all'));
   assert.equal(all.corpus_version,'all');
   assert.equal(all.params.length,filters.params.length,'corpus=all keeps the parameter positions');
@@ -229,4 +230,12 @@ test('Custom Practice records authorized exposure but not performance outcomes o
    assert.match(sql,/EXISTS\(SELECT 1 FROM observed\) ok/);
    return {rows:[{found:true,matches:true,ok:true,resumed:false}]};
  },id,owner,{revision:0,puzzleId:'p',viewId});
+});
+
+test('difficulty report filters never combine two scales in a band-restricted summary',()=>{
+  const prior=reportFilters(new URL('https://test/?difficulty=hard'));
+  assert.equal(prior.difficulty_version,'gameplay-risk-v1');
+  const current=reportFilters(new URL('https://test/?difficulty=medium&difficulty_version=player-practice-v1'));
+  assert.equal(current.params.at(-1),'player-practice-v1');
+  assert.throws(()=>reportFilters(new URL('https://test/?difficulty_version=invalid')));
 });
