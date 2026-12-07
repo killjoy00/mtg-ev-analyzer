@@ -5,7 +5,7 @@ CREATE TABLE IF NOT EXISTS patreon_weekly_native_runs (
  week_end date PRIMARY KEY CHECK(extract(isodow from week_end)=7),
  title text NOT NULL CHECK(length(title) BETWEEN 1 AND 150),
  state text NOT NULL CHECK(state IN ('claimed','handoff','queued','verified','review')),
- body_ciphertext text NOT NULL CHECK(length(body_ciphertext) BETWEEN 40 AND 90000),
+ text_manifest jsonb NOT NULL CHECK(jsonb_typeof(text_manifest)='array' AND jsonb_array_length(text_manifest) BETWEEN 1 AND 4000),
  body_sha256 text NOT NULL CHECK(body_sha256 ~ '^[a-f0-9]{64}
  claimed_at timestamptz NOT NULL DEFAULT clock_timestamp(),
  admitted_at timestamptz,
