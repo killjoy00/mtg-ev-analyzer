@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {knownFilters,savedCustomPractice,saveCustomPractice,NOT_ENOUGH_PICKS,orderSets,setSummary,filterErrorMessage,FILTERS_UPDATING} from '../custom-practice.mjs';
+import {knownFilters,savedCustomPractice,saveCustomPractice,NOT_ENOUGH_PICKS,orderSets,setSummary,setNote,filterErrorMessage,FILTERS_UPDATING} from '../custom-practice.mjs';
 import {FILTER_PRESETS,normalizePracticeFilters} from '../practice-filter-catalog.mjs';
 import {NOT_ENOUGH_PICKS_MESSAGE} from '../worker/filtered-practice-sampler.mjs';
 
@@ -41,6 +41,14 @@ test('sets list newest first and the closed Sets row stays short',()=>{
   assert.equal(setSummary(['A','B','C','D'],30),'A +3 more');
   assert.equal(setSummary(Array.from({length:30},(_,i)=>'S'+i),30),'All sets (30)');
   assert.equal(setSummary(['Only'],1),'Only');
+  assert.equal(setNote([],30,false),'Choose at least one set.');
+  assert.equal(setNote(['Reality Fracture'],30,true),'Latest set');
+  assert.equal(setNote(['The Hobbit'],30,false),'');
+  assert.equal(setNote(['A','B'],30,false),'');
+  assert.equal(setNote(['A','B','C'],30,false),'B, C');
+  assert.equal(setNote(['A','B','C','D'],30,false),'B, C, D');
+  assert.equal(setNote(['A','B','C','D','E'],30,false),'');
+  assert.equal(setNote(['A','B','C'],3,false),'');
 });
 
 test('a missing filter route reads as an update, other errors keep their message',()=>{
