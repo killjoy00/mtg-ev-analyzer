@@ -85,18 +85,24 @@ export function publicPracticeDifficulty(receipt){
  return {version:r.version,band:r.band,rating:Math.round(range[0]+(range[1]-range[0])*difficulty)};
 }
 export function initialPracticeAnchor(receipt){
- const r=validatePracticeReceipt(receipt);return {original:r,current:r};
+ const r=validatePracticeReceipt(receipt);return {original:r,current:r,history:[r]};
 }
 export function currentPracticeAnchor(anchor,puzzleId){
  if(!anchor)throw servingCacheUnavailable();
  const current=validatePracticeReceipt(anchor.current,puzzleId),original=validatePracticeReceipt(anchor.original);
  if(current.environment!==original.environment||current.modelHash!==original.modelHash||current.version!==original.version)throw servingCacheUnavailable();
- return {original,current};
+ const history=anchor.history;
+ if(!Array.isArray(history)||!history.length||history.length>3||new Set(history.map(r=>r?.puzzleId)).size!==history.length||history[0]?.puzzleId!==original.puzzleId||history.at(-1)?.puzzleId!==current.puzzleId)throw servingCacheUnavailable();
+ for(const receipt of history){validatePracticeReceipt(receipt);if(receipt.environment!==current.environment||receipt.modelHash!==current.modelHash)throw servingCacheUnavailable();}
+ const same=(a,b)=>Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(k=>a[k]===b[k]);
+ if(!same(history[0],original)||!same(history.at(-1),current))throw servingCacheUnavailable();
+ return {original,current,history};
 }
 export function replacePracticeAnchor(anchor,puzzleId,replacement){
  const a=currentPracticeAnchor(anchor,puzzleId),r=validatePracticeReceipt(replacement);
  if(r.environment!==a.current.environment||r.modelHash!==a.current.modelHash||!comparablePlayerPracticeReroll(r,a.current,a.original))throw servingCacheUnavailable();
- return {original:a.original,current:r};
+ if(a.history.some(h=>h.puzzleId===r.puzzleId)||a.history.length>=3)throw servingCacheUnavailable();
+ return {original:a.original,current:r,history:[...a.history,r]};
 }
 // Bound each predicted axis independently around both the current and initial
 // receipts. SQL and JS use identical tolerances; recheck after SQL selection.

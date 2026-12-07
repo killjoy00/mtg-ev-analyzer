@@ -28,6 +28,11 @@ export function reportFilters(url,now=new Date()) {
   const environment=url.searchParams.get('environment')||'all',type=url.searchParams.get('type')||'all',set=url.searchParams.get('set')||'all';
   const version=url.searchParams.get('version')||'all';
   const band=url.searchParams.get('difficulty')||'all',pick=url.searchParams.get('pick')||'all';
+  const difficultyVersion=url.searchParams.get('difficulty_version')||(band==='all'?'all':'gameplay-risk-v1');
+  if(!['all','legacy','support-ratio-v1','gameplay-risk-v1','player-practice-v1'].includes(difficultyVersion))fail('Invalid difficulty version.');
+  // A band restriction is meaningful only within one scale. Legacy callers
+  // without a version retain the existing gameplay-risk report default.
+  const difficultyScope=difficultyVersion==='all'&&band!=='all'?'gameplay-risk-v1':difficultyVersion;
   if(!['all','mixed','powered-cube','latest'].includes(environment)||!['all','daily','practice','challenge'].includes(type)||!/^([a-z0-9-]{2,40}|all)$/.test(set)||!/^([a-z0-9-]{1,60}|all)$/.test(version))fail('Invalid report filter.');
   if(!['all','easy','medium','hard'].includes(band)||!['all',...Array.from({length:12},(_,i)=>String(i+1))].includes(pick))fail('Invalid difficulty or pick filter.');
   // Decision-quality reports default to the current parent corpus because the
@@ -35,7 +40,7 @@ export function reportFilters(url,now=new Date()) {
   const corpus=url.searchParams.get('corpus')||'current';
   if(!['current','all'].includes(corpus))fail('Invalid corpus filter.');
   const corpusVersion=corpus==='all'?'all':DRAFT_RUN_CORPUS_VERSION;
-  return {start,end,environment,type,set,version,band,pick,corpus_version:corpusVersion,params:[start,end,environment,type,set,version,band,pick,corpusVersion]};
+  return {start,end,environment,type,set,version,band,pick,corpus_version:corpusVersion,difficulty_version:difficultyScope,params:[start,end,environment,type,set,version,band,pick,corpusVersion,difficultyScope]};
 }
 // The serving floor is 20 model-implied points (see serving-quality.mjs).
 // Use the *trophy card's* support relative to the top-supported card, not
@@ -53,7 +58,7 @@ const PACIFIC_RANGE_END="(($2::date + 1)::timestamp AT TIME ZONE 'America/Los_An
 const SCOPE_FILTERS=` WHERE first_seen_at >= ${PACIFIC_RANGE_START} AND first_seen_at < ${PACIFIC_RANGE_END}
   AND ($3='all' OR environment=$3) AND ($4='all' OR run_type=$4) AND ($5='all' OR set_id=$5)
   AND ($6='all' OR selection_version=$6) AND ($7='all' OR band=$7) AND ($8='all' OR pick_number::text=$8)
-  AND ($9='all' OR corpus_version=$9)`;
+  AND ($9='all' OR corpus_version=$9) AND ($10='all' OR difficulty_version=$10)`;
 const SCOPE=`FROM draft_run_source_measurements${SCOPE_FILTERS}`;
 const METRICS=`count(*)::int exposures,count(DISTINCT player_id)::int players,
   count(*) FILTER(WHERE outcome='pick')::int answers,
@@ -274,7 +279,8 @@ export async function handleAdmin(request,query,readJson) {
         CASE WHEN s.day IS NOT NULL THEN 'daily' WHEN s.challenge_id IS NOT NULL THEN 'challenge' ELSE 'practice' END run_type,
         jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) run_complete,
         s.measurement_qa OR p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)' is_qa,
-        v.set_id,v.pick_number,r.rating,r.band,r.target_support_ratio<0.2 model_disagreement,
+        v.set_id,v.pick_number,CASE WHEN s.difficulty_version='player-practice-v1' THEN pr.rating ELSE r.rating END rating,
+  CASE WHEN s.difficulty_version='player-practice-v1' THEN pr.band ELSE r.band END band,r.target_support_ratio<0.2 model_disagreement,
         o.outcome IS NULL AND jsonb_array_length(s.answers)<jsonb_array_length(s.puzzle_ids)
           AND greatest(o.last_seen_at,s.updated_at)<now()-interval '24 hours' likely_abandoned,
         coalesce(v.payload->>'source_event_type','PremierDraft') source_event_type
@@ -282,7 +288,18 @@ export async function handleAdmin(request,query,readJson) {
       JOIN draft_run_sessions s ON s.id=o.session_id
       JOIN players p ON p.id=s.player_id
       JOIN draft_run_verified_puzzles v ON v.puzzle_id=o.puzzle_id
-      LEFT JOIN draft_run_puzzle_ratings r ON r.puzzle_id=o.puzzle_id AND r.difficulty_version=s.difficulty_version
+      LEFT JOIN draft_run_puzzle_ratings r ON r.puzzle_id=o.puzzle_id AND r.difficulty_version=CASE WHEN s.difficulty_version='player-practice-v1' THEN 'gameplay-risk-v1' ELSE s.difficulty_version END
+      LEFT JOIN LATERAL (
+        SELECT item.receipt->>'band' band,
+          floor((CASE item.receipt->>'band' WHEN 'easy' THEN 0 WHEN 'medium' THEN 50 WHEN 'hard' THEN 80 END)
+            +(CASE item.receipt->>'band' WHEN 'easy' THEN 49 WHEN 'medium' THEN 29 WHEN 'hard' THEN 20 END)
+             *(1-((item.receipt->>'t')::float8+(item.receipt->>'s')::float8)/2)+0.5)::smallint rating
+        FROM jsonb_array_elements(CASE WHEN jsonb_typeof(s.difficulty_anchors->(o.round-1)->'history')='array'
+          THEN s.difficulty_anchors->(o.round-1)->'history' ELSE '[]'::jsonb END) item(receipt)
+        WHERE s.difficulty_version='player-practice-v1' AND item.receipt->>'version'=s.difficulty_version
+          AND item.receipt->>'puzzleId'=o.puzzle_id AND item.receipt->>'band' IN ('easy','medium','hard')
+        LIMIT 1
+      ) pr ON true
       WHERE s.practice_filters IS NULL
     ) population${SCOPE_FILTERS}
   ), history_keys AS MATERIALIZED (
@@ -327,15 +344,15 @@ export async function handleAdmin(request,query,readJson) {
           min(first_seen_at) collection_started FROM scoped),
         summary AS (SELECT ${METRICS},count(DISTINCT session_id)::int runs,
           count(DISTINCT session_id) FILTER(WHERE run_complete)::int completed_runs FROM primary_data),
-        grouped AS (SELECT dimension,label,${METRICS} FROM primary_data
+        grouped AS (SELECT dimension,label,CASE WHEN dimension='difficulty' THEN primary_data.difficulty_version END difficulty_version,${METRICS} FROM primary_data
           LEFT JOIN draft_run_puzzle_ratings support
             ON support.puzzle_id=primary_data.puzzle_id AND support.difficulty_version='support-ratio-v1'
           CROSS JOIN LATERAL (VALUES ('difficulty',coalesce(primary_data.band,'unrated')),('set',set_id),('pick',pick_number::text),
           ('round',round::text),('source_event',source_event_type),('trophy_support',${TROPHY_SUPPORT_BRACKET_SQL}),
           ('version',selection_version||' / '||scoring_version||' / '||primary_data.difficulty_version)) dimensions(dimension,label)
-          GROUP BY dimension,label)
+          GROUP BY dimension,label,CASE WHEN dimension='difficulty' THEN primary_data.difficulty_version END)
         SELECT row_to_json(coverage) coverage,row_to_json(summary) summary,
-          coalesce((SELECT json_agg(to_jsonb(g) ORDER BY g.dimension,g.label) FROM grouped g),'[]'::json) groups
+          coalesce((SELECT json_agg(to_jsonb(g) ORDER BY g.dimension,g.difficulty_version,g.label) FROM grouped g),'[]'::json) groups
         FROM coverage CROSS JOIN summary`,filters.params),
       timedAdminQuery(query,'measurements','set_options','SELECT set_id FROM draft_run_environment_policy ORDER BY set_id'),
       // The share funnel counts players, so it spans every corpus version:
@@ -399,7 +416,7 @@ export async function handleAdmin(request,query,readJson) {
     const [p,choices]=await Promise.all([
       query('SELECT payload FROM draft_run_verified_puzzles WHERE puzzle_id=$1',[match[1]]),
       query(`SELECT selected_id,count(*)::int answers,round(avg(score),1) average_score ${SCOPE}
-        AND (observed OR outcome='pick') AND NOT is_qa AND first_encounter AND outcome='pick' AND puzzle_id=$10 GROUP BY selected_id ORDER BY count(*) DESC`,[...filters.params,match[1]])
+        AND (observed OR outcome='pick') AND NOT is_qa AND first_encounter AND outcome='pick' AND puzzle_id=$11 GROUP BY selected_id ORDER BY count(*) DESC`,[...filters.params,match[1]])
     ]);
     if(!p.rows[0])fail('Decision not found.',404);
     return {puzzle:typeof p.rows[0].payload==='string'?JSON.parse(p.rows[0].payload):p.rows[0].payload,choices:choices.rows};

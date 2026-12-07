@@ -358,6 +358,7 @@ async function start(request) {
   let ids,featuredSets=[],difficultyVersion=replaySource?.difficulty_version||DRAFT_RUN_DIFFICULTY_VERSION,selectionVersion=replaySource?.selection_version||DRAFT_RUN_SELECTION_VERSION;
   for(let attempt=0;attempt<2;attempt++) {
     let practiceChoices=null,storedSetIds=setIds,playerRatings=null;const practiceDay=gameDateKey();
+    if(!day&&!replaySource)difficultyVersion=DRAFT_RUN_DIFFICULTY_VERSION;
     if(creatorState)ids=creatorState.source.puzzle_ids;
     else if(source)ids=source.puzzle_ids;
     else if(day) {
@@ -370,7 +371,7 @@ async function start(request) {
     } else if(practiceFilters) {
       const drawn=await timing.step('selection',()=>drawFilteredPractice(timing.selectionQuery(query),DRAFT_RUN_CORPUS_VERSION,{environment,setIds,filters:practiceFilters,day:practiceDay,seed}));
       ids=drawn.picked.map(item=>item.puzzle_id);
-      practiceChoices=Object.assign(await timing.step('metadata',()=>loadPuzzleMetadata(query,corpusVersion,ids,difficultyVersion)),{servingRevision:drawn.servingRevision});
+      practiceChoices=Object.assign(await timing.step('metadata',()=>loadPuzzleMetadata(query,corpusVersion,ids,DRAFT_RUN_DIFFICULTY_VERSION)),{servingRevision:drawn.servingRevision});
       playerRatings=drawn.ratings||null;
       storedSetIds=environment==='powered-cube'?[]:drawn.setIds;
       selectionVersion=FILTERED_SELECTION_VERSION;
