@@ -84,6 +84,10 @@ export function adminGrowthPath(path,method,mode) {
   return false;
 }
 
+// Elite Custom Practice: the live match count and card/creature-type search.
+function customPracticeRoute(path,method) {
+  return (method==='POST'&&path==='/v1/practice-filters/count')||(method==='GET'&&path==='/v1/practice-filters/values');
+}
 function permitted(service,path,method,search,mode) {
   if(service==='growth'&&googlePlaySubscriptionAction(path,method))return search==='';
   if(service==='growth'&&(nativePatreonAction(path,method)||appleSubscriptionAction(path,method)))return true;
@@ -125,6 +129,7 @@ function permitted(service,path,method,search,mode) {
     if((method==='GET'&&path==='/v1/sponsorships')||(method==='POST'&&path==='/v1/sponsorships/event'))return true;
     if(method==='POST'&&path==='/v1/runs')return true;
     if(method==='POST'&&/^\/v1\/runs\/[a-f0-9-]+\/(pick|reroll|report|share|view)$/.test(path))return true;
+    if(customPracticeRoute(path,method))return true;
     if(method==='GET'&&['/v1/leaderboard','/v1/daily-status','/v1/capabilities','/v1/practice-sets','/v1/set-catalog'].includes(path))return true;
     if(method==='GET'&&/^\/v1\/runs\/[a-f0-9-]+(?:\/(?:stats|deck))?$/.test(path))return true;
     if(method==='GET'&&/^\/v1\/(?:challenges|shared-runs)\/[a-f0-9]{24}$/.test(path))return true;
@@ -213,6 +218,7 @@ function mobileSessionRoute(service,path,method) {
     return method==='GET'&&['/v1/mobile/account/session','/v1/mobile/profile/me','/v1/mobile/profile/rankings','/v1/mobile/profile/insights','/v1/mobile/profile/insights/decision','/v1/mobile/profile/history'].includes(path);
   }
   if(service!=='draft')return false;
+  if(customPracticeRoute(path,method))return true;
   if(method==='POST'&&path==='/v1/runs')return true;
   if(method==='POST'&&/^\/v1\/runs\/[a-f0-9-]+\/(pick|reroll|report|share|view)$/.test(path))return true;
   if(method==='GET'&&/^\/v1\/runs\/[a-f0-9-]+(?:\/stats)?$/.test(path))return true;
@@ -236,6 +242,7 @@ function mobileAccountRoute(service,path,method) {
     return method==='GET'&&['/v1/mobile/account/session','/v1/mobile/profile/me','/v1/mobile/profile/rankings','/v1/mobile/profile/insights','/v1/mobile/profile/insights/decision','/v1/mobile/profile/history'].includes(path);
   }
   if(service!=='draft')return false;
+  if(customPracticeRoute(path,method))return true;
   if(method==='POST'&&path==='/v1/runs')return true;
   if(method==='POST'&&/^\/v1\/runs\/[a-f0-9-]+\/(pick|reroll|report|share|view)$/.test(path))return true;
   if(method==='GET'&&/^\/v1\/runs\/[a-f0-9-]+(?:\/stats)?$/.test(path))return true;
@@ -404,6 +411,8 @@ export function routeFamily(path) {
   if(/^\/draft\/v1\/shared-runs\/[a-f0-9]{24}$/.test(path))return 'draft_shared_read';
   if(/^\/draft\/v1\/creator-challenges\/[a-z0-9-]{1,64}$/.test(path))return 'draft_creator_challenge_read';
   for(const name of ['leaderboard','daily-status','capabilities','practice-sets','set-catalog'])if(path==='/draft/v1/'+name)return 'draft_'+name.replaceAll('-','_');
+  if(path==='/draft/v1/practice-filters/count')return 'draft_practice_filter_count';
+  if(path==='/draft/v1/practice-filters/values')return 'draft_practice_filter_values';
   if(/^\/growth\/v1\/(player\/)?session$/.test(path))return 'player_session';
   if(/^\/growth\/v1\/(mobile\/)?account(?:\/|$)/.test(path))return 'account';
   if(/^\/growth\/v1\/(mobile\/)?profile(?:\/|$)/.test(path))return 'profile';
