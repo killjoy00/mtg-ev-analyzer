@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 const NAMES=['0092_filtered_practice_attributes.sql','0093_filtered_practice_details.sql','0094_filtered_practice_matrix.sql','0095_filtered_practice_sessions.sql','0096_filtered_practice_usage_index.sql'];
 const read=name=>fs.readFileSync('migrations/'+name,'utf8');
-test('filtered Practice schema stays on the isolated backend CI path only',()=>{
+test('filtered Practice schema ships on the production release path and its CI and load fixtures',()=>{
  const manifest=JSON.parse(fs.readFileSync('migrations/manifest.json','utf8'));
  const positions=NAMES.map(name=>manifest.ordered.indexOf(name));
  assert.ok(positions.every((p,i)=>p>=0&&(i===0||p>positions[i-1])),'migrations are ordered');
- for(const name of NAMES)assert.deepEqual(Object.entries(manifest.release_paths).filter(([,p])=>p.migrations.includes(name)).map(([k])=>k),['backend-gate-backlog']);
+ for(const name of NAMES)assert.deepEqual(Object.entries(manifest.release_paths).filter(([,p])=>p.migrations.includes(name)).map(([k])=>k).sort(),['backend-gate-backlog','launch-distributed','launch-load','secure-auth-release']);
 });
 test('readiness is tied to the derivation version, layout and every fact writer',()=>{
  const [schema,writer]=NAMES.map(read);

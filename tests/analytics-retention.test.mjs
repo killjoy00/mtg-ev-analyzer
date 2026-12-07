@@ -38,5 +38,5 @@ test('the additive isolation migration counts Custom Practice in the career funn
  assert.doesNotMatch(membership,/s\.practice_filters IS NULL/);
  assert.match(membership,/s\.practice_filters IS NOT NULL OR s\.environment='powered-cube'/);
  const manifest=JSON.parse(fs.readFileSync('migrations/manifest.json','utf8'));
- assert.deepEqual(Object.entries(manifest.release_paths).filter(([,x])=>x.migrations.includes('0097_custom_practice_measurement_exclusion.sql')).map(([key])=>key),['backend-gate-backlog']);
+ assert.deepEqual(Object.entries(manifest.release_paths).filter(([,x])=>x.migrations.includes('0097_custom_practice_measurement_exclusion.sql')).map(([key])=>key).sort(),['backend-gate-backlog','launch-distributed','launch-load','secure-auth-release']);
 });
