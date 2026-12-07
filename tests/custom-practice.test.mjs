@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {knownFilters,savedCustomPractice,saveCustomPractice,NOT_ENOUGH_PICKS} from '../custom-practice.mjs';
+import {knownFilters,savedCustomPractice,saveCustomPractice,NOT_ENOUGH_PICKS,orderSets,setSummary} from '../custom-practice.mjs';
 import {FILTER_PRESETS,normalizePracticeFilters} from '../practice-filter-catalog.mjs';
 import {NOT_ENOUGH_PICKS_MESSAGE} from '../worker/filtered-practice-sampler.mjs';
 
@@ -30,4 +30,15 @@ test('Custom Practice results offer no friend share or share link',async()=>{
   const source=readFileSync(new URL('../draft-run-product.mjs',import.meta.url),'utf8');
   assert.match(source,/\$\{run\.day\|\|run\.practice_filters\?'':'<button class="button secondary" id="run-share">Challenge a friend<\/button><button class="button secondary" id="run-copy-result"/);
   assert.match(source,/if\(shareButton\)shareButton\.onclick=/);
+});
+
+test('sets list newest first and the closed Sets row stays short',()=>{
+  const sets=[{set_id:'ktk',set_name:'Khans of Tarkir',release_date:'2014-09-26'},{set_id:'hob',set_name:'The Hobbit',release_date:'2026-11-14'},{set_id:'aaa',set_name:'Alpha',release_date:null}];
+  assert.deepEqual(orderSets(sets).map(s=>s.set_id),['hob','ktk','aaa']);
+  assert.equal(setSummary([],30),'None chosen');
+  assert.equal(setSummary(['The Hobbit'],30),'The Hobbit');
+  assert.equal(setSummary(['The Hobbit','Khans of Tarkir'],30),'The Hobbit, Khans of Tarkir');
+  assert.equal(setSummary(['A','B','C','D'],30),'A +3 more');
+  assert.equal(setSummary(Array.from({length:30},(_,i)=>'S'+i),30),'All sets (30)');
+  assert.equal(setSummary(['Only'],1),'Only');
 });

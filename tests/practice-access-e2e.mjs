@@ -37,6 +37,16 @@ try{
  await page.goto(base+'/?game=draft-run&custom=1');
  await page.getByRole('heading',{name:'Custom Practice'}).waitFor();
  assert.equal(await page.locator('input:checked').count(),1);
+ // Many sets: search narrows the list, and All sets / Clear change every box.
+ await page.getByLabel('Search sets').fill('marvel');
+ assert.equal(await page.locator('[data-set-name]:visible').count(),1);
+ await page.getByLabel('Search sets').fill('');
+ await page.getByRole('button',{name:'All sets',exact:true}).click();
+ assert.equal(await page.locator('[data-set-summary]').textContent(),'All sets (3)');
+ await page.getByRole('button',{name:'Clear',exact:true}).click();
+ assert.equal(await page.locator('[data-set-summary]').textContent(),'None chosen');
+ await page.getByRole('status').filter({hasText:'Choose at least one set.'}).waitFor();
+ await page.getByLabel('The Hobbit').check();
  await page.getByLabel('Marvel Super Heroes').check();
  const status=page.getByRole('status');
  const start=page.getByRole('button',{name:'Start practice',exact:true});
@@ -55,7 +65,7 @@ try{
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
  await page.screenshot({path:'artifacts/custom-sets-mobile.png',fullPage:true});
  await start.click();
- await page.locator('.run-cards').waitFor();assert.deepEqual(selected,['hob','msh']);
+ await page.locator('.run-cards').waitFor();assert.deepEqual([...selected].sort(),['hob','msh']);
  assert.deepEqual(sentFilters,{difficulty:['hard']});
  assert.equal(await page.locator('[data-reroll="set"]').count(),0);
  assert.ok(await page.locator('[data-reroll="pack"]').isVisible());
