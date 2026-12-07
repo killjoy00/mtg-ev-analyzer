@@ -24,3 +24,10 @@ test('saved choices round-trip and tolerate bad storage',()=>{
 });
 
 test('the empty-state copy matches the server',()=>assert.equal(NOT_ENOUGH_PICKS,NOT_ENOUGH_PICKS_MESSAGE));
+
+test('Custom Practice results offer no friend share or share link',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const source=readFileSync(new URL('../draft-run-product.mjs',import.meta.url),'utf8');
+  assert.match(source,/\$\{run\.day\|\|run\.practice_filters\?'':'<button class="button secondary" id="run-share">Challenge a friend<\/button><button class="button secondary" id="run-copy-result"/);
+  assert.match(source,/if\(shareButton\)shareButton\.onclick=/);
+});
