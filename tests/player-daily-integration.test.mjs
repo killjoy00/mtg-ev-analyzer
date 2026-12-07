@@ -137,6 +137,10 @@ test('cached live picker uses eight deterministic round draws and correct enviro
     if(sql.startsWith('WITH available AS MATERIALIZED')){
      const m=sql.match(/AND p\.set_id=\$(\d+) AND p\.pick_number=\$(\d+)::int/),k=sql.match(/array_position\(\$(\d+)::text\[\],p.slot\)/);
      assert.match(sql,/round_candidates AS MATERIALIZED/);
+     assert.match(sql,/c.batch_id=b.id AND c.round=/);
+     assert.match(sql,/i.puzzle_id=c.puzzle_id COLLATE "C"/);
+     assert.match(sql,/r.puzzle_id=p.puzzle_id COLLATE "default"/);
+     assert.match(sql,/f.puzzle_id=p.puzzle_id COLLATE "default"/);
      assert.ok(m&&k);const set_id=params[Number(m[1])-1],pick_number=Number(params[Number(m[2])-1]),slot=JSON.parse('['+params[Number(k[1])-1].slice(1,-1)+']')[0];
      seen.push({set_id,pick_number,slot});
      const row={puzzle_id:set_id+':'+pick_number,source_draft_hash:set_id+':'+pick_number,set_id,pick_number,slot,trophy:.45,score:.75,trophy_card_id:'card'+pick_number};

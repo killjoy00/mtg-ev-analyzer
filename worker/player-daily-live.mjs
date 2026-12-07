@@ -52,6 +52,9 @@ export async function selectPreparedPlayerDaily(query,prepared,exclude,{clearEas
   const usedParam=bind(toPgArray([...used]),'::text[]');
   const recentParam=clearEasyEnabled&&!cube?bind(toPgArray([...recentEasy]),'::text[]'):null;
   // Restrict the expensive work to one materialized batch/round/slot pool.
+  // The inventory ID is C-collated; ratings and features are default-collated.
+  // Match each indexed key's collation explicitly, or the lateral lookups
+  // can degrade into per-candidate scans of the entire rating/feature tables.
   // Current-revision inventory and the cache cover all eligibility inputs.
   // Clear-Easy features remain live. Independently validate every chosen row
   // against the original full serving predicate before publication.
@@ -69,7 +72,16 @@ export async function selectPreparedPlayerDaily(query,prepared,exclude,{clearEas
   const row=(await query(`WITH available AS MATERIALIZED (
     WITH round_candidates AS MATERIALIZED (
       SELECT p.puzzle_id,p.set_id,p.source_draft_hash,p.pick_number,c.slot,c.trophy,c.score
-      ${k.from}
+      FROM draft_run_player_daily_batches b
+      CROSS JOIN LATERAL (
+       SELECT c.puzzle_id,c.round,c.slot,c.trophy,c.score FROM draft_run_player_daily_predictions c
+       WHERE c.batch_id=b.id AND c.round=${batchRound} AND c.slot=ANY(${requestedSlots}) OFFSET 0
+      ) c
+      CROSS JOIN LATERAL (
+       SELECT i.puzzle_id,i.set_id,i.source_draft_hash,i.pick_number FROM draft_run_serving_inventory i
+       WHERE i.snapshot_id=b.snapshot_id AND i.puzzle_id=c.puzzle_id COLLATE "C"
+       AND i.set_id=b.set_id AND i.pick_number=${pickParam} OFFSET 0
+      ) p
       WHERE ${k.where} AND p.set_id=${setParam} AND p.pick_number=${pickParam}
         AND b.set_id=${setParam} AND c.round=${batchRound}
         AND c.slot=ANY(${requestedSlots}) AND p.source_draft_hash<>ALL(${usedParam})
@@ -77,9 +89,9 @@ export async function selectPreparedPlayerDaily(query,prepared,exclude,{clearEas
     SELECT p.*,f.trophy_card_id,array_position(${requestedSlots},p.slot) slot_rank,${preference} preference
     FROM round_candidates p
     JOIN LATERAL (SELECT r.target_support_ratio FROM draft_run_puzzle_ratings r
-      WHERE r.puzzle_id=p.puzzle_id AND r.difficulty_version=${ratingParam} OFFSET 0) r ON true
+      WHERE r.puzzle_id=p.puzzle_id COLLATE "default" AND r.difficulty_version=${ratingParam} OFFSET 0) r ON true
     LEFT JOIN LATERAL (SELECT f.trophy_card_id,f.trophy_strength_margin,f.trophy_off_colour
-      FROM draft_run_puzzle_selection_features f WHERE f.puzzle_id=p.puzzle_id AND f.feature_version=${featureParam} OFFSET 0) f ON true
+      FROM draft_run_puzzle_selection_features f WHERE f.puzzle_id=p.puzzle_id COLLATE "default" AND f.feature_version=${featureParam} OFFSET 0) f ON true
   ), best_slot AS (SELECT min(slot_rank) rank FROM available),
   best_preference AS (SELECT max(preference) pref FROM available,best_slot WHERE slot_rank=rank),
   pool AS (SELECT a.* FROM available a,best_slot,best_preference WHERE a.slot_rank=rank AND a.preference=pref)
