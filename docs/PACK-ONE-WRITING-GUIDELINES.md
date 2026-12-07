@@ -58,6 +58,52 @@ Follow the design system's [dates and times](DESIGN-SYSTEM.md#human-readable-dat
 - Approved result copy (use the actual run length): "Your final score is the average of your 8 picks. Match the trophy drafter for 100 points. Other picks earn up to 95 points, depending on how strongly the model supports them relative to its top pick."
 - On the detailed scoring page, explain that these are estimates and retain the qualifications and examples. Don't reproduce a full technical explanation on every result. For the short reveal, use: “The trophy pick earns 100 points. Other picks can earn up to 95.” Label normalized estimates “Model rating” and explain that the top pick is 100%, other cards are rated against it, and these are not win rates.
 
+## Owner-authored Patreon articles
+
+### Scope and purpose
+
+These articles are about **Pack One**: why it exists, how it works, the choices behind its design, what its research has found, and what the game can and cannot tell players about their picks. Write for Magic drafters, using familiar drafting situations to make Pack One's choices understandable. Do not substitute a general Magic strategy article, broad Limited research article, or a promotional feature list. Magic research belongs here when it illuminates a real Pack One question. The product charter's priorities remain: a fun game first, an educational foundation second.
+
+These are longer, owner-authored articles, not automated Pack One Lab features, daily pick posts, season reports or short interface copy. Keep those formats and their existing contracts separate.
+
+### Voice and editorial approach
+
+- Use the first-person singular for the owner's actual work, choices, goals and opinions: "I tested", "I realized", "I'm keeping". Address the reader naturally as "you". Do not use authorial "we", fabricate personal experiences, or assign the owner an opinion, finding or commitment they have not supplied or approved.
+- Open with a concrete Pack One question, decision, change or history. A familiar drafting dilemma can establish why the subject matters, but bring it back to Pack One. Skip generic introductions and product-marketing language.
+- Explain the actual problem that prompted the work, the alternatives considered, the evidence, and what changed or stayed the same. A development retrospective can follow a chronology of real changes; a research article can follow an objection and the checks used to address it. These are options, not required templates.
+- Use short, natural paragraphs, contractions, simple descriptive headings where useful, and ordinary Magic terms. Explain what a technical concept means in a drafting situation before introducing jargon or acronyms. Avoid forced rhetorical contrasts, em dashes, stock transitions, and elaborate conclusions.
+- Give the research enough substance. Explain what was compared, the source, relevant sample sizes and cohort, and what a measure actually means. Prefer frequencies such as "12 in 100" or "7 to 8 more times out of every 100 picks" when appropriate. Report relevant second checks, subgroup differences, null findings and limitations, not just the most favorable result. Never manufacture numbers or conflate percentage points with relative improvement.
+- Be willing to describe mistakes, modest improvements, feedback that prompted a change, and unsuccessful experiments. Explain how the evidence relates to a concrete Pack One decision. Do not force an improvement story when the evidence supports keeping something unchanged.
+- Maintain the distinction between matching the trophy drafter, predicting strong-player picks, model-based partial credit, and winning games. A trophy shows that a draft succeeded, not that every pick was optimal. Model agreement and observed pick prediction are not proof of an objectively correct pick or better results. Acknowledge reasonable disagreement and keep the game enjoyable.
+- Use specific dates, version names, and release status only when verified. Keep historical claims in their historical context; don't reuse an old article's numbers as a current finding. Use actual or clearly hypothetical drafting examples, not invented observations.
+- Close with a concrete implication for the game or its players, or a sincere acknowledgment when appropriate. A simple Play Pack One link is enough; avoid repeated calls to action or a forced sales pitch.
+
+### Approved editorial references
+
+**[Seven Versions](https://www.patreon.com/PackOne/posts/seven-versions-177306231)** (owner-supplied complete text; V7 launch, December 4, 2026).
+
+A development retrospective explaining how scoring evolved, why each version was built, what did and didn't improve, and what a Pack One score means. It uses a clear chronological structure, concrete examples of color commitment and splashing, plain-language held-out testing results, and a candid distinction between improved prediction and unchanged correlation with wins. The article ends by putting fun ahead of educational ambition and thanking players for useful feedback.
+
+Representative lines from the supplied article:
+
+- "It's figuring out how many points to give those other cards that I've spent so much time working on."
+- "Not the most exciting update, but an important one for making sure the results were trustworthy."
+- "While V7 is substantially better at predicting those picks, its scores are about as closely correlated with winning as V6's."
+- "A good debate about a pick can be more valuable than getting 100 points for it."
+
+**Trophy-draft selection bias** (descriptive title; owner-supplied complete Patreon article; publication URL not supplied).
+
+A research-led explanation of why Pack One uses trophy drafts, including the strongest objection to that choice. It defines standout cards and weak packs in accessible terms, compares strong-player trophy and non-trophy cohorts across 27 sets, examines both opening and later picks and both ends of the pack-quality distribution, and explains why the findings supported keeping the existing source and selection approach. It does not treat successful drafting as perfect drafting.
+
+Representative lines from the supplied article:
+
+- "Draft is hard to untangle."
+- "The gap mostly goes away after the opener"
+- "The bias is real (these players did trophy after all), but it's mild."
+- "Sometimes you see what they took and still like your pick."
+
+Use the articles as examples of voice, substance and scope, not as mandatory outlines or a source of claims for unrelated work. Future articles should have their own Pack One question and verified evidence.
+
 ## Before merging
 
 1. Read the copy aloud in the screen or message where it appears. Does it sound like something a player would say? Is every sentence useful and accurate?
