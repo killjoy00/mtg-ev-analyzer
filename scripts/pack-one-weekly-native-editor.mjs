@@ -128,7 +128,7 @@ const bodyControls=[
 const createName=/^(?:Create(?: a)?(?: post)?|Create icon|New post)$/i;
 const postName=/^(?:Post|New post|Create (?:a )?post)$/i;
 const newPostControls=[
- role('menuitem',postName),role('link',postName),role('button',postName),
+ role('menuitem',postName),role('link',/^Post$/i),role('button',/^Post$/i),
  p=>p.getByRole('menu').getByText(postName,{exact:true}),
  p=>p.getByRole('dialog').getByText(postName,{exact:true}),
  p=>p.getByText(/^Post$/i,{exact:true}).locator('xpath=ancestor-or-self::*[self::a or self::button or @role="menuitem" or @role="button"][1]')
