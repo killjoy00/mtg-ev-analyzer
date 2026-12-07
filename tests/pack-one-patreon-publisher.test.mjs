@@ -39,3 +39,13 @@ test('one packaged desktop entry, one shared lock and legacy auto-start retireme
  assert.match(read('scripts/package-weekly-windows.mjs'),/const entry='scripts\/pack-one-patreon-publisher\.mjs'/);
  assert.doesNotMatch(read('.github/workflows/patreon-desktop.yml'),/gh release create/);
 });
+
+test('desktop distinguishes creator connection from auto-posting status and disables concurrent actions',()=>{
+ const setup=readFileSync(new URL('../scripts/patreon-desktop/weekly_setup.py',import.meta.url),'utf8');
+ const main=readFileSync(new URL('../scripts/pack-one-patreon-publisher.mjs',import.meta.url),'utf8');
+ assert.match(setup,/NATIVE_CONNECTION_MESSAGES/);
+ assert.match(setup,/editor_status = tk.StringVar/);
+ assert.match(setup,/button.configure\(state='disabled' if value else 'normal'\)/);
+ assert.match(setup,/set_busy\(False\)/);
+ for(const code of ['native-editor-browser-closed','native-editor-creator-page-unrecognized','native-editor-creator-mismatch','native-editor-login-timeout']){assert.ok(setup.includes(code));assert.ok(main.includes(code));}
+});
