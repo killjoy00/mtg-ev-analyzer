@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {setTimeout as sleep} from 'node:timers/promises';
 import * as paired from './pack-one-weekly-private-runner.mjs';
 import {runPairedNativeTick} from './pack-one-weekly-native-runner.mjs';
+import {openNativeCreator} from './pack-one-weekly-native-editor.mjs';
 
 const STATUSES=new Set([
  'outside-window','waiting-feed','public-confirmed','already-verified','verified',
@@ -42,9 +43,17 @@ export async function runUnifiedTick({call,bridge,now=new Date(),
  }
  return result;
 }
-export async function publisherMain({env=process.env,once=false,check=false}={}){
+export async function publisherMain({env=process.env,once=false,check=false,connectNative=false}={}){
  const call=paired.createWeeklyApi({env});
  const bridge=(action,post)=>paired.callLocalBridge(action,post,{env});
+ if(connectNative){
+  const history=await call('status');
+  if(!Array.isArray(history.pending))throw Error('publisher-pairing-unavailable');
+  const session=await openNativeCreator({env,connect:true});
+  await session.close();
+  console.log('pack-one-publisher:native-editor-connected');
+  return;
+ }
  if(check){
   const result=await call('check');
   if(result.status!=='connections-verified')throw Error('publisher-connection-unavailable');
@@ -64,7 +73,7 @@ export async function publisherMain({env=process.env,once=false,check=false}={})
  }while(!once);
 }
 if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
- publisherMain({once:process.argv.includes('--once'),check:process.argv.includes('--check-config')}).catch(()=>{
+ publisherMain({once:process.argv.includes('--once'),check:process.argv.includes('--check-config'),connectNative:process.argv.includes('--connect-native-editor')}).catch(()=>{
   console.error('pack-one-publisher:configuration-unavailable');process.exitCode=1;
  });
 }
