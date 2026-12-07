@@ -102,6 +102,9 @@ class WeeklyPublisherSetupTests(unittest.TestCase):
         with patch.object(setup.subprocess, 'run', return_value=Mock(returncode=0, stdout='pack-one-publisher:'+json.dumps(status)+'\n')):
             self.assertEqual(setup.run_tick(ROOT, config), status)
             self.assertIn('public audience', setup.LANE_MESSAGES[status['recap']])
+        with patch.object(setup.subprocess, 'run', return_value=Mock(returncode=0, stdout='pack-one-publisher:native-diagnostic-verified\n')) as run:
+            self.assertEqual(setup.run_tick(ROOT, config, diagnostic=True), 'native-diagnostic-verified')
+            self.assertIn('--test-native-editor', run.call_args.args[0])
 
 if __name__ == '__main__':
     unittest.main()
