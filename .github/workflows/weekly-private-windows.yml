@@ -30,6 +30,12 @@ on:
       - 'tests/test_patreon_desktop.py'
       - 'tests/test_patreon_weekly_private.py'
       - '.github/workflows/weekly-private-windows.yml'
+      # Editor-only revisions ship as a tiny separately tested overlay.
+      - '!scripts/pack-one-weekly-native-editor.mjs'
+      - '!scripts/patreon-desktop/apply-editor-update.mjs'
+      - '!tests/pack-one-weekly-native.test.mjs'
+      - '!tests/pack-one-weekly-render-browser.mjs'
+      - '!tests/pack-one-weekly-editor-update.test.mjs'
   push:
     branches: [main]
     paths:
@@ -61,6 +67,12 @@ on:
       - 'tests/test_patreon_desktop.py'
       - 'tests/test_patreon_weekly_private.py'
       - '.github/workflows/weekly-private-windows.yml'
+      # Editor-only revisions ship as a tiny separately tested overlay.
+      - '!scripts/pack-one-weekly-native-editor.mjs'
+      - '!scripts/patreon-desktop/apply-editor-update.mjs'
+      - '!tests/pack-one-weekly-native.test.mjs'
+      - '!tests/pack-one-weekly-render-browser.mjs'
+      - '!tests/pack-one-weekly-editor-update.test.mjs'
   workflow_dispatch:
 permissions:
   contents: read
