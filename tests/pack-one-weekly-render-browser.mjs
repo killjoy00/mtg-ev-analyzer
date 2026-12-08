@@ -443,3 +443,33 @@ test('owner inline Basics menu selects PNG in Upload image dialog and confirms o
   }
  }finally{await browser.close();}
 });
+
+test('inspected Remirror aria-hidden insertion div follows active blank line; no generic or wrong-line click',async()=>{
+ const browser=await chromium.launch({headless:true});
+ try{
+  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/f2QAAAAASUVORK5CYII=','base64');
+  for(const variant of ['success','wrong-line','duplicate','outside-wrapper']){
+   const page=await browser.newPage({viewport:{width:900,height:620}});
+   const insertion='<div data-tag="remirror-floating-insertion-button" aria-hidden="true" style="--insertion-top: 0px; --insertion-height: 22px"></div>';
+   const html='<style>#wrap{position:relative;margin:25px 0 0 100px;width:500px}#body p{height:24px;line-height:24px;margin:8px 0}#body{outline:none} [data-tag=remirror-floating-insertion-button]{position:absolute;left:-40px;top:0;transform:translateY(var(--insertion-top));width:24px;height:var(--insertion-height);opacity:0;cursor:pointer}#wrap:hover [data-tag=remirror-floating-insertion-button]{opacity:1}[data-tag=remirror-floating-insertion-button]::after{content:"+"}#menu,#upload{position:fixed;top:50px;left:420px;background:white;padding:12px;border:1px solid black;z-index:10}</style>'+
+    '<button id="decoy" aria-label="Add media">+</button><button id="topimage">Image</button>'+
+    '<div id="wrap" data-tag="text-editor-remirror-wrapper"><div id="body" contenteditable="true"><p>Before</p><p>P1-marker-1</p><p>Middle</p><p>P1-marker-2</p><p>After</p></div>'+
+    (variant==='outside-wrapper'?'':insertion)+(variant==='duplicate'?insertion:'')+'</div>'+(variant==='outside-wrapper'?insertion:'')+
+    '<div id="menu" hidden><div>Basics</div><div role="button" tabindex="0" id="image"><span>Image</span></div><div>Paywall</div><div>Video</div><div>Audio</div><div>Others</div><div>Button</div><div>Divider</div><div>Attachments</div></div>'+
+    '<div id="upload" role="dialog" hidden><h2>Upload image</h2><button id="select">Select image file</button><input id="file" type="file" accept="image/png" hidden><input placeholder="Type or paste image URL"><button>Cancel</button><button id="confirm" disabled>Confirm</button></div>'+
+    '<script>window.wrong=0;window.plusClicks=0;window.confirmClicks=0;const wrap=document.querySelector("#wrap"),body=document.querySelector("#body"),menu=document.querySelector("#menu"),upload=document.querySelector("#upload"),file=document.querySelector("#file"),confirm=document.querySelector("#confirm");let target=null;document.querySelector("#decoy").onclick=()=>window.wrong++;document.querySelector("#topimage").onclick=()=>window.wrong++;function locate(){const n=getSelection().anchorNode,p=(n?.nodeType===1?n:n?.parentElement)?.closest("p");if(!p||!body.contains(p)||p.innerText.trim())return;target=p;for(const button of wrap.querySelectorAll("[data-tag=remirror-floating-insertion-button]")){button.style.setProperty("--insertion-top",(p.getBoundingClientRect().top-wrap.getBoundingClientRect().top'+(variant==='wrong-line'?'+80':'')+')+"px");button.style.setProperty("--insertion-height",p.getBoundingClientRect().height+"px")}}document.addEventListener("selectionchange",locate);wrap.addEventListener("mousemove",locate);for(const button of document.querySelectorAll("[data-tag=remirror-floating-insertion-button]"))button.onclick=()=>{window.plusClicks++;menu.hidden=false};document.querySelector("#image").onclick=()=>{menu.hidden=true;upload.hidden=false;confirm.disabled=true;file.value=""};document.querySelector("#select").onclick=()=>file.click();file.onchange=()=>{confirm.disabled=false};confirm.onclick=()=>{window.confirmClicks++;const img=document.createElement("img");img.src=URL.createObjectURL(file.files[0]);target.replaceWith(img);upload.hidden=true};</script>';
+   await page.setContent(html);
+   const body=page.locator('#body'),options={timeout:700,chooserTimeout:250,insertTimeout:1200};
+   if(variant==='success'){
+    for(const i of [1,2])await uploadInlineImage(page,body,'P1-marker-'+i,{id:'fixture-'+i,png},options);
+    assert.deepEqual(await body.evaluate(e=>[...e.children].map(c=>c.tagName)),['P','IMG','P','IMG','P']);
+    assert.deepEqual(await page.evaluate(()=>({wrong:window.wrong,plus:window.plusClicks,confirm:window.confirmClicks})),{wrong:0,plus:2,confirm:2});
+   }else{
+    await assert.rejects(()=>uploadInlineImage(page,body,'P1-marker-1',{id:'fixture',png},options),e=>e.nativeDiagnosticCode==='native-diagnostic-inline-plus');
+    assert.equal(await body.locator('img').count(),0);
+    assert.equal(await page.evaluate(()=>window.wrong+window.plusClicks+window.confirmClicks),0);
+   }
+   await page.close();
+  }
+ }finally{await browser.close();}
+});
