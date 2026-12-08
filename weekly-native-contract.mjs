@@ -7,6 +7,8 @@ export const nativeHash=value=>createHash('sha256').update(typeof value==='strin
 export const normalText=s=>String(s).replace(/\s+/gu,' ').trim();
 const ids=['week-mixed','week-powered-cube','week-latest','perfect-dailies','hardest-daily','easiest-pick','season-mixed','season-powered-cube','season-latest','weekly-footer'];
 const allowedLinks=new Set(Object.values(STORE_LINKS));
+// Use the same unmarked Latest Set play route as the Daily home CTA.
+export const LATEST_DAILY_LINK='https://packone.pro/?game=draft-run&set=latest&daily=1';
 export function nativeTitle(end){
  validWeekEnd(end);
  const e=new Date(end+'T12:00:00Z'),s=new Date(e);s.setUTCDate(s.getUTCDate()-6);
@@ -18,7 +20,7 @@ export function blockText(b){
  if(['p','h2','h3','link'].includes(b.type))return b.text;
  throw Error('native-block-type');
 }
-function articleTextManifest(editorial,title,orderedIds,{exactSlots=false}={}){
+function articleTextManifest(editorial,title,orderedIds,{exactSlots=false,seasonResults=false}={}){
  if(editorial?.title!==title||!Array.isArray(editorial.blocks)||editorial.blocks.length<10||editorial.blocks.length>4000||!Array.isArray(editorial.media))throw Error('native-editorial');
  const slots=[];
  const text=editorial.blocks.map(b=>{
@@ -29,16 +31,17 @@ function articleTextManifest(editorial,title,orderedIds,{exactSlots=false}={}){
   }
   const line=blockText(b);
   if(typeof line!=='string'||!normalText(line)||line.length>12000)throw Error('native-text');
-  if(b.type==='link'&&!allowedLinks.has(b.href))throw Error('native-link');
+  if(b.type==='link'&&!allowedLinks.has(b.href)&&!(seasonResults&&b.href===LATEST_DAILY_LINK))throw Error('native-link');
   return {type:b.type==='rank'?'p':b.type==='link'?'p':b.type,sha256:nativeHash(normalText(line)),...(b.type==='link'?{href:b.href}:{}),...(b.type==='rank'&&b.rank===1?{bold:true}:{})};
  });
  if(JSON.stringify(slots)!==JSON.stringify(editorial.media)||slots.length<4||slots.length>10||slots.some((s,i)=>i>0&&orderedIds.indexOf(s.id)<=orderedIds.indexOf(slots[i-1].id))||slots.at(-1)?.id!=='weekly-footer'||exactSlots&&slots.length!==orderedIds.length)throw Error('native-media-order');
  if(Object.values(STORE_LINKS).some(href=>text.filter(b=>b.href===href).length!==1))throw Error('native-store-links');
+ if(seasonResults&&text.filter(b=>b.href===LATEST_DAILY_LINK).length>1)throw Error('native-duplicate-daily-link');
  return text;
 }
 export function nativeTextManifest(editorial,end){return articleTextManifest(editorial,nativeTitle(end),ids);}
 const seasonIds=['season-mixed','season-powered-cube','season-latest','weekly-footer'];
-export function nativeSeasonTextManifest(editorial,seasonName){return articleTextManifest(editorial,seasonTitle('season-results',seasonName),seasonIds,{exactSlots:true});}
+export function nativeSeasonTextManifest(editorial,seasonName){return articleTextManifest(editorial,seasonTitle('season-results',seasonName),seasonIds,{exactSlots:true,seasonResults:true});}
 export function validateNativeMedia(manifest,text){
  if(!Array.isArray(manifest)||!Array.isArray(text)||manifest.length!==text.filter(b=>b.type==='image').length||manifest.length>10)throw Error('native-media-count');
  const slots=text.filter(b=>b.type==='image');
