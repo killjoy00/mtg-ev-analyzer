@@ -118,7 +118,8 @@ async function report(){
  }:null;
  const markerState=['lookup-missing','lookup-ambiguous','lookup-unsafe','selection','clear','caret','line'].includes(d.markerState)?d.markerState:null;
  const plusState=['missing','ambiguous','caret-lost','hidden','geometry','blocked','click'].includes(d.plusState)?d.plusState:null;
- const text=JSON.stringify({version:1,stage:allowedStages.has(d.stage)?d.stage:'unknown',code,mediaIndex:count(d.mediaIndex,10),markerState,plusState,layout,controls},null,2);
+ const clearState=['marker-present','content-changed','slot-missing','slot-ambiguous','slot-unsafe','slot-shifted'].includes(d.clearState)?d.clearState:null;
+ const text=JSON.stringify({version:1,stage:allowedStages.has(d.stage)?d.stage:'unknown',code,mediaIndex:count(d.mediaIndex,10),markerState,clearState,plusState,layout,controls},null,2);
  console.log(text);
  const clip=spawnSync('clip.exe',[],{input:text,windowsHide:true});
  if(clip.status===0)console.log('Safe diagnostic report copied. Paste it into chat if needed.');

@@ -346,16 +346,25 @@ export async function openBlankNativePost(session,{timeout=16000,findTimeout=250
 
 // Extract only semantic content and image properties. This callback runs in
 // Chromium and returns no DOM HTML, screenshots, cookies or provider tokens.
-export function scanNativeElements(root){
+export function scanNativeElements(root,inline=false){
  const norm=s=>String(s||'').replace(/\s+/gu,' ').trim();
+ const paragraphs=inline?[...root.querySelectorAll('p')]:[];
  return [...root.querySelectorAll('h2,h3,p,img')].flatMap(el=>{
   const rect=el.getBoundingClientRect();
   if(!rect.width||!rect.height||getComputedStyle(el).visibility==='hidden'||getComputedStyle(el).display==='none')return [];
   if(el.tagName==='IMG')return [{type:'image',width:el.naturalWidth,height:el.naturalHeight,
    renderedWidth:rect.width,renderedHeight:rect.height,left:rect.left,right:rect.right,viewport:window.innerWidth,complete:el.complete}];
-  const value=norm(el.innerText||el.textContent);if(!value)return [];
+  const value=norm(el.innerText||el.textContent);
+  const paragraphIndex=inline&&el.tagName==='P'?paragraphs.indexOf(el):-1;
+  const safe=inline&&paragraphIndex>=0&&el.isContentEditable&&
+   !el.querySelector('img,video,audio,iframe,figure,object,embed,button,input,textarea,a[href],[contenteditable="false"]');
+  if(!value||!value.replace(/[\s\u200b\u2060\ufeff]/gu,'')){
+   // Normal public verification ignores empty markup; insertion proof
+   // retains its semantic location and whether the paragraph is editable.
+   return inline&&paragraphIndex>=0?[{type:'blank',paragraphIndex,safe}]:[];
+  }
   const links=[...el.querySelectorAll('a[href]')].map(a=>a.href);
-  return [{type:el.tagName.toLowerCase(),text:value,left:rect.left,right:rect.right,viewport:window.innerWidth,fontSize:parseFloat(getComputedStyle(el).fontSize),overflow:el.scrollWidth>el.clientWidth+2,bold:[...el.querySelectorAll('strong,b')].some(b=>norm(b.innerText||b.textContent)===value),links}];
+  return [{type:el.tagName.toLowerCase(),text:value,left:rect.left,right:rect.right,viewport:window.innerWidth,fontSize:parseFloat(getComputedStyle(el).fontSize),overflow:el.scrollWidth>el.clientWidth+2,bold:[...el.querySelectorAll('strong,b')].some(b=>norm(b.innerText||b.textContent)===value),links,...(inline?{paragraphIndex,safe}:{})}];
  });
 }
 export function matchNativeElements(actual,pack,{exact=false,publicView=false}={}){
@@ -392,7 +401,29 @@ async function writeClipboard(page,html,plain){
 const inlineCodes=new Set(['native-diagnostic-inline-marker','native-diagnostic-inline-plus','native-diagnostic-inline-menu','native-diagnostic-inline-dialog','native-diagnostic-inline-file','native-diagnostic-inline-confirm','native-diagnostic-inline-inserted','native-diagnostic-inline-alt']);
 const inlineError=code=>Object.assign(Error(code),{nativeDiagnosticCode:code});
 const markerStates=new Set(['lookup-missing','lookup-ambiguous','lookup-unsafe','selection','clear','caret','line']);
-const markerError=state=>Object.assign(inlineError('native-diagnostic-inline-marker'),{markerState:state});
+const clearStates=new Set(['marker-present','content-changed','slot-missing','slot-ambiguous','slot-unsafe','slot-shifted']);
+const markerError=(state,reason)=>Object.assign(inlineError('native-diagnostic-inline-marker'),{markerState:state,clearState:reason});
+// One ordered semantic scan for insertion, recovery and resume. Extra
+// empty paragraphs and image-load geometry are not article content.
+async function inlineArticleState(body,markers){
+ const semantic=[],blanks=[];
+ for(const item of await body.evaluate(scanNativeElements,true)){
+  if(item.type==='blank'){blanks.push({...item,at:semantic.length});continue;}
+  const token=item.type==='p'?String(item.text||'').replace(/[\s\u200b\u2060\ufeff]/gu,''):null;
+  semantic.push(markers.has(token)?{...item,text:token}:item);
+ }
+ return {semantic,blanks};
+}
+function inlineSemanticKey(semantic){
+ return nativeHash(semantic.map(item=>item.type==='image'?{type:'image'}:
+  {type:item.type,text:normalText(item.text),links:item.links||[],bold:item.bold===true}));
+}
+function blankAt(state,at){
+ const candidates=state.blanks.filter(b=>b.at===at);
+ const eligible=candidates.filter(b=>b.safe);
+ if(eligible.length===1)return {index:eligible[0].paragraphIndex,reason:null};
+ return {index:null,reason:eligible.length?'slot-ambiguous':candidates.length?'slot-unsafe':'slot-missing'};
+}
 const plusStates=new Set(['missing','ambiguous','caret-lost','hidden','geometry','blocked','click']);
 const plusError=state=>Object.assign(inlineError('native-diagnostic-inline-plus'),{plusState:state});
 // A unique whole ASCII nonce paragraph, not a substring or visual line.
@@ -487,25 +518,56 @@ async function restoreInlineCaret(page,body,index,{keep=false}={}){
  line=await liveInlineLine(body,index);
  return line&&await inlineSelectionIs(paragraph,'',{collapse:true})?line:null;
 }
-async function prepareInlineParagraph(page,body,marker,blank,timeout){
- const {index,snapshot,paragraph}=await exactInlineTarget(body,marker,blank,timeout);
+async function prepareInlineParagraph(page,body,marker,blank,timeout,slot=null){
+ const initial=await exactInlineTarget(body,marker,blank,timeout);
+ const markers=new Set([marker]),before=await inlineArticleState(body,markers);
+ const at=blank?before.blanks.find(b=>b.safe&&b.paragraphIndex===initial.index)?.at:
+  before.semantic.findIndex(b=>b.type==='p'&&b.paragraphIndex===initial.index&&b.text===marker);
+ if(!Number.isInteger(at)||at<0||(slot!==null&&at!==slot))throw markerError('clear','slot-shifted');
+ if(blank&&blankAt(before,at).index!==initial.index)throw markerError('clear','slot-ambiguous');
+ const expected=before.semantic.filter((_,i)=>blank||i!==at);
+ const key=inlineSemanticKey(expected),original=inlineSemanticKey(before.semantic);
  if(!blank){
-  await selectInlineMarker(page,paragraph,marker);
+  await selectInlineMarker(page,initial.paragraph,marker);
   await page.keyboard.press('Backspace');
  }
- // Reacquire the line after rerender. All other paragraph text must be
- // unchanged; a misplaced or ambiguous deletion never proceeds to upload.
+ // Resolve the logical gap on every re-read. Raw paragraph counts and
+ // indices can change when the editor wraps an image, normalizes a blank
+ // or inserts/removes a spacer. Never accept a changed article.
+ let reason='slot-missing';
+ const resolveIndex=async()=>{
+  const current=await inlineArticleState(body,markers),currentKey=inlineSemanticKey(current.semantic);
+  if(currentKey!==key){reason=!blank&&currentKey===original?'marker-present':'content-changed';return null;}
+  const candidate=blankAt(current,at);
+  reason=candidate.reason;
+  return candidate.index;
+ };
+ let index=null;
  const until=Date.now()+Math.min(timeout,3500);
  do{
-  const after=await inlineParagraphs(body);
-  if(after.length===snapshot.length&&after.every((p,i)=>i===index?
-    p.safe&&p.token===''&&p.visual===''&&p.visible:p.text===snapshot[i].text&&p.token===snapshot[i].token))break;
-  if(Date.now()>=until)throw markerError('clear');
+  index=await resolveIndex();
+  if(index!==null||Date.now()>=until)break;
   await sleep(100);
  }while(true);
+ // Retry with Delete only if the complete original content is unchanged.
+ // Never retry after partial deletion or changes to neighboring blocks.
+ if(index===null&&reason==='marker-present'&&!blank){
+  const target=await exactInlineTarget(body,marker,null,timeout);
+  const state=await inlineArticleState(body,markers);
+  if(inlineSemanticKey(state.semantic)!==original||state.semantic[at]?.paragraphIndex!==target.index)throw markerError('clear','content-changed');
+  await selectInlineMarker(page,target.paragraph,marker);
+  await page.keyboard.press('Delete');
+  const retryUntil=Date.now()+Math.min(timeout,3500);
+  do{
+   index=await resolveIndex();
+   if(index!==null||Date.now()>=retryUntil)break;
+   await sleep(100);
+  }while(true);
+ }
+ if(index===null)throw markerError('clear',reason);
  const line=await restoreInlineCaret(page,body,index,{keep:!blank});
  if(!line)throw markerError('caret');
- return {index,line};
+ return {index,line,resolveIndex};
 }
 const plusName=/^(?:\+|Add media|Insert media|Insert content|Add content|Insert block|Add block|Insert)$/i;
 const imageName=/^Image$/i;
@@ -530,10 +592,10 @@ async function liveInlineLine(body,index){
   return {x:rect.x+Math.min(10,rect.width/2),left:rect.left,y:rect.y+rect.height/2,height:rect.height};
  },index);
 }
-async function remirrorPlus(page,body,wrapper,timeout,index){
+async function remirrorPlus(page,body,wrapper,timeout,index,resolveIndex){
  const button=wrapper.locator(remirrorInsertion),until=Date.now()+timeout;
  let recovered=false,refreshAt=Date.now()+Math.min(1200,timeout/2),last='missing';
- const inspect=()=>body.evaluate((e,index)=>{
+ const inspect=at=>body.evaluate((e,index)=>{
   const w=e.closest('[data-tag="text-editor-remirror-wrapper"],#text-editor-remirror-wrapper');
   if(!w)return {count:0,reason:'missing'};
   const nodes=w.querySelectorAll('[data-tag="remirror-floating-insertion-button"]');
@@ -550,8 +612,11 @@ async function remirrorPlus(page,body,wrapper,timeout,index){
   const target=document.elementFromPoint(x,y);
   const hit=!!target&&(target===item||item.contains(target));
   return {count:1,x,y,hit,reason:hit?null:'blocked'};
- },index);
+ },at);
  do{
+  const currentIndex=await resolveIndex();
+  if(currentIndex===null)throw markerError('clear','slot-shifted');
+  index=currentIndex;
   let line=await liveInlineLine(body,index);
   // The first hover can coincide with autosave, an image layout update
   // or loss of the editor's selection. Re-anchor once on the same verified
@@ -564,12 +629,12 @@ async function remirrorPlus(page,body,wrapper,timeout,index){
   }
   // Refresh the actual hover-driven line position after scroll/reflow.
   await page.mouse.move(line.x,line.y);
-  let state=await inspect();
+  let state=await inspect(index);
   last=state.reason||last;
   if(state.count>1)throw plusError('ambiguous');
   if(state.count===1&&Number.isFinite(state.x)&&Number.isFinite(state.y)){
    await page.mouse.move(state.x,state.y);
-   state=await inspect();
+   state=await inspect(index);
    last=state.reason||last;
    // A normal locator click performs Playwright's own actionability
    // checks as well; no forced or scripted clicks on a hidden element.
@@ -580,11 +645,11 @@ async function remirrorPlus(page,body,wrapper,timeout,index){
  }while(true);
  throw plusError(last);
 }
-async function inlinePlus(page,body,line,timeout,index){
+async function inlinePlus(page,body,line,timeout,index,resolveIndex){
  const wrapper=body.locator(remirrorWrapper);
  const wrappers=await wrapper.count();
  if(wrappers>1)throw inlineError('native-diagnostic-inline-plus');
- if(wrappers===1)return remirrorPlus(page,body,wrapper,timeout,index);
+ if(wrappers===1)return remirrorPlus(page,body,wrapper,timeout,index,resolveIndex);
  // Older layouts without the inspected Remirror wrapper retain their
  // existing semantic and geometry-based path.
  const named=await control(page,[role('button',plusName),p=>p.getByTitle(plusName).locator('xpath=ancestor-or-self::*[self::button or @role="button"][1]')],Math.min(1000,timeout));
@@ -712,7 +777,7 @@ async function clickFileChooser(page,button,media,timeout){
  await chooser.setFiles({name:media.id+'.png',mimeType:'image/png',buffer:media.png});
  return true;
 }
-export async function uploadInlineImage(page,body,marker,media,{timeout=12000,chooserTimeout=3500,insertTimeout=45000,blank=null}={}){
+export async function uploadInlineImage(page,body,marker,media,{timeout=12000,chooserTimeout=3500,insertTimeout=45000,blank=null,slot=null}={}){
  const before=await body.locator('img').count(),url=page.url(),draft=scopedNativeDraft(page);
  const unchanged=()=>{
   if(page.isClosed())return false;
@@ -723,16 +788,18 @@ export async function uploadInlineImage(page,body,marker,media,{timeout=12000,ch
  const inserted=async()=>unchanged()&&await body.locator('img').count()===before+1;
  let stage='native-diagnostic-inline-marker';
  try{
-  const {index,line}=await prepareInlineParagraph(page,body,marker,blank,timeout);
+  const {index,line,resolveIndex}=await prepareInlineParagraph(page,body,marker,blank,timeout,slot);
   stage='native-diagnostic-inline-plus';
   const priorImages=await visibleImageHandles(page);
   let image=null;
   try{
    const hadImage=priorImages.length>0||!!await exactAction(page,imageName);
    await page.mouse.move(line.x,line.y);
-   const plus=await inlinePlus(page,body,line,timeout,index);
+   const plus=await inlinePlus(page,body,line,timeout,index,resolveIndex);
    if(!plus)throw plusError('missing');
-   if(!unchanged()||!await liveInlineLine(body,index))throw plusError('caret-lost');
+   const currentIndex=await resolveIndex();
+   if(currentIndex===null)throw markerError('clear','slot-shifted');
+   if(!unchanged()||!await liveInlineLine(body,currentIndex))throw plusError('caret-lost');
    try{await plus.click();}catch{throw plusError('click');}
    stage='native-diagnostic-inline-menu';
    image=await inlineImageMenu(page,body,priorImages,timeout,{legacy:!hadImage&&await body.locator(remirrorWrapper).count()===0});
@@ -1208,11 +1275,7 @@ async function openDiagnosticDraft(session,checkpoint){
 export async function inspectDiagnosticProgress(body,pack,markers){
  const count=await body.locator('img').count();
  if(count>pack.media_manifest.length||await body.locator('video,audio,iframe,object,embed,[data-type="paywallBreakpoint"],[data-type="paywall"]').count())throw diagnosticResumeError();
- const markerValues=new Set(markers.values());
- const actual=(await body.evaluate(scanNativeElements)).flatMap(element=>{
-  const token=element.type==='p'?String(element.text||'').replace(/[\s\u200b\u2060\ufeff]/gu,''):null;
-  return markerValues.has(token)?[{...element,text:token}]:token===''?[]:[element];
- });
+ const state=await inlineArticleState(body,new Set(markers.values())),actual=state.semantic;
  let index=0,missing=-1;
  const build=skip=>{
   let i=0;
@@ -1228,22 +1291,9 @@ export async function inspectDiagnosticProgress(body,pack,markers){
  };
  if(matchNativeElements(actual,build(false),{exact:true}))return {count,blank:null};
  if(count===pack.media_manifest.length||!matchNativeElements(actual,build(true),{exact:true})||missing<0)throw diagnosticResumeError();
- // Index among semantic elements, with empty paragraphs included only
- // for resolving the exact missing position. No DOM text is exported.
- const blanks=await body.evaluate((root,at)=>{
-  let semantic=0;const candidates=[];
-  const visible=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width&&r.height&&s.visibility!=='hidden'&&s.display!=='none';};
-  for(const e of root.querySelectorAll('h2,h3,p,img')){
-   if(!visible(e))continue;
-   if(e.tagName==='IMG'||String(e.innerText||e.textContent||'').replace(/[\s\u200b\u2060\ufeff]/gu,'')){semantic++;continue;}
-   if(e.tagName==='P'&&semantic===at&&!e.querySelector('img,video,audio,iframe,figure,object,embed')){
-    candidates.push([...root.querySelectorAll('p')].indexOf(e));
-   }
-  }
-  return candidates;
- },missing);
- if(blanks.length!==1)throw diagnosticResumeError();
- return {count,blank:body.locator('p').nth(blanks[0])};
+ const blank=blankAt(state,missing);
+ if(blank.index===null)throw diagnosticResumeError();
+ return {count,blank:body.locator('p').nth(blank.index)};
 }
 // Capture only enumerated structural information from the synthetic test.
 // No page text, arbitrary attributes, screenshots, draft URLs/IDs, account
@@ -1252,7 +1302,7 @@ async function writeDiagnosticReport(env,page,stage,error,mediaIndex){
  const {dir,report}=diagnosticPaths(env);
  await mkdir(dir,{recursive:true});
  const safeCode=nativeNavigationDiagnosticCode(error?.nativeDiagnosticCode)||null;
- const info={version:1,stage,code:safeCode,mediaIndex:Math.max(0,Math.min(10,mediaIndex)),markerState:markerStates.has(error?.markerState)?error.markerState:null,plusState:plusStates.has(error?.plusState)?error.plusState:null,layout:null,controls:null};
+ const info={version:1,stage,code:safeCode,mediaIndex:Math.max(0,Math.min(10,mediaIndex)),markerState:markerStates.has(error?.markerState)?error.markerState:null,clearState:clearStates.has(error?.clearState)?error.clearState:null,plusState:plusStates.has(error?.plusState)?error.plusState:null,layout:null,controls:null};
  if(!page.isClosed()&&creatorUrl(page)){
   info.layout=await inspectNativeEditorLayout(page).catch(()=>null);
   info.controls=await page.evaluate(()=>{
@@ -1307,7 +1357,12 @@ export async function publishNativeInEditor({session,editorial,media,pack,onSubm
   if(checkpoint&&!empty){
    // Re-read the whole synthetic draft, even if the previous run
    // stopped during an uncertain file upload or after Preview.
-   progress=await inspectDiagnosticProgress(body,pack,markers);
+   const resumeUntil=Date.now()+30000;
+   do{
+    try{progress=await inspectDiagnosticProgress(body,pack,markers);break;}
+    catch(error){if(Date.now()>=resumeUntil)throw error;}
+    await sleep(250);
+   }while(true);
   }else{
    await title.fill(draftTitle);
    if(await titleValue(title)!==draftTitle)throw Error('native-editor-title-mismatch');
@@ -1321,8 +1376,22 @@ export async function publishNativeInEditor({session,editorial,media,pack,onSubm
    const m=media[i];
    mediaIndex=i+1;
    stage='inline-upload';
+   if(editor.draftId&&scopedNativeDraft(page)?.id!==editor.draftId)throw diagnosticResumeError();
    if(nativeHash(m.png)!==pack.media_manifest[i].sha256)throw Error('native-editor-media-changed');
-   await uploadInlineImage(page,body,markers.get(m.id),m,{blank:i===progress.count?progress.blank:null});
+   const slot=pack.text_manifest.findIndex(b=>b.type==='image'&&b.id===m.id);
+   if(slot<0)throw Error('native-editor-media-changed');
+   let current;
+   const readyUntil=Date.now()+30000;
+   do{
+    try{
+     const candidate=await inspectDiagnosticProgress(body,pack,markers);
+     if(candidate.count===i&&(!candidate.blank||(diagnostic&&checkpoint&&i===progress.count&&progress.blank))){current=candidate;break;}
+    }catch{}
+    if(Date.now()>=readyUntil)throw markerError('clear','content-changed');
+    await sleep(250);
+   }while(true);
+   if(editor.draftId&&scopedNativeDraft(page)?.id!==editor.draftId)throw diagnosticResumeError();
+   await uploadInlineImage(page,body,markers.get(m.id),m,{blank:current.blank,slot});
    const images=body.locator('img');
    const until=Date.now()+45000;
    while(await images.count()!==i+1){if(Date.now()>=until)throw inlineError('native-diagnostic-inline-inserted');await sleep(250);}
