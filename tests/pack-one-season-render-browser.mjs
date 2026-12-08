@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {captureSeasonEditorial,captureNativeSeasonResults,seasonEditorialHtml} from '../scripts/pack-one-season-render.mjs';
 import {buildSeasonResultsEditorial} from '../scripts/pack-one-weekly-editorial.mjs';
-import {nativeSeasonPackage,checkNativePackage} from '../weekly-native-contract.mjs';
+import {nativeSeasonPackage,checkNativePackage,LATEST_DAILY_LINK} from '../weekly-native-contract.mjs';
 import {loadWeeklyBrand,jpegDimensions} from '../scripts/pack-one-weekly-render.mjs';
 import {seasonArticle,guideArticle,corpusGuideArticle} from './fixtures/pack-one-season-articles.mjs';
 const art='<svg xmlns="http://www.w3.org/2000/svg" width="250" height="350"><rect width="250" height="350" fill="#dce6ed"/><rect x="10" y="60" width="230" height="160" fill="#94b5ce"/></svg>';
@@ -26,6 +26,7 @@ test('both actual mobile composites include the complete branded content and fit
   assert.doesNotMatch(await p.locator('main').innerText(),/Full participation is recognition|not a ranking or a requirement to win/i);
   assert.equal(await p.locator('.edition-next-set h2').innerText(),'Next Fixture Set is live!');
   assert.equal(await p.locator('.edition-next-set p').innerText(),"Play today's Next Fixture Set Daily.");
+  assert.equal(await p.locator('.edition-next-set a').getAttribute('href'),LATEST_DAILY_LINK);
   assert.equal(await p.locator('.edition-next-set + .weekly-footer').count(),1);
   assert.equal(await p.locator('.weekly-badges img').count(),2);
   assert.equal(await p.locator('.weekly-footer .weekly-web').innerText(),'Play Pack One · packone.pro');
@@ -65,6 +66,10 @@ test('native season finale contains actual text, all tied awards, four separatel
  assert.match(rendered.html,/https:\/\/apps\.apple\.com\/app\/id6814318676/);
  assert.match(rendered.html,/https:\/\/play\.google\.com\/store\/apps\/details\?id=pro\.packone\.app/);
  assert.doesNotMatch(rendered.html,/<img|<table|<iframe/);
- assert.equal(rendered.blocks.filter(b=>b.type==='link').length,3);
+ assert.equal(rendered.blocks.filter(b=>b.type==='link').length,4);
+ assert.deepEqual(rendered.blocks.find(b=>b.href===LATEST_DAILY_LINK),{type:'link',text:"Play today's Next Fixture Set Daily.",href:'https://packone.pro/?game=draft-run&set=latest&daily=1'});
+ assert.match(rendered.html,/href="https:\/\/packone\.pro\/\?game=draft-run&amp;set=latest&amp;daily=1"/);
+ const invalid={...editorial,blocks:editorial.blocks.map(b=>b.href===LATEST_DAILY_LINK?{...b,href:'https://example.invalid/'}:b)};
+ assert.throws(()=>nativeSeasonPackage(invalid,rendered.media,seasonArticle.seasonName),/native-link/);
  assert.equal(rendered.jpeg,undefined,'never render or deliver a season composite');
 });
