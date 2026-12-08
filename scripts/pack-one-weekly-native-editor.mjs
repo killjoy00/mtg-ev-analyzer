@@ -1035,7 +1035,7 @@ export async function loadDiagnosticCheckpoint(env,pack){
  let value;
  try{value=JSON.parse(raw);}catch{throw diagnosticResumeError();}
  if(raw.length>2048||!value||Object.keys(value).sort().join(',')!=='bodyHash,draftId,nonce,version'||
-    value.version!==1||!/^\d{1,20}$/.test(value.draftId)||!/^([a-f0-9]{12})$/.test(value.nonce)||value.bodyHash!==pack.body_sha256)throw diagnosticResumeError();
+    value.version!==1||typeof value.draftId!=='string'||!/^\d{1,20}$/.test(value.draftId)||typeof value.nonce!=='string'||!/^([a-f0-9]{12})$/.test(value.nonce)||value.bodyHash!==pack.body_sha256)throw diagnosticResumeError();
  return value;
 }
 async function saveDiagnosticCheckpoint(env,pack,draftId,nonce){
@@ -1082,7 +1082,7 @@ async function openDiagnosticDraft(session,checkpoint){
 // is recoverable, and only at its exact unique empty paragraph.
 export async function inspectDiagnosticProgress(body,pack,markers){
  const count=await body.locator('img').count();
- if(count>pack.media_manifest.length)throw diagnosticResumeError();
+ if(count>pack.media_manifest.length||await body.locator('video,audio,iframe,object,embed,[data-type="paywallBreakpoint"],[data-type="paywall"]').count())throw diagnosticResumeError();
  const actual=await body.evaluate(scanNativeElements);
  let index=0,missing=-1;
  const build=skip=>{
