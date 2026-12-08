@@ -395,7 +395,67 @@ const plusName=/^(?:\+|Add media|Insert media|Insert content|Add content|Insert 
 const imageName=/^Image$/i;
 const selectImageName=/^(?:Select image file|Upload(?: from (?:your )?computer| image| file)?|Browse(?: files)?|Choose file)$/i;
 const exactAction=(root,name)=>control(root,[role('button',name),role('menuitem',name),role('option',name),p=>p.getByText(name,{exact:true}).locator('xpath=ancestor-or-self::*[self::button or @role="button" or @role="menuitem" or @role="option" or self::label][1]')],0);
-async function inlinePlus(page,line,timeout){
+// Owner-inspected HTML: an aria-hidden, role-less div, not a button.
+// The editor positions this floating control alongside the active line.
+// Neither aria-hidden nor an initially transparent hover style is proof
+// that the control is missing. Scope the stable data-tag to the pinned
+// editor, and verify live geometry and pointer hit before a normal click.
+const remirrorWrapper='xpath=ancestor-or-self::*[@data-tag="text-editor-remirror-wrapper" or @id="text-editor-remirror-wrapper"][1]';
+const remirrorInsertion='[data-tag="remirror-floating-insertion-button"]';
+async function liveInlineLine(body){
+ return await body.evaluate(e=>{
+  const selection=window.getSelection(),node=selection?.anchorNode;
+  const paragraph=(node?.nodeType===1?node:node?.parentElement)?.closest('p');
+  if(!selection?.isCollapsed||!paragraph||!e.contains(paragraph)||paragraph.innerText.trim())return null;
+  const rect=paragraph.getBoundingClientRect();
+  if(!rect.width||!rect.height||rect.bottom<=0||rect.top>=innerHeight)return null;
+  return {x:rect.x+Math.min(10,rect.width/2),left:rect.left,y:rect.y+rect.height/2,height:rect.height};
+ });
+}
+async function remirrorPlus(page,body,wrapper,timeout){
+ const button=wrapper.locator(remirrorInsertion),until=Date.now()+timeout;
+ const inspect=()=>body.evaluate(e=>{
+  const w=e.closest('[data-tag="text-editor-remirror-wrapper"],#text-editor-remirror-wrapper');
+  if(!w)return {count:0};
+  const nodes=w.querySelectorAll('[data-tag="remirror-floating-insertion-button"]');
+  if(nodes.length!==1)return {count:nodes.length};
+  const selection=window.getSelection(),node=selection?.anchorNode;
+  const p=(node?.nodeType===1?node:node?.parentElement)?.closest('p');
+  if(!selection?.isCollapsed||!p||!e.contains(p)||p.innerText.trim())return {count:1};
+  const item=nodes[0],r=item.getBoundingClientRect(),line=p.getBoundingClientRect(),s=getComputedStyle(item);
+  const x=r.left+r.width/2,y=r.top+r.height/2;
+  if(s.display==='none'||s.visibility==='hidden'||!r.width||!r.height||
+     r.width>80||r.height>Math.max(64,line.height+12)||x<0||x>=innerWidth||y<0||y>=innerHeight||
+     x<line.left-100||x>line.left+12||Math.abs(y-(line.top+line.height/2))>Math.min(24,Math.max(8,line.height*.6)))return {count:1};
+  const target=document.elementFromPoint(x,y);
+  return {count:1,x,y,hit:!!target&&(target===item||item.contains(target))};
+ });
+ do{
+  const line=await liveInlineLine(body);
+  if(!line)throw inlineError('native-diagnostic-inline-plus');
+  // Refresh the actual hover-driven line position after scroll/reflow.
+  await page.mouse.move(line.x,line.y);
+  let state=await inspect();
+  if(state.count>1)throw inlineError('native-diagnostic-inline-plus');
+  if(state.count===1&&Number.isFinite(state.x)&&Number.isFinite(state.y)){
+   await page.mouse.move(state.x,state.y);
+   state=await inspect();
+   // A normal locator click performs Playwright's own actionability
+   // checks as well; no forced or scripted clicks on a hidden element.
+   if(state.hit&&await button.count()===1)return button;
+  }
+  if(Date.now()>=until)break;
+  await sleep(150);
+ }while(true);
+ return null;
+}
+async function inlinePlus(page,body,line,timeout){
+ const wrapper=body.locator(remirrorWrapper);
+ const wrappers=await wrapper.count();
+ if(wrappers>1)throw inlineError('native-diagnostic-inline-plus');
+ if(wrappers===1)return remirrorPlus(page,body,wrapper,timeout);
+ // Older layouts without the inspected Remirror wrapper retain their
+ // existing semantic and geometry-based path.
  const named=await control(page,[role('button',plusName),p=>p.getByTitle(plusName).locator('xpath=ancestor-or-self::*[self::button or @role="button"][1]')],Math.min(1000,timeout));
  if(named)return named;
  // Only one icon-only interactive control in the exact insertion gutter.
@@ -489,17 +549,12 @@ export async function uploadInlineImage(page,body,marker,media,{timeout=12000,ch
   await page.keyboard.press('Home');
   await page.keyboard.press('Shift+End');
   await page.keyboard.press('Backspace');
-  const line=await body.evaluate(e=>{
-   const selection=window.getSelection(),node=selection?.anchorNode;
-   const paragraph=(node?.nodeType===1?node:node?.parentElement)?.closest('p');
-   if(!paragraph||!e.contains(paragraph)||paragraph.innerText.trim())return null;
-   const rect=paragraph.getBoundingClientRect();return {x:rect.x+Math.min(10,rect.width/2),left:rect.left,y:rect.y+rect.height/2};
-  });
+  const line=await liveInlineLine(body);
   if(!line)throw inlineError(stage);
   stage='native-diagnostic-inline-plus';
   const hadImage=!!await exactAction(page,imageName)||await page.getByText(imageName,{exact:true}).evaluateAll(items=>items.some(e=>{const r=e.getBoundingClientRect();return r.width&&r.height&&getComputedStyle(e).visibility!=='hidden';}));
   await page.mouse.move(line.x,line.y);
-  const plus=await inlinePlus(page,line,timeout);
+  const plus=await inlinePlus(page,body,line,timeout);
   if(!plus||!unchanged())throw inlineError(stage);
   await plus.click();
   stage='native-diagnostic-inline-menu';
