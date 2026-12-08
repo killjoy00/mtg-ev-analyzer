@@ -24,7 +24,7 @@ const policy=JSON.parse(fs.readFileSync('data/selection-policy.json'));
 const supported=s=>!policy.retired_set_fingerprints.includes(createHash('sha256').update(String(s).toLowerCase()).digest('hex'));
 if(catalog.requested_sets.some(s=>!supported(s))||catalog.sets.some(s=>!supported(s.id)))throw Error('Import contains a permanently retired environment');
 const allowed=new Set(registry.sets.map(s=>s.id));
-// While v7 is served the importer builds v10/v6 parents (scripts/model_training.py importer_identity).
+// While v7 is served the importer builds v10/v6 parents (scripts/importer_identity.py).
 // They are inputs to the v7 rescoring build, never served as they are.
 if(DRAFT_RUN_CORPUS_VERSION===V7_CORPUS_VERSION&&catalog.corpus_version===V6_CORPUS_VERSION)throw Error('Import holds v7 parent puzzles; rescore them with the v7 new-set build before loading');
 if(!catalog.complete || Object.keys(catalog.errors).length || catalog.corpus_version!==DRAFT_RUN_CORPUS_VERSION) throw Error('Incomplete or incompatible import');

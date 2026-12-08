@@ -30,10 +30,11 @@ from backfill_legacy_sets import arena_rank_proxy, arena_rank_tier, _game_order
 from fetch_card_metadata import aliases, fetch_named, metadata_for_alias, verify_stardates_art
 from set_policy import supported_set, require_supported_set
 from premier_archive import COMBINED_FORMAT, is_combined_premier, select_premier_rows
-from model_training import V4_MODEL, V5_MODEL, UNCAPPED_MODELS, ALL_QUALIFIED, colour_policy, importer_identity, training_cap as resolve_training_cap, validate_training_manifest
+from model_training import V4_MODEL, V5_MODEL, UNCAPPED_MODELS, ALL_QUALIFIED, colour_policy, training_cap as resolve_training_cap, validate_training_manifest
+from importer_identity import importer_identity
 
 ROOT = Path(__file__).resolve().parents[1]
-# While v7 is served this is the v10/v6 parent identity (model_training.importer_identity).
+# While v7 is served this is the v10/v6 parent identity (scripts/importer_identity.py).
 VERSION, CONTEXT_MODEL_VERSION = importer_identity()
 COLOUR_POLICY = colour_policy(CONTEXT_MODEL_VERSION)
 IMPORT_VERSION = 'all-premier-trophies-v1'

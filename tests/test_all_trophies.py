@@ -357,7 +357,7 @@ class CorpusVersionTests(unittest.TestCase):
 
     def test_python_reads_the_version_from_the_javascript(self):
         from set_policy import corpus_version
-        from model_training import importer_identity
+        from importer_identity import importer_identity
         import import_all_trophies
         self.assertEqual((import_all_trophies.VERSION, import_all_trophies.CONTEXT_MODEL_VERSION),
                          importer_identity(corpus_version()))
@@ -366,7 +366,7 @@ class CorpusVersionTests(unittest.TestCase):
         """The importer once resolved v4 under the v7 corpus because any
         undeclared version fell back to v4; the loader then refused the import
         against the v6 baseline. Every version now maps explicitly."""
-        import model_training as m
+        import importer_identity as m
         self.assertEqual(m.importer_identity(m.V4_CORPUS), (m.V4_CORPUS, m.V4_MODEL))
         self.assertEqual(m.importer_identity(m.V5_CORPUS), (m.V5_CORPUS, m.V5_MODEL))
         self.assertEqual(m.importer_identity(m.V6_CORPUS), (m.V6_CORPUS, m.V6_MODEL))
@@ -376,6 +376,17 @@ class CorpusVersionTests(unittest.TestCase):
         self.assertFalse(m.builds_v7_parents(m.V6_CORPUS))
         with self.assertRaises(ValueError):
             m.importer_identity('elite-trophy-colour-stage-v99')
+
+    def test_frozen_research_sources_are_unchanged(self):
+        """model_training.py and other modules are pinned byte for byte by the
+        pool-aware research lock; every v7 research stage refuses to run when
+        one changes, so importer fixes must live outside them."""
+        import hashlib
+        root = Path(__file__).resolve().parents[1]
+        lock = json.loads((root / 'research/pool-aware-candidate-lock-v1.json').read_text())
+        changed = [name for name, digest in lock['code_sha256'].items()
+                   if hashlib.sha256((root / 'scripts' / name).read_bytes()).hexdigest() != digest]
+        self.assertEqual(changed, [])
 
     def test_importer_never_builds_a_model_other_than_its_corpus_declares(self):
         import import_all_trophies
