@@ -12,6 +12,17 @@ The 27 renamed cards and the three same-name cards use the image from their exac
 
 At launch, reconcile the draft and game columns with all 30 identities. Distinguish missing columns, zero observations and actually served cards. Record the observed printings in [issue #1728](https://github.com/killjoy00/mtg-ev-analyzer/issues/1728), review the [guarded image proposal](CARD-IMAGE-MAINTENANCE.md) for the serving inventory, release it and verify the deployed API. Archive availability, approval of the served inventory, and release remain separate milestones.
 
+## December 8, 2026 archive reconciliation
+
+The pinned 17Lands PremierDraftCombined and TradDraft archives contain all 30 Stardates identities in both draft packs and game records. The Premier counts use the PremierDraft rows from the combined archive. Each identity matched its reviewed Scryfall collector number, canonical name, printed title and normal image URL. [Archive versions and checksums](https://github.com/killjoy00/mtg-ev-analyzer/issues/1728#issuecomment-7521742271)
+
+| Format | Observed in draft packs | Observed in game records | Observed in qualified trophy P1P1–P1P8 packs |
+| --- | ---: | ---: | ---: |
+| Premier Draft | 30/30 | 30/30 | 27/30 |
+| Traditional Draft | 30/30 | 30/30 | 10/30 |
+
+For each Stardates identity found in the exact Candidate’s inventory, compare the deployed title and artwork against the reference list. Use the guarded refresh proposal to record the selected `sds/<collector number>` printings from that inventory. Check packs, prior picks and trophy deck display. Publish the Custom Practice callout once a Star Trek–only run works in production. [New set launch runbook](NEW-SET-LAUNCH-RUNBOOK.md)
+
 ## November 24, 2026 — full pre-archive source comparison
 
 The [exact importer search](https://api.scryfall.com/cards/search?q=e%3Atrk&unique=prints&order=set) returned **586 unique printing IDs** over four pages. The [Arena English TRK search](https://api.scryfall.com/cards/search?q=set%3Atrk+game%3Aarena+lang%3Aen&unique=prints&order=set) returned 326 printing IDs over two pages, representing **311 distinct names**. The [Arena English SDS search](https://api.scryfall.com/cards/search?q=set%3Asds+game%3Aarena+lang%3Aen&unique=prints&order=set) returned 30 IDs in one page. All pages reconciled with their advertised totals. This is an inventory of Arena-available metadata, not a claim that every card occurs in Premier Draft.
