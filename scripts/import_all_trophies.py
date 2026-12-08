@@ -29,6 +29,7 @@ from build_replays import (CountStore, OutOfFoldModel, DraftSkill, MODEL_VERSION
 from backfill_legacy_sets import arena_rank_proxy, arena_rank_tier, _game_order
 from fetch_card_metadata import aliases, fetch_named, metadata_for_alias, verify_stardates_art
 from set_policy import supported_set, require_supported_set
+from premier_archive import COMBINED_FORMAT, is_combined_premier, select_premier_rows
 from model_training import V4_MODEL, V5_MODEL, UNCAPPED_MODELS, ALL_QUALIFIED, colour_policy, importer_identity, training_cap as resolve_training_cap, validate_training_manifest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -118,8 +119,13 @@ def premier_sources(rows):
     unavailable = []
     if not isinstance(rows, list):
         raise ValueError('Public dataset catalog must contain a list of datasets')
+    # 17Lands publishes some sets only as a combined Premier pair that also
+    # holds Contender rows. Use it only when the set has no PremierDraft row;
+    # the importer then reads its PremierDraft rows (premier_archive.py).
+    standalone = {row['expansion'] for row in rows if isinstance(row, dict) and row.get('event_type') == 'PremierDraft'}
     for row in rows:
-        if row['event_type'] != 'PremierDraft':
+        combined = row['event_type'] == COMBINED_FORMAT and row['expansion'] not in standalone
+        if row['event_type'] != 'PremierDraft' and not combined:
             continue
         label = row['expansion']
         expansion = 'Cube_-_Powered' if label == 'Powered Cube' else label
@@ -136,7 +142,7 @@ def premier_sources(rows):
         for kind in ('draft', 'game'):
             url = urls.get(kind)
             if url:
-                path = f'/{kind}_data/{kind}_data_public.{expansion}.PremierDraft.csv.gz'
+                path = f'/{kind}_data/{kind}_data_public.{expansion}.{COMBINED_FORMAT if combined else "PremierDraft"}.csv.gz'
                 if url not in {base + path for base in ARCHIVE_BASES}:
                     raise ValueError(f'{sid}: unexpected Premier {kind} archive URL')
                 source[kind] = url
@@ -518,6 +524,18 @@ def reusable_checkpoint(directory, old, signature, draft_url, game_url):
     return True
 
 
+def premier_views(sid, expansion, directory, draft_path, game_path, source, skill_source):
+    """PremierDraft-only copies of a combined pair; the raw files stay unchanged."""
+    views = []
+    for raw, info, name in ((draft_path, source, 'draft.premier.csv.gz'), (game_path, skill_source, 'games.premier.csv.gz')):
+        if digest(raw) != info['sha256']:
+            raise ValueError(f'{sid}: combined archive changed after download')
+        view = directory/name
+        counts = select_premier_rows(raw, view, expansion)
+        views.append((view, {**info, 'archive_format': COMBINED_FORMAT, 'archive_event_rows': counts}))
+    return views[0][0], views[1][0], views[0][1], views[1][1]
+
+
 def verify_source_pin(sid, source, skill_source, pin):
     """A cached checkpoint must meet the same frozen-source gate as a new build."""
     for key, actual in [('source_archive', source), ('skill_source', skill_source)]:
@@ -561,15 +579,22 @@ def build_set(sid, output_dir, refresh=False, discovered_expansion=None, trainin
             print(f'{sid}: complete checkpoint reused; both source objects unchanged', flush=True)
             return old
     path = directory/'draft.csv.gz'; source = archive(url, path, refresh)
+    game_path = directory/'games.csv.gz'
+    if is_combined_premier(url) != is_combined_premier(game_url):
+        raise ValueError(f'{sid}: draft and game archives must both be combined or both PremierDraft')
     with csv_bytes(path) as f: header=next(csv.reader([f.readline().decode('utf-8-sig')]))
     schema_version = classify_source_schema(header, sid)
     legacy = schema_version == 'premier-historical-arena-rank-v1'
     # Game data was fetched only for legacy sets, to recover skill. Every set
     # needs it now: the colour table is estimated from which cards reached a
     # deck, and building without one silently ships a model with no colour term.
-    skill_source = archive(game_url, directory/'games.csv.gz', refresh)
+    skill_source = archive(game_url, game_path, refresh)
     if source_pin:
         verify_source_pin(sid, source, skill_source, source_pin)
+    if is_combined_premier(url):
+        # Read only PremierDraft rows. Provenance and snapshot identity keep the
+        # raw publisher URL and SHA-256; the row counts are recorded alongside.
+        path, game_path, source, skill_source = premier_views(sid, expansion, directory, path, game_path, source, skill_source)
     snapshot_id = source_snapshot_identity(sid, schema_version, source, skill_source)
     signature = input_signature(root, source, skill_source, base_entry, manifest, training_cap)
     previous_decisions = None
@@ -585,8 +610,7 @@ def build_set(sid, output_dir, refresh=False, discovered_expansion=None, trainin
             print(f'{sid}: complete checkpoint reused', flush=True); return old
     drafts, header, source_rows, conflicts = scan_metadata(path)
     if legacy:
-        game = directory/'games.csv.gz'
-        skills = legacy_skills(game, set(drafts))
+        skills = legacy_skills(game_path, set(drafts))
         for did, item in drafts.items(): item.update(skills.get(did, {}))
         training_skills = {did:DraftSkill(arena_rank_proxy(d.get('rank'),did),d['games']) for did,d in drafts.items() if d.get('rank') and d.get('games') is not None and did not in conflicts}
     else: training_skills = {did:DraftSkill(d['rate'],d['games']) for did,d in drafts.items() if d['rate'] is not None and d['games'] is not None and did not in conflicts}
@@ -634,7 +658,7 @@ def build_set(sid, output_dir, refresh=False, discovered_expansion=None, trainin
         fold_training, output, invalid, training_picks, colour_examples = collect_isolated(
             path, set(training), set(qualified), header)
         deck_fits = build_colour_tables_by_fold(
-            directory/'games.csv.gz', colour_examples, fold_training, sid,
+            game_path, colour_examples, fold_training, sid,
             COLOUR_POLICY['deck_colours'])
         all_names = {name for examples in output.values() for p in examples for name in list(p.candidates)+list(p.pool)}
         preferred_set = None if sid == 'powered-cube' else sid

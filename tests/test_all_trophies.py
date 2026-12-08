@@ -231,6 +231,48 @@ class FullTrophyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'unexpected Premier draft archive URL'):
             premier_sources([{**catalog[1], 'urls': {'draft': trk.replace('TRK', 'FRA')}}])
 
+    def test_discovery_uses_a_combined_premier_pair_only_without_a_premier_row(self):
+        current = 'https://data.17landscapes.com/analysis_data'
+        combined = {kind: f'{current}/{kind}_data/{kind}_data_public.TRK.PremierDraftCombined.csv.gz'
+                    for kind in ('draft', 'game')}
+        plain = {kind: f'{current}/{kind}_data/{kind}_data_public.FRA.PremierDraft.csv.gz'
+                 for kind in ('draft', 'game')}
+        sources, _ = premier_sources([
+            {'expansion': 'TRK', 'event_type': 'TradDraft', 'urls': {'draft': 'ignored'}},
+            {'expansion': 'TRK', 'event_type': 'PremierDraftCombined', 'urls': combined},
+            {'expansion': 'FRA', 'event_type': 'PremierDraft', 'urls': plain},
+            {'expansion': 'FRA', 'event_type': 'PremierDraftCombined',
+             'urls': {k: v.replace('PremierDraft', 'PremierDraftCombined') for k, v in plain.items()}},
+        ])
+        self.assertEqual(sources['trk'], {'expansion': 'TRK', **combined})
+        # A standalone Premier pair always wins over a combined one.
+        self.assertEqual(sources['fra'], {'expansion': 'FRA', **plain})
+        with self.assertRaisesRegex(ValueError, 'unexpected Premier game archive URL'):
+            premier_sources([{'expansion': 'TRK', 'event_type': 'PremierDraftCombined',
+                              'urls': {**combined, 'game': combined['game'].replace('TRK', 'FRA')}}])
+
+    def test_combined_premier_views_keep_raw_provenance_and_drop_contender_rows(self):
+        import gzip
+        from import_all_trophies import premier_views, digest
+        header = b'expansion,event_type,draft_id,draft_time\n'
+        rows = [b'TRK,PremierDraft,' + b'a' * 32 + b',t\n', b'TRK,ContenderDraft,' + b'b' * 32 + b',t\n']
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            raw = {}
+            for name in ('draft.csv.gz', 'games.csv.gz'):
+                (tmp / name).write_bytes(gzip.compress(header + b''.join(rows)))
+                raw[name] = {'url': 'u-' + name, 'sha256': digest(tmp / name)}
+            draft, game, source, skill = premier_views('trk', 'TRK', tmp, tmp / 'draft.csv.gz', tmp / 'games.csv.gz',
+                                                       raw['draft.csv.gz'], raw['games.csv.gz'])
+            for view in (draft, game):
+                self.assertEqual(gzip.decompress(view.read_bytes()), header + rows[0])
+            self.assertEqual(source['sha256'], raw['draft.csv.gz']['sha256'])
+            self.assertEqual(source['archive_event_rows'], {'ContenderDraft': 1, 'PremierDraft': 1})
+            self.assertEqual(skill['archive_format'], 'PremierDraftCombined')
+            with self.assertRaisesRegex(ValueError, 'changed after download'):
+                premier_views('trk', 'TRK', tmp, tmp / 'draft.csv.gz', tmp / 'games.csv.gz',
+                              {**raw['draft.csv.gz'], 'sha256': '0' * 64}, raw['games.csv.gz'])
+
     def test_retired_archive_host_retries_the_same_path_on_the_current_host(self):
         import urllib.error
         from unittest.mock import patch
