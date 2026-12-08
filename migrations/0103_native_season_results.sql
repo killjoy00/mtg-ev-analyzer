@@ -45,6 +45,30 @@ CREATE TRIGGER pack1_patreon_season_transport_guard BEFORE INSERT OR UPDATE ON p
  FOR EACH ROW EXECUTE FUNCTION pack1_patreon_season_transport_guard();
 REVOKE ALL ON FUNCTION pack1_patreon_season_transport_guard() FROM PUBLIC;
 
+-- Do not admit a pre-cutover legacy claimed results receipt either. It may
+-- still be reconciled if already submitted, but cannot start a new handoff.
+CREATE OR REPLACE FUNCTION pack1_patreon_season_due(p_key text)
+RETURNS boolean LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $body$
+ SELECT EXISTS (
+  SELECT 1 FROM patreon_season_runs r
+  JOIN draft_run_seasons s ON s.id=r.season_id
+  WHERE r.post_key=p_key AND (
+   (r.kind='season-results' AND r.transport='native'
+    AND r.milestone=(clock_timestamp() AT TIME ZONE 'America/Los_Angeles')::date
+    AND extract(hour from clock_timestamp() AT TIME ZONE 'America/Chicago')>=12
+    AND EXISTS(SELECT 1 FROM patreon_season_config c WHERE c.singleton AND c.results_enabled_from<=r.milestone)
+    AND s.end_date=r.milestone-1
+    AND EXISTS(SELECT 1 FROM draft_run_seasons n JOIN draft_run_season_reconciliation_state st ON st.singleton AND st.last_reconciled_day>=n.start_date
+        WHERE n.start_date=r.milestone AND n.set_release_date>s.set_release_date))
+   OR (r.kind='midseason-guide' AND s.end_date IS NULL
+    AND EXISTS(SELECT 1 FROM patreon_midseason_drafts d JOIN patreon_midseason_plans p ON p.season_id=d.season_id AND p.revision=d.plan_revision
+      WHERE d.season_id=r.season_id AND d.state='approved' AND d.approved_at<=clock_timestamp()
+        AND d.evidence_sha256=r.evidence_sha256 AND d.milestone=r.milestone AND d.title=r.title AND d.body=r.body))
+  )
+ )
+$body$;
+REVOKE ALL ON FUNCTION pack1_patreon_season_due(text) FROM PUBLIC;
+
 -- A native draft transfers names to the provider at creation, so admission
 -- must precede creation. Confirm those same names again immediately before
 -- the only Publish click, using the original per-account lock order.
