@@ -522,6 +522,75 @@ async function rejectRestricted(page){
   }
  }
 }
+// The owner's inspected live HTML shows a native radio input with
+// value="Public" and a separate sibling div[role="button"] containing
+// Everyone. The label button has no checked state of its own. Bind the
+// actual input to its exact option row and the four-option group. Never
+// use the CSS class or the static checked attribute as state evidence.
+async function inspectedPublicRadio(page,{select=false}={}){
+ const heading=await control(page,publicOptionsHeading,0);
+ if(!heading)return false; // older/direct layouts use semantic fallback
+ const matches=page.locator('input[type="radio"][value="Public"]');
+ const visible=[];
+ for(let i=0,n=await matches.count();i<n;i++){
+  if(n>50)throw audienceError('native-diagnostic-audience-selection');
+  if(await matches.nth(i).isVisible())visible.push(matches.nth(i));
+ }
+ if(!visible.length)return false;
+ if(visible.length!==1)throw audienceError('native-diagnostic-audience-selection');
+ const radio=visible[0],group=radio.locator('xpath=../..');
+ const inspect=async()=>{
+  const h=await heading.elementHandle();
+  if(!h)throw audienceError('native-diagnostic-audience-selection');
+  try{
+   return await group.evaluate((root,heading)=>{
+    const expected=['Everyone','Free and paid members','Free members only','Free members and public visitors'];
+    // The heading and group must share a nearby panel, not merely a page.
+    let panel=heading.parentElement,within=false;
+    for(let i=0;i<4&&panel&&panel!==document.body;i++,panel=panel.parentElement){
+     if(panel.contains(root)){within=true;break;}
+    }
+    if(!within)return {valid:false};
+    const inputs=[...root.querySelectorAll('input[type="radio"]')];
+    if(inputs.length!==expected.length)return {valid:false};
+    const records=[];
+    for(const input of inputs){
+     const row=input.parentElement;
+     if(!row||row.parentElement!==root||row.querySelectorAll('input[type="radio"]').length!==1)return {valid:false};
+     const labels=[...row.children].filter(e=>e!==input&&e.matches('button,[role="button"],label'));
+     if(labels.length!==1)return {valid:false};
+     const textNodes=[labels[0],...labels[0].querySelectorAll('*')].map(e=>String(e.textContent||'').replace(/\s+/g,' ').trim());
+     const names=expected.filter(name=>textNodes.includes(name));
+     if(names.length!==1)return {valid:false};
+     const box=input.getBoundingClientRect(),style=getComputedStyle(input);
+     if(!box.width||!box.height||style.visibility==='hidden'||style.display==='none')return {valid:false};
+     records.push({title:names[0],publicValue:input.value==='Public',checked:input.checked});
+    }
+    if(new Set(records.map(x=>x.title)).size!==expected.length||
+       records.some(x=>x.publicValue!==(x.title==='Everyone')))return {valid:false};
+    const everyone=records.find(x=>x.publicValue);
+    return {valid:true,selected:everyone.checked,restricted:records.some(x=>!x.publicValue&&x.checked)};
+   },h);
+  }finally{await h.dispose();}
+ };
+ let state=await inspect();
+ if(!state.valid)throw audienceError('native-diagnostic-audience-selection');
+ // No click is needed when the default already is Everyone. Verification
+ // mode never changes the audience, even when a restricted row is checked.
+ if(select&&!state.selected){
+  await radio.click();
+  const until=Date.now()+2500;
+  do{
+   state=await inspect();
+   if(!state.valid)throw audienceError('native-diagnostic-audience-selection');
+   if(state.selected&&!state.restricted)break;
+   await sleep(150);
+  }while(Date.now()<until);
+ }
+ if(!state.selected)throw audienceError('native-diagnostic-audience-selection');
+ if(state.restricted)throw audienceError('native-diagnostic-audience-restricted');
+ return true;
+}
 async function publicChoice(page,{select=false}={}){
  // The current creator layout can nest More options in a custom card
  // whose accessible name/selected state is not independently exposed.
@@ -529,7 +598,8 @@ async function publicChoice(page,{select=false}={}){
  // before reaching the authoritative Everyone choice.
  let everyone=await findAudienceChoice(page,publicName,/^Everyone$/i,500);
  let heading=await control(page,publicOptionsHeading,0);
- if(!everyone){
+ let inspected=heading?await inspectedPublicRadio(page,{select}):false;
+ if(!everyone&&!inspected){
   // If the paid card is positively selected, do not open its More
   // options as if it were the free settings. Change it only in select
   // mode, and re-discover the details control after the UI updates.
@@ -555,12 +625,15 @@ async function publicChoice(page,{select=false}={}){
   if(!everyone){
    await more.click();
    heading=await control(page,publicOptionsHeading,1000);
-   everyone=await findAudienceChoice(page,publicName,/^Everyone$/i,3500);
+   inspected=heading?await inspectedPublicRadio(page,{select}):false;
+   if(!inspected)everyone=await findAudienceChoice(page,publicName,/^Everyone$/i,3500);
   }
  }
- if(!everyone)throw audienceError('native-diagnostic-audience-everyone');
- if(select)await selectChoice(everyone);
- if(!await waitSelected(everyone))throw audienceError('native-diagnostic-audience-selection');
+ if(!inspected){
+  if(!everyone)throw audienceError('native-diagnostic-audience-everyone');
+  if(select)await selectChoice(everyone);
+  if(!await waitSelected(everyone))throw audienceError('native-diagnostic-audience-selection');
+ }
  await rejectRestricted(page);
  // Patreon's documented More options screen replaces the settings panel
  // with its own Back control. Return to the original editor only after
