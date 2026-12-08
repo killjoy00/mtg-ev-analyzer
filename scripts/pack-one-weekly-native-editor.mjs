@@ -168,13 +168,13 @@ const NAVIGATION_CODES=new Set(['native-diagnostic-navigation-ambiguous','native
 // Only bounded, fixed structural flags can leave a diagnostic. Never
 // print DOM attributes, URLs, values, page text, screenshots or secrets.
 const layoutCode=/^native-diagnostic-layout-t[01]-b[01]-p[01]-e[0-9]-i[0-9]-s[01]-v[01]-r(?:new|edit|post|other)$/;
-export const nativeNavigationDiagnosticCode=value=>typeof value==='string'&&(NAVIGATION_CODES.has(value)||layoutCode.test(value))?value:null;
+export const nativeNavigationDiagnosticCode=value=>typeof value==='string'&&!/\s/.test(value)&&(NAVIGATION_CODES.has(value)||layoutCode.test(value))?value:null;
 async function titleValue(loc){
  return loc.evaluate(e=>('value' in e)?String(e.value):String(e.innerText||e.textContent||''));
 }
 // Identify editable hosts, not a nested non-editable placeholder or
 // toolbar textbox. Do not pick a generic text field as the title.
-async function findEditable(page,specs,{title=null,rich=false,specific=false}={}){
+async function findEditable(page,specs,{title=null,rich=false}={}){
  for(const spec of specs){
   const matches=spec(page),count=await matches.count(),eligible=[];
   if(count>50)continue;
