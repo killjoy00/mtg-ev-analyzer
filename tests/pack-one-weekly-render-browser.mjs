@@ -603,7 +603,7 @@ test('complete seven-image diagnostic survives paragraph normalization and resum
    const source=await page.evaluate(i=>{const c=document.createElement('canvas');c.width=960;c.height=480;const ctx=c.getContext('2d');ctx.fillStyle=i?'blue':'red';ctx.fillRect(0,0,960,480);return c.toDataURL('image/png').split(',')[1]},i);
    media.push({...m,width:960,height:480,png:Buffer.from(source,'base64')});
   }
-  const text=blocks.map(b=>b.type==='image'?{type:'image',id:b.id,alt_sha256:nativeHash(b.alt)}:{type:'p',sha256:nativeHash(b.text)});
+  const text=blocks.map(b=>b.type==='image'?{type:'image',id:b.id,alt_sha256:nativeHash(b.alt)}:{type:b.type,sha256:nativeHash(b.text)});
   const manifest=media.map(m=>({id:m.id,width:m.width,height:m.height,bytes:m.png.length,sha256:nativeHash(m.png)}));
   const pack={text_manifest:text,media_manifest:manifest,body_sha256:nativeHash(text),manifest_sha256:nativeHash(manifest)};
   let newDrafts=0;
@@ -623,7 +623,10 @@ test('complete seven-image diagnostic survives paragraph normalization and resum
   });
   await page.goto(origin+'/home');
   const opts={session:{context,page},editorial,media,pack,diagnostic:true,diagnosticEnv:env};
-  await assert.rejects(()=>publishNativeInEditor(opts),e=>e.nativeDiagnosticCode==='native-diagnostic-inline-plus');
+  await assert.rejects(()=>publishNativeInEditor(opts),asyncError=>{
+   assert.equal(asyncError.nativeDiagnosticCode,'native-diagnostic-inline-plus','expected interruption after article manifest preflight');
+   return true;
+  });
   assert.equal(newDrafts,1);
   const checkpoint=JSON.parse(await readFile(join(local,'PackOneWeekly','native-diagnostic-checkpoint.json'),'utf8'));
   assert.equal(checkpoint.draftId,draftId);
