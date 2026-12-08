@@ -49,6 +49,15 @@ class CardMetadataTests(unittest.TestCase):
             self.assertEqual(fetch_named(row["printed_name"], "TRK"), printing)
             self.assertIn("Sheoldred", lookup.call_args_list[0].args[0])
 
+    def test_trk_archive_punctuation_resolves_to_the_exact_scryfall_identity(self):
+        card = {"name": "All Good Things...", "set": "trk",
+                "id": "fe5dda31-159c-49c7-962e-a04b771256ea",
+                "image_uris": {"normal": "https://cards.scryfall.io/normal/example.jpg"}}
+        self.assertIn("All Good Things . . .", set(aliases(card)))
+        with mock.patch("scripts.fetch_card_metadata.request_json", return_value=card) as lookup:
+            self.assertEqual(fetch_named("All Good Things . . .", "trk"), card)
+            self.assertTrue(lookup.call_args.args[0].endswith("?exact=All%20Good%20Things..."))
+
     def test_single_face_card(self):
         card = {"name":"Alpha","image_uris":{"normal":"https://img/alpha.jpg"},"mana_cost":"{1}{U}","rarity":"common","type_line":"Creature"}
         self.assertEqual(image_url(card), "https://img/alpha.jpg")

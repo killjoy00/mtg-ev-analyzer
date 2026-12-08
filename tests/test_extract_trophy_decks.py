@@ -1,6 +1,7 @@
 import base64
 import csv
 import gzip
+import hashlib
 import importlib.util
 import json
 import re
@@ -128,6 +129,39 @@ class FinalDeckExtractionTests(unittest.TestCase):
         for value in ['1.5', '-1', 'NaN', '251']:
             with self.subTest(value=value), self.assertRaises(ValueError):
                 self.run_extract([['sample', '2026-01-02 12:00', 1, 1, 0, 17, 23, 0, value]])
+
+    def test_combined_backfill_ignores_contender_decks_even_with_a_matching_inventory(self):
+        runner = Path(__file__).parents[1] / 'scripts/backfill-trophy-decks.py'
+        url = ('https://data.17landscapes.com/analysis_data/game_data/'
+               'game_data_public.TRK.PremierDraftCombined.csv.gz')
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'source').mkdir()
+            archive = root / 'source/trk.PremierDraft.games.csv.gz'
+            with gzip.open(archive, 'wt', newline='') as handle:
+                writer = csv.writer(handle)
+                writer.writerow(['expansion', 'event_type', 'draft_id', 'match_number',
+                                 'game_number', 'deck_Forest'])
+                writer.writerow(['TRK', 'PremierDraft', 'a' * 32, 1, 1, 40])
+                writer.writerow(['TRK', 'ContenderDraft', 'b' * 32, 1, 1, 40])
+            sha = hashlib.sha256(archive.read_bytes()).hexdigest()
+            (root / 'trk.json').write_text(json.dumps([
+                {'set_id': 'trk', 'event_type': 'PremierDraft',
+                 'source_draft_hash': extractor.source_aliases('trk', 'PremierDraft', did)[0]}
+                for did in ['a' * 32, 'b' * 32]
+            ]))
+            (root / 'manifest.json').write_text(json.dumps([
+                {'set_id': 'trk', 'event_type': 'PremierDraft', 'url': url,
+                 'sha256': sha, 'bytes': archive.stat().st_size}
+            ]))
+            command = [sys.executable, str(runner), '--manifest', str(root / 'manifest.json'),
+                       '--inventories', str(root), '--output-dir', str(root), '--workers', '1']
+            subprocess.run(command, check=True, capture_output=True, text=True)
+            report = json.loads((root / 'trk.PremierDraft.coverage.json').read_text())
+        self.assertEqual(report['wanted_sources'], 2)
+        self.assertEqual(report['matched_sources'], 1)
+        self.assertEqual(report['archive_sha256'], sha)
+        self.assertEqual(report['archive_event_rows'], {'PremierDraft': 1, 'ContenderDraft': 1})
 
     def test_name_variants_reuse_existing_verified_card_records(self):
         root = Path(__file__).parents[1]
