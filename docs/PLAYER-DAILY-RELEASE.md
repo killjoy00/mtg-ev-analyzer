@@ -67,3 +67,5 @@ not authorize or perform any real production deployment.
 ## Monthly prediction cache (owner decision 2026-12-08, #2018)
 
 Serving uses set age in whole calendar months. Daily prediction batches are keyed by the first of their month (plus model, calendar, snapshot and serving revision) and are prepared for every set a Daily can draw: all Live regular sets for Mixed, the newest set for Latest, and Powered Cube. One preparation therefore serves every Daily in the month. A new set release (release calendar change), a corpus/serving revision change or a new month needs a new preparation; refresh covers today and tomorrow, so it is done a day ahead whenever it runs. Retention keeps the current and future months, and the previous month for two days after it ends.
+
+Rebuilds no longer depend on GitHub's schedule. The Neon maintenance trigger checks the cache every 10 minutes and starts both precompute workflows when a batch is missing, including after a set is activated or paused. See [player difficulty cache recovery](NEON-SCHEDULERS.md#player-difficulty-cache-recovery-2018).
