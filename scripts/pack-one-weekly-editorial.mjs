@@ -1,6 +1,7 @@
 // Private editorial presentation only. No player IDs, provider calls or file
 // writes. Input must be the consent-filtered collectWeeklyRecap snapshot.
-import {STORE_LINKS} from '../weekly-patreon-contract.mjs';
+import {STORE_LINKS,seasonTitle} from '../weekly-patreon-contract.mjs';
+import {LATEST_DAILY_LINK} from '../weekly-native-contract.mjs';
 
 const formats=['mixed','powered-cube','latest'];
 const names={mixed:'Draft Run','powered-cube':'Powered Cube',latest:'Latest Set'};
@@ -81,10 +82,85 @@ export function weeklyEditorialHtml(editorial){
    return '<p>'+(b.rank===1?'<strong>'+line+'</strong>':line)+'</p>';
   }
   if(b.type==='link'){
-   if(!Object.values(STORE_LINKS).includes(b.href))throw Error('weekly-editorial-link');
+   if(!Object.values(STORE_LINKS).includes(b.href)&&!(editorial.title.startsWith('Pack One Season Results & Awards | ')&&b.href===LATEST_DAILY_LINK))throw Error('weekly-editorial-link');
    return '<p><a href="'+esc(b.href)+'">'+esc(b.text)+'</a></p>';
   }
   if(!['p','h2','h3'].includes(b.type))throw Error('weekly-editorial-block');
   return '<'+b.type+'>'+esc(b.text)+'</'+b.type+'>';
  }).join('');
+}
+
+/** The approved season finale, as native article text and four independent
+ * branded graphics. Same consent-filtered snapshot and deterministic awards.
+ * Keep every tied placement, never derive new award claims in the renderer. */
+export const SEASON_THANK_YOU="Thank you to everyone who played Pack One this season, whether you played one Daily or came back every day. Many of the improvements this season came from your feedback, and I appreciate you taking the time to play and share your thoughts.";
+export function buildSeasonResultsEditorial(a){
+ if(a?.kind!=='season-results'||!Array.isArray(a.seasonBoards)||!Array.isArray(a.perfectAwards))throw Error('season-invalid-article');
+ const title=seasonTitle(a.kind,a.seasonName);
+ const blocks=[],media=[];
+ const add=(type,text)=>blocks.push({type,text});
+ const picture=(id,alt)=>{media.push({id,alt});blocks.push({type:'image',id,alt});};
+ const count=v=>number(v,0);
+ const w=a.wrap;
+ add('h2',"That's a wrap, "+a.seasonName+'.');
+ add('p',date(a.start)+' – '+date(a.end)+', '+a.end.slice(0,4)+'.');
+ add('p',SEASON_THANK_YOU);
+ if(w){
+  add('h2','Season in numbers');
+  add('p',count(w.summary.players)+' unique eligible players · '+count(w.summary.completed)+' completed Dailies · '+count(w.summary.perfect)+' perfect scores.');
+  if(w.summary.completed>0)add('p',number(w.summary.perfect/w.summary.completed*100)+'% of eligible completed Dailies earned a score of 100.');
+  for(const env of formats){
+   const f=w.formats.find(x=>x.environment===env);if(!f)throw Error('season-missing-format');
+   add('p',names[env]+': '+count(f.players)+' players · '+count(f.completed)+' Dailies · '+count(f.perfect)+' perfect · '+(f.average===null?'—':number(f.average))+' average.');
+  }
+ }
+ add('h2','Season champions & final standings');
+ for(const b of exactBoards(a.seasonBoards)){
+  add('h3',names[b.environment]);
+  const r=(a.races||[]).find(x=>x.environment===b.environment);
+  if(r){
+   const winners=r.winners.join(' and ');
+   add('p',r.winners.length>1?winners+' share first place on season rating.':
+    winners+' finished first with a '+number(r.average)+' average over '+count(r.days)+' Dailies.'+(r.margin===null?'':r.margin<.1?' The margin was less than 0.1 rating points.':' The winning margin was '+number(r.margin)+' rating points.'));
+  }
+  const rows=b.rows.filter(r=>Number(r.rank)>=1&&Number(r.rank)<=5);
+  if(!rows.length)add('p','No eligible standings.');
+  for(const row of rows)blocks.push({type:'rank',...rankRow(row,true)});
+  picture('season-'+b.environment,names[b.environment]+' final season leaderboard');
+ }
+ add('p','Ranked by season rating. All ties through fifth place are included.');
+ const perfect=a.perfectAwards,attend=w?.attendance||[],all=a.allRounders||[];
+ if(perfect.length||attend.length||all.length)add('h2','Season Awards');
+ if(perfect.length){
+  add('h3','Most Perfect Dailies');
+  for(const env of formats){
+   const rows=perfect.filter(r=>r.environment===env);
+   if(rows.length)add('p',names[env]+': '+rows.map(r=>r.name).join(', ')+' — '+count(rows[0].days)+' perfect.');
+  }
+  add('p','Days with a score of 100. All tied leaders are included.');
+ }
+ if(attend.length){
+  add('h3','Most Dailies Completed');
+  add('p',attend.map(r=>r.name).join(', ')+' — '+count(attend[0].completed)+' Dailies across all three formats.');
+  const every=attend.filter(r=>r.everyDaily);
+  if(every.length){add('h3','The every-Daily club');add('p',every.map(r=>r.name).join(', ')+' completed all '+count(w.scheduled)+' eligible scheduled Dailies.');}
+ }
+ if(all.length){
+  add('h3','Top Five in All Three');
+  for(const row of all)add('p',row.name+' — '+formats.map(env=>names[env]+' #'+count(row.ranks.find(r=>r.environment===env).rank)).join(' · '));
+ }
+ if(w?.toughest?.length){
+  add('h2','Toughest Dailies');
+  for(const env of formats){
+   const row=w.toughest.find(r=>r.environment===env);
+   if(row)add('p',names[env]+' · '+date(row.day)+' — '+number(row.average)+' average · '+count(row.completed)+' players.');
+  }
+ }
+ const next=a.nextSetName;
+ if(typeof next==='string'&&next.trim()===next&&next.length>0&&next.length<=120&&!/[\r\n]/.test(next)){add('h2',next+' is live!');blocks.push({type:'link',text:"Play today's "+next+' Daily.',href:LATEST_DAILY_LINK});}
+ else add('p','Thanks for playing!');
+ add('h2','Play Pack One');
+ for(const [text,href] of [['packone.pro',STORE_LINKS.web],['Download on the App Store',STORE_LINKS.ios],['Get it on Google Play',STORE_LINKS.android]])blocks.push({type:'link',text,href});
+ picture('weekly-footer','Play Pack One and official store badges');
+ return {title,blocks,media};
 }

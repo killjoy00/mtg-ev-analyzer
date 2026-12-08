@@ -8,6 +8,9 @@ import {dirname,join,resolve,relative,isAbsolute} from 'node:path';
 const here=dirname(fileURLToPath(import.meta.url)),root=dirname(here);
 const patch='scripts/pack-one-weekly-native-editor.mjs';
 const bootstrapBase='b618b2fa7e1807b11d999e10c5ca941b6fc90795';
+const seasonBase='945b5d339eede3914409bdd62fe65a8af6a269bc';
+const seasonFiles=['weekly-native-contract.mjs','scripts/pack-one-weekly-editorial.mjs','scripts/pack-one-season-render.mjs','scripts/pack-one-weekly-native-runner.mjs','scripts/pack-one-patreon-publisher.mjs'];
+
 const hash=b=>createHash('sha256').update(b).digest('hex');
 const local=process.env.LOCALAPPDATA;
 const fail=message=>{throw Error(message);};
@@ -28,16 +31,24 @@ async function regular(base,name){
 async function manifest(){
  const data=JSON.parse(await readFile(await regular(here,'manifest.json'),'utf8'));
  const digest=/^[a-f0-9]{64}$/;
- const bootstrap=data?.version===2;
- if(!data||Object.keys(data).sort().join(',')!==(bootstrap?'bootstrap,patch,requires,revision,sha256,version':'patch,requires,revision,sha256,version')||![1,2].includes(data.version)||data.patch!==patch||
+ const bootstrap=data?.version===2,season=data?.version===3;
+ if(!data||Object.keys(data).sort().join(',')!==(bootstrap?'bootstrap,patch,requires,revision,sha256,version':season?'patch,requires,revision,season,sha256,version':'patch,requires,revision,sha256,version')||![1,2,3].includes(data.version)||data.patch!==patch||
     !/^[a-f0-9]{40}$/.test(data.revision)||!digest.test(data.sha256)||!data.requires||Array.isArray(data.requires))fail('Invalid update manifest.');
  if(bootstrap&&(!data.bootstrap||Object.keys(data.bootstrap).sort().join(',')!=='base,bridgeSha256,readerSha256'||data.bootstrap.base!==bootstrapBase||!digest.test(data.bootstrap.readerSha256)||!digest.test(data.bootstrap.bridgeSha256)))fail('Invalid update manifest.');
+ if(season&&(!data.season||Object.keys(data.season).sort().join(',')!=='base,files'||data.season.base!==seasonBase||
+  !Array.isArray(data.season.files)||data.season.files.length!==seasonFiles.length||
+  data.season.files.some((p,i)=>!p||Object.keys(p).sort().join(',')!=='path,previousSha256,sha256'||p.path!==seasonFiles[i]||!digest.test(p.sha256)||!digest.test(p.previousSha256))))fail('Invalid update manifest.');
  const entries=Object.entries(data.requires);
- if(entries.length<10||entries.length>500||entries.some(([p,h])=>!safeName(p)||p===patch||p==='WeeklyPrivateBridge.exe'||bootstrap&&p==='patreon-post-read.mjs'||!digest.test(h))||
-    !['package.json','package-lock.json','weekly-native-contract.mjs','weekly-patreon-contract.mjs','scripts/pack-one-patreon-publisher.mjs','scripts/pack-one-weekly-native-runner.mjs'].every(p=>Object.hasOwn(data.requires,p)))fail('Invalid compatibility manifest.');
+ if(entries.length<10||entries.length>500||entries.some(([p,h])=>!safeName(p)||p===patch||p==='WeeklyPrivateBridge.exe'||bootstrap&&p==='patreon-post-read.mjs'||season&&seasonFiles.includes(p)||!digest.test(h))||
+    !['package.json','package-lock.json','weekly-native-contract.mjs','weekly-patreon-contract.mjs','scripts/pack-one-patreon-publisher.mjs','scripts/pack-one-weekly-native-runner.mjs'].every(p=>Object.hasOwn(data.requires,p)||season&&seasonFiles.includes(p)))fail('Invalid compatibility manifest.');
  const bytes=await readFile(await regular(here,'native-editor.mjs'));
  if(hash(bytes)!==data.sha256||bytes.length>500000)fail('Update file failed SHA256 verification.');
  const payloads=[{path:patch,filename:'native-editor.mjs',sha256:data.sha256,bytes}];
+ if(season)for(const [i,item] of data.season.files.entries()){
+  const filename='season-'+i+'.mjs',bytes=await readFile(await regular(here,filename));
+  if(bytes.length>500000||hash(bytes)!==item.sha256)fail('Update file failed SHA256 verification.');
+  payloads.push({...item,filename,bytes});
+ }
  if(bootstrap){
   const reader=await readFile(await regular(here,'patreon-post-read.mjs'));
   const bridge=await readFile(await regular(here,'WeeklyPrivateBridge.exe'));
@@ -62,7 +73,9 @@ async function validate(folder,data,payloads){
  const files=[];
  for(const payload of payloads){
   const file=await regular(runtime,payload.path);
-  files.push({file,old:await readFile(file),payload});
+  const old=await readFile(file);
+  if(payload.previousSha256&&![payload.previousSha256,payload.sha256].includes(hash(old)))fail('This publisher runtime is incompatible. Use a matching full release once; no files were changed.');
+  files.push({file,old,payload});
  }
  return {runtime,revision:build.revision,files};
 }
@@ -96,7 +109,7 @@ async function apply(){
   throw e;
  }
  console.log('Editor update installed and verified: '+data.revision.slice(0,12));
- console.log('Open the existing PackOnePatreonPublisher.exe and run Test Patreon editor (draft only).');
+ console.log(data.version===3?'Open the existing PackOnePatreonPublisher.exe. Native season results use the existing pairing and creator profile.':'Open the existing PackOnePatreonPublisher.exe and run Test Patreon editor (draft only).');
 }
 const allowedStages=new Set(['creator','create','editor','audience','text','inline-upload','draft-validation','confirmation','publish','verified']);
 const allowedTags=new Set(['DIV','SPAN','BUTTON','INPUT','LABEL','A','P','H2','H3','SECTION','ASIDE','SVG','other']);

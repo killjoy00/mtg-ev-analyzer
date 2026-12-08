@@ -72,7 +72,7 @@ test('season collector waits for privacy cutoff and reuses rating, fixed boards,
  assert.match(html,/Play today's Next Fixture Set Daily\./);
  assert.ok(html.indexOf('Next Fixture Set is live!')<html.indexOf('class="weekly-footer"'));
  assert.doesNotMatch(seasonResultsMarkup({...result.article,nextSetName:null},brand),/is live!/);
- assert.match(seasonResultsMarkup({...result.article,nextSetName:'Star Trek'},brand),/Star Trek is live!<\/h2><p>Play today's Star Trek Daily\.<\/p>/);
+ assert.match(seasonResultsMarkup({...result.article,nextSetName:'Star Trek'},brand),/Star Trek is live!<\/h2><p><a href="https:\/\/packone\.pro\/\?game=draft-run&amp;set=latest&amp;daily=1">Play today's Star Trek Daily\.<\/a><\/p>/);
  assert.match(seasonResultsMarkup({...result.article,nextSetName:'Set <One>'},brand),/Set &lt;One&gt; is live!/);
  assert.equal((html.match(/class="weekly-winner"/g)||[]).length,6);
  assert.ok(html.indexOf('Draft Run')<html.indexOf('Powered Cube')&&html.indexOf('Powered Cube')<html.indexOf('Latest Set'));

@@ -5,7 +5,7 @@
 import {fileURLToPath} from 'node:url';
 import {setTimeout as sleep} from 'node:timers/promises';
 import * as paired from './pack-one-weekly-private-runner.mjs';
-import {runPairedNativeTick,runNativeEditorDiagnostic} from './pack-one-weekly-native-runner.mjs';
+import {runPairedNativeTick,runPairedNativeSeasonTick,runNativeEditorDiagnostic} from './pack-one-weekly-native-runner.mjs';
 import {openNativeCreator} from './pack-one-weekly-native-editor.mjs';
 import {NATIVE_REVIEW_STAGES} from '../weekly-native-contract.mjs';
 
@@ -20,8 +20,19 @@ export function pickDue(now=new Date()){
  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',weekday:'short',hour:'2-digit',hourCycle:'h23'}).formatToParts(now).map(p=>[p.type,p.value]));
  return ['Wed','Thu'].includes(parts.weekday)&&Number(parts.hour)>=9;
 }
+// No composite fallback for results. A new client must first reach the
+// native season endpoint; an old/unmigrated backend stops this lane. The
+// existing legacy season bridge remains available for the approved guide
+// and historical receipt reconciliation only after server cutover.
+export async function runSeasonLane({call,bridge,native=runPairedNativeSeasonTick,legacy=paired.runPairedSeasonTick}){
+ const result=await native({call,bridge});
+ if(result.status==='schema-unavailable')return result;
+ let other;
+ try{other=await legacy({call,bridge});}catch{other={status:'season-check-failed'};}
+ return result.status==='outside-window'?other:result;
+}
 export async function runUnifiedTick({call,bridge,now=new Date(),
- recap=runPairedNativeTick,season=paired.runPairedSeasonTick,lab=paired.runPairedLabTick}){
+ recap=runPairedNativeTick,season=runSeasonLane,lab=paired.runPairedLabTick}){
  // The existing status call authenticates the current owner pairing. A
  // revoked or unavailable pairing stops every automatic publication lane.
  const history=await call('status');
