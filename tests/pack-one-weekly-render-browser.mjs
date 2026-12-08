@@ -349,12 +349,12 @@ test('inspected Patreon native Public radio is a sibling of the label; verify li
   const html='<aside><div id="main"><h2>Audience</h2><div><span>Free access</span><p>Let everyone access this post and discover your work</p><button id="more">More options</button></div><div><span>Paid access</span></div></div>'+
    '<section id="options" hidden><header><button id="back"><svg aria-hidden="true" width="20" height="20"><path d="M12 4L5 10L12 16" fill="none" stroke="black"/></svg></button><h2>More options</h2></header><div><span>Who can access this post</span><div id="group">'+
    options.map(([value,title,badge,description],i)=>'<div class="fixture-row"><input type="radio" value="'+value+'" name="who"'+(i===0?' checked':'')+'><div role="button" tabindex="0"><span>'+title+'</span> '+(badge?'<span>'+badge+'</span> ':'')+'<div>'+description+'</div></div></div>').join('')+'</div></div></section></aside>'+
-   '<script>const main=document.querySelector("#main"),options=document.querySelector("#options");window.publicClicks=0;window.labelClicks=0;document.querySelector("#more").onclick=()=>{main.hidden=true;options.hidden=false};document.querySelector("#back").onclick=()=>{options.hidden=true;main.hidden=false};document.querySelector("[value=Public]").onclick=()=>window.publicClicks++;for(const row of document.querySelectorAll(".fixture-row"))row.querySelector("[role=button]").onclick=()=>{window.labelClicks++;row.querySelector("input").checked=true};</script>';
+   '<script>const main=document.querySelector("#main"),options=document.querySelector("#options");window.publicClicks=0;window.labelClicks=0;window.backClicks=0;document.querySelector("#more").onclick=()=>{main.hidden=true;options.hidden=false};document.querySelector("#back").onclick=()=>{window.backClicks++;throw Error("Back is not required")};document.querySelector("[value=Public]").onclick=()=>window.publicClicks++;for(const row of document.querySelectorAll(".fixture-row"))row.querySelector("[role=button]").onclick=()=>{window.labelClicks++;row.querySelector("input").checked=true};</script>';
   await page.setContent(html);
   const publicInput=page.locator('input[value=Public]');
   await choosePublic(page);
   assert.equal(await page.evaluate(()=>window.publicClicks+window.labelClicks),0,'already checked, do not click');
-  assert.equal(await page.locator('#options').isVisible(),false);
+  assert.equal(await page.locator('#options').isVisible(),true,'keep verified audience sidebar open');
   for(const i of [1,2,3]){
    // The initial markup retains checked, even after the live radio state
    // has changed. Read .checked, not getAttribute("checked").
@@ -365,13 +365,46 @@ test('inspected Patreon native Public radio is a sibling of the label; verify li
    assert.equal(await page.locator('#group input').nth(i).isChecked(),true);
    await choosePublic(page);
    assert.equal(await publicInput.isChecked(),true);
-   assert.equal(await page.locator('#options').isVisible(),false);
+   assert.equal(await page.locator('#options').isVisible(),true,'keep verified audience sidebar open');
   }
   assert.equal(await page.evaluate(()=>window.publicClicks),3,'click native input once per required change');
   assert.equal(await page.evaluate(()=>window.labelClicks),0,'never mistake sibling text button for selected radio');
+  assert.equal(await page.evaluate(()=>window.backClicks),0,'no redundant return navigation');
   // A malformed group or mismatched value/label must not fall back to a
   // generic accessible label or a visual checked marker.
   await page.locator('.fixture-row').first().locator('span').first().evaluate(e=>e.textContent='Free members only');
   await assert.rejects(()=>assertPublicAudience(page),e=>e.nativeDiagnosticCode==='native-diagnostic-audience-selection');
+ }finally{await browser.close();}
+});
+
+test('observed Patreon sidebar stays open while the same saved draft advances to Preview',async()=>{
+ const browser=await chromium.launch({headless:true});
+ try{
+  const context=await browser.newContext(),page=await context.newPage();
+  const draftId='123456789',draftTitle='Synthetic diagnostic only',text='Synthetic article paragraph';
+  const manifest=[{type:'p',sha256:nativeHash(text)}];
+  const pack={text_manifest:manifest,media_manifest:[],body_sha256:nativeHash(manifest),manifest_sha256:nativeHash([])};
+  const options=[['Public','Everyone'],['fixture-members','Free and paid members'],['fixture-free','Free members only'],['fixture-visitors','Free members and public visitors']];
+  const html='<header><span>Saved</span><span>Create</span><span>Preview</span><button id="next">Next</button></header>'+
+   '<main><div id="title" contenteditable="true" style="min-height:30px" data-placeholder="Title"></div>'+
+   '<div id="body" contenteditable="true" style="min-height:60px"><p data-placeholder="Start writing, or type @ to mention a creator"><br></p></div></main>'+
+   '<aside><div id="access"><h2>Audience</h2><button id="more">More options</button></div>'+
+   '<section id="options" hidden><header><button id="sidebar-back">Back</button><h2>More options</h2></header><div><span>Who can access this post</span><div id="group">'+
+   options.map(([value,title],i)=>'<div><input type="radio" value="'+value+'" name="who"'+(i===0?' checked':'')+'><div role="button" tabindex="0"><span>'+title+'</span></div></div>').join('')+
+   '</div></div></section></aside>'+
+   '<script>window.backClicks=0;window.nextCount=0;window.publishCount=0;document.querySelector("#more").onclick=()=>{document.querySelector("#access").hidden=true;document.querySelector("#options").hidden=false};document.querySelector("#sidebar-back").onclick=()=>{window.backClicks++;throw Error("Back is not required")};document.querySelector("#next").onclick=()=>{window.nextCount++;if(document.querySelector("#options").hidden||!document.querySelector("[value=Public]").checked)throw Error("Expected open verified audience");document.querySelector("main").innerHTML="<h1></h1><article><p></p></article>";document.querySelector("h1").textContent='+JSON.stringify(draftTitle)+';document.querySelector("article p").textContent='+JSON.stringify(text)+';document.querySelector("aside").remove();document.querySelector("#next").outerHTML="<button>Back</button><button id=publish>Publish</button>";document.querySelector("#publish").onclick=()=>window.publishCount++};</script>';
+  await context.route('https://www.patreon.com/**',route=>route.fulfill({contentType:'text/html',body:new URL(route.request().url()).pathname==='/home'?'<nav><button id="create">Create</button><div role="menu" id="menu" hidden><a role="menuitem" href="/PackOne/posts/'+draftId+'/edit">Post</a></div></nav><script>document.querySelector("#create").onclick=()=>document.querySelector("#menu").hidden=false</script>':html}));
+  await page.goto('https://www.patreon.com/home');
+  const editor=await openBlankNativePost({context,page},{timeout:2000,findTimeout:100});
+  await choosePublic(page);
+  assert.equal(await page.locator('#options').isVisible(),true);
+  await editor.title.fill(draftTitle);
+  await editor.body.evaluate((e,t)=>{e.innerHTML='';const p=document.createElement('p');p.textContent=t;e.append(p);},text);
+  await assertPublicAudience(page);
+  const publish=await prepareNativePublish(page,editor,draftTitle,pack,{timeout:1200});
+  assert.equal(await publish.innerText(),'Publish');
+  assert.deepEqual(await page.evaluate(()=>({back:window.backClicks,next:window.nextCount,publish:window.publishCount})),{back:0,next:1,publish:0});
+  assert.equal(page.url(),'https://www.patreon.com/PackOne/posts/'+draftId+'/edit');
+  await context.close();
  }finally{await browser.close();}
 });
