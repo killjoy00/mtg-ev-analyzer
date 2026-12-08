@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {buildWeeklyEditorial} from '../scripts/pack-one-weekly-editorial.mjs';
 import {nativeHash,nativeTitle,nativePackage,nativeTextManifest,checkNativePackage,blockText} from '../weekly-native-contract.mjs';
-import {matchNativeElements} from '../scripts/pack-one-weekly-native-editor.mjs';
+import {matchNativeElements,loadDiagnosticCheckpoint} from '../scripts/pack-one-weekly-native-editor.mjs';
 import {runPairedNativeTick,runNativeEditorDiagnostic} from '../scripts/pack-one-weekly-native-runner.mjs';
 import {nativeAdminAction} from '../worker/weekly-native-publisher.mjs';
 import {findPublishedPatreonPost} from '../patreon-post-read.mjs';
@@ -142,4 +145,21 @@ test('draft-only diagnostic never accesses production data or invokes the Publis
  });
  assert.equal(result,'native-diagnostic-verified');
  assert.deepEqual(seen,['draft','close']);
+});
+
+test('diagnostic checkpoint accepts only an exact synthetic package and local numeric draft identity',async()=>{
+ const local=await mkdtemp(join(tmpdir(),'packone-diagnostic-'));
+ try{
+  const env={LOCALAPPDATA:local};
+  assert.equal(await loadDiagnosticCheckpoint(env,pack),null);
+  const dir=join(local,'PackOneWeekly'),file=join(dir,'native-diagnostic-checkpoint.json');
+  await mkdir(dir);
+  const valid={version:1,draftId:'123456789',nonce:'abcdef123456',bodyHash:pack.body_sha256};
+  await writeFile(file,JSON.stringify(valid));
+  assert.deepEqual(await loadDiagnosticCheckpoint(env,pack),valid);
+  for(const invalid of [{...valid,draftId:'https://example.invalid'},{...valid,draftId:123},{...valid,nonce:'bad'},{...valid,bodyHash:'0'.repeat(64)},{...valid,account:'other'},{...valid,version:2}]){
+   await writeFile(file,JSON.stringify(invalid));
+   await assert.rejects(()=>loadDiagnosticCheckpoint(env,pack),e=>e.nativeDiagnosticCode==='native-diagnostic-navigation-existing-draft');
+  }
+ }finally{await rm(local,{recursive:true,force:true});}
 });
