@@ -635,10 +635,13 @@ async function publicChoice(page,{select=false}={}){
   if(!await waitSelected(everyone))throw audienceError('native-diagnostic-audience-selection');
  }
  await rejectRestricted(page);
- // Patreon's documented More options screen replaces the settings panel
- // with its own Back control. Return to the original editor only after
- // explicitly proving Everyone; never click an arbitrary page-level Back.
- // Synthetic inline layouts and direct public radios need no transition.
+ // The actual inspected Patreon layout is a sidebar, not a separate
+ // editor. Title, rich body, Saved and Next remain available while it
+ // is open. Do not require or click Back after native Public proof.
+ // Repeated verification can read the same live radio directly.
+ if(inspected)return true;
+ // Retain the legacy alternate-layout return path only for layouts
+ // without the inspected native radio structure.
  if(heading&&await heading.isVisible()){
   const moreHeading=await control(page,[role('heading',/^More options$/i),p=>p.getByText(/^More options$/i,{exact:true})],0);
   if(!moreHeading)throw audienceError('native-diagnostic-audience-back');
