@@ -152,17 +152,17 @@ const editorStepControls={
  create:[role('button',/^Create$/i),role('tab',/^Create$/i),p=>p.getByText(/^Create$/i,{exact:true})],
  preview:[role('button',/^Preview$/i),role('tab',/^Preview$/i),p=>p.getByText(/^Preview$/i,{exact:true})]
 };
-// The owner screenshot shows /PackOne/posts/<id>/edit with Create →
-// Preview and Next. Accept this exact creator-scoped route shape; never
-// hardcode or log the actual owner's post ID.
+// Owner screenshots show both /PackOne/posts/<id>/edit and the
+// provider's title-slug-<id> form after autosave. Both are scoped to
+// the same numeric draft identity; never hardcode or log the owner ID.
 function scopedNativeDraft(page){
  if(!creatorUrl(page))return null;
- const match=new URL(page.url()).pathname.match(/^\/packone\/posts\/(\d+)\/(edit|preview)\/?$/i);
+ const match=new URL(page.url()).pathname.match(/^\/packone\/posts\/(?:[a-z0-9]+-)*(\d+)\/(edit|preview)\/?$/i);
  return match?{id:match[1],step:match[2].toLowerCase()}:null;
 }
 function wrongScopedEditor(page){
  if(!creatorUrl(page))return true;
- const match=new URL(page.url()).pathname.match(/^\/([^/]+)\/posts\/\d+\/(?:edit|preview)\/?$/i);
+ const match=new URL(page.url()).pathname.match(/^\/([^/]+)\/posts\/(?:[a-z0-9]+-)*\d+\/(?:edit|preview)\/?$/i);
  return !!match&&match[1].toLowerCase()!==CREATOR_SLUG;
 }
 async function nextEditorStep(page){
@@ -351,7 +351,7 @@ export function scanNativeElements(root){
  return [...root.querySelectorAll('h2,h3,p,img')].flatMap(el=>{
   const rect=el.getBoundingClientRect();
   if(!rect.width||!rect.height||getComputedStyle(el).visibility==='hidden'||getComputedStyle(el).display==='none')return [];
-  if(el.tagName==='IMG')return [{type:'image',alt:norm(el.getAttribute('alt')),width:el.naturalWidth,height:el.naturalHeight,
+  if(el.tagName==='IMG')return [{type:'image',width:el.naturalWidth,height:el.naturalHeight,
    renderedWidth:rect.width,renderedHeight:rect.height,left:rect.left,right:rect.right,viewport:window.innerWidth,complete:el.complete}];
   const value=norm(el.innerText||el.textContent);if(!value)return [];
   const links=[...el.querySelectorAll('a[href]')].map(a=>a.href);
@@ -365,7 +365,7 @@ export function matchNativeElements(actual,pack,{exact=false,publicView=false}={
   if(!got||got.type!==want.type)return false;
   if(want.type==='image'){
    const m=media.get(want.id);
-   if(!got.complete||nativeHash(normalText(got.alt))!==want.alt_sha256||got.width<Math.min(m.width,480)||got.height<100||Math.abs(got.width/got.height-m.width/m.height)>Math.max(.025,m.width/m.height*.06))return false;
+   if(!got.complete||got.width<Math.min(m.width,480)||got.height<100||Math.abs(got.width/got.height-m.width/m.height)>Math.max(.025,m.width/m.height*.06))return false;
    if(publicView&&(got.left<0||got.right>got.viewport+2||got.renderedWidth<Math.min(220,got.viewport*.55)))return false;
    return true;
   }
@@ -582,8 +582,13 @@ async function clickFileChooser(page,button,media,timeout){
  return true;
 }
 export async function uploadInlineImage(page,body,marker,media,{timeout=12000,chooserTimeout=3500,insertTimeout=45000}={}){
- const before=await body.locator('img').count(),url=page.url();
- const unchanged=()=>!page.isClosed()&&page.url()===url;
+ const before=await body.locator('img').count(),url=page.url(),draft=scopedNativeDraft(page);
+ const unchanged=()=>{
+  if(page.isClosed())return false;
+  if(!draft)return page.url()===url;
+  const current=scopedNativeDraft(page);
+  return !!current&&current.id===draft.id&&current.step===draft.step;
+ };
  const inserted=async()=>unchanged()&&await body.locator('img').count()===before+1;
  let stage='native-diagnostic-inline-marker';
  try{
@@ -901,20 +906,6 @@ async function publicChoice(page,{select=false}={}){
 }
 export async function choosePublic(page){await publicChoice(page,{select:true});}
 export async function assertPublicAudience(page){await publicChoice(page);}
-async function setAlt(page,image,alt){
- await image.click();
- let field=await control(page,[role('textbox',/^Alt text$/i),p=>p.getByLabel(/^Alt text$/i),p=>p.getByPlaceholder(/alt text/i)],2000);
- if(!field){
-  const edit=await control(page,[role('button',/^Edit$/i)],1500);
-  if(edit)await edit.click();
-  field=await required(page,[role('textbox',/^Alt text$/i),p=>p.getByLabel(/^Alt text$/i),p=>p.getByPlaceholder(/alt text/i)]);
- }
- await field.fill(alt);
- await field.press('Tab');
- const until=Date.now()+12000;
- while(await image.getAttribute('alt')!==alt){if(Date.now()>=until)throw Error('native-editor-alt-not-retained');await sleep(250);}
-}
-
 // Only the non-publishing Next navigation is permitted here. It must
 // remain the same newly created Pack One draft; a real Publish action
 // is returned, never clicked. For the staged variant we also verify the
@@ -1063,12 +1054,14 @@ export async function publishNativeInEditor({session,editorial,media,pack,onSubm
    while(await images.count()!==i+1){if(Date.now()>=until)throw inlineError('native-diagnostic-inline-inserted');await sleep(250);}
    const image=images.nth(i);
    await image.waitFor({state:'visible',timeout:45000});
-   stage='alt-text';
-   try{await setAlt(page,image,m.alt);}catch{throw inlineError('native-diagnostic-inline-alt');}
+   // Owner does not require alt text. Do not open image edit controls.
+   // Image buffers are already hash-verified, and the final article
+   // verifies loaded image count, position, dimensions and text order.
   }
   stage='draft-validation';
-  // Verify each heading, text row, link, image position and alt text against
-  // the claimed package. Unknown editor transformations stop before publish.
+  // Verify each heading, text row, link and loaded image position/dimensions
+  // against the claimed package. Alt text is not a publication prerequisite.
+  // Unknown editor transformations still stop before publish.
   const expectedUntil=Date.now()+30000;
   while(!matchNativeElements(await body.evaluate(scanNativeElements),pack,{exact:true})){
    if(Date.now()>=expectedUntil)throw Error('native-editor-draft-content-mismatch');
