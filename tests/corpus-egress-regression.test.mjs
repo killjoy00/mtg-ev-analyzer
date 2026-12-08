@@ -14,10 +14,11 @@ function healthStep() {
  const run=step?.split('        run: |\n')[1];assert.ok(run,'Health step must remain testable');
  return run.split('\n').map(line=>line.startsWith('          ')?line.slice(10):line).join('\n');
 }
-function runStep({pending='',validated,target='production'}={}) {
+function runStep({pending='',validated,target='production',catalog}={}) {
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'corpus-egress-'));
  try {
   fs.mkdirSync(path.join(dir,'generated/corpus-operations'),{recursive:true});fs.mkdirSync(path.join(dir,'bin'));
+  if(catalog){fs.mkdirSync(path.join(dir,'generated/corpus-candidates'),{recursive:true});fs.writeFileSync(path.join(dir,'generated/corpus-candidates/catalog.json'),JSON.stringify(catalog));}
   fs.writeFileSync(path.join(dir,'generated/corpus-operations/pending.txt'),pending);
   if(validated!==undefined)fs.writeFileSync(path.join(dir,'generated/corpus-operations/validated-sets.txt'),validated);
   const calls=path.join(dir,'calls.jsonl');
@@ -34,6 +35,14 @@ test('production health receives only the validated set IDs, not a stale pending
 });
 test('development keeps scoped validation and its necessary gameplay canary',()=>{
  assert.deepEqual(runStep({pending:'set-a',target:'development'}).calls,[['scripts/check-corpus-health.mjs','/fixture/corpus.connection','set-a'],['scripts/candidate-gameplay-canary.mjs','/fixture/corpus.connection']]);
+});
+test('a loaded catalog requires its exact snapshots to pass health and the canary on both targets',()=>{
+ const catalog={sets:[{id:'set-a',total_puzzles:5,source_snapshot_id:'a'.repeat(64)},{id:'set-b',total_puzzles:0,source_snapshot_id:'b'.repeat(64)}]};
+ for(const target of ['development','production'])
+  assert.deepEqual(runStep({validated:'set-a',target,catalog}).calls,[
+   ['scripts/check-corpus-health.mjs','/fixture/corpus.connection','--snapshot','a'.repeat(64)],
+   ['scripts/candidate-gameplay-canary.mjs','/fixture/corpus.connection','--snapshot','a'.repeat(64)]]);
+ assert.throws(()=>runStep({validated:'set-b',catalog:{sets:[catalog.sets[1]]}}));
 });
 test('a long-lived legacy usage warning does not suppress new error or latency incidents',async()=>{
  const writes=[];

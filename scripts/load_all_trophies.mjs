@@ -7,7 +7,7 @@ import zlib from 'node:zlib';
 import readline from 'node:readline';
 import {createHash} from 'node:crypto';
 import {validateDraftRunPuzzle, interestingDraftRunPuzzle, draftRunDifficulty, DRAFT_RUN_CORPUS_VERSION, V5_CORPUS_VERSION, V5_CONTEXT_MODEL_VERSION, V6_CORPUS_VERSION, V6_CONTEXT_MODEL_VERSION, V7_CORPUS_VERSION, V7_CONTEXT_MODEL_VERSION} from '../draft-run.mjs';
-import {verifyProvenance as verifyV7NewSet} from './v7-new-set-import.mjs';
+import {verifyImportCatalog as verifyV7NewSetCatalog} from './v7-new-set-import.mjs';
 import {refreshServingStatistics} from '../worker/serving-statistics.mjs';
 import {corpusDatabase} from './neon-corpus-db.mjs';
 import {sameSourceSnapshotManifest} from './source-snapshot-manifest.mjs';
@@ -32,7 +32,7 @@ if(!catalog.complete || Object.keys(catalog.errors).length || catalog.corpus_ver
 // A v7 import is a new set rescored by the v7 new-set build (scripts/v7-new-set-import.mjs)
 // and must carry that provenance; the checked-in baseline registry is still the v10 one.
 const v7Import=catalog.corpus_version===V7_CORPUS_VERSION;
-if(v7Import)for(const s of catalog.sets)verifyV7NewSet(s);
+if(v7Import)verifyV7NewSetCatalog(catalog);
 if(catalog.sets.some(s=>s.model_version!==(v7Import?V7_CONTEXT_MODEL_VERSION:registry.model_version)))throw Error('Import and baseline model versions differ');
 if(new Set(catalog.requested_sets).size!==catalog.sets.length || catalog.sets.some(s=>!catalog.requested_sets.includes(s.id)))throw Error('Set accounting mismatch');
 async function hash(file) { const h=createHash('sha256'); for await(const c of fs.createReadStream(file)) h.update(c);return h.digest('hex'); }

@@ -10,8 +10,12 @@
 //     (v7-new-set-parents.mjs), and must be the exact parents the fit scored;
 //   * each puzzle is built by buildV7Corpus (v7-corpus.mjs), so the server's v4
 //     rule must reproduce every precomputed grade, and every parent must be scored;
-//   * the snapshot is v7SnapshotId(v7, parent snapshot) and puzzle ids follow the
-//     loader's own rule under it (a new set has no v6 history to derive from);
+//   * the snapshot identity comes from the scoring inputs only (parent snapshot,
+//     parents digest, scores digest; newSetSnapshotId) and puzzle ids follow the
+//     loader's own rule under it (a new set has no v6 history to derive from).
+//     The fit run and the sealed digest are transport evidence in the catalog,
+//     never in the stored manifest: a repeat fit with the same scores reproduces
+//     the same immutable snapshot, and one with different scores gets its own;
 //   * the ledger and catalog are recounted for the puzzles that are kept.
 //
 //   node scripts/v7-new-set-import.mjs BUNDLE_DIR OUT_DIR --bundle-sha256 SEALED_SHA \
@@ -30,12 +34,18 @@ import {buildV7Corpus,v7SnapshotId} from './v7-corpus.mjs';
 import {newSetParents} from './v7-new-set-parents.mjs';
 
 export const BUNDLE_FORMAT='v7-new-set-bundle-1';
-export const PROVENANCE_FORMAT='v7-new-set-import-1';
+export const PROVENANCE_FORMAT='v7-new-set-import-2';
+export const TRANSPORT_FORMAT='v7-new-set-transport-1';
 const sha256=value=>createHash('sha256').update(value).digest('hex');
 const SHA=/^[a-f0-9]{64}$/;
 
 export function loaderPuzzleId(snapshotId,setId,draftId,pick,version=V7_CORPUS_VERSION) {
   return sha256(`${version}|${snapshotId}|${setId}|${draftId}|${pick}`).slice(0,32);
+}
+
+export function newSetSnapshotId({parentSnapshotId,parentsSha256,scoresSha256}) {
+  if(![parentSnapshotId,parentsSha256,scoresSha256].every(x=>SHA.test(x||'')))throw Error('Snapshot inputs must be digests.');
+  return sha256(`${V7_CORPUS_VERSION}|v7-new-set|${parentSnapshotId}|${parentsSha256}|${scoresSha256}`);
 }
 
 export function parentsText(parents) {return parents.map(p=>JSON.stringify(p)).join('\n')+'\n';}
@@ -52,7 +62,9 @@ export function rescoreNewSet({entry,puzzles,ledger,records,grade,fit}) {
     components:{},parents,records,grade});
   if(parts.length!==1||parts[0].set_id!==setId||parts[0].kind!=='parent'||parts[0].counts.built!==parents.length)
     throw Error('Every parent must be rebuilt at the v7 identity.');
-  const snapshotId=v7SnapshotId(V7_CORPUS_VERSION,entry.source_snapshot_id);
+  // buildV7Corpus stamps the migrated-set identity; a new set's is its scoring inputs.
+  const stamped=v7SnapshotId(V7_CORPUS_VERSION,entry.source_snapshot_id);
+  const snapshotId=newSetSnapshotId({parentSnapshotId:entry.source_snapshot_id,parentsSha256:fit.parents_sha256,scoresSha256:fit.scores_sha256});
   const drafts=new Map();
   for(const d of ledger) {
     if(drafts.has(d.source_draft_hash))throw Error('A source draft appears twice in the ledger.');
@@ -61,9 +73,9 @@ export function rescoreNewSet({entry,puzzles,ledger,records,grade,fit}) {
   const kept=new Map();
   const built=parts[0].puzzles.map(p=>{
     const d=drafts.get(p.source_draft_hash);
-    if(!d?.qualified||d.status!=='included'||p.source_snapshot_id!==snapshotId)throw Error('A rebuilt puzzle has no included source draft.');
+    if(!d?.qualified||d.status!=='included'||p.source_snapshot_id!==stamped)throw Error('A rebuilt puzzle has no included source draft.');
     kept.set(p.source_draft_hash,(kept.get(p.source_draft_hash)||0)+1);
-    return {...p,puzzle_id:loaderPuzzleId(snapshotId,setId,d.draft_id,p.pick_number)};
+    return {...p,source_snapshot_id:snapshotId,puzzle_id:loaderPuzzleId(snapshotId,setId,d.draft_id,p.pick_number)};
   }).sort((a,b)=>a.puzzle_id<b.puzzle_id?-1:1);
   if(new Set(built.map(p=>p.puzzle_id)).size!==built.length)throw Error('Two rebuilt puzzles share an id.');
   const reasons={...(entry.exclusion_reasons||{})};
@@ -75,8 +87,7 @@ export function rescoreNewSet({entry,puzzles,ledger,records,grade,fit}) {
     return {...d,status:'excluded',puzzles:0,additional_puzzles:0,trajectory_limit:d.trajectory_limit||'outside_model_pick_window'};
   });
   const included=rewritten.filter(d=>d.status==='included').length;
-  const provenance={format:PROVENANCE_FORMAT,fit_run_id:String(fit.run_id||''),fit_bundle_sha256:fit.bundle_sha256||null,
-    parent_corpus_version:entry.corpus_version,parent_model_version:entry.model_version,
+  const provenance={format:PROVENANCE_FORMAT,parent_corpus_version:entry.corpus_version,parent_model_version:entry.model_version,
     parent_source_snapshot_id:entry.source_snapshot_id,parent_puzzle_file_sha256:entry.puzzle_file_sha256,
     parent_puzzles:counts.imported,outside_pick_window:counts.outside_pick_window,
     parents_sha256:fit.parents_sha256,scores_sha256:fit.scores_sha256,embedding_selection:fit.selection,
@@ -84,7 +95,8 @@ export function rescoreNewSet({entry,puzzles,ledger,records,grade,fit}) {
   const out={...entry,corpus_version:V7_CORPUS_VERSION,model_version:V7_CONTEXT_MODEL_VERSION,source_snapshot_id:snapshotId,
     included_trophies:included,excluded_trophies:rewritten.length-included,exclusion_reasons:reasons,
     existing_puzzles_preserved:0,additional_puzzles:built.length,total_puzzles:built.length,v7_new_set:provenance};
-  return {entry:out,puzzles:built,ledger:rewritten,counts:{...counts,built:built.length,included_trophies:included}};
+  const transport={format:TRANSPORT_FORMAT,set_id:setId,source_snapshot_id:snapshotId,fit_run_id:String(fit.run_id||''),fit_bundle_sha256:fit.bundle_sha256||null};
+  return {entry:out,transport,puzzles:built,ledger:rewritten,counts:{...counts,built:built.length,included_trophies:included}};
 }
 
 const gz=rows=>zlib.gzipSync(rows.map(r=>JSON.stringify(r)).join('\n')+(rows.length?'\n':''),{level:9});
@@ -94,10 +106,23 @@ export function verifyProvenance(entry) {
   const v=entry?.v7_new_set;
   if(entry?.corpus_version!==V7_CORPUS_VERSION||entry.model_version!==V7_CONTEXT_MODEL_VERSION||v?.format!==PROVENANCE_FORMAT
     ||v.parent_corpus_version!==V6_CORPUS_VERSION||v.parent_model_version!==V6_CONTEXT_MODEL_VERSION
-    ||!/^[0-9]+$/.test(v.fit_run_id||'')||![v.parent_source_snapshot_id,v.parents_sha256,v.scores_sha256,v.fit_bundle_sha256].every(x=>SHA.test(x||''))
-    ||entry.source_snapshot_id!==v7SnapshotId(V7_CORPUS_VERSION,v.parent_source_snapshot_id)||v.grade_mismatches!==0)
+    ||![v.parent_source_snapshot_id,v.parents_sha256,v.scores_sha256].every(x=>SHA.test(x||''))||'fit_run_id' in v||'fit_bundle_sha256' in v
+    ||entry.source_snapshot_id!==newSetSnapshotId({parentSnapshotId:v.parent_source_snapshot_id,parentsSha256:v.parents_sha256,scoresSha256:v.scores_sha256})
+    ||v.grade_mismatches!==0)
     throw Error('A v7 import set has no verified v7 new-set provenance: '+entry?.id);
   return v;
+}
+
+// The catalog of a v7 new-set import holds exactly one set, with its transport
+// evidence (fit run and sealed digest) beside it rather than in the manifest.
+export function verifyImportCatalog(catalog) {
+  const t=catalog?.v7_new_set_transport,entry=catalog?.sets?.[0];
+  if(catalog?.sets?.length!==1)throw Error('A v7 new-set import holds exactly one set.');
+  verifyProvenance(entry);
+  if(t?.format!==TRANSPORT_FORMAT||t.set_id!==entry.id||t.source_snapshot_id!==entry.source_snapshot_id
+    ||!/^[0-9]+$/.test(t.fit_run_id||'')||!SHA.test(t.fit_bundle_sha256||''))
+    throw Error('A v7 new-set import has no fit transport evidence: '+entry.id);
+  return {entry,transport:t};
 }
 
 export async function run(bundleDir,outDir,builder,{bundleSha256}={}) {
@@ -133,8 +158,8 @@ export async function run(bundleDir,outDir,builder,{bundleSha256}={}) {
   fs.writeFileSync(path.join(setDir,entry.puzzle_file),puzzleBytes,{mode:0o600});
   fs.writeFileSync(path.join(setDir,entry.ledger_file),ledgerBytes,{mode:0o600});
   const out={...result.entry,puzzle_file_sha256:sha256(puzzleBytes),ledger_file_sha256:sha256(ledgerBytes)};
-  verifyProvenance(out);
-  const rewritten={...catalog,corpus_version:V7_CORPUS_VERSION,sets:[out],builder:{...builder}};
+  const rewritten={...catalog,corpus_version:V7_CORPUS_VERSION,sets:[out],v7_new_set_transport:result.transport,builder:{...builder}};
+  verifyImportCatalog(rewritten);
   fs.writeFileSync(path.join(outDir,'catalog.json'),JSON.stringify(rewritten,null,2)+'\n');
   const summary={set_id:setId,corpus_version:V7_CORPUS_VERSION,source_snapshot_id:out.source_snapshot_id,
     ...result.counts,puzzle_file_sha256:out.puzzle_file_sha256,ledger_file_sha256:out.ledger_file_sha256};

@@ -66,6 +66,7 @@ jobs:
         if: ${{ (inputs.target || 'development') == 'production' }}
         env:
           GH_TOKEN: ${{ github.token }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           VALIDATED_RUN_ID: ${{ inputs.validated_run_id || '' }}
           RECOVERY_SETS: ${{ inputs.recovery_sets || '' }}
         run: |
@@ -89,6 +90,25 @@ jobs:
           python scripts/corpus_promotion_provenance.py verify "$root/corpus-candidates/catalog.json" --run-id "$VALIDATED_RUN_ID" --run-sha "$builder_sha" --revision "$revision"
           cp -R "$root/corpus-candidates/." generated/corpus-candidates/
           cp -R "$root/corpus-operations/." generated/corpus-operations/
+          # A V7 new-set build travels sealed: open the exact bundle the development
+          # run validated and require its catalog to be the one just verified.
+          if [[ -f "$root/corpus-promotion/v7-promotion.json" ]]; then
+            umask 077
+            record="$root/corpus-promotion/v7-promotion.json"
+            jq -e '.format=="v7-promotion-1"' "$record" >/dev/null
+            sealed="$root/corpus-promotion/v7-promotion.sealed"
+            [ "$(sha256sum "$sealed" | cut -d' ' -f1)" = "$(jq -r .sealed_sha256 "$record")" ]
+            node scripts/v7-corpus-scores-seal.mjs open "$sealed" "$RUNNER_TEMP/v7-promotion.tar"
+            mkdir -p "$RUNNER_TEMP/v7-promotion"
+            tar -C "$RUNNER_TEMP/v7-promotion" -xf "$RUNNER_TEMP/v7-promotion.tar"
+            rm -f "$RUNNER_TEMP/v7-promotion.tar"
+            cmp "$RUNNER_TEMP/v7-promotion/catalog.json" generated/corpus-candidates/catalog.json
+            [ "$(sha256sum generated/corpus-candidates/catalog.json | cut -d' ' -f1)" = "$(jq -r .catalog_sha256 "$record")" ]
+            set_id=$(jq -r .set_id "$record")
+            [[ "$set_id" =~ ^[a-z0-9-]{2,40}$ && "$(jq -r '[.sets[].id]|join(",")' generated/corpus-candidates/catalog.json)" == "$set_id" ]]
+            cp -R "$RUNNER_TEMP/v7-promotion/$set_id" generated/corpus-candidates/
+            rm -rf "$RUNNER_TEMP/v7-promotion"
+          fi
       - uses: actions/cache/restore@v4
         if: ${{ (inputs.target || 'development') != 'production' }}
         with:
@@ -194,11 +214,49 @@ jobs:
             echo 'No newly ingested corpus candidates; skipping deep payload health scan.'
             exit 0
           fi
+          # Every snapshot this run loaded must itself pass health, be a Candidate
+          # and pass the canary; a Blocked import never yields a promotable run.
+          catalog=generated/corpus-candidates/catalog.json
+          if [[ -f "$catalog" ]]; then
+            mapfile -t expected < <(jq -r '.sets[]|select(.total_puzzles>0)|.source_snapshot_id' "$catalog")
+            [[ ${#expected[@]} -gt 0 ]] || { echo 'The catalog names no loaded snapshot.' >&2; exit 1; }
+            snapshot_args=()
+            for snapshot in "${expected[@]}"; do
+              node scripts/check-corpus-health.mjs "$RUNNER_TEMP/corpus.connection" --snapshot "$snapshot"
+              snapshot_args+=(--snapshot "$snapshot")
+            done
+            node scripts/candidate-gameplay-canary.mjs "$RUNNER_TEMP/corpus.connection" "${snapshot_args[@]}"
+            exit 0
+          fi
           IFS=',' read -r -a set_args <<< "$sets"
           node scripts/check-corpus-health.mjs "$RUNNER_TEMP/corpus.connection" "${set_args[@]}"
           if [[ "$TARGET" == development ]]; then
             node scripts/candidate-gameplay-canary.mjs "$RUNNER_TEMP/corpus.connection"
           fi
+      - name: Seal the V7 promotion payload
+        if: ${{ (inputs.target || 'development') == 'development' && inputs.v7_fit_run_id != '' && inputs.v7_fit_run_id != null }}
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          catalog=generated/corpus-candidates/catalog.json
+          set_id=$(jq -r '.sets[0].id' "$catalog")
+          [[ "$set_id" =~ ^[a-z0-9-]{2,40}$ ]]
+          mkdir -p generated/corpus-promotion
+          tar -C generated/corpus-candidates -cf "$RUNNER_TEMP/v7-promotion.tar" catalog.json "$set_id"
+          node scripts/v7-corpus-scores-seal.mjs seal "$RUNNER_TEMP/v7-promotion.tar" generated/corpus-promotion/v7-promotion.sealed
+          rm -f "$RUNNER_TEMP/v7-promotion.tar"
+          jq -n --arg set "$set_id" --arg snap "$(jq -r '.sets[0].source_snapshot_id' "$catalog")" \
+            --arg sealed "$(sha256sum generated/corpus-promotion/v7-promotion.sealed | cut -d' ' -f1)" \
+            --arg catalog "$(sha256sum "$catalog" | cut -d' ' -f1)" \
+            '{format:"v7-promotion-1",set_id:$set,source_snapshot_id:$snap,sealed_sha256:$sealed,catalog_sha256:$catalog}' > generated/corpus-promotion/v7-promotion.json
+          cat generated/corpus-promotion/v7-promotion.json
+      - name: Remove clear V7 puzzle files
+        # Puzzle-level V7 output leaves this job only sealed: never in the shared
+        # cache or an artifact of this public repository, even after a failure.
+        if: ${{ always() && inputs.v7_fit_run_id != '' && inputs.v7_fit_run_id != null }}
+        run: find generated/corpus-candidates -mindepth 1 -maxdepth 1 -type d -exec rm -rf {} +
       - name: Verify current run owns promotable artifact
         id: artifact
         if: ${{ always() && (inputs.target || 'development') != 'production' }}
@@ -224,7 +282,7 @@ jobs:
           WORKFLOW_STATUS: ${{ job.status }}
         run: node scripts/record-corpus-import-status.mjs "$RUNNER_TEMP/corpus.connection" generated/corpus-candidates
       - uses: actions/cache/save@v4
-        if: ${{ always() && (inputs.target || 'development') != 'production' }}
+        if: ${{ always() && (inputs.target || 'development') != 'production' && (inputs.v7_fit_run_id || '') == '' }}
         with:
           path: generated/corpus-candidates
           key: corpus-candidates-${{ steps.ingestion-revision.outputs.revision }}-${{ github.run_id }}
@@ -235,6 +293,7 @@ jobs:
           retention-days: 90
           path: |
             generated/corpus-operations/
+            generated/corpus-promotion/
             generated/corpus-candidates/catalog.json
             generated/corpus-candidates/*/manifest.json
             generated/corpus-candidates/*/trophies.jsonl.gz

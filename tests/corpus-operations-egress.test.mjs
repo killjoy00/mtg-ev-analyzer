@@ -14,6 +14,22 @@ test('scheduled corpus operations only deep-scan newly ingested sets',()=>{
   assert.doesNotMatch(workflow,/\n  retained-health:\n/);
   assert.doesNotMatch(workflow,/node scripts\/check-corpus-health\.mjs "\$RUNNER_TEMP\/corpus-health\.connection"/);
   assert.match(workflow,/if \[\[ "\$TARGET" == development \]\]; then\s+node scripts\/candidate-gameplay-canary\.mjs "\$RUNNER_TEMP\/corpus\.connection"/);
+  // The snapshots this run loaded are named exactly and must pass, on both targets.
+  assert.match(workflow,/node scripts\/candidate-gameplay-canary\.mjs "\$RUNNER_TEMP\/corpus\.connection" "\$\{snapshot_args\[@\]\}"/);
+});
+
+test('V7 new-set puzzle output leaves the job only sealed and is opened from the same bundle in production',()=>{
+  const workflow=fs.readFileSync(new URL('../.github/workflows/corpus-operations.yml',import.meta.url),'utf8');
+  const step=name=>workflow.split(`      - name: ${name}\n`)[1]?.split('\n      - ')[0]||'';
+  assert.match(step('Seal the V7 promotion payload'),/v7-corpus-scores-seal\.mjs seal "\$RUNNER_TEMP\/v7-promotion\.tar" generated\/corpus-promotion\/v7-promotion\.sealed/);
+  assert.match(step('Remove clear V7 puzzle files'),/if: \$\{\{ always\(\) && inputs\.v7_fit_run_id != ''/);
+  assert.ok(workflow.indexOf('name: Remove clear V7 puzzle files')<workflow.indexOf('uses: actions/cache/save@v4'));
+  assert.ok(workflow.indexOf('name: Remove clear V7 puzzle files')<workflow.indexOf('uses: actions/upload-artifact@v4'));
+  assert.match(workflow,/uses: actions\/cache\/save@v4\n        if: \$\{\{ always\(\) && \(inputs\.target \|\| 'development'\) != 'production' && \(inputs\.v7_fit_run_id \|\| ''\) == '' \}\}/);
+  const production=step('Require reviewed development artifact for production');
+  assert.match(production,/v7-corpus-scores-seal\.mjs open "\$sealed"/);
+  assert.match(production,/cmp "\$RUNNER_TEMP\/v7-promotion\/catalog\.json" generated\/corpus-candidates\/catalog\.json/);
+  assert.ok(production.indexOf('corpus_promotion_provenance.py verify')<production.indexOf('v7-corpus-scores-seal.mjs open'));
 });
 
 test('explicit reviewed corpus health remains a manual-only full deep audit',()=>{
@@ -60,7 +76,8 @@ test('no scheduled workflow deep-scans retained corpus payloads',()=>{
     const commands=workflowRunBlocks(workflow);
     if(name==='corpus-operations.yml') {
       for(const call of commands.match(/node scripts\/check-corpus-health\.mjs[^\n]*/g)||[])
-        assert.match(call,/"\$\{set_args\[@\]\}"/,name+': '+call);
+        // Scoped to this run's sets, or to the exact snapshots this run loaded.
+        assert.match(call,/"\$\{set_args\[@\]\}"|--snapshot "\$snapshot"$/,name+': '+call);
       continue;
     }
     assert.doesNotMatch(commands,/check-corpus-health\.mjs|candidate-gameplay-canary|plan-corpus-health-refresh/,name);

@@ -12,7 +12,7 @@ import {spawnSync} from 'node:child_process';
 import * as draftRun from '../draft-run.mjs';
 import {v7SnapshotId} from '../scripts/v7-corpus.mjs';
 import {newSetParents} from '../scripts/v7-new-set-parents.mjs';
-import {run,rescoreNewSet,parentsText,loaderPuzzleId,verifyProvenance,BUNDLE_FORMAT} from '../scripts/v7-new-set-import.mjs';
+import {run,rescoreNewSet,parentsText,loaderPuzzleId,verifyProvenance,newSetSnapshotId,BUNDLE_FORMAT} from '../scripts/v7-new-set-import.mjs';
 
 const {V6_CORPUS_VERSION:V10,V6_CONTEXT_MODEL_VERSION:V6_MODEL,V7_CORPUS_VERSION:V11,V7_CONTEXT_MODEL_VERSION:V7_MODEL}=draftRun;
 const SET='zzt',SNAP='5'.repeat(64);
@@ -91,7 +91,8 @@ test('parents keep the model window and require the v10/v6 parent identity', () 
 test('rescoring builds every parent at the v7 identity with loader ids and recounted accounting', () => {
   const {data,records,fit}=prepared();
   const out=rescoreNewSet({...data,records,grade,fit});
-  const snap=v7SnapshotId(V11,SNAP);
+  const snap=newSetSnapshotId({parentSnapshotId:SNAP,parentsSha256:fit.parents_sha256,scoresSha256:fit.scores_sha256});
+  assert.notEqual(snap,v7SnapshotId(V11,SNAP));   // never the migrated-set identity
   assert.equal(out.entry.corpus_version,V11);
   assert.equal(out.entry.model_version,V7_MODEL);
   assert.equal(out.entry.source_snapshot_id,snap);
@@ -103,11 +104,29 @@ test('rescoring builds every parent at the v7 identity with loader ids and recou
     assert.ok(draftRun.validateDraftRunPuzzle(p,V11));
     const draft=out.ledger.find(d=>d.source_draft_hash===p.source_draft_hash).draft_id;
     assert.equal(p.puzzle_id,loaderPuzzleId(snap,SET,draft,p.pick_number));
+    assert.equal(p.source_snapshot_id,snap);
     assert.deepEqual(p.candidates.map(c=>c.model_probability),[.5,.2,.15,.1,.05]);
     assert.equal(p.source_corpus_version,V10);
   }
   assert.deepEqual(out.puzzles.map(p=>p.puzzle_id),[...out.puzzles.map(p=>p.puzzle_id)].sort());
   assert.equal(verifyProvenance(out.entry).parents_sha256,fit.parents_sha256);
+  // Run and seal metadata are transport evidence, never part of the stored manifest.
+  assert.ok(!('fit_run_id' in out.entry.v7_new_set)&&!('fit_bundle_sha256' in out.entry.v7_new_set));
+  assert.deepEqual(out.transport,{format:'v7-new-set-transport-1',set_id:SET,source_snapshot_id:snap,fit_run_id:'456',fit_bundle_sha256:'d'.repeat(64)});
+});
+
+test('a repeat fit reproduces the same immutable snapshot; different scores get their own', () => {
+  const {data,parents,records,fit}=prepared();
+  const first=rescoreNewSet({...data,records,grade,fit});
+  const again=rescoreNewSet({...data,records,grade,fit:{...fit,run_id:'789',bundle_sha256:'a'.repeat(64)}});
+  assert.deepEqual(again.entry,first.entry);
+  assert.deepEqual(again.puzzles,first.puzzles);
+  assert.notDeepEqual(again.transport,first.transport);
+  const q=[.45,.25,.15,.1,.05];
+  const other=scores(parents,(r,i)=>i?r:{...r,probability:q,findability:q[1],grades:q.map((x,j)=>j===1?100:draftRun.mapBAward(x,.45,SET))});
+  const changed=rescoreNewSet({...data,records:other,grade,fit:fitFor(data.entry,parents,other)});
+  assert.notEqual(changed.entry.source_snapshot_id,first.entry.source_snapshot_id);
+  assert.equal(new Set([...changed.puzzles,...first.puzzles].map(p=>p.puzzle_id)).size,changed.puzzles.length+first.puzzles.length);
 });
 
 test('rescoring refuses other parents, missing or changed scores, and grades the server does not reproduce', () => {
@@ -131,6 +150,7 @@ test('end to end: the bundle becomes an import the real loader validates; proven
     assert.equal(summary.built,20);
     const catalog=JSON.parse(fs.readFileSync(path.join(out,'catalog.json'),'utf8'));
     assert.deepEqual(catalog.builder,builder);
+    assert.equal(catalog.v7_new_set_transport.fit_bundle_sha256,fit.bundle_sha256);
     assert.equal(catalog.corpus_version,V11);
     assert.ok(fs.existsSync(path.join(out,SET,'images.json')));
     const ok=loader(out);
@@ -142,6 +162,12 @@ test('end to end: the bundle becomes an import the real loader validates; proven
     const refused=loader(out);
     assert.notEqual(refused.status,0);
     assert.match(refused.stderr,/no verified v7 new-set provenance/);
+    // Nor without its transport evidence.
+    const {v7_new_set_transport,...untransported}=catalog;
+    fs.writeFileSync(path.join(out,'catalog.json'),JSON.stringify(untransported));
+    const untraced=loader(out);
+    assert.notEqual(untraced.status,0);
+    assert.match(untraced.stderr,/no fit transport evidence/);
     // Score records that differ from the fit are refused before anything is written.
     fs.appendFileSync(path.join(bundle,'scores',SET+'.jsonl'),'\n');
     await assert.rejects(run(bundle,path.join(dir,'out2'),builder,{bundleSha256:fit.bundle_sha256}),/differ from the fit/);
