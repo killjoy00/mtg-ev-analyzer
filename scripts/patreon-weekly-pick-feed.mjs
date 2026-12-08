@@ -6,13 +6,23 @@ import {weeklyDue,addDays,pickOfWeek,validDay} from './pack-one-weekly-data.mjs'
 import {featureDbRows} from './generate-featured-pick.mjs';
 import {featureCopies,imageUrl,formatPercent} from './featured-pick.mjs';
 import {assertCurrentLivePublisher} from './post-daily-social.mjs';
-import {findPublishedPatreonPost} from './publish-featured-patreon.mjs';
+import {findPublishedPatreonPost,safePostUrl} from '../patreon-post-read.mjs';
 import {githubJson,writeDesktopFeed,sha256} from './patreon-desktop-feed.mjs';
 import {PATREON_POLICY} from '../patreon-policy.mjs';
 
 const ESC=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const BASE='packone-patreon-feed';
-export function weeklyPickTitle(end){return 'Pack One Pick of the Week — '+validDay(end);}
+// Editorial display copy is owned here, not compiled into Windows.
+export function weeklyPickTitle(end){validDay(end);return 'Pack One Pick of the Week';}
+const legacyTitle=end=>'Pack One Pick of the Week — '+validDay(end);
+const safeTitle=title=>typeof title==='string'&&title.length>=1&&title.length<=150&&title===title.trim()&&!/[\u0000-\u001f\u007f]/.test(title);
+export const weeklyPickKey=day=>'pick-of-week:'+validDay(day);
+// Fixed ordered UTF-8 JSON tuple, shared with the local Python bridge.
+// The headline deliberately does not participate in edition identity.
+export const weeklyPickEditionHash=feed=>sha256(JSON.stringify([
+ feed.campaign_id,feed.publication_day,feed.week_start,feed.week_end,feed.feature_day,feed.body,feed.image_sha256
+]));
+const hasEdition=feed=>Object.hasOwn(feed,'publication_key')||Object.hasOwn(feed,'edition_sha256');
 export function weeklyPickGate(now=new Date()) {
  const due=weeklyDue(now,'pick');
  if(!due)return null;
@@ -35,23 +45,32 @@ export function makeWeeklyPickFeed({feature,cover,gate}) {
   feature.choices.map(c=>formatPercent(c.pct)+'% chose '+c.name+' ('+c.votes+' players)').join('\n')+
   (feature.other_votes?'\n'+feature.other_votes+' chose other cards.':'')+
   '\n\nThe original trophy drafter took '+feature.trophy.name+'.\n\nWhat would you take, and why?\n\nPlay today’s Daily: https://packone.pro/';
- return {version:2,kind:'pick-of-week',publication_day:gate.publication_day,week_start:gate.start,week_end:gate.end,feature_day:feature.day,
+ const feed={version:2,kind:'pick-of-week',publication_day:gate.publication_day,week_start:gate.start,week_end:gate.end,feature_day:feature.day,
   campaign_id:PATREON_POLICY.campaignId,title,body,public:true,image_path:gate.publication_day+'/featured-cover.jpg',image_sha256:sha256(cover)};
+ return {...feed,publication_key:weeklyPickKey(feed.publication_day),edition_sha256:weeklyPickEditionHash(feed)};
 }
 export function checkFrozenWeeklyPick(feed,gate) {
  if(!feed||feed.version!==2||feed.kind!=='pick-of-week'||feed.publication_day!==gate.publication_day||
     feed.week_start!==gate.start||feed.week_end!==gate.end||feed.feature_day<gate.start||feed.feature_day>gate.end||
-    feed.campaign_id!==PATREON_POLICY.campaignId||feed.title!==weeklyPickTitle(gate.end)||feed.public!==true||
+    feed.campaign_id!==PATREON_POLICY.campaignId||!safeTitle(feed.title)||feed.public!==true||
     typeof feed.body!=='string'||!feed.body.includes(feed.feature_day)||!feed.body.includes('https://packone.pro/')||
     feed.image_path!==gate.publication_day+'/featured-cover.jpg'||!/^[a-f0-9]{64}$/.test(feed.image_sha256||''))
   throw Error('weekly-pick-frozen-invalid');
  validDay(feed.feature_day);
+ if(hasEdition(feed)){
+  if(feed.publication_key!==weeklyPickKey(gate.publication_day)||feed.edition_sha256!==weeklyPickEditionHash(feed))throw Error('weekly-pick-frozen-invalid');
+ }else if(feed.title!==legacyTitle(gate.end))throw Error('weekly-pick-frozen-invalid');
+ if(feed.verified_public_url&&!safePostUrl(feed.verified_public_url))throw Error('weekly-pick-frozen-invalid');
  return feed;
 }
 export async function refreshWeeklyPick(feed,gate,{token,now=new Date(),find=findPublishedPatreonPost,fetchImpl=fetch}={}) {
  checkFrozenWeeklyPick(feed,gate);
- const found=await find({title:feed.title,token,fetchImpl});
- if(feed.verified_public_url&&found?.url!==feed.verified_public_url)throw Error('weekly-pick-public-receipt-missing');
+ const retained=feed.verified_public_url?safePostUrl(feed.verified_public_url):null;
+ // Legacy dated editions retain their established exact-title behavior.
+ // Repeated headlines require exact edition evidence and retained ID.
+ const edition=hasEdition(feed)?{body:feed.body,featureDay:feed.feature_day,weekStart:feed.week_start,weekEnd:feed.week_end,publicationDay:feed.publication_day,now,expectedId:retained?.split('/').at(-1)||null}:null;
+ const found=await find({title:feed.title,token,fetchImpl,...(edition?{edition}:{})});
+ if(retained&&found?.url!==retained)throw Error('weekly-pick-public-receipt-missing');
  return {...feed,checked_at:now.toISOString(),read_check:'ok',verified_public_url:found?.url||null};
 }
 export async function coverFor(feature,{chromiumImpl}={}) {
