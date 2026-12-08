@@ -433,6 +433,7 @@ const choices=name=>[role('radio',name),role('menuitemradio',name),role('option'
 const moreControls=[role('button',/^More options$/i),role('link',/^More options$/i),
  p=>p.getByText(/^More options$/i,{exact:true}).locator('xpath=ancestor-or-self::*[self::button or self::a or @role="button" or @tabindex="0"][1]')];
 const publicOptionsHeading=[role('heading',/^Who can access this post\??$/i),p=>p.getByText(/^Who can access this post\??$/i,{exact:true})];
+const optionTitles=/^(?:Everyone|Public|Anyone|Free access|Paid access|Free and paid members|Free members only|Free members and public visitors)$/i;
 const audienceCodes=new Set(['native-diagnostic-audience-free','native-diagnostic-audience-more','native-diagnostic-audience-everyone','native-diagnostic-audience-selection','native-diagnostic-audience-restricted','native-diagnostic-audience-back']);
 const audienceError=code=>Object.assign(Error('native-editor-public-audience-unverified'),{nativeDiagnosticCode:code});
 async function selectedChoice(loc){
@@ -457,6 +458,15 @@ async function findAudienceChoice(page,name,heading,timeout=2500){
    for(let depth=0;depth<=4;depth++){
     const parent=depth===0?label:label.locator('xpath='+'..'+'/..'.repeat(depth-1));
     if(await parent.count()!==1)continue;
+    // Never climb into a group containing a different option title:
+    // one remaining restricted radio is not the missing Everyone radio.
+    const titles=parent.getByText(optionTitles,{exact:true});
+    let other=false;
+    for(let k=0;k<await titles.count();k++){
+     const item=titles.nth(k);
+     if(await item.isVisible()&&!heading.test((await item.innerText()).trim())){other=true;break;}
+    }
+    if(other)break;
     const candidate=parent.locator('input[type="radio"],[role="radio"],[role="menuitemradio"],[role="option"]');
     const n=await candidate.count();
     if(n>1)break;
@@ -485,6 +495,10 @@ async function waitSelected(loc,timeout=2000){
  return false;
 }
 async function rejectRestricted(page){
+ for(const heading of [/^Free and paid members$/i,/^Free members only$/i,/^Free members and public visitors$/i,/^Paid access$/i]){
+  const candidate=await findAudienceChoice(page,new RegExp(heading.source.slice(0,-1)+'(?:\\s+.*)?$','i'),heading,0);
+  if(candidate&&await selectedChoice(candidate))throw audienceError('native-diagnostic-audience-restricted');
+ }
  const specs=[...choices(restrictedName),...choices(paidName)];
  for(const spec of specs){
   const loc=spec(page),n=await loc.count();
@@ -530,7 +544,8 @@ async function publicChoice(page,{select=false}={}){
  // Synthetic inline layouts and direct public radios need no transition.
  if(heading&&await heading.isVisible()){
   const moreHeading=await control(page,[role('heading',/^More options$/i),p=>p.getByText(/^More options$/i,{exact:true})],0);
-  if(moreHeading){
+  if(!moreHeading)throw audienceError('native-diagnostic-audience-back');
+  {
    let back=null;
    for(let depth=1;depth<=3&&!back;depth++){
     const parent=moreHeading.locator('xpath='+'..'+'/..'.repeat(depth-1));
@@ -540,7 +555,7 @@ async function publicChoice(page,{select=false}={}){
    // heading's immediate header, with exactly one visible button.
    if(!back){
     const header=moreHeading.locator('xpath=..');
-    back=await control(header,[p=>p.getByRole('button')],0);
+    back=await control(header,[p=>p.getByRole('button',{name:'',exact:true}).filter({has:p.locator('svg')})],0);
    }
    if(!back)throw audienceError('native-diagnostic-audience-back');
    await back.click();
@@ -575,8 +590,9 @@ async function setAlt(page,image,alt){
 // layout, carry forward the saved, explicitly verified audience for the
 // same draft; if any audience controls remain visible, verify them again.
 async function visibleAudienceControls(page){
- const specs=[...choices(freeName),...choices(publicName),...choices(/^Paid access(?:\s+.*)?$/i),
-  role('button',/^More options$/i),role('heading',/^Audience$/i),p=>p.getByText(/^Audience$/i,{exact:true})];
+ const specs=[...choices(freeName),...choices(publicName),...choices(paidName),...choices(restrictedName),
+  ...moreControls,...publicOptionsHeading,role('heading',/^Audience$/i),p=>p.getByText(/^Audience$/i,{exact:true}),
+  p=>p.getByText(optionTitles,{exact:true})];
  for(const spec of specs){
   const loc=spec(page),count=await loc.count();
   if(count>50)return true;
