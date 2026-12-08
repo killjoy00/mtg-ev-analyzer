@@ -113,17 +113,38 @@ export async function openNativeCreator({env=process.env,chromiumImpl,connect=fa
 
 // A real blank standard post editor is the only acceptable destination.
 // In particular, never reuse a non-empty draft or assume a click succeeded.
+// Current documented desktop editor shows Title, Start writing…, Preview
+// post and Publish. Placeholder text can be on a child paragraph rather
+// than the editable host (ProseMirror and other rich editors).
+const editableHost='[contenteditable="true"],[contenteditable=""],[contenteditable="plaintext-only"]';
+const titleLabel=/^(?:Title|Post title|Add a title|Enter a title|Title your post)$/i;
+const bodyLabel=/^(?:Content|Description|Body|Post body|Post content|Write your post|Start writing(?:\.{3}|…)?|Write something(?:\.{3}|…)?)$/i;
+function placeholderHost(labels){
+ const attrs=['placeholder','aria-placeholder','data-placeholder','data-empty-text','aria-label'];
+ const markers=labels.flatMap(label=>attrs.map(attr=>'['+attr+'="'+label+'" i]'));
+ const hosts=editableHost.split(',');
+ return hosts.flatMap(host=>markers.flatMap(marker=>[host+marker,host+':has('+marker+')'])).join(',');
+}
 const titleControls=[
- role('textbox',/^(?:Title|Post title|Add a title)$/i),
- p=>p.getByPlaceholder(/^(?:Title|Post title|Add a title|Enter a title)$/i),
- css('input[name="title"],textarea[name="title"]'),
- css('[contenteditable="true"][data-placeholder="Title"],[contenteditable="true"][aria-label="Title"]')
+ role('textbox',titleLabel),p=>p.getByLabel(titleLabel),
+ p=>p.getByPlaceholder(titleLabel),
+ css('input[name="title"],textarea[name="title"],input[data-testid="post-title"],textarea[data-testid="post-title"]'),
+ css(placeholderHost(['Title','Post title','Add a title','Enter a title','Title your post'])),
+ css('[contenteditable="true"][data-testid="post-title"],[contenteditable=""][data-testid="post-title"]')
 ];
 const bodyControls=[
- role('textbox',/^(?:Content|Description|Body|Post body|Post content|Write your post)$/i),
- css('[contenteditable="true"].tiptap,[contenteditable="true"].ProseMirror'),
- css('[contenteditable="true"][role="textbox"]'),
- css('[contenteditable="true"]')
+ role('textbox',bodyLabel),p=>p.getByLabel(bodyLabel),
+ p=>p.getByPlaceholder(bodyLabel),
+ css(placeholderHost(['Start writing...','Start writing…','Start writing','Write your post','Post body','Post content','Content','Description','Body','Write something...','Write something…'])),
+ css('[contenteditable].tiptap,[contenteditable].ProseMirror,[contenteditable][data-testid="post-body"]'),
+ css('[contenteditable][role="textbox"]'),
+ css(editableHost)
+];
+const publishLabel=/^Publish(?: (?:now|post))?$/i;
+const publishControls=[
+ role('button',publishLabel),
+ p=>p.getByTitle(publishLabel).locator('xpath=ancestor-or-self::*[self::button or @role="button"][1]'),
+ p=>p.getByText(publishLabel,{exact:true}).locator('xpath=ancestor-or-self::*[self::button or @role="button"][1]')
 ];
 const createName=/^(?:Create(?: a)?(?: post)?|Create icon|New post)$/i;
 const postName=/^(?:Post|New post|Create (?:a )?post)$/i;
@@ -144,42 +165,84 @@ const creatorControls=[
 ];
 const navigationError=code=>Object.assign(Error(code),{nativeDiagnosticCode:code});
 const NAVIGATION_CODES=new Set(['native-diagnostic-navigation-ambiguous','native-diagnostic-navigation-closed','native-diagnostic-navigation-login','native-diagnostic-navigation-menu','native-diagnostic-navigation-route','native-diagnostic-navigation-existing-draft','native-diagnostic-navigation-editor']);
-export const nativeNavigationDiagnosticCode=value=>NAVIGATION_CODES.has(value)?value:null;
+// Only bounded, fixed structural flags can leave a diagnostic. Never
+// print DOM attributes, URLs, values, page text, screenshots or secrets.
+const layoutCode=/^native-diagnostic-layout-t[01]-b[01]-p[01]-e[0-9]-i[0-9]-s[01]-v[01]-r(?:new|edit|post|other)$/;
+export const nativeNavigationDiagnosticCode=value=>typeof value==='string'&&(NAVIGATION_CODES.has(value)||layoutCode.test(value))?value:null;
 async function titleValue(loc){
  return loc.evaluate(e=>('value' in e)?String(e.value):String(e.innerText||e.textContent||''));
 }
-async function editorFields(page,timeout=300){
- const title=await control(page,titleControls,timeout);
- if(!title||!await title.isEditable())return null;
- // Prefer editor-specific body controls. A generic fallback must identify
- // exactly one distinct editable other than the already proven title.
- let body=null;
- for(const spec of bodyControls){
+// Identify editable hosts, not a nested non-editable placeholder or
+// toolbar textbox. Do not pick a generic text field as the title.
+async function findEditable(page,specs,{title=null,rich=false,specific=false}={}){
+ for(const spec of specs){
   const matches=spec(page),count=await matches.count(),eligible=[];
   if(count>50)continue;
   for(let i=0;i<count;i++){
    const candidate=matches.nth(i);
    if(!await candidate.isVisible()||!await candidate.isEditable())continue;
-   const th=await title.elementHandle();
-   try{if(!await candidate.evaluate((e,t)=>e===t||e.contains(t)||t.contains(e),th))eligible.push(candidate);}
-   finally{await th?.dispose();}
+   if(!await candidate.evaluate((e,rich)=>{
+    if(e.isContentEditable){
+     // A descendant inside the same contenteditable is not its own field.
+     return !e.parentElement?.isContentEditable&&(!rich||e.getAttribute('contenteditable')!=='plaintext-only');
+    }
+    return !rich&&e.matches('input:not([type]),input[type="text"],textarea');
+   },rich))continue;
+   if(title){
+    const th=await title.elementHandle();
+    if(!th)continue;
+    try{if(await candidate.evaluate((e,t)=>e===t||e.contains(t)||t.contains(e),th))continue;}
+    finally{await th.dispose();}
+   }
+   eligible.push(candidate);
   }
-  if(eligible.length===1){body=eligible[0];break;}
+  // Ambiguity at any candidate tier is a failure, not permission to select
+  // a different unrelated field using a less specific fallback.
+  if(eligible.length>1)return null;
+  if(eligible.length===1)return eligible[0];
  }
- if(!body)return null;
+ return null;
+}
+async function editorFields(page){
+ const title=await findEditable(page,titleControls);
+ // Body is always a rich editable host. A plain textarea cannot preserve
+ // headings or inline image order. The generic host fallback is allowed
+ // only after identifying a distinct title.
+ const body=await findEditable(page,title?bodyControls:bodyControls.slice(0,-2),{title,rich:true});
  return {title,body};
+}
+function editorRoute(page){
+ const path=new URL(page.url()).pathname;
+ if(/^\/posts\/new\/?$/.test(path))return 'new';
+ if(/^\/(?:posts\/[^/]+\/edit|edit\/posts\/[^/]+)\/?$/.test(path))return 'edit';
+ if(/^\/posts(?:\/|$)/.test(path))return 'post';
+ return 'other';
+}
+// Owner-local report: boolean control matches and bounded counts only.
+// The actual pathname, account, post ID, draft text, and markup never leave.
+export async function inspectNativeEditorLayout(page){
+ if(page.isClosed()||!creatorUrl(page))return null;
+ const {title,body}=await editorFields(page);
+ const publish=await control(page,publishControls,0);
+ const preview=await control(page,[role('button',/^Preview post$/i)],0);
+ const settings=await control(page,[role('heading',/^Settings$/i),p=>p.getByText(/^Settings$/i,{exact:true})],0);
+ const counts=await page.evaluate(()=>{
+  const visible=e=>{const r=e.getBoundingClientRect();return !!(r.width&&r.height)&&getComputedStyle(e).visibility!=='hidden';};
+  const fields=[...document.querySelectorAll('input:not([type]),input[type="text"],textarea,[contenteditable]')].filter(e=>visible(e)&&(e.isContentEditable&&!e.parentElement?.isContentEditable||e.matches('input:not([type]),input[type="text"],textarea')));
+  return {editable:Math.min(9,fields.length),frames:Math.min(9,[...document.querySelectorAll('iframe')].filter(visible).length)};
+ });
+ return 'native-diagnostic-layout-t'+Number(!!title)+'-b'+Number(!!body)+'-p'+Number(!!publish)+'-e'+counts.editable+'-i'+counts.frames+'-s'+Number(!!settings)+'-v'+Number(!!preview)+'-r'+editorRoute(page);
 }
 async function blankPostFields(page){
  if(page.isClosed())throw navigationError('native-diagnostic-navigation-closed');
  if(!creatorUrl(page))throw navigationError('native-diagnostic-navigation-login');
- const fields=await editorFields(page);
- if(!fields)return null;
- const {title,body}=fields;
- // A Publish control is required to distinguish a post editor from a
- // creator settings form; it is never clicked by navigation/diagnostic.
- const publish=await control(page,[role('button',/^Publish(?: now)?$/i)],150);
+ const {title,body}=await editorFields(page);
+ if(!title||!body)return null;
+ // A visible Publish action is required even when currently disabled.
+ // This distinguishes the real post editor from creator settings forms.
+ const publish=await control(page,publishControls,0);
  if(!publish)return null;
- if(normalText(await titleValue(title))||normalText(await body.innerText())||await body.locator('img').count())
+ if(normalText(await titleValue(title))||normalText(await body.innerText())||await body.locator('img,video,audio,iframe,figure,object,embed,[data-type="paywallBreakpoint"]').count())
   throw navigationError('native-diagnostic-navigation-existing-draft');
  return {page,title,body};
 }
@@ -190,17 +253,20 @@ async function chosenPage(context,original,initial){
  if(original.isClosed())throw navigationError('native-diagnostic-navigation-closed');
  return original;
 }
-async function waitForBlankPost(context,original,initial,timeout){
+async function waitForBlankPost(context,original,initial,timeout,failureCode){
  const until=Date.now()+timeout;
+ let last=null;
  do{
   const page=await chosenPage(context,original,initial);
   if(page.url()==='about:blank'){await sleep(150);continue;}
+  last=page;
   const blank=await blankPostFields(page);
   if(blank){await page.bringToFront();return blank;}
   if(Date.now()>=until)break;
   await sleep(200);
  }while(Date.now()<until);
- return null;
+ const report=last?await inspectNativeEditorLayout(last).catch(()=>null):null;
+ throw navigationError(nativeNavigationDiagnosticCode(report)||failureCode);
 }
 // This helper is called ONLY after the authenticated Pack One creator
 // proof. Try the documented left-nav Create/Post path. If no Create
@@ -214,9 +280,7 @@ export async function openBlankNativePost(session,{timeout=16000,findTimeout=250
  if(!create){
   try{await page.goto(NEW_POST,{waitUntil:'domcontentloaded',timeout:30000});}
   catch{throw navigationError('native-diagnostic-navigation-route');}
-  const result=await waitForBlankPost(context,page,initial,timeout);
-  if(!result)throw navigationError('native-diagnostic-navigation-route');
-  return result;
+  return await waitForBlankPost(context,page,initial,timeout,'native-diagnostic-navigation-route');
  }
  try{await create.click();}
  catch{throw navigationError('native-diagnostic-navigation-menu');}
@@ -231,9 +295,7 @@ export async function openBlankNativePost(session,{timeout=16000,findTimeout=250
    if(post){
     try{await post.click();}
     catch{throw navigationError('native-diagnostic-navigation-menu');}
-    const result=await waitForBlankPost(context,page,initial,timeout);
-    if(!result)throw navigationError('native-diagnostic-navigation-editor');
-    return result;
+    return await waitForBlankPost(context,page,initial,timeout,'native-diagnostic-navigation-editor');
    }
   }
   await sleep(200);
@@ -321,13 +383,16 @@ export async function uploadInlineImage(page,body,marker,media){
  }
  throw Error('native-editor-inline-file-control-missing');
 }
-const publicName=/^(?:Public|Everyone(?: \(recommended\))?|Anyone|Anyone who visits your (?:page|Patreon))$/i;
-const freeName=/^Free access$/i;
-const choices=name=>[role('radio',name),role('menuitemradio',name),role('option',name),role('button',name)];
+const publicName=/^(?:Public|Everyone(?:\s+(?:\(recommended\)|Recommended))?(?:\s+Reach new fans)?|Anyone|Anyone who visits your (?:page|Patreon))$/i;
+const freeName=/^Free access(?:\s+Let everyone access this post and discover your work)?$/i;
+const choices=name=>[role('radio',name),role('menuitemradio',name),role('option',name),role('button',name),
+ p=>p.getByText(name,{exact:true}).locator('xpath=ancestor-or-self::*[self::label or self::button or @role="radio" or @role="menuitemradio" or @role="option"][1]')];
 async function selectedChoice(loc){
  return await loc.evaluate(e=>{
   if(e.matches('input[type="radio"],input[type="checkbox"]'))return e.checked;
-  const input=e.querySelector('input[type="radio"],input[type="checkbox"]');
+  const inputs=[...e.querySelectorAll('input[type="radio"],input[type="checkbox"]')];
+  const associated=e.matches('label')?e.control:null;
+  const input=associated?.matches('input[type="radio"],input[type="checkbox"]')?associated:inputs.length===1?inputs[0]:null;
   return input?.checked===true||e.getAttribute('aria-checked')==='true'||e.getAttribute('aria-selected')==='true'||e.getAttribute('aria-pressed')==='true'||e.getAttribute('data-state')==='checked';
  });
 }
@@ -441,7 +506,7 @@ export async function publishNativeInEditor({session,editorial,media,pack,onSubm
   stage='confirmation';
   await assertNativeCreator(page);
   await page.bringToFront();
-  const publish=await required(page,[role('button',/^Publish(?: now)?$/i)]);
+  const publish=await required(page,publishControls);
   // Explicit owner-invoked, synthetic-only diagnostic stops before any
   // Publish action or consent handoff, even when all editor checks pass.
   if(diagnostic)return {diagnosticVerified:true};
@@ -452,7 +517,7 @@ export async function publishNativeInEditor({session,editorial,media,pack,onSubm
   while(Date.now()<until&&!page.isClosed()){
    const dialog=page.getByRole('dialog');
    if(await dialog.count()===1&&await dialog.isVisible()){
-    const confirm=await required(dialog,[role('button',/^Publish(?: now)?$/i)]);
+    const confirm=await required(dialog,publishControls);
     await confirm.click();
     break;
    }
