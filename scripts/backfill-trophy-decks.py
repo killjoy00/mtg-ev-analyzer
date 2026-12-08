@@ -15,6 +15,8 @@ import urllib.parse
 import urllib.request
 import gzip
 
+from premier_archive import OFFICIAL_HOSTS, is_combined_premier, premier_archive_view
+
 spec = importlib.util.spec_from_file_location('extract_trophy_decks', Path(__file__).with_name('extract-trophy-decks.py'))
 extractor = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(extractor)
@@ -25,8 +27,11 @@ def run_archive(row, inventories, destination):
     if not re.fullmatch('[a-z0-9]+(?:-[a-z0-9]+)*', set_id) or event not in ('PremierDraft', 'TradDraft'):
         raise ValueError('Invalid archive identity')
     url = urllib.parse.urlparse(row['url'])
-    if url.scheme != 'https' or url.netloc != '17lands-public.s3.amazonaws.com' or not url.path.startswith('/analysis_data/game_data/'):
+    if url.scheme != 'https' or url.netloc not in OFFICIAL_HOSTS or not url.path.startswith('/analysis_data/game_data/'):
         raise ValueError('Expected an official public 17Lands game archive')
+    combined = is_combined_premier(row['url'])
+    if combined and (event != 'PremierDraft' or not re.fullmatch('[a-f0-9]{64}', row.get('sha256') or '')):
+        raise ValueError('A combined Premier source requires PremierDraft and a pinned raw SHA-256')
     source_file = inventories / (set_id + '.json')
     inventory_bytes = source_file.read_bytes()
     inventory = json.loads(inventory_bytes)
@@ -54,7 +59,8 @@ def run_archive(row, inventories, destination):
     inventory_hash = hashlib.sha256(inventory_bytes).hexdigest()
     if output_file.exists() and report_file.exists():
         previous = json.loads(report_file.read_text())
-        if previous.get('inventory_sha256') == inventory_hash:
+        if previous.get('inventory_sha256') == inventory_hash and (
+                not combined or previous.get('archive_event_rows')):
             digest = hashlib.sha256()
             with open(archive, 'rb') as source:
                 for block in iter(lambda: source.read(1024 * 1024), b''):
@@ -62,9 +68,18 @@ def run_archive(row, inventories, destination):
             if previous['archive_sha256'] == digest.hexdigest() and (
                     not row.get('sha256') or row['sha256'] == digest.hexdigest()):
                 return previous
-    decks, report = extractor.extract(archive, inventory, set_id, event, row.get('expansion'))
-    if row.get('sha256') and report['archive_sha256'] != row['sha256']:
-        raise ValueError('Cached archive does not match the reviewed hash')
+    if row.get('sha256'):
+        with archive.open('rb') as source:
+            if hashlib.file_digest(source, 'sha256').hexdigest() != row['sha256']:
+                raise ValueError('Cached archive does not match the reviewed hash')
+    expansion = row.get('expansion') or set_id.upper()
+    with premier_archive_view(archive, row['url'], expansion) as (view, event_counts):
+        decks, report = extractor.extract(view, inventory, set_id, event, row.get('expansion'))
+    if event_counts is not None:
+        if report['game_rows'] != event_counts['PremierDraft']:
+            raise ValueError('Deck scan did not account for every PremierDraft game')
+        report.update(archive_sha256=row['sha256'], archive_bytes=archive.stat().st_size,
+                      archive_event_rows=event_counts)
     report.update(inventory_sha256=inventory_hash, archive_url=row['url'],
                   archive_etag=row.get('etag'), archive_updated=row.get('updated'))
     temporary = output_file.with_suffix(output_file.suffix + '.tmp')

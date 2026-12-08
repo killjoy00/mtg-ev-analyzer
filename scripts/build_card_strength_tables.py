@@ -35,6 +35,7 @@ import urllib.request
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from card_outcomes import PRIOR_GAMES, summarise, tally  # noqa: E402
+from premier_archive import OFFICIAL_HOSTS, is_combined_premier, premier_archive_view  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 OUTPUT = ROOT / 'corpus' / 'card-strength'
@@ -52,9 +53,12 @@ def check_source(row: dict) -> None:
     if not re.fullmatch('[a-z0-9]+(?:-[a-z0-9]+)*', row.get('set_id', '')):
         raise ValueError('Invalid set id')
     url = urllib.parse.urlparse(row.get('url', ''))
-    if url.scheme != 'https' or url.netloc not in {'17lands-public.s3.amazonaws.com', 'data.17landscapes.com'} \
-            or not url.path.startswith('/analysis_data/game_data/') or not url.path.endswith('.PremierDraft.csv.gz'):
+    if url.scheme != 'https' or url.netloc not in OFFICIAL_HOSTS \
+            or not url.path.startswith('/analysis_data/game_data/') \
+            or not (url.path.endswith('.PremierDraft.csv.gz') or is_combined_premier(row['url'])):
         raise ValueError('Expected an official public 17Lands PremierDraft game archive: ' + row.get('url', ''))
+    if is_combined_premier(row['url']) and not re.fullmatch('[a-f0-9]{64}', row.get('archive_sha256') or ''):
+        raise ValueError('A combined Premier source requires a pinned raw SHA-256')
 
 
 def download(row: dict, directory: Path) -> dict:
@@ -85,7 +89,13 @@ def build(row: dict, directory: str) -> dict:
     check_source(row)
     archive = download(row, Path(directory))
     try:
-        per_fold, rows, wins = tally(archive['path'])
+        if row.get('archive_sha256') and archive['sha256'] != row['archive_sha256']:
+            raise ValueError('Card-strength archive does not match the pinned trophy-deck archive')
+        expansion = row.get('expansion') or row['set_id'].upper()
+        with premier_archive_view(archive['path'], row['url'], expansion) as (view, event_counts):
+            per_fold, rows, wins = tally(view)
+        if event_counts is not None and rows[0] != event_counts['PremierDraft']:
+            raise ValueError('Card-strength scan did not account for every PremierDraft game')
         summary = summarise(per_fold[0], rows[0], wins[0])
     finally:
         archive['path'].unlink(missing_ok=True)
@@ -106,6 +116,9 @@ def build(row: dict, directory: str) -> dict:
         'baseline_win_rate': baseline,
         'cards': cards,
     }
+    if event_counts is not None:
+        table['source']['event_type'] = 'PremierDraft'
+        table['source']['archive_event_rows'] = event_counts
     (OUTPUT / (row['set_id'] + '.json')).write_text(render(table), encoding='utf-8')
     return {'set_id': row['set_id'], 'cards': len(cards), 'game_rows': summary['game_rows'], 'sha256': archive['sha256']}
 
@@ -116,7 +129,9 @@ def main(argv=None) -> int:
     parser.add_argument('--workers', type=int, default=3)
     args = parser.parse_args(argv)
     archives = json.loads(COVERAGE.read_text(encoding='utf-8'))['archives']
-    sources = [{'set_id': a['set_id'], 'url': a['archive_url']} for a in archives if a['event_type'] == 'PremierDraft']
+    sources = [{'set_id': a['set_id'], 'url': a['archive_url'], 'expansion': a.get('expansion'),
+                **({'archive_sha256': a.get('archive_sha256')} if is_combined_premier(a['archive_url']) else {})}
+               for a in archives if a['event_type'] == 'PremierDraft']
     for row in sources:
         check_source(row)
     chosen = [row for row in sources if not args.sets or row['set_id'] in args.sets]
