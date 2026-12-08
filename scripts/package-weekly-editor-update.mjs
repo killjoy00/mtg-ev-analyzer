@@ -50,11 +50,17 @@ if(!bootstrap){
   if(!visited.has(path))throw Error('season-update-dependency-missing');
   const bytes=await readFile(path);
   const previous=execFileSync('git',['show',seasonBase+':'+path],{maxBuffer:2*1024*1024});
+  // Historical installers copied the Windows working tree, not the raw Git
+  // blob. Authorize both exact reviewed serializations, never arbitrary edits
+  // or normalized installed files. These five payloads are UTF-8 JS only.
+  const source=previous.toString('utf8');
+  if(!Buffer.from(source,'utf8').equals(previous)||source.includes('\0'))throw Error('season-update-previous-source-invalid');
+  const previousWindows=Buffer.from(source.replace(/\r?\n/g,'\r\n'),'utf8');
   const filename='season-'+i+'.mjs';
   await writeFile(join(output,'editor-update',filename),bytes);
-  extras.push({path,sha256:hash(bytes),previousSha256:hash(previous)});
+  extras.push({path,sha256:hash(bytes),previousSha256:hash(previous),previousWindowsSha256:hash(previousWindows)});
  }
- manifest.version=3;manifest.season={base:seasonBase,files:extras};
+ manifest.version=4;manifest.season={base:seasonBase,files:extras};
 }
 if(bootstrap){
  if(!visited.has('patreon-post-read.mjs'))throw Error('bootstrap-reader-not-packaged');

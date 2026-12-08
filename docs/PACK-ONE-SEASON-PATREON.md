@@ -98,3 +98,15 @@ planned launch date as proof, change production eligibility, or manually backfil
 Check the guarded backend migration/release and the exact Windows overlay;
 then verify the real article on the first authorized season-close day. No named
 content or provider credentials in CI, issue comments, or public artifacts.
+
+### Windows checkout compatibility
+
+The script overlay v4 accepts the exact reviewed prior bytes for its five explicitly
+allowlisted season scripts in either raw Git or Windows CRLF checkout form, and the
+exact installed target hash. No installed content is normalized, no dependency
+check is skipped, and an unknown edit remains a hard failure before either runtime
+copy is changed. Windows regression coverage uses the actual original installer
+revision with Git's Windows checkout filters for one copy and raw Git bytes for the
+other. On incompatibility the local output identifies only the relative runtime
+file and copy, without user paths or credentials. No full reinstall is required
+for the reviewed Windows checkout variation.
