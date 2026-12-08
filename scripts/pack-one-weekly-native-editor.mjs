@@ -118,7 +118,7 @@ export async function openNativeCreator({env=process.env,chromiumImpl,connect=fa
 // than the editable host (ProseMirror and other rich editors).
 const editableHost='[contenteditable="true"],[contenteditable=""],[contenteditable="plaintext-only"]';
 const titleLabel=/^(?:Title|Post title|Add a title|Enter a title|Title your post)$/i;
-const bodyLabel=/^(?:Content|Description|Body|Post body|Post content|Write your post|Start writing(?:\.{3}|…)?|Write something(?:\.{3}|…)?)$/i;
+const bodyLabel=/^(?:Content|Description|Body|Post body|Post content|Write your post|Start writing, or type @ to mention a creator|Start writing(?:\.{3}|…)?|Write something(?:\.{3}|…)?)$/i;
 function placeholderHost(labels){
  const attrs=['placeholder','aria-placeholder','data-placeholder','data-empty-text','aria-label'];
  const markers=labels.flatMap(label=>attrs.map(attr=>'['+attr+'="'+label+'" i]'));
@@ -135,7 +135,7 @@ const titleControls=[
 const bodyControls=[
  role('textbox',bodyLabel),p=>p.getByLabel(bodyLabel),
  p=>p.getByPlaceholder(bodyLabel),
- css(placeholderHost(['Start writing...','Start writing…','Start writing','Write your post','Post body','Post content','Content','Description','Body','Write something...','Write something…'])),
+ css(placeholderHost(['Start writing, or type @ to mention a creator','Start writing...','Start writing…','Start writing','Write your post','Post body','Post content','Content','Description','Body','Write something...','Write something…'])),
  css('[contenteditable].tiptap,[contenteditable].ProseMirror,[contenteditable][data-testid="post-body"]'),
  css('[contenteditable][role="textbox"]'),
  css(editableHost)
@@ -146,6 +146,32 @@ const publishControls=[
  p=>p.getByTitle(publishLabel).locator('xpath=ancestor-or-self::*[self::button or @role="button"][1]'),
  p=>p.getByText(publishLabel,{exact:true}).locator('xpath=ancestor-or-self::*[self::button or @role="button"][1]')
 ];
+const nextControls=[role('button',/^Next$/i),
+ p=>p.getByText(/^Next$/i,{exact:true}).locator('xpath=ancestor-or-self::*[self::button or @role="button"][1]')];
+const editorStepControls={
+ create:[role('button',/^Create$/i),role('tab',/^Create$/i),p=>p.getByText(/^Create$/i,{exact:true})],
+ preview:[role('button',/^Preview$/i),role('tab',/^Preview$/i),p=>p.getByText(/^Preview$/i,{exact:true})]
+};
+// The owner screenshot shows /PackOne/posts/<id>/edit with Create →
+// Preview and Next. Accept this exact creator-scoped route shape; never
+// hardcode or log the actual owner's post ID.
+function scopedNativeDraft(page){
+ if(!creatorUrl(page))return null;
+ const match=new URL(page.url()).pathname.match(/^\/packone\/posts\/(\d+)\/(edit|preview)\/?$/i);
+ return match?{id:match[1],step:match[2].toLowerCase()}:null;
+}
+function wrongScopedEditor(page){
+ if(!creatorUrl(page))return true;
+ const match=new URL(page.url()).pathname.match(/^\/([^/]+)\/posts\/\d+\/(?:edit|preview)\/?$/i);
+ return !!match&&match[1].toLowerCase()!==CREATOR_SLUG;
+}
+async function nextEditorStep(page){
+ const draft=scopedNativeDraft(page);
+ if(!draft||draft.step!=='edit')return null;
+ const next=await control(page,nextControls,0);
+ if(!next||!await control(page,editorStepControls.create,0)||!await control(page,editorStepControls.preview,0))return null;
+ return {next,draftId:draft.id};
+}
 const createName=/^(?:Create(?: a)?(?: post)?|Create icon|New post)$/i;
 const postName=/^(?:Post|New post|Create (?:a )?post)$/i;
 const newPostControls=[
@@ -164,10 +190,10 @@ const creatorControls=[
  p=>p.locator('nav,[role="navigation"],aside,[role="complementary"]').getByRole('link',{name:/^(?:\+|Create icon)$/i})
 ];
 const navigationError=code=>Object.assign(Error(code),{nativeDiagnosticCode:code});
-const NAVIGATION_CODES=new Set(['native-diagnostic-navigation-ambiguous','native-diagnostic-navigation-closed','native-diagnostic-navigation-login','native-diagnostic-navigation-menu','native-diagnostic-navigation-route','native-diagnostic-navigation-existing-draft','native-diagnostic-navigation-editor']);
+const NAVIGATION_CODES=new Set(['native-diagnostic-navigation-ambiguous','native-diagnostic-navigation-closed','native-diagnostic-navigation-login','native-diagnostic-navigation-menu','native-diagnostic-navigation-route','native-diagnostic-navigation-existing-draft','native-diagnostic-navigation-editor','native-diagnostic-navigation-preview','native-diagnostic-navigation-preview-draft','native-diagnostic-navigation-preview-content','native-diagnostic-navigation-preview-audience']);
 // Only bounded, fixed structural flags can leave a diagnostic. Never
 // print DOM attributes, URLs, values, page text, screenshots or secrets.
-const layoutCode=/^native-diagnostic-layout-t[01]-b[01]-p[01]-e[0-9]-i[0-9]-s[01]-v[01]-r(?:new|edit|post|other)$/;
+const layoutCode=/^native-diagnostic-layout-t[01]-b[01]-p[01]-e[0-9]-i[0-9]-s[01]-v[01](?:-n[01])?-r(?:new|edit|post|other)$/;
 export const nativeNavigationDiagnosticCode=value=>typeof value==='string'&&!/\s/.test(value)&&(NAVIGATION_CODES.has(value)||layoutCode.test(value))?value:null;
 async function titleValue(loc){
  return loc.evaluate(e=>('value' in e)?String(e.value):String(e.innerText||e.textContent||''));
@@ -214,7 +240,7 @@ async function editorFields(page){
 function editorRoute(page){
  const path=new URL(page.url()).pathname;
  if(/^\/posts\/new\/?$/.test(path))return 'new';
- if(/^\/(?:posts\/[^/]+\/edit|edit\/posts\/[^/]+)\/?$/.test(path))return 'edit';
+ if(scopedNativeDraft(page)||/^\/(?:posts\/[^/]+\/edit|edit\/posts\/[^/]+)\/?$/.test(path))return 'edit';
  if(/^\/posts(?:\/|$)/.test(path))return 'post';
  return 'other';
 }
@@ -224,27 +250,29 @@ export async function inspectNativeEditorLayout(page){
  if(page.isClosed()||!creatorUrl(page))return null;
  const {title,body}=await editorFields(page);
  const publish=await control(page,publishControls,0);
- const preview=await control(page,[role('button',/^Preview post$/i)],0);
+ const preview=await control(page,[role('button',/^Preview post$/i),...editorStepControls.preview],0);
+ const next=await control(page,nextControls,0);
  const settings=await control(page,[role('heading',/^Settings$/i),p=>p.getByText(/^Settings$/i,{exact:true})],0);
  const counts=await page.evaluate(()=>{
   const visible=e=>{const r=e.getBoundingClientRect();return !!(r.width&&r.height)&&getComputedStyle(e).visibility!=='hidden';};
   const fields=[...document.querySelectorAll('input:not([type]),input[type="text"],textarea,[contenteditable]')].filter(e=>visible(e)&&(e.isContentEditable&&!e.parentElement?.isContentEditable||e.matches('input:not([type]),input[type="text"],textarea')));
   return {editable:Math.min(9,fields.length),frames:Math.min(9,[...document.querySelectorAll('iframe')].filter(visible).length)};
  });
- return 'native-diagnostic-layout-t'+Number(!!title)+'-b'+Number(!!body)+'-p'+Number(!!publish)+'-e'+counts.editable+'-i'+counts.frames+'-s'+Number(!!settings)+'-v'+Number(!!preview)+'-r'+editorRoute(page);
+ return 'native-diagnostic-layout-t'+Number(!!title)+'-b'+Number(!!body)+'-p'+Number(!!publish)+'-e'+counts.editable+'-i'+counts.frames+'-s'+Number(!!settings)+'-v'+Number(!!preview)+'-n'+Number(!!next)+'-r'+editorRoute(page);
 }
 async function blankPostFields(page){
  if(page.isClosed())throw navigationError('native-diagnostic-navigation-closed');
- if(!creatorUrl(page))throw navigationError('native-diagnostic-navigation-login');
+ if(!creatorUrl(page)||wrongScopedEditor(page))throw navigationError('native-diagnostic-navigation-login');
  const {title,body}=await editorFields(page);
  if(!title||!body)return null;
- // A visible Publish action is required even when currently disabled.
- // This distinguishes the real post editor from creator settings forms.
+ // The current owner UI has Next, not Publish on Create. Require both
+ // step labels and the exact Pack One draft edit route to accept Next.
  const publish=await control(page,publishControls,0);
- if(!publish)return null;
+ const transition=publish?null:await nextEditorStep(page);
+ if(!publish&&!transition)return null;
  if(normalText(await titleValue(title))||normalText(await body.innerText())||await body.locator('img,video,audio,iframe,figure,object,embed,[data-type="paywallBreakpoint"]').count())
   throw navigationError('native-diagnostic-navigation-existing-draft');
- return {page,title,body};
+ return {page,title,body,draftId:transition?.draftId||null};
 }
 async function chosenPage(context,original,initial){
  const extra=context.pages().filter(p=>!initial.has(p)&&!p.isClosed());
@@ -444,6 +472,53 @@ async function setAlt(page,image,alt){
  const until=Date.now()+12000;
  while(await image.getAttribute('alt')!==alt){if(Date.now()>=until)throw Error('native-editor-alt-not-retained');await sleep(250);}
 }
+
+// Only the non-publishing Next navigation is permitted here. It must
+// remain the same newly created Pack One draft; a real Publish action
+// is returned, never clicked. For the staged variant we also verify the
+// actual preview's title and full semantic article plus audience again.
+export async function prepareNativePublish(page,editor,draftTitle,pack,{timeout=16000,verifyAudience=assertPublicAudience}={}){
+ if(!editor.draftId)return await required(page,publishControls);
+ const id=editor.draftId,initial=scopedNativeDraft(page);
+ if(!initial||initial.id!==id||initial.step!=='edit'||wrongScopedEditor(page))
+  throw navigationError('native-diagnostic-navigation-preview-draft');
+ const transition=await nextEditorStep(page);
+ if(!transition||transition.draftId!==id)
+  throw navigationError('native-diagnostic-navigation-preview');
+ await verifyAudience(page);
+ // Do not accidentally advance during a save or after a route change.
+ // The owner's Create screen has a Saved indicator.
+ const saved=await control(page,[p=>p.getByText(/^Saved$/i,{exact:true})],timeout);
+ if(!saved)throw navigationError('native-diagnostic-navigation-preview');
+ if(!await transition.next.isEnabled())throw navigationError('native-diagnostic-navigation-preview');
+ await transition.next.click();
+ const until=Date.now()+timeout;
+ let publish=null;
+ do{
+  if(page.isClosed())throw navigationError('native-diagnostic-navigation-closed');
+  const current=scopedNativeDraft(page);
+  if(!current||current.id!==id||wrongScopedEditor(page))
+   throw navigationError('native-diagnostic-navigation-preview-draft');
+  publish=await control(page,publishControls,0);
+  if(publish)break;
+  await sleep(200);
+ }while(Date.now()<until);
+ if(!publish)throw navigationError('native-diagnostic-navigation-preview');
+ // Verify the preview, not merely presence of a final button. Some
+ // versions keep the editor mounted; in that case verify the still
+ // visible rich body, otherwise verify the rendered article.
+ const heading=await control(page,[p=>p.getByRole('heading',{name:draftTitle,exact:true}),p=>p.getByText(draftTitle,{exact:true})],1500);
+ const fields=await editorFields(page);
+ const titleOk=!!heading||!!fields.title&&await titleValue(fields.title)===draftTitle;
+ const bodyOk=fields.body?matchNativeElements(await fields.body.evaluate(scanNativeElements),pack,{exact:true}):
+  matchNativeElements(await page.locator('body').evaluate(scanNativeElements),pack);
+ if(!titleOk||!bodyOk)throw navigationError('native-diagnostic-navigation-preview-content');
+ try{await verifyAudience(page);}catch{throw navigationError('native-diagnostic-navigation-preview-audience');}
+ const final=scopedNativeDraft(page);
+ if(!final||final.id!==id||wrongScopedEditor(page))throw navigationError('native-diagnostic-navigation-preview-draft');
+ return await required(page,publishControls);
+}
+
 export const NATIVE_DIAGNOSTIC_TITLE='Pack One publisher diagnostic — DO NOT PUBLISH';
 export async function publishNativeInEditor({session,editorial,media,pack,onSubmit,diagnostic=false}){
  if(!checkNativePackage(pack)||(diagnostic?onSubmit!==undefined:typeof onSubmit!=='function'))throw Error('native-editor-package-invalid');
@@ -506,7 +581,12 @@ export async function publishNativeInEditor({session,editorial,media,pack,onSubm
   stage='confirmation';
   await assertNativeCreator(page);
   await page.bringToFront();
-  const publish=await required(page,publishControls);
+  const publish=await prepareNativePublish(page,editor,draftTitle,pack);
+  // Repeat exact creator proof on the final screen after Next, before
+  // server consent. No diagnostic may click Publish or request consent.
+  await assertNativeCreator(page);
+  await page.bringToFront();
+  if(editor.draftId&&scopedNativeDraft(page)?.id!==editor.draftId)throw navigationError('native-diagnostic-navigation-preview-draft');
   // Explicit owner-invoked, synthetic-only diagnostic stops before any
   // Publish action or consent handoff, even when all editor checks pass.
   if(diagnostic)return {diagnosticVerified:true};
