@@ -29,13 +29,14 @@ test('Elite acquisition routes through the Pack One Elite landing page',async()=
     read('profile-product.mjs'),
     read('patreon-activation.mjs'),
   ]);
-  assert.match(html,/Pack One Elite/);
+  assert.match(html,/<h1>Elite lets you practice the sets you want\.<\/h1>/);
   assert.match(html,/Already subscribed/);
-  assert.match(html,/Play every day/);
-  assert.match(html,/Choose what to practice/);
+  assert.match(html,/<h2 id="plan-free">Free<\/h2>/);
+  assert.match(html,/<h2 id="plan-elite">Elite<\/h2>/);
   assert.match(html,/Having trouble with membership access/);
   assert.match(html,/Already subscribed\? Don.t pay again/);
   assert.match(html,/https:\/\/www\.patreon\.com\/c\/PackOne/);
+  assert.match(html,/data-patreon-creator href="https:\/\/www\.patreon\.com\/cw\/PackOne"/);
   assert.match(page,/getAuthSession/);
   assert.match(page,/loadPatreonStatus/);
   assert.match(page,/startPatreonOAuth\('patreon_landing'\)/);
