@@ -1,6 +1,6 @@
 # Elite filtered Practice (Custom Practice) (#1992)
 
-Status: backend, API, web and native screens and statistics handling implemented; release approved by the owner (see "Release and maintenance"). Physical-device checks and full-corpus processing are still pending. Representative-set facts and the one-query adapter have been tested on the owner-approved isolated clone. Production changes run only through the reviewed release workflows. The approved direction below supersedes early design notes, and the "Current player experience" section supersedes earlier catalog notes where they differ.
+Status: released (#1992 closed December 8, 2026). The backend, website and Android app are live, iOS 1.7 is in App Review, and production filter data covers every live set. See "Release and maintenance" for the release record. The approved direction below supersedes early design notes, and the "Current player experience" section supersedes earlier catalog notes where they differ.
 
 - Sets-only requests continue to use the existing custom-set engine. Additional filters will use a separate sampler, bound to the existing eligible trophy inventory. No changes to current Daily, standard Practice, scoring, or replay paths in this slice.
 - Each fresh filtered run draws eight distinct puzzles from eight different source drafts. There is no forced pick progression, set mix or difficulty mix. Sequential draws are uniform over remaining matching puzzles, not uniform over source drafts. Recent filtered-run puzzles are excluded until no fresh source remains; the sampler then permits repeats without relaxing any filter. The returned order is shuffled, so fresh/repeat preference is not a pick-position constraint.
@@ -97,12 +97,21 @@ Representative read-only screening of 500 ID-ordered packs per FRA, HOB, KTK, Po
   - Never a Daily: Custom Practice never starts a Daily cohort, streak or Daily history.
   - Admin Overview keeps Custom Practice in its own section (runs started, runs completed, players) rather than in the standard trend rows.
   - The player's own history keeps these runs, labeled Custom Practice.
-- Native (iOS and Android source, #2001): a Custom Practice screen opened from the Practice card, with the same sets, presets, groups, search, live count, not-enough state and result behavior as the web. Platform differences are in [the mobile parity inventory](mobile-parity-inventory.md). Not yet checked on physical devices.
-- The API gateway forwards `POST /v1/practice-filters/count` and `GET /v1/practice-filters/values` for web and native sessions. Before #2001 these routes weren't allowlisted, so the count and search would have failed on packone.pro. The gateway change ships with the edge release, which needs owner approval like the rest of this feature.
+- Native (iOS and Android source, #2001): a Custom Practice screen opened from the Practice card, with the same sets, presets, groups, search, live count, not-enough state and result behavior as the web. Platform differences are in [the mobile parity inventory](mobile-parity-inventory.md). The owner checked it on real phones before the Android Production release; larger text and screen-reader checks haven't been recorded.
+- The API gateway forwards `POST /v1/practice-filters/count` and `GET /v1/practice-filters/values` for web and native sessions. Before #2001 these routes weren't allowlisted, so the count and search would have failed on packone.pro. The gateway change shipped with the December 7 release.
 
 ## Release and maintenance
 
 Owner-approved release (2026-12-07), without an isolated full-corpus run or load rehearsal; the first production processing run provides the timings.
+
+Release record (owner-approved; store states after submission are as reported by the owner):
+
+| Surface | State | Evidence |
+| --- | --- | --- |
+| Backend (migrations, Functions, gateway) | Released to development, then production, on December 7, 2026. Filter data was then processed for every live set. | [#1993](https://github.com/killjoy00/mtg-ev-analyzer/pull/1993), [#2004](https://github.com/killjoy00/mtg-ev-analyzer/pull/2004), [release 47787374863](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/47787374863) |
+| Website | Live, including the latest-set-first set picker from December 7. | [#1998](https://github.com/killjoy00/mtg-ev-analyzer/pull/1998), [#2014](https://github.com/killjoy00/mtg-ev-analyzer/pull/2014) |
+| Android | 1.0/101383 released to Production on December 7 after the owner tested it on real phones. 1.0/101389 (adds the set picker) submitted the same day and released, as reported by the owner. | [#2012](https://github.com/killjoy00/mtg-ev-analyzer/pull/2012), [run 47856160158](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/47856160158); [#2020](https://github.com/killjoy00/mtg-ev-analyzer/pull/2020), [run 47888758326](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/47888758326) |
+| iOS | 1.7/101448 and 1.7/101458 (adds the set picker) in TestFlight. The owner reports the 1.7 App Store submission is in App Review, with release expected December 9. | [#2006](https://github.com/killjoy00/mtg-ev-analyzer/pull/2006), [run 47797746454](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/47797746454); [#2017](https://github.com/killjoy00/mtg-ev-analyzer/pull/2017), [run 47888789696](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/47888789696) |
 
 - Migrations 0092 to 0097 are in the `secure-auth-release` plan (and the two launch-load plans). The secure-auth release workflow applies them to development first, then production, then deploys Functions and the API gateway.
 - The website can publish before the backend. Until the routes and sets are ready, and whenever the corpus changes until maintenance catches up, the filters panel shows "Filters are updating. Clear filters to practice these sets now." Choosing sets never depends on filter data: sets-only runs use the regular practice selector and keep working throughout, as they did before Custom Practice.
