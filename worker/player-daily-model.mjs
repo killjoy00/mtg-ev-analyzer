@@ -34,7 +34,12 @@ export function validateServingCalendar(rows,day,a=artifact){
   releaseBySet[row.set_id]=row.release_date;
  }
  const dates=releaseCalendar(Object.values(releaseBySet));
- const prefix=dates.filter(d=>d<=a.trainingPeriod[1]);
+ // Owner decision 2026-12-08 (#1728): freeze the calendar only through the
+ // last release the model was trained on. A set dated after it (TRK, released
+ // 2026-11-13, loaded after training) is a new set, not a historical edit, even
+ // when its date falls inside the training period. Earlier dates stay frozen.
+ const lastTrainingRelease=a.trainingReleaseDates.at(-1);
+ const prefix=dates.filter(d=>d<=lastTrainingRelease);
  if(!same(prefix,a.trainingReleaseDates)||hash(prefix.join(','))!==a.trainingReleaseCalendarSha256)
   throw Object.assign(Error('Player Daily historical release calendar changed; review required'),{playerDailyReason:'release_calendar_changed'});
  const releaseDates=dates.filter(d=>d<=day);

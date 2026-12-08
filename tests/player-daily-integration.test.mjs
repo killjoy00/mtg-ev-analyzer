@@ -29,6 +29,17 @@ test('artifact identity and historical calendar prefix are immutable; legitimate
  assert.throws(()=>validateServingCalendar(rows.map(r=>r.set_id==='stx'?{...r,status:'Live'}:r),day),/Missing or invalid/);
  assert.throws(()=>validateServingCalendar([...rows,{set_id:'new',status:'Retired',release_date:null}],day),/Missing or invalid/);
  assert.throws(()=>validateServingCalendar(rows.filter(r=>r.set_id!=='set-0'),day),/historical release calendar changed/);
+ // A set released after the last trained release but inside the training
+ // period (TRK, 2026-11-13) extends the calendar; it is not a historical edit.
+ const last=artifact.trainingReleaseDates.at(-1),inside='2026-11-13';
+ assert.ok(last<inside&&inside<=artifact.trainingPeriod[1],'fixture date lies inside the training period, after the last trained release');
+ const trk=validateServingCalendar([...rows,{set_id:'trk',status:'Candidate',release_date:inside}],day);
+ assert.equal(trk.releaseDates.at(-1),inside);
+ assert.notEqual(trk.calendarHash,original.calendarHash);
+ // Dates up to the last trained release remain frozen: a backdated new set
+ // or a moved historical date is still refused.
+ assert.throws(()=>validateServingCalendar([...rows,{set_id:'old',status:'Candidate',release_date:'2026-09-20'}],day),/historical release calendar changed/);
+ assert.throws(()=>validateServingCalendar(rows.map(r=>r.release_date===last?{...r,release_date:'2026-10-03'}:r),day),/historical release calendar changed/);
 });
 test('precompute is uncapped, selects exactly one environment, and binds identity to day/revision',()=>{
  const c=context(),sql=inventoryChoiceSQL(c.fit,['powered-cube'],144,null,{latestSet:'set-28',recency:c,materializeEnvironment:environment});
