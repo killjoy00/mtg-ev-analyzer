@@ -479,34 +479,78 @@ async function inlinePlus(page,body,line,timeout){
  }while(true);
  return null;
 }
-async function inlineImageMenu(page,timeout,{legacy=false}={}){
- const until=Date.now()+timeout;
- do{
-  const labels=page.getByText(imageName,{exact:true}),found=[];
-  for(let i=0,n=await labels.count();i<n&&n<=50;i++){
-   const label=labels.nth(i);
-   if(!await label.isVisible())continue;
-   for(let depth=1;depth<=7;depth++){
-    const root=label.locator('xpath='+'..'+'/..'.repeat(depth-1));
-    if(await root.count()!==1)continue;
-    const signature=await root.evaluate(e=>{
-     if(e===document.body||e===document.documentElement||e.querySelector('[contenteditable="true"],[contenteditable=""]'))return false;
-     const visible=[e,...e.querySelectorAll('*')].filter(n=>{
-      const r=n.getBoundingClientRect(),s=getComputedStyle(n);return r.width&&r.height&&s.visibility!=='hidden'&&s.display!=='none';
-     }).map(n=>(n.textContent||'').replace(/\s+/g,' ').trim());
-     return ['Basics','Image','Paywall','Video','Audio','Others','Divider','Attachments'].every(s=>visible.includes(s));
-    });
-    if(signature){found.push(label);break;}
+// Match the newly opened menu's ordered left column, not a fixed DOM
+// nesting depth, an accessibility role, or a second top-level Image.
+// The observed menu is a popover with a separate changing preview pane.
+const inlineMenuLabels=['Basics','Image','Paywall','Video','Audio','Others','Button','Divider','Attachments'];
+async function visibleImageHandles(page){
+ const handles=await page.getByText(imageName,{exact:true}).elementHandles(),visible=[];
+ for(const h of handles){if(await h.isVisible())visible.push(h);else await h.dispose();}
+ return visible;
+}
+async function inlineImageMenu(page,body,prior,timeout,{legacy=false}={}){
+ const until=Date.now()+timeout,editor=await body.elementHandle();
+ if(!editor)throw inlineError('native-diagnostic-inline-menu');
+ try{
+  do{
+   const groups=await Promise.all(inlineMenuLabels.map(name=>page.getByText(name,{exact:true}).elementHandles()));
+   let selected=null;
+   try{
+    if(groups.some(g=>g.length>50))throw inlineError('native-diagnostic-inline-menu');
+    const result=await page.evaluate(({groups,prior,editor})=>{
+     const box=e=>{
+      if(!e?.isConnected)return null;
+      // Exact text labels can live in display:contents wrappers.
+      const style=getComputedStyle(e);
+      if(style.visibility!=='visible'||style.display==='none')return null;
+      let r=e.getBoundingClientRect();
+      if(!r.width||!r.height){
+       const range=document.createRange();range.selectNodeContents(e);r=range.getBoundingClientRect();
+      }
+      if(!r.width||!r.height||r.bottom<=0||r.top>=innerHeight||r.right<=0||r.left>=innerWidth)return null;
+      return {x:r.left,y:r.top+r.height/2};
+     };
+     const rows=groups.map(g=>g.flatMap(e=>{const rect=box(e);return rect?[{e,...rect}]:[];}));
+     const images=rows[1],matches=[];
+     let ambiguous=false;
+     for(let i=0;i<groups[1].length;i++){
+      const image=groups[1][i],candidate=images.find(x=>x.e===image);
+      if(!candidate||prior.includes(image))continue;
+      // Search actual shared ancestors, not a seven-parent guess.
+      // Stop before the article container or page itself.
+      for(let root=image.parentElement;root&&root!==document.body&&root!==document.documentElement&&!root.contains(editor);root=root.parentElement){
+       const column=rows.map(g=>g.filter(x=>root.contains(x.e)&&Math.abs(x.x-candidate.x)<=72));
+       if(column.some(g=>!g.length))continue;
+       // A second Image in the same column is not a safe selection.
+       if(column[1].length!==1){ambiguous=true;break;}
+       // Basics above Image; the remaining rows follow in the exact
+       // observed order. A separate preview pane is not a menu row.
+       let y=-Infinity,ordered=true;
+       for(const g of column){
+        const next=g.filter(x=>x.y>y+1).sort((a,b)=>a.y-b.y)[0];
+        if(!next){ordered=false;break;}
+        y=next.y;
+       }
+       if(!ordered)continue;
+       matches.push(i);break;
+      }
+     }
+     return {index:matches.length===1&&!ambiguous?matches[0]:-1,ambiguous:ambiguous||matches.length>1,hasMenu:rows[0].length>0&&rows[5].length>0};
+    },{groups,prior,editor});
+    if(result.ambiguous)throw inlineError('native-diagnostic-inline-menu');
+    if(result.index>=0){selected=groups[1][result.index];return selected;}
+    // Legacy direct chooser only when Image did not exist before and
+    // the observed menu headings are absent. Never bypass an ambiguous
+    // or unrecognized Basics menu.
+    if(legacy&&!result.hasMenu){const direct=await exactAction(page,imageName);if(direct)return direct;}
+   }finally{
+    for(const group of groups)for(const handle of group)if(handle!==selected)await handle.dispose().catch(()=>{});
    }
-  }
-  if(found.length===1)return found[0];
-  if(found.length>1)throw inlineError('native-diagnostic-inline-menu');
-  // Legacy direct chooser: only if no Image action was visible beforehand.
-  if(legacy){const direct=await exactAction(page,imageName);if(direct)return direct;}
-  if(Date.now()>=until)break;
-  await sleep(150);
- }while(true);
- return null;
+   if(Date.now()>=until)break;
+   await sleep(150);
+  }while(true);
+  return null;
+ }finally{await editor.dispose().catch(()=>{});}
 }
 async function imageUploadDialog(page,timeout=8000){
  const until=Date.now()+timeout;
@@ -552,16 +596,22 @@ export async function uploadInlineImage(page,body,marker,media,{timeout=12000,ch
   const line=await liveInlineLine(body);
   if(!line)throw inlineError(stage);
   stage='native-diagnostic-inline-plus';
-  const hadImage=!!await exactAction(page,imageName)||await page.getByText(imageName,{exact:true}).evaluateAll(items=>items.some(e=>{const r=e.getBoundingClientRect();return r.width&&r.height&&getComputedStyle(e).visibility!=='hidden';}));
-  await page.mouse.move(line.x,line.y);
-  const plus=await inlinePlus(page,body,line,timeout);
-  if(!plus||!unchanged())throw inlineError(stage);
-  await plus.click();
-  stage='native-diagnostic-inline-menu';
-  const image=await inlineImageMenu(page,timeout,{legacy:!hadImage});
-  if(!image||!unchanged())throw inlineError(stage);
+  const priorImages=await visibleImageHandles(page);
+  let image=null;
+  try{
+   const hadImage=priorImages.length>0||!!await exactAction(page,imageName);
+   await page.mouse.move(line.x,line.y);
+   const plus=await inlinePlus(page,body,line,timeout);
+   if(!plus||!unchanged())throw inlineError(stage);
+   await plus.click();
+   stage='native-diagnostic-inline-menu';
+   image=await inlineImageMenu(page,body,priorImages,timeout,{legacy:!hadImage&&await body.locator(remirrorWrapper).count()===0});
+   if(!image||!unchanged())throw inlineError(stage);
+  }finally{for(const handle of priorImages)await handle.dispose().catch(()=>{});}
   stage='native-diagnostic-inline-dialog';
-  const direct=await clickFileChooser(page,image,media,chooserTimeout);
+  let direct;
+  try{direct=await clickFileChooser(page,image,media,chooserTimeout);}
+  finally{if(typeof image.dispose==='function')await image.dispose().catch(()=>{});}
   const dialog=await imageUploadDialog(page,direct?0:timeout);
   if(!direct&&!dialog)throw inlineError(stage);
   if(dialog){
