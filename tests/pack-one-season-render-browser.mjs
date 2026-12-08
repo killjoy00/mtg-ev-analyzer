@@ -2,7 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
-import {captureSeasonEditorial,seasonEditorialHtml} from '../scripts/pack-one-season-render.mjs';
+import {captureSeasonEditorial,captureNativeSeasonResults,seasonEditorialHtml} from '../scripts/pack-one-season-render.mjs';
+import {buildSeasonResultsEditorial} from '../scripts/pack-one-weekly-editorial.mjs';
+import {nativeSeasonPackage,checkNativePackage} from '../weekly-native-contract.mjs';
 import {loadWeeklyBrand,jpegDimensions} from '../scripts/pack-one-weekly-render.mjs';
 import {seasonArticle,guideArticle,corpusGuideArticle} from './fixtures/pack-one-season-articles.mjs';
 const art='<svg xmlns="http://www.w3.org/2000/svg" width="250" height="350"><rect width="250" height="350" fill="#dce6ed"/><rect x="10" y="60" width="230" height="160" fill="#94b5ce"/></svg>';
@@ -38,4 +40,31 @@ test('both actual mobile composites include the complete branded content and fit
   assert.match(await p.locator('main').innerText(),/What went into the trophy decks/);
   assert.doesNotMatch(await p.locator('main').innerText(),/Observed Draft Results/);
  }finally{await b.close();}
+});
+
+
+test('native season finale contains actual text, all tied awards, four separately rendered branded PNGs and approved store links',async()=>{
+ const rendered=await captureNativeSeasonResults(seasonArticle,{chromiumImpl:synthetic});
+ const editorial=buildSeasonResultsEditorial(seasonArticle);
+ assert.deepEqual(rendered.blocks,editorial.blocks);
+ assert.equal(rendered.title,'Pack One Season Results & Awards | Fixture Set');
+ assert.deepEqual(rendered.media.map(m=>m.id),['season-mixed','season-powered-cube','season-latest','weekly-footer']);
+ for(const m of rendered.media){
+  assert.ok(Buffer.isBuffer(m.png)&&m.png.length>100&&m.width<=2000&&m.height<=5000);
+  assert.equal(m.png.readUInt32BE(16),m.width);assert.equal(m.png.readUInt32BE(20),m.height);
+ }
+ assert.equal(checkNativePackage(nativeSeasonPackage(editorial,rendered.media,seasonArticle.seasonName)),true);
+ assert.equal(rendered.blocks.filter(b=>b.type==='rank'&&b.rank===1).length,6);
+ assert.equal(rendered.blocks.filter(b=>b.type==='rank').length,15);
+ assert.match(rendered.html,/Most Perfect Dailies/);
+ assert.match(rendered.html,/Most Dailies Completed/);
+ assert.match(rendered.html,/Top Five in All Three/);
+ assert.match(rendered.html,/every-Daily club/);
+ assert.match(rendered.html,/Toughest Dailies/);
+ assert.match(rendered.html,/Next Fixture Set is live!/);
+ assert.match(rendered.html,/https:\/\/apps\.apple\.com\/app\/id6814318676/);
+ assert.match(rendered.html,/https:\/\/play\.google\.com\/store\/apps\/details\?id=pro\.packone\.app/);
+ assert.doesNotMatch(rendered.html,/<img|<table|<iframe/);
+ assert.equal(rendered.blocks.filter(b=>b.type==='link').length,3);
+ assert.equal(rendered.jpeg,undefined,'never render or deliver a season composite');
 });
