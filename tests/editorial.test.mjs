@@ -268,10 +268,11 @@ assert.ok(privacy.indexOf('<h2 id="accounts">Accounts and sign-in</h2>') < priva
 assert.doesNotMatch(privacy, /may earn a commission|membership cannot be verified/i);
 
 const patreonPageHtml = await readFile('elite/index.html','utf8');
-assert.match(patreonPageHtml, /No display ads or Daily-home promotions/i);
-assert.match(patreonPageHtml, /\$3\/month/);
-assert.match(patreonPageHtml, /\$7\/month/);
-assert.match(patreonPageHtml, /All Supporter benefits, including ad-free browsing/i);
+assert.match(patreonPageHtml, /<a [^>]*data-patreon-creator href="https:\/\/www\.patreon\.com\/cw\/PackOne" target="_blank" rel="noopener noreferrer"/);
+assert.match(patreonPageHtml, /Hide display ads and promotions/i);
+assert.match(patreonPageHtml, /<strong>\$3<\/strong>\s*<small>\/ month on Patreon<\/small>/);
+assert.match(patreonPageHtml, /<strong>\$7<\/strong>\s*<small>\/ month on Patreon<\/small>/);
+assert.match(patreonPageHtml, /Includes ad-free browsing and all Supporter benefits/i);
 assert.doesNotMatch(patreonPageHtml, /eligible entitlement/i);
 
 const noEmDashCopyFiles = [
