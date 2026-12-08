@@ -1,0 +1,118 @@
+import {gameDateKey,nextGameDateBoundary} from '../game-date.mjs';
+import {DRAFT_RUN_CORPUS_VERSION} from '../draft-run.mjs';
+import {liveRegularSets} from '../daily-selection.mjs';
+import {validatePlayerDailyArtifact,playerDailyCacheDay} from './player-daily-model.mjs';
+import {launchWatcherRecoveryConfigured} from './launch-watcher-dispatch.mjs';
+
+// #2018/#1728: GitHub schedules are unreliable, and a set activation, pause or
+// other serving change retires every prepared player Daily batch. Neon owns
+// the clock: the existing 10-minute maintenance trigger checks that each
+// unpublished Daily for today and tomorrow has a complete batch for every
+// drawable set under the current serving revision and model. If not, it starts
+// the two reviewed precompute workflows, which also refresh Practice. A healthy
+// check is a few indexed reads and never starts a workflow.
+export const PLAYER_CACHE_TRIGGER='pack1-account-deletion-maintenance';
+export const PLAYER_CACHE_DISPATCH_KEY='player_cache_dispatch_v1';
+export const PLAYER_CACHE_WORKFLOWS=Object.freeze(['player-daily-precompute.yml','player-practice-precompute.yml']);
+const DISPATCH_BASE='https://api.github.com/repos/killjoy00/mtg-ev-analyzer/actions/workflows/';
+const ENVIRONMENTS=['mixed','latest','powered-cube'];
+// A full production build takes about 20 minutes; never overlap dispatches.
+// A build that keeps failing for the same revision and days stops after three
+// attempts instead of spending database time every half hour.
+const COOLDOWN_MS=30*60*1000;
+export const PLAYER_CACHE_MAX_ATTEMPTS=3;
+const MAX_LATENESS_MS=30*60*1000;
+// Same rows as loadLiveSetMetadata, without bundling the selector here.
+const LIVE_SET_SQL=`SELECT p.set_id,p.release_date::text,p.status,p.regular_run
+  FROM draft_run_environment_policy p JOIN corpus_set_versions v ON v.set_id=p.set_id
+  WHERE v.corpus_version=$1 AND p.status='Live' ORDER BY p.set_id`;
+
+// Exactly the sets the precompute job prepares for each unpublished format.
+export function expectedPlayerDailyBatches(metadata,day,environments=ENVIRONMENTS){
+ const regular=liveRegularSets(metadata.map(s=>({...s,regular_run:s.regular_run===true||s.regular_run==='t'})),day).map(s=>s.set_id);
+ const out=[];
+ for(const environment of environments){
+  const sets=environment==='powered-cube'?['powered-cube']:environment==='latest'?regular.slice(0,1):regular;
+  if(!sets.length)throw Error('No released Live regular set');
+  for(const setId of new Set(sets))out.push(environment+':'+setId);
+ }
+ return out;
+}
+
+export async function inspectPlayerDailyCache(query,now){
+ const days=[gameDateKey(new Date(now)),gameDateKey(nextGameDateBoundary(new Date(now)))];
+ const published=new Map();
+ for(const r of (await query(`SELECT day::text,environment FROM draft_run_schedules WHERE day=ANY($1::date[])`,['{'+days.join(',')+'}'])).rows){
+  if(!published.has(r.day))published.set(r.day,new Set);
+  published.get(r.day).add(r.environment);
+ }
+ const pending=days.map(day=>({day,environments:ENVIRONMENTS.filter(e=>!published.get(day)?.has(e))})).filter(d=>d.environments.length);
+ if(!pending.length)return {days,pending:[],missing:0,revision:null};
+ const revision=(await query('SELECT revision::text FROM draft_run_serving_revision WHERE singleton')).rows[0]?.revision;
+ if(!/^\d+$/.test(String(revision)))throw Error('Missing serving revision');
+ const metadata=(await query(LIVE_SET_SQL,[DRAFT_RUN_CORPUS_VERSION])).rows;
+ const {modelHash}=validatePlayerDailyArtifact();
+ let missing=0;
+ for(const {day,environments} of pending){
+  const have=new Set((await query(`SELECT environment||':'||set_id k FROM draft_run_player_daily_batches
+    WHERE day=$1::date AND corpus_version=$2 AND model_hash=$3 AND serving_revision=$4::bigint
+      AND completed_at IS NOT NULL AND row_count>0`,[playerDailyCacheDay(day),DRAFT_RUN_CORPUS_VERSION,modelHash,revision])).rows.map(r=>r.k));
+  missing+=expectedPlayerDailyBatches(metadata,day,environments).filter(k=>!have.has(k)).length;
+ }
+ return {days,pending:pending.map(d=>d.day),missing,revision};
+}
+
+// Settings value: "<revision>:<days>|<attempts>|<ISO time of last dispatch>".
+export function parseDispatchState(value){
+ if(value===null||value===undefined)return null;
+ const m=/^(\d+:[0-9,-]+)\|([1-9]\d*)\|(\d{4}-\d{2}-\d{2}T[0-9:.]+Z)$/.exec(String(value));
+ if(!m||!Number.isFinite(Date.parse(m[3])))throw Error('Invalid player cache dispatch state');
+ return {identity:m[1],attempts:Number(m[2]),at:Date.parse(m[3])};
+}
+
+async function cas(query,old,value){
+ const result=old===null
+  ?await query('INSERT INTO settings(key,value) VALUES($1,$2) ON CONFLICT(key) DO NOTHING RETURNING value',[PLAYER_CACHE_DISPATCH_KEY,value])
+  :await query('UPDATE settings SET value=$3 WHERE key=$1 AND value=$2 RETURNING value',[PLAYER_CACHE_DISPATCH_KEY,old,value]);
+ return result?.rows?.[0]?.value===value;
+}
+
+async function dispatch({query,now,env,fetcher,identity}){
+ if(!launchWatcherRecoveryConfigured(env))return {action:'unconfigured'};
+ const old=(await query('SELECT value FROM settings WHERE key=$1',[PLAYER_CACHE_DISPATCH_KEY])).rows[0]?.value??null;
+ const state=parseDispatchState(old);
+ if(state&&state.at>now+30000)throw Error('Invalid player cache dispatch clock');
+ if(state&&now-state.at<COOLDOWN_MS)return {action:'cooldown',attempts:state.attempts};
+ const attempts=state?.identity===identity?state.attempts+1:1;
+ if(attempts>PLAYER_CACHE_MAX_ATTEMPTS)return {action:'exhausted',attempts:state.attempts};
+ // Record the attempt first: a timed-out request may still have been accepted.
+ if(!await cas(query,old,`${identity}|${attempts}|${new Date(now).toISOString()}`))return {action:'contended'};
+ const results=await Promise.all(PLAYER_CACHE_WORKFLOWS.map(async workflow=>{
+  try{
+   const response=await fetcher(DISPATCH_BASE+workflow+'/dispatches',{
+    method:'POST',redirect:'error',signal:AbortSignal.timeout(15000),
+    headers:{authorization:'Bearer '+env.PACK1_LAUNCH_WATCHER_GITHUB_TOKEN,
+     accept:'application/vnd.github+json','content-type':'application/json',
+     'x-github-api-version':'2022-11-28','user-agent':'pack1-player-cache-watchdog'},
+    body:JSON.stringify({ref:'main',inputs:{target:'production'}}),
+   });
+   return [200,204].includes(response.status);
+  }catch{return false;}
+ }));
+ return {action:results.every(Boolean)?'dispatched':'failed',attempts};
+}
+
+export async function reconcilePlayerCacheWatchdog({trigger,query,now=Date.now(),env=process.env,fetcher=fetch}={}){
+ if(trigger?.name!==PLAYER_CACHE_TRIGGER)
+  throw Object.assign(Error('Player cache trigger identity denied'),{status:403});
+ const clock=new Date(now).getTime(),scheduled=Date.parse(trigger.scheduledAt);
+ if(!Number.isFinite(clock)||!Number.isFinite(scheduled))throw Error('Invalid player cache scheduler clock');
+ if(clock<scheduled-30000||clock-scheduled>MAX_LATENESS_MS||new Date(scheduled).getUTCMinutes()%10!==9)
+  return {action:'skipped',reason:'off_window',ok:true};
+ // Player Daily selection off: there is nothing to keep current.
+ if(env.PACK1_PLAYER_DAILY_SELECTION!=='on')return {action:'skipped',reason:'player_daily_off',ok:true};
+ const cache=await inspectPlayerDailyCache(query,clock);
+ if(!cache.missing)return {...cache,action:'current',ok:true};
+ const result=await dispatch({query,now:clock,env,fetcher,identity:cache.revision+':'+cache.pending.join(',')});
+ return {...cache,...result,ok:!['failed','unconfigured','exhausted'].includes(result.action)};
+}

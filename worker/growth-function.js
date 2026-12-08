@@ -30,6 +30,7 @@ import {verifyDeletionMaintenanceToken} from './account-deletion-auth.mjs';
 import {neonTriggerInvocationHeader,verifyNeonScheduleTrigger} from './neon-trigger.mjs';
 import {DAILY_SOCIAL_TRIGGER_NAME,dispatchDailySocialFromNeon} from './daily-social-dispatch.mjs';
 import {reconcilePatreonWatchdog} from './patreon-reconciliation-watchdog.mjs';
+import {reconcilePlayerCacheWatchdog} from './player-cache-watchdog.mjs';
 import {inspectLaunchCoverageFreshness} from './launch-watcher-stale.mjs';
 import {reconcileLaunchWatcherAlert} from './launch-watcher-alert.mjs';
 import {launchWatcherRecoveryConfigured,launchWatcherRecoveryNeedsUrgentAlert,reconcileLaunchWatcherCadence,reconcileLaunchWatcherDispatch} from './launch-watcher-dispatch.mjs';
@@ -2194,16 +2195,24 @@ async function handleDailySocialDispatch(request) {
 // together so a slow or failing Patreon request cannot suppress launch work.
 async function scheduledMaintenanceSignals(trigger,response) {
   if(!trigger)return response;
-  const [launch,patreon]=await Promise.all([
+  const [launch,patreon,playerCache]=await Promise.all([
     launchWatcherSignal(trigger,response),
     reconcilePatreonWatchdog({trigger,query}).catch(()=>({ok:false,action:'failed',reason:'freshness_check_failed'})),
+    // Player Daily/Practice cache recovery (#2018). Never changes this
+    // invocation's status: a cache problem must not look like a launch or
+    // membership incident, and the Daily keeps its recorded fallback.
+    reconcilePlayerCacheWatchdog({trigger,query}).catch(()=>({ok:false,action:'failed',reason:'cache_check_failed'})),
   ]);
   const log={event:'patreon_reconciliation_watchdog',...patreon,
     release_commit:releaseMetadata().release_commit};
   if(patreon.ok===false)console.error(JSON.stringify(log));
   else console.log(JSON.stringify(log));
+  const cacheLog=JSON.stringify({event:'player_cache_watchdog',action:playerCache.action,reason:playerCache.reason,
+    missing:playerCache.missing,pending:playerCache.pending,attempts:playerCache.attempts,release_commit:releaseMetadata().release_commit});
+  if(playerCache.ok===false)console.error(cacheLog);
+  else console.log(cacheLog);
   const snapshot=await launch.json();
-  return json({...snapshot,patreon_reconciliation:patreon,...(patreon.ok===false?{ok:false}:{})},
+  return json({...snapshot,patreon_reconciliation:patreon,player_cache:{action:playerCache.action,missing:playerCache.missing??null},...(patreon.ok===false?{ok:false}:{})},
     patreon.ok===false?503:launch.status);
 }
 

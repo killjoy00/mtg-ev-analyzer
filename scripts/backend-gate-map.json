@@ -149,6 +149,7 @@
         "worker/daily-generation-*.mjs",
         "worker/draft-run-daily.mjs",
         "worker/player-daily-*.mjs",
+        "worker/player-cache-watchdog.mjs",
         "daily-selection.mjs",
         "data/selection-policy.json",
         "worker/daily-peer-stats.mjs",
