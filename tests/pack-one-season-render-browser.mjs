@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {captureSeasonEditorial,captureNativeSeasonResults,seasonEditorialHtml} from '../scripts/pack-one-season-render.mjs';
-import {buildSeasonResultsEditorial} from '../scripts/pack-one-weekly-editorial.mjs';
+import {buildSeasonResultsEditorial,SEASON_THANK_YOU} from '../scripts/pack-one-weekly-editorial.mjs';
 import {nativeSeasonPackage,checkNativePackage,LATEST_DAILY_LINK} from '../weekly-native-contract.mjs';
 import {loadWeeklyBrand,jpegDimensions} from '../scripts/pack-one-weekly-render.mjs';
 import {seasonArticle,guideArticle,corpusGuideArticle} from './fixtures/pack-one-season-articles.mjs';
@@ -23,6 +23,8 @@ test('both actual mobile composites include the complete branded content and fit
   assert.equal(await p.locator('.weekly-winner').count(),6);
   assert.match(await p.locator('main').innerText(),/Most Dailies Completed/);
   assert.match(await p.locator('main').innerText(),/every-Daily club/);
+  assert.ok((await p.locator('main').innerText()).includes(SEASON_THANK_YOU));
+  assert.doesNotMatch(await p.locator('main').innerText(),/Counts cover eligible ranked first attempts|Lowest average among days with at least 25 eligible completions/);
   assert.doesNotMatch(await p.locator('main').innerText(),/Full participation is recognition|not a ranking or a requirement to win/i);
   assert.equal(await p.locator('.edition-next-set h2').innerText(),'Next Fixture Set is live!');
   assert.equal(await p.locator('.edition-next-set p').innerText(),"Play today's Next Fixture Set Daily.");
@@ -61,6 +63,9 @@ test('native season finale contains actual text, all tied awards, four separatel
  assert.match(rendered.html,/Most Dailies Completed/);
  assert.match(rendered.html,/Top Five in All Three/);
  assert.match(rendered.html,/every-Daily club/);
+ assert.equal(rendered.blocks[2].text,SEASON_THANK_YOU);
+ assert.ok(rendered.blocks.some(b=>b.text===SEASON_THANK_YOU));
+ assert.doesNotMatch(rendered.html,/Counts cover eligible ranked first attempts|Lowest average among days with at least 25 eligible completions/);
  assert.match(rendered.html,/Toughest Dailies/);
  assert.match(rendered.html,/Next Fixture Set is live!/);
  assert.match(rendered.html,/https:\/\/apps\.apple\.com\/app\/id6814318676/);
