@@ -194,7 +194,7 @@ const NAVIGATION_CODES=new Set(['native-diagnostic-navigation-ambiguous','native
 // Only bounded, fixed structural flags can leave a diagnostic. Never
 // print DOM attributes, URLs, values, page text, screenshots or secrets.
 const layoutCode=/^native-diagnostic-layout-t[01]-b[01]-p[01]-e[0-9]-i[0-9]-s[01]-v[01](?:-n[01])?-r(?:new|edit|post|other)$/;
-export const nativeNavigationDiagnosticCode=value=>typeof value==='string'&&!/\s/.test(value)&&(NAVIGATION_CODES.has(value)||layoutCode.test(value))?value:null;
+export const nativeNavigationDiagnosticCode=value=>typeof value==='string'&&!/\s/.test(value)&&(NAVIGATION_CODES.has(value)||audienceCodes.has(value)||layoutCode.test(value))?value:null;
 async function titleValue(loc){
  return loc.evaluate(e=>('value' in e)?String(e.value):String(e.innerText||e.textContent||''));
 }
@@ -426,8 +426,15 @@ export async function uploadInlineImage(page,body,marker,media){
 }
 const publicName=/^(?:Public|Everyone(?:\s+(?:\(recommended\)|Recommended))?(?:\s+Reach new fans)?|Anyone|Anyone who visits your (?:page|Patreon))$/i;
 const freeName=/^Free access(?:\s+Let everyone access this post and discover your work)?$/i;
+const paidName=/^Paid access(?:\s+.*)?$/i;
+const restrictedName=/^(?:Free and paid members|Free members only|Free members and public visitors)(?:\s+.*)?$/i;
 const choices=name=>[role('radio',name),role('menuitemradio',name),role('option',name),role('button',name),
- p=>p.getByText(name,{exact:true}).locator('xpath=ancestor-or-self::*[self::label or self::button or @role="radio" or @role="menuitemradio" or @role="option"][1]')];
+ p=>p.getByText(name,{exact:true}).locator('xpath=ancestor-or-self::*[self::label or self::button or @role="radio" or @role="menuitemradio" or @role="option" or @role="button"][1]')];
+const moreControls=[role('button',/^More options$/i),role('link',/^More options$/i),
+ p=>p.getByText(/^More options$/i,{exact:true}).locator('xpath=ancestor-or-self::*[self::button or self::a or @role="button" or @tabindex="0"][1]')];
+const publicOptionsHeading=[role('heading',/^Who can access this post\??$/i),p=>p.getByText(/^Who can access this post\??$/i,{exact:true})];
+const audienceCodes=new Set(['native-diagnostic-audience-free','native-diagnostic-audience-more','native-diagnostic-audience-everyone','native-diagnostic-audience-selection','native-diagnostic-audience-restricted','native-diagnostic-audience-back']);
+const audienceError=code=>Object.assign(Error('native-editor-public-audience-unverified'),{nativeDiagnosticCode:code});
 async function selectedChoice(loc){
  return await loc.evaluate(e=>{
   if(e.matches('input[type="radio"],input[type="checkbox"]'))return e.checked;
@@ -437,41 +444,115 @@ async function selectedChoice(loc){
   return input?.checked===true||e.getAttribute('aria-checked')==='true'||e.getAttribute('aria-selected')==='true'||e.getAttribute('aria-pressed')==='true'||e.getAttribute('data-state')==='checked';
  });
 }
+// Resolve an exact option title through a single enclosing semantic radio,
+// or a single native radio nested in its label/row. Never use its CSS
+// color, a drawn radio circle, or a generic SVG as selected-state proof.
+async function findAudienceChoice(page,name,heading,timeout=2500){
+ const direct=await control(page,choices(name),Math.min(500,timeout));
+ if(direct)return direct;
+ const until=Date.now()+timeout;
+ do{
+  const label=await control(page,[p=>p.getByText(heading,{exact:true})],0);
+  if(label){
+   for(let depth=0;depth<=4;depth++){
+    const parent=depth===0?label:label.locator('xpath='+'..'+'/..'.repeat(depth-1));
+    if(await parent.count()!==1)continue;
+    const candidate=parent.locator('input[type="radio"],[role="radio"],[role="menuitemradio"],[role="option"]');
+    const n=await candidate.count();
+    if(n>1)break;
+    if(n===1){
+     const radio=candidate.first();
+     // Click the visible option label; read the actual nested radio.
+     return {click:()=>label.click(),evaluate:(fn)=>radio.evaluate(fn)};
+    }
+   }
+  }
+  if(Date.now()>=until)break;
+  await sleep(200);
+ }while(Date.now()<until);
+ return null;
+}
 async function selectChoice(loc){
  if(!await selectedChoice(loc))await loc.click();
 }
-async function openAudience(page){
- const existing=await control(page,[...choices(publicName),...choices(freeName)],1000);
- if(existing)return;
- const button=await control(page,[role('button',/^(?:Audience(?:.*)?|Public|Everyone|Free access|Paid access)$/i)],2500);
- if(button)await button.click();
+async function waitSelected(loc,timeout=2000){
+ const until=Date.now()+timeout;
+ do{
+  if(await selectedChoice(loc))return true;
+  if(Date.now()>=until)break;
+  await sleep(150);
+ }while(Date.now()<until);
+ return false;
+}
+async function rejectRestricted(page){
+ const specs=[...choices(restrictedName),...choices(paidName)];
+ for(const spec of specs){
+  const loc=spec(page),n=await loc.count();
+  if(n>50)throw audienceError('native-diagnostic-audience-restricted');
+  for(let i=0;i<n;i++){
+   const candidate=loc.nth(i);
+   if(await candidate.isVisible()&&await selectedChoice(candidate))throw audienceError('native-diagnostic-audience-restricted');
+  }
+ }
 }
 async function publicChoice(page,{select=false}={}){
- await openAudience(page);
- let visible=await control(page,choices(publicName),1200);
- if(visible){
-  if(select)await selectChoice(visible);
-  if(await selectedChoice(visible))return true;
+ // The current creator layout can nest More options in a custom card
+ // whose accessible name/selected state is not independently exposed.
+ // Open the explicitly named free-audience details rather than giving up
+ // before reaching the authoritative Everyone choice.
+ let everyone=await findAudienceChoice(page,publicName,/^Everyone$/i,500);
+ let heading=await control(page,publicOptionsHeading,0);
+ if(!everyone){
+  let more=await control(page,moreControls,1000);
+  if(!more){
+   const free=await findAudienceChoice(page,freeName,/^Free access$/i,1500);
+   if(!free){
+    const audience=await control(page,[role('button',/^(?:Audience(?:.*)?|Public|Everyone|Free access|Paid access)$/i)],500);
+    if(audience)await audience.click();
+   }else if(select)await selectChoice(free);
+   more=await control(page,moreControls,2000);
+   everyone=await findAudienceChoice(page,publicName,/^Everyone$/i,500);
+   if(!everyone&&!more)throw audienceError(free?'native-diagnostic-audience-more':'native-diagnostic-audience-free');
+  }
+  if(!everyone){
+   await more.click();
+   heading=await control(page,publicOptionsHeading,1000);
+   everyone=await findAudienceChoice(page,publicName,/^Everyone$/i,3500);
+  }
  }
- const free=await control(page,choices(freeName),2500);
- if(!free)return false;
- if(select)await selectChoice(free);
- if(!await selectedChoice(free))return false;
- // Free access alone is not proof: Patreon permits members-only access
- // within this mode. Require an explicit selected public-visitors option.
- const more=await control(page,[role('button',/^More options$/i)],2000);
- visible=await control(page,choices(publicName),500);
- if(!visible&&more){await more.click();visible=await control(page,choices(publicName),5000);}
- if(!visible)return false;
- if(select)await selectChoice(visible);
- return await selectedChoice(visible);
+ if(!everyone)throw audienceError('native-diagnostic-audience-everyone');
+ if(select)await selectChoice(everyone);
+ if(!await waitSelected(everyone))throw audienceError('native-diagnostic-audience-selection');
+ await rejectRestricted(page);
+ // Patreon's documented More options screen replaces the settings panel
+ // with its own Back control. Return to the original editor only after
+ // explicitly proving Everyone; never click an arbitrary page-level Back.
+ // Synthetic inline layouts and direct public radios need no transition.
+ if(heading&&await heading.isVisible()){
+  const moreHeading=await control(page,[role('heading',/^More options$/i),p=>p.getByText(/^More options$/i,{exact:true})],0);
+  if(moreHeading){
+   let back=null;
+   for(let depth=1;depth<=3&&!back;depth++){
+    const parent=moreHeading.locator('xpath='+'..'+'/..'.repeat(depth-1));
+    back=await control(parent,[role('button',/^(?:Back|Go back|Return)$/i),p=>p.getByTitle(/^(?:Back|Go back|Return)$/i)],0);
+   }
+   // An unlabeled arrow is only eligible inside the unique More options
+   // heading's immediate header, with exactly one visible button.
+   if(!back){
+    const header=moreHeading.locator('xpath=..');
+    back=await control(header,[p=>p.getByRole('button')],0);
+   }
+   if(!back)throw audienceError('native-diagnostic-audience-back');
+   await back.click();
+   const returned=await control(page,moreControls,2500);
+   if(!returned)throw audienceError('native-diagnostic-audience-back');
+   if(await control(page,publicOptionsHeading,0))throw audienceError('native-diagnostic-audience-back');
+  }
+ }
+ return true;
 }
-export async function choosePublic(page){
- if(!await publicChoice(page,{select:true}))throw Error('native-editor-public-audience-unverified');
-}
-export async function assertPublicAudience(page){
- if(!await publicChoice(page))throw Error('native-editor-public-audience-unverified');
-}
+export async function choosePublic(page){await publicChoice(page,{select:true});}
+export async function assertPublicAudience(page){await publicChoice(page);}
 async function setAlt(page,image,alt){
  await image.click();
  let field=await control(page,[role('textbox',/^Alt text$/i),p=>p.getByLabel(/^Alt text$/i),p=>p.getByPlaceholder(/alt text/i)],2000);
