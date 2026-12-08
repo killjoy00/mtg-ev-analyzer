@@ -61,14 +61,32 @@ export async function assertNativeCreatorSettings(page,timeout=2500){
  if(!value.trim())throw Error('native-editor-creator-page-unrecognized');
  if(!matchesCreatorUrl(value))throw Error('native-editor-creator-mismatch');
 }
+function assertSingleCreatorTab(page){
+ if(page.isClosed()||page.context().pages().filter(p=>!p.isClosed()).length!==1)throw Error('native-editor-multiple-tabs');
+}
+async function keepOnlyCreatorTab(page){
+ // The publisher owns a dedicated browser context, not the owner's
+ // ordinary browser. Close other tabs without deleting any saved drafts.
+ for(const other of page.context().pages())if(other!==page&&!other.isClosed())await other.close();
+ assertSingleCreatorTab(page);
+}
+async function proveCreatorInPlace(page){
+ assertSingleCreatorTab(page);
+ await page.goto(CREATOR_SETTINGS,{waitUntil:'domcontentloaded',timeout:30000});
+ await assertNativeCreatorSettings(page,12000);
+ assertSingleCreatorTab(page);
+}
 export async function assertNativeCreator(page){
  if(page.isClosed())throw Error('native-editor-browser-closed');
  if(!creatorUrl(page))throw Error('native-editor-login-required');
- const probe=await page.context().newPage();
- try{
-  await probe.goto(CREATOR_SETTINGS,{waitUntil:'domcontentloaded',timeout:30000});
-  await assertNativeCreatorSettings(probe,12000);
- }finally{await probe.close().catch(()=>{});}
+ const initial=page.url();
+ // Only used before opening a draft. Saved editor proof is performed by
+ // prepareNativePublish, which reopens the exact admitted draft in-place.
+ if(scopedNativeDraft(page))throw Error('native-editor-draft-already-open');
+ await proveCreatorInPlace(page);
+ await page.goto(initial,{waitUntil:'domcontentloaded',timeout:30000});
+ if(!creatorUrl(page))throw Error('native-editor-login-required');
+ assertSingleCreatorTab(page);
 }
 // Local profile, ordinary browser login, and a documented read-only creator
 // settings screen. Never export cookies or read unrelated settings fields.
@@ -86,6 +104,7 @@ export async function openNativeCreator({env=process.env,chromiumImpl,connect=fa
  try{
   const page=context.pages()[0]||await context.newPage();
   page.setDefaultTimeout(12000);
+  await keepOnlyCreatorTab(page);
   await page.goto(CREATOR_SETTINGS,{waitUntil:'domcontentloaded',timeout:30000});
   if(connect){
    const expires=Date.now()+loginTimeout;
@@ -1195,10 +1214,12 @@ async function assertFinalPreview(page,id,editor,draftTitle,pack){
 }
 async function verifySavedDraftAudience(page,id,draftTitle,pack,verifyAudience,timeout){
  if(!/^\d{1,20}$/.test(id)||!checkNativePackage(pack))throw previewError('saved-readback-failed');
- const probe=await page.context().newPage();
+ assertSingleCreatorTab(page);
+ // Reopen the exact saved draft in the SAME browser tab. Patreon can
+ // reject simultaneous editor tabs even after the second tab closes.
+ // This is an ordinary creator GET with no content or audience mutation.
+ const probe=page;
  try{
-  // A fresh ordinary creator editor GET; never use an undocumented API,
-  // select an audience, write a field, create another draft, or publish.
   await probe.goto(ORIGIN+'/PackOne/posts/'+id+'/edit',{waitUntil:'domcontentloaded',timeout:30000});
   const until=Date.now()+timeout;
   let title,body;
@@ -1220,10 +1241,11 @@ async function verifySavedDraftAudience(page,id,draftTitle,pack,verifyAudience,t
   if(scopedNativeDraft(probe)?.id!==id||!await nextEditorStep(probe))throw previewError('saved-route');
   if(await titleValue(title)!==draftTitle||!matchNativeElements(await body.evaluate(scanNativeElements),pack,{exact:true}))throw previewError('saved-content');
   if(await hasVisiblePaywall(probe))throw previewError('saved-paywall');
+  assertSingleCreatorTab(page);
+  return {...await pinEditorFields(page,title,body),savedAudienceProof:{id,title:draftTitle,bodyHash:pack.body_sha256}};
  }catch(error){throw error?.previewState?error:previewError('saved-readback-failed');}
- finally{await probe.close().catch(()=>{});await page.bringToFront().catch(()=>{});}
 }
-async function verifyPreviewAudience(page,id,verifyAudience,{editor,draftTitle,pack,timeout=16000}={}){
+async function verifyPreviewAudience(page,id,verifyAudience,{editor,draftTitle,pack}={}){
  try{
   if(!editor||!draftTitle||!pack)throw previewError('unrecognized-layout');
   await assertFinalPreview(page,id,editor,draftTitle,pack);
@@ -1231,18 +1253,20 @@ async function verifyPreviewAudience(page,id,verifyAudience,{editor,draftTitle,p
    try{await verifyAudience(page);}catch{throw previewError('controls-unverified');}
   }else{
    if(await visibleRestrictedSummary(page))throw previewError('restricted-summary');
-   // A known saved draft and completed Next transition permit readback;
-   // an exact layout fingerprint is neither necessary nor sufficient.
-   // Read the persisted Everyone radio in a fresh, same-draft editor.
-   await verifySavedDraftAudience(page,id,draftTitle,pack,verifyAudience,timeout);
-   if(await visibleAudienceControls(page)||await visibleRestrictedSummary(page))throw previewError('preview-changed');
+   // The persisted Everyone radio was independently read in this tab
+   // immediately before Next. Bind that proof to the exact saved draft
+   // and body; never open an editor probe while Preview is mounted.
+   const proof=editor.savedAudienceProof;
+   if(!proof||proof.id!==id||proof.title!==draftTitle||proof.bodyHash!==pack.body_sha256)throw previewError('saved-readback-failed');
   }
   await assertFinalPreview(page,id,editor,draftTitle,pack);
+  assertSingleCreatorTab(page);
  }catch(error){throw error?.previewState?error:previewError('controls-unverified');}
 }
 
-export async function prepareNativePublish(page,editor,draftTitle,pack,{timeout=16000,verifyAudience=assertPublicAudience}={}){
- if(!editor.draftId)return await required(page,publishControls);
+export async function prepareNativePublish(page,editor,draftTitle,pack,{timeout=16000,verifyAudience=assertPublicAudience,verifyCreator=null}={}){
+ assertSingleCreatorTab(page);
+ if(!editor.draftId)throw navigationError('native-diagnostic-navigation-preview-draft');
  const id=editor.draftId,initial=scopedNativeDraft(page);
  if(!initial||initial.id!==id||initial.step!=='edit'||wrongScopedEditor(page))
   throw navigationError('native-diagnostic-navigation-preview-draft');
@@ -1268,7 +1292,14 @@ export async function prepareNativePublish(page,editor,draftTitle,pack,{timeout=
  // immediately before its navigation-only transition.
  await verifyAudience(page);
  if(!await saved.isVisible()||scopedNativeDraft(page)?.id!==id)throw navigationError('native-diagnostic-navigation-preview-draft');
- await ready.next.click();
+ // Re-prove the creator on the same tab, then independently reopen
+ // the exact saved article before navigating Next. No parallel editor.
+ if(verifyCreator)await verifyCreator(page);
+ Object.assign(editor,await verifySavedDraftAudience(page,id,draftTitle,pack,verifyAudience,timeout));
+ const persisted=await nextEditorStep(page);
+ if(!persisted||persisted.draftId!==id||!await persisted.next.isEnabled())throw navigationError('native-diagnostic-navigation-preview');
+ assertSingleCreatorTab(page);
+ await persisted.next.click();
  const until=Date.now()+timeout;
  let publish=null;
  do{
@@ -1293,12 +1324,34 @@ export async function prepareNativePublish(page,editor,draftTitle,pack,{timeout=
  }while(Date.now()<previewUntil);
  if(!previewVerified)throw navigationError('native-diagnostic-navigation-preview-content');
  if(!await publish.isEnabled())throw navigationError('native-diagnostic-navigation-preview');
- await verifyPreviewAudience(page,id,verifyAudience,{editor,draftTitle,pack,timeout});
+ await verifyPreviewAudience(page,id,verifyAudience,{editor,draftTitle,pack});
  const final=scopedNativeDraft(page);
  if(!final||final.id!==id||wrongScopedEditor(page))throw navigationError('native-diagnostic-navigation-preview-draft');
  const button=await required(page,publishControls);
  if(!await button.isEnabled())throw navigationError('native-diagnostic-navigation-preview');
  return button;
+}
+
+// A single final click, with no forced action or retry after uncertainty.
+// The caller must have completed the separate one-shot server consent.
+export async function submitNativePublish(page,publish,{timeout=8000}={}){
+ assertSingleCreatorTab(page);
+ if(!await publish.isVisible()||!await publish.isEnabled())throw Error('native-editor-publish-control-unavailable');
+ await publish.click();
+ const until=Date.now()+timeout;
+ while(Date.now()<until){
+  if(page.isClosed())return;
+  assertSingleCreatorTab(page);
+  const dialog=page.getByRole('dialog');
+  if(await dialog.count()===1&&await dialog.isVisible()){
+   const confirm=await required(dialog,publishControls);
+   await confirm.click();
+   return;
+  }
+  if(!await publish.isVisible().catch(()=>false))return;
+  await sleep(250);
+ }
+ throw Error('native-editor-publish-unconfirmed');
 }
 
 export const NATIVE_DIAGNOSTIC_TITLE='Pack One publisher diagnostic — DO NOT PUBLISH';
@@ -1427,6 +1480,7 @@ export async function publishNativeInEditor({session,editorial,media,pack,onSubm
  const {context}=session;
  let page=session.page,stage='creator',mediaIndex=0;
  try{
+  await keepOnlyCreatorTab(page);
   await assertNativeCreator(page);
   await page.bringToFront();
   await context.grantPermissions(['clipboard-read','clipboard-write'],{origin:ORIGIN});
@@ -1436,8 +1490,10 @@ export async function publishNativeInEditor({session,editorial,media,pack,onSubm
   page=editor.page;
   const {title,body}=editor;
   stage='editor';
-  // Check the account again in the actual editor, including a new tab.
-  await assertNativeCreator(page);
+  // A provider-opened editor tab replaces the initial studio tab.
+  // Never keep two copies of the editor or open a parallel account probe.
+  await keepOnlyCreatorTab(page);
+  if(!editor.draftId||scopedNativeDraft(page)?.id!==editor.draftId)throw navigationError('native-diagnostic-navigation-preview-draft');
   await page.bringToFront();
   const currentTitle=await titleValue(title);
   const empty=!normalText(await body.innerText())&&await body.locator('img,video,audio,iframe,figure,object,embed,[data-type="paywallBreakpoint"]').count()===0;
@@ -1512,17 +1568,12 @@ export async function publishNativeInEditor({session,editorial,media,pack,onSubm
   stage='audience';
   await assertPublicAudience(page);
   stage='confirmation';
-  await assertNativeCreator(page);
   await page.bringToFront();
-  const publish=await prepareNativePublish(page,editor,draftTitle,pack);
-  // Repeat exact creator proof on the final screen after Next, before
-  // server consent. No diagnostic may click Publish or request consent.
-  await assertNativeCreator(page);
+  const publish=await prepareNativePublish(page,editor,draftTitle,pack,{verifyCreator:proveCreatorInPlace});
+  // Creator and persisted audience were verified on the same tab just
+  // before Next. Recheck the exact final preview without opening another tab.
   await page.bringToFront();
-  if(editor.draftId){
-   if(scopedNativeDraft(page)?.id!==editor.draftId)throw navigationError('native-diagnostic-navigation-preview-draft');
-   await verifyPreviewAudience(page,editor.draftId,assertPublicAudience,{editor,draftTitle,pack});
-  }
+  await verifyPreviewAudience(page,editor.draftId,assertPublicAudience,{editor,draftTitle,pack});
   if(!await publish.isVisible()||!await publish.isEnabled())throw navigationError('native-diagnostic-navigation-preview');
   // Explicit owner-invoked, synthetic-only diagnostic stops before any
   // Publish action or consent handoff, even when all editor checks pass.
@@ -1532,18 +1583,8 @@ export async function publishNativeInEditor({session,editorial,media,pack,onSubm
   }
   await onSubmit();
   stage='publish';
-  await publish.click();
-  const until=Date.now()+8000;
-  while(Date.now()<until&&!page.isClosed()){
-   const dialog=page.getByRole('dialog');
-   if(await dialog.count()===1&&await dialog.isVisible()){
-    const confirm=await required(dialog,publishControls);
-    await confirm.click();
-    break;
-   }
-   if(!await publish.isVisible().catch(()=>false))break;
-   await sleep(250);
-  }
+  await verifyPreviewAudience(page,editor.draftId,assertPublicAudience,{editor,draftTitle,pack});
+  await submitNativePublish(page,publish);
   return {submitted:true};
  }catch(error){
   if(diagnostic)await writeDiagnosticReport(diagnosticEnv,page,stage,error,mediaIndex).catch(()=>{});
