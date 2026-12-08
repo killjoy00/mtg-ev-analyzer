@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {captureWeeklyEditorial,captureWeeklyRecap,weeklyHtml,loadWeeklyBrand,jpegDimensions} from '../scripts/pack-one-weekly-render.mjs';
 import {buildWeeklyEditorial,weeklyEditorialHtml} from '../scripts/pack-one-weekly-editorial.mjs';
-import {nativePackage} from '../weekly-native-contract.mjs';
-import {scanNativeElements,matchNativeElements,assertNativeCreatorSettings,choosePublic,assertPublicAudience,uploadInlineImage,openBlankNativePost} from '../scripts/pack-one-weekly-native-editor.mjs';
+import {nativePackage,nativeHash} from '../weekly-native-contract.mjs';
+import {scanNativeElements,matchNativeElements,assertNativeCreatorSettings,choosePublic,assertPublicAudience,uploadInlineImage,openBlankNativePost,inspectNativeEditorLayout,nativeNavigationDiagnosticCode,prepareNativePublish} from '../scripts/pack-one-weekly-native-editor.mjs';
 import {FORMATS,easiestPick} from '../scripts/pack-one-weekly-data.mjs';
 const cardArt='<svg xmlns="http://www.w3.org/2000/svg" width="250" height="350"><rect width="250" height="350" fill="#dce6ed"/><rect x="10" y="12" width="230" height="38" fill="#1e4d7a"/><rect x="10" y="60" width="230" height="160" fill="#94b5ce"/><rect x="10" y="230" width="230" height="108" fill="#fafafa"/></svg>';
 const cards=Array.from({length:13},(_,i)=>({id:'fixture-'+i,name:'Synthetic card '+i,image_url:'https://cards.scryfall.io/normal/front/a/b/fixture-'+i+'.jpg',rarity:i===0?'rare':'common'}));
@@ -173,6 +173,114 @@ test('native Create refuses existing content, login, or an inert Create menu wit
    assert.equal(visits,variant==='inert'?0:1);
    if(variant==='inert')assert.equal(await page.evaluate(()=>window.clicks),1);
    if(variant==='existing')assert.equal(await page.getByRole('textbox',{name:'Title'}).inputValue(),'Existing draft');
+   await context.close();
+  }
+ }finally{await browser.close();}
+});
+
+test('recognizes documented Title and Start writing placeholders on separate rich editing hosts',async()=>{
+ const browser=await chromium.launch({headless:true});
+ try{
+  const variants=[
+   '<div contenteditable="plaintext-only" aria-placeholder="Title" style="min-height:30px"></div><div contenteditable="true"><p data-placeholder="Start writing…"><br></p></div><button disabled>Publish post</button>',
+   '<div contenteditable="true"><h1 data-placeholder="Title"><br></h1></div><div contenteditable=""><p data-placeholder="Start writing..."><br></p></div><button title="Publish"><svg></svg></button>',
+   '<textarea data-testid="post-title"></textarea><div contenteditable="true" aria-placeholder="Start writing..." role="textbox"><p><br></p></div><button disabled>Publish</button>'
+  ];
+  for(const blank of variants){
+   const context=await browser.newContext(),page=await context.newPage();
+   await context.route('https://www.patreon.com/**',route=>route.fulfill({contentType:'text/html',body:new URL(route.request().url()).pathname==='/posts/new'?blank:'<nav>Home</nav>'}));
+   await page.goto('https://www.patreon.com/home');
+   const {title,body}=await openBlankNativePost({context,page},{timeout:2500,findTimeout:100});
+   assert.match(await inspectNativeEditorLayout(page),/^native-diagnostic-layout-t1-b1-p1-/);
+   await title.fill('Synthetic title');
+   assert.equal(await title.evaluate(e=>('value' in e)?e.value:e.innerText),'Synthetic title');
+   assert.equal((await body.innerText()).trim(),'');
+   await context.close();
+  }
+ }finally{await browser.close();}
+});
+test('reports bounded missing-control flags without exposing URL, markup, private text, or tokens',async()=>{
+ const browser=await chromium.launch({headless:true});
+ try{
+  const context=await browser.newContext(),page=await context.newPage();
+  await context.route('https://www.patreon.com/**',route=>route.fulfill({contentType:'text/html',body:new URL(route.request().url()).pathname.startsWith('/posts/')?'<textarea placeholder="Unrecognized field">Private draft text</textarea><div contenteditable="true"><p data-placeholder="Start writing..."><br></p></div><button>Publish</button><button>Preview post</button><h2>Settings</h2>':'<nav>Home</nav>'}));
+  await page.goto('https://www.patreon.com/home');
+  await assert.rejects(()=>openBlankNativePost({context,page},{timeout:400,findTimeout:100}),e=>{
+   assert.equal(e.nativeDiagnosticCode,'native-diagnostic-layout-t0-b1-p1-e2-i0-s1-v1-n0-rnew');
+   assert.equal(nativeNavigationDiagnosticCode(e.nativeDiagnosticCode),e.nativeDiagnosticCode);
+   return true;
+  });
+  await page.goto('https://www.patreon.com/posts/secret-post-id/edit?token=secret');
+  const code=await inspectNativeEditorLayout(page);
+  assert.equal(code,'native-diagnostic-layout-t0-b1-p1-e2-i0-s1-v1-n0-redit');
+  assert.equal(nativeNavigationDiagnosticCode(code+'-private'),null);
+  assert.equal(nativeNavigationDiagnosticCode('https://www.patreon.com/posts/private'),null);
+  await context.close();
+ }finally{await browser.close();}
+});
+test('documented audience cards include full descriptions and recommended label but reject restricted choices',async()=>{
+ const browser=await chromium.launch({headless:true});
+ try{
+  const page=await browser.newPage();
+  await page.setContent('<div role="radio" aria-checked="true">Free access <span>Let everyone access this post and discover your work</span></div><button id="more">More options</button><div id="options" hidden><div role="radio" id="everyone" aria-checked="false">Everyone <span>Recommended</span><p>Reach new fans</p></div><div role="radio" id="restricted" aria-checked="true">Free and paid members</div></div><script>document.querySelector("#more").onclick=()=>document.querySelector("#options").hidden=false;document.querySelector("#everyone").onclick=()=>{document.querySelector("#everyone").setAttribute("aria-checked","true");document.querySelector("#restricted").setAttribute("aria-checked","false")};</script>');
+  await assert.rejects(()=>assertPublicAudience(page),/public-audience-unverified/);
+  await choosePublic(page);
+  await assertPublicAudience(page);
+  await page.locator('#everyone').evaluate(e=>e.setAttribute('aria-checked','false'));
+  await page.locator('#restricted').evaluate(e=>e.setAttribute('aria-checked','true'));
+  await assert.rejects(()=>assertPublicAudience(page),/public-audience-unverified/);
+ }finally{await browser.close();}
+});
+
+test('owner Create/Preview screenshot flow pins changing placeholders, validates saved draft, and never publishes during preparation',async()=>{
+ const browser=await chromium.launch({headless:true});
+ try{
+  const draftTitle='Synthetic diagnostic only',text='Synthetic article paragraph',manifest=[{type:'p',sha256:nativeHash(text)}];
+  const pack={text_manifest:manifest,media_manifest:[],body_sha256:nativeHash(manifest),manifest_sha256:nativeHash([])};
+  for(const variant of ['same-draft','no-audience-preview','unknown-preview','wrong-draft','wrong-creator','changed-content','restricted','paywall','disabled-publish','unsaved','existing']){
+   const context=await browser.newContext(),page=await context.newPage();
+   const draftId='123456789';
+   const html='<header><span>Saved</span><span>Create</span><span>Preview</span><button id="next">Next</button></header>'+
+    '<main><div id="title" contenteditable="true" style="min-height:30px" data-placeholder="Title"></div>'+
+    '<div id="body" contenteditable="true" style="min-height:60px"><p data-placeholder="Start writing, or type @ to mention a creator"><br></p></div></main>'+
+    '<aside><h2>Audience</h2><label><input type="radio" name="access" checked>Free access</label><button id="more">More options</button><div id="options" hidden><label><input type="radio" name="audience" checked>Everyone</label><label><input type="radio" name="audience">Free and paid members</label></div></aside>'+
+    '<script>window.nextCount=0;window.publishCount=0;document.querySelector("#more").onclick=()=>document.querySelector("#options").hidden=false;document.querySelector("#title").oninput=e=>e.target.removeAttribute("data-placeholder");document.querySelector("#next").onclick=()=>{window.nextCount++;'+
+    'document.querySelector("main").innerHTML="<h1></h1><article><p></p></article>";document.querySelector("h1").textContent='+JSON.stringify(draftTitle)+';document.querySelector("article p").textContent='+JSON.stringify(variant==='changed-content'?'Different article':text)+';document.querySelector("#next").outerHTML="<button id=publish>Publish</button>";document.querySelector("#publish").onclick=()=>window.publishCount++;'+
+    (['no-audience-preview','unknown-preview','paywall','disabled-publish'].includes(variant)?'document.querySelector("aside").remove();'+(variant==='unknown-preview'?'':'document.querySelector("header").insertAdjacentHTML("beforeend","<button>Back</button>");'):'')+
+    (variant==='paywall'?'document.querySelector("main").insertAdjacentHTML("beforeend","<div data-testid=post-paywall>Locked</div>");':'')+
+    (variant==='disabled-publish'?'document.querySelector("#publish").disabled=true;':'')+
+    (variant==='wrong-draft'?'history.pushState({}, "", "/PackOne/posts/987654321/preview");':variant==='wrong-creator'?'history.pushState({}, "", "/OtherCreator/posts/123456789/preview");':'history.pushState({}, "", "/PackOne/posts/123456789/edit");')+
+    (variant==='restricted'?'document.querySelectorAll("input[name=audience]")[1].checked=true;':'')+
+    '};</script>';
+   await context.route('https://www.patreon.com/**',route=>{
+    const path=new URL(route.request().url()).pathname;
+    if(path==='/home')return route.fulfill({contentType:'text/html',body:'<nav><button id="create">Create</button><div id="menu" role="menu" hidden><a role="menuitem" href="/PackOne/posts/'+draftId+'/edit">Post</a></div></nav><script>document.querySelector("#create").onclick=()=>document.querySelector("#menu").hidden=false</script>'});
+    return route.fulfill({contentType:'text/html',body:variant==='existing'?html.replace('data-placeholder="Title"></div>','data-placeholder="Title">Unrelated draft</div>'):html});
+   });
+   await page.goto('https://www.patreon.com/home');
+   if(variant==='existing'){
+    await assert.rejects(()=>openBlankNativePost({context,page},{timeout:1500,findTimeout:100}),/existing-draft/);
+    assert.equal(await page.locator('#title').innerText(),'Unrelated draft');
+    assert.equal(await page.evaluate(()=>window.nextCount),0);
+   }else{
+    const editor=await openBlankNativePost({context,page},{timeout:1500,findTimeout:100});
+    assert.equal(editor.draftId,draftId);
+    assert.equal(await page.evaluate(()=>window.nextCount),0,'recognition must never click Next');
+    await editor.title.fill(draftTitle);
+    assert.equal(await editor.title.innerText(),draftTitle,'pin survives disappearance of title placeholder');
+    await editor.body.evaluate((e,text)=>{e.innerHTML='';const p=document.createElement('p');p.textContent=text;e.append(p);},text);
+    await choosePublic(page);
+    if(variant==='unsaved')await page.getByText('Saved',{exact:true}).evaluate(e=>e.textContent='Saving...');
+    if(['same-draft','no-audience-preview'].includes(variant)){
+     const publish=await prepareNativePublish(page,editor,draftTitle,pack,{timeout:900});
+     assert.equal(await publish.innerText(),'Publish');
+     assert.equal(await page.evaluate(()=>window.nextCount),1);
+    }else{
+     await assert.rejects(()=>prepareNativePublish(page,editor,draftTitle,pack,{timeout:700}),new RegExp('navigation-preview'+({'wrong-draft':'-draft','wrong-creator':'-draft','changed-content':'-content','restricted':'-audience','unknown-preview':'-audience','paywall':'-audience','disabled-publish':'','unsaved':''})[variant]));
+     assert.equal(await page.evaluate(()=>window.nextCount),variant==='unsaved'?0:1);
+    }
+   }
+   assert.equal(await page.evaluate(()=>window.publishCount),0,'preparation and diagnostic must never publish');
    await context.close();
   }
  }finally{await browser.close();}

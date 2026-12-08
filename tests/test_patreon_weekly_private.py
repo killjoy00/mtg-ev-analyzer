@@ -105,6 +105,13 @@ class WeeklyPublisherSetupTests(unittest.TestCase):
         with patch.object(setup.subprocess, 'run', return_value=Mock(returncode=0, stdout='pack-one-publisher:native-diagnostic-verified\n')) as run:
             self.assertEqual(setup.run_tick(ROOT, config, diagnostic=True), 'native-diagnostic-verified')
             self.assertIn('--test-native-editor', run.call_args.args[0])
+        code = 'native-diagnostic-layout-t0-b1-p1-e2-i0-s1-v1-n1-rnew'
+        with patch.object(setup.subprocess, 'run', return_value=Mock(returncode=0, stdout='pack-one-publisher:'+code+'\n')):
+            self.assertEqual(setup.run_tick(ROOT, config, diagnostic=True), code)
+            self.assertIn('title not recognized', setup.diagnostic_layout_message(code))
+            self.assertIn('rich body found', setup.diagnostic_layout_message(code))
+        for unsafe in (code+'-secret', 'native-diagnostic-layout-t0-b1-p1-e99-i0-s1-v1-rnew', 'draft data', {'code': code}):
+            self.assertIsNone(setup.diagnostic_layout_message(unsafe))
 
 if __name__ == '__main__':
     unittest.main()
