@@ -260,6 +260,19 @@ export async function inspectNativeEditorLayout(page){
  });
  return 'native-diagnostic-layout-t'+Number(!!title)+'-b'+Number(!!body)+'-p'+Number(!!publish)+'-e'+counts.editable+'-i'+counts.frames+'-s'+Number(!!settings)+'-v'+Number(!!preview)+'-n'+Number(!!next)+'-r'+editorRoute(page);
 }
+// Playwright locators are re-evaluated after every write. A placeholder
+// can disappear when its field gains content. Pin the verified distinct
+// hosts locally for this one draft; if the provider replaces a host,
+// stop rather than falling back to another field after content is written.
+async function pinEditorFields(page,title,body){
+ const token=randomBytes(16).toString('hex');
+ for(const [field,name] of [[title,'title'],[body,'body']]){
+  await field.evaluate((e,value)=>e.setAttribute('data-packone-local-editor',value),token+'-'+name);
+ }
+ const pinned={title:page.locator('[data-packone-local-editor="'+token+'-title"]'),body:page.locator('[data-packone-local-editor="'+token+'-body"]')};
+ if(await pinned.title.count()!==1||await pinned.body.count()!==1)throw navigationError('native-diagnostic-navigation-editor');
+ return pinned;
+}
 async function blankPostFields(page){
  if(page.isClosed())throw navigationError('native-diagnostic-navigation-closed');
  if(!creatorUrl(page)||wrongScopedEditor(page))throw navigationError('native-diagnostic-navigation-login');
@@ -272,7 +285,7 @@ async function blankPostFields(page){
  if(!publish&&!transition)return null;
  if(normalText(await titleValue(title))||normalText(await body.innerText())||await body.locator('img,video,audio,iframe,figure,object,embed,[data-type="paywallBreakpoint"]').count())
   throw navigationError('native-diagnostic-navigation-existing-draft');
- return {page,title,body,draftId:transition?.draftId||null};
+ return {page,...await pinEditorFields(page,title,body),draftId:transition?.draftId||null};
 }
 async function chosenPage(context,original,initial){
  const extra=context.pages().filter(p=>!initial.has(p)&&!p.isClosed());
@@ -490,8 +503,16 @@ export async function prepareNativePublish(page,editor,draftTitle,pack,{timeout=
  // The owner's Create screen has a Saved indicator.
  const saved=await control(page,[p=>p.getByText(/^Saved$/i,{exact:true})],timeout);
  if(!saved)throw navigationError('native-diagnostic-navigation-preview');
- if(!await transition.next.isEnabled())throw navigationError('native-diagnostic-navigation-preview');
- await transition.next.click();
+ const ready=await nextEditorStep(page);
+ if(!ready||ready.draftId!==id||!await ready.next.isEnabled())throw navigationError('native-diagnostic-navigation-preview');
+ // Next can be clicked only after the saved draft itself matches the
+ // exact admitted title/body. The caller checked this before audience,
+ // but re-check because the provider may have remounted or changed it.
+ if(await editor.title.count()!==1||await editor.body.count()!==1||
+    await titleValue(editor.title)!==draftTitle||
+    !matchNativeElements(await editor.body.evaluate(scanNativeElements),pack,{exact:true}))
+  throw navigationError('native-diagnostic-navigation-preview-content');
+ await ready.next.click();
  const until=Date.now()+timeout;
  let publish=null;
  do{
@@ -507,12 +528,19 @@ export async function prepareNativePublish(page,editor,draftTitle,pack,{timeout=
  // Verify the preview, not merely presence of a final button. Some
  // versions keep the editor mounted; in that case verify the still
  // visible rich body, otherwise verify the rendered article.
- const heading=await control(page,[p=>p.getByRole('heading',{name:draftTitle,exact:true}),p=>p.getByText(draftTitle,{exact:true})],1500);
- const fields=await editorFields(page);
- const titleOk=!!heading||!!fields.title&&await titleValue(fields.title)===draftTitle;
- const bodyOk=fields.body?matchNativeElements(await fields.body.evaluate(scanNativeElements),pack,{exact:true}):
-  matchNativeElements(await page.locator('body').evaluate(scanNativeElements),pack);
- if(!titleOk||!bodyOk)throw navigationError('native-diagnostic-navigation-preview-content');
+ let previewVerified=false;
+ const previewUntil=Date.now()+timeout;
+ do{
+  if(scopedNativeDraft(page)?.id!==id)throw navigationError('native-diagnostic-navigation-preview-draft');
+  const heading=await control(page,[p=>p.getByRole('heading',{name:draftTitle,exact:true}),p=>p.getByText(draftTitle,{exact:true})],0);
+  const titleOk=!!heading||(await editor.title.count()===1&&await editor.title.isVisible()&&await titleValue(editor.title)===draftTitle);
+  const editorVisible=await editor.body.count()===1&&await editor.body.isVisible();
+  const bodyOk=editorVisible?matchNativeElements(await editor.body.evaluate(scanNativeElements),pack,{exact:true}):
+   matchNativeElements(await page.locator('body').evaluate(scanNativeElements),pack);
+  if(titleOk&&bodyOk){previewVerified=true;break;}
+  await sleep(250);
+ }while(Date.now()<previewUntil);
+ if(!previewVerified)throw navigationError('native-diagnostic-navigation-preview-content');
  try{await verifyAudience(page);}catch{throw navigationError('native-diagnostic-navigation-preview-audience');}
  const final=scopedNativeDraft(page);
  if(!final||final.id!==id||wrongScopedEditor(page))throw navigationError('native-diagnostic-navigation-preview-draft');
@@ -612,7 +640,10 @@ export async function publishNativeInEditor({session,editorial,media,pack,onSubm
    nativeDiagnosticCode:nativeNavigationDiagnosticCode(error?.nativeDiagnosticCode)});
  }finally{
   // Do not leave a named result or an image on the user's system clipboard.
-  await page.evaluate(()=>navigator.clipboard.writeText('')).catch(()=>{});
+  await page.evaluate(async()=>{
+   for(const field of document.querySelectorAll('[data-packone-local-editor]'))field.removeAttribute('data-packone-local-editor');
+   await navigator.clipboard.writeText('');
+  }).catch(()=>{});
   await context.clearPermissions().catch(()=>{});
  }
 }
