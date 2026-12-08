@@ -10,9 +10,10 @@ const hash=b=>createHash('sha256').update(b).digest('hex');
 test('actual Windows editor overlay updates compatible source and installed copies; corrupt/incompatible/locked attempts do not mutate them',{skip:process.platform!=='win32'},async()=>{
  const local=await mkdtemp(join(tmpdir(),'packone-editor-update-'));
  try{
-  const bundle=resolve('dist/weekly-editor-update'),root=join(local,'extracted'),app=join(local,'PackOneWeekly');
+  const bootstrap=process.env.PACKONE_EDITOR_BOOTSTRAP_TEST==='true';
+  const bundle=resolve(bootstrap?'dist/weekly-editor-bootstrap':'dist/weekly-editor-update'),root=join(local,'extracted'),app=join(local,'PackOneWeekly');
   const manifest=JSON.parse(await readFile(join(bundle,'editor-update','manifest.json'),'utf8'));
-  const revision='a'.repeat(40),installed=join(app,'release-'+revision);
+  const revision=bootstrap?manifest.bootstrap.base:'a'.repeat(40),installed=join(app,'release-'+revision);
   const patch=manifest.patch,old=Buffer.from('// previously installed editor\n');
   const make=async folder=>{
    await mkdir(join(folder,'runtime'),{recursive:true});
@@ -25,6 +26,10 @@ test('actual Windows editor overlay updates compatible source and installed copi
    }
    const editor=join(folder,'runtime',patch);
    await mkdir(dirname(editor),{recursive:true});await writeFile(editor,old);
+   if(bootstrap){
+    await writeFile(join(folder,'runtime','patreon-post-read.mjs'),old);
+    await writeFile(join(folder,'runtime','WeeklyPrivateBridge.exe'),old);
+   }
    return editor;
   };
   const first=await make(root),second=await make(installed);
@@ -32,7 +37,13 @@ test('actual Windows editor overlay updates compatible source and installed copi
   const script=join(root,'editor-update','apply-editor-update.mjs'),payload=join(root,'editor-update','native-editor.mjs');
   const env={...process.env,LOCALAPPDATA:local};
   const run=(...args)=>spawnSync(process.execPath,[script,...args],{env,encoding:'utf8',timeout:60000,windowsHide:true});
-  const same=async expected=>{assert.equal(hash(await readFile(first)),expected);assert.equal(hash(await readFile(second)),expected);};
+  const same=async expected=>{
+   assert.equal(hash(await readFile(first)),expected);assert.equal(hash(await readFile(second)),expected);
+   if(bootstrap)for(const folder of [root,installed]){
+    for(const [name,digest] of [['patreon-post-read.mjs',manifest.bootstrap.readerSha256],['WeeklyPrivateBridge.exe',manifest.bootstrap.bridgeSha256]])
+     assert.equal(hash(await readFile(join(folder,'runtime',name))),expected===manifest.sha256?digest:hash(old));
+   }
+  };
   const pass=run();
   assert.equal(pass.status,0,pass.stdout+'\n'+pass.stderr);
   await same(manifest.sha256);
@@ -40,6 +51,13 @@ test('actual Windows editor overlay updates compatible source and installed copi
   const again=run();assert.equal(again.status,0,again.stdout+'\n'+again.stderr);
   await same(manifest.sha256);
   await writeFile(first,old);await writeFile(second,old);
+  if(bootstrap)for(const folder of [root,installed])for(const name of ['patreon-post-read.mjs','WeeklyPrivateBridge.exe'])await writeFile(join(folder,'runtime',name),old);
+  if(bootstrap){
+   const bridge=join(root,'editor-update','WeeklyPrivateBridge.exe'),saved=await readFile(bridge);
+   await writeFile(bridge,'corrupted bridge');assert.notEqual(run().status,0);await same(hash(old));await writeFile(bridge,saved);
+   const base=join(root,'runtime','build.json');
+   await writeFile(base,JSON.stringify({revision:'b'.repeat(40)}));assert.notEqual(run().status,0);await same(hash(old));await writeFile(base,JSON.stringify({revision}));
+  }
   const original=await readFile(payload);await writeFile(payload,'corrupted');
   assert.notEqual(run().status,0);await same(hash(old));
   await writeFile(payload,original);
