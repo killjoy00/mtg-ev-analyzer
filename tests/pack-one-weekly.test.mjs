@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {weeklyDue,weeklyWindow,hardestDaily,easiestPick,topFive,pickOfWeek,assertNamedPublicationTime,FORMATS} from '../scripts/pack-one-weekly-data.mjs';
 import {buildWeeklyEditorial,weeklyEditorialHtml} from '../scripts/pack-one-weekly-editorial.mjs';
 import {weeklyArticleMarkup,loadWeeklyBrand,STORE_LINKS} from '../scripts/pack-one-weekly-render.mjs';
-import {weeklyPickGate,weeklyPickTitle,makeWeeklyPickFeed,checkFrozenWeeklyPick,refreshWeeklyPick,runWeeklyPickFeed,coverFor} from '../scripts/patreon-weekly-pick-feed.mjs';
+import {weeklyPickGate,weeklyPickTitle,weeklyPickKey,weeklyPickEditionHash,makeWeeklyPickFeed,checkFrozenWeeklyPick,refreshWeeklyPick,runWeeklyPickFeed,coverFor} from '../scripts/patreon-weekly-pick-feed.mjs';
 
 const dates={mon:new Date('2026-11-30T18:00:00Z'),wed:new Date('2026-12-02T16:00:00Z'),thu:new Date('2026-12-03T16:00:00Z')};
 const cards=['one','two','three'].map((id,i)=>({id,name:'Fixture card '+(i+1),image_url:'https://cards.scryfall.io/normal/front/a/b/'+id+'.jpg',rarity:'common',model_probability:.3}));
@@ -86,12 +86,34 @@ test('weekly debate selects previous-week qualifying split and freezes identical
  const feature=pickOfWeek([row('2026-11-24','mixed'),row()]);
  assert.equal(feature.environment,'latest');
  const feed=makeWeeklyPickFeed({feature,cover,gate:wed});
+ assert.equal(feed.title,'Pack One Pick of the Week');
  assert.equal(feed.title,weeklyPickTitle(wed.end));
+ assert.equal(feed.publication_key,weeklyPickKey(wed.publication_day));
+ assert.equal(feed.edition_sha256,weeklyPickEditionHash(feed));
+ assert.ok(feed.body.includes(feature.day));
+ const retitled={...feed,title:'A future server-defined headline'};
+ assert.equal(weeklyPickEditionHash(retitled),feed.edition_sha256);
+ assert.equal(checkFrozenWeeklyPick(retitled,thu),retitled);
+ assert.throws(()=>checkFrozenWeeklyPick({...feed,body:feed.body+' changed'},thu),/frozen-invalid/);
+ assert.throws(()=>checkFrozenWeeklyPick({...feed,publication_key:'pick-of-week:2026-12-09'},thu),/frozen-invalid/);
+ const legacy={...feed,title:'Pack One Pick of the Week — '+wed.end};
+ delete legacy.publication_key;delete legacy.edition_sha256;
+ assert.equal(checkFrozenWeeklyPick(legacy,thu),legacy);
+ assert.throws(()=>checkFrozenWeeklyPick({...legacy,title:feed.title},thu),/frozen-invalid/);
  assert.equal(feed.version,2);
  assert.equal(checkFrozenWeeklyPick(feed,thu),feed);
  assert.throws(()=>checkFrozenWeeklyPick({...feed,feature_day:'2026-11-30'},thu),/frozen-invalid/);
- const verified=await refreshWeeklyPick(feed,wed,{now:dates.wed,find:async()=>({url:'https://www.patreon.com/posts/123'})});
- const backup=await refreshWeeklyPick(verified,thu,{now:dates.thu,find:async()=>({url:'https://www.patreon.com/posts/123'})});
+ const verified=await refreshWeeklyPick(feed,wed,{now:dates.wed,find:async opts=>{
+  assert.equal(opts.edition.body,feed.body);assert.equal(opts.edition.publicationDay,feed.publication_day);
+  return {url:'https://www.patreon.com/posts/123'};
+ }});
+ const backup=await refreshWeeklyPick(verified,thu,{now:dates.thu,find:async opts=>{
+  assert.equal(opts.edition.expectedId,'123');return {url:'https://www.patreon.com/posts/123'};
+ }});
+ const legacyVerified=await refreshWeeklyPick(legacy,thu,{now:dates.thu,find:async opts=>{
+  assert.equal(opts.title,legacy.title);assert.equal(opts.edition,undefined);return {url:'https://www.patreon.com/posts/124'};
+ }});
+ assert.equal(legacyVerified.title,legacy.title);
  assert.equal(backup.title,verified.title);assert.equal(backup.image_sha256,verified.image_sha256);
  await assert.rejects(()=>refreshWeeklyPick(verified,thu,{find:async()=>null}),/public-receipt-missing/);
  await assert.rejects(()=>refreshWeeklyPick(feed,thu,{find:async()=>{throw Error('unavailable');}}),/unavailable/);
@@ -157,3 +179,13 @@ test('weekly pick cover completes the asynchronous screenshot before closing Chr
  assert.equal((source.match(/\$\{scheduledCorpus\('s'\)\}/g)||[]).length,2);
  assert.doesNotMatch(source,/pgArray\(lineage\)/);
  });
+
+test('consecutive weekly feed editions share a headline but have independent immutable keys and hashes',()=>{
+ const first=weeklyPickGate(dates.wed),second=weeklyPickGate(new Date('2026-12-09T16:00Z'));
+ const a=makeWeeklyPickFeed({feature:pickOfWeek([row('2026-11-27')]),cover,gate:first});
+ const b=makeWeeklyPickFeed({feature:pickOfWeek([row('2026-12-04')]),cover,gate:second});
+ assert.equal(a.title,b.title);assert.equal(b.title,'Pack One Pick of the Week');
+ assert.notEqual(a.publication_key,b.publication_key);assert.notEqual(a.edition_sha256,b.edition_sha256);
+ assert.match(a.body,/2026-11-27/);assert.match(b.body,/2026-12-04/);
+ assert.throws(()=>checkFrozenWeeklyPick(a,second),/frozen-invalid/);
+});

@@ -52,6 +52,20 @@ def download(path):
     return data
 
 
+def has_edition(feed):
+    return 'publication_key' in feed or 'edition_sha256' in feed
+
+
+def edition_hash(feed):
+    values = [feed[k] for k in ('campaign_id', 'publication_day', 'week_start', 'week_end',
+                                'feature_day', 'body', 'image_sha256')]
+    return hashlib.sha256(json.dumps(values, ensure_ascii=False, separators=(',', ':')).encode('utf-8')).hexdigest()
+
+
+def safe_weekly_title(title):
+    return isinstance(title, str) and 0 < len(title) <= 150 and title == title.strip() and not re.search(r'[\x00-\x1f\x7f]', title)
+
+
 def validate_feed(feed, now=None):
     now = now or dt.datetime.now(dt.timezone.utc)
     if feed.get('version') == 2:
@@ -74,8 +88,14 @@ def validate_feed(feed, now=None):
             require(str(dt.date.fromisoformat(day)) == day, 'Unexpected source date.')
         except ValueError:
             raise BridgeError('Unexpected source date.') from None
-        require(feed.get('title') == 'Pack One Pick of the Week — ' + str(sunday),
-                'Invalid weekly post title.')
+        if has_edition(feed):
+            require(safe_weekly_title(feed.get('title')) and
+                    feed.get('publication_key') == 'pick-of-week:' + publication_day,
+                    'Invalid weekly post identity or headline.')
+        else:
+            # Frozen historical v2 feeds retain their exact original title.
+            require(feed.get('title') == 'Pack One Pick of the Week — ' + str(sunday),
+                    'Invalid legacy weekly post title.')
     else:
         # Legacy input validation is retained for old local regression fixtures.
         # Reviewed main no longer generates a daily Patreon feed.
@@ -94,6 +114,8 @@ def validate_feed(feed, now=None):
             and not any(c in feed['body'] for c in '{}'), 'Invalid post text.')
     require(feed.get('image_path') == publication_day + '/featured-cover.jpg'
             and re.fullmatch(r'[a-f0-9]{64}', feed.get('image_sha256', '')), 'Invalid image manifest.')
+    if feed.get('version') == 2 and has_edition(feed):
+        require(feed.get('edition_sha256') == edition_hash(feed), 'Weekly edition fingerprint changed.')
     try:
         checked = dt.datetime.fromisoformat(feed['checked_at'].replace('Z', '+00:00'))
         age = (now - checked).total_seconds()
@@ -223,8 +245,52 @@ class PostyBirb:
         logged, drafts = self.history(title)
         return logged or bool(drafts)
 
+    def edition_history(self, feed, account_id):
+        # No public headline is a unique key. Inspect exact description and
+        # provenance for local history. An unclear matching title blocks.
+        if feed.get('version') != 2 or not has_edition(feed):
+            return self.history(feed['title'])
+        logs = self.request('GET', '/submission-log/FILE')
+        submissions = self.request('GET', '/submission?type=FILE&packaged=true')
+        require(isinstance(logs, list) and isinstance(submissions, list), 'Cannot check local post history.')
+        expected = post_html(feed['body'])
+        def normalized(value):
+            if not isinstance(value, str) or len(value) > 100000:
+                return None
+            value = re.sub(r'</?(?:p|div|br|li|ul|ol|h[1-6]|blockquote)\b[^>]*>', ' ', value, flags=re.I)
+            value = re.sub(r'</?[a-z][^>]*>', '', value, flags=re.I)
+            return ' '.join(html.unescape(value).split())
+        expected_text = normalized(expected)
+        def matches(part):
+            if part.get('website') != 'Patreon':
+                return False
+            data = part.get('data', {})
+            same_title = data.get('title') == feed['title']
+            description = data.get('description')
+            value = description.get('value') if isinstance(description, dict) else description
+            actual = normalized(value)
+            same_body = actual is not None and actual == expected_text
+            if same_body:
+                require(part.get('accountId') in (None, account_id) and same_title,
+                        'Matching edition changed account or headline; review required.')
+                return True
+            if not same_title:
+                return False
+            provenance = re.match(r'^.{1,180} · P1P\d+ · (20\d\d-\d\d-\d\d)(?:\s|$)', actual or '')
+            if provenance:
+                try:
+                    day = dt.date.fromisoformat(provenance.group(1))
+                    if str(day) < feed['week_start']:
+                        return False  # a distinct prior edition
+                except ValueError:
+                    pass
+            raise BridgeError('A matching headline has ambiguous edition evidence. No duplicate was queued.')
+        logged = any(matches(p.get('part', {})) for record in logs for p in record.get('parts', []))
+        drafts = [record for record in submissions if any(matches(p) for p in record.get('parts', {}).values())]
+        return logged, drafts
+
     def recover_rating_draft(self, feed, cover, account_id, everyone):
-        logged, drafts = self.history(feed['title'])
+        logged, drafts = self.edition_history(feed, account_id)
         require(not logged and len(drafts) == 1,
                 'Cannot safely identify one unposted draft. No duplicate was queued.')
         sid = drafts[0].get('submission', {}).get('_id', '')
@@ -298,7 +364,7 @@ def weekly_post_html(body):
 
 
 def patreon_options(feed, everyone):
-    content = weekly_post_html(feed['body']) if feed['title'].startswith(('Pack One Weekly | ', 'Pack One Season Results & Awards | ', 'Pack One Midseason Set Guide | ', 'Pack One Lab | ')) else post_html(feed['body'])
+    content = weekly_post_html(feed['body']) if feed.get('kind') != 'pick-of-week' and feed['title'].startswith(('Pack One Weekly | ', 'Pack One Season Results & Awards | ', 'Pack One Midseason Set Guide | ', 'Pack One Lab | ')) else post_html(feed['body'])
     return {'title': feed['title'], 'description': {'value': content, 'overwriteDefault': True},
             'tags': {'value': [], 'extendDefault': False}, 'rating': 'general', 'sources': [],
             'tiers': [everyone], 'charge': False, 'collections': [], 'allAsAttachment': False,
@@ -348,6 +414,24 @@ def verify_package(package, account_id, options, image_size, allow_missing_ratin
             and submission['primary'].get('size') == image_size, 'Unexpected image or schedule; stopped.')
 
 
+def journal_identity(feed):
+    fields = {'title': feed['title'], 'image_sha256': feed['image_sha256']}
+    if feed.get('version') == 2 and has_edition(feed):
+        fields.update(publication_key=feed['publication_key'], edition_sha256=feed['edition_sha256'])
+    return fields
+
+
+def matching_journal(record, feed):
+    if not isinstance(record, dict) or record.get('title') != feed['title']:
+        return False
+    if feed.get('version') == 2 and has_edition(feed):
+        return all(record.get(k) == v for k, v in journal_identity(feed).items())
+    # Old queued records did not carry the image hash. Preserve them as
+    # non-retryable receipts, while claimed recovery still requires it.
+    return ('publication_key' not in record and 'edition_sha256' not in record
+            and ('image_sha256' not in record or record['image_sha256'] == feed['image_sha256']))
+
+
 class Journal:
     def __init__(self, root=STATE):
         self.root = root
@@ -357,7 +441,7 @@ class Journal:
         path = self.root / (feed['publication_day'] + '.json')
         try:
             with path.open('x', encoding='utf-8') as handle:
-                json.dump({'title': feed['title'], 'state': 'claimed', 'image_sha256': feed['image_sha256']}, handle)
+                json.dump({'state': 'claimed', **journal_identity(feed)}, handle)
                 handle.flush()
                 os.fsync(handle.fileno())
         except FileExistsError:
@@ -372,7 +456,7 @@ class Journal:
             record = json.loads(path.read_text())
         except (OSError, ValueError):
             raise BridgeError('Cannot read the prior attempt. No duplicate was queued.') from None
-        require(record.get('state') == 'claimed' and record.get('title') == feed['title']
+        require(record.get('state') == 'claimed' and matching_journal(record, feed)
                 and record.get('image_sha256') == feed['image_sha256'],
                 'Already attempted today. Waiting for verification; no duplicate will be queued.')
         return path
@@ -408,13 +492,17 @@ def run_once(publish=False, fetch=download, client_factory=PostyBirb, journal=No
         # problem can resume. An ambiguous queue is never retried.
         sid = client.recover_rating_draft(feed, cover, account, everyone)
     else:
-        require(not client.existing(feed['title']), 'A matching post or draft exists in PostyBirb. No duplicate was queued.')
+        if feed.get('version') == 2 and has_edition(feed):
+            logged, drafts = client.edition_history(feed, account)
+            require(not logged and not drafts, 'A matching edition exists in PostyBirb. No duplicate was queued.')
+        else:
+            require(not client.existing(feed['title']), 'A matching post or draft exists in PostyBirb. No duplicate was queued.')
         claim = journal.claim(feed)
         sid = client.create(feed, cover, account, everyone)
     validate_feed(feed, now=now())
-    journal.record(claim, 'queue-uncertain', submission_id=sid, title=feed['title'])
+    journal.record(claim, 'queue-uncertain', submission_id=sid, **journal_identity(feed))
     client.request('POST', '/post/queue/' + sid)
-    journal.record(claim, 'queued', submission_id=sid, title=feed['title'])
+    journal.record(claim, 'queued', submission_id=sid, **journal_identity(feed))
     return 'Sent to PostyBirb. Waiting for the public-post check (usually within 20 minutes).', False
 
 
@@ -441,18 +529,20 @@ def weekly_pick_tick(fetch=download, client_factory=PostyBirb, journal=None, clo
             if 'fresh public-post check' in str(error):
                 return 'waiting-feed'
             return 'review-required'
-        if feed['verified_public_url']:
-            return 'public-confirmed'
         journal = journal or Journal()
         path = journal.root / (feed['publication_day'] + '.json')
         if path.exists():
             prior = json.loads(path.read_text(encoding='utf-8'))
-            if prior.get('title') != feed['title']:
+            if not matching_journal(prior, feed):
                 return 'review-required'
+            if feed['verified_public_url']:
+                return 'public-confirmed'
             if prior.get('state') == 'queued':
                 return 'queued-awaiting-verification'
             if prior.get('state') != 'claimed':
                 return 'review-required'
+        elif feed['verified_public_url']:
+            return 'public-confirmed'
         _, verified = run_once(True, lambda p: raw if p == 'latest.json' else fetch(p),
                                client_factory, journal, weekly_only=True, clock=clock)
         return 'public-confirmed' if verified else 'queued-awaiting-verification'

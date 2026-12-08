@@ -10,6 +10,9 @@ on:
     paths:
       - '.github/workflows/patreon-desktop-feed.yml'
       - 'scripts/patreon-weekly-pick-feed.mjs'
+      - 'patreon-post-read.mjs'
+      - 'tests/featured-patreon.test.mjs'
+      - 'tests/patreon-desktop-feed.test.mjs'
       - 'scripts/pack-one-weekly-data.mjs'
       - 'scripts/pack-one-weekly-render.mjs'
       - 'tests/pack-one-weekly.test.mjs'

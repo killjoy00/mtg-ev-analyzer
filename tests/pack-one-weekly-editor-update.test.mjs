@@ -1,0 +1,86 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,mkdir,readFile,writeFile,copyFile,cp,rm} from 'node:fs/promises';
+import {spawnSync,spawn} from 'node:child_process';
+import {setTimeout as sleep} from 'node:timers/promises';
+import {tmpdir} from 'node:os';
+import {join,dirname,resolve} from 'node:path';
+import {createHash} from 'node:crypto';
+const hash=b=>createHash('sha256').update(b).digest('hex');
+test('actual Windows editor overlay updates compatible source and installed copies; corrupt/incompatible/locked attempts do not mutate them',{skip:process.platform!=='win32'},async()=>{
+ const local=await mkdtemp(join(tmpdir(),'packone-editor-update-'));
+ try{
+  const bootstrap=process.env.PACKONE_EDITOR_BOOTSTRAP_TEST==='true';
+  const bundle=resolve(bootstrap?'dist/weekly-editor-bootstrap':'dist/weekly-editor-update'),root=join(local,'extracted'),app=join(local,'PackOneWeekly');
+  const manifest=JSON.parse(await readFile(join(bundle,'editor-update','manifest.json'),'utf8'));
+  const revision=bootstrap?manifest.bootstrap.base:'a'.repeat(40),installed=join(app,'release-'+revision);
+  const patch=manifest.patch,old=Buffer.from('// previously installed editor\n');
+  const make=async folder=>{
+   await mkdir(join(folder,'runtime'),{recursive:true});
+   await writeFile(join(folder,'PackOnePatreonPublisher.exe'),'fixture');
+   await writeFile(join(folder,'runtime','node.exe'),'fixture');
+   await writeFile(join(folder,'runtime','build.json'),JSON.stringify({revision}));
+   for(const [name,expected] of Object.entries(manifest.requires)){
+    const file=join(folder,'runtime',name);await mkdir(dirname(file),{recursive:true});
+    await copyFile(name,file);assert.equal(hash(await readFile(file)),expected);
+   }
+   const editor=join(folder,'runtime',patch);
+   await mkdir(dirname(editor),{recursive:true});await writeFile(editor,old);
+   if(bootstrap){
+    await writeFile(join(folder,'runtime','patreon-post-read.mjs'),old);
+    await writeFile(join(folder,'runtime','WeeklyPrivateBridge.exe'),old);
+   }
+   return editor;
+  };
+  const first=await make(root),second=await make(installed);
+  await cp(bundle,root,{recursive:true});
+  const script=join(root,'editor-update','apply-editor-update.mjs'),payload=join(root,'editor-update','native-editor.mjs');
+  const env={...process.env,LOCALAPPDATA:local};
+  const run=(...args)=>spawnSync(process.execPath,[script,...args],{env,encoding:'utf8',timeout:60000,windowsHide:true});
+  const same=async expected=>{
+   assert.equal(hash(await readFile(first)),expected);assert.equal(hash(await readFile(second)),expected);
+   if(bootstrap)for(const folder of [root,installed]){
+    for(const [name,digest] of [['patreon-post-read.mjs',manifest.bootstrap.readerSha256],['WeeklyPrivateBridge.exe',manifest.bootstrap.bridgeSha256]])
+     assert.equal(hash(await readFile(join(folder,'runtime',name))),expected===manifest.sha256?digest:hash(old));
+   }
+  };
+  const pass=run();
+  assert.equal(pass.status,0,pass.stdout+'\n'+pass.stderr);
+  await same(manifest.sha256);
+  assert.equal((await readFile(join(root,'runtime','build.json'),'utf8')),JSON.stringify({revision}));
+  const again=run();assert.equal(again.status,0,again.stdout+'\n'+again.stderr);
+  await same(manifest.sha256);
+  await writeFile(first,old);await writeFile(second,old);
+  if(bootstrap)for(const folder of [root,installed])for(const name of ['patreon-post-read.mjs','WeeklyPrivateBridge.exe'])await writeFile(join(folder,'runtime',name),old);
+  if(bootstrap){
+   const bridge=join(root,'editor-update','WeeklyPrivateBridge.exe'),saved=await readFile(bridge);
+   await writeFile(bridge,'corrupted bridge');assert.notEqual(run().status,0);await same(hash(old));await writeFile(bridge,saved);
+   const base=join(root,'runtime','build.json');
+   await writeFile(base,JSON.stringify({revision:'b'.repeat(40)}));assert.notEqual(run().status,0);await same(hash(old));await writeFile(base,JSON.stringify({revision}));
+  }
+  const original=await readFile(payload);await writeFile(payload,'corrupted');
+  assert.notEqual(run().status,0);await same(hash(old));
+  await writeFile(payload,original);
+  const dep=join(installed,'runtime','weekly-native-contract.mjs'),saved=await readFile(dep);
+  await writeFile(dep,'incompatible');
+  assert.notEqual(run().status,0);await same(hash(old));
+  await writeFile(dep,saved);
+  // Actual Windows file lock, held by another process. The existing GUI
+  // uses the same byte range. No update can be applied while it is held.
+  const ready=join(local,'lock-ready'),release=join(local,'lock-release');
+  const lock=spawn('powershell.exe',['-NoProfile','-NonInteractive','-Command',String.raw`$ErrorActionPreference='Stop'
+$f=[IO.File]::Open((Join-Path $env:LOCALAPPDATA 'PackOneWeekly\running.lock'),[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::ReadWrite)
+try {$f.Lock(0,1); [IO.File]::WriteAllText($env:LOCK_READY,'yes'); while (!(Test-Path $env:LOCK_RELEASE)) {Start-Sleep -Milliseconds 100}} finally {$f.Dispose()}`],{env:{...env,LOCK_READY:ready,LOCK_RELEASE:release},windowsHide:true,stdio:'ignore'});
+  try{
+   let locked=false;
+   for(let i=0;i<100;i++){try{await readFile(ready);locked=true;break;}catch{await sleep(100);}}
+   assert.equal(locked,true,'fixture process acquired byte-range lock');
+   assert.notEqual(run().status,0);await same(hash(old));
+  }finally{await writeFile(release,'yes');await new Promise(resolve=>{if(lock.exitCode!==null)resolve();else lock.once('exit',resolve)});}
+  // The copied report reconstructs only the approved fixed schema.
+  await writeFile(join(app,'native-diagnostic-report.json'),JSON.stringify({version:1,stage:'inline-upload',mediaIndex:2,code:'native-diagnostic-inline-menu',account:'SECRET-ACCOUNT',url:'https://example.invalid/PRIVATE-DRAFT',controls:{labels:{Image:{count:2,matches:[{self:{tag:'DIV',role:'button',visible:true,html:'PRIVATE-HTML'},parents:[{tag:'PRIVATE-TAG',role:'PRIVATE-ROLE'}]}]}},fileInputs:1,images:1,dialogs:1}}));
+  const report=run('--report');assert.equal(report.status,0,report.stdout+'\n'+report.stderr);
+  assert.match(report.stdout,/native-diagnostic-inline-menu/);
+  assert.doesNotMatch(report.stdout,/SECRET-ACCOUNT|PRIVATE-DRAFT|PRIVATE-HTML|PRIVATE-TAG|PRIVATE-ROLE/);
+ }finally{await rm(local,{recursive:true,force:true});}
+});

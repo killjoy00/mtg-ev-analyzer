@@ -276,3 +276,33 @@ test('Browserless endpoint accepts only token characters and never uses HTTP',()
  assert.throws(()=>browserlessEndpoint('https://evil.example/?token=secret'));
  assert.throws(()=>browserlessEndpoint(''));
 });
+
+test('repeated weekly title reconciles only exact edition content and retained public ID across complete pages',async()=>{
+ const title='Pack One Pick of the Week',firstBody='Reality Fracture · P1P2 · 2026-11-27\n\nHere’s what 30 Pack One players picked:\n\nPlay today’s Daily: https://packone.pro/';
+ const secondBody=firstBody.replace('2026-11-27','2026-12-04').replace('30','40');
+ const html=body=>'<p>'+body.replaceAll('’','&rsquo;').replaceAll('\n\n','</p><p>')+'</p>';
+ const post=(id,body,published_at,overrides={})=>({id,attributes:{title,content:html(body),published_at,is_public:true,url:'/posts/'+id,...overrides}});
+ const old=post('101',firstBody,'2026-12-02T16:00:00Z'),current=post('102',secondBody,'2026-12-09T16:00:00Z');
+ const edition={body:secondBody,featureDay:'2026-12-04',weekStart:'2026-11-30',weekEnd:'2026-12-06',publicationDay:'2026-12-09',now:new Date('2026-12-10T18:00Z')};
+ const search=(data,more={})=>findPublishedPatreonPost({title,token:'safe',edition:{...edition,...more},fetchImpl:async url=>{
+  assert.match(decodeURIComponent(url),/fields\[post\]=title,is_public,published_at,url,content/);
+  return response({data});
+ }});
+ assert.equal(await search([old]),null);
+ assert.deepEqual(await search([old,current]),{id:'102',url:'https://www.patreon.com/posts/102'});
+ assert.deepEqual(await search([old,current],{expectedId:'102'}),{id:'102',url:'https://www.patreon.com/posts/102'});
+ assert.deepEqual(await findPublishedPatreonPost({title,token:'safe',edition,fetchImpl:async url=>url.includes('page%5Bcursor%5D')?response({data:[current]}):response({data:[old],meta:{pagination:{cursors:{next:'second'}}}})}),{id:'102',url:'https://www.patreon.com/posts/102'});
+ for(const bad of [
+  {...current,attributes:{...current.attributes,content:null}},
+  post('103',secondBody.replace('40','41'),'2026-12-09T16:00:00Z'),
+  post('103',secondBody,null),
+  post('103',secondBody,'2026-12-08T16:00:00Z'),
+  post('103',secondBody,'2026-12-11T16:00:00Z'),
+  post('103',secondBody,'2026-12-09T16:00:00Z',{title:'Renamed edition'}),
+  {...old,attributes:{...old.attributes,content:null}},
+ ])await assert.rejects(()=>search([old,bad]),/edition-ambiguous/);
+ await assert.rejects(()=>search([old,{...current,attributes:{...current.attributes,is_public:false}}]),/not-verified-public/);
+ await assert.rejects(()=>search([old,current,post('103',secondBody,'2026-12-09T17:00:00Z')]),/duplicate-posts/);
+ await assert.rejects(()=>search([old],{expectedId:'102'}),/edition-receipt-missing/);
+ await assert.rejects(()=>search([old,current],{expectedId:'103'}),/edition-ambiguous/);
+});
