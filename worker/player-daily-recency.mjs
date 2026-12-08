@@ -30,6 +30,19 @@ export function recencyBounds(rows){
  if(!regular.length||regular.some(r=>!Number.isInteger(r.ageDays)||r.ageDays<0||!Number.isInteger(r.rank)||r.rank<0))throw Error('Missing or invalid training recency');
  return {maxAgeDays:Math.max(...regular.map(r=>r.ageDays)),maxRank:Math.max(...regular.map(r=>r.rank))};
 }
+// #2018 Practice only: age in whole calendar months (30 days per month), so
+// every set's age changes together on the first of the month instead of daily.
+// Daily selection keeps exact day ages through rawRecency.
+export function practiceAgeDays(day,releaseDate){
+ const t=new Date(isoDay(day)),r=new Date(isoDay(releaseDate));
+ const months=(t.getUTCFullYear()*12+t.getUTCMonth())-(r.getUTCFullYear()*12+r.getUTCMonth());
+ if(months<0)throw Error('Regular set release is after scheduled day');
+ return 30*months;
+}
+export function practiceRecency(input){
+ const raw=rawRecency(input);
+ return raw.rank===null?raw:{ageDays:practiceAgeDays(input.day,input.releaseDate),rank:raw.rank};
+}
 export function boundedRecency(raw,bounds=null){
  const {ageDays,rank}=raw;
  if(!Number.isInteger(ageDays)||ageDays<0||(rank!==null&&(!Number.isInteger(rank)||rank<0)))throw Error('Invalid raw recency');

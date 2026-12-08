@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {predictPlayerDailyRecency,predictPlayerPracticeRecency} from '../worker/player-daily-calibration.mjs';
+import {rawRecency,practiceRecency,practiceAgeDays} from '../worker/player-daily-recency.mjs';
+import {practiceFeatureHash} from '../worker/player-practice-cache.mjs';
 import {mapBAward} from '../map-b.mjs';
 import {classifyPlayerPractice,ratePlayerPractice,playerPracticeBand,PLAYER_PRACTICE_DIFFICULTY_VERSION,comparablePlayerPracticeReroll,playerPracticeRerollDistance} from '../worker/player-practice-difficulty.mjs';
 const artifact=JSON.parse(readFileSync(new URL('../research/player-calibration-rank-age-env-43-fit.json',import.meta.url)));
@@ -14,10 +16,16 @@ const payload={historical_pick_id:'t',prior_picks:[{mana_cost:'{2}{U}'},{mana_co
 const context=(environment,round)=>({setId:environment==='powered-cube'?'powered-cube':'fra',environment,pickNumber:round+Number(environment==='powered-cube'),payload,day:'2026-12-06',releaseDate:'2026-10-02',releaseDates:artifact.trainingReleaseDates});
 const choice={t:.5,s:.76,altGood:.25,good:2,top:.5,goodMass:.8};
 
-test('exact frozen Daily prediction and award parity for all shared positions',()=>{
+test('exact frozen Daily prediction and award parity for all shared positions at whole-month age',()=>{
+ // Practice evaluates set age in whole calendar months. Fixture FRA (released
+ // 2026-10-02) is exactly two 30-day months old on 2026-12-01, so Daily on that
+ // day must match Practice on any December day.
+ const at=day=>rawRecency({setId:'fra',day,releaseDate:'2026-10-02',releaseDates:artifact.trainingReleaseDates});
+ assert.deepEqual(at('2026-12-01'),{ageDays:60,rank:at('2026-12-06').rank});
  for(const environment of ['mixed','latest','powered-cube'])for(let round=1;round<=8;round++){
-  const c=context(environment,round),{slot,...daily}=predictPlayerDailyRecency(c,artifact.fit);
+  const c=context(environment,round),{slot,...daily}=predictPlayerDailyRecency({...c,day:'2026-12-01'},artifact.fit);
   assert.deepEqual(predictPlayerPracticeRecency(c,artifact.fit),daily);
+  assert.deepEqual(predictPlayerPracticeRecency({...c,day:'2026-12-31'},artifact.fit),daily);
   assert.deepEqual(daily.cards.map(x=>x.grade),payload.candidates.map(x=>x.id==='t'?100:mapBAward(x.model_probability,.45,c.setId)));
  }
 });
@@ -155,4 +163,20 @@ test('active picker readiness requires both caches and a current revision, witho
   assert.equal(await practiceFiltersReady(query([chosen,other],'456',batches.slice(1)),'fixture',day),false);
   await assert.rejects(countFilteredPractice(query([chosen]),'fixture',{environment:'mixed',setIds:[chosen],day,filters:{difficulty:['hard']}}),{status:503});
  }finally{if(old===undefined)delete process.env.PACK1_PLAYER_PRACTICE_DIFFICULTY;else process.env.PACK1_PLAYER_PRACTICE_DIFFICULTY=old;}
+});
+
+test('Practice age changes only at calendar-month boundaries, so batches are reused within a month',()=>{
+ assert.equal(practiceAgeDays('2026-12-01','2026-12-01'),0);
+ assert.equal(practiceAgeDays('2026-12-31','2026-12-01'),0);
+ assert.equal(practiceAgeDays('2026-12-01','2026-11-30'),30);
+ assert.equal(practiceAgeDays('2027-01-01','2026-10-02'),90);
+ assert.throws(()=>practiceAgeDays('2026-12-01','2027-01-01'),/after scheduled day/);
+ const releaseDates=artifact.trainingReleaseDates;
+ assert.deepEqual(practiceRecency({setId:'powered-cube',day:'2026-12-06',releaseDate:null,releaseDates:[]}),rawRecency({setId:'powered-cube',day:'2026-12-06',releaseDate:null,releaseDates:[]}));
+ const exact=rawRecency({setId:'fra',day:'2026-12-06',releaseDate:'2026-10-02',releaseDates});
+ assert.deepEqual(practiceRecency({setId:'fra',day:'2026-12-06',releaseDate:'2026-10-02',releaseDates}),{ageDays:60,rank:exact.rank});
+ const ctx=day=>({day,releaseDates,setReleaseDates:{fra:'2026-10-02'},fit:artifact.fit});
+ const december=practiceFeatureHash(ctx('2026-12-01'),'fra');
+ for(const day of ['2026-12-02','2026-12-15','2026-12-31'])assert.equal(practiceFeatureHash(ctx(day),'fra'),december);
+ assert.notEqual(practiceFeatureHash(ctx('2027-01-01'),'fra'),december);
 });

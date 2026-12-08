@@ -30,3 +30,12 @@ test('Practice SQL rejects capped/mismatched scoring scopes',()=>{
  assert.throws(()=>sql({practiceOnly:true,materializeEnvironment:'latest',latestSet:'other'}));
  assert.throws(()=>sql({practiceOnly:true,aggregateOnly:true}));
 });
+
+test('Practice SQL uses whole-month age; Daily SQL keeps exact day age',()=>{
+ const practice=sql({practiceOnly:true}),daily=sql();
+ assert.match(practice,/\('fra','2026-10-02'::date,60\)/);
+ assert.match(practice,/rel\(set_id,release_day,age_days\)/);
+ assert.match(practice,/least\(\d+,rel\.age_days\)/);
+ assert.doesNotMatch(daily,/age_days/);
+ assert.match(daily,/least\(\d+,'2026-12-06'::date-rel\.release_day\)/);
+});
