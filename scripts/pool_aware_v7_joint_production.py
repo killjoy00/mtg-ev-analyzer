@@ -82,6 +82,33 @@ def puzzles(conn, policy, sid):
     return rows, audit
 
 
+NEW_SET_ROWS = 'v7-new-set-parent-rows-1'
+
+
+def parent_rows(path, sid):
+    """A new set's parent rows (scripts/v7-new-set-parents.mjs), as `puzzles` returns them.
+
+    The file is private: it names puzzles. Its rows are the importer's output
+    filtered exactly as the stored serving membership (pack 1, the model's pick
+    window, the loader's validation), with the v6 parent model's probabilities.
+    """
+    data = json.loads(Path(path).read_text())
+    if data.get('format') != NEW_SET_ROWS or data.get('set_id') != sid or data.get('model_version') != base.MODEL \
+            or data.get('parent_corpus_version') != base.PARENT:
+        raise ValueError('new-set parent rows do not match this set and the v6 parent')
+    rows = data['rows']
+    if [r['puzzle_id'] for r in rows] != sorted({r['puzzle_id'] for r in rows}):
+        raise ValueError('new-set parent rows must be unique and ordered by puzzle id')
+    for r in rows:
+        if (r['corpus_version'] != base.PARENT or len(r['names']) != len(r['support'])
+                or r['trophy'] not in r['names'] or len(r['pool']) != r['pick'] - 1):
+            raise ValueError('invalid new-set parent row')
+        r.setdefault('stored', {'rating': None, 'band': None, 'ratio': None, 'target_ratio': None})
+    audit = {'revision': 'new-set:' + data['source_snapshot_id'], 'stored_rows': len(rows), 'invalid_payload': 0,
+             'non_v6_model': 0, 'pool_length_mismatch': 0, 'scorable': len(rows), 'source': 'importer output'}
+    return rows, audit
+
+
 def write_private(path, rows):
     """Ordinal -> puzzle identity. Local only: never upload this file."""
     Path(path).parent.mkdir(parents=True, exist_ok=True)

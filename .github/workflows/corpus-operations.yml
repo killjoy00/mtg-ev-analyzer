@@ -18,6 +18,10 @@ on:
         description: 'Development-only comma-separated sets to rebuild/reverify when an artifact cache was evicted'
         required: false
         type: string
+      v7_fit_run_id:
+        description: 'Development-only: successful V7 new-set fit run whose sealed set is loaded at the v7 identity'
+        required: false
+        type: string
 permissions:
   contents: read
   actions: read
@@ -62,6 +66,7 @@ jobs:
         if: ${{ (inputs.target || 'development') == 'production' }}
         env:
           GH_TOKEN: ${{ github.token }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           VALIDATED_RUN_ID: ${{ inputs.validated_run_id || '' }}
           RECOVERY_SETS: ${{ inputs.recovery_sets || '' }}
         run: |
@@ -85,6 +90,25 @@ jobs:
           python scripts/corpus_promotion_provenance.py verify "$root/corpus-candidates/catalog.json" --run-id "$VALIDATED_RUN_ID" --run-sha "$builder_sha" --revision "$revision"
           cp -R "$root/corpus-candidates/." generated/corpus-candidates/
           cp -R "$root/corpus-operations/." generated/corpus-operations/
+          # A V7 new-set build travels sealed: open the exact bundle the development
+          # run validated and require its catalog to be the one just verified.
+          if [[ -f "$root/corpus-promotion/v7-promotion.json" ]]; then
+            umask 077
+            record="$root/corpus-promotion/v7-promotion.json"
+            jq -e '.format=="v7-promotion-1"' "$record" >/dev/null
+            sealed="$root/corpus-promotion/v7-promotion.sealed"
+            [ "$(sha256sum "$sealed" | cut -d' ' -f1)" = "$(jq -r .sealed_sha256 "$record")" ]
+            node scripts/v7-corpus-scores-seal.mjs open "$sealed" "$RUNNER_TEMP/v7-promotion.tar"
+            mkdir -p "$RUNNER_TEMP/v7-promotion"
+            tar -C "$RUNNER_TEMP/v7-promotion" -xf "$RUNNER_TEMP/v7-promotion.tar"
+            rm -f "$RUNNER_TEMP/v7-promotion.tar"
+            cmp "$RUNNER_TEMP/v7-promotion/catalog.json" generated/corpus-candidates/catalog.json
+            [ "$(sha256sum generated/corpus-candidates/catalog.json | cut -d' ' -f1)" = "$(jq -r .catalog_sha256 "$record")" ]
+            set_id=$(jq -r .set_id "$record")
+            [[ "$set_id" =~ ^[a-z0-9-]{2,40}$ && "$(jq -r '[.sets[].id]|join(",")' generated/corpus-candidates/catalog.json)" == "$set_id" ]]
+            cp -R "$RUNNER_TEMP/v7-promotion/$set_id" generated/corpus-candidates/
+            rm -rf "$RUNNER_TEMP/v7-promotion"
+          fi
       - uses: actions/cache/restore@v4
         if: ${{ (inputs.target || 'development') != 'production' }}
         with:
@@ -102,13 +126,57 @@ jobs:
         run: |
           python scripts/discover-corpus.py
           node scripts/register-corpus-sources.mjs "$RUNNER_TEMP/corpus.connection"
+      - name: Require a reviewed V7 new-set fit
+        if: ${{ inputs.v7_fit_run_id != '' && inputs.v7_fit_run_id != null }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ inputs.target || 'development' }}
+          RECOVERY_SETS: ${{ inputs.recovery_sets || '' }}
+          V7_FIT_RUN_ID: ${{ inputs.v7_fit_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$TARGET" == development && -z "$RECOVERY_SETS" && "$V7_FIT_RUN_ID" =~ ^[0-9]+$ ]] || { echo 'v7_fit_run_id is development-only and excludes recovery_sets' >&2; exit 1; }
+          gh run view "$V7_FIT_RUN_ID" --json conclusion,workflowName,headBranch | jq -e 'select(.conclusion=="success" and .workflowName=="V7 new-set fit" and .headBranch=="main")' >/dev/null
+          rm -rf "$RUNNER_TEMP/v7-fit"
+          gh run download "$V7_FIT_RUN_ID" --pattern 'v7-new-set-fit-*' --dir "$RUNNER_TEMP/v7-fit"
+          [ "$(find "$RUNNER_TEMP/v7-fit" -name fit.json | wc -l)" -eq 1 ]
       - name: Build, validate and ingest new Candidates
         if: ${{ (inputs.target || 'development') != 'production' }}
         env:
           TARGET: ${{ inputs.target || 'development' }}
           RECOVERY_SETS: ${{ inputs.recovery_sets || '' }}
+          V7_FIT_RUN_ID: ${{ inputs.v7_fit_run_id || '' }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
           set -euo pipefail
+          if [[ -n "$V7_FIT_RUN_ID" ]]; then
+            # A set that has no stored puzzles is built from its v7 new-set fit
+            # (.github/workflows/v7-new-set-fit.yml), not by the importer here.
+            umask 077
+            fit=$(find "$RUNNER_TEMP/v7-fit" -name fit.json)
+            set_id=$(jq -r .set_id "$fit")
+            sealed=$(find "$RUNNER_TEMP/v7-fit" -name "v7-new-set-$set_id.sealed")
+            [[ "$set_id" =~ ^[a-z0-9-]{2,40}$ && -f "$sealed" ]]
+            [ "$(sha256sum "$sealed" | cut -d' ' -f1)" = "$(jq -r .sealed_sha256 "$fit")" ]
+            node scripts/v7-corpus-scores-seal.mjs open "$sealed" "$RUNNER_TEMP/v7-bundle.tar"
+            mkdir -p "$RUNNER_TEMP/v7-bundle"
+            tar -C "$RUNNER_TEMP/v7-bundle" -xf "$RUNNER_TEMP/v7-bundle.tar"
+            rm -f "$RUNNER_TEMP/v7-bundle.tar" generated/corpus-candidates/catalog.json
+            rm -rf "generated/corpus-candidates/$set_id"
+            printf '%s' "$set_id" > generated/corpus-operations/validated-sets.txt
+            node scripts/v7-new-set-import.mjs "$RUNNER_TEMP/v7-bundle" generated/corpus-candidates --bundle-sha256 "$(sha256sum "$sealed" | cut -d' ' -f1)" \
+              --builder-run-id "$GITHUB_RUN_ID" --builder-sha "$GITHUB_SHA" --ingestion-revision "$(python scripts/corpus_promotion_provenance.py revision)"
+            rm -rf "$RUNNER_TEMP/v7-bundle"
+            # A discovered pending set loads; otherwise only an interrupted load of
+            # this same fit may continue, into its exact persisted snapshot.
+            if ! tr ',' '\n' < generated/corpus-operations/pending.txt | grep -qx "$set_id"; then
+              node scripts/v7-new-set-resume.mjs "$RUNNER_TEMP/corpus.connection" generated/corpus-candidates/catalog.json \
+                || { echo "$set_id is neither a discovered pending set nor a resumable load of this fit" >&2; exit 1; }
+            fi
+            node scripts/load_all_trophies.mjs unused generated/corpus-candidates --validate-only
+            node scripts/load_all_trophies.mjs "$RUNNER_TEMP/corpus.connection" generated/corpus-candidates
+            exit 0
+          fi
           pending=$(cat generated/corpus-operations/pending.txt)
           sets="$pending"
           if [[ -n "$RECOVERY_SETS" ]]; then
@@ -141,14 +209,31 @@ jobs:
           connection=$(cat "$RUNNER_TEMP/corpus.connection")
           psql "$connection" -X -v ON_ERROR_STOP=1 -f .github/scripts/maintain-serving-indexes.sql
       - name: Verify newly ingested Candidate health
+        id: health
         shell: bash
         env:
           TARGET: ${{ inputs.target || 'development' }}
         run: |
           set -euo pipefail
-          sets=$(cat generated/corpus-operations/validated-sets.txt 2>/dev/null || cat generated/corpus-operations/pending.txt)
+          # A loaded catalog decides, before any set list: every snapshot this run
+          # loaded must itself pass health, be a Candidate and pass the canary; a
+          # Blocked import never yields a promotable run. The no-op is reserved for
+          # a run that loaded no catalog.
+          catalog=generated/corpus-candidates/catalog.json
+          if [[ -f "$catalog" ]] && jq -e '.sets|length>0' "$catalog" >/dev/null; then
+            mapfile -t expected < <(jq -r '.sets[]|select(.total_puzzles>0)|.source_snapshot_id' "$catalog")
+            [[ ${#expected[@]} -gt 0 ]] || { echo 'The catalog names no loaded snapshot.' >&2; exit 1; }
+            snapshot_args=()
+            for snapshot in "${expected[@]}"; do
+              node scripts/check-corpus-health.mjs "$RUNNER_TEMP/corpus.connection" --snapshot "$snapshot"
+              snapshot_args+=(--snapshot "$snapshot")
+            done
+            node scripts/candidate-gameplay-canary.mjs "$RUNNER_TEMP/corpus.connection" "${snapshot_args[@]}"
+            exit 0
+          fi
+          sets=$(cat generated/corpus-operations/validated-sets.txt 2>/dev/null || cat generated/corpus-operations/pending.txt 2>/dev/null || true)
           if [[ -z "$sets" ]]; then
-            echo 'No newly ingested corpus candidates; skipping deep payload health scan.'
+            echo 'No loaded catalog and no newly ingested corpus candidates; skipping deep payload health scan.'
             exit 0
           fi
           IFS=',' read -r -a set_args <<< "$sets"
@@ -156,9 +241,40 @@ jobs:
           if [[ "$TARGET" == development ]]; then
             node scripts/candidate-gameplay-canary.mjs "$RUNNER_TEMP/corpus.connection"
           fi
+      - name: Seal the V7 promotion payload
+        id: seal
+        if: ${{ (inputs.target || 'development') == 'development' && inputs.v7_fit_run_id != '' && inputs.v7_fit_run_id != null }}
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          catalog=generated/corpus-candidates/catalog.json
+          set_id=$(jq -r '.sets[0].id' "$catalog")
+          [[ "$set_id" =~ ^[a-z0-9-]{2,40}$ ]]
+          mkdir -p generated/corpus-promotion
+          tar -C generated/corpus-candidates -cf "$RUNNER_TEMP/v7-promotion.tar" catalog.json "$set_id"
+          node scripts/v7-corpus-scores-seal.mjs seal "$RUNNER_TEMP/v7-promotion.tar" generated/corpus-promotion/v7-promotion.sealed
+          rm -f "$RUNNER_TEMP/v7-promotion.tar"
+          jq -n --arg set "$set_id" --arg snap "$(jq -r '.sets[0].source_snapshot_id' "$catalog")" \
+            --arg sealed "$(sha256sum generated/corpus-promotion/v7-promotion.sealed | cut -d' ' -f1)" \
+            --arg catalog "$(sha256sum "$catalog" | cut -d' ' -f1)" \
+            '{format:"v7-promotion-1",set_id:$set,source_snapshot_id:$snap,sealed_sha256:$sealed,catalog_sha256:$catalog}' > generated/corpus-promotion/v7-promotion.json
+          cat generated/corpus-promotion/v7-promotion.json
+      - name: Remove clear V7 puzzle files
+        id: cleanup
+        # Puzzle-level V7 output leaves this job only sealed: never in the shared
+        # cache or an artifact of this public repository, even after a failure.
+        if: ${{ always() && inputs.v7_fit_run_id != '' && inputs.v7_fit_run_id != null }}
+        run: find generated/corpus-candidates -mindepth 1 -maxdepth 1 -type d -exec rm -rf {} +
       - name: Verify current run owns promotable artifact
         id: artifact
         if: ${{ always() && (inputs.target || 'development') != 'production' }}
+        env:
+          V7_FIT_RUN_ID: ${{ inputs.v7_fit_run_id || '' }}
+          HEALTH_OUTCOME: ${{ steps.health.outcome }}
+          SEAL_OUTCOME: ${{ steps.seal.outcome }}
+          CLEANUP_OUTCOME: ${{ steps.cleanup.outcome }}
         run: |
           set -euo pipefail
           catalog=generated/corpus-candidates/catalog.json
@@ -166,6 +282,18 @@ jobs:
             echo "promotable=false" >> "$GITHUB_OUTPUT"
             echo 'No catalog was built; a no-op run cannot be used for production promotion.'
             exit 0
+          fi
+          if [[ -n "$V7_FIT_RUN_ID" ]]; then
+            # A V7 artifact is promotable only after this run's exact-snapshot
+            # health and canary passed, its payload was sealed and no clear set
+            # directory remains in the candidate tree.
+            if [[ "$HEALTH_OUTCOME" != success || "$SEAL_OUTCOME" != success || "$CLEANUP_OUTCOME" != success ]] \
+              || [[ ! -f generated/corpus-promotion/v7-promotion.sealed || ! -f generated/corpus-promotion/v7-promotion.json ]] \
+              || [[ -n "$(find generated/corpus-candidates -mindepth 1 -maxdepth 1 -type d -print -quit)" ]]; then
+              echo "promotable=false" >> "$GITHUB_OUTPUT"
+              echo '::error::V7 artifact lacks a passing exact-snapshot check, a sealed payload or a clean candidate tree.'
+              exit 1
+            fi
           fi
           revision=$(python scripts/corpus_promotion_provenance.py revision)
           if python scripts/corpus_promotion_provenance.py verify "$catalog" --run-id "$GITHUB_RUN_ID" --run-sha "$GITHUB_SHA" --revision "$revision"; then
@@ -181,12 +309,13 @@ jobs:
           WORKFLOW_STATUS: ${{ job.status }}
         run: node scripts/record-corpus-import-status.mjs "$RUNNER_TEMP/corpus.connection" generated/corpus-candidates
       - uses: actions/cache/save@v4
-        if: ${{ always() && (inputs.target || 'development') != 'production' }}
+        if: ${{ always() && (inputs.target || 'development') != 'production' && (inputs.v7_fit_run_id || '') == '' }}
         with:
           path: generated/corpus-candidates
           key: corpus-candidates-${{ steps.ingestion-revision.outputs.revision }}-${{ github.run_id }}
       - uses: actions/upload-artifact@v4
-        if: ${{ always() && steps.artifact.outputs.promotable == 'true' }}
+        # Importer-built sets only; a V7 run uses the allowlist below.
+        if: ${{ always() && steps.artifact.outputs.promotable == 'true' && (inputs.v7_fit_run_id || '') == '' }}
         with:
           name: corpus-operations-${{ github.run_id }}
           retention-days: 90
@@ -198,7 +327,21 @@ jobs:
             generated/corpus-candidates/*/puzzles.jsonl.gz
             generated/corpus-candidates/*/lab-copy-outcomes.json
       - uses: actions/upload-artifact@v4
-        if: ${{ always() && (inputs.target || 'development') != 'production' && steps.artifact.outputs.promotable != 'true' }}
+        # V7: an explicit allowlist. Puzzle-level files leave only inside the
+        # sealed payload, even if cleanup failed and left a set directory behind.
+        if: ${{ always() && steps.artifact.outputs.promotable == 'true' && (inputs.v7_fit_run_id || '') != '' }}
+        with:
+          name: corpus-operations-${{ github.run_id }}
+          retention-days: 90
+          path: |
+            generated/corpus-operations/discovery.json
+            generated/corpus-operations/pending.txt
+            generated/corpus-operations/validated-sets.txt
+            generated/corpus-promotion/v7-promotion.sealed
+            generated/corpus-promotion/v7-promotion.json
+            generated/corpus-candidates/catalog.json
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && (inputs.target || 'development') != 'production' && steps.artifact.outputs.promotable != 'true' && (inputs.v7_fit_run_id || '') == '' }}
         with:
           name: corpus-operations-diagnostics-${{ github.run_id }}
           retention-days: 30
@@ -207,3 +350,15 @@ jobs:
             generated/corpus-operations/
             generated/corpus-candidates/catalog.json
             generated/corpus-candidates/*/manifest.json
+      - uses: actions/upload-artifact@v4
+        # V7 diagnostics: metadata only, never a set directory.
+        if: ${{ always() && (inputs.target || 'development') != 'production' && steps.artifact.outputs.promotable != 'true' && (inputs.v7_fit_run_id || '') != '' }}
+        with:
+          name: corpus-operations-diagnostics-${{ github.run_id }}
+          retention-days: 30
+          if-no-files-found: ignore
+          path: |
+            generated/corpus-operations/discovery.json
+            generated/corpus-operations/pending.txt
+            generated/corpus-operations/validated-sets.txt
+            generated/corpus-candidates/catalog.json
