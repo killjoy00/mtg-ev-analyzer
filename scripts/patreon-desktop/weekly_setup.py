@@ -225,6 +225,12 @@ DIAGNOSTIC_MESSAGES = {
     'native-diagnostic-navigation-preview': 'The saved draft could not advance through Next to a recognized Publish control. Nothing was published.',
     'native-diagnostic-navigation-preview-draft': 'The Preview screen did not identify the same Pack One draft. Nothing was published.',
     'native-diagnostic-navigation-preview-content': 'The Preview screen did not show the verified title and complete article. Nothing was published.',
+    'native-diagnostic-audience-free': 'Audience: Free access or its details control was not recognized.',
+    'native-diagnostic-audience-more': 'Audience: could not find More options.',
+    'native-diagnostic-audience-everyone': 'Audience: Everyone was not recognized in the access options.',
+    'native-diagnostic-audience-selection': 'Audience: Everyone was found, but its selected radio state could not be verified.',
+    'native-diagnostic-audience-restricted': 'Audience: a restricted or paid access option is selected. Nothing was published.',
+    'native-diagnostic-audience-back': 'Audience: Everyone was verified, but the More options screen could not safely return to the editor.',
     'native-diagnostic-navigation-preview-audience': 'Public access could not be carried forward safely to the verified Preview, or a restriction was visible. Nothing was published.'
 }
 
