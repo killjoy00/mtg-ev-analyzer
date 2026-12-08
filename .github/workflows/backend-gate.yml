@@ -457,16 +457,6 @@ jobs:
             node tests/season-backend-smoke.mjs "$PACK1_CI_CONNECTION" --dev-fixtures
           fi
 
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: corpus-readiness-isolated-${{ github.run_id }}-${{ matrix.domain }}
-          path: |
-            artifacts/corpus-readiness
-            artifacts/ci-resources
-          if-no-files-found: ignore
-          retention-days: 30
-
       - name: Summarize Neon compute allocation
         if: always() && env.NEON_SAMPLER_PID != ''
         continue-on-error: true
@@ -476,13 +466,7 @@ jobs:
           kill "$NEON_SAMPLER_PID" 2>/dev/null || true
           node scripts/ci-neon-compute-sample.mjs summary "$RUNNER_TEMP/neon-cpu.jsonl" "$BACKEND_DOMAIN" "$CI_BRANCH_MAX_CU"
 
-      - name: Delete isolated Neon branch
-        if: always() && steps.neon.outputs.branch_id != ''
-        uses: neondatabase/delete-branch-action@4468d825d5a88ef4012f1705a82f02ec3072f776 # v3
-        with:
-          project_id: patient-shadow-91417882
-          api_key: ${{ secrets.NEON_API_KEY }}
-          branch: ${{ steps.neon.outputs.branch_id }}
+      # Leave this diagnostic branch to its configured expiry.
 
   backend-gate:
     name: backend-gate
