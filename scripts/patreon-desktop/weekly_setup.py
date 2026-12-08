@@ -171,7 +171,7 @@ def run_tick(root, config, check=False, native_connect=False, diagnostic=False):
         lines = result.stdout.strip().splitlines()
         if result.returncode == 0 and len(lines) == 1 and lines[0].startswith('pack-one-publisher:'):
             value = lines[0].split(':', 1)[1]
-            if diagnostic and (value in DIAGNOSTIC_MESSAGES or value.startswith('review-') and value in LANE_MESSAGES):
+            if diagnostic and (value in DIAGNOSTIC_MESSAGES or diagnostic_layout_message(value) is not None or value.startswith('review-') and value in LANE_MESSAGES):
                 return value
             if native_connect and value in NATIVE_CONNECTION_MESSAGES:
                 return value
@@ -197,6 +197,20 @@ NATIVE_CONNECTION_MESSAGES = {
     'native-editor-login-required': 'Patreon sign-in is required. Reconnect the creator editor.',
     'native-editor-check-failed': 'Creator editor check failed. Check your Pack One pairing and retry.'
 }
+
+def diagnostic_layout_message(value):
+    # A fixed shape only. Do not echo arbitrary provider strings or private
+    # data from the browser subprocess into the UI.
+    if not isinstance(value, str):
+        return None
+    m = re.fullmatch(r'native-diagnostic-layout-t([01])-b([01])-p([01])-e([0-9])-i([0-9])-s([01])-v([01])-r(new|edit|post|other)', value)
+    if not m:
+        return None
+    t, b, p, e, i, s, v, route = m.groups()
+    label = lambda x: 'found' if x == '1' else 'not recognized'
+    return (f'Editor inspection: title {label(t)}; rich body {label(b)}; Publish {label(p)}. '
+            f'Editable fields: {e}; visible frames: {i}; Settings: {label(s)}; Preview post: {label(v)}; page type: {route}. '
+            f'Code: {value}')
 
 DIAGNOSTIC_MESSAGES = {
     'native-diagnostic-verified': 'Editor test passed. A synthetic draft was verified; nothing was published. Delete the diagnostic draft in Patreon Library before resuming.',
@@ -375,6 +389,11 @@ def gui():
     diagnostic_button = ttk.Button(frame, text='Test Patreon editor (draft only)', command=lambda: work('diagnostic'))
     diagnostic_button.pack(anchor='w', pady=(0, 6))
     actions.append(diagnostic_button)
+    def copy_editor_status():
+        root.clipboard_clear()
+        root.clipboard_append(editor_status.get())
+        status.set('Copied the safe editor status. No pairing code, draft content or account information was copied.')
+    ttk.Button(frame, text='Copy editor status', command=copy_editor_status).pack(anchor='w', pady=(0, 6))
     ttk.Label(frame, text='The pairing code is encrypted for this Windows account. Keep the PC, this window and PostyBirb running. '
               'Automatic mode starts at Windows sign-in.', wraplength=590).pack(anchor='w', pady=5)
 
@@ -384,8 +403,8 @@ def gui():
             mode, result, snapshot = results.get_nowait()
             set_busy(False)
             if mode == 'diagnostic':
-                editor_status.set(DIAGNOSTIC_MESSAGES.get(result, LANE_MESSAGES.get(result, MESSAGES['failed-closed'])))
-                status.set('No Publish action was performed by the diagnostic. Inspect the synthetic draft in Patreon Library.')
+                editor_status.set(diagnostic_layout_message(result) or DIAGNOSTIC_MESSAGES.get(result, LANE_MESSAGES.get(result, MESSAGES['failed-closed'])))
+                status.set('No Publish action was performed. If the test failed, copy the diagnostic status; check Patreon Library for any abandoned draft.')
             elif mode == 'native':
                 editor_status.set('Creator editor: '+NATIVE_CONNECTION_MESSAGES.get(result, NATIVE_CONNECTION_MESSAGES['native-editor-check-failed']))
                 status.set('No post was created by this connection check.')
