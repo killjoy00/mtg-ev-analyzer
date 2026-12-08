@@ -114,6 +114,11 @@ class WeeklyPublisherSetupTests(unittest.TestCase):
         with patch.object(setup.subprocess, 'run', return_value=Mock(returncode=0, stdout='pack-one-publisher:'+audience+'\n')):
             self.assertEqual(setup.run_tick(ROOT, config, diagnostic=True), audience)
             self.assertIn('selected radio state', setup.DIAGNOSTIC_MESSAGES[audience])
+        for stage in ('marker', 'plus', 'menu', 'dialog', 'file', 'confirm', 'inserted', 'alt'):
+            inline = 'native-diagnostic-inline-' + stage
+            with patch.object(setup.subprocess, 'run', return_value=Mock(returncode=0, stdout='pack-one-publisher:'+inline+'\n')):
+                self.assertEqual(setup.run_tick(ROOT, config, diagnostic=True), inline)
+                self.assertIn('Inline image:', setup.DIAGNOSTIC_MESSAGES[inline])
         for unsafe in (code+'-secret', 'native-diagnostic-layout-t0-b1-p1-e99-i0-s1-v1-rnew', 'draft data', {'code': code}):
             self.assertIsNone(setup.diagnostic_layout_message(unsafe))
 
