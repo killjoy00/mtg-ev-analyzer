@@ -391,6 +391,88 @@ async function writeClipboard(page,html,plain){
 // top-level post gallery or image URL field.
 const inlineCodes=new Set(['native-diagnostic-inline-marker','native-diagnostic-inline-plus','native-diagnostic-inline-menu','native-diagnostic-inline-dialog','native-diagnostic-inline-file','native-diagnostic-inline-confirm','native-diagnostic-inline-inserted','native-diagnostic-inline-alt']);
 const inlineError=code=>Object.assign(Error(code),{nativeDiagnosticCode:code});
+const markerStates=new Set(['lookup-missing','lookup-ambiguous','lookup-unsafe','selection','clear','caret','line']);
+const markerError=state=>Object.assign(inlineError('native-diagnostic-inline-marker'),{markerState:state});
+// A unique whole ASCII nonce paragraph, not a substring or visual line.
+async function inlineParagraphs(body){
+ return await body.locator('p').evaluateAll(ps=>ps.map(p=>{
+  const text=String(p.textContent||'').replace(/\s+/gu,' ').trim();
+  const token=s=>String(s||'').replace(/[\s\u200b\u2060\ufeff]/gu,'');
+  const r=p.getBoundingClientRect(),s=getComputedStyle(p);
+  return {text,token:token(p.textContent),visual:token(p.innerText),
+   safe:p.isContentEditable&&!p.querySelector('img,video,audio,iframe,figure,object,embed,button,input,textarea,a[href],[contenteditable="false"]'),
+   visible:!!(r.width&&r.height)&&s.visibility!=='hidden'&&s.display!=='none'};
+ }));
+}
+async function exactInlineTarget(body,marker,blank,timeout){
+ if(!/^P1-[a-z0-9-]+$/i.test(marker))throw markerError('lookup-unsafe');
+ const until=Date.now()+Math.min(timeout,3500);
+ do{
+  const snapshot=await inlineParagraphs(body);
+  let indexes;
+  if(blank){
+   const handle=await blank.elementHandle();
+   if(!handle)throw markerError('lookup-missing');
+   try{indexes=[await body.evaluate((root,p)=>[...root.querySelectorAll('p')].indexOf(p),handle)];}
+   finally{await handle.dispose().catch(()=>{});}
+   if(indexes[0]<0)throw markerError('lookup-missing');
+  }else indexes=snapshot.flatMap((p,i)=>p.token===marker?[i]:[]);
+  if(indexes.length>1)throw markerError('lookup-ambiguous');
+  if(indexes.length===1){
+   const index=indexes[0],p=snapshot[index],expected=blank?'':marker;
+   if(!p?.safe||p.token!==expected||p.visual!==expected)throw markerError('lookup-unsafe');
+   if(p.visible)return {index,snapshot,paragraph:body.locator('p').nth(index)};
+  }
+  if(Date.now()>=until)throw markerError('lookup-missing');
+  await sleep(100);
+ }while(true);
+}
+// Use the browser's normal selection and keyboard input, not visual-line
+// Home/End shortcuts, direct editor DOM mutations or provider internals.
+async function selectInlineParagraph(paragraph,expected,{collapse=false,state='selection'}={}){
+ await paragraph.scrollIntoViewIfNeeded();
+ await paragraph.click();
+ const selected=await paragraph.evaluate((p,{expected,collapse})=>{
+  const token=s=>String(s||'').replace(/[\s\u200b\u2060\ufeff]/gu,'');
+  if(!p.isContentEditable||token(p.textContent)!==expected||token(p.innerText)!==expected||
+    p.querySelector('img,video,audio,iframe,figure,object,embed,button,input,textarea,a[href],[contenteditable="false"]'))return false;
+  const selection=window.getSelection();if(!selection)return false;
+  const range=document.createRange();range.selectNodeContents(p);
+  if(collapse)range.collapse(true);
+  selection.removeAllRanges();selection.addRange(range);
+  return true;
+ },{expected,collapse});
+ if(!selected)throw markerError(state);
+ await sleep(100);
+ const verified=await paragraph.evaluate((p,{expected,collapse})=>{
+  const token=s=>String(s||'').replace(/[\s\u200b\u2060\ufeff]/gu,'');
+  const s=window.getSelection(),inside=n=>!!n&&(n===p||p.contains(n));
+  return !!s&&s.rangeCount===1&&s.isCollapsed===collapse&&inside(s.anchorNode)&&inside(s.focusNode)&&
+   p.isContentEditable&&token(p.textContent)===expected&&token(s.toString())===(collapse?'':expected);
+ },{expected,collapse});
+ if(!verified)throw markerError(state);
+}
+async function prepareInlineParagraph(page,body,marker,blank,timeout){
+ const {index,snapshot,paragraph}=await exactInlineTarget(body,marker,blank,timeout);
+ if(!blank){
+  await selectInlineParagraph(paragraph,marker);
+  await page.keyboard.press('Backspace');
+ }
+ // Reacquire the line after rerender. All other paragraph text must be
+ // unchanged; a misplaced or ambiguous deletion never proceeds to upload.
+ const until=Date.now()+Math.min(timeout,3500);
+ do{
+  const after=await inlineParagraphs(body);
+  if(after.length===snapshot.length&&after.every((p,i)=>i===index?
+    p.safe&&p.token===''&&p.visual===''&&p.visible:p.text===snapshot[i].text&&p.token===snapshot[i].token))break;
+  if(Date.now()>=until)throw markerError('clear');
+  await sleep(100);
+ }while(true);
+ await selectInlineParagraph(paragraph,'',{collapse:true,state:'caret'});
+ const line=await liveInlineLine(body,index);
+ if(!line)throw markerError('line');
+ return {index,line};
+}
 const plusName=/^(?:\+|Add media|Insert media|Insert content|Add content|Insert block|Add block|Insert)$/i;
 const imageName=/^Image$/i;
 const selectImageName=/^(?:Select image file|Upload(?: from (?:your )?computer| image| file)?|Browse(?: files)?|Choose file)$/i;
@@ -402,26 +484,29 @@ const exactAction=(root,name)=>control(root,[role('button',name),role('menuitem'
 // editor, and verify live geometry and pointer hit before a normal click.
 const remirrorWrapper='xpath=ancestor-or-self::*[@data-tag="text-editor-remirror-wrapper" or @id="text-editor-remirror-wrapper"][1]';
 const remirrorInsertion='[data-tag="remirror-floating-insertion-button"]';
-async function liveInlineLine(body){
- return await body.evaluate(e=>{
+async function liveInlineLine(body,index){
+ return await body.evaluate((e,index)=>{
   const selection=window.getSelection(),node=selection?.anchorNode;
   const paragraph=(node?.nodeType===1?node:node?.parentElement)?.closest('p');
-  if(!selection?.isCollapsed||!paragraph||!e.contains(paragraph)||paragraph.innerText.trim())return null;
+  if(!selection?.isCollapsed||!paragraph||paragraph!==e.querySelectorAll('p')[index]||
+     String(paragraph.innerText||paragraph.textContent||'').replace(/[\s\u200b\u2060\ufeff]/gu,'')||
+     paragraph.querySelector('img,video,audio,iframe,figure,object,embed'))return null;
   const rect=paragraph.getBoundingClientRect();
-  if(!rect.width||!rect.height||rect.bottom<=0||rect.top>=innerHeight)return null;
+  if(!rect.width||!rect.height||rect.top+rect.height/2<0||rect.top+rect.height/2>=innerHeight)return null;
   return {x:rect.x+Math.min(10,rect.width/2),left:rect.left,y:rect.y+rect.height/2,height:rect.height};
- });
+ },index);
 }
-async function remirrorPlus(page,body,wrapper,timeout){
+async function remirrorPlus(page,body,wrapper,timeout,index){
  const button=wrapper.locator(remirrorInsertion),until=Date.now()+timeout;
- const inspect=()=>body.evaluate(e=>{
+ const inspect=()=>body.evaluate((e,index)=>{
   const w=e.closest('[data-tag="text-editor-remirror-wrapper"],#text-editor-remirror-wrapper');
   if(!w)return {count:0};
   const nodes=w.querySelectorAll('[data-tag="remirror-floating-insertion-button"]');
   if(nodes.length!==1)return {count:nodes.length};
   const selection=window.getSelection(),node=selection?.anchorNode;
   const p=(node?.nodeType===1?node:node?.parentElement)?.closest('p');
-  if(!selection?.isCollapsed||!p||!e.contains(p)||p.innerText.trim())return {count:1};
+  if(!selection?.isCollapsed||!p||p!==e.querySelectorAll('p')[index]||
+     String(p.innerText||p.textContent||'').replace(/[\s\u200b\u2060\ufeff]/gu,''))return {count:1};
   const item=nodes[0],r=item.getBoundingClientRect(),line=p.getBoundingClientRect(),s=getComputedStyle(item);
   const x=r.left+r.width/2,y=r.top+r.height/2;
   if(s.display==='none'||s.visibility==='hidden'||!r.width||!r.height||
@@ -429,9 +514,9 @@ async function remirrorPlus(page,body,wrapper,timeout){
      x<line.left-100||x>line.left+12||Math.abs(y-(line.top+line.height/2))>Math.min(24,Math.max(8,line.height*.6)))return {count:1};
   const target=document.elementFromPoint(x,y);
   return {count:1,x,y,hit:!!target&&(target===item||item.contains(target))};
- });
+ },index);
  do{
-  const line=await liveInlineLine(body);
+  const line=await liveInlineLine(body,index);
   if(!line)throw inlineError('native-diagnostic-inline-plus');
   // Refresh the actual hover-driven line position after scroll/reflow.
   await page.mouse.move(line.x,line.y);
@@ -449,11 +534,11 @@ async function remirrorPlus(page,body,wrapper,timeout){
  }while(true);
  return null;
 }
-async function inlinePlus(page,body,line,timeout){
+async function inlinePlus(page,body,line,timeout,index){
  const wrapper=body.locator(remirrorWrapper);
  const wrappers=await wrapper.count();
  if(wrappers>1)throw inlineError('native-diagnostic-inline-plus');
- if(wrappers===1)return remirrorPlus(page,body,wrapper,timeout);
+ if(wrappers===1)return remirrorPlus(page,body,wrapper,timeout,index);
  // Older layouts without the inspected Remirror wrapper retain their
  // existing semantic and geometry-based path.
  const named=await control(page,[role('button',plusName),p=>p.getByTitle(plusName).locator('xpath=ancestor-or-self::*[self::button or @role="button"][1]')],Math.min(1000,timeout));
@@ -592,25 +677,15 @@ export async function uploadInlineImage(page,body,marker,media,{timeout=12000,ch
  const inserted=async()=>unchanged()&&await body.locator('img').count()===before+1;
  let stage='native-diagnostic-inline-marker';
  try{
-  const paragraph=blank||body.locator('p').filter({hasText:new RegExp('^'+marker+'$')});
-  if(await paragraph.count()!==1||!await paragraph.isVisible())throw inlineError(stage);
-  if(blank&&await paragraph.evaluate(e=>e.innerText.trim()||e.querySelector('img,video,audio,iframe,object,embed')))throw inlineError(stage);
-  await paragraph.click();
-  await page.keyboard.press('Home');
-  if(!blank){
-   await page.keyboard.press('Shift+End');
-   await page.keyboard.press('Backspace');
-  }
-  const line=await liveInlineLine(body);
-  if(!line)throw inlineError(stage);
+  const {index,line}=await prepareInlineParagraph(page,body,marker,blank,timeout);
   stage='native-diagnostic-inline-plus';
   const priorImages=await visibleImageHandles(page);
   let image=null;
   try{
    const hadImage=priorImages.length>0||!!await exactAction(page,imageName);
    await page.mouse.move(line.x,line.y);
-   const plus=await inlinePlus(page,body,line,timeout);
-   if(!plus||!unchanged())throw inlineError(stage);
+   const plus=await inlinePlus(page,body,line,timeout,index);
+   if(!plus||!unchanged()||!await liveInlineLine(body,index))throw inlineError(stage);
    await plus.click();
    stage='native-diagnostic-inline-menu';
    image=await inlineImageMenu(page,body,priorImages,timeout,{legacy:!hadImage&&await body.locator(remirrorWrapper).count()===0});
@@ -663,7 +738,10 @@ export async function uploadInlineImage(page,body,marker,media,{timeout=12000,ch
    await sleep(250);
   }
   await body.locator('img').nth(before).waitFor({state:'visible',timeout:insertTimeout});
- }catch(error){throw inlineError(inlineCodes.has(error?.nativeDiagnosticCode)?error.nativeDiagnosticCode:stage);}
+ }catch(error){
+  if(inlineCodes.has(error?.nativeDiagnosticCode))throw error;
+  throw stage==='native-diagnostic-inline-marker'?markerError('selection'):inlineError(stage);
+ }
 }
 const publicName=/^(?:Public|Everyone(?:\s+(?:\(recommended\)|Recommended))?(?:\s+Reach new fans)?|Anyone|Anyone who visits your (?:page|Patreon))$/i;
 const freeName=/^Free access(?:\s+Let everyone access this post and discover your work)?$/i;
@@ -1083,7 +1161,11 @@ async function openDiagnosticDraft(session,checkpoint){
 export async function inspectDiagnosticProgress(body,pack,markers){
  const count=await body.locator('img').count();
  if(count>pack.media_manifest.length||await body.locator('video,audio,iframe,object,embed,[data-type="paywallBreakpoint"],[data-type="paywall"]').count())throw diagnosticResumeError();
- const actual=await body.evaluate(scanNativeElements);
+ const markerValues=new Set(markers.values());
+ const actual=(await body.evaluate(scanNativeElements)).flatMap(element=>{
+  const token=element.type==='p'?String(element.text||'').replace(/[\s\u200b\u2060\ufeff]/gu,''):null;
+  return markerValues.has(token)?[{...element,text:token}]:token===''?[]:[element];
+ });
  let index=0,missing=-1;
  const build=skip=>{
   let i=0;
@@ -1106,7 +1188,7 @@ export async function inspectDiagnosticProgress(body,pack,markers){
   const visible=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width&&r.height&&s.visibility!=='hidden'&&s.display!=='none';};
   for(const e of root.querySelectorAll('h2,h3,p,img')){
    if(!visible(e))continue;
-   if(e.tagName==='IMG'||String(e.innerText||e.textContent||'').trim()){semantic++;continue;}
+   if(e.tagName==='IMG'||String(e.innerText||e.textContent||'').replace(/[\s\u200b\u2060\ufeff]/gu,'')){semantic++;continue;}
    if(e.tagName==='P'&&semantic===at&&!e.querySelector('img,video,audio,iframe,figure,object,embed')){
     candidates.push([...root.querySelectorAll('p')].indexOf(e));
    }
@@ -1123,7 +1205,7 @@ async function writeDiagnosticReport(env,page,stage,error,mediaIndex){
  const {dir,report}=diagnosticPaths(env);
  await mkdir(dir,{recursive:true});
  const safeCode=nativeNavigationDiagnosticCode(error?.nativeDiagnosticCode)||null;
- const info={version:1,stage,code:safeCode,mediaIndex:Math.max(0,Math.min(10,mediaIndex)),layout:null,controls:null};
+ const info={version:1,stage,code:safeCode,mediaIndex:Math.max(0,Math.min(10,mediaIndex)),markerState:markerStates.has(error?.markerState)?error.markerState:null,layout:null,controls:null};
  if(!page.isClosed()&&creatorUrl(page)){
   info.layout=await inspectNativeEditorLayout(page).catch(()=>null);
   info.controls=await page.evaluate(()=>{
