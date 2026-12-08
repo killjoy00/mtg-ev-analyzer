@@ -18,6 +18,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: player-practice-precompute-${{ inputs.target || 'production' }}
   cancel-in-progress: false
@@ -76,5 +77,11 @@ jobs:
           esac
           connection=$(neon connection-string "$branch" --project-id "$PROJECT_ID" --database-name pack1 --role-name pack1_owner)
           echo "::add-mask::$connection"
-          DATABASE_URL="$connection" node scripts/packone-materialize-player-practice.mjs --refresh | tee -a "$GITHUB_STEP_SUMMARY"
-          DATABASE_URL="$connection" node scripts/packone-materialize-player-practice.mjs --verify | tee -a "$GITHUB_STEP_SUMMARY"
+          if [[ "$TARGET" == production ]]; then export PACK1_PLAYER_PRACTICE_MONITOR=1; fi
+          DATABASE_URL="$connection" timeout --kill-after=30s 34m node scripts/packone-materialize-player-practice.mjs --prepare | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Check consecutive production preparation failures
+        if: always() && env.TARGET == 'production'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CURRENT_RESULT: ${{ job.status }}
+        run: node scripts/player-practice-maintenance-status.mjs

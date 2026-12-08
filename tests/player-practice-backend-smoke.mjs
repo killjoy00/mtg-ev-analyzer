@@ -12,7 +12,7 @@ import {selectCachedDatabaseRun,loadCachedCustomSetMetadata,loadPuzzleMetadata,s
 import {countFilteredPractice} from '../worker/filtered-practice-service.mjs';
 import {selectPlayerPracticeReroll} from '../worker/player-practice-reroll.mjs';
 import {publicDifficulty} from '../draft-run-difficulty.mjs';
-import {materializePracticeDay,verifyPracticeDay,refreshPractice,verifyPractice} from '../scripts/packone-materialize-player-practice.mjs';
+import {materializePracticeDay,verifyPracticeDay,refreshPractice,verifyPractice,prepareAndVerifyPractice,practiceConnectionOptions,withPracticePreparationLock} from '../scripts/packone-materialize-player-practice.mjs';
 import {maintainFilteredPractice} from '../scripts/filtered-practice-maintain.mjs';
 if(!process.argv.includes('--dev-fixtures')||!process.env.PACK1_CI_CONNECTION||process.argv[2]!==process.env.PACK1_CI_CONNECTION||!process.env.CI_RESOURCE_EXPIRES||!/^br-[a-z0-9-]+$/.test(process.env.PACK1_CI_BRANCH_ID||''))
  throw Error('Requires the disposable backend gate connection and expiry');
@@ -20,7 +20,7 @@ const full=process.env.PACK1_FULL_PRACTICE_ACCEPTANCE==='1';
 const connection=fs.readFileSync(process.argv[2],'utf8').trim();
 process.env.DATABASE_URL=connection;
 process.env.PACK1_PLAYER_PRACTICE_DIFFICULTY='off';
-const client=new Client({connectionString:connection,statement_timeout:600000});
+const client=new Client(practiceConnectionOptions(connection));
 const q=(...a)=>client.query(...a);
 const version=PLAYER_PRACTICE_DIFFICULTY_VERSION,V=DRAFT_RUN_CORPUS_VERSION;
 const timings={};let stage='connection';
@@ -177,8 +177,9 @@ try{
  }
  stage='materialization';
  const clock=new Date(),started=performance.now();
- const refresh=full?await refreshPractice(client,clock):{days:[await materializePracticeDay(client,day,{environments:['powered-cube']})]};
- const verified=full?await verifyPractice(client,clock):[await verifyPracticeDay(client,day,{environments:['powered-cube']})];
+ const prep=full?await prepareAndVerifyPractice(client,{log:entry=>console.log(JSON.stringify(entry))}):null;
+ const refresh=prep?prep.refreshed:{days:[await materializePracticeDay(client,day,{environments:['powered-cube']})]};
+ const verified=prep?prep.verified:[await verifyPracticeDay(client,day,{environments:['powered-cube']})];
  assert.ok(verified.every(d=>d.verified&&d.results.length>0));
  assert.ok(refresh.days.every(d=>d.results.length>0));
  const ctx=await loadPracticeContext(q,{day,corpusVersion:V});
@@ -247,7 +248,27 @@ try{
  day=gameDateKey();
  stage='active';
  process.env.PACK1_PLAYER_PRACTICE_DIFFICULTY='on';
- if(full)assert.equal((await call(api,'/v1/practice-sets',undefined,guest.token)).filters_ready,true);
+ if(full){
+  // The standard filter matrix has its own publication lifecycle. Ratings
+  // alone must not switch the UI back on after the serving revision bump.
+  const response=await call(api,'/v1/practice-sets',undefined,guest.token);
+  const ready=await q(`SELECT set_id FROM draft_run_filtered_practice_ready WHERE snapshot_id=$1::bigint AND revision=$2::bigint`,[ctx.snapshotId,ctx.servingRevision]);
+  const setIds=response.sets.map(s=>s.set_id);
+  assert.ok(setIds.length>0);
+  const complete=setIds.every(id=>ready.rows.some(row=>row.set_id===id));
+  assert.equal(response.filters_ready,complete);
+  console.log(JSON.stringify({practiceFilterReadiness:'passed',baseInventoryRequired:true}));
+ }
+ // Separate database sessions must not overlap protected/periodic writers.
+ const contender=new Client(practiceConnectionOptions(connection));
+ await contender.connect();
+ try{
+  await withPracticePreparationLock(client,async()=>{
+   await assert.rejects(withPracticePreparationLock(contender,async()=>assert.fail('overlapping producer'),{waitMs:0}),{practiceFailure:'lock_busy'});
+  });
+  assert.equal(await withPracticePreparationLock(contender,async()=>true,{waitMs:0}),true);
+ }finally{await contender.end();}
+ console.log(JSON.stringify({practicePreparationLock:'passed',concurrentWriterBlocked:true,released:true}));
  let cube=await start({environment:'powered-cube'},'active-start');
  await checkParity(cube,{environment:'powered-cube'});
  // The actual mode-aware path must retain frozen scores and two original-

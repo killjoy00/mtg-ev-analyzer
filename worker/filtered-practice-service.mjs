@@ -29,17 +29,20 @@ export async function resolveFilteredScope(query,corpusVersion,{environment,setI
   if(!['mixed','powered-cube'].includes(environment))throw badRequest('Choose regular sets or Powered Cube for Custom Practice.');
   if(environment==='powered-cube'&&setIds.length)throw badRequest('Custom sets use regular Draft Runs.');
   const snapshot=await loadServingSnapshot(query,corpusVersion);
-  let wanted;
-  if(environment==='powered-cube')wanted=['powered-cube'];
+  let wanted,allSelectable;
+  if(environment==='powered-cube')wanted=allSelectable=['powered-cube'];
   else{
     const available=customSetsFromSnapshot(snapshot,day).map(s=>s.set_id);
+    allSelectable=available;
     if(setIds.some(id=>!available.includes(id)))throw badRequest('Choose sets that are available for practice.');
     wanted=setIds.length?[...new Set(setIds)]:available;
   }
+  const required=playerDifficulty&&requireAllRatings?allSelectable:wanted;
   const ready=new Set((await query(
     'SELECT set_id FROM draft_run_filtered_practice_ready WHERE snapshot_id=$1::bigint AND revision=$2::bigint AND layout_sha256=$3 AND attribute_version=$4 AND set_id=ANY($5::text[])',
-    [snapshot.id,snapshot.revision,FILTER_LAYOUT_SHA256,FILTERED_PRACTICE_ATTRIBUTE_VERSION,toPgArray(wanted)],
+    [snapshot.id,snapshot.revision,FILTER_LAYOUT_SHA256,FILTERED_PRACTICE_ATTRIBUTE_VERSION,toPgArray(required)],
   )).rows.map(r=>r.set_id));
+  if(playerDifficulty&&requireAllRatings&&(!required.length||required.some(id=>!ready.has(id))))throw updating();
   const scoped=setIds.length||environment==='powered-cube'?wanted:wanted.filter(id=>ready.has(id));
   if(!scoped.length||scoped.some(id=>!ready.has(id)))throw updating();
   let playerRatingScope=null;
@@ -129,9 +132,10 @@ export async function filteredPracticeValues(query,corpusVersion,{environment,se
 export async function practiceFiltersReady(query,corpusVersion,day){
  if(!practiceDifficultyEnabled())return true;
  try{
-  const ctx=await loadPracticeContext(query,{day,corpusVersion});
-  await loadPracticeRatingScope(query,ctx,'mixed');
-  return true;
+  // Use the same strict prerequisites as filtered starts/counts: complete
+  // base filter inventory for every selectable set AND calibrated ratings.
+  const scope=await resolveFilteredScope(query,corpusVersion,{environment:'mixed',day,playerDifficulty:true,requireAllRatings:true});
+  return await servingRevisionMatches(query,scope.snapshot.revision);
  }catch{return false;}
 }
 export {updating as filteredPracticeUpdating};
