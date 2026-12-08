@@ -635,7 +635,7 @@ test('complete seven-image diagnostic survives paragraph normalization and resum
   const text=blocks.map(b=>b.type==='image'?{type:'image',id:b.id,alt_sha256:nativeHash(b.alt)}:{type:b.type,sha256:nativeHash(b.text)});
   const manifest=media.map(m=>({id:m.id,width:m.width,height:m.height,bytes:m.png.length,sha256:nativeHash(m.png)}));
   const pack={text_manifest:text,media_manifest:manifest,body_sha256:nativeHash(text),manifest_sha256:nativeHash(manifest)};
-  let newDrafts=0,readbacks=0;
+  let newDrafts=0,readbacks=0,restrictProbe=false;
   const html='<style>body{font:16px sans-serif}#wrap{position:relative;margin:25px 0 0 100px;width:540px}#body p{min-height:24px;line-height:24px;margin:8px 0}#body img{display:block;width:320px;height:160px}#body{outline:none} [data-tag=remirror-floating-insertion-button]{position:absolute;left:-40px;top:0;transform:translateY(var(--insertion-top));width:24px;height:var(--insertion-height);opacity:0;cursor:pointer}#wrap:hover [data-tag=remirror-floating-insertion-button]{opacity:1}[data-tag=remirror-floating-insertion-button]::after{content:"+"}#menu,#upload{position:fixed;top:60px;left:700px;background:white;padding:12px;border:1px solid black;z-index:10}</style>'+
    '<header><span>Saved</span><span>Create</span><span>Preview</span><button id="next">Next</button></header>'+
    '<main><textarea data-testid="post-title" aria-label="Title"></textarea><div id="wrap" data-tag="text-editor-remirror-wrapper"><div id="body" class="ProseMirror" contenteditable="true"><p><br></p></div><div data-tag="remirror-floating-insertion-button" aria-hidden="true" style="--insertion-top:0px;--insertion-height:24px"></div></div></main>'+
@@ -648,7 +648,10 @@ test('complete seven-image diagnostic survives paragraph normalization and resum
    if(p==='/edit/about')return route.fulfill({contentType:'text/html',body:'<label>Patreon URL<input value="PackOne"></label>'});
    if(p==='/home')return route.fulfill({contentType:'text/html',body:'<nav><button id="create">Create</button><div id="menu" role="menu" hidden><a role="menuitem" href="/PackOne/posts/'+draftId+'/edit?fixture=create">Post</a></div></nav><script>document.querySelector("#create").onclick=()=>document.querySelector("#menu").hidden=false</script>'});
    if(new URL(route.request().url()).searchParams.get('fixture')==='create')newDrafts++;
-   else if(route.request().frame().page()!==page)readbacks++;
+   else if(route.request().frame().page()!==page){
+    readbacks++;
+    if(restrictProbe)return route.fulfill({contentType:'text/html',body:html.replace('name="audience" checked>Everyone','name="audience">Everyone').replace('name="audience">Free and paid members','name="audience" checked>Free and paid members')});
+   }
    return route.fulfill({contentType:'text/html',body:html});
   });
   await page.goto(origin+'/home');
@@ -666,10 +669,21 @@ test('complete seven-image diagnostic survives paragraph normalization and resum
   assert.doesNotMatch(JSON.stringify(report),/123456789|Synthetic before|fixture-title|https:\/\//);
   assert.equal(await page.locator('#body img').count(),1);
   assert.equal(await page.evaluate(()=>window.fixtureNormalized>0),true,'normalization changed the raw paragraph count when clearing the second marker');
+  restrictProbe=true;
+  await page.goto(origin+'/home');
+  await assert.rejects(()=>publishNativeInEditor(opts),error=>error.nativeDiagnosticCode==='native-diagnostic-navigation-preview-audience');
+  const failedConfirmation=JSON.parse(await readFile(join(local,'PackOneWeekly','native-diagnostic-report.json'),'utf8'));
+  assert.equal(failedConfirmation.stage,'confirmation');
+  assert.equal(failedConfirmation.previewState,'saved-audience');
+  assert.equal(failedConfirmation.mediaIndex,7,'resumed draft reports all completed images even without new uploads');
+  assert.equal(await page.locator('article img').count(),7);
+  assert.equal(newDrafts,1);
+  assert.equal(readbacks,1);
+  restrictProbe=false;
   await page.goto(origin+'/home');
   assert.deepEqual(await publishNativeInEditor(opts),{diagnosticVerified:true});
-  assert.equal(newDrafts,1,'the second diagnostic reopens its original draft');
-  assert.equal(readbacks,2,'both Preview checks independently verify the saved seven-image draft');
+  assert.equal(newDrafts,1,'each diagnostic reopens its original draft');
+  assert.equal(readbacks,3,'failed saved-audience proof and both final Preview checks independently read the exact draft');
   assert.equal(await page.locator('article img').count(),7);
   assert.equal(await page.getByRole('button',{name:'Publish',exact:true}).isEnabled(),true);
   assert.equal(await page.evaluate(()=>localStorage.getItem('fixture-published')),null);
