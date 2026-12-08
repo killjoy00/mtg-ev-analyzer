@@ -101,7 +101,7 @@ async function apply(){
 const allowedStages=new Set(['creator','create','editor','audience','text','inline-upload','draft-validation','confirmation','publish','verified']);
 const allowedTags=new Set(['DIV','SPAN','BUTTON','INPUT','LABEL','A','P','H2','H3','SECTION','ASIDE','SVG','other']);
 const allowedRoles=new Set(['button','menuitem','option','radio','dialog','heading','menu','textbox','none']);
-const reportNames=['Basics','Image','Paywall','Video','Audio','Others','Button','Divider','Attachments','Upload image','Select image file','Confirm','Cancel','Next','Publish','Saved','Everyone'];
+const reportNames=['Basics','Image','Paywall','Video','Audio','Others','Button','Divider','Attachments','Upload image','Select image file','Confirm','Cancel','Next','Publish','Saved','Everyone','Back','Create','Preview','Preview post','Audience','Who can access this post','More options','Public','Free access','Paid access','Free and paid members','Free members only','Free members and public visitors'];
 const count=(value,max)=>Number.isInteger(value)&&value>=0&&value<=max?value:0;
 const desc=value=>({tag:allowedTags.has(value?.tag)?value.tag:'other',role:allowedRoles.has(value?.role)?value.role:'none',ariaHidden:value?.ariaHidden===true,disabled:value?.disabled===true,visible:value?.visible===true});
 async function report(){
@@ -119,7 +119,8 @@ async function report(){
  const markerState=['lookup-missing','lookup-ambiguous','lookup-unsafe','selection','clear','caret','line'].includes(d.markerState)?d.markerState:null;
  const plusState=['missing','ambiguous','caret-lost','hidden','geometry','blocked','click'].includes(d.plusState)?d.plusState:null;
  const clearState=['marker-present','content-changed','slot-missing','slot-ambiguous','slot-unsafe','slot-shifted'].includes(d.clearState)?d.clearState:null;
- const text=JSON.stringify({version:1,stage:allowedStages.has(d.stage)?d.stage:'unknown',code,mediaIndex:count(d.mediaIndex,10),markerState,clearState,plusState,layout,controls},null,2);
+ const previewState=['draft-changed','paywall','controls-unverified','restricted-summary','unrecognized-layout','saved-readback-failed','preview-changed'].includes(d.previewState)?d.previewState:null;
+ const text=JSON.stringify({version:1,stage:allowedStages.has(d.stage)?d.stage:'unknown',code,mediaIndex:count(d.mediaIndex,10),markerState,clearState,plusState,previewState,layout,controls},null,2);
  console.log(text);
  const clip=spawnSync('clip.exe',[],{input:text,windowsHide:true});
  if(clip.status===0)console.log('Safe diagnostic report copied. Paste it into chat if needed.');
