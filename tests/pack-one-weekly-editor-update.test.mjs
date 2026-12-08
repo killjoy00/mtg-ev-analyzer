@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,readFile,writeFile,copyFile,cp,rm} from 'node:fs/promises';
-import {spawnSync,spawn} from 'node:child_process';
+import {spawnSync,spawn,execFileSync} from 'node:child_process';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {tmpdir} from 'node:os';
 import {join,dirname,resolve} from 'node:path';
@@ -13,8 +13,20 @@ test('actual Windows editor overlay updates compatible source and installed copi
   const bootstrap=process.env.PACKONE_EDITOR_BOOTSTRAP_TEST==='true';
   const bundle=resolve(bootstrap?'dist/weekly-editor-bootstrap':'dist/weekly-editor-update'),root=join(local,'extracted'),app=join(local,'PackOneWeekly');
   const manifest=JSON.parse(await readFile(join(bundle,'editor-update','manifest.json'),'utf8'));
-  const revision=bootstrap?manifest.bootstrap.base:'a'.repeat(40),installed=join(app,'release-'+revision);
-  const patch=manifest.patch,old=Buffer.from('// previously installed editor\n');
+  const revision=bootstrap?manifest.bootstrap.base:manifest.season?'b618b2fa7e1807b11d999e10c5ca941b6fc90795':'a'.repeat(40),installed=join(app,'release-'+revision);
+  const patch=manifest.patch,old=Buffer.from('// previously installed editor\n'),extras=manifest.season?.files||[];
+  const previous=new Map(extras.map(x=>[x.path,execFileSync('git',['show',revision+':'+x.path])]));
+  // Independently obtain the Windows checkout representation from Git's
+  // filters, as the original Windows installer copied it into runtime.
+  const previousWindows=new Map(extras.map(x=>[x.path,execFileSync('git',['-c','core.autocrlf=true','cat-file','--filters','--path='+x.path,revision+':'+x.path])]));
+  for(const x of extras){
+   assert.equal(hash(previous.get(x.path)),x.previousSha256);
+   if(manifest.version===4){
+    assert.notEqual(hash(previousWindows.get(x.path)),x.previousSha256,'historical Windows checkout must exercise different bytes: '+x.path);
+    assert.equal(hash(previousWindows.get(x.path)),x.previousWindowsSha256);
+   }
+  }
+  const oldBytes=(folder,path)=>manifest.version===4&&folder===root?previousWindows.get(path):previous.get(path);
   const make=async folder=>{
    await mkdir(join(folder,'runtime'),{recursive:true});
    await writeFile(join(folder,'PackOnePatreonPublisher.exe'),'fixture');
@@ -26,6 +38,7 @@ test('actual Windows editor overlay updates compatible source and installed copi
    }
    const editor=join(folder,'runtime',patch);
    await mkdir(dirname(editor),{recursive:true});await writeFile(editor,old);
+   for(const item of extras){const file=join(folder,'runtime',item.path);await mkdir(dirname(file),{recursive:true});await writeFile(file,oldBytes(folder,item.path));}
    if(bootstrap){
     await writeFile(join(folder,'runtime','patreon-post-read.mjs'),old);
     await writeFile(join(folder,'runtime','WeeklyPrivateBridge.exe'),old);
@@ -39,6 +52,7 @@ test('actual Windows editor overlay updates compatible source and installed copi
   const run=(...args)=>spawnSync(process.execPath,[script,...args],{env,encoding:'utf8',timeout:60000,windowsHide:true});
   const same=async expected=>{
    assert.equal(hash(await readFile(first)),expected);assert.equal(hash(await readFile(second)),expected);
+   for(const folder of [root,installed])for(const item of extras)assert.equal(hash(await readFile(join(folder,'runtime',item.path))),expected===manifest.sha256?item.sha256:hash(oldBytes(folder,item.path)));
    if(bootstrap)for(const folder of [root,installed]){
     for(const [name,digest] of [['patreon-post-read.mjs',manifest.bootstrap.readerSha256],['WeeklyPrivateBridge.exe',manifest.bootstrap.bridgeSha256]])
      assert.equal(hash(await readFile(join(folder,'runtime',name))),expected===manifest.sha256?digest:hash(old));
@@ -51,6 +65,7 @@ test('actual Windows editor overlay updates compatible source and installed copi
   const again=run();assert.equal(again.status,0,again.stdout+'\n'+again.stderr);
   await same(manifest.sha256);
   await writeFile(first,old);await writeFile(second,old);
+  for(const folder of [root,installed])for(const item of extras)await writeFile(join(folder,'runtime',item.path),oldBytes(folder,item.path));
   if(bootstrap)for(const folder of [root,installed])for(const name of ['patreon-post-read.mjs','WeeklyPrivateBridge.exe'])await writeFile(join(folder,'runtime',name),old);
   if(bootstrap){
    const bridge=join(root,'editor-update','WeeklyPrivateBridge.exe'),saved=await readFile(bridge);
@@ -61,10 +76,18 @@ test('actual Windows editor overlay updates compatible source and installed copi
   const original=await readFile(payload);await writeFile(payload,'corrupted');
   assert.notEqual(run().status,0);await same(hash(old));
   await writeFile(payload,original);
-  const dep=join(installed,'runtime','weekly-native-contract.mjs'),saved=await readFile(dep);
+  const dep=join(installed,'runtime','weekly-patreon-contract.mjs'),saved=await readFile(dep);
   await writeFile(dep,'incompatible');
   assert.notEqual(run().status,0);await same(hash(old));
   await writeFile(dep,saved);
+  if(extras.length){
+   const extraPayload=join(root,'editor-update','season-0.mjs'),original=await readFile(extraPayload);
+   await writeFile(extraPayload,'corrupted season update');assert.notEqual(run().status,0);await same(hash(old));await writeFile(extraPayload,original);
+   const target=join(installed,'runtime',extras[0].path);
+   await writeFile(target,Buffer.concat([oldBytes(installed,extras[0].path),Buffer.from('\n// unreviewed change\n')]));
+   const rejected=run();assert.notEqual(rejected.status,0);assert.match(rejected.stderr,/installed copy: weekly-native-contract\.mjs/);
+   assert.equal(hash(await readFile(first)),hash(old));assert.equal(hash(await readFile(second)),hash(old));await writeFile(target,oldBytes(installed,extras[0].path));await same(hash(old));
+  }
   // Actual Windows file lock, held by another process. The existing GUI
   // uses the same byte range. No update can be applied while it is held.
   const ready=join(local,'lock-ready'),release=join(local,'lock-release');

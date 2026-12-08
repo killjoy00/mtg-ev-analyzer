@@ -8,6 +8,9 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 const bootstrap=process.argv.includes('--bootstrap');
 const root=process.cwd(),output=resolve(bootstrap?'dist/weekly-editor-bootstrap':'dist/weekly-editor-update');
 const bootstrapBase='b618b2fa7e1807b11d999e10c5ca941b6fc90795';
+const seasonBase='945b5d339eede3914409bdd62fe65a8af6a269bc';
+const seasonFiles=['weekly-native-contract.mjs','scripts/pack-one-weekly-editorial.mjs','scripts/pack-one-season-render.mjs','scripts/pack-one-weekly-native-runner.mjs','scripts/pack-one-patreon-publisher.mjs'];
+
 const tracked=new Set(execFileSync('git',['ls-files','-z'],{encoding:'utf8'}).split('\0').filter(Boolean));
 const revision=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
 const patch='scripts/pack-one-weekly-native-editor.mjs';
@@ -34,13 +37,31 @@ while(todo.length){
    todo.push(dependency);
   }
  }
- if(file!==patch&&!(bootstrap&&file==='patreon-post-read.mjs'))requires[file]=hash(bytes);
+ if(file!==patch&&!(bootstrap&&file==='patreon-post-read.mjs')&&(bootstrap||!seasonFiles.includes(file)))requires[file]=hash(bytes);
 }
 if(!visited.has(patch)||!/^[a-f0-9]{40}$/.test(revision))throw Error('editor-update-revision');
 await mkdir(join(output,'editor-update'),{recursive:true});
 const payload=await readFile(patch);
 await writeFile(join(output,'editor-update','native-editor.mjs'),payload);
 const manifest={version:1,revision,patch,sha256:hash(payload),requires};
+if(!bootstrap){
+ const extras=[];
+ for(const [i,path] of seasonFiles.entries()){
+  if(!visited.has(path))throw Error('season-update-dependency-missing');
+  const bytes=await readFile(path);
+  const previous=execFileSync('git',['show',seasonBase+':'+path],{maxBuffer:2*1024*1024});
+  // Historical installers copied the Windows working tree, not the raw Git
+  // blob. Authorize both exact reviewed serializations, never arbitrary edits
+  // or normalized installed files. These five payloads are UTF-8 JS only.
+  const source=previous.toString('utf8');
+  if(!Buffer.from(source,'utf8').equals(previous)||source.includes('\0'))throw Error('season-update-previous-source-invalid');
+  const previousWindows=Buffer.from(source.replace(/\r?\n/g,'\r\n'),'utf8');
+  const filename='season-'+i+'.mjs';
+  await writeFile(join(output,'editor-update',filename),bytes);
+  extras.push({path,sha256:hash(bytes),previousSha256:hash(previous),previousWindowsSha256:hash(previousWindows)});
+ }
+ manifest.version=4;manifest.season={base:seasonBase,files:extras};
+}
 if(bootstrap){
  if(!visited.has('patreon-post-read.mjs'))throw Error('bootstrap-reader-not-packaged');
  const reader=await readFile('patreon-post-read.mjs');
@@ -57,4 +78,4 @@ for(const [name,args] of [['UpdatePublisher.cmd',''],['CopyDiagnosticReport.cmd'
  const confirmation=args===' --reset'?'choice /C YN /M "Reset only after deleting the synthetic diagnostic draft in Patreon Library?"\r\nif errorlevel 2 exit /b 0\r\n':'';
  await writeFile(join(output,name),'@echo off\r\nsetlocal\r\n'+confirmation+'if not exist "%~dp0runtime\\node.exe" (\r\n  echo Extract this small ZIP into the existing publisher folder, next to PackOnePatreonPublisher.exe.\r\n  pause\r\n  exit /b 1\r\n)\r\n"%~dp0runtime\\node.exe" "%~dp0editor-update\\apply-editor-update.mjs"'+args+'\r\nset "RESULT=%ERRORLEVEL%"\r\npause\r\nexit /b %RESULT%\r\n','utf8');
 }
-console.log(bootstrap?'One-time editor and bridge upgrade assembled; no browser, shell, secrets or production content.':'Editor-only update assembled; no browser, executable, secrets, or production content.');
+console.log(bootstrap?'One-time editor and bridge upgrade assembled; no browser, shell, secrets or production content.':'Editor and native season update assembled; no browser, executable, secrets, or production content.');

@@ -7,7 +7,7 @@ import {fixturePool,textTypes} from './support/postgres-fixture.mjs';
 const pool=fixturePool(),client=await pool.connect();
 const q=(text,values=[])=>client.query({text,values,types:textTypes});
 const first=async(...args)=>(await q(...args)).rows[0];
-const migration=readFileSync('migrations/0083_private_patreon_season_receipts.sql','utf8');
+const migration=readFileSync('migrations/0083_private_patreon_season_receipts.sql','utf8'),nativeMigration=readFileSync('migrations/0103_native_season_results.sql','utf8');
 const at='2021-01-15T18:00:00Z',day='2021-01-15',old='season-fixture-'+randomUUID(),next='season-fixture-'+randomUUID();
 const key='pack-one-season:results:'+old,guideKey='pack-one-season:guide:'+next,hash='a'.repeat(64),link='https://www.patreon.com/posts/999999999997';
 try{
@@ -17,14 +17,25 @@ try{
  await q('INSERT INTO draft_run_seasons(id,set_id,set_name,set_release_date,start_date,end_date,established_by_day) VALUES($1,$1,$2,$3,$3,$4,$3),($5,$5,$6,$7,$7,NULL,$7)',[old,'Fixture old','2020-12-01','2021-01-14',next,'Fixture next',day]);
  await q('UPDATE draft_run_season_reconciliation_state SET last_reconciled_day=$1 WHERE singleton',[day]);
  await q("UPDATE results_launch SET launch_at='2020-01-01T00:00:00Z' WHERE singleton");
- const claim=async(k,kind,sid,milestone)=>q("INSERT INTO patreon_season_runs(post_key,kind,season_id,milestone,evidence_sha256,title,body,state,image_sha256,image_width,image_height,snapshot_ticket_sha256) VALUES($1,$2,$3,$4,$5,'Fixture post','Fixture body','claimed',$5,960,4000,$5)",[k,kind,sid,milestone,hash]);
+ await q(nativeMigration);
+ const legacyClaim=async(k,kind,sid,milestone)=>q("INSERT INTO patreon_season_runs(post_key,kind,season_id,milestone,evidence_sha256,title,body,state,image_sha256,image_width,image_height,snapshot_ticket_sha256) VALUES($1,$2,$3,$4,$5,'Fixture post','Fixture body','claimed',$5,960,4000,$5)",[k,kind,sid,milestone,hash]);
+ const claim=async(k,kind,sid,milestone)=>kind==='season-results'?
+  q("INSERT INTO patreon_season_runs(post_key,kind,season_id,milestone,evidence_sha256,title,body,state,transport,native_text_manifest,native_body_sha256,native_media_manifest,native_manifest_sha256,snapshot_ticket_sha256) VALUES($1,$2,$3,$4,$5,'Fixture post','Fixture body','claimed','native','[{}]'::jsonb,$5,'[{},{},{},{}]'::jsonb,$5,$5)",[k,kind,sid,milestone,hash]):legacyClaim(k,kind,sid,milestone);
+ await q('SAVEPOINT old_client');
+ await assert.rejects(()=>legacyClaim(key,'season-results',old,day),/SEASON_NATIVE_REQUIRED/);
+ await q('ROLLBACK TO SAVEPOINT old_client');
  await claim(key,'season-results',old,day);
+ await q('SAVEPOINT immutable');
+ await assert.rejects(()=>q("UPDATE patreon_season_runs SET native_manifest_sha256=$2 WHERE post_key=$1",[key,'c'.repeat(64)]),/SEASON_TRANSPORT_IMMUTABLE/);
+ await q('ROLLBACK TO SAVEPOINT immutable');
  const admit=(k,rows)=>first('SELECT pack1_patreon_season_admit($1,$2::jsonb) ok',[k,JSON.stringify(rows)]);
  assert.equal((await admit(key,[])).ok,'f','default-disabled and wrong date');
  // Freeze the season gate clock and cutoff in this disposable transaction only.
  // Use a historical fixture timestamp so the shared, unmodified publication
  // helper's now() guard is exercised without accepting future publication.
- await q(migration.replaceAll('clock_timestamp()', "('"+at+"'::timestamptz)").replaceAll('2026-11-30T15:33:00Z','2020-01-01T00:00:00Z'));
+ const freeze=sql=>sql.replaceAll('clock_timestamp()', "('"+at+"'::timestamptz)").replaceAll('2026-11-30T15:33:00Z','2020-01-01T00:00:00Z');
+ await q(freeze(migration));
+ await q(freeze(nativeMigration));
  assert.equal((await admit(key,[])).ok,'f','owner has not enabled results');
  await q('UPDATE patreon_season_config SET results_enabled_from=$1 WHERE singleton',[day]);
  const make=async()=>{
@@ -52,6 +63,13 @@ try{
  await q('UPDATE players SET public_identity_hidden_at=NULL WHERE id=$1',[c.player]);
  assert.equal((await admit(key,placements)).ok,'t');
  assert.equal((await admit(key,placements)).ok,'f','no second handoff');
+ const confirm=(rows=placements)=>first('SELECT pack1_patreon_season_native_confirm($1,$2::jsonb) ok',[key,JSON.stringify(rows)]);
+ assert.equal((await confirm(placements.slice(0,1))).ok,'f','exact admitted placements required');
+ await q('UPDATE results_preferences SET exclude_publications=true WHERE auth_user_id=$1',[b.auth_id]);
+ assert.equal((await confirm()).ok,'f','changed consent before Publish blocks confirmation');
+ await q('UPDATE results_preferences SET exclude_publications=false WHERE auth_user_id=$1',[b.auth_id]);
+ assert.equal((await confirm()).ok,'t');
+ assert.equal((await confirm()).ok,'f','one-shot publish confirmation');
  await q('SELECT * FROM pack1_begin_account_deletion($1::uuid,$2::uuid)',[b.auth_id,b.player]);
  const pending=await first('SELECT auth_user_id,deletion_requested_at FROM patreon_season_pending_names WHERE post_key=$1 AND name_to_remove=$2',[key,b.name]);
  assert.equal(pending.auth_user_id,null);assert.ok(pending.deletion_requested_at);

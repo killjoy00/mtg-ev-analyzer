@@ -3,6 +3,13 @@ on:
   pull_request:
     paths:
       - 'scripts/pack-one-weekly-native-editor.mjs'
+      - 'scripts/pack-one-weekly-native-runner.mjs'
+      - 'scripts/pack-one-patreon-publisher.mjs'
+      - 'scripts/pack-one-weekly-editorial.mjs'
+      - 'scripts/pack-one-season-render.mjs'
+      - 'weekly-native-contract.mjs'
+      - 'tests/pack-one-season-publisher.test.mjs'
+      - 'tests/pack-one-season-render-browser.mjs'
       - 'scripts/package-weekly-editor-update.mjs'
       - 'scripts/patreon-desktop/apply-editor-update.mjs'
       - 'tests/pack-one-weekly-native.test.mjs'
@@ -13,6 +20,13 @@ on:
     branches: [main]
     paths:
       - 'scripts/pack-one-weekly-native-editor.mjs'
+      - 'scripts/pack-one-weekly-native-runner.mjs'
+      - 'scripts/pack-one-patreon-publisher.mjs'
+      - 'scripts/pack-one-weekly-editorial.mjs'
+      - 'scripts/pack-one-season-render.mjs'
+      - 'weekly-native-contract.mjs'
+      - 'tests/pack-one-season-publisher.test.mjs'
+      - 'tests/pack-one-season-render-browser.mjs'
       - 'scripts/package-weekly-editor-update.mjs'
       - 'scripts/patreon-desktop/apply-editor-update.mjs'
       - 'tests/pack-one-weekly-native.test.mjs'
@@ -29,6 +43,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -41,7 +56,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Chromium installation failed' }
       - name: Verify native protocol and actual Chromium editor flow
         run: |
-          node --test tests/pack-one-weekly-native.test.mjs tests/pack-one-patreon-publisher.test.mjs tests/pack-one-weekly-render-browser.mjs
+          node --test tests/pack-one-weekly-native.test.mjs tests/pack-one-patreon-publisher.test.mjs tests/pack-one-weekly-render-browser.mjs tests/pack-one-season-publisher.test.mjs tests/pack-one-season-render-browser.mjs
           if ($LASTEXITCODE -ne 0) { throw 'Editor regression failed' }
       - name: Assemble and test the actual update on Windows
         run: |
@@ -74,4 +89,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "patreon-editor-update-${{ github.sha }}" dist/PackOnePatreonEditorUpdate.zip dist/EditorUpdateSHA256.txt --repo "${{ github.repository }}" --latest=false --target "${{ github.sha }}" --title 'Pack One Patreon Editor Update' --notes 'Close the publisher. Extract this small ZIP into your existing publisher folder next to PackOnePatreonPublisher.exe. Double-click UpdatePublisher.cmd. It verifies the exact compatible runtime and patches only the editor script. Existing pairing, browser login, application and other lanes remain unchanged. Reopen the same executable and run the draft-only test while native recaps are paused. CopyDiagnosticReport.cmd copies only sanitized structural diagnostics. No automatic publication or remote code download.'
+          gh release create "patreon-editor-update-${{ github.sha }}" dist/PackOnePatreonEditorUpdate.zip dist/EditorUpdateSHA256.txt --repo "${{ github.repository }}" --latest=false --target "${{ github.sha }}" --title 'Pack One Patreon Editor Update' --notes 'Close the publisher. Extract this small ZIP into your existing publisher folder next to PackOnePatreonPublisher.exe. Double-click UpdatePublisher.cmd. It verifies the exact compatible runtime and patches the editor and the small native season-results script set. Existing pairing, browser login, application and historical receipts remain unchanged. Reopen the same executable. The native season lane requires the separately verified backend release; no early or composite results fallback. CopyDiagnosticReport.cmd copies only sanitized structural diagnostics. No automatic publication or remote code download.'
