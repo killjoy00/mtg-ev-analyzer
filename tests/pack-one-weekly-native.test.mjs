@@ -25,8 +25,12 @@ test('semantic and ordered media manifest binds title, links, winner emphasis, i
  assert.equal(matchNativeElements(elements,pack,{exact:true,publicView:true}),true);
  assert.equal(matchNativeElements([{type:'p',text:'Unrelated page text',links:[]},...elements],pack,{publicView:true}),true);
  assert.equal(matchNativeElements([...elements,...elements],pack,{publicView:true}),false);
- const changed=structuredClone(elements);changed.find(x=>x.type==='image').alt='Wrong panel';
- assert.equal(matchNativeElements(changed,pack,{exact:true}),false);
+ const changed=structuredClone(elements);changed.find(x=>x.type==='image').alt='Provider description';
+ assert.equal(matchNativeElements(changed,pack,{exact:true}),true,'alt text is optional');
+ delete changed.find(x=>x.type==='image').alt;
+ assert.equal(matchNativeElements(changed,pack,{exact:true}),true,'missing alt text is optional');
+ changed.find(x=>x.type==='image').width=1;
+ assert.equal(matchNativeElements(changed,pack,{exact:true}),false,'invalid image dimensions are not optional');
  const clipped=structuredClone(elements);clipped.find(x=>x.type==='image').right=700;
  assert.equal(matchNativeElements(clipped,pack,{publicView:true}),false);
  const demoted=structuredClone(elements);demoted.find(x=>x.bold).bold=false;
