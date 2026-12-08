@@ -46,6 +46,12 @@ INGESTION_RELEVANT_PATHS = (
     'scripts/set_policy.py',
     'scripts/source-snapshot-manifest.mjs',
     'scripts/verify-neon-schema.mjs',
+    'scripts/importer_identity.py',
+    'scripts/premier_archive.py',
+    'scripts/v7-corpus.mjs',
+    'scripts/v7-new-set-import.mjs',
+    'scripts/v7-new-set-parents.mjs',
+    'data/v7-difficulty-policy.json',
     'worker/serving-statistics.mjs',
     'worker/trophy-import.mjs',
 )

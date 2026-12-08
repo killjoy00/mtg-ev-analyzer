@@ -6,7 +6,8 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import readline from 'node:readline';
 import {createHash} from 'node:crypto';
-import {validateDraftRunPuzzle, interestingDraftRunPuzzle, draftRunDifficulty, DRAFT_RUN_CORPUS_VERSION, V5_CORPUS_VERSION, V5_CONTEXT_MODEL_VERSION, V6_CORPUS_VERSION, V6_CONTEXT_MODEL_VERSION, V7_CORPUS_VERSION} from '../draft-run.mjs';
+import {validateDraftRunPuzzle, interestingDraftRunPuzzle, draftRunDifficulty, DRAFT_RUN_CORPUS_VERSION, V5_CORPUS_VERSION, V5_CONTEXT_MODEL_VERSION, V6_CORPUS_VERSION, V6_CONTEXT_MODEL_VERSION, V7_CORPUS_VERSION, V7_CONTEXT_MODEL_VERSION} from '../draft-run.mjs';
+import {verifyProvenance as verifyV7NewSet} from './v7-new-set-import.mjs';
 import {refreshServingStatistics} from '../worker/serving-statistics.mjs';
 import {corpusDatabase} from './neon-corpus-db.mjs';
 import {sameSourceSnapshotManifest} from './source-snapshot-manifest.mjs';
@@ -28,7 +29,11 @@ const allowed=new Set(registry.sets.map(s=>s.id));
 // They are inputs to the v7 rescoring build, never served as they are.
 if(DRAFT_RUN_CORPUS_VERSION===V7_CORPUS_VERSION&&catalog.corpus_version===V6_CORPUS_VERSION)throw Error('Import holds v7 parent puzzles; rescore them with the v7 new-set build before loading');
 if(!catalog.complete || Object.keys(catalog.errors).length || catalog.corpus_version!==DRAFT_RUN_CORPUS_VERSION) throw Error('Incomplete or incompatible import');
-if(catalog.sets.some(s=>s.model_version!==registry.model_version))throw Error('Import and baseline model versions differ');
+// A v7 import is a new set rescored by the v7 new-set build (scripts/v7-new-set-import.mjs)
+// and must carry that provenance; the checked-in baseline registry is still the v10 one.
+const v7Import=catalog.corpus_version===V7_CORPUS_VERSION;
+if(v7Import)for(const s of catalog.sets)verifyV7NewSet(s);
+if(catalog.sets.some(s=>s.model_version!==(v7Import?V7_CONTEXT_MODEL_VERSION:registry.model_version)))throw Error('Import and baseline model versions differ');
 if(new Set(catalog.requested_sets).size!==catalog.sets.length || catalog.sets.some(s=>!catalog.requested_sets.includes(s.id)))throw Error('Set accounting mismatch');
 async function hash(file) { const h=createHash('sha256'); for await(const c of fs.createReadStream(file)) h.update(c);return h.digest('hex'); }
 async function* records(file) { const lines=readline.createInterface({input:fs.createReadStream(file).pipe(zlib.createGunzip()),crlfDelay:Infinity});for await(const line of lines) if(line)yield JSON.parse(line); }
@@ -104,6 +109,14 @@ async function loadSet(s) {
 }
 let next=0;
 await Promise.all(Array.from({length:4},async()=>{while(next<catalog.sets.length)await loadSet(catalog.sets[next++]);}));
+// v7 ratings (gameplay-risk-v1), as the v7 release prepares them for every stored set.
+if(v7Import){
+  const difficultyPolicy=JSON.parse(fs.readFileSync('data/v7-difficulty-policy.json'));
+  for(const s of catalog.sets)if(s.total_puzzles){
+    const r=(await query('SELECT pack1_prepare_v7_difficulty($1,$2::jsonb)::int inserted',[s.id,JSON.stringify(difficultyPolicy)])).rows[0];
+    console.log(s.id,Number(r.inserted),'v7 difficulty ratings prepared');
+  }
+}
 await refreshServingStatistics(query);
 if(copyArtifacts.length){
   // The optional editorial schema may not yet have been released. Keep

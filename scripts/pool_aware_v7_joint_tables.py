@@ -608,13 +608,19 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
     if production is not None:
         if phase not in ('shadow', 'shipped'):
             raise ValueError('the production shadow belongs to the isolated shadow or shipped phase (not the read)')
-        import psycopg
         import pool_aware_v7_joint_production as prod
         connection_file, policy, private_output = production
-        with psycopg.connect(Path(connection_file).read_text().strip(), autocommit=False,
-                             options='-c default_transaction_read_only=on -c statement_timeout=120000 '
-                                     '-c application_name=packone-v7-joint-shadow') as conn:
-            puzzles, production_audit = prod.puzzles(conn, read_json(policy), sid)
+        if policy is None:
+            # New set (issue #1728): its parents are not stored yet. They come
+            # from the importer's own output, filtered exactly as the stored
+            # membership (scripts/v7-new-set-parents.mjs), in the same row shape.
+            puzzles, production_audit = prod.parent_rows(connection_file, sid)
+        else:
+            import psycopg
+            with psycopg.connect(Path(connection_file).read_text().strip(), autocommit=False,
+                                 options='-c default_transaction_read_only=on -c statement_timeout=120000 '
+                                         '-c application_name=packone-v7-joint-shadow') as conn:
+                puzzles, production_audit = prod.puzzles(conn, read_json(policy), sid)
         # The model's pick window (picks 1-10, Cube 1-11; the training rows'
         # domain): later stored picks are reported, never scored by extrapolation.
         inside = [z for z in puzzles if z['pick'] <= max_pick]
@@ -759,13 +765,18 @@ def main():
     p.add_argument('--training-limit', type=float, help='development cold-start study: earliest fraction of training drafts')
     p.add_argument('--connection-file', type=Path, help='shadow phase only: read-only production shadow')
     p.add_argument('--policy', type=Path, help='pinned production membership policy')
+    p.add_argument('--parent-rows', type=Path,
+                   help='shipped phase, new set only: parent rows from v7-new-set-parents.mjs (private)')
     p.add_argument('--private-output', type=Path, help='local-only puzzle identity map; never upload')
     p.add_argument('--metadata-output', type=Path, help='shadow phase: card metadata for the shadow report')
     a = p.parse_args()
     if a.self_test:
         self_test()
         return
-    production = (a.connection_file, a.policy, a.private_output) if a.connection_file else None
+    if a.connection_file and a.parent_rows:
+        p.error('use --connection-file or --parent-rows, not both')
+    production = ((a.connection_file, a.policy, a.private_output) if a.connection_file else
+                  (a.parent_rows, None, a.private_output) if a.parent_rows else None)
     tables(a.set, a.prior, a.snapshot, a.snapshot_sha256, a.output, a.phase, production, a.training_limit,
            metadata_out=a.metadata_output)
 

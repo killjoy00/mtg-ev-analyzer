@@ -18,6 +18,10 @@ on:
         description: 'Development-only comma-separated sets to rebuild/reverify when an artifact cache was evicted'
         required: false
         type: string
+      v7_fit_run_id:
+        description: 'Development-only: successful V7 new-set fit run whose sealed set is loaded at the v7 identity'
+        required: false
+        type: string
 permissions:
   contents: read
   actions: read
@@ -102,13 +106,52 @@ jobs:
         run: |
           python scripts/discover-corpus.py
           node scripts/register-corpus-sources.mjs "$RUNNER_TEMP/corpus.connection"
+      - name: Require a reviewed V7 new-set fit
+        if: ${{ inputs.v7_fit_run_id != '' && inputs.v7_fit_run_id != null }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ inputs.target || 'development' }}
+          RECOVERY_SETS: ${{ inputs.recovery_sets || '' }}
+          V7_FIT_RUN_ID: ${{ inputs.v7_fit_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$TARGET" == development && -z "$RECOVERY_SETS" && "$V7_FIT_RUN_ID" =~ ^[0-9]+$ ]] || { echo 'v7_fit_run_id is development-only and excludes recovery_sets' >&2; exit 1; }
+          gh run view "$V7_FIT_RUN_ID" --json conclusion,workflowName,headBranch | jq -e 'select(.conclusion=="success" and .workflowName=="V7 new-set fit" and .headBranch=="main")' >/dev/null
+          rm -rf "$RUNNER_TEMP/v7-fit"
+          gh run download "$V7_FIT_RUN_ID" --pattern 'v7-new-set-fit-*' --dir "$RUNNER_TEMP/v7-fit"
+          [ "$(find "$RUNNER_TEMP/v7-fit" -name fit.json | wc -l)" -eq 1 ]
       - name: Build, validate and ingest new Candidates
         if: ${{ (inputs.target || 'development') != 'production' }}
         env:
           TARGET: ${{ inputs.target || 'development' }}
           RECOVERY_SETS: ${{ inputs.recovery_sets || '' }}
+          V7_FIT_RUN_ID: ${{ inputs.v7_fit_run_id || '' }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
           set -euo pipefail
+          if [[ -n "$V7_FIT_RUN_ID" ]]; then
+            # A set that has no stored puzzles is built from its v7 new-set fit
+            # (.github/workflows/v7-new-set-fit.yml), not by the importer here.
+            umask 077
+            fit=$(find "$RUNNER_TEMP/v7-fit" -name fit.json)
+            set_id=$(jq -r .set_id "$fit")
+            sealed=$(find "$RUNNER_TEMP/v7-fit" -name "v7-new-set-$set_id.sealed")
+            [[ "$set_id" =~ ^[a-z0-9-]{2,40}$ && -f "$sealed" ]]
+            [ "$(sha256sum "$sealed" | cut -d' ' -f1)" = "$(jq -r .sealed_sha256 "$fit")" ]
+            tr ',' '\n' < generated/corpus-operations/pending.txt | grep -qx "$set_id" || { echo "$set_id is not a discovered pending set" >&2; exit 1; }
+            node scripts/v7-corpus-scores-seal.mjs open "$sealed" "$RUNNER_TEMP/v7-bundle.tar"
+            mkdir -p "$RUNNER_TEMP/v7-bundle"
+            tar -C "$RUNNER_TEMP/v7-bundle" -xf "$RUNNER_TEMP/v7-bundle.tar"
+            rm -f "$RUNNER_TEMP/v7-bundle.tar" generated/corpus-candidates/catalog.json
+            rm -rf "generated/corpus-candidates/$set_id"
+            printf '%s' "$set_id" > generated/corpus-operations/validated-sets.txt
+            node scripts/v7-new-set-import.mjs "$RUNNER_TEMP/v7-bundle" generated/corpus-candidates --bundle-sha256 "$(sha256sum "$sealed" | cut -d' ' -f1)" \
+              --builder-run-id "$GITHUB_RUN_ID" --builder-sha "$GITHUB_SHA" --ingestion-revision "$(python scripts/corpus_promotion_provenance.py revision)"
+            rm -rf "$RUNNER_TEMP/v7-bundle"
+            node scripts/load_all_trophies.mjs unused generated/corpus-candidates --validate-only
+            node scripts/load_all_trophies.mjs "$RUNNER_TEMP/corpus.connection" generated/corpus-candidates
+            exit 0
+          fi
           pending=$(cat generated/corpus-operations/pending.txt)
           sets="$pending"
           if [[ -n "$RECOVERY_SETS" ]]; then

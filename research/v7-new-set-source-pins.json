@@ -1,0 +1,36 @@
+{
+ "format": "v7-new-set-source-pins-1",
+ "purpose": "Raw public 17Lands archives of sets built directly at the served v7 identity (issue #1728). Checked against the importer's download in .github/workflows/v7-new-set-fit.yml; research/v6-build-source-pins.json stays at the 31 v6 environments.",
+ "sets": [
+  {
+   "id": "trk",
+   "status": "Candidate",
+   "source_policy": "v7-new-set",
+   "verified_on": "2026-12-08",
+   "source_archive": {
+    "url": "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.TRK.PremierDraftCombined.csv.gz",
+    "sha256": "88cce6cc81d87c1ae9920a83fd0dd82999ac54fc527cbfd16e05e6cf6d947fff",
+    "compressed_bytes": 59216039,
+    "etag": "\"eae0861e2da39c7e52450f7c14d53408-8\"",
+    "last_modified": "Tue, 08 Dec 2026 12:44:29 GMT",
+    "archive_format": "PremierDraftCombined",
+    "event_rows": {
+     "ContenderDraft": 50484,
+     "PremierDraft": 1530238
+    }
+   },
+   "skill_source": {
+    "url": "https://data.17landscapes.com/analysis_data/game_data/game_data_public.TRK.PremierDraftCombined.csv.gz",
+    "sha256": "adc19bf9aedd603b5e0d441788b8a3610445ba2616dd4003bc3f70fbdbae2841",
+    "compressed_bytes": 17270976,
+    "etag": "\"4f81355b4309d8c6d70c75e445b8acd9-3\"",
+    "last_modified": "Tue, 08 Dec 2026 12:44:09 GMT",
+    "archive_format": "PremierDraftCombined",
+    "event_rows": {
+     "ContenderDraft": 6417,
+     "PremierDraft": 194362
+    }
+   }
+  }
+ ]
+}
