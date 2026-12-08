@@ -7,6 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {dirname,join,resolve,relative,isAbsolute} from 'node:path';
 const here=dirname(fileURLToPath(import.meta.url)),root=dirname(here);
 const patch='scripts/pack-one-weekly-native-editor.mjs';
+const bootstrapBase='b618b2fa7e1807b11d999e10c5ca941b6fc90795';
 const hash=b=>createHash('sha256').update(b).digest('hex');
 const local=process.env.LOCALAPPDATA;
 const fail=message=>{throw Error(message);};
@@ -27,26 +28,43 @@ async function regular(base,name){
 async function manifest(){
  const data=JSON.parse(await readFile(await regular(here,'manifest.json'),'utf8'));
  const digest=/^[a-f0-9]{64}$/;
- if(!data||Object.keys(data).sort().join(',')!=='patch,requires,revision,sha256,version'||data.version!==1||data.patch!==patch||
+ const bootstrap=data?.version===2;
+ if(!data||Object.keys(data).sort().join(',')!==(bootstrap?'bootstrap,patch,requires,revision,sha256,version':'patch,requires,revision,sha256,version')||![1,2].includes(data.version)||data.patch!==patch||
     !/^[a-f0-9]{40}$/.test(data.revision)||!digest.test(data.sha256)||!data.requires||Array.isArray(data.requires))fail('Invalid update manifest.');
+ if(bootstrap&&(!data.bootstrap||Object.keys(data.bootstrap).sort().join(',')!=='base,bridgeSha256,readerSha256'||data.bootstrap.base!==bootstrapBase||!digest.test(data.bootstrap.readerSha256)||!digest.test(data.bootstrap.bridgeSha256)))fail('Invalid update manifest.');
  const entries=Object.entries(data.requires);
- if(entries.length<10||entries.length>500||entries.some(([p,h])=>!safeName(p)||p===patch||!digest.test(h))||
+ if(entries.length<10||entries.length>500||entries.some(([p,h])=>!safeName(p)||p===patch||p==='WeeklyPrivateBridge.exe'||bootstrap&&p==='patreon-post-read.mjs'||!digest.test(h))||
     !['package.json','package-lock.json','weekly-native-contract.mjs','weekly-patreon-contract.mjs','scripts/pack-one-patreon-publisher.mjs','scripts/pack-one-weekly-native-runner.mjs'].every(p=>Object.hasOwn(data.requires,p)))fail('Invalid compatibility manifest.');
  const bytes=await readFile(await regular(here,'native-editor.mjs'));
  if(hash(bytes)!==data.sha256||bytes.length>500000)fail('Update file failed SHA256 verification.');
- return {data,bytes};
+ const payloads=[{path:patch,filename:'native-editor.mjs',sha256:data.sha256,bytes}];
+ if(bootstrap){
+  const reader=await readFile(await regular(here,'patreon-post-read.mjs'));
+  const bridge=await readFile(await regular(here,'WeeklyPrivateBridge.exe'));
+  if(reader.length>500000||bridge.length>40*1024*1024||bridge.length<100000||bridge.toString('ascii',0,2)!=='MZ'||hash(reader)!==data.bootstrap.readerSha256||hash(bridge)!==data.bootstrap.bridgeSha256)fail('Update file failed SHA256 verification.');
+  payloads.push({path:'patreon-post-read.mjs',filename:'patreon-post-read.mjs',sha256:data.bootstrap.readerSha256,bytes:reader});
+  // Replace the bridge last. A power loss before it is replaced leaves
+  // the legacy bridge safely rejecting the new date-free feed.
+  payloads.push({path:'WeeklyPrivateBridge.exe',filename:'WeeklyPrivateBridge.exe',sha256:data.bootstrap.bridgeSha256,bytes:bridge});
+ }
+ return {data,payloads};
 }
-async function validate(folder,data){
+async function validate(folder,data,payloads){
  await regular(folder,'PackOnePatreonPublisher.exe');
  const runtime=join(folder,'runtime');
  await regular(runtime,'node.exe');
  const build=JSON.parse(await readFile(await regular(runtime,'build.json'),'utf8'));
  if(!/^[a-f0-9]{40}$/.test(build.revision))fail('Invalid installed publisher revision.');
+ if(data.bootstrap&&![data.bootstrap.base,data.revision].includes(build.revision))fail('This publisher runtime is incompatible. Use a matching full release once; no files were changed.');
  for(const [name,digest] of Object.entries(data.requires)){
   if(hash(await readFile(await regular(runtime,name)))!==digest)fail('This publisher runtime is incompatible. Use a matching full release once; no files were changed.');
  }
- const file=await regular(runtime,patch);
- return {runtime,revision:build.revision,file,old:await readFile(file)};
+ const files=[];
+ for(const payload of payloads){
+  const file=await regular(runtime,payload.path);
+  files.push({file,old:await readFile(file),payload});
+ }
+ return {runtime,revision:build.revision,files};
 }
 async function atomic(file,bytes){
  const temp=file+'.'+randomBytes(8).toString('hex')+'.tmp';
@@ -54,25 +72,27 @@ async function atomic(file,bytes){
  finally{await unlink(temp).catch(()=>{});}
 }
 async function apply(){
- const {data,bytes}=await manifest(),first=await validate(root,data);
+ const {data,payloads}=await manifest(),first=await validate(root,data,payloads);
  const folders=[first];
  // The existing application can copy its runtime under this exact base
  // revision for Windows sign-in. Patch the matching copy too, otherwise
  // reopening automatic mode could silently revert the editor fix.
  const installed=join(local,'PackOneWeekly','release-'+first.revision);
- if(await exists(installed)&&(await realpath(installed)).toLowerCase()!==(await realpath(root)).toLowerCase())folders.push(await validate(installed,data));
- const syntax=spawnSync(process.execPath,['--check',join(here,'native-editor.mjs')],{stdio:'ignore',windowsHide:true});
- if(syntax.status!==0)fail('Editor update failed syntax validation.');
+ if(await exists(installed)&&(await realpath(installed)).toLowerCase()!==(await realpath(root)).toLowerCase())folders.push(await validate(installed,data,payloads));
+ for(const payload of payloads.filter(p=>p.filename.endsWith('.mjs'))){
+  const syntax=spawnSync(process.execPath,['--check',join(here,payload.filename)],{stdio:'ignore',windowsHide:true});
+  if(syntax.status!==0)fail('Editor update failed syntax validation.');
+ }
  const changed=[];
  try{
-  for(const folder of folders){
-   if(hash(folder.old)===data.sha256)continue;
-   await atomic(folder.file,bytes);
-   changed.push(folder);
-   if(hash(await readFile(folder.file))!==data.sha256)fail('Editor update readback failed.');
+  for(const folder of folders)for(const item of folder.files){
+   if(hash(item.old)===item.payload.sha256)continue;
+   await atomic(item.file,item.payload.bytes);
+   changed.push(item);
+   if(hash(await readFile(item.file))!==item.payload.sha256)fail('Editor update readback failed.');
   }
  }catch(e){
-  for(const folder of changed.reverse())await atomic(folder.file,folder.old);
+  for(const item of changed.reverse())await atomic(item.file,item.old);
   throw e;
  }
  console.log('Editor update installed and verified: '+data.revision.slice(0,12));
