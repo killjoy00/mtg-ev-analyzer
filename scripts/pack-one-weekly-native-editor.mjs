@@ -517,6 +517,17 @@ async function publicChoice(page,{select=false}={}){
  let everyone=await findAudienceChoice(page,publicName,/^Everyone$/i,500);
  let heading=await control(page,publicOptionsHeading,0);
  if(!everyone){
+  // If the paid card is positively selected, do not open its More
+  // options as if it were the free settings. Change it only in select
+  // mode, and re-discover the details control after the UI updates.
+  const paid=await findAudienceChoice(page,paidName,/^Paid access$/i,0);
+  if(paid&&await selectedChoice(paid)){
+   if(!select)throw audienceError('native-diagnostic-audience-restricted');
+   const free=await findAudienceChoice(page,freeName,/^Free access$/i,1500);
+   if(!free)throw audienceError('native-diagnostic-audience-free');
+   await selectChoice(free);
+   if(!await waitSelected(free))throw audienceError('native-diagnostic-audience-free');
+  }
   let more=await control(page,moreControls,1000);
   if(!more){
    const free=await findAudienceChoice(page,freeName,/^Free access$/i,1500);
