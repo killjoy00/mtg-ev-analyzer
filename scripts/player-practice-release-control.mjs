@@ -47,12 +47,30 @@ export function playerPracticeMaintenanceEnabled(mode,{target,event,authorizedPr
  // No override for dormant scheduled/manual production maintenance.
  return mode!=='off';
 }
+// Only an explicit reviewed on request expands the protected release budget.
+export function practiceReleaseTimeoutMinutes(request,mode){
+ return reviewedPlayerPracticeRequest(request,mode)==='on'?120:35;
+}
 export function expectedPlayerPracticeMode(args){
  const values=args.filter(v=>v.startsWith('--expect-player-practice-difficulty='));
  if(!values.length)return null;
  const mode=values[0].split('=')[1];
  if(values.length!==1||!validMode(mode)||values[0]!=='--expect-player-practice-difficulty='+mode)throw Error('Invalid Practice difficulty expectation');
  return mode;
+}
+// Do not let newly committed desired mode on trigger scheduled writes
+// while the protected first activation has not actually deployed.
+export async function productionPracticeMaintenanceReady(mode,fetcher=fetch){
+ if(!validMode(mode))throw Error('Invalid Practice maintenance mode');
+ if(mode==='off')return false;
+ const response=await fetcher(productionHealth,{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(30000)});
+ if(!response.ok)throw Error('Production Practice health unavailable');
+ const health=await response.json();
+ const marker=health?.player_practice_difficulty_mode,enabled=health?.player_practice_difficulty_enabled;
+ const actual=marker===undefined&&enabled===undefined?'off':marker;
+ // Reuse the existing strict health checks without authorizing a transition.
+ authorizePlayerPracticeTransition(health,actual,null);
+ return actual===mode;
 }
 export async function verifyProductionPlayerPracticeTransition(mode,explicit,protectedRelease,fetcher=fetch){
  const response=await fetcher(productionHealth,{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(30000)});
@@ -63,6 +81,8 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  try{
   const mode=readPlayerPracticeRelease(),action=process.argv[2];
   if(action==='mode')console.log(mode);
+  else if(action==='release-timeout')console.log(practiceReleaseTimeoutMinutes(JSON.parse(fs.readFileSync('.github/secure-auth-release-request.json','utf8')),mode));
+  else if(action==='maintenance-ready')console.log(await productionPracticeMaintenanceReady(mode)?'true':'false');
   else if(action==='guard-protected'){
    const request=JSON.parse(fs.readFileSync('.github/secure-auth-release-request.json','utf8'));
    await verifyProductionPlayerPracticeTransition(mode,reviewedPlayerPracticeRequest(request,mode),true);

@@ -16,11 +16,34 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  budget:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      minutes: ${{ steps.budget.outputs.minutes }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - id: budget
+        shell: bash
+        run: |
+          set -euo pipefail
+          minutes=$(node scripts/player-practice-release-control.mjs release-timeout)
+          [[ "$minutes" == 35 || "$minutes" == 120 ]]
+          echo "minutes=$minutes" >> "$GITHUB_OUTPUT"
   release:
+    needs: budget
     if: github.ref == 'refs/heads/main'
     environment: pack-one-mobile-release
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: ${{ fromJSON(needs.budget.outputs.minutes) }}
     env:
       PROJECT_ID: patient-shadow-91417882
       DEV_BRANCH: br-twilight-hill-ayffyd2b
@@ -222,6 +245,7 @@ jobs:
 
       - name: Prepare and verify Practice predictions for development
         if: steps.request.outputs.player_practice_prepare == 'true'
+        timeout-minutes: 40
         env:
           PACK1_PLAYER_PRACTICE_PRECOMPUTE: '1'
         shell: bash
@@ -231,8 +255,7 @@ jobs:
           connection=$("$neon" connection-string "$DEV_BRANCH" --project-id "$PROJECT_ID" --database-name pack1 --role-name pack1_owner)
           test -n "$connection"
           echo "::add-mask::$connection"
-          DATABASE_URL="$connection" node scripts/packone-materialize-player-practice.mjs --refresh
-          DATABASE_URL="$connection" node scripts/packone-materialize-player-practice.mjs --verify
+          DATABASE_URL="$connection" timeout --kill-after=30s 39m node scripts/packone-materialize-player-practice.mjs --prepare
 
       - name: Deploy exact revision to development
         env:
@@ -369,6 +392,7 @@ jobs:
 
       - name: Prepare and verify Practice predictions for production
         if: steps.request.outputs.player_practice_prepare == 'true'
+        timeout-minutes: 40
         env:
           PACK1_PLAYER_PRACTICE_PRECOMPUTE: '1'
         shell: bash
@@ -378,8 +402,7 @@ jobs:
           connection=$("$neon" connection-string "$PROD_BRANCH" --project-id "$PROJECT_ID" --database-name pack1 --role-name pack1_owner)
           test -n "$connection"
           echo "::add-mask::$connection"
-          DATABASE_URL="$connection" node scripts/packone-materialize-player-practice.mjs --refresh
-          DATABASE_URL="$connection" node scripts/packone-materialize-player-practice.mjs --verify
+          DATABASE_URL="$connection" timeout --kill-after=30s 39m node scripts/packone-materialize-player-practice.mjs --prepare
 
       - name: Deploy the development-tested revision to production
         env:

@@ -22,6 +22,13 @@ export function filteredPracticeRequest(raw){
   return Object.keys(filters).length?filters:null;
 }
 
+async function filterReadySets(query,snapshot,setIds){
+ return new Set((await query(
+    'SELECT set_id FROM draft_run_filtered_practice_ready WHERE snapshot_id=$1::bigint AND revision=$2::bigint AND layout_sha256=$3 AND attribute_version=$4 AND set_id=ANY($5::text[])',
+    [snapshot.id,snapshot.revision,FILTER_LAYOUT_SHA256,FILTERED_PRACTICE_ATTRIBUTE_VERSION,toPgArray(setIds)],
+ )).rows.map(r=>r.set_id));
+}
+
 // Sets in scope: Powered Cube, the player's chosen sets, or every set that is
 // available for custom practice today. Chosen sets that are not ready make the
 // request wait rather than silently narrowing the player's choice.
@@ -29,17 +36,17 @@ export async function resolveFilteredScope(query,corpusVersion,{environment,setI
   if(!['mixed','powered-cube'].includes(environment))throw badRequest('Choose regular sets or Powered Cube for Custom Practice.');
   if(environment==='powered-cube'&&setIds.length)throw badRequest('Custom sets use regular Draft Runs.');
   const snapshot=await loadServingSnapshot(query,corpusVersion);
-  let wanted;
-  if(environment==='powered-cube')wanted=['powered-cube'];
+  let wanted,allSelectable;
+  if(environment==='powered-cube')wanted=allSelectable=['powered-cube'];
   else{
     const available=customSetsFromSnapshot(snapshot,day).map(s=>s.set_id);
+    allSelectable=available;
     if(setIds.some(id=>!available.includes(id)))throw badRequest('Choose sets that are available for practice.');
     wanted=setIds.length?[...new Set(setIds)]:available;
   }
-  const ready=new Set((await query(
-    'SELECT set_id FROM draft_run_filtered_practice_ready WHERE snapshot_id=$1::bigint AND revision=$2::bigint AND layout_sha256=$3 AND attribute_version=$4 AND set_id=ANY($5::text[])',
-    [snapshot.id,snapshot.revision,FILTER_LAYOUT_SHA256,FILTERED_PRACTICE_ATTRIBUTE_VERSION,toPgArray(wanted)],
-  )).rows.map(r=>r.set_id));
+  const required=playerDifficulty&&requireAllRatings?allSelectable:wanted;
+  const ready=await filterReadySets(query,snapshot,required);
+  if(playerDifficulty&&requireAllRatings&&(!required.length||required.some(id=>!ready.has(id))))throw updating();
   const scoped=setIds.length||environment==='powered-cube'?wanted:wanted.filter(id=>ready.has(id));
   if(!scoped.length||scoped.some(id=>!ready.has(id)))throw updating();
   let playerRatingScope=null;
@@ -129,9 +136,16 @@ export async function filteredPracticeValues(query,corpusVersion,{environment,se
 export async function practiceFiltersReady(query,corpusVersion,day){
  if(!practiceDifficultyEnabled())return true;
  try{
+  // Same strict prerequisites as filtered starts/counts. Check ratings
+  // first, then the matching base inventory, without reloading the context.
   const ctx=await loadPracticeContext(query,{day,corpusVersion});
-  await loadPracticeRatingScope(query,ctx,'mixed');
-  return true;
+  const all=await loadPracticeRatingScope(query,ctx,'mixed');
+  const snapshot=await loadServingSnapshot(query,corpusVersion);
+  if(ctx.snapshotId!==String(snapshot.id)||ctx.servingRevision!==String(snapshot.revision))return false;
+  const wanted=customSetsFromSnapshot(snapshot,day).map(s=>s.set_id);
+  if(!wanted.length||wanted.some(id=>!all.setIds.includes(id)))return false;
+  const ready=await filterReadySets(query,snapshot,wanted);
+  return wanted.every(id=>ready.has(id))&&await servingRevisionMatches(query,snapshot.revision);
  }catch{return false;}
 }
 export {updating as filteredPracticeUpdating};

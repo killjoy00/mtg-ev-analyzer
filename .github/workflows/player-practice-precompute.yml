@@ -18,6 +18,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: player-practice-precompute-${{ inputs.target || 'production' }}
   cancel-in-progress: false
@@ -45,6 +46,12 @@ jobs:
           set -euo pipefail
           enabled=$(node scripts/player-practice-release-control.mjs maintenance-enabled "$TARGET" "$EVENT" "$OVERRIDE")
           [[ "$enabled" == true || "$enabled" == false ]]
+          # A persistent on request must not start maintenance before the
+          # initial protected release deploys the active runtime.
+          if [[ "$enabled" == true && "$TARGET" == production ]]; then
+            enabled=$(node scripts/player-practice-release-control.mjs maintenance-ready)
+            [[ "$enabled" == true || "$enabled" == false ]]
+          fi
           echo "enabled=$enabled" >> "$GITHUB_OUTPUT"
   precompute:
     needs: gate
@@ -76,5 +83,19 @@ jobs:
           esac
           connection=$(neon connection-string "$branch" --project-id "$PROJECT_ID" --database-name pack1 --role-name pack1_owner)
           echo "::add-mask::$connection"
-          DATABASE_URL="$connection" node scripts/packone-materialize-player-practice.mjs --refresh | tee -a "$GITHUB_STEP_SUMMARY"
-          DATABASE_URL="$connection" node scripts/packone-materialize-player-practice.mjs --verify | tee -a "$GITHUB_STEP_SUMMARY"
+          DATABASE_URL="$connection" timeout --kill-after=30s 32m node scripts/packone-materialize-player-practice.mjs --prepare | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Inspect Practice deferral status even after preparation failure
+        if: always() && env.TARGET == 'production'
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          set -euo pipefail
+          connection=$(neon connection-string br-orange-feather-ayps8kep --project-id "$PROJECT_ID" --database-name pack1 --role-name pack1_owner)
+          echo "::add-mask::$connection"
+          DATABASE_URL="$connection" timeout --kill-after=10s 75s node scripts/packone-materialize-player-practice.mjs --monitor | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Check consecutive production preparation failures
+        if: always() && env.TARGET == 'production'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CURRENT_RESULT: ${{ job.status }}
+        run: node scripts/player-practice-maintenance-status.mjs
