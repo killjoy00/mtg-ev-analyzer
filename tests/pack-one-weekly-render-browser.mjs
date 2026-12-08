@@ -182,7 +182,7 @@ test('recognizes documented Title and Start writing placeholders on separate ric
  const browser=await chromium.launch({headless:true});
  try{
   const variants=[
-   '<div contenteditable="plaintext-only" aria-placeholder="Title"></div><div contenteditable="true"><p data-placeholder="Start writing…"><br></p></div><button disabled>Publish post</button>',
+   '<div contenteditable="plaintext-only" aria-placeholder="Title" style="min-height:30px"></div><div contenteditable="true"><p data-placeholder="Start writing…"><br></p></div><button disabled>Publish post</button>',
    '<div contenteditable="true"><h1 data-placeholder="Title"><br></h1></div><div contenteditable=""><p data-placeholder="Start writing..."><br></p></div><button title="Publish"><svg></svg></button>',
    '<textarea data-testid="post-title"></textarea><div contenteditable="true" aria-placeholder="Start writing..." role="textbox"><p><br></p></div><button disabled>Publish</button>'
   ];
