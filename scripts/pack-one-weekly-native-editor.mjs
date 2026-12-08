@@ -1108,16 +1108,25 @@ export async function assertPublicAudience(page){await publicChoice(page);}
 // screen does not contain the Audience sidebar. In that exact two-step
 // layout, carry forward the saved, explicitly verified audience for the
 // same draft; if any audience controls remain visible, verify them again.
-async function visibleAudienceControls(page){
- const specs=[...choices(freeName),...choices(publicName),...choices(paidName),...choices(restrictedName),
-  ...moreControls,...publicOptionsHeading,role('heading',/^Audience$/i),p=>p.getByText(/^Audience$/i,{exact:true}),
-  p=>p.getByText(optionTitles,{exact:true})];
+async function anyVisible(page,specs){
  for(const spec of specs){
   const loc=spec(page),count=await loc.count();
   if(count>50)return true;
   for(let i=0;i<count;i++)if(await loc.nth(i).isVisible())return true;
  }
  return false;
+}
+async function visibleAudienceControls(page){
+ return anyVisible(page,[...choices(freeName),...choices(publicName),...choices(paidName),...choices(restrictedName),
+  ...moreControls,...publicOptionsHeading,role('heading',/^Audience$/i),p=>p.getByText(/^Audience$/i,{exact:true}),
+  p=>p.locator('input[type="radio"][value="Public"]')]);
+}
+async function visibleAudienceSummary(page){
+ return anyVisible(page,[p=>p.getByText(optionTitles,{exact:true})]);
+}
+async function visibleRestrictedSummary(page){
+ return anyVisible(page,[p=>p.getByText(restrictedName,{exact:true}),p=>p.getByText(paidName,{exact:true}),
+  p=>p.getByText(/^(?:Paid members only|Members only|Paid members|Selected tiers only)$/i,{exact:true})]);
 }
 async function knownReadOnlyPreview(page,id){
  const draft=scopedNativeDraft(page);
@@ -1133,12 +1142,78 @@ async function hasVisiblePaywall(page){
  for(let i=0;i<await loc.count();i++)if(await loc.nth(i).isVisible())return true;
  return !!await control(page,[role('button',/^(?:Unlock (?:this )?post|Join to unlock|Become a member to unlock)$/i)],0);
 }
-async function verifyPreviewAudience(page,id,verifyAudience){
+const previewStates=new Set(['draft-changed','paywall','controls-unverified','restricted-summary','unrecognized-layout','saved-readback-failed','preview-changed']);
+const previewError=state=>Object.assign(navigationError('native-diagnostic-navigation-preview-audience'),{previewState:state});
+async function previewContentMatches(page,editor,draftTitle,pack){
+ const heading=await control(page,[p=>p.getByRole('heading',{name:draftTitle,exact:true}),p=>p.getByText(draftTitle,{exact:true})],0);
+ const titleOk=!!heading||(await editor.title.count()===1&&await editor.title.isVisible()&&await titleValue(editor.title)===draftTitle);
+ const editorVisible=await editor.body.count()===1&&await editor.body.isVisible();
+ return titleOk&&(editorVisible?matchNativeElements(await editor.body.evaluate(scanNativeElements),pack,{exact:true}):
+  matchNativeElements(await page.locator('body').evaluate(scanNativeElements),pack));
+}
+// Observed live Preview has no identified editor fields or settings,
+// one Preview indicator, Publish and no Next. It may lack the labeled
+// Back/Create controls in the older layout. Its structure alone is NOT
+// audience proof: require a fresh readback of the exact saved draft.
+async function observedReadOnlyPreview(page,id){
+ const draft=scopedNativeDraft(page);
+ if(!draft||draft.id!==id||draft.step!=='edit'||wrongScopedEditor(page))return false;
+ return /^native-diagnostic-layout-t0-b0-p1-e[01]-i0-s0-v1-n0-redit$/.test(await inspectNativeEditorLayout(page)||'');
+}
+async function verifySavedDraftAudience(page,id,draftTitle,pack,verifyAudience,timeout){
+ if(!/^\d{1,20}$/.test(id)||!checkNativePackage(pack))throw previewError('saved-readback-failed');
+ const probe=await page.context().newPage();
  try{
-  if(await visibleAudienceControls(page))await verifyAudience(page);
-  else if(!await knownReadOnlyPreview(page,id))throw Error('unrecognized-preview');
-  if(await hasVisiblePaywall(page))throw Error('paywall-visible');
- }catch{throw navigationError('native-diagnostic-navigation-preview-audience');}
+  // A fresh ordinary creator editor GET; never use an undocumented API,
+  // select an audience, write a field, create another draft, or publish.
+  await probe.goto(ORIGIN+'/PackOne/posts/'+id+'/edit',{waitUntil:'domcontentloaded',timeout:30000});
+  const until=Date.now()+timeout;
+  let title,body;
+  do{
+   const draft=scopedNativeDraft(probe);
+   if(!draft||draft.id!==id||draft.step!=='edit'||wrongScopedEditor(probe))throw previewError('saved-readback-failed');
+   if(await nextEditorStep(probe)){
+    title=await existingDraftTitleField(probe,draftTitle);
+    body=title?await findEditable(probe,bodyControls,{title,rich:true}):null;
+    if(title&&body&&await titleValue(title)===draftTitle&&
+       matchNativeElements(await body.evaluate(scanNativeElements),pack,{exact:true}))break;
+   }
+   title=null;body=null;
+   if(Date.now()>=until)throw previewError('saved-readback-failed');
+   await sleep(250);
+  }while(true);
+  if(await hasVisiblePaywall(probe))throw previewError('paywall');
+  await verifyAudience(probe);
+  if(scopedNativeDraft(probe)?.id!==id||!await nextEditorStep(probe)||
+     await titleValue(title)!==draftTitle||
+     !matchNativeElements(await body.evaluate(scanNativeElements),pack,{exact:true})||
+     await hasVisiblePaywall(probe))throw previewError('saved-readback-failed');
+ }catch(error){throw error?.previewState?error:previewError('saved-readback-failed');}
+ finally{await probe.close().catch(()=>{});await page.bringToFront().catch(()=>{});}
+}
+async function verifyPreviewAudience(page,id,verifyAudience,{editor,draftTitle,pack,timeout=16000}={}){
+ try{
+  if(scopedNativeDraft(page)?.id!==id||wrongScopedEditor(page))throw previewError('draft-changed');
+  if(await hasVisiblePaywall(page))throw previewError('paywall');
+  if(await visibleAudienceControls(page)){
+   try{await verifyAudience(page);}catch{throw previewError('controls-unverified');}
+  }else{
+   if(await visibleRestrictedSummary(page))throw previewError('restricted-summary');
+   const legacy=await knownReadOnlyPreview(page,id);
+   // Retain the existing fully recognized read-only layout. A plain
+   // audience summary is not a checked radio and must be read back too.
+   if(!legacy||await visibleAudienceSummary(page)){
+    if(!editor||!draftTitle||!pack||(!legacy&&!await observedReadOnlyPreview(page,id)))throw previewError('unrecognized-layout');
+    await verifySavedDraftAudience(page,id,draftTitle,pack,verifyAudience,timeout);
+    // Rebind the fresh proof to the original, unchanged final preview.
+    if(scopedNativeDraft(page)?.id!==id||wrongScopedEditor(page)||
+       (!await knownReadOnlyPreview(page,id)&&!await observedReadOnlyPreview(page,id))||
+       await visibleAudienceControls(page)||await visibleRestrictedSummary(page)||
+       !await previewContentMatches(page,editor,draftTitle,pack))throw previewError('preview-changed');
+   }
+  }
+  if(await hasVisiblePaywall(page))throw previewError('paywall');
+ }catch(error){throw error?.previewState?error:previewError('controls-unverified');}
 }
 
 export async function prepareNativePublish(page,editor,draftTitle,pack,{timeout=16000,verifyAudience=assertPublicAudience}={}){
@@ -1188,16 +1263,11 @@ export async function prepareNativePublish(page,editor,draftTitle,pack,{timeout=
  const previewUntil=Date.now()+timeout;
  do{
   if(scopedNativeDraft(page)?.id!==id)throw navigationError('native-diagnostic-navigation-preview-draft');
-  const heading=await control(page,[p=>p.getByRole('heading',{name:draftTitle,exact:true}),p=>p.getByText(draftTitle,{exact:true})],0);
-  const titleOk=!!heading||(await editor.title.count()===1&&await editor.title.isVisible()&&await titleValue(editor.title)===draftTitle);
-  const editorVisible=await editor.body.count()===1&&await editor.body.isVisible();
-  const bodyOk=editorVisible?matchNativeElements(await editor.body.evaluate(scanNativeElements),pack,{exact:true}):
-   matchNativeElements(await page.locator('body').evaluate(scanNativeElements),pack);
-  if(titleOk&&bodyOk){previewVerified=true;break;}
+  if(await previewContentMatches(page,editor,draftTitle,pack)){previewVerified=true;break;}
   await sleep(250);
  }while(Date.now()<previewUntil);
  if(!previewVerified)throw navigationError('native-diagnostic-navigation-preview-content');
- await verifyPreviewAudience(page,id,verifyAudience);
+ await verifyPreviewAudience(page,id,verifyAudience,{editor,draftTitle,pack,timeout});
  const final=scopedNativeDraft(page);
  if(!final||final.id!==id||wrongScopedEditor(page))throw navigationError('native-diagnostic-navigation-preview-draft');
  const button=await required(page,publishControls);
@@ -1238,15 +1308,15 @@ async function saveDiagnosticCheckpoint(env,pack,draftId,nonce){
  await atomicLocalJson(checkpoint,value);
  return value;
 }
-async function diagnosticTitleField(page){
+async function existingDraftTitleField(page,expectedTitle,{allowBlank=false}={}){
  const known=await findEditable(page,titleControls);
- if(known&&[NATIVE_DIAGNOSTIC_TITLE,''].includes(await titleValue(known)))return known;
+ if(known&&[expectedTitle,...(allowBlank?['']:[])].includes(await titleValue(known)))return known;
  const candidates=page.locator('input:not([type]),input[type="text"],textarea,[contenteditable]');
  const matches=[];
  for(let i=0,n=await candidates.count();i<n&&n<=50;i++){
   const field=candidates.nth(i);
   if(!await field.isVisible()||!await field.isEditable())continue;
-  if(!await field.evaluate(e=>!e.parentElement?.isContentEditable&&('value' in e?String(e.value):String(e.innerText||e.textContent||''))==='Pack One publisher diagnostic — DO NOT PUBLISH'))continue;
+  if(!await field.evaluate((e,expected)=>!e.parentElement?.isContentEditable&&('value' in e?String(e.value):String(e.innerText||e.textContent||''))===expected,expectedTitle))continue;
   matches.push(field);
  }
  return matches.length===1?matches[0]:null;
@@ -1260,7 +1330,7 @@ async function openDiagnosticDraft(session,checkpoint){
  do{
   const current=scopedNativeDraft(page);
   if(current?.id===checkpoint.draftId&&current.step==='edit'&&await nextEditorStep(page)){
-   const title=await diagnosticTitleField(page);
+   const title=await existingDraftTitleField(page,NATIVE_DIAGNOSTIC_TITLE,{allowBlank:true});
    const body=title?await findEditable(page,bodyControls,{title,rich:true}):null;
    if(title&&body)return {page,...await pinEditorFields(page,title,body),draftId:checkpoint.draftId};
   }
@@ -1302,11 +1372,11 @@ async function writeDiagnosticReport(env,page,stage,error,mediaIndex){
  const {dir,report}=diagnosticPaths(env);
  await mkdir(dir,{recursive:true});
  const safeCode=nativeNavigationDiagnosticCode(error?.nativeDiagnosticCode)||null;
- const info={version:1,stage,code:safeCode,mediaIndex:Math.max(0,Math.min(10,mediaIndex)),markerState:markerStates.has(error?.markerState)?error.markerState:null,clearState:clearStates.has(error?.clearState)?error.clearState:null,plusState:plusStates.has(error?.plusState)?error.plusState:null,layout:null,controls:null};
+ const info={version:1,stage,code:safeCode,mediaIndex:Math.max(0,Math.min(10,mediaIndex)),markerState:markerStates.has(error?.markerState)?error.markerState:null,clearState:clearStates.has(error?.clearState)?error.clearState:null,plusState:plusStates.has(error?.plusState)?error.plusState:null,previewState:previewStates.has(error?.previewState)?error.previewState:null,layout:null,controls:null};
  if(!page.isClosed()&&creatorUrl(page)){
   info.layout=await inspectNativeEditorLayout(page).catch(()=>null);
   info.controls=await page.evaluate(()=>{
-   const names=['Basics','Image','Paywall','Video','Audio','Others','Button','Divider','Attachments','Upload image','Select image file','Confirm','Cancel','Next','Publish','Saved','Everyone'];
+   const names=['Basics','Image','Paywall','Video','Audio','Others','Button','Divider','Attachments','Upload image','Select image file','Confirm','Cancel','Next','Publish','Saved','Everyone','Back','Create','Preview','Preview post','Audience','Who can access this post','More options','Public','Free access','Paid access','Free and paid members','Free members only','Free members and public visitors'];
    const visible=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return !!(r.width&&r.height)&&s.visibility!=='hidden'&&s.display!=='none';};
    const tags=new Set(['DIV','SPAN','BUTTON','INPUT','LABEL','A','P','H2','H3','SECTION','ASIDE','SVG']);
    const roles=new Set(['button','menuitem','option','radio','dialog','heading','menu','textbox']);
@@ -1424,7 +1494,7 @@ export async function publishNativeInEditor({session,editorial,media,pack,onSubm
   await page.bringToFront();
   if(editor.draftId){
    if(scopedNativeDraft(page)?.id!==editor.draftId)throw navigationError('native-diagnostic-navigation-preview-draft');
-   await verifyPreviewAudience(page,editor.draftId,assertPublicAudience);
+   await verifyPreviewAudience(page,editor.draftId,assertPublicAudience,{editor,draftTitle,pack});
   }
   if(!await publish.isVisible()||!await publish.isEnabled())throw navigationError('native-diagnostic-navigation-preview');
   // Explicit owner-invoked, synthetic-only diagnostic stops before any
