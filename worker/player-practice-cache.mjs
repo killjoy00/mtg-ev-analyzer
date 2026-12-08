@@ -1,7 +1,7 @@
 // #2018: authoritative private Practice cache and immutable session receipts.
 import {createHash} from 'node:crypto';
 import {validateServingCalendar,PLAYER_DAILY_CALENDAR_SQL,PLAYER_DAILY_SNAPSHOT_SQL} from './player-daily-model.mjs';
-import {rawRecency,boundedRecency} from './player-daily-recency.mjs';
+import {monthRecency,boundedRecency} from './player-daily-recency.mjs';
 import {PLAYER_PRACTICE_DIFFICULTY_VERSION,playerPracticeBand,comparablePlayerPracticeReroll,PRACTICE_REROLL_TOLERANCES} from './player-practice-difficulty.mjs';
 import {toPgArray,servingCacheUnavailable} from './draft-run-selection.mjs';
 import {liveRegularSets} from '../daily-selection.mjs';
@@ -15,10 +15,11 @@ const id=v=>/^[1-9][0-9]*$/.test(String(v));
 const hex=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
 const dayValid=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(Date.parse(v)).toISOString().slice(0,10)===v;
 const envValid=v=>['mixed','latest','powered-cube'].includes(v);
-// Same exact bounded inputs => same logits. Actual date and calendar identity
-// still belong to each served receipt, not to the reused prediction batch.
+// Same exact bounded inputs => same logits. Practice age changes only at
+// calendar-month boundaries, so batches are reused across days within a month.
+// Actual date and calendar identity still belong to each served receipt.
 export function practiceFeatureHash(ctx,setId){
- const raw=rawRecency({setId,day:ctx.day,releaseDate:ctx.setReleaseDates[setId],releaseDates:ctx.releaseDates});
+ const raw=monthRecency({setId,day:ctx.day,releaseDate:ctx.setReleaseDates[setId],releaseDates:ctx.releaseDates});
  const b=boundedRecency(raw,ctx.fit.bounds);
  return digest([b.age,b.rankLog,b.current,b.previous]);
 }

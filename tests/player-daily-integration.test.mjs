@@ -196,10 +196,12 @@ test('refresh targets Pacific current/next day across DST, and skips already pub
  }};
  assert.deepEqual(await materializePlayerDaily(client,'2026-12-07',{skipPublished:true}),{day:'2026-12-07',results:[],skippedPublished:true});
 });
-test('retention deletes only derived expired batches and keeps the current revision',async()=>{
+test('retention deletes only derived expired monthly batches and keeps the current revision',async()=>{
  const client={query:async(sql,params)=>{
   assert.match(sql,/DELETE FROM draft_run_player_daily_batches/);
-  assert.match(sql,/b.day<\$1::date-2/);
+  // Batches are keyed by month: drop months before the one two days ago.
+  assert.match(sql,/b\.day<date_trunc\('month',\$1::date-2\)::date/);
+  assert.match(sql,/b\.day>=date_trunc\('month',\$1::date\)::date/);
   assert.match(sql,/b.serving_revision<>/);
   assert.doesNotMatch(sql,/draft_run_schedules/);
   assert.deepEqual(params,['2026-12-07']);return {rowCount:3};

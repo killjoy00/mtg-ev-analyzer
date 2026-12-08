@@ -6,7 +6,7 @@ on:
   schedule:
     - cron: '17,47 1-8 * * *'
   workflow_run:
-    workflows: ['Import all Premier trophies','Release exact v7 corpus','Corpus Operations','Score puzzle selection']
+    workflows: ['Import all Premier trophies','Release exact v7 corpus','Corpus Operations','rebuild-v7-draft-run-corpus','Score puzzle selection']
     branches: [main]
     types: [completed]
   workflow_dispatch:

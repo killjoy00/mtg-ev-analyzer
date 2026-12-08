@@ -3,6 +3,7 @@
 // The frozen fit is research-only. Latest environment is FRA in snapshot 144.
 import {DRAFT_RUN_MAP_B_TAU} from '../map-b.mjs';
 import {PRACTICE_THRESHOLDS} from '../worker/player-practice-difficulty.mjs';
+import {monthAgeDays} from '../worker/player-daily-recency.mjs';
 export function inventoryChoiceSQL(fit,sets,snapshot=144,cap=480,{latestSet='fra',aggregateOnly=false,recency=null,parityOnly=false,materializeEnvironment=null,practiceOnly=false}={}){
  if(practiceOnly&&(!materializeEnvironment||aggregateOnly||parityOnly||cap!==null||!recency||sets.length!==1))
   throw Error('Practice prediction requires one uncapped set/environment');
@@ -21,11 +22,12 @@ export function inventoryChoiceSQL(fit,sets,snapshot=144,cap=480,{latestSet='fra
   const dates=[...new Set(releaseDates)].sort();
   const regular=sets.filter(k=>k!=='powered-cube');
   for(const k of regular)if(!iso(setReleaseDates?.[k])||setReleaseDates[k]>day||!dates.includes(setReleaseDates[k]))throw Error('Missing or invalid release date for '+k);
-  const values=regular.map(k=>"('"+k+"','"+setReleaseDates[k]+"'::date)").join(',');
-  const lookup=regular.length?'(VALUES '+values+')':'(SELECT NULL::text,NULL::date WHERE false)';
+  // Serving age is whole calendar months for Daily and Practice (#2018).
+  const values=regular.map(k=>"('"+k+"','"+setReleaseDates[k]+"'::date,"+monthAgeDays(day,setReleaseDates[k])+")").join(',');
+  const lookup=regular.length?'(VALUES '+values+')':'(SELECT NULL::text,NULL::date,NULL::int WHERE false)';
   const dateArray="ARRAY["+dates.map(d=>"'"+d+"'::date").join(',')+"]";
-  recencyJoin=" LEFT JOIN "+lookup+" rel(set_id,release_day) ON rel.set_id=feature1.set_id CROSS JOIN LATERAL (SELECT count(*)::int k FROM unnest("+dateArray+") AS cal(d) WHERE cal.d>rel.release_day AND cal.d<='"+day+"'::date) rank_info";
-  recencyFields=",case when cube=1 then 0::float8 else ln(1+least("+b.maxAgeDays+",'"+day+"'::date-rel.release_day)/30.0::float8) end age_log,case when cube=1 then 0::float8 else ln(1+least("+b.maxRank+",rank_info.k)::float8) end rank_log,(cube=0 AND rank_info.k=0)::int current_release,(cube=0 AND rank_info.k=1)::int previous_release";
+  recencyJoin=" LEFT JOIN "+lookup+" rel(set_id,release_day,age_days) ON rel.set_id=feature1.set_id CROSS JOIN LATERAL (SELECT count(*)::int k FROM unnest("+dateArray+") AS cal(d) WHERE cal.d>rel.release_day AND cal.d<='"+day+"'::date) rank_info";
+  recencyFields=",case when cube=1 then 0::float8 else ln(1+least("+b.maxAgeDays+",rel.age_days)/30.0::float8) end age_log,case when cube=1 then 0::float8 else ln(1+least("+b.maxRank+",rank_info.k)::float8) end rank_log,(cube=0 AND rank_info.k=0)::int current_release,(cube=0 AND rank_info.k=1)::int previous_release";
   f.splice(27,0,"age_log*l","age_log*trophy","age_log*stage*l","age_log*stage*trophy","rank_log*l","rank_log*trophy","current_release*l","current_release*trophy","previous_release*l","previous_release*trophy");
  }
  const z=f.map((v,i)=>`(${fit.weights[i]/fit.sd[i]})::float8*(${v})`).join("+");
