@@ -15,7 +15,7 @@
   <link rel="canonical" href="https://packone.pro/elite/" />
   <script src="/appearance.js?v=2"></script>
   <link rel="stylesheet" href="/visual-c.css?v=19" />
-  <link rel="stylesheet" href="/editorial.css?v=11" />
+  <link rel="stylesheet" href="/editorial.css?v=12" />
   <title>Pack One memberships</title>
 </head>
 <body data-page="editorial">
@@ -33,38 +33,57 @@
   </div>
 </header>
 
-<main id="app" class="editorial-main">
+<main id="app" class="editorial-main elite-page">
   <section class="landing-hero">
     <p class="kicker">Pack One membership</p>
-    <h1>Practice the sets you want.</h1>
-    <p class="deck">Elite lets you choose your sets and play unlimited Powered Cube runs. Your three Dailies stay free.</p>
+    <h1>Elite lets you practice the sets you want.</h1>
+    <p class="deck">Use custom filters and play unlimited Powered Cube runs.</p>
+    <div class="membership-entry-actions">
+      <a class="button secondary creator-link" data-patreon-creator href="https://www.patreon.com/cw/PackOne" target="_blank" rel="noopener noreferrer" aria-describedby="patreon-creator-destination">Visit Pack One on Patreon <span class="outbound-arrow" aria-hidden="true"></span></a>
+      <span id="patreon-creator-destination" hidden>Opens in a new tab.</span>
+      <a class="member-jump" href="#connect">Already subscribed? <span class="down-arrow" aria-hidden="true"></span></a>
+    </div>
   </section>
 
   <section class="membership-plans" aria-label="Compare Pack One memberships">
-    <article class="content-card">
-      <p class="kicker">Free</p><h2>Play every day</h2><p class="membership-price">$0</p>
-      <ul><li>All three daily challenges, with no account required.</li><li>A free account gives you unlimited practice with a mix of sets.</li></ul>
-      <a class="button secondary" href="/">Play the Dailies</a>
-    </article>
-    <article class="content-card">
-      <p class="kicker">Supporter</p><h2>Help keep Pack One going</h2><p class="membership-price">$3/month <small>on Patreon</small></p>
-      <ul><li>Help me keep Pack One running and add new sets.</li><li>No display ads or Daily-home promotions.</li><li>All the free features.</li></ul>
-      <button class="button secondary" type="button" data-membership-purchase="supporter">Become a Supporter</button>
-    </article>
-    <article class="content-card membership-elite">
-      <p class="kicker">Pack One Elite</p><h2>Choose what to practice</h2><p class="membership-price">$7/month <small>on Patreon</small></p>
-      <ul><li>Choose one set or combine several for your practice runs.</li><li>Play unlimited Powered Cube runs.</li><li>All Supporter benefits, including ad-free browsing.</li></ul>
+    <article class="content-card membership-elite" aria-labelledby="plan-elite">
+      <h2 id="plan-elite">Elite</h2>
+      <p class="membership-price"><strong>$7</strong> <small>/ month on Patreon</small></p>
+      <ul>
+        <li>Practice the latest set, or any mix you want.</li>
+        <li>Use custom filters for pack contents, pick type, and trophy deck colors.</li>
+        <li>Play unlimited Powered Cube runs.</li>
+        <li>Includes ad-free browsing and all Supporter benefits.</li>
+      </ul>
       <button class="button primary" type="button" data-membership-purchase="elite">Get Elite</button>
     </article>
+    <article class="content-card" aria-labelledby="plan-supporter">
+      <h2 id="plan-supporter">Supporter</h2>
+      <p class="membership-price"><strong>$3</strong> <small>/ month on Patreon</small></p>
+      <ul>
+        <li>Help keep Pack One running.</li>
+        <li>Hide display ads and promotions.</li>
+      </ul>
+      <button class="button secondary" type="button" data-membership-purchase="supporter">Become a Supporter</button>
+    </article>
+    <article class="content-card" aria-labelledby="plan-free">
+      <h2 id="plan-free">Free</h2>
+      <p class="membership-price"><strong>$0</strong></p>
+      <ul>
+        <li>Play all three Dailies without an account.</li>
+        <li>Get unlimited mixed-set practice with a free account.</li>
+      </ul>
+      <a class="button secondary" href="/">Play the Dailies</a>
+    </article>
   </section>
-  <p class="membership-how">Sign in to Pack One, subscribe on Patreon, then return here to connect Patreon. Use that same Pack One account on the website and app to access your benefits. Patreon shows the final price and any taxes before you pay.</p>
+  <p class="membership-how">Patreon shows the final price and any taxes before you pay.</p>
   <p data-membership-purchase-status role="status"></p>
 
-  <aside class="article-cta" id="connect" data-patreon-connect-card data-state="loading" aria-labelledby="patreon-current-title">
-    <p class="kicker">Already subscribed?</p>
+  <aside class="article-cta" id="connect" tabindex="-1" data-patreon-connect-card data-state="loading" aria-labelledby="patreon-current-title">
+    <p class="kicker">Membership access</p>
     <h2 id="patreon-current-title" data-patreon-title>Connect your membership</h2>
     <p data-patreon-status role="status">Checking your account…</p>
-    <div class="account-actions">
+    <div class="account-actions membership-account-actions">
       <button class="button primary" type="button" data-patreon-connect disabled>Checking…</button>
       <a class="button secondary" data-patreon-offsite href="https://www.patreon.com/c/PackOne" rel="noopener noreferrer" hidden>View Patreon membership</a>
     </div>
@@ -80,7 +99,7 @@
   <nav aria-label="Footer"><a href="/learn/">Learn</a><a href="/about/">About</a><a href="/contact/">Contact</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a></nav>
 </footer>
 <script type="module" src="/site-nav.mjs?v=4"></script>
-<script type="module" src="/patreon-page.mjs?v=15"></script>
+<script type="module" src="/patreon-page.mjs?v=16"></script>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "1e5f4bc7354743d6be1c6382ad704dd2"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
 </html>

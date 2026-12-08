@@ -678,15 +678,288 @@ body[data-page="editorial"] > .topbar {
 }
 @media (max-width: 600px) { .prose h2 { margin-top: 36px; } }
 
-.membership-plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin:24px 0}
-.membership-plans .content-card{display:flex;flex-direction:column;align-items:flex-start;min-width:0}
-.membership-plans ul{padding-left:20px;line-height:1.6;flex:1}
-.membership-plans li{margin-bottom:10px}
-.membership-price{font-size:24px;font-weight:700;margin:8px 0}
-.membership-price small{font-size:14px;font-weight:400;display:block}
-.membership-elite{border:2px solid #214f70}
-.membership-how{max-width:72ch;line-height:1.65}
-@media(max-width:760px){.membership-plans{grid-template-columns:1fr}.membership-plans .button{width:100%;white-space:normal}.membership-plans .content-card{padding:22px}}
+/* Elite membership landing page. */
+.elite-page {
+  --offer-surface: #eef4fa;
+  --offer-border: #b2c7db;
+  --offer-line: #2e5e8b;
+  --hero-line: #dae3ed;
+  padding-top: 36px;
+  padding-bottom: 44px;
+}
+:root[data-theme="dark"] .elite-page {
+  --offer-surface: #1a2d41;
+  --offer-border: #4d6e8d;
+  --offer-line: #8ebcf2;
+  --hero-line: #354b61;
+}
+
+.elite-page .landing-hero {
+  max-width: none;
+  margin: 0;
+  padding: 35px 38px 34px;
+  background: var(--offer-surface);
+  border: 1px solid var(--hero-line);
+  border-left: 4px solid var(--offer-line);
+  border-radius: 0 5px 5px 0;
+}
+
+.elite-page .kicker {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .12em;
+}
+
+.elite-page .landing-hero h1 {
+  margin: 0 0 12px;
+  font-size: clamp(44px, 5vw, 64px);
+  font-weight: 700;
+  letter-spacing: -.025em;
+}
+
+.elite-page .landing-hero .deck {
+  color: var(--ink);
+  font-size: 20px;
+  line-height: 1.4;
+}
+
+.membership-entry-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 22px;
+  margin-top: 18px;
+}
+
+.elite-page .creator-link,
+.elite-page .membership-plans .button,
+.elite-page .membership-account-actions .button {
+  min-height: 46px;
+  padding: 8px 16px;
+  font-weight: 700;
+  white-space: normal;
+}
+
+.elite-page a.creator-link {
+  gap: 9px;
+  color: var(--green-dark);
+  border: 1px solid var(--offer-line);
+}
+
+.outbound-arrow {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+.outbound-arrow::before {
+  position: absolute;
+  inset: 1px 1px auto auto;
+  width: 7px;
+  height: 7px;
+  border-top: 1.5px solid;
+  border-right: 1.5px solid;
+  content: "";
+}
+.outbound-arrow::after {
+  position: absolute;
+  top: 5px;
+  left: 0;
+  width: 12px;
+  height: 1.5px;
+  background: currentColor;
+  transform: rotate(-45deg);
+  content: "";
+}
+
+.member-jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  color: var(--green-dark);
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+
+.member-jump:hover {
+  color: var(--green);
+}
+.down-arrow {
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border-right: 1.5px solid;
+  border-bottom: 1.5px solid;
+  transform: rotate(45deg);
+}
+
+.elite-page .membership-plans {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 21px 0 0;
+}
+
+.elite-page .membership-plans .content-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  padding: 21px 24px 23px;
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--line-strong);
+  border-radius: 0 0 5px 5px;
+}
+
+.elite-page .membership-plans .membership-elite {
+  background: var(--offer-surface);
+  border-color: var(--offer-border);
+  border-top-color: var(--offer-line);
+}
+
+.elite-page .membership-plans h2 {
+  margin: 0 0 5px;
+  font-size: 35px;
+  font-weight: 700;
+  line-height: 1.02;
+}
+
+.elite-page .membership-price {
+  color: var(--ink);
+  font-size: 18px;
+  line-height: 1.25;
+}
+
+.elite-page .membership-price strong {
+  font-size: 33px;
+  font-weight: 700;
+  letter-spacing: -.035em;
+}
+
+.elite-page .membership-price small {
+  display: inline;
+  margin-left: 2px;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.elite-page .membership-plans ul {
+  flex: 1;
+  margin: 14px 0 19px;
+  padding-left: 19px;
+  line-height: 1.35;
+}
+
+.elite-page .membership-plans li {
+  padding-left: 2px;
+  margin-bottom: 7px;
+}
+
+.elite-page .membership-plans li:last-child { margin-bottom: 0; }
+
+.elite-page .membership-elite li::marker {
+  color: var(--green);
+}
+
+.elite-page .membership-plans a.button {
+  display: inline-flex;
+  margin: 0;
+  color: var(--ink);
+}
+
+.elite-page .membership-how {
+  margin: 11px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.elite-page [data-membership-purchase-status]:empty {
+  display: none;
+}
+
+.elite-page #connect {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px 24px;
+  margin: 27px 0 0;
+  padding: 21px 24px 23px;
+  border-radius: 0 0 5px 5px;
+  scroll-margin-top: 82px;
+}
+.elite-page #connect > :not(.account-actions) {
+  grid-column: 1;
+}
+.elite-page #connect .kicker {
+  margin: 0 0 -8px;
+}
+.elite-page #connect h2 {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.05;
+}
+.elite-page #connect [data-patreon-status] {
+  margin: -6px 0 0;
+  line-height: 1.45;
+}
+.elite-page #connect .account-actions {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  margin: 0;
+  justify-content: flex-end;
+}
+.elite-page .patreon-troubleshooting {
+  margin: 10px 0 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+.elite-page .patreon-troubleshooting summary {
+  min-height: 44px;
+  padding: 10px 0;
+  color: var(--green-dark);
+  cursor: pointer;
+}
+
+@media (max-width: 820px) {
+  .elite-page .membership-plans { grid-template-columns: 1fr; }
+  .elite-page .membership-plans .button { width: 100%; }
+  .elite-page #connect {
+    grid-template-columns: 1fr;
+  }
+  .elite-page #connect .account-actions {
+    grid-column: 1;
+    grid-row: auto;
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 600px) {
+  .elite-page { padding-top: 20px; padding-bottom: 30px; }
+  .elite-page .landing-hero { padding: 21px 17px 13px; }
+  .elite-page .landing-hero h1 {
+    font-size: clamp(37px, 9.5vw, 50px);
+    margin-bottom: 9px;
+    text-wrap: balance;
+  }
+  .elite-page .landing-hero .deck { font-size: 18px; }
+  .elite-page .membership-entry-actions {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 0;
+    margin-top: 14px;
+  }
+  .elite-page .member-jump { align-self: flex-start; }
+  .elite-page .membership-plans { margin-top: 15px; gap: 12px; }
+  .elite-page .membership-plans .content-card { padding: 16px 19px 18px; }
+  .elite-page .membership-plans h2 { font-size: 32px; }
+  .elite-page .membership-plans ul { margin: 11px 0 15px; }
+  .elite-page #connect { margin-top: 21px; padding: 19px; }
+  .elite-page #connect .account-actions .button { width: 100%; }
+}
 
 /* Store badges follow the play action without adding another text or rule row. */
 .quick-start-action + .editorial-store-links { margin-top:-26px; }
