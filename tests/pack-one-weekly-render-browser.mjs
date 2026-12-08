@@ -252,10 +252,10 @@ test('owner Create/Preview screenshot flow pins changing placeholders, validates
  try{
   const draftTitle='Synthetic diagnostic only',text='Synthetic article paragraph',manifest=[{type:'p',sha256:nativeHash(text)}];
   const pack={text_manifest:manifest,media_manifest:[],body_sha256:nativeHash(manifest),manifest_sha256:nativeHash([])};
-  for(const variant of ['same-draft','slug-autosave','wrong-slug-draft','wrong-slug-creator','no-audience-preview','active-preview','wrong-active-step','duplicate-active-step','roleless-back','inactive-audience','clipped-audience','persisted-restricted','persisted-drift','preview-restricted-summary','unknown-preview','wrong-draft','wrong-creator','changed-content','restricted','paywall','disabled-publish','unsaved','existing']){
+  for(const variant of ['same-draft','slug-autosave','wrong-slug-draft','wrong-slug-creator','no-audience-preview','active-preview','wrong-active-step','duplicate-active-step','roleless-back','inactive-audience','clipped-audience','persisted-restricted','persisted-drift','preview-restricted-summary','unknown-preview','clipped-header','unrelated-step','next-remains','wrong-draft','wrong-creator','changed-content','restricted','paywall','disabled-publish','unsaved','existing']){
    const context=await browser.newContext(),page=await context.newPage();
    const draftId='123456789';
-   const readOnly=['slug-autosave','no-audience-preview','active-preview','wrong-active-step','duplicate-active-step','roleless-back','inactive-audience','clipped-audience','persisted-restricted','persisted-drift','preview-restricted-summary','unknown-preview','paywall','disabled-publish'].includes(variant);
+   const readOnly=['slug-autosave','no-audience-preview','active-preview','wrong-active-step','duplicate-active-step','roleless-back','inactive-audience','clipped-audience','persisted-restricted','persisted-drift','preview-restricted-summary','unknown-preview','clipped-header','unrelated-step','next-remains','paywall','disabled-publish'].includes(variant);
    let readbacks=0;
    const readback='<header><span>Saved</span><span>Create</span><span>Preview</span><button id="probe-next">Next</button></header>'+
     '<main><div id="title" contenteditable="true" data-placeholder="Title">'+draftTitle+'</div><div id="body" contenteditable="true" class="ProseMirror"><p>'+(variant==='persisted-drift'?'Different saved article':text)+'</p></div></main>'+
@@ -270,6 +270,9 @@ test('owner Create/Preview screenshot flow pins changing placeholders, validates
     ((readOnly)?(variant==='inactive-audience'?'document.querySelector("aside").setAttribute("aria-hidden","true");document.querySelector("aside").inert=true;':variant==='clipped-audience'?'document.querySelector("aside").style.cssText="position:absolute;left:200vw;top:0;width:200px";':'document.querySelector("aside").remove();')+
      (variant==='unknown-preview'?'':variant==='roleless-back'?'document.querySelector("header").insertAdjacentHTML("beforeend","<div tabindex=0><span><span>Back</span></span></div>");':'document.querySelector("header").insertAdjacentHTML("beforeend","<button>Back</button>");'):'')+
     (['active-preview','wrong-active-step','duplicate-active-step'].includes(variant)?'const steps=document.querySelectorAll("header span");steps[1].outerHTML="<button type=button'+(variant==='active-preview'?'':' aria-current=step')+'>Create</button>";steps[2].outerHTML="<button type=button'+(variant==='wrong-active-step'?'':' aria-current=step')+'>Preview</button>";':'')+
+    (variant==='clipped-header'?'document.querySelector("header").style.cssText="position:absolute;left:200vw;top:0";':'')+
+    (variant==='unrelated-step'?'document.querySelector("header").insertAdjacentHTML("beforeend","<button type=button aria-current=step>Unrelated step</button>");':'')+
+    (variant==='next-remains'?'document.querySelector("header").insertAdjacentHTML("beforeend","<button style=position:absolute;left:200vw>Next</button>");':'')+
     (variant==='preview-restricted-summary'?'document.querySelector("main").insertAdjacentHTML("beforeend","<div>Paid members only</div>");':'')+
     (variant==='paywall'?'document.querySelector("main").insertAdjacentHTML("beforeend","<div data-testid=post-paywall>Locked</div>");':'')+
     (variant==='disabled-publish'?'document.querySelector("#publish").disabled=true;':'')+
@@ -296,20 +299,26 @@ test('owner Create/Preview screenshot flow pins changing placeholders, validates
     await editor.body.evaluate((e,text)=>{e.innerHTML='';const p=document.createElement('p');p.textContent=text;e.append(p);},text);
     await choosePublic(page);
     if(variant==='unsaved')await page.getByText('Saved',{exact:true}).evaluate(e=>e.textContent='Saving...');
-    if(['same-draft','slug-autosave','no-audience-preview','active-preview','roleless-back','inactive-audience','clipped-audience'].includes(variant)){
+    if(['same-draft','slug-autosave','no-audience-preview','active-preview','roleless-back','inactive-audience','clipped-audience','unknown-preview','clipped-header','unrelated-step'].includes(variant)){
      const publish=await prepareNativePublish(page,editor,draftTitle,pack,{timeout:900});
      assert.equal(await publish.innerText(),'Publish');
      assert.equal(await page.evaluate(()=>window.nextCount),1);
      assert.equal(readbacks,variant==='same-draft'?0:1,'read-only Preview requires a same-draft GET');
     }else{
-     await assert.rejects(()=>prepareNativePublish(page,editor,draftTitle,pack,{timeout:700}),new RegExp('navigation-preview'+({'wrong-draft':'-draft','wrong-creator':'-draft','wrong-slug-draft':'-draft','wrong-slug-creator':'-draft','changed-content':'-content','restricted':'-audience','unknown-preview':'-audience','wrong-active-step':'-audience','duplicate-active-step':'-audience','persisted-restricted':'-audience','persisted-drift':'-audience','preview-restricted-summary':'-audience','paywall':'-audience','disabled-publish':'','unsaved':''})[variant]));
+     const reason={'wrong-active-step':'step-conflict','duplicate-active-step':'step-conflict','persisted-restricted':'saved-audience','persisted-drift':'saved-content','preview-restricted-summary':'restricted-summary','next-remains':'next-present','paywall':'paywall'}[variant];
+     const expected=new RegExp('navigation-preview'+({'wrong-draft':'-draft','wrong-creator':'-draft','wrong-slug-draft':'-draft','wrong-slug-creator':'-draft','changed-content':'-content','restricted':'-audience','next-remains':'-audience','wrong-active-step':'-audience','duplicate-active-step':'-audience','persisted-restricted':'-audience','persisted-drift':'-audience','preview-restricted-summary':'-audience','paywall':'-audience','disabled-publish':'','unsaved':''})[variant]);
+     await assert.rejects(()=>prepareNativePublish(page,editor,draftTitle,pack,{timeout:700}),error=>{
+      assert.match(error.message,expected);
+      if(reason)assert.equal(error.previewState,reason);
+      return true;
+     });
      assert.equal(await page.evaluate(()=>window.nextCount),['unsaved','wrong-slug-draft','wrong-slug-creator'].includes(variant)?0:1);
     }
    }
    assert.equal(await page.evaluate(()=>window.publishCount),0,'preparation and diagnostic must never publish');
    assert.equal(await page.evaluate(()=>localStorage.getItem('fixture-probe-write')),null,'audience readback cannot change the draft or navigate Next');
    if(['persisted-restricted','persisted-drift'].includes(variant))assert.equal(readbacks,1);
-   if(['preview-restricted-summary','unknown-preview','wrong-active-step','duplicate-active-step'].includes(variant))assert.equal(readbacks,0);
+   if(['preview-restricted-summary','wrong-active-step','duplicate-active-step','next-remains'].includes(variant))assert.equal(readbacks,0);
    await context.close();
   }
  }finally{await browser.close();}
@@ -626,7 +635,7 @@ test('complete seven-image diagnostic survives paragraph normalization and resum
   const text=blocks.map(b=>b.type==='image'?{type:'image',id:b.id,alt_sha256:nativeHash(b.alt)}:{type:b.type,sha256:nativeHash(b.text)});
   const manifest=media.map(m=>({id:m.id,width:m.width,height:m.height,bytes:m.png.length,sha256:nativeHash(m.png)}));
   const pack={text_manifest:text,media_manifest:manifest,body_sha256:nativeHash(text),manifest_sha256:nativeHash(manifest)};
-  let newDrafts=0,readbacks=0;
+  let newDrafts=0,readbacks=0,restrictProbe=false;
   const html='<style>body{font:16px sans-serif}#wrap{position:relative;margin:25px 0 0 100px;width:540px}#body p{min-height:24px;line-height:24px;margin:8px 0}#body img{display:block;width:320px;height:160px}#body{outline:none} [data-tag=remirror-floating-insertion-button]{position:absolute;left:-40px;top:0;transform:translateY(var(--insertion-top));width:24px;height:var(--insertion-height);opacity:0;cursor:pointer}#wrap:hover [data-tag=remirror-floating-insertion-button]{opacity:1}[data-tag=remirror-floating-insertion-button]::after{content:"+"}#menu,#upload{position:fixed;top:60px;left:700px;background:white;padding:12px;border:1px solid black;z-index:10}</style>'+
    '<header><span>Saved</span><span>Create</span><span>Preview</span><button id="next">Next</button></header>'+
    '<main><textarea data-testid="post-title" aria-label="Title"></textarea><div id="wrap" data-tag="text-editor-remirror-wrapper"><div id="body" class="ProseMirror" contenteditable="true"><p><br></p></div><div data-tag="remirror-floating-insertion-button" aria-hidden="true" style="--insertion-top:0px;--insertion-height:24px"></div></div></main>'+
@@ -639,7 +648,10 @@ test('complete seven-image diagnostic survives paragraph normalization and resum
    if(p==='/edit/about')return route.fulfill({contentType:'text/html',body:'<label>Patreon URL<input value="PackOne"></label>'});
    if(p==='/home')return route.fulfill({contentType:'text/html',body:'<nav><button id="create">Create</button><div id="menu" role="menu" hidden><a role="menuitem" href="/PackOne/posts/'+draftId+'/edit?fixture=create">Post</a></div></nav><script>document.querySelector("#create").onclick=()=>document.querySelector("#menu").hidden=false</script>'});
    if(new URL(route.request().url()).searchParams.get('fixture')==='create')newDrafts++;
-   else if(route.request().frame().page()!==page)readbacks++;
+   else if(route.request().frame().page()!==page){
+    readbacks++;
+    if(restrictProbe)return route.fulfill({contentType:'text/html',body:html.replace('name="audience" checked>Everyone','name="audience">Everyone').replace('name="audience">Free and paid members','name="audience" checked>Free and paid members')});
+   }
    return route.fulfill({contentType:'text/html',body:html});
   });
   await page.goto(origin+'/home');
@@ -657,10 +669,21 @@ test('complete seven-image diagnostic survives paragraph normalization and resum
   assert.doesNotMatch(JSON.stringify(report),/123456789|Synthetic before|fixture-title|https:\/\//);
   assert.equal(await page.locator('#body img').count(),1);
   assert.equal(await page.evaluate(()=>window.fixtureNormalized>0),true,'normalization changed the raw paragraph count when clearing the second marker');
+  restrictProbe=true;
+  await page.goto(origin+'/home');
+  await assert.rejects(()=>publishNativeInEditor(opts),error=>error.nativeDiagnosticCode==='native-diagnostic-navigation-preview-audience');
+  const failedConfirmation=JSON.parse(await readFile(join(local,'PackOneWeekly','native-diagnostic-report.json'),'utf8'));
+  assert.equal(failedConfirmation.stage,'confirmation');
+  assert.equal(failedConfirmation.previewState,'saved-audience');
+  assert.equal(failedConfirmation.mediaIndex,7,'resumed draft reports all completed images even without new uploads');
+  assert.equal(await page.locator('article img').count(),7);
+  assert.equal(newDrafts,1);
+  assert.equal(readbacks,1);
+  restrictProbe=false;
   await page.goto(origin+'/home');
   assert.deepEqual(await publishNativeInEditor(opts),{diagnosticVerified:true});
-  assert.equal(newDrafts,1,'the second diagnostic reopens its original draft');
-  assert.equal(readbacks,2,'both Preview checks independently verify the saved seven-image draft');
+  assert.equal(newDrafts,1,'each diagnostic reopens its original draft');
+  assert.equal(readbacks,3,'failed saved-audience proof and both final Preview checks independently read the exact draft');
   assert.equal(await page.locator('article img').count(),7);
   assert.equal(await page.getByRole('button',{name:'Publish',exact:true}).isEnabled(),true);
   assert.equal(await page.evaluate(()=>localStorage.getItem('fixture-published')),null);

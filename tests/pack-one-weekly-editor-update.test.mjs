@@ -78,13 +78,13 @@ try {$f.Lock(0,1); [IO.File]::WriteAllText($env:LOCK_READY,'yes'); while (!(Test
    assert.notEqual(run().status,0);await same(hash(old));
   }finally{await writeFile(release,'yes');await new Promise(resolve=>{if(lock.exitCode!==null)resolve();else lock.once('exit',resolve)});}
   // The copied report reconstructs only the approved fixed schema.
-  await writeFile(join(app,'native-diagnostic-report.json'),JSON.stringify({version:1,stage:'inline-upload',mediaIndex:2,code:'native-diagnostic-inline-plus',markerState:'PRIVATE-MARKER',clearState:'slot-missing',plusState:'hidden',previewState:'saved-readback-failed',account:'SECRET-ACCOUNT',url:'https://example.invalid/PRIVATE-DRAFT',controls:{labels:{Image:{count:2,matches:[{self:{tag:'DIV',role:'button',visible:true,html:'PRIVATE-HTML'},parents:[{tag:'PRIVATE-TAG',role:'PRIVATE-ROLE'}]}]}},fileInputs:1,images:1,dialogs:1}}));
+  await writeFile(join(app,'native-diagnostic-report.json'),JSON.stringify({version:1,stage:'inline-upload',mediaIndex:2,code:'native-diagnostic-inline-plus',markerState:'PRIVATE-MARKER',clearState:'slot-missing',plusState:'hidden',previewState:'saved-audience',account:'SECRET-ACCOUNT',url:'https://example.invalid/PRIVATE-DRAFT',controls:{labels:{Image:{count:2,matches:[{self:{tag:'DIV',role:'button',visible:true,html:'PRIVATE-HTML'},parents:[{tag:'PRIVATE-TAG',role:'PRIVATE-ROLE'}]}]}},fileInputs:1,images:1,dialogs:1}}));
   const report=run('--report');assert.equal(report.status,0,report.stdout+'\n'+report.stderr);
   assert.match(report.stdout,/native-diagnostic-inline-plus/);
   const copied=JSON.parse(report.stdout.slice(report.stdout.indexOf('{'),report.stdout.lastIndexOf('}')+1));
   assert.equal(copied.plusState,'hidden');
   assert.equal(copied.clearState,'slot-missing');
-  assert.equal(copied.previewState,'saved-readback-failed');
+  assert.equal(copied.previewState,'saved-audience');
   assert.equal(copied.markerState,null);
   assert.doesNotMatch(report.stdout,/SECRET-ACCOUNT|PRIVATE-DRAFT|PRIVATE-HTML|PRIVATE-TAG|PRIVATE-ROLE|PRIVATE-MARKER/);
  }finally{await rm(local,{recursive:true,force:true});}
