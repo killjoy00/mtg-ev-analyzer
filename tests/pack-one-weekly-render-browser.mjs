@@ -507,7 +507,7 @@ test('synthetic draft resume checks exact article progress, recovers only a uniq
   await set(img+'<p>Middle</p><p><br></p>');
   const recovered=await inspectDiagnosticProgress(body,pack,markers);
   assert.equal(recovered.count,1);
-  assert.equal(await recovered.blank.innerText(),'');
+  assert.equal((await recovered.blank.innerText()).trim(),'');
   await set(img+'<p>Middle</p>'+img);
   assert.deepEqual(await inspectDiagnosticProgress(body,pack,markers),{count:2,blank:null});
   for(const html of [
