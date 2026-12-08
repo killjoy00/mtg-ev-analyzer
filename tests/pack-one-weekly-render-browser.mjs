@@ -285,3 +285,21 @@ test('owner Create/Preview screenshot flow pins changing placeholders, validates
   }
  }finally{await browser.close();}
 });
+
+test('nested Free access card reaches Everyone without guessing the visual radio state and restores the editor',async()=>{
+ const browser=await chromium.launch({headless:true});
+ try{
+  const page=await browser.newPage();
+  await page.setContent('<aside><div id="main"><h2>Audience</h2><div><span>Free access</span><p>Let everyone access this post and discover your work</p><button id="more">More options</button></div><div><span>Paid access</span></div></div><section id="options" hidden><header><button id="back" aria-label="Back">←</button><h2>More options</h2></header><h3>Who can access this post</h3><div><input type="radio" name="who" id="everyone" style="display:none"><span id="pick">Everyone</span><span>Recommended</span><p>Reach new fans</p></div><label><input type="radio" name="who" id="restricted" checked>Free and paid members</label></section></aside><script>const main=document.querySelector("#main"),options=document.querySelector("#options");document.querySelector("#more").onclick=()=>{main.hidden=true;options.hidden=false};document.querySelector("#back").onclick=()=>{options.hidden=true;main.hidden=false};document.querySelector("#pick").onclick=()=>{document.querySelector("#everyone").checked=true};</script>');
+  await assert.rejects(()=>assertPublicAudience(page),e=>e.nativeDiagnosticCode==='native-diagnostic-audience-selection');
+  assert.equal(await page.locator('#restricted').isChecked(),true);
+  await choosePublic(page);
+  assert.equal(await page.locator('#everyone').isChecked(),true);
+  assert.equal(await page.locator('#options').isVisible(),false);
+  await assertPublicAudience(page);
+  assert.equal(await page.locator('#options').isVisible(),false);
+  // Explicitly non-semantic drawing is never proof of a checked radio.
+  await page.locator('#everyone').evaluate(e=>e.remove());
+  await assert.rejects(()=>assertPublicAudience(page),e=>e.nativeDiagnosticCode==='native-diagnostic-audience-everyone');
+ }finally{await browser.close();}
+});
