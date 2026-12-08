@@ -408,3 +408,38 @@ test('observed Patreon sidebar stays open while the same saved draft advances to
   await context.close();
  }finally{await browser.close();}
 });
+
+test('owner inline Basics menu selects PNG in Upload image dialog and confirms once, never top-level Image',async()=>{
+ const browser=await chromium.launch({headless:true});
+ try{
+  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/f2QAAAAASUVORK5CYII=','base64');
+  for(const variant of ['success','hidden-file-input','missing-confirm','ambiguous-menu']){
+   const page=await browser.newPage();
+   const html='<style>#body{margin-left:70px;width:500px}#add{position:absolute;width:28px;height:28px;left:35px}#menu{position:absolute;left:75px;top:130px;background:white;border:1px solid black}#upload{position:fixed;top:200px;left:200px;background:white;border:1px solid black;padding:16px}</style>'+
+    '<button id="topimage">Image</button><button id="globalconfirm">Confirm</button><div id="body" contenteditable="true"><p>Before</p><p>P1-marker-1</p><p>After</p></div><button id="add"><svg width="12" height="12" aria-hidden="true"><path d="M6 0V12M0 6H12"/></svg></button>'+
+    '<div id="menu" hidden><div>Basics</div><div role="button" id="image" tabindex="0"><span>Image</span></div><div>Paywall</div><div>Video</div><div>Audio</div><div>Others</div><div>Button</div><div>Divider</div><div>Attachments</div>'+(variant==='ambiguous-menu'?'<div role="button">Image</div>':'')+'</div>'+
+    '<div id="upload" role="dialog" hidden><h2>Upload image</h2><div>Any image file up to 2GB</div><button id="select">Select image file</button><input type="file" id="file" accept="image/png" hidden><input placeholder="Type or paste image URL"><button>Cancel</button>'+(variant==='missing-confirm'?'':'<button id="confirm" disabled>Confirm</button>')+'</div>'+
+    '<script>window.wrong=0;window.confirmClicks=0;window.selectClicks=0;window.plusClicks=0;document.querySelector("#topimage").onclick=()=>window.wrong++;document.querySelector("#globalconfirm").onclick=()=>window.wrong++;const p=document.querySelector("#body p:nth-child(2)"),add=document.querySelector("#add"),menu=document.querySelector("#menu"),upload=document.querySelector("#upload"),file=document.querySelector("#file"),confirm=document.querySelector("#confirm");add.style.top=(p.getBoundingClientRect().top+p.getBoundingClientRect().height/2-14)+"px";add.onclick=()=>{window.plusClicks++;menu.hidden=false};document.querySelector("#image").onclick=()=>{menu.hidden=true;upload.hidden=false};document.querySelector("#select").onclick=()=>{window.selectClicks++;'+(variant==='hidden-file-input'?'':'file.click();')+'};file.onchange=()=>{if(confirm)setTimeout(()=>confirm.disabled=false,20)};if(confirm)confirm.onclick=()=>{window.confirmClicks++;const target=[...document.querySelectorAll("#body p")].find(p=>!p.innerText.trim());const img=document.createElement("img");img.src=URL.createObjectURL(file.files[0]);target.replaceWith(img);upload.hidden=true};</script>';
+   await page.setContent(html);
+   const body=page.locator('#body'),media={id:'fixture',png};
+   const options={timeout:600,chooserTimeout:300,insertTimeout:1000};
+   if(variant==='success'||variant==='hidden-file-input'){
+    await uploadInlineImage(page,body,'P1-marker-1',media,options);
+    assert.deepEqual(await body.evaluate(e=>[...e.children].map(c=>c.tagName)),['P','IMG','P']);
+    assert.equal(await page.locator('#file').evaluate(e=>e.files[0].name),'fixture.png');
+    assert.equal(await page.locator('#upload').isVisible(),false);
+    assert.deepEqual(await page.evaluate(()=>({wrong:window.wrong,confirm:window.confirmClicks,select:window.selectClicks,plus:window.plusClicks})),{wrong:0,confirm:1,select:1,plus:1});
+   }else{
+    await assert.rejects(()=>uploadInlineImage(page,body,'P1-marker-1',media,options),e=>e.nativeDiagnosticCode===(variant==='missing-confirm'?'native-diagnostic-inline-dialog':'native-diagnostic-inline-menu'));
+    assert.equal(await body.locator('img').count(),0);
+    assert.equal(await page.evaluate(()=>window.wrong+window.confirmClicks),0);
+   }
+   await page.close();
+  }
+  for(const stage of ['marker','plus','menu','dialog','file','confirm','inserted','alt']){
+   const code='native-diagnostic-inline-'+stage;
+   assert.equal(nativeNavigationDiagnosticCode(code),code);
+   assert.equal(nativeNavigationDiagnosticCode(code+'-private-data'),null);
+  }
+ }finally{await browser.close();}
+});

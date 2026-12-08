@@ -231,6 +231,14 @@ DIAGNOSTIC_MESSAGES = {
     'native-diagnostic-audience-selection': 'Audience: Everyone was found, but its selected radio state could not be verified.',
     'native-diagnostic-audience-restricted': 'Audience: a restricted or paid access option is selected. Nothing was published.',
     'native-diagnostic-audience-back': 'Audience: Everyone was verified, but the More options screen could not safely return to the editor.',
+    'native-diagnostic-inline-marker': "Inline image: the exact image placeholder or empty insertion line could not be verified.",
+    'native-diagnostic-inline-plus': "Inline image: the + control next to the insertion line could not be identified.",
+    'native-diagnostic-inline-menu': "Inline image: the Image option in the inline Basics menu could not be identified.",
+    'native-diagnostic-inline-dialog': "Inline image: the Upload image dialog did not open or was not recognized.",
+    'native-diagnostic-inline-file': "Inline image: the Select image file control did not accept the generated PNG.",
+    'native-diagnostic-inline-confirm': "Inline image: the Upload image dialog could not be confirmed or did not close.",
+    'native-diagnostic-inline-inserted': "Inline image: the upload did not produce exactly one new visible article image.",
+    'native-diagnostic-inline-alt': "Inline image: the uploaded image's required alt text could not be saved and verified.",
     'native-diagnostic-navigation-preview-audience': 'Public access could not be carried forward safely to the verified Preview, or a restriction was visible. Nothing was published.'
 }
 

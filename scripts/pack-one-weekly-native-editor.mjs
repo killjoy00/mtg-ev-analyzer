@@ -194,7 +194,7 @@ const NAVIGATION_CODES=new Set(['native-diagnostic-navigation-ambiguous','native
 // Only bounded, fixed structural flags can leave a diagnostic. Never
 // print DOM attributes, URLs, values, page text, screenshots or secrets.
 const layoutCode=/^native-diagnostic-layout-t[01]-b[01]-p[01]-e[0-9]-i[0-9]-s[01]-v[01](?:-n[01])?-r(?:new|edit|post|other)$/;
-export const nativeNavigationDiagnosticCode=value=>typeof value==='string'&&!/\s/.test(value)&&(NAVIGATION_CODES.has(value)||audienceCodes.has(value)||layoutCode.test(value))?value:null;
+export const nativeNavigationDiagnosticCode=value=>typeof value==='string'&&!/\s/.test(value)&&(NAVIGATION_CODES.has(value)||audienceCodes.has(value)||inlineCodes.has(value)||layoutCode.test(value))?value:null;
 async function titleValue(loc){
  return loc.evaluate(e=>('value' in e)?String(e.value):String(e.innerText||e.textContent||''));
 }
@@ -386,43 +386,171 @@ async function writeClipboard(page,html,plain){
   await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([html],{type:'text/html'}),'text/plain':new Blob([plain],{type:'text/plain'})})]);
  },{html,plain});
 }
-// Use Patreon's documented inline + > Image upload. Supply the already
-// verified image buffer directly through the browser file chooser.
-async function chooseFile(page,button,media){
- const pending=page.waitForEvent('filechooser',{timeout:3500}).catch(()=>null);
+// Owner screenshots confirm the inline gutter +, Basics > Image, and
+// Upload image modal with Select image file and Confirm. Never use the
+// top-level post gallery or image URL field.
+const inlineCodes=new Set(['native-diagnostic-inline-marker','native-diagnostic-inline-plus','native-diagnostic-inline-menu','native-diagnostic-inline-dialog','native-diagnostic-inline-file','native-diagnostic-inline-confirm','native-diagnostic-inline-inserted','native-diagnostic-inline-alt']);
+const inlineError=code=>Object.assign(Error(code),{nativeDiagnosticCode:code});
+const plusName=/^(?:\+|Add media|Insert media|Insert content|Add content|Insert block|Add block|Insert)$/i;
+const imageName=/^Image$/i;
+const selectImageName=/^(?:Select image file|Upload(?: from (?:your )?computer| image| file)?|Browse(?: files)?|Choose file)$/i;
+const exactAction=(root,name)=>control(root,[role('button',name),role('menuitem',name),role('option',name),p=>p.getByText(name,{exact:true}).locator('xpath=ancestor-or-self::*[self::button or @role="button" or @role="menuitem" or @role="option" or self::label][1]')],0);
+async function inlinePlus(page,line,timeout){
+ const named=await control(page,[role('button',plusName),p=>p.getByTitle(plusName).locator('xpath=ancestor-or-self::*[self::button or @role="button"][1]')],Math.min(1000,timeout));
+ if(named)return named;
+ // Only one icon-only interactive control in the exact insertion gutter.
+ // Require the recognized inline menu after clicking, before any upload.
+ const candidates=page.locator('button,[role="button"],[tabindex="0"]');
+ const until=Date.now()+timeout;
+ do{
+  const hits=await candidates.evaluateAll((items,line)=>items.flatMap((e,i)=>{
+   const r=e.getBoundingClientRect(),s=getComputedStyle(e);
+   const x=r.left+r.width/2,y=r.top+r.height/2;
+   if(s.display==='none'||s.visibility==='hidden'||r.width<8||r.width>52||r.height<8||r.height>52||
+     x<line.left-80||x>line.left+12||Math.abs(y-line.y)>25)return [];
+   const name=(e.getAttribute('aria-label')||e.getAttribute('title')||e.textContent||'').trim();
+   if(name&&name!=='+')return [];
+   return name==='+'||e.querySelector('svg')?[i]:[];
+  }),line);
+  if(hits.length===1)return candidates.nth(hits[0]);
+  if(hits.length>1)throw inlineError('native-diagnostic-inline-plus');
+  if(Date.now()>=until)break;
+  await sleep(150);
+ }while(true);
+ return null;
+}
+async function inlineImageMenu(page,timeout,{legacy=false}={}){
+ const until=Date.now()+timeout;
+ do{
+  const labels=page.getByText(imageName,{exact:true}),found=[];
+  for(let i=0,n=await labels.count();i<n&&n<=50;i++){
+   const label=labels.nth(i);
+   if(!await label.isVisible())continue;
+   for(let depth=1;depth<=7;depth++){
+    const root=label.locator('xpath='+'..'+'/..'.repeat(depth-1));
+    if(await root.count()!==1)continue;
+    const signature=await root.evaluate(e=>{
+     if(e===document.body||e===document.documentElement||e.querySelector('[contenteditable="true"],[contenteditable=""]'))return false;
+     const visible=[e,...e.querySelectorAll('*')].filter(n=>{
+      const r=n.getBoundingClientRect(),s=getComputedStyle(n);return r.width&&r.height&&s.visibility!=='hidden'&&s.display!=='none';
+     }).map(n=>(n.textContent||'').replace(/\s+/g,' ').trim());
+     return ['Basics','Image','Paywall','Video','Audio','Others','Divider','Attachments'].every(s=>visible.includes(s));
+    });
+    if(signature){found.push(label);break;}
+   }
+  }
+  if(found.length===1)return found[0];
+  if(found.length>1)throw inlineError('native-diagnostic-inline-menu');
+  // Legacy direct chooser: only if no Image action was visible beforehand.
+  if(legacy){const direct=await exactAction(page,imageName);if(direct)return direct;}
+  if(Date.now()>=until)break;
+  await sleep(150);
+ }while(true);
+ return null;
+}
+async function imageUploadDialog(page,timeout=8000){
+ const until=Date.now()+timeout;
+ do{
+  const title=await control(page,[role('heading',/^Upload image$/i),p=>p.getByText(/^Upload image$/i,{exact:true})],0);
+  if(title){
+   for(let depth=1;depth<=7;depth++){
+    const root=title.locator('xpath='+'..'+'/..'.repeat(depth-1));
+    if(await root.count()!==1)continue;
+    const valid=await root.evaluate(e=>e!==document.body&&e!==document.documentElement&&!e.querySelector('[contenteditable="true"],[contenteditable=""]'));
+    if(!valid)break;
+    const select=await exactAction(root,selectImageName);
+    const confirm=await exactAction(root,/^Confirm$/i);
+    const cancel=await exactAction(root,/^Cancel$/i);
+    if(confirm&&cancel&&(select||await root.locator('input[type="file"][accept*="image"]').count()===1||await root.getByPlaceholder(/type or paste image url/i).count()===1))return root;
+   }
+  }
+  if(Date.now()>=until)break;
+  await sleep(150);
+ }while(true);
+ return null;
+}
+async function clickFileChooser(page,button,media,timeout){
+ const pending=page.waitForEvent('filechooser',{timeout}).catch(()=>null);
  await button.click();
  const chooser=await pending;
- if(chooser){await chooser.setFiles({name:media.id+'.png',mimeType:'image/png',buffer:media.png});return true;}
- return false;
+ if(!chooser)return false;
+ await chooser.setFiles({name:media.id+'.png',mimeType:'image/png',buffer:media.png});
+ return true;
 }
-export async function uploadInlineImage(page,body,marker,media){
- const paragraph=body.locator('p').filter({hasText:new RegExp('^'+marker+'$')});
- if(await paragraph.count()!==1||!await paragraph.isVisible())throw Error('native-editor-marker-missing');
- await paragraph.click();
- await page.keyboard.press('Home');
- await page.keyboard.press('Shift+End');
- await page.keyboard.press('Backspace');
- const line=await body.evaluate(e=>{
-  const selection=window.getSelection(),node=selection?.anchorNode;
-  const paragraph=(node?.nodeType===1?node:node?.parentElement)?.closest('p');
-  if(!paragraph||!e.contains(paragraph)||paragraph.innerText.trim())return null;
-  const rect=paragraph.getBoundingClientRect();return {x:rect.x+Math.min(10,rect.width/2),y:rect.y+rect.height/2};
- });
- if(!line)throw Error('native-editor-marker-not-cleared');
- await page.mouse.move(line.x,line.y);
- const plus=await required(page,[role('button',/^(?:\+|Add media|Insert media|Insert content|Add content|Insert block|Add block|Insert)$/i)]);
- await plus.click();
- const image=await required(page,[role('menuitem',/^Image$/i),role('button',/^Image$/i),role('option',/^Image$/i)]);
- if(await chooseFile(page,image,media))return;
- const upload=await control(page,[role('button',/^(?:Upload(?: from (?:your )?computer| image| file)?|Browse(?: files)?|Choose file)$/i),role('link',/^(?:Upload from (?:your )?computer|Browse files)$/i)],8000);
- if(upload&&await chooseFile(page,upload,media))return;
- // Do not choose an arbitrary global image, preview, or attachment input.
- const modal=page.getByRole('dialog');
- const input=modal.locator('input[type="file"][accept*="image"]');
- if(await modal.count()===1&&await modal.isVisible()&&await input.count()===1){
-  await input.setInputFiles({name:media.id+'.png',mimeType:'image/png',buffer:media.png});return;
- }
- throw Error('native-editor-inline-file-control-missing');
+export async function uploadInlineImage(page,body,marker,media,{timeout=12000,chooserTimeout=3500,insertTimeout=45000}={}){
+ const before=await body.locator('img').count(),url=page.url();
+ const unchanged=()=>!page.isClosed()&&page.url()===url;
+ const inserted=async()=>unchanged()&&await body.locator('img').count()===before+1;
+ let stage='native-diagnostic-inline-marker';
+ try{
+  const paragraph=body.locator('p').filter({hasText:new RegExp('^'+marker+'$')});
+  if(await paragraph.count()!==1||!await paragraph.isVisible())throw inlineError(stage);
+  await paragraph.click();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Shift+End');
+  await page.keyboard.press('Backspace');
+  const line=await body.evaluate(e=>{
+   const selection=window.getSelection(),node=selection?.anchorNode;
+   const paragraph=(node?.nodeType===1?node:node?.parentElement)?.closest('p');
+   if(!paragraph||!e.contains(paragraph)||paragraph.innerText.trim())return null;
+   const rect=paragraph.getBoundingClientRect();return {x:rect.x+Math.min(10,rect.width/2),left:rect.left,y:rect.y+rect.height/2};
+  });
+  if(!line)throw inlineError(stage);
+  stage='native-diagnostic-inline-plus';
+  const hadImage=!!await exactAction(page,imageName)||await page.getByText(imageName,{exact:true}).evaluateAll(items=>items.some(e=>{const r=e.getBoundingClientRect();return r.width&&r.height&&getComputedStyle(e).visibility!=='hidden';}));
+  await page.mouse.move(line.x,line.y);
+  const plus=await inlinePlus(page,line,timeout);
+  if(!plus||!unchanged())throw inlineError(stage);
+  await plus.click();
+  stage='native-diagnostic-inline-menu';
+  const image=await inlineImageMenu(page,timeout,{legacy:!hadImage});
+  if(!image||!unchanged())throw inlineError(stage);
+  stage='native-diagnostic-inline-dialog';
+  const direct=await clickFileChooser(page,image,media,chooserTimeout);
+  const dialog=await imageUploadDialog(page,direct?0:timeout);
+  if(!direct&&!dialog)throw inlineError(stage);
+  if(dialog){
+   stage='native-diagnostic-inline-file';
+   if(!direct){
+    const select=await exactAction(dialog,selectImageName);
+    const supplied=select?await clickFileChooser(page,select,media,chooserTimeout):false;
+    if(!supplied){
+     const input=dialog.locator('input[type="file"][accept*="image"]');
+     if(await input.count()!==1)throw inlineError(stage);
+     await input.setInputFiles({name:media.id+'.png',mimeType:'image/png',buffer:media.png});
+    }
+   }
+   stage='native-diagnostic-inline-confirm';
+   const until=Date.now()+insertTimeout;
+   let confirmed=false;
+   do{
+    if(!unchanged())throw inlineError(stage);
+    const open=await dialog.isVisible().catch(()=>false);
+    if(!open){if(await inserted()){confirmed=true;break;}}
+    else{
+     const confirm=await exactAction(dialog,/^Confirm$/i);
+     if(confirm&&await confirm.isEnabled()){
+      await confirm.click();confirmed=true;break;
+     }
+    }
+    if(Date.now()>=until)break;
+    await sleep(200);
+   }while(true);
+   if(!confirmed)throw inlineError(stage);
+   const closeUntil=Date.now()+insertTimeout;
+   while(await dialog.isVisible().catch(()=>false)){
+    if(!unchanged()||Date.now()>=closeUntil)throw inlineError(stage);
+    await sleep(200);
+   }
+  }
+  stage='native-diagnostic-inline-inserted';
+  const until=Date.now()+insertTimeout;
+  while(!await inserted()){
+   if(!unchanged()||await body.locator('img').count()>before+1||Date.now()>=until)throw inlineError(stage);
+   await sleep(250);
+  }
+  await body.locator('img').nth(before).waitFor({state:'visible',timeout:insertTimeout});
+ }catch(error){throw inlineError(inlineCodes.has(error?.nativeDiagnosticCode)?error.nativeDiagnosticCode:stage);}
 }
 const publicName=/^(?:Public|Everyone(?:\s+(?:\(recommended\)|Recommended))?(?:\s+Reach new fans)?|Anyone|Anyone who visits your (?:page|Patreon))$/i;
 const freeName=/^Free access(?:\s+Let everyone access this post and discover your work)?$/i;
@@ -827,11 +955,11 @@ export async function publishNativeInEditor({session,editorial,media,pack,onSubm
    await uploadInlineImage(page,body,markers.get(m.id),m);
    const images=body.locator('img');
    const until=Date.now()+45000;
-   while(await images.count()!==i+1){if(Date.now()>=until)throw Error('native-editor-inline-upload-unverified');await sleep(250);}
+   while(await images.count()!==i+1){if(Date.now()>=until)throw inlineError('native-diagnostic-inline-inserted');await sleep(250);}
    const image=images.nth(i);
    await image.waitFor({state:'visible',timeout:45000});
    stage='alt-text';
-   await setAlt(page,image,m.alt);
+   try{await setAlt(page,image,m.alt);}catch{throw inlineError('native-diagnostic-inline-alt');}
   }
   stage='draft-validation';
   // Verify each heading, text row, link, image position and alt text against
