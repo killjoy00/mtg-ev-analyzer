@@ -393,6 +393,8 @@ const inlineCodes=new Set(['native-diagnostic-inline-marker','native-diagnostic-
 const inlineError=code=>Object.assign(Error(code),{nativeDiagnosticCode:code});
 const markerStates=new Set(['lookup-missing','lookup-ambiguous','lookup-unsafe','selection','clear','caret','line']);
 const markerError=state=>Object.assign(inlineError('native-diagnostic-inline-marker'),{markerState:state});
+const plusStates=new Set(['missing','ambiguous','caret-lost','hidden','geometry','blocked','click']);
+const plusError=state=>Object.assign(inlineError('native-diagnostic-inline-plus'),{plusState:state});
 // A unique whole ASCII nonce paragraph, not a substring or visual line.
 async function inlineParagraphs(body){
  return await body.locator('p').evaluateAll(ps=>ps.map(p=>{
@@ -427,35 +429,68 @@ async function exactInlineTarget(body,marker,blank,timeout){
   await sleep(100);
  }while(true);
 }
-// Use the browser's normal selection and keyboard input, not visual-line
-// Home/End shortcuts, direct editor DOM mutations or provider internals.
-async function selectInlineParagraph(paragraph,expected,{collapse=false,state='selection'}={}){
+// Prefer trusted mouse/keyboard events: Remirror tracks its own editor
+// selection, not just the browser DOM Range. Only use a full paragraph
+// Range for a nonempty wrapped marker when native line selection is short.
+async function inlineSelectionIs(paragraph,expected,{collapse=false}={}){
+ return await paragraph.evaluate((p,{expected,collapse})=>{
+  const token=s=>String(s||'').replace(/[\s\u200b\u2060\ufeff]/gu,'');
+  const s=window.getSelection(),inside=n=>!!n&&(n===p||p.contains(n));
+  return !!s&&s.rangeCount===1&&s.isCollapsed===collapse&&inside(s.anchorNode)&&inside(s.focusNode)&&
+   p.isContentEditable&&token(p.textContent)===expected&&token(p.innerText)===expected&&
+   !p.querySelector('img,video,audio,iframe,figure,object,embed,button,input,textarea,a[href],[contenteditable="false"]')&&
+   token(s.toString())===(collapse?'':expected);
+ },{expected,collapse});
+}
+async function selectInlineMarker(page,paragraph,marker){
  await paragraph.scrollIntoViewIfNeeded();
  await paragraph.click();
- const selected=await paragraph.evaluate((p,{expected,collapse})=>{
+ await page.keyboard.press('Home');
+ await page.keyboard.press('Shift+End');
+ if(await inlineSelectionIs(paragraph,marker))return;
+ // Wrapped markers cannot necessarily be covered by Home/End. Select
+ // only their exact paragraph; never write directly to the editor DOM.
+ const selected=await paragraph.evaluate((p,expected)=>{
   const token=s=>String(s||'').replace(/[\s\u200b\u2060\ufeff]/gu,'');
   if(!p.isContentEditable||token(p.textContent)!==expected||token(p.innerText)!==expected||
     p.querySelector('img,video,audio,iframe,figure,object,embed,button,input,textarea,a[href],[contenteditable="false"]'))return false;
   const selection=window.getSelection();if(!selection)return false;
   const range=document.createRange();range.selectNodeContents(p);
-  if(collapse)range.collapse(true);
   selection.removeAllRanges();selection.addRange(range);
   return true;
- },{expected,collapse});
- if(!selected)throw markerError(state);
+ },marker);
+ if(!selected)throw markerError('selection');
  await sleep(100);
- const verified=await paragraph.evaluate((p,{expected,collapse})=>{
-  const token=s=>String(s||'').replace(/[\s\u200b\u2060\ufeff]/gu,'');
-  const s=window.getSelection(),inside=n=>!!n&&(n===p||p.contains(n));
-  return !!s&&s.rangeCount===1&&s.isCollapsed===collapse&&inside(s.anchorNode)&&inside(s.focusNode)&&
-   p.isContentEditable&&token(p.textContent)===expected&&token(s.toString())===(collapse?'':expected);
- },{expected,collapse});
- if(!verified)throw markerError(state);
+ if(!await inlineSelectionIs(paragraph,marker))throw markerError('selection');
+}
+// Keep the editor's trusted caret whenever Backspace has already placed
+// it correctly. On resume or lost focus, use the original click/Home
+// interaction; do not replace a valid caret with a collapsed DOM Range.
+async function restoreInlineCaret(page,body,index,{keep=false}={}){
+ if(keep){
+  const current=await liveInlineLine(body,index);
+  if(current)return current;
+ }
+ const paragraph=body.locator('p').nth(index);
+ if(!await paragraph.evaluate(p=>p.isContentEditable&&
+    !String(p.innerText||p.textContent||'').replace(/[\s\u200b\u2060\ufeff]/gu,'')&&
+    !p.querySelector('img,video,audio,iframe,figure,object,embed,button,input,textarea,a[href],[contenteditable="false"]')))return null;
+ await paragraph.scrollIntoViewIfNeeded();
+ await paragraph.click();
+ await page.keyboard.press('Home');
+ let line=await liveInlineLine(body,index);
+ if(line&&await inlineSelectionIs(paragraph,'',{collapse:true}))return line;
+ const box=await paragraph.boundingBox();
+ if(!box||!box.width||!box.height)return null;
+ await paragraph.click({position:{x:Math.min(8,box.width/2),y:Math.min(10,box.height/2)}});
+ await page.keyboard.press('Home');
+ line=await liveInlineLine(body,index);
+ return line&&await inlineSelectionIs(paragraph,'',{collapse:true})?line:null;
 }
 async function prepareInlineParagraph(page,body,marker,blank,timeout){
  const {index,snapshot,paragraph}=await exactInlineTarget(body,marker,blank,timeout);
  if(!blank){
-  await selectInlineParagraph(paragraph,marker);
+  await selectInlineMarker(page,paragraph,marker);
   await page.keyboard.press('Backspace');
  }
  // Reacquire the line after rerender. All other paragraph text must be
@@ -468,9 +503,8 @@ async function prepareInlineParagraph(page,body,marker,blank,timeout){
   if(Date.now()>=until)throw markerError('clear');
   await sleep(100);
  }while(true);
- await selectInlineParagraph(paragraph,'',{collapse:true,state:'caret'});
- const line=await liveInlineLine(body,index);
- if(!line)throw markerError('line');
+ const line=await restoreInlineCaret(page,body,index,{keep:!blank});
+ if(!line)throw markerError('caret');
  return {index,line};
 }
 const plusName=/^(?:\+|Add media|Insert media|Insert content|Add content|Insert block|Add block|Insert)$/i;
@@ -498,41 +532,53 @@ async function liveInlineLine(body,index){
 }
 async function remirrorPlus(page,body,wrapper,timeout,index){
  const button=wrapper.locator(remirrorInsertion),until=Date.now()+timeout;
+ let recovered=false,refreshAt=Date.now()+Math.min(1200,timeout/2),last='missing';
  const inspect=()=>body.evaluate((e,index)=>{
   const w=e.closest('[data-tag="text-editor-remirror-wrapper"],#text-editor-remirror-wrapper');
-  if(!w)return {count:0};
+  if(!w)return {count:0,reason:'missing'};
   const nodes=w.querySelectorAll('[data-tag="remirror-floating-insertion-button"]');
-  if(nodes.length!==1)return {count:nodes.length};
+  if(nodes.length!==1)return {count:nodes.length,reason:nodes.length?'ambiguous':'missing'};
   const selection=window.getSelection(),node=selection?.anchorNode;
   const p=(node?.nodeType===1?node:node?.parentElement)?.closest('p');
   if(!selection?.isCollapsed||!p||p!==e.querySelectorAll('p')[index]||
-     String(p.innerText||p.textContent||'').replace(/[\s\u200b\u2060\ufeff]/gu,''))return {count:1};
+     String(p.innerText||p.textContent||'').replace(/[\s\u200b\u2060\ufeff]/gu,''))return {count:1,reason:'caret-lost'};
   const item=nodes[0],r=item.getBoundingClientRect(),line=p.getBoundingClientRect(),s=getComputedStyle(item);
   const x=r.left+r.width/2,y=r.top+r.height/2;
-  if(s.display==='none'||s.visibility==='hidden'||!r.width||!r.height||
-     r.width>80||r.height>Math.max(64,line.height+12)||x<0||x>=innerWidth||y<0||y>=innerHeight||
-     x<line.left-100||x>line.left+12||Math.abs(y-(line.top+line.height/2))>Math.min(24,Math.max(8,line.height*.6)))return {count:1};
+  if(s.display==='none'||s.visibility==='hidden'||!r.width||!r.height)return {count:1,reason:'hidden'};
+  if(r.width>80||r.height>Math.max(64,line.height+12)||x<0||x>=innerWidth||y<0||y>=innerHeight||
+     x<line.left-100||x>line.left+12||Math.abs(y-(line.top+line.height/2))>Math.min(24,Math.max(8,line.height*.6)))return {count:1,reason:'geometry'};
   const target=document.elementFromPoint(x,y);
-  return {count:1,x,y,hit:!!target&&(target===item||item.contains(target))};
+  const hit=!!target&&(target===item||item.contains(target));
+  return {count:1,x,y,hit,reason:hit?null:'blocked'};
  },index);
  do{
-  const line=await liveInlineLine(body,index);
-  if(!line)throw inlineError('native-diagnostic-inline-plus');
+  let line=await liveInlineLine(body,index);
+  // The first hover can coincide with autosave, an image layout update
+  // or loss of the editor's selection. Re-anchor once on the same verified
+  // blank paragraph; never scan other lines or use a global + fallback.
+  if(!line||(!recovered&&Date.now()>=refreshAt)){
+   if(recovered&&!line)throw plusError('caret-lost');
+   recovered=true;
+   line=await restoreInlineCaret(page,body,index);
+   if(!line)throw plusError('caret-lost');
+  }
   // Refresh the actual hover-driven line position after scroll/reflow.
   await page.mouse.move(line.x,line.y);
   let state=await inspect();
-  if(state.count>1)throw inlineError('native-diagnostic-inline-plus');
+  last=state.reason||last;
+  if(state.count>1)throw plusError('ambiguous');
   if(state.count===1&&Number.isFinite(state.x)&&Number.isFinite(state.y)){
    await page.mouse.move(state.x,state.y);
    state=await inspect();
+   last=state.reason||last;
    // A normal locator click performs Playwright's own actionability
    // checks as well; no forced or scripted clicks on a hidden element.
-   if(state.hit&&await button.count()===1)return button;
+   if(state.hit&&await button.count()===1&&await liveInlineLine(body,index))return button;
   }
   if(Date.now()>=until)break;
   await sleep(150);
  }while(true);
- return null;
+ throw plusError(last);
 }
 async function inlinePlus(page,body,line,timeout,index){
  const wrapper=body.locator(remirrorWrapper);
@@ -685,8 +731,9 @@ export async function uploadInlineImage(page,body,marker,media,{timeout=12000,ch
    const hadImage=priorImages.length>0||!!await exactAction(page,imageName);
    await page.mouse.move(line.x,line.y);
    const plus=await inlinePlus(page,body,line,timeout,index);
-   if(!plus||!unchanged()||!await liveInlineLine(body,index))throw inlineError(stage);
-   await plus.click();
+   if(!plus)throw plusError('missing');
+   if(!unchanged()||!await liveInlineLine(body,index))throw plusError('caret-lost');
+   try{await plus.click();}catch{throw plusError('click');}
    stage='native-diagnostic-inline-menu';
    image=await inlineImageMenu(page,body,priorImages,timeout,{legacy:!hadImage&&await body.locator(remirrorWrapper).count()===0});
    if(!image||!unchanged())throw inlineError(stage);
@@ -1205,7 +1252,7 @@ async function writeDiagnosticReport(env,page,stage,error,mediaIndex){
  const {dir,report}=diagnosticPaths(env);
  await mkdir(dir,{recursive:true});
  const safeCode=nativeNavigationDiagnosticCode(error?.nativeDiagnosticCode)||null;
- const info={version:1,stage,code:safeCode,mediaIndex:Math.max(0,Math.min(10,mediaIndex)),markerState:markerStates.has(error?.markerState)?error.markerState:null,layout:null,controls:null};
+ const info={version:1,stage,code:safeCode,mediaIndex:Math.max(0,Math.min(10,mediaIndex)),markerState:markerStates.has(error?.markerState)?error.markerState:null,plusState:plusStates.has(error?.plusState)?error.plusState:null,layout:null,controls:null};
  if(!page.isClosed()&&creatorUrl(page)){
   info.layout=await inspectNativeEditorLayout(page).catch(()=>null);
   info.controls=await page.evaluate(()=>{
