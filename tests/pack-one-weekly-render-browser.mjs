@@ -6,7 +6,7 @@ import {chromium} from 'playwright';
 import {captureWeeklyEditorial,captureWeeklyRecap,weeklyHtml,loadWeeklyBrand,jpegDimensions} from '../scripts/pack-one-weekly-render.mjs';
 import {buildWeeklyEditorial,weeklyEditorialHtml} from '../scripts/pack-one-weekly-editorial.mjs';
 import {nativePackage} from '../weekly-native-contract.mjs';
-import {scanNativeElements,matchNativeElements,assertNativeCreatorSettings,choosePublic,assertPublicAudience,uploadInlineImage,openBlankNativePost,inspectNativeEditorLayout,nativeNavigationDiagnosticCode} from '../scripts/pack-one-weekly-native-editor.mjs';
+import {scanNativeElements,matchNativeElements,assertNativeCreatorSettings,choosePublic,assertPublicAudience,uploadInlineImage,openBlankNativePost,inspectNativeEditorLayout,nativeNavigationDiagnosticCode,prepareNativePublish} from '../scripts/pack-one-weekly-native-editor.mjs';
 import {FORMATS,easiestPick} from '../scripts/pack-one-weekly-data.mjs';
 const cardArt='<svg xmlns="http://www.w3.org/2000/svg" width="250" height="350"><rect width="250" height="350" fill="#dce6ed"/><rect x="10" y="12" width="230" height="38" fill="#1e4d7a"/><rect x="10" y="60" width="230" height="160" fill="#94b5ce"/><rect x="10" y="230" width="230" height="108" fill="#fafafa"/></svg>';
 const cards=Array.from({length:13},(_,i)=>({id:'fixture-'+i,name:'Synthetic card '+i,image_url:'https://cards.scryfall.io/normal/front/a/b/fixture-'+i+'.jpg',rarity:i===0?'rare':'common'}));
@@ -206,13 +206,13 @@ test('reports bounded missing-control flags without exposing URL, markup, privat
   await context.route('https://www.patreon.com/**',route=>route.fulfill({contentType:'text/html',body:new URL(route.request().url()).pathname.startsWith('/posts/')?'<textarea placeholder="Unrecognized field">Private draft text</textarea><div contenteditable="true"><p data-placeholder="Start writing..."><br></p></div><button>Publish</button><button>Preview post</button><h2>Settings</h2>':'<nav>Home</nav>'}));
   await page.goto('https://www.patreon.com/home');
   await assert.rejects(()=>openBlankNativePost({context,page},{timeout:400,findTimeout:100}),e=>{
-   assert.equal(e.nativeDiagnosticCode,'native-diagnostic-layout-t0-b1-p1-e2-i0-s1-v1-rnew');
+   assert.equal(e.nativeDiagnosticCode,'native-diagnostic-layout-t0-b1-p1-e2-i0-s1-v1-n0-rnew');
    assert.equal(nativeNavigationDiagnosticCode(e.nativeDiagnosticCode),e.nativeDiagnosticCode);
    return true;
   });
   await page.goto('https://www.patreon.com/posts/secret-post-id/edit?token=secret');
   const code=await inspectNativeEditorLayout(page);
-  assert.equal(code,'native-diagnostic-layout-t0-b1-p1-e2-i0-s1-v1-redit');
+  assert.equal(code,'native-diagnostic-layout-t0-b1-p1-e2-i0-s1-v1-n0-redit');
   assert.equal(nativeNavigationDiagnosticCode(code+'-private'),null);
   assert.equal(nativeNavigationDiagnosticCode('https://www.patreon.com/posts/private'),null);
   await context.close();
