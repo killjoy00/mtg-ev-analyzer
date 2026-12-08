@@ -1106,13 +1106,43 @@ export async function assertPublicAudience(page){await publicChoice(page);}
 // is returned, never clicked. For the staged variant we also verify the
 // actual preview's title and full semantic article. The owner's Preview
 // screen does not contain the Audience sidebar. In that exact two-step
-// layout, carry forward the saved, explicitly verified audience for the
-// same draft; if any audience controls remain visible, verify them again.
+// layout, independently read back the saved draft's explicit audience;
+// if active audience controls remain visible, verify them directly.
+// Preview can leave inactive Create controls mounted. Playwright's
+// isVisible alone includes translated/clipped and aria-hidden elements.
+// Use the actual current screen for recognizing the preview header and
+// audience controls, without treating a hidden radio as audience proof.
+async function previewVisible(loc){
+ if(!await loc.isVisible())return false;
+ return loc.evaluate(e=>{
+  let r=e.getBoundingClientRect(),left=Math.max(0,r.left),top=Math.max(0,r.top),right=Math.min(innerWidth,r.right),bottom=Math.min(innerHeight,r.bottom);
+  for(let p=e;p&&p.nodeType===1;p=p.parentElement){
+   if(p.hidden||p.inert||p.getAttribute('aria-hidden')==='true')return false;
+   const s=getComputedStyle(p);
+   if(s.display==='none'||s.visibility==='hidden'||s.visibility==='collapse'||Number(s.opacity)===0)return false;
+   if(p===e)continue;
+   const q=p.getBoundingClientRect();
+   if(/^(?:hidden|clip|scroll|auto)$/.test(s.overflowX)){left=Math.max(left,q.left);right=Math.min(right,q.right);}
+   if(/^(?:hidden|clip|scroll|auto)$/.test(s.overflowY)){top=Math.max(top,q.top);bottom=Math.min(bottom,q.bottom);}
+  }
+  return right>left&&bottom>top;
+ });
+}
 async function anyVisible(page,specs){
  for(const spec of specs){
   const loc=spec(page),count=await loc.count();
   if(count>50)return true;
-  for(let i=0;i<count;i++)if(await loc.nth(i).isVisible())return true;
+  for(let i=0;i<count;i++)if(await previewVisible(loc.nth(i)))return true;
+ }
+ return false;
+}
+async function uniquePreviewControl(page,specs){
+ for(const spec of specs){
+  const loc=spec(page),count=await loc.count(),visible=[];
+  if(count>50)return false;
+  for(let i=0;i<count;i++)if(await previewVisible(loc.nth(i)))visible.push(i);
+  if(visible.length>1)return false;
+  if(visible.length===1)return true;
  }
  return false;
 }
@@ -1121,21 +1151,21 @@ async function visibleAudienceControls(page){
   ...moreControls,...publicOptionsHeading,role('heading',/^Audience$/i),p=>p.getByText(/^Audience$/i,{exact:true}),
   p=>p.locator('input[type="radio"][value="Public"]')]);
 }
-async function visibleAudienceSummary(page){
- return anyVisible(page,[p=>p.getByText(optionTitles,{exact:true})]);
-}
 async function visibleRestrictedSummary(page){
  return anyVisible(page,[p=>p.getByText(restrictedName,{exact:true}),p=>p.getByText(paidName,{exact:true}),
   p=>p.getByText(/^(?:Paid members only|Members only|Paid members|Selected tiers only)$/i,{exact:true})]);
 }
+const previewBackControls=[role('button',/^Back$/i),
+ p=>p.getByTitle(/^Back$/i),
+ p=>p.getByText(/^Back$/i,{exact:true})];
 async function knownReadOnlyPreview(page,id){
  const draft=scopedNativeDraft(page);
- return !!draft&&draft.id===id&&draft.step==='edit'&&
-  !!await control(page,[role('button',/^Back$/i)],0)&&
-  !!await control(page,editorStepControls.create,0)&&
-  !!await control(page,editorStepControls.preview,0)&&
-  !await control(page,nextControls,0)&&
-  !!await control(page,publishControls,0);
+ return !!draft&&draft.id===id&&draft.step==='edit'&&!wrongScopedEditor(page)&&
+  await uniquePreviewControl(page,previewBackControls)&&
+  await uniquePreviewControl(page,editorStepControls.create)&&
+  await uniquePreviewControl(page,editorStepControls.preview)&&
+  !await anyVisible(page,nextControls)&&
+  await uniquePreviewControl(page,publishControls);
 }
 async function hasVisiblePaywall(page){
  const loc=page.locator('[data-type="paywallBreakpoint"],[data-type="paywall"],[data-testid="paywall"],[data-testid="post-paywall"]');
@@ -1150,15 +1180,6 @@ async function previewContentMatches(page,editor,draftTitle,pack){
  const editorVisible=await editor.body.count()===1&&await editor.body.isVisible();
  return titleOk&&(editorVisible?matchNativeElements(await editor.body.evaluate(scanNativeElements),pack,{exact:true}):
   matchNativeElements(await page.locator('body').evaluate(scanNativeElements),pack));
-}
-// Observed live Preview has no identified editor fields or settings,
-// one Preview indicator, Publish and no Next. It may lack the labeled
-// Back/Create controls in the older layout. Its structure alone is NOT
-// audience proof: require a fresh readback of the exact saved draft.
-async function observedReadOnlyPreview(page,id){
- const draft=scopedNativeDraft(page);
- if(!draft||draft.id!==id||draft.step!=='edit'||wrongScopedEditor(page))return false;
- return /^native-diagnostic-layout-t0-b0-p1-e[01]-i0-s0-v1-n0-redit$/.test(await inspectNativeEditorLayout(page)||'');
 }
 async function verifySavedDraftAudience(page,id,draftTitle,pack,verifyAudience,timeout){
  if(!/^\d{1,20}$/.test(id)||!checkNativePackage(pack))throw previewError('saved-readback-failed');
@@ -1199,18 +1220,14 @@ async function verifyPreviewAudience(page,id,verifyAudience,{editor,draftTitle,p
    try{await verifyAudience(page);}catch{throw previewError('controls-unverified');}
   }else{
    if(await visibleRestrictedSummary(page))throw previewError('restricted-summary');
-   const legacy=await knownReadOnlyPreview(page,id);
-   // Retain the existing fully recognized read-only layout. A plain
-   // audience summary is not a checked radio and must be read back too.
-   if(!legacy||await visibleAudienceSummary(page)){
-    if(!editor||!draftTitle||!pack||(!legacy&&!await observedReadOnlyPreview(page,id)))throw previewError('unrecognized-layout');
-    await verifySavedDraftAudience(page,id,draftTitle,pack,verifyAudience,timeout);
-    // Rebind the fresh proof to the original, unchanged final preview.
-    if(scopedNativeDraft(page)?.id!==id||wrongScopedEditor(page)||
-       (!await knownReadOnlyPreview(page,id)&&!await observedReadOnlyPreview(page,id))||
-       await visibleAudienceControls(page)||await visibleRestrictedSummary(page)||
-       !await previewContentMatches(page,editor,draftTitle,pack))throw previewError('preview-changed');
-   }
+   // The confirmed owner screenshot shows Back, Create, Preview and
+   // Publish on the same edit URL, with no Audience or Next. This shape
+   // authorizes only readback, never an inference of public access.
+   if(!editor||!draftTitle||!pack||!await knownReadOnlyPreview(page,id))throw previewError('unrecognized-layout');
+   await verifySavedDraftAudience(page,id,draftTitle,pack,verifyAudience,timeout);
+   // Rebind the fresh proof to the original, unchanged final preview.
+   if(!await knownReadOnlyPreview(page,id)||await visibleAudienceControls(page)||
+      await visibleRestrictedSummary(page)||!await previewContentMatches(page,editor,draftTitle,pack))throw previewError('preview-changed');
   }
   if(await hasVisiblePaywall(page))throw previewError('paywall');
  }catch(error){throw error?.previewState?error:previewError('controls-unverified');}
