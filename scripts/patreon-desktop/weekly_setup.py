@@ -203,13 +203,13 @@ def diagnostic_layout_message(value):
     # data from the browser subprocess into the UI.
     if not isinstance(value, str):
         return None
-    m = re.fullmatch(r'native-diagnostic-layout-t([01])-b([01])-p([01])-e([0-9])-i([0-9])-s([01])-v([01])-r(new|edit|post|other)', value)
+    m = re.fullmatch(r'native-diagnostic-layout-t([01])-b([01])-p([01])-e([0-9])-i([0-9])-s([01])-v([01])(?:-n([01]))?-r(new|edit|post|other)', value)
     if not m:
         return None
-    t, b, p, e, i, s, v, route = m.groups()
+    t, b, p, e, i, s, v, n, route = m.groups()
     label = lambda x: 'found' if x == '1' else 'not recognized'
     return (f'Editor inspection: title {label(t)}; rich body {label(b)}; Publish {label(p)}. '
-            f'Editable fields: {e}; visible frames: {i}; Settings: {label(s)}; Preview post: {label(v)}; page type: {route}. '
+            f'Editable fields: {e}; visible frames: {i}; Settings: {label(s)}; Preview: {label(v)}; Next: {label(n)}; page type: {route}. '
             f'Code: {value}')
 
 DIAGNOSTIC_MESSAGES = {
@@ -221,7 +221,11 @@ DIAGNOSTIC_MESSAGES = {
     'native-diagnostic-navigation-menu': 'Create icon was found, but the Post menu or editor did not open. No second creation action was attempted.',
     'native-diagnostic-navigation-route': 'No Create icon was available and the new-post page did not expose a blank editor.',
     'native-diagnostic-navigation-existing-draft': 'A non-empty draft was encountered. Its contents were not changed.',
-    'native-diagnostic-navigation-editor': 'Post was selected but a blank title/body and Publish control could not be verified.'
+    'native-diagnostic-navigation-editor': 'Post was selected but a blank title/body and Publish or Next control could not be verified.',
+    'native-diagnostic-navigation-preview': 'The saved draft could not advance through Next to a recognized Publish control. Nothing was published.',
+    'native-diagnostic-navigation-preview-draft': 'The Preview screen did not identify the same Pack One draft. Nothing was published.',
+    'native-diagnostic-navigation-preview-content': 'The Preview screen did not show the verified title and complete article. Nothing was published.',
+    'native-diagnostic-navigation-preview-audience': 'The Preview screen did not expose confirmed public access. Nothing was published.'
 }
 
 LANE_MESSAGES = {
