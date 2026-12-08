@@ -38,6 +38,9 @@ class FakeClient:
     def existing(self, title):
         return False
 
+    def edition_history(self, feed, account_id):
+        return False, []
+
     def create(self, *args):
         self.calls.append('create')
         return 'submission'
@@ -124,6 +127,100 @@ class DraftApp:
 
 
 class DesktopTests(unittest.TestCase):
+    @staticmethod
+    def weekly_edition(wed, day, cover, title='Pack One Pick of the Week'):
+        date = wed.astimezone(bridge.ZoneInfo('America/Chicago')).date()
+        end = date - dt.timedelta(days=3)
+        start = end - dt.timedelta(days=6)
+        feed = {'version': 2, 'kind': 'pick-of-week', 'publication_day': str(date),
+                'week_start': str(start), 'week_end': str(end), 'feature_day': day,
+                'campaign_id': bridge.CAMPAIGN, 'public': True, 'title': title,
+                'body': 'Reality Fracture · P1P2 · ' + day + '\n\nPlay today’s Daily: https://packone.pro/',
+                'image_path': str(date) + '/featured-cover.jpg',
+                'image_sha256': hashlib.sha256(cover).hexdigest(), 'checked_at': wed.isoformat(),
+                'read_check': 'ok', 'verified_public_url': None,
+                'publication_key': 'pick-of-week:' + str(date)}
+        feed['edition_sha256'] = bridge.edition_hash(feed)
+        return feed
+
+    def test_same_headline_two_weeks_and_server_defined_future_title(self):
+        wed = dt.datetime(2026, 12, 2, 16, tzinfo=dt.timezone.utc)
+        _, cover = fixture()
+        first = self.weekly_edition(wed, '2026-11-27', cover)
+        second_wed = wed + dt.timedelta(days=7)
+        second = self.weekly_edition(second_wed, '2026-12-04', cover)
+        self.assertEqual(first['title'], second['title'])
+        self.assertNotEqual(first['publication_key'], second['publication_key'])
+        self.assertNotEqual(first['edition_sha256'], second['edition_sha256'])
+        retitled = {**second, 'title': 'A different future editorial headline'}
+        self.assertEqual(bridge.edition_hash(retitled), second['edition_sha256'])
+        bridge.validate_feed(retitled, now=second_wed)
+        for changes in [{'publication_key': first['publication_key']}, {'edition_sha256': first['edition_sha256']},
+                        {'body': second['body']+' edited'}, {'title': 'Bad\nTitle'}]:
+            with self.assertRaises(bridge.BridgeError):
+                bridge.validate_feed({**second, **changes}, now=second_wed)
+        client = FakeClient()
+        with tempfile.TemporaryDirectory() as root:
+            journal = bridge.Journal(Path(root))
+            for now, feed in [(wed, first), (second_wed, second)]:
+                fetch = lambda path: json.dumps(feed).encode() if path == 'latest.json' else cover
+                self.assertEqual(bridge.weekly_pick_tick(fetch, lambda: client, journal, lambda: now), 'queued-awaiting-verification')
+                thu = now+dt.timedelta(days=1)
+                feed['checked_at'] = thu.isoformat()
+                self.assertEqual(bridge.weekly_pick_tick(fetch, lambda: client, journal, lambda: thu), 'queued-awaiting-verification')
+                record = json.loads((Path(root)/(feed['publication_day']+'.json')).read_text())
+                self.assertEqual(record['publication_key'], feed['publication_key'])
+                self.assertEqual(record['edition_sha256'], feed['edition_sha256'])
+                self.assertEqual(record['state'], 'queued')
+            self.assertEqual(client.calls, ['create','queue','create','queue'])
+            self.assertEqual(len(list(Path(root).glob('20*.json'))),2)
+            second['title'] = 'Changed after claim'
+            self.assertEqual(bridge.weekly_pick_tick(fetch, lambda: client, journal, lambda: thu), 'review-required')
+            self.assertEqual(client.calls, ['create','queue','create','queue'])
+
+    def test_edition_history_ignores_proven_prior_edition_but_refuses_ambiguous_or_changed_current(self):
+        wed = dt.datetime(2026, 12, 9, 16, tzinfo=dt.timezone.utc)
+        _, cover = fixture()
+        current = self.weekly_edition(wed, '2026-12-04', cover)
+        prior = self.weekly_edition(wed-dt.timedelta(days=7), '2026-11-27', cover)
+        with tempfile.TemporaryDirectory() as root:
+            app = DraftApp(Path(root), current, cover)
+            client = app.client()
+            old_part = {'website':'Patreon','accountId':'account','data':bridge.patreon_options(prior,'everyone')}
+            app.logs = [{'parts':[{'part':old_part}]}]
+            logged, drafts = client.edition_history(current, 'account')
+            self.assertFalse(logged)
+            self.assertEqual(len(drafts),1)
+            journal = bridge.Journal(Path(root)/'journal')
+            journal.claim(current)
+            fetch = lambda path: json.dumps(current).encode() if path == 'latest.json' else cover
+            bridge.run_once(True, fetch, app.client, journal, weekly_only=True, clock=lambda:wed)
+            self.assertEqual(app.calls,['patch','queue'])
+            for data in [dict(old_part['data'],description=None),dict(bridge.patreon_options(current,'everyone'),title='Renamed edition'),
+                         dict(bridge.patreon_options(current,'everyone'),description={'value':'<p>Changed body</p>'})]:
+                app.logs = [{'parts':[{'part':{**old_part,'data':data}}]}]
+                with self.assertRaises(bridge.BridgeError):
+                    client.edition_history(current,'account')
+            app.logs = [{'parts':[{'part':{'website':'Patreon','accountId':'account','data':bridge.patreon_options(current,'everyone')}}]}]
+            self.assertTrue(client.edition_history(current,'account')[0])
+
+    def test_identical_headline_ambiguous_queue_stays_protected(self):
+        wed = dt.datetime(2026, 12, 9, 16, tzinfo=dt.timezone.utc)
+        _, cover = fixture()
+        feed = self.weekly_edition(wed,'2026-12-04',cover)
+        client = FakeClient(fail=True)
+        with tempfile.TemporaryDirectory() as root:
+            journal = bridge.Journal(Path(root))
+            fetch = lambda path: json.dumps(feed).encode() if path == 'latest.json' else cover
+            self.assertEqual(bridge.weekly_pick_tick(fetch,lambda:client,journal,lambda:wed),'failed-closed')
+            thu=wed+dt.timedelta(days=1)
+            feed['checked_at']=thu.isoformat()
+            self.assertEqual(bridge.weekly_pick_tick(fetch,lambda:client,journal,lambda:thu),'review-required')
+            self.assertEqual(client.calls,['create','queue'])
+            record=json.loads((Path(root)/(feed['publication_day']+'.json')).read_text())
+            self.assertEqual(record['edition_sha256'],feed['edition_sha256'])
+            self.assertEqual(record['state'],'queue-uncertain')
+
     def test_unified_pick_rejects_legacy_feed_and_uses_same_wednesday_journal(self):
         wed = dt.datetime(2026, 12, 2, 16, tzinfo=dt.timezone.utc)
         thu = wed + dt.timedelta(days=1)
