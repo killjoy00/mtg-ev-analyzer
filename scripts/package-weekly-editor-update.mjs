@@ -5,7 +5,9 @@ import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {resolve,dirname,join,relative,isAbsolute} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
-const root=process.cwd(),output=resolve('dist/weekly-editor-update');
+const bootstrap=process.argv.includes('--bootstrap');
+const root=process.cwd(),output=resolve(bootstrap?'dist/weekly-editor-bootstrap':'dist/weekly-editor-update');
+const bootstrapBase='b618b2fa7e1807b11d999e10c5ca941b6fc90795';
 const tracked=new Set(execFileSync('git',['ls-files','-z'],{encoding:'utf8'}).split('\0').filter(Boolean));
 const revision=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
 const patch='scripts/pack-one-weekly-native-editor.mjs';
@@ -32,16 +34,27 @@ while(todo.length){
    todo.push(dependency);
   }
  }
- if(file!==patch)requires[file]=hash(bytes);
+ if(file!==patch&&!(bootstrap&&file==='patreon-post-read.mjs'))requires[file]=hash(bytes);
 }
 if(!visited.has(patch)||!/^[a-f0-9]{40}$/.test(revision))throw Error('editor-update-revision');
 await mkdir(join(output,'editor-update'),{recursive:true});
 const payload=await readFile(patch);
 await writeFile(join(output,'editor-update','native-editor.mjs'),payload);
-await writeFile(join(output,'editor-update','manifest.json'),JSON.stringify({version:1,revision,patch,sha256:hash(payload),requires},null,2)+'\n');
+const manifest={version:1,revision,patch,sha256:hash(payload),requires};
+if(bootstrap){
+ if(!visited.has('patreon-post-read.mjs'))throw Error('bootstrap-reader-not-packaged');
+ const reader=await readFile('patreon-post-read.mjs');
+ const bridge=await readFile('dist/weekly-setup/runtime/WeeklyPrivateBridge.exe');
+ if(bridge.length>40*1024*1024||bridge.length<100000||bridge.toString('ascii',0,2)!=='MZ')throw Error('bootstrap-bridge-invalid');
+ await writeFile(join(output,'editor-update','patreon-post-read.mjs'),reader);
+ await writeFile(join(output,'editor-update','WeeklyPrivateBridge.exe'),bridge);
+ manifest.version=2;
+ manifest.bootstrap={base:bootstrapBase,readerSha256:hash(reader),bridgeSha256:hash(bridge)};
+}
+await writeFile(join(output,'editor-update','manifest.json'),JSON.stringify(manifest,null,2)+'\n');
 await copyFile('scripts/patreon-desktop/apply-editor-update.mjs',join(output,'editor-update','apply-editor-update.mjs'));
 for(const [name,args] of [['UpdatePublisher.cmd',''],['CopyDiagnosticReport.cmd',' --report'],['ResetDiagnosticCheckpoint.cmd',' --reset']]){
  const confirmation=args===' --reset'?'choice /C YN /M "Reset only after deleting the synthetic diagnostic draft in Patreon Library?"\r\nif errorlevel 2 exit /b 0\r\n':'';
  await writeFile(join(output,name),'@echo off\r\nsetlocal\r\n'+confirmation+'if not exist "%~dp0runtime\\node.exe" (\r\n  echo Extract this small ZIP into the existing publisher folder, next to PackOnePatreonPublisher.exe.\r\n  pause\r\n  exit /b 1\r\n)\r\n"%~dp0runtime\\node.exe" "%~dp0editor-update\\apply-editor-update.mjs"'+args+'\r\nset "RESULT=%ERRORLEVEL%"\r\npause\r\nexit /b %RESULT%\r\n','utf8');
 }
-console.log('Editor-only update assembled; no browser, executable, secrets, or production content.');
+console.log(bootstrap?'One-time editor and bridge upgrade assembled; no browser, shell, secrets or production content.':'Editor-only update assembled; no browser, executable, secrets, or production content.');
