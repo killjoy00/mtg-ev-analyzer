@@ -393,7 +393,9 @@ def gui():
         root.clipboard_clear()
         root.clipboard_append(editor_status.get())
         status.set('Copied the safe editor status. No pairing code, draft content or account information was copied.')
-    ttk.Button(frame, text='Copy editor status', command=copy_editor_status).pack(anchor='w', pady=(0, 6))
+    copy_button = ttk.Button(frame, text='Copy editor status', command=copy_editor_status)
+    copy_button.pack(anchor='w', pady=(0, 6))
+    actions.append(copy_button)
     ttk.Label(frame, text='The pairing code is encrypted for this Windows account. Keep the PC, this window and PostyBirb running. '
               'Automatic mode starts at Windows sign-in.', wraplength=590).pack(anchor='w', pady=5)
 
