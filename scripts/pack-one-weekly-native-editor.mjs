@@ -358,7 +358,7 @@ export function scanNativeElements(root,inline=false){
   const paragraphIndex=inline&&el.tagName==='P'?paragraphs.indexOf(el):-1;
   const safe=inline&&paragraphIndex>=0&&el.isContentEditable&&
    !el.querySelector('img,video,audio,iframe,figure,object,embed,button,input,textarea,a[href],[contenteditable="false"]');
-  if(!value||(inline&&!value.replace(/[\s\u200b\u2060\ufeff]/gu,''))){
+  if(!value||!value.replace(/[\s\u200b\u2060\ufeff]/gu,'')){
    // Normal public verification ignores empty markup; insertion proof
    // retains its semantic location and whether the paragraph is editable.
    return inline&&paragraphIndex>=0?[{type:'blank',paragraphIndex,safe}]:[];
@@ -1357,7 +1357,12 @@ export async function publishNativeInEditor({session,editorial,media,pack,onSubm
   if(checkpoint&&!empty){
    // Re-read the whole synthetic draft, even if the previous run
    // stopped during an uncertain file upload or after Preview.
-   progress=await inspectDiagnosticProgress(body,pack,markers);
+   const resumeUntil=Date.now()+30000;
+   do{
+    try{progress=await inspectDiagnosticProgress(body,pack,markers);break;}
+    catch(error){if(Date.now()>=resumeUntil)throw error;}
+    await sleep(250);
+   }while(true);
   }else{
    await title.fill(draftTitle);
    if(await titleValue(title)!==draftTitle)throw Error('native-editor-title-mismatch');
@@ -1371,6 +1376,7 @@ export async function publishNativeInEditor({session,editorial,media,pack,onSubm
    const m=media[i];
    mediaIndex=i+1;
    stage='inline-upload';
+   if(editor.draftId&&scopedNativeDraft(page)?.id!==editor.draftId)throw diagnosticResumeError();
    if(nativeHash(m.png)!==pack.media_manifest[i].sha256)throw Error('native-editor-media-changed');
    const slot=pack.text_manifest.findIndex(b=>b.type==='image'&&b.id===m.id);
    if(slot<0)throw Error('native-editor-media-changed');
@@ -1384,6 +1390,7 @@ export async function publishNativeInEditor({session,editorial,media,pack,onSubm
     if(Date.now()>=readyUntil)throw markerError('clear','content-changed');
     await sleep(250);
    }while(true);
+   if(editor.draftId&&scopedNativeDraft(page)?.id!==editor.draftId)throw diagnosticResumeError();
    await uploadInlineImage(page,body,markers.get(m.id),m,{blank:current.blank,slot});
    const images=body.locator('img');
    const until=Date.now()+45000;
