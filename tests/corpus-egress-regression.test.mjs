@@ -44,6 +44,15 @@ test('a loaded catalog requires its exact snapshots to pass health and the canar
    ['scripts/candidate-gameplay-canary.mjs','/fixture/corpus.connection','--snapshot','a'.repeat(64)]]);
  assert.throws(()=>runStep({validated:'set-b',catalog:{sets:[catalog.sets[1]]}}));
 });
+test('a loaded catalog is checked even when the validated list is missing and pending is empty',()=>{
+ const catalog={sets:[{id:'trk',total_puzzles:5,source_snapshot_id:'c'.repeat(64)}]};
+ for(const target of ['development','production'])
+  assert.deepEqual(runStep({target,catalog}).calls,[
+   ['scripts/check-corpus-health.mjs','/fixture/corpus.connection','--snapshot','c'.repeat(64)],
+   ['scripts/candidate-gameplay-canary.mjs','/fixture/corpus.connection','--snapshot','c'.repeat(64)]]);
+ // An empty catalog loaded nothing, so it is the no-op.
+ assert.deepEqual(runStep({catalog:{sets:[]}}).calls,[]);
+});
 test('a long-lived legacy usage warning does not suppress new error or latency incidents',async()=>{
  const writes=[];
  const fetcher=async(url,options)=>{

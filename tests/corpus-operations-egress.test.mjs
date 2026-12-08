@@ -1,14 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {execFileSync} from 'node:child_process';
 import {workflowRunBlocks} from './workflow-run-blocks.mjs';
 
 test('scheduled corpus operations only deep-scan newly ingested sets',()=>{
   const workflow=fs.readFileSync(new URL('../.github/workflows/corpus-operations.yml',import.meta.url),'utf8');
   assert.match(workflow,/name: Verify newly ingested Candidate health/);
   assert.match(workflow,/pending=\$\(cat generated\/corpus-operations\/pending\.txt\)/);
-  assert.match(workflow,/sets=\$\(cat generated\/corpus-operations\/validated-sets\.txt 2>\/dev\/null \|\| cat generated\/corpus-operations\/pending\.txt\)/);
-  assert.match(workflow,/No newly ingested corpus candidates; skipping deep payload health scan\./);
+  assert.match(workflow,/sets=\$\(cat generated\/corpus-operations\/validated-sets\.txt 2>\/dev\/null \|\| cat generated\/corpus-operations\/pending\.txt 2>\/dev\/null \|\| true\)/);
+  assert.match(workflow,/No loaded catalog and no newly ingested corpus candidates; skipping deep payload health scan\./);
   assert.match(workflow,/IFS=',' read -r -a set_args <<< "\$sets"/);
   assert.match(workflow,/node scripts\/check-corpus-health\.mjs "\$RUNNER_TEMP\/corpus\.connection" "\$\{set_args\[@\]\}"/);
   assert.doesNotMatch(workflow,/\n  retained-health:\n/);
@@ -30,6 +33,50 @@ test('V7 new-set puzzle output leaves the job only sealed and is opened from the
   assert.match(production,/v7-corpus-scores-seal\.mjs open "\$sealed"/);
   assert.match(production,/cmp "\$RUNNER_TEMP\/v7-promotion\/catalog\.json" generated\/corpus-candidates\/catalog\.json/);
   assert.ok(production.indexOf('corpus_promotion_provenance.py verify')<production.indexOf('v7-corpus-scores-seal.mjs open'));
+});
+
+test('a V7 run uploads only an explicit sealed allowlist, never a set directory',()=>{
+  const workflow=fs.readFileSync(new URL('../.github/workflows/corpus-operations.yml',import.meta.url),'utf8');
+  const uploads=workflow.split('      - uses: actions/upload-artifact@v4\n').slice(1).map(block=>block.split('\n      - ')[0]);
+  assert.equal(uploads.length,4);
+  for(const block of uploads) {
+    const v7=/\(inputs\.v7_fit_run_id \|\| ''\) != ''/.test(block),legacy=/\(inputs\.v7_fit_run_id \|\| ''\) == ''/.test(block);
+    assert.ok(v7!==legacy,'Every upload must be scoped to exactly one of the V7 or importer paths');
+    if(!v7)continue;
+    const paths=block.split('path: |\n')[1].trim().split('\n').map(line=>line.trim());
+    for(const entry of paths) {
+      assert.doesNotMatch(entry,/[*?]|\/$/,'V7 uploads name files, never globs or directories: '+entry);
+      assert.ok(['generated/corpus-operations/discovery.json','generated/corpus-operations/pending.txt','generated/corpus-operations/validated-sets.txt',
+        'generated/corpus-promotion/v7-promotion.sealed','generated/corpus-promotion/v7-promotion.json','generated/corpus-candidates/catalog.json'].includes(entry),entry);
+    }
+  }
+});
+
+test('a V7 artifact is promotable only after exact health, sealing and a clean candidate tree',()=>{
+  const workflow=fs.readFileSync(new URL('../.github/workflows/corpus-operations.yml',import.meta.url),'utf8');
+  const step=workflow.split('      - name: Verify current run owns promotable artifact\n')[1].split('\n      - ')[0];
+  for(const name of ['health','seal','cleanup'])assert.match(step,new RegExp(`_OUTCOME: \\$\\{\\{ steps\\.${name}\\.outcome \\}\\}`));
+  for(const id of ['Verify newly ingested Candidate health','Seal the V7 promotion payload','Remove clear V7 puzzle files'])
+    assert.match(workflow.split(`      - name: ${id}\n`)[1],/^        id: (health|seal|cleanup)\n/);
+  const run=step.split('        run: |\n')[1].split('\n').map(line=>line.startsWith('          ')?line.slice(10):line).join('\n');
+  const attempt=({health='success',seal='success',cleanup='success',sealed=true,leftover=false})=>{
+    const dir=fs.mkdtempSync(path.join(os.tmpdir(),'v7-promotable-'));
+    try {
+      fs.mkdirSync(path.join(dir,'generated/corpus-candidates'),{recursive:true});fs.mkdirSync(path.join(dir,'generated/corpus-promotion'));fs.mkdirSync(path.join(dir,'bin'));
+      fs.writeFileSync(path.join(dir,'generated/corpus-candidates/catalog.json'),'{}');
+      if(sealed)for(const f of ['v7-promotion.sealed','v7-promotion.json'])fs.writeFileSync(path.join(dir,'generated/corpus-promotion',f),'x');
+      if(leftover)fs.mkdirSync(path.join(dir,'generated/corpus-candidates/trk'));
+      fs.writeFileSync(path.join(dir,'bin/python'),'#!/bin/sh\necho rev\n',{mode:0o700});
+      const output=path.join(dir,'output');
+      let status=0;
+      try{execFileSync('bash',['-e','-u','-o','pipefail','-c',run],{cwd:dir,stdio:'pipe',env:{...process.env,PATH:path.join(dir,'bin')+path.delimiter+process.env.PATH,GITHUB_OUTPUT:output,
+        V7_FIT_RUN_ID:'123',HEALTH_OUTCOME:health,SEAL_OUTCOME:seal,CLEANUP_OUTCOME:cleanup,GITHUB_RUN_ID:'1',GITHUB_SHA:'s'}});}catch(error){status=error.status;}
+      return {status,output:fs.existsSync(output)?fs.readFileSync(output,'utf8'):''};
+    }finally{fs.rmSync(dir,{recursive:true,force:true});}
+  };
+  assert.deepEqual(attempt({}),{status:0,output:'promotable=true\n'});
+  for(const failure of [{health:'failure'},{health:'skipped'},{seal:'failure'},{cleanup:'failure'},{sealed:false},{leftover:true}])
+    assert.deepEqual(attempt(failure),{status:1,output:'promotable=false\n'},JSON.stringify(failure));
 });
 
 test('a V7 set that is no longer pending loads only as a resume of the same fit',()=>{
