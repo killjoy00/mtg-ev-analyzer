@@ -123,3 +123,36 @@ test('optional ratings preserve unrestricted set choices on any rating failure, 
  assert.equal(calls,3);assert.equal(ready.retry,false);assert.equal(ready.deferred,false);
  assert.equal(ready.ratings.length,1);assert.equal(ready.ratings[0].puzzleId,args.ids[0]);assert.equal(ready.ratings[0].version,PLAYER_PRACTICE_DIFFICULTY_VERSION);
 });
+
+
+test('active picker readiness requires both caches and a current revision, without affecting dormant catalog',async()=>{
+ const {practiceFiltersReady}=await import('../worker/filtered-practice-service.mjs');
+ const {loadPracticeContext,practiceBatchKeys}=await import('../worker/player-practice-cache.mjs');
+ const {countFilteredPractice}=await import('../worker/filtered-practice-service.mjs');
+ const calendar=artifact.trainingReleaseDates.map((date,i)=>({set_id:'fixture-'+i,status:'Live',release_date:date}));
+ const metadata=calendar.map(c=>({...c,regular_run:true,set_name:c.set_id}));
+ const day='2026-12-07',chosen=calendar.at(-1).set_id,other=calendar.at(-2).set_id;
+ const contextRow={calendar,snapshot:{snapshot_id:'123',serving_revision:'456'},metadata};
+ const ctx=await loadPracticeContext(async()=>({rows:[contextRow]}),{day,corpusVersion:'fixture'});
+ const batches=practiceBatchKeys(ctx,'mixed').map((k,i)=>({...k,batch_id:String(i+1),row_count:100}));
+ const snapshot={id:'123',revision:'456',metadata,groups:[chosen,other].flatMap(set_id=>Array.from({length:7},(_,i)=>i+2).flatMap(pick_number=>['medium','hard'].map(band=>({set_id,pick_number,band,sources:1000}))))};
+ const query=(ready,revision='456',ratings=batches)=>async(sql)=>{
+  if(sql.includes('jsonb_agg(to_jsonb(c)'))return {rows:[contextRow]};
+  if(sql.includes('jsonb_to_recordset'))return {rows:ratings};
+  if(sql.includes('pack1_serving_snapshot'))return {rows:[{snapshot}]};
+  if(sql.includes('draft_run_filtered_practice_ready'))return {rows:ready.map(set_id=>({set_id}))};
+  if(sql.includes('SELECT revision::text'))return {rows:[{revision}]};
+  throw Error('Unexpected readiness query');
+ };
+ const old=process.env.PACK1_PLAYER_PRACTICE_DIFFICULTY;
+ try{
+  process.env.PACK1_PLAYER_PRACTICE_DIFFICULTY='off';
+  assert.equal(await practiceFiltersReady(async()=>assert.fail('Dormant readiness needs no rating queries'),'fixture',day),true);
+  process.env.PACK1_PLAYER_PRACTICE_DIFFICULTY='on';
+  assert.equal(await practiceFiltersReady(query([chosen,other]),'fixture',day),true);
+  assert.equal(await practiceFiltersReady(query([chosen]),'fixture',day),false);
+  assert.equal(await practiceFiltersReady(query([chosen,other],'457'),'fixture',day),false);
+  assert.equal(await practiceFiltersReady(query([chosen,other],'456',batches.slice(1)),'fixture',day),false);
+  await assert.rejects(countFilteredPractice(query([chosen]),'fixture',{environment:'mixed',setIds:[chosen],day,filters:{difficulty:['hard']}}),{status:503});
+ }finally{if(old===undefined)delete process.env.PACK1_PLAYER_PRACTICE_DIFFICULTY;else process.env.PACK1_PLAYER_PRACTICE_DIFFICULTY=old;}
+});

@@ -199,20 +199,20 @@ export async function practiceDeferralStatus(query){
 }
 if(process.argv[1]&&new URL(import.meta.url).pathname===process.argv[1]){
  const action=process.argv[2];
- if(process.env.PACK1_PLAYER_PRACTICE_PRECOMPUTE!=='1'||!process.env.DATABASE_URL||!['--prepare','--refresh','--verify'].includes(action))
+ if(process.env.PACK1_PLAYER_PRACTICE_PRECOMPUTE!=='1'||!process.env.DATABASE_URL||!['--prepare','--refresh','--verify','--monitor'].includes(action))
    throw Error('Explicit reviewed Practice preparation and private connection required');
  const {Client}=await import('pg');
  const client=new Client(practiceConnectionOptions(process.env.DATABASE_URL)),log=event=>console.log(JSON.stringify(event));
  try{
   await client.connect();
   if(action==='--prepare')await prepareAndVerifyPractice(client,{log});
-  else await withPracticePreparationLock(client,async()=>{
+  else if(action!=='--monitor')await withPracticePreparationLock(client,async()=>{
    const started=Date.now();
    if(action==='--verify')await verifyPractice(client);
    else await refreshPractice(client,new Date(),{onProgress:log});
    log({event:'practice_preparation',stage:action==='--verify'?'coverage_verified':'refresh_complete',duration:preparationDurationClass(Date.now()-started)});
   },{log});
-  if(process.env.PACK1_PLAYER_PRACTICE_MONITOR==='1'){
+  if(action==='--monitor'){
    const status=await practiceDeferralStatus((...a)=>client.query(...a));
    log({event:'practice_rating_monitor',status});
    if(status==='elevated_deferral')console.warn('::warning title=Practice ratings::Calibrated assignment fallback is elevated; inspect private telemetry.');

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {playerPracticeReleaseSettings,readPlayerPracticeRelease,reviewedPlayerPracticeRequest,authorizePlayerPracticeTransition,assertPlayerPracticeRuntime,playerPracticeMaintenanceEnabled,practiceReleaseTimeoutMinutes} from '../scripts/player-practice-release-control.mjs';
+import {playerPracticeReleaseSettings,readPlayerPracticeRelease,reviewedPlayerPracticeRequest,authorizePlayerPracticeTransition,assertPlayerPracticeRuntime,playerPracticeMaintenanceEnabled,practiceReleaseTimeoutMinutes,productionPracticeMaintenanceReady} from '../scripts/player-practice-release-control.mjs';
 const commit='a'.repeat(40),legacy={ok:true,service:'draft-run',release_commit:commit};
 const health=mode=>({...legacy,player_practice_difficulty_enabled:mode==='on',player_practice_difficulty_mode:mode});
 test('persistent setting is explicitly dormant; malformed or missing settings fail closed',()=>{
@@ -76,4 +76,14 @@ test('only a reviewed explicit activation expands the release deadline',()=>{
  const workflow=fs.readFileSync('.github/workflows/secure-auth-release.yml','utf8');
  assert.ok(workflow.includes('timeout-minutes: ${{ fromJSON(needs.budget.outputs.minutes) }}'));
  assert.equal((workflow.match(/timeout --kill-after=30s 39m node scripts\/packone-materialize-player-practice\.mjs --prepare/g)||[]).length,2);
+});
+
+test('periodic production preparation waits for a deployed matching mode',async()=>{
+ const response=value=>async()=>({ok:true,json:async()=>value});
+ assert.equal(await productionPracticeMaintenanceReady('off',async()=>assert.fail('Dormant must not probe')),false);
+ assert.equal(await productionPracticeMaintenanceReady('on',response(legacy)),false);
+ assert.equal(await productionPracticeMaintenanceReady('on',response(health('off'))),false);
+ assert.equal(await productionPracticeMaintenanceReady('on',response(health('on'))),true);
+ assert.equal(await productionPracticeMaintenanceReady('drain',response(health('on'))),false);
+ await assert.rejects(productionPracticeMaintenanceReady('on',response({...health('on'),release_commit:'bad'})));
 });

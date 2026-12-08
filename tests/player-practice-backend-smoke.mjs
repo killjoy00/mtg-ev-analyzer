@@ -10,6 +10,7 @@ import {PLAYER_PRACTICE_DIFFICULTY_VERSION,comparablePlayerPracticeReroll,ratePl
 import {loadPracticeContext,loadPracticeRatingScope,currentPracticeAnchor} from '../worker/player-practice-cache.mjs';
 import {selectCachedDatabaseRun,loadCachedCustomSetMetadata,loadPuzzleMetadata,selectDatabaseReroll} from '../worker/draft-run-selection.mjs';
 import {countFilteredPractice} from '../worker/filtered-practice-service.mjs';
+import {FILTER_LAYOUT_SHA256,FILTERED_PRACTICE_ATTRIBUTE_VERSION} from '../worker/filtered-practice-filters.mjs';
 import {selectPlayerPracticeReroll} from '../worker/player-practice-reroll.mjs';
 import {publicDifficulty} from '../draft-run-difficulty.mjs';
 import {materializePracticeDay,verifyPracticeDay,refreshPractice,verifyPractice,prepareAndVerifyPractice,practiceConnectionOptions,withPracticePreparationLock} from '../scripts/packone-materialize-player-practice.mjs';
@@ -252,7 +253,7 @@ try{
   // The standard filter matrix has its own publication lifecycle. Ratings
   // alone must not switch the UI back on after the serving revision bump.
   const response=await call(api,'/v1/practice-sets',undefined,guest.token);
-  const ready=await q(`SELECT set_id FROM draft_run_filtered_practice_ready WHERE snapshot_id=$1::bigint AND revision=$2::bigint`,[ctx.snapshotId,ctx.servingRevision]);
+  const ready=await q(`SELECT set_id FROM draft_run_filtered_practice_ready WHERE snapshot_id=$1::bigint AND revision=$2::bigint AND layout_sha256=$3 AND attribute_version=$4`,[ctx.snapshotId,ctx.servingRevision,FILTER_LAYOUT_SHA256,FILTERED_PRACTICE_ATTRIBUTE_VERSION]);
   const setIds=response.sets.map(s=>s.set_id);
   assert.ok(setIds.length>0);
   const complete=setIds.every(id=>ready.rows.some(row=>row.set_id===id));
