@@ -285,3 +285,53 @@ test('owner Create/Preview screenshot flow pins changing placeholders, validates
   }
  }finally{await browser.close();}
 });
+
+test('nested Free access card reaches Everyone without guessing the visual radio state and restores the editor',async()=>{
+ const browser=await chromium.launch({headless:true});
+ try{
+  const page=await browser.newPage();
+  await page.setContent('<aside><div id="main"><h2>Audience</h2><div><span>Free access</span><p>Let everyone access this post and discover your work</p><button id="more">More options</button></div><div><span>Paid access</span></div></div><section id="options" hidden><header><button id="back" aria-label="Back">←</button><h2>More options</h2></header><h3>Who can access this post</h3><div><input type="radio" name="who" id="everyone" style="display:none"><span id="pick">Everyone</span><span>Recommended</span><p>Reach new fans</p></div><label><input type="radio" name="who" id="restricted" checked>Free and paid members</label></section></aside><script>const main=document.querySelector("#main"),options=document.querySelector("#options");document.querySelector("#more").onclick=()=>{main.hidden=true;options.hidden=false};document.querySelector("#back").onclick=()=>{options.hidden=true;main.hidden=false};document.querySelector("#pick").onclick=()=>{document.querySelector("#everyone").checked=true};</script>');
+  await assert.rejects(()=>assertPublicAudience(page),e=>e.nativeDiagnosticCode==='native-diagnostic-audience-selection');
+  assert.equal(await page.locator('#restricted').isChecked(),true);
+  await choosePublic(page);
+  assert.equal(await page.locator('#everyone').isChecked(),true);
+  assert.equal(await page.locator('#options').isVisible(),false);
+  await assertPublicAudience(page);
+  assert.equal(await page.locator('#options').isVisible(),false);
+  // Explicitly non-semantic drawing is never proof of a checked radio.
+  await page.locator('#everyone').evaluate(e=>e.remove());
+  await assert.rejects(()=>assertPublicAudience(page),e=>e.nativeDiagnosticCode==='native-diagnostic-audience-everyone');
+ }finally{await browser.close();}
+});
+
+test('owner audience screenshot layout verifies default Everyone, nested radio state, all three restricted rows and unlabeled Back',async()=>{
+ const browser=await chromium.launch({headless:true});
+ try{
+  const page=await browser.newPage();
+  const options=[
+   ['Everyone','Recommended','Reach new fans'],
+   ['Free and paid members','','Showcase membership benefits'],
+   ['Free members only','','Retain and target free members'],
+   ['Free members and public visitors','','Keep hidden from paid members']
+  ];
+  const html='<aside><div id="main"><h2>Audience</h2><div><span>Free access</span><p>Let everyone access this post and discover your work</p><button id="more">More options</button></div><div><span>Paid access</span></div></div>'+
+   '<section id="options" hidden><header><button id="back"><svg aria-hidden="true" width="20" height="20"><path d="M12 4L5 10L12 16" fill="none" stroke="black"/></svg></button><h2>More options</h2></header><h3>Who can access this post</h3>'+
+   options.map(([title,badge,description],i)=>'<button class="option" data-index="'+i+'"><span role="radio" aria-hidden="true" aria-checked="'+String(i===0)+'"></span><span>'+title+'</span> '+(badge?'<span>'+badge+'</span> ':'')+'<span>'+description+'</span></button>').join('')+'</section></aside>'+
+   '<script>const main=document.querySelector("#main"),options=document.querySelector("#options");window.choiceClicks=0;document.querySelector("#more").onclick=()=>{main.hidden=true;options.hidden=false};document.querySelector("#back").onclick=()=>{options.hidden=true;main.hidden=false};for(const row of document.querySelectorAll(".option"))row.onclick=()=>{window.choiceClicks++;for(const item of document.querySelectorAll(".option"))item.querySelector("[role=radio]").setAttribute("aria-checked",String(item===row))};</script>';
+  await page.setContent(html);
+  await choosePublic(page);
+  assert.equal(await page.evaluate(()=>window.choiceClicks),0,'default selected Everyone need not be clicked');
+  assert.equal(await page.locator('#options').isVisible(),false,'unlabeled Back returns to Create');
+  for(const index of [1,2,3]){
+   await page.locator('.option').evaluateAll((rows,index)=>rows.forEach((row,i)=>row.querySelector('[role=radio]').setAttribute('aria-checked',String(i===index))),index);
+   await assert.rejects(()=>assertPublicAudience(page),e=>e.nativeDiagnosticCode==='native-diagnostic-audience-selection');
+   assert.equal(await page.locator('.option').nth(index).locator('[role=radio]').getAttribute('aria-checked'),'true','read-only verification never changes restricted selection');
+   await choosePublic(page);
+   assert.equal(await page.locator('.option').first().locator('[role=radio]').getAttribute('aria-checked'),'true');
+   assert.equal(await page.locator('#options').isVisible(),false);
+  }
+  // A conflicting explicit state is not accepted as proof of access.
+  await page.locator('.option').first().evaluate(e=>e.setAttribute('aria-pressed','false'));
+  await assert.rejects(()=>assertPublicAudience(page),e=>e.nativeDiagnosticCode==='native-diagnostic-audience-selection');
+ }finally{await browser.close();}
+});
