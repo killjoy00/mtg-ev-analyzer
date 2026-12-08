@@ -85,7 +85,7 @@ export async function runNativeEditorDiagnostic({env=process.env,capture=capture
  try{
   session=await openEditor({env});
   const editorial=buildWeeklyEditorial(article),rendered=await capture(article),pack=nativePackage(editorial,rendered.media,article.end);
-  const result=await publish({session,editorial,media:rendered.media,pack,diagnostic:true});
+  const result=await publish({session,editorial,media:rendered.media,pack,diagnostic:true,diagnosticEnv:env});
   return result?.diagnosticVerified===true?'native-diagnostic-verified':'review-unknown';
  }catch(error){
   return nativeNavigationDiagnosticCode(error?.nativeDiagnosticCode)||'review-'+nativeReviewStage(error?.nativeReviewStage||'unknown');
