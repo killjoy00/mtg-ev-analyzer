@@ -43,7 +43,6 @@ export function buildWeeklyEditorial(article){
  add('p',highlights.length?highlights.join(' '):'Here are last week’s winners and highlights from Pack One.');
  add('h2',"Last Week's Weekly Winners");
  weekly.forEach(b=>board(b));
- add('p','Weekly standings use your best three Daily scores, divided by three. Ties through fifth place are included.');
  if(perfect.length){
   add('h2','Perfect Dailies');
   add('p',perfect.length+' perfect '+(perfect.length===1?'score':'scores')+' this week.');
