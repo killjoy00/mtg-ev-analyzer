@@ -1,7 +1,7 @@
 # Trophy deck context
 
-The versioned, server-only catalogs cover **110,857 of 111,038 source drafts
-(99.8370%) across all 31 current environments**, including Powered Cube.
+The versioned, server-only catalogs cover **111,767 of 111,948 source drafts
+(99.8383%) across all 32 current environments**, including Powered Cube.
 `coverage.json` records source counts, archive hashes and unavailable-record
 reasons. FRA includes the separately approved Traditional supplement from
 #1303. Including its deck data does not activate or publish that component.

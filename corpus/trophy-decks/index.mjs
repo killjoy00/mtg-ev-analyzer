@@ -30,5 +30,6 @@ export const catalogLoaders=Object.freeze({
   "tdm":()=>import("./tdm.mjs"),
   "tla":()=>import("./tla.mjs"),
   "tmt":()=>import("./tmt.mjs"),
+  "trk":()=>import("./trk.mjs"),
   "woe":()=>import("./woe.mjs"),
 });
