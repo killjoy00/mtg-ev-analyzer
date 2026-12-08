@@ -58,7 +58,11 @@ export async function loadPlayerDailyContext(query,{day,corpusVersion,difficulty
  return {...calendar,corpusVersion,snapshotId:String(snapshot.snapshot_id),servingRevision:String(snapshot.serving_revision)};
 }
 export const playerDailySeed=(day,environment,version)=>`daily:${environment}:${day}:${version}:${PLAYER_DAILY_SELECTION_VERSION}`;
-export const playerDailyBatchParams=(c,environment,setId)=>[c.day,environment,setId,c.corpusVersion,c.modelHash,c.calendarHash,c.snapshotId,c.servingRevision];
+// Predictions depend on the day only through whole-month age and the release
+// calendar (calendar_hash), so batches are keyed by the first of the month and
+// reused by every Daily in that month with the same calendar and revision.
+export const playerDailyCacheDay=day=>{if(!dayValid(day))throw Error('Invalid scheduled Daily day');return day.slice(0,8)+'01';};
+export const playerDailyBatchParams=(c,environment,setId)=>[playerDailyCacheDay(c.day),environment,setId,c.corpusVersion,c.modelHash,c.calendarHash,c.snapshotId,c.servingRevision];
 // A complete marker is not enough: validate retained count and all rounds.
 export const PLAYER_DAILY_BATCH_COMPLETENESS=`(SELECT count(*)::int FROM draft_run_player_daily_predictions p WHERE p.batch_id=b.id) stored_count,
  (SELECT count(DISTINCT p.round)::int FROM draft_run_player_daily_predictions p WHERE p.batch_id=b.id) round_count`;

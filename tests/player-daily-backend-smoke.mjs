@@ -19,7 +19,10 @@ const connection=fs.readFileSync(process.argv[2],'utf8').trim();
 const client=new Client({connectionString:connection,statement_timeout:300000});
 const q=(...args)=>client.query(...args);
 const next=day=>new Date(Date.parse(day+'T00:00:00Z')+86400000).toISOString().slice(0,10);
-const acceptanceDays=['feature/1986-player-daily-integration','fix/1986-single-release-activation'].includes(process.env.GITHUB_HEAD_REF)?7:1;
+const acceptanceDays=['feature/1986-player-daily-integration','fix/1986-single-release-activation','claude/inspiring-einstein-ltfo4w'].includes(process.env.GITHUB_HEAD_REF)?7:1;
+// Batches are keyed by the first of their month (whole-month age, #2018).
+const monthStart=day=>day.slice(0,8)+'01';
+const nextMonth=day=>{const t=new Date(Date.parse(monthStart(day)+'T00:00:00Z'));t.setUTCMonth(t.getUTCMonth()+1);return t.toISOString().slice(0,10);};
 const input={corpusVersion:DRAFT_RUN_CORPUS_VERSION,difficultyVersion:DRAFT_RUN_DIFFICULTY_VERSION,servingPolicyVersion:SERVING_POLICY_VERSION};
 
 // These one-time integration and release-fix branches exercise seven sequential dates; the
@@ -34,7 +37,7 @@ async function verifyPublished(day,environment,begin){
      AND c.trophy=(x.value->>'predicted_trophy')::float8 AND c.score=(x.value->>'predicted_score')::float8)::int matched
    FROM draft_run_schedules s CROSS JOIN LATERAL jsonb_array_elements(s.player_selection->'rounds') x(value)
    JOIN draft_run_verified_puzzles p ON p.puzzle_id=x.value->>'puzzle_id'
-   LEFT JOIN draft_run_player_daily_batches b ON b.day=s.day AND b.environment=s.environment AND b.set_id=p.set_id
+   LEFT JOIN draft_run_player_daily_batches b ON b.day=date_trunc('month',s.day)::date AND b.environment=s.environment AND b.set_id=p.set_id
      AND b.model_hash=s.player_selection->>'model_hash' AND b.calendar_hash=s.player_selection->>'calendar_hash'
      AND b.snapshot_id=(s.player_selection->>'snapshot_id')::bigint AND b.serving_revision=(s.player_selection->>'serving_revision')::bigint
    LEFT JOIN draft_run_player_daily_predictions c ON c.batch_id=b.id AND c.puzzle_id=p.puzzle_id
@@ -122,8 +125,8 @@ try{
    for(const environment of ['mixed','latest','powered-cube']){
     if(published.has(environment))continue;
     const prepared=await preparePlayerDaily(q,{...input,day:report.day,environment});
-    const materialized=report.results.filter(x=>x.environment===environment);
-    assert.ok(materialized.length===prepared.batches.length&&materialized.every(x=>x.rows>0),'Refresh produced every exact unpublished batch');
+    const materialized=report.results.filter(x=>x.environment===environment),built=new Set(materialized.map(x=>x.setId));
+    assert.ok(prepared.plan.sets.every(id=>built.has(id))&&materialized.every(x=>x.rows>0),'Refresh prepared every set the Daily can draw');
    }
   }
   assert.ok(refresh.results.some(x=>x.results.some(b=>!b.reused)),'Automated refresh must exercise actual cold materialization');
@@ -139,26 +142,23 @@ try{
   console.log(JSON.stringify({nativePlayerDailyReleaseCacheVerification:'passed',dates:verified.results.map(d=>({day:d.day,environments:d.results.length,skippedPublished:d.skippedPublished===true}))}));
   console.log(JSON.stringify({nativePlayerDailyRefresh:'passed',dates:refresh.results.map(x=>({day:x.day,batches:x.results.length,skippedPublished:x.skippedPublished===true})),elapsedMs:Date.now()-startedRefresh}));
  }
- let first=gameDateKey(nextGameDateBoundary());
- const refreshedDay=refresh?.results.find(x=>x.day===first&&new Set(x.results.map(r=>r.environment)).size===3&&x.results.every(r=>!r.reused))?.day??null;
- for(let i=0;i<14;i++){
-  const found=(await q('SELECT 1 FROM draft_run_schedules WHERE day BETWEEN $1::date AND $1::date+$2::int UNION ALL SELECT 1 FROM draft_run_player_daily_batches WHERE day BETWEEN $1::date AND $1::date+$2::int AND ($3::date IS NULL OR day<>$3::date) LIMIT 1',[first,acceptanceDays,first===refreshedDay?refreshedDay:null])).rows.length;
-  if(!found)break;
-  first=next(first);
- }
- assert.ok(!(await q('SELECT 1 FROM draft_run_schedules WHERE day BETWEEN $1::date AND $1::date+$2::int UNION ALL SELECT 1 FROM draft_run_player_daily_batches WHERE day BETWEEN $1::date AND $1::date+$2::int AND ($3::date IS NULL OR day<>$3::date) LIMIT 1',[first,acceptanceDays,first===refreshedDay?refreshedDay:null])).rows.length,'Need consecutive unused QA serving days');
+ // Use a whole month with no schedules or monthly batches, and keep the next
+ // month empty for the interruption and missing-cache fallback checks.
+ let first=nextMonth(gameDateKey(nextGameDateBoundary()));
+ const occupied=async start=>(await q(`SELECT 1 FROM draft_run_schedules WHERE day BETWEEN $1::date AND $1::date+$2::int OR day=$3::date
+   UNION ALL SELECT 1 FROM draft_run_player_daily_batches WHERE day IN ($1::date,$3::date) LIMIT 1`,[start,acceptanceDays,nextMonth(start)])).rows.length>0;
+ for(let i=0;i<14&&await occupied(first);i++)first=nextMonth(first);
+ assert.ok(!await occupied(first),'Need an unused month for monthly cache acceptance');
+ const emptyMonth=nextMonth(first);
  let day=first,totalPredictions=0,interruption=false,revisionLock=false,shortage=false;
  const started=Date.now(),reports=[];
  for(let index=0;index<acceptanceDays;index++,day=next(day)){
   let cold;
   if(index===0){
-   if(day===refreshedDay)cold=refresh.results.find(x=>x.day===day);
-   else {
    const child=spawnSync('bash',['scripts/run-player-daily-precompute.sh',day],{
      env:{...process.env,DATABASE_URL:connection,PACK1_PLAYER_DAILY_PRECOMPUTE:'1'},encoding:'utf8',timeout:900000,maxBuffer:1024*1024});
    assert.equal(child.status,0,'Native materializer failed (private diagnostics withheld)');
    cold=JSON.parse(child.stdout);
-   }
   }else{
    if(index===1){
     // Fail after inserting prediction rows but before completion. A real
@@ -171,14 +171,17 @@ try{
      }
      return result;
     }};
-    await assert.rejects(materializePlayerDaily(failing,day),/intentional interrupted precompute fixture/);
+    // The next month has no batches, so this is a real cold write.
+    await assert.rejects(materializePlayerDaily(failing,emptyMonth),/intentional interrupted precompute fixture/);
     assert.ok(injected,'Interruption must reach the prediction insert');
-    assert.equal((await q('SELECT count(*)::int n FROM draft_run_player_daily_batches WHERE day=$1::date',[day])).rows[0].n,0,'Interrupted batch must not commit');
+    assert.equal((await q('SELECT count(*)::int n FROM draft_run_player_daily_batches WHERE day=$1::date',[emptyMonth])).rows[0].n,0,'Interrupted batch must not commit');
     interruption=true;
    }
    cold=await materializePlayerDaily(client,day);
   }
-  assert.ok(new Set(cold.results.map(x=>x.environment)).size===3&&cold.results.every(x=>x.rows>0&&!x.reused),'Cold planned batches must materialize');
+  assert.ok(new Set(cold.results.map(x=>x.environment)).size===3&&cold.results.every(x=>x.rows>0),'Every environment must have monthly batches');
+  if(index===0)assert.ok(cold.results.every(x=>!x.reused),'Cold monthly batches must materialize');
+  else assert.ok(cold.results.every(x=>x.reused),'Later dates in the month must reuse the monthly batches');
   totalPredictions+=cold.results.reduce((n,x)=>n+x.rows,0);
   if(index===0){
    await verifyInputInvalidation(await preparePlayerDaily(q,{...input,day,environment:'latest'}));
@@ -222,10 +225,10 @@ try{
   console.log(JSON.stringify({nativePlayerDailyDate:day,materialized:cold.results.length,report}));
   if(index===0){await verifyRevisionLock(next(day),day);revisionLock=true;}
  }
- // The next day has no exact cache: use the actual legacy selector and receipt.
- const fallback=await buildDailySchedule(q,day,'powered-cube',{playerEnabled:true});
+ // The next month has no cache: use the actual legacy selector and receipt.
+ const fallback=await buildDailySchedule(q,emptyMonth,'powered-cube',{playerEnabled:true});
  assert.equal(fallback.schedule.selection_version,DRAFT_RUN_SELECTION_VERSION,'Missing exact batch must use legacy selector');
- const fallbackReceipt=(await q("SELECT player_selection FROM draft_run_schedules WHERE day=$1::date AND environment='powered-cube'",[day])).rows[0].player_selection;
+ const fallbackReceipt=(await q("SELECT player_selection FROM draft_run_schedules WHERE day=$1::date AND environment='powered-cube'",[emptyMonth])).rows[0].player_selection;
  assert.ok(fallbackReceipt?.strategy==='legacy_fallback'&&fallbackReceipt.fallback_reason,'Fallback must be recorded');
  // Retention/refresh exercises only derived cache tables, never schedules.
  if(acceptanceDays>1){

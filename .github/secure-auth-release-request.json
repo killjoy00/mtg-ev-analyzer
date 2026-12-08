@@ -1,6 +1,6 @@
 {
   "operation": "deploy-secure-auth",
-  "reason": "Owner-approved Practice difficulty update (#2018): measure Practice set age in whole calendar months so prediction batches are reused within a month instead of rebuilt daily. Mode stays on; prepare and verify exact Practice coverage with the new keys before the enabled deployment in development and production, then verify direct and gateway health at the exact release revision. Preserve Google Play checkout, player Daily selection, V7 grading, sponsorship and all other publishing lanes.",
+  "reason": "Owner-approved Daily and Practice difficulty update (#2018): measure set age in whole calendar months and key the player Daily prediction cache by month for every drawable set, so caches are built once a month instead of daily. Practice and Daily modes stay on; prepare and verify Daily and exact Practice coverage with the new keys before the enabled deployment in development and production, then verify direct and gateway health at the exact release revision. Preserve Google Play checkout, V7 grading, published Dailies, sponsorship and all other publishing lanes.",
   "google_play": "checkout",
   "player_daily_selection": "on",
   "player_practice_difficulty": "on"

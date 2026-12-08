@@ -1,7 +1,7 @@
 // #1986 shadow-only player-choice calibration. Not imported by live selection.
 // The frozen V7 awards are inputs to this model, never modified by it.
 import {mapBAward} from '../map-b.mjs';
-import {RECENCY_FEATURE_NAMES,releaseCalendar,rawRecency,practiceRecency,recencyTerms,boundedRecency} from './player-daily-recency.mjs';
+import {RECENCY_FEATURE_NAMES,releaseCalendar,rawRecency,monthRecency,recencyTerms,boundedRecency} from './player-daily-recency.mjs';
 export const PLAYER_CALIBRATION_VERSION='env-color-33';
 export const PLAYER_POLICY_VERSION='combined-2-8';
 export const RECENCY_CALIBRATION_VERSION='rank-age-env-43-clamped';
@@ -88,16 +88,17 @@ export function predictPlayerDaily(context,fit){
 }
 export function predictPlayerDailyRecency(context,fit){
  validateRecencyFit(fit);
- const raw=rawRecency({setId:context.setId,day:context.day,releaseDate:context.releaseDate,releaseDates:context.setId==='powered-cube'?[]:releaseCalendar(context.releaseDates)});
+ // Serving uses whole-month age (owner decision 2026-12-08).
+ const raw=monthRecency({setId:context.setId,day:context.day,releaseDate:context.releaseDate,releaseDates:context.setId==='powered-cube'?[]:releaseCalendar(context.releaseDates)});
  return predictWithFeatures(context,fit,c=>playerFeatures43(c,raw,fit.bounds));
 }
 // Selection-only Practice prediction. Uses the same frozen coefficients,
-// normalization, V7 awards, environment and recency features as Daily, but
-// measures set age in whole calendar months, explicitly extends the feature
-// domain and does not invoke Daily eligibility.
+// normalization, V7 awards, environment and whole-month recency features as
+// Daily, but explicitly extends the feature domain and does not invoke Daily
+// eligibility.
 export function predictPlayerPracticeRecency(context,fit){
  validateRecencyFit(fit);
- const raw=practiceRecency({setId:context.setId,day:context.day,releaseDate:context.releaseDate,releaseDates:context.setId==='powered-cube'?[]:releaseCalendar(context.releaseDates)});
+ const raw=monthRecency({setId:context.setId,day:context.day,releaseDate:context.releaseDate,releaseDates:context.setId==='powered-cube'?[]:releaseCalendar(context.releaseDates)});
  return predictWithFeatures(context,fit,c=>recencyFeaturesWithinDomain(c,raw,fit.bounds,10),null);
 }
 function predictWithFeatures({setId,pickNumber,environment,payload},fit,featureBuilder,classifier=classifyPlayerDaily){

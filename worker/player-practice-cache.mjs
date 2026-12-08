@@ -1,7 +1,7 @@
 // #2018: authoritative private Practice cache and immutable session receipts.
 import {createHash} from 'node:crypto';
 import {validateServingCalendar,PLAYER_DAILY_CALENDAR_SQL,PLAYER_DAILY_SNAPSHOT_SQL} from './player-daily-model.mjs';
-import {practiceRecency,boundedRecency} from './player-daily-recency.mjs';
+import {monthRecency,boundedRecency} from './player-daily-recency.mjs';
 import {PLAYER_PRACTICE_DIFFICULTY_VERSION,playerPracticeBand,comparablePlayerPracticeReroll,PRACTICE_REROLL_TOLERANCES} from './player-practice-difficulty.mjs';
 import {toPgArray,servingCacheUnavailable} from './draft-run-selection.mjs';
 import {liveRegularSets} from '../daily-selection.mjs';
@@ -19,7 +19,7 @@ const envValid=v=>['mixed','latest','powered-cube'].includes(v);
 // calendar-month boundaries, so batches are reused across days within a month.
 // Actual date and calendar identity still belong to each served receipt.
 export function practiceFeatureHash(ctx,setId){
- const raw=practiceRecency({setId,day:ctx.day,releaseDate:ctx.setReleaseDates[setId],releaseDates:ctx.releaseDates});
+ const raw=monthRecency({setId,day:ctx.day,releaseDate:ctx.setReleaseDates[setId],releaseDates:ctx.releaseDates});
  const b=boundedRecency(raw,ctx.fit.bounds);
  return digest([b.age,b.rankLog,b.current,b.previous]);
 }

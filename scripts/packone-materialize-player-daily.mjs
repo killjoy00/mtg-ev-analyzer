@@ -1,15 +1,16 @@
 #!/usr/bin/env node
 // #1986 Explicit precompute job. Never publishes a Daily or changes V7/Practice.
 // One uncapped set/environment batch per transaction; the selector only reads
-// fully committed batches for its exact day, model, calendar and serving revision.
+// fully committed batches for its month, model, calendar and serving revision.
+// Every set a Daily could draw that day is prepared, so the month's batches
+// serve every later Daily in the month with the same calendar and revision.
 import {gameDateKey,nextGameDateBoundary} from '../game-date.mjs';
 import {DRAFT_RUN_CORPUS_VERSION} from '../draft-run.mjs';
 import {DRAFT_RUN_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
 import {SERVING_POLICY_VERSION} from '../serving-quality.mjs';
 import {liveRegularSets} from '../daily-selection.mjs';
 import {loadLiveSetMetadata} from '../worker/draft-run-selection.mjs';
-import {planPlayerDaily} from '../worker/player-daily-shadow.mjs';
-import {loadPlayerDailyContext,playerDailySeed,playerDailyBatchParams,PLAYER_DAILY_BATCH_MATCH,PLAYER_DAILY_BATCH_COMPLETENESS} from '../worker/player-daily-model.mjs';
+import {loadPlayerDailyContext,playerDailyBatchParams,PLAYER_DAILY_BATCH_MATCH,PLAYER_DAILY_BATCH_COMPLETENESS} from '../worker/player-daily-model.mjs';
 import {inventoryChoiceSQL} from './packone-player-difficulty-env-inventory.mjs';
 import {preparePlayerDaily,selectPreparedPlayerDaily} from '../worker/player-daily-live.mjs';
 
@@ -46,8 +47,9 @@ export async function materializePlayerDaily(client,day,{corpusVersion=DRAFT_RUN
  if(!latestSet)throw Error('No released Latest Set');
  const results=[];
  for(const environment of environments.filter(e=>!published.has(e))){
-  const plan=planPlayerDaily({metadata,day,environment,seed:playerDailySeed(day,environment,corpusVersion)});
-  for(const setId of new Set(plan.sets)){
+  // Mixed may draw any Live regular set; Latest uses the newest; Cube is one set.
+  const drawable=environment==='powered-cube'?['powered-cube']:environment==='latest'?[latestSet]:liveRegularSets(metadata,day).map(s=>s.set_id);
+  for(const setId of new Set(drawable)){
    const params=playerDailyBatchParams(ctx,environment,setId),started=Date.now();
    await query('BEGIN');
    try{
@@ -80,13 +82,14 @@ export async function materializePlayerDaily(client,day,{corpusVersion=DRAFT_RUN
  }
  return {day,model:ctx.modelVersion,policy:ctx.policyVersion,snapshot:ctx.snapshotId,revision:ctx.servingRevision,results};
 }
-// The cache is disposable; schedule receipts are not. Keep today, tomorrow,
-// and two previous Pacific dates. Expire superseded revisions only after a
-// grace period, never the current revision of an active day.
+// The cache is disposable; schedule receipts are not. Batches are keyed by the
+// first of their month: keep the current month (and the previous month for two
+// days after it ends) plus future months. Expire superseded revisions only
+// after a grace period, never the current revision of an active month.
 export async function prunePlayerDailyCache(client,today){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(today))throw Error('Invalid retention day');
  const result=await client.query(`DELETE FROM draft_run_player_daily_batches b
-   WHERE b.day<$1::date-2 OR (b.day>=$1::date AND b.serving_revision<>
+   WHERE b.day<date_trunc('month',$1::date-2)::date OR (b.day>=date_trunc('month',$1::date)::date AND b.serving_revision<>
       (SELECT revision FROM draft_run_serving_revision WHERE singleton)
       AND b.completed_at<now()-interval '1 hour')`,[today]);
  return {prunedBatches:result.rowCount};

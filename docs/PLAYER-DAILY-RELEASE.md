@@ -63,3 +63,7 @@ marker). The two release workflows share the release concurrency group.
 Tests exercise both modes, rollback authorization, scheduled-mode resolution
 and release cache preflight on fixtures or a disposable database. They do
 not authorize or perform any real production deployment.
+
+## Monthly prediction cache (owner decision 2026-12-08, #2018)
+
+Serving uses set age in whole calendar months. Daily prediction batches are keyed by the first of their month (plus model, calendar, snapshot and serving revision) and are prepared for every set a Daily can draw: all Live regular sets for Mixed, the newest set for Latest, and Powered Cube. One preparation therefore serves every Daily in the month. A new set release (release calendar change), a corpus/serving revision change or a new month needs a new preparation; refresh covers today and tomorrow, so it is done a day ahead whenever it runs. Retention keeps the current and future months, and the previous month for two days after it ends.
