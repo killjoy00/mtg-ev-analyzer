@@ -393,6 +393,8 @@ const inlineCodes=new Set(['native-diagnostic-inline-marker','native-diagnostic-
 const inlineError=code=>Object.assign(Error(code),{nativeDiagnosticCode:code});
 const markerStates=new Set(['lookup-missing','lookup-ambiguous','lookup-unsafe','selection','clear','caret','line']);
 const markerError=state=>Object.assign(inlineError('native-diagnostic-inline-marker'),{markerState:state});
+const plusStates=new Set(['missing','ambiguous','caret-lost','hidden','geometry','blocked','click']);
+const plusError=state=>Object.assign(inlineError('native-diagnostic-inline-plus'),{plusState:state});
 // A unique whole ASCII nonce paragraph, not a substring or visual line.
 async function inlineParagraphs(body){
  return await body.locator('p').evaluateAll(ps=>ps.map(p=>{
@@ -530,23 +532,24 @@ async function liveInlineLine(body,index){
 }
 async function remirrorPlus(page,body,wrapper,timeout,index){
  const button=wrapper.locator(remirrorInsertion),until=Date.now()+timeout;
- let recovered=false,refreshAt=Date.now()+Math.min(1200,timeout/2);
+ let recovered=false,refreshAt=Date.now()+Math.min(1200,timeout/2),last='missing';
  const inspect=()=>body.evaluate((e,index)=>{
   const w=e.closest('[data-tag="text-editor-remirror-wrapper"],#text-editor-remirror-wrapper');
-  if(!w)return {count:0};
+  if(!w)return {count:0,reason:'missing'};
   const nodes=w.querySelectorAll('[data-tag="remirror-floating-insertion-button"]');
-  if(nodes.length!==1)return {count:nodes.length};
+  if(nodes.length!==1)return {count:nodes.length,reason:nodes.length?'ambiguous':'missing'};
   const selection=window.getSelection(),node=selection?.anchorNode;
   const p=(node?.nodeType===1?node:node?.parentElement)?.closest('p');
   if(!selection?.isCollapsed||!p||p!==e.querySelectorAll('p')[index]||
-     String(p.innerText||p.textContent||'').replace(/[\s\u200b\u2060\ufeff]/gu,''))return {count:1};
+     String(p.innerText||p.textContent||'').replace(/[\s\u200b\u2060\ufeff]/gu,''))return {count:1,reason:'caret-lost'};
   const item=nodes[0],r=item.getBoundingClientRect(),line=p.getBoundingClientRect(),s=getComputedStyle(item);
   const x=r.left+r.width/2,y=r.top+r.height/2;
-  if(s.display==='none'||s.visibility==='hidden'||!r.width||!r.height||
-     r.width>80||r.height>Math.max(64,line.height+12)||x<0||x>=innerWidth||y<0||y>=innerHeight||
-     x<line.left-100||x>line.left+12||Math.abs(y-(line.top+line.height/2))>Math.min(24,Math.max(8,line.height*.6)))return {count:1};
+  if(s.display==='none'||s.visibility==='hidden'||!r.width||!r.height)return {count:1,reason:'hidden'};
+  if(r.width>80||r.height>Math.max(64,line.height+12)||x<0||x>=innerWidth||y<0||y>=innerHeight||
+     x<line.left-100||x>line.left+12||Math.abs(y-(line.top+line.height/2))>Math.min(24,Math.max(8,line.height*.6)))return {count:1,reason:'geometry'};
   const target=document.elementFromPoint(x,y);
-  return {count:1,x,y,hit:!!target&&(target===item||item.contains(target))};
+  const hit=!!target&&(target===item||item.contains(target));
+  return {count:1,x,y,hit,reason:hit?null:'blocked'};
  },index);
  do{
   let line=await liveInlineLine(body,index);
@@ -554,18 +557,20 @@ async function remirrorPlus(page,body,wrapper,timeout,index){
   // or loss of the editor's selection. Re-anchor once on the same verified
   // blank paragraph; never scan other lines or use a global + fallback.
   if(!line||(!recovered&&Date.now()>=refreshAt)){
-   if(recovered&&!line)throw inlineError('native-diagnostic-inline-plus');
+   if(recovered&&!line)throw plusError('caret-lost');
    recovered=true;
    line=await restoreInlineCaret(page,body,index);
-   if(!line)throw inlineError('native-diagnostic-inline-plus');
+   if(!line)throw plusError('caret-lost');
   }
   // Refresh the actual hover-driven line position after scroll/reflow.
   await page.mouse.move(line.x,line.y);
   let state=await inspect();
-  if(state.count>1)throw inlineError('native-diagnostic-inline-plus');
+  last=state.reason||last;
+  if(state.count>1)throw plusError('ambiguous');
   if(state.count===1&&Number.isFinite(state.x)&&Number.isFinite(state.y)){
    await page.mouse.move(state.x,state.y);
    state=await inspect();
+   last=state.reason||last;
    // A normal locator click performs Playwright's own actionability
    // checks as well; no forced or scripted clicks on a hidden element.
    if(state.hit&&await button.count()===1&&await liveInlineLine(body,index))return button;
@@ -573,7 +578,7 @@ async function remirrorPlus(page,body,wrapper,timeout,index){
   if(Date.now()>=until)break;
   await sleep(150);
  }while(true);
- return null;
+ throw plusError(last);
 }
 async function inlinePlus(page,body,line,timeout,index){
  const wrapper=body.locator(remirrorWrapper);
@@ -726,8 +731,9 @@ export async function uploadInlineImage(page,body,marker,media,{timeout=12000,ch
    const hadImage=priorImages.length>0||!!await exactAction(page,imageName);
    await page.mouse.move(line.x,line.y);
    const plus=await inlinePlus(page,body,line,timeout,index);
-   if(!plus||!unchanged()||!await liveInlineLine(body,index))throw inlineError(stage);
-   await plus.click();
+   if(!plus)throw plusError('missing');
+   if(!unchanged()||!await liveInlineLine(body,index))throw plusError('caret-lost');
+   try{await plus.click();}catch{throw plusError('click');}
    stage='native-diagnostic-inline-menu';
    image=await inlineImageMenu(page,body,priorImages,timeout,{legacy:!hadImage&&await body.locator(remirrorWrapper).count()===0});
    if(!image||!unchanged())throw inlineError(stage);
@@ -1246,7 +1252,7 @@ async function writeDiagnosticReport(env,page,stage,error,mediaIndex){
  const {dir,report}=diagnosticPaths(env);
  await mkdir(dir,{recursive:true});
  const safeCode=nativeNavigationDiagnosticCode(error?.nativeDiagnosticCode)||null;
- const info={version:1,stage,code:safeCode,mediaIndex:Math.max(0,Math.min(10,mediaIndex)),markerState:markerStates.has(error?.markerState)?error.markerState:null,layout:null,controls:null};
+ const info={version:1,stage,code:safeCode,mediaIndex:Math.max(0,Math.min(10,mediaIndex)),markerState:markerStates.has(error?.markerState)?error.markerState:null,plusState:plusStates.has(error?.plusState)?error.plusState:null,layout:null,controls:null};
  if(!page.isClosed()&&creatorUrl(page)){
   info.layout=await inspectNativeEditorLayout(page).catch(()=>null);
   info.controls=await page.evaluate(()=>{
