@@ -47,6 +47,10 @@ export function playerPracticeMaintenanceEnabled(mode,{target,event,authorizedPr
  // No override for dormant scheduled/manual production maintenance.
  return mode!=='off';
 }
+// Only an explicit reviewed on request expands the protected release budget.
+export function practiceReleaseTimeoutMinutes(request,mode){
+ return reviewedPlayerPracticeRequest(request,mode)==='on'?120:35;
+}
 export function expectedPlayerPracticeMode(args){
  const values=args.filter(v=>v.startsWith('--expect-player-practice-difficulty='));
  if(!values.length)return null;
@@ -63,6 +67,7 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  try{
   const mode=readPlayerPracticeRelease(),action=process.argv[2];
   if(action==='mode')console.log(mode);
+  else if(action==='release-timeout')console.log(practiceReleaseTimeoutMinutes(JSON.parse(fs.readFileSync('.github/secure-auth-release-request.json','utf8')),mode));
   else if(action==='guard-protected'){
    const request=JSON.parse(fs.readFileSync('.github/secure-auth-release-request.json','utf8'));
    await verifyProductionPlayerPracticeTransition(mode,reviewedPlayerPracticeRequest(request,mode),true);

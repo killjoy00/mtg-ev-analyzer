@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {playerPracticeReleaseSettings,readPlayerPracticeRelease,reviewedPlayerPracticeRequest,authorizePlayerPracticeTransition,assertPlayerPracticeRuntime,playerPracticeMaintenanceEnabled} from '../scripts/player-practice-release-control.mjs';
+import {playerPracticeReleaseSettings,readPlayerPracticeRelease,reviewedPlayerPracticeRequest,authorizePlayerPracticeTransition,assertPlayerPracticeRuntime,playerPracticeMaintenanceEnabled,practiceReleaseTimeoutMinutes} from '../scripts/player-practice-release-control.mjs';
 const commit='a'.repeat(40),legacy={ok:true,service:'draft-run',release_commit:commit};
 const health=mode=>({...legacy,player_practice_difficulty_enabled:mode==='on',player_practice_difficulty_mode:mode});
 test('persistent setting is explicitly dormant; malformed or missing settings fail closed',()=>{
@@ -64,4 +64,16 @@ test('active hotfix schema gate requires both reviewed migrations and enabled gu
  assert.equal(calls,2);
  await assert.rejects(verifyPlayerPracticeSchema(async()=>({rows:rows.slice(0,1)})),/ledger incomplete/);
  calls=0;await assert.rejects(verifyPlayerPracticeSchema(async()=>({rows:++calls===1?rows:[{ok:false}]})),/prerequisites/);
+});
+
+test('only a reviewed explicit activation expands the release deadline',()=>{
+ assert.equal(practiceReleaseTimeoutMinutes({},'off'),35);
+ assert.equal(practiceReleaseTimeoutMinutes({},'on'),35);
+ assert.equal(practiceReleaseTimeoutMinutes({player_practice_difficulty:'off'},'off'),35);
+ assert.equal(practiceReleaseTimeoutMinutes({player_practice_difficulty:'drain'},'drain'),35);
+ assert.equal(practiceReleaseTimeoutMinutes({player_practice_difficulty:'on'},'on'),120);
+ assert.throws(()=>practiceReleaseTimeoutMinutes({player_practice_difficulty:'on'},'off'));
+ const workflow=fs.readFileSync('.github/workflows/secure-auth-release.yml','utf8');
+ assert.ok(workflow.includes('timeout-minutes: ${{ fromJSON(needs.budget.outputs.minutes) }}'));
+ assert.equal((workflow.match(/timeout --kill-after=30s 39m node scripts\/packone-materialize-player-practice\.mjs --prepare/g)||[]).length,2);
 });

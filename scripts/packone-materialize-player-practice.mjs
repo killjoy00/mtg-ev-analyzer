@@ -9,6 +9,37 @@ import {loadPracticeContext,practiceBatchKeys,loadPracticeRatingScope} from '../
 import {PLAYER_PRACTICE_DIFFICULTY_VERSION} from '../worker/player-practice-difficulty.mjs';
 import {inventoryChoiceSQL} from './packone-player-difficulty-env-inventory.mjs';
 const envs=['mixed','latest','powered-cube'];
+// All producer entrypoints share a database-scoped session advisory lock.
+const preparationLock=[2018,71207];
+export const practiceConnectionOptions=connectionString=>({
+ connectionString,connectionTimeoutMillis:30000,statement_timeout:600000,
+ query_timeout:630000,keepAlive:true,keepAliveInitialDelayMillis:10000,
+});
+const connectionFailure=error=>error?.message==='Query read timeout'||['ECONNRESET','ETIMEDOUT','EPIPE','57P01','57P02','57P03','08000','08003','08006'].includes(error?.code);
+async function rollback(query,error){if(!connectionFailure(error))await query('ROLLBACK');}
+export async function withPracticePreparationLock(client,work,{waitMs=300000,sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms)),now=Date.now,log=()=>{}}={}){
+ if(!Number.isSafeInteger(waitMs)||waitMs<0||waitMs>300000)throw Error('Invalid Practice preparation lock deadline');
+ const deadline=now()+waitMs;let failedConnection=false;
+ do{
+  const result=await client.query('SELECT pg_try_advisory_lock($1::int,$2::int) locked',preparationLock);
+  if(result.rows[0]?.locked===true)break;
+  if(now()>=deadline)throw Object.assign(Error('Practice preparation lock busy'),{practiceFailure:'lock_busy'});
+  await sleep(Math.min(5000,Math.max(0,deadline-now())));
+ }while(true);
+ try{
+  log({event:'practice_preparation',stage:'lock_acquired'});
+  return await work();
+ }catch(error){failedConnection=connectionFailure(error);throw error;}
+ finally{
+  // Do not queue more commands on a timed-out connection. The CLI closes
+  // it and PostgreSQL releases session locks on disconnect.
+  if(!failedConnection){
+   const result=await client.query('SELECT pg_advisory_unlock($1::int,$2::int) unlocked',preparationLock);
+   if(result.rows[0]?.unlocked!==true)throw Error('Practice preparation lock lost');
+  }
+ }
+}
+export const preparationDurationClass=ms=>ms<5*60000?'under_5m':ms<15*60000?'5_to_15m':ms<30*60000?'15_to_30m':'over_30m';
 // The CLI always prepares and verifies all environments. A bounded
 // programmatic scope lets recurring isolated tests exercise the real writer
 // without rebuilding the entire production-sized prediction corpus.
@@ -43,10 +74,11 @@ async function assertBatch(query,ctx,environment,k,expected){
   throw Error('Practice batch is incomplete');
  return row.id;
 }
-export async function materializePracticeDay(client,day,{corpusVersion=DRAFT_RUN_CORPUS_VERSION,environments=envs}={}){
+export async function materializePracticeDay(client,day,{corpusVersion=DRAFT_RUN_CORPUS_VERSION,environments=envs,onProgress=()=>{}}={}){
  const requested=checkedEnvironments(environments),query=(...a)=>client.query(...a),ctx=await preparePracticeContext(query,{day,corpusVersion}),results=[];
  for(const environment of requested)for(const k of ctx.sets[environment].length?practiceBatchKeys(ctx,environment):[]){
   const params=parameters(ctx,environment,k),setId=k.set_id;
+  onProgress({event:'practice_preparation',stage:'batch_started',environment,setId});
   await query('BEGIN');
   try{
    const expected=await expectedCount(query,ctx,setId);
@@ -56,7 +88,8 @@ export async function materializePracticeDay(client,day,{corpusVersion=DRAFT_RUN
    [...params,ctx.servingRevision,ctx.day,ctx.calendarHash])).rows[0];
    if(!batch){
     await assertBatch(query,ctx,environment,k,expected);
-    await query('COMMIT');results.push({environment,setId,rows:expected,reused:true});continue;
+    await query('COMMIT');results.push({environment,setId,rows:expected,reused:true});
+    onProgress({event:'practice_preparation',stage:'batch_complete',environment,setId,reused:true});continue;
    }
    const snap=Number(ctx.snapshotId);
    if(!Number.isSafeInteger(snap))throw Error('Invalid Practice snapshot');
@@ -71,7 +104,8 @@ export async function materializePracticeDay(client,day,{corpusVersion=DRAFT_RUN
     AND EXISTS(SELECT 1 FROM draft_run_serving_revision WHERE singleton AND revision=$3::bigint FOR SHARE)`,[batch.id,expected,ctx.servingRevision]);
    if(done.rowCount!==1)throw Error('Practice serving revision changed');
    await query('COMMIT');results.push({environment,setId,rows:expected,reused:false});
-  }catch(error){await query('ROLLBACK');throw error;}
+   onProgress({event:'practice_preparation',stage:'batch_complete',environment,setId,reused:false});
+  }catch(error){await rollback(query,error);throw error;}
  }
  return {day,results};
 }
@@ -96,7 +130,7 @@ export async function verifyPracticeDay(client,day,{corpusVersion=DRAFT_RUN_CORP
    }
   }
   await query('COMMIT');return {day,verified:true,results};
- }catch(error){await query('ROLLBACK');throw error;}
+ }catch(error){await rollback(query,error);throw error;}
 }
 export function practiceRefreshDays(now=new Date()){return [gameDateKey(now),gameDateKey(nextGameDateBoundary(now))];}
 // Preserve the two currently required feature keys, including reused old
@@ -121,7 +155,7 @@ export async function prunePracticeCache(client,days,{corpusVersion=DRAFT_RUN_CO
    WHERE snapshot_id=$1::bigint AND serving_revision=$2::bigint
    AND created_for_day<$3::date-2 AND NOT(id=ANY($4::bigint[]))`,[ctx.snapshotId,ctx.servingRevision,days[0],[...keep]]);
   await query('COMMIT');return {pruned_batches:removed.rowCount};
- }catch(error){await query('ROLLBACK');throw error;}
+ }catch(error){await rollback(query,error);throw error;}
 }
 export async function refreshPractice(client,now=new Date(),options={}){
  if(options.environments)throw Error('Practice refresh must prepare every environment before retention');
@@ -132,13 +166,61 @@ export async function refreshPractice(client,now=new Date(),options={}){
 export async function verifyPractice(client,now=new Date(),options={}){
  const results=[];for(const day of practiceRefreshDays(now))results.push(await verifyPracticeDay(client,day,options));return results;
 }
+// Hold the session lock through exact verification, including a bounded
+// date-boundary retry. Committed batches are reusable after interruption.
+export async function prepareAndVerifyPractice(client,{clock=()=>new Date(),log=()=>{},waitMs=300000,corpusVersion=DRAFT_RUN_CORPUS_VERSION}={}){
+ return withPracticePreparationLock(client,async()=>{
+  const started=Date.now();
+  for(let attempt=0;attempt<2;attempt++){
+   const date=clock(),days=practiceRefreshDays(date);
+   const refreshed=await refreshPractice(client,date,{corpusVersion,onProgress:log});
+   if(practiceRefreshDays(clock()).join(',')!==days.join(','))continue;
+   const verified=await verifyPractice(client,date,{corpusVersion});
+   if(practiceRefreshDays(clock()).join(',')!==days.join(','))continue;
+   log({event:'practice_preparation',stage:'coverage_verified',duration:preparationDurationClass(Date.now()-started)});
+   return {refreshed,verified};
+  }
+  throw Error('Practice serving day changed during preparation');
+ },{waitMs,log});
+}
+export function deferredRatingStatus(total,deferred){
+ if(!Number.isSafeInteger(total)||!Number.isSafeInteger(deferred)||total<0||deferred<0||deferred>total)throw Error('Invalid Practice monitoring aggregate');
+ if(total<20)return 'insufficient_volume';
+ return deferred/total>=.10?'elevated_deferral':'normal';
+}
+export async function practiceDeferralStatus(query){
+ const row=(await query(`SELECT count(*)::int total,
+  count(*) FILTER(WHERE event_props->>'practice_rating_deferred'='true')::int deferred
+  FROM analytics_events
+  WHERE event_name='game_started' AND created_at>=now()-interval '1 hour'
+  AND event_props->>'daily'='false' AND event_props->>'challenge'='false'
+  AND (event_props->>'difficulty_version'='player-practice-v1' OR event_props->>'practice_rating_deferred'='true')`,[])).rows[0];
+ return deferredRatingStatus(Number(row?.total),Number(row?.deferred));
+}
 if(process.argv[1]&&new URL(import.meta.url).pathname===process.argv[1]){
- const verify=process.argv[2]==='--verify';
- if(process.env.PACK1_PLAYER_PRACTICE_PRECOMPUTE!=='1'||!process.env.DATABASE_URL||!['--refresh','--verify'].includes(process.argv[2]))
-  throw Error('Explicit reviewed Practice preparation and private connection required');
+ const action=process.argv[2];
+ if(process.env.PACK1_PLAYER_PRACTICE_PRECOMPUTE!=='1'||!process.env.DATABASE_URL||!['--prepare','--refresh','--verify'].includes(action))
+   throw Error('Explicit reviewed Practice preparation and private connection required');
  const {Client}=await import('pg');
- const client=new Client({connectionString:process.env.DATABASE_URL,statement_timeout:600000});
- try{await client.connect();console.log(JSON.stringify(await (verify?verifyPractice:refreshPractice)(client),null,2));}
- catch(error){console.error(JSON.stringify({event:'practice_prediction_precompute_failed',reason:/^[0-9A-Z]{5}$/.test(error?.code||'')?error.code:'precompute_failed'}));process.exitCode=1;}
+ const client=new Client(practiceConnectionOptions(process.env.DATABASE_URL)),log=event=>console.log(JSON.stringify(event));
+ try{
+  await client.connect();
+  if(action==='--prepare')await prepareAndVerifyPractice(client,{log});
+  else await withPracticePreparationLock(client,async()=>{
+   const started=Date.now();
+   if(action==='--verify')await verifyPractice(client);
+   else await refreshPractice(client,new Date(),{onProgress:log});
+   log({event:'practice_preparation',stage:action==='--verify'?'coverage_verified':'refresh_complete',duration:preparationDurationClass(Date.now()-started)});
+  },{log});
+  if(process.env.PACK1_PLAYER_PRACTICE_MONITOR==='1'){
+   const status=await practiceDeferralStatus((...a)=>client.query(...a));
+   log({event:'practice_rating_monitor',status});
+   if(status==='elevated_deferral')console.warn('::warning title=Practice ratings::Calibrated assignment fallback is elevated; inspect private telemetry.');
+  }
+ }
+ catch(error){
+  const reason=error?.practiceFailure==='lock_busy'?'lock_busy':connectionFailure(error)?'connection_unavailable':/^[0-9A-Z]{5}$/.test(error?.code||'')?error.code:'precompute_failed';
+  console.error(JSON.stringify({event:'practice_prediction_precompute_failed',reason}));process.exitCode=1;
+ }
  finally{await client.end();}
 }
