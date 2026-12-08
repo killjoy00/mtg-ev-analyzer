@@ -335,3 +335,43 @@ test('owner audience screenshot layout verifies default Everyone, nested radio s
   await assert.rejects(()=>assertPublicAudience(page),e=>e.nativeDiagnosticCode==='native-diagnostic-audience-selection');
  }finally{await browser.close();}
 });
+
+test('inspected Patreon native Public radio is a sibling of the label; verify live checked state across all four rows',async()=>{
+ const browser=await chromium.launch({headless:true});
+ try{
+  const page=await browser.newPage();
+  const options=[
+   ['Public','Everyone','Recommended','Reach new fans'],
+   ['fixture-members','Free and paid members','','Showcase membership benefits'],
+   ['fixture-free','Free members only','','Retain and target free members'],
+   ['fixture-visitors','Free members and public visitors','','Keep hidden from paid members']
+  ];
+  const html='<aside><div id="main"><h2>Audience</h2><div><span>Free access</span><p>Let everyone access this post and discover your work</p><button id="more">More options</button></div><div><span>Paid access</span></div></div>'+
+   '<section id="options" hidden><header><button id="back"><svg aria-hidden="true" width="20" height="20"><path d="M12 4L5 10L12 16" fill="none" stroke="black"/></svg></button><h2>More options</h2></header><div><span>Who can access this post</span><div id="group">'+
+   options.map(([value,title,badge,description],i)=>'<div class="fixture-row"><input type="radio" value="'+value+'" name="who"'+(i===0?' checked':'')+'><div role="button" tabindex="0"><span>'+title+'</span> '+(badge?'<span>'+badge+'</span> ':'')+'<div>'+description+'</div></div></div>').join('')+'</div></div></section></aside>'+
+   '<script>const main=document.querySelector("#main"),options=document.querySelector("#options");window.publicClicks=0;window.labelClicks=0;document.querySelector("#more").onclick=()=>{main.hidden=true;options.hidden=false};document.querySelector("#back").onclick=()=>{options.hidden=true;main.hidden=false};document.querySelector("[value=Public]").onclick=()=>window.publicClicks++;for(const row of document.querySelectorAll(".fixture-row"))row.querySelector("[role=button]").onclick=()=>{window.labelClicks++;row.querySelector("input").checked=true};</script>';
+  await page.setContent(html);
+  const publicInput=page.locator('input[value=Public]');
+  await choosePublic(page);
+  assert.equal(await page.evaluate(()=>window.publicClicks+window.labelClicks),0,'already checked, do not click');
+  assert.equal(await page.locator('#options').isVisible(),false);
+  for(const i of [1,2,3]){
+   // The initial markup retains checked, even after the live radio state
+   // has changed. Read .checked, not getAttribute("checked").
+   await page.locator('#group input').nth(i).evaluate(e=>e.checked=true);
+   assert.equal(await publicInput.getAttribute('checked'),'');
+   assert.equal(await publicInput.isChecked(),false);
+   await assert.rejects(()=>assertPublicAudience(page),e=>e.nativeDiagnosticCode==='native-diagnostic-audience-selection');
+   assert.equal(await page.locator('#group input').nth(i).isChecked(),true);
+   await choosePublic(page);
+   assert.equal(await publicInput.isChecked(),true);
+   assert.equal(await page.locator('#options').isVisible(),false);
+  }
+  assert.equal(await page.evaluate(()=>window.publicClicks),3,'click native input once per required change');
+  assert.equal(await page.evaluate(()=>window.labelClicks),0,'never mistake sibling text button for selected radio');
+  // A malformed group or mismatched value/label must not fall back to a
+  // generic accessible label or a visual checked marker.
+  await page.locator('.fixture-row').first().locator('span').first().evaluate(e=>e.textContent='Free members only');
+  await assert.rejects(()=>assertPublicAudience(page),e=>e.nativeDiagnosticCode==='native-diagnostic-audience-selection');
+ }finally{await browser.close();}
+});
