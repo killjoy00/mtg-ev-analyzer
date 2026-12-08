@@ -28,12 +28,12 @@ from build_replays import (CountStore, OutOfFoldModel, DraftSkill, MODEL_VERSION
     render_replay, parse_rate_bucket, parse_games_lower_bound, slugify)
 from backfill_legacy_sets import arena_rank_proxy, arena_rank_tier, _game_order
 from fetch_card_metadata import aliases, fetch_named, metadata_for_alias, verify_stardates_art
-from set_policy import corpus_version, supported_set, require_supported_set
-from model_training import V4_MODEL, V5_MODEL, UNCAPPED_MODELS, ALL_QUALIFIED, colour_policy, current_model_version, training_cap as resolve_training_cap, validate_training_manifest
+from set_policy import supported_set, require_supported_set
+from model_training import V4_MODEL, V5_MODEL, UNCAPPED_MODELS, ALL_QUALIFIED, colour_policy, importer_identity, training_cap as resolve_training_cap, validate_training_manifest
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = corpus_version()
-CONTEXT_MODEL_VERSION = current_model_version()
+# While v7 is served this is the v10/v6 parent identity (model_training.importer_identity).
+VERSION, CONTEXT_MODEL_VERSION = importer_identity()
 COLOUR_POLICY = colour_policy(CONTEXT_MODEL_VERSION)
 IMPORT_VERSION = 'all-premier-trophies-v1'
 # Frozen v4 keeps its historical sample. The separately versioned v5 and v6

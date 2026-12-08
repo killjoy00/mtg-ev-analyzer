@@ -6,7 +6,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import readline from 'node:readline';
 import {createHash} from 'node:crypto';
-import {validateDraftRunPuzzle, interestingDraftRunPuzzle, draftRunDifficulty, DRAFT_RUN_CORPUS_VERSION, V5_CORPUS_VERSION, V5_CONTEXT_MODEL_VERSION, V6_CORPUS_VERSION, V6_CONTEXT_MODEL_VERSION} from '../draft-run.mjs';
+import {validateDraftRunPuzzle, interestingDraftRunPuzzle, draftRunDifficulty, DRAFT_RUN_CORPUS_VERSION, V5_CORPUS_VERSION, V5_CONTEXT_MODEL_VERSION, V6_CORPUS_VERSION, V6_CONTEXT_MODEL_VERSION, V7_CORPUS_VERSION} from '../draft-run.mjs';
 import {refreshServingStatistics} from '../worker/serving-statistics.mjs';
 import {corpusDatabase} from './neon-corpus-db.mjs';
 import {sameSourceSnapshotManifest} from './source-snapshot-manifest.mjs';
@@ -24,6 +24,9 @@ const policy=JSON.parse(fs.readFileSync('data/selection-policy.json'));
 const supported=s=>!policy.retired_set_fingerprints.includes(createHash('sha256').update(String(s).toLowerCase()).digest('hex'));
 if(catalog.requested_sets.some(s=>!supported(s))||catalog.sets.some(s=>!supported(s.id)))throw Error('Import contains a permanently retired environment');
 const allowed=new Set(registry.sets.map(s=>s.id));
+// While v7 is served the importer builds v10/v6 parents (scripts/model_training.py importer_identity).
+// They are inputs to the v7 rescoring build, never served as they are.
+if(DRAFT_RUN_CORPUS_VERSION===V7_CORPUS_VERSION&&catalog.corpus_version===V6_CORPUS_VERSION)throw Error('Import holds v7 parent puzzles; rescore them with the v7 new-set build before loading');
 if(!catalog.complete || Object.keys(catalog.errors).length || catalog.corpus_version!==DRAFT_RUN_CORPUS_VERSION) throw Error('Incomplete or incompatible import');
 if(catalog.sets.some(s=>s.model_version!==registry.model_version))throw Error('Import and baseline model versions differ');
 if(new Set(catalog.requested_sets).size!==catalog.sets.length || catalog.sets.some(s=>!catalog.requested_sets.includes(s.id)))throw Error('Set accounting mismatch');

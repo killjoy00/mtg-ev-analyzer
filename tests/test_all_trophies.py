@@ -315,8 +315,31 @@ class CorpusVersionTests(unittest.TestCase):
 
     def test_python_reads_the_version_from_the_javascript(self):
         from set_policy import corpus_version
+        from model_training import importer_identity
         import import_all_trophies
-        self.assertEqual(import_all_trophies.VERSION, corpus_version())
+        self.assertEqual((import_all_trophies.VERSION, import_all_trophies.CONTEXT_MODEL_VERSION),
+                         importer_identity(corpus_version()))
+
+    def test_importer_identity_is_explicit_for_every_served_corpus(self):
+        """The importer once resolved v4 under the v7 corpus because any
+        undeclared version fell back to v4; the loader then refused the import
+        against the v6 baseline. Every version now maps explicitly."""
+        import model_training as m
+        self.assertEqual(m.importer_identity(m.V4_CORPUS), (m.V4_CORPUS, m.V4_MODEL))
+        self.assertEqual(m.importer_identity(m.V5_CORPUS), (m.V5_CORPUS, m.V5_MODEL))
+        self.assertEqual(m.importer_identity(m.V6_CORPUS), (m.V6_CORPUS, m.V6_MODEL))
+        # v7 puzzles are v10 parents rescored by the shipped v7 recipe.
+        self.assertEqual(m.importer_identity(m.V7_CORPUS), (m.V6_CORPUS, m.V6_MODEL))
+        self.assertTrue(m.builds_v7_parents(m.V7_CORPUS))
+        self.assertFalse(m.builds_v7_parents(m.V6_CORPUS))
+        with self.assertRaises(ValueError):
+            m.importer_identity('elite-trophy-colour-stage-v99')
+
+    def test_importer_never_builds_a_model_other_than_its_corpus_declares(self):
+        import import_all_trophies
+        from model_training import VERSIONS
+        declared = {v['corpus_version']: v['model_version'] for v in VERSIONS.values()}
+        self.assertEqual(declared[import_all_trophies.VERSION], import_all_trophies.CONTEXT_MODEL_VERSION)
 
     # Superseded corpus builders, predecessors of import_all_trophies.py and
     # wired to no workflow. They carry their own dead lineages rather than stale
