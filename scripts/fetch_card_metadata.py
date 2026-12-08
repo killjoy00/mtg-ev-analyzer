@@ -34,6 +34,9 @@ NAMED_LOOKUP_ALIASES = {
     # 17Lands records this Arena-rebalanced Adventure by its front-face name,
     # while Scryfall named lookup resolves the full Adventure identity.
     "A-Monster Manual": "A-Monster Manual // A-Zoological Study",
+    # The 17Lands TRK archive spaces the periods on TRK #226. Scryfall uses
+    # three consecutive periods for Arena printing fe5dda31-159c-49c7-962e-a04b771256ea.
+    "All Good Things . . .": "All Good Things...",
 }
 
 
@@ -270,6 +273,10 @@ def aliases(card: dict) -> Iterable[str]:
         if name and name not in seen:
             seen.add(name)
             yield name
+    for source_name, canonical_name in NAMED_LOOKUP_ALIASES.items():
+        if card.get("name") == canonical_name and source_name not in seen:
+            seen.add(source_name)
+            yield source_name
     faces = card.get("card_faces") or []
     if is_preparation_card(card) and faces:
         faces = faces[:1]
