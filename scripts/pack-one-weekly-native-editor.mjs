@@ -1158,12 +1158,28 @@ async function visibleRestrictedSummary(page){
 const previewBackControls=[role('button',/^Back$/i),
  p=>p.getByTitle(/^Back$/i),
  p=>p.getByText(/^Back$/i,{exact:true})];
+async function previewStepConfirmed(page){
+ // Live owner-inspected markup: <button type="button" aria-current="step">Preview</button>.
+ // If the provider marks an active step, require that explicit proof.
+ // Only older layouts without an active-step marker use the label pair.
+ const current=page.locator('[aria-current="step"]'),visible=[];
+ const n=await current.count();
+ if(n>50)return false;
+ for(let i=0;i<n;i++)if(await previewVisible(current.nth(i)))visible.push(current.nth(i));
+ if(visible.length){
+  if(visible.length!==1)return false;
+  const active=visible[0];
+  if(!await active.evaluate(e=>e.matches('button,[role="button"],[role="tab"]')&&/^Preview$/i.test(String(e.innerText||e.textContent||'').trim())))return false;
+  return anyVisible(page,editorStepControls.create);
+ }
+ return await uniquePreviewControl(page,editorStepControls.create)&&
+  await uniquePreviewControl(page,editorStepControls.preview);
+}
 async function knownReadOnlyPreview(page,id){
  const draft=scopedNativeDraft(page);
  return !!draft&&draft.id===id&&draft.step==='edit'&&!wrongScopedEditor(page)&&
   await uniquePreviewControl(page,previewBackControls)&&
-  await uniquePreviewControl(page,editorStepControls.create)&&
-  await uniquePreviewControl(page,editorStepControls.preview)&&
+  await previewStepConfirmed(page)&&
   !await anyVisible(page,nextControls)&&
   await uniquePreviewControl(page,publishControls);
 }
