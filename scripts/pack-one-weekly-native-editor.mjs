@@ -427,35 +427,68 @@ async function exactInlineTarget(body,marker,blank,timeout){
   await sleep(100);
  }while(true);
 }
-// Use the browser's normal selection and keyboard input, not visual-line
-// Home/End shortcuts, direct editor DOM mutations or provider internals.
-async function selectInlineParagraph(paragraph,expected,{collapse=false,state='selection'}={}){
+// Prefer trusted mouse/keyboard events: Remirror tracks its own editor
+// selection, not just the browser DOM Range. Only use a full paragraph
+// Range for a nonempty wrapped marker when native line selection is short.
+async function inlineSelectionIs(paragraph,expected,{collapse=false}={}){
+ return await paragraph.evaluate((p,{expected,collapse})=>{
+  const token=s=>String(s||'').replace(/[\s\u200b\u2060\ufeff]/gu,'');
+  const s=window.getSelection(),inside=n=>!!n&&(n===p||p.contains(n));
+  return !!s&&s.rangeCount===1&&s.isCollapsed===collapse&&inside(s.anchorNode)&&inside(s.focusNode)&&
+   p.isContentEditable&&token(p.textContent)===expected&&token(p.innerText)===expected&&
+   !p.querySelector('img,video,audio,iframe,figure,object,embed,button,input,textarea,a[href],[contenteditable="false"]')&&
+   token(s.toString())===(collapse?'':expected);
+ },{expected,collapse});
+}
+async function selectInlineMarker(page,paragraph,marker){
  await paragraph.scrollIntoViewIfNeeded();
  await paragraph.click();
- const selected=await paragraph.evaluate((p,{expected,collapse})=>{
+ await page.keyboard.press('Home');
+ await page.keyboard.press('Shift+End');
+ if(await inlineSelectionIs(paragraph,marker))return;
+ // Wrapped markers cannot necessarily be covered by Home/End. Select
+ // only their exact paragraph; never write directly to the editor DOM.
+ const selected=await paragraph.evaluate((p,expected)=>{
   const token=s=>String(s||'').replace(/[\s\u200b\u2060\ufeff]/gu,'');
   if(!p.isContentEditable||token(p.textContent)!==expected||token(p.innerText)!==expected||
     p.querySelector('img,video,audio,iframe,figure,object,embed,button,input,textarea,a[href],[contenteditable="false"]'))return false;
   const selection=window.getSelection();if(!selection)return false;
   const range=document.createRange();range.selectNodeContents(p);
-  if(collapse)range.collapse(true);
   selection.removeAllRanges();selection.addRange(range);
   return true;
- },{expected,collapse});
- if(!selected)throw markerError(state);
+ },marker);
+ if(!selected)throw markerError('selection');
  await sleep(100);
- const verified=await paragraph.evaluate((p,{expected,collapse})=>{
-  const token=s=>String(s||'').replace(/[\s\u200b\u2060\ufeff]/gu,'');
-  const s=window.getSelection(),inside=n=>!!n&&(n===p||p.contains(n));
-  return !!s&&s.rangeCount===1&&s.isCollapsed===collapse&&inside(s.anchorNode)&&inside(s.focusNode)&&
-   p.isContentEditable&&token(p.textContent)===expected&&token(s.toString())===(collapse?'':expected);
- },{expected,collapse});
- if(!verified)throw markerError(state);
+ if(!await inlineSelectionIs(paragraph,marker))throw markerError('selection');
+}
+// Keep the editor's trusted caret whenever Backspace has already placed
+// it correctly. On resume or lost focus, use the original click/Home
+// interaction; do not replace a valid caret with a collapsed DOM Range.
+async function restoreInlineCaret(page,body,index,{keep=false}={}){
+ if(keep){
+  const current=await liveInlineLine(body,index);
+  if(current)return current;
+ }
+ const paragraph=body.locator('p').nth(index);
+ if(!await paragraph.evaluate(p=>p.isContentEditable&&
+    !String(p.innerText||p.textContent||'').replace(/[\s\u200b\u2060\ufeff]/gu,'')&&
+    !p.querySelector('img,video,audio,iframe,figure,object,embed,button,input,textarea,a[href],[contenteditable="false"]')))return null;
+ await paragraph.scrollIntoViewIfNeeded();
+ await paragraph.click();
+ await page.keyboard.press('Home');
+ let line=await liveInlineLine(body,index);
+ if(line&&await inlineSelectionIs(paragraph,'',{collapse:true}))return line;
+ const box=await paragraph.boundingBox();
+ if(!box||!box.width||!box.height)return null;
+ await paragraph.click({position:{x:Math.min(8,box.width/2),y:Math.min(10,box.height/2)}});
+ await page.keyboard.press('Home');
+ line=await liveInlineLine(body,index);
+ return line&&await inlineSelectionIs(paragraph,'',{collapse:true})?line:null;
 }
 async function prepareInlineParagraph(page,body,marker,blank,timeout){
  const {index,snapshot,paragraph}=await exactInlineTarget(body,marker,blank,timeout);
  if(!blank){
-  await selectInlineParagraph(paragraph,marker);
+  await selectInlineMarker(page,paragraph,marker);
   await page.keyboard.press('Backspace');
  }
  // Reacquire the line after rerender. All other paragraph text must be
@@ -468,9 +501,8 @@ async function prepareInlineParagraph(page,body,marker,blank,timeout){
   if(Date.now()>=until)throw markerError('clear');
   await sleep(100);
  }while(true);
- await selectInlineParagraph(paragraph,'',{collapse:true,state:'caret'});
- const line=await liveInlineLine(body,index);
- if(!line)throw markerError('line');
+ const line=await restoreInlineCaret(page,body,index,{keep:!blank});
+ if(!line)throw markerError('caret');
  return {index,line};
 }
 const plusName=/^(?:\+|Add media|Insert media|Insert content|Add content|Insert block|Add block|Insert)$/i;
@@ -498,6 +530,7 @@ async function liveInlineLine(body,index){
 }
 async function remirrorPlus(page,body,wrapper,timeout,index){
  const button=wrapper.locator(remirrorInsertion),until=Date.now()+timeout;
+ let recovered=false,refreshAt=Date.now()+Math.min(1200,timeout/2);
  const inspect=()=>body.evaluate((e,index)=>{
   const w=e.closest('[data-tag="text-editor-remirror-wrapper"],#text-editor-remirror-wrapper');
   if(!w)return {count:0};
@@ -516,8 +549,16 @@ async function remirrorPlus(page,body,wrapper,timeout,index){
   return {count:1,x,y,hit:!!target&&(target===item||item.contains(target))};
  },index);
  do{
-  const line=await liveInlineLine(body,index);
-  if(!line)throw inlineError('native-diagnostic-inline-plus');
+  let line=await liveInlineLine(body,index);
+  // The first hover can coincide with autosave, an image layout update
+  // or loss of the editor's selection. Re-anchor once on the same verified
+  // blank paragraph; never scan other lines or use a global + fallback.
+  if(!line||(!recovered&&Date.now()>=refreshAt)){
+   if(recovered&&!line)throw inlineError('native-diagnostic-inline-plus');
+   recovered=true;
+   line=await restoreInlineCaret(page,body,index);
+   if(!line)throw inlineError('native-diagnostic-inline-plus');
+  }
   // Refresh the actual hover-driven line position after scroll/reflow.
   await page.mouse.move(line.x,line.y);
   let state=await inspect();
@@ -527,7 +568,7 @@ async function remirrorPlus(page,body,wrapper,timeout,index){
    state=await inspect();
    // A normal locator click performs Playwright's own actionability
    // checks as well; no forced or scripted clicks on a hidden element.
-   if(state.hit&&await button.count()===1)return button;
+   if(state.hit&&await button.count()===1&&await liveInlineLine(body,index))return button;
   }
   if(Date.now()>=until)break;
   await sleep(150);
