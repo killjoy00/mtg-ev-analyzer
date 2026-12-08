@@ -3,8 +3,9 @@
 -- and 'verification_succeeded' can also be a restore. Keep them separate.
 -- Legacy elite_upgrade_handoff only means an internal membership-page navigation
 -- (historically /patreon/, now /elite/). It is not provider checkout.
--- Web membership_offer_viewed sources: nav, practice_intro, daily_handoff,
+-- Web offer views and Patreon creator clicks share the entry sources nav, practice_intro, daily_handoff,
 -- my_pack_one, account_membership; direct/unrecognized: membership_page.
+-- membership_creator_clicked is a public creator-page link, separate from checkout and billing.
 -- Exclude staff and any player known to have run QA, across the full history.
 WITH excluded AS (
   SELECT player_id FROM draft_run_sessions WHERE measurement_qa
@@ -18,7 +19,7 @@ WITH excluded AS (
     count(DISTINCT player_id) AS players
   FROM analytics_events
   WHERE created_at >= now()-interval '30 days'
-    AND event_name IN ('membership_offer_viewed','membership_purchase_clicked',
+    AND event_name IN ('membership_offer_viewed','membership_creator_clicked','membership_purchase_clicked',
       'membership_checkout_started','membership_connection_started',
       'membership_connection_succeeded','membership_restore_started',
       'membership_verification_succeeded','membership_purchase_cancelled','membership_purchase_failed')

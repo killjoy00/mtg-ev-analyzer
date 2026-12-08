@@ -85,7 +85,7 @@ await page.route('https://ep-lively-river-b5tky50l.neonauth.c-7.us-east-2.aws.ne
 });
 
 await page.route('https://accounts.google.test/**',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><title>Google fixture</title><p>Google</p>'}));
-await page.route('https://www.patreon.com/**',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><title>Patreon fixture</title><p>Patreon</p>'}));
+await page.context().route('https://www.patreon.com/**',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><title>Patreon fixture</title><p>Patreon</p>'}));
 }
 
 async function reset({isSigned=false,status=disconnected,verify=false}={}){
@@ -122,9 +122,25 @@ try {
   assert.equal(await page.locator('.patreon-troubleshooting').count(),1);
   await page.screenshot({path:'artifacts/ui-patreon-page-signed-out-390.png',fullPage:true});
   assert.equal(await page.locator('.membership-plans article').count(),3);
-  assert.match(await page.locator('.membership-plans').textContent(), /\$3\/month[\s\S]*\$7\/month/);
+  assert.match(await page.locator('.membership-plans').textContent(), /\$7\s*\/ month[\s\S]*\$3\s*\/ month/);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   assert.equal(await page.locator('#account-signup').count(),0);
+  const creatorLink=page.getByRole('link',{name:'Visit Pack One on Patreon',exact:true});
+  const [creatorTab,creatorEvent]=await Promise.all([
+    page.waitForEvent('popup'),
+    page.waitForResponse(response=>new URL(response.url()).pathname==='/growth/v1/events'
+      && response.request().postDataJSON()?.events?.some(event=>event.name==='membership_creator_clicked')),
+    creatorLink.click(),
+  ]);
+  await creatorTab.waitForURL('https://www.patreon.com/cw/PackOne');
+  assert.ok((await creatorEvent.json()).accepted>=1,'guest creator click is accepted');
+  const creatorClicks=creatorEvent.request().postDataJSON().events.filter(event=>event.name==='membership_creator_clicked');
+  assert.equal(creatorClicks.length,1);
+  assert.equal(creatorClicks[0].props.source,'nav');
+  assert.equal(creatorClicks[0].props.context,'web');
+  assert.ok(!eventNames.some(name=>['membership_purchase_clicked','membership_checkout_started','membership_provider_opened'].includes(name)));
+  assert.equal(connectCalls,0);
+  await creatorTab.close();
 
   // The Supporter purchase goes to its existing tier, separately from linking.
   await reset({isSigned:true,status:disconnected});

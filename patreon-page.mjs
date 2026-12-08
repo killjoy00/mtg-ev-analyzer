@@ -8,6 +8,10 @@ const action=document.querySelector('[data-patreon-connect]');
 const card=document.querySelector('[data-patreon-connect-card]');
 const title=document.querySelector('[data-patreon-title]');
 const offsite=document.querySelector('[data-patreon-offsite]');
+const creatorLink=document.querySelector('[data-patreon-creator]');
+const entry=new URLSearchParams(location.search).get('from');
+const entrySources=new Set(['nav','practice_intro','daily_handoff','my_pack_one','account_membership']);
+const entrySource=entrySources.has(entry)?entry:'membership_page';
 
 function setStatus(message,{state=null,heading=null,showPatreon=false,patreonLabel='View Patreon membership'}={}) {
   if(statusNode)statusNode.textContent=message;
@@ -52,7 +56,7 @@ async function renderMembershipState() {
       action.disabled=true;
       location.assign('/?patreon=activate');
     };
-    setStatus('Sign in to the Pack One account you want to use, then connect your existing Patreon membership.',{state:'signed-out',heading:'Sign in to check your membership'});
+    setStatus('Sign in with the same Pack One account you use to play, then connect Patreon to activate your benefits.',{state:'signed-out',heading:'Sign in to check your membership'});
     return;
   }
 
@@ -130,9 +134,7 @@ async function bootMembershipState() {
       {state:'error',heading:'Account status unavailable'});
     return;
   }
-  const entry=new URLSearchParams(location.search).get('from');
-  const entrySources=new Set(['nav','practice_intro','daily_handoff','my_pack_one','account_membership']);
-  trackEvent('membership_offer_viewed',{source:entrySources.has(entry)?entry:'membership_page',context:'web'});
+  trackEvent('membership_offer_viewed',{source:entrySource,context:'web'});
   await renderMembershipState();
 }
 
@@ -149,5 +151,13 @@ document.querySelectorAll('[data-membership-purchase]').forEach(button=>button.a
 offsite?.addEventListener('click',()=>{
   trackEvent('membership_provider_opened',{source:'patreon',context:'manage'});
   void flushEvents();
+});
+function trackCreatorClick() {
+  trackEvent('membership_creator_clicked',{source:entrySource,context:'web'});
+  void flushEvents();
+}
+creatorLink?.addEventListener('click',trackCreatorClick);
+creatorLink?.addEventListener('auxclick',event=>{
+  if(event.button===1)trackCreatorClick();
 });
 void bootMembershipState();

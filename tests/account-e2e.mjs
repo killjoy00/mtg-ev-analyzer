@@ -140,7 +140,7 @@ try {
   assert.equal(await page.locator('[data-home-elite]').count(),0);
   await page.evaluate(async()=>{const growth=await import('./growth.mjs');await growth.beginEliteUpgrade({source:'e2e_explicit_premium'});});
   await page.waitForURL(base+'/elite/');
-  await page.getByRole('heading',{name:'Practice the sets you want.',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'Elite lets you practice the sets you want.',exact:true}).waitFor();
   assert.equal(await page.locator('#account-signup').count(),0);
   await page.getByRole('button',{name:'Get Elite',exact:true}).click();
   await page.locator('#account-signup').waitFor();
