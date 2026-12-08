@@ -6,6 +6,10 @@ import {fetchSeasonColorGuide,parseSeasonColorRows,seasonColorSource} from '../w
 import {guideGameOutcomes,CLOSED_SEASON_SQL} from '../scripts/pack-one-season-editorial.mjs';
 import {sealSnapshot,openSnapshot,weeklyPublisherRoute} from '../worker/weekly-publisher.mjs';
 import {runPairedSeasonTick} from '../scripts/pack-one-weekly-private-runner.mjs';
+import {runPairedNativeSeasonTick} from '../scripts/pack-one-weekly-native-runner.mjs';
+import {buildSeasonResultsEditorial} from '../scripts/pack-one-weekly-editorial.mjs';
+import {nativeSeasonPackage} from '../weekly-native-contract.mjs';
+import {runSeasonLane} from '../scripts/pack-one-patreon-publisher.mjs';
 import {validateSeasonPrepared,seasonCaption} from '../weekly-patreon-contract.mjs';
 import {seasonGuideReviewMarkup} from '../admin/patreon-season-review.mjs';
 import {seasonArticle,guideArticle,corpusGuideArticle,fixtureSnapshot,milestone} from './fixtures/pack-one-season-articles.mjs';
@@ -14,7 +18,7 @@ const env={PACK1_RATE_LIMIT_SECRET:'fixture-secret-for-unit-tests-0000000',PACKO
 const tokenHash='a'.repeat(64),imageHash='b'.repeat(64),pubUrl='https://www.patreon.com/posts/987654';
 const close=new Date('2026-12-31T18:01:00Z'),midpoint=new Date('2026-12-26T18:01:00Z');
 const guideGate={setId:'fixture',start:'2026-12-01',end:'2026-12-25',milestone:'2026-12-26'};
-const closed={id:'fixture',set_id:'fixture',set_name:'Fixture Set',start_date:seasonArticle.start,end_date:seasonArticle.end,successor_id:'next',successor_start:milestone};
+const closed={id:'fixture',set_id:'fixture',set_name:'Fixture Set',start_date:seasonArticle.start,end_date:seasonArticle.end,successor_id:'next',successor_start:milestone,successor_set_id:'next',successor_name:'Next Fixture Set'};
 const open={id:'fixture',set_id:'fixture',set_name:'Fixture Set',start_date:guideArticle.start,end_date:null};
 const raw=guideArticle.outcomes.rows.map(r=>({is_summary:false,short_name:r.colors,color_name:'Fixture ('+r.colors+')',wins:r.wins,games:r.games}));
 raw.push({is_summary:true,color_name:'Two-color',wins:11100,games:20000});
@@ -32,9 +36,10 @@ test('bounded dated source must contain exact non-splash rows and matching summa
  assert.equal(await fetchSeasonColorGuide(guideGate,{fetchImpl:async()=>new Response('',{status:429})}),null);
  assert.throws(()=>seasonCaption('midseason-guide','Fixture Set','2026-12-01','2026-12-24',parsed.results.sourceUrl),/season-invalid-source/);
 });
-function fixture({now=close,resultsEnabled=true,withPlan=false,allowAdmission=true,initialSnapshot=null,attempted=false,firstParty=null}={}){
+function fixture({now=close,resultsEnabled=true,withPlan=false,allowAdmission=true,initialSnapshot=null,attempted=false,firstParty=null,nativeCutover=false}={}){
  let time=now,plan=withPlan?{season_id:'fixture',next_set_id:'next',next_start:'2026-12-31',reviewed_on:'2026-12-01',revision:'c'.repeat(64),color_count:2,snapshot:initialSnapshot,source_attempted_at:attempted?midpoint.toISOString():null}:null,draft=null,run=null,found=null,sourceCalls=0;
  const q=async(sql,args=[])=>{
+  if(sql.includes('AS native_ready'))return {rows:[{native_ready:nativeCutover}]};
   if(sql.includes('to_regclass'))return {rows:[{ready:true}]};
   if(sql===CLOSED_SEASON_SQL)return {rows:time.toISOString().slice(0,10)===milestone?[closed]:[]};
   if(sql.includes('FROM results_launch'))return {rows:[{active:'t',first_publication_at:'2026-11-30T15:33:00Z',launch_at:'2026-11-23T15:33:00Z'}]};
@@ -43,16 +48,30 @@ function fixture({now=close,resultsEnabled=true,withPlan=false,allowAdmission=tr
   if(sql.includes('SELECT season_id,next_set_id'))return {rows:plan?[plan]:[]};
   if(sql.startsWith('INSERT INTO patreon_midseason_plans')){if(!plan)plan={season_id:args[0],next_set_id:null,next_start:null,reviewed_on:args[1],revision:args[2],color_count:2,snapshot:null};return {rows:[]};}
   if(sql.includes('SELECT season_id,milestone'))return {rows:draft?[draft]:[]};
-  if(sql.includes('SELECT post_key,kind,season_id,milestone'))return {rows:run&&run.post_key===args[0]?[run]:[]};
-  if(sql.includes('SELECT post_key,title,body,state'))return {rows:run&&run.admitted_at&&run.state!=='verified'?[run]:[]};
+  if(sql.includes('SELECT post_key,kind,season_id,milestone')&&sql.includes("transport='native' AND state IN"))return {rows:run?.transport==='native'&&run.admitted_at&&run.state!=='verified'?[run]:[]};
+  if(sql.includes('SELECT post_key,kind,season_id,milestone'))return {rows:run&&run.post_key===args[0]&&(!sql.includes("transport='native'")||run.transport==='native')?[run]:[]};
+  if(sql.includes('SELECT post_key,title,body,state'))return {rows:run&&run.admitted_at&&run.state!=='verified'&&(!sql.includes("transport='legacy'")||run.transport!=='native')?[run]:[]};
   if(sql.includes('SELECT post_key,kind,season_id,state'))return {rows:run?[run]:[]};
   if(sql.startsWith('UPDATE patreon_midseason_plans SET source_attempted_at')){if(!plan||plan.source_attempted_at)return {rows:[]};plan.source_attempted_at=time.toISOString();return {rows:[{season_id:'fixture'}]};}
   if(sql.startsWith('UPDATE patreon_midseason_plans SET snapshot=')){if(!plan||JSON.stringify(plan.snapshot&&typeof plan.snapshot==='string'?JSON.parse(plan.snapshot):plan.snapshot)!==JSON.stringify(args[3]?JSON.parse(args[3]):null))return {rows:[]};plan.snapshot=args[2];return {rows:[{season_id:'fixture'}]};}
   if(sql.startsWith('INSERT INTO patreon_midseason_drafts')){if(draft)return {rows:[]};draft={season_id:args[0],milestone:args[1],plan_revision:args[2],evidence_sha256:args[3],title:args[4],body:args[5],article:args[6],state:'draft',approved_at:null};return {rows:[{season_id:args[0]}]};}
   if(sql.startsWith('UPDATE patreon_midseason_drafts d SET')){if(!draft||draft.state!=='draft'||draft.evidence_sha256!==args[1])return {rows:[]};draft.state=args[2];draft.approved_at=time.toISOString();return {rows:[{season_id:'fixture'}]};}
+  if(sql.startsWith('INSERT INTO patreon_season_runs')&&sql.includes("'claimed','native'")){
+   if(run)return {rows:[]};
+   run={post_key:args[0],kind:'season-results',season_id:args[1],milestone:args[2],evidence_sha256:args[3],title:args[4],body:args[5],state:'claimed',transport:'native',image_sha256:null,native_body_sha256:args[6],native_manifest_sha256:args[7],native_text_manifest:args[8],native_media_manifest:args[9],snapshot_ticket_sha256:args[10],admitted_at:null,last_status:'claimed'};
+   return {rows:[{post_key:run.post_key}]};
+  }
   if(sql.startsWith('INSERT INTO patreon_season_runs')){if(run)return {rows:[]};run={post_key:args[0],kind:args[1],season_id:args[2],milestone:args[3],evidence_sha256:args[4],title:args[5],body:args[6],state:'claimed',image_sha256:args[7],image_width:args[8],image_height:args[9],snapshot_ticket_sha256:args[10],admitted_at:null};return {rows:[{post_key:run.post_key}]};}
-  if(sql.includes('SELECT pack1_patreon_season_admit')){if(!allowAdmission||!run||run.state!=='claimed')return {rows:[{ok:false}]};if(run.kind==='midseason-guide')assert.deepEqual(JSON.parse(args[1]),[]);run.state='handoff';run.admitted_at=time.toISOString();return {rows:[{ok:true}]};}
-  if(sql.startsWith("UPDATE patreon_season_runs SET state='queued'")){if(run.state==='handoff')run.state='queued';return {rows:[]};}
+  if(sql.includes('SELECT pack1_patreon_season_admit')){if(!allowAdmission||!run||run.state!=='claimed')return {rows:[{ok:false}]};if(run.kind==='midseason-guide')assert.deepEqual(JSON.parse(args[1]),[]);run.state='handoff';run.admitted_at=time.toISOString();run.last_status='admitted';return {rows:[{ok:true}]};}
+  if(sql.includes('SELECT pack1_patreon_season_native_confirm')){
+   if(!allowAdmission||run?.transport!=='native'||run.state!=='handoff'||run.last_status!=='admitted')return {rows:[{ok:false}]};
+   run.last_status='publish-confirmed';return {rows:[{ok:true}]};
+  }
+  if(sql.startsWith("UPDATE patreon_season_runs SET state='queued'")){
+   if(sql.includes("last_status='publish-confirmed'")&&run.last_status!=='publish-confirmed')return {rows:[]};
+   if(run.state==='handoff'){run.state='queued';run.last_status='queued';return {rows:[{state:'queued'}]};}
+   return {rows:[]};
+  }
   if(sql.startsWith("UPDATE patreon_season_runs SET state='review'")){if(run.state!=='verified')run.state='review';return {rows:[]};}
   if(sql.includes('SELECT pack1_patreon_season_finish')){assert.equal(args[1],pubUrl);run.state='verified';return {rows:[{ok:true}]};}
   throw Error('unexpected fixture SQL: '+sql);
@@ -118,4 +137,61 @@ test('private desktop queues only after admission; an ambiguous handoff is never
  const tick=()=>runPairedSeasonTick({call,bridge:async(action)=>{actions.push(action);if(action==='stage')return {id:'fixture-draft'};throw Error('ambiguous');},capture:async()=>({jpeg,width:960,height:3000}),verify:async()=>true});
  assert.equal((await tick()).status,'review-required');
  await tick();assert.deepEqual(actions,['stage','queue']);
+});
+
+
+const nativeEditorial=buildSeasonResultsEditorial(seasonArticle);
+const nativeMedia=nativeEditorial.media.map((m,i)=>({...m,width:960,height:480,png:Buffer.alloc(1000,i+1)}));
+const nativePack=nativeSeasonPackage(nativeEditorial,nativeMedia,seasonArticle.seasonName);
+test('native results cutover preserves the season key, fences composite prepare and binds exact content before one-shot confirmation',async()=>{
+ const f=fixture({nativeCutover:true});
+ assert.equal((await f.device('prepare')).status,'outside-window','obsolete client cannot prepare a composite');
+ const p=await f.device('native-prepare');
+ assert.equal(p.status,'prepared');assert.equal(p.body_sha256,nativePack.body_sha256);assert.equal(p.post_key,'pack-one-season:results:fixture');
+ assert.throws(()=>openSnapshot(p.ticket,env,{tokenHash,now:close,expectedVersion:2}),/invalid-snapshot/);
+ const data=openSnapshot(p.ticket,env,{tokenHash,now:close,expectedVersion:5});
+ assert.equal(data.body_sha256,nativePack.body_sha256);
+ assert.equal(data.placements.length,1);assert.ok(!JSON.stringify(p).includes(data.placements[0].auth_id));
+ const params={ticket:p.ticket,manifest_sha256:nativePack.manifest_sha256};
+ const claim={...params,body_sha256:nativePack.body_sha256,media_manifest:nativePack.media_manifest};
+ await assert.rejects(()=>f.device('native-claim',{...claim,body_sha256:'c'.repeat(64)}),/native-body-mismatch/);
+ await assert.rejects(()=>f.device('native-claim',{...claim,media_manifest:[...claim.media_manifest].reverse()}),/native-media-invalid/);
+ assert.equal((await f.device('native-claim',claim)).status,'claimed');
+ assert.equal((await f.device('native-claim',claim)).status,'receipt-exists');
+ assert.equal(f.run().transport,'native');
+ assert.equal((await f.device('native-admit',params)).status,'admitted');
+ assert.equal((await f.device('status')).pending.length,0,'old client cannot reconcile native as composite');
+ await assert.rejects(()=>f.device('native-queued',params),/native-publish-confirmation-required/);
+ assert.equal((await f.device('native-confirm',params)).status,'publish-confirmed');
+ assert.equal((await f.device('native-confirm',params)).status,'identity-changed');
+ assert.equal((await f.device('native-queued',params)).status,'queued-awaiting-verification');
+ const r=(await f.device('native-status')).pending[0];
+ assert.equal(r.manifest_sha256,nativePack.manifest_sha256);
+ f.found();
+ const read=(await f.device('native-find',{post_key:r.post_key})).found;
+ const finish={post_key:r.post_key,url:read.url,publishedAt:read.publishedAt,body_sha256:r.body_sha256,manifest_sha256:r.manifest_sha256,visualVerified:true};
+ await assert.rejects(()=>f.device('native-finish',{...finish,visualVerified:false}),/receipt-not-verified/);
+ assert.equal((await f.device('native-finish',finish)).status,'verified');
+ assert.equal((await f.device('native-prepare')).status,'already-verified');
+});
+test('native season shared runner publishes only after admission and confirm, then independently reconciles exact native package',async()=>{
+ const f=fixture({nativeCutover:true}),events=[];
+ const call=async(action,p={})=>{events.push(action);return f.device(action.slice(7),p)};
+ const opts={call,capture:async()=>({...nativeEditorial,media:nativeMedia}),openEditor:async()=>({close:async()=>{}}),
+  publish:async({editorial,pack,onSubmit})=>{
+   assert.deepEqual(editorial,nativeEditorial);assert.equal(pack.body_sha256,nativePack.body_sha256);
+   assert.equal(f.run().state,'handoff');events.push('draft');await onSubmit();
+   assert.equal(f.run().last_status,'publish-confirmed');events.push('publish');return {submitted:true};
+  },verify:async r=>{assert.equal(r.manifest_sha256,nativePack.manifest_sha256);assert.equal(r.url,pubUrl);return true;}};
+ assert.equal((await runPairedNativeSeasonTick(opts)).status,'queued-awaiting-verification');
+ assert.ok(events.indexOf('season-native-admit')<events.indexOf('draft'));
+ assert.ok(events.indexOf('season-native-confirm')<events.indexOf('publish'));
+ f.found();assert.equal((await runPairedNativeSeasonTick(opts)).status,'verified');
+ assert.equal(events.filter(x=>x==='publish').length,1);
+});
+test('native season lane refuses old backend or missing migration without calling the legacy results bridge',async()=>{
+ const never=()=>assert.fail('no legacy fallback');
+ await assert.rejects(()=>runSeasonLane({call:async()=>{throw Error('old backend');},legacy:never}),/old backend/);
+ assert.equal((await runSeasonLane({call:async()=>({status:'schema-unavailable',pending:[]}),legacy:never})).status,'schema-unavailable');
+ assert.equal((await runSeasonLane({native:async()=>({status:'outside-window'}),legacy:async()=>({status:'guide-draft-awaiting-approval'})})).status,'guide-draft-awaiting-approval');
 });
