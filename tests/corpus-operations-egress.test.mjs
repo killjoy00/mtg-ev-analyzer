@@ -32,6 +32,15 @@ test('V7 new-set puzzle output leaves the job only sealed and is opened from the
   assert.ok(production.indexOf('corpus_promotion_provenance.py verify')<production.indexOf('v7-corpus-scores-seal.mjs open'));
 });
 
+test('a V7 set that is no longer pending loads only as a resume of the same fit',()=>{
+  const workflow=fs.readFileSync(new URL('../.github/workflows/corpus-operations.yml',import.meta.url),'utf8');
+  const build=workflow.split('      - name: Build, validate and ingest new Candidates\n')[1].split('\n      - ')[0];
+  const v7=build.split('exit 0')[0];
+  const rebuilt=v7.indexOf('node scripts/v7-new-set-import.mjs'),pending=v7.indexOf('grep -qx "$set_id"'),load=v7.indexOf('node scripts/load_all_trophies.mjs "$RUNNER_TEMP/corpus.connection"');
+  assert.ok(rebuilt>0&&rebuilt<pending&&pending<load);
+  assert.match(v7,/grep -qx "\$set_id"; then\s+node scripts\/v7-new-set-resume\.mjs "\$RUNNER_TEMP\/corpus\.connection" generated\/corpus-candidates\/catalog\.json \\\s+\|\| \{ echo "\$set_id is neither a discovered pending set nor a resumable load of this fit" >&2; exit 1; \}/);
+});
+
 test('explicit reviewed corpus health remains a manual-only full deep audit',()=>{
   const workflow=fs.readFileSync(new URL('../.github/workflows/corpus-health.yml',import.meta.url),'utf8');
   assert.doesNotMatch(workflow,/schedule:/);

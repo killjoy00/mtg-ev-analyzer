@@ -199,3 +199,38 @@ test('parity: a rebuild from the file path must equal every live v7 payload exac
   assert.equal(compareSet({parents,records,live:live.slice(1),grade}).missing_live,1);
   assert.equal(compareSet({parents,records,live:[],grade}).pass,false);
 });
+
+test('a failed load followed by a same-fit retry resumes only into the exact persisted snapshot', async () => {
+  const {resumeDecision}=await import('../scripts/v7-new-set-resume.mjs');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'v7-new-set-'));
+  try {
+    const built=async(name,records,fit)=>{
+      const {data}=prepared(),bundle=path.join(dir,name+'-bundle'),out=path.join(dir,name);
+      writeBundle(bundle,data,records,fit);
+      await run(bundle,out,builder,{bundleSha256:fit.bundle_sha256});
+      return JSON.parse(fs.readFileSync(path.join(out,'catalog.json'),'utf8'));
+    };
+    const {parents,records,fit}=prepared();
+    const first=await built('first',records,fit);
+    // What load_all_trophies.mjs inserted before the interrupted batches (jsonb reorders keys).
+    const entry=first.sets[0];
+    const reordered=Object.fromEntries(Object.entries(entry).reverse());
+    const stored={source_snapshot_id:entry.source_snapshot_id,set_id:entry.id,corpus_version:V11,lifecycle_status:'Blocked',
+      manifest:{full_import:{...reordered,seconds:entry.seconds+99}}};
+    // The retry is a new fit run and a fresh seal of the same scores.
+    const retry=await built('retry',records,{...fit,run_id:'789',bundle_sha256:'a'.repeat(64)});
+    assert.equal(retry.sets[0].source_snapshot_id,entry.source_snapshot_id);
+    assert.deepEqual(resumeDecision(retry,stored),{resume:true,set_id:SET,source_snapshot_id:entry.source_snapshot_id,lifecycle_status:'Blocked'});
+    assert.equal(resumeDecision(retry,{...stored,lifecycle_status:'Candidate'}).resume,true);
+    // Anything else is refused.
+    assert.equal(resumeDecision(retry,undefined).resume,false);
+    for(const status of ['Live','Retired','Paused'])assert.equal(resumeDecision(retry,{...stored,lifecycle_status:status}).resume,false);
+    assert.equal(resumeDecision(retry,{...stored,set_id:'other'}).resume,false);
+    assert.equal(resumeDecision(retry,{...stored,manifest:{full_import:{...entry,total_puzzles:entry.total_puzzles+1}}}).resume,false);
+    const q=[.45,.25,.15,.1,.05];
+    const other=scores(parents,(r,i)=>i?r:{...r,probability:q,findability:q[1],grades:q.map((x,j)=>j===1?100:draftRun.mapBAward(x,.45,SET))});
+    const changed=await built('changed',other,fitFor(prepared().data.entry,parents,other));
+    assert.equal(resumeDecision(changed,stored).resume,false);
+    assert.throws(()=>resumeDecision({...retry,v7_new_set_transport:undefined},stored),/transport evidence/);
+  } finally {fs.rmSync(dir,{recursive:true,force:true});}
+});

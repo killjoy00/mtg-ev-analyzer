@@ -51,6 +51,7 @@ INGESTION_RELEVANT_PATHS = (
     'scripts/v7-corpus.mjs',
     'scripts/v7-new-set-import.mjs',
     'scripts/v7-new-set-parents.mjs',
+    'scripts/v7-new-set-resume.mjs',
     'data/v7-difficulty-policy.json',
     'worker/serving-statistics.mjs',
     'worker/trophy-import.mjs',

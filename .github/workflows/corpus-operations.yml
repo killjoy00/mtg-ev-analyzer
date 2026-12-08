@@ -158,7 +158,6 @@ jobs:
             sealed=$(find "$RUNNER_TEMP/v7-fit" -name "v7-new-set-$set_id.sealed")
             [[ "$set_id" =~ ^[a-z0-9-]{2,40}$ && -f "$sealed" ]]
             [ "$(sha256sum "$sealed" | cut -d' ' -f1)" = "$(jq -r .sealed_sha256 "$fit")" ]
-            tr ',' '\n' < generated/corpus-operations/pending.txt | grep -qx "$set_id" || { echo "$set_id is not a discovered pending set" >&2; exit 1; }
             node scripts/v7-corpus-scores-seal.mjs open "$sealed" "$RUNNER_TEMP/v7-bundle.tar"
             mkdir -p "$RUNNER_TEMP/v7-bundle"
             tar -C "$RUNNER_TEMP/v7-bundle" -xf "$RUNNER_TEMP/v7-bundle.tar"
@@ -168,6 +167,12 @@ jobs:
             node scripts/v7-new-set-import.mjs "$RUNNER_TEMP/v7-bundle" generated/corpus-candidates --bundle-sha256 "$(sha256sum "$sealed" | cut -d' ' -f1)" \
               --builder-run-id "$GITHUB_RUN_ID" --builder-sha "$GITHUB_SHA" --ingestion-revision "$(python scripts/corpus_promotion_provenance.py revision)"
             rm -rf "$RUNNER_TEMP/v7-bundle"
+            # A discovered pending set loads; otherwise only an interrupted load of
+            # this same fit may continue, into its exact persisted snapshot.
+            if ! tr ',' '\n' < generated/corpus-operations/pending.txt | grep -qx "$set_id"; then
+              node scripts/v7-new-set-resume.mjs "$RUNNER_TEMP/corpus.connection" generated/corpus-candidates/catalog.json \
+                || { echo "$set_id is neither a discovered pending set nor a resumable load of this fit" >&2; exit 1; }
+            fi
             node scripts/load_all_trophies.mjs unused generated/corpus-candidates --validate-only
             node scripts/load_all_trophies.mjs "$RUNNER_TEMP/corpus.connection" generated/corpus-candidates
             exit 0
