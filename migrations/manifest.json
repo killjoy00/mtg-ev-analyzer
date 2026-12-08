@@ -360,7 +360,8 @@
         "0097_custom_practice_measurement_exclusion.sql",
         "0098_player_daily_predictions.sql",
         "0099_weekly_native_publication.sql",
-        "0100_weekly_native_recovery.sql"
+        "0100_weekly_native_recovery.sql",
+        "0103_native_season_results.sql"
       ]
     },
     "launch-load": {
@@ -428,7 +429,8 @@
         "0097_custom_practice_measurement_exclusion.sql",
         "0098_player_daily_predictions.sql",
         "0099_weekly_native_publication.sql",
-        "0100_weekly_native_recovery.sql"
+        "0100_weekly_native_recovery.sql",
+        "0103_native_season_results.sql"
       ]
     },
     "launch-distributed": {
@@ -498,7 +500,8 @@
         "0097_custom_practice_measurement_exclusion.sql",
         "0098_player_daily_predictions.sql",
         "0099_weekly_native_publication.sql",
-        "0100_weekly_native_recovery.sql"
+        "0100_weekly_native_recovery.sql",
+        "0103_native_season_results.sql"
       ]
     },
     "practice-performance": {
