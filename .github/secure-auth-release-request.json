@@ -1,6 +1,6 @@
 {
   "operation": "deploy-secure-auth",
-  "reason": "Owner-approved Daily and Practice difficulty update (#2018): measure set age in whole calendar months and key the player Daily prediction cache by month for every drawable set, so caches are built once a month instead of daily. Practice and Daily modes stay on; prepare and verify Daily and exact Practice coverage with the new keys before the enabled deployment in development and production, then verify direct and gateway health at the exact release revision. Preserve Google Play checkout, V7 grading, published Dailies, sponsorship and all other publishing lanes.",
+  "reason": "Owner-approved player cache recovery follow-up (#2018, #1728): deploy the reviewed player Daily mode to pack1growth as well as draftrunapi, so the Neon maintenance cache watchdog released in #2044 runs instead of skipping as if Daily selection were off. No new trigger, credential or schema. Practice and Daily modes stay on; prepare and verify Daily and exact Practice coverage before the enabled deployment in development and production, then verify direct and gateway health at the exact release revision. Preserve Google Play checkout, V7 grading, published Dailies, sponsorship and all other publishing lanes.",
   "google_play": "checkout",
   "player_daily_selection": "on",
   "player_practice_difficulty": "on"

@@ -177,6 +177,10 @@ jobs:
               [[ "$PLAYER_DAILY_SELECTION" == off || "$PLAYER_DAILY_SELECTION" == on ]]
               extra+=(--env "PACK1_PLAYER_DAILY_SELECTION=$PLAYER_DAILY_SELECTION" --env "PACK1_PLAYER_PRACTICE_DIFFICULTY=$PLAYER_PRACTICE_DIFFICULTY")
             fi
+            if [[ "$slug" == pack1growth ]]; then
+              # The player cache watchdog (#2018) follows the same reviewed Daily mode.
+              extra+=(--env "PACK1_PLAYER_DAILY_SELECTION=$PLAYER_DAILY_SELECTION")
+            fi
             if [[ "$slug" == draftrunapi && "$RELEASE_TARGET" == production && "$YOUTUBE_ANALYTICS_CONFIGURED" == true ]]; then
               extra+=(--env "PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID=$PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID"
                 --env "PACKONE_YOUTUBE_ANALYTICS_CLIENT_SECRET=$PACKONE_YOUTUBE_ANALYTICS_CLIENT_SECRET"

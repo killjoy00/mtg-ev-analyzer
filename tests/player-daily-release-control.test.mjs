@@ -110,13 +110,14 @@ test('both deployment paths explicitly install and verify the persistent flag; o
  assert.doesNotMatch(trigger,/player-daily-selection\.json/,'Dormant integration must not automatically release');
  assert.match(trigger,/secure-auth-release-request\.json/);
  assert.ok(protectedFlow.indexOf('guard-protected')<protectedFlow.indexOf('Apply additive secure-session schema'));
- assert.equal(protectedFlow.split('PACK1_PLAYER_DAILY_SELECTION=$PLAYER_DAILY_SELECTION').length-1,2);
+ assert.equal(protectedFlow.split('PACK1_PLAYER_DAILY_SELECTION=$PLAYER_DAILY_SELECTION').length-1,4,'draftrunapi and the pack1growth cache watchdog, development and production');
  assert.equal(protectedFlow.split('--expect-player-daily-selection="$PLAYER_DAILY_SELECTION"').length-1,3);
  assert.match(protectedFlow,/PLAYER_DAILY_SELECTION: \$\{\{ steps\.request\.outputs\.player_daily_selection \}\}/);
  assert.match(manual,/group: pack1-secure-auth-release/);
  assert.ok(manual.indexOf('player_daily_mode=$(node')<manual.indexOf('git checkout --detach'));
  assert.ok(manual.indexOf('guard-manual')<manual.indexOf('Restore serving index visibility'));
- assert.equal(manual.split('PACK1_PLAYER_DAILY_SELECTION=$PLAYER_DAILY_SELECTION').length-1,1);
+ assert.equal(manual.split('PACK1_PLAYER_DAILY_SELECTION=$PLAYER_DAILY_SELECTION').length-1,2,'draftrunapi and the pack1growth cache watchdog');
+ for(const flow of [protectedFlow,manual])assert.match(flow,/if \[\[ "\$slug" == pack1growth \]\]; then\n              # The player cache watchdog \(#2018\) follows the same reviewed Daily mode\.\n              extra\+=\(--env "PACK1_PLAYER_DAILY_SELECTION=\$PLAYER_DAILY_SELECTION"\)/);
  assert.equal(manual.split('--expect-player-daily-selection="$PLAYER_DAILY_SELECTION"').length-1,2);
 });
 
