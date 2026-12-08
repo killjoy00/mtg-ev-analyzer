@@ -223,8 +223,10 @@ try{
   }
   reports.push({day,materialized:cold.results.length,report});
   console.log(JSON.stringify({nativePlayerDailyDate:day,materialized:cold.results.length,report}));
-  if(index===0){await verifyRevisionLock(next(day),day);revisionLock=true;}
  }
+ // The lock fixture commits a real serving revision change, which retires the
+ // month's batches. Run it after the reuse checks, on the unpublished next day.
+ await verifyRevisionLock(next(reports.at(-1).day),reports.at(-1).day);revisionLock=true;
  // The next month has no cache: use the actual legacy selector and receipt.
  const fallback=await buildDailySchedule(q,emptyMonth,'powered-cube',{playerEnabled:true});
  assert.equal(fallback.schedule.selection_version,DRAFT_RUN_SELECTION_VERSION,'Missing exact batch must use legacy selector');
