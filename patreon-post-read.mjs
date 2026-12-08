@@ -17,14 +17,67 @@ export function safePostUrl(input,expectedId) {
  } catch {return null;}
 }
 
-// Read-only, supported API for exact-title deduplication and publish confirmation.
+// The supported Post v2 content attribute is HTML or plain text. Match
+// the complete visible caption, not an arbitrary date or title substring.
+// Unknown/missing content on a possibly current edition fails closed.
+export function normalizeEditionText(value){
+ if(typeof value!=='string'||value.length>100000)return null;
+ const named={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' ',rsquo:'’',lsquo:'‘',rdquo:'”',ldquo:'“',ndash:'–',mdash:'—',middot:'·'};
+ return value.replace(/<!--[\s\S]*?-->/g,'').replace(/<(?:script|style)\b[^>]*>[\s\S]*?<\/(?:script|style)>/gi,'')
+  .replace(/<\/?(?:p|div|br|li|ul|ol|h[1-6]|blockquote)\b[^>]*>/gi,' ')
+  .replace(/<\/?[a-z][^>]*>/gi,'').replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi,(all,key)=>{
+   if(key[0]!=='#')return named[key.toLowerCase()]??all;
+   const code=key[1].toLowerCase()==='x'?parseInt(key.slice(2),16):parseInt(key.slice(1),10);
+   return Number.isInteger(code)&&code>0&&code<=0x10ffff&&!(code>=0xd800&&code<=0xdfff)?String.fromCodePoint(code):all;
+  }).replace(/\s+/gu,' ').trim();
+}
+const chicagoDate=value=>{
+ const d=new Date(value);
+ if(!Number.isFinite(d.getTime()))return null;
+ const p=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(d).map(x=>[x.type,x.value]));
+ return p.year+'-'+p.month+'-'+p.day;
+};
+const datePattern=/^20\d\d-\d\d-\d\d$/;
+function editionCriteria(edition){
+ const {body,featureDay,weekStart,weekEnd,publicationDay,now,expectedId=null}=edition;
+ if(![featureDay,weekStart,weekEnd,publicationDay].every(x=>typeof x==='string'&&datePattern.test(x))||
+    !(weekStart<=featureDay&&featureDay<=weekEnd&&weekEnd<publicationDay)||!Number.isFinite(new Date(now).getTime())||
+    (expectedId!==null&&!/^\d+$/.test(String(expectedId)))||typeof body!=='string'||!body.includes(featureDay))throw Error('patreon-edition-invalid');
+ const expected=normalizeEditionText(body);
+ if(!expected)throw Error('patreon-edition-invalid');
+ return {expected,featureDay,weekStart,weekEnd,publicationDay,now:new Date(now).getTime(),expectedId};
+}
+function editionCandidate(item,title,edition){
+ const a=item?.attributes||{},sameTitle=a.title===title,knownId=edition.expectedId!==null&&String(item?.id)===String(edition.expectedId);
+ const content=normalizeEditionText(a.content),sameBody=content!==null&&content===edition.expected;
+ const date=a.published_at?chicagoDate(a.published_at):null;
+ const dateEvidence=content?.match(/^[\s\S]{1,180} · P1P\d+ · (20\d\d-\d\d-\d\d)(?:\s|$)/)?.[1]||null;
+ // A renamed exact edition or an ID with changed evidence is not
+ // permission to create a new post. Stop for manual reconciliation.
+ if(knownId||sameBody){
+  if(!sameTitle||!sameBody||!date||date<edition.publicationDay||
+     Date.parse(a.published_at)>edition.now||
+     (edition.expectedId!==null&&!knownId))throw Error('patreon-edition-ambiguous');
+  return true;
+ }
+ if(!sameTitle)return false;
+ // A clearly distinct older edition can have the same headline.
+ // A same-title draft, missing content near this week, or current
+ // publication with different content is deliberately ambiguous.
+ if(date&&date<edition.publicationDay&&(
+    date<edition.weekStart||dateEvidence&&dateEvidence<edition.weekStart))return false;
+ throw Error('patreon-edition-ambiguous');
+}
+
+// Read-only, supported API for exact-title or exact-edition reconciliation.
 // A failed or incomplete search must never be interpreted as "safe to post".
 export async function findPublishedPatreonPost({title,token,
- campaignId=PATREON_POLICY.campaignId,fetchImpl=fetch,includePublishedAt=false,absentId=null}) {
+ campaignId=PATREON_POLICY.campaignId,fetchImpl=fetch,includePublishedAt=false,absentId=null,edition=null}) {
  if(!token||!/^\d+$/.test(String(campaignId)))throw Error('patreon-post-read-not-configured');
  if(absentId!==null&&!/^\d+$/.test(String(absentId)))throw Error('patreon-post-id-invalid');
+ const criteria=edition?editionCriteria(edition):null;
  const initial=new URL('campaigns/'+campaignId+'/posts',POST_API);
- initial.searchParams.set('fields[post]','title,is_public,published_at,url');
+ initial.searchParams.set('fields[post]','title,is_public,published_at,url'+(criteria?',content':''));
  initial.searchParams.set('page[count]','100');
  let next=initial.toString(),pages=0;
  const visited=new Set(),matches=[];
@@ -44,7 +97,7 @@ export async function findPublishedPatreonPost({title,token,
   if(!Array.isArray(page?.data))throw Error('patreon-post-read-malformed');
   for(const item of page.data) {
    if(absentId!==null&&String(item?.id)===String(absentId))throw Error('patreon-original-post-still-present');
-   if(item?.attributes?.title!==title)continue;
+   if(criteria?!editionCandidate(item,title,criteria):item?.attributes?.title!==title)continue;
    const a=item.attributes;
    if(!a.published_at||a.is_public!==true||!safePostUrl(a.url,item.id)) {
     const error=Error('patreon-existing-post-not-verified-public');
@@ -63,5 +116,6 @@ export async function findPublishedPatreonPost({title,token,
    next=nextUrl.toString();
   }
  }
+ if(criteria?.expectedId!==null&&criteria?.expectedId!==undefined&&!matches.length)throw Error('patreon-edition-receipt-missing');
  return matches[0]||null;
 }
