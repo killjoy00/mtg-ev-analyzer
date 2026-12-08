@@ -439,10 +439,23 @@ const audienceError=code=>Object.assign(Error('native-editor-public-audience-unv
 async function selectedChoice(loc){
  return await loc.evaluate(e=>{
   if(e.matches('input[type="radio"],input[type="checkbox"]'))return e.checked;
-  const inputs=[...e.querySelectorAll('input[type="radio"],input[type="checkbox"]')];
+  const radios=[...e.querySelectorAll('input[type="radio"],input[type="checkbox"],[role="radio"],[role="menuitemradio"],[role="option"]')];
   const associated=e.matches('label')?e.control:null;
-  const input=associated?.matches('input[type="radio"],input[type="checkbox"]')?associated:inputs.length===1?inputs[0]:null;
-  return input?.checked===true||e.getAttribute('aria-checked')==='true'||e.getAttribute('aria-selected')==='true'||e.getAttribute('aria-pressed')==='true'||e.getAttribute('data-state')==='checked';
+  if(associated?.matches('input[type="radio"],input[type="checkbox"]')&&!radios.includes(associated))radios.push(associated);
+  if(radios.length>1)return false;
+  const states=[];
+  for(const node of [e,...radios]){
+   if(node.matches('input[type="radio"],input[type="checkbox"]'))states.push(node.checked);
+   for(const attr of ['aria-checked','aria-selected','aria-pressed']){
+    const value=node.getAttribute(attr);
+    if(value==='true'||value==='false')states.push(value==='true');
+   }
+   const state=node.getAttribute('data-state');
+   if(state==='checked'||state==='unchecked')states.push(state==='checked');
+  }
+  // The actual nested state must agree with any explicit wrapper state.
+  // A visual marker, missing state or contradictory state is not proof.
+  return states.length>0&&states.every(Boolean);
  });
 }
 // Resolve an exact option title through a single enclosing semantic radio,
@@ -566,7 +579,7 @@ async function publicChoice(page,{select=false}={}){
    // heading's immediate header, with exactly one visible button.
    if(!back){
     const header=moreHeading.locator('xpath=..');
-    back=await control(header,[p=>p.getByRole('button',{name:'',exact:true}).filter({has:p.locator('svg')})],0);
+    back=await control(header,[p=>p.locator('button:has(svg),[role="button"]:has(svg)').and(p.getByRole('button',{name:'',exact:true}))],0);
    }
    if(!back)throw audienceError('native-diagnostic-audience-back');
    await back.click();
