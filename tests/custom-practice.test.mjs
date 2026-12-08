@@ -57,3 +57,14 @@ test('a missing filter route reads as an update, other errors keep their message
   assert.equal(filterErrorMessage({status:400,message:'Choose at least one set.'},'fallback'),'Choose at least one set.');
   assert.equal(filterErrorMessage({},'fallback'),'fallback');
 });
+
+test('web sets-only readiness does not change the set selector or silently send hidden filters',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const source=readFileSync(new URL('../custom-practice.mjs',import.meta.url),'utf8');
+ const product=readFileSync(new URL('../draft-run-product.mjs',import.meta.url),'utf8');
+ assert.match(product,/filtersReady:filters_ready!==false/);
+ assert.ok(source.includes('filters:filtersReady?knownFilters(saved?.filters):{}'));
+ assert.ok(source.includes('state.filtersReady&&Object.keys(state.filters).length?state.filters:undefined'));
+ assert.ok(source.includes("root.querySelector('[data-rating-update]').hidden=ready"));
+ assert.ok(source.includes('await checkReadiness()'));
+});

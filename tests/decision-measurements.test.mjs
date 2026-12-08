@@ -36,7 +36,8 @@ test('reports reject malformed dates and filters and bound the query range',()=>
   const filters=reportFilters(new URL('https://test/?from=2026-09-01&to=2026-09-12'));
   assert.equal(filters.start,'2026-09-01');
   assert.equal(filters.corpus_version,DRAFT_RUN_CORPUS_VERSION);
-  assert.equal(filters.params.at(-1),DRAFT_RUN_CORPUS_VERSION);
+  assert.equal(filters.params.at(-2),DRAFT_RUN_CORPUS_VERSION);
+  assert.equal(filters.params.at(-1),'all');
   const all=reportFilters(new URL('https://test/?from=2026-09-01&to=2026-09-12&corpus=all'));
   assert.equal(all.corpus_version,'all');
   assert.equal(all.params.length,filters.params.length,'corpus=all keeps the parameter positions');
@@ -73,7 +74,7 @@ test('core admin measurements cannot regress to deferred habit or review aggrega
 test('decision metrics default to the current corpus while player metrics span every corpus version',()=>{
   const source=fs.readFileSync('worker/measurement-admin.mjs','utf8');
   assert.match(source,/AND \(\$9='all' OR corpus_version=\$9\)/,'decision aggregates filter the session parent corpus unless corpus=all');
-  assert.match(source,/puzzle_id=\$10/,'decision detail must keep its puzzle parameter after the corpus scope parameter');
+  assert.match(source,/puzzle_id=\$11/,'decision detail must keep its puzzle parameter after the corpus and difficulty scopes');
   const habits=source.match(/const HABIT_METRICS_SQL=`([\s\S]*?)`;/)?.[1];
   assert.ok(habits,'the habit SQL must be defined');
   assert.doesNotMatch(habits,/corpus_version/,'Daily habit cohorts count every corpus version');
@@ -229,4 +230,12 @@ test('Custom Practice records authorized exposure but not performance outcomes o
    assert.match(sql,/EXISTS\(SELECT 1 FROM observed\) ok/);
    return {rows:[{found:true,matches:true,ok:true,resumed:false}]};
  },id,owner,{revision:0,puzzleId:'p',viewId});
+});
+
+test('difficulty report filters never combine two scales in a band-restricted summary',()=>{
+  const prior=reportFilters(new URL('https://test/?difficulty=hard'));
+  assert.equal(prior.difficulty_version,'gameplay-risk-v1');
+  const current=reportFilters(new URL('https://test/?difficulty=medium&difficulty_version=player-practice-v1'));
+  assert.equal(current.params.at(-1),'player-practice-v1');
+  assert.throws(()=>reportFilters(new URL('https://test/?difficulty_version=invalid')));
 });

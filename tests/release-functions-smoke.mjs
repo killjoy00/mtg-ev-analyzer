@@ -1,4 +1,5 @@
 import {expectedPlayerDailySelection,assertPlayerDailyRuntime} from '../scripts/player-daily-release-control.mjs';
+import {expectedPlayerPracticeMode,assertPlayerPracticeRuntime} from '../scripts/player-practice-release-control.mjs';
 // HTTP acceptance using private QA guests. Dailies are unranked and immutable.
 import assert from 'node:assert/strict';
 import {ADMIN_API_VERSION} from '../admin-api-contract.mjs';
@@ -12,7 +13,8 @@ if(emailExpectationArg) {
   expectedDeletionEmail=value==='true';
 }
 const expectedPlayerDaily=expectedPlayerDailySelection(process.argv);
-const matchesMarker=(slug,h)=>h.release_commit===commit&&(slug!=='draftrunapi'||expectedPlayerDaily===null||h.player_daily_selection_enabled===expectedPlayerDaily);
+const expectedPractice=expectedPlayerPracticeMode(process.argv);
+const matchesMarker=(slug,h)=>h.release_commit===commit&&(slug!=='draftrunapi'||expectedPlayerDaily===null||h.player_daily_selection_enabled===expectedPlayerDaily)&&(slug!=='draftrunapi'||expectedPractice===null||h.player_practice_difficulty_mode===expectedPractice);
 const timings=[];
 async function call(slug,path,body,token,status=200) {
   const start=performance.now();
@@ -40,6 +42,7 @@ async function verifyMarkers({settle=false}={}) {
       assert.equal(h.ok,true);
       if(matchesMarker(slug,h)) {
         if(slug==='draftrunapi'&&expectedPlayerDaily!==null)assertPlayerDailyRuntime(h,expectedPlayerDaily,commit);
+        if(slug==='draftrunapi'&&expectedPractice!==null)assertPlayerPracticeRuntime(h,expectedPractice,commit);
         if(slug==='draftrunapi')assert.equal(h.admin_api_version,ADMIN_API_VERSION,'draftrunapi admin API version');
         if(slug==='pack1growth'&&expectedDeletionEmail!==null)
           assert.equal(h.deletion_email_configured,expectedDeletionEmail,'pack1growth deletion email configuration');
@@ -53,6 +56,7 @@ async function verifyMarkers({settle=false}={}) {
       if(!settle||Date.now()>=deadline) {
         assert.equal(h.release_commit,commit,`${slug} revision`);
         if(slug==='draftrunapi'&&expectedPlayerDaily!==null)assertPlayerDailyRuntime(h,expectedPlayerDaily,commit);
+        if(slug==='draftrunapi'&&expectedPractice!==null)assertPlayerPracticeRuntime(h,expectedPractice,commit);
       }
       await new Promise(resolve=>setTimeout(resolve,POLL_MS));
     }

@@ -7,6 +7,7 @@ import {execFileSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 import {readSponsorshipRelease} from './sponsorship-release-control.mjs';
 import {PLAYER_DAILY_RELEASE_MODES,readPlayerDailyRelease,reviewedPlayerDailyRequest} from './player-daily-release-control.mjs';
+import {PLAYER_PRACTICE_RELEASE_MODES,readPlayerPracticeRelease,reviewedPlayerPracticeRequest} from './player-practice-release-control.mjs';
 
 const HOST='api.packone.pro';
 const WORKER='pack1-gateway';
@@ -14,10 +15,11 @@ const BRANCH='br-orange-feather-ayps8kep';
 
 export const GOOGLE_PLAY_RELEASE_MODES=Object.freeze(['off','verify','checkout']);
 export function parseProductionRequest(value) {
-  if(!value||Array.isArray(value)||Object.keys(value).some(k=>!['operation','reason','google_play','player_daily_selection'].includes(k))||
+  if(!value||Array.isArray(value)||Object.keys(value).some(k=>!['operation','reason','google_play','player_daily_selection','player_practice_difficulty'].includes(k))||
     value.operation!=='deploy-secure-auth'||typeof value.reason!=='string'||!value.reason.trim()||
     (Object.hasOwn(value,'google_play')&&!GOOGLE_PLAY_RELEASE_MODES.includes(value.google_play))||
-    (Object.hasOwn(value,'player_daily_selection')&&!PLAYER_DAILY_RELEASE_MODES.includes(value.player_daily_selection)))
+    (Object.hasOwn(value,'player_daily_selection')&&!PLAYER_DAILY_RELEASE_MODES.includes(value.player_daily_selection))||
+    (Object.hasOwn(value,'player_practice_difficulty')&&!PLAYER_PRACTICE_RELEASE_MODES.includes(value.player_practice_difficulty)))
     throw Error('Invalid secure-auth production request.');
   return value.operation;
 }
@@ -89,7 +91,9 @@ async function main(action) {
     const sponsorship=readSponsorshipRelease();
     const playerDaily=readPlayerDailyRelease();
     reviewedPlayerDailyRequest(request,playerDaily);
-    fs.appendFileSync(process.env.GITHUB_OUTPUT,'operation='+operation+'\n'+'google_play='+googlePlayReleaseMode(request)+'\n'+'player_daily_selection='+playerDaily+'\n'+'sponsorship_delivery='+sponsorship.delivery+'\n'+'sponsorship_web_ready='+sponsorship.webReady+'\n');
+    const practice=readPlayerPracticeRelease();
+    const practiceRequest=reviewedPlayerPracticeRequest(request,practice);
+    fs.appendFileSync(process.env.GITHUB_OUTPUT,'operation='+operation+'\n'+'google_play='+googlePlayReleaseMode(request)+'\n'+'player_daily_selection='+playerDaily+'\n'+'player_practice_difficulty='+practice+'\n'+'player_practice_prepare='+(practiceRequest==='on')+'\n'+'sponsorship_delivery='+sponsorship.delivery+'\n'+'sponsorship_web_ready='+sponsorship.webReady+'\n');
     return;
   }
   if(!process.env.CLOUDFLARE_EDGE_TOKEN)throw Error('CLOUDFLARE_EDGE_TOKEN is required.');

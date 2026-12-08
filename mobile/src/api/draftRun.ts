@@ -279,7 +279,7 @@ export function loadSetCatalog(session: MobileSession) {
 
 export function loadPracticeSets(session: MobileSession) {
   if (!session.accountToken) throw new Error('Sign in to use Custom Practice.');
-  return requestJson<{ sets: PracticeSet[] }>('/draft/v1/practice-sets', {
+  return requestJson<{ sets: PracticeSet[]; filters_ready?: boolean }>('/draft/v1/practice-sets', {
     mobileSessionToken: session.playerToken,
     mobileAccountToken: session.accountToken,
     timeoutMs: 30_000,

@@ -7,7 +7,7 @@ import {decisionClock} from './decision-clock.mjs';
 import { sortPackByRarity } from './replay-data.mjs';
 import { escapeHtml as esc } from './html.mjs';
 import {achievementMark} from './achievement-icons.mjs';
-import {renderCustomPractice} from './custom-practice.mjs?v=5';
+import {renderCustomPractice} from './custom-practice.mjs?v=6';
 import { compactDraftRunFeedback, consensusFeedback, trophyDrafterDetails, trophyDrafterFacts, trophyRevealSentence } from './draft-run-feedback.mjs?v=1';
 import {revealCardChoices,modelSupportLabel} from './draft-run-reveal.mjs?v=3';
 import {openTrophyDeck} from './trophy-deck-dialog.mjs?v=4';
@@ -703,6 +703,6 @@ export async function installDraftRunPage() {
 }
 
 async function customPractice() {
-  const {sets}=await api('/v1/practice-sets');
-  renderCustomPractice(app(),{sets,api,start:async({setIds,filters})=>{environment='mixed';try{await launch({setIds,filters});}catch(e){if([400,409,503].includes(e?.status))throw e;renderLoadFailure(e,false);}}});
+  const {sets,filters_ready}=await api('/v1/practice-sets');
+  renderCustomPractice(app(),{sets,filtersReady:filters_ready!==false,api,start:async({setIds,filters})=>{environment='mixed';try{await launch({setIds,filters});}catch(e){if([400,409,503].includes(e?.status))throw e;renderLoadFailure(e,false);}}});
 }

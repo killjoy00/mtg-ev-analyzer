@@ -16,7 +16,8 @@ const rendered = (node) => node == null ? '' : typeof node === 'string' || typeo
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function settle(ms = 0) { await act(async () => { await wait(ms); for (let i = 0; i < 20; i += 1) await Promise.resolve(); }); }
 
-async function fixture({ capabilities = ['custom_corpus'], saved = null } = {}) {
+async function fixture({ capabilities = ['custom_corpus'], saved = null, filtersReady = true } = {}) {
+  let readiness = filtersReady;
   const calls = { push: [], counts: [], searches: [], saved: [] };
   const session = { playerToken: `p1_${'1'.repeat(8)}-1111-4111-8111-${'1'.repeat(12)}.${'A'.repeat(43)}`, accountToken: 'B'.repeat(43) };
   const mocks = {
@@ -29,7 +30,7 @@ async function fixture({ capabilities = ['custom_corpus'], saved = null } = {}) 
     '@/src/api/guest': { ensureGuestSession: async () => session },
     '@/src/api/draftRun': {
       loadPracticeCapabilities: async () => ({ capabilities }),
-      loadPracticeSets: async () => ({ sets: [{ set_id: 'ktk', set_name: 'Khans of Tarkir', release_date: '2014-09-26' }, { set_id: 'msh', set_name: 'Marvel Super Heroes', release_date: '2026-06-26' }, { set_id: 'hob', set_name: 'The Hobbit', release_date: '2026-11-14' }] }),
+      loadPracticeSets: async () => ({ filters_ready: readiness, sets: [{ set_id: 'ktk', set_name: 'Khans of Tarkir', release_date: '2014-09-26' }, { set_id: 'msh', set_name: 'Marvel Super Heroes', release_date: '2026-06-26' }, { set_id: 'hob', set_name: 'The Hobbit', release_date: '2026-11-14' }] }),
       countPracticeFilters: async (_session, request) => {
         calls.counts.push(request);
         return request.filters.packRarity ? { matchingPicks: 5, playable: false } : { matchingPicks: 1284, playable: true };
@@ -47,7 +48,7 @@ async function fixture({ capabilities = ['custom_corpus'], saved = null } = {}) 
   const find = (label) => pressables().find((node) => node.props.accessibilityLabel === label || rendered(node).replace('✓', '').trim() === label);
   const press = async (label) => { const node = find(label); assert.ok(node, `missing ${label}`); await act(async () => { node.props.onPress(); }); await settle(); };
   const start = () => find('Start practice');
-  return { root, calls, find, press, start, text: () => rendered(root.toJSON()), close: () => act(async () => root.unmount()) };
+  return { root, calls, find, press, start, setReady: value => { readiness = value; }, text: () => rendered(root.toJSON()), close: () => act(async () => root.unmount()) };
 }
 
 test('Custom Practice starts with the latest set chosen and keeps other sets in a sheet', async () => {
@@ -172,4 +173,26 @@ test('many sets: newest first, search narrows the list, All sets and Clear chang
     assert.equal(search().props.value, '');
     assert.ok(screen.find('The Hobbit, latest set'));
   } finally { await screen.close(); }
+});
+
+test('rating rebuild exposes sets only and restores advanced choices after readiness returns', async () => {
+ const screen = await fixture({filtersReady:false,saved:{setIds:['msh'],filters:{difficulty:['hard']}}});
+ try{
+  assert.match(screen.text(), /Filters are updating. You can still practice your chosen sets/);
+  assert.equal(screen.find('Expert Mode'),undefined);
+  assert.equal(screen.find('Pack Composition'),undefined);
+  assert.equal(screen.start().props.disabled,false);
+  await screen.press('Change sets');
+  await screen.press('The Hobbit, latest set');
+  await screen.press('Done');
+  await screen.press('Start practice');
+  assert.equal(screen.calls.push.at(-1).params.filters,undefined);
+  assert.match(screen.calls.push.at(-1).params.setIds,/msh/);
+  assert.match(screen.calls.push.at(-1).params.setIds,/hob/);
+  assert.equal(screen.calls.counts.length,0);
+  screen.setReady(true);await screen.press('Check again');
+  assert.ok(screen.find('Expert Mode'));assert.ok(screen.find('Pack Composition'));
+  await screen.press('Expert Mode');await settle(400);
+  assert.deepEqual(screen.calls.counts.at(-1).filters,{difficulty:['hard']});
+ }finally{await screen.close();}
 });

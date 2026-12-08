@@ -1,0 +1,80 @@
+name: precompute player Practice ratings
+# Only reviewed active/draining production mode enables maintenance.
+# This workflow never activates the feature or generates a Daily.
+on:
+  schedule:
+    - cron: '13,43 * * * *'
+  workflow_run:
+    workflows: ['Import all Premier trophies','Release exact v7 corpus','Corpus Operations','Score puzzle selection','Custom Practice maintenance','Retire superseded corpus versions']
+    branches: [main]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      target:
+        type: choice
+        options: [development, production]
+        default: development
+        required: true
+
+permissions:
+  contents: read
+concurrency:
+  group: player-practice-precompute-${{ inputs.target || 'production' }}
+  cancel-in-progress: false
+jobs:
+  gate:
+    if: github.repository == 'killjoy00/mtg-ev-analyzer' && ((github.event_name == 'workflow_dispatch' && inputs.target == 'development') || (github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || (github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.conclusion == 'success'))))
+    runs-on: ubuntu-latest
+    outputs:
+      enabled: ${{ steps.mode.outputs.enabled }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Resolve reviewed precompute mode without database access
+        id: mode
+        env:
+          TARGET: ${{ inputs.target || 'production' }}
+          EVENT: ${{ github.event_name }}
+          OVERRIDE: ${{ vars.PACK1_PLAYER_PRACTICE_PRECOMPUTE }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          enabled=$(node scripts/player-practice-release-control.mjs maintenance-enabled "$TARGET" "$EVENT" "$OVERRIDE")
+          [[ "$enabled" == true || "$enabled" == false ]]
+          echo "enabled=$enabled" >> "$GITHUB_OUTPUT"
+  precompute:
+    needs: gate
+    if: needs.gate.outputs.enabled == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      TARGET: ${{ inputs.target || 'production' }}
+      PROJECT_ID: patient-shadow-91417882
+      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+      PACK1_PLAYER_PRACTICE_PRECOMPUTE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm install -g neon@4.17.4
+      - name: Precompute and verify complete Practice prediction batches
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$TARGET" in
+            development) branch=br-twilight-hill-ayffyd2b ;;
+            production) branch=br-orange-feather-ayps8kep ;;
+            *) exit 1 ;;
+          esac
+          connection=$(neon connection-string "$branch" --project-id "$PROJECT_ID" --database-name pack1 --role-name pack1_owner)
+          echo "::add-mask::$connection"
+          DATABASE_URL="$connection" node scripts/packone-materialize-player-practice.mjs --refresh | tee -a "$GITHUB_STEP_SUMMARY"
+          DATABASE_URL="$connection" node scripts/packone-materialize-player-practice.mjs --verify | tee -a "$GITHUB_STEP_SUMMARY"

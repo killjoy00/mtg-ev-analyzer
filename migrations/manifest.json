@@ -104,7 +104,9 @@
     "0097_custom_practice_measurement_exclusion.sql",
     "0098_player_daily_predictions.sql",
     "0099_weekly_native_publication.sql",
-    "0100_weekly_native_recovery.sql"
+    "0100_weekly_native_recovery.sql",
+    "0101_player_practice_predictions.sql",
+    "0102_player_practice_measurement_receipts.sql"
   ],
   "same_prefix_order": {
     "0037": [
@@ -513,10 +515,19 @@
         "0089_v7_findability_serving_policies.sql",
         "0090_v7_difficulty_quantiles.sql"
       ]
+    },
+    "player-practice-release": {
+      "workflow": ".github/workflows/secure-auth-release.yml",
+      "migrations": [
+        "0101_player_practice_predictions.sql",
+        "0102_player_practice_measurement_receipts.sql"
+      ]
     }
   },
   "owner_gated": {
     "0089_v7_findability_serving_policies.sql": "release-v7-corpus",
-    "0090_v7_difficulty_quantiles.sql": "release-v7-corpus"
+    "0090_v7_difficulty_quantiles.sql": "release-v7-corpus",
+    "0101_player_practice_predictions.sql": "player-practice-release",
+    "0102_player_practice_measurement_receipts.sql": "player-practice-release"
   }
 }

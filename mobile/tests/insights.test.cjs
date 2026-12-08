@@ -455,3 +455,15 @@ test('native filtered unlock never hides qualified all-history pick patterns',as
   assert.ok(!ui.text().includes('Your scores over time'),
     'the selected-format score report remains locked');
 });
+
+test('native difficulty copy is truthful for legacy-only, calibrated-only and mixed histories',async t=>{
+ const sample=fixture('mixed');
+ const old={version:'gameplay-risk-v1',count:80,bands:sample.difficulty,unknown_difficulty:0};
+ const calibrated={...old,version:'player-practice-v1'};
+ for(const groups of [[old],[calibrated],[old,calibrated]]){
+  const ui=await mount(t,{respond:async()=>({...sample,difficulty_by_version:groups})});
+  await ui.choose('Detailed stats');
+  assert.equal(ui.text().includes('rated two or more cards similarly'),groups.includes(old));
+  assert.equal(ui.text().includes('Practice ratings estimate'),groups.includes(calibrated));
+ }
+});

@@ -68,6 +68,9 @@ jobs:
       - name: Verify reviewed player Daily transition before any release changes
         run: node scripts/player-daily-release-control.mjs guard-protected
 
+      - name: Verify reviewed Practice transition before any release changes
+        run: node scripts/player-practice-release-control.mjs guard-protected
+
       - id: play_auth
         name: Authenticate for reviewed Google Play billing runtime
         if: steps.request.outputs.google_play != 'off'
@@ -185,6 +188,13 @@ jobs:
           # refuse any other state; never run this on production.
           PACK1_RECOVERY_BRANCH_ID="$DEV_BRANCH" PACK1_RECOVERY_REVIEW_TOKEN="reviewed-1272-dev-ledger-recovery-20261115" DATABASE_URL="$connection" node scripts/recover-habits-development-migration.mjs
           DATABASE_URL="$connection" node scripts/apply-release-migrations.mjs secure-auth-release
+          # Separate owner-gated Practice schema; ordinary releases must not install it.
+          if [[ "${{ steps.request.outputs.player_practice_prepare }}" == true ]]; then
+            DATABASE_URL="$connection" node scripts/apply-release-migrations.mjs player-practice-release
+          fi
+          if [[ "${{ steps.request.outputs.player_practice_difficulty }}" != off ]]; then
+            DATABASE_URL="$connection" node scripts/verify-player-practice-schema.mjs
+          fi
           DATABASE_URL="$connection" node scripts/verify-neon-schema.mjs
           # No campaign is authorized to be scheduled during this first rollout.
           if node -e 'const r=require("./.github/secure-auth-release-request.json");process.exit(r.reason.startsWith("Install dormant sponsorship infrastructure:")?0:1)'; then
@@ -210,10 +220,25 @@ jobs:
           DATABASE_URL="$connection" bash scripts/run-player-daily-precompute.sh --refresh
           DATABASE_URL="$connection" bash scripts/run-player-daily-precompute.sh --verify
 
+      - name: Prepare and verify Practice predictions for development
+        if: steps.request.outputs.player_practice_prepare == 'true'
+        env:
+          PACK1_PLAYER_PRACTICE_PRECOMPUTE: '1'
+        shell: bash
+        run: |
+          set -euo pipefail
+          neon="$RUNNER_TEMP/edge-tools/node_modules/.bin/neon"
+          connection=$("$neon" connection-string "$DEV_BRANCH" --project-id "$PROJECT_ID" --database-name pack1 --role-name pack1_owner)
+          test -n "$connection"
+          echo "::add-mask::$connection"
+          DATABASE_URL="$connection" node scripts/packone-materialize-player-practice.mjs --refresh
+          DATABASE_URL="$connection" node scripts/packone-materialize-player-practice.mjs --verify
+
       - name: Deploy exact revision to development
         env:
           SPONSORSHIP_DELIVERY: ${{ steps.request.outputs.sponsorship_delivery }}
           PLAYER_DAILY_SELECTION: ${{ steps.request.outputs.player_daily_selection }}
+          PLAYER_PRACTICE_DIFFICULTY: ${{ steps.request.outputs.player_practice_difficulty }}
         shell: bash
         run: |
           set -euo pipefail
@@ -243,7 +268,7 @@ jobs:
             if [[ "$slug" == draftrunapi ]]; then
               [[ "$SPONSORSHIP_DELIVERY" == 0 || "$SPONSORSHIP_DELIVERY" == 1 ]]
               [[ "$PLAYER_DAILY_SELECTION" == off || "$PLAYER_DAILY_SELECTION" == on ]]
-              extra+=(--env "PACK1_PLAYER_DAILY_SELECTION=$PLAYER_DAILY_SELECTION")
+              extra+=(--env "PACK1_PLAYER_DAILY_SELECTION=$PLAYER_DAILY_SELECTION" --env "PACK1_PLAYER_PRACTICE_DIFFICULTY=$PLAYER_PRACTICE_DIFFICULTY")
               extra+=(--env "PACK1_SPONSORSHIP_ADMIN_ENABLED=1" --env "PACK1_SPONSORSHIP_DELIVERY_ENABLED=$SPONSORSHIP_DELIVERY")
             fi
             if [[ "$slug" == pack1growth ]]; then
@@ -283,7 +308,7 @@ jobs:
             fi
             "$neon" functions deploy "$slug" --src "$RUNNER_TEMP/pack1-bundles/$slug" --no-bundle               --project-id "$PROJECT_ID" --branch "$DEV_BRANCH" --runtime nodejs24 --wait "${extra[@]}"
           done < .github/neon-functions.txt
-          node tests/secure-auth-release-smoke.mjs "$DEV_BRANCH" "$GITHUB_SHA" --settle --expect-player-daily-selection="$PLAYER_DAILY_SELECTION" --expect-sponsorship-delivery="$SPONSORSHIP_DELIVERY" --expect-deletion-email=false --expect-launch-recovery=false
+          node tests/secure-auth-release-smoke.mjs "$DEV_BRANCH" "$GITHUB_SHA" --settle --expect-player-daily-selection="$PLAYER_DAILY_SELECTION" --expect-player-practice-difficulty="$PLAYER_PRACTICE_DIFFICULTY" --expect-sponsorship-delivery="$SPONSORSHIP_DELIVERY" --expect-deletion-email=false --expect-launch-recovery=false
           node scripts/verify-results-email-release.mjs development
 
       - name: Verify activated Patreon secrets before production
@@ -310,6 +335,13 @@ jobs:
           connection=$("$neon" connection-string "$PROD_BRANCH" --project-id "$PROJECT_ID" --database-name pack1 --role-name pack1_owner)
           echo "::add-mask::$connection"
           DATABASE_URL="$connection" node scripts/apply-release-migrations.mjs secure-auth-release
+          # Separate owner-gated Practice schema; ordinary releases must not install it.
+          if [[ "${{ steps.request.outputs.player_practice_prepare }}" == true ]]; then
+            DATABASE_URL="$connection" node scripts/apply-release-migrations.mjs player-practice-release
+          fi
+          if [[ "${{ steps.request.outputs.player_practice_difficulty }}" != off ]]; then
+            DATABASE_URL="$connection" node scripts/verify-player-practice-schema.mjs
+          fi
           DATABASE_URL="$connection" node scripts/verify-neon-schema.mjs
           # No campaign is authorized to be scheduled during this first rollout.
           if node -e 'const r=require("./.github/secure-auth-release-request.json");process.exit(r.reason.startsWith("Install dormant sponsorship infrastructure:")?0:1)'; then
@@ -335,10 +367,25 @@ jobs:
           DATABASE_URL="$connection" bash scripts/run-player-daily-precompute.sh --refresh
           DATABASE_URL="$connection" bash scripts/run-player-daily-precompute.sh --verify
 
+      - name: Prepare and verify Practice predictions for production
+        if: steps.request.outputs.player_practice_prepare == 'true'
+        env:
+          PACK1_PLAYER_PRACTICE_PRECOMPUTE: '1'
+        shell: bash
+        run: |
+          set -euo pipefail
+          neon="$RUNNER_TEMP/edge-tools/node_modules/.bin/neon"
+          connection=$("$neon" connection-string "$PROD_BRANCH" --project-id "$PROJECT_ID" --database-name pack1 --role-name pack1_owner)
+          test -n "$connection"
+          echo "::add-mask::$connection"
+          DATABASE_URL="$connection" node scripts/packone-materialize-player-practice.mjs --refresh
+          DATABASE_URL="$connection" node scripts/packone-materialize-player-practice.mjs --verify
+
       - name: Deploy the development-tested revision to production
         env:
           SPONSORSHIP_DELIVERY: ${{ steps.request.outputs.sponsorship_delivery }}
           PLAYER_DAILY_SELECTION: ${{ steps.request.outputs.player_daily_selection }}
+          PLAYER_PRACTICE_DIFFICULTY: ${{ steps.request.outputs.player_practice_difficulty }}
           PACK1_LAUNCH_WATCHER_GITHUB_TOKEN: ${{ secrets.PACK1_LAUNCH_WATCHER_GITHUB_TOKEN }}
         shell: bash
         run: |
@@ -362,7 +409,7 @@ jobs:
             if [[ "$slug" == draftrunapi ]]; then
               [[ "$SPONSORSHIP_DELIVERY" == 0 || "$SPONSORSHIP_DELIVERY" == 1 ]]
               [[ "$PLAYER_DAILY_SELECTION" == off || "$PLAYER_DAILY_SELECTION" == on ]]
-              extra+=(--env "PACK1_PLAYER_DAILY_SELECTION=$PLAYER_DAILY_SELECTION")
+              extra+=(--env "PACK1_PLAYER_DAILY_SELECTION=$PLAYER_DAILY_SELECTION" --env "PACK1_PLAYER_PRACTICE_DIFFICULTY=$PLAYER_PRACTICE_DIFFICULTY")
               extra+=(--env "PACK1_SPONSORSHIP_ADMIN_ENABLED=1" --env "PACK1_SPONSORSHIP_DELIVERY_ENABLED=$SPONSORSHIP_DELIVERY")
             fi
             if [[ "$slug" == pack1growth ]]; then
@@ -410,7 +457,7 @@ jobs:
             fi
             "$neon" functions deploy "$slug" --src "$RUNNER_TEMP/pack1-bundles/$slug" --no-bundle               --project-id "$PROJECT_ID" --branch "$PROD_BRANCH" --runtime nodejs24 --wait "${extra[@]}"
           done < .github/neon-functions.txt
-          node tests/secure-auth-release-smoke.mjs "$PROD_BRANCH" "$GITHUB_SHA" --settle --expect-player-daily-selection="$PLAYER_DAILY_SELECTION" --expect-sponsorship-delivery="$SPONSORSHIP_DELIVERY" --expect-deletion-email=true --expect-launch-recovery=true
+          node tests/secure-auth-release-smoke.mjs "$PROD_BRANCH" "$GITHUB_SHA" --settle --expect-player-daily-selection="$PLAYER_DAILY_SELECTION" --expect-player-practice-difficulty="$PLAYER_PRACTICE_DIFFICULTY" --expect-sponsorship-delivery="$SPONSORSHIP_DELIVERY" --expect-deletion-email=true --expect-launch-recovery=true
 
       - name: Deploy fixed first-party production gateway
         env:
@@ -421,8 +468,9 @@ jobs:
         env:
           SPONSORSHIP_DELIVERY: ${{ steps.request.outputs.sponsorship_delivery }}
           PLAYER_DAILY_SELECTION: ${{ steps.request.outputs.player_daily_selection }}
+          PLAYER_PRACTICE_DIFFICULTY: ${{ steps.request.outputs.player_practice_difficulty }}
           SPONSORSHIP_WEB_READY: ${{ steps.request.outputs.sponsorship_web_ready }}
-        run: node tests/edge-production-live-smoke.mjs "$GITHUB_SHA" --expect-player-daily-selection="$PLAYER_DAILY_SELECTION" --expect-sponsorship-delivery="$SPONSORSHIP_DELIVERY" --expect-sponsorship-web-ready="$SPONSORSHIP_WEB_READY"
+        run: node tests/edge-production-live-smoke.mjs "$GITHUB_SHA" --expect-player-daily-selection="$PLAYER_DAILY_SELECTION" --expect-player-practice-difficulty="$PLAYER_PRACTICE_DIFFICULTY" --expect-sponsorship-delivery="$SPONSORSHIP_DELIVERY" --expect-sponsorship-web-ready="$SPONSORSHIP_WEB_READY"
 
       - name: Verify retained gateway timings for this production release
         env:

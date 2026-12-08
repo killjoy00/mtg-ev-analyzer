@@ -37,10 +37,13 @@ export function validateFit(fit){
    throw Error('Invalid frozen player calibration fit');
  return fit;
 }
-export function playerFeatures({setId,pickNumber,environment,findability,expected,cards,pool=[]}){
+// Keep the public Daily domain fixed. Practice opts into the same feature
+// arithmetic at its actual round, including rounds 9 and 10.
+export function playerFeatures(context){return playerFeaturesWithinDomain(context,8);}
+function playerFeaturesWithinDomain({setId,pickNumber,environment,findability,expected,cards,pool=[]},maxRound){
  const cube=+(setId==='powered-cube'),latest=+(environment==='latest'),round=pickNumber-cube,stage=round/8;
  if(!['mixed','latest','powered-cube'].includes(environment)||Boolean(cube)!==(environment==='powered-cube')||
-    !Number.isInteger(round)||round<1||round>8||!Array.isArray(pool)||!Array.isArray(cards)||cards.length<1)
+    !Number.isInteger(round)||round<1||round>maxRound||!Array.isArray(pool)||!Array.isArray(cards)||cards.length<1)
    throw Error('Invalid Daily calibration context');
  const colors=Object.fromEntries([... 'WUBRG'].map(c=>[c,pool.reduce((n,x)=>n+Number(legacyManaColors(x).includes(c)),0)]));
  const pmax=Math.max(1,...Object.values(colors));
@@ -63,7 +66,10 @@ export function validateRecencyFit(fit){
  return fit;
 }
 export function playerFeatures43(context,raw,bounds){
- const xs=playerFeatures(context),stage=(context.pickNumber-Number(context.setId==='powered-cube'))/8;
+ return recencyFeaturesWithinDomain(context,raw,bounds,8);
+}
+function recencyFeaturesWithinDomain(context,raw,bounds,maxRound){
+ const xs=playerFeaturesWithinDomain(context,maxRound),stage=(context.pickNumber-Number(context.setId==='powered-cube'))/8;
  return xs.map(x=>[...x.slice(0,27),...recencyTerms(raw,x[0],x[1],stage,bounds),...x.slice(27)]);
 }
 export function classifyPlayerDaily({round,findability,candidateCount,t,s,altGood,good,top,goodMass}){
@@ -85,7 +91,15 @@ export function predictPlayerDailyRecency(context,fit){
  const raw=rawRecency({setId:context.setId,day:context.day,releaseDate:context.releaseDate,releaseDates:context.setId==='powered-cube'?[]:releaseCalendar(context.releaseDates)});
  return predictWithFeatures(context,fit,c=>playerFeatures43(c,raw,fit.bounds));
 }
-function predictWithFeatures({setId,pickNumber,environment,payload},fit,featureBuilder){
+// Selection-only Practice prediction. Uses the same frozen coefficients,
+// normalization, V7 awards, environment and recency features as Daily, but
+// explicitly extends the feature domain and does not invoke Daily eligibility.
+export function predictPlayerPracticeRecency(context,fit){
+ validateRecencyFit(fit);
+ const raw=rawRecency({setId:context.setId,day:context.day,releaseDate:context.releaseDate,releaseDates:context.setId==='powered-cube'?[]:releaseCalendar(context.releaseDates)});
+ return predictWithFeatures(context,fit,c=>recencyFeaturesWithinDomain(c,raw,fit.bounds,10),null);
+}
+function predictWithFeatures({setId,pickNumber,environment,payload},fit,featureBuilder,classifier=classifyPlayerDaily){
  const raw=payload?.candidates,chosen=payload?.historical_pick_id;
  if(!Array.isArray(raw)||!raw.length||typeof chosen!=='string'||new Set(raw.map(c=>c.id)).size!==raw.length||
     raw.some(c=>typeof c.id!=='string'||c.model_probability==null||c.model_probability===''||!Number.isFinite(Number(c.model_probability))||Number(c.model_probability)<0||Number(c.model_probability)>1)||
@@ -105,5 +119,5 @@ function predictWithFeatures({setId,pickNumber,environment,payload},fit,featureB
  }
  const round=pickNumber-(setId==='powered-cube'?1:0);
  const result={round,findability,candidateCount:cards.length,t,s,altGood,good,goodMass,top};
- return {...result,slot:classifyPlayerDaily(result),cards:cards.map((c,i)=>({id:c.id,grade:c.grade,probability:ps[i]}))};
+ return {...result,...(classifier?{slot:classifier(result)}:{}),cards:cards.map((c,i)=>({id:c.id,grade:c.grade,probability:ps[i]}))};
 }

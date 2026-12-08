@@ -224,3 +224,31 @@ test('all Insights SQL paths retain the explicit standard eight-pick selection-v
    assert.doesNotMatch(sql,/filtered-eight-pick-v1/);
  }
 });
+
+test('difficulty scales stay separate and legacy clients never receive calibrated labels',()=>{
+  const source=[...Array.from({length:8},(_,i)=>({...row(i,{band:'hard'}),difficulty_version:'gameplay-risk-v1'})),
+    ...Array.from({length:8},(_,i)=>({...row(i+8,{band:'easy'}),difficulty_version:'player-practice-v1'}))];
+  const data=result(source);
+  assert.equal(data.eligible_decisions,16);
+  assert.deepEqual(data.difficulty.map(r=>[r.band,r.count]),[['hard',8]]);
+  assert.deepEqual(data.difficulty_by_version.map(g=>[g.version,g.bands[0].band,g.count]),[['player-practice-v1','easy',8],['gameplay-risk-v1','hard',8]]);
+  assert.match(INSIGHTS_SQL,/earlier\.practice_filters IS NOT NULL/);
+  assert.match(INSIGHTS_SQL,/picked\.answer#>>'\{difficulty,band\}'/);
+});
+
+test('difficulty explanation follows recorded groups, not deployment mode',async()=>{
+ const {difficultyMarkup}=await import('../my-pack-insights.mjs');
+ const rows=Array.from({length:8},(_,i)=>({...row(i,{band:'hard'}),difficulty_version:'gameplay-risk-v1'}));
+ const dormant=result(rows);
+ assert.match(dormant.methodology,/rated two or more cards similarly/);
+ assert.doesNotMatch(dormant.methodology,/Practice ratings that estimate/);
+ assert.match(difficultyMarkup(dormant),/rated two or more cards similarly/);
+ assert.doesNotMatch(difficultyMarkup(dormant),/Practice ratings estimate/);
+ const calibrated=result(rows.map(r=>({...r,difficulty_version:'player-practice-v1'})));
+ assert.match(difficultyMarkup(calibrated),/Practice ratings estimate/);
+ assert.doesNotMatch(difficultyMarkup(calibrated),/rated two or more cards similarly/);
+ const mixed=result([...rows,...rows.map((r,i)=>({...r,puzzle_id:'new-'+i,difficulty_version:'player-practice-v1'}))]);
+ assert.match(difficultyMarkup(mixed),/Practice ratings estimate/);
+ assert.match(difficultyMarkup(mixed),/rated two or more cards similarly/);
+ assert.match(difficultyMarkup({difficulty:dormant.difficulty}),/rated two or more cards similarly/);
+});

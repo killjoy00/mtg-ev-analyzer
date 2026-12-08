@@ -64,6 +64,8 @@ function groupMarkup(group,selected) {
 // API answers 404 or 503. Both read as an update: filters are off, but
 // sets-only runs never depend on them, so the message points to Clear filters.
 export const FILTERS_UPDATING='Filters are updating. Clear filters to practice these sets now.';
+export const SETS_ONLY_UPDATING='Filters are updating. You can still practice your chosen sets.';
+const readinessError=e=>e?.status===404||e?.status===503;
 export function filterErrorMessage(error,fallback){return error?.status===404?FILTERS_UPDATING:error?.message||fallback;}
 export function orderSets(sets) {
   return [...sets].sort((a,b)=>String(b.release_date??'').localeCompare(String(a.release_date??''))||String(a.set_name??a.set_id).localeCompare(String(b.set_name??b.set_id)));
@@ -85,20 +87,21 @@ export function setNote(names,total,latestOnly) {
   return '';
 }
 
-export function renderCustomPractice(root,{sets:rawSets,api,start,saved=savedCustomPractice()}) {
+export function renderCustomPractice(root,{sets:rawSets,filtersReady=true,api,start,saved=savedCustomPractice()}) {
   const sets=orderSets(rawSets);
   const available=new Set(sets.map(s=>s.set_id));
   const initialSets=(saved?.setIds||[]).filter(id=>available.has(id));
   // Nearly everyone practices the latest set, so it is the default and the
   // page shows the choice, not the whole list. Other sets live in a dialog.
   const latest=sets[0]?.set_id??null;
-  const state={setIds:initialSets.length?initialSets:sets.slice(0,1).map(s=>s.set_id),filters:knownFilters(saved?.filters),playable:true,countSeq:0};
+  const state={setIds:initialSets.length?initialSets:sets.slice(0,1).map(s=>s.set_id),filters:filtersReady?knownFilters(saved?.filters):{},filtersReady,playable:true,countSeq:0};
   root.innerHTML=`<section class="practice-picker custom-practice"><p class="eyebrow">Elite practice</p><h1>Custom Practice</h1><p>Choose your sets, then pick the spots you want to practice. You’ll get eight picks that match.</p>
   <form id="practice-sets" novalidate>
    <div class="cp-setpick" role="group" aria-labelledby="cp-sets-label"><p class="cp-heading" id="cp-sets-label">Sets</p>
     <div class="cp-setpick-row"><div class="cp-setpick-choice"><strong data-set-summary></strong><span data-set-note></span></div>
     <div class="cp-setpick-actions"><button type="button" class="button secondary" data-open-sets aria-haspopup="dialog"></button><button type="button" class="cp-link" data-latest-only hidden>Latest set only</button></div></div>
    </div>
+   <div data-rating-update hidden><p>Filters are updating. You can still practice your chosen sets.</p><button type="button" class="button secondary" data-check-filters>Check again</button></div>
    <div class="cp-presets-block"><p class="cp-heading" id="cp-presets-label">Presets</p><div class="cp-presets" role="group" aria-labelledby="cp-presets-label">${FILTER_PRESETS.map(p=>`<button type="button" data-preset="${p.id}" aria-pressed="false">${esc(p.label)}</button>`).join('')}</div></div>
    <div class="cp-groups"><p class="cp-heading">Filters</p>${FILTER_GROUPS.map(g=>groupMarkup(g,state.filters)).join('')}</div>
    <div class="cp-footer"><p class="cp-count" role="status" aria-live="polite"></p><div class="cp-actions"><button type="button" class="button secondary" data-clear>Clear filters</button><button class="button primary" data-start>Start practice</button></div></div>
@@ -117,17 +120,17 @@ export function renderCustomPractice(root,{sets:rawSets,api,start,saved=savedCus
   const setStatus=(html,playable)=>{status.innerHTML=html;state.playable=playable;startButton.disabled=!playable;};
   const scheduleCount=()=>{
     clearTimeout(countTimer);error.textContent='';
-    if(!state.setIds.length){setStatus('Choose at least one set.',false);return;}
-    if(!Object.keys(state.filters).length){setStatus('No filters chosen. You’ll get any picks from these sets.',true);return;}
-    setStatus('Checking matching picks…',false);
     const seq=++state.countSeq;
+    if(!state.setIds.length){setStatus('Choose at least one set.',false);return;}
+    if(!state.filtersReady||!Object.keys(state.filters).length){setStatus('No filters chosen. You’ll get any picks from these sets.',true);return;}
+    setStatus('Checking matching picks…',false);
     countTimer=setTimeout(async()=>{
       try{
         const r=await api('/v1/practice-filters/count',{environment:'mixed',setIds:state.setIds,filters:state.filters});
         if(seq!==state.countSeq)return;
         if(r.playable)setStatus(`<strong>${count(r.matchingPicks)} ${r.matchingPicks===1?'pick matches':'picks match'}</strong> these filters.`,true);
         else setStatus(`<strong>${esc(NOT_ENOUGH_PICKS)}</strong>`,false);
-      }catch(e){if(seq===state.countSeq)setStatus(esc(filterErrorMessage(e,'Couldn’t check your filters. Try again.')),false);}
+      }catch(e){if(seq===state.countSeq){if(readinessError(e))applyReadiness(false);else setStatus(esc(filterErrorMessage(e,'Couldn’t check your filters. Try again.')),false);}}
     },350);
   };
   const nameOf=new Map(sets.map(s=>[s.set_id,s.set_name||s.set_id.toUpperCase()]));
@@ -148,17 +151,36 @@ export function renderCustomPractice(root,{sets:rawSets,api,start,saved=savedCus
     for(const box of root.querySelectorAll('[data-search]'))box.querySelector('.cp-chosen').innerHTML=(state.filters[box.dataset.search]||[]).map(chipMarkup).join('');
     for(const d of root.querySelectorAll('.cp-group'))if([...d.querySelectorAll('[data-filter]')].some(f=>state.filters[f.dataset.filter]?.length))d.open=true;
   };
+  const applyReadiness=ready=>{
+    state.filtersReady=ready;
+    for(const el of [root.querySelector('.cp-presets-block'),root.querySelector('.cp-groups'),root.querySelector('[data-clear]')]){
+      el.hidden=!ready;el.style.display=ready?'':'none';
+    }
+    root.querySelector('[data-rating-update]').hidden=ready;
+    if(!ready){state.filters={};syncInputs();}
+    changed();
+  };
+  let readinessSeq=0;
+  const checkReadiness=async()=>{
+    const seq=++readinessSeq;
+    try{
+      const r=await api('/v1/practice-sets');
+      if(seq===readinessSeq&&root.contains(form)&&(r.filters_ready!==false)!==state.filtersReady)applyReadiness(r.filters_ready!==false);
+    }catch(e){if(seq===readinessSeq&&root.contains(form)&&readinessError(e)&&state.filtersReady)applyReadiness(false);}
+  };
+  root.querySelector('[data-check-filters]').addEventListener('click',checkReadiness);
+  const poll=()=>{setTimeout(async()=>{if(!root.contains(form))return;await checkReadiness();if(root.contains(form))poll();},30000);};
   const setValues=(key,values)=>{if(values.length)state.filters[key]=values;else delete state.filters[key];};
 
   form.addEventListener('change',event=>{
     const input=event.target;
     const rule=FILTER_CATALOG[input.name];
-    if(!rule||SEARCH_KIND[rule.choice])return;
+    if(!state.filtersReady||!rule||SEARCH_KIND[rule.choice])return;
     setValues(input.name,input.tagName==='SELECT'?[input.value].filter(Boolean):[...form.querySelectorAll(`input[name="${input.name}"]:checked`)].map(i=>i.value));
     changed();
   });
   root.querySelector('.cp-presets').addEventListener('click',event=>{
-    const b=event.target.closest('[data-preset]');if(!b)return;
+    const b=event.target.closest('[data-preset]');if(!state.filtersReady||!b)return;
     const preset=FILTER_PRESETS.find(p=>p.id===b.dataset.preset);
     state.filters=b.getAttribute('aria-pressed')==='true'?{}:knownFilters(preset.filters);
     syncInputs();changed();
@@ -187,20 +209,21 @@ export function renderCustomPractice(root,{sets:rawSets,api,start,saved=savedCus
     const hide=()=>{results.hidden=true;results.innerHTML='';};
     input.addEventListener('input',()=>{
       clearTimeout(timer);const term=input.value.trim();
-      if(term.length<2||!state.setIds.length){hide();return;}
+      if(!state.filtersReady||term.length<2||!state.setIds.length){hide();return;}
       const mine=++seq;
       timer=setTimeout(async()=>{
         try{
           const {values}=await api(`/v1/practice-filters/values?kind=${kind}&environment=mixed&setIds=${encodeURIComponent(state.setIds.join(','))}&q=${encodeURIComponent(term)}`);
-          if(mine!==seq)return;
+          if(mine!==seq||!state.filtersReady)return;
           const chosen=new Set(state.filters[key]||[]);
           const fresh=values.filter(v=>!chosen.has(v.value));
           results.innerHTML=fresh.length?fresh.map(v=>`<li><button type="button" data-add="${esc(v.value)}">${esc(v.value)}</button></li>`).join(''):'<li class="cp-empty">No matches in these sets.</li>';
           results.hidden=false;
-        }catch(e){if(mine===seq){results.innerHTML=`<li class="cp-empty">${esc(filterErrorMessage(e,'Couldn’t search. Try again.'))}</li>`;results.hidden=false;}}
+        }catch(e){if(mine===seq&&state.filtersReady){if(readinessError(e)){applyReadiness(false);hide();return;}results.innerHTML=`<li class="cp-empty">${esc(filterErrorMessage(e,'Couldn’t search. Try again.'))}</li>`;results.hidden=false;}}
       },250);
     });
     box.addEventListener('click',event=>{
+      if(!state.filtersReady)return;
       const add=event.target.closest('[data-add]'),remove=event.target.closest('[data-remove]');
       if(add){setValues(key,[...new Set([...(state.filters[key]||[]),add.dataset.add])].slice(0,32));input.value='';hide();syncInputs();changed();input.focus();}
       if(remove){setValues(key,(state.filters[key]||[]).filter(v=>v!==remove.dataset.remove));syncInputs();changed();input.focus();}
@@ -211,7 +234,7 @@ export function renderCustomPractice(root,{sets:rawSets,api,start,saved=savedCus
     event.preventDefault();
     if(!state.setIds.length){error.textContent='Choose at least one set.';return;}
     if(!state.playable)return;
-    const filters=Object.keys(state.filters).length?state.filters:undefined;
+    const filters=state.filtersReady&&Object.keys(state.filters).length?state.filters:undefined;
     // "Latest set only" is saved as no sets, so it follows the next release instead of pinning today's set.
     saveCustomPractice({setIds:latestOnly()?[]:state.setIds,filters:state.filters});
     startButton.disabled=true;
@@ -219,9 +242,10 @@ export function renderCustomPractice(root,{sets:rawSets,api,start,saved=savedCus
     catch(e){
       startButton.disabled=false;
       // Most start problems leave the choices usable, so keep them on screen.
-      if(e?.status===409||e?.status===400||e?.status===503)error.textContent=e.message;
+      if(filters&&readinessError(e)){applyReadiness(false);error.textContent=SETS_ONLY_UPDATING;}
+      else if(e?.status===409||e?.status===400||e?.status===503)error.textContent=e.message;
       else throw e;
     }
   });
-  refreshSets();refreshPresets();scheduleCount();
+  applyReadiness(state.filtersReady);poll();
 }

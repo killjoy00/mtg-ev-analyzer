@@ -370,6 +370,17 @@ function bindInsightCards(root,state,ticket,gen) {
   }));
 }
 
+export function difficultyMarkup(data) {
+  const groups=data.difficulty_by_version||[{version:'legacy',bands:data.difficulty||[],unknown_difficulty:data.unknown_difficulty}];
+  return groups.map(group=>
+    '<h4>'+esc(({'player-practice-v1':'Player-calibrated Practice','gameplay-risk-v1':'Earlier ratings','support-ratio-v1':'Legacy ratings',legacy:'Earlier ratings'})[group.version]||'Other ratings')+'</h4>'+
+    '<p class="my-insights-note">'+(group.version==='player-practice-v1'
+      ?'Practice ratings estimate how often players match the trophy pick and how many points they earn.'
+      :'“Hard” means the model rated two or more cards similarly. That doesn’t necessarily mean players found the pick difficult.')+'</p>'+
+    barRows(group.bands.map(row=>({...row,label:row.band==='unknown'?'Unknown':row.band[0].toUpperCase()+row.band.slice(1)})))+
+    (group.unknown_difficulty?'<p class="my-insights-note">'+number(group.unknown_difficulty)+' picks have no rating.</p>':'')).join('');
+}
+
 function insightsContent(data) {
   if(data.unlocked!==true)return '<div class="my-insights-grid"><section class="my-pack-card my-insights-wide">'+
     '<h2>Picks to review</h2><p>Play a few more picks in '+esc(labelOf(data.environment))+
@@ -385,9 +396,7 @@ function insightsContent(data) {
     '<section><h3>Scores by original draft pick</h3><p class="my-insights-note">These pick numbers come from the original drafts, not the order you saw the questions in Pack One. We show averages once you’ve made at least five picks.</p>'+
       barRows(data.pick_depth||[])+'</section>'+
     '<section><h3>Pick difficulty</h3>'+
-      '<p class="my-insights-note">“Hard” means the model rated two or more cards similarly. That doesn’t necessarily mean players found the pick difficult.</p>'+
-      barRows((data.difficulty||[]).map(row=>({...row,label:row.band==='unknown'?'Unknown':row.band[0].toUpperCase()+row.band.slice(1)})))+
-      (data.unknown_difficulty?'<p class="my-insights-note">'+number(data.unknown_difficulty)+' picks have no rating.</p>':'')+
+      difficultyMarkup(data)+
       '</section>'+
     '<section><h3>Scores by format</h3>'+formatsMarkup(data.formats||[],data.environment)+'</section>'+
     (extras.length?'<section><h3>More comparisons from this format</h3><ul class="my-insights-observations">'+

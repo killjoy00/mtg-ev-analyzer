@@ -124,7 +124,11 @@
         "worker/admin-dashboard.mjs",
         "worker/creator-challenges.mjs",
         "scripts/easy-forward-check.mjs",
-        "scripts/featured-pick.mjs"
+        "scripts/featured-pick.mjs",
+        "worker/player-practice-*.mjs",
+        "scripts/packone-materialize-player-practice.mjs",
+        ".github/workflows/player-practice-precompute.yml",
+        "scripts/verify-player-practice-schema.mjs"
       ],
       "suites": [
         "tests/draft-run-backend-smoke.mjs",
@@ -136,7 +140,8 @@
         "tests/creator-event-write-safety.mjs",
         "tests/creator-challenge-backend-smoke.mjs",
         "tests/report-pick-removal-backend-smoke.mjs",
-        "tests/trophy-deck-backend-smoke.mjs"
+        "tests/trophy-deck-backend-smoke.mjs",
+        "tests/player-practice-backend-smoke.mjs"
       ]
     },
     "daily": {
@@ -175,7 +180,10 @@
         "worker/filtered-practice-*.mjs",
         "scripts/filtered-practice-*.mjs",
         "scripts/build-filtered-practice-metadata.mjs",
-        "scripts/score-filtered-practice.mjs"
+        "scripts/score-filtered-practice.mjs",
+        "worker/player-practice-*.mjs",
+        "scripts/packone-materialize-player-practice.mjs",
+        ".github/workflows/player-practice-precompute.yml"
       ],
       "suites": [
         "tests/staged-manifest-backend-smoke.mjs",
@@ -205,7 +213,11 @@
         "worker/filtered-practice-*.mjs",
         "scripts/filtered-practice-*.mjs",
         "scripts/build-filtered-practice-metadata.mjs",
-        "scripts/score-filtered-practice.mjs"
+        "scripts/score-filtered-practice.mjs",
+        "worker/player-practice-*.mjs",
+        "scripts/packone-materialize-player-practice.mjs",
+        ".github/workflows/player-practice-precompute.yml",
+        "scripts/verify-player-practice-schema.mjs"
       ],
       "suites": [
         "tests/corpus-admin-backend-smoke.mjs",

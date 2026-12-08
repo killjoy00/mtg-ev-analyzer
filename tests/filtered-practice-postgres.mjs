@@ -6,7 +6,10 @@
 // the independent source-audit evaluator for exact matches, drafts and
 // unknown picks. Facts deliberately include genuine historical gaps.
 import assert from 'node:assert/strict';
-import {fixturePool} from './support/postgres-fixture.mjs';
+import fs from 'node:fs';
+import {practiceBatchKeys,loadPracticeRatingScope,loadPracticeRatings,initialPracticeAnchor,replacePracticeAnchor,practiceRerollBounds,publicPracticeDifficulty} from '../worker/player-practice-cache.mjs';
+import {PLAYER_PRACTICE_DIFFICULTY_VERSION,playerPracticeBand} from '../worker/player-practice-difficulty.mjs';
+import {fixturePool,postgresTransport,SQL_CONNECTION} from './support/postgres-fixture.mjs';
 import {DRAFT_RUN_CORPUS_VERSION} from '../draft-run.mjs';
 import {DRAFT_RUN_DIFFICULTY_VERSION,V7_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
 import {DRAFT_RUN_SELECTION_VERSION,maxRunPick} from '../draft-run-policy.mjs';
@@ -214,6 +217,89 @@ try{
  if(live.length)assert.deepEqual(await countFilteredPractice(q,V,{environment:'mixed',setIds:live,filters:broad,day:today}),{...expect(broad,live),set_ids:[...live].sort()});
  else await fails(()=>countFilteredPractice(q,V,{environment:'mixed',setIds:['dsk'],filters:broad,day:today}),{status:400});
  await fails(()=>countFilteredPractice(q,V,{environment:'mixed',setIds:['not-a-set'],filters:broad,day:today}),{status:400});
+
+ // Exercise the exact worker SQL-over-HTTP transport on this same
+ // uncommitted fixture. Native pg accepts array parameters that the
+ // worker stringifies; the production adapter must encode them itself.
+ const savedFetch=globalThis.fetch,savedConnection=process.env.DATABASE_URL;
+ try{
+  process.env.DATABASE_URL=SQL_CONNECTION;
+  globalThis.fetch=postgresTransport(client);
+  const {query:wireQuery}=await import('../worker/growth-function.js');
+  assert.deepEqual(await countFilteredPractice(wireQuery,V,{...cube,filters:broad}),cubeCount);
+  const wireDraw=await drawFilteredPractice(wireQuery,V,{...cube,filters:broad,seed:'service'});
+  assert.deepEqual(wireDraw.picked,drawn.picked);
+  assert.deepEqual(await rerollFilteredPractice(wireQuery,V,fakeSession,{round:0,day:today}),swapped);
+  assert.deepEqual(await filteredPracticeValues(wireQuery,V,{...cube,kind:'card',search:'alph'}),names);
+  if(live.length)assert.deepEqual(await countFilteredPractice(wireQuery,V,{environment:'mixed',setIds:live,filters:broad,day:today}),{...expect(broad,live),set_ids:[...live].sort()});
+ }finally{
+  globalThis.fetch=savedFetch;
+  if(savedConnection===undefined)delete process.env.DATABASE_URL;else process.env.DATABASE_URL=savedConnection;
+ }
+ console.log('Filtered Practice service: real SQL-over-HTTP parameter encoding and raw-text result contract passed.');
+
+ // #2018: run the same actual count/draw adapter against a separately
+ // published, complete calibrated rating cache. Old-schema/dormant checks
+ // above run first; install only the owner-gated cache on this fixture.
+ await q(fs.readFileSync('migrations/0101_player_practice_predictions.sql','utf8'));
+ const ctx={snapshotId,servingRevision:snapshotRevision,day:today,modelHash:'a'.repeat(64),calendarHash:'b'.repeat(64),
+  setReleaseDates:{dsk:'2024-09-27',mom:'2023-04-21'},releaseDates:['2023-04-21','2024-09-27'],
+  fit:{bounds:{"maxAgeDays":1474,"maxRank":22}},sets:{mixed:['dsk','mom'],'powered-cube':['powered-cube']}};
+ // Only Cube is needed for the actual new filter contract; no invented
+ // current release calendar or real-player outcomes in this fixture.
+ const environment='powered-cube',setIds=['powered-cube'];
+ const [key]=practiceBatchKeys(ctx,environment);
+ const batch=(await q("INSERT INTO draft_run_player_practice_batches(snapshot_id,serving_revision,environment,set_id,difficulty_version,model_hash,feature_hash,created_for_day,calendar_hash) VALUES($1::bigint,$2::bigint,$3,$4,$5,$6,$7,$8::date,$9) RETURNING id::text",[snapshotId,snapshotRevision,environment,key.set_id,PLAYER_PRACTICE_DIFFICULTY_VERSION,ctx.modelHash,key.feature_hash,today,ctx.calendarHash])).rows[0].id;
+ const calibrated=new Map(),cubeEntries=entries.filter(e=>e.set==='powered-cube'&&e.pick>=2&&e.pick<=maxRunPick('powered-cube'));
+ assert.ok(entries.some(e=>e.set==='powered-cube'&&e.pick>maxRunPick('powered-cube')),'Fixture contains archived out-of-window picks');
+ const slots=['easy','medium-normal','medium-split','hard'];
+ const ratingValues=[[.75,.85],[.5,.76],[.45,.85],[.35,.6]];
+ for(const [i,e] of cubeEntries.entries()){
+  const slot=slots[i%4],[t,s]=ratingValues[i%4];calibrated.set(e.id,{slot,band:playerPracticeBand(slot),t,s});
+ }
+ await fails(()=>loadPracticeRatingScope(q,ctx,environment),{status:503},'incomplete batch is not serveable');
+ await fails(()=>q('UPDATE draft_run_player_practice_batches SET completed_at=now(),row_count=$2 WHERE id=$1::bigint',[batch,cubeEntries.length]),/coverage mismatch/,'empty cache cannot publish');
+ for(let i=0;i<cubeEntries.length;i+=300){
+  const data=cubeEntries.slice(i,i+300).map(e=>({id:e.id,round:e.pick-1,...calibrated.get(e.id)}));
+  await q("INSERT INTO draft_run_player_practice_predictions(batch_id,puzzle_id,round,slot,trophy,score) SELECT $1::bigint,id,round,slot,t,s FROM jsonb_to_recordset($2::jsonb) AS x(id text,round smallint,slot text,t float8,s float8)",[batch,JSON.stringify(data)]);
+ }
+ await q('UPDATE draft_run_player_practice_batches SET completed_at=now(),row_count=$2 WHERE id=$1::bigint',[batch,cubeEntries.length]);
+ await fails(()=>q('UPDATE draft_run_player_practice_predictions SET score=score WHERE batch_id=$1::bigint',[batch]),/immutable/);
+ await fails(()=>q('UPDATE draft_run_player_practice_batches SET row_count=row_count WHERE id=$1::bigint',[batch]),/immutable/);
+ const scope=await loadPracticeRatingScope(q,ctx,environment);
+ const newInv=filters=>createFilteredPracticeInventory(q,{snapshotId,snapshotRevision,difficultyVersion:DRAFT_RUN_DIFFICULTY_VERSION,setIds,filters,playerRatingScope:scope});
+ const eligibleCube=eligibleNow().filter(e=>e.set==='powered-cube');
+ const expectedNew=(filters,size=8)=>{
+  const {difficulty,...other}=filters;let picks=0,unknown=0;const sources=new Set();
+  for(const e of eligibleCube){
+   if(difficulty&&!difficulty.includes(calibrated.get(e.id).band))continue;
+   const match=combine(e,other);if(match===true){picks++;sources.add(e.source);}else if(match==null)unknown++;
+  }
+  return {matchingPicks:picks,unknownPicks:unknown,playable:sources.size>=size};
+ };
+ for(const band of ['easy','medium','hard']){
+  for(const extra of [{},{pickPosition:['early','middle']},{packRarity:['no-rares']}]) {
+   const filters={difficulty:[band],...extra},expected=expectedNew(filters);
+   assert.deepEqual(await newInv(filters).counts(),expected);
+   if(expected.playable){
+    const picks=await sampleFilteredPractice(newInv(filters),'new-'+band+JSON.stringify(extra));
+    assert.equal(new Set(picks.map(x=>x.source_draft_hash)).size,8);
+    assert.ok(picks.every(x=>calibrated.get(x.puzzle_id).band===band&&combine(byId.get(x.puzzle_id),extra)===true));
+    const receipts=await loadPracticeRatings(q,scope,picks.map(x=>x.puzzle_id));
+    assert.ok(receipts.every((r,i)=>r.puzzleId===picks[i].puzzle_id&&r.band===band&&r.version===PLAYER_PRACTICE_DIFFICULTY_VERSION));
+    assert.deepEqual(Object.keys(publicPracticeDifficulty(receipts[0])).sort(),['band','rating','version']);
+    const anchor=initialPracticeAnchor(receipts[0]),bounds=practiceRerollBounds(anchor,receipts[0].puzzleId);
+    const [replacement]=await sampleFilteredPractice(newInv(filters),'new-reroll-'+band,{size:1,excludedSources:picks.slice(0,1).map(p=>p.source_draft_hash),ratingBounds:bounds});
+    const [rated]=await loadPracticeRatings(q,scope,[replacement.puzzle_id]);
+    const updated=replacePracticeAnchor(anchor,receipts[0].puzzleId,rated);
+    assert.deepEqual(updated.original,anchor.original);assert.equal(updated.history.length,2);
+   }
+  }
+ }
+ assert.deepEqual(await newInv(broad).counts(),await inv(broad,setIds).counts(),'non-difficulty filters retain exactly the same inventory');
+ assert.deepEqual(await newInv(broad).sample('unchanged'),await inv(broad,setIds).sample('unchanged'),'non-difficulty draw is identical');
+ assert.ok(eligibleCube.some(e=>calibrated.get(e.id).band!==e.row.band),'fixture distinguishes legacy and calibrated bands');
+ console.log('Calibrated Practice: actual PostgreSQL publication, immutable rows, exact filter counts and seeded draws, receipts and reroll bounds passed.');
 
  // Readiness fails closed: changed facts, incomplete processing, layout drift.
  const first=bySet('dsk')[0];
