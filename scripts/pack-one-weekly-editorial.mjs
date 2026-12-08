@@ -1,6 +1,7 @@
 // Private editorial presentation only. No player IDs, provider calls or file
 // writes. Input must be the consent-filtered collectWeeklyRecap snapshot.
 import {STORE_LINKS,seasonTitle} from '../weekly-patreon-contract.mjs';
+import {LATEST_DAILY_LINK} from '../weekly-native-contract.mjs';
 
 const formats=['mixed','powered-cube','latest'];
 const names={mixed:'Draft Run','powered-cube':'Powered Cube',latest:'Latest Set'};
@@ -81,7 +82,7 @@ export function weeklyEditorialHtml(editorial){
    return '<p>'+(b.rank===1?'<strong>'+line+'</strong>':line)+'</p>';
   }
   if(b.type==='link'){
-   if(!Object.values(STORE_LINKS).includes(b.href))throw Error('weekly-editorial-link');
+   if(!Object.values(STORE_LINKS).includes(b.href)&&!(editorial.title.startsWith('Pack One Season Results & Awards | ')&&b.href===LATEST_DAILY_LINK))throw Error('weekly-editorial-link');
    return '<p><a href="'+esc(b.href)+'">'+esc(b.text)+'</a></p>';
   }
   if(!['p','h2','h3'].includes(b.type))throw Error('weekly-editorial-block');
@@ -156,7 +157,7 @@ export function buildSeasonResultsEditorial(a){
   add('p','Lowest average among days with at least 25 eligible completions; earliest date breaks an exact tie.');
  }
  const next=a.nextSetName;
- if(typeof next==='string'&&next.trim()===next&&next.length>0&&next.length<=120&&!/[\r\n]/.test(next)){add('h2',next+' is live!');add('p',"Play today's "+next+' Daily.');}
+ if(typeof next==='string'&&next.trim()===next&&next.length>0&&next.length<=120&&!/[\r\n]/.test(next)){add('h2',next+' is live!');blocks.push({type:'link',text:"Play today's "+next+' Daily.',href:LATEST_DAILY_LINK});}
  else add('p','Thanks for playing!');
  add('h2','Play Pack One');
  for(const [text,href] of [['packone.pro',STORE_LINKS.web],['Download on the App Store',STORE_LINKS.ios],['Get it on Google Play',STORE_LINKS.android]])blocks.push({type:'link',text,href});
