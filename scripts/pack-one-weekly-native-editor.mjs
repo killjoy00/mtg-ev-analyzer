@@ -489,7 +489,42 @@ async function setAlt(page,image,alt){
 // Only the non-publishing Next navigation is permitted here. It must
 // remain the same newly created Pack One draft; a real Publish action
 // is returned, never clicked. For the staged variant we also verify the
-// actual preview's title and full semantic article plus audience again.
+// actual preview's title and full semantic article. The owner's Preview
+// screen does not contain the Audience sidebar. In that exact two-step
+// layout, carry forward the saved, explicitly verified audience for the
+// same draft; if any audience controls remain visible, verify them again.
+async function visibleAudienceControls(page){
+ const specs=[...choices(freeName),...choices(publicName),...choices(/^Paid access(?:\s+.*)?$/i),
+  role('button',/^More options$/i),role('heading',/^Audience$/i),p=>p.getByText(/^Audience$/i,{exact:true})];
+ for(const spec of specs){
+  const loc=spec(page),count=await loc.count();
+  if(count>50)return true;
+  for(let i=0;i<count;i++)if(await loc.nth(i).isVisible())return true;
+ }
+ return false;
+}
+async function knownReadOnlyPreview(page,id){
+ const draft=scopedNativeDraft(page);
+ return !!draft&&draft.id===id&&draft.step==='edit'&&
+  !!await control(page,[role('button',/^Back$/i)],0)&&
+  !!await control(page,editorStepControls.create,0)&&
+  !!await control(page,editorStepControls.preview,0)&&
+  !await control(page,nextControls,0)&&
+  !!await control(page,publishControls,0);
+}
+async function hasVisiblePaywall(page){
+ const loc=page.locator('[data-type="paywallBreakpoint"],[data-type="paywall"],[data-testid="paywall"],[data-testid="post-paywall"]');
+ for(let i=0;i<await loc.count();i++)if(await loc.nth(i).isVisible())return true;
+ return !!await control(page,[role('button',/^(?:Unlock (?:this )?post|Join to unlock|Become a member to unlock)$/i)],0);
+}
+async function verifyPreviewAudience(page,id,verifyAudience){
+ try{
+  if(await visibleAudienceControls(page))await verifyAudience(page);
+  else if(!await knownReadOnlyPreview(page,id))throw Error('unrecognized-preview');
+  if(await hasVisiblePaywall(page))throw Error('paywall-visible');
+ }catch{throw navigationError('native-diagnostic-navigation-preview-audience');}
+}
+
 export async function prepareNativePublish(page,editor,draftTitle,pack,{timeout=16000,verifyAudience=assertPublicAudience}={}){
  if(!editor.draftId)return await required(page,publishControls);
  const id=editor.draftId,initial=scopedNativeDraft(page);
@@ -498,9 +533,9 @@ export async function prepareNativePublish(page,editor,draftTitle,pack,{timeout=
  const transition=await nextEditorStep(page);
  if(!transition||transition.draftId!==id)
   throw navigationError('native-diagnostic-navigation-preview');
- await verifyAudience(page);
  // Do not accidentally advance during a save or after a route change.
  // The owner's Create screen has a Saved indicator.
+ await verifyAudience(page);
  const saved=await control(page,[p=>p.getByText(/^Saved$/i,{exact:true})],timeout);
  if(!saved)throw navigationError('native-diagnostic-navigation-preview');
  const ready=await nextEditorStep(page);
@@ -510,8 +545,13 @@ export async function prepareNativePublish(page,editor,draftTitle,pack,{timeout=
  // but re-check because the provider may have remounted or changed it.
  if(await editor.title.count()!==1||await editor.body.count()!==1||
     await titleValue(editor.title)!==draftTitle||
-    !matchNativeElements(await editor.body.evaluate(scanNativeElements),pack,{exact:true}))
+    !matchNativeElements(await editor.body.evaluate(scanNativeElements),pack,{exact:true})||
+    await hasVisiblePaywall(page))
   throw navigationError('native-diagnostic-navigation-preview-content');
+ // These checks bind the chosen audience to the exact saved draft
+ // immediately before its navigation-only transition.
+ await verifyAudience(page);
+ if(!await saved.isVisible()||scopedNativeDraft(page)?.id!==id)throw navigationError('native-diagnostic-navigation-preview-draft');
  await ready.next.click();
  const until=Date.now()+timeout;
  let publish=null;
@@ -541,10 +581,12 @@ export async function prepareNativePublish(page,editor,draftTitle,pack,{timeout=
   await sleep(250);
  }while(Date.now()<previewUntil);
  if(!previewVerified)throw navigationError('native-diagnostic-navigation-preview-content');
- try{await verifyAudience(page);}catch{throw navigationError('native-diagnostic-navigation-preview-audience');}
+ await verifyPreviewAudience(page,id,verifyAudience);
  const final=scopedNativeDraft(page);
  if(!final||final.id!==id||wrongScopedEditor(page))throw navigationError('native-diagnostic-navigation-preview-draft');
- return await required(page,publishControls);
+ const button=await required(page,publishControls);
+ if(!await button.isEnabled())throw navigationError('native-diagnostic-navigation-preview');
+ return button;
 }
 
 export const NATIVE_DIAGNOSTIC_TITLE='Pack One publisher diagnostic — DO NOT PUBLISH';
@@ -614,7 +656,11 @@ export async function publishNativeInEditor({session,editorial,media,pack,onSubm
   // server consent. No diagnostic may click Publish or request consent.
   await assertNativeCreator(page);
   await page.bringToFront();
-  if(editor.draftId&&scopedNativeDraft(page)?.id!==editor.draftId)throw navigationError('native-diagnostic-navigation-preview-draft');
+  if(editor.draftId){
+   if(scopedNativeDraft(page)?.id!==editor.draftId)throw navigationError('native-diagnostic-navigation-preview-draft');
+   await verifyPreviewAudience(page,editor.draftId,assertPublicAudience);
+  }
+  if(!await publish.isVisible()||!await publish.isEnabled())throw navigationError('native-diagnostic-navigation-preview');
   // Explicit owner-invoked, synthetic-only diagnostic stops before any
   // Publish action or consent handoff, even when all editor checks pass.
   if(diagnostic)return {diagnosticVerified:true};
