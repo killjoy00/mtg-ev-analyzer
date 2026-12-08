@@ -6,7 +6,7 @@ import {chromium} from 'playwright';
 import {captureWeeklyEditorial,captureWeeklyRecap,weeklyHtml,loadWeeklyBrand,jpegDimensions} from '../scripts/pack-one-weekly-render.mjs';
 import {buildWeeklyEditorial,weeklyEditorialHtml} from '../scripts/pack-one-weekly-editorial.mjs';
 import {nativePackage,nativeHash} from '../weekly-native-contract.mjs';
-import {scanNativeElements,matchNativeElements,assertNativeCreatorSettings,choosePublic,assertPublicAudience,uploadInlineImage,openBlankNativePost,inspectNativeEditorLayout,nativeNavigationDiagnosticCode,prepareNativePublish} from '../scripts/pack-one-weekly-native-editor.mjs';
+import {scanNativeElements,matchNativeElements,assertNativeCreatorSettings,choosePublic,assertPublicAudience,uploadInlineImage,openBlankNativePost,inspectNativeEditorLayout,nativeNavigationDiagnosticCode,prepareNativePublish,inspectDiagnosticProgress} from '../scripts/pack-one-weekly-native-editor.mjs';
 import {FORMATS,easiestPick} from '../scripts/pack-one-weekly-data.mjs';
 const cardArt='<svg xmlns="http://www.w3.org/2000/svg" width="250" height="350"><rect width="250" height="350" fill="#dce6ed"/><rect x="10" y="12" width="230" height="38" fill="#1e4d7a"/><rect x="10" y="60" width="230" height="160" fill="#94b5ce"/><rect x="10" y="230" width="230" height="108" fill="#fafafa"/></svg>';
 const cards=Array.from({length:13},(_,i)=>({id:'fixture-'+i,name:'Synthetic card '+i,image_url:'https://cards.scryfall.io/normal/front/a/b/fixture-'+i+'.jpg',rarity:i===0?'rare':'common'}));
@@ -482,6 +482,40 @@ test('inspected Remirror aria-hidden insertion div follows active blank line; no
     assert.equal(await page.evaluate(()=>window.wrong+window.plusClicks+window.confirmClicks),0);
    }
    await page.close();
+  }
+ }finally{await browser.close();}
+});
+
+test('synthetic draft resume checks exact article progress, recovers only a unique cleared marker and rejects drift',async()=>{
+ const browser=await chromium.launch({headless:true});
+ try{
+  const page=await browser.newPage();
+  const source=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=960;c.height=480;return c.toDataURL('image/png')});
+  const markers=new Map([['first','P1-fixture-1'],['second','P1-fixture-2']]);
+  const text=[{type:'p',sha256:nativeHash('Before')},{type:'image',id:'first',alt_sha256:nativeHash('first')},{type:'p',sha256:nativeHash('Middle')},{type:'image',id:'second',alt_sha256:nativeHash('second')},{type:'p',sha256:nativeHash('After')}];
+  const media=[{id:'first',width:960,height:480,bytes:200,sha256:nativeHash('first')},{id:'second',width:960,height:480,bytes:200,sha256:nativeHash('second')}];
+  const pack={text_manifest:text,media_manifest:media,body_sha256:nativeHash(text),manifest_sha256:nativeHash(media)};
+  const body=page.locator('#body'),img='<img src="'+source+'" style="width:320px;height:160px">';
+  const set=html=>page.setContent('<div id="body" contenteditable="true" style="width:600px"><style>p{min-height:20px}</style><p>Before</p>'+html+'<p>After</p></div>',{waitUntil:'load'});
+  await set('<p>P1-fixture-1</p><p>Middle</p><p>P1-fixture-2</p>');
+  assert.deepEqual(await inspectDiagnosticProgress(body,pack,markers),{count:0,blank:null});
+  await set(img+'<p>Middle</p><p>P1-fixture-2</p>');
+  assert.deepEqual(await inspectDiagnosticProgress(body,pack,markers),{count:1,blank:null});
+  await set(img+'<p>Middle</p><p><br></p>');
+  const recovered=await inspectDiagnosticProgress(body,pack,markers);
+  assert.equal(recovered.count,1);
+  assert.equal(await recovered.blank.innerText(),'');
+  await set(img+'<p>Middle</p>'+img);
+  assert.deepEqual(await inspectDiagnosticProgress(body,pack,markers),{count:2,blank:null});
+  for(const html of [
+   img+'<p>Middle</p><p><br></p><p><br></p>',
+   img+'<p>Changed text</p><p>P1-fixture-2</p>',
+   '<p>P1-fixture-1</p><p>Middle</p>'+img,
+   img+'<p>Middle</p><p>Not our marker</p>',
+   img+'<p>Middle</p><p>P1-fixture-2</p><div data-type="paywallBreakpoint"></div>'
+  ]){
+   await set(html);
+   await assert.rejects(()=>inspectDiagnosticProgress(body,pack,markers),e=>e.nativeDiagnosticCode==='native-diagnostic-navigation-existing-draft');
   }
  }finally{await browser.close();}
 });
