@@ -6,8 +6,8 @@ import path from 'node:path';
 import {playerPracticeReleaseSettings,readPlayerPracticeRelease,reviewedPlayerPracticeRequest,authorizePlayerPracticeTransition,assertPlayerPracticeRuntime,playerPracticeMaintenanceEnabled,practiceReleaseTimeoutMinutes,productionPracticeMaintenanceReady} from '../scripts/player-practice-release-control.mjs';
 const commit='a'.repeat(40),legacy={ok:true,service:'draft-run',release_commit:commit};
 const health=mode=>({...legacy,player_practice_difficulty_enabled:mode==='on',player_practice_difficulty_mode:mode});
-test('persistent setting is explicitly dormant; malformed or missing settings fail closed',()=>{
- assert.equal(readPlayerPracticeRelease(),'off');
+test('persistent setting matches its reviewed file; malformed or missing settings fail closed',()=>{
+ assert.equal(readPlayerPracticeRelease(),playerPracticeReleaseSettings(JSON.parse(fs.readFileSync('.github/player-practice-difficulty.json','utf8'))));
  assert.equal(playerPracticeReleaseSettings({mode:'on',owner_approval:'Approved isolated fixture'}),'on');
  for(const value of [null,[],{}, {mode:'on'},{mode:'on',owner_approval:' '},{mode:'off',owner_approval:'old'},{mode:'on',owner_approval:'test\ninvalid'}])
   assert.throws(()=>playerPracticeReleaseSettings(value));

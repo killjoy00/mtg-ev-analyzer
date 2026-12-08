@@ -1,6 +1,7 @@
 {
   "operation": "deploy-secure-auth",
-  "reason": "Owner-requested #1790 native editor publication recovery after review-required. Deploy additive 0100 retired-attempt audit and guarded owner-only recovery control; preserve all existing receipts, pending deletion evidence, production enablement and scheduling. Never rearm or send automatically during release. Preserve Google Play checkout, player Daily selection, V7 grading, sponsorship and all other publishing lanes.",
+  "reason": "Owner-approved single protected activation of player-calibrated Practice difficulty (#2018). Apply and verify the owner-gated Practice migrations, prepare and verify exact Practice prediction coverage before enabled deployment in development and production, and verify direct and gateway health at the exact release revision. Preserve Google Play checkout, player Daily selection, V7 grading, sponsorship and all other publishing lanes.",
   "google_play": "checkout",
-  "player_daily_selection": "on"
+  "player_daily_selection": "on",
+  "player_practice_difficulty": "on"
 }

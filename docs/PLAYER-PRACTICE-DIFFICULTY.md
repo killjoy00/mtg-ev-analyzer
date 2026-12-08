@@ -1,6 +1,6 @@
 # Practice player-calibrated difficulty (#2018) — implementation foundation
 
-Status: **PR #2022 merged dormant; mode off; operational hardening and authorized release pending**.
+Status: **PRs #2022 and #2029 merged; owner-approved protected activation requested (mode on)**.
 
 ## Shared model and provisional Practice policy
 
