@@ -2,11 +2,14 @@
 // Exercise the actual packaged renderer and all its canonical brand assets.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {chromium} from 'playwright';
 import {captureWeeklyEditorial,captureWeeklyRecap,weeklyHtml,loadWeeklyBrand,jpegDimensions} from '../scripts/pack-one-weekly-render.mjs';
 import {buildWeeklyEditorial,weeklyEditorialHtml} from '../scripts/pack-one-weekly-editorial.mjs';
 import {nativePackage,nativeHash} from '../weekly-native-contract.mjs';
-import {scanNativeElements,matchNativeElements,assertNativeCreatorSettings,choosePublic,assertPublicAudience,uploadInlineImage,openBlankNativePost,inspectNativeEditorLayout,nativeNavigationDiagnosticCode,prepareNativePublish,inspectDiagnosticProgress} from '../scripts/pack-one-weekly-native-editor.mjs';
+import {scanNativeElements,matchNativeElements,assertNativeCreatorSettings,choosePublic,assertPublicAudience,uploadInlineImage,openBlankNativePost,inspectNativeEditorLayout,nativeNavigationDiagnosticCode,prepareNativePublish,inspectDiagnosticProgress,publishNativeInEditor,NATIVE_DIAGNOSTIC_TITLE} from '../scripts/pack-one-weekly-native-editor.mjs';
 import {FORMATS,easiestPick} from '../scripts/pack-one-weekly-data.mjs';
 const cardArt='<svg xmlns="http://www.w3.org/2000/svg" width="250" height="350"><rect width="250" height="350" fill="#dce6ed"/><rect x="10" y="12" width="230" height="38" fill="#1e4d7a"/><rect x="10" y="60" width="230" height="160" fill="#94b5ce"/><rect x="10" y="230" width="230" height="108" fill="#fafafa"/></svg>';
 const cards=Array.from({length:13},(_,i)=>({id:'fixture-'+i,name:'Synthetic card '+i,image_url:'https://cards.scryfall.io/normal/front/a/b/fixture-'+i+'.jpg',rarity:i===0?'rare':'common'}));
@@ -518,4 +521,55 @@ test('synthetic draft resume checks exact article progress, recovers only a uniq
    await assert.rejects(()=>inspectDiagnosticProgress(body,pack,markers),e=>e.nativeDiagnosticCode==='native-diagnostic-navigation-existing-draft');
   }
  }finally{await browser.close();}
+});
+
+test('complete synthetic diagnostic resumes after cleared second marker and reaches Preview without a second draft or Publish',async()=>{
+ const browser=await chromium.launch({headless:true}),local=await mkdtemp(join(tmpdir(),'packone-resume-browser-'));
+ try{
+  const context=await browser.newContext({viewport:{width:1100,height:900}}),page=await context.newPage();
+  const draftId='123456789',origin='https://www.patreon.com',env={LOCALAPPDATA:local};
+  const blocks=[{type:'p',text:'Synthetic before'},{type:'image',id:'first',alt:'Fixture first'},{type:'p',text:'Synthetic middle'},{type:'image',id:'second',alt:'Fixture second'},{type:'p',text:'Synthetic after'}];
+  const editorial={title:'Unused synthetic title',blocks,media:[{id:'first',alt:'Fixture first'},{id:'second',alt:'Fixture second'}]};
+  const media=[];
+  for(const [i,m] of editorial.media.entries()){
+   const source=await page.evaluate(i=>{const c=document.createElement('canvas');c.width=960;c.height=480;const ctx=c.getContext('2d');ctx.fillStyle=i?'blue':'red';ctx.fillRect(0,0,960,480);return c.toDataURL('image/png').split(',')[1]},i);
+   media.push({...m,width:960,height:480,png:Buffer.from(source,'base64')});
+  }
+  const text=blocks.map(b=>b.type==='image'?{type:'image',id:b.id,alt_sha256:nativeHash(b.alt)}:{type:'p',sha256:nativeHash(b.text)});
+  const manifest=media.map(m=>({id:m.id,width:m.width,height:m.height,bytes:m.png.length,sha256:nativeHash(m.png)}));
+  const pack={text_manifest:text,media_manifest:manifest,body_sha256:nativeHash(text),manifest_sha256:nativeHash(manifest)};
+  let newDrafts=0;
+  const html='<style>body{font:16px sans-serif}#wrap{position:relative;margin:25px 0 0 100px;width:540px}#body p{min-height:24px;line-height:24px;margin:8px 0}#body img{display:block;width:320px;height:160px}#body{outline:none} [data-tag=remirror-floating-insertion-button]{position:absolute;left:-40px;top:0;transform:translateY(var(--insertion-top));width:24px;height:var(--insertion-height);opacity:0;cursor:pointer}#wrap:hover [data-tag=remirror-floating-insertion-button]{opacity:1}[data-tag=remirror-floating-insertion-button]::after{content:"+"}#menu,#upload{position:fixed;top:60px;left:700px;background:white;padding:12px;border:1px solid black;z-index:10}</style>'+
+   '<header><span>Saved</span><span>Create</span><span>Preview</span><button id="next">Next</button></header>'+
+   '<main><textarea data-testid="post-title" aria-label="Title"></textarea><div id="wrap" data-tag="text-editor-remirror-wrapper"><div id="body" class="ProseMirror" contenteditable="true"><p><br></p></div><div data-tag="remirror-floating-insertion-button" aria-hidden="true" style="--insertion-top:0px;--insertion-height:24px"></div></div></main>'+
+   '<aside><label><input type="radio" name="audience" checked>Everyone</label><label><input type="radio" name="audience">Free and paid members</label></aside>'+
+   '<button id="topimage">Image</button><div id="menu" hidden><div>Basics</div><div role="button" tabindex="0" id="image"><span>Image</span></div><div>Paywall</div><div>Video</div><div>Audio</div><div>Others</div><div>Button</div><div>Divider</div><div>Attachments</div></div>'+
+   '<div id="upload" role="dialog" hidden><h2>Upload image</h2><button id="select">Select image file</button><input id="file" type="file" accept="image/png" hidden><input placeholder="Type or paste image URL"><button>Cancel</button><button id="confirm" disabled>Confirm</button></div>'+
+   '<script>const body=document.querySelector("#body"),title=document.querySelector("textarea"),wrap=document.querySelector("#wrap"),plus=wrap.querySelector("[data-tag=remirror-floating-insertion-button]"),menu=document.querySelector("#menu"),upload=document.querySelector("#upload"),file=document.querySelector("#file"),confirm=document.querySelector("#confirm");let target=null,blockSecond=false;body.innerHTML=localStorage.getItem("fixture-body")||"<p><br></p>";title.value=localStorage.getItem("fixture-title")||"";const save=()=>{localStorage.setItem("fixture-body",body.innerHTML);localStorage.setItem("fixture-title",title.value)};title.oninput=save;body.oninput=save;body.onpaste=e=>{e.preventDefault();body.innerHTML=e.clipboardData.getData("text/html");save()};function locate(){const n=getSelection().anchorNode,p=(n?.nodeType===1?n:n?.parentElement)?.closest("p");if(!p||!body.contains(p)||p.innerText.trim())return;target=p;plus.style.setProperty("--insertion-top",(p.getBoundingClientRect().top-wrap.getBoundingClientRect().top)+"px");plus.style.setProperty("--insertion-height",p.getBoundingClientRect().height+"px");plus.style.display=blockSecond?"none":""}document.addEventListener("selectionchange",locate);wrap.addEventListener("mousemove",locate);plus.onclick=()=>{menu.hidden=false};document.querySelector("#topimage").onclick=()=>{localStorage.setItem("fixture-wrong","yes")};document.querySelector("#image").onclick=()=>{menu.hidden=true;upload.hidden=false;confirm.disabled=true;file.value=""};document.querySelector("#select").onclick=()=>file.click();file.onchange=()=>{confirm.disabled=false};confirm.onclick=()=>{const reader=new FileReader();reader.onload=()=>{const img=document.createElement("img");img.src=reader.result;img.style.width="320px";img.style.height="160px";target.replaceWith(img);upload.hidden=true;save();if(!localStorage.getItem("fixture-interrupted")){localStorage.setItem("fixture-interrupted","yes");blockSecond=true;plus.style.display="none"}};reader.readAsDataURL(file.files[0])};document.querySelector("#next").onclick=()=>{const article=document.createElement("article");article.innerHTML=body.innerHTML;const h=document.createElement("h1");h.textContent=title.value;document.querySelector("main").replaceChildren(h,article);document.querySelector("aside").remove();document.querySelector("#next").outerHTML="<button>Back</button><button id=publish>Publish</button>";document.querySelector("#publish").onclick=()=>localStorage.setItem("fixture-published","yes")};</script>';
+  await context.route('https://www.patreon.com/**',route=>{
+   const p=new URL(route.request().url()).pathname;
+   if(p==='/edit/about')return route.fulfill({contentType:'text/html',body:'<label>Patreon URL<input value="PackOne"></label>'});
+   if(p==='/home')return route.fulfill({contentType:'text/html',body:'<nav><button id="create">Create</button><div id="menu" role="menu" hidden><a role="menuitem" href="/PackOne/posts/'+draftId+'/edit?fixture=create">Post</a></div></nav><script>document.querySelector("#create").onclick=()=>document.querySelector("#menu").hidden=false</script>'});
+   if(new URL(route.request().url()).searchParams.get('fixture')==='create')newDrafts++;
+   return route.fulfill({contentType:'text/html',body:html});
+  });
+  await page.goto(origin+'/home');
+  const opts={session:{context,page},editorial,media,pack,diagnostic:true,diagnosticEnv:env};
+  await assert.rejects(()=>publishNativeInEditor(opts),e=>e.nativeDiagnosticCode==='native-diagnostic-inline-plus');
+  assert.equal(newDrafts,1);
+  const checkpoint=JSON.parse(await readFile(join(local,'PackOneWeekly','native-diagnostic-checkpoint.json'),'utf8'));
+  assert.equal(checkpoint.draftId,draftId);
+  const report=JSON.parse(await readFile(join(local,'PackOneWeekly','native-diagnostic-report.json'),'utf8'));
+  assert.equal(report.code,'native-diagnostic-inline-plus');assert.equal(report.mediaIndex,2);
+  assert.doesNotMatch(JSON.stringify(report),/123456789|Synthetic before|fixture-title|https:\/\//);
+  assert.equal(await page.locator('#body img').count(),1);
+  await page.goto(origin+'/home');
+  assert.deepEqual(await publishNativeInEditor(opts),{diagnosticVerified:true});
+  assert.equal(newDrafts,1,'the second diagnostic reopens its original draft');
+  assert.equal(await page.locator('article img').count(),2);
+  assert.equal(await page.getByRole('button',{name:'Publish',exact:true}).isEnabled(),true);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('fixture-published')),null);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('fixture-wrong')),null);
+  await context.close();
+ }finally{await browser.close();await rm(local,{recursive:true,force:true});}
 });
