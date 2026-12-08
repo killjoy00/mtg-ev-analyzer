@@ -93,6 +93,7 @@ export function weeklyEditorialHtml(editorial){
 /** The approved season finale, as native article text and four independent
  * branded graphics. Same consent-filtered snapshot and deterministic awards.
  * Keep every tied placement, never derive new award claims in the renderer. */
+export const SEASON_THANK_YOU="Thank you to everyone who played Pack One this season, whether you played one Daily or came back every day. Many of the improvements this season came from your feedback, and I appreciate you taking the time to play and share your thoughts.";
 export function buildSeasonResultsEditorial(a){
  if(a?.kind!=='season-results'||!Array.isArray(a.seasonBoards)||!Array.isArray(a.perfectAwards))throw Error('season-invalid-article');
  const title=seasonTitle(a.kind,a.seasonName);
@@ -103,6 +104,7 @@ export function buildSeasonResultsEditorial(a){
  const w=a.wrap;
  add('h2',"That's a wrap, "+a.seasonName+'.');
  add('p',date(a.start)+' – '+date(a.end)+', '+a.end.slice(0,4)+'.');
+ add('p',SEASON_THANK_YOU);
  if(w){
   add('h2','Season in numbers');
   add('p',count(w.summary.players)+' unique eligible players · '+count(w.summary.completed)+' completed Dailies · '+count(w.summary.perfect)+' perfect scores.');
@@ -111,7 +113,6 @@ export function buildSeasonResultsEditorial(a){
    const f=w.formats.find(x=>x.environment===env);if(!f)throw Error('season-missing-format');
    add('p',names[env]+': '+count(f.players)+' players · '+count(f.completed)+' Dailies · '+count(f.perfect)+' perfect · '+(f.average===null?'—':number(f.average))+' average.');
   }
-  add('p','Counts cover eligible ranked first attempts; players are counted once across all formats.');
  }
  add('h2','Season champions & final standings');
  for(const b of exactBoards(a.seasonBoards)){
@@ -154,7 +155,6 @@ export function buildSeasonResultsEditorial(a){
    const row=w.toughest.find(r=>r.environment===env);
    if(row)add('p',names[env]+' · '+date(row.day)+' — '+number(row.average)+' average · '+count(row.completed)+' players.');
   }
-  add('p','Lowest average among days with at least 25 eligible completions; earliest date breaks an exact tie.');
  }
  const next=a.nextSetName;
  if(typeof next==='string'&&next.trim()===next&&next.length>0&&next.length<=120&&!/[\r\n]/.test(next)){add('h2',next+' is live!');blocks.push({type:'link',text:"Play today's "+next+' Daily.',href:LATEST_DAILY_LINK});}
