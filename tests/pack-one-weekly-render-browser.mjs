@@ -582,6 +582,7 @@ test('complete synthetic diagnostic resumes after cleared second marker and reac
   assert.equal(checkpoint.draftId,draftId);
   const report=JSON.parse(await readFile(join(local,'PackOneWeekly','native-diagnostic-report.json'),'utf8'));
   assert.equal(report.code,'native-diagnostic-inline-plus');assert.equal(report.mediaIndex,2);
+  assert.equal(report.plusState,'hidden');
   assert.doesNotMatch(JSON.stringify(report),/123456789|Synthetic before|fixture-title|https:\/\//);
   assert.equal(await page.locator('#body img').count(),1);
   await page.goto(origin+'/home');
