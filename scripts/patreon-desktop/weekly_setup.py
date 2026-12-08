@@ -225,7 +225,7 @@ DIAGNOSTIC_MESSAGES = {
     'native-diagnostic-navigation-preview': 'The saved draft could not advance through Next to a recognized Publish control. Nothing was published.',
     'native-diagnostic-navigation-preview-draft': 'The Preview screen did not identify the same Pack One draft. Nothing was published.',
     'native-diagnostic-navigation-preview-content': 'The Preview screen did not show the verified title and complete article. Nothing was published.',
-    'native-diagnostic-navigation-preview-audience': 'The Preview screen did not expose confirmed public access. Nothing was published.'
+    'native-diagnostic-navigation-preview-audience': 'Public access could not be carried forward safely to the verified Preview, or a restriction was visible. Nothing was published.'
 }
 
 LANE_MESSAGES = {
