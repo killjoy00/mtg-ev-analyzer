@@ -1,6 +1,7 @@
 {
   "operation": "deploy-secure-auth",
-  "reason": "Owner-authorized Custom Practice watchdog cost optimization (#2080, #1728). Deploy the reviewed hourly safety check and existing serving-readiness event signal. Inherit the unchanged reviewed Practice difficulty mode, preserve Google Play checkout, player Daily selection on, sponsorship settings, season notices and Star Trek serving; retain all normal development, production and live acceptance gates. Keep the current Custom Practice GitHub schedule until live verification. No Practice mode transition, native build or unrelated feature activation.",
+  "reason": "Owner-authorized Practice precompute and timeout fixes (#2083, #2084, #2060, #1728, #2018). Apply reviewed owner-gated migrations 0104 and 0105 on the existing protected Practice release path, prepare and verify current and next day predictions in development and production, and retain all normal secure runtime, Daily and gateway acceptance. Explicit on requests preparation of the existing already-approved on mode, not a feature transition. Preserve Google Play checkout, player Daily selection on, sponsorship settings, season notices, Star Trek serving and the completed Custom Practice watchdog schedule retirement. No native build, unrelated feature activation, direct production DDL, or artificial serving invalidation.",
   "google_play": "checkout",
-  "player_daily_selection": "on"
+  "player_daily_selection": "on",
+  "player_practice_difficulty": "on"
 }
