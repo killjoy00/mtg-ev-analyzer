@@ -505,7 +505,7 @@ try{
 
   eliteAccess=false;
   await page.goto(base+'/?game=draft-run&set=latest&board=daily');await page.locator('.run-board').waitFor();
-  assert.equal(await page.getByRole('link',{name:'Practice',exact:true}).getAttribute('href'),'?game=draft-run');
+  assert.equal(await page.locator('.run-board-actions').getByRole('link',{name:'Practice',exact:true}).getAttribute('href'),'?game=draft-run');
   assert.equal(await page.getByRole('link',{name:'Choose sets for practice',exact:true}).count(),0);
   eliteAccess=true;
   await page.goto(base+'/?game=draft-run&set=latest&board=daily');await page.locator('.run-board').waitFor();
