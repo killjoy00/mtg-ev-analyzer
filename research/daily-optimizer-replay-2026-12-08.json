@@ -1,0 +1,5814 @@
+{
+  "method": {
+    "days": 120,
+    "seeds": [
+      1986,
+      1975
+    ],
+    "sets": [
+      "trk",
+      "fra",
+      "hob",
+      "msh",
+      "sos",
+      "tmt",
+      "ecl",
+      "tla",
+      "eoe",
+      "fin",
+      "tdm",
+      "dft",
+      "fdn",
+      "dsk",
+      "blb",
+      "mh3",
+      "otj",
+      "mkm",
+      "lci",
+      "woe",
+      "ltr",
+      "mom",
+      "one",
+      "bro",
+      "dmu",
+      "snc",
+      "neo",
+      "ktk"
+    ],
+    "groups": 831,
+    "items": 82841,
+    "initialHistory": 672,
+    "skill": false,
+    "note": "Sampled fixed inventory. Set/round slot gates, global repeat windows and clear-Easy preference maintained; no repeat relaxation. Candidate stock screen not native runtime."
+  },
+  "refs": {
+    "mixed": {
+      "easy": {
+        "t": 0.8529101432481727,
+        "m": 0.04474677369461152,
+        "s": 0.8594919397810218,
+        "tq": [
+          0.80223,
+          0.827685,
+          0.844595,
+          0.863635,
+          0.91104
+        ],
+        "mq": [
+          0.00822278258962864,
+          0.016121757830837982,
+          0.02128763338336121,
+          0.02780506095656273,
+          0.05308013582580401
+        ],
+        "median": 0.84696
+      },
+      "normal": {
+        "t": 0.6528277002262463,
+        "m": 0.33688138174039767,
+        "s": 0.769783584276018,
+        "tq": [
+          0.47996,
+          0.66011,
+          0.72193,
+          0.73764,
+          0.75132
+        ],
+        "mq": [
+          0.04826858537191681,
+          0.10141828781861839,
+          0.1665463201895362,
+          0.324626154852398,
+          0.5688434567669034
+        ],
+        "median": 0.74184
+      },
+      "split": {
+        "t": 0.34397924095022864,
+        "m": 0.7397983182751954,
+        "s": 0.829302295248871,
+        "tq": [
+          0.2527155,
+          0.31376,
+          0.34182,
+          0.37025375,
+          0.43501
+        ],
+        "mq": [
+          0.6753081454691552,
+          0.717057273072963,
+          0.7342830595250736,
+          0.7532228057883407,
+          0.8005413371878809
+        ],
+        "median": 0.5843499999999999
+      },
+      "hard": {
+        "t": 0.4022387327806122,
+        "m": 0.38042608870454886,
+        "s": 0.6296427136479607,
+        "tq": [
+          0.28016399999999997,
+          0.37645625,
+          0.41512499999999997,
+          0.4503,
+          0.51201
+        ],
+        "mq": [
+          0.18082150614278408,
+          0.28611645184204065,
+          0.34814470921667595,
+          0.4202983233513496,
+          0.5609375015703396
+        ],
+        "median": 0.5177125
+      }
+    },
+    "latest": {
+      "easy": {
+        "t": 0.8518726500000007,
+        "m": 0.15042141103584195,
+        "s": 0.8741541749999988,
+        "tq": [
+          0.7820095,
+          0.82390125,
+          0.851905,
+          0.877915,
+          0.9320915
+        ],
+        "mq": [
+          0.04076831041516771,
+          0.06762804578784602,
+          0.08513816728057771,
+          0.11355251732405004,
+          0.1905449228803191
+        ],
+        "median": 0.8613525
+      },
+      "normal": {
+        "t": 0.6350782812500001,
+        "m": 0.40569360123896425,
+        "s": 0.7831246875,
+        "tq": [
+          0.5264759999999999,
+          0.61904125,
+          0.66077,
+          0.6902487500000001,
+          0.7330325000000001
+        ],
+        "mq": [
+          0.18471443172089694,
+          0.28423695068084515,
+          0.3490193240232869,
+          0.41934515196828714,
+          0.5693171381276485
+        ],
+        "median": 0.71837
+      },
+      "split": {
+        "t": 0.3545426874999995,
+        "m": 0.7719553878320973,
+        "s": 0.8528069375000011,
+        "tq": [
+          0.2492335,
+          0.3208825,
+          0.348905,
+          0.3738075,
+          0.4637969999999999
+        ],
+        "mq": [
+          0.6861120461340848,
+          0.7500102816884482,
+          0.7701794060908413,
+          0.7968142739371098,
+          0.8448490457649837
+        ],
+        "median": 0.603155
+      },
+      "hard": {
+        "t": 0.4326246249999998,
+        "m": 0.4415034377750863,
+        "s": 0.6831228035714273,
+        "tq": [
+          0.3217,
+          0.42266875,
+          0.4516,
+          0.4814775,
+          0.522265
+        ],
+        "mq": [
+          0.32708553326293544,
+          0.3893924954010506,
+          0.4221621055162087,
+          0.44964462968832364,
+          0.5646757161983982
+        ],
+        "median": 0.56869
+      }
+    },
+    "powered-cube": {
+      "easy": {
+        "t": 0.8369218250000003,
+        "m": 0.1327090519623487,
+        "s": 0.8585637749999994,
+        "tq": [
+          0.780298,
+          0.81596875,
+          0.8332250000000001,
+          0.8574525,
+          0.8975145
+        ],
+        "mq": [
+          0.0431225170541551,
+          0.06855513728508031,
+          0.08237896253270405,
+          0.1070126231904273,
+          0.16559710923906212
+        ],
+        "median": 0.8425125
+      },
+      "normal": {
+        "t": 0.6365483750000002,
+        "m": 0.3955658387137491,
+        "s": 0.7803174218749994,
+        "tq": [
+          0.49397,
+          0.6315299999999999,
+          0.672965,
+          0.69730625,
+          0.7385995
+        ],
+        "mq": [
+          0.15245578809552857,
+          0.25431856808812225,
+          0.32668983683452607,
+          0.4148115285730142,
+          0.5739113604163112
+        ],
+        "median": 0.7226
+      },
+      "split": {
+        "t": 0.3746277343749996,
+        "m": 0.7474465521473763,
+        "s": 0.8420600781249993,
+        "tq": [
+          0.2696285,
+          0.3472725,
+          0.377575,
+          0.40962875,
+          0.47932949999999996
+        ],
+        "mq": [
+          0.6770208894554767,
+          0.7248158863755919,
+          0.7415778191627158,
+          0.7622627629836694,
+          0.8123216556328632
+        ],
+        "median": 0.6113074999999999
+      },
+      "hard": {
+        "t": 0.4163765357142853,
+        "m": 0.4588324039894362,
+        "s": 0.6841618928571425,
+        "tq": [
+          0.28947,
+          0.3996425,
+          0.43911,
+          0.470345,
+          0.516559
+        ],
+        "mq": [
+          0.3108841088344318,
+          0.39786260521684247,
+          0.43984932435125756,
+          0.48258129277026535,
+          0.589357490933621
+        ],
+        "median": 0.555005
+      }
+    }
+  },
+  "arms": {
+    "A": {
+      "mixed": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 15,
+        "uniqueDecisionFraction": 0.893,
+        "uniqueCards": 704,
+        "counts": {
+          "normal": 853,
+          "easy": 480,
+          "hard": 240,
+          "split": 347
+        },
+        "evals": 1,
+        "draws": 8,
+        "p50ms": 0,
+        "p95ms": 1,
+        "balance": 1.307,
+        "spread": 0.94,
+        "center": 0.566,
+        "types": 5.287,
+        "cards": 7.929,
+        "novel": 0.556,
+        "offer": 0.567,
+        "ctx": 2.133,
+        "cred": 1.376,
+        "consensus": 0.614,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 61.979,
+        "G": 78.938,
+        "N": 44.079,
+        "rangeT": 19.933,
+        "rangeM": 39.96,
+        "sdT": 3.58,
+        "sdN": 6.812,
+        "sdG": 1.46,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "trk",
+                "slot": "normal",
+                "p": 43.7,
+                "grade": 77.1,
+                "miss": 59.3,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "fra",
+                "slot": "normal",
+                "p": 55.2,
+                "grade": 84.1,
+                "miss": 64.6,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "trk",
+                "slot": "easy",
+                "p": 88.3,
+                "grade": 88.6,
+                "miss": 3,
+                "context": "in-color/other"
+              },
+              {
+                "round": 4,
+                "set": "msh",
+                "slot": "hard",
+                "p": 22.7,
+                "grade": 72.1,
+                "miss": 63.9,
+                "context": "off-color"
+              },
+              {
+                "round": 5,
+                "set": "msh",
+                "slot": "easy",
+                "p": 82.1,
+                "grade": 82.5,
+                "miss": 2.2,
+                "context": "in-color/other"
+              },
+              {
+                "round": 6,
+                "set": "hob",
+                "slot": "normal",
+                "p": 74.8,
+                "grade": 75.3,
+                "miss": 2,
+                "context": "in-color/other"
+              },
+              {
+                "round": 7,
+                "set": "msh",
+                "slot": "normal",
+                "p": 69.2,
+                "grade": 75.2,
+                "miss": 19.4,
+                "context": "in-color/other"
+              },
+              {
+                "round": 8,
+                "set": "hob",
+                "slot": "split",
+                "p": 38.4,
+                "grade": 82.3,
+                "miss": 71.3,
+                "context": "in-color/other"
+              }
+            ],
+            "balance": 1.577,
+            "T": 59.3,
+            "G": 79.7,
+            "N": 50
+          }
+        ]
+      },
+      "latest": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 8,
+        "uniqueDecisionFraction": 0.711,
+        "uniqueCards": 219,
+        "counts": {
+          "easy": 480,
+          "normal": 835,
+          "hard": 240,
+          "split": 365
+        },
+        "evals": 1,
+        "draws": 8,
+        "p50ms": 0,
+        "p95ms": 1,
+        "balance": 0.918,
+        "spread": 0.573,
+        "center": 0.53,
+        "types": 5.713,
+        "cards": 7.8,
+        "novel": 0.32,
+        "offer": 0.495,
+        "ctx": 2.358,
+        "cred": 1.531,
+        "consensus": 0.328,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 61.573,
+        "G": 81.002,
+        "N": 50.134,
+        "rangeT": 17.955,
+        "rangeM": 30.656,
+        "sdT": 3.777,
+        "sdN": 5.939,
+        "sdG": 1.538,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "trk",
+                "slot": "easy",
+                "p": 89.6,
+                "grade": 90.4,
+                "miss": 7.4,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "trk",
+                "slot": "normal",
+                "p": 42.1,
+                "grade": 78.2,
+                "miss": 62.3,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "trk",
+                "slot": "easy",
+                "p": 85.2,
+                "grade": 86.5,
+                "miss": 8.4,
+                "context": "in-color/other"
+              },
+              {
+                "round": 4,
+                "set": "trk",
+                "slot": "split",
+                "p": 19.9,
+                "grade": 90.8,
+                "miss": 88.5,
+                "context": "off-color"
+              },
+              {
+                "round": 5,
+                "set": "trk",
+                "slot": "split",
+                "p": 33.7,
+                "grade": 86.9,
+                "miss": 80.2,
+                "context": "in-color/other"
+              },
+              {
+                "round": 6,
+                "set": "trk",
+                "slot": "normal",
+                "p": 41.2,
+                "grade": 76.8,
+                "miss": 60.6,
+                "context": "off-color"
+              },
+              {
+                "round": 7,
+                "set": "trk",
+                "slot": "hard",
+                "p": 49.2,
+                "grade": 68.3,
+                "miss": 37.6,
+                "context": "tradeoff"
+              },
+              {
+                "round": 8,
+                "set": "trk",
+                "slot": "normal",
+                "p": 65.1,
+                "grade": 78.3,
+                "miss": 37.8,
+                "context": "tradeoff"
+              }
+            ],
+            "balance": 3.149,
+            "T": 53.2,
+            "G": 82,
+            "N": 61.5
+          }
+        ]
+      },
+      "powered-cube": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 39,
+        "uniqueDecisionFraction": 0.825,
+        "uniqueCards": 388,
+        "counts": {
+          "normal": 837,
+          "split": 363,
+          "easy": 480,
+          "hard": 240
+        },
+        "evals": 1,
+        "draws": 8,
+        "p50ms": 0,
+        "p95ms": 1,
+        "balance": 0.978,
+        "spread": 0.67,
+        "center": 0.473,
+        "types": 5.608,
+        "cards": 7.892,
+        "novel": 0.477,
+        "offer": 0.536,
+        "ctx": 2.196,
+        "cred": 1.567,
+        "consensus": 0.343,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 60.784,
+        "G": 80.054,
+        "N": 48.762,
+        "rangeT": 18.435,
+        "rangeM": 32.803,
+        "sdT": 3.368,
+        "sdN": 5.53,
+        "sdG": 1.302,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 40.2,
+                "grade": 79.3,
+                "miss": 65.5,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "powered-cube",
+                "slot": "easy",
+                "p": 88,
+                "grade": 88.6,
+                "miss": 4.7,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "powered-cube",
+                "slot": "hard",
+                "p": 34,
+                "grade": 59.6,
+                "miss": 38.8,
+                "context": "off-color"
+              },
+              {
+                "round": 4,
+                "set": "powered-cube",
+                "slot": "easy",
+                "p": 91.2,
+                "grade": 92.1,
+                "miss": 9.7,
+                "context": "in-color/other"
+              },
+              {
+                "round": 5,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 63.4,
+                "grade": 75.2,
+                "miss": 32.3,
+                "context": "tradeoff"
+              },
+              {
+                "round": 6,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 52.5,
+                "grade": 75.7,
+                "miss": 49,
+                "context": "tradeoff"
+              },
+              {
+                "round": 7,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 73.6,
+                "grade": 80.3,
+                "miss": 25.4,
+                "context": "tradeoff"
+              },
+              {
+                "round": 8,
+                "set": "powered-cube",
+                "slot": "split",
+                "p": 52.9,
+                "grade": 82.8,
+                "miss": 63.4,
+                "context": "tradeoff"
+              }
+            ],
+            "balance": 0.445,
+            "T": 62,
+            "G": 79.2,
+            "N": 45.3
+          }
+        ]
+      }
+    },
+    "B": {
+      "mixed": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 15,
+        "uniqueDecisionFraction": 0.892,
+        "uniqueCards": 703,
+        "counts": {
+          "normal": 853,
+          "easy": 480,
+          "hard": 240,
+          "split": 347
+        },
+        "evals": 1,
+        "draws": 8,
+        "p50ms": 0,
+        "p95ms": 1,
+        "balance": 0.911,
+        "spread": 0.618,
+        "center": 0.452,
+        "types": 5.338,
+        "cards": 7.967,
+        "novel": 0.549,
+        "offer": 0.564,
+        "ctx": 2.179,
+        "cred": 1.304,
+        "consensus": 0.682,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 62.47,
+        "G": 78.928,
+        "N": 43.485,
+        "rangeT": 19.761,
+        "rangeM": 40.398,
+        "sdT": 2.892,
+        "sdN": 6.007,
+        "sdG": 1.378,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "trk",
+                "slot": "normal",
+                "p": 59.5,
+                "grade": 75.2,
+                "miss": 38.6,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "fra",
+                "slot": "normal",
+                "p": 74.8,
+                "grade": 76,
+                "miss": 4.9,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "trk",
+                "slot": "easy",
+                "p": 88.3,
+                "grade": 88.6,
+                "miss": 3,
+                "context": "in-color/other"
+              },
+              {
+                "round": 4,
+                "set": "msh",
+                "slot": "hard",
+                "p": 45.8,
+                "grade": 67.3,
+                "miss": 39.6,
+                "context": "tradeoff"
+              },
+              {
+                "round": 5,
+                "set": "msh",
+                "slot": "easy",
+                "p": 82.1,
+                "grade": 82.5,
+                "miss": 2.2,
+                "context": "in-color/other"
+              },
+              {
+                "round": 6,
+                "set": "hob",
+                "slot": "normal",
+                "p": 70,
+                "grade": 75.2,
+                "miss": 17.5,
+                "context": "in-color/other"
+              },
+              {
+                "round": 7,
+                "set": "msh",
+                "slot": "normal",
+                "p": 74.7,
+                "grade": 76.2,
+                "miss": 5.8,
+                "context": "in-color/other"
+              },
+              {
+                "round": 8,
+                "set": "hob",
+                "slot": "split",
+                "p": 30.5,
+                "grade": 87.3,
+                "miss": 81.7,
+                "context": "tradeoff"
+              }
+            ],
+            "balance": 0.7,
+            "T": 65.7,
+            "G": 78.5,
+            "N": 37.4
+          }
+        ]
+      },
+      "latest": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 8,
+        "uniqueDecisionFraction": 0.706,
+        "uniqueCards": 218,
+        "counts": {
+          "easy": 480,
+          "normal": 835,
+          "hard": 240,
+          "split": 365
+        },
+        "evals": 1,
+        "draws": 8,
+        "p50ms": 0,
+        "p95ms": 1,
+        "balance": 0.617,
+        "spread": 0.364,
+        "center": 0.39,
+        "types": 5.7,
+        "cards": 7.792,
+        "novel": 0.302,
+        "offer": 0.506,
+        "ctx": 2.367,
+        "cred": 1.466,
+        "consensus": 0.387,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 61.977,
+        "G": 80.941,
+        "N": 49.631,
+        "rangeT": 19.45,
+        "rangeM": 33.7,
+        "sdT": 2.802,
+        "sdN": 5.055,
+        "sdG": 1.452,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "trk",
+                "slot": "easy",
+                "p": 97.1,
+                "grade": 97.2,
+                "miss": 2.1,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "trk",
+                "slot": "normal",
+                "p": 68.2,
+                "grade": 76.2,
+                "miss": 25.1,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "trk",
+                "slot": "easy",
+                "p": 88.1,
+                "grade": 89,
+                "miss": 7.8,
+                "context": "in-color/other"
+              },
+              {
+                "round": 4,
+                "set": "trk",
+                "slot": "split",
+                "p": 41.6,
+                "grade": 84.3,
+                "miss": 73.2,
+                "context": "tradeoff"
+              },
+              {
+                "round": 5,
+                "set": "trk",
+                "slot": "split",
+                "p": 28.5,
+                "grade": 80.7,
+                "miss": 72.9,
+                "context": "tradeoff"
+              },
+              {
+                "round": 6,
+                "set": "trk",
+                "slot": "normal",
+                "p": 74.7,
+                "grade": 79.9,
+                "miss": 20.5,
+                "context": "in-color/other"
+              },
+              {
+                "round": 7,
+                "set": "trk",
+                "slot": "hard",
+                "p": 47.3,
+                "grade": 72.8,
+                "miss": 48.4,
+                "context": "tradeoff"
+              },
+              {
+                "round": 8,
+                "set": "trk",
+                "slot": "normal",
+                "p": 61.6,
+                "grade": 81.6,
+                "miss": 52.2,
+                "context": "in-color/other"
+              }
+            ],
+            "balance": 0.52,
+            "T": 63.4,
+            "G": 82.7,
+            "N": 52.8
+          }
+        ]
+      },
+      "powered-cube": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 38,
+        "uniqueDecisionFraction": 0.813,
+        "uniqueCards": 399,
+        "counts": {
+          "normal": 837,
+          "split": 363,
+          "easy": 480,
+          "hard": 240
+        },
+        "evals": 1,
+        "draws": 8,
+        "p50ms": 0,
+        "p95ms": 1,
+        "balance": 0.613,
+        "spread": 0.378,
+        "center": 0.361,
+        "types": 5.612,
+        "cards": 7.9,
+        "novel": 0.488,
+        "offer": 0.531,
+        "ctx": 2.229,
+        "cred": 1.502,
+        "consensus": 0.405,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 61.162,
+        "G": 80.091,
+        "N": 48.501,
+        "rangeT": 20.727,
+        "rangeM": 36.782,
+        "sdT": 2.852,
+        "sdN": 4.631,
+        "sdG": 1.295,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 75.7,
+                "grade": 78.5,
+                "miss": 11.6,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "powered-cube",
+                "slot": "easy",
+                "p": 88,
+                "grade": 88.6,
+                "miss": 4.7,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "powered-cube",
+                "slot": "hard",
+                "p": 34,
+                "grade": 59.6,
+                "miss": 38.8,
+                "context": "off-color"
+              },
+              {
+                "round": 4,
+                "set": "powered-cube",
+                "slot": "easy",
+                "p": 93.2,
+                "grade": 93.3,
+                "miss": 2.1,
+                "context": "in-color/other"
+              },
+              {
+                "round": 5,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 45.9,
+                "grade": 77.2,
+                "miss": 57.9,
+                "context": "in-color/other"
+              },
+              {
+                "round": 6,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 46.8,
+                "grade": 81.7,
+                "miss": 65.5,
+                "context": "tradeoff"
+              },
+              {
+                "round": 7,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 68.8,
+                "grade": 76.7,
+                "miss": 25.2,
+                "context": "tradeoff"
+              },
+              {
+                "round": 8,
+                "set": "powered-cube",
+                "slot": "split",
+                "p": 52.9,
+                "grade": 82.8,
+                "miss": 63.4,
+                "context": "tradeoff"
+              }
+            ],
+            "balance": 0.539,
+            "T": 63.2,
+            "G": 79.8,
+            "N": 45.1
+          }
+        ]
+      }
+    },
+    "C": {
+      "mixed": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 15,
+        "uniqueDecisionFraction": 0.875,
+        "uniqueCards": 680,
+        "counts": {
+          "normal": 853,
+          "easy": 480,
+          "hard": 240,
+          "split": 347
+        },
+        "evals": 1,
+        "draws": 32.879,
+        "p50ms": 0,
+        "p95ms": 1,
+        "balance": 0.692,
+        "spread": 0.444,
+        "center": 0.381,
+        "types": 5.263,
+        "cards": 7.958,
+        "novel": 0.552,
+        "offer": 0.58,
+        "ctx": 2.175,
+        "cred": 1.303,
+        "consensus": 0.656,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 62.428,
+        "G": 78.953,
+        "N": 43.593,
+        "rangeT": 18.38,
+        "rangeM": 41.342,
+        "sdT": 3.101,
+        "sdN": 5.933,
+        "sdG": 1.35,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "trk",
+                "slot": "normal",
+                "p": 73.4,
+                "grade": 76.6,
+                "miss": 11.9,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "fra",
+                "slot": "normal",
+                "p": 75.1,
+                "grade": 79.7,
+                "miss": 18.7,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "trk",
+                "slot": "easy",
+                "p": 81.4,
+                "grade": 82,
+                "miss": 3.6,
+                "context": "in-color/other"
+              },
+              {
+                "round": 4,
+                "set": "msh",
+                "slot": "hard",
+                "p": 54.9,
+                "grade": 58.8,
+                "miss": 8.6,
+                "context": "in-color/other"
+              },
+              {
+                "round": 5,
+                "set": "msh",
+                "slot": "easy",
+                "p": 89.3,
+                "grade": 89.7,
+                "miss": 4,
+                "context": "in-color/other"
+              },
+              {
+                "round": 6,
+                "set": "hob",
+                "slot": "normal",
+                "p": 70,
+                "grade": 75.2,
+                "miss": 17.5,
+                "context": "in-color/other"
+              },
+              {
+                "round": 7,
+                "set": "msh",
+                "slot": "normal",
+                "p": 62.2,
+                "grade": 76.9,
+                "miss": 38.7,
+                "context": "tradeoff"
+              },
+              {
+                "round": 8,
+                "set": "hob",
+                "slot": "split",
+                "p": 48.8,
+                "grade": 81,
+                "miss": 62.8,
+                "context": "tradeoff"
+              }
+            ],
+            "balance": 2.61,
+            "T": 69.4,
+            "G": 77.5,
+            "N": 26.5
+          }
+        ]
+      },
+      "latest": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 9,
+        "uniqueDecisionFraction": 0.67,
+        "uniqueCards": 213,
+        "counts": {
+          "easy": 480,
+          "normal": 835,
+          "hard": 240,
+          "split": 365
+        },
+        "evals": 1,
+        "draws": 32.354,
+        "p50ms": 0,
+        "p95ms": 1,
+        "balance": 0.405,
+        "spread": 0.207,
+        "center": 0.304,
+        "types": 5.85,
+        "cards": 7.779,
+        "novel": 0.285,
+        "offer": 0.501,
+        "ctx": 2.367,
+        "cred": 1.473,
+        "consensus": 0.3,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 61.978,
+        "G": 80.928,
+        "N": 49.57,
+        "rangeT": 14.985,
+        "rangeM": 30.396,
+        "sdT": 2.957,
+        "sdN": 5.214,
+        "sdG": 1.471,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "trk",
+                "slot": "easy",
+                "p": 95.2,
+                "grade": 95.3,
+                "miss": 1.9,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "trk",
+                "slot": "normal",
+                "p": 72.2,
+                "grade": 77.5,
+                "miss": 19.2,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "trk",
+                "slot": "easy",
+                "p": 79.5,
+                "grade": 81.8,
+                "miss": 11.1,
+                "context": "in-color/other"
+              },
+              {
+                "round": 4,
+                "set": "trk",
+                "slot": "split",
+                "p": 30.3,
+                "grade": 82.5,
+                "miss": 74.9,
+                "context": "in-color/other"
+              },
+              {
+                "round": 5,
+                "set": "trk",
+                "slot": "split",
+                "p": 19.3,
+                "grade": 83.6,
+                "miss": 79.7,
+                "context": "off-color"
+              },
+              {
+                "round": 6,
+                "set": "trk",
+                "slot": "normal",
+                "p": 69.7,
+                "grade": 77.5,
+                "miss": 25.6,
+                "context": "tradeoff"
+              },
+              {
+                "round": 7,
+                "set": "trk",
+                "slot": "hard",
+                "p": 37.5,
+                "grade": 63.9,
+                "miss": 42.3,
+                "context": "in-color/other"
+              },
+              {
+                "round": 8,
+                "set": "trk",
+                "slot": "normal",
+                "p": 58.9,
+                "grade": 86.2,
+                "miss": 66.5,
+                "context": "tradeoff"
+              }
+            ],
+            "balance": 0.29,
+            "T": 57.8,
+            "G": 81,
+            "N": 55
+          }
+        ]
+      },
+      "powered-cube": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 38,
+        "uniqueDecisionFraction": 0.806,
+        "uniqueCards": 386,
+        "counts": {
+          "normal": 837,
+          "split": 363,
+          "easy": 480,
+          "hard": 240
+        },
+        "evals": 1,
+        "draws": 32.413,
+        "p50ms": 0,
+        "p95ms": 1,
+        "balance": 0.468,
+        "spread": 0.303,
+        "center": 0.254,
+        "types": 5.717,
+        "cards": 7.888,
+        "novel": 0.459,
+        "offer": 0.532,
+        "ctx": 2.221,
+        "cred": 1.455,
+        "consensus": 0.333,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 61.159,
+        "G": 79.932,
+        "N": 48.061,
+        "rangeT": 16.597,
+        "rangeM": 30.694,
+        "sdT": 2.769,
+        "sdN": 4.953,
+        "sdG": 1.222,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 73.8,
+                "grade": 79.9,
+                "miss": 23.3,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "powered-cube",
+                "slot": "easy",
+                "p": 81.3,
+                "grade": 82.8,
+                "miss": 8,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "powered-cube",
+                "slot": "hard",
+                "p": 36.4,
+                "grade": 73,
+                "miss": 57.5,
+                "context": "off-color"
+              },
+              {
+                "round": 4,
+                "set": "powered-cube",
+                "slot": "easy",
+                "p": 72.3,
+                "grade": 82,
+                "miss": 34.9,
+                "context": "in-color/other"
+              },
+              {
+                "round": 5,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 70.1,
+                "grade": 76.3,
+                "miss": 20.6,
+                "context": "tradeoff"
+              },
+              {
+                "round": 6,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 69.2,
+                "grade": 76,
+                "miss": 22.1,
+                "context": "in-color/other"
+              },
+              {
+                "round": 7,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 75.5,
+                "grade": 83.5,
+                "miss": 32.6,
+                "context": "tradeoff"
+              },
+              {
+                "round": 8,
+                "set": "powered-cube",
+                "slot": "split",
+                "p": 34.4,
+                "grade": 88.8,
+                "miss": 83,
+                "context": "in-color/other"
+              }
+            ],
+            "balance": 1.169,
+            "T": 64.2,
+            "G": 80.3,
+            "N": 45
+          }
+        ]
+      }
+    },
+    "D-whole-4": {
+      "mixed": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 15,
+        "uniqueDecisionFraction": 0.887,
+        "uniqueCards": 686,
+        "counts": {
+          "normal": 853,
+          "easy": 480,
+          "hard": 240,
+          "split": 347
+        },
+        "evals": 4,
+        "draws": 32,
+        "p50ms": 1,
+        "p95ms": 1,
+        "balance": 0.414,
+        "spread": 0.293,
+        "center": 0.187,
+        "types": 5.358,
+        "cards": 7.967,
+        "novel": 0.573,
+        "offer": 0.567,
+        "ctx": 2.163,
+        "cred": 1.372,
+        "consensus": 0.631,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 61.739,
+        "G": 78.767,
+        "N": 44.251,
+        "rangeT": 24.32,
+        "rangeM": 47.955,
+        "sdT": 2.66,
+        "sdN": 4.886,
+        "sdG": 1.225,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "trk",
+                "slot": "normal",
+                "p": 75.6,
+                "grade": 77.6,
+                "miss": 7.8,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "fra",
+                "slot": "normal",
+                "p": 55.2,
+                "grade": 84.1,
+                "miss": 64.6,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "trk",
+                "slot": "easy",
+                "p": 83.3,
+                "grade": 84.6,
+                "miss": 7.5,
+                "context": "in-color/other"
+              },
+              {
+                "round": 4,
+                "set": "msh",
+                "slot": "hard",
+                "p": 45.8,
+                "grade": 67.3,
+                "miss": 39.6,
+                "context": "tradeoff"
+              },
+              {
+                "round": 5,
+                "set": "msh",
+                "slot": "easy",
+                "p": 79,
+                "grade": 80.5,
+                "miss": 7.4,
+                "context": "in-color/other"
+              },
+              {
+                "round": 6,
+                "set": "hob",
+                "slot": "normal",
+                "p": 72.2,
+                "grade": 76.4,
+                "miss": 15.1,
+                "context": "in-color/other"
+              },
+              {
+                "round": 7,
+                "set": "msh",
+                "slot": "normal",
+                "p": 69.2,
+                "grade": 75.2,
+                "miss": 19.4,
+                "context": "in-color/other"
+              },
+              {
+                "round": 8,
+                "set": "hob",
+                "slot": "split",
+                "p": 30.5,
+                "grade": 87.3,
+                "miss": 81.7,
+                "context": "tradeoff"
+              }
+            ],
+            "balance": 0.258,
+            "T": 63.9,
+            "G": 79.1,
+            "N": 42.2
+          }
+        ]
+      },
+      "latest": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 10,
+        "uniqueDecisionFraction": 0.703,
+        "uniqueCards": 217,
+        "counts": {
+          "easy": 480,
+          "normal": 835,
+          "hard": 240,
+          "split": 365
+        },
+        "evals": 4,
+        "draws": 32,
+        "p50ms": 1,
+        "p95ms": 1,
+        "balance": 0.335,
+        "spread": 0.229,
+        "center": 0.164,
+        "types": 5.896,
+        "cards": 7.767,
+        "novel": 0.304,
+        "offer": 0.502,
+        "ctx": 2.362,
+        "cred": 1.518,
+        "consensus": 0.34,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 61.48,
+        "G": 80.896,
+        "N": 50.213,
+        "rangeT": 19.478,
+        "rangeM": 34.198,
+        "sdT": 2.46,
+        "sdN": 4.453,
+        "sdG": 1.256,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "trk",
+                "slot": "easy",
+                "p": 93.2,
+                "grade": 93.5,
+                "miss": 4.2,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "trk",
+                "slot": "normal",
+                "p": 56.7,
+                "grade": 77.8,
+                "miss": 48.9,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "trk",
+                "slot": "easy",
+                "p": 83,
+                "grade": 84.4,
+                "miss": 8.3,
+                "context": "in-color/other"
+              },
+              {
+                "round": 4,
+                "set": "trk",
+                "slot": "split",
+                "p": 19.9,
+                "grade": 90.8,
+                "miss": 88.5,
+                "context": "off-color"
+              },
+              {
+                "round": 5,
+                "set": "trk",
+                "slot": "split",
+                "p": 31.5,
+                "grade": 90.4,
+                "miss": 86,
+                "context": "tradeoff"
+              },
+              {
+                "round": 6,
+                "set": "trk",
+                "slot": "normal",
+                "p": 64.7,
+                "grade": 75.1,
+                "miss": 29.4,
+                "context": "tradeoff"
+              },
+              {
+                "round": 7,
+                "set": "trk",
+                "slot": "hard",
+                "p": 49.2,
+                "grade": 68.3,
+                "miss": 37.6,
+                "context": "tradeoff"
+              },
+              {
+                "round": 8,
+                "set": "trk",
+                "slot": "normal",
+                "p": 71,
+                "grade": 86,
+                "miss": 51.8,
+                "context": "tradeoff"
+              }
+            ],
+            "balance": 0.579,
+            "T": 58.6,
+            "G": 83.3,
+            "N": 59.6
+          }
+        ]
+      },
+      "powered-cube": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 36,
+        "uniqueDecisionFraction": 0.821,
+        "uniqueCards": 399,
+        "counts": {
+          "normal": 837,
+          "split": 363,
+          "easy": 480,
+          "hard": 240
+        },
+        "evals": 4,
+        "draws": 32,
+        "p50ms": 1,
+        "p95ms": 1,
+        "balance": 0.348,
+        "spread": 0.244,
+        "center": 0.159,
+        "types": 5.696,
+        "cards": 7.896,
+        "novel": 0.479,
+        "offer": 0.534,
+        "ctx": 2.204,
+        "cred": 1.532,
+        "consensus": 0.367,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 60.784,
+        "G": 79.968,
+        "N": 48.712,
+        "rangeT": 22.913,
+        "rangeM": 39.889,
+        "sdT": 2.558,
+        "sdN": 4.353,
+        "sdG": 1.153,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 74.2,
+                "grade": 77,
+                "miss": 10.8,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "powered-cube",
+                "slot": "easy",
+                "p": 89.5,
+                "grade": 89.8,
+                "miss": 2.9,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "powered-cube",
+                "slot": "hard",
+                "p": 46.8,
+                "grade": 71.6,
+                "miss": 46.6,
+                "context": "tradeoff"
+              },
+              {
+                "round": 4,
+                "set": "powered-cube",
+                "slot": "easy",
+                "p": 82.7,
+                "grade": 84.8,
+                "miss": 12,
+                "context": "in-color/other"
+              },
+              {
+                "round": 5,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 44.7,
+                "grade": 77,
+                "miss": 58.5,
+                "context": "tradeoff"
+              },
+              {
+                "round": 6,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 72.7,
+                "grade": 79.1,
+                "miss": 23.6,
+                "context": "tradeoff"
+              },
+              {
+                "round": 7,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 63.5,
+                "grade": 76.2,
+                "miss": 34.9,
+                "context": "tradeoff"
+              },
+              {
+                "round": 8,
+                "set": "powered-cube",
+                "slot": "split",
+                "p": 43.1,
+                "grade": 92.5,
+                "miss": 86.9,
+                "context": "tradeoff"
+              }
+            ],
+            "balance": 0.157,
+            "T": 64.7,
+            "G": 81,
+            "N": 46.3
+          }
+        ]
+      }
+    },
+    "D-incremental-4": {
+      "mixed": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 15,
+        "uniqueDecisionFraction": 0.902,
+        "uniqueCards": 710,
+        "counts": {
+          "normal": 853,
+          "easy": 480,
+          "hard": 240,
+          "split": 347
+        },
+        "evals": 4,
+        "draws": 11,
+        "p50ms": 0,
+        "p95ms": 1,
+        "balance": 0.877,
+        "spread": 0.693,
+        "center": 0.283,
+        "types": 5.338,
+        "cards": 7.958,
+        "novel": 0.561,
+        "offer": 0.573,
+        "ctx": 2.158,
+        "cred": 1.378,
+        "consensus": 0.63,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 61.941,
+        "G": 78.978,
+        "N": 44.425,
+        "rangeT": 21.26,
+        "rangeM": 42.55,
+        "sdT": 2.882,
+        "sdN": 5.601,
+        "sdG": 1.252,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "trk",
+                "slot": "normal",
+                "p": 75.6,
+                "grade": 77.6,
+                "miss": 7.8,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "fra",
+                "slot": "normal",
+                "p": 55.2,
+                "grade": 84.1,
+                "miss": 64.6,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "trk",
+                "slot": "easy",
+                "p": 79.9,
+                "grade": 84.2,
+                "miss": 21.2,
+                "context": "in-color/other"
+              },
+              {
+                "round": 4,
+                "set": "msh",
+                "slot": "hard",
+                "p": 45.8,
+                "grade": 67.3,
+                "miss": 39.6,
+                "context": "tradeoff"
+              },
+              {
+                "round": 5,
+                "set": "msh",
+                "slot": "easy",
+                "p": 79,
+                "grade": 80.5,
+                "miss": 7.4,
+                "context": "in-color/other"
+              },
+              {
+                "round": 6,
+                "set": "hob",
+                "slot": "normal",
+                "p": 74.8,
+                "grade": 75.3,
+                "miss": 2,
+                "context": "in-color/other"
+              },
+              {
+                "round": 7,
+                "set": "msh",
+                "slot": "normal",
+                "p": 75.8,
+                "grade": 78.1,
+                "miss": 9.3,
+                "context": "in-color/other"
+              },
+              {
+                "round": 8,
+                "set": "hob",
+                "slot": "split",
+                "p": 25.2,
+                "grade": 79.9,
+                "miss": 73.2,
+                "context": "tradeoff"
+              }
+            ],
+            "balance": 0.54,
+            "T": 63.9,
+            "G": 78.4,
+            "N": 40.1
+          }
+        ]
+      },
+      "latest": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 7,
+        "uniqueDecisionFraction": 0.71,
+        "uniqueCards": 213,
+        "counts": {
+          "easy": 480,
+          "normal": 835,
+          "hard": 240,
+          "split": 365
+        },
+        "evals": 4,
+        "draws": 11,
+        "p50ms": 0,
+        "p95ms": 1,
+        "balance": 0.547,
+        "spread": 0.395,
+        "center": 0.234,
+        "types": 5.808,
+        "cards": 7.787,
+        "novel": 0.312,
+        "offer": 0.5,
+        "ctx": 2.383,
+        "cred": 1.555,
+        "consensus": 0.311,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 61.334,
+        "G": 80.968,
+        "N": 50.516,
+        "rangeT": 20.002,
+        "rangeM": 33.442,
+        "sdT": 2.695,
+        "sdN": 4.961,
+        "sdG": 1.244,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "trk",
+                "slot": "easy",
+                "p": 89,
+                "grade": 89.4,
+                "miss": 3.1,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "trk",
+                "slot": "normal",
+                "p": 67.6,
+                "grade": 75.8,
+                "miss": 25.5,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "trk",
+                "slot": "easy",
+                "p": 87.3,
+                "grade": 87.8,
+                "miss": 3.7,
+                "context": "in-color/other"
+              },
+              {
+                "round": 4,
+                "set": "trk",
+                "slot": "split",
+                "p": 22.6,
+                "grade": 85.8,
+                "miss": 81.6,
+                "context": "off-color"
+              },
+              {
+                "round": 5,
+                "set": "trk",
+                "slot": "split",
+                "p": 24.7,
+                "grade": 83.8,
+                "miss": 78.5,
+                "context": "tradeoff"
+              },
+              {
+                "round": 6,
+                "set": "trk",
+                "slot": "normal",
+                "p": 41.2,
+                "grade": 76.8,
+                "miss": 60.6,
+                "context": "off-color"
+              },
+              {
+                "round": 7,
+                "set": "trk",
+                "slot": "hard",
+                "p": 28.2,
+                "grade": 70.4,
+                "miss": 58.8,
+                "context": "in-color/other"
+              },
+              {
+                "round": 8,
+                "set": "trk",
+                "slot": "normal",
+                "p": 71,
+                "grade": 86,
+                "miss": 51.8,
+                "context": "tradeoff"
+              }
+            ],
+            "balance": 1.389,
+            "T": 54,
+            "G": 82,
+            "N": 60.9
+          }
+        ]
+      },
+      "powered-cube": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 39,
+        "uniqueDecisionFraction": 0.817,
+        "uniqueCards": 393,
+        "counts": {
+          "normal": 837,
+          "split": 363,
+          "easy": 480,
+          "hard": 240
+        },
+        "evals": 4,
+        "draws": 11,
+        "p50ms": 0.5,
+        "p95ms": 1,
+        "balance": 0.572,
+        "spread": 0.414,
+        "center": 0.244,
+        "types": 5.671,
+        "cards": 7.929,
+        "novel": 0.46,
+        "offer": 0.528,
+        "ctx": 2.212,
+        "cred": 1.551,
+        "consensus": 0.36,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 60.825,
+        "G": 80.149,
+        "N": 49.121,
+        "rangeT": 20.929,
+        "rangeM": 36.741,
+        "sdT": 2.505,
+        "sdN": 4.511,
+        "sdG": 1.225,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 40.2,
+                "grade": 79.3,
+                "miss": 65.5,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "powered-cube",
+                "slot": "easy",
+                "p": 88,
+                "grade": 88.6,
+                "miss": 4.7,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "powered-cube",
+                "slot": "hard",
+                "p": 34,
+                "grade": 59.6,
+                "miss": 38.8,
+                "context": "off-color"
+              },
+              {
+                "round": 4,
+                "set": "powered-cube",
+                "slot": "easy",
+                "p": 87.3,
+                "grade": 88.7,
+                "miss": 10.8,
+                "context": "in-color/other"
+              },
+              {
+                "round": 5,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 59.9,
+                "grade": 77.8,
+                "miss": 44.7,
+                "context": "tradeoff"
+              },
+              {
+                "round": 6,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 53.3,
+                "grade": 76.6,
+                "miss": 50,
+                "context": "in-color/other"
+              },
+              {
+                "round": 7,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 65.8,
+                "grade": 75.6,
+                "miss": 28.5,
+                "context": "in-color/other"
+              },
+              {
+                "round": 8,
+                "set": "powered-cube",
+                "slot": "split",
+                "p": 52.9,
+                "grade": 82.8,
+                "miss": 63.4,
+                "context": "tradeoff"
+              }
+            ],
+            "balance": 0.926,
+            "T": 60.2,
+            "G": 78.6,
+            "N": 46.3
+          }
+        ]
+      }
+    },
+    "D-whole-16": {
+      "mixed": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 15,
+        "uniqueDecisionFraction": 0.894,
+        "uniqueCards": 693,
+        "counts": {
+          "normal": 853,
+          "easy": 480,
+          "hard": 240,
+          "split": 347
+        },
+        "evals": 16,
+        "draws": 128,
+        "p50ms": 2,
+        "p95ms": 2,
+        "balance": 0.175,
+        "spread": 0.113,
+        "center": 0.096,
+        "types": 5.396,
+        "cards": 7.958,
+        "novel": 0.555,
+        "offer": 0.568,
+        "ctx": 2.167,
+        "cred": 1.369,
+        "consensus": 0.645,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 61.694,
+        "G": 78.764,
+        "N": 44.338,
+        "rangeT": 27.108,
+        "rangeM": 50.43,
+        "sdT": 2.357,
+        "sdN": 4.562,
+        "sdG": 1.065,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "trk",
+                "slot": "normal",
+                "p": 75.6,
+                "grade": 77.6,
+                "miss": 7.8,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "fra",
+                "slot": "normal",
+                "p": 55.2,
+                "grade": 84.1,
+                "miss": 64.6,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "trk",
+                "slot": "easy",
+                "p": 88.3,
+                "grade": 88.6,
+                "miss": 3,
+                "context": "in-color/other"
+              },
+              {
+                "round": 4,
+                "set": "msh",
+                "slot": "hard",
+                "p": 22.7,
+                "grade": 72.1,
+                "miss": 63.9,
+                "context": "off-color"
+              },
+              {
+                "round": 5,
+                "set": "msh",
+                "slot": "easy",
+                "p": 82.1,
+                "grade": 82.5,
+                "miss": 2.2,
+                "context": "in-color/other"
+              },
+              {
+                "round": 6,
+                "set": "hob",
+                "slot": "normal",
+                "p": 74.8,
+                "grade": 75.3,
+                "miss": 2,
+                "context": "in-color/other"
+              },
+              {
+                "round": 7,
+                "set": "msh",
+                "slot": "normal",
+                "p": 69.2,
+                "grade": 75.2,
+                "miss": 19.4,
+                "context": "in-color/other"
+              },
+              {
+                "round": 8,
+                "set": "hob",
+                "slot": "split",
+                "p": 38.4,
+                "grade": 82.3,
+                "miss": 71.3,
+                "context": "in-color/other"
+              }
+            ],
+            "balance": 0.331,
+            "T": 63.3,
+            "G": 79.7,
+            "N": 44.7
+          }
+        ]
+      },
+      "latest": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 9,
+        "uniqueDecisionFraction": 0.687,
+        "uniqueCards": 215,
+        "counts": {
+          "easy": 480,
+          "normal": 835,
+          "hard": 240,
+          "split": 365
+        },
+        "evals": 16,
+        "draws": 128,
+        "p50ms": 2,
+        "p95ms": 3,
+        "balance": 0.177,
+        "spread": 0.125,
+        "center": 0.08,
+        "types": 5.8,
+        "cards": 7.817,
+        "novel": 0.306,
+        "offer": 0.492,
+        "ctx": 2.325,
+        "cred": 1.503,
+        "consensus": 0.348,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 61.379,
+        "G": 80.747,
+        "N": 49.985,
+        "rangeT": 20.054,
+        "rangeM": 35.222,
+        "sdT": 2.136,
+        "sdN": 3.89,
+        "sdG": 0.978,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "trk",
+                "slot": "easy",
+                "p": 80.5,
+                "grade": 81.7,
+                "miss": 6.4,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "trk",
+                "slot": "normal",
+                "p": 73.4,
+                "grade": 78.7,
+                "miss": 20.1,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "trk",
+                "slot": "easy",
+                "p": 80.7,
+                "grade": 82.5,
+                "miss": 9.5,
+                "context": "in-color/other"
+              },
+              {
+                "round": 4,
+                "set": "trk",
+                "slot": "split",
+                "p": 34.8,
+                "grade": 86,
+                "miss": 78.6,
+                "context": "tradeoff"
+              },
+              {
+                "round": 5,
+                "set": "trk",
+                "slot": "split",
+                "p": 39.9,
+                "grade": 82.6,
+                "miss": 71,
+                "context": "in-color/other"
+              },
+              {
+                "round": 6,
+                "set": "trk",
+                "slot": "normal",
+                "p": 56.5,
+                "grade": 80.1,
+                "miss": 54.1,
+                "context": "tradeoff"
+              },
+              {
+                "round": 7,
+                "set": "trk",
+                "slot": "hard",
+                "p": 35.5,
+                "grade": 72.1,
+                "miss": 56.7,
+                "context": "off-color"
+              },
+              {
+                "round": 8,
+                "set": "trk",
+                "slot": "normal",
+                "p": 70.6,
+                "grade": 79.9,
+                "miss": 31.4,
+                "context": "tradeoff"
+              }
+            ],
+            "balance": 0.083,
+            "T": 59,
+            "G": 80.4,
+            "N": 52.3
+          }
+        ]
+      },
+      "powered-cube": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 38,
+        "uniqueDecisionFraction": 0.808,
+        "uniqueCards": 393,
+        "counts": {
+          "normal": 837,
+          "split": 363,
+          "easy": 480,
+          "hard": 240
+        },
+        "evals": 16,
+        "draws": 128,
+        "p50ms": 2,
+        "p95ms": 3,
+        "balance": 0.189,
+        "spread": 0.135,
+        "center": 0.084,
+        "types": 5.729,
+        "cards": 7.925,
+        "novel": 0.479,
+        "offer": 0.531,
+        "ctx": 2.204,
+        "cred": 1.511,
+        "consensus": 0.391,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 60.986,
+        "G": 79.917,
+        "N": 48.374,
+        "rangeT": 23.68,
+        "rangeM": 40.148,
+        "sdT": 2.152,
+        "sdN": 3.589,
+        "sdG": 0.923,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 49.6,
+                "grade": 78.6,
+                "miss": 57.4,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "powered-cube",
+                "slot": "easy",
+                "p": 86.6,
+                "grade": 87.3,
+                "miss": 5.6,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "powered-cube",
+                "slot": "hard",
+                "p": 53.9,
+                "grade": 70.5,
+                "miss": 36,
+                "context": "tradeoff"
+              },
+              {
+                "round": 4,
+                "set": "powered-cube",
+                "slot": "easy",
+                "p": 92.3,
+                "grade": 92.6,
+                "miss": 4.9,
+                "context": "in-color/other"
+              },
+              {
+                "round": 5,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 56.4,
+                "grade": 75.2,
+                "miss": 43.1,
+                "context": "in-color/other"
+              },
+              {
+                "round": 6,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 73.5,
+                "grade": 77,
+                "miss": 13,
+                "context": "in-color/other"
+              },
+              {
+                "round": 7,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 69,
+                "grade": 76.6,
+                "miss": 24.5,
+                "context": "tradeoff"
+              },
+              {
+                "round": 8,
+                "set": "powered-cube",
+                "slot": "split",
+                "p": 41.5,
+                "grade": 88.3,
+                "miss": 80.1,
+                "context": "tradeoff"
+              }
+            ],
+            "balance": 0.194,
+            "T": 65.3,
+            "G": 80.8,
+            "N": 44.5
+          }
+        ]
+      }
+    },
+    "D-incremental-16": {
+      "mixed": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 15,
+        "uniqueDecisionFraction": 0.893,
+        "uniqueCards": 695,
+        "counts": {
+          "normal": 853,
+          "easy": 480,
+          "hard": 240,
+          "split": 347
+        },
+        "evals": 16,
+        "draws": 23,
+        "p50ms": 1,
+        "p95ms": 1,
+        "balance": 0.29,
+        "spread": 0.245,
+        "center": 0.069,
+        "types": 5.325,
+        "cards": 7.958,
+        "novel": 0.56,
+        "offer": 0.571,
+        "ctx": 2.163,
+        "cred": 1.36,
+        "consensus": 0.633,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 61.545,
+        "G": 78.601,
+        "N": 44.112,
+        "rangeT": 24.688,
+        "rangeM": 48.402,
+        "sdT": 2.349,
+        "sdN": 4.366,
+        "sdG": 0.761,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "trk",
+                "slot": "normal",
+                "p": 67.9,
+                "grade": 75.6,
+                "miss": 24.1,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "fra",
+                "slot": "normal",
+                "p": 55.2,
+                "grade": 84.1,
+                "miss": 64.6,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "trk",
+                "slot": "easy",
+                "p": 85.4,
+                "grade": 86.1,
+                "miss": 5.1,
+                "context": "in-color/other"
+              },
+              {
+                "round": 4,
+                "set": "msh",
+                "slot": "hard",
+                "p": 45.8,
+                "grade": 67.3,
+                "miss": 39.6,
+                "context": "tradeoff"
+              },
+              {
+                "round": 5,
+                "set": "msh",
+                "slot": "easy",
+                "p": 79,
+                "grade": 80.5,
+                "miss": 7.4,
+                "context": "in-color/other"
+              },
+              {
+                "round": 6,
+                "set": "hob",
+                "slot": "normal",
+                "p": 74.8,
+                "grade": 75.3,
+                "miss": 2,
+                "context": "in-color/other"
+              },
+              {
+                "round": 7,
+                "set": "msh",
+                "slot": "normal",
+                "p": 75.4,
+                "grade": 76.7,
+                "miss": 5.2,
+                "context": "in-color/other"
+              },
+              {
+                "round": 8,
+                "set": "hob",
+                "slot": "split",
+                "p": 30.5,
+                "grade": 87.3,
+                "miss": 81.7,
+                "context": "tradeoff"
+              }
+            ],
+            "balance": 0.187,
+            "T": 64.3,
+            "G": 79.1,
+            "N": 41.6
+          }
+        ]
+      },
+      "latest": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 8,
+        "uniqueDecisionFraction": 0.707,
+        "uniqueCards": 217,
+        "counts": {
+          "easy": 480,
+          "normal": 835,
+          "hard": 240,
+          "split": 365
+        },
+        "evals": 16,
+        "draws": 23,
+        "p50ms": 1,
+        "p95ms": 1,
+        "balance": 0.224,
+        "spread": 0.188,
+        "center": 0.056,
+        "types": 5.854,
+        "cards": 7.796,
+        "novel": 0.305,
+        "offer": 0.496,
+        "ctx": 2.379,
+        "cred": 1.531,
+        "consensus": 0.34,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 61.316,
+        "G": 80.769,
+        "N": 50.126,
+        "rangeT": 20.945,
+        "rangeM": 35.885,
+        "sdT": 1.927,
+        "sdN": 3.761,
+        "sdG": 0.79,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "trk",
+                "slot": "easy",
+                "p": 88.5,
+                "grade": 89,
+                "miss": 4.1,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "trk",
+                "slot": "normal",
+                "p": 74.3,
+                "grade": 79,
+                "miss": 18.5,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "trk",
+                "slot": "easy",
+                "p": 77.8,
+                "grade": 81.8,
+                "miss": 18.1,
+                "context": "in-color/other"
+              },
+              {
+                "round": 4,
+                "set": "trk",
+                "slot": "split",
+                "p": 22.1,
+                "grade": 79.6,
+                "miss": 73.8,
+                "context": "tradeoff"
+              },
+              {
+                "round": 5,
+                "set": "trk",
+                "slot": "split",
+                "p": 22,
+                "grade": 83.3,
+                "miss": 78.6,
+                "context": "tradeoff"
+              },
+              {
+                "round": 6,
+                "set": "trk",
+                "slot": "normal",
+                "p": 66.8,
+                "grade": 76.6,
+                "miss": 29.6,
+                "context": "tradeoff"
+              },
+              {
+                "round": 7,
+                "set": "trk",
+                "slot": "hard",
+                "p": 47.3,
+                "grade": 72.8,
+                "miss": 48.4,
+                "context": "tradeoff"
+              },
+              {
+                "round": 8,
+                "set": "trk",
+                "slot": "normal",
+                "p": 71,
+                "grade": 86,
+                "miss": 51.8,
+                "context": "tradeoff"
+              }
+            ],
+            "balance": 0.392,
+            "T": 58.7,
+            "G": 81,
+            "N": 54
+          }
+        ]
+      },
+      "powered-cube": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 38,
+        "uniqueDecisionFraction": 0.816,
+        "uniqueCards": 401,
+        "counts": {
+          "normal": 837,
+          "split": 363,
+          "easy": 480,
+          "hard": 240
+        },
+        "evals": 16,
+        "draws": 23,
+        "p50ms": 1,
+        "p95ms": 1,
+        "balance": 0.223,
+        "spread": 0.195,
+        "center": 0.044,
+        "types": 5.742,
+        "cards": 7.883,
+        "novel": 0.471,
+        "offer": 0.54,
+        "ctx": 2.2,
+        "cred": 1.516,
+        "consensus": 0.387,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 60.959,
+        "G": 79.999,
+        "N": 48.619,
+        "rangeT": 22.686,
+        "rangeM": 40.036,
+        "sdT": 1.813,
+        "sdN": 3.643,
+        "sdG": 0.726,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 75.7,
+                "grade": 78.5,
+                "miss": 11.6,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "powered-cube",
+                "slot": "easy",
+                "p": 90.6,
+                "grade": 90.9,
+                "miss": 2.6,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "powered-cube",
+                "slot": "hard",
+                "p": 34,
+                "grade": 59.6,
+                "miss": 38.8,
+                "context": "off-color"
+              },
+              {
+                "round": 4,
+                "set": "powered-cube",
+                "slot": "easy",
+                "p": 86,
+                "grade": 87.2,
+                "miss": 8.2,
+                "context": "in-color/other"
+              },
+              {
+                "round": 5,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 59.9,
+                "grade": 77.8,
+                "miss": 44.7,
+                "context": "tradeoff"
+              },
+              {
+                "round": 6,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 51.5,
+                "grade": 77.3,
+                "miss": 53.2,
+                "context": "tradeoff"
+              },
+              {
+                "round": 7,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 67.4,
+                "grade": 77.1,
+                "miss": 29.6,
+                "context": "tradeoff"
+              },
+              {
+                "round": 8,
+                "set": "powered-cube",
+                "slot": "split",
+                "p": 36.3,
+                "grade": 89.1,
+                "miss": 83,
+                "context": "tradeoff"
+              }
+            ],
+            "balance": 0.063,
+            "T": 62.7,
+            "G": 79.7,
+            "N": 45.6
+          }
+        ]
+      }
+    },
+    "D-whole-50": {
+      "mixed": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 14,
+        "uniqueDecisionFraction": 0.889,
+        "uniqueCards": 689,
+        "counts": {
+          "normal": 853,
+          "easy": 480,
+          "hard": 240,
+          "split": 347
+        },
+        "evals": 50,
+        "draws": 400,
+        "p50ms": 4,
+        "p95ms": 6,
+        "balance": 0.106,
+        "spread": 0.068,
+        "center": 0.058,
+        "types": 5.362,
+        "cards": 7.954,
+        "novel": 0.569,
+        "offer": 0.564,
+        "ctx": 2.175,
+        "cred": 1.362,
+        "consensus": 0.645,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 61.684,
+        "G": 78.64,
+        "N": 44.048,
+        "rangeT": 27.728,
+        "rangeM": 50.864,
+        "sdT": 2.25,
+        "sdN": 4.212,
+        "sdG": 0.919,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "trk",
+                "slot": "normal",
+                "p": 62.2,
+                "grade": 77.3,
+                "miss": 40,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "fra",
+                "slot": "normal",
+                "p": 73.9,
+                "grade": 75.2,
+                "miss": 4.9,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "trk",
+                "slot": "easy",
+                "p": 83.5,
+                "grade": 84.5,
+                "miss": 6.1,
+                "context": "in-color/other"
+              },
+              {
+                "round": 4,
+                "set": "msh",
+                "slot": "hard",
+                "p": 33.6,
+                "grade": 42.8,
+                "miss": 13.8,
+                "context": "off-color"
+              },
+              {
+                "round": 5,
+                "set": "msh",
+                "slot": "easy",
+                "p": 93.3,
+                "grade": 93.3,
+                "miss": 0.5,
+                "context": "in-color/other"
+              },
+              {
+                "round": 6,
+                "set": "hob",
+                "slot": "normal",
+                "p": 42.9,
+                "grade": 77.2,
+                "miss": 60,
+                "context": "tradeoff"
+              },
+              {
+                "round": 7,
+                "set": "msh",
+                "slot": "normal",
+                "p": 69.1,
+                "grade": 75.4,
+                "miss": 20.4,
+                "context": "in-color/other"
+              },
+              {
+                "round": 8,
+                "set": "hob",
+                "slot": "split",
+                "p": 32.8,
+                "grade": 82,
+                "miss": 73.2,
+                "context": "in-color/other"
+              }
+            ],
+            "balance": 0.3,
+            "T": 61.4,
+            "G": 76,
+            "N": 37.7
+          }
+        ]
+      },
+      "latest": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 8,
+        "uniqueDecisionFraction": 0.688,
+        "uniqueCards": 215,
+        "counts": {
+          "easy": 480,
+          "normal": 835,
+          "hard": 240,
+          "split": 365
+        },
+        "evals": 50,
+        "draws": 400,
+        "p50ms": 5,
+        "p95ms": 7,
+        "balance": 0.121,
+        "spread": 0.086,
+        "center": 0.053,
+        "types": 5.783,
+        "cards": 7.829,
+        "novel": 0.295,
+        "offer": 0.504,
+        "ctx": 2.321,
+        "cred": 1.514,
+        "consensus": 0.333,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 61.24,
+        "G": 80.727,
+        "N": 50.127,
+        "rangeT": 20.147,
+        "rangeM": 36.426,
+        "sdT": 1.905,
+        "sdN": 3.787,
+        "sdG": 0.908,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "trk",
+                "slot": "easy",
+                "p": 92,
+                "grade": 93.1,
+                "miss": 13.3,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "trk",
+                "slot": "normal",
+                "p": 61.7,
+                "grade": 76.8,
+                "miss": 39.4,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "trk",
+                "slot": "easy",
+                "p": 80.7,
+                "grade": 82.5,
+                "miss": 9.5,
+                "context": "in-color/other"
+              },
+              {
+                "round": 4,
+                "set": "trk",
+                "slot": "split",
+                "p": 35.1,
+                "grade": 91.2,
+                "miss": 86.4,
+                "context": "in-color/other"
+              },
+              {
+                "round": 5,
+                "set": "trk",
+                "slot": "split",
+                "p": 38.9,
+                "grade": 87.8,
+                "miss": 80.1,
+                "context": "in-color/other"
+              },
+              {
+                "round": 6,
+                "set": "trk",
+                "slot": "normal",
+                "p": 54.3,
+                "grade": 77.8,
+                "miss": 51.4,
+                "context": "in-color/other"
+              },
+              {
+                "round": 7,
+                "set": "trk",
+                "slot": "hard",
+                "p": 40.8,
+                "grade": 65.5,
+                "miss": 41.7,
+                "context": "off-color"
+              },
+              {
+                "round": 8,
+                "set": "trk",
+                "slot": "normal",
+                "p": 70.7,
+                "grade": 77.9,
+                "miss": 24.6,
+                "context": "tradeoff"
+              }
+            ],
+            "balance": 0.128,
+            "T": 59.3,
+            "G": 81.6,
+            "N": 54.8
+          }
+        ]
+      },
+      "powered-cube": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 39,
+        "uniqueDecisionFraction": 0.801,
+        "uniqueCards": 386,
+        "counts": {
+          "normal": 837,
+          "split": 363,
+          "easy": 480,
+          "hard": 240
+        },
+        "evals": 50,
+        "draws": 400,
+        "p50ms": 6,
+        "p95ms": 7,
+        "balance": 0.118,
+        "spread": 0.09,
+        "center": 0.044,
+        "types": 5.787,
+        "cards": 7.892,
+        "novel": 0.482,
+        "offer": 0.53,
+        "ctx": 2.175,
+        "cred": 1.528,
+        "consensus": 0.377,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 61.017,
+        "G": 79.981,
+        "N": 48.506,
+        "rangeT": 24.697,
+        "rangeM": 40.839,
+        "sdT": 1.913,
+        "sdN": 3.398,
+        "sdG": 0.729,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 61.1,
+                "grade": 76.2,
+                "miss": 38.7,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "powered-cube",
+                "slot": "easy",
+                "p": 95.7,
+                "grade": 95.8,
+                "miss": 2.2,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "powered-cube",
+                "slot": "hard",
+                "p": 24.7,
+                "grade": 70.3,
+                "miss": 60.6,
+                "context": "off-color"
+              },
+              {
+                "round": 4,
+                "set": "powered-cube",
+                "slot": "easy",
+                "p": 82.3,
+                "grade": 84.2,
+                "miss": 10.9,
+                "context": "in-color/other"
+              },
+              {
+                "round": 5,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 71.6,
+                "grade": 77.5,
+                "miss": 20.9,
+                "context": "tradeoff"
+              },
+              {
+                "round": 6,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 73.1,
+                "grade": 79.7,
+                "miss": 24.4,
+                "context": "in-color/other"
+              },
+              {
+                "round": 7,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 49.1,
+                "grade": 76,
+                "miss": 52.8,
+                "context": "tradeoff"
+              },
+              {
+                "round": 8,
+                "set": "powered-cube",
+                "slot": "split",
+                "p": 53.3,
+                "grade": 79.7,
+                "miss": 56.5,
+                "context": "in-color/other"
+              }
+            ],
+            "balance": 0.079,
+            "T": 63.9,
+            "G": 79.9,
+            "N": 44.4
+          }
+        ]
+      }
+    },
+    "D-incremental-50": {
+      "mixed": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 14,
+        "uniqueDecisionFraction": 0.889,
+        "uniqueCards": 692,
+        "counts": {
+          "normal": 853,
+          "easy": 480,
+          "hard": 240,
+          "split": 347
+        },
+        "evals": 50,
+        "draws": 57,
+        "p50ms": 1,
+        "p95ms": 2,
+        "balance": 0.104,
+        "spread": 0.095,
+        "center": 0.014,
+        "types": 5.367,
+        "cards": 7.963,
+        "novel": 0.559,
+        "offer": 0.564,
+        "ctx": 2.196,
+        "cred": 1.36,
+        "consensus": 0.637,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 61.582,
+        "G": 78.549,
+        "N": 43.968,
+        "rangeT": 26.471,
+        "rangeM": 50.412,
+        "sdT": 1.992,
+        "sdN": 3.869,
+        "sdG": 0.488,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "trk",
+                "slot": "normal",
+                "p": 67.9,
+                "grade": 75.6,
+                "miss": 24.1,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "fra",
+                "slot": "normal",
+                "p": 43.1,
+                "grade": 75.9,
+                "miss": 57.7,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "trk",
+                "slot": "easy",
+                "p": 89.8,
+                "grade": 90,
+                "miss": 1.6,
+                "context": "in-color/other"
+              },
+              {
+                "round": 4,
+                "set": "msh",
+                "slot": "hard",
+                "p": 54.5,
+                "grade": 68,
+                "miss": 29.7,
+                "context": "in-color/other"
+              },
+              {
+                "round": 5,
+                "set": "msh",
+                "slot": "easy",
+                "p": 79,
+                "grade": 80.5,
+                "miss": 7.4,
+                "context": "in-color/other"
+              },
+              {
+                "round": 6,
+                "set": "hob",
+                "slot": "normal",
+                "p": 74.3,
+                "grade": 75.8,
+                "miss": 5.7,
+                "context": "in-color/other"
+              },
+              {
+                "round": 7,
+                "set": "msh",
+                "slot": "normal",
+                "p": 75.8,
+                "grade": 78.1,
+                "miss": 9.3,
+                "context": "in-color/other"
+              },
+              {
+                "round": 8,
+                "set": "hob",
+                "slot": "split",
+                "p": 21,
+                "grade": 81.5,
+                "miss": 76.5,
+                "context": "tradeoff"
+              }
+            ],
+            "balance": 0.077,
+            "T": 63.2,
+            "G": 78.2,
+            "N": 40.7
+          }
+        ]
+      },
+      "latest": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 9,
+        "uniqueDecisionFraction": 0.695,
+        "uniqueCards": 217,
+        "counts": {
+          "easy": 480,
+          "normal": 835,
+          "hard": 240,
+          "split": 365
+        },
+        "evals": 50,
+        "draws": 57,
+        "p50ms": 1,
+        "p95ms": 2,
+        "balance": 0.1,
+        "spread": 0.092,
+        "center": 0.012,
+        "types": 5.767,
+        "cards": 7.829,
+        "novel": 0.32,
+        "offer": 0.492,
+        "ctx": 2.283,
+        "cred": 1.51,
+        "consensus": 0.342,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 61.121,
+        "G": 80.673,
+        "N": 50.131,
+        "rangeT": 20.707,
+        "rangeM": 37.38,
+        "sdT": 1.818,
+        "sdN": 3.539,
+        "sdG": 0.572,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "trk",
+                "slot": "easy",
+                "p": 83.6,
+                "grade": 84.8,
+                "miss": 7.4,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "trk",
+                "slot": "normal",
+                "p": 74.3,
+                "grade": 79,
+                "miss": 18.5,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "trk",
+                "slot": "easy",
+                "p": 83.3,
+                "grade": 84.8,
+                "miss": 8.6,
+                "context": "in-color/other"
+              },
+              {
+                "round": 4,
+                "set": "trk",
+                "slot": "split",
+                "p": 36.5,
+                "grade": 91.9,
+                "miss": 87.3,
+                "context": "tradeoff"
+              },
+              {
+                "round": 5,
+                "set": "trk",
+                "slot": "split",
+                "p": 42.7,
+                "grade": 82.2,
+                "miss": 68.8,
+                "context": "tradeoff"
+              },
+              {
+                "round": 6,
+                "set": "trk",
+                "slot": "normal",
+                "p": 54.3,
+                "grade": 77.8,
+                "miss": 51.4,
+                "context": "in-color/other"
+              },
+              {
+                "round": 7,
+                "set": "trk",
+                "slot": "hard",
+                "p": 28.9,
+                "grade": 69,
+                "miss": 56.4,
+                "context": "tradeoff"
+              },
+              {
+                "round": 8,
+                "set": "trk",
+                "slot": "normal",
+                "p": 69.4,
+                "grade": 80.1,
+                "miss": 35,
+                "context": "in-color/other"
+              }
+            ],
+            "balance": 0.051,
+            "T": 59.1,
+            "G": 81.2,
+            "N": 54
+          }
+        ]
+      },
+      "powered-cube": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 38,
+        "uniqueDecisionFraction": 0.807,
+        "uniqueCards": 385,
+        "counts": {
+          "normal": 837,
+          "split": 363,
+          "easy": 480,
+          "hard": 240
+        },
+        "evals": 50,
+        "draws": 57,
+        "p50ms": 2,
+        "p95ms": 2,
+        "balance": 0.102,
+        "spread": 0.095,
+        "center": 0.011,
+        "types": 5.662,
+        "cards": 7.908,
+        "novel": 0.459,
+        "offer": 0.527,
+        "ctx": 2.192,
+        "cred": 1.512,
+        "consensus": 0.381,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 60.947,
+        "G": 79.938,
+        "N": 48.49,
+        "rangeT": 24.185,
+        "rangeM": 40.733,
+        "sdT": 1.684,
+        "sdN": 3.355,
+        "sdG": 0.523,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 49.6,
+                "grade": 78.6,
+                "miss": 57.4,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "powered-cube",
+                "slot": "easy",
+                "p": 84.6,
+                "grade": 87.3,
+                "miss": 17.5,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "powered-cube",
+                "slot": "hard",
+                "p": 32.7,
+                "grade": 73.6,
+                "miss": 60.8,
+                "context": "tradeoff"
+              },
+              {
+                "round": 4,
+                "set": "powered-cube",
+                "slot": "easy",
+                "p": 76.8,
+                "grade": 81.1,
+                "miss": 18.7,
+                "context": "in-color/other"
+              },
+              {
+                "round": 5,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 59.9,
+                "grade": 77.8,
+                "miss": 44.7,
+                "context": "tradeoff"
+              },
+              {
+                "round": 6,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 74.9,
+                "grade": 80.4,
+                "miss": 22.1,
+                "context": "in-color/other"
+              },
+              {
+                "round": 7,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 69.1,
+                "grade": 77.1,
+                "miss": 26.1,
+                "context": "tradeoff"
+              },
+              {
+                "round": 8,
+                "set": "powered-cube",
+                "slot": "split",
+                "p": 54.5,
+                "grade": 81.1,
+                "miss": 58.5,
+                "context": "tradeoff"
+              }
+            ],
+            "balance": 0.05,
+            "T": 62.8,
+            "G": 79.6,
+            "N": 45.3
+          }
+        ]
+      }
+    },
+    "E-whole-4": {
+      "mixed": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 15,
+        "uniqueDecisionFraction": 0.889,
+        "uniqueCards": 707,
+        "counts": {
+          "normal": 853,
+          "easy": 480,
+          "hard": 240,
+          "split": 347
+        },
+        "evals": 4,
+        "draws": 32,
+        "p50ms": 1,
+        "p95ms": 1,
+        "balance": 0.42,
+        "spread": 0.286,
+        "center": 0.207,
+        "types": 5.442,
+        "cards": 7.958,
+        "novel": 0.591,
+        "offer": 0.572,
+        "ctx": 2.217,
+        "cred": 1.373,
+        "consensus": 0.631,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 61.6,
+        "G": 78.851,
+        "N": 44.602,
+        "rangeT": 25.268,
+        "rangeM": 48.528,
+        "sdT": 2.814,
+        "sdN": 5.484,
+        "sdG": 1.274,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "trk",
+                "slot": "normal",
+                "p": 75.6,
+                "grade": 77.6,
+                "miss": 7.8,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "fra",
+                "slot": "normal",
+                "p": 55.2,
+                "grade": 84.1,
+                "miss": 64.6,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "trk",
+                "slot": "easy",
+                "p": 83.3,
+                "grade": 84.6,
+                "miss": 7.5,
+                "context": "in-color/other"
+              },
+              {
+                "round": 4,
+                "set": "msh",
+                "slot": "hard",
+                "p": 45.8,
+                "grade": 67.3,
+                "miss": 39.6,
+                "context": "tradeoff"
+              },
+              {
+                "round": 5,
+                "set": "msh",
+                "slot": "easy",
+                "p": 79,
+                "grade": 80.5,
+                "miss": 7.4,
+                "context": "in-color/other"
+              },
+              {
+                "round": 6,
+                "set": "hob",
+                "slot": "normal",
+                "p": 72.2,
+                "grade": 76.4,
+                "miss": 15.1,
+                "context": "in-color/other"
+              },
+              {
+                "round": 7,
+                "set": "msh",
+                "slot": "normal",
+                "p": 69.2,
+                "grade": 75.2,
+                "miss": 19.4,
+                "context": "in-color/other"
+              },
+              {
+                "round": 8,
+                "set": "hob",
+                "slot": "split",
+                "p": 30.5,
+                "grade": 87.3,
+                "miss": 81.7,
+                "context": "tradeoff"
+              }
+            ],
+            "balance": 0.258,
+            "T": 63.9,
+            "G": 79.1,
+            "N": 42.2
+          }
+        ]
+      },
+      "latest": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 9,
+        "uniqueDecisionFraction": 0.702,
+        "uniqueCards": 217,
+        "counts": {
+          "easy": 480,
+          "normal": 835,
+          "hard": 240,
+          "split": 365
+        },
+        "evals": 4,
+        "draws": 32,
+        "p50ms": 1,
+        "p95ms": 1,
+        "balance": 0.329,
+        "spread": 0.219,
+        "center": 0.169,
+        "types": 5.888,
+        "cards": 7.858,
+        "novel": 0.31,
+        "offer": 0.495,
+        "ctx": 2.396,
+        "cred": 1.506,
+        "consensus": 0.321,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 61.351,
+        "G": 80.802,
+        "N": 50.138,
+        "rangeT": 19.48,
+        "rangeM": 34.744,
+        "sdT": 2.545,
+        "sdN": 4.238,
+        "sdG": 1.214,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "trk",
+                "slot": "easy",
+                "p": 80.8,
+                "grade": 83,
+                "miss": 11.1,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "trk",
+                "slot": "normal",
+                "p": 70.7,
+                "grade": 79.2,
+                "miss": 29.1,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "trk",
+                "slot": "easy",
+                "p": 83.3,
+                "grade": 84.8,
+                "miss": 8.6,
+                "context": "in-color/other"
+              },
+              {
+                "round": 4,
+                "set": "trk",
+                "slot": "split",
+                "p": 32,
+                "grade": 80.3,
+                "miss": 71,
+                "context": "tradeoff"
+              },
+              {
+                "round": 5,
+                "set": "trk",
+                "slot": "split",
+                "p": 33.2,
+                "grade": 81.4,
+                "miss": 72.1,
+                "context": "off-color"
+              },
+              {
+                "round": 6,
+                "set": "trk",
+                "slot": "normal",
+                "p": 64.1,
+                "grade": 80.2,
+                "miss": 44.9,
+                "context": "tradeoff"
+              },
+              {
+                "round": 7,
+                "set": "trk",
+                "slot": "hard",
+                "p": 40.7,
+                "grade": 66.7,
+                "miss": 43.9,
+                "context": "tradeoff"
+              },
+              {
+                "round": 8,
+                "set": "trk",
+                "slot": "normal",
+                "p": 67.7,
+                "grade": 79.6,
+                "miss": 36.8,
+                "context": "in-color/other"
+              }
+            ],
+            "balance": 0.522,
+            "T": 59.1,
+            "G": 79.4,
+            "N": 49.7
+          }
+        ]
+      },
+      "powered-cube": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 38,
+        "uniqueDecisionFraction": 0.82,
+        "uniqueCards": 399,
+        "counts": {
+          "normal": 837,
+          "split": 363,
+          "easy": 480,
+          "hard": 240
+        },
+        "evals": 4,
+        "draws": 32,
+        "p50ms": 1,
+        "p95ms": 1,
+        "balance": 0.367,
+        "spread": 0.262,
+        "center": 0.161,
+        "types": 5.908,
+        "cards": 7.917,
+        "novel": 0.48,
+        "offer": 0.523,
+        "ctx": 2.292,
+        "cred": 1.528,
+        "consensus": 0.353,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 60.866,
+        "G": 79.936,
+        "N": 48.533,
+        "rangeT": 22.008,
+        "rangeM": 38.209,
+        "sdT": 2.39,
+        "sdN": 4.351,
+        "sdG": 1.132,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 55.4,
+                "grade": 76.2,
+                "miss": 46.6,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "powered-cube",
+                "slot": "easy",
+                "p": 80.5,
+                "grade": 82,
+                "miss": 7.7,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "powered-cube",
+                "slot": "hard",
+                "p": 47.3,
+                "grade": 65.4,
+                "miss": 34.3,
+                "context": "tradeoff"
+              },
+              {
+                "round": 4,
+                "set": "powered-cube",
+                "slot": "easy",
+                "p": 82.7,
+                "grade": 84.8,
+                "miss": 12,
+                "context": "in-color/other"
+              },
+              {
+                "round": 5,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 74.5,
+                "grade": 79,
+                "miss": 17.7,
+                "context": "in-color/other"
+              },
+              {
+                "round": 6,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 71,
+                "grade": 80.8,
+                "miss": 33.7,
+                "context": "in-color/other"
+              },
+              {
+                "round": 7,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 51.9,
+                "grade": 75.5,
+                "miss": 49,
+                "context": "tradeoff"
+              },
+              {
+                "round": 8,
+                "set": "powered-cube",
+                "slot": "split",
+                "p": 43.1,
+                "grade": 92.5,
+                "miss": 86.9,
+                "context": "tradeoff"
+              }
+            ],
+            "balance": 0.199,
+            "T": 63.3,
+            "G": 79.5,
+            "N": 44.2
+          }
+        ]
+      }
+    },
+    "E-incremental-4": {
+      "mixed": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 15,
+        "uniqueDecisionFraction": 0.889,
+        "uniqueCards": 703,
+        "counts": {
+          "normal": 853,
+          "easy": 480,
+          "hard": 240,
+          "split": 347
+        },
+        "evals": 4,
+        "draws": 11,
+        "p50ms": 0,
+        "p95ms": 1,
+        "balance": 0.832,
+        "spread": 0.647,
+        "center": 0.285,
+        "types": 5.367,
+        "cards": 7.954,
+        "novel": 0.569,
+        "offer": 0.57,
+        "ctx": 2.188,
+        "cred": 1.365,
+        "consensus": 0.631,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 61.844,
+        "G": 78.77,
+        "N": 44.024,
+        "rangeT": 21.206,
+        "rangeM": 43.183,
+        "sdT": 2.92,
+        "sdN": 5.547,
+        "sdG": 1.282,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "trk",
+                "slot": "normal",
+                "p": 72.5,
+                "grade": 75.7,
+                "miss": 11.4,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "fra",
+                "slot": "normal",
+                "p": 55.2,
+                "grade": 84.1,
+                "miss": 64.6,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "trk",
+                "slot": "easy",
+                "p": 88.3,
+                "grade": 88.6,
+                "miss": 3,
+                "context": "in-color/other"
+              },
+              {
+                "round": 4,
+                "set": "msh",
+                "slot": "hard",
+                "p": 45.8,
+                "grade": 67.3,
+                "miss": 39.6,
+                "context": "tradeoff"
+              },
+              {
+                "round": 5,
+                "set": "msh",
+                "slot": "easy",
+                "p": 79,
+                "grade": 80.5,
+                "miss": 7.4,
+                "context": "in-color/other"
+              },
+              {
+                "round": 6,
+                "set": "hob",
+                "slot": "normal",
+                "p": 74.8,
+                "grade": 75.3,
+                "miss": 2,
+                "context": "in-color/other"
+              },
+              {
+                "round": 7,
+                "set": "msh",
+                "slot": "normal",
+                "p": 75.8,
+                "grade": 78.1,
+                "miss": 9.3,
+                "context": "in-color/other"
+              },
+              {
+                "round": 8,
+                "set": "hob",
+                "slot": "split",
+                "p": 25.2,
+                "grade": 79.9,
+                "miss": 73.2,
+                "context": "tradeoff"
+              }
+            ],
+            "balance": 0.46,
+            "T": 64.6,
+            "G": 78.7,
+            "N": 39.9
+          }
+        ]
+      },
+      "latest": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 7,
+        "uniqueDecisionFraction": 0.701,
+        "uniqueCards": 215,
+        "counts": {
+          "easy": 480,
+          "normal": 835,
+          "hard": 240,
+          "split": 365
+        },
+        "evals": 4,
+        "draws": 11,
+        "p50ms": 0,
+        "p95ms": 1,
+        "balance": 0.494,
+        "spread": 0.349,
+        "center": 0.224,
+        "types": 5.771,
+        "cards": 7.842,
+        "novel": 0.315,
+        "offer": 0.499,
+        "ctx": 2.379,
+        "cred": 1.534,
+        "consensus": 0.318,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 61.47,
+        "G": 80.994,
+        "N": 50.449,
+        "rangeT": 19.174,
+        "rangeM": 32.949,
+        "sdT": 2.594,
+        "sdN": 4.778,
+        "sdG": 1.305,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "trk",
+                "slot": "easy",
+                "p": 80.4,
+                "grade": 82.2,
+                "miss": 9.4,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "trk",
+                "slot": "normal",
+                "p": 61.6,
+                "grade": 75.6,
+                "miss": 36.6,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "trk",
+                "slot": "easy",
+                "p": 84.7,
+                "grade": 86.7,
+                "miss": 12.8,
+                "context": "in-color/other"
+              },
+              {
+                "round": 4,
+                "set": "trk",
+                "slot": "split",
+                "p": 31,
+                "grade": 90.9,
+                "miss": 86.8,
+                "context": "off-color"
+              },
+              {
+                "round": 5,
+                "set": "trk",
+                "slot": "split",
+                "p": 33.7,
+                "grade": 86.9,
+                "miss": 80.2,
+                "context": "in-color/other"
+              },
+              {
+                "round": 6,
+                "set": "trk",
+                "slot": "normal",
+                "p": 75,
+                "grade": 80.8,
+                "miss": 23.4,
+                "context": "tradeoff"
+              },
+              {
+                "round": 7,
+                "set": "trk",
+                "slot": "hard",
+                "p": 47.3,
+                "grade": 72.8,
+                "miss": 48.4,
+                "context": "tradeoff"
+              },
+              {
+                "round": 8,
+                "set": "trk",
+                "slot": "normal",
+                "p": 74,
+                "grade": 84.8,
+                "miss": 41.4,
+                "context": "tradeoff"
+              }
+            ],
+            "balance": 0.509,
+            "T": 61,
+            "G": 82.6,
+            "N": 55.4
+          }
+        ]
+      },
+      "powered-cube": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 39,
+        "uniqueDecisionFraction": 0.824,
+        "uniqueCards": 386,
+        "counts": {
+          "normal": 837,
+          "split": 363,
+          "easy": 480,
+          "hard": 240
+        },
+        "evals": 4,
+        "draws": 11,
+        "p50ms": 0,
+        "p95ms": 1,
+        "balance": 0.571,
+        "spread": 0.427,
+        "center": 0.221,
+        "types": 5.692,
+        "cards": 7.912,
+        "novel": 0.473,
+        "offer": 0.525,
+        "ctx": 2.25,
+        "cred": 1.552,
+        "consensus": 0.346,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 60.662,
+        "G": 80.081,
+        "N": 49.138,
+        "rangeT": 20.834,
+        "rangeM": 36.755,
+        "sdT": 2.598,
+        "sdN": 4.503,
+        "sdG": 1.137,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 40.2,
+                "grade": 79.3,
+                "miss": 65.5,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "powered-cube",
+                "slot": "easy",
+                "p": 88,
+                "grade": 88.6,
+                "miss": 4.7,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "powered-cube",
+                "slot": "hard",
+                "p": 40,
+                "grade": 73.6,
+                "miss": 55.9,
+                "context": "tradeoff"
+              },
+              {
+                "round": 4,
+                "set": "powered-cube",
+                "slot": "easy",
+                "p": 87.3,
+                "grade": 89.5,
+                "miss": 17.4,
+                "context": "in-color/other"
+              },
+              {
+                "round": 5,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 63.4,
+                "grade": 75.2,
+                "miss": 32.3,
+                "context": "tradeoff"
+              },
+              {
+                "round": 6,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 64,
+                "grade": 79.5,
+                "miss": 43,
+                "context": "in-color/other"
+              },
+              {
+                "round": 7,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 51.6,
+                "grade": 80.2,
+                "miss": 59.1,
+                "context": "tradeoff"
+              },
+              {
+                "round": 8,
+                "set": "powered-cube",
+                "slot": "split",
+                "p": 52.9,
+                "grade": 82.8,
+                "miss": 63.4,
+                "context": "tradeoff"
+              }
+            ],
+            "balance": 1.317,
+            "T": 60.9,
+            "G": 81.1,
+            "N": 51.6
+          }
+        ]
+      }
+    },
+    "E-whole-16": {
+      "mixed": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 15,
+        "uniqueDecisionFraction": 0.895,
+        "uniqueCards": 720,
+        "counts": {
+          "normal": 853,
+          "easy": 480,
+          "hard": 240,
+          "split": 347
+        },
+        "evals": 16,
+        "draws": 128,
+        "p50ms": 1,
+        "p95ms": 2,
+        "balance": 0.18,
+        "spread": 0.117,
+        "center": 0.096,
+        "types": 5.429,
+        "cards": 7.979,
+        "novel": 0.609,
+        "offer": 0.553,
+        "ctx": 2.183,
+        "cred": 1.356,
+        "consensus": 0.639,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 61.818,
+        "G": 78.777,
+        "N": 44.191,
+        "rangeT": 26.163,
+        "rangeM": 49.77,
+        "sdT": 2.375,
+        "sdN": 4.508,
+        "sdG": 1.03,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "trk",
+                "slot": "normal",
+                "p": 75.6,
+                "grade": 77.6,
+                "miss": 7.8,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "fra",
+                "slot": "normal",
+                "p": 55.2,
+                "grade": 84.1,
+                "miss": 64.6,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "trk",
+                "slot": "easy",
+                "p": 79,
+                "grade": 80.6,
+                "miss": 7.7,
+                "context": "in-color/other"
+              },
+              {
+                "round": 4,
+                "set": "msh",
+                "slot": "hard",
+                "p": 45.8,
+                "grade": 67.3,
+                "miss": 39.6,
+                "context": "tradeoff"
+              },
+              {
+                "round": 5,
+                "set": "msh",
+                "slot": "easy",
+                "p": 82.1,
+                "grade": 82.5,
+                "miss": 2.2,
+                "context": "in-color/other"
+              },
+              {
+                "round": 6,
+                "set": "hob",
+                "slot": "normal",
+                "p": 74.8,
+                "grade": 75.3,
+                "miss": 2,
+                "context": "in-color/other"
+              },
+              {
+                "round": 7,
+                "set": "msh",
+                "slot": "normal",
+                "p": 69.2,
+                "grade": 75.2,
+                "miss": 19.4,
+                "context": "in-color/other"
+              },
+              {
+                "round": 8,
+                "set": "hob",
+                "slot": "split",
+                "p": 30.5,
+                "grade": 87.3,
+                "miss": 81.7,
+                "context": "tradeoff"
+              }
+            ],
+            "balance": 0.232,
+            "T": 64,
+            "G": 78.7,
+            "N": 40.9
+          }
+        ]
+      },
+      "latest": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 9,
+        "uniqueDecisionFraction": 0.699,
+        "uniqueCards": 220,
+        "counts": {
+          "easy": 480,
+          "normal": 835,
+          "hard": 240,
+          "split": 365
+        },
+        "evals": 16,
+        "draws": 128,
+        "p50ms": 2,
+        "p95ms": 2,
+        "balance": 0.192,
+        "spread": 0.133,
+        "center": 0.09,
+        "types": 5.917,
+        "cards": 7.954,
+        "novel": 0.318,
+        "offer": 0.498,
+        "ctx": 2.462,
+        "cred": 1.511,
+        "consensus": 0.341,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 61.422,
+        "G": 80.806,
+        "N": 50.085,
+        "rangeT": 19.637,
+        "rangeM": 35.285,
+        "sdT": 2.149,
+        "sdN": 3.999,
+        "sdG": 1.045,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "trk",
+                "slot": "easy",
+                "p": 97.1,
+                "grade": 97.2,
+                "miss": 2.1,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "trk",
+                "slot": "normal",
+                "p": 73,
+                "grade": 75.9,
+                "miss": 10.6,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "trk",
+                "slot": "easy",
+                "p": 80.7,
+                "grade": 81.8,
+                "miss": 5.7,
+                "context": "in-color/other"
+              },
+              {
+                "round": 4,
+                "set": "trk",
+                "slot": "split",
+                "p": 38.1,
+                "grade": 83.5,
+                "miss": 73.3,
+                "context": "tradeoff"
+              },
+              {
+                "round": 5,
+                "set": "trk",
+                "slot": "split",
+                "p": 30.2,
+                "grade": 84.1,
+                "miss": 77.2,
+                "context": "tradeoff"
+              },
+              {
+                "round": 6,
+                "set": "trk",
+                "slot": "normal",
+                "p": 53.2,
+                "grade": 79.6,
+                "miss": 56.5,
+                "context": "tradeoff"
+              },
+              {
+                "round": 7,
+                "set": "trk",
+                "slot": "hard",
+                "p": 50,
+                "grade": 70.8,
+                "miss": 41.5,
+                "context": "tradeoff"
+              },
+              {
+                "round": 8,
+                "set": "trk",
+                "slot": "normal",
+                "p": 74.1,
+                "grade": 81,
+                "miss": 26.6,
+                "context": "in-color/other"
+              }
+            ],
+            "balance": 0.327,
+            "T": 62.1,
+            "G": 81.7,
+            "N": 51.8
+          }
+        ]
+      },
+      "powered-cube": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 38,
+        "uniqueDecisionFraction": 0.822,
+        "uniqueCards": 404,
+        "counts": {
+          "normal": 837,
+          "split": 363,
+          "easy": 480,
+          "hard": 240
+        },
+        "evals": 16,
+        "draws": 128,
+        "p50ms": 2,
+        "p95ms": 3,
+        "balance": 0.194,
+        "spread": 0.139,
+        "center": 0.084,
+        "types": 5.912,
+        "cards": 7.954,
+        "novel": 0.506,
+        "offer": 0.516,
+        "ctx": 2.354,
+        "cred": 1.496,
+        "consensus": 0.387,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 60.922,
+        "G": 80.047,
+        "N": 48.791,
+        "rangeT": 24.137,
+        "rangeM": 39.737,
+        "sdT": 2.104,
+        "sdN": 3.643,
+        "sdG": 0.924,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 75.7,
+                "grade": 78.5,
+                "miss": 11.6,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "powered-cube",
+                "slot": "easy",
+                "p": 83.8,
+                "grade": 84.7,
+                "miss": 5.6,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "powered-cube",
+                "slot": "hard",
+                "p": 39.8,
+                "grade": 67.8,
+                "miss": 46.5,
+                "context": "in-color/other"
+              },
+              {
+                "round": 4,
+                "set": "powered-cube",
+                "slot": "easy",
+                "p": 73.7,
+                "grade": 87.4,
+                "miss": 52.2,
+                "context": "tradeoff"
+              },
+              {
+                "round": 5,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 45.2,
+                "grade": 77.5,
+                "miss": 58.9,
+                "context": "tradeoff"
+              },
+              {
+                "round": 6,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 74,
+                "grade": 81.9,
+                "miss": 30.3,
+                "context": "in-color/other"
+              },
+              {
+                "round": 7,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 58.8,
+                "grade": 76.8,
+                "miss": 43.7,
+                "context": "tradeoff"
+              },
+              {
+                "round": 8,
+                "set": "powered-cube",
+                "slot": "split",
+                "p": 39.7,
+                "grade": 84.5,
+                "miss": 74.3,
+                "context": "tradeoff"
+              }
+            ],
+            "balance": 0.17,
+            "T": 61.3,
+            "G": 79.9,
+            "N": 48
+          }
+        ]
+      }
+    },
+    "E-incremental-16": {
+      "mixed": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 15,
+        "uniqueDecisionFraction": 0.892,
+        "uniqueCards": 711,
+        "counts": {
+          "normal": 853,
+          "easy": 480,
+          "hard": 240,
+          "split": 347
+        },
+        "evals": 16,
+        "draws": 23,
+        "p50ms": 1,
+        "p95ms": 1,
+        "balance": 0.263,
+        "spread": 0.221,
+        "center": 0.064,
+        "types": 5.517,
+        "cards": 7.992,
+        "novel": 0.608,
+        "offer": 0.545,
+        "ctx": 2.304,
+        "cred": 1.362,
+        "consensus": 0.64,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 61.639,
+        "G": 78.676,
+        "N": 44.186,
+        "rangeT": 24.843,
+        "rangeM": 48.335,
+        "sdT": 2.301,
+        "sdN": 4.251,
+        "sdG": 0.767,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "trk",
+                "slot": "normal",
+                "p": 42.4,
+                "grade": 77.9,
+                "miss": 61.7,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "fra",
+                "slot": "normal",
+                "p": 74.1,
+                "grade": 75.2,
+                "miss": 4.2,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "trk",
+                "slot": "easy",
+                "p": 89.8,
+                "grade": 90,
+                "miss": 1.6,
+                "context": "in-color/other"
+              },
+              {
+                "round": 4,
+                "set": "msh",
+                "slot": "hard",
+                "p": 45.8,
+                "grade": 67.3,
+                "miss": 39.6,
+                "context": "tradeoff"
+              },
+              {
+                "round": 5,
+                "set": "msh",
+                "slot": "easy",
+                "p": 79,
+                "grade": 80.5,
+                "miss": 7.4,
+                "context": "in-color/other"
+              },
+              {
+                "round": 6,
+                "set": "hob",
+                "slot": "normal",
+                "p": 72.4,
+                "grade": 77,
+                "miss": 16.7,
+                "context": "in-color/other"
+              },
+              {
+                "round": 7,
+                "set": "msh",
+                "slot": "normal",
+                "p": 69.2,
+                "grade": 75.2,
+                "miss": 19.4,
+                "context": "in-color/other"
+              },
+              {
+                "round": 8,
+                "set": "hob",
+                "slot": "split",
+                "p": 40.4,
+                "grade": 87,
+                "miss": 78.1,
+                "context": "tradeoff"
+              }
+            ],
+            "balance": 0.21,
+            "T": 64.1,
+            "G": 78.8,
+            "N": 40.8
+          }
+        ]
+      },
+      "latest": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 9,
+        "uniqueDecisionFraction": 0.724,
+        "uniqueCards": 227,
+        "counts": {
+          "easy": 480,
+          "normal": 835,
+          "hard": 240,
+          "split": 365
+        },
+        "evals": 16,
+        "draws": 23,
+        "p50ms": 1,
+        "p95ms": 1,
+        "balance": 0.225,
+        "spread": 0.189,
+        "center": 0.056,
+        "types": 5.912,
+        "cards": 7.938,
+        "novel": 0.332,
+        "offer": 0.494,
+        "ctx": 2.471,
+        "cred": 1.527,
+        "consensus": 0.327,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 61.148,
+        "G": 80.805,
+        "N": 50.409,
+        "rangeT": 20.897,
+        "rangeM": 35.641,
+        "sdT": 2.114,
+        "sdN": 4.027,
+        "sdG": 0.874,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "trk",
+                "slot": "easy",
+                "p": 88.5,
+                "grade": 89,
+                "miss": 4.1,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "trk",
+                "slot": "normal",
+                "p": 68.2,
+                "grade": 76.2,
+                "miss": 25.1,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "trk",
+                "slot": "easy",
+                "p": 90.8,
+                "grade": 91.5,
+                "miss": 8,
+                "context": "in-color/other"
+              },
+              {
+                "round": 4,
+                "set": "trk",
+                "slot": "split",
+                "p": 43.8,
+                "grade": 84,
+                "miss": 71.5,
+                "context": "tradeoff"
+              },
+              {
+                "round": 5,
+                "set": "trk",
+                "slot": "split",
+                "p": 30.4,
+                "grade": 87.5,
+                "miss": 82,
+                "context": "off-color"
+              },
+              {
+                "round": 6,
+                "set": "trk",
+                "slot": "normal",
+                "p": 54.3,
+                "grade": 77.8,
+                "miss": 51.4,
+                "context": "in-color/other"
+              },
+              {
+                "round": 7,
+                "set": "trk",
+                "slot": "hard",
+                "p": 28.9,
+                "grade": 69,
+                "miss": 56.4,
+                "context": "tradeoff"
+              },
+              {
+                "round": 8,
+                "set": "trk",
+                "slot": "normal",
+                "p": 65.4,
+                "grade": 79.3,
+                "miss": 40,
+                "context": "tradeoff"
+              }
+            ],
+            "balance": 0.169,
+            "T": 58.8,
+            "G": 81.8,
+            "N": 55.8
+          }
+        ]
+      },
+      "powered-cube": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 37,
+        "uniqueDecisionFraction": 0.827,
+        "uniqueCards": 404,
+        "counts": {
+          "normal": 837,
+          "split": 363,
+          "easy": 480,
+          "hard": 240
+        },
+        "evals": 16,
+        "draws": 23,
+        "p50ms": 1,
+        "p95ms": 1,
+        "balance": 0.239,
+        "spread": 0.206,
+        "center": 0.052,
+        "types": 5.896,
+        "cards": 7.979,
+        "novel": 0.536,
+        "offer": 0.509,
+        "ctx": 2.375,
+        "cred": 1.512,
+        "consensus": 0.361,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 61,
+        "G": 79.967,
+        "N": 48.479,
+        "rangeT": 22.96,
+        "rangeM": 38.994,
+        "sdT": 1.957,
+        "sdN": 3.628,
+        "sdG": 0.783,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 40.2,
+                "grade": 79.3,
+                "miss": 65.5,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "powered-cube",
+                "slot": "easy",
+                "p": 84.6,
+                "grade": 85.5,
+                "miss": 5.6,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "powered-cube",
+                "slot": "hard",
+                "p": 40,
+                "grade": 73.6,
+                "miss": 55.9,
+                "context": "tradeoff"
+              },
+              {
+                "round": 4,
+                "set": "powered-cube",
+                "slot": "easy",
+                "p": 81.6,
+                "grade": 82.8,
+                "miss": 6.9,
+                "context": "tradeoff"
+              },
+              {
+                "round": 5,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 59.9,
+                "grade": 77.8,
+                "miss": 44.7,
+                "context": "tradeoff"
+              },
+              {
+                "round": 6,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 66.9,
+                "grade": 75.1,
+                "miss": 24.8,
+                "context": "in-color/other"
+              },
+              {
+                "round": 7,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 74.3,
+                "grade": 77.1,
+                "miss": 10.7,
+                "context": "off-color"
+              },
+              {
+                "round": 8,
+                "set": "powered-cube",
+                "slot": "split",
+                "p": 52.9,
+                "grade": 82.8,
+                "miss": 63.4,
+                "context": "tradeoff"
+              }
+            ],
+            "balance": 0.18,
+            "T": 62.6,
+            "G": 79.2,
+            "N": 44.6
+          }
+        ]
+      }
+    },
+    "E-whole-50": {
+      "mixed": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 15,
+        "uniqueDecisionFraction": 0.871,
+        "uniqueCards": 723,
+        "counts": {
+          "normal": 853,
+          "easy": 480,
+          "hard": 240,
+          "split": 347
+        },
+        "evals": 50,
+        "draws": 400,
+        "p50ms": 4,
+        "p95ms": 6,
+        "balance": 0.121,
+        "spread": 0.079,
+        "center": 0.066,
+        "types": 5.529,
+        "cards": 8,
+        "novel": 0.621,
+        "offer": 0.54,
+        "ctx": 2.367,
+        "cred": 1.352,
+        "consensus": 0.634,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 61.494,
+        "G": 78.478,
+        "N": 43.911,
+        "rangeT": 27.814,
+        "rangeM": 50.558,
+        "sdT": 2.192,
+        "sdN": 4.209,
+        "sdG": 0.943,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "trk",
+                "slot": "normal",
+                "p": 75.8,
+                "grade": 77.7,
+                "miss": 8.1,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "fra",
+                "slot": "normal",
+                "p": 52.6,
+                "grade": 77.7,
+                "miss": 53,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "trk",
+                "slot": "easy",
+                "p": 82.8,
+                "grade": 84.2,
+                "miss": 8,
+                "context": "in-color/other"
+              },
+              {
+                "round": 4,
+                "set": "msh",
+                "slot": "hard",
+                "p": 29,
+                "grade": 69,
+                "miss": 56.3,
+                "context": "tradeoff"
+              },
+              {
+                "round": 5,
+                "set": "msh",
+                "slot": "easy",
+                "p": 91.2,
+                "grade": 91.3,
+                "miss": 0.6,
+                "context": "in-color/other"
+              },
+              {
+                "round": 6,
+                "set": "hob",
+                "slot": "normal",
+                "p": 75.1,
+                "grade": 75.9,
+                "miss": 3.5,
+                "context": "tradeoff"
+              },
+              {
+                "round": 7,
+                "set": "msh",
+                "slot": "normal",
+                "p": 68.8,
+                "grade": 77.6,
+                "miss": 28.2,
+                "context": "in-color/other"
+              },
+              {
+                "round": 8,
+                "set": "hob",
+                "slot": "split",
+                "p": 37.2,
+                "grade": 84.1,
+                "miss": 74.7,
+                "context": "tradeoff"
+              }
+            ],
+            "balance": 0.123,
+            "T": 64.1,
+            "G": 79.7,
+            "N": 43.5
+          }
+        ]
+      },
+      "latest": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 7,
+        "uniqueDecisionFraction": 0.704,
+        "uniqueCards": 222,
+        "counts": {
+          "easy": 480,
+          "normal": 835,
+          "hard": 240,
+          "split": 365
+        },
+        "evals": 50,
+        "draws": 400,
+        "p50ms": 5,
+        "p95ms": 7,
+        "balance": 0.14,
+        "spread": 0.097,
+        "center": 0.066,
+        "types": 6,
+        "cards": 7.979,
+        "novel": 0.339,
+        "offer": 0.493,
+        "ctx": 2.542,
+        "cred": 1.485,
+        "consensus": 0.325,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 61.254,
+        "G": 80.729,
+        "N": 50.096,
+        "rangeT": 20.236,
+        "rangeM": 36.187,
+        "sdT": 2.136,
+        "sdN": 3.849,
+        "sdG": 0.933,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "trk",
+                "slot": "easy",
+                "p": 89.1,
+                "grade": 89.4,
+                "miss": 2.8,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "trk",
+                "slot": "normal",
+                "p": 61.7,
+                "grade": 76.8,
+                "miss": 39.4,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "trk",
+                "slot": "easy",
+                "p": 73.3,
+                "grade": 80.2,
+                "miss": 26.1,
+                "context": "in-color/other"
+              },
+              {
+                "round": 4,
+                "set": "trk",
+                "slot": "split",
+                "p": 30.2,
+                "grade": 80.4,
+                "miss": 72,
+                "context": "in-color/other"
+              },
+              {
+                "round": 5,
+                "set": "trk",
+                "slot": "split",
+                "p": 38.8,
+                "grade": 81.7,
+                "miss": 70.2,
+                "context": "in-color/other"
+              },
+              {
+                "round": 6,
+                "set": "trk",
+                "slot": "normal",
+                "p": 52.5,
+                "grade": 77.8,
+                "miss": 53.2,
+                "context": "tradeoff"
+              },
+              {
+                "round": 7,
+                "set": "trk",
+                "slot": "hard",
+                "p": 49.4,
+                "grade": 72.7,
+                "miss": 46.1,
+                "context": "tradeoff"
+              },
+              {
+                "round": 8,
+                "set": "trk",
+                "slot": "normal",
+                "p": 71.4,
+                "grade": 76.7,
+                "miss": 18.6,
+                "context": "in-color/other"
+              }
+            ],
+            "balance": 0.128,
+            "T": 58.3,
+            "G": 79.5,
+            "N": 50.8
+          }
+        ]
+      },
+      "powered-cube": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 37,
+        "uniqueDecisionFraction": 0.819,
+        "uniqueCards": 403,
+        "counts": {
+          "normal": 837,
+          "split": 363,
+          "easy": 480,
+          "hard": 240
+        },
+        "evals": 50,
+        "draws": 400,
+        "p50ms": 5,
+        "p95ms": 8,
+        "balance": 0.147,
+        "spread": 0.11,
+        "center": 0.058,
+        "types": 5.967,
+        "cards": 7.992,
+        "novel": 0.544,
+        "offer": 0.519,
+        "ctx": 2.446,
+        "cred": 1.497,
+        "consensus": 0.394,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 60.905,
+        "G": 79.987,
+        "N": 48.666,
+        "rangeT": 24.463,
+        "rangeM": 41.252,
+        "sdT": 1.95,
+        "sdN": 3.593,
+        "sdG": 0.837,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 75.5,
+                "grade": 77.6,
+                "miss": 8.5,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "powered-cube",
+                "slot": "easy",
+                "p": 78.7,
+                "grade": 81.3,
+                "miss": 12,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "powered-cube",
+                "slot": "hard",
+                "p": 34.1,
+                "grade": 73.2,
+                "miss": 59.3,
+                "context": "off-color"
+              },
+              {
+                "round": 4,
+                "set": "powered-cube",
+                "slot": "easy",
+                "p": 93.6,
+                "grade": 93.9,
+                "miss": 4.4,
+                "context": "in-color/other"
+              },
+              {
+                "round": 5,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 64.2,
+                "grade": 75.8,
+                "miss": 32.3,
+                "context": "tradeoff"
+              },
+              {
+                "round": 6,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 68,
+                "grade": 82.2,
+                "miss": 44.3,
+                "context": "in-color/other"
+              },
+              {
+                "round": 7,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 57.5,
+                "grade": 78,
+                "miss": 48.2,
+                "context": "tradeoff"
+              },
+              {
+                "round": 8,
+                "set": "powered-cube",
+                "slot": "split",
+                "p": 37.3,
+                "grade": 82.5,
+                "miss": 72.1,
+                "context": "tradeoff"
+              }
+            ],
+            "balance": 0.224,
+            "T": 63.6,
+            "G": 80.5,
+            "N": 46.5
+          }
+        ]
+      }
+    },
+    "E-incremental-50": {
+      "mixed": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 14,
+        "uniqueDecisionFraction": 0.874,
+        "uniqueCards": 746,
+        "counts": {
+          "normal": 853,
+          "easy": 480,
+          "hard": 240,
+          "split": 347
+        },
+        "evals": 50,
+        "draws": 57,
+        "p50ms": 1,
+        "p95ms": 2,
+        "balance": 0.119,
+        "spread": 0.103,
+        "center": 0.025,
+        "types": 5.633,
+        "cards": 8,
+        "novel": 0.689,
+        "offer": 0.527,
+        "ctx": 2.442,
+        "cred": 1.353,
+        "consensus": 0.649,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 61.549,
+        "G": 78.526,
+        "N": 43.951,
+        "rangeT": 26.591,
+        "rangeM": 50.509,
+        "sdT": 2.049,
+        "sdN": 3.995,
+        "sdG": 0.603,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "trk",
+                "slot": "normal",
+                "p": 59.5,
+                "grade": 75.2,
+                "miss": 38.6,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "fra",
+                "slot": "normal",
+                "p": 43.1,
+                "grade": 75.9,
+                "miss": 57.7,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "trk",
+                "slot": "easy",
+                "p": 88.5,
+                "grade": 88.8,
+                "miss": 2,
+                "context": "in-color/other"
+              },
+              {
+                "round": 4,
+                "set": "msh",
+                "slot": "hard",
+                "p": 45.8,
+                "grade": 67.3,
+                "miss": 39.6,
+                "context": "tradeoff"
+              },
+              {
+                "round": 5,
+                "set": "msh",
+                "slot": "easy",
+                "p": 83,
+                "grade": 83.4,
+                "miss": 2.3,
+                "context": "in-color/other"
+              },
+              {
+                "round": 6,
+                "set": "hob",
+                "slot": "normal",
+                "p": 74.8,
+                "grade": 75.3,
+                "miss": 2,
+                "context": "in-color/other"
+              },
+              {
+                "round": 7,
+                "set": "msh",
+                "slot": "normal",
+                "p": 73.2,
+                "grade": 75.1,
+                "miss": 7.4,
+                "context": "tradeoff"
+              },
+              {
+                "round": 8,
+                "set": "hob",
+                "slot": "split",
+                "p": 39,
+                "grade": 83.6,
+                "miss": 73.1,
+                "context": "in-color/other"
+              }
+            ],
+            "balance": 0.11,
+            "T": 63.4,
+            "G": 78.1,
+            "N": 40.1
+          }
+        ]
+      },
+      "latest": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 7,
+        "uniqueDecisionFraction": 0.679,
+        "uniqueCards": 228,
+        "counts": {
+          "easy": 480,
+          "normal": 835,
+          "hard": 240,
+          "split": 365
+        },
+        "evals": 50,
+        "draws": 57,
+        "p50ms": 1,
+        "p95ms": 2,
+        "balance": 0.115,
+        "spread": 0.102,
+        "center": 0.019,
+        "types": 6.063,
+        "cards": 8,
+        "novel": 0.367,
+        "offer": 0.495,
+        "ctx": 2.65,
+        "cred": 1.519,
+        "consensus": 0.331,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 61.159,
+        "G": 80.688,
+        "N": 50.124,
+        "rangeT": 20.989,
+        "rangeM": 36.597,
+        "sdT": 1.836,
+        "sdN": 3.554,
+        "sdG": 0.63,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "trk",
+                "slot": "easy",
+                "p": 85.7,
+                "grade": 86.5,
+                "miss": 5.5,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "trk",
+                "slot": "normal",
+                "p": 67,
+                "grade": 76.8,
+                "miss": 29.8,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "trk",
+                "slot": "easy",
+                "p": 87.9,
+                "grade": 88.9,
+                "miss": 8.5,
+                "context": "in-color/other"
+              },
+              {
+                "round": 4,
+                "set": "trk",
+                "slot": "split",
+                "p": 39.6,
+                "grade": 79.4,
+                "miss": 65.9,
+                "context": "in-color/other"
+              },
+              {
+                "round": 5,
+                "set": "trk",
+                "slot": "split",
+                "p": 43.7,
+                "grade": 87.1,
+                "miss": 77.1,
+                "context": "tradeoff"
+              },
+              {
+                "round": 6,
+                "set": "trk",
+                "slot": "normal",
+                "p": 49.1,
+                "grade": 78.4,
+                "miss": 57.6,
+                "context": "tradeoff"
+              },
+              {
+                "round": 7,
+                "set": "trk",
+                "slot": "hard",
+                "p": 30,
+                "grade": 72.7,
+                "miss": 61,
+                "context": "tradeoff"
+              },
+              {
+                "round": 8,
+                "set": "trk",
+                "slot": "normal",
+                "p": 73.7,
+                "grade": 79.8,
+                "miss": 23.3,
+                "context": "tradeoff"
+              }
+            ],
+            "balance": 0.062,
+            "T": 59.6,
+            "G": 81.2,
+            "N": 53.5
+          }
+        ]
+      },
+      "powered-cube": {
+        "runs": 240,
+        "failures": 0,
+        "slotFallbacks": 0,
+        "binShortages": 0,
+        "minSamplePool": 38,
+        "uniqueDecisionFraction": 0.806,
+        "uniqueCards": 411,
+        "counts": {
+          "normal": 837,
+          "split": 363,
+          "easy": 480,
+          "hard": 240
+        },
+        "evals": 50,
+        "draws": 57,
+        "p50ms": 2,
+        "p95ms": 2,
+        "balance": 0.12,
+        "spread": 0.107,
+        "center": 0.02,
+        "types": 6.037,
+        "cards": 8,
+        "novel": 0.624,
+        "offer": 0.498,
+        "ctx": 2.567,
+        "cred": 1.49,
+        "consensus": 0.364,
+        "skill": null,
+        "high": null,
+        "low": null,
+        "T": 60.889,
+        "G": 79.838,
+        "N": 48.317,
+        "rangeT": 24.102,
+        "rangeM": 41.235,
+        "sdT": 1.685,
+        "sdN": 3.38,
+        "sdG": 0.623,
+        "examples": [
+          {
+            "rounds": [
+              {
+                "round": 1,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 73,
+                "grade": 76.1,
+                "miss": 11.7,
+                "context": "early"
+              },
+              {
+                "round": 2,
+                "set": "powered-cube",
+                "slot": "easy",
+                "p": 78.8,
+                "grade": 80.1,
+                "miss": 6.2,
+                "context": "early"
+              },
+              {
+                "round": 3,
+                "set": "powered-cube",
+                "slot": "hard",
+                "p": 40,
+                "grade": 73.6,
+                "miss": 55.9,
+                "context": "tradeoff"
+              },
+              {
+                "round": 4,
+                "set": "powered-cube",
+                "slot": "easy",
+                "p": 82.6,
+                "grade": 85.2,
+                "miss": 14.9,
+                "context": "tradeoff"
+              },
+              {
+                "round": 5,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 59.9,
+                "grade": 77.8,
+                "miss": 44.7,
+                "context": "tradeoff"
+              },
+              {
+                "round": 6,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 51.5,
+                "grade": 77.3,
+                "miss": 53.2,
+                "context": "tradeoff"
+              },
+              {
+                "round": 7,
+                "set": "powered-cube",
+                "slot": "normal",
+                "p": 65.8,
+                "grade": 75.6,
+                "miss": 28.5,
+                "context": "in-color/other"
+              },
+              {
+                "round": 8,
+                "set": "powered-cube",
+                "slot": "split",
+                "p": 49.1,
+                "grade": 87.6,
+                "miss": 75.7,
+                "context": "tradeoff"
+              }
+            ],
+            "balance": 0.071,
+            "T": 62.6,
+            "G": 79.2,
+            "N": 44.3
+          }
+        ]
+      }
+    }
+  }
+}
