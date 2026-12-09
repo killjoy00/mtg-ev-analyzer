@@ -9,6 +9,7 @@ import {runPairedSeasonTick} from '../scripts/pack-one-weekly-private-runner.mjs
 import {runPairedNativeSeasonTick} from '../scripts/pack-one-weekly-native-runner.mjs';
 import {buildSeasonResultsEditorial} from '../scripts/pack-one-weekly-editorial.mjs';
 import {nativeSeasonPackage} from '../weekly-native-contract.mjs';
+import {buildNativeGuidePresentation,additionalNativePackage} from '../patreon-native-additional-contract.mjs';
 import {runSeasonLane} from '../scripts/pack-one-patreon-publisher.mjs';
 import {validateSeasonPrepared,seasonCaption} from '../weekly-patreon-contract.mjs';
 import {seasonGuideReviewMarkup} from '../admin/patreon-season-review.mjs';
@@ -36,11 +37,12 @@ test('bounded dated source must contain exact non-splash rows and matching summa
  assert.equal(await fetchSeasonColorGuide(guideGate,{fetchImpl:async()=>new Response('',{status:429})}),null);
  assert.throws(()=>seasonCaption('midseason-guide','Fixture Set','2026-12-01','2026-12-24',parsed.results.sourceUrl),/season-invalid-source/);
 });
-function fixture({now=close,resultsEnabled=true,withPlan=false,allowAdmission=true,initialSnapshot=null,attempted=false,firstParty=null,nativeCutover=false}={}){
+function fixture({now=close,resultsEnabled=true,withPlan=false,allowAdmission=true,initialSnapshot=null,attempted=false,firstParty=null,nativeCutover=false,guideCutover=false}={}){
  let time=now,plan=withPlan?{season_id:'fixture',next_set_id:'next',next_start:'2026-12-31',reviewed_on:'2026-12-01',revision:'c'.repeat(64),color_count:2,snapshot:initialSnapshot,source_attempted_at:attempted?midpoint.toISOString():null}:null,draft=null,run=null,found=null,sourceCalls=0;
  const q=async(sql,args=[])=>{
   if(sql.includes('AS native_ready'))return {rows:[{native_ready:nativeCutover}]};
-   if(sql.includes('AS guide_ready'))return {rows:[{guide_ready:false}]};
+  if(sql.includes('AS guide_ready'))return {rows:[{guide_ready:guideCutover}]};
+  if(sql.includes('SELECT pack1_patreon_native_guide_enabled'))return {rows:[{enabled:guideCutover}]};
   if(sql.includes('to_regclass'))return {rows:[{ready:true}]};
   if(sql===CLOSED_SEASON_SQL)return {rows:time.toISOString().slice(0,10)===milestone?[closed]:[]};
   if(sql.includes('FROM results_launch'))return {rows:[{active:'t',first_publication_at:'2026-11-30T15:33:00Z',launch_at:'2026-11-23T15:33:00Z'}]};
@@ -49,7 +51,7 @@ function fixture({now=close,resultsEnabled=true,withPlan=false,allowAdmission=tr
   if(sql.includes('SELECT season_id,next_set_id'))return {rows:plan?[plan]:[]};
   if(sql.startsWith('INSERT INTO patreon_midseason_plans')){if(!plan)plan={season_id:args[0],next_set_id:null,next_start:null,reviewed_on:args[1],revision:args[2],color_count:2,snapshot:null};return {rows:[]};}
   if(sql.includes('SELECT season_id,milestone'))return {rows:draft?[draft]:[]};
-  if(sql.includes('SELECT post_key,kind,season_id,milestone')&&sql.includes("transport='native' AND state IN"))return {rows:run?.transport==='native'&&run.admitted_at&&run.state!=='verified'?[run]:[]};
+  if(sql.includes('SELECT post_key,kind,season_id,milestone')&&sql.includes("transport='native' AND state IN"))return {rows:run?.transport==='native'&&run.kind===args[0]&&run.admitted_at&&run.state!=='verified'?[run]:[]};
   if(sql.includes('SELECT post_key,kind,season_id,milestone'))return {rows:run&&run.post_key===args[0]&&(!sql.includes("transport='native'")||run.transport==='native')?[run]:[]};
   if(sql.includes('SELECT post_key,title,body,state'))return {rows:run&&run.admitted_at&&run.state!=='verified'&&(!sql.includes("transport='legacy'")||run.transport!=='native')?[run]:[]};
   if(sql.includes('SELECT post_key,kind,season_id,state'))return {rows:run?[run]:[]};
@@ -64,7 +66,7 @@ function fixture({now=close,resultsEnabled=true,withPlan=false,allowAdmission=tr
   }
   if(sql.startsWith('INSERT INTO patreon_season_runs')){if(run)return {rows:[]};run={post_key:args[0],kind:args[1],season_id:args[2],milestone:args[3],evidence_sha256:args[4],title:args[5],body:args[6],state:'claimed',image_sha256:args[7],image_width:args[8],image_height:args[9],snapshot_ticket_sha256:args[10],admitted_at:null};return {rows:[{post_key:run.post_key}]};}
   if(sql.includes('SELECT pack1_patreon_season_admit')){if(!allowAdmission||!run||run.state!=='claimed')return {rows:[{ok:false}]};if(run.kind==='midseason-guide')assert.deepEqual(JSON.parse(args[1]),[]);run.state='handoff';run.admitted_at=time.toISOString();run.last_status='admitted';return {rows:[{ok:true}]};}
-  if(sql.includes('SELECT pack1_patreon_season_native_confirm')){
+  if(sql.includes('SELECT pack1_patreon_season_native_confirm')||sql.includes('SELECT pack1_patreon_guide_native_confirm')){
    if(!allowAdmission||run?.transport!=='native'||run.state!=='handoff'||run.last_status!=='admitted')return {rows:[{ok:false}]};
    run.last_status='publish-confirmed';return {rows:[{ok:true}]};
   }
@@ -195,4 +197,41 @@ test('native season lane refuses old backend or missing migration without callin
  await assert.rejects(()=>runSeasonLane({call:async()=>{throw Error('old backend');},legacy:never}),/old backend/);
  assert.equal((await runSeasonLane({call:async()=>({status:'schema-unavailable',pending:[]}),legacy:never})).status,'schema-unavailable');
  assert.equal((await runSeasonLane({native:async()=>({status:'outside-window'}),guide:async()=>({status:'schema-unavailable'}),legacy:async()=>({status:'guide-draft-awaiting-approval'})})).status,'guide-draft-awaiting-approval');
+});
+
+test('native guide keeps frozen approval and original season identity, never permits a composite or second submission after cutover',async()=>{
+ const f=fixture({now:midpoint,resultsEnabled:false,nativeCutover:true,guideCutover:true});
+ assert.equal((await f.device('guide-native-prepare')).status,'guide-draft-awaiting-approval');
+ assert.equal((await f.device('prepare')).status,'guide-draft-awaiting-approval');
+ const status=await f.admin('status');
+ await assert.rejects(()=>f.admin('approve',{seasonId:'fixture',hash:'f'.repeat(64)}),/season-draft-changed/);
+ await f.admin('approve',{seasonId:'fixture',hash:status.draft.hash});
+ assert.equal((await f.device('prepare')).status,'outside-window','old client cannot claim the same approved guide');
+ const p=await f.device('guide-native-prepare');
+ assert.equal(p.status,'prepared');
+ assert.equal(p.post_key,'pack-one-season:guide:fixture');
+ assert.equal(p.evidence_sha256,status.draft.hash);
+ assert.deepEqual(openSnapshot(p.ticket,env,{tokenHash,now:midpoint,expectedVersion:6}).placements,[]);
+ const {editorial}=buildNativeGuidePresentation(p.article);
+ const media=editorial.media.map((m,i)=>({...m,png:Buffer.alloc(1000,i+1),width:960,height:480}));
+ const pack=additionalNativePackage(editorial,media,{kind:'midseason-guide',seasonName:p.article.seasonName});
+ assert.equal(pack.body_sha256,p.body_sha256);
+ const params={ticket:p.ticket,manifest_sha256:pack.manifest_sha256};
+ const claim={...params,body_sha256:pack.body_sha256,media_manifest:pack.media_manifest};
+ assert.equal((await f.device('guide-native-claim',claim)).status,'claimed');
+ assert.equal((await f.device('guide-native-claim',claim)).status,'receipt-exists');
+ await assert.rejects(()=>f.device('native-admit',params),/invalid-snapshot/);
+ assert.equal((await f.device('guide-native-admit',params)).status,'admitted');
+ assert.equal((await f.device('status')).pending.length,0);
+ assert.equal((await f.device('native-status')).pending.length,0);
+ await assert.rejects(()=>f.device('guide-native-queued',params),/native-publish-confirmation-required/);
+ assert.equal((await f.device('guide-native-confirm',params)).status,'publish-confirmed');
+ assert.equal((await f.device('guide-native-confirm',params)).status,'identity-changed');
+ assert.equal((await f.device('guide-native-queued',params)).status,'queued-awaiting-verification');
+ const r=(await f.device('guide-native-status')).pending[0];
+ f.found();const read=(await f.device('guide-native-find',{post_key:r.post_key})).found;
+ const finish={post_key:r.post_key,url:read.url,publishedAt:read.publishedAt,body_sha256:r.body_sha256,manifest_sha256:r.manifest_sha256,visualVerified:true};
+ await assert.rejects(()=>f.device('guide-native-finish',{...finish,visualVerified:false}),/receipt-not-verified/);
+ assert.equal((await f.device('guide-native-finish',finish)).status,'verified');
+ assert.equal((await f.device('guide-native-prepare')).status,'already-verified');
 });

@@ -81,6 +81,7 @@ try{
  assert.equal(records.find(r=>r.name_to_remove===a.name).auth_user_id,a.auth_id);
  assert.equal(records.find(r=>r.name_to_remove===b.name).reason,'deletion');
  assert.equal(records.find(r=>r.name_to_remove===c.name).reason,'request');
+ await q('SAVEPOINT legacy_guide');
  await claim(guideKey,'midseason-guide',next,day);
  assert.equal((await admit(guideKey,[])).ok,'f','unapproved guide cannot queue');
  await q("INSERT INTO patreon_midseason_plans(season_id,reviewed_on,revision) VALUES($1,$2,$3)",[next,day,hash]);
@@ -92,5 +93,53 @@ try{
  assert.equal((await admit(guideKey,[placements[0]])).ok,'f','guide cannot contain names');
  assert.equal((await admit(guideKey,[])).ok,'t');
  assert.equal((await admit(guideKey,[])).ok,'f');
- console.log('PASS season receipt, cutoff, consent, deletion/removal, approved aggregate draft and no duplicate handoff');
+ await q('ROLLBACK TO SAVEPOINT legacy_guide');
+ // Exercise the actual new migration in the isolated transaction, including
+ // the default dormant fence and its exact future-milestone behavior.
+ const additional=readFileSync('migrations/0105_native_patreon_additional_formats.sql','utf8');
+ await q(freeze(additional));
+ const enabled=()=>first('SELECT pack1_patreon_native_guide_enabled($1::date) ok',[day]);
+ assert.equal((await enabled()).ok,'f');
+ const nativeGuide=()=>q("INSERT INTO patreon_season_runs(post_key,kind,season_id,milestone,evidence_sha256,title,body,state,transport,native_text_manifest,native_body_sha256,native_media_manifest,native_manifest_sha256,snapshot_ticket_sha256) VALUES($1,'midseason-guide',$2,$3,$4,'Fixture post','Fixture body','claimed','native','[{}]'::jsonb,$4,'[{},{},{},{}]'::jsonb,$4,$4)",[guideKey,next,day,hash]);
+ await q('SAVEPOINT disabled_native');
+ await assert.rejects(nativeGuide,/GUIDE_TRANSPORT_REQUIRED/);
+ await q('ROLLBACK TO SAVEPOINT disabled_native');
+ await q("UPDATE patreon_season_config SET native_guides_enabled_from=$1::date+1 WHERE singleton",[day]);
+ assert.equal((await enabled()).ok,'f','later activation cannot retroactively switch a frozen guide');
+ await q('UPDATE patreon_season_config SET native_guides_enabled_from=$1 WHERE singleton',[day]);
+ assert.equal((await enabled()).ok,'t');
+ await q('SAVEPOINT obsolete_guide');
+ await assert.rejects(()=>legacyClaim(guideKey,'midseason-guide',next,day),/GUIDE_TRANSPORT_REQUIRED/);
+ await q('ROLLBACK TO SAVEPOINT obsolete_guide');
+ await nativeGuide();
+ assert.equal((await admit(guideKey,[])).ok,'f','no approval, no admission');
+ const confirmGuide=()=>first('SELECT pack1_patreon_guide_native_confirm($1) ok',[guideKey]);
+ assert.equal((await confirmGuide()).ok,'f');
+ await q("INSERT INTO patreon_midseason_plans(season_id,reviewed_on,revision) VALUES($1,$2,$3)",[next,day,hash]);
+ await q("INSERT INTO patreon_midseason_drafts(season_id,milestone,plan_revision,evidence_sha256,title,body,article) VALUES($1,$2,$3,$3,'Fixture post','Fixture body','{}')",[next,day,hash]);
+ assert.equal((await admit(guideKey,[])).ok,'f');
+ await q("UPDATE patreon_midseason_drafts SET state='approved',approved_at=$2 WHERE season_id=$1",[next,at]);
+ assert.equal((await admit(guideKey,[placements[0]])).ok,'f');
+ assert.equal((await admit(guideKey,[])).ok,'t');
+ assert.equal((await admit(guideKey,[])).ok,'f');
+ assert.equal((await confirmGuide()).ok,'t');
+ assert.equal((await confirmGuide()).ok,'f','one-shot confirmation');
+ assert.equal(Number((await first('SELECT count(*)::int count FROM patreon_season_pending_names WHERE post_key=$1',[guideKey])).count),0);
+ const guideLink='https://www.patreon.com/posts/999999999996';
+ assert.equal((await first('SELECT pack1_patreon_season_finish($1,$2,$3::timestamptz) ok',[guideKey,guideLink,at])).ok,'t');
+ // A date-free headline still has a unique Wednesday receipt. Changing
+ // evidence, the media manifest or a verified receipt is forbidden.
+ const pickDay='2026-12-16',pickLink='https://www.patreon.com/posts/999999999995';
+ const pickClaim=()=>q("INSERT INTO patreon_native_pick_runs(publication_day,edition_sha256,feed,title,state,text_manifest,media_manifest,body_sha256,manifest_sha256,snapshot_ticket_sha256) VALUES($1,$2,'{}','Pack One Pick of the Week','claimed','[{},{},{}]','[{}]',$2,$2,$2) ON CONFLICT DO NOTHING RETURNING publication_day",[pickDay,hash]);
+ assert.equal((await pickClaim()).rowCount,1);assert.equal((await pickClaim()).rowCount,0);
+ await q('SAVEPOINT pick_immutable');
+ await assert.rejects(()=>q('UPDATE patreon_native_pick_runs SET edition_sha256=$2 WHERE publication_day=$1',[pickDay,'b'.repeat(64)]),/PICK_NATIVE_RECEIPT_IMMUTABLE/);
+ await q('ROLLBACK TO SAVEPOINT pick_immutable');
+ await q("UPDATE patreon_native_pick_runs SET state='handoff',admitted_at=clock_timestamp(),last_status='admitted' WHERE publication_day=$1",[pickDay]);
+ await q("UPDATE patreon_native_pick_runs SET last_status='publish-confirmed' WHERE publication_day=$1",[pickDay]);
+ await q("UPDATE patreon_native_pick_runs SET state='verified',last_status='verified',public_url=$2,published_at=clock_timestamp(),verified_at=clock_timestamp() WHERE publication_day=$1",[pickDay,pickLink]);
+ await q('SAVEPOINT pick_verified');
+ await assert.rejects(()=>q("UPDATE patreon_native_pick_runs SET state='review' WHERE publication_day=$1",[pickDay]),/PICK_NATIVE_RECEIPT_IMMUTABLE/);
+ await q('ROLLBACK TO SAVEPOINT pick_verified');
+ console.log('PASS season receipt, cutoff, consent, deletion/removal, legacy and native approved guide, native Pick immutable receipt and no duplicate handoff');
 }finally{await q('ROLLBACK').catch(()=>{});client.release();await pool.end();}
