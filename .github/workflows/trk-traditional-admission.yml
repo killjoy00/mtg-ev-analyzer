@@ -76,6 +76,7 @@ jobs:
           [[ "$(sha256sum "$work/artifact.zip" | cut -d' ' -f1)" == "$sha" ]]
           unzip -p "$work/artifact.zip" sealed/v7-new-set-trk.sealed > "$work/fit.sealed"
           unzip -p "$work/artifact.zip" out/config-trk.json > "$work/shipped-config.json"
+          unzip -p "$work/artifact.zip" out/shipped-tables.json > "$work/released-tables.json"
           node scripts/v7-corpus-scores-seal.mjs open "$work/fit.sealed" "$work/fit.tar"
           mkdir -p "$work/bundle"
           tar -xf "$work/fit.tar" -C "$work/bundle" --no-same-owner --no-same-permissions fit.json import scores
@@ -111,12 +112,48 @@ jobs:
           set -euo pipefail
           umask 077
           work="$RUNNER_TEMP/trk-admission"
-          python -u scripts/pool_aware_v7_joint_model.py --tables "$work/tables/joint-tables-trk.npz" \
-            --shadow "$work/shipped-config.json" --output "$work/fit"
-          python -u scripts/pool_aware_v7_corpus_scores.py --set trk --joint "$work/fit" \
-            --private-map "$work/premier-map.json" --private-output "$work/premier-scores.jsonl" \
-            --summary "$work/premier-score-summary.json"
-          cmp -s "$work/bundle/scores/trk.jsonl" "$work/premier-scores.jsonl"
+          expected=$(jq -er .tables_sha256 "$work/released-tables.json")
+          actual=$(sha256sum "$work/tables/joint-tables-trk.npz" | cut -d' ' -f 1)
+          echo "Released table SHA-256: $expected; replay table SHA-256: $actual"
+          lscpu | grep -E '^Vendor ID:|^Model name:'
+          flags=" $(sed -n '/^flags[[:space:]]*:/ { s/^flags[[:space:]]*: //; p; q; }' /proc/cpuinfo) "
+          profiles=(native)
+          # An unchanged runner image can dispatch different floating-point kernels.
+          # Try compatible kernels only after a byte mismatch, and use the exact
+          # matching fit and runtime for the held-out Traditional measurement.
+          if [[ "$flags" == *" avx512f "* && "$flags" == *" avx512dq "* &&
+                "$flags" == *" avx512cd "* && "$flags" == *" avx512bw "* && "$flags" == *" avx512vl "* ]]; then
+            profiles+=(SkylakeX)
+          fi
+          if [[ "$flags" == *" avx2 "* && "$flags" == *" fma "* ]]; then
+            profiles+=(Haswell)
+          fi
+          for profile in "${profiles[@]}"; do
+            unset OPENBLAS_CORETYPE NPY_DISABLE_CPU_FEATURES
+            case "$profile" in
+              SkylakeX) export OPENBLAS_CORETYPE=SkylakeX ;;
+              Haswell)
+                export OPENBLAS_CORETYPE=Haswell
+                export NPY_DISABLE_CPU_FEATURES=AVX512F,AVX512CD,AVX512_SKX,AVX512_CLX,AVX512_CNL,AVX512_ICL,AVX512_SPR
+                ;;
+            esac
+            echo "Premier replay numeric profile: $profile"
+            python -c 'import numpy; numpy.show_runtime()'
+            python -u scripts/pool_aware_v7_joint_model.py --tables "$work/tables/joint-tables-trk.npz" \
+              --shadow "$work/shipped-config.json" --output "$work/fit"
+            python -u scripts/pool_aware_v7_corpus_scores.py --set trk --joint "$work/fit" \
+              --private-map "$work/premier-map.json" --private-output "$work/premier-scores.jsonl" \
+              --summary "$work/premier-score-summary.json"
+            if cmp -s "$work/bundle/scores/trk.jsonl" "$work/premier-scores.jsonl"; then
+              echo "Exact released Premier scores reproduced with $profile."
+              if [[ -v OPENBLAS_CORETYPE ]]; then echo "OPENBLAS_CORETYPE=$OPENBLAS_CORETYPE" >> "$GITHUB_ENV"; fi
+              if [[ -v NPY_DISABLE_CPU_FEATURES ]]; then echo "NPY_DISABLE_CPU_FEATURES=$NPY_DISABLE_CPU_FEATURES" >> "$GITHUB_ENV"; fi
+              exit 0
+            fi
+            echo "Score file differs from the release with $profile."
+          done
+          echo "::error::No compatible numeric profile reproduced the exact released Premier scores."
+          exit 1
       - name: Measure held-out P1P1–P1P8 Traditional quality
         run: |
           set -euo pipefail
