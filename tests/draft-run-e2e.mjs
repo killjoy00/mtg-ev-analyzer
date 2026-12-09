@@ -314,6 +314,9 @@ try{
       // Peer shares arrive with the "% of players picked this" line and share its threshold.
       // Round one keeps the existing compact-height budget, measured without peer stats.
       await page.locator('#run-peer-stats:not([hidden])').waitFor();
+      assert.equal(await page.locator('#run-peer-stats').innerText(),expectedGrade.historicalMatch
+        ? 'You matched the trophy drafter, along with 50% of players. (12 players)'
+        : '50% of players picked this · 25% matched the trophy drafter (12 players)');
       await page.locator('.run-consensus thead th[data-peer-col]:not([hidden])').waitFor();
       assert.deepEqual(await page.locator('.run-consensus thead th').allInnerTexts(),['Card','Model rating','Score','Players’ picks'],'player pick rates remain the third data column');
       const share=async id=>(await page.locator(`.run-consensus [data-peer-card="${id}"]`).innerText()).trim();

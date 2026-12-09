@@ -8,7 +8,7 @@ import { sortPackByRarity } from './replay-data.mjs';
 import { escapeHtml as esc } from './html.mjs';
 import {achievementMark} from './achievement-icons.mjs';
 import {renderCustomPractice} from './custom-practice.mjs?v=6';
-import { compactDraftRunFeedback, consensusFeedback, trophyDrafterDetails, trophyDrafterFacts, trophyRevealSentence } from './draft-run-feedback.mjs?v=1';
+import { compactDraftRunFeedback, consensusFeedback, dailyPeerStatsText, trophyDrafterDetails, trophyDrafterFacts, trophyRevealSentence } from './draft-run-feedback.mjs?v=1';
 import {revealCardChoices,modelSupportLabel} from './draft-run-reveal.mjs?v=3';
 import {openTrophyDeck} from './trophy-deck-dialog.mjs?v=4';
 import { dailyResetCue, nextGameDateBoundary } from './game-date.mjs';
@@ -164,7 +164,7 @@ async function revealDailyPeers(round,answer) {
         run?.answers?.[round]?.puzzle?.puzzle_id!==answer.puzzle?.puzzle_id)return;
     const node=document.querySelector('#run-peer-stats');
     if(!node)return;
-    node.textContent=`${stats.matching_pick_pct}% of players picked this · ${stats.trophy_pick_pct}% matched the trophy drafter (${stats.players} players)`;
+    node.textContent=dailyPeerStatsText(answer,stats);
     node.hidden=false;
     // Same threshold as the line above: the server sends per-card shares only
     // with an available summary. Cards nobody picked show 0%.

@@ -31,7 +31,7 @@ async function openPatreonConnection() {
     await startPatreonOAuth('patreon_landing');
   } catch(error) {
     action.disabled=false;
-    setStatus(error?.message||'Couldn’t open Patreon. Try again.',{state:'error',heading:'Patreon connection needs attention',showPatreon:true});
+    setStatus(error?.message||'Couldn’t open Patreon. Try again.',{state:'error',heading:'Couldn’t connect to Patreon',showPatreon:true});
   }
 }
 
@@ -83,7 +83,7 @@ async function renderMembershipState() {
     setStatus(source==='apple'
       ? 'Elite is active through Apple, including ad-free browsing. Use the same Pack One account in the app. Manage billing in Apple subscription settings.'
       : source==='google-play'?'Elite is active through Google Play, including ad-free browsing. Manage billing in Google Play subscription settings.'
-      : 'Your choice of sets, Powered Cube practice, and ad-free browsing are unlocked on this Pack One account.',source==='patreon'
+      : 'You can now practice Powered Cube, choose your sets and play without ads.',source==='patreon'
       ? {state:'elite',heading:'Elite is active',showPatreon:true,patreonLabel:'Manage Patreon membership'}
       : {state:'elite',heading:'Elite is active'});
     return;

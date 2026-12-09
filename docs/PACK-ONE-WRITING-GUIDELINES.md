@@ -14,6 +14,7 @@ Applies to player-facing web and app copy, Learn, editorial articles, emails, no
 
 - Write as a Magic player, not as a product or marketing team. Use the simplest accurate wording: "picks", "stats", "earlier picks", "choose your sets", "saved progress", "membership".
 - Use plain headings ("Practice", "Membership", "Your stats") instead of repeated rhetorical questions. Keep a question when it genuinely invites a player to make a pick.
+- Assume the reader plays Magic. Use familiar terms (for example, "sets" can include Cube in a list of sets played). Keep distinctions and instructions when they affect what the player needs to know or do. Avoid redundant qualifications, forced banter and congratulating players for ordinary actions. Leave copy that already works alone.
 - Delete filler such as "unlock your potential", "elevate your experience", "seamless", "tailored experience", "dive into", and "take your drafting to the next level". Do not replace these with vague synonyms.
 - Never expose backend terminology in the UI. Avoid "failed lookup", "current signed-in account", "refresh access", "account capabilities", "custom corpus", "account-linked progress", "cross-device continuity", "expanded practice options", and "provider state" in player-facing copy. Technical docs and required legal disclosures are exempt.
 - Prefer "picks" to "drafting decisions", "saved across devices" to "cross-device continuity", and "join the leaderboard" to "leaderboard participation".

@@ -136,7 +136,6 @@ export function ProfileOverview({ profile, publicView = false, pastRankings, par
           {profile.player.display_name}
           {profile.player.showcase_achievement ? ' ◆' : ''}
         </Text>
-        {publicView ? <Text style={styles.body}>A public Pack One career across the Limited archive.</Text> : null}
       </View>
 
       <Section title="Your record">
