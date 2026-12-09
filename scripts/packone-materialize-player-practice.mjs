@@ -35,7 +35,7 @@ export async function classifyPracticeFailure(query,revision,error){
  return error;
 }
 export function practicePreparationFailureReason(error){
- const known=['lock_busy','revision_changed','revision_unavailable','revision_key_conflict','batch_incomplete','coverage_mismatch','context_changed','membership_mismatch','day_changed'];
+ const known=['lock_busy','revision_changed','revision_unavailable','revision_key_conflict','batch_missing','batch_incomplete','coverage_mismatch','context_changed','membership_mismatch','day_changed'];
  return connectionFailure(error)?'connection_unavailable':known.includes(error?.practiceFailure)?error.practiceFailure:/^[0-9A-Z]{5}$/.test(error?.code||'')?error.code:'precompute_failed';
 }
 export async function withPracticePreparationLock(client,work,{waitMs=300000,sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms)),now=Date.now,log=()=>{}}={}){
@@ -100,7 +100,8 @@ async function assertBatch(query,ctx,environment,k,expected){
  const row=(await query(`SELECT b.id::text,b.row_count,b.completed_at,b.serving_revision::text,
  (SELECT count(*)::int FROM draft_run_player_practice_predictions p WHERE p.batch_id=b.id) actual
  FROM draft_run_player_practice_batches b WHERE ${keySQL}`,parameters(ctx,environment,k))).rows[0];
- if(!row?.completed_at||row.serving_revision!==ctx.servingRevision||Number(row.row_count)!==expected||Number(row.actual)!==expected)
+ if(!row)throw preparationFailure('batch_missing');
+ if(!row.completed_at||row.serving_revision!==ctx.servingRevision||Number(row.row_count)!==expected||Number(row.actual)!==expected)
   throw preparationFailure('batch_incomplete');
  return row.id;
 }
@@ -124,7 +125,7 @@ export async function materializePracticeDay(client,day,{corpusVersion=DRAFT_RUN
    if(!batch){
     try{await assertBatch(query,ctx,environment,k,expected);}
     catch(error){
-     if(error?.practiceFailure==='batch_incomplete'&&(await query(`SELECT 1 FROM draft_run_player_practice_batches WHERE ${baseKeySQL} AND serving_revision<>$7::bigint LIMIT 1`,parameters(ctx,environment,k))).rows.length)
+     if(error?.practiceFailure==='batch_missing'&&(await query(`SELECT 1 FROM draft_run_player_practice_batches WHERE ${baseKeySQL} AND serving_revision<>$7::bigint LIMIT 1`,parameters(ctx,environment,k))).rows.length)
       throw preparationFailure('revision_key_conflict');
      throw error;
     }
