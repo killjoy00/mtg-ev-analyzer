@@ -7,8 +7,9 @@ import {gameDateKey} from '../game-date.mjs';
 import {buildDailySchedule,ensureDailySchedule} from '../worker/draft-run-daily.mjs';
 import {generateDailyEnvironmentResults} from '../worker/daily-generation-results.mjs';
 import {query} from '../worker/growth-function.js';
-import {materializePlayerDaily} from './packone-materialize-player-daily.mjs';
+import {materializePlayerDaily,verifyPlayerDailies} from './packone-materialize-player-daily.mjs';
 import {materializeDailyContent} from './packone-materialize-daily-content.mjs';
+import {applyReleaseMigrations} from './apply-release-migrations.mjs';
 import {loadPlayerDailyContext,playerDailyCacheDay} from '../worker/player-daily-model.mjs';
 import {DRAFT_RUN_CORPUS_VERSION} from '../draft-run.mjs';
 import {DRAFT_RUN_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
@@ -17,7 +18,8 @@ import {SERVING_POLICY_VERSION} from '../serving-quality.mjs';
 const mode=process.argv[2];
 const migration=process.argv[3];
 const database=process.env.DATABASE_URL;
-if(!['prepare','run'].includes(mode)||!database||process.env.PACK1_DAILY_CONTENT_CANDIDATE!=='development'||
+const contentMode=process.env.PACK1_DAILY_CONTENT_CANDIDATE;
+if(!['prepare','run'].includes(mode)||!database||!['development','on'].includes(contentMode)||
   process.env.PACK1_PLAYER_DAILY_SELECTION!=='on'||!/^br-[a-z0-9-]+$/.test(process.env.CI_BRANCH_ID??'')||
   ['br-orange-feather-ayps8kep','br-twilight-hill-ayffyd2b'].includes(process.env.CI_BRANCH_ID))
   throw Error('An isolated development branch and explicit candidate mode are required');
@@ -41,6 +43,25 @@ async function nextDays(client){
 async function stored(client,day){
   return (await client.query(`SELECT environment,selection_rule,puzzle_ids,player_selection FROM draft_run_schedules
    WHERE day=$1::date ORDER BY environment`,[day])).rows;
+}
+
+async function checkFeatureRevision(client){
+  await client.query('BEGIN');
+  try{
+    const {rows:[{revision}]}=await client.query('SELECT revision FROM draft_run_serving_revision WHERE singleton');
+    const {rows:[feature]}=await client.query(`SELECT f.puzzle_id FROM draft_run_daily_content_cache d
+      JOIN draft_run_player_daily_batches b ON b.id=d.batch_id
+      JOIN draft_run_player_daily_predictions p ON p.batch_id=b.id
+      JOIN draft_run_puzzle_selection_features f ON f.puzzle_id=p.puzzle_id AND f.feature_version='stakes-v1'
+      WHERE b.serving_revision=$1::bigint AND pack1_rating_can_affect_serving(f.puzzle_id) LIMIT 1`,[revision]);
+    assert.ok(feature);
+    const edited=await client.query(`UPDATE draft_run_puzzle_selection_features
+      SET credible_count=CASE WHEN credible_count=1 THEN 2 ELSE 1 END
+      WHERE puzzle_id=$1 AND feature_version='stakes-v1'`,[feature.puzzle_id]);
+    assert.equal(edited.rowCount,1);
+    const {rows:[after]}=await client.query('SELECT revision FROM draft_run_serving_revision WHERE singleton');
+    assert.equal(BigInt(after.revision),BigInt(revision)+1n,'Cached feature edit must invalidate the Daily content revision');
+  }finally{await client.query('ROLLBACK');}
 }
 
 async function checkNormal(client,day){
@@ -108,7 +129,11 @@ try{
   if(mode==='prepare'){
     const client=await connect('pack1-daily-content-prepare');
     try{
-      await client.query(readFileSync(new URL(`../${migration}`,import.meta.url),'utf8'));
+      const baseline=JSON.parse(readFileSync(new URL('../migrations/baseline.json',import.meta.url),'utf8'));
+      const first=await applyReleaseMigrations(client,{plan:'player-daily-content-release',baseline});
+      const retry=await applyReleaseMigrations(client,{plan:'player-daily-content-release',baseline});
+      assert.equal(first.applied+first.skipped,1);
+      assert.deepEqual(retry,{applied:0,skipped:1});
       const days=await nextDays(client);
       const covered=new Set();
       for(const day of days){
@@ -117,10 +142,18 @@ try{
           servingPolicyVersion:SERVING_POLICY_VERSION});
         const key=`${playerDailyCacheDay(day)}:${ctx.calendarHash}:${ctx.servingRevision}`;
         if(covered.has(key))continue;
-        await materializePlayerDaily(client,day);
-        console.log(JSON.stringify({stage:'content_cache_ready',result:await materializeDailyContent(client,day)}));
+        const {content}=await materializePlayerDaily(client,day,{content:true});
+        const reused=await materializeDailyContent(client,day);
+        assert.equal(content.length,3);
+        assert.ok(reused.length===3&&reused.every(row=>row.reused));
+        console.log(JSON.stringify({stage:'content_cache_ready',result:content}));
         covered.add(key);
       }
+      const preflight=await verifyPlayerDailies(client,new Date(days[0]+'T20:00:00Z'),{content:true});
+      assert.ok(preflight.verified&&preflight.results[0].results.length===3&&
+        preflight.results[0].results.every(row=>row.contentVersion==='daily-content-v1'));
+      await checkFeatureRevision(client);
+      console.log(JSON.stringify({stage:'content_release_preflight',migrationReused:true,catalogReused:true,featureInvalidation:true,verifiedEnvironments:3}));
     }finally{await client.end();}
   }else{
     // The first statement uses the same Neon HTTP adapter as the deployed
@@ -143,7 +176,7 @@ try{
       const baseline=await stored(observer,rollbackDay);
       assert.equal(baseline[0].player_selection.strategy,'player');
       assert.equal(baseline[0].player_selection.content,undefined);
-      process.env.PACK1_DAILY_CONTENT_CANDIDATE='development';
+      process.env.PACK1_DAILY_CONTENT_CANDIDATE=contentMode;
       const race=await checkRace(observer,raceDay);
       console.log(JSON.stringify({stage:'daily_content_native_accepted',firstReadMs,
         coldGenerationMs:normal.generationMs,warmGenerationMs:warm.generationMs,

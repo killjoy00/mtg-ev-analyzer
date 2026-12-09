@@ -20,12 +20,15 @@ export const CONTENT_CACHE_READ=`SELECT d.batch_id::text,b.set_id,d.catalog_key,
 
 const CONTENT_ANSWER_HISTORY=`SELECT DISTINCT p.set_id,f.trophy_card_id,
  CASE WHEN s.player_selection->>'strategy'='player'
-  THEN s.player_selection->'rounds'->(q.ordinality::int-1)->>'served_slot'='easy' ELSE r.band='easy' END AS easy,
+  THEN s.player_selection->'rounds'->(q.ordinality::int-1)->>'served_slot'='easy'
+    AND s.player_selection->'rounds'->(q.ordinality::int-1)->>'puzzle_id'=q.id
+  ELSE r.band='easy' END AS easy,
  s.environment,s.day>=$1::date-6 AS recent
  FROM draft_run_schedules s CROSS JOIN LATERAL jsonb_array_elements_text(s.puzzle_ids) WITH ORDINALITY q(id,ordinality)
  JOIN draft_run_verified_puzzles p ON p.puzzle_id=q.id
  JOIN draft_run_puzzle_selection_features f ON f.puzzle_id=q.id AND f.feature_version=$2
- LEFT JOIN draft_run_puzzle_ratings r ON r.puzzle_id=q.id AND r.difficulty_version=s.difficulty_version
+ LEFT JOIN draft_run_puzzle_ratings r ON r.puzzle_id=q.id AND r.difficulty_version=
+   CASE WHEN s.difficulty_version='legacy' THEN 'support-ratio-v1' ELSE s.difficulty_version END
  WHERE s.day BETWEEN $1::date-$3::int AND $1::date AND f.trophy_card_id IS NOT NULL`;
 
 export function decodeContentBatch({encoded,set_id:set,candidate_count},groups){

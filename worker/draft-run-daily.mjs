@@ -93,7 +93,8 @@ function timedDailyQuery(query,environment) {
 
 // Shared effective runtime check used by both generation and quick health.
 export const playerDailySelectionEnabled=(env=process.env)=>env.PACK1_PLAYER_DAILY_SELECTION==='on';
-export const playerDailyContentEnabled=(env=process.env)=>env.PACK1_DAILY_CONTENT_CANDIDATE==='development';
+export const playerDailyContentEnabled=(env=process.env)=>
+  ['development','on'].includes(env.PACK1_DAILY_CONTENT_CANDIDATE);
 
 export async function buildDailySchedule(query,day,environment,{playerEnabled=playerDailySelectionEnabled(),contentEnabled=playerDailyContentEnabled(),
   preparePlayer=preparePlayerDaily,selectPlayer=selectPreparedPlayerDaily,legacySelector=selectDatabaseRun,warn=console.warn}={}) {

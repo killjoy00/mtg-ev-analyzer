@@ -50,7 +50,7 @@ export function packContentBatch(set,rows,tags,groups){
   return {candidate_count:packed.length,candidates:gzipSync(JSON.stringify(packed)).toString('base64')};
 }
 
-export async function materializeDailyContent(client,day){
+export async function materializeDailyContent(client,day,{environments=['mixed','latest','powered-cube']}={}){
   const query=(sql,params)=>client.query(sql,params);
   const context={day,corpusVersion:DRAFT_RUN_CORPUS_VERSION,difficultyVersion:DRAFT_RUN_DIFFICULTY_VERSION,
     servingPolicyVersion:SERVING_POLICY_VERSION};
@@ -59,23 +59,35 @@ export async function materializeDailyContent(client,day){
   if(!regular.length)throw Error('No released Daily sets');
   const result=[];
   for(const [env,sets] of [['mixed',regular],['latest',[regular[0]]],['powered-cube',['powered-cube']]]){
-    const groups=new Map(),payloads=[],sources=[];
+    if(!environments.includes(env))continue;
     await query('BEGIN ISOLATION LEVEL REPEATABLE READ');
     try{
+      const batches=[];
       for(const set of [...sets].sort()){
         const {rows:[batch]}=await query(`SELECT id::text,row_count,model_version,policy_version,${PLAYER_DAILY_BATCH_COMPLETENESS}
          FROM draft_run_player_daily_batches b WHERE ${PLAYER_DAILY_BATCH_MATCH} AND completed_at IS NOT NULL`,
         playerDailyBatchParams(ctx,env,set));
         if(!batch||Number(batch.row_count)<=0||Number(batch.row_count)!==Number(batch.stored_count)||
           batch.model_version!==ctx.modelVersion||batch.policy_version!==ctx.policyVersion)throw Error('Prediction batch missing or incomplete');
-        const strength=loadStrengthTable(set);
-        sources.push([batch.id,strength?.sha256??null]);
-        const strengths=strength?Object.fromEntries([...strength.cards].map(([name,value])=>[name,[value]])):{};
-        const {rows:[tagged]}=strength?await query(contextSQL,[batch.id,JSON.stringify(strengths)]):{rows:[{tags:{}}]};
-        const {rows}=await query(inventorySQL,[batch.id,context.difficultyVersion,SELECTION_FEATURE_VERSION]);
-        payloads.push({batch_id:batch.id,...packContentBatch(set,rows,tagged.tags,groups)});
+        batches.push({set,id:batch.id,strength:loadStrengthTable(set)});
       }
+      const sources=batches.map(({id,strength})=>[id,strength?.sha256??null]);
       const catalog=createHash('sha256').update(JSON.stringify([policy.name,sources])).digest('hex');
+      const {rows:[cached]}=await query(`SELECT count(*)::int batches,sum(candidate_count) candidates
+        FROM draft_run_daily_content_cache WHERE policy_version=$1 AND catalog_key=$2 AND batch_id=ANY($3::bigint[])`,
+        [policy.name,catalog,batches.map(({id})=>id)]);
+      if(Number(cached.batches)===batches.length){
+        await query('COMMIT');
+        result.push({environment:env,batches:batches.length,candidates:Number(cached.candidates),reused:true});
+        continue;
+      }
+      const groups=new Map(),payloads=[];
+      for(const {set,id,strength} of batches){
+        const strengths=strength?Object.fromEntries([...strength.cards].map(([name,value])=>[name,[value]])):{};
+        const {rows:[tagged]}=strength?await query(contextSQL,[id,JSON.stringify(strengths)]):{rows:[{tags:{}}]};
+        const {rows}=await query(inventorySQL,[id,context.difficultyVersion,SELECTION_FEATURE_VERSION]);
+        payloads.push({batch_id:id,...packContentBatch(set,rows,tagged.tags,groups)});
+      }
       const reference=compactDailyReference(dailyOptimizerReference([...groups.values()]));
       const revision=(await query('SELECT revision FROM draft_run_serving_revision WHERE singleton AND revision=$1::bigint FOR SHARE',
         [ctx.servingRevision])).rows[0];

@@ -85,4 +85,5 @@ jobs:
         env:
           DATABASE_URL: ${{ steps.copy.outputs.db_url }}
           CI_BRANCH_ID: ${{ steps.copy.outputs.branch_id }}
+          PACK1_DAILY_CONTENT_CANDIDATE: 'on'
         run: node scripts/verify-daily-content-development.mjs run

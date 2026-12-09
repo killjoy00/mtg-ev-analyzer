@@ -61,6 +61,7 @@ test('native content cache checks live eligibility using the raw-text worker ada
   assert.equal(selected.content.version,DAILY_CONTENT_VERSION);
   assert.equal(selected.content.cap_stage,0);
   assert.equal(playerDailyContentEnabled({}),false);
-  assert.equal(playerDailyContentEnabled({PACK1_DAILY_CONTENT_CANDIDATE:'on'}),false);
+  assert.equal(playerDailyContentEnabled({PACK1_DAILY_CONTENT_CANDIDATE:'off'}),false);
+  assert.equal(playerDailyContentEnabled({PACK1_DAILY_CONTENT_CANDIDATE:'on'}),true);
   assert.equal(playerDailyContentEnabled({PACK1_DAILY_CONTENT_CANDIDATE:'development'}),true);
 });

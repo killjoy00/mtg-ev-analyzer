@@ -1475,6 +1475,7 @@
   },
   "plans": [
     "secure-auth-release",
-    "player-practice-release"
+    "player-practice-release",
+    "player-daily-content-release"
   ]
 }

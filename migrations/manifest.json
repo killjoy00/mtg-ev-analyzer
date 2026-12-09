@@ -524,8 +524,8 @@
         "0090_v7_difficulty_quantiles.sql"
       ]
     },
-    "daily-content-development": {
-      "workflow": ".github/workflows/player-daily-content-development.yml",
+    "player-daily-content-release": {
+      "workflow": ".github/workflows/secure-auth-release.yml",
       "migrations": [
         "0106_daily_content_cache.sql"
       ]
@@ -547,6 +547,6 @@
     "0102_player_practice_measurement_receipts.sql": "player-practice-release",
     "0104_player_practice_finalize_coverage.sql": "player-practice-release",
     "0105_player_practice_revision_identity.sql": "player-practice-release",
-    "0106_daily_content_cache.sql": "daily-content-development"
+    "0106_daily_content_cache.sql": "player-daily-content-release"
   }
 }
