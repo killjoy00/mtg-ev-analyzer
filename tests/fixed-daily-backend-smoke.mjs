@@ -183,7 +183,8 @@ assert.equal(recovered.length,3);
 for(const row of recovered){
   assert.equal(row.set_id,expected.get(row.run_id));
   assert.equal(Number(row.score),100);
-  assert.equal(row.leaderboard_eligible,true);
+  // Neon SQL transport may return PostgreSQL booleans as 't'/'f'.
+  assert.ok(row.leaderboard_eligible===true||row.leaderboard_eligible==='t');
   assert.equal(row.daily_account_id,targetAuthId);
   const board=await call('/v1/leaderboard?environment='+row.set_id);
   assert.ok(board.rows.some(r=>r.player_id===target.playerId&&r.score===100));
