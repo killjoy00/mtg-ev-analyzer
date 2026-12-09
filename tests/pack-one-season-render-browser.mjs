@@ -6,7 +6,7 @@ import {captureSeasonEditorial,captureNativeSeasonResults,seasonEditorialHtml} f
 import {buildSeasonResultsEditorial,SEASON_THANK_YOU} from '../scripts/pack-one-weekly-editorial.mjs';
 import {nativeSeasonPackage,checkNativePackage,LATEST_DAILY_LINK} from '../weekly-native-contract.mjs';
 import {captureNativeGuide,captureNativePick} from '../scripts/pack-one-native-additional-render.mjs';
-import {buildNativePickEditorial,pickEditionHash,additionalNativePackage} from '../patreon-native-additional-contract.mjs';
+import {buildNativePickEditorial,buildNativeGuidePresentation,pickEditionHash,additionalNativePackage} from '../patreon-native-additional-contract.mjs';
 import {PATREON_POLICY} from '../patreon-policy.mjs';
 import {nativeHash} from '../weekly-native-contract.mjs';
 import {loadWeeklyBrand,jpegDimensions} from '../scripts/pack-one-weekly-render.mjs';
@@ -90,7 +90,11 @@ test('real Chromium renders separate native guide charts and examples; no giant 
   assert.equal(r.media.filter(x=>x.id.startsWith('guide-example-')).length,2);
   assert.equal(r.media.at(-1).id,'weekly-footer');
   assert.ok(r.media.every(m=>m.png.length>100&&m.width>=100&&m.height<=5000));
-  assert.equal(checkNativePackage(additionalNativePackage(r,r.media,{kind:'midseason-guide',seasonName:a.seasonName})),true);
+  const {editorial}=buildNativeGuidePresentation(a);
+  assert.deepEqual(r.blocks,editorial.blocks);
+  assert.deepEqual(r.media.map(({id,alt})=>({id,alt})),editorial.media);
+  assert.equal(checkNativePackage(additionalNativePackage(editorial,r.media,{kind:'midseason-guide',seasonName:a.seasonName})),true);
+  assert.throws(()=>additionalNativePackage(editorial,[...r.media].reverse(),{kind:'midseason-guide',seasonName:a.seasonName}),/native-media-invalid/);
   assert.equal(r.jpeg,undefined);
  }
 });

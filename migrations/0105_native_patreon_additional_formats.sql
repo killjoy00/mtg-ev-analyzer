@@ -26,7 +26,7 @@ BEGIN
    RAISE EXCEPTION 'SEASON_NATIVE_REQUIRED';
   END IF;
   IF NEW.kind='midseason-guide' AND NEW.transport IS DISTINCT FROM
-   CASE WHEN pack1_patreon_native_guide_enabled(NEW.milestone) THEN 'native' ELSE 'legacy' END THEN
+   (CASE WHEN pack1_patreon_native_guide_enabled(NEW.milestone) THEN 'native' ELSE 'legacy' END) THEN
    RAISE EXCEPTION 'GUIDE_TRANSPORT_REQUIRED';
   END IF;
  ELSIF NEW.transport IS DISTINCT FROM OLD.transport OR NEW.kind IS DISTINCT FROM OLD.kind
