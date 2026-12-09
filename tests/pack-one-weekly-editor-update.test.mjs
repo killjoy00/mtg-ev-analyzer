@@ -21,12 +21,12 @@ test('actual Windows editor overlay updates compatible source and installed copi
   const previousWindows=new Map(extras.map(x=>[x.path,execFileSync('git',['-c','core.autocrlf=true','cat-file','--filters','--path='+x.path,revision+':'+x.path])]));
   for(const x of extras){
    assert.equal(hash(previous.get(x.path)),x.previousSha256);
-   if(manifest.version===4){
+   if(manifest.version>=4){
     assert.notEqual(hash(previousWindows.get(x.path)),x.previousSha256,'historical Windows checkout must exercise different bytes: '+x.path);
     assert.equal(hash(previousWindows.get(x.path)),x.previousWindowsSha256);
    }
   }
-  const oldBytes=(folder,path)=>manifest.version===4&&folder===root?previousWindows.get(path):previous.get(path);
+  const oldBytes=(folder,path)=>manifest.version>=4&&folder===root?previousWindows.get(path):previous.get(path);
   const make=async folder=>{
    await mkdir(join(folder,'runtime'),{recursive:true});
    await writeFile(join(folder,'PackOnePatreonPublisher.exe'),'fixture');
@@ -64,6 +64,29 @@ test('actual Windows editor overlay updates compatible source and installed copi
   assert.equal((await readFile(join(root,'runtime','build.json'),'utf8')),JSON.stringify({revision}));
   const again=run();assert.equal(again.status,0,again.stdout+'\n'+again.stderr);
   await same(manifest.sha256);
+  if(manifest.version===5){
+   // Independently reconstruct the actual previously released v4 overlay
+   // from its pinned commit's Windows checkout, not the current payload.
+   const prior=manifest.season.installedBase;
+   assert.equal(prior,'d7facc79b8f1381bb2ab9475afa0ea06fb0c46f6');
+   const priorRaw=path=>execFileSync('git',['show',prior+':'+path],{maxBuffer:2*1024*1024});
+   const priorWin=path=>execFileSync('git',['-c','core.autocrlf=true','cat-file','--filters','--path='+path,prior+':'+path],{maxBuffer:2*1024*1024});
+   for(const [name,expected] of Object.entries(manifest.requires)){
+    assert.equal(hash(priorWin(name)),expected,'released v4 unchanged dependency: '+name);
+   }
+   for(const item of extras){
+    const raw=priorRaw(item.path),windows=priorWin(item.path);
+    assert.equal(hash(raw),item.installedSeasonSha256);
+    assert.equal(hash(windows),item.installedSeasonWindowsSha256);
+    await writeFile(join(root,'runtime',item.path),windows);
+    await writeFile(join(installed,'runtime',item.path),raw);
+   }
+   const editorial=extras.find(item=>item.path==='scripts/pack-one-weekly-editorial.mjs');
+   assert.notEqual(editorial.installedSeasonWindowsSha256,editorial.sha256,'exercise changed editorial payload from v4 rather than an already-current file');
+   await writeFile(first,priorWin(patch));await writeFile(second,priorWin(patch));
+   const direct=run();assert.equal(direct.status,0,direct.stdout+'\\n'+direct.stderr);
+   await same(manifest.sha256);
+  }
   await writeFile(first,old);await writeFile(second,old);
   for(const folder of [root,installed])for(const item of extras)await writeFile(join(folder,'runtime',item.path),oldBytes(folder,item.path));
   if(bootstrap)for(const folder of [root,installed])for(const name of ['patreon-post-read.mjs','WeeklyPrivateBridge.exe'])await writeFile(join(folder,'runtime',name),old);

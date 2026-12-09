@@ -20,6 +20,14 @@ const prepared={status:'prepared',week_end:end,title:editorial.title,body_sha256
 const receipt={...pack,title:editorial.title,week_end:end,state:'queued'};
 const elements=editorial.blocks.map(b=>b.type==='image'?{type:'image',alt:b.alt,width:960,height:480,renderedWidth:350,left:20,right:370,viewport:390,complete:true}:
  {type:b.type==='link'||b.type==='rank'?'p':b.type,text:blockText(b),bold:b.rank===1,links:b.href?[b.href]:[]});
+test('Weekly omits the owner-removed scoring explanation but retains all tied fifth-place rows',()=>{
+ const tied={...article,weekly:formats.map(environment=>({environment,rows:Array.from({length:6},(_,i)=>({rank:Math.min(i+1,5),name:'Fixture '+(i+1),score:100-i,average_score:90,days:5}))}))};
+ const result=buildWeeklyEditorial(tied);
+ assert.ok(!result.blocks.some(b=>b.text?.includes('Weekly standings use your best three Daily scores')||b.text?.includes('Ties through fifth place are included.')));
+ const weeklyBlocks=result.blocks.slice(0,result.blocks.findIndex(b=>b.type==='h2'&&b.text==='Season Watch'));
+ assert.equal(weeklyBlocks.filter(b=>b.type==='rank').length,18);
+ assert.equal(weeklyBlocks.filter(b=>b.type==='rank'&&b.rank===5).length,6);
+});
 test('semantic and ordered media manifest binds title, links, winner emphasis, image ordering and bytes',()=>{
  assert.equal(nativeTitle(end),editorial.title);
  assert.equal(nativeHash({z:2,a:1}),nativeHash({a:1,z:2}));
