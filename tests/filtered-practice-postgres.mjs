@@ -22,6 +22,7 @@ import {countFilteredPractice,drawFilteredPractice,rerollFilteredPractice,filter
 import {customSetsFromSnapshot} from '../worker/draft-run-selection.mjs';
 import {expectedOption,rankQuintiles} from '../scripts/filtered-practice-source-audit.mjs';
 import {maintainFilteredPractice} from '../scripts/filtered-practice-maintain.mjs';
+import {inspectFilteredPracticeCache} from '../worker/player-cache-watchdog.mjs';
 
 const pool=fixturePool(),client=await pool.connect(),q=(sql,params=[])=>client.query(sql,params);
 const metadata='a'.repeat(64),strength='b'.repeat(64),catalog='c'.repeat(64);
@@ -93,6 +94,11 @@ try{
  const ready={};
  for(const set of SETS){ready[set]=await refresh(set);assert.equal(ready[set].layout,FILTER_LAYOUT_SHA256);}
  assert.equal(await writeFacts('dsk',bySet('dsk').slice(0,1)),0,'unchanged facts do not invalidate readiness');
+ // Exercise the exact compact watchdog SQL against the verified fixture
+ // generation, including duplicate group rows and all sets outside SETS.
+ const expectedMissing=new Set(snap.groups.map(g=>g.set_id).filter(set=>!SETS.includes(set))).size;
+ const watchdogBefore=await inspectFilteredPracticeCache(q);
+ assert.deepEqual(watchdogBefore,{snapshotId,revision:snapshotRevision,missing:expectedMissing});
 
  // Expected values from the independent evaluator.
  const factById=new Map(facts.map(f=>[f.puzzle_id,f]));
@@ -323,6 +329,7 @@ try{
  assert.deepEqual(await inv(broad).counts(),after);
  await q("UPDATE draft_run_filtered_practice_ready SET layout_sha256=repeat('0',64) WHERE snapshot_id=$1::bigint AND set_id='mom'",[snapshotId]);
  await fails(()=>inv(broad).counts(),{status:503});
+ assert.deepEqual(await inspectFilteredPracticeCache(q),{...watchdogBefore,missing:expectedMissing+1},'wrong filter layout is missing readiness');
  assert.deepEqual(await inv(broad,['dsk']).counts(),expect(broad,['dsk']),'other sets keep working');
  // A chosen set that is not ready waits; the default scope uses ready sets only.
  if(live.includes('mom'))await fails(()=>countFilteredPractice(q,V,{environment:'mixed',setIds:['mom'],filters:broad,day:today}),{status:503});
@@ -335,6 +342,7 @@ try{
  const repaired=await maintain();
  assert.equal(repaired.status,'ready');
  assert.deepEqual(repaired.results.map(r=>[r.set,r.action]),[['mom','rebuilt']],'only the drifted set is processed');
+ assert.deepEqual(await inspectFilteredPracticeCache(q),watchdogBefore,'maintenance restores the exact verified readiness');
  await q('SELECT pack1_bump_serving_revision()');
  const oldMatrix=Number((await q('SELECT count(*)::int n FROM draft_run_filtered_practice_matrix WHERE snapshot_id=$1::bigint',[snapshotId])).rows[0].n);
  assert.ok(oldMatrix>0);

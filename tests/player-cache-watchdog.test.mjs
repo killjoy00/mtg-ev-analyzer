@@ -126,6 +126,7 @@ test('maintenance wiring keeps existing signals and never changes the invocation
  assert.ok(source.includes("patreon.ok===false?503:launch.status);"));
  assert.ok(source.includes("reconcileFilteredPracticeWatchdog({trigger,readiness,query}).catch(()=>({ok:false,action:'failed',reason:'cache_check_failed'}))"));
  assert.ok(source.includes("event:'filtered_practice_watchdog'"));
+ assert.ok(source.includes('return scheduledMaintenanceSignals(trigger,json({...await response.json(),corpus_readiness:readiness},response.status),readiness);'),'event signal reuses the already fetched readiness result');
  for(const workflow of [...PLAYER_CACHE_WORKFLOWS,...FILTERED_PRACTICE_WORKFLOWS]){
   const yml=fs.readFileSync('.github/workflows/'+workflow,'utf8');
   assert.match(yml,/workflow_dispatch:/);assert.match(yml,/options: \[development, production\]/);
