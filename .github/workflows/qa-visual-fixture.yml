@@ -1,4 +1,4 @@
-name: Isolated visual fixture capture V3
+name: Isolated visual fixture capture V4 (mobile spacing)
 on:
   push:
     branches: ['qa/visual-fixture-20261208']
@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scene: [home, mixed, powered-cube, latest]
+        scene: [mixed]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

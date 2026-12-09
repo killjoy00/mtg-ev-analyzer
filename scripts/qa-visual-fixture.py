@@ -201,3 +201,12 @@ if sys.argv[1]=='web':
  .fixture-date-row .fixture-header-partner{padding-left:0;align-self:flex-start}
 }
 ''')
+
+if sys.argv[1]=='web':
+    p=Path('sponsorship.css')
+    p.write_text(p.read_text()+'''
+@media(max-width:600px){
+ .sponsor-result .direct-sponsor{padding-right:54px}
+ .sponsor-result .direct-sponsor-disclosure{min-width:0;overflow-wrap:anywhere}
+}
+''')
