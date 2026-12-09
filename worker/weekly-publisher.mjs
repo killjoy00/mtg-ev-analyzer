@@ -41,7 +41,7 @@ export function openSnapshot(token,env,{tokenHash,now=new Date(),expectedVersion
   const data=JSON.parse(Buffer.concat([decipher.update(raw.subarray(28)),decipher.final()]).toString('utf8'));
   if(data.version!==expectedVersion||data.tokenHash!==tokenHash||!Number.isFinite(data.expires)||data.expires<=now.getTime()||!Array.isArray(data.placements))throw Error();
   if(expectedVersion===1||expectedVersion===4)validWeekEnd(data.end);
-  else if(![2,3,5].includes(expectedVersion))throw Error();
+  else if(![2,3,5,6,7].includes(expectedVersion))throw Error();
   // Ticket integrity authenticates exact server-generated names and placement IDs.
   if(data.placements.length>2000)throw Error();
   return data;
