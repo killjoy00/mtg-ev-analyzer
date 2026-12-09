@@ -29,6 +29,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 355
     steps:
+      - name: Check for the runner profile that already failed exact replay
+        run: |
+          set -euo pipefail
+          cpu=$(lscpu)
+          grep -E '^Vendor ID:|^Model name:' <<< "$cpu"
+          flags=$(sed -n '/^flags[[:space:]]*:/ { s/^flags[[:space:]]*: //; p; q; }' /proc/cpuinfo)
+          if grep -Eq '^Model name:.*AMD EPYC 7763' <<< "$cpu" && [[ " $flags " != *" avx512f "* ]]; then
+            echo "::error::Runner retry needed: the EPYC 7763 profile without AVX-512 already failed native and Haswell parity."
+            exit 78
+          fi
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
