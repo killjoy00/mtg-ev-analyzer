@@ -115,19 +115,33 @@ try {
  await assert.rejects(verifyBaselineSchema(q,baseline.schema),/Unreviewed baseline triggers:.*pack1_patreon_season_transport_guard/);
  await q('DROP TRIGGER pack1_patreon_season_transport_guard ON patreon_season_runs');
  assert.deepEqual(await seasonTransportEvidence(),[]);
+ // 0105 is intentionally outside the immutable production baseline.
+ // Prove the verifier rejects the exact new guard and only then remove
+ // this later fixture trigger. The reviewed ledger must reinstall it.
+ const pickTriggerEvidence=async()=>(await q("SELECT pg_get_triggerdef(t.oid) definition,t.tgenabled,pg_get_functiondef(t.tgfoid) function_definition FROM pg_trigger t WHERE t.tgrelid='public.patreon_native_pick_runs'::regclass AND t.tgname='pack1_patreon_pick_native_immutable' AND NOT t.tgisinternal")).rows;
+ const installedPickGuard=await pickTriggerEvidence();
+ assert.equal(installedPickGuard.length,1);
+ assert.equal(installedPickGuard[0].tgenabled,'O');
+ await assert.rejects(verifyBaselineSchema(q,baseline.schema),/Unreviewed baseline triggers:.*pack1_patreon_pick_native_immutable/);
+ await q('DROP TRIGGER pack1_patreon_pick_native_immutable ON patreon_native_pick_runs');
+ assert.deepEqual(await pickTriggerEvidence(),[]);
  assert.equal(await verifyBaselineSchema(q,baseline.schema),true,'Frozen baseline passes only after removing reviewed post-baseline fixture triggers');
  const before=await state();
  const first=await applyReleaseMigrations(client,{baseline});
  // Every release migration after the frozen baseline executes once.
  const afterBaseline=manifest.release_paths['secure-auth-release'].migrations.filter(m=>!Object.hasOwn(baseline.migrations,m));
- assert.deepEqual(afterBaseline,['0067_restore_serving_invalidation.sql','0068_puzzle_selection_features.sql','0069_v6_colour_components.sql','0070_v6_bridge_baseline_membership.sql','0071_habits_completed_covering_index.sql','0072_admin_trends_completed_covering_index.sql','0073_habits_acquisition_first_touch_idx.sql','0074_results_privacy_controls.sql','0075_results_privacy_launch.sql','0076_results_email_delivery.sql','0077_clear_easy_features.sql','0078_separate_news_email_consent.sql','0079_results_news_audience_guard.sql','0080_public_standings_eligibility.sql','0081_private_patreon_weekly_receipts.sql','0082_weekly_publisher_pairing.sql','0083_private_patreon_season_receipts.sql','0084_automatic_midseason_schedule.sql','0085_pack_one_lab.sql','0086_google_play_subscriptions.sql','0087_platform_attribution.sql','0088_sponsorship_campaigns.sql','0091_v7_rating_serving_lookup.sql','0092_filtered_practice_attributes.sql','0093_filtered_practice_details.sql','0094_filtered_practice_matrix.sql','0095_filtered_practice_sessions.sql','0096_filtered_practice_usage_index.sql','0097_custom_practice_measurement_exclusion.sql','0098_player_daily_predictions.sql','0099_weekly_native_publication.sql','0100_weekly_native_recovery.sql','0103_native_season_results.sql']);
+ assert.deepEqual(afterBaseline,['0067_restore_serving_invalidation.sql','0068_puzzle_selection_features.sql','0069_v6_colour_components.sql','0070_v6_bridge_baseline_membership.sql','0071_habits_completed_covering_index.sql','0072_admin_trends_completed_covering_index.sql','0073_habits_acquisition_first_touch_idx.sql','0074_results_privacy_controls.sql','0075_results_privacy_launch.sql','0076_results_email_delivery.sql','0077_clear_easy_features.sql','0078_separate_news_email_consent.sql','0079_results_news_audience_guard.sql','0080_public_standings_eligibility.sql','0081_private_patreon_weekly_receipts.sql','0082_weekly_publisher_pairing.sql','0083_private_patreon_season_receipts.sql','0084_automatic_midseason_schedule.sql','0085_pack_one_lab.sql','0086_google_play_subscriptions.sql','0087_platform_attribution.sql','0088_sponsorship_campaigns.sql','0091_v7_rating_serving_lookup.sql','0092_filtered_practice_attributes.sql','0093_filtered_practice_details.sql','0094_filtered_practice_matrix.sql','0095_filtered_practice_sessions.sql','0096_filtered_practice_usage_index.sql','0097_custom_practice_measurement_exclusion.sql','0098_player_daily_predictions.sql','0099_weekly_native_publication.sql','0100_weekly_native_recovery.sql','0103_native_season_results.sql','0105_native_patreon_additional_formats.sql']);
  assert.equal(first.applied,afterBaseline.length);
  // Custom Practice ships through the reviewed release runner, not a side path.
  assert.deepEqual((await q("SELECT name,state,method FROM public.pack1_applied_migrations WHERE name ~ '^009[2-7]_' ORDER BY name")).rows.map(r=>[r.name,r.state,r.method]),afterBaseline.filter(m=>/^009[2-7]_/.test(m)).map(m=>[m,'applied','executed']));
  assert.deepEqual(await viewEvidence(),installedCustomViews,'The release runner installs the Custom Practice reporting views');
  assert.deepEqual(await mergeTriggerEvidence(),installedMergeGuard,'Reviewed 0087 restores the exact enabled merge trigger and function');
  assert.deepEqual(await nativeTriggerEvidence(),installedNativeGuard,'Reviewed 0099 restores the exact enabled native publication deletion trigger and function');
- assert.deepEqual(await seasonTransportEvidence(),installedSeasonTransport,'Reviewed 0103 restores the exact enabled transport fence');
+ assert.deepEqual(await seasonTransportEvidence(),installedSeasonTransport,'Reviewed 0103 and 0105 restores the exact enabled transport fence');
+ assert.deepEqual(await pickTriggerEvidence(),installedPickGuard,'Reviewed 0105 restores the exact enabled native Pick immutable guard');
+ assert.deepEqual((await q("SELECT state,method FROM public.pack1_applied_migrations WHERE name='0105_native_patreon_additional_formats.sql'")).rows,[{state:'applied',method:'executed'}]);
+ assert.equal((await q('SELECT native_guides_enabled_from FROM patreon_season_config WHERE singleton')).rows[0].native_guides_enabled_from,null,'New native guide cutover remains dormant');
+ assert.equal((await q("SELECT to_regclass('public.patreon_native_pick_runs') IS NOT NULL AND to_regprocedure('public.pack1_patreon_guide_native_confirm(text)') IS NOT NULL AS ok")).rows[0].ok,true);
  assert.deepEqual((await q("SELECT state,method FROM public.pack1_applied_migrations WHERE name='0099_weekly_native_publication.sql'")).rows,[{state:'applied',method:'executed'}]);
  assert.equal((await q('SELECT enabled FROM patreon_weekly_native_config WHERE singleton')).rows[0].enabled,false,'Native recaps remain disabled after migration');
  assert.deepEqual((await q("SELECT state,method FROM public.pack1_applied_migrations WHERE name='0100_weekly_native_recovery.sql'")).rows,[{state:'applied',method:'executed'}]);
