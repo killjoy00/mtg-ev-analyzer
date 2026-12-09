@@ -20,9 +20,19 @@ The unowned linked state must never be silent.
 - Daily home warns before play that the result will not be ranked and links to the username field.
 - My Pack One keeps a persistent **Username needs attention** warning until the player saves a unique username.
 - An already-started or completed Daily explains the username-specific exclusion rather than calling the player a guest.
-- If a completed guest Daily is awaiting sign-in validation, that validation remains pending while the player fixes the username. Saving a unique username retries validation so the completed score can still be added when otherwise eligible.
+- If a completed guest Daily is awaiting sign-in validation, that validation remains pending while the player fixes the username. Saving a unique username retries validation so eligible completed same-day Daily scores can still be added.
 
 The database unique index remains the authority. The client may guide the player, but it must not replace Postgres enforcement with a check-then-write flow.
+
+## Same-day Daily score reconciliation
+
+The explicit `validateDailyRunId` submitted by web and installed native clients is an authorization anchor, not a limit of one score. After successful authenticated account resolution and username eligibility checks, the backend validates the anchor and reconciles the resolved player's other completed fixed Dailies for that same Pacific date. Each candidate must match the original schedule, have a persisted complete score and zero rerolls, and be compatible with account ownership and first-attempt uniqueness. Hidden identities, foreign/stale anchors, conflicting ranked scores and demoted duplicate attempts cannot authorize a conflicting promotion. Ordinary linking without the explicit validation request does not promote guest history.
+
+Score insertion, session eligibility and validation audit records commit together. Retrying a valid request is safe and confirms the requested run's existing matching score without creating duplicates. Daily, weekly and season leaderboards read the ranked scores; no independent career result or standings cache is replayed.
+
+For a reported missing score, inspect the original session and schedule, current identity eligibility, existing score and same-day validation evidence privately. Do not infer that every previously unranked guest run is missing a score. Historical incident correction requires owner authorization, an exact guarded recovery manifest, preservation of original scores and career records, and independent post-commit readback. The December 9 repair excluded QA activity and retained per-run recovery audit records. Never publish account identifiers or incident-level production telemetry in the public repository.
+
+See [#2073](https://github.com/killjoy00/mtg-ev-analyzer/issues/2073), the [current-state release record](CURRENT-STATE.md#december-9-2026-same-day-daily-leaderboard-reconciliation), and the protected live readback workflow `leaderboard-live-readback.yml`.
 
 ## Admin observability
 
