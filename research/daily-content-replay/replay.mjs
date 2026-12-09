@@ -1,39 +1,23 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {requiredSetRounds} from '../../draft-run-policy.mjs';
-import {SLOT_FALLBACKS} from '../../draft-run-difficulty.mjs';
-import {seededRandom} from '../../gameplay.mjs';
 import {planPlayerDaily} from '../../worker/player-daily-shadow.mjs';
 import {playerDailySeed} from '../../worker/player-daily-model.mjs';
 
-const bands={e:'easy', n:'medium-normal', s:'medium-split', h:'hard'};
+import {
+  CONTENT_DAILY_POLICY,CONTENT_D24_POLICY,contentBands as bands,dominantDailyPick as dominantPick,
+  classifyDailyContent as classifyContent,credibleDailyEasy as credibleEasy,
+} from '../../worker/player-daily-content.mjs';
+import {dailyContentGroupKey as groupKey,selectDailyContentSlate} from '../../worker/player-daily-slate.mjs';
+import {dailyOptimizerReference} from '../../worker/player-daily-optimize.mjs';
+export {dominantPick,classifyContent,credibleEasy};
 const environments=['mixed','latest','powered-cube'];
-const window=Array.from({length:8},(_,i)=>i+1);
-const groupKey=(set,round,band)=>JSON.stringify([set,round,band]);
 const decisionKey=({src,pick})=>src+':'+pick;
 const answerKey=({set,card})=>set+':'+card;
 const dayNumber=day=>Date.parse(day+'T00:00:00Z')/86400000;
 const fromDayNumber=n=>new Date(n*86400000).toISOString().slice(0,10);
 const sum=a=>a.reduce((s,v)=>s+v,0);
 const mean=a=>a.length?sum(a)/a.length:null;
-
-export function dominantPick(row,{extreme=.975,consensus=.90,margin=2}={}){
-  if(row.raw>=extreme)return true;
-  return row.raw>=consensus&&row.margin!==null&&row.margin>=margin
-    &&row.off===false&&row.credible===1;
-}
-
-export function classifyContent(row,policy){
-  if(policy.rawCap!==undefined&&row.raw>=policy.rawCap)return null;
-  if(policy.dominance&&dominantPick(row,policy.dominance))return null;
-  if(!policy.bounds)return bands[row.slot]??null;
-  if(row.slot==='h'||row.slot==='s')return bands[row.slot];
-  const {easyMin,easyMax,normalMax}=policy.bounds;
-  if(row.t>=easyMin&&row.t<=easyMax&&row.s>=.80)return 'easy';
-  if(row.t>=.40&&row.t<=normalMax&&row.s>=.75&&row.s<=.89)return 'medium-normal';
-  return null;
-}
 
 const separation={easyMin:.67,easyMax:.90,normalMax:.64};
 const narrowGap={...separation,easyMin:.65,normalMax:.649};
@@ -56,16 +40,12 @@ const alternatives=[
   {name:'bounded-easy-credible',...bounded,broaderEasy:true},
   {name:'bounded-easy-credible-context',...bounded,broaderEasy:true,quality:true},
   {name:'soft-clear',...bounded,softClear:true},
-  {name:'content-first',...bounded,softClear:true,quality:true},
+  CONTENT_DAILY_POLICY,
+  {...CONTENT_DAILY_POLICY,name:'content-d24-balance',optimizer:true},
+  {...CONTENT_DAILY_POLICY,name:'content-d24',optimizer:true,evidenceWeight:.15},
+  CONTENT_D24_POLICY,
   {name:'content-first-95',...bounded,rawCap:.95,softClear:true,quality:true},
 ];
-
-export function credibleEasy(row){
-  // A clear favorite with an alternative and corroborating card evidence.
-  // An unfamiliar card or weak data leaves this as an ordinary Easy draw.
-  return row.credible>=2&&row.raw>=.50&&row.margin!==null&&row.margin>=-1
-    &&(row.pick<=2||row.off===false);
-}
 
 const double=(line,at)=>Buffer.from(line.slice(at,at+16),'hex').readDoubleBE(0);
 export function parseRecord(line,set,ordinal){
@@ -129,90 +109,27 @@ function indexInventory(inventory,policy){
       }
     }
     inventoryStats.cells=groups.size;
-    grade[environment]={groups,sets:Object.keys(sets),inventoryStats};
+    const reference=(policy===CONTENT_DAILY_POLICY||policy.optimizer)
+      ?dailyOptimizerReference([...groups].map(([key,rows])=>({band:JSON.parse(key)[2],rows})))
+      :undefined;
+    grade[environment]={groups,reference,inventoryStats};
   }
   return grade;
 }
 
 function historyFor(history,day){
-  const decisions=new Set(),sources=new Set(),easyAnswers=new Set();
+  const decisions=new Set(),sources=new Set(),easyAnswers=new Set(),recentAnswers=new Set();
   for(const row of history){
     const age=day-row.day;
     if(age<0||age>=28)continue;
     decisions.add(decisionKey(row));
-    if(age<7)sources.add(row.src);
+    if(age<7){
+      sources.add(row.src);
+      if(row.card)recentAnswers.add(answerKey(row));
+    }
     if(row.slot==='easy'&&row.environment!=='powered-cube'&&row.card)easyAnswers.add(answerKey(row));
   }
-  return {decisions,sources,easyAnswers};
-}
-
-function draw(plan,catalog,history,policy,tier){
-  const random=seededRandom(plan.seed+':player-daily-draw');
-  const cube=plan.environment==='powered-cube';
-  const windows=window.map(round=>[round+Number(cube),round+Number(cube)]);
-  const groups=[];
-  const forbidden=row=>tier<2&&history.decisions.has(decisionKey(row))||
-    tier===0&&history.sources.has(row.src);
-  for(const set of new Set(plan.sets)){
-    for(const round of window){
-      const pick=windows[round-1][0];
-      for(const band of Object.values(bands)){
-        const available=catalog.get(groupKey(set,round,band));
-        if(available?.some(row=>!forbidden(row)))groups.push({set_id:set,pick_number:pick,band,n:1});
-      }
-    }
-  }
-  let assignment;
-  try{
-    assignment=requiredSetRounds(groups,plan.bands,windows,random,plan.sets);
-  }catch(error){
-    if(error.status===503)return null;
-    throw error;
-  }
-  const used=new Set(),answers=new Set(history.easyAnswers),selected=[];
-  for(const round of window){
-    const requested=plan.bands[round-1],set=assignment.get(round-1);
-    let chosen=null;
-    for(const band of [requested,...(SLOT_FALLBACKS[requested]??[])]){
-      let pool=(catalog.get(groupKey(set,round,band))??[])
-        .filter(row=>!used.has(row.src)&&!forbidden(row));
-      if(!pool.length)continue;
-      const size=pool.length;
-      if(band==='easy'&&!cube){
-        const clear=pool.filter(row=>row.clear||(policy.broaderEasy&&credibleEasy(row)));
-        if(clear.length||policy.softClear){
-          const preferred=policy.softClear?pool:clear;
-          const fresh=preferred.filter(row=>row.card&&!answers.has(answerKey(row)));
-          pool=fresh.length?fresh:preferred;
-        }
-      }
-      const ticket=random();
-      if(policy.easyVariety||policy.quality||policy.preferAwayFromDominance){
-        // Keep every eligible member of the serving preference tier in play.
-        const weights=pool.map(row=>{
-          const easyWeight=policy.softClear?contentEasyWeight(row):
-            policy.broaderEasy&&credibleEasy(row)?3:policy.easyVariety&&row.credible>=2?1.5:1;
-          const positive=band==='easy'?easyWeight:policy.quality&&row.tag?1.5:1;
-          const negative=policy.preferAwayFromDominance&&dominantPick(row,{extreme:1});
-          return positive*(negative ? .5 : 1);
-        });
-        let weighted=ticket*sum(weights);
-        chosen=pool.find((_,i)=>(weighted-=weights[i])<0)??pool.at(-1);
-      }else chosen=pool[Math.floor(ticket*pool.length)];
-      chosen={...chosen,band,requested,size,drawSize:pool.length};
-      break;
-    }
-    if(!chosen)return null;
-    used.add(chosen.src);
-    if(chosen.band==='easy'&&!cube&&chosen.card)answers.add(answerKey(chosen));
-    selected.push(chosen);
-  }
-  return selected;
-}
-
-function contentEasyWeight(row){
-  const clarity=credibleEasy(row)?4:row.clear?1.75:1;
-  return clarity*(row.raw>=.95 ? .35 : 1);
+  return {decisions,sources,easyAnswers,recentAnswers};
 }
 
 function summarize(outcomes){
@@ -245,12 +162,25 @@ function summarize(outcomes){
     pairedMedium+=normal.length;
     overlap+=normal.filter(r=>r.t>=floor).length;
   }
+  const comparisons=runs.map(run=>run.comparison).filter(Boolean);
+  const optimization=comparisons.length?{
+    trials:comparisons.length,
+    changed:comparisons.filter(r=>r.accepted>0).length,
+    evaluations:mean(comparisons.map(r=>r.evaluations)),
+    maximumEvaluations:Math.max(...comparisons.map(r=>r.evaluations)),
+    startingBalance:mean(comparisons.map(r=>r.before.balance)),
+    endingBalance:mean(comparisons.map(r=>r.after.balance)),
+    startingEvidence:sum(comparisons.map(r=>r.before.evidence)),
+    endingEvidence:sum(comparisons.map(r=>r.after.evidence)),
+  }:undefined;
   return {
+    optimization,
     trials:outcomes.length,failures:outcomes.length-runs.length,
     scheduleFallbacks:runs.filter(o=>o.rows.some(r=>r.band!==r.requested)).length,
     slotsFallenBack:rows.filter(r=>r.band!==r.requested).length,
     repeatRelaxations:runs.filter(o=>o.tier>0).length,
     tagged:rows.filter(r=>r.tag).length,
+    repeatedAnswerPicks7d:sum(runs.map(run=>run.repeatedAnswers)),
     uniqueAnswerCards:new Set(rows.filter(r=>r.card).map(answerKey)).size,
     minimumDrawPool:rows.length?Math.min(...rows.map(r=>r.drawSize)):null,
     smallDrawPools:rows.filter(r=>r.drawSize<5).length,
@@ -269,19 +199,22 @@ function scenario({meta,catalog,history:initial,policy,start,days,repeat,corpus}
       const seed=playerDailySeed(day,environment,corpus)+suffix;
       const plan=planPlayerDaily({metadata:meta,day,environment,seed});
       const past=historyFor(history,di);
-      let rows=null,tier=0;
+      let slate=null,tier=0;
+      const {groups,reference}=catalog[environment];
       for(;tier<3;tier++){
-        rows=draw(plan,catalog[environment].groups,past,policy,tier);
-        if(rows)break;
+        slate=selectDailyContentSlate(plan,groups,past,policy,tier,{reference});
+        if(slate)break;
       }
-      results[environment].push({rows,tier,day});
-      for(const r of rows??[])history.push({...r,day:di,slot:r.band,environment});
+      const slateRows=slate?.rows??null;
+      const repeatedAnswers=slateRows?.filter(row=>row.card&&past.recentAnswers.has(answerKey(row))).length??0;
+      results[environment].push({rows:slateRows,comparison:slate?.comparison,tier,day,repeatedAnswers});
+      for(const r of slate?.rows??[])history.push({...r,day:di,slot:r.band,environment});
     }
   }
   return results;
 }
 
-export function replay(directory,{start='2026-12-09',days=23,replicates=5,corpus='elite-trophy-colour-stage-v11'}={}){
+export function replay(directory,{start='2026-12-09',days=23,replicates=5,arms,privateSlates,corpus='elite-trophy-colour-stage-v11'}={}){
   const batches=JSON.parse(fs.readFileSync(path.join(directory,'batches.json'),'utf8'));
   const inventory=loadInventory(directory,batches);
   const meta=batches.filter(row=>row.environment==='mixed').map(row=>({
@@ -293,13 +226,19 @@ export function replay(directory,{start='2026-12-09',days=23,replicates=5,corpus
   const begin=dayNumber(start);
   const initial=history.filter(row=>row.day<begin);
   const output={start,days,replicates,corpus,arms:{},baselineSourceParity:{}};
-  for(const policy of alternatives){
+  for(const policy of alternatives.filter(policy=>!arms||arms.includes(policy.name))){
     const catalog=indexInventory(inventory,policy);
     if(policy.quality&&!Object.values(catalog).some(e=>e.inventoryStats.tags))continue;
     const results=Object.fromEntries(environments.map(env=>[env,[]]));
     for(let repeat=0;repeat<replicates;repeat++){
       const simulated=scenario({meta,catalog,history:initial,policy,start:begin,days,repeat,corpus});
-      for(const env of environments)results[env].push(...simulated[env]);
+      for(const env of environments){
+        results[env].push(...simulated[env]);
+        if(privateSlates&&repeat===0)privateSlates.push(...simulated[env].map(r=>({
+          env,policy:policy.name,day:r.day,tier:r.tier,
+          rows:r.rows?.map(({set,pick,src,t,s,raw,band,requested})=>({set,pick,src,t,s,raw,band,requested}))??null,
+        })));
+      }
       if(policy.name==='current'&&repeat===0){
         for(const env of environments){
           const live=history.filter(r=>r.environment===env&&r.day===begin);
@@ -319,9 +258,9 @@ export function replay(directory,{start='2026-12-09',days=23,replicates=5,corpus
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href){
-  const [directory,days,replicates,start]=process.argv.slice(2);
+  const [directory,days,replicates,start,armList]=process.argv.slice(2);
   if(!directory)throw Error('Provide the private inventory export directory.');
   process.stdout.write(JSON.stringify(replay(directory,{
-    days:days?Number(days):23,replicates:replicates?Number(replicates):5,start,
+    days:days?Number(days):23,replicates:replicates?Number(replicates):5,start,arms:armList?.split(','),
   }),null,2)+'\n');
 }

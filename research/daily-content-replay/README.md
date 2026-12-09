@@ -2,6 +2,8 @@
 
 December 9, 2026. Selection research for [#1986](https://github.com/killjoy00/mtg-ev-analyzer/issues/1986) and [#1975](https://github.com/killjoy00/mtg-ev-analyzer/issues/1975).
 
+The [combined content and D24 acceptance](TWO-TRACKS.md) compares the content selector with and without the Daily composition optimizer on two inventories.
+
 ## Decision
 
 Carry the `content-first` arm into a versioned Daily selector acceptance run. It combines a conservative screen for near-unanimous picks, an Easy–Medium boundary used at every draft position, and bounded preferences for credible draft decisions. The `content-first-95` arm is a stricter alternative, especially for Latest Set and Cube. The present inventory supports both in replay. Main has narrower pools with either option, especially with the 95% cap.
