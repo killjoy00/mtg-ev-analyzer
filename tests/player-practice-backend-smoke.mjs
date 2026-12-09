@@ -15,6 +15,7 @@ import {selectPlayerPracticeReroll} from '../worker/player-practice-reroll.mjs';
 import {publicDifficulty} from '../draft-run-difficulty.mjs';
 import {materializePracticeDay,verifyPracticeDay,refreshPractice,verifyPractice,prepareAndVerifyPractice,practiceConnectionOptions,withPracticePreparationLock} from '../scripts/packone-materialize-player-practice.mjs';
 import {maintainFilteredPractice} from '../scripts/filtered-practice-maintain.mjs';
+import {observePracticePreparation,inspectPracticeWait} from './support/practice-query-observer.mjs';
 if(!process.argv.includes('--dev-fixtures')||!process.env.PACK1_CI_CONNECTION||process.argv[2]!==process.env.PACK1_CI_CONNECTION||!process.env.CI_RESOURCE_EXPIRES||!/^br-[a-z0-9-]+$/.test(process.env.PACK1_CI_BRANCH_ID||''))
  throw Error('Requires the disposable backend gate connection and expiry');
 const full=process.env.PACK1_FULL_PRACTICE_ACCEPTANCE==='1';
@@ -180,7 +181,10 @@ try{
  }
  stage='materialization';
  const clock=new Date(),started=performance.now();
- const prep=full?await prepareAndVerifyPractice(client,{log:entry=>console.log(JSON.stringify(entry))}):null;
+ const prep=full?await observePracticePreparation(client,
+  new Client({connectionString:connection,application_name:'pack1-ci-practice-observer',connectionTimeoutMillis:5000,statement_timeout:4000,query_timeout:5000}),
+  observed=>prepareAndVerifyPractice(observed,{log:entry=>console.log(JSON.stringify(entry))}),
+  {log:entry=>console.log(JSON.stringify(entry))}):null;
  const refresh=prep?prep.refreshed:{days:[await materializePracticeDay(client,day,{environments:['powered-cube']})]};
  const verified=prep?prep.verified:[await verifyPracticeDay(client,day,{environments:['powered-cube']})];
  assert.ok(verified.every(d=>d.verified&&d.results.length>0));
@@ -235,6 +239,13 @@ try{
    await new Promise(resolve=>setTimeout(resolve,100));
   }
   assert.ok(blocked,'Finalization must serialize with prediction mutations');
+  // Prove the diagnostic query can see a real blocked publisher before
+  // relying on it to distinguish the intermittent cold-preparation stall.
+  const evidence=await inspectPracticeWait(q,pid);
+  assert.equal(evidence.waitType,'Lock');
+  assert.ok(evidence.blockerCount>0&&evidence.waitingLocks.length>0);
+  assert.ok(evidence.blockers.length>0);
+  console.log(JSON.stringify({practiceQueryObserverLockContract:'passed',waitType:evidence.waitType,waitingLocks:evidence.waitingLocks,blockerCount:evidence.blockerCount}));
   await writer.query('ROLLBACK');
   const finished=await pending;
   if(finished.error)throw finished.error;
