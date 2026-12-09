@@ -24,9 +24,12 @@ device QA remains a separate activation requirement.
 
 The web order at this release was Draft Run / Powered Cube / Latest Set.
 Native source already uses Draft Run / Latest Set / Powered Cube per #1914.
-Coordinate the permanent web reordering with the separately verified
-[Star Trek launch](https://github.com/killjoy00/mtg-ev-analyzer/issues/1728);
-preserve IDs, routes, completion history and sponsorship scope. This record
+With the [Star Trek launch](https://github.com/killjoy00/mtg-ev-analyzer/issues/1728)
+the web uses the same Draft Run / Latest Set / Powered Cube order for homepage
+numbering, next-Daily links, the leaderboard format selector and the combined
+Daily share. IDs, routes, completion history and sponsorship scope are
+unchanged. Installed native builds that predate #1914 keep the earlier order
+until players update. This record
 does not certify activation or alter the native/web release boundary.
 
 ---

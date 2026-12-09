@@ -369,7 +369,7 @@ try{
   }else assert.equal(await page.locator('.post-game-daily-cue').count(),0,'practice results never show the next-Daily cue');
   if(daily) {
     const target=environment==='mixed'
-      ? {label:'Play Daily Powered Cube',href:'?game=draft-run&set=powered-cube&daily=1'}
+      ? {label:'Play Daily Latest Set',href:'?game=draft-run&set=latest&daily=1'}
       : {label:'Play Daily Draft Run',href:'?game=draft-run&daily=1'};
     await page.locator('[data-all-dailies]:not([hidden])').waitFor();
     assert.equal((await page.locator('[data-next-daily-action]').innerText()).trim(),target.label);
