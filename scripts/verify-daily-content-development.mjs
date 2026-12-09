@@ -15,11 +15,13 @@ import {DRAFT_RUN_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
 import {SERVING_POLICY_VERSION} from '../serving-quality.mjs';
 
 const mode=process.argv[2];
+const migration=process.argv[3];
 const database=process.env.DATABASE_URL;
 if(!['prepare','run'].includes(mode)||!database||process.env.PACK1_DAILY_CONTENT_CANDIDATE!=='development'||
   process.env.PACK1_PLAYER_DAILY_SELECTION!=='on'||!/^br-[a-z0-9-]+$/.test(process.env.CI_BRANCH_ID??'')||
   ['br-orange-feather-ayps8kep','br-twilight-hill-ayffyd2b'].includes(process.env.CI_BRANCH_ID))
   throw Error('An isolated development branch and explicit candidate mode are required');
+if(mode==='prepare'&&migration!=='migrations/0106_daily_content_cache.sql')throw Error('Expected the reviewed development migration');
 
 const connect=async(application_name)=>{
   const client=new Client({connectionString:database,statement_timeout:120000,application_name});
@@ -71,7 +73,9 @@ async function checkRace(observer,day){
       if(overlapped||!sql.startsWith('INSERT INTO draft_run_schedules')||!sql.includes('FOR SHARE'))return query(sql,params);
       assert.ok(JSON.parse(params[10]).content,'Race must reach the guarded candidate INSERT');
       await blocker.query('BEGIN');
-      await blocker.query('SELECT pack1_bump_serving_revision()');
+      const changed=await blocker.query(`UPDATE draft_run_puzzle_ratings SET findability=1
+       WHERE puzzle_id=$1 AND difficulty_version=$2 AND findability<.975`,[JSON.parse(params[3])[0],DRAFT_RUN_DIFFICULTY_VERSION]);
+      assert.equal(changed.rowCount,1,'Race fixture must cross the raw V7 cutoff');
       const {rows:[{pid}]}=await blocker.query('SELECT pg_backend_pid() AS pid');
       const pending=query(sql,params).then(result=>({result}),error=>({error}));
       try{
@@ -104,7 +108,7 @@ try{
   if(mode==='prepare'){
     const client=await connect('pack1-daily-content-prepare');
     try{
-      await client.query(readFileSync(new URL('../migrations/0106_daily_content_cache.sql',import.meta.url),'utf8'));
+      await client.query(readFileSync(new URL(`../${migration}`,import.meta.url),'utf8'));
       const days=await nextDays(client);
       const covered=new Set();
       for(const day of days){

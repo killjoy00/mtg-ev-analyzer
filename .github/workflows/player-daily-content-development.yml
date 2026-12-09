@@ -46,7 +46,7 @@ jobs:
         env:
           DATABASE_URL: ${{ steps.copy.outputs.db_url }}
           CI_BRANCH_ID: ${{ steps.copy.outputs.branch_id }}
-        run: node scripts/verify-daily-content-development.mjs prepare
+        run: node scripts/verify-daily-content-development.mjs prepare migrations/0106_daily_content_cache.sql
       - name: Suspend isolated compute before starting the worker
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
