@@ -54,7 +54,7 @@ export async function reportSetSelection(query,setId,{loadStrength=loadStrengthT
           WHERE m.puzzle_id=p.puzzle_id AND q.removed)`,
       [snapshot.source_snapshot_id,setId,SELECTION_FEATURE_VERSION,strength?.version||null,strength?.sha256||null])).rows[0]||totals;
   }
-  const scheduled=(await query(`SELECT s.environment,s.day::text day,s.selection_rule,
+  const scheduled=(await query(`SELECT s.environment,s.day::text AS day,s.selection_rule,
       count(*)::int total_picks,
       count(*) FILTER(WHERE p.set_id=$1)::int set_picks
     FROM draft_run_schedules s
