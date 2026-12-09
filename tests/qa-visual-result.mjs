@@ -91,7 +91,7 @@ await page.route('**/*-draftrunapi.compute.c-5.us-east-2.aws.neon.tech/**',async
 });
 async function noOverflow(){const r=await page.evaluate(()=>({w:document.documentElement.clientWidth,s:document.documentElement.scrollWidth}));assert.ok(r.s<=r.w+1,`overflow ${r.s}>${r.w}`);}
 const dest='artifacts/visual-preview';fs.mkdirSync(dest,{recursive:true});
-const creative=(slot)=>({placement:slot,campaign_id:id,view_id:'22222222-2222-4222-8222-222222222222',expires_at:new Date(Date.parse(fixtureDay+'T18:00:00Z')+240000).toISOString(),sponsor:'Fixture Guild',disclosure:'Presented by Fixture Guild',message:'',cta:'Visit Fixture Guild',destination:'https://example.invalid/',logo_path:'/assets/sponsors/fixture-logo.png'});
+const creative=(slot)=>({placement:slot,campaign_id:id,view_id:'22222222-2222-4222-8222-222222222222',expires_at:new Date(Date.parse(fixtureDay+'T18:00:00Z')+240000).toISOString(),sponsor:'Your Brand',disclosure:'Presented by Your Brand',message:'',cta:'Visit Your Brand',destination:'https://example.invalid/',logo_path:'/assets/sponsors/fixture-logo.png'});
 const slot='daily_result:'+environment;
 await page.route('**/sponsorship-config.js',route=>route.fulfill({contentType:'text/javascript',body:'window.PACKONE_SPONSORSHIPS={enabled:true};'}));
 await page.route(url=>url.pathname.endsWith('/v1/sponsorships')||url.pathname.endsWith('/v1/sponsorships/event'),route=>route.fulfill({json:route.request().method()==='POST'?{ok:true}:{enabled:true,creatives:{[slot]:creative(slot)}}}));
