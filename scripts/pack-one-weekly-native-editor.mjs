@@ -1474,7 +1474,7 @@ async function writeDiagnosticReport(env,page,stage,error,mediaIndex){
  }
  await atomicLocalJson(report,info);
 }
-export async function publishNativeInEditor({session,editorial,media,pack,onSubmit,diagnostic=false,diagnosticEnv=process.env}){
+export async function publishNativeInEditor({session,editorial,media,pack,onSubmit,diagnostic=false,diagnosticEnv=process.env,renderHtml=weeklyEditorialHtml}){
  if(!checkNativePackage(pack)||(diagnostic?onSubmit!==undefined:typeof onSubmit!=='function'))throw Error('native-editor-package-invalid');
  const draftTitle=diagnostic?NATIVE_DIAGNOSTIC_TITLE:editorial.title;
  const {context}=session;
@@ -1519,7 +1519,7 @@ export async function publishNativeInEditor({session,editorial,media,pack,onSubm
    await title.fill(draftTitle);
    if(await titleValue(title)!==draftTitle)throw Error('native-editor-title-mismatch');
    const blocks=editorial.blocks.map(b=>b.type==='image'?{type:'p',text:markers.get(b.id)}:b);
-   const html=weeklyEditorialHtml({...editorial,blocks});
+   const html=renderHtml({...editorial,blocks});
    await body.click();
    await writeClipboard(page,html,'');
    await page.keyboard.press('Control+V');

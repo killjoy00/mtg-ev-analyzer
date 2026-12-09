@@ -112,7 +112,8 @@ export function jpegDimensions(bytes){
 }
 // No screenshot saved to disk; the caller must use an authenticated private
 // publisher runtime, never upload these named captures to the public repo.
-export async function captureWeeklyRecap(article,{chromiumImpl,brand,jpeg=false,panelsOnly=false,renderHtml=weeklyHtml}={}) {
+export async function captureWeeklyRecap(article,{chromiumImpl,brand,jpeg=false,panelsOnly=false,renderHtml=weeklyHtml,panelIds=null}={}) {
+ if(panelIds!==null&&(!panelsOnly||!Array.isArray(panelIds)||panelIds.length<1||panelIds.length>10||new Set(panelIds).size!==panelIds.length||panelIds.some(id=>!/^(?:guide-(?:chart|table-1|example-[12])|weekly-footer)$/.test(id))))throw Error('weekly-render-panel-ids');
  brand=brand||await loadWeeklyBrand();
  const chromium=chromiumImpl||(await import('playwright')).chromium;
  const browser=await chromium.launch({headless:true});
@@ -145,7 +146,7 @@ export async function captureWeeklyRecap(article,{chromiumImpl,brand,jpeg=false,
    if(!fits)throw Error('weekly-render-horizontal-overflow');
   }
   const panels={};
-  for(const id of ['week-mixed','week-powered-cube','week-latest','perfect-dailies','hardest-daily','easiest-pick','season-mixed','season-powered-cube','season-latest','weekly-footer']){
+  for(const id of panelIds||['week-mixed','week-powered-cube','week-latest','perfect-dailies','hardest-daily','easiest-pick','season-mixed','season-powered-cube','season-latest','weekly-footer']){
    const locator=page.locator('#'+id);
    if(await locator.count()===1)panels[id]=await locator.screenshot({type:'png',animations:'disabled',timeout:15000});
   }
