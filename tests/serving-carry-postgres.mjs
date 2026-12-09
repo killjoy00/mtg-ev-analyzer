@@ -3,6 +3,9 @@
 // same membership filters. 0064 filtered report-removed picks only in the
 // builder, so after a removal no verified cache could carry to a new revision.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {insertPracticeBatch,requirePracticeRevision,classifyPracticeFailure} from '../scripts/packone-materialize-player-practice.mjs';
+import {practiceBatchKeys,loadPracticeRatingScope} from '../worker/player-practice-cache.mjs';
 import {fixturePool} from './support/postgres-fixture.mjs';
 import {DRAFT_RUN_CORPUS_VERSION} from '../draft-run.mjs';
 import {DRAFT_RUN_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
@@ -37,6 +40,46 @@ try {
   check(await matches(before)===false,'The cache that still holds the removed decision is not carried');
 
   console.log('PASS: '+tests+' real PostgreSQL serving-cache carry-forward assertions with a report-removed decision.');
+  await query('ROLLBACK');
+  await query('BEGIN');
+  // Use an actually verified fixture and the real carry-forward function.
+  // Install the owner-gated schema only inside this rolled-back fixture.
+  for(const name of ['0101_player_practice_predictions.sql','0104_player_practice_finalize_coverage.sql'])
+   await query(fs.readFileSync('migrations/'+name,'utf8'));
+  const snapshotId=await build();
+  const servingRevision=(await query('SELECT revision::text FROM draft_run_serving_revision WHERE singleton')).rows[0].revision;
+  const ctx={snapshotId,servingRevision,day:'2026-12-09',modelHash:'a'.repeat(64),calendarHash:'b'.repeat(64),
+   setReleaseDates:{},releaseDates:[],fit:{bounds:{maxAgeDays:1474,maxRank:22}},sets:{'powered-cube':['powered-cube']}};
+  const environment='powered-cube',k=practiceBatchKeys(ctx,environment)[0];
+  const publish=async(id,revision)=>{
+   const {rowCount}=await query(`INSERT INTO draft_run_player_practice_predictions(batch_id,puzzle_id,round,slot,trophy,score)
+    SELECT $1::bigint,puzzle_id,pick_number-1,'easy',.5,.75 FROM draft_run_serving_inventory
+    WHERE snapshot_id=$2::bigint AND set_id='powered-cube' AND pick_number BETWEEN 2 AND 11`,[id,snapshotId]);
+   assert.ok(rowCount>0);
+   assert.equal((await query('UPDATE draft_run_player_practice_batches SET row_count=$2,completed_at=now() WHERE id=$1::bigint AND serving_revision=$3::bigint',[id,rowCount,revision])).rowCount,1);
+  };
+  const old=await insertPracticeBatch(query,ctx,environment,k);
+  await publish(old.id,servingRevision);
+  assert.equal((await loadPracticeRatingScope(query,ctx,environment)).batches[0].batch_id,old.id);
+  await query('SELECT pack1_bump_serving_revision()');
+  const nextRevision=(await query('SELECT revision::text FROM draft_run_serving_revision WHERE singleton')).rows[0].revision;
+  assert.notEqual(nextRevision,servingRevision);
+  assert.equal((await query('SELECT revision::text FROM draft_run_serving_snapshots WHERE id=$1::bigint',[snapshotId])).rows[0].revision,nextRevision,'Actual verified snapshot carried to new revision without rebuilding');
+  const next={...ctx,servingRevision:nextRevision};
+  assert.deepEqual(practiceBatchKeys(next,environment),[k],'identical prediction feature key across carried revision');
+  await assert.rejects(requirePracticeRevision(query,servingRevision),{practiceFailure:'revision_changed'});
+  assert.equal((await classifyPracticeFailure(query,servingRevision,Error('interrupted'))).practiceFailure,'revision_changed');
+  await assert.rejects(loadPracticeRatingScope(query,next,environment),{playerPracticeReason:'ratings_pending'});
+  assert.equal(await insertPracticeBatch(query,next,environment,k),null,'reproduce old unique-key collision');
+  const migration=fs.readFileSync('migrations/0105_player_practice_revision_identity.sql','utf8');
+  await query(migration);await query(migration);
+  const fresh=await insertPracticeBatch(query,next,environment,k);
+  assert.ok(fresh&&fresh.id!==old.id);
+  await publish(fresh.id,nextRevision);
+  assert.equal((await loadPracticeRatingScope(query,next,environment)).batches[0].batch_id,fresh.id);
+  assert.equal(await insertPracticeBatch(query,next,environment,k),null,'same-revision duplicate still prevented');
+  assert.equal((await query('SELECT count(*)::int n FROM draft_run_player_practice_batches WHERE snapshot_id=$1::bigint AND completed_at IS NOT NULL',[snapshotId])).rows[0].n,2,'prior immutable batch retained');
+  console.log('PASS: Practice revision-key collision reproduced and fixed on actual carried snapshot; prior batch preserved.');
   await query('ROLLBACK');
   await query('BEGIN');
   await verifyV6Cutover(query);

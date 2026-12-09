@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {practiceConnectionOptions,withPracticePreparationLock,deferredRatingStatus,practiceDeferralStatus,preparationDurationClass} from '../scripts/packone-materialize-player-practice.mjs';
+import {practiceConnectionOptions,withPracticePreparationLock,requirePracticeRevision,classifyPracticeFailure,practicePreparationFailureReason,deferredRatingStatus,practiceDeferralStatus,preparationDurationClass} from '../scripts/packone-materialize-player-practice.mjs';
 import {consecutivePreparationFailures,inspectPracticeMaintenance} from '../scripts/player-practice-maintenance-status.mjs';
 test('bounded native connection and query deadlines',()=>{
  const options=practiceConnectionOptions('fixture');
@@ -47,4 +47,19 @@ test('bounded maintenance history skips dormant and development runs',async()=>{
   return {ok:true,json:async()=>data};
  }});
  assert.equal(status,'consecutive_failures');assert.equal(paths.length,3);
+});
+
+test('revision interruptions are sanitized, checked after failure and never queried on dead connections',async()=>{
+ let calls=0;
+ const q=async(sql,params)=>{calls++;return {rows:sql.includes('revision=$1')?params[0]==='7'?[{revision:'7'}]:[]:[{revision:'7'}]};};
+ await requirePracticeRevision(q,'7',{lock:true});
+ await assert.rejects(requirePracticeRevision(q,'6'),{practiceFailure:'revision_changed'});
+ const original=Object.assign(Error('private details'),{code:'23505'});
+ assert.equal(await classifyPracticeFailure(q,'7',original),original);
+ assert.equal(practicePreparationFailureReason(await classifyPracticeFailure(q,'6',original)),'revision_changed');
+ const before=calls,timeout=Error('Query read timeout');
+ assert.equal(await classifyPracticeFailure(q,'6',timeout),timeout);
+ assert.equal(calls,before);
+ assert.equal(practicePreparationFailureReason(timeout),'connection_unavailable');
+ assert.equal(practicePreparationFailureReason(Error('private details')),'precompute_failed');
 });
