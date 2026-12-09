@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {DRAFT_RUN_CORPUS_VERSION} from '../draft-run.mjs';
+import {DRAFT_RUN_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
+import {SERVING_POLICY_VERSION} from '../serving-quality.mjs';
 import {DAILY_CONTENT_VERSION,prepareContentDaily,selectContentDaily} from '../worker/player-daily-content-live.mjs';
 import {compactDailyReference,dailyBalanceTargets,dailyOptimizerReference} from '../worker/player-daily-optimize.mjs';
 import {packContentBatch} from '../scripts/packone-materialize-daily-content.mjs';
@@ -31,7 +34,8 @@ test('native content cache checks live eligibility using the raw-text worker ada
   const calendarRows=artifact.trainingReleaseDates.map((day,i)=>({set_id:`s-${i}`,status:'Live',release_date:day}));
   const ctx={...validateServingCalendar(calendarRows,date),snapshotId:'7',servingRevision:'9'};
   const prepared={plan:{day:date,environment,sets:Array(8).fill(set),bands,seed:'native'},ctx,batches:['12'],
-    input:{day:date,corpusVersion:'elite-trophy-colour-stage-v11',difficultyVersion:'gameplay-risk-v1',servingPolicyVersion:'trophy-findability-12-v1'}};
+    input:{day:date,corpusVersion:DRAFT_RUN_CORPUS_VERSION,difficultyVersion:DRAFT_RUN_DIFFICULTY_VERSION,
+      servingPolicyVersion:SERVING_POLICY_VERSION}};
   const liveNames={e:'easy',n:'normal',s:'split',h:'hard'};
   const query=async(sql,params)=>{
     if(sql.includes('FROM draft_run_daily_content_cache'))return {rows:[{set_id:set,batch_id:'12',catalog_key:'key',reference,
