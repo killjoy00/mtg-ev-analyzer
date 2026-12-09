@@ -107,7 +107,7 @@ test('only existing edge-attested maintenance invokes the watchdog; no new route
   const scheduler=fs.readFileSync('scripts/reconcile-neon-schedulers.mjs','utf8');
   assert.equal(PATREON_RECONCILIATION_TRIGGER,'pack1-account-deletion-maintenance');
   assert.match(source,/verifyNeonScheduleTrigger\(request,body,\{names:DELETION_TRIGGER_NAMES\}\)/);
-  assert.match(source,/async function scheduledMaintenanceSignals\(trigger,response\) \{\s*if\(!trigger\)return response;/);
+  assert.match(source,/async function scheduledMaintenanceSignals\(trigger,response,readiness\) \{\s*if\(!trigger\)return response;/);
   assert.match(source,/Promise\.all\(\[\s*launchWatcherSignal\(trigger,response\),\s*reconcilePatreonWatchdog\(\{trigger,query\}\)\.catch/);
   assert.match(source,/return scheduledMaintenanceSignals\(trigger,json\(/);
   assert.doesNotMatch(source,/\/internal\/patreon-reconciliation/);
