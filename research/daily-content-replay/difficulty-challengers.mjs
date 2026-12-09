@@ -1,4 +1,4 @@
-import {CONTENT_DAILY_POLICY} from '../../worker/player-daily-content.mjs';
+import {CONTENT_DAILY_POLICY,CONTENT_D24_POLICY} from '../../worker/player-daily-content.mjs';
 
 // Fixed grid. Analyze the chronological folds independently before selecting
 // a candidate. The raw V7 cap and all non-difficulty eligibility are shared.
@@ -26,3 +26,8 @@ export const moderateGradeChallengers=[.90,.95].flatMap(easyMax=>[.82,.83].flatM
   name:'explore-easy-'+Math.round(easyMax*100)+'-floor-'+Math.round(easyGradeMin*100)+'-'+suffix,
   bounds:{...CONTENT_DAILY_POLICY.bounds,easyMax,easyGradeMin,...bounds},
 }))));
+
+export const reviewedCandidate=Object.freeze({...CONTENT_D24_POLICY,name:'reviewed-candidate',
+  rawCap:undefined,progressive:'float-first',
+  bounds:Object.freeze({...CONTENT_D24_POLICY.bounds,easyMax:.95,normalMissMax:.65}),
+  neutralUnrecognized:true,contextPreferenceLimit:1});

@@ -10,7 +10,7 @@ import {
 } from '../../worker/player-daily-content.mjs';
 import {dailyContentGroupKey as groupKey,selectDailyContentSlate,selectProgressiveContentSlate} from '../../worker/player-daily-slate.mjs';
 import {dailyOptimizerReference} from '../../worker/player-daily-optimize.mjs';
-import {difficultyChallengers,moderateGradeChallengers} from './difficulty-challengers.mjs';
+import {difficultyChallengers,moderateGradeChallengers,reviewedCandidate} from './difficulty-challengers.mjs';
 export {dominantPick,classifyContent,credibleEasy};
 const environments=['mixed','latest','powered-cube'];
 const decisionKey=({src,pick})=>src+':'+pick;
@@ -28,6 +28,7 @@ const openContext={...CONTENT_D24_POLICY,contextPreferenceLimit:1,neutralUnrecog
 const alternatives=[
   ...difficultyChallengers,
   ...moderateGradeChallengers,
+  reviewedCandidate,
   {name:'current'},
   {name:'current-original-d24',optimizer:true,originalD24:true},
   {name:'raw-95',rawCap:.95},
@@ -134,6 +135,13 @@ function indexInventory(inventory,policy){
     grade[environment]={groups,reference,inventoryStats};
   }
   return grade;
+}
+
+export function loadReviewInventory(directory,policy,{sourceRetention=1,environment}={}){
+  const batches=JSON.parse(fs.readFileSync(path.join(directory,'batches.json'),'utf8'))
+    .filter(row=>!environment||row.environment===environment);
+  const catalog=indexInventory(loadInventory(directory,batches,sourceRetention),policy);
+  return {batches,catalog};
 }
 
 function historyFor(history,day){

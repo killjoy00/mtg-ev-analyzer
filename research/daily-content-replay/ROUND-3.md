@@ -2,6 +2,8 @@
 
 December 9, 2026
 
+The [development review](FINAL-DEVELOPMENT-REVIEW.md) tests the subsequent independent review comments against the same archive and the combined candidate.
+
 Keep the combined selector in development. Carry forward the 95% Easy ceiling with a Medium Regular miss-grade ceiling of 65 as the lead difficulty challenger. Keep the 97.5% raw V7 cap and allow difficulty slots to move before relaxing the cap. D24 passed a separate development run using the current selector.
 
 ## Difficulty

@@ -3,6 +3,7 @@ import test from 'node:test';
 import {CONTENT_DAILY_POLICY,CONTENT_D24_POLICY,classifyDailyContent,credibleDailyEasy,dailyContentWeight} from '../worker/player-daily-content.mjs';
 import {dailyContentGroupKey,selectDailyContentSlate,selectProgressiveContentSlate} from '../worker/player-daily-slate.mjs';
 import {conditionalMissGrade,dailyBalanceTargets,dailyOptimizerReference,optimizeDailySlate,optimizeOriginalDailySlate,scoreDailySlate} from '../worker/player-daily-optimize.mjs';
+import {selectDailyWithoutRepeats} from '../worker/draft-run-daily.mjs';
 
 const candidate=(i,x={})=>({round:i,pick:i,set:'fra',src:'source-'+i,card:'card-'+i,
   t:.53,s:.79,raw:.52,margin:0,off:false,credible:2,clear:true,slot:'n',...x});
@@ -197,4 +198,31 @@ test('floating the Hard slot can preserve the Daily mix without relaxing the cap
   assert.equal(floated.floated,true);
   assert.equal(floated.capStage,0);
   assert.deepEqual(floated.rows.map(row=>row.band),served);
+});
+
+test('the reviewed scarcity sequence exhausts each cap before relaxing existing repeat protections',async()=>{
+  const targets=['easy','easy','medium-normal','medium-normal','medium-split','hard','medium-normal','medium-normal'];
+  const recentSource=hard(6,{src:'recent-source'});
+  const eligibleAt99=hard(6,{src:'eligible-at-99',raw:.985});
+  const rows=[easy(1),easy(2),candidate(3),candidate(4),split(5),recentSource,candidate(7),candidate(8)];
+  const plan={seed:'scarcity-repeat-order',environment:'latest',sets:Array(8).fill('fra'),bands:targets};
+  const catalog=new Map(rows.map((row,i)=>[dailyContentGroupKey(row.set,row.round,targets[i]),[row]]));
+  const hardPool=catalog.get(dailyContentGroupKey('fra',6,'hard'));
+  const policy={...CONTENT_DAILY_POLICY,rawCap:undefined,progressive:'float-first'};
+  const choose=async(exclude,tier)=>{
+    const h={...history(),sources:new Set(exclude?.sources),decisions:new Set(exclude?.decisions)};
+    const slate=selectProgressiveContentSlate(plan,catalog,h,policy,0);
+    if(!slate)throw Object.assign(Error('No Daily'),{status:503});
+    return {slate,tier};
+  };
+  const exclusions={sources:[recentSource.src],decisions:[]};
+  hardPool.push(eligibleAt99);
+  const at99=await selectDailyWithoutRepeats(choose,exclusions);
+  assert.equal(at99.tier,'decision_and_source');
+  assert.equal(at99.slate.capStage,1);
+  hardPool.pop();
+  const repeatFallback=await selectDailyWithoutRepeats(choose,exclusions,{warn:()=>{}});
+  assert.equal(repeatFallback.tier,'decision_only');
+  assert.equal(repeatFallback.slate.capStage,0);
+  assert.equal(repeatFallback.slate.rows[5].src,recentSource.src);
 });

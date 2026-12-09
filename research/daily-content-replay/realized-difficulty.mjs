@@ -101,6 +101,21 @@ function mediumTransitions(rows){
   return Object.fromEntries(Object.entries({both,removed,added}).map(([key,group])=>[key,summarizeBand(group)]));
 }
 
+function mainReview(rows){
+  const main=rows.filter(row=>row.environment==='mixed');
+  const candidate='easy-95-medium-miss-max-65';
+  const removedEasy=main.filter(row=>row.labels.current==='easy'&&row.labels[candidate]!=='easy');
+  const classify=(band,group)=>summarizeBand(main.filter(row=>{
+    const before=row.labels.current===band,after=row.labels[candidate]===band;
+    return group==='retained'?before&&after:group==='added'?!before&&after:before&&!after;
+  }));
+  const transitions=Object.fromEntries(['easy','medium-normal'].map(band=>[band,Object.fromEntries(
+    ['retained','added','removed'].map(group=>[group,classify(band,group)]),
+  )]));
+  return {...transitions,removedEasyRawCap:removedEasy.filter(row=>row.raw>=.975).length,
+    removedEasyForecastCeiling:removedEasy.filter(row=>row.t>.95).length};
+}
+
 function summarize(rows,arm){
   const byBand=Object.fromEntries(targetBands.map(band=>[band,summarizeBand(rows.filter(r=>r.labels[arm]===band))]));
   const {easy, 'medium-normal':normal}=byBand;
@@ -174,7 +189,7 @@ export function realizedReview(panel,calendar){
       all:Object.fromEntries(arms.map(arm=>[arm,summarize(cohort,arm)])),
       environments:Object.fromEntries(['mixed','latest','powered-cube'].map(env=>[
         env,Object.fromEntries(arms.map(arm=>[arm,summarize(cohort.filter(row=>row.environment===env),arm)])),
-      ])),mediumTransitions:mediumTransitions(cohort),gapChangeIntervals:bootstrapGap(cohort,arms,name)},
+      ])),mediumTransitions:mediumTransitions(cohort),mainReview:mainReview(cohort),gapChangeIntervals:bootstrapGap(cohort,arms,name)},
   ]))};
 }
 
