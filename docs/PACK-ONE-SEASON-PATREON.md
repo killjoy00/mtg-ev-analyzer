@@ -110,3 +110,11 @@ revision with Git's Windows checkout filters for one copy and raw Git bytes for 
 other. On incompatibility the local output identifies only the relative runtime
 file and copy, without user paths or credentials. No full reinstall is required
 for the reviewed Windows checkout variation.
+
+### Single-tab creator publication
+
+The first native Weekly article rendered correctly, but its final submission stopped after server consent. The owner manually published it and reported a possible Patreon multi-tab warning. The original verification opened the same draft twice in a second editor tab, plus parallel creator settings probes. The revised editor keeps one tab in its dedicated profile: verify the saved article, independently re-prove the creator and reopen that exact saved draft in the same tab, verify its persisted Everyone setting and content, then advance once to Preview. Recheck the exact scoped preview and manifest immediately before and after the one-shot server consent. Refuse unrecognized routes, drift, paywalls, restrictive audience, multiple active tabs or uncertain submission; never force a click or automatically retry after confirmation. Signed-out readback remains mandatory. The synthetic diagnostic still never publishes. No backend migration or receipt reset is required for this editor change. The actual cause of the previous provider warning is not independently established.
+
+### Cumulative compact publisher updates
+
+The v5 compact overlay includes the single-tab editor and revised Weekly copy. It recognizes the exact raw Git or Windows checkout bytes of the five season modules from the released v4 overlay (`d7facc79b8f1381bb2ab9475afa0ea06fb0c46f6`) as well as the original pre-season and exact target versions. It does not normalize installed files or accept unreviewed changes. Windows CI reconstructs the prior released bytes, checks unchanged dependencies against that release, and exercises a direct v4-to-v5 update of both runtime copies. The shared Weekly editorial change must be deployed on the server as well before the next Weekly; season content is unchanged. Historical admitted manifests are not rewritten.

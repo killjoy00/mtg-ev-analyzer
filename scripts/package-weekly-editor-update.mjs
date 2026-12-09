@@ -9,12 +9,20 @@ const bootstrap=process.argv.includes('--bootstrap');
 const root=process.cwd(),output=resolve(bootstrap?'dist/weekly-editor-bootstrap':'dist/weekly-editor-update');
 const bootstrapBase='b618b2fa7e1807b11d999e10c5ca941b6fc90795';
 const seasonBase='945b5d339eede3914409bdd62fe65a8af6a269bc';
+// The released v4 overlay is already installed on the owner's publisher.
+const installedSeasonBase='d7facc79b8f1381bb2ab9475afa0ea06fb0c46f6';
 const seasonFiles=['weekly-native-contract.mjs','scripts/pack-one-weekly-editorial.mjs','scripts/pack-one-season-render.mjs','scripts/pack-one-weekly-native-runner.mjs','scripts/pack-one-patreon-publisher.mjs'];
 
 const tracked=new Set(execFileSync('git',['ls-files','-z'],{encoding:'utf8'}).split('\0').filter(Boolean));
 const revision=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
 const patch='scripts/pack-one-weekly-native-editor.mjs';
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
+const reviewedSource= (ref,path)=>{
+ const bytes=execFileSync('git',['show',ref+':'+path],{maxBuffer:2*1024*1024});
+ const source=bytes.toString('utf8');
+ if(!Buffer.from(source,'utf8').equals(bytes)||source.includes('\0'))throw Error('season-update-previous-source-invalid');
+ return {raw:hash(bytes),windows:hash(Buffer.from(source.replace(/\r?\n/g,'\r\n'),'utf8'))};
+};
 const entry='scripts/pack-one-patreon-publisher.mjs';
 const assets=[
  'package.json','package-lock.json','pack1.css','draft-run.css','visual-c.css',
@@ -49,18 +57,14 @@ if(!bootstrap){
  for(const [i,path] of seasonFiles.entries()){
   if(!visited.has(path))throw Error('season-update-dependency-missing');
   const bytes=await readFile(path);
-  const previous=execFileSync('git',['show',seasonBase+':'+path],{maxBuffer:2*1024*1024});
-  // Historical installers copied the Windows working tree, not the raw Git
-  // blob. Authorize both exact reviewed serializations, never arbitrary edits
-  // or normalized installed files. These five payloads are UTF-8 JS only.
-  const source=previous.toString('utf8');
-  if(!Buffer.from(source,'utf8').equals(previous)||source.includes('\0'))throw Error('season-update-previous-source-invalid');
-  const previousWindows=Buffer.from(source.replace(/\r?\n/g,'\r\n'),'utf8');
+  // Pin both the pre-season runtime and the exact already-released v4
+  // season overlay, in raw Git and Windows checkout byte forms.
+  const previous=reviewedSource(seasonBase,path),installed=reviewedSource(installedSeasonBase,path);
   const filename='season-'+i+'.mjs';
   await writeFile(join(output,'editor-update',filename),bytes);
-  extras.push({path,sha256:hash(bytes),previousSha256:hash(previous),previousWindowsSha256:hash(previousWindows)});
+  extras.push({path,sha256:hash(bytes),previousSha256:previous.raw,previousWindowsSha256:previous.windows,installedSeasonSha256:installed.raw,installedSeasonWindowsSha256:installed.windows});
  }
- manifest.version=4;manifest.season={base:seasonBase,files:extras};
+ manifest.version=5;manifest.season={base:seasonBase,installedBase:installedSeasonBase,files:extras};
 }
 if(bootstrap){
  if(!visited.has('patreon-post-read.mjs'))throw Error('bootstrap-reader-not-packaged');

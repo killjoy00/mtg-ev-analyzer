@@ -242,6 +242,7 @@ try{
  // published, complete calibrated rating cache. Old-schema/dormant checks
  // above run first; install only the owner-gated cache on this fixture.
  await q(fs.readFileSync('migrations/0101_player_practice_predictions.sql','utf8'));
+ await q(fs.readFileSync('migrations/0104_player_practice_finalize_coverage.sql','utf8'));
  const ctx={snapshotId,servingRevision:snapshotRevision,day:today,modelHash:'a'.repeat(64),calendarHash:'b'.repeat(64),
   setReleaseDates:{dsk:'2024-09-27',mom:'2023-04-21'},releaseDates:['2023-04-21','2024-09-27'],
   fit:{bounds:{"maxAgeDays":1474,"maxRank":22}},sets:{mixed:['dsk','mom'],'powered-cube':['powered-cube']}};
@@ -263,7 +264,18 @@ try{
   const data=cubeEntries.slice(i,i+300).map(e=>({id:e.id,round:e.pick-1,...calibrated.get(e.id)}));
   await q("INSERT INTO draft_run_player_practice_predictions(batch_id,puzzle_id,round,slot,trophy,score) SELECT $1::bigint,id,round,slot,t,s FROM jsonb_to_recordset($2::jsonb) AS x(id text,round smallint,slot text,t float8,s float8)",[batch,JSON.stringify(data)]);
  }
- await q('UPDATE draft_run_player_practice_batches SET completed_at=now(),row_count=$2 WHERE id=$1::bigint',[batch,cubeEntries.length]);
+ const firstCube=cubeEntries[0];
+ const archivedCube=entries.find(e=>e.set==='powered-cube'&&e.pick>maxRunPick('powered-cube'));
+ const finalize=()=>q('UPDATE draft_run_player_practice_batches SET completed_at=now(),row_count=$2 WHERE id=$1::bigint',[batch,cubeEntries.length]);
+ await fails(async()=>{
+  await q('UPDATE draft_run_player_practice_predictions SET round=1+round%10 WHERE batch_id=$1::bigint AND puzzle_id=$2',[batch,firstCube.id]);
+  await finalize();
+ },/coverage mismatch/,'correct count with a wrong round cannot publish');
+ await fails(async()=>{
+  await q('UPDATE draft_run_player_practice_predictions SET puzzle_id=$3 WHERE batch_id=$1::bigint AND puzzle_id=$2',[batch,firstCube.id,archivedCube.id]);
+  await finalize();
+ },/coverage mismatch/,'correct count with an archived pick cannot publish');
+ await finalize();
  await fails(()=>q('UPDATE draft_run_player_practice_predictions SET score=score WHERE batch_id=$1::bigint',[batch]),/immutable/);
  await fails(()=>q('UPDATE draft_run_player_practice_batches SET row_count=row_count WHERE id=$1::bigint',[batch]),/immutable/);
  const scope=await loadPracticeRatingScope(q,ctx,environment);

@@ -100,6 +100,8 @@ try{
   await q(fs.readFileSync('migrations/0101_player_practice_predictions.sql','utf8'));
   await q(fs.readFileSync('migrations/0102_player_practice_measurement_receipts.sql','utf8'));
  }
+ // Production copies may predate this owner-gated migration.
+ await q(fs.readFileSync('migrations/0104_player_practice_finalize_coverage.sql','utf8'));
  stage='revision-recovery';
  const earlier=await loadPracticeContext(q,{day,corpusVersion:V});
  if(full){

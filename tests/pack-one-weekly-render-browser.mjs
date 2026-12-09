@@ -9,7 +9,7 @@ import {chromium} from 'playwright';
 import {captureWeeklyEditorial,captureWeeklyRecap,weeklyHtml,loadWeeklyBrand,jpegDimensions} from '../scripts/pack-one-weekly-render.mjs';
 import {buildWeeklyEditorial,weeklyEditorialHtml} from '../scripts/pack-one-weekly-editorial.mjs';
 import {nativePackage,nativeHash} from '../weekly-native-contract.mjs';
-import {scanNativeElements,matchNativeElements,assertNativeCreatorSettings,choosePublic,assertPublicAudience,uploadInlineImage,openBlankNativePost,inspectNativeEditorLayout,nativeNavigationDiagnosticCode,prepareNativePublish,inspectDiagnosticProgress,publishNativeInEditor,NATIVE_DIAGNOSTIC_TITLE} from '../scripts/pack-one-weekly-native-editor.mjs';
+import {scanNativeElements,matchNativeElements,assertNativeCreatorSettings,choosePublic,assertPublicAudience,uploadInlineImage,openBlankNativePost,inspectNativeEditorLayout,nativeNavigationDiagnosticCode,prepareNativePublish,submitNativePublish,inspectDiagnosticProgress,publishNativeInEditor,NATIVE_DIAGNOSTIC_TITLE} from '../scripts/pack-one-weekly-native-editor.mjs';
 import {FORMATS,easiestPick} from '../scripts/pack-one-weekly-data.mjs';
 const cardArt='<svg xmlns="http://www.w3.org/2000/svg" width="250" height="350"><rect width="250" height="350" fill="#dce6ed"/><rect x="10" y="12" width="230" height="38" fill="#1e4d7a"/><rect x="10" y="60" width="230" height="160" fill="#94b5ce"/><rect x="10" y="230" width="230" height="108" fill="#fafafa"/></svg>';
 const cards=Array.from({length:13},(_,i)=>({id:'fixture-'+i,name:'Synthetic card '+i,image_url:'https://cards.scryfall.io/normal/front/a/b/fixture-'+i+'.jpg',rarity:i===0?'rare':'common'}));
@@ -257,10 +257,6 @@ test('owner Create/Preview screenshot flow pins changing placeholders, validates
    const draftId='123456789';
    const readOnly=['slug-autosave','no-audience-preview','active-preview','wrong-active-step','duplicate-active-step','roleless-back','inactive-audience','clipped-audience','persisted-restricted','persisted-drift','preview-restricted-summary','unknown-preview','clipped-header','unrelated-step','next-remains','paywall','disabled-publish'].includes(variant);
    let readbacks=0;
-   const readback='<header><span>Saved</span><span>Create</span><span>Preview</span><button id="probe-next">Next</button></header>'+
-    '<main><div id="title" contenteditable="true" data-placeholder="Title">'+draftTitle+'</div><div id="body" contenteditable="true" class="ProseMirror"><p>'+(variant==='persisted-drift'?'Different saved article':text)+'</p></div></main>'+
-    '<aside><h2>Audience</h2><label><input type="radio" name="audience" '+(variant==='persisted-restricted'?'':'checked')+'>Everyone</label><label><input type="radio" name="audience" '+(variant==='persisted-restricted'?'checked':'')+'>Free and paid members</label></aside>'+
-    '<script>document.addEventListener("input",()=>localStorage.setItem("fixture-probe-write","yes"));document.querySelector("#probe-next").onclick=()=>localStorage.setItem("fixture-probe-write","yes");</script>';
    const html='<header><span>Saved</span><span>Create</span><span>Preview</span><button id="next">Next</button></header>'+
     '<main><div id="title" contenteditable="true" style="min-height:30px" data-placeholder="Title"></div>'+
     '<div id="body" contenteditable="true" style="min-height:60px"><p data-placeholder="Start writing, or type @ to mention a creator"><br></p></div></main>'+
@@ -279,10 +275,15 @@ test('owner Create/Preview screenshot flow pins changing placeholders, validates
     (variant==='wrong-draft'?'history.pushState({}, "", "/PackOne/posts/987654321/preview");':variant==='wrong-creator'?'history.pushState({}, "", "/OtherCreator/posts/123456789/preview");':variant==='slug-autosave'?'history.pushState({}, "", "/PackOne/posts/synthetic-diagnostic-123456789/edit");':'history.pushState({}, "", "/PackOne/posts/123456789/edit");')+
     (variant==='restricted'?'document.querySelectorAll("input[name=audience]")[1].checked=true;':'')+
     '};</script>';
+   let editLoads=0;
+   const saved=html.replace('data-placeholder="Title"></div>','data-placeholder="Title">'+draftTitle+'</div>')
+    .replace('<p data-placeholder="Start writing, or type @ to mention a creator"><br></p>','<p>'+(variant==='persisted-drift'?'Different saved article':text)+'</p>');
+   const persisted=variant==='persisted-restricted'?saved.replace('name="audience" checked>Everyone','name="audience">Everyone').replace('name="audience">Free and paid members','name="audience" checked>Free and paid members'):saved;
    await context.route('https://www.patreon.com/**',route=>{
     const path=new URL(route.request().url()).pathname;
     if(path==='/home')return route.fulfill({contentType:'text/html',body:'<nav><button id="create">Create</button><div id="menu" role="menu" hidden><a role="menuitem" href="/PackOne/posts/'+draftId+'/edit">Post</a></div></nav><script>document.querySelector("#create").onclick=()=>document.querySelector("#menu").hidden=false</script>'});
-    if(route.request().frame().page()!==page){readbacks++;assert.equal(path,'/PackOne/posts/'+draftId+'/edit');return route.fulfill({contentType:'text/html',body:readback});}
+    assert.equal(route.request().frame().page(),page,'verification must not open a second editor tab');
+    if(editLoads++){readbacks++;assert.equal(path,'/PackOne/posts/'+draftId+'/edit');return route.fulfill({contentType:'text/html',body:persisted});}
     return route.fulfill({contentType:'text/html',body:variant==='existing'?html.replace('data-placeholder="Title"></div>','data-placeholder="Title">Unrelated draft</div>'):html});
    });
    await page.goto('https://www.patreon.com/home');
@@ -303,7 +304,7 @@ test('owner Create/Preview screenshot flow pins changing placeholders, validates
      const publish=await prepareNativePublish(page,editor,draftTitle,pack,{timeout:900});
      assert.equal(await publish.innerText(),'Publish');
      assert.equal(await page.evaluate(()=>window.nextCount),1);
-     assert.equal(readbacks,variant==='same-draft'?0:1,'read-only Preview requires a same-draft GET');
+     assert.equal(readbacks,1,'persisted audience must be verified in the original tab before Next');
     }else{
      const reason={'wrong-active-step':'step-conflict','duplicate-active-step':'step-conflict','persisted-restricted':'saved-audience','persisted-drift':'saved-content','preview-restricted-summary':'restricted-summary','next-remains':'next-present','paywall':'paywall'}[variant];
      const expected=new RegExp('navigation-preview'+({'wrong-draft':'-draft','wrong-creator':'-draft','wrong-slug-draft':'-draft','wrong-slug-creator':'-draft','changed-content':'-content','restricted':'-audience','next-remains':'-audience','wrong-active-step':'-audience','duplicate-active-step':'-audience','persisted-restricted':'-audience','persisted-drift':'-audience','preview-restricted-summary':'-audience','paywall':'-audience','disabled-publish':'','unsaved':''})[variant]);
@@ -312,13 +313,13 @@ test('owner Create/Preview screenshot flow pins changing placeholders, validates
       if(reason)assert.equal(error.previewState,reason);
       return true;
      });
-     assert.equal(await page.evaluate(()=>window.nextCount),['unsaved','wrong-slug-draft','wrong-slug-creator'].includes(variant)?0:1);
+     assert.equal(await page.evaluate(()=>window.nextCount),['unsaved','wrong-slug-draft','wrong-slug-creator','persisted-restricted','persisted-drift'].includes(variant)?0:1);
     }
    }
    assert.equal(await page.evaluate(()=>window.publishCount),0,'preparation and diagnostic must never publish');
-   assert.equal(await page.evaluate(()=>localStorage.getItem('fixture-probe-write')),null,'audience readback cannot change the draft or navigate Next');
+   assert.equal(context.pages().length,1,'no parallel editor tab');
    if(['persisted-restricted','persisted-drift'].includes(variant))assert.equal(readbacks,1);
-   if(['preview-restricted-summary','wrong-active-step','duplicate-active-step','next-remains'].includes(variant))assert.equal(readbacks,0);
+   if(['preview-restricted-summary','wrong-active-step','duplicate-active-step','next-remains'].includes(variant))assert.equal(readbacks,1);
    await context.close();
   }
  }finally{await browser.close();}
@@ -431,10 +432,11 @@ test('observed Patreon sidebar stays open while the same saved draft advances to
    options.map(([value,title],i)=>'<div><input type="radio" value="'+value+'" name="who"'+(i===0?' checked':'')+'><div role="button" tabindex="0"><span>'+title+'</span></div></div>').join('')+
    '</div></div></section></aside>'+
    '<script>window.backClicks=0;window.nextCount=0;window.publishCount=0;document.querySelector("#more").onclick=()=>{document.querySelector("#access").hidden=true;document.querySelector("#options").hidden=false};document.querySelector("#sidebar-back").onclick=()=>{window.backClicks++;throw Error("Back is not required")};document.querySelector("#next").onclick=()=>{window.nextCount++;if(document.querySelector("#options").hidden||!document.querySelector("[value=Public]").checked)throw Error("Expected open verified audience");document.querySelector("main").innerHTML="<h1></h1><article><p></p></article>";document.querySelector("h1").textContent='+JSON.stringify(draftTitle)+';document.querySelector("article p").textContent='+JSON.stringify(text)+';document.querySelector("aside").remove();document.querySelector("#next").outerHTML="<button>Back</button><button id=publish>Publish</button>";document.querySelector("#publish").onclick=()=>window.publishCount++};</script>';
-  let readbacks=0;
+  let readbacks=0,editLoads=0;
   const saved=html.replace('data-placeholder="Title"></div>','data-placeholder="Title">'+draftTitle+'</div>').replace('<p data-placeholder="Start writing, or type @ to mention a creator"><br></p>','<p>'+text+'</p>');
   await context.route('https://www.patreon.com/**',route=>{
-   if(route.request().frame().page()!==page){readbacks++;return route.fulfill({contentType:'text/html',body:saved});}
+   assert.equal(route.request().frame().page(),page,'same-tab persisted readback');
+   if(new URL(route.request().url()).pathname!=='/home'&&editLoads++){readbacks++;return route.fulfill({contentType:'text/html',body:saved});}
    return route.fulfill({contentType:'text/html',body:new URL(route.request().url()).pathname==='/home'?'<nav><button id="create">Create</button><div role="menu" id="menu" hidden><a role="menuitem" href="/PackOne/posts/'+draftId+'/edit">Post</a></div></nav><script>document.querySelector("#create").onclick=()=>document.querySelector("#menu").hidden=false</script>':html});
   });
   await page.goto('https://www.patreon.com/home');
@@ -635,7 +637,7 @@ test('complete seven-image diagnostic survives paragraph normalization and resum
   const text=blocks.map(b=>b.type==='image'?{type:'image',id:b.id,alt_sha256:nativeHash(b.alt)}:{type:b.type,sha256:nativeHash(b.text)});
   const manifest=media.map(m=>({id:m.id,width:m.width,height:m.height,bytes:m.png.length,sha256:nativeHash(m.png)}));
   const pack={text_manifest:text,media_manifest:manifest,body_sha256:nativeHash(text),manifest_sha256:nativeHash(manifest)};
-  let newDrafts=0,readbacks=0,restrictProbe=false;
+  let newDrafts=0,readbacks=0,restrictProbe=false,verifyingSaved=false;
   const html='<style>body{font:16px sans-serif}#wrap{position:relative;margin:25px 0 0 100px;width:540px}#body p{min-height:24px;line-height:24px;margin:8px 0}#body img{display:block;width:320px;height:160px}#body{outline:none} [data-tag=remirror-floating-insertion-button]{position:absolute;left:-40px;top:0;transform:translateY(var(--insertion-top));width:24px;height:var(--insertion-height);opacity:0;cursor:pointer}#wrap:hover [data-tag=remirror-floating-insertion-button]{opacity:1}[data-tag=remirror-floating-insertion-button]::after{content:"+"}#menu,#upload{position:fixed;top:60px;left:700px;background:white;padding:12px;border:1px solid black;z-index:10}</style>'+
    '<header><span>Saved</span><span>Create</span><span>Preview</span><button id="next">Next</button></header>'+
    '<main><textarea data-testid="post-title" aria-label="Title"></textarea><div id="wrap" data-tag="text-editor-remirror-wrapper"><div id="body" class="ProseMirror" contenteditable="true"><p><br></p></div><div data-tag="remirror-floating-insertion-button" aria-hidden="true" style="--insertion-top:0px;--insertion-height:24px"></div></div></main>'+
@@ -645,11 +647,15 @@ test('complete seven-image diagnostic survives paragraph normalization and resum
    '<script>const body=document.querySelector("#body"),title=document.querySelector("textarea"),wrap=document.querySelector("#wrap"),plus=wrap.querySelector("[data-tag=remirror-floating-insertion-button]"),menu=document.querySelector("#menu"),upload=document.querySelector("#upload"),file=document.querySelector("#file"),confirm=document.querySelector("#confirm");let target=null,blockSecond=false,programmaticCaret=false;const add=Selection.prototype.addRange;Selection.prototype.addRange=function(r){if(r.collapsed)programmaticCaret=true;return add.call(this,r)};document.addEventListener("pointerdown",()=>programmaticCaret=false,true);document.addEventListener("keydown",()=>programmaticCaret=false,true);body.innerHTML=localStorage.getItem("fixture-body")||"<p><br></p>";title.value=localStorage.getItem("fixture-title")||"";const save=()=>{localStorage.setItem("fixture-body",body.innerHTML);localStorage.setItem("fixture-title",title.value)};title.oninput=save;body.oninput=()=>{if(body.querySelectorAll("img").length>0){const spacer=body.querySelector("[data-fixture-spacer]");if(spacer)spacer.remove();else{const p=document.createElement("p");p.setAttribute("data-fixture-spacer","yes");p.innerHTML="<br>";body.prepend(p)}window.fixtureNormalized=(window.fixtureNormalized||0)+1}save()};body.onpaste=e=>{e.preventDefault();body.innerHTML=e.clipboardData.getData("text/html");save()};function locate(){const n=getSelection().anchorNode,p=(n?.nodeType===1?n:n?.parentElement)?.closest("p");if(!p||!body.contains(p)||p.innerText.trim())return;target=p;plus.style.setProperty("--insertion-top",(p.getBoundingClientRect().top-wrap.getBoundingClientRect().top)+"px");plus.style.setProperty("--insertion-height",p.getBoundingClientRect().height+"px");plus.style.display=blockSecond||programmaticCaret?"none":""}document.addEventListener("selectionchange",locate);wrap.addEventListener("mousemove",locate);plus.onclick=()=>{menu.hidden=false};document.querySelector("#topimage").onclick=()=>{localStorage.setItem("fixture-wrong","yes")};document.querySelector("#image").onclick=()=>{menu.hidden=true;upload.hidden=false;confirm.disabled=true;file.value=""};document.querySelector("#select").onclick=()=>file.click();file.onchange=()=>{confirm.disabled=false};confirm.onclick=()=>{const reader=new FileReader();reader.onload=()=>{const img=document.createElement("img");img.src=reader.result;img.style.width="320px";img.style.height="160px";if(!body.querySelector("img")){const figure=document.createElement("figure"),p=document.createElement("p");figure.contentEditable="false";p.append(img);figure.append(p);target.replaceWith(figure)}else target.replaceWith(img);upload.hidden=true;save();if(!localStorage.getItem("fixture-interrupted")){localStorage.setItem("fixture-interrupted","yes");blockSecond=true;plus.style.display="none"}};reader.readAsDataURL(file.files[0])};document.querySelector("#next").onclick=()=>{const article=document.createElement("article");article.innerHTML=body.innerHTML;const h=document.createElement("h1");h.textContent=title.value;document.querySelector("main").replaceChildren(h,article);document.querySelector("aside").remove();document.querySelector("#next").outerHTML="<button>Back</button><button id=publish>Publish</button>";document.querySelector("#publish").onclick=()=>localStorage.setItem("fixture-published","yes")};</script>';
   await context.route('https://www.patreon.com/**',route=>{
    const p=new URL(route.request().url()).pathname;
-   if(p==='/edit/about')return route.fulfill({contentType:'text/html',body:'<label>Patreon URL<input value="PackOne"></label>'});
+   assert.equal(route.request().frame().page(),page,'no concurrent creator settings or draft tabs');
+   if(p==='/edit/about'){
+    verifyingSaved=/\/PackOne\/posts\/\d+\/edit/i.test(page.url());
+    return route.fulfill({contentType:'text/html',body:'<label>Patreon URL<input value="PackOne"></label>'});
+   }
    if(p==='/home')return route.fulfill({contentType:'text/html',body:'<nav><button id="create">Create</button><div id="menu" role="menu" hidden><a role="menuitem" href="/PackOne/posts/'+draftId+'/edit?fixture=create">Post</a></div></nav><script>document.querySelector("#create").onclick=()=>document.querySelector("#menu").hidden=false</script>'});
    if(new URL(route.request().url()).searchParams.get('fixture')==='create')newDrafts++;
-   else if(route.request().frame().page()!==page){
-    readbacks++;
+   else if(verifyingSaved){
+    verifyingSaved=false;readbacks++;
     if(restrictProbe)return route.fulfill({contentType:'text/html',body:html.replace('name="audience" checked>Everyone','name="audience">Everyone').replace('name="audience">Free and paid members','name="audience" checked>Free and paid members')});
    }
    return route.fulfill({contentType:'text/html',body:html});
@@ -676,18 +682,42 @@ test('complete seven-image diagnostic survives paragraph normalization and resum
   assert.equal(failedConfirmation.stage,'confirmation');
   assert.equal(failedConfirmation.previewState,'saved-audience');
   assert.equal(failedConfirmation.mediaIndex,7,'resumed draft reports all completed images even without new uploads');
-  assert.equal(await page.locator('article img').count(),7);
+  assert.equal(await page.locator('#body img').count(),7);
   assert.equal(newDrafts,1);
   assert.equal(readbacks,1);
   restrictProbe=false;
   await page.goto(origin+'/home');
   assert.deepEqual(await publishNativeInEditor(opts),{diagnosticVerified:true});
   assert.equal(newDrafts,1,'each diagnostic reopens its original draft');
-  assert.equal(readbacks,3,'failed saved-audience proof and both final Preview checks independently read the exact draft');
+  assert.equal(readbacks,2,'each attempt independently verifies saved audience exactly once without another tab');
+  assert.equal(context.pages().length,1);
   assert.equal(await page.locator('article img').count(),7);
   assert.equal(await page.getByRole('button',{name:'Publish',exact:true}).isEnabled(),true);
   assert.equal(await page.evaluate(()=>localStorage.getItem('fixture-published')),null);
   assert.equal(await page.evaluate(()=>localStorage.getItem('fixture-wrong')),null);
   await context.close();
  }finally{await browser.close();await rm(local,{recursive:true,force:true});}
+});
+
+test('final Publish submits once when instant, supports a scoped confirmation, and stops on multiple tabs or uncertainty',async()=>{
+ const browser=await chromium.launch({headless:true});
+ try{
+  for(const variant of ['instant','confirm','multi-tab','uncertain']){
+   const context=await browser.newContext(),page=await context.newPage();
+   await page.setContent('<button id="publish">Publish</button><div role="dialog" hidden><button id="confirm">Publish now</button></div><script>window.clicks=0;document.querySelector("#publish").onclick=()=>{window.clicks++;'+(variant==='instant'?'document.querySelector("#publish").remove();':variant==='confirm'?'document.querySelector("[role=dialog]").hidden=false;':'')+'};document.querySelector("#confirm").onclick=()=>{window.clicks++;document.querySelector("[role=dialog]").remove();document.querySelector("#publish").remove()};</script>');
+   const publish=page.locator('#publish');
+   if(variant==='multi-tab'){
+    await context.newPage();
+    await assert.rejects(()=>submitNativePublish(page,publish,{timeout:400}),/multiple-tabs/);
+    assert.equal(await page.evaluate(()=>window.clicks),0);
+   }else if(variant==='uncertain'){
+    await assert.rejects(()=>submitNativePublish(page,publish,{timeout:400}),/publish-unconfirmed/);
+    assert.equal(await page.evaluate(()=>window.clicks),1);
+   }else{
+    await submitNativePublish(page,publish,{timeout:800});
+    assert.equal(await page.evaluate(()=>window.clicks),variant==='confirm'?2:1);
+   }
+   await context.close();
+  }
+ }finally{await browser.close();}
 });
