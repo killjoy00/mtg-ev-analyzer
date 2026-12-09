@@ -448,7 +448,7 @@ function MembershipScreen() {
           {current ? (
             <>
               <Text style={styles.body}>{hasAccountElite
-                ? 'Powered Cube practice and custom-set practice are unlocked.'
+                ? 'You can practice Powered Cube and choose your sets.'
                 : current.ad_free ? 'Your current membership includes ad-free browsing. Elite unlocks Powered Cube and custom-set practice.'
                   : 'Elite unlocks Powered Cube practice and custom-set practice.'}</Text>
               {hasAccountElite ? <Text style={styles.help}>Ad-free browsing is included.</Text> : null}

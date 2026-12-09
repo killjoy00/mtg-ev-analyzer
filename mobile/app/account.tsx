@@ -371,7 +371,7 @@ function AccountScreen() {
       const result = await requestMobilePasswordReset(session, email.trim());
       setMessage(result.message);
     } catch (error: unknown) {
-      setMessage(error instanceof Error ? error.message : 'Password recovery is temporarily unavailable.');
+      setMessage(error instanceof Error ? error.message : 'Couldn’t send a password reset link. Try again.');
     } finally {
       setActionBusy(false);
     }

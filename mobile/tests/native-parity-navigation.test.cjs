@@ -81,7 +81,9 @@ test('season leaderboard renders rating, average and one-day eligibility while r
       if(scored) {
         assert.match(rendered,/RATING/);
         assert.match(rendered,/Avg\s+40.0/);
-        assert.match(rendered,/You’re ranked after your first Daily/);
+        assert.match(rendered,/Every Daily score counts toward your season rating\. The more Dailies you play, the smaller the deduction from your average\. Skipping a day doesn’t lower your rating\./);
+        assert.match(rendered,/DAYS PLAYED/);
+        assert.doesNotMatch(rendered,/You’re ranked after your first Daily/);
         assert.ok(root.root.findAllByType('View').some(node=>/rating 34.6, average 40.0, 1 day/.test(node.props.accessibilityLabel||'')));
       } else {
         assert.match(rendered,/SCORE/);
