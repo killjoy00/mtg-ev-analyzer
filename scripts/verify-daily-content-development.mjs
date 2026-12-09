@@ -104,7 +104,7 @@ try{
   if(mode==='prepare'){
     const client=await connect('pack1-daily-content-prepare');
     try{
-      await client.query(readFileSync(new URL('../migrations/0105_daily_content_cache.sql',import.meta.url),'utf8'));
+      await client.query(readFileSync(new URL('../migrations/0106_daily_content_cache.sql',import.meta.url),'utf8'));
       const days=await nextDays(client);
       const covered=new Set();
       for(const day of days){
