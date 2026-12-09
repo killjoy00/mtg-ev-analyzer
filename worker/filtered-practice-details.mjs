@@ -51,7 +51,11 @@ export function exactCardFacts(card,byPrinting,setId=null){
   if(!record||record.id!==id||!matchesStardatesPrinting(card,setId))return null;
   const faces=Array.isArray(record.card_faces)?record.card_faces:[];
   const aliases=[record,...faces].flatMap(x=>[x.name,x.printed_name,x.flavor_name]).filter(x=>typeof x==="string");
-  if(!aliases.some(name=>corpusNameMatches(card.name,name)||cardDisplayName(name,setId)===card.name))return null;
+  // 17Lands uses spaced periods for TRK #226. Corroborate that alias
+  // only for the reviewed printing; the pin still supplies every card fact.
+  const trkEllipsisAlias=setId==='trk'&&id==='fe5dda31-159c-49c7-962e-a04b771256ea'
+    &&card.name==='All Good Things . . .'&&record.name==='All Good Things...';
+  if(!trkEllipsisAlias&&!aliases.some(name=>corpusNameMatches(card.name,name)||cardDisplayName(name,setId)===card.name))return null;
   const split=record.layout==="split",front=faces[0]??record;
   const represented=split?faces:[front];
   const types=represented.map(f=>lineFacts(f.type_line?.split(" // ")[0]));
