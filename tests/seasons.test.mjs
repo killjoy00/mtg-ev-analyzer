@@ -106,7 +106,9 @@ test('profiles and leaderboard use the same current season implementation',()=>{
   assert.match(growth,/return null;/);
   assert.match(myPack,/current_season/);
   assert.match(myPack,/if\(!season\|\|!rows\.length\)return ''/);
-  assert.match(myPack,/Current season/);
+  assert.match(myPack,/current-season-title/);
+  assert.match(myPack,/esc\(season\.name\)\+' Season<\/h2>/);
+  assert.doesNotMatch(myPack,/Season <span>· Current<\/span>/);
   assert.match(myPack,/#'\+num\(row\.rank\)/);
   assert.match(client,/run-board-season/);
   assert.match(client,/Season ·/);

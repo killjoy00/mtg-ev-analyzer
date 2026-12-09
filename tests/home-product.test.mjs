@@ -375,18 +375,21 @@ test('Daily reset and streak appear only after all three Dailies are complete fo
  assert.match(complete,/9-day streak/);
 });
 
-test('Leaderboards keep website-authored explanations and game names in the native app', () => {
+test('Website uses approved leaderboard explanations; native retains its existing copy until follow-up', () => {
  const web=fs.readFileSync('draft-run-product.mjs','utf8');
  const native=fs.readFileSync('mobile/src/screens/leaderboard.tsx','utf8');
  for(const text of [
    'First attempts only. Everyone gets the same packs.',
-   'Your season rating uses all your first-attempt Daily scores. Playing fewer days means a larger deduction.',
-   'Missed days aren’t scored as zero. You’re ranked after your first Daily.',
-   'Average of your best ',
-   'days not played count as 0. Days played are shown alongside.',
+   'Every Daily score counts toward your season rating. The more Dailies you play, the smaller the deduction from your average. Skipping a day doesn’t lower your rating.',
+   'Your best three Daily scores this week count toward your ranking. If you’ve played fewer than three, the missing scores count as zero.',
+   'No scores yet.',
+   'Loading leaderboard…',
  ]) {
    assert.ok(web.includes(text),'website missing approved board explanation: '+text);
-   assert.ok(native.includes(text),'native is out of sync with web: '+text);
+ }
+ // Native copy intentionally remains unchanged during the website-only release.
+ for(const text of ['First attempts only. Everyone gets the same packs.', 'Your season rating uses all your first-attempt Daily scores. Playing fewer days means a larger deduction.', 'Missed days aren’t scored as zero. You’re ranked after your first Daily.', 'days not played count as 0. Days played are shown alongside.']) {
+   assert.ok(native.includes(text),'native baseline changed before its follow-up: '+text);
  }
  for(const old of ['See how the field drafted.', 'Ranked scores come from Pack One Daily runs validated to an eligible account.']) {
    assert.ok(!native.includes(old),'unapproved native-only leaderboard copy: '+old);

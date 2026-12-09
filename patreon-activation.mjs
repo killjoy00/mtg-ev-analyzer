@@ -97,12 +97,12 @@ export async function renderPatreonActivation({result=null,source='welcome_note'
   }
   if(result==='identity-mismatch') {
     clearPatreonActivation();
-    shell('<h2>This Pack One account is already connected to a different Patreon account.</h2><p>To switch Patreon identities, disconnect Patreon from My Pack One first, then start activation again.</p>',
+    shell('<h2>This Pack One account is already connected to a different Patreon account.</h2><p>To use a different Patreon account, disconnect Patreon in My Pack One and reconnect.</p>',
       '<a class="button primary" data-patreon-activation-exit href="?account=patreon">Open My Pack One</a><a class="button secondary" data-patreon-activation-exit href="./">Back to Pack One</a>');
     return;
   }
   if(result==='expired') {
-    shell('<h2>Your Patreon sign-in expired.</h2><p>Nothing was activated. Connect Patreon again.</p><p id="patreon-activation-status" aria-live="polite"></p>',retry+'<a class="button secondary" data-patreon-activation-exit href="./">Back to Pack One</a>');
+    shell('<h2>Your Patreon sign-in expired.</h2><p>Your membership hasn’t changed. Connect Patreon again.</p><p id="patreon-activation-status" aria-live="polite"></p>',retry+'<a class="button secondary" data-patreon-activation-exit href="./">Back to Pack One</a>');
     bindOAuth(source);return;
   }
   if(result==='unavailable') {

@@ -37,7 +37,7 @@ export function renderResults(guide) {
     <div class="guide-table-wrap"><table class="guide-results-table"><caption>Game win rates · all-time snapshot retrieved ${esc(date(result.retrievedAt))}</caption><thead><tr><th scope="col">Colors / theme</th><th scope="col">Win rate</th><th scope="col">Games</th></tr></thead><tbody>${[...result.rows].sort((a,b)=>(b.games>=500)-(a.games>=500)||b.wins/b.games-a.wins/a.games).map(row=>`<tr><th scope="row">${colorMark(row.colors)}<span>${esc(colorNames(row.colors))}${label(row)?`<small>${esc(label(row))}</small>`:''}</span></th><td>${row.games>=500?percent(row):'—'}</td><td>${count(row.games)}</td></tr>`).join('')}</tbody></table></div>
     ${result.baseline?.games?`<p class="guide-baseline">All ${result.colorCount===3?'three':'two'}-color decks without splashes <strong>${percent(result.baseline)}</strong><span>${count(result.baseline.games)} games · same sample</span></p>`:''}
     <p class="guide-caption">These are results by deck color, not by archetype. Compare each rate with the all-decks average for this sample, not with 50%. Pairs with fewer than 500 games show the count but no rate.</p>
-    <p class="guide-caption">All-time data may include return events. A high rate is context, not a reason to force a color combination. <a href="${esc(safeLink(result.sourceUrl))}" target="_blank" rel="noopener noreferrer">Explore the 17Lands data ↗</a></p>`;
+    <p class="guide-caption">All-time data may include return events. Don’t force a color pair just because it has a high win rate. <a href="${esc(safeLink(result.sourceUrl))}" target="_blank" rel="noopener noreferrer">Explore the 17Lands data ↗</a></p>`;
 }
 
 export function renderSetGuide(guide,{id=`set-guide-${guide.id}`}={}) {

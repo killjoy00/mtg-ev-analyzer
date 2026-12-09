@@ -14,6 +14,7 @@ Applies to player-facing web and app copy, Learn, editorial articles, emails, no
 
 - Write as a Magic player, not as a product or marketing team. Use the simplest accurate wording: "picks", "stats", "earlier picks", "choose your sets", "saved progress", "membership".
 - Use plain headings ("Practice", "Membership", "Your stats") instead of repeated rhetorical questions. Keep a question when it genuinely invites a player to make a pick.
+- Assume the reader plays Magic. Use familiar terms (for example, "sets" can include Cube in a list of sets played). Keep distinctions and instructions when they affect what the player needs to know or do. Avoid redundant qualifications, forced banter and congratulating players for ordinary actions. Leave copy that already works alone.
 - Delete filler such as "unlock your potential", "elevate your experience", "seamless", "tailored experience", "dive into", and "take your drafting to the next level". Do not replace these with vague synonyms.
 - Never expose backend terminology in the UI. Avoid "failed lookup", "current signed-in account", "refresh access", "account capabilities", "custom corpus", "account-linked progress", "cross-device continuity", "expanded practice options", and "provider state" in player-facing copy. Technical docs and required legal disclosures are exempt.
 - Prefer "picks" to "drafting decisions", "saved across devices" to "cross-device continuity", and "join the leaderboard" to "leaderboard participation".
@@ -44,6 +45,16 @@ and avoid repeating the date, format name, free-play cue or scoring explanation.
 Keep the handoff after all three Dailies and preserve guest eligibility,
 account boundaries and the distinction between regular and Elite practice.
 See the [homepage scorecard contract](DESIGN-SYSTEM.md#daily-homepage-scorecard).
+
+## Leaderboard copy
+
+Use these explanations on the website. Apply the same wording on native in the separately reviewed mobile follow-up; existing native copy remains unchanged until then:
+
+- Today: First attempts only. Everyone gets the same packs.
+- This week: Your best three Daily scores this week count toward your ranking. If you’ve played fewer than three, the missing scores count as zero.
+- This season: Every Daily score counts toward your season rating. The more Dailies you play, the smaller the deduction from your average. Skipping a day doesn’t lower your rating.
+
+Keep Rating and Avg distinct, show Days played, and use the actual current season name followed by Season (for example, Star Trek Season). Do not repeat Current in the heading. These wording changes do not change scoring, ranking eligibility, or season rollover.
 
 ## Human-readable dates, times and values
 
