@@ -1,4 +1,4 @@
-name: Isolated visual fixture capture V2
+name: Isolated visual fixture capture V3
 on:
   push:
     branches: ['qa/visual-fixture-20261208']

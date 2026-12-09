@@ -118,10 +118,12 @@ try{
  assert.match(await about.innerText(),/not your picks/);
  await info.focus();await page.keyboard.press('Enter');
  assert.equal(await about.getAttribute('open'),null);
- await page.setViewportSize({width:1440,height:1050});await noOverflow();
+ await page.evaluate(()=>document.activeElement?.blur());
+ const assertInfoPlacement=async()=>{const a=await info.boundingBox(),c=await page.locator('.sponsor-result .direct-sponsor').boundingBox(),d=await page.locator('.sponsor-result .direct-sponsor-disclosure').boundingBox();assert.ok(a&&c&&d&&a.x>=c.x&&a.x+a.width<=c.x+c.width+1&&a.y>=c.y&&a.y+a.height<=c.y+c.height+1&&d.x+d.width<=a.x+1,'information target stays within card and does not cover disclosure');};
+ await page.setViewportSize({width:1440,height:1050});await noOverflow();await assertInfoPlacement();
  await page.screenshot({path:dest+'/'+environment+'-result.png',fullPage:true,animations:'disabled'});
  if(environment==='mixed'){
-  await page.setViewportSize({width:390,height:844});await noOverflow();
+  await page.setViewportSize({width:390,height:844});await noOverflow();await assertInfoPlacement();
   await page.screenshot({path:dest+'/mobile-daily-result.png',fullPage:true,animations:'disabled'});
  }
  console.log('Rendered real result '+environment+' using fixture sets '+puzzles.map(p=>p.set_id).join(','));

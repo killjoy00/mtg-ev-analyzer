@@ -44,6 +44,9 @@ for(const [kind,width,height] of [['desktop',1440,1050],['mobile',390,844]]){
   await page.getByRole('link',{name:'Report inappropriate ad'}).waitFor();
   await page.keyboard.press('Enter');
   assert.equal(await page.locator('[data-ad-slot="home"] details[open]').count(),0);
+  await page.evaluate(()=>document.activeElement?.blur());
+  const ib=await info.boundingBox(), hb=await page.locator('[data-ad-slot="home"] .direct-sponsor').boundingBox();
+  assert.ok(ib&&hb&&ib.x>=hb.x&&ib.x+ib.width<=hb.x+hb.width+1&&ib.y>=hb.y&&ib.y+ib.height<=hb.y+hb.height+1,'information target is inside banner');
   await page.screenshot({path:dest+'/'+kind+'-daily-home-'+theme+'.png',fullPage:true,animations:'disabled'});
   if(theme==='light'){
    await page.goto(base+'/?game=draft-run&board=daily');

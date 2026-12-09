@@ -182,3 +182,22 @@ html[data-theme="dark"] .sponsor-result .direct-sponsor img{content:url('/assets
  .daily-home>.daily-home-progress-line{align-self:stretch;align-items:flex-start;padding-top:9px}
 }
 ''')
+
+if sys.argv[1]=='web':
+    p=Path('sponsorship.css')
+    p.write_text(p.read_text()+'''
+/* Keep the info hit target inside the card's padding box, not the grid track. */
+.direct-sponsor .direct-sponsor-about:not([open]){position:absolute;inset:0;grid-column:auto;grid-row:auto;margin:0!important;pointer-events:none}
+.direct-sponsor .direct-sponsor-about summary{position:absolute;right:3px;top:3px;margin:0;padding:0;pointer-events:auto}
+.direct-sponsor .direct-sponsor-about:not([open]) summary::after{position:static}
+.direct-sponsor .direct-sponsor-about[open]{pointer-events:auto}
+.daily-home-heading .fixture-date-row time{text-align:left;align-self:flex-start;margin:0;justify-content:flex-start}
+@media(min-width:601px){
+ .daily-home-heading .fixture-date-row time{align-self:center}
+ .fixture-header-partner img{width:128px;height:51px}
+ .fixture-header-partner>span{font-size:12px}
+}
+@media(max-width:510px){
+ .fixture-date-row .fixture-header-partner{padding-left:0;align-self:flex-start}
+}
+''')
