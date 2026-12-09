@@ -1,6 +1,6 @@
 // Custom Practice maintenance (#1992): keep every set ready for the current
 // serving snapshot. Run by .github/workflows/filtered-practice-maintenance.yml
-// on a schedule and by hand; one run at a time.
+// on corpus completion, watchdog dispatch or manual recovery; one run at a time.
 //
 // Readiness belongs to one serving snapshot and revision. A revision change
 // (corpus import, corpus release, live components, an Admin pick removal)
