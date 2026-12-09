@@ -1,7 +1,6 @@
 {
   "operation": "deploy-secure-auth",
-  "reason": "Owner-authorized leaderboard incident #2073: promote merged, CI-verified same-day Daily score reconciliation (#2074) through guarded development and production release. Preserve Google Play checkout, enabled player Daily selection and Practice difficulty with existing predeployment cache preparation/verification. Preserve Star Trek serving, current season notices, publication and privacy boundaries. No native build, no scoring change, no direct historical mutation in this release.",
+  "reason": "Owner-authorized leaderboard hotfix #2073 (#2074). Retry guarded development and production promotion after the unrelated explicit Practice activation preparation failed. Use the documented active-mode hotfix contract: inherit the unchanged reviewed Practice mode, verify actual runtime mode and installed schema, retain all normal development/production and live gateway acceptance. Preserve Google Play checkout, enabled player Daily selection with its prediction refresh and verification, sponsorship settings, season notices and Star Trek serving. No Practice transition, no native build, no additional score mutations.",
   "google_play": "checkout",
-  "player_daily_selection": "on",
-  "player_practice_difficulty": "on"
+  "player_daily_selection": "on"
 }
