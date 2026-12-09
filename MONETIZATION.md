@@ -19,6 +19,18 @@ Use the existing campaign price field to enter the agreed discounted cash amount
 
 **Media kit and outreach copy:** "Giveaway partnerships: Provide prizes for the Pack One community and receive discounted sponsorship rates." Remove the standalone $50 giveaway offer from current sales materials; do not imply a separate advertising package.
 
+## December 8, 2026: presenting-partner visual design (preview only)
+
+The owner approved the generic [presenting-partner visual and creative contract](docs/SPONSORSHIP-PLACEMENTS.md#presenting-partner-visual-variant-december-8-2026).
+Use an integrated dated Daily header lockup, one responsive home banner, clean
+Daily rows and compact results cards with an accessible information/report
+control. Where separately authorized, restrained leaderboard and featured social
+attribution follow the same visual contract. Creative source sizes are 800 × 320
+(horizontal logo), 1600 × 400 (desktop banner) and 1200 × 600 (mobile banner).
+This records design approval only; it does not change existing prices, inventory,
+booking rules, released capabilities or production activation. Preserve ad-free
+commitments and all existing approval and release gates.
+
 ## November 29, 2026: approved direct sponsorship design (not deployed)
 
 The owner approved three first-party direct sponsorship surfaces: the existing Daily-home banner, compact format-specific attribution within the corresponding Daily home row, and a Daily results sponsor card after the action choices and before "Your 8 picks". Format attribution must explicitly name the format, for example "Powered Cube sponsored by [Sponsor]". See the [direct sponsorship placement contract](docs/SPONSORSHIP-PLACEMENTS.md) for responsive design, eligibility, placement, inventory arbitration and acceptance requirements.

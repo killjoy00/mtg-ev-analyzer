@@ -136,6 +136,13 @@ The December 1, 2026 polish (#1922) retains the tournament-scorecard direction:
   slot reserve room, obscure a score, widen an action track or intercept gameplay.
   Follow the [responsive sponsorship contract](SPONSORSHIP-PLACEMENTS.md#responsive-implementation).
   The separate general banner stays after Daily content and the applicable handoff.
+- For an approved all-Dailies presenting-partner variant, integrate one wordmark
+  and presenting credit into the existing date/status header, retain the clean
+  three-row scorecard and replace the existing banner creative rather than
+  adding a second placement. Use the [presenting-partner visual and asset contract](SPONSORSHIP-PLACEMENTS.md#presenting-partner-visual-variant-december-8-2026)
+  for responsive layouts, compact results, subdued leaderboard attribution and
+  accessible sponsor information controls. This variant does not change standard
+  individual-format placements or authorize release.
 
 Web (`daily-home.mjs`, `daily-home.css`) is the copy/layout reference; native
 (`mobile/src/screens/index.tsx`) uses the same meanings and appropriately stacked
@@ -148,7 +155,10 @@ do not use this polish as authorization to activate a set or change generation.
 
 Review both themes, 320/390/768/1440px web layouts, long set names, text wrapping,
 guest/claimed and unavailable states, completed/unplayed combinations, and zero,
-one, two or three format sponsors with and without the general banner. Native
+one, two or three format sponsors with and without the general banner. Also
+review the presenting variant in both themes with the three source asset ratios,
+no row duplication, header wrapping and no collision between sponsor information,
+wordmark and primary actions. Native
 screenshot/device acceptance follows the [testing and release gates](testing.md#shared-resources-and-mobile-work),
 not a new required PR check.
 

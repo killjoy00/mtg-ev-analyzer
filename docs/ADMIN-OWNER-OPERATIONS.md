@@ -38,6 +38,13 @@ and the [placement contract](SPONSORSHIP-PLACEMENTS.md).
    name, optional message, link text, public HTTPS destination and approved
    logo. Upload a PNG, JPEG or WebP within the editor's file limits. The
    editor converts artwork to bounded PNG; the server validates the result.
+   For the approved visual presenting-partner variant, request the 800 × 320
+   transparent logo (light/dark versions where available), 1600 × 400 desktop
+   banner and 1200 × 600 mobile banner. See the
+   [creative specifications](SPONSORSHIP-PLACEMENTS.md#creative-delivery-specifications).
+   These are source-art requirements, not a claim that the existing single-logo
+   editor accepts multiple responsive banner assets. Verify the new asset path,
+   admin preview and scope handling before booking or enabling that variant.
 2. Use the start/end date and time pickers and their indicated local time zone.
    The end is exclusive: another booking can start at that same instant.
    Unchanged fields retain the exact original instant. Correct ambiguous or
