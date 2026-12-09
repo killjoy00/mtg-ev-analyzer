@@ -40,7 +40,7 @@ export function nativeSlateAuditSQL({environment,corpus,batches,requests}){
       WHEN current_slot='hard' THEN 'hard'
       WHEN current_slot='split' THEN 'medium-split'
       WHEN live_trophy BETWEEN .65 AND .90 AND live_score>=.80 THEN 'easy'
-      WHEN live_trophy BETWEEN .40 AND .649 AND live_score BETWEEN .75 AND .89 THEN 'medium-normal'
+      WHEN live_trophy>=.40 AND live_trophy<.65 AND live_score BETWEEN .75 AND .89 THEN 'medium-normal'
       END AS validated_band
     FROM checked
   )

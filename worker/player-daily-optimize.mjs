@@ -42,7 +42,7 @@ export function dailyOptimizerReference(groups){
   return {byBand,medium};
 }
 
-export function dailyBalanceTargets(rows,reference){
+export function dailyBalanceTargets(rows,reference,{original=false}={}){
   const slots=rows.map(row=>{
     const value=reference.byBand.get(row.band);
     if(!value)throw Error('Daily balance reference is missing '+row.band);
@@ -52,8 +52,11 @@ export function dailyBalanceTargets(rows,reference){
   const expectedMisses=sum(slots.map(x=>x.misses/x.groups));
   const expectedMiss=expectedMisses?sum(slots.map(x=>x.missPoints/x.groups))/expectedMisses:null;
   const medium=rows.filter(row=>row.band==='medium-normal');
-  const marginalTargets=(count,distribution)=>Array.from({length:count},(_,i)=>
-    weightedQuantile(distribution,count===1?.5:.15+.7*i/(count-1)));
+  const marginalTargets=(count,distribution)=>Array.from({length:count},(_,i)=>{
+    const q=count===1?.5:original&&count===2?[.375,.625][i]:
+      original&&count===4?[.15,.375,.625,.85][i]:.15+.7*i/(count-1);
+    return weightedQuantile(distribution,q);
+  });
   return {
     expectedTrophy,expectedMiss,
     mediumTrophy:marginalTargets(medium.length,reference.medium.trophy),
@@ -66,7 +69,7 @@ function squaredError(actual,targets,scale){
   return mean(actual.toSorted((a,b)=>a-b).map((value,i)=>((value-targets[i])/scale)**2));
 }
 
-export function scoreDailySlate(rows,targets){
+export function scoreDailySlate(rows,targets,{original=false}={}){
   const medium=rows.filter(row=>row.band==='medium-normal');
   const miss=medium.map(row=>conditionalMissGrade(row.t,row.s)).filter(value=>value!==null);
   const trophy=mean(rows.map(row=>row.t));
@@ -77,7 +80,7 @@ export function scoreDailySlate(rows,targets){
   const center=((trophy-targets.expectedTrophy)/.06)**2
     +(overallMiss===null||targets.expectedMiss===null?0:((overallMiss-targets.expectedMiss)/.10)**2);
   const evidence=rows.filter(hasDailyChoiceEvidence).length;
-  return {balance:spread+.65*center,evidence};
+  return {balance:(original&&!medium.length?2:spread)+.65*center,evidence};
 }
 
 function allowedReplacement(row,current,others,{recentEasy,recentAnswers,rotateEasy,policy}){
@@ -89,6 +92,7 @@ function allowedReplacement(row,current,others,{recentEasy,recentAnswers,rotateE
   if(rotateEasy&&current.band==='easy'&&newAnswer!==oldAnswer
     &&(oldAnswer===null||!recentEasy.has(oldAnswer))
     &&(newAnswer===null||recentEasy.has(newAnswer)))return false;
+  if(policy.neutralUnrecognized&&current.band!=='easy')return true;
   const proposed={...row,band:current.band};
   return (!hasDailyChoiceEvidence(current)||hasDailyChoiceEvidence(proposed))
     &&dailyContentWeight(row,current.band,policy)>=dailyContentWeight(current,current.band,policy);
@@ -100,6 +104,12 @@ function allowedReplacement(row,current,others,{recentEasy,recentAnswers,rotateE
 export function optimizeDailySlate(baseline,{poolFor,targets,random,policy,recentEasy=new Set(),recentAnswers,rotateEasy=true,evidenceWeight=0}){
   const initial=scoreDailySlate(baseline,targets);
   let rows=baseline,current=initial,accepted=0,evaluations=1;
+  const objective=(slate,value)=>{
+    if(!policy.neutralUnrecognized)return value.balance-evidenceWeight*value.evidence;
+    const easyEvidence=slate.filter(row=>row.band==='easy'&&hasDailyChoiceEvidence(row)).length;
+    const recognized=Math.min(policy.contextPreferenceLimit??1,value.evidence-easyEvidence);
+    return value.balance-evidenceWeight*(easyEvidence+recognized);
+  };
   for(let proposal=1;proposal<budget;proposal++){
     const index=Math.floor(random()*rows.length),previous=rows[index];
     const others=rows.filter((_,i)=>i!==index);
@@ -111,11 +121,39 @@ export function optimizeDailySlate(baseline,{poolFor,targets,random,policy,recen
       size:previous.size,drawSize:previous.drawSize});
     const value=scoreDailySlate(next,targets);
     evaluations++;
-    if(value.balance-evidenceWeight*value.evidence>=current.balance-evidenceWeight*current.evidence-1e-12)continue;
+    if(objective(next,value)>=objective(rows,current)-1e-12)continue;
     rows=next;
     current=value;
     accepted++;
   }
   return {rows,receipt:{strategy:DAILY_OPTIMIZER_VERSION,evaluations,accepted,
     evidenceWeight,recentAnswerGuard:Boolean(recentAnswers),before:initial,after:current}};
+}
+
+// The original D24 control only optimizes the published difficulty balance
+// objective and slot fallback priority. It applies the caller's normal draw
+// constraints and does not use the revised content or novelty objectives.
+export function optimizeOriginalDailySlate(baseline,{poolFor,reference,random}){
+  const assess=rows=>scoreDailySlate(rows,dailyBalanceTargets(rows,reference,{original:true}),{original:true});
+  const fallbackCount=rows=>rows.filter(row=>row.band!==row.requested).length;
+  const before=assess(baseline);
+  let rows=baseline,current=before,accepted=0,evaluations=1,fallbacks=fallbackCount(rows);
+  for(let proposal=1;proposal<budget;proposal++){
+    const index=Math.floor(random()*rows.length),previous=rows[index];
+    const others=rows.filter((_,i)=>i!==index);
+    const {pool,band,size}=poolFor(previous,others);
+    const ticket=random();
+    if(!pool.length)continue;
+    const replacement=pool[Math.floor(ticket*pool.length)];
+    const next=rows.with(index,{...replacement,band,requested:previous.requested,size,drawSize:pool.length});
+    const nextFallbacks=fallbackCount(next);
+    const value=assess(next);
+    evaluations++;
+    if(nextFallbacks>fallbacks||nextFallbacks===fallbacks&&value.balance>=current.balance-1e-12)continue;
+    rows=next;
+    current=value;
+    fallbacks=nextFallbacks;
+    accepted++;
+  }
+  return {rows,receipt:{strategy:'d24-original-objective',evaluations,accepted,before,after:current}};
 }

@@ -2,6 +2,8 @@
 
 December 9, 2026
 
+The [expanded independent review](INDEPENDENT-REVIEW.md) supersedes the activation recommendation below. It adds the original D24 control, actual difficulty checks, and scarcity results.
+
 ## Decision
 
 Advance the content selector and the D24 version with the seven-day answer safeguard together. Keep the content-only mode as the comparison and fallback for the experiment. The combined trial selects more decisions with independently supported card-strength versus pool-fit choices and serves fewer recently used answer cards than the content-only trial.

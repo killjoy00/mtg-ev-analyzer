@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {CONTENT_DAILY_POLICY,CONTENT_D24_POLICY,classifyDailyContent,credibleDailyEasy,dailyContentWeight} from '../worker/player-daily-content.mjs';
 import {dailyContentGroupKey,selectDailyContentSlate} from '../worker/player-daily-slate.mjs';
-import {conditionalMissGrade,dailyBalanceTargets,dailyOptimizerReference,optimizeDailySlate,scoreDailySlate} from '../worker/player-daily-optimize.mjs';
+import {conditionalMissGrade,dailyBalanceTargets,dailyOptimizerReference,optimizeDailySlate,optimizeOriginalDailySlate,scoreDailySlate} from '../worker/player-daily-optimize.mjs';
 
 const candidate=(i,x={})=>({round:i,pick:i,set:'fra',src:'source-'+i,card:'card-'+i,
   t:.53,s:.79,raw:.52,margin:0,off:false,credible:2,clear:true,slot:'n',...x});
@@ -17,6 +17,9 @@ test('content screening resolves slot overlap before scheduling',()=>{
   assert.equal(classifyDailyContent(candidate(6,{t:.75,s:.84})), 'easy');
   assert.equal(classifyDailyContent(candidate(4,{t:.69,s:.78})),null);
   assert.equal(classifyDailyContent(candidate(4,{t:.649,s:.78})),'medium-normal');
+  assert.equal(classifyDailyContent(candidate(4,{t:.6499,s:.78})),'medium-normal');
+  assert.equal(classifyDailyContent(candidate(4,{t:.65,s:.78})),null);
+  assert.equal(classifyDailyContent(candidate(4,{t:.65,s:.80})),'easy');
   assert.equal(classifyDailyContent(split(4)), 'medium-split');
 });
 
@@ -85,6 +88,31 @@ test('recent-answer safeguard rejects newly repeated contested answers',()=>{
   assert.equal(optimizeDailySlate([original],{
     ...inputs,recentAnswers:new Set(['fra:old']),
   }).rows[0].src,original.src);
+});
+
+test('unknown drafting contexts can win a contested swap on balance',()=>{
+  const known=asBand(candidate(4,{t:.41,s:.88,tag:'power-versus-fit'}),'medium-normal');
+  const unknown=candidate(4,{src:'unknown',card:'different',t:.60,s:.82});
+  const inputs={poolFor:()=>[unknown],targets:{expectedTrophy:.60,expectedMiss:.55,
+    mediumTrophy:[.60],mediumMiss:[.55]},random:()=>0,evidenceWeight:.15};
+  assert.equal(optimizeDailySlate([known],{...inputs,policy:CONTENT_DAILY_POLICY}).rows[0].src,known.src);
+  const neutral={...CONTENT_DAILY_POLICY,neutralUnrecognized:true,contextPreferenceLimit:1};
+  assert.equal(optimizeDailySlate([known],{...inputs,policy:neutral}).rows[0].src,'unknown');
+});
+
+test('original D24 keeps its slot-first objective without requiring a content tag',()=>{
+  const original=asBand(split(4,{tag:'power-versus-fit'}),'medium-split');
+  original.requested='medium-normal';
+  const alternative=candidate(4,{src:'different',tag:null});
+  const reference=dailyOptimizerReference([
+    {band:'medium-split',rows:[original]}, {band:'medium-normal',rows:[alternative]},
+  ]);
+  const out=optimizeOriginalDailySlate([original],{
+    poolFor:()=>({pool:[alternative],band:'medium-normal',size:1}),reference,random:()=>0,
+  });
+  assert.equal(out.rows[0].band,'medium-normal');
+  assert.equal(out.rows[0].requested,'medium-normal');
+  assert.ok(out.receipt.evaluations<=24);
 });
 
 test('content and D24 use the same allocation and reject repeats in fallback tiers',()=>{

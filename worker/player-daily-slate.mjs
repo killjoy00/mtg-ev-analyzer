@@ -2,7 +2,7 @@ import {requiredSetRounds} from '../draft-run-policy.mjs';
 import {SLOT_FALLBACKS} from '../draft-run-difficulty.mjs';
 import {seededRandom} from '../gameplay.mjs';
 import {CONTENT_DAILY_VERSION,contentBands as bands,credibleDailyEasy as credibleEasy,dailyContentWeight} from './player-daily-content.mjs';
-import {dailyBalanceTargets,optimizeDailySlate,scoreDailySlate} from './player-daily-optimize.mjs';
+import {dailyBalanceTargets,optimizeDailySlate,optimizeOriginalDailySlate,scoreDailySlate} from './player-daily-optimize.mjs';
 
 const window=Array.from({length:8},(_,i)=>i+1);
 export const dailyContentGroupKey=(set,round,band)=>JSON.stringify([set,round,band]);
@@ -36,10 +36,7 @@ export function selectDailyContentSlate(plan,catalog,history,policy,tier,{refere
     if(error.status===503)return null;
     throw error;
   }
-  const used=new Set(),answers=new Set(history.easyAnswers),selected=[];
-  for(const round of window){
-    const requested=plan.bands[round-1],set=assignment.get(round-1);
-    let chosen=null;
+  const eligiblePool=(set,round,requested,used,answers)=>{
     for(const band of [requested,...(SLOT_FALLBACKS[requested]??[])]){
       let pool=(catalog.get(groupKey(set,round,band))??[])
         .filter(row=>!used.has(row.src)&&!forbidden(row));
@@ -53,19 +50,31 @@ export function selectDailyContentSlate(plan,catalog,history,policy,tier,{refere
           pool=fresh.length?fresh:preferred;
         }
       }
-      const ticket=random();
-      if(policy.easyVariety||policy.quality||policy.preferAwayFromDominance){
-        // Keep every eligible member of the serving preference tier in play.
-        const weights=pool.map(row=>dailyContentWeight(row,band,policy));
-        let weighted=ticket*sum(weights);
-        chosen=pool.find((_,i)=>(weighted-=weights[i])<0)??pool.at(-1);
-      }else chosen=pool[Math.floor(ticket*pool.length)];
-      chosen={...chosen,band,requested,size,drawSize:pool.length};
-      break;
+      return {pool,band,size};
     }
-    if(!chosen)return null;
+    return {pool:[],band:requested,size:0};
+  };
+  const used=new Set(),answers=new Set(history.easyAnswers),selected=[];
+  let recognized=0;
+  for(const round of window){
+    const requested=plan.bands[round-1],set=assignment.get(round-1);
+    const {pool,band,size}=eligiblePool(set,round,requested,used,answers);
+    if(!pool.length)return null;
+    const ticket=random();
+    let member;
+    if(policy.easyVariety||policy.quality||policy.preferAwayFromDominance){
+      // Apply a bounded boost to observed evidence, leaving every other member
+      // in the same serving tier when context is unknown.
+      const weightsPolicy=policy.contextPreferenceLimit!==undefined&&recognized>=policy.contextPreferenceLimit
+        ?{...policy,quality:false}:policy;
+      const weights=pool.map(row=>dailyContentWeight(row,band,weightsPolicy));
+      let weighted=ticket*sum(weights);
+      member=pool.find((_,i)=>(weighted-=weights[i])<0)??pool.at(-1);
+    }else member=pool[Math.floor(ticket*pool.length)];
+    const chosen={...member,band,requested,size,drawSize:pool.length};
     used.add(chosen.src);
     if(chosen.band==='easy'&&!cube&&chosen.card)answers.add(answerKey(chosen));
+    if(chosen.band!=='easy'&&chosen.tag)recognized++;
     selected.push(chosen);
   }
   if(!reference)return {rows:selected,comparison:null};
@@ -75,6 +84,16 @@ export function selectDailyContentSlate(plan,catalog,history,policy,tier,{refere
     return {rows:selected,comparison:{strategy:CONTENT_DAILY_VERSION,evaluations:1,accepted:0,before:baseline,after:baseline}};
   }
   const replacementRandom=seededRandom(plan.seed+':d24');
+  if(policy.originalD24){
+    const original=optimizeOriginalDailySlate(selected,{
+      poolFor:(row,others)=>{
+        const otherSources=new Set(others.map(candidate=>candidate.src));
+        const otherEasy=new Set([...history.easyAnswers,...others.filter(candidate=>candidate.band==='easy'&&candidate.card).map(answerKey)]);
+        return eligiblePool(row.set,row.round,row.requested,otherSources,otherEasy);
+      },reference,random:replacementRandom,
+    });
+    return {rows:original.rows,comparison:original.receipt};
+  }
   const optimized=optimizeDailySlate(selected,{
     poolFor:row=>(catalog.get(groupKey(row.set,row.round,row.band))??[]).filter(candidate=>!forbidden(candidate)),
     targets,random:replacementRandom,policy,recentEasy:history.easyAnswers,rotateEasy:!cube,

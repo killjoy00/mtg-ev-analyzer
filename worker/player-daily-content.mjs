@@ -3,7 +3,7 @@
 export const CONTENT_DAILY_VERSION='content-first-v1';
 export const CONTENT_DAILY_POLICY=Object.freeze({
   name:'content-first',
-  bounds:Object.freeze({easyMin:.65,easyMax:.90,normalMax:.649}),
+  bounds:Object.freeze({easyMin:.65,easyMax:.90,normalBelow:.65}),
   rawCap:.975,
   easyVariety:true,
   preferAwayFromDominance:true,
@@ -31,9 +31,10 @@ export function classifyDailyContent(row,policy=CONTENT_DAILY_POLICY){
   if(policy.dominance&&dominantDailyPick(row,policy.dominance))return null;
   if(!policy.bounds)return contentBands[row.slot]??null;
   if(row.slot==='h'||row.slot==='s')return contentBands[row.slot];
-  const {easyMin,easyMax,normalMax}=policy.bounds;
+  const {easyMin,easyMax,normalMax,normalBelow}=policy.bounds;
   if(row.t>=easyMin&&row.t<=easyMax&&row.s>=.80)return 'easy';
-  if(row.t>=.40&&row.t<=normalMax&&row.s>=.75&&row.s<=.89)return 'medium-normal';
+  const inNormalRange=normalBelow===undefined?row.t<=normalMax:row.t<normalBelow;
+  if(row.t>=.40&&inNormalRange&&row.s>=.75&&row.s<=.89)return 'medium-normal';
   return null;
 }
 

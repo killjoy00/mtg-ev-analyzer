@@ -22,8 +22,11 @@ const mean=a=>a.length?sum(a)/a.length:null;
 const separation={easyMin:.67,easyMax:.90,normalMax:.64};
 const narrowGap={...separation,easyMin:.65,normalMax:.649};
 const bounded={bounds:narrowGap,rawCap:.975,easyVariety:true,preferAwayFromDominance:true};
+const tighterEasy={...CONTENT_DAILY_POLICY.bounds,easyMax:.85};
+const openContext={...CONTENT_D24_POLICY,contextPreferenceLimit:1,neutralUnrecognized:true};
 const alternatives=[
   {name:'current'},
+  {name:'current-original-d24',optimizer:true,originalD24:true},
   {name:'raw-95',rawCap:.95},
   {name:'bands',bounds:separation},
   {name:'bands-raw-95',bounds:separation,rawCap:.95},
@@ -41,9 +44,17 @@ const alternatives=[
   {name:'bounded-easy-credible-context',...bounded,broaderEasy:true,quality:true},
   {name:'soft-clear',...bounded,softClear:true},
   CONTENT_DAILY_POLICY,
+  {...CONTENT_DAILY_POLICY,name:'content-original-d24',optimizer:true,originalD24:true},
+  {...CONTENT_DAILY_POLICY,name:'content-easy-85',bounds:tighterEasy},
+  {...CONTENT_DAILY_POLICY,name:'content-easy-85-uncapped',bounds:tighterEasy,rawCap:undefined},
+  {...CONTENT_DAILY_POLICY,name:'content-uncapped',rawCap:undefined},
+  {...CONTENT_DAILY_POLICY,name:'content-cap-99',rawCap:.99},
   {...CONTENT_DAILY_POLICY,name:'content-d24-balance',optimizer:true},
   {...CONTENT_DAILY_POLICY,name:'content-d24',optimizer:true,evidenceWeight:.15},
   CONTENT_D24_POLICY,
+  {...openContext,name:'content-d24-neutral-unknown'},
+  {...openContext,name:'content-d24-cap-99-neutral-unknown',rawCap:.99},
+  {...openContext,name:'content-d24-easy-85-neutral-unknown',bounds:tighterEasy},
   {name:'content-first-95',...bounded,rawCap:.95,softClear:true,quality:true},
 ];
 
@@ -62,7 +73,7 @@ export function parseRecord(line,set,ordinal){
   };
 }
 
-function loadInventory(directory,batches){
+function loadInventory(directory,batches,sourceRetention){
   const inventories={};
   for(const batch of batches){
     const text=fs.readFileSync(path.join(directory,batch.id+'.txt'),'utf8').trimEnd();
@@ -73,7 +84,8 @@ function loadInventory(directory,batches){
       const tags=JSON.parse(fs.readFileSync(tagPath,'utf8'));
       for(const row of rows)row.tag=tags[decisionKey(row)]??null;
     }
-    (inventories[batch.environment]??={})[batch.set_id]=rows;
+    (inventories[batch.environment]??={})[batch.set_id]=sourceRetention===1?rows:
+      rows.filter(row=>Number.parseInt(row.src.slice(0,8),16)/2**32<sourceRetention);
   }
   return inventories;
 }
@@ -180,6 +192,8 @@ function summarize(outcomes){
     slotsFallenBack:rows.filter(r=>r.band!==r.requested).length,
     repeatRelaxations:runs.filter(o=>o.tier>0).length,
     tagged:rows.filter(r=>r.tag).length,
+    recognizedAtLeastOnce:runs.filter(run=>run.rows.some(row=>row.band!=='easy'&&row.tag)).length,
+    recognizedMultiple:runs.filter(run=>run.rows.filter(row=>row.band!=='easy'&&row.tag).length>=2).length,
     repeatedAnswerPicks7d:sum(runs.map(run=>run.repeatedAnswers)),
     uniqueAnswerCards:new Set(rows.filter(r=>r.card).map(answerKey)).size,
     minimumDrawPool:rows.length?Math.min(...rows.map(r=>r.drawSize)):null,
@@ -189,7 +203,7 @@ function summarize(outcomes){
   };
 }
 
-function scenario({meta,catalog,history:initial,policy,start,days,repeat,corpus}){
+function scenario({meta,catalog,history:initial,policy,start,days,repeat,corpus,forcedMainSets}){
   const history=[...initial];
   const results=Object.fromEntries(environments.map(env=>[env,[]]));
   for(let n=0;n<days;n++){
@@ -198,6 +212,7 @@ function scenario({meta,catalog,history:initial,policy,start,days,repeat,corpus}
       const suffix=repeat?':research-'+repeat:'';
       const seed=playerDailySeed(day,environment,corpus)+suffix;
       const plan=planPlayerDaily({metadata:meta,day,environment,seed});
+      if(environment==='mixed'&&forcedMainSets.length)plan.sets.splice(6,forcedMainSets.length,...forcedMainSets);
       const past=historyFor(history,di);
       let slate=null,tier=0;
       const {groups,reference}=catalog[environment];
@@ -214,9 +229,11 @@ function scenario({meta,catalog,history:initial,policy,start,days,repeat,corpus}
   return results;
 }
 
-export function replay(directory,{start='2026-12-09',days=23,replicates=5,arms,privateSlates,corpus='elite-trophy-colour-stage-v11'}={}){
+export function replay(directory,{start='2026-12-09',days=23,replicates=5,arms,privateSlates,
+  sourceRetention=1,forceThinMain=false,corpus='elite-trophy-colour-stage-v11'}={}){
   const batches=JSON.parse(fs.readFileSync(path.join(directory,'batches.json'),'utf8'));
-  const inventory=loadInventory(directory,batches);
+  if(!(sourceRetention>0&&sourceRetention<=1))throw Error('Invalid retained source fraction');
+  const inventory=loadInventory(directory,batches,sourceRetention);
   const meta=batches.filter(row=>row.environment==='mixed').map(row=>({
     ...row,set_name:row.set_id,regular_run:true,
   }));
@@ -225,13 +242,15 @@ export function replay(directory,{start='2026-12-09',days=23,replicates=5,arms,p
   }));
   const begin=dayNumber(start);
   const initial=history.filter(row=>row.day<begin);
-  const output={start,days,replicates,corpus,arms:{},baselineSourceParity:{}};
+  const oldest=meta.toSorted((a,b)=>b.release_date.localeCompare(a.release_date)).slice(4);
+  const forcedMainSets=forceThinMain?oldest.sort((a,b)=>Number(a.row_count)-Number(b.row_count)).slice(0,2).map(r=>r.set_id):[];
+  const output={start,days,replicates,corpus,sourceRetention,forcedMainSets,arms:{},baselineSourceParity:{}};
   for(const policy of alternatives.filter(policy=>!arms||arms.includes(policy.name))){
     const catalog=indexInventory(inventory,policy);
     if(policy.quality&&!Object.values(catalog).some(e=>e.inventoryStats.tags))continue;
     const results=Object.fromEntries(environments.map(env=>[env,[]]));
     for(let repeat=0;repeat<replicates;repeat++){
-      const simulated=scenario({meta,catalog,history:initial,policy,start:begin,days,repeat,corpus});
+      const simulated=scenario({meta,catalog,history:initial,policy,start:begin,days,repeat,corpus,forcedMainSets});
       for(const env of environments){
         results[env].push(...simulated[env]);
         if(privateSlates&&repeat===0)privateSlates.push(...simulated[env].map(r=>({
@@ -258,9 +277,10 @@ export function replay(directory,{start='2026-12-09',days=23,replicates=5,arms,p
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href){
-  const [directory,days,replicates,start,armList]=process.argv.slice(2);
+  const [directory,days,replicates,start,armList,retention,stress]=process.argv.slice(2);
   if(!directory)throw Error('Provide the private inventory export directory.');
   process.stdout.write(JSON.stringify(replay(directory,{
     days:days?Number(days):23,replicates:replicates?Number(replicates):5,start,arms:armList?.split(','),
+    sourceRetention:retention?Number(retention):1,forceThinMain:stress==='thin-main',
   }),null,2)+'\n');
 }
