@@ -1519,8 +1519,9 @@ async function validateDailyRunScore(runId, playerId, authUserId) {
          AND s.creator_challenge_id IS NULL
          AND (s.daily_account_id IS NULL OR s.daily_account_id=$3::uuid)
          AND EXISTS(SELECT 1 FROM identity_allowed)
-         AND s.score IS NOT NULL
+         AND s.score IS NOT NULL AND s.result_persisted_at IS NOT NULL
          AND jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids)
+         AND s.score=(SELECT round(avg((a.value->>'score')::numeric)) FROM jsonb_array_elements(s.answers) a(value))
          AND s.rerolls='{"set":0,"pack":0}'::jsonb
          AND NOT EXISTS (
            SELECT 1 FROM draft_run_sessions other
