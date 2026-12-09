@@ -1,4 +1,4 @@
-name: Isolated visual fixture capture
+name: Isolated visual fixture capture V2
 on:
   push:
     branches: ['qa/visual-fixture-20261208']
@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scene: [mixed, powered-cube, latest]
+        scene: [home, mixed, powered-cube, latest]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -58,7 +58,7 @@ jobs:
           name: visual-fixture-${{ matrix.scene }}
           path: artifacts/visual-preview/*.png
           if-no-files-found: error
-          retention-days: 3
+          retention-days: 7
   ios:
     if: ${{ false }}
     name: capture iPhone and iPad
@@ -221,7 +221,7 @@ jobs:
           name: visual-fixture-ios
           path: artifacts/visual-preview/*.png
           if-no-files-found: error
-          retention-days: 3
+          retention-days: 7
   android:
     if: ${{ false }}
     name: capture Android phone
@@ -446,4 +446,4 @@ jobs:
           name: visual-fixture-android
           path: artifacts/visual-preview/*.png
           if-no-files-found: error
-          retention-days: 3
+          retention-days: 7

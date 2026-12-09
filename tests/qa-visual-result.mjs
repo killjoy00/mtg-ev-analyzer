@@ -91,7 +91,7 @@ await page.route('**/*-draftrunapi.compute.c-5.us-east-2.aws.neon.tech/**',async
 });
 async function noOverflow(){const r=await page.evaluate(()=>({w:document.documentElement.clientWidth,s:document.documentElement.scrollWidth}));assert.ok(r.s<=r.w+1,`overflow ${r.s}>${r.w}`);}
 const dest='artifacts/visual-preview';fs.mkdirSync(dest,{recursive:true});
-const creative=(slot)=>({placement:slot,campaign_id:id,view_id:'22222222-2222-4222-8222-222222222222',expires_at:new Date(Date.parse(fixtureDay+'T18:00:00Z')+240000).toISOString(),sponsor:'Fixture Guild',disclosure:'Presented by Fixture Guild',message:'',cta:'Visit sponsor',destination:'https://example.invalid/',logo_path:'/assets/sponsors/fixture-logo.png'});
+const creative=(slot)=>({placement:slot,campaign_id:id,view_id:'22222222-2222-4222-8222-222222222222',expires_at:new Date(Date.parse(fixtureDay+'T18:00:00Z')+240000).toISOString(),sponsor:'Fixture Guild',disclosure:'Presented by Fixture Guild',message:'',cta:'Visit Fixture Guild',destination:'https://example.invalid/',logo_path:'/assets/sponsors/fixture-logo.png'});
 const slot='daily_result:'+environment;
 await page.route('**/sponsorship-config.js',route=>route.fulfill({contentType:'text/javascript',body:'window.PACKONE_SPONSORSHIPS={enabled:true};'}));
 await page.route(url=>url.pathname.endsWith('/v1/sponsorships')||url.pathname.endsWith('/v1/sponsorships/event'),route=>route.fulfill({json:route.request().method()==='POST'?{ok:true}:{enabled:true,creatives:{[slot]:creative(slot)}}}));
@@ -109,6 +109,15 @@ try{
  await page.locator('.sponsor-result .direct-sponsor').waitFor({timeout:20000});
  await page.waitForFunction(()=>[...document.querySelectorAll('.sponsor-result img')].every(i=>i.complete&&i.naturalWidth>0));
  await page.evaluate(()=>document.fonts.ready);
+ const about=page.locator('.sponsor-result .direct-sponsor-about');
+ const info=about.locator('summary');
+ assert.equal(await info.getAttribute('aria-label'),'About or report this sponsorship');
+ await info.focus();await page.keyboard.press('Enter');
+ const report=about.getByRole('link',{name:'Report inappropriate ad'});
+ await report.waitFor();assert.match(await report.getAttribute('href'),/^mailto:/);
+ assert.match(await about.innerText(),/not your picks/);
+ await info.focus();await page.keyboard.press('Enter');
+ assert.equal(await about.getAttribute('open'),null);
  await page.setViewportSize({width:1440,height:1050});await noOverflow();
  await page.screenshot({path:dest+'/'+environment+'-result.png',fullPage:true,animations:'disabled'});
  if(environment==='mixed'){

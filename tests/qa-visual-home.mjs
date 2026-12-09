@@ -35,6 +35,15 @@ for(const [kind,width,height] of [['desktop',1440,1050],['mobile',390,844]]){
   await page.evaluate(()=>document.fonts.ready);
   await page.waitForFunction(()=>[...document.querySelectorAll('[data-ad-slot="home"] img')].every(i=>i.complete&&i.naturalWidth>0));
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  await page.locator('.fixture-header-partner img').waitFor(); 
+  const lockup=page.locator('.fixture-date-row');
+  assert.ok(await lockup.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  const info=page.locator('[data-ad-slot="home"] .direct-sponsor-about summary');
+  assert.equal(await info.getAttribute('aria-label'),'About or report this sponsorship');
+  await info.focus(); await page.keyboard.press('Enter');
+  await page.getByRole('link',{name:'Report inappropriate ad'}).waitFor();
+  await page.keyboard.press('Enter');
+  assert.equal(await page.locator('[data-ad-slot="home"] details[open]').count(),0);
   await page.screenshot({path:dest+'/'+kind+'-daily-home-'+theme+'.png',fullPage:true,animations:'disabled'});
   if(theme==='light'){
    await page.goto(base+'/?game=draft-run&board=daily');

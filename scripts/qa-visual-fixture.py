@@ -66,3 +66,119 @@ else:
 .sponsor-result .direct-sponsor{grid-template-columns:minmax(0,110px) 1fr auto}
 @media(max-width:600px){[data-ad-slot="home"] .direct-sponsor img{aspect-ratio:2/1;content:url('/assets/sponsors/fixture-mobile.png')}}
 ''')
+
+# V2: fit the official presenting-partner lockup into the real dated Daily heading.
+# The fictional wordmark has a transparent light and dark treatment.
+def wordmark(name, dark):
+    im = Image.new('RGBA',(800,320),(0,0,0,0))
+    d = ImageDraw.Draw(im)
+    x,y,z=26,52,216
+    gold='#e4b65f' if dark else '#b38339'
+    ink='#eaf2f8' if dark else '#233b51'
+    d.polygon([(x+z*.5,y),(x+z,y+z*.23),(x+z*.9,y+z*.78),(x+z*.5,y+z),(x+z*.1,y+z*.78),(x,y+z*.23)],fill=gold)
+    d.polygon([(x+z*.5,y+z*.19),(x+z*.79,y+z*.35),(x+z*.71,y+z*.66),(x+z*.5,y+z*.8),(x+z*.29,y+z*.66),(x+z*.21,y+z*.35)],fill='#182738')
+    d.line((x+z*.28,y+z*.55,x+z*.72,y+z*.55),fill=gold,width=15)
+    d.text((272,44),'FIXTURE',font=font(105),fill=ink)
+    d.text((272,153),'GUILD',font=font(105),fill=gold)
+    im.save(out/name,optimize=True)
+wordmark('fixture-logo.png',False)
+wordmark('fixture-logo-dark.png',True)
+if sys.argv[1]=='native':
+    import shutil
+    shutil.copyfile(out/'fixture-logo.png','mobile/assets/images/fixture-sponsor-logo.png')
+    shutil.copyfile(out/'fixture-logo-dark.png','mobile/assets/images/fixture-sponsor-logo-dark.png')
+    p=Path('mobile/src/screens/index.tsx')
+    s=p.read_text()
+    old='{config.screenshots.fixtures ? <Text style={styles.statusText}>Presented by Fixture Guild</Text> : null}'
+    assert old in s
+    s=s.replace(old,'',1)
+    old='<Text style={styles.today}>{dailyDate(pacificDay(now))} Dailies</Text>'
+    assert old in s
+    s=s.replace(old,'''<View style={{flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:8,flexShrink:1}}>
+              <Text style={styles.today}>{dailyDate(pacificDay(now))} Dailies</Text>
+              {config.screenshots.fixtures ? <View style={{flexDirection:'row',alignItems:'center',gap:7,borderLeftWidth:1,borderColor:colors.lineStrong,paddingLeft:8}}>
+                <Text style={{color:colors.muted,fontSize:10,fontWeight:'700'}}>Presented by</Text>
+                <Image source={require('../../assets/images/fixture-sponsor-logo.png')} style={{width:94,height:38,backgroundColor:'#fff',borderRadius:4}} contentFit="contain" accessibilityLabel="Fixture Guild" />
+              </View> : null}
+            </View>''',1)
+    p.write_text(s)
+    p=Path('mobile/src/components/DirectSponsor.tsx')
+    s=p.read_text()
+    old='''      <Text style={{color: themeColor('muted'), fontSize: compact ? 11 : 13, fontWeight: '600'}}>{creative.disclosure}</Text>'''
+    assert old in s
+    s=s.replace(old,'''      <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8}}>
+        <Text style={{color:themeColor('muted'),fontSize:compact?11:13,fontWeight:'600',flex:1}}>{creative.disclosure}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="About or report this sponsorship" onPress={showAbout} style={{width:44,height:44,alignItems:'center',justifyContent:'center'}}>
+          <View style={{width:18,height:18,borderWidth:1,borderColor:themeColor('muted'),borderRadius:9,alignItems:'center',justifyContent:'center'}}><Text style={{color:themeColor('muted'),fontSize:12,fontWeight:'700',lineHeight:15}}>i</Text></View>
+        </Pressable>
+      </View>''',1)
+    a=s.index('      <Pressable accessibilityRole="button" accessibilityLabel="About or report this sponsorship" onPress={showAbout} style={{minHeight:44')
+    b=s.index('</Pressable>',a)+len('</Pressable>')
+    s=s[:a]+s[b:]
+    s=s.replace("width:compact?62:96,height:compact?24:38","width:compact?62:128,height:compact?24:51")
+    p.write_text(s)
+else:
+    p=Path('daily-home.mjs')
+    s=p.read_text()
+    old='<span class="fixture-presenter">Presented by Fixture Guild</span><time datetime="${day}">${dailyDate} Dailies</time>'
+    assert old in s
+    s=s.replace(old,'''<div class="fixture-date-row"><time datetime="${day}">${dailyDate} Dailies</time><span class="fixture-header-partner"><span>Presented by</span><img src="/assets/sponsors/fixture-logo.png" alt="Fixture Guild" width="108" height="43"></span></div>''',1)
+    p.write_text(s)
+    p=Path('daily-home.css')
+    s=p.read_text()
+    assert '.daily-home-heading time' in s
+    p.write_text(s.replace('.daily-home-heading time','.daily-home-heading .fixture-date-row'))
+    p=Path('sponsorship-client.mjs')
+    s=p.read_text()
+    assert "summary.textContent='About / report'" in s
+    p.write_text(s.replace("summary.textContent='About / report'","summary.textContent='i';summary.title='About this sponsorship'"))
+    p=Path('sponsorship.css')
+    p.write_text(p.read_text()+'''
+/* V2: one dated, ruled co-branding line instead of an orphan attribution. */
+.daily-home-heading .fixture-date-row{display:flex;align-items:center;gap:18px;min-width:0;white-space:normal;padding-block:6px}
+.fixture-date-row time{border:0!important;padding:0!important;white-space:nowrap;font-weight:700;font-size:15px}
+.fixture-header-partner{display:inline-flex;align-items:center;gap:9px;padding-left:15px;border-left:1px solid var(--line-strong);min-width:0}
+.fixture-header-partner>span{font-size:11px;font-weight:600;white-space:nowrap;letter-spacing:0;color:var(--muted)}
+.fixture-header-partner img{display:block;width:108px;height:43px;object-fit:contain}
+html[data-theme="dark"] .fixture-header-partner img{content:url('/assets/sponsors/fixture-logo-dark.png')}
+/* A genuine sponsor card with a compact, discoverable information control. */
+.direct-sponsor{position:relative}
+.direct-sponsor-about{margin:0!important}
+.direct-sponsor-about:not([open]){position:absolute;top:0;right:0}
+.direct-sponsor-about[open]{position:static;padding:12px 8px 8px;border-top:1px solid var(--line);grid-column:1/-1}
+.direct-sponsor-about summary{position:absolute;right:3px;top:3px;width:44px;height:44px;display:grid;place-items:center;list-style:none;text-decoration:none;font-size:0!important;color:var(--muted);z-index:2}
+.direct-sponsor-about:not([open]) summary{top:0;right:0}
+.direct-sponsor-about summary::-webkit-details-marker{display:none}
+.direct-sponsor-about summary::marker{content:""}
+.direct-sponsor-about summary::after{content:"i";display:grid;place-items:center;border:1px solid currentColor;border-radius:50%;font:700 12px/1 var(--sans,Arial,sans-serif);width:19px;height:19px}
+.direct-sponsor-about:not([open]) summary::after{position:absolute;top:12px;right:12px}
+.sponsor-result .direct-sponsor{grid-template-columns:144px minmax(0,1fr);grid-template-rows:auto auto;column-gap:17px;row-gap:3px;padding:12px 52px 12px 14px;align-items:center;background:var(--surface)}
+.sponsor-result .direct-sponsor img{grid-column:1;grid-row:1/3;width:144px;height:58px;background:transparent;border-radius:0}
+html[data-theme="dark"] .sponsor-result .direct-sponsor img{content:url('/assets/sponsors/fixture-logo-dark.png')}
+.sponsor-result .direct-sponsor-disclosure{grid-column:2;grid-row:1;font-size:14px;line-height:1.25;font-weight:700;opacity:1;letter-spacing:0;align-self:end;color:var(--ink)}
+.sponsor-result .direct-sponsor-message{display:none}
+.sponsor-result .direct-sponsor-cta{grid-column:2;grid-row:2;color:var(--blue,var(--ink));align-self:start;font-size:13px;line-height:1.4;justify-self:start;padding-block:4px;text-decoration:none}
+.sponsor-result .direct-sponsor-cta:hover{text-decoration:underline}
+.sponsor-result .direct-sponsor-about:not([open]){top:0;right:0}
+.sponsor-result .direct-sponsor-about[open]{grid-row:3}
+[data-ad-slot="home"] .direct-sponsor-about summary::after{background:#182738;color:#f4f7f9;border-color:#c3d2dc}
+[data-ad-slot="home"] .direct-sponsor-about[open]{padding:12px}
+@media(max-width:600px){
+ .daily-home-heading .fixture-date-row{gap:10px;padding-block:6px}
+ .fixture-date-row time{font-size:13px}
+ .fixture-header-partner{padding-left:8px;gap:4px}
+ .fixture-header-partner>span{font-size:10px}
+ .fixture-header-partner img{width:76px;height:31px}
+ .daily-home>.daily-home-progress-line{align-items:center}
+ .sponsor-result .direct-sponsor{grid-template-columns:105px minmax(0,1fr);padding:10px 44px 10px 10px;column-gap:10px}
+ .sponsor-result .direct-sponsor img{width:105px;height:42px}
+ .sponsor-result .direct-sponsor-disclosure{font-size:13px}
+}
+@media(max-width:510px){
+ .daily-home-heading .fixture-date-row{flex-direction:column;align-items:flex-start;gap:1px;padding-block:7px}
+ .fixture-header-partner{border:0;padding-left:0;gap:5px}
+ .fixture-header-partner img{width:92px;height:37px}
+ .fixture-header-partner>span{font-size:11px}
+ .daily-home>.daily-home-progress-line{align-self:stretch;align-items:flex-start;padding-top:9px}
+}
+''')
