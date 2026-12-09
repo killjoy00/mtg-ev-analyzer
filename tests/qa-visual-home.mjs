@@ -6,7 +6,7 @@ fs.mkdirSync(dest,{recursive:true});
 const browser=await chromium.launch({headless:true});
 const uid='11111111-1111-4111-8111-111111111111';
 const day=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-const creative=(slot)=>({placement:slot,campaign_id:uid,view_id:'22222222-2222-4222-8222-222222222222',expires_at:new Date(Date.now()+240000).toISOString(),sponsor:'Fixture Guild',disclosure:'Presented by Fixture Guild',message:'',cta:'Visit sponsor',destination:'https://example.invalid/',logo_path:'/assets/sponsors/fixture-logo.png'});
+const creative=(slot)=>({placement:slot,campaign_id:uid,view_id:'22222222-2222-4222-8222-222222222222',expires_at:new Date(Date.now()+240000).toISOString(),sponsor:'Your Brand',disclosure:'Presented by Your Brand',message:'',cta:'Visit sponsor',destination:'https://example.invalid/',logo_path:'/assets/sponsors/fixture-logo.png'});
 const rows=['ManaCurve','TrophyChaser','CubeCrafter','Topdeck','DraftFan','LandDrop'].map((display_name,i)=>({rank:i+1,display_name,score:99-i*2,days:1,profile_key:null}));
 for(const [kind,width,height] of [['desktop',1440,1050],['mobile',390,844]]){
  for(const theme of ['light','dark']){
@@ -52,7 +52,7 @@ for(const [kind,width,height] of [['desktop',1440,1050],['mobile',390,844]]){
    await page.goto(base+'/?game=draft-run&board=daily');
    await page.locator('.run-board').waitFor();
    await page.waitForTimeout(600);
-   await page.locator('.run-board').evaluate(node=>{const p=document.createElement('p');p.className='fixture-presenter';p.textContent='Presented by Fixture Guild';const heading=node.querySelector('h1,h2');if(heading)heading.after(p);else node.prepend(p);});
+   await page.locator('.run-board').evaluate(node=>{const p=document.createElement('p');p.className='fixture-presenter';p.textContent='Presented by Your Brand';const heading=node.querySelector('h1,h2');if(heading)heading.after(p);else node.prepend(p);});
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
    await page.screenshot({path:dest+'/'+kind+'-leaderboard.png',fullPage:true,animations:'disabled'});
   }
