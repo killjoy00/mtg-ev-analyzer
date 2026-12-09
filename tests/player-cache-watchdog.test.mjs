@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import {reconcileFilteredPracticeWatchdog,FILTERED_PRACTICE_DISPATCH_KEY,FILTERED_PRACTICE_WORKFLOWS,reconcilePlayerCacheWatchdog,expectedPlayerDailyBatches,parseDispatchState,PLAYER_CACHE_TRIGGER,PLAYER_CACHE_DISPATCH_KEY,PLAYER_CACHE_WORKFLOWS,PLAYER_CACHE_MAX_ATTEMPTS} from '../worker/player-cache-watchdog.mjs';
 import {validatePlayerDailyArtifact} from '../worker/player-daily-model.mjs';
 import {DRAFT_RUN_CORPUS_VERSION} from '../draft-run.mjs';
+import {DRAFT_RUN_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
+import {SERVING_POLICY_VERSION} from '../serving-quality.mjs';
 import {FILTER_LAYOUT_SHA256,FILTERED_PRACTICE_ATTRIBUTE_VERSION} from '../worker/filtered-practice-filters.mjs';
 
 const {modelHash}=validatePlayerDailyArtifact();
@@ -23,13 +25,13 @@ function harness({batches=full,published={'2026-12-08':['mixed','latest','powere
  const query=async(sql,params=[])=>{
   queries.push({sql,params});
   if(sql.includes('to_regprocedure('))return {rows:[{ok:state.installed}]};
-  if(sql.includes('pack1_serving_snapshot('))return {rows:[{snapshot:{id:state.snapshotId,revision:state.revision,metadata,groups:[
-   {set_id:'aaa',pick_number:1},{set_id:'bbb',pick_number:1},{set_id:'bbb',pick_number:2},{set_id:'powered-cube',pick_number:1}
-  ]}}]};
   if(sql.includes('FROM draft_run_filtered_practice_ready')){
-   assert.deepEqual(params,[state.snapshotId,state.revision,FILTER_LAYOUT_SHA256,FILTERED_PRACTICE_ATTRIBUTE_VERSION]);
-   assert.match(sql,/snapshot_id=\$1::bigint AND revision=\$2::bigint AND layout_sha256=\$3 AND attribute_version=\$4/);
-   return {rows:state.filterReady.map(set_id=>({set_id}))};
+   assert.deepEqual(params,[DRAFT_RUN_CORPUS_VERSION,DRAFT_RUN_DIFFICULTY_VERSION,SERVING_POLICY_VERSION,FILTER_LAYOUT_SHA256,FILTERED_PRACTICE_ATTRIBUTE_VERSION]);
+   assert.match(sql,/f\.snapshot_id=s\.id AND f\.revision=s\.revision AND f\.set_id=g->>'set_id'/);
+   assert.match(sql,/f\.layout_sha256=\$4 AND f\.attribute_version=\$5/);
+   assert.match(sql,/j\.revision=v\.revision AND j\.state='ready'/);
+   assert.match(sql,/count\(DISTINCT g->>'set_id'\)/);
+   return {rows:state.snapshotId?[{snapshot_id:state.snapshotId,revision:state.revision,missing:String(['aaa','bbb','powered-cube'].filter(id=>!state.filterReady.includes(id)).length)}]:[]};
   }
   if(sql.includes('FROM draft_run_schedules')){
    const days=params[0].slice(1,-1).split(',');
@@ -122,7 +124,7 @@ test('maintenance wiring keeps existing signals and never changes the invocation
  const source=fs.readFileSync('worker/growth-function.js','utf8');
  assert.ok(source.includes("reconcilePlayerCacheWatchdog({trigger,query}).catch(()=>({ok:false,action:'failed',reason:'cache_check_failed'}))"));
  assert.ok(source.includes("patreon.ok===false?503:launch.status);"));
- assert.ok(source.includes("reconcileFilteredPracticeWatchdog({trigger,query}).catch(()=>({ok:false,action:'failed',reason:'cache_check_failed'}))"));
+ assert.ok(source.includes("reconcileFilteredPracticeWatchdog({trigger,readiness,query}).catch(()=>({ok:false,action:'failed',reason:'cache_check_failed'}))"));
  assert.ok(source.includes("event:'filtered_practice_watchdog'"));
  for(const workflow of [...PLAYER_CACHE_WORKFLOWS,...FILTERED_PRACTICE_WORKFLOWS]){
   const yml=fs.readFileSync('.github/workflows/'+workflow,'utf8');
@@ -144,9 +146,34 @@ test('Current filtered readiness is checked without a dispatch or inventory scan
  const h=harness();
  const result=await h.runFiltered();
  assert.equal(result.action,'current');assert.equal(result.missing,0);
- assert.equal(h.queries.length,3);
+ assert.equal(h.queries.length,2);
  assert.ok(h.queries.every(q=>!q.sql.includes('settings')&&!q.sql.includes('FROM draft_run_serving_inventory')));
  assert.equal(h.calls.length,0);
+});
+
+test('Healthy hourly check uses two compact reads; the other five ticks do no work',async()=>{
+ const h=harness();
+ for(let n=0;n<6;n++)assert.equal((await h.runFiltered(start+n*10*60000)).action,n===0?'current':'skipped');
+ assert.equal(h.queries.length,2);assert.equal(h.calls.length+h.settings.size,0);
+});
+
+const recentReady=at=>({ready:true,current:true,finished_at:new Date(at).toISOString()});
+test('Recently verified serving changes use the existing readiness signal on a non-hourly tick',async()=>{
+ const h=harness({filterReady:[]}),tick=start+10*60000;
+ for(const readiness of [{ready:false,current:true},recentReady(start-1),{...recentReady(tick-1000),current:false}]){
+  assert.deepEqual(await h.runFiltered(tick,{readiness}),{action:'skipped',reason:'not_due',ok:true});
+ }
+ assert.equal(h.queries.length,0);
+ const result=await h.runFiltered(tick,{readiness:recentReady(tick-1000)});
+ assert.equal(result.action,'dispatched');
+ assert.equal((await h.runFiltered(tick+1000,{readiness:recentReady(tick-1000),trigger:{name:PLAYER_CACHE_TRIGGER,scheduledAt:new Date(tick).toISOString()}})).action,'cooldown');
+ assert.equal(h.calls.length,1);
+});
+
+test('No verified current snapshot fails closed without building, claiming or dispatching',async()=>{
+ const h=harness({snapshotId:null});
+ await assert.rejects(h.runFiltered(),/Verified serving snapshot unavailable/);
+ assert.equal(h.settings.size+h.calls.length,0);
 });
 
 test('One missing readiness row dispatches only filtered maintenance, even if Daily calibration is off',async()=>{
@@ -166,17 +193,20 @@ test('Filtered readiness has independent cooldown, attempt cap, revision and sna
  const [daily,filtered]=await Promise.all([h.run(),h.runFiltered()]);
  assert.equal(daily.action,'dispatched');assert.equal(filtered.action,'dispatched');assert.equal(filtered.missing,3);
  assert.equal(h.calls.length,3);
- assert.equal((await h.runFiltered(start+10*60000)).action,'cooldown');
- assert.equal((await h.runFiltered(start+30*60000)).attempts,2);
- assert.equal((await h.runFiltered(start+60*60000)).attempts,PLAYER_CACHE_MAX_ATTEMPTS);
- assert.equal((await h.runFiltered(start+90*60000)).action,'exhausted');
- assert.equal((await h.run(start+90*60000)).attempts,2);
+ assert.equal((await h.runFiltered(start+10*60000,{readiness:recentReady(start+1000)})).action,'cooldown');
+ assert.equal((await h.runFiltered(start+30*60000)).reason,'not_due');
+ assert.equal((await h.runFiltered(start+60*60000)).attempts,2);
+ assert.equal((await h.runFiltered(start+120*60000)).attempts,PLAYER_CACHE_MAX_ATTEMPTS);
+ assert.equal((await h.runFiltered(start+180*60000)).action,'exhausted');
+ assert.equal((await h.run(start+180*60000)).attempts,2);
  h.state.revision='363';h.state.snapshotId='98';
- assert.equal((await h.runFiltered(start+100*60000)).attempts,1);
+ const moved=start+190*60000;
+ assert.equal((await h.runFiltered(moved,{readiness:recentReady(moved-1000)})).attempts,1);
  h.state.snapshotId='99';
- assert.equal((await h.runFiltered(start+130*60000)).attempts,1);
+ const replaced=start+220*60000;
+ assert.equal((await h.runFiltered(replaced,{readiness:recentReady(replaced-1000)})).attempts,1);
  h.state.filterReady=['aaa','bbb','powered-cube'];
- assert.equal((await h.runFiltered(start+140*60000)).action,'current');
+ assert.equal((await h.runFiltered(start+240*60000)).action,'current');
 });
 
 test('Filtered dispatch claims once across concurrent ticks; reports failure without raw error',async()=>{

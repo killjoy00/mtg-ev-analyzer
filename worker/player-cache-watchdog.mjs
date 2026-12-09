@@ -3,7 +3,8 @@ import {DRAFT_RUN_CORPUS_VERSION} from '../draft-run.mjs';
 import {liveRegularSets} from '../daily-selection.mjs';
 import {validatePlayerDailyArtifact,playerDailyCacheDay} from './player-daily-model.mjs';
 import {launchWatcherRecoveryConfigured} from './launch-watcher-dispatch.mjs';
-import {loadServingSnapshot} from './draft-run-selection.mjs';
+import {DRAFT_RUN_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
+import {SERVING_POLICY_VERSION} from '../serving-quality.mjs';
 import {FILTER_LAYOUT_SHA256,FILTERED_PRACTICE_ATTRIBUTE_VERSION} from './filtered-practice-filters.mjs';
 
 // #2018/#1728: GitHub schedules are unreliable, and a set activation, pause or
@@ -133,22 +134,46 @@ export async function reconcilePlayerCacheWatchdog({trigger,query,now=Date.now()
 export async function inspectFilteredPracticeCache(query){
  const installed=(await query("SELECT to_regprocedure('pack1_refresh_filtered_practice_set(bigint,bigint,text,text,text,text)') IS NOT NULL AND to_regclass('draft_run_filtered_practice_matrix') IS NOT NULL AND to_regclass('draft_run_filtered_practice_ready') IS NOT NULL AS ok")).rows[0]?.ok;
  if(installed!==true&&installed!=='t')return null;
- // Read the verified snapshot, never build one on a watchdog tick. Its
- // groups enumerate exactly the distinct set IDs in the serving inventory
- // (including Cube), without scanning the inventory itself.
- const snapshot=await loadServingSnapshot(query,DRAFT_RUN_CORPUS_VERSION);
- const snapshotId=String(snapshot.id),revision=String(snapshot.revision);
- if(!/^\d+$/.test(snapshotId)||!/^\d+$/.test(revision)||!Array.isArray(snapshot.groups))throw Error('Invalid serving snapshot');
- const sets=new Set(snapshot.groups.map(g=>g.set_id));
- const ready=new Set((await query(`SELECT set_id FROM draft_run_filtered_practice_ready
-   WHERE snapshot_id=$1::bigint AND revision=$2::bigint AND layout_sha256=$3 AND attribute_version=$4`,
-   [snapshotId,revision,FILTER_LAYOUT_SHA256,FILTERED_PRACTICE_ATTRIBUTE_VERSION])).rows.map(r=>r.set_id));
- return {snapshotId,revision,missing:[...sets].filter(id=>!ready.has(id)).length};
+ // The optional relation cannot be referenced before the installation guard.
+ // Return only three scalars; use the same verified generation join as
+ // readServingReadiness, not the legacy snapshot builder fallback.
+ const row=(await query(`SELECT s.id::text snapshot_id,s.revision::text revision,
+   (SELECT count(DISTINCT g->>'set_id')::int FROM jsonb_array_elements(s.groups) g
+    WHERE NOT EXISTS (SELECT 1 FROM draft_run_filtered_practice_ready f
+     WHERE f.snapshot_id=s.id AND f.revision=s.revision AND f.set_id=g->>'set_id'
+      AND f.layout_sha256=$4 AND f.attribute_version=$5)) missing
+  FROM draft_run_serving_revision v
+  JOIN draft_run_readiness_keys k ON k.corpus_version=$1 AND k.difficulty_version=$2
+   AND k.serving_policy_version=$3 AND k.cache_schema='serving-cache-v1'
+  JOIN draft_run_readiness_jobs j ON j.key_id=k.id AND j.revision=v.revision AND j.state='ready'
+  JOIN draft_run_serving_snapshots s ON s.id=j.cache_snapshot_id AND s.revision=v.revision
+   AND s.corpus_version=k.corpus_version AND s.difficulty_version=k.difficulty_version
+   AND s.serving_policy_version=k.serving_policy_version AND s.cache_schema=k.cache_schema
+  WHERE v.singleton AND jsonb_typeof(s.groups)='array'`,
+  [DRAFT_RUN_CORPUS_VERSION,DRAFT_RUN_DIFFICULTY_VERSION,SERVING_POLICY_VERSION,FILTER_LAYOUT_SHA256,FILTERED_PRACTICE_ATTRIBUTE_VERSION])).rows[0];
+ const snapshotId=String(row?.snapshot_id),revision=String(row?.revision),missing=Number(row?.missing);
+ if(!/^\d+$/.test(snapshotId)||!/^\d+$/.test(revision)||row?.missing==null||!Number.isSafeInteger(missing)||missing<0)
+  throw Error('Verified serving snapshot unavailable');
+ return {snapshotId,revision,missing};
 }
 
-export async function reconcileFilteredPracticeWatchdog({trigger,query,now=Date.now(),env=process.env,fetcher=fetch}={}){
+// Reuse the serving-readiness result already obtained by maintenance. A
+// recently completed generation is an event signal; otherwise only the :09
+// UTC tick checks. No new polling, writes, or in-memory state on other ticks.
+export function filteredPracticeDue(trigger,readiness,clock){
+ const scheduled=Date.parse(trigger.scheduledAt);
+ if(new Date(scheduled).getUTCMinutes()===9)return true;
+ if(readiness?.ready!==true||readiness.current!==true)return false;
+ return [readiness.created_at,readiness.finished_at].some(value=>{
+  const event=Date.parse(value);
+  return Number.isFinite(event)&&event>=scheduled-10*60*1000&&event<=clock+30000;
+ });
+}
+
+export async function reconcileFilteredPracticeWatchdog({trigger,readiness,query,now=Date.now(),env=process.env,fetcher=fetch}={}){
  const clock=maintenanceClock(trigger,now);
  if(clock===null)return {action:'skipped',reason:'off_window',ok:true};
+ if(!filteredPracticeDue(trigger,readiness,clock))return {action:'skipped',reason:'not_due',ok:true};
  const cache=await inspectFilteredPracticeCache(query);
  if(!cache)return {action:'skipped',reason:'custom_practice_not_installed',ok:true};
  if(!cache.missing)return {...cache,action:'current',ok:true};

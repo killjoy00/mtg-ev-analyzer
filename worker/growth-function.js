@@ -2241,7 +2241,7 @@ async function handleDailySocialDispatch(request) {
 // Reuse the existing authenticated maintenance invocation; manual OIDC
 // deletion recovery does not run either watchdog. Run independent checks
 // together so a slow or failing Patreon request cannot suppress launch work.
-async function scheduledMaintenanceSignals(trigger,response) {
+async function scheduledMaintenanceSignals(trigger,response,readiness) {
   if(!trigger)return response;
   const [launch,patreon,playerCache,filteredPractice]=await Promise.all([
     launchWatcherSignal(trigger,response),
@@ -2250,7 +2250,7 @@ async function scheduledMaintenanceSignals(trigger,response) {
     // invocation's status: a cache problem must not look like a launch or
     // membership incident, and the Daily keeps its recorded fallback.
     reconcilePlayerCacheWatchdog({trigger,query}).catch(()=>({ok:false,action:'failed',reason:'cache_check_failed'})),
-    reconcileFilteredPracticeWatchdog({trigger,query}).catch(()=>({ok:false,action:'failed',reason:'cache_check_failed'})),
+    reconcileFilteredPracticeWatchdog({trigger,readiness,query}).catch(()=>({ok:false,action:'failed',reason:'cache_check_failed'})),
   ]);
   const log={event:'patreon_reconciliation_watchdog',...patreon,
     release_commit:releaseMetadata().release_commit};
@@ -2263,7 +2263,7 @@ async function scheduledMaintenanceSignals(trigger,response) {
   const filteredLog=JSON.stringify({event:'filtered_practice_watchdog',action:filteredPractice.action,reason:filteredPractice.reason,
     missing:filteredPractice.missing,attempts:filteredPractice.attempts,release_commit:releaseMetadata().release_commit});
   if(filteredPractice.ok===false)console.error(filteredLog);
-  else console.log(filteredLog);
+  else if(filteredPractice.reason!=='not_due')console.log(filteredLog);
   const snapshot=await launch.json();
   return json({...snapshot,patreon_reconciliation:patreon,player_cache:{action:playerCache.action,missing:playerCache.missing??null},filtered_practice_cache:{action:filteredPractice.action,missing:filteredPractice.missing??null},...(patreon.ok===false?{ok:false}:{})},
     patreon.ok===false?503:launch.status);
@@ -2323,7 +2323,7 @@ async function handleDeletionMaintenance(request) {
   }
   const swept=verificationSweepEnabled()?await sweepExpiredVerification(query,{limit:200}):null;
   const response=await deletionMaintenanceSnapshot({advanced,creatorPrivacy,swept});
-  return scheduledMaintenanceSignals(trigger,json({...await response.json(),corpus_readiness:readiness},response.status));
+  return scheduledMaintenanceSignals(trigger,json({...await response.json(),corpus_readiness:readiness},response.status),readiness);
 }
 
 async function handleDeletionMaintenanceStatus(request) {
