@@ -1,7 +1,7 @@
-name: Isolated visual fixture capture V4 (mobile spacing)
+name: Generic sponsor screenshot capture
 on:
   push:
-    branches: ['qa/visual-fixture-20261208']
+    branches: ['qa/generic-sponsor-20261209']
     paths: ['.github/workflows/qa-visual-fixture.yml']
 permissions:
   contents: read
@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scene: [mixed]
+        scene: [home, mixed, latest, cube, social]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -59,8 +59,14 @@ jobs:
           path: artifacts/visual-preview/*.png
           if-no-files-found: error
           retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: matrix.scene == 'home'
+        with:
+          name: generic-sponsor-creative
+          path: assets/sponsors/fixture-*.png
+          if-no-files-found: error
+          retention-days: 7
   ios:
-    if: ${{ false }}
     name: capture iPhone and iPad
     timeout-minutes: 75
     runs-on: xcode-27
@@ -223,7 +229,6 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   android:
-    if: ${{ false }}
     name: capture Android phone
     # Automatic PR/reviewed-main capture now includes both platforms.
     # Manual/reusable calls can still request Android-only fixture evidence.
