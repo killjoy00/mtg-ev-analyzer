@@ -23,6 +23,10 @@ The pinned 17Lands PremierDraftCombined and TradDraft archives contain all 30 St
 
 For each Stardates identity found in the exact Candidate’s inventory, compare the deployed title and artwork against the reference list. Use the guarded refresh proposal to record the selected `sds/<collector number>` printings from that inventory. Check packs, prior picks and trophy deck display. Publish the Custom Practice callout once a Star Trek–only run works in production. [New set launch runbook](NEW-SET-LAUNCH-RUNBOOK.md)
 
+## December 8, 2026 served inventory check
+
+Star Trek went Live in production on December 8 at snapshot `9095d75e`. Every card name served in that snapshot's packs and prior picks (338 names, 9,100 puzzles) has exactly one image, and each matches the reviewed Scryfall printing: 311 from Star Trek and 27 from Stardates. The 27 Stardates names are the ones observed in qualified Premier P1P1–P1P8 packs above. The trophy deck catalog uses the same printings for its 28 Stardates cards. No image refresh was needed. The production activation smoke passed Star Trek–only Custom Practice and reroll, so the Custom Practice callout is published.
+
 ## November 24, 2026 — full pre-archive source comparison
 
 The [exact importer search](https://api.scryfall.com/cards/search?q=e%3Atrk&unique=prints&order=set) returned **586 unique printing IDs** over four pages. The [Arena English TRK search](https://api.scryfall.com/cards/search?q=set%3Atrk+game%3Aarena+lang%3Aen&unique=prints&order=set) returned 326 printing IDs over two pages, representing **311 distinct names**. The [Arena English SDS search](https://api.scryfall.com/cards/search?q=set%3Asds+game%3Aarena+lang%3Aen&unique=prints&order=set) returned 30 IDs in one page. All pages reconciled with their advertised totals. This is an inventory of Arena-available metadata, not a claim that every card occurs in Premier Draft.
