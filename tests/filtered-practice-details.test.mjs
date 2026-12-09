@@ -45,6 +45,27 @@ test('display aliases match exact Star Trek printing and mismatched printing sta
  assert.deepEqual(d.pack_names,[row.printed_name]);assert.equal(d.trophy_name,row.printed_name);assert.equal(d.pack_rare,1);
  assert.equal(exactCardFacts({...c,image_url:card('Other','common','Land',4).image_url},lookup([r]),'trk'),null);
 });
+test('TRK spaced ellipsis resolves pack, trophy and prior facts from the exact printing',()=>{
+ const id='fe5dda31-159c-49c7-962e-a04b771256ea';
+ const c={id:'1',name:'All Good Things . . .',image_url:`https://cards.scryfall.io/normal/front/f/e/${id}.jpg?1794221889`};
+ const printing={id,name:'All Good Things...',layout:'saga',rarity:'rare',colors:['G','U'],cmc:5,type_line:'Enchantment — Saga',mana_cost:'{3}{G}{U}'};
+ const metadata=lookup([printing]);
+ const d=deriveFilteredPracticeDetails({set_id:'trk',candidates:[c],candidate_count:1,pick_number:2,prior_picks:[c],historical_pick_id:'1'},{byPrinting:metadata});
+ assert.equal(d.pack_rare,1);
+ assert.equal(d.pack_multicolor,1);
+ assert.equal(d.pack_creatures,0);
+ assert.equal(d.trophy_rarity,'rare');
+ assert.deepEqual(d.trophy_types,['Enchantment']);
+ assert.equal(d.trophy_colors,18);
+ assert.equal(d.trophy_mana_value,5);
+ assert.equal(d.prior_rare,1);
+ assert.equal(d.prior_colors,18);
+ assert.equal(exactCardFacts(c,new Map(),'trk'),null);
+ assert.equal(exactCardFacts(c,metadata,'sds'),null);
+ assert.equal(exactCardFacts(c,lookup([{...printing,name:'Another Card'}]),'trk'),null);
+ const other=card(c.name,'rare','Enchantment',2);
+ assert.equal(exactCardFacts(other,lookup([{...printing,id:printingId(other)}]),'trk'),null);
+});
 test('verified rarity, nonland colorless, earlier colors, variable mana and complete offer strength',()=>{
  const pack=[card('A','common','Creature — Elf',1),card('B','rare','Sorcery',2),card('C','common','Instant',3),card('Island','common','Basic Land — Island',4)];
  const rows=lookup([record(pack[0],['G'],2),record(pack[1],['U'],5),record(pack[2],[],1,{mana_cost:'{X}{1}'}),record(pack[3],[],0,{mana_cost:''})]);
