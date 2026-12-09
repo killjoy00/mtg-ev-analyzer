@@ -61,7 +61,10 @@ try {
   const old=await insertPracticeBatch(query,ctx,environment,k);
   await publish(old.id,servingRevision);
   assert.equal((await loadPracticeRatingScope(query,ctx,environment)).batches[0].batch_id,old.id);
+  // Production's constraint trigger executes at commit. Flush the real
+  // deferred outbox here so the enclosing rollback still isolates this fixture.
   await query('SELECT pack1_bump_serving_revision()');
+  await query('SET CONSTRAINTS serving_readiness_outbox IMMEDIATE');
   const nextRevision=(await query('SELECT revision::text FROM draft_run_serving_revision WHERE singleton')).rows[0].revision;
   assert.notEqual(nextRevision,servingRevision);
   assert.equal((await query('SELECT revision::text FROM draft_run_serving_snapshots WHERE id=$1::bigint',[snapshotId])).rows[0].revision,nextRevision,'Actual verified snapshot carried to new revision without rebuilding');
