@@ -64,6 +64,14 @@ When a batch is missing, for example after a set activation, pause or other serv
 
 The result is logged as `player_cache_watchdog` (an error when a dispatch failed, was unconfigured or hit the attempt cap). It never changes the maintenance invocation's status, so it cannot look like a launch or Patreon incident. A Daily created before the rebuild finishes still uses the recorded fallback. Avoid serving changes between about 22:50 and 23:07 Pacific, when the next day's Dailies are created.
 
+### Custom Practice filter readiness (#1728)
+
+The same authenticated maintenance tick also checks Custom Practice independently of player Daily calibration. It skips environments where the Custom Practice maintenance schema is not installed (the existing feature-installation guard). It reads the current verified serving snapshot and the readiness markers for its exact snapshot, revision, filter layout and attribute version. Snapshot groups identify every inventory set, including Powered Cube, without scanning the inventory. A healthy check performs three reads, makes no writes and dispatches nothing.
+
+If any set lacks its current readiness marker, the watchdog dispatches only `filtered-practice-maintenance.yml` on `main` with `target: production`, using the existing repository-scoped Actions credential. Its separate `filtered_practice_dispatch_v1` setting uses the same atomic claim, 30-minute cooldown and three-attempt cap per revision and snapshot. Neither cache watchdog consumes the other's attempts. The existing workflow's per-target concurrency control remains in effect; no new scheduler, credential, migration or scheduled workflow is added. GitHub's existing schedule and corpus workflow hooks remain fallbacks.
+
+The independent `filtered_practice_watchdog` aggregate log and maintenance response report the readiness check and dispatch result. Errors do not change the shared maintenance invocation's status or suppress the other watchdog. Verify the deployed release marker, a current readiness check, and the existing maintenance trigger inventory after release. Never invalidate production serving data solely to test recovery.
+
 ## Google Play billing maintenance (prepared, not activated)
 
 Billing has its own `google-play` scheduler inventory and manual `google-play-scheduler-release.yml` workflow. The fast trigger runs every minute for acknowledgements and reconciliation; discovery runs every five minutes for due refresh, voided orders and retention. Core scheduler enable/disable never modifies billing triggers. Billing enable requires an exact reviewed main ancestor, a matching deployed growth function, and `google_play_maintenance_configured: true`; it does not enable checkout. Disable is the default action and touches only the two billing definitions. No trigger has been installed by this change.
