@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {reconcilePlayerCacheWatchdog,expectedPlayerDailyBatches,parseDispatchState,PLAYER_CACHE_TRIGGER,PLAYER_CACHE_DISPATCH_KEY,PLAYER_CACHE_WORKFLOWS,PLAYER_CACHE_MAX_ATTEMPTS} from '../worker/player-cache-watchdog.mjs';
+import {reconcileFilteredPracticeWatchdog,FILTERED_PRACTICE_DISPATCH_KEY,FILTERED_PRACTICE_WORKFLOWS,reconcilePlayerCacheWatchdog,expectedPlayerDailyBatches,parseDispatchState,PLAYER_CACHE_TRIGGER,PLAYER_CACHE_DISPATCH_KEY,PLAYER_CACHE_WORKFLOWS,PLAYER_CACHE_MAX_ATTEMPTS} from '../worker/player-cache-watchdog.mjs';
 import {validatePlayerDailyArtifact} from '../worker/player-daily-model.mjs';
 import {DRAFT_RUN_CORPUS_VERSION} from '../draft-run.mjs';
+import {FILTER_LAYOUT_SHA256,FILTERED_PRACTICE_ATTRIBUTE_VERSION} from '../worker/filtered-practice-filters.mjs';
 
 const {modelHash}=validatePlayerDailyArtifact();
 const env={PACK1_LAUNCH_WATCHER_GITHUB_TOKEN:'github_pat_'+'x'.repeat(32),PACK1_PLAYER_DAILY_SELECTION:'on'};
@@ -17,10 +18,19 @@ const metadata=[
 ];
 const full=['mixed:bbb','mixed:aaa','latest:bbb','powered-cube:powered-cube'];
 
-function harness({batches=full,published={'2026-12-08':['mixed','latest','powered-cube']},revision='362'}={}){
- const settings=new Map(),calls=[],queries=[],state={batches,published,revision};
+function harness({batches=full,published={'2026-12-08':['mixed','latest','powered-cube']},revision='362',snapshotId='97',installed=true,filterReady=['aaa','bbb','powered-cube']}={}){
+ const settings=new Map(),calls=[],queries=[],state={batches,published,revision,snapshotId,installed,filterReady};
  const query=async(sql,params=[])=>{
   queries.push({sql,params});
+  if(sql.includes('to_regprocedure('))return {rows:[{ok:state.installed}]};
+  if(sql.includes('pack1_serving_snapshot('))return {rows:[{snapshot:{id:state.snapshotId,revision:state.revision,metadata,groups:[
+   {set_id:'aaa',pick_number:1},{set_id:'bbb',pick_number:1},{set_id:'bbb',pick_number:2},{set_id:'powered-cube',pick_number:1}
+  ]}}]};
+  if(sql.includes('FROM draft_run_filtered_practice_ready')){
+   assert.deepEqual(params,[state.snapshotId,state.revision,FILTER_LAYOUT_SHA256,FILTERED_PRACTICE_ATTRIBUTE_VERSION]);
+   assert.match(sql,/snapshot_id=\$1::bigint AND revision=\$2::bigint AND layout_sha256=\$3 AND attribute_version=\$4/);
+   return {rows:state.filterReady.map(set_id=>({set_id}))};
+  }
   if(sql.includes('FROM draft_run_schedules')){
    const days=params[0].slice(1,-1).split(',');
    return {rows:Object.entries(state.published).filter(([d])=>days.includes(d)).flatMap(([day,envs])=>envs.map(environment=>({day,environment})))};
@@ -37,10 +47,12 @@ function harness({batches=full,published={'2026-12-08':['mixed','latest','powere
   if(sql.startsWith('UPDATE settings')){if(settings.get(key)!==a)return {rows:[]};settings.set(key,b);return {rows:[{value:b}]};}
   throw Error('Unexpected query: '+sql.slice(0,60));
  };
- const run=(now=start,options={})=>reconcilePlayerCacheWatchdog({
+ const execute=(reconcile,now=start,options={})=>reconcile({
   trigger:{name:PLAYER_CACHE_TRIGGER,scheduledAt:new Date(now).toISOString()},now,query,env,
   fetcher:async(url,opts)=>{calls.push({url,opts});return new Response(null,{status:204});},...options});
- return {settings,calls,queries,state,run};
+ const run=(now,options)=>execute(reconcilePlayerCacheWatchdog,now,options);
+ const runFiltered=(now,options)=>execute(reconcileFilteredPracticeWatchdog,now,options);
+ return {settings,calls,queries,state,run,runFiltered};
 }
 
 test('expected batches match the precompute job: Live released sets, newest for Latest, Cube alone',()=>{
@@ -110,8 +122,73 @@ test('maintenance wiring keeps existing signals and never changes the invocation
  const source=fs.readFileSync('worker/growth-function.js','utf8');
  assert.ok(source.includes("reconcilePlayerCacheWatchdog({trigger,query}).catch(()=>({ok:false,action:'failed',reason:'cache_check_failed'}))"));
  assert.ok(source.includes("patreon.ok===false?503:launch.status);"));
- for(const workflow of PLAYER_CACHE_WORKFLOWS){
+ assert.ok(source.includes("reconcileFilteredPracticeWatchdog({trigger,query}).catch(()=>({ok:false,action:'failed',reason:'cache_check_failed'}))"));
+ assert.ok(source.includes("event:'filtered_practice_watchdog'"));
+ for(const workflow of [...PLAYER_CACHE_WORKFLOWS,...FILTERED_PRACTICE_WORKFLOWS]){
   const yml=fs.readFileSync('.github/workflows/'+workflow,'utf8');
   assert.match(yml,/workflow_dispatch:/);assert.match(yml,/options: \[development, production\]/);
  }
+});
+
+test('Custom Practice checks feature installation and authenticated scheduler window before touching readiness',async()=>{
+ const h=harness({installed:false,filterReady:[]});
+ await assert.rejects(h.runFiltered(start,{trigger:{name:'other',scheduledAt:new Date(start).toISOString()}}),/identity denied/);
+ assert.deepEqual(await h.runFiltered(start,{trigger:{name:PLAYER_CACHE_TRIGGER,scheduledAt:'2026-12-08T13:00:00Z'}}),{action:'skipped',reason:'off_window',ok:true});
+ assert.equal(h.queries.length,0);
+ assert.deepEqual(await h.runFiltered(),{action:'skipped',reason:'custom_practice_not_installed',ok:true});
+ assert.equal(h.queries.length,1);
+ assert.equal(h.settings.size+h.calls.length,0);
+});
+
+test('Current filtered readiness is checked without a dispatch or inventory scan',async()=>{
+ const h=harness();
+ const result=await h.runFiltered();
+ assert.equal(result.action,'current');assert.equal(result.missing,0);
+ assert.equal(h.queries.length,3);
+ assert.ok(h.queries.every(q=>!q.sql.includes('settings')&&!q.sql.includes('FROM draft_run_serving_inventory')));
+ assert.equal(h.calls.length,0);
+});
+
+test('One missing readiness row dispatches only filtered maintenance, even if Daily calibration is off',async()=>{
+ const h=harness({filterReady:['aaa','bbb']});
+ const result=await h.runFiltered(start,{env:{...env,PACK1_PLAYER_DAILY_SELECTION:'off'}});
+ assert.equal(result.missing,1);assert.equal(result.action,'dispatched');assert.equal(result.attempts,1);
+ assert.deepEqual(FILTERED_PRACTICE_WORKFLOWS,['filtered-practice-maintenance.yml']);
+ assert.equal(h.calls.length,1);
+ assert.ok(h.calls[0].url.endsWith('/filtered-practice-maintenance.yml/dispatches'));
+ assert.deepEqual(JSON.parse(h.calls[0].opts.body),{ref:'main',inputs:{target:'production'}});
+ assert.equal(parseDispatchState(h.settings.get(FILTERED_PRACTICE_DISPATCH_KEY)).identity,'362:97');
+ assert.equal(h.settings.has(PLAYER_CACHE_DISPATCH_KEY),false);
+});
+
+test('Filtered readiness has independent cooldown, attempt cap, revision and snapshot identity',async()=>{
+ const h=harness({batches:[],filterReady:[]});
+ const [daily,filtered]=await Promise.all([h.run(),h.runFiltered()]);
+ assert.equal(daily.action,'dispatched');assert.equal(filtered.action,'dispatched');assert.equal(filtered.missing,3);
+ assert.equal(h.calls.length,3);
+ assert.equal((await h.runFiltered(start+10*60000)).action,'cooldown');
+ assert.equal((await h.runFiltered(start+30*60000)).attempts,2);
+ assert.equal((await h.runFiltered(start+60*60000)).attempts,PLAYER_CACHE_MAX_ATTEMPTS);
+ assert.equal((await h.runFiltered(start+90*60000)).action,'exhausted');
+ assert.equal((await h.run(start+90*60000)).attempts,2);
+ h.state.revision='363';h.state.snapshotId='98';
+ assert.equal((await h.runFiltered(start+100*60000)).attempts,1);
+ h.state.snapshotId='99';
+ assert.equal((await h.runFiltered(start+130*60000)).attempts,1);
+ h.state.filterReady=['aaa','bbb','powered-cube'];
+ assert.equal((await h.runFiltered(start+140*60000)).action,'current');
+});
+
+test('Filtered dispatch claims once across concurrent ticks; reports failure without raw error',async()=>{
+ const h=harness({filterReady:[]});
+ const results=await Promise.all([h.runFiltered(),h.runFiltered()]);
+ assert.equal(results.filter(r=>r.action==='dispatched').length,1);
+ assert.ok(results.some(r=>['contended','cooldown'].includes(r.action)));
+ assert.equal(h.calls.length,1);
+ const other=harness({filterReady:[]});
+ assert.equal((await other.runFiltered(start,{env:{}})).action,'unconfigured');
+ assert.equal(other.settings.size,0);
+ const failed=await other.runFiltered(start,{fetcher:async()=>{throw Error('private details')}});
+ assert.equal(failed.action,'failed');assert.equal(failed.ok,false);
+ assert.ok(!JSON.stringify(failed).includes('private details'));
 });
