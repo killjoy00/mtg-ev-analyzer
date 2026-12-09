@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scene: [home, mixed, latest, cube, social]
+        scene: [home, mixed, latest, powered-cube, social]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
