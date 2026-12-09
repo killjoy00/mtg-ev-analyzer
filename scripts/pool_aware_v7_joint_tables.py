@@ -411,7 +411,7 @@ def restricted_strengths(sid, manifest, holdout, end):
 
 
 def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='development', production=None,
-           training_limit=None, validation=None, metadata_out=None):
+           training_limit=None, validation=None, metadata_out=None, transfer_rows=None, fitted_cards=None):
     """Development: train = baseline + first 70% of residual, holdout = last 30%.
 
     Final (the single validation read): train = baseline + all residual,
@@ -419,6 +419,12 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
     """
     if phase not in TABLE_PHASES:
         raise ValueError('unknown table phase')
+    transfer = transfer_rows is not None
+    if transfer and (phase != 'shipped' or production is not None or not transfer_rows
+                     or not fitted_cards or len(set(fitted_cards)) != len(fitted_cards)):
+        raise ValueError('Traditional transfer requires held-out rows and the shipped card registry')
+    if not transfer and fitted_cards is not None:
+        raise ValueError('a frozen card registry belongs to transfer-only tables')
     started = time.monotonic()
     prior = rv.frozen_prior(prior_folder, sid)
     manifest = exp.directory(sid) / 'manifest.json'
@@ -473,7 +479,7 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
                       'game_evidence_end_exclusive': vwindows['validation'][1].isoformat(),
                       'validation_decisions': {'elite': len(ve), 'control': len(vo)}}
         del ve, vo
-        if production is None:
+        if production is None and not transfer:
             raise ValueError('the shipped phase scores the stored puzzles')
     else:
         # Single read: the coordinator (pool_aware_v7_joint_read.py) prepares the
@@ -541,6 +547,9 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
     served = {d: [x for x in xs if x.raw_pick_number + 1 - pick_min <= max_pick] for d, xs in pack_one.items()}
     rules = parser.index(metadata)
     builder = Builder(rules)
+    if transfer:
+        for card in fitted_cards:
+            builder.card(card)
     builder.draft_time.update({d: v[2].timestamp() for d, v in cohort.items()})
     builder.training_end = training_end.timestamp()
     audit = Counter()
@@ -567,7 +576,8 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
             else:
                 v6_support = None
             ai = br.stable_fold(d, FOLDS) if sp == 'train' else FULL
-            builder.add(d, coh, sp, row_phase, pick, ex, models[mi], mi, v6_support, ai)
+            if not transfer:
+                builder.add(d, coh, sp, row_phase, pick, ex, models[mi], mi, v6_support, ai)
             audit[f'{row_phase}_{coh}_{sp}'] += 1
     # Traditional validation (final phase only): the protocol scores Traditional
     # puzzles with the Premier model. Rows come from the pinned Traditional
@@ -605,17 +615,19 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
     # Read-only production shadow (final phase only): stored Pack One puzzles
     # scored as a strong drafter, fold-isolated from their source draft. Never fitted.
     production_audit = None
-    if production is not None:
+    if production is not None or transfer:
         if phase not in ('shadow', 'shipped'):
             raise ValueError('the production shadow belongs to the isolated shadow or shipped phase (not the read)')
         import pool_aware_v7_joint_production as prod
-        connection_file, policy, private_output = production
-        if policy is None:
+        if transfer:
+            puzzles, production_audit = transfer_rows, {'source': 'Traditional archive', 'invalid_payload': 0}
+        elif production[1] is None:
             # New set (issue #1728): its parents are not stored yet. They come
             # from the importer's own output, filtered exactly as the stored
             # membership (scripts/v7-new-set-parents.mjs), in the same row shape.
-            puzzles, production_audit = prod.parent_rows(connection_file, sid)
+            puzzles, production_audit = prod.parent_rows(production[0], sid)
         else:
+            connection_file, policy, _ = production
             import psycopg
             with psycopg.connect(Path(connection_file).read_text().strip(), autocommit=False,
                                  options='-c default_transaction_read_only=on -c statement_timeout=120000 '
@@ -627,7 +639,10 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
         production_audit['outside_model_pick_window'] = len(puzzles) - len(inside)
         production_audit['scorable'] = len(inside)
         puzzles = inside
-        prod.write_private(private_output, puzzles)
+        if transfer and len(inside) != len(transfer_rows):
+            raise ValueError('Traditional row outside the model pick window')
+        if not transfer:
+            prod.write_private(production[2], puzzles)
         # Fold isolation, as v6 serves: a puzzle whose source draft is a J
         # training draft is scored by the v6 components, the auxiliary counts
         # and (in the model's final fit) the J fit that exclude that draft's
@@ -637,13 +652,19 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
         for i, z in enumerate(puzzles):
             ex = br.PickExample(f'puzzle:{i}', pack_min, z['pick'] - (1 - pick_min), z['trophy'], z['names'],
                                 dict(Counter(z['pool'])))
-            total = sum(z['support'])
-            if total <= 0:
-                production_audit['invalid_payload'] += 1
-                continue
             d, k, mi, ai = shadow_isolation(source_of, fold_of, aux_set, z.get('source_hash'))
+            if transfer:
+                if z['mode'] != 'TradDraft' or d is not None:
+                    raise ValueError('Traditional transfer row matched a Premier training draft or an invalid event')
+                support = None
+            else:
+                total = sum(z['support'])
+                if total <= 0:
+                    production_audit['invalid_payload'] += 1
+                    continue
+                support = [x / total for x in z['support']]
             builder.add(f'puzzle:{i}', 'strong', 'shadow', 'production', z['pick'], ex, models[mi], mi,
-                        [x / total for x in z['support']], ai, k)
+                        support, ai, k)
             audit['production_puzzles'] += 1
             audit['production_source_in_training' if d is not None else 'production_source_not_in_training'] += 1
             audit['production_source_strong_training'] += d in fold_of
@@ -653,12 +674,16 @@ def tables(sid, prior_folder, snapshot_path, snapshot_sha, output, phase='develo
     models = [SimpleNamespace(fit_colours=m.fit_colours) for m in models]   # free count stores
     aux_fold = {d: br.stable_fold(d, FOLDS) for d in aux_ids}
     for k in list(range(FOLDS)) + [FULL]:
+        if transfer and k not in builder.pending:
+            continue
         allowed = [d for d in aux_ids if k == FULL or aux_fold[d] != k]
         built = full_training([(d, x) for d in allowed for x in pack_one[d]], allowed)
         builder.fill_aux(k, br.OutOfFoldModel(built.counts, br.CountStore.empty()))
         del built
     if builder.pending:
         raise ValueError('rows without an auxiliary model')
+    if transfer and builder.cards != fitted_cards:
+        raise ValueError('a Traditional candidate or prior pick has no shipped card parameters')
     del pack_one
     expected = sum(1 for d, _ in reviewed if d in cohort)
     got = sum(v for k, v in audit.items() if k.startswith('residual_') or (phase == 'shipped' and k.startswith('validation_')))

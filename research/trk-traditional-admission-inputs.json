@@ -1,0 +1,22 @@
+{
+  "set_id": "trk",
+  "premier_fit": {
+    "run_id": 48189669178,
+    "head_sha": "992b757416e9f981be9a4998f9feb5dde8948c03",
+    "artifact_name": "v7-new-set-fit-trk",
+    "artifact_id": 16236339472,
+    "artifact_sha256": "455170a142ad9260a5269c23589e5139d8ef94c6dc239585ecc41efac0b333bd"
+  },
+  "traditional_draft": {
+    "url": "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.TRK.TradDraft.csv.gz",
+    "sha256": "e7760ea2255bf3bb95b1fb3170d83abe96a2111c981eae90a79bc6fa49651e35",
+    "compressed_bytes": 5397521
+  },
+  "traditional_game": {
+    "url": "https://data.17landscapes.com/analysis_data/game_data/game_data_public.TRK.TradDraft.csv.gz",
+    "sha256": "f03deb6e08e5a4b400d7a4bc4ce9c6b8e52c48ee0249049689bef494eca3898a",
+    "compressed_bytes": 1737968
+  },
+  "qualified_traditional_drafts": 149,
+  "serving_window": {"first_pick": 1, "last_pick": 8}
+}

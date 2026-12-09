@@ -1,0 +1,155 @@
+name: TRK Traditional admission measurement
+
+on:
+  push:
+    branches: [research/trk-traditional-v7]
+    paths:
+      - '.github/workflows/trk-traditional-admission.yml'
+      - 'research/trk-traditional-admission-inputs.json'
+      - 'scripts/trk_traditional_admission.py'
+      - 'scripts/pool_aware_v7_joint_tables.py'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: trk-traditional-admission
+  cancel-in-progress: false
+
+env:
+  PYTHONPATH: scripts:.
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+  RARITY_SNAPSHOT_SHA256: caa9ce7a2225831999c95db1ce48840b309a94f7f99e5f3f751448cd227e9123
+
+jobs:
+  measure:
+    if: github.repository == 'killjoy00/mtg-ev-analyzer'
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - run: python -m pip install --disable-pip-version-check -r research/card-strength-requirements.txt 'psycopg[binary]==3.2.9'
+      - name: Verify grading and source contracts
+        run: |
+          python -m unittest discover -s tests -p test_traditional_puzzles.py
+          python -m unittest discover -s tests -p test_v7_new_set.py
+          python scripts/pool_aware_v7_joint_tables.py --self-test
+          node scripts/v7-corpus-grade-parity.mjs self-test
+      - name: Rarity snapshot
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46160457273
+          name: pool-aware-rarity-card-snapshot
+          path: ${{ runner.temp }}/trk-admission/rarity
+      - name: Authenticate the exact released Premier fit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/trk-admission"
+          echo "V7_NEW_SET_PINS=$work/effective-pins.json" >> "$GITHUB_ENV"
+          pin=research/trk-traditional-admission-inputs.json
+          run=$(jq -er '.premier_fit.run_id' "$pin")
+          commit=$(jq -er '.premier_fit.head_sha' "$pin")
+          id=$(jq -er '.premier_fit.artifact_id' "$pin")
+          name=$(jq -er '.premier_fit.artifact_name' "$pin")
+          sha=$(jq -er '.premier_fit.artifact_sha256' "$pin")
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" |
+            jq -e --arg c "$commit" '.head_sha == $c and .conclusion == "success"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" |
+            jq -e --arg n "$name" --arg d "sha256:$sha" --argjson r "$run" '
+              .name == $n and .digest == $d and .expired == false and .workflow_run.id == $r' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$work/artifact.zip"
+          [[ "$(sha256sum "$work/artifact.zip" | cut -d' ' -f1)" == "$sha" ]]
+          unzip -p "$work/artifact.zip" sealed/v7-new-set-trk.sealed > "$work/fit.sealed"
+          unzip -p "$work/artifact.zip" out/config-trk.json > "$work/shipped-config.json"
+          node scripts/v7-corpus-scores-seal.mjs open "$work/fit.sealed" "$work/fit.tar"
+          mkdir -p "$work/bundle"
+          tar -xf "$work/fit.tar" -C "$work/bundle" --no-same-owner --no-same-permissions fit.json import scores
+          jq -e --arg r "$run" --arg config "$(sha256sum "$work/shipped-config.json" | cut -d' ' -f1)" \
+            --arg scores "$(sha256sum "$work/bundle/scores/trk.jsonl" | cut -d' ' -f1)" '
+            .format == "v7-new-set-bundle-1" and .run_id == $r and .set_id == "trk" and
+            .joint_config_sha256 == $config and .scores_sha256 == $scores' "$work/bundle/fit.json" >/dev/null
+          rm "$work/artifact.zip" "$work/fit.tar" "$work/fit.sealed"
+      - name: Recreate released Premier input tables from pinned bytes
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/trk-admission"
+          python -u scripts/trk_traditional_admission.py prepare "$work" "$work/bundle"
+          node scripts/v7-new-set-parents.mjs "$work/bundle/import" trk "$work/parents" > "$work/parents.json"
+          jq -e --arg p "$(jq -er .parents_sha256 "$work/bundle/fit.json")" '.parents_sha256 == $p' "$work/parents.json" >/dev/null
+          for stage in restore inputs measure; do
+            python -u scripts/v7_new_set_driver.py pool_aware_skill_expansion --stage "$stage" --set trk \
+              --work "$work/expansion/input" --output "$work/expansion/result"
+          done
+          python -u scripts/v7_new_set_driver.py pool_aware_skill_reviewed_validation --stage restore --set trk \
+            --work "$work/reviewed/input" --output "$work/reviewed/result"
+          python -u scripts/v7_new_set_driver.py pool_aware_skill_reviewed_validation --stage inputs --set trk \
+            --prior "$work/expansion" --work "$work/reviewed/input" --output "$work/reviewed/result"
+          python -u scripts/v7_new_set_rarity.py --base "$work/rarity/snapshot.json" --base-sha256 "$RARITY_SNAPSHOT_SHA256" \
+            --import-dir "$work/bundle/import" --set trk --output "$work/rarity/trk.json"
+          python -u scripts/v7_new_set_driver.py pool_aware_v7_joint_tables --phase shipped --set trk \
+            --prior "$work/expansion" --snapshot "$work/rarity/trk.json" \
+            --snapshot-sha256 "$(sha256sum "$work/rarity/trk.json" | cut -d' ' -f1)" --output "$work/tables" \
+            --parent-rows "$work/parents/rows-trk.json" --private-output "$work/premier-map.json"
+      - name: Reproduce shipped Premier scores
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/trk-admission"
+          python -u scripts/pool_aware_v7_joint_model.py --tables "$work/tables/joint-tables-trk.npz" \
+            --shadow "$work/shipped-config.json" --output "$work/fit"
+          python -u scripts/pool_aware_v7_corpus_scores.py --set trk --joint "$work/fit" \
+            --private-map "$work/premier-map.json" --private-output "$work/premier-scores.jsonl" \
+            --summary "$work/premier-score-summary.json"
+          cmp -s "$work/bundle/scores/trk.jsonl" "$work/premier-scores.jsonl"
+      - name: Measure held-out P1P1–P1P8 Traditional quality
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/trk-admission"
+          mkdir -p artifacts/trk-traditional-admission
+          report=artifacts/trk-traditional-admission/report.json
+          python -u scripts/trk_traditional_admission.py measure "$work" "$work/bundle" \
+            --tables-dir "$work/tables" --fit-dir "$work/fit" --rarity "$work/rarity/trk.json" \
+            --prior "$work/expansion" --score-file "$work/premier-scores.jsonl" --report-file "$work/report.json"
+          node scripts/v7-corpus-grade-parity.mjs check trk "$work/traditional-scores.jsonl" \
+            > artifacts/trk-traditional-admission/grade-parity.json
+          jq -e '.mismatches == 0' artifacts/trk-traditional-admission/grade-parity.json >/dev/null
+          cp "$work/report.json" "$report"
+          {
+            echo '### Star Trek Traditional quality gate'
+            jq -r '"- Quality gate: \(if .pass then "PASS" else "FAIL" end)",
+                   "- Qualified drafts: \(.source_audit.qualified_trophies)",
+                   "- Complete drafts: \(.source_audit.complete_trajectories)",
+                   "- Reproduced Premier decisions: \(.premier_parity_picks)",
+                   "- Traditional picks scored: \(.traditional_scored_picks)",
+                   "- Traditional picks above the V7 floor: \(.inventory.eligible_picks)",
+                   (.gates | to_entries[] | select(.value == false) | "- Failed inventory check: \(.key)"),
+                   (.comparisons | to_entries[] | .key as $window | .value.gates | to_entries[] |
+                     select(.value == false) | "- Failed scoring check: \($window).\(.key)")' "$report"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Preserve the aggregate gate result
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: trk-traditional-quality-report
+          path: artifacts/trk-traditional-admission
+          if-no-files-found: error
+          retention-days: 30
+      - name: Remove private research inputs
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/trk-admission" raw-data/pool-refit/trk
