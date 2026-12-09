@@ -25,7 +25,7 @@ export function checkNativePickFeed(f,{gate=null,now=null}={}){
     typeof f.body!=='string'||f.body.length>30000||/[{}\u0000]/.test(f.body)||!f.body.includes(f.feature_day)||
     !f.body.endsWith('Play today’s Daily: https://packone.pro/')||
     f.image_path!==f.publication_day+'/featured-cover.jpg'||!/^[a-f0-9]{64}$/.test(f.image_sha256||'')||
-    f.edition_sha256!==pickEditionHash(f))throw Error('native-pick-invalid-feed');
+    f.edition_sha256!==pickEditionHash(f)||f.verified_public_url!=null&&!/^https:\/\/www\.patreon\.com\/posts\/\d+$/.test(f.verified_public_url))throw Error('native-pick-invalid-feed');
  if(gate&&['publication_day','week_start','week_end'].some(k=>f[k]!==gate[k]))throw Error('native-pick-outside-window');
  if(now!==null){
   const age=new Date(now).getTime()-Date.parse(f.checked_at);

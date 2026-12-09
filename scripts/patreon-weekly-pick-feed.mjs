@@ -9,6 +9,7 @@ import {assertCurrentLivePublisher} from './post-daily-social.mjs';
 import {findPublishedPatreonPost,safePostUrl} from '../patreon-post-read.mjs';
 import {githubJson,writeDesktopFeed,sha256} from './patreon-desktop-feed.mjs';
 import {PATREON_POLICY} from '../patreon-policy.mjs';
+import {frozenPickTransport} from '../patreon-native-pick-policy.mjs';
 
 const ESC=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const BASE='packone-patreon-feed';
@@ -63,15 +64,16 @@ export function checkFrozenWeeklyPick(feed,gate) {
  if(feed.verified_public_url&&!safePostUrl(feed.verified_public_url))throw Error('weekly-pick-frozen-invalid');
  return feed;
 }
-export async function refreshWeeklyPick(feed,gate,{token,now=new Date(),find=findPublishedPatreonPost,fetchImpl=fetch}={}) {
+export async function refreshWeeklyPick(feed,gate,{token,now=new Date(),find=findPublishedPatreonPost,fetchImpl=fetch,nativeFrom=undefined}={}) {
  checkFrozenWeeklyPick(feed,gate);
+ const transport=frozenPickTransport(feed,gate.publication_day,nativeFrom);
  const retained=feed.verified_public_url?safePostUrl(feed.verified_public_url):null;
  // Legacy dated editions retain their established exact-title behavior.
  // Repeated headlines require exact edition evidence and retained ID.
  const edition=hasEdition(feed)?{body:feed.body,featureDay:feed.feature_day,weekStart:feed.week_start,weekEnd:feed.week_end,publicationDay:feed.publication_day,now,expectedId:retained?.split('/').at(-1)||null}:null;
  const found=await find({title:feed.title,token,fetchImpl,...(edition?{edition}:{})});
  if(retained&&found?.url!==retained)throw Error('weekly-pick-public-receipt-missing');
- return {...feed,checked_at:now.toISOString(),read_check:'ok',verified_public_url:found?.url||null};
+ return {...feed,checked_at:now.toISOString(),read_check:transport,verified_public_url:found?.url||null};
 }
 export async function coverFor(feature,{chromiumImpl}={}) {
  const root=new URL('../',import.meta.url);

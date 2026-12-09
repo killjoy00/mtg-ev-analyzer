@@ -7,6 +7,7 @@ import {collectWeeklyRecap,weeklyDue,assertNamedPublicationTime} from '../script
 import {seasonAdminAction,seasonDeviceAction} from './season-publisher.mjs';
 import {labDeviceAction} from './lab-publisher.mjs';
 import {nativeAdminAction,nativeDeviceAction} from './weekly-native-publisher.mjs';
+import {nativePickDeviceAction} from './native-pick-publisher.mjs';
 import {findPublishedPatreonPost} from '../patreon-post-read.mjs';
 import {WEEKLY_PATH,ADMIN_WEEKLY_PATH,WEEKLY_TOKEN,WEEKLY_HASH,validWeekEnd,recapTitle,recapBody,uniquePlacements,validPublication} from '../weekly-patreon-contract.mjs';
 
@@ -114,6 +115,7 @@ async function device(request,{query,readJson,env,find,clock,collect}){
  const body=await readJson(request);
  const now=clock();
  if(typeof body.action==='string'&&body.action.startsWith('native-'))return nativeDeviceAction(body,{query,clock,find,tokenHash,seal:data=>sealSnapshot(data,env),open:(token,options)=>openSnapshot(token,env,options),collect});
+ if(typeof body.action==='string'&&body.action.startsWith('pick-native-'))return nativePickDeviceAction(body,{query,clock,find,tokenHash,seal:data=>sealSnapshot(data,env),open:(token,options)=>openSnapshot(token,env,options)});
  if(typeof body.action==='string'&&body.action.startsWith('season-'))return seasonDeviceAction(body,{query,clock,find,tokenHash,seal:data=>sealSnapshot(data,env),open:(token,options)=>openSnapshot(token,env,options),metadata});
  if(typeof body.action==='string'&&body.action.startsWith('lab-'))return labDeviceAction(body,{query,clock,find,tokenHash,seal:data=>sealSnapshot(data,env),open:(token,options)=>openSnapshot(token,env,options),metadata,enabled:env.PACK1_LAB_PUBLICATION_ENABLED==='true'});
  switch(body.action){
@@ -196,7 +198,7 @@ async function device(request,{query,readJson,env,find,clock,collect}){
   default:safe('invalid-request',400);
  }
 }
-export async function weeklyPublisherRoute(request,{query,json,readJson,authAdmin,env=process.env,clock=()=>new Date(),collect=collectWeeklyRecap,find=(title,{absentId=null}={})=>findPublishedPatreonPost({title,token:env.PACKONE_WEEKLY_PATREON_READ_TOKEN,includePublishedAt:true,absentId})}){
+export async function weeklyPublisherRoute(request,{query,json,readJson,authAdmin,env=process.env,clock=()=>new Date(),collect=collectWeeklyRecap,find=(title,{absentId=null,edition=null}={})=>findPublishedPatreonPost({title,token:env.PACKONE_WEEKLY_PATREON_READ_TOKEN,includePublishedAt:true,absentId,edition})}){
  const path=new URL(request.url).pathname;
  try{
   const deps={query,readJson,authAdmin,env,clock,collect,find};
