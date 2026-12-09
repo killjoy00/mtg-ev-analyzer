@@ -184,6 +184,8 @@ export async function verifyPracticeDay(client,day,{corpusVersion=DRAFT_RUN_CORP
 export function practiceRefreshDays(now=new Date()){return [gameDateKey(now),gameDateKey(nextGameDateBoundary(now))];}
 // Preserve the two currently required feature keys, including reused old
 // clamped/Cube batches, and a two-day grace period for in-flight requests.
+// For carried snapshots, also wait two days from the current revision's
+// creation before pruning prior revisions, even if their batches are older.
 // Served session receipts are independent of the prediction cache.
 export async function prunePracticeCache(client,days,{corpusVersion=DRAFT_RUN_CORPUS_VERSION,expectedRevision=null}={}){
  const query=(...a)=>client.query(...a),revision=expectedRevision??await currentRevision(query);
@@ -204,7 +206,10 @@ export async function prunePracticeCache(client,days,{corpusVersion=DRAFT_RUN_CO
   if(lock.rowCount!==1)throw preparationFailure('revision_changed');
   if(!keep.size)throw Error('Practice retention scope unavailable');
   const removed=await query(`DELETE FROM draft_run_player_practice_batches
-   WHERE snapshot_id=$1::bigint AND serving_revision<=$2::bigint
+   WHERE snapshot_id=$1::bigint AND (serving_revision=$2::bigint OR
+    (serving_revision<$2::bigint AND EXISTS(
+      SELECT 1 FROM draft_run_readiness_jobs j WHERE j.cache_snapshot_id=$1::bigint
+      AND j.revision=$2::bigint AND j.state='ready' AND j.created_at<=now()-interval '2 days')))
    AND created_for_day<$3::date-2 AND NOT(id=ANY($4::bigint[]))`,[ctx.snapshotId,ctx.servingRevision,days[0],[...keep]]);
   await query('COMMIT');return {pruned_batches:removed.rowCount};
  }catch(error){await rollback(query,error);throw await classifyPracticeFailure(query,revision,error);}

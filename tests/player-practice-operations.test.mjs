@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {practiceConnectionOptions,withPracticePreparationLock,requirePracticeRevision,classifyPracticeFailure,practicePreparationFailureReason,deferredRatingStatus,practiceDeferralStatus,preparationDurationClass} from '../scripts/packone-materialize-player-practice.mjs';
+import {validatePlayerDailyArtifact} from '../worker/player-daily-model.mjs';
+import {materializePracticeDay,practiceConnectionOptions,withPracticePreparationLock,requirePracticeRevision,classifyPracticeFailure,practicePreparationFailureReason,deferredRatingStatus,practiceDeferralStatus,preparationDurationClass} from '../scripts/packone-materialize-player-practice.mjs';
 import {consecutivePreparationFailures,inspectPracticeMaintenance} from '../scripts/player-practice-maintenance-status.mjs';
 test('bounded native connection and query deadlines',()=>{
  const options=practiceConnectionOptions('fixture');
@@ -62,4 +63,35 @@ test('revision interruptions are sanitized, checked after failure and never quer
  assert.equal(calls,before);
  assert.equal(practicePreparationFailureReason(timeout),'connection_unavailable');
  assert.equal(practicePreparationFailureReason(Error('private details')),'precompute_failed');
+});
+
+test('a revision change after prediction insertion rolls back and next run uses the new identity',async()=>{
+ const {artifact}=validatePlayerDailyArtifact();
+ const day='2026-12-09',calendar=artifact.trainingReleaseDates.map((release_date,i)=>({set_id:'qa'+i,status:'Live',release_date}));
+ const last=calendar.at(-1);
+ const metadata=[{...last,regular_run:true,set_name:'QA regular'},{set_id:'powered-cube',status:'Live',regular_run:false,set_name:'QA cube'}];
+ let revision='7',interrupt=true,phase=[],claims=[];
+ const client={query:async(sql,params=[])=>{
+  if(sql.startsWith('SELECT revision::text FROM draft_run_serving_revision')){
+   return {rows:!params.length||params[0]===revision?[{revision}]:[]};
+  }
+  if(sql.includes('jsonb_agg(to_jsonb(c) ORDER BY c.set_id)'))return {rows:[{calendar,metadata,snapshot:{snapshot_id:'97',serving_revision:revision}}]};
+  if(['BEGIN','COMMIT','ROLLBACK'].includes(sql)){phase.push(sql);return {rows:[]};}
+  if(sql.includes('SELECT count(*)::int n FROM draft_run_serving_inventory'))return {rows:[{n:2}]};
+  if(sql.startsWith('INSERT INTO draft_run_player_practice_batches')){claims.push(params[6]);return {rows:[{id:revision}]};}
+  if(sql.startsWith('INSERT INTO draft_run_player_practice_predictions')){
+   if(interrupt)revision='8';
+   return {rowCount:2};
+  }
+  if(sql.startsWith('UPDATE draft_run_player_practice_batches'))return {rowCount:params[2]===revision?1:0};
+  throw Error('Unexpected fixture SQL');
+ }};
+ await assert.rejects(materializePracticeDay(client,day,{environments:['powered-cube']}),{practiceFailure:'revision_changed'});
+ assert.deepEqual(phase,['BEGIN','ROLLBACK']);
+ assert.deepEqual(claims,['7']);
+ interrupt=false;phase=[];
+ const next=await materializePracticeDay(client,day,{environments:['powered-cube']});
+ assert.deepEqual(phase,['BEGIN','COMMIT']);
+ assert.deepEqual(claims,['7','8']);
+ assert.deepEqual(next.results,[{environment:'powered-cube',setId:'powered-cube',rows:2,reused:false}]);
 });
