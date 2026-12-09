@@ -6,6 +6,7 @@ import {decisionKey,loadLiveSetMetadata,selectDatabaseRun} from './draft-run-sel
 import {preparePlayerDaily,selectPreparedPlayerDaily,playerDailyReceipt,validatePlayerDailyReceipt} from './player-daily-live.mjs';
 import {PLAYER_DAILY_SELECTION_VERSION,PLAYER_DAILY_POLICY} from './player-daily-model.mjs';
 import {RECENCY_CALIBRATION_VERSION} from './player-daily-calibration.mjs';
+import {DAILY_CONTENT_VERSION,prepareContentDaily,selectContentDaily} from './player-daily-content-live.mjs';
 
 export const DAILY_SCHEDULE_SELECT='SELECT puzzle_ids,corpus_version,scoring_version,difficulty_version,selection_version,daily_featured_sets,serving_policy_version FROM draft_run_schedules WHERE day=$1::date AND environment=$2';
 
@@ -76,6 +77,7 @@ function timedDailyQuery(query,environment) {
       sql.includes('GROUP BY p.set_id,p.pick_number,c.slot')?'player_group_counts':
       sql.startsWith('WITH available AS MATERIALIZED')?'player_round_draw':
       sql.startsWith('WITH chosen AS MATERIALIZED')?'player_live_validation':
+      sql.includes('FROM draft_run_daily_content_cache d')?'player_content_cache':
       sql.includes('stored_count')?'player_batch_check':
       sql.includes('draft_run_serving_snapshots s JOIN draft_run_serving_revision')?'player_snapshot':
       sql.includes('GROUP BY p.set_id,p.pick_number,r.band')?'round_inventory':
@@ -91,8 +93,11 @@ function timedDailyQuery(query,environment) {
 
 // Shared effective runtime check used by both generation and quick health.
 export const playerDailySelectionEnabled=(env=process.env)=>env.PACK1_PLAYER_DAILY_SELECTION==='on';
+export const playerDailyContentEnabled=(env=process.env)=>
+  ['development','on'].includes(env.PACK1_DAILY_CONTENT_CANDIDATE);
 
-export async function buildDailySchedule(query,day,environment,{playerEnabled=playerDailySelectionEnabled(),preparePlayer=preparePlayerDaily,selectPlayer=selectPreparedPlayerDaily,legacySelector=selectDatabaseRun,warn=console.warn}={}) {
+export async function buildDailySchedule(query,day,environment,{playerEnabled=playerDailySelectionEnabled(),contentEnabled=playerDailyContentEnabled(),
+  preparePlayer=preparePlayerDaily,selectPlayer=selectPreparedPlayerDaily,legacySelector=selectDatabaseRun,warn=console.warn}={}) {
   query=timedDailyQuery(query,environment);
   let schedule=(await query(DAILY_SCHEDULE_SELECT,[day,environment])).rows[0];
   if(schedule)return {schedule,created:false};
@@ -132,11 +137,21 @@ export async function buildDailySchedule(query,day,environment,{playerEnabled=pl
   if(playerEnabled){
     try{
       const prepared=await preparePlayer(query,{day,environment,corpusVersion:DRAFT_RUN_CORPUS_VERSION,difficultyVersion:DRAFT_RUN_DIFFICULTY_VERSION,servingPolicyVersion:SERVING_POLICY_VERSION});
-      const chosen=await selectDailyWithoutRepeats((exclude,tier)=>{
+      const select=selector=>selectDailyWithoutRepeats((exclude,tier)=>{
         report.repeatTier=tier;
-        return selectPlayer(query,prepared,exclude);
+        return selector(exclude);
       },exclusion,{environment,day,warn});
-      report.selectionRule=PLAYER_DAILY_POLICY;
+      let chosen;
+      if(contentEnabled){
+        try{
+          const content=await prepareContentDaily(query,prepared);
+          chosen=await select(exclude=>selectContentDaily(query,prepared,content,exclude));
+        }catch(error){
+          warn('Daily content candidate fallback',JSON.stringify({environment,day,reason:playerDailyFallbackReason(error)}));
+        }
+      }
+      chosen??=await select(exclude=>selectPlayer(query,prepared,exclude));
+      report.selectionRule=chosen.content?`${PLAYER_DAILY_POLICY}+${DAILY_CONTENT_VERSION}`:PLAYER_DAILY_POLICY;
       const saved=await write(chosen,PLAYER_DAILY_SELECTION_VERSION,playerDailyReceipt(prepared,chosen,report.repeatTier));
       if(saved)return saved;
       fallbackReason='serving_revision_changed';

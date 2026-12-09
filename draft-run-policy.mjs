@@ -81,7 +81,7 @@ export function v7RunSlots(random,mix=v7DifficultyPolicy.run_mix) {
 // Match each required set to a distinct feasible round before drawing packs.
 // This avoids a late forced set colliding with an unavailable band/window.
 // Reserving those sets prevents the optional draws consuming their sources.
-export function requiredSetRounds(groups,bands,windows,random,required=[]) {
+export function requiredSetRounds(groups,bands,windows,random,required=[],{exactOnly=false}={}) {
   const slots=Array.from({length:windows.length},(_,i)=>i);
   if(!required.length)return new Map();
   for(let i=slots.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[slots[i],slots[j]]=[slots[j],slots[i]];}
@@ -101,7 +101,7 @@ export function requiredSetRounds(groups,bands,windows,random,required=[]) {
   };
   if(!place(0,false)) {
     assignment.clear();
-    if(!place(0,true))throw Object.assign(new Error('The latest released sets cannot form a complete Daily. Please try again later.'),{status:503});
+    if(exactOnly||!place(0,true))throw Object.assign(new Error('The latest released sets cannot form a complete Daily. Please try again later.'),{status:503});
   }
   return assignment;
 }

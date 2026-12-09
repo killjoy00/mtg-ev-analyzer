@@ -32,6 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       enabled: ${{ steps.mode.outputs.enabled }}
+      content: ${{ steps.mode.outputs.content }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -50,6 +51,9 @@ jobs:
           set -euo pipefail
           enabled=$(node scripts/player-daily-release-control.mjs precompute-enabled "$TARGET" "$EVENT" "$OVERRIDE")
           [[ "$enabled" == true || "$enabled" == false ]]
+          content=$(node scripts/player-daily-release-control.mjs content-mode)
+          [[ "$content" == off || "$content" == on ]]
+          echo "content=$content" >> "$GITHUB_OUTPUT"
           echo "enabled=$enabled" >> "$GITHUB_OUTPUT"
   precompute:
     needs: gate
@@ -62,6 +66,7 @@ jobs:
       PROJECT_ID: patient-shadow-91417882
       NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
       PACK1_PLAYER_DAILY_PRECOMPUTE: '1'
+      PACK1_PLAYER_DAILY_CONTENT_PRECOMPUTE: ${{ needs.gate.outputs.content == 'on' && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
         with:
