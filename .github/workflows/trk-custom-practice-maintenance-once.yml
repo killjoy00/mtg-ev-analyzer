@@ -1,0 +1,26 @@
+name: Dispatch TRK Custom Practice repair
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/trk-custom-practice-maintenance-once.yml']
+
+permissions: {}
+
+jobs:
+  dispatch:
+    if: github.repository == 'killjoy00/mtg-ev-analyzer' && contains(github.event.head_commit.message, '[dispatch TRK practice repair]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify the reviewed TRK scorer
+        run: test "$(git hash-object worker/filtered-practice-details.mjs)" = 2f7ce3adfb1036f0e059d66e2348a82caf391c1c
+      - name: Dispatch the existing maintenance workflow for production TRK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run filtered-practice-maintenance.yml --repo "$GITHUB_REPOSITORY" --ref main -f target=production -f sets=trk
