@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {CONTENT_DAILY_POLICY,CONTENT_D24_POLICY,classifyDailyContent,credibleDailyEasy,dailyContentWeight} from '../worker/player-daily-content.mjs';
-import {dailyContentGroupKey,selectDailyContentSlate} from '../worker/player-daily-slate.mjs';
+import {dailyContentGroupKey,selectDailyContentSlate,selectProgressiveContentSlate} from '../worker/player-daily-slate.mjs';
 import {conditionalMissGrade,dailyBalanceTargets,dailyOptimizerReference,optimizeDailySlate,optimizeOriginalDailySlate,scoreDailySlate} from '../worker/player-daily-optimize.mjs';
 
 const candidate=(i,x={})=>({round:i,pick:i,set:'fra',src:'source-'+i,card:'card-'+i,
@@ -28,6 +28,17 @@ test('Easy weighting admits a plausible alternative and discounts dominance',()=
   assert.ok(dailyContentWeight(easy(4), 'easy')>
     dailyContentWeight(easy(4,{raw:.96,margin:3,credible:1}), 'easy'));
   assert.equal(credibleDailyEasy(easy(4,{margin:null})),false);
+});
+
+test('expected-grade and miss-grade challengers operate independently of trophy boundaries',()=>{
+  const example={t:.55,s:.85};
+  assert.equal(classifyDailyContent(candidate(4,example)),'medium-normal');
+  for(const alternate of [{normalGradeMax:.84},{normalMissMax:.65}]){
+    const policy={...CONTENT_DAILY_POLICY,bounds:{...CONTENT_DAILY_POLICY.bounds,...alternate}};
+    assert.equal(classifyDailyContent(candidate(4,example),policy),null);
+  }
+  const highCeiling={...CONTENT_DAILY_POLICY,bounds:{...CONTENT_DAILY_POLICY.bounds,easyMax:.95}};
+  assert.equal(classifyDailyContent(easy(2,{t:.93,s:.94}),highCeiling),'easy');
 });
 
 test('a certain trophy pick contributes zero expected misses',()=>{
@@ -133,4 +144,57 @@ test('content and D24 use the same allocation and reject repeats in fallback tie
   h.decisions.add('source-3:3');
   assert.equal(selectDailyContentSlate(plan,catalog,h,CONTENT_DAILY_POLICY,0,{reference}),null);
   assert.ok(selectDailyContentSlate(plan,catalog,h,CONTENT_DAILY_POLICY,2,{reference}));
+});
+
+test('progressive cap relaxes only the affected pool and preserves strict repeat exclusions',()=>{
+  const slots=[['easy',easy(1)],['easy',easy(2)],['medium-normal',candidate(3,{raw:.985})],
+    ['medium-normal',candidate(4)],['medium-split',split(5)],['hard',hard(6)],
+    ['medium-normal',candidate(7)],['medium-normal',candidate(8)]];
+  const plan={seed:'scarcity-fixture',environment:'latest',sets:Array(8).fill('fra'),bands:slots.map(([band])=>band)};
+  const catalog=new Map(slots.map(([band,row])=>[dailyContentGroupKey(row.set,row.round,band),[row]]));
+  catalog.set(dailyContentGroupKey('fra',3,'medium-split'),[split(3,{src:'split-three'})]);
+  catalog.get(dailyContentGroupKey('fra',4,'medium-normal')).push(candidate(4,{raw:.998,src:'not-needed'}));
+  const policy={...CONTENT_DAILY_POLICY,rawCap:undefined,progressive:'slots-first'};
+  const h=history();
+  const strict=selectProgressiveContentSlate(plan,catalog,h,policy,0);
+  assert.equal(strict.capRelaxed,1);
+  assert.equal(strict.capEmergency,0);
+  assert.equal(strict.capReason,'exact_slots');
+  assert.equal(strict.rows[2].band,'medium-normal');
+  assert.equal(strict.rows[3].src,'source-4');
+  const capFirst=selectProgressiveContentSlate(plan,catalog,h,{...policy,progressive:'cap-first'},0);
+  assert.equal(capFirst.capRelaxed,0);
+  assert.equal(capFirst.rows[2].band,'medium-split');
+  catalog.get(dailyContentGroupKey('fra',3,'medium-normal')).push(candidate(3,{src:'emergency',raw:.996}));
+  h.sources.add('source-3');
+  const emergency=selectProgressiveContentSlate(plan,catalog,h,policy,0);
+  assert.equal(emergency.capEmergency,1);
+  assert.equal(emergency.rows[2].src,'emergency');
+  const emergencyLast={...policy,progressive:'emergency-last'};
+  const slotFallback=selectProgressiveContentSlate(plan,catalog,h,emergencyLast,0);
+  assert.equal(slotFallback.capEmergency,0);
+  assert.equal(slotFallback.rows[2].src,'split-three');
+  h.sources.add('split-three');
+  const requiredEmergency=selectProgressiveContentSlate(plan,catalog,h,emergencyLast,0);
+  assert.equal(requiredEmergency.capEmergency,1);
+  assert.equal(requiredEmergency.capReason,'availability');
+  h.sources.delete('split-three');
+  h.decisions.add('emergency:3');
+  const noRepeat=selectProgressiveContentSlate(plan,catalog,h,policy,0);
+  assert.equal(noRepeat.capEmergency,0);
+  assert.equal(noRepeat.rows[2].src,'split-three');
+});
+
+test('floating the Hard slot can preserve the Daily mix without relaxing the cap',()=>{
+  const targets=['easy','easy','medium-normal','medium-normal','medium-split','hard','medium-normal','medium-normal'];
+  const rows=[easy(1),easy(2),candidate(3),candidate(4),split(5),candidate(6),hard(7),candidate(8)];
+  const served=targets.with(5,'medium-normal').with(6,'hard');
+  const plan={seed:'floating-fixture',environment:'latest',sets:Array(8).fill('fra'),bands:targets};
+  const catalog=new Map(rows.map((row,i)=>[dailyContentGroupKey(row.set,row.round,served[i]),[row]]));
+  const policy={...CONTENT_DAILY_POLICY,rawCap:undefined,progressive:'cap-first'};
+  assert.equal(selectProgressiveContentSlate(plan,catalog,history(),policy,0),null);
+  const floated=selectProgressiveContentSlate(plan,catalog,history(),{...policy,progressive:'float-first'},0);
+  assert.equal(floated.floated,true);
+  assert.equal(floated.capStage,0);
+  assert.deepEqual(floated.rows.map(row=>row.band),served);
 });

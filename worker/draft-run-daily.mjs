@@ -75,6 +75,7 @@ function timedDailyQuery(query,environment) {
       sql.startsWith('SELECT p.set_id,p.release_date')?'live_sets':
       sql.includes('GROUP BY p.set_id,p.pick_number,c.slot')?'player_group_counts':
       sql.startsWith('WITH available AS MATERIALIZED')?'player_round_draw':
+      sql.startsWith('WITH d24_targets AS MATERIALIZED')?'player_d24_prefetch':
       sql.startsWith('WITH chosen AS MATERIALIZED')?'player_live_validation':
       sql.includes('stored_count')?'player_batch_check':
       sql.includes('draft_run_serving_snapshots s JOIN draft_run_serving_revision')?'player_snapshot':
@@ -136,7 +137,7 @@ export async function buildDailySchedule(query,day,environment,{playerEnabled=pl
         report.repeatTier=tier;
         return selectPlayer(query,prepared,exclude);
       },exclusion,{environment,day,warn});
-      report.selectionRule=PLAYER_DAILY_POLICY;
+      report.selectionRule=chosen.d24&&!chosen.d24.skipped?PLAYER_DAILY_POLICY+'+'+chosen.d24.strategy:PLAYER_DAILY_POLICY;
       const saved=await write(chosen,PLAYER_DAILY_SELECTION_VERSION,playerDailyReceipt(prepared,chosen,report.repeatTier));
       if(saved)return saved;
       fallbackReason='serving_revision_changed';

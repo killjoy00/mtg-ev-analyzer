@@ -8,8 +8,9 @@ import {
   CONTENT_DAILY_POLICY,CONTENT_D24_POLICY,contentBands as bands,dominantDailyPick as dominantPick,
   classifyDailyContent as classifyContent,credibleDailyEasy as credibleEasy,
 } from '../../worker/player-daily-content.mjs';
-import {dailyContentGroupKey as groupKey,selectDailyContentSlate} from '../../worker/player-daily-slate.mjs';
+import {dailyContentGroupKey as groupKey,selectDailyContentSlate,selectProgressiveContentSlate} from '../../worker/player-daily-slate.mjs';
 import {dailyOptimizerReference} from '../../worker/player-daily-optimize.mjs';
+import {difficultyChallengers,moderateGradeChallengers} from './difficulty-challengers.mjs';
 export {dominantPick,classifyContent,credibleEasy};
 const environments=['mixed','latest','powered-cube'];
 const decisionKey=({src,pick})=>src+':'+pick;
@@ -25,6 +26,8 @@ const bounded={bounds:narrowGap,rawCap:.975,easyVariety:true,preferAwayFromDomin
 const tighterEasy={...CONTENT_DAILY_POLICY.bounds,easyMax:.85};
 const openContext={...CONTENT_D24_POLICY,contextPreferenceLimit:1,neutralUnrecognized:true};
 const alternatives=[
+  ...difficultyChallengers,
+  ...moderateGradeChallengers,
   {name:'current'},
   {name:'current-original-d24',optimizer:true,originalD24:true},
   {name:'raw-95',rawCap:.95},
@@ -49,6 +52,10 @@ const alternatives=[
   {...CONTENT_DAILY_POLICY,name:'content-easy-85-uncapped',bounds:tighterEasy,rawCap:undefined},
   {...CONTENT_DAILY_POLICY,name:'content-uncapped',rawCap:undefined},
   {...CONTENT_DAILY_POLICY,name:'content-cap-99',rawCap:.99},
+  {...CONTENT_DAILY_POLICY,name:'progressive-slots-first',rawCap:undefined,progressive:'slots-first'},
+  {...CONTENT_DAILY_POLICY,name:'progressive-cap-first',rawCap:undefined,progressive:'cap-first'},
+  {...CONTENT_DAILY_POLICY,name:'progressive-float-first',rawCap:undefined,progressive:'float-first'},
+  {...CONTENT_DAILY_POLICY,name:'progressive-emergency-last',rawCap:undefined,progressive:'emergency-last'},
   {...CONTENT_DAILY_POLICY,name:'content-d24-balance',optimizer:true},
   {...CONTENT_DAILY_POLICY,name:'content-d24',optimizer:true,evidenceWeight:.15},
   CONTENT_D24_POLICY,
@@ -157,6 +164,7 @@ function summarize(outcomes){
       missGrade:sum(cohort.map(r=>1-r.t))?sum(cohort.map(r=>r.s-r.t))/sum(cohort.map(r=>1-r.t)):null,
       raw95:cohort.filter(r=>r.raw>=.95).length,
       raw97_5:cohort.filter(r=>r.raw>=.975).length,
+      raw99:cohort.filter(r=>r.raw>=.99).length,
       dominant:cohort.filter(r=>dominantPick(r)).length,
       minT:cohort.length?Math.min(...cohort.map(r=>r.t)):null,
       maxT:cohort.length?Math.max(...cohort.map(r=>r.t)):null,
@@ -190,7 +198,16 @@ function summarize(outcomes){
     trials:outcomes.length,failures:outcomes.length-runs.length,
     scheduleFallbacks:runs.filter(o=>o.rows.some(r=>r.band!==r.requested)).length,
     slotsFallenBack:rows.filter(r=>r.band!==r.requested).length,
+    floatedDailies:runs.filter(o=>o.floated).length,
+    fewerThanTwoEasy:runs.filter(o=>o.rows.filter(r=>r.band==='easy').length<2).length,
+    missingHard:runs.filter(o=>!o.rows.some(r=>r.band==='hard')).length,
     repeatRelaxations:runs.filter(o=>o.tier>0).length,
+    capRelaxationDailies:runs.filter(o=>o.capRelaxed>0).length,
+    capEmergencyDailies:runs.filter(o=>o.capEmergency>0).length,
+    capRelaxedPicks:sum(runs.map(o=>o.capRelaxed??0)),
+    capEmergencyPicks:sum(runs.map(o=>o.capEmergency??0)),
+    capNeededForAvailability:runs.filter(o=>o.capReason==='availability').length,
+    capNeededForExactSlots:runs.filter(o=>o.capReason==='exact_slots').length,
     tagged:rows.filter(r=>r.tag).length,
     recognizedAtLeastOnce:runs.filter(run=>run.rows.some(row=>row.band!=='easy'&&row.tag)).length,
     recognizedMultiple:runs.filter(run=>run.rows.filter(row=>row.band!=='easy'&&row.tag).length>=2).length,
@@ -203,7 +220,7 @@ function summarize(outcomes){
   };
 }
 
-function scenario({meta,catalog,history:initial,policy,start,days,repeat,corpus,forcedMainSets}){
+function scenario({meta,catalog,history:initial,policy,start,days,repeat,corpus,forcedMainSets,strictRepeats}){
   const history=[...initial];
   const results=Object.fromEntries(environments.map(env=>[env,[]]));
   for(let n=0;n<days;n++){
@@ -216,13 +233,15 @@ function scenario({meta,catalog,history:initial,policy,start,days,repeat,corpus,
       const past=historyFor(history,di);
       let slate=null,tier=0;
       const {groups,reference}=catalog[environment];
-      for(;tier<3;tier++){
-        slate=selectDailyContentSlate(plan,groups,past,policy,tier,{reference});
+      const select=policy.progressive?selectProgressiveContentSlate:selectDailyContentSlate;
+      for(;tier<(strictRepeats?1:3);tier++){
+        slate=select(plan,groups,past,policy,tier,{reference});
         if(slate)break;
       }
       const slateRows=slate?.rows??null;
       const repeatedAnswers=slateRows?.filter(row=>row.card&&past.recentAnswers.has(answerKey(row))).length??0;
-      results[environment].push({rows:slateRows,comparison:slate?.comparison,tier,day,repeatedAnswers});
+      results[environment].push({rows:slateRows,comparison:slate?.comparison,tier,day,repeatedAnswers,floated:slate?.floated,
+        capRelaxed:slate?.capRelaxed,capEmergency:slate?.capEmergency,capReason:slate?.capReason});
       for(const r of slate?.rows??[])history.push({...r,day:di,slot:r.band,environment});
     }
   }
@@ -230,7 +249,7 @@ function scenario({meta,catalog,history:initial,policy,start,days,repeat,corpus,
 }
 
 export function replay(directory,{start='2026-12-09',days=23,replicates=5,arms,privateSlates,
-  sourceRetention=1,forceThinMain=false,corpus='elite-trophy-colour-stage-v11'}={}){
+  sourceRetention=1,forceThinMain=false,strictRepeats=false,corpus='elite-trophy-colour-stage-v11'}={}){
   const batches=JSON.parse(fs.readFileSync(path.join(directory,'batches.json'),'utf8'));
   if(!(sourceRetention>0&&sourceRetention<=1))throw Error('Invalid retained source fraction');
   const inventory=loadInventory(directory,batches,sourceRetention);
@@ -244,13 +263,13 @@ export function replay(directory,{start='2026-12-09',days=23,replicates=5,arms,p
   const initial=history.filter(row=>row.day<begin);
   const oldest=meta.toSorted((a,b)=>b.release_date.localeCompare(a.release_date)).slice(4);
   const forcedMainSets=forceThinMain?oldest.sort((a,b)=>Number(a.row_count)-Number(b.row_count)).slice(0,2).map(r=>r.set_id):[];
-  const output={start,days,replicates,corpus,sourceRetention,forcedMainSets,arms:{},baselineSourceParity:{}};
+  const output={start,days,replicates,corpus,sourceRetention,forcedMainSets,strictRepeats,arms:{},baselineSourceParity:{}};
   for(const policy of alternatives.filter(policy=>!arms||arms.includes(policy.name))){
     const catalog=indexInventory(inventory,policy);
     if(policy.quality&&!Object.values(catalog).some(e=>e.inventoryStats.tags))continue;
     const results=Object.fromEntries(environments.map(env=>[env,[]]));
     for(let repeat=0;repeat<replicates;repeat++){
-      const simulated=scenario({meta,catalog,history:initial,policy,start:begin,days,repeat,corpus,forcedMainSets});
+      const simulated=scenario({meta,catalog,history:initial,policy,start:begin,days,repeat,corpus,forcedMainSets,strictRepeats});
       for(const env of environments){
         results[env].push(...simulated[env]);
         if(privateSlates&&repeat===0)privateSlates.push(...simulated[env].map(r=>({
@@ -277,10 +296,11 @@ export function replay(directory,{start='2026-12-09',days=23,replicates=5,arms,p
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href){
-  const [directory,days,replicates,start,armList,retention,stress]=process.argv.slice(2);
+  const [directory,days,replicates,start,armList,retention,stress,repeatMode]=process.argv.slice(2);
   if(!directory)throw Error('Provide the private inventory export directory.');
   process.stdout.write(JSON.stringify(replay(directory,{
     days:days?Number(days):23,replicates:replicates?Number(replicates):5,start,arms:armList?.split(','),
     sourceRetention:retention?Number(retention):1,forceThinMain:stress==='thin-main',
+    strictRepeats:repeatMode==='strict-repeats',
   }),null,2)+'\n');
 }

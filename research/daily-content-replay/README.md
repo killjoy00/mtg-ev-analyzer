@@ -4,12 +4,14 @@ December 9, 2026. Selection research for [#1986](https://github.com/killjoy00/mt
 
 The [combined content and D24 acceptance](TWO-TRACKS.md) compares the content selector with and without the Daily composition optimizer on two inventories.
 
+The [third-round review](ROUND-3.md) tests the 95% Easy ceiling, grade boundaries, and progressive scarcity rules, and reports on scheduled-worker D24 acceptance.
+
 ## Decision
 
 Carry the `content-first` arm into a versioned Daily selector acceptance run. It combines a conservative screen for near-unanimous picks, an Easy–Medium boundary used at every draft position, and bounded preferences for credible draft decisions. The `content-first-95` arm is a stricter alternative, especially for Latest Set and Cube. The present inventory supports both in replay. Main has narrower pools with either option, especially with the 95% cap.
 
 - **Trivial picks.** Screen raw V7 trophy findability of 97.5% or higher across every slot. Apply the 95% raw threshold as a downweight below the hard ceiling. Also downweight a near-unanimous trophy pick when it has a material ratings lead, fits the pool's printed colors, and lacks a plausible V7 alternative. The corroborated rule alone misses examples like a highly predictable trophy card with a poor standalone strength margin. A raw cap alone also misses some lower-confidence packs with a single dominant option.
-- **Easy and Medium Regular.** Easy has predicted trophy match from 65% through 90% and expected grade of at least 80. Medium Regular has predicted match from 40% through 64.9% and expected grade from 75 through 89. Keep Split and Hard shapes independent. Apply the current two early Easy slots at scheduling time. Cutoffs are candidate research settings.
+- **Easy and Medium Regular.** Easy has predicted trophy match from 65% through 90% and expected grade of at least 80. Medium Regular has predicted match from 40% to below 65% and expected grade from 75 through 89. Keep Split and Hard shapes independent. Apply the current two early Easy slots at scheduling time. Cutoffs are candidate research settings.
 - **Easy quality.** Replace the all-or-nothing clear-Easy pool with weights. Favor two plausible choices when the trophy card has at least half the raw support, remains within one point of the standalone strength leader, and fits the draft after the first two picks. Keep a smaller preference for the existing clear-Easy signal. Use recent answer-card rotation across that eligible pool.
 - **Contested quality.** Give a candidate 1.5 times its ordinary draw weight when two credible monocolored cards present an evidenced choice between standalone card strength and fit in an established color. Use the same card-strength tables and offered/prior card fields across sets. Missing and complex mana costs yield no extra weight.
 

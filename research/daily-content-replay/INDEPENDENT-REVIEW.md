@@ -2,6 +2,8 @@
 
 December 9, 2026
 
+The [third-round review](ROUND-3.md) follows up on the Easy ceiling, Medium forgiveness, and the order of scarcity fallbacks.
+
 **Decision for review.** Continue evaluating the original D24 control and the content rules as distinct changes. The revised buckets show a plausible improvement in realized trophy-match separation. Improvement in both difficulty outcomes remains unconfirmed, and the 97.5% hard screen causes failures in depleted inventory. Treat the combined variant as a development candidate.
 
 ## Isolate the content rules

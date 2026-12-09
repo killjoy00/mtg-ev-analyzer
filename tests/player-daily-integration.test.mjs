@@ -144,8 +144,8 @@ test('cached live picker uses eight deterministic round draws and correct enviro
  for(const env of ['mixed','latest','powered-cube']){
   const plan=planPlayerDaily({metadata,day,environment:env,seed:'fixture:'+env}),cube=env==='powered-cube';
   const p={ctx:c,input:{day,corpusVersion:c.corpusVersion,difficultyVersion:'gameplay-risk-v1',servingPolicyVersion:'trophy-findability-12-v1'},plan,batches:['1']};
-  const run=async({ineligible=false}={})=>{
-   const seen=[],chosen=[];
+  const run=async({ineligible=false,developmentD24=false,prefetchFails=false,ineligibleAlternatives=false}={})=>{
+   const seen=[],chosen=[],alternatives=[];
    const query=async(sql,params)=>{
     if(sql===PLAYER_DAILY_CALENDAR_SQL)return {rows};
     if(sql===PLAYER_DAILY_SNAPSHOT_SQL)return {rows:[{snapshot_id:'144',serving_revision:'362'}]};
@@ -163,18 +163,43 @@ test('cached live picker uses eight deterministic round draws and correct enviro
      const row={puzzle_id:set_id+':'+pick_number,source_draft_hash:set_id+':'+pick_number,set_id,pick_number,slot,trophy:.45,score:.75,trophy_card_id:'card'+pick_number};
      chosen.push(row);return {rows:[row]};
     }
+    if(sql.startsWith('WITH d24_targets AS MATERIALIZED')){
+     assert.ok(developmentD24);
+     assert.match(sql,/LIMIT 32/);
+     assert.match(sql,/serving_revision=/);
+     if(prefetchFails)throw Error('Unavailable prefetch');
+     alternatives.push(...chosen.map((row,i)=>({...row,round:i+1,puzzle_id:row.puzzle_id+'-alternate',
+      source_draft_hash:row.source_draft_hash+'-alternate',clear_easy:false,trophy:.50,score:.79})));
+     return {rows:alternatives};
+    }
     if(sql.startsWith('WITH chosen AS MATERIALIZED')){
      assert.match(sql,/draft_run_pick_removals/);assert.match(sql,/corpus_source_exclusions/);assert.match(sql,/p.puzzle_id=z.puzzle_id OFFSET 0/);
-     return {rows:ineligible?chosen.slice(0,7):chosen};
+     const ids=JSON.parse('['+params.at(-1).slice(1,-1)+']');
+     const rows=[...chosen,...(ineligibleAlternatives?[]:alternatives)].filter(row=>ids.includes(row.puzzle_id));
+     return {rows:ineligible?rows.slice(0,7):rows};
     }
     throw Error('Unexpected cached query');
    };
-   const out=await selectPreparedPlayerDaily(query,p,{sources:['old'],decisions:['old:2']});
+   const out=await selectPreparedPlayerDaily(query,p,{sources:['old'],decisions:['old:2']},{developmentD24});
    assert.equal(seen.length,8);assert.equal(new Set(out.map(r=>r.source_draft_hash)).size,8);
    return playerDailyReceipt(p,out,'decision_and_source');
   };
   const a=await run(),b=await run();assert.deepEqual(a,b);
   await assert.rejects(run({ineligible:true}),error=>error.playerDailyReason==='cached_choice_ineligible');
+  const optimized=await run({developmentD24:true});
+  assert.equal(optimized.d24.prefetched,8);
+  assert.ok(optimized.d24.evaluations<=24);
+  assert.ok(optimized.d24.after.balance<=optimized.d24.before.balance);
+  assert.deepEqual(optimized.rounds.map(r=>r.served_slot),a.rounds.map(r=>r.served_slot));
+  assert.deepEqual(await run({developmentD24:true}),optimized);
+  const guarded=await run({developmentD24:true,prefetchFails:true});
+  assert.equal(guarded.d24.skipped,'prefetch_unavailable');
+  assert.deepEqual(guarded.rounds,a.rounds);
+  assert.ok(optimized.d24.accepted>0);
+  const recovered=await run({developmentD24:true,ineligibleAlternatives:true});
+  assert.equal(recovered.d24.skipped,'optimized_ineligible');
+  assert.deepEqual(recovered.rounds,a.rounds);
+  await assert.rejects(run({developmentD24:true,ineligible:true}),error=>error.playerDailyReason==='cached_choice_ineligible');
   assert.equal(a.rounds.filter(r=>r.served_slot==='easy').length,2);
   assert.equal(a.rounds.filter(r=>r.served_slot==='hard').length,1);
   assert.ok(a.rounds.every(r=>!r.slot_fallback));

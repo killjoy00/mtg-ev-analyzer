@@ -1,0 +1,1153 @@
+cohort,policy,environment,category,cells,answers,actual_trophy_match_pct,actual_mean_grade,actual_miss_grade
+Nov 18–Dec 5 (earlier refit),current,All environments,Easy,44,3375,80.71,84.56,18.78
+Nov 18–Dec 5 (earlier refit),current,All environments,Medium Regular,59,4508,64.45,80.73,45.51
+Nov 18–Dec 5 (earlier refit),current,All environments,Medium Split,39,3161,33.93,85.69,78.34
+Nov 18–Dec 5 (earlier refit),current,All environments,Hard,59,5086,44.29,67.49,40.81
+Nov 18–Dec 5 (earlier refit),easy-85-grade-current,All environments,Easy,49,3547,77.66,83.00,23.30
+Nov 18–Dec 5 (earlier refit),easy-85-grade-current,All environments,Medium Regular,31,2387,57.93,82.18,57.46
+Nov 18–Dec 5 (earlier refit),easy-85-grade-current,All environments,Medium Split,39,3161,33.93,85.69,78.34
+Nov 18–Dec 5 (earlier refit),easy-85-grade-current,All environments,Hard,59,5086,44.29,67.49,40.81
+Nov 18–Dec 5 (earlier refit),easy-85-medium-max-85,All environments,Easy,49,3547,77.66,83.00,23.30
+Nov 18–Dec 5 (earlier refit),easy-85-medium-max-85,All environments,Medium Regular,26,2008,59.03,80.66,52.82
+Nov 18–Dec 5 (earlier refit),easy-85-medium-max-85,All environments,Medium Split,39,3161,33.93,85.69,78.34
+Nov 18–Dec 5 (earlier refit),easy-85-medium-max-85,All environments,Hard,59,5086,44.29,67.49,40.81
+Nov 18–Dec 5 (earlier refit),easy-85-easy-min-84-medium-max-85,All environments,Easy,16,1131,86.84,89.69,21.71
+Nov 18–Dec 5 (earlier refit),easy-85-easy-min-84-medium-max-85,All environments,Medium Regular,26,2008,59.03,80.66,52.82
+Nov 18–Dec 5 (earlier refit),easy-85-easy-min-84-medium-max-85,All environments,Medium Split,39,3161,33.93,85.69,78.34
+Nov 18–Dec 5 (earlier refit),easy-85-easy-min-84-medium-max-85,All environments,Hard,59,5086,44.29,67.49,40.81
+Nov 18–Dec 5 (earlier refit),easy-85-easy-min-85-medium-max-84,All environments,Easy,11,752,85.94,89.12,22.46
+Nov 18–Dec 5 (earlier refit),easy-85-easy-min-85-medium-max-84,All environments,Medium Regular,26,2008,59.03,80.66,52.82
+Nov 18–Dec 5 (earlier refit),easy-85-easy-min-85-medium-max-84,All environments,Medium Split,39,3161,33.93,85.69,78.34
+Nov 18–Dec 5 (earlier refit),easy-85-easy-min-85-medium-max-84,All environments,Hard,59,5086,44.29,67.49,40.81
+Nov 18–Dec 5 (earlier refit),easy-85-medium-miss-max-65,All environments,Easy,49,3547,77.66,83.00,23.30
+Nov 18–Dec 5 (earlier refit),easy-85-medium-miss-max-65,All environments,Medium Regular,24,1826,59.63,79.79,49.60
+Nov 18–Dec 5 (earlier refit),easy-85-medium-miss-max-65,All environments,Medium Split,39,3161,33.93,85.69,78.34
+Nov 18–Dec 5 (earlier refit),easy-85-medium-miss-max-65,All environments,Hard,59,5086,44.29,67.49,40.81
+Nov 18–Dec 5 (earlier refit),easy-90-grade-current,All environments,Easy,57,4211,78.39,83.25,21.53
+Nov 18–Dec 5 (earlier refit),easy-90-grade-current,All environments,Medium Regular,31,2387,57.93,82.18,57.46
+Nov 18–Dec 5 (earlier refit),easy-90-grade-current,All environments,Medium Split,39,3161,33.93,85.69,78.34
+Nov 18–Dec 5 (earlier refit),easy-90-grade-current,All environments,Hard,59,5086,44.29,67.49,40.81
+Nov 18–Dec 5 (earlier refit),easy-90-medium-max-85,All environments,Easy,57,4211,78.39,83.25,21.53
+Nov 18–Dec 5 (earlier refit),easy-90-medium-max-85,All environments,Medium Regular,26,2008,59.03,80.66,52.82
+Nov 18–Dec 5 (earlier refit),easy-90-medium-max-85,All environments,Medium Split,39,3161,33.93,85.69,78.34
+Nov 18–Dec 5 (earlier refit),easy-90-medium-max-85,All environments,Hard,59,5086,44.29,67.49,40.81
+Nov 18–Dec 5 (earlier refit),easy-90-easy-min-84-medium-max-85,All environments,Easy,24,1795,85.51,88.04,16.73
+Nov 18–Dec 5 (earlier refit),easy-90-easy-min-84-medium-max-85,All environments,Medium Regular,26,2008,59.03,80.66,52.82
+Nov 18–Dec 5 (earlier refit),easy-90-easy-min-84-medium-max-85,All environments,Medium Split,39,3161,33.93,85.69,78.34
+Nov 18–Dec 5 (earlier refit),easy-90-easy-min-84-medium-max-85,All environments,Hard,59,5086,44.29,67.49,40.81
+Nov 18–Dec 5 (earlier refit),easy-90-easy-min-85-medium-max-84,All environments,Easy,19,1416,84.64,87.28,16.16
+Nov 18–Dec 5 (earlier refit),easy-90-easy-min-85-medium-max-84,All environments,Medium Regular,26,2008,59.03,80.66,52.82
+Nov 18–Dec 5 (earlier refit),easy-90-easy-min-85-medium-max-84,All environments,Medium Split,39,3161,33.93,85.69,78.34
+Nov 18–Dec 5 (earlier refit),easy-90-easy-min-85-medium-max-84,All environments,Hard,59,5086,44.29,67.49,40.81
+Nov 18–Dec 5 (earlier refit),easy-90-medium-miss-max-65,All environments,Easy,57,4211,78.39,83.25,21.53
+Nov 18–Dec 5 (earlier refit),easy-90-medium-miss-max-65,All environments,Medium Regular,24,1826,59.63,79.79,49.60
+Nov 18–Dec 5 (earlier refit),easy-90-medium-miss-max-65,All environments,Medium Split,39,3161,33.93,85.69,78.34
+Nov 18–Dec 5 (earlier refit),easy-90-medium-miss-max-65,All environments,Hard,59,5086,44.29,67.49,40.81
+Nov 18–Dec 5 (earlier refit),easy-95-grade-current,All environments,Easy,65,4812,79.93,84.26,20.57
+Nov 18–Dec 5 (earlier refit),easy-95-grade-current,All environments,Medium Regular,31,2387,57.93,82.18,57.46
+Nov 18–Dec 5 (earlier refit),easy-95-grade-current,All environments,Medium Split,39,3161,33.93,85.69,78.34
+Nov 18–Dec 5 (earlier refit),easy-95-grade-current,All environments,Hard,59,5086,44.29,67.49,40.81
+Nov 18–Dec 5 (earlier refit),easy-95-medium-max-85,All environments,Easy,65,4812,79.93,84.26,20.57
+Nov 18–Dec 5 (earlier refit),easy-95-medium-max-85,All environments,Medium Regular,26,2008,59.03,80.66,52.82
+Nov 18–Dec 5 (earlier refit),easy-95-medium-max-85,All environments,Medium Split,39,3161,33.93,85.69,78.34
+Nov 18–Dec 5 (earlier refit),easy-95-medium-max-85,All environments,Hard,59,5086,44.29,67.49,40.81
+Nov 18–Dec 5 (earlier refit),easy-95-easy-min-84-medium-max-85,All environments,Easy,32,2396,86.84,88.90,14.88
+Nov 18–Dec 5 (earlier refit),easy-95-easy-min-84-medium-max-85,All environments,Medium Regular,26,2008,59.03,80.66,52.82
+Nov 18–Dec 5 (earlier refit),easy-95-easy-min-84-medium-max-85,All environments,Medium Split,39,3161,33.93,85.69,78.34
+Nov 18–Dec 5 (earlier refit),easy-95-easy-min-84-medium-max-85,All environments,Hard,59,5086,44.29,67.49,40.81
+Nov 18–Dec 5 (earlier refit),easy-95-easy-min-85-medium-max-84,All environments,Easy,27,2017,86.48,88.52,14.15
+Nov 18–Dec 5 (earlier refit),easy-95-easy-min-85-medium-max-84,All environments,Medium Regular,26,2008,59.03,80.66,52.82
+Nov 18–Dec 5 (earlier refit),easy-95-easy-min-85-medium-max-84,All environments,Medium Split,39,3161,33.93,85.69,78.34
+Nov 18–Dec 5 (earlier refit),easy-95-easy-min-85-medium-max-84,All environments,Hard,59,5086,44.29,67.49,40.81
+Nov 18–Dec 5 (earlier refit),easy-95-medium-miss-max-65,All environments,Easy,65,4812,79.93,84.26,20.57
+Nov 18–Dec 5 (earlier refit),easy-95-medium-miss-max-65,All environments,Medium Regular,24,1826,59.63,79.79,49.60
+Nov 18–Dec 5 (earlier refit),easy-95-medium-miss-max-65,All environments,Medium Split,39,3161,33.93,85.69,78.34
+Nov 18–Dec 5 (earlier refit),easy-95-medium-miss-max-65,All environments,Hard,59,5086,44.29,67.49,40.81
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-82-medium-max-85,All environments,Easy,37,2729,81.87,85.40,18.62
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-82-medium-max-85,All environments,Medium Regular,26,2008,59.03,80.66,52.82
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-82-medium-max-85,All environments,Medium Split,39,3161,33.93,85.69,78.34
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-82-medium-max-85,All environments,Hard,59,5086,44.29,67.49,40.81
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-82-medium-miss-max-65,All environments,Easy,37,2729,81.87,85.40,18.62
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-82-medium-miss-max-65,All environments,Medium Regular,24,1826,59.63,79.79,49.60
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-82-medium-miss-max-65,All environments,Medium Split,39,3161,33.93,85.69,78.34
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-82-medium-miss-max-65,All environments,Hard,59,5086,44.29,67.49,40.81
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-83-medium-max-85,All environments,Easy,31,2308,84.77,87.65,17.87
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-83-medium-max-85,All environments,Medium Regular,26,2008,59.03,80.66,52.82
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-83-medium-max-85,All environments,Medium Split,39,3161,33.93,85.69,78.34
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-83-medium-max-85,All environments,Hard,59,5086,44.29,67.49,40.81
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-83-medium-miss-max-65,All environments,Easy,31,2308,84.77,87.65,17.87
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-83-medium-miss-max-65,All environments,Medium Regular,24,1826,59.63,79.79,49.60
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-83-medium-miss-max-65,All environments,Medium Split,39,3161,33.93,85.69,78.34
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-83-medium-miss-max-65,All environments,Hard,59,5086,44.29,67.49,40.81
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-82-medium-max-85,All environments,Easy,45,3330,83.47,86.48,17.29
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-82-medium-max-85,All environments,Medium Regular,26,2008,59.03,80.66,52.82
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-82-medium-max-85,All environments,Medium Split,39,3161,33.93,85.69,78.34
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-82-medium-max-85,All environments,Hard,59,5086,44.29,67.49,40.81
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-82-medium-miss-max-65,All environments,Easy,45,3330,83.47,86.48,17.29
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-82-medium-miss-max-65,All environments,Medium Regular,24,1826,59.63,79.79,49.60
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-82-medium-miss-max-65,All environments,Medium Split,39,3161,33.93,85.69,78.34
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-82-medium-miss-max-65,All environments,Hard,59,5086,44.29,67.49,40.81
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-83-medium-max-85,All environments,Easy,39,2909,86.02,88.44,16.23
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-83-medium-max-85,All environments,Medium Regular,26,2008,59.03,80.66,52.82
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-83-medium-max-85,All environments,Medium Split,39,3161,33.93,85.69,78.34
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-83-medium-max-85,All environments,Hard,59,5086,44.29,67.49,40.81
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-83-medium-miss-max-65,All environments,Easy,39,2909,86.02,88.44,16.23
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-83-medium-miss-max-65,All environments,Medium Regular,24,1826,59.63,79.79,49.60
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-83-medium-miss-max-65,All environments,Medium Split,39,3161,33.93,85.69,78.34
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-83-medium-miss-max-65,All environments,Hard,59,5086,44.29,67.49,40.81
+Nov 18–Dec 5 (earlier refit),current,Main,Easy,11,978,80.66,83.26,13.04
+Nov 18–Dec 5 (earlier refit),current,Main,Medium Regular,15,1233,63.65,76.63,35.89
+Nov 18–Dec 5 (earlier refit),current,Main,Medium Split,13,1067,30.31,77.78,68.01
+Nov 18–Dec 5 (earlier refit),current,Main,Hard,39,3449,43.66,64.09,35.88
+Nov 18–Dec 5 (earlier refit),easy-85-grade-current,Main,Easy,15,1195,73.78,79.30,20.50
+Nov 18–Dec 5 (earlier refit),easy-85-grade-current,Main,Medium Regular,5,467,54.97,76.83,47.89
+Nov 18–Dec 5 (earlier refit),easy-85-grade-current,Main,Medium Split,13,1067,30.31,77.78,68.01
+Nov 18–Dec 5 (earlier refit),easy-85-grade-current,Main,Hard,39,3449,43.66,64.09,35.88
+Nov 18–Dec 5 (earlier refit),easy-85-medium-max-85,Main,Easy,15,1195,73.78,79.30,20.50
+Nov 18–Dec 5 (earlier refit),easy-85-medium-max-85,Main,Medium Regular,5,467,54.97,76.83,47.89
+Nov 18–Dec 5 (earlier refit),easy-85-medium-max-85,Main,Medium Split,13,1067,30.31,77.78,68.01
+Nov 18–Dec 5 (earlier refit),easy-85-medium-max-85,Main,Hard,39,3449,43.66,64.09,35.88
+Nov 18–Dec 5 (earlier refit),easy-85-easy-min-84-medium-max-85,Main,Easy,2,151,80.54,85.24,26.03
+Nov 18–Dec 5 (earlier refit),easy-85-easy-min-84-medium-max-85,Main,Medium Regular,5,467,54.97,76.83,47.89
+Nov 18–Dec 5 (earlier refit),easy-85-easy-min-84-medium-max-85,Main,Medium Split,13,1067,30.31,77.78,68.01
+Nov 18–Dec 5 (earlier refit),easy-85-easy-min-84-medium-max-85,Main,Hard,39,3449,43.66,64.09,35.88
+Nov 18–Dec 5 (earlier refit),easy-85-easy-min-85-medium-max-84,Main,Easy,0,0,,,
+Nov 18–Dec 5 (earlier refit),easy-85-easy-min-85-medium-max-84,Main,Medium Regular,5,467,54.97,76.83,47.89
+Nov 18–Dec 5 (earlier refit),easy-85-easy-min-85-medium-max-84,Main,Medium Split,13,1067,30.31,77.78,68.01
+Nov 18–Dec 5 (earlier refit),easy-85-easy-min-85-medium-max-84,Main,Hard,39,3449,43.66,64.09,35.88
+Nov 18–Dec 5 (earlier refit),easy-85-medium-miss-max-65,Main,Easy,15,1195,73.78,79.30,20.50
+Nov 18–Dec 5 (earlier refit),easy-85-medium-miss-max-65,Main,Medium Regular,5,467,54.97,76.83,47.89
+Nov 18–Dec 5 (earlier refit),easy-85-medium-miss-max-65,Main,Medium Split,13,1067,30.31,77.78,68.01
+Nov 18–Dec 5 (earlier refit),easy-85-medium-miss-max-65,Main,Hard,39,3449,43.66,64.09,35.88
+Nov 18–Dec 5 (earlier refit),easy-90-grade-current,Main,Easy,17,1385,74.72,79.86,19.66
+Nov 18–Dec 5 (earlier refit),easy-90-grade-current,Main,Medium Regular,5,467,54.97,76.83,47.89
+Nov 18–Dec 5 (earlier refit),easy-90-grade-current,Main,Medium Split,13,1067,30.31,77.78,68.01
+Nov 18–Dec 5 (earlier refit),easy-90-grade-current,Main,Hard,39,3449,43.66,64.09,35.88
+Nov 18–Dec 5 (earlier refit),easy-90-medium-max-85,Main,Easy,17,1385,74.72,79.86,19.66
+Nov 18–Dec 5 (earlier refit),easy-90-medium-max-85,Main,Medium Regular,5,467,54.97,76.83,47.89
+Nov 18–Dec 5 (earlier refit),easy-90-medium-max-85,Main,Medium Split,13,1067,30.31,77.78,68.01
+Nov 18–Dec 5 (earlier refit),easy-90-medium-max-85,Main,Hard,39,3449,43.66,64.09,35.88
+Nov 18–Dec 5 (earlier refit),easy-90-easy-min-84-medium-max-85,Main,Easy,4,341,81.17,84.67,18.60
+Nov 18–Dec 5 (earlier refit),easy-90-easy-min-84-medium-max-85,Main,Medium Regular,5,467,54.97,76.83,47.89
+Nov 18–Dec 5 (earlier refit),easy-90-easy-min-84-medium-max-85,Main,Medium Split,13,1067,30.31,77.78,68.01
+Nov 18–Dec 5 (earlier refit),easy-90-easy-min-84-medium-max-85,Main,Hard,39,3449,43.66,64.09,35.88
+Nov 18–Dec 5 (earlier refit),easy-90-easy-min-85-medium-max-84,Main,Easy,2,190,81.80,84.10,13.08
+Nov 18–Dec 5 (earlier refit),easy-90-easy-min-85-medium-max-84,Main,Medium Regular,5,467,54.97,76.83,47.89
+Nov 18–Dec 5 (earlier refit),easy-90-easy-min-85-medium-max-84,Main,Medium Split,13,1067,30.31,77.78,68.01
+Nov 18–Dec 5 (earlier refit),easy-90-easy-min-85-medium-max-84,Main,Hard,39,3449,43.66,64.09,35.88
+Nov 18–Dec 5 (earlier refit),easy-90-medium-miss-max-65,Main,Easy,17,1385,74.72,79.86,19.66
+Nov 18–Dec 5 (earlier refit),easy-90-medium-miss-max-65,Main,Medium Regular,5,467,54.97,76.83,47.89
+Nov 18–Dec 5 (earlier refit),easy-90-medium-miss-max-65,Main,Medium Split,13,1067,30.31,77.78,68.01
+Nov 18–Dec 5 (earlier refit),easy-90-medium-miss-max-65,Main,Hard,39,3449,43.66,64.09,35.88
+Nov 18–Dec 5 (earlier refit),easy-95-grade-current,Main,Easy,18,1500,74.82,79.73,18.51
+Nov 18–Dec 5 (earlier refit),easy-95-grade-current,Main,Medium Regular,5,467,54.97,76.83,47.89
+Nov 18–Dec 5 (earlier refit),easy-95-grade-current,Main,Medium Split,13,1067,30.31,77.78,68.01
+Nov 18–Dec 5 (earlier refit),easy-95-grade-current,Main,Hard,39,3449,43.66,64.09,35.88
+Nov 18–Dec 5 (earlier refit),easy-95-medium-max-85,Main,Easy,18,1500,74.82,79.73,18.51
+Nov 18–Dec 5 (earlier refit),easy-95-medium-max-85,Main,Medium Regular,5,467,54.97,76.83,47.89
+Nov 18–Dec 5 (earlier refit),easy-95-medium-max-85,Main,Medium Split,13,1067,30.31,77.78,68.01
+Nov 18–Dec 5 (earlier refit),easy-95-medium-max-85,Main,Hard,39,3449,43.66,64.09,35.88
+Nov 18–Dec 5 (earlier refit),easy-95-easy-min-84-medium-max-85,Main,Easy,5,456,80.24,83.22,14.41
+Nov 18–Dec 5 (earlier refit),easy-95-easy-min-84-medium-max-85,Main,Medium Regular,5,467,54.97,76.83,47.89
+Nov 18–Dec 5 (earlier refit),easy-95-easy-min-84-medium-max-85,Main,Medium Split,13,1067,30.31,77.78,68.01
+Nov 18–Dec 5 (earlier refit),easy-95-easy-min-84-medium-max-85,Main,Hard,39,3449,43.66,64.09,35.88
+Nov 18–Dec 5 (earlier refit),easy-95-easy-min-85-medium-max-84,Main,Easy,3,305,80.04,81.87,9.30
+Nov 18–Dec 5 (earlier refit),easy-95-easy-min-85-medium-max-84,Main,Medium Regular,5,467,54.97,76.83,47.89
+Nov 18–Dec 5 (earlier refit),easy-95-easy-min-85-medium-max-84,Main,Medium Split,13,1067,30.31,77.78,68.01
+Nov 18–Dec 5 (earlier refit),easy-95-easy-min-85-medium-max-84,Main,Hard,39,3449,43.66,64.09,35.88
+Nov 18–Dec 5 (earlier refit),easy-95-medium-miss-max-65,Main,Easy,18,1500,74.82,79.73,18.51
+Nov 18–Dec 5 (earlier refit),easy-95-medium-miss-max-65,Main,Medium Regular,5,467,54.97,76.83,47.89
+Nov 18–Dec 5 (earlier refit),easy-95-medium-miss-max-65,Main,Medium Split,13,1067,30.31,77.78,68.01
+Nov 18–Dec 5 (earlier refit),easy-95-medium-miss-max-65,Main,Hard,39,3449,43.66,64.09,35.88
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-82-medium-max-85,Main,Easy,7,570,80.61,83.97,17.37
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-82-medium-max-85,Main,Medium Regular,5,467,54.97,76.83,47.89
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-82-medium-max-85,Main,Medium Split,13,1067,30.31,77.78,68.01
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-82-medium-max-85,Main,Hard,39,3449,43.66,64.09,35.88
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-82-medium-miss-max-65,Main,Easy,7,570,80.61,83.97,17.37
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-82-medium-miss-max-65,Main,Medium Regular,5,467,54.97,76.83,47.89
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-82-medium-miss-max-65,Main,Medium Split,13,1067,30.31,77.78,68.01
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-82-medium-miss-max-65,Main,Hard,39,3449,43.66,64.09,35.88
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-83-medium-max-85,Main,Easy,5,420,81.14,84.19,16.45
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-83-medium-max-85,Main,Medium Regular,5,467,54.97,76.83,47.89
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-83-medium-max-85,Main,Medium Split,13,1067,30.31,77.78,68.01
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-83-medium-max-85,Main,Hard,39,3449,43.66,64.09,35.88
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-83-medium-miss-max-65,Main,Easy,5,420,81.14,84.19,16.45
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-83-medium-miss-max-65,Main,Medium Regular,5,467,54.97,76.83,47.89
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-83-medium-miss-max-65,Main,Medium Split,13,1067,30.31,77.78,68.01
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-83-medium-miss-max-65,Main,Hard,39,3449,43.66,64.09,35.88
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-82-medium-max-85,Main,Easy,8,685,80.10,83.15,14.78
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-82-medium-max-85,Main,Medium Regular,5,467,54.97,76.83,47.89
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-82-medium-max-85,Main,Medium Split,13,1067,30.31,77.78,68.01
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-82-medium-max-85,Main,Hard,39,3449,43.66,64.09,35.88
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-82-medium-miss-max-65,Main,Easy,8,685,80.10,83.15,14.78
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-82-medium-miss-max-65,Main,Medium Regular,5,467,54.97,76.83,47.89
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-82-medium-miss-max-65,Main,Medium Split,13,1067,30.31,77.78,68.01
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-82-medium-miss-max-65,Main,Hard,39,3449,43.66,64.09,35.88
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-83-medium-max-85,Main,Easy,6,535,80.37,83.06,13.35
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-83-medium-max-85,Main,Medium Regular,5,467,54.97,76.83,47.89
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-83-medium-max-85,Main,Medium Split,13,1067,30.31,77.78,68.01
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-83-medium-max-85,Main,Hard,39,3449,43.66,64.09,35.88
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-83-medium-miss-max-65,Main,Easy,6,535,80.37,83.06,13.35
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-83-medium-miss-max-65,Main,Medium Regular,5,467,54.97,76.83,47.89
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-83-medium-miss-max-65,Main,Medium Split,13,1067,30.31,77.78,68.01
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-83-medium-miss-max-65,Main,Hard,39,3449,43.66,64.09,35.88
+Nov 18–Dec 5 (earlier refit),current,Latest Set,Easy,26,1814,80.44,84.96,22.68
+Nov 18–Dec 5 (earlier refit),current,Latest Set,Medium Regular,26,1879,64.29,81.93,48.48
+Nov 18–Dec 5 (earlier refit),current,Latest Set,Medium Split,19,1494,36.67,90.90,86.24
+Nov 18–Dec 5 (earlier refit),current,Latest Set,Hard,3,254,45.79,78.70,59.61
+Nov 18–Dec 5 (earlier refit),easy-85-grade-current,Latest Set,Easy,25,1664,77.60,83.50,26.11
+Nov 18–Dec 5 (earlier refit),easy-85-grade-current,Latest Set,Medium Regular,12,825,53.76,83.55,65.05
+Nov 18–Dec 5 (earlier refit),easy-85-grade-current,Latest Set,Medium Split,19,1494,36.67,90.90,86.24
+Nov 18–Dec 5 (earlier refit),easy-85-grade-current,Latest Set,Hard,3,254,45.79,78.70,59.61
+Nov 18–Dec 5 (earlier refit),easy-85-medium-max-85,Latest Set,Easy,25,1664,77.60,83.50,26.11
+Nov 18–Dec 5 (earlier refit),easy-85-medium-max-85,Latest Set,Medium Regular,9,629,54.33,81.24,60.35
+Nov 18–Dec 5 (earlier refit),easy-85-medium-max-85,Latest Set,Medium Split,19,1494,36.67,90.90,86.24
+Nov 18–Dec 5 (earlier refit),easy-85-medium-max-85,Latest Set,Hard,3,254,45.79,78.70,59.61
+Nov 18–Dec 5 (earlier refit),easy-85-easy-min-84-medium-max-85,Latest Set,Easy,11,757,89.48,91.87,22.33
+Nov 18–Dec 5 (earlier refit),easy-85-easy-min-84-medium-max-85,Latest Set,Medium Regular,9,629,54.33,81.24,60.35
+Nov 18–Dec 5 (earlier refit),easy-85-easy-min-84-medium-max-85,Latest Set,Medium Split,19,1494,36.67,90.90,86.24
+Nov 18–Dec 5 (earlier refit),easy-85-easy-min-84-medium-max-85,Latest Set,Hard,3,254,45.79,78.70,59.61
+Nov 18–Dec 5 (earlier refit),easy-85-easy-min-85-medium-max-84,Latest Set,Easy,9,621,87.96,90.78,23.14
+Nov 18–Dec 5 (earlier refit),easy-85-easy-min-85-medium-max-84,Latest Set,Medium Regular,9,629,54.33,81.24,60.35
+Nov 18–Dec 5 (earlier refit),easy-85-easy-min-85-medium-max-84,Latest Set,Medium Split,19,1494,36.67,90.90,86.24
+Nov 18–Dec 5 (earlier refit),easy-85-easy-min-85-medium-max-84,Latest Set,Hard,3,254,45.79,78.70,59.61
+Nov 18–Dec 5 (earlier refit),easy-85-medium-miss-max-65,Latest Set,Easy,25,1664,77.60,83.50,26.11
+Nov 18–Dec 5 (earlier refit),easy-85-medium-miss-max-65,Latest Set,Medium Regular,7,447,55.02,78.40,51.74
+Nov 18–Dec 5 (earlier refit),easy-85-medium-miss-max-65,Latest Set,Medium Split,19,1494,36.67,90.90,86.24
+Nov 18–Dec 5 (earlier refit),easy-85-medium-miss-max-65,Latest Set,Hard,3,254,45.79,78.70,59.61
+Nov 18–Dec 5 (earlier refit),easy-90-grade-current,Latest Set,Easy,30,2026,79.52,84.64,24.59
+Nov 18–Dec 5 (earlier refit),easy-90-grade-current,Latest Set,Medium Regular,12,825,53.76,83.55,65.05
+Nov 18–Dec 5 (earlier refit),easy-90-grade-current,Latest Set,Medium Split,19,1494,36.67,90.90,86.24
+Nov 18–Dec 5 (earlier refit),easy-90-grade-current,Latest Set,Hard,3,254,45.79,78.70,59.61
+Nov 18–Dec 5 (earlier refit),easy-90-medium-max-85,Latest Set,Easy,30,2026,79.52,84.64,24.59
+Nov 18–Dec 5 (earlier refit),easy-90-medium-max-85,Latest Set,Medium Regular,9,629,54.33,81.24,60.35
+Nov 18–Dec 5 (earlier refit),easy-90-medium-max-85,Latest Set,Medium Split,19,1494,36.67,90.90,86.24
+Nov 18–Dec 5 (earlier refit),easy-90-medium-max-85,Latest Set,Hard,3,254,45.79,78.70,59.61
+Nov 18–Dec 5 (earlier refit),easy-90-easy-min-84-medium-max-85,Latest Set,Easy,16,1119,89.37,91.39,18.55
+Nov 18–Dec 5 (earlier refit),easy-90-easy-min-84-medium-max-85,Latest Set,Medium Regular,9,629,54.33,81.24,60.35
+Nov 18–Dec 5 (earlier refit),easy-90-easy-min-84-medium-max-85,Latest Set,Medium Split,19,1494,36.67,90.90,86.24
+Nov 18–Dec 5 (earlier refit),easy-90-easy-min-84-medium-max-85,Latest Set,Hard,3,254,45.79,78.70,59.61
+Nov 18–Dec 5 (earlier refit),easy-90-easy-min-85-medium-max-84,Latest Set,Easy,14,983,88.37,90.63,18.90
+Nov 18–Dec 5 (earlier refit),easy-90-easy-min-85-medium-max-84,Latest Set,Medium Regular,9,629,54.33,81.24,60.35
+Nov 18–Dec 5 (earlier refit),easy-90-easy-min-85-medium-max-84,Latest Set,Medium Split,19,1494,36.67,90.90,86.24
+Nov 18–Dec 5 (earlier refit),easy-90-easy-min-85-medium-max-84,Latest Set,Hard,3,254,45.79,78.70,59.61
+Nov 18–Dec 5 (earlier refit),easy-90-medium-miss-max-65,Latest Set,Easy,30,2026,79.52,84.64,24.59
+Nov 18–Dec 5 (earlier refit),easy-90-medium-miss-max-65,Latest Set,Medium Regular,7,447,55.02,78.40,51.74
+Nov 18–Dec 5 (earlier refit),easy-90-medium-miss-max-65,Latest Set,Medium Split,19,1494,36.67,90.90,86.24
+Nov 18–Dec 5 (earlier refit),easy-90-medium-miss-max-65,Latest Set,Hard,3,254,45.79,78.70,59.61
+Nov 18–Dec 5 (earlier refit),easy-95-grade-current,Latest Set,Easy,37,2512,82.05,86.32,23.32
+Nov 18–Dec 5 (earlier refit),easy-95-grade-current,Latest Set,Medium Regular,12,825,53.76,83.55,65.05
+Nov 18–Dec 5 (earlier refit),easy-95-grade-current,Latest Set,Medium Split,19,1494,36.67,90.90,86.24
+Nov 18–Dec 5 (earlier refit),easy-95-grade-current,Latest Set,Hard,3,254,45.79,78.70,59.61
+Nov 18–Dec 5 (earlier refit),easy-95-medium-max-85,Latest Set,Easy,37,2512,82.05,86.32,23.32
+Nov 18–Dec 5 (earlier refit),easy-95-medium-max-85,Latest Set,Medium Regular,9,629,54.33,81.24,60.35
+Nov 18–Dec 5 (earlier refit),easy-95-medium-max-85,Latest Set,Medium Split,19,1494,36.67,90.90,86.24
+Nov 18–Dec 5 (earlier refit),easy-95-medium-max-85,Latest Set,Hard,3,254,45.79,78.70,59.61
+Nov 18–Dec 5 (earlier refit),easy-95-easy-min-84-medium-max-85,Latest Set,Easy,23,1605,90.45,92.03,16.30
+Nov 18–Dec 5 (earlier refit),easy-95-easy-min-84-medium-max-85,Latest Set,Medium Regular,9,629,54.33,81.24,60.35
+Nov 18–Dec 5 (earlier refit),easy-95-easy-min-84-medium-max-85,Latest Set,Medium Split,19,1494,36.67,90.90,86.24
+Nov 18–Dec 5 (earlier refit),easy-95-easy-min-84-medium-max-85,Latest Set,Hard,3,254,45.79,78.70,59.61
+Nov 18–Dec 5 (earlier refit),easy-95-easy-min-85-medium-max-84,Latest Set,Easy,21,1469,89.88,91.58,16.50
+Nov 18–Dec 5 (earlier refit),easy-95-easy-min-85-medium-max-84,Latest Set,Medium Regular,9,629,54.33,81.24,60.35
+Nov 18–Dec 5 (earlier refit),easy-95-easy-min-85-medium-max-84,Latest Set,Medium Split,19,1494,36.67,90.90,86.24
+Nov 18–Dec 5 (earlier refit),easy-95-easy-min-85-medium-max-84,Latest Set,Hard,3,254,45.79,78.70,59.61
+Nov 18–Dec 5 (earlier refit),easy-95-medium-miss-max-65,Latest Set,Easy,37,2512,82.05,86.32,23.32
+Nov 18–Dec 5 (earlier refit),easy-95-medium-miss-max-65,Latest Set,Medium Regular,7,447,55.02,78.40,51.74
+Nov 18–Dec 5 (earlier refit),easy-95-medium-miss-max-65,Latest Set,Medium Split,19,1494,36.67,90.90,86.24
+Nov 18–Dec 5 (earlier refit),easy-95-medium-miss-max-65,Latest Set,Hard,3,254,45.79,78.70,59.61
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-82-medium-max-85,Latest Set,Easy,23,1571,83.31,86.98,21.53
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-82-medium-max-85,Latest Set,Medium Regular,9,629,54.33,81.24,60.35
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-82-medium-max-85,Latest Set,Medium Split,19,1494,36.67,90.90,86.24
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-82-medium-max-85,Latest Set,Hard,3,254,45.79,78.70,59.61
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-82-medium-miss-max-65,Latest Set,Easy,23,1571,83.31,86.98,21.53
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-82-medium-miss-max-65,Latest Set,Medium Regular,7,447,55.02,78.40,51.74
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-82-medium-miss-max-65,Latest Set,Medium Split,19,1494,36.67,90.90,86.24
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-82-medium-miss-max-65,Latest Set,Hard,3,254,45.79,78.70,59.61
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-83-medium-max-85,Latest Set,Easy,19,1300,88.08,90.78,21.90
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-83-medium-max-85,Latest Set,Medium Regular,9,629,54.33,81.24,60.35
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-83-medium-max-85,Latest Set,Medium Split,19,1494,36.67,90.90,86.24
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-83-medium-max-85,Latest Set,Hard,3,254,45.79,78.70,59.61
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-83-medium-miss-max-65,Latest Set,Easy,19,1300,88.08,90.78,21.90
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-83-medium-miss-max-65,Latest Set,Medium Regular,7,447,55.02,78.40,51.74
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-83-medium-miss-max-65,Latest Set,Medium Split,19,1494,36.67,90.90,86.24
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-83-medium-miss-max-65,Latest Set,Hard,3,254,45.79,78.70,59.61
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-82-medium-max-85,Latest Set,Easy,30,2057,85.55,88.50,19.98
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-82-medium-max-85,Latest Set,Medium Regular,9,629,54.33,81.24,60.35
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-82-medium-max-85,Latest Set,Medium Split,19,1494,36.67,90.90,86.24
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-82-medium-max-85,Latest Set,Hard,3,254,45.79,78.70,59.61
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-82-medium-miss-max-65,Latest Set,Easy,30,2057,85.55,88.50,19.98
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-82-medium-miss-max-65,Latest Set,Medium Regular,7,447,55.02,78.40,51.74
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-82-medium-miss-max-65,Latest Set,Medium Split,19,1494,36.67,90.90,86.24
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-82-medium-miss-max-65,Latest Set,Hard,3,254,45.79,78.70,59.61
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-83-medium-max-85,Latest Set,Easy,26,1786,89.38,91.51,19.44
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-83-medium-max-85,Latest Set,Medium Regular,9,629,54.33,81.24,60.35
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-83-medium-max-85,Latest Set,Medium Split,19,1494,36.67,90.90,86.24
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-83-medium-max-85,Latest Set,Hard,3,254,45.79,78.70,59.61
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-83-medium-miss-max-65,Latest Set,Easy,26,1786,89.38,91.51,19.44
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-83-medium-miss-max-65,Latest Set,Medium Regular,7,447,55.02,78.40,51.74
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-83-medium-miss-max-65,Latest Set,Medium Split,19,1494,36.67,90.90,86.24
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-83-medium-miss-max-65,Latest Set,Hard,3,254,45.79,78.70,59.61
+Nov 18–Dec 5 (earlier refit),current,Powered Cube,Easy,7,583,81.80,85.11,16.61
+Nov 18–Dec 5 (earlier refit),current,Powered Cube,Medium Regular,18,1396,65.37,82.41,50.26
+Nov 18–Dec 5 (earlier refit),current,Powered Cube,Medium Split,7,600,33.19,86.25,79.14
+Nov 18–Dec 5 (earlier refit),current,Powered Cube,Hard,17,1383,45.46,73.31,50.01
+Nov 18–Dec 5 (earlier refit),easy-85-grade-current,Powered Cube,Easy,9,688,84.32,87.79,21.69
+Nov 18–Dec 5 (earlier refit),easy-85-grade-current,Powered Cube,Medium Regular,14,1095,62.57,82.91,55.22
+Nov 18–Dec 5 (earlier refit),easy-85-grade-current,Powered Cube,Medium Split,7,600,33.19,86.25,79.14
+Nov 18–Dec 5 (earlier refit),easy-85-grade-current,Powered Cube,Hard,17,1383,45.46,73.31,50.01
+Nov 18–Dec 5 (earlier refit),easy-85-medium-max-85,Powered Cube,Easy,9,688,84.32,87.79,21.69
+Nov 18–Dec 5 (earlier refit),easy-85-medium-max-85,Powered Cube,Medium Regular,12,912,64.26,81.83,49.34
+Nov 18–Dec 5 (earlier refit),easy-85-medium-max-85,Powered Cube,Medium Split,7,600,33.19,86.25,79.14
+Nov 18–Dec 5 (earlier refit),easy-85-medium-max-85,Powered Cube,Hard,17,1383,45.46,73.31,50.01
+Nov 18–Dec 5 (earlier refit),easy-85-easy-min-84-medium-max-85,Powered Cube,Easy,3,223,81.33,84.66,17.26
+Nov 18–Dec 5 (earlier refit),easy-85-easy-min-84-medium-max-85,Powered Cube,Medium Regular,12,912,64.26,81.83,49.34
+Nov 18–Dec 5 (earlier refit),easy-85-easy-min-84-medium-max-85,Powered Cube,Medium Split,7,600,33.19,86.25,79.14
+Nov 18–Dec 5 (earlier refit),easy-85-easy-min-84-medium-max-85,Powered Cube,Hard,17,1383,45.46,73.31,50.01
+Nov 18–Dec 5 (earlier refit),easy-85-easy-min-85-medium-max-84,Powered Cube,Easy,2,131,76.89,81.62,20.80
+Nov 18–Dec 5 (earlier refit),easy-85-easy-min-85-medium-max-84,Powered Cube,Medium Regular,12,912,64.26,81.83,49.34
+Nov 18–Dec 5 (earlier refit),easy-85-easy-min-85-medium-max-84,Powered Cube,Medium Split,7,600,33.19,86.25,79.14
+Nov 18–Dec 5 (earlier refit),easy-85-easy-min-85-medium-max-84,Powered Cube,Hard,17,1383,45.46,73.31,50.01
+Nov 18–Dec 5 (earlier refit),easy-85-medium-miss-max-65,Powered Cube,Easy,9,688,84.32,87.79,21.69
+Nov 18–Dec 5 (earlier refit),easy-85-medium-miss-max-65,Powered Cube,Medium Regular,12,912,64.26,81.83,49.34
+Nov 18–Dec 5 (earlier refit),easy-85-medium-miss-max-65,Powered Cube,Medium Split,7,600,33.19,86.25,79.14
+Nov 18–Dec 5 (earlier refit),easy-85-medium-miss-max-65,Powered Cube,Hard,17,1383,45.46,73.31,50.01
+Nov 18–Dec 5 (earlier refit),easy-90-grade-current,Powered Cube,Easy,10,800,81.25,84.81,17.71
+Nov 18–Dec 5 (earlier refit),easy-90-grade-current,Powered Cube,Medium Regular,14,1095,62.57,82.91,55.22
+Nov 18–Dec 5 (earlier refit),easy-90-grade-current,Powered Cube,Medium Split,7,600,33.19,86.25,79.14
+Nov 18–Dec 5 (earlier refit),easy-90-grade-current,Powered Cube,Hard,17,1383,45.46,73.31,50.01
+Nov 18–Dec 5 (earlier refit),easy-90-medium-max-85,Powered Cube,Easy,10,800,81.25,84.81,17.71
+Nov 18–Dec 5 (earlier refit),easy-90-medium-max-85,Powered Cube,Medium Regular,12,912,64.26,81.83,49.34
+Nov 18–Dec 5 (earlier refit),easy-90-medium-max-85,Powered Cube,Medium Split,7,600,33.19,86.25,79.14
+Nov 18–Dec 5 (earlier refit),easy-90-medium-max-85,Powered Cube,Hard,17,1383,45.46,73.31,50.01
+Nov 18–Dec 5 (earlier refit),easy-90-easy-min-84-medium-max-85,Powered Cube,Easy,4,335,74.39,78.01,12.92
+Nov 18–Dec 5 (earlier refit),easy-90-easy-min-84-medium-max-85,Powered Cube,Medium Regular,12,912,64.26,81.83,49.34
+Nov 18–Dec 5 (earlier refit),easy-90-easy-min-84-medium-max-85,Powered Cube,Medium Split,7,600,33.19,86.25,79.14
+Nov 18–Dec 5 (earlier refit),easy-90-easy-min-84-medium-max-85,Powered Cube,Hard,17,1383,45.46,73.31,50.01
+Nov 18–Dec 5 (earlier refit),easy-90-easy-min-85-medium-max-84,Powered Cube,Easy,3,243,69.12,73.76,13.74
+Nov 18–Dec 5 (earlier refit),easy-90-easy-min-85-medium-max-84,Powered Cube,Medium Regular,12,912,64.26,81.83,49.34
+Nov 18–Dec 5 (earlier refit),easy-90-easy-min-85-medium-max-84,Powered Cube,Medium Split,7,600,33.19,86.25,79.14
+Nov 18–Dec 5 (earlier refit),easy-90-easy-min-85-medium-max-84,Powered Cube,Hard,17,1383,45.46,73.31,50.01
+Nov 18–Dec 5 (earlier refit),easy-90-medium-miss-max-65,Powered Cube,Easy,10,800,81.25,84.81,17.71
+Nov 18–Dec 5 (earlier refit),easy-90-medium-miss-max-65,Powered Cube,Medium Regular,12,912,64.26,81.83,49.34
+Nov 18–Dec 5 (earlier refit),easy-90-medium-miss-max-65,Powered Cube,Medium Split,7,600,33.19,86.25,79.14
+Nov 18–Dec 5 (earlier refit),easy-90-medium-miss-max-65,Powered Cube,Hard,17,1383,45.46,73.31,50.01
+Nov 18–Dec 5 (earlier refit),easy-95-grade-current,Powered Cube,Easy,10,800,81.25,84.81,17.71
+Nov 18–Dec 5 (earlier refit),easy-95-grade-current,Powered Cube,Medium Regular,14,1095,62.57,82.91,55.22
+Nov 18–Dec 5 (earlier refit),easy-95-grade-current,Powered Cube,Medium Split,7,600,33.19,86.25,79.14
+Nov 18–Dec 5 (earlier refit),easy-95-grade-current,Powered Cube,Hard,17,1383,45.46,73.31,50.01
+Nov 18–Dec 5 (earlier refit),easy-95-medium-max-85,Powered Cube,Easy,10,800,81.25,84.81,17.71
+Nov 18–Dec 5 (earlier refit),easy-95-medium-max-85,Powered Cube,Medium Regular,12,912,64.26,81.83,49.34
+Nov 18–Dec 5 (earlier refit),easy-95-medium-max-85,Powered Cube,Medium Split,7,600,33.19,86.25,79.14
+Nov 18–Dec 5 (earlier refit),easy-95-medium-max-85,Powered Cube,Hard,17,1383,45.46,73.31,50.01
+Nov 18–Dec 5 (earlier refit),easy-95-easy-min-84-medium-max-85,Powered Cube,Easy,4,335,74.39,78.01,12.92
+Nov 18–Dec 5 (earlier refit),easy-95-easy-min-84-medium-max-85,Powered Cube,Medium Regular,12,912,64.26,81.83,49.34
+Nov 18–Dec 5 (earlier refit),easy-95-easy-min-84-medium-max-85,Powered Cube,Medium Split,7,600,33.19,86.25,79.14
+Nov 18–Dec 5 (earlier refit),easy-95-easy-min-84-medium-max-85,Powered Cube,Hard,17,1383,45.46,73.31,50.01
+Nov 18–Dec 5 (earlier refit),easy-95-easy-min-85-medium-max-84,Powered Cube,Easy,3,243,69.12,73.76,13.74
+Nov 18–Dec 5 (earlier refit),easy-95-easy-min-85-medium-max-84,Powered Cube,Medium Regular,12,912,64.26,81.83,49.34
+Nov 18–Dec 5 (earlier refit),easy-95-easy-min-85-medium-max-84,Powered Cube,Medium Split,7,600,33.19,86.25,79.14
+Nov 18–Dec 5 (earlier refit),easy-95-easy-min-85-medium-max-84,Powered Cube,Hard,17,1383,45.46,73.31,50.01
+Nov 18–Dec 5 (earlier refit),easy-95-medium-miss-max-65,Powered Cube,Easy,10,800,81.25,84.81,17.71
+Nov 18–Dec 5 (earlier refit),easy-95-medium-miss-max-65,Powered Cube,Medium Regular,12,912,64.26,81.83,49.34
+Nov 18–Dec 5 (earlier refit),easy-95-medium-miss-max-65,Powered Cube,Medium Split,7,600,33.19,86.25,79.14
+Nov 18–Dec 5 (earlier refit),easy-95-medium-miss-max-65,Powered Cube,Hard,17,1383,45.46,73.31,50.01
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-82-medium-max-85,Powered Cube,Easy,7,588,78.41,81.62,13.99
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-82-medium-max-85,Powered Cube,Medium Regular,12,912,64.26,81.83,49.34
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-82-medium-max-85,Powered Cube,Medium Split,7,600,33.19,86.25,79.14
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-82-medium-max-85,Powered Cube,Hard,17,1383,45.46,73.31,50.01
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-82-medium-miss-max-65,Powered Cube,Easy,7,588,78.41,81.62,13.99
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-82-medium-miss-max-65,Powered Cube,Medium Regular,12,912,64.26,81.83,49.34
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-82-medium-miss-max-65,Powered Cube,Medium Split,7,600,33.19,86.25,79.14
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-82-medium-miss-max-65,Powered Cube,Hard,17,1383,45.46,73.31,50.01
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-83-medium-max-85,Powered Cube,Easy,7,588,78.41,81.62,13.99
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-83-medium-max-85,Powered Cube,Medium Regular,12,912,64.26,81.83,49.34
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-83-medium-max-85,Powered Cube,Medium Split,7,600,33.19,86.25,79.14
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-83-medium-max-85,Powered Cube,Hard,17,1383,45.46,73.31,50.01
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-83-medium-miss-max-65,Powered Cube,Easy,7,588,78.41,81.62,13.99
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-83-medium-miss-max-65,Powered Cube,Medium Regular,12,912,64.26,81.83,49.34
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-83-medium-miss-max-65,Powered Cube,Medium Split,7,600,33.19,86.25,79.14
+Nov 18–Dec 5 (earlier refit),explore-easy-90-floor-83-medium-miss-max-65,Powered Cube,Hard,17,1383,45.46,73.31,50.01
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-82-medium-max-85,Powered Cube,Easy,7,588,78.41,81.62,13.99
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-82-medium-max-85,Powered Cube,Medium Regular,12,912,64.26,81.83,49.34
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-82-medium-max-85,Powered Cube,Medium Split,7,600,33.19,86.25,79.14
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-82-medium-max-85,Powered Cube,Hard,17,1383,45.46,73.31,50.01
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-82-medium-miss-max-65,Powered Cube,Easy,7,588,78.41,81.62,13.99
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-82-medium-miss-max-65,Powered Cube,Medium Regular,12,912,64.26,81.83,49.34
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-82-medium-miss-max-65,Powered Cube,Medium Split,7,600,33.19,86.25,79.14
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-82-medium-miss-max-65,Powered Cube,Hard,17,1383,45.46,73.31,50.01
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-83-medium-max-85,Powered Cube,Easy,7,588,78.41,81.62,13.99
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-83-medium-max-85,Powered Cube,Medium Regular,12,912,64.26,81.83,49.34
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-83-medium-max-85,Powered Cube,Medium Split,7,600,33.19,86.25,79.14
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-83-medium-max-85,Powered Cube,Hard,17,1383,45.46,73.31,50.01
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-83-medium-miss-max-65,Powered Cube,Easy,7,588,78.41,81.62,13.99
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-83-medium-miss-max-65,Powered Cube,Medium Regular,12,912,64.26,81.83,49.34
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-83-medium-miss-max-65,Powered Cube,Medium Split,7,600,33.19,86.25,79.14
+Nov 18–Dec 5 (earlier refit),explore-easy-95-floor-83-medium-miss-max-65,Powered Cube,Hard,17,1383,45.46,73.31,50.01
+Dec 6–8 (released fit),current,All environments,Easy,17,1190,87.99,90.01,15.94
+Dec 6–8 (released fit),current,All environments,Medium Regular,25,1658,68.19,82.42,44.51
+Dec 6–8 (released fit),current,All environments,Medium Split,5,357,32.33,86.59,80.64
+Dec 6–8 (released fit),current,All environments,Hard,12,821,47.14,71.28,46.46
+Dec 6–8 (released fit),easy-85-grade-current,All environments,Easy,11,744,82.56,88.21,31.60
+Dec 6–8 (released fit),easy-85-grade-current,All environments,Medium Regular,13,858,60.92,80.58,50.43
+Dec 6–8 (released fit),easy-85-grade-current,All environments,Medium Split,5,357,32.33,86.59,80.64
+Dec 6–8 (released fit),easy-85-grade-current,All environments,Hard,12,821,47.14,71.28,46.46
+Dec 6–8 (released fit),easy-85-medium-max-85,All environments,Easy,11,744,82.56,88.21,31.60
+Dec 6–8 (released fit),easy-85-medium-max-85,All environments,Medium Regular,13,858,60.92,80.58,50.43
+Dec 6–8 (released fit),easy-85-medium-max-85,All environments,Medium Split,5,357,32.33,86.59,80.64
+Dec 6–8 (released fit),easy-85-medium-max-85,All environments,Hard,12,821,47.14,71.28,46.46
+Dec 6–8 (released fit),easy-85-easy-min-84-medium-max-85,All environments,Easy,7,499,83.55,90.20,38.71
+Dec 6–8 (released fit),easy-85-easy-min-84-medium-max-85,All environments,Medium Regular,13,858,60.92,80.58,50.43
+Dec 6–8 (released fit),easy-85-easy-min-84-medium-max-85,All environments,Medium Split,5,357,32.33,86.59,80.64
+Dec 6–8 (released fit),easy-85-easy-min-84-medium-max-85,All environments,Hard,12,821,47.14,71.28,46.46
+Dec 6–8 (released fit),easy-85-easy-min-85-medium-max-84,All environments,Easy,6,449,84.81,90.36,35.66
+Dec 6–8 (released fit),easy-85-easy-min-85-medium-max-84,All environments,Medium Regular,13,858,60.92,80.58,50.43
+Dec 6–8 (released fit),easy-85-easy-min-85-medium-max-84,All environments,Medium Split,5,357,32.33,86.59,80.64
+Dec 6–8 (released fit),easy-85-easy-min-85-medium-max-84,All environments,Hard,12,821,47.14,71.28,46.46
+Dec 6–8 (released fit),easy-85-medium-miss-max-65,All environments,Easy,11,744,82.56,88.21,31.60
+Dec 6–8 (released fit),easy-85-medium-miss-max-65,All environments,Medium Regular,13,858,60.92,80.58,50.43
+Dec 6–8 (released fit),easy-85-medium-miss-max-65,All environments,Medium Split,5,357,32.33,86.59,80.64
+Dec 6–8 (released fit),easy-85-medium-miss-max-65,All environments,Hard,12,821,47.14,71.28,46.46
+Dec 6–8 (released fit),easy-90-grade-current,All environments,Easy,12,827,83.11,88.35,29.86
+Dec 6–8 (released fit),easy-90-grade-current,All environments,Medium Regular,13,858,60.92,80.58,50.43
+Dec 6–8 (released fit),easy-90-grade-current,All environments,Medium Split,5,357,32.33,86.59,80.64
+Dec 6–8 (released fit),easy-90-grade-current,All environments,Hard,12,821,47.14,71.28,46.46
+Dec 6–8 (released fit),easy-90-medium-max-85,All environments,Easy,12,827,83.11,88.35,29.86
+Dec 6–8 (released fit),easy-90-medium-max-85,All environments,Medium Regular,13,858,60.92,80.58,50.43
+Dec 6–8 (released fit),easy-90-medium-max-85,All environments,Medium Split,5,357,32.33,86.59,80.64
+Dec 6–8 (released fit),easy-90-medium-max-85,All environments,Hard,12,821,47.14,71.28,46.46
+Dec 6–8 (released fit),easy-90-easy-min-84-medium-max-85,All environments,Easy,8,582,84.25,90.15,35.29
+Dec 6–8 (released fit),easy-90-easy-min-84-medium-max-85,All environments,Medium Regular,13,858,60.92,80.58,50.43
+Dec 6–8 (released fit),easy-90-easy-min-84-medium-max-85,All environments,Medium Split,5,357,32.33,86.59,80.64
+Dec 6–8 (released fit),easy-90-easy-min-84-medium-max-85,All environments,Hard,12,821,47.14,71.28,46.46
+Dec 6–8 (released fit),easy-90-easy-min-85-medium-max-84,All environments,Easy,7,532,85.43,90.28,32.05
+Dec 6–8 (released fit),easy-90-easy-min-85-medium-max-84,All environments,Medium Regular,13,858,60.92,80.58,50.43
+Dec 6–8 (released fit),easy-90-easy-min-85-medium-max-84,All environments,Medium Split,5,357,32.33,86.59,80.64
+Dec 6–8 (released fit),easy-90-easy-min-85-medium-max-84,All environments,Hard,12,821,47.14,71.28,46.46
+Dec 6–8 (released fit),easy-90-medium-miss-max-65,All environments,Easy,12,827,83.11,88.35,29.86
+Dec 6–8 (released fit),easy-90-medium-miss-max-65,All environments,Medium Regular,13,858,60.92,80.58,50.43
+Dec 6–8 (released fit),easy-90-medium-miss-max-65,All environments,Medium Split,5,357,32.33,86.59,80.64
+Dec 6–8 (released fit),easy-90-medium-miss-max-65,All environments,Hard,12,821,47.14,71.28,46.46
+Dec 6–8 (released fit),easy-95-grade-current,All environments,Easy,14,943,84.39,88.92,28.21
+Dec 6–8 (released fit),easy-95-grade-current,All environments,Medium Regular,13,858,60.92,80.58,50.43
+Dec 6–8 (released fit),easy-95-grade-current,All environments,Medium Split,5,357,32.33,86.59,80.64
+Dec 6–8 (released fit),easy-95-grade-current,All environments,Hard,12,821,47.14,71.28,46.46
+Dec 6–8 (released fit),easy-95-medium-max-85,All environments,Easy,14,943,84.39,88.92,28.21
+Dec 6–8 (released fit),easy-95-medium-max-85,All environments,Medium Regular,13,858,60.92,80.58,50.43
+Dec 6–8 (released fit),easy-95-medium-max-85,All environments,Medium Split,5,357,32.33,86.59,80.64
+Dec 6–8 (released fit),easy-95-medium-max-85,All environments,Hard,12,821,47.14,71.28,46.46
+Dec 6–8 (released fit),easy-95-easy-min-84-medium-max-85,All environments,Easy,10,698,85.80,90.59,32.34
+Dec 6–8 (released fit),easy-95-easy-min-84-medium-max-85,All environments,Medium Regular,13,858,60.92,80.58,50.43
+Dec 6–8 (released fit),easy-95-easy-min-84-medium-max-85,All environments,Medium Split,5,357,32.33,86.59,80.64
+Dec 6–8 (released fit),easy-95-easy-min-84-medium-max-85,All environments,Hard,12,821,47.14,71.28,46.46
+Dec 6–8 (released fit),easy-95-easy-min-85-medium-max-84,All environments,Easy,9,648,86.89,90.74,29.02
+Dec 6–8 (released fit),easy-95-easy-min-85-medium-max-84,All environments,Medium Regular,13,858,60.92,80.58,50.43
+Dec 6–8 (released fit),easy-95-easy-min-85-medium-max-84,All environments,Medium Split,5,357,32.33,86.59,80.64
+Dec 6–8 (released fit),easy-95-easy-min-85-medium-max-84,All environments,Hard,12,821,47.14,71.28,46.46
+Dec 6–8 (released fit),easy-95-medium-miss-max-65,All environments,Easy,14,943,84.39,88.92,28.21
+Dec 6–8 (released fit),easy-95-medium-miss-max-65,All environments,Medium Regular,13,858,60.92,80.58,50.43
+Dec 6–8 (released fit),easy-95-medium-miss-max-65,All environments,Medium Split,5,357,32.33,86.59,80.64
+Dec 6–8 (released fit),easy-95-medium-miss-max-65,All environments,Hard,12,821,47.14,71.28,46.46
+Dec 6–8 (released fit),explore-easy-90-floor-82-medium-max-85,All environments,Easy,9,663,84.35,89.80,32.44
+Dec 6–8 (released fit),explore-easy-90-floor-82-medium-max-85,All environments,Medium Regular,13,858,60.92,80.58,50.43
+Dec 6–8 (released fit),explore-easy-90-floor-82-medium-max-85,All environments,Medium Split,5,357,32.33,86.59,80.64
+Dec 6–8 (released fit),explore-easy-90-floor-82-medium-max-85,All environments,Hard,12,821,47.14,71.28,46.46
+Dec 6–8 (released fit),explore-easy-90-floor-82-medium-miss-max-65,All environments,Easy,9,663,84.35,89.80,32.44
+Dec 6–8 (released fit),explore-easy-90-floor-82-medium-miss-max-65,All environments,Medium Regular,13,858,60.92,80.58,50.43
+Dec 6–8 (released fit),explore-easy-90-floor-82-medium-miss-max-65,All environments,Medium Split,5,357,32.33,86.59,80.64
+Dec 6–8 (released fit),explore-easy-90-floor-82-medium-miss-max-65,All environments,Hard,12,821,47.14,71.28,46.46
+Dec 6–8 (released fit),explore-easy-90-floor-83-medium-max-85,All environments,Easy,9,663,84.35,89.80,32.44
+Dec 6–8 (released fit),explore-easy-90-floor-83-medium-max-85,All environments,Medium Regular,13,858,60.92,80.58,50.43
+Dec 6–8 (released fit),explore-easy-90-floor-83-medium-max-85,All environments,Medium Split,5,357,32.33,86.59,80.64
+Dec 6–8 (released fit),explore-easy-90-floor-83-medium-max-85,All environments,Hard,12,821,47.14,71.28,46.46
+Dec 6–8 (released fit),explore-easy-90-floor-83-medium-miss-max-65,All environments,Easy,9,663,84.35,89.80,32.44
+Dec 6–8 (released fit),explore-easy-90-floor-83-medium-miss-max-65,All environments,Medium Regular,13,858,60.92,80.58,50.43
+Dec 6–8 (released fit),explore-easy-90-floor-83-medium-miss-max-65,All environments,Medium Split,5,357,32.33,86.59,80.64
+Dec 6–8 (released fit),explore-easy-90-floor-83-medium-miss-max-65,All environments,Hard,12,821,47.14,71.28,46.46
+Dec 6–8 (released fit),explore-easy-95-floor-82-medium-max-85,All environments,Easy,11,779,85.75,90.26,30.06
+Dec 6–8 (released fit),explore-easy-95-floor-82-medium-max-85,All environments,Medium Regular,13,858,60.92,80.58,50.43
+Dec 6–8 (released fit),explore-easy-95-floor-82-medium-max-85,All environments,Medium Split,5,357,32.33,86.59,80.64
+Dec 6–8 (released fit),explore-easy-95-floor-82-medium-max-85,All environments,Hard,12,821,47.14,71.28,46.46
+Dec 6–8 (released fit),explore-easy-95-floor-82-medium-miss-max-65,All environments,Easy,11,779,85.75,90.26,30.06
+Dec 6–8 (released fit),explore-easy-95-floor-82-medium-miss-max-65,All environments,Medium Regular,13,858,60.92,80.58,50.43
+Dec 6–8 (released fit),explore-easy-95-floor-82-medium-miss-max-65,All environments,Medium Split,5,357,32.33,86.59,80.64
+Dec 6–8 (released fit),explore-easy-95-floor-82-medium-miss-max-65,All environments,Hard,12,821,47.14,71.28,46.46
+Dec 6–8 (released fit),explore-easy-95-floor-83-medium-max-85,All environments,Easy,11,779,85.75,90.26,30.06
+Dec 6–8 (released fit),explore-easy-95-floor-83-medium-max-85,All environments,Medium Regular,13,858,60.92,80.58,50.43
+Dec 6–8 (released fit),explore-easy-95-floor-83-medium-max-85,All environments,Medium Split,5,357,32.33,86.59,80.64
+Dec 6–8 (released fit),explore-easy-95-floor-83-medium-max-85,All environments,Hard,12,821,47.14,71.28,46.46
+Dec 6–8 (released fit),explore-easy-95-floor-83-medium-miss-max-65,All environments,Easy,11,779,85.75,90.26,30.06
+Dec 6–8 (released fit),explore-easy-95-floor-83-medium-miss-max-65,All environments,Medium Regular,13,858,60.92,80.58,50.43
+Dec 6–8 (released fit),explore-easy-95-floor-83-medium-miss-max-65,All environments,Medium Split,5,357,32.33,86.59,80.64
+Dec 6–8 (released fit),explore-easy-95-floor-83-medium-miss-max-65,All environments,Hard,12,821,47.14,71.28,46.46
+Dec 6–8 (released fit),current,Main,Easy,5,374,92.41,93.35,12.53
+Dec 6–8 (released fit),current,Main,Medium Regular,5,379,81.21,90.02,47.21
+Dec 6–8 (released fit),current,Main,Medium Split,1,87,44.83,84.74,72.33
+Dec 6–8 (released fit),current,Main,Hard,8,519,55.16,74.46,42.93
+Dec 6–8 (released fit),easy-85-grade-current,Main,Easy,2,149,94.90,96.80,38.00
+Dec 6–8 (released fit),easy-85-grade-current,Main,Medium Regular,3,221,74.59,88.31,54.79
+Dec 6–8 (released fit),easy-85-grade-current,Main,Medium Split,1,87,44.83,84.74,72.33
+Dec 6–8 (released fit),easy-85-grade-current,Main,Hard,8,519,55.16,74.46,42.93
+Dec 6–8 (released fit),easy-85-medium-max-85,Main,Easy,2,149,94.90,96.80,38.00
+Dec 6–8 (released fit),easy-85-medium-max-85,Main,Medium Regular,3,221,74.59,88.31,54.79
+Dec 6–8 (released fit),easy-85-medium-max-85,Main,Medium Split,1,87,44.83,84.74,72.33
+Dec 6–8 (released fit),easy-85-medium-max-85,Main,Hard,8,519,55.16,74.46,42.93
+Dec 6–8 (released fit),easy-85-easy-min-84-medium-max-85,Main,Easy,2,149,94.90,96.80,38.00
+Dec 6–8 (released fit),easy-85-easy-min-84-medium-max-85,Main,Medium Regular,3,221,74.59,88.31,54.79
+Dec 6–8 (released fit),easy-85-easy-min-84-medium-max-85,Main,Medium Split,1,87,44.83,84.74,72.33
+Dec 6–8 (released fit),easy-85-easy-min-84-medium-max-85,Main,Hard,8,519,55.16,74.46,42.93
+Dec 6–8 (released fit),easy-85-easy-min-85-medium-max-84,Main,Easy,2,149,94.90,96.80,38.00
+Dec 6–8 (released fit),easy-85-easy-min-85-medium-max-84,Main,Medium Regular,3,221,74.59,88.31,54.79
+Dec 6–8 (released fit),easy-85-easy-min-85-medium-max-84,Main,Medium Split,1,87,44.83,84.74,72.33
+Dec 6–8 (released fit),easy-85-easy-min-85-medium-max-84,Main,Hard,8,519,55.16,74.46,42.93
+Dec 6–8 (released fit),easy-85-medium-miss-max-65,Main,Easy,2,149,94.90,96.80,38.00
+Dec 6–8 (released fit),easy-85-medium-miss-max-65,Main,Medium Regular,3,221,74.59,88.31,54.79
+Dec 6–8 (released fit),easy-85-medium-miss-max-65,Main,Medium Split,1,87,44.83,84.74,72.33
+Dec 6–8 (released fit),easy-85-medium-miss-max-65,Main,Hard,8,519,55.16,74.46,42.93
+Dec 6–8 (released fit),easy-90-grade-current,Main,Easy,2,149,94.90,96.80,38.00
+Dec 6–8 (released fit),easy-90-grade-current,Main,Medium Regular,3,221,74.59,88.31,54.79
+Dec 6–8 (released fit),easy-90-grade-current,Main,Medium Split,1,87,44.83,84.74,72.33
+Dec 6–8 (released fit),easy-90-grade-current,Main,Hard,8,519,55.16,74.46,42.93
+Dec 6–8 (released fit),easy-90-medium-max-85,Main,Easy,2,149,94.90,96.80,38.00
+Dec 6–8 (released fit),easy-90-medium-max-85,Main,Medium Regular,3,221,74.59,88.31,54.79
+Dec 6–8 (released fit),easy-90-medium-max-85,Main,Medium Split,1,87,44.83,84.74,72.33
+Dec 6–8 (released fit),easy-90-medium-max-85,Main,Hard,8,519,55.16,74.46,42.93
+Dec 6–8 (released fit),easy-90-easy-min-84-medium-max-85,Main,Easy,2,149,94.90,96.80,38.00
+Dec 6–8 (released fit),easy-90-easy-min-84-medium-max-85,Main,Medium Regular,3,221,74.59,88.31,54.79
+Dec 6–8 (released fit),easy-90-easy-min-84-medium-max-85,Main,Medium Split,1,87,44.83,84.74,72.33
+Dec 6–8 (released fit),easy-90-easy-min-84-medium-max-85,Main,Hard,8,519,55.16,74.46,42.93
+Dec 6–8 (released fit),easy-90-easy-min-85-medium-max-84,Main,Easy,2,149,94.90,96.80,38.00
+Dec 6–8 (released fit),easy-90-easy-min-85-medium-max-84,Main,Medium Regular,3,221,74.59,88.31,54.79
+Dec 6–8 (released fit),easy-90-easy-min-85-medium-max-84,Main,Medium Split,1,87,44.83,84.74,72.33
+Dec 6–8 (released fit),easy-90-easy-min-85-medium-max-84,Main,Hard,8,519,55.16,74.46,42.93
+Dec 6–8 (released fit),easy-90-medium-miss-max-65,Main,Easy,2,149,94.90,96.80,38.00
+Dec 6–8 (released fit),easy-90-medium-miss-max-65,Main,Medium Regular,3,221,74.59,88.31,54.79
+Dec 6–8 (released fit),easy-90-medium-miss-max-65,Main,Medium Split,1,87,44.83,84.74,72.33
+Dec 6–8 (released fit),easy-90-medium-miss-max-65,Main,Hard,8,519,55.16,74.46,42.93
+Dec 6–8 (released fit),easy-95-grade-current,Main,Easy,2,149,94.90,96.80,38.00
+Dec 6–8 (released fit),easy-95-grade-current,Main,Medium Regular,3,221,74.59,88.31,54.79
+Dec 6–8 (released fit),easy-95-grade-current,Main,Medium Split,1,87,44.83,84.74,72.33
+Dec 6–8 (released fit),easy-95-grade-current,Main,Hard,8,519,55.16,74.46,42.93
+Dec 6–8 (released fit),easy-95-medium-max-85,Main,Easy,2,149,94.90,96.80,38.00
+Dec 6–8 (released fit),easy-95-medium-max-85,Main,Medium Regular,3,221,74.59,88.31,54.79
+Dec 6–8 (released fit),easy-95-medium-max-85,Main,Medium Split,1,87,44.83,84.74,72.33
+Dec 6–8 (released fit),easy-95-medium-max-85,Main,Hard,8,519,55.16,74.46,42.93
+Dec 6–8 (released fit),easy-95-easy-min-84-medium-max-85,Main,Easy,2,149,94.90,96.80,38.00
+Dec 6–8 (released fit),easy-95-easy-min-84-medium-max-85,Main,Medium Regular,3,221,74.59,88.31,54.79
+Dec 6–8 (released fit),easy-95-easy-min-84-medium-max-85,Main,Medium Split,1,87,44.83,84.74,72.33
+Dec 6–8 (released fit),easy-95-easy-min-84-medium-max-85,Main,Hard,8,519,55.16,74.46,42.93
+Dec 6–8 (released fit),easy-95-easy-min-85-medium-max-84,Main,Easy,2,149,94.90,96.80,38.00
+Dec 6–8 (released fit),easy-95-easy-min-85-medium-max-84,Main,Medium Regular,3,221,74.59,88.31,54.79
+Dec 6–8 (released fit),easy-95-easy-min-85-medium-max-84,Main,Medium Split,1,87,44.83,84.74,72.33
+Dec 6–8 (released fit),easy-95-easy-min-85-medium-max-84,Main,Hard,8,519,55.16,74.46,42.93
+Dec 6–8 (released fit),easy-95-medium-miss-max-65,Main,Easy,2,149,94.90,96.80,38.00
+Dec 6–8 (released fit),easy-95-medium-miss-max-65,Main,Medium Regular,3,221,74.59,88.31,54.79
+Dec 6–8 (released fit),easy-95-medium-miss-max-65,Main,Medium Split,1,87,44.83,84.74,72.33
+Dec 6–8 (released fit),easy-95-medium-miss-max-65,Main,Hard,8,519,55.16,74.46,42.93
+Dec 6–8 (released fit),explore-easy-90-floor-82-medium-max-85,Main,Easy,2,149,94.90,96.80,38.00
+Dec 6–8 (released fit),explore-easy-90-floor-82-medium-max-85,Main,Medium Regular,3,221,74.59,88.31,54.79
+Dec 6–8 (released fit),explore-easy-90-floor-82-medium-max-85,Main,Medium Split,1,87,44.83,84.74,72.33
+Dec 6–8 (released fit),explore-easy-90-floor-82-medium-max-85,Main,Hard,8,519,55.16,74.46,42.93
+Dec 6–8 (released fit),explore-easy-90-floor-82-medium-miss-max-65,Main,Easy,2,149,94.90,96.80,38.00
+Dec 6–8 (released fit),explore-easy-90-floor-82-medium-miss-max-65,Main,Medium Regular,3,221,74.59,88.31,54.79
+Dec 6–8 (released fit),explore-easy-90-floor-82-medium-miss-max-65,Main,Medium Split,1,87,44.83,84.74,72.33
+Dec 6–8 (released fit),explore-easy-90-floor-82-medium-miss-max-65,Main,Hard,8,519,55.16,74.46,42.93
+Dec 6–8 (released fit),explore-easy-90-floor-83-medium-max-85,Main,Easy,2,149,94.90,96.80,38.00
+Dec 6–8 (released fit),explore-easy-90-floor-83-medium-max-85,Main,Medium Regular,3,221,74.59,88.31,54.79
+Dec 6–8 (released fit),explore-easy-90-floor-83-medium-max-85,Main,Medium Split,1,87,44.83,84.74,72.33
+Dec 6–8 (released fit),explore-easy-90-floor-83-medium-max-85,Main,Hard,8,519,55.16,74.46,42.93
+Dec 6–8 (released fit),explore-easy-90-floor-83-medium-miss-max-65,Main,Easy,2,149,94.90,96.80,38.00
+Dec 6–8 (released fit),explore-easy-90-floor-83-medium-miss-max-65,Main,Medium Regular,3,221,74.59,88.31,54.79
+Dec 6–8 (released fit),explore-easy-90-floor-83-medium-miss-max-65,Main,Medium Split,1,87,44.83,84.74,72.33
+Dec 6–8 (released fit),explore-easy-90-floor-83-medium-miss-max-65,Main,Hard,8,519,55.16,74.46,42.93
+Dec 6–8 (released fit),explore-easy-95-floor-82-medium-max-85,Main,Easy,2,149,94.90,96.80,38.00
+Dec 6–8 (released fit),explore-easy-95-floor-82-medium-max-85,Main,Medium Regular,3,221,74.59,88.31,54.79
+Dec 6–8 (released fit),explore-easy-95-floor-82-medium-max-85,Main,Medium Split,1,87,44.83,84.74,72.33
+Dec 6–8 (released fit),explore-easy-95-floor-82-medium-max-85,Main,Hard,8,519,55.16,74.46,42.93
+Dec 6–8 (released fit),explore-easy-95-floor-82-medium-miss-max-65,Main,Easy,2,149,94.90,96.80,38.00
+Dec 6–8 (released fit),explore-easy-95-floor-82-medium-miss-max-65,Main,Medium Regular,3,221,74.59,88.31,54.79
+Dec 6–8 (released fit),explore-easy-95-floor-82-medium-miss-max-65,Main,Medium Split,1,87,44.83,84.74,72.33
+Dec 6–8 (released fit),explore-easy-95-floor-82-medium-miss-max-65,Main,Hard,8,519,55.16,74.46,42.93
+Dec 6–8 (released fit),explore-easy-95-floor-83-medium-max-85,Main,Easy,2,149,94.90,96.80,38.00
+Dec 6–8 (released fit),explore-easy-95-floor-83-medium-max-85,Main,Medium Regular,3,221,74.59,88.31,54.79
+Dec 6–8 (released fit),explore-easy-95-floor-83-medium-max-85,Main,Medium Split,1,87,44.83,84.74,72.33
+Dec 6–8 (released fit),explore-easy-95-floor-83-medium-max-85,Main,Hard,8,519,55.16,74.46,42.93
+Dec 6–8 (released fit),explore-easy-95-floor-83-medium-miss-max-65,Main,Easy,2,149,94.90,96.80,38.00
+Dec 6–8 (released fit),explore-easy-95-floor-83-medium-miss-max-65,Main,Medium Regular,3,221,74.59,88.31,54.79
+Dec 6–8 (released fit),explore-easy-95-floor-83-medium-miss-max-65,Main,Medium Split,1,87,44.83,84.74,72.33
+Dec 6–8 (released fit),explore-easy-95-floor-83-medium-miss-max-65,Main,Hard,8,519,55.16,74.46,42.93
+Dec 6–8 (released fit),current,Latest Set,Easy,7,398,83.64,87.24,22.48
+Dec 6–8 (released fit),current,Latest Set,Medium Regular,11,588,74.37,86.16,46.03
+Dec 6–8 (released fit),current,Latest Set,Medium Split,2,115,25.33,81.54,75.30
+Dec 6–8 (released fit),current,Latest Set,Hard,1,60,26.67,50.38,32.34
+Dec 6–8 (released fit),easy-85-grade-current,Latest Set,Easy,5,275,75.95,84.18,34.09
+Dec 6–8 (released fit),easy-85-grade-current,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+Dec 6–8 (released fit),easy-85-grade-current,Latest Set,Medium Split,2,115,25.33,81.54,75.30
+Dec 6–8 (released fit),easy-85-grade-current,Latest Set,Hard,1,60,26.67,50.38,32.34
+Dec 6–8 (released fit),easy-85-medium-max-85,Latest Set,Easy,5,275,75.95,84.18,34.09
+Dec 6–8 (released fit),easy-85-medium-max-85,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+Dec 6–8 (released fit),easy-85-medium-max-85,Latest Set,Medium Split,2,115,25.33,81.54,75.30
+Dec 6–8 (released fit),easy-85-medium-max-85,Latest Set,Hard,1,60,26.67,50.38,32.34
+Dec 6–8 (released fit),easy-85-easy-min-84-medium-max-85,Latest Set,Easy,2,111,70.79,84.46,46.12
+Dec 6–8 (released fit),easy-85-easy-min-84-medium-max-85,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+Dec 6–8 (released fit),easy-85-easy-min-84-medium-max-85,Latest Set,Medium Split,2,115,25.33,81.54,75.30
+Dec 6–8 (released fit),easy-85-easy-min-84-medium-max-85,Latest Set,Hard,1,60,26.67,50.38,32.34
+Dec 6–8 (released fit),easy-85-easy-min-85-medium-max-84,Latest Set,Easy,1,61,65.57,79.66,40.90
+Dec 6–8 (released fit),easy-85-easy-min-85-medium-max-84,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+Dec 6–8 (released fit),easy-85-easy-min-85-medium-max-84,Latest Set,Medium Split,2,115,25.33,81.54,75.30
+Dec 6–8 (released fit),easy-85-easy-min-85-medium-max-84,Latest Set,Hard,1,60,26.67,50.38,32.34
+Dec 6–8 (released fit),easy-85-medium-miss-max-65,Latest Set,Easy,5,275,75.95,84.18,34.09
+Dec 6–8 (released fit),easy-85-medium-miss-max-65,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+Dec 6–8 (released fit),easy-85-medium-miss-max-65,Latest Set,Medium Split,2,115,25.33,81.54,75.30
+Dec 6–8 (released fit),easy-85-medium-miss-max-65,Latest Set,Hard,1,60,26.67,50.38,32.34
+Dec 6–8 (released fit),easy-90-grade-current,Latest Set,Easy,5,275,75.95,84.18,34.09
+Dec 6–8 (released fit),easy-90-grade-current,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+Dec 6–8 (released fit),easy-90-grade-current,Latest Set,Medium Split,2,115,25.33,81.54,75.30
+Dec 6–8 (released fit),easy-90-grade-current,Latest Set,Hard,1,60,26.67,50.38,32.34
+Dec 6–8 (released fit),easy-90-medium-max-85,Latest Set,Easy,5,275,75.95,84.18,34.09
+Dec 6–8 (released fit),easy-90-medium-max-85,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+Dec 6–8 (released fit),easy-90-medium-max-85,Latest Set,Medium Split,2,115,25.33,81.54,75.30
+Dec 6–8 (released fit),easy-90-medium-max-85,Latest Set,Hard,1,60,26.67,50.38,32.34
+Dec 6–8 (released fit),easy-90-easy-min-84-medium-max-85,Latest Set,Easy,2,111,70.79,84.46,46.12
+Dec 6–8 (released fit),easy-90-easy-min-84-medium-max-85,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+Dec 6–8 (released fit),easy-90-easy-min-84-medium-max-85,Latest Set,Medium Split,2,115,25.33,81.54,75.30
+Dec 6–8 (released fit),easy-90-easy-min-84-medium-max-85,Latest Set,Hard,1,60,26.67,50.38,32.34
+Dec 6–8 (released fit),easy-90-easy-min-85-medium-max-84,Latest Set,Easy,1,61,65.57,79.66,40.90
+Dec 6–8 (released fit),easy-90-easy-min-85-medium-max-84,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+Dec 6–8 (released fit),easy-90-easy-min-85-medium-max-84,Latest Set,Medium Split,2,115,25.33,81.54,75.30
+Dec 6–8 (released fit),easy-90-easy-min-85-medium-max-84,Latest Set,Hard,1,60,26.67,50.38,32.34
+Dec 6–8 (released fit),easy-90-medium-miss-max-65,Latest Set,Easy,5,275,75.95,84.18,34.09
+Dec 6–8 (released fit),easy-90-medium-miss-max-65,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+Dec 6–8 (released fit),easy-90-medium-miss-max-65,Latest Set,Medium Split,2,115,25.33,81.54,75.30
+Dec 6–8 (released fit),easy-90-medium-miss-max-65,Latest Set,Hard,1,60,26.67,50.38,32.34
+Dec 6–8 (released fit),easy-95-grade-current,Latest Set,Easy,7,391,80.54,86.51,30.54
+Dec 6–8 (released fit),easy-95-grade-current,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+Dec 6–8 (released fit),easy-95-grade-current,Latest Set,Medium Split,2,115,25.33,81.54,75.30
+Dec 6–8 (released fit),easy-95-grade-current,Latest Set,Hard,1,60,26.67,50.38,32.34
+Dec 6–8 (released fit),easy-95-medium-max-85,Latest Set,Easy,7,391,80.54,86.51,30.54
+Dec 6–8 (released fit),easy-95-medium-max-85,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+Dec 6–8 (released fit),easy-95-medium-max-85,Latest Set,Medium Split,2,115,25.33,81.54,75.30
+Dec 6–8 (released fit),easy-95-medium-max-85,Latest Set,Hard,1,60,26.67,50.38,32.34
+Dec 6–8 (released fit),easy-95-easy-min-84-medium-max-85,Latest Set,Easy,4,227,81.41,88.40,37.12
+Dec 6–8 (released fit),easy-95-easy-min-84-medium-max-85,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+Dec 6–8 (released fit),easy-95-easy-min-84-medium-max-85,Latest Set,Medium Split,2,115,25.33,81.54,75.30
+Dec 6–8 (released fit),easy-95-easy-min-84-medium-max-85,Latest Set,Hard,1,60,26.67,50.38,32.34
+Dec 6–8 (released fit),easy-95-easy-min-85-medium-max-84,Latest Set,Easy,3,177,83.21,88.12,29.87
+Dec 6–8 (released fit),easy-95-easy-min-85-medium-max-84,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+Dec 6–8 (released fit),easy-95-easy-min-85-medium-max-84,Latest Set,Medium Split,2,115,25.33,81.54,75.30
+Dec 6–8 (released fit),easy-95-easy-min-85-medium-max-84,Latest Set,Hard,1,60,26.67,50.38,32.34
+Dec 6–8 (released fit),easy-95-medium-miss-max-65,Latest Set,Easy,7,391,80.54,86.51,30.54
+Dec 6–8 (released fit),easy-95-medium-miss-max-65,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+Dec 6–8 (released fit),easy-95-medium-miss-max-65,Latest Set,Medium Split,2,115,25.33,81.54,75.30
+Dec 6–8 (released fit),easy-95-medium-miss-max-65,Latest Set,Hard,1,60,26.67,50.38,32.34
+Dec 6–8 (released fit),explore-easy-90-floor-82-medium-max-85,Latest Set,Easy,2,111,70.79,84.46,46.12
+Dec 6–8 (released fit),explore-easy-90-floor-82-medium-max-85,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+Dec 6–8 (released fit),explore-easy-90-floor-82-medium-max-85,Latest Set,Medium Split,2,115,25.33,81.54,75.30
+Dec 6–8 (released fit),explore-easy-90-floor-82-medium-max-85,Latest Set,Hard,1,60,26.67,50.38,32.34
+Dec 6–8 (released fit),explore-easy-90-floor-82-medium-miss-max-65,Latest Set,Easy,2,111,70.79,84.46,46.12
+Dec 6–8 (released fit),explore-easy-90-floor-82-medium-miss-max-65,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+Dec 6–8 (released fit),explore-easy-90-floor-82-medium-miss-max-65,Latest Set,Medium Split,2,115,25.33,81.54,75.30
+Dec 6–8 (released fit),explore-easy-90-floor-82-medium-miss-max-65,Latest Set,Hard,1,60,26.67,50.38,32.34
+Dec 6–8 (released fit),explore-easy-90-floor-83-medium-max-85,Latest Set,Easy,2,111,70.79,84.46,46.12
+Dec 6–8 (released fit),explore-easy-90-floor-83-medium-max-85,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+Dec 6–8 (released fit),explore-easy-90-floor-83-medium-max-85,Latest Set,Medium Split,2,115,25.33,81.54,75.30
+Dec 6–8 (released fit),explore-easy-90-floor-83-medium-max-85,Latest Set,Hard,1,60,26.67,50.38,32.34
+Dec 6–8 (released fit),explore-easy-90-floor-83-medium-miss-max-65,Latest Set,Easy,2,111,70.79,84.46,46.12
+Dec 6–8 (released fit),explore-easy-90-floor-83-medium-miss-max-65,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+Dec 6–8 (released fit),explore-easy-90-floor-83-medium-miss-max-65,Latest Set,Medium Split,2,115,25.33,81.54,75.30
+Dec 6–8 (released fit),explore-easy-90-floor-83-medium-miss-max-65,Latest Set,Hard,1,60,26.67,50.38,32.34
+Dec 6–8 (released fit),explore-easy-95-floor-82-medium-max-85,Latest Set,Easy,4,227,81.41,88.40,37.12
+Dec 6–8 (released fit),explore-easy-95-floor-82-medium-max-85,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+Dec 6–8 (released fit),explore-easy-95-floor-82-medium-max-85,Latest Set,Medium Split,2,115,25.33,81.54,75.30
+Dec 6–8 (released fit),explore-easy-95-floor-82-medium-max-85,Latest Set,Hard,1,60,26.67,50.38,32.34
+Dec 6–8 (released fit),explore-easy-95-floor-82-medium-miss-max-65,Latest Set,Easy,4,227,81.41,88.40,37.12
+Dec 6–8 (released fit),explore-easy-95-floor-82-medium-miss-max-65,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+Dec 6–8 (released fit),explore-easy-95-floor-82-medium-miss-max-65,Latest Set,Medium Split,2,115,25.33,81.54,75.30
+Dec 6–8 (released fit),explore-easy-95-floor-82-medium-miss-max-65,Latest Set,Hard,1,60,26.67,50.38,32.34
+Dec 6–8 (released fit),explore-easy-95-floor-83-medium-max-85,Latest Set,Easy,4,227,81.41,88.40,37.12
+Dec 6–8 (released fit),explore-easy-95-floor-83-medium-max-85,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+Dec 6–8 (released fit),explore-easy-95-floor-83-medium-max-85,Latest Set,Medium Split,2,115,25.33,81.54,75.30
+Dec 6–8 (released fit),explore-easy-95-floor-83-medium-max-85,Latest Set,Hard,1,60,26.67,50.38,32.34
+Dec 6–8 (released fit),explore-easy-95-floor-83-medium-miss-max-65,Latest Set,Easy,4,227,81.41,88.40,37.12
+Dec 6–8 (released fit),explore-easy-95-floor-83-medium-miss-max-65,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+Dec 6–8 (released fit),explore-easy-95-floor-83-medium-miss-max-65,Latest Set,Medium Split,2,115,25.33,81.54,75.30
+Dec 6–8 (released fit),explore-easy-95-floor-83-medium-miss-max-65,Latest Set,Hard,1,60,26.67,50.38,32.34
+Dec 6–8 (released fit),current,Powered Cube,Easy,5,418,89.66,90.53,8.28
+Dec 6–8 (released fit),current,Powered Cube,Medium Regular,9,691,53.41,73.61,43.17
+Dec 6–8 (released fit),current,Powered Cube,Medium Split,2,155,33.08,92.56,88.89
+Dec 6–8 (released fit),current,Powered Cube,Hard,3,242,32.57,69.76,55.33
+Dec 6–8 (released fit),easy-85-grade-current,Powered Cube,Easy,4,320,84.66,88.96,27.06
+Dec 6–8 (released fit),easy-85-grade-current,Powered Cube,Medium Regular,4,305,42.93,71.07,49.28
+Dec 6–8 (released fit),easy-85-grade-current,Powered Cube,Medium Split,2,155,33.08,92.56,88.89
+Dec 6–8 (released fit),easy-85-grade-current,Powered Cube,Hard,3,242,32.57,69.76,55.33
+Dec 6–8 (released fit),easy-85-medium-max-85,Powered Cube,Easy,4,320,84.66,88.96,27.06
+Dec 6–8 (released fit),easy-85-medium-max-85,Powered Cube,Medium Regular,4,305,42.93,71.07,49.28
+Dec 6–8 (released fit),easy-85-medium-max-85,Powered Cube,Medium Split,2,155,33.08,92.56,88.89
+Dec 6–8 (released fit),easy-85-medium-max-85,Powered Cube,Hard,3,242,32.57,69.76,55.33
+Dec 6–8 (released fit),easy-85-easy-min-84-medium-max-85,Powered Cube,Easy,3,239,84.49,89.62,32.08
+Dec 6–8 (released fit),easy-85-easy-min-84-medium-max-85,Powered Cube,Medium Regular,4,305,42.93,71.07,49.28
+Dec 6–8 (released fit),easy-85-easy-min-84-medium-max-85,Powered Cube,Medium Split,2,155,33.08,92.56,88.89
+Dec 6–8 (released fit),easy-85-easy-min-84-medium-max-85,Powered Cube,Hard,3,242,32.57,69.76,55.33
+Dec 6–8 (released fit),easy-85-easy-min-85-medium-max-84,Powered Cube,Easy,3,239,84.49,89.62,32.08
+Dec 6–8 (released fit),easy-85-easy-min-85-medium-max-84,Powered Cube,Medium Regular,4,305,42.93,71.07,49.28
+Dec 6–8 (released fit),easy-85-easy-min-85-medium-max-84,Powered Cube,Medium Split,2,155,33.08,92.56,88.89
+Dec 6–8 (released fit),easy-85-easy-min-85-medium-max-84,Powered Cube,Hard,3,242,32.57,69.76,55.33
+Dec 6–8 (released fit),easy-85-medium-miss-max-65,Powered Cube,Easy,4,320,84.66,88.96,27.06
+Dec 6–8 (released fit),easy-85-medium-miss-max-65,Powered Cube,Medium Regular,4,305,42.93,71.07,49.28
+Dec 6–8 (released fit),easy-85-medium-miss-max-65,Powered Cube,Medium Split,2,155,33.08,92.56,88.89
+Dec 6–8 (released fit),easy-85-medium-miss-max-65,Powered Cube,Hard,3,242,32.57,69.76,55.33
+Dec 6–8 (released fit),easy-90-grade-current,Powered Cube,Easy,5,403,85.56,89.13,23.74
+Dec 6–8 (released fit),easy-90-grade-current,Powered Cube,Medium Regular,4,305,42.93,71.07,49.28
+Dec 6–8 (released fit),easy-90-grade-current,Powered Cube,Medium Split,2,155,33.08,92.56,88.89
+Dec 6–8 (released fit),easy-90-grade-current,Powered Cube,Hard,3,242,32.57,69.76,55.33
+Dec 6–8 (released fit),easy-90-medium-max-85,Powered Cube,Easy,5,403,85.56,89.13,23.74
+Dec 6–8 (released fit),easy-90-medium-max-85,Powered Cube,Medium Regular,4,305,42.93,71.07,49.28
+Dec 6–8 (released fit),easy-90-medium-max-85,Powered Cube,Medium Split,2,155,33.08,92.56,88.89
+Dec 6–8 (released fit),easy-90-medium-max-85,Powered Cube,Hard,3,242,32.57,69.76,55.33
+Dec 6–8 (released fit),easy-90-easy-min-84-medium-max-85,Powered Cube,Easy,4,322,85.65,89.67,26.87
+Dec 6–8 (released fit),easy-90-easy-min-84-medium-max-85,Powered Cube,Medium Regular,4,305,42.93,71.07,49.28
+Dec 6–8 (released fit),easy-90-easy-min-84-medium-max-85,Powered Cube,Medium Split,2,155,33.08,92.56,88.89
+Dec 6–8 (released fit),easy-90-easy-min-84-medium-max-85,Powered Cube,Hard,3,242,32.57,69.76,55.33
+Dec 6–8 (released fit),easy-90-easy-min-85-medium-max-84,Powered Cube,Easy,4,322,85.65,89.67,26.87
+Dec 6–8 (released fit),easy-90-easy-min-85-medium-max-84,Powered Cube,Medium Regular,4,305,42.93,71.07,49.28
+Dec 6–8 (released fit),easy-90-easy-min-85-medium-max-84,Powered Cube,Medium Split,2,155,33.08,92.56,88.89
+Dec 6–8 (released fit),easy-90-easy-min-85-medium-max-84,Powered Cube,Hard,3,242,32.57,69.76,55.33
+Dec 6–8 (released fit),easy-90-medium-miss-max-65,Powered Cube,Easy,5,403,85.56,89.13,23.74
+Dec 6–8 (released fit),easy-90-medium-miss-max-65,Powered Cube,Medium Regular,4,305,42.93,71.07,49.28
+Dec 6–8 (released fit),easy-90-medium-miss-max-65,Powered Cube,Medium Split,2,155,33.08,92.56,88.89
+Dec 6–8 (released fit),easy-90-medium-miss-max-65,Powered Cube,Hard,3,242,32.57,69.76,55.33
+Dec 6–8 (released fit),easy-95-grade-current,Powered Cube,Easy,5,403,85.56,89.13,23.74
+Dec 6–8 (released fit),easy-95-grade-current,Powered Cube,Medium Regular,4,305,42.93,71.07,49.28
+Dec 6–8 (released fit),easy-95-grade-current,Powered Cube,Medium Split,2,155,33.08,92.56,88.89
+Dec 6–8 (released fit),easy-95-grade-current,Powered Cube,Hard,3,242,32.57,69.76,55.33
+Dec 6–8 (released fit),easy-95-medium-max-85,Powered Cube,Easy,5,403,85.56,89.13,23.74
+Dec 6–8 (released fit),easy-95-medium-max-85,Powered Cube,Medium Regular,4,305,42.93,71.07,49.28
+Dec 6–8 (released fit),easy-95-medium-max-85,Powered Cube,Medium Split,2,155,33.08,92.56,88.89
+Dec 6–8 (released fit),easy-95-medium-max-85,Powered Cube,Hard,3,242,32.57,69.76,55.33
+Dec 6–8 (released fit),easy-95-easy-min-84-medium-max-85,Powered Cube,Easy,4,322,85.65,89.67,26.87
+Dec 6–8 (released fit),easy-95-easy-min-84-medium-max-85,Powered Cube,Medium Regular,4,305,42.93,71.07,49.28
+Dec 6–8 (released fit),easy-95-easy-min-84-medium-max-85,Powered Cube,Medium Split,2,155,33.08,92.56,88.89
+Dec 6–8 (released fit),easy-95-easy-min-84-medium-max-85,Powered Cube,Hard,3,242,32.57,69.76,55.33
+Dec 6–8 (released fit),easy-95-easy-min-85-medium-max-84,Powered Cube,Easy,4,322,85.65,89.67,26.87
+Dec 6–8 (released fit),easy-95-easy-min-85-medium-max-84,Powered Cube,Medium Regular,4,305,42.93,71.07,49.28
+Dec 6–8 (released fit),easy-95-easy-min-85-medium-max-84,Powered Cube,Medium Split,2,155,33.08,92.56,88.89
+Dec 6–8 (released fit),easy-95-easy-min-85-medium-max-84,Powered Cube,Hard,3,242,32.57,69.76,55.33
+Dec 6–8 (released fit),easy-95-medium-miss-max-65,Powered Cube,Easy,5,403,85.56,89.13,23.74
+Dec 6–8 (released fit),easy-95-medium-miss-max-65,Powered Cube,Medium Regular,4,305,42.93,71.07,49.28
+Dec 6–8 (released fit),easy-95-medium-miss-max-65,Powered Cube,Medium Split,2,155,33.08,92.56,88.89
+Dec 6–8 (released fit),easy-95-medium-miss-max-65,Powered Cube,Hard,3,242,32.57,69.76,55.33
+Dec 6–8 (released fit),explore-easy-90-floor-82-medium-max-85,Powered Cube,Easy,5,403,85.56,89.13,23.74
+Dec 6–8 (released fit),explore-easy-90-floor-82-medium-max-85,Powered Cube,Medium Regular,4,305,42.93,71.07,49.28
+Dec 6–8 (released fit),explore-easy-90-floor-82-medium-max-85,Powered Cube,Medium Split,2,155,33.08,92.56,88.89
+Dec 6–8 (released fit),explore-easy-90-floor-82-medium-max-85,Powered Cube,Hard,3,242,32.57,69.76,55.33
+Dec 6–8 (released fit),explore-easy-90-floor-82-medium-miss-max-65,Powered Cube,Easy,5,403,85.56,89.13,23.74
+Dec 6–8 (released fit),explore-easy-90-floor-82-medium-miss-max-65,Powered Cube,Medium Regular,4,305,42.93,71.07,49.28
+Dec 6–8 (released fit),explore-easy-90-floor-82-medium-miss-max-65,Powered Cube,Medium Split,2,155,33.08,92.56,88.89
+Dec 6–8 (released fit),explore-easy-90-floor-82-medium-miss-max-65,Powered Cube,Hard,3,242,32.57,69.76,55.33
+Dec 6–8 (released fit),explore-easy-90-floor-83-medium-max-85,Powered Cube,Easy,5,403,85.56,89.13,23.74
+Dec 6–8 (released fit),explore-easy-90-floor-83-medium-max-85,Powered Cube,Medium Regular,4,305,42.93,71.07,49.28
+Dec 6–8 (released fit),explore-easy-90-floor-83-medium-max-85,Powered Cube,Medium Split,2,155,33.08,92.56,88.89
+Dec 6–8 (released fit),explore-easy-90-floor-83-medium-max-85,Powered Cube,Hard,3,242,32.57,69.76,55.33
+Dec 6–8 (released fit),explore-easy-90-floor-83-medium-miss-max-65,Powered Cube,Easy,5,403,85.56,89.13,23.74
+Dec 6–8 (released fit),explore-easy-90-floor-83-medium-miss-max-65,Powered Cube,Medium Regular,4,305,42.93,71.07,49.28
+Dec 6–8 (released fit),explore-easy-90-floor-83-medium-miss-max-65,Powered Cube,Medium Split,2,155,33.08,92.56,88.89
+Dec 6–8 (released fit),explore-easy-90-floor-83-medium-miss-max-65,Powered Cube,Hard,3,242,32.57,69.76,55.33
+Dec 6–8 (released fit),explore-easy-95-floor-82-medium-max-85,Powered Cube,Easy,5,403,85.56,89.13,23.74
+Dec 6–8 (released fit),explore-easy-95-floor-82-medium-max-85,Powered Cube,Medium Regular,4,305,42.93,71.07,49.28
+Dec 6–8 (released fit),explore-easy-95-floor-82-medium-max-85,Powered Cube,Medium Split,2,155,33.08,92.56,88.89
+Dec 6–8 (released fit),explore-easy-95-floor-82-medium-max-85,Powered Cube,Hard,3,242,32.57,69.76,55.33
+Dec 6–8 (released fit),explore-easy-95-floor-82-medium-miss-max-65,Powered Cube,Easy,5,403,85.56,89.13,23.74
+Dec 6–8 (released fit),explore-easy-95-floor-82-medium-miss-max-65,Powered Cube,Medium Regular,4,305,42.93,71.07,49.28
+Dec 6–8 (released fit),explore-easy-95-floor-82-medium-miss-max-65,Powered Cube,Medium Split,2,155,33.08,92.56,88.89
+Dec 6–8 (released fit),explore-easy-95-floor-82-medium-miss-max-65,Powered Cube,Hard,3,242,32.57,69.76,55.33
+Dec 6–8 (released fit),explore-easy-95-floor-83-medium-max-85,Powered Cube,Easy,5,403,85.56,89.13,23.74
+Dec 6–8 (released fit),explore-easy-95-floor-83-medium-max-85,Powered Cube,Medium Regular,4,305,42.93,71.07,49.28
+Dec 6–8 (released fit),explore-easy-95-floor-83-medium-max-85,Powered Cube,Medium Split,2,155,33.08,92.56,88.89
+Dec 6–8 (released fit),explore-easy-95-floor-83-medium-max-85,Powered Cube,Hard,3,242,32.57,69.76,55.33
+Dec 6–8 (released fit),explore-easy-95-floor-83-medium-miss-max-65,Powered Cube,Easy,5,403,85.56,89.13,23.74
+Dec 6–8 (released fit),explore-easy-95-floor-83-medium-miss-max-65,Powered Cube,Medium Regular,4,305,42.93,71.07,49.28
+Dec 6–8 (released fit),explore-easy-95-floor-83-medium-miss-max-65,Powered Cube,Medium Split,2,155,33.08,92.56,88.89
+Dec 6–8 (released fit),explore-easy-95-floor-83-medium-miss-max-65,Powered Cube,Hard,3,242,32.57,69.76,55.33
+"Dec 6–9 (released fit, Dec 9 partial)",current,All environments,Easy,23,1413,89.05,90.67,14.87
+"Dec 6–9 (released fit, Dec 9 partial)",current,All environments,Medium Regular,35,2011,63.81,80.16,45.06
+"Dec 6–9 (released fit, Dec 9 partial)",current,All environments,Medium Split,10,536,39.80,87.36,80.12
+"Dec 6–9 (released fit, Dec 9 partial)",current,All environments,Hard,15,928,50.22,71.75,45.11
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-grade-current,All environments,Easy,12,781,77.26,85.37,33.90
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-grade-current,All environments,Medium Regular,19,1079,57.70,79.91,51.67
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-grade-current,All environments,Medium Split,10,536,39.80,87.36,80.12
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-grade-current,All environments,Hard,15,928,50.22,71.75,45.11
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-medium-max-85,All environments,Easy,12,781,77.26,85.37,33.90
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-medium-max-85,All environments,Medium Regular,18,1055,57.43,79.20,51.09
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-medium-max-85,All environments,Medium Split,10,536,39.80,87.36,80.12
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-medium-max-85,All environments,Hard,15,928,50.22,71.75,45.11
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-easy-min-84-medium-max-85,All environments,Easy,7,499,83.55,90.20,38.71
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-easy-min-84-medium-max-85,All environments,Medium Regular,18,1055,57.43,79.20,51.09
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-easy-min-84-medium-max-85,All environments,Medium Split,10,536,39.80,87.36,80.12
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-easy-min-84-medium-max-85,All environments,Hard,15,928,50.22,71.75,45.11
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-easy-min-85-medium-max-84,All environments,Easy,6,449,84.81,90.36,35.66
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-easy-min-85-medium-max-84,All environments,Medium Regular,18,1055,57.43,79.20,51.09
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-easy-min-85-medium-max-84,All environments,Medium Split,10,536,39.80,87.36,80.12
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-easy-min-85-medium-max-84,All environments,Hard,15,928,50.22,71.75,45.11
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-medium-miss-max-65,All environments,Easy,12,781,77.26,85.37,33.90
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-medium-miss-max-65,All environments,Medium Regular,17,1012,59.58,79.63,49.99
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-medium-miss-max-65,All environments,Medium Split,10,536,39.80,87.36,80.12
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-medium-miss-max-65,All environments,Hard,15,928,50.22,71.75,45.11
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-grade-current,All environments,Easy,17,1000,80.77,86.71,30.19
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-grade-current,All environments,Medium Regular,19,1079,57.70,79.91,51.67
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-grade-current,All environments,Medium Split,10,536,39.80,87.36,80.12
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-grade-current,All environments,Hard,15,928,50.22,71.75,45.11
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-medium-max-85,All environments,Easy,17,1000,80.77,86.71,30.19
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-medium-max-85,All environments,Medium Regular,18,1055,57.43,79.20,51.09
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-medium-max-85,All environments,Medium Split,10,536,39.80,87.36,80.12
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-medium-max-85,All environments,Hard,15,928,50.22,71.75,45.11
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-easy-min-84-medium-max-85,All environments,Easy,12,718,85.91,90.09,31.06
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-easy-min-84-medium-max-85,All environments,Medium Regular,18,1055,57.43,79.20,51.09
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-easy-min-84-medium-max-85,All environments,Medium Split,10,536,39.80,87.36,80.12
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-easy-min-84-medium-max-85,All environments,Hard,15,928,50.22,71.75,45.11
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-easy-min-85-medium-max-84,All environments,Easy,11,668,86.81,90.17,27.80
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-easy-min-85-medium-max-84,All environments,Medium Regular,18,1055,57.43,79.20,51.09
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-easy-min-85-medium-max-84,All environments,Medium Split,10,536,39.80,87.36,80.12
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-easy-min-85-medium-max-84,All environments,Hard,15,928,50.22,71.75,45.11
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-medium-miss-max-65,All environments,Easy,17,1000,80.77,86.71,30.19
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-medium-miss-max-65,All environments,Medium Regular,17,1012,59.58,79.63,49.99
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-medium-miss-max-65,All environments,Medium Split,10,536,39.80,87.36,80.12
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-medium-miss-max-65,All environments,Hard,15,928,50.22,71.75,45.11
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-grade-current,All environments,Easy,19,1116,81.96,87.31,28.92
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-grade-current,All environments,Medium Regular,19,1079,57.70,79.91,51.67
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-grade-current,All environments,Medium Split,10,536,39.80,87.36,80.12
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-grade-current,All environments,Hard,15,928,50.22,71.75,45.11
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-medium-max-85,All environments,Easy,19,1116,81.96,87.31,28.92
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-medium-max-85,All environments,Medium Regular,18,1055,57.43,79.20,51.09
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-medium-max-85,All environments,Medium Split,10,536,39.80,87.36,80.12
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-medium-max-85,All environments,Hard,15,928,50.22,71.75,45.11
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-easy-min-84-medium-max-85,All environments,Easy,14,834,86.78,90.42,28.85
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-easy-min-84-medium-max-85,All environments,Medium Regular,18,1055,57.43,79.20,51.09
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-easy-min-84-medium-max-85,All environments,Medium Split,10,536,39.80,87.36,80.12
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-easy-min-84-medium-max-85,All environments,Hard,15,928,50.22,71.75,45.11
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-easy-min-85-medium-max-84,All environments,Easy,13,784,87.61,90.51,25.62
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-easy-min-85-medium-max-84,All environments,Medium Regular,18,1055,57.43,79.20,51.09
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-easy-min-85-medium-max-84,All environments,Medium Split,10,536,39.80,87.36,80.12
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-easy-min-85-medium-max-84,All environments,Hard,15,928,50.22,71.75,45.11
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-medium-miss-max-65,All environments,Easy,19,1116,81.96,87.31,28.92
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-medium-miss-max-65,All environments,Medium Regular,17,1012,59.58,79.63,49.99
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-medium-miss-max-65,All environments,Medium Split,10,536,39.80,87.36,80.12
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-medium-miss-max-65,All environments,Hard,15,928,50.22,71.75,45.11
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-82-medium-max-85,All environments,Easy,14,836,81.07,87.30,32.03
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-82-medium-max-85,All environments,Medium Regular,18,1055,57.43,79.20,51.09
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-82-medium-max-85,All environments,Medium Split,10,536,39.80,87.36,80.12
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-82-medium-max-85,All environments,Hard,15,928,50.22,71.75,45.11
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-82-medium-miss-max-65,All environments,Easy,14,836,81.07,87.30,32.03
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-82-medium-miss-max-65,All environments,Medium Regular,17,1012,59.58,79.63,49.99
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-82-medium-miss-max-65,All environments,Medium Split,10,536,39.80,87.36,80.12
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-82-medium-miss-max-65,All environments,Hard,15,928,50.22,71.75,45.11
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-83-medium-max-85,All environments,Easy,13,799,85.85,89.85,29.04
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-83-medium-max-85,All environments,Medium Regular,18,1055,57.43,79.20,51.09
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-83-medium-max-85,All environments,Medium Split,10,536,39.80,87.36,80.12
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-83-medium-max-85,All environments,Hard,15,928,50.22,71.75,45.11
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-83-medium-miss-max-65,All environments,Easy,13,799,85.85,89.85,29.04
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-83-medium-miss-max-65,All environments,Medium Regular,17,1012,59.58,79.63,49.99
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-83-medium-miss-max-65,All environments,Medium Split,10,536,39.80,87.36,80.12
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-83-medium-miss-max-65,All environments,Hard,15,928,50.22,71.75,45.11
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-82-medium-max-85,All environments,Easy,16,952,82.44,87.93,30.38
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-82-medium-max-85,All environments,Medium Regular,18,1055,57.43,79.20,51.09
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-82-medium-max-85,All environments,Medium Split,10,536,39.80,87.36,80.12
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-82-medium-max-85,All environments,Hard,15,928,50.22,71.75,45.11
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-82-medium-miss-max-65,All environments,Easy,16,952,82.44,87.93,30.38
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-82-medium-miss-max-65,All environments,Medium Regular,17,1012,59.58,79.63,49.99
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-82-medium-miss-max-65,All environments,Medium Split,10,536,39.80,87.36,80.12
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-82-medium-miss-max-65,All environments,Hard,15,928,50.22,71.75,45.11
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-83-medium-max-85,All environments,Easy,15,915,86.67,90.19,27.20
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-83-medium-max-85,All environments,Medium Regular,18,1055,57.43,79.20,51.09
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-83-medium-max-85,All environments,Medium Split,10,536,39.80,87.36,80.12
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-83-medium-max-85,All environments,Hard,15,928,50.22,71.75,45.11
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-83-medium-miss-max-65,All environments,Easy,15,915,86.67,90.19,27.20
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-83-medium-miss-max-65,All environments,Medium Regular,17,1012,59.58,79.63,49.99
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-83-medium-miss-max-65,All environments,Medium Split,10,536,39.80,87.36,80.12
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-83-medium-miss-max-65,All environments,Hard,15,928,50.22,71.75,45.11
+"Dec 6–9 (released fit, Dec 9 partial)",current,Main,Easy,7,457,92.79,93.52,11.23
+"Dec 6–9 (released fit, Dec 9 partial)",current,Main,Medium Regular,9,534,72.99,85.92,47.84
+"Dec 6–9 (released fit, Dec 9 partial)",current,Main,Medium Split,2,131,24.69,87.16,80.16
+"Dec 6–9 (released fit, Dec 9 partial)",current,Main,Hard,9,561,58.56,75.88,42.12
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-grade-current,Main,Easy,2,149,94.90,96.80,38.00
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-grade-current,Main,Medium Regular,6,338,63.75,82.44,52.60
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-grade-current,Main,Medium Split,2,131,24.69,87.16,80.16
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-grade-current,Main,Hard,9,561,58.56,75.88,42.12
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-medium-max-85,Main,Easy,2,149,94.90,96.80,38.00
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-medium-max-85,Main,Medium Regular,6,338,63.75,82.44,52.60
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-medium-max-85,Main,Medium Split,2,131,24.69,87.16,80.16
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-medium-max-85,Main,Hard,9,561,58.56,75.88,42.12
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-easy-min-84-medium-max-85,Main,Easy,2,149,94.90,96.80,38.00
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-easy-min-84-medium-max-85,Main,Medium Regular,6,338,63.75,82.44,52.60
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-easy-min-84-medium-max-85,Main,Medium Split,2,131,24.69,87.16,80.16
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-easy-min-84-medium-max-85,Main,Hard,9,561,58.56,75.88,42.12
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-easy-min-85-medium-max-84,Main,Easy,2,149,94.90,96.80,38.00
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-easy-min-85-medium-max-84,Main,Medium Regular,6,338,63.75,82.44,52.60
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-easy-min-85-medium-max-84,Main,Medium Split,2,131,24.69,87.16,80.16
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-easy-min-85-medium-max-84,Main,Hard,9,561,58.56,75.88,42.12
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-medium-miss-max-65,Main,Easy,2,149,94.90,96.80,38.00
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-medium-miss-max-65,Main,Medium Regular,6,338,63.75,82.44,52.60
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-medium-miss-max-65,Main,Medium Split,2,131,24.69,87.16,80.16
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-medium-miss-max-65,Main,Hard,9,561,58.56,75.88,42.12
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-grade-current,Main,Easy,3,188,93.18,94.60,26.75
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-grade-current,Main,Medium Regular,6,338,63.75,82.44,52.60
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-grade-current,Main,Medium Split,2,131,24.69,87.16,80.16
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-grade-current,Main,Hard,9,561,58.56,75.88,42.12
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-medium-max-85,Main,Easy,3,188,93.18,94.60,26.75
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-medium-max-85,Main,Medium Regular,6,338,63.75,82.44,52.60
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-medium-max-85,Main,Medium Split,2,131,24.69,87.16,80.16
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-medium-max-85,Main,Hard,9,561,58.56,75.88,42.12
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-easy-min-84-medium-max-85,Main,Easy,3,188,93.18,94.60,26.75
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-easy-min-84-medium-max-85,Main,Medium Regular,6,338,63.75,82.44,52.60
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-easy-min-84-medium-max-85,Main,Medium Split,2,131,24.69,87.16,80.16
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-easy-min-84-medium-max-85,Main,Hard,9,561,58.56,75.88,42.12
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-easy-min-85-medium-max-84,Main,Easy,3,188,93.18,94.60,26.75
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-easy-min-85-medium-max-84,Main,Medium Regular,6,338,63.75,82.44,52.60
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-easy-min-85-medium-max-84,Main,Medium Split,2,131,24.69,87.16,80.16
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-easy-min-85-medium-max-84,Main,Hard,9,561,58.56,75.88,42.12
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-medium-miss-max-65,Main,Easy,3,188,93.18,94.60,26.75
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-medium-miss-max-65,Main,Medium Regular,6,338,63.75,82.44,52.60
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-medium-miss-max-65,Main,Medium Split,2,131,24.69,87.16,80.16
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-medium-miss-max-65,Main,Hard,9,561,58.56,75.88,42.12
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-grade-current,Main,Easy,3,188,93.18,94.60,26.75
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-grade-current,Main,Medium Regular,6,338,63.75,82.44,52.60
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-grade-current,Main,Medium Split,2,131,24.69,87.16,80.16
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-grade-current,Main,Hard,9,561,58.56,75.88,42.12
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-medium-max-85,Main,Easy,3,188,93.18,94.60,26.75
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-medium-max-85,Main,Medium Regular,6,338,63.75,82.44,52.60
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-medium-max-85,Main,Medium Split,2,131,24.69,87.16,80.16
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-medium-max-85,Main,Hard,9,561,58.56,75.88,42.12
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-easy-min-84-medium-max-85,Main,Easy,3,188,93.18,94.60,26.75
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-easy-min-84-medium-max-85,Main,Medium Regular,6,338,63.75,82.44,52.60
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-easy-min-84-medium-max-85,Main,Medium Split,2,131,24.69,87.16,80.16
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-easy-min-84-medium-max-85,Main,Hard,9,561,58.56,75.88,42.12
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-easy-min-85-medium-max-84,Main,Easy,3,188,93.18,94.60,26.75
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-easy-min-85-medium-max-84,Main,Medium Regular,6,338,63.75,82.44,52.60
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-easy-min-85-medium-max-84,Main,Medium Split,2,131,24.69,87.16,80.16
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-easy-min-85-medium-max-84,Main,Hard,9,561,58.56,75.88,42.12
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-medium-miss-max-65,Main,Easy,3,188,93.18,94.60,26.75
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-medium-miss-max-65,Main,Medium Regular,6,338,63.75,82.44,52.60
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-medium-miss-max-65,Main,Medium Split,2,131,24.69,87.16,80.16
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-medium-miss-max-65,Main,Hard,9,561,58.56,75.88,42.12
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-82-medium-max-85,Main,Easy,3,188,93.18,94.60,26.75
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-82-medium-max-85,Main,Medium Regular,6,338,63.75,82.44,52.60
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-82-medium-max-85,Main,Medium Split,2,131,24.69,87.16,80.16
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-82-medium-max-85,Main,Hard,9,561,58.56,75.88,42.12
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-82-medium-miss-max-65,Main,Easy,3,188,93.18,94.60,26.75
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-82-medium-miss-max-65,Main,Medium Regular,6,338,63.75,82.44,52.60
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-82-medium-miss-max-65,Main,Medium Split,2,131,24.69,87.16,80.16
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-82-medium-miss-max-65,Main,Hard,9,561,58.56,75.88,42.12
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-83-medium-max-85,Main,Easy,3,188,93.18,94.60,26.75
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-83-medium-max-85,Main,Medium Regular,6,338,63.75,82.44,52.60
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-83-medium-max-85,Main,Medium Split,2,131,24.69,87.16,80.16
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-83-medium-max-85,Main,Hard,9,561,58.56,75.88,42.12
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-83-medium-miss-max-65,Main,Easy,3,188,93.18,94.60,26.75
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-83-medium-miss-max-65,Main,Medium Regular,6,338,63.75,82.44,52.60
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-83-medium-miss-max-65,Main,Medium Split,2,131,24.69,87.16,80.16
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-83-medium-miss-max-65,Main,Hard,9,561,58.56,75.88,42.12
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-82-medium-max-85,Main,Easy,3,188,93.18,94.60,26.75
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-82-medium-max-85,Main,Medium Regular,6,338,63.75,82.44,52.60
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-82-medium-max-85,Main,Medium Split,2,131,24.69,87.16,80.16
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-82-medium-max-85,Main,Hard,9,561,58.56,75.88,42.12
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-82-medium-miss-max-65,Main,Easy,3,188,93.18,94.60,26.75
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-82-medium-miss-max-65,Main,Medium Regular,6,338,63.75,82.44,52.60
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-82-medium-miss-max-65,Main,Medium Split,2,131,24.69,87.16,80.16
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-82-medium-miss-max-65,Main,Hard,9,561,58.56,75.88,42.12
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-83-medium-max-85,Main,Easy,3,188,93.18,94.60,26.75
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-83-medium-max-85,Main,Medium Regular,6,338,63.75,82.44,52.60
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-83-medium-max-85,Main,Medium Split,2,131,24.69,87.16,80.16
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-83-medium-max-85,Main,Hard,9,561,58.56,75.88,42.12
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-83-medium-miss-max-65,Main,Easy,3,188,93.18,94.60,26.75
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-83-medium-miss-max-65,Main,Medium Regular,6,338,63.75,82.44,52.60
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-83-medium-miss-max-65,Main,Medium Split,2,131,24.69,87.16,80.16
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-83-medium-miss-max-65,Main,Hard,9,561,58.56,75.88,42.12
+"Dec 6–9 (released fit, Dec 9 partial)",current,Latest Set,Easy,9,455,85.01,88.03,21.42
+"Dec 6–9 (released fit, Dec 9 partial)",current,Latest Set,Medium Regular,14,669,70.98,83.40,43.68
+"Dec 6–9 (released fit, Dec 9 partial)",current,Latest Set,Medium Split,4,169,47.63,84.94,72.87
+"Dec 6–9 (released fit, Dec 9 partial)",current,Latest Set,Hard,2,87,39.26,57.93,31.42
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-grade-current,Latest Set,Easy,5,275,75.95,84.18,34.09
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-grade-current,Latest Set,Medium Regular,7,356,65.56,84.45,52.27
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-grade-current,Latest Set,Medium Split,4,169,47.63,84.94,72.87
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-grade-current,Latest Set,Hard,2,87,39.26,57.93,31.42
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-medium-max-85,Latest Set,Easy,5,275,75.95,84.18,34.09
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-medium-max-85,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-medium-max-85,Latest Set,Medium Split,4,169,47.63,84.94,72.87
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-medium-max-85,Latest Set,Hard,2,87,39.26,57.93,31.42
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-easy-min-84-medium-max-85,Latest Set,Easy,2,111,70.79,84.46,46.12
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-easy-min-84-medium-max-85,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-easy-min-84-medium-max-85,Latest Set,Medium Split,4,169,47.63,84.94,72.87
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-easy-min-84-medium-max-85,Latest Set,Hard,2,87,39.26,57.93,31.42
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-easy-min-85-medium-max-84,Latest Set,Easy,1,61,65.57,79.66,40.90
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-easy-min-85-medium-max-84,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-easy-min-85-medium-max-84,Latest Set,Medium Split,4,169,47.63,84.94,72.87
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-easy-min-85-medium-max-84,Latest Set,Hard,2,87,39.26,57.93,31.42
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-medium-miss-max-65,Latest Set,Easy,5,275,75.95,84.18,34.09
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-medium-miss-max-65,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-medium-miss-max-65,Latest Set,Medium Split,4,169,47.63,84.94,72.87
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-medium-miss-max-65,Latest Set,Hard,2,87,39.26,57.93,31.42
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-grade-current,Latest Set,Easy,7,332,79.91,86.07,32.08
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-grade-current,Latest Set,Medium Regular,7,356,65.56,84.45,52.27
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-grade-current,Latest Set,Medium Split,4,169,47.63,84.94,72.87
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-grade-current,Latest Set,Hard,2,87,39.26,57.93,31.42
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-medium-max-85,Latest Set,Easy,7,332,79.91,86.07,32.08
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-medium-max-85,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-medium-max-85,Latest Set,Medium Split,4,169,47.63,84.94,72.87
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-medium-max-85,Latest Set,Hard,2,87,39.26,57.93,31.42
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-easy-min-84-medium-max-85,Latest Set,Easy,4,168,80.30,87.62,40.51
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-easy-min-84-medium-max-85,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-easy-min-84-medium-max-85,Latest Set,Medium Split,4,169,47.63,84.94,72.87
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-easy-min-84-medium-max-85,Latest Set,Hard,2,87,39.26,57.93,31.42
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-easy-min-85-medium-max-84,Latest Set,Easy,3,118,81.73,87.08,33.96
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-easy-min-85-medium-max-84,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-easy-min-85-medium-max-84,Latest Set,Medium Split,4,169,47.63,84.94,72.87
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-easy-min-85-medium-max-84,Latest Set,Hard,2,87,39.26,57.93,31.42
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-medium-miss-max-65,Latest Set,Easy,7,332,79.91,86.07,32.08
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-medium-miss-max-65,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-medium-miss-max-65,Latest Set,Medium Split,4,169,47.63,84.94,72.87
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-medium-miss-max-65,Latest Set,Hard,2,87,39.26,57.93,31.42
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-grade-current,Latest Set,Easy,9,448,82.60,87.46,29.01
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-grade-current,Latest Set,Medium Regular,7,356,65.56,84.45,52.27
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-grade-current,Latest Set,Medium Split,4,169,47.63,84.94,72.87
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-grade-current,Latest Set,Hard,2,87,39.26,57.93,31.42
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-medium-max-85,Latest Set,Easy,9,448,82.60,87.46,29.01
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-medium-max-85,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-medium-max-85,Latest Set,Medium Split,4,169,47.63,84.94,72.87
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-medium-max-85,Latest Set,Hard,2,87,39.26,57.93,31.42
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-easy-min-84-medium-max-85,Latest Set,Easy,6,284,84.21,89.20,33.69
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-easy-min-84-medium-max-85,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-easy-min-84-medium-max-85,Latest Set,Medium Split,4,169,47.63,84.94,72.87
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-easy-min-84-medium-max-85,Latest Set,Hard,2,87,39.26,57.93,31.42
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-easy-min-85-medium-max-84,Latest Set,Easy,5,234,85.85,89.19,26.50
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-easy-min-85-medium-max-84,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-easy-min-85-medium-max-84,Latest Set,Medium Split,4,169,47.63,84.94,72.87
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-easy-min-85-medium-max-84,Latest Set,Hard,2,87,39.26,57.93,31.42
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-medium-miss-max-65,Latest Set,Easy,9,448,82.60,87.46,29.01
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-medium-miss-max-65,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-medium-miss-max-65,Latest Set,Medium Split,4,169,47.63,84.94,72.87
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-medium-miss-max-65,Latest Set,Hard,2,87,39.26,57.93,31.42
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-82-medium-max-85,Latest Set,Easy,4,168,80.30,87.62,40.51
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-82-medium-max-85,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-82-medium-max-85,Latest Set,Medium Split,4,169,47.63,84.94,72.87
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-82-medium-max-85,Latest Set,Hard,2,87,39.26,57.93,31.42
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-82-medium-miss-max-65,Latest Set,Easy,4,168,80.30,87.62,40.51
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-82-medium-miss-max-65,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-82-medium-miss-max-65,Latest Set,Medium Split,4,169,47.63,84.94,72.87
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-82-medium-miss-max-65,Latest Set,Hard,2,87,39.26,57.93,31.42
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-83-medium-max-85,Latest Set,Easy,4,168,80.30,87.62,40.51
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-83-medium-max-85,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-83-medium-max-85,Latest Set,Medium Split,4,169,47.63,84.94,72.87
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-83-medium-max-85,Latest Set,Hard,2,87,39.26,57.93,31.42
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-83-medium-miss-max-65,Latest Set,Easy,4,168,80.30,87.62,40.51
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-83-medium-miss-max-65,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-83-medium-miss-max-65,Latest Set,Medium Split,4,169,47.63,84.94,72.87
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-83-medium-miss-max-65,Latest Set,Hard,2,87,39.26,57.93,31.42
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-82-medium-max-85,Latest Set,Easy,6,284,84.21,89.20,33.69
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-82-medium-max-85,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-82-medium-max-85,Latest Set,Medium Split,4,169,47.63,84.94,72.87
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-82-medium-max-85,Latest Set,Hard,2,87,39.26,57.93,31.42
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-82-medium-miss-max-65,Latest Set,Easy,6,284,84.21,89.20,33.69
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-82-medium-miss-max-65,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-82-medium-miss-max-65,Latest Set,Medium Split,4,169,47.63,84.94,72.87
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-82-medium-miss-max-65,Latest Set,Hard,2,87,39.26,57.93,31.42
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-83-medium-max-85,Latest Set,Easy,6,284,84.21,89.20,33.69
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-83-medium-max-85,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-83-medium-max-85,Latest Set,Medium Split,4,169,47.63,84.94,72.87
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-83-medium-max-85,Latest Set,Hard,2,87,39.26,57.93,31.42
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-83-medium-miss-max-65,Latest Set,Easy,6,284,84.21,89.20,33.69
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-83-medium-miss-max-65,Latest Set,Medium Regular,6,332,66.07,83.06,50.01
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-83-medium-miss-max-65,Latest Set,Medium Split,4,169,47.63,84.94,72.87
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-83-medium-miss-max-65,Latest Set,Hard,2,87,39.26,57.93,31.42
+"Dec 6–9 (released fit, Dec 9 partial)",current,Powered Cube,Easy,7,501,90.50,91.22,7.84
+"Dec 6–9 (released fit, Dec 9 partial)",current,Powered Cube,Medium Regular,12,808,48.56,72.07,44.81
+"Dec 6–9 (released fit, Dec 9 partial)",current,Powered Cube,Medium Split,4,236,39.52,89.90,85.13
+"Dec 6–9 (released fit, Dec 9 partial)",current,Powered Cube,Hard,4,280,36.93,69.35,53.34
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-grade-current,Powered Cube,Easy,5,357,71.51,81.98,33.32
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-grade-current,Powered Cube,Medium Regular,6,385,42.47,72.11,50.88
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-grade-current,Powered Cube,Medium Split,4,236,39.52,89.90,85.13
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-grade-current,Powered Cube,Hard,4,280,36.93,69.35,53.34
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-medium-max-85,Powered Cube,Easy,5,357,71.51,81.98,33.32
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-medium-max-85,Powered Cube,Medium Regular,6,385,42.47,72.11,50.88
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-medium-max-85,Powered Cube,Medium Split,4,236,39.52,89.90,85.13
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-medium-max-85,Powered Cube,Hard,4,280,36.93,69.35,53.34
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-easy-min-84-medium-max-85,Powered Cube,Easy,3,239,84.49,89.62,32.08
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-easy-min-84-medium-max-85,Powered Cube,Medium Regular,6,385,42.47,72.11,50.88
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-easy-min-84-medium-max-85,Powered Cube,Medium Split,4,236,39.52,89.90,85.13
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-easy-min-84-medium-max-85,Powered Cube,Hard,4,280,36.93,69.35,53.34
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-easy-min-85-medium-max-84,Powered Cube,Easy,3,239,84.49,89.62,32.08
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-easy-min-85-medium-max-84,Powered Cube,Medium Regular,6,385,42.47,72.11,50.88
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-easy-min-85-medium-max-84,Powered Cube,Medium Split,4,236,39.52,89.90,85.13
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-easy-min-85-medium-max-84,Powered Cube,Hard,4,280,36.93,69.35,53.34
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-medium-miss-max-65,Powered Cube,Easy,5,357,71.51,81.98,33.32
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-medium-miss-max-65,Powered Cube,Medium Regular,5,342,46.78,72.15,48.42
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-medium-miss-max-65,Powered Cube,Medium Split,4,236,39.52,89.90,85.13
+"Dec 6–9 (released fit, Dec 9 partial)",easy-85-medium-miss-max-65,Powered Cube,Hard,4,280,36.93,69.35,53.34
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-grade-current,Powered Cube,Easy,7,480,76.32,83.98,29.13
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-grade-current,Powered Cube,Medium Regular,6,385,42.47,72.11,50.88
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-grade-current,Powered Cube,Medium Split,4,236,39.52,89.90,85.13
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-grade-current,Powered Cube,Hard,4,280,36.93,69.35,53.34
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-medium-max-85,Powered Cube,Easy,7,480,76.32,83.98,29.13
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-medium-max-85,Powered Cube,Medium Regular,6,385,42.47,72.11,50.88
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-medium-max-85,Powered Cube,Medium Split,4,236,39.52,89.90,85.13
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-medium-max-85,Powered Cube,Hard,4,280,36.93,69.35,53.34
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-easy-min-84-medium-max-85,Powered Cube,Easy,5,362,86.02,89.37,24.72
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-easy-min-84-medium-max-85,Powered Cube,Medium Regular,6,385,42.47,72.11,50.88
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-easy-min-84-medium-max-85,Powered Cube,Medium Split,4,236,39.52,89.90,85.13
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-easy-min-84-medium-max-85,Powered Cube,Hard,4,280,36.93,69.35,53.34
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-easy-min-85-medium-max-84,Powered Cube,Easy,5,362,86.02,89.37,24.72
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-easy-min-85-medium-max-84,Powered Cube,Medium Regular,6,385,42.47,72.11,50.88
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-easy-min-85-medium-max-84,Powered Cube,Medium Split,4,236,39.52,89.90,85.13
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-easy-min-85-medium-max-84,Powered Cube,Hard,4,280,36.93,69.35,53.34
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-medium-miss-max-65,Powered Cube,Easy,7,480,76.32,83.98,29.13
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-medium-miss-max-65,Powered Cube,Medium Regular,5,342,46.78,72.15,48.42
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-medium-miss-max-65,Powered Cube,Medium Split,4,236,39.52,89.90,85.13
+"Dec 6–9 (released fit, Dec 9 partial)",easy-90-medium-miss-max-65,Powered Cube,Hard,4,280,36.93,69.35,53.34
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-grade-current,Powered Cube,Easy,7,480,76.32,83.98,29.13
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-grade-current,Powered Cube,Medium Regular,6,385,42.47,72.11,50.88
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-grade-current,Powered Cube,Medium Split,4,236,39.52,89.90,85.13
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-grade-current,Powered Cube,Hard,4,280,36.93,69.35,53.34
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-medium-max-85,Powered Cube,Easy,7,480,76.32,83.98,29.13
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-medium-max-85,Powered Cube,Medium Regular,6,385,42.47,72.11,50.88
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-medium-max-85,Powered Cube,Medium Split,4,236,39.52,89.90,85.13
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-medium-max-85,Powered Cube,Hard,4,280,36.93,69.35,53.34
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-easy-min-84-medium-max-85,Powered Cube,Easy,5,362,86.02,89.37,24.72
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-easy-min-84-medium-max-85,Powered Cube,Medium Regular,6,385,42.47,72.11,50.88
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-easy-min-84-medium-max-85,Powered Cube,Medium Split,4,236,39.52,89.90,85.13
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-easy-min-84-medium-max-85,Powered Cube,Hard,4,280,36.93,69.35,53.34
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-easy-min-85-medium-max-84,Powered Cube,Easy,5,362,86.02,89.37,24.72
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-easy-min-85-medium-max-84,Powered Cube,Medium Regular,6,385,42.47,72.11,50.88
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-easy-min-85-medium-max-84,Powered Cube,Medium Split,4,236,39.52,89.90,85.13
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-easy-min-85-medium-max-84,Powered Cube,Hard,4,280,36.93,69.35,53.34
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-medium-miss-max-65,Powered Cube,Easy,7,480,76.32,83.98,29.13
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-medium-miss-max-65,Powered Cube,Medium Regular,5,342,46.78,72.15,48.42
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-medium-miss-max-65,Powered Cube,Medium Split,4,236,39.52,89.90,85.13
+"Dec 6–9 (released fit, Dec 9 partial)",easy-95-medium-miss-max-65,Powered Cube,Hard,4,280,36.93,69.35,53.34
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-82-medium-max-85,Powered Cube,Easy,7,480,76.32,83.98,29.13
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-82-medium-max-85,Powered Cube,Medium Regular,6,385,42.47,72.11,50.88
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-82-medium-max-85,Powered Cube,Medium Split,4,236,39.52,89.90,85.13
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-82-medium-max-85,Powered Cube,Hard,4,280,36.93,69.35,53.34
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-82-medium-miss-max-65,Powered Cube,Easy,7,480,76.32,83.98,29.13
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-82-medium-miss-max-65,Powered Cube,Medium Regular,5,342,46.78,72.15,48.42
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-82-medium-miss-max-65,Powered Cube,Medium Split,4,236,39.52,89.90,85.13
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-82-medium-miss-max-65,Powered Cube,Hard,4,280,36.93,69.35,53.34
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-83-medium-max-85,Powered Cube,Easy,6,443,85.88,88.97,22.26
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-83-medium-max-85,Powered Cube,Medium Regular,6,385,42.47,72.11,50.88
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-83-medium-max-85,Powered Cube,Medium Split,4,236,39.52,89.90,85.13
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-83-medium-max-85,Powered Cube,Hard,4,280,36.93,69.35,53.34
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-83-medium-miss-max-65,Powered Cube,Easy,6,443,85.88,88.97,22.26
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-83-medium-miss-max-65,Powered Cube,Medium Regular,5,342,46.78,72.15,48.42
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-83-medium-miss-max-65,Powered Cube,Medium Split,4,236,39.52,89.90,85.13
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-90-floor-83-medium-miss-max-65,Powered Cube,Hard,4,280,36.93,69.35,53.34
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-82-medium-max-85,Powered Cube,Easy,7,480,76.32,83.98,29.13
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-82-medium-max-85,Powered Cube,Medium Regular,6,385,42.47,72.11,50.88
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-82-medium-max-85,Powered Cube,Medium Split,4,236,39.52,89.90,85.13
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-82-medium-max-85,Powered Cube,Hard,4,280,36.93,69.35,53.34
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-82-medium-miss-max-65,Powered Cube,Easy,7,480,76.32,83.98,29.13
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-82-medium-miss-max-65,Powered Cube,Medium Regular,5,342,46.78,72.15,48.42
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-82-medium-miss-max-65,Powered Cube,Medium Split,4,236,39.52,89.90,85.13
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-82-medium-miss-max-65,Powered Cube,Hard,4,280,36.93,69.35,53.34
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-83-medium-max-85,Powered Cube,Easy,6,443,85.88,88.97,22.26
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-83-medium-max-85,Powered Cube,Medium Regular,6,385,42.47,72.11,50.88
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-83-medium-max-85,Powered Cube,Medium Split,4,236,39.52,89.90,85.13
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-83-medium-max-85,Powered Cube,Hard,4,280,36.93,69.35,53.34
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-83-medium-miss-max-65,Powered Cube,Easy,6,443,85.88,88.97,22.26
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-83-medium-miss-max-65,Powered Cube,Medium Regular,5,342,46.78,72.15,48.42
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-83-medium-miss-max-65,Powered Cube,Medium Split,4,236,39.52,89.90,85.13
+"Dec 6–9 (released fit, Dec 9 partial)",explore-easy-95-floor-83-medium-miss-max-65,Powered Cube,Hard,4,280,36.93,69.35,53.34

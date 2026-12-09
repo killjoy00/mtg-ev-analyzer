@@ -31,10 +31,11 @@ export function classifyDailyContent(row,policy=CONTENT_DAILY_POLICY){
   if(policy.dominance&&dominantDailyPick(row,policy.dominance))return null;
   if(!policy.bounds)return contentBands[row.slot]??null;
   if(row.slot==='h'||row.slot==='s')return contentBands[row.slot];
-  const {easyMin,easyMax,normalMax,normalBelow}=policy.bounds;
-  if(row.t>=easyMin&&row.t<=easyMax&&row.s>=.80)return 'easy';
+  const {easyMin,easyMax,normalMax,normalBelow,easyGradeMin=.80,normalGradeMax=.89,normalMissMax=1}=policy.bounds;
+  if(row.t>=easyMin&&row.t<=easyMax&&row.s>=easyGradeMin)return 'easy';
   const inNormalRange=normalBelow===undefined?row.t<=normalMax:row.t<normalBelow;
-  if(row.t>=.40&&inNormalRange&&row.s>=.75&&row.s<=.89)return 'medium-normal';
+  if(row.t>=.40&&inNormalRange&&row.s>=.75&&row.s<=normalGradeMax
+    &&row.s-row.t<=normalMissMax*(1-row.t))return 'medium-normal';
   return null;
 }
 

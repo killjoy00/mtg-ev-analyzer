@@ -6,11 +6,13 @@ import {requiredSetRounds} from '../draft-run-policy.mjs';
 import {SLOT_FALLBACKS} from '../draft-run-difficulty.mjs';
 import {seededRandom} from '../gameplay.mjs';
 import {EASY_RULE,SELECTION_FEATURE_VERSION} from '../puzzle-selection.mjs';
+import {NATIVE_D24_VERSION,optimizeNativeDaily} from './player-daily-d24.mjs';
 
 const bands={easy:'easy',normal:'medium-normal',split:'medium-split',hard:'hard'};
 const slots=Object.fromEntries(Object.entries(bands).map(([a,b])=>[b,a]));
 const unavailable=(reason)=>Object.assign(Error('Player Daily unavailable: '+reason),{status:503,playerDailyReason:reason});
 const probability=v=>v!=null&&v!==''&&Number.isFinite(Number(v))&&Number(v)>=0&&Number(v)<=1;
+const d24Skip=skipped=>({strategy:NATIVE_D24_VERSION,skipped});
 export async function preparePlayerDaily(query,{day,environment,corpusVersion,difficultyVersion,servingPolicyVersion}){
  const input={day,corpusVersion,difficultyVersion,servingPolicyVersion};
  const ctx=await loadPlayerDailyContext(query,input);
@@ -31,7 +33,7 @@ export async function preparePlayerDaily(query,{day,environment,corpusVersion,di
  return {ctx,input,plan,batches};
 }
 
-export async function selectPreparedPlayerDaily(query,prepared,exclude,{clearEasyEnabled=process.env.PACK1_DAILY_CLEAR_EASY!=='off',extraRecentEasyAnswers=[]}={}){
+export async function selectPreparedPlayerDaily(query,prepared,exclude,{clearEasyEnabled=process.env.PACK1_DAILY_CLEAR_EASY!=='off',extraRecentEasyAnswers=[],developmentD24=false}={}){
  const {ctx,input,plan,batches}=prepared,{environment,day}=plan,cube=environment==='powered-cube';
  const random=seededRandom(plan.seed+':player-daily-draw');
  const pool=()=>playerDailyInventoryCountsSQL(batches,exclude);
@@ -42,6 +44,7 @@ export async function selectPreparedPlayerDaily(query,prepared,exclude,{clearEas
  let assignment;
  try{assignment=requiredSetRounds(groups,plan.bands,windows,random,plan.sets)}catch(error){if(Number(error?.status)===503)throw unavailable('candidate_shortage');throw error;}
  const recentEasy=new Set(clearEasyEnabled&&!cube?[...(await query(RECENT_EASY_ANSWERS,[day,EASY_RULE.answer_repeat_days-1,SELECTION_FEATURE_VERSION])).rows.map(easyAnswerKey),...extraRecentEasyAnswers]:[]);
+ const initialEasyAnswers=developmentD24?new Set(recentEasy):null;
  const selected=[],used=new Set;
  for(let i=0;i<8;i++){
   const requested=plan.bands[i],setId=assignment.get(i),k=pool();
@@ -104,28 +107,49 @@ export async function selectPreparedPlayerDaily(query,prepared,exclude,{clearEas
   if(!cube&&row.slot==='easy'&&row.trophy_card_id)recentEasy.add(easyAnswerKey(row));
   selected.push({...row,requested_slot:slots[requested]});
  }
+ let final=selected,d24=null;
+ if(developmentD24){
+  try{
+   const optimized=await optimizeNativeDaily(query,prepared,selected,exclude,{
+    recentEasy:initialEasyAnswers,clearEasyEnabled:clearEasyEnabled&&!cube,
+   });
+   final=optimized.rows;
+   d24=optimized.receipt;
+  }catch{
+   d24=d24Skip('prefetch_unavailable');
+  }
+ }
  // Keep the full original live serving checks, including removals and
  // exclusions. Eight point lookups avoid a planner-dependent full corpus scan.
  const checked=playerDailyPoolSQL(input.corpusVersion,environment,batches,exclude);
- checked.params.push(toPgArray(selected.map(r=>r.puzzle_id)));
- const idsParam=`$${checked.params.length}::text[]`;
- const verified=(await query(`WITH chosen AS MATERIALIZED (SELECT unnest(${idsParam}) puzzle_id)
-  SELECT live.* FROM chosen z CROSS JOIN LATERAL (
-   SELECT p.puzzle_id,p.set_id,p.source_draft_hash,p.pick_number,c.slot,c.trophy,c.score,f.trophy_card_id
-   ${checked.from} WHERE ${checked.where} AND p.puzzle_id=z.puzzle_id OFFSET 0
-  ) live`,checked.params)).rows;
- const byId=new Map(verified.map(r=>[r.puzzle_id,r]));
- if(verified.length!==8||selected.some(r=>{
-  const v=byId.get(r.puzzle_id);
-  return !v||v.set_id!==r.set_id||v.source_draft_hash!==r.source_draft_hash||
-    Number(v.pick_number)!==Number(r.pick_number)||v.slot!==r.slot||
-    Number(v.trophy)!==Number(r.trophy)||Number(v.score)!==Number(r.score)||
-    (r.slot==='easy'&&v.trophy_card_id!==r.trophy_card_id);
- }))throw Object.assign(Error('Cached choice failed live validation'),{playerDailyReason:'cached_choice_ineligible'});
+ const idsParam=`$${checked.params.length+1}::text[]`;
+ const liveChoicesValid=async rows=>{
+  const ids=toPgArray(rows.map(r=>r.puzzle_id));
+  const verified=(await query(`WITH chosen AS MATERIALIZED (SELECT unnest(${idsParam}) puzzle_id)
+   SELECT live.* FROM chosen z CROSS JOIN LATERAL (
+    SELECT p.puzzle_id,p.set_id,p.source_draft_hash,p.pick_number,c.slot,c.trophy,c.score,f.trophy_card_id
+    ${checked.from} WHERE ${checked.where} AND p.puzzle_id=z.puzzle_id OFFSET 0
+   ) live`,[...checked.params,ids])).rows;
+  const byId=new Map(verified.map(r=>[r.puzzle_id,r]));
+  return verified.length===8&&new Set(rows.map(r=>r.source_draft_hash)).size===8&&rows.every(r=>{
+   const v=byId.get(r.puzzle_id);
+   return v&&v.set_id===r.set_id&&v.source_draft_hash===r.source_draft_hash&&
+     Number(v.pick_number)===Number(r.pick_number)&&v.slot===r.slot&&
+     Number(v.trophy)===Number(r.trophy)&&Number(v.score)===Number(r.score)&&
+     (r.slot!=='easy'||v.trophy_card_id===r.trophy_card_id);
+  });
+ };
+ if(!await liveChoicesValid(final)){
+  if(!d24?.accepted||!await liveChoicesValid(selected))
+   throw Object.assign(Error('Cached choice failed live validation'),{playerDailyReason:'cached_choice_ineligible'});
+  final=selected;
+  d24=d24Skip('optimized_ineligible');
+ }
  const current=await loadPlayerDailyContext(query,input);
  if(current.snapshotId!==ctx.snapshotId||current.servingRevision!==ctx.servingRevision||current.modelHash!==ctx.modelHash||current.calendarHash!==ctx.calendarHash)
   throw Object.assign(Error('Player Daily serving inputs changed'),{playerDailyReason:'serving_inputs_changed'});
- return selected;
+ if(d24)Object.defineProperty(final,'d24',{value:d24});
+ return final;
 }
 export function playerDailyReceipt(prepared,selected,tier){
  const {ctx}=prepared;
@@ -134,6 +158,7 @@ export function playerDailyReceipt(prepared,selected,tier){
   snapshot_id:ctx.snapshotId,serving_revision:ctx.servingRevision,repeat_tier:tier,
   rounds:selected.map((r,i)=>({round:i+1,puzzle_id:r.puzzle_id,requested_slot:r.requested_slot,served_slot:r.slot,
    predicted_trophy:Number(r.trophy),predicted_score:Number(r.score),slot_fallback:r.requested_slot!==r.slot}))};
+ if(selected.d24)receipt.d24=selected.d24;
  validatePlayerDailyReceipt(receipt,selected.map(r=>r.puzzle_id));
  return receipt;
 }
@@ -145,5 +170,11 @@ export function validatePlayerDailyReceipt(receipt,ids){
       !probability(r.predicted_trophy)||!probability(r.predicted_score)||r.predicted_score<r.predicted_trophy||
       r.slot_fallback!==(r.requested_slot!==r.served_slot)))
   throw Error('Invalid player Daily receipt ordering or identity');
+ const d24=receipt.d24;
+ if(d24&&(d24.strategy!==NATIVE_D24_VERSION||(!['prefetch_unavailable','optimized_ineligible'].includes(d24.skipped)&&
+    (!Number.isInteger(d24.evaluations)||d24.evaluations<1||d24.evaluations>24||
+     !Number.isInteger(d24.accepted)||d24.accepted<0||d24.accepted>=d24.evaluations||
+     !Number.isInteger(d24.prefetched)||d24.prefetched<0||d24.prefetched>256))))
+  throw Error('Invalid D24 receipt');
  return receipt;
 }

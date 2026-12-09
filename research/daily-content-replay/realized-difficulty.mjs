@@ -6,10 +6,12 @@ import {mapBAward} from '../../map-b.mjs';
 import {predictPlayerDailyRecency} from '../../worker/player-daily-calibration.mjs';
 import {CONTENT_DAILY_POLICY,classifyDailyContent} from '../../worker/player-daily-content.mjs';
 import {environmentCalibration} from '../../scripts/packone-player-difficulty-environment-study.mjs';
+import {difficultyChallengers,moderateGradeChallengers} from './difficulty-challengers.mjs';
 import artifact from '../player-calibration-rank-age-env-43-fit.json' with {type:'json'};
 
 const current={},narrow={...CONTENT_DAILY_POLICY,bounds:{...CONTENT_DAILY_POLICY.bounds,easyMax:.85}};
-const experimental={proposed:CONTENT_DAILY_POLICY,tighterEasy:narrow};
+const experimental={proposed:CONTENT_DAILY_POLICY,tighterEasy:narrow,
+  ...Object.fromEntries([...difficultyChallengers,...moderateGradeChallengers].map(policy=>[policy.name,policy]))};
 const targetBands=['easy','medium-normal','medium-split','hard'];
 const total=(rows,key)=>rows.reduce((sum,row)=>sum+row[key],0);
 const mean=(rows,key)=>rows.length?total(rows,key)/rows.length:null;
@@ -87,7 +89,16 @@ function summarizeBand(rows){
   const answers=total(rows,'answers'),matches=total(rows,'matches'),excl=answers-matches;
   return {cells:rows.length,answers,actualMatch:mean(rows,'actualMatch'),actualGrade:mean(rows,'actualGrade'),
     actualAnswerWeightedMatch:answers?matches/answers:null,actualAnswerWeightedGrade:answers?total(rows,'earned')/answers:null,
-    missGrade:excl?(total(rows,'earned')-100*matches)/excl:null,predictedMatch:mean(rows,'t'),predictedGrade:mean(rows,'s')};
+    missGrade:excl?(total(rows,'earned')-100*matches)/excl:null,
+    predictedMissGrade:rows.length?100*rows.reduce((s,row)=>s+row.s-row.t,0)/rows.reduce((s,row)=>s+1-row.t,0):null,
+    predictedMatch:mean(rows,'t'),predictedGrade:mean(rows,'s')};
+}
+
+function mediumTransitions(rows){
+  const both=rows.filter(row=>row.labels.current==='medium-normal'&&row.labels.proposed==='medium-normal');
+  const removed=rows.filter(row=>row.labels.current==='medium-normal'&&row.labels.proposed!=='medium-normal');
+  const added=rows.filter(row=>row.labels.current!=='medium-normal'&&row.labels.proposed==='medium-normal');
+  return Object.fromEntries(Object.entries({both,removed,added}).map(([key,group])=>[key,summarizeBand(group)]));
 }
 
 function summarize(rows,arm){
@@ -163,7 +174,7 @@ export function realizedReview(panel,calendar){
       all:Object.fromEntries(arms.map(arm=>[arm,summarize(cohort,arm)])),
       environments:Object.fromEntries(['mixed','latest','powered-cube'].map(env=>[
         env,Object.fromEntries(arms.map(arm=>[arm,summarize(cohort.filter(row=>row.environment===env),arm)])),
-      ])),gapChangeIntervals:bootstrapGap(cohort,arms,name)},
+      ])),mediumTransitions:mediumTransitions(cohort),gapChangeIntervals:bootstrapGap(cohort,arms,name)},
   ]))};
 }
 
