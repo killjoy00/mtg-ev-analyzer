@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {validatePlayerDailyArtifact} from '../worker/player-daily-model.mjs';
-import {materializePracticeDay,practiceConnectionOptions,withPracticePreparationLock,requirePracticeRevision,classifyPracticeFailure,practicePreparationFailureReason,deferredRatingStatus,practiceDeferralStatus,preparationDurationClass} from '../scripts/packone-materialize-player-practice.mjs';
+import {preparePracticeContext,materializePracticeDay,practiceConnectionOptions,withPracticePreparationLock,requirePracticeRevision,classifyPracticeFailure,practicePreparationFailureReason,deferredRatingStatus,practiceDeferralStatus,preparationDurationClass} from '../scripts/packone-materialize-player-practice.mjs';
 import {consecutivePreparationFailures,inspectPracticeMaintenance} from '../scripts/player-practice-maintenance-status.mjs';
 test('bounded native connection and query deadlines',()=>{
  const options=practiceConnectionOptions('fixture');
@@ -94,4 +94,27 @@ test('a revision change after prediction insertion rolls back and next run uses 
  assert.deepEqual(phase,['BEGIN','COMMIT']);
  assert.deepEqual(claims,['7','8']);
  assert.deepEqual(next.results,[{environment:'powered-cube',setId:'powered-cube',rows:2,reused:false}]);
+});
+
+test('offline fallback refuses a superseded pinned revision before building',async()=>{
+ const {artifact}=validatePlayerDailyArtifact();
+ const day='2026-12-09',calendar=artifact.trainingReleaseDates.map((release_date,i)=>({set_id:'qa'+i,status:'Live',release_date}));
+ const metadata=[{...calendar.at(-1),regular_run:true,set_name:'QA regular'}];
+ let revision='7',snapshot=null,builds=0,interrupt=true;
+ const query=async(sql,params=[])=>{
+  if(sql.startsWith('SELECT revision::text FROM draft_run_serving_revision'))return {rows:!params.length||params[0]===revision?[{revision}]:[]};
+  if(sql.includes('jsonb_agg(to_jsonb(c) ORDER BY c.set_id)')){
+   if(interrupt)revision='8';
+   return {rows:[{calendar,metadata,snapshot}]};
+  }
+  if(sql.startsWith('SELECT pack1_build_serving_snapshot')){
+   builds++;snapshot={snapshot_id:'97',serving_revision:revision};return {rows:[{}]};
+  }
+  throw Error('Unexpected fixture SQL');
+ };
+ await assert.rejects(preparePracticeContext(query,{day,corpusVersion:'fixture',expectedRevision:'7'}),{practiceFailure:'revision_changed'});
+ assert.equal(builds,0);
+ interrupt=false;
+ const ctx=await preparePracticeContext(query,{day,corpusVersion:'fixture',expectedRevision:'8'});
+ assert.equal(ctx.servingRevision,'8');assert.equal(builds,1);
 });

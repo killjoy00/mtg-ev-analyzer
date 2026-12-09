@@ -68,15 +68,22 @@ function checkedEnvironments(environments){
  if(!Array.isArray(environments)||!environments.length||new Set(environments).size!==environments.length||environments.some(e=>!envs.includes(e)))throw Error('Invalid Practice preparation scope');
  return environments;
 }
-export async function preparePracticeContext(query,{day,corpusVersion}){
- try{return await loadPracticeContext(query,{day,corpusVersion});}
+export async function preparePracticeContext(query,{day,corpusVersion,expectedRevision=null}){
+ const revision=expectedRevision??await currentRevision(query);
+ let ctx;
+ try{ctx=await loadPracticeContext(query,{day,corpusVersion});}
  catch(error){
   if(error?.playerDailyReason!=='serving_snapshot_unavailable')throw error;
-  // The offline producer may build/reuse the standard snapshot after an
-  // import or eligibility change. The request path must never build it.
+  // A superseded producer must not start the expensive offline rebuild
+  // after discovering that its pinned generation is no longer available.
+  // The standard builder independently detects changes during its build.
+  await requirePracticeRevision(query,revision);
   await query('SELECT pack1_build_serving_snapshot($1,$2,$3)',[corpusVersion,DRAFT_RUN_DIFFICULTY_VERSION,SERVING_POLICY_VERSION]);
-  return loadPracticeContext(query,{day,corpusVersion});
+  await requirePracticeRevision(query,revision);
+  ctx=await loadPracticeContext(query,{day,corpusVersion});
  }
+ if(ctx.servingRevision!==revision)throw preparationFailure('revision_changed');
+ return ctx;
 }
 const expectedSQL=`SELECT count(*)::int n FROM draft_run_serving_inventory
  WHERE snapshot_id=$1::bigint AND set_id=$2 AND pick_number BETWEEN CASE WHEN set_id='powered-cube' THEN 2 ELSE 1 END AND CASE WHEN set_id='powered-cube' THEN 11 ELSE 10 END`;
@@ -111,7 +118,7 @@ export async function materializePracticeDay(client,day,{corpusVersion=DRAFT_RUN
  let ctx;
  try{
   await requirePracticeRevision(query,revision);
-  ctx=await preparePracticeContext(query,{day,corpusVersion});
+  ctx=await preparePracticeContext(query,{day,corpusVersion,expectedRevision:revision});
   if(ctx.servingRevision!==revision)throw preparationFailure('revision_changed');
  }catch(error){throw await classifyPracticeFailure(query,revision,error);}
  for(const environment of requested)for(const k of ctx.sets[environment].length?practiceBatchKeys(ctx,environment):[]){
