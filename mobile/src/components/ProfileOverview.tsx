@@ -136,6 +136,7 @@ export function ProfileOverview({ profile, publicView = false, pastRankings, par
           {profile.player.display_name}
           {profile.player.showcase_achievement ? ' ◆' : ''}
         </Text>
+        {publicView ? <Text style={styles.body}>A public Pack One career across the Limited archive.</Text> : null}
       </View>
 
       <Section title="Your record">
@@ -158,7 +159,7 @@ export function ProfileOverview({ profile, publicView = false, pastRankings, par
       </Section>
 
       {profile.current_season?.standings?.length ? (
-        <Section title={`${profile.current_season.name} Season`}>
+        <Section title={`${profile.current_season.name} Season · Current`}>
           <View style={styles.rows}>
             {profile.current_season.standings.map((row) => (
               <View key={row.environment} style={styles.row}>

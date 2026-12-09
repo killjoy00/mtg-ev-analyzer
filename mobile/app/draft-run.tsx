@@ -71,7 +71,6 @@ import { trophyDrafterFacts, trophyDrafterSentences } from '@/src/trophyDrafter'
 import {
   compactRevealFeedback,
   compareAllRanking,
-  dailyPeerStatsText,
   MODEL_NOTE,
   modelSupportLabel,
   revealCardChoices,
@@ -1606,7 +1605,7 @@ function DraftRunScreen({
                 </View>
                 {peersForReview ? (
                   <Text accessibilityRole="text" style={styles.dailyPeerStats}>
-                    {dailyPeerStatsText(answer, peersForReview)}
+                    {peersForReview.matching_pick_pct}% picked this · {peersForReview.trophy_pick_pct}% matched the trophy drafter · {peersForReview.players} players
                   </Text>
                 ) : null}
               </View>

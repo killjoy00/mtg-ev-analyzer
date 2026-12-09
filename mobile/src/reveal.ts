@@ -1,4 +1,4 @@
-import type { DailyPeerStats, DraftRunAnswer } from '@/src/api/draftRun';
+import type { DraftRunAnswer } from '@/src/api/draftRun';
 
 // Mirrors draft-run-reveal.mjs and the reveal sentences in
 // draft-run-feedback.mjs so web and native explain a locked pick the same way.
@@ -55,11 +55,6 @@ export function scoreRankLabel(answer: Pick<DraftRunAnswer, 'ranking' | 'selecte
 export function trophyRevealSentence(answer: Pick<DraftRunAnswer, 'historicalMatch' | 'historicalName'>) {
   if (answer.historicalMatch) return 'You matched the trophy pick.';
   return `The trophy drafter took ${answer.historicalName || 'another card'}.`;
-}
-
-export function dailyPeerStatsText(answer: Pick<DraftRunAnswer, 'historicalMatch'>, stats: DailyPeerStats) {
-  if (answer.historicalMatch) return `You matched the trophy drafter, along with ${stats.trophy_pick_pct}% of players. (${stats.players} players)`;
-  return `${stats.matching_pick_pct}% picked this · ${stats.trophy_pick_pct}% matched the trophy drafter · ${stats.players} players`;
 }
 
 export function compactRevealFeedback(answer: Pick<DraftRunAnswer, 'historicalMatch' | 'selectedName'>) {

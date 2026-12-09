@@ -98,7 +98,7 @@ function Metrics({ rows }: { rows: (InsightGroup & { label: string })[] }) {
       <Text style={styles.metricScore}>{row.average_score === null ? 'Average after 5 picks' : score(row.average_score) + ' / 100'}</Text>
     </View>
     <View accessibilityLabel={row.label + ', ' + row.count + ' picks, ' +
-      (row.average_score === null ? 'not enough picks yet' : score(row.average_score) + ' average points')}
+      (row.average_score === null ? 'not enough to average' : score(row.average_score) + ' average points')}
       style={styles.track}>
       <View style={[styles.trackFill, { width: (Math.max(0, Math.min(100, Number(row.average_score ?? 0))) + '%') as '100%' }]} />
     </View>
@@ -155,7 +155,7 @@ function DNASummary({dna,cardChoices,onReview}:{
         <Text style={styles.summary}>Card type and rarity counts</Text>
       </Pressable>
       {showChoices?<View style={styles.evidence}>
-        <Text style={styles.caption}>We only count packs where both types of cards were viable picks, with known card details and the same scoring rules. They don’t cover every pick or prove what you prefer.</Text>
+        <Text style={styles.caption}>These counts include only packs with competitive options in both categories, known card details, and the same scoring version. They don’t cover every pick or prove what you prefer.</Text>
         {ready.map(choice=>{
           const isType=choice.id==='card-type',count=num(choice.selected[isType?'creature':'rare-mythic']||0);
           const expanded=expandedChoices.includes(choice.id);

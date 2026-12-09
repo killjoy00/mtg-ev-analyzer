@@ -60,20 +60,6 @@ test('reveal sentences match draft-run-feedback.mjs', () => {
   assert.ok(markup.includes(reveal.MODEL_NOTE), 'model note');
 });
 
-test('matching Daily peer picks show one percentage and retain the sample size', () => {
-  const match = { historicalMatch: true };
-  const miss = { historicalMatch: false };
-  const stats = { available: true, players: 30, matching_pick_pct: 17, trophy_pick_pct: 17 };
-  const expected = 'You matched the trophy drafter, along with 17% of players. (30 players)';
-  assert.equal(webFeedback.dailyPeerStatsText(match, stats), expected);
-  assert.equal(reveal.dailyPeerStatsText(match, stats), expected);
-  const different = { ...stats, matching_pick_pct: 37 };
-  assert.equal(webFeedback.dailyPeerStatsText(miss, different), '37% of players picked this · 17% matched the trophy drafter (30 players)');
-  assert.equal(reveal.dailyPeerStatsText(miss, different), '37% picked this · 17% matched the trophy drafter · 30 players');
-  assert.match(webFeedback.dailyPeerStatsText(miss, stats), /17% of players picked this · 17% matched/, 'equal rates do not imply a trophy match');
-  assert.match(reveal.dailyPeerStatsText(miss, stats), /17% picked this · 17% matched/, 'equal rates do not imply a trophy match');
-});
-
 test('trophy drafter facts and sentences match draft-run-feedback.mjs', () => {
   for (const answer of [
     { trophyDrafter: { record: '7–2', winRate: 62, rank: null } },

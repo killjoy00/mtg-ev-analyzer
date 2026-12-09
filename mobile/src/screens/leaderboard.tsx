@@ -14,6 +14,7 @@ import { ScreenArea as SafeAreaView } from '@/src/components/ScreenArea';
 
 import {
   DAILY_ENVIRONMENTS,
+  DAILY_ENVIRONMENT_META,
   isDailyEnvironment,
   type DailyEnvironment,
 } from '@/src/api/draftRun';
@@ -245,17 +246,15 @@ function LeaderboardScreen() {
             </Text>
           ) : null}
           <Text style={styles.body}>{seasonRating
-            ? 'Every Daily score counts toward your season rating. The more Dailies you play, the smaller the deduction from your average. Skipping a day doesn’t lower your rating.'
+            ? 'Your season rating uses all your first-attempt Daily scores. Playing fewer days means a larger deduction. Missed days aren’t scored as zero. You’re ranked after your first Daily.'
             : period === 'daily'
               ? 'First attempts only. Everyone gets the same packs.'
-              : period === 'week'
-                ? 'Your best three Daily scores this week count toward your ranking. If you’ve played fewer than three, the missing scores count as zero.'
-                : `Average of your best ${state.data.best_of ?? 10} Daily scores this season. If you’ve played fewer than ${state.data.best_of ?? 10}, the missing scores count as zero.`}</Text>
+              : `Average of your best ${state.data.best_of ?? (period === 'week' ? 3 : 10)} first-attempt Daily scores ${period === 'week' ? 'this week' : 'this season'}; days not played count as 0. Days played are shown alongside.`}</Text>
           <View style={styles.tableHeader}>
             <Text style={styles.rankHeader}>#</Text>
             <Text style={styles.playerHeader}>PLAYER</Text>
             <Text style={styles.scoreHeader}>{seasonRating ? 'RATING' : 'SCORE'}</Text>
-            {showDays ? <Text style={styles.daysHeader}>DAYS PLAYED</Text> : null}
+            {showDays ? <Text style={styles.daysHeader}>DAYS</Text> : null}
           </View>
         </>
       ) : null}
@@ -268,7 +267,7 @@ function LeaderboardScreen() {
         {header}
         <View style={styles.center}>
           <ActivityIndicator accessibilityLabel="Loading leaderboard" color={themeColor('accentDark')} />
-          <Text style={styles.body}>Loading leaderboard…</Text>
+          <Text style={styles.body}>Loading rankings…</Text>
         </View>
       </SafeAreaView>
     );
@@ -298,7 +297,7 @@ function LeaderboardScreen() {
         ListHeaderComponent={header}
         ListEmptyComponent={(
           <Text style={styles.empty}>
-            {period === 'season' && !state.data.season ? 'Season standings aren’t available yet.' : 'No scores yet.'}
+            No ranked {DAILY_ENVIRONMENT_META[environment].title} scores in this view yet.
           </Text>
         )}
         contentContainerStyle={styles.list}
@@ -340,7 +339,7 @@ const styles = themedStyles(StyleSheet.create({
   rankHeader: { width: 42, color: colors.muted, fontSize: 10, fontWeight: '800' },
   playerHeader: { flex: 1, color: colors.muted, fontSize: 10, fontWeight: '800' },
   scoreHeader: { width: 64, textAlign: 'right', color: colors.muted, fontSize: 10, fontWeight: '800' },
-  daysHeader: { width: 70, textAlign: 'right', color: colors.muted, fontSize: 10, fontWeight: '800' },
+  daysHeader: { width: 52, textAlign: 'right', color: colors.muted, fontSize: 10, fontWeight: '800' },
   rankingRow: {
     paddingVertical: spacing.sm,
     minHeight: 54,
@@ -358,7 +357,7 @@ const styles = themedStyles(StyleSheet.create({
   player: { flex: 1, minWidth: 0 },
   playerName: { color: colors.ink, fontSize: 15, fontWeight: '700' },
   score: { width: 64, textAlign: 'right', color: colors.ink, fontSize: 16, fontWeight: '800' },
-  days: { width: 70, textAlign: 'right', color: colors.muted, fontSize: 14 },
+  days: { width: 52, textAlign: 'right', color: colors.muted, fontSize: 14 },
   center: { flex: 1, padding: spacing.xl, alignItems: 'center', justifyContent: 'center', gap: spacing.md },
   errorTitle: { color: colors.ink, fontSize: 22, fontWeight: '800', textAlign: 'center' },
   retryButton: { minHeight: 48, backgroundColor: colors.accent, paddingHorizontal: spacing.xl, alignItems: 'center', justifyContent: 'center' },

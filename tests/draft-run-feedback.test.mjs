@@ -1,9 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {compactDraftRunFeedback,consensusFeedback,trophyDrafterDetails,trophyDrafterFacts,trophyDrafterSentences,trophyRevealSentence} from '../draft-run-feedback.mjs';
+import {compactDraftRunFeedback,consensusFeedback,dailyPeerStatsText,trophyDrafterDetails,trophyDrafterFacts,trophyDrafterSentences,trophyRevealSentence} from '../draft-run-feedback.mjs';
 import {draftRunShareText,draftRunNativeShareData,dailyShareUrl,dailySetRunIds,dailySetShareRuns,dailySetShareText,pickGrades} from '../share-cards.mjs';
 import {escapeHtml} from '../html.mjs';
 import {modelSupportLabel,scoreRankLabel} from '../draft-run-reveal.mjs';
+
+test('Daily peer summary shows one percentage only for a trophy match',()=>{
+ const stats={available:true,players:30,matching_pick_pct:17,trophy_pick_pct:17};
+ assert.equal(dailyPeerStatsText({historicalMatch:true},stats),'You matched the trophy drafter, along with 17% of players. (30 players)');
+ assert.equal(dailyPeerStatsText({historicalMatch:false},{...stats,matching_pick_pct:37}),'37% of players picked this · 17% matched the trophy drafter (30 players)');
+ assert.equal(dailyPeerStatsText({historicalMatch:false},stats),'17% of players picked this · 17% matched the trophy drafter (30 players)');
+});
 
 test('trophy reveal headlines name the pick only, regardless of source-drafter evidence',()=>{
  const match={historicalMatch:true,historicalName:'Lightning Bolt',trophyRecord:'has a 62% win rate'};

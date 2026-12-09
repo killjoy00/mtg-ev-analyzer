@@ -48,7 +48,7 @@ See the [homepage scorecard contract](DESIGN-SYSTEM.md#daily-homepage-scorecard)
 
 ## Leaderboard copy
 
-Use the same explanations on web and native:
+Use these explanations on the website. Apply the same wording on native in the separately reviewed mobile follow-up; existing native copy remains unchanged until then:
 
 - Today: First attempts only. Everyone gets the same packs.
 - This week: Your best three Daily scores this week count toward your ranking. If you’ve played fewer than three, the missing scores count as zero.
