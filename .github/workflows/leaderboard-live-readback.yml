@@ -1,0 +1,61 @@
+name: live leaderboard readback
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/leaderboard-live-readback.yml'
+      - 'scripts/verify-production-leaderboards.mjs'
+  workflow_run:
+    workflows: ['release secure account auth']
+    branches: [main]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pack1-live-leaderboard-readback
+  cancel-in-progress: false
+
+jobs:
+  readback:
+    if: github.repository == 'killjoy00/mtg-ev-analyzer' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    environment: pack-one-mobile-release
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify released leaderboard helper compatibility
+        env:
+          EXPECTED_RELEASE: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || '' }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$EXPECTED_RELEASE" ]]; then
+            [[ "$EXPECTED_RELEASE" =~ ^[a-f0-9]{40}$ ]]
+            git merge-base --is-ancestor "$EXPECTED_RELEASE" HEAD
+            git diff --quiet "$EXPECTED_RELEASE" HEAD -- worker/draft-run-season.mjs worker/season-rating.mjs draft-run.mjs game-date.mjs
+          fi
+      - name: Install reviewed verification dependencies
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm install -g neon@4.17.4
+      - name: Compare all nine public leaderboard responses with read-only production standings
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          EXPECTED_RELEASE: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || '' }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$NEON_API_KEY"
+          connection=$(neon connection-string br-orange-feather-ayps8kep --project-id patient-shadow-91417882 --database-name pack1 --role-name pack1_owner 2>/dev/null) || { echo 'Private production connection unavailable'; exit 1; }
+          test -n "$connection"
+          echo "::add-mask::$connection"
+          env -u NEON_API_KEY DATABASE_URL="$connection" node scripts/verify-production-leaderboards.mjs
