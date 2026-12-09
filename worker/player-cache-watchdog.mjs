@@ -3,6 +3,8 @@ import {DRAFT_RUN_CORPUS_VERSION} from '../draft-run.mjs';
 import {liveRegularSets} from '../daily-selection.mjs';
 import {validatePlayerDailyArtifact,playerDailyCacheDay} from './player-daily-model.mjs';
 import {launchWatcherRecoveryConfigured} from './launch-watcher-dispatch.mjs';
+import {loadServingSnapshot} from './draft-run-selection.mjs';
+import {FILTER_LAYOUT_SHA256,FILTERED_PRACTICE_ATTRIBUTE_VERSION} from './filtered-practice-filters.mjs';
 
 // #2018/#1728: GitHub schedules are unreliable, and a set activation, pause or
 // other serving change retires every prepared player Daily batch. Neon owns
@@ -13,6 +15,8 @@ import {launchWatcherRecoveryConfigured} from './launch-watcher-dispatch.mjs';
 // check is a few indexed reads and never starts a workflow.
 export const PLAYER_CACHE_TRIGGER='pack1-account-deletion-maintenance';
 export const PLAYER_CACHE_DISPATCH_KEY='player_cache_dispatch_v1';
+export const FILTERED_PRACTICE_DISPATCH_KEY='filtered_practice_dispatch_v1';
+export const FILTERED_PRACTICE_WORKFLOWS=Object.freeze(['filtered-practice-maintenance.yml']);
 export const PLAYER_CACHE_WORKFLOWS=Object.freeze(['player-daily-precompute.yml','player-practice-precompute.yml']);
 const DISPATCH_BASE='https://api.github.com/repos/killjoy00/mtg-ev-analyzer/actions/workflows/';
 const ENVIRONMENTS=['mixed','latest','powered-cube'];
@@ -62,7 +66,7 @@ export async function inspectPlayerDailyCache(query,now){
  return {days,pending:pending.map(d=>d.day),missing,revision};
 }
 
-// Settings value: "<revision>:<days>|<attempts>|<ISO time of last dispatch>".
+// Settings value: "<revision>:<days or snapshot ID>|<attempts>|<ISO time of last dispatch>".
 export function parseDispatchState(value){
  if(value===null||value===undefined)return null;
  const m=/^(\d+:[0-9,-]+)\|([1-9]\d*)\|(\d{4}-\d{2}-\d{2}T[0-9:.]+Z)$/.exec(String(value));
@@ -70,24 +74,24 @@ export function parseDispatchState(value){
  return {identity:m[1],attempts:Number(m[2]),at:Date.parse(m[3])};
 }
 
-async function cas(query,old,value){
+async function cas(query,key,old,value){
  const result=old===null
-  ?await query('INSERT INTO settings(key,value) VALUES($1,$2) ON CONFLICT(key) DO NOTHING RETURNING value',[PLAYER_CACHE_DISPATCH_KEY,value])
-  :await query('UPDATE settings SET value=$3 WHERE key=$1 AND value=$2 RETURNING value',[PLAYER_CACHE_DISPATCH_KEY,old,value]);
+  ?await query('INSERT INTO settings(key,value) VALUES($1,$2) ON CONFLICT(key) DO NOTHING RETURNING value',[key,value])
+  :await query('UPDATE settings SET value=$3 WHERE key=$1 AND value=$2 RETURNING value',[key,old,value]);
  return result?.rows?.[0]?.value===value;
 }
 
-async function dispatch({query,now,env,fetcher,identity}){
+async function dispatch({query,now,env,fetcher,identity,key=PLAYER_CACHE_DISPATCH_KEY,workflows=PLAYER_CACHE_WORKFLOWS}){
  if(!launchWatcherRecoveryConfigured(env))return {action:'unconfigured'};
- const old=(await query('SELECT value FROM settings WHERE key=$1',[PLAYER_CACHE_DISPATCH_KEY])).rows[0]?.value??null;
+ const old=(await query('SELECT value FROM settings WHERE key=$1',[key])).rows[0]?.value??null;
  const state=parseDispatchState(old);
  if(state&&state.at>now+30000)throw Error('Invalid player cache dispatch clock');
  if(state&&now-state.at<COOLDOWN_MS)return {action:'cooldown',attempts:state.attempts};
  const attempts=state?.identity===identity?state.attempts+1:1;
  if(attempts>PLAYER_CACHE_MAX_ATTEMPTS)return {action:'exhausted',attempts:state.attempts};
  // Record the attempt first: a timed-out request may still have been accepted.
- if(!await cas(query,old,`${identity}|${attempts}|${new Date(now).toISOString()}`))return {action:'contended'};
- const results=await Promise.all(PLAYER_CACHE_WORKFLOWS.map(async workflow=>{
+ if(!await cas(query,key,old,`${identity}|${attempts}|${new Date(now).toISOString()}`))return {action:'contended'};
+ const results=await Promise.all(workflows.map(async workflow=>{
   try{
    const response=await fetcher(DISPATCH_BASE+workflow+'/dispatches',{
     method:'POST',redirect:'error',signal:AbortSignal.timeout(15000),
@@ -102,17 +106,53 @@ async function dispatch({query,now,env,fetcher,identity}){
  return {action:results.every(Boolean)?'dispatched':'failed',attempts};
 }
 
-export async function reconcilePlayerCacheWatchdog({trigger,query,now=Date.now(),env=process.env,fetcher=fetch}={}){
+function maintenanceClock(trigger,now){
  if(trigger?.name!==PLAYER_CACHE_TRIGGER)
   throw Object.assign(Error('Player cache trigger identity denied'),{status:403});
  const clock=new Date(now).getTime(),scheduled=Date.parse(trigger.scheduledAt);
  if(!Number.isFinite(clock)||!Number.isFinite(scheduled))throw Error('Invalid player cache scheduler clock');
  if(clock<scheduled-30000||clock-scheduled>MAX_LATENESS_MS||new Date(scheduled).getUTCMinutes()%10!==9)
-  return {action:'skipped',reason:'off_window',ok:true};
+  return null;
+ return clock;
+}
+
+export async function reconcilePlayerCacheWatchdog({trigger,query,now=Date.now(),env=process.env,fetcher=fetch}={}){
+ const clock=maintenanceClock(trigger,now);
+ if(clock===null)return {action:'skipped',reason:'off_window',ok:true};
  // Player Daily selection off: there is nothing to keep current.
  if(env.PACK1_PLAYER_DAILY_SELECTION!=='on')return {action:'skipped',reason:'player_daily_off',ok:true};
  const cache=await inspectPlayerDailyCache(query,clock);
  if(!cache.missing)return {...cache,action:'current',ok:true};
  const result=await dispatch({query,now:clock,env,fetcher,identity:cache.revision+':'+cache.pending.join(',')});
+ return {...cache,...result,ok:!['failed','unconfigured','exhausted'].includes(result.action)};
+}
+
+// Custom Practice is installed with its additive schema; unlike player Daily
+// calibration it has no runtime mode flag. Use the maintenance script's
+// installation guard before touching the optional readiness relation.
+export async function inspectFilteredPracticeCache(query){
+ const installed=(await query("SELECT to_regprocedure('pack1_refresh_filtered_practice_set(bigint,bigint,text,text,text,text)') IS NOT NULL AND to_regclass('draft_run_filtered_practice_matrix') IS NOT NULL AND to_regclass('draft_run_filtered_practice_ready') IS NOT NULL AS ok")).rows[0]?.ok;
+ if(installed!==true&&installed!=='t')return null;
+ // Read the verified snapshot, never build one on a watchdog tick. Its
+ // groups enumerate exactly the distinct set IDs in the serving inventory
+ // (including Cube), without scanning the inventory itself.
+ const snapshot=await loadServingSnapshot(query,DRAFT_RUN_CORPUS_VERSION);
+ const snapshotId=String(snapshot.id),revision=String(snapshot.revision);
+ if(!/^\d+$/.test(snapshotId)||!/^\d+$/.test(revision)||!Array.isArray(snapshot.groups))throw Error('Invalid serving snapshot');
+ const sets=new Set(snapshot.groups.map(g=>g.set_id));
+ const ready=new Set((await query(`SELECT set_id FROM draft_run_filtered_practice_ready
+   WHERE snapshot_id=$1::bigint AND revision=$2::bigint AND layout_sha256=$3 AND attribute_version=$4`,
+   [snapshotId,revision,FILTER_LAYOUT_SHA256,FILTERED_PRACTICE_ATTRIBUTE_VERSION])).rows.map(r=>r.set_id));
+ return {snapshotId,revision,missing:[...sets].filter(id=>!ready.has(id)).length};
+}
+
+export async function reconcileFilteredPracticeWatchdog({trigger,query,now=Date.now(),env=process.env,fetcher=fetch}={}){
+ const clock=maintenanceClock(trigger,now);
+ if(clock===null)return {action:'skipped',reason:'off_window',ok:true};
+ const cache=await inspectFilteredPracticeCache(query);
+ if(!cache)return {action:'skipped',reason:'custom_practice_not_installed',ok:true};
+ if(!cache.missing)return {...cache,action:'current',ok:true};
+ const result=await dispatch({query,now:clock,env,fetcher,identity:cache.revision+':'+cache.snapshotId,
+  key:FILTERED_PRACTICE_DISPATCH_KEY,workflows:FILTERED_PRACTICE_WORKFLOWS});
  return {...cache,...result,ok:!['failed','unconfigured','exhausted'].includes(result.action)};
 }
