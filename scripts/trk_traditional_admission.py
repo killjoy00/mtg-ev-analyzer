@@ -134,6 +134,7 @@ def symmetric_compare(records):
 
 
 def admission(records, candidates, complete, decks):
+    early = [row for row in records if FIRST <= row['pick'] < LATE]
     late = [row for row in records if row['pick'] >= LATE]
     views = {'all_picks': records, 'serving_picks': interesting(records),
              'late_picks': late, 'serving_late_picks': interesting(late)}
@@ -155,6 +156,12 @@ def admission(records, candidates, complete, decks):
         'window': {'first_pick': FIRST, 'last_pick': LAST}, 'fit_changes': False,
         'production_changed': False, 'pass': all(gates.values()) and all(check['pass'] for check in checks.values()),
         'gates': gates, 'comparisons': checks, 'inventory': inventory,
+        'early_picks_diagnostic': {
+            'window': {'first_pick': FIRST, 'last_pick': LATE - 1},
+            'all_picks': symmetric_compare(early),
+            'serving_picks': symmetric_compare(interesting(early)),
+            'v7_floor': symmetric_compare([row for row in early if row['v7_servable']]),
+        },
         'v7_floor_diagnostic': {
             'all_picks': symmetric_compare([row for row in records if row['v7_servable']]),
             'late_picks': symmetric_compare([row for row in late if row['v7_servable']]),
