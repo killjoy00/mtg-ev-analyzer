@@ -10,28 +10,60 @@ def font(n):
     for f in fonts:
         if Path(f).exists(): return ImageFont.truetype(f,n)
     return ImageFont.load_default(size=n)
+# Clean blue-and-white generic creative, based on approved concept 1.
+NAVY='#0a1d47'
+BLUE='#168fec'
+PALE_BLUE='#64b7f5'
+def fitted(text, size, max_width):
+    size=int(size)
+    while size>10:
+        f=font(size)
+        b=f.getbbox(text)
+        if b[2]-b[0]<=max_width: return f
+        size-=1
+    return font(size)
+def center(d, text, box, size, color):
+    f=fitted(text,size,box[2]-box[0]-12)
+    d.text(((box[0]+box[2])/2,(box[1]+box[3])/2),text,font=f,fill=color,anchor='mm')
+def logo_box(d, box, color, stacked=False):
+    x,y,r,b=box
+    h=b-y
+    d.rounded_rectangle(box,radius=int(h*.075),outline=color,width=max(4,int(h*.025)))
+    if stacked:
+        center(d,'YOUR',(x,y+h*.08,r,y+h*.52),h*.40,color)
+        center(d,'LOGO',(x,y+h*.48,r,b-h*.08),h*.40,color)
+    else:
+        center(d,'YOUR LOGO',(x+12,y,r-12,b),h*.58,color)
+def wordmark(name,dark):
+    im=Image.new('RGBA',(800,320),(0,0,0,0))
+    d=ImageDraw.Draw(im)
+    logo_box(d,(15,28,785,292),'#f5f9ff' if dark else NAVY)
+    im.save(out/name,optimize=True)
 def art(w,h,name,banner):
-    im = Image.new('RGBA',(w,h),(18,25,37,255) if banner else (0,0,0,0))
-    d = ImageDraw.Draw(im)
-    if banner:
-        for i in range(w):
-            t=i/w
-            d.line((i,0,i,h), fill=(int(15+16*t),int(29+25*t),int(42+23*t),255))
-        d.polygon([(w*.68,0),(w,0),(w,h),(w*.48,h)],fill='#243b47')
-        for i in range(3):
-            x=int(w*(.68+i*.078));y=int(h*(.16+i*.055));cw=int(h*.42);ch=int(h*.64)
-            d.rounded_rectangle((x,y,x+cw,y+ch),radius=int(h*.025),fill=['#455563','#925b43','#b69453'][i],outline='#e8d6ac',width=max(2,int(h*.008)))
-            d.rounded_rectangle((x+cw*.10,y+ch*.10,x+cw*.90,y+ch*.70),radius=int(h*.012),outline='#e8d6ac',width=max(2,int(h*.005)))
-            d.line((x+cw*.15,y+ch*.8,x+cw*.85,y+ch*.8),fill='#e8d6ac',width=max(2,int(h*.005)))
-    x=int(w*(.055 if banner else .05)); y=int(h*(.18 if banner else .16)); z=int(h*.31 if banner else h*.46)
-    d.polygon([(x+z*.5,y),(x+z,y+z*.23),(x+z*.9,y+z*.78),(x+z*.5,y+z),(x+z*.1,y+z*.78),(x,y+z*.23)],fill='#e4b65f')
-    d.polygon([(x+z*.5,y+z*.19),(x+z*.79,y+z*.35),(x+z*.71,y+z*.66),(x+z*.5,y+z*.8),(x+z*.29,y+z*.66),(x+z*.21,y+z*.35)],fill='#182738')
-    d.line((x+z*.28,y+z*.55,x+z*.72,y+z*.55),fill='#e4b65f',width=max(2,int(z*.07)))
-    tx=x+z+int(w*.025)
-    d.text((tx,y), 'FIXTURE',font=font(int(h*(.18 if banner else .23))),fill='#f7f1df' if banner else '#233b51')
-    d.text((tx,y+int(h*(.20 if banner else .245))), 'GUILD',font=font(int(h*(.18 if banner else .23))),fill='#e4b65f' if banner else '#98682d')
-    if banner:
-        d.text((x,int(h*.75)),'CARDS  /  GAMES  /  COMMUNITY',font=font(int(h*.063)),fill='#e6e4de')
+    if not banner:
+        wordmark(name,False)
+        return
+    im=Image.new('RGBA',(w,h),'#f7f9fc')
+    d=ImageDraw.Draw(im)
+    if w/h>=3:
+        d.polygon([(0,0),(180,0),(0,h)],fill=NAVY)
+        d.polygon([(180,0),(228,0),(48,h),(0,h)],fill=BLUE)
+        d.polygon([(w,0),(w,h),(w-180,h)],fill=NAVY)
+        d.polygon([(w-28,0),(w,0),(w-180,h),(w-228,h)],fill=PALE_BLUE)
+        logo_box(d,(265,75,580,325),NAVY,True)
+        d.line((650,75,650,325),fill=NAVY,width=5)
+        f=fitted('YOUR BRAND',119,730)
+        d.text((710,156),'YOUR BRAND',font=f,fill=NAVY,anchor='lm')
+        f=fitted('Your tagline or message here.',43,730)
+        d.text((710,254),'Your tagline or message here.',font=f,fill=NAVY,anchor='lm')
+    else:
+        d.polygon([(0,0),(190,0),(0,265)],fill=NAVY)
+        d.polygon([(190,0),(235,0),(0,315),(0,265)],fill=BLUE)
+        d.polygon([(w,h),(w-190,h),(w,h-265)],fill=NAVY)
+        d.polygon([(w-190,h),(w-235,h),(w,h-315),(w,h-265)],fill=PALE_BLUE)
+        logo_box(d,(420,72,780,250),NAVY,True)
+        center(d,'YOUR BRAND',(170,285,1030,438),123,NAVY)
+        center(d,'Your tagline or message here.',(180,447,1020,525),42,NAVY)
     im.save(out/name,optimize=True)
 art(800,320,'fixture-logo.png',False)
 art(1600,400,'fixture-desktop.png',True)
@@ -43,10 +75,10 @@ if sys.argv[1]=='native':
     s=p.read_text()
     anchor='<Text style={styles.lede}>'
     assert anchor in s
-    s=s.replace(anchor, '{config.screenshots.fixtures ? <Text style={styles.statusText}>Presented by Fixture Guild</Text> : null}\n          '+anchor,1)
+    s=s.replace(anchor, '{config.screenshots.fixtures ? <Text style={styles.statusText}>Presented by Your Brand</Text> : null}\n          '+anchor,1)
     anchor="{homeSponsor && sponsorState ? <DirectSponsor"
     assert anchor in s
-    s=s.replace(anchor,"{config.screenshots.fixtures ? <View style={{borderRadius:10,overflow:'hidden'}}><Image source={require('../../assets/images/fixture-sponsor-mobile.png')} style={{width:'100%',aspectRatio:2}} contentFit=\"contain\" accessibilityLabel=\"Fixture Guild, sample presenting partner\" /></View> : null}\n        "+anchor,1)
+    s=s.replace(anchor,"{config.screenshots.fixtures ? <View style={{borderRadius:10,overflow:'hidden'}}><Image source={require('../../assets/images/fixture-sponsor-mobile.png')} style={{width:'100%',aspectRatio:2}} contentFit=\"contain\" accessibilityLabel=\"Your Brand, sample presenting partner\" /></View> : null}\n        "+anchor,1)
     s=s.replace("{promotion === 'admob' ?", "{!config.screenshots.fixtures && promotion === 'admob' ?").replace("{promotion === 'affiliate' ?", "{!config.screenshots.fixtures && promotion === 'affiliate' ?")
     p.write_text(s)
     p=Path('mobile/src/screenshots/fixtures.ts')
@@ -55,7 +87,7 @@ else:
     p=Path('daily-home.mjs')
     s=p.read_text()
     assert '<time datetime=' in s
-    p.write_text(s.replace('<time datetime=', '<span class="fixture-presenter">Presented by Fixture Guild</span><time datetime=',1))
+    p.write_text(s.replace('<time datetime=', '<span class="fixture-presenter">Presented by Your Brand</span><time datetime=',1))
     p=Path('sponsorship.css')
     p.write_text(p.read_text()+'''
 .fixture-presenter{display:block;font-size:.88rem;color:var(--muted,#597187);font-weight:600;margin:8px 0 12px}
@@ -69,27 +101,19 @@ else:
 
 # V2: fit the official presenting-partner lockup into the real dated Daily heading.
 # The fictional wordmark has a transparent light and dark treatment.
-def wordmark(name, dark):
-    im = Image.new('RGBA',(800,320),(0,0,0,0))
-    d = ImageDraw.Draw(im)
-    x,y,z=26,52,216
-    gold='#e4b65f' if dark else '#b38339'
-    ink='#eaf2f8' if dark else '#233b51'
-    d.polygon([(x+z*.5,y),(x+z,y+z*.23),(x+z*.9,y+z*.78),(x+z*.5,y+z),(x+z*.1,y+z*.78),(x,y+z*.23)],fill=gold)
-    d.polygon([(x+z*.5,y+z*.19),(x+z*.79,y+z*.35),(x+z*.71,y+z*.66),(x+z*.5,y+z*.8),(x+z*.29,y+z*.66),(x+z*.21,y+z*.35)],fill='#182738')
-    d.line((x+z*.28,y+z*.55,x+z*.72,y+z*.55),fill=gold,width=15)
-    d.text((272,44),'FIXTURE',font=font(105),fill=ink)
-    d.text((272,153),'GUILD',font=font(105),fill=gold)
-    im.save(out/name,optimize=True)
 wordmark('fixture-logo.png',False)
 wordmark('fixture-logo-dark.png',True)
+for name, size in [('fixture-logo.png',(800,320)),('fixture-logo-dark.png',(800,320)),('fixture-desktop.png',(1600,400)),('fixture-mobile.png',(1200,600))]:
+    with Image.open(out/name) as check:
+        assert check.size==size
+        if 'logo' in name: assert check.mode=='RGBA' and check.getpixel((0,0))[3]==0
 if sys.argv[1]=='native':
     import shutil
     shutil.copyfile(out/'fixture-logo.png','mobile/assets/images/fixture-sponsor-logo.png')
     shutil.copyfile(out/'fixture-logo-dark.png','mobile/assets/images/fixture-sponsor-logo-dark.png')
     p=Path('mobile/src/screens/index.tsx')
     s=p.read_text()
-    old='{config.screenshots.fixtures ? <Text style={styles.statusText}>Presented by Fixture Guild</Text> : null}'
+    old='{config.screenshots.fixtures ? <Text style={styles.statusText}>Presented by Your Brand</Text> : null}'
     assert old in s
     s=s.replace(old,'',1)
     old='<Text style={styles.today}>{dailyDate(pacificDay(now))} Dailies</Text>'
@@ -98,7 +122,7 @@ if sys.argv[1]=='native':
               <Text style={styles.today}>{dailyDate(pacificDay(now))} Dailies</Text>
               {config.screenshots.fixtures ? <View style={{flexDirection:'row',alignItems:'center',gap:7,borderLeftWidth:1,borderColor:colors.lineStrong,paddingLeft:8}}>
                 <Text style={{color:colors.muted,fontSize:10,fontWeight:'700'}}>Presented by</Text>
-                <Image source={require('../../assets/images/fixture-sponsor-logo.png')} style={{width:94,height:38,backgroundColor:'#fff',borderRadius:4}} contentFit="contain" accessibilityLabel="Fixture Guild" />
+                <Image source={require('../../assets/images/fixture-sponsor-logo.png')} style={{width:94,height:38,backgroundColor:'#fff',borderRadius:4}} contentFit="contain" accessibilityLabel="Your Brand" />
               </View> : null}
             </View>''',1)
     p.write_text(s)
@@ -120,9 +144,9 @@ if sys.argv[1]=='native':
 else:
     p=Path('daily-home.mjs')
     s=p.read_text()
-    old='<span class="fixture-presenter">Presented by Fixture Guild</span><time datetime="${day}">${dailyDate} Dailies</time>'
+    old='<span class="fixture-presenter">Presented by Your Brand</span><time datetime="${day}">${dailyDate} Dailies</time>'
     assert old in s
-    s=s.replace(old,'''<div class="fixture-date-row"><time datetime="${day}">${dailyDate} Dailies</time><span class="fixture-header-partner"><span>Presented by</span><img src="/assets/sponsors/fixture-logo.png" alt="Fixture Guild" width="108" height="43"></span></div>''',1)
+    s=s.replace(old,'''<div class="fixture-date-row"><time datetime="${day}">${dailyDate} Dailies</time><span class="fixture-header-partner"><span>Presented by</span><img src="/assets/sponsors/fixture-logo.png" alt="Your Brand" width="108" height="43"></span></div>''',1)
     p.write_text(s)
     p=Path('daily-home.css')
     s=p.read_text()
