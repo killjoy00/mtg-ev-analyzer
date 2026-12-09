@@ -28,6 +28,8 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Check focused Daily contracts
+        env:
+          PACK1_DAILY_CONTENT_CANDIDATE: ''
         run: node --test tests/player-daily-content-optimizer.test.mjs tests/player-daily-content-live.test.mjs tests/player-daily-integration.test.mjs tests/daily-schedule-concurrency.test.mjs
       - id: expiry
         run: echo "expires_at=$(date -u -d '+1 hour' +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
