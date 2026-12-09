@@ -99,6 +99,11 @@ assert.equal(accountRun.current.puzzle_id,schedule[0]);assert.equal(accountRun.l
 assert.equal((await call('/v1/runs',{daily:true},owner.token,auth)).id,accountRun.id);
 accountRun=await finish(accountRun,owner.token,auth);assert.ok(accountRun.standing);
 assert.equal((await query('SELECT count(*) n FROM scores WHERE player_id=$1::uuid AND challenge_date=$2::date',[owner.playerId,day])).rows[0].n,'1');
+// An explicit validation request also reconciles a second completed fixed
+// Daily, even though installed clients still send just one run ID.
+const guestLatest=await finish(await call('/v1/runs',{daily:true,environment:'latest'},guest.token),guest.token);
+assert.equal(guestLatest.leaderboard_eligible,false);
+assert.equal((await query('SELECT count(*) n FROM scores WHERE player_id=$1::uuid',[guest.playerId])).rows[0].n,'0');
 // A completed guest Daily can be validated by the explicit sign-in/link action.
 const guestAuthId=crypto.randomUUID(),guestAuth=crypto.randomUUID()+crypto.randomUUID();
 await query('INSERT INTO neon_auth."user"(id,name,email,"emailVerified") VALUES($1::uuid,$2,$3,false)',[guestAuthId,'QA late link',`qa-late-${tag}@example.invalid`]);
@@ -108,7 +113,13 @@ assert.equal(validated.validatedDailyScore,true);
 await call('/v1/runs',{daily:true},guest.token,null,401);
 const lateResume=await call('/v1/runs',{daily:true},guest.token,guestAuth);
 assert.equal(lateResume.id,run.id);assert.equal(lateResume.leaderboard_eligible,true);assert.ok(lateResume.standing);
-assert.equal((await query('SELECT count(*) n FROM scores WHERE player_id=$1::uuid',[guest.playerId])).rows[0].n,'1');
+assert.equal((await query('SELECT count(*) n FROM scores WHERE player_id=$1::uuid',[guest.playerId])).rows[0].n,'2');
+const recoveredLatest=await call('/v1/runs',{daily:true,environment:'latest'},guest.token,guestAuth);
+assert.equal(recoveredLatest.id,guestLatest.id);
+assert.equal(recoveredLatest.leaderboard_eligible,true);
+assert.ok(recoveredLatest.standing);
+assert.equal((await callGrowth('/v1/account/link',{validateDailyRunId:run.id},guest.token,guestAuth)).validatedDailyScore,true,'retry confirms the requested ranked result');
+assert.equal((await query('SELECT count(*) n FROM scores WHERE player_id=$1::uuid',[guest.playerId])).rows[0].n,'2','retry cannot duplicate scores');
 // A linked player without current account proof cannot use any account gameplay.
 await call('/v1/runs',{},owner.token,null,401);
 let latest=await call('/v1/runs',{daily:true,environment:'latest'},owner.token,auth);
@@ -145,4 +156,38 @@ await query(`INSERT INTO draft_run_schedules(day,environment,corpus_version,puzz
 const cube=await call('/v1/runs',{daily:true,environment:'powered-cube'},later.token);
 assert.equal(cube.current.puzzle_id,older[0].puzzle_id);
 assert.equal((await query('SELECT corpus_version FROM draft_run_sessions WHERE id=$1::uuid',[cube.id])).rows[0].corpus_version,retainedVersion);
-console.log(JSON.stringify({fixedDaily:'passed',anonymousScoresUnranked:true,guestScoreValidatesAfterSignIn:true,accountDailyUnique:true,noRerolls:true,quotas:true,sourceUnique:true,dailyShareDoesNotCreateRun:true,statusAndCorpusChangesPreserveSchedule:true,currentCorpus:DRAFT_RUN_CORPUS_VERSION}));
+// Exercise the all-three handoff with the retained Cube schedule. Sign in to
+// an existing account with no Dailies today, using the third run as anchor.
+const guestMixed=await finish(await call('/v1/runs',{daily:true},later.token),later.token);
+const guestCube=await finish(cube,later.token);
+const third=await finish(await call('/v1/runs',{daily:true,environment:'latest'},later.token),later.token);
+assert.equal(third.leaderboard_eligible,false);
+const target=await call('/v1/session',{displayName:'QA merge target '+tag});
+const targetAuthId=crypto.randomUUID(),targetAuth=crypto.randomUUID()+crypto.randomUUID();
+await query('INSERT INTO neon_auth."user"(id,name,email,"emailVerified") VALUES($1::uuid,$2,$3,false)',[targetAuthId,'QA merge account',`qa-merge-${tag}@example.invalid`]);
+await query('INSERT INTO neon_auth.session(token,"userId","expiresAt","updatedAt") VALUES($1,$2::uuid,now()+interval \'1 hour\',now())',[targetAuth,targetAuthId]);
+await callGrowth('/v1/account/link',{},target.token,targetAuth);
+// A different account's run cannot authorize promotion even after the guest
+// data has been legitimately merged. No missing ID or foreign ID is consent.
+const foreign=await callGrowth('/v1/account/link',{validateDailyRunId:accountRun.id},later.token,targetAuth);
+assert.equal(foreign.validatedDailyScore,false);
+assert.equal(foreign.merged,true);
+assert.equal((await query('SELECT count(*) n FROM scores WHERE player_id=$1::uuid',[target.playerId])).rows[0].n,'0');
+const rankedAll=await callGrowth('/v1/account/link',{validateDailyRunId:third.id},target.token,targetAuth);
+assert.equal(rankedAll.validatedDailyScore,true);
+const expected=new Map([[guestMixed.id,'mixed'],[guestCube.id,'powered-cube'],[third.id,'latest']]);
+const recovered=(await query(`SELECT x.set_id,x.score,x.details_json->>'run' run_id,s.leaderboard_eligible,s.daily_account_id::text
+  FROM scores x JOIN draft_run_sessions s ON s.id::text=x.details_json->>'run'
+  WHERE x.player_id=$1::uuid AND x.challenge_date=$2::date AND x.mode='draft_run' ORDER BY x.set_id`,[target.playerId,day])).rows;
+assert.equal(recovered.length,3);
+for(const row of recovered){
+  assert.equal(row.set_id,expected.get(row.run_id));
+  assert.equal(Number(row.score),100);
+  assert.equal(row.leaderboard_eligible,true);
+  assert.equal(row.daily_account_id,targetAuthId);
+  const board=await call('/v1/leaderboard?environment='+row.set_id);
+  assert.ok(board.rows.some(r=>r.player_id===target.playerId&&r.score===100));
+}
+assert.equal((await callGrowth('/v1/account/link',{validateDailyRunId:third.id},target.token,targetAuth)).validatedDailyScore,true);
+assert.equal((await query('SELECT count(*) n FROM scores WHERE player_id=$1::uuid',[target.playerId])).rows[0].n,'3');
+console.log(JSON.stringify({fixedDaily:'passed',allThreeGuestDailiesRecovered:true,anonymousScoresUnranked:true,guestScoreValidatesAfterSignIn:true,accountDailyUnique:true,noRerolls:true,quotas:true,sourceUnique:true,dailyShareDoesNotCreateRun:true,statusAndCorpusChangesPreserveSchedule:true,currentCorpus:DRAFT_RUN_CORPUS_VERSION}));
