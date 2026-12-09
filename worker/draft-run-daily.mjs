@@ -42,6 +42,10 @@ export function dailyRepeatExclusion(rows) {
   return {sources:[...sources].sort(),decisions:[...decisions].sort()};
 }
 
+export async function loadRecentDailyDecisions(query,day) {
+  return (await query(RECENT_DAILY_DECISIONS,[day,DAILY_REPEAT_WINDOW_DAYS.decision-1,DAILY_REPEAT_WINDOW_DAYS.source-1])).rows;
+}
+
 // A small new set may be unable to honour both windows. Relax the source
 // window first, then the decision window, rather than publish no Daily.
 export function dailyRepeatTiers(exclusion) {
@@ -108,8 +112,7 @@ export async function buildDailySchedule(query,day,environment,{playerEnabled=pl
       .slice(0,environment==='latest'?1:4).map(p=>p.set_id)
     :[];
   const seed=`daily:${environment}:${day}:${DRAFT_RUN_CORPUS_VERSION}:${DRAFT_RUN_SELECTION_VERSION}`;
-  const recent=(await query(RECENT_DAILY_DECISIONS,[day,DAILY_REPEAT_WINDOW_DAYS.decision-1,DAILY_REPEAT_WINDOW_DAYS.source-1])).rows;
-  const exclusion=dailyRepeatExclusion(recent);
+  const exclusion=dailyRepeatExclusion(await loadRecentDailyDecisions(query,day));
   const report={selectionRule:null,repeatTier:null};
   const legacy=()=>selectDailyWithoutRepeats((exclude,tier)=>{
     report.repeatTier=tier;

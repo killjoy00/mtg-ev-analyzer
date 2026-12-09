@@ -110,7 +110,8 @@
     "0103_native_season_results.sql",
     "0104_player_practice_finalize_coverage.sql",
     "0105_player_practice_revision_identity.sql",
-    "0106_daily_content_cache.sql"
+    "0106_daily_content_cache.sql",
+    "0107_daily_content_initial_invalidation.sql"
   ],
   "same_prefix_order": {
     "0037": [
@@ -527,7 +528,8 @@
     "player-daily-content-release": {
       "workflow": ".github/workflows/secure-auth-release.yml",
       "migrations": [
-        "0106_daily_content_cache.sql"
+        "0106_daily_content_cache.sql",
+        "0107_daily_content_initial_invalidation.sql"
       ]
     },
     "player-practice-release": {
@@ -547,6 +549,7 @@
     "0102_player_practice_measurement_receipts.sql": "player-practice-release",
     "0104_player_practice_finalize_coverage.sql": "player-practice-release",
     "0105_player_practice_revision_identity.sql": "player-practice-release",
-    "0106_daily_content_cache.sql": "player-daily-content-release"
+    "0106_daily_content_cache.sql": "player-daily-content-release",
+    "0107_daily_content_initial_invalidation.sql": "player-daily-content-release"
   }
 }

@@ -12,8 +12,10 @@ import {liveRegularSets} from '../daily-selection.mjs';
 import {loadLiveSetMetadata} from '../worker/draft-run-selection.mjs';
 import {loadPlayerDailyContext,playerDailyBatchParams,PLAYER_DAILY_BATCH_MATCH,PLAYER_DAILY_BATCH_COMPLETENESS} from '../worker/player-daily-model.mjs';
 import {inventoryChoiceSQL} from './packone-player-difficulty-env-inventory.mjs';
-import {preparePlayerDaily,selectPreparedPlayerDaily,playerDailyReceipt} from '../worker/player-daily-live.mjs';
-import {prepareContentDaily,selectContentDaily} from '../worker/player-daily-content-live.mjs';
+import {preparePlayerDaily,selectPreparedPlayerDaily,playerDailyReceipt,validatePlayerDailyReceipt} from '../worker/player-daily-live.mjs';
+import {DAILY_CONTENT_VERSION,prepareContentDaily,selectContentDaily} from '../worker/player-daily-content-live.mjs';
+import {dailyRepeatExclusion,loadRecentDailyDecisions,selectDailyWithoutRepeats} from '../worker/draft-run-daily.mjs';
+import {DAILY_ENVIRONMENTS} from '../worker/daily-generation-results.mjs';
 import {materializeDailyContent} from './packone-materialize-daily-content.mjs';
 
 function predictionInventorySQL(ctx,setId,environment,latestSet){
@@ -109,19 +111,21 @@ export async function refreshPlayerDailies(client,now=new Date(),{content=false}
 }
 // Release preflight: consistent read-only snapshot, same plan and cache
 // checks as live serving, exact eligible count, eight-round dry selection.
-// Repeat history and the publication revision lock remain authoritative live.
+// Rehearse in scheduler order and carry simulated picks forward in memory.
+// The consistent snapshot and read-only transaction leave schedules untouched.
 export async function verifyPlayerDailies(client,now=new Date(),{corpusVersion=DRAFT_RUN_CORPUS_VERSION,difficultyVersion=DRAFT_RUN_DIFFICULTY_VERSION,servingPolicyVersion=SERVING_POLICY_VERSION,content=false}={}){
- const query=(...args)=>client.query(...args),results=[];
+ const query=(...args)=>client.query(...args),results=[],rehearsed=[];
  await query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
  try{
   for(const day of playerDailyRefreshDates(now)){
    const published=new Set((await query('SELECT environment FROM draft_run_schedules WHERE day=$1::date',[day])).rows.map(r=>r.environment));
-   const environments=['mixed','latest','powered-cube'].filter(e=>!published.has(e));
+   const environments=DAILY_ENVIRONMENTS.filter(e=>!published.has(e));
    const report={day,results:[]};
    if(!environments.length){results.push({...report,skippedPublished:true});continue;}
    const metadata=await loadLiveSetMetadata(query,corpusVersion);
    const latestSet=liveRegularSets(metadata,day)[0]?.set_id;
    if(!latestSet)throw Error('No released Latest Set');
+   const recent=content?await loadRecentDailyDecisions(query,day):[];
    for(const environment of environments){
     const prepared=await preparePlayerDaily(query,{day,environment,corpusVersion,difficultyVersion,servingPolicyVersion});
     const sets=[...new Set(prepared.plan.sets)];
@@ -139,8 +143,20 @@ export async function verifyPlayerDailies(client,now=new Date(),{corpusVersion=D
     const result={environment,batches:sets.length,rows,rounds:selected.length};
     if(content){
      const catalog=await prepareContentDaily(query,prepared);
-     const candidate=await selectContentDaily(query,prepared,catalog,{sources:[],decisions:[]});
-     result.contentVersion=playerDailyReceipt(prepared,candidate,'decision_and_source').content.version;
+     for(const row of rehearsed){
+      if(!row.trophy_card_id)continue;
+      const key=`${row.set_id}:${row.trophy_card_id}`;
+      catalog.history.recentAnswers.add(key);
+      if(row.slot==='easy'&&row.set_id!=='powered-cube')catalog.history.easyAnswers.add(key);
+     }
+     const exclusion=dailyRepeatExclusion([...recent,...rehearsed]);
+     const {candidate,tier}=await selectDailyWithoutRepeats(async(exclude,tier)=>({
+      candidate:await selectContentDaily(query,prepared,catalog,exclude),tier,
+     }),exclusion,{environment,day});
+     const receipt=playerDailyReceipt(prepared,candidate,tier);
+     result.contentVersion=receipt.content.version;
+     result.repeatTier=receipt.repeat_tier;
+     for(const row of candidate)rehearsed.push({...row,recent_source:true});
     }
     report.results.push(result);
    }
@@ -151,15 +167,30 @@ export async function verifyPlayerDailies(client,now=new Date(),{corpusVersion=D
  }catch(error){await query('ROLLBACK');throw error;}
 }
 
+export async function verifyDailyContentReceipts(client,day){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(day??''))throw Error('A Daily date is required');
+ const {rows}=await client.query(`SELECT environment,selection_rule,puzzle_ids,player_selection
+  FROM draft_run_schedules WHERE day=$1::date ORDER BY environment`,[day]);
+ if(rows.length!==DAILY_ENVIRONMENTS.length||DAILY_ENVIRONMENTS.some(environment=>!rows.some(row=>row.environment===environment)))
+  throw Error('All three published Dailies are required');
+ return rows.map(row=>{
+  validatePlayerDailyReceipt(row.player_selection,row.puzzle_ids);
+  if(!row.selection_rule?.endsWith('+'+DAILY_CONTENT_VERSION)||row.player_selection.content?.version!==DAILY_CONTENT_VERSION)
+   throw Error('Published Daily is missing its content receipt');
+  return {environment:row.environment,version:row.player_selection.content.version,
+   repeatTier:row.player_selection.repeat_tier,capStage:row.player_selection.content.cap_stage};
+ });
+}
+
 if(process.argv[1]&&new URL(import.meta.url).pathname===process.argv[1]){
- const day=process.argv[2],verify=day==='--verify';
- if(!day||process.argv[3]!==(verify?'--read-only':'--write')||process.env.PACK1_PLAYER_DAILY_PRECOMPUTE!=='1'||!process.env.DATABASE_URL)throw Error('Explicit refresh/write or verify/read-only mode, enabled precompute and private database connection required');
+ const day=process.argv[2],verify=day==='--verify',receipts=day==='--verify-receipts';
+ if(!day||process.argv[3]!==((verify||receipts)?'--read-only':'--write')||process.env.PACK1_PLAYER_DAILY_PRECOMPUTE!=='1'||!process.env.DATABASE_URL)throw Error('Explicit refresh/write or verify/read-only mode, enabled precompute and private database connection required');
  const {Client}=await import('pg');
  const client=new Client({connectionString:process.env.DATABASE_URL,statement_timeout:300000});
  try{
   await client.connect();
   const options={content:process.env.PACK1_PLAYER_DAILY_CONTENT_PRECOMPUTE==='1'};
-  const report=verify?await verifyPlayerDailies(client,undefined,options):day==='--refresh'?
+  const report=receipts?await verifyDailyContentReceipts(client,process.argv[4]):verify?await verifyPlayerDailies(client,undefined,options):day==='--refresh'?
    await refreshPlayerDailies(client,undefined,options):await materializePlayerDaily(client,day,options);
   console.log(JSON.stringify(report,null,2));
  }catch(error){
