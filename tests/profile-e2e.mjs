@@ -971,7 +971,8 @@ try {
   assert.equal(await page.locator('.profile-daily-list li strong').nth(2).textContent(),'Draft Run');
   assert.doesNotMatch(await page.locator('.profile-daily-list').innerText(),/\bMIXED\b/);
   assert.equal(await page.locator('#profile-share').isEnabled(), true);
-  assert.match((await page.locator('.profile-hero').textContent()) || '', /public Pack One career/i);
+  assert.doesNotMatch((await page.locator('.profile-hero').textContent()) || '', /public Pack One career/i);
+  assert.ok((await page.locator('.profile-hero h1').textContent()).includes(fixture.player.display_name),'public profile identifies the player without redundant copy');
   assert.equal(await page.locator('.profile-hero h1 [data-achievement-mark="explorer5"]').count(),1,'public profile shows the showcased badge beside the name');
   assert.equal(await page.locator('.profile-current-season #current-season-title').textContent(),'The Hobbit Season');
   assert.match((await page.locator('.profile-current-season').textContent()) || '', /Draft Run.*#312/i);
