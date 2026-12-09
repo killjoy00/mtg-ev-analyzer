@@ -263,8 +263,9 @@ test('failed Daily hydration stays unknown and offers a retry',()=>{
 test('Daily card order stays stable as completion data hydrates',()=>{
  for(const done of ['mixed','powered-cube','latest']){
   const html=dailyHomeMarkup({daily_history:[row(done)]},day);
-  assert.ok(html.indexOf('<h2>Draft Run</h2>')<html.indexOf('<h2>Powered Cube</h2>'));
-  assert.ok(html.indexOf('<h2>Powered Cube</h2>')<html.indexOf('<h2>Latest Set</h2>'));
+  assert.ok(html.indexOf('<h2>Draft Run</h2>')<html.indexOf('<h2>Latest Set</h2>'));
+  assert.ok(html.indexOf('<h2>Latest Set</h2>')<html.indexOf('<h2>Powered Cube</h2>'));
+  assert.deepEqual([...html.matchAll(/daily-home-number" aria-hidden="true">(\d+)<\/span>\s*<div class="daily-home-game-copy">(?:<p[^>]*>.*?<\/p>)?<h2>([^<]+)</g)].map(m=>m[1]+' '+m[2]),['01 Draft Run','02 Latest Set','03 Powered Cube']);
   assert.equal((html.match(/>Play</g)||[]).length,2);
   assert.match(html,/View result/);assert.doesNotMatch(html,/Keep drafting/);
  }

@@ -1,3 +1,21 @@
+# December 8, 2026: presenting-partner visual design (preview only)
+
+The [presenting-partner placement contract](SPONSORSHIP-PLACEMENTS.md#presenting-partner-visual-variant-december-8-2026)
+is the shared design reference: integrated dated header lockup, clean Daily rows,
+one responsive banner, compact results and a separate accessible information/report
+control. On phones use the 1200 × 600 banner and the 800 × 320 horizontal wordmark,
+scaled proportionally. Preserve standard format-specific sponsorships for other
+campaigns and the existing ad-free eligibility rules.
+
+The initial synthetic native simulator builds/capture jobs succeeded, but they
+preceded the refined design. The refined web evidence is documented in
+[acceptance](SPONSORSHIP-DEVELOPMENT-ACCEPTANCE.md#december-8-presenting-partner-visual-review-design-only).
+Do not mark the revised native UI implemented or device accepted from this
+record. Native phone/tablet, text scaling, VoiceOver/TalkBack and physical-device
+review remain outstanding. No store upload or production delivery is authorized.
+
+---
+
 # December 1, 2026: Daily homepage source parity
 
 [#1922](https://github.com/killjoy00/mtg-ev-analyzer/pull/1922) merged as
@@ -24,9 +42,12 @@ device QA remains a separate activation requirement.
 
 The web order at this release was Draft Run / Powered Cube / Latest Set.
 Native source already uses Draft Run / Latest Set / Powered Cube per #1914.
-Coordinate the permanent web reordering with the separately verified
-[Star Trek launch](https://github.com/killjoy00/mtg-ev-analyzer/issues/1728);
-preserve IDs, routes, completion history and sponsorship scope. This record
+With the [Star Trek launch](https://github.com/killjoy00/mtg-ev-analyzer/issues/1728)
+the web uses the same Draft Run / Latest Set / Powered Cube order for homepage
+numbering, next-Daily links, the leaderboard format selector and the combined
+Daily share. IDs, routes, completion history and sponsorship scope are
+unchanged. Installed native builds that predate #1914 keep the earlier order
+until players update. This record
 does not certify activation or alter the native/web release boundary.
 
 ---
@@ -274,7 +295,7 @@ Automated browser evidence for this candidate emits screenshots for compact auth
 | No Elite upgrade button on native Practice | The web shows `Upgrade to Elite` on locked premium cards (#1299). Android has no Play billing, so native shows `Pack One Elite required` and the Membership link instead. |
 | One Share button instead of Share plus Copy | The OS share sheet already offers copy; adding a clipboard module would change native dependencies for no user-visible gain. |
 | Custom Practice single-choice filters open a list instead of a browser dropdown (#1992) | The web uses a native `<select>` for Rarity. React Native has no cross-platform select, so the app shows the current choice in a row that opens a list of options with an "Any" choice. Multiple-choice filters are checkboxes on both. Saved choices use device secure storage instead of browser storage. Everything else (the latest set chosen by default, with other sets in a searchable picker that opens as a bottom sheet in the app and a dialog on the web, presets, groups, card and creature-type search, live count, not-enough message, no sharing for filtered runs, "Change Filters for Another Run") matches the web. The owner checked Custom Practice on real phones before the December 7, 2026 Android Production release. Larger text and screen-reader checks haven't been recorded. |
-| No dated new-set callout on Practice | The web's `Now includes Reality Fracture.` line is hand-updated at each set launch; in a binary it would go stale between builds. |
+| No dated new-set callout on Practice | The web's `Now includes Star Trek.` line is hand-updated at each set launch; in a binary it would go stale between builds. |
 | Public-profile reads omit native account credentials | Public visibility is server-authoritative and should not create guest/native identity side effects. |
 | iPad uses bounded responsive content widths rather than a separate product fork | Practice, Draft Run/results, article surfaces and other first-class screens are bounded; physical portrait/landscape acceptance is still required. |
 

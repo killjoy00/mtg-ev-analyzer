@@ -271,7 +271,9 @@ export function dailyShareUrl(run,origin=SHARE_ORIGIN) {
 // The day's three Dailies in one message, offered only after all three are
 // finished. Rows keep a fixed order so friends can compare them at a glance.
 // Still no card names, and the link opens the recipient's own regular Daily.
-const DAILY_SET_ENVIRONMENTS=Object.freeze(['mixed','powered-cube','latest']);
+// Same player-facing order as DAILY_ENVIRONMENTS in today-status.mjs; kept
+// local so a stale cached module can never break this import.
+export const DAILY_SET_ENVIRONMENTS=Object.freeze(['mixed','latest','powered-cube']);
 const DAILY_RUN_ID=/^[a-f0-9-]{8,64}$/i;
 // Run IDs of the two other Dailies finished on the result's day, or null when
 // today's status cannot vouch for both of them.

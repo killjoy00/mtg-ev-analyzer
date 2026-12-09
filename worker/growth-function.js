@@ -30,7 +30,7 @@ import {verifyDeletionMaintenanceToken} from './account-deletion-auth.mjs';
 import {neonTriggerInvocationHeader,verifyNeonScheduleTrigger} from './neon-trigger.mjs';
 import {DAILY_SOCIAL_TRIGGER_NAME,dispatchDailySocialFromNeon} from './daily-social-dispatch.mjs';
 import {reconcilePatreonWatchdog} from './patreon-reconciliation-watchdog.mjs';
-import {reconcilePlayerCacheWatchdog} from './player-cache-watchdog.mjs';
+import {reconcilePlayerCacheWatchdog,reconcileFilteredPracticeWatchdog} from './player-cache-watchdog.mjs';
 import {inspectLaunchCoverageFreshness} from './launch-watcher-stale.mjs';
 import {reconcileLaunchWatcherAlert} from './launch-watcher-alert.mjs';
 import {launchWatcherRecoveryConfigured,launchWatcherRecoveryNeedsUrgentAlert,reconcileLaunchWatcherCadence,reconcileLaunchWatcherDispatch} from './launch-watcher-dispatch.mjs';
@@ -1495,50 +1495,98 @@ async function handleStats(request) {
   return json({ summary: summary.rows[0] || {}, bySet: bySet.rows, byMode: byMode.rows, recent: recent.rows });
 }
 
+// The explicit validation request may come from the all-three-Dailies sign-in
+// handoff in an installed client. Its run ID is the authorization anchor, not
+// a limit of one ranked result. Reconcile other fixed, completed first attempts
+// for the resolved account and the same Pacific game date in one statement.
 async function validateDailyRunScore(runId, playerId, authUserId) {
   const result = await query(
     `WITH identity_allowed AS MATERIALIZED (
       SELECT 1 WHERE pack1_identity_attachment_allowed($3::uuid)
-    ), candidate AS MATERIALIZED (
+        AND EXISTS (
+          SELECT 1 FROM account_links a JOIN players p ON p.id=a.player_id
+          WHERE a.auth_user_id=$3::uuid AND a.player_id=$2::uuid
+            AND p.username_owned=true AND p.public_identity_hidden_at IS NULL
+        )
+    ), eligible_runs AS MATERIALIZED (
        SELECT s.*
        FROM draft_run_sessions s
-       WHERE s.id=$1::uuid AND s.player_id=$2::uuid AND s.day=$4::date AND s.practice_filters IS NULL
+       JOIN draft_run_schedules d ON d.day=s.day AND d.environment=s.environment
+         AND d.corpus_version=s.corpus_version AND d.puzzle_ids=s.puzzle_ids
+       WHERE s.player_id=$2::uuid AND s.day=$4::date AND s.practice_filters IS NULL
+         AND s.environment IN ('mixed','powered-cube','latest')
+         AND s.merged_daily_date IS NULL AND s.challenge_id IS NULL
+         AND s.creator_challenge_id IS NULL
+         AND (s.daily_account_id IS NULL OR s.daily_account_id=$3::uuid)
          AND EXISTS(SELECT 1 FROM identity_allowed)
-         AND EXISTS(SELECT 1 FROM players p WHERE p.id=s.player_id AND p.username_owned=true)
-         AND s.score IS NOT NULL AND NOT s.leaderboard_eligible
+         AND s.score IS NOT NULL AND s.result_persisted_at IS NOT NULL
          AND jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids)
+         AND s.score=(SELECT round(avg((a.value->>'score')::numeric)) FROM jsonb_array_elements(s.answers) a(value))
+         AND s.rerolls='{"set":0,"pack":0}'::jsonb
+         AND NOT EXISTS (
+           SELECT 1 FROM draft_run_sessions other
+           WHERE other.daily_account_id=$3::uuid AND other.day=s.day
+             AND other.environment=s.environment AND other.id<>s.id
+         )
+       ORDER BY s.environment
+       FOR UPDATE OF s
+     ), anchor AS MATERIALIZED (
+       SELECT e.id FROM eligible_runs e WHERE e.id=$1::uuid
+         AND NOT EXISTS (
+           SELECT 1 FROM scores x WHERE x.player_id=e.player_id AND x.challenge_date=e.day
+             AND x.set_id=e.environment AND x.mode='draft_run'
+             AND (x.details_json->>'run' IS DISTINCT FROM e.id::text OR x.score<>e.score)
+         )
+     ), candidate AS MATERIALIZED (
+       SELECT e.* FROM eligible_runs e
+       WHERE EXISTS(SELECT 1 FROM anchor) AND NOT e.leaderboard_eligible
          AND NOT EXISTS (
            SELECT 1 FROM scores x
-           WHERE x.player_id=s.player_id AND x.challenge_date=s.day
-             AND x.set_id=s.environment AND x.mode='draft_run'
+           WHERE x.player_id=e.player_id AND x.challenge_date=e.day
+             AND x.set_id=e.environment AND x.mode='draft_run'
          )
-       FOR UPDATE
      ), ranked AS (
        INSERT INTO scores(player_id,challenge_date,set_id,mode,score,grade,selections_json,details_json,is_featured)
        SELECT c.player_id,c.day,c.environment,'draft_run',c.score,
               CASE WHEN c.score>=90 THEN 'A' WHEN c.score>=80 THEN 'B' WHEN c.score>=65 THEN 'C' WHEN c.score>=50 THEN 'D' ELSE 'F' END,
-              COALESCE((SELECT jsonb_agg(a.value->>'selectedId') FROM jsonb_array_elements(c.answers) a(value)),'[]'::jsonb),
+              COALESCE((SELECT jsonb_agg(a.value->>'selectedId' ORDER BY a.ordinality)
+                        FROM jsonb_array_elements(c.answers) WITH ORDINALITY a(value,ordinality)),'[]'::jsonb),
               jsonb_build_object('run',c.id,'corpus_version',c.corpus_version,'scoring_version',c.scoring_version,
-                'selection_version',c.selection_version,'validated_after_sign_in',true),
+                'selection_version',c.selection_version,'source_components',c.source_components,
+                'serving_policy_version',c.serving_policy_version,
+                'run_length',jsonb_array_length(c.puzzle_ids),
+                'historical_matches',(SELECT count(*) FROM jsonb_array_elements(c.answers) a(value)
+                                      WHERE a.value->>'historicalMatch'='true'),
+                'validated_after_sign_in',true),
               true
        FROM candidate c
        ON CONFLICT(player_id,challenge_date,set_id,mode) DO NOTHING
-       RETURNING player_id
+       RETURNING player_id,challenge_date,set_id,details_json
      ), promoted AS (
        UPDATE draft_run_sessions s
        SET leaderboard_eligible=true,daily_account_id=$3::uuid,updated_at=now()
-       FROM candidate c
-       WHERE s.id=c.id AND EXISTS(SELECT 1 FROM ranked)
+       FROM candidate c JOIN ranked r ON r.player_id=c.player_id
+         AND r.challenge_date=c.day AND r.set_id=c.environment
+         AND r.details_json->>'run'=c.id::text
+       WHERE s.id=c.id
        RETURNING s.id
      ), event AS (
        INSERT INTO analytics_events(player_id,event_name,event_props)
-       SELECT $2::uuid,'daily_score_validated',jsonb_build_object('run_id',$1::text)
+       SELECT $2::uuid,'daily_score_validated',jsonb_build_object('run_id',id::text)
        FROM promoted
      )
-     SELECT count(*) n FROM promoted`,
+     SELECT (
+       EXISTS(SELECT 1 FROM promoted WHERE id=$1::uuid)
+       OR EXISTS(
+         SELECT 1 FROM anchor a JOIN eligible_runs e ON e.id=a.id
+         JOIN scores x ON x.player_id=e.player_id AND x.challenge_date=e.day
+           AND x.set_id=e.environment AND x.mode='draft_run'
+           AND x.details_json->>'run'=e.id::text AND x.score=e.score
+       )
+     ) AS validated`,
     [runId, playerId, authUserId, gameDateKey()],
   );
-  return Number(result.rows[0]?.n || 0) > 0;
+  return bool(result.rows[0]?.validated);
 }
 
 async function handleLink(request,{browser=false,mobile=false}={}) {
@@ -2193,15 +2241,16 @@ async function handleDailySocialDispatch(request) {
 // Reuse the existing authenticated maintenance invocation; manual OIDC
 // deletion recovery does not run either watchdog. Run independent checks
 // together so a slow or failing Patreon request cannot suppress launch work.
-async function scheduledMaintenanceSignals(trigger,response) {
+async function scheduledMaintenanceSignals(trigger,response,readiness) {
   if(!trigger)return response;
-  const [launch,patreon,playerCache]=await Promise.all([
+  const [launch,patreon,playerCache,filteredPractice]=await Promise.all([
     launchWatcherSignal(trigger,response),
     reconcilePatreonWatchdog({trigger,query}).catch(()=>({ok:false,action:'failed',reason:'freshness_check_failed'})),
     // Player Daily/Practice cache recovery (#2018). Never changes this
     // invocation's status: a cache problem must not look like a launch or
     // membership incident, and the Daily keeps its recorded fallback.
     reconcilePlayerCacheWatchdog({trigger,query}).catch(()=>({ok:false,action:'failed',reason:'cache_check_failed'})),
+    reconcileFilteredPracticeWatchdog({trigger,readiness,query}).catch(()=>({ok:false,action:'failed',reason:'cache_check_failed'})),
   ]);
   const log={event:'patreon_reconciliation_watchdog',...patreon,
     release_commit:releaseMetadata().release_commit};
@@ -2211,8 +2260,12 @@ async function scheduledMaintenanceSignals(trigger,response) {
     missing:playerCache.missing,pending:playerCache.pending,attempts:playerCache.attempts,release_commit:releaseMetadata().release_commit});
   if(playerCache.ok===false)console.error(cacheLog);
   else console.log(cacheLog);
+  const filteredLog=JSON.stringify({event:'filtered_practice_watchdog',action:filteredPractice.action,reason:filteredPractice.reason,
+    missing:filteredPractice.missing,attempts:filteredPractice.attempts,release_commit:releaseMetadata().release_commit});
+  if(filteredPractice.ok===false)console.error(filteredLog);
+  else if(filteredPractice.reason!=='not_due')console.log(filteredLog);
   const snapshot=await launch.json();
-  return json({...snapshot,patreon_reconciliation:patreon,player_cache:{action:playerCache.action,missing:playerCache.missing??null},...(patreon.ok===false?{ok:false}:{})},
+  return json({...snapshot,patreon_reconciliation:patreon,player_cache:{action:playerCache.action,missing:playerCache.missing??null},filtered_practice_cache:{action:filteredPractice.action,missing:filteredPractice.missing??null},...(patreon.ok===false?{ok:false}:{})},
     patreon.ok===false?503:launch.status);
 }
 
@@ -2270,7 +2323,7 @@ async function handleDeletionMaintenance(request) {
   }
   const swept=verificationSweepEnabled()?await sweepExpiredVerification(query,{limit:200}):null;
   const response=await deletionMaintenanceSnapshot({advanced,creatorPrivacy,swept});
-  return scheduledMaintenanceSignals(trigger,json({...await response.json(),corpus_readiness:readiness},response.status));
+  return scheduledMaintenanceSignals(trigger,json({...await response.json(),corpus_readiness:readiness},response.status),readiness);
 }
 
 async function handleDeletionMaintenanceStatus(request) {

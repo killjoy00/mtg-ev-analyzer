@@ -1,7 +1,6 @@
 {
   "operation": "deploy-secure-auth",
-  "reason": "Owner-approved native Season Results & Awards release (#1795, #2051) for the planned Star Trek launch: apply reviewed migration 0103 and deploy native season receipt and publishing protocol. Exact-head CI passed all 10 workflows, including isolated season, PostgreSQL and retried Practice acceptance. Preserve Google Play checkout, player Daily and Practice modes on, prepare and verify both caches before enabled development and production deployments, and verify exact release health. Keep weekly recap paused; no forced season closure, no premature posting, no duplicate or privacy gate bypass.",
+  "reason": "Owner-authorized Custom Practice watchdog cost optimization (#2080, #1728). Deploy the reviewed hourly safety check and existing serving-readiness event signal. Inherit the unchanged reviewed Practice difficulty mode, preserve Google Play checkout, player Daily selection on, sponsorship settings, season notices and Star Trek serving; retain all normal development, production and live acceptance gates. Keep the current Custom Practice GitHub schedule until live verification. No Practice mode transition, native build or unrelated feature activation.",
   "google_play": "checkout",
-  "player_daily_selection": "on",
-  "player_practice_difficulty": "on"
+  "player_daily_selection": "on"
 }

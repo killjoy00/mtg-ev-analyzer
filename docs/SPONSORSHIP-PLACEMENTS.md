@@ -1,6 +1,6 @@
 # Direct sponsorship placement contract
 
-Owner-approved design direction (November 29, 2026). Tracking: [#1896](https://github.com/killjoy00/mtg-ev-analyzer/issues/1896). This is a design contract, not evidence of released functionality or an active commercial partnership.
+Owner-approved design direction (November 29, 2026; presenting-partner visual refinement approved December 8, 2026). Tracking: [#1896](https://github.com/killjoy00/mtg-ev-analyzer/issues/1896). This is a design contract, not evidence of released functionality or an active commercial partnership.
 
 ## Approved placements
 
@@ -14,9 +14,38 @@ Design for the website, iOS and Android. Use a balanced, restrained presentation
 
 The single-format campaign may target Draft Run, Powered Cube or Latest Set; do not privilege one format. On all-format campaigns, identify the scope as all three Dailies. Exact campaign copy must reflect actual scope, not suggest unrelated formats are sponsored.
 
+### Presenting-partner visual variant (December 8, 2026)
+
+This is an approved visual direction for a single partner covering all three Dailies. It is not an active booking, authorization to change delivery, or a claim that the current production Admin supports this variant. Retain the standard single-format and generic banner designs above for campaigns that do not have this scope.
+
+| Surface | Presenting-partner treatment |
+| --- | --- |
+| Daily home heading | Integrate one compact “Presented by [Sponsor]” lockup into the existing dated Dailies header: readable attribution beside the horizontal sponsor wordmark, not a standalone line above the Dailies. Keep the verified date and completion count legible. |
+| Daily home rows | No repeated sponsor logos or labels on the three rows in this variant. Preserve the numbered rows, copy, completion scores and aligned Play / View result buttons. |
+| Daily home banner | Replace the existing monetization creative in its existing slot with one prominent, aspect-ratio-preserving graphical banner. Do not stack other ads or affiliate creative in that slot. Provide an accessible sponsored link and disclosure. |
+| Daily results | Show a single compact sponsor card after the result actions and before the pick recap, with a larger horizontal logo, clear attribution and a secondary named link such as “Visit [Sponsor]”. Apply consistently to Draft Run, Latest Set and Powered Cube. |
+| Leaderboards | Where the approved presenting-partner scope includes leaderboards, show a restrained attribution near the heading, never an ad banner, repeated row branding or branding that suggests influence over rankings. This is not a new standalone ad placement. |
+| Featured social picks | Integrate concise, readable attribution into the existing Bluesky question graphic and YouTube Short visual template. Preserve the actual cards, question, reveal, existing timing and platform-specific disclosures. No additional posts or publication changes are implied by this design. |
+
+#### Creative delivery specifications
+
+| Asset | Source pixels | Aspect ratio |
+| --- | ---: | ---: |
+| Horizontal logo | 800 × 320 | 5:2 |
+| Desktop banner | 1600 × 400 | 4:1 |
+| Mobile banner | 1200 × 600 | 2:1 |
+
+Supply the horizontal logo as a transparent PNG; request light and dark variations at the same dimensions where available. Request both banner files, rather than cropping the desktop artwork into a phone layout. On native phones use the mobile banner. On web select the appropriate responsive asset and preserve its aspect ratio; scale the wordmark and banners to their containers without stretching or clipping. Source asset dimensions are not CSS viewport or screenshot dimensions. Maintain contrast in both themes, and keep important text and artwork away from edges and the information control. Use only approved, locally served artwork and links. Fictional assets are required in public QA.
+
+#### Information and reporting control
+
+Replace the persistent “About / report” text link on sponsor cards with a small, recognizable circled information icon in the upper-right corner. Keep a separate accessible hit target of at least 44 × 44 CSS pixels / native layout units, labelled “About or report this sponsorship”, with visible keyboard focus and native screen-reader support. Opening it reveals the existing contextual explanation and “Report inappropriate ad” action, including the existing mail-client fallback; closing it restores the compact card. Do not remove the report mechanism, hide the paid relationship, cover the wordmark or disclosure, or make the info target the advertiser link. Preserve the existing privacy-safe report contents and event validation.
+
+The lockup may wrap within the dated heading on narrow screens, but must remain visually attached to that header; do not insert an orphaned text line above the Dailies. Preserve the original single-format responsive row treatment when only individual formats are sponsored. All in-app sponsor surfaces, including the presenting header and leaderboard attribution, inherit the existing ad-free and unresolved-eligibility suppression rules. A future implementation must verify the complete scope and conflict arbitration before rendering any exclusive presenting-partner treatment; do not infer it solely from a generic banner or from three unrelated format reservations.
+
 ### Player-facing attribution
 
-Always name the sponsored format explicitly. Examples (placeholder sponsor name):
+For standard format-specific placements, always name the sponsored format explicitly. For the all-Dailies presenting variant, the dated Dailies heading supplies the visible scope for the adjacent presenting lockup; retain an accessible name containing the sponsor and scope. On results, retain the visible named sponsorship relationship in the context of the completed format. Examples (placeholder sponsor name):
 
 - "Powered Cube sponsored by [Sponsor]"
 - "Draft Run sponsored by [Sponsor]"
@@ -53,7 +82,7 @@ Retain the existing programmatic/affiliate options. A booked direct sponsor take
 
 The owner explicitly approved coexistence of compact format-specific sponsorship attribution and the general Daily-home banner, including when the banner displays AdMob, a permitted affiliate fallback or a different direct sponsor. Treat them as distinct inventory: each Daily row may have at most one applicable compact format sponsor, and the hub has at most one general banner. Do not stack competing providers within the banner slot, turn the compact format attribution into a second full banner, or sell overlapping exclusive rights. Implement deterministic campaign arbitration and conflict validation; test the combined layout with all three rows sponsored, including narrow screens and completed rows. Results show at most one applicable direct sponsor. All sponsor disclosures are advertising surfaces and must be suppressed for ad-free memberships just like banners.
 
-All three approved placements are hidden for qualifying signed-in Supporter and Elite members (including applicable native subscription entitlements) and for unresolved, stale, pending or failed eligibility. Preserve existing account identity, membership checks and invalidation. Clear sponsored content on account/membership transitions; do not create ad calls or impression records for ineligible viewers. Signed-out guest behavior follows the existing contract. No paid placement on practice, picks, reveal, leaderboard, or editorial screens.
+All in-app sponsorship placements, including any future presenting-partner attribution, are hidden for qualifying signed-in Supporter and Elite members (including applicable native subscription entitlements) and for unresolved, stale, pending or failed eligibility. Preserve existing account identity, membership checks and invalidation. Clear sponsored content on account/membership transitions; do not create ad calls or impression records for ineligible viewers. Signed-out guest behavior follows the existing contract. No paid placement on practice, picks, reveal or editorial screens. Leaderboards remain free of standalone ads; only the restrained attribution specified for the presenting-partner variant may be considered under its separately reviewed scope.
 
 ## Development and release acceptance
 

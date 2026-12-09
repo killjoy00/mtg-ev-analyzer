@@ -57,7 +57,7 @@ export function dailyCopy(day,channel='bluesky') {
   // redirect so the webhook displays a readable URL and still unfurls it.
   const linkText=channel==='bluesky'?'packone.pro':DISCORD_DAILY_URL;
   const text='Pack One Daily · '+title+'\n\n'+
-    'Three new MTG draft challenges: Draft Run, Powered Cube and Latest Set. '+
+    'Three new MTG draft challenges: Draft Run, Latest Set and Powered Cube. '+
     'Make your picks, then compare with the trophy drafter.\n\n'+linkText;
   if([...text].length>300)throw Error('Bluesky Daily copy exceeds 300 characters.');
   return {text,url,linkText};

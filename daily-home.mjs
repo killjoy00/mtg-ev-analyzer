@@ -9,8 +9,8 @@ let installed = false;
 let lastDay;
 const games = [
   { key: 'draftRun', number: '01', environment: 'mixed', title: 'Draft Run', description: 'A mix of draft sets.', href: '?game=draft-run&daily=1' },
-  { key: 'cube', number: '02', environment: 'powered-cube', title: 'Powered Cube', description: 'Picks from Arena Cube drafts.', href: '?game=draft-run&set=powered-cube&daily=1' },
-  { key: 'latest', number: '03', environment: 'latest', title: 'Latest Set', description: '', href: '?game=draft-run&set=latest&daily=1' },
+  { key: 'latest', number: '02', environment: 'latest', title: 'Latest Set', description: '', href: '?game=draft-run&set=latest&daily=1' },
+  { key: 'cube', number: '03', environment: 'powered-cube', title: 'Powered Cube', description: 'Picks from Arena Cube drafts.', href: '?game=draft-run&set=powered-cube&daily=1' },
 ];
 
 const escapeText=value=>String(value).replace(/[&<>]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[c]);

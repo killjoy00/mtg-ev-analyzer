@@ -175,7 +175,7 @@ try {
   daySet.state.runs={[uuid(1)]:otherRun(1,'mixed',77,4),[uuid(2)]:otherRun(2,'powered-cube',66,0)};
   const setHistory=[{...finished('mixed'),run_id:uuid(1)},{...finished('powered-cube'),run_id:uuid(2)},finished('latest')];
   const dayPanel='.run-share-panel[data-share-scope="day"]',runPanel='.run-share-panel[data-share-scope="run"]';
-  const expectedDayText=['Pack One · Oct 7','Draft Run 77 🟩🟩🟩🟩🟨🟨🟨🟨','Powered Cube 66 🟨🟨🟨🟨🟨🟨🟨🟨','Latest Set 85 🟩🟨🟩🟨🟩🟨🟩🟨'].join('\n');
+  const expectedDayText=['Pack One · Oct 7','Draft Run 77 🟩🟩🟩🟩🟨🟨🟨🟨','Latest Set 85 🟩🟨🟩🟨🟩🟨🟩🟨','Powered Cube 66 🟨🟨🟨🟨🟨🟨🟨🟨'].join('\n');
   await openResult(daySet.page,daySet.state,{environment:'latest',history:setHistory});
   await daySet.page.locator(dayPanel).waitFor();
   assert.equal(await daySet.page.locator('#run-share-title').textContent(),'Share today’s Dailies');

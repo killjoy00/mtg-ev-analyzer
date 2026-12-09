@@ -98,3 +98,51 @@ Each diagnostic records a bounded structural report in `%LOCALAPPDATA%/PackOneWe
 New weekly Pick manifests retain the Wednesday `publication_day`/Thursday recovery, original source date in the article body, and immutable media. The visible title is exactly `Pack One Pick of the Week`. New v2 manifests add `publication_key` (`pick-of-week:<Wednesday>`) and `edition_sha256`, a SHA256 of the fixed ordered campaign/window/source date/body/image tuple independent of title. Python validates the exact key and fingerprint and accepts bounded server-defined headline text, rather than a compiled title or a required date. Future headline-only edits apply to newly frozen weeks in `scripts/patreon-weekly-pick-feed.mjs` and need no desktop release. Frozen legacy dated manifests and journals are unchanged; pending or ambiguous handoffs remain non-retryable. The existing journal path is still Wednesday, with identity fields retained in new states. Local PostyBirb history matches full edition caption and distinguishes proven older editions; unknown matching captions fail closed. The read-only Patreon API asks for its supported `content` field and matches the exact normalized caption, publication window and retained public post ID across complete pagination. It refuses current, renamed, unpublished, duplicate or uncertain matches; unrelated lanes retain their existing exact-title semantics. Do not edit older public posts, regenerate frozen editions, manually publish a test, or trigger an additional live publication. Verification is due at the next authorized Wednesday/Thursday run, independent of #2021.
 
 **One-time combined upgrade for the current installed release:** #2040 changes the already-compiled `WeeklyPrivateBridge.exe` and shared read-only `patreon-post-read.mjs`, so a normal editor-only overlay cannot migrate the old runtime. The full reviewed build also publishes `PackOnePatreonPublisherUpgrade.zip` (maximum 40 MiB) for the exact existing base `b618b2fa7e1807b11d999e10c5ca941b6fc90795`. It contains the reviewed new editor, reader, bridge and local updater only; no replacement shell, Node, Chromium or dependencies. It verifies exact base revision, compatible unchanged files and all payload hashes before writing, replaces the bridge last, rolls back ordinary failures and updates the matching installed copy. Use this single compact upgrade instead of the 400 MB installer; other incompatible bases must use the complete release. Subsequent editor-only ZIPs retain the 256 KiB limit. Future Pick headline-only changes require neither kind of desktop update.
+
+
+## Cumulative native publisher overlay (#2021)
+
+The v6 compact editor overlay supersedes the v4/v5 editor updates for their
+exact supported runtime bases. It includes the single-tab editor fix, removal
+of the Weekly standings explanation (not a scoring change), and native Pick
+of the Week and Midseason Set Guide capability. The Windows workflow verifies
+direct upgrades from both compatible bases, exact payload hashes, the existing
+pairing and login, and the actual Chromium editor flow. The compact update
+does not replace the application or install another browser. Do not install
+it until the matching guarded backend release (including migration 0105 and
+the shared Weekly editorial change) has passed live verification. In
+particular, a new client must not be paired with an old backend that lacks the
+new transport status protocol. Keep the existing publisher running until the
+coordinated update window.
+
+The new native transports are dormant by default. Shipping the capability
+does not activate either new format, publish a test, change schedules, or
+authorize removal of PostyBirb. After the owner installs the cumulative
+overlay, verify the installed version, existing pairing and creator-editor
+connection, and the already authorized Weekly and Season Results live lanes.
+
+- Pick: retain the Wednesday/Thursday window and the date-free title. Review
+  the existing edition feed and local journal for an unused future Wednesday
+  before setting `NATIVE_PICK_FROM` in `patreon-native-pick-policy.mjs` via
+  the coordinated, reviewed server and feed release. Never move a frozen
+  legacy edition between transports or reuse an uncertain handoff. The
+  native-only feed marker fences legacy writers; a local legacy journal for
+  the same edition blocks the native send. The v6 client uses the server
+  transport decision, so the cutover itself needs no second Windows ZIP.
+- Guide: retain the existing owner approval, frozen evidence, season key,
+  schedule and public reconciliation. Separately review the future eligible
+  milestone and absence of an existing frozen or handed-off legacy run before
+  setting `native_guides_enabled_from` in the existing protected season
+  configuration. Leave it unset until cleared. Never change the transport of
+  an existing receipt, bypass approval or create an early guide.
+- Acceptance: verify each real scheduled publication against its exact
+  receipt and signed-out desktop and mobile presentation. Keep the legacy
+  bridge and PostyBirb installed until all four active native formats have
+  passed live acceptance. Retain immutable historical receipts, outstanding
+  removal/reconciliation evidence and the disabled Lab gate. Only then remove
+  the obsolete runtime, installation, startup and Admin dependencies in a
+  reviewed cleanup under #2021.
+
+This is a release and cutover checklist, not evidence of deployment or
+publication. If an edition has an uncertain handoff, stop its new submission
+and reconcile the exact original; never compensate by publishing a duplicate.
