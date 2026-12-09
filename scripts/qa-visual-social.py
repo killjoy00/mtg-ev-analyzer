@@ -4,7 +4,7 @@ s=p.read_text()
 anchor="+'</footer>'"
 # Add preview-only attribution to the real renderer's stage footer.
 assert anchor in s
-s=s.replace(anchor,"+'<span style=\"display:block;font-size:26px;margin-top:8px;color:#526c80\">Presented by Fixture Guild</span></footer>'",1)
+s=s.replace(anchor,"+'<span style=\"display:block;font-size:26px;margin-top:8px;color:#526c80\">Presented by Your Brand</span></footer>'",1)
 a=s.index("  await load(motionGraphic(f,plan,logo),true,'bluesky');")
 b=s.index(" }finally{await tab.close()",a)
 s=s[:a]+"""  await load(motionGraphic(f,plan,logo),true,'bluesky');
