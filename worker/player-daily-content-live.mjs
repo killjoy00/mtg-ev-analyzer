@@ -21,12 +21,12 @@ export const CONTENT_CACHE_READ=`SELECT d.batch_id::text,b.set_id,d.catalog_key,
 const CONTENT_ANSWER_HISTORY=`SELECT DISTINCT p.set_id,f.trophy_card_id,
  CASE WHEN s.player_selection->>'strategy'='player'
   THEN s.player_selection->'rounds'->(q.ordinality::int-1)->>'served_slot'='easy' ELSE r.band='easy' END AS easy,
- s.environment
+ s.environment,s.day>=$1::date-6 AS recent
  FROM draft_run_schedules s CROSS JOIN LATERAL jsonb_array_elements_text(s.puzzle_ids) WITH ORDINALITY q(id,ordinality)
  JOIN draft_run_verified_puzzles p ON p.puzzle_id=q.id
  JOIN draft_run_puzzle_selection_features f ON f.puzzle_id=q.id AND f.feature_version=$2
  LEFT JOIN draft_run_puzzle_ratings r ON r.puzzle_id=q.id AND r.difficulty_version=s.difficulty_version
- WHERE s.day BETWEEN $1::date-6 AND $1::date AND f.trophy_card_id IS NOT NULL`;
+ WHERE s.day BETWEEN $1::date-$3::int AND $1::date AND f.trophy_card_id IS NOT NULL`;
 
 export function decodeContentBatch({encoded,set_id:set,candidate_count},groups){
   const rows=JSON.parse(gunzipSync(Buffer.from(encoded,'base64'),{maxOutputLength:MAX_DECODED_BYTES}));
@@ -54,9 +54,9 @@ export async function prepareContentDaily(query,prepared){
   const reference=json(cached[0].reference);
   if(!reference?.byBand||!reference?.medium)throw failure('content_cache_invalid');
   const history={easyAnswers:new Set(),recentAnswers:new Set()};
-  for(const row of (await query(CONTENT_ANSWER_HISTORY,[prepared.plan.day,SELECTION_FEATURE_VERSION])).rows){
+  for(const row of (await query(CONTENT_ANSWER_HISTORY,[prepared.plan.day,SELECTION_FEATURE_VERSION,EASY_RULE.answer_repeat_days-1])).rows){
     const key=`${row.set_id}:${row.trophy_card_id}`;
-    history.recentAnswers.add(key);
+    if(bool(row.recent))history.recentAnswers.add(key);
     if(bool(row.easy)&&row.environment!=='powered-cube')history.easyAnswers.add(key);
   }
   return {groups,reference,history};

@@ -33,10 +33,14 @@ test('native content cache checks live eligibility using the raw-text worker ada
   const prepared={plan:{day:date,environment,sets:Array(8).fill(set),bands,seed:'native'},ctx,batches:['12'],
     input:{day:date,corpusVersion:'elite-trophy-colour-stage-v11',difficultyVersion:'gameplay-risk-v1',servingPolicyVersion:'trophy-findability-12-v1'}};
   const liveNames={e:'easy',n:'normal',s:'split',h:'hard'};
-  const query=async sql=>{
+  const query=async(sql,params)=>{
     if(sql.includes('FROM draft_run_daily_content_cache'))return {rows:[{set_id:set,batch_id:'12',catalog_key:'key',reference,
       candidate_count:String(cache.candidate_count),encoded:cache.candidates}]};
-    if(sql.includes('AS easy,'))return {rows:[]};
+    if(sql.includes('AS easy,')){
+      assert.equal(params[2],27);
+      return {rows:[{set_id:set,trophy_card_id:'old',easy:'t',recent:'f',environment},
+        {set_id:set,trophy_card_id:'recent',easy:'f',recent:'t',environment}]};
+    }
     if(sql.startsWith('WITH chosen AS MATERIALIZED'))return {rows:rows.map(row=>({
       puzzle_id:row.id,set_id:set,source_draft_hash:row.src,pick_number:String(row.round),slot:liveNames[row.slot],
       raw:String(row.raw),trophy:String(row.t),score:String(row.s),trophy_card_id:row.card,margin:String(row.margin),off:'f',credible:'2',clear:'t',
@@ -46,6 +50,8 @@ test('native content cache checks live eligibility using the raw-text worker ada
     assert.fail('Unexpected content query');
   };
   const preparedContent=await prepareContentDaily(query,prepared);
+  assert.deepEqual([...preparedContent.history.easyAnswers],[`${set}:old`]);
+  assert.deepEqual([...preparedContent.history.recentAnswers],[`${set}:recent`]);
   const selected=await selectContentDaily(query,prepared,preparedContent,{sources:[],decisions:[]});
   assert.deepEqual(selected.map(row=>row.puzzle_id),rows.map(row=>row.id));
   assert.equal(selected.content.version,DAILY_CONTENT_VERSION);
