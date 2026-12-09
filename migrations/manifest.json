@@ -108,7 +108,8 @@
     "0101_player_practice_predictions.sql",
     "0102_player_practice_measurement_receipts.sql",
     "0103_native_season_results.sql",
-    "0104_player_practice_finalize_coverage.sql"
+    "0104_player_practice_finalize_coverage.sql",
+    "0105_daily_content_cache.sql"
   ],
   "same_prefix_order": {
     "0037": [
