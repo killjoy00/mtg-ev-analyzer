@@ -5,7 +5,7 @@
 import {fileURLToPath} from 'node:url';
 import {setTimeout as sleep} from 'node:timers/promises';
 import * as paired from './pack-one-weekly-private-runner.mjs';
-import {runPairedNativeTick,runPairedNativeSeasonTick,runNativeEditorDiagnostic} from './pack-one-weekly-native-runner.mjs';
+import {runPairedNativeTick,runPairedNativeSeasonTick,runPairedNativeGuideTick,runPairedNativePickTick,runNativeEditorDiagnostic} from './pack-one-weekly-native-runner.mjs';
 import {openNativeCreator} from './pack-one-weekly-native-editor.mjs';
 import {NATIVE_REVIEW_STAGES} from '../weekly-native-contract.mjs';
 
@@ -24,15 +24,20 @@ export function pickDue(now=new Date()){
 // native season endpoint; an old/unmigrated backend stops this lane. The
 // existing legacy season bridge remains available for the approved guide
 // and historical receipt reconciliation only after server cutover.
-export async function runSeasonLane({call,bridge,native=runPairedNativeSeasonTick,legacy=paired.runPairedSeasonTick}){
+export async function runSeasonLane({call,bridge,native=runPairedNativeSeasonTick,guide=runPairedNativeGuideTick,legacy=paired.runPairedSeasonTick}){
  const result=await native({call,bridge});
  if(result.status==='schema-unavailable')return result;
- let other;
+ let guideResult,other;
+ try{guideResult=await guide({call,bridge});}catch{guideResult={status:'season-check-failed'};}
+ // Legacy still reconciles historical receipts, and only prepares guides
+ // whose milestone has not crossed the separately reviewed cutover fence.
  try{other=await legacy({call,bridge});}catch{other={status:'season-check-failed'};}
- return result.status==='outside-window'?other:result;
+ if(result.status!=='outside-window')return result;
+ if(!['outside-window','schema-unavailable'].includes(guideResult.status))return guideResult;
+ return other;
 }
 export async function runUnifiedTick({call,bridge,now=new Date(),
- recap=runPairedNativeTick,season=runSeasonLane,lab=paired.runPairedLabTick}){
+ recap=runPairedNativeTick,season=runSeasonLane,lab=paired.runPairedLabTick,pick=runPairedNativePickTick}){
  // The existing status call authenticates the current owner pairing. A
  // revoked or unavailable pairing stops every automatic publication lane.
  const history=await call('status');
@@ -44,10 +49,14 @@ export async function runUnifiedTick({call,bridge,now=new Date(),
    result[key]=STATUSES.has(value?.status)?value.status:'failed-closed';
   }catch{result[key]='failed-closed';}
  };
- // Pick uses the original immutable public v2 manifest and same local
- // Wednesday journal, never the old v1 daily feed. The Python bridge also
- // enforces the Chicago window. No pick submission outside this gate.
- if(pickDue(now))await run('pick',()=>bridge('pick-tick',{}));
+ // Native Pick reconciles outstanding receipts even outside the window.
+ // Only an explicit server-side legacy transport decision permits the
+ // old local bridge. Errors and native-mode waiting never fall back.
+ if(typeof pick==='function')await run('pick',async()=>{
+  const r=await pick({call,bridge});
+  if(r.transport==='legacy'&&pickDue(now))return bridge('pick-tick',{});
+  return r;
+ });
  // These calls MUST remain sequential, never Promise.all. Each content lane
  // owns admission, exact-version approval, claim, and public reconciliation.
  // A failed lane cannot block independent due articles after authentication.

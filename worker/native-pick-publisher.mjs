@@ -42,10 +42,10 @@ export async function nativePickDeviceAction(body,{query,clock=()=>new Date(),fi
   return feed;
  };
  const findExact=async(f,expectedId=null)=>find(f.title,{edition:edition(f,clock(),expectedId)});
- const assertGate=async d=>{
+ const assertGate=async(d,{checkAbsence=true}={})=>{
   const f=await currentFeed();
   if(!f||f.publication_day!==d.publication_day||f.edition_sha256!==d.edition_sha256||f.title!==d.title||f.verified_public_url)fail('native-pick-outside-window');
-  if(await findExact(f))fail('native-pick-existing-post');
+  if(checkAbsence&&await findExact(f))fail('native-pick-existing-post');
   return f;
  };
  const ticket=()=>{
@@ -64,7 +64,8 @@ export async function nativePickDeviceAction(body,{query,clock=()=>new Date(),fi
   case 'pick-native-status':{
    fields(body,['action']);
    const rows=(await query("SELECT "+columns+" FROM patreon_native_pick_runs WHERE state IN ('handoff','queued','review') AND admitted_at IS NOT NULL ORDER BY publication_day LIMIT 20")).rows;
-   return {status:'available',pending:rows.map(readReceipt)};
+   const gate=pickWindow(now);
+   return {status:'available',transport:gate?(cutover(gate.publication_day)?'native':'legacy'):'outside-window',pending:rows.map(readReceipt)};
   }
   case 'pick-native-prepare':{
    fields(body,['action']);
@@ -99,8 +100,11 @@ export async function nativePickDeviceAction(body,{query,clock=()=>new Date(),fi
   case 'pick-native-confirm':{
    fields(body,['action','ticket','manifest_sha256']);
    const {d,r}=await bound();
-   await assertGate(d);
    const admit=body.action==='pick-native-admit';
+   // An admitted draft may itself now appear in the official listing.
+   // Check absence before creating a draft; at final consent revalidate
+   // the same frozen edition and window without interpreting our own draft as a duplicate.
+   await assertGate(d,{checkAbsence:admit});
    if(r.state!==(admit?'claimed':'handoff')||r.last_status!==(admit?'claimed':'admitted'))fail('native-pick-claim-mismatch');
    const saved=await one(query,admit?"UPDATE patreon_native_pick_runs SET state='handoff',admitted_at=clock_timestamp(),last_status='admitted' WHERE publication_day=$1::date AND snapshot_ticket_sha256=$2 AND state='claimed' AND last_status='claimed' RETURNING state":"UPDATE patreon_native_pick_runs SET last_status='publish-confirmed' WHERE publication_day=$1::date AND snapshot_ticket_sha256=$2 AND state='handoff' AND last_status='admitted' RETURNING state",[d.publication_day,nativeHash(body.ticket)]);
    return {status:saved?(admit?'admitted':'publish-confirmed'):'identity-changed'};

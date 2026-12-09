@@ -18,7 +18,7 @@ test('all connected series share a single authenticated serial dispatcher and on
   if(name==='recap')throw Error('private exception');
   return {status:'already-verified'};
  };
- const r=await runUnifiedTick({call,bridge,now:wed,recap:lane('recap'),season:lane('season'),lab:lane('lab')});
+ const r=await runUnifiedTick({call,bridge,now:wed,recap:lane('recap'),season:lane('season'),lab:lane('lab'),pick:async()=>({status:'legacy-transport',transport:'legacy'})});
  assert.deepEqual(calls,['status','pick-tick','recap-begin','recap-end','season-begin','season-end','lab-begin','lab-end']);
  assert.deepEqual(r,{recap:'failed-closed',pick:'public-confirmed',season:'already-verified',lab:'already-verified'});
  assert.ok(!JSON.stringify(r).includes('private exception'));
@@ -26,7 +26,7 @@ test('all connected series share a single authenticated serial dispatcher and on
 test('revoked pairing stops all lanes, and unconnected modules never post',async()=>{
  const never=()=>assert.fail('must not publish');
  await assert.rejects(()=>runUnifiedTick({call:async()=>{throw Error('revoked');},bridge:never,now:wed,recap:never,season:never,lab:never}),/revoked/);
- const r=await runUnifiedTick({call:async()=>({pending:[]}),bridge:never,now:new Date('2026-11-30T18:00:00Z'),recap:async()=>({status:'outside-window'}),season:null,lab:null});
+ const r=await runUnifiedTick({call:async()=>({pending:[]}),bridge:never,now:new Date('2026-11-30T18:00:00Z'),recap:async()=>({status:'outside-window'}),season:null,lab:null,pick:async()=>({status:'outside-window'})});
  assert.deepEqual(r,{recap:'outside-window',pick:'outside-window',season:'not-connected',lab:'not-connected'});
 });
 test('one packaged desktop entry, one shared lock and legacy auto-start retirement',()=>{
@@ -48,4 +48,13 @@ test('desktop distinguishes creator connection from auto-posting status and disa
  assert.match(setup,/button.configure\(state='disabled' if value else 'normal'\)/);
  assert.match(setup,/set_busy\(False\)/);
  for(const code of ['native-editor-browser-closed','native-editor-creator-page-unrecognized','native-editor-creator-mismatch','native-editor-login-timeout']){assert.ok(setup.includes(code));assert.ok(main.includes(code));}
+});
+
+test('native Pick transport never falls back to the bridge after a failure or missing feed',async()=>{
+ for(const result of [{status:'waiting-feed'},{status:'review-required'},{status:'schema-unavailable'},{status:'queued-awaiting-verification'},null]){
+  let bridgeCalls=0;
+  const r=await runUnifiedTick({call:async()=>({pending:[]}),bridge:async()=>{bridgeCalls++;},now:wed,recap:null,season:null,lab:null,pick:async()=>{if(!result)throw Error('fixture');return result;}});
+  assert.equal(bridgeCalls,0);
+  assert.equal(r.pick,result?.status||'failed-closed');
+ }
 });

@@ -40,6 +40,7 @@ function fixture({now=close,resultsEnabled=true,withPlan=false,allowAdmission=tr
  let time=now,plan=withPlan?{season_id:'fixture',next_set_id:'next',next_start:'2026-12-31',reviewed_on:'2026-12-01',revision:'c'.repeat(64),color_count:2,snapshot:initialSnapshot,source_attempted_at:attempted?midpoint.toISOString():null}:null,draft=null,run=null,found=null,sourceCalls=0;
  const q=async(sql,args=[])=>{
   if(sql.includes('AS native_ready'))return {rows:[{native_ready:nativeCutover}]};
+   if(sql.includes('AS guide_ready'))return {rows:[{guide_ready:false}]};
   if(sql.includes('to_regclass'))return {rows:[{ready:true}]};
   if(sql===CLOSED_SEASON_SQL)return {rows:time.toISOString().slice(0,10)===milestone?[closed]:[]};
   if(sql.includes('FROM results_launch'))return {rows:[{active:'t',first_publication_at:'2026-11-30T15:33:00Z',launch_at:'2026-11-23T15:33:00Z'}]};
@@ -58,7 +59,7 @@ function fixture({now=close,resultsEnabled=true,withPlan=false,allowAdmission=tr
   if(sql.startsWith('UPDATE patreon_midseason_drafts d SET')){if(!draft||draft.state!=='draft'||draft.evidence_sha256!==args[1])return {rows:[]};draft.state=args[2];draft.approved_at=time.toISOString();return {rows:[{season_id:'fixture'}]};}
   if(sql.startsWith('INSERT INTO patreon_season_runs')&&sql.includes("'claimed','native'")){
    if(run)return {rows:[]};
-   run={post_key:args[0],kind:'season-results',season_id:args[1],milestone:args[2],evidence_sha256:args[3],title:args[4],body:args[5],state:'claimed',transport:'native',image_sha256:null,native_body_sha256:args[6],native_manifest_sha256:args[7],native_text_manifest:args[8],native_media_manifest:args[9],snapshot_ticket_sha256:args[10],admitted_at:null,last_status:'claimed'};
+   run={post_key:args[0],kind:args[11],season_id:args[1],milestone:args[2],evidence_sha256:args[3],title:args[4],body:args[5],state:'claimed',transport:'native',image_sha256:null,native_body_sha256:args[6],native_manifest_sha256:args[7],native_text_manifest:args[8],native_media_manifest:args[9],snapshot_ticket_sha256:args[10],admitted_at:null,last_status:'claimed'};
    return {rows:[{post_key:run.post_key}]};
   }
   if(sql.startsWith('INSERT INTO patreon_season_runs')){if(run)return {rows:[]};run={post_key:args[0],kind:args[1],season_id:args[2],milestone:args[3],evidence_sha256:args[4],title:args[5],body:args[6],state:'claimed',image_sha256:args[7],image_width:args[8],image_height:args[9],snapshot_ticket_sha256:args[10],admitted_at:null};return {rows:[{post_key:run.post_key}]};}
@@ -193,5 +194,5 @@ test('native season lane refuses old backend or missing migration without callin
  const never=()=>assert.fail('no legacy fallback');
  await assert.rejects(()=>runSeasonLane({call:async()=>{throw Error('old backend');},legacy:never}),/old backend/);
  assert.equal((await runSeasonLane({call:async()=>({status:'schema-unavailable',pending:[]}),legacy:never})).status,'schema-unavailable');
- assert.equal((await runSeasonLane({native:async()=>({status:'outside-window'}),legacy:async()=>({status:'guide-draft-awaiting-approval'})})).status,'guide-draft-awaiting-approval');
+ assert.equal((await runSeasonLane({native:async()=>({status:'outside-window'}),guide:async()=>({status:'schema-unavailable'}),legacy:async()=>({status:'guide-draft-awaiting-approval'})})).status,'guide-draft-awaiting-approval');
 });
