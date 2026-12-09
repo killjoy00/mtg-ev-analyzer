@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "catalog_snapshot_date": "2026-10-20",
-  "matched_sources": 110857,
-  "source_drafts": 111038,
-  "decks": 110857,
+  "matched_sources": 111767,
+  "source_drafts": 111948,
+  "decks": 111767,
   "sets": [
     {
       "set_id": "blb",
@@ -328,6 +328,15 @@
         "no_game_record": 5
       },
       "serving_sources": 5775
+    },
+    {
+      "set_id": "trk",
+      "source_drafts": 910,
+      "matched_sources": 910,
+      "decks": 910,
+      "unavailable": 0,
+      "unavailable_reasons": {},
+      "serving_sources": 910
     }
   ],
   "archives": [
@@ -1100,9 +1109,23 @@
       "wanted_sources": 1284,
       "matched_sources": 1281,
       "decks": 1281
+    },
+    {
+      "set_id": "trk",
+      "event_type": "PremierDraft",
+      "archive_url": "https://data.17landscapes.com/analysis_data/game_data/game_data_public.TRK.PremierDraftCombined.csv.gz",
+      "archive_etag": "\"4f81355b4309d8c6d70c75e445b8acd9-3\"",
+      "archive_sha256": "adc19bf9aedd603b5e0d441788b8a3610445ba2616dd4003bc3f70fbdbae2841",
+      "archive_bytes": 17270976,
+      "archive_updated": "2026-12-08",
+      "ordering": "game_time_then_event_sequence",
+      "game_rows": 194362,
+      "wanted_sources": 910,
+      "matched_sources": 910,
+      "decks": 910
     }
   ],
   "source_inventory_scope": "Current parent corpus, Live components, and the approved FRA Traditional supplement.",
-  "serving_sources": 110373,
+  "serving_sources": 111283,
   "serving_source_scope": "Exact hashes present in all stored corpus versions for the covered sets; unused compatibility hash forms are omitted. Deck records and coverage are unchanged."
 }

@@ -63,7 +63,7 @@ test('curated public decks retain exact quantities, aliases and complete display
 });
 
 test('all published set catalogs have verified hashes, exact lists and complete card details',async()=>{
-  assert.equal(Object.keys(catalogLoaders).length,31);
+  assert.equal(Object.keys(catalogLoaders).length,32);
   assert.deepEqual(Object.keys(catalogLoaders).sort(),coverage.sets.map(set=>set.set_id).sort());
   let total=0;
   for(const [set,load] of Object.entries(catalogLoaders)) {
@@ -93,7 +93,7 @@ test('all published set catalogs have verified hashes, exact lists and complete 
       }
     }
   }
-  assert.equal(total,110857);assert.equal(total,coverage.decks);
+  assert.equal(total,111767);assert.equal(total,coverage.decks);
   assert.equal(coverage.source_drafts-coverage.matched_sources,181);
 });
 
