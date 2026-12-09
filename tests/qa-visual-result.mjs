@@ -54,7 +54,7 @@ for(const host of ['googleads.g.doubleclick.net','tpc.googlesyndication.com','fu
 await page.route('**/*-pack1growth.compute.c-5.us-east-2.aws.neon.tech/**',async route=>{
   const path=new URL(route.request().url()).pathname;let body={ok:true};
   if(path==='/v1/session')body={token:'test-token'};
-  if(path==='/v1/patreon/status')adMembership++;
+  if(path==='/v1/patreon/status'){adMembership++;body={ads_allowed:true};}
   if(path==='/v1/events'){events.push(...(route.request().postDataJSON().events||[]));}
   if(path==='/v1/profile/me')body={player:{display_name:'Test Guest',claimed:false},summary:{games:0},achievements:[]};
   await route.fulfill({contentType:'application/json',body:JSON.stringify(body)});
@@ -91,7 +91,7 @@ await page.route('**/*-draftrunapi.compute.c-5.us-east-2.aws.neon.tech/**',async
 });
 async function noOverflow(){const r=await page.evaluate(()=>({w:document.documentElement.clientWidth,s:document.documentElement.scrollWidth}));assert.ok(r.s<=r.w+1,`overflow ${r.s}>${r.w}`);}
 const dest='artifacts/visual-preview';fs.mkdirSync(dest,{recursive:true});
-const creative=(slot)=>({placement:slot,campaign_id:id,view_id:'22222222-2222-4222-8222-222222222222',expires_at:new Date(Date.now()+240000).toISOString(),sponsor:'Fixture Guild',disclosure:'Presented by Fixture Guild',message:'',cta:'Visit sponsor',destination:'https://example.invalid/',logo_path:'/assets/sponsors/fixture-logo.png'});
+const creative=(slot)=>({placement:slot,campaign_id:id,view_id:'22222222-2222-4222-8222-222222222222',expires_at:new Date(Date.parse(fixtureDay+'T18:00:00Z')+240000).toISOString(),sponsor:'Fixture Guild',disclosure:'Presented by Fixture Guild',message:'',cta:'Visit sponsor',destination:'https://example.invalid/',logo_path:'/assets/sponsors/fixture-logo.png'});
 const slot='daily_result:'+environment;
 await page.route('**/sponsorship-config.js',route=>route.fulfill({contentType:'text/javascript',body:'window.PACKONE_SPONSORSHIPS={enabled:true};'}));
 await page.route(url=>url.pathname.endsWith('/v1/sponsorships')||url.pathname.endsWith('/v1/sponsorships/event'),route=>route.fulfill({json:route.request().method()==='POST'?{ok:true}:{enabled:true,creatives:{[slot]:creative(slot)}}}));

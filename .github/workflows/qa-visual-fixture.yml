@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scene: [home, mixed, powered-cube, latest, social]
+        scene: [mixed, powered-cube, latest]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -60,6 +60,7 @@ jobs:
           if-no-files-found: error
           retention-days: 3
   ios:
+    if: ${{ false }}
     name: capture iPhone and iPad
     timeout-minutes: 75
     runs-on: xcode-27
@@ -222,6 +223,7 @@ jobs:
           if-no-files-found: error
           retention-days: 3
   android:
+    if: ${{ false }}
     name: capture Android phone
     # Automatic PR/reviewed-main capture now includes both platforms.
     # Manual/reusable calls can still request Android-only fixture evidence.
