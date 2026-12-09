@@ -1,7 +1,7 @@
 {
   "operation": "deploy-secure-auth",
-  "reason": "Owner-authorized Practice precompute and timeout fixes (#2083, #2084, #2060, #1728, #2018). Apply reviewed owner-gated migrations 0104 and 0105 on the existing protected Practice release path, prepare and verify current and next day predictions in development and production, and retain all normal secure runtime, Daily and gateway acceptance. Explicit on requests preparation of the existing already-approved on mode, not a feature transition. Preserve Google Play checkout, player Daily selection on, sponsorship settings, season notices, Star Trek serving and the completed Custom Practice watchdog schedule retirement. No native build, unrelated feature activation, direct production DDL, or artificial serving invalidation.",
+  "reason": "Owner-approved Daily content selector activation after #2088 and #2089 acceptance. Apply the reviewed Daily content migrations, prepare and verify candidate catalogs in both environments, and verify the deployed runtime through the existing protected release. Preserve existing Practice difficulty, Google Play checkout, sponsorship, season notices and Star Trek serving.",
   "google_play": "checkout",
   "player_daily_selection": "on",
-  "player_practice_difficulty": "on"
+  "player_daily_content": "on"
 }
