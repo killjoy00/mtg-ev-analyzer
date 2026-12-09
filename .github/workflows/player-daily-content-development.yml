@@ -16,7 +16,7 @@ jobs:
   native:
     if: github.repository == 'killjoy00/mtg-ev-analyzer' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'qa/player-daily-content-')) || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/qa/player-daily-content-')))
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 40
     env:
       PACK1_PLAYER_DAILY_SELECTION: 'on'
       PACK1_DAILY_CONTENT_CANDIDATE: development
@@ -33,12 +33,12 @@ jobs:
         run: node --test tests/player-daily-content-optimizer.test.mjs tests/player-daily-content-live.test.mjs tests/player-daily-integration.test.mjs tests/daily-schedule-concurrency.test.mjs
       - id: expiry
         run: echo "expires_at=$(date -u -d '+1 hour' +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
-      - name: Provision an expiring copy of development
+      - name: Provision an expiring isolated copy of production inventory
         id: copy
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           CI_BRANCH_PREFIX: ci-pr-0-${{ github.run_id }}-${{ github.run_attempt }}-daily_content
-          CI_BRANCH_PARENT: br-twilight-hill-ayffyd2b
+          CI_BRANCH_PARENT: br-orange-feather-ayps8kep
           CI_BRANCH_EXPIRES: ${{ steps.expiry.outputs.expires_at }}
           CI_BRANCH_MAX_CU: '2'
         run: node scripts/create-ci-neon-branch.mjs
@@ -46,7 +46,7 @@ jobs:
         env:
           DATABASE_URL: ${{ steps.copy.outputs.db_url }}
           CI_BRANCH_ID: ${{ steps.copy.outputs.branch_id }}
-        run: node scripts/verify-daily-content-development.mjs prepare migrations/0106_daily_content_cache.sql
+        run: node scripts/verify-daily-content-development.mjs prepare
       - name: Suspend isolated compute before starting the worker
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
