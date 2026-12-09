@@ -33,6 +33,21 @@ Debates publish on **Monday, Wednesday and Friday mornings (Pacific)**, about 13
 
 **Discord is unchanged**: yesterday's result every qualifying day. Patreon is separate: the weekly aggregate feed selects from the previous completed Monday–Sunday game dates, runs Wednesday morning Central time, and uses Thursday only as a same-key fallback. See `docs/PACK-ONE-WEEKLY.md`. This schedule takes effect only after the reviewed cutover.
 
+## Presenting-partner creative (design reference only)
+
+For a separately authorized presenting-partner placement in featured-pick
+content, follow the [placement contract](SPONSORSHIP-PLACEMENTS.md#presenting-partner-visual-variant-december-8-2026).
+Integrate the credit into the existing question image and Short template, not
+a new post or interstitial; retain the real presented choices, question/reveal
+ordering, readability, aspect ratios, safe areas and factual copy. Check that
+the credit is legible and not covered by platform UI. Keep the applicable
+advertising disclosures, including platform paid-promotion controls when
+required, distinct from the Wizards notice. Review a genuine rendered 1200 × 1500
+Bluesky graphic and 1080 × 1920 Short frames using fictional creative; a still
+frame is not full video or publication acceptance. Never change the scheduler,
+receipts, selection, live configuration or publish a preview merely because
+the visual design is approved.
+
 ## Duplicate prevention
 
 - Bluesky question and answer use deterministic record keys per source day, distinct from the Daily announcement and from the earlier featured post. A retry finds its own record and stops; different content under the key is an error. If the earlier featured format already posted for a source day, the question is skipped.

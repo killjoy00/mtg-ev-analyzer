@@ -103,13 +103,47 @@ public sponsorship activation; no commercial or policy approval is implied.
 An intentionally skipped optional capture is not itself a merge gate for
 dormant, validated source changes.
 
+### December 8 presenting-partner visual review (design only)
+
+The owner approved the refined preview treatment recorded in the
+[presenting-partner placement contract](SPONSORSHIP-PLACEMENTS.md#presenting-partner-visual-variant-december-8-2026).
+The temporary creative source used exactly 800 × 320 (transparent horizontal
+logo, light/dark versions), 1600 × 400 (desktop banner), and 1200 × 600 (mobile
+banner). This is synthetic visual QA, not an implementation release.
+
+- The initial isolated capture produced browser home/leaderboard and social
+  evidence and successful native simulator capture jobs. The native jobs used
+  the original visual variant, not the subsequently approved refinement.
+- The revised browser capture verified home and results, including a named
+  sponsor link, keyboard-operable information disclosure and a separate report
+  link. The final desktop home, Powered Cube and archived Latest Set capture
+  jobs passed; the mixed results mobile spacing assertion initially failed and
+  passed after a narrow-screen clearance correction
+  ([final retry](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/48212984621)).
+  The archived Latest Set was a historical fixture, not an actual Star Trek
+  Daily. Passing these fixture jobs is not visual review of every corrected
+  image, production behavior, native parity of the refined design or acceptance
+  on physical devices.
+- Before implementing or activating the variant, verify actual approved asset
+  files and both themes; exact presenting scope, exclusivity, ad-free suppression
+  and empty-slot behavior; date/status wrapping; one banner and no repeated row
+  attribution; all three current-format results; leaderboard attribution only
+  for the applicable variant; and separate sponsor link and 44-unit info control
+  with keyboard and native accessibility tests. Review actual high-resolution
+  application captures and social creative before approval. Keep social
+  previews isolated from live publishing.
+- The existing seven-slot Admin model and all release, rights, store, privacy,
+  membership and emergency-stop safeguards remain unchanged by the design
+  review. No real booking, activation, data change, publishing or deployment is
+  authorized.
+
 ### Device acceptance script
 
 Use fictional creative, an isolated database and test player/account identities, not real advertisers or production analytics. Record the exact commit, build ID, platform/OS, device model, and pass/fail for each row. Test on a phone per platform and tablet/large display where supported. Browser automation and successful build compilation do not substitute for this.
 
 1. **Home:** all three unplayed rows and general banner, then a mix of completed/unplayed rows and all-completed home; verify scope disclosures, no overlap with Play/View result, no horizontal overflow. Verify the general banner has at most one provider and the correct fallback with no direct booking.
-2. **Results:** complete each Daily and verify the single correct placement between result actions and pick review. Check that practice, friend/creator challenges, pick/reveal and leaderboard show no direct sponsor. Test dark/light, landscape and large text.
-3. **Accessibility:** navigate the card with VoiceOver/TalkBack; confirm the paid label is announced, sponsor link and About/report are separate targets, focus order works, and a missing mail client shows the support fallback. Do not submit a real complaint.
+2. **Results:** complete each Daily and verify the single correct placement between result actions and pick review. Check that practice, friend/creator challenges and pick/reveal show no direct sponsor. Leaderboards show no standalone ad; verify only the authorized presenting attribution, and none for other campaigns. Test dark/light, landscape and large text.
+3. **Accessibility:** navigate the card with VoiceOver/TalkBack; confirm the paid label is announced, sponsor link and the labelled information/report control are separate targets, focus order works, and a missing mail client shows the support fallback. Do not submit a real complaint.
 4. **Eligibility:** guest/free, Supporter/Elite/Apple/Google Play, stale or pending membership, sign-in/out, account change, background/resume and cross-tab refresh. Ineligible or unresolved membership must hide direct placements; no new sponsorship events.
 5. **Lifecycle:** pause/end, change revision, expiry and return from external browser. The server denies stale events and new issuance after pause/end; already issued display is bounded by the five-minute expiry. Verify no duplicate render/viewability/click counts, and no account identifiers in destination/report URLs.
 
