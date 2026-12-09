@@ -46,6 +46,16 @@ Keep the handoff after all three Dailies and preserve guest eligibility,
 account boundaries and the distinction between regular and Elite practice.
 See the [homepage scorecard contract](DESIGN-SYSTEM.md#daily-homepage-scorecard).
 
+## Leaderboard copy
+
+Use the same explanations on web and native:
+
+- Today: First attempts only. Everyone gets the same packs.
+- This week: Your best three Daily scores this week count toward your ranking. If you’ve played fewer than three, the missing scores count as zero.
+- This season: Every Daily score counts toward your season rating. The more Dailies you play, the smaller the deduction from your average. Skipping a day doesn’t lower your rating.
+
+Keep Rating and Avg distinct, show Days played, and use the actual current season name followed by Season (for example, Star Trek Season). Do not repeat Current in the heading. These wording changes do not change scoring, ranking eligibility, or season rollover.
+
 ## Human-readable dates, times and values
 
 Follow the design system's [dates and times](DESIGN-SYSTEM.md#human-readable-dates-and-times) and [values and labels](DESIGN-SYSTEM.md#human-readable-values-and-labels) rules on all human-facing screens, including Admin. Use ordinary dates and clock times with clear time zones, currency in familiar units, correctly scaled percentages, grouped counts, natural durations and established product/status names. Never expose raw storage formats or require users to type them. Distinguish unavailable or suppressed data from actual zero and preserve the meaning and underlying value.

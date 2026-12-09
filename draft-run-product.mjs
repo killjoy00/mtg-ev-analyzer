@@ -603,7 +603,7 @@ async function shareResult({copy=false}={}) {
 }
 async function showBoard(period='daily') {
   period=canonicalBoardPeriod(period);
-  app().innerHTML='<section class="message-card"><h1>Loading the board…</h1></section>';
+  app().innerHTML='<section class="message-card"><h1>Loading leaderboard…</h1></section>';
   const [data,access]=await Promise.all([
     api(`/v1/leaderboard?period=${encodeURIComponent(period)}&environment=${environment}`,undefined,false),
     loadDailyStatus().catch(()=>null),
@@ -614,18 +614,18 @@ async function showBoard(period='daily') {
   const customPractice=claimed&&capabilities.includes('custom_corpus');
   const cubePractice=claimed&&capabilities.includes('unlimited_cube_practice');
   const practiceAction=environment==='latest'
-    ? (customPractice?'<a class="button secondary" href="?game=draft-run&custom=1">Choose sets for practice</a>':'<a class="button secondary" href="?game=draft-run">Practice a Draft Run</a>')
+    ? (customPractice?'<a class="button secondary" href="?game=draft-run&custom=1">Choose sets for practice</a>':'<a class="button secondary" href="?game=draft-run">Practice</a>')
     : cube()
-      ? (cubePractice?`<a class="button secondary" href="${gameUrl()}">Practice a Powered Cube Run</a>`:'<a class="button secondary" href="?game=draft-run">Practice a Draft Run</a>')
-      : `<a class="button secondary" href="${gameUrl()}">Practice a Draft Run</a>`;
+      ? (cubePractice?`<a class="button secondary" href="${gameUrl()}">Practice</a>`:'<a class="button secondary" href="?game=draft-run">Practice</a>')
+      : `<a class="button secondary" href="${gameUrl()}">Practice</a>`;
   const seasonContext=period==='season'&&data.season
     ? `<p class="run-board-season">${esc(data.season.name)} Season · ${esc(seasonDate(data.season.start_date))}–${data.season.end_date?esc(seasonDate(data.season.end_date)):'present'}</p>`
     : '';
   const seasonRating=period==='season'&&Boolean(data.scoring);
   const empty=period==='season'&&!data.season
     ? '<p class="run-empty">Season standings aren\'t available yet.</p>'
-    : `<p class="run-empty">No scores on this leaderboard yet. Play a Daily to get started.</p>`;
-  app().innerHTML=`<section class="run-board"><p class="eyebrow">Leaderboards</p><h1>${environment==='latest'?'Latest Set':cube()?'Cube':'Draft Run'}</h1><nav class="run-board-games" aria-label="Leaderboard game"><a class="${environment==='mixed'?'active':''}" href="${boardUrl('mixed',period)}">Draft Run</a><a class="${environment==='latest'?'active':''}" href="${boardUrl('latest',period)}">Latest Set</a><a class="${cube()?'active':''}" href="${boardUrl('powered-cube',period)}">Cube</a></nav><nav class="run-board-periods" aria-label="Leaderboard period">${[['daily','Today'],['week','This week'],['season','This season']].map(([id,name])=>`<a class="${period===id?'active':''}" href="${gameUrl('board='+id)}">${name}</a>`).join('')}</nav>${seasonContext}<p>${seasonRating?'Your season rating uses all your first-attempt Daily scores. Playing fewer days means a larger deduction. Missed days aren’t scored as zero. You’re ranked after your first Daily.':period==='daily'?'First attempts only. Everyone gets the same packs.':`Average of your best ${data.best_of||(period==='week'?3:10)} first-attempt Daily scores ${period==='week'?'this week':'this season'}; days not played count as 0. Days played are shown alongside.`}</p>${data.rows.length?`<ol>${data.rows.map(r=>`<li><b>${r.rank}</b><span><span class="run-board-player">${r.profile_key?`<a href="?profile=${esc(r.profile_key)}">${esc(r.display_name)}</a>`:`<span>${esc(r.display_name)}</span>`}${achievementMark(r.showcase_achievement,{compact:true})}</span>${seasonRating?`<small class="run-board-average">Avg ${Number(r.average_score).toFixed(1)}</small>`:''}</span><small>${r.days} ${r.days===1?'day':'days'}</small><strong>${seasonRating?`<small>Rating</small>${Number(r.rating).toFixed(1)}`:r.score}</strong></li>`).join('')}</ol>`:empty}<div class="run-board-actions"><a class="button primary" href="${gameUrl('daily=1')}">Play today’s ${title()}</a>${practiceAction}</div></section>`;
+    : `<p class="run-empty">No scores yet.</p>`;
+  app().innerHTML=`<section class="run-board"><p class="eyebrow">Leaderboards</p><h1>${environment==='latest'?'Latest Set':cube()?'Cube':'Draft Run'}</h1><nav class="run-board-games" aria-label="Leaderboard game"><a class="${environment==='mixed'?'active':''}" href="${boardUrl('mixed',period)}">Draft Run</a><a class="${environment==='latest'?'active':''}" href="${boardUrl('latest',period)}">Latest Set</a><a class="${cube()?'active':''}" href="${boardUrl('powered-cube',period)}">Cube</a></nav><nav class="run-board-periods" aria-label="Leaderboard period">${[['daily','Today'],['week','This week'],['season','This season']].map(([id,name])=>`<a class="${period===id?'active':''}" href="${gameUrl('board='+id)}">${name}</a>`).join('')}</nav>${seasonContext}<p>${seasonRating?'Every Daily score counts toward your season rating. The more Dailies you play, the smaller the deduction from your average. Skipping a day doesn’t lower your rating.':period==='daily'?'First attempts only. Everyone gets the same packs.':period==='week'?'Your best three Daily scores this week count toward your ranking. If you’ve played fewer than three, the missing scores count as zero.':`Average of your best ${data.best_of||10} Daily scores this season. If you’ve played fewer than ${data.best_of||10}, the missing scores count as zero.`}</p>${data.rows.length?`<ol>${data.rows.map(r=>`<li><b>${r.rank}</b><span><span class="run-board-player">${r.profile_key?`<a href="?profile=${esc(r.profile_key)}">${esc(r.display_name)}</a>`:`<span>${esc(r.display_name)}</span>`}${achievementMark(r.showcase_achievement,{compact:true})}</span>${seasonRating?`<small class="run-board-average">Avg ${Number(r.average_score).toFixed(1)}</small>`:''}</span><small>${r.days} ${r.days===1?'day':'days'}</small><strong>${seasonRating?`<small>Rating</small>${Number(r.rating).toFixed(1)}`:r.score}</strong></li>`).join('')}</ol>`:empty}<div class="run-board-actions"><a class="button primary" href="${gameUrl('daily=1')}">Play today’s ${title()}</a>${practiceAction}</div></section>`;
   trackEvent('leaderboard_view',{mode:'draft_run',set_id:environment,period,season_id:data.season?.id,season_set_id:data.season?.set_id});
 }
 async function launch(options={}) {

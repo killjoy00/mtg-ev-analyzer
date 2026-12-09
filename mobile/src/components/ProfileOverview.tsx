@@ -158,7 +158,7 @@ export function ProfileOverview({ profile, publicView = false, pastRankings, par
       </Section>
 
       {profile.current_season?.standings?.length ? (
-        <Section title={`${profile.current_season.name} Season · Current`}>
+        <Section title={`${profile.current_season.name} Season`}>
           <View style={styles.rows}>
             {profile.current_season.standings.map((row) => (
               <View key={row.environment} style={styles.row}>
