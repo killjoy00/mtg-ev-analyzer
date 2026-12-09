@@ -35,11 +35,16 @@ export function todayStatus(profile, dateKey = gameDateKey()) {
   };
 }
 
-const DAILY_NEXT_ORDER = [
-  {environment:'mixed',key:'draftRun',label:'Play Daily Draft Run',href:'?game=draft-run&daily=1'},
-  {environment:'powered-cube',key:'cube',label:'Play Daily Powered Cube',href:'?game=draft-run&set=powered-cube&daily=1'},
-  {environment:'latest',key:'latest',label:'Play Daily Latest Set',href:'?game=draft-run&set=latest&daily=1'},
-];
+// Player-facing Daily order, shared with native (mobile/src/dailyOrder.ts).
+// Display only: format IDs, routes and server generation order are unchanged.
+export const DAILY_ENVIRONMENTS = Object.freeze(['mixed', 'latest', 'powered-cube']);
+
+const DAILY_NEXT_ITEMS = {
+  mixed:{environment:'mixed',key:'draftRun',label:'Play Daily Draft Run',href:'?game=draft-run&daily=1'},
+  latest:{environment:'latest',key:'latest',label:'Play Daily Latest Set',href:'?game=draft-run&set=latest&daily=1'},
+  'powered-cube':{environment:'powered-cube',key:'cube',label:'Play Daily Powered Cube',href:'?game=draft-run&set=powered-cube&daily=1'},
+};
+const DAILY_NEXT_ORDER = DAILY_ENVIRONMENTS.map(environment=>DAILY_NEXT_ITEMS[environment]);
 
 // Used only after a completed real Daily. Never infer an unfinished game from
 // missing/failed status, a stale Pacific date, or a different player's history.

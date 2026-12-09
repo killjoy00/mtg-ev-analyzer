@@ -10,7 +10,7 @@ export const aboutSections: ArticleSection[] = [
   {
     title: 'Three free Dailies.',
     body: [
-      "Every day there are three challenges: Draft Run, Powered Cube, and Latest Set. Everyone gets the same picks. You don't need an account to play or share your results. A free account lets you join the leaderboard and play as many regular practice runs as you want.",
+      "Every day there are three challenges: Draft Run, Latest Set, and Powered Cube. Everyone gets the same picks. You don't need an account to play or share your results. A free account lets you join the leaderboard and play as many regular practice runs as you want.",
     ],
   },
   {

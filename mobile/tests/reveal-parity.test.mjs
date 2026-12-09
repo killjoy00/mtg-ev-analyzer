@@ -93,7 +93,7 @@ test('Daily share text and short links match share-cards.mjs', () => {
   assert.deepEqual(share.pickGrades(runAnswers), webShare.pickGrades(runAnswers));
 });
 
-test('the three-Daily share retains web selection and copy parity with the new native display order', () => {
+test('the three-Daily share matches the web order, selection and copy', () => {
   const history = [
     { date: day, mode: 'draft_run', set_id: 'mixed', run_id: '11111111-1111-4111-8111-111111111111' },
     { date: day, mode: 'draft_run', set_id: 'powered-cube', run_id: '22222222-2222-4222-8222-222222222222' },
@@ -108,13 +108,13 @@ test('the three-Daily share retains web selection and copy parity with the new n
         .map((id) => history.find((row) => row.date === current.day && row.set_id === id).run_id)
       : null;
     assert.deepEqual(nativeIds, expected);
-    assert.deepEqual(nativeIds?.slice().sort() ?? null, webIds?.slice().sort() ?? null);
+    assert.deepEqual(nativeIds, webIds);
   }
   assert.deepEqual(share.dailySetRunIds(history.slice(1), { day, environment: 'latest' }), webShare.dailySetRunIds(history.slice(1), { day, environment: 'latest' }));
   const set = [completeRun('latest'), completeRun('mixed', { score: 80 }), completeRun('powered-cube', { score: 55 })];
   const ordered = share.dailySetShareRuns(set);
   assert.deepEqual(ordered, [set[1], set[0], set[2]]);
-  assert.deepEqual(new Set(ordered), new Set(webShare.dailySetShareRuns(set)));
+  assert.deepEqual(ordered, webShare.dailySetShareRuns(set));
   assert.equal(share.dailySetShareText(ordered), webShare.dailySetShareText(ordered));
   assert.deepEqual(share.dailySetShareText(ordered).split('\n').slice(1).map((row) => row.split(' ').slice(0, -2).join(' ')),
     ['Draft Run', 'Latest Set', 'Powered Cube']);
@@ -123,7 +123,7 @@ test('the three-Daily share retains web selection and copy parity with the new n
   }
 });
 
-test('next unfinished follows the new native order; other Daily checks match today-status.mjs', () => {
+test('next unfinished and other Daily checks match today-status.mjs', () => {
   const today = gameDateKey();
   const rows = (environments, date = today) => environments.map((set_id) => ({ date, mode: 'draft_run', set_id, score: 50 }));
   const cases = [
@@ -143,15 +143,7 @@ test('next unfinished follows the new native order; other Daily checks match tod
     const options = { completedDay, completedEnvironment };
     const next = share.nextUnfinishedDaily(status, completedDay, completedEnvironment)?.label ?? null;
     const webNext = webToday.nextUnfinishedDaily(status, options)?.label ?? null;
-    // Only the priority between two unfinished secondary Dailies may differ
-    // while the separately scheduled web launch is pending.
-    if (status?.day === today && completedDay === today && completedEnvironment === 'mixed'
-      && status.daily_history?.length === 1 && status.daily_history[0].set_id === 'mixed') {
-      assert.equal(next, 'Play Daily Latest Set');
-      assert.ok(['Play Daily Powered Cube', 'Play Daily Latest Set'].includes(webNext));
-    } else {
-      assert.equal(next, webNext, JSON.stringify(options));
-    }
+    assert.equal(next, webNext, JSON.stringify(options));
     assert.equal(share.completedAllDailies(status, completedDay, completedEnvironment),
       webToday.completedAllDailies(status, options), JSON.stringify(options));
   }

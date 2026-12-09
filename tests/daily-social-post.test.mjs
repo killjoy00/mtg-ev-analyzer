@@ -48,7 +48,7 @@ test('Daily copy includes separate campaign attribution and UTF-8 facets',()=>{
   const blue=dailyCopy('2026-10-10','bluesky');
   const discord=dailyCopy('2026-10-10','discord');
   for(const {text,url,linkText} of [blue,discord]) {
-    assert.match(text,/Powered Cube and Latest Set/);
+    assert.match(text,/Draft Run, Latest Set and Powered Cube/);
     assert.match(url,/https:\/\/packone\.pro\/\?game=draft-run&daily=1/);
     assert.match(url,/utm_medium=social/);
     assert.match(text,/Pack One Daily/);

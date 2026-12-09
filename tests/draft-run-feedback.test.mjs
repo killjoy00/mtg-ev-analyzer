@@ -123,12 +123,12 @@ const eight=(...grades)=>Array.from({length:8},(_,i)=>grades[i%grades.length]);
 test('the day share lists all three Dailies in a fixed order with squares and no card names',()=>{
  const cube=dailyRun('powered-cube',90,eight('match','strong')),latest=dailyRun('latest',74,eight('good','miss')),mixed=dailyRun('mixed',82,eight('match','fair'));
  const set=dailySetShareRuns([latest,mixed,cube]);
- assert.deepEqual(set.map(r=>r.environment),['mixed','powered-cube','latest'],'rows never depend on completion order');
+ assert.deepEqual(set.map(r=>r.environment),['mixed','latest','powered-cube'],'rows never depend on completion order');
  assert.equal(dailySetShareText(set),[
   'Pack One · Nov 7',
   'Draft Run 82 🟩🟧🟩🟧🟩🟧🟩🟧',
-  'Powered Cube 90 🟩🟦🟩🟦🟩🟦🟩🟦',
   'Latest Set 74 🟨⬛🟨⬛🟨⬛🟨⬛',
+  'Powered Cube 90 🟩🟦🟩🟦🟩🟦🟩🟦',
  ].join('\n'));
  assert.doesNotMatch(dailySetShareText(set),/Secret|beat|same picks/i,'spoiler-free and never a challenge to the same picks');
 });

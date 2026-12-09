@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { gameDateKey, todayStatus, nextUnfinishedDaily, completedAllDailies } from '../today-status.mjs';
+import { gameDateKey, todayStatus, nextUnfinishedDaily, completedAllDailies, DAILY_ENVIRONMENTS } from '../today-status.mjs';
+import { DAILY_SET_ENVIRONMENTS } from '../share-cards.mjs';
+import { readFileSync } from 'node:fs';
 
 test('Today uses the same Pacific calendar boundary as ranked Dailies', () => {
   assert.equal(gameDateKey(new Date('2026-09-14T06:59:59Z')), '2026-09-13');
@@ -30,13 +32,13 @@ const nextFor=(daily_history,completedEnvironment='mixed',extra={})=>nextUnfinis
   {completedDay:today,completedEnvironment,now},
 );
 
-test('a finished main Daily leads directly to unfinished Cube, then Latest Set',()=>{
+test('a finished main Daily leads directly to unfinished Latest Set, then Cube',()=>{
   assert.deepEqual(nextFor([finished('mixed')]),{
-    environment:'powered-cube',key:'cube',label:'Play Daily Powered Cube',
-    href:'?game=draft-run&set=powered-cube&daily=1',
+    environment:'latest',key:'latest',label:'Play Daily Latest Set',
+    href:'?game=draft-run&set=latest&daily=1',
   });
-  assert.equal(nextFor([finished('mixed'),finished('powered-cube')]).label,'Play Daily Latest Set');
-  assert.equal(nextFor([finished('mixed'),finished('powered-cube')]).href,'?game=draft-run&set=latest&daily=1');
+  assert.equal(nextFor([finished('mixed'),finished('latest')]).label,'Play Daily Powered Cube');
+  assert.equal(nextFor([finished('mixed'),finished('latest')]).href,'?game=draft-run&set=powered-cube&daily=1');
 });
 
 test('the next Daily follows the homepage order, not the current run environment',()=>{
@@ -45,21 +47,23 @@ test('the next Daily follows the homepage order, not the current run environment
     href:'?game=draft-run&daily=1',
   });
   assert.equal(nextFor([finished('mixed'),finished('latest')],'latest').environment,'powered-cube');
+  assert.equal(nextFor([finished('latest')],'latest').environment,'mixed');
+  assert.equal(nextFor([finished('mixed'),finished('powered-cube')],'powered-cube').environment,'latest');
   assert.equal(nextFor([finished('mixed'),finished('powered-cube'),finished('latest')]),null);
 });
 
 test('a just-completed run is never offered again if the Daily status is briefly behind',()=>{
-  assert.equal(nextFor([], 'mixed').environment,'powered-cube');
+  assert.equal(nextFor([], 'mixed').environment,'latest');
   assert.equal(nextFor([], 'powered-cube').environment,'mixed');
   assert.equal(nextFor([], 'latest').environment,'mixed');
 });
 
 test('only the correct Pacific date and draft-run history count toward next Daily',()=>{
   const mixed=finished('mixed');
-  assert.equal(nextFor([mixed,{...finished('powered-cube'),date:'2026-10-10'}]).environment,'powered-cube');
-  assert.equal(nextFor([mixed,{...finished('powered-cube'),mode:'top3'}]).environment,'powered-cube');
-  assert.equal(nextFor([mixed,{...finished('powered-cube'),set_id:'latest'}]).environment,'powered-cube');
-  assert.equal(nextFor([mixed,finished('powered-cube')],'mixed').environment,'latest');
+  assert.equal(nextFor([mixed,{...finished('latest'),date:'2026-10-10'}]).environment,'latest');
+  assert.equal(nextFor([mixed,{...finished('latest'),mode:'top3'}]).environment,'latest');
+  assert.equal(nextFor([mixed,{...finished('latest'),set_id:'powered-cube'}]).environment,'latest');
+  assert.equal(nextFor([mixed,finished('latest')],'mixed').environment,'powered-cube');
   assert.equal(nextUnfinishedDaily({day:today,daily_history:[mixed]},{
     completedDay:'2026-10-10',completedEnvironment:'mixed',now,
   }),null,'older completed Dailies must not trigger a new-day deep link');
@@ -103,4 +107,13 @@ test('yesterday, other modes, a past result or a stale status never complete tod
   assert.equal(completedAllDailies({day:'2026-10-10',daily_history:all},{completedDay:today,completedEnvironment:'latest',now}),false);
   assert.equal(completedAllDailies(null,{completedDay:today,completedEnvironment:'latest',now}),false);
   assert.equal(allDoneFor(all,'untrusted'),false);
+});
+
+test('web Daily order is Draft Run, Latest Set, Powered Cube everywhere and matches native',()=>{
+  const order=['mixed','latest','powered-cube'];
+  assert.deepEqual([...DAILY_ENVIRONMENTS],order);
+  assert.deepEqual([...DAILY_SET_ENVIRONMENTS],order);
+  assert.match(readFileSync(new URL('../mobile/src/dailyOrder.ts',import.meta.url),'utf8'),/DAILY_ENVIRONMENTS[^=]*=\s*\['mixed', 'latest', 'powered-cube'\]/);
+  const board=readFileSync(new URL('../draft-run-product.mjs',import.meta.url),'utf8').match(/run-board-games[\s\S]*?<\/nav>/)[0];
+  assert.deepEqual([...board.matchAll(/boardUrl\('([a-z-]+)'/g)].map(m=>m[1]),order);
 });

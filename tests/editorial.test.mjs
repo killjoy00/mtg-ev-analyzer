@@ -152,7 +152,7 @@ assert.match(bootstrap, /dynamicNavIds=\['leaderboard-nav'\]/);
 assert.match(bootstrap, /else if \(params\.has\('account'\)\)[\s\S]*?renderAccount\(\{source:'route'\}\)/);
 const about = await readFile('about/index.html','utf8');
 assert.match(about, /Three free Dailies/);
-assert.match(about, /Every day there are three challenges: Draft Run, Powered Cube, and Latest Set/);
+assert.match(about, /Every day there are three challenges: Draft Run, Latest Set, and Powered Cube/);
 assert.match(about, /Independent project\./);
 assert.match(about, /independent Magic: The Gathering fan project/i);
 assert.match(about, /CC BY 4\.0/);
