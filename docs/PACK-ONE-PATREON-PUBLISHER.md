@@ -109,7 +109,7 @@ of the Week and Midseason Set Guide capability. The Windows workflow verifies
 direct upgrades from both compatible bases, exact payload hashes, the existing
 pairing and login, and the actual Chromium editor flow. The compact update
 does not replace the application or install another browser. Do not install
-it until the matching guarded backend release (including migration 0105 and
+it until the matching guarded backend release (including migration 0106 and
 the shared Weekly editorial change) has passed live verification. In
 particular, a new client must not be paired with an old backend that lacks the
 new transport status protocol. Keep the existing publisher running until the

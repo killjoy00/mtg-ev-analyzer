@@ -33,7 +33,7 @@ test('a database without the Custom Practice schema is left alone',async()=>{
   assert.equal(sql.length,1);
 });
 
-test('the scheduled job runs reviewed main code with one run at a time per database',()=>{
+test('the maintenance job runs reviewed main code with one run at a time per database',()=>{
   const workflow=fs.readFileSync('.github/workflows/filtered-practice-maintenance.yml','utf8');
   assert.match(workflow,/test "\$GITHUB_REF" = refs\/heads\/main/);
   assert.match(workflow,/concurrency:\n\s+group: filtered-practice-maintenance-\$\{\{ matrix\.target \}\}\n\s+cancel-in-progress: false/);
@@ -41,6 +41,8 @@ test('the scheduled job runs reviewed main code with one run at a time per datab
   assert.match(workflow,/::add-mask::/);
   assert.match(workflow,/node scripts\/filtered-practice-maintain\.mjs/);
   assert.doesNotMatch(workflow,/pull_request/);
+  assert.doesNotMatch(workflow,/^\s+schedule\s*:/m);
+  assert.match(workflow,/^  workflow_dispatch:\s*$/m);
 });
 
 test('corpus workflows that write a database start maintenance by their exact names',()=>{

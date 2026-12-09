@@ -4,10 +4,9 @@ name: Custom Practice maintenance
 # with nothing to do makes a few small reads. Rebuilds and rescoring run here,
 # never on a player's request. See scripts/filtered-practice-maintain.mjs.
 # Corpus workflows that write a database start it as soon as they finish, for
-# both databases. The schedule covers Admin pick removals and anything else.
+# both databases. The existing Neon serving-readiness watchdog dispatches
+# production recovery on generation changes or the hourly fallback.
 on:
-  schedule:
-    - cron: '17,47 * * * *'
   workflow_run:
     workflows:
       - Release exact v5 corpus
