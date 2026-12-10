@@ -470,7 +470,16 @@ try {
   signed=true;rejectDailyValidation=true;
   // The mocked account response must also establish the first-party signed-in
   // UI hint that a real successful auth response sets on packone.pro.
-  await page.context().addCookies([{name:'__Secure-pack1_csrf',value:'fixture-daily-ranking',url:base+'/',secure:true}]);
+  // The local fixture uses HTTP, so emulate the read-only CSRF hint rather
+  // than asking Chromium to set a production Secure-prefixed cookie over HTTP.
+  await page.evaluate(()=>{
+    const original=Object.getOwnPropertyDescriptor(Document.prototype,'cookie');
+    Object.defineProperty(document,'cookie',{
+      configurable:true,
+      get(){return [original.get.call(document),'__Secure-pack1_csrf=fixture-daily-ranking'].filter(Boolean).join('; ');},
+      set(value){original.set.call(document,value);},
+    });
+  });
   try {
     await page.evaluate(async runId=>window.__renderAccount({source:'daily_result',validateDailyRunId:runId}),runId);
     await page.locator('.run-result-page').waitFor();
@@ -478,7 +487,7 @@ try {
     await page.getByRole('button',{name:'Add score to leaderboard',exact:true}).waitFor();
     assert.deepEqual(linkBodies.at(-1),{validateDailyRunId:runId});
   } finally {
-    await page.context().clearCookies({name:'__Secure-pack1_csrf'});
+    await page.evaluate(()=>{delete document.cookie;});
   }
 
   // The same return context survives the Google redirect plumbing.
