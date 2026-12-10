@@ -355,3 +355,15 @@ test('review concepts retain full prior context, no early answers, two/three cho
   }
  }
 });
+
+test('cover-only featured manifests are allowed only while the motion publisher owns social video',()=>{
+ const data={feature:three,copy:featureCopies(three)};
+ const cover={day,puzzle_id:three.puzzle_id,template_version:DEBATE_TEMPLATE_VERSION,
+  media_mode:'cover-only',real_card_art:true,poster_ready:true};
+ assert.deepEqual(verifyFeaturedArtifacts(data,cover,{today,allowCoverOnly:true}),{debate:true});
+ assert.throws(()=>verifyFeaturedArtifacts(data,cover,{today}),/provenance/);
+ for(const bad of [{poster_ready:false},{real_card_art:false},{puzzle_id:'wrong'},
+  {duration_seconds:20},{question_image:{shows_results:false}}])
+  assert.throws(()=>verifyFeaturedArtifacts(data,{...cover,...bad},{today,allowCoverOnly:true}),/provenance/);
+ assert.deepEqual(verifyFeaturedArtifacts(data,render,{today,allowCoverOnly:false}),{debate:true});
+});
