@@ -39,6 +39,8 @@ Request a transparent horizontal logo in light and dark versions, two separate b
 
 #### Repeatable browser screenshot review
 
+The owner shares the artwork privately in ChatGPT and asks for Pack One sponsor screenshots. The agent finds the approved campaign details, chooses the artwork, runs the capture, and returns a private review bundle with the PNGs and asset manifest. The owner reviews the result in chat.
+
 1. Gather the approved sponsor display name, HTTPS destination, placement scope and artwork in one handoff. Match one desktop and one mobile banner from the same creative variant when available. Select the light and dark marks by contrast against the actual page backgrounds.
 2. Run the [local sponsor capture command](#local-sponsor-capture-command) from the current Pack One checkout. It uses the site pages with sample Daily status, completed runs and standings. Live network requests, campaign scheduling and publishing stay out of the capture session.
 3. Capture the applicable screens below at 1440 CSS pixels on desktop and 390 on mobile. Save each view as an individual PNG. Use names that include surface, viewport and theme, such as `Daily-Home-Desktop-Dark.png`. Keep the sponsor and surrounding page controls in frame.
@@ -54,7 +56,7 @@ Request a transparent horizontal logo in light and dark versions, two separate b
 
 #### Local sponsor capture command
 
-Install the development dependencies and Chromium once from the repository root.
+The agent runs the capture from the current checkout. Install the development dependencies and Chromium from the repository root.
 
 ```sh
 npm ci

@@ -32,6 +32,11 @@ without public delivery. A draft is not an advertiser agreement, payment or
 activation. See [acceptance](SPONSORSHIP-DEVELOPMENT-ACCEPTANCE.md#verified-deployment-record)
 and the [placement contract](SPONSORSHIP-PLACEMENTS.md).
 
+For sponsor-ready site screenshots, share the artwork privately in ChatGPT and
+ask for Pack One sponsor screenshots. The agent captures the review bundle
+with sample data. Use the Sponsorships page to review draft creative and
+manage campaign records. See the [screenshot review process](SPONSORSHIP-PLACEMENTS.md#repeatable-browser-screenshot-review).
+
 ### Campaign workflow
 
 1. Select a package and **New draft**. Review the proposed placements, sponsor
