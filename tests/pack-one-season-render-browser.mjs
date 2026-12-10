@@ -146,7 +146,13 @@ test('server-produced season and both guide layouts render all individual PNG sl
   assert.deepEqual(changed.blocks,revised.editorial.blocks);
   assert.equal(changed.media.length,rendered.media.length+1);
   assert.equal(changed.media.at(-2).id,'panel-editorial-note');
-  assert.equal(changed.media.at(-2).width,720);
-  assert.equal(changed.media.at(-2).height,240);
+  // Fractional CSS positions can expand the screenshot bounds by one CSS
+  // pixel at deviceScaleFactor 2. Require the intended geometry within that
+  // rasterization tolerance, and verify the actual PNG header exactly.
+  const added=changed.media.at(-2);
+  assert.ok(Math.abs(added.width-720)<=2);
+  assert.ok(Math.abs(added.height-240)<=2);
+  assert.equal(added.png.readUInt32BE(16),added.width);
+  assert.equal(added.png.readUInt32BE(20),added.height);
  }
 });
