@@ -6,6 +6,13 @@ const canonical=value=>Array.isArray(value)?'['+value.map(canonical).join(',')+'
 export const nativeHash=value=>createHash('sha256').update(typeof value==='string'||Buffer.isBuffer(value)?value:canonical(value)).digest('hex');
 export const normalText=s=>String(s).replace(/\s+/gu,' ').trim();
 const ids=['week-mixed','week-powered-cube','week-latest','perfect-dailies','hardest-daily','easiest-pick','season-mixed','season-powered-cube','season-latest','weekly-footer'];
+// Presentation-only primitives keep the paired desktop independent of the
+// game/serving model and private backend query modules.
+export const EDITORIAL_FORMATS=Object.freeze(['mixed','powered-cube','latest']);
+export function editorialDay(day){
+ if(typeof day!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(Date.parse(day+'T12:00:00Z'))||new Date(day+'T12:00:00Z').toISOString().slice(0,10)!==day)throw Error('weekly-invalid-day');
+ return day;
+}
 const allowedLinks=new Set(Object.values(STORE_LINKS));
 // Use the same unmarked Latest Set play route as the Daily home CTA.
 export const LATEST_DAILY_LINK='https://packone.pro/?game=draft-run&set=latest&daily=1';
@@ -32,7 +39,7 @@ function articleTextManifest(editorial,title,orderedIds,{exactSlots=false,season
   const line=blockText(b);
   if(typeof line!=='string'||!normalText(line)||line.length>12000)throw Error('native-text');
   if(b.type==='link'&&!allowedLinks.has(b.href)&&!(seasonResults&&b.href===LATEST_DAILY_LINK))throw Error('native-link');
-  return {type:b.type==='rank'?'p':b.type==='link'?'p':b.type,sha256:nativeHash(normalText(line)),...(b.type==='link'?{href:b.href}:{}),...(b.type==='rank'&&b.rank===1?{bold:true}:{})};
+  return {type:b.type==='rank'?'p':b.type==='link'?'p':b.type,sha256:nativeHash(normalText(line)),...(b.type==='link'?{href:b.href}:{}),...((b.type==='rank'&&b.rank===1)||(b.type==='p'&&b.bold===true)?{bold:true}:{})};
  });
  if(JSON.stringify(slots)!==JSON.stringify(editorial.media)||slots.length<4||slots.length>10||slots.some((s,i)=>i>0&&orderedIds.indexOf(s.id)<=orderedIds.indexOf(slots[i-1].id))||slots.at(-1)?.id!=='weekly-footer'||exactSlots&&slots.length!==orderedIds.length)throw Error('native-media-order');
  if(Object.values(STORE_LINKS).some(href=>text.filter(b=>b.href===href).length!==1))throw Error('native-store-links');

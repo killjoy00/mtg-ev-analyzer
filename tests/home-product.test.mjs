@@ -380,10 +380,10 @@ test('Leaderboards keep website-authored explanations and game names in the nati
  const native=fs.readFileSync('mobile/src/screens/leaderboard.tsx','utf8');
  for(const text of [
    'First attempts only. Everyone gets the same packs.',
-   'Your season rating uses all your first-attempt Daily scores. Playing fewer days means a larger deduction.',
-   'Missed days aren’t scored as zero. You’re ranked after your first Daily.',
-   'Average of your best ',
-   'days not played count as 0. Days played are shown alongside.',
+   'Every Daily score counts toward your season rating. The more Dailies you play, the smaller the deduction from your average. Skipping a day doesn’t lower your rating.',
+   'Your best three Daily scores this week count toward your ranking. If you’ve played fewer than three, the missing scores count as zero.',
+   'No scores yet.',
+   'Loading leaderboard…',
  ]) {
    assert.ok(web.includes(text),'website missing approved board explanation: '+text);
    assert.ok(native.includes(text),'native is out of sync with web: '+text);

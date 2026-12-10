@@ -81,7 +81,7 @@ export async function nativeAdminAction(body,{query,find,clock}){
  }
 }
 
-export async function nativeDeviceAction(body,{query,find,clock,tokenHash,seal,open,collect=collectWeeklyRecap}){
+export async function nativeDeviceAction(body,{query,find,clock,tokenHash,seal,open,collect=collectWeeklyRecap,draftMode=false}){
  if(!await ready(query))return {status:'schema-unavailable',pending:[]};
  const now=clock();
  const ticket=()=>{
@@ -103,7 +103,7 @@ export async function nativeDeviceAction(body,{query,find,clock,tokenHash,seal,o
   case 'native-prepare':{
    fields(body,['action']);
    if(!await enabled(query))return {status:'native-disabled'};
-   const recovery=await one(query,'SELECT a.week_end::text FROM patreon_weekly_native_replacements a WHERE a.expires_at>clock_timestamp() AND NOT EXISTS(SELECT 1 FROM patreon_weekly_native_runs r WHERE r.week_end=a.week_end) ORDER BY a.week_end LIMIT 1');
+   const recovery=draftMode?null:await one(query,'SELECT a.week_end::text FROM patreon_weekly_native_replacements a WHERE a.expires_at>clock_timestamp() AND NOT EXISTS(SELECT 1 FROM patreon_weekly_native_runs r WHERE r.week_end=a.week_end) ORDER BY a.week_end LIMIT 1');
    const gate=recovery?{start:addDays(recovery.week_end,-6),end:recovery.week_end}:weeklyDue(now);
    if(!gate||gate.end<'2026-12-06')return {status:'outside-window'};
    const existing=await receipt(query,gate.end);

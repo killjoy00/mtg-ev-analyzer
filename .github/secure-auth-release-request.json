@@ -1,6 +1,7 @@
 {
   "operation": "deploy-secure-auth",
-  "reason": "Owner-authorized leaderboard hotfix #2073 (#2074). Retry guarded development and production promotion after the unrelated explicit Practice activation preparation failed. Use the documented active-mode hotfix contract: inherit the unchanged reviewed Practice mode, verify actual runtime mode and installed schema, retain all normal development/production and live gateway acceptance. Preserve Google Play checkout, enabled player Daily selection with its prediction refresh and verification, sponsorship settings, season notices and Star Trek serving. No Practice transition, no native build, no additional score mutations.",
+  "reason": "Owner-approved Daily content selector activation after #2088 and #2089 acceptance. Apply the reviewed Daily content migrations, prepare and verify candidate catalogs in both environments, and verify the deployed runtime through the existing protected release. Preserve existing Practice difficulty, Google Play checkout, sponsorship, season notices and Star Trek serving.",
   "google_play": "checkout",
-  "player_daily_selection": "on"
+  "player_daily_selection": "on",
+  "player_daily_content": "on"
 }

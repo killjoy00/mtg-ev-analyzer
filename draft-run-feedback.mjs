@@ -6,6 +6,11 @@ export function trophyRevealSentence(answer) {
   return `The trophy drafter took ${answer?.historicalName||'another card'}.`;
 }
 
+export function dailyPeerStatsText(answer,stats) {
+  if(answer?.historicalMatch)return `You matched the trophy drafter, along with ${stats.trophy_pick_pct}% of players. (${stats.players} players)`;
+  return `${stats.matching_pick_pct}% of players picked this · ${stats.trophy_pick_pct}% matched the trophy drafter (${stats.players} players)`;
+}
+
 const LEGACY_RECORD=/^went 7–([0-2])$/;
 const LEGACY_WIN_RATE=/^has an? (\d{1,3})% win rate$/;
 const LEGACY_RANK=/^reached (Mythic|Diamond) rank$/;

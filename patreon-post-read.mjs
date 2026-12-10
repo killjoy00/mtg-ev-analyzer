@@ -72,9 +72,13 @@ function editionCandidate(item,title,edition){
 // Read-only, supported API for exact-title or exact-edition reconciliation.
 // A failed or incomplete search must never be interpreted as "safe to post".
 export async function findPublishedPatreonPost({title,token,
- campaignId=PATREON_POLICY.campaignId,fetchImpl=fetch,includePublishedAt=false,absentId=null,edition=null}) {
+ campaignId=PATREON_POLICY.campaignId,fetchImpl=fetch,includePublishedAt=false,absentId=null,edition=null,registeredIds=null}) {
  if(!token||!/^\d+$/.test(String(campaignId)))throw Error('patreon-post-read-not-configured');
  if(absentId!==null&&!/^\d+$/.test(String(absentId)))throw Error('patreon-post-id-invalid');
+ // Registered-ID readback is deliberately separate from creation authorization.
+ const registered=registeredIds===null?null:new Set(registeredIds);
+ if(registered!==null&&(!Array.isArray(registeredIds)||!registered.size||registered.size>20||registered.size!==registeredIds.length||[...registered].some(id=>typeof id!=='string'||!/^\d{1,20}$/.test(id))||title!==undefined||absentId!==null||edition!==null))throw Error('patreon-registered-id-invalid');
+ const seenRegistered=new Set();
  const criteria=edition?editionCriteria(edition):null;
  const initial=new URL('campaigns/'+campaignId+'/posts',POST_API);
  initial.searchParams.set('fields[post]','title,is_public,published_at,url'+(criteria?',content':''));
@@ -96,6 +100,19 @@ export async function findPublishedPatreonPost({title,token,
   const page=await response.json();
   if(!Array.isArray(page?.data))throw Error('patreon-post-read-malformed');
   for(const item of page.data) {
+   if(registered){
+    const id=String(item?.id);
+    if(!registered.has(id))continue;
+    if(seenRegistered.has(id))throw Error('patreon-registered-id-ambiguous');
+    seenRegistered.add(id);
+    const a=item.attributes||{};
+    // Missing/private/unpublished is not evidence that an edition may be recreated.
+    if(!a.published_at||a.is_public!==true)continue;
+    const url=safePostUrl(a.url,id);
+    if(!url||!Number.isFinite(Date.parse(a.published_at)))throw Error('patreon-registered-publication-invalid');
+    matches.push({id,url,publishedAt:a.published_at});
+    continue;
+   }
    if(absentId!==null&&String(item?.id)===String(absentId))throw Error('patreon-original-post-still-present');
    if(criteria?!editionCandidate(item,title,criteria):item?.attributes?.title!==title)continue;
    const a=item.attributes;
@@ -107,7 +124,7 @@ export async function findPublishedPatreonPost({title,token,
    }
    matches.push({id:item.id,url:safePostUrl(a.url,item.id),...(includePublishedAt?{publishedAt:a.published_at,title:a.title}:{})});
   }
-  if(matches.length>1)throw Error('patreon-duplicate-posts-detected');
+  if(!registered&&matches.length>1)throw Error('patreon-duplicate-posts-detected');
   next=page.links?.next||null;
   const cursor=page.meta?.pagination?.cursors?.next;
   if(!next&&cursor) {
@@ -116,6 +133,11 @@ export async function findPublishedPatreonPost({title,token,
    next=nextUrl.toString();
   }
  }
+ if(registered)return matches;
  if(criteria?.expectedId!==null&&criteria?.expectedId!==undefined&&!matches.length)throw Error('patreon-edition-receipt-missing');
  return matches[0]||null;
+}
+
+export function findRegisteredPatreonPublications({ids,token,campaignId,fetchImpl}){
+ return findPublishedPatreonPost({registeredIds:ids,token,campaignId,fetchImpl});
 }

@@ -314,6 +314,9 @@ try{
       // Peer shares arrive with the "% of players picked this" line and share its threshold.
       // Round one keeps the existing compact-height budget, measured without peer stats.
       await page.locator('#run-peer-stats:not([hidden])').waitFor();
+      assert.equal(await page.locator('#run-peer-stats').innerText(),expectedGrade.historicalMatch
+        ? 'You matched the trophy drafter, along with 50% of players. (12 players)'
+        : '50% of players picked this · 25% matched the trophy drafter (12 players)');
       await page.locator('.run-consensus thead th[data-peer-col]:not([hidden])').waitFor();
       assert.deepEqual(await page.locator('.run-consensus thead th').allInnerTexts(),['Card','Model rating','Score','Players’ picks'],'player pick rates remain the third data column');
       const share=async id=>(await page.locator(`.run-consensus [data-peer-card="${id}"]`).innerText()).trim();
@@ -463,7 +466,7 @@ try{
   assert.equal(await page.locator('.run-board-games a').count(),3);
   assert.equal((await page.locator('.run-board-games a.active').innerText()).trim(),cube?'Cube':'Draft Run');
   assert.equal(await page.locator('.run-board-actions .button').count(),2);
-  assert.equal((await page.locator('.run-board-actions .button').nth(1).textContent())?.trim(),'Practice a Draft Run');
+  assert.equal((await page.locator('.run-board-actions .button').nth(1).textContent())?.trim(),'Practice');
   const boardActionStyles=await page.locator('.run-board-actions .button').evaluateAll(nodes=>nodes.map(node=>{const style=getComputedStyle(node);return [style.display,style.alignItems,style.justifyContent];}));
   assert.ok(boardActionStyles.every(([display,align,justify])=>display==='flex'&&align==='center'&&justify==='center'),'Leaderboard actions use the same centered layout');
   assert.equal(await page.getByRole('link',{name:'Top 3 practice',exact:true}).count(),0);
@@ -475,7 +478,7 @@ try{
   assert.equal((await page.locator('.run-board-periods a.active').innerText()).trim(),'This season');
   assert.equal(await page.getByRole('link',{name:'This month',exact:true}).count(),0);
   assert.match((await page.locator('.run-board-season').innerText()).trim(),/The Hobbit Season · Sep 10–present/);
-  assert.match(await page.locator('.run-board').innerText(),/You’re ranked after your first Daily/);
+  assert.match(await page.locator('.run-board').innerText(),/Every Daily score counts toward your season rating\. The more Dailies you play, the smaller the deduction from your average\. Skipping a day doesn’t lower your rating\./);
   assert.match(await page.locator('.run-board li').innerText(),/Avg 100.0/);
   assert.match(await page.locator('.run-board li strong').innerText(),/Rating\s*78.0/);
   assert.match(await page.locator('.run-board li').innerText(),/1 day/);
@@ -502,7 +505,7 @@ try{
 
   eliteAccess=false;
   await page.goto(base+'/?game=draft-run&set=latest&board=daily');await page.locator('.run-board').waitFor();
-  assert.equal(await page.getByRole('link',{name:'Practice a Draft Run',exact:true}).getAttribute('href'),'?game=draft-run');
+  assert.equal(await page.locator('.run-board-actions').getByRole('link',{name:'Practice',exact:true}).getAttribute('href'),'?game=draft-run');
   assert.equal(await page.getByRole('link',{name:'Choose sets for practice',exact:true}).count(),0);
   eliteAccess=true;
   await page.goto(base+'/?game=draft-run&set=latest&board=daily');await page.locator('.run-board').waitFor();

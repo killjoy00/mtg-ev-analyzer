@@ -26,6 +26,25 @@ async function control(page,locators,timeout=12000){
   await sleep(200);
  }while(true);
 }
+// Dismiss only an explicitly identified informational onboarding dialog.
+ // Never click generic Confirm/Next/Publish or guess an unfamiliar popup.
+export async function dismissEditorIntroduction(page){
+ const dialogs=page.getByRole('dialog');const matches=[];
+ for(let i=0;i<Math.min(await dialogs.count(),20);i++){
+  const d=dialogs.nth(i);
+  if(!await d.isVisible())continue;
+  const heading=d.getByRole('heading',{name:/^(?:What's new|What’s new|New feature|New features|Introducing the new post editor|Meet the new post editor|Welcome to the new post editor)$/i});
+  if(await heading.count()===1&&await heading.isVisible())matches.push(d);
+ }
+ if(matches.length!==1)return false;
+ const d=matches[0];
+ if(await d.locator('input,textarea,select,[contenteditable="true"]').count()||await d.getByRole('button',{name:/^(?:Publish|Schedule|Confirm|Delete|Save changes)$/i}).count())return false;
+ const dismiss=d.getByRole('button',{name:/^(?:Got it|Dismiss|Close|No thanks)$/i});
+ if(await dismiss.count()!==1||!await dismiss.isVisible()||!await dismiss.isEnabled())return false;
+ await dismiss.click();
+ await d.waitFor({state:'hidden',timeout:5000});
+ return true;
+}
 async function required(page,specs){const found=await control(page,specs);if(!found)throw Error('native-editor-control-missing');return found;}
 const CREATOR_SETTINGS=ORIGIN+'/edit/about';
 // Ordinary browser-visible new-post URL. A signed-out request redirects
@@ -93,7 +112,7 @@ export async function assertNativeCreator(page){
 export async function openNativeCreator({env=process.env,chromiumImpl,connect=false,loginTimeout=180000}={}){
  assertPrivateRuntime(env);
  if(!env.LOCALAPPDATA)throw Error('native-editor-windows-profile-required');
- const profile=join(env.LOCALAPPDATA,'PackOnePatreon','native-creator');
+ const profile=join(env.LOCALAPPDATA,'PackOnePublisher','native-creator');
  await mkdir(profile,{recursive:true});
  const chromium=chromiumImpl||(await import('playwright')).chromium;
  let context;
@@ -320,6 +339,7 @@ async function waitForBlankPost(context,original,initial,timeout,failureCode){
   const page=await chosenPage(context,original,initial);
   if(page.url()==='about:blank'){await sleep(150);continue;}
   last=page;
+  await dismissEditorIntroduction(page);
   const blank=await blankPostFields(page);
   if(blank){await page.bringToFront();return blank;}
   if(Date.now()>=until)break;
@@ -349,6 +369,7 @@ export async function openBlankNativePost(session,{timeout=16000,findTimeout=250
   const current=await chosenPage(context,page,initial);
   if(current.url()!=='about:blank'){
    if(!creatorUrl(current))throw navigationError('native-diagnostic-navigation-login');
+   await dismissEditorIntroduction(current);
    const blank=await blankPostFields(current);
    if(blank){await current.bringToFront();return blank;}
    const post=await control(current,newPostControls,250);
@@ -559,6 +580,17 @@ async function prepareInlineParagraph(page,body,marker,blank,timeout,slot=null){
   if(currentKey!==key){reason=!blank&&currentKey===original?'marker-present':'content-changed';return null;}
   const candidate=blankAt(current,at);
   reason=candidate.reason;
+  // At the end of the body the provider may add a trailing empty paragraph.
+  // The original trusted, collapsed caret can disambiguate ONLY this exact
+  // terminal semantic gap; never guess between unrelated blank slots.
+  if(candidate.reason==='slot-ambiguous'&&at===current.semantic.length){
+   const caret=await body.evaluate(root=>{
+    const sel=window.getSelection();if(!sel?.isCollapsed||!sel.anchorNode)return -1;
+    const node=sel.anchorNode.nodeType===1?sel.anchorNode:sel.anchorNode.parentElement;
+    const p=node?.closest('p');return p&&root.contains(p)?[...root.querySelectorAll('p')].indexOf(p):-1;
+   });
+   if(current.blanks.some(b=>b.at===at&&b.safe&&b.paragraphIndex===caret)){reason=null;return caret;}
+  }
   return candidate.index;
  };
  let index=null;
@@ -1360,7 +1392,7 @@ export const NATIVE_DIAGNOSTIC_TITLE='Pack One publisher diagnostic — DO NOT P
 const diagnosticResumeError=()=>navigationError('native-diagnostic-navigation-existing-draft');
 const diagnosticPaths=env=>{
  if(!env.LOCALAPPDATA)throw diagnosticResumeError();
- const dir=join(env.LOCALAPPDATA,'PackOneWeekly');
+ const dir=join(env.LOCALAPPDATA,'PackOnePublisher');
  return {dir,checkpoint:join(dir,'native-diagnostic-checkpoint.json'),report:join(dir,'native-diagnostic-report.json')};
 };
 async function atomicLocalJson(path,value){
@@ -1474,8 +1506,9 @@ async function writeDiagnosticReport(env,page,stage,error,mediaIndex){
  }
  await atomicLocalJson(report,info);
 }
-export async function publishNativeInEditor({session,editorial,media,pack,onSubmit,diagnostic=false,diagnosticEnv=process.env}){
- if(!checkNativePackage(pack)||(diagnostic?onSubmit!==undefined:typeof onSubmit!=='function'))throw Error('native-editor-package-invalid');
+export async function publishNativeInEditor({session,editorial,media,pack,onSubmit,draftOnly=false,onDraftOpened,diagnostic=false,diagnosticEnv=process.env,renderHtml=weeklyEditorialHtml}){
+ if(!checkNativePackage(pack)||(diagnostic||draftOnly?onSubmit!==undefined:typeof onSubmit!=='function')||
+    draftOnly&&(diagnostic||typeof onDraftOpened!=='function'))throw Error('native-editor-package-invalid');
  const draftTitle=diagnostic?NATIVE_DIAGNOSTIC_TITLE:editorial.title;
  const {context}=session;
  let page=session.page,stage='creator',mediaIndex=0;
@@ -1499,9 +1532,12 @@ export async function publishNativeInEditor({session,editorial,media,pack,onSubm
   const empty=!normalText(await body.innerText())&&await body.locator('img,video,audio,iframe,figure,object,embed,[data-type="paywallBreakpoint"]').count()===0;
   if(!creatorUrl(page)||(!checkpoint&&(normalText(currentTitle)||!empty))||
     (checkpoint&&(currentTitle!==draftTitle&&!(empty&&!normalText(currentTitle)))))throw diagnosticResumeError();
+  // Reserve the exact new draft identity before any named article content.
+  if(draftOnly)await onDraftOpened(editor.draftId);
   const nonce=checkpoint?.nonce||randomBytes(6).toString('hex');
   if(diagnostic&&!checkpoint)await saveDiagnosticCheckpoint(diagnosticEnv,pack,editor.draftId,nonce);
   stage='audience';
+  await dismissEditorIntroduction(page);
   await choosePublic(page);
   stage='text';
   const markers=new Map(media.map((m,i)=>[m.id,'P1-'+nonce+'-'+(i+1)]));
@@ -1519,7 +1555,7 @@ export async function publishNativeInEditor({session,editorial,media,pack,onSubm
    await title.fill(draftTitle);
    if(await titleValue(title)!==draftTitle)throw Error('native-editor-title-mismatch');
    const blocks=editorial.blocks.map(b=>b.type==='image'?{type:'p',text:markers.get(b.id)}:b);
-   const html=weeklyEditorialHtml({...editorial,blocks});
+   const html=renderHtml({...editorial,blocks});
    await body.click();
    await writeClipboard(page,html,'');
    await page.keyboard.press('Control+V');
@@ -1528,6 +1564,7 @@ export async function publishNativeInEditor({session,editorial,media,pack,onSubm
   for(let i=progress.count;i<media.length;i++){
    const m=media[i];
    mediaIndex=i+1;
+   await dismissEditorIntroduction(page);
    stage='inline-upload';
    if(editor.draftId&&scopedNativeDraft(page)?.id!==editor.draftId)throw diagnosticResumeError();
    if(nativeHash(m.png)!==pack.media_manifest[i].sha256)throw Error('native-editor-media-changed');
@@ -1550,6 +1587,12 @@ export async function publishNativeInEditor({session,editorial,media,pack,onSubm
    while(await images.count()!==i+1){if(Date.now()>=until)throw inlineError('native-diagnostic-inline-inserted');await sleep(250);}
    const image=images.nth(i);
    await image.waitFor({state:'visible',timeout:45000});
+   await image.scrollIntoViewIfNeeded({timeout:12000});
+   const loadedUntil=Date.now()+45000;
+   while(!await image.evaluate(img=>img.complete&&img.naturalWidth>0&&img.naturalHeight>0)){
+    if(Date.now()>=loadedUntil)throw inlineError('native-diagnostic-inline-inserted');
+    await sleep(250);
+   }
    // Owner does not require alt text. Do not open image edit controls.
    // Image buffers are already hash-verified, and the final article
    // verifies loaded image count, position, dimensions and text order.
@@ -1569,6 +1612,16 @@ export async function publishNativeInEditor({session,editorial,media,pack,onSubm
   await assertPublicAudience(page);
   stage='confirmation';
   await page.bringToFront();
+  if(draftOnly){
+   // Draft-only is not a synthetic diagnostic. Keep the real title, verify
+   // provider autosave, re-prove creator and independently reopen the same
+   // exact saved draft. No Next, Publish, submit callback or consent handoff.
+   const saved=await control(page,[p=>p.getByText(/^Saved$/i,{exact:true})],16000);
+   if(!saved||scopedNativeDraft(page)?.id!==editor.draftId)throw previewError('saved-readback-failed');
+   await proveCreatorInPlace(page);
+   await verifySavedDraftAudience(page,editor.draftId,draftTitle,pack,assertPublicAudience,16000);
+   return {draftSaved:true,draftId:editor.draftId};
+  }
   const publish=await prepareNativePublish(page,editor,draftTitle,pack,{verifyCreator:proveCreatorInPlace});
   // Creator and persisted audience were verified on the same tab just
   // before Next. Recheck the exact final preview without opening another tab.
@@ -1587,7 +1640,7 @@ export async function publishNativeInEditor({session,editorial,media,pack,onSubm
   await submitNativePublish(page,publish);
   return {submitted:true};
  }catch(error){
-  if(diagnostic)await writeDiagnosticReport(diagnosticEnv,page,stage,error,mediaIndex).catch(()=>{});
+  if(diagnostic||draftOnly)await writeDiagnosticReport(diagnosticEnv,page,stage,error,mediaIndex).catch(()=>{});
   // Only a closed diagnostic enum may be shown locally. The production
   // review-stage protocol remains unchanged; no raw provider error leaves.
   throw Object.assign(Error('native-editor-stage-'+stage),{nativeReviewStage:stage,

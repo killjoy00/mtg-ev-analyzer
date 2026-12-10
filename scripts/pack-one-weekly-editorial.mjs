@@ -85,7 +85,7 @@ export function weeklyEditorialHtml(editorial){
    return '<p><a href="'+esc(b.href)+'">'+esc(b.text)+'</a></p>';
   }
   if(!['p','h2','h3'].includes(b.type))throw Error('weekly-editorial-block');
-  return '<'+b.type+'>'+esc(b.text)+'</'+b.type+'>';
+  return '<'+b.type+'>'+(b.type==='p'&&b.bold===true?'<strong>'+esc(b.text)+'</strong>':esc(b.text))+'</'+b.type+'>';
  }).join('');
 }
 
@@ -93,71 +93,74 @@ export function weeklyEditorialHtml(editorial){
  * branded graphics. Same consent-filtered snapshot and deterministic awards.
  * Keep every tied placement, never derive new award claims in the renderer. */
 export const SEASON_THANK_YOU="Thank you to everyone who played Pack One this season, whether you played one Daily or came back every day. Many of the improvements this season came from your feedback, and I appreciate you taking the time to play and share your thoughts.";
+const seasonCount=v=>{if(!Number.isSafeInteger(v)||v<0)throw Error('season-invalid-count');return v.toLocaleString('en-US');};
+const joinNames=items=>items.length<2?items[0]||'':items.length===2?items.join(' and '):items.slice(0,-1).join(', ')+', and '+items.at(-1);
+const ordinal=n=>({1:'first',2:'second',3:'third',4:'fourth',5:'fifth'})[n]||String(n);
+function seasonParticipationLines(p){
+ if(!p)throw Error('season-participation-missing');
+ const c=seasonCount;
+ return [c(p.players)+' distinct users',c(p.completed)+' completed Dailies',c(p.picks)+' picks made',c(p.matches)+' trophy picks matched',...(p.average===null?[]:[number(p.average)+' average score']),c(p.perfect)+' perfect Dailies'];
+}
+function seasonRaceSummary(races){
+ const opener='Congratulations to our season champions!';
+ return races.length===3&&races.every(r=>Number.isFinite(r.margin)&&r.margin<1)?opener+' All three races were decided by less than one rating point.':opener;
+}
+function seasonRaceText(r,races=[]){
+ if(!r)return '';
+ const winners=joinNames(r.winners);
+ if(r.winners.length>1)return winners+' share first place on season rating.';
+ const runners=joinNames(r.runnersUp||[]);
+ const closest=r.margin!==null&&r.margin>0&&races.length===3&&races.every(x=>x===r||x.margin!==null&&x.margin>r.margin);
+ const lead=winners+' finished first with an average score of '+number(r.average);
+ if(r.margin===null)return lead+'.';
+ const margin=r.margin<.1?'less than 0.1':number(r.margin);
+ const behind=runners?' ahead of '+runners:'';
+ return lead+'. '+(closest?'This was the closest race of the season, with a margin of ':'The winning margin was ')+margin+' rating points'+behind+'.';
+}
+function seasonAllRoundText(row,only){
+ return row.name+(only?' was the only player to finish in the top five across all three season leaderboards: ':' finished in the top five across all three season leaderboards: ')+joinNames(formats.map(env=>ordinal(row.ranks.find(r=>r.environment===env).rank)+' in '+names[env]))+'.';
+}
 export function buildSeasonResultsEditorial(a){
  if(a?.kind!=='season-results'||!Array.isArray(a.seasonBoards)||!Array.isArray(a.perfectAwards))throw Error('season-invalid-article');
- const title=seasonTitle(a.kind,a.seasonName);
- const blocks=[],media=[];
- const add=(type,text)=>blocks.push({type,text});
+ const title=seasonTitle(a.kind,a.seasonName),blocks=[],media=[],races=a.races||[];
+ const add=(type,text,bold=false)=>blocks.push({type,text,...(bold?{bold:true}:{})});
  const picture=(id,alt)=>{media.push({id,alt});blocks.push({type:'image',id,alt});};
- const count=v=>number(v,0);
- const w=a.wrap;
  add('h2',"That's a wrap, "+a.seasonName+'.');
- add('p',date(a.start)+' – '+date(a.end)+', '+a.end.slice(0,4)+'.');
+ add('p',date(a.start)+' - '+date(a.end)+', '+a.end.slice(0,4)+'.');
  add('p',SEASON_THANK_YOU);
- if(w){
-  add('h2','Season in numbers');
-  add('p',count(w.summary.players)+' unique eligible players · '+count(w.summary.completed)+' completed Dailies · '+count(w.summary.perfect)+' perfect scores.');
-  if(w.summary.completed>0)add('p',number(w.summary.perfect/w.summary.completed*100)+'% of eligible completed Dailies earned a score of 100.');
-  for(const env of formats){
-   const f=w.formats.find(x=>x.environment===env);if(!f)throw Error('season-missing-format');
-   add('p',names[env]+': '+count(f.players)+' players · '+count(f.completed)+' Dailies · '+count(f.perfect)+' perfect · '+(f.average===null?'—':number(f.average))+' average.');
-  }
- }
- add('h2','Season champions & final standings');
+ add('h2',a.seasonName+' Season by the numbers');
+ for(const line of seasonParticipationLines(a.wrap?.participation))add('p',line,true);
+ add('h2','Final '+a.seasonName+' Season Standings');
+ add('p',seasonRaceSummary(races));
  for(const b of exactBoards(a.seasonBoards)){
   add('h3',names[b.environment]);
-  const r=(a.races||[]).find(x=>x.environment===b.environment);
-  if(r){
-   const winners=r.winners.join(' and ');
-   add('p',r.winners.length>1?winners+' share first place on season rating.':
-    winners+' finished first with a '+number(r.average)+' average over '+count(r.days)+' Dailies.'+(r.margin===null?'':r.margin<.1?' The margin was less than 0.1 rating points.':' The winning margin was '+number(r.margin)+' rating points.'));
-  }
-  const rows=b.rows.filter(r=>Number(r.rank)>=1&&Number(r.rank)<=5);
-  if(!rows.length)add('p','No eligible standings.');
-  for(const row of rows)blocks.push({type:'rank',...rankRow(row,true)});
+  const text=seasonRaceText(races.find(r=>r.environment===b.environment),races);
+  if(text)add('p',text);
+  if(!b.rows.length)add('p','No eligible standings.');
   picture('season-'+b.environment,names[b.environment]+' final season leaderboard');
  }
- add('p','Ranked by season rating. All ties through fifth place are included.');
- const perfect=a.perfectAwards,attend=w?.attendance||[],all=a.allRounders||[];
+ const perfect=a.perfectAwards,attend=(a.wrap?.attendance||[]).filter(r=>r.everyDaily),all=a.allRounders||[];
  if(perfect.length||attend.length||all.length)add('h2','Season Awards');
  if(perfect.length){
   add('h3','Most Perfect Dailies');
   for(const env of formats){
    const rows=perfect.filter(r=>r.environment===env);
-   if(rows.length)add('p',names[env]+': '+rows.map(r=>r.name).join(', ')+' — '+count(rows[0].days)+' perfect.');
+   if(rows.length)add('p',names[env]+': '+joinNames(rows.map(r=>r.name))+' — '+seasonCount(rows[0].days));
   }
-  add('p','Days with a score of 100. All tied leaders are included.');
  }
  if(attend.length){
-  add('h3','Most Dailies Completed');
-  add('p',attend.map(r=>r.name).join(', ')+' — '+count(attend[0].completed)+' Dailies across all three formats.');
-  const every=attend.filter(r=>r.everyDaily);
-  if(every.length){add('h3','The every-Daily club');add('p',every.map(r=>r.name).join(', ')+' completed all '+count(w.scheduled)+' eligible scheduled Dailies.');}
+  add('h3','Perfect Attendance');
+  add('p',joinNames(attend.map(r=>r.name))+' completed all '+seasonCount(a.wrap.scheduled)+' Dailies across the three formats.');
  }
  if(all.length){
   add('h3','Top Five in All Three');
-  for(const row of all)add('p',row.name+' — '+formats.map(env=>names[env]+' #'+count(row.ranks.find(r=>r.environment===env).rank)).join(' · '));
- }
- if(w?.toughest?.length){
-  add('h2','Toughest Dailies');
-  for(const env of formats){
-   const row=w.toughest.find(r=>r.environment===env);
-   if(row)add('p',names[env]+' · '+date(row.day)+' — '+number(row.average)+' average · '+count(row.completed)+' players.');
-  }
+  for(const row of all)add('p',seasonAllRoundText(row,all.length===1));
  }
  const next=a.nextSetName;
- if(typeof next==='string'&&next.trim()===next&&next.length>0&&next.length<=120&&!/[\r\n]/.test(next)){add('h2',next+' is live!');blocks.push({type:'link',text:"Play today's "+next+' Daily.',href:LATEST_DAILY_LINK});}
- else add('p','Thanks for playing!');
+ if(typeof next==='string'&&next.trim()===next&&next.length>0&&next.length<=120&&!/[\r\n]/.test(next)){
+  add('h2',next+' is live! Start playing the new season today.');
+  blocks.push({type:'link',text:"Play today's "+next+' Daily.',href:LATEST_DAILY_LINK});
+ }else add('p','Thanks for playing!');
  add('h2','Play Pack One');
  for(const [text,href] of [['packone.pro',STORE_LINKS.web],['Download on the App Store',STORE_LINKS.ios],['Get it on Google Play',STORE_LINKS.android]])blocks.push({type:'link',text,href});
  picture('weekly-footer','Play Pack One and official store badges');

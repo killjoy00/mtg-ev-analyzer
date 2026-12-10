@@ -67,8 +67,18 @@ jobs:
           git show "$GITHUB_SHA:.github/scripts/maintain-serving-indexes.sql" > "$RUNNER_TEMP/maintain-serving-indexes.sql"
           # Read persistent state from current main, not a stale selected commit.
           player_daily_mode=$(node scripts/player-daily-release-control.mjs mode)
+          daily_content_mode=$(node scripts/player-daily-release-control.mjs content-mode)
+          if [[ "$RELEASE_TARGET" == production ]]; then
+            node scripts/player-daily-release-control.mjs guard-manual "$player_daily_mode" "$daily_content_mode"
+          fi
           practice_mode=$(node scripts/player-practice-release-control.mjs mode)
           git checkout --detach "$RELEASE_COMMIT"
+          pinned_content_mode=off
+          if [[ -f .github/player-daily-content.json ]]; then
+            pinned_content_mode=$(node scripts/player-daily-release-control.mjs content-mode)
+          fi
+          [[ "$pinned_content_mode" == "$daily_content_mode" ]] || { echo '::error::Pinned and current Daily content modes disagree.'; exit 1; }
+          echo "PLAYER_DAILY_CONTENT=$daily_content_mode" >> "$GITHUB_ENV"
           [[ "$(node scripts/player-daily-release-control.mjs mode)" == "$player_daily_mode" ]] || { echo '::error::Pinned and current player Daily release settings disagree.'; exit 1; }
           echo "PLAYER_DAILY_SELECTION=$player_daily_mode" >> "$GITHUB_ENV"
           [[ "$(node scripts/player-practice-release-control.mjs mode)" == "$practice_mode" ]] || { echo "::error::Pinned Practice mode disagrees with main."; exit 1; }
@@ -76,7 +86,6 @@ jobs:
           # Manual promotion must preserve the actual deployed mode. Only the
           # protected secure-auth path may bootstrap or change production mode.
           if [[ "$RELEASE_TARGET" == production ]]; then
-            node scripts/player-daily-release-control.mjs guard-manual "$player_daily_mode"
             node scripts/player-practice-release-control.mjs guard-manual "$practice_mode"
           fi
           case "$RELEASE_TARGET" in
@@ -122,7 +131,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          node tests/release-functions-smoke.mjs br-twilight-hill-ayffyd2b "$RELEASE_COMMIT" --daily --expect-deletion-email=false --expect-player-daily-selection="$PLAYER_DAILY_SELECTION" --expect-player-practice-difficulty="$PLAYER_PRACTICE_DIFFICULTY"
+          node tests/release-functions-smoke.mjs br-twilight-hill-ayffyd2b "$RELEASE_COMMIT" --daily --expect-deletion-email=false --expect-player-daily-selection="$PLAYER_DAILY_SELECTION" --expect-player-daily-content="$PLAYER_DAILY_CONTENT" --expect-player-practice-difficulty="$PLAYER_PRACTICE_DIFFICULTY"
           if grep -qE "DRAFT_RUN_CORPUS_VERSION = 'elite-trophy-colour-stage-v(9|10)'" draft-run.mjs; then
             umask 077
             development_connection=$(neon connection-string br-twilight-hill-ayffyd2b --project-id "$PROJECT_ID" --database-name pack1 --role-name pack1_owner)
@@ -176,6 +185,7 @@ jobs:
             if [[ "$slug" == draftrunapi ]]; then
               [[ "$PLAYER_DAILY_SELECTION" == off || "$PLAYER_DAILY_SELECTION" == on ]]
               extra+=(--env "PACK1_PLAYER_DAILY_SELECTION=$PLAYER_DAILY_SELECTION" --env "PACK1_PLAYER_PRACTICE_DIFFICULTY=$PLAYER_PRACTICE_DIFFICULTY")
+              extra+=(--env "PACK1_DAILY_CONTENT_CANDIDATE=$PLAYER_DAILY_CONTENT")
             fi
             if [[ "$slug" == pack1growth ]]; then
               # The player cache watchdog (#2018) follows the same reviewed Daily mode.
@@ -207,7 +217,7 @@ jobs:
       # "completed" deployment is not yet guaranteed to be what every instance
       # answers with. The closing marker check inside the smoke stays strict.
       - name: Verify revision, coverage and complete all three unranked Daily flows
-        run: node tests/release-functions-smoke.mjs "$TARGET_BRANCH" "$RELEASE_COMMIT" --daily --settle "--expect-deletion-email=$DELETION_EMAIL_EXPECTED" --expect-player-daily-selection="$PLAYER_DAILY_SELECTION" --expect-player-practice-difficulty="$PLAYER_PRACTICE_DIFFICULTY"
+        run: node tests/release-functions-smoke.mjs "$TARGET_BRANCH" "$RELEASE_COMMIT" --daily --settle "--expect-deletion-email=$DELETION_EMAIL_EXPECTED" --expect-player-daily-selection="$PLAYER_DAILY_SELECTION" --expect-player-daily-content="$PLAYER_DAILY_CONTENT" --expect-player-practice-difficulty="$PLAYER_PRACTICE_DIFFICULTY"
 
       - name: Verify live v5 account-linked Practice flows
         shell: bash

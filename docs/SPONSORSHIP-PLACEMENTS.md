@@ -1,6 +1,6 @@
 # Direct sponsorship placement contract
 
-Owner-approved design direction (November 29, 2026; presenting-partner visual refinement approved December 8, 2026). Tracking: [#1896](https://github.com/killjoy00/mtg-ev-analyzer/issues/1896). This is a design contract, not evidence of released functionality or an active commercial partnership.
+Owner-approved design direction (November 29, 2026), with presenting-partner refinements on December 8 and 10, 2026. See [#1896](https://github.com/killjoy00/mtg-ev-analyzer/issues/1896). This document describes the design for previews. Booking, implementation and release have separate approval steps.
 
 ## Approved placements
 
@@ -20,11 +20,11 @@ This is an approved visual direction for a single partner covering all three Dai
 
 | Surface | Presenting-partner treatment |
 | --- | --- |
-| Daily home heading | Integrate one compact “Presented by [Sponsor]” lockup into the existing dated Dailies header: readable attribution beside the horizontal sponsor wordmark, not a standalone line above the Dailies. Keep the verified date and completion count legible. |
+| Daily home heading | Place one “Presented by” lockup with the horizontal wordmark immediately after the Dailies date. Keep the date and lockup together at the start of the header. Give the completion count its own space at the end of the header or on a second line when space is tight. |
 | Daily home rows | No repeated sponsor logos or labels on the three rows in this variant. Preserve the numbered rows, copy, completion scores and aligned Play / View result buttons. |
-| Daily home banner | Replace the existing monetization creative in its existing slot with one prominent, aspect-ratio-preserving graphical banner. Do not stack other ads or affiliate creative in that slot. Provide an accessible sponsored link and disclosure. |
+| Daily home banner | Use one graphical banner in the existing monetization slot and preserve its aspect ratio. The adjacent dated header supplies the visible “Presented by” credit, so omit the separate “Paid sponsorship” tag above this banner. Give the banner link a name that identifies the sponsor and paid relationship. Keep the information icon in the upper-right corner with its own hit target. |
 | Daily results | Show a single compact sponsor card after the result actions and before the pick recap, with a larger horizontal logo, clear attribution and a secondary named link such as “Visit [Sponsor]”. Apply consistently to Draft Run, Latest Set and Powered Cube. |
-| Leaderboards | Where the approved presenting-partner scope includes leaderboards, show a restrained attribution near the heading, never an ad banner, repeated row branding or branding that suggests influence over rankings. This is not a new standalone ad placement. |
+| Leaderboards | Where the campaign includes leaderboards, place a compact bordered attribution beside the format title on desktop and directly beneath it on mobile, above the format tabs. Use the sponsor mark, “Presented by,” and the readable sponsor name. Keep rankings and rows free of sponsor branding. |
 | Featured social picks | Integrate concise, readable attribution into the existing Bluesky question graphic and YouTube Short visual template. Preserve the actual cards, question, reveal, existing timing and platform-specific disclosures. No additional posts or publication changes are implied by this design. |
 
 #### Creative delivery specifications
@@ -35,17 +35,32 @@ This is an approved visual direction for a single partner covering all three Dai
 | Desktop banner | 1600 × 400 | 4:1 |
 | Mobile banner | 1200 × 600 | 2:1 |
 
-Supply the horizontal logo as a transparent PNG; request light and dark variations at the same dimensions where available. Request both banner files, rather than cropping the desktop artwork into a phone layout. On native phones use the mobile banner. On web select the appropriate responsive asset and preserve its aspect ratio; scale the wordmark and banners to their containers without stretching or clipping. Source asset dimensions are not CSS viewport or screenshot dimensions. Maintain contrast in both themes, and keep important text and artwork away from edges and the information control. Use only approved, locally served artwork and links. Fictional assets are required in public QA.
+Request a transparent horizontal logo in light and dark versions, two separate banner files, and an optional square mark for leaderboard attribution. The dimensions above are delivery targets. Use a larger delivered banner when it fits the intended aspect ratio. Fit a horizontal wordmark of a different ratio inside its space without distorting it. Use the mobile file at web widths of 600 CSS pixels or less and on native phones. Scale the supplied files proportionally and keep copy, logo and call to action clear of the information control. Use approved, locally served artwork and links. Use fictional creative for public QA.
+
+#### Repeatable browser screenshot review
+
+1. Gather the approved sponsor display name, HTTPS destination, placement scope and artwork in one handoff. Match one desktop and one mobile banner from the same creative variant when available. Select the light and dark marks by contrast against the actual page backgrounds.
+2. Start from the current Pack One pages in a local browser preview. Use sample Daily status, completed runs and standings. If a presentation treatment is still under design, mount it locally into the existing page and label the captures as previews. Keep campaign scheduling, impression tracking and social publishing out of the capture session.
+3. Capture the applicable screens below at 1440 CSS pixels on desktop and 390 on mobile. Save each view as an individual PNG. Use names that include surface, viewport and theme, such as `Daily-Home-Desktop-Dark.png`. Keep the sponsor and surrounding page controls in frame.
+
+| Surface | Standard review set |
+| --- | --- |
+| Daily home | Desktop light, desktop dark, mobile light and mobile dark. Show all three Daily rows, the date and presenting credit, and the full banner. |
+| Daily results | One desktop and one mobile view. Include the result actions, sponsor card and start of the pick recap. Verify the card and format-specific attribution on Draft Run, Latest Set and Powered Cube. |
+| Leaderboards | One desktop and one mobile view when included in the campaign. Show the title, attribution, format tabs and sample standings. |
+
+4. Check at 320, 390, 768 and 1440 CSS pixels. Confirm the banner uses the intended file at each width, the date and presenting credit stay together in unfinished and completed states, and the sponsor link and information control work independently. Check both themes for clipping, contrast and legibility.
+5. Keep real-partner references private. Save the reviewed PNGs with an asset-to-placement list, the page state and theme used, and any approval decisions that apply to the next sponsor. Save separate native or social captures only when those surfaces are in the review scope.
 
 #### Information and reporting control
 
 Replace the persistent “About / report” text link on sponsor cards with a small, recognizable circled information icon in the upper-right corner. Keep a separate accessible hit target of at least 44 × 44 CSS pixels / native layout units, labelled “About or report this sponsorship”, with visible keyboard focus and native screen-reader support. Opening it reveals the existing contextual explanation and “Report inappropriate ad” action, including the existing mail-client fallback; closing it restores the compact card. Do not remove the report mechanism, hide the paid relationship, cover the wordmark or disclosure, or make the info target the advertiser link. Preserve the existing privacy-safe report contents and event validation.
 
-The lockup may wrap within the dated heading on narrow screens, but must remain visually attached to that header; do not insert an orphaned text line above the Dailies. Preserve the original single-format responsive row treatment when only individual formats are sponsored. All in-app sponsor surfaces, including the presenting header and leaderboard attribution, inherit the existing ad-free and unresolved-eligibility suppression rules. A future implementation must verify the complete scope and conflict arbitration before rendering any exclusive presenting-partner treatment; do not infer it solely from a generic banner or from three unrelated format reservations.
+On narrow screens, keep the presenting credit immediately after the date in reading order. If it wraps, place it directly beneath the date in the same header. Preserve the original single-format responsive row treatment when only individual formats are sponsored. All in-app sponsor surfaces, including the presenting header and leaderboard attribution, inherit the existing ad-free and unresolved-eligibility suppression rules. A future implementation must verify the complete scope and conflict arbitration before rendering any exclusive presenting-partner treatment; do not infer it solely from a generic banner or from three unrelated format reservations.
 
 ### Player-facing attribution
 
-For standard format-specific placements, always name the sponsored format explicitly. For the all-Dailies presenting variant, the dated Dailies heading supplies the visible scope for the adjacent presenting lockup; retain an accessible name containing the sponsor and scope. On results, retain the visible named sponsorship relationship in the context of the completed format. Examples (placeholder sponsor name):
+For standard format-specific placements, always name the sponsored format explicitly. For the all-Dailies presenting variant, the dated Dailies heading supplies the visible scope for the adjacent presenting lockup. Use a legible wordmark or visible sponsor name alongside “Presented by” and retain an accessible name containing the sponsor and scope. On results, retain the visible named sponsorship relationship in the context of the completed format. Examples (placeholder sponsor name):
 
 - "Powered Cube sponsored by [Sponsor]"
 - "Draft Run sponsored by [Sponsor]"

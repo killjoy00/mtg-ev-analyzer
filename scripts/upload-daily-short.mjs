@@ -1,10 +1,7 @@
-// Publish an already-recorded real-site Short. Only runs on reviewed main with
-// an explicit YouTube setup. Ambiguous writes retain a claimed receipt: no duplicates.
-import {readFile} from 'node:fs/promises';
-import path from 'node:path';
-import {fileURLToPath} from 'node:url';
-import {pacificDay,shortMetadata,videoFilename,youtubeReceiptMarker,checkedDay,
-  INTRO_SECONDS,PACK_SECONDS,OUTRO_SECONDS,TEMPLATE_VERSION,TOTAL_FRAMES} from './daily-short.mjs';
+// Shared YouTube OAuth/upload transport and historical generic receipt helpers.
+// Live publication is owned by the featured/motion publishers; there is no
+// standalone generic recorder or executable upload entry point.
+import {shortMetadata,youtubeReceiptMarker,checkedDay} from './daily-short.mjs';
 import {createFormatMarkers,FORMAT_MARKERS} from './daily-social-ledger.mjs';
 
 const ROOT='https://api.github.com/repos/killjoy00/mtg-ev-analyzer';
@@ -106,47 +103,4 @@ export async function genericShortRetired({token,fetchImpl=fetch}) {
     const markers=createFormatMarkers({token,repo:'killjoy00/mtg-ev-analyzer',fetchImpl});
     return await markers.has(FORMAT_MARKERS.youtubeDebate);
   } catch {return false;}
-}
-export async function main() {
-  if(process.env.GITHUB_REF!=='refs/heads/main'||process.env.GITHUB_REPOSITORY!=='killjoy00/mtg-ev-analyzer')
-    throw Error('YouTube publication is restricted to reviewed main.');
-  const {PACKONE_YOUTUBE_CLIENT_ID:clientId,PACKONE_YOUTUBE_CLIENT_SECRET:clientSecret,
-    PACKONE_YOUTUBE_REFRESH_TOKEN:refreshToken,GITHUB_TOKEN:githubToken}=process.env;
-  // One video per qualifying day: once a debate Short has published publicly,
-  // this generic 10-second format stops. Until then it keeps publishing.
-  if(await genericShortRetired({token:githubToken})) {
-    console.log(JSON.stringify({skipped:true,reason:'replaced by the verified debate Short'}));
-    return;
-  }
-  const raw=JSON.parse(await readFile('artifacts/daily-short/capture.json','utf8'));
-  const day=checkedDay(raw.day);
-  if(raw.real_browser_capture!==true||raw.spoiler_free!==true||raw.environment!=='mixed'||
-     raw.duration_seconds!==10||raw.template_version!==TEMPLATE_VERSION||
-     raw.intro_seconds!==INTRO_SECONDS||raw.pack_seconds!==PACK_SECONDS||
-     raw.outro_seconds!==OUTRO_SECONDS||raw.frames!==TOTAL_FRAMES||
-     typeof raw.puzzle_id!=='string'||raw.cards<10)
-    throw Error('YouTube publication requires a validated real-browser, spoiler-free Daily.');
-  if(day!==pacificDay())throw Error('Refusing to post a previous Daily.');
-  const bytes=new Uint8Array(await readFile(path.join('artifacts/daily-short',videoFilename(day))));
-  const token=await youtubeAccessToken({clientId,clientSecret,refreshToken});
-  const receipts=await youtubeReceipt({token:githubToken,day});
-  const claim=await receipts.claim();
-  if(claim.alreadyPosted){console.log(JSON.stringify({day,already_posted:true}));return;}
-  // Fail-closed on any ambiguous failure, including a successful upload whose
-  // receipt PATCH fails. Reconciliation is required before the next attempt.
-  // Only an explicit YouTube refusal marks the receipt failed for a retry.
-  let uploaded;
-  try {uploaded=await uploadVideo({accessToken:token,day,bytes});}
-  catch(error) {
-    if(error?.refused)await receipts.markFailed(claim).catch(()=>{});
-    throw error;
-  }
-  await receipts.markPosted(claim,uploaded.id);
-  console.log(JSON.stringify({day,posted:true,video_url:`https://youtu.be/${uploaded.id}`,
-    api_visibility:uploaded.visibility,requested_visibility:'public'}));
-  if(uploaded.visibility && uploaded.visibility!=='public')
-    console.warn('YouTube did not grant public visibility. Check API project verification and channel settings.');
-}
-if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]) {
-  main().catch(e=>{console.error(`Daily YouTube upload failed: ${e.message}`);process.exitCode=1;});
 }

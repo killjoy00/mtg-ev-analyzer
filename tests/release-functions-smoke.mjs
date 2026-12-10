@@ -1,4 +1,4 @@
-import {expectedPlayerDailySelection,assertPlayerDailyRuntime} from '../scripts/player-daily-release-control.mjs';
+import {expectedPlayerDailySelection,expectedPlayerDailyContent,assertPlayerDailyRuntime} from '../scripts/player-daily-release-control.mjs';
 import {expectedPlayerPracticeMode,assertPlayerPracticeRuntime} from '../scripts/player-practice-release-control.mjs';
 // HTTP acceptance using private QA guests. Dailies are unranked and immutable.
 import assert from 'node:assert/strict';
@@ -13,8 +13,10 @@ if(emailExpectationArg) {
   expectedDeletionEmail=value==='true';
 }
 const expectedPlayerDaily=expectedPlayerDailySelection(process.argv);
+const expectedContent=expectedPlayerDailyContent(process.argv);
 const expectedPractice=expectedPlayerPracticeMode(process.argv);
-const matchesMarker=(slug,h)=>h.release_commit===commit&&(slug!=='draftrunapi'||expectedPlayerDaily===null||h.player_daily_selection_enabled===expectedPlayerDaily)&&(slug!=='draftrunapi'||expectedPractice===null||h.player_practice_difficulty_mode===expectedPractice);
+const matchesMarker=(slug,h)=>h.release_commit===commit&&(slug!=='draftrunapi'||expectedPlayerDaily===null||h.player_daily_selection_enabled===expectedPlayerDaily)
+  &&(slug!=='draftrunapi'||expectedContent===null||h.player_daily_content_enabled===expectedContent)&&(slug!=='draftrunapi'||expectedPractice===null||h.player_practice_difficulty_mode===expectedPractice);
 const timings=[];
 async function call(slug,path,body,token,status=200) {
   const start=performance.now();
@@ -55,6 +57,7 @@ async function verifyMarkers({settle=false}={}) {
       // underneath the acceptance run? - so it gets no grace at all.
       if(!settle||Date.now()>=deadline) {
         assert.equal(h.release_commit,commit,`${slug} revision`);
+        if(slug==='draftrunapi'&&expectedContent!==null)assert.equal(h.player_daily_content_enabled,expectedContent,'Daily content runtime mode');
         if(slug==='draftrunapi'&&expectedPlayerDaily!==null)assertPlayerDailyRuntime(h,expectedPlayerDaily,commit);
         if(slug==='draftrunapi'&&expectedPractice!==null)assertPlayerPracticeRuntime(h,expectedPractice,commit);
       }

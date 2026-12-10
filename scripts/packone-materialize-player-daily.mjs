@@ -12,7 +12,11 @@ import {liveRegularSets} from '../daily-selection.mjs';
 import {loadLiveSetMetadata} from '../worker/draft-run-selection.mjs';
 import {loadPlayerDailyContext,playerDailyBatchParams,PLAYER_DAILY_BATCH_MATCH,PLAYER_DAILY_BATCH_COMPLETENESS} from '../worker/player-daily-model.mjs';
 import {inventoryChoiceSQL} from './packone-player-difficulty-env-inventory.mjs';
-import {preparePlayerDaily,selectPreparedPlayerDaily} from '../worker/player-daily-live.mjs';
+import {preparePlayerDaily,selectPreparedPlayerDaily,playerDailyReceipt,validatePlayerDailyReceipt} from '../worker/player-daily-live.mjs';
+import {DAILY_CONTENT_VERSION,prepareContentDaily,selectContentDaily} from '../worker/player-daily-content-live.mjs';
+import {dailyRepeatExclusion,loadRecentDailyDecisions,selectDailyWithoutRepeats} from '../worker/draft-run-daily.mjs';
+import {DAILY_ENVIRONMENTS} from '../worker/daily-generation-results.mjs';
+import {materializeDailyContent} from './packone-materialize-daily-content.mjs';
 
 function predictionInventorySQL(ctx,setId,environment,latestSet){
  const snapshot=Number(ctx.snapshotId);
@@ -28,11 +32,11 @@ async function expectedPredictionCount(query,countSQL){
  return expected;
 }
 
-export async function materializePlayerDaily(client,day,{corpusVersion=DRAFT_RUN_CORPUS_VERSION,difficultyVersion=DRAFT_RUN_DIFFICULTY_VERSION,servingPolicyVersion=SERVING_POLICY_VERSION,skipPublished=false}={}){
+export async function materializePlayerDaily(client,day,{corpusVersion=DRAFT_RUN_CORPUS_VERSION,difficultyVersion=DRAFT_RUN_DIFFICULTY_VERSION,servingPolicyVersion=SERVING_POLICY_VERSION,skipPublished=false,content=false}={}){
  const query=(...args)=>client.query(...args);
- const environments=['mixed','latest','powered-cube'];
  const published=skipPublished?new Set((await query('SELECT environment FROM draft_run_schedules WHERE day=$1::date',[day])).rows.map(r=>r.environment)):new Set();
- if(environments.every(e=>published.has(e)))return {day,results:[],skippedPublished:true};
+ const environments=['mixed','latest','powered-cube'].filter(environment=>!published.has(environment));
+ if(!environments.length)return {day,results:[],skippedPublished:true};
  // The producer may build the standard revisioned inventory; a request-time
  // selector must never build an inventory or score a pack.
  const input={day,corpusVersion,difficultyVersion,servingPolicyVersion};
@@ -46,7 +50,7 @@ export async function materializePlayerDaily(client,day,{corpusVersion=DRAFT_RUN
  const latestSet=liveRegularSets(metadata,day)[0]?.set_id;
  if(!latestSet)throw Error('No released Latest Set');
  const results=[];
- for(const environment of environments.filter(e=>!published.has(e))){
+ for(const environment of environments){
   // Mixed may draw any Live regular set; Latest uses the newest; Cube is one set.
   const drawable=environment==='powered-cube'?['powered-cube']:environment==='latest'?[latestSet]:liveRegularSets(metadata,day).map(s=>s.set_id);
   for(const setId of new Set(drawable)){
@@ -80,7 +84,9 @@ export async function materializePlayerDaily(client,day,{corpusVersion=DRAFT_RUN
    }catch(error){await query('ROLLBACK');throw error;}
   }
  }
- return {day,model:ctx.modelVersion,policy:ctx.policyVersion,snapshot:ctx.snapshotId,revision:ctx.servingRevision,results};
+ const contentResults=content?await materializeDailyContent(client,day,{environments}):null;
+ return {day,model:ctx.modelVersion,policy:ctx.policyVersion,snapshot:ctx.snapshotId,revision:ctx.servingRevision,results,
+  ...(contentResults&&{content:contentResults})};
 }
 // The cache is disposable; schedule receipts are not. Batches are keyed by the
 // first of their month: keep the current month (and the previous month for two
@@ -98,26 +104,28 @@ export function playerDailyRefreshDates(now=new Date()){
  const today=gameDateKey(now),tomorrow=gameDateKey(nextGameDateBoundary(now));
  return [today,tomorrow];
 }
-export async function refreshPlayerDailies(client,now=new Date()){
+export async function refreshPlayerDailies(client,now=new Date(),{content=false}={}){
  const results=[];
- for(const day of playerDailyRefreshDates(now))results.push(await materializePlayerDaily(client,day,{skipPublished:true}));
+ for(const day of playerDailyRefreshDates(now))results.push(await materializePlayerDaily(client,day,{skipPublished:true,content}));
  return {results,...await prunePlayerDailyCache(client,gameDateKey(now))};
 }
 // Release preflight: consistent read-only snapshot, same plan and cache
 // checks as live serving, exact eligible count, eight-round dry selection.
-// Repeat history and the publication revision lock remain authoritative live.
-export async function verifyPlayerDailies(client,now=new Date(),{corpusVersion=DRAFT_RUN_CORPUS_VERSION,difficultyVersion=DRAFT_RUN_DIFFICULTY_VERSION,servingPolicyVersion=SERVING_POLICY_VERSION}={}){
- const query=(...args)=>client.query(...args),results=[];
+// Rehearse in scheduler order and carry simulated picks forward in memory.
+// The consistent snapshot and read-only transaction leave schedules untouched.
+export async function verifyPlayerDailies(client,now=new Date(),{corpusVersion=DRAFT_RUN_CORPUS_VERSION,difficultyVersion=DRAFT_RUN_DIFFICULTY_VERSION,servingPolicyVersion=SERVING_POLICY_VERSION,content=false}={}){
+ const query=(...args)=>client.query(...args),results=[],rehearsed=[];
  await query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
  try{
   for(const day of playerDailyRefreshDates(now)){
    const published=new Set((await query('SELECT environment FROM draft_run_schedules WHERE day=$1::date',[day])).rows.map(r=>r.environment));
-   const environments=['mixed','latest','powered-cube'].filter(e=>!published.has(e));
+   const environments=DAILY_ENVIRONMENTS.filter(e=>!published.has(e));
    const report={day,results:[]};
    if(!environments.length){results.push({...report,skippedPublished:true});continue;}
    const metadata=await loadLiveSetMetadata(query,corpusVersion);
    const latestSet=liveRegularSets(metadata,day)[0]?.set_id;
    if(!latestSet)throw Error('No released Latest Set');
+   const recent=content?await loadRecentDailyDecisions(query,day):[];
    for(const environment of environments){
     const prepared=await preparePlayerDaily(query,{day,environment,corpusVersion,difficultyVersion,servingPolicyVersion});
     const sets=[...new Set(prepared.plan.sets)];
@@ -132,7 +140,25 @@ export async function verifyPlayerDailies(client,now=new Date(),{corpusVersion=D
     }
     const selected=await selectPreparedPlayerDaily(query,prepared,{sources:[],decisions:[]});
     if(selected.length!==8)throw Error('Incomplete prepared Daily rounds');
-    report.results.push({environment,batches:sets.length,rows,rounds:selected.length});
+    const result={environment,batches:sets.length,rows,rounds:selected.length};
+    if(content){
+     const catalog=await prepareContentDaily(query,prepared);
+     for(const row of rehearsed){
+      if(!row.trophy_card_id)continue;
+      const key=`${row.set_id}:${row.trophy_card_id}`;
+      catalog.history.recentAnswers.add(key);
+      if(row.slot==='easy'&&row.set_id!=='powered-cube')catalog.history.easyAnswers.add(key);
+     }
+     const exclusion=dailyRepeatExclusion([...recent,...rehearsed]);
+     const {candidate,tier}=await selectDailyWithoutRepeats(async(exclude,tier)=>({
+      candidate:await selectContentDaily(query,prepared,catalog,exclude),tier,
+     }),exclusion,{environment,day});
+     const receipt=playerDailyReceipt(prepared,candidate,tier);
+     result.contentVersion=receipt.content.version;
+     result.repeatTier=receipt.repeat_tier;
+     for(const row of candidate)rehearsed.push({...row,recent_source:true});
+    }
+    report.results.push(result);
    }
    results.push(report);
   }
@@ -141,14 +167,31 @@ export async function verifyPlayerDailies(client,now=new Date(),{corpusVersion=D
  }catch(error){await query('ROLLBACK');throw error;}
 }
 
+export async function verifyDailyContentReceipts(client,day){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(day??''))throw Error('A Daily date is required');
+ const {rows}=await client.query(`SELECT environment,selection_rule,puzzle_ids,player_selection
+  FROM draft_run_schedules WHERE day=$1::date ORDER BY environment`,[day]);
+ if(rows.length!==DAILY_ENVIRONMENTS.length||DAILY_ENVIRONMENTS.some(environment=>!rows.some(row=>row.environment===environment)))
+  throw Error('All three published Dailies are required');
+ return rows.map(row=>{
+  validatePlayerDailyReceipt(row.player_selection,row.puzzle_ids);
+  if(!row.selection_rule?.endsWith('+'+DAILY_CONTENT_VERSION)||row.player_selection.content?.version!==DAILY_CONTENT_VERSION)
+   throw Error('Published Daily is missing its content receipt');
+  return {environment:row.environment,version:row.player_selection.content.version,
+   repeatTier:row.player_selection.repeat_tier,capStage:row.player_selection.content.cap_stage};
+ });
+}
+
 if(process.argv[1]&&new URL(import.meta.url).pathname===process.argv[1]){
- const day=process.argv[2],verify=day==='--verify';
- if(!day||process.argv[3]!==(verify?'--read-only':'--write')||process.env.PACK1_PLAYER_DAILY_PRECOMPUTE!=='1'||!process.env.DATABASE_URL)throw Error('Explicit refresh/write or verify/read-only mode, enabled precompute and private database connection required');
+ const day=process.argv[2],verify=day==='--verify',receipts=day==='--verify-receipts';
+ if(!day||process.argv[3]!==((verify||receipts)?'--read-only':'--write')||process.env.PACK1_PLAYER_DAILY_PRECOMPUTE!=='1'||!process.env.DATABASE_URL)throw Error('Explicit refresh/write or verify/read-only mode, enabled precompute and private database connection required');
  const {Client}=await import('pg');
  const client=new Client({connectionString:process.env.DATABASE_URL,statement_timeout:300000});
  try{
   await client.connect();
-  const report=verify?await verifyPlayerDailies(client):day==='--refresh'?await refreshPlayerDailies(client):await materializePlayerDaily(client,day);
+  const options={content:process.env.PACK1_PLAYER_DAILY_CONTENT_PRECOMPUTE==='1'};
+  const report=receipts?await verifyDailyContentReceipts(client,process.argv[4]):verify?await verifyPlayerDailies(client,undefined,options):day==='--refresh'?
+   await refreshPlayerDailies(client,undefined,options):await materializePlayerDaily(client,day,options);
   console.log(JSON.stringify(report,null,2));
  }catch(error){
   // Do not leak connection strings, source IDs or query parameters in logs.

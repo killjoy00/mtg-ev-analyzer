@@ -11,7 +11,7 @@ function canonicalPost(value){
 export async function renderNativeRecapControls(root,{ownerRequest}={}){
  if(!root)return;
  root.innerHTML=`<h2>Weekly article</h2>
- <p>Monday recaps use the native creator editor, not the rejected composite. Connect the editor in the Windows publisher once. Other formats still use PostyBirb.</p>
+ <p>Monday recaps use the native creator editor, not the rejected composite. Connect the editor in the Windows publisher once. The new draft-review mode supersedes automatic public posting. Do not use these legacy controls to bypass draft review.</p>
  <p data-native-status role="status" aria-live="polite">Checking native recap…</p>
  <label><input type="checkbox" data-native-connected> I connected the Pack One creator editor and authorize validated native recaps to publish automatically.</label>
  <div class="actions"><button data-native-enable type="button" disabled>Enable native recaps</button><button data-native-disable type="button" disabled>Pause recaps only</button></div>

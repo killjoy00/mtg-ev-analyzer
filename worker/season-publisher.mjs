@@ -5,6 +5,7 @@ import {collectSeasonResults,collectMidseasonGuide,readSeasonResultsDue,midseaso
 import {assertNamedPublicationTime} from '../scripts/pack-one-weekly-data.mjs';
 import {validSeasonKey,uniquePlacements,validPublication,WEEKLY_HASH,validateSeasonPrepared,seasonTitle} from '../weekly-patreon-contract.mjs';
 import {buildSeasonResultsEditorial} from '../scripts/pack-one-weekly-editorial.mjs';
+import {buildNativeGuidePresentation,additionalNativeTextManifest} from '../patreon-native-additional-contract.mjs';
 import {nativeHash,nativeSeasonTextManifest,validateNativeMedia,checkNativePackage,nativeReviewStage,NATIVE_REVIEW_STAGES} from '../weekly-native-contract.mjs';
 
 const one=async(q,s,a=[])=>(await q(s,a)).rows[0]||null;
@@ -20,6 +21,8 @@ const current=q=>one(q,'SELECT id,set_id,set_name,start_date::text,end_date::tex
 const config=q=>one(q,'SELECT results_enabled_from::text FROM patreon_season_config WHERE singleton');
 const ready=async q=>yes((await one(q,"SELECT to_regclass('public.patreon_season_config') IS NOT NULL AND to_regclass('public.patreon_season_runs') IS NOT NULL AS ready"))?.ready);
 const nativeReady=async q=>yes((await one(q,"SELECT to_regclass('public.patreon_season_runs') IS NOT NULL AND to_regprocedure('pack1_patreon_season_native_confirm(text,jsonb)') IS NOT NULL AS native_ready"))?.native_ready);
+const guideReady=async q=>yes((await one(q,"SELECT to_regprocedure('public.pack1_patreon_guide_native_confirm(text)') IS NOT NULL AND to_regprocedure('public.pack1_patreon_native_guide_enabled(date)') IS NOT NULL AS guide_ready"))?.guide_ready);
+const guideEnabled=async(q,milestone)=>!!milestone&&await guideReady(q)&&yes((await one(q,'SELECT pack1_patreon_native_guide_enabled($1::date) AS enabled',[milestone]))?.enabled);
 const receipt=(q,key)=>one(q,'SELECT post_key,kind,season_id,milestone::text,evidence_sha256,title,body,state,image_sha256,image_width,image_height,snapshot_ticket_sha256,admitted_at,public_url,published_at FROM patreon_season_runs WHERE post_key=$1',[validSeasonKey(key)]);
 const draft=(q,seasonId)=>one(q,'SELECT season_id,milestone::text,plan_revision,evidence_sha256,title,body,article,state,approved_at FROM patreon_midseason_drafts WHERE season_id=$1',[seasonId]);
 const planRow=(q,seasonId)=>one(q,'SELECT season_id,next_set_id,next_start::text,reviewed_on::text,snapshot,revision,color_count,source_attempted_at FROM patreon_midseason_plans WHERE season_id=$1',[seasonId]);
@@ -119,6 +122,7 @@ async function getApprovedOrDraft({query,now,loadGuide,collectGuide}){
 }
 export async function seasonDeviceAction(body,{query,clock=()=>new Date(),find,tokenHash,seal,open,metadata,collectResults=collectSeasonResults,collectGuide=collectMidseasonGuide,loadGuide=loadReviewedGuide}){
  if(!await ready(query))return {status:'schema-unavailable',pending:[]};
+ if(typeof body.action==='string'&&body.action.startsWith('season-guide-native-'))return nativeSeasonDeviceAction({...body,action:body.action.replace('season-guide-native-','season-native-')},{query,clock,find,tokenHash,seal,open,collectResults,collectGuide,loadGuide,guide:true});
  if(typeof body.action==='string'&&body.action.startsWith('season-native-'))return nativeSeasonDeviceAction(body,{query,clock,find,tokenHash,seal,open,collectResults});
  const now=clock();
  const nativeCutover=await nativeReady(query);
@@ -153,6 +157,7 @@ export async function seasonDeviceAction(body,{query,clock=()=>new Date(),find,t
     if(!result.snapshot)return result;
     snapshot=result.snapshot;
    }
+   if(snapshot.gate.kind==='midseason-guide'&&await guideEnabled(query,snapshot.gate.milestone))return {status:'outside-window'};
    const existing=await receipt(query,snapshot.key);
    if(existing)return {status:existing.state==='verified'?'already-verified':'receipt-exists'};
    await assertNamedPublicationTime(query,now);
@@ -165,7 +170,7 @@ export async function seasonDeviceAction(body,{query,clock=()=>new Date(),find,t
   case 'season-claim': {
    fields(body,['action','ticket','image_sha256','width','height']);
    const d=ticket(),image=metadata(body);
-   if(nativeCutover&&d.kind==='season-results')fail('season-native-required',409);
+   if(nativeCutover&&d.kind==='season-results'||d.kind==='midseason-guide'&&await guideEnabled(query,d.milestone))fail('season-native-required',409);
    await assertNamedPublicationTime(query,now);
    if(await receipt(query,d.postKey))return {status:'receipt-exists'};
    if(await find(d.title))return {status:'unexpected-public-post'};
@@ -175,7 +180,7 @@ export async function seasonDeviceAction(body,{query,clock=()=>new Date(),find,t
   case 'season-admit': {
    fields(body,['action','ticket','image_sha256']);
    const d=ticket(),r=await bound(d);
-   if(r.state!=='claimed')fail('claim-mismatch',409);
+   if(r.state!=='claimed'||d.kind==='midseason-guide'&&await guideEnabled(query,d.milestone))fail('claim-mismatch',409);
    if(await find(r.title))return {status:'unexpected-public-post'};
    const result=await one(query,'SELECT pack1_patreon_season_admit($1,$2::jsonb) ok',[d.postKey,JSON.stringify(d.placements)]);
    return {status:yes(result?.ok)?'admitted':'identity-changed'};
@@ -225,30 +230,58 @@ async function assertNativeSeasonGate(query,now,d){
  if(!gate||gate.key!==d.postKey||gate.seasonId!==d.seasonId||gate.milestone!==d.milestone||seasonTitle('season-results',gate.name)!==d.title)fail('season-outside-window',409);
  await assertNamedPublicationTime(query,now);
 }
-async function nativeSeasonDeviceAction(body,{query,clock,find,tokenHash,seal,open,collectResults}){
- if(!await nativeReady(query))return {status:'schema-unavailable',pending:[]};
+async function nativeSeasonDeviceAction(body,{query,clock,find,tokenHash,seal,open,collectResults,collectGuide,loadGuide,guide=false}){
+ if(!await nativeReady(query)||guide&&!await guideReady(query))return {status:'schema-unavailable',pending:[]};
+ const kind=guide?'midseason-guide':'season-results';
+ const keyType=guide?'guide':'results';
+ const assertGate=async(now,d)=>{
+  if(!guide)return assertNativeSeasonGate(query,now,d);
+  const active=await current(query),frozen=active?checkedDraft(await draft(query,active.id)):null,plan=active?await planRow(query,active.id):null;
+  if(!active||active.id!==d.seasonId||!frozen||frozen.state!=='approved'||!plan||frozen.plan_revision!==plan.revision||frozen.key!==d.postKey||frozen.milestone!==d.milestone||frozen.evidence_sha256!==d.evidence||frozen.title!==d.title||frozen.body!==d.body||!await guideEnabled(query,d.milestone)||d.placements.length!==0)fail('season-outside-window',409);
+  await assertNamedPublicationTime(query,now);
+ };
  const now=clock();
  const ticket=()=>{
-  const d=open(body.ticket,{tokenHash,now,expectedVersion:5});
-  if(validSeasonKey(d.postKey)!=='pack-one-season:results:'+d.seasonId||!id(d.seasonId)||
+  const d=open(body.ticket,{tokenHash,now,expectedVersion:guide?6:5});
+  if(validSeasonKey(d.postKey)!=='pack-one-season:'+keyType+':'+d.seasonId||!id(d.seasonId)||
      !WEEKLY_HASH.test(d.evidence||'')||!Array.isArray(d.text_manifest)||d.text_manifest.length>4000||
      d.body_sha256!==nativeHash(d.text_manifest)||!d.title||!d.body)fail('invalid-snapshot',409);
   return d;
  };
  const bound=async()=>{
   const d=ticket(),r=await nativeReceipt(query,d.postKey);
-  if(!r||r.snapshot_ticket_sha256!==hash(body.ticket)||r.evidence_sha256!==d.evidence||
+  if(!r||r.kind!==kind||r.snapshot_ticket_sha256!==hash(body.ticket)||r.evidence_sha256!==d.evidence||
      r.native_body_sha256!==d.body_sha256||r.native_manifest_sha256!==body.manifest_sha256)fail('claim-mismatch',409);
   return {d,r};
  };
  switch(body.action){
   case 'season-native-status':{
    fields(body,['action']);
-   const rows=(await query("SELECT "+nativeColumns+" FROM patreon_season_runs WHERE transport='native' AND state IN ('handoff','queued','review') AND admitted_at IS NOT NULL ORDER BY claimed_at LIMIT 20")).rows;
+   const rows=(await query("SELECT "+nativeColumns+" FROM patreon_season_runs WHERE transport='native' AND state IN ('handoff','queued','review') AND admitted_at IS NOT NULL AND kind=$1 ORDER BY claimed_at LIMIT 20",[kind])).rows;
    return {status:'available',pending:rows.map(nativeRead)};
   }
   case 'season-native-prepare':{
    fields(body,['action']);
+   if(guide){
+    const active=await current(query);
+    if(!active)return {status:'outside-window'};
+    const prior=await draft(query,active.id);
+    if(!await guideEnabled(query,prior?.milestone||midseasonDate(active)))return {status:'outside-window'};
+    const result=await getApprovedOrDraft({query,now,loadGuide,collectGuide});
+    if(!result.snapshot)return result;
+    const snapshot=result.snapshot,g=snapshot.gate;
+    const existing=await receipt(query,snapshot.key);
+    if(existing)return {status:existing.state==='verified'?'already-verified':'receipt-exists'};
+    await assertNamedPublicationTime(query,now);
+    if(await find(snapshot.title))return {status:'unexpected-public-post'};
+    if(snapshot.placements.length!==0||snapshot.article?.kind!=='midseason-guide')fail('season-invalid-prepared',409);
+    const {editorial}=buildNativeGuidePresentation(snapshot.article);
+    const text_manifest=additionalNativeTextManifest(editorial,{kind,seasonName:snapshot.article.seasonName}),body_sha256=nativeHash(text_manifest);
+    if(editorial.title!==snapshot.title)fail('season-invalid-prepared',409);
+    const d={version:6,tokenHash,expires:now.getTime()+20*60*1000,postKey:snapshot.key,seasonId:g.seasonId,milestone:g.milestone,evidence:snapshot.evidence,title:snapshot.title,body:snapshot.body,placements:[],text_manifest,body_sha256};
+    await assertGate(now,d);
+    return {status:'prepared',post_key:d.postKey,title:d.title,body:d.body,article:snapshot.article,evidence_sha256:d.evidence,body_sha256,ticket:seal(d)};
+   }
    const gate=await nativeSeasonGate(query,now);
    if(!gate)return {status:'outside-window'};
    const existing=await receipt(query,gate.key);
@@ -273,17 +306,17 @@ async function nativeSeasonDeviceAction(body,{query,clock,find,tokenHash,seal,op
    if(body.body_sha256!==d.body_sha256)fail('native-body-mismatch',409);
    const media=validateNativeMedia(body.media_manifest,d.text_manifest);
    if(body.manifest_sha256!==nativeHash(media))fail('native-manifest-mismatch',409);
-   await assertNativeSeasonGate(query,now,d);
+   await assertGate(now,d);
    if(await receipt(query,d.postKey))return {status:'receipt-exists'};
    if(await find(d.title))return {status:'unexpected-public-post'};
-   const r=await one(query,"INSERT INTO patreon_season_runs(post_key,kind,season_id,milestone,evidence_sha256,title,body,state,transport,native_body_sha256,native_manifest_sha256,native_text_manifest,native_media_manifest,snapshot_ticket_sha256) VALUES($1,'season-results',$2,$3::date,$4,$5,$6,'claimed','native',$7,$8,$9::jsonb,$10::jsonb,$11) ON CONFLICT DO NOTHING RETURNING post_key",[d.postKey,d.seasonId,d.milestone,d.evidence,d.title,d.body,d.body_sha256,body.manifest_sha256,JSON.stringify(d.text_manifest),JSON.stringify(media),hash(body.ticket)]);
+   const r=await one(query,"INSERT INTO patreon_season_runs(post_key,kind,season_id,milestone,evidence_sha256,title,body,state,transport,native_body_sha256,native_manifest_sha256,native_text_manifest,native_media_manifest,snapshot_ticket_sha256) VALUES($1,$12,$2,$3::date,$4,$5,$6,'claimed','native',$7,$8,$9::jsonb,$10::jsonb,$11) ON CONFLICT DO NOTHING RETURNING post_key",[d.postKey,d.seasonId,d.milestone,d.evidence,d.title,d.body,d.body_sha256,body.manifest_sha256,JSON.stringify(d.text_manifest),JSON.stringify(media),hash(body.ticket),kind]);
    return {status:r?'claimed':'receipt-exists'};
   }
   case 'season-native-admit':{
    fields(body,['action','ticket','manifest_sha256']);
    const {d,r}=await bound();
    if(r.state!=='claimed')fail('claim-mismatch',409);
-   await assertNativeSeasonGate(query,now,d);
+   await assertGate(now,d);
    if(await find(r.title))return {status:'unexpected-public-post'};
    const admitted=await one(query,'SELECT pack1_patreon_season_admit($1,$2::jsonb) ok',[d.postKey,JSON.stringify(d.placements)]);
    return {status:yes(admitted?.ok)?'admitted':'identity-changed'};
@@ -292,8 +325,8 @@ async function nativeSeasonDeviceAction(body,{query,clock,find,tokenHash,seal,op
    fields(body,['action','ticket','manifest_sha256']);
    const {d,r}=await bound();
    if(r.state!=='handoff')fail('claim-mismatch',409);
-   await assertNativeSeasonGate(query,now,d);
-   const confirmed=await one(query,'SELECT pack1_patreon_season_native_confirm($1,$2::jsonb) ok',[d.postKey,JSON.stringify(d.placements)]);
+   await assertGate(now,d);
+   const confirmed=guide?await one(query,'SELECT pack1_patreon_guide_native_confirm($1) ok',[d.postKey]):await one(query,'SELECT pack1_patreon_season_native_confirm($1,$2::jsonb) ok',[d.postKey,JSON.stringify(d.placements)]);
    return {status:yes(confirmed?.ok)?'publish-confirmed':'identity-changed'};
   }
   case 'season-native-queued':
@@ -314,7 +347,7 @@ async function nativeSeasonDeviceAction(body,{query,clock,find,tokenHash,seal,op
   case 'season-native-find':{
    fields(body,['action','post_key']);
    const r=await nativeReceipt(query,body.post_key);
-   if(!pending(r))fail('receipt-not-pending',409);
+   if(!pending(r)||r.kind!==kind)fail('receipt-not-pending',409);
    const found=await find(r.title);
    return {found:found?{title:r.title,...validPublication(found,r,clock())}:null};
   }
@@ -322,7 +355,7 @@ async function nativeSeasonDeviceAction(body,{query,clock,find,tokenHash,seal,op
    fields(body,['action','post_key','url','publishedAt','body_sha256','manifest_sha256','visualVerified']);
    const r=await nativeReceipt(query,body.post_key);
    if(r?.state==='verified')return {status:'already-verified'};
-   if(!pending(r)||body.visualVerified!==true||r.native_body_sha256!==body.body_sha256||r.native_manifest_sha256!==body.manifest_sha256||!checkNativePackage(nativeRead(r)))fail('receipt-not-verified',409);
+   if(!pending(r)||r.kind!==kind||body.visualVerified!==true||r.native_body_sha256!==body.body_sha256||r.native_manifest_sha256!==body.manifest_sha256||!checkNativePackage(nativeRead(r)))fail('receipt-not-verified',409);
    const found=validPublication(await find(r.title),r,clock());
    if(found.url!==body.url||found.publishedAt!==body.publishedAt)fail('receipt-not-verified',409);
    const done=await one(query,'SELECT pack1_patreon_season_finish($1,$2,$3::timestamptz) ok',[r.post_key,found.url,found.publishedAt]);
