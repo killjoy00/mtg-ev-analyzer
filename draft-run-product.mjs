@@ -511,10 +511,11 @@ function renderResult() {
     ${dailyValidationConfirmation?`<div class="run-validation-success" role="status" data-daily-validation-confirmation><strong>Score added to today's leaderboard</strong>${dailyValidationConfirmation.standing?`<span>#${dailyValidationConfirmation.standing.rank} of ${dailyValidationConfirmation.standing.total}${dailyValidationConfirmation.standing.percentile?` · Top ${dailyValidationConfirmation.standing.percentile}%`:''}</span>`:''}<a class="text-button" href="${gameUrl('board=daily')}">View leaderboard</a></div>`:''}
     ${run.day?dailySharePanelMarkup():''}
     ${rankingStateMarkup(run)}
+    ${run.day&&!run.leaderboard_eligible?`<button class="button secondary" id="run-career">${['username_taken','username_required','name_not_allowed'].includes(run.ranking_identity?.reason)?'Choose display name to add score':hasAccountSession()?'Add score to leaderboard':'Sign in to add score'}</button>`:''}
     ${dailySetCompleteMarkup()}
     ${run.comparison&&run.comparison.kind!=='creator'?`<p class="run-friend">${run.comparison.exact?`You: ${run.score} · ${esc(run.comparison.name)}: ${run.comparison.score}`:'You and your friend played different packs, so the scores aren’t directly comparable.'}</p>`:''}
     ${creator?.creator_post_run_note?`<blockquote class="run-friend"><strong>${esc(creator.name)} after the run:</strong> “${esc(creator.creator_post_run_note)}”</blockquote>`:''}
-    <div class="run-result-actions"><a class="button primary" data-next-daily-action href="${repeat.href}">${repeat.label}</a>${run.day||run.practice_filters?'':'<button class="button secondary" id="run-share">Challenge a friend</button><button class="button secondary" id="run-copy-result" type="button">Copy result</button>'}<a class="button secondary" href="${gameUrl('board=daily')}">Leaderboard</a><button class="button secondary" id="run-career">${run.day&&!run.leaderboard_eligible?(['username_taken','username_required','name_not_allowed'].includes(run.ranking_identity?.reason)?'Choose display name to add score':hasAccountSession()?'Add score to leaderboard':'Sign in to add score'):'View your stats'}</button></div>
+    <div class="run-result-actions"><a class="button primary" data-next-daily-action href="${repeat.href}">${repeat.label}</a>${run.day||run.practice_filters?'':'<button class="button secondary" id="run-share">Challenge a friend</button><button class="button secondary" id="run-copy-result" type="button">Copy result</button>'}<a class="button secondary" href="${gameUrl('board=daily')}">Leaderboard</a>${run.day&&!run.leaderboard_eligible?'':'<button class="button secondary" id="run-career">View your stats</button>'}</div>
     ${run.day?'<p data-all-dailies hidden><a class="text-button" href="./">All Dailies</a></p>':''}
     ${run.day&&!run.comparison&&!run.creator_challenge_id&&!creator?`<div class="sponsor-result" data-sponsor-run="${esc(run.id)}" data-sponsor-slot="daily_result:${esc(run.environment)}" hidden></div>`:''}
     <h2>Your ${runLength()} picks</h2><ol class="run-review-list">${run.answers.map((a,i)=>{const {cards,trophy}=reviewCards(a);return `<li><button data-review="${i}"><span>${i+1}</span>${cards}<div><strong>${esc(setName(a.puzzle.set_id))} · Pick ${a.pickNumber}</strong><small>${esc(a.selectedName)}${a.historicalMatch?' · Trophy match':trophy?` · Trophy pick: ${esc(trophy.name)}`:''}</small></div><b>${a.score}</b></button></li>`;}).join('')}</ol>
@@ -530,7 +531,7 @@ function renderResult() {
 export async function returnToValidatedDaily(runId,{standing=null,confirmed=true}={}) {
   styles();
   await loadSetNames();
-  if(!run||run.id!==runId||!run.complete)run=await api(`/v1/runs/${runId}`);
+  if(!confirmed||!run||run.id!==runId||!run.complete)run=await api(`/v1/runs/${runId}`);
   if(!run?.day||!run?.complete)throw new Error('Couldn’t load your Daily result.');
   environment=run.environment||environment;
   selection=null;review=null;savePendingReveal(null);
