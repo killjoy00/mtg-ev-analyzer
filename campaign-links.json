@@ -45,6 +45,13 @@
     "medium": "social"
   },
   {
+    "slug": "startrek",
+    "destination": "/?game=draft-run&set=latest&daily=1",
+    "source": "lrcast",
+    "campaign": "startreklaunch",
+    "medium": "reddit"
+  },
+  {
     "slug": "tcg",
     "destination": "/",
     "source": "reddit",
