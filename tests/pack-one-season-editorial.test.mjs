@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {seasonResultsDue,midseasonDue,collectSeasonResults,collectMidseasonGuide,SEASON_FEATURED_SQL,summarizeGuideDecisions,guideGameOutcomes,seasonPostMetadata,PERFECT_AWARDS_SQL,CLOSED_SEASON_SQL} from '../scripts/pack-one-season-editorial.mjs';
 import {seasonResultsMarkup,midseasonGuideMarkup} from '../scripts/pack-one-season-render.mjs';
-import {SEASON_WRAP_SQL,collectSeasonWrap,championshipRace} from '../scripts/pack-one-season-wrap.mjs';
+import {SEASON_WRAP_SQL,SEASON_PARTICIPATION_SQL,collectSeasonWrap,collectSeasonParticipation,championshipRace} from '../scripts/pack-one-season-wrap.mjs';
 import {midseasonGuideContent,seasonGuideReviewMarkup} from '../admin/patreon-season-review.mjs';
 import {seasonTrophyMainColors} from '../worker/trophy-decks.mjs';
 import {validateSeasonPrepared} from '../weekly-patreon-contract.mjs';
@@ -51,6 +51,7 @@ test('season collector waits for privacy cutoff and reuses rating, fixed boards,
   if(sql.includes('pack1_results_launch'))return {rows:[{active:true,launch_at:'2026-11-16T15:33:00Z',first_publication_at:'2026-11-30T15:33:00Z'}]};
   if(sql.includes('WITH day_scores'))return {rows:tied};
   if(sql===SEASON_WRAP_SQL)return {rows:[{summary:{players:2,completed:126,perfect:6},scheduled_count:90,formats:FORMATS.map(environment=>({environment,players:2,completed:42,perfect:2,average_score:98})),toughest:[],attendance:[{...tied[0],completed:63,matched:63},{...tied[1],completed:63,matched:63}]}]};
+  if(sql===SEASON_PARTICIPATION_SQL)return {rows:[{players:5,completed:150,perfect:8,picks:1200,matches:600,average_score:85.2,invalid_runs:0}]};
   if(sql===PERFECT_AWARDS_SQL)return {rows:[{...tied[0],environment:'latest',perfect_days:3},{...tied[1],environment:'latest',perfect_days:3}]};
   if(sql.includes('SELECT auth_user_id::text AS auth_id FROM account_links'))return {rows:args[0]===user?[{auth_id:auth}]:[]};
   throw Error('unexpected fixture SQL');
@@ -62,6 +63,9 @@ test('season collector waits for privacy cutoff and reuses rating, fixed boards,
  assert.deepEqual(result.article.seasonBoards.map(b=>b.environment),FORMATS);
  assert.equal(result.article.seasonBoards[0].rows[1].name,'Anonymous player');
  assert.equal(result.article.perfectAwards.length,2);
+ assert.equal(result.article.wrap.participation.completed,150);
+ assert.equal(result.article.wrap.participation.matches,600);
+ assert.equal(calls.find(c=>c.sql===SEASON_WRAP_SQL).args[3],null);
  assert.equal(result.article.perfectAwards[1].name,'Anonymous player');
  assert.ok(!JSON.stringify(result.article).includes(hidden));assert.ok(!JSON.stringify(result.article).includes('Fixture Hidden'));
  assert.equal(calls.filter(c=>c.sql.includes('WITH day_scores')).length,3);
@@ -76,7 +80,7 @@ test('season collector waits for privacy cutoff and reuses rating, fixed boards,
  assert.match(seasonResultsMarkup({...result.article,nextSetName:'Set <One>'},brand),/Set &lt;One&gt; is live!/);
  assert.equal((html.match(/class="weekly-winner"/g)||[]).length,6);
  assert.ok(html.indexOf('Draft Run')<html.indexOf('Powered Cube')&&html.indexOf('Powered Cube')<html.indexOf('Latest Set'));
- assert.match(html,/Most Perfect Dailies/);assert.match(html,/Most Dailies Completed/);assert.match(html,/Top Five in All Three/);assert.doesNotMatch(html,/every-Daily club/);assert.doesNotMatch(html,/Fixture Hidden/);
+ assert.match(html,/Most Perfect Dailies/);assert.doesNotMatch(html,/Most Dailies Completed|Perfect Attendance/);assert.match(html,/Top Five in All Three/);assert.doesNotMatch(html,/every-Daily club/);assert.doesNotMatch(html,/Fixture Hidden/);
 });
 const cards=[{id:'a',name:'Fixture A',mana_cost:'{1}{W}',type_line:'Creature',image_url:'https://cards.scryfall.io/normal/front/a/a/a.jpg',rarity:'common',model_probability:.4},
  {id:'b',name:'Fixture B',mana_cost:'{1}{G}',type_line:'Creature',image_url:'https://cards.scryfall.io/normal/front/b/b/b.jpg',rarity:'common',model_probability:.6}];
@@ -123,8 +127,9 @@ test('attendance award recognizes all highest totals, perfect attendance require
    throw Error('unexpected SQL');
   };
   const wrap=await collectSeasonWrap(query,params,placements,async()=> 'Fixture');
-  assert.equal(wrap.attendance[0].everyDaily,everyDaily);
-  assert.equal(wrap.attendance[0].completed,90);assert.equal(placements.length,1);
+  assert.equal(wrap.attendance.length,everyDaily?1:0);
+  if(everyDaily){assert.equal(wrap.attendance[0].everyDaily,true);assert.equal(wrap.attendance[0].completed,90);}
+  assert.equal(placements.length,everyDaily?1:0);
  }
 });
 test('a narrow race uses actual rating rather than falsely claiming a rounded tie',()=>{
@@ -187,4 +192,17 @@ test('rarity comparison provides another supported guide when color-context evid
  assert.ok(result);assert.equal(result.insight.theme,'rarity-choice');
  assert.equal(result.insight.first.sample,15);assert.equal(result.insight.second.sample,15);
  assert.equal(result.insight.deckEvidence,null);
+});
+
+test('participation uses persisted Daily sessions including guests, independent of grading model',async()=>{
+ const params=['2026-12-01','2026-12-30','{mixed,powered-cube,latest}',null];
+ const row={players:4,completed:10,perfect:2,picks:80,matches:41,average_score:80.2,invalid_runs:0};
+ const query=async(sql,args)=>{assert.equal(sql,SEASON_PARTICIPATION_SQL);assert.equal(args.length,3);return {rows:[row]};};
+ assert.deepEqual(await collectSeasonParticipation(query,params),{players:4,completed:10,perfect:2,picks:80,matches:41,average:80.2});
+ await assert.rejects(()=>collectSeasonParticipation(async()=>({rows:[{...row,invalid_runs:1}]}),params),/season-participation-inconsistent/);
+ assert.match(SEASON_PARTICIPATION_SQL,/result_persisted_at IS NOT NULL/);
+ assert.match(SEASON_PARTICIPATION_SQL,/NOT coalesce\(measurement_qa,false\)/);
+ assert.doesNotMatch(SEASON_PARTICIPATION_SQL,/corpus_version|username_owned/);
+ assert.match(SEASON_WRAP_SQL,/\$4::text\[\] IS NULL/);
+ assert.match(SEASON_WRAP_SQL,/adm\.role='owner'/);
 });

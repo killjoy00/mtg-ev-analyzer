@@ -53,6 +53,11 @@ try{
  const aggregate=await first(SEASON_WRAP_SQL,[fixtureDay,fixtureDay,'{mixed,powered-cube,latest}','{season-fixture}']);
  const parse=v=>typeof v==='string'?JSON.parse(v):v;
  assert.deepEqual(parse(aggregate.summary),{players:3,completed:3,perfect:1});
+ await q("UPDATE scores SET details_json=jsonb_build_object('corpus_version','older-season-fixture') WHERE player_id=$1 AND challenge_date=$2::date AND mode='draft_run'",[a.player,fixtureDay]);
+ const allCorpora=await first(SEASON_WRAP_SQL,[fixtureDay,fixtureDay,'{mixed,powered-cube,latest}',null]);
+ assert.deepEqual(parse(allCorpora.summary),{players:3,completed:3,perfect:1});
+ const restricted=await first(SEASON_WRAP_SQL,[fixtureDay,fixtureDay,'{mixed,powered-cube,latest}','{season-fixture}']);
+ assert.deepEqual(parse(restricted.summary),{players:2,completed:2,perfect:0});
  assert.equal(parse(aggregate.attendance).length,3);assert.equal(parse(aggregate.toughest).length,0);
  const placements=[a,b,c].map(({auth_id,name})=>({auth_id,name}));
  await q('INSERT INTO results_preferences(auth_user_id,exclude_publications) VALUES($1,true)',[b.auth_id]);

@@ -87,3 +87,13 @@ test('a published day retains its existing post and media when future copy chang
  assert.throws(()=>retainPublishedDesktopFeed(feed,{...existing,campaign_id:'other'}),/receipt-invalid/);
  await assert.rejects(()=>verifyDesktopFeed(existing,{now,find:async()=>null}),/published-post-missing/);
 });
+
+import {runWeeklyPickFeed,weeklyPickGate} from '../scripts/patreon-weekly-pick-feed.mjs';
+test('an exact owner-canceled edition never renders or refreshes a publishable feed on either eligible day',async()=>{
+ for(const now of [new Date('2026-12-09T16:00:00Z'),new Date('2026-12-10T16:00:00Z')]){
+  const gate=weeklyPickGate(now),never=()=>assert.fail('canceled edition must not generate or publish');
+  const record={version:2,kind:'pick-of-week-canceled',status:'owner-canceled',publication_day:gate.publication_day,week_start:gate.start,week_end:gate.end};
+  const result=await runWeeklyPickFeed({now,env:{GITHUB_EVENT_NAME:'schedule'},attest:async()=>{},read:async()=>({content:Buffer.from(JSON.stringify(record)).toString('base64')}),write:never,readRows:never,find:never,render:never});
+  assert.equal(result.status,'owner-canceled');
+ }
+});
