@@ -8,7 +8,7 @@ const uid='11111111-1111-4111-8111-111111111111';
 const day=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const creative=(slot)=>({placement:slot,campaign_id:uid,view_id:'22222222-2222-4222-8222-222222222222',expires_at:new Date(Date.now()+240000).toISOString(),sponsor:'Your Brand',disclosure:'Presented by Your Brand',message:'',cta:'Visit sponsor',destination:'https://example.invalid/',logo_path:'/assets/sponsors/fixture-logo.png'});
 const rows=['ManaCurve','TrophyChaser','CubeCrafter','Topdeck','DraftFan','LandDrop'].map((display_name,i)=>({rank:i+1,display_name,score:99-i*2,days:1,profile_key:null}));
-for(const [kind,width,height] of [['desktop',1440,1050],['mobile',390,844]]){
+for(const [kind,width,height] of [['mobile',390,844],['desktop',1440,1050]]){
  for(const theme of ['light']){
   const context=await browser.newContext({viewport:{width,height},deviceScaleFactor:2});
   await context.addInitScript(t=>localStorage.setItem('packone-appearance-v1',t),theme);
@@ -73,7 +73,28 @@ for(const [kind,width,height] of [['desktop',1440,1050],['mobile',390,844]]){
    await page.goto(base+'/?game=draft-run&board=daily');
    await page.locator('.run-board').waitFor();
    await page.waitForTimeout(600);
-   await page.locator('.run-board').evaluate(node=>{const p=document.createElement('p');p.className='fixture-presenter';p.textContent='Presented by Your Brand';const heading=node.querySelector('h1,h2');if(heading)heading.after(p);else node.prepend(p);});
+   // Isolated example placement: after the actual board filters, before scores.
+   const rankings=page.locator('.run-board > ol');
+   await rankings.waitFor({state:'visible'});
+   await rankings.evaluate((list,mobile)=>{
+     const ad=document.createElement('aside');
+     ad.className='fixture-leaderboard-sponsor';
+     ad.setAttribute('aria-label','Leaderboard sponsorship');
+     Object.assign(ad.style,{width:'100%',boxSizing:'border-box',margin:'16px 0 18px',background:'#f7f9fc',border:'1px solid var(--line)',overflow:'hidden'});
+     const img=document.createElement('img');
+     img.src=mobile?'/assets/sponsors/fixture-mobile.png':'/assets/sponsors/fixture-desktop.png';
+     img.alt='Your Brand — sample leaderboard sponsor';
+     Object.assign(img.style,{display:'block',width:'100%',height:'auto',aspectRatio:mobile?'2 / 1':'4 / 1',maxHeight:mobile?'150px':'184px',objectFit:'contain'});
+     ad.append(img);list.before(ad);
+   },kind==='mobile');
+   const boardAd=page.locator('.fixture-leaderboard-sponsor');
+   await boardAd.locator('img').evaluate(img=>img.decode());
+   const adBox=await boardAd.boundingBox(),listBox=await rankings.boundingBox();
+   const filtersBox=await page.locator('.run-board-periods').boundingBox();
+   assert.ok(adBox&&listBox&&filtersBox&&adBox.y>=filtersBox.y+filtersBox.height-1&&adBox.y+adBox.height<=listBox.y+1,'banner must be above ranks and below filters');
+   assert.ok(adBox.width>=width*(kind==='mobile'?.80:.40)&&adBox.height>=90&&adBox.height<=186,'banner must have a prominent compact footprint');
+   assert.equal(await page.locator('.run-board .fixture-presenter').count(),0);
+   await page.evaluate(()=>document.fonts.ready);
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
    await page.screenshot({path:dest+'/'+kind+'-leaderboard.png',fullPage:true,animations:'disabled'});
   }
