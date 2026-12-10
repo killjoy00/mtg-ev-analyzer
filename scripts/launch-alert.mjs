@@ -23,11 +23,20 @@ async function json(fetcher,url,token,body,method=body?'POST':'GET') {
   return d;
 }
 
-export function parseGatewayEvent(row) {
+// Keep classification and validation on the same authoritative source payload.
+function gatewayEventSource(row) {
   let p=row?.source;
   if(typeof p==='string')try{p=JSON.parse(p);}catch{return null;}
   if(!p||typeof p!=='object')try{p=JSON.parse(row?.$metadata?.message);}catch{return null;}
-  if(!p||typeof p!=='object'||p.event!=='gateway_request'||![.1,1].includes(p.sample_rate)||!Number.isInteger(p.status)||p.status<100||p.status>599||!Number.isFinite(p.duration_ms)||p.duration_ms<0)return null;
+  return p&&typeof p==='object'?p:null;
+}
+const NON_REQUEST_GATEWAY_EVENTS=new Set([
+  'quota_handler','quota_handler_start','quota_commit_wait',
+  'quota_alarm','quota_alarm_start','quota_alarm_commit_wait',
+]);
+export function parseGatewayEvent(row) {
+  const p=gatewayEventSource(row);
+  if(!p||p.event!=='gateway_request'||![.1,1].includes(p.sample_rate)||!Number.isInteger(p.status)||p.status<100||p.status>599||!Number.isFinite(p.duration_ms)||p.duration_ms<0)return null;
   const duration=value=>Number.isFinite(value)&&value>=0?value:0;
   const boundedTiming=value=>Number.isFinite(value)&&value>=0&&value<=600000?Math.round(value):null;
   const integer=value=>Number.isInteger(value)&&value>=0&&value<=100?value:null;
@@ -127,16 +136,42 @@ export function parseNeonUsage(data) {
   return {compute_cu_hours:compute/3600,egress_bytes:egress};
 }
 
+// The provider has returned a quota diagnostic even under an exact
+// event=gateway_request filter. Do not just drop it from the narrow page:
+// re-read the full structured service window with the same coverage checks,
+// reconcile the narrow request IDs, and validate each actual request strictly.
+// Unknown, malformed, incomplete or conflicting events still fail closed.
+function classifyGatewayRows(rows) {
+  const requests=new Map();let mixed=false;
+  for(const row of rows) {
+    const source=gatewayEventSource(row);
+    if(NON_REQUEST_GATEWAY_EVENTS.has(source?.event)) {mixed=true;continue;}
+    if(source?.event!=='gateway_request')throw Error('Unexpected gateway event schema (unrecognized event)');
+    const event=parseGatewayEvent(row);
+    if(!event?.id)throw Error('Unexpected gateway event schema (gateway_request)');
+    requests.set(event.id,event);
+  }
+  return {requests,mixed};
+}
 export async function queryEvents(fetcher,token,account,from,to) {
   const url=`https://api.cloudflare.com/client/v4/accounts/${account}/workers/observability/telemetry/query`;
-  const result=await collectVerifiedTelemetry({from,to,pageSize:GATEWAY_PAGE_SIZE,maxPages:GATEWAY_MAX_PAGES,maxRequests:64,
+  const service={key:'$metadata.service',operation:'eq',type:'string',value:'pack1-gateway'};
+  const collect=async(broad)=>collectVerifiedTelemetry({from,to,pageSize:GATEWAY_PAGE_SIZE,maxPages:GATEWAY_MAX_PAGES,maxRequests:64,
     fetchPage:async({from:begin,to:end,limit,offset})=>{
-      const body={queryId:'pack1-launch-watch',timeframe:{from:begin,to:end},dry:true,limit,view:'events',parameters:{datasets:['cloudflare-workers'],filterCombination:'and',filters:[{key:'$metadata.service',operation:'eq',type:'string',value:'pack1-gateway'},{key:'event',operation:'eq',type:'string',value:'gateway_request'}]}};
+      const eventFilter=broad?{key:'event',operation:'exists',type:'string'}:{key:'event',operation:'eq',type:'string',value:'gateway_request'};
+      const body={queryId:broad?'pack1-launch-watch-structured':'pack1-launch-watch',timeframe:{from:begin,to:end},dry:true,limit,view:'events',parameters:{datasets:['cloudflare-workers'],filterCombination:'and',filters:[service,eventFilter]}};
       if(offset){body.offset=offset;body.offsetDirection='next';}
       const data=await json(fetcher,url,token,body);
       return {events:data.result?.events?.events,level:data.result?.statistics?.abr_level??data.result?.run?.statistics?.abr_level};
     }});
-  return result.rows.map(row=>{const event=parseGatewayEvent(row);if(!event?.id)throw Error('Unexpected gateway event schema');return event;});
+  const narrow=classifyGatewayRows((await collect(false)).rows);
+  if(!narrow.mixed)return [...narrow.requests.values()];
+  const broad=classifyGatewayRows((await collect(true)).rows);
+  for(const [id,event] of narrow.requests) {
+    if(!broad.requests.has(id)||JSON.stringify(broad.requests.get(id))!==JSON.stringify(event))
+      throw Error('Gateway structured-window reconciliation failed');
+  }
+  return [...broad.requests.values()];
 }
 
 function dedupeEvents(events) {
@@ -433,6 +468,10 @@ export async function scheduleCoverageContinuation(fetcher,env,coverage) {
   const pending=Number(coverage?.pending_windows||0);
   if(!Number.isInteger(pending)||pending<0)throw Error('Invalid pending launch coverage count');
   if(pending===0||coverage?.unrecoverable)return {status:'not_needed',pending_windows:pending};
+  // An independent schedule/watchdog can retry a failed window. Chaining the
+  // same failed query immediately just consumes runners and cannot certify it.
+  if(coverage?.failed_window)return {status:'blocked_window',pending_windows:pending};
+  if(coverage?.state_persisted===false)return {status:'blocked_state',pending_windows:pending};
   if(env.GITHUB_REPOSITORY!=='killjoy00/mtg-ev-analyzer')throw Error('Invalid launch continuation repository');
   const depth=launchContinuationDepth(env);
   if(depth>=MAX_CONTINUATION_DEPTH)return {status:'limit_reached',depth,max_depth:MAX_CONTINUATION_DEPTH,pending_windows:pending};
@@ -465,9 +504,10 @@ export async function run({fetcher=fetch,env=process.env,now=Date.now(),mode='ch
       try {
         const continuation=await scheduleCoverageContinuation(fetcher,env,report.coverage);
         report.coverage.continuation=continuation;
-        if(continuation.status==='limit_reached') {
+        if(['limit_reached','blocked_window','blocked_state'].includes(continuation.status)) {
           report.alerts.push('coverage_continuation_failed');
-          pushError(report,Error('Launch coverage continuation depth limit reached'));
+          pushError(report,Error(continuation.status==='limit_reached'?'Launch coverage continuation depth limit reached':
+            continuation.status==='blocked_window'?'Launch coverage continuation deferred after failed window':'Launch coverage continuation deferred after state persistence failure'));
         }
       } catch(error) {
         report.alerts.push('coverage_continuation_failed');
