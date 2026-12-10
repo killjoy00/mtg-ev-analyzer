@@ -96,7 +96,7 @@ try{
  await q('ROLLBACK TO SAVEPOINT legacy_guide');
  // Exercise the actual new migration in the isolated transaction, including
  // the default dormant fence and its exact future-milestone behavior.
- const additional=readFileSync('migrations/0106_native_patreon_additional_formats.sql','utf8');
+ const additional=readFileSync('migrations/0108_native_patreon_additional_formats.sql','utf8');
  await q(freeze(additional));
  const enabled=()=>first('SELECT pack1_patreon_native_guide_enabled($1::date) ok',[day]);
  assert.equal((await enabled()).ok,'f');

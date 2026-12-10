@@ -132,7 +132,7 @@ test('native reveal uses a compact hierarchy without hiding full comparison card
   assert.match(style('app/draft-run.tsx', 'feedbackComparison'), /gap: spacing\.sm/);
   assert.match(draft, /<RevealComparison/);
   assert.match(draft, /<CardArtwork/);
-  assert.match(draft, /{peersForReview\.players} players/);
+  assert.match(draft, /dailyPeerStatsText\(answer, peersForReview\)/);
   assert.match(draft, /<Progress run=\{run\}/);
   assert.match(draft, /Next pick/);
 });
@@ -163,7 +163,10 @@ test('native Leaderboard copies the website board labels instead of inventing an
   const board = read('src/screens/leaderboard.tsx');
   assert.match(board, /mixed: 'Draft Run', 'powered-cube': 'Cube', latest: 'Latest Set'/);
   assert.match(board, /First attempts only\. Everyone gets the same packs\./);
-  assert.match(board, /Your season rating uses all your first-attempt Daily scores/);
+  assert.match(board, /Every Daily score counts toward your season rating\./);
+  assert.match(board, /Your best three Daily scores this week count toward your ranking\./);
+  assert.match(board, /DAYS PLAYED/);
+  assert.doesNotMatch(board, /You’re ranked after your first Daily\./);
   assert.doesNotMatch(board, /See how the field drafted|Ranked scores come from Pack One/);
   assert.doesNotMatch(board, />LEADERBOARD</);
 });

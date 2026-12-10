@@ -6,6 +6,7 @@ import {requiredSetRounds} from '../draft-run-policy.mjs';
 import {SLOT_FALLBACKS} from '../draft-run-difficulty.mjs';
 import {seededRandom} from '../gameplay.mjs';
 import {EASY_RULE,SELECTION_FEATURE_VERSION} from '../puzzle-selection.mjs';
+import {DAILY_CONTENT_CANDIDATE} from './player-daily-content.mjs';
 
 const bands={easy:'easy',normal:'medium-normal',split:'medium-split',hard:'hard'};
 const slots=Object.fromEntries(Object.entries(bands).map(([a,b])=>[b,a]));
@@ -134,6 +135,7 @@ export function playerDailyReceipt(prepared,selected,tier){
   snapshot_id:ctx.snapshotId,serving_revision:ctx.servingRevision,repeat_tier:tier,
   rounds:selected.map((r,i)=>({round:i+1,puzzle_id:r.puzzle_id,requested_slot:r.requested_slot,served_slot:r.slot,
    predicted_trophy:Number(r.trophy),predicted_score:Number(r.score),slot_fallback:r.requested_slot!==r.slot}))};
+ if(selected.content)receipt.content=selected.content;
  validatePlayerDailyReceipt(receipt,selected.map(r=>r.puzzle_id));
  return receipt;
 }
@@ -145,5 +147,15 @@ export function validatePlayerDailyReceipt(receipt,ids){
       !probability(r.predicted_trophy)||!probability(r.predicted_score)||r.predicted_score<r.predicted_trophy||
       r.slot_fallback!==(r.requested_slot!==r.served_slot)))
   throw Error('Invalid player Daily receipt ordering or identity');
+ if(receipt.content){
+  const {version,cap_stage,floated,cap_relaxed,cap_emergency,accepted,evaluations,starting_balance,ending_balance}=receipt.content;
+  if(version!==DAILY_CONTENT_CANDIDATE.name||![0,1,2].includes(cap_stage)||typeof floated!=='boolean'||
+    ![cap_relaxed,cap_emergency].every(value=>Number.isInteger(value)&&value>=0&&value<=8)||
+    cap_relaxed+cap_emergency>8||(!cap_stage&&cap_relaxed>0)||(cap_stage<2&&cap_emergency>0)||
+    !Number.isInteger(evaluations)||evaluations<1||evaluations>24||
+    !Number.isInteger(accepted)||accepted<0||accepted>=evaluations||
+    ![starting_balance,ending_balance].every(value=>Number.isFinite(value)&&value>=0))
+   throw Error('Invalid Daily content receipt');
+ }
  return receipt;
 }

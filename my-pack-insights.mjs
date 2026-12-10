@@ -7,7 +7,7 @@ let generation=0;
 const mounted=new WeakMap();
 const ENVIRONMENTS=[['mixed','Mixed sets'],['latest','Latest Set'],['powered-cube','Powered Cube']];
 const PERIODS=[['all','All available'],['90d','Last 90 days'],['365d','Last year']];
-const score=v=>v===null||v===undefined?'Not enough to average':Number(v).toFixed(1);
+const score=v=>v===null||v===undefined?'Not enough picks yet':Number(v).toFixed(1);
 const number=v=>Number(v||0).toLocaleString('en-US');
 const INSIGHTS_SET_NAMES=Object.freeze({"stx":"Strixhaven: School of Mages","mid":"Innistrad: Midnight Hunt","vow":"Innistrad: Crimson Vow","neo":"Kamigawa: Neon Dynasty","snc":"Streets of New Capenna","hbg":"Alchemy Horizons: Baldur's Gate","dmu":"Dominaria United","bro":"The Brothers' War","one":"Phyrexia: All Will Be One","sir":"Shadows over Innistrad Remastered","mom":"March of the Machine","ltr":"The Lord of the Rings: Tales of Middle-earth","woe":"Wilds of Eldraine","lci":"The Lost Caverns of Ixalan","ktk":"Khans of Tarkir","mkm":"Murders at Karlov Manor","otj":"Outlaws of Thunder Junction","mh3":"Modern Horizons 3","blb":"Bloomburrow","sos":"Secrets of Strixhaven","dsk":"Duskmourn: House of Horror","fdn":"Foundations","pio":"Pioneer Masters","dft":"Aetherdrift","tdm":"Tarkir: Dragonstorm","fin":"Final Fantasy","eoe":"Edge of Eternities","tla":"Avatar: The Last Airbender","hob":"The Hobbit","msh":"Marvel Super Heroes","tmt":"Teenage Mutant Ninja Turtles","ecl":"Lorwyn Eclipsed","fra":"Reality Fracture","trk":"Star Trek","powered-cube":"Powered Cube"});
 const readableSet=id=>INSIGHTS_SET_NAMES[String(id||'').toLowerCase()]||String(id||'Unknown set').toUpperCase();
@@ -64,7 +64,7 @@ function shortInsightRange(value) {
 function periodLabel(key){return PERIODS.find(x=>x[0]===key)?.[1]||'All available';}
 function labelOf(env){return ENVIRONMENTS.find(x=>x[0]===env)?.[1]||env;}
 function rowText(row,label) {
-  return label+': '+row.count+' picks included; '+(row.average_score===null?'not enough to average':row.average_score.toFixed(1)+' average points');
+  return label+': '+row.count+' picks included; '+(row.average_score===null?'not enough picks yet':row.average_score.toFixed(1)+' average points');
 }
 function barRows(rows,{labelKey='label',valueLabel='picks'}={}) {
   if(!rows.length)return '<p class="my-pack-empty">No picks to show in this group yet.</p>';
@@ -120,7 +120,7 @@ function dnaMarkup(data) {
     '<p class="my-insights-note">No clear pick pattern to show yet.</p>';
   const choices=(data.card_choices?.choices||[]).filter(c=>c.status==='ready');
   const choiceHtml=choices.length?'<details class="my-insights-choice-disclosure"><summary>Card type and rarity counts</summary>'+
-    '<p class="my-insights-note">These counts include only packs with competitive options in both categories, known card details, and the same scoring version. They don’t cover every pick or prove what you prefer.</p>'+
+    '<p class="my-insights-note">We only count packs where both types of cards were viable picks, with known card details and the same scoring rules. They don’t cover every pick or prove what you prefer.</p>'+
     choices.map(v=>{
       const isType=v.id==='card-type',count=number(v.selected?.[isType?'creature':'rare-mythic']||0);
       return '<div class="my-insights-choice-fact"><span>'+esc(isType?'Creature choices':'Rare or mythic choices')+

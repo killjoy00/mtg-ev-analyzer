@@ -5,9 +5,29 @@ import os from 'node:os';
 import path from 'node:path';
 import {playerDailyReleaseSettings,readPlayerDailyRelease,reviewedPlayerDailyRequest,expectedPlayerDailySelection,assertPlayerDailyRuntime,authorizePlayerDailyTransition,verifyProductionPlayerDailyTransition,playerDailyPrecomputeEnabled} from '../scripts/player-daily-release-control.mjs';
 import api from '../worker/draft-run-function.mjs';
+import {authorizePlayerDailyContentTransition,expectedPlayerDailyContent,readPlayerDailyContentRelease,reviewedPlayerDailyContentRequest} from '../scripts/player-daily-release-control.mjs';
 
 const commit='a'.repeat(40),health=active=>({ok:true,service:'draft-run',release_commit:commit,player_daily_selection_enabled:active});
 const approval={mode:'on',owner_approval:'Public owner approval reference for isolated fixture'};
+
+test('Daily content activation and rollback need explicit protected requests while the base mode is preserved',()=>{
+ const original={...health(true)};
+ const active={...original,player_daily_content_enabled:true};
+ assert.ok(['off','on'].includes(readPlayerDailyContentRelease()));
+ assert.equal(reviewedPlayerDailyContentRequest({},'off','on'),null);
+ assert.equal(reviewedPlayerDailyContentRequest({player_daily_content:'on'},'on','on'),'on');
+ assert.throws(()=>reviewedPlayerDailyContentRequest({player_daily_content:'on'},'off','on'),/disagree/);
+ assert.throws(()=>reviewedPlayerDailyContentRequest({player_daily_content:'on'},'on','off'),/requires the player selector/);
+ authorizePlayerDailyContentTransition(original,'off',null);
+ assert.throws(()=>authorizePlayerDailyContentTransition(original,'on','on'),/explicit protected/);
+ assert.throws(()=>authorizePlayerDailyContentTransition(original,'on',null,{protectedRelease:true}),/explicit protected/);
+ authorizePlayerDailyContentTransition(original,'on','on',{protectedRelease:true});
+ authorizePlayerDailyContentTransition(active,'on',null);
+ assert.throws(()=>authorizePlayerDailyContentTransition(active,'off',null,{protectedRelease:true}),/explicit protected/);
+ authorizePlayerDailyContentTransition(active,'off','off',{protectedRelease:true});
+ assert.equal(expectedPlayerDailyContent(['--expect-player-daily-selection=on','--expect-player-daily-content=off']),false);
+ assert.throws(()=>expectedPlayerDailyContent(['--expect-player-daily-content=development']));
+});
 
 test('persistent mode is explicitly dormant or approved, with no implicit activation',()=>{
  assert.equal(playerDailyReleaseSettings({mode:'off'}),'off');

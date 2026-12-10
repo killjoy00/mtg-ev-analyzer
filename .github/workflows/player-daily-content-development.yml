@@ -1,0 +1,89 @@
+name: Daily content development acceptance
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-content-qa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native:
+    if: github.repository == 'killjoy00/mtg-ev-analyzer' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'qa/player-daily-content-')) || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/qa/player-daily-content-')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      PACK1_PLAYER_DAILY_SELECTION: 'on'
+      PACK1_DAILY_CONTENT_CANDIDATE: development
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Check focused Daily contracts
+        env:
+          PACK1_DAILY_CONTENT_CANDIDATE: ''
+        run: node --test tests/player-daily-content-optimizer.test.mjs tests/player-daily-content-live.test.mjs tests/player-daily-integration.test.mjs tests/daily-schedule-concurrency.test.mjs
+      - id: expiry
+        run: echo "expires_at=$(date -u -d '+1 hour' +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+      - name: Provision an expiring isolated copy of production inventory
+        id: copy
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          CI_BRANCH_PREFIX: ci-pr-0-${{ github.run_id }}-${{ github.run_attempt }}-daily_content
+          CI_BRANCH_PARENT: br-orange-feather-ayps8kep
+          CI_BRANCH_EXPIRES: ${{ steps.expiry.outputs.expires_at }}
+          CI_BRANCH_MAX_CU: '2'
+        run: node scripts/create-ci-neon-branch.mjs
+      - name: Prepare complete candidate inventory on the copy
+        env:
+          DATABASE_URL: ${{ steps.copy.outputs.db_url }}
+          CI_BRANCH_ID: ${{ steps.copy.outputs.branch_id }}
+        run: node scripts/verify-daily-content-development.mjs prepare
+      - name: Suspend isolated compute before starting the worker
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          CI_BRANCH_ID: ${{ steps.copy.outputs.branch_id }}
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {setTimeout as pause} from 'node:timers/promises';
+          const branch=process.env.CI_BRANCH_ID;
+          assert.match(branch,/^br-[a-z0-9-]+$/);
+          assert.ok(!['br-orange-feather-ayps8kep','br-twilight-hill-ayffyd2b'].includes(branch));
+          const api='https://console.neon.tech/api/v2/projects/patient-shadow-91417882';
+          const headers={authorization:'Bearer '+process.env.NEON_API_KEY,accept:'application/json'};
+          async function endpoints(){
+            const response=await fetch(api+'/branches/'+branch+'/endpoints',{headers,redirect:'error'});
+            assert.equal(response.status,200);
+            return (await response.json()).endpoints.filter(e=>e.branch_id===branch&&e.type==='read_write');
+          }
+          const rows=await endpoints();
+          assert.equal(rows.length,1);
+          assert.match(rows[0].id,/^ep-[a-z0-9-]+$/);
+          for(let attempt=0;attempt<3;attempt++){
+            const response=await fetch(api+'/endpoints/'+rows[0].id+'/suspend',{headers,method:'POST',redirect:'error'});
+            if(response.ok)break;
+            assert.ok(attempt<2&&[423,503].includes(response.status),'Isolated compute could not be suspended');
+            await pause(2000);
+          }
+          for(let attempt=0;attempt<45;attempt++){
+            const [current]=await endpoints();
+            if(current?.current_state==='idle')process.exit(0);
+            await pause(2000);
+          }
+          throw Error('Isolated compute did not become idle');
+          JS
+      - name: Verify publication, cold and warm runs, rollback and revision race
+        env:
+          DATABASE_URL: ${{ steps.copy.outputs.db_url }}
+          CI_BRANCH_ID: ${{ steps.copy.outputs.branch_id }}
+          PACK1_DAILY_CONTENT_CANDIDATE: 'on'
+        run: node scripts/verify-daily-content-development.mjs run

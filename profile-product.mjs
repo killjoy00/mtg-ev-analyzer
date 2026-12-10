@@ -260,7 +260,7 @@ function settingsMarkup(profile, progress, account, patreon) {
           : patreon?.configured!==true
           ? `<p><strong>Membership status unavailable.</strong><br><span>Pack One can’t verify Patreon right now. Your current access is unchanged.</span></p>`
           : elite
-            ? `<p><strong>Elite active</strong><br><span>Powered Cube practice and custom-set practice are unlocked.</span></p>${patreonAdFree?'<p>Ad-free browsing is included while your membership is connected.</p>':''}`
+            ? `<p><strong>Elite active</strong><br><span>You can practice Powered Cube and choose your sets.</span></p>${patreonAdFree?'<p>Ad-free browsing is included while your membership is connected.</p>':''}`
             : patreon?.connected
               ? `<p><strong>Patreon connected</strong><br><span>Elite unlocks Powered Cube practice and custom-set practice. If you just upgraded on Patreon, check your membership here.</span></p>${patreonAdFree?'<p>Your current paid membership includes ad-free browsing.</p>':''}`
               : `<p><strong>Unlock Elite practice.</strong><br><span>Join on Patreon, then connect your Patreon account here so Pack One can activate the benefits.</span></p>`}
@@ -335,7 +335,7 @@ function profileMarkup(profile, liveCatalog, { own = false, publicKey = null, ac
 
   return `<section class="player-profile-page growth-page" data-profile-key="${esc(publicKey || profile.player.profile_key || '')}">
     <header class="profile-hero">
-      <div><p class="eyebrow">${own ? 'My Pack One' : 'Player Profile'}</p><h1 class="profile-player-name">${esc(profile.player.display_name)}${showcased?achievementMark(showcased.id):''}</h1><p>${own ? 'Your Pack One career, achievements, and account in one place.' : 'A public Pack One career across the Limited archive.'}</p></div>
+      <div><p class="eyebrow">${own ? 'My Pack One' : 'Player Profile'}</p><h1 class="profile-player-name">${esc(profile.player.display_name)}${showcased?achievementMark(showcased.id):''}</h1></div>
       <div class="profile-hero-actions">
         ${heroActions}
       </div>
@@ -347,7 +347,7 @@ function profileMarkup(profile, liveCatalog, { own = false, publicKey = null, ac
       <div><span>Best</span><strong>${Number(summary.games||0)>0?Number(summary.best_score||0):'Not yet'}</strong></div>
       <div><span>Daily streak</span><strong>${Number(summary.current_streak || 0)}</strong></div>
       <div class="profile-shared-challenge-stat" title="Results from playing other people’s shared runs."><span>Shared challenges played</span><strong>${esc(formatChallengeRecord(summary))}</strong></div>
-      <div><span>Environments</span><strong>${progress ? `${progress.played}/${progress.total}` : 'Unavailable'}</strong></div>
+      <div><span>Sets</span><strong>${progress ? `${progress.played}/${progress.total}` : 'Unavailable'}</strong></div>
     </div>
 
     ${currentSeasonMarkup(profile,{surface:'public'})}
