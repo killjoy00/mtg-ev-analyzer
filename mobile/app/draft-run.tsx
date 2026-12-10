@@ -32,6 +32,7 @@ import { cardFaceIndicator } from '../../card-faces.mjs';
 import { ScreenArea as SafeAreaView } from '@/src/components/ScreenArea';
 
 import { ensureGuestSession } from '@/src/api/guest';
+import { linkMobileAccount } from '@/src/api/account';
 import {
   createDraftRunShare,
   DAILY_ENVIRONMENT_META,
@@ -647,6 +648,8 @@ function DraftRunScreen({
   const [selected, setSelected] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [rankingError, setRankingError] = useState<string | null>(null);
+  const rankingInFlight = useRef(false);
   const [rolloverNotice, setRolloverNotice] = useState<string | null>(null);
   const [newDailyAvailable, setNewDailyAvailable] = useState(false);
   const [shareError, setShareError] = useState<string | null>(null);
@@ -851,6 +854,39 @@ function DraftRunScreen({
       && current.run.id === token.runId
       && current.run.revision === token.revision
       && (!run || (run.id === token.runId && run.revision >= token.revision));
+  };
+
+  // Only a deliberate tap can publish a completed guest run. Reuse the same
+  // account-link validation anchor as web; never infer consent from sign-in.
+  const addDailyScore = async () => {
+    const current = stateRef.current;
+    if (current.status !== 'ready' || shared || practice || !current.run.complete
+      || current.run.day !== pacificDay() || current.run.leaderboard_eligible
+      || !current.session.accountToken || busy || rankingInFlight.current) return;
+    rankingInFlight.current = true;
+    const token = beginMutation(current);
+    setBusy(true);
+    setRankingError(null);
+    try {
+      const linked = await linkMobileAccount(current.session, current.run.id);
+      if (!mutationStillCurrent(token)) return;
+      if (!linked.validatedDailyScore) {
+        if (['username_required', 'username_taken', 'name_not_allowed'].includes(linked.rankingIdentity?.reason || '')) {
+          setRankingError('Choose a display name, then return here to add your score.');
+          router.push('/account-profile');
+        } else setRankingError('Couldn’t add your score. Try again.');
+        return;
+      }
+      const verified = await loadDraftRun(current.run.id, current.session);
+      if (!mutationStillCurrent(token, verified)) return;
+      commitState({ status: 'ready', run: verified, session: current.session });
+      if (!verified.leaderboard_eligible) setRankingError('Couldn’t confirm your score on the leaderboard. Try again.');
+    } catch (error) {
+      if (mutationStillCurrent(token)) setRankingError(error instanceof Error ? error.message : 'Couldn’t add your score. Try again.');
+    } finally {
+      rankingInFlight.current = false;
+      if (mutationStillCurrent(token)) setBusy(false);
+    }
   };
 
   const refreshMountedRun = async (openCompletedDaily = false) => {
@@ -1413,6 +1449,21 @@ function DraftRunScreen({
               {run.standing.final ? '. Final result.' : '. The board closes at midnight Pacific.'}
             </Text>
           ) : null}
+          {realDaily && !practice && !newDailyAvailable && run.day === pacificDay() && !run.leaderboard_eligible ? (
+            <View style={styles.guestNote}>
+              <Text style={styles.resultBody}>{guest
+                ? 'Sign in to add this score to today’s leaderboard.'
+                : 'Signed in. Add this score to today’s leaderboard when you’re ready.'}</Text>
+              <Pressable accessibilityRole="button" disabled={busy}
+                onPress={() => guest
+                  ? router.push({ pathname: '/account', params: { validateDailyRunId: run.id, environment } })
+                  : void addDailyScore()}
+                style={[styles.secondaryButton, busy && styles.primaryButtonDisabled]}>
+                <Text style={styles.secondaryButtonText}>{guest ? 'Sign in to add this score to the leaderboard' : 'Add score to leaderboard'}</Text>
+              </Pressable>
+              {rankingError ? <Text accessibilityRole="alert" style={styles.actionError}>{rankingError}</Text> : null}
+            </View>
+          ) : null}
           {realDaily ? (
             <View accessibilityLabel={shareDay ? dayShareLabel : 'Share your result'} style={styles.sharePanel}>
               <Text accessibilityRole="header" style={styles.analysisSubhead}>{shareDay ? dayShareLabel : 'Share your result'}</Text>
@@ -1536,18 +1587,6 @@ function DraftRunScreen({
                     ? 'Your result is saved to your Pack One account.'
                     : 'Sign in or create a free account to add this score to today’s leaderboard and keep your scores across devices.'}
             </Text>
-            {!shared && !practice && !state.session.accountToken ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => router.push({
-                  pathname: '/account',
-                  params: { validateDailyRunId: run.id, environment },
-                })}
-                style={styles.secondaryButton}
-              >
-                <Text style={styles.secondaryButtonText}>Sign in to add this score to the leaderboard</Text>
-              </Pressable>
-            ) : null}
           </View>
         </ScrollView>
       </SafeAreaView>

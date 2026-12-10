@@ -38,8 +38,9 @@ function run(environment, { complete = false, day = TODAY } = {}) {
 const status = (environments) => ({ day: TODAY, capabilities: [], player: { claimed: false }, daily_streak: 3,
   daily_history: environments.map((environment) => ({ date: TODAY, set_id: environment, mode: 'draft_run', score: 70, run_id: IDS[environment] })) });
 
-async function fixture({ practice = null, environment = 'mixed', guest = false, dailyStatus = status(['mixed']), day = TODAY, simulateRollover = false, stopBeforeConfirm = false, offlineRollover = false } = {}) {
-  const calls = { share: [], replace: [], push: [], dismiss: [], runs: [], starts: [], practiceStarts: [], picks: 0 };
+async function fixture({ practice = null, environment = 'mixed', guest = false, dailyStatus = status(['mixed']), day = TODAY, simulateRollover = false, stopBeforeConfirm = false, offlineRollover = false, rejectRanking = false } = {}) {
+  const calls = { share: [], replace: [], push: [], dismiss: [], runs: [], starts: [], practiceStarts: [], picks: 0, ranks: [] };
+  let ranked = false;
   const practiceRun = (complete) => ({ ...run('mixed', { complete, day: null }), ...practice?.run });
   let clockDay = day;
   let resumeCallback = null;
@@ -65,6 +66,11 @@ async function fixture({ practice = null, environment = 'mixed', guest = false, 
       StyleSheet: { create: (value) => value, absoluteFill: {} }, Text: host('Text'), TextInput: host('TextInput'), View: host('View') },
     'react-native-safe-area-context': { SafeAreaView: host('SafeAreaView') },
     '@/src/api/guest': { ensureGuestSession: async () => session },
+    '@/src/api/account': { linkMobileAccount: async (_session, id) => {
+      calls.ranks.push(id);
+      ranked = !rejectRanking;
+      return { validatedDailyScore: ranked, rankingIdentity: { eligible: true } };
+    } },
     '@/src/storage/session': { readSession: async () => session, subscribeSession: () => () => {} },
     '@/src/api/draftRun': {
       recordDraftRunView: async () => ({ ok: true }),
@@ -81,7 +87,7 @@ async function fixture({ practice = null, environment = 'mixed', guest = false, 
           answers: [], round: 0, revision: 0, complete: false, current: puzzle(0), score: null };
       },
       startPracticeDraftRun: async (_session, options) => { if (!practice) throw new Error('not used'); calls.practiceStarts.push(options); return practiceRun(false); },
-      loadDraftRun: async (id) => { calls.runs.push(id); return run(Object.keys(IDS).find((key) => IDS[key] === id), { complete: true }); },
+      loadDraftRun: async (id) => { calls.runs.push(id); return { ...run(Object.keys(IDS).find((key) => IDS[key] === id), { complete: true }), leaderboard_eligible: ranked && id === IDS[environment] }; },
       submitDraftRunPick: async () => { calls.picks++; return practice ? practiceRun(true) : run(environment, { complete: true, day }); },
       submitDraftRunDecisionReport: async () => ({ ok: true }),
       rerollDraftRun: async () => { throw new Error('not used'); },
@@ -136,6 +142,22 @@ test('a Daily result shares a dated message and the short Daily link, never a "b
     assert.match(screen.text(), /Your final score is the average of your\s+8\s+picks/);
     assert.match(screen.text(), /Other picks earn up to 95 points, depending on how strongly the model supports them relative to its top pick/);
   } finally { await screen.close(); }
+});
+
+test('signed-in unranked Daily can explicitly submit and confirm a score', async () => {
+  const screen = await fixture();
+  try {
+    assert.deepEqual(screen.calls.ranks, [], 'opening the result is not consent');
+    await screen.press('Add score to leaderboard');
+    assert.deepEqual(screen.calls.ranks, [IDS.mixed]);
+    assert.equal(screen.find('Add score to leaderboard'), undefined, 'only a verified ranked result hides the action');
+  } finally { await screen.close(); }
+  const rejected = await fixture({ rejectRanking: true });
+  try {
+    await rejected.press('Add score to leaderboard');
+    assert.match(rejected.text(), /Couldn’t add your score/);
+    assert.ok(rejected.find('Add score to leaderboard'), 'declined validation remains retryable');
+  } finally { await rejected.close(); }
 });
 
 test('the recap shows the trophy pick beside each missed pick', async () => {

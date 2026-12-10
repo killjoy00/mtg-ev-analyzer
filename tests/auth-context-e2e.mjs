@@ -21,6 +21,7 @@ let unverifiedSignin=false;
 let nextLinkNewlyClaimed=false;
 let nextLinkRankingReason=null;
 let csrfLinkFailure=false;
+let rejectDailyValidation=false;
 let linkBodies=[];
 let resendBodies=[];
 let resendCooldown=false;
@@ -93,7 +94,7 @@ await page.route('https://api.packone.pro/growth/**',async route=>{
         ok:true,
         merged:false,
         newlyClaimed:nextLinkNewlyClaimed,
-        validatedDailyScore:Boolean(input.validateDailyRunId),
+        validatedDailyScore:Boolean(input.validateDailyRunId)&&!rejectDailyValidation,
         displayName:'QA Player',
         rankingIdentity:nextLinkRankingReason?{eligible:false,reason:nextLinkRankingReason}:{eligible:true},
       };
@@ -128,7 +129,7 @@ await page.route('https://api.packone.pro/draft/**',async route=>{
     // Deliberately return a standing here. Phase 3 must not display it because
     // linkAccount does not expose standing and the product may not fetch it just
     // to decorate the confirmation.
-    return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(completedRun)});
+    return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(rejectDailyValidation?{...completedRun,leaderboard_eligible:false,standing:null,ranking_identity:{eligible:true}}:completedRun)});
   }
   return route.fulfill({status:404,contentType:'application/json',body:JSON.stringify({error:'Not found.'})});
 });
@@ -147,7 +148,7 @@ await page.route('https://ep-lively-river-b5tky50l.neonauth.c-7.us-east-2.aws.ne
 });
 
 async function fresh({source='nav',validateDailyRunId=null,intent=null,width=390}={}) {
-  signed=false;verificationRequired=false;delaySignup=false;delaySignin=false;delayGoogle=false;googleStartFails=false;unverifiedSignin=false;nextLinkNewlyClaimed=false;nextLinkRankingReason=null;csrfLinkFailure=false;linkBodies=[];resendBodies=[];resendCooldown=false;
+  signed=false;verificationRequired=false;delaySignup=false;delaySignin=false;delayGoogle=false;googleStartFails=false;unverifiedSignin=false;nextLinkNewlyClaimed=false;nextLinkRankingReason=null;csrfLinkFailure=false;rejectDailyValidation=false;linkBodies=[];resendBodies=[];resendCooldown=false;
   await page.setViewportSize({width,height:width<700?844:900});
   await page.goto(base+'/tests/auth-context-harness.html');
   await page.waitForFunction(()=>Boolean(window.__renderAccount));
@@ -462,6 +463,32 @@ try {
   assert.equal(await page.locator('[data-daily-validation-confirmation] span').count(),0,'standing must be omitted because linkAccount did not expose it');
   assert.deepEqual(linkBodies.at(-1),{validateDailyRunId:runId});
   await page.screenshot({path:'artifacts/ui-post-daily-auth-return-390.png',fullPage:true});
+
+  // A completed but unranked run must stay unranked if the backend declines
+  // explicit validation. The signed-in result still offers a retry.
+  await fresh({source:'nav'});
+  signed=true;rejectDailyValidation=true;
+  // The mocked account response must also establish the first-party signed-in
+  // UI hint that a real successful auth response sets on packone.pro.
+  // The local fixture uses HTTP, so emulate the read-only CSRF hint rather
+  // than asking Chromium to set a production Secure-prefixed cookie over HTTP.
+  await page.evaluate(()=>{
+    const original=Object.getOwnPropertyDescriptor(Document.prototype,'cookie');
+    Object.defineProperty(document,'cookie',{
+      configurable:true,
+      get(){return [original.get.call(document),'__Secure-pack1_csrf=fixture-daily-ranking'].filter(Boolean).join('; ');},
+      set(value){original.set.call(document,value);},
+    });
+  });
+  try {
+    await page.evaluate(async runId=>window.__renderAccount({source:'daily_result',validateDailyRunId:runId}),runId);
+    await page.locator('.run-result-page').waitFor();
+    assert.equal(await page.locator('[data-daily-validation-confirmation]').count(),0);
+    await page.getByRole('button',{name:'Add score to leaderboard',exact:true}).waitFor();
+    assert.deepEqual(linkBodies.at(-1),{validateDailyRunId:runId});
+  } finally {
+    await page.evaluate(()=>{delete document.cookie;});
+  }
 
   // The same return context survives the Google redirect plumbing.
   await fresh({source:'nav'});
