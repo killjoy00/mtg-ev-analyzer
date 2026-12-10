@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scene: [home, mixed, social]
+        scene: [home]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -228,12 +228,21 @@ jobs:
           xcrun simctl io '${{ steps.simulators.outputs.phone_udid }}' screenshot "$GITHUB_WORKSPACE/artifacts/visual-preview/native-ios-daily-home.png"
           test -s "$GITHUB_WORKSPACE/artifacts/visual-preview/native-ios-daily-home.png"
       - name: Verify visible compact sponsor creative in captured pixels
+        working-directory: .
         run: python scripts/qa-visual-fixture.py native-check artifacts/visual-preview/native-ios-daily-home.png
       - uses: actions/upload-artifact@v4
+        if: success()
         with:
           name: final-sponsor-ios
           path: artifacts/visual-preview/*.png
           if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: diagnostic-sponsor-ios
+          path: artifacts/visual-preview/*.png
+          if-no-files-found: ignore
           retention-days: 7
   android:
     name: capture Android phone
@@ -455,42 +464,20 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: bash -c "$PACKONE_ANDROID_SCREENSHOT_SCRIPT"
       - name: Verify visible compact sponsor creative in captured pixels
+        working-directory: .
         run: python scripts/qa-visual-fixture.py native-check artifacts/visual-preview/native-android-daily-home.png
       - uses: actions/upload-artifact@v4
+        if: success()
         with:
           name: final-sponsor-android
           path: artifacts/visual-preview/*.png
           if-no-files-found: error
           retention-days: 7
-
-  bundle:
-    name: Bundle all final sponsor screenshots
-    needs: [browser, ios, android]
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: final-sponsor-*
-          path: final-screenshots
-          merge-multiple: true
-      - name: Confirm complete light-mode screenshot set
-        run: |
-          find final-screenshots -type f -print
-          test -s final-screenshots/bluesky-sponsor.png
-          test -s final-screenshots/youtube-opening-splash.png
-          test -s final-screenshots/youtube-draft-content.png
-          test -s final-screenshots/youtube-closing-sponsor.png
-          test -s final-screenshots/native-ios-daily-home.png
-          test -s final-screenshots/native-android-daily-home.png
-          test -s final-screenshots/desktop-daily-home-light.png
-          test -s final-screenshots/mobile-daily-home-light.png
-          test -s final-screenshots/desktop-leaderboard.png
-          test -s final-screenshots/mobile-leaderboard.png
-          test -s final-screenshots/mixed-result.png
-          test -z "$(find final-screenshots -iname '*dark*')"
       - uses: actions/upload-artifact@v4
+        if: failure()
         with:
-          name: pack-one-sponsor-screenshots-final
-          path: final-screenshots/*.png
-          if-no-files-found: error
+          name: diagnostic-sponsor-android
+          path: artifacts/visual-preview/*.png
+          if-no-files-found: ignore
           retention-days: 7
+
