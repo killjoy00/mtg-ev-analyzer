@@ -2,6 +2,28 @@
 import sys
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
+# Native capture acceptance: fail rather than publish a blank or clipped creative.
+if sys.argv[1]=='native-check':
+    im=Image.open(sys.argv[2]).convert('RGB')
+    w,h=im.size
+    # Look only below the Daily heading; use the distinctive synthetic creative
+    # corner colors, not the app's ordinary blue buttons or presenting logo.
+    colors=((22,143,236),(100,183,245))
+    pix=im.load()
+    marks=[]
+    for y in range(int(h*.45),h,2):
+        for x in range(0,w,2):
+            r,g,b=pix[x,y]
+            if any(abs(r-a)<12 and abs(g-c)<12 and abs(b-d)<12 for a,c,d in colors):
+                marks.append((x,y))
+    assert len(marks)>w*h*.0005, 'Native sponsor creative absent or blank'
+    left=min(x for x,y in marks); right=max(x for x,y in marks)
+    top=min(y for x,y in marks); bottom=max(y for x,y in marks)
+    print('Native sponsor creative bounds:',(left,top,right,bottom),'screen:',(w,h))
+    assert right-left>w*.60, 'Sponsor graphic too narrow or clipped horizontally'
+    assert h*.035<bottom-top<h*.23, 'Sponsor graphic height outside compact range'
+    assert bottom<h*.91, 'Sponsor graphic extends into or beneath navigation'
+    sys.exit(0)
 root = Path.cwd()
 out = root / 'assets/sponsors'
 out.mkdir(parents=True, exist_ok=True)
@@ -258,9 +280,16 @@ else:
     old="{!config.screenshots.fixtures && promotion === 'affiliate' ? ("
     assert s.count(old)==1
     s=s.replace(old,"{(config.screenshots.fixtures || promotion === 'affiliate') ? (",1)
+    old='  const [promotionError, setPromotionError] = useState<string | null>(null);'
+    assert s.count(old)==1
+    s=s.replace(old,old+'\n  const [fixtureAffiliateSize, setFixtureAffiliateSize] = useState<{width:number;height:number} | null>(null);',1)
     old='<View style={styles.affiliatePromo}>'
     assert s.count(old)==1
-    s=s.replace(old,'<View style={[styles.affiliatePromo, config.screenshots.fixtures && {position:"relative",overflow:"hidden",padding:spacing.md}]}>',1)
+    s=s.replace(old,'''<View style={[styles.affiliatePromo, config.screenshots.fixtures && {position:"relative",overflow:"hidden"}]}
+            onLayout={config.screenshots.fixtures ? event => {
+              const {width,height}=event.nativeEvent.layout;
+              if (width>0 && height>0) setFixtureAffiliateSize(previous => previous?.width===width && previous?.height===height ? previous : {width,height});
+            } : undefined}>''',1)
     old='accessibilityLabel="Shop Magic on TCGplayer, affiliate link"'
     assert s.count(old)==1
     s=s.replace(old,old+'\n              disabled={config.screenshots.fixtures}\n              importantForAccessibility={config.screenshots.fixtures?"no-hide-descendants":"auto"}',1)
@@ -275,6 +304,6 @@ else:
     s=s.replace(old,'<Text style={[styles.affiliateDisclosure,config.screenshots.fixtures && {opacity:0}]} accessibilityElementsHidden={config.screenshots.fixtures}>',1)
     old='{promotionError ? <Text accessibilityRole="alert" style={styles.promotionError}>'
     assert s.count(old)==1
-    s=s.replace(old,'''{config.screenshots.fixtures ? <View pointerEvents="none" style={[StyleSheet.absoluteFillObject,{backgroundColor:'#f7f9fc',alignItems:'center',justifyContent:'center'}]}><Image source={require('../../assets/images/fixture-sponsor-desktop.png')} style={{width:'100%',height:'100%'}} contentFit="contain" accessibilityLabel="Your Brand, sample presenting partner" /></View> : null}
+    s=s.replace(old,'''{config.screenshots.fixtures && fixtureAffiliateSize ? <Image source={require('../../assets/images/fixture-sponsor-mobile.png')} style={{position:'absolute',top:0,left:0,width:Math.max(0,fixtureAffiliateSize.width-2),height:Math.max(0,fixtureAffiliateSize.height-2),backgroundColor:'#f7f9fc'}} contentFit="contain" accessibilityLabel="Your Brand, sample presenting partner" /> : null}
             {!config.screenshots.fixtures && promotionError ? <Text accessibilityRole="alert" style={styles.promotionError}>''',1)
     p.write_text(s)
