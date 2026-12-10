@@ -9,7 +9,7 @@ import {chromium} from 'playwright';
 import {captureWeeklyEditorial,captureWeeklyRecap,weeklyHtml,loadWeeklyBrand,jpegDimensions} from '../scripts/pack-one-weekly-render.mjs';
 import {buildWeeklyEditorial,weeklyEditorialHtml} from '../scripts/pack-one-weekly-editorial.mjs';
 import {nativePackage,nativeHash} from '../weekly-native-contract.mjs';
-import {scanNativeElements,matchNativeElements,assertNativeCreatorSettings,choosePublic,assertPublicAudience,uploadInlineImage,openBlankNativePost,inspectNativeEditorLayout,nativeNavigationDiagnosticCode,prepareNativePublish,submitNativePublish,inspectDiagnosticProgress,publishNativeInEditor,NATIVE_DIAGNOSTIC_TITLE} from '../scripts/pack-one-weekly-native-editor.mjs';
+import {scanNativeElements,matchNativeElements,assertNativeCreatorSettings,choosePublic,assertPublicAudience,uploadInlineImage,openBlankNativePost,inspectNativeEditorLayout,nativeNavigationDiagnosticCode,prepareNativePublish,submitNativePublish,inspectDiagnosticProgress,publishNativeInEditor,NATIVE_DIAGNOSTIC_TITLE,dismissEditorIntroduction} from '../scripts/pack-one-weekly-native-editor.mjs';
 import {FORMATS,easiestPick} from '../scripts/pack-one-weekly-data.mjs';
 const cardArt='<svg xmlns="http://www.w3.org/2000/svg" width="250" height="350"><rect width="250" height="350" fill="#dce6ed"/><rect x="10" y="12" width="230" height="38" fill="#1e4d7a"/><rect x="10" y="60" width="230" height="160" fill="#94b5ce"/><rect x="10" y="230" width="230" height="108" fill="#fafafa"/></svg>';
 const cards=Array.from({length:13},(_,i)=>({id:'fixture-'+i,name:'Synthetic card '+i,image_url:'https://cards.scryfall.io/normal/front/a/b/fixture-'+i+'.jpg',rarity:i===0?'rare':'common'}));
@@ -624,7 +624,7 @@ test('complete seven-image diagnostic survives paragraph normalization and resum
  const browser=await chromium.launch({headless:true}),local=await mkdtemp(join(tmpdir(),'packone-resume-browser-'));
  try{
   const context=await browser.newContext({viewport:{width:1100,height:900}}),page=await context.newPage();
-  const draftId='123456789',origin='https://www.patreon.com',env={LOCALAPPDATA:local};
+  let draftId='123456789';const origin='https://www.patreon.com',env={LOCALAPPDATA:local};
   const blocks=[{type:'p',text:'Synthetic before'}];
   for(let i=1;i<=7;i++)blocks.push({type:'h3',text:'Synthetic section '+i},{type:'p',text:'Synthetic row '+i},{type:'image',id:'fixture-'+i,alt:'Fixture '+i});
   blocks.push({type:'p',text:'Synthetic after'});
@@ -644,7 +644,7 @@ test('complete seven-image diagnostic survives paragraph normalization and resum
    '<aside><label><input type="radio" name="audience" checked>Everyone</label><label><input type="radio" name="audience">Free and paid members</label></aside>'+
    '<button id="topimage">Image</button><div id="menu" hidden><div>Basics</div><div role="button" tabindex="0" id="image"><span>Image</span></div><div>Paywall</div><div>Video</div><div>Audio</div><div>Others</div><div>Button</div><div>Divider</div><div>Attachments</div></div>'+
    '<div id="upload" role="dialog" hidden><h2>Upload image</h2><button id="select">Select image file</button><input id="file" type="file" accept="image/png" hidden><input placeholder="Type or paste image URL"><button>Cancel</button><button id="confirm" disabled>Confirm</button></div>'+
-   '<script>const body=document.querySelector("#body"),title=document.querySelector("textarea"),wrap=document.querySelector("#wrap"),plus=wrap.querySelector("[data-tag=remirror-floating-insertion-button]"),menu=document.querySelector("#menu"),upload=document.querySelector("#upload"),file=document.querySelector("#file"),confirm=document.querySelector("#confirm");let target=null,blockSecond=false,programmaticCaret=false;const add=Selection.prototype.addRange;Selection.prototype.addRange=function(r){if(r.collapsed)programmaticCaret=true;return add.call(this,r)};document.addEventListener("pointerdown",()=>programmaticCaret=false,true);document.addEventListener("keydown",()=>programmaticCaret=false,true);body.innerHTML=localStorage.getItem("fixture-body")||"<p><br></p>";title.value=localStorage.getItem("fixture-title")||"";const save=()=>{localStorage.setItem("fixture-body",body.innerHTML);localStorage.setItem("fixture-title",title.value)};title.oninput=save;body.oninput=()=>{if(body.querySelectorAll("img").length>0){const spacer=body.querySelector("[data-fixture-spacer]");if(spacer)spacer.remove();else{const p=document.createElement("p");p.setAttribute("data-fixture-spacer","yes");p.innerHTML="<br>";body.prepend(p)}window.fixtureNormalized=(window.fixtureNormalized||0)+1}save()};body.onpaste=e=>{e.preventDefault();body.innerHTML=e.clipboardData.getData("text/html");save()};function locate(){const n=getSelection().anchorNode,p=(n?.nodeType===1?n:n?.parentElement)?.closest("p");if(!p||!body.contains(p)||p.innerText.trim())return;target=p;plus.style.setProperty("--insertion-top",(p.getBoundingClientRect().top-wrap.getBoundingClientRect().top)+"px");plus.style.setProperty("--insertion-height",p.getBoundingClientRect().height+"px");plus.style.display=blockSecond||programmaticCaret?"none":""}document.addEventListener("selectionchange",locate);wrap.addEventListener("mousemove",locate);plus.onclick=()=>{menu.hidden=false};document.querySelector("#topimage").onclick=()=>{localStorage.setItem("fixture-wrong","yes")};document.querySelector("#image").onclick=()=>{menu.hidden=true;upload.hidden=false;confirm.disabled=true;file.value=""};document.querySelector("#select").onclick=()=>file.click();file.onchange=()=>{confirm.disabled=false};confirm.onclick=()=>{const reader=new FileReader();reader.onload=()=>{const img=document.createElement("img");img.src=reader.result;img.style.width="320px";img.style.height="160px";if(!body.querySelector("img")){const figure=document.createElement("figure"),p=document.createElement("p");figure.contentEditable="false";p.append(img);figure.append(p);target.replaceWith(figure)}else target.replaceWith(img);upload.hidden=true;save();if(!localStorage.getItem("fixture-interrupted")){localStorage.setItem("fixture-interrupted","yes");blockSecond=true;plus.style.display="none"}};reader.readAsDataURL(file.files[0])};document.querySelector("#next").onclick=()=>{const article=document.createElement("article");article.innerHTML=body.innerHTML;const h=document.createElement("h1");h.textContent=title.value;document.querySelector("main").replaceChildren(h,article);document.querySelector("aside").remove();document.querySelector("#next").outerHTML="<button>Back</button><button id=publish>Publish</button>";document.querySelector("#publish").onclick=()=>localStorage.setItem("fixture-published","yes")};</script>';
+   '<script>const body=document.querySelector("#body"),title=document.querySelector("textarea"),wrap=document.querySelector("#wrap"),plus=wrap.querySelector("[data-tag=remirror-floating-insertion-button]"),menu=document.querySelector("#menu"),upload=document.querySelector("#upload"),file=document.querySelector("#file"),confirm=document.querySelector("#confirm");let target=null,blockSecond=false,programmaticCaret=false;const add=Selection.prototype.addRange;Selection.prototype.addRange=function(r){if(r.collapsed)programmaticCaret=true;return add.call(this,r)};document.addEventListener("pointerdown",()=>programmaticCaret=false,true);document.addEventListener("keydown",()=>programmaticCaret=false,true);body.innerHTML=localStorage.getItem("fixture-body")||"<p><br></p>";title.value=localStorage.getItem("fixture-title")||"";const save=()=>{localStorage.setItem("fixture-body",body.innerHTML);localStorage.setItem("fixture-title",title.value)};title.oninput=save;body.oninput=()=>{if(body.querySelectorAll("img").length>0){const spacer=body.querySelector("[data-fixture-spacer]");if(spacer)spacer.remove();else{const p=document.createElement("p");p.setAttribute("data-fixture-spacer","yes");p.innerHTML="<br>";body.prepend(p)}window.fixtureNormalized=(window.fixtureNormalized||0)+1}save()};body.onpaste=e=>{e.preventDefault();body.innerHTML=e.clipboardData.getData("text/html");save()};function locate(){const n=getSelection().anchorNode,p=(n?.nodeType===1?n:n?.parentElement)?.closest("p");if(!p||!body.contains(p)||p.innerText.trim())return;target=p;plus.style.setProperty("--insertion-top",(p.getBoundingClientRect().top-wrap.getBoundingClientRect().top)+"px");plus.style.setProperty("--insertion-height",p.getBoundingClientRect().height+"px");plus.style.display=blockSecond||programmaticCaret?"none":""}document.addEventListener("selectionchange",locate);wrap.addEventListener("mousemove",locate);plus.onclick=()=>{menu.hidden=false};document.querySelector("#topimage").onclick=()=>{localStorage.setItem("fixture-wrong","yes")};document.querySelector("#image").onclick=()=>{menu.hidden=true;upload.hidden=false;confirm.disabled=true;file.value=""};document.querySelector("#select").onclick=()=>file.click();file.onchange=()=>{confirm.disabled=false};confirm.onclick=()=>{const reader=new FileReader();reader.onload=()=>{const img=document.createElement("img");img.src=reader.result;img.style.width="320px";img.style.height="160px";if(!body.querySelector("img")){const figure=document.createElement("figure"),p=document.createElement("p");figure.contentEditable="false";p.append(img);figure.append(p);target.replaceWith(figure)}else target.replaceWith(img);upload.hidden=true;save();if(!localStorage.getItem("fixture-interrupted")){localStorage.setItem("fixture-interrupted","yes");blockSecond=true;plus.style.display="none"}};reader.readAsDataURL(file.files[0])};document.querySelector("#next").onclick=()=>{localStorage.setItem("fixture-next","yes");const article=document.createElement("article");article.innerHTML=body.innerHTML;const h=document.createElement("h1");h.textContent=title.value;document.querySelector("main").replaceChildren(h,article);document.querySelector("aside").remove();document.querySelector("#next").outerHTML="<button>Back</button><button id=publish>Publish</button>";document.querySelector("#publish").onclick=()=>localStorage.setItem("fixture-published","yes")};</script>';
   await context.route('https://www.patreon.com/**',route=>{
    const p=new URL(route.request().url()).pathname;
    assert.equal(route.request().frame().page(),page,'no concurrent creator settings or draft tabs');
@@ -695,6 +695,19 @@ test('complete seven-image diagnostic survives paragraph normalization and resum
   assert.equal(await page.getByRole('button',{name:'Publish',exact:true}).isEnabled(),true);
   assert.equal(await page.evaluate(()=>localStorage.getItem('fixture-published')),null);
   assert.equal(await page.evaluate(()=>localStorage.getItem('fixture-wrong')),null);
+  await page.evaluate(()=>{localStorage.clear();localStorage.setItem('fixture-interrupted','yes')});
+  draftId='123456790';
+  const finalBlocks=blocks.slice(0,-1);
+  const finalText=text.slice(0,-1),finalPack={...pack,text_manifest:finalText,body_sha256:nativeHash(finalText)};
+  await page.goto(origin+'/home');
+  const registered=[];
+  const actual=await publishNativeInEditor({session:{context,page},editorial:{...editorial,title:'Owner review fixture',blocks:finalBlocks},media,pack:finalPack,draftOnly:true,diagnosticEnv:env,onDraftOpened:async id=>registered.push(id)});
+  assert.deepEqual(actual,{draftSaved:true,draftId});
+  assert.deepEqual(registered,[draftId]);
+  assert.equal(newDrafts,2);assert.equal(readbacks,3);
+  assert.equal(await page.locator('#body img').count(),7);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('fixture-next')),null,'draft mode never advances to Preview');
+  assert.equal(await page.evaluate(()=>localStorage.getItem('fixture-published')),null);
   await context.close();
  }finally{await browser.close();await rm(local,{recursive:true,force:true});}
 });
@@ -719,5 +732,19 @@ test('final Publish submits once when instant, supports a scoped confirmation, a
    }
    await context.close();
   }
+ }finally{await browser.close();}
+});
+
+test('only uniquely identified informational onboarding can be dismissed; confirmation dialogs are never clicked',async()=>{
+ const browser=await chromium.launch({headless:true});
+ try{
+  const page=await browser.newPage();
+  await page.setContent('<div role="dialog" id="intro"><h2>New features</h2><p>Learn about the editor.</p><button id="dismiss">Got it</button></div><button id="publish">Publish</button><script>window.published=0;document.querySelector("#publish").onclick=()=>window.published++;document.querySelector("#dismiss").onclick=()=>document.querySelector("#intro").remove()</script>');
+  assert.equal(await dismissEditorIntroduction(page),true);
+  assert.equal(await page.evaluate(()=>window.published),0);
+  await page.setContent('<div role="dialog"><h2>New feature</h2><button>Got it</button><button>Confirm</button></div>');
+  assert.equal(await dismissEditorIntroduction(page),false);
+  await page.setContent('<div role="dialog"><h2>Unknown message</h2><button>Got it</button></div>');
+  assert.equal(await dismissEditorIntroduction(page),false);
  }finally{await browser.close();}
 });

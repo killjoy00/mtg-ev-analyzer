@@ -102,7 +102,9 @@ async function runNativeArticleTick({call,capture,openEditor=openNativeCreator,p
    return {status:'queued-awaiting-verification'};
   }catch(error){
    const failure_stage=nativeReviewStage(error?.nativeReviewStage||stage);
-   await request('review',{...params,failure_stage}).catch(()=>{});
+   // A lost response to draft-ready may mean the durable ready receipt already
+   // exists. Do not invalidate the admitted receipt or prevent its email retry.
+   if(!(draftOnly&&stage==='receipt'))await request('review',{...params,failure_stage}).catch(()=>{});
    return {status:'review-'+failure_stage};
   }
  }finally{await session.close();}

@@ -21,6 +21,7 @@ function fixture(){
  const query=async(sql,args=[])=>{
   calls.push(sql);
   const rows=(()=>{
+   if(sql.includes("to_regclass('public.patreon_editorial_review_config')"))return [{ready:false}];
    if(sql.startsWith('SELECT 1 FROM pack1_admins'))return allowed?[{one:'1'}]:[];
    if(sql.startsWith('SELECT paired_at'))return pairing?[{paired_at:now.toISOString()}]:[];
    if(sql.includes('ORDER BY week_end DESC LIMIT 1'))return run?[run]:[];
