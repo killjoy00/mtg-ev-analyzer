@@ -3,6 +3,9 @@ on:
   pull_request:
     paths:
       - 'scripts/pack-one-weekly-*.mjs'
+      - 'scripts/pack-one-remote-*.mjs'
+      - 'scripts/pack-one-guide-presentation.mjs'
+      - 'patreon-presentation-contract.mjs'
       - 'scripts/pack-one-season-*.mjs'
       - 'scripts/pack-one-guide-insight.mjs'
       - 'season-guide-markup.mjs'
@@ -39,6 +42,9 @@ on:
     branches: [main]
     paths:
       - 'scripts/pack-one-weekly-*.mjs'
+      - 'scripts/pack-one-remote-*.mjs'
+      - 'scripts/pack-one-guide-presentation.mjs'
+      - 'patreon-presentation-contract.mjs'
       - 'scripts/pack-one-season-*.mjs'
       - 'scripts/pack-one-guide-insight.mjs'
       - 'season-guide-markup.mjs'
@@ -95,7 +101,7 @@ jobs:
           python -m pip install pyinstaller==6.22.3 tzdata==2026.5
       - name: Validate private recap state machine and desktop adapter
         run: |
-          node --test tests/pack-one-weekly.test.mjs tests/pack-one-weekly-publish.test.mjs tests/pack-one-weekly-paired.test.mjs tests/pack-one-weekly-native.test.mjs tests/pack-one-patreon-publisher.test.mjs tests/pack-one-season-editorial.test.mjs tests/pack-one-season-publisher.test.mjs tests/pack-one-lab-publisher.test.mjs tests/pack-one-native-additional.test.mjs
+          node --test tests/pack-one-weekly.test.mjs tests/pack-one-weekly-publish.test.mjs tests/pack-one-weekly-paired.test.mjs tests/pack-one-weekly-native.test.mjs tests/pack-one-weekly-remote.test.mjs tests/pack-one-patreon-publisher.test.mjs tests/pack-one-season-editorial.test.mjs tests/pack-one-season-publisher.test.mjs tests/pack-one-lab-publisher.test.mjs tests/pack-one-native-additional.test.mjs
           if ($LASTEXITCODE -ne 0) { throw 'Weekly JavaScript contract tests failed' }
           python -m unittest discover -s tests -p test_patreon_weekly_private.py -v
           if ($LASTEXITCODE -ne 0) { throw 'Private bridge contracts failed' }
@@ -130,7 +136,7 @@ jobs:
           Remove-Item dist/weekly-setup/setup-self-test.ok
           if (Test-Path dist/weekly-setup/runtime/WeeklyPrivateBridge.exe) { throw 'Legacy bridge must not ship with draft review' }
           $manifest = Get-Content dist/weekly-setup/runtime/build.json -Raw | ConvertFrom-Json
-          if ($manifest.generation -ne 'draft-review-v1') { throw 'Wrong publisher generation' }
+          if ($manifest.generation -ne 'draft-review-v1' -or $manifest.presentationVersion -ne 1) { throw 'Wrong publisher generation' }
           $layout = Start-Process -FilePath dist/weekly-setup/PackOnePatreonPublisher.exe -ArgumentList '--layout-self-test' -PassThru
           if (!$layout.WaitForExit(45000)) {
             taskkill /PID $layout.Id /T /F
@@ -164,4 +170,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "patreon-publisher-windows-${{ github.sha }}" dist/PackOnePatreonPublisher.zip dist/PublisherSHA256.txt --repo "${{ github.repository }}" --latest=false --target "${{ github.sha }}" --title 'Pack One Patreon Publisher for Windows | Draft review' --notes 'Fresh full Windows release. Close all old publishers and extract into a new folder. Open PackOnePatreonPublisher.exe, generate a new pairing in Pack One Admin > Patreon, and sign into the Pack One Patreon creator account. After the matching protected backend release, enable draft review in Admin, verify the editor, then enable scheduled drafts. Creates drafts and emails review links only; you publish manually. No PostyBirb, old login import, compact update, or database/API token needed. Historical server receipts and old local edition journals are retained.'
+          gh release create "patreon-publisher-windows-${{ github.sha }}" dist/PackOnePatreonPublisher.zip dist/PublisherSHA256.txt --repo "${{ github.repository }}" --latest=false --target "${{ github.sha }}" --title 'Pack One Patreon Publisher for Windows | Remote presentation v1' --notes 'Fresh full Windows release. Close all old publishers and extract into a new folder. Open PackOnePatreonPublisher.exe, generate a new pairing in Pack One Admin > Patreon, and sign into the Pack One Patreon creator account. After the matching protected backend release, enable draft review in Admin, verify the editor, then enable scheduled drafts. Creates drafts and emails review links only; you publish manually. No PostyBirb, old login import, compact update, or database/API token needed. Article copy and graphic layouts are supplied by the reviewed backend; normal format changes do not require another install. Historical server receipts and old local edition journals are retained.'

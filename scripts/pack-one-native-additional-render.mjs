@@ -2,8 +2,8 @@
 // approved midseason guide -> native text with individually captured panels.
 import {buildNativePickEditorial,buildNativeGuidePresentation,additionalNativeHtml,checkNativePickFeed} from '../patreon-native-additional-contract.mjs';
 import {nativeHash} from '../weekly-native-contract.mjs';
-import {captureWeeklyRecap,loadWeeklyBrand,jpegDimensions,STORE_LINKS} from './pack-one-weekly-render.mjs';
-import {seasonEditorialStyles} from '../admin/patreon-season-review.mjs';
+import {captureWeeklyRecap,loadWeeklyBrand,jpegDimensions} from './pack-one-weekly-render.mjs';
+import {guidePanelDocument} from './pack-one-guide-presentation.mjs';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pngMedia=(slot,png)=>{
  if(!Buffer.isBuffer(png)||png.length<100||!png.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))throw Error('native-additional-png');
@@ -11,12 +11,12 @@ const pngMedia=(slot,png)=>{
  if(width<100||height<100||width>2000||height>5000)throw Error('native-additional-dimensions');
  return {...slot,png,width,height};
 };
-export async function captureNativePick(feed,cover,{chromiumImpl}={}){
+export async function captureNativePick(feed,cover,{chromiumImpl,editorial:remoteEditorial=null}={}){
  checkNativePickFeed(feed);
  if(!Buffer.isBuffer(cover)||cover.length<5000||cover.length>12_000_000||nativeHash(cover)!==feed.image_sha256)throw Error('native-pick-cover-mismatch');
  const size=jpegDimensions(cover);
  if(size.width<100||size.height<100||size.width>2000||size.height>5000)throw Error('native-pick-cover-dimensions');
- const editorial=buildNativePickEditorial(feed);
+ const editorial=remoteEditorial||buildNativePickEditorial(feed);
  const chromium=chromiumImpl||(await import('playwright')).chromium;
  const browser=await chromium.launch({headless:true});
  try{
@@ -36,9 +36,7 @@ export async function captureNativePick(feed,cover,{chromiumImpl}={}){
 export async function captureNativeGuide(article,options={}){
  const {editorial,panels}=buildNativeGuidePresentation(article);
  const brand=options.brand||await loadWeeklyBrand();
- const html='<!doctype html><html lang="en"><head><meta charset="utf-8"><style>'+brand.css+'\n'+seasonEditorialStyles+'</style></head><body><main class="weekly-article season-editorial">'+
-  panels.map(x=>'<div id="'+esc(x.id)+'">'+x.html+'</div>').join('')+
-  '<footer class="weekly-footer" id="weekly-footer"><a class="weekly-web" href="'+STORE_LINKS.web+'">Play Pack One · packone.pro</a><div class="weekly-badges"><a class="ios" href="'+STORE_LINKS.ios+'"><img src="'+esc(brand.ios)+'" alt="Download on the App Store"></a><a class="android" href="'+STORE_LINKS.android+'"><img src="'+esc(brand.android)+'" alt="Get it on Google Play"></a></div></footer></main></body></html>';
+ const html=guidePanelDocument(panels,brand);
  const {panels:captured}=await captureWeeklyRecap(article,{...options,brand,panelsOnly:true,panelIds:editorial.media.map(x=>x.id),renderHtml:()=>html});
  return {...editorial,html:additionalNativeHtml(editorial),media:editorial.media.map(x=>pngMedia(x,captured[x.id]))};
 }

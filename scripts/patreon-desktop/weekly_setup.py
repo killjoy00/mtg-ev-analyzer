@@ -93,7 +93,7 @@ def validate_runtime(root):
         if not (root / rel).is_file():
             raise ValueError('Package is incomplete')
     release = json.loads((root / 'runtime/build.json').read_text(encoding='utf-8'))
-    if release.get('generation') != 'draft-review-v1' or (root / 'runtime/WeeklyPrivateBridge.exe').exists():
+    if release.get('generation') != 'draft-review-v1' or release.get('presentationVersion') != 1 or (root / 'runtime/WeeklyPrivateBridge.exe').exists():
         raise ValueError('Fresh draft-review package required')
     revision = release.get('revision', '')
     if not isinstance(revision, str) or len(revision) != 40 or any(c not in '0123456789abcdef' for c in revision):
@@ -300,6 +300,7 @@ LANE_MESSAGES = {
     'receipt-exists': 'Receipt exists; no duplicate', 'queued-awaiting-verification': 'Waiting for public verification',
     'review-required': 'Review required; no duplicate', 'unexpected-public-post': 'Matching public post exists',
     'failed-closed': 'Check failed; no retry of uncertain submission', 'not-connected': 'Not connected yet',
+    'presentation-unavailable': 'Article format unavailable — check Pack One admin',
     'schema-unavailable': 'Backend release pending', 'guide-draft-awaiting-approval': 'Guide awaiting approval',
     'guide-evidence-unavailable': 'Guide evidence unavailable', 'lab-awaiting-approval': 'Article awaiting approval', 'lab-disabled': 'Lab publishing disabled',
     'season-check-failed': 'Season check failed', 'lab-check-failed': 'Lab check failed',

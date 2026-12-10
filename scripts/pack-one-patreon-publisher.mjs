@@ -8,12 +8,13 @@ import * as paired from './pack-one-weekly-private-runner.mjs';
 import {runPairedNativeTick,runPairedNativeSeasonTick,runPairedNativeGuideTick,runPairedNativePickTick,runNativeEditorDiagnostic} from './pack-one-weekly-native-runner.mjs';
 import {openNativeCreator} from './pack-one-weekly-native-editor.mjs';
 import {NATIVE_REVIEW_STAGES} from '../weekly-native-contract.mjs';
+import {PRESENTATION_VERSION} from '../patreon-presentation-contract.mjs';
 
 const STATUSES=new Set([
  'outside-window','waiting-feed','public-confirmed','already-verified','verified',
  'receipt-exists','queued-awaiting-verification','review-required','unexpected-public-post',
  ...NATIVE_REVIEW_STAGES.map(stage=>'review-'+stage),
- 'failed-closed','not-connected','schema-unavailable','guide-draft-awaiting-approval',
+ 'failed-closed','not-connected','schema-unavailable','presentation-unavailable','guide-draft-awaiting-approval',
  'guide-evidence-unavailable','lab-disabled','lab-awaiting-approval','season-check-failed','lab-check-failed','native-disabled','editor-login-required'
 ]);
 export function pickDue(now=new Date()){
@@ -69,8 +70,8 @@ export async function runUnifiedTick({call,bridge,now=new Date(),
 // native article lanes and notification delivery. No bridge fallback.
 export async function runDraftUnifiedTick({call,recap=runPairedNativeTick,pick=runPairedNativePickTick,season=runPairedNativeSeasonTick,guide=runPairedNativeGuideTick}){
  const mode=await call('draft-policy');
- if(mode.status!=='draft-only'){
-  const status=mode.status==='schema-unavailable'?'schema-unavailable':'native-disabled';
+ if(mode.status!=='draft-only'||mode.presentation_version!==PRESENTATION_VERSION){
+  const status=mode.status==='schema-unavailable'?'schema-unavailable':mode.status==='draft-only'?'presentation-unavailable':'native-disabled';
   return {recap:status,pick:status,season:status,guide:status,email:'email-unavailable'};
  }
  const history=await call('status');
@@ -78,7 +79,7 @@ export async function runDraftUnifiedTick({call,recap=runPairedNativeTick,pick=r
  const result={recap:'outside-window',pick:'outside-window',season:'outside-window',guide:'outside-window',email:'email-unavailable'};
  const run=async tick=>{
   try{
-   const r=await tick({call,draftOnly:true});
+   const r=await tick({call,draftOnly:true,remotePresentation:true});
    if(r.status==='draft-ready')return 'draft-ready';
    if(['receipt-exists','queued-awaiting-verification'].includes(r.status))return 'draft-reserved';
    return STATUSES.has(r.status)?r.status:'failed-closed';
@@ -127,7 +128,7 @@ export async function publisherMain({env=process.env,once=false,check=false,conn
    const result=await call('check');
    if(result.status!=='connections-verified')throw Error('publisher-connection-unavailable');
    const mode=await call('draft-policy');
-   if(mode.status==='schema-unavailable'){console.log('pack-one-publisher:draft-schema-unavailable');return;}
+   if(mode.status==='schema-unavailable'||mode.presentation_version!==PRESENTATION_VERSION){console.log('pack-one-publisher:draft-schema-unavailable');return;}
    try{
     const session=await openNativeCreator({env,connect:false});
     await session.close();

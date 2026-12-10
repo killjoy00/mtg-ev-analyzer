@@ -120,10 +120,10 @@ async function getApprovedOrDraft({query,now,loadGuide,collectGuide}){
  if(!frozen&&!await draft(query,s.id))return {status:'outside-window'};
  return {status:'guide-draft-awaiting-approval'};
 }
-export async function seasonDeviceAction(body,{query,clock=()=>new Date(),find,tokenHash,seal,open,metadata,collectResults=collectSeasonResults,collectGuide=collectMidseasonGuide,loadGuide=loadReviewedGuide}){
+export async function seasonDeviceAction(body,{query,clock=()=>new Date(),find,tokenHash,seal,open,metadata,collectResults=collectSeasonResults,collectGuide=collectMidseasonGuide,loadGuide=loadReviewedGuide,draftMode=false}){
  if(!await ready(query))return {status:'schema-unavailable',pending:[]};
- if(typeof body.action==='string'&&body.action.startsWith('season-guide-native-'))return nativeSeasonDeviceAction({...body,action:body.action.replace('season-guide-native-','season-native-')},{query,clock,find,tokenHash,seal,open,collectResults,collectGuide,loadGuide,guide:true});
- if(typeof body.action==='string'&&body.action.startsWith('season-native-'))return nativeSeasonDeviceAction(body,{query,clock,find,tokenHash,seal,open,collectResults});
+ if(typeof body.action==='string'&&body.action.startsWith('season-guide-native-'))return nativeSeasonDeviceAction({...body,action:body.action.replace('season-guide-native-','season-native-')},{query,clock,find,tokenHash,seal,open,collectResults,collectGuide,loadGuide,guide:true,draftMode});
+ if(typeof body.action==='string'&&body.action.startsWith('season-native-'))return nativeSeasonDeviceAction(body,{query,clock,find,tokenHash,seal,open,collectResults,draftMode});
  const now=clock();
  const nativeCutover=await nativeReady(query);
  const ticket=()=>{
@@ -230,7 +230,7 @@ async function assertNativeSeasonGate(query,now,d){
  if(!gate||gate.key!==d.postKey||gate.seasonId!==d.seasonId||gate.milestone!==d.milestone||seasonTitle('season-results',gate.name)!==d.title)fail('season-outside-window',409);
  await assertNamedPublicationTime(query,now);
 }
-async function nativeSeasonDeviceAction(body,{query,clock,find,tokenHash,seal,open,collectResults,collectGuide,loadGuide,guide=false}){
+async function nativeSeasonDeviceAction(body,{query,clock,find,tokenHash,seal,open,collectResults,collectGuide,loadGuide,guide=false,draftMode=false}){
  if(!await nativeReady(query)||guide&&!await guideReady(query))return {status:'schema-unavailable',pending:[]};
  const kind=guide?'midseason-guide':'season-results';
  const keyType=guide?'guide':'results';
@@ -276,7 +276,7 @@ async function nativeSeasonDeviceAction(body,{query,clock,find,tokenHash,seal,op
     if(await find(snapshot.title))return {status:'unexpected-public-post'};
     if(snapshot.placements.length!==0||snapshot.article?.kind!=='midseason-guide')fail('season-invalid-prepared',409);
     const {editorial}=buildNativeGuidePresentation(snapshot.article);
-    const text_manifest=additionalNativeTextManifest(editorial,{kind,seasonName:snapshot.article.seasonName}),body_sha256=nativeHash(text_manifest);
+    const text_manifest=additionalNativeTextManifest(editorial,{kind,seasonName:snapshot.article.seasonName,flexibleSlots:draftMode}),body_sha256=nativeHash(text_manifest);
     if(editorial.title!==snapshot.title)fail('season-invalid-prepared',409);
     const d={version:6,tokenHash,expires:now.getTime()+20*60*1000,postKey:snapshot.key,seasonId:g.seasonId,milestone:g.milestone,evidence:snapshot.evidence,title:snapshot.title,body:snapshot.body,placements:[],text_manifest,body_sha256};
     await assertGate(now,d);
@@ -295,7 +295,7 @@ async function nativeSeasonDeviceAction(body,{query,clock,find,tokenHash,seal,op
    const editorial=buildSeasonResultsEditorial(snapshot.article);
    if(editorial.title!==snapshot.title)fail('season-invalid-prepared',409);
    if(await find(editorial.title))return {status:'unexpected-public-post'};
-   const text_manifest=nativeSeasonTextManifest(editorial,gate.name),body_sha256=nativeHash(text_manifest);
+   const text_manifest=nativeSeasonTextManifest(editorial,gate.name,{flexibleSlots:draftMode}),body_sha256=nativeHash(text_manifest);
    const evidence=seasonEvidenceHash({...snapshot,milestone:gate.milestone});
    const d={version:5,tokenHash,expires:now.getTime()+20*60*1000,postKey:gate.key,seasonId:gate.seasonId,milestone:gate.milestone,evidence,title:editorial.title,body:snapshot.body,placements:uniquePlacements(snapshot.placements),text_manifest,body_sha256};
    return {status:'prepared',post_key:gate.key,title:d.title,body:d.body,article:snapshot.article,evidence_sha256:evidence,body_sha256,ticket:seal(d)};

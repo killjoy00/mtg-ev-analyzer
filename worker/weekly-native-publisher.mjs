@@ -112,7 +112,7 @@ export async function nativeDeviceAction(body,{query,find,clock,tokenHash,seal,o
    await checkDue(query,find,gate.end,now);
    const snapshot=await collect(query,gate,{now});
    const editorial=buildWeeklyEditorial(snapshot.article);
-   const text_manifest=nativeTextManifest(editorial,gate.end),body_sha256=nativeHash(text_manifest);
+   const text_manifest=nativeTextManifest(editorial,gate.end,{flexibleSlots:draftMode}),body_sha256=nativeHash(text_manifest);
    const data={version:4,tokenHash,end:gate.end,title:editorial.title,expires:now.getTime()+20*60*1000,placements:uniquePlacements(snapshot.placements),text_manifest,body_sha256};
    return {status:'prepared',week_end:gate.end,title:editorial.title,body_sha256,article:snapshot.article,ticket:seal(data)};
   }

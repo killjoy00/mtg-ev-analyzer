@@ -21,6 +21,9 @@ on:
       - 'scripts/package-weekly-editor-update.mjs'
       - 'scripts/patreon-desktop/apply-editor-update.mjs'
       - 'tests/pack-one-weekly-native.test.mjs'
+      - 'tests/pack-one-weekly-remote.test.mjs'
+      - 'patreon-presentation-contract.mjs'
+      - 'scripts/pack-one-remote-*.mjs'
       - 'tests/pack-one-weekly-render-browser.mjs'
       - 'tests/pack-one-weekly-editor-update.test.mjs'
       - '.github/workflows/weekly-editor-update.yml'
@@ -46,6 +49,9 @@ on:
       - 'scripts/package-weekly-editor-update.mjs'
       - 'scripts/patreon-desktop/apply-editor-update.mjs'
       - 'tests/pack-one-weekly-native.test.mjs'
+      - 'tests/pack-one-weekly-remote.test.mjs'
+      - 'patreon-presentation-contract.mjs'
+      - 'scripts/pack-one-remote-*.mjs'
       - 'tests/pack-one-weekly-render-browser.mjs'
       - 'tests/pack-one-weekly-editor-update.test.mjs'
       - '.github/workflows/weekly-editor-update.yml'
@@ -72,7 +78,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Chromium installation failed' }
       - name: Verify native protocol and actual Chromium editor flow
         run: |
-          node --test tests/pack-one-weekly-native.test.mjs tests/pack-one-patreon-publisher.test.mjs tests/pack-one-weekly-render-browser.mjs tests/pack-one-season-publisher.test.mjs tests/pack-one-season-render-browser.mjs tests/pack-one-native-additional.test.mjs
+          node --test tests/pack-one-weekly-native.test.mjs tests/pack-one-weekly-remote.test.mjs tests/pack-one-patreon-publisher.test.mjs tests/pack-one-weekly-render-browser.mjs tests/pack-one-season-publisher.test.mjs tests/pack-one-season-render-browser.mjs tests/pack-one-native-additional.test.mjs
           if ($LASTEXITCODE -ne 0) { throw 'Editor regression failed' }
       # The fresh shell changes profile paths, startup and the stdout protocol.
       # An older overlay cannot safely install this generation. Preserve the

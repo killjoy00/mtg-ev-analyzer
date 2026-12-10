@@ -76,7 +76,8 @@ concurrency:
 
 jobs:
   jekyll-parity:
-    runs-on: ubuntu-latest
+    # Playwright's locked Linux dependencies are supported on Ubuntu 24.04.
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - name: Checkout

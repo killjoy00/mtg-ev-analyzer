@@ -122,3 +122,37 @@ test('frozen Pick JPEG is hash-checked and converted without changing its image 
  assert.deepEqual({width:r.media[0].width,height:r.media[0].height},jpegDimensions(jpg));
  await assert.rejects(()=>captureNativePick(f,Buffer.from('corrupt')),/cover-mismatch/);
 });
+
+import {buildRemotePresentation} from '../scripts/pack-one-remote-presentation.mjs';
+import {captureRemotePresentation} from '../scripts/pack-one-remote-render.mjs';
+import {presentationTextManifest} from '../patreon-presentation-contract.mjs';
+test('server-produced season and both guide layouts render all individual PNG slots through the isolated client',async()=>{
+ for(const article of [seasonArticle,guideArticle,corpusGuideArticle]){
+  const kind=article.kind,presentation=buildRemotePresentation(kind,article,{revision:'a'.repeat(40)});
+  const body_sha256=nativeHash(presentationTextManifest(kind,presentation.editorial,article));
+  const rendered=await captureRemotePresentation({article,title:presentation.editorial.title,body_sha256,presentation},{kind,chromiumImpl:synthetic});
+  assert.deepEqual(rendered.blocks,presentation.editorial.blocks);
+  assert.deepEqual(rendered.media.map(({id,alt})=>({id,alt})),presentation.editorial.media);
+  assert.ok(rendered.media.every(m=>m.png.length>100&&m.width>=100&&m.height<=5000));
+  // Same installed renderer, different remote editorial order, new graphic and styling.
+  const {sha256,...payload}=structuredClone(presentation);payload.revision='b'.repeat(40);
+  const blocks=payload.editorial.blocks;
+  const footer=blocks.findIndex(b=>b.type==='image'&&b.id==='weekly-footer');
+  blocks.splice(footer,0,{type:'h3',text:'Reviewed editorial note'},{type:'p',text:'New centrally authored section.'},{type:'image',id:'panel-editorial-note',alt:'Synthetic editorial note'});
+  payload.editorial.media=blocks.filter(b=>b.type==='image').map(({id,alt})=>({id,alt}));
+  payload.document=payload.document.replace('</body>','<section id="panel-editorial-note" style="width:360px;height:120px;background:#d8e6f4;color:#123">Synthetic new graphic</section></body>');
+  const revised={...payload,sha256:nativeHash(payload)};
+  const changed=await captureRemotePresentation({article,title:revised.editorial.title,body_sha256:nativeHash(presentationTextManifest(kind,revised.editorial,article)),presentation:revised},{kind,chromiumImpl:synthetic});
+  assert.deepEqual(changed.blocks,revised.editorial.blocks);
+  assert.equal(changed.media.length,rendered.media.length+1);
+  assert.equal(changed.media.at(-2).id,'panel-editorial-note');
+  // Fractional CSS positions can expand the screenshot bounds by one CSS
+  // pixel at deviceScaleFactor 2. Require the intended geometry within that
+  // rasterization tolerance, and verify the actual PNG header exactly.
+  const added=changed.media.at(-2);
+  assert.ok(Math.abs(added.width-720)<=2);
+  assert.ok(Math.abs(added.height-240)<=2);
+  assert.equal(added.png.readUInt32BE(16),added.width);
+  assert.equal(added.png.readUInt32BE(20),added.height);
+ }
+});

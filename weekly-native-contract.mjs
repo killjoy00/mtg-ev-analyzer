@@ -5,6 +5,10 @@ import {STORE_LINKS,WEEKLY_HASH,validWeekEnd,seasonTitle} from './weekly-patreon
 const canonical=value=>Array.isArray(value)?'['+value.map(canonical).join(',')+']':value&&typeof value==='object'?'{'+Object.keys(value).sort().map(k=>JSON.stringify(k)+':'+canonical(value[k])).join(',')+'}':JSON.stringify(value);
 export const nativeHash=value=>createHash('sha256').update(typeof value==='string'||Buffer.isBuffer(value)?value:canonical(value)).digest('hex');
 export const normalText=s=>String(s).replace(/\s+/gu,' ').trim();
+// Remote presentation slots are inert, bounded identifiers safe for CSS selectors and filenames.
+// The legacy manifests retain their exact historical slot rules by default.
+export const validNativePanelId=id=>typeof id==='string'&&id.length<=64&&id===id.trim()&&/^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$/.test(id);
+export const validFlexibleSlots=slots=>slots.length>=4&&slots.length<=10&&slots.at(-1)?.id==='weekly-footer'&&new Set(slots.map(s=>s.id)).size===slots.length&&slots.every(s=>validNativePanelId(s.id));
 const ids=['week-mixed','week-powered-cube','week-latest','perfect-dailies','hardest-daily','easiest-pick','season-mixed','season-powered-cube','season-latest','weekly-footer'];
 // Presentation-only primitives keep the paired desktop independent of the
 // game/serving model and private backend query modules.
@@ -27,12 +31,12 @@ export function blockText(b){
  if(['p','h2','h3','link'].includes(b.type))return b.text;
  throw Error('native-block-type');
 }
-function articleTextManifest(editorial,title,orderedIds,{exactSlots=false,seasonResults=false}={}){
+function articleTextManifest(editorial,title,orderedIds,{exactSlots=false,seasonResults=false,flexibleSlots=false}={}){
  if(editorial?.title!==title||!Array.isArray(editorial.blocks)||editorial.blocks.length<10||editorial.blocks.length>4000||!Array.isArray(editorial.media))throw Error('native-editorial');
  const slots=[];
  const text=editorial.blocks.map(b=>{
   if(b.type==='image'){
-   if(!orderedIds.includes(b.id)||typeof b.alt!=='string'||!b.alt.trim()||b.alt.length>200)throw Error('native-image-slot');
+   if(!(flexibleSlots?validNativePanelId(b.id):orderedIds.includes(b.id))||typeof b.alt!=='string'||!b.alt.trim()||b.alt.length>200)throw Error('native-image-slot');
    slots.push({id:b.id,alt:b.alt});
    return {type:'image',id:b.id,alt_sha256:nativeHash(normalText(b.alt))};
   }
@@ -41,14 +45,14 @@ function articleTextManifest(editorial,title,orderedIds,{exactSlots=false,season
   if(b.type==='link'&&!allowedLinks.has(b.href)&&!(seasonResults&&b.href===LATEST_DAILY_LINK))throw Error('native-link');
   return {type:b.type==='rank'?'p':b.type==='link'?'p':b.type,sha256:nativeHash(normalText(line)),...(b.type==='link'?{href:b.href}:{}),...((b.type==='rank'&&b.rank===1)||(b.type==='p'&&b.bold===true)?{bold:true}:{})};
  });
- if(JSON.stringify(slots)!==JSON.stringify(editorial.media)||slots.length<4||slots.length>10||slots.some((s,i)=>i>0&&orderedIds.indexOf(s.id)<=orderedIds.indexOf(slots[i-1].id))||slots.at(-1)?.id!=='weekly-footer'||exactSlots&&slots.length!==orderedIds.length)throw Error('native-media-order');
+ if(JSON.stringify(slots)!==JSON.stringify(editorial.media)||(flexibleSlots?!validFlexibleSlots(slots):slots.length<4||slots.length>10||slots.some((s,i)=>i>0&&orderedIds.indexOf(s.id)<=orderedIds.indexOf(slots[i-1].id))||slots.at(-1)?.id!=='weekly-footer'||exactSlots&&slots.length!==orderedIds.length))throw Error('native-media-order');
  if(Object.values(STORE_LINKS).some(href=>text.filter(b=>b.href===href).length!==1))throw Error('native-store-links');
  if(seasonResults&&text.filter(b=>b.href===LATEST_DAILY_LINK).length>1)throw Error('native-duplicate-daily-link');
  return text;
 }
-export function nativeTextManifest(editorial,end){return articleTextManifest(editorial,nativeTitle(end),ids);}
+export function nativeTextManifest(editorial,end,{flexibleSlots=false}={}){return articleTextManifest(editorial,nativeTitle(end),ids,{flexibleSlots});}
 const seasonIds=['season-mixed','season-powered-cube','season-latest','weekly-footer'];
-export function nativeSeasonTextManifest(editorial,seasonName){return articleTextManifest(editorial,seasonTitle('season-results',seasonName),seasonIds,{exactSlots:true,seasonResults:true});}
+export function nativeSeasonTextManifest(editorial,seasonName,{flexibleSlots=false}={}){return articleTextManifest(editorial,seasonTitle('season-results',seasonName),seasonIds,{exactSlots:true,seasonResults:true,flexibleSlots});}
 export function validateNativeMedia(manifest,text){
  if(!Array.isArray(manifest)||!Array.isArray(text)||manifest.length!==text.filter(b=>b.type==='image').length||manifest.length>10)throw Error('native-media-count');
  const slots=text.filter(b=>b.type==='image');
@@ -61,7 +65,7 @@ export function validateNativeMedia(manifest,text){
   return {id:m.id,width:m.width,height:m.height,bytes:m.bytes,sha256:m.sha256};
  });
 }
-function packageFromText(text,rendered){
+export function packageFromText(text,rendered){
  const manifest=validateNativeMedia(rendered.map(m=>({id:m.id,width:m.width,height:m.height,bytes:m.png.length,sha256:nativeHash(m.png)})),text);
  return {body_sha256:nativeHash(text),manifest_sha256:nativeHash(manifest),text_manifest:text,media_manifest:manifest};
 }

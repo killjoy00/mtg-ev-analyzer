@@ -10,6 +10,8 @@ import {nativeAdminAction,nativeDeviceAction} from './weekly-native-publisher.mj
 import {nativePickDeviceAction} from './native-pick-publisher.mjs';
 import {draftReviewPolicy,draftReviewDevice,draftReviewAdmin,draftWriteAction,automaticMutation} from './patreon-draft-review.mjs';
 import {findPublishedPatreonPost} from '../patreon-post-read.mjs';
+import {buildRemotePresentation} from '../scripts/pack-one-remote-presentation.mjs';
+import {PRESENTATION_VERSION,presentationKind,presentationTicketVersion,validatePresentation} from '../patreon-presentation-contract.mjs';
 import {WEEKLY_PATH,ADMIN_WEEKLY_PATH,WEEKLY_TOKEN,WEEKLY_HASH,validWeekEnd,recapTitle,recapBody,uniquePlacements,validPublication} from '../weekly-patreon-contract.mjs';
 
 const one=async(q,sql,args=[])=>(await q(sql,args)).rows[0]||null;
@@ -118,12 +120,21 @@ async function device(request,{query,readJson,env,find,clock,collect}){
  const now=clock();
  const action=body.action;
  const draftRequest=typeof action==='string'&&action.startsWith('draft-');
- let draftMode=false;
+ let draftMode=false,remoteKind=null;
+ const complete=async result=>{
+  if(!remoteKind||!body.action.endsWith('-prepare')||result.status!=='prepared')return result;
+  const presentation=buildRemotePresentation(remoteKind,result.article,{revision:process.env.PACK1_RELEASE_COMMIT||env.PACK1_RELEASE_COMMIT||'unbundled'});
+  validatePresentation(presentation,{kind:remoteKind,article:result.article,title:result.title,bodySha:result.body_sha256});
+  const d=openSnapshot(result.ticket,env,{tokenHash,now,expectedVersion:presentationTicketVersion(remoteKind)});
+  const prepared={...result,presentation,ticket:sealSnapshot({...d,presentation_sha256:presentation.sha256},env)};
+  if(Buffer.byteLength(JSON.stringify(prepared),'utf8')>1_500_000)safe('presentation-too-large',409);
+  return prepared;
+ };
  if(draftRequest||automaticMutation(action)){
   const policy=await draftReviewPolicy(query);
   if(action==='draft-policy'){
    fields(body,['action']);
-   return {status:policy.active?'draft-only':policy.available?'draft-disabled':'schema-unavailable'};
+   return {status:policy.active?'draft-only':policy.available?'draft-disabled':'schema-unavailable',presentation_version:PRESENTATION_VERSION};
   }
   if(draftRequest){
    if(!policy.active)safe('draft-only-not-enabled',409);
@@ -131,12 +142,22 @@ async function device(request,{query,readJson,env,find,clock,collect}){
     const nativeAction=action.slice('draft-write-'.length);
     if(!draftWriteAction(nativeAction))safe('draft-invalid-request',400);
     draftMode=true;body={...body,action:nativeAction};
+    remoteKind=presentationKind(nativeAction);
+    if(remoteKind&&nativeAction.endsWith('-prepare')){
+     if(body.presentation_version!==PRESENTATION_VERSION)safe('presentation-update-required',409);
+     delete body.presentation_version;
+    }
+    if(remoteKind&&nativeAction.endsWith('-claim')){
+     const d=openSnapshot(body.ticket,env,{tokenHash,now,expectedVersion:presentationTicketVersion(remoteKind)});
+     if(!WEEKLY_HASH.test(body.presentation_sha256||'')||d.presentation_sha256!==body.presentation_sha256)safe('presentation-claim-mismatch',409);
+     delete body.presentation_sha256;
+    }
    }else return draftReviewDevice(body,{query,tokenHash,policy,clock,env,open:(token,options)=>openSnapshot(token,env,options)});
   }else if(policy.active)safe('draft-only-no-automatic-publication',409);
  }
- if(typeof body.action==='string'&&body.action.startsWith('native-'))return nativeDeviceAction(body,{query,clock,find,tokenHash,seal:data=>sealSnapshot(data,env),open:(token,options)=>openSnapshot(token,env,options),collect,draftMode});
- if(typeof body.action==='string'&&body.action.startsWith('pick-native-'))return nativePickDeviceAction(body,{query,clock,find,tokenHash,seal:data=>sealSnapshot(data,env),open:(token,options)=>openSnapshot(token,env,options)});
- if(typeof body.action==='string'&&body.action.startsWith('season-'))return seasonDeviceAction(body,{query,clock,find,tokenHash,seal:data=>sealSnapshot(data,env),open:(token,options)=>openSnapshot(token,env,options),metadata});
+ if(typeof body.action==='string'&&body.action.startsWith('native-'))return complete(await nativeDeviceAction(body,{query,clock,find,tokenHash,seal:data=>sealSnapshot(data,env),open:(token,options)=>openSnapshot(token,env,options),collect,draftMode}));
+ if(typeof body.action==='string'&&body.action.startsWith('pick-native-'))return complete(await nativePickDeviceAction(body,{query,clock,find,tokenHash,seal:data=>sealSnapshot(data,env),open:(token,options)=>openSnapshot(token,env,options)}));
+ if(typeof body.action==='string'&&body.action.startsWith('season-'))return complete(await seasonDeviceAction(body,{query,clock,find,tokenHash,seal:data=>sealSnapshot(data,env),open:(token,options)=>openSnapshot(token,env,options),metadata,draftMode}));
  if(typeof body.action==='string'&&body.action.startsWith('lab-'))return labDeviceAction(body,{query,clock,find,tokenHash,seal:data=>sealSnapshot(data,env),open:(token,options)=>openSnapshot(token,env,options),metadata,enabled:env.PACK1_LAB_PUBLICATION_ENABLED==='true'});
  switch(body.action){
   case 'check':
