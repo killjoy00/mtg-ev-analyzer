@@ -29,7 +29,10 @@ async function runNativeArticleTick({call,capture,openEditor=openNativeCreator,p
  if(!Array.isArray(history.pending)||history.pending.length>20)throw Error('native-status-invalid');
  if(history.status==='schema-unavailable')return {status:'schema-unavailable'};
  let previous=null;
- for(const receipt of history.pending){
+ // Registered drafts use the separate exact-ID public readback. Never
+ // interpret a saved or owner-edited draft as a failed automatic post.
+ // Historical unregistered receipts stay reserved; no automatic catch-up.
+ for(const receipt of draftOnly?[]:history.pending){
   try{const status=await reconcile(request,receipt,verify,identity(receipt));if(!previous?.startsWith('review-'))previous=status;}
   catch{previous=receipt.state==='review'?nativeReviewStatus(receipt.last_status):'review-required';}
  }

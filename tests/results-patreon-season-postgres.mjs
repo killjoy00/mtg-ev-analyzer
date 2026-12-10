@@ -149,13 +149,25 @@ try{
  await assert.rejects(()=>q("UPDATE patreon_native_pick_runs SET last_status='publish-confirmed' WHERE publication_day=$1",[pickDay]),/PATREON_DRAFT_ONLY/);
  await q('ROLLBACK TO SAVEPOINT draft_fence');
  const draftKey='pick-of-week:'+pickDay;
- await q("INSERT INTO patreon_editorial_drafts(edition_key,kind,receipt_key,title,owner_auth_id,draft_id,ticket_sha256,body_sha256,manifest_sha256) VALUES($1,'pick-of-week',$2,'Fixture',$3,'999999999994',$4,$4,$4)",[draftKey,pickDay,a.auth_id,hash]);
+ await q("INSERT INTO patreon_editorial_drafts(edition_key,kind,receipt_key,title,owner_auth_id,draft_id,ticket_sha256,body_sha256,manifest_sha256) VALUES($1,'pick-of-week',$2,'Pack One Pick of the Week',$3,'999999999994',$4,$4,$4)",[draftKey,pickDay,a.auth_id,hash]);
  assert.equal((await first('SELECT ready_at FROM patreon_editorial_drafts WHERE edition_key=$1',[draftKey])).ready_at,null);
  await q('SAVEPOINT draft_duplicate');
  await assert.rejects(()=>q("INSERT INTO patreon_editorial_drafts(edition_key,kind,receipt_key,title,owner_auth_id,draft_id,ticket_sha256,body_sha256,manifest_sha256) VALUES($1,'pick-of-week',$2,'Fixture',$3,'999999999993',$4,$4,$4)",[draftKey,pickDay,a.auth_id,hash]),/duplicate key/);
  await q('ROLLBACK TO SAVEPOINT draft_duplicate');
  await q("UPDATE patreon_editorial_drafts SET ready_at=clock_timestamp() WHERE edition_key=$1",[draftKey]);
  assert.equal((await first('SELECT notification_state FROM patreon_editorial_drafts WHERE edition_key=$1',[draftKey])).notification_state,'pending');
+ await q('SAVEPOINT owner_publication');
+ const manualLink='https://www.patreon.com/posts/999999999994';
+ const observedAt=(await first('SELECT clock_timestamp()::text at')).at;
+ const observed=(id,url,when=observedAt)=>first('SELECT pack1_patreon_editorial_record_publication($1,$2::uuid,$3,$4,$5::timestamptz) ok',[draftKey,a.auth_id,id,url,when]);
+ assert.equal((await observed('999999999993','https://www.patreon.com/posts/999999999993')).ok,'f');
+ assert.equal((await observed('999999999994',manualLink,'2021-01-15T00:00:00Z')).ok,'f');
+ assert.equal((await observed('999999999994',manualLink)).ok,'t');
+ assert.equal((await observed('999999999994',manualLink)).ok,'t');
+ const manual=await first('SELECT state,last_status,body_sha256,manifest_sha256 FROM patreon_native_pick_runs WHERE publication_day=$1',[pickDay]);
+ assert.deepEqual(manual,{state:'verified',last_status:'owner-published',body_sha256:hash,manifest_sha256:hash});
+ assert.equal((await first('SELECT public_url FROM patreon_editorial_drafts WHERE edition_key=$1',[draftKey])).public_url,manualLink);
+ await q('ROLLBACK TO SAVEPOINT owner_publication');
  await q("UPDATE patreon_editorial_review_config SET enabled_from=NULL WHERE singleton"); // disposable fixture only
  await q("UPDATE patreon_native_pick_runs SET last_status='publish-confirmed' WHERE publication_day=$1",[pickDay]);
  await q("UPDATE patreon_native_pick_runs SET state='verified',last_status='verified',public_url=$2,published_at=clock_timestamp(),verified_at=clock_timestamp() WHERE publication_day=$1",[pickDay,pickLink]);

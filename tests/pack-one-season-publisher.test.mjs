@@ -237,7 +237,7 @@ test('native guide keeps frozen approval and original season identity, never per
 });
 
 import {nativeHash as draftHash} from '../weekly-native-contract.mjs';
-import {draftEdition,draftReviewDevice,draftReviewPolicy,draftWriteAction,automaticMutation,notifyEditorialDrafts} from '../worker/patreon-draft-review.mjs';
+import {draftEdition,draftReviewDevice,draftReviewPolicy,draftWriteAction,automaticMutation,notifyEditorialDrafts,reconcileEditorialPublications} from '../worker/patreon-draft-review.mjs';
 test('draft-only season runner binds exact new draft and stops before confirmation or queue',async()=>{
  const f=fixture({nativeCutover:true}),events=[];
  const call=async(action,p={})=>{
@@ -333,5 +333,20 @@ test('review email retries the identical idempotency key and never sends a secon
  await notifyEditorialDrafts(query,options);assert.equal(mail,2);
  assert.equal(keys[0],keys[1]);assert.equal(envelopes[0],envelopes[1]);
  const envelope=JSON.parse(envelopes[0]);assert.deepEqual(envelope.to,['owner@example.invalid']);assert.ok(envelope.text.includes('https://www.patreon.com/PackOne/posts/123456789/edit'));
- assert.match(envelope.text,/Nothing was published/);
+ assert.match(envelope.text,/The publisher did not publish it/);
+});
+
+test('owner-edited public readback binds exact registered identity, never another post',async()=>{
+ const owner='11111111-1111-4111-8111-111111111111',seen=[],rows=[{edition_key:'weekly:2026-12-13',draft_id:'123'},{edition_key:'pick-of-week:2026-12-16',draft_id:'456'}];
+ const query=async(sql,args=[])=>{
+  if(sql.startsWith('SELECT p.owner_auth_id'))return {rows:[{owner_id:owner,email:'owner@example.invalid'}]};
+  if(sql.startsWith('WITH due AS'))return {rows};
+  if(sql.startsWith('SELECT pack1_patreon_editorial_record_publication')){seen.push(args);return {rows:[{ok:true}]};}
+  assert.fail('unexpected query');
+ };
+ const opts={tokenHash:'a'.repeat(64),env:{PACKONE_WEEKLY_PATREON_READ_TOKEN:'fixture'},read:async({ids})=>{assert.deepEqual(ids,['123','456']);return [{id:'123',url:'https://www.patreon.com/posts/123',publishedAt:'2026-12-14T19:00:00Z'}];}};
+ assert.deepEqual(await reconcileEditorialPublications(query,opts),{status:'public-readback-checked',observed:1});
+ assert.deepEqual(seen,[['weekly:2026-12-13',owner,'123','https://www.patreon.com/posts/123','2026-12-14T19:00:00Z']]);
+ await assert.rejects(()=>reconcileEditorialPublications(query,{...opts,read:async()=>[{id:'999',url:'https://www.patreon.com/posts/999',publishedAt:'2026-12-14T19:00:00Z'}]}),/draft-public-readback-invalid/);
+ assert.equal(seen.length,1);
 });

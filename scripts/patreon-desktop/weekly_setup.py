@@ -294,6 +294,7 @@ DIAGNOSTIC_MESSAGES = {
 LANE_MESSAGES = {
     'outside-window': 'Not due', 'waiting-feed': 'Waiting for weekly feed',
     'draft-ready': 'Draft saved — ready for review', 'draft-incomplete': 'Incomplete draft — review in Patreon',
+    'owner-published': 'Published by you — article edits not checked',
     'draft-reserved': 'Existing attempt — check review dashboard',
     'public-confirmed': 'Public post confirmed by Patreon', 'already-verified': 'Verified', 'verified': 'Verified',
     'receipt-exists': 'Receipt exists; no duplicate', 'queued-awaiting-verification': 'Waiting for public verification',

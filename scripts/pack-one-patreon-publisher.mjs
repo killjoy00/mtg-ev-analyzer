@@ -85,6 +85,7 @@ export async function runDraftUnifiedTick({call,recap=runPairedNativeTick,pick=r
   }catch{return 'failed-closed';}
  };
  for(const [key,tick] of Object.entries({recap,pick,season,guide}))result[key]=await run(tick);
+ try{await call('draft-public-readback');}catch{}
  try{
   const n=await call('draft-notify');
   const overview=await call('draft-overview');
@@ -92,7 +93,7 @@ export async function runDraftUnifiedTick({call,recap=runPairedNativeTick,pick=r
   const names={recap:'weekly',pick:'pick-of-week',season:'season-results',guide:'midseason-guide'};
   for(const [key,kind] of Object.entries(names)){
    const state=overview.lanes?.[kind];
-   if(result[key]==='draft-reserved'&&['draft-ready','draft-incomplete','already-verified'].includes(state))result[key]=state;
+   if(['draft-reserved','outside-window','already-verified','draft-ready'].includes(result[key])&&['draft-ready','draft-incomplete','already-verified','owner-published'].includes(state))result[key]=state;
   }
   if(n.status!=='notification-unavailable'&&['email-none','email-sent','email-pending','email-attention'].includes(overview.email))result.email=overview.email;
  }catch{}

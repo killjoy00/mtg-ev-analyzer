@@ -116,11 +116,11 @@ export async function renderPatreonPublishing(root,{fetchImpl=fetch,ownerRequest
    reviewList.replaceChildren();
    for(const draft of state.drafts||[]){
     const row=document.createElement('p');
-    row.textContent=draft.title+' — '+(draft.ready?'Saved draft':'Incomplete draft; needs review')+' · '+(draft.notification==='sent'?'Email accepted':draft.notification==='attention'?'Email needs attention':'Email pending');
-    if(!draft.namesCurrent)row.append(' · Name permissions changed: do not publish before reviewing.');
-    else if(draft.ready)row.append(' · Original name permissions checked. Recheck here immediately before publishing.');
-    if(/^https:\/\/www\.patreon\.com\/PackOne\/posts\/\d{1,20}\/edit$/.test(draft.url)){
-     const a=document.createElement('a');a.href=draft.url;a.textContent='Open draft';a.target='_blank';a.rel='noopener noreferrer';row.append(' · ',a);
+    row.textContent=draft.title+' — '+(draft.published?'Published by owner; article edits not verified':draft.ready?'Saved draft':'Incomplete draft; needs review')+' · '+(draft.notification==='sent'?'Email accepted':draft.published?'No review email needed':draft.notification==='attention'?'Email needs attention':draft.ready?'Email pending':'No email until draft is ready');
+    if(!draft.published&&!draft.namesCurrent)row.append(' · Name permissions changed: do not publish before reviewing.');
+    else if(!draft.published&&draft.ready)row.append(' · Original name permissions checked. Recheck here immediately before publishing.');
+    if((draft.published?/^https:\/\/www\.patreon\.com\/posts\/\d{1,20}$/:/^https:\/\/www\.patreon\.com\/PackOne\/posts\/\d{1,20}\/edit$/).test(draft.url)){
+     const a=document.createElement('a');a.href=draft.url;a.textContent=draft.published?'Open public post':'Open draft';a.target='_blank';a.rel='noopener noreferrer';row.append(' · ',a);
     }
     reviewList.append(row);
    }

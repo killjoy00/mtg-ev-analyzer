@@ -1,6 +1,7 @@
 // Owner-paired saved-draft ledger and operational review notification.
 // No named article content, addresses, tickets or private URLs in logs.
 import {createHash} from 'node:crypto';
+import {findRegisteredPatreonPublications} from '../patreon-post-read.mjs';
 import {validWeekEnd,validSeasonKey,WEEKLY_HASH} from '../weekly-patreon-contract.mjs';
 const one=async(q,sql,args=[])=>(await q(sql,args)).rows[0]||null;
 const yes=x=>x===true||x==='t'||x==='true';
@@ -50,12 +51,12 @@ const sameDraft=(r,p)=>r&&r.edition_key===p.edition&&r.draft_id===p.draftId&&r.t
 function mailEnvelope(row,email,env){
  const sender=String(env.PACK1_RESULTS_SENDER_EMAIL||''),name=String(env.PACK1_RESULTS_SENDER_NAME||'');
  if(!String(env.PACK1_RESULTS_RESEND_API_KEY||'').startsWith('re_')||!validEmail(sender)||!name||name.length>200||/[\r\n<>]/.test(name))return null;
- return {from:name+' <'+sender+'>',to:[email],subject:'Pack One: '+labels[row.kind]+' draft ready',text:row.title+' is saved in Patreon and ready for review. Nothing was published.\n\nReview draft: https://www.patreon.com/PackOne/posts/'+row.draft_id+'/edit\n\nBefore publishing a named article, confirm current name permissions in Pack One Patreon admin. Edit and publish from Patreon when ready.'};
+ return {from:name+' <'+sender+'>',to:[email],subject:'Pack One: '+labels[row.kind]+' draft ready',text:row.title+' is saved in Patreon and ready for review. The publisher did not publish it.\n\nReview draft: https://www.patreon.com/PackOne/posts/'+row.draft_id+'/edit\n\nBefore publishing a named article, confirm current name permissions in Pack One Patreon admin. Edit and publish from Patreon when ready.'};
 }
 export async function notifyEditorialDrafts(query,{tokenHash,env=process.env,fetcher=fetch}){
  const owner=await one(query,ownerSQL,[tokenHash]);
  if(!validEmail(owner?.email))return {status:'notification-unavailable'};
- const rows=(await query("SELECT edition_key,kind,receipt_key,title,draft_id,ticket_sha256,body_sha256,manifest_sha256 FROM patreon_editorial_drafts WHERE owner_auth_id=$1::uuid AND ready_at IS NOT NULL AND notification_state IN ('pending','sending') ORDER BY ready_at LIMIT 4",[owner.owner_id])).rows;
+ const rows=(await query("SELECT edition_key,kind,receipt_key,title,draft_id,ticket_sha256,body_sha256,manifest_sha256 FROM patreon_editorial_drafts WHERE owner_auth_id=$1::uuid AND ready_at IS NOT NULL AND public_confirmed_at IS NULL AND notification_state IN ('pending','sending') ORDER BY ready_at LIMIT 4",[owner.owner_id])).rows;
  let sent=0,attention=0;
  for(const row of rows){
   const r=await receipt(query,row.kind,row.receipt_key);
@@ -68,7 +69,7 @@ export async function notifyEditorialDrafts(query,{tokenHash,env=process.env,fet
   // Re-read the verified owner destination. A changed pairing/address or
   // envelope cannot reuse a prior send. Resend idempotency lasts 24h; the
   // conservative 23h window never retries an ambiguous older submission.
-  const reserved=await one(query,"UPDATE patreon_editorial_drafts d SET notification_state='sending',notify_started_at=coalesce(notify_started_at,clock_timestamp()),last_attempt_at=clock_timestamp(),envelope_sha256=$2 WHERE edition_key=$1 AND owner_auth_id=$3::uuid AND ready_at IS NOT NULL AND notification_state IN ('pending','sending') AND (notify_started_at IS NULL OR notify_started_at>clock_timestamp()-interval '23 hours') AND (last_attempt_at IS NULL OR last_attempt_at<clock_timestamp()-interval '2 minutes') AND (envelope_sha256 IS NULL OR envelope_sha256=$2) AND EXISTS(SELECT 1 FROM patreon_weekly_publisher_pairing p JOIN pack1_admins a ON a.auth_user_id=p.owner_auth_id AND a.role='owner' JOIN neon_auth.\"user\" u ON u.id=p.owner_auth_id WHERE p.singleton AND p.token_sha256=$4 AND p.owner_auth_id=d.owner_auth_id AND u.\"emailVerified\"=true AND u.email=$5) RETURNING edition_key",[row.edition_key,digest,owner.owner_id,tokenHash,owner.email]);
+  const reserved=await one(query,"UPDATE patreon_editorial_drafts d SET notification_state='sending',notify_started_at=coalesce(notify_started_at,clock_timestamp()),last_attempt_at=clock_timestamp(),envelope_sha256=$2 WHERE edition_key=$1 AND owner_auth_id=$3::uuid AND ready_at IS NOT NULL AND public_confirmed_at IS NULL AND notification_state IN ('pending','sending') AND (notify_started_at IS NULL OR notify_started_at>clock_timestamp()-interval '23 hours') AND (last_attempt_at IS NULL OR last_attempt_at<clock_timestamp()-interval '2 minutes') AND (envelope_sha256 IS NULL OR envelope_sha256=$2) AND EXISTS(SELECT 1 FROM patreon_weekly_publisher_pairing p JOIN pack1_admins a ON a.auth_user_id=p.owner_auth_id AND a.role='owner' JOIN neon_auth.\"user\" u ON u.id=p.owner_auth_id WHERE p.singleton AND p.token_sha256=$4 AND p.owner_auth_id=d.owner_auth_id AND u.\"emailVerified\"=true AND u.email=$5) RETURNING edition_key",[row.edition_key,digest,owner.owner_id,tokenHash,owner.email]);
   if(!reserved){
    await query("UPDATE patreon_editorial_drafts SET notification_state='attention' WHERE edition_key=$1 AND notification_state='sending' AND (notify_started_at<=clock_timestamp()-interval '23 hours' OR envelope_sha256 IS DISTINCT FROM $2)",[row.edition_key,digest]);
    continue;
@@ -86,22 +87,44 @@ export async function notifyEditorialDrafts(query,{tokenHash,env=process.env,fet
  }
  return {status:'notifications-checked',sent,attention};
 }
+// One bounded campaign scan, at most every 15 minutes per registered draft.
+// A missing/unpublished post never releases the edition's reservation.
+export async function reconcileEditorialPublications(query,{tokenHash,env=process.env,read=findRegisteredPatreonPublications}){
+ const owner=await one(query,ownerSQL,[tokenHash]);
+ if(!owner?.owner_id)fail('draft-owner-email-unverified');
+ const rows=(await query("WITH due AS (SELECT edition_key FROM patreon_editorial_drafts WHERE owner_auth_id=$1::uuid AND public_confirmed_at IS NULL AND (last_public_check_at IS NULL OR last_public_check_at<=clock_timestamp()-interval '15 minutes') ORDER BY last_public_check_at NULLS FIRST,created_at LIMIT 20 FOR UPDATE SKIP LOCKED) UPDATE patreon_editorial_drafts d SET last_public_check_at=clock_timestamp() FROM due WHERE d.edition_key=due.edition_key RETURNING d.edition_key,d.draft_id",[owner.owner_id])).rows;
+ if(!rows.length)return {status:'public-readback-checked',observed:0};
+ const byId=new Map(rows.map(r=>[r.draft_id,r]));
+ if(byId.size!==rows.length)fail('draft-public-readback-invalid');
+ const found=await read({ids:[...byId.keys()],token:env.PACKONE_WEEKLY_PATREON_READ_TOKEN});
+ if(!Array.isArray(found)||found.length>rows.length||new Set(found.map(x=>x.id)).size!==found.length||
+    found.some(x=>!byId.has(x.id)||x.url!=='https://www.patreon.com/posts/'+x.id||!Number.isFinite(Date.parse(x.publishedAt))))fail('draft-public-readback-invalid');
+ let observed=0;
+ for(const item of found){
+  const row=byId.get(item.id);
+  const saved=await one(query,"SELECT pack1_patreon_editorial_record_publication($1,$2::uuid,$3,$4,$5::timestamptz) ok",[row.edition_key,owner.owner_id,item.id,item.url,item.publishedAt]);
+  if(yes(saved?.ok))observed++;
+ }
+ return {status:'public-readback-checked',observed};
+}
 export async function draftReviewDevice(body,{query,tokenHash,open,clock=()=>new Date(),env,policy}){
  if(!policy?.active)fail('draft-only-not-enabled');
+ if(body.action==='draft-public-readback'){fields(body,['action']);return reconcileEditorialPublications(query,{tokenHash,env});}
  if(body.action==='draft-notify'){fields(body,['action']);return notifyEditorialDrafts(query,{tokenHash,env});}
  if(body.action==='draft-overview'){
   fields(body,['action']);
   const owner=await one(query,ownerSQL,[tokenHash]);
   if(!owner?.owner_id)fail('draft-owner-email-unverified');
-  const rows=(await query("SELECT DISTINCT ON (kind) kind,receipt_key,ready_at FROM patreon_editorial_drafts WHERE owner_auth_id=$1::uuid ORDER BY kind,created_at DESC",[owner.owner_id])).rows;
+  const rows=(await query("SELECT DISTINCT ON (kind) kind,receipt_key,ready_at,public_confirmed_at FROM patreon_editorial_drafts WHERE owner_auth_id=$1::uuid ORDER BY kind,created_at DESC",[owner.owner_id])).rows;
   const lanes={};
   for(const row of rows){
    const r=await receipt(query,row.kind,row.receipt_key);
-   if(r?.state==='verified')lanes[row.kind]='already-verified';
+   if(row.public_confirmed_at)lanes[row.kind]='owner-published';
+   else if(r?.state==='verified')lanes[row.kind]='already-verified';
    else if(r?.state==='handoff'&&r.last_status==='admitted'&&row.ready_at&&await currentNames(query,row.kind,row.receipt_key))lanes[row.kind]='draft-ready';
    else lanes[row.kind]='draft-incomplete';
   }
-  const mail=await one(query,"SELECT count(*) FILTER(WHERE notification_state='attention')::int AS attention,count(*) FILTER(WHERE notification_state IN ('pending','sending'))::int AS pending,count(*) FILTER(WHERE notification_state='sent')::int AS sent FROM patreon_editorial_drafts WHERE owner_auth_id=$1::uuid AND ready_at IS NOT NULL",[owner.owner_id]);
+  const mail=await one(query,"SELECT count(*) FILTER(WHERE notification_state='attention')::int AS attention,count(*) FILTER(WHERE notification_state IN ('pending','sending'))::int AS pending,count(*) FILTER(WHERE notification_state='sent')::int AS sent FROM patreon_editorial_drafts WHERE owner_auth_id=$1::uuid AND ready_at IS NOT NULL AND public_confirmed_at IS NULL",[owner.owner_id]);
   const email=Number(mail?.attention)>0?'email-attention':Number(mail?.pending)>0?'email-pending':Number(mail?.sent)>0?'email-sent':'email-none';
   return {status:'draft-overview',lanes,email};
  }
@@ -129,9 +152,9 @@ export async function draftReviewAdmin(body,{query,owner,policy,env=process.env}
  if(!policy.available)return {status:'schema-unavailable'};
  if(body.action==='draft-admin-status'){
   fields(body,['action']);
-  const rows=(await query("SELECT edition_key,kind,receipt_key,title,draft_id,ready_at,notification_state FROM patreon_editorial_drafts WHERE owner_auth_id=$1::uuid ORDER BY created_at DESC LIMIT 20",[owner])).rows;
+  const rows=(await query("SELECT edition_key,kind,receipt_key,title,draft_id,ready_at,notification_state,public_confirmed_at,public_url FROM patreon_editorial_drafts WHERE owner_auth_id=$1::uuid ORDER BY created_at DESC LIMIT 20",[owner])).rows;
   const drafts=[];
-  for(const r of rows)drafts.push({edition:r.edition_key,title:r.title,url:'https://www.patreon.com/PackOne/posts/'+r.draft_id+'/edit',ready:!!r.ready_at,notification:r.notification_state,namesCurrent:!!await currentNames(query,r.kind,r.receipt_key)});
+  for(const r of rows)drafts.push({edition:r.edition_key,title:r.title,url:r.public_confirmed_at?r.public_url:'https://www.patreon.com/PackOne/posts/'+r.draft_id+'/edit',ready:!!r.ready_at,published:!!r.public_confirmed_at,notification:r.notification_state,namesCurrent:r.public_confirmed_at?null:!!await currentNames(query,r.kind,r.receipt_key)});
   return {status:'available',enabled:policy.active,from:policy.from,drafts};
  }
  if(body.action!=='draft-admin-enable')fail('draft-invalid-request',400);

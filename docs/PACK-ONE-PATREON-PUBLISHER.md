@@ -54,8 +54,13 @@ mode never advances to Preview or Publish. Incomplete or ambiguous attempts
 stay reserved. Do not create another draft for the same edition. Inspect
 the existing draft in the owner dashboard; no uncertain submission retry
 is automatic. Name eligibility can change; recheck before manually publishing.
-An owner-edited post must not be represented as the original exact verified
-manifest. Retain original publication and deletion bookkeeping.
+A saved draft is not a failed public post. A bounded read-only campaign
+lookup observes only registered numeric IDs, including owner-edited titles
+or content. Confirmed public identity is marked Published by owner, not
+original-manifest verified. Original hashes and admitted-name removal
+evidence are retained; new copy is not inferred from owner edits. Missing
+or unpublished IDs never authorize replacement. Historical unregistered
+attempts remain reserved for separate reviewed reconciliation.
 
 A durable ledger records the ready draft, and one notification to the
 verified paired owner's email address. Identical bounded provider-idempotent
