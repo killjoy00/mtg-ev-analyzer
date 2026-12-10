@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,mkdir,readFile,writeFile,copyFile,cp,rm} from 'node:fs/promises';
+import {mkdtemp,mkdir,readFile,writeFile,copyFile,cp,rm,unlink} from 'node:fs/promises';
 import {spawnSync,spawn,execFileSync} from 'node:child_process';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {tmpdir} from 'node:os';
@@ -14,7 +14,7 @@ test('actual Windows editor overlay updates compatible source and installed copi
   const bundle=resolve(bootstrap?'dist/weekly-editor-bootstrap':'dist/weekly-editor-update'),root=join(local,'extracted'),app=join(local,'PackOneWeekly');
   const manifest=JSON.parse(await readFile(join(bundle,'editor-update','manifest.json'),'utf8'));
   const revision=bootstrap?manifest.bootstrap.base:manifest.season?'b618b2fa7e1807b11d999e10c5ca941b6fc90795':'a'.repeat(40),installed=join(app,'release-'+revision);
-  const patch=manifest.patch,old=Buffer.from('// previously installed editor\n'),extras=manifest.season?.files||[];
+  const patch=manifest.patch,old=Buffer.from('// previously installed editor\n'),extras=manifest.season?.files||[],additions=manifest.additions||[];
   const previous=new Map(extras.map(x=>[x.path,execFileSync('git',['show',revision+':'+x.path])]));
   // Independently obtain the Windows checkout representation from Git's
   // filters, as the original Windows installer copied it into runtime.
@@ -53,6 +53,11 @@ test('actual Windows editor overlay updates compatible source and installed copi
   const same=async expected=>{
    assert.equal(hash(await readFile(first)),expected);assert.equal(hash(await readFile(second)),expected);
    for(const folder of [root,installed])for(const item of extras)assert.equal(hash(await readFile(join(folder,'runtime',item.path))),expected===manifest.sha256?item.sha256:hash(oldBytes(folder,item.path)));
+   for(const folder of [root,installed])for(const item of additions){
+    const path=join(folder,'runtime',item.path);
+    if(expected===manifest.sha256)assert.equal(hash(await readFile(path)),item.sha256);
+    else await assert.rejects(()=>readFile(path),{code:'ENOENT'});
+   }
    if(bootstrap)for(const folder of [root,installed]){
     for(const [name,digest] of [['patreon-post-read.mjs',manifest.bootstrap.readerSha256],['WeeklyPrivateBridge.exe',manifest.bootstrap.bridgeSha256]])
      assert.equal(hash(await readFile(join(folder,'runtime',name))),expected===manifest.sha256?digest:hash(old));
@@ -64,7 +69,7 @@ test('actual Windows editor overlay updates compatible source and installed copi
   assert.equal((await readFile(join(root,'runtime','build.json'),'utf8')),JSON.stringify({revision}));
   const again=run();assert.equal(again.status,0,again.stdout+'\n'+again.stderr);
   await same(manifest.sha256);
-  if(manifest.version===5){
+  if(manifest.version>=5){
    // Independently reconstruct the actual previously released v4 overlay
    // from its pinned commit's Windows checkout, not the current payload.
    const prior=manifest.season.installedBase;
@@ -86,7 +91,25 @@ test('actual Windows editor overlay updates compatible source and installed copi
    await writeFile(first,priorWin(patch));await writeFile(second,priorWin(patch));
    const direct=run();assert.equal(direct.status,0,direct.stdout+'\\n'+direct.stderr);
    await same(manifest.sha256);
+   if(manifest.version===6){
+    assert.equal(manifest.season.fridayBase,'ea437ce329f00143f476d6957a79e22c1516c1fd');
+    const friday=manifest.season.fridayBase;
+    const bytes=(path,windows)=>windows?execFileSync('git',['-c','core.autocrlf=true','cat-file','--filters','--path='+path,friday+':'+path]):execFileSync('git',['show',friday+':'+path]);
+    for(const [name,expected] of Object.entries(manifest.requires))assert.equal(hash(bytes(name,true)),expected,'Friday unchanged dependency: '+name);
+    for(const folder of [root,installed]){
+     for(const item of extras){
+      const old=bytes(item.path,folder===root);
+      assert.equal(hash(old),folder===root?item.fridayWindowsSha256:item.fridaySha256);
+      await writeFile(join(folder,'runtime',item.path),old);
+     }
+     for(const item of additions)await unlink(join(folder,'runtime',item.path));
+     await writeFile(join(folder,'runtime',patch),bytes(patch,folder===root));
+    }
+    const fridayUpdate=run();assert.equal(fridayUpdate.status,0,fridayUpdate.stdout+'\n'+fridayUpdate.stderr);
+    await same(manifest.sha256);
+   }
   }
+  for(const folder of [root,installed])for(const item of additions)await unlink(join(folder,'runtime',item.path));
   await writeFile(first,old);await writeFile(second,old);
   for(const folder of [root,installed])for(const item of extras)await writeFile(join(folder,'runtime',item.path),oldBytes(folder,item.path));
   if(bootstrap)for(const folder of [root,installed])for(const name of ['patreon-post-read.mjs','WeeklyPrivateBridge.exe'])await writeFile(join(folder,'runtime',name),old);
@@ -110,6 +133,13 @@ test('actual Windows editor overlay updates compatible source and installed copi
    await writeFile(target,Buffer.concat([oldBytes(installed,extras[0].path),Buffer.from('\n// unreviewed change\n')]));
    const rejected=run();assert.notEqual(rejected.status,0);assert.match(rejected.stderr,/installed copy: weekly-native-contract\.mjs/);
    assert.equal(hash(await readFile(first)),hash(old));assert.equal(hash(await readFile(second)),hash(old));await writeFile(target,oldBytes(installed,extras[0].path));await same(hash(old));
+  }
+  if(additions.length){
+   const target=join(installed,'runtime',additions[0].path);
+   await writeFile(target,'unreviewed new module');
+   const rejected=run();assert.notEqual(rejected.status,0);assert.match(rejected.stderr,/installed copy: patreon-native-additional-contract\.mjs/);
+   assert.equal(await readFile(target,'utf8'),'unreviewed new module');
+   await unlink(target);await same(hash(old));
   }
   // Actual Windows file lock, held by another process. The existing GUI
   // uses the same byte range. No update can be applied while it is held.

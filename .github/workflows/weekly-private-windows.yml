@@ -21,6 +21,11 @@ on:
       - 'worker/weekly-native-publisher.mjs'
       - 'patreon-post-read.mjs'
       - 'worker/weekly-publisher.mjs'
+      - 'worker/patreon-draft-review.mjs'
+      - 'patreon-native-additional-contract.mjs'
+      - 'patreon-native-pick-policy.mjs'
+      - 'scripts/pack-one-native-additional-render.mjs'
+      - 'tests/pack-one-native-additional.test.mjs'
       - 'worker/season-publisher.mjs'
       - 'worker/season-outcome-source.mjs'
       - 'tests/fixtures/pack-one-season-articles.mjs'
@@ -30,12 +35,6 @@ on:
       - 'tests/test_patreon_desktop.py'
       - 'tests/test_patreon_weekly_private.py'
       - '.github/workflows/weekly-private-windows.yml'
-      # Editor-only revisions ship as a tiny separately tested overlay.
-      - '!scripts/pack-one-weekly-native-editor.mjs'
-      - '!scripts/patreon-desktop/apply-editor-update.mjs'
-      - '!tests/pack-one-weekly-native.test.mjs'
-      - '!tests/pack-one-weekly-render-browser.mjs'
-      - '!tests/pack-one-weekly-editor-update.test.mjs'
   push:
     branches: [main]
     paths:
@@ -58,6 +57,11 @@ on:
       - 'worker/weekly-native-publisher.mjs'
       - 'patreon-post-read.mjs'
       - 'worker/weekly-publisher.mjs'
+      - 'worker/patreon-draft-review.mjs'
+      - 'patreon-native-additional-contract.mjs'
+      - 'patreon-native-pick-policy.mjs'
+      - 'scripts/pack-one-native-additional-render.mjs'
+      - 'tests/pack-one-native-additional.test.mjs'
       - 'worker/season-publisher.mjs'
       - 'worker/season-outcome-source.mjs'
       - 'tests/fixtures/pack-one-season-articles.mjs'
@@ -67,12 +71,6 @@ on:
       - 'tests/test_patreon_desktop.py'
       - 'tests/test_patreon_weekly_private.py'
       - '.github/workflows/weekly-private-windows.yml'
-      # Editor-only revisions ship as a tiny separately tested overlay.
-      - '!scripts/pack-one-weekly-native-editor.mjs'
-      - '!scripts/patreon-desktop/apply-editor-update.mjs'
-      - '!tests/pack-one-weekly-native.test.mjs'
-      - '!tests/pack-one-weekly-render-browser.mjs'
-      - '!tests/pack-one-weekly-editor-update.test.mjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -97,7 +95,7 @@ jobs:
           python -m pip install pyinstaller==6.22.3 tzdata==2026.5
       - name: Validate private recap state machine and desktop adapter
         run: |
-          node --test tests/pack-one-weekly.test.mjs tests/pack-one-weekly-publish.test.mjs tests/pack-one-weekly-paired.test.mjs tests/pack-one-weekly-native.test.mjs tests/pack-one-patreon-publisher.test.mjs tests/pack-one-season-editorial.test.mjs tests/pack-one-season-publisher.test.mjs tests/pack-one-lab-publisher.test.mjs
+          node --test tests/pack-one-weekly.test.mjs tests/pack-one-weekly-publish.test.mjs tests/pack-one-weekly-paired.test.mjs tests/pack-one-weekly-native.test.mjs tests/pack-one-patreon-publisher.test.mjs tests/pack-one-season-editorial.test.mjs tests/pack-one-season-publisher.test.mjs tests/pack-one-lab-publisher.test.mjs tests/pack-one-native-additional.test.mjs
           if ($LASTEXITCODE -ne 0) { throw 'Weekly JavaScript contract tests failed' }
           python -m unittest discover -s tests -p test_patreon_weekly_private.py -v
           if ($LASTEXITCODE -ne 0) { throw 'Private bridge contracts failed' }
@@ -109,8 +107,6 @@ jobs:
           node scripts/package-weekly-windows.mjs
           if ($LASTEXITCODE -ne 0) { throw 'Portable source assembly failed' }
           if (!(Test-Path dist/weekly-setup/runtime/build.json)) { throw 'Portable runtime manifest missing' }
-          python -m PyInstaller --onefile --console --name WeeklyPrivateBridge --collect-all tzdata --distpath dist/weekly-setup/runtime --workpath build/weekly-bridge scripts/patreon-desktop/weekly_private_bridge.py
-          if ($LASTEXITCODE -ne 0) { throw 'Private bridge build failed' }
           python -m PyInstaller --onefile --noconsole --name PackOnePatreonPublisher --distpath dist/weekly-setup --workpath build/weekly-setup scripts/patreon-desktop/weekly_setup.py
           if ($LASTEXITCODE -ne 0) { throw 'Setup executable build failed' }
       - name: Bundle locked Chromium and exercise real renderer
@@ -121,7 +117,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Browser install failed' }
           node --test tests/pack-one-weekly-render-browser.mjs tests/pack-one-season-render-browser.mjs tests/pack-one-lab-render-browser.mjs
           if ($LASTEXITCODE -ne 0) { throw 'Render test failed' }
-      - name: Validate packaged setup and disabled-by-default bridge
+      - name: Validate the fresh packaged setup and absence of legacy bridge
         shell: pwsh
         run: |
           $setup = Start-Process -FilePath dist/weekly-setup/PackOnePatreonPublisher.exe -ArgumentList '--self-test' -PassThru
@@ -132,20 +128,15 @@ jobs:
           if ($setup.ExitCode -ne 0) { throw "Packaged setup self-test exit code $($setup.ExitCode) (11=DPAPI, 12=runtime, 13=marker)" }
           if (!(Test-Path dist/weekly-setup/setup-self-test.ok)) { throw 'Packaged setup self-test marker missing' }
           Remove-Item dist/weekly-setup/setup-self-test.ok
-          '{}' | & dist/weekly-setup/runtime/WeeklyPrivateBridge.exe
-          if ($LASTEXITCODE -ne 1) { throw 'Bridge must reject public CI' }
-          $LASTEXITCODE = 0
-      - name: Assemble and test one-time compact bridge and editor upgrade
-        shell: pwsh
-        run: |
-          node scripts/package-weekly-editor-update.mjs --bootstrap
-          if ($LASTEXITCODE -ne 0) { throw 'Compact upgrade assembly failed' }
-          $env:PACKONE_EDITOR_BOOTSTRAP_TEST = 'true'
-          node --test tests/pack-one-weekly-editor-update.test.mjs
-          if ($LASTEXITCODE -ne 0) { throw 'Compact upgrade regression failed' }
-          Compress-Archive -Path dist/weekly-editor-bootstrap/* -DestinationPath dist/PackOnePatreonPublisherUpgrade.zip -CompressionLevel Optimal
-          if ((Get-Item dist/PackOnePatreonPublisherUpgrade.zip).Length -gt 41943040) { throw 'Compact upgrade exceeds 40 MiB' }
-          (Get-FileHash dist/PackOnePatreonPublisherUpgrade.zip -Algorithm SHA256).Hash.ToLower() | Out-File -Encoding ascii dist/PublisherUpgradeSHA256.txt
+          if (Test-Path dist/weekly-setup/runtime/WeeklyPrivateBridge.exe) { throw 'Legacy bridge must not ship with draft review' }
+          $manifest = Get-Content dist/weekly-setup/runtime/build.json -Raw | ConvertFrom-Json
+          if ($manifest.generation -ne 'draft-review-v1') { throw 'Wrong publisher generation' }
+          $layout = Start-Process -FilePath dist/weekly-setup/PackOnePatreonPublisher.exe -ArgumentList '--layout-self-test' -PassThru
+          if (!$layout.WaitForExit(45000)) {
+            taskkill /PID $layout.Id /T /F
+            throw 'Packaged UI layout test timed out'
+          }
+          if ($layout.ExitCode -ne 0) { throw "Packaged UI layout test failed ($($layout.ExitCode))" }
       - name: Create source-only public installer bundle
         shell: pwsh
         run: |
@@ -157,8 +148,6 @@ jobs:
           path: |
             dist/PackOnePatreonPublisher.zip
             dist/PublisherSHA256.txt
-            dist/PackOnePatreonPublisherUpgrade.zip
-            dist/PublisherUpgradeSHA256.txt
           retention-days: 14
   release:
     needs: package
@@ -175,4 +164,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "patreon-publisher-windows-${{ github.sha }}" dist/PackOnePatreonPublisher.zip dist/PublisherSHA256.txt dist/PackOnePatreonPublisherUpgrade.zip dist/PublisherUpgradeSHA256.txt --repo "${{ github.repository }}" --latest=false --target "${{ github.sha }}" --title 'Pack One Patreon Publisher for Windows' --notes 'Replaces both previous helpers. Close old helpers, extract the ZIP, and open PackOnePatreonPublisher.exe. Keep the existing pairing or generate one code in Pack One Admin > Patreon. Enable automatic posting once. For an upgrade, close the running publisher before extracting the ZIP; preserve your existing pairing. Monday uses the local Patreon creator editor; use Connect Patreon creator editor for a one-time sign-in, then enable native recaps in Pack One Admin after backend deployment. Other articles still use PostyBirb. No database login or Patreon API token is needed. For the existing b618b2fa7e1807b11d999e10c5ca941b6fc90795 installation, use the compact PackOnePatreonPublisherUpgrade.zip instead: close the publisher, extract beside the existing executable and run UpdatePublisher.cmd. It verifies all unchanged runtime dependencies and replaces only the editor, read-only post reader and compiled bridge. No new Chromium download.'
+          gh release create "patreon-publisher-windows-${{ github.sha }}" dist/PackOnePatreonPublisher.zip dist/PublisherSHA256.txt --repo "${{ github.repository }}" --latest=false --target "${{ github.sha }}" --title 'Pack One Patreon Publisher for Windows | Draft review' --notes 'Fresh full Windows release. Close all old publishers and extract into a new folder. Open PackOnePatreonPublisher.exe, generate a new pairing in Pack One Admin > Patreon, and sign into the Pack One Patreon creator account. After the matching protected backend release, enable draft review in Admin, verify the editor, then enable scheduled drafts. Creates drafts and emails review links only; you publish manually. No PostyBirb, old login import, compact update, or database/API token needed. Historical server receipts and old local edition journals are retained.'

@@ -5,6 +5,10 @@ import {chromium} from 'playwright';
 import {captureSeasonEditorial,captureNativeSeasonResults,seasonEditorialHtml} from '../scripts/pack-one-season-render.mjs';
 import {buildSeasonResultsEditorial,SEASON_THANK_YOU} from '../scripts/pack-one-weekly-editorial.mjs';
 import {nativeSeasonPackage,checkNativePackage,LATEST_DAILY_LINK} from '../weekly-native-contract.mjs';
+import {captureNativeGuide,captureNativePick} from '../scripts/pack-one-native-additional-render.mjs';
+import {buildNativePickEditorial,buildNativeGuidePresentation,pickEditionHash,additionalNativePackage} from '../patreon-native-additional-contract.mjs';
+import {PATREON_POLICY} from '../patreon-policy.mjs';
+import {nativeHash} from '../weekly-native-contract.mjs';
 import {loadWeeklyBrand,jpegDimensions} from '../scripts/pack-one-weekly-render.mjs';
 import {seasonArticle,guideArticle,corpusGuideArticle} from './fixtures/pack-one-season-articles.mjs';
 const art='<svg xmlns="http://www.w3.org/2000/svg" width="250" height="350"><rect width="250" height="350" fill="#dce6ed"/><rect x="10" y="60" width="230" height="160" fill="#94b5ce"/></svg>';
@@ -21,12 +25,18 @@ test('both actual mobile composites include the complete branded content and fit
   const p=await b.newPage({viewport:{width:480,height:1000}});
   await p.route('**/*',r=>r.abort());await p.setContent(seasonEditorialHtml(seasonArticle,brand));
   assert.equal(await p.locator('.weekly-winner').count(),6);
-  assert.match(await p.locator('main').innerText(),/Most Dailies Completed/);
-  assert.match(await p.locator('main').innerText(),/every-Daily club/);
+  for(const env of ['mixed','powered-cube','latest']){
+   const panel=p.locator('#season-'+env);
+   assert.equal(await panel.locator('tbody tr').count(),5);
+   assert.equal(await panel.locator('p').count(),0);
+   assert.doesNotMatch(await panel.innerText(),/finished first|share first place/);
+  }
+  assert.match(await p.locator('main').innerText(),/Perfect Attendance/);
+  assert.match(await p.locator('main').innerText(),/completed all 90 Dailies/);
   assert.ok((await p.locator('main').innerText()).includes(SEASON_THANK_YOU));
   assert.doesNotMatch(await p.locator('main').innerText(),/Counts cover eligible ranked first attempts|Lowest average among days with at least 25 eligible completions/);
   assert.doesNotMatch(await p.locator('main').innerText(),/Full participation is recognition|not a ranking or a requirement to win/i);
-  assert.equal(await p.locator('.edition-next-set h2').innerText(),'Next Fixture Set is live!');
+  assert.equal(await p.locator('.edition-next-set h2').innerText(),'Next Fixture Set is live! Start playing the new season today.');
   assert.equal(await p.locator('.edition-next-set p').innerText(),"Play today's Next Fixture Set Daily.");
   assert.equal(await p.locator('.edition-next-set a').getAttribute('href'),LATEST_DAILY_LINK);
   assert.equal(await p.locator('.edition-next-set + .weekly-footer').count(),1);
@@ -57,16 +67,18 @@ test('native season finale contains actual text, all tied awards, four separatel
   assert.equal(m.png.readUInt32BE(16),m.width);assert.equal(m.png.readUInt32BE(20),m.height);
  }
  assert.equal(checkNativePackage(nativeSeasonPackage(editorial,rendered.media,seasonArticle.seasonName)),true);
- assert.equal(rendered.blocks.filter(b=>b.type==='rank'&&b.rank===1).length,6);
- assert.equal(rendered.blocks.filter(b=>b.type==='rank').length,15);
+ assert.equal(rendered.blocks.filter(b=>b.type==='rank').length,0);
+ assert.equal(rendered.blocks.filter(b=>b.type==='p'&&b.bold===true).length,6);
+ assert.match(rendered.html,/<strong>9,100 completed Dailies<\/strong>/);
+ assert.match(rendered.html,/<strong>40,100 trophy picks matched<\/strong>/);
  assert.match(rendered.html,/Most Perfect Dailies/);
- assert.match(rendered.html,/Most Dailies Completed/);
+ assert.match(rendered.html,/Perfect Attendance/);
  assert.match(rendered.html,/Top Five in All Three/);
- assert.match(rendered.html,/every-Daily club/);
+ assert.match(rendered.html,/completed all 90 Dailies/);
  assert.equal(rendered.blocks[2].text,SEASON_THANK_YOU);
  assert.ok(rendered.blocks.some(b=>b.text===SEASON_THANK_YOU));
  assert.doesNotMatch(rendered.html,/Counts cover eligible ranked first attempts|Lowest average among days with at least 25 eligible completions/);
- assert.match(rendered.html,/Toughest Dailies/);
+ assert.doesNotMatch(rendered.html,/Toughest Dailies|Most Dailies Completed|Sample Player E/);
  assert.match(rendered.html,/Next Fixture Set is live!/);
  assert.match(rendered.html,/https:\/\/apps\.apple\.com\/app\/id6814318676/);
  assert.match(rendered.html,/https:\/\/play\.google\.com\/store\/apps\/details\?id=pro\.packone\.app/);
@@ -77,4 +89,36 @@ test('native season finale contains actual text, all tied awards, four separatel
  const invalid={...editorial,blocks:editorial.blocks.map(b=>b.href===LATEST_DAILY_LINK?{...b,href:'https://example.invalid/'}:b)};
  assert.throws(()=>nativeSeasonPackage(invalid,rendered.media,seasonArticle.seasonName),/native-link/);
  assert.equal(rendered.jpeg,undefined,'never render or deliver a season composite');
+});
+
+test('real Chromium renders separate native guide charts and examples; no giant composite',async()=>{
+ for(const a of [guideArticle,corpusGuideArticle]){
+  const r=await captureNativeGuide(a,{chromiumImpl:synthetic});
+  assert.equal(r.media.length,a.outcomes?5:4);
+  assert.equal(r.media.filter(x=>x.id.startsWith('guide-example-')).length,2);
+  assert.equal(r.media.at(-1).id,'weekly-footer');
+  assert.ok(r.media.every(m=>m.png.length>100&&m.width>=100&&m.height<=5000));
+  const {editorial}=buildNativeGuidePresentation(a);
+  assert.deepEqual(r.blocks,editorial.blocks);
+  assert.deepEqual(r.media.map(({id,alt})=>({id,alt})),editorial.media);
+  assert.equal(checkNativePackage(additionalNativePackage(editorial,r.media,{kind:'midseason-guide',seasonName:a.seasonName})),true);
+  assert.throws(()=>additionalNativePackage(editorial,[...r.media].reverse(),{kind:'midseason-guide',seasonName:a.seasonName}),/native-media-invalid/);
+  assert.equal(r.jpeg,undefined);
+ }
+});
+test('frozen Pick JPEG is hash-checked and converted without changing its image dimensions',async()=>{
+ const browser=await chromium.launch({headless:true});
+ let jpg;
+ try{
+  const page=await browser.newPage({viewport:{width:1200,height:780}});
+  await page.setContent('<div style="width:1200px;height:780px;background:linear-gradient(135deg,#fff,#1e4d7a);font-size:80px">Synthetic Pick fixture</div>');
+  jpg=await page.locator('div').screenshot({type:'jpeg',quality:85});
+ }finally{await browser.close();}
+ const day='2026-12-16',f={version:2,kind:'pick-of-week',publication_day:day,week_start:'2026-12-07',week_end:'2026-12-13',feature_day:'2026-12-12',campaign_id:PATREON_POLICY.campaignId,title:'Pack One Pick of the Week',body:'Fixture Set · P1P3 · 2026-12-12\n\nPlay today’s Daily: https://packone.pro/',public:true,image_path:day+'/featured-cover.jpg',image_sha256:nativeHash(jpg),publication_key:'pick-of-week:'+day};
+ f.edition_sha256=pickEditionHash(f);
+ const r=await captureNativePick(f,jpg);
+ assert.deepEqual(r.blocks,buildNativePickEditorial(f).blocks);
+ assert.equal(r.media.length,1);
+ assert.deepEqual({width:r.media[0].width,height:r.media[0].height},jpegDimensions(jpg));
+ await assert.rejects(()=>captureNativePick(f,Buffer.from('corrupt')),/cover-mismatch/);
 });

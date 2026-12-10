@@ -11,7 +11,21 @@ Central, collect all three final season boards using the existing rating
 policy and corpus lineage. No past season catch-up; an explicit enable-from
 date is mandatory. A temporary older-set fallback is not a season close.
 Rank and retain every tie through fifth; highlight rank one in blue in the
-fixed Draft Run / Powered Cube / Latest Set order. The finale includes unique eligible players, completed and perfect Dailies, per-format totals, race margins from unrounded ratings, most perfect Dailies per format, most Dailies completed across all formats (all ties), and extra every-Daily recognition only for a leader who completed every eligible scheduled Daily. Top-five-in-all-three recognition joins private player IDs and admits names; no anonymous cross-format linkage. Toughest Daily per format requires 25 eligible completions. No invented awards.
+fixed Draft Run / Powered Cube / Latest Set order. The owner's published
+Reality Fracture finale is the forward template. Six headline stats count
+all saved, completed non-QA Daily sessions including guest players: distinct
+player IDs, completed Dailies, picks, recorded trophy matches, average score,
+and perfect Dailies. Never substitute current-corpus or named leaderboard
+totals for participation. Missing answer/match evidence fails closed.
+Awards use existing leaderboard eligibility and the same optional lineage
+as standings; a missing lineage restriction must not erase earlier models.
+Keep the championship race text in the article and the category/top-five
+table in each PNG. Most Perfect Dailies retains ties. Perfect Attendance
+recognizes non-owner eligible players who completed every actual scheduled
+Daily; omit the award otherwise. Top Five in All Three retains private
+identity joins and name admission. Remove duplicate rank paragraphs,
+per-format totals, general scoring explanation and Toughest Dailies.
+Keep the successor launch CTA, official badges and store links.
 
 Names are resolved by the existing private name admission helper, with
 anonymous replacements where necessary. The result includes private placement

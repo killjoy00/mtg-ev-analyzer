@@ -11,7 +11,9 @@ const bootstrapBase='b618b2fa7e1807b11d999e10c5ca941b6fc90795';
 const seasonBase='945b5d339eede3914409bdd62fe65a8af6a269bc';
 // The released v4 overlay is already installed on the owner's publisher.
 const installedSeasonBase='d7facc79b8f1381bb2ab9475afa0ea06fb0c46f6';
-const seasonFiles=['weekly-native-contract.mjs','scripts/pack-one-weekly-editorial.mjs','scripts/pack-one-season-render.mjs','scripts/pack-one-weekly-native-runner.mjs','scripts/pack-one-patreon-publisher.mjs'];
+const fridayBase='ea437ce329f00143f476d6957a79e22c1516c1fd';
+const seasonFiles=['weekly-native-contract.mjs','scripts/pack-one-weekly-editorial.mjs','scripts/pack-one-season-render.mjs','scripts/pack-one-weekly-native-runner.mjs','scripts/pack-one-patreon-publisher.mjs','scripts/pack-one-weekly-render.mjs'];
+const newFiles=['patreon-native-additional-contract.mjs','scripts/pack-one-native-additional-render.mjs'];
 
 const tracked=new Set(execFileSync('git',['ls-files','-z'],{encoding:'utf8'}).split('\0').filter(Boolean));
 const revision=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
@@ -45,7 +47,7 @@ while(todo.length){
    todo.push(dependency);
   }
  }
- if(file!==patch&&!(bootstrap&&file==='patreon-post-read.mjs')&&(bootstrap||!seasonFiles.includes(file)))requires[file]=hash(bytes);
+ if(file!==patch&&!(bootstrap&&file==='patreon-post-read.mjs')&&(bootstrap||!seasonFiles.includes(file)&&!newFiles.includes(file)))requires[file]=hash(bytes);
 }
 if(!visited.has(patch)||!/^[a-f0-9]{40}$/.test(revision))throw Error('editor-update-revision');
 await mkdir(join(output,'editor-update'),{recursive:true});
@@ -59,12 +61,25 @@ if(!bootstrap){
   const bytes=await readFile(path);
   // Pin both the pre-season runtime and the exact already-released v4
   // season overlay, in raw Git and Windows checkout byte forms.
-  const previous=reviewedSource(seasonBase,path),installed=reviewedSource(installedSeasonBase,path);
+  const previous=reviewedSource(seasonBase,path),installed=reviewedSource(installedSeasonBase,path),friday=reviewedSource(fridayBase,path);
   const filename='season-'+i+'.mjs';
   await writeFile(join(output,'editor-update',filename),bytes);
-  extras.push({path,sha256:hash(bytes),previousSha256:previous.raw,previousWindowsSha256:previous.windows,installedSeasonSha256:installed.raw,installedSeasonWindowsSha256:installed.windows});
+  extras.push({path,sha256:hash(bytes),previousSha256:previous.raw,previousWindowsSha256:previous.windows,installedSeasonSha256:installed.raw,installedSeasonWindowsSha256:installed.windows,fridaySha256:friday.raw,fridayWindowsSha256:friday.windows});
  }
- manifest.version=5;manifest.season={base:seasonBase,installedBase:installedSeasonBase,files:extras};
+ const additions=[];
+ for(const [i,path] of newFiles.entries()){
+  if(!visited.has(path))throw Error('additional-update-dependency-missing');
+  // Prove these modules are new relative to the pinned installed versions.
+  for(const prior of [seasonBase,installedSeasonBase,fridayBase]){
+   const present=execFileSync('git',['ls-tree','--name-only',prior,'--',path],{encoding:'utf8'}).trim();
+   if(present)throw Error('additional-update-file-not-new');
+  }
+  const bytes=await readFile(path);
+  await writeFile(join(output,'editor-update','additional-'+i+'.mjs'),bytes);
+  additions.push({path,sha256:hash(bytes)});
+ }
+ manifest.version=6;manifest.season={base:seasonBase,installedBase:installedSeasonBase,fridayBase,files:extras};
+ manifest.additions=additions;
 }
 if(bootstrap){
  if(!visited.has('patreon-post-read.mjs'))throw Error('bootstrap-reader-not-packaged');

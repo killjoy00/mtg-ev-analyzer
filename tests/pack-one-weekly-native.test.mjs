@@ -8,7 +8,7 @@ import {nativeHash,nativeTitle,nativePackage,nativeTextManifest,checkNativePacka
 import {matchNativeElements,loadDiagnosticCheckpoint} from '../scripts/pack-one-weekly-native-editor.mjs';
 import {runPairedNativeTick,runNativeEditorDiagnostic} from '../scripts/pack-one-weekly-native-runner.mjs';
 import {nativeAdminAction} from '../worker/weekly-native-publisher.mjs';
-import {findPublishedPatreonPost} from '../patreon-post-read.mjs';
+import {findPublishedPatreonPost,findRegisteredPatreonPublications} from '../patreon-post-read.mjs';
 const end='2026-12-06',start='2026-11-30';
 const board=environment=>({environment,rows:[{rank:1,name:'Fixture Leader',score:98.1,average_score:90,days:5},{rank:2,name:'Fixture B',score:95,average_score:88,days:4}]});
 const formats=['mixed','powered-cube','latest'];
@@ -160,7 +160,7 @@ test('diagnostic checkpoint accepts only an exact synthetic package and local nu
  try{
   const env={LOCALAPPDATA:local};
   assert.equal(await loadDiagnosticCheckpoint(env,pack),null);
-  const dir=join(local,'PackOneWeekly'),file=join(dir,'native-diagnostic-checkpoint.json');
+  const dir=join(local,'PackOnePublisher'),file=join(dir,'native-diagnostic-checkpoint.json');
   await mkdir(dir);
   const valid={version:1,draftId:'123456789',nonce:'abcdef123456',bodyHash:pack.body_sha256};
   await writeFile(file,JSON.stringify(valid));
@@ -170,4 +170,31 @@ test('diagnostic checkpoint accepts only an exact synthetic package and local nu
    await assert.rejects(()=>loadDiagnosticCheckpoint(env,pack),e=>e.nativeDiagnosticCode==='native-diagnostic-navigation-existing-draft');
   }
  }finally{await rm(local,{recursive:true,force:true});}
+});
+
+test('registered draft readback recognizes edited public identity without weakening creation checks',async()=>{
+ const ids=['123','456','789'],pub='2026-12-16T18:00:00Z';
+ const data=[
+  {id:'123',attributes:{title:'Owner-edited title',is_public:true,published_at:pub,url:'/posts/123'}},
+  {id:'456',attributes:{title:'Saved draft',is_public:true,published_at:null,url:'/posts/456'}},
+  {id:'789',attributes:{title:'Restricted',is_public:false,published_at:pub,url:'/posts/789'}},
+  {id:'999',attributes:{title:'Owner-edited title',is_public:true,published_at:pub,url:'/posts/999'}}
+ ];
+ const opts={ids,token:'fixture',campaignId:'123',fetchImpl:async()=>Response.json({data})};
+ assert.deepEqual(await findRegisteredPatreonPublications(opts),[{id:'123',url:'https://www.patreon.com/posts/123',publishedAt:pub}]);
+ await assert.rejects(()=>findRegisteredPatreonPublications({...opts,ids:['123','123']}),/registered-id-invalid/);
+ await assert.rejects(()=>findRegisteredPatreonPublications({...opts,fetchImpl:async()=>Response.json({data:[data[0],data[0]]})}),/registered-id-ambiguous/);
+ await assert.rejects(()=>findRegisteredPatreonPublications({...opts,fetchImpl:async()=>Response.json({data:[{id:'123',attributes:{...data[0].attributes,url:'/posts/999'}}]})}),/registered-publication-invalid/);
+ await assert.rejects(()=>findPublishedPatreonPost({title:'Saved draft',token:'fixture',campaignId:'123',fetchImpl:opts.fetchImpl}),/not-verified-public/);
+});
+test('restarted draft-only runner never tries to verify an intentionally unpublished draft',async()=>{
+ const calls=[];
+ const r=await runPairedNativeTick({draftOnly:true,call:async action=>{
+  calls.push(action);
+  if(action==='draft-write-native-status')return {status:'native-enabled',pending:[{...receipt,state:'handoff',last_status:'admitted'}]};
+  if(action==='draft-write-native-prepare')return {status:'receipt-exists'};
+  assert.fail(action);
+ },verify:async()=>assert.fail('no automatic public verification'),openEditor:async()=>assert.fail('no duplicate draft')});
+ assert.equal(r.status,'receipt-exists');
+ assert.deepEqual(calls,['draft-write-native-status','draft-write-native-prepare']);
 });

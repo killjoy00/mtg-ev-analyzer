@@ -3,6 +3,10 @@
 import {captureWeeklyEditorial} from './pack-one-weekly-render.mjs';
 import {buildWeeklyEditorial,buildSeasonResultsEditorial} from './pack-one-weekly-editorial.mjs';
 import {captureNativeSeasonResults} from './pack-one-season-render.mjs';
+import {captureNativeGuide,captureNativePick} from './pack-one-native-additional-render.mjs';
+import {additionalNativeHtml,additionalNativePackage,buildNativePickEditorial,buildNativeGuidePresentation,checkNativePickFeed} from '../patreon-native-additional-contract.mjs';
+import {access} from 'node:fs/promises';
+import {join} from 'node:path';
 import {validSeasonKey,validateSeasonPrepared} from '../weekly-patreon-contract.mjs';
 import {nativePackage,nativeSeasonPackage,checkNativePackage,nativeTitle,nativeReviewStage,nativeReviewStatus} from '../weekly-native-contract.mjs';
 import {openNativeCreator,publishNativeInEditor,verifyNativePublic,nativeNavigationDiagnosticCode} from './pack-one-weekly-native-editor.mjs';
@@ -17,23 +21,35 @@ async function reconcile(request,receipt,verify,identity){
  if(!['verified','already-verified'].includes(result.status))throw Error('native-public-not-verified');
  return result.status;
 }
-async function runNativeArticleTick({call,capture,openEditor=openNativeCreator,publish=publishNativeInEditor,verify=verifyNativePublic,season=false}){
- const request=(action,params={})=>call((season?'season-native-':'native-')+action,params);
- const identity=receipt=>season?{post_key:validSeasonKey(receipt.post_key)}:{week_end:receipt.week_end};
+async function runNativeArticleTick({call,capture,openEditor=openNativeCreator,publish=publishNativeInEditor,verify=verifyNativePublic,season=false,additional=null,draftOnly=false}){
+ const kind=additional?.kind||(season?'season-results':'weekly');
+ const request=(action,params={})=>call((draftOnly?'draft-write-':'')+(additional?.prefix||(season?'season-native-':'native-'))+action,params);
+ const identity=additional?.identity||(receipt=>season?{post_key:validSeasonKey(receipt.post_key)}:{week_end:receipt.week_end});
  const history=await request('status');
  if(!Array.isArray(history.pending)||history.pending.length>20)throw Error('native-status-invalid');
  if(history.status==='schema-unavailable')return {status:'schema-unavailable'};
  let previous=null;
- for(const receipt of history.pending){
+ // Registered drafts use the separate exact-ID public readback. Never
+ // interpret a saved or owner-edited draft as a failed automatic post.
+ // Historical unregistered receipts stay reserved; no automatic catch-up.
+ for(const receipt of draftOnly?[]:history.pending){
   try{const status=await reconcile(request,receipt,verify,identity(receipt));if(!previous?.startsWith('review-'))previous=status;}
   catch{previous=receipt.state==='review'?nativeReviewStatus(receipt.last_status):'review-required';}
  }
+ if(additional?.kind==='pick-of-week'){
+  if(!['native','legacy','outside-window'].includes(history.transport))throw Error('native-pick-transport-invalid');
+  if(history.transport==='legacy')return draftOnly?{status:'review-required'}:{status:previous||'legacy-transport',transport:'legacy'};
+  if(history.transport==='outside-window')return {status:previous||'outside-window'};
+ }
  const prepared=await request('prepare');
  if(prepared.status!=='prepared'){
-  if(!['outside-window','native-disabled','receipt-exists','already-verified','review-required','schema-unavailable','unexpected-public-post'].includes(prepared.status))throw Error('native-prepare-invalid');
+  if(!['outside-window','native-disabled','receipt-exists','already-verified','review-required','schema-unavailable','unexpected-public-post','waiting-feed','public-confirmed','guide-draft-awaiting-approval','guide-evidence-unavailable'].includes(prepared.status))throw Error('native-prepare-invalid');
   return {status:previous||prepared.status};
  }
- if(season){
+ if(additional){
+  additional.validate(prepared);
+  if(additional.preflight&&await additional.preflight(prepared)!==true)return {status:'review-required'};
+ }else if(season){
   validateSeasonPrepared(prepared);
   if(prepared.article.kind!=='season-results')throw Error('season-native-prepare-invalid');
  }else if(prepared.title!==nativeTitle(prepared.week_end)||prepared.article?.end!==prepared.week_end||typeof prepared.ticket!=='string')throw Error('native-prepare-invalid');
@@ -41,11 +57,11 @@ async function runNativeArticleTick({call,capture,openEditor=openNativeCreator,p
  try{session=await openEditor();}
  catch{return {status:'editor-login-required'};}
  try{
-  const editorial=season?buildSeasonResultsEditorial(prepared.article):buildWeeklyEditorial(prepared.article);
+  const editorial=additional?additional.build(prepared.article):season?buildSeasonResultsEditorial(prepared.article):buildWeeklyEditorial(prepared.article);
   const rendered=await capture(prepared.article);
   if(JSON.stringify(rendered.blocks)!==JSON.stringify(editorial.blocks)||rendered.title!==editorial.title||
    JSON.stringify(rendered.media.map(m=>({id:m.id,alt:m.alt})))!==JSON.stringify(editorial.media))throw Error('native-render-content-mismatch');
-  const pack=season?nativeSeasonPackage(editorial,rendered.media,prepared.article.seasonName):nativePackage(editorial,rendered.media,prepared.week_end);
+  const pack=additional?additionalNativePackage(editorial,rendered.media,{kind:additional.kind,seasonName:prepared.article.seasonName}):season?nativeSeasonPackage(editorial,rendered.media,prepared.article.seasonName):nativePackage(editorial,rendered.media,prepared.week_end);
   if(pack.body_sha256!==prepared.body_sha256)throw Error('native-render-body-mismatch');
   const params={ticket:prepared.ticket,manifest_sha256:pack.manifest_sha256};
   const claim=await request('claim',{...params,body_sha256:pack.body_sha256,media_manifest:pack.media_manifest});
@@ -59,7 +75,21 @@ async function runNativeArticleTick({call,capture,openEditor=openNativeCreator,p
    if(admission.status!=='admitted')throw Error('native-admission-refused');
    let confirmed=false;
    stage='editor';
-   const submitted=await publish({session,editorial,media:rendered.media,pack,onSubmit:async()=>{
+   if(draftOnly){
+    let registered=null;
+    const saved=await publish({session,editorial,media:rendered.media,pack,...(additional?{renderHtml:additionalNativeHtml}:{}),draftOnly:true,onDraftOpened:async draftId=>{
+     if(registered||!/^\d{1,20}$/.test(draftId))throw Error('draft-registration-invalid');
+     const registration=await call('draft-register',{...params,kind,draftId});
+     if(registration.status!=='draft-registered')throw Error('draft-registration-failed');
+     registered=draftId;
+    }});
+    if(!registered||saved?.draftSaved!==true||saved.draftId!==registered)throw Error('draft-save-unverified');
+    stage='receipt';
+    const ready=await call('draft-ready',{...params,kind,draftId:registered,savedVerified:true});
+    if(ready.status!=='draft-ready')throw Error('draft-ready-refused');
+    return {status:'draft-ready'};
+   }
+   const submitted=await publish({session,editorial,media:rendered.media,pack,...(additional?{renderHtml:additionalNativeHtml}:{}),onSubmit:async()=>{
     stage='confirmation';
     if(confirmed)throw Error('native-confirm-already-used');
     const result=await request('confirm',params);
@@ -75,7 +105,9 @@ async function runNativeArticleTick({call,capture,openEditor=openNativeCreator,p
    return {status:'queued-awaiting-verification'};
   }catch(error){
    const failure_stage=nativeReviewStage(error?.nativeReviewStage||stage);
-   await request('review',{...params,failure_stage}).catch(()=>{});
+   // A lost response to draft-ready may mean the durable ready receipt already
+   // exists. Do not invalidate the admitted receipt or prevent its email retry.
+   if(!(draftOnly&&stage==='receipt'))await request('review',{...params,failure_stage}).catch(()=>{});
    return {status:'review-'+failure_stage};
   }
  }finally{await session.close();}
@@ -86,6 +118,40 @@ export function runPairedNativeTick({capture=captureWeeklyEditorial,...options})
 }
 export function runPairedNativeSeasonTick({capture=captureNativeSeasonResults,...options}){
  return runNativeArticleTick({...options,capture,season:true});
+}
+
+export function runPairedNativeGuideTick({capture=captureNativeGuide,...options}){
+ return runNativeArticleTick({...options,capture,additional:{
+  kind:'midseason-guide',prefix:'season-guide-native-',identity:r=>({post_key:validSeasonKey(r.post_key)}),
+  validate:p=>{validateSeasonPrepared(p);if(p.article.kind!=='midseason-guide')throw Error('native-guide-invalid-prepared');},
+  build:a=>buildNativeGuidePresentation(a).editorial
+ }});
+}
+export async function noLegacyPickAttempt(prepared,{env=process.env,checkAccess=access}={}){
+ const f=checkNativePickFeed(prepared.article);
+ if(!env.LOCALAPPDATA)throw Error('native-pick-local-state-unavailable');
+ const file=join(env.LOCALAPPDATA,'PackOnePatreon',f.publication_day+'.json');
+ try{await checkAccess(file);return false;}
+ catch(e){if(e.code==='ENOENT')return true;throw Error('native-pick-local-state-unavailable');}
+}
+export async function fetchFrozenPickCover(feed,{fetchImpl=fetch}={}){
+ const f=checkNativePickFeed(feed);
+ const response=await fetchImpl('https://raw.githubusercontent.com/killjoy00/mtg-ev-analyzer/packone-patreon-feed/'+f.image_path,{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(25000)});
+ if(!response.ok||Number(response.headers.get('content-length')||0)>12_000_000)throw Error('native-pick-cover-unavailable');
+ const reader=response.body?.getReader();
+ if(!reader)throw Error('native-pick-cover-unavailable');
+ let total=0;const chunks=[];
+ try{
+  for(;;){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>12_000_000)throw Error('native-pick-cover-too-large');chunks.push(Buffer.from(value));}
+ }finally{await reader.cancel().catch(()=>{});}
+ return Buffer.concat(chunks);
+}
+export function runPairedNativePickTick({capture=null,loadCover=fetchFrozenPickCover,preflight=noLegacyPickAttempt,...options}){
+ return runNativeArticleTick({...options,capture:capture||(async f=>captureNativePick(f,await loadCover(f))),additional:{
+  kind:'pick-of-week',prefix:'pick-native-',identity:r=>({publication_day:r.publication_day}),
+  validate:p=>{const f=checkNativePickFeed(p.article);if(p.title!==f.title||p.publication_day!==f.publication_day||typeof p.ticket!=='string')throw Error('native-pick-invalid-prepared');},
+  build:buildNativePickEditorial,preflight
+ }});
 }
 
 /** Owner-invoked disposable draft only. No weekly API, production content,

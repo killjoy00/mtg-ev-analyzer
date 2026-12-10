@@ -42,7 +42,7 @@ await copyFile(process.execPath,join(output,'node.exe'));
 await cp(resolve('node_modules'),join(output,'node_modules'),{recursive:true});
 const revision=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
 if(!/^[a-f0-9]{40}$/.test(revision))throw Error('weekly-package-revision');
-await writeFile(join(output,'build.json'),JSON.stringify({revision},null,2)+'\n');
+await writeFile(join(output,'build.json'),JSON.stringify({revision,generation:'draft-review-v1'},null,2)+'\n');
 // Prove transitive dependencies are present before packaging; import does
 // not run the publishing CLI or connect to any service.
 execFileSync(join(output,'node.exe'),['--input-type=module','-e',"await import('./scripts/pack-one-patreon-publisher.mjs'); await import('playwright'); const brand=await (await import('./scripts/pack-one-weekly-render.mjs')).loadWeeklyBrand(); if(!brand.ios||!brand.android)throw Error('missing brand');"],{cwd:output,stdio:'inherit'});

@@ -3,7 +3,7 @@
 import {gameDateKey} from '../game-date.mjs';
 import {DRAFT_RUN_CORPUS_VERSION} from '../draft-run.mjs';
 import {STANDINGS_LINEAGE,draftRunLeaderboardRows} from '../worker/draft-run-season.mjs';
-import {collectSeasonWrap,championshipRace,allFormatFinishers} from './pack-one-season-wrap.mjs';
+import {collectSeasonWrap,collectSeasonParticipation,championshipRace,allFormatFinishers} from './pack-one-season-wrap.mjs';
 import {chooseGuideInsight,chooseCorpusGuideInsight} from './pack-one-guide-insight.mjs';
 import {seasonTrophyMainColors} from '../worker/trophy-decks.mjs';
 import {seasonRatingPolicy} from '../worker/season-rating.mjs';
@@ -79,7 +79,7 @@ export const PERFECT_AWARDS_SQL=[
  'WITH counts AS (SELECT s.set_id AS environment,s.player_id,p.display_name,count(DISTINCT s.challenge_date)::int AS perfect_days',
  'FROM scores s JOIN players p ON p.id=s.player_id',
  "WHERE s.mode='draft_run' AND s.challenge_date BETWEEN $1::date AND $2::date AND s.score=100",
- 'AND s.set_id=ANY($3::text[]) AND s.details_json->>\'corpus_version\'=ANY($4::text[])',
+ 'AND s.set_id=ANY($3::text[]) AND ($4::text[] IS NULL OR s.details_json->>\'corpus_version\'=ANY($4::text[]))',
  'AND p.username_owned=true AND p.public_identity_hidden_at IS NULL',
  'AND EXISTS(SELECT 1 FROM account_links a WHERE a.player_id=s.player_id)',
  'GROUP BY s.set_id,s.player_id,p.display_name), ranked AS (',
@@ -103,15 +103,17 @@ export async function collectSeasonResults(query,{now=new Date(),enabledFrom,nam
   if(race)races.push({environment,...race});
  }
  if(!seasonBoards.some(b=>b.rows.length))return null;
- const lineage=STANDINGS_LINEAGE[DRAFT_RUN_CORPUS_VERSION]||[DRAFT_RUN_CORPUS_VERSION];
- const params=[gate.start,gate.end,arrayParam(FORMATS),arrayParam(lineage)];
+ // Missing lineage means unrestricted, just as in draftRunLeaderboardRows.
+ const lineage=STANDINGS_LINEAGE[DRAFT_RUN_CORPUS_VERSION];
+ const params=[gate.start,gate.end,arrayParam(FORMATS),lineage?arrayParam(lineage):null];
  const wrap=await collectSeasonWrap(query,params,placements,nameFor);
+ const participation=await collectSeasonParticipation(query,params);
  const allRounders=await allFormatFinishers(query,rawBoards,placements,nameFor);
  const perfect=(await query(PERFECT_AWARDS_SQL,params)).rows;
  if(perfect.length>=1001)throw Error('season-truncated-perfect-tie');
  if(perfect.some(p=>!FORMATS.includes(p.environment)||Number(p.rank)!==1||!Number.isSafeInteger(Number(p.perfect_days))||Number(p.perfect_days)<1))throw Error('season-invalid-award');
  const names=await admitRows(query,perfect.map(p=>({...p,score:100,average_score:100,days:Number(p.perfect_days)})),placements,nameFor);
- return {gate,article:{kind:gate.kind,start:gate.start,end:gate.end,seasonName:gate.name,nextSetName:gate.nextSetName,seasonBoards,wrap,races,allRounders,
+ return {gate,article:{kind:gate.kind,start:gate.start,end:gate.end,seasonName:gate.name,nextSetName:gate.nextSetName,seasonBoards,wrap:{...wrap,participation},races,allRounders,
   perfectAwards:perfect.map((p,i)=>({environment:p.environment,name:names[i].name,days:Number(p.perfect_days)}))},
   placements,...seasonPostMetadata(gate)};
 }

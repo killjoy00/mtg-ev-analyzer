@@ -99,6 +99,7 @@ class WeeklyPublisherSetupTests(unittest.TestCase):
         import json
         status = {key: 'outside-window' for key in setup.LANES}
         status['recap'] = 'review-audience'
+        status['email'] = 'email-none'
         with patch.object(setup.subprocess, 'run', return_value=Mock(returncode=0, stdout='pack-one-publisher:'+json.dumps(status)+'\n')):
             self.assertEqual(setup.run_tick(ROOT, config), status)
             self.assertIn('public audience', setup.LANE_MESSAGES[status['recap']])
@@ -121,6 +122,30 @@ class WeeklyPublisherSetupTests(unittest.TestCase):
                 self.assertIn('Inline image:', setup.DIAGNOSTIC_MESSAGES[inline])
         for unsafe in (code+'-secret', 'native-diagnostic-layout-t0-b1-p1-e99-i0-s1-v1-rnew', 'draft data', {'code': code}):
             self.assertIsNone(setup.diagnostic_layout_message(unsafe))
+
+
+class FreshPublisherTests(unittest.TestCase):
+    def test_clean_local_generation_does_not_read_old_pairing(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            local = Path(d)
+            old = local / 'PackOneWeekly'
+            old.mkdir()
+            (old / 'settings.dpapi').write_bytes(b'old fixture')
+            with patch.object(setup, 'APP', local / 'PackOnePublisher'), patch.object(setup, 'CONFIG', local / 'PackOnePublisher' / 'settings.dpapi'):
+                self.assertEqual(setup.load_config(), {'pairing': '', 'enabled': False})
+            self.assertEqual((old / 'settings.dpapi').read_bytes(), b'old fixture')
+
+    def test_new_shell_distinguishes_each_lane_and_email_without_bridge(self):
+        import json
+        result = {'recap': 'draft-ready', 'pick': 'outside-window', 'season': 'draft-incomplete',
+                  'guide': 'guide-draft-awaiting-approval', 'email': 'email-pending'}
+        with patch.object(setup.subprocess, 'run', return_value=Mock(returncode=0, stdout='pack-one-publisher:'+json.dumps(result)+'\n')) as run:
+            self.assertEqual(setup.run_tick(ROOT, {'pairing': 'fixture', 'enabled': True}), result)
+            self.assertNotIn('PACKONE_WEEKLY_BRIDGE_EXE', run.call_args.kwargs['env'])
+        for code in setup.CONNECTION_MESSAGES:
+            with patch.object(setup.subprocess, 'run', return_value=Mock(returncode=0, stdout='pack-one-publisher:'+code+'\n')):
+                self.assertEqual(setup.run_tick(ROOT, {'pairing': 'fixture', 'enabled': False}, check=True), code)
 
 if __name__ == '__main__':
     unittest.main()

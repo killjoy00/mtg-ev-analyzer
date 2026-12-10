@@ -19,7 +19,7 @@ export async function renderSeasonControls(root,{ownerRequest}={}){
     '<div class="actions"><button type="button" data-season-enable '+(data.resultsEnabledFrom?'disabled':'')+'>Enable season results</button><button class="secondary" type="button" data-season-disable '+(!data.resultsEnabledFrom?'disabled':'')+'>Pause season results</button></div>'+
     (s?'<h3>Midseason guide · '+esc(s.set_name)+'</h3><p>Season started '+esc(s.start_date)+'.</p>':'<p>No active season is recorded.</p>')+
     (s&&!d?'<p>Draft scheduled for '+esc(data.guideDueOn||'—')+' at noon CT (25 days after the season starts). No setup needed. Review the draft here when it is ready.</p>':'')+
-    (d?'<h3>Midseason draft · '+esc(d.state)+'</h3><div data-season-preview></div>'+(d.state==='draft'?'<div class="actions"><button type="button" data-season-approve>Approve this exact guide for public Patreon</button><button type="button" class="secondary" data-season-reject>Reject this guide</button></div>':''):'')+
+    (d?'<h3>Midseason draft · '+esc(d.state)+'</h3><div data-season-preview></div>'+(d.state==='draft'?'<div class="actions"><button type="button" data-season-approve>Approve this exact guide for Patreon draft</button><button type="button" class="secondary" data-season-reject>Reject this guide</button></div>':''):'')+
     '<h3>Season publishing history</h3>'+(latest.length?'<ul>'+latest.map(r=>'<li>'+esc(r.kind)+' · '+esc(r.season_id)+' · '+esc(r.state)+(typeof r.public_url==='string'&&/^https:\/\/www\.patreon\.com\/posts\/\d+$/.test(r.public_url)?' · <a href="'+esc(r.public_url)+'" target="_blank" rel="noopener noreferrer">Public post</a>':'')+'</li>').join('')+'</ul>':'<p>No season posts recorded.</p>');
    const btn=(selector,fn)=>{const el=content.querySelector(selector);if(el)el.onclick=fn;};
    async function mutate(action,data){
@@ -33,7 +33,7 @@ export async function renderSeasonControls(root,{ownerRequest}={}){
    btn('[data-season-disable]',()=>void mutate('results',{enabled:false}));
    if(d){
     content.querySelector('[data-season-preview]').innerHTML=seasonGuideReviewMarkup(d);
-    btn('[data-season-approve]',()=>{if(window.confirm('Approve the exact displayed guide for automatic public publication while this season is active?'))void mutate('approve',{seasonId:d.seasonId,hash:d.hash});});
+    btn('[data-season-approve]',()=>{if(window.confirm('Approve the exact displayed guide for the Patreon draft while this season is active?'))void mutate('approve',{seasonId:d.seasonId,hash:d.hash});});
     btn('[data-season-reject]',()=>{if(window.confirm('Reject this frozen guide? It will not be regenerated automatically.'))void mutate('reject',{seasonId:d.seasonId,hash:d.hash});});
    }
   }catch{message.textContent='Season controls unavailable. Existing weekly posts are unchanged.';}
