@@ -108,11 +108,11 @@
     "0101_player_practice_predictions.sql",
     "0102_player_practice_measurement_receipts.sql",
     "0103_native_season_results.sql",
-        "0108_native_patreon_additional_formats.sql",
     "0104_player_practice_finalize_coverage.sql",
     "0105_player_practice_revision_identity.sql",
     "0106_daily_content_cache.sql",
-    "0107_daily_content_initial_invalidation.sql"
+    "0107_daily_content_initial_invalidation.sql",
+    "0108_native_patreon_additional_formats.sql"
   ],
   "same_prefix_order": {
     "0037": [
@@ -272,7 +272,8 @@
         "0098_player_daily_predictions.sql",
         "0099_weekly_native_publication.sql",
         "0100_weekly_native_recovery.sql",
-        "0103_native_season_results.sql"
+        "0103_native_season_results.sql",
+        "0108_native_patreon_additional_formats.sql"
       ]
     },
     "daily-calendar": {
@@ -366,7 +367,8 @@
         "0098_player_daily_predictions.sql",
         "0099_weekly_native_publication.sql",
         "0100_weekly_native_recovery.sql",
-        "0103_native_season_results.sql"
+        "0103_native_season_results.sql",
+        "0108_native_patreon_additional_formats.sql"
       ]
     },
     "launch-load": {
@@ -435,7 +437,8 @@
         "0098_player_daily_predictions.sql",
         "0099_weekly_native_publication.sql",
         "0100_weekly_native_recovery.sql",
-        "0103_native_season_results.sql"
+        "0103_native_season_results.sql",
+        "0108_native_patreon_additional_formats.sql"
       ]
     },
     "launch-distributed": {
@@ -506,7 +509,8 @@
         "0098_player_daily_predictions.sql",
         "0099_weekly_native_publication.sql",
         "0100_weekly_native_recovery.sql",
-        "0103_native_season_results.sql"
+        "0103_native_season_results.sql",
+        "0108_native_patreon_additional_formats.sql"
       ]
     },
     "practice-performance": {

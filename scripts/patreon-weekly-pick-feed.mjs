@@ -104,6 +104,14 @@ export async function runWeeklyPickFeed({env=process.env,now=new Date(),fetchImp
  const token=env.PATREON_CREATOR_ACCESS_TOKEN;
  const filename='contents/'+gate.publication_day+'/post.json?ref='+BASE;
  const stored=await read(filename,{token:env.GITHUB_TOKEN,fetchImpl});
+ // A reserved, exact owner-canceled edition is deliberately not publishable.
+ // Older clients cannot validate it as a ready feed; later editions remain independent.
+ if(stored){
+  const record=JSON.parse(Buffer.from(stored.content,'base64').toString());
+  if(record.version===2&&record.kind==='pick-of-week-canceled'&&record.status==='owner-canceled'&&
+     record.publication_day===gate.publication_day&&record.week_start===gate.start&&record.week_end===gate.end)
+   return {status:'owner-canceled',week_end:gate.end,backup:gate.backup};
+ }
  let feed,cover;
  if(stored){
   feed=checkFrozenWeeklyPick(JSON.parse(Buffer.from(stored.content,'base64').toString()),gate);
