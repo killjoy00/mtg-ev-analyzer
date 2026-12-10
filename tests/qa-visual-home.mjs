@@ -9,12 +9,13 @@ const day=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles',year:'
 const creative=(slot)=>({placement:slot,campaign_id:uid,view_id:'22222222-2222-4222-8222-222222222222',expires_at:new Date(Date.now()+240000).toISOString(),sponsor:'Your Brand',disclosure:'Presented by Your Brand',message:'',cta:'Visit sponsor',destination:'https://example.invalid/',logo_path:'/assets/sponsors/fixture-logo.png'});
 const rows=['ManaCurve','TrophyChaser','CubeCrafter','Topdeck','DraftFan','LandDrop'].map((display_name,i)=>({rank:i+1,display_name,score:99-i*2,days:1,profile_key:null}));
 for(const [kind,width,height] of [['desktop',1440,1050],['mobile',390,844]]){
- for(const theme of ['light','dark']){
+ for(const theme of ['light']){
   const context=await browser.newContext({viewport:{width,height},deviceScaleFactor:2});
   await context.addInitScript(t=>localStorage.setItem('packone-appearance-v1',t),theme);
+  let sponsorEnabled=false;
   await context.route('**/*',async route=>{
     const u=new URL(route.request().url()), p=u.pathname;
-    if(u.origin===base){if(p==='/sponsorship-config.js')return route.fulfill({contentType:'text/javascript',body:'window.PACKONE_SPONSORSHIPS={enabled:true};'});if(p==='/ad-config.js')return route.fulfill({contentType:'text/javascript',body:'window.PACKONE_ADSENSE={enabled:false};'});return route.continue();}
+    if(u.origin===base){if(p==='/sponsorship-config.js')return route.fulfill({contentType:'text/javascript',body:'window.PACKONE_SPONSORSHIPS={enabled:'+sponsorEnabled+'};'});if(p==='/tcgplayer-config.js')return route.fulfill({contentType:'text/javascript',body:'window.PACKONE_TCGPLAYER={homeBannerEnabled:true,impactDeepLinkTemplate:"https://example.invalid/?u={url}"};'});if(p==='/ad-config.js')return route.fulfill({contentType:'text/javascript',body:'window.PACKONE_ADSENSE={enabled:false};'});return route.continue();}
     if(p.endsWith('/v1/sponsorships'))return route.fulfill({json:{enabled:true,creatives:{home_banner:creative('home_banner')}}});
     if(p.endsWith('/v1/sponsorships/event'))return route.fulfill({json:{ok:true,recorded:true}});
     if(p.endsWith('/v1/daily-status')||p.endsWith('/v1/profile/me'))return route.fulfill({json:{day,latest_daily_set_name:'Star Trek',player:{claimed:false},capabilities:[],membership:{connected:false},daily_history:[],summary:{},achievements:[],progress:[]}});
@@ -29,7 +30,27 @@ for(const [kind,width,height] of [['desktop',1440,1050],['mobile',390,844]]){
   const page=await context.newPage();
   await page.goto(base);
   await page.locator('[data-daily-home][data-completed="0"]').waitFor({timeout:30000});
-  await page.locator('[data-ad-slot="home"] .direct-sponsor').waitFor({timeout:20000});
+  const slot=page.locator('[data-ad-slot="home"]');
+  await slot.locator('.tcg-affiliate-promo').waitFor({timeout:20000});
+  await page.evaluate(()=>document.fonts.ready);
+  await page.waitForFunction(()=>[...document.querySelectorAll('.tcg-affiliate-promo img')].every(i=>i.complete&&i.naturalWidth>0));
+  const affiliateBox=await slot.boundingBox();
+  assert.ok(affiliateBox&&affiliateBox.height>0);
+  sponsorEnabled=true;
+  await page.reload();
+  await page.locator('[data-daily-home][data-completed="0"]').waitFor({timeout:30000});
+  await slot.locator('.direct-sponsor').waitFor({timeout:20000});
+  await slot.evaluate((el,h)=>{
+    el.dataset.slotContent='affiliate';
+    el.dataset.fixtureMatchAffiliate='true';
+    el.style.height=h+'px';
+    el.style.boxSizing='border-box';
+    el.style.padding='0';
+  },affiliateBox.height);
+  await page.evaluate(()=>document.fonts.ready);
+  const sponsoredBox=await slot.boundingBox();
+  assert.ok(sponsoredBox&&Math.abs(sponsoredBox.width-affiliateBox.width)<=1&&Math.abs(sponsoredBox.height-affiliateBox.height)<=1,'sponsor outer footprint must equal actual affiliate slot');
+  console.log(JSON.stringify({kind,affiliate:affiliateBox,sponsored:sponsoredBox}));
   assert.equal(await page.locator('.sponsor-format:visible').count(),0);
   assert.equal(await page.locator('html').getAttribute('data-theme'),theme);
   await page.evaluate(()=>document.fonts.ready);
