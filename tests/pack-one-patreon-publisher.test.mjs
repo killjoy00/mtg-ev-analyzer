@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {pickDue,runUnifiedTick} from '../scripts/pack-one-patreon-publisher.mjs';
+import {pickDue,runUnifiedTick,runDraftUnifiedTick} from '../scripts/pack-one-patreon-publisher.mjs';
 
 const wed=new Date('2026-11-25T15:10:00Z'),thu=new Date('2026-11-26T15:10:00Z');
 test('only the Wednesday and Thursday Chicago pick window is due, including DST',()=>{
@@ -57,4 +57,16 @@ test('native Pick transport never falls back to the bridge after a failure or mi
   assert.equal(bridgeCalls,0);
   assert.equal(r.pick,result?.status||'failed-closed');
  }
+});
+
+test('Windows draft dispatcher cannot reach the legacy bridge or any publication lane before activation',async()=>{
+ const never=()=>assert.fail('disabled mode must not touch creator content');
+ const held=await runDraftUnifiedTick({call:async action=>{assert.equal(action,'draft-policy');return {status:'draft-disabled'};},recap:never,pick:never,season:never,guide:never});
+ assert.equal(held.recap,'native-disabled');
+ const calls=[];
+ const call=async(action)=>{calls.push(action);return action==='draft-policy'?{status:'draft-only'}:action==='status'?{pending:[]}: {status:'notifications-checked'};};
+ const lane=name=>async({draftOnly,call:api})=>{assert.equal(draftOnly,true);assert.equal(api,call);calls.push(name);return {status:'draft-ready'};};
+ const result=await runDraftUnifiedTick({call,recap:lane('weekly'),pick:lane('pick'),season:lane('season'),guide:lane('guide')});
+ assert.deepEqual(calls,['draft-policy','status','weekly','pick','season','guide','draft-notify']);
+ assert.deepEqual(result,{recap:'receipt-exists',pick:'receipt-exists',season:'receipt-exists',lab:'lab-disabled'});
 });

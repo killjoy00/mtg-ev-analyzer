@@ -141,6 +141,22 @@ try{
  await assert.rejects(()=>q('UPDATE patreon_native_pick_runs SET edition_sha256=$2 WHERE publication_day=$1',[pickDay,'b'.repeat(64)]),/PICK_NATIVE_RECEIPT_IMMUTABLE/);
  await q('ROLLBACK TO SAVEPOINT pick_immutable');
  await q("UPDATE patreon_native_pick_runs SET state='handoff',admitted_at=clock_timestamp(),last_status='admitted' WHERE publication_day=$1",[pickDay]);
+ const review=readFileSync('migrations/0109_patreon_editorial_review.sql','utf8');
+ await q(review);
+ assert.equal((await first('SELECT enabled_from FROM patreon_editorial_review_config WHERE singleton')).enabled_from,null);
+ await q("UPDATE patreon_editorial_review_config SET enabled_from='2020-01-01' WHERE singleton");
+ await q('SAVEPOINT draft_fence');
+ await assert.rejects(()=>q("UPDATE patreon_native_pick_runs SET last_status='publish-confirmed' WHERE publication_day=$1",[pickDay]),/PATREON_DRAFT_ONLY/);
+ await q('ROLLBACK TO SAVEPOINT draft_fence');
+ const draftKey='pick-of-week:'+pickDay;
+ await q("INSERT INTO patreon_editorial_drafts(edition_key,kind,receipt_key,title,owner_auth_id,draft_id,ticket_sha256,body_sha256,manifest_sha256) VALUES($1,'pick-of-week',$2,'Fixture',$3,'999999999994',$4,$4,$4)",[draftKey,pickDay,a.auth_id,hash]);
+ assert.equal((await first('SELECT ready_at FROM patreon_editorial_drafts WHERE edition_key=$1',[draftKey])).ready_at,null);
+ await q('SAVEPOINT draft_duplicate');
+ await assert.rejects(()=>q("INSERT INTO patreon_editorial_drafts(edition_key,kind,receipt_key,title,owner_auth_id,draft_id,ticket_sha256,body_sha256,manifest_sha256) VALUES($1,'pick-of-week',$2,'Fixture',$3,'999999999993',$4,$4,$4)",[draftKey,pickDay,a.auth_id,hash]),/duplicate key/);
+ await q('ROLLBACK TO SAVEPOINT draft_duplicate');
+ await q("UPDATE patreon_editorial_drafts SET ready_at=clock_timestamp() WHERE edition_key=$1",[draftKey]);
+ assert.equal((await first('SELECT notification_state FROM patreon_editorial_drafts WHERE edition_key=$1',[draftKey])).notification_state,'pending');
+ await q("UPDATE patreon_editorial_review_config SET enabled_from=NULL WHERE singleton"); // disposable fixture only
  await q("UPDATE patreon_native_pick_runs SET last_status='publish-confirmed' WHERE publication_day=$1",[pickDay]);
  await q("UPDATE patreon_native_pick_runs SET state='verified',last_status='verified',public_url=$2,published_at=clock_timestamp(),verified_at=clock_timestamp() WHERE publication_day=$1",[pickDay,pickLink]);
  await q('SAVEPOINT pick_verified');

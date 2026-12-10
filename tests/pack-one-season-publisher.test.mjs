@@ -235,3 +235,103 @@ test('native guide keeps frozen approval and original season identity, never per
  assert.equal((await f.device('guide-native-finish',finish)).status,'verified');
  assert.equal((await f.device('guide-native-prepare')).status,'already-verified');
 });
+
+import {nativeHash as draftHash} from '../weekly-native-contract.mjs';
+import {draftEdition,draftReviewDevice,draftReviewPolicy,draftWriteAction,automaticMutation,notifyEditorialDrafts} from '../worker/patreon-draft-review.mjs';
+test('draft-only season runner binds exact new draft and stops before confirmation or queue',async()=>{
+ const f=fixture({nativeCutover:true}),events=[];
+ const call=async(action,p={})=>{
+  events.push(action);
+  if(action==='draft-register'||action==='draft-ready'){
+   assert.equal(p.kind,'season-results');assert.equal(p.draftId,'123456789');
+   assert.equal(p.manifest_sha256,nativePack.manifest_sha256);
+   if(action==='draft-ready')assert.equal(p.savedVerified,true);
+   return {status:action==='draft-register'?'draft-registered':'draft-ready'};
+  }
+  assert.ok(action.startsWith('draft-write-season-native-'));
+  return f.device(action.slice('draft-write-season-'.length),p);
+ };
+ const result=await runPairedNativeSeasonTick({call,draftOnly:true,capture:async()=>({...nativeEditorial,media:nativeMedia}),openEditor:async()=>({close:async()=>{}}),
+  publish:async({draftOnly,onDraftOpened,onSubmit})=>{
+   assert.equal(draftOnly,true);assert.equal(onSubmit,undefined);
+   assert.equal(f.run().state,'handoff');await onDraftOpened('123456789');
+   return {draftSaved:true,draftId:'123456789'};
+  }});
+ assert.equal(result.status,'draft-ready');
+ assert.equal(f.run().last_status,'admitted');
+ assert.deepEqual(events.slice(-2),['draft-register','draft-ready']);
+ assert.ok(!events.some(a=>/confirm|queued/.test(a)));
+});
+test('partial or mismatched saved draft cannot become ready and is never resubmitted',async()=>{
+ const f=fixture({nativeCutover:true}),events=[];
+ const call=async(action,p={})=>{
+  events.push(action);
+  if(action==='draft-register')return {status:'draft-registered'};
+  if(action==='draft-ready')assert.fail('partial draft must never be ready');
+  return f.device(action.slice('draft-write-season-'.length),p);
+ };
+ const result=await runPairedNativeSeasonTick({call,draftOnly:true,capture:async()=>({...nativeEditorial,media:nativeMedia}),openEditor:async()=>({close:async()=>{}}),
+  publish:async({onDraftOpened})=>{await onDraftOpened('123456789');return {draftSaved:true,draftId:'987654321'};}});
+ assert.equal(result.status,'review-editor');
+ assert.ok(!events.some(a=>/confirm|queued|draft-ready/.test(a)));
+ assert.equal(f.run().state,'review');
+});
+test('draft review protocol rejects auto-submit actions and accepts only existing edition shapes',async()=>{
+ assert.equal(draftWriteAction('season-guide-native-admit'),true);
+ for(const x of ['native-confirm','pick-native-queued','season-native-confirm','season-guide-native-confirm','lab-prepare','prepare']){
+  assert.equal(draftWriteAction(x),false);assert.equal(automaticMutation(x),true);
+ }
+ assert.deepEqual(draftEdition('weekly',{end:'2026-12-13'}),{key:'2026-12-13',edition:'weekly:2026-12-13'});
+ assert.throws(()=>draftEdition('midseason-guide',{postKey:'pack-one-season:results:fixture'}));
+ assert.throws(()=>draftEdition('pick-of-week',{publication_day:'2026-12-17'}));
+ assert.deepEqual(await draftReviewPolicy(async()=>({rows:[{ready:false}]})),{available:false,active:false,from:null});
+ await assert.rejects(()=>draftReviewDevice({action:'draft-notify'},{policy:{active:false}}),/draft-only-not-enabled/);
+});
+test('registered draft and exact admission are required before a complete draft becomes ready',async()=>{
+ const kind='season-results',postKey='pack-one-season:results:fixture',ticket='fixture-ticket',ticketHash=draftHash(ticket),bodyHash='b'.repeat(64),manifestHash='c'.repeat(64),owner='11111111-1111-4111-8111-111111111111';
+ const data={postKey,title:'Fixture season',body_sha256:bodyHash,placements:[]};
+ let saved=null,blocked=0;
+ const query=async(sql,args=[])=>{
+  if(sql.startsWith('SELECT p.owner_auth_id'))return {rows:[{owner_id:owner,email:'owner@example.invalid'}]};
+  if(sql.startsWith('SELECT r.title'))return {rows:[{title:data.title,state:'handoff',last_status:'admitted',admitted_at:'2026-12-10T00:00:00Z',snapshot_ticket_sha256:ticketHash,body_sha256:bodyHash,manifest_sha256:manifestHash}]};
+  if(sql.startsWith('SELECT count(*)'))return {rows:[{total:0,blocked,matched:0}]};
+  if(sql.startsWith('INSERT INTO patreon_editorial_drafts')){saved??={edition_key:args[0],draft_id:args[5],ticket_sha256:args[6],body_sha256:args[7],manifest_sha256:args[8],owner_auth_id:args[4],ready_at:null};return {rows:[]};}
+  if(sql.startsWith('UPDATE patreon_editorial_drafts d SET ready_at')){if(saved&&saved.draft_id===args[1])saved.ready_at='2026-12-10T00:01:00Z';return {rows:[]};}
+  if(sql.startsWith('SELECT edition_key,draft_id'))return {rows:saved?[saved]:[]};
+  throw Error('unexpected fixture query');
+ };
+ const args={query,tokenHash:'a'.repeat(64),open:()=>data,policy:{active:true},env:{}};
+ const fields={kind,ticket,manifest_sha256:manifestHash,draftId:'123456789'};
+ await assert.rejects(()=>draftReviewDevice({action:'draft-ready',...fields,savedVerified:true},args),/draft-receipt-conflict/);
+ assert.equal((await draftReviewDevice({action:'draft-register',...fields},args)).status,'draft-registered');
+ await assert.rejects(()=>draftReviewDevice({action:'draft-register',...fields,draftId:'123456788'},args),/draft-receipt-conflict/);
+ await assert.rejects(()=>draftReviewDevice({action:'draft-ready',...fields,savedVerified:false},args),/draft-invalid-request/);
+ blocked=1;await assert.rejects(()=>draftReviewDevice({action:'draft-ready',...fields,savedVerified:true},args),/draft-consent-changed/);
+ blocked=0;assert.equal((await draftReviewDevice({action:'draft-ready',...fields,savedVerified:true},args)).status,'draft-ready');
+});
+test('review email retries the identical idempotency key and never sends a second accepted notification',async()=>{
+ const owner='11111111-1111-4111-8111-111111111111',ticket='a'.repeat(64),body='b'.repeat(64),manifest='c'.repeat(64);
+ const row={edition_key:'pick-of-week:2026-12-16',kind:'pick-of-week',receipt_key:'2026-12-16',title:'Pack One Pick of the Week',draft_id:'123456789',ticket_sha256:ticket,body_sha256:body,manifest_sha256:manifest};
+ let state='pending',mail=0,allowReservation=true;
+ const query=async(sql,args=[])=>{
+  if(sql.startsWith('SELECT p.owner_auth_id'))return {rows:[{owner_id:owner,email:'owner@example.invalid'}]};
+  if(sql.startsWith('SELECT edition_key,kind'))return {rows:state==='sent'?[]:[row]};
+  if(sql.startsWith('SELECT r.title'))return {rows:[{state:'handoff',last_status:'admitted',snapshot_ticket_sha256:ticket,body_sha256:body,manifest_sha256:manifest}]};
+  if(sql.startsWith("UPDATE patreon_editorial_drafts d SET notification_state='sending'")){
+   if(!allowReservation)return {rows:[]};state='sending';return {rows:[{edition_key:row.edition_key}]};
+  }
+  if(sql.startsWith("UPDATE patreon_editorial_drafts SET notification_state='sent'")){state='sent';return {rows:[]};}
+  if(sql.startsWith("UPDATE patreon_editorial_drafts SET notification_state='attention'"))return {rows:[]};
+  throw Error('unexpected fixture query');
+ };
+ const envelopes=[],keys=[];
+ const fetcher=async(url,opts)=>{mail++;assert.equal(url,'https://api.resend.com/emails');keys.push(opts.headers['Idempotency-Key']);envelopes.push(opts.body);if(mail===1)throw Error('uncertain delivery');return {ok:true,json:async()=>({id:'fixture-provider-id'})};};
+ const options={tokenHash:ticket,env:{PACK1_RESULTS_RESEND_API_KEY:'re_fixture',PACK1_RESULTS_SENDER_EMAIL:'publisher@example.invalid',PACK1_RESULTS_SENDER_NAME:'Pack One'},fetcher};
+ await notifyEditorialDrafts(query,options);assert.equal(state,'sending');
+ allowReservation=false;await notifyEditorialDrafts(query,options);assert.equal(mail,1);
+ allowReservation=true;await notifyEditorialDrafts(query,options);assert.equal(state,'sent');
+ await notifyEditorialDrafts(query,options);assert.equal(mail,2);
+ assert.equal(keys[0],keys[1]);assert.equal(envelopes[0],envelopes[1]);
+ const envelope=JSON.parse(envelopes[0]);assert.deepEqual(envelope.to,['owner@example.invalid']);assert.ok(envelope.text.includes('https://www.patreon.com/PackOne/posts/123456789/edit'));
+ assert.match(envelope.text,/Nothing was published/);
+});
