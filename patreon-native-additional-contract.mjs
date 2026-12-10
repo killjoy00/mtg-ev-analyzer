@@ -2,7 +2,7 @@
 // The existing frozen Pick feed and approved guide evidence remain authoritative.
 // Pure, shared server/desktop code: no named records, network or provider writes.
 import {PATREON_POLICY} from './patreon-policy.mjs';
-import {nativeHash,normalText,validateNativeMedia,checkNativePackage} from './weekly-native-contract.mjs';
+import {nativeHash,normalText,validateNativeMedia,checkNativePackage,validFlexibleSlots} from './weekly-native-contract.mjs';
 import {STORE_LINKS,seasonTitle,seasonCaption,validSeasonSource} from './weekly-patreon-contract.mjs';
 import {midseasonGuideContent} from './admin/patreon-season-review.mjs';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -100,7 +100,7 @@ export function buildNativeGuidePresentation(a){
  blocks.push(image('weekly-footer','Play Pack One and official store badges'));
  return {editorial:{title,blocks,media:blocks.filter(x=>x.type==='image').map(({id,alt})=>({id,alt}))},panels};
 }
-export function additionalNativeTextManifest(editorial,{kind,seasonName}){
+export function additionalNativeTextManifest(editorial,{kind,seasonName,flexibleSlots=false}){
  const isPick=kind==='pick-of-week';
  if(!isPick&&kind!=='midseason-guide')throw Error('native-additional-kind');
  if(editorial?.title!==(isPick?PICK_TITLE:seasonTitle('midseason-guide',seasonName))||!Array.isArray(editorial.blocks)||editorial.blocks.length<3||editorial.blocks.length>4000||!Array.isArray(editorial.media))throw Error('native-additional-editorial');
@@ -117,7 +117,7 @@ export function additionalNativeTextManifest(editorial,{kind,seasonName}){
  });
  const ids=media.map(x=>x.id);
  if(JSON.stringify(media)!==JSON.stringify(editorial.media)||new Set(ids).size!==ids.length||
-    !(isPick?ids.join(',')==='weekly-pick-cover':[
+    !(isPick?ids.join(',')==='weekly-pick-cover':flexibleSlots?validFlexibleSlots(media):[
      'guide-table-1,guide-example-1,guide-example-2,weekly-footer',
      'guide-chart,guide-example-1,guide-example-2,guide-table-1,weekly-footer'
     ].includes(ids.join(','))))throw Error('native-additional-media-order');

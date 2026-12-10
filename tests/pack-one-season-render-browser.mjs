@@ -134,5 +134,19 @@ test('server-produced season and both guide layouts render all individual PNG sl
   assert.deepEqual(rendered.blocks,presentation.editorial.blocks);
   assert.deepEqual(rendered.media.map(({id,alt})=>({id,alt})),presentation.editorial.media);
   assert.ok(rendered.media.every(m=>m.png.length>100&&m.width>=100&&m.height<=5000));
+  // Same installed renderer, different remote editorial order, new graphic and styling.
+  const {sha256,...payload}=structuredClone(presentation);payload.revision='b'.repeat(40);
+  const blocks=payload.editorial.blocks;
+  const footer=blocks.findIndex(b=>b.type==='image'&&b.id==='weekly-footer');
+  blocks.splice(footer,0,{type:'h3',text:'Reviewed editorial note'},{type:'p',text:'New centrally authored section.'},{type:'image',id:'panel-editorial-note',alt:'Synthetic editorial note'});
+  payload.editorial.media=blocks.filter(b=>b.type==='image').map(({id,alt})=>({id,alt}));
+  payload.document=payload.document.replace('</body>','<section id="panel-editorial-note" style="width:360px;height:120px;background:#d8e6f4;color:#123">Synthetic new graphic</section></body>');
+  const revised={...payload,sha256:nativeHash(payload)};
+  const changed=await captureRemotePresentation({article,title:revised.editorial.title,body_sha256:nativeHash(presentationTextManifest(kind,revised.editorial,article)),presentation:revised},{kind,chromiumImpl:synthetic});
+  assert.deepEqual(changed.blocks,revised.editorial.blocks);
+  assert.equal(changed.media.length,rendered.media.length+1);
+  assert.equal(changed.media.at(-2).id,'panel-editorial-note');
+  assert.equal(changed.media.at(-2).width,720);
+  assert.equal(changed.media.at(-2).height,240);
  }
 });

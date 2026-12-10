@@ -759,11 +759,15 @@ test('one installed renderer accepts changed server wording and panel styling wi
  const {sha256,...payload}=structuredClone(plan);payload.revision='b'.repeat(40);
  payload.editorial.blocks[0].text='Updated weekly introduction.';
  payload.document=payload.document.replace('</style>','.weekly-article .run-board{background:#d8e6f4!important}</style>');
+ const first=payload.editorial.blocks.find(b=>b.type==='image'&&b.id==='week-mixed');
+ first.id='panel-weekly-board';
+ payload.document=payload.document.replace('id="week-mixed"','id="panel-weekly-board"');
+ payload.editorial.media=payload.editorial.blocks.filter(b=>b.type==='image').map(({id,alt})=>({id,alt}));
  const updated={...payload,sha256:nativeHash(payload)};
  const revised=await captureRemotePresentation(prepare(updated),{kind:'weekly',chromiumImpl:syntheticChromium});
  assert.equal(revised.blocks[0].text,'Updated weekly introduction.');
- assert.deepEqual(revised.media.map(m=>m.id),original.media.map(m=>m.id));
+ assert.deepEqual(revised.media.map(m=>m.id),original.media.map(m=>m.id==='week-mixed'?'panel-weekly-board':m.id));
  assert.notEqual(nativeHash(revised.media[0].png),nativeHash(original.media[0].png));
- const broken={...payload,document:payload.document.replace('id="week-mixed"','id="missing"')};
+ const broken={...payload,document:payload.document.replace('id="panel-weekly-board"','id="missing"')};
  await assert.rejects(()=>captureRemotePresentation(prepare({...broken,sha256:nativeHash(broken)}),{kind:'weekly',chromiumImpl:syntheticChromium}),/presentation-panel-missing-or-duplicate/);
 });

@@ -116,7 +116,14 @@ the existing reviewed feed generation before the edition is frozen. Scheduling
 and editorial eligibility continue to be server-controlled; no automatic
 backfill or changed duplicate keys. The installed base fonts/brand assets,
 native editor integration, supported link/attachment types and protocol version
-remain part of the client contract. New capabilities outside that contract or
+remain part of the client contract. Remote image slots use bounded, unique,
+selector/filename-safe IDs rather than a compiled list. Reordering or replacing
+panels within a format's receipt constraints is supported. The client can render
+four to ten panels (one frozen cover for Pick); the existing database still
+requires four for Season Results and four or five for Midseason Guide. A reviewed
+backend schema change is needed before changing those counts, but not a new
+Windows client within its existing limits. Existing legacy receipts retain their
+strict slot rules. New capabilities outside that contract or
 provider UI changes may still need a reviewed client update. An incompatible
 or unavailable layout fails closed, rather than using stale local templates.
 This is not an unrestricted remote software-update mechanism.

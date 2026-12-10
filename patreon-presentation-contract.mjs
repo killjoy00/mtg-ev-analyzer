@@ -1,12 +1,8 @@
 // V1 carries inert, authenticated presentation data, never executable updates.
 // Stable text/link/media receipt constraints are still independently validated.
-import {nativeHash,nativeTextManifest,nativeSeasonTextManifest} from './weekly-native-contract.mjs';
+import {nativeHash,nativeTextManifest,nativeSeasonTextManifest,validNativePanelId,packageFromText} from './weekly-native-contract.mjs';
 import {additionalNativeTextManifest} from './patreon-native-additional-contract.mjs';
 export const PRESENTATION_VERSION=1;
-export const PRESENTATION_PANEL_IDS=Object.freeze([
- 'week-mixed','week-powered-cube','week-latest','perfect-dailies','hardest-daily','easiest-pick',
- 'season-mixed','season-powered-cube','season-latest','weekly-footer','guide-chart','guide-table-1','guide-example-1','guide-example-2'
-]);
 export const BRAND_MARKERS=Object.freeze({css:'/* packone-local-brand-v1 */',logo:'packone-brand-logo-v1',ios:'packone-brand-ios-v1',android:'packone-brand-android-v1'});
 const KINDS=['weekly','season-results','midseason-guide','pick-of-week'];
 const sha=/^[a-f0-9]{64}$/;
@@ -16,10 +12,13 @@ export function presentationKind(action){
 }
 export const presentationTicketVersion=kind=>({'weekly':4,'season-results':5,'midseason-guide':6,'pick-of-week':7})[kind];
 export function presentationTextManifest(kind,editorial,article){
- if(kind==='weekly')return nativeTextManifest(editorial,article.end);
- if(kind==='season-results')return nativeSeasonTextManifest(editorial,article.seasonName);
- if(['midseason-guide','pick-of-week'].includes(kind))return additionalNativeTextManifest(editorial,{kind,seasonName:article.seasonName});
+ if(kind==='weekly')return nativeTextManifest(editorial,article.end,{flexibleSlots:true});
+ if(kind==='season-results')return nativeSeasonTextManifest(editorial,article.seasonName,{flexibleSlots:true});
+ if(['midseason-guide','pick-of-week'].includes(kind))return additionalNativeTextManifest(editorial,{kind,seasonName:article.seasonName,flexibleSlots:true});
  throw Error('presentation-kind');
+}
+export function nativePresentationPackage(kind,editorial,article,rendered){
+ return packageFromText(presentationTextManifest(kind,editorial,article),rendered);
 }
 const documentPrefix='<!doctype html><html lang="en"><head>';
 function validateStaticHtml(html){
@@ -52,7 +51,7 @@ export function validatePresentation(plan,{kind,article,title,bodySha}){
  if(kind==='pick-of-week'){
   if(plan.document!==null)throw Error('presentation-pick-document');
  }else{
-  if(plan.editorial.media.some(m=>!PRESENTATION_PANEL_IDS.includes(m.id)))throw Error('presentation-panel');
+  if(plan.editorial.media.some(m=>!validNativePanelId(m.id)))throw Error('presentation-panel');
   validateStaticHtml(plan.document);
  }
  if(Buffer.byteLength(JSON.stringify(plan),'utf8')>850000)throw Error('presentation-size');

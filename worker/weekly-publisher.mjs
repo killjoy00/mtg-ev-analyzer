@@ -157,7 +157,7 @@ async function device(request,{query,readJson,env,find,clock,collect}){
  }
  if(typeof body.action==='string'&&body.action.startsWith('native-'))return complete(await nativeDeviceAction(body,{query,clock,find,tokenHash,seal:data=>sealSnapshot(data,env),open:(token,options)=>openSnapshot(token,env,options),collect,draftMode}));
  if(typeof body.action==='string'&&body.action.startsWith('pick-native-'))return complete(await nativePickDeviceAction(body,{query,clock,find,tokenHash,seal:data=>sealSnapshot(data,env),open:(token,options)=>openSnapshot(token,env,options)}));
- if(typeof body.action==='string'&&body.action.startsWith('season-'))return complete(await seasonDeviceAction(body,{query,clock,find,tokenHash,seal:data=>sealSnapshot(data,env),open:(token,options)=>openSnapshot(token,env,options),metadata}));
+ if(typeof body.action==='string'&&body.action.startsWith('season-'))return complete(await seasonDeviceAction(body,{query,clock,find,tokenHash,seal:data=>sealSnapshot(data,env),open:(token,options)=>openSnapshot(token,env,options),metadata,draftMode}));
  if(typeof body.action==='string'&&body.action.startsWith('lab-'))return labDeviceAction(body,{query,clock,find,tokenHash,seal:data=>sealSnapshot(data,env),open:(token,options)=>openSnapshot(token,env,options),metadata,enabled:env.PACK1_LAB_PUBLICATION_ENABLED==='true'});
  switch(body.action){
   case 'check':

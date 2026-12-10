@@ -1,7 +1,7 @@
 // Shared private native recap and season-results publisher. Other lanes keep
 // using the existing PostyBirb bridge. No names, raw article or media logged.
 import {captureRemotePresentation} from './pack-one-remote-render.mjs';
-import {PRESENTATION_VERSION,validatePresentation} from '../patreon-presentation-contract.mjs';
+import {PRESENTATION_VERSION,validatePresentation,nativePresentationPackage} from '../patreon-presentation-contract.mjs';
 import {captureWeeklyEditorial} from './pack-one-weekly-render.mjs';
 import {buildWeeklyEditorial,buildSeasonResultsEditorial} from './pack-one-weekly-editorial.mjs';
 import {captureNativeSeasonResults} from './pack-one-season-render.mjs';
@@ -73,7 +73,7 @@ async function runNativeArticleTick({call,capture,openEditor=openNativeCreator,p
   catch(error){if(remote)return {status:'presentation-unavailable'};throw error;}
   if(JSON.stringify(rendered.blocks)!==JSON.stringify(editorial.blocks)||rendered.title!==editorial.title||
    JSON.stringify(rendered.media.map(m=>({id:m.id,alt:m.alt})))!==JSON.stringify(editorial.media))throw Error('native-render-content-mismatch');
-  const pack=additional?additionalNativePackage(editorial,rendered.media,{kind:additional.kind,seasonName:prepared.article.seasonName}):season?nativeSeasonPackage(editorial,rendered.media,prepared.article.seasonName):nativePackage(editorial,rendered.media,prepared.week_end);
+  const pack=remote?nativePresentationPackage(kind,editorial,prepared.article,rendered.media):additional?additionalNativePackage(editorial,rendered.media,{kind:additional.kind,seasonName:prepared.article.seasonName}):season?nativeSeasonPackage(editorial,rendered.media,prepared.article.seasonName):nativePackage(editorial,rendered.media,prepared.week_end);
   if(pack.body_sha256!==prepared.body_sha256)throw Error('native-render-body-mismatch');
   const params={ticket:prepared.ticket,manifest_sha256:pack.manifest_sha256};
   const claim=await request('claim',{...params,body_sha256:pack.body_sha256,media_manifest:pack.media_manifest,...(remote?{presentation_sha256:remote.sha256}:{})});

@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto';
 import {buildRemotePresentation} from '../scripts/pack-one-remote-presentation.mjs';
 import {validatePresentation,presentationTextManifest,staticPresentationDocument,presentationKind,presentationTicketVersion} from '../patreon-presentation-contract.mjs';
 import {runPairedNativeTick,runPairedNativeSeasonTick,runPairedNativeGuideTick,runPairedNativePickTick} from '../scripts/pack-one-weekly-native-runner.mjs';
-import {nativeHash} from '../weekly-native-contract.mjs';
+import {nativeHash,nativeTextManifest} from '../weekly-native-contract.mjs';
 import {pickEditionHash} from '../patreon-native-additional-contract.mjs';
 import {PATREON_POLICY} from '../patreon-policy.mjs';
 import {weeklyPublisherRoute,openSnapshot} from '../worker/weekly-publisher.mjs';
@@ -56,10 +56,29 @@ test('malformed, stale or executable plans are rejected independently of digest'
  assert.ok(document.includes("script-src 'none'")&&document.includes("connect-src 'none'")&&document.includes("font-src data:")&&document.includes('body{color:blue}'));
  assert.ok(!document.includes('src="packone-brand-'));
 });
+test('remote slots are bounded and unique; legacy slot policy stays strict',()=>{
+ const plan=buildRemotePresentation('weekly',weekly,{revision});
+ const updated=(id)=>{const p=structuredClone(plan);p.editorial.blocks.find(b=>b.type==='image').id=id;p.editorial.media=p.editorial.blocks.filter(b=>b.type==='image').map(({id,alt})=>({id,alt}));return p;};
+ const next=updated('panel-new-board');
+ assert.doesNotThrow(()=>presentationTextManifest('weekly',next.editorial,weekly));
+ assert.throws(()=>nativeTextManifest(next.editorial,weekly.end),/native-image-slot/);
+ for(const id of ['__proto__','constructor','panel-#bad','panel-'+ 'a'.repeat(65),plan.editorial.media[1].id]){
+  assert.throws(()=>presentationTextManifest('weekly',updated(id).editorial,weekly),/native-(?:image-slot|media-order)/);
+ }
+ const oversized={...plan,document:plan.document.replace('</body>','x'.repeat(650001)+'</body>')};
+ const prepared=makePrepared('weekly',weekly,rehash(oversized));
+ assert.throws(()=>validate(prepared,'weekly'),/presentation-static-document/);
+});
 test('every real draft lane consumes updated plans rather than bundled templates; exact digest is sent on claim',async()=>{
  for(const [kind,article,tick,prefix] of fixtures){
   let plan=buildRemotePresentation(kind,article,{revision});
   plan=structuredClone(plan);plan.editorial.blocks.find(b=>b.type==='p'&&!b.bold).text+=' Reviewed remote edit.';
+  if(kind!=='pick-of-week'){
+   const first=plan.editorial.blocks.find(b=>b.type==='image'),old=first.id;
+   first.id='panel-reviewed-layout';
+   plan.editorial.media=plan.editorial.blocks.filter(b=>b.type==='image').map(({id,alt})=>({id,alt}));
+   plan.document=plan.document.replace('id="'+old+'"','id="'+first.id+'"');
+  }
   plan=rehash(plan);
   const prepared=makePrepared(kind,article,plan),actions=[];
   let seen=false;

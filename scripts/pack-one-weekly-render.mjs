@@ -3,7 +3,8 @@ import {readFile} from 'node:fs/promises';
 import {imageUrl} from './featured-pick.mjs';
 import {buildWeeklyEditorial,weeklyEditorialHtml} from './pack-one-weekly-editorial.mjs';
 import {weeklyHtml} from './pack-one-weekly-presentation.mjs';
-import {PRESENTATION_PANEL_IDS,staticPresentationDocument} from '../patreon-presentation-contract.mjs';
+import {staticPresentationDocument} from '../patreon-presentation-contract.mjs';
+import {validNativePanelId} from '../weekly-native-contract.mjs';
 export {leaderboardMarkup,easiestMarkup,weeklyArticleMarkup,weeklyDocument,weeklyHtml,STORE_LINKS} from './pack-one-weekly-presentation.mjs';
 const ROOT=new URL('../',import.meta.url);
 const read=path=>readFile(new URL(path,ROOT));
@@ -41,7 +42,7 @@ export function jpegDimensions(bytes){
 // No screenshot saved to disk; the caller must use an authenticated private
 // publisher runtime, never upload these named captures to the public repo.
 export async function captureWeeklyRecap(article,{chromiumImpl,brand,jpeg=false,panelsOnly=false,renderHtml=weeklyHtml,panelIds=null,staticPlan=false}={}) {
- if(panelIds!==null&&(!panelsOnly||!Array.isArray(panelIds)||panelIds.length<1||panelIds.length>10||new Set(panelIds).size!==panelIds.length||panelIds.some(id=>staticPlan?!PRESENTATION_PANEL_IDS.includes(id):!/^(?:guide-(?:chart|table-1|example-[12])|weekly-footer)$/.test(id))))throw Error('weekly-render-panel-ids');
+ if(panelIds!==null&&(!panelsOnly||!Array.isArray(panelIds)||panelIds.length<1||panelIds.length>10||new Set(panelIds).size!==panelIds.length||panelIds.some(id=>staticPlan?!validNativePanelId(id):!/^(?:guide-(?:chart|table-1|example-[12])|weekly-footer)$/.test(id))))throw Error('weekly-render-panel-ids');
  brand=brand||await loadWeeklyBrand();
  const chromium=chromiumImpl||(await import('playwright')).chromium;
  const browser=await chromium.launch({headless:true});
