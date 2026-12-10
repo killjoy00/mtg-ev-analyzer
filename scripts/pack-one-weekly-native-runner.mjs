@@ -1,5 +1,7 @@
 // Shared private native recap and season-results publisher. Other lanes keep
 // using the existing PostyBirb bridge. No names, raw article or media logged.
+import {captureRemotePresentation} from './pack-one-remote-render.mjs';
+import {PRESENTATION_VERSION,validatePresentation} from '../patreon-presentation-contract.mjs';
 import {captureWeeklyEditorial} from './pack-one-weekly-render.mjs';
 import {buildWeeklyEditorial,buildSeasonResultsEditorial} from './pack-one-weekly-editorial.mjs';
 import {captureNativeSeasonResults} from './pack-one-season-render.mjs';
@@ -21,7 +23,7 @@ async function reconcile(request,receipt,verify,identity){
  if(!['verified','already-verified'].includes(result.status))throw Error('native-public-not-verified');
  return result.status;
 }
-async function runNativeArticleTick({call,capture,openEditor=openNativeCreator,publish=publishNativeInEditor,verify=verifyNativePublic,season=false,additional=null,draftOnly=false}){
+async function runNativeArticleTick({call,capture,openEditor=openNativeCreator,publish=publishNativeInEditor,verify=verifyNativePublic,season=false,additional=null,draftOnly=false,remotePresentation=false,remoteCapture=captureRemotePresentation}){
  const kind=additional?.kind||(season?'season-results':'weekly');
  const request=(action,params={})=>call((draftOnly?'draft-write-':'')+(additional?.prefix||(season?'season-native-':'native-'))+action,params);
  const identity=additional?.identity||(receipt=>season?{post_key:validSeasonKey(receipt.post_key)}:{week_end:receipt.week_end});
@@ -41,7 +43,9 @@ async function runNativeArticleTick({call,capture,openEditor=openNativeCreator,p
   if(history.transport==='legacy')return draftOnly?{status:'review-required'}:{status:previous||'legacy-transport',transport:'legacy'};
   if(history.transport==='outside-window')return {status:previous||'outside-window'};
  }
- const prepared=await request('prepare');
+ let prepared;
+ try{prepared=await request('prepare',remotePresentation?{presentation_version:PRESENTATION_VERSION}:{});}
+ catch(error){if(remotePresentation&&error?.message==='presentation-update-required')return {status:'presentation-unavailable'};throw error;}
  if(prepared.status!=='prepared'){
   if(!['outside-window','native-disabled','receipt-exists','already-verified','review-required','schema-unavailable','unexpected-public-post','waiting-feed','public-confirmed','guide-draft-awaiting-approval','guide-evidence-unavailable'].includes(prepared.status))throw Error('native-prepare-invalid');
   return {status:previous||prepared.status};
@@ -53,18 +57,23 @@ async function runNativeArticleTick({call,capture,openEditor=openNativeCreator,p
   validateSeasonPrepared(prepared);
   if(prepared.article.kind!=='season-results')throw Error('season-native-prepare-invalid');
  }else if(prepared.title!==nativeTitle(prepared.week_end)||prepared.article?.end!==prepared.week_end||typeof prepared.ticket!=='string')throw Error('native-prepare-invalid');
+ let remote=null;
+ if(remotePresentation){
+  try{remote=validatePresentation(prepared.presentation,{kind,article:prepared.article,title:prepared.title,bodySha:prepared.body_sha256});}
+  catch{return {status:'presentation-unavailable'};}
+ }
  let session;
  try{session=await openEditor();}
  catch{return {status:'editor-login-required'};}
  try{
-  const editorial=additional?additional.build(prepared.article):season?buildSeasonResultsEditorial(prepared.article):buildWeeklyEditorial(prepared.article);
-  const rendered=await capture(prepared.article);
+  const editorial=remote?remote.editorial:additional?additional.build(prepared.article):season?buildSeasonResultsEditorial(prepared.article):buildWeeklyEditorial(prepared.article);
+  const rendered=remote?await remoteCapture(prepared,{kind,loadCover:additional?.loadCover}):await capture(prepared.article);
   if(JSON.stringify(rendered.blocks)!==JSON.stringify(editorial.blocks)||rendered.title!==editorial.title||
    JSON.stringify(rendered.media.map(m=>({id:m.id,alt:m.alt})))!==JSON.stringify(editorial.media))throw Error('native-render-content-mismatch');
   const pack=additional?additionalNativePackage(editorial,rendered.media,{kind:additional.kind,seasonName:prepared.article.seasonName}):season?nativeSeasonPackage(editorial,rendered.media,prepared.article.seasonName):nativePackage(editorial,rendered.media,prepared.week_end);
   if(pack.body_sha256!==prepared.body_sha256)throw Error('native-render-body-mismatch');
   const params={ticket:prepared.ticket,manifest_sha256:pack.manifest_sha256};
-  const claim=await request('claim',{...params,body_sha256:pack.body_sha256,media_manifest:pack.media_manifest});
+  const claim=await request('claim',{...params,body_sha256:pack.body_sha256,media_manifest:pack.media_manifest,...(remote?{presentation_sha256:remote.sha256}:{})});
   if(['receipt-exists','unexpected-public-post'].includes(claim.status))return {status:claim.status};
   if(claim.status!=='claimed')throw Error('native-claim-invalid');
   let stage='admission';
@@ -150,7 +159,7 @@ export function runPairedNativePickTick({capture=null,loadCover=fetchFrozenPickC
  return runNativeArticleTick({...options,capture:capture||(async f=>captureNativePick(f,await loadCover(f))),additional:{
   kind:'pick-of-week',prefix:'pick-native-',identity:r=>({publication_day:r.publication_day}),
   validate:p=>{const f=checkNativePickFeed(p.article);if(p.title!==f.title||p.publication_day!==f.publication_day||typeof p.ticket!=='string')throw Error('native-pick-invalid-prepared');},
-  build:buildNativePickEditorial,preflight
+  build:buildNativePickEditorial,preflight,loadCover
  }});
 }
 

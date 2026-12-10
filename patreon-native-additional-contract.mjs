@@ -113,7 +113,7 @@ export function additionalNativeTextManifest(editorial,{kind,seasonName}){
   }
   if(!['p','h2','h3','link'].includes(b.type)||typeof b.text!=='string'||!normalText(b.text)||b.text.length>12000)throw Error('native-additional-text');
   if(b.type==='link'&&!(isPick?b.href===STORE_LINKS.web:allowedGuideLink(b.href)))throw Error('native-additional-link');
-  return {type:b.type==='link'?'p':b.type,sha256:nativeHash(normalText(b.text)),...(b.type==='link'?{href:b.href}:{})};
+  return {type:b.type==='link'?'p':b.type,sha256:nativeHash(normalText(b.text)),...(b.type==='link'?{href:b.href}:{}),...(b.type==='p'&&b.bold===true?{bold:true}:{})};
  });
  const ids=media.map(x=>x.id);
  if(JSON.stringify(media)!==JSON.stringify(editorial.media)||new Set(ids).size!==ids.length||
@@ -140,6 +140,6 @@ export function additionalNativeHtml(editorial){
    return '<p><a href="'+esc(b.href)+'">'+esc(b.text)+'</a></p>';
   }
   if(!['p','h2','h3'].includes(b.type))throw Error('native-additional-text');
-  return '<'+b.type+'>'+esc(b.text)+'</'+b.type+'>';
+  return '<'+b.type+'>'+(b.type==='p'&&b.bold===true?'<strong>'+esc(b.text)+'</strong>':esc(b.text))+'</'+b.type+'>';
  }).join('');
 }
