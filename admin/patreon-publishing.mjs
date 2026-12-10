@@ -20,7 +20,7 @@ export function summarizePatreonConnection(jobs=[]) {
 }
 export function unifiedPublisherRelease(releases=[]){
  for(const release of Array.isArray(releases)?releases:[]){
-  if(release.draft!==false||release.prerelease!==false||!/^patreon-publisher-windows-[a-f0-9]{40}$/.test(release.tag_name||''))continue;
+  if(release.draft!==false||release.prerelease!==false||release.name!=='Pack One Patreon Publisher for Windows | Draft review'||!/^patreon-publisher-windows-[a-f0-9]{40}$/.test(release.tag_name||''))continue;
   const url='https://github.com/'+REPO+'/releases/download/'+release.tag_name+'/PackOnePatreonPublisher.zip';
   if(release.assets?.some(asset=>asset.name==='PackOnePatreonPublisher.zip'&&asset.browser_download_url===url&&Number(asset.size)>0))return url;
  }
@@ -33,7 +33,7 @@ export async function renderPatreonPublishing(root,{fetchImpl=fetch,ownerRequest
  <h2>Pack One Patreon Publisher</h2>
  <p class="subpage-help">Connect one Windows publisher for Monday’s recap, Wednesday’s Pick of the Week, Season Results and Midseason Set Guide. All player-data and privacy decisions stay in Pack One. No separate installers or credentials per article.</p>
  <p id="unified-download" role="status">Looking for the reviewed unified Windows release…</p>
- <p class="subpage-help">The new application replaces the previous PackOnePatreon and PackOneWeekly helpers. Close old helpers before opening the new app; the existing pairing and publication receipts are preserved. After enabling draft review, only the unified publisher and its saved Patreon creator login are needed.</p>
+ <p class="subpage-help">Use the new full Windows release, not an older update ZIP. Close old publishers, extract into a new folder, generate a fresh pairing code, and sign into Patreon. Previous publication receipts remain intact. The new app saves drafts for review; it does not need PostyBirb.</p>
  <p id="weekly-pair-status" role="status" aria-live="polite">Checking publisher configuration…</p>
  <label><input type="checkbox" id="weekly-notice-confirmed"> I have verified the original player publication notice commitment.</label>
  <div class="actions"><button type="button" id="weekly-pair" disabled>Generate pairing code</button><button type="button" class="secondary" id="weekly-revoke" disabled>Revoke pairing</button></div>

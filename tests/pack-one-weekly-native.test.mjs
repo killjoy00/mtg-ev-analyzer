@@ -160,7 +160,7 @@ test('diagnostic checkpoint accepts only an exact synthetic package and local nu
  try{
   const env={LOCALAPPDATA:local};
   assert.equal(await loadDiagnosticCheckpoint(env,pack),null);
-  const dir=join(local,'PackOneWeekly'),file=join(dir,'native-diagnostic-checkpoint.json');
+  const dir=join(local,'PackOnePublisher'),file=join(dir,'native-diagnostic-checkpoint.json');
   await mkdir(dir);
   const valid={version:1,draftId:'123456789',nonce:'abcdef123456',bodyHash:pack.body_sha256};
   await writeFile(file,JSON.stringify(valid));

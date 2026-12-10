@@ -667,9 +667,9 @@ test('complete seven-image diagnostic survives paragraph normalization and resum
    return true;
   });
   assert.equal(newDrafts,1);
-  const checkpoint=JSON.parse(await readFile(join(local,'PackOneWeekly','native-diagnostic-checkpoint.json'),'utf8'));
+  const checkpoint=JSON.parse(await readFile(join(local,'PackOnePublisher','native-diagnostic-checkpoint.json'),'utf8'));
   assert.equal(checkpoint.draftId,draftId);
-  const report=JSON.parse(await readFile(join(local,'PackOneWeekly','native-diagnostic-report.json'),'utf8'));
+  const report=JSON.parse(await readFile(join(local,'PackOnePublisher','native-diagnostic-report.json'),'utf8'));
   assert.equal(report.code,'native-diagnostic-inline-plus');assert.equal(report.mediaIndex,2);
   assert.equal(report.plusState,'hidden');
   assert.doesNotMatch(JSON.stringify(report),/123456789|Synthetic before|fixture-title|https:\/\//);
@@ -678,7 +678,7 @@ test('complete seven-image diagnostic survives paragraph normalization and resum
   restrictProbe=true;
   await page.goto(origin+'/home');
   await assert.rejects(()=>publishNativeInEditor(opts),error=>error.nativeDiagnosticCode==='native-diagnostic-navigation-preview-audience');
-  const failedConfirmation=JSON.parse(await readFile(join(local,'PackOneWeekly','native-diagnostic-report.json'),'utf8'));
+  const failedConfirmation=JSON.parse(await readFile(join(local,'PackOnePublisher','native-diagnostic-report.json'),'utf8'));
   assert.equal(failedConfirmation.stage,'confirmation');
   assert.equal(failedConfirmation.previewState,'saved-audience');
   assert.equal(failedConfirmation.mediaIndex,7,'resumed draft reports all completed images even without new uploads');

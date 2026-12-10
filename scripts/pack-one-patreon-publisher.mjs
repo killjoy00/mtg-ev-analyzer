@@ -101,9 +101,10 @@ export async function runDraftUnifiedTick({call,recap=runPairedNativeTick,pick=r
 export async function publisherMain({env=process.env,once=false,check=false,connectNative=false,diagnostic=false}={}){
  const call=paired.createWeeklyApi({env});
  if(diagnostic){
-  // Explicit local action only; refuse if production recaps are still enabled.
-  const history=await call('native-status');
-  if(history.status!=='native-disabled'){console.log('pack-one-publisher:native-diagnostic-pause-required');return;}
+  // The fresh shell disables diagnostics while its scheduled drafts run.
+  // Require the server's no-publication fence before a synthetic creator test.
+  const history=await call('draft-policy');
+  if(history.status!=='draft-only'){console.log('pack-one-publisher:native-diagnostic-pause-required');return;}
   console.log('pack-one-publisher:'+await runNativeEditorDiagnostic({env}));
   return;
  }

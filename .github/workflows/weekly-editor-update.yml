@@ -15,7 +15,9 @@ on:
       - 'patreon-native-pick-policy.mjs'
       - 'scripts/pack-one-native-additional-render.mjs'
       - 'worker/native-pick-publisher.mjs'
-      - 'migrations/0106_native_patreon_additional_formats.sql'
+      - 'migrations/0108_native_patreon_additional_formats.sql'
+      - 'migrations/0109_patreon_editorial_review.sql'
+      - 'worker/patreon-draft-review.mjs'
       - 'scripts/package-weekly-editor-update.mjs'
       - 'scripts/patreon-desktop/apply-editor-update.mjs'
       - 'tests/pack-one-weekly-native.test.mjs'
@@ -38,7 +40,9 @@ on:
       - 'patreon-native-pick-policy.mjs'
       - 'scripts/pack-one-native-additional-render.mjs'
       - 'worker/native-pick-publisher.mjs'
-      - 'migrations/0106_native_patreon_additional_formats.sql'
+      - 'migrations/0108_native_patreon_additional_formats.sql'
+      - 'migrations/0109_patreon_editorial_review.sql'
+      - 'worker/patreon-draft-review.mjs'
       - 'scripts/package-weekly-editor-update.mjs'
       - 'scripts/patreon-desktop/apply-editor-update.mjs'
       - 'tests/pack-one-weekly-native.test.mjs'
@@ -70,35 +74,11 @@ jobs:
         run: |
           node --test tests/pack-one-weekly-native.test.mjs tests/pack-one-patreon-publisher.test.mjs tests/pack-one-weekly-render-browser.mjs tests/pack-one-season-publisher.test.mjs tests/pack-one-season-render-browser.mjs tests/pack-one-native-additional.test.mjs
           if ($LASTEXITCODE -ne 0) { throw 'Editor regression failed' }
-      - name: Assemble and test the actual update on Windows
+      # The fresh shell changes profile paths, startup and the stdout protocol.
+      # An older overlay cannot safely install this generation. Preserve the
+      # full native editor regression check; ship only the complete package
+      # through weekly-private-windows.yml.
+      - name: Require full draft-review package generation
         run: |
-          node scripts/package-weekly-editor-update.mjs
-          if ($LASTEXITCODE -ne 0) { throw 'Editor assembly failed' }
-          node --test tests/pack-one-weekly-editor-update.test.mjs
-          if ($LASTEXITCODE -ne 0) { throw 'Windows update regression failed' }
-          Compress-Archive -Path dist/weekly-editor-update/* -DestinationPath dist/PackOnePatreonEditorUpdate.zip -CompressionLevel Optimal
-          if ((Get-Item dist/PackOnePatreonEditorUpdate.zip).Length -gt 262144) { throw 'Editor update exceeds 256 KiB' }
-          (Get-FileHash dist/PackOnePatreonEditorUpdate.zip -Algorithm SHA256).Hash.ToLower() | Out-File -Encoding ascii dist/EditorUpdateSHA256.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: packone-patreon-editor-update
-          path: |
-            dist/PackOnePatreonEditorUpdate.zip
-            dist/EditorUpdateSHA256.txt
-          retention-days: 14
-  release:
-    needs: editor
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.run_attempt == 1
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: packone-patreon-editor-update
-          path: dist
-      - name: Release only the reviewed editor overlay
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "patreon-editor-update-${{ github.sha }}" dist/PackOnePatreonEditorUpdate.zip dist/EditorUpdateSHA256.txt --repo "${{ github.repository }}" --latest=false --target "${{ github.sha }}" --title 'Pack One Patreon Editor Update' --notes 'Close the publisher. Extract this small ZIP into your existing publisher folder next to PackOnePatreonPublisher.exe. Double-click UpdatePublisher.cmd. This cumulative overlay includes the single-tab fix, Weekly copy update, native Pick of the Week and native Midseason Guide capability. Install only after the matching guarded backend release has been verified and the operator has cleared installation. The exact compatible runtime, pairing, browser login, application and historical receipts are preserved. Reopen the same executable. Native Pick and Guide cutover remain separately controlled; retain PostyBirb until live acceptance of every active format. CopyDiagnosticReport.cmd copies only sanitized structural diagnostics. No automatic publication or remote code download.'
+          node -e "const fs=require('node:fs'); if(!fs.readFileSync('scripts/package-weekly-windows.mjs','utf8').includes('draft-review-v1'))process.exit(1)"
+          if ($LASTEXITCODE -ne 0) { throw 'Full package generation missing' }

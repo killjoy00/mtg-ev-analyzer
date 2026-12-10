@@ -238,7 +238,7 @@ CONNECTION_MESSAGES = {
 }
 NATIVE_CONNECTION_MESSAGES = {
     'native-editor-connected': 'Connected to Pack One creator editor. Your login is saved.',
-    'native-editor-browser-closed': 'Browser closed before verification. Click Connect Patreon creator editor to retry.',
+    'native-editor-browser-closed': 'Browser closed before verification. Click Connect Patreon to retry.',
     'native-editor-browser-unavailable': 'Could not open the private browser. Close any leftover publisher browser and retry.',
     'native-editor-creator-page-unrecognized': 'Signed-in page could not be verified. Open Creator studio > Dashboard > Page details and check the Patreon URL.',
     'native-editor-creator-mismatch': 'The creator URL is not Pack One. Sign in with the Pack One creator account.',
@@ -263,7 +263,7 @@ def diagnostic_layout_message(value):
 
 DIAGNOSTIC_MESSAGES = {
     'native-diagnostic-verified': 'Editor test passed. A synthetic draft was verified; nothing was published. Delete the diagnostic draft in Patreon Library before resuming.',
-    'native-diagnostic-pause-required': 'Pause native recaps in Pack One Patreon admin before testing.',
+    'native-diagnostic-pause-required': 'Enable draft review in Pack One admin and pause scheduled drafts before testing.',
     'native-diagnostic-navigation-ambiguous': 'More than one editor tab opened. Nothing was published.',
     'native-diagnostic-navigation-closed': 'The editor browser closed during navigation.',
     'native-diagnostic-navigation-login': 'Patreon redirected away from the signed-in editor. Reconnect the creator editor.',
@@ -332,33 +332,37 @@ MESSAGES = {
     'failed-closed': 'Check failed. Open the review dashboard before retrying an incomplete draft.'
 }
 
-def gui():
+def gui(layout_test=False):
     root = tk.Tk()
     root.title('Pack One · Patreon Publisher')
     root.geometry('820x670')
     root.minsize(750, 620)
     root.configure(background='#f7f8fa')
     lock = legacy_lock = None
-    try:
-        lock = instance_lock()
-        legacy_lock = lock_legacy_instance()
-    except OSError:
-        if lock is not None:
-            lock.close()
-        messagebox.showinfo('Pack One Patreon', 'Close the previous Pack One publisher, then open this one.')
-        root.destroy()
-        return
-    try:
-        current = load_config()
+    if layout_test:
+        current = {'pairing': '', 'enabled': False}
         location = runtime_root()
-        validate_runtime(location)
-        retire_legacy_startup()
-    except Exception:
-        messagebox.showerror('Pack One Patreon', 'Could not open the reviewed package or complete local setup. Close old publishers and reopen the new download.')
-        legacy_lock.close()
-        lock.close()
-        root.destroy()
-        return
+    else:
+        try:
+            lock = instance_lock()
+            legacy_lock = lock_legacy_instance()
+        except OSError:
+            if lock is not None:
+                lock.close()
+            messagebox.showinfo('Pack One Patreon', 'Close the previous Pack One publisher, then open this one.')
+            root.destroy()
+            return
+        try:
+            current = load_config()
+            location = runtime_root()
+            validate_runtime(location)
+            retire_legacy_startup()
+        except Exception:
+            messagebox.showerror('Pack One Patreon', 'Could not open the reviewed package or complete local setup. Close old publishers and reopen the new download.')
+            legacy_lock.close()
+            lock.close()
+            root.destroy()
+            return
     installed = location
     if current['enabled']:
         try:
@@ -417,7 +421,8 @@ def gui():
         ttk.Label(board, textvariable=values[key], style='Card.TLabel', wraplength=260, justify='right').grid(row=2*row, column=2, sticky='e')
     board.columnconfigure(2, weight=1)
     status = tk.StringVar(value='Scheduled drafts are enabled.' if current['enabled'] else 'Connect Patreon, enable draft review in admin, then enable scheduled drafts.')
-    ttk.Label(frame, textvariable=status, wraplength=720).pack(fill='x', pady=(0, 4))
+    status_label = ttk.Label(frame, textvariable=status, wraplength=720)
+    status_label.pack(fill='x', pady=(0, 4))
     progress = ttk.Progressbar(frame, mode='indeterminate')
     progress.pack(fill='x', pady=(0, 7))
     buttons = ttk.Frame(frame)
@@ -521,6 +526,24 @@ def gui():
     ttk.Label(tools, text='Runs at Windows sign-in when enabled.').pack(side='right')
     refresh_buttons()
 
+    if layout_test:
+        # Real packaged Tk window with synthetic status, no connection,
+        # scheduler, startup modification, old profile or credential access.
+        for key in LANES:
+            values[key].set(EMAIL_MESSAGES['email-attention'] if key == 'email' else LANE_MESSAGES['draft-ready'])
+        root.update_idletasks()
+        root.update()
+        bounds = (root.winfo_rootx(), root.winfo_rooty(), root.winfo_width(), root.winfo_height())
+        x, y, w, h = bounds
+        required = [entry, controls, board, enable_button, pause_button, now_button, diagnostic_button, copy_button, status_label, tools]
+        good = all(widget.winfo_ismapped() and widget.winfo_rootx() >= x and widget.winfo_rooty() >= y
+                   and widget.winfo_rootx() + widget.winfo_width() <= x + w
+                   and widget.winfo_rooty() + widget.winfo_height() <= y + h for widget in required)
+        root.destroy()
+        if not good:
+            raise ValueError('Publisher UI clipped')
+        return
+
     def poll():
         nonlocal busy, installed, current
         try:
@@ -587,7 +610,13 @@ def gui():
     lock.close()
 
 if __name__ == '__main__':
-    if '--self-test' in sys.argv:
+    if '--layout-self-test' in sys.argv:
+        try:
+            gui(layout_test=True)
+        except Exception:
+            sys.exit(14)
+        sys.exit(0)
+    elif '--self-test' in sys.argv:
         # A windowed PyInstaller executable can display a modal error dialog
         # on an unhandled exception, hanging an unattended build. Return fixed
         # diagnostic exit codes without ever opening a window in self-test.
