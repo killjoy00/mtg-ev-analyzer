@@ -1,10 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {existsSync} from 'node:fs';
 import {pacificDay,intendedDay,validateOpeningRun,clipTailStart,videoFilename,
   shortMetadata,youtubeReceiptMarker,INTRO_SECONDS,PACK_SECONDS,OUTRO_SECONDS,
   SHORT_SECONDS,TOTAL_FRAMES,TEMPLATE_VERSION,videoFilter} from '../scripts/daily-short.mjs';
-import {BRAND,VIDEO_FRAME,introHtml,outroHtml,loadBrandAssets,verifyBrandedFrame} from '../scripts/render-daily-short-brand.mjs';
 import {youtubeAccessToken,checkedUploadLocation,uploadVideo,youtubeReceipt} from '../scripts/upload-daily-short.mjs';
 
 const day='2026-10-10';
@@ -105,9 +104,6 @@ test('A YouTube refusal is retryable; a timeout or server error stays fail-close
   await assert.rejects(refusal(200,503),e=>!e.refused,'a server error may have stored the video');
   await assert.rejects(refusal(200,'timeout'),e=>!e.refused,'a timeout may have stored the video');
 
-  const uploader=readFileSync('scripts/upload-daily-short.mjs','utf8');
-  assert.match(uploader,/if\(error\?\.refused\)await receipts\.markFailed\(claim\)/);
-
   const original=globalThis.fetch;
   const writes=[];
   let stored=null;
@@ -133,87 +129,7 @@ test('A YouTube refusal is retryable; a timeout or server error stays fail-close
   } finally {globalThis.fetch=original;}
 });
 
-test('The recording guest is named as QA traffic so production metrics exclude it',()=>{
-  const capture=readFileSync('scripts/record-daily-short.mjs','utf8');
-  const name=capture.match(/QA_PLAYER_NAME='([^']+)'/)?.[1];
-  assert.equal(name,'QA Daily Short');
-  assert.match(capture,/addInitScript\(name=>\{try\{localStorage\.setItem\('pack1-player-name-v1',name\);\}catch\{\}\},QA_PLAYER_NAME\)/);
-  assert.ok(capture.indexOf('addInitScript(')<capture.indexOf('const warm=await context.newPage()'),
-    'the name must be set before the first page creates the guest session');
-  assert.match(readFileSync('growth-api.mjs','utf8'),/const NAME_KEY = 'pack1-player-name-v1';/);
-  // Mirror of the server's QA display-name rule for new Daily sessions.
-  const server=readFileSync('worker/draft-run-function.mjs','utf8');
-  const rule=server.match(/display_name ~\* '([^']+)' FROM players/)?.[1];
-  assert.ok(rule,'server QA display-name rule not found');
-  assert.match(name,new RegExp(rule,'i'));
-});
-
-test('Receipt supports posted dedupe and blocks uncertain duplicate YouTube upload',async()=>{
-  // The ledger uses GitHub's existing issue #1135 and only trusts github-actions[bot].
-  const workflow=readFileSync('.github/workflows/daily-youtube-short.yml','utf8');
-  assert.match(workflow,/issues: write/);
-  assert.match(workflow,/needs.record.outputs.recorded == 'true'/);
-  assert.match(workflow,/github.ref == 'refs\/heads\/main'/);
-  assert.match(workflow,/vars\.PACKONE_YOUTUBE_UPLOAD_PAUSED != 'true'/);
-  assert.doesNotMatch(workflow,/vars\.PACKONE_YOUTUBE_UPLOAD_ENABLED/);
-  assert.match(workflow,/inputs\.publish == true/);
-  assert.match(workflow,/retention-days: 5/);
-  const capture=readFileSync('scripts/record-daily-short.mjs','utf8');
-  assert.match(capture,/\.run-cards \.run-card-select img/);
-  assert.match(capture,/naturalWidth>100/);
-  assert.doesNotMatch(capture,/\.click\(\).*run-card-select|#run-lock'\)\.click/);
-  assert.match(capture,/recordVideo/);
-  assert.match(capture,/renderBrandedFrames/);
-  assert.match(capture,/videoFilter/);
-  assert.match(capture,/template_version:TEMPLATE_VERSION/);
-  assert.match(workflow,/render-daily-short-brand\.mjs/);
-});
-test('Canonical brand assets are the repo-owned P¹ vector and Pack One web fonts',async()=>{
-  const paths=[];
-  const brand=await loadBrandAssets({read:async file=>{
-    paths.push(file);
-    return file.endsWith('.svg')?Buffer.from('<svg fill="#1e4d7a"></svg>'):
-      Buffer.alloc(25000,0);
-  }});
-  assert.ok(paths.some(path=>path.endsWith('mobile/assets/images/brand-mark.svg')));
-  for(const ending of ['barlow-condensed-600.woff2','barlow-condensed-700.woff2',
-    'source-sans-3-400.woff2','source-sans-3-700.woff2'])
-    assert.ok(paths.some(path=>path.endsWith(ending)),ending);
-  assert.ok(brand.logo.startsWith('data:image/svg+xml;base64,'));
-  assert.equal(BRAND.blue,'#1e4d7a');
-  assert.equal(BRAND.page,'#f7f8fa');
-  assert.deepEqual(VIDEO_FRAME,{width:1080,height:1920});
-});
-
-test('Intro and outro are per-day browser templates with real logo, screenshot and fully visible CTA',()=>{
-  const assets={logo:'data:image/svg+xml;base64,abc',display:'data:font/woff2;base64,abc',
-    displayBold:'data:font/woff2;base64,abc',body:'data:font/woff2;base64,abc',
-    bodyBold:'data:font/woff2;base64,abc'};
-  const image='data:image/png;base64,abc';
-  const intro=introHtml({assets,homeScreenshot:image,day});
-  assert.match(intro,/TODAY'S/);
-  assert.match(intro,/DRAFT/);
-  assert.match(intro,/Eight picks\. Your call\./);
-  assert.match(intro,/data-brand-mark/);
-  assert.match(intro,/data-duration="1\.5"/);
-  assert.match(intro,/Pack One Display/);
-  assert.match(intro,/2026-10-10/);
-  const outro=outroHtml({assets,packScreenshot:image,day});
-  assert.match(outro,/WHAT WOULD YOU PICK\?/);
-  assert.match(outro,/PLAY AT PACKONE\.PRO/);
-  assert.match(outro,/data-duration="2"/);
-  assert.match(outro,/Real first pack/);
-  assert.match(outro,/2026-10-10/);
-  assert.throws(()=>outroHtml({assets,packScreenshot:'fake',day}),/data:image/);
-});
-
-test('Layout guard rejects clipped PLAY label and missing actual logo/card image',async()=>{
-  const box=(left,right,top=100,bottom=200)=>({left,right,top,bottom,x:left,y:top,width:right-left,height:bottom-top});
-  const valid={day,clip:'outro',images:1,imagesReady:true,fontsReady:true,
-    cta:box(35,1045),action:box(175,905),label:box(242,792),arrow:box(814,860),
-    question:box(105,975),bodyScrollWidth:1080};
-  assert.equal((await verifyBrandedFrame({evaluate:async()=>valid},'outro',day)).imagesReady,true);
-  await assert.rejects(verifyBrandedFrame({evaluate:async()=>({...valid,label:box(20,792)})},'outro',day),/clipped/);
-  await assert.rejects(verifyBrandedFrame({evaluate:async()=>({...valid,imagesReady:false})},'outro',day),/did not load/);
-  await assert.rejects(verifyBrandedFrame({evaluate:async()=>({...valid,clip:'intro',images:2,logo:null})},'intro',day),/logo missing/);
+test('the retired generic recorder and scheduled upload cannot run',()=>{
+  for(const file of ['.github/workflows/daily-youtube-short.yml','scripts/record-daily-short.mjs',
+    'scripts/render-daily-short-brand.mjs'])assert.equal(existsSync(file),false,file);
 });

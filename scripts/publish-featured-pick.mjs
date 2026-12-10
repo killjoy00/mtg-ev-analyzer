@@ -45,15 +45,19 @@ export function legacyFeaturedYoutubeMetadata(f) {
   tags:['Magic The Gathering','MTG Draft','Pack One','Powered Cube','Daily Draft']},
   status:{privacyStatus:'public',selfDeclaredMadeForKids:false}};
 }
-export function verifyFeaturedArtifacts({feature:f,copy},render,{today=pacificDay()}={}) {
+export function verifyFeaturedArtifacts({feature:f,copy},render,{today=pacificDay(),allowCoverOnly=false}={}) {
  const yesterday=previousPacificDay(new Date(today+'T20:00:00Z'));
- if(!f||f.day!==yesterday||![2,3].includes(f.tier)||
+ const coverOnly=render?.media_mode==='cover-only';
+ const validCover=allowCoverOnly&&render?.poster_ready===true&&
+  render?.duration_seconds===undefined&&render?.audio_track===undefined&&render?.question_image===undefined;
+ if(!f||!render||f.day!==yesterday||![2,3].includes(f.tier)||
   render.day!==f.day||render.puzzle_id!==f.puzzle_id||
   render.template_version!==DEBATE_TEMPLATE_VERSION||
-  render.real_card_art!==true||render.duration_seconds!==FEATURED_AUDIO_SECONDS||
+  render.real_card_art!==true||
+  (coverOnly?!validCover:(render.duration_seconds!==FEATURED_AUDIO_SECONDS||
   render.audio_track!==true||render.audio_source!==FEATURED_AUDIO_VERSION||
   render.audio_stats?.original_composition!==true||
-  render.question_image?.shows_results!==false||
+  render.question_image?.shows_results!==false))||
   !f.choices.every(c=>imageUrl(c.image_url))||
   !f.prior_picks.every(c=>imageUrl(c.image_url))||
   !f.choices.some(c=>c.id===f.trophy?.id)||
@@ -89,7 +93,8 @@ export async function publishFeatured({env=process.env,fetcher=fetch}={}) {
  await assertCurrentLivePublisher({env,fetchImpl:fetcher});
  const data=JSON.parse(await readFile(DIR+'/pick.json','utf8'));
  const render=JSON.parse(await readFile(DIR+'/render.json','utf8'));
- const {debate}=verifyFeaturedArtifacts(data,render);
+ const motion=motionEnabled(env,pacificDay());
+ const {debate}=verifyFeaturedArtifacts(data,render,{allowCoverOnly:motion});
  const {feature:f,copy}=data;
  // The October 24 correction was published once; never revisit that day.
  if(f.day===CORRECTION_DAY)throw Error('The corrected featured day is closed; do not republish.');
@@ -102,7 +107,6 @@ export async function publishFeatured({env=process.env,fetcher=fetch}={}) {
   env.PACKONE_YOUTUBE_REFRESH_TOKEN].map(Boolean);
  if(ytSecrets.some(Boolean)&&!ytSecrets.every(Boolean))
   throw Error('Featured YouTube credentials are incomplete.');
- const motion=motionEnabled(env,pacificDay());
  const youtubeEnabled=!motion&&debate&&ytSecrets.every(Boolean)&&env.YOUTUBE_PAUSED!=='true'&&
   env.FEATURED_YOUTUBE_PAUSED!=='true';
  const blueskyEnabled=!motion&&debate&&Boolean(handle);

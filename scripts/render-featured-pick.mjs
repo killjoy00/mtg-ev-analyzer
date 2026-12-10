@@ -136,7 +136,7 @@ export function coverImage(f,label,logo) {
   escape(label)+' · P1P'+f.pick_number+'</p>'+'<div class="cards">'+f.choices.map(c=>card(c)).join('')+
   '</div><div class="coverRight">'+voteRows(f,{thumbs:false})+'</div>';
 }
-export async function renderFeatured() {
+export async function renderFeatured({coverOnly=false}={}) {
  const data=JSON.parse(await readFile(DIR+'/pick.json','utf8'));
  const f=data.feature;
  if(!f||!Array.isArray(f.choices)||![2,3].includes(f.tier)||
@@ -169,6 +169,15 @@ export async function renderFeatured() {
   };
   await render(page(fonts,coverImage(f,data.copy.label,logo),'horizontal'),'featured-cover.jpg',
    {width:1200,height:630},true);
+  // The active motion publisher owns both video and question media. Retain
+  // the independently used Patreon cover/copy and its provenance, but avoid
+  // rendering obsolete scenes, music or video on every scheduled retry.
+  if(coverOnly) {
+   await writeFile(DIR+'/render.json',JSON.stringify({day:f.day,puzzle_id:f.puzzle_id,
+    template_version:DEBATE_TEMPLATE_VERSION,media_mode:'cover-only',real_card_art:true,poster_ready:true,
+   },null,2)+'\n');
+   return {rendered:true,day:f.day,media_mode:'cover-only'};
+  }
   await render(page(fonts,questionImage(f,logo),'post'),'debate-question.jpg',{width:1200,height:1500},true);
   const shots=debateScenes(f,logo);
   for(let i=0;i<shots.length;i++)
@@ -216,6 +225,6 @@ export async function renderFeatured() {
  } finally {await browser.close();}
 }
 if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]) {
- renderFeatured().then(x=>console.log(JSON.stringify(x)))
+ renderFeatured({coverOnly:process.argv.includes('--cover-only')}).then(x=>console.log(JSON.stringify(x)))
   .catch(e=>{console.error('Featured video rendering failed: '+e.message);process.exitCode=1;});
 }

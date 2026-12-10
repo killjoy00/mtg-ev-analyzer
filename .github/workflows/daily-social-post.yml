@@ -51,7 +51,9 @@ on:
       - 'admin/overview.mjs'
       - 'admin/index.html'
       - 'tests/featured-soundtrack.test.mjs'
+      - 'tests/daily-short.test.mjs'
       - 'docs/FEATURED-PICK-MORNINGS.md'
+      - 'docs/DAILY-YOUTUBE-SHORT.md'
   workflow_dispatch:
     inputs:
       live:
@@ -95,7 +97,7 @@ jobs:
         with:
           node-version: '24'
       - name: Verify offline publishing contracts
-        run: node --test tests/daily-social-post.test.mjs tests/daily-social-ledger.test.mjs tests/daily-social-dispatch.test.mjs tests/featured-pick.test.mjs tests/featured-debate.test.mjs tests/featured-patreon.test.mjs tests/admin-patreon-publishing.test.mjs tests/social-motion-publisher.test.mjs
+        run: node --test tests/daily-social-post.test.mjs tests/daily-social-ledger.test.mjs tests/daily-social-dispatch.test.mjs tests/featured-pick.test.mjs tests/featured-debate.test.mjs tests/featured-patreon.test.mjs tests/admin-patreon-publishing.test.mjs tests/social-motion-publisher.test.mjs tests/daily-short.test.mjs
       - name: Publish or preview Daily
         if: github.event_name != 'pull_request'
         run: node scripts/post-daily-social.mjs
@@ -168,17 +170,33 @@ jobs:
         with:
           path: artifacts/featured-cache/${{ steps.select.outputs.day }}
           key: featured-pick-v2-${{ steps.select.outputs.day }}
-      - name: Install browser and video codec for real card images
+      - name: Choose only media needed by the active publisher
+        id: featured_media
         if: steps.select.outputs.selected == 'true'
+        run: node --input-type=module -e "import {motionEnabled} from './scripts/social-motion-selection.mjs';import {pacificDay} from './scripts/featured-pick.mjs';console.log('cover_only='+motionEnabled(process.env,pacificDay()))" >> "$GITHUB_OUTPUT"
+      - name: Install browser and video codec only for legacy fallback
+        if: steps.select.outputs.selected == 'true'
+        env:
+          COVER_ONLY: ${{ steps.featured_media.outputs.cover_only }}
         run: |
           npx playwright install --with-deps chromium
-          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+          if [[ "$COVER_ONLY" != true ]] && { ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; }; then
             sudo apt-get update
             sudo apt-get install -y --no-install-recommends ffmpeg
           fi
-      - name: Render real-card social image, Patreon copy and scored vertical Short
+      - name: Render Patreon cover or full legacy fallback media
         if: steps.select.outputs.selected == 'true'
-        run: node scripts/render-featured-pick.mjs
+        env:
+          COVER_ONLY: ${{ steps.featured_media.outputs.cover_only }}
+        run: |
+          if [[ "$COVER_ONLY" == true ]]; then
+            node scripts/render-featured-pick.mjs --cover-only
+          elif [[ "$COVER_ONLY" == false ]]; then
+            node scripts/render-featured-pick.mjs
+          else
+            echo "Invalid featured media mode" >&2
+            exit 1
+          fi
       - uses: actions/upload-artifact@v4
         id: featured_artifact
         if: steps.select.outputs.selected == 'true'
@@ -199,7 +217,7 @@ jobs:
             echo
             echo "[Download today's featured-pick artifact]($FEATURE_ARTIFACT_URL)"
             echo
-            echo "On Monday, Wednesday and Friday the debate Short goes to YouTube and the question (no answer) to Bluesky."
+            echo "The motion job owns YouTube and Bluesky while enabled; the legacy debate video is rendered only for fallback."
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Publish featured pick to configured channels, once
         if: steps.select.outputs.selected == 'true'
@@ -394,6 +412,13 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y --no-install-recommends ffmpeg
           fi
+      - name: Verify active-motion cover-only render without obsolete video
+        run: |
+          node scripts/render-featured-pick.mjs --cover-only
+          test -s artifacts/featured-pick/featured-cover.jpg
+          test ! -e artifacts/featured-pick/featured-short.mp4
+          test ! -e artifacts/featured-pick/debate-question.jpg
+          node --input-type=module -e "import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {verifyFeaturedArtifacts} from './scripts/publish-featured-pick.mjs';const dir='artifacts/featured-pick/';const data=JSON.parse(readFileSync(dir+'pick.json'));const manifest=JSON.parse(readFileSync(dir+'render.json'));assert.equal(manifest.media_mode,'cover-only');verifyFeaturedArtifacts(data,manifest,{today:'2026-10-24',allowCoverOnly:true});assert.throws(()=>verifyFeaturedArtifacts(data,manifest,{today:'2026-10-24'}),/provenance/);"
       - name: Render real-card graphic and original-scored 20-second Short, no publication
         run: node scripts/render-featured-pick.mjs
       - name: Show the Bluesky question, reveal and YouTube copy for review
