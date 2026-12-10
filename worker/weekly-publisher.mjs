@@ -8,6 +8,7 @@ import {seasonAdminAction,seasonDeviceAction} from './season-publisher.mjs';
 import {labDeviceAction} from './lab-publisher.mjs';
 import {nativeAdminAction,nativeDeviceAction} from './weekly-native-publisher.mjs';
 import {nativePickDeviceAction} from './native-pick-publisher.mjs';
+import {draftReviewPolicy,draftReviewDevice,draftReviewAdmin,draftWriteAction,automaticMutation} from './patreon-draft-review.mjs';
 import {findPublishedPatreonPost} from '../patreon-post-read.mjs';
 import {WEEKLY_PATH,ADMIN_WEEKLY_PATH,WEEKLY_TOKEN,WEEKLY_HASH,validWeekEnd,recapTitle,recapBody,uniquePlacements,validPublication} from '../weekly-patreon-contract.mjs';
 
@@ -68,6 +69,7 @@ async function pairAdmin(request,{query,authAdmin,readJson,env,find,clock}){
  }
  if(request.method!=='POST')safe('not-found',404);
  const body=await readJson(request);
+ if(typeof body.action==='string'&&body.action.startsWith('draft-admin-'))return draftReviewAdmin(body,{query,owner,policy:await draftReviewPolicy(query)});
  if(typeof body.action==='string'&&body.action.startsWith('native-admin-'))return nativeAdminAction(body,{query,find,clock});
  if(typeof body.action==='string'&&body.action.startsWith('season-admin-'))return seasonAdminAction(body,{query,clock});
  fields(body,['action','noticeConfirmed']);
@@ -112,9 +114,27 @@ async function device(request,{query,readJson,env,find,clock,collect}){
  if(request.method!=='POST')safe('not-found',404);
  const tokenHash=await authenticate(request,query);
  if(!configured(env))safe('publisher-unavailable',503);
- const body=await readJson(request);
+ let body=await readJson(request);
  const now=clock();
- if(typeof body.action==='string'&&body.action.startsWith('native-'))return nativeDeviceAction(body,{query,clock,find,tokenHash,seal:data=>sealSnapshot(data,env),open:(token,options)=>openSnapshot(token,env,options),collect});
+ const action=body.action;
+ const draftRequest=typeof action==='string'&&action.startsWith('draft-');
+ let draftMode=false;
+ if(draftRequest||automaticMutation(action)){
+  const policy=await draftReviewPolicy(query);
+  if(action==='draft-policy'){
+   fields(body,['action']);
+   return {status:policy.active?'draft-only':policy.available?'draft-disabled':'schema-unavailable'};
+  }
+  if(draftRequest){
+   if(!policy.active)safe('draft-only-not-enabled',409);
+   if(action.startsWith('draft-write-')){
+    const nativeAction=action.slice('draft-write-'.length);
+    if(!draftWriteAction(nativeAction))safe('draft-invalid-request',400);
+    draftMode=true;body={...body,action:nativeAction};
+   }else return draftReviewDevice(body,{query,tokenHash,policy,clock,env,open:(token,options)=>openSnapshot(token,env,options)});
+  }else if(policy.active)safe('draft-only-no-automatic-publication',409);
+ }
+ if(typeof body.action==='string'&&body.action.startsWith('native-'))return nativeDeviceAction(body,{query,clock,find,tokenHash,seal:data=>sealSnapshot(data,env),open:(token,options)=>openSnapshot(token,env,options),collect,draftMode});
  if(typeof body.action==='string'&&body.action.startsWith('pick-native-'))return nativePickDeviceAction(body,{query,clock,find,tokenHash,seal:data=>sealSnapshot(data,env),open:(token,options)=>openSnapshot(token,env,options)});
  if(typeof body.action==='string'&&body.action.startsWith('season-'))return seasonDeviceAction(body,{query,clock,find,tokenHash,seal:data=>sealSnapshot(data,env),open:(token,options)=>openSnapshot(token,env,options),metadata});
  if(typeof body.action==='string'&&body.action.startsWith('lab-'))return labDeviceAction(body,{query,clock,find,tokenHash,seal:data=>sealSnapshot(data,env),open:(token,options)=>openSnapshot(token,env,options),metadata,enabled:env.PACK1_LAB_PUBLICATION_ENABLED==='true'});
