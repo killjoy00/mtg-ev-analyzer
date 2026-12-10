@@ -74,9 +74,9 @@ delivery, and saved draft verification is not public publication.
 
 The only current installer is the main-only
 patreon-publisher-windows-<revision> release titled
-"Pack One Patreon Publisher for Windows | Draft review", with
+"Pack One Patreon Publisher for Windows | Remote presentation v1", with
 PackOnePatreonPublisher.zip and PublisherSHA256.txt.
-The packaged manifest declares draft-review-v1. The full build includes locked
+The packaged manifest declares draft-review-v1 and presentationVersion 1. Older draft-review-only packages are intentionally excluded from the current Admin download. The full build includes locked
 Node and Chromium, real native editor regressions, packaged DPAPI/runtime and
 Tk layout self-tests, and verifies the bridge is absent. The separate editor
 workflow retains the native protocol and browser regression gate; it does not
@@ -92,3 +92,31 @@ structural diagnostics; it cannot resume a production receipt. Use **Copy status
 for a safe status summary. Historical rollout details remain in Git history,
 PACK-ONE-WEEKLY.md and PACK-ONE-SEASON-PATREON.md; this runbook supersedes any
 legacy bridge, automatic-publication or compact-upgrade instructions there.
+
+## Centrally maintained article presentation
+
+The reviewed backend supplies a fresh version-1 presentation with every due
+edition: native text blocks, fixed link/attachment kinds, and a static panel
+layout for Weekly, Season Results and the approved Midseason Guide. The Pick
+uses its existing immutable, centrally generated caption and hashed cover.
+The exact presentation digest is included in the short-lived encrypted
+snapshot ticket and must match the claim. The stable edition, approval, name
+admission, draft registration, saved-content verification and email ledger are
+unchanged. An already prepared or reserved edition is never replaced because
+a newer template was deployed. No local source-code updater or downloaded JS
+is used. Panel HTML is rasterized in a separate script-disabled browser with
+CSP and the existing Scryfall image allowlist; the creator editor receives
+only validated native blocks and image bytes. No new external credentials.
+
+For ordinary copy, headings, section text, table columns, chart and graphic
+styling, change the backend presentation modules, test synthetic articles and
+release the reviewed backend through the existing protected path. The installed
+client consumes the next compatible layout automatically. Pick changes use
+the existing reviewed feed generation before the edition is frozen. Scheduling
+and editorial eligibility continue to be server-controlled; no automatic
+backfill or changed duplicate keys. The installed base fonts/brand assets,
+native editor integration, supported link/attachment types and protocol version
+remain part of the client contract. New capabilities outside that contract or
+provider UI changes may still need a reviewed client update. An incompatible
+or unavailable layout fails closed, rather than using stale local templates.
+This is not an unrestricted remote software-update mechanism.

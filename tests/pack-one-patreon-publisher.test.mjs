@@ -64,17 +64,25 @@ test('Windows draft dispatcher cannot reach the legacy bridge or any publication
  const held=await runDraftUnifiedTick({call:async action=>{assert.equal(action,'draft-policy');return {status:'draft-disabled'};},recap:never,pick:never,season:never,guide:never});
  assert.equal(held.recap,'native-disabled');
  const calls=[];
- const call=async(action)=>{calls.push(action);return action==='draft-policy'?{status:'draft-only'}:action==='status'?{pending:[]}:action==='draft-overview'?{status:'draft-overview',lanes:{},email:'email-sent'}:{status:'notifications-checked'};};
- const lane=name=>async({draftOnly,call:api})=>{assert.equal(draftOnly,true);assert.equal(api,call);calls.push(name);return {status:'draft-ready'};};
+ const call=async(action)=>{calls.push(action);return action==='draft-policy'?{status:'draft-only',presentation_version:1}:action==='status'?{pending:[]}:action==='draft-overview'?{status:'draft-overview',lanes:{},email:'email-sent'}:{status:'notifications-checked'};};
+ const lane=name=>async({draftOnly,remotePresentation,call:api})=>{assert.equal(draftOnly,true);assert.equal(remotePresentation,true);assert.equal(api,call);calls.push(name);return {status:'draft-ready'};};
  const result=await runDraftUnifiedTick({call,recap:lane('weekly'),pick:lane('pick'),season:lane('season'),guide:lane('guide')});
  assert.deepEqual(calls,['draft-policy','status','weekly','pick','season','guide','draft-public-readback','draft-notify','draft-overview']);
  assert.deepEqual(result,{recap:'draft-ready',pick:'draft-ready',season:'draft-ready',guide:'draft-ready',email:'email-sent'});
 });
 
 test('dashboard retains saved drafts across restart and distinguishes owner publication',async()=>{
- const call=async action=>action==='draft-policy'?{status:'draft-only'}:action==='status'?{pending:[]}:
+ const call=async action=>action==='draft-policy'?{status:'draft-only',presentation_version:1}:action==='status'?{pending:[]}:
   action==='draft-overview'?{status:'draft-overview',lanes:{weekly:'draft-ready','pick-of-week':'owner-published','season-results':'draft-incomplete'},email:'email-pending'}:{status:'ok'};
  const lane=status=>async()=>({status});
  const result=await runDraftUnifiedTick({call,recap:lane('receipt-exists'),pick:lane('already-verified'),season:lane('outside-window'),guide:lane('review-inline-upload')});
  assert.deepEqual(result,{recap:'draft-ready',pick:'owner-published',season:'draft-incomplete',guide:'review-inline-upload',email:'email-pending'});
+});
+
+test('a draft-enabled but incompatible backend cannot start any article lane',async()=>{
+ const never=()=>assert.fail('no creator or publication action');
+ for(const mode of [{status:'draft-only'},{status:'draft-only',presentation_version:2}]){
+  const result=await runDraftUnifiedTick({call:async action=>{assert.equal(action,'draft-policy');return mode;},recap:never,pick:never,season:never,guide:never});
+  assert.equal(result.recap,'presentation-unavailable');assert.equal(result.pick,'presentation-unavailable');assert.equal(result.email,'email-unavailable');
+ }
 });

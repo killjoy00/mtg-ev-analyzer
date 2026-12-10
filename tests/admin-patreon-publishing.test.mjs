@@ -36,8 +36,8 @@ test('Patreon admin view does not claim to authorize or publish',()=>{
 test('admin download resolves only the reviewed unified release, never a legacy installer',()=>{
  const tag='patreon-publisher-windows-'+'a'.repeat(40);
  const url='https://github.com/killjoy00/mtg-ev-analyzer/releases/download/'+tag+'/PackOnePatreonPublisher.zip';
- const release={draft:false,prerelease:false,name:'Pack One Patreon Publisher for Windows | Draft review',tag_name:tag,assets:[{name:'PackOnePatreonPublisher.zip',browser_download_url:url,size:12345}]};
+ const release={draft:false,prerelease:false,name:'Pack One Patreon Publisher for Windows | Remote presentation v1',tag_name:tag,assets:[{name:'PackOnePatreonPublisher.zip',browser_download_url:url,size:12345}]};
  assert.equal(unifiedPublisherRelease([{...release,tag_name:'patreon-desktop-'+'a'.repeat(40)},release]),url);
- assert.equal(unifiedPublisherRelease([{...release,name:'Pack One Patreon Publisher for Windows'}]),null);
+ assert.equal(unifiedPublisherRelease([{...release,name:'Pack One Patreon Publisher for Windows'},{...release,name:'Pack One Patreon Publisher for Windows | Draft review'}]),null);
  assert.equal(unifiedPublisherRelease([{...release,draft:true},{...release,prerelease:true},{...release,assets:[{...release.assets[0],browser_download_url:'https://evil.example/PackOnePatreonPublisher.zip'}]}]),null);
 });

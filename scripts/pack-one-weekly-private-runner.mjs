@@ -91,12 +91,23 @@ export function createWeeklyApi({env=process.env,fetchImpl=fetch}={}){
   const response=await fetchImpl(endpoint,{method:'POST',headers:{
    authorization:'Bearer '+token,'content-type':'application/json',accept:'application/json'
   },body:JSON.stringify({action,...params}),redirect:'error',cache:'no-store',signal:AbortSignal.timeout(110000)});
-  if(!response.ok)throw Error('weekly-api-unavailable');
+  // Bound actual response bytes, not merely the reported content length.
+  // A layout is data only and cannot make the paired client load code.
+  const maximum=1_500_000;
   const length=Number(response.headers.get('content-length')||0);
-  if(length>1_000_000)throw Error('weekly-api-response-too-large');
-  const data=await response.text();
-  if(data.length>1_000_000)throw Error('weekly-api-response-too-large');
+  if(length>maximum)throw Error('weekly-api-response-too-large');
+  const reader=response.body?.getReader();
+  if(!reader)throw Error('weekly-api-response-invalid');
+  const decoder=new TextDecoder('utf-8',{fatal:true});let size=0,data='';
+  try{
+   for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>maximum)throw Error('weekly-api-response-too-large');data+=decoder.decode(value,{stream:true});}
+   data+=decoder.decode();
+  }finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
   const parsed=JSON.parse(data);
+  if(!response.ok){
+   if(response.status===409&&parsed?.error==='presentation-update-required')throw Error('presentation-update-required');
+   throw Error('weekly-api-unavailable');
+  }
   if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw Error('weekly-api-response-invalid');
   return parsed;
  };

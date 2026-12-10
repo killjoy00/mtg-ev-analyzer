@@ -70,8 +70,8 @@ export async function runUnifiedTick({call,bridge,now=new Date(),
 // native article lanes and notification delivery. No bridge fallback.
 export async function runDraftUnifiedTick({call,recap=runPairedNativeTick,pick=runPairedNativePickTick,season=runPairedNativeSeasonTick,guide=runPairedNativeGuideTick}){
  const mode=await call('draft-policy');
- if(mode.status!=='draft-only'){
-  const status=mode.status==='schema-unavailable'?'schema-unavailable':'native-disabled';
+ if(mode.status!=='draft-only'||mode.presentation_version!==PRESENTATION_VERSION){
+  const status=mode.status==='schema-unavailable'?'schema-unavailable':mode.status==='draft-only'?'presentation-unavailable':'native-disabled';
   return {recap:status,pick:status,season:status,guide:status,email:'email-unavailable'};
  }
  const history=await call('status');

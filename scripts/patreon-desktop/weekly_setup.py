@@ -93,7 +93,7 @@ def validate_runtime(root):
         if not (root / rel).is_file():
             raise ValueError('Package is incomplete')
     release = json.loads((root / 'runtime/build.json').read_text(encoding='utf-8'))
-    if release.get('generation') != 'draft-review-v1' or (root / 'runtime/WeeklyPrivateBridge.exe').exists():
+    if release.get('generation') != 'draft-review-v1' or release.get('presentationVersion') != 1 or (root / 'runtime/WeeklyPrivateBridge.exe').exists():
         raise ValueError('Fresh draft-review package required')
     revision = release.get('revision', '')
     if not isinstance(revision, str) or len(revision) != 40 or any(c not in '0123456789abcdef' for c in revision):

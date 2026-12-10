@@ -59,6 +59,7 @@ async function runNativeArticleTick({call,capture,openEditor=openNativeCreator,p
  }else if(prepared.title!==nativeTitle(prepared.week_end)||prepared.article?.end!==prepared.week_end||typeof prepared.ticket!=='string')throw Error('native-prepare-invalid');
  let remote=null;
  if(remotePresentation){
+  if(!draftOnly)throw Error('presentation-draft-only');
   try{remote=validatePresentation(prepared.presentation,{kind,article:prepared.article,title:prepared.title,bodySha:prepared.body_sha256});}
   catch{return {status:'presentation-unavailable'};}
  }
@@ -67,7 +68,9 @@ async function runNativeArticleTick({call,capture,openEditor=openNativeCreator,p
  catch{return {status:'editor-login-required'};}
  try{
   const editorial=remote?remote.editorial:additional?additional.build(prepared.article):season?buildSeasonResultsEditorial(prepared.article):buildWeeklyEditorial(prepared.article);
-  const rendered=remote?await remoteCapture(prepared,{kind,loadCover:additional?.loadCover}):await capture(prepared.article);
+  let rendered;
+  try{rendered=remote?await remoteCapture(prepared,{kind,loadCover:additional?.loadCover}):await capture(prepared.article);}
+  catch(error){if(remote)return {status:'presentation-unavailable'};throw error;}
   if(JSON.stringify(rendered.blocks)!==JSON.stringify(editorial.blocks)||rendered.title!==editorial.title||
    JSON.stringify(rendered.media.map(m=>({id:m.id,alt:m.alt})))!==JSON.stringify(editorial.media))throw Error('native-render-content-mismatch');
   const pack=additional?additionalNativePackage(editorial,rendered.media,{kind:additional.kind,seasonName:prepared.article.seasonName}):season?nativeSeasonPackage(editorial,rendered.media,prepared.article.seasonName):nativePackage(editorial,rendered.media,prepared.week_end);

@@ -1,5 +1,5 @@
 // V1 carries inert, authenticated presentation data, never executable updates.
- // Stable text/link/media receipt constraints are still independently validated.
+// Stable text/link/media receipt constraints are still independently validated.
 import {nativeHash,nativeTextManifest,nativeSeasonTextManifest} from './weekly-native-contract.mjs';
 import {additionalNativeTextManifest} from './patreon-native-additional-contract.mjs';
 export const PRESENTATION_VERSION=1;
@@ -55,7 +55,7 @@ export function validatePresentation(plan,{kind,article,title,bodySha}){
   if(plan.editorial.media.some(m=>!PRESENTATION_PANEL_IDS.includes(m.id)))throw Error('presentation-panel');
   validateStaticHtml(plan.document);
  }
- if(JSON.stringify(plan).length>850000)throw Error('presentation-size');
+ if(Buffer.byteLength(JSON.stringify(plan),'utf8')>850000)throw Error('presentation-size');
  return plan;
 }
 export function staticPresentationDocument(html,brand){

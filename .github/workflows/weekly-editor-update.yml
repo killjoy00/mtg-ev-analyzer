@@ -20,7 +20,7 @@ on:
       - 'worker/patreon-draft-review.mjs'
       - 'scripts/package-weekly-editor-update.mjs'
       - 'scripts/patreon-desktop/apply-editor-update.mjs'
-      - 'tests/pack-one-weekly-native.test.mjs'
+      - 'tests/pack-one-weekly-native.test.mjs tests/pack-one-weekly-remote.test.mjs'
       - 'tests/pack-one-weekly-render-browser.mjs'
       - 'tests/pack-one-weekly-editor-update.test.mjs'
       - '.github/workflows/weekly-editor-update.yml'

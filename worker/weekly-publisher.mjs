@@ -123,10 +123,12 @@ async function device(request,{query,readJson,env,find,clock,collect}){
  let draftMode=false,remoteKind=null;
  const complete=async result=>{
   if(!remoteKind||!body.action.endsWith('-prepare')||result.status!=='prepared')return result;
-  const presentation=buildRemotePresentation(remoteKind,result.article);
+  const presentation=buildRemotePresentation(remoteKind,result.article,{revision:process.env.PACK1_RELEASE_COMMIT||env.PACK1_RELEASE_COMMIT||'unbundled'});
   validatePresentation(presentation,{kind:remoteKind,article:result.article,title:result.title,bodySha:result.body_sha256});
   const d=openSnapshot(result.ticket,env,{tokenHash,now,expectedVersion:presentationTicketVersion(remoteKind)});
-  return {...result,presentation,ticket:sealSnapshot({...d,presentation_sha256:presentation.sha256},env)};
+  const prepared={...result,presentation,ticket:sealSnapshot({...d,presentation_sha256:presentation.sha256},env)};
+  if(Buffer.byteLength(JSON.stringify(prepared),'utf8')>1_500_000)safe('presentation-too-large',409);
+  return prepared;
  };
  if(draftRequest||automaticMutation(action)){
   const policy=await draftReviewPolicy(query);

@@ -122,3 +122,17 @@ test('frozen Pick JPEG is hash-checked and converted without changing its image 
  assert.deepEqual({width:r.media[0].width,height:r.media[0].height},jpegDimensions(jpg));
  await assert.rejects(()=>captureNativePick(f,Buffer.from('corrupt')),/cover-mismatch/);
 });
+
+import {buildRemotePresentation} from '../scripts/pack-one-remote-presentation.mjs';
+import {captureRemotePresentation} from '../scripts/pack-one-remote-render.mjs';
+import {presentationTextManifest} from '../patreon-presentation-contract.mjs';
+test('server-produced season and both guide layouts render all individual PNG slots through the isolated client',async()=>{
+ for(const article of [seasonArticle,guideArticle,corpusGuideArticle]){
+  const kind=article.kind,presentation=buildRemotePresentation(kind,article,{revision:'a'.repeat(40)});
+  const body_sha256=nativeHash(presentationTextManifest(kind,presentation.editorial,article));
+  const rendered=await captureRemotePresentation({article,title:presentation.editorial.title,body_sha256,presentation},{kind,chromiumImpl:synthetic});
+  assert.deepEqual(rendered.blocks,presentation.editorial.blocks);
+  assert.deepEqual(rendered.media.map(({id,alt})=>({id,alt})),presentation.editorial.media);
+  assert.ok(rendered.media.every(m=>m.png.length>100&&m.width>=100&&m.height<=5000));
+ }
+});
