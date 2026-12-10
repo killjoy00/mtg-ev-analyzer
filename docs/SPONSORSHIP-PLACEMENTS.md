@@ -54,14 +54,14 @@ Request a transparent horizontal logo in light and dark versions, two separate b
 
 #### Local sponsor capture command
 
-From the repository root, install the development dependencies and Chromium once:
+Install the development dependencies and Chromium once from the repository root.
 
 ```sh
 npm ci
 npx playwright install chromium
 ```
 
-Keep the artwork and campaign JSON outside the checkout. Use the approved placements and paths relative to the JSON file. This fictional example covers all three web surfaces:
+Keep the artwork and campaign JSON outside the checkout. Use the approved placements and paths relative to the JSON file. This fictional example covers all three web surfaces.
 
 ```json
 {
