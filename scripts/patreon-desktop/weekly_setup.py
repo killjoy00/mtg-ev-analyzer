@@ -4,7 +4,6 @@ No installer-admin rights, network listener or terminal required. Credentials
 are entered once in the local window and encrypted with Windows DPAPI for the
 current account. The packaged private runner only receives them in memory.
 """
-import base64
 import ctypes
 from ctypes import wintypes
 import json
@@ -19,12 +18,15 @@ import sys
 import threading
 import tkinter as tk
 from tkinter import ttk, messagebox
-from packone_patreon import lock_instance as lock_legacy_instance, disable_legacy_automatic
-
-APP = Path(os.environ.get('LOCALAPPDATA', str(Path.home()))) / 'PackOneWeekly'
+LOCAL = Path(os.environ.get('LOCALAPPDATA', str(Path.home())))
+# Fresh generation: no import of old DPAPI pairing or creator cookies.
+# Old lock paths and journals remain evidence against duplicate editions.
+APP = LOCAL / 'PackOnePublisher'
+LEGACY_WEEKLY_APP = LOCAL / 'PackOneWeekly'
+LEGACY_PICK_APP = LOCAL / 'PackOnePatreon'
 CONFIG = APP / 'settings.dpapi'
 KEY = r'Software\Microsoft\Windows\CurrentVersion\Run'
-ENTRY = 'PackOneWeekly'
+ENTRY = 'PackOnePublisher'
 FLAGS = ('PACKONE_WEEKLY_PRIVATE_RUNTIME', 'PACKONE_WEEKLY_NOTICE_VERIFIED', 'PACKONE_WEEKLY_PUBLICATION_ENABLED')
 CREATE_NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 
@@ -47,7 +49,7 @@ def crypt(data, decrypt=False):
     if decrypt:
         ok = dpapi.CryptUnprotectData(ctypes.byref(inp), None, None, None, None, 1, ctypes.byref(out))
     else:
-        ok = dpapi.CryptProtectData(ctypes.byref(inp), 'Pack One Weekly', None, None, None, 1, ctypes.byref(out))
+        ok = dpapi.CryptProtectData(ctypes.byref(inp), 'Pack One Publisher', None, None, None, 1, ctypes.byref(out))
     if not ok:
         raise OSError('Windows credential protection failed')
     try:
@@ -87,10 +89,12 @@ def runtime_root():
 
 def validate_runtime(root):
     for rel in ('PackOnePatreonPublisher.exe', 'runtime/node.exe', 'runtime/scripts/pack-one-patreon-publisher.mjs',
-                'runtime/WeeklyPrivateBridge.exe', 'runtime/node_modules/playwright/package.json', 'runtime/build.json'):
+                'runtime/node_modules/playwright/package.json', 'runtime/build.json'):
         if not (root / rel).is_file():
             raise ValueError('Package is incomplete')
     release = json.loads((root / 'runtime/build.json').read_text(encoding='utf-8'))
+    if release.get('generation') != 'draft-review-v1' or (root / 'runtime/WeeklyPrivateBridge.exe').exists():
+        raise ValueError('Fresh draft-review package required')
     revision = release.get('revision', '')
     if not isinstance(revision, str) or len(revision) != 40 or any(c not in '0123456789abcdef' for c in revision):
         raise ValueError('Invalid release revision')
@@ -114,18 +118,42 @@ def install_runtime(root):
     validate_runtime(destination)
     return destination
 
+def disable_legacy_automatic():
+    """Retire old startup without clearing its Wednesday journal or login."""
+    if not LEGACY_PICK_APP.exists():
+        return
+    path = LEGACY_PICK_APP / 'automatic.json'
+    try:
+        old = json.loads(path.read_text(encoding='utf-8'))
+        verified = isinstance(old, dict) and old.get('verified_once') is True
+    except (OSError, ValueError):
+        verified = False
+    temporary = path.with_suffix('.tmp')
+    with temporary.open('w', encoding='utf-8') as handle:
+        json.dump({'enabled': False, 'verified_once': verified}, handle)
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(temporary, path)
+
+def retire_legacy_startup():
+    # Caller owns both shared locks. The old app must not restart on sign-in.
+    import winreg
+    disable_legacy_automatic()
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, KEY) as key:
+        try:
+            winreg.DeleteValue(key, 'PackOnePatreon')
+        except FileNotFoundError:
+            pass
+        try:
+            winreg.DeleteValue(key, 'PackOneWeekly')
+        except FileNotFoundError:
+            pass
+
 def startup(root, enable):
     import winreg
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, KEY) as key:
         if enable:
             exe = root / 'PackOnePatreonPublisher.exe'
-            # Take over the prior helper only after both process locks are held
-            # and the unified connection check succeeded. Preserve its journal.
-            disable_legacy_automatic()
-            try:
-                winreg.DeleteValue(key, 'PackOnePatreon')
-            except FileNotFoundError:
-                pass
             winreg.SetValueEx(key, ENTRY, 0, winreg.REG_SZ, '"' + str(exe) + '" --autorun')
         else:
             try:
@@ -133,10 +161,10 @@ def startup(root, enable):
             except FileNotFoundError:
                 pass
 
-def instance_lock():
+def acquire_lock(directory):
     import msvcrt
-    APP.mkdir(parents=True, exist_ok=True)
-    handle = (APP / 'running.lock').open('a+b')
+    directory.mkdir(parents=True, exist_ok=True)
+    handle = (directory / 'running.lock').open('a+b')
     handle.seek(0)
     handle.write(b'0')
     handle.flush()
@@ -147,6 +175,12 @@ def instance_lock():
         handle.close()
         raise
     return handle
+
+def instance_lock():
+    return acquire_lock(LEGACY_WEEKLY_APP)
+
+def lock_legacy_instance():
+    return acquire_lock(LEGACY_PICK_APP)
 
 def run_tick(root, config, check=False, native_connect=False, diagnostic=False):
     runtime = root / 'runtime'
@@ -160,7 +194,6 @@ def run_tick(root, config, check=False, native_connect=False, diagnostic=False):
         return 'paused'
     env.update({flag: 'true' for flag in FLAGS})
     env.update(PACKONE_WEEKLY_PAIRING_CODE=config['pairing'],
-               PACKONE_WEEKLY_BRIDGE_EXE=str(runtime / 'WeeklyPrivateBridge.exe'),
                PLAYWRIGHT_BROWSERS_PATH=str(runtime / 'browsers'))
     try:
         result = subprocess.run([str(runtime / 'node.exe'), str(runtime / 'scripts/pack-one-patreon-publisher.mjs'),
@@ -175,18 +208,34 @@ def run_tick(root, config, check=False, native_connect=False, diagnostic=False):
                 return value
             if native_connect and value in NATIVE_CONNECTION_MESSAGES:
                 return value
-            if check and value == 'connections-verified':
+            if check and value in CONNECTION_MESSAGES:
                 return value
             if not check and not native_connect and not diagnostic:
                 result = json.loads(value)
                 if (isinstance(result, dict) and set(result) == set(LANES)
-                        and all(isinstance(v, str) and v in LANE_MESSAGES for v in result.values())):
+                        and all(isinstance(result[key], str) and result[key] in (EMAIL_MESSAGES if key == 'email' else LANE_MESSAGES) for key in LANES)):
                     return result
     except (OSError, ValueError, subprocess.TimeoutExpired):
         pass
     return 'failed-closed'
 
-LANES = {'recap': 'Monday recap', 'pick': 'Pick of the Week', 'season': 'Season posts', 'lab': 'Pack One Lab'}
+LANES = {'recap': 'Pack One Weekly', 'pick': 'Pick of the Week', 'season': 'Season Results & Awards', 'guide': 'Midseason Set Guide', 'email': 'Review email'}
+SCHEDULES = {'recap': 'Monday · noon CT', 'pick': 'Wednesday · 9 AM CT', 'season': 'Next season begins · noon CT', 'guide': '25 days into season · noon CT', 'email': 'After a draft is saved'}
+EMAIL_MESSAGES = {
+    'email-none': 'No drafts awaiting email',
+    'email-sent': 'Review email accepted',
+    'email-pending': 'Review email pending',
+    'email-attention': 'Email needs attention — open review dashboard',
+    'email-unavailable': 'Email status unavailable'
+}
+CONNECTION_MESSAGES = {
+    'connections-verified': 'Pack One and Patreon connected. Ready to enable scheduled drafts.',
+    'draft-policy-pending': 'Connected. Enable draft review in Pack One admin, then check again.',
+    'draft-schema-unavailable': 'The matching Pack One backend update is not available yet.',
+    'native-editor-login-required': 'Sign in with Connect Patreon.',
+    'native-editor-check-failed': 'Could not verify the Pack One creator login. Reconnect Patreon.',
+    'publisher-connection-unavailable': 'Pack One connection failed. Check your current pairing code.'
+}
 NATIVE_CONNECTION_MESSAGES = {
     'native-editor-connected': 'Connected to Pack One creator editor. Your login is saved.',
     'native-editor-browser-closed': 'Browser closed before verification. Click Connect Patreon creator editor to retry.',
@@ -244,6 +293,8 @@ DIAGNOSTIC_MESSAGES = {
 
 LANE_MESSAGES = {
     'outside-window': 'Not due', 'waiting-feed': 'Waiting for weekly feed',
+    'draft-ready': 'Draft saved — ready for review', 'draft-incomplete': 'Incomplete draft — review in Patreon',
+    'draft-reserved': 'Existing attempt — check review dashboard',
     'public-confirmed': 'Public post confirmed by Patreon', 'already-verified': 'Verified', 'verified': 'Verified',
     'receipt-exists': 'Receipt exists; no duplicate', 'queued-awaiting-verification': 'Waiting for public verification',
     'review-required': 'Review required; no duplicate', 'unexpected-public-post': 'Matching public post exists',
@@ -251,7 +302,7 @@ LANE_MESSAGES = {
     'schema-unavailable': 'Backend release pending', 'guide-draft-awaiting-approval': 'Guide awaiting approval',
     'guide-evidence-unavailable': 'Guide evidence unavailable', 'lab-awaiting-approval': 'Article awaiting approval', 'lab-disabled': 'Lab publishing disabled',
     'season-check-failed': 'Season check failed', 'lab-check-failed': 'Lab check failed',
-    'native-disabled': 'Native recap disabled in Patreon admin',
+    'native-disabled': 'Draft review is not enabled',
     'editor-login-required': 'Connect the Patreon creator editor',
     'review-unknown': 'Review required: exact failure unavailable; no duplicate',
     'review-admission': 'Review required: consent or admission check',
@@ -265,7 +316,7 @@ LANE_MESSAGES = {
     'review-draft-validation': 'Review required: article content or layout verification',
     'review-confirmation': 'Review required: final consent confirmation',
     'review-publish': 'Review required: uncertain Publish response; do not retry',
-    'review-receipt': 'Review required: publication receipt; do not retry'
+    'review-receipt': 'Review required: saved draft verification; do not retry'
 }
 
 MESSAGES = {
@@ -277,15 +328,16 @@ MESSAGES = {
     'queued-awaiting-verification': 'Submitted. Waiting for public verification.',
     'review-required': 'Review required. No duplicate will be sent.',
     'unexpected-public-post': 'A matching post already exists. No duplicate will be sent.',
-    'paused': 'Automatic posting is paused.',
-    'failed-closed': 'Connection or publication check failed. No automatic retry of an uncertain submission.'
+    'paused': 'Scheduled drafts are paused.',
+    'failed-closed': 'Check failed. Open the review dashboard before retrying an incomplete draft.'
 }
 
 def gui():
     root = tk.Tk()
-    root.title('Pack One Patreon Publisher')
-    root.geometry('690x720')
-    root.resizable(False, False)
+    root.title('Pack One · Patreon Publisher')
+    root.geometry('820x670')
+    root.minsize(750, 620)
+    root.configure(background='#f7f8fa')
     lock = legacy_lock = None
     try:
         lock = instance_lock()
@@ -293,65 +345,111 @@ def gui():
     except OSError:
         if lock is not None:
             lock.close()
-        messagebox.showinfo('Pack One Patreon', 'Close the previous Pack One publisher or helper, then reopen this one.')
+        messagebox.showinfo('Pack One Patreon', 'Close the previous Pack One publisher, then open this one.')
         root.destroy()
         return
     try:
         current = load_config()
         location = runtime_root()
         validate_runtime(location)
+        retire_legacy_startup()
     except Exception:
-        messagebox.showerror('Pack One Patreon', 'The package or saved local setup could not be read. Reopen the reviewed download.')
+        messagebox.showerror('Pack One Patreon', 'Could not open the reviewed package or complete local setup. Close old publishers and reopen the new download.')
         legacy_lock.close()
         lock.close()
         root.destroy()
         return
-    # If this is a reviewed update, preserve an enabled configuration and the
-    # existing private receipt ledger. No credentials are copied into the app.
     installed = location
     if current['enabled']:
         try:
             installed = install_runtime(location)
             startup(installed, True)
         except Exception:
-            current['enabled'] = False
+            current = {**current, 'enabled': False}
             try:
                 save_config(current)
                 startup(installed, False)
             except Exception:
                 pass
-    frame = ttk.Frame(root, padding=20)
+
+    style = ttk.Style(root)
+    style.theme_use('clam')
+    style.configure('TFrame', background='#f7f8fa')
+    style.configure('Card.TFrame', background='white')
+    style.configure('TLabel', background='#f7f8fa', foreground='#101820', font=('Segoe UI', 10))
+    style.configure('Card.TLabel', background='white', foreground='#101820')
+    style.configure('Muted.TLabel', background='white', foreground='#5f6770', font=('Segoe UI', 9))
+    style.configure('Title.TLabel', background='#f7f8fa', foreground='#1e4d7a', font=('Segoe UI Semibold', 23))
+    style.configure('Section.TLabel', background='white', foreground='#101820', font=('Segoe UI Semibold', 12))
+    style.configure('Primary.TButton', foreground='white', background='#1e4d7a', borderwidth=0, padding=(12, 8), font=('Segoe UI Semibold', 10))
+    style.map('Primary.TButton', background=[('disabled', '#8e9da9'), ('active', '#285d91')])
+    style.configure('TButton', padding=(9, 6), font=('Segoe UI', 10))
+    frame = ttk.Frame(root, padding=(22, 16))
     frame.pack(fill='both', expand=True)
-    ttk.Label(frame, text='Pack One Patreon Publisher', font=('Segoe UI', 22, 'bold')).pack(anchor='w')
-    ttk.Label(frame, text='One publisher · Native creator editor for recaps; PostyBirb+ for other posts.').pack(anchor='w', pady=(0, 14))
-    ttk.Label(frame, text='Pack One publisher pairing code').pack(anchor='w')
+    ttk.Label(frame, text='Pack One Publisher', style='Title.TLabel').pack(anchor='w')
+    ttk.Label(frame, text='Patreon · Drafts for review · You publish when ready').pack(anchor='w', pady=(0, 10))
+
+    connection = ttk.Frame(frame, style='Card.TFrame', padding=12)
+    connection.pack(fill='x', pady=(0, 10))
+    ttk.Label(connection, text='Connect your accounts', style='Section.TLabel').grid(row=0, column=0, columnspan=3, sticky='w', pady=(0, 5))
+    ttk.Label(connection, text='Pairing code', style='Card.TLabel').grid(row=1, column=0, sticky='w', padx=(0, 10))
     pairing = tk.StringVar(value=current['pairing'])
-    ttk.Entry(frame, textvariable=pairing, show='*', width=75).pack(fill='x', pady=(2, 10))
-    ttk.Button(frame, text='Open Pack One Patreon admin', command=lambda: webbrowser.open('https://packone.pro/admin/?area=patreon')).pack(anchor='w', pady=(0, 10))
-    ttk.Label(frame, text='Generate a pairing code in the owner-only Patreon admin, then paste it here once. No database login or Patreon API token is needed.', wraplength=590).pack(anchor='w', pady=4)
-    status = tk.StringVar(value='Automatic mode is on.' if current['enabled'] else 'Keep PostyBirb open. Check the connection first.')
-    ttk.Label(frame, textvariable=status, wraplength=590).pack(anchor='w', pady=10)
-    editor_status = tk.StringVar(value='Creator editor: not verified in this session.')
-    ttk.Label(frame, textvariable=editor_status, wraplength=590).pack(anchor='w', pady=(0, 8))
-    progress = ttk.Progressbar(frame, mode='indeterminate', length=590)
-    progress.pack(fill='x', pady=(0, 6))
+    entry = ttk.Entry(connection, textvariable=pairing, show='*')
+    entry.grid(row=1, column=1, sticky='ew', padx=(0, 8))
+    connection.columnconfigure(1, weight=1)
+    admin_url = 'https://packone.pro/admin/?area=patreon'
+    ttk.Button(connection, text='Open Patreon admin', command=lambda: webbrowser.open(admin_url)).grid(row=1, column=2, sticky='e')
+    editor_status = tk.StringVar(value='Start with a new pairing code and Connect Patreon.' if not current['pairing'] else 'Check the saved connection when needed.')
+    ttk.Label(connection, textvariable=editor_status, style='Muted.TLabel', wraplength=650).grid(row=2, column=0, columnspan=3, sticky='w', pady=(5, 2))
+    controls = ttk.Frame(connection, style='Card.TFrame')
+    controls.grid(row=3, column=0, columnspan=3, sticky='w', pady=(5, 0))
+
+    board = ttk.Frame(frame, style='Card.TFrame', padding=12)
+    board.pack(fill='both', expand=True, pady=(0, 10))
+    ttk.Label(board, text='Scheduled drafts', style='Section.TLabel').grid(row=0, column=0, columnspan=2, sticky='w')
+    mode_text = tk.StringVar(value='Enabled' if current['enabled'] else 'Paused')
+    ttk.Label(board, textvariable=mode_text, style='Muted.TLabel').grid(row=0, column=2, sticky='e')
+    values = {key: tk.StringVar(value='Not checked') for key in LANES}
+    for row, (key, label) in enumerate(LANES.items(), 1):
+        ttk.Separator(board).grid(row=2*row-1, column=0, columnspan=3, sticky='ew', pady=(5, 3))
+        ttk.Label(board, text=label, style='Card.TLabel').grid(row=2*row, column=0, sticky='w', padx=(0, 12))
+        ttk.Label(board, text=SCHEDULES[key], style='Muted.TLabel').grid(row=2*row, column=1, sticky='w', padx=(0, 10))
+        ttk.Label(board, textvariable=values[key], style='Card.TLabel', wraplength=260, justify='right').grid(row=2*row, column=2, sticky='e')
+    board.columnconfigure(2, weight=1)
+    status = tk.StringVar(value='Scheduled drafts are enabled.' if current['enabled'] else 'Connect Patreon, enable draft review in admin, then enable scheduled drafts.')
+    ttk.Label(frame, textvariable=status, wraplength=720).pack(fill='x', pady=(0, 4))
+    progress = ttk.Progressbar(frame, mode='indeterminate')
+    progress.pack(fill='x', pady=(0, 7))
+    buttons = ttk.Frame(frame)
+    buttons.pack(fill='x')
     results = queue.Queue()
     busy = False
-    active_mode = None
     actions = []
+    enable_button = pause_button = now_button = diagnostic_button = None
 
-    def set_busy(value, mode=None):
-        nonlocal busy, active_mode
-        busy, active_mode = value, mode
+    def refresh_buttons():
+        if busy:
+            return
+        entry.configure(state='disabled' if current['enabled'] else 'normal')
+        if enable_button is not None:
+            enable_button.configure(state='disabled' if current['enabled'] else 'normal')
+            pause_button.configure(state='normal' if current['enabled'] else 'disabled')
+            now_button.configure(state='normal' if current['enabled'] else 'disabled')
+            diagnostic_button.configure(state='disabled' if current['enabled'] else 'normal')
+        mode_text.set('Enabled' if current['enabled'] else 'Paused')
+
+    def set_busy(value):
+        nonlocal busy
+        busy = value
         for button in actions:
             button.configure(state='disabled' if value else 'normal')
+        entry.configure(state='disabled' if value else 'normal')
         if value:
             progress.start(12)
         else:
             progress.stop()
             progress.configure(value=0)
-    buttons = ttk.Frame(frame)
-    buttons.pack(anchor='w', pady=(3, 10))
+            refresh_buttons()
 
     def read_entries():
         return {'pairing': pairing.get().strip(), 'enabled': False}
@@ -359,63 +457,69 @@ def gui():
     def work(mode):
         nonlocal busy, current, installed
         if busy:
-            if mode != 'tick':
-                status.set('A '+('creator-editor connection' if active_mode == 'native' else 'publisher')+' check is running. Finish it before starting another action.')
             return
         if mode == 'pause':
             try:
                 current = {**current, 'enabled': False}
                 save_config(current)
                 startup(installed, False)
-                status.set(MESSAGES['paused'])
+                status.set('Scheduled drafts paused.')
+                refresh_buttons()
             except Exception:
-                status.set('Could not save pause. Close this window to stop the local publisher.')
+                status.set('Could not save pause. Close this window to stop the publisher.')
             return
-        snapshot = current.copy() if mode == 'tick' else read_entries()
-        if mode != 'tick' and not re.fullmatch(r'p1w_[A-Za-z0-9_-]{43}', snapshot['pairing']):
-            status.set('Enter the pairing code from Pack One’s Patreon admin.')
+        snapshot = current.copy() if mode == 'tick' or current['enabled'] else read_entries()
+        if not re.fullmatch(r'p1w_[A-Za-z0-9_-]{43}', snapshot['pairing']):
+            status.set('Generate a new pairing code in Patreon admin and paste it here.')
             return
-        if mode == 'diagnostic' and not messagebox.askyesno('Test Patreon editor', 'This creates a clearly labelled synthetic draft on Patreon, but never publishes it. Pause native recaps first. Continue?'):
-            return
-        set_busy(True, mode)
         if mode == 'diagnostic':
-            editor_status.set('Testing the native editor with synthetic content only…')
-            status.set('Do not interact with the browser during the test. Nothing will be published.')
+            if current['enabled'] or not messagebox.askyesno('Test Patreon editor', 'Create a synthetic draft without publishing? Enable draft review in admin first.'):
+                return
+        set_busy(True)
+        if mode == 'diagnostic':
+            editor_status.set('Testing the editor with synthetic content only.')
+            status.set('Do not interact with the browser during the test.')
         elif mode == 'native':
-            editor_status.set('Creator editor: verifying sign-in and Pack One creator URL…')
-            status.set('In the opened browser, sign in if requested. It will close automatically once the creator URL is verified. Closing it cancels this check.')
-        elif mode != 'tick':
-            status.set('Checking the private connection…')
+            editor_status.set('Opening the Pack One creator sign-in…')
+            status.set('Sign in to Patreon in the opened browser. It closes after verification.')
+        elif mode == 'tick':
+            status.set('Checking the four scheduled article types…')
         else:
-            status.set('Automatic posting enabled. Checking scheduled articles…')
+            status.set('Checking Pack One, Patreon and draft review…')
         def worker():
             try:
                 result = run_tick(installed, snapshot, check=mode not in ('tick', 'native', 'diagnostic'), native_connect=mode == 'native', diagnostic=mode == 'diagnostic')
             except Exception:
-                # Always release the GUI busy state; no exception text or private data.
                 result = 'failed-closed'
             results.put((mode, result, snapshot))
         threading.Thread(target=worker, daemon=True).start()
 
-    for label, mode in [('Check connection', 'check'), ('Enable automatic posts', 'enable'), ('Pause', 'pause')]:
-        button = ttk.Button(buttons, text=label, command=lambda mode=mode: work(mode))
+    for label, mode in [('Connect Patreon', 'native'), ('Check connection', 'check')]:
+        button = ttk.Button(controls, text=label, command=lambda mode=mode: work(mode))
         button.pack(side='left', padx=(0, 8))
         actions.append(button)
-    native_button = ttk.Button(frame, text='Connect Patreon creator editor', command=lambda: work('native'))
-    native_button.pack(anchor='w', pady=(0, 6))
-    actions.append(native_button)
-    diagnostic_button = ttk.Button(frame, text='Test Patreon editor (draft only)', command=lambda: work('diagnostic'))
-    diagnostic_button.pack(anchor='w', pady=(0, 6))
+    enable_button = ttk.Button(buttons, text='Enable scheduled drafts', style='Primary.TButton', command=lambda: work('enable'))
+    pause_button = ttk.Button(buttons, text='Pause', command=lambda: work('pause'))
+    now_button = ttk.Button(buttons, text='Check now', command=lambda: work('tick'))
+    for button in (enable_button, pause_button, now_button):
+        button.pack(side='left', padx=(0, 8))
+        actions.append(button)
+    ttk.Button(buttons, text='Review drafts', command=lambda: webbrowser.open(admin_url)).pack(side='right')
+    tools = ttk.Frame(frame)
+    tools.pack(fill='x', pady=(5, 0))
+    diagnostic_button = ttk.Button(tools, text='Test editor (draft only)', command=lambda: work('diagnostic'))
+    diagnostic_button.pack(side='left')
     actions.append(diagnostic_button)
+
     def copy_editor_status():
         root.clipboard_clear()
-        root.clipboard_append(editor_status.get())
-        status.set('Copied the safe editor status. No pairing code, draft content or account information was copied.')
-    copy_button = ttk.Button(frame, text='Copy editor status', command=copy_editor_status)
-    copy_button.pack(anchor='w', pady=(0, 6))
+        root.clipboard_append(editor_status.get() + '\n' + '\n'.join(label + ': ' + values[key].get() for key, label in LANES.items()))
+        status.set('Copied safe status text only.')
+    copy_button = ttk.Button(tools, text='Copy status', command=copy_editor_status)
+    copy_button.pack(side='left', padx=8)
     actions.append(copy_button)
-    ttk.Label(frame, text='The pairing code is encrypted for this Windows account. Keep the PC, this window and PostyBirb running. '
-              'Automatic mode starts at Windows sign-in.', wraplength=590).pack(anchor='w', pady=5)
+    ttk.Label(tools, text='Runs at Windows sign-in when enabled.').pack(side='right')
+    refresh_buttons()
 
     def poll():
         nonlocal busy, installed, current
@@ -424,10 +528,18 @@ def gui():
             set_busy(False)
             if mode == 'diagnostic':
                 editor_status.set(diagnostic_layout_message(result) or DIAGNOSTIC_MESSAGES.get(result, LANE_MESSAGES.get(result, MESSAGES['failed-closed'])))
-                status.set('No Publish action was performed. If the test failed, copy the diagnostic status; check Patreon Library for any abandoned draft.')
+                status.set('Nothing was published. Delete the synthetic test draft after checking it.')
             elif mode == 'native':
-                editor_status.set('Creator editor: '+NATIVE_CONNECTION_MESSAGES.get(result, NATIVE_CONNECTION_MESSAGES['native-editor-check-failed']))
-                status.set('No post was created by this connection check.')
+                editor_status.set(NATIVE_CONNECTION_MESSAGES.get(result, NATIVE_CONNECTION_MESSAGES['native-editor-check-failed']))
+                if result == 'native-editor-connected' and not current['enabled']:
+                    try:
+                        save_config(snapshot)
+                        current = snapshot
+                        status.set('Connection saved. Enable draft review in admin, then enable scheduled drafts.')
+                    except Exception:
+                        status.set('Could not save the pairing locally. Keep the current code and retry.')
+                else:
+                    status.set('No draft was created by this connection check.')
             elif mode == 'enable' and result == 'connections-verified':
                 try:
                     installed = install_runtime(location)
@@ -435,7 +547,7 @@ def gui():
                     save_config(candidate)
                     startup(installed, True)
                     current = candidate
-                    status.set('Automatic posting enabled for all connected article types.')
+                    status.set('Scheduled drafts enabled. You publish each article yourself.')
                     root.after(500, lambda: work('tick'))
                 except Exception:
                     current = {**snapshot, 'enabled': False}
@@ -444,14 +556,16 @@ def gui():
                         startup(installed, False)
                     except Exception:
                         pass
-                    status.set('Setup could not be installed. Automatic mode is off.')
+                    status.set('Setup could not be installed. Scheduled drafts are off.')
+            elif isinstance(result, dict):
+                for key in LANES:
+                    values[key].set((EMAIL_MESSAGES if key == 'email' else LANE_MESSAGES)[result[key]])
+                status.set('Last checked just now. Open the review dashboard for saved drafts.')
+                if any(result[key] == 'editor-login-required' for key in LANES if key != 'email'):
+                    editor_status.set('Patreon sign-in needed. Click Connect Patreon.')
             else:
-                if isinstance(result, dict):
-                    status.set('Automatic posting enabled.\n'+'\n'.join(label + ': ' + LANE_MESSAGES[result[key]] for key, label in LANES.items()))
-                    if result['recap'] == 'editor-login-required':
-                        editor_status.set('Creator editor: connection needs verification. Click Connect Patreon creator editor.')
-                else:
-                    status.set(MESSAGES.get(result, MESSAGES['failed-closed']))
+                status.set(CONNECTION_MESSAGES.get(result, MESSAGES.get(result, MESSAGES['failed-closed'])))
+            refresh_buttons()
         except queue.Empty:
             pass
         root.after(200, poll)
@@ -460,12 +574,9 @@ def gui():
         if current['enabled']:
             work('tick')
         root.after(60000, scheduled)
-
     root.after(200, poll)
     root.after(800, scheduled)
     def close():
-        # Do not terminate a running draft/queue subprocess. The database
-        # receipt protects a crash, but normal close waits for its status.
         if busy:
             status.set('A check is running. Close the window after it finishes.')
             return
