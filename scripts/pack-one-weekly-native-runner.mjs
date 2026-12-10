@@ -21,8 +21,9 @@ async function reconcile(request,receipt,verify,identity){
  if(!['verified','already-verified'].includes(result.status))throw Error('native-public-not-verified');
  return result.status;
 }
-async function runNativeArticleTick({call,capture,openEditor=openNativeCreator,publish=publishNativeInEditor,verify=verifyNativePublic,season=false,additional=null}){
- const request=(action,params={})=>call((additional?.prefix||(season?'season-native-':'native-'))+action,params);
+async function runNativeArticleTick({call,capture,openEditor=openNativeCreator,publish=publishNativeInEditor,verify=verifyNativePublic,season=false,additional=null,draftOnly=false}){
+ const kind=additional?.kind||(season?'season-results':'weekly');
+ const request=(action,params={})=>call((draftOnly?'draft-write-':'')+(additional?.prefix||(season?'season-native-':'native-'))+action,params);
  const identity=additional?.identity||(receipt=>season?{post_key:validSeasonKey(receipt.post_key)}:{week_end:receipt.week_end});
  const history=await request('status');
  if(!Array.isArray(history.pending)||history.pending.length>20)throw Error('native-status-invalid');
@@ -34,7 +35,7 @@ async function runNativeArticleTick({call,capture,openEditor=openNativeCreator,p
  }
  if(additional?.kind==='pick-of-week'){
   if(!['native','legacy','outside-window'].includes(history.transport))throw Error('native-pick-transport-invalid');
-  if(history.transport==='legacy')return {status:previous||'legacy-transport',transport:'legacy'};
+  if(history.transport==='legacy')return draftOnly?{status:'review-required'}:{status:previous||'legacy-transport',transport:'legacy'};
   if(history.transport==='outside-window')return {status:previous||'outside-window'};
  }
  const prepared=await request('prepare');
@@ -71,6 +72,20 @@ async function runNativeArticleTick({call,capture,openEditor=openNativeCreator,p
    if(admission.status!=='admitted')throw Error('native-admission-refused');
    let confirmed=false;
    stage='editor';
+   if(draftOnly){
+    let registered=null;
+    const saved=await publish({session,editorial,media:rendered.media,pack,...(additional?{renderHtml:additionalNativeHtml}:{}),draftOnly:true,onDraftOpened:async draftId=>{
+     if(registered||!/^\d{1,20}$/.test(draftId))throw Error('draft-registration-invalid');
+     const registration=await call('draft-register',{...params,kind,draftId});
+     if(registration.status!=='draft-registered')throw Error('draft-registration-failed');
+     registered=draftId;
+    }});
+    if(!registered||saved?.draftSaved!==true||saved.draftId!==registered)throw Error('draft-save-unverified');
+    stage='receipt';
+    const ready=await call('draft-ready',{...params,kind,draftId:registered,savedVerified:true});
+    if(ready.status!=='draft-ready')throw Error('draft-ready-refused');
+    return {status:'draft-ready'};
+   }
    const submitted=await publish({session,editorial,media:rendered.media,pack,...(additional?{renderHtml:additionalNativeHtml}:{}),onSubmit:async()=>{
     stage='confirmation';
     if(confirmed)throw Error('native-confirm-already-used');

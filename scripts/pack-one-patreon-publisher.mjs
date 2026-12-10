@@ -65,9 +65,33 @@ export async function runUnifiedTick({call,bridge,now=new Date(),
  }
  return result;
 }
+// Actual Windows entry is draft-only. Legacy dispatch is retained solely for
+// compatibility regression tests and old receipt reconciliation, never called
+// from publisherMain. The old shell recognizes receipt-exists, not draft-ready.
+export async function runDraftUnifiedTick({call,recap=runPairedNativeTick,pick=runPairedNativePickTick,season=runPairedNativeSeasonTick,guide=runPairedNativeGuideTick}){
+ const mode=await call('draft-policy');
+ if(mode.status!=='draft-only')return {recap:'native-disabled',pick:'native-disabled',season:'native-disabled',lab:'lab-disabled'};
+ const history=await call('status');
+ if(!Array.isArray(history.pending)||history.pending.length>20)throw Error('publisher-pairing-unavailable');
+ const result={recap:'outside-window',pick:'outside-window',season:'outside-window',lab:'lab-disabled'};
+ const run=async tick=>{
+  try{
+   const r=await tick({call,draftOnly:true});
+   // The unchanged compact-update GUI has a fixed allowlist. The ready
+   // receipt and notification are reported precisely in owner Admin.
+   if(r.status==='draft-ready'||r.status==='queued-awaiting-verification')return 'receipt-exists';
+   return STATUSES.has(r.status)?r.status:'failed-closed';
+  }catch{return 'failed-closed';}
+ };
+ result.recap=await run(recap);result.pick=await run(pick);
+ const finale=await run(season),midseason=await run(guide);
+ result.season=finale==='outside-window'?midseason:finale;
+ // No provider write is necessary to retry the private notification.
+ try{await call('draft-notify');}catch{}
+ return result;
+}
 export async function publisherMain({env=process.env,once=false,check=false,connectNative=false,diagnostic=false}={}){
  const call=paired.createWeeklyApi({env});
- const bridge=(action,post)=>paired.callLocalBridge(action,post,{env});
  if(diagnostic){
   // Explicit local action only; refuse if production recaps are still enabled.
   const history=await call('native-status');
@@ -91,13 +115,16 @@ export async function publisherMain({env=process.env,once=false,check=false,conn
  if(check){
   const result=await call('check');
   if(result.status!=='connections-verified')throw Error('publisher-connection-unavailable');
-  await bridge('check',{});
+  const mode=await call('draft-policy');
+  if(mode.status!=='draft-only')throw Error('draft-only-not-enabled');
+  const session=await openNativeCreator({env,connect:true});
+  await session.close();
   console.log('pack-one-publisher:connections-verified');
   return;
  }
  do{
   try{
-   const result=await runUnifiedTick({call,bridge});
+   const result=await runDraftUnifiedTick({call});
    console.log('pack-one-publisher:'+JSON.stringify(result));
   }catch{
    console.error('pack-one-publisher:failed-closed');
