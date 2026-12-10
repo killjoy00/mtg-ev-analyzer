@@ -412,6 +412,13 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y --no-install-recommends ffmpeg
           fi
+      - name: Verify active-motion cover-only render without obsolete video
+        run: |
+          node scripts/render-featured-pick.mjs --cover-only
+          test -s artifacts/featured-pick/featured-cover.jpg
+          test ! -e artifacts/featured-pick/featured-short.mp4
+          test ! -e artifacts/featured-pick/debate-question.jpg
+          node --input-type=module -e "import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {verifyFeaturedArtifacts} from './scripts/publish-featured-pick.mjs';const dir='artifacts/featured-pick/';const data=JSON.parse(readFileSync(dir+'pick.json'));const manifest=JSON.parse(readFileSync(dir+'render.json'));assert.equal(manifest.media_mode,'cover-only');verifyFeaturedArtifacts(data,manifest,{today:'2026-10-24',allowCoverOnly:true});assert.throws(()=>verifyFeaturedArtifacts(data,manifest,{today:'2026-10-24'}),/provenance/);"
       - name: Render real-card graphic and original-scored 20-second Short, no publication
         run: node scripts/render-featured-pick.mjs
       - name: Show the Bluesky question, reveal and YouTube copy for review
