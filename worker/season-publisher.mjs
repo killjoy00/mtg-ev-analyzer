@@ -122,8 +122,8 @@ async function getApprovedOrDraft({query,now,loadGuide,collectGuide}){
 }
 export async function seasonDeviceAction(body,{query,clock=()=>new Date(),find,tokenHash,seal,open,metadata,collectResults=collectSeasonResults,collectGuide=collectMidseasonGuide,loadGuide=loadReviewedGuide,draftMode=false}){
  if(!await ready(query))return {status:'schema-unavailable',pending:[]};
- if(typeof body.action==='string'&&body.action.startsWith('season-guide-native-'))return nativeSeasonDeviceAction({...body,action:body.action.replace('season-guide-native-','season-native-')},{query,clock,find,tokenHash,seal,open,collectResults,collectGuide,loadGuide,guide:true});
- if(typeof body.action==='string'&&body.action.startsWith('season-native-'))return nativeSeasonDeviceAction(body,{query,clock,find,tokenHash,seal,open,collectResults});
+ if(typeof body.action==='string'&&body.action.startsWith('season-guide-native-'))return nativeSeasonDeviceAction({...body,action:body.action.replace('season-guide-native-','season-native-')},{query,clock,find,tokenHash,seal,open,collectResults,collectGuide,loadGuide,guide:true,draftMode});
+ if(typeof body.action==='string'&&body.action.startsWith('season-native-'))return nativeSeasonDeviceAction(body,{query,clock,find,tokenHash,seal,open,collectResults,draftMode});
  const now=clock();
  const nativeCutover=await nativeReady(query);
  const ticket=()=>{
@@ -230,7 +230,7 @@ async function assertNativeSeasonGate(query,now,d){
  if(!gate||gate.key!==d.postKey||gate.seasonId!==d.seasonId||gate.milestone!==d.milestone||seasonTitle('season-results',gate.name)!==d.title)fail('season-outside-window',409);
  await assertNamedPublicationTime(query,now);
 }
-async function nativeSeasonDeviceAction(body,{query,clock,find,tokenHash,seal,open,collectResults,collectGuide,loadGuide,guide=false}){
+async function nativeSeasonDeviceAction(body,{query,clock,find,tokenHash,seal,open,collectResults,collectGuide,loadGuide,guide=false,draftMode=false}){
  if(!await nativeReady(query)||guide&&!await guideReady(query))return {status:'schema-unavailable',pending:[]};
  const kind=guide?'midseason-guide':'season-results';
  const keyType=guide?'guide':'results';

@@ -62,7 +62,7 @@ test('remote slots are bounded and unique; legacy slot policy stays strict',()=>
  const next=updated('panel-new-board');
  assert.doesNotThrow(()=>presentationTextManifest('weekly',next.editorial,weekly));
  assert.throws(()=>nativeTextManifest(next.editorial,weekly.end),/native-image-slot/);
- for(const id of ['__proto__','constructor','panel-#bad','panel-'+ 'a'.repeat(65),plan.editorial.media[1].id]){
+ for(const id of ['__proto__','constructor','panel-#bad','panel-safe\n','panel-'+ 'a'.repeat(65),plan.editorial.media[1].id]){
   assert.throws(()=>presentationTextManifest('weekly',updated(id).editorial,weekly),/native-(?:image-slot|media-order)/);
  }
  const oversized={...plan,document:plan.document.replace('</body>','x'.repeat(650001)+'</body>')};

@@ -7,7 +7,7 @@ export const nativeHash=value=>createHash('sha256').update(typeof value==='strin
 export const normalText=s=>String(s).replace(/\s+/gu,' ').trim();
 // Remote presentation slots are inert, bounded identifiers safe for CSS selectors and filenames.
 // The legacy manifests retain their exact historical slot rules by default.
-export const validNativePanelId=id=>typeof id==='string'&&id.length<=64&&/^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$/.test(id);
+export const validNativePanelId=id=>typeof id==='string'&&id.length<=64&&id===id.trim()&&/^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$/.test(id);
 export const validFlexibleSlots=slots=>slots.length>=4&&slots.length<=10&&slots.at(-1)?.id==='weekly-footer'&&new Set(slots.map(s=>s.id)).size===slots.length&&slots.every(s=>validNativePanelId(s.id));
 const ids=['week-mixed','week-powered-cube','week-latest','perfect-dailies','hardest-daily','easiest-pick','season-mixed','season-powered-cube','season-latest','weekly-footer'];
 // Presentation-only primitives keep the paired desktop independent of the
