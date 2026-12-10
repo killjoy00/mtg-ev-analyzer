@@ -264,7 +264,7 @@ function setFormPending(form,pending,label) {
   return true;
 }
 
-async function returnToValidatedDaily(validationRunId,linked,source,{confirmed=true}={}) {
+async function returnToValidatedDaily(validationRunId,linked,source,{confirmed=linked?.validatedDailyScore===true}={}) {
   if(confirmed)event('daily_score_validated',{source});
   const draft=await import('./draft-run-product.mjs?v=54');
   await draft.returnToValidatedDaily(validationRunId,{standing:linked?.standing||null,confirmed});
@@ -273,16 +273,22 @@ async function returnToValidatedDaily(validationRunId,linked,source,{confirmed=t
 async function continueAfterSignupNamePrompt({skip=false}={}) {
   const context=pendingSignupNamePrompt;
   if(!context)return;
-  pendingSignupNamePrompt=null;
-  document.querySelector('#account-ready')?.remove();
+  // Keep the name form and explicit validation anchor available if the link
+  // or result request fails, so Save and continue can be retried.
   if(context.validationRunId) {
     let linked=context.linked;
-    if(!skip&&!linked?.validatedDailyScore)linked=await linkAccount(undefined,{validateDailyRunId:context.validationRunId});
+    if(!skip&&!linked?.validatedDailyScore) {
+      linked=await linkAccount(undefined,{validateDailyRunId:context.validationRunId});
+      context.linked=linked;
+    }
     const confirmed=Boolean(linked?.validatedDailyScore);
-    pendingDailyRunValidation=null;
     await returnToValidatedDaily(context.validationRunId,linked,context.source,{confirmed});
+    pendingDailyRunValidation=null;
+    pendingSignupNamePrompt=null;
     return;
   }
+  pendingSignupNamePrompt=null;
+  document.querySelector('#account-ready')?.remove();
   if(context.intent==='patreon-activate'){await renderPatreonActivation({source:context.source});return;}
   if(context.intent==='elite'){await openEliteLanding(context.source);return;}
   await renderSignedInHome(context.source);
@@ -318,7 +324,14 @@ async function openSignupNamePrompt({linked,validationRunId=null,intent=null,sou
     await continueAfterSignupNamePrompt({skip:!nameSaved});
     if(nameSaved)document.dispatchEvent(new CustomEvent('pack1:profile-updated',{detail:{usernameOwned:true,source:'signup-ready'}}));
   };
-  document.querySelector('#account-ready-skip')?.addEventListener('click',()=>void finish());
+  document.querySelector('#account-ready-skip')?.addEventListener('click',async()=>{
+    if(!setFormPending(form,true,'Continuing…'))return;
+    try {await finish();}
+    catch(error) {
+      status.textContent=error?.message||'Couldn’t continue. Try again.';
+      setFormPending(form,false);
+    }
+  });
   form?.addEventListener('submit',async eventObject=>{
     eventObject.preventDefault();
     const status=form.querySelector('.form-error');
@@ -556,6 +569,7 @@ export async function renderAccount({ validateDailyRunId = null, sharedRunId: in
         return;
       }
       if(claimed?.validationRunId){await returnToValidatedDaily(claimed.validationRunId,claimed.linked,source);return;}
+      if(claimed?.pendingValidationRunId){await renderAccount({validateDailyRunId:claimed.pendingValidationRunId,intent,source});return;}
       if(activatingPatreon){await renderPatreonActivation({source});return;}
       if(upgradingElite){await openEliteLanding(source);return;}
       await renderSignedInHome(source);
@@ -589,6 +603,7 @@ export async function renderAccount({ validateDailyRunId = null, sharedRunId: in
         return;
       }
       if(claimed?.validationRunId){await returnToValidatedDaily(claimed.validationRunId,claimed.linked,source);return;}
+      if(claimed?.pendingValidationRunId){await renderAccount({validateDailyRunId:claimed.pendingValidationRunId,intent,source});return;}
       if(activatingPatreon){await renderPatreonActivation({source});return;}
       if(upgradingElite){await openEliteLanding(source);return;}
       await renderSignedInHome(source);
@@ -685,6 +700,7 @@ export async function resumeAccountAuth(status) {
       });
     }
     if(claimed?.validationRunId)return returnToValidatedDaily(claimed.validationRunId,claimed.linked,flow.source||'account');
+    if(claimed?.pendingValidationRunId)return renderAccount({validateDailyRunId:claimed.pendingValidationRunId,intent:flow.intent||null,source:flow.source||'account'});
     if(flow.intent==='patreon-activate')return renderPatreonActivation({source:flow.source||'account'});
     if(flow.intent==='elite')return openEliteLanding(flow.source||'account');
     return renderSignedInHome(flow.source||'account');
