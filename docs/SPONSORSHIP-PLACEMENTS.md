@@ -40,7 +40,7 @@ Request a transparent horizontal logo in light and dark versions, two separate b
 #### Repeatable browser screenshot review
 
 1. Gather the approved sponsor display name, HTTPS destination, placement scope and artwork in one handoff. Match one desktop and one mobile banner from the same creative variant when available. Select the light and dark marks by contrast against the actual page backgrounds.
-2. Start from the current Pack One pages in a local browser preview. Use sample Daily status, completed runs and standings. If a presentation treatment is still under design, mount it locally into the existing page and label the captures as previews. Keep campaign scheduling, impression tracking and social publishing out of the capture session.
+2. Run the [local sponsor capture command](#local-sponsor-capture-command) from the current Pack One checkout. It uses the site pages with sample Daily status, completed runs and standings. Live network requests, campaign scheduling and publishing stay out of the capture session.
 3. Capture the applicable screens below at 1440 CSS pixels on desktop and 390 on mobile. Save each view as an individual PNG. Use names that include surface, viewport and theme, such as `Daily-Home-Desktop-Dark.png`. Keep the sponsor and surrounding page controls in frame.
 
 | Surface | Standard review set |
@@ -51,6 +51,43 @@ Request a transparent horizontal logo in light and dark versions, two separate b
 
 4. Check at 320, 390, 768 and 1440 CSS pixels. Confirm the banner uses the intended file at each width, the date and presenting credit stay together in unfinished and completed states, and the sponsor link and information control work independently. Check both themes for clipping, contrast and legibility.
 5. Keep real-partner references private. Save the reviewed PNGs with an asset-to-placement list, the page state and theme used, and any approval decisions that apply to the next sponsor. Save separate native or social captures only when those surfaces are in the review scope.
+
+#### Local sponsor capture command
+
+From the repository root, install the development dependencies and Chromium once:
+
+```sh
+npm ci
+npx playwright install chromium
+```
+
+Keep the artwork and campaign JSON outside the checkout. Use the approved placements and paths relative to the JSON file. This fictional example covers all three web surfaces:
+
+```json
+{
+  "sponsorName": "Harbor Games",
+  "shopUrl": "https://example.com/",
+  "placements": ["home", "results", "leaderboards"],
+  "assets": {
+    "desktopBanner": "art/desktop-4x1.png",
+    "mobileBanner": "art/mobile-2x1.png",
+    "lightLogo": "art/wordmark-light.png",
+    "darkLogo": "art/wordmark-dark.png",
+    "lightIcon": "art/icon-light.png",
+    "darkIcon": "art/icon-dark.png"
+  }
+}
+```
+
+```sh
+node scripts/capture-sponsor-preview.mjs ../campaign.json --out ../sponsor-preview
+```
+
+- Set `placements` to the web surfaces you want to review. Home requires both banner sizes and a light-theme wordmark. Results require a light-theme wordmark. Leaderboards can use a square icon or the sponsor name alone.
+- Dark-theme marks are optional. If omitted, the preview uses the corresponding light-theme artwork on a light background. Check the fallback visually. Use PNG, JPEG or WebP files. Supply transparent PNGs for marks when available.
+- The preview defaults to the current Pacific Daily date and a sample Latest Set label. Set `previewDate` (YYYY-MM-DD) and `latestSetName` to use a specific date and set label.
+- The output directory must be new. The command writes the standard PNGs for the selected placements, a narrow completed-home header and a mobile result-card detail when applicable, and a manifest of the artwork filenames and checked views. If `--out` is omitted, it prints the path to a temporary directory.
+- Before sharing, check the previews for legibility and make sure the chosen files match the approved artwork. Keep real campaign inputs and captures out of the public repository.
 
 #### Information and reporting control
 
