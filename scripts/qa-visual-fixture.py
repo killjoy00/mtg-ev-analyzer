@@ -234,3 +234,47 @@ if sys.argv[1]=='web':
  .sponsor-result .direct-sponsor-disclosure{min-width:0;overflow-wrap:anywhere}
 }
 ''')
+
+# Final sponsor review: preserve the actual affiliate footprint. The web test
+# measures the real affiliate slot before substituting the sponsored creative.
+if sys.argv[1]=='web':
+    p=Path('sponsorship.css')
+    p.write_text(p.read_text()+'''
+[data-ad-slot="home"][data-fixture-match-affiliate] .direct-sponsor{width:100%;height:100%;box-sizing:border-box;border-radius:0;position:relative;background:#f7f9fc}
+[data-ad-slot="home"][data-fixture-match-affiliate] .direct-sponsor img{width:100%;height:100%;aspect-ratio:auto;object-fit:contain;border-radius:0;background:#f7f9fc}
+''')
+else:
+    import shutil
+    shutil.copyfile(out/'fixture-desktop.png','mobile/assets/images/fixture-sponsor-desktop.png')
+    shutil.copyfile('assets/tcgplayer-logo-primary-stroke.webp','mobile/assets/images/fixture-affiliate-measure.webp')
+    p=Path('mobile/src/screens/index.tsx')
+    s=p.read_text()
+    # Use the real affiliate component as the sizing element: its original
+    # link, responsive wrap, padding and disclosure determine the exact height.
+    # Only its visuals are replaced, with no external click target in fixtures.
+    a=s.index('{config.screenshots.fixtures ? <View style={{borderRadius:10,overflow:')
+    b=s.index(' : null}',a)+len(' : null}')
+    s=s[:a]+s[b:]
+    old="{!config.screenshots.fixtures && promotion === 'affiliate' ? ("
+    assert s.count(old)==1
+    s=s.replace(old,"{(config.screenshots.fixtures || promotion === 'affiliate') ? (",1)
+    old='<View style={styles.affiliatePromo}>'
+    assert s.count(old)==1
+    s=s.replace(old,'<View style={[styles.affiliatePromo, config.screenshots.fixtures && {position:"relative",overflow:"hidden",padding:spacing.md}]}>',1)
+    old='accessibilityLabel="Shop Magic on TCGplayer, affiliate link"'
+    assert s.count(old)==1
+    s=s.replace(old,old+'\n              disabled={config.screenshots.fixtures}\n              importantForAccessibility={config.screenshots.fixtures?"no-hide-descendants":"auto"}',1)
+    old='style={({ pressed }) => [styles.affiliateLink, pressed && styles.pressed]}'
+    assert s.count(old)==1
+    s=s.replace(old,'style={({ pressed }) => [styles.affiliateLink, pressed && styles.pressed, config.screenshots.fixtures && {opacity:0}]}',1)
+    old='source="https://packone.pro/assets/tcgplayer-logo-primary-stroke.webp"'
+    assert s.count(old)==1
+    s=s.replace(old,"source={config.screenshots.fixtures ? require('../../assets/images/fixture-affiliate-measure.webp') : 'https://packone.pro/assets/tcgplayer-logo-primary-stroke.webp'}",1)
+    old='<Text style={styles.affiliateDisclosure}>'
+    assert s.count(old)==1
+    s=s.replace(old,'<Text style={[styles.affiliateDisclosure,config.screenshots.fixtures && {opacity:0}]} accessibilityElementsHidden={config.screenshots.fixtures}>',1)
+    old='{promotionError ? <Text accessibilityRole="alert" style={styles.promotionError}>'
+    assert s.count(old)==1
+    s=s.replace(old,'''{config.screenshots.fixtures ? <View pointerEvents="none" style={[StyleSheet.absoluteFillObject,{backgroundColor:'#f7f9fc',alignItems:'center',justifyContent:'center'}]}><Image source={require('../../assets/images/fixture-sponsor-desktop.png')} style={{width:'100%',height:'100%'}} contentFit="contain" accessibilityLabel="Your Brand, sample presenting partner" /></View> : null}
+            {!config.screenshots.fixtures && promotionError ? <Text accessibilityRole="alert" style={styles.promotionError}>''',1)
+    p.write_text(s)
