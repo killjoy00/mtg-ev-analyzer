@@ -1,0 +1,36 @@
+name: Verify leaderboard recovery public assets
+on:
+  push:
+    branches: [verify/2102-public-assets]
+    paths: [.github/workflows/verify-2102-public-assets.yml]
+permissions:
+  contents: read
+jobs:
+  readback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: b1f0f08d7ddf7306c3ca876e968b81711a5972b6
+          persist-credentials: false
+      - name: Compare published versioned modules to the exact merged revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$(mktemp -d)"
+          trap 'rm -rf "$dir"' EXIT
+          for item in 'bootstrap.mjs?v=71' 'growth.mjs?v=44' 'draft-run-product.mjs?v=54'; do
+            file="${item%%\?*}"
+            matched=false
+            for attempt in 1 2 3 4 5 6; do
+              if curl --fail --silent --show-error --location --max-time 12 --header 'Cache-Control: no-cache' "https://packone.pro/$item" -o "$dir/$file" && cmp -s "$file" "$dir/$file"; then
+                echo "MATCH $item $(sha256sum "$file" | cut -d ' ' -f1)"
+                matched=true
+                break
+              fi
+              if [ "$attempt" -lt 6 ]; then sleep 10; fi
+            done
+            test "$matched" = true || { echo "MISMATCH $item"; exit 1; }
+          done
+          echo 'All three published modules match the merged source bytes.'
