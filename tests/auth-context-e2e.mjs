@@ -468,11 +468,18 @@ try {
   // explicit validation. The signed-in result still offers a retry.
   await fresh({source:'nav'});
   signed=true;rejectDailyValidation=true;
-  await page.evaluate(async runId=>window.__renderAccount({source:'daily_result',validateDailyRunId:runId}),runId);
-  await page.locator('.run-result-page').waitFor();
-  assert.equal(await page.locator('[data-daily-validation-confirmation]').count(),0);
-  await page.getByRole('button',{name:'Add score to leaderboard',exact:true}).waitFor();
-  assert.deepEqual(linkBodies.at(-1),{validateDailyRunId:runId});
+  // The mocked account response must also establish the first-party signed-in
+  // UI hint that a real successful auth response sets on packone.pro.
+  await page.context().addCookies([{name:'__Secure-pack1_csrf',value:'fixture-daily-ranking',url:base+'/',secure:true}]);
+  try {
+    await page.evaluate(async runId=>window.__renderAccount({source:'daily_result',validateDailyRunId:runId}),runId);
+    await page.locator('.run-result-page').waitFor();
+    assert.equal(await page.locator('[data-daily-validation-confirmation]').count(),0);
+    await page.getByRole('button',{name:'Add score to leaderboard',exact:true}).waitFor();
+    assert.deepEqual(linkBodies.at(-1),{validateDailyRunId:runId});
+  } finally {
+    await page.context().clearCookies({name:'__Secure-pack1_csrf'});
+  }
 
   // The same return context survives the Google redirect plumbing.
   await fresh({source:'nav'});
