@@ -26,7 +26,7 @@ test('immutable Wednesday key and exact caption survive identical date-free titl
  assert.equal(checkNativePickFeed(f,{gate:pickWindow(now),now}),f);
  assert.throws(()=>checkNativePickFeed({...f,body:f.body+' drift'}),/invalid-feed/);
  assert.throws(()=>checkNativePickFeed(f,{now:new Date('2026-12-16T16:00:00Z')}),/stale-feed/);
- assert.equal(NATIVE_PICK_FROM,null);assert.equal(nativePickEdition(f.publication_day),false);
+ assert.equal(NATIVE_PICK_FROM,'2026-12-16');assert.equal(nativePickEdition(f.publication_day),true);assert.equal(nativePickEdition('2026-12-09'),false);
  assert.equal(frozenPickTransport({},f.publication_day,'2026-12-16'),'native-only');
  assert.throws(()=>frozenPickTransport({...f,read_check:'ok'},f.publication_day,'2026-12-16'),/existing-legacy-edition/);
  assert.throws(()=>frozenPickTransport(f,f.publication_day,null),/cutover-rollback/);

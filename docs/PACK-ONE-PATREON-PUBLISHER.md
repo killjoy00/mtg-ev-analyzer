@@ -146,3 +146,37 @@ connection, and the already authorized Weekly and Season Results live lanes.
 This is a release and cutover checklist, not evidence of deployment or
 publication. If an edition has an uncertain handoff, stop its new submission
 and reconcile the exact original; never compensate by publishing a duplicate.
+
+## Owner-reviewed editorial drafts (Friday cumulative update)
+
+The paired Windows entry now runs the four native article lanes only. The
+server's explicit one-way draft-review activation is required; an older or
+unmigrated backend fails closed. Close old publishers before enabling in
+Admin > Patreon > Draft review. The compact overlay retains the existing
+Windows shell, which may still display older posting/PostyBirb wording and
+"receipt exists" for a saved draft. PostyBirb is not called by the new entry.
+Use the owner review list and notification for actual saved-draft status.
+
+The original edition receipt and name admission precede all named creator
+content. The exact Patreon draft ID is registered before text insertion.
+The editor stops after Saved, re-verifies the creator, reopens the same draft
+in the same tab and verifies text, links, media and audience. It never calls
+Next or Publish in draft mode. Partial/ambiguous drafts remain reserved;
+do not re-run a different draft. Inspect the exact registered draft and use
+the existing sanitized diagnostic report. Owner edits are not represented
+as exact original-manifest publication receipts. The owner checks current
+name permissions before manually publishing; existing pending-name/deletion
+bookkeeping stays intact. A manually changed post needs owner reconciliation.
+
+Only a complete verified draft is eligible for one private owner email using
+the existing transactional sender and currently verified paired owner email.
+The ledger stores no email address or named article copy. Retries use the same
+provider idempotency key within a bounded 23-hour window, and never create
+another draft. Ambiguous older sends, changed destination or name permissions
+require review. No CI email or actual publication is authorized.
+
+Schedule (Central): Monday noon recap; Wednesday 9 a.m. Pick with Thursday
+fallback; midseason 25 days after actual season start, noon (existing exact
+guide evidence approval remains required); finale noon on successor game day.
+The December 9 Pick is canceled with no Thursday backfill. December 16 is the
+first future native-only Pick edition. No past-season catch-up. Lab is retired.

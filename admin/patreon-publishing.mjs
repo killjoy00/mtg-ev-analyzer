@@ -31,13 +31,21 @@ export async function renderPatreonPublishing(root,{fetchImpl=fetch,ownerRequest
  <h1 id="patreon-title">Patreon</h1>
  <p class="subpage-help">Check whether Patreon actually received the post. A successful job alone is not proof.</p>
  <h2>Pack One Patreon Publisher</h2>
- <p class="subpage-help">Connect one Windows publisher for Monday’s recap, Wednesday’s Pick of the Week and future enabled season and Lab posts. All player-data and privacy decisions stay in Pack One. No separate installers or credentials per article.</p>
+ <p class="subpage-help">Connect one Windows publisher for Monday’s recap, Wednesday’s Pick of the Week, Season Results and Midseason Set Guide. All player-data and privacy decisions stay in Pack One. No separate installers or credentials per article.</p>
  <p id="unified-download" role="status">Looking for the reviewed unified Windows release…</p>
- <p class="subpage-help">The new application replaces the previous PackOnePatreon and PackOneWeekly helpers. Close old helpers before opening the new app; the existing pairing and publication receipts are preserved. Keep only the unified publisher and PostyBirb running.</p>
+ <p class="subpage-help">The new application replaces the previous PackOnePatreon and PackOneWeekly helpers. Close old helpers before opening the new app; the existing pairing and publication receipts are preserved. After enabling draft review, only the unified publisher and its saved Patreon creator login are needed.</p>
  <p id="weekly-pair-status" role="status" aria-live="polite">Checking publisher configuration…</p>
  <label><input type="checkbox" id="weekly-notice-confirmed"> I have verified the original player publication notice commitment.</label>
  <div class="actions"><button type="button" id="weekly-pair" disabled>Generate pairing code</button><button type="button" class="secondary" id="weekly-revoke" disabled>Revoke pairing</button></div>
  <div id="weekly-pair-code" hidden><label for="weekly-pair-value">Copy this code into the Windows helper once. It replaces any earlier code.</label><input type="password" id="weekly-pair-value" readonly autocomplete="off"><button class="secondary" type="button" id="weekly-copy">Copy code</button></div>
+ <section id="editorial-draft-controls">
+ <h2>Draft review</h2>
+ <p>Prepare the four scheduled articles as private Patreon drafts, then email the verified owner when a complete draft is ready. The publisher will never click Publish in this mode.</p>
+ <p data-draft-status role="status" aria-live="polite">Checking draft review…</p>
+ <label><input type="checkbox" data-draft-verified> I installed the reviewed publisher, verified the creator editor and stopped all older publishers. Enable drafts only.</label>
+ <div class="actions"><button type="button" data-draft-enable disabled>Enable draft review</button><button type="button" class="secondary" data-draft-refresh>Refresh drafts</button></div>
+ <div data-draft-list></div>
+ </section>
  <section id="native-recap-controls"></section>
  <section id="season-patreon-controls"><h2>Season posts</h2><p data-season-status role="status" aria-live="polite">Checking season publisher…</p><button type="button" class="secondary" data-season-refresh>Refresh season posts</button><div data-season-content></div></section>
  <h2>Latest Patreon check</h2>
@@ -95,6 +103,40 @@ export async function renderPatreonPublishing(root,{fetchImpl=fetch,ownerRequest
   catch{codeValue.type='text';codeValue.select();pairStatus.textContent='Select and copy the displayed code. Keep it private.';}
  };
  void loadPairing();
+ const review=root.querySelector('#editorial-draft-controls'),reviewStatus=review.querySelector('[data-draft-status]'),reviewConsent=review.querySelector('[data-draft-verified]'),reviewEnable=review.querySelector('[data-draft-enable]'),reviewList=review.querySelector('[data-draft-list]');
+ let reviewAvailable=false,reviewEnabled=false,reviewBusy=false;
+ const reviewButtons=()=>{reviewEnable.disabled=reviewBusy||!reviewAvailable||reviewEnabled||!reviewConsent.checked;};
+ const reviewCall=(action,params={})=>ownerRequest(pairPath,{action:'draft-admin-'+action,...params},'POST');
+ const reviewLoad=async()=>{
+  try{
+   if(!ownerRequest)throw Error();
+   const state=await reviewCall('status');reviewAvailable=state.status==='available';reviewEnabled=state.enabled===true;
+   reviewStatus.textContent=reviewAvailable?(reviewEnabled?'Draft review enabled. No automatic public posting.':'Draft review is not enabled.'):'Draft review backend release pending.';
+   root.querySelector('#native-recap-controls').hidden=reviewEnabled;
+   reviewList.replaceChildren();
+   for(const draft of state.drafts||[]){
+    const row=document.createElement('p');
+    row.textContent=draft.title+' — '+(draft.ready?'Saved draft':'Incomplete draft; needs review')+' · '+(draft.notification==='sent'?'Email accepted':draft.notification==='attention'?'Email needs attention':'Email pending');
+    if(!draft.namesCurrent)row.append(' · Name permissions changed: do not publish before reviewing.');
+    else if(draft.ready)row.append(' · Original name permissions checked. Recheck here immediately before publishing.');
+    if(/^https:\/\/www\.patreon\.com\/PackOne\/posts\/\d{1,20}\/edit$/.test(draft.url)){
+     const a=document.createElement('a');a.href=draft.url;a.textContent='Open draft';a.target='_blank';a.rel='noopener noreferrer';row.append(' · ',a);
+    }
+    reviewList.append(row);
+   }
+  }catch{reviewAvailable=false;reviewStatus.textContent='Draft review status unavailable.';}
+  finally{reviewButtons();}
+ };
+ reviewConsent.onchange=reviewButtons;
+ review.querySelector('[data-draft-refresh]').onclick=()=>void reviewLoad();
+ reviewEnable.onclick=async()=>{
+  if(reviewBusy||!reviewAvailable||reviewEnabled||!reviewConsent.checked)return;
+  reviewBusy=true;reviewButtons();
+  try{const r=await reviewCall('enable',{editorConnected:true,oldWritersStopped:true,draftOnly:true});if(r.status!=='draft-only-enabled')throw Error();await reviewLoad();}
+  catch{reviewStatus.textContent='Draft review could not be enabled. Check the reviewed update, pairing and verified owner email configuration.';}
+  finally{reviewBusy=false;reviewButtons();}
+ };
+ void reviewLoad();
  void renderNativeRecapControls(root.querySelector('#native-recap-controls'),{ownerRequest});
  void renderSeasonControls(root.querySelector('#season-patreon-controls'),{ownerRequest});
  const downloadPanel=root.querySelector('#unified-download');

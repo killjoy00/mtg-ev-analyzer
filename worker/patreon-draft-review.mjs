@@ -109,7 +109,7 @@ export async function draftReviewDevice(body,{query,tokenHash,open,clock=()=>new
  if(!sameDraft(saved,p)||ready&&!saved.ready_at)fail('draft-receipt-conflict');
  return {status:ready?'draft-ready':'draft-registered'};
 }
-export async function draftReviewAdmin(body,{query,owner,policy}){
+export async function draftReviewAdmin(body,{query,owner,policy,env=process.env}){
  if(!policy.available)return {status:'schema-unavailable'};
  if(body.action==='draft-admin-status'){
   fields(body,['action']);
@@ -121,10 +121,11 @@ export async function draftReviewAdmin(body,{query,owner,policy}){
  if(body.action!=='draft-admin-enable')fail('draft-invalid-request',400);
  fields(body,['action','editorConnected','oldWritersStopped','draftOnly']);
  if(body.editorConnected!==true||body.oldWritersStopped!==true||body.draftOnly!==true)fail('draft-activation-confirmation-required',400);
- const row=await one(query,"SELECT u.email FROM neon_auth.\"user\" u JOIN pack1_admins a ON a.auth_user_id=u.id AND a.role='owner' WHERE u.id=$1::uuid AND u.\"emailVerified\"=true",[owner]);
+ const row=await one(query,"SELECT u.email FROM neon_auth.\"user\" u JOIN pack1_admins a ON a.auth_user_id=u.id AND a.role='owner' JOIN patreon_weekly_publisher_pairing p ON p.owner_auth_id=u.id AND p.singleton AND p.notice_confirmed_at IS NOT NULL WHERE u.id=$1::uuid AND u.\"emailVerified\"=true",[owner]);
  if(!validEmail(row?.email))fail('draft-owner-email-unverified');
+ if(!mailEnvelope({kind:'weekly',title:'Configuration check',draft_id:'1'},row.email,env))fail('draft-notification-unavailable');
  // One-way cutover. Do not silently restore automatic publishing by
  // switching this off. Future transport cutovers still require their gates.
- await query("UPDATE patreon_editorial_review_config SET enabled_from=coalesce(enabled_from,(clock_timestamp() AT TIME ZONE 'America/Los_Angeles')::date) WHERE singleton");
+ await query("WITH activated AS (UPDATE patreon_editorial_review_config SET enabled_from=coalesce(enabled_from,(clock_timestamp() AT TIME ZONE 'America/Los_Angeles')::date) WHERE singleton RETURNING enabled_from), weekly AS (UPDATE patreon_weekly_native_config SET enabled=true WHERE singleton AND EXISTS(SELECT 1 FROM activated) RETURNING singleton) UPDATE patreon_season_config SET results_enabled_from=coalesce(results_enabled_from,(SELECT enabled_from FROM activated)),native_guides_enabled_from=coalesce(native_guides_enabled_from,(SELECT enabled_from FROM activated)) WHERE singleton AND EXISTS(SELECT 1 FROM weekly)");
  return {status:'draft-only-enabled'};
 }
