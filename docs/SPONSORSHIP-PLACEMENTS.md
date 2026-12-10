@@ -61,6 +61,8 @@ npm ci
 npx playwright install chromium
 ```
 
+For an existing Chromium or Chrome Headless Shell installation, set `PACKONE_SCREENSHOT_CHROMIUM` to its executable path when running the capture command.
+
 Keep the artwork and campaign JSON outside the checkout. Use the approved placements and paths relative to the JSON file. This fictional example covers all three web surfaces.
 
 ```json
