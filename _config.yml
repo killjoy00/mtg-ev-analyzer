@@ -26,6 +26,7 @@ exclude:
   - "weekly-patreon-contract.mjs"
   - "weekly-native-contract.mjs"
   - "patreon-native-additional-contract.mjs"
+  - "patreon-presentation-contract.mjs"
   - "patreon-native-pick-policy.mjs"
   - "lab-patreon-contract.mjs"
   # Root documentation, package metadata, source declarations.
