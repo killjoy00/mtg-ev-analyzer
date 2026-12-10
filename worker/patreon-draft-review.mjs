@@ -89,6 +89,22 @@ export async function notifyEditorialDrafts(query,{tokenHash,env=process.env,fet
 export async function draftReviewDevice(body,{query,tokenHash,open,clock=()=>new Date(),env,policy}){
  if(!policy?.active)fail('draft-only-not-enabled');
  if(body.action==='draft-notify'){fields(body,['action']);return notifyEditorialDrafts(query,{tokenHash,env});}
+ if(body.action==='draft-overview'){
+  fields(body,['action']);
+  const owner=await one(query,ownerSQL,[tokenHash]);
+  if(!owner?.owner_id)fail('draft-owner-email-unverified');
+  const rows=(await query("SELECT DISTINCT ON (kind) kind,receipt_key,ready_at FROM patreon_editorial_drafts WHERE owner_auth_id=$1::uuid ORDER BY kind,created_at DESC",[owner.owner_id])).rows;
+  const lanes={};
+  for(const row of rows){
+   const r=await receipt(query,row.kind,row.receipt_key);
+   if(r?.state==='verified')lanes[row.kind]='already-verified';
+   else if(r?.state==='handoff'&&r.last_status==='admitted'&&row.ready_at&&await currentNames(query,row.kind,row.receipt_key))lanes[row.kind]='draft-ready';
+   else lanes[row.kind]='draft-incomplete';
+  }
+  const mail=await one(query,"SELECT count(*) FILTER(WHERE notification_state='attention')::int AS attention,count(*) FILTER(WHERE notification_state IN ('pending','sending'))::int AS pending,count(*) FILTER(WHERE notification_state='sent')::int AS sent FROM patreon_editorial_drafts WHERE owner_auth_id=$1::uuid AND ready_at IS NOT NULL",[owner.owner_id]);
+  const email=Number(mail?.attention)>0?'email-attention':Number(mail?.pending)>0?'email-pending':Number(mail?.sent)>0?'email-sent':'email-none';
+  return {status:'draft-overview',lanes,email};
+ }
  fields(body,['action','kind','ticket','manifest_sha256','draftId','savedVerified']);
  const ready=body.action==='draft-ready';
  if(!['draft-register','draft-ready'].includes(body.action)||!/^\d{1,20}$/.test(body.draftId||'')||!WEEKLY_HASH.test(body.manifest_sha256||'')||ready&&body.savedVerified!==true||!ready&&body.savedVerified!==undefined)fail('draft-invalid-request',400);

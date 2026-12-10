@@ -64,9 +64,9 @@ test('Windows draft dispatcher cannot reach the legacy bridge or any publication
  const held=await runDraftUnifiedTick({call:async action=>{assert.equal(action,'draft-policy');return {status:'draft-disabled'};},recap:never,pick:never,season:never,guide:never});
  assert.equal(held.recap,'native-disabled');
  const calls=[];
- const call=async(action)=>{calls.push(action);return action==='draft-policy'?{status:'draft-only'}:action==='status'?{pending:[]}: {status:'notifications-checked'};};
+ const call=async(action)=>{calls.push(action);return action==='draft-policy'?{status:'draft-only'}:action==='status'?{pending:[]}:action==='draft-overview'?{status:'draft-overview',lanes:{},email:'email-sent'}:{status:'notifications-checked'};};
  const lane=name=>async({draftOnly,call:api})=>{assert.equal(draftOnly,true);assert.equal(api,call);calls.push(name);return {status:'draft-ready'};};
  const result=await runDraftUnifiedTick({call,recap:lane('weekly'),pick:lane('pick'),season:lane('season'),guide:lane('guide')});
- assert.deepEqual(calls,['draft-policy','status','weekly','pick','season','guide','draft-notify']);
- assert.deepEqual(result,{recap:'receipt-exists',pick:'receipt-exists',season:'receipt-exists',lab:'lab-disabled'});
+ assert.deepEqual(calls,['draft-policy','status','weekly','pick','season','guide','draft-notify','draft-overview']);
+ assert.deepEqual(result,{recap:'draft-ready',pick:'draft-ready',season:'draft-ready',guide:'draft-ready',email:'email-sent'});
 });

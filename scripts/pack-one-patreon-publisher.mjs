@@ -65,29 +65,37 @@ export async function runUnifiedTick({call,bridge,now=new Date(),
  }
  return result;
 }
-// Actual Windows entry is draft-only. Legacy dispatch is retained solely for
-// compatibility regression tests and old receipt reconciliation, never called
-// from publisherMain. The old shell recognizes receipt-exists, not draft-ready.
+// The fresh Windows application has separate status rows for all four
+// native article lanes and notification delivery. No bridge fallback.
 export async function runDraftUnifiedTick({call,recap=runPairedNativeTick,pick=runPairedNativePickTick,season=runPairedNativeSeasonTick,guide=runPairedNativeGuideTick}){
  const mode=await call('draft-policy');
- if(mode.status!=='draft-only')return {recap:'native-disabled',pick:'native-disabled',season:'native-disabled',lab:'lab-disabled'};
+ if(mode.status!=='draft-only'){
+  const status=mode.status==='schema-unavailable'?'schema-unavailable':'native-disabled';
+  return {recap:status,pick:status,season:status,guide:status,email:'email-unavailable'};
+ }
  const history=await call('status');
  if(!Array.isArray(history.pending)||history.pending.length>20)throw Error('publisher-pairing-unavailable');
- const result={recap:'outside-window',pick:'outside-window',season:'outside-window',lab:'lab-disabled'};
+ const result={recap:'outside-window',pick:'outside-window',season:'outside-window',guide:'outside-window',email:'email-unavailable'};
  const run=async tick=>{
   try{
    const r=await tick({call,draftOnly:true});
-   // The unchanged compact-update GUI has a fixed allowlist. The ready
-   // receipt and notification are reported precisely in owner Admin.
-   if(r.status==='draft-ready'||r.status==='queued-awaiting-verification')return 'receipt-exists';
+   if(r.status==='draft-ready')return 'draft-ready';
+   if(['receipt-exists','queued-awaiting-verification'].includes(r.status))return 'draft-reserved';
    return STATUSES.has(r.status)?r.status:'failed-closed';
   }catch{return 'failed-closed';}
  };
- result.recap=await run(recap);result.pick=await run(pick);
- const finale=await run(season),midseason=await run(guide);
- result.season=finale==='outside-window'?midseason:finale;
- // No provider write is necessary to retry the private notification.
- try{await call('draft-notify');}catch{}
+ for(const [key,tick] of Object.entries({recap,pick,season,guide}))result[key]=await run(tick);
+ try{
+  const n=await call('draft-notify');
+  const overview=await call('draft-overview');
+  if(overview.status!=='draft-overview')throw Error('draft-overview-unavailable');
+  const names={recap:'weekly',pick:'pick-of-week',season:'season-results',guide:'midseason-guide'};
+  for(const [key,kind] of Object.entries(names)){
+   const state=overview.lanes?.[kind];
+   if(result[key]==='draft-reserved'&&['draft-ready','draft-incomplete','already-verified'].includes(state))result[key]=state;
+  }
+  if(n.status!=='notification-unavailable'&&['email-none','email-sent','email-pending','email-attention'].includes(overview.email))result.email=overview.email;
+ }catch{}
  return result;
 }
 export async function publisherMain({env=process.env,once=false,check=false,connectNative=false,diagnostic=false}={}){
@@ -113,13 +121,20 @@ export async function publisherMain({env=process.env,once=false,check=false,conn
   return;
  }
  if(check){
-  const result=await call('check');
-  if(result.status!=='connections-verified')throw Error('publisher-connection-unavailable');
-  const mode=await call('draft-policy');
-  if(mode.status!=='draft-only')throw Error('draft-only-not-enabled');
-  const session=await openNativeCreator({env,connect:true});
-  await session.close();
-  console.log('pack-one-publisher:connections-verified');
+  try{
+   const result=await call('check');
+   if(result.status!=='connections-verified')throw Error('publisher-connection-unavailable');
+   const mode=await call('draft-policy');
+   if(mode.status==='schema-unavailable'){console.log('pack-one-publisher:draft-schema-unavailable');return;}
+   try{
+    const session=await openNativeCreator({env,connect:false});
+    await session.close();
+   }catch(e){
+    console.log('pack-one-publisher:'+(e.message==='native-editor-login-required'?'native-editor-login-required':'native-editor-check-failed'));
+    return;
+   }
+   console.log('pack-one-publisher:'+(mode.status==='draft-only'?'connections-verified':'draft-policy-pending'));
+  }catch{console.log('pack-one-publisher:publisher-connection-unavailable');}
   return;
  }
  do{

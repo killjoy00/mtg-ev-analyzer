@@ -112,7 +112,7 @@ export async function assertNativeCreator(page){
 export async function openNativeCreator({env=process.env,chromiumImpl,connect=false,loginTimeout=180000}={}){
  assertPrivateRuntime(env);
  if(!env.LOCALAPPDATA)throw Error('native-editor-windows-profile-required');
- const profile=join(env.LOCALAPPDATA,'PackOnePatreon','native-creator');
+ const profile=join(env.LOCALAPPDATA,'PackOnePublisher','native-creator');
  await mkdir(profile,{recursive:true});
  const chromium=chromiumImpl||(await import('playwright')).chromium;
  let context;
@@ -1392,7 +1392,7 @@ export const NATIVE_DIAGNOSTIC_TITLE='Pack One publisher diagnostic — DO NOT P
 const diagnosticResumeError=()=>navigationError('native-diagnostic-navigation-existing-draft');
 const diagnosticPaths=env=>{
  if(!env.LOCALAPPDATA)throw diagnosticResumeError();
- const dir=join(env.LOCALAPPDATA,'PackOneWeekly');
+ const dir=join(env.LOCALAPPDATA,'PackOnePublisher');
  return {dir,checkpoint:join(dir,'native-diagnostic-checkpoint.json'),report:join(dir,'native-diagnostic-report.json')};
 };
 async function atomicLocalJson(path,value){
