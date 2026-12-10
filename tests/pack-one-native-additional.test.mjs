@@ -86,7 +86,7 @@ test('a same-day legacy Pick journal blocks native creation, even if the feed ha
 });
 test('Pick backend stays dormant without a cutover and refuses an active legacy transport',async()=>{
  const query=async sql=>({rows:sql.includes('AS pick_ready')?[{pick_ready:true}]:[]});
- const opts={query,clock:()=>now,find:async()=>null,loadFeed:async()=>feedFor()};
+ const opts={query,clock:()=>now,find:async()=>null,loadFeed:async()=>feedFor(),cutover:()=>false};
  assert.equal((await nativePickDeviceAction({action:'pick-native-status'},opts)).transport,'legacy');
  assert.equal((await nativePickDeviceAction({action:'pick-native-prepare'},opts)).status,'outside-window');
  await assert.rejects(()=>nativePickDeviceAction({action:'pick-native-prepare'},{...opts,cutover:()=>true,loadFeed:async()=>({...feedFor(),read_check:'ok'})}),/transport-conflict/);
