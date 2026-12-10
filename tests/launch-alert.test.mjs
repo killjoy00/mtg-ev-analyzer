@@ -385,3 +385,12 @@ test('a persistent outage fails the probe after two attempts',async()=>{
  assert.deepEqual(await probeGateway(probeFetcher([new TypeError('fetch failed'),new TypeError('fetch failed')]).fetcher,{sleep:async()=>{}}),{status:0,ok:false,attempts:2,error:'network'});
  assert.deepEqual(await probeGateway(probeFetcher([{status:200,body:{ok:false}},{status:200,body:{ok:false}}]).fetcher,{sleep:async()=>{}}),{status:200,ok:false,attempts:2});
 });
+
+test('failed telemetry windows and unsaved watermarks defer immediate continuation to independent recovery',async()=>{
+  let calls=0;
+  const fetcher=async()=>{calls++;return new Response(null,{status:204});};
+  const env={GITHUB_REPOSITORY:'killjoy00/mtg-ev-analyzer',GITHUB_TOKEN:'fixture',GITHUB_RUN_ID:'123'};
+  assert.equal((await scheduleCoverageContinuation(fetcher,env,{pending_windows:16,failed_window:{error:'schema'},state_persisted:true})).status,'blocked_window');
+  assert.equal((await scheduleCoverageContinuation(fetcher,env,{pending_windows:16,state_persisted:false})).status,'blocked_state');
+  assert.equal(calls,0);
+});
