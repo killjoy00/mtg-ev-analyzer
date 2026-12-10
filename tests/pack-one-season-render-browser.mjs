@@ -25,12 +25,18 @@ test('both actual mobile composites include the complete branded content and fit
   const p=await b.newPage({viewport:{width:480,height:1000}});
   await p.route('**/*',r=>r.abort());await p.setContent(seasonEditorialHtml(seasonArticle,brand));
   assert.equal(await p.locator('.weekly-winner').count(),6);
-  assert.match(await p.locator('main').innerText(),/Most Dailies Completed/);
-  assert.match(await p.locator('main').innerText(),/every-Daily club/);
+  for(const env of ['mixed','powered-cube','latest']){
+   const panel=p.locator('#season-'+env);
+   assert.equal(await panel.locator('tbody tr').count(),5);
+   assert.equal(await panel.locator('p').count(),0);
+   assert.doesNotMatch(await panel.innerText(),/finished first|share first place/);
+  }
+  assert.match(await p.locator('main').innerText(),/Perfect Attendance/);
+  assert.match(await p.locator('main').innerText(),/completed all 90 Dailies/);
   assert.ok((await p.locator('main').innerText()).includes(SEASON_THANK_YOU));
   assert.doesNotMatch(await p.locator('main').innerText(),/Counts cover eligible ranked first attempts|Lowest average among days with at least 25 eligible completions/);
   assert.doesNotMatch(await p.locator('main').innerText(),/Full participation is recognition|not a ranking or a requirement to win/i);
-  assert.equal(await p.locator('.edition-next-set h2').innerText(),'Next Fixture Set is live!');
+  assert.equal(await p.locator('.edition-next-set h2').innerText(),'Next Fixture Set is live! Start playing the new season today.');
   assert.equal(await p.locator('.edition-next-set p').innerText(),"Play today's Next Fixture Set Daily.");
   assert.equal(await p.locator('.edition-next-set a').getAttribute('href'),LATEST_DAILY_LINK);
   assert.equal(await p.locator('.edition-next-set + .weekly-footer').count(),1);
@@ -61,16 +67,18 @@ test('native season finale contains actual text, all tied awards, four separatel
   assert.equal(m.png.readUInt32BE(16),m.width);assert.equal(m.png.readUInt32BE(20),m.height);
  }
  assert.equal(checkNativePackage(nativeSeasonPackage(editorial,rendered.media,seasonArticle.seasonName)),true);
- assert.equal(rendered.blocks.filter(b=>b.type==='rank'&&b.rank===1).length,6);
- assert.equal(rendered.blocks.filter(b=>b.type==='rank').length,15);
+ assert.equal(rendered.blocks.filter(b=>b.type==='rank').length,0);
+ assert.equal(rendered.blocks.filter(b=>b.type==='p'&&b.bold===true).length,6);
+ assert.match(rendered.html,/<strong>9,100 completed Dailies<\/strong>/);
+ assert.match(rendered.html,/<strong>40,100 trophy picks matched<\/strong>/);
  assert.match(rendered.html,/Most Perfect Dailies/);
- assert.match(rendered.html,/Most Dailies Completed/);
+ assert.match(rendered.html,/Perfect Attendance/);
  assert.match(rendered.html,/Top Five in All Three/);
- assert.match(rendered.html,/every-Daily club/);
+ assert.match(rendered.html,/completed all 90 Dailies/);
  assert.equal(rendered.blocks[2].text,SEASON_THANK_YOU);
  assert.ok(rendered.blocks.some(b=>b.text===SEASON_THANK_YOU));
  assert.doesNotMatch(rendered.html,/Counts cover eligible ranked first attempts|Lowest average among days with at least 25 eligible completions/);
- assert.match(rendered.html,/Toughest Dailies/);
+ assert.doesNotMatch(rendered.html,/Toughest Dailies|Most Dailies Completed|Sample Player E/);
  assert.match(rendered.html,/Next Fixture Set is live!/);
  assert.match(rendered.html,/https:\/\/apps\.apple\.com\/app\/id6814318676/);
  assert.match(rendered.html,/https:\/\/play\.google\.com\/store\/apps\/details\?id=pro\.packone\.app/);
