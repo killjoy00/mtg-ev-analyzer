@@ -76,6 +76,12 @@ if(!source){
 }
 assert.ok(source,'Need one valid schedule plan for season fixtures.');
 
+// A production-derived disposable branch can now contain actual retained
+// season publication receipts. Remove the dependent rows before resetting
+// fixture seasons. Never run this path in the production-bootstrap mode.
+await query("DELETE FROM patreon_season_runs");
+await query("DELETE FROM patreon_midseason_drafts");
+await query("DELETE FROM patreon_midseason_plans");
 await query("DELETE FROM draft_run_seasons");
 await query("DELETE FROM draft_run_schedules WHERE environment='latest'");
 await query("UPDATE draft_run_season_reconciliation_state SET last_reconciled_day=NULL WHERE singleton=true");

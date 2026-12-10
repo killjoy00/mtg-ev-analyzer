@@ -206,3 +206,10 @@ test('participation uses persisted Daily sessions including guests, independent 
  assert.match(SEASON_WRAP_SQL,/\$4::text\[\] IS NULL/);
  assert.match(SEASON_WRAP_SQL,/adm\.role='owner'/);
 });
+
+import {EDITORIAL_FORMATS,editorialDay} from '../weekly-native-contract.mjs';
+test('desktop presentation uses the same fixed formats without importing private game queries',()=>{
+ assert.deepEqual(EDITORIAL_FORMATS,FORMATS);
+ assert.equal(editorialDay('2026-12-01'),'2026-12-01');
+ for(const day of ['2026-02-30','not-a-day',null])assert.throws(()=>editorialDay(day));
+});

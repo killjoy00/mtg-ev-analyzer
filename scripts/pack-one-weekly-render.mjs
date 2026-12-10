@@ -4,7 +4,7 @@
 import {readFile} from 'node:fs/promises';
 import {sortPackByRarity} from '../replay-data.mjs';
 import {imageUrl,formatPercent} from './featured-pick.mjs';
-import {FORMATS,validDay} from './pack-one-weekly-data.mjs';
+import {EDITORIAL_FORMATS as FORMATS,editorialDay as validDay} from '../weekly-native-contract.mjs';
 import {buildWeeklyEditorial,weeklyEditorialHtml} from './pack-one-weekly-editorial.mjs';
 
 const ROOT=new URL('../',import.meta.url);

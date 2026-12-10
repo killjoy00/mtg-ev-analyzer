@@ -1,6 +1,5 @@
 // Private publication presentation only. The content/receipts are unchanged.
 import {midseasonGuideContent,seasonEditorialStyles} from '../admin/patreon-season-review.mjs';
-import {FORMATS} from './pack-one-weekly-data.mjs';
 import {captureWeeklyRecap,STORE_LINKS} from './pack-one-weekly-render.mjs';
 import {buildSeasonResultsEditorial,weeklyEditorialHtml,SEASON_THANK_YOU} from './pack-one-weekly-editorial.mjs';
 import {LATEST_DAILY_LINK} from '../weekly-native-contract.mjs';
