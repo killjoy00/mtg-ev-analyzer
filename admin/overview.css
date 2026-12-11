@@ -49,3 +49,15 @@
 .admin-overview .admin-method p{color:#526372;line-height:1.5}
 @media(max-width:640px){#admin-primary-nav{margin:-9px 0 18px}#admin-primary-nav a{font-size:12px;padding:9px 10px}}
 @media(max-width:540px){.admin-overview .overview-priority{padding:14px}.admin-overview .overview-priority .overview-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-overview .overview-metric strong{font-size:24px}.admin-overview>.overview-panel{padding:14px}}
+
+/* Compact player trends, retaining the existing Admin palette. */
+.overview-activity-chart{display:block;width:100%;height:auto;max-height:180px;margin:10px 0 0}
+.overview-chart-bar{fill:#397e9f}
+.overview-chart-section{margin-top:20px;padding-top:12px;border-top:1px solid var(--overview-border)}
+.overview-chart-section h3{font-size:19px}
+.admin-overview .overview-metric{padding:12px;border-top-width:1px}
+.admin-overview .overview-metric strong{margin:4px 0;font-size:clamp(24px,3vw,32px)}
+.admin-overview .overview-panel h2{font-size:22px}
+.admin-overview .overview-more .overview-tool p{display:none}
+.admin-overview .overview-more .overview-tool h3{margin:0;font-size:16px}
+.admin-overview .overview-more .overview-tool{padding:9px 12px;min-height:44px}
