@@ -80,7 +80,7 @@ await page.route('**/*-draftrunapi.compute.c-5.us-east-2.aws.neon.tech/**',async
     // Like the worker, overlay the source ledger's verified loss count.
     const grade=gradeDraftRunPick(withSourceDraftRecord(p,answers.length%3),req.cardId),evidence=rateDraftRunPuzzle(p),calibrated=calibratedSupports(p.candidates,supportSharpening(p.corpus_version));
     grade.modelTargetDisagreement=evidence.modelTargetDisagreement;
-    answers.push({...grade,puzzle:publicDraftRunPuzzle(p),ranking:[...p.candidates].sort((a,b)=>b.model_probability-a.model_probability).map(c=>({id:c.id,name:c.name,support:calibrated.get(c.id),score:gradeDraftRunPick(p,c.id).score}))});revision++;body=snapshot();
+    answers.push({...grade,difficulty:{version:'gameplay-risk-v1',band:'hard',rating:99},puzzle:publicDraftRunPuzzle(p),ranking:[...p.candidates].sort((a,b)=>b.model_probability-a.model_probability).map(c=>({id:c.id,name:c.name,support:calibrated.get(c.id),score:gradeDraftRunPick(p,c.id).score}))});revision++;body=snapshot();
   }else if(path==='/v1/daily-status')body=eliteAccess?{day:fixtureDay,daily_history:[],player:{claimed:true},capabilities:['account','custom_corpus','unlimited_cube_practice'],daily_streak:daily?3:0}:{day:fixtureDay,daily_history:[],player:{claimed:false},capabilities:[],daily_streak:daily?3:0};
   else if(path==='/v1/leaderboard'){
     const requested=requestUrl.searchParams.get('period')||'daily',period=requested==='month'||requested==='all'?'season':requested;
@@ -269,6 +269,7 @@ try{
     assert.ok((await page.locator('#run-feedback-result').getAttribute('aria-label'))?.includes(trophyRevealSentence(expectedGrade)),'accessible copy matches the pick-only reveal');
     assert.equal(await page.evaluate(()=>document.activeElement?.id),'run-feedback-result','locked result receives deterministic focus');
     assert.equal(await page.locator('.run-pack-review').getAttribute('open'),null,'pack review stays collapsed by default');
+    assert.doesNotMatch(await page.locator('.run-feedback').innerText(),/\bdifficulty\b|\bgameplay-risk-v1\b/i,'per-pick rating metadata is internal');
     const expectedChoices=revealCardChoices(answers[round]);
     const shown=page.locator('.run-choice-card');
     assert.equal(await shown.count(),3);

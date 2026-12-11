@@ -28,7 +28,7 @@ function puzzle(index) {
     candidates: [{ id: 'a', name: 'Card A' }, { id: 'b', name: 'Card B' }] };
 }
 const answer = (index, match, score) => ({ score, selectedId: 'a', selectedName: 'Card A', historicalId: match ? 'a' : 'b',
-  historicalName: match ? 'Card A' : 'Card B', historicalMatch: match, puzzle: puzzle(index) });
+  historicalName: match ? 'Card A' : 'Card B', historicalMatch: match, difficulty: { version: 'gameplay-risk-v1', band: 'hard', rating: 99 }, puzzle: puzzle(index) });
 function run(environment, { complete = false, day = TODAY } = {}) {
   const answers = complete ? Array.from({ length: 8 }, (_, i) => answer(i, i < 2, i < 2 ? 100 : 60)) : Array.from({ length: 7 }, (_, i) => answer(i, i < 2, i < 2 ? 100 : 60));
   return { id: IDS[environment], environment, run_length: 8, set_reroll_allowed: false, custom_set_ids: [], rerolls: { set: 0, pack: 0 },
@@ -112,6 +112,7 @@ async function fixture({ practice = null, environment = 'mixed', guest = false, 
   await press('Pick Card A');
   if (!stopBeforeConfirm) {
     await press('Confirm pick');
+    assert.doesNotMatch(rendered(root.toJSON()), /\bdifficulty\b|\bgameplay-risk-v1\b/i, 'per-pick rating metadata is internal');
     await press('See result');
   }
   const advanceDay = async (days = 1, tick = true) => {
@@ -163,6 +164,7 @@ test('signed-in unranked Daily can explicitly submit and confirm a score', async
 test('the recap shows the trophy pick beside each missed pick', async () => {
   const screen = await fixture();
   try {
+    assert.doesNotMatch(screen.text(), /\bdifficulty\b|\bgameplay-risk-v1\b/i, 'per-pick difficulty is not a result label');
     assert.match(screen.text(), /Card A\s+· Trophy match/);
     assert.match(screen.text(), /Card A\s+· Trophy pick: Card B/);
     const thumbs = screen.root.root.findAll((node) => node.type === 'View' && node.props.importantForAccessibility === 'no-hide-descendants');
