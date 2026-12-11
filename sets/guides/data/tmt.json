@@ -3,21 +3,20 @@
   "name": "Teenage Mutant Ninja Turtles",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Cheap evasive creatures make it easier to use sneak.",
-    "Mutagen and other artifact tokens can fit more than one deck."
+    "Cheap evasive creatures are great for sneak."
   ],
   "archetypes": [
     {
       "colors": "WB",
       "name": "Sneaky Ninjas",
-      "plan": "Use sneak to keep attacking.",
-      "detail": "Cheap creatures that get through blockers give you something to return to your hand."
+      "plan": "Get an attacker through unblocked.",
+      "detail": "Return that attacker to use sneak."
     },
     {
       "colors": "UR",
       "name": "Machines",
-      "plan": "Use artifact payoffs.",
-      "detail": "Artifact creatures and tokens both help meet your artifact requirements."
+      "plan": "Make artifacts.",
+      "detail": "Artifact creatures and tokens both count."
     },
     {
       "colors": "BG",
@@ -28,8 +27,8 @@
     {
       "colors": "RW",
       "name": "Alliance",
-      "plan": "Build around creatures entering.",
-      "detail": "Token makers and blink spells can give you extra alliance triggers."
+      "plan": "Get extra alliance triggers.",
+      "detail": "Token makers and blink spells put more creatures onto the battlefield."
     },
     {
       "colors": "GU",
@@ -41,7 +40,7 @@
   "mechanics": [],
   "sources": [
     {
-      "label": "Wizards of the Coast",
+      "label": "Wizards draft guide",
       "url": "https://magic.wizards.com/en/news/feature/teenage-mutant-ninja-turtles-prerelease-guide"
     }
   ],

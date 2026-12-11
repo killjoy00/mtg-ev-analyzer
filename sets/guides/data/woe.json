@@ -3,8 +3,7 @@
   "name": "Wilds of Eldraine",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Roles and other tokens can pay bargain costs.",
-    "An Adventure card can give you a spell and a permanent to cast later."
+    "Roles and other tokens can pay bargain costs."
   ],
   "archetypes": [
     {
@@ -28,8 +27,8 @@
     {
       "colors": "RG",
       "name": "Power four",
-      "plan": "Build around four-power creatures.",
-      "detail": "Don't rely entirely on expensive finishers to turn on your payoffs."
+      "plan": "Get a four-power creature into play.",
+      "detail": "Don't rely only on expensive creatures to turn on your bonuses."
     },
     {
       "colors": "GW",
@@ -40,20 +39,20 @@
     {
       "colors": "WB",
       "name": "Enchantments leaving",
-      "plan": "Use enchantments that leave the battlefield.",
-      "detail": "Sacrificing a Role can pay for bargain and trigger your enchantment payoffs."
+      "plan": "Sacrifice enchantments.",
+      "detail": "Bargain with a Role to trigger your enchantment rewards."
     },
     {
       "colors": "UR",
       "name": "Spells",
       "plan": "Cast instants and sorceries.",
-      "detail": "Adventure spells can trigger your spells-matter cards."
+      "detail": "Adventures can also trigger your spells-matter cards."
     },
     {
       "colors": "BG",
       "name": "Food",
-      "plan": "Use Food for more than life gain.",
-      "detail": "Food can pay bargain costs without costing you a creature."
+      "plan": "Make Food.",
+      "detail": "You can bargain with Food instead of sacrificing a creature."
     },
     {
       "colors": "RW",
@@ -71,7 +70,7 @@
   "mechanics": [],
   "sources": [
     {
-      "label": "Draftsim format guide",
+      "label": "Draftsim draft guide",
       "url": "https://draftsim.com/mtg-woe-draft-guide/"
     }
   ],

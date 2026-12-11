@@ -3,8 +3,7 @@
   "name": "Avatar: The Last Airbender",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Allies and Lessons can fit more than one color pair.",
-    "Earthbending turns lands into creatures, so think about which lands you can spare for combat."
+    "Earthbending turns lands into creatures. Be careful when attacking with a land you still need."
   ],
   "archetypes": [
     {
@@ -16,14 +15,14 @@
     {
       "colors": "UB",
       "name": "Draw two",
-      "plan": "Draw extra cards.",
-      "detail": "Take repeatable card draw for more triggers."
+      "plan": "Draw two cards in a turn.",
+      "detail": "Repeatable card draw gives you more triggers."
     },
     {
       "colors": "BR",
       "name": "Fire Nation",
       "plan": "Attack early.",
-      "detail": "Use firebending during attacks."
+      "detail": "Firebending gives you mana during combat."
     },
     {
       "colors": "RG",
@@ -34,14 +33,14 @@
     {
       "colors": "GW",
       "name": "Allies",
-      "plan": "Build a deck of Allies.",
-      "detail": "Pick Allies whose abilities help the ones you've already drafted."
+      "plan": "Draft Allies that work well together.",
+      "detail": "Look for Allies that reward you for playing more of them."
     },
     {
       "colors": "WB",
       "name": "Sacrifice",
-      "plan": "Turn expendable creatures into value.",
-      "detail": "Make tokens to pay sacrifice costs without losing your best creatures."
+      "plan": "Sacrifice creatures.",
+      "detail": "Make tokens to sacrifice instead of losing your best creatures."
     },
     {
       "colors": "UR",
@@ -64,14 +63,14 @@
     {
       "colors": "GU",
       "name": "Ramp and Lessons",
-      "plan": "Ramp and cast Lessons.",
-      "detail": "Use Lessons to keep drawing cards and finding plays."
+      "plan": "Ramp into bigger spells.",
+      "detail": "Lessons help you keep drawing cards."
     }
   ],
   "mechanics": [],
   "sources": [
     {
-      "label": "Wizards of the Coast",
+      "label": "Wizards draft guide",
       "url": "https://magic.wizards.com/en/news/feature/avatar-the-last-airbender-prerelease-guide"
     }
   ],

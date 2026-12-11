@@ -3,8 +3,8 @@
   "name": "Khans of Tarkir",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Take fixing for your three-color deck before it's too late. Start with a reliable two-color base.",
-    "Morph gives you a three-mana play even if you haven't drawn all your colors yet."
+    "Start with a two-color base and take fixing early.",
+    "Morph gives you a three-mana play even before you have all your colors."
   ],
   "archetypes": [
     {
@@ -22,8 +22,8 @@
     {
       "colors": "UBG",
       "name": "Sultai delve",
-      "plan": "Use the graveyard to discount delve spells.",
-      "detail": "Self-mill and cheap spells help you pay for delve without waiting for extra land drops."
+      "plan": "Cast spells with delve.",
+      "detail": "Self-mill and cheap spells help pay for them."
     },
     {
       "colors": "WBR",
@@ -34,14 +34,14 @@
     {
       "colors": "URG",
       "name": "Temur ferocious",
-      "plan": "Build around four-power creatures.",
-      "detail": "Take creatures that can turn on ferocious before you reach your expensive spells."
+      "plan": "Get a four-power creature into play.",
+      "detail": "Don't rely only on expensive creatures to turn on ferocious."
     }
   ],
   "mechanics": [],
   "sources": [
     {
-      "label": "Draftsim format guide",
+      "label": "Draftsim draft guide",
       "url": "https://draftsim.com/mtg-ktk-draft-guide/"
     }
   ],

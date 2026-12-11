@@ -3,21 +3,20 @@
   "name": "Modern Horizons 3",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Energy, modified creatures and Eldrazi are the main themes.",
-    "A colorless mana symbol in a cost means you need actual colorless mana. Extra colored mana won't pay for it."
+    "Take colorless mana sources if you're drafting Eldrazi with colorless costs."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Energy",
-      "plan": "Build around energy.",
-      "detail": "Don't draft more energy payoffs than your energy producers can support."
+      "plan": "Make and spend energy.",
+      "detail": "Don't take more energy payoffs than your energy producers can support."
     },
     {
       "colors": "UB",
       "name": "Draw cards",
-      "plan": "Trigger extra-card-draw rewards.",
-      "detail": "Repeatable draw helps you trigger them on multiple turns."
+      "plan": "Draw extra cards.",
+      "detail": "Repeatable card draw helps trigger your rewards."
     },
     {
       "colors": "BR",
@@ -41,19 +40,19 @@
       "colors": "WB",
       "name": "Modified sacrifice",
       "plan": "Sacrifice modified creatures.",
-      "detail": "Draft ways to modify creatures as well as payoffs for their deaths."
+      "detail": "Counters, Equipment and your Auras can turn a creature into sacrifice fodder for these payoffs."
     },
     {
       "colors": "UR",
       "name": "Energy spells",
-      "plan": "Cast spells and use energy.",
-      "detail": "Keep cheap interaction so you can set up your energy cards."
+      "plan": "Cast cheap spells and use energy.",
+      "detail": "Look for ways to make energy while interacting with your opponent."
     },
     {
       "colors": "BG",
       "name": "Modified value",
-      "plan": "Modify creatures and recur them.",
-      "detail": "Counters and recursion keep your creatures useful through trades."
+      "plan": "Modify creatures and bring them back.",
+      "detail": "Counters help your creatures trade up in combat."
     },
     {
       "colors": "RW",
@@ -71,7 +70,7 @@
   "mechanics": [],
   "sources": [
     {
-      "label": "Draftsim format guide",
+      "label": "Draftsim draft guide",
       "url": "https://draftsim.com/mtg-mh3-draft-guide/"
     }
   ],

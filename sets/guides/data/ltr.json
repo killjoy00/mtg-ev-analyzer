@@ -3,8 +3,7 @@
   "name": "The Lord of the Rings: Tales of Middle-earth",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Food can support either life-gain or sacrifice decks.",
-    "The Ring makes its bearer legendary, even if that creature wasn't legendary before."
+    "Food works well in both life-gain and sacrifice decks."
   ],
   "archetypes": [
     {
@@ -17,7 +16,7 @@
       "colors": "UB",
       "name": "Amass control",
       "plan": "Defend and build an Orc Army.",
-      "detail": "Use removal to buy time for your Army to get bigger."
+      "detail": "Use removal to buy time for your Army to grow."
     },
     {
       "colors": "BR",
@@ -35,13 +34,13 @@
       "colors": "GW",
       "name": "Food",
       "plan": "Make and use Food.",
-      "detail": "Food helps trigger life-gain rewards."
+      "detail": "Look for cards that reward gaining life."
     },
     {
       "colors": "WB",
       "name": "Legends and the Ring",
-      "plan": "Draft legendary creatures.",
-      "detail": "The Ring also makes its bearer legendary."
+      "plan": "Draft legends and cards that tempt you with the Ring.",
+      "detail": "The Ring makes its bearer legendary."
     },
     {
       "colors": "UR",
@@ -52,8 +51,8 @@
     {
       "colors": "BG",
       "name": "Food and sacrifice",
-      "plan": "Turn Food into sacrifice fodder.",
-      "detail": "Use Food to pay sacrifice costs without losing an attacker or blocker."
+      "plan": "Sacrifice Food.",
+      "detail": "Food lets you pay sacrifice costs without losing creatures."
     },
     {
       "colors": "RW",
@@ -64,14 +63,14 @@
     {
       "colors": "GU",
       "name": "Scry",
-      "plan": "Build around scry.",
-      "detail": "Take both repeatable scry effects and cards that reward scrying."
+      "plan": "Scry often.",
+      "detail": "Draft creatures that reward scrying."
     }
   ],
   "mechanics": [],
   "sources": [
     {
-      "label": "Wizards of the Coast",
+      "label": "Wizards: Crafting the Ring",
       "url": "https://magic.wizards.com/en/news/making-magic/crafting-the-ring-part-2"
     }
   ],

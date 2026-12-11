@@ -76,7 +76,7 @@ test('all published set guides have accurate, consistent structured metadata',as
     const title=`${name} MTG Draft Guide | Pack One`;
     const guide=JSON.parse(await readFile(`sets/guides/data/${id}.json`,'utf8'));
     assert.equal(guide.name,name,`${path}: guide name`);
-    const sections=['draft notes','archetypes'];
+    const sections=[...(guide.notes.length?['draft notes']:[]),'archetypes'];
     if(guide.mechanics?.length)sections.push('mechanics');
     if(guide.results)sections.push('17Lands win rates');
     const description=`${name} draft guide: ${sections.join(', ')}.`;

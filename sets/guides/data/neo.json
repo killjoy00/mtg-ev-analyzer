@@ -3,8 +3,8 @@
   "name": "Kamigawa: Neon Dynasty",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Artifacts and enchantments fit more than one deck.",
-    "Cheap evasive attackers with useful ETB effects are good ninjutsu enablers because you can replay them."
+    "Artifacts and enchantments fit several decks.",
+    "Cheap evasive creatures with useful enters abilities work well with ninjutsu."
   ],
   "archetypes": [
     {
@@ -16,8 +16,8 @@
     {
       "colors": "UB",
       "name": "Ninjas",
-      "plan": "Get cheap attackers through unblocked.",
-      "detail": "Ninjutsu returns them to your hand so you can reuse enters abilities."
+      "plan": "Get an attacker through unblocked.",
+      "detail": "Return it with ninjutsu and replay it for another enters trigger."
     },
     {
       "colors": "BR",
@@ -34,26 +34,26 @@
     {
       "colors": "GW",
       "name": "Enchantments",
-      "plan": "Build around enchantments.",
+      "plan": "Draft enchantments.",
       "detail": "Sagas count as enchantments and can turn into creatures."
     },
     {
       "colors": "WB",
       "name": "Artifacts and enchantments",
       "plan": "Control an artifact and an enchantment.",
-      "detail": "Take enough of both types to turn on your cards."
+      "detail": "Draft enough of both."
     },
     {
       "colors": "UR",
       "name": "Artifacts",
-      "plan": "Build around artifact payoffs.",
-      "detail": "Artifact creatures and tokens help meet the requirements while developing your board."
+      "plan": "Draft artifact creatures and token makers.",
+      "detail": "Both help turn on your artifact bonuses."
     },
     {
       "colors": "BG",
       "name": "Graveyard",
-      "plan": "Get extra use out of your graveyard.",
-      "detail": "Channel cards go to the graveyard, where recursion can help you reuse them."
+      "plan": "Use the graveyard.",
+      "detail": "Channel puts cards in your graveyard to bring back."
     },
     {
       "colors": "RW",
@@ -71,7 +71,7 @@
   "mechanics": [],
   "sources": [
     {
-      "label": "Draftsim format guide",
+      "label": "Draftsim draft guide",
       "url": "https://draftsim.com/mtg-neo-draft-guide/"
     }
   ],

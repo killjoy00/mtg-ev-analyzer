@@ -3,9 +3,8 @@
   "name": "March of the Machine",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Before attacking a battle, consider whether its reward is worth giving up damage to your opponent.",
-    "Cheap creatures and tokens help pay convoke costs.",
-    "Leave mana to transform Incubators when you need another creature."
+    "A battle is worth attacking when its reward is better than damaging your opponent.",
+    "Cheap creatures and tokens help pay convoke costs."
   ],
   "archetypes": [
     {
@@ -29,8 +28,8 @@
     {
       "colors": "RG",
       "name": "Battles",
-      "plan": "Attack and defeat battles.",
-      "detail": "Draft creatures that can get through blockers so you're not stuck with an undefeated battle."
+      "plan": "Attack battles.",
+      "detail": "Draft creatures that can get through blockers."
     },
     {
       "colors": "GW",
@@ -53,26 +52,26 @@
     {
       "colors": "BG",
       "name": "Incubate",
-      "plan": "Make and transform Incubators.",
-      "detail": "An Incubator isn't a blocker until you have mana to transform it."
+      "plan": "Make Incubator tokens.",
+      "detail": "Leave mana to transform them when you need a blocker."
     },
     {
       "colors": "RW",
       "name": "Backup",
       "plan": "Attack with backup creatures.",
-      "detail": "Use the granted abilities on creatures that can attack that turn."
+      "detail": "Give backup abilities to creatures that can attack this turn."
     },
     {
       "colors": "GU",
       "name": "Transform",
-      "plan": "Build around transforming permanents.",
-      "detail": "Incubators give you a way to trigger transform payoffs."
+      "plan": "Transform permanents.",
+      "detail": "Incubators can trigger abilities that reward transforming."
     }
   ],
   "mechanics": [],
   "sources": [
     {
-      "label": "Draftsim format guide",
+      "label": "Draftsim draft guide",
       "url": "https://draftsim.com/mtg-mom-draft-guide/"
     }
   ],

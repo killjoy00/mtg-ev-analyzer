@@ -3,8 +3,8 @@
   "name": "The Brothers' War",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Powerstone mana can pay for artifact spells and other costs, but not nonartifact spells.",
-    "Prototype lets you cast an expensive artifact creature early at a smaller size."
+    "Powerstones help pay for artifacts and activated abilities, not nonartifact spells.",
+    "Prototype creatures give you a cheap play early or a bigger creature later."
   ],
   "archetypes": [
     {
@@ -16,8 +16,8 @@
     {
       "colors": "UB",
       "name": "Draw two",
-      "plan": "Build around drawing a second card.",
-      "detail": "Repeatable draw makes it easier to trigger the payoff on multiple turns."
+      "plan": "Draw two cards in a turn.",
+      "detail": "Repeatable draw gives you more triggers."
     },
     {
       "colors": "BR",
@@ -34,8 +34,8 @@
     {
       "colors": "GW",
       "name": "Artifacts",
-      "plan": "Attack with artifact payoffs.",
-      "detail": "Take artifacts that add creatures to the board as well as cards that reward artifacts entering."
+      "plan": "Attack with artifacts.",
+      "detail": "Artifact creatures help build your board and trigger your bonuses."
     },
     {
       "colors": "WB",
@@ -46,8 +46,8 @@
     {
       "colors": "UR",
       "name": "Spells",
-      "plan": "Build around noncreature spells.",
-      "detail": "Pick cheap spells to trigger your creatures without spending an entire turn on one spell."
+      "plan": "Cast cheap noncreature spells.",
+      "detail": "Take creatures that reward you for casting them."
     },
     {
       "colors": "BG",
@@ -64,14 +64,14 @@
     {
       "colors": "GU",
       "name": "Artifact ramp",
-      "plan": "Use Powerstones to ramp into artifacts.",
-      "detail": "Check that your expensive spells can actually be paid for with Powerstone mana."
+      "plan": "Ramp into artifacts with Powerstones.",
+      "detail": "Take expensive artifact creatures worth ramping into."
     }
   ],
   "mechanics": [],
   "sources": [
     {
-      "label": "Draftsim format guide",
+      "label": "Draftsim draft guide",
       "url": "https://draftsim.com/mtg-bro-draft-guide/"
     }
   ],

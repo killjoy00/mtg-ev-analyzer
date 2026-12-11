@@ -2,9 +2,7 @@
   "id": "sos",
   "name": "Secrets of Strixhaven",
   "reviewedAt": "2026-10-18",
-  "notes": [
-    "All five colleges use enemy-color pairs. In spell-heavy decks, keep enough creatures to benefit from those spells."
-  ],
+  "notes": [],
   "archetypes": [
     {
       "colors": "WB",
@@ -15,8 +13,8 @@
     {
       "colors": "UR",
       "name": "Prismari opus",
-      "plan": "Spend at least five mana on a spell.",
-      "detail": "Opus checks mana spent rather than mana value."
+      "plan": "Spend five or more mana on a spell.",
+      "detail": "Opus cares about the mana you spend, not the spell's mana value."
     },
     {
       "colors": "BG",
@@ -33,14 +31,14 @@
     {
       "colors": "GU",
       "name": "Quandrix increment",
-      "plan": "Build up creatures with increment.",
-      "detail": "Check your creatures' power and toughness when deciding which spell to cast."
+      "plan": "Grow your creatures with spells.",
+      "detail": "Check your creatures' power and toughness before choosing your increment spells."
     }
   ],
   "mechanics": [],
   "sources": [
     {
-      "label": "Wizards of the Coast",
+      "label": "Wizards draft guide",
       "url": "https://magic.wizards.com/en/news/feature/secrets-of-strixhaven-prerelease-guide"
     }
   ],

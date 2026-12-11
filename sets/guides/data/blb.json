@@ -3,20 +3,20 @@
   "name": "Bloomburrow",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Plenty of cards work outside their animal type's deck. Don't pass a better card just to stay on type."
+    "Don't pass a stronger card just to stay on creature type."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Birds",
-      "plan": "Attack with Birds and other flyers.",
-      "detail": "Keep nonflying creatures for cards that reward them."
+      "plan": "Attack with flyers.",
+      "detail": "Some Birds reward you for having creatures without flying."
     },
     {
       "colors": "UB",
       "name": "Rats",
       "plan": "Fill your graveyard for threshold.",
-      "detail": "Take ways to reach seven cards without falling behind on the board."
+      "detail": "Aim for seven cards in your graveyard."
     },
     {
       "colors": "BR",
@@ -27,8 +27,8 @@
     {
       "colors": "RG",
       "name": "Raccoons",
-      "plan": "Build around expend.",
-      "detail": "Keep enough cheap spells to spend mana on multiple spells in a turn."
+      "plan": "Spend mana to trigger expend.",
+      "detail": "Draft ways to use your mana even late in the game."
     },
     {
       "colors": "GW",
@@ -40,7 +40,7 @@
       "colors": "WB",
       "name": "Bats",
       "plan": "Gain or lose life.",
-      "detail": "Combine repeated life changes with evasive creatures."
+      "detail": "Pair life-gain effects with evasive creatures that reward life changes."
     },
     {
       "colors": "UR",
@@ -64,13 +64,13 @@
       "colors": "GU",
       "name": "Frogs",
       "plan": "Reuse enters abilities.",
-      "detail": "Bounce or blink Frogs and other creatures with useful enters triggers."
+      "detail": "Bounce or blink creatures with good enters abilities."
     }
   ],
   "mechanics": [],
   "sources": [
     {
-      "label": "Wizards of the Coast",
+      "label": "Wizards draft guide",
       "url": "https://magic.wizards.com/en/news/feature/bloomburrow-prerelease-guide"
     }
   ],

@@ -3,16 +3,14 @@
   "name": "Aetherdrift",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Count the creatures in your deck before taking another Vehicle or Mount.",
-    "Once you've started your engines, making an opponent lose life on your turn increases your speed once that turn.",
-    "Exhaust gives you a way to spend extra mana later."
+    "Make sure you have enough creatures to crew your Vehicles and saddle your Mounts."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Artifact value",
-      "plan": "Draft artifacts and Vehicles.",
-      "detail": "Make sure you have enough creatures to crew the Vehicles."
+      "plan": "Get value from artifacts and Vehicles.",
+      "detail": "Take creatures that can help crew your Vehicles."
     },
     {
       "colors": "UB",
@@ -23,14 +21,14 @@
     {
       "colors": "BR",
       "name": "Max speed aggro",
-      "plan": "Get to max speed with early attacks.",
-      "detail": "Cheap attackers and burn keep your speed increasing even when the board stalls."
+      "plan": "Get to max speed quickly.",
+      "detail": "Cheap attackers and burn help you keep increasing your speed."
     },
     {
       "colors": "RG",
       "name": "Exhaust midrange",
-      "plan": "Use exhaust abilities.",
-      "detail": "Draft creatures you can play early and use exhaust on later."
+      "plan": "Play creatures with exhaust.",
+      "detail": "Use their exhaust abilities when you have mana to spare."
     },
     {
       "colors": "GW",
@@ -42,7 +40,7 @@
       "colors": "WB",
       "name": "Max speed attrition",
       "plan": "Reach max speed.",
-      "detail": "Draft ways to make opponents lose life when attacks are difficult."
+      "detail": "Find ways to make opponents lose life even when you can't attack."
     },
     {
       "colors": "UR",
@@ -65,14 +63,14 @@
     {
       "colors": "GU",
       "name": "Exhaust ramp",
-      "plan": "Ramp and spend extra mana on exhaust.",
-      "detail": "Pick exhaust cards you can play early and activate later."
+      "plan": "Ramp and use exhaust.",
+      "detail": "Pick creatures that give you something to do with extra mana."
     }
   ],
   "mechanics": [],
   "sources": [
     {
-      "label": "Wizards of the Coast",
+      "label": "Wizards draft guide",
       "url": "https://magic.wizards.com/en/news/feature/the-guide-to-your-first-prerelease-with-aetherdrift"
     }
   ],

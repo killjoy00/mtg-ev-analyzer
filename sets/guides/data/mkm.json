@@ -3,15 +3,14 @@
   "name": "Murders at Karlov Manor",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Disguise creatures have ward 2 while face down. Leave two extra mana if you're planning to use targeted removal on one.",
-    "Cracking a Clue costs mana. Don't leave yourself unable to cast the spells you need."
+    "Disguise creatures have ward 2. Leave two extra mana for targeted removal."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Detectives",
-      "plan": "Build around Detectives and investigation.",
-      "detail": "Investigate cards help you keep drawing spells after the initial board is established."
+      "plan": "Draft Detectives and investigate.",
+      "detail": "Clues help keep your hand full."
     },
     {
       "colors": "UB",
@@ -40,8 +39,8 @@
     {
       "colors": "WB",
       "name": "Small creatures",
-      "plan": "Build around creatures with power two or less.",
-      "detail": "Your face-down creatures are 2/2s, so they can enable these payoffs."
+      "plan": "Play creatures with two or less power.",
+      "detail": "Face-down creatures are 2/2s and count toward this theme."
     },
     {
       "colors": "UR",
@@ -52,8 +51,8 @@
     {
       "colors": "BG",
       "name": "Graveyard departures",
-      "plan": "Move creature cards out of your graveyard.",
-      "detail": "Self-mill fills it; collect evidence and recursion can remove cards."
+      "plan": "Get creature cards out of your graveyard.",
+      "detail": "Collect evidence and recursion can both trigger your rewards."
     },
     {
       "colors": "RW",
@@ -65,13 +64,13 @@
       "colors": "GU",
       "name": "Evidence",
       "plan": "Collect evidence.",
-      "detail": "Mill cards before you need to exile them."
+      "detail": "Self-mill gives you cards to exile."
     }
   ],
   "mechanics": [],
   "sources": [
     {
-      "label": "Flipside Gaming format guide",
+      "label": "Flipside Gaming draft guide",
       "url": "https://flipsidegaming.com/blogs/magic-blog/a-limited-guide-to-murders-at-karlov-manor"
     }
   ],
