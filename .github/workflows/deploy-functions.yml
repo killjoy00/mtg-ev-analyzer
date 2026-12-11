@@ -45,6 +45,7 @@ jobs:
       PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID: ${{ secrets.PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID }}
       PACKONE_YOUTUBE_ANALYTICS_CLIENT_SECRET: ${{ secrets.PACKONE_YOUTUBE_ANALYTICS_CLIENT_SECRET }}
       PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN: ${{ secrets.PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN }}
+      PACKONE_BLUESKY_REPORT_HANDLE: ${{ secrets.PACKONE_BLUESKY_HANDLE }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -190,6 +191,9 @@ jobs:
             if [[ "$slug" == pack1growth ]]; then
               # The player cache watchdog (#2018) follows the same reviewed Daily mode.
               extra+=(--env "PACK1_PLAYER_DAILY_SELECTION=$PLAYER_DAILY_SELECTION")
+            fi
+            if [[ "$slug" == draftrunapi && "$RELEASE_TARGET" == production && -n "$PACKONE_BLUESKY_REPORT_HANDLE" ]]; then
+              extra+=(--env "PACKONE_BLUESKY_REPORT_HANDLE=$PACKONE_BLUESKY_REPORT_HANDLE")
             fi
             if [[ "$slug" == draftrunapi && "$RELEASE_TARGET" == production && "$YOUTUBE_ANALYTICS_CONFIGURED" == true ]]; then
               extra+=(--env "PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID=$PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID"
