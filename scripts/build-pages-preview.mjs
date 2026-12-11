@@ -39,6 +39,8 @@ export function isPublicSitePath(path){
   if(!validPath(path))return false;
   if(!path.includes('/'))return ROOT_FILES.has(path);
   const root=path.split('/')[0];
+  // Retired Admin experiments remain reproducible in Git, not in site output.
+  if(path.startsWith('admin/puzzle-review/')||/^admin\/puzzle-review(?:-results)?\.(?:mjs|css)$/.test(path)||path==='admin/lab.mjs')return false;
   if(ROUTE_DIRS.has(root))return WEB_FILE.test(path);
   if(root==='.well-known')return path==='.well-known/apple-app-site-association'||path==='.well-known/assetlinks.json';
   if(root==='assets')return ASSETS_ROOT.has(path)||/^assets\/fonts\/[A-Za-z0-9-]+\.(?:woff2|txt)$/.test(path);
