@@ -65,6 +65,7 @@ export async function runOverviewChecks(browser) {
     await page.getByRole('heading',{name:'Overview',exact:true}).waitFor();
     await page.getByRole('heading',{name:'Player activity'}).waitFor();
     assert.equal(await page.locator('#overview-operations-details').evaluate(el=>el.open),false);
+    assert.equal(requests.some(r=>r.path==='/v1/admin/player-reports/summary'||r.path==='/v1/admin/overview/health'),false,'Technical reports load only on expansion');
     assert.equal(await page.locator('#admin-primary-nav a[href="?area=reports"]').count(),0);
     assert.equal(await page.locator('#overview-platform-days').inputValue(),'30');
     await page.locator('#overview-platform-trends svg[role="img"]').waitFor();
@@ -200,6 +201,7 @@ export async function runOverviewChecks(browser) {
 
     failReports=401;
     await page.reload();
+    await page.getByText('Operations and technical details',{exact:true}).click();
     await page.getByRole('heading',{name:'Pack One administration',exact:true}).waitFor();
     assert.equal(await page.locator('#admin-overview').count(),0,'Expired access clears private overview');
     assert.equal(await page.locator('#admin-area-nav').isVisible(),false);
