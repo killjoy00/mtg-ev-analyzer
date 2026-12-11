@@ -3,70 +3,69 @@
   "name": "Final Fantasy",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Artifacts and legendary creatures appear across themes.",
-    "Equipment decks need bodies as well as Equipment.",
-    "Ramp decks still need early plays."
+    "Artifacts and legendary creatures fit several decks.",
+    "Equipment needs creatures to carry it. Keep enough early plays in Equipment and ramp decks."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Artifacts",
-      "plan": "Generate artifact value.",
-      "detail": "Tokens help supply artifact counts."
+      "plan": "Make artifacts.",
+      "detail": "Artifact tokens count toward artifact bonuses."
     },
     {
       "colors": "UB",
       "name": "Control",
       "plan": "Trade and draw cards.",
-      "detail": "Win after stabilizing the board."
+      "detail": "Use removal to stay alive until your extra cards take over."
     },
     {
       "colors": "BR",
       "name": "Black Mages",
-      "plan": "Apply aggressive pressure.",
-      "detail": "Use removal to maintain attacks."
+      "plan": "Attack with Black Mages.",
+      "detail": "Use removal to clear blockers."
     },
     {
       "colors": "RG",
       "name": "Landfall",
-      "plan": "Turn land drops into damage.",
-      "detail": "Keep deploying threats alongside lands."
+      "plan": "Trigger landfall.",
+      "detail": "Keep playing creatures as well as lands."
     },
     {
       "colors": "GW",
       "name": "Go wide",
-      "plan": "Build a large team.",
-      "detail": "Tokens support team bonuses."
+      "plan": "Go wide.",
+      "detail": "Use tokens with team-wide bonuses."
     },
     {
       "colors": "WB",
       "name": "Sacrifice",
-      "plan": "Convert bodies into value.",
-      "detail": "Use expendable creatures and tokens."
+      "plan": "Sacrifice creatures.",
+      "detail": "Make tokens instead of sacrificing your best creatures."
     },
     {
       "colors": "UR",
       "name": "Big noncreatures",
       "plan": "Cast expensive noncreature spells.",
-      "detail": "Support them with early interaction."
+      "detail": "Take cheap removal or other interaction to get to those spells."
     },
     {
       "colors": "BG",
       "name": "Graveyard",
-      "plan": "Reuse creatures and resources.",
-      "detail": "Self-mill supports recursion."
+      "plan": "Mill and return creatures.",
+      "detail": "Self-mill gives your recursion spells targets."
     },
     {
       "colors": "RW",
       "name": "Equipment",
-      "plan": "Equip aggressive creatures.",
-      "detail": "Balance Equipment with carriers."
+      "plan": "Equip attackers.",
+      "detail": "Draft enough cheap creatures to carry your Equipment."
     },
     {
       "colors": "GU",
       "name": "Town ramp",
-      "plan": "Build mana with Towns.",
-      "detail": "Use that mana on substantial payoffs."
+      "plan": "Ramp with Towns.",
+      "detail": "Pick expensive spells worth ramping into."
     }
   ],
   "mechanics": [],
@@ -141,5 +140,6 @@
       "wins": 501438,
       "games": 885420
     }
-  }
+  },
+  "copyReviewedAt": "2026-12-11"
 }

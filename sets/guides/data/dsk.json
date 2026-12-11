@@ -3,70 +3,70 @@
   "name": "Duskmourn: House of Horror",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Enchantments and Rooms enable eerie.",
-    "Delirium needs different card types in your graveyard.",
-    "Manifest dread helps develop the board while filling the graveyard."
+    "Eerie triggers when an enchantment enters or you fully unlock a Room.",
+    "Delirium needs four different card types in your graveyard.",
+    "Manifest dread puts a face-down creature on the board and another card in the graveyard."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Eerie tempo",
-      "plan": "Pressure with enchantment triggers.",
-      "detail": "Use evasive threats."
+      "plan": "Attack with eerie creatures.",
+      "detail": "Take evasive threats and enchantments to trigger them."
     },
     {
       "colors": "UB",
       "name": "Eerie control",
-      "plan": "Accumulate enchantment value.",
-      "detail": "Defend and trade resources."
+      "plan": "Use eerie in a control deck.",
+      "detail": "Block and trade early; use enchantments to trigger repeatable abilities."
     },
     {
       "colors": "BR",
       "name": "Sacrifice",
-      "plan": "Spend expendable permanents.",
-      "detail": "Use fodder that replaces itself."
+      "plan": "Sacrifice permanents.",
+      "detail": "Take fodder that draws a card or leaves something behind."
     },
     {
       "colors": "RG",
       "name": "Delirium stompy",
-      "plan": "Enable delirium and attack.",
-      "detail": "Diversify your card types."
+      "plan": "Reach delirium and attack.",
+      "detail": "Draft several card types, not just creatures and lands."
     },
     {
       "colors": "GW",
       "name": "Survival",
-      "plan": "Keep creatures tapped safely.",
-      "detail": "Attack or use other tapping effects."
+      "plan": "End your second main phase with survival creatures tapped.",
+      "detail": "Attack or find another way to tap them."
     },
     {
       "colors": "WB",
       "name": "Reanimator",
-      "plan": "Return expensive creatures.",
-      "detail": "Include ways to discard or mill them."
+      "plan": "Reanimate expensive creatures.",
+      "detail": "Draft ways to discard or mill the creatures first."
     },
     {
       "colors": "UR",
       "name": "Rooms",
-      "plan": "Unlock room advantages.",
-      "detail": "Manage your mana carefully."
+      "plan": "Unlock Rooms.",
+      "detail": "Leave mana for the second door when building your curve."
     },
     {
       "colors": "BG",
       "name": "Delirium grind",
-      "plan": "Use graveyard diversity.",
-      "detail": "Trade into a stronger late game."
+      "plan": "Reach delirium.",
+      "detail": "Trade and mill different card types to improve your late-game cards."
     },
     {
       "colors": "RW",
       "name": "Aggro",
-      "plan": "Deploy cheap attackers.",
-      "detail": "Maintain pressure with interaction."
+      "plan": "Attack with cheap creatures.",
+      "detail": "Use removal and tricks to clear blockers."
     },
     {
       "colors": "GU",
       "name": "Manifest dread",
-      "plan": "Build hidden threats.",
-      "detail": "Support face-down creatures."
+      "plan": "Manifest dread.",
+      "detail": "Draft cards that reward face-down creatures."
     }
   ],
   "mechanics": [],
@@ -141,5 +141,6 @@
       "wins": 474959,
       "games": 851662
     }
-  }
+  },
+  "copyReviewedAt": "2026-12-11"
 }

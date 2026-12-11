@@ -2,72 +2,71 @@
   "id": "trk",
   "name": "Star Trek",
   "reviewedAt": "2026-12-10",
-  "archetypeNote": "These ten color pairs are the set’s intended draft themes, not a ranking. Stay open to the cards you see.",
   "notes": [
-    "Prioritize cheap creatures and efficient interaction. In 17Lands’ early-format data reported on November 15, games averaged about 8.65 turns.",
+    "Take cheap creatures and efficient removal early. Games averaged 8.65 turns in the November 15 report on early 17Lands results.",
     "Stardates reprints can appear in Draft. Khan, Engineered Evil is the Stardates printing of Sheoldred, the Apocalypse.",
-    "Useful nonbasic lands help strange new worlds payoffs. Cloak and Phaser and The Traveler performed well in the November 20 card-level report. Pick lands that help you cast your spells, not just add another name."
+    "Cloak and Phaser and The Traveler had strong results in the November 20 card report. For strange new worlds, take differently named lands you can use to cast your spells."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Spacecraft and Artificers",
-      "plan": "Station and power up Spacecraft.",
-      "detail": "Use creatures with enters abilities to develop the board and help station your ships; protect the time you invest in charging them."
+      "plan": "Station Spacecraft.",
+      "detail": "Pick creatures with enters abilities that can help charge your ships."
     },
     {
       "colors": "UB",
       "name": "Dilemma Control",
-      "plan": "Choose modes and control the game.",
-      "detail": "Play modal spells that answer threats, then use payoffs for facing a dilemma."
+      "plan": "Play modal spells.",
+      "detail": "Use spells that answer threats and cards that reward facing a dilemma."
     },
     {
       "colors": "BR",
       "name": "Klingons and Sacrifice",
-      "plan": "Attack with expendable creatures.",
-      "detail": "Generate hasty Klingon Warriors and turn deaths or sacrifices into extra value."
+      "plan": "Attack with Klingon tokens.",
+      "detail": "Hasty Klingon Warriors can attack before you sacrifice them."
     },
     {
       "colors": "RG",
       "name": "Away Team Landfall",
-      "plan": "Reward extra land drops.",
-      "detail": "Landfall creatures and explorers make every land drop more valuable; keep deploying lands while pressuring the opponent."
+      "plan": "Trigger landfall.",
+      "detail": "Keep making land drops while attacking."
     },
     {
       "colors": "GW",
       "name": "Doctors and Counters",
-      "plan": "Develop creatures with counters.",
-      "detail": "Build around +1/+1 counters and cards that reward any kind of counter, including charge counters on Spacecraft."
+      "plan": "Put counters on creatures.",
+      "detail": "Some cards also count charge counters on Spacecraft."
     },
     {
       "colors": "WB",
       "name": "Borg Artifact Creatures",
-      "plan": "Build a board of artifacts.",
-      "detail": "Use artifact creatures and Borg payoffs; sacrifice expendable artifacts when they can produce a stronger effect."
+      "plan": "Draft artifact creatures.",
+      "detail": "Borg cards reward artifacts. Keep spare artifacts for sacrifice effects."
     },
     {
       "colors": "UR",
       "name": "Scientists and Noncreatures",
-      "plan": "Trigger noncreature-spell rewards.",
-      "detail": "Mix inexpensive spells with noncreature artifacts, including Spacecraft, to keep Scientists generating value."
+      "plan": "Cast cheap noncreature spells.",
+      "detail": "Spacecraft and other noncreature artifacts can trigger your Scientists."
     },
     {
       "colors": "BG",
       "name": "Archaeology Graveyard",
-      "plan": "Stock and reuse the graveyard.",
-      "detail": "Surveil, recur creatures or artifacts, and use graveyard interactions and beam me up to gain extra value."
+      "plan": "Fill the graveyard and bring cards back.",
+      "detail": "Surveil, return creatures or artifacts, and recast spells with beam me up."
     },
     {
       "colors": "RW",
       "name": "Command and Eight Power",
-      "plan": "Build a wide, powerful crew.",
-      "detail": "Develop enough board presence to reach eight total creature power, then benefit from command payoffs and efficient attacks."
+      "plan": "Get to eight total creature power.",
+      "detail": "Make enough creatures to turn on command without relying on one big attacker."
     },
     {
       "colors": "GU",
       "name": "Strange New Worlds",
-      "plan": "Play differently named lands.",
-      "detail": "Prioritize useful Planets, Anomalies and other distinct land names. Different names matter more than extra copies; balance the payoff against reliable colored mana."
+      "plan": "Play lands with different names.",
+      "detail": "Take useful Planets and Anomalies, but make sure you can cast your spells."
     }
   ],
   "mechanics": [
@@ -187,5 +186,6 @@
       "wins": 111213,
       "games": 200887
     }
-  }
+  },
+  "copyReviewedAt": "2026-12-11"
 }

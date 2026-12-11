@@ -3,70 +3,69 @@
   "name": "Dominaria United",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Color pairs overlap through spells, tokens, and domain.",
-    "Typed dual lands enable domain without five-color spells.",
-    "Kicker adds flexibility; preserve an affordable early curve."
+    "Typed dual lands increase domain without requiring five colors of spells.",
+    "Kicker gives you a late-game option on cheap cards. Keep early plays in your deck."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Tokens and spells",
-      "plan": "Create bodies with spells.",
-      "detail": "Use tempo and team bonuses."
+      "plan": "Make creature tokens with spells.",
+      "detail": "Use tempo plays and team-wide bonuses."
     },
     {
       "colors": "UB",
       "name": "Control",
       "plan": "Trade and draw cards.",
-      "detail": "Spells support graveyard threats."
+      "detail": "Cast spells while filling your graveyard for threats that use it."
     },
     {
       "colors": "BR",
       "name": "Sacrifice aggro",
-      "plan": "Attack and spend creatures.",
-      "detail": "Use expendable bodies."
+      "plan": "Attack and sacrifice creatures.",
+      "detail": "Use creatures and tokens you can afford to lose."
     },
     {
       "colors": "RG",
       "name": "Domain aggro",
-      "plan": "Attack with domain bonuses.",
-      "detail": "Fixing improves your threats."
+      "plan": "Attack with domain creatures.",
+      "detail": "Take typed lands to improve your domain count."
     },
     {
       "colors": "GW",
       "name": "Tokens",
-      "plan": "Build a wide board.",
-      "detail": "Finish with team boosts."
+      "plan": "Go wide with tokens.",
+      "detail": "Use team boosts to finish the game."
     },
     {
       "colors": "WB",
       "name": "Sacrifice",
-      "plan": "Use tokens for value.",
-      "detail": "Balance creatures and removal."
+      "plan": "Sacrifice tokens.",
+      "detail": "Take token makers and sacrifice effects, along with removal."
     },
     {
       "colors": "UR",
       "name": "Spells",
       "plan": "Cast instants and sorceries.",
-      "detail": "Support prowess and cost reductions."
+      "detail": "Draft prowess creatures and cards that reduce spell costs."
     },
     {
       "colors": "BG",
       "name": "Self-mill",
-      "plan": "Stock and reuse the graveyard.",
-      "detail": "Recover important creatures."
+      "plan": "Mill and recur creatures.",
+      "detail": "Fill the graveyard with creatures you can return."
     },
     {
       "colors": "RW",
       "name": "Aggro",
-      "plan": "Attack early with a team.",
-      "detail": "Tokens support combat bonuses."
+      "plan": "Attack early with tokens.",
+      "detail": "Use team bonuses to improve your attacks."
     },
     {
       "colors": "GU",
       "name": "Domain ramp",
-      "plan": "Fix mana and scale up.",
-      "detail": "Include early defense."
+      "plan": "Ramp and build domain.",
+      "detail": "Draft typed lands and cheap blockers."
     }
   ],
   "mechanics": [],
@@ -141,5 +140,6 @@
       "wins": 116193,
       "games": 198873
     }
-  }
+  },
+  "copyReviewedAt": "2026-12-11"
 }

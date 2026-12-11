@@ -3,70 +3,70 @@
   "name": "Aetherdrift",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Vehicles need crew; Mounts need creatures to saddle them.",
-    "Speed rewards repeated opponent life loss on your turns.",
-    "Exhaust abilities are substantial mana sinks."
+    "Draft creatures to crew Vehicles and saddle Mounts.",
+    "After starting your engines, speed increases once per turn when an opponent loses life on your turn.",
+    "Exhaust gives you something to do with extra mana."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Artifact value",
-      "plan": "Build an artifact engine.",
-      "detail": "Use creatures that support Vehicles."
+      "plan": "Draft artifacts and Vehicles.",
+      "detail": "Make sure you have enough creatures to crew the Vehicles."
     },
     {
       "colors": "UB",
       "name": "Artifact drain",
-      "plan": "Accumulate artifact advantages.",
-      "detail": "Defend while draining resources."
+      "plan": "Drain life with artifacts.",
+      "detail": "Keep blockers and artifacts around for the longer game."
     },
     {
       "colors": "BR",
       "name": "Max speed aggro",
-      "plan": "Pressure life totals early.",
-      "detail": "Reach max speed for payoffs."
+      "plan": "Attack early to gain speed.",
+      "detail": "Keep dealing damage to get to max speed."
     },
     {
       "colors": "RG",
       "name": "Exhaust midrange",
-      "plan": "Grow into powerful activations.",
-      "detail": "Keep developing your board."
+      "plan": "Use exhaust abilities.",
+      "detail": "Draft creatures you can play early and use exhaust on later."
     },
     {
       "colors": "GW",
       "name": "Vehicles and Mounts",
-      "plan": "Build a sturdy racing team.",
-      "detail": "Balance racers with support creatures."
+      "plan": "Use Vehicles and Mounts.",
+      "detail": "Count the creatures you can tap to crew or saddle them."
     },
     {
       "colors": "WB",
       "name": "Max speed attrition",
-      "plan": "Reach speed and grind.",
-      "detail": "Keep reliable damage sources."
+      "plan": "Reach max speed.",
+      "detail": "Draft ways to make opponents lose life when attacks are difficult."
     },
     {
       "colors": "UR",
       "name": "Discard aggro",
-      "plan": "Turn discards into pressure.",
-      "detail": "Use cards that reward cycling resources."
+      "plan": "Discard cards for rewards.",
+      "detail": "Cycling and other discard effects help trigger them."
     },
     {
       "colors": "BG",
       "name": "Graveyard",
-      "plan": "Reuse creatures.",
-      "detail": "Stock the graveyard for value."
+      "plan": "Bring creatures back.",
+      "detail": "Mill or discard cards you want to return."
     },
     {
       "colors": "RW",
       "name": "Vehicles and Mounts",
-      "plan": "Attack quickly with racers.",
-      "detail": "Cheap creatures enable your vehicles."
+      "plan": "Attack with Vehicles and Mounts.",
+      "detail": "Cheap creatures let you crew or saddle without slowing down."
     },
     {
       "colors": "GU",
       "name": "Exhaust ramp",
-      "plan": "Accelerate into activations.",
-      "detail": "Spend extra mana on exhaust."
+      "plan": "Ramp into exhaust.",
+      "detail": "Use extra mana on exhaust abilities."
     }
   ],
   "mechanics": [],
@@ -141,5 +141,6 @@
       "wins": 305913,
       "games": 547844
     }
-  }
+  },
+  "copyReviewedAt": "2026-12-11"
 }

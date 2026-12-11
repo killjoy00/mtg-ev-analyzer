@@ -4,7 +4,8 @@ Reviewed guide content and dated 17Lands snapshots live in `sets/guides/data/`. 
 
 To publish or edit a guide:
 
-1. Check its archetypes and format notes against the linked sources, paraphrase concisely, and update `reviewedAt`.
+1. Check its archetypes and format notes against the linked sources, paraphrase concisely, and update `reviewedAt` after a source/content review. For a wording-only pass, keep the original source-review date and optionally record `copyReviewedAt`. Never change the results retrieval date for a copy edit.
+   Use one to three useful draft notes, a short plan and a specific detail per archetype. Delete repeated headings, generic advice and promotional filler. Keep source and sample-size qualifications.
 2. If including results, preserve the source, retrieval date, event format, user group, splash treatment, and raw wins/games. Current snapshots use Premier Draft, all users, all time, and no splashes. Three-color clan sets compare three-color decks; others compare two-color decks. The baseline sums all ten combinations in the same sample. These are color results, not independently identified archetypes. Rates below 500 games are suppressed.
 3. Add the set to `GUIDE_IDS` if needed, then run `node scripts/build-set-guides.mjs`. Commit the JSON, generated page, and sitemap together.
 4. Run `node --test tests/set-guides.test.mjs`. The existing set-archive and Draft Run browser suites cover links, tabs, hover, dialog focus, retry, preserved decisions, and rerolls.

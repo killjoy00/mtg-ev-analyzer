@@ -3,40 +3,38 @@
   "name": "Tarkir: Dragonstorm",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Five three-color clans share overlapping two-color bases.",
-    "Draft fixing alongside spells, not after them.",
-    "Choose expensive Dragons your mana can actually cast."
+    "The five clans share two-color bases. Take fixing as you draft, and pick Dragons you can cast."
   ],
   "archetypes": [
     {
       "colors": "WBG",
       "name": "Abzan endure",
-      "plan": "Choose counters or more bodies.",
-      "detail": "Endure adapts your board to the matchup."
+      "plan": "Choose counters or a Spirit with endure.",
+      "detail": "Take the counters when a larger creature matters, or the token when you need another body."
     },
     {
       "colors": "WUR",
       "name": "Jeskai flurry",
-      "plan": "Cast a second spell.",
-      "detail": "Cheap spells help maintain tempo."
+      "plan": "Cast a second spell each turn.",
+      "detail": "Cheap spells make flurry easier to trigger."
     },
     {
       "colors": "UBG",
       "name": "Sultai renew",
-      "plan": "Turn the graveyard into counters.",
-      "detail": "Renew gives spent creatures another use."
+      "plan": "Use renew from the graveyard.",
+      "detail": "Trade creatures early and use their renew abilities later."
     },
     {
       "colors": "WBR",
       "name": "Mardu mobilize",
-      "plan": "Attack with temporary reinforcements.",
-      "detail": "Warrior tokens support aggressive and sacrifice plans."
+      "plan": "Attack with mobilize.",
+      "detail": "The Warrior tokens can attack and be sacrificed before they disappear."
     },
     {
       "colors": "URG",
       "name": "Temur harmonize",
-      "plan": "Reuse expensive spells.",
-      "detail": "Tapping a creature can reduce harmonize costs."
+      "plan": "Recast spells with harmonize.",
+      "detail": "Tapping a creature can reduce the harmonize cost."
     }
   ],
   "mechanics": [],
@@ -111,5 +109,6 @@
       "wins": 246892,
       "games": 450394
     }
-  }
+  },
+  "copyReviewedAt": "2026-12-11"
 }

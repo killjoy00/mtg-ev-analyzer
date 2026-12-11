@@ -3,70 +3,69 @@
   "name": "The Lost Caverns of Ixalan",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Develop early; falling behind is costly.",
-    "Artifacts support several themes, including craft.",
-    "Descend counts permanent cards reaching the graveyard."
+    "Get on the board early. Artifacts can also supply material for craft.",
+    "Descend triggers when a permanent card goes into your graveyard. Some cards instead check how many permanent cards are there."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Artifacts",
-      "plan": "Use flyers and artifact value.",
-      "detail": "Craft supplies later threats."
+      "plan": "Attack with flyers and artifacts.",
+      "detail": "Use craft to turn artifacts into late-game threats."
     },
     {
       "colors": "UB",
       "name": "Descend control",
-      "plan": "Build graveyard depth.",
-      "detail": "Use removal to stabilize."
+      "plan": "Fill the graveyard and control the board.",
+      "detail": "Use removal to buy time for descend."
     },
     {
       "colors": "BR",
       "name": "Descend aggro",
-      "plan": "Descend while applying pressure.",
-      "detail": "Trades enable your payoffs."
+      "plan": "Attack and descend.",
+      "detail": "Trading creatures helps trigger your descend cards."
     },
     {
       "colors": "RG",
       "name": "Dinosaurs",
-      "plan": "Deploy large creatures.",
-      "detail": "Ramp supports expensive Dinosaurs."
+      "plan": "Ramp into Dinosaurs.",
+      "detail": "Take mana-producing cards to cast them sooner."
     },
     {
       "colors": "GW",
       "name": "Counters aggro",
-      "plan": "Grow efficient threats.",
-      "detail": "Keep attacking profitably."
+      "plan": "Attack with creatures carrying counters.",
+      "detail": "Use counters to make attacks difficult to block."
     },
     {
       "colors": "WB",
       "name": "Sacrifice",
-      "plan": "Spend creatures and artifacts.",
-      "detail": "Tokens supply useful fodder."
+      "plan": "Sacrifice creatures and artifacts.",
+      "detail": "Use tokens as sacrifice fodder."
     },
     {
       "colors": "UR",
       "name": "Pirates and artifacts",
-      "plan": "Attack with artifact support.",
-      "detail": "Cheap threats keep pressure high."
+      "plan": "Attack with Pirates and artifacts.",
+      "detail": "Draft cheap creatures and artifacts for your early turns."
     },
     {
       "colors": "BG",
       "name": "Descend value",
-      "plan": "Fill and reuse the graveyard.",
-      "detail": "Trade resources for value."
+      "plan": "Descend and recur creatures.",
+      "detail": "Trade creatures, then bring them back from your graveyard."
     },
     {
       "colors": "RW",
       "name": "Tap permanents",
-      "plan": "Use a wide board.",
-      "detail": "Tap spare permanents for rewards."
+      "plan": "Tap your own permanents for rewards.",
+      "detail": "Make tokens so you have spare permanents to tap."
     },
     {
       "colors": "GU",
       "name": "Explore",
-      "plan": "Improve draws and grow creatures.",
-      "detail": "Support repeated explore effects."
+      "plan": "Explore.",
+      "detail": "Pick creatures and spells that let you explore more than once."
     }
   ],
   "mechanics": [],
@@ -141,5 +140,6 @@
       "wins": 445066,
       "games": 790562
     }
-  }
+  },
+  "copyReviewedAt": "2026-12-11"
 }

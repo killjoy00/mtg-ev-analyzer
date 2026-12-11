@@ -3,70 +3,70 @@
   "name": "Phyrexia: All Will Be One",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Early board presence is crucial.",
-    "Corrupted turns on at three poison counters.",
-    "Oil and poison require different supporting cards."
+    "Get creatures on the board early.",
+    "Corrupted turns on when an opponent has three or more poison counters.",
+    "Oil and poison decks need different cards."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Artifacts",
-      "plan": "Attack with artifact synergy.",
-      "detail": "Build a sufficient artifact count."
+      "plan": "Attack with artifacts.",
+      "detail": "Take enough artifacts to turn on the deck's rewards."
     },
     {
       "colors": "UB",
       "name": "Proliferate control",
-      "plan": "Add counters while defending.",
-      "detail": "Establish poison or oil first."
+      "plan": "Proliferate while defending.",
+      "detail": "Get poison or oil counters in place before drafting lots of proliferate cards."
     },
     {
       "colors": "BR",
       "name": "Sacrifice",
-      "plan": "Spend expendable artifacts.",
-      "detail": "Use value-producing fodder."
+      "plan": "Sacrifice artifacts.",
+      "detail": "Take artifacts that leave something behind when you lose them."
     },
     {
       "colors": "RG",
       "name": "Oil",
-      "plan": "Build oil-based pressure.",
-      "detail": "Support efficient attackers."
+      "plan": "Attack with oil creatures.",
+      "detail": "Use cards that add or spend oil counters."
     },
     {
       "colors": "GW",
       "name": "Toxic swarm",
-      "plan": "Attack with multiple toxic creatures.",
-      "detail": "Mites help overwhelm blocks."
+      "plan": "Attack with toxic creatures.",
+      "detail": "Mite tokens help get more attackers past blockers."
     },
     {
       "colors": "WB",
       "name": "Corrupted",
-      "plan": "Reach three poison counters.",
-      "detail": "Then exploit corrupted bonuses."
+      "plan": "Get the opponent to three poison counters.",
+      "detail": "Draft toxic creatures to turn on corrupted early."
     },
     {
       "colors": "UR",
       "name": "Spells",
-      "plan": "Cast spells for rewards.",
-      "detail": "Support oil and spell payoffs."
+      "plan": "Cast noncreature spells.",
+      "detail": "Take spells that trigger your oil and spells-matter creatures."
     },
     {
       "colors": "BG",
       "name": "Toxic threats",
-      "plan": "Connect with substantial toxic creatures.",
-      "detail": "Use tricks and removal."
+      "plan": "Connect with big toxic creatures.",
+      "detail": "Use removal and tricks to get them past blockers."
     },
     {
       "colors": "RW",
       "name": "Equipment",
       "plan": "Attack with equipped creatures.",
-      "detail": "For Mirrodin! supplies bodies."
+      "detail": "For Mirrodin! makes a creature to carry the Equipment."
     },
     {
       "colors": "GU",
       "name": "Proliferate tempo",
-      "plan": "Grow counters and maintain pressure.",
-      "detail": "Start your counters early."
+      "plan": "Proliferate counters.",
+      "detail": "Get counters in play early and keep attacking."
     }
   ],
   "mechanics": [],
@@ -141,5 +141,6 @@
       "wins": 410855,
       "games": 733345
     }
-  }
+  },
+  "copyReviewedAt": "2026-12-11"
 }

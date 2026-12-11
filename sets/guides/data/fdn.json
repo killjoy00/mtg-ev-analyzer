@@ -3,70 +3,68 @@
   "name": "Foundations",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "A fundamentals-focused format with ten recognizable color pairs.",
-    "Curve, removal, and evasion matter alongside synergy.",
-    "Avoid filling a deck with payoffs that lack enablers."
+    "Take good creatures and removal. Don't draft a synergy card unless you have the cards to make it work."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Flying",
-      "plan": "Win through the air.",
-      "detail": "Defend on the ground."
+      "plan": "Attack with flyers.",
+      "detail": "Block on the ground while your flyers attack."
     },
     {
       "colors": "UB",
       "name": "Graveyard",
-      "plan": "Fill and reuse the graveyard.",
-      "detail": "Support your recursion plan."
+      "plan": "Fill the graveyard.",
+      "detail": "Draft ways to return the cards you mill or trade away."
     },
     {
       "colors": "BR",
       "name": "Raid",
-      "plan": "Attack to enable bonuses.",
-      "detail": "Keep early attackers available."
+      "plan": "Attack to trigger raid.",
+      "detail": "Pick cheap creatures that can attack early."
     },
     {
       "colors": "RG",
       "name": "Power",
-      "plan": "Deploy large threats.",
-      "detail": "Ramp helps cast them."
+      "plan": "Play big creatures.",
+      "detail": "Ramp helps cast them sooner."
     },
     {
       "colors": "GW",
       "name": "Counters",
-      "plan": "Grow your team.",
-      "detail": "Protect your best threats."
+      "plan": "Grow creatures with counters.",
+      "detail": "Keep ways to protect the creatures carrying counters."
     },
     {
       "colors": "WB",
       "name": "Lifegain",
       "plan": "Gain life repeatedly.",
-      "detail": "Pair enablers with rewards."
+      "detail": "Take both life-gain cards and creatures that reward gaining life."
     },
     {
       "colors": "UR",
       "name": "Spells",
       "plan": "Cast instants and sorceries.",
-      "detail": "Keep enough spell payoffs."
+      "detail": "Draft creatures that benefit when you cast them."
     },
     {
       "colors": "BG",
       "name": "Morbid",
-      "plan": "Profit when creatures die.",
-      "detail": "Trades can enable bonuses."
+      "plan": "Trigger morbid.",
+      "detail": "Trades in combat can turn on your death triggers."
     },
     {
       "colors": "RW",
       "name": "Aggro",
       "plan": "Curve out and attack.",
-      "detail": "Use tricks to sustain pressure."
+      "detail": "Use combat tricks to get past blockers."
     },
     {
       "colors": "GU",
       "name": "Ramp",
-      "plan": "Reach expensive spells early.",
-      "detail": "Include stabilizing creatures."
+      "plan": "Ramp into expensive spells.",
+      "detail": "Take early blockers to give yourself time."
     }
   ],
   "mechanics": [],
@@ -141,5 +139,6 @@
       "wins": 410229,
       "games": 739132
     }
-  }
+  },
+  "copyReviewedAt": "2026-12-11"
 }

@@ -3,70 +3,69 @@
   "name": "Avatar: The Last Airbender",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Allies and Lessons connect several color pairs.",
-    "Earthbending gives lands a combat role.",
-    "Choose a coherent aggressive or ramp plan."
+    "Allies and Lessons appear in several color pairs.",
+    "Earthbending turns lands into creatures."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Flyers",
-      "plan": "Attack through the air.",
-      "detail": "Use ground creatures to defend."
+      "plan": "Attack with flyers.",
+      "detail": "Block on the ground."
     },
     {
       "colors": "UB",
       "name": "Draw two",
       "plan": "Draw extra cards.",
-      "detail": "Build around repeatable card flow."
+      "detail": "Take repeatable card draw for more triggers."
     },
     {
       "colors": "BR",
       "name": "Fire Nation",
-      "plan": "Apply early pressure.",
-      "detail": "Use firebending to support attacks."
+      "plan": "Attack early.",
+      "detail": "Use firebending during attacks."
     },
     {
       "colors": "RG",
       "name": "Earth Rumble",
-      "plan": "Ramp into large threats.",
-      "detail": "Earthbending supports your combat plan."
+      "plan": "Ramp into big creatures.",
+      "detail": "Earthbend lands to help in combat."
     },
     {
       "colors": "GW",
       "name": "Allies",
-      "plan": "Develop an Ally team.",
-      "detail": "Prioritize creatures that reinforce the board."
+      "plan": "Draft Allies.",
+      "detail": "Take Allies that work with the ones you already have."
     },
     {
       "colors": "WB",
       "name": "Sacrifice",
-      "plan": "Spend expendable creatures.",
-      "detail": "Tokens supply sacrifice outlets."
+      "plan": "Sacrifice creatures.",
+      "detail": "Use tokens instead of sacrificing your best creatures."
     },
     {
       "colors": "UR",
       "name": "Combat Lessons",
       "plan": "Cast spells during combat.",
-      "detail": "Lessons support spell-based payoffs."
+      "detail": "Lessons trigger cards that reward casting spells."
     },
     {
       "colors": "BG",
       "name": "Counters",
-      "plan": "Grow creatures permanently.",
-      "detail": "Combine counters with durable threats."
+      "plan": "Use +1/+1 counters.",
+      "detail": "Put counters on creatures that can stick around."
     },
     {
       "colors": "RW",
       "name": "Go wide",
-      "plan": "Attack with many creatures.",
-      "detail": "Team boosts turn numbers into damage."
+      "plan": "Go wide.",
+      "detail": "Use team boosts to get several attackers through."
     },
     {
       "colors": "GU",
       "name": "Ramp and Lessons",
-      "plan": "Build mana and card advantage.",
-      "detail": "Lessons keep resources flowing."
+      "plan": "Ramp and cast Lessons.",
+      "detail": "Use Lessons to keep drawing cards and finding plays."
     }
   ],
   "mechanics": [],
@@ -141,5 +140,6 @@
       "wins": 242527,
       "games": 429425
     }
-  }
+  },
+  "copyReviewedAt": "2026-12-11"
 }

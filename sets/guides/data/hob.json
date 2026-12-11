@@ -3,40 +3,39 @@
   "name": "The Hobbit",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Five color pairs anchor this format.",
-    "Creature types identify themes; read each payoff’s actual requirements.",
-    "Support your early board before adding expensive finishers."
+    "The five main color pairs each focus on a creature type. Check which types each card rewards.",
+    "Take early creatures before expensive finishers."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Humans",
       "plan": "Draw extra cards and recruit.",
-      "detail": "Turn card flow into a wider board."
+      "detail": "Recruit adds creatures to the board."
     },
     {
       "colors": "BR",
       "name": "Goblins",
       "plan": "Amass and sacrifice creatures.",
-      "detail": "Death triggers extract value from expendable bodies."
+      "detail": "Use tokens and creatures that reward dying."
     },
     {
       "colors": "BG",
       "name": "Wolves",
-      "plan": "Reach four power.",
-      "detail": "Ramp and larger creatures enable ferocious."
+      "plan": "Control a creature with four power.",
+      "detail": "Ramp into creatures that turn on ferocious."
     },
     {
       "colors": "RW",
       "name": "Dwarves",
       "plan": "Enable storied.",
-      "detail": "Artifacts, legendary permanents, and Sagas build your count."
+      "detail": "Artifacts, legendary permanents and Sagas add to your count."
     },
     {
       "colors": "GU",
       "name": "Elves",
-      "plan": "Ramp into landfall value.",
-      "detail": "Extra lands support a controlling finish."
+      "plan": "Ramp and trigger landfall.",
+      "detail": "Use extra lands to cast your late-game cards."
     }
   ],
   "mechanics": [],
@@ -111,5 +110,6 @@
       "wins": 225903,
       "games": 400584
     }
-  }
+  },
+  "copyReviewedAt": "2026-12-11"
 }

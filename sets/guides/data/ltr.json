@@ -3,70 +3,69 @@
   "name": "The Lord of the Rings: Tales of Middle-earth",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "The Ring connects decks across colors.",
-    "Food and Army tokens serve different plans.",
-    "Legendary creatures can anchor synergy packages."
+    "The Ring tempts you in several color pairs. Food and Army tokens have different uses.",
+    "Legendary creatures matter for cards that reward them."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Draw two",
       "plan": "Draw extra cards.",
-      "detail": "Win with evasive creatures."
+      "detail": "Use flyers and other evasive creatures to win."
     },
     {
       "colors": "UB",
       "name": "Amass control",
-      "plan": "Grow an Army while defending.",
-      "detail": "Use interaction to stabilize."
+      "plan": "Amass an Army while defending.",
+      "detail": "Use removal to buy time."
     },
     {
       "colors": "BR",
       "name": "Amass aggro",
-      "plan": "Attack with Orc support.",
-      "detail": "Keep pressure on opponents."
+      "plan": "Attack with Orc Armies.",
+      "detail": "Draft cheap attackers and amass cards."
     },
     {
       "colors": "RG",
       "name": "Powerful creatures",
-      "plan": "Build substantial attackers.",
-      "detail": "Large threats lead combat."
+      "plan": "Attack with large creatures.",
+      "detail": "Pick creatures that can attack through opposing blockers."
     },
     {
       "colors": "GW",
       "name": "Food",
-      "plan": "Generate and spend Food.",
-      "detail": "Support your lifegain payoffs."
+      "plan": "Make and use Food.",
+      "detail": "Food helps trigger life-gain rewards."
     },
     {
       "colors": "WB",
       "name": "Legends and the Ring",
-      "plan": "Build around legendary creatures.",
-      "detail": "The Ring can make your Ring-bearer legendary."
+      "plan": "Draft legendary creatures.",
+      "detail": "The Ring also makes its bearer legendary."
     },
     {
       "colors": "UR",
       "name": "Spells",
-      "plan": "Chain instants and sorceries.",
-      "detail": "Use spell-triggered rewards."
+      "plan": "Cast instants and sorceries.",
+      "detail": "Pick cheap spells and creatures that trigger when you cast them."
     },
     {
       "colors": "BG",
       "name": "Food and sacrifice",
-      "plan": "Spend resources for value.",
-      "detail": "Food supplies sacrifice material."
+      "plan": "Sacrifice Food and other permanents.",
+      "detail": "Food gives you something to sacrifice without losing a creature."
     },
     {
       "colors": "RW",
       "name": "Humans",
-      "plan": "Build an attacking team.",
-      "detail": "Use Human synergies."
+      "plan": "Attack with Humans.",
+      "detail": "Draft creatures that reward other Humans."
     },
     {
       "colors": "GU",
       "name": "Scry",
-      "plan": "Improve draws with scry.",
-      "detail": "Pair enablers with scry payoffs."
+      "plan": "Scry.",
+      "detail": "Take cards that trigger when you scry, plus ways to scry."
     }
   ],
   "mechanics": [],
@@ -141,5 +140,6 @@
       "wins": 399625,
       "games": 700013
     }
-  }
+  },
+  "copyReviewedAt": "2026-12-11"
 }
