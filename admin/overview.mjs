@@ -66,10 +66,6 @@ export function trendsMarkup(data){
   const weekly=data?.weekly||[],current=weekly.find(x=>x.label==='current'),previous=weekly.find(x=>x.label==='previous');
   if(!current||!previous)return '<p class="muted">Weekly activity is unavailable.</p>';
   const days=(data.daily||[]).slice().sort((a,b)=>String(a.label).localeCompare(String(b.label)));
-  const max=Math.max(1,...days.map(x=>Number(x.daily_players)||0));
-  const bars='<div class="overview-trend-bars" role="img" aria-label="Players who completed a Daily, last 14 Pacific dates">'+
-    days.map(x=>'<span title="'+escape(dateLabel(x.label))+': '+escape(count(x.daily_players))+' Daily players" style="height:'+Math.max(3,Math.round(100*(Number(x.daily_players)||0)/max))+'%"></span>').join('')+'</div>';
-  const labels='<div class="overview-chart-labels"><span>'+escape(dateLabel(days[0]?.label))+'</span><span>'+escape(dateLabel(days.at(-1)?.label))+'</span></div>';
   const diff=trendChange(current.daily_players,previous.daily_players);
   const summary='<div class="overview-metrics">'+
     metric('Daily players · latest day',count(days.at(-1)?.daily_players),'?area=players',dateLabel(days.at(-1)?.label)+' · may be incomplete')+
@@ -81,7 +77,7 @@ export function trendsMarkup(data){
   const custom='<h3>Custom Practice</h3><details class="admin-method"><summary>Definitions</summary><p>Distinct players per week. Custom Practice is separate from other performance figures. Legacy completions without a completion time use the last saved update.</p></details><div class="scroll"><table><thead><tr><th>Metric</th><th>Latest 7 days</th><th>Previous 7</th><th>Change</th></tr></thead><tbody>'+customRows.map(([name,key])=>trendRow(name,key,current,previous)).join('')+'</tbody></table></div>'+
     (days.length?'<details class="admin-method"><summary>Custom Practice by day</summary><div class="scroll"><table><thead><tr><th>Pacific date</th><th>Runs started</th><th>Runs completed</th><th>Players</th></tr></thead><tbody>'+days.map(day=>'<tr><th>'+escape(dateLabel(day.label))+'</th>'+customRows.map(([,key])=>'<td>'+escape(count(day[key]))+'</td>').join('')+'</tr>').join('')+'</tbody></table></div></details>':'');
   return summary+
-    '<details class="admin-method"><summary>Weekly breakdown and definitions</summary>'+bars+labels+
+    '<details class="admin-method"><summary>Weekly breakdown and definitions</summary>'+
     '<p class="subpage-help">The last seven Pacific dates versus the seven before. Each player counts once per week. A trophy match means agreeing with the trophy drafter, not necessarily making the best pick.</p>'+
     '<div class="scroll"><table><thead><tr><th>Metric</th><th>Latest 7 days</th><th>Previous 7</th><th>Change</th></tr></thead><tbody>'+
     [['Players who viewed a pick','observed_players'],['Completed runs','completed_runs'],['Daily players','daily_players'],['Completed Dailies','daily_completions'],['New accounts','new_accounts']].map(([name,key])=>trendRow(name,key,current,previous)).join('')+
@@ -241,7 +237,7 @@ export function overviewMarkup({role='admin',now=new Date(),sponsorships=false}=
 
 // Read-only composition of existing endpoints. Never fetch Team membership or
 // publish, activate, retry, or moderate anything from the dashboard.
-export async function renderOverview(root,request,{role='admin',isCurrent=()=>true,onRefresh,now=new Date(),serviceRelease=null,sponsorships=false}={}) {
+export async function renderOverview(root,request,{role='admin',isCurrent=()=>true,onRefresh,onAccessError,now=new Date(),serviceRelease=null,sponsorships=false}={}) {
   root.innerHTML=overviewMarkup({role,now,sponsorships});
   const overview=root.querySelector('#admin-overview');
   const active=()=>isCurrent()&&root.querySelector('#admin-overview')===overview;
@@ -319,19 +315,14 @@ export async function renderOverview(root,request,{role='admin',isCurrent=()=>tr
   platformFrom.onchange=platformTo.onchange=()=>{if(platformDays.value==='custom')void loadPlatforms();};
   platformFormat.onchange=showPlatforms;
   platformFilter.onchange=showPlatforms;
-  await Promise.all([
-    loadPlatforms(),
-    section('overview-trends','/v1/admin/overview/trends',trendsMarkup,{optional:true}),
+  // Technical reports are rarely used. Do not request them on landing.
+  const opsDetails=root.querySelector('#overview-operations-details');
+  let opsLoaded=false;
+  const loadOperations=async()=>{
+    if(opsLoaded||!active())return;
+    opsLoaded=true;
+    try{await Promise.all([
     section('overview-health','/v1/admin/overview/health',data=>healthMarkup(data,serviceRelease),{optional:true}),
-    section('overview-campaigns','/v1/admin/campaign-performance?'+recent,data=>{
-      const rows=data?.rows;
-      if(!Array.isArray(rows))throw Error('Missing campaign summary');
-      const top=rows.filter(row=>Number(row.daily_completions)>0).sort((a,b)=>Number(b.daily_completions)-Number(a.daily_completions)).slice(0,5);
-      return top.length?'<div class="scroll"><table><thead><tr><th>Source / campaign</th><th>Daily completions</th></tr></thead><tbody>'+
-        top.map(row=>'<tr><th>'+escape(String(row.source||'direct')+(row.campaign&&row.campaign!=='(none)'?' / '+row.campaign:''))+'</th><td>'+count(row.daily_completions)+'</td></tr>').join('')+
-        '</tbody></table></div><p class="subpage-help">Dailies credited to the first promotion recorded for each player. This does not show how many visitors became players.</p>':
-        '<p>No Dailies credited to tracked promotions in the last 30 days.</p>';
-    },{optional:true}),
     section('overview-activity','/v1/admin/measurements?'+today+'&corpus=all',data=>{
       if(!data.summary)throw Error('Missing activity summary');
       const s=data.summary,f=data.share_funnel||{},href='?area=insights&'+today;
@@ -359,6 +350,21 @@ export async function renderOverview(root,request,{role='admin',isCurrent=()=>tr
       const s=data.summary;if(!s)throw Error('Missing account summary');
       return `<dl class="overview-facts"><dt>Accounts</dt><dd>${count(s.total)}</dd><dt>New in 30 days</dt><dd>${count(s.new_30d)}</dd><dt>Active in 30 days</dt><dd>${count(s.active_30d)}</dd><dt>Premium access</dt><dd>${count(s.paid)}</dd><dt>Username attention</dt><dd>${count(s.username_attention)}</dd></dl>`;
     }),
+    ]);}catch(error){if(active())onAccessError?.(error);}
+  };
+  opsDetails.ontoggle=()=>{if(opsDetails.open)void loadOperations();};
+  await Promise.all([
+    loadPlatforms(),
+    section('overview-trends','/v1/admin/overview/trends',trendsMarkup,{optional:true}),
+    section('overview-campaigns','/v1/admin/campaign-performance?'+recent,data=>{
+      const rows=data?.rows;
+      if(!Array.isArray(rows))throw Error('Missing campaign summary');
+      const top=rows.filter(row=>Number(row.daily_completions)>0).sort((a,b)=>Number(b.daily_completions)-Number(a.daily_completions)).slice(0,5);
+      return top.length?'<div class="scroll"><table><thead><tr><th>Source / campaign</th><th>Daily completions</th></tr></thead><tbody>'+
+        top.map(row=>'<tr><th>'+escape(String(row.source||'direct')+(row.campaign&&row.campaign!=='(none)'?' / '+row.campaign:''))+'</th><td>'+count(row.daily_completions)+'</td></tr>').join('')+
+        '</tbody></table></div><p class="subpage-help">Dailies credited to the first promotion recorded for each player. This does not show how many visitors became players.</p>':
+        '<p>No Dailies credited to tracked promotions in the last 30 days.</p>';
+    },{optional:true}),
     section('overview-retention','/v1/admin/measurements/habits?'+recent,data=>{
       const rows=data.habit_metrics?.cohorts;if(!Array.isArray(rows))throw Error('Missing cohort summary');
       const first=rows.length&&rows.every(row=>number(row.cohort_people)!==null)?rows.reduce((sum,row)=>sum+number(row.cohort_people),0):null;
