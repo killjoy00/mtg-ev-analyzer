@@ -3,15 +3,15 @@
   "name": "Lorwyn Eclipsed",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Changelings fit all five creature-type themes.",
-    "Draft two colors before splashing. Check which creature types your cards reward."
+    "Changelings fit every creature-type theme in the set.",
+    "Check which creature types your cards reward before splashing for one."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Merfolk",
-      "plan": "Tap creatures for abilities.",
-      "detail": "Use convoke to cast spells with creatures you've drafted."
+      "plan": "Use Merfolk to help cast spells.",
+      "detail": "Convoke lets creatures contribute mana instead of attacking."
     },
     {
       "colors": "BR",
@@ -23,7 +23,7 @@
       "colors": "GW",
       "name": "Kithkin",
       "plan": "Go wide with Kithkin.",
-      "detail": "Keep several creatures around for team bonuses."
+      "detail": "Keep enough Kithkin on the board to make team-wide bonuses worthwhile."
     },
     {
       "colors": "UR",
@@ -34,8 +34,8 @@
     {
       "colors": "BG",
       "name": "Elves",
-      "plan": "Mill and return creatures.",
-      "detail": "Self-mill fills the graveyard for recursion."
+      "plan": "Reuse creatures from your graveyard.",
+      "detail": "Self-mill gives your recursion spells more targets."
     }
   ],
   "mechanics": [

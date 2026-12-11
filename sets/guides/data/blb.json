@@ -3,7 +3,7 @@
   "name": "Bloomburrow",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Each color pair focuses on an animal type, but plenty of cards work outside their main type. Read the ability before picking for creature type."
+    "Plenty of cards work outside their animal type's deck. Don't pass a better card just to stay on type."
   ],
   "archetypes": [
     {
@@ -15,8 +15,8 @@
     {
       "colors": "UB",
       "name": "Rats",
-      "plan": "Reach threshold.",
-      "detail": "Get seven cards into your graveyard."
+      "plan": "Fill your graveyard for threshold.",
+      "detail": "Take ways to reach seven cards without falling behind on the board."
     },
     {
       "colors": "BR",
@@ -27,14 +27,14 @@
     {
       "colors": "RG",
       "name": "Raccoons",
-      "plan": "Trigger expend.",
-      "detail": "Plan turns where you spend enough mana to cast spells."
+      "plan": "Build around expend.",
+      "detail": "Keep enough cheap spells to spend mana on multiple spells in a turn."
     },
     {
       "colors": "GW",
       "name": "Rabbits",
-      "plan": "Go wide with Rabbits.",
-      "detail": "Make tokens for team-wide boosts."
+      "plan": "Build a wide board of Rabbits.",
+      "detail": "Token makers get better with team-wide pumps."
     },
     {
       "colors": "WB",
@@ -45,8 +45,8 @@
     {
       "colors": "UR",
       "name": "Otters",
-      "plan": "Cast noncreature spells.",
-      "detail": "Take cheap spells for your Otter triggers."
+      "plan": "Pair Otters with cheap spells.",
+      "detail": "Pick enough noncreature spells to trigger your Otters consistently."
     },
     {
       "colors": "BG",

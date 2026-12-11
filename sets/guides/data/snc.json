@@ -3,7 +3,7 @@
   "name": "Streets of New Capenna",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "The five families share allied-color bases. Draft fixing early and start with two colors you can reliably cast."
+    "Start with two colors and take fixing for your third. The five families share allied-color bases."
   ],
   "archetypes": [
     {
@@ -15,14 +15,14 @@
     {
       "colors": "WUB",
       "name": "Obscura",
-      "plan": "Connive and attack with evasive creatures.",
-      "detail": "Use connive to improve your hand and add counters."
+      "plan": "Improve your hand with connive.",
+      "detail": "Discard cards you don't need; discarding a nonland card also grows the creature."
     },
     {
       "colors": "UBR",
       "name": "Maestros",
-      "plan": "Copy spells with casualty.",
-      "detail": "Draft tokens or cheap creatures to sacrifice."
+      "plan": "Use casualty to copy spells.",
+      "detail": "Cheap creatures and tokens let you pay the casualty cost without losing your best threats."
     },
     {
       "colors": "BRG",
@@ -33,8 +33,8 @@
     {
       "colors": "RGW",
       "name": "Cabaretti",
-      "plan": "Trigger alliance.",
-      "detail": "Make tokens to get several enters triggers."
+      "plan": "Build around alliance.",
+      "detail": "Token makers can give you several creatures entering with one spell."
     }
   ],
   "mechanics": [],

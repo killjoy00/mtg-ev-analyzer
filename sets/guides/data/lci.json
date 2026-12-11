@@ -3,8 +3,8 @@
   "name": "The Lost Caverns of Ixalan",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Get on the board early. Artifacts can also supply material for craft.",
-    "Descend triggers when a permanent card goes into your graveyard. Some cards instead check how many permanent cards are there."
+    "Get on the board early. Cheap artifacts can also be used as craft materials later.",
+    "You descend when a permanent card goes into your graveyard. Tokens don't count. Descend 4 and 8 instead check the number of permanent cards already there."
   ],
   "archetypes": [
     {
@@ -16,14 +16,14 @@
     {
       "colors": "UB",
       "name": "Descend control",
-      "plan": "Fill the graveyard and control the board.",
-      "detail": "Use removal to buy time for descend."
+      "plan": "Defend and fill your graveyard.",
+      "detail": "Removal buys time to get the permanent cards you need for descend."
     },
     {
       "colors": "BR",
       "name": "Descend aggro",
-      "plan": "Attack and descend.",
-      "detail": "Trading creatures helps trigger your descend cards."
+      "plan": "Attack with descend payoffs.",
+      "detail": "Trading nontoken creatures in combat can help you descend."
     },
     {
       "colors": "RG",
@@ -34,8 +34,8 @@
     {
       "colors": "GW",
       "name": "Counters aggro",
-      "plan": "Attack with creatures carrying counters.",
-      "detail": "Use counters to make attacks difficult to block."
+      "plan": "Grow attackers with counters.",
+      "detail": "Use counters where they'll change combat, rather than just making your biggest creature bigger."
     },
     {
       "colors": "WB",
@@ -64,8 +64,8 @@
     {
       "colors": "GU",
       "name": "Explore",
-      "plan": "Explore.",
-      "detail": "Pick creatures and spells that let you explore more than once."
+      "plan": "Build around explore.",
+      "detail": "Repeatable explore helps improve your draws and grow your creatures."
     }
   ],
   "mechanics": [],
@@ -73,6 +73,10 @@
     {
       "label": "Draftsim format guide",
       "url": "https://draftsim.com/mtg-lci-draft-guide/"
+    },
+    {
+      "label": "Wizards mechanics",
+      "url": "https://magic.wizards.com/en/news/feature/the-lost-caverns-of-ixalan-mechanics"
     }
   ],
   "results": {

@@ -3,16 +3,15 @@
   "name": "Kamigawa: Neon Dynasty",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Artifacts and enchantments overlap across color pairs.",
-    "Sagas and channel cards give you options at different points in the game.",
-    "Cheap evasive attackers enable ninjutsu."
+    "Artifacts and enchantments fit more than one deck.",
+    "Cheap evasive attackers with useful ETB effects are good ninjutsu enablers because you can replay them."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Vehicles",
-      "plan": "Crew Vehicles.",
-      "detail": "Draft enough creatures to crew without leaving yourself unable to block."
+      "plan": "Attack with Vehicles.",
+      "detail": "Take enough creatures to crew without leaving yourself short of blockers."
     },
     {
       "colors": "UB",
@@ -35,8 +34,8 @@
     {
       "colors": "GW",
       "name": "Enchantments",
-      "plan": "Draft enchantments.",
-      "detail": "Sagas are enchantments and can leave creatures behind."
+      "plan": "Build around enchantments.",
+      "detail": "Sagas count as enchantments and can turn into creatures."
     },
     {
       "colors": "WB",
@@ -47,14 +46,14 @@
     {
       "colors": "UR",
       "name": "Artifacts",
-      "plan": "Draft artifacts.",
-      "detail": "Use artifact creatures and tokens for your artifact-matters cards."
+      "plan": "Build around artifact payoffs.",
+      "detail": "Artifact creatures and tokens help meet the requirements while developing your board."
     },
     {
       "colors": "BG",
       "name": "Graveyard",
-      "plan": "Use the graveyard.",
-      "detail": "Channel cards can fill the graveyard for recursion."
+      "plan": "Get extra use out of your graveyard.",
+      "detail": "Channel cards go to the graveyard, where recursion can help you reuse them."
     },
     {
       "colors": "RW",

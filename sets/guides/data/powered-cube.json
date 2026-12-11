@@ -3,23 +3,22 @@
   "name": "Powered Cube",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Powered Cube is singleton. Draft cards that work with the powerful cards you already have.",
-    "Fast mana and cheap interaction can be more important than a normal Limited curve.",
-    "Cube lists change between events. Check the current list before drafting a combo."
+    "Fast mana changes how early you can cast expensive spells. Cheap interaction is especially important.",
+    "Cube lists change between events. Check whether the combo pieces you want are in the current list."
   ],
   "archetypeNote": "These decks can span several colors.",
   "archetypes": [
     {
       "colors": "U",
       "name": "Blue control",
-      "plan": "Control the game with removal, counters and card draw.",
-      "detail": "Draft a way to win after you stabilize."
+      "plan": "Control the game with counters, removal and draw.",
+      "detail": "Have a way to win once you've stopped your opponent's threats."
     },
     {
       "colors": "B",
       "name": "Reanimator",
       "plan": "Reanimate a big creature early.",
-      "detail": "Draft a discard or mill effect, a creature to reanimate and a reanimation spell."
+      "detail": "You need a discard or mill effect, a good target and a reanimation spell."
     },
     {
       "colors": "R",
@@ -30,14 +29,14 @@
     {
       "colors": "G",
       "name": "Green ramp",
-      "plan": "Ramp into powerful threats.",
-      "detail": "Pick both mana acceleration and spells worth ramping into."
+      "plan": "Ramp into powerful spells.",
+      "detail": "Take enough mana acceleration and make sure you have spells worth ramping into."
     },
     {
       "colors": "WU",
       "name": "Artifact engines",
-      "plan": "Build around artifacts.",
-      "detail": "Take the specific artifacts your engine needs, not every artifact payoff."
+      "plan": "Build around artifact engines.",
+      "detail": "Pick the artifacts your engine needs, not every card that mentions artifacts."
     }
   ],
   "mechanics": [],

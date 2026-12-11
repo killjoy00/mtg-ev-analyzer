@@ -3,8 +3,8 @@
   "name": "Final Fantasy",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Artifacts and legendary creatures fit several decks.",
-    "Equipment needs creatures to carry it. Keep enough early plays in Equipment and ramp decks."
+    "Artifacts and legendary creatures fit several decks, so a strong early pick doesn't have to lock you into one pair.",
+    "Equipment and ramp decks still need cheap creatures."
   ],
   "archetypes": [
     {
@@ -28,20 +28,20 @@
     {
       "colors": "RG",
       "name": "Landfall",
-      "plan": "Trigger landfall.",
-      "detail": "Keep playing creatures as well as lands."
+      "plan": "Build around landfall.",
+      "detail": "Look for ways to find extra lands without falling behind on creatures."
     },
     {
       "colors": "GW",
       "name": "Go wide",
-      "plan": "Go wide.",
-      "detail": "Use tokens with team-wide bonuses."
+      "plan": "Build a board of small creatures.",
+      "detail": "Token makers get much better when you have team-wide pumps."
     },
     {
       "colors": "WB",
       "name": "Sacrifice",
-      "plan": "Sacrifice creatures.",
-      "detail": "Make tokens instead of sacrificing your best creatures."
+      "plan": "Turn expendable creatures into value.",
+      "detail": "Use tokens to pay sacrifice costs instead of giving up your best creatures."
     },
     {
       "colors": "UR",
@@ -65,7 +65,7 @@
       "colors": "GU",
       "name": "Town ramp",
       "plan": "Ramp with Towns.",
-      "detail": "Pick expensive spells worth ramping into."
+      "detail": "Pick expensive spells that are worth spending the early turns ramping."
     }
   ],
   "mechanics": [],

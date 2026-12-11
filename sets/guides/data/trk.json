@@ -3,22 +3,22 @@
   "name": "Star Trek",
   "reviewedAt": "2026-12-10",
   "notes": [
-    "Take cheap creatures and efficient removal early. Games averaged 8.65 turns in the November 15 report on early 17Lands results.",
-    "Stardates reprints can appear in Draft. Khan, Engineered Evil is the Stardates printing of Sheoldred, the Apocalypse.",
-    "Cloak and Phaser and The Traveler had strong results in the November 20 card report. For strange new worlds, take differently named lands you can use to cast your spells."
+    "Games averaged about nine turns in early 17Lands data. Take cheap creatures and removal.",
+    "Stardates reprints can show up in Draft. Khan, Engineered Evil is a Stardates printing of Sheoldred, the Apocalypse.",
+    "Cloak and Phaser performed well in early 17Lands data, as did The Traveler. For strange new worlds, take differently named lands that help you cast your spells."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Spacecraft and Artificers",
       "plan": "Station Spacecraft.",
-      "detail": "Pick creatures with enters abilities that can help charge your ships."
+      "detail": "Creatures with useful ETB effects can start charging your ships as soon as they enter."
     },
     {
       "colors": "UB",
       "name": "Dilemma Control",
-      "plan": "Play modal spells.",
-      "detail": "Use spells that answer threats and cards that reward facing a dilemma."
+      "plan": "Control the board with modal spells.",
+      "detail": "Take spells that answer threats and let you face a dilemma."
     },
     {
       "colors": "BR",
@@ -29,8 +29,8 @@
     {
       "colors": "RG",
       "name": "Away Team Landfall",
-      "plan": "Trigger landfall.",
-      "detail": "Keep making land drops while attacking."
+      "plan": "Build around landfall.",
+      "detail": "Pick cards that find extra lands as well as creatures that reward land drops."
     },
     {
       "colors": "GW",
@@ -53,8 +53,8 @@
     {
       "colors": "BG",
       "name": "Archaeology Graveyard",
-      "plan": "Fill the graveyard and bring cards back.",
-      "detail": "Surveil, return creatures or artifacts, and recast spells with beam me up."
+      "plan": "Reuse cards from your graveyard.",
+      "detail": "Surveil gives you targets to bring back and spells to cast with beam me up."
     },
     {
       "colors": "RW",
@@ -72,7 +72,7 @@
   "mechanics": [
     {
       "name": "Beam me up",
-      "text": "Cast an eligible instant or sorcery from your graveyard for the listed alternate cost and return a creature you control to its owner's hand. Exile the spell afterward; its printed mana value is unchanged."
+      "text": "Cast the spell from your graveyard for its beam me up cost and return a creature you control to its owner's hand. Exile the spell afterward. Its mana value doesn't change."
     },
     {
       "name": "Face a dilemma",
@@ -80,7 +80,7 @@
     },
     {
       "name": "Federation",
-      "text": "Rewards the diversity of creature types among your non-Borg creatures. The exact reward depends on the card."
+      "text": "Count the different creature types among your non-Borg creatures. Each type counts once."
     },
     {
       "name": "Strange new worlds",
@@ -92,7 +92,7 @@
     },
     {
       "name": "Assimilate",
-      "text": "Put the specified card onto the battlefield under your control, or take control of it if already there, with a +1/+1 counter. It becomes a Borg artifact creature and loses its other creature types."
+      "text": "Put the card onto the battlefield under your control, or gain control of it if it's already there. Give it a +1/+1 counter. It becomes a Borg artifact creature, loses its other creature types and keeps its other card types."
     }
   ],
   "sources": [

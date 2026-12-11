@@ -3,8 +3,8 @@
   "name": "Edge of Eternities",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Landers help you ramp and trigger landfall.",
-    "You need creatures to station Spacecraft. Leave enough untapped to attack or block."
+    "Landers let you ramp or get an extra landfall trigger when you need it.",
+    "Station uses creatures that could otherwise attack or block. Make sure you have enough of them."
   ],
   "archetypes": [
     {
@@ -16,14 +16,14 @@
     {
       "colors": "UB",
       "name": "Artifact control",
-      "plan": "Control the board with artifacts.",
-      "detail": "Block early and use artifacts to draw cards or gain other advantages later."
+      "plan": "Defend early and win with artifacts.",
+      "detail": "Use artifacts that draw cards or leave something useful behind."
     },
     {
       "colors": "BR",
       "name": "Void",
-      "plan": "Trigger void while attacking.",
-      "detail": "Check for a nonland permanent leaving the battlefield or a spell being warped."
+      "plan": "Attack and trigger void.",
+      "detail": "Warped spells and nonland permanents leaving the battlefield can turn on your void cards."
     },
     {
       "colors": "RG",
@@ -40,14 +40,14 @@
     {
       "colors": "WB",
       "name": "Go wide",
-      "plan": "Make tokens.",
-      "detail": "Use them to build a wide board."
+      "plan": "Build a wide board of tokens.",
+      "detail": "Pick token makers that let you add several attackers with one card."
     },
     {
       "colors": "UR",
       "name": "Artifact aggro",
-      "plan": "Attack with cheap artifacts.",
-      "detail": "Take inexpensive artifact creatures that can attack early."
+      "plan": "Get on the board with cheap artifacts.",
+      "detail": "Artifact creatures can enable your payoffs and attack at the same time."
     },
     {
       "colors": "BG",

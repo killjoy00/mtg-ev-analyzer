@@ -3,8 +3,7 @@
   "name": "The Hobbit",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "The five main color pairs each focus on a creature type. Check which types each card rewards.",
-    "Take early creatures before expensive finishers."
+    "The five main decks are built around creature types. Check which type your early picks reward before committing."
   ],
   "archetypes": [
     {
@@ -16,14 +15,14 @@
     {
       "colors": "BR",
       "name": "Goblins",
-      "plan": "Amass and sacrifice creatures.",
-      "detail": "Use tokens and creatures that reward dying."
+      "plan": "Build around amass and sacrifice.",
+      "detail": "Take token makers so you have creatures to sacrifice without losing your best threats."
     },
     {
       "colors": "BG",
       "name": "Wolves",
-      "plan": "Control a creature with four power.",
-      "detail": "Ramp into creatures that turn on ferocious."
+      "plan": "Ramp into four-power creatures.",
+      "detail": "Get ferocious online with creatures that are already worth playing."
     },
     {
       "colors": "RW",
@@ -34,8 +33,8 @@
     {
       "colors": "GU",
       "name": "Elves",
-      "plan": "Ramp and trigger landfall.",
-      "detail": "Use extra lands to cast your late-game cards."
+      "plan": "Ramp and get extra landfall triggers.",
+      "detail": "Pick landfall payoffs and spells that put extra lands onto the battlefield."
     }
   ],
   "mechanics": [],

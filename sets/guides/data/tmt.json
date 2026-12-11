@@ -3,34 +3,33 @@
   "name": "Teenage Mutant Ninja Turtles",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "The five main pairs are enemy colors.",
-    "Cheap evasive creatures make sneak easier to use.",
-    "Artifact tokens can count toward more than one archetype."
+    "Cheap evasive creatures make it easier to use sneak.",
+    "Mutagen and other artifact tokens can fit more than one deck."
   ],
   "archetypes": [
     {
       "colors": "WB",
       "name": "Sneaky Ninjas",
-      "plan": "Get an attacker through unblocked.",
-      "detail": "Use sneak to return that creature and play a new threat."
+      "plan": "Use sneak to keep attacking.",
+      "detail": "Cheap creatures that get through blockers give you something to return to your hand."
     },
     {
       "colors": "UR",
       "name": "Machines",
-      "plan": "Draft artifacts.",
-      "detail": "Count artifact creatures and tokens when picking cards that need artifacts."
+      "plan": "Use artifact payoffs.",
+      "detail": "Artifact creatures and tokens both help meet your artifact requirements."
     },
     {
       "colors": "BG",
       "name": "Disappear",
-      "plan": "Trigger disappear.",
-      "detail": "Sacrifice permanents or return them with sneak."
+      "plan": "Make permanents leave the battlefield.",
+      "detail": "Sacrificing a token or returning a creature with sneak can trigger disappear."
     },
     {
       "colors": "RW",
       "name": "Alliance",
-      "plan": "Trigger alliance.",
-      "detail": "Make tokens or blink creatures for more enters triggers."
+      "plan": "Build around creatures entering.",
+      "detail": "Token makers and blink spells can give you extra alliance triggers."
     },
     {
       "colors": "GU",

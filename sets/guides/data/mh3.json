@@ -4,20 +4,20 @@
   "reviewedAt": "2026-10-18",
   "notes": [
     "Energy, modified creatures and Eldrazi are the main themes.",
-    "A colorless cost needs colorless mana, not just generic mana."
+    "A colorless mana symbol in a cost means you need actual colorless mana. Extra colored mana won't pay for it."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Energy",
-      "plan": "Make and spend energy.",
-      "detail": "Count energy producers as well as cards that spend it."
+      "plan": "Build around energy.",
+      "detail": "Don't draft more energy payoffs than your energy producers can support."
     },
     {
       "colors": "UB",
       "name": "Draw cards",
-      "plan": "Draw extra cards.",
-      "detail": "Repeatable card draw helps trigger your rewards."
+      "plan": "Trigger extra-card-draw rewards.",
+      "detail": "Repeatable draw helps you trigger them on multiple turns."
     },
     {
       "colors": "BR",
@@ -29,7 +29,7 @@
       "colors": "RG",
       "name": "Eldrazi",
       "plan": "Ramp into Eldrazi.",
-      "detail": "Spawn help pay for expensive Eldrazi."
+      "detail": "Spawn help pay for expensive creatures."
     },
     {
       "colors": "GW",
@@ -41,7 +41,7 @@
       "colors": "WB",
       "name": "Modified sacrifice",
       "plan": "Sacrifice modified creatures.",
-      "detail": "Draft ways to modify creatures and cards that reward their deaths."
+      "detail": "Draft ways to modify creatures as well as payoffs for their deaths."
     },
     {
       "colors": "UR",

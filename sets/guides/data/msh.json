@@ -3,15 +3,14 @@
   "name": "Marvel Super Heroes",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Creature types, counters and artifact tokens overlap across the ten color pairs. Read the individual cards.",
-    "Leave room for removal and early creatures."
+    "Counters and artifact tokens support several decks. Look for cards that work across more than one creature-type theme."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Teamwork",
-      "plan": "Tap creatures to help cast spells.",
-      "detail": "Keep enough creatures on the board for teamwork."
+      "plan": "Use creatures to help cast teamwork spells.",
+      "detail": "Cheap creatures let you use teamwork sooner."
     },
     {
       "colors": "UB",
@@ -28,14 +27,14 @@
     {
       "colors": "RG",
       "name": "Power-up",
-      "plan": "Power up attackers.",
-      "detail": "Take creatures that can attack well after powering up."
+      "plan": "Power up your attackers.",
+      "detail": "Look for creatures that can get through blockers once you've powered them up."
     },
     {
       "colors": "GW",
       "name": "Heroes",
-      "plan": "Draft Heroes.",
-      "detail": "Make enough creatures to benefit from team bonuses."
+      "plan": "Build a board of Heroes.",
+      "detail": "Pair token makers with team-wide bonuses."
     },
     {
       "colors": "WB",
@@ -46,8 +45,8 @@
     {
       "colors": "UR",
       "name": "Artifacts",
-      "plan": "Make artifacts.",
-      "detail": "Artifact tokens count too."
+      "plan": "Build around artifacts.",
+      "detail": "Token makers help you meet artifact requirements without filling your deck with weak artifacts."
     },
     {
       "colors": "BG",

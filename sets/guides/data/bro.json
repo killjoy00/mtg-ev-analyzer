@@ -3,8 +3,8 @@
   "name": "The Brothers' War",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Powerstones can pay for artifact spells and other costs, but not nonartifact spells.",
-    "Prototype gives expensive artifact creatures a cheaper casting option."
+    "Powerstone mana can pay for artifact spells and other costs, but not nonartifact spells.",
+    "Prototype lets you cast an expensive artifact creature early at a smaller size."
   ],
   "archetypes": [
     {
@@ -16,8 +16,8 @@
     {
       "colors": "UB",
       "name": "Draw two",
-      "plan": "Draw your second card.",
-      "detail": "Take repeatable card draw for more triggers."
+      "plan": "Build around drawing a second card.",
+      "detail": "Repeatable draw makes it easier to trigger the payoff on multiple turns."
     },
     {
       "colors": "BR",
@@ -34,8 +34,8 @@
     {
       "colors": "GW",
       "name": "Artifacts",
-      "plan": "Play artifacts.",
-      "detail": "Draft creatures that reward artifacts entering and keep attacking."
+      "plan": "Attack with artifact payoffs.",
+      "detail": "Take artifacts that add creatures to the board as well as cards that reward artifacts entering."
     },
     {
       "colors": "WB",
@@ -46,8 +46,8 @@
     {
       "colors": "UR",
       "name": "Spells",
-      "plan": "Cast noncreature spells.",
-      "detail": "Draft cheap spells and creatures that benefit from casting them."
+      "plan": "Build around noncreature spells.",
+      "detail": "Pick cheap spells to trigger your creatures without spending an entire turn on one spell."
     },
     {
       "colors": "BG",
@@ -64,8 +64,8 @@
     {
       "colors": "GU",
       "name": "Artifact ramp",
-      "plan": "Ramp into large artifacts.",
-      "detail": "Use Powerstones to cast them."
+      "plan": "Use Powerstones to ramp into artifacts.",
+      "detail": "Check that your expensive spells can actually be paid for with Powerstone mana."
     }
   ],
   "mechanics": [],
