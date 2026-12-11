@@ -107,3 +107,7 @@ Players, Puzzle Performance and the other tools use shorter, more direct copy.
 The existing report sources, filters, controls, and access checks have not
 changed. No new tracking, backend endpoint, metric or schema was added.
 The eligible news audience in Publishing was added separately in PR #1746.
+
+## Actionable analytics follow-up (#2119)
+
+Players requests the optional `audience=1` extension to Habits only. The baseline Habits query and Overview remain unchanged. The additional bounded query uses the same all-corpus linked-account/guest identity and QA/admin exclusions. Calendar weeks are Monday-based; the date range clips partial weeks, and today is excluded. New = first Daily in the calendar week; retained = played the previous calendar week; reactivated = played before but not the previous calendar week. The active-day buckets partition the weekly audience. Weekly first-Daily cohorts follow each person's first date at offsets 7–13, 14–20, 21–27, 28–34, and count only fully elapsed follow-up windows. The older API returns no audience field; display unavailable, never zero. Growth groups the complete Habits source cohorts and sums returned/mature denominators independently of capped campaign-performance rows. Players and Growth remember the explicit 7/30/90-day preference in the session; Insights honors it when no explicit date range exists and records submitted filters in the URL. Overview retains its independent default.
