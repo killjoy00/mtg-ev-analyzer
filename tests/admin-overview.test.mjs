@@ -8,6 +8,8 @@ test('admin home is the default and every tool has an explicit deep link',()=>{
   assert.equal(adminArea(''),'overview');
   assert.equal(adminArea('?area=unknown'),'overview');
   assert.equal(adminArea('?area=__proto__'),'overview');
+  assert.equal(adminArea('?area=puzzle-review'),'overview');
+  assert.equal(sanitizeAdminDestination('/admin/?area=puzzle-review'),null);
   for(const area of ['players','growth','publishing','insights','reports','corpus','users','campaign-links','creator-challenges','team']) {
     assert.equal(adminArea('?area='+area),area);
     assert.equal(sanitizeAdminDestination('/admin/?area='+area),'/admin/?area='+area);
@@ -22,6 +24,10 @@ test('overview shows section cards, not an Overview tab, and settings are owner-
   assert.match(html,/<h1>Overview<\/h1>/);
   assert.doesNotMatch(html,/role="tab|\?area=overview|\?area=team/);
   assert.match(overviewMarkup({role:'owner'}),/id="admin-team-link"/);
+  assert.ok(html.indexOf('id="overview-trends-heading"') < html.indexOf('id="overview-retention-heading"'));
+  assert.match(html,/<option value="30" selected>/);
+  assert.match(html,/<details class="overview-more" id="overview-operations-details">/);
+  assert.doesNotMatch(html,/area=puzzle-review/);
   for(const href of ['/?game=draft-run&daily=1','/?game=draft-run&set=powered-cube&daily=1','/?game=draft-run&set=latest&daily=1'])assert.ok(html.includes(href));
   for(const area of ['insights','reports','corpus','users','campaign-links','creator-challenges'])assert.ok(html.includes('?area='+area));
 });
