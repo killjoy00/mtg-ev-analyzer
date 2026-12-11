@@ -184,3 +184,9 @@
 .lab-post-preview .lab-post-facts{font-size:15px;color:#15395b;font-weight:600}
 .lab-post-preview .lab-post-note{font-size:13px;color:#526372;line-height:1.5}
 .lab-post-preview .lab-post-note:first-of-type{margin-top:20px}
+
+/* Compact editorial lists: active content before setup and history. */
+#editorial-draft-controls .editorial-list-row{padding:12px 0;border-bottom:1px solid #d7dfe8;min-width:0}
+#editorial-draft-controls .editorial-list-row p{margin:4px 0}
+#editorial-draft-controls .editorial-list-row .actions{margin:8px 0}
+#publisher-setup,#legacy-patreon-history{margin-top:20px}
