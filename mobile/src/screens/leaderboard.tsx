@@ -8,6 +8,7 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
+import { LeaderboardSponsor } from '@/src/components/DirectSponsor';
 import { Text } from '@/src/components/Text';
 
 import { ScreenArea as SafeAreaView } from '@/src/components/ScreenArea';
@@ -203,12 +204,14 @@ function LeaderboardScreen() {
     setReloadKey((value) => value + 1);
   };
 
+  const sponsorViewport = useRef<View>(null);
   const showDays = period !== 'daily';
   const seasonRating = state.status === 'ready' && state.data.period === 'season' && Boolean(state.data.scoring);
 
   const header = (
     <View style={styles.header} onLayout={() => { if (config.screenshots.fixtures) console.info('PACKONE_LEADERS_READY'); }}>
       <Text style={styles.title}>{boardLabels[environment]}</Text>
+      {state.status === 'ready' && config.sponsorshipsEnabled ? <LeaderboardSponsor viewport={sponsorViewport}/> : null}
 
       <View style={styles.filterGroup}>
         <View style={styles.filterRow} accessibilityLabel="Leaderboard game">
@@ -291,6 +294,7 @@ function LeaderboardScreen() {
 
   return (
     <SafeAreaView style={styles.safe}>
+      <View ref={sponsorViewport} collapsable={false} style={styles.viewport}>
       <FlatList
         data={state.data.rows}
         keyExtractor={(item) => item.profile_key ?? `${item.rank}:${item.display_name}`}
@@ -305,12 +309,14 @@ function LeaderboardScreen() {
         refreshing={refreshing}
         onRefresh={refresh}
       />
+      </View>
     </SafeAreaView>
   );
 }
 
 const styles = themedStyles(StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.page },
+  viewport: { flex: 1 },
   list: { paddingBottom: spacing.xxl, alignSelf: 'center', width: '100%', maxWidth: 980 },
   header: { padding: spacing.md, gap: 12 },
   title: { color: colors.ink, fontSize: 32, lineHeight: 36, fontWeight: '800', letterSpacing: -0.7 },
