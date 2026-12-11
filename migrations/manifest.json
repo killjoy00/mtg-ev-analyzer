@@ -113,7 +113,8 @@
     "0106_daily_content_cache.sql",
     "0107_daily_content_initial_invalidation.sql",
     "0108_native_patreon_additional_formats.sql",
-    "0109_patreon_editorial_review.sql"
+    "0109_patreon_editorial_review.sql",
+    "0110_patreon_editorial_operations.sql"
   ],
   "same_prefix_order": {
     "0037": [
@@ -275,7 +276,8 @@
         "0100_weekly_native_recovery.sql",
         "0103_native_season_results.sql",
         "0108_native_patreon_additional_formats.sql",
-        "0109_patreon_editorial_review.sql"
+        "0109_patreon_editorial_review.sql",
+        "0110_patreon_editorial_operations.sql"
       ]
     },
     "daily-calendar": {
@@ -371,7 +373,8 @@
         "0100_weekly_native_recovery.sql",
         "0103_native_season_results.sql",
         "0108_native_patreon_additional_formats.sql",
-        "0109_patreon_editorial_review.sql"
+        "0109_patreon_editorial_review.sql",
+        "0110_patreon_editorial_operations.sql"
       ]
     },
     "launch-load": {
@@ -442,7 +445,8 @@
         "0100_weekly_native_recovery.sql",
         "0103_native_season_results.sql",
         "0108_native_patreon_additional_formats.sql",
-        "0109_patreon_editorial_review.sql"
+        "0109_patreon_editorial_review.sql",
+        "0110_patreon_editorial_operations.sql"
       ]
     },
     "launch-distributed": {
@@ -515,7 +519,8 @@
         "0100_weekly_native_recovery.sql",
         "0103_native_season_results.sql",
         "0108_native_patreon_additional_formats.sql",
-        "0109_patreon_editorial_review.sql"
+        "0109_patreon_editorial_review.sql",
+        "0110_patreon_editorial_operations.sql"
       ]
     },
     "practice-performance": {
