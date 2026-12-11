@@ -446,7 +446,9 @@ try {
  const signupDay=isoDay(firstDay,1),signupSource='activation_'+tag;
  const registrationBefore=(await query(REGISTRATION_ACTIVATION_SQL,[firstDay,pacificToday])).rows;
  const registrationFixture=async(name,kind,{day=signupDay,admin=false,qa=false}={})=>{
-   const entry=await addPlayer((qa?'QA ':'')+'Registration '+name+' '+tag,{linked:true,admin});
+   const fixtureName=(qa?'QA ':'')+'Reg '+name+' '+tag;
+   assert.ok(fixtureName.length<=24,'registration fixture satisfies player display-name limit');
+   const entry=await addPlayer(fixtureName,{linked:true,admin});
    await query('UPDATE neon_auth."user" SET "createdAt"=$2::timestamptz WHERE id=$1::uuid',[entry.auth,day+'T19:00:00Z']);
    await touch(entry.player,{source:signupSource},day+'T18:00:00Z');
    if(kind==='prior')await completeDaily(entry.player,isoDay(day,-1),'mixed');
