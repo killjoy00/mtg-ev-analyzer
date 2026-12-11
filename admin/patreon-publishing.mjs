@@ -1,7 +1,7 @@
 // Owner-only Patreon operations view. GitHub's public workflow metadata contains
 // no credentials. Never accept Patreon passwords, cookies or tokens in this UI.
-import {renderSeasonControls} from './patreon-season-controls.mjs';
-import {renderEditorialOperations} from './patreon-editorial-operations.mjs';
+import {renderSeasonControls} from './patreon-season-controls.mjs?v=20261211-admin-redesign';
+import {renderEditorialOperations} from './patreon-editorial-operations.mjs?v=20261211-admin-redesign';
 import {renderNativeRecapControls} from './patreon-native-controls.mjs';
 const REPO='killjoy00/mtg-ev-analyzer';
 const RUNS='https://api.github.com/repos/'+REPO+'/actions/workflows/patreon-desktop-feed.yml/runs?per_page=15';
@@ -30,26 +30,25 @@ export function unifiedPublisherRelease(releases=[]){
 export async function renderPatreonPublishing(root,{fetchImpl=fetch,ownerRequest=null}={}) {
  root.innerHTML=`<section class="subpage-section" aria-labelledby="patreon-title">
  <h1 id="patreon-title">Patreon</h1>
- <p class="subpage-help">Check whether Patreon actually received the post. A successful job alone is not proof.</p>
- <h2>Pack One Patreon Publisher</h2>
- <p class="subpage-help">Connect one Windows publisher for Monday’s recap, Wednesday’s Pick of the Week, Season Results and Midseason Set Guide. All player-data and privacy decisions stay in Pack One. No separate installers or credentials per article.</p>
+ <nav class="actions admin-quick-links" aria-label="Publishing sections"><a href="?area=publishing">Email and channels</a> <a href="?area=creator-challenges">Creator challenges</a></nav>
+ <section id="editorial-draft-controls">
+ <h2>Editorial</h2>
+ <p data-draft-status role="status" aria-live="polite">Checking draft review…</p>
+ <div data-draft-setup><label><input type="checkbox" data-draft-verified> I installed the reviewed publisher, verified the creator editor and stopped all older publishers. Enable drafts only.</label>
+ <div class="actions"><button type="button" data-draft-enable disabled>Enable draft review</button></div></div><button type="button" class="secondary" data-draft-refresh>Refresh drafts</button>
+ <div data-editorial-operations></div>
+ <div data-draft-list></div>
+ </section>
+ <section id="native-recap-controls"></section>
+ <section id="season-patreon-controls"><h2>Season posts</h2><p data-season-status role="status" aria-live="polite">Checking season publisher…</p><button type="button" class="secondary" data-season-refresh>Refresh season posts</button><div data-season-content></div></section>
+ <details class="admin-method" id="publisher-setup"><summary>Publisher setup and pairing</summary>
  <p id="unified-download" role="status">Looking for the reviewed unified Windows release…</p>
  <p class="subpage-help">Use the new full Windows release, not an older update ZIP. Close old publishers, extract into a new folder, generate a fresh pairing code, and sign into Patreon. Previous publication receipts remain intact. The new app saves drafts for review; it does not need PostyBirb. Article wording and graphics layouts come from Pack One, so normal editorial changes do not require reinstalling.</p>
  <p id="weekly-pair-status" role="status" aria-live="polite">Checking publisher configuration…</p>
  <label><input type="checkbox" id="weekly-notice-confirmed"> I have verified the original player publication notice commitment.</label>
  <div class="actions"><button type="button" id="weekly-pair" disabled>Generate pairing code</button><button type="button" class="secondary" id="weekly-revoke" disabled>Revoke pairing</button></div>
  <div id="weekly-pair-code" hidden><label for="weekly-pair-value">Copy this code into the Windows helper once. It replaces any earlier code.</label><input type="password" id="weekly-pair-value" readonly autocomplete="off"><button class="secondary" type="button" id="weekly-copy">Copy code</button></div>
- <section id="editorial-draft-controls">
- <h2>Draft review</h2>
- <p>Prepare the four scheduled articles as private Patreon drafts, then email the verified owner when a complete draft is ready. The publisher will never click Publish in this mode.</p>
- <p data-draft-status role="status" aria-live="polite">Checking draft review…</p>
- <label><input type="checkbox" data-draft-verified> I installed the reviewed publisher, verified the creator editor and stopped all older publishers. Enable drafts only.</label>
- <div class="actions"><button type="button" data-draft-enable disabled>Enable draft review</button><button type="button" class="secondary" data-draft-refresh>Refresh drafts</button></div>
- <div data-editorial-operations></div>
- <div data-draft-list></div>
- </section>
- <section id="native-recap-controls"></section>
- <section id="season-patreon-controls"><h2>Season posts</h2><p data-season-status role="status" aria-live="polite">Checking season publisher…</p><button type="button" class="secondary" data-season-refresh>Refresh season posts</button><div data-season-content></div></section>
+ </details>
  <details id="legacy-patreon-history"><summary>Advanced publisher checks and legacy workflow history</summary>
  <h2>Latest Patreon check</h2>
  <details><summary>If posting stops working</summary>
@@ -59,9 +58,8 @@ export async function renderPatreonPublishing(root,{fetchImpl=fetch,ownerRequest
  <div id="patreon-connection-status" role="status" aria-live="polite">Checking the latest connection test…</div>
  <h2>Posting history</h2>
  <p>A post counts as published only when the public page was checked.</p>
- <p class="subpage-help">If posting stops, check the connection above and the recent jobs below.</p>
  <div class="actions"><button type="button" class="secondary" id="patreon-refresh">Refresh workflow history</button>
- <a href="https://github.com/${REPO}/pull/1367" target="_blank" rel="noopener noreferrer">Review publisher implementation</a></div>
+ </div>
  <h2>Recent posting jobs</h2><div id="patreon-runs" role="status" aria-live="polite">Checking GitHub workflow history…</div>
  <p class="subpage-help">These jobs prepare or refresh Pick of the Week on Wednesday and Thursday. Only a verified public post confirms publication.</p>
  </details>
@@ -79,6 +77,7 @@ export async function renderPatreonPublishing(root,{fetchImpl=fetch,ownerRequest
    const latest=data.latest;
    pairStatus.textContent=(pairingReady?(paired?'A Windows publisher is paired.':'Ready to pair a Windows publisher.'):'Backend setup is not active yet.')+(latest?' Latest recap '+latest.week_end+': '+latest.state+'.':'');
   }catch{pairingReady=false;paired=false;pairStatus.textContent='Publisher setup is not available yet.';}
+  if(!paired)root.querySelector('#publisher-setup').open=true;
   buttons();
  };
  notice.onchange=buttons;
@@ -115,6 +114,7 @@ export async function renderPatreonPublishing(root,{fetchImpl=fetch,ownerRequest
   try{
    if(!ownerRequest)throw Error();
    const state=await reviewCall('status');reviewAvailable=state.status==='available';reviewEnabled=state.enabled===true;
+   review.querySelector('[data-draft-setup]').hidden=reviewEnabled;
    reviewStatus.textContent=reviewAvailable?(reviewEnabled?'Draft review enabled. No automatic public posting.':'Draft review is not enabled.'):'Draft review backend release pending.';
    root.querySelector('#native-recap-controls').hidden=reviewEnabled;
    reviewList.replaceChildren();
@@ -195,5 +195,7 @@ export async function renderPatreonPublishing(root,{fetchImpl=fetch,ownerRequest
   finally{await connectionCheck;refresh.disabled=false;}
  };
  refresh.onclick=()=>void load();
- await load();
+ const legacy=root.querySelector('#legacy-patreon-history');
+ let historyLoaded=false;
+ legacy.ontoggle=()=>{if(legacy.open&&!historyLoaded){historyLoaded=true;void load();}};
 }

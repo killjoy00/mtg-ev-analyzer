@@ -1,12 +1,10 @@
 # Puzzle review (blinded owner test)
 
-`/admin/?area=puzzle-review` is a one-person blind comparison of two ways to
-choose contested Daily puzzles. It does not change Daily selection, scoring,
-or any stored data.
+**Retired Admin experiment.** The former `/admin/?area=puzzle-review` route now falls back to Overview. This document and the frozen fixtures describe the historical one-person blind comparison; keep them reproducible. The experiment did not change Daily selection, scoring or stored game data.
 
 ## Versions
 
-The page serves the latest version. A rated version is frozen: its files must
+The former page served the latest version. A rated version is frozen: its files must
 regenerate unchanged, and any change to the rule or sample needs a new version.
 
 | Version | Puzzles | Sets | Proposed rule adds |

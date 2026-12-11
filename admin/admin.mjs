@@ -1,15 +1,14 @@
-import {renderPatreonPublishing} from './patreon-publishing.mjs?v=20261124-unified';
-import {renderPlayers} from './players.mjs?v=20261129-long-retention';
-import {renderGrowth} from './growth.mjs?v=20261129-membership-platforms';
-import {renderPublishing} from './publishing.mjs?v=20261125-lab-outcome';
-import {renderOverview,adminArea,ADMIN_AREAS} from './overview.mjs?v=20261207-custom-practice';
+import {renderPatreonPublishing} from './patreon-publishing.mjs?v=20261211-admin-redesign';
+import {renderPlayers} from './players.mjs?v=20261211-admin-redesign';
+import {renderGrowth} from './growth.mjs?v=20261211-admin-redesign';
+import {renderPublishing} from './publishing.mjs?v=20261211-admin-redesign';
+import {renderOverview,adminArea,ADMIN_AREAS} from './overview.mjs?v=20261211-admin-redesign';
 import {renderCorpus} from './corpus.mjs?v=20261122-copy';
 import {renderUsers} from './users.mjs?v=20261207-custom-practice';
 import {renderAdminTeam} from './team.mjs?v=20261122-copy';
 import {renderSponsorships} from './sponsorships.mjs?v=4';
 import {renderCampaignLinks} from './campaign-links.mjs?v=20261122-copy';
 import {renderPlayerReports} from './player-reports.mjs?v=20261122-copy';
-import {renderPuzzleReview} from './puzzle-review.mjs?v=20261026-puzzle-review-v3';
 import {ADMIN_API_VERSION} from '../admin-api-contract.mjs';
 import {accountCsrfToken,firstPartyAuthEnabled,getAuthSession,storedAccountToken,signOutAccount} from '../growth-api.mjs';
 import {sanitizeAdminDestination} from './admin-return.mjs';
@@ -60,10 +59,10 @@ function setAuthorized(authorized,role='admin',sponsorships=false){
   document.querySelector('#admin-section-label').textContent=authorized?(ADMIN_AREAS[area]||'Admin home'):'';
   if(authorized) {
     const items=[['overview','Overview'],['players','Players & Retention'],['growth','Marketing & Growth'],
-      ['insights','Puzzle Performance'],['publishing','Publishing'],['reports','Player Feedback'],
+      ['insights','Puzzle Performance'],['publishing','Publishing'],
       ['corpus','Sets & Data'],...(role==='owner'&&sponsorships?[['sponsorships','Sponsorships']]:[]),...(role==='owner'?[['team','Settings']]:[])];
     primaryNavigation.innerHTML=items.map(([key,name])=>
-      '<a href="'+(key==='overview'?'./':'?area='+key)+'"'+(area===key?' aria-current="page"':'')+'>'+esc(name)+'</a>'
+      '<a href="'+(key==='overview'?'./':'?area='+key)+'"'+((area===key||(key==='publishing'&&['patreon','creator-challenges'].includes(area))||(key==='growth'&&area==='campaign-links'))?' aria-current="page"':'')+'>'+esc(name)+'</a>'
     ).join('');
   } else primaryNavigation.replaceChildren();
 }
@@ -261,12 +260,12 @@ function render() {
   root.innerHTML=`<section class="admin-insights"><header class="subpage-heading"><p class="subpage-kicker">Game quality</p><h1>Puzzle Performance</h1><p class="muted">Which picks challenged players, and which need a closer look.</p><p class="subpage-meta">Current corpus ${esc(report.corpus_version||'unknown')} · First encounters · QA excluded · Historical corpus measurements retained but excluded · Updated ${esc(new Date(report.generated_at).toLocaleString())}</p></header>
     <section class="subpage-section" aria-labelledby="insights-filter-heading"><h2 id="insights-filter-heading">Filter picks</h2><p class="subpage-help">Starts with the last seven Pacific days. Change the dates or other filters to explore earlier games.</p>
     <form id="filters" class="filters"><label>From<input type="date" name="from" value="${f.start}" required></label><label>Through<input type="date" name="to" value="${f.end}" required></label><label>Environment<select name="environment" aria-label="Environment">${options([['all','All'],['mixed','Regular'],['powered-cube','Powered Cube'],['latest','Latest Set']],f.environment)}</select></label><label>Run type<select name="type" aria-label="Run type">${options([['all','All'],['daily','Daily'],['practice','Practice'],['challenge','Challenge']],f.type)}</select></label><label>Set<select name="set" aria-label="Set">${options([['all','All'],...report.sets.map(x=>[x,x==='powered-cube'?'Powered Cube':x.toUpperCase()])],f.set)}</select></label><label>Difficulty<select name="difficulty" aria-label="Difficulty">${options([['all','All'],['easy','Easy'],['medium','Medium'],['hard','Hard']],f.band)}</select></label><label>Difficulty rating<select name="difficulty_version" aria-label="Difficulty rating">${options([['all','All versions (no band filter)'],['player-practice-v1','Player-calibrated Practice'],['gameplay-risk-v1','Earlier V7 ratings'],['support-ratio-v1','Support-ratio ratings'],['legacy','Legacy ratings']],f.difficulty_version||'all')}</select></label><label>Draft pick<select name="pick" aria-label="Draft pick">${options([['all','All'],...Array.from({length:12},(_,i)=>[String(i+1),'P1P'+(i+1)])],f.pick)}</select></label><label>Selection version<select name="version" aria-label="Selection version">${options([['all','All'],...Array.from(new Set(report.groups.filter(r=>r.dimension==='version').map(r=>r.label.split(' / ')[0]))).map(x=>[x,x]),...(f.version!=='all'&&!report.groups.some(r=>r.dimension==='version'&&r.label.startsWith(f.version+' / '))?[[f.version,f.version]]:[])],f.version)}</select></label><button>Refresh</button><button type="button" class="secondary" id="csv">Export CSV</button></form></section>
-    <section class="subpage-section" aria-labelledby="insights-summary-heading"><h2 id="insights-summary-heading">How people played</h2><p class="subpage-help">First answers on the current set of puzzles. Matching the trophy drafter means agreement, not necessarily the best pick.</p>
+    <section class="subpage-section" aria-labelledby="insights-summary-heading"><h2 id="insights-summary-heading">Performance</h2><p class="subpage-help">First answers on the current set of puzzles. Matching the trophy drafter means agreement, not necessarily the best pick.</p>
     <div class="cards">${[['First answers',fmt(s.answers)],['Matched trophy drafter',pct(s.trophy_match_pct)],['Average partial credit',fmt(s.average_partial_credit)],['Typical time to pick',s.median_seconds==null?'N/A':fmt(s.median_seconds)+'s'],['Players',fmt(s.players)],['Completed / observed runs',`${fmt(s.completed_runs)} / ${fmt(s.runs)}`],['Rerolls / viewed choices',`${fmt(s.rerolls)} / ${fmt(s.exposures)}`],['Stopped mid-run (estimate)',fmt(s.likely_abandoned)]].map(([label,value])=>`<div class="card"><span>${label}</span><strong>${value}</strong></div>`).join('')}</div><p class="subpage-help">Likely abandonment means an unfinished choice with at least 24 hours of inactivity; players who return leave that count. Timing includes only picks with validated foreground time (web and supported native app versions); older native picks and ambiguous reloads are excluded.</p></section>
     <section class="subpage-section" aria-labelledby="insights-breakdowns-heading"><h2 id="insights-breakdowns-heading">Decision breakdowns</h2><p class="subpage-help">Compare answers by difficulty, set or draft pick. Difficulty ratings are grouped by version. Small groups are less reliable.</p><div class="insights-breakdowns">
     ${[['difficulty','By difficulty'],['pick','By draft pick'],['round','By game position'],['set','By set'],['source_event','By source event'],['trophy_support','How strongly the model supports the trophy pick'],['version','By scoring and selection version']].map(([dimension,title])=>`<details class="insights-breakdown" ${['difficulty','pick'].includes(dimension)?'open':''}><summary>${title}</summary>${dimension==='trophy_support'?'<p class="subpage-help">Brackets show the trophy card’s model-implied credit (rounded 95 × trophy support / top-card support), not the points earned by players. Current puzzles must have at least 20 implied points to be served; the maximum implied value is 95. Below-floor or unrated historical decisions appear separately if present.</p>':''}${table(dimension==='trophy_support'?supportBracketRows(report.groups.filter(r=>r.dimension===dimension)):dimension==='difficulty'?difficultyBreakdown(report.groups.filter(r=>r.dimension===dimension)):report.groups.filter(r=>r.dimension===dimension).sort((a,b)=>a.label.localeCompare(b.label,undefined,{numeric:true})),dimension==='trophy_support'?'Implied points':'Group')}</details>`).join('')}</div></section>
     <section class="subpage-section" aria-labelledby="insights-quality-heading"><h2 id="insights-quality-heading">Puzzle quality watchlist</h2><div id="quality-watch"><p class="muted">Checking puzzle quality signals…</p></div></section>
-    <section class="subpage-section" aria-labelledby="insights-reviews-heading"><h2 id="insights-reviews-heading">Picks worth checking</h2>
+    <section class="subpage-section" aria-labelledby="insights-reviews-heading"><h2 id="insights-reviews-heading">Review queue</h2>
     <details class="insights-note-details"><summary>Alternative-credit distribution</summary><p>${[['0–24',s.partial_0_24],['25–49',s.partial_25_49],['50–74',s.partial_50_74],['75–95',s.partial_75_95]].map(([label,n])=>`${label} points: <strong>${fmt(n)}</strong>`).join(' · ')}</p>
     </details><p class="subpage-help insights-review-intro">Picks with at least five answers. Model disagreements appear first, followed by the most-played picks.</p><div id="reviews"><p class="muted">Loading decisions to review…</p></div><p id="status" role="status"></p></section></section>`;
   document.querySelector('#filters').onsubmit=async e=>{e.preventDefault();params=new URLSearchParams(new FormData(e.currentTarget));await refreshReport();};
@@ -322,14 +321,13 @@ async function load() {
     const area=adminArea(location.search);
     showLoading(area==='insights'?'Loading Insights…':`Loading ${ADMIN_AREAS[area]||'administration'}…`,
       area==='insights'?'Administrator access confirmed. Loading decision metrics; additional breakdowns load after the summary.':'Administrator access confirmed. Fetching section data.');
-    if(area==='overview'){await renderOverview(root,authorizedRequest,{role:access.role,isCurrent:()=>loadId===deferredLoad,onRefresh:()=>void load(),serviceRelease:adminRelease,sponsorships:access.sponsorships===true});return;}
+    if(area==='overview'){await renderOverview(root,authorizedRequest,{role:access.role,isCurrent:()=>loadId===deferredLoad,onRefresh:()=>void load(),onAccessError:error=>{if(loadId!==deferredLoad)return;++deferredLoad;if(error?.status===401)login('Your session expired. Sign in again to continue.');else if(error?.status===403)denied(session?.user);},serviceRelease:adminRelease,sponsorships:access.sponsorships===true});return;}
     if(area==='patreon'){if(access.role!=='owner'){denied(session?.user);return;}await renderPatreonPublishing(root,{ownerRequest:authorizedGrowthRequest});return;}
     if(area==='players'){await renderPlayers(root,authorizedRequest);return;}
     if(area==='growth'){await renderGrowth(root,authorizedRequest);return;}
     if(area==='publishing'){await renderPublishing(root,authorizedRequest,authorizedGrowthRequest,{owner:access.role==='owner'});return;}
     if(area==='reports'){await renderPlayerReports(root,authorizedRequest);return;}
     if(area==='corpus'){await renderCorpus(root,authorizedRequest);return;}
-    if(area==='puzzle-review'){await renderPuzzleReview(root,{accountId:session?.user?.id});return;}
     if(area==='users'){await renderUsers(root,authorizedRequest,authorizedGrowthRequest,access.role);return;}
     if(area==='sponsorships'){if(access.role!=='owner'){denied(session?.user);return;}if(access.sponsorships!==true){root.textContent='Sponsorship management is not enabled.';return;}await renderSponsorships(root,authorizedRequest,{isCurrent:()=>loadId===deferredLoad});return;}
     if(area==='team'){if(access.role!=='owner'){denied(session?.user);return;}await renderAdminTeam(root,authorizedRequest);return;}

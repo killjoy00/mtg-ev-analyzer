@@ -64,8 +64,9 @@ export function renderEditorialOperations(root,{data,enabled,call,refresh}){
    finally{busy=false;buttons.forEach((x,i)=>{x.disabled=previous[i];});}
   };return b;
  };
- node(root,'h3','Recurring articles');
- const schedules=node(root,'div');
+ const scheduleSettings=node(root,'details',null,'admin-method');
+ node(scheduleSettings,'summary','Recurring schedule settings');
+ const schedules=node(scheduleSettings,'div');
  for(const [kind,label] of Object.entries(LABELS)){
   const lane=data.lanes?.[kind];if(!lane)continue;
   const row=node(schedules,'div',null,'actions');
@@ -80,7 +81,7 @@ export function renderEditorialOperations(root,{data,enabled,call,refresh}){
  node(root,'h3','Editorial calendar');
  for(const c of data.calendar||[]){
   if(!Object.hasOwn(LABELS,c.kind))continue;
-  const item=node(root,'div',null,'subpage-section');
+  const item=node(root,'div',null,'editorial-list-row');
   node(item,'strong',LABELS[c.kind]+(c.setName?' · '+c.setName:''));
   node(item,'p',(c.day?editorialDate(c.day)+' · '+TIMES[c.kind]:'First day of the next season · noon CT')+
    (c.fallback?' · Thursday fallback '+editorialDate(c.fallback):'')+' — '+editorialCalendarStatus(c,enabled));
@@ -99,7 +100,7 @@ export function renderEditorialOperations(root,{data,enabled,call,refresh}){
  if(!history.length)node(root,'p','No native article reservations yet.');
  const renderRow=(parent,r)=>{
   if(!Object.hasOwn(LABELS,r.kind))return;
-  const item=node(parent,'div',null,'subpage-section');
+  const item=node(parent,'div',null,'editorial-list-row');
   node(item,'strong',r.title||LABELS[r.kind]);
   node(item,'p',editorialDate(r.day)+' · '+editorialHistoryStatus(r)+(r.email&&!r.published?' · '+(EMAIL[r.email]||'Email status unavailable'):''));
   const stage=editorialFailureStage(r.stage);

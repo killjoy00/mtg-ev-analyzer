@@ -11,12 +11,12 @@ test('admin subpage styles are scoped and do not alter the Overview renderer',()
   for(const cls of ['admin-insights','admin-corpus','campaign-link-builder','player-reports','admin-team','admin-players','admin-growth','admin-publishing'])
     assert.ok(css.includes('.'+cls),cls);
   assert.doesNotMatch(css,/\.admin-overview\s*\{/);
-  assert.match(read('admin/overview.mjs'),/Today at a glance/);
+  assert.match(read('admin/overview.mjs'),/Current game-date activity/);
 });
 
 test('Puzzle Performance is focused on picks and keeps its existing filters',()=>{
   const js=read('admin/admin.mjs');
-  assert.match(js,/How people played/);
+  assert.match(js,/Performance/);
   assert.match(js,/Puzzle Performance/);
   assert.doesNotMatch(js,/id="habit-cohorts"|id="youtube-shorts"/);
   assert.match(js,/insights-breakdown/);
@@ -117,7 +117,7 @@ test('dedicated admin pages reuse existing authorized reports without private te
   const root=read('admin/admin.mjs'),overview=read('admin/overview.mjs');
   for(const area of ['players','growth','publishing'])assert.ok(root.includes("area==='"+area+"'"));
   assert.match(read('admin/index.html'),/id="admin-primary-nav"/);
-  assert.match(overview,/Are players coming back/);
+  assert.match(overview,/overview-retention-heading/);
   assert.match(overview,/First-time Daily players/);
   assert.match(players,/next_day_mature|next_day/);
   assert.match(players,/seven_day_mature|seven_day/);
@@ -137,11 +137,11 @@ test('dedicated admin pages reuse existing authorized reports without private te
 test('admin presentation keeps working reports and puts existing status first',()=>{
  const overview=read('admin/overview.mjs'),growth=read('admin/growth.mjs');
  const publishing=read('admin/publishing.mjs'),corpus=read('admin/corpus.mjs');
- assert.match(overview,/How Pack One is doing/);
+ assert.match(overview,/overview-trends-heading/);
  assert.match(growth,/How these numbers are counted/);
  assert.doesNotMatch(growth,/<h2>Promotion tools<\/h2>/);
- assert.match(publishing,/<h2>Posting status<\/h2>/);
- assert.doesNotMatch(publishing,/What is publishing\?/);
+ assert.match(publishing,/<h2>Channels<\/h2>/);
+ assert.doesNotMatch(publishing,/What is publishing\?|renderLab|pack-one-lab/);
  assert.match(corpus,/inventorySection.before\(summarySection\)/);
  for(const id of ['corpus-rows','corpus-readiness','corpus-detail'])assert.ok(corpus.includes(id));
  assert.doesNotMatch(overview+growth+publishing+corpus,/\/v1\/admin\/player-lifecycle/);

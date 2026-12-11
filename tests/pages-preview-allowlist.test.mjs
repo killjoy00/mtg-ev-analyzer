@@ -9,6 +9,7 @@ import {
 } from '../scripts/build-pages-preview.mjs';
 
 const forbidden=[
+  'admin/puzzle-review/puzzle-review-v3-set.json','admin/puzzle-review.mjs','admin/puzzle-review-results.mjs','admin/puzzle-review.css','admin/lab.mjs',
   'worker/growth-function.js','scripts/build-pages-preview.mjs','tests/pages-preview-allowlist.test.mjs',
   'migrations/0016_retire_third_source.sql','research/example.json',
   'docs/SECURITY.md','results/production-verification.json',
@@ -28,7 +29,6 @@ test('public routes, auth associations, ads and versioned game assets remain eli
     'sets/fra/guide/index.html','sets/guides/data/fra.json',
     'creator/realityfracture/creator-card.png','creator/canary-daily-69af6b03/index.html',
     'go/tcg/index.html','share/daily/latest/index.html','d/c/index.html',
-    'admin/puzzle-review/puzzle-review-v3-set.json',
     'data/fra/path-model.json','data/fra/quality.json',
     'corpus/draft-run/fra.json.gz','corpus/draft-run/evidence/fra.json.gz',
     'corpus/trophy-decks/fra.mjs','corpus/card-strength/fra.json',

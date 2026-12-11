@@ -1,21 +1,18 @@
 # Admin overview and reporting pages
 
-The Overview at `/admin/` is a read-only reporting dashboard; dedicated Admin and Owner subpages provide their separately authorized operations. It now leads with first-Daily
-cohort retention, weekly player activity, and marketing attribution. Normal
-operational checks are under **Site checks and technical details** and failures
-appear in **Needs attention**. Existing standalone tools remain available under
-**Other admin tools**. All pages have a persistent section bar and the existing
-Overview back link; direct URLs and browser history are preserved.
+Overview at `/admin/` is a read-only, analytics-first dashboard. Player activity and the 30-day default platform report come first, with a daily, weekly or monthly chart using exact period-level aggregate counts. The chart, compact platform table, and scope/date/format/platform selectors use the same selected period; the fixed seven-day comparison is explicitly separate. Retention and acquisition follow. Player feedback, set readiness, creator status, current Dailies and technical checks are secondary under **Operations and technical details**, loaded on expansion. Feedback is still available directly, with all moderation safeguards. The legacy blinded puzzle review is no longer an active Admin page; its frozen research assets and tests remain in Git for reproducibility, but its UI and fixtures are excluded from the site build. Pack One Lab is no longer mounted on Publishing or shipped as a browser module. This UI change does not modify scheduled jobs or publishing authorization.
+
+Existing direct links (except the retired experiment), section navigation, browser history, metric definitions and access protections are retained. See #2109 for the redesign scope. Player counts are not derived by summing daily distinct IDs; missing values remain unavailable. Account details belong to Users; weekly player activity belongs to Overview; acquisition campaigns belong to Growth.
 
 ## Page map
 
 | Page | URL | Primary job |
 | --- | --- | --- |
-| Overview | `/admin/` | Return rates, weekly player trends, acquisition, issues |
-| Players & Retention | `/admin/?area=players` | First-Daily cohorts, mature returns, first-touch sources, account summary |
+| Overview | `/admin/` | Player activity, platform reporting, retention and acquisition; secondary operations |
+| Players & Retention | `/admin/?area=players` | First-Daily cohorts, mature returns, first-touch cohorts and repeat play (7/30/90 days) |
 | Marketing & Growth | `/admin/?area=growth` | Source/campaign performance, first-Daily retention, YouTube results |
 | Puzzle Performance | `/admin/?area=insights` | Draft decisions, difficulty, partial credit, quality watchlist, export |
-| Publishing | `/admin/?area=publishing` | Creator publishing summary and owner email controls |
+| Publishing | `/admin/?area=publishing` | Active channels, creator publishing summary and owner email controls |
 | Player Feedback | `/admin/?area=reports` | Broken decisions, repeated complaints, profiles |
 | Sets & Data | `/admin/?area=corpus` | Live and awaiting sets, source inventory, verification, status changes |
 | Sponsorships | `/admin/?area=sponsorships` | Owner-only campaign drafts, previews, exclusive scheduling, lifecycle and aggregate reports; visible only when management is enabled |
@@ -23,8 +20,7 @@ Overview back link; direct URLs and browser history are preserved.
 | Users | `/admin/?area=users` | Authenticated account directory, guest vs signed-in activity, account actions |
 | Campaign Links | `/admin/?area=campaign-links` | Campaign report, existing links and new links |
 | Creator Challenges | `/admin/?area=creator-challenges` | Existing challenges first, then creation/publishing |
-| Patreon | `/admin/?area=patreon` | Owner-only connection and public-post verification history |
-| Puzzle Review | `/admin/?area=puzzle-review` | Legacy blinded selector research; not a required release/owner task |
+| Patreon | `/admin/?area=patreon` | Owner-only editorial calendar, draft review, season posts, setup and verification history |
 
 Existing deep links and mutation protections remain intact. The secondary tools
 are not deleted or replaced by mock screens.

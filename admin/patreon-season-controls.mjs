@@ -1,5 +1,5 @@
 // Owner-only season controls within the authenticated Patreon panel.
-import {editorialDate} from './patreon-editorial-operations.mjs';
+import {editorialDate} from './patreon-editorial-operations.mjs?v=20261211-admin-redesign';
 import {seasonGuideReviewMarkup} from './patreon-season-review.mjs';
 const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;");
 const path='/v1/admin/patreon-weekly';
