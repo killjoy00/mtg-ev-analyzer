@@ -1,15 +1,15 @@
 # Admin overview and reporting pages
 
-Overview at `/admin/` is a read-only, analytics-first dashboard. Player activity and the 30-day default platform report come first, then retention and acquisition. Player feedback, set readiness, creator status, current Dailies and technical checks are secondary under **Operations and technical details**. Feedback is still available directly, with all moderation safeguards. The legacy blinded puzzle review is no longer an active Admin page; its frozen research assets and tests remain for reproducibility. Pack One Lab is no longer mounted on Publishing. This UI change does not modify scheduled jobs or publishing authorization.
+Overview at `/admin/` is a read-only, analytics-first dashboard. Player activity and the 30-day default platform report come first, with a daily, weekly or monthly chart using exact period-level aggregate counts. The chart, compact platform table, and scope/date/format/platform selectors use the same selected period; the fixed seven-day comparison is explicitly separate. Retention and acquisition follow. Player feedback, set readiness, creator status, current Dailies and technical checks are secondary under **Operations and technical details**, loaded on expansion. Feedback is still available directly, with all moderation safeguards. The legacy blinded puzzle review is no longer an active Admin page; its frozen research assets and tests remain in Git for reproducibility, but its UI and fixtures are excluded from the site build. Pack One Lab is no longer mounted on Publishing or shipped as a browser module. This UI change does not modify scheduled jobs or publishing authorization.
 
-Existing direct links (except the retired experiment), section navigation, browser history, metric definitions and access protections are retained. See #2109 for the remaining simplification work.
+Existing direct links (except the retired experiment), section navigation, browser history, metric definitions and access protections are retained. See #2109 for the redesign scope. Player counts are not derived by summing daily distinct IDs; missing values remain unavailable. Account details belong to Users; weekly player activity belongs to Overview; acquisition campaigns belong to Growth.
 
 ## Page map
 
 | Page | URL | Primary job |
 | --- | --- | --- |
 | Overview | `/admin/` | Player activity, platform reporting, retention and acquisition; secondary operations |
-| Players & Retention | `/admin/?area=players` | First-Daily cohorts, mature returns, first-touch sources, account summary |
+| Players & Retention | `/admin/?area=players` | First-Daily cohorts, mature returns, first-touch cohorts and repeat play (7/30/90 days) |
 | Marketing & Growth | `/admin/?area=growth` | Source/campaign performance, first-Daily retention, YouTube results |
 | Puzzle Performance | `/admin/?area=insights` | Draft decisions, difficulty, partial credit, quality watchlist, export |
 | Publishing | `/admin/?area=publishing` | Active channels, creator publishing summary and owner email controls |
@@ -20,7 +20,7 @@ Existing direct links (except the retired experiment), section navigation, brows
 | Users | `/admin/?area=users` | Authenticated account directory, guest vs signed-in activity, account actions |
 | Campaign Links | `/admin/?area=campaign-links` | Campaign report, existing links and new links |
 | Creator Challenges | `/admin/?area=creator-challenges` | Existing challenges first, then creation/publishing |
-| Patreon | `/admin/?area=patreon` | Owner-only connection and public-post verification history |
+| Patreon | `/admin/?area=patreon` | Owner-only editorial calendar, draft review, season posts, setup and verification history |
 
 Existing deep links and mutation protections remain intact. The secondary tools
 are not deleted or replaced by mock screens.
