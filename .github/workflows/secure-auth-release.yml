@@ -78,6 +78,10 @@ jobs:
       PACK1_RESULTS_RESEND_API_KEY: ${{ secrets.PACK1_RESULTS_RESEND_API_KEY }}
       PACK1_RESULTS_RESEND_ADMIN_KEY: ${{ secrets.PACK1_RESULTS_RESEND_ADMIN_KEY }}
       PACK1_RESULTS_RESEND_WEBHOOK_SECRET: ${{ secrets.PACK1_RESULTS_RESEND_WEBHOOK_SECRET }}
+      # Read-only YouTube Analytics credential for Admin Insights (never the upload token).
+      PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID: ${{ secrets.PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID }}
+      PACKONE_YOUTUBE_ANALYTICS_CLIENT_SECRET: ${{ secrets.PACKONE_YOUTUBE_ANALYTICS_CLIENT_SECRET }}
+      PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN: ${{ secrets.PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -358,6 +362,18 @@ jobs:
             test -n "$PATREON_CLIENT_ID" && test -n "$PATREON_CLIENT_SECRET" && test -n "$PATREON_WEBHOOK_SECRET"
           fi
 
+      - name: Check the optional YouTube Analytics credential is complete
+        shell: bash
+        run: |
+          set -euo pipefail
+          present=0
+          for value in "$PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID" "$PACKONE_YOUTUBE_ANALYTICS_CLIENT_SECRET" "$PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN"; do
+            if [[ -n "$value" ]]; then present=$((present+1)); fi
+          done
+          if [[ $present -ne 0 && $present -ne 3 ]]; then echo '::error::Set all three PACKONE_YOUTUBE_ANALYTICS_* secrets or none.'; exit 1; fi
+          echo "YOUTUBE_ANALYTICS_CONFIGURED=$([[ $present -eq 3 ]] && echo true || echo false)" >> "$GITHUB_ENV"
+          if [[ $present -eq 0 ]]; then echo '::notice::YouTube Analytics is not configured; Admin Insights will say so.'; fi
+
       - name: Deploy dedicated production recovery webhook Worker
         env:
           EDGE_TOOLS_DIR: ${{ runner.temp }}/edge-tools
@@ -455,6 +471,11 @@ jobs:
               extra+=(--env "PACK1_PLAYER_DAILY_SELECTION=$PLAYER_DAILY_SELECTION" --env "PACK1_PLAYER_PRACTICE_DIFFICULTY=$PLAYER_PRACTICE_DIFFICULTY")
               extra+=(--env "PACK1_DAILY_CONTENT_CANDIDATE=$PLAYER_DAILY_CONTENT")
               extra+=(--env "PACK1_SPONSORSHIP_ADMIN_ENABLED=1" --env "PACK1_SPONSORSHIP_DELIVERY_ENABLED=$SPONSORSHIP_DELIVERY")
+            fi
+            if [[ "$slug" == draftrunapi && "$YOUTUBE_ANALYTICS_CONFIGURED" == true ]]; then
+              extra+=(--env "PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID=$PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID"
+                --env "PACKONE_YOUTUBE_ANALYTICS_CLIENT_SECRET=$PACKONE_YOUTUBE_ANALYTICS_CLIENT_SECRET"
+                --env "PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN=$PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN")
             fi
             if [[ "$slug" == pack1growth ]]; then
               # The player cache watchdog (#2018) follows the same reviewed Daily mode.
