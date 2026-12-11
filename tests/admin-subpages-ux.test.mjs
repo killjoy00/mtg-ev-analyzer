@@ -11,7 +11,7 @@ test('admin subpage styles are scoped and do not alter the Overview renderer',()
   for(const cls of ['admin-insights','admin-corpus','campaign-link-builder','player-reports','admin-team','admin-players','admin-growth','admin-publishing'])
     assert.ok(css.includes('.'+cls),cls);
   assert.doesNotMatch(css,/\.admin-overview\s*\{/);
-  assert.match(read('admin/overview.mjs'),/Current game-date activity/);
+  assert.match(read('admin/overview.mjs'),/overview-retention-strip/);
 });
 
 test('Puzzle Performance is focused on picks and keeps its existing filters',()=>{
