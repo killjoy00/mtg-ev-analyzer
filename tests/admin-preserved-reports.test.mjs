@@ -33,7 +33,7 @@ test('YouTube detail keeps format, view seconds, debate retention checkpoints, s
   videos:[{published_at:'2026-11-22',title:'Which Would You Draft?',format:'debate',views:1000,engaged_views:620,
     average_view_seconds:13,average_view_pct:65,likes:40,shares:5,subscribers_gained:3,
     retention:{'3s':92.5,'9s':77.5,'15s':62.5}}]});
- for(const term of ['Debate Short','13s','92.5%','77.5%','62.5%','Subscribers gained','Shares','3','Full YouTube report','2026-11-22'])
+ for(const term of ['Debate Short','13s','92.5%','77.5%','62.5%','Subscribers gained','Shares','3','Full YouTube report','2026-11-22','Lifetime views','Analytics views','not a real-time today count'])
   assert.ok(markup.includes(term),term);
 });
 test('YouTube fallback does not invent engaged views or retention for generic Shorts',()=>{
@@ -47,4 +47,14 @@ test('YouTube fallback does not invent engaged views or retention for generic Sh
 test('YouTube disconnected and empty reports have clear states',()=>{
  assert.match(youtubeReportMarkup({configured:false}),/not connected/);
  assert.match(youtubeReportMarkup({configured:true,videos:[]}),/No Shorts/);
+});
+
+test('YouTube quick report uses lifetime statistics, including true zero, independently of delayed Analytics',()=>{
+ const markup=youtubeReportMarkup({configured:true,statistics_available:true,analytics_available:true,
+ latest_channel_day:{day:'2026-12-09',views:12},generated_at:'2026-12-11T18:00:00Z',since:'2026-10-12',until:'2026-12-11',
+ videos:[{title:'New Short',lifetime_views:2,lifetime_likes:0,views:null,likes:null,engaged_views:null,average_view_pct:null}]});
+ assert.match(markup,/New Short<\/th><td>2<\/td><td>Unavailable<\/td><td>Unavailable<\/td><td>0<\/td>/);
+ assert.match(markup,/Dec 9, 2026 · 12 views/);
+ assert.match(markup,/Not a real-time today count/);
+ assert.match(markup,/Retrieved Dec 11, 2026/);
 });
