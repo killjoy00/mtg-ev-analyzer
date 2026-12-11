@@ -1,3 +1,31 @@
+# December 11, 2026: refreshed web/native source comparison (PR #2117)
+
+Compared the current web and native player-facing sources and the historical parity
+inventory. This review is **source-only**, not installed-store-build or physical-device
+acceptance. The presenting-partner changes are proposed in this PR; production
+delivery remains disabled and no real campaign has been booked.
+
+| Surface | Finding | Action |
+| --- | --- | --- |
+| Daily home | Same headline, three-format order, completion scores, play/result actions and post-completion Practice handoff. | Retain. |
+| Gameplay and reveal | Difficulty is internal on both platforms. Trophy pick, decklist, saved support, peer percentages, prior picks, reporting and recap are covered by the existing parity contracts. | Correct #1958 reference; add non-rendering regressions with supplied rating metadata. Do not expose internal bands. |
+| Results and sharing | Native includes explicit guest score-to-leaderboard recovery, single/all-three Daily sharing, and next-Daily handoff. | Verify the new release candidate, including signed-in and guest flows. |
+| Practice | Same three modes and core descriptions. Web additionally advertises “Now includes Star Trek.” Native has no current-set callout on this screen. Native Elite buttons lead via Membership rather than web checkout. | Consider server-derived current-set callout (avoid hard-coded stale native copy); preserve store-safe purchase routing. |
+| Custom Practice | Same heading, explanatory sentence, set selection, presets, filter recovery, clear filters and start controls. Native already handles pending filters and “Check again.” | Retain and validate filters after an actual corpus refresh. |
+| Leaderboards | Same three format/period filters, season explanation, rating and average. Web includes public showcase achievement marks and format-specific Play/Practice links; native row type omits showcase_achievement and native list has no equivalent bottom actions. | Restore achievement and contextual action parity in a follow-up; no change to ranking or season scoring. Daily row day count is a lower-priority presentation difference. |
+| Language | Native sign-in success still says “Today's guest Daily was validated for this account.” Web guest handoff uses “Add your score to the leaderboard.” Native account-settings subtitles such as “Personalize your Pack One experience” and “Communications and visibility” are generic. | Prefer plain, outcome-specific copy, e.g. “Your Daily score is now on the leaderboard” only when ranking is confirmed; “Display name and card size”; “Emails and privacy.” |
+| Set guides | Star Trek (trk) is in native GUIDE_IDS; guides deliberately open canonical web content. | Retain; don't duplicate editorial content in the binary. |
+| My Pack One, Insights and membership | Existing December 1 redesign and grouped Practice difficulty summaries are in native source. Private aggregate difficulty and selected Practice filters are not per-pick gameplay labels. Platform billing/restore and account navigation differences are intentional. | Verify actual account states, subscriptions and compact histories on a signed candidate. |
+| Sponsorship | Explicit presenting header, responsive graphic banner, compact results and reserved leaderboard attribution now have proposed web/native renderers and campaign controls. Existing seven-slot packages remain separate. | Verify schema, eligibility, event issuance, responsive layouts, large text and screen readers using fictional artwork before authorizing real assets or delivery. |
+
+Remaining work is tracked separately from the already identified post-build native
+changes. Source review does not imply the listed changes have reached iOS 1.7 or
+Android 1.0. Do not merge this PR until checks and review pass; do not activate
+sponsorship, attach a store binary or submit a release on the strength of this
+source comparison.
+
+---
+
 # December 8, 2026: presenting-partner visual design (preview only)
 
 The [presenting-partner placement contract](SPONSORSHIP-PLACEMENTS.md#presenting-partner-visual-variant-december-8-2026)

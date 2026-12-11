@@ -58,7 +58,7 @@ export function loadHomeSponsorship(doc=document){
   return load('home','surface=home&layout=presenting-v1').then(data=>{
     const creatives={...data};
     const header=validatedCreative(creatives.presenting_home,'presenting_home'),banner=validatedCreative(creatives.home_banner,'home_banner');
-    if(!header||!banner?.presentation||header.campaign_id!==banner.campaign_id||header.sponsor!==banner.sponsor||header.expires_at!==banner.expires_at){
+    if(!header||!banner?.presentation||header.campaign_id!==banner.campaign_id||header.sponsor!==banner.sponsor||header.expires_at!==banner.expires_at||header.presentation.desktop_banner_path!==banner.presentation.desktop_banner_path||header.presentation.mobile_banner_path!==banner.presentation.mobile_banner_path){
       delete creatives.presenting_home;
       if(banner?.presentation){const {presentation,...standard}=banner;creatives.home_banner=standard;}
     }
