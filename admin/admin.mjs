@@ -321,7 +321,7 @@ async function load() {
     const area=adminArea(location.search);
     showLoading(area==='insights'?'Loading Insights…':`Loading ${ADMIN_AREAS[area]||'administration'}…`,
       area==='insights'?'Administrator access confirmed. Loading decision metrics; additional breakdowns load after the summary.':'Administrator access confirmed. Fetching section data.');
-    if(area==='overview'){await renderOverview(root,authorizedRequest,{role:access.role,isCurrent:()=>loadId===deferredLoad,onRefresh:()=>void load(),serviceRelease:adminRelease,sponsorships:access.sponsorships===true});return;}
+    if(area==='overview'){await renderOverview(root,authorizedRequest,{role:access.role,isCurrent:()=>loadId===deferredLoad,onRefresh:()=>void load(),onAccessError:error=>{if(loadId!==deferredLoad)return;++deferredLoad;if(error?.status===401)login('Your session expired. Sign in again to continue.');else if(error?.status===403)denied(session?.user);},serviceRelease:adminRelease,sponsorships:access.sponsorships===true});return;}
     if(area==='patreon'){if(access.role!=='owner'){denied(session?.user);return;}await renderPatreonPublishing(root,{ownerRequest:authorizedGrowthRequest});return;}
     if(area==='players'){await renderPlayers(root,authorizedRequest);return;}
     if(area==='growth'){await renderGrowth(root,authorizedRequest);return;}
