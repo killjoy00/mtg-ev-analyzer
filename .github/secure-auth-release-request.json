@@ -1,6 +1,6 @@
 {
   "operation": "deploy-secure-auth",
-  "reason": "Owner-approved Daily content selector activation after #2088 and #2089 acceptance. Apply the reviewed Daily content migrations, prepare and verify candidate catalogs in both environments, and verify the deployed runtime through the existing protected release. Preserve existing Practice difficulty, Google Play checkout, sponsorship, season notices and Star Trek serving.",
+  "reason": "Deploy the owner-approved Patreon draft review and editorial operations from #2103 and #2108 through the existing protected secure-account release (#2021). Apply additive migrations 0108, 0109 and 0110 and the matching runtime. Preserve current Daily selection and content, Practice difficulty, Google Play checkout, sponsorship and season settings. Keep Patreon draft review dormant until owner-local setup and acceptance; no publication, test email, backfill or receipt reset.",
   "google_play": "checkout",
   "player_daily_selection": "on",
   "player_daily_content": "on"
