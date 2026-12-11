@@ -73,3 +73,24 @@ export function acquisitionSourceMarkup(cohorts){
     (rows.map(r=>'<tr><th>'+esc(r.source==='pre_tracking'?'Before source tracking':r.source)+'</th><td>'+fmt(r.cohort_people)+'</td>'+rateCell(r,'seven_day_returned','seven_day_mature')+rateCell(r,'three_in_seven_reached','three_in_seven_mature')+'</tr>').join('')||'<tr><td colspan="4">No first-Daily cohorts.</td></tr>')+
     '</tbody></table></div><p class="subpage-help">All first-Daily source cohorts, including direct and pre-tracking play. Rates use returned / eligible, not averages of campaign percentages.</p>';
 }
+
+const activationKeys=['unlinked','previously_played','same_day','later_in_week','no_observed_first_daily'];
+export function registrationActivationMarkup(rows){
+  if(!Array.isArray(rows))return '<p class="muted">Account follow-up unavailable on the current reporting service.</p>';
+  if(!rows.every(r=>n(r.registrations)!=null&&n(r.mature)!=null&&n(r.mature)<=n(r.registrations)&&activationKeys.every(k=>n(r[k])!=null)&&activationKeys.reduce((sum,k)=>sum+n(r[k]),0)===n(r.mature)))return '<p class="error">Account follow-up counts could not be reconciled.</p>';
+  return '<div class="scroll"><table><thead><tr><th>Recorded source before registration</th><th>New accounts</th><th>7-day mature</th><th>Unlinked</th><th>Already played</th><th>Same-day first Daily</th><th>First Daily days 1–7</th><th>No observed first Daily by day 7</th></tr></thead><tbody>'+
+    (rows.map(r=>'<tr><th>'+esc(r.source==null?'All accounts':r.source==='unknown'?'Unknown':r.source)+'</th><td>'+fmt(r.registrations)+'</td><td>'+fmt(r.mature)+'</td>'+activationKeys.map(k=>'<td>'+fmt(r[k])+'</td>').join('')+'</tr>').join('')||'<tr><td colspan="8">No registrations in the selected dates.</td></tr>')+
+    '</tbody></table></div><p class="subpage-help">Accounts with a full seven-day follow-up window, using the current account link and first-ever completed Daily date. Same-day play does not prove whether registration came first. Unlinked accounts are unknown, not failed conversions. Source is the earliest recorded acquisition touch on a currently linked player before account creation; missing sources stay unknown. These are not app installs or causal conversions.</p>';
+}
+const formatName=v=>({mixed:'Regular','powered-cube':'Powered Cube',latest:'Latest Set'})[v]||String(v??'Unknown');
+const slotName=v=>({easy:'Easy',normal:'Medium · Normal',split:'Medium · Split',medium:'Medium',hard:'Hard'})[v]||String(v??'Unknown');
+const boundedPercent=v=>v==null||v===''||!Number.isFinite(Number(v))||Number(v)<0||Number(v)>100?null:Number(v);
+export function calibrationMarkup(data){
+  if(!Array.isArray(data?.rows)||n(data.eligible_answers)==null||n(data.matched_answers)==null)return '<p class="muted">Historical prediction comparison unavailable on the current reporting service or for this date range.</p>';
+  if(n(data.matched_answers)>n(data.eligible_answers)||data.rows.some(r=>n(r.answers)==null)||data.rows.reduce((sum,r)=>sum+n(r.answers),0)!==n(data.matched_answers))return '<p class="error">Prediction coverage could not be reconciled.</p>';
+  const paired=(expected,actual,suffix)=>{const e=boundedPercent(expected),a=boundedPercent(actual);if(e==null||a==null)return '<td>Unavailable</td>';const delta=a-e;return '<td>'+e.toFixed(1)+suffix+' → '+a.toFixed(1)+suffix+'<small>'+(delta>0?'+':'')+delta.toFixed(1)+(suffix?' pp':' points')+'</small></td>';};
+  return '<p class="subpage-help">'+fmt(data.matched_answers)+' of '+fmt(data.eligible_answers)+' eligible answered picks matched an original player-selection receipt. Only closed Pacific Daily dates and version/round/puzzle-matched receipts are included.</p>'+
+    '<div class="scroll"><table class="retention-grid"><thead><tr><th>Format / served difficulty</th><th>Selection model and policy</th><th>Answers</th><th>Trophy match: predicted → measured</th><th>Grade: predicted → measured</th></tr></thead><tbody>'+
+    (data.rows.map(r=>'<tr><th>'+esc(formatName(r.environment)+' / '+slotName(r.slot))+'</th><td>'+esc(r.model_version)+'<small>'+esc(r.policy_version)+' · '+esc(String(r.model_hash||'').slice(0,8))+' / '+esc(String(r.calendar_hash||'').slice(0,8))+'</small></td><td>'+fmt(r.answers)+(n(r.answers)<30?'<small>Small sample</small>':'')+'</td>'+paired(r.expected_trophy_pct,r.measured_trophy_pct,'%')+paired(r.expected_grade,r.measured_grade,'')+'</tr>').join('')||'<tr><td colspan="5">No eligible matched predictions in this range.</td></tr>')+
+    '</tbody></table></div><p class="subpage-help">Prediction averages are weighted by the same observed answers used for the measured averages, not unweighted puzzle averages. The selection model forecasts player behavior; V7 awards remain unchanged. Different model, policy, fit or calendar identities are not pooled.</p>';
+}
