@@ -8,7 +8,7 @@ import {shareFunnelMarkup} from './share-funnel-view.mjs?v=20261122-copy';
 const esc=value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;");
 const fmt=value=>value==null||!Number.isFinite(Number(value))?'Unavailable':Number(value).toLocaleString();
 const range=days=>{const to=gameDateKey(),d=new Date(to+'T12:00:00Z');d.setUTCDate(d.getUTCDate()-days+1);return {from:d.toISOString().slice(0,10),to};};
-const total=(rows,key)=>rows.reduce((sum,row)=>sum+Number(row[key]||0),0);
+const total=(rows,key)=>rows.every(row=>row[key]!=null&&row[key]!==''&&Number.isFinite(Number(row[key]))&&Number(row[key])>=0)?rows.reduce((sum,row)=>sum+Number(row[key]),0):null;
 const card=(label,value,note)=>'<div class="card"><span>'+esc(label)+'</span><strong>'+esc(value)+'</strong><small>'+esc(note)+'</small></div>';
 const source=row=>String(row.source||'direct')+(row.campaign&&row.campaign!=='(none)'?' / '+row.campaign:'');
 
