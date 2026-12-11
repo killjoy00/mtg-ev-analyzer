@@ -8,7 +8,7 @@ import {gameDateKey} from '../game-date.mjs';
 export async function runOverviewChecks(browser) {
   const page=await browser.newPage({viewport:{width:1280,height:900}});
   const errors=[],requests=[];
-  let role='owner',failReports=0,holdActivity=false,held=null;
+  let role='owner',failTrends=0,holdActivity=false,held=null;
   page.on('pageerror',error=>errors.push(error.message));
   await page.addInitScript(()=>localStorage.setItem('pack1-auth-session-v1','synthetic-overview-session'));
   await page.route('**/v1/account/session',route=>route.fulfill({json:{user:{id:'11111111-1111-4111-8111-111111111111',email:'overview@example.invalid'}}}));
@@ -18,7 +18,7 @@ export async function runOverviewChecks(browser) {
     const request=route.request(),url=new URL(request.url()),path=url.pathname;
     requests.push({path,method:request.method(),query:url.search});
     if(path==='/v1/admin/access')return route.fulfill({json:{ok:true,role}});
-    if(path==='/v1/admin/overview/trends')return route.fulfill({json:{daily:[{label:'2026-10-23',completed_runs:8,daily_players:7}],weekly:[{label:'current',observed_players:20,completed_runs:28,daily_players:14,daily_completions:20,new_accounts:7,answers:50,trophy_matches:25},{label:'previous',observed_players:10,completed_runs:14,daily_players:7,daily_completions:10,new_accounts:3,answers:40,trophy_matches:16}]}});
+    if(path==='/v1/admin/overview/trends')return route.fulfill({status:failTrends||200,json:failTrends?{error:'Synthetic trends outage'}:{daily:[{label:'2026-10-23',completed_runs:8,daily_players:7}],weekly:[{label:'current',observed_players:20,completed_runs:28,daily_players:14,daily_completions:20,new_accounts:7,answers:50,trophy_matches:25},{label:'previous',observed_players:10,completed_runs:14,daily_players:7,daily_completions:10,new_accounts:3,answers:40,trophy_matches:16}]}});
     if(path==='/v1/admin/overview/membership-platforms')return route.fulfill({json:{
       stages:[{platform:'all',basis:'all',offer_people:10,click_people:4,checkout_people:3,connection_people:1,connected_people:1,restore_people:1,verification_people:2,cancelled_people:1,failed_people:0}],
       followups:[{platform:'all',basis:'all',offer_cohort:10,mature:5,clicked:3,attempted:2,verification_marker:1,patreon_activation:1,apple_observation:0,play_observation:0,any_provider_observation:1}]
@@ -32,8 +32,10 @@ export async function runOverviewChecks(browser) {
     if(path==='/v1/admin/overview/sponsor-inventory')return route.fulfill({json:{from:url.searchParams.get('from'),to:url.searchParams.get('to'),internal_only:true,
       planning:{available:false,reason:'Insufficient coverage'},rows:[{stage:'format_home',environment:'all',platform:'all',opportunities:7,membership_eligible:3,ad_free:1,blocked:1,unknown:2},{stage:'result',environment:'all',platform:'all',opportunities:5,membership_eligible:2,ad_free:1,blocked:1,unknown:1}]}});
     if(path==='/v1/admin/overview/platform-trends')return route.fulfill({json:{rows:[{period:'day',period_start:'2026-10-19',environment:'all',platform:'all',starts:5,completions:4,active_player_ids:3,completing_player_ids:3},{period:'week',period_start:'2026-10-19',environment:'all',platform:'all',starts:5,completions:4,active_player_ids:3,completing_player_ids:3,returning_daily_identities:1}],coverage:{first_start_stamp:'2026-10-20'}}});
-    if(path==='/v1/admin/overview/platforms')return route.fulfill({json:{from:url.searchParams.get('from'),to:url.searchParams.get('to'),scope:url.searchParams.get('scope'),adoption:[{environment:'all',total_identities:4,web_only_observed:1,native_only_observed:1,web_and_native:1,unknown_only:1,ios_and_android:0,with_unknown:1}],transitions:[],rows:[
-      {environment:'all',platform:'all',run_starts:7,run_completions:5,observed_resumed_runs:2,completed_start_cohort:5,completing_linked_or_guest_identities:4},
+    if(path==='/v1/admin/overview/platforms'){
+      if(holdActivity)await new Promise(resolve=>{held=resolve;});
+      return route.fulfill({json:{from:url.searchParams.get('from'),to:url.searchParams.get('to'),scope:url.searchParams.get('scope'),adoption:[{environment:'all',total_identities:4,web_only_observed:1,native_only_observed:1,web_and_native:1,unknown_only:1,ios_and_android:0,with_unknown:1}],transitions:[],rows:[
+      {environment:'all',platform:'all',run_starts:7,run_completions:5,completing_player_ids:24,observed_resumed_runs:2,completed_start_cohort:5,completing_linked_or_guest_identities:4},
       {environment:'all',platform:'web',run_starts:5,run_completions:2,completed_start_cohort:4,completing_linked_or_guest_identities:2},
       {environment:'all',platform:'ios',run_starts:0,run_completions:2,completed_start_cohort:0,completing_linked_or_guest_identities:2},
       {environment:'all',platform:'unknown',run_starts:2,run_completions:1,completed_start_cohort:1,completing_linked_or_guest_identities:1},
@@ -41,12 +43,11 @@ export async function runOverviewChecks(browser) {
       {environment:'mixed',platform:'web',run_starts:3,run_completions:1,completed_start_cohort:2,completing_linked_or_guest_identities:1},
       {environment:'mixed',platform:'ios',run_starts:0,run_completions:1,completed_start_cohort:0,completing_linked_or_guest_identities:1},
       {environment:'mixed',platform:'unknown',run_starts:1,run_completions:1,completed_start_cohort:1,completing_linked_or_guest_identities:1},
-    ]}});
+    ]}});}
     if(path==='/v1/admin/overview/health')return route.fulfill({json:{day:'2026-10-24',dailies:['mixed','powered-cube','latest'].map(environment=>({environment,scheduled:true,picks:8})),serving:{cache_current:true,revision:'12'},attention:{failed_publications:1,urgent_reports:1}}});
 
-    if(path==='/v1/admin/player-reports/summary')return route.fulfill({status:failReports||200,json:failReports?{error:'Synthetic report outage'}:{summary:{decisions:{open:3,broken_open:1},profiles:{open:2}}}});
+    if(path==='/v1/admin/player-reports/summary')return route.fulfill({json:{summary:{decisions:{open:3,broken_open:1},profiles:{open:2}}}});
     if(path==='/v1/admin/measurements') {
-      if(holdActivity)await new Promise(resolve=>{held=resolve;});
       return route.fulfill({json:{summary:{players:35,completed_runs:6,runs:9},share_funnel:{arrivals:20,starts:12,start_pct:60}}});
     }
     if(path==='/v1/admin/measurements/habits')return route.fulfill({json:{habit_metrics:{cohorts:[{source:'reddit',campaign:'launch',cohort_people:10,next_day_returned:3,next_day_mature:8,seven_day_returned:2,seven_day_mature:5,three_in_seven_reached:1,three_in_seven_mature:4,ever_three_in_seven_people:3,ever_three_in_seven_rate:30,three_in_seven_immature:6,seven_day_immature:5,next_day_immature:2,next_day_rate:37.5,seven_day_rate:40,three_in_seven_rate:25}],daily_health:[{day:'2026-11-20',people:9}]}}});
@@ -64,17 +65,14 @@ export async function runOverviewChecks(browser) {
     await page.goto('http://127.0.0.1:4173/admin/');
     await page.getByRole('heading',{name:'Overview',exact:true}).waitFor();
     await page.getByRole('heading',{name:'Player activity'}).waitFor();
-    assert.equal(await page.locator('#overview-operations-details').evaluate(el=>el.open),false);
-    assert.equal(requests.some(r=>r.path==='/v1/admin/player-reports/summary'||r.path==='/v1/admin/overview/health'),false,'Technical reports load only on expansion');
+    assert.equal(await page.locator('#overview-operations-details, #overview-sponsor-details, #overview-campaigns, .overview-tools').count(),0);
+    assert.equal(requests.some(r=>['/v1/admin/player-reports/summary','/v1/admin/overview/health','/v1/admin/campaign-performance','/v1/admin/overview/sponsor-inventory','/v1/admin/measurements'].includes(r.path)),false,'Overview requests only player analytics');
     assert.equal(await page.locator('#admin-primary-nav a[href="?area=reports"]').count(),0);
     assert.equal(await page.locator('#overview-platform-days').inputValue(),'30');
     await page.locator('#overview-platform-trends svg[role="img"]').waitFor();
     await page.locator('#overview-trends').getByText('Daily players · 7 days',{exact:true}).waitFor();
+    await page.locator('#overview-trends .overview-metric').filter({hasText:'Daily players · 30 days'}).getByText('24',{exact:true}).waitFor();
     await page.locator('#overview-platforms > .scroll').getByText('Native, OS unknown',{exact:true}).waitFor();
-    assert.equal(requests.some(r=>r.path==='/v1/admin/overview/sponsor-inventory'),false,'Inventory loads only on expansion');
-    await page.locator('#overview-sponsor-details > summary').click();
-    await page.locator('#overview-sponsor-report').getByRole('heading',{name:'Daily results opportunities'}).waitFor();
-    await page.locator('#overview-sponsor-report').getByText('Sponsor-shareable estimate withheld:',{exact:false}).waitFor();
     await page.locator('#overview-platform-format').selectOption('mixed');
     await page.locator('#overview-platform-filter').selectOption('ios');
     assert.equal(await page.locator('#overview-platforms > .scroll tbody tr').count(),1);
@@ -83,12 +81,8 @@ export async function runOverviewChecks(browser) {
     const platformRequest=requests.filter(r=>r.path==='/v1/admin/overview/platforms').at(-1);
     const platformDates=new URLSearchParams(platformRequest.query);
     assert.equal((Date.parse(platformDates.get('to'))-Date.parse(platformDates.get('from')))/86400000,6);
+    await page.locator('#overview-platform-format').selectOption('all');
     await page.locator('#overview-platform-filter').selectOption('all');
-    await page.locator('#overview-platform-scope').selectOption('practice');
-    await page.locator('#overview-platforms').getByText('Practice · All formats',{exact:false}).waitFor();
-    assert.equal(new URLSearchParams(requests.filter(r=>r.path==='/v1/admin/overview/platforms').at(-1).query).get('scope'),'practice');
-    await page.locator('#overview-platforms').getByText('Cross-platform play and start/finish matrix').click();
-    await page.locator('#overview-platforms').getByText('Both web and native',{exact:true}).waitFor();
     await page.locator('#overview-platform-period').selectOption('week');
     await page.locator('#overview-platform-trends svg[role="img"]').waitFor();
     await page.locator('#overview-platform-trends > details > summary').click();
@@ -97,26 +91,15 @@ export async function runOverviewChecks(browser) {
     await page.locator('#overview-platform-from').fill('2026-10-10');
     await page.locator('#overview-platform-to').fill('2026-10-16');
     await page.waitForFunction(()=>document.querySelector('#overview-platforms')?.textContent.includes('Oct 10, 2026 – Oct 16, 2026'));
+    await page.locator('#overview-trends .overview-metric').filter({hasText:'Daily players · 30 days'}).getByText('24',{exact:true}).waitFor();
     await page.getByText('+100.0%',{exact:false}).first().waitFor();
-    await page.getByText('Operations and technical details',{exact:true}).click();
-    await page.getByRole('heading',{name:'Site health'}).waitFor();
-    await page.getByText('5 open reports',{exact:true}).waitFor();
-    await page.getByText('Serving verified',{exact:true}).waitFor();
-    await page.getByText('1 publication operation needs attention',{exact:true}).waitFor();
     await page.locator('#overview-retention').getByText('37.5%',{exact:false}).waitFor();
-    await page.getByText('Operations and technical details',{exact:true}).click();
     assert.equal(await page.locator('#admin-primary-nav a[aria-current="page"]').innerText(),'Overview');
     assert.equal(await page.locator('#admin-overview-link').isVisible(),false);
     assert.equal(await page.locator('#admin-area-nav a:visible').count(),0,'Home has no tab bar or redundant Overview link');
     assert.equal(await page.getByRole('link',{name:'Settings',exact:true}).isVisible(),true);
     assert.equal(requests.some(r=>r.path==='/v1/admin/team'),false,'Home never requests owner access records');
     assert.ok(requests.every(r=>r.method==='GET'),'Overview makes only read requests');
-    const measured=requests.find(r=>r.path==='/v1/admin/measurements');
-    assert.equal(new URLSearchParams(measured.query).get('from'),gameDateKey());
-    assert.equal(new URLSearchParams(measured.query).get('to'),gameDateKey());
-    assert.equal(new URLSearchParams(measured.query).get('corpus'),'all','Overview player counts span every corpus version');
-
-    // Primary destinations keep the same read-only/owner contracts.
     await page.locator('#admin-primary-nav a[href="?area=players"]').click();
     await page.getByRole('heading',{name:'Players & Retention'}).waitFor();
     await page.locator('#players-cohorts').getByText('37.5%',{exact:false}).waitFor();
@@ -125,6 +108,13 @@ export async function runOverviewChecks(browser) {
     await page.locator('#players-platform-details > summary').click();
     await page.locator('#players-platform-cohorts').getByRole('heading',{name:'First Daily starts'}).waitFor();
     await page.locator('#players-platform-cohorts').getByText('60.0% · 3 of 5 · Small sample',{exact:true}).first().waitFor();
+    await page.locator('#players-activity-details > summary').click();
+    await page.locator('#players-activity-report #overview-platforms > .scroll tbody tr').first().waitFor();
+    await page.locator('#overview-platform-scope').selectOption('practice');
+    await page.locator('#overview-platforms').getByText('Practice · All formats',{exact:false}).waitFor();
+    await page.locator('#overview-platforms').getByText('Cross-platform play and start/finish matrix').click();
+    await page.locator('#overview-platforms').getByText('Both web and native',{exact:true}).waitFor();
+    await page.locator('#players-activity-details > summary').click();
     await page.locator('#players-habit-details > summary').click();
     await page.locator('#players-habit-history').getByText('Ever 3-in-7',{exact:true}).waitFor();
     await page.locator('#players-habit-history').getByText('Rolling seven-day activity',{exact:true}).waitFor();
@@ -134,6 +124,10 @@ export async function runOverviewChecks(browser) {
     await page.locator('#admin-primary-nav a[href="?area=growth"]').click();
     await page.getByRole('heading',{name:'Marketing & Growth'}).waitFor();
     await page.getByText('reddit / launch',{exact:true}).waitFor();
+    assert.equal(requests.some(r=>r.path==='/v1/admin/overview/sponsor-inventory'),false);
+    await page.locator('#overview-sponsor-details > summary').click();
+    await page.locator('#overview-sponsor-report').getByRole('heading',{name:'Daily results opportunities'}).waitFor();
+    await page.locator('#overview-sponsor-report').getByText('Sponsor-shareable estimate withheld:',{exact:false}).waitFor();
     await page.locator('#youtube-full-report > summary').click();
     await page.locator('#youtube-full-report').getByText('92.5%',{exact:true}).waitFor();
     await page.locator('#youtube-full-report').getByText('13s',{exact:true}).waitFor();
@@ -163,8 +157,8 @@ export async function runOverviewChecks(browser) {
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),`Overview fits ${width}px`);
       await page.screenshot({path:`artifacts/ui-admin-overview-${width}.png`,fullPage:true});
     }
-    await page.getByText('Other admin tools',{exact:true}).click();
-    await page.locator('.overview-more .overview-tools a[href="?area=users"]').click();
+    await page.locator('#admin-primary-nav a[href="?area=players"]').click();
+    await page.getByRole('link',{name:'Account directory',exact:true}).click();
     await page.getByRole('heading',{name:'Users',exact:true}).waitFor();
     assert.equal(await page.locator('#admin-overview-link').getAttribute('href'),'./');
     await page.reload();
@@ -185,39 +179,32 @@ export async function runOverviewChecks(browser) {
     assert.equal(await page.locator('.puzzle-review').count(),0,'Retired experiment falls back to Overview');
     assert.equal(await page.locator('a[href="?area=puzzle-review"]').count(),0);
 
-    role='admin';failReports=503;
+    role='admin';failTrends=503;
     await page.reload();
-    await page.getByText('Operations and technical details',{exact:true}).click();
-    await page.locator('#overview-reports').getByText('Temporarily unavailable.',{exact:false}).waitFor();
-    await page.getByText('Serving verified',{exact:true}).waitFor();
+    await page.locator('#overview-trends .overview-metric').filter({hasText:'Daily players · 7 days'}).getByText('Unavailable',{exact:true}).waitFor();
+    await page.locator('#overview-platform-trends svg[role="img"]').waitFor();
     assert.equal(await page.getByRole('link',{name:'Settings',exact:true}).count(),0);
-    await page.getByText('Other admin tools',{exact:true}).click();
-    assert.equal(await page.locator('.overview-more .overview-tools a[href="?area=users"]').isVisible(),true);
-    assert.doesNotMatch(await page.locator('#overview-reports').innerText(),/0 open/);
-    failReports=0;
-    await page.getByRole('button',{name:'Refresh overview',exact:true}).click();
-    await page.getByText('Operations and technical details',{exact:true}).click();
-    await page.getByText('5 open reports',{exact:true}).waitFor();
+    failTrends=0;
+    await page.getByRole('button',{name:'Refresh',exact:true}).click();
+    await page.locator('#overview-trends').getByText('+100.0% vs previous 7 days',{exact:true}).waitFor();
 
-    failReports=401;
+    failTrends=401;
     await page.reload();
-    await page.getByText('Operations and technical details',{exact:true}).click();
     await page.getByRole('heading',{name:'Pack One administration',exact:true}).waitFor();
     assert.equal(await page.locator('#admin-overview').count(),0,'Expired access clears private overview');
     assert.equal(await page.locator('#admin-area-nav').isVisible(),false);
 
-    failReports=0;holdActivity=true;
+    failTrends=0;holdActivity=true;
     await page.reload();
     await page.getByRole('heading',{name:'Overview',exact:true}).waitFor();
-    await page.getByText('Operations and technical details',{exact:true}).click();
-    await page.getByText('5 open reports',{exact:true}).waitFor();
+    await page.locator('#overview-trends').getByText('+100.0% vs previous 7 days',{exact:true}).waitFor();
     assert.equal(typeof held,'function','Activity request is still pending');
     await page.getByRole('button',{name:'Sign out',exact:true}).click();
     await page.getByRole('heading',{name:'Pack One administration',exact:true}).waitFor();
-    const response=page.waitForResponse(r=>new URL(r.url()).pathname==='/v1/admin/measurements');
+    const response=page.waitForResponse(r=>new URL(r.url()).pathname==='/v1/admin/overview/platforms');
     held();await response;
     assert.equal(await page.locator('#admin-overview').count(),0,'Late summaries never restore a signed-out dashboard');
     assert.deepEqual(errors,[]);
-    console.log('PASS: Overview home, owner cards, direct links, browser history, responsive widths, failure isolation, and stale-response privacy.');
+    console.log('PASS: Compact Overview, detailed analytics, direct links, browser history, responsive widths, failure isolation, and stale-response privacy.');
   } finally {held?.();await page.close();}
 }
