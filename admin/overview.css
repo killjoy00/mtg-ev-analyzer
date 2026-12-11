@@ -68,3 +68,24 @@
 
 /* The relocated inventory uses the same panel palette outside Overview. */
 #growth-sponsor-inventory,.sponsorship-admin{--overview-border:#d5dbe1;--overview-accent:#1e4d7a;--overview-muted:#5f6770}#growth-sponsor-inventory .overview-panel,.sponsorship-admin .overview-panel{margin:12px 0;padding:12px}#growth-sponsor-inventory .overview-panel .scroll,.sponsorship-admin .overview-panel .scroll{max-width:100%}
+
+/* Wide Overview: one admin navigation row, without duplicating the page heading. */
+@media(min-width:1000px){
+  main:has(> #admin > #admin-overview){display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;gap:10px 12px;padding-top:12px;align-items:start}
+  main:has(> #admin > #admin-overview)>.admin-context{display:none}
+  main:has(> #admin > #admin-overview)>#admin-primary-nav{grid-column:1;grid-row:1;margin:0;padding:0;min-height:44px;min-width:0;align-self:center}
+  main:has(> #admin > #admin-overview)>#admin-area-nav{grid-column:2;grid-row:1;margin:0;padding:0;border:0;min-height:44px;align-self:center}
+  main:has(> #admin > #admin-overview)>#admin-area-nav #admin-section-label{display:none}
+  main:has(> #admin > #admin-overview)>#admin{grid-column:1/-1;grid-row:2;min-width:0}
+  .admin-overview .overview-heading{margin-bottom:8px}
+  .admin-overview .overview-heading h1{font-size:36px;line-height:1.15}
+  .admin-overview .overview-counts{margin-bottom:8px}
+  .admin-overview .overview-counts .overview-metric{padding:8px 12px}
+  .admin-overview #overview-activity-panel{padding:10px 12px;margin-bottom:8px}
+  .admin-overview .overview-activity .filters{margin-bottom:6px}
+  .admin-overview .overview-chart-area .overview-activity-chart{max-height:180px}
+  .admin-overview .overview-chart-area .admin-method{margin:6px 0 0;padding:6px 10px}
+  .admin-overview .overview-platform-area th,.admin-overview .overview-platform-area td{padding:4px 6px}
+  .admin-overview .overview-platform-area .overview-footnote{margin:5px 0 0;font-size:12px}
+  .admin-overview .overview-retention-strip{padding:6px 0}
+}
