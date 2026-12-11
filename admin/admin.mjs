@@ -1,7 +1,7 @@
-import {renderPatreonPublishing} from './patreon-publishing.mjs?v=20261124-unified';
+import {renderPatreonPublishing} from './patreon-publishing.mjs?v=20261211-admin-redesign';
 import {renderPlayers} from './players.mjs?v=20261211-admin-redesign';
 import {renderGrowth} from './growth.mjs?v=20261211-admin-redesign';
-import {renderPublishing} from './publishing.mjs?v=20261211-admin-simplify';
+import {renderPublishing} from './publishing.mjs?v=20261211-admin-redesign';
 import {renderOverview,adminArea,ADMIN_AREAS} from './overview.mjs?v=20261211-admin-redesign';
 import {renderCorpus} from './corpus.mjs?v=20261122-copy';
 import {renderUsers} from './users.mjs?v=20261207-custom-practice';
@@ -62,7 +62,7 @@ function setAuthorized(authorized,role='admin',sponsorships=false){
       ['insights','Puzzle Performance'],['publishing','Publishing'],
       ['corpus','Sets & Data'],...(role==='owner'&&sponsorships?[['sponsorships','Sponsorships']]:[]),...(role==='owner'?[['team','Settings']]:[])];
     primaryNavigation.innerHTML=items.map(([key,name])=>
-      '<a href="'+(key==='overview'?'./':'?area='+key)+'"'+(area===key?' aria-current="page"':'')+'>'+esc(name)+'</a>'
+      '<a href="'+(key==='overview'?'./':'?area='+key)+'"'+((area===key||(key==='publishing'&&['patreon','creator-challenges'].includes(area))||(key==='growth'&&area==='campaign-links'))?' aria-current="page"':'')+'>'+esc(name)+'</a>'
     ).join('');
   } else primaryNavigation.replaceChildren();
 }
