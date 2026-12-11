@@ -8,7 +8,7 @@ import {gameDateKey} from '../game-date.mjs';
 export async function runOverviewChecks(browser) {
   const page=await browser.newPage({viewport:{width:1280,height:900}});
   const errors=[],requests=[];
-  let role='owner',failTrends=0,holdActivity=false,held=null;
+  let role='owner',sponsorships=false,failTrends=0,holdActivity=false,held=null;
   page.on('pageerror',error=>errors.push(error.message));
   await page.addInitScript(()=>localStorage.setItem('pack1-auth-session-v1','synthetic-overview-session'));
   await page.route('**/v1/account/session',route=>route.fulfill({json:{user:{id:'11111111-1111-4111-8111-111111111111',email:'overview@example.invalid'}}}));
@@ -17,7 +17,7 @@ export async function runOverviewChecks(browser) {
   await page.route('**/v1/admin/**',async route=>{
     const request=route.request(),url=new URL(request.url()),path=url.pathname;
     requests.push({path,method:request.method(),query:url.search});
-    if(path==='/v1/admin/access')return route.fulfill({json:{ok:true,role}});
+    if(path==='/v1/admin/access')return route.fulfill({json:{ok:true,role,sponsorships}});
     if(path==='/v1/admin/overview/trends')return route.fulfill({status:failTrends||200,json:failTrends?{error:'Synthetic trends outage'}:{daily:[{label:'2026-10-23',completed_runs:8,daily_players:7}],weekly:[{label:'current',observed_players:20,completed_runs:28,daily_players:14,daily_completions:20,new_accounts:7,answers:50,trophy_matches:25},{label:'previous',observed_players:10,completed_runs:14,daily_players:7,daily_completions:10,new_accounts:3,answers:40,trophy_matches:16}]}});
     if(path==='/v1/admin/overview/membership-platforms')return route.fulfill({json:{
       stages:[{platform:'all',basis:'all',offer_people:10,click_people:4,checkout_people:3,connection_people:1,connected_people:1,restore_people:1,verification_people:2,cancelled_people:1,failed_people:0}],
@@ -35,7 +35,7 @@ export async function runOverviewChecks(browser) {
     if(path==='/v1/admin/overview/platforms'){
       if(holdActivity)await new Promise(resolve=>{held=resolve;});
       return route.fulfill({json:{from:url.searchParams.get('from'),to:url.searchParams.get('to'),scope:url.searchParams.get('scope'),adoption:[{environment:'all',total_identities:4,web_only_observed:1,native_only_observed:1,web_and_native:1,unknown_only:1,ios_and_android:0,with_unknown:1}],transitions:[],rows:[
-      {environment:'all',platform:'all',run_starts:7,run_completions:5,completing_player_ids:24,observed_resumed_runs:2,completed_start_cohort:5,completing_linked_or_guest_identities:4},
+      {environment:'all',platform:'all',run_starts:7,run_completions:50,completing_player_ids:24,observed_resumed_runs:2,completed_start_cohort:5,completing_linked_or_guest_identities:4},
       {environment:'all',platform:'web',run_starts:5,run_completions:2,completed_start_cohort:4,completing_linked_or_guest_identities:2},
       {environment:'all',platform:'ios',run_starts:0,run_completions:2,completed_start_cohort:0,completing_linked_or_guest_identities:2},
       {environment:'all',platform:'unknown',run_starts:2,run_completions:1,completed_start_cohort:1,completing_linked_or_guest_identities:1},
@@ -58,6 +58,7 @@ export async function runOverviewChecks(browser) {
     if(path==='/v1/admin/results-campaigns')return route.fulfill({json:{active:true,ready:true,campaigns:[]}});
     if(path==='/v1/admin/corpus')return route.fulfill({json:{sets:[{set_id:'sample',set_name:'Sample Set',status:'Live',regular_run:true,release_date:'2026-01-01'}],readiness:{ready:true,current:true}}});
     if(path==='/v1/admin/creator-challenges')return route.fulfill({json:{challenges:[{status:'published'},{status:'failed'}]}});
+    if(path==='/v1/admin/sponsorships')return route.fulfill({json:{campaigns:[],next_offset:null}});
     if(path==='/v1/admin/team')return route.fulfill({json:{members:[],invitations:[],audit:[]}});
     return route.fulfill({status:404,json:{error:'Unexpected synthetic request'}});
   });
@@ -152,9 +153,13 @@ export async function runOverviewChecks(browser) {
     await page.getByRole('heading',{name:'Overview',exact:true}).waitFor();
 
     fs.mkdirSync('artifacts',{recursive:true});
+    await page.locator('#overview-platform-trends svg[role="img"]').waitFor();
+    await page.locator('#overview-retention').getByText('37.5%',{exact:false}).waitFor();
+    await page.locator('#overview-trends .overview-metric').filter({hasText:'Daily players · 30 days'}).getByText('24',{exact:true}).waitFor();
     for(const width of [320,390,1280]) {
       await page.setViewportSize({width,height:900});
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),`Overview fits ${width}px`);
+      if(width===1280)assert.ok(await page.locator('#admin-overview').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight+1),'Complete default Overview fits a 1280 × 900 viewport');
       await page.screenshot({path:`artifacts/ui-admin-overview-${width}.png`,fullPage:true});
     }
     await page.locator('#admin-primary-nav a[href="?area=players"]').click();
@@ -179,11 +184,21 @@ export async function runOverviewChecks(browser) {
     assert.equal(await page.locator('.puzzle-review').count(),0,'Retired experiment falls back to Overview');
     assert.equal(await page.locator('a[href="?area=puzzle-review"]').count(),0);
 
+    sponsorships=true;
+    await page.reload();
+    await page.locator('#admin-primary-nav a[href="?area=sponsorships"]').click();
+    await page.getByRole('heading',{name:'Sponsorships',exact:true}).waitFor();
+    await page.getByText('Campaigns loaded.',{exact:true}).waitFor();
+    await page.locator('#overview-sponsor-details > summary').click();
+    await page.locator('#overview-sponsor-report').getByRole('heading',{name:'Daily results opportunities'}).waitFor();
+    await page.locator('#admin-overview-link').click();
+    await page.getByRole('heading',{name:'Overview',exact:true}).waitFor();
     role='admin';failTrends=503;
     await page.reload();
     await page.locator('#overview-trends .overview-metric').filter({hasText:'Daily players · 7 days'}).getByText('Unavailable',{exact:true}).waitFor();
     await page.locator('#overview-platform-trends svg[role="img"]').waitFor();
     assert.equal(await page.getByRole('link',{name:'Settings',exact:true}).count(),0);
+    assert.equal(await page.locator('#admin-primary-nav a[href="?area=sponsorships"]').count(),0);
     failTrends=0;
     await page.getByRole('button',{name:'Refresh',exact:true}).click();
     await page.locator('#overview-trends').getByText('+100.0% vs previous 7 days',{exact:true}).waitFor();
