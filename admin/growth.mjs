@@ -32,7 +32,7 @@ export function membershipPlatformMarkup(data){
 export async function renderGrowth(root,request){
   let generation=0;
   root.innerHTML='<section class="admin-growth">'+
-    '<header class="subpage-heading"><h1>Marketing &amp; Growth</h1><p class="muted">Where players came from, and whether they returned.</p></header>'+
+    '<header class="subpage-heading"><h1>Marketing &amp; Growth</h1></header>'+
     '<div class="actions admin-quick-links"><a href="?area=campaign-links">Create a tracked link</a><a href="?area=creator-challenges">Creator challenges</a><a href="?area=publishing">Publishing</a></div>'+
     '<div class="filters admin-report-filters"><label>Period <select id="growth-days"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option></select></label><button type="button" class="secondary" id="growth-refresh">Refresh</button></div>'+
     '<section class="subpage-section"><h2>Campaign activity</h2><div id="growth-summary" class="cards">Loading campaign activity…</div><p class="subpage-help" id="growth-coverage">Showing up to 80 campaigns.</p>'+
