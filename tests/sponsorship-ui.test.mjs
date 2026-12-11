@@ -42,3 +42,5 @@ test('local campaign date entry preserves stored instants and rejects clock-chan
     process.env.TZ='UTC';assert.equal(campaignDateISO('2026-12-01T09:30'),'2026-12-01T09:30:00.000Z');
   }finally{if(prior===undefined)delete process.env.TZ;else process.env.TZ=prior;}
 });
+
+test('presenting partner has explicit reservations and does not change the standard package',()=>{const normal=packageDefaults('all'),presenting=packageDefaults('presenting');assert.equal(normal.inventory.length,7);assert.equal(presenting.inventory.length,9);assert.equal(presenting.presentation.variant,'presenting-v1');assert.ok(presenting.inventory.includes('presenting_home'));assert.ok(presenting.inventory.includes('leaderboard'));assert.equal(campaignFields({presentation:presenting.presentation}).presentation.variant,'presenting-v1');});

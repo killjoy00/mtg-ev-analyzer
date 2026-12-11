@@ -1,7 +1,7 @@
 // Owner management. All untrusted text is inserted through DOM text/value APIs.
 const BASE='/v1/admin/sponsorships';
 const labels=Object.freeze({
-  home_banner:'Daily home banner',
+  home_banner:'Daily home banner',presenting_home:'Presenting partner credit',leaderboard:'Leaderboard attribution',
   'format_home:mixed':'Draft Run home card','daily_result:mixed':'Draft Run results',
   'format_home:powered-cube':'Powered Cube home card','daily_result:powered-cube':'Powered Cube results',
   'format_home:latest':'Latest Set home card','daily_result:latest':'Latest Set results',
@@ -45,11 +45,12 @@ export function campaignPriceCents(value){
   return cents;
 }
 export function campaignFields(row){
-  return Object.fromEntries(['state','sponsor','message','cta','destination','logo_path','starts_at','ends_at','inventory','price_cents'].map(k=>[k,row[k]]));
+  return Object.fromEntries(['state','sponsor','message','cta','destination','logo_path','starts_at','ends_at','inventory','price_cents','presentation'].map(k=>[k,row[k]]));
 }
 export function packageDefaults(kind){
   if(kind==='home_banner')return {inventory:['home_banner'],price_cents:0};
-  if(kind==='all')return {inventory:Object.keys(labels),price_cents:9900};
+  if(kind==='all')return {inventory:Object.keys(labels).filter(k=>!['presenting_home','leaderboard'].includes(k)),price_cents:9900};
+  if(kind==='presenting')return {inventory:[...packageDefaults('all').inventory,'presenting_home','leaderboard'],price_cents:0,presentation:{variant:'presenting-v1'}};
   if(kind==='launch')return {inventory:['home_banner','format_home:latest','daily_result:latest'],price_cents:7900};
   if(Object.hasOwn(FORMATS,kind))return {inventory:['format_home:'+kind,'daily_result:'+kind],price_cents:4900};
   throw Error('Unknown sponsorship package.');
@@ -73,13 +74,14 @@ function field(form,label,name,value,{type='text',max,required=true}={}){
 function displayPreview(target,row){
   target.replaceChildren(node('h3','Placement preview'));
   for(const slot of row.inventory||[]){
-    if(!Object.hasOwn(labels,slot))continue;
+    if(!Object.hasOwn(labels,slot)||row.presentation&&slot.startsWith('format_home:'))continue;
     const card=node('div',null,{class:'sponsor-admin-preview'});
-    card.append(node('small',labels[slot]),node('strong',(slot==='home_banner'&&row.inventory.length===7?'All three Dailies sponsored by ':(FORMATS[slot.split(':')[1]]||'Paid sponsorship')+(slot==='home_banner'?' by ':' sponsored by '))+row.sponsor));
+    card.append(node('small',labels[slot]),node('strong',(['presenting_home','leaderboard'].includes(slot)?'Presented by ':slot==='home_banner'&&row.inventory.length>=7?'All three Dailies sponsored by ':(FORMATS[slot.split(':')[1]]||'Paid sponsorship')+(slot==='home_banner'?' by ':' sponsored by '))+row.sponsor));
     if(/^\/assets\/sponsors\/[a-z0-9][a-z0-9_-]{0,110}\.(?:png|webp|jpg|jpeg)$/.test(row.logo_path||'')||/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(row.logo_path||'')){
       const image=node('img',null,{src:row.logo_path,alt:row.sponsor,loading:'lazy'});
       card.append(image);
     }
+    if(slot==='home_banner'&&row.presentation){for(const [name,path] of [['Desktop banner',row.presentation.desktop_banner_path],['Mobile banner',row.presentation.mobile_banner_path]])if(/^\/assets\/sponsors\/[a-z0-9][a-z0-9_-]{0,110}\.(?:png|webp|jpg|jpeg)$/.test(path||''))card.append(node('small',name),node('img',null,{src:path,alt:name,loading:'lazy'}));}
     if(row.message&&slot.startsWith('format_home:')===false)card.append(node('span',row.message));
     card.append(node('span',row.cta,{class:'sponsor-admin-cta'}));target.append(card);
   }
@@ -90,7 +92,7 @@ export async function renderSponsorships(root,request,{isCurrent=()=>true}={}){
   const notice=node('p','',{role:'status','aria-live':'polite'}),list=node('div'),editor=node('div'),preview=node('div'),report=node('div');
   const nav=node('div',null,{class:'sponsor-admin-actions'});
   const defaults=node('select',null,{'aria-label':'Campaign package'});
-  for(const [v,t] of [['mixed','Draft Run — $49'],['powered-cube','Powered Cube — $49'],['latest','Latest Set — $49'],['all','All Dailies — $99 intro'],['launch','Set launch — $79'],['home_banner','Home banner — custom price']]){
+  for(const [v,t] of [['mixed','Draft Run — $49'],['powered-cube','Powered Cube — $49'],['latest','Latest Set — $49'],['all','All Dailies — $99 intro'],['presenting','Presenting partner — custom price'],['launch','Set launch — $79'],['home_banner','Home banner — custom price']]){
     const opt=node('option',t,{value:v});defaults.append(opt);
   }
   nav.append(defaults,action('New draft',()=>edit(null,defaults.value)),action('Refresh campaigns',()=>void refresh()));
@@ -202,6 +204,13 @@ export async function renderSponsorships(root,request,{isCurrent=()=>true}={}){
       const label=node('label'),box=node('input',null,{type:'checkbox',name:'inventory',value:slot});
       box.checked=current.inventory.includes(slot);label.append(box,node('span',labels[slot]));placements.append(label);return box;
     });form.append(placements);
+    const presentingFields=node('fieldset');presentingFields.append(node('legend','Presenting partner artwork'),node('p','Use approved artwork hosted on Pack One. Desktop banner: 4:1. Mobile banner: 2:1. Reserve all three Dailies for presenting credit; leaderboard attribution is optional.'));
+    const artFields=Object.fromEntries([
+      ['desktop_banner_path','Desktop banner path'],['mobile_banner_path','Mobile banner path'],['dark_logo_path','Dark-theme wordmark path (optional)'],['leaderboard_logo_path','Leaderboard mark path (optional)'],['leaderboard_dark_logo_path','Dark-theme leaderboard mark path (optional)']
+    ].map(([key,label])=>[key,field(presentingFields,label,key,current.presentation?.[key],{required:false,max:140})]));
+    form.append(presentingFields);
+    const syncArt=()=>{const enabled=boxes.find(b=>b.value==='presenting_home').checked;presentingFields.hidden=!enabled;};
+    for(const box of boxes)box.addEventListener('change',syncArt);syncArt();
     const state=node('select',null,{name:'state'});
     const states=row?STATES:['draft'];
     for(const s of states){
@@ -209,7 +218,7 @@ export async function renderSponsorships(root,request,{isCurrent=()=>true}={}){
     }
     state.value=current.state;const stateLabel=node('label','Campaign state');stateLabel.append(state);form.append(stateLabel);
     const collectCreative=()=>({sponsor:sponsor.value,message:message.value,cta:cta.value,destination:destination.value,logo_path:logo.value,
-      inventory:boxes.filter(b=>b.checked).map(b=>b.value)});
+      inventory:boxes.filter(b=>b.checked).map(b=>b.value),...(boxes.some(b=>b.value==='presenting_home'&&b.checked)?{presentation:{variant:'presenting-v1',...Object.fromEntries(Object.entries(artFields).filter(([,input])=>input.value.trim()).map(([key,input])=>[key,input.value.trim()]))}}:{})});
     const collect=()=>{
       const starts_at=campaignDateISO(starts.value,originalStart),ends_at=campaignDateISO(ends.value,originalEnd);
       if(Date.parse(ends_at)<=Date.parse(starts_at))throw Error('The end date and time must be after the start.');
