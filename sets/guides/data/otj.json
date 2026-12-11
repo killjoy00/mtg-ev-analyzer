@@ -4,8 +4,8 @@
   "reviewedAt": "2026-10-18",
   "notes": [
     "Plot lets you pay for a card now and cast it on a later turn.",
-    "Targeting opponents or their cards can commit a crime.",
-    "Fixing makes splashes easier, especially in green."
+    "Removal that targets opposing creatures can also trigger your crime payoffs.",
+    "Green fixing can support a splash."
   ],
   "archetypes": [
     {
@@ -17,8 +17,8 @@
     {
       "colors": "UB",
       "name": "Crimes",
-      "plan": "Commit crimes.",
-      "detail": "Target your opponent's creatures with removal and other spells."
+      "plan": "Use targeted spells to commit crimes.",
+      "detail": "Removal can answer a threat and trigger your crime cards at the same time."
     },
     {
       "colors": "BR",
@@ -29,14 +29,14 @@
     {
       "colors": "RG",
       "name": "Ferocious",
-      "plan": "Control a four-power creature.",
-      "detail": "Pick creatures big enough to turn on your four-power cards."
+      "plan": "Build around four-power creatures.",
+      "detail": "Look for cheap ways to turn on ferocious instead of relying on expensive finishers."
     },
     {
       "colors": "GW",
       "name": "Mounts",
-      "plan": "Saddle Mounts and attack.",
-      "detail": "Draft enough creatures to saddle your Mounts."
+      "plan": "Attack with saddled Mounts.",
+      "detail": "Make sure you have enough creatures on the ground to saddle them."
     },
     {
       "colors": "WB",
@@ -65,8 +65,8 @@
     {
       "colors": "GU",
       "name": "Ramp and plot",
-      "plan": "Ramp and plot.",
-      "detail": "Leave room for blockers while you set up expensive turns."
+      "plan": "Use ramp and plot to set up big turns.",
+      "detail": "Keep cheap blockers so you can afford to spend time setting up."
     }
   ],
   "mechanics": [],

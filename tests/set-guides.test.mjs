@@ -91,3 +91,19 @@ test('published guides omit repeated promotional copy and retain their data disc
     if(guide.copyReviewedAt)assert.ok(Number.isFinite(Date.parse(guide.copyReviewedAt)));
   }
 });
+
+
+test('draft notes read as player advice and retain dated research sources',async()=>{
+  const guide=JSON.parse(await readFile('sets/guides/data/trk.json','utf8'));
+  const advice=guide.notes.join(' ');
+  assert.match(advice,/early 17Lands data/);
+  assert.match(advice,/Cloak and Phaser/);
+  assert.match(advice,/The Traveler/);
+  assert.doesNotMatch(advice,/November \d+ (?:card report|report)/i);
+  assert.ok(guide.sources.some(s=>s.label.includes('Nov 15')&&s.url.includes('mtgazone.com')));
+  assert.ok(guide.sources.some(s=>s.label.includes('Nov 20')&&s.url.includes('mtgazone.com')));
+  const dsk=JSON.parse(await readFile('sets/guides/data/dsk.json','utf8'));
+  assert.match(dsk.archetypes.find(a=>a.colors==='GW').plan,/second main phase begins/);
+  const lci=JSON.parse(await readFile('sets/guides/data/lci.json','utf8'));
+  assert.ok(lci.notes.some(n=>n.includes("Tokens don't count")));
+});

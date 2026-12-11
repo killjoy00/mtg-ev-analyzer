@@ -3,8 +3,8 @@
   "name": "Khans of Tarkir",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "The five clans share two-color bases. Take fixing early enough to cast your three-color cards.",
-    "Taplands slow you down. Morph gives you a three-mana play even before you have all your colors."
+    "Take fixing for your three-color deck before it's too late. Start with a reliable two-color base.",
+    "Morph gives you a three-mana play even if you haven't drawn all your colors yet."
   ],
   "archetypes": [
     {
@@ -22,8 +22,8 @@
     {
       "colors": "UBG",
       "name": "Sultai delve",
-      "plan": "Delve.",
-      "detail": "Draft self-mill and cheap spells to fill the graveyard."
+      "plan": "Use the graveyard to discount delve spells.",
+      "detail": "Self-mill and cheap spells help you pay for delve without waiting for extra land drops."
     },
     {
       "colors": "WBR",
@@ -34,8 +34,8 @@
     {
       "colors": "URG",
       "name": "Temur ferocious",
-      "plan": "Control a creature with four power.",
-      "detail": "Draft enough large creatures to turn on ferocious."
+      "plan": "Build around four-power creatures.",
+      "detail": "Take creatures that can turn on ferocious before you reach your expensive spells."
     }
   ],
   "mechanics": [],

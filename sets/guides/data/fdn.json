@@ -3,7 +3,7 @@
   "name": "Foundations",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Take good creatures and removal. Don't draft a synergy card unless you have the cards to make it work."
+    "Take good creatures and removal over narrow synergy cards you can't support yet."
   ],
   "archetypes": [
     {
@@ -21,8 +21,8 @@
     {
       "colors": "BR",
       "name": "Raid",
-      "plan": "Attack to trigger raid.",
-      "detail": "Pick cheap creatures that can attack early."
+      "plan": "Attack early to turn on raid.",
+      "detail": "A cheap evasive attacker can enable raid even when the ground is stalled."
     },
     {
       "colors": "RG",
@@ -51,8 +51,8 @@
     {
       "colors": "BG",
       "name": "Morbid",
-      "plan": "Trigger morbid.",
-      "detail": "Trades in combat can turn on your death triggers."
+      "plan": "Build around creatures dying.",
+      "detail": "Trade in combat to turn on morbid."
     },
     {
       "colors": "RW",
@@ -64,7 +64,7 @@
       "colors": "GU",
       "name": "Ramp",
       "plan": "Ramp into expensive spells.",
-      "detail": "Take early blockers to give yourself time."
+      "detail": "Cheap blockers buy time for your ramp spells."
     }
   ],
   "mechanics": [],

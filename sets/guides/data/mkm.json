@@ -3,15 +3,15 @@
   "name": "Murders at Karlov Manor",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Face-down disguise creatures have ward 2. Account for that when using removal.",
-    "Clues cost mana to crack, so plan when you can afford to draw the card."
+    "Disguise creatures have ward 2 while face down. Leave two extra mana if you're planning to use targeted removal on one.",
+    "Cracking a Clue costs mana. Don't leave yourself unable to cast the spells you need."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Detectives",
-      "plan": "Draft Detectives.",
-      "detail": "Investigate to make Clues for later draws."
+      "plan": "Build around Detectives and investigation.",
+      "detail": "Investigate cards help you keep drawing spells after the initial board is established."
     },
     {
       "colors": "UB",
@@ -40,14 +40,14 @@
     {
       "colors": "WB",
       "name": "Small creatures",
-      "plan": "Use creatures with power two or less.",
-      "detail": "Face-down creatures are 2/2s, so they can qualify."
+      "plan": "Build around creatures with power two or less.",
+      "detail": "Your face-down creatures are 2/2s, so they can enable these payoffs."
     },
     {
       "colors": "UR",
       "name": "Artifacts",
-      "plan": "Draft artifacts.",
-      "detail": "Clues count as artifacts until you crack them."
+      "plan": "Use Clues and other artifacts.",
+      "detail": "Keep a Clue if you need it for an artifact payoff; crack it when the card is more useful."
     },
     {
       "colors": "BG",
@@ -58,8 +58,8 @@
     {
       "colors": "RW",
       "name": "Go wide",
-      "plan": "Go wide.",
-      "detail": "Draft cheap creatures so you can attack with several of them."
+      "plan": "Attack with a wide board.",
+      "detail": "Cheap creatures let team bonuses do more damage."
     },
     {
       "colors": "GU",

@@ -3,9 +3,9 @@
   "name": "Aetherdrift",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Draft creatures to crew Vehicles and saddle Mounts.",
-    "After starting your engines, speed increases once per turn when an opponent loses life on your turn.",
-    "Exhaust gives you something to do with extra mana."
+    "Count the creatures in your deck before taking another Vehicle or Mount.",
+    "Once you've started your engines, making an opponent lose life on your turn increases your speed once that turn.",
+    "Exhaust gives you a way to spend extra mana later."
   ],
   "archetypes": [
     {
@@ -23,8 +23,8 @@
     {
       "colors": "BR",
       "name": "Max speed aggro",
-      "plan": "Attack early to gain speed.",
-      "detail": "Keep dealing damage to get to max speed."
+      "plan": "Get to max speed with early attacks.",
+      "detail": "Cheap attackers and burn keep your speed increasing even when the board stalls."
     },
     {
       "colors": "RG",
@@ -35,8 +35,8 @@
     {
       "colors": "GW",
       "name": "Vehicles and Mounts",
-      "plan": "Use Vehicles and Mounts.",
-      "detail": "Count the creatures you can tap to crew or saddle them."
+      "plan": "Crew Vehicles and saddle Mounts.",
+      "detail": "Cheap creatures let you use both without giving up all your blockers."
     },
     {
       "colors": "WB",
@@ -65,8 +65,8 @@
     {
       "colors": "GU",
       "name": "Exhaust ramp",
-      "plan": "Ramp into exhaust.",
-      "detail": "Use extra mana on exhaust abilities."
+      "plan": "Ramp and spend extra mana on exhaust.",
+      "detail": "Pick exhaust cards you can play early and activate later."
     }
   ],
   "mechanics": [],

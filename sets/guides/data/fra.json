@@ -3,16 +3,15 @@
   "name": "Reality Fracture",
   "reviewedAt": "2026-10-22",
   "notes": [
-    "The five allied pairs are Hexhaven colleges; the five enemy pairs follow individual characters.",
-    "Empower Jace adds loyalty to the same Jace token. Use it to surveil or draw cards.",
-    "Heartwood tokens make mana for early red-green ramp."
+    "Heartwood tokens help you cast expensive red-green creatures early.",
+    "The allied color pairs are Hexhaven colleges. The enemy pairs are decks built around individual characters."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Fatehold surveil",
-      "plan": "Scry and surveil.",
-      "detail": "Draft cards that reward scrying or surveilling."
+      "plan": "Build around scry and surveil.",
+      "detail": "Repeatable scry or surveil effects give you more triggers."
     },
     {
       "colors": "UB",
@@ -41,8 +40,8 @@
     {
       "colors": "WB",
       "name": "Liliana’s attrition",
-      "plan": "Attack with small creatures.",
-      "detail": "Draft cards that trigger when your creatures die."
+      "plan": "Trade small creatures for value.",
+      "detail": "Look for cards that reward your creatures dying."
     },
     {
       "colors": "UR",
@@ -53,8 +52,8 @@
     {
       "colors": "BG",
       "name": "Garruk’s bestiary",
-      "plan": "Draft creatures with useful enters abilities.",
-      "detail": "Bring them back after trading in combat."
+      "plan": "Reuse ETB effects.",
+      "detail": "Bring back creatures with useful ETB abilities after trading them off."
     },
     {
       "colors": "RW",
@@ -65,8 +64,8 @@
     {
       "colors": "GU",
       "name": "Jace’s mastery",
-      "plan": "Empower Jace.",
-      "detail": "Keep adding loyalty so you can surveil or draw more cards."
+      "plan": "Keep empowering Jace.",
+      "detail": "Adding loyalty to the same Jace token lets you keep surveilling or drawing cards."
     }
   ],
   "mechanics": [

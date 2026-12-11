@@ -4,8 +4,7 @@
   "reviewedAt": "2026-10-18",
   "notes": [
     "Roles and other tokens can pay bargain costs.",
-    "Adventures give you a spell and a card to cast later.",
-    "Aggro decks need enough early creatures."
+    "An Adventure card can give you a spell and a permanent to cast later."
   ],
   "archetypes": [
     {
@@ -29,8 +28,8 @@
     {
       "colors": "RG",
       "name": "Power four",
-      "plan": "Control a creature with four power.",
-      "detail": "Take large creatures that turn on your power-four bonuses."
+      "plan": "Build around four-power creatures.",
+      "detail": "Don't rely entirely on expensive finishers to turn on your payoffs."
     },
     {
       "colors": "GW",
@@ -41,8 +40,8 @@
     {
       "colors": "WB",
       "name": "Enchantments leaving",
-      "plan": "Trigger enchantments leaving the battlefield.",
-      "detail": "Sacrifice Roles to pay bargain costs."
+      "plan": "Use enchantments that leave the battlefield.",
+      "detail": "Sacrificing a Role can pay for bargain and trigger your enchantment payoffs."
     },
     {
       "colors": "UR",
@@ -53,8 +52,8 @@
     {
       "colors": "BG",
       "name": "Food",
-      "plan": "Make and spend Food.",
-      "detail": "Food can pay bargain costs as well as its usual activation."
+      "plan": "Use Food for more than life gain.",
+      "detail": "Food can pay bargain costs without costing you a creature."
     },
     {
       "colors": "RW",
@@ -66,7 +65,7 @@
       "colors": "GU",
       "name": "Expensive spells",
       "plan": "Ramp into expensive spells.",
-      "detail": "Take fixing and early blockers."
+      "detail": "Cheap blockers buy time for your ramp and fixing."
     }
   ],
   "mechanics": [],

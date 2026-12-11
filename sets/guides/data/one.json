@@ -3,22 +3,21 @@
   "name": "Phyrexia: All Will Be One",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Get creatures on the board early.",
-    "Corrupted turns on when an opponent has three or more poison counters.",
-    "Oil and poison decks need different cards."
+    "Corrupted turns on when your opponent has at least three poison counters.",
+    "Oil and poison decks need different cards, but proliferate can support either."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Artifacts",
-      "plan": "Attack with artifacts.",
-      "detail": "Take enough artifacts to turn on the deck's rewards."
+      "plan": "Build around artifacts.",
+      "detail": "Artifact creatures can both attack and count toward your artifact payoffs."
     },
     {
       "colors": "UB",
       "name": "Proliferate control",
-      "plan": "Proliferate while defending.",
-      "detail": "Get poison or oil counters in place before drafting lots of proliferate cards."
+      "plan": "Control the game with proliferate.",
+      "detail": "Get poison or oil counters in place before filling your deck with proliferate effects."
     },
     {
       "colors": "BR",
@@ -41,8 +40,8 @@
     {
       "colors": "WB",
       "name": "Corrupted",
-      "plan": "Get the opponent to three poison counters.",
-      "detail": "Draft toxic creatures to turn on corrupted early."
+      "plan": "Turn on corrupted early.",
+      "detail": "Cheap toxic creatures can get your opponent to three poison counters before the board stalls."
     },
     {
       "colors": "UR",
@@ -65,8 +64,8 @@
     {
       "colors": "GU",
       "name": "Proliferate tempo",
-      "plan": "Proliferate counters.",
-      "detail": "Get counters in play early and keep attacking."
+      "plan": "Grow your board with proliferate.",
+      "detail": "Get counters in play early so your proliferate spells do something."
     }
   ],
   "mechanics": [],

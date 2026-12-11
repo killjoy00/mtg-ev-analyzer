@@ -3,8 +3,8 @@
   "name": "Avatar: The Last Airbender",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Allies and Lessons appear in several color pairs.",
-    "Earthbending turns lands into creatures."
+    "Allies and Lessons can fit more than one color pair.",
+    "Earthbending turns lands into creatures, so think about which lands you can spare for combat."
   ],
   "archetypes": [
     {
@@ -34,14 +34,14 @@
     {
       "colors": "GW",
       "name": "Allies",
-      "plan": "Draft Allies.",
-      "detail": "Take Allies that work with the ones you already have."
+      "plan": "Build a deck of Allies.",
+      "detail": "Pick Allies whose abilities help the ones you've already drafted."
     },
     {
       "colors": "WB",
       "name": "Sacrifice",
-      "plan": "Sacrifice creatures.",
-      "detail": "Use tokens instead of sacrificing your best creatures."
+      "plan": "Turn expendable creatures into value.",
+      "detail": "Make tokens to pay sacrifice costs without losing your best creatures."
     },
     {
       "colors": "UR",
@@ -52,14 +52,14 @@
     {
       "colors": "BG",
       "name": "Counters",
-      "plan": "Use +1/+1 counters.",
-      "detail": "Put counters on creatures that can stick around."
+      "plan": "Build around +1/+1 counters.",
+      "detail": "Put counters on creatures that are hard to block or remove."
     },
     {
       "colors": "RW",
       "name": "Go wide",
-      "plan": "Go wide.",
-      "detail": "Use team boosts to get several attackers through."
+      "plan": "Attack with several creatures.",
+      "detail": "Team-wide pumps make cheap creatures and tokens dangerous."
     },
     {
       "colors": "GU",

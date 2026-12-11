@@ -3,9 +3,9 @@
   "name": "Duskmourn: House of Horror",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Eerie triggers when an enchantment enters or you fully unlock a Room.",
-    "Delirium needs four different card types in your graveyard.",
-    "Manifest dread puts a face-down creature on the board and another card in the graveyard."
+    "Eerie triggers when an enchantment enters under your control or you fully unlock a Room.",
+    "Delirium needs four card types in your graveyard, not four cards.",
+    "Manifest dread puts one card onto the battlefield face down and another into your graveyard."
   ],
   "archetypes": [
     {
@@ -23,8 +23,8 @@
     {
       "colors": "BR",
       "name": "Sacrifice",
-      "plan": "Sacrifice permanents.",
-      "detail": "Take fodder that draws a card or leaves something behind."
+      "plan": "Turn expendable permanents into value.",
+      "detail": "Take fodder that draws a card or leaves another permanent behind."
     },
     {
       "colors": "RG",
@@ -35,8 +35,8 @@
     {
       "colors": "GW",
       "name": "Survival",
-      "plan": "End your second main phase with survival creatures tapped.",
-      "detail": "Attack or find another way to tap them."
+      "plan": "Have your survival creatures tapped as your second main phase begins.",
+      "detail": "Attack when it's safe, or use effects that tap them without sending them into combat."
     },
     {
       "colors": "WB",
@@ -47,8 +47,8 @@
     {
       "colors": "UR",
       "name": "Rooms",
-      "plan": "Unlock Rooms.",
-      "detail": "Leave mana for the second door when building your curve."
+      "plan": "Get value out of both doors of a Room.",
+      "detail": "Don't fill your curve with Rooms you can't afford to finish unlocking."
     },
     {
       "colors": "BG",
@@ -65,8 +65,8 @@
     {
       "colors": "GU",
       "name": "Manifest dread",
-      "plan": "Manifest dread.",
-      "detail": "Draft cards that reward face-down creatures."
+      "plan": "Build around face-down creatures.",
+      "detail": "Look for cards that reward the creatures you make with manifest dread."
     }
   ],
   "mechanics": [],
@@ -74,6 +74,10 @@
     {
       "label": "Wizards of the Coast",
       "url": "https://magic.wizards.com/en/news/feature/duskmourn-house-of-horror-prerelease-and-draft-guide"
+    },
+    {
+      "label": "Wizards mechanics",
+      "url": "https://magic.wizards.com/en/news/feature/duskmourn-house-of-horror-mechanics"
     }
   ],
   "results": {

@@ -3,8 +3,8 @@
   "name": "The Lord of the Rings: Tales of Middle-earth",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "The Ring tempts you in several color pairs. Food and Army tokens have different uses.",
-    "Legendary creatures matter for cards that reward them."
+    "Food can support either life-gain or sacrifice decks.",
+    "The Ring makes its bearer legendary, even if that creature wasn't legendary before."
   ],
   "archetypes": [
     {
@@ -16,8 +16,8 @@
     {
       "colors": "UB",
       "name": "Amass control",
-      "plan": "Amass an Army while defending.",
-      "detail": "Use removal to buy time."
+      "plan": "Defend and build an Orc Army.",
+      "detail": "Use removal to buy time for your Army to get bigger."
     },
     {
       "colors": "BR",
@@ -29,7 +29,7 @@
       "colors": "RG",
       "name": "Powerful creatures",
       "plan": "Attack with large creatures.",
-      "detail": "Pick creatures that can attack through opposing blockers."
+      "detail": "Prioritize creatures that can get damage through a crowded board."
     },
     {
       "colors": "GW",
@@ -52,8 +52,8 @@
     {
       "colors": "BG",
       "name": "Food and sacrifice",
-      "plan": "Sacrifice Food and other permanents.",
-      "detail": "Food gives you something to sacrifice without losing a creature."
+      "plan": "Turn Food into sacrifice fodder.",
+      "detail": "Use Food to pay sacrifice costs without losing an attacker or blocker."
     },
     {
       "colors": "RW",
@@ -64,8 +64,8 @@
     {
       "colors": "GU",
       "name": "Scry",
-      "plan": "Scry.",
-      "detail": "Take cards that trigger when you scry, plus ways to scry."
+      "plan": "Build around scry.",
+      "detail": "Take both repeatable scry effects and cards that reward scrying."
     }
   ],
   "mechanics": [],

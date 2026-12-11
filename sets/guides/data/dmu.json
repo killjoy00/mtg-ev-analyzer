@@ -3,15 +3,15 @@
   "name": "Dominaria United",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Typed dual lands increase domain without requiring five colors of spells.",
-    "Kicker gives you a late-game option on cheap cards. Keep early plays in your deck."
+    "Dual lands with basic land types build domain even if you're only casting two colors of spells.",
+    "Cheap kicker spells give you a play early and something to spend mana on later."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Tokens and spells",
-      "plan": "Make creature tokens with spells.",
-      "detail": "Use tempo plays and team-wide bonuses."
+      "plan": "Make tokens with spells.",
+      "detail": "Team-wide pumps get better when one spell gives you several creatures."
     },
     {
       "colors": "UB",
@@ -28,14 +28,14 @@
     {
       "colors": "RG",
       "name": "Domain aggro",
-      "plan": "Attack with domain creatures.",
-      "detail": "Take typed lands to improve your domain count."
+      "plan": "Attack with domain payoffs.",
+      "detail": "Typed duals can improve your creatures without requiring you to splash another color."
     },
     {
       "colors": "GW",
       "name": "Tokens",
-      "plan": "Go wide with tokens.",
-      "detail": "Use team boosts to finish the game."
+      "plan": "Build a wide board of tokens.",
+      "detail": "Take team-wide pumps when you already have enough token makers."
     },
     {
       "colors": "WB",
@@ -65,7 +65,7 @@
       "colors": "GU",
       "name": "Domain ramp",
       "plan": "Ramp and build domain.",
-      "detail": "Draft typed lands and cheap blockers."
+      "detail": "Take typed duals and cheap blockers so your expensive domain spells have time to matter."
     }
   ],
   "mechanics": [],

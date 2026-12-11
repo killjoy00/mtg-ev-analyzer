@@ -3,15 +3,14 @@
   "name": "Secrets of Strixhaven",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Each of the five colleges uses an enemy-color pair.",
-    "Keep enough creatures for cards that reward casting spells."
+    "All five colleges use enemy-color pairs. In spell-heavy decks, keep enough creatures to benefit from those spells."
   ],
   "archetypes": [
     {
       "colors": "WB",
       "name": "Silverquill repartee",
-      "plan": "Target your creatures.",
-      "detail": "Pair cheap attackers with spells that trigger repartee."
+      "plan": "Use targeted spells to trigger repartee.",
+      "detail": "Pick cheap attackers that benefit from combat tricks."
     },
     {
       "colors": "UR",
@@ -22,8 +21,8 @@
     {
       "colors": "BG",
       "name": "Witherbloom infusion",
-      "plan": "Gain life and make Pests.",
-      "detail": "Pests can gain life and be sacrificed."
+      "plan": "Gain life and use Pest tokens.",
+      "detail": "Pests help with both life gain and sacrifice effects."
     },
     {
       "colors": "RW",
@@ -34,8 +33,8 @@
     {
       "colors": "GU",
       "name": "Quandrix increment",
-      "plan": "Grow creatures with spells.",
-      "detail": "Increment checks spell mana value against power or toughness."
+      "plan": "Build up creatures with increment.",
+      "detail": "Check your creatures' power and toughness when deciding which spell to cast."
     }
   ],
   "mechanics": [],
