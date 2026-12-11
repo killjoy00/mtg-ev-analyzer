@@ -290,6 +290,81 @@ export const AUDIENCE_METRICS_SQL=`WITH eligible_daily_sessions AS (
 SELECT coalesce((SELECT jsonb_agg(to_jsonb(w) ORDER BY w.week_start) FROM weekly_summary w),'[]'::jsonb) weekly,
   coalesce((SELECT jsonb_agg(to_jsonb(c) ORDER BY c.week_start) FROM cohort_summary c),'[]'::jsonb) cohorts`;
 
+// Read-only account follow-up; source evidence precedes registration.
+export const REGISTRATION_ACTIVATION_SQL=`WITH bounds AS (
+  SELECT $1::date from_day,$2::date to_day,(now() AT TIME ZONE 'America/Los_Angeles')::date today
+), registrations AS MATERIALIZED (
+  SELECT u.id,u."createdAt" registered_at,(u."createdAt" AT TIME ZONE 'America/Los_Angeles')::date signup_day
+  FROM neon_auth."user" u CROSS JOIN bounds b
+  WHERE u."createdAt">=(b.from_day::timestamp AT TIME ZONE 'America/Los_Angeles')
+    AND u."createdAt"<((least(b.to_day,b.today-1)+1)::timestamp AT TIME ZONE 'America/Los_Angeles')
+    AND NOT EXISTS(SELECT 1 FROM pack1_admins a WHERE a.auth_user_id=u.id)
+    AND NOT coalesce(u.name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
+    AND NOT EXISTS(SELECT 1 FROM account_links l JOIN players p ON p.id=l.player_id
+      WHERE l.auth_user_id=u.id AND coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false))
+), linked AS MATERIALIZED (
+  SELECT r.id auth_user_id,a.player_id FROM registrations r JOIN account_links a ON a.auth_user_id=r.id
+), first_daily AS (
+  SELECT l.auth_user_id,min(s.day) first_day
+  FROM linked l JOIN draft_run_sessions s ON s.player_id=l.player_id
+  WHERE s.day IS NOT NULL AND s.practice_filters IS NULL AND NOT s.measurement_qa
+    AND jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids)
+  GROUP BY l.auth_user_id
+), linked_accounts AS (
+  SELECT DISTINCT auth_user_id FROM linked
+), first_touch AS (
+  SELECT DISTINCT ON (l.auth_user_id) l.auth_user_id,coalesce(nullif(e.event_props->>'source',''),'direct') source
+  FROM linked l JOIN registrations r ON r.id=l.auth_user_id
+  JOIN analytics_events e ON e.player_id=l.player_id AND e.event_name='acquisition_touch' AND e.created_at<=r.registered_at
+  ORDER BY l.auth_user_id,e.created_at,e.id
+), classified AS (
+  SELECT coalesce(t.source,'unknown') source,r.signup_day,r.signup_day+7<b.today mature,
+    a.auth_user_id IS NOT NULL linked,f.first_day
+  FROM registrations r CROSS JOIN bounds b LEFT JOIN linked_accounts a ON a.auth_user_id=r.id
+  LEFT JOIN first_daily f ON f.auth_user_id=r.id LEFT JOIN first_touch t ON t.auth_user_id=r.id
+)
+SELECT source,count(*)::int registrations,
+  count(*) FILTER(WHERE mature)::int mature,
+  count(*) FILTER(WHERE mature AND NOT linked)::int unlinked,
+  count(*) FILTER(WHERE mature AND linked AND first_day<signup_day)::int previously_played,
+  count(*) FILTER(WHERE mature AND linked AND first_day=signup_day)::int same_day,
+  count(*) FILTER(WHERE mature AND linked AND first_day BETWEEN signup_day+1 AND signup_day+7)::int later_in_week,
+  count(*) FILTER(WHERE mature AND linked AND (first_day IS NULL OR first_day>signup_day+7))::int no_observed_first_daily
+FROM classified GROUP BY GROUPING SETS ((source),()) ORDER BY source NULLS FIRST`;
+
+// Closed game dates only; immutable version-matched selection receipts.
+export const DAILY_PREDICTION_REPORT_CTES=`, prediction_candidates AS MATERIALIZED (
+  SELECT p.environment,p.day,p.round,p.puzzle_id,p.score,p.trophy_match,
+    s.player_selection->>'model_version' model_version,s.player_selection->>'policy_version' policy_version,
+    s.player_selection->>'model_hash' model_hash,s.player_selection->>'calendar_hash' calendar_hash,
+    s.player_selection->'rounds'->(p.round-1) receipt
+  FROM primary_data p
+  LEFT JOIN draft_run_schedules s ON s.day=p.day AND s.environment=p.environment
+    AND s.corpus_version=p.corpus_version AND s.scoring_version=p.scoring_version
+    AND s.selection_version=p.selection_version AND s.difficulty_version=p.difficulty_version
+    AND s.puzzle_ids->>(p.round-1)=p.puzzle_id AND s.player_selection->>'strategy'='player'
+  WHERE p.run_type='daily' AND p.outcome='pick' AND p.score BETWEEN 0 AND 100 AND p.trophy_match IS NOT NULL
+    AND p.day<(now() AT TIME ZONE 'America/Los_Angeles')::date AND p.round BETWEEN 1 AND 8
+    AND NOT EXISTS(SELECT 1 FROM account_links a JOIN pack1_admins admin ON admin.auth_user_id=a.auth_user_id WHERE a.player_id=p.player_id)
+), prediction_values AS (
+  SELECT *,CASE WHEN jsonb_typeof(receipt->'predicted_trophy')='number' THEN (receipt->>'predicted_trophy')::numeric END predicted_trophy,
+    CASE WHEN jsonb_typeof(receipt->'predicted_score')='number' THEN (receipt->>'predicted_score')::numeric END predicted_score
+  FROM prediction_candidates
+  WHERE receipt->>'puzzle_id'=puzzle_id AND receipt->>'round'=round::text
+    AND nullif(model_version,'') IS NOT NULL AND nullif(policy_version,'') IS NOT NULL
+    AND nullif(model_hash,'') IS NOT NULL AND nullif(calendar_hash,'') IS NOT NULL
+    AND receipt->>'served_slot' IN ('easy','normal','split','hard','medium')
+), prediction_matched AS MATERIALIZED (
+  SELECT * FROM prediction_values WHERE predicted_trophy BETWEEN 0 AND 1 AND predicted_score BETWEEN predicted_trophy AND 1
+), prediction_groups AS (
+  SELECT environment,receipt->>'served_slot' slot,model_version,policy_version,model_hash,calendar_hash,count(*)::int answers,
+    count(DISTINCT (day,puzzle_id))::int puzzles,round(avg(predicted_trophy)*100,1) expected_trophy_pct,
+    round(100.0*count(*) FILTER(WHERE trophy_match)/nullif(count(*),0),1) measured_trophy_pct,
+    round(avg(predicted_score)*100,1) expected_grade,round(avg(score),1) measured_grade
+  FROM prediction_matched GROUP BY environment,receipt->>'served_slot',model_version,policy_version,model_hash,calendar_hash
+)`;
+
+
 async function account(request,query) {
   let auth;
   try {auth=await accountSession(request,query,{allowLegacy:true});}
@@ -324,7 +399,7 @@ export async function handleAdmin(request,query,readJson) {
   if(url.pathname==='/v1/admin/measurements/habits') {
     const habitMetrics=await timedAdminQuery(query,'measurements_habits','habit_metrics',HABIT_METRICS_SQL,[filters.start,filters.end]);
     const habit=habitMetrics.rows[0]||{};
-    let audience;
+    let audience,activation;
     if(url.searchParams.get('audience')==='1'){
       // Optional, bounded aggregate only on Players. Existing consumers and older
       // API releases continue to use the unchanged habits response.
@@ -336,8 +411,14 @@ export async function handleAdmin(request,query,readJson) {
         }catch{audience=null;}
       }else audience=null;
     }
+    if(url.searchParams.get('activation')==='1'){
+      if((Date.parse(filters.end)-Date.parse(filters.start))/86400000<90){
+        try{activation=(await timedAdminQuery(query,'measurements_habits','registration_activation',REGISTRATION_ACTIVATION_SQL,[filters.start,filters.end])).rows;}
+        catch{activation=null;}
+      }else activation=null;
+    }
     return {generated_at:new Date().toISOString(),corpus_scope:'all',filters:{start:filters.start,end:filters.end,corpus_scope:'all'},
-      habit_metrics:{cohorts:jsonArray(habit.cohorts),daily_health:jsonArray(habit.daily_health),...(audience!==undefined?{audience}:{})}};
+      habit_metrics:{cohorts:jsonArray(habit.cohorts),daily_health:jsonArray(habit.daily_health),...(audience!==undefined?{audience}:{}),...(activation!==undefined?{activation}:{})}};
   }
   if(url.pathname==='/v1/admin/measurements/reviews') {
     const scope=`WITH scoped AS (SELECT * ${SCOPE}), primary_data AS (SELECT * FROM scoped WHERE (observed OR outcome='pick') AND NOT is_qa AND first_encounter)`;
@@ -349,6 +430,7 @@ export async function handleAdmin(request,query,readJson) {
     return {generated_at:new Date().toISOString(),corpus_version:filters.corpus_version,filters:{...filters,params:undefined},reviews:reviews.rows};
   }
   if(url.pathname==='/v1/admin/measurements') {
+    const includeCalibration=url.searchParams.get('calibration')==='1'&&(Date.parse(filters.end)-Date.parse(filters.start))/86400000<90;
     // Apply the report filters first. The measurement view's correlated
     // history lookups repeatedly decoded wide session answers for each decision.
     // Use distinct player/puzzle keys and scan each relevant player's history
@@ -431,15 +513,17 @@ export async function handleAdmin(request,query,readJson) {
           min(first_seen_at) collection_started FROM scoped),
         summary AS (SELECT ${METRICS},count(DISTINCT session_id)::int runs,
           count(DISTINCT session_id) FILTER(WHERE run_complete)::int completed_runs FROM primary_data),
-        grouped AS (SELECT dimension,label,CASE WHEN dimension='difficulty' THEN primary_data.difficulty_version END difficulty_version,${METRICS} FROM primary_data
+        grouped AS (SELECT dimension,label,CASE WHEN dimension IN ('difficulty','environment_difficulty') THEN primary_data.difficulty_version END difficulty_version,${METRICS} FROM primary_data
           LEFT JOIN draft_run_puzzle_ratings support
             ON support.puzzle_id=primary_data.puzzle_id AND support.difficulty_version='support-ratio-v1'
           CROSS JOIN LATERAL (VALUES ('difficulty',coalesce(primary_data.band,'unrated')),('set',set_id),('pick',pick_number::text),
-          ('round',round::text),('environment',primary_data.environment),('source_event',source_event_type),('trophy_support',${TROPHY_SUPPORT_BRACKET_SQL}),
+          ('round',round::text),('environment',primary_data.environment),('environment_difficulty',primary_data.environment||' / '||coalesce(primary_data.band,'unrated')),('source_event',source_event_type),('trophy_support',${TROPHY_SUPPORT_BRACKET_SQL}),
           ('version',selection_version||' / '||scoring_version||' / '||primary_data.difficulty_version)) dimensions(dimension,label)
-          GROUP BY dimension,label,CASE WHEN dimension='difficulty' THEN primary_data.difficulty_version END)
+          GROUP BY dimension,label,CASE WHEN dimension IN ('difficulty','environment_difficulty') THEN primary_data.difficulty_version END)
+        ${includeCalibration?DAILY_PREDICTION_REPORT_CTES:''}
         SELECT row_to_json(coverage) coverage,row_to_json(summary) summary,
           coalesce((SELECT json_agg(to_jsonb(g) ORDER BY g.dimension,g.difficulty_version,g.label) FROM grouped g),'[]'::json) groups
+        ${includeCalibration?`,json_build_object('eligible_answers',(SELECT count(*)::int FROM prediction_candidates),'matched_answers',(SELECT count(*)::int FROM prediction_matched),'rows',coalesce((SELECT json_agg(to_jsonb(p) ORDER BY p.environment,p.slot,p.model_hash,p.calendar_hash) FROM prediction_groups p),'[]'::json)) calibration`:''}
         FROM coverage CROSS JOIN summary`,filters.params),
       timedAdminQuery(query,'measurements','set_options','SELECT set_id FROM draft_run_environment_policy ORDER BY set_id'),
       // The share funnel counts players, so it spans every corpus version:
@@ -495,7 +579,7 @@ export async function handleAdmin(request,query,readJson) {
         [filters.start,filters.end,filters.environment])
     ]);
     return {generated_at:new Date().toISOString(),corpus_version:filters.corpus_version,filters:{...filters,params:undefined},coverage:jsonObject(aggregates.rows[0]?.coverage),summary:jsonObject(aggregates.rows[0]?.summary),share_funnel:shareFunnel.rows[0],
-      groups:jsonArray(aggregates.rows[0]?.groups),sets:options.rows.map(r=>r.set_id),reviews_deferred:true,habit_metrics_deferred:true,
+      groups:jsonArray(aggregates.rows[0]?.groups),...(includeCalibration&&aggregates.rows[0]?.calibration!=null?{calibration:jsonObject(aggregates.rows[0].calibration)}:{}),sets:options.rows.map(r=>r.set_id),reviews_deferred:true,habit_metrics_deferred:true,
       definitions:{scope:'Decision and review metrics are scoped to sessions on the current parent corpus unless corpus=all is requested, because the model and ratings change with each corpus. Historical measurements remain stored. Result-share and Daily habit metrics count players on every corpus version, so corpus releases do not reset them.',primary:'First recorded encounter per player and puzzle in the selected corpus; viewed on web/native or confirmed by a submitted pick; QA excluded. Timing requires a recorded view.',abandonment:'Unfinished run with an open viewed decision and no activity for 24 hours. A return removes this classification.',timing:'Client-reported foreground time; missing for reloads, multiple tabs, old clients, or invalid timing. This is not a trusted gameplay score.',sample:'Fewer than 30 answers is an early signal, not a calibrated difficulty estimate.',review:'Decisions with at least five first-encounter answers; model disagreement first, then sample size.',habit_person:'Habit metrics count linked accounts as one person after identity merges; guests remain one browser/player identity.',habit_completion:'A Daily day is one or more completed Mixed, Powered Cube, or Latest Set sessions on the stored Pacific Daily date. Multiple Dailies on one date count once.',habit_exclusions:'All habit metrics exclude measurement-QA sessions, QA-pattern display names, and players linked to Pack One admin accounts.',habit_maturity:'Next-day, 7-day, and 3-in-7 rates include only cohorts whose full measurement window has closed; immature cohort counts are shown separately.',habit_attribution:'First touch is the earliest acquisition event for the merged player. Earlier product activity is pre_tracking; missing post-launch attribution is direct. Campaign is (none) when absent.',habit_ever:'Ever 3-in-7 is a lifetime observed status as of report generation, not a fixed-horizon cohort rate. Daily health counts people with 3+ distinct Daily days in each trailing seven-day window.'}};
   }
   const match=url.pathname.match(/^\/v1\/admin\/decisions\/([a-f0-9]{32})$/);
