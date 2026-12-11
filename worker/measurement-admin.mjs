@@ -215,6 +215,81 @@ const HABIT_METRICS_SQL=`WITH eligible_daily_sessions AS (
 SELECT
   coalesce((SELECT jsonb_agg(to_jsonb(c) ORDER BY c.source,c.campaign) FROM cohort_summary c),'[]'::jsonb) cohorts,
   coalesce((SELECT jsonb_agg(to_jsonb(h) ORDER BY h.day) FROM daily_health h),'[]'::jsonb) daily_health`;
+
+// Identical all-corpus Daily eligibility and linked-identity contract as Habits.
+// Complete Pacific dates only; prior calendar week determines returning status.
+export const AUDIENCE_METRICS_SQL=`WITH eligible_daily_sessions AS (
+  SELECT s.id,s.player_id,coalesce(a.auth_user_id::text,'guest:'||s.player_id::text) person_id,s.day,s.created_at
+  FROM draft_run_sessions s
+  JOIN players p ON p.id=s.player_id
+  LEFT JOIN account_links a ON a.player_id=s.player_id
+  WHERE s.day IS NOT NULL
+    AND jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids)
+    AND s.practice_filters IS NULL AND NOT s.measurement_qa
+    AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
+    AND NOT EXISTS (
+      SELECT 1 FROM account_links admin_link JOIN pack1_admins admin ON admin.auth_user_id=admin_link.auth_user_id
+      WHERE admin_link.player_id=s.player_id
+    )
+), completed_days AS (
+  SELECT person_id,(min(player_id::text))::uuid player_id,day,min(created_at) completed_at
+  FROM eligible_daily_sessions GROUP BY person_id,day
+), first_daily AS (
+  SELECT person_id,(min(player_id::text))::uuid player_id,min(day) first_day
+  FROM completed_days GROUP BY person_id
+), bounds AS (
+  SELECT $1::date from_day,least($2::date,(now() AT TIME ZONE 'America/Los_Angeles')::date-1) last_day,
+    (now() AT TIME ZONE 'America/Los_Angeles')::date-1 observed_through
+), week_keys AS (
+  SELECT w::date week_start,greatest(w::date,b.from_day) covered_from,least(w::date+6,b.last_day) covered_to
+  FROM bounds b CROSS JOIN LATERAL generate_series(date_trunc('week',b.from_day::timestamp),date_trunc('week',b.last_day::timestamp),interval '7 days') w
+  WHERE b.last_day>=b.from_day
+), weekly_seen AS MATERIALIZED (
+  SELECT d.person_id,date_trunc('week',d.day::timestamp)::date week_start,
+    count(*) FILTER(WHERE d.day>=b.from_day)::int active_days
+  FROM completed_days d CROSS JOIN bounds b
+  WHERE d.day BETWEEN date_trunc('week',b.from_day::timestamp)::date-7 AND b.last_day
+  GROUP BY d.person_id,date_trunc('week',d.day::timestamp)::date
+), weekly_history AS (
+  SELECT *,lag(week_start) OVER(PARTITION BY person_id ORDER BY week_start) previous_week FROM weekly_seen
+), weekly_summary AS (
+  SELECT k.week_start::text week_start,k.covered_from::text covered_from,k.covered_to::text covered_to,
+    count(h.person_id)::int players,
+    count(h.person_id) FILTER(WHERE f.first_day BETWEEN k.week_start AND k.week_start+6)::int new_players,
+    count(h.person_id) FILTER(WHERE f.first_day<k.week_start AND h.previous_week=k.week_start-7)::int retained_players,
+    count(h.person_id) FILTER(WHERE f.first_day<k.week_start AND h.previous_week IS DISTINCT FROM k.week_start-7)::int reactivated_players,
+    count(h.person_id) FILTER(WHERE h.active_days=1)::int days_1,
+    count(h.person_id) FILTER(WHERE h.active_days=2)::int days_2,
+    count(h.person_id) FILTER(WHERE h.active_days=3)::int days_3,
+    count(h.person_id) FILTER(WHERE h.active_days>=4)::int days_4_plus
+  FROM week_keys k LEFT JOIN weekly_history h ON h.week_start=k.week_start AND h.active_days>0
+  LEFT JOIN first_daily f ON f.person_id=h.person_id
+  GROUP BY k.week_start,k.covered_from,k.covered_to
+), cohort_members AS MATERIALIZED (
+  SELECT f.person_id,f.first_day FROM first_daily f CROSS JOIN bounds b WHERE f.first_day BETWEEN b.from_day AND b.last_day
+), cohort_followup AS (
+  SELECT f.person_id,f.first_day,
+    bool_or(d.day BETWEEN f.first_day+7 AND f.first_day+13) w1,
+    bool_or(d.day BETWEEN f.first_day+14 AND f.first_day+20) w2,
+    bool_or(d.day BETWEEN f.first_day+21 AND f.first_day+27) w3,
+    bool_or(d.day BETWEEN f.first_day+28 AND f.first_day+34) w4
+  FROM cohort_members f LEFT JOIN completed_days d ON d.person_id=f.person_id AND d.day BETWEEN f.first_day+7 AND f.first_day+34
+  GROUP BY f.person_id,f.first_day
+), cohort_summary AS (
+  SELECT date_trunc('week',f.first_day::timestamp)::date::text week_start,count(*)::int players,
+    count(*) FILTER(WHERE f.first_day+13<=b.observed_through)::int w1_mature,
+    count(*) FILTER(WHERE f.first_day+13<=b.observed_through AND f.w1)::int w1_returned,
+    count(*) FILTER(WHERE f.first_day+20<=b.observed_through)::int w2_mature,
+    count(*) FILTER(WHERE f.first_day+20<=b.observed_through AND f.w2)::int w2_returned,
+    count(*) FILTER(WHERE f.first_day+27<=b.observed_through)::int w3_mature,
+    count(*) FILTER(WHERE f.first_day+27<=b.observed_through AND f.w3)::int w3_returned,
+    count(*) FILTER(WHERE f.first_day+34<=b.observed_through)::int w4_mature,
+    count(*) FILTER(WHERE f.first_day+34<=b.observed_through AND f.w4)::int w4_returned
+  FROM cohort_followup f CROSS JOIN bounds b GROUP BY date_trunc('week',f.first_day::timestamp)::date
+)
+SELECT coalesce((SELECT jsonb_agg(to_jsonb(w) ORDER BY w.week_start) FROM weekly_summary w),'[]'::jsonb) weekly,
+  coalesce((SELECT jsonb_agg(to_jsonb(c) ORDER BY c.week_start) FROM cohort_summary c),'[]'::jsonb) cohorts`;
+
 async function account(request,query) {
   let auth;
   try {auth=await accountSession(request,query,{allowLegacy:true});}
@@ -249,8 +324,20 @@ export async function handleAdmin(request,query,readJson) {
   if(url.pathname==='/v1/admin/measurements/habits') {
     const habitMetrics=await timedAdminQuery(query,'measurements_habits','habit_metrics',HABIT_METRICS_SQL,[filters.start,filters.end]);
     const habit=habitMetrics.rows[0]||{};
+    let audience;
+    if(url.searchParams.get('audience')==='1'){
+      // Optional, bounded aggregate only on Players. Existing consumers and older
+      // API releases continue to use the unchanged habits response.
+      if((Date.parse(filters.end)-Date.parse(filters.start))/86400000<90){
+        try {
+          const result=await timedAdminQuery(query,'measurements_habits','weekly_audience',AUDIENCE_METRICS_SQL,[filters.start,filters.end]);
+          const row=result.rows[0];
+          audience=row?{weekly:jsonArray(row.weekly),cohorts:jsonArray(row.cohorts)}:null;
+        }catch{audience=null;}
+      }else audience=null;
+    }
     return {generated_at:new Date().toISOString(),corpus_scope:'all',filters:{start:filters.start,end:filters.end,corpus_scope:'all'},
-      habit_metrics:{cohorts:jsonArray(habit.cohorts),daily_health:jsonArray(habit.daily_health)}};
+      habit_metrics:{cohorts:jsonArray(habit.cohorts),daily_health:jsonArray(habit.daily_health),...(audience!==undefined?{audience}:{})}};
   }
   if(url.pathname==='/v1/admin/measurements/reviews') {
     const scope=`WITH scoped AS (SELECT * ${SCOPE}), primary_data AS (SELECT * FROM scoped WHERE (observed OR outcome='pick') AND NOT is_qa AND first_encounter)`;
@@ -348,7 +435,7 @@ export async function handleAdmin(request,query,readJson) {
           LEFT JOIN draft_run_puzzle_ratings support
             ON support.puzzle_id=primary_data.puzzle_id AND support.difficulty_version='support-ratio-v1'
           CROSS JOIN LATERAL (VALUES ('difficulty',coalesce(primary_data.band,'unrated')),('set',set_id),('pick',pick_number::text),
-          ('round',round::text),('source_event',source_event_type),('trophy_support',${TROPHY_SUPPORT_BRACKET_SQL}),
+          ('round',round::text),('environment',primary_data.environment),('source_event',source_event_type),('trophy_support',${TROPHY_SUPPORT_BRACKET_SQL}),
           ('version',selection_version||' / '||scoring_version||' / '||primary_data.difficulty_version)) dimensions(dimension,label)
           GROUP BY dimension,label,CASE WHEN dimension='difficulty' THEN primary_data.difficulty_version END)
         SELECT row_to_json(coverage) coverage,row_to_json(summary) summary,
