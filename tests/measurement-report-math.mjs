@@ -307,7 +307,7 @@ try {
    return id;
  };
  const habitUrl=(from=firstDay,to=pacificToday)=>`https://packone.pro/v1/admin/measurements/habits?from=${from}&to=${to}`;
- const habitBefore=await handleAdmin(new Request(habitUrl(),{headers:{'x-pack1-auth-session':token}}),query,readJson);
+ const habitBefore=await handleAdmin(new Request(habitUrl()+'&audience=1',{headers:{'x-pack1-auth-session':token}}),query,readJson);
  const beforeCohorts=habitBefore.habit_metrics?.cohorts||[];
  const beforePre=beforeCohorts.filter(r=>r.source==='pre_tracking').reduce((n,r)=>n+Number(r.cohort_people||0),0);
  const beforeDirectNone=beforeCohorts.filter(r=>r.source==='direct'&&r.campaign==='(none)').reduce((n,r)=>n+Number(r.cohort_people||0),0);
@@ -386,7 +386,13 @@ try {
  const immatureSource='immature_'+tag,immatureCampaign='open_'+tag,immature=await addPlayer('Habit immature '+tag);
  await touch(immature.player,{source:immatureSource,campaign:immatureCampaign},afterTracking(1));await completeDaily(immature.player,crossDay,'mixed');
 
- const habitAfter=await handleAdmin(new Request(habitUrl(),{headers:{'x-pack1-auth-session':token}}),query,readJson);
+ // Longer follow-up: same-day fixture returns in the next and following weeks.
+ // A different fixture skips a full week, then reactivates. Neither changes
+ // the earlier next-day/3-in-7 assertions.
+ await completeDaily(sameDay.player,isoDay(firstDay,7),'mixed');
+ await completeDaily(sameDay.player,isoDay(firstDay,14),'mixed');
+ await completeDaily(pre.player,isoDay(firstDay,14),'mixed');
+ const habitAfter=await handleAdmin(new Request(habitUrl()+'&audience=1',{headers:{'x-pack1-auth-session':token}}),query,readJson);
  const cohorts=habitAfter.habit_metrics.cohorts||[],row=(source,campaign)=>cohorts.find(r=>r.source===source&&r.campaign===campaign);
  const afterDirectNone=cohorts.filter(r=>r.source==='direct'&&r.campaign==='(none)').reduce((n,r)=>n+Number(r.cohort_people||0),0);
  assert.equal(afterDirectNone,beforeDirectNone+1,'untagged direct first touch is retained');
@@ -402,7 +408,41 @@ try {
  const immatureRow=row(immatureSource,immatureCampaign);assert.ok(immatureRow);assert.equal(Number(immatureRow.next_day_mature),0);assert.equal(Number(immatureRow.next_day_immature),1);assert.equal(immatureRow.next_day_rate,null);assert.equal(Number(immatureRow.seven_day_mature),0);assert.equal(Number(immatureRow.three_in_seven_mature),0);
  const health=(habitAfter.habit_metrics.daily_health||[]).find(r=>r.day===sixthDay);assert.ok(health&&Number(health.people)>=1,'daily health reports people at 3+ distinct Daily days in the trailing seven days');
 
- console.log('PASS: decision math plus launch habit cohorts, exclusions, attribution, maturity, Pacific bucketing and person counting.');
+
+ const beforeAudience=habitBefore.habit_metrics.audience,afterAudience=habitAfter.habit_metrics.audience;
+ assert.ok(beforeAudience&&afterAudience,'optional audience aggregation must execute successfully in PostgreSQL');
+ const monday=value=>{const d=new Date(value+'T12:00:00Z');return isoDay(value,-((d.getUTCDay()+6)%7));};
+ const firstWeek=monday(firstDay),firstCohort=afterAudience.cohorts.find(r=>r.week_start===firstWeek);
+ const priorCohort=beforeAudience.cohorts.find(r=>r.week_start===firstWeek)||{};
+ assert.equal(Number(firstCohort.players)-Number(priorCohort.players||0),7,'first week cohort counts merged identity once, excludes QA/admin, and ignores three same-day runs');
+ assert.equal(Number(firstCohort.w1_mature)-Number(priorCohort.w1_mature||0),7);
+ assert.equal(Number(firstCohort.w1_returned)-Number(priorCohort.w1_returned||0),1,'days 7–13 only');
+ assert.equal(Number(firstCohort.w2_mature)-Number(priorCohort.w2_mature||0),0,'a week ending today is not mature');
+ // Independently construct the expected contributions of fixture identities.
+ const fixtureDays=[[firstDay],[firstDay,nextDay,isoDay(firstDay,7),isoDay(firstDay,14)],[firstDay,isoDay(firstDay,14)],[firstDay,nextDay],[firstDay],[firstDay],[firstDay,nextDay,sixthDay],[crossDay],[crossDay]];
+ const expected=new Map();
+ for(const dates of fixtureDays){
+   const groups=new Map();
+   for(const date of new Set(dates)){const week=monday(date);groups.set(week,(groups.get(week)||0)+1);}
+   const first=monday(dates[0]);
+   for(const [week,days] of groups){
+     const v=expected.get(week)||{players:0,new_players:0,retained_players:0,reactivated_players:0,days_1:0,days_2:0,days_3:0,days_4_plus:0};
+     v.players++;v[week===first?'new_players':groups.has(isoDay(week,-7))?'retained_players':'reactivated_players']++;
+     v[days>=4?'days_4_plus':'days_'+days]++;expected.set(week,v);
+   }
+ }
+ for(const [week,fields] of expected){
+   const after=afterAudience.weekly.find(r=>r.week_start===week),before=beforeAudience.weekly.find(r=>r.week_start===week)||{};
+   assert.ok(after,'calendar week present');
+   for(const [key,value] of Object.entries(fields))assert.equal(Number(after[key])-Number(before[key]||0),value,'audience partition '+week+' '+key);
+ }
+ for(const r of afterAudience.weekly){
+   assert.equal(r.players,r.new_players+r.retained_players+r.reactivated_players);
+   assert.equal(r.players,r.days_1+r.days_2+r.days_3+r.days_4_plus);
+ }
+ assert.equal(crossOnly.habit_metrics.audience,undefined,'existing consumers do not pay for optional audience query');
+
+ console.log('PASS: decision math plus launch habit cohorts, exclusions, attribution, maturity, Pacific bucketing, person counting and exact weekly audience partitions.');
 } finally {
  if(reportExtraSessions.length){
    const names='{'+reportExtraSessions.join(',')+'}';
