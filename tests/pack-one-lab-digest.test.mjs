@@ -116,13 +116,11 @@ test('live path uses read-only repeatable research and only scoped research rece
  assert.ok(queries.indexOf('COMMIT')<queries.findIndex(s=>s.startsWith('INSERT')));
  assert.ok(queries.filter(s=>/^(INSERT|UPDATE)/.test(s)).every(s=>s.includes('public.pack1_lab_research')));
 });
-test('protected environment and separate weekly activation',()=>{
+test('retired digest cannot schedule, access credentials, or send a test on push',()=>{
  const workflow=readFileSync(new URL('../.github/workflows/pack-one-lab-digest.yml',import.meta.url),'utf8');
- assert.match(workflow,/environment: pack-one-mobile-release/);
- assert.match(workflow,/github\.event_name != 'pull_request'/);
- assert.equal((workflow.match(/secrets\.PACK1_LAB_RESEND_API_KEY \|\| secrets\.PACK1_ACCOUNT_DELETE_RESEND_API_KEY/g)||[]).length,2);
- assert.doesNotMatch(workflow,/secrets\.PACK1_AUTH_RESEND_API_KEY|secure-auth-release\.yml|deploy-functions\.yml/);
- assert.doesNotMatch(workflow,/PACK1_LAB_REVIEW_ENABLED=true|PACK1_LAB_SAMPLE_MODE=true|pack-one-lab-weekly\.mjs/);
+ assert.match(workflow,/pull_request:/);
+ assert.doesNotMatch(workflow,/\b(?:schedule|push|workflow_dispatch|environment):|secrets\./m);
  const cfg=JSON.parse(readFileSync(new URL('../.github/pack-one-lab-digest.json',import.meta.url),'utf8'));
- assert.equal(typeof cfg.enabled,'boolean');
+ assert.deepEqual(cfg,{enabled:false,test_token:null});
+ for(const event of ['push','schedule','workflow_dispatch'])assert.equal(admission(cfg,{event,schedule:'17 14 * * 3',now:new Date('2026-12-02T14:25Z')}),null);
 });
