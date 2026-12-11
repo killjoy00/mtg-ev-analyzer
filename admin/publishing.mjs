@@ -6,12 +6,12 @@ export async function renderPublishing(root,request,growthRequest,{owner=false}=
   root.innerHTML='<section class="admin-publishing">'+
     '<header class="subpage-heading"><h1>Publishing</h1></header>'+
     '<section class="subpage-section"><h2>Channels</h2>'+
-      '<div class="admin-shortcuts">'+
+      '<div class="actions admin-quick-links">'+
       '<a href="?area=creator-challenges"><strong>Creator challenges</strong></a>'+
       (owner?'<a href="?area=patreon"><strong>Patreon</strong></a>':'')+
       '<a href="https://github.com/killjoy00/mtg-ev-analyzer/actions/workflows/daily-social-post.yml" target="_blank" rel="noopener noreferrer"><strong>Daily social workflow history</strong></a>'+
       '</div><div id="publishing-creators">Loading creator publication status…</div></section>'+
-    (owner?'<section class="subpage-section"><h2>Email subscriptions</h2><div id="publishing-optins">Loading preferences…</div><p class="subpage-help">These show saved email choices, not guaranteed recipients. Delivery eligibility is shown below.</p></section>'+
+    (owner?'<section class="subpage-section"><h2>Email subscriptions</h2><div id="publishing-optins">Loading preferences…</div><p class="subpage-help">Saved preferences; eligible recipients are shown below.</p></section>'+
       '<section class="subpage-section" id="publishing-emails"><div id="publishing-email-controls">Loading email controls…</div></section>':'')+
     '</section>';
   const jobs=[
