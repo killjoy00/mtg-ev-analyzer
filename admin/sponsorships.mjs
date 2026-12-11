@@ -1,4 +1,4 @@
-import {renderSponsorInventory} from './overview.mjs?v=20261211-compact';
+import {renderSponsorInventory} from './overview.mjs?v=20261211-inventory';
 // Owner management. All untrusted text is inserted through DOM text/value APIs.
 const BASE='/v1/admin/sponsorships';
 const labels=Object.freeze({
