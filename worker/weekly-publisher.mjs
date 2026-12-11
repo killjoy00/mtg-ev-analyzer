@@ -9,6 +9,7 @@ import {labDeviceAction} from './lab-publisher.mjs';
 import {nativeAdminAction,nativeDeviceAction} from './weekly-native-publisher.mjs';
 import {nativePickDeviceAction} from './native-pick-publisher.mjs';
 import {draftReviewPolicy,draftReviewDevice,draftReviewAdmin,draftWriteAction,automaticMutation} from './patreon-draft-review.mjs';
+import {editorialPreparationAllowed} from './patreon-editorial-operations.mjs';
 import {findPublishedPatreonPost} from '../patreon-post-read.mjs';
 import {buildRemotePresentation} from '../scripts/pack-one-remote-presentation.mjs';
 import {PRESENTATION_VERSION,presentationKind,presentationTicketVersion,validatePresentation} from '../patreon-presentation-contract.mjs';
@@ -71,7 +72,7 @@ async function pairAdmin(request,{query,authAdmin,readJson,env,find,clock}){
  }
  if(request.method!=='POST')safe('not-found',404);
  const body=await readJson(request);
- if(typeof body.action==='string'&&body.action.startsWith('draft-admin-'))return draftReviewAdmin(body,{query,owner,env,policy:await draftReviewPolicy(query)});
+ if(typeof body.action==='string'&&body.action.startsWith('draft-admin-'))return draftReviewAdmin(body,{query,owner,env,clock,policy:await draftReviewPolicy(query)});
  if(typeof body.action==='string'&&body.action.startsWith('native-admin-'))return nativeAdminAction(body,{query,find,clock});
  if(typeof body.action==='string'&&body.action.startsWith('season-admin-'))return seasonAdminAction(body,{query,clock});
  fields(body,['action','noticeConfirmed']);
@@ -146,6 +147,7 @@ async function device(request,{query,readJson,env,find,clock,collect}){
     if(remoteKind&&nativeAction.endsWith('-prepare')){
      if(body.presentation_version!==PRESENTATION_VERSION)safe('presentation-update-required',409);
      delete body.presentation_version;
+     if(!await editorialPreparationAllowed(query,remoteKind,now))return {status:'native-disabled'};
     }
     if(remoteKind&&nativeAction.endsWith('-claim')){
      const d=openSnapshot(body.ticket,env,{tokenHash,now,expectedVersion:presentationTicketVersion(remoteKind)});
