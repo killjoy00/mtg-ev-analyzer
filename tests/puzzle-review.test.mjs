@@ -223,9 +223,9 @@ test('exported results keep the rater\'s rating separate from the support diffic
   assert.equal(out.summary.land_probe.pass,true);
 });
 
-test('puzzle review is a registered admin area with a return destination and overview card',()=>{
-  assert.equal(ADMIN_AREAS['puzzle-review'],'Puzzle Review');
-  assert.equal(adminArea('?area=puzzle-review'),'puzzle-review');
-  assert.equal(sanitizeAdminDestination('/admin/?area=puzzle-review'),'/admin/?area=puzzle-review');
-  assert.ok(overviewMarkup({}).includes('?area=puzzle-review'));
+test('retired puzzle review has no active admin area, return destination or overview card',()=>{
+  assert.equal(ADMIN_AREAS['puzzle-review'],undefined);
+  assert.equal(adminArea('?area=puzzle-review'),'overview');
+  assert.equal(sanitizeAdminDestination('/admin/?area=puzzle-review'),null);
+  assert.ok(!overviewMarkup({}).includes('?area=puzzle-review'));
 });
