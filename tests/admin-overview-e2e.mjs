@@ -50,7 +50,7 @@ export async function runOverviewChecks(browser) {
     if(path==='/v1/admin/measurements') {
       return route.fulfill({json:{summary:{players:35,completed_runs:6,runs:9},share_funnel:{arrivals:20,starts:12,start_pct:60}}});
     }
-    if(path==='/v1/admin/measurements/habits')return route.fulfill({json:{habit_metrics:{cohorts:[{source:'reddit',campaign:'launch',cohort_people:10,next_day_returned:3,next_day_mature:8,seven_day_returned:2,seven_day_mature:5,three_in_seven_reached:1,three_in_seven_mature:4,ever_three_in_seven_people:3,ever_three_in_seven_rate:30,three_in_seven_immature:6,seven_day_immature:5,next_day_immature:2,next_day_rate:37.5,seven_day_rate:40,three_in_seven_rate:25}],daily_health:[{day:'2026-11-20',people:9}]}}});
+    if(path==='/v1/admin/measurements/habits')return route.fulfill({json:{habit_metrics:{cohorts:[{source:'reddit',campaign:'launch',cohort_people:10,next_day_returned:3,next_day_mature:8,seven_day_returned:2,seven_day_mature:5,three_in_seven_reached:1,three_in_seven_mature:4,ever_three_in_seven_people:3,ever_three_in_seven_rate:30,three_in_seven_immature:6,seven_day_immature:5,next_day_immature:2,next_day_rate:37.5,seven_day_rate:40,three_in_seven_rate:25}],daily_health:[{day:'2026-11-20',people:9}],...(url.searchParams.get('activation')==='1'?{activation:[{source:null,registrations:8,mature:6,unlinked:1,previously_played:1,same_day:1,later_in_week:2,no_observed_first_daily:1}]}:{}),...(url.searchParams.get('audience')==='1'?{audience:{weekly:[{week_start:'2026-11-16',covered_from:'2026-11-16',covered_to:'2026-11-22',players:12,new_players:5,retained_players:4,reactivated_players:3,days_1:5,days_2:3,days_3:2,days_4_plus:2}],cohorts:[{week_start:'2026-11-16',players:5,w1_mature:5,w1_returned:2,w2_mature:0,w2_returned:0,w3_mature:0,w3_returned:0,w4_mature:0,w4_returned:0}]}}:{})}}});
     if(path==='/v1/admin/users')return route.fulfill({json:{summary:{total:100,new_30d:12,active_30d:34,paid:5,username_attention:2},users:[],total_matching:0}});
     if(path==='/v1/admin/campaign-performance')return route.fulfill({json:{rows:[{source:'reddit',campaign:'launch',tracked_arrivals:30,arriving_players:20,new_tracked_players:8,daily_starts:10,daily_completions:7}]}});
     if(path==='/v1/admin/youtube')return route.fulfill({json:{configured:true,retention_points:['3s','9s','15s'],videos:[{title:'Which Would You Draft? A vs B #Shorts',published_at:'2026-11-20',format:'debate',views:1000,engaged_views:620,average_view_seconds:13,average_view_pct:65,likes:40,shares:5,subscribers_gained:3,retention:{'3s':92.5,'9s':77.5,'15s':62.5}}]}});
@@ -104,6 +104,12 @@ export async function runOverviewChecks(browser) {
     await page.locator('#admin-primary-nav a[href="?area=players"]').click();
     await page.getByRole('heading',{name:'Players & Retention'}).waitFor();
     await page.locator('#players-cohorts').getByText('37.5%',{exact:false}).waitFor();
+    await page.locator('#players-audience svg[role="img"]').waitFor();
+    await page.locator('#players-audience .retention-grid').getByText('40.0%',{exact:false}).waitFor();
+    assert.equal(requests.some(r=>r.path==='/v1/admin/measurements/habits'&&new URLSearchParams(r.query).get('audience')==='1'),true);
+    await page.locator('#players-days').selectOption('90');
+    await page.locator('#players-audience svg[role="img"]').waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('days'),'90');
     assert.equal(await page.locator('#players-trends, #players-accounts, #players-sources').count(),0);
     assert.equal(requests.some(r=>r.path==='/v1/admin/overview/platform-cohorts'),false,'Platform cohorts load on demand');
     await page.locator('#players-platform-details > summary').click();
@@ -124,6 +130,11 @@ export async function runOverviewChecks(browser) {
     await page.screenshot({path:'artifacts/ui-admin-players-390.png',fullPage:true});
     await page.locator('#admin-primary-nav a[href="?area=growth"]').click();
     await page.getByRole('heading',{name:'Marketing & Growth'}).waitFor();
+    assert.equal(await page.locator('#growth-days').inputValue(),'90','Shared period preference');
+    await page.locator('#growth-source-quality').getByText('40.0%',{exact:false}).waitFor();
+    await page.locator('#growth-source-quality').getByText('reddit',{exact:true}).waitFor();
+    await page.locator('#growth-registration-details > summary').click();
+    await page.locator('#growth-registration').getByText('All accounts',{exact:true}).waitFor();
     await page.getByText('reddit / launch',{exact:true}).waitFor();
     assert.equal(requests.some(r=>r.path==='/v1/admin/overview/sponsor-inventory'),false);
     await page.locator('#overview-sponsor-details > summary').click();

@@ -4,7 +4,7 @@ import {isCoreAggregate,referenceCoreAggregate,sameSnapshotComparison,verifyAnsw
 if(!process.argv.includes('--dev-fixtures'))throw Error('Requires an isolated development connection and --dev-fixtures.');
 process.env.DATABASE_URL=fs.readFileSync(process.argv[2],'utf8').trim();
 const {query,readJson}=await import('../worker/growth-function.js');
-const {handleAdmin}=await import('../worker/measurement-admin.mjs');
+const {handleAdmin,DAILY_PREDICTION_REPORT_CTES,REGISTRATION_ACTIVATION_SQL}=await import('../worker/measurement-admin.mjs');
 const {DRAFT_RUN_CORPUS_VERSION}=await import('../draft-run.mjs');
 const {ADMIN_TRENDS_SQL,ADMIN_QUALITY_SQL}=await import('../worker/admin-dashboard.mjs');
 const user=crypto.randomUUID(),token=crypto.randomUUID(),version='math-'+crypto.randomUUID().slice(0,8);let ids=[],players=[],habitSessionIds=[],habitPlayers=[],habitUsers=[],reportExtraSessions=[],reportExtraPlayers=[];
@@ -307,7 +307,7 @@ try {
    return id;
  };
  const habitUrl=(from=firstDay,to=pacificToday)=>`https://packone.pro/v1/admin/measurements/habits?from=${from}&to=${to}`;
- const habitBefore=await handleAdmin(new Request(habitUrl(),{headers:{'x-pack1-auth-session':token}}),query,readJson);
+ const habitBefore=await handleAdmin(new Request(habitUrl()+'&audience=1',{headers:{'x-pack1-auth-session':token}}),query,readJson);
  const beforeCohorts=habitBefore.habit_metrics?.cohorts||[];
  const beforePre=beforeCohorts.filter(r=>r.source==='pre_tracking').reduce((n,r)=>n+Number(r.cohort_people||0),0);
  const beforeDirectNone=beforeCohorts.filter(r=>r.source==='direct'&&r.campaign==='(none)').reduce((n,r)=>n+Number(r.cohort_people||0),0);
@@ -386,7 +386,13 @@ try {
  const immatureSource='immature_'+tag,immatureCampaign='open_'+tag,immature=await addPlayer('Habit immature '+tag);
  await touch(immature.player,{source:immatureSource,campaign:immatureCampaign},afterTracking(1));await completeDaily(immature.player,crossDay,'mixed');
 
- const habitAfter=await handleAdmin(new Request(habitUrl(),{headers:{'x-pack1-auth-session':token}}),query,readJson);
+ // Longer follow-up: same-day fixture returns in the next and following weeks.
+ // A different fixture skips a full week, then reactivates. Neither changes
+ // the earlier next-day/3-in-7 assertions.
+ await completeDaily(sameDay.player,isoDay(firstDay,7),'mixed');
+ await completeDaily(sameDay.player,isoDay(firstDay,14),'mixed');
+ await completeDaily(pre.player,isoDay(firstDay,14),'mixed');
+ const habitAfter=await handleAdmin(new Request(habitUrl()+'&audience=1',{headers:{'x-pack1-auth-session':token}}),query,readJson);
  const cohorts=habitAfter.habit_metrics.cohorts||[],row=(source,campaign)=>cohorts.find(r=>r.source===source&&r.campaign===campaign);
  const afterDirectNone=cohorts.filter(r=>r.source==='direct'&&r.campaign==='(none)').reduce((n,r)=>n+Number(r.cohort_people||0),0);
  assert.equal(afterDirectNone,beforeDirectNone+1,'untagged direct first touch is retained');
@@ -402,7 +408,100 @@ try {
  const immatureRow=row(immatureSource,immatureCampaign);assert.ok(immatureRow);assert.equal(Number(immatureRow.next_day_mature),0);assert.equal(Number(immatureRow.next_day_immature),1);assert.equal(immatureRow.next_day_rate,null);assert.equal(Number(immatureRow.seven_day_mature),0);assert.equal(Number(immatureRow.three_in_seven_mature),0);
  const health=(habitAfter.habit_metrics.daily_health||[]).find(r=>r.day===sixthDay);assert.ok(health&&Number(health.people)>=1,'daily health reports people at 3+ distinct Daily days in the trailing seven days');
 
- console.log('PASS: decision math plus launch habit cohorts, exclusions, attribution, maturity, Pacific bucketing and person counting.');
+
+ const beforeAudience=habitBefore.habit_metrics.audience,afterAudience=habitAfter.habit_metrics.audience;
+ assert.ok(beforeAudience&&afterAudience,'optional audience aggregation must execute successfully in PostgreSQL');
+ const monday=value=>{const d=new Date(value+'T12:00:00Z');return isoDay(value,-((d.getUTCDay()+6)%7));};
+ const firstWeek=monday(firstDay),firstCohort=afterAudience.cohorts.find(r=>r.week_start===firstWeek);
+ const priorCohort=beforeAudience.cohorts.find(r=>r.week_start===firstWeek)||{};
+ assert.equal(Number(firstCohort.players)-Number(priorCohort.players||0),7,'first week cohort counts merged identity once, excludes QA/admin, and ignores three same-day runs');
+ assert.equal(Number(firstCohort.w1_mature)-Number(priorCohort.w1_mature||0),7);
+ assert.equal(Number(firstCohort.w1_returned)-Number(priorCohort.w1_returned||0),1,'days 7–13 only');
+ assert.equal(Number(firstCohort.w2_mature)-Number(priorCohort.w2_mature||0),0,'a week ending today is not mature');
+ // Independently construct the expected contributions of fixture identities.
+ const fixtureDays=[[firstDay],[firstDay,nextDay,isoDay(firstDay,7),isoDay(firstDay,14)],[firstDay,isoDay(firstDay,14)],[firstDay,nextDay],[firstDay],[firstDay],[firstDay,nextDay,sixthDay],[crossDay],[crossDay]];
+ const expected=new Map();
+ for(const dates of fixtureDays){
+   const groups=new Map();
+   for(const date of new Set(dates)){const week=monday(date);groups.set(week,(groups.get(week)||0)+1);}
+   const first=monday(dates[0]);
+   for(const [week,days] of groups){
+     const v=expected.get(week)||{players:0,new_players:0,retained_players:0,reactivated_players:0,days_1:0,days_2:0,days_3:0,days_4_plus:0};
+     v.players++;v[week===first?'new_players':groups.has(isoDay(week,-7))?'retained_players':'reactivated_players']++;
+     v[days>=4?'days_4_plus':'days_'+days]++;expected.set(week,v);
+   }
+ }
+ for(const [week,fields] of expected){
+   const after=afterAudience.weekly.find(r=>r.week_start===week),before=beforeAudience.weekly.find(r=>r.week_start===week)||{};
+   assert.ok(after,'calendar week present');
+   for(const [key,value] of Object.entries(fields))assert.equal(Number(after[key])-Number(before[key]||0),value,'audience partition '+week+' '+key);
+ }
+ for(const r of afterAudience.weekly){
+   assert.equal(r.players,r.new_players+r.retained_players+r.reactivated_players);
+   assert.equal(r.players,r.days_1+r.days_2+r.days_3+r.days_4_plus);
+ }
+ assert.equal(crossOnly.habit_metrics.audience,undefined,'existing consumers do not pay for optional audience query');
+
+ // Account-registration follow-up is a separate, optional, bounded cohort.
+ const signupDay=isoDay(firstDay,1),signupSource='activation_'+tag;
+ const registrationBefore=(await query(REGISTRATION_ACTIVATION_SQL,[firstDay,pacificToday])).rows;
+ const registrationFixture=async(name,kind,{day=signupDay,admin=false,qa=false}={})=>{
+   const fixtureName=(qa?'QA ':'')+'Reg '+name+' '+tag;
+   assert.ok(fixtureName.length<=24,'registration fixture satisfies player display-name limit');
+   const entry=await addPlayer(fixtureName,{linked:true,admin});
+   await query('UPDATE neon_auth."user" SET "createdAt"=$2::timestamptz WHERE id=$1::uuid',[entry.auth,day+'T19:00:00Z']);
+   await touch(entry.player,{source:signupSource},day+'T18:00:00Z');
+   if(kind==='prior')await completeDaily(entry.player,isoDay(day,-1),'mixed');
+   if(kind==='same')await completeDaily(entry.player,day,'mixed');
+   if(kind==='later')await completeDaily(entry.player,isoDay(day,1),'mixed');
+   if(kind==='unlinked')await query('DELETE FROM account_links WHERE auth_user_id=$1::uuid',[entry.auth]);
+   await touch(entry.player,{source:'late_touch_'+tag},day+'T20:00:00Z');
+ };
+ await registrationFixture('prior','prior');
+ await registrationFixture('same','same');
+ await registrationFixture('later','later');
+ await registrationFixture('none','none');
+ await registrationFixture('unlinked','unlinked');
+ await registrationFixture('immature','none',{day:crossDay});
+ await registrationFixture('staff','later',{admin:true});
+ await registrationFixture('qa','later',{qa:true});
+ const activationReport=await handleAdmin(new Request(habitUrl()+'&activation=1',{headers:{'x-pack1-auth-session':token}}),query,readJson);
+ const activationRows=activationReport.habit_metrics.activation;
+ assert.ok(Array.isArray(activationRows),'registration activation must execute in PostgreSQL');
+ const activationRow=activationRows.find(r=>r.source===signupSource);
+ assert.equal(Number(activationRow.registrations),5);
+ assert.equal(Number(activationRow.mature),4);
+ for(const key of ['previously_played','same_day','later_in_week','no_observed_first_daily'])assert.equal(Number(activationRow[key]),1,key);
+ assert.equal(Number(activationRow.unlinked),0);
+ assert.equal(activationRows.find(r=>r.source==='late_touch_'+tag),undefined,'later acquisition touches never create signup attribution');
+ const allAfter=activationRows.find(r=>r.source==null),allBefore=registrationBefore.find(r=>r.source==null)||{};
+ assert.equal(Number(allAfter.registrations)-Number(allBefore.registrations||0),6,'exclude QA and admin accounts');
+ assert.equal(Number(allAfter.unlinked)-Number(allBefore.unlinked||0),1,'unlinked accounts remain unknown, not failed conversions');
+
+ // Exercise the actual production CTE with controlled in-query schedules and
+ // answers. No schedule row is inserted, published or modified by this test.
+ const oldDate=isoDay(pacificToday,-3),currentDate=pacificToday;
+ const receipt={strategy:'player',model_version:'fixture-fit',policy_version:'fixture-policy',model_hash:'fixture-model',calendar_hash:'fixture-calendar',rounds:[{round:1,puzzle_id:'fixture-puzzle',served_slot:'normal',predicted_trophy:.6,predicted_score:.8}]};
+ const schedule={day:oldDate,environment:'mixed',corpus_version:'fixture-corpus',scoring_version:'fixture-score',selection_version:'fixture-selector',difficulty_version:'fixture-rating',puzzle_ids:['fixture-puzzle'],player_selection:receipt};
+ const pick={day:oldDate,environment:'mixed',corpus_version:'fixture-corpus',scoring_version:'fixture-score',selection_version:'fixture-selector',difficulty_version:'fixture-rating',round:1,puzzle_id:'fixture-puzzle',score:100,trophy_match:true,run_type:'daily',outcome:'pick',player_id:crypto.randomUUID()};
+ const answers=[pick,{...pick,player_id:crypto.randomUUID(),score:50,trophy_match:false},{...pick,player_id:crypto.randomUUID(),scoring_version:'mismatch'},{...pick,player_id:crypto.randomUUID(),puzzle_id:'mismatch'},{...pick,player_id:crypto.randomUUID(),round:2},{...pick,player_id:crypto.randomUUID(),day:currentDate},{...pick,player_id:crypto.randomUUID(),run_type:'practice'}];
+ const syntheticSql=`WITH draft_run_schedules AS (
+   SELECT * FROM jsonb_to_recordset($1::jsonb) AS s(day date,environment text,corpus_version text,scoring_version text,selection_version text,difficulty_version text,puzzle_ids jsonb,player_selection jsonb)
+ ), primary_data AS (
+   SELECT * FROM jsonb_to_recordset($2::jsonb) AS p(day date,environment text,corpus_version text,scoring_version text,selection_version text,difficulty_version text,round int,puzzle_id text,score numeric,trophy_match boolean,run_type text,outcome text,player_id uuid)
+ )`+DAILY_PREDICTION_REPORT_CTES+` SELECT (SELECT count(*)::int FROM prediction_candidates) eligible,(SELECT count(*)::int FROM prediction_matched) matched,(SELECT jsonb_agg(to_jsonb(g)) FROM prediction_groups g) groups`;
+ const pred=(await query(syntheticSql,[JSON.stringify([schedule,{...schedule,day:currentDate}]),JSON.stringify(answers)])).rows[0];
+ assert.equal(Number(pred.eligible),5,'open date and non-Daily excluded');
+ assert.equal(Number(pred.matched),2,'exact original version, round and puzzle only');
+ const groups=typeof pred.groups==='string'?JSON.parse(pred.groups):pred.groups;
+ assert.equal(groups.length,1);assert.equal(Number(groups[0].expected_trophy_pct),60);assert.equal(Number(groups[0].measured_trophy_pct),50);
+ assert.equal(Number(groups[0].expected_grade),80);assert.equal(Number(groups[0].measured_grade),75);
+ const coreCalibration=await handleAdmin(new Request('https://packone.pro/v1/admin/measurements?version='+version+'&calibration=1',{headers:{'x-pack1-auth-session':token}}),query,readJson);
+ assert.equal(Number(coreCalibration.calibration.eligible_answers),0,'non-Daily fixture excluded in the real core query');
+ assert.equal(Number(coreCalibration.calibration.matched_answers),0);
+
+
+ console.log('PASS: decision math plus launch habit cohorts, exclusions, attribution, maturity, Pacific bucketing, person counting and exact weekly audience partitions.');
 } finally {
  if(reportExtraSessions.length){
    const names='{'+reportExtraSessions.join(',')+'}';

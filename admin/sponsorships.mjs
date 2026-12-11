@@ -87,6 +87,30 @@ function displayPreview(target,row){
     card.append(node('span',row.cta,{class:'sponsor-admin-cta'}));target.append(card);
   }
 }
+
+// Generate only the server-approved external aggregate. Never use internal rows.
+export function sponsorReportHtml(campaign,shareable){
+  if(!shareable||!Number.isSafeInteger(shareable.totals?.measured_ids)||shareable.totals.measured_ids<10)throw Error('Sponsor-safe report unavailable.');
+  const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
+  const num=v=>v==null||v===''||!Number.isFinite(Number(v))||Number(v)<0?'Unavailable':Number(v).toLocaleString('en-US');
+  const ctr=v=>v==null||!Number.isFinite(Number(v))?'Unavailable':Number(v).toFixed(2)+'%';
+  const rows=shareable.breakdown_suppressed?[]:Array.isArray(shareable.breakdown)?shareable.breakdown:[];
+  if(rows.some(r=>!Number.isSafeInteger(r.measured_ids)||r.measured_ids<10))throw Error('Small groups are not exportable.');
+  const t=shareable.totals;
+  const stats=[['Rendered impressions',num(t.rendered)],['Viewable impressions',num(t.viewable)],['Unique tracked reach',num(t.reached)],['Clicks',num(t.clicks)],['CTR',ctr(t.ctr_rendered)]];
+  const headers=['Placement','Platform','Rendered','Viewable','Reach','Clicks','CTR'];
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pack One sponsorship report</title><style>body{font:15px/1.55 system-ui,sans-serif;color:#101820;max-width:920px;margin:36px auto;padding:0 24px}h1,h2{color:#1e4d7a}h1{margin-bottom:4px}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;margin:24px 0}.metric{border:1px solid #d5dbe1;padding:14px}.metric strong{display:block;font-size:25px}table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:left;padding:8px;border-bottom:1px solid #d5dbe1}th{background:#edf1f5}small{color:#5f6770}@media print{body{margin:0;padding:0}.metric,tr{break-inside:avoid}}</style></head><body><h1>Pack One · Sponsorship report</h1><h2>'+esc(campaign.sponsor)+'</h2><p>Campaign dates: '+esc(formatDate(campaign.starts_at))+' – '+esc(formatDate(campaign.ends_at))+'</p><p>Measured activity through '+esc(formatDate(new Date()))+' (report generated). This is a snapshot, not a forecast.</p><div class="metrics">'+stats.map(([label,value])=>'<div class="metric">'+esc(label)+'<strong>'+esc(value)+'</strong></div>').join('')+'</div>'+
+    (rows.length?'<h2>Placement and platform breakdown</h2><table><thead><tr>'+headers.map(h=>'<th scope="col">'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+[labels[r.placement]||r.placement,r.platform,num(r.rendered),num(r.viewable),num(r.reached),num(r.clicks),ctr(r.ctr_rendered)].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table>':shareable.breakdown_suppressed?'<p>Detailed placement/platform groups are withheld to protect small samples.</p>':'')+
+    '<h2>Measurement</h2><p>Rendered impressions are client-confirmed displays. Viewability is an estimated display of at least 50% for one second. Unique tracked reach counts distinct player IDs with a viewable impression, not unique people; placement and platform reach can overlap. Clicks are deduplicated link activations; CTR is clicks divided by rendered impressions. Unmeasured activity is not estimated.</p></body></html>';
+}
+function campaignProgress(row,now=Date.now()){
+  const start=Date.parse(row.starts_at),end=Date.parse(row.ends_at);
+  if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start)return 'Campaign dates unavailable.';
+  if(now<start)return 'Scheduled dates have not started.';
+  if(now>=end)return 'Scheduled dates complete.';
+  return Math.round(100*(now-start)/(end-start))+'% of booked time elapsed (not impression delivery).';
+}
+
 export async function renderSponsorships(root,request,{isCurrent=()=>true}={}){
   const panel=node('section',null,{class:'sponsorship-admin'});
   panel.append(node('h1','Sponsorships'),node('p','Create drafts, preview placements and reserve exclusive campaign dates. Delivery is controlled separately.'));
@@ -98,7 +122,7 @@ export async function renderSponsorships(root,request,{isCurrent=()=>true}={}){
   }
   nav.append(defaults,action('New draft',()=>edit(null,defaults.value)),action('Refresh campaigns',()=>void refresh()));
   const inventory=node('div');
-  panel.append(nav,notice,list,editor,preview,report,inventory);root.replaceChildren(panel);
+  panel.append(notice,report,list,nav,editor,preview,inventory);root.replaceChildren(panel);
   renderSponsorInventory(inventory,request,{isCurrent});
   let campaigns=[],selected=null,offset=0,busy=false,serial=0;
   const alive=()=>isCurrent()&&panel.isConnected;
@@ -118,10 +142,17 @@ export async function renderSponsorships(root,request,{isCurrent=()=>true}={}){
   }
   async function showReport(row){
     if(busy||!alive())return;
-    setBusy(true);tell('Loading campaign report…');
+    setBusy(true);report.replaceChildren(node('h2','Campaign report'),node('p','Loading measured activity…'));tell('Loading campaign report…');
     try{
       const data=await request(BASE+'/'+row.id+'/report');if(!alive())return;
       report.replaceChildren(node('h2',row.sponsor+' · Campaign report'),node('p','Eligible = issued placement opportunities; rendered = client-confirmed display; viewable = at least 50% visible for one second (client estimate); clicks = deduplicated link activations; reach = distinct tracked player IDs, not people. CTR = clicks / rendered.'));
+      report.append(node('p',campaignProgress(row)));
+      const totals=node('div',null,{class:'cards sponsor-report-totals'});
+      for(const [label,key] of [['Rendered impressions','rendered'],['Viewable impressions','viewable'],['Unique tracked reach','reached'],['Clicks','clicks']]){
+        const value=data.totals?.[key],card=node('div',null,{class:'card'});
+        card.append(node('span',label),node('strong',value==null?'Unavailable':Number(value).toLocaleString()));totals.append(card);
+      }
+      report.append(totals);
       const table=node('table'),head=node('thead'),hr=node('tr');
       const columns=['Placement','Platform','Eligible','Rendered','Viewable','Clicks','Reach','CTR'];
       for(const name of columns)hr.append(node('th',name,{scope:'col'}));
@@ -130,15 +161,17 @@ export async function renderSponsorships(root,request,{isCurrent=()=>true}={}){
       for(const r of [{...data.totals,placement:'All',platform:'All'},...data.breakdown]){
         const tr=node('tr');for(const v of [labels[r.placement]||r.placement,r.platform,r.eligible,r.rendered,r.viewable,r.clicks,r.reached,r.ctr_rendered==null?'—':r.ctr_rendered.toFixed(2)+'%'])tr.append(node('td',String(v)));body.append(tr);
       }
-      table.append(body);report.append(table);
-      if(data.shareable)report.append(action('Export sponsor-safe aggregate JSON',()=>{
+      table.append(body);const scroll=node('div',null,{class:'scroll'});scroll.append(table);report.append(scroll);
+      if(data.shareable){report.append(action('Download sponsor report',()=>{
+        try{const html=sponsorReportHtml(row,data.shareable),url=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}));const a=node('a',null,{href:url,download:'pack-one-sponsorship-report.html'});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(error){tell(error.message);}
+      }));report.append(action('Export sponsor-safe aggregate JSON',()=>{
         const payload={campaign:row.sponsor,starts_at:row.starts_at,ends_at:row.ends_at,measurement:'Tracked player IDs; not unique people. Client-reported display, estimated viewability and click activations.',...data.shareable};
         const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}));const a=node('a',null,{href:url,download:'sponsorship-report.json'});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
-      }));
+      }));}
       else report.append(node('p','Sponsor export is unavailable until at least 10 distinct tracked player IDs are measured.'));
       if(data.shareable?.breakdown_suppressed)report.append(node('p','Small placement/platform groups are withheld from sponsor exports.'));
       tell('Campaign report loaded.');
-    }catch(error){tell(error.message||'Could not load report.');}finally{if(alive())setBusy(false);}
+    }catch(error){if(alive())report.replaceChildren(node('h2','Campaign report'),node('p','Campaign report unavailable.'));tell(error.message||'Could not load report.');}finally{if(alive())setBusy(false);}
   }
   async function refresh(page=0){
     if(busy||!alive())return;
@@ -266,4 +299,6 @@ export async function renderSponsorships(root,request,{isCurrent=()=>true}={}){
     });
   }
   await refresh();
+  const active=campaigns.find(row=>row.status==='active');
+  if(active&&alive())await showReport(active);
 }
