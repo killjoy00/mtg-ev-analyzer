@@ -30,7 +30,7 @@ export function dailyHomeMarkup(profile, day = gameDateKey(), state = 'ready') {
   const verifiedName=ready&&profile?.day===day&&typeof profile.latest_daily_set_name==='string'?profile.latest_daily_set_name.trim():'';
   const latestName=verifiedName.toLowerCase()==='latest set'?'':verifiedName;
   return `<section class="daily-home${showHomeStatus?' has-home-status':showProgress?' has-home-progress':''}" data-daily-home data-home-state="${state}" data-completed="${ready?status.completed:'pending'}">
-    <header class="daily-home-heading"><h1>Eight picks. What would you take?</h1><p>Make your picks from real Magic: The Gathering drafts, then see what the trophy drafters took.</p><time datetime="${day}">${dailyDate} Dailies</time></header>
+    <header class="daily-home-heading"><h1>Eight picks. What would you take?</h1><p>Make your picks from real Magic: The Gathering drafts, then see what the trophy drafters took.</p><div class="daily-home-datebar"><time datetime="${day}">${dailyDate} Dailies</time><span data-sponsor-slot="presenting_home" hidden></span></div></header>
     ${showHomeStatus?`<div class="daily-home-status" role="status" aria-label="Daily progress, reset and streak"><span class="daily-home-progress">${status.completed} of 3 complete</span><strong data-daily-reset>${dailyResetCue()}</strong>${dailyStreak>0?`<span class="daily-home-streak">${dailyStreak}-day streak</span>`:''}</div>`:showProgress?`<span class="daily-home-progress daily-home-progress-line" role="status">${status.completed} of 3 complete</span>`:''}
     ${displayNameAttention?`<aside class="daily-home-identity-warning" role="alert"><div><strong>${rankingReason==='name_not_allowed'?'That display name is not allowed. Choose another to join Daily leaderboards.':rankingReason==='username_taken'?'Choose a different display name. That one is already taken.':'Choose a display name to join the leaderboard.'}</strong><p>Your Daily scores need a unique display name to appear on the leaderboard.</p></div><button class="button secondary" type="button" data-home-username>Change display name</button></aside>`:''}
     <div class="daily-home-games">${games.map(game => {
@@ -64,7 +64,7 @@ export function dailyHomeMarkup(profile, day = gameDateKey(), state = 'ready') {
 export function renderDailyHome(profile = null, state = 'ready') {
   if (!document.querySelector('[data-daily-home-style]')) {
     const link = document.createElement('link'); link.rel = 'stylesheet';
-    link.href = './daily-home.css?v=20'; link.dataset.dailyHomeStyle = '1'; document.head.append(link);
+    link.href = './daily-home.css?v=21'; link.dataset.dailyHomeStyle = '1'; document.head.append(link);
   }
   lastDay = gameDateKey();
   document.querySelector('#app').innerHTML = dailyHomeMarkup(profile, lastDay, state);

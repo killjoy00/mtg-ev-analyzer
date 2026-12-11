@@ -122,7 +122,7 @@ if (deletionState==='deleted'||deletionState==='deleting') {
   // Paint the real Daily layout immediately, but keep account/progress-specific
   // claims neutral until the cookie-backed session and Daily status resolve.
   const home = params.get('game') !== 'draft-run' && !params.has('profile') && !params.has('account') && !params.has('patreon')
-    ? await import('./daily-home.mjs?v=45') : null;
+    ? await import('./daily-home.mjs?v=46') : null;
   home?.renderDailyHome(null,'checking');
   const growthReady = import('./growth.mjs?v=44');
   const identityReady = growthReady.then(m => m.installGrowthLayer());
@@ -174,7 +174,7 @@ if (deletionState==='deleted'||deletionState==='deleting') {
     await identityReady;
     (await import('./profile-product.mjs?v=34')).installProfileProductLayer();
   } else {
-    const game = await import('./draft-run-product.mjs?v=54');
+    const game = await import('./draft-run-product.mjs?v=55');
     await identityReady;
     await refreshPrimaryNav();
     await game.installDraftRunPage();

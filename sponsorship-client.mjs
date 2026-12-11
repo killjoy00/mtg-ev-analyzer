@@ -2,7 +2,13 @@ import {accountCsrfToken,ensurePackSession,firstPartyAuthEnabled,storedAccountTo
 import {onAppRender} from './render-lifecycle.mjs';
 export const directSponsorsEnabled=()=>globalThis.PACKONE_SPONSORSHIPS?.enabled===true;
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
-const slotPattern=/^(home_banner|(format_home|daily_result):(mixed|powered-cube|latest))$/;
+const slotPattern=/^(home_banner|presenting_home|leaderboard|(format_home|daily_result):(mixed|powered-cube|latest))$/;
+const artwork=/^\/assets\/sponsors\/[a-z0-9][a-z0-9_-]{0,110}\.(png|webp|jpg|jpeg)$/;
+function validPresentation(p){
+  return p?.variant==='presenting-v1'&&typeof p.desktop_banner_path==='string'&&artwork.test(p.desktop_banner_path)
+    &&typeof p.mobile_banner_path==='string'&&artwork.test(p.mobile_banner_path)
+    &&['dark_logo_path','leaderboard_logo_path','leaderboard_dark_logo_path'].every(k=>p[k]===undefined||(typeof p[k]==='string'&&artwork.test(p[k])));
+}
 export function validatedCreative(value,slot,now=Date.now()){
   if(!value||!slotPattern.test(slot)||value.placement!==slot||!uuid.test(value.view_id||'')||!uuid.test(value.campaign_id||''))return null;
   const expires=Date.parse(value.expires_at);
@@ -11,6 +17,7 @@ export function validatedCreative(value,slot,now=Date.now()){
   let url;try{url=new URL(value.destination);}catch{return null;}
   if(url.protocol!=='https:'||url.username||url.password||url.port)return null;
   if(typeof value.logo_path!=='string'||value.logo_path.length>65536||!(/^(\/assets\/sponsors\/[a-z0-9][a-z0-9_-]{0,110}\.(png|webp|jpg|jpeg)|data:image\/png;base64,[A-Za-z0-9+/]+={0,2})$/.test(value.logo_path)))return null;
+  if((value.presentation!==undefined&&!validPresentation(value.presentation))||(['presenting_home','leaderboard'].includes(slot)&&!value.presentation))return null;
   return value;
 }
 // Only the public campaign reference and placement are included in a
@@ -21,7 +28,7 @@ export function sponsorReportUrl(creative){
 }
 export function sponsorExplanation(slot){
   const format=({'mixed':'Draft Run','powered-cube':'Powered Cube','latest':'Latest Set'})[slot?.split(':')[1]];
-  return (format?'This sponsor booked the '+format+' Daily placement.':'This sponsor booked the Daily home placement.')+' Pack One selects direct sponsorships by placement, campaign dates and ad-free membership eligibility, not your picks or activity on other companies’ sites.';
+  return (slot==='leaderboard'?'This sponsor booked leaderboard attribution.':slot==='presenting_home'?'This sponsor booked all three Dailies.':format?'This sponsor booked the '+format+' Daily placement.':'This sponsor booked the Daily home placement.')+' Pack One selects direct sponsorships by placement, campaign dates and ad-free membership eligibility, not your picks or activity on other companies’ sites.';
 }
 
 let stopped=false,installed=false;
@@ -47,7 +54,16 @@ function load(key,query){
   return promise;
 }
 export function loadHomeSponsorship(doc=document){
-  return doc.querySelector('[data-daily-home]')?load('home','surface=home'):Promise.resolve({});
+  if(!doc.querySelector('[data-daily-home]'))return Promise.resolve({});
+  return load('home','surface=home&layout=presenting-v1').then(data=>{
+    const creatives={...data};
+    const header=validatedCreative(creatives.presenting_home,'presenting_home'),banner=validatedCreative(creatives.home_banner,'home_banner');
+    if(!header||!banner?.presentation||header.campaign_id!==banner.campaign_id||header.sponsor!==banner.sponsor||header.expires_at!==banner.expires_at){
+      delete creatives.presenting_home;
+      if(banner?.presentation){const {presentation,...standard}=banner;creatives.home_banner=standard;}
+    }
+    return creatives;
+  });
 }
 function clear(node){
   const m=mounted.get(node);if(m){m.dispose();mounted.delete(node);}
@@ -77,7 +93,37 @@ export function mountSponsor(node,creative,slot){
   const report=doc.createElement('a');report.textContent='Report inappropriate ad';report.href=sponsorReportUrl(c);
   const contact=doc.createElement('small');contact.textContent='Email admin@packone.pro if your mail app does not open.';
   details.append(summary,explanation,report,contact);
-  wrap.append(label,image,copy,link,details);node.replaceChildren(wrap);node.dataset.directSponsor='1';node.dataset.slotContent='sponsor';node.hidden=false;
+  const presentation=c.presentation;
+  if(presentation){
+    const mark=(light,dark)=>{
+      const box=doc.createElement('span');box.className='direct-sponsor-mark';
+      if(light){const img=image.cloneNode();img.src=light;box.append(img);}
+      if(dark){const img=image.cloneNode();img.src=dark;img.className='direct-sponsor-dark-mark';box.classList.add('has-dark-mark');box.append(img);}
+      return box;
+    };
+    summary.textContent='i';summary.className='direct-sponsor-info';
+    if(slot==='presenting_home'){
+      wrap.classList.add('direct-sponsor-presenting');
+      label.textContent='Presented by';wrap.setAttribute('aria-label','Presented by '+c.sponsor);
+      wrap.append(label,mark(c.logo_path,presentation.dark_logo_path));
+    }else if(slot==='home_banner'){
+      wrap.classList.add('direct-sponsor-graphic');
+      const picture=doc.createElement('picture'),source=doc.createElement('source'),banner=doc.createElement('img');
+      source.media='(max-width: 600px)';source.srcset=presentation.mobile_banner_path;
+      banner.src=presentation.desktop_banner_path;banner.alt=c.sponsor;banner.referrerPolicy='no-referrer';
+      picture.append(source,banner);link.replaceChildren(picture);link.setAttribute('aria-label','Visit '+c.sponsor+' (sponsored)');
+      banner.addEventListener('error',()=>{wrap.classList.remove('direct-sponsor-graphic');link.textContent=c.cta+' →';wrap.replaceChildren(label,image,copy,link,details);},{once:true});
+      wrap.append(link,details);
+    }else if(slot==='leaderboard'){
+      wrap.classList.add('direct-sponsor-leaderboard');label.textContent='Presented by';
+      link.textContent=c.sponsor;link.setAttribute('aria-label','Presented by '+c.sponsor+' (sponsored)');
+      wrap.append(mark(presentation.leaderboard_logo_path,presentation.leaderboard_dark_logo_path),label,link,details);
+    }else{
+      wrap.classList.add('direct-sponsor-compact-result');link.textContent='Visit '+c.sponsor+' →';
+      wrap.append(mark(c.logo_path,presentation.dark_logo_path),label,link,details);
+    }
+  }else wrap.append(label,image,copy,link,details);
+  node.replaceChildren(wrap);node.dataset.directSponsor='1';node.dataset.slotContent='sponsor';node.hidden=false;
   let timer=null,ratio=0,observer=null;
   const reset=()=>{if(timer!==null)clearTimeout(timer);timer=null;};
   const check=()=>{reset();if(ratio>=.5&&!doc.hidden&&node.isConnected&&!node.hidden)timer=setTimeout(()=>{if(ratio>=.5&&!doc.hidden&&node.isConnected&&!node.hidden)emit(c,'viewable');},1000);};
@@ -90,14 +136,16 @@ export function installDirectSponsors(doc=document){
   if(installed||!directSponsorsEnabled())return;installed=true;
   globalThis.addEventListener?.('packone-account-changed',stop,{once:true});
   globalThis.addEventListener?.('storage',e=>{if(e.key===ACCOUNT_SIGNAL_KEY||e.key==='pack1-auth-session-v1'||e.key===null)stop();});
-  let home=null,result=null;
+  let home=null,result=null,board=null;
   onAppRender(async()=>{
     for(const [node,m] of mounted)if(!node.isConnected||!node.firstChild){m.dispose();mounted.delete(node);}
     if(stopped)return;
-    const h=doc.querySelector('[data-daily-home]'),r=doc.querySelector('[data-sponsor-run]');
+    const h=doc.querySelector('[data-daily-home]'),r=doc.querySelector('[data-sponsor-run]'),b=doc.querySelector('[data-sponsor-slot="leaderboard"]');
     if(h&&h!==home){home=h;const data=await loadHomeSponsorship(doc);if(!stopped&&h.isConnected&&doc.querySelector('[data-daily-home]')===h)for(const node of h.querySelectorAll('[data-sponsor-slot]'))mountSponsor(node,data[node.dataset.sponsorSlot],node.dataset.sponsorSlot);}
     else if(!h)home=null;
-    if(r&&r!==result){result=r;const id=r.dataset.sponsorRun,slot=r.dataset.sponsorSlot;if(!uuid.test(id))return;const data=await load('result:'+id,'surface=result&run_id='+encodeURIComponent(id));if(!stopped&&r.isConnected&&doc.querySelector('[data-sponsor-run]')===r)mountSponsor(r,data[slot],slot);}
+    if(r&&r!==result){result=r;const id=r.dataset.sponsorRun,slot=r.dataset.sponsorSlot;if(!uuid.test(id))return;const data=await load('result:'+id,'surface=result&layout=presenting-v1&run_id='+encodeURIComponent(id));if(!stopped&&r.isConnected&&doc.querySelector('[data-sponsor-run]')===r)mountSponsor(r,data[slot],slot);}
     else if(!r)result=null;
+    if(b&&b!==board){board=b;const data=await load('leaderboard','surface=leaderboard&layout=presenting-v1');if(!stopped&&b.isConnected&&doc.querySelector('[data-sponsor-slot="leaderboard"]')===b)mountSponsor(b,data.leaderboard,'leaderboard');}
+    else if(!b)board=null;
   });
 }
