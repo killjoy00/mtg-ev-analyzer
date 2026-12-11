@@ -1,4 +1,6 @@
 # Pack One Lab
+
+> **Retired December 11, 2026.** The Lab Admin page and production research review, sampling and digest triggers are retired. Both activation flags and the digest flag are off. The two dedicated workflows run offline regression tests on pull requests only; they do not access production credentials, send email or create research work. Historical evidence, scripts and fixtures are retained. Shared Patreon publishing and reconciliation of previously admitted receipts are not changed. The operational instructions below describe the archived implementation, not an active service.
 Tracking: [#1791](https://github.com/killjoy00/mtg-ev-analyzer/issues/1791).
 
 ## Charter
