@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {packageDefaults,campaignFields,localCampaignDate,campaignDateISO,campaignPriceDollars,campaignPriceCents} from '../admin/sponsorships.mjs';
+import {packageDefaults,campaignFields,localCampaignDate,campaignDateISO,campaignPriceDollars,campaignPriceCents,sponsorReportHtml} from '../admin/sponsorships.mjs';
 import {adminArea,overviewMarkup} from '../admin/overview.mjs';
 import {adminPath} from '../edge/gateway.mjs';
 test('package defaults preserve approved scope and pricing',()=>{
@@ -45,4 +45,14 @@ test('local campaign date entry preserves stored instants and rejects clock-chan
     for(const invalid of ['','2026-02-30T09:30','2026-03-08T02:30','2026-11-01T01:30','2026-12-01T24:00'])assert.throws(()=>campaignDateISO(invalid));
     process.env.TZ='UTC';assert.equal(campaignDateISO('2026-12-01T09:30'),'2026-12-01T09:30:00.000Z');
   }finally{if(prior===undefined)delete process.env.TZ;else process.env.TZ=prior;}
+});
+
+test('printable sponsor report uses only approved aggregates and suppresses small rows',()=>{
+ const campaign={sponsor:'Fixture <script>alert(1)</script>',starts_at:'2026-12-01T08:00:00Z',ends_at:'2027-01-01T08:00:00Z',id:'private-campaign',price_cents:9000};
+ const totals={measured_ids:20,rendered:40,viewable:30,reached:12,clicks:2,ctr_rendered:5};
+ const html=sponsorReportHtml(campaign,{totals,breakdown_suppressed:true,breakdown:[{...totals,placement:'suppressed-private-row',measured_ids:2}]});
+ assert.match(html,/Unique tracked reach/);assert.match(html,/5\.00%/);assert.match(html,/withheld to protect small samples/);
+ assert.doesNotMatch(html,/<script>|private-campaign|suppressed-private-row|price_cents/);
+ assert.throws(()=>sponsorReportHtml(campaign,null));assert.throws(()=>sponsorReportHtml(campaign,{totals:{...totals,measured_ids:9}}));
+ assert.throws(()=>sponsorReportHtml(campaign,{totals,breakdown:[{...totals,measured_ids:2}]}));
 });
