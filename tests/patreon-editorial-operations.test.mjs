@@ -99,3 +99,27 @@ test('Admin labels use human-readable dates and never imply unsafe readiness',()
  assert.equal(editorialHistoryStatus({registered:false}),'Reserved — no registered draft');
  assert.equal(editorialFailureStage('review-before-confirm-inline-upload'),'Inserting images');
 });
+
+test('owner publication readback never treats an absent or wrong registered ID as published',async()=>{
+ const h='a'.repeat(64),id='12345',edition='pick-of-week:2026-12-16';
+ const d={edition_key:edition,kind:'pick-of-week',receipt_key:'2026-12-16',title:'Fixture',draft_id:id,ticket_sha256:h,body_sha256:h,manifest_sha256:h,ready_at:'2026-12-16',public_confirmed_at:null};
+ const r={title:'Fixture',state:'handoff',last_status:'admitted',admitted_at:'2026-12-16',snapshot_ticket_sha256:h,body_sha256:h,manifest_sha256:h};
+ let found=[],writes=0;
+ const q=async(sql,args)=>{
+  if(sql.includes('operations_ready'))return rows({operations_ready:true});
+  if(sql.startsWith('SELECT edition_key,kind'))return rows(d);
+  if(sql.includes('FROM patreon_native_pick_runs r'))return rows(r);
+  if(sql.includes('pack1_patreon_editorial_record_publication')){assert.equal(args[0],edition);assert.equal(args[2],id);writes++;return rows({ok:true});}
+  throw Error('unexpected query');
+ };
+ const options={query:q,owner:'owner',policy:{available:true,active:true},read:async({ids})=>{assert.deepEqual(ids,[id]);return found;}};
+ const action={action:'draft-admin-check-publication',edition,draftId:id};
+ assert.deepEqual(await draftReviewAdmin(action,options),{status:'publication-unconfirmed'});
+ found=[{id:'12346',url:'https://www.patreon.com/posts/12346',publishedAt:'2026-12-16T15:00:00Z'}];
+ await assert.rejects(draftReviewAdmin(action,options),/readback-invalid/);
+ assert.equal(writes,0);
+ found=[{id,url:'https://www.patreon.com/posts/12345',publishedAt:'2026-12-16T15:00:00Z'}];
+ assert.deepEqual(await draftReviewAdmin(action,options),{status:'owner-published'});assert.equal(writes,1);
+ assert.equal(editorialHistoryStatus({published:true,ownerPublished:true}),'Published by owner — edits not verified');
+ assert.equal(editorialHistoryStatus({registered:true,saved:true,namesCurrent:true}),'Saved draft — needs review');
+});

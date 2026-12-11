@@ -71,9 +71,9 @@ export async function editorialPreparationAllowed(query,kind,now){
 }
 const HISTORY_SQL=[
  "WITH receipts AS (",
- "(SELECT 'weekly' kind,week_end::text receipt_key,(week_end+1)::text due_on,title,state,last_status,claimed_at,public_url FROM patreon_weekly_native_runs ORDER BY claimed_at DESC LIMIT 20)",
- "UNION ALL (SELECT 'pick-of-week',publication_day::text,publication_day::text,title,state,last_status,claimed_at,public_url FROM patreon_native_pick_runs ORDER BY claimed_at DESC LIMIT 20)",
- "UNION ALL (SELECT kind,post_key,milestone::text,title,state,last_status,claimed_at,public_url FROM patreon_season_runs WHERE transport='native' ORDER BY claimed_at DESC LIMIT 40))",
+ "(SELECT 'weekly' kind,week_end::text receipt_key,(week_end+1)::text due_on,title,state,last_status,claimed_at,public_url,jsonb_array_length(text_manifest) text_blocks,jsonb_array_length(media_manifest) image_count FROM patreon_weekly_native_runs ORDER BY claimed_at DESC LIMIT 20)",
+ "UNION ALL (SELECT 'pick-of-week',publication_day::text,publication_day::text,title,state,last_status,claimed_at,public_url,jsonb_array_length(text_manifest),jsonb_array_length(media_manifest) FROM patreon_native_pick_runs ORDER BY claimed_at DESC LIMIT 20)",
+ "UNION ALL (SELECT kind,post_key,milestone::text,title,state,last_status,claimed_at,public_url,jsonb_array_length(native_text_manifest),jsonb_array_length(native_media_manifest) FROM patreon_season_runs WHERE transport='native' ORDER BY claimed_at DESC LIMIT 40))",
  "SELECT r.*,d.draft_id,d.ready_at,d.public_confirmed_at,d.notification_state,d.recovery_requested_at",
  "FROM receipts r LEFT JOIN patreon_editorial_drafts d ON d.kind=r.kind AND d.receipt_key=r.receipt_key AND d.owner_auth_id=$1::uuid",
  "ORDER BY r.claimed_at DESC LIMIT 80"
@@ -101,7 +101,7 @@ export async function editorialOperationsStatus(query,{owner,now}){
  }));
  const skips=(await query('SELECT kind,receipt_key,due_on::text FROM patreon_editorial_skips ORDER BY created_at DESC LIMIT 40')).rows;
  return {status:'available',lanes,calendar:entries,guideNotice:notice?.notification_state||null,skips:skips.map(s=>({kind:s.kind,key:s.receipt_key,day:s.due_on})),
-  history:history.rows.map(r=>({kind:r.kind,key:r.receipt_key,day:r.due_on,title:r.title,state:r.state,stage:r.last_status,registered:!!r.draft_id,ready:!!r.ready_at,published:!!r.public_confirmed_at||r.state==='verified',url:publicURL(r.public_url)||draftURL(r.draft_id),email:r.notification_state||null,recovery:!!r.recovery_requested_at}))};
+  history:history.rows.map(r=>({kind:r.kind,key:r.receipt_key,day:r.due_on,title:r.title,state:r.state,stage:r.last_status,registered:!!r.draft_id,saved:!!r.ready_at,ready:!!r.ready_at&&r.state==='handoff'&&r.last_status==='admitted',published:!!r.public_confirmed_at||r.state==='verified',ownerPublished:!!r.public_confirmed_at||r.last_status==='owner-published',textBlocks:Number(r.text_blocks),imageCount:Number(r.image_count),url:publicURL(r.public_url)||draftURL(r.draft_id),email:r.notification_state||null,recovery:!!r.recovery_requested_at}))};
 }
 export async function editorialOperationsAdmin(body,{query,owner,now=new Date()}){
  if(!await editorialOperationsAvailable(query))return {status:'schema-unavailable'};

@@ -180,7 +180,7 @@ export async function draftReviewAdmin(body,{query,owner,policy,env=process.env,
   if(!policy.active||!await editorialOperationsAvailable(query))fail('draft-operations-unavailable');
   const recovering=body.action==='draft-admin-recover';
   fields(body,recovering?['action','edition','draftId','publisherPaused','confirmed']:['action','edition','draftId']);
-  if(typeof body.edition!=='string'||body.edition.length>180||!/^\d{1,20}$/.test(body.draftId||'')||recovering&&(body.publisherPaused!==true||body.confirmed!==true))fail('draft-recovery-confirmation-required',400);
+  if(typeof body.edition!=='string'||body.edition.length>180||typeof body.draftId!=='string'||!/^\d{1,20}$/.test(body.draftId)||recovering&&(body.publisherPaused!==true||body.confirmed!==true))fail('draft-recovery-confirmation-required',400);
   const d=await one(query,"SELECT edition_key,kind,receipt_key,title,draft_id,ticket_sha256,body_sha256,manifest_sha256,ready_at,created_at,public_confirmed_at FROM patreon_editorial_drafts WHERE edition_key=$1 AND owner_auth_id=$2::uuid AND draft_id=$3",[body.edition,owner,body.draftId]);
   if(!d||d.public_confirmed_at)fail('draft-recovery-ineligible');
   const r=await receipt(query,d.kind,d.receipt_key);

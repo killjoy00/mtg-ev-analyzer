@@ -22,10 +22,10 @@ export function editorialCalendarStatus(c,enabled){
  return 'Scheduled';
 }
 export function editorialHistoryStatus(r){
- if(r.published)return 'Published';
+ if(r.published)return r.ownerPublished?'Published by owner — edits not verified':'Published';
  if(r.registered&&r.namesCurrent===false)return 'Name permissions changed — do not publish';
  if(r.ready&&r.namesCurrent===true)return 'Draft ready';
- if(r.ready)return 'Saved draft — check name permissions';
+ if(r.ready||r.saved)return 'Saved draft — needs review';
  if(r.recovery)return 'Manual review requested';
  if(!r.registered)return 'Reserved — no registered draft';
  return 'Incomplete draft — needs review';
@@ -84,7 +84,7 @@ export function renderEditorialOperations(root,{data,enabled,call,refresh}){
   node(item,'strong',LABELS[c.kind]+(c.setName?' · '+c.setName:''));
   node(item,'p',(c.day?editorialDate(c.day)+' · '+TIMES[c.kind]:'First day of the next season · noon CT')+
    (c.fallback?' · Thursday fallback '+editorialDate(c.fallback):'')+' — '+editorialCalendarStatus(c,enabled));
-  if(c.kind==='midseason-guide'&&c.guideState==='draft'){
+  if(c.kind==='midseason-guide'&&c.guideState==='draft'&&!c.skipped&&!c.paused&&!c.missed){
    node(item,'p',data.guideNotice==='sent'?'Approval email accepted.':data.guideNotice==='attention'?'Approval email needs attention.':'Approval email pending.','subpage-help');
    const a=node(item,'a','Review the guide');a.href='#season-patreon-controls';
   }
@@ -104,6 +104,7 @@ export function renderEditorialOperations(root,{data,enabled,call,refresh}){
   node(item,'p',editorialDate(r.day)+' · '+editorialHistoryStatus(r)+(r.email&&!r.published?' · '+(EMAIL[r.email]||'Email status unavailable'):''));
   const stage=editorialFailureStage(r.stage);
   if(!r.published&&!r.ready&&stage)node(item,'p','Stopped at: '+stage+'.','subpage-help');
+  if(!r.published&&!r.ready&&Number.isInteger(r.textBlocks)&&Number.isInteger(r.imageCount)&&r.textBlocks>=r.imageCount&&r.imageCount>=1)node(item,'p','Expected saved article: '+(r.textBlocks-r.imageCount)+' text blocks and '+r.imageCount+' individual images. Check their order and all links in the existing draft.','subpage-help');
   const id=exactDraftId(r);
   if(r.published&&safePublic(r.url)){link(item,r.url,'Open public post');return;}
   if(!r.published&&id){
@@ -118,7 +119,7 @@ export function renderEditorialOperations(root,{data,enabled,call,refresh}){
     if(result.status==='publication-unconfirmed')return 'No public post confirmed. This does not authorize a new draft.';
     throw Error('public status');
    });
-   if(!r.ready&&r.namesCurrent===true&&!r.recovery&&['handoff','queued','review'].includes(r.state))button(actions,'Review incomplete draft',async()=>{
+   if(!r.ready&&!r.saved&&r.namesCurrent===true&&!r.recovery&&['handoff','queued','review'].includes(r.state))button(actions,'Review incomplete draft',async()=>{
     if(!window.confirm('Pause scheduled checks in the Windows publisher first. Confirm you will inspect or finish only this exact draft manually, not create a replacement. This will not mark the article verified or resend an email.'))return null;
     const result=await call('recover',{edition:r.kind+':'+r.key,draftId:id,publisherPaused:true,confirmed:true});
     if(result.status!=='manual-review-recorded')throw Error('recovery');
