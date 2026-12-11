@@ -91,34 +91,10 @@ test('disabled or approved queue does not send email or attempt publication',asy
   const workflow=readFileSync(new URL('../.github/workflows/pack-one-lab-review.yml',import.meta.url),'utf8');
   assert.match(workflow,/pack-one-lab-activation\.json/);
   const config=JSON.parse(readFileSync(new URL('../.github/pack-one-lab-activation.json',import.meta.url),'utf8'));
-  assert.deepEqual(Object.keys(config).sort(),['review_enabled','samples_enabled']);
-  assert.equal(config.review_enabled,false);
-  assert.equal(typeof config.samples_enabled,'boolean');
-  // Exercise the actual workflow admission code for both safe pilot states.
-  const admission=workflow.match(/node --input-type=module <<'NODE'\n([\s\S]*?)\n\s*NODE/);
-  assert.ok(admission);
-  const source=admission[1].replace("import fs from 'node:fs';",'');
-  for(const enabled of [false,true]){
-    for(const [event,mode,expected] of [
-      ['push','review',enabled?'samples':'disabled'],
-      ['schedule','review',enabled?'samples':'disabled'],
-      ['workflow_dispatch','review','disabled'],
-      ['workflow_dispatch','samples',enabled?'samples':'disabled'],
-    ]){
-      for(const kill of ['', 'false']){
-        let output='';
-        runInNewContext(source,{
-          fs:{readFileSync:()=>JSON.stringify({review_enabled:false,samples_enabled:enabled}),appendFileSync:(_,value)=>{output+=value;}},
-          process:{env:{EVENT:event,REQUESTED_MODE:mode,KILL_SWITCH:kill,GITHUB_OUTPUT:'fixture'}},
-          console:{log(){}},
-        });
-        assert.equal(output,'mode='+expected+'\n');
-      }
-    }
-  }
-  assert.match(workflow,/github\.ref == 'refs\/heads\/main'/);
-  assert.match(workflow,/environment: pack-one-lab-review/);
-  assert.doesNotMatch(workflow,/upload-artifact|contents: write|publish.*patreon/i);
+  assert.deepEqual(config,{review_enabled:false,samples_enabled:false});
+  assert.match(workflow,/pull_request:/);
+  assert.match(workflow,/node --test tests\/pack-one-lab-weekly\.test\.mjs/);
+  assert.doesNotMatch(workflow,/\b(?:schedule|push|workflow_dispatch|environment):|secrets\.|NEON_API_KEY|PACK1_LAB_REVIEW_ENABLED=true|PACK1_LAB_SAMPLE_MODE=true|upload-artifact|contents: write/);
 });
 
 test('provider outage does not consume an unreviewed topic',async()=>{
