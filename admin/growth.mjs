@@ -1,4 +1,4 @@
-import {acquisitionSourceMarkup,reportPeriod,rememberPeriod} from './analytics-reports.mjs?v=1';
+import {acquisitionSourceMarkup,registrationActivationMarkup,reportPeriod,rememberPeriod} from './analytics-reports.mjs?v=1';
 import {renderSponsorInventory} from './overview.mjs?v=20261211-compact';
 // Read-only marketing report; excludes account emails and exact player identities.
 import {gameDateKey} from '../game-date.mjs';
@@ -38,6 +38,7 @@ export async function renderGrowth(root,request,{sponsorships=false}={}){
     '<div class="actions admin-quick-links"><a href="?area=campaign-links">Create a tracked link</a></div>'+
     '<div class="filters admin-report-filters"><label>Period <select id="growth-days"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option></select></label><button type="button" class="secondary" id="growth-refresh">Refresh</button></div>'+
     '<section class="subpage-section"><h2>Acquisition quality by source</h2><div id="growth-source-quality">Loading acquisition cohorts…</div></section>'+
+    '<section class="subpage-section"><details class="admin-method" id="growth-registration-details"><summary>New accounts and first Daily</summary><div id="growth-registration">Loading account follow-up…</div></details></section>'+
     '<section class="subpage-section"><h2>Campaign activity</h2><div id="growth-summary" class="cards">Loading campaign activity…</div><p class="subpage-help" id="growth-coverage">Showing up to 80 campaigns.</p>'+
       '<details class="admin-method"><summary>How these numbers are counted</summary><p>First-time players finished their first Daily during this period. A return means they came back on another day within a week. We compare return rates only when at least '+MIN_RETURN_SAMPLE+' people have had a full week to return.</p><p>Tracked link visits and completed Dailies are counted separately. The two reports may assign different sources after a guest signs in. They do not establish a conversion rate.</p></details>'+
       '<div class="filters"><label>Show campaigns by <select id="growth-order"><option value="first">Most first-time players</option><option value="completions">Most completed Dailies</option><option value="returns">Highest 7-day return (20+ players)</option></select></label></div>'+      '<div id="growth-sources">Loading campaigns…</div></section>'+
@@ -49,7 +50,7 @@ export async function renderGrowth(root,request,{sponsorships=false}={}){
     '</section>';
   if(!sponsorships)renderSponsorInventory(root.querySelector('#growth-sponsor-inventory'),request);
   const period=root.querySelector('#growth-days');period.value=String(reportPeriod());
-  const quality=root.querySelector('#growth-source-quality');
+  const quality=root.querySelector('#growth-source-quality'),registration=root.querySelector('#growth-registration');
   const sum=root.querySelector('#growth-summary'),sourcePanel=root.querySelector('#growth-sources'),youtubePanel=root.querySelector('#growth-youtube');
   const order=root.querySelector('#growth-order');
   const shareDetails=root.querySelector('#growth-share-details'),sharePanel=root.querySelector('#growth-share-report');
@@ -92,13 +93,13 @@ export async function renderGrowth(root,request,{sponsorships=false}={}){
   };
   const load=async()=>{
     const serial=++generation,{from,to}=range(Number(root.querySelector('#growth-days').value)),qs=new URLSearchParams({from,to});
-    comparisons=null;quality.textContent='Loading acquisition cohorts…';
+    comparisons=null;quality.textContent='Loading acquisition cohorts…';registration.textContent='Loading account follow-up…';
     coverage.textContent='Checking campaign coverage…';
     sum.textContent='Loading campaign activity…';sourcePanel.textContent='Loading campaigns…';
     try {
       const [performance,habits]=await Promise.all([
         request('/v1/admin/campaign-performance?'+qs),
-        request('/v1/admin/measurements/habits?'+qs).catch(()=>null)
+        request('/v1/admin/measurements/habits?'+qs+'&activation=1').catch(()=>null)
       ]);
       if(serial!==generation||!root.isConnected)return;
       const rows=performance?.rows;
@@ -111,11 +112,12 @@ export async function renderGrowth(root,request,{sponsorships=false}={}){
         card('Dailies completed',fmt(total(rows,'daily_completions')),'Credited to first recorded promotion')
       ].join('');
       quality.innerHTML=acquisitionSourceMarkup(habits?.habit_metrics?.cohorts);
+      registration.innerHTML=registrationActivationMarkup(habits?.habit_metrics?.activation);
       comparisons=compareCampaigns(rows,habits?.habit_metrics?.cohorts);
       showCampaigns();
     } catch(error){
       if(serial!==generation)return;
-      quality.textContent='Acquisition report unavailable.';
+      quality.textContent='Acquisition report unavailable.';registration.textContent='Account follow-up unavailable.';
       sum.textContent='Campaign summary unavailable.';
       coverage.textContent='Campaign totals unavailable.';
       sourcePanel.textContent=error?.status===401||error?.status===403?'Administrator access expired.':'Could not load campaigns. Try Refresh.';
