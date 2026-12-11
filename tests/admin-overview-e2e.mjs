@@ -30,7 +30,7 @@ export async function runOverviewChecks(browser) {
       {kind:'first_completion',platform:'ios',cohort_people:3,next_day_mature:3,next_day_returned:2,seven_day_mature:2,seven_day_returned:1,three_in_seven_mature:2,three_in_seven_reached:1},
     ]}});
     if(path==='/v1/admin/overview/sponsor-inventory')return route.fulfill({json:{from:url.searchParams.get('from'),to:url.searchParams.get('to'),internal_only:true,
-      planning:{available:false,reason:'Insufficient coverage'},rows:[{stage:'format_home',environment:'all',platform:'all',opportunities:7,membership_eligible:3,ad_free:1,blocked:1,unknown:2},{stage:'result',environment:'all',platform:'all',opportunities:5,membership_eligible:2,ad_free:1,blocked:1,unknown:1}]}});
+      planning:{available:false,reason:'Insufficient coverage'},measured_in_app_slots:['home_banner','presenting_home','leaderboard','format_home:mixed','daily_result:mixed'],rows:[{stage:'presenting_home',environment:'all',platform:'all',opportunities:3,player_ids:3,membership_eligible:2,eligible_player_ids:2,ad_free:1,blocked:0,unknown:0},{stage:'leaderboard',environment:'all',platform:'all',opportunities:2,player_ids:2,membership_eligible:0,eligible_player_ids:0,ad_free:2,blocked:0,unknown:0},{stage:'format_home',environment:'all',platform:'all',opportunities:7,membership_eligible:3,ad_free:1,blocked:1,unknown:2},{stage:'result',environment:'all',platform:'all',opportunities:5,membership_eligible:2,ad_free:1,blocked:1,unknown:1}]}});
     if(path==='/v1/admin/overview/platform-trends')return route.fulfill({json:{rows:[{period:'day',period_start:'2026-10-19',environment:'all',platform:'all',starts:5,completions:4,active_player_ids:3,completing_player_ids:3},{period:'week',period_start:'2026-10-19',environment:'all',platform:'all',starts:5,completions:4,active_player_ids:3,completing_player_ids:3,returning_daily_identities:1}],coverage:{first_start_stamp:'2026-10-20'}}});
     if(path==='/v1/admin/overview/platforms'){
       if(holdActivity)await new Promise(resolve=>{held=resolve;});
@@ -140,6 +140,13 @@ export async function runOverviewChecks(browser) {
     await page.locator('#overview-sponsor-details > summary').click();
     await page.locator('#overview-sponsor-report').getByRole('heading',{name:'Daily results opportunities'}).waitFor();
     await page.locator('#overview-sponsor-report').getByText('Sponsor-shareable estimate withheld:',{exact:false}).waitFor();
+    await page.locator('#overview-sponsor-report').getByRole('heading',{name:'Presenting-partner header checks'}).waitFor();
+    await page.locator('#overview-sponsor-report').getByRole('heading',{name:'Leaderboard attribution checks'}).waitFor();
+    await page.locator('#overview-sponsor-report').getByRole('heading',{name:'Featured social sponsorship'}).waitFor();
+    await page.locator('#overview-sponsor-report').getByText('Not connected',{exact:true}).first().waitFor();
+    await page.locator('#overview-sponsor-format').selectOption('mixed');
+    assert.equal(await page.locator('#overview-sponsor-report').getByRole('heading',{name:'Leaderboard attribution checks'}).count(),0);
+    await page.locator('#overview-sponsor-format').selectOption('all');
     await page.locator('#growth-youtube').getByText('Lifetime views',{exact:true}).waitFor();
     await page.locator('#growth-youtube').getByText('1,002',{exact:true}).waitFor();
     await page.locator('#youtube-full-report > summary').click();
