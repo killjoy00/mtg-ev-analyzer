@@ -44,7 +44,6 @@ export function servingSummary(status) {
   return {text:'Serving readiness not confirmed',kind:'unknown'};
 }
 const metric=(label,value,href,note='')=>`<a class="overview-metric" href="${href}"><span>${escape(label)}</span><strong>${escape(value)}</strong>${note?`<small>${escape(note)}</small>`:''}</a>`;
-const tool=(area,description)=>`<a class="overview-tool" href="?area=${area}" aria-label="${escape(ADMIN_AREAS[area])}"${area==='team'?' id="admin-team-link"':''}><h3>${escape(ADMIN_AREAS[area])}<span aria-hidden="true">&#8594;</span></h3><p>${escape(description)}</p></a>`;
 const loading=label=>`<p class="muted" role="status">Loading ${label}...</p>`;
 
 
@@ -162,11 +161,12 @@ export function activityChart(points,{label='Completing player IDs',period='day'
     }).join('')+'<text x="30" y="12" fill="currentColor" font-size="12">'+escape(count(maximum))+'</text><text x="30" y="142" fill="currentColor" font-size="12">0</text></svg>'+
     '<div class="overview-chart-labels"><span>'+escape(dateLabel(valid[0].date))+'</span><span>'+escape(dateLabel(valid.at(-1).date))+'</span></div>';
 }
-export function platformTrendsMarkup(data,environment='all',platform='all',period='week',measure='completing_player_ids'){
+export function platformTrendsMarkup(data,environment='all',platform='all',period='week',measure='completing_player_ids',{compact=false}={}){
   if(!Array.isArray(data?.rows)||!['day','week','month'].includes(period))throw Error('Missing platform trends');
   const found=data.rows.filter(r=>r.period===period&&r.environment===environment&&r.platform===platform).sort((a,b)=>String(a.period_start).localeCompare(String(b.period_start)));
   const measures={completing_player_ids:'Completing player IDs',active_player_ids:'Active player IDs',completions:'Completed runs',starts:'Starts'};
   if(!Object.hasOwn(measures,measure))throw Error('Invalid measure');
+  if(compact)return activityChart(found.map(r=>({date:r.period_start,value:r[measure]})),{label:measures[measure],period})+'<details class="admin-method"><summary>Chart values</summary><div class="scroll"><table><thead><tr><th>Period start</th><th>Players</th></tr></thead><tbody>'+found.map(r=>'<tr><th>'+escape(dateLabel(r.period_start))+'</th><td>'+count(r[measure])+'</td></tr>').join('')+'</tbody></table></div></details>';
   const coverage=data.coverage||{};
   const stamp=value=>value?escape(String(value).slice(0,10)):'No stored observation';
   const product=(data.product_events||[]).filter(r=>r.platform===platform);
@@ -202,64 +202,56 @@ export function sponsorInventoryMarkup(data,environment='all',platform='all') {
     '<p>'+escape(data.planning?.available?'Sitewide 30-day observed eligible result-placement checks: '+count(data.planning.eligible_result_placement_checks):'Sponsor-shareable estimate withheld: '+(data.planning?.reason||'Insufficient coverage.'))+'</p>';
 }
 
-export function overviewMarkup({role='admin',now=new Date(),sponsorships=false}={}) {
-  const {day,from}=overviewWindow(now);
-  return '<section class="admin-overview" id="admin-overview">'+
-    '<header class="overview-heading"><div><h1>Overview</h1></div><button type="button" class="secondary" id="overview-refresh">Refresh overview</button></header>'+
-    '<section aria-labelledby="overview-trends-heading" class="overview-panel"><h2 id="overview-trends-heading">Player activity</h2><div id="overview-trends">'+loading('player trends')+'</div></section>'+
-    '<section aria-labelledby="overview-platforms-heading" class="overview-panel"><h2 id="overview-platforms-heading">Activity by period</h2><div class="filters admin-report-filters"><label>Run type <select id="overview-platform-scope"><option value="daily">Dailies</option><option value="practice">Practice</option><option value="shared">Friend challenges</option><option value="creator">Creator challenges</option><option value="all">All runs</option></select></label> <label>Window <select id="overview-platform-days"><option value="7">7 days</option><option value="14">14 days</option><option value="30" selected>30 days</option><option value="90">90 days</option><option value="custom">Custom range</option></select></label> <span id="overview-platform-custom" hidden><label>From <input type="date" id="overview-platform-from" max="'+escape(day)+'" value="'+escape(from)+'"></label> <label>To <input type="date" id="overview-platform-to" max="'+escape(day)+'" value="'+escape(day)+'"></label></span> <label>Format <select id="overview-platform-format"><option value="all">All formats</option><option value="mixed">Regular</option><option value="latest">Latest Set</option><option value="powered-cube">Powered Cube</option><option value="custom">Custom practice</option></select></label> <label>Platform <select id="overview-platform-filter"><option value="all">All platforms</option><option value="web">Web</option><option value="ios">iOS</option><option value="android">Android</option><option value="native_unknown">Native, OS unknown</option><option value="unknown">Unknown</option></select></label></div><div id="overview-platforms">'+loading('platform activity')+'</div><section class="overview-chart-section" id="overview-platform-trend-details"><h3>Player trends</h3><div class="filters admin-report-filters"><label>Period <select id="overview-platform-period"><option value="day" selected>Daily</option><option value="week">Weekly</option><option value="month">Monthly</option></select></label><label>Metric <select id="overview-platform-measure"><option value="completing_player_ids">Completing player IDs</option><option value="active_player_ids">Active player IDs</option><option value="completions">Completed runs</option><option value="starts">Starts</option></select></label></div><div id="overview-platform-trends">Loading player trends…</div></section></section>'+
-    '<section aria-labelledby="overview-retention-heading" class="overview-priority"><div class="overview-section-heading"><h2 id="overview-retention-heading">Retention</h2><span class="overview-date-note">First Daily completed: '+escape(dateLabel(from))+' – '+escape(dateLabel(day))+'</span></div><div id="overview-retention">'+loading('return rates')+'</div><p><a href="?area=players">View retention</a></p></section>'+
-    '<section class="overview-panel"><details class="admin-method" id="overview-sponsor-details"><summary>Sponsorship inventory (internal)</summary><label>Format <select id="overview-sponsor-format"><option value="all">All Dailies</option><option value="mixed">Regular</option><option value="latest">Latest Set</option><option value="powered-cube">Powered Cube</option></select></label> <label>Platform <select id="overview-sponsor-platform"><option value="all">All platforms</option><option value="web">Web</option><option value="ios">iOS</option><option value="android">Android</option><option value="native_unknown">Native, OS unknown</option><option value="unknown">Unknown</option></select></label><div id="overview-sponsor-report">Open to load the last 30 complete Pacific days.</div></details></section>'+
-    '<section aria-labelledby="overview-campaigns-heading" class="overview-panel"><div class="overview-section-heading"><h2 id="overview-campaigns-heading">Acquisition</h2><a href="?area=growth">Marketing &amp; Growth</a></div><div id="overview-campaigns">'+loading('campaign results')+'</div></section>'+
-    '<details class="overview-more" id="overview-operations-details"><summary>Operations and technical details</summary>'+
-    '<section class="overview-panel" aria-labelledby="overview-attention-heading"><h2 id="overview-attention-heading">Operational status</h2><div class="overview-attention-grid">'+
-      '<article class="overview-panel"><h3>Player reports</h3><div id="overview-reports">'+loading('reports')+'</div><a href="?area=reports" id="admin-reports-link">Review reports</a></article>'+
-      '<article class="overview-panel"><h3>Game data</h3><div id="overview-operations">'+loading('set status')+'</div><a href="?area=corpus">Open Sets &amp; Data</a></article>'+
-      '<article class="overview-panel"><h3>Publishing</h3><div id="overview-creators">'+loading('publication status')+'</div><a href="?area=publishing">Open Publishing</a></article>'+
-    '</div></section>'+
-      '<section aria-labelledby="overview-health-heading" class="overview-panel"><h2 id="overview-health-heading">Site health</h2><div id="overview-health">'+loading('site checks')+'</div></section>'+
-      '<section aria-labelledby="overview-today-heading" class="overview-panel"><h2 id="overview-today-heading">Current game-date activity</h2><time datetime="'+day+'">'+escape(dateLabel(day))+' · Pacific</time><div id="overview-activity">'+loading('today activity')+'</div></section>'+
-      '<section aria-labelledby="overview-accounts-heading" class="overview-panel"><h2 id="overview-accounts-heading">Account totals</h2><div id="overview-accounts">'+loading('accounts')+'</div><a href="?area=users">Open Users</a></section>'+
-      '<section aria-labelledby="overview-dailies-heading" class="overview-panel"><h2 id="overview-dailies-heading">Current Dailies</h2><div class="overview-dailies"><a href="/?game=draft-run&daily=1">Regular Daily</a><a href="/?game=draft-run&set=powered-cube&daily=1">Powered Cube</a><a href="/?game=draft-run&set=latest&daily=1">Latest Set</a></div></section>'+
-    '</details>'+
-    '<details class="overview-more"><summary>Other admin tools</summary><div class="overview-tools">'+
-      tool('insights','Check difficulty, scoring and puzzle quality.')+
-      tool('users','Search accounts, public usernames and access.')+
-      tool('campaign-links','Create and reuse tracked links.')+
-      tool('creator-challenges','Publish and review creator runs.')+
-      (role==='owner'?tool('patreon','Check Patreon connection and post verification.'):'')+
-      (role==='owner'&&sponsorships?tool('sponsorships','Manage sponsored Dailies and scheduled placements.'):'')+
-      (role==='owner'?tool('team','Administrator access and audit history.'):'')+
-    '</div></details>'+
-    '<p class="overview-footnote">Pacific game dates. Unavailable values are not zero.</p>'+
-  '</section>';
+export function overviewCounts(trends,platformData){
+  const current=trends?.weekly?.find(x=>x.label==='current'),previous=trends?.weekly?.find(x=>x.label==='previous');
+  const latest=(trends?.daily||[]).slice().sort((a,b)=>String(a.label).localeCompare(String(b.label))).at(-1);
+  const thirty=platformData?.rows?.find(r=>r.environment==='all'&&r.platform==='all');
+  return '<div class="overview-metrics overview-counts">'+
+    metric('Daily players · latest day',count(latest?.daily_players),'?area=players',latest?dateLabel(latest.label)+' · in progress':'Pacific game date')+
+    metric('Daily players · 7 days',count(current?.daily_players),'?area=players',trendChange(current?.daily_players,previous?.daily_players)+' vs previous 7 days')+
+    metric('Daily players · 30 days',count(thirty?.completing_player_ids),'?area=players','Distinct IDs in the last 30 Pacific dates')+'</div>';
 }
-
-// Read-only composition of existing endpoints. Never fetch Team membership or
-// publish, activate, retry, or moderate anything from the dashboard.
-export async function renderOverview(root,request,{role='admin',isCurrent=()=>true,onRefresh,onAccessError,now=new Date(),serviceRelease=null,sponsorships=false}={}) {
-  root.innerHTML=overviewMarkup({role,now,sponsorships});
-  const overview=root.querySelector('#admin-overview');
-  const active=()=>isCurrent()&&root.querySelector('#admin-overview')===overview;
-  const refresh=root.querySelector('#overview-refresh');
-  refresh.onclick=()=>{if(active())onRefresh?.();};
+export function compactPlatformMarkup(data,environment='all',platform='all'){
+  if(!Array.isArray(data?.rows))throw Error('Missing platform summary');
+  const keys=Object.keys(PLATFORM_LABELS).filter(key=>platform==='all'||key===platform);
+  return '<div class="overview-chart-period">'+escape(dateLabel(data.from))+' – '+escape(dateLabel(data.to))+'</div>'+
+    '<div class="scroll"><table><thead><tr><th scope="col">Platform</th><th scope="col">Players</th><th scope="col">Runs</th></tr></thead><tbody>'+
+    keys.map(key=>{
+      const r=data.rows.find(row=>row.environment===environment&&row.platform===key);
+      return '<tr><th scope="row">'+escape(key==='all'?'Total':PLATFORM_LABELS[key])+'</th><td>'+count(r?.completing_player_ids)+'</td><td>'+count(r?.run_completions)+'</td></tr>';
+    }).join('')+'</tbody></table></div><p class="overview-footnote">Players are distinct completing IDs; platform rows may overlap.</p>';
+}
+export function activityMarkup({now=new Date(),detailed=false}={}){
   const {day,from}=overviewWindow(now);
-  const today=new URLSearchParams({from:day,to:day});
-  const recent=new URLSearchParams({from,to:day});
-  const section=async(id,path,render,{optional=false}={})=>{
-    const target=root.querySelector('#'+id);
-    try {
-      const data=await request(path);
-      if(active())target.innerHTML=render(data);
-    } catch(error) {
-      if(!active())return;
-      if(!optional&&(error?.status===401||error?.status===403))throw error;
-      target.innerHTML='<p class="overview-status unknown" role="status">Temporarily unavailable. Refresh or open the full section.</p>';
-    }
-  };
-  const platformScope=root.querySelector('#overview-platform-scope'),platformDays=root.querySelector('#overview-platform-days'),platformFormat=root.querySelector('#overview-platform-format'),platformFilter=root.querySelector('#overview-platform-filter'),platformTarget=root.querySelector('#overview-platforms');
+  return '<section class="overview-activity" aria-labelledby="overview-platforms-heading">'+
+    '<h2 id="overview-platforms-heading">'+(detailed?'Detailed activity':'Player activity')+'</h2><div class="filters admin-report-filters">'+
+    (detailed?'<label>Run type <select id="overview-platform-scope"><option value="daily">Dailies</option><option value="practice">Practice</option><option value="shared">Friend challenges</option><option value="creator">Creator challenges</option><option value="all">All runs</option></select></label>':'')+
+    '<label>Window <select id="overview-platform-days"><option value="7">7 days</option><option value="14">14 days</option><option value="30" selected>30 days</option><option value="90">90 days</option><option value="custom">Custom range</option></select></label>'+
+    '<span id="overview-platform-custom" hidden><label>From <input type="date" id="overview-platform-from" max="'+escape(day)+'" value="'+escape(from)+'"></label> <label>To <input type="date" id="overview-platform-to" max="'+escape(day)+'" value="'+escape(day)+'"></label></span>'+
+    '<label>Format <select id="overview-platform-format"><option value="all">All formats</option><option value="mixed">Regular</option><option value="latest">Latest Set</option><option value="powered-cube">Powered Cube</option>'+(detailed?'<option value="custom">Custom practice</option>':'')+'</select></label>'+
+    '<label>Platform <select id="overview-platform-filter"><option value="all">All platforms</option><option value="web">Web</option><option value="ios">iOS</option><option value="android">Android</option><option value="native_unknown">Native, OS unknown</option><option value="unknown">Unknown</option></select></label>'+
+    '<label>Group by <select id="overview-platform-period"><option value="day" selected>Day</option><option value="week">Week</option><option value="month">Month</option></select></label>'+
+    (detailed?'<label>Metric <select id="overview-platform-measure"><option value="completing_player_ids">Completing player IDs</option><option value="active_player_ids">Active player IDs</option><option value="completions">Completed runs</option><option value="starts">Starts</option></select></label>':'')+'</div>'+
+    '<div class="overview-activity-layout"><div class="overview-chart-area"><div id="overview-platform-trends">'+loading('player activity')+'</div></div><div class="overview-platform-area"><h3>Platform breakdown</h3><div id="overview-platforms">'+loading('platform activity')+'</div></div></div>'+
+    (detailed?'<div id="overview-weekly-detail">'+loading('weekly detail')+'</div>':'<a class="overview-detail-link" href="?area=players">Detailed activity and retention</a>')+'</section>';
+}
+export function overviewMarkup(){
+  return '<section class="admin-overview" id="admin-overview">'+
+    '<header class="overview-heading"><h1>Overview</h1><button type="button" class="secondary" id="overview-refresh">Refresh</button></header>'+
+    '<section aria-labelledby="overview-trends-heading"><h2 class="overview-sr-only" id="overview-trends-heading">Player counts</h2><div id="overview-trends">'+loading('player counts')+'</div></section>'+
+    '<div id="overview-activity-panel" class="overview-panel"></div>'+
+    '<section aria-labelledby="overview-retention-heading" class="overview-retention-strip"><h2 id="overview-retention-heading">Retention <small>Last 30 days</small></h2><div id="overview-retention">'+loading('return rates')+'</div><a href="?area=players">View retention</a></section>'+
+    '<p class="overview-footnote">Daily counts use Pacific game dates and distinct completing player IDs. Today may be incomplete.</p></section>';
+}
+export async function renderActivity(root,request,{detailed=false,now=new Date(),isCurrent=()=>true,onAccessError,initialPlatforms}={}){
+  root.innerHTML=activityMarkup({now,detailed});
+  const view=root.querySelector('.overview-activity');
+  const active=()=>isCurrent()&&root.isConnected&&root.querySelector('.overview-activity')===view;
+  const expired=error=>{if(error?.status===401||error?.status===403){onAccessError?.(error);return !!onAccessError;}return false;};
+  const {day}=overviewWindow(now);
+  const platformScope=root.querySelector('#overview-platform-scope')||{value:'daily'},platformDays=root.querySelector('#overview-platform-days'),platformFormat=root.querySelector('#overview-platform-format'),platformFilter=root.querySelector('#overview-platform-filter'),platformTarget=root.querySelector('#overview-platforms');
   const platformCustom=root.querySelector('#overview-platform-custom'),platformFrom=root.querySelector('#overview-platform-from'),platformTo=root.querySelector('#overview-platform-to');
-  const trendTarget=root.querySelector('#overview-platform-trends'),trendPeriod=root.querySelector('#overview-platform-period'),trendMeasure=root.querySelector('#overview-platform-measure');
+  const trendTarget=root.querySelector('#overview-platform-trends'),trendPeriod=root.querySelector('#overview-platform-period'),trendMeasure=root.querySelector('#overview-platform-measure')||{value:'completing_player_ids'};
   let platformData=null,platformRequest=0,trendData=null,trendSerial=0;
   const platformDates=()=>{
     if(platformDays.value==='custom'){
@@ -270,15 +262,15 @@ export async function renderOverview(root,request,{role='admin',isCurrent=()=>tr
     const start=new Date(day+'T12:00:00Z');start.setUTCDate(start.getUTCDate()-Number(platformDays.value)+1);
     return new URLSearchParams({from:start.toISOString().slice(0,10),to:day,scope:platformScope.value});
   };
-  const showTrends=()=>{if(active()&&trendData)trendTarget.innerHTML=platformTrendsMarkup(trendData,platformFormat.value,platformFilter.value,trendPeriod.value,trendMeasure.value);};
+  const showTrends=()=>{if(active()&&trendData)trendTarget.innerHTML=platformTrendsMarkup(trendData,platformFormat.value,platformFilter.value,trendPeriod.value,trendMeasure.value,{compact:!detailed});};
   const loadTrends=async()=>{
     const serial=++trendSerial;trendData=null;trendTarget.innerHTML=loading('platform trends');
     try{const data=await request('/v1/admin/overview/platform-trends?'+platformDates());if(active()&&serial===trendSerial){trendData=data;showTrends();}}
-    catch{if(active()&&serial===trendSerial)trendTarget.textContent='Platform trends unavailable or invalid date range.';}
+    catch(error){if(active()&&serial===trendSerial){if(expired(error))return;trendTarget.textContent='Platform trends unavailable or invalid date range.';}}
   };
   trendPeriod.onchange=trendMeasure.onchange=showTrends;
   const showPlatforms=()=>{
-    if(active()&&platformData)platformTarget.innerHTML=platformsMarkup(platformData,platformFormat.value,platformFilter.value);
+    if(active()&&platformData)platformTarget.innerHTML=(detailed?platformsMarkup:compactPlatformMarkup)(platformData,platformFormat.value,platformFilter.value);
     showTrends();
   };
   const loadPlatforms=async()=>{
@@ -287,14 +279,31 @@ export async function renderOverview(root,request,{role='admin',isCurrent=()=>tr
     platformTarget.innerHTML=loading('platform activity');
     platformCustom.hidden=platformDays.value!=='custom';
     if(platformDays.value==='90'&&trendPeriod.value==='day')trendPeriod.value='week';
-    void loadTrends();
+    const trendJob=loadTrends();
     try {
-      const data=await request('/v1/admin/overview/platforms?'+platformDates());
+      const dates=platformDates();
+      const data=await (initialPlatforms&&requestId===1?initialPlatforms:request('/v1/admin/overview/platforms?'+dates));
       if(active()&&requestId===platformRequest){platformData=data;showPlatforms();}
     }catch(error){
-      if(active()&&requestId===platformRequest)platformTarget.innerHTML='<p class="overview-status unknown" role="status">Platform activity temporarily unavailable.</p>';
+      if(active()&&requestId===platformRequest&&!expired(error))platformTarget.innerHTML='<p class="overview-status unknown" role="status">Platform activity temporarily unavailable.</p>';
     }
+    await trendJob;
   };
+  platformScope.onchange=()=>{platformFormat.value='all';return loadPlatforms();};
+  platformDays.onchange=loadPlatforms;
+  platformFrom.onchange=platformTo.onchange=()=>{if(platformDays.value==='custom')void loadPlatforms();};
+  platformFormat.onchange=showPlatforms;
+  platformFilter.onchange=showPlatforms;
+
+  const jobs=[loadPlatforms()];
+  if(detailed)jobs.push(request('/v1/admin/overview/trends').then(data=>{if(active())root.querySelector('#overview-weekly-detail').innerHTML=trendsMarkup(data);}).catch(error=>{if(active()&&!expired(error))root.querySelector('#overview-weekly-detail').textContent='Weekly detail unavailable.';}));
+  await Promise.all(jobs);
+}
+export function renderSponsorInventory(root,request,{now=new Date(),isCurrent=()=>true}={}){
+  root.innerHTML='<section class="overview-panel"><details class="admin-method" id="overview-sponsor-details"><summary>Sponsorship inventory (internal)</summary><label>Format <select id="overview-sponsor-format"><option value="all">All Dailies</option><option value="mixed">Regular</option><option value="latest">Latest Set</option><option value="powered-cube">Powered Cube</option></select></label> <label>Platform <select id="overview-sponsor-platform"><option value="all">All platforms</option><option value="web">Web</option><option value="ios">iOS</option><option value="android">Android</option><option value="native_unknown">Native, OS unknown</option><option value="unknown">Unknown</option></select></label><div id="overview-sponsor-report">Open to load the last 30 complete Pacific days.</div></details></section>';
+  const {day}=overviewWindow(now);
+  const view=root.querySelector('#overview-sponsor-details');
+  const active=()=>isCurrent()&&root.isConnected&&root.querySelector('#overview-sponsor-details')===view;
   const sponsorDetails=root.querySelector('#overview-sponsor-details'),sponsorTarget=root.querySelector('#overview-sponsor-report'),sponsorFormat=root.querySelector('#overview-sponsor-format'),sponsorPlatform=root.querySelector('#overview-sponsor-platform');
   let sponsorData=null,sponsorSerial=0;
   const showSponsor=()=>{if(active()&&sponsorDetails.open&&sponsorData)sponsorTarget.innerHTML=sponsorInventoryMarkup(sponsorData,sponsorFormat.value,sponsorPlatform.value);};
@@ -310,70 +319,32 @@ export async function renderOverview(root,request,{role='admin',isCurrent=()=>tr
   };
   sponsorDetails.ontoggle=()=>{if(sponsorDetails.open)void loadSponsor();else ++sponsorSerial;};
   sponsorFormat.onchange=showSponsor;sponsorPlatform.onchange=showSponsor;
-  platformScope.onchange=()=>{platformFormat.value='all';return loadPlatforms();};
-  platformDays.onchange=loadPlatforms;
-  platformFrom.onchange=platformTo.onchange=()=>{if(platformDays.value==='custom')void loadPlatforms();};
-  platformFormat.onchange=showPlatforms;
-  platformFilter.onchange=showPlatforms;
-  // Technical reports are rarely used. Do not request them on landing.
-  const opsDetails=root.querySelector('#overview-operations-details');
-  let opsLoaded=false;
-  const loadOperations=async()=>{
-    if(opsLoaded||!active())return;
-    opsLoaded=true;
-    try{await Promise.all([
-    section('overview-health','/v1/admin/overview/health',data=>healthMarkup(data,serviceRelease),{optional:true}),
-    section('overview-activity','/v1/admin/measurements?'+today+'&corpus=all',data=>{
-      if(!data.summary)throw Error('Missing activity summary');
-      const s=data.summary,f=data.share_funnel||{},href='?area=insights&'+today;
-      return `<div class="overview-metrics">${metric('Observed players',count(s.players),href,'Viewed at least one draft decision')}${metric('Completed / observed runs',`${count(s.completed_runs)} / ${count(s.runs)}`,href)}${metric('Share-link arrivals',count(f.arrivals),href,'Best-effort client analytics')}${metric('Share arrival to Daily start',percent(f.start_pct),href,`${count(f.starts)} attributed starts`)}</div><p class="overview-footnote">Today\'s first-encounter decision viewers on every corpus version, with QA excluded, including unfinished runs. These are neither site visitors nor the Users page\'s completed-run players: identity grouping and Daily date attribution also differ. Do not subtract the counts to estimate abandonment. Open Insights for detailed filters or Users for completed-run activity.</p>`;
-    }),
-    section('overview-reports','/v1/admin/player-reports/summary',data=>{
-      const d=data.summary?.decisions,p=data.summary?.profiles;
-      if(!d||!p||number(d.open)===null||number(p.open)===null)throw Error('Missing report summary');
-      const total=number(d.open)+number(p.open),broken=number(d.broken_open);
-      return `<p class="overview-status ${total?'warning':'ready'}">${count(total)} open reports</p><p>${count(d.open)} decision reports &middot; <a href="?area=reports&kind=profiles">${count(p.open)} profile reports</a></p><p>${broken===null?'Urgent report count unavailable':`${count(broken)} marked something broken`}</p>`;
-    }),
-    section('overview-operations','/v1/admin/corpus',data=>{
-      if(!Array.isArray(data.sets))throw Error('Missing corpus summary');
-      const status=servingSummary(data.readiness),live=data.sets.filter(s=>s.status==='Live');
-      const newest=live.filter(s=>yes(s.regular_run)&&s.release_date&&s.release_date<=day).sort((a,b)=>b.release_date.localeCompare(a.release_date)||a.set_id.localeCompare(b.set_id))[0];
-      return `<p class="overview-status ${status.kind}">${escape(status.text)}</p><p>${count(live.length)} live ${live.length===1?'set':'sets'} &middot; ${count(data.sets.filter(s=>s.status==='Candidate').length)} candidates</p>${newest?`<p>Newest live set: <strong>${escape(newest.set_name||newest.set_id)}</strong></p>`:''}<p class="muted">Making a set Live does not change today's Dailies.</p>`;
-    }),
-    section('overview-creators','/v1/admin/creator-challenges?limit=100',data=>{
-      if(!Array.isArray(data.challenges))throw Error('Missing creator summary');
-      const challenges=data.challenges,failed=challenges.filter(c=>c.status==='failed'||c.status==='retired'&&c.publication_detail?.live_verified!==true).length;
-      const pending=challenges.filter(c=>['draft','publishing'].includes(c.status)).length;
-      return `<p class="overview-status ${failed?'warning':'ready'}">${failed?`${count(failed)} publication ${failed===1?'operation needs':'operations need'} attention`:'No failed publication operations'}</p><p>${count(challenges.filter(c=>c.status==='published').length)} published &middot; ${count(pending)} draft or publishing</p><p class="muted">Most recent 100 challenges.</p>`;
-    }),
-    section('overview-accounts','/v1/admin/users?summary_only=1',data=>{
-      const s=data.summary;if(!s)throw Error('Missing account summary');
-      return `<dl class="overview-facts"><dt>Accounts</dt><dd>${count(s.total)}</dd><dt>New in 30 days</dt><dd>${count(s.new_30d)}</dd><dt>Active in 30 days</dt><dd>${count(s.active_30d)}</dd><dt>Premium access</dt><dd>${count(s.paid)}</dd><dt>Username attention</dt><dd>${count(s.username_attention)}</dd></dl>`;
-    }),
-    ]);}catch(error){if(active())onAccessError?.(error);}
-  };
-  opsDetails.ontoggle=()=>{if(opsDetails.open)void loadOperations();};
+}
+export async function renderOverview(root,request,{isCurrent=()=>true,onRefresh,onAccessError,now=new Date()}={}){
+  root.innerHTML=overviewMarkup();
+  const view=root.querySelector('#admin-overview');
+  const active=()=>isCurrent()&&root.querySelector('#admin-overview')===view;
+  const expired=error=>{if(active()&&(error?.status===401||error?.status===403)){onAccessError?.(error);return true;}return false;};
+  root.querySelector('#overview-refresh').onclick=()=>{if(active())onRefresh?.();};
+  const {day,from}=overviewWindow(now),recent=new URLSearchParams({from,to:day});
+  const fixedPlatforms=request('/v1/admin/overview/platforms?'+new URLSearchParams({from,to:day,scope:'daily'}));
+  let trends=null,thirty=null;
+  const counts=()=>{if(active())root.querySelector('#overview-trends').innerHTML=overviewCounts(trends,thirty);};
+  const settle=(promise,save)=>promise.then(data=>{if(active()){save(data);counts();}}).catch(error=>{if(active()&&!expired(error))counts();});
+  const retention=request('/v1/admin/measurements/habits?'+recent).then(data=>{
+    if(!active())return;
+    const rows=data.habit_metrics?.cohorts;if(!Array.isArray(rows))throw Error('Missing cohort summary');
+    const first=rows.length&&rows.every(row=>number(row.cohort_people)!==null)?rows.reduce((sum,row)=>sum+number(row.cohort_people),0):null;
+    const next=cohortRate(rows,'next_day'),seven=cohortRate(rows,'seven_day');
+    root.querySelector('#overview-retention').innerHTML='<div class="overview-retention-values">'+
+      metric('First-time Daily players',count(first),'?area=players')+
+      metric('Next-day return',percent(next.rate),'?area=players',count(next.returned)+' / '+count(next.mature)+' eligible')+
+      metric('7-day return',percent(seven.rate),'?area=players',count(seven.returned)+' / '+count(seven.mature)+' eligible')+'</div>';
+  }).catch(error=>{if(active()&&!expired(error))root.querySelector('#overview-retention').textContent='Retention temporarily unavailable.';});
   await Promise.all([
-    loadPlatforms(),
-    section('overview-trends','/v1/admin/overview/trends',trendsMarkup,{optional:true}),
-    section('overview-campaigns','/v1/admin/campaign-performance?'+recent,data=>{
-      const rows=data?.rows;
-      if(!Array.isArray(rows))throw Error('Missing campaign summary');
-      const top=rows.filter(row=>Number(row.daily_completions)>0).sort((a,b)=>Number(b.daily_completions)-Number(a.daily_completions)).slice(0,5);
-      return top.length?'<div class="scroll"><table><thead><tr><th>Source / campaign</th><th>Daily completions</th></tr></thead><tbody>'+
-        top.map(row=>'<tr><th>'+escape(String(row.source||'direct')+(row.campaign&&row.campaign!=='(none)'?' / '+row.campaign:''))+'</th><td>'+count(row.daily_completions)+'</td></tr>').join('')+
-        '</tbody></table></div><p class="subpage-help">Dailies credited to the first promotion recorded for each player. This does not show how many visitors became players.</p>':
-        '<p>No Dailies credited to tracked promotions in the last 30 days.</p>';
-    },{optional:true}),
-    section('overview-retention','/v1/admin/measurements/habits?'+recent,data=>{
-      const rows=data.habit_metrics?.cohorts;if(!Array.isArray(rows))throw Error('Missing cohort summary');
-      const first=rows.length&&rows.every(row=>number(row.cohort_people)!==null)?rows.reduce((sum,row)=>sum+number(row.cohort_people),0):null;
-      const next=cohortRate(rows,'next_day'),seven=cohortRate(rows,'seven_day');
-      return '<div class="overview-metrics">'+
-        metric('First-time Daily players',first===null?'Unavailable':count(first),'?area=players','First completed Daily in 30 days')+
-        metric('Next-day return',percent(next.rate),'?area=players',count(next.returned)+' / '+count(next.mature)+' eligible players')+
-        metric('7-day return',percent(seven.rate),'?area=players',count(seven.returned)+' / '+count(seven.mature)+' eligible players')+
-        '</div><details class="admin-method"><summary>How returns are counted</summary><p>Return rates count only players who have had enough time to come back. Linked accounts count as one person; guests count by browser. Test and admin play is excluded.</p></details>';
-    }),
+    settle(request('/v1/admin/overview/trends'),data=>{trends=data;}),
+    settle(fixedPlatforms,data=>{thirty=data;}),
+    renderActivity(root.querySelector('#overview-activity-panel'),request,{now,isCurrent:active,onAccessError,initialPlatforms:fixedPlatforms}),
+    retention
   ]);
 }
