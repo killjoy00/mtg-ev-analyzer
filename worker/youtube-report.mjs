@@ -197,9 +197,7 @@ export async function youtubePublicActivity({env=process.env,fetcher=fetch,since
     }
     cursor=batch.nextPageToken||null;
     if(!cursor){complete=true;break;}
-    // Do not infer completeness from unordered or missing item timestamps.
-    const dated=batch.items.map(r=>Date.parse(r.contentDetails?.videoPublishedAt));
-    if(dated.length===batch.items.length&&dated.length&&dated.every(t=>Number.isFinite(t)&&t<Date.parse(since))){complete=true;break;}
+    // Cursor exhaustion is the only completeness proof; older publication dates may be reordered.
   }
   return {status:'available',posts,complete,generated_at:now.toISOString()};
 }
