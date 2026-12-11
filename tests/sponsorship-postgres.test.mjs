@@ -25,7 +25,7 @@ test('real campaign API and schema serialize exclusive reservations and audit wr
   const create=async(patch={})=>{const r=await call('','POST',{campaign:{...fixture,...patch}});ids.push(r.campaign.id);return r.campaign;};
   const schedule=(row,patch={},query=q)=>call('/'+row.id,'POST',{campaign:{...fixture,...patch,state:'scheduled'},expected_revision:row.revision},actor,'owner',query);
   try{
-    assert.equal((await q("SELECT count(*)::int n FROM pg_constraint WHERE conrelid='public.pack1_sponsorship_campaigns'::regclass AND contype='x'")).rows[0].n,7);
+    assert.equal((await q("SELECT count(*)::int n FROM pg_constraint WHERE conrelid='public.pack1_sponsorship_campaigns'::regclass AND contype='x'")).rows[0].n,9);
     // The existing, disposable admin-invitations suite establishes the
     // protected Owner before this test. Reuse it; never disable the guard,
     // delete its membership or create a competing Owner.

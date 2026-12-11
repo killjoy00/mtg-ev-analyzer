@@ -63,3 +63,15 @@ test('owner-only pagination is bounded and returns preview not a live booking',a
   await assert.rejects(call(base+'/'+id,'GET',undefined,async()=>({rows:[]})),{status:404});
   await assert.rejects(call(base,'DELETE',undefined,forbidden),{status:404});
 });
+
+test('owner can persist approved presenting artwork and explicit leaderboard reservation',async()=>{
+ const inventory=['home_banner','format_home:mixed','format_home:latest','format_home:powered-cube','daily_result:mixed','daily_result:latest','daily_result:powered-cube','presenting_home','leaderboard'];
+ const presentation={variant:'presenting-v1',desktop_banner_path:'/assets/sponsors/fixture-desktop.png',mobile_banner_path:'/assets/sponsors/fixture-mobile.png'};
+ const result=await call(base,'POST',{campaign:{...fixture,inventory,presentation}},async(sql,args)=>{
+  assert.match(sql,/presentation jsonb/);
+  const c=JSON.parse(args[0]);assert.deepEqual(c.presentation,presentation);
+  return {rows:[row(c)]};
+ });
+ assert.deepEqual(result.campaign.presentation,presentation);
+ assert.ok(result.campaign.previews.some(c=>c.placement==='leaderboard'));
+});

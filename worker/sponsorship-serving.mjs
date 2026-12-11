@@ -3,12 +3,12 @@ import {accountIdentity} from './account-identity.mjs';
 import {membershipAdvertisingSnapshot} from './patreon.mjs';
 import {consumePlayerLimit} from './request-limits.mjs';
 import {trustedAttribution} from './platform-attribution.mjs';
-import {INVENTORY,selectSponsorCreatives} from './sponsorship-policy.mjs';
+import {INVENTORY,ALL_INVENTORY,PRESENTING_LAYOUT,PRESENTING_HOME,LEADERBOARD,selectSponsorCreatives} from './sponsorship-policy.mjs';
 const BASE='/v1/sponsorships';
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const PLATFORMS=['web','ios','android','native_unknown','unknown'];
 const KINDS=Object.freeze({rendered:'sponsor_rendered',viewable:'sponsor_viewable',click:'sponsor_click'});
-const FIELDS=['id','state','sponsor','message','cta','destination','logo_path','starts_at','ends_at','inventory','price_cents'];
+const FIELDS=['id','state','sponsor','message','cta','destination','logo_path','starts_at','ends_at','inventory','price_cents','presentation'];
 const fail=(message,status=400)=>{throw Object.assign(Error(message),{status});};
 const parse=v=>typeof v==='string'?JSON.parse(v):v;
 const truth=v=>v===true||v==='t'||v==='true';
@@ -45,18 +45,22 @@ async function eligibility(request,query,player,options){
 }
 function requestSlots(url){
   const keys=[...url.searchParams.keys()];
-  if(keys.some(k=>!['surface','run_id'].includes(k))||new Set(keys).size!==keys.length)fail('Invalid sponsorship surface.');
-  const surface=url.searchParams.get('surface'),run=url.searchParams.get('run_id');
-  if(surface==='home'&&!run)return {surface,run:null};
-  if(surface==='result'&&UUID.test(run||''))return {surface,run};
+  if(keys.some(k=>!['surface','run_id','layout'].includes(k))||new Set(keys).size!==keys.length)fail('Invalid sponsorship surface.');
+  const surface=url.searchParams.get('surface'),run=url.searchParams.get('run_id'),layout=url.searchParams.get('layout');
+  if(layout!==null&&layout!==PRESENTING_LAYOUT)fail('Invalid sponsorship layout.');
+  const presenting=layout===PRESENTING_LAYOUT;
+  if(surface==='home'&&!run)return {surface,run:null,presenting};
+  if(surface==='leaderboard'&&!run&&presenting)return {surface,run:null,presenting};
+  if(surface==='result'&&UUID.test(run||''))return {surface,run,presenting};
   fail('Invalid sponsorship surface.');
 }
 async function allowedSlots(query,owner,scope){
-  if(scope.surface==='home')return INVENTORY.filter(s=>s==='home_banner'||s.startsWith('format_home:'));
+  if(scope.surface==='home')return [...INVENTORY.filter(s=>s==='home_banner'||s.startsWith('format_home:')),...(scope.presenting?[PRESENTING_HOME]:[])];
+  if(scope.surface==='leaderboard')return [LEADERBOARD];
   const row=(await query("SELECT environment FROM draft_run_sessions WHERE id=$1::uuid AND player_id=$2::uuid AND day IS NOT NULL AND challenge_id IS NULL AND creator_challenge_id IS NULL AND score IS NOT NULL AND jsonb_array_length(answers)=jsonb_array_length(puzzle_ids) AND NOT measurement_qa",[scope.run,owner])).rows[0];
   return row&&INVENTORY.includes('daily_result:'+row.environment)?['daily_result:'+row.environment]:[];
 }
-const ACTIVE_SQL="SELECT to_jsonb(c) AS campaign FROM public.pack1_sponsorship_campaigns c WHERE state='scheduled' AND starts_at<=now() AND ends_at>now() AND inventory && ARRAY(SELECT jsonb_array_elements_text($1::jsonb)) ORDER BY id LIMIT 8";
+const ACTIVE_SQL="SELECT to_jsonb(c) AS campaign FROM public.pack1_sponsorship_campaigns c WHERE state='scheduled' AND starts_at<=now() AND ends_at>now() AND inventory && ARRAY(SELECT jsonb_array_elements_text($1::jsonb)) ORDER BY id LIMIT 10";
 // Keep issuance on the verified revision if an Admin edit races the campaign start.
 const ISSUE_SQL="WITH requested AS (SELECT * FROM jsonb_to_recordset($2::jsonb) AS r(campaign_id uuid,revision int,placement text,view_id uuid,platform text)), issued AS (INSERT INTO analytics_events(player_id,event_name,event_props) SELECT $1::uuid,'sponsor_eligible',jsonb_build_object('campaign_id',r.campaign_id::text,'revision',r.revision,'placement',r.placement,'view_id',r.view_id::text,'platform',r.platform) FROM requested r JOIN public.pack1_sponsorship_campaigns c ON c.id=r.campaign_id AND c.revision=r.revision AND r.placement=ANY(c.inventory) WHERE c.state='scheduled' AND c.starts_at<=now() AND c.ends_at>now() FOR SHARE OF c ON CONFLICT DO NOTHING RETURNING event_props->>'view_id' view_id) SELECT view_id FROM issued";
 const RECORD_SQL="WITH issued AS (SELECT e.event_props FROM analytics_events e JOIN public.pack1_sponsorship_campaigns c ON c.id::text=e.event_props->>'campaign_id' AND c.revision::text=e.event_props->>'revision' AND (e.event_props->>'placement')=ANY(c.inventory) WHERE e.player_id=$1::uuid AND e.event_name='sponsor_eligible' AND e.event_props->>'view_id'=$2 AND e.created_at>=now()-interval '5 minutes' AND c.state='scheduled' AND c.starts_at<=now() AND c.ends_at>now() LIMIT 1), accepted AS (INSERT INTO analytics_events(player_id,event_name,event_props) SELECT $1::uuid,$3,issued.event_props FROM issued WHERE ($3='sponsor_rendered' OR EXISTS(SELECT 1 FROM analytics_events e WHERE e.player_id=$1::uuid AND e.event_name='sponsor_rendered' AND e.event_props->>'view_id'=$2)) ON CONFLICT DO NOTHING RETURNING id) SELECT EXISTS(SELECT 1 FROM accepted) recorded";
@@ -82,9 +86,10 @@ export async function handleSponsorshipServing(request,{query,player,readJson,en
         [owner,JSON.stringify(slots),platform,state]);
     } catch { console.warn('Sponsorship placement measurement unavailable'); }
     if(!allowed)return {enabled:true,creatives:{},recorded:false};
-    const rows=(await query(ACTIVE_SQL,[JSON.stringify(slots)])).rows.map(row=>parse(row.campaign));
+    // Check all reservations for the exclusive layout, not just the requested surface.
+    const rows=(await query(ACTIVE_SQL,[JSON.stringify(scope.presenting?ALL_INVENTORY:slots)])).rows.map(row=>parse(row.campaign));
     const campaigns=rows.map(row=>Object.fromEntries(FIELDS.map(k=>[k,row[k]])));
-    const now=clock(),selected=selectSponsorCreatives(campaigns,{enabled:true,adsAllowed:true,now});
+    const now=clock(),selected=selectSponsorCreatives(campaigns,{enabled:true,adsAllowed:true,now,presenting:scope.presenting});
     const result={},issuances=[];
     for(const slot of slots){
       const creative=selected[slot];if(!creative)continue;
@@ -96,7 +101,12 @@ export async function handleSponsorshipServing(request,{query,player,readJson,en
     }
     if(!issuances.length)return {enabled:true,creatives:{}};
     const issued=new Set((await query(ISSUE_SQL,[owner,JSON.stringify(issuances)])).rows.map(row=>row.view_id));
-    return {enabled:true,creatives:Object.fromEntries(Object.entries(result).filter(([,c])=>issued.has(c.view_id)))};
+    const creatives=Object.fromEntries(Object.entries(result).filter(([,c])=>issued.has(c.view_id)));
+    if(scope.surface==='home'&&scope.presenting&&(!creatives[PRESENTING_HOME]||!creatives.home_banner||creatives[PRESENTING_HOME].campaign_id!==creatives.home_banner.campaign_id)){
+      delete creatives[PRESENTING_HOME];
+      if(creatives.home_banner)delete creatives.home_banner.presentation;
+    }
+    return {enabled:true,creatives};
   }
   if(!allowed)return {enabled:true,creatives:{},recorded:false};
   const data=await readJson(request);

@@ -3,9 +3,15 @@ import {inflateSync} from 'node:zlib';
 export const FORMATS=Object.freeze(['mixed','powered-cube','latest']);
 export const FORMAT_NAMES=Object.freeze({mixed:'Draft Run','powered-cube':'Powered Cube',latest:'Latest Set'});
 export const INVENTORY=Object.freeze(['home_banner',...FORMATS.flatMap(f=>['format_home:'+f,'daily_result:'+f])]);
+// Explicit reservations for the opt-in presenting layout. Preserve the
+// original seven-slot package and legacy clients.
+export const PRESENTING_LAYOUT='presenting-v1';
+export const PRESENTING_HOME='presenting_home';
+export const LEADERBOARD='leaderboard';
+export const ALL_INVENTORY=Object.freeze([...INVENTORY,PRESENTING_HOME,LEADERBOARD]);
 export const CAMPAIGN_STATES=Object.freeze(['draft','scheduled','paused','archived']);
 const ID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
-const KEYS=new Set(['id','sponsor','message','cta','destination','logo_path','starts_at','ends_at','inventory','state','price_cents']);
+const KEYS=new Set(['id','sponsor','message','cta','destination','logo_path','starts_at','ends_at','inventory','state','price_cents','presentation']);
 const fail=(message,status=400,code='invalid_campaign')=>{throw Object.assign(new Error(message),{status,code});};
 function boundedText(value,label,max,{optional=false}={}){
   if(typeof value!=='string')fail(label+' must be text.');
@@ -84,25 +90,50 @@ export function approvedLogo(value){
   return PNG_PREFIX+Buffer.concat([PNG_MAGIC,...chunks]).toString('base64');
 }
 
+const ART_PATH=/^\/assets\/sponsors\/[a-z0-9][a-z0-9_-]{0,110}\.(?:png|webp|jpg|jpeg)$/;
+function presentationOf(value,inventory){
+  const reserved=inventory.includes(PRESENTING_HOME)||inventory.includes(LEADERBOARD);
+  if(value==null){
+    if(reserved)fail('Choose the presenting-partner layout for these placements.');
+    return null;
+  }
+  const keys=['variant','desktop_banner_path','mobile_banner_path','dark_logo_path','leaderboard_logo_path','leaderboard_dark_logo_path'];
+  if(typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!keys.includes(k))||
+     value.variant!==PRESENTING_LAYOUT||!inventory.includes(PRESENTING_HOME)||!INVENTORY.every(s=>inventory.includes(s)))
+    fail('The presenting partner must reserve the home banner, all three Daily home and result placements, and the presenting credit.');
+  const result={variant:PRESENTING_LAYOUT};
+  for(const key of keys.slice(1)){
+    const path=value[key];
+    if(path==null||path===''){
+      if(key==='desktop_banner_path'||key==='mobile_banner_path')fail('Choose both approved banner images.');
+      continue;
+    }
+    if(typeof path!=='string'||!ART_PATH.test(path))fail('Use an approved Pack One artwork path.');
+    if(key.startsWith('leaderboard_')&&!inventory.includes(LEADERBOARD))fail('Reserve leaderboard attribution before adding its artwork.');
+    result[key]=path;
+  }
+  if(result.leaderboard_dark_logo_path&&!result.leaderboard_logo_path)fail('Choose a leaderboard logo before its dark-theme version.');
+  return Object.freeze(result);
+}
 export function normalizeCampaign(input){
   if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!KEYS.has(k)))fail('Invalid campaign fields.');
   if(typeof input.id!=='string'||!ID.test(input.id))fail('Invalid campaign ID.');
   if(!CAMPAIGN_STATES.includes(input.state))fail('Invalid campaign state.');
   if(!Array.isArray(input.inventory)||!input.inventory.length||
-    input.inventory.length>INVENTORY.length||new Set(input.inventory).size!==input.inventory.length||
-    input.inventory.some(slot=>!INVENTORY.includes(slot)))fail('Select valid, distinct sponsorship placements.');
+    input.inventory.length>ALL_INVENTORY.length||new Set(input.inventory).size!==input.inventory.length||
+    input.inventory.some(slot=>!ALL_INVENTORY.includes(slot)))fail('Select valid, distinct sponsorship placements.');
   const starts_at=instant(input.starts_at),ends_at=instant(input.ends_at);
   if(Date.parse(ends_at)<=Date.parse(starts_at))fail('Campaign end must follow its start.');
   if(!Number.isSafeInteger(input.price_cents)||input.price_cents<0||input.price_cents>100000000)fail('Enter a valid USD price in cents.');
-  const logo_path=approvedLogo(input.logo_path);
+  const logo_path=approvedLogo(input.logo_path),presentation=presentationOf(input.presentation,input.inventory);
   return Object.freeze({
     id:input.id,state:input.state,
     sponsor:boundedText(input.sponsor,'sponsor name',80),
     message:boundedText(input.message,'message',140,{optional:true}),
     cta:boundedText(input.cta,'link label',40),
     destination:destination(input.destination),logo_path,starts_at,ends_at,
-    inventory:Object.freeze(INVENTORY.filter(slot=>input.inventory.includes(slot))),
-    price_cents:input.price_cents,
+    inventory:Object.freeze(ALL_INVENTORY.filter(slot=>input.inventory.includes(slot))),
+    price_cents:input.price_cents,...(presentation?{presentation}:{}),
   });
 }
 function epoch(now){
@@ -134,32 +165,46 @@ export function assertBookable(candidate,existing){
   return normalizeCampaign(candidate);
 }
 export function sponsorDisclosure(slot,sponsor){
-  if(!INVENTORY.includes(slot))fail('Invalid sponsorship placement.');
+  if(!ALL_INVENTORY.includes(slot))fail('Invalid sponsorship placement.');
+  if(slot===PRESENTING_HOME||slot===LEADERBOARD)return 'All three Dailies presented by '+sponsor;
   const format=slot.split(':')[1];
   return format?FORMAT_NAMES[format]+' sponsored by '+sponsor:'Paid sponsorship by '+sponsor;
 }
-export function previewCreative(campaign,slot){
+export function previewCreative(campaign,slot,{presenting=true}={}){
   const c=normalizeCampaign(campaign);
   if(!c.inventory.includes(slot))fail('This placement is not included in the campaign.');
   // No price, private notes, contact details, or membership fields leave
   // the campaign-management boundary.
   return Object.freeze({campaign_id:c.id,placement:slot,sponsor:c.sponsor,
     disclosure:slot==='home_banner'&&FORMATS.every(f=>c.inventory.includes('format_home:'+f)&&c.inventory.includes('daily_result:'+f))?'All three Dailies sponsored by '+c.sponsor:sponsorDisclosure(slot,c.sponsor),message:c.message,
-    cta:c.cta,destination:c.destination,logo_path:c.logo_path});
+    cta:c.cta,destination:c.destination,logo_path:c.logo_path,
+    ...(presenting&&c.presentation&&!slot.startsWith('format_home:')?{presentation:c.presentation}:{})});
 }
 // A future delivery adapter must obtain adsAllowed from authoritative current
 // eligibility, never from the player request. Unverified flags fail closed.
-export function selectSponsorCreatives(campaigns,{enabled=false,adsAllowed=false,now=Date.now()}={}){
+export function selectSponsorCreatives(campaigns,{enabled=false,adsAllowed=false,now=Date.now(),presenting=false}={}){
   if(enabled!==true||adsAllowed!==true)return {};
   let active;
   try{const t=epoch(now);active=campaigns.map(normalizeCampaign).filter(c=>campaignStatus(c,t)==='active');}
   catch{return {};}
   if(new Set(active.map(c=>c.id)).size!==active.length)return {};
-  const result={};
-  for(const slot of INVENTORY){
+  const winners={};
+  for(const slot of ALL_INVENTORY){
     const matches=active.filter(c=>c.inventory.includes(slot));
     // Never pick an arbitrary winner for corrupt/overlapping inventory.
-    if(matches.length===1)result[slot]=previewCreative(matches[0],slot);
+    if(matches.length===1)winners[slot]=matches[0];
+  }
+  const partner=presenting?winners[PRESENTING_HOME]:null;
+  const complete=Boolean(partner?.presentation&&INVENTORY.every(s=>winners[s]?.id===partner.id));
+  const result={};
+  for(const slot of ALL_INVENTORY){
+    const winner=winners[slot];
+    if(!winner)continue;
+    if(slot===PRESENTING_HOME||slot===LEADERBOARD){
+      if(!complete||winner.id!==partner.id)continue;
+    }
+    if(complete&&slot.startsWith('format_home:'))continue;
+    result[slot]=previewCreative(winner,slot,{presenting:complete&&winner.id===partner.id});
   }
   return result;
 }
