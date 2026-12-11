@@ -185,19 +185,29 @@ export function sponsorInventoryMarkup(data,environment='all',platform='all') {
     if(!rows.length)return '<p>No placement checks observed for this selection.</p>';
     return '<div class="scroll"><table><thead><tr><th>Platform</th><th>Checked player-day/placement buckets</th><th>Player IDs</th><th>Membership eligible</th><th>Eligible player IDs</th><th>Ad-free</th><th>Blocked</th><th>Unknown eligibility</th></tr></thead><tbody>'+
       Object.keys(PLATFORM_LABELS).filter(key=>platform==='all'||key===platform).map(key=>{
-        const r=rows.find(row=>row.platform===key)||{};
-        return '<tr><th>'+escape(PLATFORM_LABELS[key])+'</th>'+['opportunities','player_ids','membership_eligible','eligible_player_ids','ad_free','blocked','unknown'].map(k=>'<td>'+count(r[k]??0)+'</td>').join('')+'</tr>';
+        const r=rows.find(row=>row.platform===key);
+        return '<tr><th scope="row">'+escape(PLATFORM_LABELS[key])+'</th>'+['opportunities','player_ids','membership_eligible','eligible_player_ids','ad_free','blocked','unknown'].map(k=>'<td>'+count(r?.[k])+'</td>').join('')+'</tr>';
       }).join('')+'</tbody></table></div>';
   };
   const resultRows=data.rows.filter(r=>r.stage==='result'&&r.environment===environment);
-  const eligible=key=>Number(resultRows.find(r=>r.platform===key)?.membership_eligible||0);
-  const web=eligible('web'),native=eligible('ios')+eligible('android')+eligible('native_unknown'),unknown=eligible('unknown'),total=eligible('all');
+  const eligible=key=>number(resultRows.find(r=>r.platform===key)?.membership_eligible);
+  const web=eligible('web'),unknown=eligible('unknown'),total=eligible('all');
+  const nativeValues=['ios','android','native_unknown'].map(eligible);
+  // SQL emits no platform group if it has no observations. Display those
+  // rows as unavailable; an observed all-platform total can reconcile sums.
+  const native=nativeValues.some(v=>v!==null)?nativeValues.reduce((n,v)=>n+(v??0),0):null;
+  const known=web!==null&&native!==null?web+native:null;
+  const slotTable=(slot,label)=>'<h3>'+label+'</h3>'+
+    (Array.isArray(data.measured_in_app_slots)&&data.measured_in_app_slots.includes(slot)?table(slot,'all'):
+      '<p>Measurement unavailable on the connected backend.</p>');
   return '<p>Internal planning only · '+escape(dateLabel(data.from))+' – '+escape(dateLabel(data.to))+'</p>'+
-    '<p>Observed eligible result-placement checks for this format: web <strong>'+count(web)+'</strong>; native <strong>'+count(native)+'</strong>; unknown platform <strong>'+count(unknown)+'</strong> (total '+count(total)+'). Native share of known checked inventory: '+(web+native?percent(100*native/(web+native)):'—')+'. These are not all completed Dailies.</p>'+
-    (environment==='all'?'<h3>Daily home banner checks</h3>'+table('home_banner','all'):'')+
+    '<p>Observed eligible result-placement checks for this format: web <strong>'+count(web)+'</strong>; native <strong>'+count(native)+'</strong>; unknown platform <strong>'+count(unknown)+'</strong> (total '+count(total)+'). Native share of known checked inventory: '+(known>0?percent(100*native/known):'—')+'. These are not all completed Dailies.</p>'+
+    (environment==='all'?'<h3>Daily home banner checks</h3>'+table('home_banner','all')+
+      slotTable('presenting_home','Presenting-partner header checks')+slotTable('leaderboard','Leaderboard attribution checks'):'<p class="subpage-help">Shared header, banner and leaderboard checks are shown under All Dailies.</p>')+
     '<h3>Format home placement checks</h3>'+table('format_home')+
     '<h3>Daily results opportunities</h3>'+table('result')+
-    '<p class="subpage-help">Eligibility is measured only when the existing direct sponsorship placement is checked. No extra membership lookup during a game. Repeat checks are deduplicated by player, Pacific day, placement and platform; mixed eligibility is blocked. When direct sponsorship delivery is off or a client never requests a placement, no check is recorded. Other ad providers are not measured here. No historical or missing-state estimate. Rendered ads, viewability and clicks are in the campaign report.</p>'+
+    (environment==='all'?'<h3>Featured social sponsorship</h3><div class="scroll"><table><thead><tr><th scope="col">Channel</th><th scope="col">Campaign-linked publications</th><th scope="col">Provider metrics</th></tr></thead><tbody><tr><th scope="row">Bluesky question</th><td>Not connected</td><td>Unavailable</td></tr><tr><th scope="row">YouTube Shorts</th><td>Not connected</td><td>Unavailable</td></tr></tbody></table></div><p class="subpage-help">Social attribution requires separately verified sponsored publications. Channel-wide activity is not sponsored delivery or player-ID reach. <a href="?area=growth">YouTube channel metrics</a></p>':'')+
+    '<p class="subpage-help">Eligibility is measured only when the existing direct sponsorship placement is checked. No extra membership lookup during a game. Repeat checks are deduplicated by player, Pacific day, placement and platform; mixed eligibility is blocked. When direct sponsorship delivery is off or a client never requests a placement, no check is recorded. Unavailable means no observed row, not a measured zero. Other ad providers are not measured here. No historical or missing-state estimate. Rendered ads, viewability and clicks are in the campaign report.</p>'+
     '<p>'+escape(data.planning?.available?'Sitewide 30-day observed eligible result-placement checks: '+count(data.planning.eligible_result_placement_checks):'Sponsor-shareable estimate withheld: '+(data.planning?.reason||'Insufficient coverage.'))+'</p>';
 }
 
