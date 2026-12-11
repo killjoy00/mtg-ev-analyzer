@@ -63,8 +63,11 @@ export async function runOverviewChecks(browser) {
   try {
     await page.goto('http://127.0.0.1:4173/admin/');
     await page.getByRole('heading',{name:'Overview',exact:true}).waitFor();
-    await page.getByText('5 open reports',{exact:true}).waitFor();
-    await page.getByRole('heading',{name:'This week vs last week'}).waitFor();
+    await page.getByRole('heading',{name:'Player activity'}).waitFor();
+    assert.equal(await page.locator('#overview-operations-details').evaluate(el=>el.open),false);
+    assert.equal(await page.locator('#admin-primary-nav a[href="?area=reports"]').count(),0);
+    assert.equal(await page.locator('#overview-platform-days').inputValue(),'30');
+    await page.locator('#overview-trends').getByText('Daily players · 7 days',{exact:true}).waitFor();
     await page.locator('#overview-platforms > .scroll').getByText('Native, OS unknown',{exact:true}).waitFor();
     assert.equal(requests.some(r=>r.path==='/v1/admin/overview/sponsor-inventory'),false,'Inventory loads only on expansion');
     await page.locator('#overview-sponsor-details > summary').click();
@@ -91,12 +94,13 @@ export async function runOverviewChecks(browser) {
     await page.locator('#overview-platform-to').fill('2026-10-16');
     await page.waitForFunction(()=>document.querySelector('#overview-platforms')?.textContent.includes('2026-10-10 to 2026-10-16'));
     await page.getByText('+100.0%',{exact:false}).first().waitFor();
-    await page.getByText('Site checks and technical details',{exact:true}).click();
+    await page.getByText('Operations and technical details',{exact:true}).click();
     await page.getByRole('heading',{name:'Site health'}).waitFor();
+    await page.getByText('5 open reports',{exact:true}).waitFor();
     await page.getByText('Serving verified',{exact:true}).waitFor();
     await page.getByText('1 publication operation needs attention',{exact:true}).waitFor();
     await page.locator('#overview-retention').getByText('37.5%',{exact:false}).waitFor();
-    await page.getByText('Site checks and technical details',{exact:true}).click();
+    await page.getByText('Operations and technical details',{exact:true}).click();
     assert.equal(await page.locator('#admin-primary-nav a[aria-current="page"]').innerText(),'Overview');
     assert.equal(await page.locator('#admin-overview-link').isVisible(),false);
     assert.equal(await page.locator('#admin-area-nav a:visible').count(),0,'Home has no tab bar or redundant Overview link');
@@ -143,6 +147,8 @@ export async function runOverviewChecks(browser) {
     await page.locator('#admin-primary-nav a[href="?area=publishing"]').click();
     await page.getByRole('heading',{name:'Publishing',exact:true}).waitFor();
     await page.locator('#publishing-optins').getByText('Pack One news on').waitFor();
+    assert.equal(await page.locator('#pack-one-lab').count(),0);
+    assert.equal(requests.some(r=>r.path.startsWith('/v1/admin/lab')),false);
     await page.locator('#admin-overview-link').click();
     await page.getByRole('heading',{name:'Overview',exact:true}).waitFor();
 
@@ -169,10 +175,15 @@ export async function runOverviewChecks(browser) {
     await page.locator('#admin-overview-link').click();
     await page.getByRole('heading',{name:'Overview',exact:true}).waitFor();
 
+    await page.goto('http://127.0.0.1:4173/admin/?area=puzzle-review');
+    await page.getByRole('heading',{name:'Overview',exact:true}).waitFor();
+    assert.equal(await page.locator('.puzzle-review').count(),0,'Retired experiment falls back to Overview');
+    assert.equal(await page.locator('a[href="?area=puzzle-review"]').count(),0);
+
     role='admin';failReports=503;
     await page.reload();
+    await page.getByText('Operations and technical details',{exact:true}).click();
     await page.locator('#overview-reports').getByText('Temporarily unavailable.',{exact:false}).waitFor();
-    await page.getByText('Site checks and technical details',{exact:true}).click();
     await page.getByText('Serving verified',{exact:true}).waitFor();
     assert.equal(await page.getByRole('link',{name:'Settings',exact:true}).count(),0);
     await page.getByText('Other admin tools',{exact:true}).click();
@@ -180,6 +191,7 @@ export async function runOverviewChecks(browser) {
     assert.doesNotMatch(await page.locator('#overview-reports').innerText(),/0 open/);
     failReports=0;
     await page.getByRole('button',{name:'Refresh overview',exact:true}).click();
+    await page.getByText('Operations and technical details',{exact:true}).click();
     await page.getByText('5 open reports',{exact:true}).waitFor();
 
     failReports=401;
@@ -191,6 +203,7 @@ export async function runOverviewChecks(browser) {
     failReports=0;holdActivity=true;
     await page.reload();
     await page.getByRole('heading',{name:'Overview',exact:true}).waitFor();
+    await page.getByText('Operations and technical details',{exact:true}).click();
     await page.getByText('5 open reports',{exact:true}).waitFor();
     assert.equal(typeof held,'function','Activity request is still pending');
     await page.getByRole('button',{name:'Sign out',exact:true}).click();
