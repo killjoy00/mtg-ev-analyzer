@@ -4,7 +4,6 @@ const escape=value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&l
 const number=value=>value===null||value===undefined||value===''||!Number.isFinite(Number(value))?null:Number(value);
 const count=value=>number(value)===null?'Unavailable':number(value).toLocaleString();
 const percent=value=>number(value)===null?'Not enough data':`${number(value).toLocaleString(undefined,{maximumFractionDigits:1})}%`;
-const yes=value=>value===true||value==='t';
 export function dateLabel(value){
   if(typeof value!=='string'||! /^\d{4}-\d{2}-\d{2}$/.test(value))return 'Unavailable';
   const date=new Date(value+'T12:00:00Z');
@@ -193,7 +192,7 @@ export function sponsorInventoryMarkup(data,environment='all',platform='all') {
   const resultRows=data.rows.filter(r=>r.stage==='result'&&r.environment===environment);
   const eligible=key=>Number(resultRows.find(r=>r.platform===key)?.membership_eligible||0);
   const web=eligible('web'),native=eligible('ios')+eligible('android')+eligible('native_unknown'),unknown=eligible('unknown'),total=eligible('all');
-  return '<p>Internal planning only · '+escape(data.from)+' to '+escape(data.to)+'</p>'+
+  return '<p>Internal planning only · '+escape(dateLabel(data.from))+' – '+escape(dateLabel(data.to))+'</p>'+
     '<p>Observed eligible result-placement checks for this format: web <strong>'+count(web)+'</strong>; native <strong>'+count(native)+'</strong>; unknown platform <strong>'+count(unknown)+'</strong> (total '+count(total)+'). Native share of known checked inventory: '+(web+native?percent(100*native/(web+native)):'—')+'. These are not all completed Dailies.</p>'+
     (environment==='all'?'<h3>Daily home banner checks</h3>'+table('home_banner','all'):'')+
     '<h3>Format home placement checks</h3>'+table('format_home')+
