@@ -178,6 +178,28 @@ export function platformTrendsMarkup(data,environment='all',platform='all',perio
     (found.length?'':'<p>No observed run activity for this selection.</p>')+
     '<p class="subpage-help">Pacific periods clipped to the selected dates. Only periods with recorded activity appear; active IDs are deduplicated within each period, not site visitors. Returning means a completed Daily before the covered period. First stored stamps are evidence of instrumentation, not deployment dates.</p>'+extra+'</details>';
 }
+export function socialEvidenceLabel(row) {
+  if(!row)return 'Unavailable';
+  if(row.status==='not_configured')return 'Not connected';
+  if(row.status==='draft')return 'Draft — not booked';
+  if(row.status==='outside_window')return 'Outside recent evidence window';
+  if(row.status!=='available')return 'Unavailable';
+  if(row.complete===true&&row.publications!=null)return count(row.publications);
+  return row.observed_publications!=null?'At least '+count(row.observed_publications)+' observed':'Unavailable';
+}
+export function socialMetricSummary(row){
+  if(row?.status!=='available')return 'Unavailable';
+  const labels={views:'lifetime views',likes:'likes',comments:'comments',reposts:'reposts',replies:'replies',quotes:'quotes'};
+  const entries=Object.entries(labels).filter(([key])=>Object.hasOwn(row.metrics||{},key));
+  return entries.length?entries.map(([key,label])=>label+': '+count(row.metrics[key])).join(' · '):'Unavailable';
+}
+export function socialInventoryMarkup(social) {
+  return '<h3>Featured social sponsorship</h3><div class="scroll"><table><thead><tr><th scope="col">Channel</th><th scope="col">Public channel posts</th><th scope="col">Provider metrics on those posts</th></tr></thead><tbody>'+
+    [['bluesky','Bluesky'],['youtube','YouTube Shorts']].map(([channel,label])=>{
+      const row=social?.find?.(r=>r.channel===channel);
+      return '<tr><th scope="row">'+label+'</th><td>'+escape(socialEvidenceLabel(row))+'</td><td>'+escape(socialMetricSummary(row))+'</td></tr>';
+    }).join('')+'</tbody></table></div><p class="subpage-help">Planning: public channel posts published in the selected date range, with current lifetime provider counts. Not sponsored delivery. Bluesky does not expose impressions; no social audience is included in tracked player-ID reach. Campaign-linked public credits appear in the campaign report.</p>';
+}
 export function sponsorInventoryMarkup(data,environment='all',platform='all') {
   if(!Array.isArray(data?.rows)||data.internal_only!==true)throw Error('Missing inventory');
   const table=(stage,format=environment)=>{
@@ -206,7 +228,7 @@ export function sponsorInventoryMarkup(data,environment='all',platform='all') {
       slotTable('presenting_home','Presenting-partner header checks')+slotTable('leaderboard','Leaderboard attribution checks'):'<p class="subpage-help">Shared header, banner and leaderboard checks are shown under All Dailies.</p>')+
     '<h3>Format home placement checks</h3>'+table('format_home')+
     '<h3>Daily results opportunities</h3>'+table('result')+
-    (environment==='all'?'<h3>Featured social sponsorship</h3><div class="scroll"><table><thead><tr><th scope="col">Channel</th><th scope="col">Campaign-linked publications</th><th scope="col">Provider metrics</th></tr></thead><tbody><tr><th scope="row">Bluesky question</th><td>Not connected</td><td>Unavailable</td></tr><tr><th scope="row">YouTube Shorts</th><td>Not connected</td><td>Unavailable</td></tr></tbody></table></div><p class="subpage-help">Social attribution requires separately verified sponsored publications. Channel-wide activity is not sponsored delivery or player-ID reach. <a href="?area=growth">YouTube channel metrics</a></p>':'')+
+    (environment==='all'?socialInventoryMarkup(data.social):'')+
     '<p class="subpage-help">Eligibility is measured only when the existing direct sponsorship placement is checked. No extra membership lookup during a game. Repeat checks are deduplicated by player, Pacific day, placement and platform; mixed eligibility is blocked. When direct sponsorship delivery is off or a client never requests a placement, no check is recorded. Unavailable means no observed row, not a measured zero. Other ad providers are not measured here. No historical or missing-state estimate. Rendered ads, viewability and clicks are in the campaign report.</p>'+
     '<p>'+escape(data.planning?.available?'Sitewide 30-day observed eligible result-placement checks: '+count(data.planning.eligible_result_placement_checks):'Sponsor-shareable estimate withheld: '+(data.planning?.reason||'Insufficient coverage.'))+'</p>';
 }
