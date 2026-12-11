@@ -49,7 +49,7 @@ past-season or missed editions by changing dates.
 The original stable edition claim and identity admission precede transfer
 of named content. The exact numeric draft identity is registered before
 inserting text. The editor verifies the creator, autosave, title, body,
-links, image order and alt text by reopening that same draft. Draft-only
+links, loaded image order and dimensions by reopening that same draft. Alt text is not required. Draft-only
 mode never advances to Preview or Publish. Incomplete or ambiguous attempts
 stay reserved. Do not create another draft for the same edition. Inspect
 the existing draft in the owner dashboard; no uncertain submission retry
@@ -127,3 +127,33 @@ strict slot rules. New capabilities outside that contract or
 provider UI changes may still need a reviewed client update. An incompatible
 or unavailable layout fails closed, rather than using stale local templates.
 This is not an unrestricted remote software-update mechanism.
+
+
+## Editorial operations in Admin
+
+After the guarded 0110 backend release, the Patreon page includes the next
+two Weekly and Pick editions, Thursday fallback, the active season's actual
+midseason date, and season results awaiting a persisted successor. Unknown
+season-close dates are not forecasts. Upcoming dates use Central Time.
+Pause a format to stop new reservations; resume only applies to future
+dates. Skip permanently cancels the selected stable edition, including
+Thursday fallback, and cannot cancel an already-reserved receipt. Existing
+reservations remain intact and may finish; no catch-up or receipt reset.
+
+The dashboard distinguishes preliminary guide approval, a reserved or
+incomplete draft, a verified saved draft, an owner-published post and
+notification status. The guide-approval email is separate from the eventual
+Patreon draft-ready email, is bound to the frozen evidence and uses the
+same bounded provider-idempotent retry policy. It is sent on the existing
+paired publisher notification check; no new Windows program is required.
+
+For an incomplete registered draft, pause the local publisher, refresh
+current name permissions, and use Review incomplete draft to record manual
+recovery of that exact draft. Open the existing draft in Patreon and inspect
+or manually complete it. This does not mark the draft ready, grant automatic
+publication, send a new email, or allow a second draft. If no ID is registered,
+inspect the creator library and request separate operator reconciliation;
+never create a replacement. Check public status independently observes the
+exact registered Patreon ID and records owner publication, not original
+manifest verification. An absent ID is not evidence of safe replacement.
+The installed Windows Remote presentation v1 client is unchanged.

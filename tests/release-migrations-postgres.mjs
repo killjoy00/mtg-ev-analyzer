@@ -134,12 +134,19 @@ try {
  await assert.rejects(verifyBaselineSchema(q,baseline.schema),/Unreviewed baseline triggers:.*pack1_patreon_editorial_review_fence/);
  for(const table of ['patreon_native_pick_runs','patreon_season_runs','patreon_weekly_native_runs'])await q('DROP TRIGGER pack1_patreon_editorial_review_fence ON '+table);
  assert.deepEqual(await draftFenceEvidence(),[]);
+ const scheduleFenceEvidence=async()=>(await q("SELECT c.relname,pg_get_triggerdef(t.oid) definition,t.tgenabled,pg_get_functiondef(t.tgfoid) function_definition FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND t.tgname='pack1_patreon_editorial_schedule_fence' AND NOT t.tgisinternal ORDER BY c.relname")).rows;
+ const installedScheduleFence=await scheduleFenceEvidence();
+ assert.equal(installedScheduleFence.length,3);
+ assert.ok(installedScheduleFence.every(r=>r.tgenabled==='O'));
+ await assert.rejects(verifyBaselineSchema(q,baseline.schema),/Unreviewed baseline triggers:.*pack1_patreon_editorial_schedule_fence/);
+ for(const table of ['patreon_native_pick_runs','patreon_season_runs','patreon_weekly_native_runs'])await q('DROP TRIGGER pack1_patreon_editorial_schedule_fence ON '+table);
+ assert.deepEqual(await scheduleFenceEvidence(),[]);
  assert.equal(await verifyBaselineSchema(q,baseline.schema),true,'Frozen baseline passes only after removing reviewed post-baseline fixture triggers');
  const before=await state();
  const first=await applyReleaseMigrations(client,{baseline});
  // Every release migration after the frozen baseline executes once.
  const afterBaseline=manifest.release_paths['secure-auth-release'].migrations.filter(m=>!Object.hasOwn(baseline.migrations,m));
- assert.deepEqual(afterBaseline,['0067_restore_serving_invalidation.sql','0068_puzzle_selection_features.sql','0069_v6_colour_components.sql','0070_v6_bridge_baseline_membership.sql','0071_habits_completed_covering_index.sql','0072_admin_trends_completed_covering_index.sql','0073_habits_acquisition_first_touch_idx.sql','0074_results_privacy_controls.sql','0075_results_privacy_launch.sql','0076_results_email_delivery.sql','0077_clear_easy_features.sql','0078_separate_news_email_consent.sql','0079_results_news_audience_guard.sql','0080_public_standings_eligibility.sql','0081_private_patreon_weekly_receipts.sql','0082_weekly_publisher_pairing.sql','0083_private_patreon_season_receipts.sql','0084_automatic_midseason_schedule.sql','0085_pack_one_lab.sql','0086_google_play_subscriptions.sql','0087_platform_attribution.sql','0088_sponsorship_campaigns.sql','0091_v7_rating_serving_lookup.sql','0092_filtered_practice_attributes.sql','0093_filtered_practice_details.sql','0094_filtered_practice_matrix.sql','0095_filtered_practice_sessions.sql','0096_filtered_practice_usage_index.sql','0097_custom_practice_measurement_exclusion.sql','0098_player_daily_predictions.sql','0099_weekly_native_publication.sql','0100_weekly_native_recovery.sql','0103_native_season_results.sql','0108_native_patreon_additional_formats.sql','0109_patreon_editorial_review.sql']);
+ assert.deepEqual(afterBaseline,['0067_restore_serving_invalidation.sql','0068_puzzle_selection_features.sql','0069_v6_colour_components.sql','0070_v6_bridge_baseline_membership.sql','0071_habits_completed_covering_index.sql','0072_admin_trends_completed_covering_index.sql','0073_habits_acquisition_first_touch_idx.sql','0074_results_privacy_controls.sql','0075_results_privacy_launch.sql','0076_results_email_delivery.sql','0077_clear_easy_features.sql','0078_separate_news_email_consent.sql','0079_results_news_audience_guard.sql','0080_public_standings_eligibility.sql','0081_private_patreon_weekly_receipts.sql','0082_weekly_publisher_pairing.sql','0083_private_patreon_season_receipts.sql','0084_automatic_midseason_schedule.sql','0085_pack_one_lab.sql','0086_google_play_subscriptions.sql','0087_platform_attribution.sql','0088_sponsorship_campaigns.sql','0091_v7_rating_serving_lookup.sql','0092_filtered_practice_attributes.sql','0093_filtered_practice_details.sql','0094_filtered_practice_matrix.sql','0095_filtered_practice_sessions.sql','0096_filtered_practice_usage_index.sql','0097_custom_practice_measurement_exclusion.sql','0098_player_daily_predictions.sql','0099_weekly_native_publication.sql','0100_weekly_native_recovery.sql','0103_native_season_results.sql','0108_native_patreon_additional_formats.sql','0109_patreon_editorial_review.sql','0110_patreon_editorial_operations.sql']);
  assert.equal(first.applied,afterBaseline.length);
  // Custom Practice ships through the reviewed release runner, not a side path.
  assert.deepEqual((await q("SELECT name,state,method FROM public.pack1_applied_migrations WHERE name ~ '^009[2-7]_' ORDER BY name")).rows.map(r=>[r.name,r.state,r.method]),afterBaseline.filter(m=>/^009[2-7]_/.test(m)).map(m=>[m,'applied','executed']));
@@ -152,6 +159,37 @@ try {
  assert.deepEqual(await draftFenceEvidence(),installedDraftFence,'Reviewed 0109 restores all exact enabled draft-only guards');
  assert.deepEqual((await q("SELECT state,method FROM public.pack1_applied_migrations WHERE name='0109_patreon_editorial_review.sql'")).rows,[{state:'applied',method:'executed'}]);
  assert.equal((await q('SELECT enabled_from FROM patreon_editorial_review_config WHERE singleton')).rows[0].enabled_from,null,'Draft-only activation is dormant after migration');
+ assert.deepEqual(await scheduleFenceEvidence(),installedScheduleFence,'0110 restores exact reservation fences');
+ assert.deepEqual((await q("SELECT state,method FROM public.pack1_applied_migrations WHERE name='0110_patreon_editorial_operations.sql'")).rows,[{state:'applied',method:'executed'}]);
+ assert.equal((await q('SELECT count(*)::int AS n FROM patreon_editorial_schedule WHERE NOT paused AND resume_after IS NULL')).rows[0].n,4);
+ // A disposable fixture transaction exercises actual PostgreSQL skip and
+ // pause fences; rollback leaves the original dormant policy intact.
+ await q('BEGIN');
+ try{
+  await q("UPDATE patreon_editorial_review_config SET enabled_from=current_date-1 WHERE singleton");
+  const allowed=async(kind,key,date)=>(await q('SELECT pack1_patreon_editorial_allowed($1,$2,$3::date) ok',[kind,key,date])).rows[0].ok;
+  const skip=async(kind,key,date)=>(await q('SELECT pack1_patreon_editorial_skip($1,$2,$3::date) ok',[kind,key,date])).rows[0].ok;
+  const week='2099-01-04',following='2099-01-11',pick='2099-01-07',h='a'.repeat(64);
+  const claim=key=>q("INSERT INTO patreon_weekly_native_runs(week_end,title,state,text_manifest,body_sha256,manifest_sha256,media_manifest,snapshot_ticket_sha256) VALUES($1::date,'Fixture recap','claimed','[{}]'::jsonb,$2,$2,'[{}]'::jsonb,$2)",[key,h]);
+  const refused=async fn=>{await q('SAVEPOINT schedule_refusal');try{await assert.rejects(fn,/PATREON_EDITION_PAUSED_OR_SKIPPED/);}finally{await q('ROLLBACK TO SAVEPOINT schedule_refusal');await q('RELEASE SAVEPOINT schedule_refusal');}};
+  assert.equal(await allowed('weekly',week,'2099-01-05'),true);
+  assert.equal(await skip('weekly',week,'2099-01-05'),true);
+  assert.equal(await skip('weekly',week,'2099-01-05'),true);
+  assert.equal(await allowed('weekly',week,'2099-01-05'),false);
+  assert.equal(await allowed('weekly',following,'2099-01-12'),true);
+  await refused(()=>claim(week));
+  await claim(following);
+  assert.equal(await skip('weekly',following,'2099-01-12'),false,'Reserved receipt may not be skipped');
+  assert.equal((await q('SELECT state FROM patreon_weekly_native_runs WHERE week_end=$1::date',[following])).rows[0].state,'claimed');
+  await q("UPDATE patreon_editorial_schedule SET paused=true WHERE kind='pick-of-week'");
+  await refused(()=>q("INSERT INTO patreon_native_pick_runs(publication_day,edition_sha256,feed,title,state,text_manifest,media_manifest,body_sha256,manifest_sha256,snapshot_ticket_sha256) VALUES($1,$2,'{}','Pack One Pick of the Week','claimed','[{},{},{}]','[{}]',$2,$2,$2)",[pick,h]));
+  await q("UPDATE patreon_editorial_schedule SET paused=false,resume_after='2099-01-07' WHERE kind='pick-of-week'");
+  assert.equal(await allowed('pick-of-week',pick,pick),false,'Resume cannot backfill the interrupted date');
+  assert.equal(await allowed('pick-of-week','2099-01-14','2099-01-14'),true);
+  assert.equal(await skip('season-results','pack-one-season:results:fixture',null),true);
+  assert.equal(await allowed('season-results','pack-one-season:results:fixture','2099-02-01'),false,'Unknown successor date still honors the exact season skip');
+  assert.equal(await allowed('midseason-guide','pack-one-season:guide:fixture','2099-02-01'),true);
+ }finally{await q('ROLLBACK');}
  assert.equal((await q('SELECT native_guides_enabled_from FROM patreon_season_config WHERE singleton')).rows[0].native_guides_enabled_from,null,'New native guide cutover remains dormant');
  assert.equal((await q("SELECT to_regclass('public.patreon_native_pick_runs') IS NOT NULL AND to_regprocedure('public.pack1_patreon_guide_native_confirm(text)') IS NOT NULL AS ok")).rows[0].ok,true);
  assert.deepEqual((await q("SELECT state,method FROM public.pack1_applied_migrations WHERE name='0099_weekly_native_publication.sql'")).rows,[{state:'applied',method:'executed'}]);

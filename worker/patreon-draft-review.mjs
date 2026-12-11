@@ -1,6 +1,7 @@
 // Owner-paired saved-draft ledger and operational review notification.
 // No named article content, addresses, tickets or private URLs in logs.
 import {createHash} from 'node:crypto';
+import {editorialOperationsAdmin,editorialOperationsAvailable,notifyGuideApproval} from './patreon-editorial-operations.mjs';
 import {findRegisteredPatreonPublications} from '../patreon-post-read.mjs';
 import {validWeekEnd,validSeasonKey,WEEKLY_HASH} from '../weekly-patreon-contract.mjs';
 const one=async(q,sql,args=[])=>(await q(sql,args)).rows[0]||null;
@@ -110,7 +111,22 @@ export async function reconcileEditorialPublications(query,{tokenHash,env=proces
 export async function draftReviewDevice(body,{query,tokenHash,open,clock=()=>new Date(),env,policy}){
  if(!policy?.active)fail('draft-only-not-enabled');
  if(body.action==='draft-public-readback'){fields(body,['action']);return reconcileEditorialPublications(query,{tokenHash,env});}
- if(body.action==='draft-notify'){fields(body,['action']);return notifyEditorialDrafts(query,{tokenHash,env});}
+ if(body.action==='draft-notify'){
+  fields(body,['action']);
+  const result=await notifyEditorialDrafts(query,{tokenHash,env});
+  // Approval notification is deliberately independent of draft-ready mail.
+  // A failure must not suppress already-completed draft email reporting.
+  try{
+   if(await editorialOperationsAvailable(query)){
+    const owner=await one(query,ownerSQL,[tokenHash]);
+    if(validEmail(owner?.email))await notifyGuideApproval(query,{tokenHash,owner,env,envelopeFor:email=>{
+     const base=mailEnvelope({kind:'midseason-guide',title:'Guide approval',draft_id:'1'},email,env);
+     return base?{...base,subject:'Pack One: Midseason guide ready for approval',text:'The midseason guide is ready for your preliminary evidence review. No Patreon draft has been created yet.\n\nReview the exact guide: https://packone.pro/admin/?area=patreon#season-patreon-controls\n\nAfter you approve it, the publisher can prepare a Patreon draft and send the usual draft-ready email.'}:null;
+    }});
+   }
+  }catch{/* Guide delivery is retried only under its own ledger. */}
+  return result;
+ }
  if(body.action==='draft-overview'){
   fields(body,['action']);
   const owner=await one(query,ownerSQL,[tokenHash]);
@@ -148,7 +164,44 @@ export async function draftReviewDevice(body,{query,tokenHash,open,clock=()=>new
  if(!sameDraft(saved,p)||ready&&!saved.ready_at)fail('draft-receipt-conflict');
  return {status:ready?'draft-ready':'draft-registered'};
 }
-export async function draftReviewAdmin(body,{query,owner,policy,env=process.env}){
+export async function draftReviewAdmin(body,{query,owner,policy,env=process.env,clock=()=>new Date(),read=findRegisteredPatreonPublications}){
+ if(['draft-admin-operations-status','draft-admin-schedule','draft-admin-skip'].includes(body.action)){
+  if(!policy.available)return {status:'schema-unavailable'};
+  if(body.action!=='draft-admin-operations-status'&&!policy.active)fail('draft-only-not-enabled',409);
+  const result=await editorialOperationsAdmin(body,{query,owner,now:clock()});
+  if(body.action==='draft-admin-operations-status'&&result.status==='available'){
+   for(const r of result.history){
+    if(r.registered&&!r.published)r.namesCurrent=!!await currentNames(query,r.kind,r.key);
+   }
+  }
+  return result;
+ }
+ if(['draft-admin-recover','draft-admin-check-publication'].includes(body.action)){
+  if(!policy.active||!await editorialOperationsAvailable(query))fail('draft-operations-unavailable');
+  const recovering=body.action==='draft-admin-recover';
+  fields(body,recovering?['action','edition','draftId','publisherPaused','confirmed']:['action','edition','draftId']);
+  if(typeof body.edition!=='string'||body.edition.length>180||typeof body.draftId!=='string'||!/^\d{1,20}$/.test(body.draftId)||recovering&&(body.publisherPaused!==true||body.confirmed!==true))fail('draft-recovery-confirmation-required',400);
+  const d=await one(query,"SELECT edition_key,kind,receipt_key,title,draft_id,ticket_sha256,body_sha256,manifest_sha256,ready_at,created_at,public_confirmed_at FROM patreon_editorial_drafts WHERE edition_key=$1 AND owner_auth_id=$2::uuid AND draft_id=$3",[body.edition,owner,body.draftId]);
+  if(!d||d.public_confirmed_at)fail('draft-recovery-ineligible');
+  const r=await receipt(query,d.kind,d.receipt_key);
+  if(!r||r.title!==d.title||r.snapshot_ticket_sha256!==d.ticket_sha256||r.body_sha256!==d.body_sha256||r.manifest_sha256!==d.manifest_sha256||!r.admitted_at||!['handoff','queued','review','verified'].includes(r.state))fail('draft-receipt-mismatch');
+  if(recovering){
+   // Owner may inspect and manually finish the SAME draft only. This never
+   // marks ready, resets a claim, resends mail, or grants Publish permission.
+   if(d.ready_at||r.state==='verified'||!await currentNames(query,d.kind,d.receipt_key))fail('draft-recovery-ineligible');
+   const saved=await one(query,"UPDATE patreon_editorial_drafts SET recovery_requested_at=coalesce(recovery_requested_at,clock_timestamp()) WHERE edition_key=$1 AND owner_auth_id=$2::uuid AND draft_id=$3 AND ready_at IS NULL AND public_confirmed_at IS NULL AND ticket_sha256=$4 RETURNING edition_key",[d.edition_key,owner,d.draft_id,d.ticket_sha256]);
+   if(!saved)fail('draft-recovery-ineligible');
+   return {status:'manual-review-recorded',url:'https://www.patreon.com/PackOne/posts/'+d.draft_id+'/edit'};
+  }
+  // A bounded official read of the exact registered ID, not a title search.
+  // Missing means unconfirmed, never permission to recreate.
+  const found=await read({ids:[d.draft_id],token:env.PACKONE_WEEKLY_PATREON_READ_TOKEN});
+  if(!Array.isArray(found)||found.length>1||found.some(x=>x.id!==d.draft_id||x.url!=='https://www.patreon.com/posts/'+d.draft_id||!Number.isFinite(Date.parse(x.publishedAt))))fail('draft-public-readback-invalid');
+  if(!found.length)return {status:'publication-unconfirmed'};
+  const item=found[0],saved=await one(query,"SELECT pack1_patreon_editorial_record_publication($1,$2::uuid,$3,$4,$5::timestamptz) ok",[d.edition_key,owner,d.draft_id,item.url,item.publishedAt]);
+  if(!yes(saved?.ok))fail('draft-public-readback-invalid');
+  return {status:'owner-published'};
+ }
  if(!policy.available)return {status:'schema-unavailable'};
  if(body.action==='draft-admin-status'){
   fields(body,['action']);
