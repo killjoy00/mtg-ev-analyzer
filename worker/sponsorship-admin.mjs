@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {sponsorshipReport} from './sponsorship-report.mjs';
+import {campaignSocialReport} from './social-sponsorship-report.mjs';
 import {normalizeCampaign,previewCreative,campaignStatus} from './sponsorship-policy.mjs';
 
 // Owner-only management. The authenticated dispatcher separately gates this
@@ -21,7 +22,7 @@ const CREATE_SQL=`WITH saved AS (
 ) SELECT to_jsonb(saved) AS campaign FROM saved`;
 // Keep the report identity and period stable once a reservation reaches its start.
 const termsEditable="(c.state='draft' OR c.starts_at>clock_timestamp())";
-const termsUnchanged="(v.state<>'draft' AND (c.sponsor,c.starts_at,c.ends_at)=(v.sponsor,v.starts_at,v.ends_at) AND c.inventory @> v.inventory AND c.inventory <@ v.inventory AND (c.presentation IS NULL)=(v.presentation IS NULL))";
+const termsUnchanged="(v.state<>'draft' AND (c.sponsor,c.starts_at,c.ends_at)=(v.sponsor,v.starts_at,v.ends_at) AND c.inventory @> v.inventory AND c.inventory <@ v.inventory AND (c.presentation IS NULL)=(v.presentation IS NULL) AND coalesce(c.presentation->'social_channels','[]'::jsonb)=coalesce(v.presentation->'social_channels','[]'::jsonb))";
 const updateTarget="c.id=v.id AND c.revision=$3::integer AND c.state<>'archived' AND "+ownerCheck;
 const UPDATE_SQL=`WITH saved AS (
  UPDATE public.pack1_sponsorship_campaigns c
@@ -92,7 +93,9 @@ export async function handleSponsorshipAdmin(request,query,readJson,ownerId,role
   const reportId=path.startsWith(BASE+'/')&&path.endsWith('/report')?path.slice(BASE.length+1,-7):'';
   if(UUID.test(reportId)&&method==='GET'){
     const row=(await query(DETAIL_SQL,[ownerId,reportId])).rows[0];if(!row)fail('Campaign not found.',404,'campaign_not_found');
-    return sponsorshipReport(query,reportId,ownerId);
+    const campaign=serialize(row,now);
+    const [activity,social]=await Promise.all([sponsorshipReport(query,reportId,ownerId),campaignSocialReport(campaign,{now:new Date(now)})]);
+    return {...activity,social,shareable:activity.shareable?{...activity.shareable,social:social.shareable}:null};
   }
   const id=path.startsWith(BASE+'/')?path.slice(BASE.length+1):'';
   if(UUID.test(id)&&method==='GET'){
