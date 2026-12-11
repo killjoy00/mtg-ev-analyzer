@@ -41,6 +41,12 @@ exclude:
   - "card-faces.d.mts"
   - "card-image-policy.d.mts"
   - "practice-filter-catalog.d.mts"
+  # Retired Admin experiments, kept only as reproducible repository evidence.
+  - "admin/lab.mjs"
+  - "admin/puzzle-review"
+  - "admin/puzzle-review.mjs"
+  - "admin/puzzle-review-results.mjs"
+  - "admin/puzzle-review.css"
   # Nested non-site material; retain allowed corpus/data/browser assets.
   - "assets/brand"
   - "corpus/card-strength/README.md"
