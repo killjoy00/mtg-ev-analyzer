@@ -1,3 +1,9 @@
+# Presenting partner implementation (PR #2117)
+
+The presenting-partner variant adds matching web and native credit, responsive banners, compact results and leaderboard attribution. Existing seven-slot bookings remain separate. Preserve the merged parity corrections below. Database validation, rendered acceptance and an explicitly authorized delivery/release are separate gates; no live campaign has been booked in this PR.
+
+---
+
 # December 11, 2026: verified parity differences (PR #2120)
 
 Only actual web/native differences are addressed here. No general copy redesign.

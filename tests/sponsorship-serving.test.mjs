@@ -54,3 +54,25 @@ test('placement state uses existing advertising decision, not a fresh membership
  assert.equal(sponsorshipPlacementState({...free,account_capabilities:['custom_corpus','unlimited_cube_practice']}),'ad_free');
  assert.equal(sponsorshipPlacementState(null),'unknown');
 });
+
+test('presenting requests issue distinct header and banner opportunities, never the three suppressed rows',async()=>{
+ const partner={...campaign,inventory:['home_banner','format_home:mixed','format_home:latest','format_home:powered-cube','daily_result:mixed','daily_result:latest','daily_result:powered-cube','presenting_home','leaderboard'],presentation:{variant:'presenting-v1',desktop_banner_path:'/assets/sponsors/fixture-desktop.png',mobile_banner_path:'/assets/sponsors/fixture-mobile.png'}};
+ let serial=0,issued=[];
+ const serve=async(surface,drop=false)=>handleSponsorshipServing(new Request('https://example.com/v1/sponsorships?surface='+surface+'&layout=presenting-v1'),{
+  env:{PACK1_SPONSORSHIP_DELIVERY_ENABLED:'1'},player:async()=>id,clock:()=>now,uuid:()=>('00000000-0000-4000-8000-'+String(++serial).padStart(12,'0')),limit:async()=>{},
+  query:async(sql,params)=>{
+   if(sql.includes('AS eligible FROM players'))return {rows:[{eligible:true}]};
+   if(sql.includes("'sponsor_placement_checked'"))return {rows:[]};
+   if(sql.includes('SELECT to_jsonb(c) AS campaign'))return {rows:[{campaign:partner}]};
+   if(sql.startsWith('WITH requested')){issued=JSON.parse(params[1]);return {rows:issued.filter(r=>!drop||r.placement!=='presenting_home').map(r=>({view_id:r.view_id}))};}
+   throw Error('Unexpected query');
+  }});
+ const result=await serve('home');
+ assert.deepEqual(Object.keys(result.creatives),['home_banner','presenting_home']);
+ assert.deepEqual(issued.map(r=>r.placement),['home_banner','presenting_home']);
+ assert.notEqual(result.creatives.home_banner.view_id,result.creatives.presenting_home.view_id);
+ const partial=await serve('home',true);
+ assert.equal(partial.creatives.presenting_home,undefined);
+ assert.equal(partial.creatives.home_banner.presentation,undefined);
+ assert.equal((await serve('leaderboard')).creatives.leaderboard.campaign_id,id);
+});

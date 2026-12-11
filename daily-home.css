@@ -2,7 +2,7 @@
 .daily-home{max-width:var(--entry-content);margin:0 auto 12px}
 .daily-home-heading{padding:14px 0 0;margin-bottom:0}
 .daily-home-heading>p{font-size:18px;color:var(--muted);margin:0 0 32px}
-.daily-home-heading time{display:block;padding:13px 0;border-top:2px solid var(--ink);border-bottom:1px solid var(--line);font-size:14px;font-weight:600;letter-spacing:.025em}
+.daily-home-heading .daily-home-datebar{display:block;padding:13px 0;border-top:2px solid var(--ink);border-bottom:1px solid var(--line);font-size:14px;font-weight:600;letter-spacing:.025em}
 .daily-home-status{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 0;border-bottom:1px solid var(--line);font-size:16px;line-height:1.35}
 .daily-home-status>strong{font-size:17px;font-weight:800}
 .daily-home-streak{display:inline-flex;min-height:32px;align-items:center;padding:5px 11px;border:1px solid #b9d8c5;border-radius:999px;background:#eef8f1;color:var(--green-dark);font-size:13px;font-weight:800;white-space:nowrap}
@@ -56,7 +56,7 @@
  .daily-home{margin-bottom:8px}.app:has(> .daily-home){padding-bottom:10px}.daily-home-heading{padding-top:4px}
  .daily-home-heading>p{font-size:16px;margin-bottom:24px;max-width:30ch}
  .daily-home-heading h1{font-size:48px;max-width:11ch}
- .daily-home-heading time{font-size:14px}
+ .daily-home-heading .daily-home-datebar{font-size:14px}
  .daily-home-status{align-items:flex-start;flex-direction:column;padding:12px 0}.daily-home-status>strong{font-size:16px}.daily-home-streak{min-height:30px}
  .daily-home-identity-warning{align-items:flex-start;flex-direction:column;padding:16px}.daily-home-identity-warning .button{width:100%;justify-content:center}
  .daily-home-game{grid-template-columns:36px minmax(0,1fr);gap:12px;padding:22px 16px}
@@ -77,15 +77,15 @@
 .daily-home{display:grid;grid-template-columns:max-content minmax(0,1fr);column-gap:0}
 .daily-home>*,.daily-home-heading>*{grid-column:1 / -1}
 .daily-home-heading{display:contents}
-.daily-home-heading time{grid-column:1;align-self:stretch;display:flex;align-items:center;padding:12px 12px 12px 0;white-space:nowrap}
-.daily-home-heading time,.daily-home-status{border-top:2px solid var(--ink);border-bottom:1px solid var(--line)}
+.daily-home-heading .daily-home-datebar{grid-column:1;align-self:stretch;display:flex;align-items:center;padding:12px 12px 12px 0;white-space:nowrap}
+.daily-home-heading .daily-home-datebar,.daily-home-status{border-top:2px solid var(--ink);border-bottom:1px solid var(--line)}
 .daily-home>.daily-home-status{grid-column:2;justify-content:flex-end;flex-wrap:wrap;row-gap:6px;padding:12px 0;text-align:right}
 
 /* Phones: each Daily is one compact row with Play on the right, so all three
    fit on the first screen. */
 @media(max-width:600px){
  .daily-home-heading>p{margin-bottom:18px}
- .daily-home-heading time{padding:10px 10px 10px 0;font-size:13px}
+ .daily-home-heading .daily-home-datebar{padding:10px 10px 10px 0;font-size:13px}
  .daily-home>.daily-home-status{flex-direction:row;align-items:center;gap:6px 10px;padding:10px 0}
  .daily-home>.daily-home-status>strong{font-size:14px}
  .daily-home-game{grid-template-columns:26px minmax(0,1fr) auto;align-items:center;gap:6px 12px;padding:14px 12px}
@@ -106,7 +106,7 @@
 .daily-home-heading>p{max-width:68ch}
 
 /* With no earned reset/streak cue, the date owns the full ruled row. */
-.daily-home:not(.has-home-status) .daily-home-heading time{grid-column:1/-1;padding-right:0}
+.daily-home:not(.has-home-status) .daily-home-heading .daily-home-datebar{grid-column:1/-1;padding-right:0}
 
 /* One quiet row of badges, with no extra divider beneath the Daily rows. */
 .daily-home-store-links {
@@ -166,7 +166,7 @@
 .daily-home-score{font-family:var(--display);color:var(--ink);font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
 .daily-home-score span{font-family:var(--sans);font-size:14px;font-weight:600;color:var(--muted)}
 .daily-home-progress{font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap}
-.daily-home.has-home-progress .daily-home-heading time{grid-column:1}
+.daily-home.has-home-progress .daily-home-heading .daily-home-datebar{grid-column:1}
 .daily-home>.daily-home-progress-line{grid-column:2;display:flex;align-items:center;justify-content:flex-end;border-top:2px solid var(--ink);border-bottom:1px solid var(--line);padding:8px 0}
 .daily-home-practice{margin-top:22px;padding-block:18px}
 @media(max-width:950px){
@@ -205,3 +205,5 @@
 @media(max-width:600px){
  .daily-home-game.is-start-here:has(>.sponsor-format:not([hidden])) .sponsor-format{grid-row:3}
 }
+
+.daily-home-heading .daily-home-datebar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;min-width:0;white-space:normal}.daily-home-datebar time{white-space:nowrap}

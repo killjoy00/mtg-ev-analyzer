@@ -47,3 +47,19 @@ test('native report action prepares public campaign reference only',()=>{
  assert.match(h.sponsorExplanation('daily_result:powered-cube'),/Powered Cube/);
  assert.equal(h.sponsorReportUrl({...creative,placement:'invalid'}),null);
 });
+
+test('presenting home requires matching verified header and banner; leaderboard stays in its own scope',async()=>{
+ const h=harness(),banner={...fixture(),presentation:{variant:'presenting-v1',desktop_banner_path:'/assets/sponsors/fixture-desktop.png',mobile_banner_path:'/assets/sponsors/fixture-mobile.png'}};
+ const header={...banner,placement:'presenting_home',view_id:'00000000-0000-4000-8000-000000000003'};
+ const leaderboard={...banner,placement:'leaderboard',view_id:'00000000-0000-4000-8000-000000000004'};
+ h.state.result={enabled:true,creatives:{home_banner:banner,presenting_home:header,leaderboard}};
+ assert.deepEqual(await h.loadSponsors(session,'home'),{home_banner:banner,presenting_home:header});
+ assert.match(h.state.calls[0].path,/layout=presenting-v1/);
+ assert.deepEqual(await h.loadSponsors(session,'leaderboard'),{leaderboard});
+ h.state.result={enabled:true,creatives:{home_banner:{...banner},presenting_home:{...header,campaign_id:'00000000-0000-4000-8000-000000000005'}}};
+ const partial=await h.loadSponsors(session,'home');
+ assert.equal(partial.presenting_home,undefined);
+ assert.equal(partial.home_banner.presentation,undefined);
+ assert.equal(h.validSponsor({...leaderboard,presentation:{...banner.presentation,mobile_banner_path:'https://tracking.invalid/x.png'}},'leaderboard'),false);
+ assert.match(h.sponsorExplanation('leaderboard'),/leaderboard/);
+});

@@ -56,3 +56,5 @@ test('printable sponsor report uses only approved aggregates and suppresses smal
  assert.throws(()=>sponsorReportHtml(campaign,null));assert.throws(()=>sponsorReportHtml(campaign,{totals:{...totals,measured_ids:9}}));
  assert.throws(()=>sponsorReportHtml(campaign,{totals,breakdown:[{...totals,measured_ids:2}]}));
 });
+
+test('presenting partner has explicit reservations and does not change the standard package',()=>{const normal=packageDefaults('all'),presenting=packageDefaults('presenting');assert.equal(normal.inventory.length,7);assert.equal(presenting.inventory.length,9);assert.equal(presenting.presentation.variant,'presenting-v1');assert.ok(presenting.inventory.includes('presenting_home'));assert.ok(presenting.inventory.includes('leaderboard'));assert.equal(campaignFields({presentation:presenting.presentation}).presentation.variant,'presenting-v1');});

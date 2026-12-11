@@ -2,20 +2,46 @@ import { Platform } from 'react-native';
 import { config } from '@/src/config';
 import { requestJson } from '@/src/api/client';
 import { readSession, type MobileSession } from '@/src/storage/session';
+export type SponsorPresentation = {
+  variant: 'presenting-v1';
+  desktop_banner_path: string;
+  mobile_banner_path: string;
+  dark_logo_path?: string;
+  leaderboard_logo_path?: string;
+  leaderboard_dark_logo_path?: string;
+};
 export type SponsorCreative = {
   campaign_id: string; view_id: string; placement: string; expires_at: string;
-  sponsor: string; disclosure: string; message: string; cta: string; destination: string; logo_path: string;
+  sponsor: string; disclosure: string; message: string; cta: string; destination: string; logo_path: string; presentation?: SponsorPresentation;
 };
 export type SponsorCreatives = Record<string, SponsorCreative>;
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+const SLOT=/^(home_banner|presenting_home|leaderboard|(format_home|daily_result):(mixed|powered-cube|latest))$/;
+const ART=/^\/assets\/sponsors\/[a-z0-9][a-z0-9_-]{0,110}\.(png|webp|jpg|jpeg)$/;
+function validPresentation(value: unknown): value is SponsorPresentation {
+  if(!value||typeof value!=='object'||Array.isArray(value))return false;
+  const p=value as SponsorPresentation;
+  return p.variant==='presenting-v1'&&ART.test(p.desktop_banner_path)&&ART.test(p.mobile_banner_path)
+    &&['dark_logo_path','leaderboard_logo_path','leaderboard_dark_logo_path'].every(k=>{
+      const path=p[k as keyof SponsorPresentation];return path===undefined||(typeof path==='string'&&ART.test(path));
+    });
+}
+export function presentingHome(creatives: SponsorCreatives) {
+  const header=creatives.presenting_home,banner=creatives.home_banner;
+  return header?.presentation&&banner?.presentation&&header.campaign_id===banner.campaign_id
+    &&header.sponsor===banner.sponsor&&header.expires_at===banner.expires_at
+    &&header.presentation.mobile_banner_path===banner.presentation.mobile_banner_path
+    &&header.presentation.desktop_banner_path===banner.presentation.desktop_banner_path?header:undefined;
+}
 export function sponsorSessionMatches(a: MobileSession | null, b: MobileSession) {
   return a?.playerToken === b.playerToken && a?.accountToken === b.accountToken && a?.accountUser?.id === b.accountUser?.id;
 }
 export function validSponsor(value: unknown, slot: string, now = Date.now()): value is SponsorCreative {
   if (!value || typeof value !== 'object') return false;
   const c = value as SponsorCreative;
-  if (c.placement !== slot || !/^(home_banner|(format_home|daily_result):(mixed|powered-cube|latest))$/.test(slot)
+  if (c.placement !== slot || !SLOT.test(slot)
     || !UUID.test(c.campaign_id) || !UUID.test(c.view_id)) return false;
+  if ((c.presentation!==undefined&&!validPresentation(c.presentation))||((slot==='presenting_home'||slot==='leaderboard')&&!c.presentation)) return false;
   const expires = Date.parse(c.expires_at);
   if (!Number.isFinite(expires) || expires <= now || expires > now + 310000) return false;
   if (typeof c.sponsor !== 'string' || !c.sponsor || c.sponsor.length > 80
@@ -29,23 +55,30 @@ export function validSponsor(value: unknown, slot: string, now = Date.now()): va
 // Match the web's player-initiated support route. No player identity, view
 // token, personal details, or raw destination URL are included in this draft.
 export function sponsorReportUrl(creative: Pick<SponsorCreative, 'campaign_id' | 'placement'>): string | null {
-  if (!UUID.test(creative.campaign_id) || !/^(home_banner|(format_home|daily_result):(mixed|powered-cube|latest))$/.test(creative.placement)) return null;
+  if (!UUID.test(creative.campaign_id) || !SLOT.test(creative.placement)) return null;
   return 'mailto:admin@packone.pro?subject='+encodeURIComponent('Report a Pack One sponsorship')+'&body='+encodeURIComponent('Campaign: '+creative.campaign_id+'\nPlacement: '+creative.placement+'\n\nWhat is inappropriate or concerning?\n');
 }
 export function sponsorExplanation(slot: string) {
   const format: Record<string, string> = {mixed:'Draft Run','powered-cube':'Powered Cube',latest:'Latest Set'};
   const name = format[slot.split(':')[1] || ''];
-  return (name ? 'This sponsor booked the '+name+' Daily placement.' : 'This sponsor booked the Daily home placement.')+' Pack One selects direct sponsorships by placement, campaign dates and ad-free membership eligibility, not your picks or activity on other companies’ sites.';
+  return (slot==='leaderboard'?'This sponsor booked leaderboard attribution.':slot==='presenting_home'?'This sponsor booked all three Dailies.':name ? 'This sponsor booked the '+name+' Daily placement.' : 'This sponsor booked the Daily home placement.')+' Pack One selects direct sponsorships by placement, campaign dates and ad-free membership eligibility, not your picks or activity on other companies’ sites.';
 }
 const platform = () => Platform.OS === 'ios' || Platform.OS === 'android' ? Platform.OS : undefined;
-export async function loadSponsors(session: MobileSession, scope: 'home' | 'result', runId?: string): Promise<SponsorCreatives> {
+export async function loadSponsors(session: MobileSession, scope: 'home' | 'result' | 'leaderboard', runId?: string): Promise<SponsorCreatives> {
   if (!config.sponsorshipsEnabled || !platform() || (scope === 'result' && !UUID.test(runId || ''))) return {};
   if (!sponsorSessionMatches(await readSession(), session)) return {};
-  const response = await requestJson<{ enabled: boolean; creatives: SponsorCreatives }>('/draft/v1/sponsorships?surface='+scope+(scope==='result'?'&run_id='+encodeURIComponent(runId!):''), {
+  const response = await requestJson<{ enabled: boolean; creatives: SponsorCreatives }>('/draft/v1/sponsorships?surface='+scope+'&layout=presenting-v1'+(scope==='result'?'&run_id='+encodeURIComponent(runId!):''), {
     mobileSessionToken: session.playerToken, mobileAccountToken: session.accountToken, sponsorPlatform: platform(), timeoutMs: 8000, credentials: 'omit',
   });
   if (!response?.enabled || !response.creatives || !sponsorSessionMatches(await readSession(), session)) return {};
-  return Object.fromEntries(Object.entries(response.creatives).filter(([slot, creative]) => validSponsor(creative, slot)));
+  const creatives: SponsorCreatives = Object.fromEntries(Object.entries(response.creatives).filter(([slot, creative]) =>
+    validSponsor(creative, slot) && (scope==='home' ? slot==='home_banner'||slot==='presenting_home'||slot.startsWith('format_home:')
+      : scope==='leaderboard'?slot==='leaderboard':slot.startsWith('daily_result:'))));
+  if(scope==='home'&&!presentingHome(creatives)){
+    delete creatives.presenting_home;
+    if(creatives.home_banner) delete creatives.home_banner.presentation;
+  }
+  return creatives;
 }
 export async function recordSponsor(session: MobileSession, creative: SponsorCreative, kind: 'rendered' | 'viewable' | 'click') {
   if (!config.sponsorshipsEnabled || !platform() || !validSponsor(creative, creative.placement) || !sponsorSessionMatches(await readSession(), session)) return;

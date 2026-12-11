@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { Image } from 'expo-image';
 import { achievementIconSpec } from '../../../achievement-icons.mjs';
+import { LeaderboardSponsor } from '@/src/components/DirectSponsor';
 import { Text } from '@/src/components/Text';
 
 import { ScreenArea as SafeAreaView } from '@/src/components/ScreenArea';
@@ -246,6 +247,7 @@ function LeaderboardScreen() {
     setReloadKey((value) => value + 1);
   };
 
+  const sponsorViewport = useRef<View>(null);
   const showDays = true;
   const practiceAction=leaderboardPracticeAction(environment,capabilities);
   const dailyTitle=environment==='powered-cube'?'Powered Cube Run':environment==='latest'?'Latest Set Run':'Draft Run';
@@ -254,6 +256,7 @@ function LeaderboardScreen() {
   const header = (
     <View style={styles.header} onLayout={() => { if (config.screenshots.fixtures) console.info('PACKONE_LEADERS_READY'); }}>
       <Text style={styles.title}>{boardLabels[environment]}</Text>
+      {state.status === 'ready' && config.sponsorshipsEnabled ? <LeaderboardSponsor viewport={sponsorViewport}/> : null}
 
       <View style={styles.filterGroup}>
         <View style={styles.filterRow} accessibilityLabel="Leaderboard game">
@@ -336,6 +339,7 @@ function LeaderboardScreen() {
 
   return (
     <SafeAreaView style={styles.safe}>
+      <View ref={sponsorViewport} collapsable={false} style={styles.viewport}>
       <FlatList
         data={state.data.rows}
         keyExtractor={(item) => item.profile_key ?? `${item.rank}:${item.display_name}`}
@@ -360,12 +364,14 @@ function LeaderboardScreen() {
         refreshing={refreshing}
         onRefresh={refresh}
       />
+      </View>
     </SafeAreaView>
   );
 }
 
 const styles = themedStyles(StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.page },
+  viewport: { flex: 1 },
   list: { paddingBottom: spacing.xxl, alignSelf: 'center', width: '100%', maxWidth: 980 },
   header: { padding: spacing.md, gap: 12 },
   title: { color: colors.ink, fontSize: 32, lineHeight: 36, fontWeight: '800', letterSpacing: -0.7 },

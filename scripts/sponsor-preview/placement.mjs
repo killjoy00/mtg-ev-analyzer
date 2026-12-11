@@ -71,11 +71,12 @@ function updateHome() {
   }
 
   const home = document.querySelector('[data-daily-home][data-home-state="ready"]');
-  const date = home?.querySelector('.daily-home-heading > time');
+  const datebar = home?.querySelector('.daily-home-heading > .daily-home-datebar');
+  const date = datebar?.querySelector('time')||home?.querySelector('.daily-home-heading > time');
   if (!date || !homeSlot.querySelector('.sponsor-preview-banner')) return;
   const progress = home.querySelector('.daily-home-progress-line, .daily-home-status');
   const header = element('div', 'sponsor-preview-datebar');
-  date.replaceWith(header);
+  (datebar||date).replaceWith(header);
   header.append(date, attribution('home'));
   if (progress) header.append(progress);
 }

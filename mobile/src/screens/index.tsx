@@ -2,7 +2,7 @@ import { themedStyles, withAppTheme } from '@/src/appearance';
 import { ResultsPreferences } from '@/src/components/ResultsPreferences';
 import { AdMobDailyBanner, type AdDiagnostic } from '@/src/components/AdMobDailyBanner';
 import { DirectSponsor } from '@/src/components/DirectSponsor';
-import { loadSponsors, type SponsorCreatives } from '@/src/api/sponsorships';
+import { loadSponsors, presentingHome, type SponsorCreatives } from '@/src/api/sponsorships';
 import { dailyHomePromotion } from '@/src/ads/placement';
 import { isTestFlightEnvironment } from '@/src/ads/isTestFlight';
 import { Image } from 'expo-image';
@@ -188,6 +188,7 @@ function HomeScreen() {
   const displayNameAttention = ['username_taken', 'username_required', 'name_not_allowed'].includes(rankingReason || '');
   const nativeAdMobEnabled = Platform?.OS === 'ios' ? config.adMob?.iosEnabled === true : config.adMob?.androidEnabled === true;
   const homeSponsor = sponsorState?.creatives.home_banner;
+  const presentingSponsor = sponsorState ? presentingHome(sponsorState.creatives) : undefined;
   const promotion = homeSponsor ? 'direct' : dailyHomePromotion(promotionAllowed, nativeAdMobEnabled, Platform?.OS === 'ios' ? 'ios' : 'android');
 
   return (
@@ -232,8 +233,11 @@ function HomeScreen() {
         ) : null}
 
         <View style={styles.dailySection}>
-          <View style={styles.dailyHeading} accessibilityLabel="Daily date and progress">
-            <Text style={styles.today}>{dailyDate(pacificDay(now))} Dailies</Text>
+          <View style={styles.dailyHeading}>
+            <View style={styles.dailyDateCredit}>
+              <Text style={styles.today}>{dailyDate(pacificDay(now))} Dailies</Text>
+              {sponsorState && presentingSponsor ? <DirectSponsor key={presentingSponsor.view_id} creative={presentingSponsor} session={sponsorState.session} viewport={sponsorViewport}/> : null}
+            </View>
             {phase === 'ready' && completedCount !== null ? <Text style={styles.progress}>{completedCount} of 3 complete</Text> : null}
             {showHomeStatus ? <View style={styles.dailyCue}>
               <Text style={styles.resetCue}>{dailyResetCue(now)}</Text>
@@ -370,6 +374,7 @@ const styles = themedStyles(StyleSheet.create({
   brandRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
   helpLink: { minHeight: 44, justifyContent: 'center' },
   dailyHeading: { borderTopWidth: 2, borderBottomWidth: 1, borderColor: colors.lineStrong, paddingVertical: spacing.sm, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: spacing.md, rowGap: spacing.xs },
+  dailyDateCredit: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm, maxWidth: '100%', flexShrink: 1 },
   dailyCue: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm },
   statusText: { color: colors.muted, fontSize: 14, lineHeight: 20 },
   safe: { flex: 1, backgroundColor: colors.page },

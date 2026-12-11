@@ -8,8 +8,8 @@ const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const BASE='/v1/admin/sponsorships';
 const fail=(message,status=400,code='invalid_campaign')=>{throw Object.assign(new Error(message),{status,code});};
 const ownerCheck="EXISTS(SELECT 1 FROM public.pack1_admins WHERE auth_user_id=$2::uuid AND role='owner')";
-const fields='id,state,sponsor,message,cta,destination,logo_path,starts_at,ends_at,inventory,price_cents';
-const record="jsonb_to_record($1::jsonb) AS v(id uuid,state text,sponsor text,message text,cta text,destination text,logo_path text,starts_at timestamptz,ends_at timestamptz,inventory text[],price_cents integer)";
+const fields='id,state,sponsor,message,cta,destination,logo_path,starts_at,ends_at,inventory,price_cents,presentation';
+const record="jsonb_to_record($1::jsonb) AS v(id uuid,state text,sponsor text,message text,cta text,destination text,logo_path text,starts_at timestamptz,ends_at timestamptz,inventory text[],price_cents integer,presentation jsonb)";
 const CREATE_SQL=`WITH saved AS (
  INSERT INTO public.pack1_sponsorship_campaigns(${fields})
  SELECT ${fields.split(',').map(x=>'v.'+x).join(',')} FROM ${record}
@@ -21,7 +21,7 @@ const CREATE_SQL=`WITH saved AS (
 ) SELECT to_jsonb(saved) AS campaign FROM saved`;
 // Keep the report identity and period stable once a reservation reaches its start.
 const termsEditable="(c.state='draft' OR c.starts_at>clock_timestamp())";
-const termsUnchanged="(v.state<>'draft' AND (c.sponsor,c.starts_at,c.ends_at)=(v.sponsor,v.starts_at,v.ends_at) AND c.inventory @> v.inventory AND c.inventory <@ v.inventory)";
+const termsUnchanged="(v.state<>'draft' AND (c.sponsor,c.starts_at,c.ends_at)=(v.sponsor,v.starts_at,v.ends_at) AND c.inventory @> v.inventory AND c.inventory <@ v.inventory AND (c.presentation IS NULL)=(v.presentation IS NULL))";
 const updateTarget="c.id=v.id AND c.revision=$3::integer AND c.state<>'archived' AND "+ownerCheck;
 const UPDATE_SQL=`WITH saved AS (
  UPDATE public.pack1_sponsorship_campaigns c

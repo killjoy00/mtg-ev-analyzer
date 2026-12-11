@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {INVENTORY,normalizeCampaign,campaignStatus,bookingConflicts,assertBookable,previewCreative,selectSponsorCreatives} from '../worker/sponsorship-policy.mjs';
+import {INVENTORY,ALL_INVENTORY,normalizeCampaign,campaignStatus,bookingConflicts,assertBookable,previewCreative,selectSponsorCreatives} from '../worker/sponsorship-policy.mjs';
 
 const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const base={id:id(1),state:'scheduled',sponsor:'Fixture Cards',message:'Shop for your next draft.',cta:'Visit sponsor',
@@ -104,4 +104,26 @@ test('uploaded logos are canonical bounded PNG raster data',async()=>{
   assert.throws(()=>normalizeCampaign(campaign({logo_path:'data:image/png;base64,AAAA'})),{status:400});
   assert.throws(()=>normalizeCampaign(campaign({logo_path:'data:image/svg+xml;base64,AAAA'})),{status:400});
   assert.throws(()=>normalizeCampaign(campaign({logo_path:'data:image/png;base64,'+'A'.repeat(65536)})),{status:400});
+});
+
+test('presenting layout requires an explicit complete reservation; older clients keep standard slots',()=>{
+  const presentation={variant:'presenting-v1',desktop_banner_path:'/assets/sponsors/fixture-desktop.png',mobile_banner_path:'/assets/sponsors/fixture-mobile.png'};
+  const partner=campaign({inventory:ALL_INVENTORY,presentation});
+  const opts={enabled:true,adsAllowed:true,now:middle};
+  assert.deepEqual(Object.keys(selectSponsorCreatives([partner],opts)),INVENTORY);
+  assert.equal(selectSponsorCreatives([partner],opts).home_banner.presentation,undefined);
+  const selected=selectSponsorCreatives([partner],{...opts,presenting:true});
+  assert.deepEqual(Object.keys(selected),['home_banner','daily_result:mixed','daily_result:powered-cube','daily_result:latest','presenting_home','leaderboard']);
+  assert.equal(selected.home_banner.presentation.mobile_banner_path,presentation.mobile_banner_path);
+  assert.equal(selected.presenting_home.campaign_id,id(1));
+  assert.equal(selected.leaderboard.campaign_id,id(1));
+  const noBoard=campaign({inventory:ALL_INVENTORY.filter(s=>s!=='leaderboard'),presentation});
+  assert.equal(selectSponsorCreatives([noBoard],{...opts,presenting:true}).leaderboard,undefined);
+  assert.equal(selectSponsorCreatives([campaign({inventory:INVENTORY})],{...opts,presenting:true}).presenting_home,undefined);
+  assert.equal(selectSponsorCreatives([partner,campaign({id:id(2),inventory:['format_home:mixed']})],{...opts,presenting:true}).presenting_home,undefined);
+  for(const patch of [{inventory:INVENTORY},{inventory:ALL_INVENTORY.filter(s=>s!=='daily_result:latest')},{presentation:null},
+    {presentation:{...presentation,mobile_banner_path:'https://tracking.invalid/banner.png'}},{presentation:{...presentation,unknown:'bad'}}]){
+    assert.throws(()=>normalizeCampaign({...partner,...patch}),{status:400});
+  }
+  assert.equal(bookingConflicts(partner,[campaign({id:id(2),inventory:ALL_INVENTORY,presentation})])[0].inventory.length,9);
 });
