@@ -1,3 +1,4 @@
+import {renderSponsorInventory} from './overview.mjs?v=20261211-compact';
 // Read-only marketing report; excludes account emails and exact player identities.
 import {gameDateKey} from '../game-date.mjs';
 import {compareCampaigns,sortCampaigns,sevenDayReturn,MIN_RETURN_SAMPLE} from './campaign-retention.mjs';
@@ -29,7 +30,7 @@ export function membershipPlatformMarkup(data){
     '<p class="subpage-help">First offer per existing identity in the period, followed for seven full days on any platform. Provider observations can be reactivations, restores, replacements or inactive subscriptions; they are not new paid subscriptions or attributable sales. Apple and Google Play Sandbox are excluded. Unknown remains visible.</p>';
 }
 
-export async function renderGrowth(root,request){
+export async function renderGrowth(root,request,{sponsorships=false}={}){
   let generation=0;
   root.innerHTML='<section class="admin-growth">'+
     '<header class="subpage-heading"><h1>Marketing &amp; Growth</h1></header>'+
@@ -40,9 +41,11 @@ export async function renderGrowth(root,request){
       '<div class="filters"><label>Show campaigns by <select id="growth-order"><option value="first">Most first-time players</option><option value="completions">Most completed Dailies</option><option value="returns">Highest 7-day return (20+ players)</option></select></label></div>'+      '<div id="growth-sources">Loading campaigns…</div></section>'+
     '<section class="subpage-section"><details class="admin-method" id="growth-share-details"><summary>Sharing and referrals</summary><label>Daily type <select id="growth-share-environment"><option value="all">All Dailies</option><option value="mixed">Regular</option><option value="powered-cube">Powered Cube</option><option value="latest">Latest Set</option></select></label><div id="growth-share-report">Open this report to load sharing results.</div></details></section>'+
     '<section class="subpage-section"><details class="admin-method" id="growth-membership-details"><summary>Membership activity by platform</summary><div id="growth-membership-report">Open to load membership activity.</div></details></section>'+
+    (sponsorships?'<p class="admin-quick-links"><a href="?area=sponsorships">Sponsorship inventory</a></p>':'<div id="growth-sponsor-inventory"></div>')+
     '<section class="subpage-section"><h2>YouTube Shorts</h2><div id="growth-youtube">Loading Shorts…</div></section>'+
     '<details class="admin-method"><summary>What is not counted</summary><p>Only visits recorded by Pack One appear here. App-store installs and untracked clicks are not included.</p></details>'+
     '</section>';
+  if(!sponsorships)renderSponsorInventory(root.querySelector('#growth-sponsor-inventory'),request);
   const sum=root.querySelector('#growth-summary'),sourcePanel=root.querySelector('#growth-sources'),youtubePanel=root.querySelector('#growth-youtube');
   const order=root.querySelector('#growth-order');
   const shareDetails=root.querySelector('#growth-share-details'),sharePanel=root.querySelector('#growth-share-report');
