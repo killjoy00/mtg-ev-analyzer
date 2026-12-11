@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {adminArea,overviewMarkup,overviewWindow,cohortRate,servingSummary,trendsMarkup,platformsMarkup} from '../admin/overview.mjs';
+import {adminArea,overviewMarkup,overviewWindow,cohortRate,servingSummary,trendsMarkup,platformsMarkup,activityChart,platformTrendsMarkup,dateLabel} from '../admin/overview.mjs';
 import {sanitizeAdminDestination} from '../admin/admin-return.mjs';
 
 test('admin home is the default and every tool has an explicit deep link',()=>{
@@ -72,4 +72,21 @@ test('platform summary keeps exact period-level counts and missing values',()=>{
   assert.match(html,/Completing player IDs<\/span><strong>987<\/strong>/);
   const missing=platformsMarkup({scope:'daily',from:'2026-11-11',to:'2026-12-10',rows:[],adoption:[],transitions:[]});
   assert.match(missing,/Active player IDs<\/span><strong>Unavailable<\/strong>/);
+});
+
+test('activity chart plots only measured points and formats calendar dates',()=>{
+  const points=[{date:'2026-12-01',value:10},{date:'2026-12-02',value:null},{date:'2026-12-03',value:0},{date:'2026-12-04',value:12}];
+  const html=activityChart(points);
+  assert.equal((html.match(/<rect /g)||[]).length,3);
+  assert.match(html,/Dec 3, 2026: 0 Completing player IDs/);
+  assert.doesNotMatch(html,/Dec 2, 2026: 0/);
+  assert.match(activityChart([{date:'2026-12-01',value:null}]),/No measured periods/);
+  assert.equal(dateLabel('2026-12-01'),'Dec 1, 2026');
+});
+test('period and metric selection use the returned aggregate, not summed daily distinct counts',()=>{
+  const data={scope:'daily',rows:[{period:'day',period_start:'2026-12-01',environment:'all',platform:'all',completing_player_ids:12,active_player_ids:13},{period:'week',period_start:'2026-11-30',environment:'all',platform:'all',completing_player_ids:20,active_player_ids:23}]};
+  const html=platformTrendsMarkup(data,'all','all','week','active_player_ids');
+  assert.match(html,/Nov 30, 2026: 23 Active player IDs/);
+  assert.doesNotMatch(html,/Dec 1, 2026: 13/);
+  assert.match(html,/Trend data and attribution details/);
 });
