@@ -1,12 +1,12 @@
 import {renderPatreonPublishing} from './patreon-publishing.mjs?v=20261211-admin-redesign';
-import {renderPlayers} from './players.mjs?v=20261211-admin-redesign';
-import {renderGrowth} from './growth.mjs?v=20261211-admin-redesign';
+import {renderPlayers} from './players.mjs?v=20261211-compact';
+import {renderGrowth} from './growth.mjs?v=20261211-compact';
 import {renderPublishing} from './publishing.mjs?v=20261211-admin-redesign';
-import {renderOverview,adminArea,ADMIN_AREAS} from './overview.mjs?v=20261211-admin-redesign';
+import {renderOverview,adminArea,ADMIN_AREAS} from './overview.mjs?v=20261211-compact';
 import {renderCorpus} from './corpus.mjs?v=20261122-copy';
 import {renderUsers} from './users.mjs?v=20261207-custom-practice';
 import {renderAdminTeam} from './team.mjs?v=20261122-copy';
-import {renderSponsorships} from './sponsorships.mjs?v=4';
+import {renderSponsorships} from './sponsorships.mjs?v=20261211-compact';
 import {renderCampaignLinks} from './campaign-links.mjs?v=20261122-copy';
 import {renderPlayerReports} from './player-reports.mjs?v=20261122-copy';
 import {ADMIN_API_VERSION} from '../admin-api-contract.mjs';
@@ -257,7 +257,7 @@ async function loadDeferredSections(loadId,queryString){
 }
 function render() {
   const s=report.summary,c=report.coverage,f=report.filters,sf=report.share_funnel||{};
-  root.innerHTML=`<section class="admin-insights"><header class="subpage-heading"><p class="subpage-kicker">Game quality</p><h1>Puzzle Performance</h1><p class="muted">Which picks challenged players, and which need a closer look.</p><p class="subpage-meta">Current corpus ${esc(report.corpus_version||'unknown')} · First encounters · QA excluded · Historical corpus measurements retained but excluded · Updated ${esc(new Date(report.generated_at).toLocaleString())}</p></header>
+  root.innerHTML=`<section class="admin-insights"><header class="subpage-heading"><p class="subpage-kicker">Game quality</p><h1>Puzzle Performance</h1><p class="admin-quick-links"><a href="?area=reports" id="admin-reports-link">Review player feedback</a></p><p class="muted">Which picks challenged players, and which need a closer look.</p><p class="subpage-meta">Current corpus ${esc(report.corpus_version||'unknown')} · First encounters · QA excluded · Historical corpus measurements retained but excluded · Updated ${esc(new Date(report.generated_at).toLocaleString())}</p></header>
     <section class="subpage-section" aria-labelledby="insights-filter-heading"><h2 id="insights-filter-heading">Filter picks</h2><p class="subpage-help">Starts with the last seven Pacific days. Change the dates or other filters to explore earlier games.</p>
     <form id="filters" class="filters"><label>From<input type="date" name="from" value="${f.start}" required></label><label>Through<input type="date" name="to" value="${f.end}" required></label><label>Environment<select name="environment" aria-label="Environment">${options([['all','All'],['mixed','Regular'],['powered-cube','Powered Cube'],['latest','Latest Set']],f.environment)}</select></label><label>Run type<select name="type" aria-label="Run type">${options([['all','All'],['daily','Daily'],['practice','Practice'],['challenge','Challenge']],f.type)}</select></label><label>Set<select name="set" aria-label="Set">${options([['all','All'],...report.sets.map(x=>[x,x==='powered-cube'?'Powered Cube':x.toUpperCase()])],f.set)}</select></label><label>Difficulty<select name="difficulty" aria-label="Difficulty">${options([['all','All'],['easy','Easy'],['medium','Medium'],['hard','Hard']],f.band)}</select></label><label>Difficulty rating<select name="difficulty_version" aria-label="Difficulty rating">${options([['all','All versions (no band filter)'],['player-practice-v1','Player-calibrated Practice'],['gameplay-risk-v1','Earlier V7 ratings'],['support-ratio-v1','Support-ratio ratings'],['legacy','Legacy ratings']],f.difficulty_version||'all')}</select></label><label>Draft pick<select name="pick" aria-label="Draft pick">${options([['all','All'],...Array.from({length:12},(_,i)=>[String(i+1),'P1P'+(i+1)])],f.pick)}</select></label><label>Selection version<select name="version" aria-label="Selection version">${options([['all','All'],...Array.from(new Set(report.groups.filter(r=>r.dimension==='version').map(r=>r.label.split(' / ')[0]))).map(x=>[x,x]),...(f.version!=='all'&&!report.groups.some(r=>r.dimension==='version'&&r.label.startsWith(f.version+' / '))?[[f.version,f.version]]:[])],f.version)}</select></label><button>Refresh</button><button type="button" class="secondary" id="csv">Export CSV</button></form></section>
     <section class="subpage-section" aria-labelledby="insights-summary-heading"><h2 id="insights-summary-heading">Performance</h2><p class="subpage-help">First answers on the current set of puzzles. Matching the trophy drafter means agreement, not necessarily the best pick.</p>
@@ -324,7 +324,7 @@ async function load() {
     if(area==='overview'){await renderOverview(root,authorizedRequest,{role:access.role,isCurrent:()=>loadId===deferredLoad,onRefresh:()=>void load(),onAccessError:error=>{if(loadId!==deferredLoad)return;++deferredLoad;if(error?.status===401)login('Your session expired. Sign in again to continue.');else if(error?.status===403)denied(session?.user);},serviceRelease:adminRelease,sponsorships:access.sponsorships===true});return;}
     if(area==='patreon'){if(access.role!=='owner'){denied(session?.user);return;}await renderPatreonPublishing(root,{ownerRequest:authorizedGrowthRequest});return;}
     if(area==='players'){await renderPlayers(root,authorizedRequest);return;}
-    if(area==='growth'){await renderGrowth(root,authorizedRequest);return;}
+    if(area==='growth'){await renderGrowth(root,authorizedRequest,{sponsorships:access.role==='owner'&&access.sponsorships===true});return;}
     if(area==='publishing'){await renderPublishing(root,authorizedRequest,authorizedGrowthRequest,{owner:access.role==='owner'});return;}
     if(area==='reports'){await renderPlayerReports(root,authorizedRequest);return;}
     if(area==='corpus'){await renderCorpus(root,authorizedRequest);return;}
