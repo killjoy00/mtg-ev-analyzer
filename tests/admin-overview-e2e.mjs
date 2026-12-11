@@ -53,7 +53,7 @@ export async function runOverviewChecks(browser) {
     if(path==='/v1/admin/measurements/habits')return route.fulfill({json:{habit_metrics:{cohorts:[{source:'reddit',campaign:'launch',cohort_people:10,next_day_returned:3,next_day_mature:8,seven_day_returned:2,seven_day_mature:5,three_in_seven_reached:1,three_in_seven_mature:4,ever_three_in_seven_people:3,ever_three_in_seven_rate:30,three_in_seven_immature:6,seven_day_immature:5,next_day_immature:2,next_day_rate:37.5,seven_day_rate:40,three_in_seven_rate:25}],daily_health:[{day:'2026-11-20',people:9}],...(url.searchParams.get('activation')==='1'?{activation:[{source:null,registrations:8,mature:6,unlinked:1,previously_played:1,same_day:1,later_in_week:2,no_observed_first_daily:1}]}:{}),...(url.searchParams.get('audience')==='1'?{audience:{weekly:[{week_start:'2026-11-16',covered_from:'2026-11-16',covered_to:'2026-11-22',players:12,new_players:5,retained_players:4,reactivated_players:3,days_1:5,days_2:3,days_3:2,days_4_plus:2}],cohorts:[{week_start:'2026-11-16',players:5,w1_mature:5,w1_returned:2,w2_mature:0,w2_returned:0,w3_mature:0,w3_returned:0,w4_mature:0,w4_returned:0}]}}:{})}}});
     if(path==='/v1/admin/users')return route.fulfill({json:{summary:{total:100,new_30d:12,active_30d:34,paid:5,username_attention:2},users:[],total_matching:0}});
     if(path==='/v1/admin/campaign-performance')return route.fulfill({json:{rows:[{source:'reddit',campaign:'launch',tracked_arrivals:30,arriving_players:20,new_tracked_players:8,daily_starts:10,daily_completions:7}]}});
-    if(path==='/v1/admin/youtube')return route.fulfill({json:{configured:true,retention_points:['3s','9s','15s'],videos:[{title:'Which Would You Draft? A vs B #Shorts',published_at:'2026-11-20',format:'debate',views:1000,engaged_views:620,average_view_seconds:13,average_view_pct:65,likes:40,shares:5,subscribers_gained:3,retention:{'3s':92.5,'9s':77.5,'15s':62.5}}]}});
+    if(path==='/v1/admin/youtube')return route.fulfill({json:{configured:true,retention_points:['3s','9s','15s'],videos:[{title:'Which Would You Draft? A vs B #Shorts',published_at:'2026-11-20',format:'debate',lifetime_views:1002,lifetime_likes:41,views:1000,engaged_views:620,average_view_seconds:13,average_view_pct:65,likes:40,shares:5,subscribers_gained:3,retention:{'3s':92.5,'9s':77.5,'15s':62.5}}]}});
     if(path==='/v1/admin/results')return route.fulfill({json:{counts:{news_on:3,news_off:4,on:5,off:6}}});
     if(path==='/v1/admin/results-campaigns')return route.fulfill({json:{active:true,ready:true,campaigns:[]}});
     if(path==='/v1/admin/corpus')return route.fulfill({json:{sets:[{set_id:'sample',set_name:'Sample Set',status:'Live',regular_run:true,release_date:'2026-01-01'}],readiness:{ready:true,current:true}}});
@@ -140,6 +140,8 @@ export async function runOverviewChecks(browser) {
     await page.locator('#overview-sponsor-details > summary').click();
     await page.locator('#overview-sponsor-report').getByRole('heading',{name:'Daily results opportunities'}).waitFor();
     await page.locator('#overview-sponsor-report').getByText('Sponsor-shareable estimate withheld:',{exact:false}).waitFor();
+    await page.locator('#growth-youtube').getByText('Lifetime views',{exact:true}).waitFor();
+    await page.locator('#growth-youtube').getByText('1,002',{exact:true}).waitFor();
     await page.locator('#youtube-full-report > summary').click();
     await page.locator('#youtube-full-report').getByText('92.5%',{exact:true}).waitFor();
     await page.locator('#youtube-full-report').getByText('13s',{exact:true}).waitFor();
