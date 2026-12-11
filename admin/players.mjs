@@ -41,14 +41,14 @@ export function platformCohortsMarkup(data) {
 export async function renderPlayers(root,request){
   let generation=0;
   root.innerHTML='<section class="admin-players">'+
-    '<header class="subpage-heading"><h1>Players &amp; Retention</h1><p class="muted">Who started playing, and who came back?</p></header>'+
+    '<header class="subpage-heading"><h1>Players &amp; Retention</h1></header>'+
     '<div class="filters admin-report-filters"><label>First Daily in <select id="players-days"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option></select></label><button type="button" class="secondary" id="players-refresh">Refresh</button></div>'+
     '<section class="subpage-section"><h2>First-time players and returns</h2><div id="players-cohorts" class="cards">Loading retention…</div>'+
-      '<details class="admin-method"><summary>How are returns counted?</summary><p>A first-time player finished their first Daily during these dates. Return rates count only people who have had a full day or week to come back. Linked accounts are combined; guests count by browser. Test and admin play is excluded.</p></details></section>'+
+      '<details class="admin-method"><summary>Definitions</summary><p>A first-time player finished their first Daily during these dates. Return rates count only people who have had a full day or week to come back. Linked accounts are combined; guests count by browser. Test and admin play is excluded.</p></details></section>'+
     '<section class="subpage-section"><details class="admin-method" id="players-platform-details"><summary>Acquisition and retention by platform</summary><div id="players-platform-cohorts">Open to load platform cohorts.</div></details></section>'+
     '<section class="subpage-section"><h2>This week vs last week</h2><div id="players-trends">Loading trends…</div></section>'+
     '<section class="subpage-section"><details class="admin-method" id="players-habit-details"><summary>Daily habits and past weeks</summary><div id="players-habit-history">Loading Daily history…</div></details></section>'+
-    '<section class="subpage-section"><h2>Where first-time players came from</h2><p class="subpage-help">Shows the first promotion we recorded for each player. Visits without a tracked link appear separately.</p><div id="players-sources">Loading sources…</div></section>'+
+    '<section class="subpage-section"><h2>First-touch acquisition</h2><p class="subpage-help">Shows the first promotion we recorded for each player. Visits without a tracked link appear separately.</p><div id="players-sources">Loading sources…</div></section>'+
     '<section class="subpage-section"><h2>Accounts and activity</h2><div id="players-accounts">Loading accounts…</div><p><a href="?area=users">Find or manage an account</a></p></section>'+
     '<details class="admin-method"><summary>What this report cannot show</summary><p>Historical and unlinked activity can remain unknown. First Daily cohorts are not installs or registered-account conversion; accounts that signed up and never returned still require separate reporting.</p></details>'+
     '</section>';
