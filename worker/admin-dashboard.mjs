@@ -6,6 +6,7 @@ import {SERVING_POLICY_VERSION} from '../serving-quality.mjs';
 import {gameDateKey} from '../game-date.mjs';
 import {PRODUCT_PLATFORM_EVENTS} from './platform-attribution.mjs';
 import {ALL_INVENTORY} from './sponsorship-policy.mjs';
+import {socialInventoryReport} from './social-sponsorship-report.mjs';
 
 const PACIFIC="America/Los_Angeles";
 const datePattern=/^\d{4}-\d{2}-\d{2}$/;
@@ -702,8 +703,9 @@ export async function handleDashboardAdmin(request,query) {
   if(path==='/v1/admin/overview/sponsor-inventory') {
     const {from,to}=dateRange(url,{days:30,maxDays:90});
     if(to>gameDateKey())throw Object.assign(Error('Choose dates no later than today.'),{status:400});
-    const data=rows(await timed(query,'sponsor_inventory',ADMIN_SPONSOR_INVENTORY_SQL,[from,to]));
-    return {generated_at:new Date().toISOString(),from,to,rows:data,internal_only:true,
+    const [inventory,social]=await Promise.all([timed(query,'sponsor_inventory',ADMIN_SPONSOR_INVENTORY_SQL,[from,to]),socialInventoryReport({from,to})]);
+    const data=rows(inventory);
+    return {social,generated_at:new Date().toISOString(),from,to,rows:data,internal_only:true,
       planning:sponsorShareablePlanning(data,from,to),
       measured_in_app_slots:ALL_INVENTORY,
       definitions:{presenting_home:'Observed eligibility check of the presenting-partner header; shared across all Dailies',
