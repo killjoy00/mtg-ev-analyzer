@@ -6,6 +6,7 @@ const DATA_API='https://www.googleapis.com/youtube/v3/';
 const ANALYTICS_API='https://youtubeanalytics.googleapis.com/v2/reports';
 const LOOKBACK_DAYS=60;
 const CACHE_MS=10*60*1000;
+const MAX_UPLOADS=50; // Same bounded recent-upload coverage as before.
 // Debate Short scene changes: cards and hook end at 3 s, decision time at
 // 9 s, the reveal at 15 s, of 20 s.
 export const RETENTION_POINTS=Object.freeze([{label:'3s',ratio:.15},{label:'9s',ratio:.45},{label:'15s',ratio:.75}]);
@@ -48,11 +49,45 @@ async function recentUploads(fetcher,token,since) {
   const playlist=channel.items?.[0]?.contentDetails?.relatedPlaylists?.uploads;
   if(!playlist)throw Error('YouTube channel has no uploads playlist.');
   const url=new URL(DATA_API+'playlistItems');
-  url.searchParams.set('part','snippet,contentDetails');url.searchParams.set('playlistId',playlist);url.searchParams.set('maxResults','50');
+  url.searchParams.set('part','snippet,contentDetails');url.searchParams.set('playlistId',playlist);url.searchParams.set('maxResults',String(MAX_UPLOADS));
   const list=await googleJson(fetcher,url.toString(),{token,label:'YouTube uploads lookup'});
   return (list.items||[]).map(item=>({id:item.contentDetails?.videoId,title:String(item.snippet?.title||''),
     published_at:item.contentDetails?.videoPublishedAt||item.snippet?.publishedAt||null}))
     .filter(v=>/^[A-Za-z0-9_-]{11}$/.test(v.id||'')&&v.published_at&&v.published_at.slice(0,10)>=since);
+}
+// The Data API is the source for current public lifetime counts. Do not
+// promote an omitted video, hidden count, or failed request to zero.
+function nonnegativeCount(value) {
+  if(typeof value!=='number'&&!(typeof value==='string'&&/^\d+$/.test(value)))return null;
+  const n=Number(value);
+  return Number.isSafeInteger(n)&&n>=0?n:null;
+}
+async function lifetimeStatistics(fetcher,token,uploads) {
+  if(!uploads.length)return new Map();
+  const url=new URL(DATA_API+'videos');
+  url.searchParams.set('part','statistics');
+  url.searchParams.set('id',uploads.map(v=>v.id).join(','));
+  const json=await googleJson(fetcher,url.toString(),{token,label:'YouTube video statistics'});
+  if(!Array.isArray(json.items))throw Error('YouTube video statistics returned an incomplete response.');
+  return new Map(json.items.map(v=>[v.id,{
+    lifetime_views:nonnegativeCount(v.statistics?.viewCount),
+    lifetime_likes:nonnegativeCount(v.statistics?.likeCount),
+  }]));
+}
+// Analytics days are provider-reported, not a realtime channel counter.
+async function latestChannelDay(fetcher,token,since,until) {
+  const url=new URL(ANALYTICS_API);
+  for(const [k,v] of Object.entries({ids:'channel==MINE',startDate:since,endDate:until,
+    metrics:'views',dimensions:'day',sort:'-day',maxResults:'14'}))url.searchParams.set(k,v);
+  const json=await googleJson(fetcher,url.toString(),{token,label:'YouTube channel daily report'});
+  const names=(json.columnHeaders||[]).map(h=>h.name);
+  const dateIndex=names.indexOf('day'),viewsIndex=names.indexOf('views');
+  if(dateIndex<0||viewsIndex<0)return null;
+  const rows=(json.rows||[]).flatMap(r=>{
+    const date=r[dateIndex],views=nonnegativeCount(r[viewsIndex]);
+    return typeof date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(date)&&date>=since&&date<=until&&views!==null?[{day:date,views}]:[];
+  });
+  return rows.sort((a,b)=>b.day.localeCompare(a.day))[0]||null;
 }
 function rowsByVideo(json) {
   const names=(json.columnHeaders||[]).map(h=>h.name);
@@ -91,17 +126,35 @@ export async function youtubeReport({env=process.env,fetcher=fetch,now=new Date(
   const until=day(now),since=day(new Date(now.getTime()-LOOKBACK_DAYS*86400_000));
   const token=await accessToken(fetcher,env);
   const uploads=await recentUploads(fetcher,token,since);
-  const {metrics,engaged_views_available}=await videoMetrics(fetcher,token,since,until);
+  const dailySince=day(new Date(now.getTime()-14*86400_000));
+  const [statisticsResult,analyticsResult,dayResult]=await Promise.allSettled([
+    lifetimeStatistics(fetcher,token,uploads),videoMetrics(fetcher,token,since,until),
+    latestChannelDay(fetcher,token,dailySince,until),
+  ]);
+  const statistics=statisticsResult.status==='fulfilled'?statisticsResult.value:new Map();
+  const analytics=analyticsResult.status==='fulfilled'?analyticsResult.value:null;
+  const metrics=analytics?.metrics||new Map();
   const videos=[];
-  for(const video of uploads) {
-    const format=shortFormat(video.title),m=metrics.get(video.id)||{};
-    videos.push({...video,format,views:m.views??0,engaged_views:m.engagedViews??null,
-      average_view_seconds:m.averageViewDuration??null,average_view_pct:m.averageViewPercentage??null,
-      likes:m.likes??0,shares:m.shares??null,subscribers_gained:m.subscribersGained??null,
-      retention:format==='debate'?await retention(fetcher,token,video.id,since,until).catch(()=>null):null});
+  // Bound concurrent retention calls and skip videos with no processed
+  // analytics row. Retention is not inferred from lifetime view counts.
+  for(let offset=0;offset<uploads.length;offset+=4) {
+    const batch=await Promise.all(uploads.slice(offset,offset+4).map(async video=>{
+      const format=shortFormat(video.title),m=metrics.get(video.id)||{},s=statistics.get(video.id)||{};
+      return {...video,format,lifetime_views:s.lifetime_views??null,lifetime_likes:s.lifetime_likes??null,
+        analytics_row_available:metrics.has(video.id),views:nonnegativeCount(m.views),
+        engaged_views:nonnegativeCount(m.engagedViews),average_view_seconds:m.averageViewDuration??null,
+        average_view_pct:m.averageViewPercentage??null,likes:nonnegativeCount(m.likes),
+        shares:nonnegativeCount(m.shares),subscribers_gained:nonnegativeCount(m.subscribersGained),
+        retention:format==='debate'&&metrics.has(video.id)?await retention(fetcher,token,video.id,since,until).catch(()=>null):null};
+    }));
+    videos.push(...batch);
   }
-  const report={configured:true,generated_at:now.toISOString(),since,until,engaged_views_available,
-    retention_points:RETENTION_POINTS.map(p=>p.label),videos};
+  const report={configured:true,generated_at:now.toISOString(),since,until,
+    statistics_available:statisticsResult.status==='fulfilled',analytics_available:analyticsResult.status==='fulfilled',
+    engaged_views_available:analytics?.engaged_views_available??false,
+    latest_channel_day:dayResult.status==='fulfilled'?dayResult.value:null,
+    latest_channel_day_available:dayResult.status==='fulfilled',
+    upload_limit:MAX_UPLOADS,retention_points:RETENTION_POINTS.map(p=>p.label),videos};
   cache={at:now.getTime(),report};
   return report;
 }
