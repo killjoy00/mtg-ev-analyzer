@@ -3,76 +3,74 @@
   "name": "Bloomburrow",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Ten animal types carry overlapping mechanical themes.",
-    "Creature type matters most when you have the payoffs.",
-    "Small creatures become threatening through synergy."
+    "Don't pass a stronger card just to stay on creature type."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Birds",
       "plan": "Attack with flyers.",
-      "detail": "Support your ground creatures too."
+      "detail": "Some Birds reward you for having creatures without flying."
     },
     {
       "colors": "UB",
       "name": "Rats",
-      "plan": "Fill the graveyard.",
-      "detail": "Threshold rewards seven cards there."
+      "plan": "Fill your graveyard for threshold.",
+      "detail": "Aim for seven cards in your graveyard."
     },
     {
       "colors": "BR",
       "name": "Lizards",
       "plan": "Make opponents lose life.",
-      "detail": "Keep damage sources available."
+      "detail": "Use burn and attackers to turn on Lizard rewards."
     },
     {
       "colors": "RG",
       "name": "Raccoons",
-      "plan": "Spend mana for expend.",
-      "detail": "Plan turns around four mana."
+      "plan": "Spend mana to trigger expend.",
+      "detail": "Draft ways to use your mana even late in the game."
     },
     {
       "colors": "GW",
       "name": "Rabbits",
-      "plan": "Build a wide board.",
-      "detail": "Tokens multiply team bonuses."
+      "plan": "Build a wide board of Rabbits.",
+      "detail": "Token makers get better with team-wide pumps."
     },
     {
       "colors": "WB",
       "name": "Bats",
-      "plan": "Change your life total.",
-      "detail": "Combine lifegain with evasive threats."
+      "plan": "Gain or lose life.",
+      "detail": "Pair life-gain effects with evasive creatures that reward life changes."
     },
     {
       "colors": "UR",
       "name": "Otters",
-      "plan": "Chain noncreature spells.",
-      "detail": "Support your spell payoffs."
+      "plan": "Pair Otters with cheap spells.",
+      "detail": "Pick enough noncreature spells to trigger your Otters consistently."
     },
     {
       "colors": "BG",
       "name": "Squirrels",
-      "plan": "Forage for value.",
-      "detail": "Food and graveyard cards provide fuel."
+      "plan": "Forage.",
+      "detail": "Make Food or fill the graveyard to pay the forage cost."
     },
     {
       "colors": "RW",
       "name": "Mice",
-      "plan": "Target your creatures.",
-      "detail": "Valiant rewards your first targeting each turn."
+      "plan": "Target your Mice.",
+      "detail": "Valiant triggers the first time you target that creature each turn."
     },
     {
       "colors": "GU",
       "name": "Frogs",
-      "plan": "Reuse entering effects.",
-      "detail": "Bounce and blink supply value."
+      "plan": "Reuse enters abilities.",
+      "detail": "Bounce or blink creatures with good enters abilities."
     }
   ],
   "mechanics": [],
   "sources": [
     {
-      "label": "Wizards of the Coast",
+      "label": "Wizards draft guide",
       "url": "https://magic.wizards.com/en/news/feature/bloomburrow-prerelease-guide"
     }
   ],
@@ -141,5 +139,6 @@
       "wins": 376566,
       "games": 675679
     }
-  }
+  },
+  "copyReviewedAt": "2026-12-11"
 }

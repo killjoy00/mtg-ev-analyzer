@@ -73,7 +73,10 @@ try {
   await page.keyboard.press('ArrowRight');
   assert.equal(await page.getByRole('tab',{name:'Results',exact:true}).getAttribute('aria-selected'),'true');
   assert.equal(await page.locator('.guide-results-table tbody tr').count(),10);
-  assert.match(await page.locator('.guide-results-lead').innerText(),/Black–Green/);
+  assert.match(await page.locator('.guide-results-table tbody tr').first().innerText(),/Black–Green/);
+  assert.equal(await page.locator('.guide-results-lead').count(),0,'sorted table does not need a repeated top-row summary');
+  assert.doesNotMatch(await page.locator('[role="tabpanel"]:visible').innerText(),/sample average|fewer than 500|return events|all users|no splashes|retrieved|same sample/i);
+  assert.match(await page.locator('.guide-results-table thead').innerText(),/Deck colors/);
   for(const width of [320,390,1440]){
     await page.setViewportSize({width,height:900});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1),`guide fits ${width}px`);
@@ -97,7 +100,7 @@ try {
   await page.setViewportSize({width:390,height:844});
   await page.getByRole('tab',{name:'Results',exact:true}).waitFor();
   assert.equal(await page.getByRole('tab',{name:'Results',exact:true}).getAttribute('aria-selected'),'true');
-  assert.match(await page.locator('[role="tabpanel"]:visible').innerText(),/cube lists change/);
+  assert.equal((await page.locator('[role="tabpanel"]:visible').innerText()).trim(),'No win rates for Powered Cube.');
   const noScript=await browser.newPage({javaScriptEnabled:false});
   await noScript.goto(base+'/sets/neo/guide/');
   assert.equal(await noScript.locator('.guide-archetype').count(),10,'standalone guides remain readable without JavaScript');

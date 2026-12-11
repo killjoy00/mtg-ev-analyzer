@@ -9,7 +9,7 @@ for(const id of GUIDE_IDS) {
   if(guide.id!==id)throw new Error(`Guide id mismatch: ${id}`);
   guideNames.set(id,guide.name);
   const title=`${guide.name} MTG Draft Guide | Pack One`;
-  const description=`Explore ${guide.name} MTG Limited archetypes, mechanics, and format reminders, with 17Lands color results where available.`;
+  const description=`${guide.name} draft guide: ${[...(guide.notes.length?['draft notes']:[]),'archetypes',...(guide.mechanics?.length?['mechanics']:[]),...(guide.results?['17Lands win rates']:[])].join(', ')}.`;
   const guideUrl=`https://packone.pro/sets/${id}/guide/`;
   const seoData={
     "@context":"https://schema.org",
@@ -53,15 +53,15 @@ for(const id of GUIDE_IDS) {
 <main class="editorial-main">
   <article class="set-guide-page">
     <nav class="guide-breadcrumb" aria-label="Guide navigation"><a href="/sets/">← All sets</a>${dataNotes.has(id)?`<a href="/sets/${id}/">${esc(guide.name)} first picks</a>`:''}</nav>
-    <header class="article-header"><p class="kicker">Set guide · ${esc(id==='powered-cube'?'Cube':id.toUpperCase())}</p><h1>${esc(guide.name)}</h1><p class="article-deck">A quick refresher before your next pick.</p></header>
+    <header class="article-header"><p class="kicker">Draft guide</p><h1>${esc(guide.name)}</h1></header>
     ${renderSetGuide(guide)}
-    <aside class="article-cta"><p class="kicker">Put it into practice</p><h2>Ready for your next pick?</h2><a class="button-link" href="/?game=draft-run${id==='powered-cube'?'&amp;set=powered-cube':''}">${id==='powered-cube'?'Elite Cube Practice':'Play Draft Run'}</a></aside>
+    <aside class="article-cta is-plain"><a class="button-link" href="/?game=draft-run${id==='powered-cube'?'&amp;set=powered-cube':''}">${id==='powered-cube'?'Elite Cube Practice':'Play Draft Run'}</a></aside>
   </article>
 </main>
 <footer class="site-footer"><div><strong>Pack One</strong></div><nav aria-label="Footer"><a href="/learn/">Learn</a><a href="/about/">About</a><a href="/contact/">Contact</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a></nav></footer>
 <script src="/leaderboard-config.js"></script>
 <script type="module" src="/site-nav.mjs?v=4"></script>
-<script type="module" src="/sets/guide-page.mjs?v=1"></script>
+<script type="module" src="/sets/guide-page.mjs?v=2"></script>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "1e5f4bc7354743d6be1c6382ad704dd2"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
 </html>

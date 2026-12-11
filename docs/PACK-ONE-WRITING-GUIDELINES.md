@@ -24,6 +24,10 @@ Applies to player-facing web and app copy, Learn, editorial articles, emails, no
 - Never imply a failed request is still running, a run has been saved without verified evidence, or a feature includes unavailable sets. Check initial, loading, error, retry and recovery states as well as successful renders.
 - Review nearby and equivalent strings whenever fixing a wording problem, including conditional/empty/error states, accessibility labels and related tests. Review all new player-facing strings in every PR; prefer deletion over needless paraphrasing.
 
+## Set guides
+
+Every visible string should help a Magic player draft, understand a mechanic, or find a guide or result. Remove filler instead of rewriting it. Results need only the format, deck colors, win rates, game counts, average and source link. No statistical caveats, research chronology, technical qualifications or methodological footnotes, including hidden disclosures. Keep raw data, source provenance and methodology in the internal [set guide documentation](SET-GUIDES.md) and checked-in guide data. Review the whole rendered guide, not just its draft notes.
+
 ## Daily homepage copy
 
 Use the approved #1922 wording as a reference for web and native. Keep it short

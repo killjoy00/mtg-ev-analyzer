@@ -3,76 +3,74 @@
   "name": "Murders at Karlov Manor",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Disguise creatures add hidden information to combat.",
-    "Face-down creatures have ward 2.",
-    "Clues supply late-game cards, but cost mana to use."
+    "Disguise creatures have ward 2. Leave two extra mana for targeted removal."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Detectives",
-      "plan": "Build a Detective team.",
-      "detail": "Use investigation for resources."
+      "plan": "Draft Detectives and investigate.",
+      "detail": "Clues help keep your hand full."
     },
     {
       "colors": "UB",
       "name": "Clue control",
-      "plan": "Investigate and defend.",
-      "detail": "Spend Clues when safe."
+      "plan": "Investigate and control the board.",
+      "detail": "Crack Clues when you don't need mana for removal."
     },
     {
       "colors": "BR",
       "name": "Suspect aggro",
-      "plan": "Pressure with menace.",
-      "detail": "Suspected creatures cannot block."
+      "plan": "Attack with suspected creatures.",
+      "detail": "They have menace but can't block."
     },
     {
       "colors": "RG",
       "name": "Large creatures",
-      "plan": "Turn substantial threats face up.",
-      "detail": "Support expensive plays."
+      "plan": "Turn expensive creatures face up.",
+      "detail": "Take creatures you can play for three mana and turn up later."
     },
     {
       "colors": "GW",
       "name": "Face-down creatures",
-      "plan": "Deploy disguised threats.",
-      "detail": "Reward turning them face up."
+      "plan": "Play disguise creatures.",
+      "detail": "Draft cards that trigger when a creature turns face up."
     },
     {
       "colors": "WB",
       "name": "Small creatures",
-      "plan": "Use power-two-or-less creatures.",
-      "detail": "Disguised creatures can qualify."
+      "plan": "Play creatures with two or less power.",
+      "detail": "Face-down creatures are 2/2s and count toward this theme."
     },
     {
       "colors": "UR",
       "name": "Artifacts",
-      "plan": "Build artifact synergies.",
-      "detail": "Clues supply useful artifacts."
+      "plan": "Use Clues and other artifacts.",
+      "detail": "Keep a Clue if you need it for an artifact payoff; crack it when the card is more useful."
     },
     {
       "colors": "BG",
       "name": "Graveyard departures",
-      "plan": "Have creatures leave your graveyard.",
-      "detail": "Self-mill, collect evidence, and recursion support the payoffs."
+      "plan": "Get creature cards out of your graveyard.",
+      "detail": "Collect evidence and recursion can both trigger your rewards."
     },
     {
       "colors": "RW",
       "name": "Go wide",
-      "plan": "Attack with a team.",
-      "detail": "Keep a low curve."
+      "plan": "Attack with a wide board.",
+      "detail": "Cheap creatures let team bonuses do more damage."
     },
     {
       "colors": "GU",
       "name": "Evidence",
-      "plan": "Collect evidence for payoffs.",
-      "detail": "Stock your graveyard first."
+      "plan": "Collect evidence.",
+      "detail": "Self-mill gives you cards to exile."
     }
   ],
   "mechanics": [],
   "sources": [
     {
-      "label": "Flipside Gaming format guide",
+      "label": "Flipside Gaming draft guide",
       "url": "https://flipsidegaming.com/blogs/magic-blog/a-limited-guide-to-murders-at-karlov-manor"
     }
   ],
@@ -141,5 +139,6 @@
       "wins": 271148,
       "games": 478178
     }
-  }
+  },
+  "copyReviewedAt": "2026-12-11"
 }

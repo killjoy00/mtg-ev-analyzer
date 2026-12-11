@@ -1,3 +1,4 @@
+import {renderSponsorInventory} from './overview.mjs?v=20261211-compact';
 // Owner management. All untrusted text is inserted through DOM text/value APIs.
 const BASE='/v1/admin/sponsorships';
 const labels=Object.freeze({
@@ -96,7 +97,9 @@ export async function renderSponsorships(root,request,{isCurrent=()=>true}={}){
     const opt=node('option',t,{value:v});defaults.append(opt);
   }
   nav.append(defaults,action('New draft',()=>edit(null,defaults.value)),action('Refresh campaigns',()=>void refresh()));
-  panel.append(nav,notice,list,editor,preview,report);root.replaceChildren(panel);
+  const inventory=node('div');
+  panel.append(nav,notice,list,editor,preview,report,inventory);root.replaceChildren(panel);
+  renderSponsorInventory(inventory,request,{isCurrent});
   let campaigns=[],selected=null,offset=0,busy=false,serial=0;
   const alive=()=>isCurrent()&&panel.isConnected;
   const tell=(text)=>{if(alive())notice.textContent=text;};

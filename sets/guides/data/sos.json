@@ -2,47 +2,43 @@
   "id": "sos",
   "name": "Secrets of Strixhaven",
   "reviewedAt": "2026-10-18",
-  "notes": [
-    "Five colleges each support an enemy-color pair.",
-    "Spell sequencing matters as much as spell size.",
-    "Keep enough creatures to exploit your spell-based rewards."
-  ],
+  "notes": [],
   "archetypes": [
     {
       "colors": "WB",
       "name": "Silverquill repartee",
-      "plan": "Target creatures and attack.",
-      "detail": "Pair cheap threats with targeted spells."
+      "plan": "Use targeted spells to trigger repartee.",
+      "detail": "Pick cheap attackers that benefit from combat tricks."
     },
     {
       "colors": "UR",
       "name": "Prismari opus",
-      "plan": "Invest mana in spells.",
-      "detail": "Opus upgrades at five mana spent, not five mana value."
+      "plan": "Spend five or more mana on a spell.",
+      "detail": "Opus cares about the mana you spend, not the spell's mana value."
     },
     {
       "colors": "BG",
       "name": "Witherbloom infusion",
-      "plan": "Gain life and build a swarm.",
-      "detail": "Pest tokens support lifegain and sacrifice."
+      "plan": "Gain life and use Pest tokens.",
+      "detail": "Pests help with both life gain and sacrifice effects."
     },
     {
       "colors": "RW",
       "name": "Lorehold flashback",
-      "plan": "Reuse the graveyard.",
-      "detail": "Flashback also enables rewards for cards leaving it."
+      "plan": "Cast spells from your graveyard.",
+      "detail": "Flashback also triggers cards that care about cards leaving the graveyard."
     },
     {
       "colors": "GU",
       "name": "Quandrix increment",
-      "plan": "Grow creatures with larger spells.",
-      "detail": "Increment compares spell mana value with power or toughness."
+      "plan": "Grow your creatures with spells.",
+      "detail": "Check your creatures' power and toughness before choosing your increment spells."
     }
   ],
   "mechanics": [],
   "sources": [
     {
-      "label": "Wizards of the Coast",
+      "label": "Wizards draft guide",
       "url": "https://magic.wizards.com/en/news/feature/secrets-of-strixhaven-prerelease-guide"
     }
   ],
@@ -111,5 +107,6 @@
       "wins": 339487,
       "games": 602038
     }
-  }
+  },
+  "copyReviewedAt": "2026-12-11"
 }

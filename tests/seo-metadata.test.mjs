@@ -74,9 +74,15 @@ test('all published set guides have accurate, consistent structured metadata',as
     const name=names[id];
     const url=`${ORIGIN}/sets/${id}/guide/`;
     const title=`${name} MTG Draft Guide | Pack One`;
-    const description=`Explore ${name} MTG Limited archetypes, mechanics, and format reminders, with 17Lands color results where available.`;
+    const guide=JSON.parse(await readFile(`sets/guides/data/${id}.json`,'utf8'));
+    assert.equal(guide.name,name,`${path}: guide name`);
+    const sections=[...(guide.notes.length?['draft notes']:[]),'archetypes'];
+    if(guide.mechanics?.length)sections.push('mechanics');
+    if(guide.results)sections.push('17Lands win rates');
+    const description=`${name} draft guide: ${sections.join(', ')}.`;
     assert.ok(head.includes(`<title>${escapeHtml(title)}</title>`),`${path}: search title`);
     assert.ok(head.includes(`<meta name="description" content="${escapeHtml(description)}" />`),`${path}: search description`);
+    assert.ok(head.includes(`<meta property="og:description" content="${escapeHtml(description)}" />`),`${path}: social description`);
     assert.ok(head.includes(`<link rel="canonical" href="${url}" />`),`${path}: canonical`);
     assert.ok(sitemap.includes(`<loc>${url}</loc>`),`${path}: listed in sitemap`);
 

@@ -3,76 +3,74 @@
   "name": "Aetherdrift",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Vehicles need crew; Mounts need creatures to saddle them.",
-    "Speed rewards repeated opponent life loss on your turns.",
-    "Exhaust abilities are substantial mana sinks."
+    "Make sure you have enough creatures to crew your Vehicles and saddle your Mounts."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Artifact value",
-      "plan": "Build an artifact engine.",
-      "detail": "Use creatures that support Vehicles."
+      "plan": "Get value from artifacts and Vehicles.",
+      "detail": "Take creatures that can help crew your Vehicles."
     },
     {
       "colors": "UB",
       "name": "Artifact drain",
-      "plan": "Accumulate artifact advantages.",
-      "detail": "Defend while draining resources."
+      "plan": "Drain life with artifacts.",
+      "detail": "Keep blockers and artifacts around for the longer game."
     },
     {
       "colors": "BR",
       "name": "Max speed aggro",
-      "plan": "Pressure life totals early.",
-      "detail": "Reach max speed for payoffs."
+      "plan": "Get to max speed quickly.",
+      "detail": "Cheap attackers and burn help you keep increasing your speed."
     },
     {
       "colors": "RG",
       "name": "Exhaust midrange",
-      "plan": "Grow into powerful activations.",
-      "detail": "Keep developing your board."
+      "plan": "Play creatures with exhaust.",
+      "detail": "Use their exhaust abilities when you have mana to spare."
     },
     {
       "colors": "GW",
       "name": "Vehicles and Mounts",
-      "plan": "Build a sturdy racing team.",
-      "detail": "Balance racers with support creatures."
+      "plan": "Crew Vehicles and saddle Mounts.",
+      "detail": "Cheap creatures let you use both without giving up all your blockers."
     },
     {
       "colors": "WB",
       "name": "Max speed attrition",
-      "plan": "Reach speed and grind.",
-      "detail": "Keep reliable damage sources."
+      "plan": "Reach max speed.",
+      "detail": "Find ways to make opponents lose life even when you can't attack."
     },
     {
       "colors": "UR",
       "name": "Discard aggro",
-      "plan": "Turn discards into pressure.",
-      "detail": "Use cards that reward cycling resources."
+      "plan": "Discard cards for rewards.",
+      "detail": "Cycling and other discard effects help trigger them."
     },
     {
       "colors": "BG",
       "name": "Graveyard",
-      "plan": "Reuse creatures.",
-      "detail": "Stock the graveyard for value."
+      "plan": "Bring creatures back.",
+      "detail": "Mill or discard cards you want to return."
     },
     {
       "colors": "RW",
       "name": "Vehicles and Mounts",
-      "plan": "Attack quickly with racers.",
-      "detail": "Cheap creatures enable your vehicles."
+      "plan": "Attack with Vehicles and Mounts.",
+      "detail": "Cheap creatures let you crew or saddle without slowing down."
     },
     {
       "colors": "GU",
       "name": "Exhaust ramp",
-      "plan": "Accelerate into activations.",
-      "detail": "Spend extra mana on exhaust."
+      "plan": "Ramp and use exhaust.",
+      "detail": "Pick creatures that give you something to do with extra mana."
     }
   ],
   "mechanics": [],
   "sources": [
     {
-      "label": "Wizards of the Coast",
+      "label": "Wizards draft guide",
       "url": "https://magic.wizards.com/en/news/feature/the-guide-to-your-first-prerelease-with-aetherdrift"
     }
   ],
@@ -141,5 +139,6 @@
       "wins": 305913,
       "games": 547844
     }
-  }
+  },
+  "copyReviewedAt": "2026-12-11"
 }

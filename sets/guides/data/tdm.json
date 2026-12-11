@@ -3,46 +3,44 @@
   "name": "Tarkir: Dragonstorm",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Five three-color clans share overlapping two-color bases.",
-    "Draft fixing alongside spells, not after them.",
-    "Choose expensive Dragons your mana can actually cast."
+    "Start with two colors and take fixing as you go."
   ],
   "archetypes": [
     {
       "colors": "WBG",
       "name": "Abzan endure",
-      "plan": "Choose counters or more bodies.",
-      "detail": "Endure adapts your board to the matchup."
+      "plan": "Use endure to grow a creature or make a Spirit.",
+      "detail": "Choose the Spirit when you'd rather have another creature."
     },
     {
       "colors": "WUR",
       "name": "Jeskai flurry",
-      "plan": "Cast a second spell.",
-      "detail": "Cheap spells help maintain tempo."
+      "plan": "Cast two spells in a turn.",
+      "detail": "Cheap spells help trigger flurry."
     },
     {
       "colors": "UBG",
       "name": "Sultai renew",
-      "plan": "Turn the graveyard into counters.",
-      "detail": "Renew gives spent creatures another use."
+      "plan": "Use renew from the graveyard.",
+      "detail": "Trade creatures early and use their renew abilities later."
     },
     {
       "colors": "WBR",
       "name": "Mardu mobilize",
-      "plan": "Attack with temporary reinforcements.",
-      "detail": "Warrior tokens support aggressive and sacrifice plans."
+      "plan": "Attack with mobilize creatures.",
+      "detail": "Sacrifice your Warrior tokens before they disappear at the end of the turn."
     },
     {
       "colors": "URG",
       "name": "Temur harmonize",
-      "plan": "Reuse expensive spells.",
-      "detail": "Tapping a creature can reduce harmonize costs."
+      "plan": "Recast spells with harmonize.",
+      "detail": "Tapping a creature can reduce the harmonize cost."
     }
   ],
   "mechanics": [],
   "sources": [
     {
-      "label": "Wizards of the Coast",
+      "label": "Wizards draft guide",
       "url": "https://magic.wizards.com/en/news/feature/tarkir-dragonstorm-prerelease-guide"
     }
   ],
@@ -111,5 +109,6 @@
       "wins": 246892,
       "games": 450394
     }
-  }
+  },
+  "copyReviewedAt": "2026-12-11"
 }

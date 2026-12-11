@@ -2,47 +2,43 @@
   "id": "hob",
   "name": "The Hobbit",
   "reviewedAt": "2026-10-18",
-  "notes": [
-    "Five color pairs anchor this format.",
-    "Creature types identify themes; read each payoff’s actual requirements.",
-    "Support your early board before adding expensive finishers."
-  ],
+  "notes": [],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Humans",
       "plan": "Draw extra cards and recruit.",
-      "detail": "Turn card flow into a wider board."
+      "detail": "Recruit helps you build a board."
     },
     {
       "colors": "BR",
       "name": "Goblins",
-      "plan": "Amass and sacrifice creatures.",
-      "detail": "Death triggers extract value from expendable bodies."
+      "plan": "Build around amass and sacrifice.",
+      "detail": "Take token makers so you have creatures to sacrifice without losing your best threats."
     },
     {
       "colors": "BG",
       "name": "Wolves",
-      "plan": "Reach four power.",
-      "detail": "Ramp and larger creatures enable ferocious."
+      "plan": "Ramp into four-power creatures.",
+      "detail": "Prioritize cheap creatures that turn on ferocious."
     },
     {
       "colors": "RW",
       "name": "Dwarves",
-      "plan": "Enable storied.",
-      "detail": "Artifacts, legendary permanents, and Sagas build your count."
+      "plan": "Build up storied.",
+      "detail": "Artifacts, legendary permanents and Sagas count."
     },
     {
       "colors": "GU",
       "name": "Elves",
-      "plan": "Ramp into landfall value.",
-      "detail": "Extra lands support a controlling finish."
+      "plan": "Ramp and get extra landfall triggers.",
+      "detail": "Pick landfall payoffs and spells that put extra lands onto the battlefield."
     }
   ],
   "mechanics": [],
   "sources": [
     {
-      "label": "Wizards of the Coast",
+      "label": "Wizards draft guide",
       "url": "https://magic.wizards.com/en/news/feature/the-hobbit-prerelease-guide"
     }
   ],
@@ -111,5 +107,6 @@
       "wins": 225903,
       "games": 400584
     }
-  }
+  },
+  "copyReviewedAt": "2026-12-11"
 }

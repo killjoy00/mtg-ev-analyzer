@@ -30,7 +30,7 @@ const FRAME='<path class="achievement-mark-frame" d="M16 2.7 27 8.9v14.2L16 29.3
 export const achievementIconIds=Object.freeze(Object.keys(SPECS));
 
 export function achievementIconSpec(id) {
-  return SPECS[String(id||'')]||null;
+  const key=String(id||'');return Object.hasOwn(SPECS,key)?SPECS[key]:null;
 }
 
 export function achievementMark(id,{decorative=false,locked=false,compact=false}={}) {

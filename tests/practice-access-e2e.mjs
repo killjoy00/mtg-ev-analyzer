@@ -6,10 +6,11 @@ import {publicDraftRunPuzzle,interestingDraftRunPuzzle} from '../draft-run.mjs';
 const fixture=JSON.parse(gunzipSync(fs.readFileSync('corpus/draft-run/hob.json.gz'))).find(p=>p.pick_number===1&&interestingDraftRunPuzzle(p));
 const browser=await chromium.launch(process.env.CI?{headless:true,channel:'chrome'}:{headless:true});
 const page=await browser.newPage({viewport:{width:390,height:844}});
-let selected=null,sentFilters=null;
+let selected=null,sentFilters=null,currentPracticeSet={set_id:'hob',set_name:'The Hobbit'};
 await page.route('**/*.neon.tech/**',async route=>{
  const path=new URL(route.request().url()).pathname;let body={ok:true},status=200;
  if(path==='/v1/session')body={token:'practice-browser'};
+ if(path.endsWith('/v1/set-catalog')&&new URL(route.request().url()).searchParams.get('practice')==='1')body={current_practice_set:currentPracticeSet};
  if(path==='/v1/practice-sets')body={sets:[{set_id:'hob',set_name:'The Hobbit',release_date:'2026-08-14'},{set_id:'msh',set_name:'Marvel Super Heroes',release_date:'2026-06-26'},{set_id:'sos',set_name:'Secrets of Strixhaven',release_date:'2026-04-24'}]};
  if(path==='/v1/practice-filters/count'){
    const {filters}=route.request().postDataJSON();
@@ -24,6 +25,14 @@ await page.route('**/*.neon.tech/**',async route=>{
 });
 try{
  const base=process.env.PACK1_E2E_URL||'http://127.0.0.1:4173';
+ await page.goto(base+'/practice/');
+ await page.getByText('Now includes The Hobbit.',{exact:true}).waitFor();
+ currentPracticeSet={set_id:'new',set_name:'Fixture New Set'};
+ await page.reload();
+ await page.getByText('Now includes Fixture New Set.',{exact:true}).waitFor();
+ currentPracticeSet=null;
+ await Promise.all([page.waitForResponse(r=>new URL(r.url()).searchParams.get('practice')==='1'),page.reload()]);
+ assert.equal(await page.locator('[data-practice-new-set]').isVisible(),false);
  await page.goto(base+'/?game=draft-run');
  await page.getByRole('heading',{name:'Keep drafting with a free account'}).waitFor();
  assert.equal(await page.getByRole('button',{name:'Sign in or create an account'}).count(),1);

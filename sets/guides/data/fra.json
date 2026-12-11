@@ -3,70 +3,68 @@
   "name": "Reality Fracture",
   "reviewedAt": "2026-10-22",
   "notes": [
-    "Ten two-color archetypes: ally pairs follow Hexhaven’s colleges, enemy pairs follow major characters.",
-    "Empower Jace adds loyalty to one Jace token that surveils or draws cards.",
-    "Heartwood tokens are mana artifacts that let red-green ramp early."
+    "Heartwood tokens help you cast expensive creatures early."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Fatehold surveil",
-      "plan": "Scry and surveil to set up draws.",
-      "detail": "Payoffs reward a library you have sorted."
+      "plan": "Scry and surveil often.",
+      "detail": "Repeatable scry and surveil effects give you more triggers."
     },
     {
       "colors": "UB",
       "name": "Theorix graveyard",
       "plan": "Reach seven cards in your graveyard.",
-      "detail": "Self-mill and cheap spells turn on threshold payoffs."
+      "detail": "Self-mill and cheap spells turn on threshold."
     },
     {
       "colors": "BR",
       "name": "Stingerquill burn",
       "plan": "Deal noncombat damage.",
-      "detail": "Burn doubles as removal and enables Stingerquill payoffs."
+      "detail": "Burn can remove blockers and trigger your damage rewards."
     },
     {
       "colors": "RG",
       "name": "Konstrari ramp",
-      "plan": "Make Heartwood tokens for mana.",
-      "detail": "Cast your biggest creatures ahead of schedule."
+      "plan": "Make Heartwood tokens.",
+      "detail": "Use them to cast expensive creatures early."
     },
     {
       "colors": "GW",
       "name": "Vigorbloom life gain",
-      "plan": "Gain life and grow creatures.",
-      "detail": "Payoffs want life gain and +1/+1 counters together."
+      "plan": "Gain life and grow your creatures.",
+      "detail": "Look for cards that reward life gain or +1/+1 counters."
     },
     {
       "colors": "WB",
       "name": "Liliana’s attrition",
-      "plan": "Chip in with small creatures.",
-      "detail": "Their deaths fuel your payoffs."
+      "plan": "Trade small creatures for value.",
+      "detail": "Pick creatures that reward you when your creatures die."
     },
     {
       "colors": "UR",
       "name": "Chandra’s prowess",
       "plan": "Cast cheap noncreature spells.",
-      "detail": "Spell triggers and bounce keep the board clear."
+      "detail": "Bounce blockers while growing your prowess creatures."
     },
     {
       "colors": "BG",
       "name": "Garruk’s bestiary",
-      "plan": "Play creatures that bring value.",
-      "detail": "Return the ones that die for more."
+      "plan": "Reuse creatures with good enters abilities.",
+      "detail": "Trade them off and bring them back."
     },
     {
       "colors": "RW",
       "name": "Ajani’s army",
-      "plan": "Go wide with Cadet tokens.",
-      "detail": "+1/+1 counters and Equipment speed up the clock."
+      "plan": "Make Cadet tokens.",
+      "detail": "Use counters and Equipment to make the small attackers hit harder."
     },
     {
       "colors": "GU",
       "name": "Jace’s mastery",
-      "plan": "Empower your Jace token.",
-      "detail": "Keep drawing value from it all game."
+      "plan": "Empower Jace.",
+      "detail": "Keep adding loyalty so you can surveil or draw cards."
     }
   ],
   "mechanics": [
@@ -89,11 +87,11 @@
   ],
   "sources": [
     {
-      "label": "Wizards of the Coast",
+      "label": "Wizards draft guide",
       "url": "https://magic.wizards.com/en/news/feature/reality-fracture-prerelease-guide"
     },
     {
-      "label": "FRA release notes",
+      "label": "Wizards release notes",
       "url": "https://magic.wizards.com/en/news/feature/reality-fracture-release-notes"
     }
   ],
@@ -162,5 +160,6 @@
       "wins": 151084,
       "games": 273301
     }
-  }
+  },
+  "copyReviewedAt": "2026-12-11"
 }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {adminArea,overviewMarkup,overviewWindow,cohortRate,servingSummary,trendsMarkup,platformsMarkup,activityChart,platformTrendsMarkup,dateLabel} from '../admin/overview.mjs';
+import {adminArea,overviewMarkup,overviewWindow,cohortRate,servingSummary,trendsMarkup,platformsMarkup,activityChart,platformTrendsMarkup,dateLabel,activityMarkup,overviewCounts,compactPlatformMarkup} from '../admin/overview.mjs';
 import {sanitizeAdminDestination} from '../admin/admin-return.mjs';
 
 test('admin home is the default and every tool has an explicit deep link',()=>{
@@ -19,17 +19,17 @@ test('admin home is the default and every tool has an explicit deep link',()=>{
   assert.match(nav,/id="admin-overview-link" href="\.\/" hidden/);
   assert.doesNotMatch(nav,/\?area=|role="tab"/);
 });
-test('overview shows section cards, not an Overview tab, and settings are owner-only',()=>{
-  const html=overviewMarkup({now:new Date('2026-10-19T02:00:00Z')});
+test('overview contains only the three activity blocks and no duplicate tool navigation',()=>{
+  const html=overviewMarkup();
   assert.match(html,/<h1>Overview<\/h1>/);
-  assert.doesNotMatch(html,/role="tab|\?area=overview|\?area=team/);
-  assert.match(overviewMarkup({role:'owner'}),/id="admin-team-link"/);
   assert.ok(html.indexOf('id="overview-trends-heading"') < html.indexOf('id="overview-retention-heading"'));
-  assert.match(html,/<option value="30" selected>/);
-  assert.match(html,/<details class="overview-more" id="overview-operations-details">/);
-  assert.doesNotMatch(html,/area=puzzle-review/);
-  for(const href of ['/?game=draft-run&daily=1','/?game=draft-run&set=powered-cube&daily=1','/?game=draft-run&set=latest&daily=1'])assert.ok(html.includes(href));
-  for(const area of ['insights','reports','corpus','users','campaign-links','creator-challenges'])assert.ok(html.includes('?area='+area));
+  assert.match(html,/id="overview-activity-panel"/);
+  assert.doesNotMatch(html,/overview-operations-details|overview-sponsor-details|overview-campaigns|overview-tools|area=puzzle-review|area=team/);
+  const activity=activityMarkup();
+  assert.match(activity,/<option value="30" selected>/);
+  assert.doesNotMatch(activity,/overview-platform-scope|overview-platform-measure/);
+  assert.match(activityMarkup({detailed:true}),/overview-platform-scope/);
+  assert.match(activityMarkup({detailed:true}),/overview-platform-measure/);
 });
 test('overview uses Pacific dates including daylight-saving boundaries',()=>{
   assert.deepEqual(overviewWindow(new Date('2026-10-19T02:00:00Z')),{day:'2026-10-18',from:'2026-09-19'});
@@ -55,12 +55,23 @@ test('overview is read-only and does not fetch owner membership or cache private
   assert.match(js,/error\?\.status===401\|\|error\?\.status===403/);
 });
 
-test('creator summary makes its bounded reporting scope explicit',()=>{
-  const js=fs.readFileSync('admin/overview.mjs','utf8');
-  assert.ok(js.includes('/v1/admin/creator-challenges?limit=100'));
-  assert.ok(js.includes('Most recent 100 challenges.'));
+test('Overview requests no redundant operational or acquisition summaries',()=>{
+  const js=fs.readFileSync('admin/overview.mjs','utf8').split('export async function renderOverview')[1];
+  assert.doesNotMatch(js,/player-reports\/summary|\/overview\/health|creator-challenges|campaign-performance|summary_only|sponsor-inventory/);
 });
-
+test('fixed player totals and compact platform rows use exact distinct aggregate counts',()=>{
+  const trends={weekly:[{label:'current',daily_players:10},{label:'previous',daily_players:5}],daily:[{label:'2026-12-09',daily_players:7},{label:'2026-12-10',daily_players:8}]};
+  const data={from:'2026-11-11',to:'2026-12-10',rows:[{environment:'all',platform:'all',completing_player_ids:24,run_completions:50},{environment:'all',platform:'web',completing_player_ids:20},{environment:'all',platform:'ios',completing_player_ids:12}]};
+  const html=overviewCounts(trends,data);
+  assert.match(html,/Daily players · 30 days<\/span><strong>24<\/strong>/);
+  assert.match(html,/Daily players · 7 days<\/span><strong>10<\/strong>/);
+  assert.match(html,/\+100\.0% vs previous 7 days/);
+  assert.match(overviewCounts(trends,null),/Daily players · 30 days<\/span><strong>Unavailable<\/strong>/);
+  const compact=compactPlatformMarkup(data);
+  assert.match(compact,/<th scope="row">Total<\/th><td>24<\/td>/);
+  assert.match(compact,/<th scope="row">Unknown<\/th><td>Unavailable<\/td>/);
+  assert.doesNotMatch(compact,/Cross-platform play|attribution|Starts, completion/);
+});
 test('player activity uses supplied distinct counts rather than adding daily totals',()=>{
   const html=trendsMarkup({weekly:[{label:'current',daily_players:10,daily_completions:18,new_accounts:3},{label:'previous',daily_players:5}],daily:[{label:'2026-12-09',daily_players:7},{label:'2026-12-10',daily_players:8}]});
   assert.match(html,/Daily players · latest day<\/span><strong>8<\/strong>/);

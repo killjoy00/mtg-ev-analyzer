@@ -3,46 +3,44 @@
   "name": "Streets of New Capenna",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Five families overlap through allied-color pairs.",
-    "Start with a reliable base before stretching to three colors.",
-    "Fixing is part of the deck, not a final detail."
+    "Start with two colors and take fixing for your third."
   ],
   "archetypes": [
     {
       "colors": "GWU",
       "name": "Brokers",
-      "plan": "Build a protected board.",
-      "detail": "Shield counters help creatures survive."
+      "plan": "Use shield counters.",
+      "detail": "Put counters on creatures that are worth protecting."
     },
     {
       "colors": "WUB",
       "name": "Obscura",
-      "plan": "Use connive and evasion.",
-      "detail": "Filter draws while growing threats."
+      "plan": "Improve your hand with connive.",
+      "detail": "Discard a nonland card to grow your creature."
     },
     {
       "colors": "UBR",
       "name": "Maestros",
       "plan": "Copy spells with casualty.",
-      "detail": "Include expendable creatures."
+      "detail": "Use cheap creatures or tokens for the sacrifice."
     },
     {
       "colors": "BRG",
       "name": "Riveteers",
-      "plan": "Pressure with blitz.",
-      "detail": "Temporary attackers replace themselves."
+      "plan": "Attack with blitz creatures.",
+      "detail": "You draw a card when they die."
     },
     {
       "colors": "RGW",
       "name": "Cabaretti",
-      "plan": "Trigger alliance repeatedly.",
-      "detail": "Tokens help build a wide board."
+      "plan": "Trigger alliance.",
+      "detail": "Token makers can give you several triggers at once."
     }
   ],
   "mechanics": [],
   "sources": [
     {
-      "label": "Draftsim format guide",
+      "label": "Draftsim draft guide",
       "url": "https://draftsim.com/mtg-snc-draft-guide/"
     }
   ],
@@ -111,5 +109,6 @@
       "wins": 270458,
       "games": 488502
     }
-  }
+  },
+  "copyReviewedAt": "2026-12-11"
 }

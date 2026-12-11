@@ -32,7 +32,7 @@ import {observeDecisionForRequest,measurementInput,MEASUREMENT_CTE} from './deci
 import {handleAdmin} from './measurement-admin.mjs';
 import {handleSponsorshipServing} from './sponsorship-serving.mjs';
 import {creatorAcquisitionProps,creatorChallengeForPublic,publicCreatorChallenge,loadCreatorChallengeForStart,loadCreatorChallengeForExistingSession,creatorRevealState} from './creator-challenges.mjs';
-import {loadPuzzleMetadata,selectCachedDatabaseRun,selectDatabaseReroll,loadLiveSetMetadata,loadCachedCustomSetMetadata,servingRevisionMatches,servingCacheUnavailable} from './draft-run-selection.mjs';
+import {loadPuzzleMetadata,selectCachedDatabaseRun,selectDatabaseReroll,loadLiveSetMetadata,loadCachedCustomSetMetadata,loadCurrentPracticeSet,servingRevisionMatches,servingCacheUnavailable} from './draft-run-selection.mjs';
 import {DRAFT_RUN_DIFFICULTY_VERSION,LEGACY_DIFFICULTY_VERSION,V7_DIFFICULTY_VERSION,publicDifficulty,rateDraftRunPuzzle} from '../draft-run-difficulty.mjs';
 import {PLAYER_PRACTICE_DIFFICULTY_VERSION} from './player-practice-difficulty.mjs';
 import {practiceDifficultyMode,practiceDifficultyEnabled,loadOptionalPracticeRatings,initialPracticeAnchor,currentPracticeAnchor,publicPracticeDifficulty} from './player-practice-cache.mjs';
@@ -689,6 +689,12 @@ async function route(request) {
   if(request.method==='POST'&&path==='/v1/runs') return start(request);
   if(request.method==='GET'&&path==='/v1/capabilities') {const owner=await player(request);return json({capabilities:await accountCapabilities(await accountIdentity(request,query,owner),query)});}
   if(request.method==='GET'&&path==='/v1/set-catalog') {
+    // Public callout only: use the same released, fully covered single-set
+    // Practice eligibility as the protected picker. Never advertise a merely
+    // imported or future set. Existing catalog clients are unchanged.
+    if(url.searchParams.get('practice')==='1'){
+      return json({current_practice_set:await loadCurrentPracticeSet(query,DRAFT_RUN_CORPUS_VERSION,gameDateKey())});
+    }
     const result=await query(`SELECT e.set_id,e.set_name,e.release_date::text,e.regular_run,
       v.manifest->>'source_date' data_date,
       NULLIF(v.manifest->'full_import'->>'training_drafts','')::int training_drafts,

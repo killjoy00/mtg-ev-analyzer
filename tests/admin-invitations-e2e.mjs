@@ -36,6 +36,8 @@ async function pageFor({signedIn=true,role='owner',acceptStatus=200,accountEmail
     if(path==='/v1/admin/users')return route.fulfill({json:{summary:{total:1,new_30d:0,active_30d:1,paid:0,username_attention:0}}});
     if(path==='/v1/admin/corpus')return route.fulfill({json:{sets:[],readiness:{ready:true,current:true}}});
     if(path==='/v1/admin/creator-challenges')return route.fulfill({json:{challenges:[]}});
+    if(path==='/v1/admin/overview/trends')return route.fulfill({json:{daily:[],weekly:[]}});
+    if(path==='/v1/admin/overview/platforms'||path==='/v1/admin/overview/platform-trends')return route.fulfill({json:{rows:[]}});
     if(path==='/v1/admin/measurements/habits')return route.fulfill({json:{habit_metrics:{cohorts:[]}}});
     if(path==='/v1/admin/team')return route.fulfill({json:{ok:true,members:[
       {id:ownerId,email:'owner@example.invalid',role:'owner',name:'Owner'},

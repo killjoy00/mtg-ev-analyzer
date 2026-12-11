@@ -145,9 +145,9 @@ test('admin frontend exposes a private player reports area and inserts untrusted
   const overview=fs.readFileSync('admin/overview.mjs','utf8');
   const admin=fs.readFileSync('admin/admin.mjs','utf8');
   const inbox=fs.readFileSync('admin/player-reports.mjs','utf8');
-  assert.match(overview,/href="\?area=reports" id="admin-reports-link">Review reports/);
+  assert.match(admin,/href="\?area=reports" id="admin-reports-link">Review player feedback/);
   assert.match(admin,/renderPlayerReports\(root,authorizedRequest\)/);
-  assert.match(fs.readFileSync('admin/index.html','utf8'),/admin\.mjs\?v=20261211-admin-redesign/);
+  assert.match(fs.readFileSync('admin/index.html','utf8'),/admin\.mjs\?v=20261211-compact/);
   assert.match(admin,/player-reports\.mjs\?v=20261122-copy/);
   assert.match(inbox,/All user-supplied text is inserted with textContent/);
   assert.match(inbox,/el.textContent=String\(text\)/);

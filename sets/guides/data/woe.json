@@ -3,76 +3,74 @@
   "name": "Wilds of Eldraine",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Roles and tokens provide bargain fuel.",
-    "Adventures help combine early action with later value.",
-    "Aggressive decks reward a dependable early curve."
+    "Roles and other tokens can pay bargain costs."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Tap control",
       "plan": "Tap opposing creatures.",
-      "detail": "Use dedicated tapping payoffs."
+      "detail": "Draft cards that trigger when your opponent's creatures are tapped."
     },
     {
       "colors": "UB",
       "name": "Faeries",
-      "plan": "Mix evasion and interaction.",
-      "detail": "Keep mana available."
+      "plan": "Attack with evasive Faeries.",
+      "detail": "Leave mana open for interaction."
     },
     {
       "colors": "BR",
       "name": "Rats",
-      "plan": "Build expendable attackers.",
-      "detail": "Use sacrifice and attack rewards."
+      "plan": "Make Rats.",
+      "detail": "Use them to attack or pay sacrifice costs."
     },
     {
       "colors": "RG",
       "name": "Power four",
-      "plan": "Deploy large attackers.",
-      "detail": "Enable four-power bonuses."
+      "plan": "Get a four-power creature into play.",
+      "detail": "Don't rely only on expensive creatures to turn on your bonuses."
     },
     {
       "colors": "GW",
       "name": "Roles",
-      "plan": "Upgrade creatures with Auras.",
-      "detail": "Keep enough creatures to enchant."
+      "plan": "Use Roles on your creatures.",
+      "detail": "Draft enough creatures for your Auras."
     },
     {
       "colors": "WB",
       "name": "Enchantments leaving",
-      "plan": "Profit when enchantments leave.",
-      "detail": "Bargain can spend Roles."
+      "plan": "Sacrifice enchantments.",
+      "detail": "Bargain with a Role to trigger your enchantment rewards."
     },
     {
       "colors": "UR",
       "name": "Spells",
       "plan": "Cast instants and sorceries.",
-      "detail": "Adventures support spell counts."
+      "detail": "Adventures can also trigger your spells-matter cards."
     },
     {
       "colors": "BG",
       "name": "Food",
-      "plan": "Generate and spend Food.",
-      "detail": "Bargain turns tokens into value."
+      "plan": "Make Food.",
+      "detail": "You can bargain with Food instead of sacrificing a creature."
     },
     {
       "colors": "RW",
       "name": "Celebration",
-      "plan": "Have two permanents enter.",
-      "detail": "Tokens help meet the requirement."
+      "plan": "Trigger celebration.",
+      "detail": "Tokens count toward two nonland permanents entering in a turn."
     },
     {
       "colors": "GU",
       "name": "Expensive spells",
-      "plan": "Ramp into larger plays.",
-      "detail": "Prioritize fixing and defense."
+      "plan": "Ramp into expensive spells.",
+      "detail": "Cheap blockers buy time for your ramp and fixing."
     }
   ],
   "mechanics": [],
   "sources": [
     {
-      "label": "Draftsim format guide",
+      "label": "Draftsim draft guide",
       "url": "https://draftsim.com/mtg-woe-draft-guide/"
     }
   ],
@@ -141,5 +139,6 @@
       "wins": 279620,
       "games": 502075
     }
-  }
+  },
+  "copyReviewedAt": "2026-12-11"
 }

@@ -3,76 +3,74 @@
   "name": "Marvel Super Heroes",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Ten color pairs offer distinct plans.",
-    "Creature types, counters, and artifact tokens overlap.",
-    "Balance synergy pieces with interaction and a usable curve."
+    "Counters and artifact tokens can fit several decks."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Teamwork",
-      "plan": "Use creatures to support spells.",
-      "detail": "Keep bodies available to tap."
+      "plan": "Use creatures to help cast teamwork spells.",
+      "detail": "Cheap creatures let you use teamwork sooner."
     },
     {
       "colors": "UB",
       "name": "Draw two",
-      "plan": "Draw extra cards.",
-      "detail": "Second-card rewards can trigger on opposing turns."
+      "plan": "Draw your second card each turn.",
+      "detail": "Instant-speed draw can trigger the rewards on your opponent’s turn."
     },
     {
       "colors": "BR",
       "name": "Villains",
-      "plan": "Assemble Villains and Plans.",
-      "detail": "Tokens support your creature-type payoffs."
+      "plan": "Draft Villains and Plans.",
+      "detail": "Tokens can help you meet creature-type requirements."
     },
     {
       "colors": "RG",
       "name": "Power-up",
-      "plan": "Build larger threats.",
-      "detail": "Support your powered-up attackers."
+      "plan": "Power up your attackers.",
+      "detail": "Look for creatures that can get through blockers once you've powered them up."
     },
     {
       "colors": "GW",
       "name": "Heroes",
-      "plan": "Build a Hero team.",
-      "detail": "Wide boards amplify your rewards."
+      "plan": "Build a board of Heroes.",
+      "detail": "Pair token makers with team-wide bonuses."
     },
     {
       "colors": "WB",
       "name": "Attack alone",
-      "plan": "Send one strong attacker.",
-      "detail": "Equipment and support creatures improve combat."
+      "plan": "Attack with one creature.",
+      "detail": "Use Equipment and other creatures to strengthen your lone attacker."
     },
     {
       "colors": "UR",
       "name": "Artifacts",
-      "plan": "Accumulate artifacts.",
-      "detail": "Tokens count toward artifact payoffs."
+      "plan": "Make artifacts.",
+      "detail": "Artifact tokens count, so you don't need to draft weak artifacts just to reach your total."
     },
     {
       "colors": "BG",
       "name": "Graveyard creatures",
-      "plan": "Stock your graveyard.",
-      "detail": "Self-mill and cycling help reach two creatures."
+      "plan": "Fill your graveyard with creatures.",
+      "detail": "Self-mill and cycling help you get two creature cards there."
     },
     {
       "colors": "RW",
       "name": "Noncreature spells",
-      "plan": "Trigger prowess while attacking.",
-      "detail": "Cheap spells enable explosive turns."
+      "plan": "Attack with prowess creatures.",
+      "detail": "Keep cheap noncreature spells for combat."
     },
     {
       "colors": "GU",
       "name": "Counters",
-      "plan": "Grow and protect threats.",
-      "detail": "Evasion helps large creatures connect."
+      "plan": "Grow creatures with counters.",
+      "detail": "Give big creatures evasion so they can get past blockers."
     }
   ],
   "mechanics": [],
   "sources": [
     {
-      "label": "Wizards of the Coast",
+      "label": "Wizards draft guide",
       "url": "https://magic.wizards.com/en/news/feature/marvel-super-heroes-prerelease-guide"
     }
   ],
@@ -141,5 +139,6 @@
       "wins": 181728,
       "games": 324824
     }
-  }
+  },
+  "copyReviewedAt": "2026-12-11"
 }

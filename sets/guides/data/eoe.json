@@ -3,76 +3,74 @@
   "name": "Edge of Eternities",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Artifacts and tokens connect many decks.",
-    "Landers support ramp and landfall.",
-    "Stations require creatures to build toward their rewards."
+    "Landers help you ramp and trigger landfall."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Second spell",
       "plan": "Cast two spells in a turn.",
-      "detail": "Keep cheap plays available."
+      "detail": "Draft enough cheap spells to do it consistently."
     },
     {
       "colors": "UB",
       "name": "Artifact control",
-      "plan": "Defend and accumulate resources.",
-      "detail": "Artifacts support the long game."
+      "plan": "Play a slower artifact deck.",
+      "detail": "Look for artifacts that draw cards or leave something useful behind."
     },
     {
       "colors": "BR",
       "name": "Void",
-      "plan": "Enable void while attacking.",
-      "detail": "Check whether a nonland permanent left play or a spell was warped."
+      "plan": "Attack and trigger void.",
+      "detail": "Warp spells or sacrifice artifacts and creatures to turn on void."
     },
     {
       "colors": "RG",
       "name": "Landfall",
-      "plan": "Use Landers and extra lands.",
-      "detail": "Repeated land entries grow your advantage."
+      "plan": "Make extra land drops.",
+      "detail": "Save Landers for turns when landfall matters."
     },
     {
       "colors": "GW",
       "name": "Counters",
-      "plan": "Grow a threatening board.",
-      "detail": "Protect creatures carrying counters."
+      "plan": "Grow creatures with counters.",
+      "detail": "Protect the creatures carrying your counters."
     },
     {
       "colors": "WB",
       "name": "Go wide",
-      "plan": "Build multiple bodies.",
-      "detail": "Use tokens to expand your board."
+      "plan": "Go wide with tokens.",
+      "detail": "Pick cards that make several creatures at once."
     },
     {
       "colors": "UR",
       "name": "Artifact aggro",
-      "plan": "Attack with artifact support.",
-      "detail": "Cheap artifacts enable pressure."
+      "plan": "Attack with cheap artifacts.",
+      "detail": "Artifact creatures count toward your artifact bonuses."
     },
     {
       "colors": "BG",
       "name": "Graveyard",
-      "plan": "Reuse spent resources.",
-      "detail": "Stock the graveyard for value."
+      "plan": "Fill the graveyard.",
+      "detail": "Pick cards that let you reuse what you mill or trade away."
     },
     {
       "colors": "RW",
       "name": "Space Stations",
-      "plan": "Build toward station rewards.",
-      "detail": "Balance stationing with attacking."
+      "plan": "Station Spacecraft.",
+      "detail": "Keep enough creatures to station your ships and still attack or block."
     },
     {
       "colors": "GU",
       "name": "Ramp",
-      "plan": "Accelerate into expensive spells.",
-      "detail": "Include early defensive plays."
+      "plan": "Ramp into expensive spells.",
+      "detail": "Draft cheap blockers so you have time to ramp."
     }
   ],
   "mechanics": [],
   "sources": [
     {
-      "label": "Wizards of the Coast",
+      "label": "Wizards draft guide",
       "url": "https://magic.wizards.com/en/news/feature/edge-of-eternities-prerelease-guide"
     }
   ],
@@ -141,5 +139,6 @@
       "wins": 435650,
       "games": 787383
     }
-  }
+  },
+  "copyReviewedAt": "2026-12-11"
 }

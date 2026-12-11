@@ -3,40 +3,38 @@
   "name": "Lorwyn Eclipsed",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Five creature-type themes anchor the format; changelings connect them.",
-    "Build a dependable two-color base before considering a splash.",
-    "Check creature types as well as individual card strength."
+    "Changelings fit every creature-type deck."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Merfolk",
-      "plan": "Tap creatures for value.",
-      "detail": "Convoke turns a developed board into mana."
+      "plan": "Use creatures to help cast spells.",
+      "detail": "Convoke lets your creatures help pay for spells."
     },
     {
       "colors": "BR",
       "name": "Goblins",
       "plan": "Use blight and death triggers.",
-      "detail": "Expendable creatures help absorb the cost of your payoffs."
+      "detail": "Put blight counters on creatures you can afford to lose."
     },
     {
       "colors": "GW",
       "name": "Kithkin",
-      "plan": "Build a wide board.",
-      "detail": "Team bonuses reward keeping several creatures in play."
+      "plan": "Go wide with Kithkin.",
+      "detail": "Team-wide boosts get better with more Kithkin."
     },
     {
       "colors": "UR",
       "name": "Elementals",
       "plan": "Cast spells with mana value four or more.",
-      "detail": "Ramp helps reach the expensive spells that reward this deck."
+      "detail": "Take ramp if you need to cast those spells earlier."
     },
     {
       "colors": "BG",
       "name": "Elves",
-      "plan": "Fill and reuse your graveyard.",
-      "detail": "Self-mill supports creature recursion and graveyard payoffs."
+      "plan": "Mill and return creatures.",
+      "detail": "Self-mill fills your graveyard with creatures to bring back."
     }
   ],
   "mechanics": [
@@ -46,20 +44,20 @@
     },
     {
       "name": "Blight",
-      "text": "Put the specified number of −1/−1 counters on one creature you control."
+      "text": "Put the stated number of −1/−1 counters on one of your creatures."
     },
     {
       "name": "Vivid",
-      "text": "Counts the colors among permanents you control, not the colors of mana you can produce."
+      "text": "Count the colors of permanents you control."
     }
   ],
   "sources": [
     {
-      "label": "Wizards of the Coast",
+      "label": "Wizards draft guide",
       "url": "https://magic.wizards.com/en/news/feature/lorwyn-eclipsed-prerelease-guide"
     },
     {
-      "label": "ECL mechanics",
+      "label": "Wizards mechanics",
       "url": "https://magic.wizards.com/en/news/feature/lorwyn-eclipsed-mechanics"
     }
   ],
@@ -128,5 +126,6 @@
       "wins": 242725,
       "games": 432368
     }
-  }
+  },
+  "copyReviewedAt": "2026-12-11"
 }

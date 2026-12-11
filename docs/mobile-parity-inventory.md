@@ -1,28 +1,21 @@
-# December 11, 2026: refreshed web/native source comparison (PR #2117)
+# Presenting partner implementation (PR #2117)
 
-Compared the current web and native player-facing sources and the historical parity
-inventory. This review is **source-only**, not installed-store-build or physical-device
-acceptance. The presenting-partner changes are proposed in this PR; production
-delivery remains disabled and no real campaign has been booked.
+The presenting-partner variant adds matching web and native credit, responsive banners, compact results and leaderboard attribution. Existing seven-slot bookings remain separate. Preserve the merged parity corrections below. Database validation, rendered acceptance and an explicitly authorized delivery/release are separate gates; no live campaign has been booked in this PR.
 
-| Surface | Finding | Action |
-| --- | --- | --- |
-| Daily home | Same headline, three-format order, completion scores, play/result actions and post-completion Practice handoff. | Retain. |
-| Gameplay and reveal | Difficulty is internal on both platforms. Trophy pick, decklist, saved support, peer percentages, prior picks, reporting and recap are covered by the existing parity contracts. | Correct #1958 reference; add non-rendering regressions with supplied rating metadata. Do not expose internal bands. |
-| Results and sharing | Native includes explicit guest score-to-leaderboard recovery, single/all-three Daily sharing, and next-Daily handoff. | Verify the new release candidate, including signed-in and guest flows. |
-| Practice | Same three modes and core descriptions. Web additionally advertises “Now includes Star Trek.” Native has no current-set callout on this screen. Native Elite buttons lead via Membership rather than web checkout. | Consider server-derived current-set callout (avoid hard-coded stale native copy); preserve store-safe purchase routing. |
-| Custom Practice | Same heading, explanatory sentence, set selection, presets, filter recovery, clear filters and start controls. Native already handles pending filters and “Check again.” | Retain and validate filters after an actual corpus refresh. |
-| Leaderboards | Same three format/period filters, season explanation, rating and average. Web includes public showcase achievement marks and format-specific Play/Practice links; native row type omits showcase_achievement and native list has no equivalent bottom actions. | Restore achievement and contextual action parity in a follow-up; no change to ranking or season scoring. Daily row day count is a lower-priority presentation difference. |
-| Language | Native sign-in success still says “Today's guest Daily was validated for this account.” Web guest handoff uses “Add your score to the leaderboard.” Native account-settings subtitles such as “Personalize your Pack One experience” and “Communications and visibility” are generic. | Prefer plain, outcome-specific copy, e.g. “Your Daily score is now on the leaderboard” only when ranking is confirmed; “Display name and card size”; “Emails and privacy.” |
-| Set guides | Star Trek (trk) is in native GUIDE_IDS; guides deliberately open canonical web content. | Retain; don't duplicate editorial content in the binary. |
-| My Pack One, Insights and membership | Existing December 1 redesign and grouped Practice difficulty summaries are in native source. Private aggregate difficulty and selected Practice filters are not per-pick gameplay labels. Platform billing/restore and account navigation differences are intentional. | Verify actual account states, subscriptions and compact histories on a signed candidate. |
-| Sponsorship | Explicit presenting header, responsive graphic banner, compact results and reserved leaderboard attribution now have proposed web/native renderers and campaign controls. Existing seven-slot packages remain separate. | Verify schema, eligibility, event issuance, responsive layouts, large text and screen readers using fictional artwork before authorizing real assets or delivery. |
+---
 
-Remaining work is tracked separately from the already identified post-build native
-changes. Source review does not imply the listed changes have reached iOS 1.7 or
-Android 1.0. Do not merge this PR until checks and review pass; do not activate
-sponsorship, attach a store binary or submit a release on the strength of this
-source comparison.
+# December 11, 2026: verified parity differences (PR #2120)
+
+Only actual web/native differences are addressed here. No general copy redesign.
+Source implementation is not installed store/device acceptance.
+
+- Verified score registration: native adds the web's “Score added to today's leaderboard” confirmation, with standing when available and View leaderboard. It requires server-verified eligibility, the same run/account and current Daily.
+- Guest score action: use the website's button wording, including display-name attention.
+- Leaderboards: same canonical showcased achievement marks, days played in all periods, Play today's selected format and capability-aware Practice actions.
+- Sharing: dedicated Copy result and Copy all 3, using the same payload as Share; native share sheet stays intact.
+- Practice: newest actually playable Custom Practice set is announced dynamically on both platforms; no static set name. Native Upgrade to Elite routes to Membership only where the store supports purchase.
+- Difficulty: #1958 remains internal; no gameplay difficulty label.
+- Sponsorship: separate presenting-partner work remains under #2117 and requires its own acceptance. No delivery or store release authorized.
 
 ---
 
@@ -179,7 +172,7 @@ The last signed Android build, Internal Testing **1.0/100925**, was built from `
 | Web change | Native state | Evidence |
 | --- | --- | --- |
 | Score review and saved model support (0daa5910, 8dd1c68e) | **Implemented** | Reveal shows the trophy pick, your pick and the model's next card, each with saved score, model support (including the trophy pick) and players' picks. Scoring copy, drafter sentences and the all-cards list match the web. `mobile/src/reveal.ts` is checked against `draft-run-reveal.mjs` and `draft-run-feedback.mjs` in `mobile/tests/reveal-parity.test.mjs`. |
-| Per-pick difficulty (#1958, superseded by the v7 release) | **Internal on both platforms** | The closed, unmerged draft #1958 explicitly specified internal difficulty. The current web and native gameplay screens do not render the answered-pick difficulty metadata. Do not add a difficulty badge, score explanation label or recap label. The deliberate Practice filter and aggregate Insights surfaces are separate. |
+| Per-pick difficulty (#1958, superseded by the v7 release) | **Internal on both platforms** | The closed, unmerged draft #1958 specified internal difficulty. Neither gameplay screen renders the answered-pick metadata; do not expose it. Custom Practice filters and aggregate Insights are separate. |
 | Next highest on a trophy match (#1297) | **Implemented** | Same `revealCardChoices` labels as the web. |
 | Per-card players' picks (#1295) | **Implemented** | `card_pick_pct` from the Daily stats read; cards nobody picked show 0%. |
 | Trophy drafter decklist and 17Lands draft link (0daa5910, #1341) | **Implemented** | `See the trophy drafter’s deck` appears only when the server sends `deckAvailable`. The sheet loads `GET /draft/v1/runs/:id/deck?round=` on open, shows curve, groups, tags, sideboard, source and license, and a canonical 17Lands draft link. Mounted test plus `mobile/tests/trophy-deck.test.mjs` on a real catalog deck. |
@@ -320,10 +313,10 @@ Automated browser evidence for this candidate emits screenshots for compact auth
 | External credential reset remains canonical HTTPS | Avoids exposing reset credentials to interceptable custom schemes. |
 | Advertising is restricted to Daily home | iOS 1.2 permits only AdMob after consent and a verified eligible account (or guest); Android keeps its Daily-home affiliate fallback; all per-card links are retired. |
 | No per-card shopping links | Web Draft Run and set archives retire these links in PR #1602; native cards retire them in iOS 1.2/Android source. Card zoom still works. |
-| No Elite upgrade button on native Practice | The web shows `Upgrade to Elite` on locked premium cards (#1299). Android has no Play billing, so native shows `Pack One Elite required` and the Membership link instead. |
-| One Share button instead of Share plus Copy | The OS share sheet already offers copy; adding a clipboard module would change native dependencies for no user-visible gain. |
+| Platform-specific Elite upgrade availability | Native uses `Upgrade to Elite` on supported storefronts and routes to native Membership, not web checkout. Where Play Billing is disabled, `Pack One Elite required` and Membership remain the safe fallback. |
+| Native sharing | Both platforms now have explicit Share and Copy result/all-three actions in the proposed release; native Share uses the OS sheet and Copy uses SDK-57 Clipboard. |
 | Custom Practice single-choice filters open a list instead of a browser dropdown (#1992) | The web uses a native `<select>` for Rarity. React Native has no cross-platform select, so the app shows the current choice in a row that opens a list of options with an "Any" choice. Multiple-choice filters are checkboxes on both. Saved choices use device secure storage instead of browser storage. Everything else (the latest set chosen by default, with other sets in a searchable picker that opens as a bottom sheet in the app and a dialog on the web, presets, groups, card and creature-type search, live count, not-enough message, no sharing for filtered runs, "Change Filters for Another Run") matches the web. The owner checked Custom Practice on real phones before the December 7, 2026 Android Production release. Larger text and screen-reader checks haven't been recorded. |
-| No dated new-set callout on Practice | The web's `Now includes Star Trek.` line is hand-updated at each set launch; in a binary it would go stale between builds. |
+| Live Practice announcement | Web and native use the same read-only public catalog mode for the newest released set actually eligible for single-set Custom Practice. Hide when unavailable; never hard-code a release name. |
 | Public-profile reads omit native account credentials | Public visibility is server-authoritative and should not create guest/native identity side effects. |
 | iPad uses bounded responsive content widths rather than a separate product fork | Practice, Draft Run/results, article surfaces and other first-class screens are bounded; physical portrait/landscape acceptance is still required. |
 

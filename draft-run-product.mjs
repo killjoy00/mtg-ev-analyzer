@@ -14,7 +14,7 @@ import {openTrophyDeck} from './trophy-deck-dialog.mjs?v=4';
 import { dailyResetCue, nextGameDateBoundary } from './game-date.mjs';
 import {completedAllDailies,nextUnfinishedDaily} from './today-status.mjs';
 import {sharedRunAppPath,sharedRunInvitationId} from './shared-run-links.mjs';
-import {dismissSetRefresher,installSetGuides,setRefresherButton} from './set-guides.mjs?v=2';
+import {dismissSetRefresher,installSetGuides,setRefresherButton} from './set-guides.mjs?v=3';
 
 const base = () => String(window.PACK1_API?.draftRunUrl||'').replace(/\/$/,'');
 const webClientBuild=()=>new URL(import.meta.url).searchParams.get('v')||null;

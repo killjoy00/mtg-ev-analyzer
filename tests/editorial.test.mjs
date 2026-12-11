@@ -133,8 +133,8 @@ const practiceHub = await readFile('practice/index.html','utf8');
 assert.match(practiceHub, /<title>Practice · Pack One<\/title>/);
 assert.match(practiceHub, /Play as many regular Draft Runs as you want with a free account\. <a href="\/elite\/\?from=practice_intro">Elite<\/a> adds custom set practice and unlimited Powered Cube runs\./, 'Practice hero explains free and Elite modes accurately');
 assert.doesNotMatch(practiceHub, /With Elite, you can also practice Powered Cube or choose your sets/, 'old longer Practice hero copy is removed');
-assert.match(practiceHub, /src="\/practice-page\.mjs\?v=13"/,'Practice entrypoint must use the same versioned module across navigations');
-assert.match(practiceHub, /href="\/practice\.css\?v=5"/);
+assert.match(practiceHub, /src="\/practice-page\.mjs\?v=14"/,'Practice entrypoint must use the same versioned module across navigations');
+assert.match(practiceHub, /href="\/practice\.css\?v=6"/);
 const practicePage = await readFile('practice-page.mjs','utf8');
 assert.match(practiceHub, /<h2>Regular Draft Run<\/h2>/);
 assert.match(practiceHub, /<h2>Powered Cube<\/h2>/);
@@ -175,7 +175,7 @@ assert.match(method, /See the <a href="\/terms\/">Terms<\/a> for full attributio
 assert.doesNotMatch(method, /No endorsement is implied|card rights remain with their owners/i);
 const sets = await readFile('sets/index.html','utf8');
 assert.match(sets, /id="set-archive-grid"/);
-assert.match(sets, /\/sets\/catalog\.mjs\?v=7/, 'Set catalog changes invalidate cached module');
+assert.match(sets, /\/sets\/catalog\.mjs\?v=8/, 'Set catalog changes invalidate cached module');
 {
   // Crawlers must reach every guide from the served HTML, not only from the API-built catalog.
   const {GUIDE_IDS} = await import('../set-guides.mjs');

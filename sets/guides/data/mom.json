@@ -3,76 +3,75 @@
   "name": "March of the Machine",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Battles compete with opponents for your combat damage.",
-    "Convoke rewards cheap creatures and tokens.",
-    "Incubators need additional mana to become creatures."
+    "A battle is worth attacking when its reward is better than damaging your opponent.",
+    "Cheap creatures and tokens help pay convoke costs."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Knights",
-      "plan": "Attack with Knight support.",
-      "detail": "Use tempo to clear blockers."
+      "plan": "Attack with Knights.",
+      "detail": "Use bounce and other tempo plays to clear blockers."
     },
     {
       "colors": "UB",
       "name": "Graveyard control",
-      "plan": "Trade and reuse resources.",
-      "detail": "Removal buys time."
+      "plan": "Trade and recur cards.",
+      "detail": "Removal buys time to use your graveyard."
     },
     {
       "colors": "BR",
       "name": "Sacrifice",
-      "plan": "Spend expendable creatures.",
-      "detail": "Tokens supply fodder."
+      "plan": "Sacrifice creatures.",
+      "detail": "Tokens give you extra fodder."
     },
     {
       "colors": "RG",
       "name": "Battles",
-      "plan": "Attack and defeat battles.",
-      "detail": "Use strong combat creatures."
+      "plan": "Attack battles.",
+      "detail": "Draft creatures that can get through blockers."
     },
     {
       "colors": "GW",
       "name": "Counters",
-      "plan": "Grow your board.",
-      "detail": "Protect upgraded threats."
+      "plan": "Grow creatures with counters.",
+      "detail": "Protect creatures carrying your counters."
     },
     {
       "colors": "WB",
       "name": "Phyrexians",
-      "plan": "Build Phyrexian synergies.",
-      "detail": "Incubation supplies creatures."
+      "plan": "Draft Phyrexians.",
+      "detail": "Transformed Incubators count as Phyrexians."
     },
     {
       "colors": "UR",
       "name": "Convoke",
-      "plan": "Turn creatures into mana.",
-      "detail": "Token makers support spells."
+      "plan": "Use tokens to pay convoke costs.",
+      "detail": "Cheap token makers let you cast expensive convoke spells sooner."
     },
     {
       "colors": "BG",
       "name": "Incubate",
-      "plan": "Build and transform Incubators.",
-      "detail": "Plan your mana expenditure."
+      "plan": "Make Incubator tokens.",
+      "detail": "Leave mana to transform them when you need a blocker."
     },
     {
       "colors": "RW",
       "name": "Backup",
-      "plan": "Support an aggressive curve.",
-      "detail": "Use temporary abilities in combat."
+      "plan": "Attack with backup creatures.",
+      "detail": "Give backup abilities to creatures that can attack this turn."
     },
     {
       "colors": "GU",
       "name": "Transform",
-      "plan": "Reward transforming permanents.",
-      "detail": "Incubators help enable payoffs."
+      "plan": "Transform permanents.",
+      "detail": "Incubators can trigger abilities that reward transforming."
     }
   ],
   "mechanics": [],
   "sources": [
     {
-      "label": "Draftsim format guide",
+      "label": "Draftsim draft guide",
       "url": "https://draftsim.com/mtg-mom-draft-guide/"
     }
   ],
@@ -141,5 +140,6 @@
       "wins": 417619,
       "games": 743601
     }
-  }
+  },
+  "copyReviewedAt": "2026-12-11"
 }

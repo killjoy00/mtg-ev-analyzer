@@ -3,76 +3,74 @@
   "name": "Avatar: The Last Airbender",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Allies and Lessons connect several color pairs.",
-    "Earthbending gives lands a combat role.",
-    "Choose a coherent aggressive or ramp plan."
+    "Earthbending turns lands into creatures. Be careful when attacking with a land you still need."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Flyers",
-      "plan": "Attack through the air.",
-      "detail": "Use ground creatures to defend."
+      "plan": "Attack with flyers.",
+      "detail": "Block on the ground."
     },
     {
       "colors": "UB",
       "name": "Draw two",
-      "plan": "Draw extra cards.",
-      "detail": "Build around repeatable card flow."
+      "plan": "Draw two cards in a turn.",
+      "detail": "Repeatable card draw gives you more triggers."
     },
     {
       "colors": "BR",
       "name": "Fire Nation",
-      "plan": "Apply early pressure.",
-      "detail": "Use firebending to support attacks."
+      "plan": "Attack early.",
+      "detail": "Firebending gives you mana during combat."
     },
     {
       "colors": "RG",
       "name": "Earth Rumble",
-      "plan": "Ramp into large threats.",
-      "detail": "Earthbending supports your combat plan."
+      "plan": "Ramp into big creatures.",
+      "detail": "Earthbend lands to help in combat."
     },
     {
       "colors": "GW",
       "name": "Allies",
-      "plan": "Develop an Ally team.",
-      "detail": "Prioritize creatures that reinforce the board."
+      "plan": "Draft Allies that work well together.",
+      "detail": "Look for Allies that reward you for playing more of them."
     },
     {
       "colors": "WB",
       "name": "Sacrifice",
-      "plan": "Spend expendable creatures.",
-      "detail": "Tokens supply sacrifice outlets."
+      "plan": "Sacrifice creatures.",
+      "detail": "Make tokens to sacrifice instead of losing your best creatures."
     },
     {
       "colors": "UR",
       "name": "Combat Lessons",
       "plan": "Cast spells during combat.",
-      "detail": "Lessons support spell-based payoffs."
+      "detail": "Lessons trigger cards that reward casting spells."
     },
     {
       "colors": "BG",
       "name": "Counters",
-      "plan": "Grow creatures permanently.",
-      "detail": "Combine counters with durable threats."
+      "plan": "Build around +1/+1 counters.",
+      "detail": "Put counters on creatures that are hard to block or remove."
     },
     {
       "colors": "RW",
       "name": "Go wide",
-      "plan": "Attack with many creatures.",
-      "detail": "Team boosts turn numbers into damage."
+      "plan": "Attack with several creatures.",
+      "detail": "Team-wide pumps make cheap creatures and tokens dangerous."
     },
     {
       "colors": "GU",
       "name": "Ramp and Lessons",
-      "plan": "Build mana and card advantage.",
-      "detail": "Lessons keep resources flowing."
+      "plan": "Ramp into bigger spells.",
+      "detail": "Lessons help you keep drawing cards."
     }
   ],
   "mechanics": [],
   "sources": [
     {
-      "label": "Wizards of the Coast",
+      "label": "Wizards draft guide",
       "url": "https://magic.wizards.com/en/news/feature/avatar-the-last-airbender-prerelease-guide"
     }
   ],
@@ -141,5 +139,6 @@
       "wins": 242527,
       "games": 429425
     }
-  }
+  },
+  "copyReviewedAt": "2026-12-11"
 }

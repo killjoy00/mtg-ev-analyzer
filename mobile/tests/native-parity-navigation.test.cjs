@@ -57,9 +57,12 @@ test('season leaderboard renders rating, average and one-day eligibility while r
     const native=Object.fromEntries(['Pressable','Text','View','ActivityIndicator'].map(name=>[name,host(name)]));
     const load=compiler({
       'react-native':{...native,StyleSheet:{create:x=>x},FlatList:props=>React.createElement('FlatList',props,
-        props.ListHeaderComponent,props.data.map(item=>React.createElement(React.Fragment,{key:item.rank},props.renderItem({item}))))},
+        props.ListHeaderComponent,props.data.map(item=>React.createElement(React.Fragment,{key:item.rank},props.renderItem({item}))),props.ListFooterComponent)},
       'expo-router':{useLocalSearchParams:()=>({period:'all'}),router:{push:()=>{}}},
+      'expo-image':{Image:host('Image')},
       '@/src/components/DirectSponsor':{LeaderboardSponsor:host('LeaderboardSponsor')},
+      '@/src/storage/session':{readSession:async()=>null,subscribeSession:()=>()=>{}},
+      '../../../achievement-icons.mjs':await import('../../achievement-icons.mjs'),
       '@/src/components/Text':{Text:native.Text},
       '@/src/components/ScreenArea':{ScreenArea:host('SafeAreaView')},
       '@/src/components/AboutLink':{AboutLink:()=>null},
@@ -69,16 +72,23 @@ test('season leaderboard renders rating, average and one-day eligibility while r
       '@/src/api/leaderboard':{loadDraftRunLeaderboard:async period=>{
         calls.push(period);
         return {period:'season',start:'2026-09-01',today:'2026-10-01',scoring:scored?{version:'conservative-season-v1'}:null,
-          rows:[{rank:1,display_name:'Example Player',score:34.6,days:1,...(scored?{rating:34.627,average_score:40}:{})}]};
+          rows:[{rank:1,display_name:'Example Player',score:34.6,days:1,showcase_achievement:'perfect',...(scored?{rating:34.627,average_score:40}:{})}]};
       }},
     });
-    const Screen=load('src/screens/leaderboard.tsx').default;
+    const board=load('src/screens/leaderboard.tsx');
+    const Screen=board.default;
+    assert.equal(board.leaderboardPracticeAction('latest',['custom_corpus']).pathname,'/custom-practice');
+    assert.deepEqual(board.leaderboardPracticeAction('powered-cube',['unlimited_cube_practice']).params,{mode:'practice',environment:'powered-cube'});
+    assert.deepEqual(board.leaderboardPracticeAction('powered-cube',[]).params,{mode:'practice',environment:'mixed'});
     let root;
     try {
       await act(async()=>{root=Renderer.create(React.createElement(Screen));await flush();});
       const rendered=text(root.toJSON());
       assert.deepEqual(calls,['season']);
       assert.doesNotMatch(rendered,/All time|NaN/);
+      assert.match(rendered,/Play today’s Draft Run/);
+      assert.ok(root.root.findAllByType('View').some(node=>/Perfect 100 achievement/.test(node.props.accessibilityLabel||'')));
+      assert.ok(root.root.findAllByType('Image').some(node=>node.props.source?.uri?.startsWith('data:image/svg+xml')));
       if(scored) {
         assert.match(rendered,/RATING/);
         assert.match(rendered,/Avg\s+40.0/);

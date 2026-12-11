@@ -544,6 +544,10 @@ export async function loadCachedCustomSetMetadata(query,version,day=gameDateKey(
   }
   throw servingCacheUnavailable();
 }
+export async function loadCurrentPracticeSet(query,version,day=gameDateKey()) {
+  const latest=(await loadCachedCustomSetMetadata(query,version,day))[0];
+  return latest&&typeof latest.set_name==='string'&&latest.set_name.trim()?{set_id:latest.set_id,set_name:latest.set_name}:null;
+}
 export async function selectCachedDatabaseRun(query,version,seed,environment='mixed',options={}) {
   // Historical/Daily generation remains on its established selector.
   if(options.daily||options.selectionVersion&&options.selectionVersion!==DRAFT_RUN_SELECTION_VERSION)
