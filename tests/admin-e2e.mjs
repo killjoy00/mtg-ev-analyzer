@@ -344,8 +344,8 @@ try {
   await page.getByLabel('Find a set').fill('');
   for(const width of [320,390,1440]){await page.setViewportSize({width,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await page.screenshot({path:`artifacts/ui-corpus-${width}.png`,fullPage:true});}
   await page.locator('#admin-overview-link').click();
-  await page.getByText('Other admin tools',{exact:true}).click();
-  await page.locator('.overview-more .overview-tools a[href="?area=users"]').click();
+  await page.locator('#admin-primary-nav a[href="?area=players"]').click();
+  await page.getByRole('link',{name:'Account directory',exact:true}).click();
   await page.getByRole('heading',{name:'Users',exact:true}).waitFor();
   assert.ok((await page.getByText('Find accounts, see what they have played',{exact:false}).innerText()).includes('Guest play'));
   assert.equal(await page.locator('#user-rows tr').count(),2);
@@ -512,8 +512,8 @@ try {
   for(const width of [320,390,1440]){await page.setViewportSize({width,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await page.screenshot({path:`artifacts/ui-users-${width}.png`,fullPage:true});}
   await page.getByRole('button',{name:'Close'}).click();
   await page.locator('#admin-overview-link').click();
-  await page.getByText('Other admin tools',{exact:true}).click();
-  await page.locator('.overview-more a[href="?area=campaign-links"]').click();
+  await page.locator('#admin-primary-nav a[href="?area=growth"]').click();
+  await page.getByRole('link',{name:'Create a tracked link',exact:true}).click();
   await page.getByRole('heading',{name:'Campaign Links',exact:true}).waitFor();
   const campaignPanel=page.locator('[data-panel="campaign"]');
   const publishedCampaigns=JSON.parse(fs.readFileSync(new URL('../campaign-links.json',import.meta.url),'utf8'));
@@ -560,8 +560,8 @@ try {
   assert.equal(await campaignPanel.getByRole('button',{name:'Copy JSON entry'}).isDisabled(),true);
 
   await page.locator('#admin-overview-link').click();
-  await page.getByText('Other admin tools',{exact:true}).click();
-  await page.locator('.overview-more .overview-tools a[href="?area=creator-challenges"]').click();
+  await page.locator('#admin-primary-nav a[href="?area=publishing"]').click();
+  await page.locator('a[href="?area=creator-challenges"]').first().click();
   await page.getByRole('heading',{name:'Creator Challenges',exact:true}).waitFor();
   const creatorPanel=page.locator('[data-panel="creator"]');
   await creatorPanel.getByText('2 creator challenge(s).',{exact:true}).waitFor();
