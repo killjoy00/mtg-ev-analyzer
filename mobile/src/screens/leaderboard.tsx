@@ -95,7 +95,7 @@ function achievementMark(id?: string | null) {
 }
 export function leaderboardPracticeAction(environment: DailyEnvironment, capabilities: readonly string[]) {
   if(environment==='latest'&&capabilities.includes('custom_corpus'))return {label:'Choose sets for practice',pathname:'/custom-practice' as const};
-  const practiceEnvironment=environment==='powered-cube'&&capabilities.includes('unlimited_cube_practice')?'powered-cube':'mixed';
+  const practiceEnvironment: 'powered-cube'|'mixed'=environment==='powered-cube'&&capabilities.includes('unlimited_cube_practice')?'powered-cube':'mixed';
   return {label:'Practice',pathname:'/draft-run' as const,params:{mode:'practice',environment:practiceEnvironment}};
 }
 function RankingRow({
@@ -349,7 +349,7 @@ function LeaderboardScreen() {
         ListFooterComponent={(
           <View style={styles.boardActions}>
             <Pressable accessibilityRole="button" onPress={()=>router.push({pathname:'/draft-run',params:{environment}})} style={styles.retryButton}>
-              <Text style={styles.retryText}>Play today’s {dailyTitle}</Text>
+              <Text style={styles.retryText}>{`Play today’s ${dailyTitle}`}</Text>
             </Pressable>
             <Pressable accessibilityRole="button" onPress={()=>practiceAction.pathname==='/custom-practice'?router.push('/custom-practice'):router.push({pathname:'/draft-run',params:practiceAction.params})} style={styles.practiceButton}>
               <Text style={styles.practiceButtonText}>{practiceAction.label}</Text>

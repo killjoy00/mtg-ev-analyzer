@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {customSetsFromSnapshot,customPracticeFromSnapshot,selectCachedDatabaseRun,loadCachedCustomSetMetadata} from '../worker/draft-run-selection.mjs';
+import {customSetsFromSnapshot,customPracticeFromSnapshot,selectCachedDatabaseRun,loadCachedCustomSetMetadata,loadCurrentPracticeSet} from '../worker/draft-run-selection.mjs';
 
 const snapshot={id:'1',revision:'1',metadata:[{set_id:'hob',release_date:'2020-01-01',status:'Live',regular_run:true,set_name:'HOB'}],
   groups:Array.from({length:8},(_,i)=>['medium','hard'].map(band=>({set_id:'hob',pick_number:i+1,band,n:100,sources:16}))).flat()};
@@ -35,4 +35,18 @@ test('persistent revision churn is bounded and returns a retryable error',async(
   const query=async sql=>sql.includes('pack1_serving_snapshot')?(builds++,{rows:[{snapshot}]}):{rows:[{revision:'2'}]};
   await assert.rejects(loadCachedCustomSetMetadata(query,'v'),e=>e.status===503);
   assert.equal(builds,2);
+});
+
+test('current Practice callout follows the newest eligible set, not candidate or future corpus entries',async()=>{
+  const s=structuredClone(snapshot);
+  s.metadata.push(
+    {set_id:'new',release_date:'2026-08-01',status:'Live',regular_run:true,set_name:'Fixture new set'},
+    {set_id:'thin',release_date:'2026-09-01',status:'Live',regular_run:true,set_name:'Incomplete set'},
+    {set_id:'candidate',release_date:'2026-09-02',status:'Candidate',regular_run:true,set_name:'Candidate set'},
+    {set_id:'future',release_date:'2027-01-01',status:'Live',regular_run:true,set_name:'Future set'});
+  for(const set_id of ['new','candidate','future'])s.groups.push(...snapshot.groups.map(g=>({...g,set_id})));
+  const query=async sql=>sql.includes('pack1_serving_snapshot')?{rows:[{snapshot:s}]}:{rows:[{revision:s.revision}]};
+  assert.deepEqual(await loadCurrentPracticeSet(query,'v','2026-09-25'),{set_id:'new',set_name:'Fixture new set'});
+  assert.deepEqual(await loadCurrentPracticeSet(query,'v','2026-01-01'),{set_id:'hob',set_name:'HOB'});
+  assert.equal(await loadCurrentPracticeSet(query,'v','2019-01-01'),null);
 });

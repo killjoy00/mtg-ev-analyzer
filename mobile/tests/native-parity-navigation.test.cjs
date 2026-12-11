@@ -74,7 +74,11 @@ test('season leaderboard renders rating, average and one-day eligibility while r
           rows:[{rank:1,display_name:'Example Player',score:34.6,days:1,showcase_achievement:'perfect',...(scored?{rating:34.627,average_score:40}:{})}]};
       }},
     });
-    const Screen=load('src/screens/leaderboard.tsx').default;
+    const board=load('src/screens/leaderboard.tsx');
+    const Screen=board.default;
+    assert.equal(board.leaderboardPracticeAction('latest',['custom_corpus']).pathname,'/custom-practice');
+    assert.deepEqual(board.leaderboardPracticeAction('powered-cube',['unlimited_cube_practice']).params,{mode:'practice',environment:'powered-cube'});
+    assert.deepEqual(board.leaderboardPracticeAction('powered-cube',[]).params,{mode:'practice',environment:'mixed'});
     let root;
     try {
       await act(async()=>{root=Renderer.create(React.createElement(Screen));await flush();});
