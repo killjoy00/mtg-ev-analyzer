@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {audienceMarkup,cohortGrid,acquisitionSourceRows,acquisitionSourceMarkup,validPeriod,reportPeriod,reportRange} from '../admin/analytics-reports.mjs';
+import {audienceMarkup,cohortGrid,acquisitionSourceRows,acquisitionSourceMarkup,validPeriod,reportPeriod,reportRange,registrationActivationMarkup,calibrationMarkup} from '../admin/analytics-reports.mjs';
 import {AUDIENCE_METRICS_SQL} from '../worker/measurement-admin.mjs';
 test('audience and habit reports have identical eligible population and exclude incomplete today',()=>{
  const source=readFileSync(new URL('../worker/measurement-admin.mjs',import.meta.url),'utf8');
@@ -28,4 +28,17 @@ test('source acquisition includes cohort-only sources and uses summed denominato
 test('period preference accepts only supported presets, with Pacific ranges',()=>{
  assert.equal(validPeriod('90'),90);assert.equal(validPeriod('1000'),null);assert.equal(reportPeriod('?days=7'),7);assert.equal(reportPeriod('?days=bad',30),30);
  assert.deepEqual(reportRange(7,new Date('2026-12-11T02:00:00Z')),{from:'2026-12-04',to:'2026-12-10'});
+});
+
+test('account follow-up preserves unknown attribution and reconciles mature categories',()=>{
+ const row={source:'unknown',registrations:10,mature:8,unlinked:2,previously_played:1,same_day:2,later_in_week:1,no_observed_first_daily:2};
+ assert.match(registrationActivationMarkup([row]),/Unknown/);assert.match(registrationActivationMarkup([row]),/Same-day play does not prove/);
+ assert.match(registrationActivationMarkup([{...row,mature:7}]),/could not be reconciled/);
+ assert.match(registrationActivationMarkup(null),/unavailable/);
+});
+test('historical prediction display shows matched coverage and explicit differences',()=>{
+ const row={environment:'mixed',slot:'normal',model_version:'fixture',policy_version:'fixture-policy',model_hash:'123456789',calendar_hash:'abcdefghij',answers:20,expected_trophy_pct:60,measured_trophy_pct:50,expected_grade:80,measured_grade:75};
+ const html=calibrationMarkup({eligible_answers:40,matched_answers:20,rows:[row]});assert.match(html,/20 of 40/);assert.match(html,/60\.0% → 50\.0%/);assert.match(html,/-10\.0 pp/);assert.match(html,/80\.0 → 75\.0/);assert.match(html,/Small sample/);
+ assert.match(calibrationMarkup({eligible_answers:40,matched_answers:21,rows:[row]}),/could not be reconciled/);
+ assert.match(calibrationMarkup(undefined),/unavailable/);
 });
