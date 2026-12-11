@@ -3,15 +3,14 @@
   "name": "Reality Fracture",
   "reviewedAt": "2026-10-22",
   "notes": [
-    "Heartwood tokens help you cast expensive red-green creatures early.",
-    "The allied color pairs are Hexhaven colleges. The enemy pairs are decks built around individual characters."
+    "Heartwood tokens help you cast expensive creatures early."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Fatehold surveil",
-      "plan": "Build around scry and surveil.",
-      "detail": "Repeatable scry or surveil effects give you more triggers."
+      "plan": "Scry and surveil often.",
+      "detail": "Repeatable scry and surveil effects give you more triggers."
     },
     {
       "colors": "UB",
@@ -34,14 +33,14 @@
     {
       "colors": "GW",
       "name": "Vigorbloom life gain",
-      "plan": "Gain life and add +1/+1 counters.",
-      "detail": "Look for creatures that reward one or both."
+      "plan": "Gain life and grow your creatures.",
+      "detail": "Look for cards that reward life gain or +1/+1 counters."
     },
     {
       "colors": "WB",
       "name": "Liliana’s attrition",
       "plan": "Trade small creatures for value.",
-      "detail": "Look for cards that reward your creatures dying."
+      "detail": "Pick creatures that reward you when your creatures die."
     },
     {
       "colors": "UR",
@@ -52,8 +51,8 @@
     {
       "colors": "BG",
       "name": "Garruk’s bestiary",
-      "plan": "Reuse ETB effects.",
-      "detail": "Bring back creatures with useful ETB abilities after trading them off."
+      "plan": "Reuse creatures with good enters abilities.",
+      "detail": "Trade them off and bring them back."
     },
     {
       "colors": "RW",
@@ -64,8 +63,8 @@
     {
       "colors": "GU",
       "name": "Jace’s mastery",
-      "plan": "Keep empowering Jace.",
-      "detail": "Adding loyalty to the same Jace token lets you keep surveilling or drawing cards."
+      "plan": "Empower Jace.",
+      "detail": "Keep adding loyalty so you can surveil or draw cards."
     }
   ],
   "mechanics": [
@@ -88,11 +87,11 @@
   ],
   "sources": [
     {
-      "label": "Wizards of the Coast",
+      "label": "Wizards draft guide",
       "url": "https://magic.wizards.com/en/news/feature/reality-fracture-prerelease-guide"
     },
     {
-      "label": "FRA release notes",
+      "label": "Wizards release notes",
       "url": "https://magic.wizards.com/en/news/feature/reality-fracture-release-notes"
     }
   ],

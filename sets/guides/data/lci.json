@@ -3,8 +3,8 @@
   "name": "The Lost Caverns of Ixalan",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Get on the board early. Cheap artifacts can also be used as craft materials later.",
-    "You descend when a permanent card goes into your graveyard. Tokens don't count. Descend 4 and 8 instead check the number of permanent cards already there."
+    "Get on the board early. Cheap artifacts are useful for craft later.",
+    "You descend when a permanent card goes to your graveyard. Tokens don't count. Descend 4 and 8 count permanent cards already there."
   ],
   "archetypes": [
     {
@@ -16,14 +16,14 @@
     {
       "colors": "UB",
       "name": "Descend control",
-      "plan": "Defend and fill your graveyard.",
-      "detail": "Removal buys time to get the permanent cards you need for descend."
+      "plan": "Control the board and fill your graveyard.",
+      "detail": "Use removal to buy time for descend."
     },
     {
       "colors": "BR",
       "name": "Descend aggro",
-      "plan": "Attack with descend payoffs.",
-      "detail": "Trading nontoken creatures in combat can help you descend."
+      "plan": "Attack and descend.",
+      "detail": "Trading nontoken creatures in combat helps you descend."
     },
     {
       "colors": "RG",
@@ -34,8 +34,8 @@
     {
       "colors": "GW",
       "name": "Counters aggro",
-      "plan": "Grow attackers with counters.",
-      "detail": "Use counters where they'll change combat, rather than just making your biggest creature bigger."
+      "plan": "Attack with bigger creatures.",
+      "detail": "Put counters where they'll help you get through blockers."
     },
     {
       "colors": "WB",
@@ -58,8 +58,8 @@
     {
       "colors": "RW",
       "name": "Tap permanents",
-      "plan": "Tap your own permanents for rewards.",
-      "detail": "Make tokens so you have spare permanents to tap."
+      "plan": "Tap your permanents for bonuses.",
+      "detail": "Tokens give you extra permanents to tap."
     },
     {
       "colors": "GU",
@@ -71,7 +71,7 @@
   "mechanics": [],
   "sources": [
     {
-      "label": "Draftsim format guide",
+      "label": "Draftsim draft guide",
       "url": "https://draftsim.com/mtg-lci-draft-guide/"
     },
     {

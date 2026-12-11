@@ -3,15 +3,14 @@
   "name": "Lorwyn Eclipsed",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Changelings fit every creature-type theme in the set.",
-    "Check which creature types your cards reward before splashing for one."
+    "Changelings fit every creature-type deck."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Merfolk",
-      "plan": "Use Merfolk to help cast spells.",
-      "detail": "Convoke lets creatures contribute mana instead of attacking."
+      "plan": "Use creatures to help cast spells.",
+      "detail": "Convoke lets your creatures help pay for spells."
     },
     {
       "colors": "BR",
@@ -23,7 +22,7 @@
       "colors": "GW",
       "name": "Kithkin",
       "plan": "Go wide with Kithkin.",
-      "detail": "Keep enough Kithkin on the board to make team-wide bonuses worthwhile."
+      "detail": "Team-wide boosts get better with more Kithkin."
     },
     {
       "colors": "UR",
@@ -34,8 +33,8 @@
     {
       "colors": "BG",
       "name": "Elves",
-      "plan": "Reuse creatures from your graveyard.",
-      "detail": "Self-mill gives your recursion spells more targets."
+      "plan": "Mill and return creatures.",
+      "detail": "Self-mill fills your graveyard with creatures to bring back."
     }
   ],
   "mechanics": [
@@ -45,20 +44,20 @@
     },
     {
       "name": "Blight",
-      "text": "Put the specified number of −1/−1 counters on one creature you control."
+      "text": "Put the stated number of −1/−1 counters on one of your creatures."
     },
     {
       "name": "Vivid",
-      "text": "Counts the colors among permanents you control, not the colors of mana you can produce."
+      "text": "Count the colors of permanents you control."
     }
   ],
   "sources": [
     {
-      "label": "Wizards of the Coast",
+      "label": "Wizards draft guide",
       "url": "https://magic.wizards.com/en/news/feature/lorwyn-eclipsed-prerelease-guide"
     },
     {
-      "label": "ECL mechanics",
+      "label": "Wizards mechanics",
       "url": "https://magic.wizards.com/en/news/feature/lorwyn-eclipsed-mechanics"
     }
   ],

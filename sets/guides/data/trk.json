@@ -3,16 +3,16 @@
   "name": "Star Trek",
   "reviewedAt": "2026-12-10",
   "notes": [
-    "Games averaged about nine turns in early 17Lands data. Take cheap creatures and removal.",
-    "Stardates reprints can show up in Draft. Khan, Engineered Evil is a Stardates printing of Sheoldred, the Apocalypse.",
-    "Cloak and Phaser performed well in early 17Lands data, as did The Traveler. For strange new worlds, take differently named lands that help you cast your spells."
+    "Games can end quickly, so prioritize cheap creatures and removal.",
+    "The Traveler is a strong pick, and so is Cloak and Phaser.",
+    "Look out for Stardates reprints: Khan, Engineered Evil is Sheoldred, the Apocalypse."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Spacecraft and Artificers",
-      "plan": "Station Spacecraft.",
-      "detail": "Creatures with useful ETB effects can start charging your ships as soon as they enter."
+      "plan": "Charge your Spacecraft.",
+      "detail": "Creatures with good enters abilities can station a ship as soon as they enter."
     },
     {
       "colors": "UB",
@@ -29,8 +29,8 @@
     {
       "colors": "RG",
       "name": "Away Team Landfall",
-      "plan": "Build around landfall.",
-      "detail": "Pick cards that find extra lands as well as creatures that reward land drops."
+      "plan": "Make extra land drops.",
+      "detail": "Pick cards that find lands and creatures that reward landfall."
     },
     {
       "colors": "GW",
@@ -66,17 +66,17 @@
       "colors": "GU",
       "name": "Strange New Worlds",
       "plan": "Play lands with different names.",
-      "detail": "Take useful Planets and Anomalies, but make sure you can cast your spells."
+      "detail": "Take Planets and Anomalies that help you cast your spells."
     }
   ],
   "mechanics": [
     {
       "name": "Beam me up",
-      "text": "Cast the spell from your graveyard for its beam me up cost and return a creature you control to its owner's hand. Exile the spell afterward. Its mana value doesn't change."
+      "text": "Cast the spell from your graveyard for its beam me up cost and return one of your creatures to its owner's hand. Exile the spell afterward. Its mana value doesn't change."
     },
     {
       "name": "Face a dilemma",
-      "text": "You face a dilemma when you choose one or more modes for a modal spell or ability; choosing multiple modes still counts as one dilemma."
+      "text": "Choose one or more modes on a spell or ability. Choosing several modes still counts as one dilemma."
     },
     {
       "name": "Federation",
@@ -84,15 +84,15 @@
     },
     {
       "name": "Strange new worlds",
-      "text": "Counts your lands with different names, not how many copies of one land you have."
+      "text": "Count your lands with different names."
     },
     {
       "name": "Spacecraft / station",
-      "text": "At sorcery speed, tap another untapped creature you control (even one that just entered) to add charge counters equal to its power. Thresholds unlock abilities and may turn the Spacecraft into a creature; charge counters are not +1/+1 counters."
+      "text": "At sorcery speed, tap another untapped creature you control to add charge counters equal to its power. Even a creature that just entered can station a ship. Charge counters unlock abilities; they aren't +1/+1 counters."
     },
     {
       "name": "Assimilate",
-      "text": "Put the card onto the battlefield under your control, or gain control of it if it's already there. Give it a +1/+1 counter. It becomes a Borg artifact creature, loses its other creature types and keeps its other card types."
+      "text": "Put the card onto the battlefield under your control, or take control of it if it's already there. Give it a +1/+1 counter. It becomes a Borg artifact creature, loses its other creature types and keeps its other card types."
     }
   ],
   "sources": [
@@ -109,15 +109,15 @@
       "url": "https://magic.wizards.com/en/news/feature/collecting-star-trek"
     },
     {
-      "label": "17Lands Premier Draft card statistics",
+      "label": "17Lands card stats",
       "url": "https://www.17lands.com/card_data?expansion=TRK&format=PremierDraft&time_period=ALL_TIME"
     },
     {
-      "label": "Nov 15 17Lands early-format snapshot (MTG Arena Zone)",
+      "label": "MTG Arena Zone: Early draft results",
       "url": "https://mtgazone.com/limited-weekend-update-star-trek-red-alert-the-red-shirts-are-winning/"
     },
     {
-      "label": "Nov 20 17Lands card-level snapshot (MTG Arena Zone)",
+      "label": "MTG Arena Zone: Best and worst cards",
       "url": "https://mtgazone.com/limited-weekend-update-star-trek-over-and-underperformers/"
     }
   ],

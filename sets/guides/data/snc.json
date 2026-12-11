@@ -3,7 +3,7 @@
   "name": "Streets of New Capenna",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Start with two colors and take fixing for your third. The five families share allied-color bases."
+    "Start with two colors and take fixing for your third."
   ],
   "archetypes": [
     {
@@ -16,31 +16,31 @@
       "colors": "WUB",
       "name": "Obscura",
       "plan": "Improve your hand with connive.",
-      "detail": "Discard cards you don't need; discarding a nonland card also grows the creature."
+      "detail": "Discard a nonland card to grow your creature."
     },
     {
       "colors": "UBR",
       "name": "Maestros",
-      "plan": "Use casualty to copy spells.",
-      "detail": "Cheap creatures and tokens let you pay the casualty cost without losing your best threats."
+      "plan": "Copy spells with casualty.",
+      "detail": "Use cheap creatures or tokens for the sacrifice."
     },
     {
       "colors": "BRG",
       "name": "Riveteers",
       "plan": "Attack with blitz creatures.",
-      "detail": "They draw a card when they die after being blitzed."
+      "detail": "You draw a card when they die."
     },
     {
       "colors": "RGW",
       "name": "Cabaretti",
-      "plan": "Build around alliance.",
-      "detail": "Token makers can give you several creatures entering with one spell."
+      "plan": "Trigger alliance.",
+      "detail": "Token makers can give you several triggers at once."
     }
   ],
   "mechanics": [],
   "sources": [
     {
-      "label": "Draftsim format guide",
+      "label": "Draftsim draft guide",
       "url": "https://draftsim.com/mtg-snc-draft-guide/"
     }
   ],

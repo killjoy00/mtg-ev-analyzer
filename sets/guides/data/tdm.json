@@ -3,20 +3,20 @@
   "name": "Tarkir: Dragonstorm",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Start with a two-color base and take fixing as you go. A Dragon isn't much use if you can't cast it."
+    "Start with two colors and take fixing as you go."
   ],
   "archetypes": [
     {
       "colors": "WBG",
       "name": "Abzan endure",
       "plan": "Use endure to grow a creature or make a Spirit.",
-      "detail": "Choose counters for a bigger attacker, or the token if you'd rather have two creatures."
+      "detail": "Choose the Spirit when you'd rather have another creature."
     },
     {
       "colors": "WUR",
       "name": "Jeskai flurry",
-      "plan": "Build around flurry.",
-      "detail": "A low curve makes it easier to cast two spells in the same turn."
+      "plan": "Cast two spells in a turn.",
+      "detail": "Cheap spells help trigger flurry."
     },
     {
       "colors": "UBG",
@@ -28,7 +28,7 @@
       "colors": "WBR",
       "name": "Mardu mobilize",
       "plan": "Attack with mobilize creatures.",
-      "detail": "Warrior tokens are good sacrifice fodder before you lose them at the end of the turn."
+      "detail": "Sacrifice your Warrior tokens before they disappear at the end of the turn."
     },
     {
       "colors": "URG",
@@ -40,7 +40,7 @@
   "mechanics": [],
   "sources": [
     {
-      "label": "Wizards of the Coast",
+      "label": "Wizards draft guide",
       "url": "https://magic.wizards.com/en/news/feature/tarkir-dragonstorm-prerelease-guide"
     }
   ],

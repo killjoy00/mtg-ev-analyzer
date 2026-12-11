@@ -3,7 +3,7 @@
   "name": "Marvel Super Heroes",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Counters and artifact tokens support several decks. Look for cards that work across more than one creature-type theme."
+    "Counters and artifact tokens can fit several decks."
   ],
   "archetypes": [
     {
@@ -22,7 +22,7 @@
       "colors": "BR",
       "name": "Villains",
       "plan": "Draft Villains and Plans.",
-      "detail": "Use tokens to help meet creature-type requirements."
+      "detail": "Tokens can help you meet creature-type requirements."
     },
     {
       "colors": "RG",
@@ -45,14 +45,14 @@
     {
       "colors": "UR",
       "name": "Artifacts",
-      "plan": "Build around artifacts.",
-      "detail": "Token makers help you meet artifact requirements without filling your deck with weak artifacts."
+      "plan": "Make artifacts.",
+      "detail": "Artifact tokens count, so you don't need to draft weak artifacts just to reach your total."
     },
     {
       "colors": "BG",
       "name": "Graveyard creatures",
-      "plan": "Get creatures into your graveyard.",
-      "detail": "Self-mill and cycling help you reach two creature cards."
+      "plan": "Fill your graveyard with creatures.",
+      "detail": "Self-mill and cycling help you get two creature cards there."
     },
     {
       "colors": "RW",
@@ -70,7 +70,7 @@
   "mechanics": [],
   "sources": [
     {
-      "label": "Wizards of the Coast",
+      "label": "Wizards draft guide",
       "url": "https://magic.wizards.com/en/news/feature/marvel-super-heroes-prerelease-guide"
     }
   ],

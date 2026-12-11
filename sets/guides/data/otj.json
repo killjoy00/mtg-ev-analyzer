@@ -3,9 +3,8 @@
   "name": "Outlaws of Thunder Junction",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Plot lets you pay for a card now and cast it on a later turn.",
-    "Removal that targets opposing creatures can also trigger your crime payoffs.",
-    "Green fixing can support a splash."
+    "Plot lets you pay for a card now and cast it later.",
+    "Removal can also trigger your crime cards."
   ],
   "archetypes": [
     {
@@ -17,8 +16,8 @@
     {
       "colors": "UB",
       "name": "Crimes",
-      "plan": "Use targeted spells to commit crimes.",
-      "detail": "Removal can answer a threat and trigger your crime cards at the same time."
+      "plan": "Commit crimes with targeted spells.",
+      "detail": "Removal lets you trigger crime rewards while answering a threat."
     },
     {
       "colors": "BR",
@@ -29,14 +28,14 @@
     {
       "colors": "RG",
       "name": "Ferocious",
-      "plan": "Build around four-power creatures.",
-      "detail": "Look for cheap ways to turn on ferocious instead of relying on expensive finishers."
+      "plan": "Get a four-power creature into play.",
+      "detail": "Look for cheap ways to turn on your four-power rewards."
     },
     {
       "colors": "GW",
       "name": "Mounts",
       "plan": "Attack with saddled Mounts.",
-      "detail": "Make sure you have enough creatures on the ground to saddle them."
+      "detail": "Draft enough creatures to saddle them."
     },
     {
       "colors": "WB",
@@ -65,14 +64,14 @@
     {
       "colors": "GU",
       "name": "Ramp and plot",
-      "plan": "Use ramp and plot to set up big turns.",
-      "detail": "Keep cheap blockers so you can afford to spend time setting up."
+      "plan": "Ramp and plot.",
+      "detail": "Cheap blockers buy you time to set up."
     }
   ],
   "mechanics": [],
   "sources": [
     {
-      "label": "Draftsim format guide",
+      "label": "Draftsim draft guide",
       "url": "https://draftsim.com/mtg-otj-draft-guide/"
     }
   ],

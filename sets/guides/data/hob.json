@@ -2,15 +2,13 @@
   "id": "hob",
   "name": "The Hobbit",
   "reviewedAt": "2026-10-18",
-  "notes": [
-    "The five main decks are built around creature types. Check which type your early picks reward before committing."
-  ],
+  "notes": [],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Humans",
       "plan": "Draw extra cards and recruit.",
-      "detail": "Recruit adds creatures to the board."
+      "detail": "Recruit helps you build a board."
     },
     {
       "colors": "BR",
@@ -22,13 +20,13 @@
       "colors": "BG",
       "name": "Wolves",
       "plan": "Ramp into four-power creatures.",
-      "detail": "Get ferocious online with creatures that are already worth playing."
+      "detail": "Prioritize cheap creatures that turn on ferocious."
     },
     {
       "colors": "RW",
       "name": "Dwarves",
-      "plan": "Enable storied.",
-      "detail": "Artifacts, legendary permanents and Sagas add to your count."
+      "plan": "Build up storied.",
+      "detail": "Artifacts, legendary permanents and Sagas count."
     },
     {
       "colors": "GU",
@@ -40,7 +38,7 @@
   "mechanics": [],
   "sources": [
     {
-      "label": "Wizards of the Coast",
+      "label": "Wizards draft guide",
       "url": "https://magic.wizards.com/en/news/feature/the-hobbit-prerelease-guide"
     }
   ],

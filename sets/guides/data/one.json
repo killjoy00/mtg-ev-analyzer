@@ -3,21 +3,20 @@
   "name": "Phyrexia: All Will Be One",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Corrupted turns on when your opponent has at least three poison counters.",
-    "Oil and poison decks need different cards, but proliferate can support either."
+    "Oil and poison decks both benefit from proliferate."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Artifacts",
-      "plan": "Build around artifacts.",
-      "detail": "Artifact creatures can both attack and count toward your artifact payoffs."
+      "plan": "Attack with artifacts.",
+      "detail": "Artifact creatures also count toward your artifact bonuses."
     },
     {
       "colors": "UB",
       "name": "Proliferate control",
-      "plan": "Control the game with proliferate.",
-      "detail": "Get poison or oil counters in place before filling your deck with proliferate effects."
+      "plan": "Control the board and proliferate.",
+      "detail": "Get poison or oil counters in play first."
     },
     {
       "colors": "BR",
@@ -41,13 +40,13 @@
       "colors": "WB",
       "name": "Corrupted",
       "plan": "Turn on corrupted early.",
-      "detail": "Cheap toxic creatures can get your opponent to three poison counters before the board stalls."
+      "detail": "Aim for three poison counters before the board stalls."
     },
     {
       "colors": "UR",
       "name": "Spells",
       "plan": "Cast noncreature spells.",
-      "detail": "Take spells that trigger your oil and spells-matter creatures."
+      "detail": "Take cheap spells that trigger your creatures' abilities."
     },
     {
       "colors": "BG",
@@ -65,13 +64,13 @@
       "colors": "GU",
       "name": "Proliferate tempo",
       "plan": "Grow your board with proliferate.",
-      "detail": "Get counters in play early so your proliferate spells do something."
+      "detail": "Get counters on your creatures early."
     }
   ],
   "mechanics": [],
   "sources": [
     {
-      "label": "Draftsim format guide",
+      "label": "Draftsim draft guide",
       "url": "https://draftsim.com/mtg-one-draft-guide/"
     }
   ],

@@ -4,8 +4,7 @@
   "reviewedAt": "2026-10-18",
   "notes": [
     "Eerie triggers when an enchantment enters under your control or you fully unlock a Room.",
-    "Delirium needs four card types in your graveyard, not four cards.",
-    "Manifest dread puts one card onto the battlefield face down and another into your graveyard."
+    "Delirium needs four different card types in your graveyard."
   ],
   "archetypes": [
     {
@@ -23,8 +22,8 @@
     {
       "colors": "BR",
       "name": "Sacrifice",
-      "plan": "Turn expendable permanents into value.",
-      "detail": "Take fodder that draws a card or leaves another permanent behind."
+      "plan": "Sacrifice expendable permanents.",
+      "detail": "Look for cards that draw a card or leave something behind when sacrificed."
     },
     {
       "colors": "RG",
@@ -36,7 +35,7 @@
       "colors": "GW",
       "name": "Survival",
       "plan": "Have your survival creatures tapped as your second main phase begins.",
-      "detail": "Attack when it's safe, or use effects that tap them without sending them into combat."
+      "detail": "You can attack or use abilities that tap them without risking them in combat."
     },
     {
       "colors": "WB",
@@ -47,8 +46,8 @@
     {
       "colors": "UR",
       "name": "Rooms",
-      "plan": "Get value out of both doors of a Room.",
-      "detail": "Don't fill your curve with Rooms you can't afford to finish unlocking."
+      "plan": "Unlock both doors of your Rooms.",
+      "detail": "Leave enough mana to cast your other spells."
     },
     {
       "colors": "BG",
@@ -65,14 +64,14 @@
     {
       "colors": "GU",
       "name": "Manifest dread",
-      "plan": "Build around face-down creatures.",
-      "detail": "Look for cards that reward the creatures you make with manifest dread."
+      "plan": "Make face-down creatures.",
+      "detail": "Draft cards that reward manifest dread."
     }
   ],
   "mechanics": [],
   "sources": [
     {
-      "label": "Wizards of the Coast",
+      "label": "Wizards draft guide",
       "url": "https://magic.wizards.com/en/news/feature/duskmourn-house-of-horror-prerelease-and-draft-guide"
     },
     {

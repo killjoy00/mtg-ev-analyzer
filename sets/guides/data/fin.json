@@ -3,15 +3,14 @@
   "name": "Final Fantasy",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Artifacts and legendary creatures fit several decks, so a strong early pick doesn't have to lock you into one pair.",
-    "Equipment and ramp decks still need cheap creatures."
+    "Don't skimp on cheap creatures in Equipment and ramp decks."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Artifacts",
       "plan": "Make artifacts.",
-      "detail": "Artifact tokens count toward artifact bonuses."
+      "detail": "Artifact tokens count too."
     },
     {
       "colors": "UB",
@@ -28,8 +27,8 @@
     {
       "colors": "RG",
       "name": "Landfall",
-      "plan": "Build around landfall.",
-      "detail": "Look for ways to find extra lands without falling behind on creatures."
+      "plan": "Make extra land drops.",
+      "detail": "Look for ways to find lands without falling behind on the board."
     },
     {
       "colors": "GW",
@@ -40,14 +39,14 @@
     {
       "colors": "WB",
       "name": "Sacrifice",
-      "plan": "Turn expendable creatures into value.",
-      "detail": "Use tokens to pay sacrifice costs instead of giving up your best creatures."
+      "plan": "Sacrifice creatures.",
+      "detail": "Make tokens to sacrifice instead of losing your best creatures."
     },
     {
       "colors": "UR",
       "name": "Big noncreatures",
       "plan": "Cast expensive noncreature spells.",
-      "detail": "Take cheap removal or other interaction to get to those spells."
+      "detail": "Take cheap removal to buy time."
     },
     {
       "colors": "BG",
@@ -65,13 +64,13 @@
       "colors": "GU",
       "name": "Town ramp",
       "plan": "Ramp with Towns.",
-      "detail": "Pick expensive spells that are worth spending the early turns ramping."
+      "detail": "Draft big spells worth ramping into."
     }
   ],
   "mechanics": [],
   "sources": [
     {
-      "label": "Wizards of the Coast",
+      "label": "Wizards draft guide",
       "url": "https://magic.wizards.com/en/news/feature/final-fantasy-prerelease-guide"
     }
   ],

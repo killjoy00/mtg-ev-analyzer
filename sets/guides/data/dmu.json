@@ -3,15 +3,15 @@
   "name": "Dominaria United",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Dual lands with basic land types build domain even if you're only casting two colors of spells.",
-    "Cheap kicker spells give you a play early and something to spend mana on later."
+    "Dual lands with basic land types help you reach domain without playing five colors.",
+    "Kicker gives cheap spells a use late in the game."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Tokens and spells",
       "plan": "Make tokens with spells.",
-      "detail": "Team-wide pumps get better when one spell gives you several creatures."
+      "detail": "Team-wide boosts work especially well with token makers."
     },
     {
       "colors": "UB",
@@ -28,8 +28,8 @@
     {
       "colors": "RG",
       "name": "Domain aggro",
-      "plan": "Attack with domain payoffs.",
-      "detail": "Typed duals can improve your creatures without requiring you to splash another color."
+      "plan": "Attack with domain creatures.",
+      "detail": "Dual lands with basic land types make your domain cards stronger."
     },
     {
       "colors": "GW",
@@ -65,13 +65,13 @@
       "colors": "GU",
       "name": "Domain ramp",
       "plan": "Ramp and build domain.",
-      "detail": "Take typed duals and cheap blockers so your expensive domain spells have time to matter."
+      "detail": "Draft duals with basic land types and cheap blockers."
     }
   ],
   "mechanics": [],
   "sources": [
     {
-      "label": "Draftsim format guide",
+      "label": "Draftsim draft guide",
       "url": "https://draftsim.com/mtg-dmu-draft-guide/"
     }
   ],

@@ -3,22 +3,21 @@
   "name": "Powered Cube",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Fast mana changes how early you can cast expensive spells. Cheap interaction is especially important.",
-    "Cube lists change between events. Check whether the combo pieces you want are in the current list."
+    "Take fast mana and cheap interaction early.",
+    "Cube lists change between events. Check which combo pieces are available."
   ],
-  "archetypeNote": "These decks can span several colors.",
   "archetypes": [
     {
       "colors": "U",
       "name": "Blue control",
-      "plan": "Control the game with counters, removal and draw.",
-      "detail": "Have a way to win once you've stopped your opponent's threats."
+      "plan": "Control the board with counters, removal and card draw.",
+      "detail": "Make sure you have a way to win."
     },
     {
       "colors": "B",
       "name": "Reanimator",
       "plan": "Reanimate a big creature early.",
-      "detail": "You need a discard or mill effect, a good target and a reanimation spell."
+      "detail": "Draft a discard outlet, a big creature and a reanimation spell."
     },
     {
       "colors": "R",
@@ -29,24 +28,24 @@
     {
       "colors": "G",
       "name": "Green ramp",
-      "plan": "Ramp into powerful spells.",
-      "detail": "Take enough mana acceleration and make sure you have spells worth ramping into."
+      "plan": "Ramp into powerful threats.",
+      "detail": "Balance mana acceleration with big spells."
     },
     {
       "colors": "WU",
       "name": "Artifact engines",
       "plan": "Build around artifact engines.",
-      "detail": "Pick the artifacts your engine needs, not every card that mentions artifacts."
+      "detail": "Take cards that work with the artifacts you've already drafted."
     }
   ],
   "mechanics": [],
   "sources": [
     {
-      "label": "Wizards: Arena Powered Cube",
+      "label": "Wizards Powered Cube guide",
       "url": "https://magic.wizards.com/en/news/mtg-arena/arena-powered-cube-draft"
     }
   ],
   "results": null,
-  "resultsNote": "No win rates are shown because Cube lists change between events.",
+  "resultsNote": "No win rates for Powered Cube.",
   "copyReviewedAt": "2026-12-11"
 }
