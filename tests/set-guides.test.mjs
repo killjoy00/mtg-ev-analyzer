@@ -9,7 +9,7 @@ test('published guides have complete, sourced content and valid comparable snaps
   for(const id of GUIDE_IDS){
     const guide=JSON.parse(await readFile(`sets/guides/data/${id}.json`,'utf8'));
     assert.equal(guide.id,id);assert.equal(guide.name,names[id]);
-    assert.equal(guide.notes.length,3);assert.ok(guide.notes.every(n=>n.length>10));
+    assert.ok(guide.notes.length>=1&&guide.notes.length<=3);assert.ok(guide.notes.every(n=>n.length>10));
     assert.ok(guide.archetypes.length>=5);assert.ok(guide.sources.length);
     assert.ok(Number.isFinite(Date.parse(guide.reviewedAt)));
     for(const source of guide.sources)assert.equal(new URL(source.url).protocol,'https:');
@@ -33,7 +33,7 @@ test('published guides have complete, sourced content and valid comparable snaps
 test('results suppress small samples and separate themes from observed deck colors',()=>{
   const guide={archetypes:[],results:{formatLabel:'Premier Draft (BO1)',colorCount:2,retrievedAt:'2026-10-18',rows:[{colors:'WU',wins:499,games:499},{colors:'BG',wins:280,games:500}],sourceUrl:'https://www.17lands.com/deck_color_data'}};
   const html=renderResults(guide);
-  assert.match(html,/Black–Green<\/strong> has the highest/);assert.doesNotMatch(html,/100\.0%/);assert.match(html,/56\.0%/);assert.match(html,/results by deck color, not by archetype/);
+  assert.match(html,/<tbody><tr><th[^>]*>.*?Black–Green/);assert.doesNotMatch(html,/100\.0%/);assert.match(html,/56\.0%/);assert.match(html,/Win rates are by deck color, not archetype/);
 });
 
 test('unknown sets never publish dead links or fetch arbitrary paths',async()=>{
@@ -44,14 +44,15 @@ test('unknown sets never publish dead links or fetch arbitrary paths',async()=>{
 
 test('set-guide headings read like draft advice without losing the evidence',async()=>{
  const cube=JSON.parse(await readFile('sets/guides/data/powered-cube.json','utf8'));
- assert.match(renderSetGuide(cube),/What to know about Powered Cube/);
- assert.doesNotMatch(renderSetGuide(cube),/What to know about this set/);
+ assert.match(renderSetGuide(cube),/<h3>Draft notes<\/h3>/);
+ assert.match(renderSetGuide(cube),/[Cc]ube lists change/);
  const guide=JSON.parse(await readFile('sets/guides/data/fra.json','utf8'));
  const html=renderSetGuide(guide);
- assert.match(html,/What to know about this set/);
- assert.match(html,/Common decks in this set/);
- assert.match(html,/17Lands color win rates/);
- assert.match(html,/results by deck color, not by archetype/);
+ assert.match(html,/<h3>Draft notes<\/h3>/);
+ assert.match(html,/<h3>Archetypes<\/h3>/);
+ assert.match(html,/17Lands win rates/);
+ assert.doesNotMatch(html,/Common decks in this set|What to know about|has the highest observed win rate/);
+ assert.match(html,/Win rates are by deck color, not archetype/);
  assert.doesNotMatch(html,/Format reminders|Observed color results/);
  for(const [path,oldText,newText] of [
   ['learn/first-pick-discipline/index.html','A routine that helps:','Which of the remaining cards would you take?'],
@@ -73,4 +74,20 @@ test('Star Trek guide is published with all ten themes and six mechanics',async(
   assert.equal(guide.mechanics.length,6);
   assert.match(renderSetGuide(guide),/Stardates/);
   assert.ok(guide.results.baseline.games>0);
+});
+
+
+test('published guides omit repeated promotional copy and retain their data disclosures',async()=>{
+  for(const id of GUIDE_IDS){
+    const guide=JSON.parse(await readFile(`sets/guides/data/${id}.json`,'utf8'));
+    const page=await readFile(`sets/${id}/guide/index.html`,'utf8');
+    assert.doesNotMatch(page,/A quick refresher before your next pick|Put it into practice|Ready for your next pick\?|has the highest observed win rate/);
+    assert.match(page,/Guide reviewed/);
+    if(guide.results){
+      assert.match(page,/No rate is shown for fewer than 500 games/);
+      assert.match(page,/All-time data may include return events/);
+      assert.match(page,/Win rates are by deck color, not archetype/);
+    }
+    if(guide.copyReviewedAt)assert.ok(Number.isFinite(Date.parse(guide.copyReviewedAt)));
+  }
 });

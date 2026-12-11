@@ -3,41 +3,41 @@
   "name": "Powered Cube",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "A curated singleton environment: build a plan around the powerful cards available.",
-    "Fast mana and cheap interaction can matter more than ordinary Limited curves.",
-    "Cube lists change; check the card pool rather than assuming a combo is present."
+    "Powered Cube is singleton. Draft cards that work with the powerful cards you already have.",
+    "Fast mana and cheap interaction can be more important than a normal Limited curve.",
+    "Cube lists change between events. Check the current list before drafting a combo."
   ],
-  "archetypeNote": "Broad starting plans, not a fixed ten-pair archetype map. Colors can overlap.",
+  "archetypeNote": "These decks can span several colors.",
   "archetypes": [
     {
       "colors": "U",
       "name": "Blue control",
-      "plan": "Combine card advantage and interaction.",
-      "detail": "Draft a way to stabilize and eventually win."
+      "plan": "Control the game with removal, counters and card draw.",
+      "detail": "Draft a way to win after you stabilize."
     },
     {
       "colors": "B",
       "name": "Reanimator",
-      "plan": "Bring a large threat back early.",
-      "detail": "You need discard or mill, a target, and reanimation."
+      "plan": "Reanimate a big creature early.",
+      "detail": "Draft a discard or mill effect, a creature to reanimate and a reanimation spell."
     },
     {
       "colors": "R",
       "name": "Red aggro",
-      "plan": "Pressure with efficient threats and burn.",
-      "detail": "Favor a dependable curve over scattered expensive cards."
+      "plan": "Attack with cheap creatures and burn.",
+      "detail": "Take enough one- and two-drops before expensive cards."
     },
     {
       "colors": "G",
       "name": "Green ramp",
-      "plan": "Accelerate into game-ending threats.",
-      "detail": "Balance mana sources with meaningful payoffs."
+      "plan": "Ramp into powerful threats.",
+      "detail": "Pick both mana acceleration and spells worth ramping into."
     },
     {
       "colors": "WU",
       "name": "Artifact engines",
-      "plan": "Build around artifact synergies.",
-      "detail": "Prioritize support for the engine you actually drafted."
+      "plan": "Build around artifacts.",
+      "detail": "Take the specific artifacts your engine needs, not every artifact payoff."
     }
   ],
   "mechanics": [],
@@ -48,5 +48,6 @@
     }
   ],
   "results": null,
-  "resultsNote": "No ranked snapshot is shown because cube lists change between events. A color ranking from a different list could be misleading."
+  "resultsNote": "No win rates are shown because Cube lists change between events.",
+  "copyReviewedAt": "2026-12-11"
 }

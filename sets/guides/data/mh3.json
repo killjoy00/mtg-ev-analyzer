@@ -3,70 +3,69 @@
   "name": "Modern Horizons 3",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Energy, modified creatures, and Eldrazi are major themes.",
-    "Colorless mana requirements need actual colorless sources.",
-    "Keep enablers and payoffs balanced."
+    "Energy, modified creatures and Eldrazi are the main themes.",
+    "A colorless cost needs colorless mana, not just generic mana."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Energy",
-      "plan": "Build and spend energy.",
-      "detail": "Support your energy engines."
+      "plan": "Make and spend energy.",
+      "detail": "Count energy producers as well as cards that spend it."
     },
     {
       "colors": "UB",
       "name": "Draw cards",
-      "plan": "Profit from extra draws.",
-      "detail": "Repeatable draw supports payoffs."
+      "plan": "Draw extra cards.",
+      "detail": "Repeatable card draw helps trigger your rewards."
     },
     {
       "colors": "BR",
       "name": "Artifacts",
-      "plan": "Sacrifice artifacts for value.",
-      "detail": "Include expendable artifacts."
+      "plan": "Sacrifice artifacts.",
+      "detail": "Take cheap artifacts you can afford to lose."
     },
     {
       "colors": "RG",
       "name": "Eldrazi",
-      "plan": "Ramp into large threats.",
-      "detail": "Spawn support expensive plays."
+      "plan": "Ramp into Eldrazi.",
+      "detail": "Spawn help pay for expensive Eldrazi."
     },
     {
       "colors": "GW",
       "name": "Modified aggro",
-      "plan": "Upgrade attacking creatures.",
-      "detail": "Counters and Auras enable rewards."
+      "plan": "Attack with modified creatures.",
+      "detail": "Counters and Auras turn on modified rewards."
     },
     {
       "colors": "WB",
       "name": "Modified sacrifice",
-      "plan": "Trade upgraded creatures for value.",
-      "detail": "Balance fodder and payoffs."
+      "plan": "Sacrifice modified creatures.",
+      "detail": "Draft ways to modify creatures and cards that reward their deaths."
     },
     {
       "colors": "UR",
       "name": "Energy spells",
-      "plan": "Use spells and energy.",
-      "detail": "Cheap interaction supports engines."
+      "plan": "Cast spells and use energy.",
+      "detail": "Keep cheap interaction so you can set up your energy cards."
     },
     {
       "colors": "BG",
       "name": "Modified value",
-      "plan": "Build durable upgraded threats.",
-      "detail": "Use counters and recursion."
+      "plan": "Modify creatures and recur them.",
+      "detail": "Counters and recursion keep your creatures useful through trades."
     },
     {
       "colors": "RW",
       "name": "Energy aggro",
-      "plan": "Spend energy while attacking.",
-      "detail": "Maintain a low curve."
+      "plan": "Attack with energy creatures.",
+      "detail": "Keep your curve low so you can spend energy while attacking."
     },
     {
       "colors": "GU",
       "name": "Eldrazi ramp",
-      "plan": "Accelerate into colorless threats.",
-      "detail": "Prioritize reliable mana."
+      "plan": "Ramp into colorless spells.",
+      "detail": "Take mana sources that can pay colorless costs."
     }
   ],
   "mechanics": [],
@@ -141,5 +140,6 @@
       "wins": 199234,
       "games": 348475
     }
-  }
+  },
+  "copyReviewedAt": "2026-12-11"
 }

@@ -3,40 +3,39 @@
   "name": "Secrets of Strixhaven",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Five colleges each support an enemy-color pair.",
-    "Spell sequencing matters as much as spell size.",
-    "Keep enough creatures to exploit your spell-based rewards."
+    "Each of the five colleges uses an enemy-color pair.",
+    "Keep enough creatures for cards that reward casting spells."
   ],
   "archetypes": [
     {
       "colors": "WB",
       "name": "Silverquill repartee",
-      "plan": "Target creatures and attack.",
-      "detail": "Pair cheap threats with targeted spells."
+      "plan": "Target your creatures.",
+      "detail": "Pair cheap attackers with spells that trigger repartee."
     },
     {
       "colors": "UR",
       "name": "Prismari opus",
-      "plan": "Invest mana in spells.",
-      "detail": "Opus upgrades at five mana spent, not five mana value."
+      "plan": "Spend at least five mana on a spell.",
+      "detail": "Opus checks mana spent rather than mana value."
     },
     {
       "colors": "BG",
       "name": "Witherbloom infusion",
-      "plan": "Gain life and build a swarm.",
-      "detail": "Pest tokens support lifegain and sacrifice."
+      "plan": "Gain life and make Pests.",
+      "detail": "Pests can gain life and be sacrificed."
     },
     {
       "colors": "RW",
       "name": "Lorehold flashback",
-      "plan": "Reuse the graveyard.",
-      "detail": "Flashback also enables rewards for cards leaving it."
+      "plan": "Cast spells from your graveyard.",
+      "detail": "Flashback also triggers cards that care about cards leaving the graveyard."
     },
     {
       "colors": "GU",
       "name": "Quandrix increment",
-      "plan": "Grow creatures with larger spells.",
-      "detail": "Increment compares spell mana value with power or toughness."
+      "plan": "Grow creatures with spells.",
+      "detail": "Increment checks spell mana value against power or toughness."
     }
   ],
   "mechanics": [],
@@ -111,5 +110,6 @@
       "wins": 339487,
       "games": 602038
     }
-  }
+  },
+  "copyReviewedAt": "2026-12-11"
 }

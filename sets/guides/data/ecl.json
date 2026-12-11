@@ -3,40 +3,39 @@
   "name": "Lorwyn Eclipsed",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Five creature-type themes anchor the format; changelings connect them.",
-    "Build a dependable two-color base before considering a splash.",
-    "Check creature types as well as individual card strength."
+    "Changelings fit all five creature-type themes.",
+    "Draft two colors before splashing. Check which creature types your cards reward."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Merfolk",
-      "plan": "Tap creatures for value.",
-      "detail": "Convoke turns a developed board into mana."
+      "plan": "Tap creatures for abilities.",
+      "detail": "Use convoke to cast spells with creatures you've drafted."
     },
     {
       "colors": "BR",
       "name": "Goblins",
       "plan": "Use blight and death triggers.",
-      "detail": "Expendable creatures help absorb the cost of your payoffs."
+      "detail": "Put blight counters on creatures you can afford to lose."
     },
     {
       "colors": "GW",
       "name": "Kithkin",
-      "plan": "Build a wide board.",
-      "detail": "Team bonuses reward keeping several creatures in play."
+      "plan": "Go wide with Kithkin.",
+      "detail": "Keep several creatures around for team bonuses."
     },
     {
       "colors": "UR",
       "name": "Elementals",
       "plan": "Cast spells with mana value four or more.",
-      "detail": "Ramp helps reach the expensive spells that reward this deck."
+      "detail": "Take ramp if you need to cast those spells earlier."
     },
     {
       "colors": "BG",
       "name": "Elves",
-      "plan": "Fill and reuse your graveyard.",
-      "detail": "Self-mill supports creature recursion and graveyard payoffs."
+      "plan": "Mill and return creatures.",
+      "detail": "Self-mill fills the graveyard for recursion."
     }
   ],
   "mechanics": [
@@ -128,5 +127,6 @@
       "wins": 242725,
       "games": 432368
     }
-  }
+  },
+  "copyReviewedAt": "2026-12-11"
 }

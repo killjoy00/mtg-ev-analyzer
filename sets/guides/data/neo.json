@@ -3,70 +3,70 @@
   "name": "Kamigawa: Neon Dynasty",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Artifacts and enchantments create overlapping synergies.",
-    "Sagas and channel cards offer flexibility.",
-    "Cheap evasive creatures enable ninjutsu."
+    "Artifacts and enchantments overlap across color pairs.",
+    "Sagas and channel cards give you options at different points in the game.",
+    "Cheap evasive attackers enable ninjutsu."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Vehicles",
-      "plan": "Crew substantial threats.",
-      "detail": "Balance Vehicles with creatures."
+      "plan": "Crew Vehicles.",
+      "detail": "Draft enough creatures to crew without leaving yourself unable to block."
     },
     {
       "colors": "UB",
       "name": "Ninjas",
-      "plan": "Connect with cheap attackers.",
-      "detail": "Reuse entering effects with ninjutsu."
+      "plan": "Get cheap attackers through unblocked.",
+      "detail": "Ninjutsu returns them to your hand so you can reuse enters abilities."
     },
     {
       "colors": "BR",
       "name": "Sacrifice",
-      "plan": "Spend artifacts for value.",
-      "detail": "Use replaceable permanents."
+      "plan": "Sacrifice artifacts.",
+      "detail": "Use tokens and artifacts that have already done their job."
     },
     {
       "colors": "RG",
       "name": "Modified",
-      "plan": "Upgrade attacking creatures.",
-      "detail": "Counters, Equipment, and your Auras qualify."
+      "plan": "Modify your attackers.",
+      "detail": "Counters, Equipment and Auras you control make creatures modified."
     },
     {
       "colors": "GW",
       "name": "Enchantments",
-      "plan": "Build enchantment synergies.",
-      "detail": "Sagas supply lasting value."
+      "plan": "Draft enchantments.",
+      "detail": "Sagas are enchantments and can leave creatures behind."
     },
     {
       "colors": "WB",
       "name": "Artifacts and enchantments",
-      "plan": "Balance both permanent types.",
-      "detail": "Enable both halves of payoffs."
+      "plan": "Control an artifact and an enchantment.",
+      "detail": "Take enough of both types to turn on your cards."
     },
     {
       "colors": "UR",
       "name": "Artifacts",
-      "plan": "Accumulate artifact value.",
-      "detail": "Use artifact creatures and tokens."
+      "plan": "Draft artifacts.",
+      "detail": "Use artifact creatures and tokens for your artifact-matters cards."
     },
     {
       "colors": "BG",
       "name": "Graveyard",
-      "plan": "Reuse spent resources.",
-      "detail": "Channel can stock the graveyard."
+      "plan": "Use the graveyard.",
+      "detail": "Channel cards can fill the graveyard for recursion."
     },
     {
       "colors": "RW",
       "name": "Samurai",
-      "plan": "Attack with one creature.",
-      "detail": "Support the lone attacker."
+      "plan": "Attack with one Samurai or Warrior.",
+      "detail": "Use the rest of your creatures to support the lone attacker."
     },
     {
       "colors": "GU",
       "name": "Ramp and channel",
-      "plan": "Reach larger plays.",
-      "detail": "Use channel for flexibility."
+      "plan": "Ramp into expensive plays.",
+      "detail": "Channel cards can give you a cheaper option when needed."
     }
   ],
   "mechanics": [],
@@ -141,5 +141,6 @@
       "wins": 415879,
       "games": 729583
     }
-  }
+  },
+  "copyReviewedAt": "2026-12-11"
 }

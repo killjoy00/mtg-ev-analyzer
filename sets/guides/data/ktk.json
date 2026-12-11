@@ -3,40 +3,39 @@
   "name": "Khans of Tarkir",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Five three-color clans overlap through two-color bases.",
-    "Take fixing seriously; taplands cost tempo.",
-    "Morph makes three-mana plays flexible and combat uncertain."
+    "The five clans share two-color bases. Take fixing early enough to cast your three-color cards.",
+    "Taplands slow you down. Morph gives you a three-mana play even before you have all your colors."
   ],
   "archetypes": [
     {
       "colors": "WBG",
       "name": "Abzan outlast",
-      "plan": "Grow creatures over time.",
-      "detail": "Counters unlock shared combat abilities."
+      "plan": "Use outlast to add counters.",
+      "detail": "Other Abzan cards give creatures with counters combat abilities."
     },
     {
       "colors": "WUR",
       "name": "Jeskai prowess",
-      "plan": "Mix threats and noncreature spells.",
-      "detail": "Time spells for profitable attacks."
+      "plan": "Attack with prowess creatures.",
+      "detail": "Save noncreature spells for combat when possible."
     },
     {
       "colors": "UBG",
       "name": "Sultai delve",
-      "plan": "Fill the graveyard to reduce costs.",
-      "detail": "Balance delve spells with enough fuel."
+      "plan": "Delve.",
+      "detail": "Draft self-mill and cheap spells to fill the graveyard."
     },
     {
       "colors": "WBR",
       "name": "Mardu raid",
-      "plan": "Attack to unlock rewards.",
-      "detail": "Develop an early board."
+      "plan": "Attack to trigger raid.",
+      "detail": "Take early creatures that can attack reliably."
     },
     {
       "colors": "URG",
       "name": "Temur ferocious",
-      "plan": "Control a four-power creature.",
-      "detail": "Large bodies enable extra effects."
+      "plan": "Control a creature with four power.",
+      "detail": "Draft enough large creatures to turn on ferocious."
     }
   ],
   "mechanics": [],
@@ -111,5 +110,6 @@
       "wins": 63336,
       "games": 115446
     }
-  }
+  },
+  "copyReviewedAt": "2026-12-11"
 }

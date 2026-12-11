@@ -3,70 +3,70 @@
   "name": "Outlaws of Thunder Junction",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Plot lets you bank spells for later turns.",
-    "Crime payoffs need ways to target opponents or their resources.",
-    "Fixing supports splashes, especially in green decks."
+    "Plot lets you pay for a card now and cast it on a later turn.",
+    "Targeting opponents or their cards can commit a crime.",
+    "Fixing makes splashes easier, especially in green."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Flash and plot",
-      "plan": "Play on opposing turns.",
-      "detail": "Bank plotted spells for flexibility."
+      "plan": "Play at instant speed.",
+      "detail": "Plot cards ahead of time so you can leave mana open later."
     },
     {
       "colors": "UB",
       "name": "Crimes",
-      "plan": "Trigger crime rewards.",
-      "detail": "Use targeted interaction."
+      "plan": "Commit crimes.",
+      "detail": "Target your opponent's creatures with removal and other spells."
     },
     {
       "colors": "BR",
       "name": "Outlaws",
-      "plan": "Build an outlaw team.",
-      "detail": "Removal supports your attacks."
+      "plan": "Draft Outlaws.",
+      "detail": "Use removal to clear blockers for your attackers."
     },
     {
       "colors": "RG",
       "name": "Ferocious",
-      "plan": "Reach four power.",
-      "detail": "Use substantial creatures."
+      "plan": "Control a four-power creature.",
+      "detail": "Pick creatures big enough to turn on your four-power cards."
     },
     {
       "colors": "GW",
       "name": "Mounts",
-      "plan": "Saddle up and attack.",
-      "detail": "Keep support creatures available."
+      "plan": "Saddle Mounts and attack.",
+      "detail": "Draft enough creatures to saddle your Mounts."
     },
     {
       "colors": "WB",
       "name": "Attrition",
-      "plan": "Trade for lasting value.",
-      "detail": "Use removal and recursion."
+      "plan": "Trade creatures and recur them.",
+      "detail": "Removal buys time to bring your creatures back."
     },
     {
       "colors": "UR",
       "name": "Two spells",
-      "plan": "Cast multiple spells together.",
-      "detail": "Plot helps assemble those turns."
+      "plan": "Cast multiple spells in a turn.",
+      "detail": "Plot a card ahead of time for your two-spell turn."
     },
     {
       "colors": "BG",
       "name": "Recursion",
-      "plan": "Reuse your strongest creatures.",
-      "detail": "Trade before bringing them back."
+      "plan": "Bring back your best creatures.",
+      "detail": "Trade them in combat first, then use recursion."
     },
     {
       "colors": "RW",
       "name": "Aggro",
-      "plan": "Maintain attack pressure.",
-      "detail": "Develop threats efficiently."
+      "plan": "Attack early.",
+      "detail": "Pick inexpensive creatures to fill your curve."
     },
     {
       "colors": "GU",
       "name": "Ramp and plot",
-      "plan": "Build toward larger turns.",
-      "detail": "Balance setup with defense."
+      "plan": "Ramp and plot.",
+      "detail": "Leave room for blockers while you set up expensive turns."
     }
   ],
   "mechanics": [],
@@ -141,5 +141,6 @@
       "wins": 299936,
       "games": 537061
     }
-  }
+  },
+  "copyReviewedAt": "2026-12-11"
 }

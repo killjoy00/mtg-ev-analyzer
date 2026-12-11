@@ -18,26 +18,23 @@ export function setRefresherButton(id) {
 }
 
 export function renderRefresher(guide) {
-  return `<div class="guide-format"><h3>${guide.id==='powered-cube'?'What to know about Powered Cube':'What to know about this set'}</h3><ul>${guide.notes.map(note=>`<li>${esc(note)}</li>`).join('')}</ul></div>
-    <h3>Archetypes</h3><p class="guide-caption">${esc(guide.archetypeNote||'Common decks in this set. Don’t force an archetype if the cards aren’t there.')}</p>
+  return `<div class="guide-format"><h3>Draft notes</h3><ul>${guide.notes.map(note=>`<li>${esc(note)}</li>`).join('')}</ul></div>
+    <h3>Archetypes</h3>${guide.archetypeNote?`<p class="guide-caption">${esc(guide.archetypeNote)}</p>`:''}
     <div class="guide-archetypes">${guide.archetypes.map(a=>`<details class="guide-archetype"><summary>${colorMark(a.colors)}<span><strong>${esc(a.name)}</strong><span>${esc(a.plan)}</span></span></summary><p>${esc(a.detail)}</p></details>`).join('')}</div>
-    ${guide.mechanics?.length?`<details class="guide-mechanics"><summary>Mechanics at a glance</summary><dl>${guide.mechanics.map(m=>`<dt>${esc(m.name)}</dt><dd>${esc(m.text)}</dd>`).join('')}</dl></details>`:''}`;
+    ${guide.mechanics?.length?`<details class="guide-mechanics"><summary>Mechanics</summary><dl>${guide.mechanics.map(m=>`<dt>${esc(m.name)}</dt><dd>${esc(m.text)}</dd>`).join('')}</dl></details>`:''}`;
 }
 
 export function renderResults(guide) {
   const result=guide.results;
-  if(!result?.rows?.length)return `<h3>Results</h3><p>${esc(guide.resultsNote||'There aren’t comparable results for this format yet.')}</p><p class="guide-caption">The archetype guide is still in the Refresher tab.</p>`;
-  const relevant=result.rows.filter(row=>row.games>=500);
-  const ranked=[...relevant].sort((a,b)=>b.wins/b.games-a.wins/a.games);
+  if(!result?.rows?.length)return `<h3>Results</h3><p>${esc(guide.resultsNote||'No comparable win rates yet.')}</p>`;
   const names=new Map(guide.archetypes.map(a=>[[...a.colors].sort().join(''),a.name]));
   const label=row=>names.get([...row.colors].sort().join(''));
-  return `<h3>17Lands color win rates</h3>
+  return `<h3>17Lands win rates</h3>
     <p class="guide-caption">17Lands · ${esc(result.formatLabel)} · all users · ${result.colorCount===3?'three':'two'} main colors · no splashes</p>
-    ${ranked.length?`<p class="guide-results-lead"><strong>${esc(colorNames(ranked[0].colors))}</strong> has the highest observed win rate in this sample among combinations with at least 500 games.</p>`:''}
-    <div class="guide-table-wrap"><table class="guide-results-table"><caption>Game win rates · all-time snapshot retrieved ${esc(date(result.retrievedAt))}</caption><thead><tr><th scope="col">Colors / theme</th><th scope="col">Win rate</th><th scope="col">Games</th></tr></thead><tbody>${[...result.rows].sort((a,b)=>(b.games>=500)-(a.games>=500)||b.wins/b.games-a.wins/a.games).map(row=>`<tr><th scope="row">${colorMark(row.colors)}<span>${esc(colorNames(row.colors))}${label(row)?`<small>${esc(label(row))}</small>`:''}</span></th><td>${row.games>=500?percent(row):'—'}</td><td>${count(row.games)}</td></tr>`).join('')}</tbody></table></div>
+    <div class="guide-table-wrap"><table class="guide-results-table"><caption>Game win rates · All-time data, retrieved ${esc(date(result.retrievedAt))}</caption><thead><tr><th scope="col">Colors / theme</th><th scope="col">Win rate</th><th scope="col">Games</th></tr></thead><tbody>${[...result.rows].sort((a,b)=>(b.games>=500)-(a.games>=500)||b.wins/b.games-a.wins/a.games).map(row=>`<tr><th scope="row">${colorMark(row.colors)}<span>${esc(colorNames(row.colors))}${label(row)?`<small>${esc(label(row))}</small>`:''}</span></th><td>${row.games>=500?percent(row):'—'}</td><td>${count(row.games)}</td></tr>`).join('')}</tbody></table></div>
     ${result.baseline?.games?`<p class="guide-baseline">All ${result.colorCount===3?'three':'two'}-color decks without splashes <strong>${percent(result.baseline)}</strong><span>${count(result.baseline.games)} games · same sample</span></p>`:''}
-    <p class="guide-caption">These are results by deck color, not by archetype. Compare each rate with the all-decks average for this sample, not with 50%. Pairs with fewer than 500 games show the count but no rate.</p>
-    <p class="guide-caption">All-time data may include return events. Don’t force a color pair just because it has a high win rate. <a href="${esc(safeLink(result.sourceUrl))}" target="_blank" rel="noopener noreferrer">Explore the 17Lands data ↗</a></p>`;
+    <p class="guide-caption">Win rates are by deck color, not archetype. Compare them with the sample average, not 50%. No rate is shown for fewer than 500 games.</p>
+    <p class="guide-caption">All-time data may include return events. <a href="${esc(safeLink(result.sourceUrl))}" target="_blank" rel="noopener noreferrer">17Lands data ↗</a></p>`;
 }
 
 export function renderSetGuide(guide,{id=`set-guide-${guide.id}`}={}) {
@@ -150,7 +147,7 @@ export async function openSetGuide(id,opener) {
       bindGuidePanels(body);
     } catch {
       if(!current.isConnected)return;
-      current.querySelector('.set-guide-dialog-body').innerHTML=`<p role="alert">Couldn’t load the set guide. Your run is still here.</p><button type="button" class="button secondary" data-guide-retry>Try again</button><p><a href="${esc(setGuidePath(id))}" target="_blank" rel="noopener noreferrer">Open the guide page ↗</a></p>`;
+      current.querySelector('.set-guide-dialog-body').innerHTML=`<p role="alert">Couldn’t load the set guide. Your run is unchanged.</p><button type="button" class="button secondary" data-guide-retry>Try again</button><p><a href="${esc(setGuidePath(id))}" target="_blank" rel="noopener noreferrer">Open the guide page ↗</a></p>`;
       current.querySelector('[data-guide-retry]').addEventListener('click',render,{once:true});
     }
   };

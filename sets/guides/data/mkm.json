@@ -3,70 +3,69 @@
   "name": "Murders at Karlov Manor",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Disguise creatures add hidden information to combat.",
-    "Face-down creatures have ward 2.",
-    "Clues supply late-game cards, but cost mana to use."
+    "Face-down disguise creatures have ward 2. Account for that when using removal.",
+    "Clues cost mana to crack, so plan when you can afford to draw the card."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Detectives",
-      "plan": "Build a Detective team.",
-      "detail": "Use investigation for resources."
+      "plan": "Draft Detectives.",
+      "detail": "Investigate to make Clues for later draws."
     },
     {
       "colors": "UB",
       "name": "Clue control",
-      "plan": "Investigate and defend.",
-      "detail": "Spend Clues when safe."
+      "plan": "Investigate and control the board.",
+      "detail": "Crack Clues when you don't need mana for removal."
     },
     {
       "colors": "BR",
       "name": "Suspect aggro",
-      "plan": "Pressure with menace.",
-      "detail": "Suspected creatures cannot block."
+      "plan": "Attack with suspected creatures.",
+      "detail": "They have menace but can't block."
     },
     {
       "colors": "RG",
       "name": "Large creatures",
-      "plan": "Turn substantial threats face up.",
-      "detail": "Support expensive plays."
+      "plan": "Turn expensive creatures face up.",
+      "detail": "Take creatures you can play for three mana and turn up later."
     },
     {
       "colors": "GW",
       "name": "Face-down creatures",
-      "plan": "Deploy disguised threats.",
-      "detail": "Reward turning them face up."
+      "plan": "Play disguise creatures.",
+      "detail": "Draft cards that trigger when a creature turns face up."
     },
     {
       "colors": "WB",
       "name": "Small creatures",
-      "plan": "Use power-two-or-less creatures.",
-      "detail": "Disguised creatures can qualify."
+      "plan": "Use creatures with power two or less.",
+      "detail": "Face-down creatures are 2/2s, so they can qualify."
     },
     {
       "colors": "UR",
       "name": "Artifacts",
-      "plan": "Build artifact synergies.",
-      "detail": "Clues supply useful artifacts."
+      "plan": "Draft artifacts.",
+      "detail": "Clues count as artifacts until you crack them."
     },
     {
       "colors": "BG",
       "name": "Graveyard departures",
-      "plan": "Have creatures leave your graveyard.",
-      "detail": "Self-mill, collect evidence, and recursion support the payoffs."
+      "plan": "Move creature cards out of your graveyard.",
+      "detail": "Self-mill fills it; collect evidence and recursion can remove cards."
     },
     {
       "colors": "RW",
       "name": "Go wide",
-      "plan": "Attack with a team.",
-      "detail": "Keep a low curve."
+      "plan": "Go wide.",
+      "detail": "Draft cheap creatures so you can attack with several of them."
     },
     {
       "colors": "GU",
       "name": "Evidence",
-      "plan": "Collect evidence for payoffs.",
-      "detail": "Stock your graveyard first."
+      "plan": "Collect evidence.",
+      "detail": "Mill cards before you need to exile them."
     }
   ],
   "mechanics": [],
@@ -141,5 +140,6 @@
       "wins": 271148,
       "games": 478178
     }
-  }
+  },
+  "copyReviewedAt": "2026-12-11"
 }

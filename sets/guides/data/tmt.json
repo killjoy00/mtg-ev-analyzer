@@ -3,40 +3,40 @@
   "name": "Teenage Mutant Ninja Turtles",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Five enemy-color pairs define the main themes.",
-    "Cheap evasive creatures enable sneak.",
-    "Artifact tokens can serve several different synergies."
+    "The five main pairs are enemy colors.",
+    "Cheap evasive creatures make sneak easier to use.",
+    "Artifact tokens can count toward more than one archetype."
   ],
   "archetypes": [
     {
       "colors": "WB",
       "name": "Sneaky Ninjas",
-      "plan": "Connect with evasive attackers.",
-      "detail": "Sneak reuses creatures while deploying new threats."
+      "plan": "Get an attacker through unblocked.",
+      "detail": "Use sneak to return that creature and play a new threat."
     },
     {
       "colors": "UR",
       "name": "Machines",
-      "plan": "Build around artifacts.",
-      "detail": "Artifact creatures and tokens supply your payoffs."
+      "plan": "Draft artifacts.",
+      "detail": "Count artifact creatures and tokens when picking cards that need artifacts."
     },
     {
       "colors": "BG",
       "name": "Disappear",
-      "plan": "Have your permanents leave play.",
-      "detail": "Sacrifice and sneak can both enable disappear."
+      "plan": "Trigger disappear.",
+      "detail": "Sacrifice permanents or return them with sneak."
     },
     {
       "colors": "RW",
       "name": "Alliance",
-      "plan": "Keep creatures entering.",
-      "detail": "Tokens and blink effects add more triggers."
+      "plan": "Trigger alliance.",
+      "detail": "Make tokens or blink creatures for more enters triggers."
     },
     {
       "colors": "GU",
       "name": "Mutagen",
-      "plan": "Grow creatures with counters.",
-      "detail": "Mutagen tokens connect artifact and counter synergies."
+      "plan": "Make and use Mutagen tokens.",
+      "detail": "They count as artifacts and can put counters on creatures."
     }
   ],
   "mechanics": [],
@@ -111,5 +111,6 @@
       "wins": 110300,
       "games": 194040
     }
-  }
+  },
+  "copyReviewedAt": "2026-12-11"
 }

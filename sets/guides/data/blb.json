@@ -3,70 +3,68 @@
   "name": "Bloomburrow",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Ten animal types carry overlapping mechanical themes.",
-    "Creature type matters most when you have the payoffs.",
-    "Small creatures become threatening through synergy."
+    "Each color pair focuses on an animal type, but plenty of cards work outside their main type. Read the ability before picking for creature type."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Birds",
-      "plan": "Attack with flyers.",
-      "detail": "Support your ground creatures too."
+      "plan": "Attack with Birds and other flyers.",
+      "detail": "Keep nonflying creatures for cards that reward them."
     },
     {
       "colors": "UB",
       "name": "Rats",
-      "plan": "Fill the graveyard.",
-      "detail": "Threshold rewards seven cards there."
+      "plan": "Reach threshold.",
+      "detail": "Get seven cards into your graveyard."
     },
     {
       "colors": "BR",
       "name": "Lizards",
       "plan": "Make opponents lose life.",
-      "detail": "Keep damage sources available."
+      "detail": "Use burn and attackers to turn on Lizard rewards."
     },
     {
       "colors": "RG",
       "name": "Raccoons",
-      "plan": "Spend mana for expend.",
-      "detail": "Plan turns around four mana."
+      "plan": "Trigger expend.",
+      "detail": "Plan turns where you spend enough mana to cast spells."
     },
     {
       "colors": "GW",
       "name": "Rabbits",
-      "plan": "Build a wide board.",
-      "detail": "Tokens multiply team bonuses."
+      "plan": "Go wide with Rabbits.",
+      "detail": "Make tokens for team-wide boosts."
     },
     {
       "colors": "WB",
       "name": "Bats",
-      "plan": "Change your life total.",
-      "detail": "Combine lifegain with evasive threats."
+      "plan": "Gain or lose life.",
+      "detail": "Combine repeated life changes with evasive creatures."
     },
     {
       "colors": "UR",
       "name": "Otters",
-      "plan": "Chain noncreature spells.",
-      "detail": "Support your spell payoffs."
+      "plan": "Cast noncreature spells.",
+      "detail": "Take cheap spells for your Otter triggers."
     },
     {
       "colors": "BG",
       "name": "Squirrels",
-      "plan": "Forage for value.",
-      "detail": "Food and graveyard cards provide fuel."
+      "plan": "Forage.",
+      "detail": "Make Food or fill the graveyard to pay the forage cost."
     },
     {
       "colors": "RW",
       "name": "Mice",
-      "plan": "Target your creatures.",
-      "detail": "Valiant rewards your first targeting each turn."
+      "plan": "Target your Mice.",
+      "detail": "Valiant triggers the first time you target that creature each turn."
     },
     {
       "colors": "GU",
       "name": "Frogs",
-      "plan": "Reuse entering effects.",
-      "detail": "Bounce and blink supply value."
+      "plan": "Reuse enters abilities.",
+      "detail": "Bounce or blink Frogs and other creatures with useful enters triggers."
     }
   ],
   "mechanics": [],
@@ -141,5 +139,6 @@
       "wins": 376566,
       "games": 675679
     }
-  }
+  },
+  "copyReviewedAt": "2026-12-11"
 }

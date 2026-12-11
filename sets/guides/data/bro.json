@@ -3,70 +3,69 @@
   "name": "The Brothers' War",
   "reviewedAt": "2026-10-18",
   "notes": [
-    "Artifacts and Powerstones connect many decks.",
-    "Powerstone mana cannot cast nonartifact spells.",
-    "Prototype creatures provide flexibility along the curve."
+    "Powerstones can pay for artifact spells and other costs, but not nonartifact spells.",
+    "Prototype gives expensive artifact creatures a cheaper casting option."
   ],
   "archetypes": [
     {
       "colors": "WU",
       "name": "Soldiers",
-      "plan": "Attack with Soldier synergies.",
-      "detail": "Support a coherent curve."
+      "plan": "Attack with Soldiers.",
+      "detail": "Take Soldiers at several mana costs so you can curve out."
     },
     {
       "colors": "UB",
       "name": "Draw two",
-      "plan": "Draw extra cards.",
-      "detail": "Use repeated draw rewards."
+      "plan": "Draw your second card.",
+      "detail": "Take repeatable card draw for more triggers."
     },
     {
       "colors": "BR",
       "name": "Sacrifice",
-      "plan": "Spend creatures and artifacts.",
-      "detail": "Unearth adds expendable bodies."
+      "plan": "Sacrifice creatures and artifacts.",
+      "detail": "Unearth gives you temporary sacrifice fodder."
     },
     {
       "colors": "RG",
       "name": "Midrange",
-      "plan": "Attack with substantial creatures.",
-      "detail": "Powerstones support larger plays."
+      "plan": "Play large creatures.",
+      "detail": "Use Powerstones for expensive artifact creatures and abilities."
     },
     {
       "colors": "GW",
       "name": "Artifacts",
-      "plan": "Reward artifact deployment.",
-      "detail": "Maintain creature pressure."
+      "plan": "Play artifacts.",
+      "detail": "Draft creatures that reward artifacts entering and keep attacking."
     },
     {
       "colors": "WB",
       "name": "Small creatures",
-      "plan": "Reuse cheap bodies.",
-      "detail": "Recursion helps grind."
+      "plan": "Return cheap creatures.",
+      "detail": "Use recursion after trading small creatures in combat."
     },
     {
       "colors": "UR",
       "name": "Spells",
-      "plan": "Use noncreature spells.",
-      "detail": "Mix interaction with threats."
+      "plan": "Cast noncreature spells.",
+      "detail": "Draft cheap spells and creatures that benefit from casting them."
     },
     {
       "colors": "BG",
       "name": "Graveyard",
-      "plan": "Fill and reuse the graveyard.",
-      "detail": "Recover valuable creatures."
+      "plan": "Fill the graveyard.",
+      "detail": "Bring back the creatures you want to reuse."
     },
     {
       "colors": "RW",
       "name": "Aggro",
-      "plan": "Pressure with cheap attackers.",
-      "detail": "Use unearth for extra damage."
+      "plan": "Attack early.",
+      "detail": "Unearth creatures for extra attacks."
     },
     {
       "colors": "GU",
       "name": "Artifact ramp",
-      "plan": "Cast enormous artifacts.",
-      "detail": "Powerstones help reach them."
+      "plan": "Ramp into large artifacts.",
+      "detail": "Use Powerstones to cast them."
     }
   ],
   "mechanics": [],
@@ -141,5 +140,6 @@
       "wins": 325085,
       "games": 579018
     }
-  }
+  },
+  "copyReviewedAt": "2026-12-11"
 }
