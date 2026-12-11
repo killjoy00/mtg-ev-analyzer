@@ -1,3 +1,4 @@
+import {audienceMarkup,reportPeriod,rememberPeriod} from './analytics-reports.mjs?v=1';
 import {renderActivity} from './overview.mjs?v=20261211-compact';
 // Read-only player and retention report. Cohorts use authorized measurement
 // endpoints, existing identity links and explicit platform attribution.
@@ -45,12 +46,15 @@ export async function renderPlayers(root,request){
     '<div class="filters admin-report-filters"><label>First Daily in <select id="players-days"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option></select></label><button type="button" class="secondary" id="players-refresh">Refresh</button></div>'+
     '<section class="subpage-section"><h2>First-time players and returns</h2><div id="players-cohorts" class="cards">Loading retention…</div>'+
       '<details class="admin-method"><summary>Definitions</summary><p>A first-time player finished their first Daily during these dates. Return rates count only people who have had a full day or week to come back. Linked accounts are combined; guests count by browser. Test and admin play is excluded.</p></details></section>'+
+    '<section class="subpage-section"><h2>Audience and retention over time</h2><div id="players-audience">Loading weekly audience…</div></section>'+
     '<section class="subpage-section"><details class="admin-method" id="players-platform-details"><summary>Acquisition and retention by platform</summary><div id="players-platform-cohorts">Open to load platform cohorts.</div></details></section>'+
     '<section class="subpage-section"><details class="admin-method" id="players-habit-details"><summary>Cohorts by source and repeat play</summary><div id="players-habit-history">Loading Daily history…</div></details></section>'+
     '<section class="subpage-section"><details class="admin-method" id="players-activity-details"><summary>Detailed player activity</summary><div id="players-activity-report">Open to load activity.</div></details></section>'+
     '<p class="admin-quick-links"><a href="./">Player activity</a> · <a href="?area=users">Account directory</a> · <a href="?area=growth">Acquisition</a></p>'+
     '<details class="admin-method"><summary>What this report cannot show</summary><p>Historical and unlinked activity can remain unknown. First Daily cohorts are not installs or registered-account conversion; accounts that signed up and never returned still require separate reporting.</p></details>'+
     '</section>';
+  const period=root.querySelector('#players-days');period.value=String(reportPeriod());
+  const audience=root.querySelector('#players-audience');
   const cohorts=root.querySelector('#players-cohorts');
   const history=root.querySelector('#players-habit-history');
   const platformDetails=root.querySelector('#players-platform-details'),platformCohorts=root.querySelector('#players-platform-cohorts');
@@ -72,10 +76,10 @@ export async function renderPlayers(root,request){
     const serial=++generation,days=Number(root.querySelector('#players-days').value);
     const {from,to}=range(days),qs=new URLSearchParams({from,to});
     cohorts.textContent='Loading retention…';
-    history.textContent='Loading Daily history…';
+    history.textContent='Loading Daily history…';audience.textContent='Loading weekly audience…';
     const renderUnavailable=(element,error)=>{element.textContent=error?.status===401||error?.status===403?'Access expired. Sign in again.':'This report is temporarily unavailable.';};
     const jobs=[
-      request('/v1/admin/measurements/habits?'+qs).then(data=>{
+      request('/v1/admin/measurements/habits?'+qs+'&audience=1').then(data=>{
         if(serial!==generation||!viewCurrent())return;
         const rows=data?.habit_metrics?.cohorts;
         if(!Array.isArray(rows))throw Error('Missing first-Daily cohorts');
@@ -90,12 +94,13 @@ export async function renderPlayers(root,request){
           card('3 days in the first week',pct(three.returned,three.mature),fmt(three.returned)+' of '+fmt(three.mature)+' eligible')
         ].join('');
         history.innerHTML=habitsDetailsMarkup(data.habit_metrics);
-      }).catch(error=>{if(serial!==generation)return;renderUnavailable(cohorts,error);renderUnavailable(history,error);})
+        audience.innerHTML=audienceMarkup(data.habit_metrics.audience);
+      }).catch(error=>{if(serial!==generation)return;renderUnavailable(cohorts,error);renderUnavailable(history,error);renderUnavailable(audience,error);})
     ];
     if(platformDetails.open)jobs.push(loadPlatformCohorts());
     await Promise.allSettled(jobs);
   };
-  root.querySelector('#players-days').onchange=()=>void load();
+  period.onchange=()=>{rememberPeriod(period.value);void load();};
   root.querySelector('#players-refresh').onclick=()=>void load();
   await load();
 }
