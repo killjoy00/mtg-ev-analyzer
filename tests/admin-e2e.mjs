@@ -285,6 +285,7 @@ try {
   await initialReview.locator('summary').waitFor();
   assert.ok(requests.some(x=>new URL(x).pathname==='/v1/admin/measurements/reviews'));
 
+  await page.locator('.insights-extra-filters > summary').click();
   await page.getByLabel('Difficulty',{exact:true}).selectOption('hard');
   const previousReviews=await page.locator('#reviews').elementHandle();
   assert.ok(previousReviews);
