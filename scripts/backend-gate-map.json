@@ -51,6 +51,9 @@
         "worker/results-privacy.mjs",
         "worker/results-email-delivery.mjs",
         "worker/weekly-publisher.mjs",
+        "worker/patreon-draft-review.mjs",
+        "worker/patreon-editorial-operations.mjs",
+        "worker/native-pick-publisher.mjs",
         "worker/weekly-native-publisher.mjs",
         "weekly-native-contract.mjs",
         "scripts/pack-one-weekly-editorial.mjs",
@@ -73,7 +76,10 @@
     },
     "subscriptions": {
       "paths": [
-        "worker/patreon*.mjs",
+        "worker/patreon.mjs",
+        "worker/patreon-mobile.mjs",
+        "worker/patreon-mobile-policy.mjs",
+        "worker/patreon-reconciliation-watchdog.mjs",
         "worker/apple-subscription*.mjs",
         "worker/apple-subscriptions.mjs",
         "worker/apple-jws.mjs",

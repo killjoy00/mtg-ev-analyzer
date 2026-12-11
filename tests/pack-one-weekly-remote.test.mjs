@@ -126,6 +126,7 @@ test('authenticated prepare binds the exact server layout to its claim; missing,
   let rows;
   if(sql.startsWith('SELECT 1 FROM patreon_weekly_publisher_pairing'))rows=args[0]===tokenHash?[{one:1}]:[];
   else if(sql.includes("to_regclass('public.patreon_editorial_review_config')"))rows=[{ready:true}];
+  else if(sql.includes("AS operations_ready"))rows=[{operations_ready:false}];
   else if(sql.startsWith('SELECT enabled_from::text'))rows=[{enabled_from:'2026-12-11',active:true}];
   else if(sql.includes("to_regclass('patreon_weekly_native_config')"))rows=[{ok:true}];
   else if(sql.startsWith('SELECT enabled FROM patreon_weekly_native_config'))rows=[{enabled:true}];

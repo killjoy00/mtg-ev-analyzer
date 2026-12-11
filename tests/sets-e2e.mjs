@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {chromium} from 'playwright';
+import {GUIDE_IDS,setGuidePath} from '../set-guides.mjs';
 
 const browser=await chromium.launch(process.env.CI?{headless:true,channel:'chrome'}:{headless:true});
 await mkdir('artifacts',{recursive:true});
@@ -112,8 +113,15 @@ try {
   assert.equal(await fallback.getAttribute('href'),'/?game=draft-run');
   assert.equal(await failurePage.getByRole('link',{name:'Play a mixed-set Draft Run',exact:true}).count(),1,'global CTA remains usable when the catalog is unavailable');
   assert.equal(await failurePage.locator('a[href*="custom=1"]').count(),0);
-  assert.equal(await failurePage.locator('[data-set-guide-index] a[href$="/guide/"]').count(),28,'set-guide links from the served HTML survive a catalog failure');
   assert.equal(await failurePage.locator('#set-archive-grid .set-archive-loading:not([data-set-guide-index])').count(),0,'loading state is cleared on failure');
+  const fallbackGuides=await failurePage.locator('[data-set-guide-index] a[href$="/guide/"]').evaluateAll(links=>links.map(link=>link.getAttribute('href')).sort());
+  assert.deepEqual(fallbackGuides,GUIDE_IDS.map(setGuidePath).sort(),'all and only published guide links survive a catalog failure');
+  await failurePage.locator('[data-set-guide-index] a[href="/sets/trk/guide/"]').click();
+  await failurePage.getByRole('tab',{name:'Refresher',exact:true}).waitFor();
+  assert.equal(await failurePage.locator('.guide-archetype').count(),10,'Star Trek has all ten archetypes');
+  await failurePage.getByRole('tab',{name:'Results',exact:true}).click();
+  assert.equal(await failurePage.locator('.guide-results-table tbody tr').count(),10,'Star Trek has all ten color-pair results');
+  assert.ok(await failurePage.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1),'Star Trek guide fits mobile');
   await failurePage.close();
 
   console.log('Set archive passed: 28 regular sets + Cube render, one archive-level mixed-practice CTA, Cube CTA and failure fallback.');
