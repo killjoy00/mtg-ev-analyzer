@@ -689,6 +689,14 @@ async function route(request) {
   if(request.method==='POST'&&path==='/v1/runs') return start(request);
   if(request.method==='GET'&&path==='/v1/capabilities') {const owner=await player(request);return json({capabilities:await accountCapabilities(await accountIdentity(request,query,owner),query)});}
   if(request.method==='GET'&&path==='/v1/set-catalog') {
+    // Public callout only: use the same released, fully covered single-set
+    // Practice eligibility as the protected picker. Never advertise a merely
+    // imported or future set. Existing catalog clients are unchanged.
+    if(url.searchParams.get('practice')==='1'){
+      const sets=await loadCachedCustomSetMetadata(query,DRAFT_RUN_CORPUS_VERSION,gameDateKey());
+      const latest=sets[0];
+      return json({current_practice_set:latest&&typeof latest.set_name==='string'&&latest.set_name.trim()?{set_id:latest.set_id,set_name:latest.set_name}:null});
+    }
     const result=await query(`SELECT e.set_id,e.set_name,e.release_date::text,e.regular_run,
       v.manifest->>'source_date' data_date,
       NULLIF(v.manifest->'full_import'->>'training_drafts','')::int training_drafts,
