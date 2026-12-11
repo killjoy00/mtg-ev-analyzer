@@ -5,6 +5,11 @@ const number=value=>value===null||value===undefined||value===''||!Number.isFinit
 const count=value=>number(value)===null?'Unavailable':number(value).toLocaleString();
 const percent=value=>number(value)===null?'Not enough data':`${number(value).toLocaleString(undefined,{maximumFractionDigits:1})}%`;
 const yes=value=>value===true||value==='t';
+export function dateLabel(value){
+  if(typeof value!=='string'||! /^\d{4}-\d{2}-\d{2}$/.test(value))return 'Unavailable';
+  const date=new Date(value+'T12:00:00Z');
+  return Number.isFinite(date.getTime())?date.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'}):'Unavailable';
+}
 
 export const ADMIN_AREAS=Object.freeze({
   insights:'Puzzle Performance',reports:'Player Feedback',corpus:'Sets & Data',users:'Users',
@@ -63,20 +68,20 @@ export function trendsMarkup(data){
   const days=(data.daily||[]).slice().sort((a,b)=>String(a.label).localeCompare(String(b.label)));
   const max=Math.max(1,...days.map(x=>Number(x.daily_players)||0));
   const bars='<div class="overview-trend-bars" role="img" aria-label="Players who completed a Daily, last 14 Pacific dates">'+
-    days.map(x=>'<span title="'+escape(x.label)+': '+escape(count(x.daily_players))+' Daily players" style="height:'+Math.max(3,Math.round(100*(Number(x.daily_players)||0)/max))+'%"></span>').join('')+'</div>';
-  const labels='<div class="overview-chart-labels"><span>'+escape(days[0]?.label||'')+'</span><span>'+escape(days[days.length-1]?.label||'')+'</span></div>';
+    days.map(x=>'<span title="'+escape(dateLabel(x.label))+': '+escape(count(x.daily_players))+' Daily players" style="height:'+Math.max(3,Math.round(100*(Number(x.daily_players)||0)/max))+'%"></span>').join('')+'</div>';
+  const labels='<div class="overview-chart-labels"><span>'+escape(dateLabel(days[0]?.label))+'</span><span>'+escape(dateLabel(days.at(-1)?.label))+'</span></div>';
   const diff=trendChange(current.daily_players,previous.daily_players);
   const summary='<div class="overview-metrics">'+
-    metric('Daily players · latest day',count(days.at(-1)?.daily_players),'?area=players','Latest reported game date; may be incomplete')+
+    metric('Daily players · latest day',count(days.at(-1)?.daily_players),'?area=players',dateLabel(days.at(-1)?.label)+' · may be incomplete')+
     metric('Daily players · 7 days',count(current.daily_players),'?area=players',diff+' vs previous week')+
     metric('Completed Dailies · 7 days',count(current.daily_completions),'?area=players',trendChange(current.daily_completions,previous.daily_completions)+' vs previous week')+
     metric('New accounts · 7 days',count(current.new_accounts),'?area=users',trendChange(current.new_accounts,previous.new_accounts)+' vs previous week')+
     '</div>';
   const customRows=[['Runs started','custom_practice_started'],['Runs completed','custom_practice_completed'],['Players','custom_practice_players']];
   const custom='<h3>Custom Practice</h3><details class="admin-method"><summary>Definitions</summary><p>Distinct players per week. Custom Practice is separate from other performance figures. Legacy completions without a completion time use the last saved update.</p></details><div class="scroll"><table><thead><tr><th>Metric</th><th>Latest 7 days</th><th>Previous 7</th><th>Change</th></tr></thead><tbody>'+customRows.map(([name,key])=>trendRow(name,key,current,previous)).join('')+'</tbody></table></div>'+
-    (days.length?'<details class="admin-method"><summary>Custom Practice by day</summary><div class="scroll"><table><thead><tr><th>Pacific date</th><th>Runs started</th><th>Runs completed</th><th>Players</th></tr></thead><tbody>'+days.map(day=>'<tr><th>'+escape(day.label)+'</th>'+customRows.map(([,key])=>'<td>'+escape(count(day[key]))+'</td>').join('')+'</tr>').join('')+'</tbody></table></div></details>':'');
-  return summary+bars+labels+
-    '<details class="admin-method"><summary>Weekly breakdown and definitions</summary>'+
+    (days.length?'<details class="admin-method"><summary>Custom Practice by day</summary><div class="scroll"><table><thead><tr><th>Pacific date</th><th>Runs started</th><th>Runs completed</th><th>Players</th></tr></thead><tbody>'+days.map(day=>'<tr><th>'+escape(dateLabel(day.label))+'</th>'+customRows.map(([,key])=>'<td>'+escape(count(day[key]))+'</td>').join('')+'</tr>').join('')+'</tbody></table></div></details>':'');
+  return summary+
+    '<details class="admin-method"><summary>Weekly breakdown and definitions</summary>'+bars+labels+
     '<p class="subpage-help">The last seven Pacific dates versus the seven before. Each player counts once per week. A trophy match means agreeing with the trophy drafter, not necessarily making the best pick.</p>'+
     '<div class="scroll"><table><thead><tr><th>Metric</th><th>Latest 7 days</th><th>Previous 7</th><th>Change</th></tr></thead><tbody>'+
     [['Players who viewed a pick','observed_players'],['Completed runs','completed_runs'],['Daily players','daily_players'],['Completed Dailies','daily_completions'],['New accounts','new_accounts']].map(([name,key])=>trendRow(name,key,current,previous)).join('')+
@@ -109,12 +114,17 @@ export function platformsMarkup(data,environment='all',platform='all') {
   const all=data.rows.find(row=>row.environment===environment&&row.platform==='all');
   const zero={run_starts:0,run_completions:0,observed_resumed_runs:0,completed_start_cohort:0,completing_player_ids:0,completing_linked_or_guest_identities:0,legacy_timed_completions:0,unplaced_completed_starts:0};
   const total=all||zero;
-  const rows=Object.keys(PLATFORM_LABELS).filter(key=>platform==='all'||key===platform).map(key=>{
+  const keys=Object.keys(PLATFORM_LABELS).filter(key=>platform==='all'||key===platform);
+  const rows=keys.map(key=>{
     const r=data.rows.find(row=>row.environment===environment&&row.platform===key)||zero;
     const starts=number(r.run_starts),completed=number(r.completed_start_cohort);
     const rate=starts?percent(100*completed/starts):'—';
     return '<tr><th>'+escape(PLATFORM_LABELS[key])+'</th><td>'+count(starts)+'</td><td>'+count(r.run_completions)+'</td><td>'+count(r.observed_resumed_runs)+'</td><td>'+count(r.active_player_ids??0)+'</td><td>'+count(r.completing_player_ids??0)+'</td><td>'+count(r.completing_linked_or_guest_identities)+'</td><td>'+rate+'</td></tr>';
   });
+  const compact=keys.map(key=>{
+    const r=data.rows.find(row=>row.environment===environment&&row.platform===key);
+    return '<tr><th>'+escape(PLATFORM_LABELS[key])+'</th><td>'+count(r?.active_player_ids)+'</td><td>'+count(r?.completing_player_ids)+'</td><td>'+count(r?.run_completions)+'</td></tr>';
+  }).join('');
   const known=data.rows.filter(r=>r.environment===environment&&['web','ios','android'].includes(r.platform)).reduce((n,r)=>n+(number(r.run_completions)||0),0);
   const nativeUnknown=number(data.rows.find(r=>r.environment===environment&&r.platform==='native_unknown')?.run_completions)||0;
   const unknown=number(data.rows.find(r=>r.environment===environment&&r.platform==='unknown')?.run_completions)||0;
@@ -128,26 +138,50 @@ export function platformsMarkup(data,environment='all',platform='all') {
     '<dl class="overview-facts"><dt>Web only observed</dt><dd>'+count(adoption.web_only_observed)+'</dd><dt>Native only observed</dt><dd>'+count(adoption.native_only_observed)+'</dd><dt>Both web and native</dt><dd>'+count(adoption.web_and_native)+'</dd><dt>Unknown only</dt><dd>'+count(adoption.unknown_only)+'</dd><dt>iOS only observed</dt><dd>'+count(adoption.ios_only_observed??0)+'</dd><dt>Android only observed</dt><dd>'+count(adoption.android_only_observed??0)+'</dd><dt>Both iOS and Android (overlapping)</dt><dd>'+count(adoption.ios_and_android)+'</dd><dt>Any wholly unknown completion (overlapping)</dt><dd>'+count(adoption.with_unknown)+'</dd></dl>'+
     '<p>Existing linked accounts are combined; distinct guest IDs cannot be assumed to be the same person. “Only observed” does not rule out unknown or unlinked activity. These details use the whole selected format, not the platform-row filter.</p>'+
     '<div class="scroll"><table><thead><tr><th>Start ↓ / Finish →</th>'+platformKeys.map(key=>'<th>'+escape(PLATFORM_LABELS[key])+'</th>').join('')+'</tr></thead><tbody>'+matrix+'</tbody></table></div></details>';
-  return '<p>'+escape(RUN_SCOPE_LABELS[data.scope])+' · '+escape(PLATFORM_FORMATS[environment])+' · '+escape(data.from)+' to '+escape(data.to)+'</p>'+
+  return '<p>'+escape(RUN_SCOPE_LABELS[data.scope])+' · '+escape(PLATFORM_FORMATS[environment])+' · '+escape(dateLabel(data.from))+' – '+escape(dateLabel(data.to))+' (Pacific; latest date may be incomplete)</p>'+
     '<div class="overview-metrics">'+metric('Active player IDs',count(data.rows.find(r=>r.environment===environment&&r.platform===platform)?.active_player_ids),'?area=players','Distinct IDs in selected period')+metric('Completing player IDs',count(data.rows.find(r=>r.environment===environment&&r.platform===platform)?.completing_player_ids),'?area=players','Distinct IDs in selected period')+metric('Completed runs',count(data.rows.find(r=>r.environment===environment&&r.platform===platform)?.run_completions),'?area=players')+'</div>'+
+    '<div class="scroll"><table><thead><tr><th>Platform</th><th>Active player IDs</th><th>Completing player IDs</th><th>Completed runs</th></tr></thead><tbody>'+compact+'</tbody></table></div>'+
+    '<details class="admin-method"><summary>Starts, completion rates and attribution</summary>'+
     '<div class="scroll"><table><thead><tr><th>Platform</th><th>Starts</th><th>Completions</th><th>Observed resumed runs</th><th>Active player IDs</th><th>Completing player IDs</th><th>Completing identities</th><th>Start-to-finish rate</th></tr></thead><tbody>'+rows.join('')+'</tbody></table></div>'+
     '<p class="subpage-help">Completion attribution: '+(n?percent(100*known/n):'—')+' known OS/web · '+(n?percent(100*nativeUnknown/n):'—')+' native OS unknown ('+count(nativeUnknown)+') · '+(n?percent(100*unknown/n):'—')+' unknown ('+count(unknown)+'). Newly stamped completions: '+count(total.instrumented_completions??0)+'; unstamped historical completions: '+count((total.run_completions??0)-(total.instrumented_completions??0))+'. Newly stamped starts: '+count(total.instrumented_starts??0)+'. Completion rate follows the selected start cohort as of now, even if players finish later or on another platform. All platforms recalculates distinct identities and resumed runs. An observed resume requires a validated decision view after 30 minutes without recorded activity, and only new observations count. Completions are not ad-eligible views or sponsor impressions.</p>'+
-    (data.scope==='daily'?'':'<p class="subpage-help">Non-Daily dates use the start or accepted completion date in Pacific time. '+count(total.legacy_timed_completions)+' legacy completions use persistence time; '+count(total.unplaced_completed_starts)+' completed starts have no known finish time.</p>')+detail;
+    (data.scope==='daily'?'':'<p class="subpage-help">Non-Daily dates use the start or accepted completion date in Pacific time. '+count(total.legacy_timed_completions)+' legacy completions use persistence time; '+count(total.unplaced_completed_starts)+' completed starts have no known finish time.</p>')+'</details>'+detail;
 }
 
-export function platformTrendsMarkup(data,environment='all',platform='all',period='week'){
+// Chart observed values on a zero baseline; leave missing periods unplotted.
+export function activityChart(points,{label='Completing player IDs',period='day'}={}){
+  const valid=points.map(p=>({date:p.date,value:number(p.value),time:Date.parse(p.date)}))
+    .filter(p=>Number.isFinite(p.time)&&p.value!==null&&p.value>=0).sort((a,b)=>a.time-b.time);
+  if(!valid.length)return '<p class="muted">No measured periods available.</p>';
+  const maximum=Math.max(1,...valid.map(p=>p.value));
+  const first=valid[0].time,last=valid.at(-1).time;
+  const step=(period==='month'?31:period==='week'?7:1)*86400000;
+  const slots=Math.max(1,(last-first)/step+1);
+  const plot=660,bar=Math.max(1,Math.min(40,plot/slots*.72));
+  const x=p=>30+((p.time-first)/step+.5)*plot/slots;
+  return '<svg class="overview-activity-chart" viewBox="0 0 720 150" role="img" aria-label="'+escape(label+' by '+period+'; exact values in the data table')+'">'+
+    '<line x1="30" y1="124" x2="690" y2="124" stroke="currentColor" opacity=".35"/>'+
+    valid.map(p=>{
+      const h=108*p.value/maximum;
+      return '<rect class="overview-chart-bar" x="'+(x(p)-bar/2).toFixed(2)+'" y="'+(124-h).toFixed(2)+'" width="'+bar.toFixed(2)+'" height="'+h.toFixed(2)+'"><title>'+escape(dateLabel(p.date)+': '+count(p.value)+' '+label)+'</title></rect>';
+    }).join('')+'<text x="30" y="12" fill="currentColor" font-size="12">'+escape(count(maximum))+'</text><text x="30" y="142" fill="currentColor" font-size="12">0</text></svg>'+
+    '<div class="overview-chart-labels"><span>'+escape(dateLabel(valid[0].date))+'</span><span>'+escape(dateLabel(valid.at(-1).date))+'</span></div>';
+}
+export function platformTrendsMarkup(data,environment='all',platform='all',period='week',measure='completing_player_ids'){
   if(!Array.isArray(data?.rows)||!['day','week','month'].includes(period))throw Error('Missing platform trends');
-  const found=data.rows.filter(r=>r.period===period&&r.environment===environment&&r.platform===platform);
+  const found=data.rows.filter(r=>r.period===period&&r.environment===environment&&r.platform===platform).sort((a,b)=>String(a.period_start).localeCompare(String(b.period_start)));
+  const measures={completing_player_ids:'Completing player IDs',active_player_ids:'Active player IDs',completions:'Completed runs',starts:'Starts'};
+  if(!Object.hasOwn(measures,measure))throw Error('Invalid measure');
   const coverage=data.coverage||{};
   const stamp=value=>value?escape(String(value).slice(0,10)):'No stored observation';
   const product=(data.product_events||[]).filter(r=>r.platform===platform);
   const adoption=data.native_adoption;
   const extra=environment==='all'&&data.scope==='daily'?'<h3>Existing product events (all formats)</h3><p>Independent UX markers, not installs, account creations or purchases; unknown is retained.</p><div class="scroll"><table><thead><tr><th>Event</th><th>Events</th><th>Player IDs</th><th>Newly stamped events</th></tr></thead><tbody>'+product.map(r=>'<tr><th>'+escape(r.event_name)+'</th><td>'+count(r.events)+'</td><td>'+count(r.player_ids)+'</td><td>'+count(r.stamped_events)+'</td></tr>').join('')+'</tbody></table></div>'+(platform==='all'&&adoption?'<h3>Native adoption: matched linked accounts</h3><p>14 completed game days either side of first observed native completion; anchor excluded. Accounts with prior web completion: '+count(adoption.matched_accounts)+'.</p><p>All completions before / after: '+count(adoption.before_total)+' / '+count(adoption.after_total)+'; web: '+count(adoption.before_web)+' / '+count(adoption.after_web)+'; native after: '+count(adoption.after_native)+'; unknown: '+count(adoption.before_unknown)+' / '+count(adoption.after_unknown)+'. Observational, not causal; no inferred identity links.</p>':''):'';
-  return '<p>First stored start stamp: '+stamp(coverage.first_start_stamp)+' · first completion stamp: '+stamp(coverage.first_completion_stamp)+' · first resume: '+stamp(coverage.first_resume_stamp)+'</p>'+
+  return activityChart(found.map(r=>({date:r.period_start,value:r[measure]})),{label:measures[measure],period})+
+    '<details class="admin-method"><summary>Trend data and attribution details</summary><p>First stored start stamp: '+stamp(coverage.first_start_stamp)+' · first completion stamp: '+stamp(coverage.first_completion_stamp)+' · first resume: '+stamp(coverage.first_resume_stamp)+'</p>'+
     '<div class="scroll"><table><thead><tr><th>Period start</th><th>Starts</th><th>Completions</th><th>Active player IDs</th><th>Completing player IDs</th><th>Returning Daily identities</th><th>Completions / active ID</th></tr></thead><tbody>'+
-    found.map(r=>'<tr><th>'+escape(r.period_start)+'</th><td>'+count(r.starts)+'</td><td>'+count(r.completions)+'</td><td>'+count(r.active_player_ids)+'</td><td>'+count(r.completing_player_ids)+'</td><td>'+count(r.returning_daily_identities)+'</td><td>'+(Number(r.active_player_ids)>0?(Number(r.completions)/Number(r.active_player_ids)).toFixed(2):'—')+'</td></tr>').join('')+'</tbody></table></div>'+
+    found.map(r=>'<tr><th>'+escape(dateLabel(r.period_start))+'</th><td>'+count(r.starts)+'</td><td>'+count(r.completions)+'</td><td>'+count(r.active_player_ids)+'</td><td>'+count(r.completing_player_ids)+'</td><td>'+count(r.returning_daily_identities)+'</td><td>'+(Number(r.active_player_ids)>0?(Number(r.completions)/Number(r.active_player_ids)).toFixed(2):'—')+'</td></tr>').join('')+'</tbody></table></div>'+
     (found.length?'':'<p>No observed run activity for this selection.</p>')+
-    '<p class="subpage-help">Pacific periods clipped to the selected dates. Only periods with recorded activity appear; active IDs are deduplicated within each period, not site visitors. Returning means a completed Daily before the covered period. First stored stamps are evidence of instrumentation, not deployment dates.</p>'+extra;
+    '<p class="subpage-help">Pacific periods clipped to the selected dates. Only periods with recorded activity appear; active IDs are deduplicated within each period, not site visitors. Returning means a completed Daily before the covered period. First stored stamps are evidence of instrumentation, not deployment dates.</p>'+extra+'</details>';
 }
 export function sponsorInventoryMarkup(data,environment='all',platform='all') {
   if(!Array.isArray(data?.rows)||data.internal_only!==true)throw Error('Missing inventory');
@@ -177,8 +211,8 @@ export function overviewMarkup({role='admin',now=new Date(),sponsorships=false}=
   return '<section class="admin-overview" id="admin-overview">'+
     '<header class="overview-heading"><div><h1>Overview</h1></div><button type="button" class="secondary" id="overview-refresh">Refresh overview</button></header>'+
     '<section aria-labelledby="overview-trends-heading" class="overview-panel"><h2 id="overview-trends-heading">Player activity</h2><div id="overview-trends">'+loading('player trends')+'</div></section>'+
-    '<section aria-labelledby="overview-platforms-heading" class="overview-panel"><h2 id="overview-platforms-heading">Play by platform</h2><label>Run type <select id="overview-platform-scope"><option value="daily">Dailies</option><option value="practice">Practice</option><option value="shared">Friend challenges</option><option value="creator">Creator challenges</option><option value="all">All runs</option></select></label> <label>Window <select id="overview-platform-days"><option value="7">7 days</option><option value="14">14 days</option><option value="30" selected>30 days</option><option value="90">90 days</option><option value="custom">Custom range</option></select></label> <span id="overview-platform-custom" hidden><label>From <input type="date" id="overview-platform-from" max="'+escape(day)+'" value="'+escape(from)+'"></label> <label>To <input type="date" id="overview-platform-to" max="'+escape(day)+'" value="'+escape(day)+'"></label></span> <label>Format <select id="overview-platform-format"><option value="all">All formats</option><option value="mixed">Regular</option><option value="latest">Latest Set</option><option value="powered-cube">Powered Cube</option><option value="custom">Custom practice</option></select></label> <label>Platform <select id="overview-platform-filter"><option value="all">All platforms</option><option value="web">Web</option><option value="ios">iOS</option><option value="android">Android</option><option value="native_unknown">Native, OS unknown</option><option value="unknown">Unknown</option></select></label><div id="overview-platforms">'+loading('platform activity')+'</div><details class="admin-method" id="overview-platform-trend-details"><summary>Daily, weekly and monthly platform trends</summary><label>Period <select id="overview-platform-period"><option value="day">Daily</option><option value="week" selected>Weekly</option><option value="month">Monthly</option></select></label><div id="overview-platform-trends">Open to load trends.</div></details></section>'+
-    '<section aria-labelledby="overview-retention-heading" class="overview-priority"><div class="overview-section-heading"><h2 id="overview-retention-heading">Retention</h2><span class="overview-date-note">First Daily completed: '+escape(from)+' to '+escape(day)+'</span></div><div id="overview-retention">'+loading('return rates')+'</div><p><a href="?area=players">View retention</a></p></section>'+
+    '<section aria-labelledby="overview-platforms-heading" class="overview-panel"><h2 id="overview-platforms-heading">Activity by period</h2><div class="filters admin-report-filters"><label>Run type <select id="overview-platform-scope"><option value="daily">Dailies</option><option value="practice">Practice</option><option value="shared">Friend challenges</option><option value="creator">Creator challenges</option><option value="all">All runs</option></select></label> <label>Window <select id="overview-platform-days"><option value="7">7 days</option><option value="14">14 days</option><option value="30" selected>30 days</option><option value="90">90 days</option><option value="custom">Custom range</option></select></label> <span id="overview-platform-custom" hidden><label>From <input type="date" id="overview-platform-from" max="'+escape(day)+'" value="'+escape(from)+'"></label> <label>To <input type="date" id="overview-platform-to" max="'+escape(day)+'" value="'+escape(day)+'"></label></span> <label>Format <select id="overview-platform-format"><option value="all">All formats</option><option value="mixed">Regular</option><option value="latest">Latest Set</option><option value="powered-cube">Powered Cube</option><option value="custom">Custom practice</option></select></label> <label>Platform <select id="overview-platform-filter"><option value="all">All platforms</option><option value="web">Web</option><option value="ios">iOS</option><option value="android">Android</option><option value="native_unknown">Native, OS unknown</option><option value="unknown">Unknown</option></select></label></div><div id="overview-platforms">'+loading('platform activity')+'</div><section class="overview-chart-section" id="overview-platform-trend-details"><h3>Player trends</h3><div class="filters admin-report-filters"><label>Period <select id="overview-platform-period"><option value="day" selected>Daily</option><option value="week">Weekly</option><option value="month">Monthly</option></select></label><label>Metric <select id="overview-platform-measure"><option value="completing_player_ids">Completing player IDs</option><option value="active_player_ids">Active player IDs</option><option value="completions">Completed runs</option><option value="starts">Starts</option></select></label></div><div id="overview-platform-trends">Loading player trends…</div></section></section>'+
+    '<section aria-labelledby="overview-retention-heading" class="overview-priority"><div class="overview-section-heading"><h2 id="overview-retention-heading">Retention</h2><span class="overview-date-note">First Daily completed: '+escape(dateLabel(from))+' – '+escape(dateLabel(day))+'</span></div><div id="overview-retention">'+loading('return rates')+'</div><p><a href="?area=players">View retention</a></p></section>'+
     '<section class="overview-panel"><details class="admin-method" id="overview-sponsor-details"><summary>Sponsorship inventory (internal)</summary><label>Format <select id="overview-sponsor-format"><option value="all">All Dailies</option><option value="mixed">Regular</option><option value="latest">Latest Set</option><option value="powered-cube">Powered Cube</option></select></label> <label>Platform <select id="overview-sponsor-platform"><option value="all">All platforms</option><option value="web">Web</option><option value="ios">iOS</option><option value="android">Android</option><option value="native_unknown">Native, OS unknown</option><option value="unknown">Unknown</option></select></label><div id="overview-sponsor-report">Open to load the last 30 complete Pacific days.</div></details></section>'+
     '<section aria-labelledby="overview-campaigns-heading" class="overview-panel"><div class="overview-section-heading"><h2 id="overview-campaigns-heading">Acquisition</h2><a href="?area=growth">Marketing &amp; Growth</a></div><div id="overview-campaigns">'+loading('campaign results')+'</div></section>'+
     '<details class="overview-more" id="overview-operations-details"><summary>Operations and technical details</summary>'+
@@ -188,7 +222,7 @@ export function overviewMarkup({role='admin',now=new Date(),sponsorships=false}=
       '<article class="overview-panel"><h3>Publishing</h3><div id="overview-creators">'+loading('publication status')+'</div><a href="?area=publishing">Open Publishing</a></article>'+
     '</div></section>'+
       '<section aria-labelledby="overview-health-heading" class="overview-panel"><h2 id="overview-health-heading">Site health</h2><div id="overview-health">'+loading('site checks')+'</div></section>'+
-      '<section aria-labelledby="overview-today-heading" class="overview-panel"><h2 id="overview-today-heading">Current game-date activity</h2><time datetime="'+day+'">'+day+' · Pacific</time><div id="overview-activity">'+loading('today activity')+'</div></section>'+
+      '<section aria-labelledby="overview-today-heading" class="overview-panel"><h2 id="overview-today-heading">Current game-date activity</h2><time datetime="'+day+'">'+escape(dateLabel(day))+' · Pacific</time><div id="overview-activity">'+loading('today activity')+'</div></section>'+
       '<section aria-labelledby="overview-accounts-heading" class="overview-panel"><h2 id="overview-accounts-heading">Account totals</h2><div id="overview-accounts">'+loading('accounts')+'</div><a href="?area=users">Open Users</a></section>'+
       '<section aria-labelledby="overview-dailies-heading" class="overview-panel"><h2 id="overview-dailies-heading">Current Dailies</h2><div class="overview-dailies"><a href="/?game=draft-run&daily=1">Regular Daily</a><a href="/?game=draft-run&set=powered-cube&daily=1">Powered Cube</a><a href="/?game=draft-run&set=latest&daily=1">Latest Set</a></div></section>'+
     '</details>'+
@@ -229,7 +263,7 @@ export async function renderOverview(root,request,{role='admin',isCurrent=()=>tr
   };
   const platformScope=root.querySelector('#overview-platform-scope'),platformDays=root.querySelector('#overview-platform-days'),platformFormat=root.querySelector('#overview-platform-format'),platformFilter=root.querySelector('#overview-platform-filter'),platformTarget=root.querySelector('#overview-platforms');
   const platformCustom=root.querySelector('#overview-platform-custom'),platformFrom=root.querySelector('#overview-platform-from'),platformTo=root.querySelector('#overview-platform-to');
-  const trendDetails=root.querySelector('#overview-platform-trend-details'),trendTarget=root.querySelector('#overview-platform-trends'),trendPeriod=root.querySelector('#overview-platform-period');
+  const trendTarget=root.querySelector('#overview-platform-trends'),trendPeriod=root.querySelector('#overview-platform-period'),trendMeasure=root.querySelector('#overview-platform-measure');
   let platformData=null,platformRequest=0,trendData=null,trendSerial=0;
   const platformDates=()=>{
     if(platformDays.value==='custom'){
@@ -240,15 +274,13 @@ export async function renderOverview(root,request,{role='admin',isCurrent=()=>tr
     const start=new Date(day+'T12:00:00Z');start.setUTCDate(start.getUTCDate()-Number(platformDays.value)+1);
     return new URLSearchParams({from:start.toISOString().slice(0,10),to:day,scope:platformScope.value});
   };
-  const showTrends=()=>{if(active()&&trendDetails.open&&trendData)trendTarget.innerHTML=platformTrendsMarkup(trendData,platformFormat.value,platformFilter.value,trendPeriod.value);};
+  const showTrends=()=>{if(active()&&trendData)trendTarget.innerHTML=platformTrendsMarkup(trendData,platformFormat.value,platformFilter.value,trendPeriod.value,trendMeasure.value);};
   const loadTrends=async()=>{
-    if(!trendDetails.open)return;
     const serial=++trendSerial;trendData=null;trendTarget.innerHTML=loading('platform trends');
-    try{const data=await request('/v1/admin/overview/platform-trends?'+platformDates());if(active()&&serial===trendSerial&&trendDetails.open){trendData=data;showTrends();}}
-    catch{if(active()&&serial===trendSerial&&trendDetails.open)trendTarget.textContent='Platform trends unavailable or invalid date range.';}
+    try{const data=await request('/v1/admin/overview/platform-trends?'+platformDates());if(active()&&serial===trendSerial){trendData=data;showTrends();}}
+    catch{if(active()&&serial===trendSerial)trendTarget.textContent='Platform trends unavailable or invalid date range.';}
   };
-  trendDetails.ontoggle=()=>{if(trendDetails.open)void loadTrends();else ++trendSerial;};
-  trendPeriod.onchange=showTrends;
+  trendPeriod.onchange=trendMeasure.onchange=showTrends;
   const showPlatforms=()=>{
     if(active()&&platformData)platformTarget.innerHTML=platformsMarkup(platformData,platformFormat.value,platformFilter.value);
     showTrends();
@@ -258,7 +290,8 @@ export async function renderOverview(root,request,{role='admin',isCurrent=()=>tr
     platformData=null;
     platformTarget.innerHTML=loading('platform activity');
     platformCustom.hidden=platformDays.value!=='custom';
-    if(trendDetails.open)void loadTrends();
+    if(platformDays.value==='90'&&trendPeriod.value==='day')trendPeriod.value='week';
+    void loadTrends();
     try {
       const data=await request('/v1/admin/overview/platforms?'+platformDates());
       if(active()&&requestId===platformRequest){platformData=data;showPlatforms();}
