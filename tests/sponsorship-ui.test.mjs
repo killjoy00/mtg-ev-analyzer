@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {packageDefaults,campaignFields,localCampaignDate,campaignDateISO,campaignPriceDollars,campaignPriceCents} from '../admin/sponsorships.mjs';
 import {adminArea,overviewMarkup} from '../admin/overview.mjs';
 import {adminPath} from '../edge/gateway.mjs';
@@ -15,7 +16,10 @@ test('management is owner-only and off by default in navigation',()=>{
   assert.equal(adminArea('?area=sponsorships'),'sponsorships');
   assert.doesNotMatch(overviewMarkup({role:'admin',sponsorships:true}),/area=sponsorships/);
   assert.doesNotMatch(overviewMarkup({role:'owner'}),/area=sponsorships/);
-  assert.match(overviewMarkup({role:'owner',sponsorships:true}),/area=sponsorships/);
+  assert.doesNotMatch(overviewMarkup({role:'owner',sponsorships:true}),/area=sponsorships/);
+  const admin=readFileSync(new URL('../admin/admin.mjs',import.meta.url),'utf8');
+  assert.match(admin,/role==='owner'&&sponsorships\?\[\['sponsorships','Sponsorships'\]\]/);
+  assert.match(admin,/if\(area==='sponsorships'\)\{if\(access.role!=='owner'\)/);
 });
 test('gateway allows only explicit management methods and paths',()=>{
   const base='/v1/admin/sponsorships',id='00000000-0000-4000-8000-000000000001';

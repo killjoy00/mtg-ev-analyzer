@@ -1,3 +1,4 @@
+import {renderActivity} from './overview.mjs?v=20261211-compact';
 // Read-only player and retention report. Cohorts use authorized measurement
 // endpoints, existing identity links and explicit platform attribution.
 import {gameDateKey} from '../game-date.mjs';
@@ -46,6 +47,7 @@ export async function renderPlayers(root,request){
       '<details class="admin-method"><summary>Definitions</summary><p>A first-time player finished their first Daily during these dates. Return rates count only people who have had a full day or week to come back. Linked accounts are combined; guests count by browser. Test and admin play is excluded.</p></details></section>'+
     '<section class="subpage-section"><details class="admin-method" id="players-platform-details"><summary>Acquisition and retention by platform</summary><div id="players-platform-cohorts">Open to load platform cohorts.</div></details></section>'+
     '<section class="subpage-section"><details class="admin-method" id="players-habit-details"><summary>Cohorts by source and repeat play</summary><div id="players-habit-history">Loading Daily history…</div></details></section>'+
+    '<section class="subpage-section"><details class="admin-method" id="players-activity-details"><summary>Detailed player activity</summary><div id="players-activity-report">Open to load activity.</div></details></section>'+
     '<p class="admin-quick-links"><a href="./">Player activity</a> · <a href="?area=users">Account directory</a> · <a href="?area=growth">Acquisition</a></p>'+
     '<details class="admin-method"><summary>What this report cannot show</summary><p>Historical and unlinked activity can remain unknown. First Daily cohorts are not installs or registered-account conversion; accounts that signed up and never returned still require separate reporting.</p></details>'+
     '</section>';
@@ -53,6 +55,8 @@ export async function renderPlayers(root,request){
   const history=root.querySelector('#players-habit-history');
   const platformDetails=root.querySelector('#players-platform-details'),platformCohorts=root.querySelector('#players-platform-cohorts');
   const viewCurrent=()=>root.isConnected&&root.querySelector('#players-platform-details')===platformDetails;
+  const activityDetails=root.querySelector('#players-activity-details'),activityReport=root.querySelector('#players-activity-report');
+  activityDetails.ontoggle=()=>{if(activityDetails.open)void renderActivity(activityReport,request,{detailed:true,isCurrent:()=>viewCurrent()&&activityDetails.open});else activityReport.textContent='Open to load activity.';};
   let platformGeneration=0;
   const loadPlatformCohorts=async()=>{
     if(!platformDetails.open||!viewCurrent())return;
