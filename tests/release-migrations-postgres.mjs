@@ -93,6 +93,19 @@ try {
  // object. The real reviewed release must recreate it and record 0088.
  await assert.rejects(verifyBaselineSchema(q,baseline.schema),/Unreviewed baseline triggers:.*pack1_sponsorship_campaign_write_lock/);
  await q('DROP TRIGGER pack1_sponsorship_campaign_write_lock ON public.pack1_sponsorship_campaigns');
+ // The fixture includes 0111; restore exactly the pre-0111 campaign schema
+ // before replaying the reviewed release. Do not loosen production admission.
+ await q(`ALTER TABLE public.pack1_sponsorship_campaigns
+   DROP CONSTRAINT pack1_sponsorship_inventory_v2,
+   DROP CONSTRAINT pack1_presenting_sponsorship_scope,
+   DROP CONSTRAINT pack1_sponsorship_presenting_home_exclusive,
+   DROP CONSTRAINT pack1_sponsorship_leaderboard_exclusive,
+   DROP COLUMN presentation,
+   ADD CONSTRAINT pack1_sponsorship_campaigns_inventory_check CHECK(
+    cardinality(inventory) BETWEEN 1 AND 7 AND array_ndims(inventory)=1
+    AND array_position(inventory,NULL) IS NULL
+    AND inventory <@ ARRAY['home_banner','format_home:mixed','daily_result:mixed','format_home:powered-cube','daily_result:powered-cube','format_home:latest','daily_result:latest']::text[])`);
+
  // 0087 is a post-baseline migration, not part of the frozen production
  // baseline. The all-migrations fixture already installed its trigger.
  // Prove the verifier rejects that exact extra trigger, then recreate the
@@ -146,7 +159,7 @@ try {
  const first=await applyReleaseMigrations(client,{baseline});
  // Every release migration after the frozen baseline executes once.
  const afterBaseline=manifest.release_paths['secure-auth-release'].migrations.filter(m=>!Object.hasOwn(baseline.migrations,m));
- assert.deepEqual(afterBaseline,['0067_restore_serving_invalidation.sql','0068_puzzle_selection_features.sql','0069_v6_colour_components.sql','0070_v6_bridge_baseline_membership.sql','0071_habits_completed_covering_index.sql','0072_admin_trends_completed_covering_index.sql','0073_habits_acquisition_first_touch_idx.sql','0074_results_privacy_controls.sql','0075_results_privacy_launch.sql','0076_results_email_delivery.sql','0077_clear_easy_features.sql','0078_separate_news_email_consent.sql','0079_results_news_audience_guard.sql','0080_public_standings_eligibility.sql','0081_private_patreon_weekly_receipts.sql','0082_weekly_publisher_pairing.sql','0083_private_patreon_season_receipts.sql','0084_automatic_midseason_schedule.sql','0085_pack_one_lab.sql','0086_google_play_subscriptions.sql','0087_platform_attribution.sql','0088_sponsorship_campaigns.sql','0091_v7_rating_serving_lookup.sql','0092_filtered_practice_attributes.sql','0093_filtered_practice_details.sql','0094_filtered_practice_matrix.sql','0095_filtered_practice_sessions.sql','0096_filtered_practice_usage_index.sql','0097_custom_practice_measurement_exclusion.sql','0098_player_daily_predictions.sql','0099_weekly_native_publication.sql','0100_weekly_native_recovery.sql','0103_native_season_results.sql','0108_native_patreon_additional_formats.sql','0109_patreon_editorial_review.sql','0110_patreon_editorial_operations.sql']);
+ assert.deepEqual(afterBaseline,['0067_restore_serving_invalidation.sql','0068_puzzle_selection_features.sql','0069_v6_colour_components.sql','0070_v6_bridge_baseline_membership.sql','0071_habits_completed_covering_index.sql','0072_admin_trends_completed_covering_index.sql','0073_habits_acquisition_first_touch_idx.sql','0074_results_privacy_controls.sql','0075_results_privacy_launch.sql','0076_results_email_delivery.sql','0077_clear_easy_features.sql','0078_separate_news_email_consent.sql','0079_results_news_audience_guard.sql','0080_public_standings_eligibility.sql','0081_private_patreon_weekly_receipts.sql','0082_weekly_publisher_pairing.sql','0083_private_patreon_season_receipts.sql','0084_automatic_midseason_schedule.sql','0085_pack_one_lab.sql','0086_google_play_subscriptions.sql','0087_platform_attribution.sql','0088_sponsorship_campaigns.sql','0091_v7_rating_serving_lookup.sql','0092_filtered_practice_attributes.sql','0093_filtered_practice_details.sql','0094_filtered_practice_matrix.sql','0095_filtered_practice_sessions.sql','0096_filtered_practice_usage_index.sql','0097_custom_practice_measurement_exclusion.sql','0098_player_daily_predictions.sql','0099_weekly_native_publication.sql','0100_weekly_native_recovery.sql','0103_native_season_results.sql','0108_native_patreon_additional_formats.sql','0109_patreon_editorial_review.sql','0110_patreon_editorial_operations.sql','0111_presenting_sponsorship.sql']);
  assert.equal(first.applied,afterBaseline.length);
  // Custom Practice ships through the reviewed release runner, not a side path.
  assert.deepEqual((await q("SELECT name,state,method FROM public.pack1_applied_migrations WHERE name ~ '^009[2-7]_' ORDER BY name")).rows.map(r=>[r.name,r.state,r.method]),afterBaseline.filter(m=>/^009[2-7]_/.test(m)).map(m=>[m,'applied','executed']));
@@ -219,6 +232,8 @@ try {
  assert.equal((await q("SELECT count(*)::int n FROM pg_trigger WHERE tgname='pack1_lab_task_immutable' AND tgrelid='public.pack1_lab_task_jobs'::regclass AND tgenabled='O'")).rows[0].n,1,'Reviewed release restores the Lab task immutability guard');
  assert.equal((await q("SELECT count(*)::int n FROM pg_trigger WHERE tgname='pack1_sponsorship_campaign_write_lock' AND tgrelid='public.pack1_sponsorship_campaigns'::regclass AND tgenabled='O' AND NOT tgisinternal AND tgtype=30 AND tgfoid=to_regprocedure('public.pack1_lock_sponsorship_campaign_write()')")).rows[0].n,1,'Reviewed release restores the campaign serialization guard');
  assert.deepEqual((await q("SELECT state,method FROM public.pack1_applied_migrations WHERE name='0088_sponsorship_campaigns.sql'")).rows,[{state:'applied',method:'executed'}],'0088 is executed, not grandfathered into the baseline');
+ assert.equal((await q("SELECT count(*)::int n FROM pg_constraint WHERE conrelid='public.pack1_sponsorship_campaigns'::regclass AND contype='x'")).rows[0].n,9);
+ assert.deepEqual((await q("SELECT state,method FROM public.pack1_applied_migrations WHERE name='0111_presenting_sponsorship.sql'")).rows,[{state:'applied',method:'executed'}]);
  // 0091 builds the v7 rating lookup only where v7's findability column exists.
  const v7Ratings=(await q("SELECT count(*)::int n FROM information_schema.columns WHERE table_schema='public' AND table_name='draft_run_puzzle_ratings' AND column_name='findability'")).rows[0].n===1;
  assert.equal((await q("SELECT count(*)::int n FROM pg_indexes WHERE schemaname='public' AND indexname='draft_run_rating_v7_serving_lookup_idx' AND indexdef LIKE '%INCLUDE (band, rating, top_two_ratio, target_support_ratio, findability)%' AND indexdef LIKE '%gameplay-risk-v1%'")).rows[0].n,v7Ratings?1:0,'Reviewed release builds the v7 rating lookup exactly when v7 ratings exist');

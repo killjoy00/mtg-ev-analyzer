@@ -59,6 +59,7 @@ test('season leaderboard renders rating, average and one-day eligibility while r
       'react-native':{...native,StyleSheet:{create:x=>x},FlatList:props=>React.createElement('FlatList',props,
         props.ListHeaderComponent,props.data.map(item=>React.createElement(React.Fragment,{key:item.rank},props.renderItem({item}))))},
       'expo-router':{useLocalSearchParams:()=>({period:'all'}),router:{push:()=>{}}},
+      '@/src/components/DirectSponsor':{LeaderboardSponsor:host('LeaderboardSponsor')},
       '@/src/components/Text':{Text:native.Text},
       '@/src/components/ScreenArea':{ScreenArea:host('SafeAreaView')},
       '@/src/components/AboutLink':{AboutLink:()=>null},
@@ -121,7 +122,7 @@ async function fixture(options = {}) {
     '@/src/api/client': { ApiError },
     '@/src/api/draftRun': { DAILY_ENVIRONMENT_META: Object.fromEntries(['mixed', 'powered-cube', 'latest'].map(name => [name, { title: name, eyebrow: name, description: 'Eight decisions.' }])), loadDailyStatus: () => readDaily() },
     '@/src/api/patreon': { loadNativePatreonStatus: async () => ({ ads_allowed: false }) },
-    '@/src/api/sponsorships': { loadSponsors: options.loadSponsors || (async () => ({})) },
+    '@/src/api/sponsorships': { loadSponsors: options.loadSponsors || (async () => ({})), presentingHome: () => undefined },
     '@/src/components/DirectSponsor': { DirectSponsor: host('DirectSponsor') },
     '@/src/tcgplayer': { tcgplayerMagicUrl: () => 'https://example.invalid' },
   };
