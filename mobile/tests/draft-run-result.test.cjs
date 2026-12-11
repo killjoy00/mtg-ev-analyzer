@@ -39,7 +39,7 @@ const status = (environments) => ({ day: TODAY, capabilities: [], player: { clai
   daily_history: environments.map((environment) => ({ date: TODAY, set_id: environment, mode: 'draft_run', score: 70, run_id: IDS[environment] })) });
 
 async function fixture({ practice = null, environment = 'mixed', guest = false, dailyStatus = status(['mixed']), day = TODAY, simulateRollover = false, stopBeforeConfirm = false, offlineRollover = false, rejectRanking = false } = {}) {
-  const calls = { share: [], replace: [], push: [], dismiss: [], runs: [], starts: [], practiceStarts: [], picks: 0, ranks: [] };
+  const calls = { share: [], copy: [], replace: [], push: [], dismiss: [], runs: [], starts: [], practiceStarts: [], picks: 0, ranks: [] };
   let ranked = false;
   const practiceRun = (complete) => ({ ...run('mixed', { complete, day: null }), ...practice?.run });
   let clockDay = day;
@@ -56,6 +56,7 @@ async function fixture({ practice = null, environment = 'mixed', guest = false, 
   Image.prefetch = async () => {};
   const mocks = {
     '@/src/hooks/useCardCommerce': { useCardCommerce: () => true },
+    'expo-clipboard': {setStringAsync:async value=>{calls.copy.push(value);return true;}},
     'expo-web-browser': { openBrowserAsync: async () => ({ type: 'dismiss' }) },
     'expo-haptics': { selectionAsync: async () => {}, notificationAsync: async () => {}, NotificationFeedbackType: { Success: 'success' } },
     'expo-image': { Image },
@@ -134,6 +135,9 @@ test('a Daily result shares a dated message and the short Daily link, never a "b
     assert.match(screen.text(), /Share your result/);
     await screen.press('Share Pack One result');
     const [message] = screen.calls.share;
+    await screen.press('Copy result');
+    assert.deepEqual(screen.calls.copy,[message]);
+    assert.match(screen.text(),/Copied your score, squares, and link/);
     assert.match(message, /^I scored 70\/100 on the Pack One Draft Run Daily \([A-Z][a-z]{2} \d{1,2}\)\.\n🟩🟩🟨🟨🟨🟨🟨🟨\n2\/8 trophy picks matched\.\nTry Pack One's Daily\. No account needed:\n/);
     assert.ok(message.endsWith(`\nhttps://packone.pro/d/?d=${TODAY}`));
     assert.doesNotMatch(message, /beat it|share\/daily/);
@@ -151,6 +155,9 @@ test('signed-in unranked Daily can explicitly submit and confirm a score', async
     await screen.press('Add score to leaderboard');
     assert.deepEqual(screen.calls.ranks, [IDS.mixed]);
     assert.equal(screen.find('Add score to leaderboard'), undefined, 'only a verified ranked result hides the action');
+    assert.match(screen.text(), /Score added to today's leaderboard/);
+    await screen.press('View leaderboard');
+    assert.deepEqual(screen.calls.push.at(-1),{pathname:'/leaderboard',params:{environment:'mixed',period:'daily'}});
   } finally { await screen.close(); }
   const rejected = await fixture({ rejectRanking: true });
   try {
@@ -177,6 +184,8 @@ test('after the third Daily the share covers all three, and can switch back to j
     assert.match(screen.text(), /Share today’s Dailies/);
     await screen.press('Share Pack One result');
     const lines = screen.calls.share[0].split('\n');
+    await screen.press('Copy all 3');
+    assert.deepEqual(screen.calls.copy,[screen.calls.share[0]]);
     assert.match(lines[0], /^Pack One · [A-Z][a-z]{2} \d{1,2}$/);
     assert.deepEqual(lines.slice(1, 4).map((line) => line.split(' ').slice(0, -1).join(' ')), ['Draft Run 70', 'Latest Set 70', 'Powered Cube 70']);
     assert.equal(lines[4], `https://packone.pro/d/?d=${TODAY}`, 'the day shares the regular Daily link');

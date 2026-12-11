@@ -576,7 +576,7 @@ function DraftRunScreen({
   shared,
   screenshotFeedback: screenshotFeedbackOverride = false,
 }: { shared?: SharedRunSurface; screenshotFeedback?: boolean } = {}) {
-  const params = useLocalSearchParams<{ environment?: string; mode?: string; setIds?: string; filters?: string; screenshot?: string; ref?: string; d?: string }>();
+  const params = useLocalSearchParams<{ environment?: string; mode?: string; setIds?: string; filters?: string; screenshot?: string; ref?: string; d?: string; confirmedScore?: string }>();
   const screenshotFeedback = config.screenshots.fixtures
     && (screenshotFeedbackOverride || params.screenshot === 'feedback');
   const screenshotFocusCards = config.screenshots.fixtures && (Settings?.get?.('packoneScreenshotScene') === 'daily-decision' || params.screenshot === 'decision');
@@ -649,10 +649,12 @@ function DraftRunScreen({
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [rankingError, setRankingError] = useState<string | null>(null);
+  const [confirmedScore,setConfirmedScore]=useState<{runId:string;playerToken:string}|null>(null);
   const rankingInFlight = useRef(false);
   const [rolloverNotice, setRolloverNotice] = useState<string | null>(null);
   const [newDailyAvailable, setNewDailyAvailable] = useState(false);
   const [shareError, setShareError] = useState<string | null>(null);
+  const [copyFeedback,setCopyFeedback]=useState<{runId:string;scope:'run'|'day';message:string}|null>(null);
   const [zoomedCard, setZoomedCard] = useState<DraftRunCard | null>(null);
   const [reviewIndex, setReviewIndex] = useState<number | null>(null);
   const [pendingRevealIndex, setPendingRevealIndex] = useState<number | null>(null);
@@ -881,6 +883,7 @@ function DraftRunScreen({
       if (!mutationStillCurrent(token, verified)) return;
       commitState({ status: 'ready', run: verified, session: current.session });
       if (!verified.leaderboard_eligible) setRankingError('Couldn’t confirm your score on the leaderboard. Try again.');
+      else setConfirmedScore({runId:verified.id,playerToken:current.session.playerToken});
     } catch (error) {
       if (mutationStillCurrent(token)) setRankingError(error instanceof Error ? error.message : 'Couldn’t add your score. Try again.');
     } finally {
@@ -1222,11 +1225,19 @@ function DraftRunScreen({
     }
   };
 
-  const shareResult = async () => {
+  const shareResult = async (copy = false) => {
     if (state.status !== 'ready' || !state.run.complete || state.run.practice_filters != null || sharing) return;
     const resultRun = state.run;
     setShareError(null);
+    setCopyFeedback(null);
     setSharing(true);
+    const deliver=async (message:string,scope:'run'|'day')=>{
+      if(!copy){await Share.share({message});return;}
+      const Clipboard=await import('expo-clipboard');
+      const copied=await Clipboard.setStringAsync(message);
+      if(!copied)throw Error('Clipboard unavailable');
+      setCopyFeedback({runId:resultRun.id,scope,message:scope==='day'?'Copied all three scores, squares, and the link. Paste it wherever you want to share.':'Copied your score, squares, and link. Paste it wherever you want to share.'});
+    };
     try {
       // After all three Dailies the whole day shares the regular Daily's link;
       // recipients open their own Daily. No card names in either message.
@@ -1234,7 +1245,7 @@ function DraftRunScreen({
       if (resultRun.day) {
         const url = dailyShareUrl(daySet ? { day: resultRun.day, environment: 'mixed' } : resultRun);
         const text = daySet ? dailySetShareText(daySet) : draftRunShareText({ ...resultRun, score: resultRun.score ?? 0 });
-        await Share.share({ message: `${text}\n${url}` });
+        await deliver(`${text}\n${url}`,daySet?'day':'run');
         return;
       }
       const share = shared ? await shared.createShare() : await createDraftRunShare(resultRun.id, state.session);
@@ -1248,9 +1259,9 @@ function DraftRunScreen({
       const text = creator
         ? `I scored ${resultRun.score ?? 0}/100 trying to beat ${creator.name} on Pack One.\n${Number(creator.creator_matches ?? 0)}/${resultRun.run_length} creator picks matched · ${Number(creator.trophy_matches ?? matches)}/${resultRun.run_length} trophy picks matched.`
         : draftRunShareText({ ...resultRun, score: resultRun.score ?? 0 }).replace(' · Practice\n', shared ? ' · Shared run\n' : ' · Practice\n');
-      await Share.share({ message: `${text}\n${url}` });
+      await deliver(`${text}\n${url}`,'run');
     } catch {
-      setShareError('Could not open sharing. Your result is still saved.');
+      setShareError(copy?'Couldn’t copy your result. Try again.':'Could not open sharing. Your result is still saved.');
     } finally {
       setSharing(false);
     }
@@ -1394,6 +1405,10 @@ function DraftRunScreen({
     const guest = !state.session.accountToken;
     const daySet = realDaily && dailySet?.runId === run.id ? dailySet.runs : null;
     const shareDay = Boolean(daySet) && shareScope === 'day';
+    const rankingConfirmed=realDaily&&!practice&&!newDailyAvailable&&run.day===pacificDay()&&run.leaderboard_eligible&&Boolean(state.session.accountToken)&&
+      ((confirmedScore?.runId===run.id&&confirmedScore.playerToken===state.session.playerToken)||params.confirmedScore===run.id);
+    const nameAttention=['username_taken','username_required','name_not_allowed'].includes(run.ranking_identity?.reason||'');
+    const copyMessage=copyFeedback?.runId===run.id&&copyFeedback.scope===(shareDay?'day':'run')?copyFeedback.message:null;
     const dayShareLabel = newDailyAvailable ? 'Share the completed Dailies' : 'Share today’s Dailies';
     const streak = Number(dailyStatus?.daily_streak || 0);
     const back = creatorChallenge || realDaily
@@ -1442,13 +1457,20 @@ function DraftRunScreen({
           {dailyStatus ? (
             <Text style={styles.resultCue}>{dailyResetCue()}{streak >= 2 ? ` · ${streak}-day streak` : ''}</Text>
           ) : null}
-          {run.standing ? (
+          {run.standing && !rankingConfirmed ? (
             <Text style={styles.resultBody}>
               #{run.standing.rank} of {run.standing.total} today
               {run.standing.percentile ? ` · Top ${run.standing.percentile}%` : ''}
               {run.standing.final ? '. Final result.' : '. The board closes at midnight Pacific.'}
             </Text>
           ) : null}
+          {rankingConfirmed ? <View style={styles.guestNote}>
+            <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.analysisSubhead}>Score added to today&apos;s leaderboard</Text>
+            {run.standing?<Text style={styles.resultBody}>#{run.standing.rank} of {run.standing.total}{run.standing.percentile?` · Top ${run.standing.percentile}%`:''}</Text>:null}
+            <Pressable accessibilityRole="button" onPress={()=>router.push({pathname:'/leaderboard',params:{environment:run.environment,period:'daily'}})} style={styles.secondaryButton}>
+              <Text style={styles.secondaryButtonText}>View leaderboard</Text>
+            </Pressable>
+          </View>:null}
           {realDaily && !practice && !newDailyAvailable && run.day === pacificDay() && !run.leaderboard_eligible ? (
             <View style={styles.guestNote}>
               <Text style={styles.resultBody}>{guest
@@ -1457,9 +1479,9 @@ function DraftRunScreen({
               <Pressable accessibilityRole="button" disabled={busy}
                 onPress={() => guest
                   ? router.push({ pathname: '/account', params: { validateDailyRunId: run.id, environment } })
-                  : void addDailyScore()}
+                  : nameAttention ? router.push('/account-profile') : void addDailyScore()}
                 style={[styles.secondaryButton, busy && styles.primaryButtonDisabled]}>
-                <Text style={styles.secondaryButtonText}>{guest ? 'Sign in to add this score to the leaderboard' : 'Add score to leaderboard'}</Text>
+                <Text style={styles.secondaryButtonText}>{nameAttention ? 'Choose display name to add score' : guest ? 'Sign in to add score' : 'Add score to leaderboard'}</Text>
               </Pressable>
               {rankingError ? <Text accessibilityRole="alert" style={styles.actionError}>{rankingError}</Text> : null}
             </View>
@@ -1481,6 +1503,10 @@ function DraftRunScreen({
               >
                 <Text style={styles.primaryButtonText}>{shareDay ? 'Share all 3' : 'Share result'}</Text>
               </Pressable>
+              <Pressable accessibilityRole="button" disabled={sharing} onPress={()=>void shareResult(true)} style={styles.secondaryButton}>
+                <Text style={styles.secondaryButtonText}>{shareDay?'Copy all 3':'Copy result'}</Text>
+              </Pressable>
+              {copyMessage?<Text accessibilityLiveRegion="polite" style={styles.resultBody}>{copyMessage}</Text>:null}
               {daySet ? (
                 <Pressable accessibilityRole="button" onPress={() => setShareScope((value) => value === 'day' ? 'run' : 'day')} style={styles.inlineLink}>
                   <Text style={styles.inlineLinkText}>{shareDay ? 'Share just this Daily' : 'Share all 3 Dailies'}</Text>
@@ -1523,9 +1549,16 @@ function DraftRunScreen({
               >
                 <Text style={styles.secondaryButtonText}>Challenge a friend</Text>
               </Pressable>
+              <Pressable accessibilityRole="button" disabled={sharing} onPress={()=>void shareResult(true)} style={styles.secondaryButton}>
+                <Text style={styles.secondaryButtonText}>Copy result</Text>
+              </Pressable>
+              {copyMessage?<Text accessibilityLiveRegion="polite" style={styles.resultBody}>{copyMessage}</Text>:null}
               {shareError ? <Text accessibilityRole="alert" style={styles.actionError}>{shareError}</Text> : null}
             </>
           ) : null}
+          <Pressable accessibilityRole="button" onPress={()=>router.push({pathname:'/leaderboard',params:{environment:run.environment,period:'daily'}})} style={styles.secondaryButton}>
+            <Text style={styles.secondaryButtonText}>Leaderboard</Text>
+          </Pressable>
           {config.sponsorshipsEnabled && realDaily && !practice && !creator && run.complete ? <DailyResultSponsor session={state.session} runId={run.id} environment={run.environment} viewport={scroll} /> : null}
           <View style={styles.resultReview}>
             <Text style={styles.analysisTitle}>Your {run.run_length} picks</Text>
