@@ -5,6 +5,7 @@ import {DRAFT_RUN_CORPUS_VERSION} from '../draft-run.mjs';
 import {SERVING_POLICY_VERSION} from '../serving-quality.mjs';
 import {gameDateKey} from '../game-date.mjs';
 import {PRODUCT_PLATFORM_EVENTS} from './platform-attribution.mjs';
+import {ALL_INVENTORY} from './sponsorship-policy.mjs';
 
 const PACIFIC="America/Los_Angeles";
 const datePattern=/^\d{4}-\d{2}-\d{2}$/;
@@ -584,16 +585,17 @@ SELECT coalesce((SELECT jsonb_agg(to_jsonb(s) ORDER BY basis,platform) FROM stag
 export const ADMIN_SPONSOR_INVENTORY_SQL=`WITH checks AS MATERIALIZED (
   SELECT e.player_id,coalesce(a.auth_user_id::text,'guest:'||e.player_id::text) person_id,
     (e.created_at AT TIME ZONE 'America/Los_Angeles')::date observed_day,
-    CASE WHEN e.event_props->>'placement'='home_banner' THEN 'home_banner'
-      WHEN e.event_props->>'placement' LIKE 'format_home:%' THEN 'format_home' ELSE 'result' END stage,
-    CASE WHEN e.event_props->>'placement'='home_banner' THEN 'hub'
+    CASE WHEN e.event_props->>'placement' IN ('home_banner','presenting_home','leaderboard') THEN e.event_props->>'placement'
+      WHEN e.event_props->>'placement' LIKE 'format_home:%' THEN 'format_home'
+      ELSE 'result' END stage,
+    CASE WHEN e.event_props->>'placement' IN ('home_banner','presenting_home','leaderboard') THEN 'hub'
       ELSE split_part(e.event_props->>'placement',':',2) END environment,
     e.event_props->>'platform' platform,e.event_props->>'eligibility' eligibility
   FROM analytics_events e JOIN players p ON p.id=e.player_id LEFT JOIN account_links a ON a.player_id=e.player_id
   WHERE e.event_name='sponsor_placement_checked'
     AND e.created_at>=($1::date::timestamp AT TIME ZONE 'America/Los_Angeles')
     AND e.created_at<(($2::date+1)::timestamp AT TIME ZONE 'America/Los_Angeles')
-    AND e.event_props->>'placement' IN ('home_banner','format_home:mixed','format_home:latest','format_home:powered-cube','daily_result:mixed','daily_result:latest','daily_result:powered-cube')
+    AND e.event_props->>'placement' IN (${ALL_INVENTORY.map(slot=>"'"+slot+"'").join(',')})
     AND e.event_props->>'platform' IN ('web','ios','android','native_unknown','unknown')
     AND e.event_props->>'eligibility' IN ('eligible','ad_free','blocked','unknown')
     AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
@@ -703,7 +705,10 @@ export async function handleDashboardAdmin(request,query) {
     const data=rows(await timed(query,'sponsor_inventory',ADMIN_SPONSOR_INVENTORY_SQL,[from,to]));
     return {generated_at:new Date().toISOString(),from,to,rows:data,internal_only:true,
       planning:sponsorShareablePlanning(data,from,to),
-      definitions:{home_banner:'Observed eligibility check of the Daily home banner',
+      measured_in_app_slots:ALL_INVENTORY,
+      definitions:{presenting_home:'Observed eligibility check of the presenting-partner header; shared across all Dailies',
+        leaderboard:'Observed eligibility check of the shared leaderboard attribution, independent of Daily format',
+        home_banner:'Observed eligibility check of the Daily home banner',
         format_home:'Observed eligibility check of a format-specific Daily home placement',
         result:'Observed eligibility check of an owned completed Daily result placement, not final pick',
         eligible:'Existing direct sponsorship serving decision; one checked player-day/platform/placement bucket. Mixed states are blocked. Not consent or delivery.',
