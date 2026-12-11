@@ -63,3 +63,14 @@ test('set-guide headings read like draft advice without losing the evidence',asy
   assert.ok(!body.includes(oldText),path+' no longer has the template label');
  }
 });
+
+test('Star Trek guide is published with all ten themes and six mechanics',async()=>{
+  assert.equal(hasSetGuide('TRK'),true);
+  assert.equal(setGuidePath('TRK'),'/sets/trk/guide/');
+  const guide=JSON.parse(await readFile('sets/guides/data/trk.json','utf8'));
+  assert.equal(guide.guideStatus,undefined);
+  assert.equal(guide.archetypes.length,10);
+  assert.equal(guide.mechanics.length,6);
+  assert.match(renderSetGuide(guide),/Stardates/);
+  assert.ok(guide.results.baseline.games>0);
+});

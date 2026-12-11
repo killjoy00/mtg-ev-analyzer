@@ -1,13 +1,12 @@
 {
   "id": "trk",
   "name": "Star Trek",
-  "guideStatus": "draft-unpublished",
-  "reviewedAt": "2026-11-24",
-  "archetypeNote": "These are the ten two-color plans identified by Wizards for Star Trek Draft. They describe intended synergies, not observed win rates or a ranking.",
+  "reviewedAt": "2026-12-10",
+  "archetypeNote": "These ten color pairs are the set’s intended draft themes, not a ranking. Stay open to the cards you see.",
   "notes": [
-    "Star Trek has ten two-color draft plans, with two multicolor uncommon signposts for each pair. Build a strong early board and keep efficient interaction; the November 15 early-format report measured about 8.65 turns per game.",
-    "Stardates reprints can appear in Star Trek Draft boosters. For example, the Stardates printing of Sheoldred, the Apocalypse is titled Khan, Engineered Evil. Pack One preserves the underlying card identity.",
-    "Useful nonbasic lands can be worth picking earlier when they support your mana and differently named land payoffs. A November 20 card-level snapshot highlights the strength of Cloak and Phaser and The Traveler; do not sacrifice reliable early mana just to add another land name."
+    "Prioritize cheap creatures and efficient interaction. In 17Lands’ early-format data reported on November 15, games averaged about 8.65 turns.",
+    "Stardates reprints can appear in Draft. Khan, Engineered Evil is the Stardates printing of Sheoldred, the Apocalypse.",
+    "Useful nonbasic lands help strange new worlds payoffs. Cloak and Phaser and The Traveler performed well in the November 20 card-level report. Pick lands that help you cast your spells, not just add another name."
   ],
   "archetypes": [
     {
