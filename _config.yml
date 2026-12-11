@@ -38,6 +38,7 @@ exclude:
   - "package.json"
   - "package-lock.json"
   - "requirements-test.txt"
+  - "achievement-icons.d.mts"
   - "card-faces.d.mts"
   - "card-image-policy.d.mts"
   - "practice-filter-catalog.d.mts"

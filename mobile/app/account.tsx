@@ -161,7 +161,7 @@ function AccountScreen() {
   const [actionBusy, setActionBusy] = useState(false);
   const verificationReturnHandled = useRef(false);
 
-  const returnAfterAccount = useCallback((fallbackToCareer = false) => {
+  const returnAfterAccount = useCallback((fallbackToCareer = false, validatedDailyScore = false) => {
     if (returnShared) {
       router.dismissTo({ pathname: '/shared-run', params: { shared: returnShared } });
       return;
@@ -177,7 +177,7 @@ function AccountScreen() {
     if (validateDailyRunId) {
       router.dismissTo({
         pathname: '/draft-run',
-        params: { environment: returnEnvironment },
+        params: { environment: returnEnvironment, ...(validatedDailyScore?{confirmedScore:validateDailyRunId}:{}) },
       });
       return;
     }
@@ -202,7 +202,7 @@ function AccountScreen() {
   const continueAfterDisplayNamePrompt = useCallback((validatedDailyScore = pendingClaimValidatedDaily) => {
     setPromptDisplayName(false);
     setPendingClaimValidatedDaily(false);
-    returnAfterAccount(true);
+    returnAfterAccount(true, validatedDailyScore);
     return validatedDailyScore;
   }, [pendingClaimValidatedDaily, returnAfterAccount]);
 
@@ -225,14 +225,14 @@ function AccountScreen() {
       setMessage(null);
     } else {
       setMessage(result.linked.validatedDailyScore
-        ? 'Signed in. Today\'s guest Daily was validated for this account.'
+        ? "Score added to today's leaderboard"
         : result.linked.rankingIdentity?.eligible === false
           ? 'Signed in. Choose an available display name in Profile before joining Daily leaderboards.'
           : 'Signed in to your Pack One account.');
     }
     await adoptSession(next);
     if (!newlyClaimed) {
-      returnAfterAccount(true);
+      returnAfterAccount(true, Boolean(result.linked.validatedDailyScore));
     }
   }, [adoptSession, returnAfterAccount, setMessage]);
 

@@ -331,6 +331,7 @@ export async function requestScreenshotFixture<T>(
   if (path === '/draft/v1/capabilities') {
     return { capabilities: elite ? ['account', 'unlimited_regular_practice', 'unlimited_cube_practice', 'custom_corpus'] : ['account', 'unlimited_regular_practice'] } as T;
   }
+  if(path === '/draft/v1/set-catalog?practice=1')return {current_practice_set:clone(practiceSets[0] ?? null)} as T;
   if (path === '/draft/v1/set-catalog' || path === '/draft/v1/practice-sets') {
     return { sets: clone(practiceSets) } as T;
   }

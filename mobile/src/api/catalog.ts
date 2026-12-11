@@ -20,3 +20,11 @@ export type SetCatalog = {
 export function loadSetCatalog() {
   return requestJson<SetCatalog>('/draft/v1/set-catalog', { timeoutMs: 15_000 });
 }
+
+/** Only the currently eligible, released single-set Practice announcement.
+ * Optional and independent of membership/account reads. */
+export async function loadCurrentPracticeSet() {
+  const response = await requestJson<{ current_practice_set?: { set_id: string; set_name: string } | null }>('/draft/v1/set-catalog?practice=1', { timeoutMs: 8000 });
+  const name=response.current_practice_set?.set_name;
+  return typeof name==='string'&&name.trim()?name.trim():null;
+}

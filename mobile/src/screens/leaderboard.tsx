@@ -8,12 +8,15 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
+import { Image } from 'expo-image';
+import { achievementIconSpec } from '../../../achievement-icons.mjs';
 import { Text } from '@/src/components/Text';
 
 import { ScreenArea as SafeAreaView } from '@/src/components/ScreenArea';
 
 import {
   DAILY_ENVIRONMENTS,
+  loadPracticeCapabilities,
   isDailyEnvironment,
   type DailyEnvironment,
 } from '@/src/api/draftRun';
@@ -25,6 +28,7 @@ import {
 } from '@/src/api/leaderboard';
 import { useAppResume } from '@/src/hooks/useAppResume';
 import { colors, spacing } from '@/src/theme';
+import { readSession, subscribeSession } from '@/src/storage/session';
 import { config } from '@/src/config';
 
 // Match the website's game headings and filter labels, not the Daily-home titles.
@@ -78,6 +82,22 @@ function FilterButton({
   );
 }
 
+// Use the website's canonical, allowlisted SVG glyphs; never interpolate
+// untrusted API markup. Expo Image supports SVG on both native platforms.
+function achievementMark(id?: string | null) {
+  const spec = achievementIconSpec(id);
+  if (!spec) return null;
+  const color = spec.tone==='career'||spec.tone==='archive' ? themeColor('accentDark')
+    : spec.tone==='streak' ? themeColor('danger')
+    : ['mastery','cube','rank'].includes(spec.tone) ? themeColor('cube') : themeColor('ink');
+  const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path fill="'+themeColor('surface')+'" stroke="'+color+'" stroke-width="1.7" d="M16 2.7 27 8.9v14.2L16 29.3 5 23.1V8.9Z"/><g fill="none" stroke="'+color+'" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">'+spec.glyph+'</g></svg>';
+  return {label:spec.label+' achievement',uri:'data:image/svg+xml;utf8,'+encodeURIComponent(svg)};
+}
+export function leaderboardPracticeAction(environment: DailyEnvironment, capabilities: readonly string[]) {
+  if(environment==='latest'&&capabilities.includes('custom_corpus'))return {label:'Choose sets for practice',pathname:'/custom-practice' as const};
+  const practiceEnvironment: 'powered-cube'|'mixed'=environment==='powered-cube'&&capabilities.includes('unlimited_cube_practice')?'powered-cube':'mixed';
+  return {label:'Practice',pathname:'/draft-run' as const,params:{mode:'practice',environment:practiceEnvironment}};
+}
 function RankingRow({
   item,
   showDays,
@@ -94,11 +114,16 @@ function RankingRow({
     ? `rating ${Number(item.rating).toFixed(1)}, average ${Number(item.average_score).toFixed(1)}`
     : `score ${item.score}`;
 
+  const mark=achievementMark(item.showcase_achievement);
+  const achievementLabel=mark?`, ${mark.label}`:'';
   const row = (
     <>
       <Text style={styles.rank}>{item.rank}</Text>
       <View style={styles.player}>
-        <Text style={styles.playerName}>{item.display_name}</Text>
+        <View style={styles.playerIdentity}>
+          <Text style={styles.playerName}>{item.display_name}</Text>
+          {mark?<Image source={{uri:mark.uri}} contentFit="contain" style={styles.showcaseMark} accessible={false}/>:null}
+        </View>
         {seasonRating ? <Text style={styles.range}>Avg {Number(item.average_score).toFixed(1)}</Text> : null}
       </View>
       <Text style={styles.score}>{seasonRating ? Number(item.rating).toFixed(1) : item.score}</Text>
@@ -110,7 +135,7 @@ function RankingRow({
     return (
       <View
         accessible
-        accessibilityLabel={`Rank ${item.rank}, ${item.display_name}, ${scoreLabel}${daysLabel}`}
+        accessibilityLabel={`Rank ${item.rank}, ${item.display_name}${achievementLabel}, ${scoreLabel}${daysLabel}`}
         style={[styles.rankingRow, item.rank <= 3 && styles.topRankingRow]}
       >
         {row}
@@ -121,7 +146,7 @@ function RankingRow({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Rank ${item.rank}, ${item.display_name}, ${scoreLabel}${daysLabel}. Open public profile.`}
+      accessibilityLabel={`Rank ${item.rank}, ${item.display_name}${achievementLabel}, ${scoreLabel}${daysLabel}. Open public profile.`}
       onPress={() => router.push({ pathname: '/profile', params: { key: item.profile_key } })}
       style={({ pressed }) => [
         styles.rankingRow,
@@ -146,6 +171,7 @@ function LeaderboardScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const requestId = useRef(0);
+  const [capabilities,setCapabilities]=useState<string[]>([]);
 
   useAppResume(() => {
     setRefreshing(true);
@@ -181,6 +207,23 @@ function LeaderboardScreen() {
     };
   }, [environment, period, reloadKey]);
 
+  useEffect(()=>{
+    let live=true,serial=0;
+    const reload=async()=>{
+      const turn=++serial;
+      setCapabilities([]);
+      try{
+        const session=await readSession();
+        if(!live||turn!==serial||!session?.accountToken)return;
+        const {capabilities:current}=await loadPracticeCapabilities(session);
+        const verified=await readSession();
+        if(live&&turn===serial&&verified?.playerToken===session.playerToken&&verified?.accountToken===session.accountToken)setCapabilities(current);
+      }catch{/* Same regular Practice fallback as web on unavailable access. */}
+    };
+    const unsubscribe=subscribeSession(()=>{void reload();});
+    void reload();
+    return ()=>{live=false;serial++;unsubscribe();};
+  },[reloadKey]);
   const selectEnvironment = (next: DailyEnvironment) => {
     if (next === environment) return;
     setState({ status: 'loading' });
@@ -203,7 +246,9 @@ function LeaderboardScreen() {
     setReloadKey((value) => value + 1);
   };
 
-  const showDays = period !== 'daily';
+  const showDays = true;
+  const practiceAction=leaderboardPracticeAction(environment,capabilities);
+  const dailyTitle=environment==='powered-cube'?'Powered Cube Run':environment==='latest'?'Latest Set Run':'Draft Run';
   const seasonRating = state.status === 'ready' && state.data.period === 'season' && Boolean(state.data.scoring);
 
   const header = (
@@ -301,6 +346,16 @@ function LeaderboardScreen() {
             {period === 'season' && !state.data.season ? 'Season standings aren’t available yet.' : 'No scores yet.'}
           </Text>
         )}
+        ListFooterComponent={(
+          <View style={styles.boardActions}>
+            <Pressable accessibilityRole="button" onPress={()=>router.push({pathname:'/draft-run',params:{environment}})} style={styles.retryButton}>
+              <Text style={styles.retryText}>{`Play today’s ${dailyTitle}`}</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={()=>practiceAction.pathname==='/custom-practice'?router.push('/custom-practice'):router.push({pathname:'/draft-run',params:practiceAction.params})} style={styles.practiceButton}>
+              <Text style={styles.practiceButtonText}>{practiceAction.label}</Text>
+            </Pressable>
+          </View>
+        )}
         contentContainerStyle={styles.list}
         refreshing={refreshing}
         onRefresh={refresh}
@@ -356,7 +411,12 @@ const styles = themedStyles(StyleSheet.create({
   pressed: { opacity: 0.72 },
   rank: { width: 39, color: colors.ink, fontSize: 16, fontWeight: '800' },
   player: { flex: 1, minWidth: 0 },
-  playerName: { color: colors.ink, fontSize: 15, fontWeight: '700' },
+  playerIdentity: { flexDirection:'row', flexWrap:'wrap', alignItems:'center', gap:4 },
+  playerName: { color: colors.ink, fontSize: 15, fontWeight: '700', flexShrink:1 },
+  showcaseMark: { width:20,height:20,flexShrink:0 },
+  boardActions: { padding: spacing.md, gap:spacing.sm },
+  practiceButton: { minHeight:48,borderWidth:1,borderColor:colors.lineStrong,alignItems:'center',justifyContent:'center',paddingHorizontal:spacing.md },
+  practiceButtonText: { color:colors.accentDark,fontSize:15,fontWeight:'700' },
   score: { width: 64, textAlign: 'right', color: colors.ink, fontSize: 16, fontWeight: '800' },
   days: { width: 70, textAlign: 'right', color: colors.muted, fontSize: 14 },
   center: { flex: 1, padding: spacing.xl, alignItems: 'center', justifyContent: 'center', gap: spacing.md },

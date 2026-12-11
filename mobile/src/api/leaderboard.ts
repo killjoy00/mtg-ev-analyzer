@@ -12,6 +12,7 @@ export type LeaderboardRow = {
   days: number;
   display_name: string;
   profile_key?: string | null;
+  showcase_achievement?: string | null;
 };
 
 export type DraftRunLeaderboard = {

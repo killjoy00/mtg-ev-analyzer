@@ -118,6 +118,7 @@
   line-height: 1.4;
 }
 
+.practice-card .practice-new-set[hidden] { display: none; }
 .practice-new-set > [aria-hidden] {
   flex: none;
 }

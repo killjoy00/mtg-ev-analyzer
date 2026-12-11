@@ -8,7 +8,7 @@
   <meta name="robots" content="noindex,follow" />
   <script src="/appearance.js?v=2"></script>
   <link rel="stylesheet" href="/visual-c.css?v=19" />
-  <link rel="stylesheet" href="/practice.css?v=5" />
+  <link rel="stylesheet" href="/practice.css?v=6" />
   <!-- Fetch game assets while choosing a practice type; this does not execute them or wake the database. -->
   <link rel="modulepreload" href="/bootstrap.mjs?v=71" />
   <link rel="modulepreload" href="/growth.mjs?v=44" />
@@ -54,8 +54,7 @@
         <div class="practice-card-top"><p class="practice-label">Custom Practice</p><span class="practice-badge">Elite</span></div>
         <h2>Choose your sets</h2>
         <p>Choose one set or mix several, then filter by rarity, pick, difficulty and more.</p>
-        <!-- NEW SET LAUNCH: update this callout after the next set becomes available in Custom Practice. See docs/CORPUS-OPERATIONS.md. -->
-        <p class="practice-new-set"><span aria-hidden="true">✦</span><span>Now includes Star Trek.</span></p>
+        <p class="practice-new-set" data-practice-new-set hidden><span aria-hidden="true">✦</span><span data-practice-new-set-name></span></p>
         <div class="practice-card-action"><button class="button secondary" type="button" disabled>Checking membership…</button></div>
       </article>
     </div>
@@ -74,6 +73,6 @@
 
 <script src="/leaderboard-config.js"></script>
 <script type="module" src="/site-nav.mjs?v=4"></script>
-<script type="module" src="/practice-page.mjs?v=13"></script>
+<script type="module" src="/practice-page.mjs?v=14"></script>
 </body>
 </html>

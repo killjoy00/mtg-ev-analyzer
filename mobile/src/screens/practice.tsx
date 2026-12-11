@@ -6,6 +6,7 @@ import {
   Pressable,
   ScrollView,
   Settings,
+  Platform,
   StyleSheet,
   useWindowDimensions,
   View,
@@ -17,6 +18,7 @@ import { ScreenArea as SafeAreaView } from '@/src/components/ScreenArea';
 import {
   loadPracticeCapabilities,
 } from '@/src/api/draftRun';
+import { loadCurrentPracticeSet } from '@/src/api/catalog';
 import { ensureGuestSession } from '@/src/api/guest';
 import { readSession, subscribeSession } from '@/src/storage/session';
 import { SharedRunRecovery } from '@/src/components/SharedRunRecovery';
@@ -37,10 +39,13 @@ function PracticeScreen() {
   const screenshotFocusModes = config.screenshots.fixtures && (Settings?.get?.('packoneScreenshotScene') === 'acceptance:elite:practice' || params.screenshot === 'store');
   const [state, setState] = useState<PracticeState>({ status: 'loading' });
   const [refreshError, setRefreshError] = useState<string | null>(null);
+  const [currentSet, setCurrentSet] = useState<string | null>(null);
   const generation = useRef(0);
   const owner = useRef('');
   const refresh = useCallback(async () => {
     const id = ++generation.current;
+    setCurrentSet(null);
+    void loadCurrentPracticeSet().then(name=>{if(id===generation.current)setCurrentSet(name);}).catch(()=>undefined);
     try {
       const session = await ensureGuestSession();
       if (id !== generation.current) return;
@@ -100,13 +105,15 @@ function PracticeScreen() {
 
   // Guests see the same Practice page as the web (#1298): sign-in is the
   // primary action on the free card, and premium cards stay plainly locked.
-  // Android offers no Elite purchase, so no upgrade button is shown here.
+  // Keep purchasing inside native Membership, never web checkout.
   const guest = state.status === 'signin-required';
   const capabilities = state.status === 'ready' ? state.capabilities : [];
   const regularUnlocked = capabilities.includes('unlimited_regular_practice');
   const cubeUnlocked = capabilities.includes('unlimited_cube_practice');
   const customUnlocked = capabilities.includes('custom_corpus');
   const elite = cubeUnlocked && customUnlocked;
+  const upgradeAvailable=Platform?.OS==='ios'||(Platform?.OS==='android'&&config.googlePlayBilling?.enabled===true);
+  const openMembership=()=>router.push('/membership');
   const signIn = () => router.push({ pathname: '/account', params: { returnTo: 'practice' } });
 
   return (
@@ -157,13 +164,13 @@ function PracticeScreen() {
 
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Start Powered Cube practice"
-          accessibilityState={{ disabled: !cubeUnlocked }}
-          disabled={!cubeUnlocked}
-          onPress={() => router.push({
+          accessibilityLabel={cubeUnlocked?'Start Powered Cube practice':upgradeAvailable?'Upgrade to Elite for Powered Cube':'Powered Cube requires Elite'}
+          accessibilityState={{ disabled: !cubeUnlocked && !upgradeAvailable }}
+          disabled={!cubeUnlocked && !upgradeAvailable}
+          onPress={() => cubeUnlocked ? router.push({
             pathname: '/draft-run',
             params: { mode: 'practice', environment: 'powered-cube' },
-          })}
+          }) : openMembership()}
           style={({ pressed }) => [
             styles.optionCard,
             !cubeUnlocked && styles.lockedCard,
@@ -174,16 +181,16 @@ function PracticeScreen() {
           <Text style={[styles.cardTitle, tablet && styles.tabletCardTitle]}>Powered Cube</Text>
           <Text style={[styles.body, tablet && styles.tabletBody]}>Unlimited Powered Cube practice.</Text>
           <Text style={cubeUnlocked ? styles.cardAction : styles.lockedText}>
-            {cubeUnlocked ? 'Start Powered Cube →' : 'Pack One Elite required'}
+            {cubeUnlocked ? 'Start Powered Cube →' : upgradeAvailable ? 'Upgrade to Elite' : 'Pack One Elite required'}
           </Text>
         </Pressable>
 
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Custom Practice: choose your sets"
-          accessibilityState={{ disabled: !customUnlocked }}
-          disabled={!customUnlocked}
-          onPress={() => router.push('/custom-practice')}
+          accessibilityLabel={customUnlocked?'Custom Practice: choose your sets':upgradeAvailable?'Upgrade to Elite for Custom Practice':'Custom Practice requires Elite'}
+          accessibilityState={{ disabled: !customUnlocked && !upgradeAvailable }}
+          disabled={!customUnlocked && !upgradeAvailable}
+          onPress={() => customUnlocked ? router.push('/custom-practice') : openMembership()}
           style={({ pressed }) => [
             styles.optionCard,
             !customUnlocked && styles.lockedCard,
@@ -193,8 +200,9 @@ function PracticeScreen() {
           <Text style={styles.cardKicker}>PACK ONE ELITE</Text>
           <Text style={[styles.cardTitle, tablet && styles.tabletCardTitle]}>Choose your sets</Text>
           <Text style={[styles.body, tablet && styles.tabletBody]}>Choose one set or mix several, then filter by rarity, pick, difficulty and more.</Text>
-          <Text style={customUnlocked ? styles.cardAction : styles.lockedText}>
-            {customUnlocked ? 'Choose your sets →' : 'Pack One Elite required'}
+          {currentSet ? <Text style={styles.currentSet}>Now includes {currentSet}.</Text> : null}
+          <Text style={customUnlocked || upgradeAvailable ? styles.cardAction : styles.lockedText}>
+            {customUnlocked ? 'Choose your sets →' : upgradeAvailable ? 'Upgrade to Elite' : 'Pack One Elite required'}
           </Text>
         </Pressable>
 
@@ -241,6 +249,7 @@ const styles = themedStyles(StyleSheet.create({
   },
   lockedCard: { opacity: 0.7 },
   pressed: { opacity: 0.78 },
+  currentSet: { color: colors.accentDark, fontSize: 13, fontWeight: '700' },
   cardKicker: { color: colors.accent, fontSize: 11, fontWeight: '800', letterSpacing: 1 },
   cardTitle: { color: colors.ink, fontSize: 22, fontWeight: '800' },
   cardAction: { color: colors.accentDark, fontSize: 15, fontWeight: '800', marginTop: spacing.xs },

@@ -64,9 +64,25 @@ function updateAccess({ state = 'checking', patreon = null, membershipUnavailabl
     : membershipUnavailable ? 'Couldn’t check your Elite membership. Try again.' : '';
 }
 
+async function refreshCurrentSet(version) {
+  const callout=document.querySelector('[data-practice-new-set]');
+  if(!callout)return;
+  callout.hidden=true;
+  try {
+    const base=String(globalThis.PACK1_API?.draftRunUrl||'').replace(/\/$/,'');
+    if(!base)return;
+    const response=await fetch(base+'/v1/set-catalog?practice=1',{cache:'no-store',signal:AbortSignal.timeout(8000)});
+    if(!response.ok)return;
+    const name=(await response.json())?.current_practice_set?.set_name;
+    if(version!==generation||!callout.isConnected||typeof name!=='string'||!name.trim())return;
+    callout.querySelector('[data-practice-new-set-name]').textContent='Now includes '+name.trim()+'.';
+    callout.hidden=false;
+  }catch{/* Optional callout: never block Practice or show stale set data. */}
+}
 async function render() {
   if (!document.querySelector('[data-practice-hub]')) return;
   const version = ++generation;
+  void refreshCurrentSet(version);
   updateAccess();
   let account;
   try { account = await getAuthSession(); }
@@ -103,3 +119,6 @@ globalThis.addEventListener('storage', event => {
 });
 
 void render();
+
+// Refresh the optional announcement when returning to an existing tab.
+globalThis.addEventListener('focus', () => void render());

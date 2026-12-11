@@ -119,6 +119,7 @@ export type DraftRunState = {
   ranked_name?: string | null;
   answers: DraftRunAnswer[];
   current: DraftRunPuzzle | null;
+  ranking_identity?: { eligible: boolean; reason?: string | null } | null;
   standing?: {
     rank: number;
     total: number;
