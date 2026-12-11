@@ -44,8 +44,7 @@ export async function blueskyPublicActivity({env=process.env,fetcher=fetch,since
     }
     cursor=result.cursor||null;
     if(!cursor){complete=true;break;}
-    const dates=result.feed.map(x=>Date.parse(x.post?.record?.createdAt));
-    if(dates.length&&dates.every(t=>Number.isFinite(t)&&t<Date.parse(since))){complete=true;break;}
+    // Provider cursor exhaustion, not a timestamp guess, establishes completeness.
   }
   return {status:'available',complete,posts,generated_at:now.toISOString()};
 }
@@ -76,7 +75,9 @@ async function readSources({env=process.env,fetcher=fetch,since,until,now=new Da
     if(useCache&&cached&&now.getTime()-cached.at<CACHE_MS)return [c,cached.source];
     let source;
     try {
-      source=await (c==='youtube'?youtubePublicActivity:blueskyPublicActivity)({env,fetcher,since:boundedSince,until,now});
+      const deadline=AbortSignal.timeout(12_000);
+      const boundedFetch=(url,init={})=>fetcher(url,{...init,signal:AbortSignal.any([deadline,...(init.signal?[init.signal]:[])])});
+      source=await (c==='youtube'?youtubePublicActivity:blueskyPublicActivity)({env,fetcher:boundedFetch,since:boundedSince,until,now});
       source={...source,complete:source.complete&&!clipped};
     }catch{source={status:'unavailable',posts:[],complete:false};}
     // Keep only a small cache of recent request ranges. No provider bodies
