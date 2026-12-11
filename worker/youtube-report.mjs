@@ -57,7 +57,7 @@ async function recentUploads(fetcher,token,since) {
 }
 // The Data API is the source for current public lifetime counts. Do not
 // promote an omitted video, hidden count, or failed request to zero.
-function nonnegativeCount(value) {
+export function nonnegativeCount(value) {
   if(typeof value!=='number'&&!(typeof value==='string'&&/^\d+$/.test(value)))return null;
   const n=Number(value);
   return Number.isSafeInteger(n)&&n>=0?n:null;
@@ -159,3 +159,47 @@ export async function youtubeReport({env=process.env,fetcher=fetch,now=new Date(
   return report;
 }
 export function clearYoutubeReportCache(){cache=null;}
+
+// Separate bounded public-post evidence for sponsorships. No caption,
+// channel identity, or private/unlisted content is returned by the general
+// YouTube report. Only the verified public activity adapter receives it.
+export async function youtubePublicActivity({env=process.env,fetcher=fetch,since,until,now=new Date()}={}) {
+  if(!youtubeReportConfigured(env))return {status:'not_configured',posts:[],complete:false};
+  const token=await accessToken(fetcher,env);
+  const result=await googleJson(fetcher,DATA_API+'channels?part=contentDetails&mine=true',{token,label:'YouTube channel lookup'});
+  const channel=result.items?.[0],playlist=channel?.contentDetails?.relatedPlaylists?.uploads;
+  if(!playlist||!/^UC[A-Za-z0-9_-]{22}$/.test(channel.id||''))throw Error('YouTube channel identity unavailable.');
+  const posts=[],seen=new Set();let cursor=null,complete=false;
+  // At most four 50-video pages, enough for the normal Daily cadence.
+  // An exhausted page is complete; a capped response is only a lower bound.
+  for(let page=0;page<4;page++){
+    const url=new URL(DATA_API+'playlistItems');
+    for(const [k,v] of Object.entries({part:'contentDetails',playlistId:playlist,maxResults:'50',...(cursor?{pageToken:cursor}:{})}))url.searchParams.set(k,v);
+    const batch=await googleJson(fetcher,url.toString(),{token,label:'YouTube public upload index'});
+    if(!Array.isArray(batch.items))throw Error('YouTube upload index unavailable.');
+    const ids=batch.items.map(r=>r.contentDetails?.videoId).filter(id=>/^[A-Za-z0-9_-]{11}$/.test(id||'')&&!seen.has(id));
+    for(const id of ids)seen.add(id);
+    if(ids.length){
+      const videos=new URL(DATA_API+'videos');
+      videos.searchParams.set('part','snippet,status,statistics');
+      videos.searchParams.set('id',ids.join(','));
+      const data=await googleJson(fetcher,videos.toString(),{token,label:'YouTube public post evidence'});
+      if(!Array.isArray(data.items))throw Error('YouTube public post evidence unavailable.');
+      for(const v of data.items){
+        const at=Date.parse(v.snippet?.publishedAt);
+        if(!ids.includes(v.id)||v.snippet?.channelId!==channel.id||v.status?.privacyStatus!=='public'||
+           !Number.isFinite(at)||at>now.getTime()||at<Date.parse(since)||at>=Date.parse(until))continue;
+        posts.push({id:v.id,at:new Date(at).toISOString(),url:'https://youtu.be/'+v.id,
+          caption:String(v.snippet.description||''),title:String(v.snippet.title||''),
+          views:nonnegativeCount(v.statistics?.viewCount),likes:nonnegativeCount(v.statistics?.likeCount),
+          comments:nonnegativeCount(v.statistics?.commentCount)});
+      }
+    }
+    cursor=batch.nextPageToken||null;
+    if(!cursor){complete=true;break;}
+    // Do not infer completeness from unordered or missing item timestamps.
+    const dated=batch.items.map(r=>Date.parse(r.contentDetails?.videoPublishedAt));
+    if(dated.length===batch.items.length&&dated.length&&dated.every(t=>Number.isFinite(t)&&t<Date.parse(since))){complete=true;break;}
+  }
+  return {status:'available',posts,complete,generated_at:now.toISOString()};
+}
