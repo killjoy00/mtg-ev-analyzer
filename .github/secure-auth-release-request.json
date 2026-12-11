@@ -1,6 +1,6 @@
 {
   "operation": "deploy-secure-auth",
-  "reason": "Deploy the owner-approved Patreon draft review and editorial operations from #2103 and #2108 through the existing protected secure-account release (#2021). Apply additive migrations 0108, 0109 and 0110 and the matching runtime. Preserve current Daily selection and content, Practice difficulty, Google Play checkout, sponsorship and season settings. Keep Patreon draft review dormant until owner-local setup and acceptance; no publication, test email, backfill or receipt reset.",
+  "reason": "Deploy owner-requested Admin analytics completion (#2119, #2121) and the reviewed current-set Practice catalog parity (#2120) through the existing protected development-first release. Preserve current Google Play checkout, player Daily selection and content, persistent Practice, sponsorship, season, and Patreon draft-review settings. No feature-mode changes, publication, new campaign, historical backfill, receipt reset, or mobile store submission.",
   "google_play": "checkout",
   "player_daily_selection": "on",
   "player_daily_content": "on"
