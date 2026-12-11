@@ -159,8 +159,15 @@ export async function runOverviewChecks(browser) {
     for(const width of [320,390,1280]) {
       await page.setViewportSize({width,height:900});
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),`Overview fits ${width}px`);
-      if(width===1280)assert.ok(await page.locator('#admin-overview').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight+1),'Complete default Overview fits a 1280 × 900 viewport');
+      await page.evaluate(()=>document.fonts.ready);
       await page.screenshot({path:`artifacts/ui-admin-overview-${width}.png`,fullPage:true});
+      if(width===1280){
+        const geometry=await page.evaluate(()=>{
+          const selectors=['.topbar','main','.admin-context','#admin-area-nav','#admin-primary-nav','#admin-overview','.overview-heading','#overview-trends','#overview-activity-panel','.overview-activity .filters','.overview-activity-layout','.overview-retention-strip'];
+          return {viewport:innerHeight,boxes:Object.fromEntries(selectors.map(selector=>{const r=document.querySelector(selector).getBoundingClientRect();return [selector,{top:Math.round(r.top),height:Math.round(r.height),bottom:Math.round(r.bottom)}];}))};
+        });
+        assert.ok(await page.locator('#admin-overview').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight+1),'Complete default Overview fits a 1280 × 900 viewport: '+JSON.stringify(geometry));
+      }
     }
     await page.locator('#admin-primary-nav a[href="?area=players"]').click();
     await page.getByRole('link',{name:'Account directory',exact:true}).click();
