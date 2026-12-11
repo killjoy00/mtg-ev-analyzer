@@ -1,6 +1,7 @@
 // Owner-only Patreon operations view. GitHub's public workflow metadata contains
 // no credentials. Never accept Patreon passwords, cookies or tokens in this UI.
 import {renderSeasonControls} from './patreon-season-controls.mjs';
+import {renderEditorialOperations} from './patreon-editorial-operations.mjs';
 import {renderNativeRecapControls} from './patreon-native-controls.mjs';
 const REPO='killjoy00/mtg-ev-analyzer';
 const RUNS='https://api.github.com/repos/'+REPO+'/actions/workflows/patreon-desktop-feed.yml/runs?per_page=15';
@@ -44,10 +45,12 @@ export async function renderPatreonPublishing(root,{fetchImpl=fetch,ownerRequest
  <p data-draft-status role="status" aria-live="polite">Checking draft review…</p>
  <label><input type="checkbox" data-draft-verified> I installed the reviewed publisher, verified the creator editor and stopped all older publishers. Enable drafts only.</label>
  <div class="actions"><button type="button" data-draft-enable disabled>Enable draft review</button><button type="button" class="secondary" data-draft-refresh>Refresh drafts</button></div>
+ <div data-editorial-operations></div>
  <div data-draft-list></div>
  </section>
  <section id="native-recap-controls"></section>
  <section id="season-patreon-controls"><h2>Season posts</h2><p data-season-status role="status" aria-live="polite">Checking season publisher…</p><button type="button" class="secondary" data-season-refresh>Refresh season posts</button><div data-season-content></div></section>
+ <details id="legacy-patreon-history"><summary>Advanced publisher checks and legacy workflow history</summary>
  <h2>Latest Patreon check</h2>
  <details><summary>If posting stops working</summary>
  <p>Check the connection and posting verification here. This page never asks for your Patreon password.</p>
@@ -61,6 +64,7 @@ export async function renderPatreonPublishing(root,{fetchImpl=fetch,ownerRequest
  <a href="https://github.com/${REPO}/pull/1367" target="_blank" rel="noopener noreferrer">Review publisher implementation</a></div>
  <h2>Recent posting jobs</h2><div id="patreon-runs" role="status" aria-live="polite">Checking GitHub workflow history…</div>
  <p class="subpage-help">These jobs prepare or refresh Pick of the Week on Wednesday and Thursday. Only a verified public post confirms publication.</p>
+ </details>
  </section>`;
  const pairPath='/v1/admin/patreon-weekly';
  const pairStatus=root.querySelector('#weekly-pair-status'),pairButton=root.querySelector('#weekly-pair'),revokeButton=root.querySelector('#weekly-revoke'),notice=root.querySelector('#weekly-notice-confirmed'),codeBox=root.querySelector('#weekly-pair-code'),codeValue=root.querySelector('#weekly-pair-value');
@@ -114,6 +118,16 @@ export async function renderPatreonPublishing(root,{fetchImpl=fetch,ownerRequest
    reviewStatus.textContent=reviewAvailable?(reviewEnabled?'Draft review enabled. No automatic public posting.':'Draft review is not enabled.'):'Draft review backend release pending.';
    root.querySelector('#native-recap-controls').hidden=reviewEnabled;
    reviewList.replaceChildren();
+   const opsRoot=review.querySelector('[data-editorial-operations]');
+   let opsAvailable=false;
+   try{
+    const operations=await reviewCall('operations-status');
+    opsAvailable=renderEditorialOperations(opsRoot,{data:operations,enabled:reviewEnabled,call:reviewCall,refresh:reviewLoad});
+   }catch{opsRoot.textContent='Editorial calendar unavailable. Existing draft review remains available.';}
+   root.querySelector('#season-patreon-controls').dataset.editorialMode=String(opsAvailable&&reviewEnabled);
+   root.querySelector('[data-season-refresh]')?.click();
+   reviewList.hidden=opsAvailable;
+   if(opsAvailable)return;
    for(const draft of state.drafts||[]){
     const row=document.createElement('p');
     row.textContent=draft.title+' — '+(draft.published?'Published by owner; article edits not verified':draft.ready?'Saved draft':'Incomplete draft; needs review')+' · '+(draft.notification==='sent'?'Email accepted':draft.published?'No review email needed':draft.notification==='attention'?'Email needs attention':draft.ready?'Email pending':'No email until draft is ready');

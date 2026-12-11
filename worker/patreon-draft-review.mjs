@@ -168,7 +168,13 @@ export async function draftReviewAdmin(body,{query,owner,policy,env=process.env,
  if(['draft-admin-operations-status','draft-admin-schedule','draft-admin-skip'].includes(body.action)){
   if(!policy.available)return {status:'schema-unavailable'};
   if(body.action!=='draft-admin-operations-status'&&!policy.active)fail('draft-only-not-enabled',409);
-  return editorialOperationsAdmin(body,{query,owner,now:clock()});
+  const result=await editorialOperationsAdmin(body,{query,owner,now:clock()});
+  if(body.action==='draft-admin-operations-status'&&result.status==='available'){
+   for(const r of result.history){
+    if(r.registered&&!r.published)r.namesCurrent=!!await currentNames(query,r.kind,r.key);
+   }
+  }
+  return result;
  }
  if(['draft-admin-recover','draft-admin-check-publication'].includes(body.action)){
   if(!policy.active||!await editorialOperationsAvailable(query))fail('draft-operations-unavailable');
