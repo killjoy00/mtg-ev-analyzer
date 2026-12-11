@@ -116,8 +116,9 @@ test('disabled or approved queue does not send email or attempt publication',asy
       }
     }
   }
-  assert.match(workflow,/github\.ref == 'refs\/heads\/main'/);
-  assert.match(workflow,/environment: pack-one-lab-review/);
+  assert.match(workflow,/pull_request:/);
+  assert.deepEqual(config,{review_enabled:false,samples_enabled:false});
+  assert.doesNotMatch(workflow,/\b(?:schedule|push|workflow_dispatch|environment):|secrets\./);
   assert.doesNotMatch(workflow,/upload-artifact|contents: write|publish.*patreon/i);
 });
 
