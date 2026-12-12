@@ -387,3 +387,7 @@ A user-facing web change is not complete for v1 maintenance until one of these i
 3. a deliberate native/store difference is recorded in section D with the reason and acceptance evidence required.
 
 Do not use matching strings, route names, or source-file existence as parity evidence. Prefer mounted behavior, server-authority contracts, live route tests and exact-candidate device/store evidence.
+
+### Daily result sharing analytics
+
+Native Copy result and Copy all 3 use the same text and links as Share. Both platforms record a tap before handing off to the system. iOS may report a completed action or dismissal. Android can report opening the chooser. A successful clipboard write is counted independently. Neither action proves delivery. The web and app record the originating Daily, single or all-three scope and link destination separately. Automated checks cover the result screen, request payloads and failure handling. Physical-device checks were not performed.

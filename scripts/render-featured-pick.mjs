@@ -136,6 +136,32 @@ export function coverImage(f,label,logo) {
   escape(label)+' · P1P'+f.pick_number+'</p>'+'<div class="cards">'+f.choices.map(c=>card(c)).join('')+
   '</div><div class="coverRight">'+voteRows(f,{thumbs:false})+'</div>';
 }
+// Pull-request previews use the same printing throughout the render. Avoid
+// downloading it again for each frame. A missing image still fails the job.
+export async function previewCardImage(url,request=fetch,pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))) {
+ const source=imageUrl(url);
+ if(!source||new URL(source).port)throw Error('Invalid preview card image');
+ const canonical=source.split('?')[0];
+ const variants=[source,canonical,canonical.replace('/normal/front/','/large/front/')];
+ const statuses=[];
+ for(const [index,variant] of variants.entries()){
+  if(index)await pause(1000*index);
+  try{
+   const response=await request(variant,{redirect:'error',signal:AbortSignal.timeout(12000),
+    headers:{'User-Agent':'PackOne-Preview/1.0 (https://packone.pro)','Accept':'image/jpeg,image/png'}});
+   const contentType=response.headers.get('content-type')?.split(';')[0];
+   if(response.ok&&['image/jpeg','image/png'].includes(contentType)){
+    const body=Buffer.from(await response.arrayBuffer());
+    if(body.length)return {contentType,body};
+   }
+   await response.body?.cancel().catch(()=>{});
+   statuses.push(response.status);
+   if(response.status===429||response.status===403)break;
+  }catch{statuses.push('network');}
+ }
+ throw Error('Verified preview art unavailable for '+new URL(source).pathname.split('/').pop()+' ('+statuses.join(', ')+')');
+}
+
 export async function renderFeatured({coverOnly=false}={}) {
  const data=JSON.parse(await readFile(DIR+'/pick.json','utf8'));
  const f=data.feature;
@@ -152,6 +178,17 @@ export async function renderFeatured({coverOnly=false}={}) {
  const browser=await chromium.launch({headless:true});
  try {
   const tab=await browser.newPage({viewport:{width:1080,height:1920},deviceScaleFactor:1});
+  if(process.env.GITHUB_EVENT_NAME==='pull_request'){
+   const cards=new Map();
+   for(const c of [...f.choices,...(coverOnly?[]:f.prior_picks)]){
+    const url=imageUrl(c.image_url);
+    if(!cards.has(url))cards.set(url,await previewCardImage(url));
+   }
+   await tab.route('https://cards.scryfall.io/**',route=>{
+    const image=cards.get(route.request().url());
+    return image?route.fulfill(image):route.abort();
+   });
+  }
   const render=async(html,file,size,jpeg=false)=>{
    await tab.setViewportSize(size);
    await tab.setContent(html,{waitUntil:'domcontentloaded',timeout:30000});

@@ -158,29 +158,66 @@ const REVIEW_SQL=`chosen AS (SELECT puzzle_id,${METRICS},bool_or(model_disagreem
       SELECT c.*,p.set_id,p.pick_number,p.payload->>'historical_pick_id' trophy_id
       FROM chosen c JOIN draft_run_verified_puzzles p USING(puzzle_id) ORDER BY c.model_disagreement DESC,c.answers DESC,c.puzzle_id`;
 
-function shareReport(query,filters){
+async function shareReport(query,filters){
   // The share funnel counts players, so it spans every corpus version:
   // a corpus release does not reset arrivals, starts or completions.
-  return timedAdminQuery(query,'measurements','share_funnel',`WITH arrivals AS (
-          SELECT e.player_id,e.created_at,e.event_props->>'kind' kind
+  const result=await timedAdminQuery(query,'measurements','share_funnel',`WITH arrivals AS (
+          SELECT coalesce(l.auth_user_id::text,'guest:'||e.player_id::text) person_id,e.created_at,e.event_props->>'kind' kind
           FROM analytics_events e JOIN players p ON p.id=e.player_id
+          LEFT JOIN account_links l ON l.player_id=p.id
           WHERE e.event_name='daily_share_arrival'
+            AND NOT EXISTS(SELECT 1 FROM pack1_admins a WHERE a.auth_user_id=l.auth_user_id)
             AND e.created_at >= ${PACIFIC_RANGE_START} AND e.created_at < ${PACIFIC_RANGE_END}
             AND ($3='all' OR coalesce(e.event_props->>'set','mixed')=$3)
             AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
         ), starts AS (
-          SELECT DISTINCT e.event_props->>'run_id' run_id
+          SELECT DISTINCT s.id::text run_id,s.player_id,coalesce(s.daily_account_id,l.auth_user_id) account_id,
+            coalesce(s.daily_account_id::text,l.auth_user_id::text,'guest:'||s.player_id::text) person_id
           FROM analytics_events e
           JOIN draft_run_sessions s ON s.id::text=e.event_props->>'run_id'
-          WHERE e.event_name='daily_started' AND e.event_props->>'source'='result_share'
+          JOIN players p ON p.id=s.player_id
+          LEFT JOIN account_links l ON l.player_id=p.id
+          WHERE e.event_name='daily_started' AND e.player_id=s.player_id
+            AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
+            AND NOT EXISTS(SELECT 1 FROM pack1_admins a WHERE a.auth_user_id=coalesce(s.daily_account_id,l.auth_user_id)) AND e.event_props->>'source'='result_share'
             AND e.created_at >= ${PACIFIC_RANGE_START} AND e.created_at < ${PACIFIC_RANGE_END}
             AND ($3='all' OR e.event_props->>'set_id'=$3)
             AND s.practice_filters IS NULL AND NOT s.measurement_qa
+        ), candidates AS (
+          SELECT DISTINCT player_id,account_id,person_id FROM starts
+        ), history AS MATERIALIZED (
+          -- Look back across every Daily and format, including abandoned starts.
+          SELECT DISTINCT c.person_id,s.id,s.day,s.created_at,
+            jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) finished
+          FROM candidates c JOIN draft_run_sessions s
+            ON s.player_id=c.player_id OR s.daily_account_id=c.account_id
+          JOIN players p ON p.id=s.player_id
+          WHERE s.day IS NOT NULL AND s.practice_filters IS NULL AND NOT s.measurement_qa
+            AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
+        ), first_runs AS (
+          SELECT DISTINCT ON(person_id) * FROM history ORDER BY person_id,created_at,id
+        ), acquired AS (
+          SELECT f.*, (now() AT TIME ZONE 'America/Los_Angeles')::date-f.day age_days,
+            EXISTS(SELECT 1 FROM arrivals a WHERE a.person_id=f.person_id) visited,
+            EXISTS(SELECT 1 FROM history h WHERE h.person_id=f.person_id AND h.finished AND h.day=f.day+1) next_day,
+            EXISTS(SELECT 1 FROM history h WHERE h.person_id=f.person_id AND h.finished AND h.day BETWEEN f.day+1 AND f.day+7) within_week
+          FROM first_runs f JOIN starts t ON t.run_id=f.id::text AND t.person_id=f.person_id
+        ), acquisition AS (
+          SELECT count(*)::int first_daily_players,
+            count(*) FILTER(WHERE visited)::int converted_visitors,
+            round(100.0*count(*) FILTER(WHERE visited)/nullif((SELECT count(DISTINCT person_id) FROM arrivals),0),1) first_daily_pct,
+            count(*) FILTER(WHERE finished)::int first_daily_finishes,
+            round(100.0*count(*) FILTER(WHERE finished)/nullif(count(*),0),1) first_finish_pct,
+            count(*) FILTER(WHERE finished AND age_days>1)::int next_day_eligible,
+            count(*) FILTER(WHERE finished AND age_days>1 AND next_day)::int next_day_returns,
+            count(*) FILTER(WHERE finished AND age_days>7)::int week_eligible,
+            count(*) FILTER(WHERE finished AND age_days>7 AND within_week)::int week_returns
+          FROM acquired
         ), completed AS (
           SELECT DISTINCT e.event_props->>'run_id' run_id
           FROM analytics_events e
-          JOIN draft_run_sessions s ON s.id::text=e.event_props->>'run_id'
-          WHERE e.event_name='daily_completed' AND s.practice_filters IS NULL
+          JOIN starts s ON s.run_id=e.event_props->>'run_id' AND s.player_id=e.player_id
+          WHERE e.event_name='daily_completed'
         ), web_finishers AS (
           SELECT DISTINCT s.player_id
           FROM draft_run_sessions s JOIN players p ON p.id=s.player_id
@@ -196,13 +233,32 @@ function shareReport(query,filters){
             AND e.created_at >= ${PACIFIC_RANGE_START} AND e.created_at < ${PACIFIC_RANGE_END}
             AND ($3='all' OR (coalesce(e.event_props->>'set','mixed')=$3
                  AND e.event_props->>'context' IS DISTINCT FROM 'daily_set'))
+        ), paths AS (
+          SELECT event_props->>'set' origin,event_props->>'share_scope' scope,
+            event_props->>'destination_set' destination,count(*)::int attempts
+          FROM analytics_events e JOIN players p ON p.id=e.player_id
+          WHERE event_name='share_click' AND event_props->>'surface' IN ('app_daily_result','draft_run_result')
+            AND e.created_at >= ${PACIFIC_RANGE_START} AND e.created_at < ${PACIFIC_RANGE_END}
+            AND event_props->>'set' IN ('mixed','latest','powered-cube')
+            AND event_props->>'destination_set' IN ('mixed','latest','powered-cube')
+            AND event_props->>'share_scope' IN ('single','all_three')
+            AND ($3='all' OR (event_props->>'set'=$3 AND event_props->>'share_scope'='single'))
+            AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
+          GROUP BY 1,2,3
         ), native_actions AS (
           SELECT count(*) FILTER(WHERE event_name='share_click' AND event_props->>'method'='share_sheet')::int attempts,
             count(*) FILTER(WHERE event_name='share_completed' AND event_props->>'method'='copy_button')::int copies,
             count(*) FILTER(WHERE event_name='share_completed' AND event_props->>'method'='share_sheet'
-              AND event_props->>'attribution_platform'='ios')::int ios_shares
+              AND event_props->>'attribution_platform'='ios')::int ios_shares,
+            count(*) FILTER(WHERE event_name='share_click' AND event_props->>'method'='copy_button')::int copy_attempts,
+            count(*) FILTER(WHERE event_name='share_outcome' AND event_props->>'outcome'='dismissed')::int dismissals,
+            count(*) FILTER(WHERE event_name='share_outcome' AND event_props->>'outcome'='chooser_opened'
+              AND event_props->>'attribution_platform'='android')::int chooser_opens,
+            count(*) FILTER(WHERE event_name='share_outcome' AND event_props->>'outcome'='failed')::int failures,
+            count(*) FILTER(WHERE event_name='share_outcome' AND event_props->>'outcome'='unconfirmed')::int unconfirmed,
+            bool_or(event_props->>'share_scope' IN ('single','all_three')) has_outcomes
           FROM analytics_events e JOIN players p ON p.id=e.player_id
-          WHERE e.event_name IN ('share_click','share_completed')
+          WHERE e.event_name IN ('share_click','share_completed','share_outcome')
             AND e.created_at >= ${PACIFIC_RANGE_START} AND e.created_at < ${PACIFIC_RANGE_END}
             AND e.event_props->>'attribution_platform' IN ('ios','android','native_unknown')
             AND e.event_props->>'surface'='app_daily_result'
@@ -211,7 +267,14 @@ function shareReport(query,filters){
           HAVING count(*)>0
         )
         SELECT (SELECT count(*) FROM arrivals)::int arrivals,
-          (SELECT count(DISTINCT player_id) FROM arrivals)::int visitors,
+          (SELECT count(DISTINCT person_id) FROM arrivals)::int visitors,
+          acquisition.*,
+          (SELECT jsonb_agg(paths ORDER BY origin,scope,destination) FROM paths) share_paths,
+          (SELECT copy_attempts FROM native_actions) app_copy_attempts,
+          (SELECT dismissals FROM native_actions WHERE has_outcomes) app_dismissals,
+          (SELECT chooser_opens FROM native_actions WHERE has_outcomes) android_chooser_opens,
+          (SELECT failures FROM native_actions WHERE has_outcomes) app_failures,
+          (SELECT unconfirmed FROM native_actions WHERE has_outcomes) app_unconfirmed,
           (SELECT count(*) FROM starts)::int starts,
           (SELECT count(*) FROM starts s WHERE EXISTS(SELECT 1 FROM completed c WHERE c.run_id=s.run_id))::int completions,
           round(100.0*(SELECT count(*) FROM starts)/nullif((SELECT count(*) FROM arrivals),0),1) start_pct,
@@ -223,8 +286,11 @@ function shareReport(query,filters){
           (SELECT count(*)::int FROM web_finishers) finishers,(SELECT people FROM sharers) sharers,
           round(100.0*(SELECT people FROM sharers)/nullif((SELECT count(*) FROM web_finishers),0),1) share_pct,
           (SELECT image_shares FROM sharers) image_shares,
-          (SELECT count(*) FROM arrivals WHERE kind='dated')::int dated_arrivals`,
+          (SELECT count(*) FROM arrivals WHERE kind='dated')::int dated_arrivals FROM acquisition`,
         [filters.start,filters.end,filters.environment]);
+  const row=result.rows[0];
+  if(row)row.share_paths=jsonArray(row.share_paths);
+  return result;
 }
 
 

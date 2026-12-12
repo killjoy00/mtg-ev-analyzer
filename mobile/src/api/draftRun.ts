@@ -274,25 +274,26 @@ export async function recordPickDelivery(
   });
 }
 
-export function recordDailyShareAction(
+export async function recordDailyShareAction(
   session: MobileSession,
   environment: DailyEnvironment,
   scope: 'run' | 'day',
   method: 'copy_button' | 'share_sheet',
-  completed: boolean,
+  outcome: 'attempt' | 'ios_confirmed' | 'chooser_opened' | 'dismissed' | 'copied' | 'failed' | 'unconfirmed',
 ) {
+  const name = outcome === 'attempt' ? 'share_click'
+    : outcome === 'copied' || outcome === 'ios_confirmed' ? 'share_completed' : 'share_outcome';
   const props = {
-    surface: 'app_daily_result', method, set: environment,
+    surface: 'app_daily_result', method, set: environment, outcome,
+    share_scope: scope === 'day' ? 'all_three' : 'single',
+    destination_set: scope === 'day' ? 'mixed' : environment,
     context: scope === 'day' ? 'daily_set' : 'daily_result',
   };
   return requestJson('/growth/v1/events', {
     method: 'POST', clientPlatform, credentials: 'omit',
     mobileSessionToken: session.playerToken, mobileAccountToken: session.accountToken,
     timeoutMs: 5000,
-    body: { events: [
-      { name: 'share_click', props },
-      ...(completed ? [{ name: 'share_completed', props }] : []),
-    ] },
+    body: { events: [{ name, props }] },
   });
 }
 
