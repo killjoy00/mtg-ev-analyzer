@@ -31,7 +31,7 @@ test('social booking cannot bypass explicit live reviewed release authorization'
 });
 test('all seven archived decisions retain spoiler-free graphic, actual question, accessible credit and exact duration',()=>{
  const {examples}=JSON.parse(readFileSync(new URL('./fixtures/social-debate-seven-real.json',import.meta.url)));
- const long=selectSocialSponsor([{...row,sponsor:('Fictional Community Card Shop '.repeat(3)).trim().slice(0,80)}],now);
+ const long=selectSocialSponsor([{...row,sponsor:('Fictional Community Card Shop '.repeat(3)).slice(0,80).trim()}],now);
  for(const f of examples){
   const plan=editorialPlan(f);
   assert.equal(creditedQuestion(plan,null),plan.morning);
