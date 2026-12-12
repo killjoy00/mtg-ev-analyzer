@@ -1,12 +1,12 @@
 {
   "operation": "upload-exact-android-aab-production",
-  "reason": "Owner explicitly authorized the new Android Production update and permanently made physical-device QA optional on December 11, 2026 (policy PR #2132). Deliver exact signed Android 1.0 versionCode 101435, already independently verified completed in Internal Testing by protected run 48931360979. Reuse the identical signed bundle, not a new upload or build. Exact-main RC 48916726744 certified 300c0d053ce5d942b5cde8965604256e29e45ca8; signing source eb01cd61befb8b20fc50cac73e5188bbbe6c9374 is equivalent. Current Data Safety run 46507333785 remains applicable: declaration workflow, script and request unchanged; existing SDK and billing declarations unchanged, owner-reviewed first-party platform analytics, write-only user-initiated clipboard, direct sponsorship delivery disabled in production. Physical QA not performed. Known iOS score typography repair #2131 is separate; the same score style exists in current Android Production 101389. Preserve approved AdMob, Billing, countries, tester groups and all other tracks. No new mandatory update, iOS submission, sponsorship activation or backend deployment.",
-  "source_run_id": 48926500415,
-  "source_artifact_id": 16596383310,
-  "source_sha": "eb01cd61befb8b20fc50cac73e5188bbbe6c9374",
+  "reason": "Owner explicitly authorized Android Production replacement with the completed-run score clipping fix #2131. Promote exact signed Android 1.0 versionCode 101445, independently verified completed in Internal Testing after commit by protected run 48972805460. Reuse the identical signed bundle; no rebuild. Exact-main RC 48945706842 certified 5e5ff26e96a256ac09d6b18061ff8da14bf62727; signing source 372bd49c9c66ae162f74d4c4171df28ba06e0b89 differs only in reviewed release controls. Current main differs from signing source only by Internal Testing request #2138. Existing submitted Data Safety run 46507333785 remains applicable: existing first-party User IDs and Other actions for analytics cover coarse share attempt/completion events in #2135; no message, destination, clipboard contents, new identifier, SDK or third-party transfer. Existing AdMob and Play Billing declarations remain unchanged. Signed native privacy, upload-key, AdMob and Billing audits passed. Physical QA not performed (optional per #2132). Preserve existing Production countries, tester groups, all other tracks and mandatory update policy. Do not submit to App Review or release iOS publicly. No sponsorship activation or backend deployment.",
+  "source_run_id": 48961882102,
+  "source_artifact_id": 16612875067,
+  "source_sha": "372bd49c9c66ae162f74d4c4171df28ba06e0b89",
   "artifact_name": "pack-one-play-signed-aab",
-  "artifact_digest": "sha256:8c861e96facd74c815e6ea1a869110c7504be9bcc500a67bf101dd8c848f21bc",
-  "version_code": 101435,
+  "artifact_digest": "sha256:0a1a173ff58d62bda13a8cd8b485d5d1db9ba0a600428eb48678e9c5d92d838e",
+  "version_code": 101445,
   "track": "production",
   "data_safety_run_id": 46507333785
 }
