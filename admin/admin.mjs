@@ -1,6 +1,6 @@
 import {preferredPeriod,rememberPeriod,calibrationMarkup} from './analytics-reports.mjs?v=1';
 import {renderPatreonPublishing} from './patreon-publishing.mjs?v=20261211-admin-redesign';
-import {renderPlayers} from './players.mjs?v=20261211-analytics';
+import {renderPlayers} from './players.mjs?v=20261211-reconcile';
 import {renderGrowth} from './growth.mjs?v=20261211-reconcile';
 import {renderPublishing} from './publishing.mjs?v=20261211-analytics';
 import {renderOverview,adminArea,ADMIN_AREAS} from './overview.mjs?v=20261211-inventory';
