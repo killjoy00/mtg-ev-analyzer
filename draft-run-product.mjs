@@ -484,7 +484,8 @@ function syncResultClock() {
       root.append(cue);
     }
     cue.textContent='This Daily has closed. Your result is still here to review.';
-    page.querySelectorAll('[data-daily-set-complete],[data-daily-validation-confirmation],.run-ranking-state,[data-all-dailies]').forEach(node=>node.hidden=true);
+    page.querySelectorAll('[data-daily-set-complete]').forEach(node=>node.hidden=true);
+    page.querySelectorAll('[data-daily-validation-confirmation],.run-ranking-state,[data-all-dailies]').forEach(node=>node.remove());
     if(!run.leaderboard_eligible)page.querySelector('#run-career')?.remove();
     if(!run.standing?.final)page.querySelector('.run-standing')?.remove();
     const action=page.querySelector('[data-next-daily-action]');
