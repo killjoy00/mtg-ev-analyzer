@@ -1,6 +1,6 @@
 {
   "operation": "deploy-secure-auth",
-  "reason": "Deploy owner-requested Admin analytics completion (#2119, #2121) and the reviewed current-set Practice catalog parity (#2120) through the existing protected development-first release. Preserve current Google Play checkout, player Daily selection and content, persistent Practice, sponsorship, season, and Patreon draft-review settings. No feature-mode changes, publication, new campaign, historical backfill, receipt reset, or mobile store submission.",
+  "reason": "Deploy owner-authorized YouTube and sponsorship reporting reconciliation (#2119, #2117, #2125, #2126) through the existing serialized development-first protected release. Apply reviewed additive presenting and social-scope migrations and verify optional read-only provider connectivity. Preserve all current persistent modes, sponsorship delivery off and social attribution dormant; no campaign booking, activation, publication, backfill, receipt reset or mobile store submission.",
   "google_play": "checkout",
   "player_daily_selection": "on",
   "player_daily_content": "on"
