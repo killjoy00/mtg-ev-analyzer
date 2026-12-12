@@ -1,4 +1,4 @@
 {
   "operation": "generate-mobile-store-screenshots",
-  "reason": "Recheck #2140 score rows and the adjacent View result button with normal and enlarged text on iPhone, iPad and Android. Capture the coordinated mobile changes including #2147 and #2150 with isolated fixtures. No store upload."
+  "reason": "Verify #2140 enlarged and standard score rows and full action labels on Android, iPhone and iPad. Exercise all eight picks in Daily and Practice after correcting the preview puzzle identity. Isolated acceptance only, no store uploads."
 }

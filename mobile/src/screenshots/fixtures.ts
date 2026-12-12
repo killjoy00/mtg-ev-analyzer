@@ -84,8 +84,7 @@ const initialRun: DraftRunState = {
   comparison: null,
 };
 
-function feedbackRun(selectedId: string): DraftRunState {
-  const current = puzzle(0);
+function feedbackRun(selectedId: string, current: DraftRunPuzzle): DraftRunState {
   const selected = current.candidates.find((item) => item.id === selectedId) ?? current.candidates[0];
   const historical = current.candidates.find((item) => item.id === 'web-up');
   if (!selected || !historical) throw new Error('Store screenshot draft fixture is incomplete.');
@@ -361,7 +360,8 @@ export async function requestScreenshotFixture<T>(
   if (path === '/draft/v1/runs/33333333-3333-4333-8333-333333333333/pick' && method === 'POST') {
     const old = await readRun();
     const selected = scenario.includes('match') ? 'web-up' : scenario.includes('zero') ? 'cosmic-cube' : String(parseBody(options).cardId || 'hero-in-training');
-    const next = feedbackRun(selected);
+    if (!old.current) throw new Error('The preview run is already complete.');
+    const next = feedbackRun(selected, old.current);
     const answer = next.answers[0]!;
     if (scenario.includes('long')) {
       answer.selectedName = 'Bala Ged Recovery // Bala Ged Sanctuary';
