@@ -13,6 +13,7 @@ import {featuredYoutubeMetadata,FEATURED_YOUTUBE_RECEIPT} from './publish-featur
 import {youtubeAccessToken,uploadVideo} from './upload-daily-short.mjs';
 import {assertFeaturedMorning,featureDbRows} from './generate-featured-pick.mjs';
 import {assertCurrentLivePublisher} from './post-daily-social.mjs';
+import {readSocialSponsor,socialCreditFor,socialCreditMask,creditedQuestion,creditedYoutubeMetadata,matchesQuestionCopy} from './social-sponsor-delivery.mjs';
 import {readFile,mkdir,writeFile,appendFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
@@ -47,18 +48,19 @@ export function verifyFrozen(data,day){
   throw Error('Frozen motion editorial plan does not match evidence');
  return data;
 }
-export function receiptRecord(data){
+export function receiptRecord(data,sponsor=null){
  const f=data.feature;
- return {day:data.publication_day,source_day:f.day,puzzle_id:f.puzzle_id,digest:motionHash(data)};
+ return {day:data.publication_day,source_day:f.day,puzzle_id:f.puzzle_id,digest:motionHash(data),
+  ...(sponsor?{social_digest:sponsor.digest,social_channels:socialCreditMask(sponsor)}:{})};
 }
 export function parseMotionReceipt(comment){
  if(comment?.user?.login!=='github-actions[bot]'||typeof comment.body!=='string'||!comment.body.startsWith(keyPrefix))return null;
  const line=comment.body.split('\n')[0];
- const m=line.match(/^packone-motion-plan-v1:(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2}):([a-zA-Z0-9_-]{1,160}):([a-f0-9]{64})$/);
+ const m=line.match(/^packone-motion-plan-v1:(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2}):([a-zA-Z0-9_-]{1,160}):([a-f0-9]{64})(?::([a-f0-9]{64}):(b|y|by))?$/);
  if(!m)throw Error('Malformed trusted motion reservation');
  checkedFeatureDay(m[1]);checkedFeatureDay(m[2]);
  if(m[2]>=m[1]||m[2]<dayAgo(m[1],7))throw Error('Invalid motion reservation source');
- return {day:m[1],source_day:m[2],puzzle_id:m[3],digest:m[4]};
+ return {day:m[1],source_day:m[2],puzzle_id:m[3],digest:m[4],...(m[5]?{social_digest:m[5],social_channels:m[6]}:{})};
 }
 export function motionLedger({token,repo=REPO,fetcher=fetch}){
  if(repo!==REPO||!token)throw Error('Motion receipt ledger unavailable');
@@ -87,15 +89,15 @@ export function motionLedger({token,repo=REPO,fetcher=fetch}){
    }
    throw Error('Motion ledger pagination safety limit');
   },
-  async reserve(data){
-   const wanted=receiptRecord(data),rows=await this.list(wanted.day);
+  async reserve(data,sponsor=null){
+   const wanted=receiptRecord(data,sponsor),rows=await this.list(wanted.day);
    const found=rows.find(x=>x.day===wanted.day);
    if(found){
     if(JSON.stringify(found)!==JSON.stringify(wanted))throw Error('Motion slot already reserved for a different decision');
     return found;
    }
    if(rows.some(x=>x.puzzle_id===wanted.puzzle_id))throw Error('Motion puzzle has already been reserved');
-   const c=await api(root,{body:keyPrefix+[wanted.day,wanted.source_day,wanted.puzzle_id,wanted.digest].join(':')+'\nNon-secret closed-Daily identity and frozen plan hash; no voting results.'});
+   const c=await api(root,{body:keyPrefix+[wanted.day,wanted.source_day,wanted.puzzle_id,wanted.digest,...(wanted.social_digest?[wanted.social_digest,wanted.social_channels]:[])].join(':')+'\nNon-secret closed-Daily identity and frozen plan hash; no voting results.'});
    if(!Number.isSafeInteger(c?.id))throw Error('Motion reservation not acknowledged');
    return wanted;
   }
@@ -108,7 +110,7 @@ export async function readFrozen(day,{read=readFile,dir=MOTION_CACHE}={}){
  return verifyFrozen(JSON.parse(raw),day);
 }
 const assertReservation=(data,reservation)=>{
- if(!reservation||JSON.stringify(receiptRecord(data))!==JSON.stringify(reservation))throw Error('Motion frozen plan differs from durable reservation');
+ if(!reservation||JSON.stringify(receiptRecord(data))!==JSON.stringify(Object.fromEntries(Object.entries(reservation).filter(([k])=>!['social_digest','social_channels'].includes(k)))))throw Error('Motion frozen plan differs from durable reservation');
 };
 const result=(f,p)=>({feature:f,plan:p,publication_day:f.publication_day});
 export async function prepareMotion({env=process.env,now=new Date(),fetcher=fetch,read=readFile,rowsFor=featureDbRows,ledger=null}={}){
@@ -147,9 +149,9 @@ export async function prepareMotion({env=process.env,now=new Date(),fetcher=fetc
  const data=verifyFrozen({...result(f,p),oracle:minimal},day);
  return {selected:true,cached:false,data};
 }
-export function verifyMotionMedia(data,manifest,{day}={}){
+export function verifyMotionMedia(data,manifest,{day,sponsor=null}={}){
  verifyFrozen(data,day);
- if(manifest.day!==data.feature.day||manifest.puzzle_id!==data.feature.puzzle_id||manifest.template!==data.plan.version||
+ if((manifest.social_credit_digest??null)!==(sponsor?.digest??null)||manifest.day!==data.feature.day||manifest.puzzle_id!==data.feature.puzzle_id||manifest.template!==data.plan.version||
     manifest.seconds!==(data.feature.tier===3?34:30)||manifest.width!==1080||manifest.height!==1920||
     manifest.frames_per_second!==30||manifest.real_card_art!==true||manifest.preview_only!==false||manifest.choices!==data.feature.tier||
     manifest.sha256?.plan!==motionHash(data.plan)||!/^([a-f0-9]{64})$/.test(manifest.sha256?.image||'')||!/^([a-f0-9]{64})$/.test(manifest.sha256?.video||'')||
@@ -158,19 +160,19 @@ export function verifyMotionMedia(data,manifest,{day}={}){
   throw Error('Motion media manifest failed provenance checks');
  return true;
 }
-export async function postMotionQuestion(fetcher,session,data,image){
+export async function postMotionQuestion(fetcher,session,data,image,sponsor=null){
  const day=data.publication_day,anchor=anchorDay(day);
  if(await getPost(fetcher,session,featuredBlueskyRkey(anchor))||await getPost(fetcher,session,debateQuestionRkey(anchor)))
   return {status:'skipped',reason:'legacy question already occupies this day'};
- const p=data.plan;
- return publishPost(fetcher,session,{rkey:motionRkey(day),record:{text:p.morning,facets:debateFacets(p.morning),langs:['en']},
-  prepare:async()=>({embed:{$type:'app.bsky.embed.images',images:[{alt:p.alt,image:await uploadImage(fetcher,session,{bytes:image,type:'image/jpeg'}),aspectRatio:{width:1200,height:1500}}]}})});
+ const p=data.plan,text=creditedQuestion(p.morning,sponsor),credit=socialCreditFor(sponsor,'bluesky');
+ return publishPost(fetcher,session,{rkey:motionRkey(day),record:{text,facets:debateFacets(text),langs:['en']},
+  prepare:async()=>({embed:{$type:'app.bsky.embed.images',images:[{alt:credit?credit+'. '+p.alt:p.alt,image:await uploadImage(fetcher,session,{bytes:image,type:'image/jpeg'}),aspectRatio:{width:1200,height:1500}}]}})});
 }
-export async function revealMotionQuestion(fetcher,session,data,{now=new Date()}={}){
+export async function revealMotionQuestion(fetcher,session,data,{now=new Date(),sponsored=false}={}){
  const day=data.publication_day,p=data.plan;
  const q=await getPost(fetcher,session,motionRkey(day));
  if(!q)return {status:'skipped',reason:'no question'};
- if(q.value?.text!==p.morning)throw Error('Motion question does not match frozen decision');
+ if(!matchesQuestionCopy(q.value?.text,p.morning,{sponsored}))throw Error('Motion question does not match frozen decision');
  const asked=Date.parse(q.value?.createdAt);
  if(!Number.isFinite(asked))throw Error('Motion question lacks a valid timestamp');
  if(now.getTime()-asked<REVEAL_DELAY_HOURS*3600000)return {status:'skipped',reason:'too soon'};
@@ -189,23 +191,24 @@ export async function publishMotion({env=process.env,now=new Date(),fetcher=fetc
  await checkLive(env,now,fetcher);
  const data=await readFrozen(day,{read});
  if(!data)throw Error('Frozen motion cache missing');
+ const sponsor=await readSocialSponsor({env,now,fetcher});
  const manifest=JSON.parse(await read(MOTION_OUT+'/render.json','utf8'));
- verifyMotionMedia(data,manifest,{day});
+ verifyMotionMedia(data,manifest,{day,sponsor});
  const image=new Uint8Array(await read(MOTION_OUT+'/bluesky.jpg')),video=new Uint8Array(await read(MOTION_OUT+'/short.mp4'));
  const renderedPlan=JSON.parse(await read(MOTION_OUT+'/editorial.json','utf8'));
  if(image.length!==manifest.question_image.bytes||video.length<100000||hash(image)!==manifest.sha256.image||hash(video)!==manifest.sha256.video||motionHash(renderedPlan)!==motionHash(data.plan))
   throw Error('Rendered motion artifacts do not match the frozen plan');
  const ledger=motionLedger({token:env.GITHUB_TOKEN,fetcher});
- await ledger.reserve(data);
+ await ledger.reserve(data,sponsor);
  const markers=createFormatMarkers({token:env.GITHUB_TOKEN,repo:REPO,fetchImpl:fetcher});
  const receipts=createGithubReceiptLedger({token:env.GITHUB_TOKEN,repo:REPO,issueNumber:1135,fetchImpl:fetcher});
  const done=[],errors=[];
- const redact=e=>String(e.message||'failed').replace(/https?:\/\/\S+/g,'[redacted]');
+ const redact=e=>sponsor?'Sponsored publication failed; inspect private provider status.':String(e.message||'failed').replace(/https?:\/\/\S+/g,'[redacted]');
  const handle=env.BLUESKY_HANDLE,password=env.BLUESKY_APP_PASSWORD;
  if(handle&&password){
   try{
    const session=await blueskySession(fetcher,{handle,password});
-   const q=await postMotionQuestion(fetcher,session,data,image);
+   const q=await postMotionQuestion(fetcher,session,data,image,sponsor);
    done.push({channel:'bluesky',status:q.status});
    // Retirement of the generic post is handled only after a successful reply.
   }catch(e){errors.push('Bluesky: '+redact(e));}
@@ -223,9 +226,10 @@ export async function publishMotion({env=process.env,now=new Date(),fetcher=fetc
     const metadata=featuredYoutubeMetadata(data.feature);
     metadata.snippet.title=data.plan.youtube.title;
     metadata.snippet.description=data.plan.youtube.description+'\n\nPack One is unofficial Fan Content permitted under the Wizards Fan Content Policy and is not approved or endorsed by Wizards.';
-    try{posted=await uploadVideo({accessToken:token,day:slot,bytes:video,fetchImpl:fetcher,metadata});}
+    try{posted=await uploadVideo({accessToken:token,day:slot,bytes:video,fetchImpl:fetcher,metadata:creditedYoutubeMetadata(metadata,sponsor)});}
     catch(e){if(e.refused)await receipts.markFailed(slot,key,claim).catch(()=>{});throw e;}
     await receipts.markPosted(slot,key,claim);
+    if(socialCreditFor(sponsor,'youtube')&&posted.paid_promotion!==true)throw Error('YouTube did not verify the paid-promotion declaration; receipt retained to prevent duplicate upload.');
     done.push({channel:'youtube',status:'posted',visibility:posted.visibility,video_id:posted.id});
     if(posted.visibility==='public')await markers.record(FORMAT_MARKERS.youtubeDebate,slot);
     else errors.push('YouTube did not verify public visibility');
@@ -254,7 +258,7 @@ export async function revealMotion({env=process.env,now=new Date(),fetcher=fetch
    const data=await readFrozen(d,{read});
    if(!data)throw Error('Question exists but frozen plan missing');
    assertReservation(data,reservation);
-   const r=await revealMotionQuestion(fetcher,session,data,{now});
+   const r=await revealMotionQuestion(fetcher,session,data,{now,sponsored:reservation.social_channels?.includes('b')===true});
    outcomes.push({day:d,status:r.status});
    if(['posted','already-posted'].includes(r.status))await markers.record(FORMAT_MARKERS.blueskyDebate,anchorDay(d));
   }catch(e){errors.push(d+': '+String(e.message||'failed').replace(/https?:\/\/\S+/g,'[redacted]'));}
@@ -279,7 +283,10 @@ async function cli(){
   const data=await readFrozen(day);
   if(!data)throw Error('No frozen plan to render');
   const {renderMotionAssets}=await import('./render-social-motion-review.mjs');
-  return renderMotionAssets(data.feature,data.plan,MOTION_OUT,{previewOnly:false});
+  const sponsor=await readSocialSponsor();
+  if(sponsor)creditedQuestion(data.plan.morning,sponsor); // Reject overlong copy before rendering.
+  try{return await renderMotionAssets(data.feature,data.plan,MOTION_OUT,{previewOnly:false,sponsor});}
+  catch(error){if(sponsor)throw Error('Sponsored motion media failed its rendering or layout validation.');throw error;}
  }
  if(mode==='publish')return publishMotion();
  if(mode==='reveal')return revealMotion();
