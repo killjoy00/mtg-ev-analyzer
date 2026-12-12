@@ -266,12 +266,21 @@ export function activityMarkup({now=new Date(),detailed=false}={}){
     '<div class="overview-activity-layout"><div class="overview-chart-area"><div id="overview-platform-trends">'+loading('player activity')+'</div></div><div class="overview-platform-area"><h3>Platform breakdown</h3><div id="overview-platforms">'+loading('platform activity')+'</div></div></div>'+
     (detailed?'<div id="overview-weekly-detail">'+loading('weekly detail')+'</div>':'<a class="overview-detail-link" href="?area=players">Detailed activity and retention</a>')+'</section>';
 }
+export function pickDeliveryText(stats){
+  if(number(stats?.picks)===null)return 'Pick recovery temporarily unavailable.';
+  if(number(stats.picks)===0)return 'No picks reported yet.';
+  const rate=value=>number(value)===null?'Unavailable':number(value).toLocaleString(undefined,{maximumFractionDigits:2})+'%';
+  const failed=count(stats.failures)+' of '+count(stats.picks)+' reported picks failed on the first attempt ('+rate(stats.failure_pct)+').';
+  return failed+(number(stats.failures)>0?' Players recovered '+count(stats.recovered)+' of those picks ('+rate(stats.recovery_pct)+').':'');
+}
+
 export function overviewMarkup(){
   return '<section class="admin-overview" id="admin-overview">'+
     '<header class="overview-heading"><h1>Overview</h1><button type="button" class="secondary" id="overview-refresh">Refresh</button></header>'+
     '<section aria-labelledby="overview-trends-heading"><h2 class="overview-sr-only" id="overview-trends-heading">Player counts</h2><div id="overview-trends">'+loading('player counts')+'</div></section>'+
     '<div id="overview-activity-panel" class="overview-panel"></div>'+
     '<section aria-labelledby="overview-retention-heading" class="overview-retention-strip"><h2 id="overview-retention-heading">Retention <small>Last 30 days</small></h2><div id="overview-retention">'+loading('return rates')+'</div><a href="?area=players">View retention</a></section>'+
+    '<details class="admin-method" id="overview-pick-delivery"><summary>Pick recovery · Last 30 days</summary><p role="status"></p><p class="subpage-help">Includes Daily, Practice and shared runs reported by supported clients. A saved pick confirmed after an interruption counts as recovered. Offline clients may miss reports. Dates use Pacific time.</p></details>'+
     '<p class="overview-footnote">Daily counts use Pacific game dates and distinct completing player IDs. Today may be incomplete.</p></section>';
 }
 export async function renderActivity(root,request,{detailed=false,now=new Date(),isCurrent=()=>true,onAccessError,initialPlatforms}={}){
@@ -358,6 +367,22 @@ export async function renderOverview(root,request,{isCurrent=()=>true,onRefresh,
   const expired=error=>{if(active()&&(error?.status===401||error?.status===403)){onAccessError?.(error);return true;}return false;};
   root.querySelector('#overview-refresh').onclick=()=>{if(active())onRefresh?.();};
   const {day,from}=overviewWindow(now),recent=new URLSearchParams({from,to:day});
+  const recovery=root.querySelector('#overview-pick-delivery');
+  let collecting=false,loaded=false;
+  if(recovery)recovery.ontoggle=async()=>{
+    if(!active()||!recovery.open||collecting||loaded)return;
+    const target=recovery.querySelector('[role="status"]');
+    collecting=true;
+    target.textContent='Checking pick recovery…';
+    try{
+      const data=await request('/v1/admin/measurements?section=pick_delivery&'+recent);
+      if(!active())return;
+      loaded=number(data?.pick_delivery?.picks)!==null;
+      target.textContent=pickDeliveryText(data?.pick_delivery);
+    }catch(error){
+      if(active()&&!expired(error))target.textContent=pickDeliveryText(null);
+    }finally{collecting=false;}
+  };
   const fixedPlatforms=request('/v1/admin/overview/platforms?'+new URLSearchParams({from,to:day,scope:'daily'}));
   let trends=null,thirty=null;
   const counts=()=>{if(active())root.querySelector('#overview-trends').innerHTML=overviewCounts(trends,thirty);};

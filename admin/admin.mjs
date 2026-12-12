@@ -1,9 +1,9 @@
 import {preferredPeriod,rememberPeriod,calibrationMarkup} from './analytics-reports.mjs?v=1';
 import {renderPatreonPublishing} from './patreon-publishing.mjs?v=20261211-admin-redesign';
 import {renderPlayers} from './players.mjs?v=20261211-reconcile';
-import {renderGrowth} from './growth.mjs?v=20261212';
+import {renderGrowth} from './growth.mjs?v=20261212-recovery';
 import {renderPublishing} from './publishing.mjs?v=20261211-analytics';
-import {renderOverview,adminArea,ADMIN_AREAS} from './overview.mjs?v=20261211-inventory';
+import {renderOverview,adminArea,ADMIN_AREAS} from './overview.mjs?v=20261212-recovery';
 import {renderCorpus} from './corpus.mjs?v=20261122-copy';
 import {renderUsers} from './users.mjs?v=20261207-custom-practice';
 import {renderAdminTeam} from './team.mjs?v=20261122-copy';
@@ -246,7 +246,8 @@ async function loadQualityWatch(loadId,queryString){
 async function loadDeferredSections(loadId,queryString){
   const suffix=queryString?'?'+queryString:'';
   const quality=loadQualityWatch(loadId,queryString);
-  const reviews=request('/v1/admin/measurements/reviews'+suffix).then(data=>{
+  // Older deployments defer reviews. An empty array is already a complete result.
+  const reviews=(Array.isArray(report.reviews)?Promise.resolve(report):request('/v1/admin/measurements/reviews'+suffix)).then(data=>{
     if(loadId!==deferredLoad)return;
     const reviewTarget=document.querySelector('#reviews');
     if(reviewTarget){reviewTarget.innerHTML=reviewMarkup(data.reviews||[]);bindReviewDetails(reviewTarget,queryString);}
@@ -258,7 +259,7 @@ async function loadDeferredSections(loadId,queryString){
   await Promise.allSettled([reviews,quality]);
 }
 function render() {
-  const s=report.summary,c=report.coverage,f=report.filters,sf=report.share_funnel||{};
+  const s=report.summary,c=report.coverage,f=report.filters;
   root.innerHTML=`<section class="admin-insights"><header class="subpage-heading"><h1>Puzzle Performance</h1><p class="admin-quick-links"><a href="?area=reports" id="admin-reports-link">Review player feedback</a></p><p class="subpage-meta">Current corpus ${esc(report.corpus_version||'unknown')} · First encounters · QA excluded · Historical corpus measurements retained but excluded · Updated ${esc(new Date(report.generated_at).toLocaleString())}</p></header>
     <section class="subpage-section" aria-labelledby="insights-filter-heading"><h2 id="insights-filter-heading">Filters</h2><p class="subpage-help">Change the dates or other filters to explore earlier games. Date ranges use Pacific days.</p>
     <form id="filters" class="filters"><label>From<input type="date" name="from" value="${f.start}" required></label><label>Through<input type="date" name="to" value="${f.end}" required></label><label>Environment<select name="environment" aria-label="Environment">${options([['all','All'],['mixed','Regular'],['powered-cube','Powered Cube'],['latest','Latest Set']],f.environment)}</select></label><details class="insights-extra-filters" ${[f.type,f.set,f.band,f.pick,f.version,f.difficulty_version].some(v=>v&&v!=='all')?'open':''}><summary>More filters</summary><div class="filters"><label>Run type<select name="type" aria-label="Run type">${options([['all','All'],['daily','Daily'],['practice','Practice'],['challenge','Challenge']],f.type)}</select></label><label>Set<select name="set" aria-label="Set">${options([['all','All'],...report.sets.map(x=>[x,x==='powered-cube'?'Powered Cube':x.toUpperCase()])],f.set)}</select></label><label>Difficulty<select name="difficulty" aria-label="Difficulty">${options([['all','All'],['easy','Easy'],['medium','Medium'],['hard','Hard']],f.band)}</select></label><label>Difficulty rating<select name="difficulty_version" aria-label="Difficulty rating">${options([['all','All versions (no band filter)'],['player-practice-v1','Player-calibrated Practice'],['gameplay-risk-v1','Earlier V7 ratings'],['support-ratio-v1','Support-ratio ratings'],['legacy','Legacy ratings']],f.difficulty_version||'all')}</select></label><label>Draft pick<select name="pick" aria-label="Draft pick">${options([['all','All'],...Array.from({length:12},(_,i)=>[String(i+1),'P1P'+(i+1)])],f.pick)}</select></label><label>Selection version<select name="version" aria-label="Selection version">${options([['all','All'],...Array.from(new Set(report.groups.filter(r=>r.dimension==='version').map(r=>r.label.split(' / ')[0]))).map(x=>[x,x]),...(f.version!=='all'&&!report.groups.some(r=>r.dimension==='version'&&r.label.startsWith(f.version+' / '))?[[f.version,f.version]]:[])],f.version)}</select></label></div></details><button>Refresh</button><button type="button" class="secondary" id="csv">Export CSV</button></form></section>
@@ -286,7 +287,7 @@ async function refreshReport() {
   const loadId=++deferredLoad;
   try {
     const queryString=params.toString();
-    const nextReport=await request('/v1/admin/measurements?'+(queryString?queryString+'&':'')+'calibration=1');
+    const nextReport=await request('/v1/admin/measurements?'+(queryString?queryString+'&':'')+'calibration=1&section=insights');
     if(loadId!==deferredLoad)return;
     report=nextReport;render();void loadDeferredSections(loadId,reportQuery(report.filters));
   } catch(error) {
@@ -336,7 +337,7 @@ async function load() {
     if(area==='team'){if(access.role!=='owner'){denied(session?.user);return;}await renderAdminTeam(root,authorizedRequest);return;}
     if(area==='campaign-links'||area==='creator-challenges'){await renderCampaignLinks(root,authorizedGrowthRequest,authorizedRequest,{mode:area==='creator-challenges'?'creator':'campaign'});return;}
     const queryString=params.toString();
-    const nextReport=await authorizedRequest('/v1/admin/measurements?'+(queryString?queryString+'&':'')+'calibration=1');
+    const nextReport=await authorizedRequest('/v1/admin/measurements?'+(queryString?queryString+'&':'')+'calibration=1&section=insights');
     if(loadId!==deferredLoad)return;
     report=nextReport;render();void loadDeferredSections(loadId,reportQuery(report.filters));
   } catch(error) {

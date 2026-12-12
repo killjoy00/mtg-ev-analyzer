@@ -48,6 +48,7 @@ export async function runOverviewChecks(browser) {
 
     if(path==='/v1/admin/player-reports/summary')return route.fulfill({json:{summary:{decisions:{open:3,broken_open:1},profiles:{open:2}}}});
     if(path==='/v1/admin/measurements') {
+      if(url.searchParams.get('section')==='pick_delivery')return route.fulfill({json:{pick_delivery:{picks:1000,failures:8,recovered:6,failure_pct:0.8,recovery_pct:75}}});
       return route.fulfill({json:{summary:{players:35,completed_runs:6,runs:9},share_funnel:{arrivals:20,starts:12,start_pct:60}}});
     }
     if(path==='/v1/admin/measurements/habits')return route.fulfill({json:{habit_metrics:{cohorts:[{source:'reddit',campaign:'launch',cohort_people:10,next_day_returned:3,next_day_mature:8,seven_day_returned:2,seven_day_mature:5,three_in_seven_reached:1,three_in_seven_mature:4,ever_three_in_seven_people:3,ever_three_in_seven_rate:30,three_in_seven_immature:6,seven_day_immature:5,next_day_immature:2,next_day_rate:37.5,seven_day_rate:40,three_in_seven_rate:25}],daily_health:[{day:'2026-11-20',people:9}],...(url.searchParams.get('activation')==='1'?{activation:[{source:null,registrations:8,mature:6,unlinked:1,previously_played:1,same_day:1,later_in_week:2,no_observed_first_daily:1}]}:{}),...(url.searchParams.get('audience')==='1'?{audience:{weekly:[{week_start:'2026-11-16',covered_from:'2026-11-16',covered_to:'2026-11-22',players:12,new_players:5,retained_players:4,reactivated_players:3,days_1:5,days_2:3,days_3:2,days_4_plus:2}],cohorts:[{week_start:'2026-11-16',players:5,w1_mature:5,w1_returned:2,w2_mature:0,w2_returned:0,w3_mature:0,w3_returned:0,w4_mature:0,w4_returned:0}]}}:{})}}});
@@ -100,6 +101,8 @@ export async function runOverviewChecks(browser) {
     assert.equal(await page.locator('#admin-area-nav a:visible').count(),0,'Home has no tab bar or redundant Overview link');
     assert.equal(await page.getByRole('link',{name:'Settings',exact:true}).isVisible(),true);
     assert.equal(requests.some(r=>r.path==='/v1/admin/team'),false,'Home never requests owner access records');
+    await page.locator('#overview-pick-delivery summary').click();
+    await page.locator('#overview-pick-delivery').getByText('8 of 1,000 reported picks failed on the first attempt (0.8%). Players recovered 6 of those picks (75%).',{exact:true}).waitFor();
     assert.ok(requests.every(r=>r.method==='GET'),'Overview makes only read requests');
     await page.locator('#admin-primary-nav a[href="?area=players"]').click();
     await page.getByRole('heading',{name:'Players & Retention'}).waitFor();
@@ -162,6 +165,9 @@ export async function runOverviewChecks(browser) {
     await page.locator('#growth-share-report').getByText('Tracked visits from result shares').waitFor();
     await page.locator('#growth-share-environment').selectOption('latest');
     await page.locator('#growth-share-report').getByText('Tracked visits from result shares').waitFor();
+    const sharing=requests.filter(r=>r.path==='/v1/admin/measurements').map(r=>new URLSearchParams(r.query)).filter(q=>q.has('environment'));
+    assert.ok(sharing.length>=2&&sharing.every(q=>q.get('section')==='sharing'&&q.get('corpus')==='all'));
+    assert.equal(sharing.at(-1).get('environment'),'latest');
     await page.locator('#growth-order').selectOption('returns');
     await page.screenshot({path:'artifacts/ui-admin-growth-390.png',fullPage:true});
     await page.locator('#growth-sources').getByText('2 of 5 came back · Small sample',{exact:true}).waitFor();

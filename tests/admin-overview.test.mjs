@@ -101,3 +101,10 @@ test('period and metric selection use the returned aggregate, not summed daily d
   assert.doesNotMatch(html,/Dec 1, 2026: 13/);
   assert.match(html,/Trend data and attribution details/);
 });
+
+test('delivery reporting distinguishes missing measurements, empty populations and no failures',async()=>{
+  const {pickDeliveryText}=await import('../admin/overview.mjs');
+  assert.match(pickDeliveryText(null),/unavailable/);
+  assert.match(pickDeliveryText({picks:'0'}),/No picks/);
+  assert.equal(pickDeliveryText({picks:'2057',failures:'0',failure_pct:'0',recovery_pct:null}),'0 of 2,057 reported picks failed on the first attempt (0%).');
+});

@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import {gameplayRoute,latencyHealth} from './gateway-latency.mjs';
 import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 import {collectVerifiedTelemetry,telemetryEventIdentity} from './verified-observability.mjs';
@@ -41,7 +42,7 @@ export function parseGatewayEvent(row) {
   const boundedTiming=value=>Number.isFinite(value)&&value>=0&&value<=600000?Math.round(value):null;
   const integer=value=>Number.isInteger(value)&&value>=0&&value<=100?value:null;
   const identity=telemetryEventIdentity(row);
-  const event={id:identity&&identity!==row?.$metadata?.id?createHash('sha256').update(identity).digest('hex'):identity,route:/^[a-z_]{1,40}$/.test(p.route)?p.route:'other',status:p.status,sample_rate:p.sample_rate,duration_ms:p.duration_ms,quota_ms:duration(p.quota_ms),upstream_ms:duration(p.upstream_ms),quota_scope:['request','session','request,session'].includes(p.quota_scope)?p.quota_scope:null,release:/^[a-f0-9]{40}$/.test(p.release)?p.release:'unknown',
+  const event={...(p.method==='OPTIONS'?{preflight:true}:{}),id:identity&&identity!==row?.$metadata?.id?createHash('sha256').update(identity).digest('hex'):identity,route:/^[a-z_]{1,40}$/.test(p.route)?p.route:'other',status:p.status,sample_rate:p.sample_rate,duration_ms:p.duration_ms,quota_ms:duration(p.quota_ms),upstream_ms:duration(p.upstream_ms),quota_scope:['request','session','request,session'].includes(p.quota_scope)?p.quota_scope:null,release:/^[a-f0-9]{40}$/.test(p.release)?p.release:'unknown',
     tail_sampling_version:p.tail_sampling_version===1?1:0,rate_limit_class:p.rate_limit_class==='player_auth'&&p.status===429&&p.route==='account'&&p.upstream_status===429&&p.upstream_calls===1&&!p.quota_scope?'player_auth':null,
     upstream_calls:integer(p.upstream_calls),upstream_status:Number.isInteger(p.upstream_status)&&p.upstream_status>=100&&p.upstream_status<=599?p.upstream_status:null,
     quota_handler_ms:boundedTiming(p.quota_handler_ms),quota_transport_wait_ms:boundedTiming(p.quota_transport_wait_ms),
@@ -104,11 +105,11 @@ export function evaluate(events,usage) {
     if(e.quota_scope)diagnostic_categories.add('network_quota');
     if(e.rate_limit_class==='player_auth')diagnostic_categories.add('player_auth_limit');
   }
-  const gameplay=e=>/^draft_(?:start|view|pick|reroll|read|daily_status|shared_read|creator_challenge_read)$/.test(e.route||'')||e.route==='player_session';
+  const gameplay=e=>gameplayRoute(e.route);
   const persistent_candidates=[];
   if(slowRequests.filter(gameplay).length>=thresholds.minimum_slow_samples)persistent_candidates.push('slow_requests_gameplay');
   if(events.filter(e=>gameplay(e)&&e.quota_ms>thresholds.quota_ms).length>=thresholds.minimum_slow_samples)persistent_candidates.push('slow_quota_gameplay');
-  return {alerts,persistent_candidates,severities:Object.fromEntries(alerts.map(c=>[c,alertSeverity(c)])),diagnostic_categories:[...diagnostic_categories].sort(),latency_sampling:events.length&&events.every(e=>e.tail_sampling_version===1)?'complete_tail':'legacy_or_mixed',sampled_events:events.length,estimated_requests:estimated,errors,limited,slow_samples:slowRequests.length,slow_quota_samples:quotaSlow,quota_stage_summary:quotaStageSummary(events),releases:[...new Set(events.map(e=>e.release))],usage};
+  return {alerts,persistent_candidates,latency_health:latencyHealth(events,thresholds.slow_ms),severities:Object.fromEntries(alerts.map(c=>[c,alertSeverity(c)])),diagnostic_categories:[...diagnostic_categories].sort(),latency_sampling:events.length&&events.every(e=>e.tail_sampling_version===1)?'complete_tail':'legacy_or_mixed',sampled_events:events.length,estimated_requests:estimated,errors,limited,slow_samples:slowRequests.length,slow_quota_samples:quotaSlow,quota_stage_summary:quotaStageSummary(events),releases:[...new Set(events.map(e=>e.release))],usage};
 }
 
 // Neon rolls project counters to the new billing period some time after the
@@ -191,6 +192,7 @@ function gatewaySummary(summary) {
     severities:summary.severities,
     diagnostic_categories:summary.diagnostic_categories,
     latency_sampling:summary.latency_sampling,
+    latency_health:summary.latency_health,
     sampled_events:summary.sampled_events,
     estimated_requests:summary.estimated_requests,
     errors:summary.errors,
@@ -384,7 +386,7 @@ export async function probeGateway(fetcher,{retryMs=PROBE_RETRY_MS,sleep=ms=>new
   }
 }
 
-async function productionAccount(fetcher,env) {
+export async function productionAccount(fetcher,env) {
   const zones=await json(fetcher,'https://api.cloudflare.com/client/v4/zones?name=packone.pro&per_page=50',env.CLOUDFLARE_EDGE_TOKEN);
   const zone=zones.result?.filter(z=>z.name==='packone.pro'&&z.status==='active');
   if(zone?.length!==1||!/^[a-f0-9]{32}$/.test(zone[0].account?.id))throw Error('Unexpected Cloudflare account');

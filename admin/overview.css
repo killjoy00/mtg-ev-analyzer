@@ -89,3 +89,5 @@
   .admin-overview .overview-platform-area .overview-footnote{margin:5px 0 0;font-size:12px}
   .admin-overview .overview-retention-strip{padding:6px 0}
 }
+.admin-overview #overview-pick-delivery{margin:4px 0 0}
+.admin-overview #overview-pick-delivery + .overview-footnote{margin:4px 0 0}

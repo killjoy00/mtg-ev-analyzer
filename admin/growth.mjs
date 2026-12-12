@@ -1,5 +1,5 @@
 import {acquisitionSourceMarkup,registrationActivationMarkup,reportPeriod,rememberPeriod} from './analytics-reports.mjs?v=1';
-import {renderSponsorInventory} from './overview.mjs?v=20261211-inventory';
+import {renderSponsorInventory} from './overview.mjs?v=20261212-recovery';
 // Read-only marketing report; excludes account emails and exact player identities.
 import {gameDateKey} from '../game-date.mjs';
 import {compareCampaigns,sortCampaigns,sevenDayReturn,MIN_RETURN_SAMPLE} from './campaign-retention.mjs';
@@ -71,7 +71,7 @@ export async function renderGrowth(root,request,{sponsorships=false}={}){
     const environment=root.querySelector('#growth-share-environment').value;
     sharePanel.textContent='Loading sharing results…';
     try{
-      const data=await request('/v1/admin/measurements?'+new URLSearchParams({from,to,environment,corpus:'all'}));
+      const data=await request('/v1/admin/measurements?'+new URLSearchParams({from,to,environment,corpus:'all',section:'sharing'}));
       if(serial!==shareSerial||!root.isConnected||!shareDetails.open)return;
       sharePanel.innerHTML=shareFunnelMarkup(data);
     }catch{
@@ -96,14 +96,28 @@ export async function renderGrowth(root,request,{sponsorships=false}={}){
     comparisons=null;quality.textContent='Loading acquisition cohorts…';registration.textContent='Loading account follow-up…';
     coverage.textContent='Checking campaign coverage…';
     sum.textContent='Loading campaign activity…';sourcePanel.textContent='Loading campaigns…';
-    try {
-      const [performance,habits]=await Promise.all([
-        request('/v1/admin/campaign-performance?'+qs),
-        request('/v1/admin/measurements/habits?'+qs+'&activation=1').catch(()=>null)
-      ]);
-      if(serial!==generation||!root.isConnected)return;
-      const rows=performance?.rows;
-      if(!Array.isArray(rows))throw Error('Missing campaign performance');
+    const active=()=>serial===generation&&root.isConnected;
+    let rows,cohorts;
+    const update=()=>{
+      if(!rows||!active())return;
+      comparisons=compareCampaigns(rows,cohorts);
+      showCampaigns();
+    };
+    const retention=request('/v1/admin/measurements/habits?'+qs+'&activation=1').then(habits=>{
+      if(!active())return;
+      cohorts=habits?.habit_metrics?.cohorts;
+      quality.innerHTML=acquisitionSourceMarkup(cohorts);
+      registration.innerHTML=registrationActivationMarkup(habits?.habit_metrics?.activation);
+      update();
+    }).catch(()=>{
+      if(!active())return;
+      quality.textContent='Acquisition report unavailable.';
+      registration.textContent='Account follow-up unavailable.';
+    });
+    const campaigns=request('/v1/admin/campaign-performance?'+qs).then(performance=>{
+      if(!active())return;
+      if(!Array.isArray(performance?.rows))throw Error('Missing campaign performance');
+      rows=performance.rows;
       coverage.textContent=rows.length>=80?'Showing the first 80 campaign groups; others may not be included.':'Showing '+rows.length+' campaign '+(rows.length===1?'group':'groups')+' (maximum 80). A player may appear under more than one campaign.';
       sum.innerHTML=[
         card('Visits from tracked links',fmt(total(rows,'tracked_arrivals')),'Visits Pack One recorded'),
@@ -111,17 +125,14 @@ export async function renderGrowth(root,request,{sponsorships=false}={}){
         card('New tracked players',fmt(total(rows,'new_tracked_players')),'First activity recorded near a link visit'),
         card('Dailies completed',fmt(total(rows,'daily_completions')),'Credited to first recorded promotion')
       ].join('');
-      quality.innerHTML=acquisitionSourceMarkup(habits?.habit_metrics?.cohorts);
-      registration.innerHTML=registrationActivationMarkup(habits?.habit_metrics?.activation);
-      comparisons=compareCampaigns(rows,habits?.habit_metrics?.cohorts);
-      showCampaigns();
-    } catch(error){
-      if(serial!==generation)return;
-      quality.textContent='Acquisition report unavailable.';registration.textContent='Account follow-up unavailable.';
+      update();
+    }).catch(error=>{
+      if(!active())return;
       sum.textContent='Campaign summary unavailable.';
       coverage.textContent='Campaign totals unavailable.';
       sourcePanel.textContent=error?.status===401||error?.status===403?'Administrator access expired.':'Could not load campaigns. Try Refresh.';
-    }
+    });
+    await Promise.allSettled([campaigns,retention]);
   };
   const youtube=async()=>{
     try{
