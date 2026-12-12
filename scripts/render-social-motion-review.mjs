@@ -119,6 +119,7 @@ hr{border:0;border-top:2px solid #becbd5;margin:24px 0}
 .trophy-row>div+div{min-width:0;flex:1}.trophy-row p{font-size:35px;overflow-wrap:anywhere}.big-pct{font:700 112px Barlow,Arial;color:#1e4d7a}
 .end{display:flex;flex-direction:column;align-items:center;text-align:center;gap:32px}.end img{width:126px;height:126px}.end h1{font-size:118px}.end p{font-size:48px;margin:0}.end strong{font:700 82px Barlow,Arial;color:#1e4d7a}
 footer{border-top:2px solid #b9c9d4;padding-top:13px;color:#203d54;font-size:30px;line-height:1.30;flex:none;min-height:50px}
+.sponsor-credit{display:block;border-top:1px solid #b9c9d4;margin-top:10px;padding:8px 0;font-size:30px;line-height:1.4;color:#1e4d7a;overflow-wrap:anywhere}
 .motion{--local:clamp(0,(var(--entry) - var(--delay))/max(.01,1 - var(--delay)),1);transform:translateY(calc((1 - var(--local))*30px));opacity:calc(.15 + .85*var(--local))}
 main.post{width:1200px;height:1500px;padding:58px 58px 47px;gap:13px}main.post:before{top:58px;bottom:47px}
 main.post section{gap:18px}main.post .choice{max-width:342px}main.post .choices.two .choice{max-width:460px}main.post .prior-card{font-size:29px}main.post .prior-grid.compact .prior-card{font-size:24px}main.post .prior-grid.many .prior-card{font-size:20px}main.post h1{font-size:86px}main.post footer{font-size:32px}
@@ -164,7 +165,14 @@ main[data-density="2"] .result-name strong{font-size:58px}
 `;
 const page=(fonts,body,post)=>'<!doctype html><html><head><meta charset="utf-8"><style>'+css(fonts)+'</style></head><body><main style="--entry:1" class="'+(post?'post':'')+'">'+body+'</main></body></html>';
 const fixed=s=>s.toFixed(9);
-export async function renderOne({f,plan,fonts,logo,browser,out,previewOnly=true}){
+// Use the established footer above the platform's bottom safe area. The
+// existing content layout validation remains mandatory on sponsored renders.
+export function addSocialCredit(body,credit){
+ if(!credit)return body;
+ if(!body.endsWith('</footer>'))throw Error('Social media template has no safe attribution footer.');
+ return body.slice(0,-'</footer>'.length)+'<span class="sponsor-credit">'+esc(credit)+'</span></footer>';
+}
+export async function renderOne({f,plan,fonts,logo,browser,out,previewOnly=true,sponsor=null}){
  await mkdir(out,{recursive:true});
  const temp=out+'/frames';await mkdir(temp,{recursive:true});
  const tab=await browser.newPage({deviceScaleFactor:1});
@@ -173,7 +181,8 @@ export async function renderOne({f,plan,fonts,logo,browser,out,previewOnly=true}
  const layouts=[];
  async function load(body,post=false,label='unknown'){
   await tab.setViewportSize(post?{width:1200,height:1500}:{width:1080,height:1920});
-  await tab.setContent(page(fonts,body,post),{waitUntil:'domcontentloaded',timeout:30000});
+  const credit=sponsor?.channels.includes(post?'bluesky':'youtube')?sponsor.credit:null;
+  await tab.setContent(page(fonts,addSocialCredit(body,credit),post),{waitUntil:'domcontentloaded',timeout:30000});
   await tab.waitForFunction(()=>[...document.images].every(i=>i.complete&&i.naturalWidth>40),null,{timeout:45000});
   await tab.evaluate(()=>document.fonts.ready);
   // Reject if actual content is outside the safe layout, not only the canvas.
@@ -203,7 +212,15 @@ export async function renderOne({f,plan,fonts,logo,browser,out,previewOnly=true}
       return 'text outside safe section: '+node.textContent.slice(0,60);
    }
    const foot=document.querySelector('footer').getBoundingClientRect();
-   if(foot.bottom>innerHeight-20)return 'footer';
+   const pad=parseFloat(getComputedStyle(main).paddingBottom);
+   if(foot.bottom>innerHeight-pad+2)return 'footer outside safe area';
+   const credit=document.querySelector('.sponsor-credit');
+   if(credit){
+    const range=document.createRange();range.selectNodeContents(credit);
+    for(const r of range.getClientRects())
+     if(r.left<foot.left-2||r.right>foot.right+2||r.top<foot.top-2||r.bottom>foot.bottom+2)
+      return 'sponsor credit outside safe footer';
+   }
    return null;
    }
    let error;
@@ -259,18 +276,19 @@ export async function renderOne({f,plan,fonts,logo,browser,out,previewOnly=true}
   await writeFile(out+'/POSTS.md',['# '+plan.where,'**Morning post**','',plan.morning,'','**Image alt text**','',plan.alt,'','**Afternoon reply**','',plan.reply,'','**YouTube title**','',plan.youtube.title,'','**Description**','',plan.youtube.description,''].join('\n'));
   await writeFile(out+'/render.json',JSON.stringify({day:f.day,puzzle_id:f.puzzle_id,template:plan.version,seconds:at,
    width:1080,height:1920,frames_per_second:30,choices:f.tier,real_card_art:true,preview_only:previewOnly,
+   ...(sponsor?{social_credit_digest:sponsor.digest}:{}),
    sha256:{image:createHash('sha256').update(await readFile(out+'/bluesky.jpg')).digest('hex'),video:createHash('sha256').update(await readFile(mp4)).digest('hex'),plan:createHash('sha256').update(JSON.stringify(plan)).digest('hex')},
    question_image:{width:1200,height:1500,bytes:graphicBytes,shows_results:false},audio:sound.stats,coverage:plan.coverage,cues,layouts},null,2)+'\n');
   return {day:f.day,pick:f.pick_number,tier:f.tier,players:f.players,kind:plan.kind,headline:plan.headline,coverage:plan.coverage,seconds:at,graphic_bytes:graphicBytes};
  }finally{await tab.close();await rm(temp,{recursive:true,force:true});}
 }
-export async function renderMotionAssets(f,plan,out,{previewOnly=true}={}){
+export async function renderMotionAssets(f,plan,out,{previewOnly=true,sponsor=null}={}){
  const fonts={display:(await readFile('assets/fonts/barlow-condensed-700.woff2')).toString('base64'),body:(await readFile('assets/fonts/source-sans-3-700.woff2')).toString('base64')};
  const logo='data:image/svg+xml;base64,'+(await readFile('mobile/assets/images/brand-mark.svg')).toString('base64');
  const {chromium}=await import('playwright'),browser=await chromium.launch({headless:true});
- try{return await renderOne({f,plan,fonts,logo,browser,out:resolve(out),previewOnly});}finally{await browser.close();}
+ try{return await renderOne({f,plan,fonts,logo,browser,out:resolve(out),previewOnly,sponsor});}finally{await browser.close();}
 }
-export async function renderMotionReview({fixture='tests/fixtures/social-debate-seven-real.json',out='artifacts/social-motion-review',indices=null}={}){
+export async function renderMotionReview({fixture='tests/fixtures/social-debate-seven-real.json',out='artifacts/social-motion-review',indices=null,fixtureSponsor=false}={}){
  if(process.env.GITHUB_EVENT_NAME!=='pull_request'&&process.env.SOCIAL_MOTION_LOCAL_REVIEW!=='true')
   throw Error('Motion renderer is review-only; no scheduled or public publisher invocation');
  const {examples}=JSON.parse(await readFile(fixture,'utf8'));
@@ -285,7 +303,8 @@ export async function renderMotionReview({fixture='tests/fixtures/social-debate-
  try{
   for(const f of selected){
    const plan=editorialPlan(f,oracle);
-   const result=await renderOne({f,plan,fonts,logo,browser,out:resolve(out,f.day)});
+   const sponsor=fixtureSponsor?{channels:['bluesky','youtube'],credit:'Sponsored by '+('Fictional Community Card Shop '.repeat(3)).slice(0,80).trim(),digest:'f'.repeat(64)}:null;
+   const result=await renderOne({f,plan,fonts,logo,browser,out:resolve(out,f.day),sponsor});
    summary.push(result);console.log(JSON.stringify(result));
   }
  }finally{await browser.close();}
@@ -295,5 +314,5 @@ export async function renderMotionReview({fixture='tests/fixtures/social-debate-
 }
 if(process.argv[1]&&fileURLToPath(import.meta.url)===resolve(process.argv[1])){
  const indices=process.argv[2]?process.argv[2].split(',').map(Number):null;
- renderMotionReview({indices}).catch(e=>{console.error(e.message);process.exitCode=1;});
+ renderMotionReview({indices,fixtureSponsor:process.argv.includes('--fixture-sponsor')}).catch(e=>{console.error(e.message);process.exitCode=1;});
 }

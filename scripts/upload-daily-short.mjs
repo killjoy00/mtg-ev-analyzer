@@ -78,7 +78,9 @@ export function checkedUploadLocation(value) {
 }
 export async function uploadVideo({accessToken,day,bytes,fetchImpl=fetch,metadata=null}) {
   if(!(bytes instanceof Uint8Array)||bytes.length<100_000)throw Error('Invalid or empty Daily MP4.');
-  const initial=await fetchImpl('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status',{
+  const sponsored=metadata?.paidProductPlacementDetails?.hasPaidProductPlacement===true;
+  const parts='snippet,status'+(sponsored?',paidProductPlacementDetails':'');
+  const initial=await fetchImpl('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part='+parts,{
     method:'POST',headers:{authorization:`Bearer ${accessToken}`,'content-type':'application/json; charset=UTF-8',
       'x-upload-content-type':'video/mp4','x-upload-content-length':String(bytes.length)},
     body:JSON.stringify(metadata||shortMetadata(day)),signal:AbortSignal.timeout(FETCH_TIMEOUT),
@@ -96,7 +98,7 @@ export async function uploadVideo({accessToken,day,bytes,fetchImpl=fetch,metadat
     throw Object.assign(Error(`YouTube media upload returned HTTP ${done.status}.`),{refused:true});
   const video=await readJson(done,'YouTube media upload');
   if(!/^[A-Za-z0-9_-]{11}$/.test(video?.id||''))throw Error('YouTube upload lacks a video ID.');
-  return {id:video.id,visibility:video.status?.privacyStatus||null};
+  return {id:video.id,visibility:video.status?.privacyStatus||null,...(sponsored?{paid_promotion:video.paidProductPlacementDetails?.hasPaidProductPlacement===true}:{})};
 }
 export async function genericShortRetired({token,fetchImpl=fetch}) {
   try {

@@ -6,6 +6,7 @@ import {motionEnabled} from '../scripts/social-motion-selection.mjs';
 import {verifyFrozen,motionHash,receiptRecord,parseMotionReceipt,motionLedger,motionRkey,anchorDay,motionRevealDays,
  verifyMotionMedia,postMotionQuestion,revealMotionQuestion,readFrozen,prepareMotion,publishMotion} from '../scripts/social-motion-publisher.mjs';
 import {debateQuestionRkey,debateRevealRkey} from '../scripts/featured-debate.mjs';
+import {selectSocialSponsor,creditedQuestion} from '../scripts/social-sponsor-delivery.mjs';
 const {examples}=JSON.parse(readFileSync(new URL('./fixtures/social-debate-seven-real.json',import.meta.url)));
 const day='2026-11-25',feature={...examples[0],publication_day:day},data={feature,plan:editorialPlan(feature),publication_day:day,oracle:{}};
 test('cutover is explicit and all publication slots and keys are distinct',()=>{
@@ -92,4 +93,37 @@ test('no publication or preparation from a pull request',async()=>{
  const now=new Date('2026-11-26T16:00:00Z'),env={SOCIAL_MOTION_ACTIVE:'true',GITHUB_EVENT_NAME:'pull_request',GITHUB_REF:'refs/pull/1806/merge'};
  await assert.rejects(prepareMotion({env,now}),/live-scheduler/);
  await assert.rejects(publishMotion({env,now}),/current main/);
+});
+
+test('sponsored question, retry and delayed answer preserve the exact frozen decision',async()=>{
+ const now=new Date('2026-11-25T15:10:00Z');
+ const sponsor=selectSocialSponsor([{id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',revision:1,sponsor:'Fictional Cards',
+ starts_at:'2026-11-25T00:00:00Z',ends_at:'2026-11-26T00:00:00Z',channels:['bluesky','youtube']}],now);
+ const b=mockBluesky(),image=new Uint8Array([1,2,3]);
+ assert.equal((await postMotionQuestion(b.fetcher,b.session,data,image,sponsor)).status,'posted');
+ assert.equal((await postMotionQuestion(b.fetcher,b.session,data,image,sponsor)).status,'already-posted');
+ assert.deepEqual(b.stats(),{uploads:1,creates:1});
+ const q=b.posts.get(motionRkey(day));
+ q.value.createdAt=now.toISOString();
+ assert.equal(q.value.text,creditedQuestion(data.plan,sponsor));
+ assert.match(q.value.text,/^Sponsored by Fictional Cards\n\n/);
+ assert.match(q.value.embed.images[0].alt,/^Sponsored by Fictional Cards/);
+ const later=new Date('2026-11-25T19:10:00Z');
+ await assert.rejects(revealMotionQuestion(b.fetcher,b.session,data,{now:later}),/does not match/);
+ assert.equal((await revealMotionQuestion(b.fetcher,b.session,data,{now:later,sponsored:true})).status,'posted');
+ assert.equal(b.posts.get(motionRkey(day,true)).value.text,data.plan.reply);
+ const rows=[],ledger=motionLedger({token:'fixture-token',fetcher:async(url,init)=>{
+  if(init.method==='GET')return {ok:true,json:async()=>rows};
+  rows.push({id:1,user:{login:'github-actions[bot]'},body:JSON.parse(init.body).body});
+  return {ok:true,json:async()=>({id:1})};
+ }});
+ const first=await ledger.reserve(data,sponsor);
+ assert.deepEqual(first,await ledger.reserve(data,sponsor));
+ assert.doesNotMatch(rows[0].body,/Fictional Cards|aaaaaaaa-aaaa|bluesky|youtube/);
+ assert.deepEqual(parseMotionReceipt(rows[0]),first);
+ await assert.rejects(ledger.reserve(data,null),/publication fingerprint/);
+ await assert.rejects(ledger.reserve(data,{...sponsor,digest:'d'.repeat(64)}),/publication fingerprint/);
+ const legacy=Object.fromEntries(Object.entries(receiptRecord(data)).filter(([k])=>k!=='publication_digest'));
+ const oldComment={user:{login:'github-actions[bot]'},body:'packone-motion-plan-v1:'+Object.values(legacy).join(':')};
+ assert.deepEqual(parseMotionReceipt(oldComment),legacy);
 });

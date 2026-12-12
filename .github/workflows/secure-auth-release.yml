@@ -546,6 +546,9 @@ jobs:
           SPONSORSHIP_WEB_READY: ${{ steps.request.outputs.sponsorship_web_ready }}
         run: node tests/edge-production-live-smoke.mjs "$GITHUB_SHA" --expect-player-daily-selection="$PLAYER_DAILY_SELECTION" --expect-player-daily-content="$PLAYER_DAILY_CONTENT" --expect-player-practice-difficulty="$PLAYER_PRACTICE_DIFFICULTY" --expect-sponsorship-delivery="$SPONSORSHIP_DELIVERY" --expect-sponsorship-web-ready="$SPONSORSHIP_WEB_READY"
 
+      - name: Verify optional read-only social reporting provider connectivity
+        run: node scripts/verify-social-reporting.mjs
+
       - name: Verify retained gateway timings for this production release
         env:
           PACK1_EXPECT_RELEASE: ${{ github.sha }}
