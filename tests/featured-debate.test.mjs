@@ -11,7 +11,7 @@ import {publishPost} from '../scripts/bluesky-records.mjs';
 import {publishDebateQuestion,verifyFeaturedArtifacts,featuredYoutubeMetadata,
  FEATURED_YOUTUBE_RECEIPT} from '../scripts/publish-featured-pick.mjs';
 import {revealOne,revealSourceDays,cachedFeature,publishReveals} from '../scripts/publish-debate-reveal.mjs';
-import {debateScenes,questionImage} from '../scripts/render-featured-pick.mjs';
+import {debateScenes,questionImage,previewCardImage} from '../scripts/render-featured-pick.mjs';
 import {FEATURED_AUDIO_SECONDS,FEATURED_AUDIO_VERSION,FEATURED_AUDIO_CUE_TIMES} from '../scripts/featured-soundtrack.mjs';
 import {createFormatMarkers,FORMAT_MARKERS} from '../scripts/daily-social-ledger.mjs';
 import {postDaily} from '../scripts/post-daily-social.mjs';
@@ -366,4 +366,20 @@ test('cover-only featured manifests are allowed only while the motion publisher 
   {duration_seconds:20},{question_image:{shows_results:false}}])
   assert.throws(()=>verifyFeaturedArtifacts(data,{...cover,...bad},{today,allowCoverOnly:true}),/provenance/);
  assert.deepEqual(verifyFeaturedArtifacts(data,render,{today,allowCoverOnly:false}),{debate:true});
+});
+
+test('preview retries the same card printing and rejects missing or unverified images',async()=>{
+ const seen=[],url=img('printing')+'?123',pause=async()=>{};
+ const image=await previewCardImage(url,async source=>{
+  seen.push(source);
+  if(seen.length===1)throw Error('offline');
+  if(seen.length===2)return new Response('temporary error',{status:503});
+  return new Response('fixture',{headers:{'Content-Type':'image/jpeg'}});
+ },pause);
+ assert.deepEqual(seen,[url,img('printing'),img('printing').replace('/normal/','/large/')]);
+ assert.equal(image.contentType,'image/jpeg');
+ assert.equal(image.body.toString(),'fixture');
+ await assert.rejects(previewCardImage('https://example.invalid/a.jpg',()=>assert.fail(),pause),/Invalid preview/);
+ await assert.rejects(previewCardImage(url,async()=>new Response('html'),pause),/unavailable/);
+ await assert.rejects(previewCardImage(url,async()=>new Response(null,{status:429}),pause),/\(429\)/);
 });
