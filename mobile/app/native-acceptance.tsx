@@ -25,6 +25,7 @@ export default function NativeAcceptanceScreen() {
       if (screen === 'shared') { router.replace({ pathname: '/shared-run', params: { shared: 'aaaaaaaaaaaaaaaaaaaaaaaa' } }); return; }
       if (screen === 'feedback') router.replace('/store-screenshot-feedback');
       else if (screen === 'practice') { if (params.screenshot === 'store') router.replace({ pathname: '/practice', params: { screenshot: 'store' } }); else router.dismissTo('/practice'); }
+      else if (screen === 'custom-practice') router.replace('/custom-practice');
       else if (screen === 'learn') router.dismissTo('/learn');
       else if (screen === 'career') router.dismissTo('/career');
       else if (screen === 'insights') router.replace({ pathname: '/insights', params: params.screenshot === 'store' ? { screenshot: 'store' } : {} });
