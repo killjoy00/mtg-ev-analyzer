@@ -108,7 +108,11 @@ export async function publishFeatured({env=process.env,fetcher=fetch}={}) {
   env.PACKONE_YOUTUBE_REFRESH_TOKEN].map(Boolean);
  if(ytSecrets.some(Boolean)&&!ytSecrets.every(Boolean))
   throw Error('Featured YouTube credentials are incomplete.');
- const sponsor=!motion&&debate?await readSocialSponsor({env,fetcher}):null;
+ let sponsor=null;
+ if(!motion&&debate){
+  try{sponsor=await readSocialSponsor({env,fetcher});}
+  catch{console.warn('Social sponsorship verification unavailable; legacy social channels withheld.');sponsor={channels:['bluesky','youtube']};}
+ }
  // An active social reservation cannot be silently delivered as the old
  // unsponsored media. Keep Discord/Patreon independent of this fallback.
  const youtubeEnabled=!sponsor?.channels.includes('youtube')&&!motion&&debate&&ytSecrets.every(Boolean)&&env.YOUTUBE_PAUSED!=='true'&&
