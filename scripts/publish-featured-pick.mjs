@@ -16,6 +16,7 @@ import {youtubeAccessToken,uploadVideo} from './upload-daily-short.mjs';
 import {FEATURED_AUDIO_VERSION,FEATURED_AUDIO_SECONDS} from './featured-soundtrack.mjs';
 import {CORRECTION_DAY} from './featured-pick-correction.mjs';
 import {motionEnabled} from './social-motion-selection.mjs';
+import {readSocialSponsor} from './social-sponsor-delivery.mjs';
 
 const DIR='artifacts/featured-pick';
 const knownRepo='killjoy00/mtg-ev-analyzer';
@@ -107,9 +108,13 @@ export async function publishFeatured({env=process.env,fetcher=fetch}={}) {
   env.PACKONE_YOUTUBE_REFRESH_TOKEN].map(Boolean);
  if(ytSecrets.some(Boolean)&&!ytSecrets.every(Boolean))
   throw Error('Featured YouTube credentials are incomplete.');
- const youtubeEnabled=!motion&&debate&&ytSecrets.every(Boolean)&&env.YOUTUBE_PAUSED!=='true'&&
+ const sponsor=!motion&&debate?await readSocialSponsor({env,fetcher}):null;
+ // An active social reservation cannot be silently delivered as the old
+ // unsponsored media. Keep Discord/Patreon independent of this fallback.
+ const youtubeEnabled=!sponsor?.channels.includes('youtube')&&!motion&&debate&&ytSecrets.every(Boolean)&&env.YOUTUBE_PAUSED!=='true'&&
   env.FEATURED_YOUTUBE_PAUSED!=='true';
- const blueskyEnabled=!motion&&debate&&Boolean(handle);
+ const blueskyEnabled=!sponsor?.channels.includes('bluesky')&&!motion&&debate&&Boolean(handle);
+ if(sponsor)console.warn('Sponsored featured channels require the reviewed motion format; legacy unsponsored output is withheld for those channels.');
  if(!blueskyEnabled&&!webhooks.length&&!youtubeEnabled)
   return {skipped:true,debate,reason:debate?'no featured destinations configured':
    'not a debate day and no Discord destinations',patreon_draft:true};
