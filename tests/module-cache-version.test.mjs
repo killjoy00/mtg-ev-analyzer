@@ -100,3 +100,14 @@ test('main entrypoint and practice preloads keep matching release cache versions
   assert.ok(main,'main bootstrap must be release-versioned');
   assert.equal(preload,main,'preloading a different URL fetches a second module');
 });
+
+test('startup and Practice resolve the same account dependency before loading modules',()=>{
+  const pages=['index.html','practice/index.html'].map(file=>readFileSync(file,'utf8'));
+  for(const html of pages) {
+    const map=html.match(/<script type="importmap">(.+?)<\/script>/);
+    assert.ok(map && map.index < html.indexOf('modulepreload'));
+    assert.match(JSON.parse(map[1]).imports['/growth-api.mjs'],/^\/growth-api\.mjs\?v=\d+$/);
+  }
+  assert.equal(pages[0].match(/"imports":(.+?)<\/script>/)[1],pages[1].match(/"imports":(.+?)<\/script>/)[1]);
+  assert.ok(readFileSync('startup.mjs','utf8').includes(pages[0].match(/bootstrap\.mjs\?v=\d+/)[0]));
+});

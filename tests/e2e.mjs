@@ -112,5 +112,36 @@ try{
  await page.locator('.site-footer button.appearance-footer-toggle').click();
  assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
  assert.deepEqual(errors,[]);
+ // A transient import failure recovers in a new document. Persistent failure
+ // stops at an accessible, manual reload without submitting a pick.
+ for(const scenario of ['transient','stale','persistent','callback','storage','entry']) {
+  const probe=await browser.newPage({viewport:{width:320,height:700}});
+  let documents=0,attempts=0;
+  if(scenario==='storage')await probe.addInitScript(()=>Object.defineProperty(window,'sessionStorage',{get(){throw Error('unavailable');}}));
+  probe.on('request',r=>{if(r.isNavigationRequest()&&r.frame()===probe.mainFrame())documents++;});
+  await probe.route('**/*.neon.tech/**',r=>r.fulfill({json:{ok:true,token:'home-test',daily_history:[]}}));
+  const file=scenario==='entry'?'startup':scenario==='stale'?'growth-api':scenario==='callback'?'growth':scenario==='persistent'?'draft-run-product':'daily-home';
+  await probe.route('**/'+file+'.mjs*',async route=>{
+   attempts++;
+   if(scenario==='stale'&&attempts===1){
+    const response=await route.fetch();
+    return route.fulfill({response,body:(await response.text()).replace('export async function saveResultsPreferences','async function saveResultsPreferences')});
+   }
+   if(attempts===1||scenario==='persistent')return route.abort();
+   return route.continue();
+  });
+  const url=new URL(scenario==='persistent'?'/?game=draft-run&daily=1':scenario==='callback'?'/?auth=test':'/',page.url());
+  await probe.goto(url.href,{waitUntil:'commit'});
+  if(['transient','stale'].includes(scenario)) {
+   await probe.locator('[data-daily-home]').waitFor();
+   assert.equal(documents,2,scenario);
+  } else {
+   if(scenario!=='entry')await probe.locator('#startup-status[role=alert]').waitFor();
+   await probe.getByRole('link',{name:'Reload page'}).waitFor();
+   assert.equal(documents,scenario==='persistent'?2:1,scenario);
+   assert.equal(probe.url(),url.href);
+  }
+  await probe.close();
+ }
  console.log('Core home passed: immediate play, stable completion hydration, Daily-first signed-in state, factual Daily copy, responsive layout, isolated startup.');
 }finally{await browser.close();}

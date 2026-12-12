@@ -19,7 +19,7 @@ for (const path of ['how-it-works/index.html','scoring/index.html','methodology/
 const home = await readFile('index.html','utf8');
 assert.doesNotMatch(home, /id="home-editorial"/);
 assert.equal((home.match(/data-ad-slot="home"/g)||[]).length,1,'home has exactly one dormant ad slot');
-assert.match(home, /<main id="app" class="app"><\/main>\s*<aside class="ad-slot" data-ad-slot="home" hidden aria-label="Advertisement"><\/aside>\s*<\/div>\s*<footer class="site-footer app-footer">/,'home ad slot stays directly after main inside app-shell');
+assert.match(home, /<main id="app" class="app">\s*<section [^>]*id="startup-status"[^>]*>[\s\S]*?<\/section>\s*<\/main>\s*<aside class="ad-slot" data-ad-slot="home" hidden aria-label="Advertisement"><\/aside>\s*<\/div>\s*<footer class="site-footer app-footer">/,'home ad slot stays directly after main inside app-shell');
 assert.match(home, /<script async src="https:\/\/pagead2\.googlesyndication\.com\/pagead\/js\/adsbygoogle\.js\?client=ca-pub-1217971050094766" crossorigin="anonymous"><\/script>/,
   'homepage carries the intended AdSense verification script');
 assert.equal((home.match(/pagead\/js\/adsbygoogle\.js/g)||[]).length,1,'homepage has only one verification script');
@@ -32,7 +32,7 @@ assert.match(home, /id="elite-nav" href="\/elite\/\?from=nav">Elite<\/a>/);
 assert.doesNotMatch(home, /id="learn-nav"/);
 assert.match(home, /<nav aria-label="Footer"><a href="\/learn\/">Learn<\/a>/);
 assert.doesNotMatch(home, /id="leaderboard-nav"[^>]*>Leaders<\/button>/, 'guest home must not expose Leaders before identity resolves');
-assert.match(home, /<main id="app" class="app"><\/main>/, 'the app shell should not announce every full-page rerender as a live region');
+assert.match(home, /<main id="app" class="app">\s*<section [^>]*id="startup-status"[^>]*>[\s\S]*?<\/section>\s*<\/main>/, 'the app shell should not announce every full-page rerender as a live region');
 assert.match(home, /Impact-Site-Verification: 3e227a68-dfc4-4be8-a619-b13df4f67e25/);
 assert.doesNotMatch(home, /impact-site-verification'\s+value=/i);
 assert.doesNotMatch(home, /Draft data from|No 17Lands endorsement/i, 'home footer should stay visually minimal');
