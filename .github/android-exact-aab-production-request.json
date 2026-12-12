@@ -1,12 +1,12 @@
 {
   "operation": "upload-exact-android-aab-production",
-  "reason": "Owner authorized in chat on 2026-12-07 releasing the Custom Practice set picker (#2014) to Android Production, and chose to skip a separate Internal Testing request. The owner tested the set picker on the live website; this exact bundle has not been checked on a physical device. Submit the exact signed Android 1.0 versionCode 101389 from protected main build 47883474097 at d86ba6f356c1c48acaaad673d20afdf95a1ce5dc, requested by #2017. Mobile exact-main RC smoke 47869712529 passed at the set picker merge 84385d2571d9ef43e31e0916cd83315979043980, and main after it changes no mobile files. Google Play does not hold this bundle yet, so the workflow uploads it as an Internal Testing draft and then submits it to Production. Data safety run 46507333785 stays current: the set picker saves only the existing Custom Practice choice on the device and adds no data type. Preserve existing Production countries, tracks, testers and disclosures. No iOS action or mandatory-update change.",
-  "source_run_id": 47883474097,
-  "source_artifact_id": 16089652851,
-  "source_sha": "d86ba6f356c1c48acaaad673d20afdf95a1ce5dc",
+  "reason": "Owner explicitly authorized the new Android Production update and permanently made physical-device QA optional on December 11, 2026 (policy PR #2132). Deliver exact signed Android 1.0 versionCode 101435, already independently verified completed in Internal Testing by protected run 48931360979. Reuse the identical signed bundle, not a new upload or build. Exact-main RC 48916726744 certified 300c0d053ce5d942b5cde8965604256e29e45ca8; signing source eb01cd61befb8b20fc50cac73e5188bbbe6c9374 is equivalent. Current Data Safety run 46507333785 remains applicable: declaration workflow, script and request unchanged; existing SDK and billing declarations unchanged, owner-reviewed first-party platform analytics, write-only user-initiated clipboard, direct sponsorship delivery disabled in production. Physical QA not performed. Known iOS score typography repair #2131 is separate; the same score style exists in current Android Production 101389. Preserve approved AdMob, Billing, countries, tester groups and all other tracks. No new mandatory update, iOS submission, sponsorship activation or backend deployment.",
+  "source_run_id": 48926500415,
+  "source_artifact_id": 16596383310,
+  "source_sha": "eb01cd61befb8b20fc50cac73e5188bbbe6c9374",
   "artifact_name": "pack-one-play-signed-aab",
-  "artifact_digest": "sha256:a9dfde99489483ca08e1d35cff7b2fcd1ec38495ed1605e74949c256c26f8117",
-  "version_code": 101389,
+  "artifact_digest": "sha256:8c861e96facd74c815e6ea1a869110c7504be9bcc500a67bf101dd8c848f21bc",
+  "version_code": 101435,
   "track": "production",
   "data_safety_run_id": 46507333785
 }
