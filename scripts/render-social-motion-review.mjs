@@ -288,7 +288,7 @@ export async function renderMotionAssets(f,plan,out,{previewOnly=true,sponsor=nu
  const {chromium}=await import('playwright'),browser=await chromium.launch({headless:true});
  try{return await renderOne({f,plan,fonts,logo,browser,out:resolve(out),previewOnly,sponsor});}finally{await browser.close();}
 }
-export async function renderMotionReview({fixture='tests/fixtures/social-debate-seven-real.json',out='artifacts/social-motion-review',indices=null}={}){
+export async function renderMotionReview({fixture='tests/fixtures/social-debate-seven-real.json',out='artifacts/social-motion-review',indices=null,fixtureSponsor=false}={}){
  if(process.env.GITHUB_EVENT_NAME!=='pull_request'&&process.env.SOCIAL_MOTION_LOCAL_REVIEW!=='true')
   throw Error('Motion renderer is review-only; no scheduled or public publisher invocation');
  const {examples}=JSON.parse(await readFile(fixture,'utf8'));
@@ -303,7 +303,8 @@ export async function renderMotionReview({fixture='tests/fixtures/social-debate-
  try{
   for(const f of selected){
    const plan=editorialPlan(f,oracle);
-   const result=await renderOne({f,plan,fonts,logo,browser,out:resolve(out,f.day)});
+   const sponsor=fixtureSponsor?{channels:['bluesky','youtube'],credit:'Sponsored by '+('Fictional Community Card Shop '.repeat(3)).trim().slice(0,80),digest:'f'.repeat(64)}:null;
+   const result=await renderOne({f,plan,fonts,logo,browser,out:resolve(out,f.day),sponsor});
    summary.push(result);console.log(JSON.stringify(result));
   }
  }finally{await browser.close();}
@@ -313,5 +314,5 @@ export async function renderMotionReview({fixture='tests/fixtures/social-debate-
 }
 if(process.argv[1]&&fileURLToPath(import.meta.url)===resolve(process.argv[1])){
  const indices=process.argv[2]?process.argv[2].split(',').map(Number):null;
- renderMotionReview({indices}).catch(e=>{console.error(e.message);process.exitCode=1;});
+ renderMotionReview({indices,fixtureSponsor:process.argv.includes('--fixture-sponsor')}).catch(e=>{console.error(e.message);process.exitCode=1;});
 }
