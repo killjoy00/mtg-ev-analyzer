@@ -482,7 +482,14 @@ if platform == 'android':
         # Today's status shows only the Draft Run done, so the result offers
         # the next unfinished Daily first and All Dailies as the way home.
         reveal('Play Daily Latest Set', exact=True)
-        snapshot('journey-result-next-daily')
+        result_xml, _ = snapshot('journey-result-next-daily')
+        # The accessibility label stays intact even if the last word is clipped.
+        # Compare native frames with the adjacent full-width primary action.
+        root = ET.fromstring(result_xml)
+        link = visible_bounds(root, 'All Dailies', exact=True)
+        primary = visible_bounds(root, 'Play Daily Latest Set', exact=True)
+        require(link and primary and link[2]-link[0] >= primary[2]-primary[0]-2,
+                'All Dailies must use the available result width')
         tap('All Dailies', exact=True)
         xml, _ = snapshot('journey-home')
         require('View result' in xml, 'Completed Daily action missing')
