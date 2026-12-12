@@ -22,6 +22,9 @@ const metadata=[...new Set(corpus.map(p=>p.set_id))].map(set_id=>({set_id,set_na
 const fixtureCorpus=environment==='latest'?corpus.filter(p=>p.set_id===latestSetPlan(metadata,fixtureDay)[0]):corpus;
 let shareCalls=0,sharedReadCalls=0,failSharedRead=false,eliteAccess=false,seasonAvailable=true,verificationRequests=[],otherGoogleRequests=[],adMembership=0,runStarts=[];
 let puzzles=selectDraftRun(fixtureCorpus,'browser-contract',environment,{selectionVersion,daily,day:fixtureDay,metadata}),answers=[],revision=0,rerolls=cube?{set:0,pack:2}:{set:1,pack:1};
+const interrupt=daily&&environment==='mixed';
+let submissions=0,reads=0;
+const lost=route=>route.fulfill({status:503,json:{error:'Interrupted'}});
 const sources=puzzles.map(p=>p.source_draft_hash),errors=[],events=[],views=[];
 const id='11111111-1111-4111-8111-111111111111',shareId='1234567890abcdef12345678';
 const snapshot=()=>({id,environment,leaderboard_eligible:daily,ranked_name:daily?'QA ranked player':null,run_length:puzzles.length,set_reroll_allowed:!daily,day:daily?'2026-10-07':null,revision,round:answers.length+1,answers,rerolls,complete:answers.length===puzzles.length,score:answers.length===puzzles.length?Math.round(answers.reduce((n,a)=>n+a.score,0)/puzzles.length):null,current:answers.length===puzzles.length?null:publicDraftRunPuzzle(puzzles[answers.length]),standing:answers.length===puzzles.length?{rank:1,total:20,percentile:5,final:false}:null});
@@ -62,6 +65,10 @@ await page.route('**/*-pack1growth.compute.c-5.us-east-2.aws.neon.tech/**',async
 await page.route('**/*-draftrunapi.compute.c-5.us-east-2.aws.neon.tech/**',async route=>{
   const requestUrl=new URL(route.request().url()),path=requestUrl.pathname;let body;
   if(path==='/v1/runs'&&route.request().method()==='POST'){runStarts.push(route.request().postDataJSON());body=snapshot();}
+  else if(interrupt&&[1,3].includes(submissions)&&path==='/v1/runs/'+id&&route.request().method()==='GET'){
+    if(++reads===1)return lost(route);
+    body=snapshot();
+  }
   else if(path.endsWith('/share')){shareCalls++;body={id:shareId};}
   else if(path.endsWith('/stats')){const round=Number(requestUrl.searchParams.get('round')),a=answers[round];body=daily&&a&&round>0?{available:true,players:12,matching_pick_pct:50,trophy_pick_pct:a.historicalMatch?50:25,card_pick_pct:{[a.selectedId]:50,...(a.historicalMatch?{}:{[a.historicalId]:25})}}:{available:false};}
   else if(path.endsWith('/view')){const req=route.request().postDataJSON();assert.equal(req.revision,revision);assert.equal(req.puzzleId,puzzles[answers.length].puzzle_id);views.push(req);body={ok:true};}
@@ -75,12 +82,14 @@ await page.route('**/*-draftrunapi.compute.c-5.us-east-2.aws.neon.tech/**',async
     assert.equal(req.revision,revision);assert.equal(req.round,round);assert.ok(rerolls[req.type]>0);
     puzzles[round]=selectDraftRunReroll(corpus,old,{type:req.type,round,seed:'browser-contract',excludedSources:sources,environment,selectionVersion});sources.push(puzzles[round].source_draft_hash);rerolls[req.type]-=1;revision++;body=snapshot();
   }else if(path.endsWith('/pick')){
+    if(interrupt&&++submissions===1)return lost(route);
     const req=route.request().postDataJSON(),p=puzzles[answers.length];assert.equal(req.revision,revision);assert.equal(req.puzzleId,p.puzzle_id);
     assert.equal(req.viewId,views.at(-1).viewId);assert.ok(Number.isInteger(req.activeMs)&&req.activeMs>=0);
     // Like the worker, overlay the source ledger's verified loss count.
     const grade=gradeDraftRunPick(withSourceDraftRecord(p,answers.length%3),req.cardId),evidence=rateDraftRunPuzzle(p),calibrated=calibratedSupports(p.candidates,supportSharpening(p.corpus_version));
     grade.modelTargetDisagreement=evidence.modelTargetDisagreement;
     answers.push({...grade,difficulty:{version:'gameplay-risk-v1',band:'hard',rating:99},puzzle:publicDraftRunPuzzle(p),ranking:[...p.candidates].sort((a,b)=>b.model_probability-a.model_probability).map(c=>({id:c.id,name:c.name,support:calibrated.get(c.id),score:gradeDraftRunPick(p,c.id).score}))});revision++;body=snapshot();
+    if(interrupt&&submissions===3)return lost(route);
   }else if(path==='/v1/daily-status')body=eliteAccess?{day:fixtureDay,daily_history:[],player:{claimed:true},capabilities:['account','custom_corpus','unlimited_cube_practice'],daily_streak:daily?3:0}:{day:fixtureDay,daily_history:[],player:{claimed:false},capabilities:[],daily_streak:daily?3:0};
   else if(path==='/v1/leaderboard'){
     const requested=requestUrl.searchParams.get('period')||'daily',period=requested==='month'||requested==='all'?'season':requested;
@@ -256,7 +265,25 @@ try{
     assert.equal(await page.locator('.run-heading .run-pick').innerText(),`Pack 1 · Pick ${p.pick_number}`,'the header names the pick');
     const selected=round===0?weakChoice.id:round===strongRound?strongChoice.id:p.historical_pick_id;
     const expectedGrade=gradeDraftRunPick(withSourceDraftRecord(p,round%3),selected);
-    await page.locator(`[data-pick="${selected}"]`).click();await page.locator('#run-lock').click();await page.locator('#run-next').waitFor();
+    await page.locator(`[data-pick="${selected}"]`).click();await page.locator('#run-lock').click();
+    if(interrupt&&round===0){
+      await page.getByRole('button',{name:'Check again'}).waitFor();
+      assert.equal(await page.locator(`[data-pick="${selected}"]`).getAttribute('aria-pressed'),'true');
+      await page.locator('#run-lock').click();
+      await page.getByRole('button',{name:'Try again'}).waitFor();
+      assert.equal(submissions,1);
+      assert.equal(await page.locator(`[data-pick="${selected}"]`).getAttribute('aria-pressed'),'true');
+      await page.locator('#run-lock').click();
+    }
+    await page.locator('#run-next').waitFor();
+    if(interrupt&&round===1){
+      assert.equal(submissions,3);assert.equal(reads,3);
+      for(let i=0;i<50&&events.filter(e=>e.name==='pick_delivery').length<4;i++)await page.waitForTimeout(50);
+      const delivery=events.filter(e=>e.name==='pick_delivery').map(e=>e.props);
+      assert.deepEqual(delivery.map(e=>e.outcome),['failed','recovered','failed','recovered']);
+      assert.equal(delivery[0].context,delivery[1].context);assert.equal(delivery[2].context,delivery[3].context);
+      assert.notEqual(delivery[0].context,delivery[2].context);
+    }
     if(round<puzzles.length-1) {
       // The reveal already knows the next pack; its images load before Next.
       const nextImages=puzzles[round+1].candidates.map(c=>c.image_url).filter(u=>/^https:\/\//.test(u||''));

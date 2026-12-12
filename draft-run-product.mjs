@@ -44,6 +44,7 @@ function revealNextLabel(){
   if(pendingReveal!=null&&review!==pendingReveal)return 'Back to reveal';
   return run.complete?'See result':pendingReveal==null?'Back to pick':'Next pick';
 }
+let pickAttempt=null;
 const reportedDecisions=new Set();
 const dailyPeerCache=new Map();
 const trophyDeckCache=new Map();
@@ -242,6 +243,21 @@ function render({land=false}={}) {
     ${answer?'':`<div class="run-lock${run.day||run.comparison?.exact?' is-awaiting':''}"><div class="run-lock-choice"><span id="run-selection-label">Choose a card</span><button class="button primary" id="run-lock" disabled>Lock pick</button></div>${run.day||run.comparison?.exact?'':`<div class="run-tools"><div>${cube()||run.custom_set_ids?.length?'':`<button class="button secondary" data-reroll="set" ${!run.rerolls.set||run.set_reroll_allowed===false?'disabled':''}>New set · ${run.rerolls.set}</button>`}<button class="button secondary" data-reroll="pack" ${!run.rerolls.pack?'disabled':''}>New pack · ${run.rerolls.pack}</button></div></div>`}</div>`}
     <p class="run-error" id="run-error" role="alert"></p></section>`;
   bind(p,answer);
+  if(!answer&&selection){
+    const lock=document.querySelector('.run-lock');
+    lock.classList.remove('is-awaiting');
+    document.querySelector('#run-selection-label').textContent=p.candidates.find(c=>c.id===selection)?.name||'Choose a card';
+    const button=document.querySelector('#run-lock');
+    button.disabled=busy;
+    if(pickAttempt?.key===pickKey()&&pickAttempt.failed){
+      const uncertain=pickAttempt.uncertain;
+      button.textContent=uncertain?'Check again':'Try again';
+      const error=document.querySelector('#run-error');
+      lock.prepend(error);
+      error.textContent=uncertain?'We couldn’t confirm your pick. Check again.':'Your pick wasn’t saved. Try again.';
+      if(uncertain)app().querySelectorAll('[data-pick],[data-reroll],[data-review-round]').forEach(b=>b.disabled=true);
+    }
+  }
   placeRun(land);
   if(answer) {document.querySelector('#run-feedback-result')?.focus({preventScroll:true});void revealDailyPeers(review,answer);}
   else recordView();
@@ -341,7 +357,7 @@ function bind(p,answer) {
   markPoolOverflow();
   app().querySelectorAll('[data-review-round]').forEach(b=>b.onclick=()=>{
     const index=Number(b.dataset.reviewRound);
-    if(busy||!run.answers[index])return;
+    if(busy||pickAttempt?.uncertain||!run.answers[index])return;
     review=index;selection=null;render({land:true});
   });
   app().querySelectorAll('[data-zoom]').forEach(b=>b.onclick=()=>zoom(p.candidates.find(c=>c.id===b.dataset.zoom)));
@@ -368,7 +384,12 @@ function bind(p,answer) {
     return;
   }
   app().querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>{
-    if(busy)return;selection=b.dataset.pick;
+    if(busy||pickAttempt?.uncertain)return;
+    if(selection!==b.dataset.pick){
+      document.querySelector('#run-error').textContent='';
+      document.querySelector('#run-lock').textContent='Lock pick';
+    }
+    selection=b.dataset.pick;
     app().querySelectorAll('[data-pick]').forEach(c=>{c.setAttribute('aria-pressed',String(c.dataset.pick===selection));c.closest('.run-card').classList.toggle('selected',c.dataset.pick===selection);});
     document.querySelector('#run-selection-label').textContent=p.candidates.find(c=>c.id===selection).name;document.querySelector('#run-lock').disabled=false;
     // Without rerolls the lock bar appears only once there is a choice. Keep
@@ -383,29 +404,70 @@ function bind(p,answer) {
   app().querySelectorAll('[data-reroll]').forEach(b=>b.onclick=()=>mutate('reroll',{type:b.dataset.reroll}));
   document.querySelector('#run-lock').onclick=()=>mutate('pick',{cardId:selection});
 }
+function pickKey(){return JSON.stringify([run.id,run.revision,run.answers.length,run.current?.puzzle_id]);}
+function delivered(attempt,outcome){
+  trackEvent('pick_delivery',{context:attempt.context,outcome});
+}
 async function mutate(action,body) {
-  if(busy)return;
-  if(run.day && run.day!==gameDateKey()){
-    document.querySelector('#run-error').textContent='This Daily has closed. Return to Dailies to play today’s picks.';
-    return;
-  }
+  if(busy||!run.current||review!=null)return;
+  const closed=()=>run.day&&run.day!==gameDateKey();
+  const expired='This Daily has closed. Return to Dailies to play today’s picks.';
+  if(closed()){document.querySelector('#run-error').textContent=expired;return;}
+  const previous=run,key=pickKey(),round=run.answers.length;
+  if(action==='pick'){
+    if(!body.cardId)return;
+    if(pickAttempt?.key!==key)pickAttempt={key,context:crypto.randomUUID().replaceAll('-','')};
+    if(!pickAttempt.uncertain)pickAttempt.card=body.cardId;
+  }else if(pickAttempt?.uncertain)return;
+  const attempt=action==='pick'?pickAttempt:null;
   busy=true;
   clock.pause();const measurement=clock.sample();
   app().querySelectorAll('button:not(.run-zoom)').forEach(b=>b.disabled=true);
-  const round=run.answers.length;
+  let updated,message='',committed=false;
   try {
-    // Measurement delivery must not hold a player's pick behind a slow request.
-    await Promise.race([viewPromise,new Promise(resolve=>setTimeout(resolve,1500))]);
-    run=await api(`/v1/runs/${run.id}/${action}`,{...body,...measurement,revision:run.revision,round,puzzleId:run.current.puzzle_id});
-    review=action==='pick'?round:null;savePendingReveal(review);selection=null;render({land:true});
-    if(action==='reroll') trackEvent('draft_run_rerolled',{type:body.type,round:round+1,daily:Boolean(run.day)});
-    if(run.complete) document.dispatchEvent(new CustomEvent('pack1:result-completed',{detail:{id:`draft-run:${run.id}`,score:run.score,mode:'draft_run',set_id:run.environment,daily:Boolean(run.day)}}));
-  } catch(e) {
-    // Recover authoritative state after a lost response or a second-tab write.
-    const message=e.message;
-    try {run=await api(`/v1/runs/${run.id}`);review=run.answers.length>round?round:null;savePendingReveal(review);selection=null;render();} catch {render();}
-    document.querySelector('#run-error').textContent=message;
+    if(!attempt?.uncertain){
+      await Promise.race([viewPromise,new Promise(resolve=>setTimeout(resolve,1500))]);
+      if(previous!==run||key!==pickKey())return;
+      if(closed())message=expired;
+      else try {
+        updated=await api(`/v1/runs/${previous.id}/${action}`,{...body,...measurement,revision:previous.revision,round,puzzleId:previous.current.puzzle_id});
+        committed=true;
+      } catch(e) {
+        message=e.message;
+        if(attempt&&!attempt.failed){attempt.failed=true;delivered(attempt,'failed');}
+      }
+    }
+    if(!committed&&!closed()){
+      // A lost acknowledgement and an unsaved pick require different actions.
+      // Check again is read-only, including after repeated failed reads.
+      try {
+        const saved=await api(`/v1/runs/${previous.id}`);
+        if(saved.id===previous.id&&saved.revision>=previous.revision&&Array.isArray(saved.answers))updated=saved;
+      } catch { /* Keep this choice until the server confirms its status. */ }
+    }
+    if(previous!==run||key!==pickKey())return;
+    if(updated)run=updated;
+    if(attempt){
+      const answer=updated?.answers[round];
+      committed=answer?.puzzle?.puzzle_id===previous.current.puzzle_id&&answer?.selectedId===attempt.card;
+      if(committed)delivered(attempt,attempt.failed?'recovered':'saved');
+      else if(!updated||key===pickKey()){
+        attempt.uncertain=!updated;
+        selection=attempt.card;
+        message=closed()?expired:'';
+      }else message='Your run changed elsewhere. Your latest picks are here.';
+    }
+    if(committed||key!==pickKey()){
+      pickAttempt=null;
+      review=attempt&&committed?round:null;
+      savePendingReveal(review);selection=null;
+      if(committed)message='';
+    }
+    if(committed&&action==='reroll')trackEvent('draft_run_rerolled',{type:body.type,round:round+1,daily:Boolean(run.day)});
   } finally {busy=false;}
+  render({land:committed||previous.revision!==run.revision});
+  if(message&&document.querySelector('#run-error'))document.querySelector('#run-error').textContent=message;
+  if(committed&&run.complete)document.dispatchEvent(new CustomEvent('pack1:result-completed',{detail:{id:`draft-run:${run.id}`,score:run.score,mode:'draft_run',set_id:run.environment,daily:Boolean(run.day)}}));
 }
 // Hidden until renderDailyResultCue confirms today's three Dailies are done.
 function dailySetCompleteMarkup() {
@@ -569,7 +631,7 @@ function renderResult() {
   bindSharePanel();
   async function addScore(source) {
     const id=run.id;
-    const growth=await import('./growth.mjs?v=45');
+    const growth=await import('./growth.mjs?v=46');
     if(run?.id!==id||run.day!==gameDateKey()){syncResultClock();return;}
     return growth.renderAccount({validateDailyRunId:id,source});
   }
@@ -691,7 +753,7 @@ async function launch(options={}) {
   if(sharedDay&&run.day&&sharedDay<run.day)trackEvent('daily_share_notice',{kind:'earlier_day',set:run.environment});
   environment=run.environment||environment;
   const url=new URL(location.href);if(environment!=='mixed')url.searchParams.set('set',environment);else url.searchParams.delete('set');url.searchParams.delete('challenge');url.searchParams.delete('shared');url.searchParams.delete('creator');url.searchParams.delete('custom');url.searchParams.set('run',run.id);history.replaceState({},'',url);
-  selection=null;pendingReveal=restorePendingReveal();review=pendingReveal;render();
+  pickAttempt=null;selection=null;pendingReveal=restorePendingReveal();review=pendingReveal;render();
 }
 // Raw exception text ("Failed to fetch") is developer output, not an
 // explanation. Say what happened, and offer the action that actually retries
@@ -709,8 +771,8 @@ function renderLoadFailure(error,isBoard) {
     const signedIn=hasAccountSession();
     const friendSignIn=!signedIn&&sharedRunInvitationId(location.href);
     app().innerHTML=`<section class="message-card"><h1>${premium?'Elite practice':signedIn?'Practice access':'Keep drafting with a free account'}</h1><p>${esc(error.message)}</p>${premium?'<p>Elite membership includes custom sets and unlimited Cube practice.</p>':''}<div class="button-row">${premium&&!friendSignIn?'<button class="button primary" id="practice-membership">'+(signedIn?'Become Elite':'Sign in to become Elite')+'</button>':''}${friendSignIn||!premium&&!signedIn?'<button class="button primary" id="practice-account">'+(friendSignIn?'Sign in to play this run':'Sign in or create an account')+'</button>':''}<a class="button secondary" href="./">Back to Dailies</a></div></section>`;
-    document.querySelector('#practice-membership')?.addEventListener('click',async()=>{(await import('./growth.mjs?v=45')).beginEliteUpgrade({source:'practice_gate'});});
-    document.querySelector('#practice-account')?.addEventListener('click',async()=>{(await import('./growth.mjs?v=45')).renderAccount({sharedRunId:sharedRunInvitationId(location.href),source:'practice_gate'});});return;
+    document.querySelector('#practice-membership')?.addEventListener('click',async()=>{(await import('./growth.mjs?v=46')).beginEliteUpgrade({source:'practice_gate'});});
+    document.querySelector('#practice-account')?.addEventListener('click',async()=>{(await import('./growth.mjs?v=46')).renderAccount({sharedRunId:sharedRunInvitationId(location.href),source:'practice_gate'});});return;
   }
   const params=new URLSearchParams(location.search);
   if(!params.has('run')&&(params.has('shared')||params.has('challenge'))&&[400,404,410].includes(error.status)) {

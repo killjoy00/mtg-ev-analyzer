@@ -1,3 +1,9 @@
+# December 12, 2026 · Interrupted picks
+
+For the next coordinated Android and iOS release, include the same recovery flow as web for Daily, Practice and shared runs. After an interrupted submission the client reads the saved run. A matching pick opens its reveal. An unchanged decision keeps the choice and offers **Try again**. An unavailable read offers **Check again**, which only reads. Moving to another decision clears the old action. Native uses the existing Confirm pick button and web uses Lock pick.
+
+Verify with the Draft Run browser, race, recovery and shared-run suites. Physical-device testing was not performed for this change. Store distribution follows the coordinated mobile release runbook.
+
 # Presenting partner implementation (PR #2117)
 
 **Owner policy update (December 11, 2026 CST):** physical-device acceptance in this inventory is optional, non-blocking supplemental QA for both platforms under the [mobile release runbook](mobile-release-runbook.md). Earlier device gates are historical; unperformed checks remain unverified, not passed. Other release and store requirements are unchanged.

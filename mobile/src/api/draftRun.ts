@@ -263,6 +263,17 @@ export function recordDailyShareArrival(session: MobileSession, environment: Dai
 
 // Existing first-party event channel. Never include the message, destination,
 // cards, score, or clipboard contents. The gateway stamps the transport.
+export async function recordPickDelivery(
+  session: MobileSession, context: string, outcome: 'saved' | 'failed' | 'recovered',
+) {
+  await requestJson('/growth/v1/events', {
+    method: 'POST', clientPlatform, credentials: 'omit',
+    mobileSessionToken: session.playerToken, mobileAccountToken: session.accountToken,
+    timeoutMs: 5000,
+    body: { events: [{ name: 'pick_delivery', props: { context, outcome } }] },
+  });
+}
+
 export function recordDailyShareAction(
   session: MobileSession,
   environment: DailyEnvironment,
