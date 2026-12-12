@@ -51,7 +51,7 @@ Retain all reviewed exact-main build/CI checks, applicable automated and emulato
 Before either platform's final signed candidate is uploaded:
 
 1. Freeze the intended release source on reviewed `main`, including mobile code, release-workflow changes, release documentation, and any product data/source changes that must ship with v1.
-2. Run the store-free `Mobile exact-main RC smoke` workflow for that exact `main` SHA.
+2. Run the store-free `Mobile exact-main RC smoke` workflow for that exact `main` SHA. If main moves before the manifest is written, use manual dispatch or update the reason in `.github/mobile-exact-main-rc-request.json` through a reviewed PR. The file only triggers the unsigned two-platform workflow on merge.
 3. Require all four stages to pass: exact-main deterministic validation, unsigned iOS production archive, Android production bundle, and the final evidence job that re-fetches `main` after both native builds.
 4. Record the SHA/version/artifact evidence in #575.
 5. Treat later `main` movement as invalidating final-source status **only when it changes shipped application/runtime code, native configuration, dependencies, build inputs, or release behavior that affects the binary**. Documentation-only and store-control-only changes do not require a new binary when a reviewed compare proves the shipped app bits are unchanged; record that equivalence in #575.
