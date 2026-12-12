@@ -1,0 +1,3 @@
+{
+  "reason": "Refresh the read-only lifecycle snapshot before the coordinated release for #575. Verify Play 101445 and the current Apple internal build. Do not publish or modify either store."
+}
