@@ -119,7 +119,7 @@ hr{border:0;border-top:2px solid #becbd5;margin:24px 0}
 .trophy-row>div+div{min-width:0;flex:1}.trophy-row p{font-size:35px;overflow-wrap:anywhere}.big-pct{font:700 112px Barlow,Arial;color:#1e4d7a}
 .end{display:flex;flex-direction:column;align-items:center;text-align:center;gap:32px}.end img{width:126px;height:126px}.end h1{font-size:118px}.end p{font-size:48px;margin:0}.end strong{font:700 82px Barlow,Arial;color:#1e4d7a}
 footer{border-top:2px solid #b9c9d4;padding-top:13px;color:#203d54;font-size:30px;line-height:1.30;flex:none;min-height:50px}
-.sponsor-credit{display:block;border-top:1px solid #b9c9d4;margin-top:10px;padding-top:8px;font-size:30px;line-height:1.2;color:#1e4d7a;overflow-wrap:anywhere}
+.sponsor-credit{display:block;border-top:1px solid #b9c9d4;margin-top:10px;padding:8px 0;font-size:30px;line-height:1.4;color:#1e4d7a;overflow-wrap:anywhere}
 .motion{--local:clamp(0,(var(--entry) - var(--delay))/max(.01,1 - var(--delay)),1);transform:translateY(calc((1 - var(--local))*30px));opacity:calc(.15 + .85*var(--local))}
 main.post{width:1200px;height:1500px;padding:58px 58px 47px;gap:13px}main.post:before{top:58px;bottom:47px}
 main.post section{gap:18px}main.post .choice{max-width:342px}main.post .choices.two .choice{max-width:460px}main.post .prior-card{font-size:29px}main.post .prior-grid.compact .prior-card{font-size:24px}main.post .prior-grid.many .prior-card{font-size:20px}main.post h1{font-size:86px}main.post footer{font-size:32px}
