@@ -123,6 +123,7 @@ async function fixture(options = {}) {
     '@/src/api/guest': { ensureGuestSession: async () => session },
     '@/src/storage/session': { readSession: async () => session, subscribeSession: callback => { sessionListeners.add(callback); return () => sessionListeners.delete(callback); } },
     '@/src/api/draftRun': {
+      recordPickDelivery: options.recordDelivery ?? (async () => {}),
       recordDraftRunView: async () => ({ ok: true }),
       createDraftRunShare: async () => ({ id: 'a'.repeat(24) }),
       loadDailyPeerStats: async () => ({ available: false }),
@@ -209,12 +210,43 @@ for (const failedRead of [false, true]) {
     } });
     try {
       await screen.chooseAndConfirm();
-      assert.match(screen.text(), /Response lost/);
+      assert.match(screen.text(), failedRead ? /couldn’t confirm your pick/ : /wasn’t saved/);
+      assert.match(screen.text(), failedRead ? /Check again/ : /Try again/);
       assert.doesNotMatch(screen.text(), /Couldn.t load Draft Run/);
       assert.ok(screen.root.root.findAll((node) => node.type === 'Pressable' && node.props.accessibilityLabel === 'Pick Card A').length);
     } finally { await screen.close(); }
   });
 }
+
+test('Check again never submits and a retry records one recovered decision', async () => {
+  let posts = 0, reads = 0;
+  const outcomes = [];
+  const screen = await fixture({
+    recordDelivery: async (_, context, outcome) => outcomes.push({context, outcome}),
+    loadRun: async () => { if (++reads < 3) throw Error('Offline'); return runZero(); },
+    submitPick: async () => {
+      if (++posts === 1) throw Error('Interrupted');
+      return {...runZero(), revision:5, answers:[answer(0,'a',88)], current:puzzle(1)};
+    },
+  });
+  const press = async label => {
+    const button = screen.root.root.findAll(n => n.type === 'Pressable' && renderedText(n).includes(label))[0];
+    assert.ok(button && !button.props.disabled, label);
+    await act(async () => { button.props.onPress(); button.props.onPress(); await flush(); });
+  };
+  try {
+    await screen.chooseAndConfirm();
+    await press('Check again'); await press('Check again');
+    assert.equal(posts,1);
+    await press('Try again');
+    assert.equal(posts,2);
+    assert.equal(reads,3);
+    assert.match(screen.text(), /Your pick\s+Card A/);
+    assert.deepEqual(outcomes.map(o=>o.outcome),['failed','recovered']);
+    assert.match(outcomes[0].context,/^[a-f0-9]{32}$/);
+    assert.equal(outcomes[0].context,outcomes[1].context);
+  } finally {await screen.close();}
+});
 
 test('a late reconciliation error cannot attach itself to a newly opened run', async () => {
   const pending = deferred();

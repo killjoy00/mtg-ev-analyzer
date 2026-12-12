@@ -45,6 +45,7 @@ import {
   recordDraftRunView,
   recordDailyShareArrival,
   recordDailyShareAction,
+  recordPickDelivery,
   startDailyDraftRun,
   startPracticeDraftRun,
   submitDraftRunDecisionReport,
@@ -648,6 +649,10 @@ function DraftRunScreen({
   const [mode, setMode] = useState<ViewMode>('pick');
   const [selected, setSelected] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const submitting = useRef<number | null>(null);
+  const attempt = useRef<{ key: string; context: string; card: string; failed: boolean; uncertain: boolean } | null>(null);
+  const [recovery, setRecovery] = useState<'read' | 'retry' | null>(null);
+  const pendingRead = recovery === 'read';
   const [actionError, setActionError] = useState<string | null>(null);
   const [rankingError, setRankingError] = useState<string | null>(null);
   const [confirmedScore,setConfirmedScore]=useState<{runId:string;playerToken:string}|null>(null);
@@ -791,7 +796,7 @@ function DraftRunScreen({
     return () => clearTimeout(timer);
   }, [ratingRunId, ratingDay, screenFocused, appActive]);
 
-  const openTrophyDeck = useCallback(() => setDeckOpen(true), []);
+  const openTrophyDeck = useCallback(() => setDeckOpen(true), [setDeckOpen]);
   const loadDeckForReview = useCallback(() => {
     const current = stateRef.current;
     if (current.status !== 'ready' || reviewIndex === null) return Promise.reject(new Error('No revealed pick.'));
@@ -894,9 +899,49 @@ function DraftRunScreen({
     }
   };
 
+  const showCommittedPick = async (
+    run: DraftRunState,
+    session: MobileSession,
+    feedbackIndex: number,
+    token: RunResponseToken,
+  ) => {
+    if (run.current) {
+      const urls = run.current.candidates.map((card) => card.image_url).filter((url): url is string => Boolean(url));
+      if (urls.length) void Image.prefetch(urls);
+    }
+    if (run.complete && practice) {
+      await clearPracticeIdempotencyKey().catch(() => undefined);
+    }
+    // Clearing a completed practice key is asynchronous too. A route change
+    // during that wait must not bring the previous run back onto the screen.
+    if (!mutationStillCurrent(token, run)) return;
+    commitState({ status: 'ready', run, session });
+    setActionError(null);
+    saveRevealResume(run, feedbackIndex);
+    setPendingRevealIndex(feedbackIndex);
+    setReviewIndex(feedbackIndex);
+    setShowAnalysis(false);
+    setShowPackReview(false);
+    setDeckOpen(false);
+    setReportOpen(false);
+    setReportReason(null);
+    setReportComment('');
+    setReportError(null);
+    setReportedDecision(null);
+    setMode('feedback');
+    const latestAnswer = run.answers[feedbackIndex];
+    if (latestAnswer) {
+      AccessibilityInfo.announceForAccessibility(
+        `${latestAnswer.score} out of 100. ${trophyRevealSentence(latestAnswer)}`,
+      );
+    }
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    scroll.current?.scrollTo({ y: 0, animated: true });
+  };
+
   const refreshMountedRun = async (openCompletedDaily = false) => {
     const current = stateRef.current;
-    if (current.status !== 'ready' || busy || refreshInFlight.current) return;
+    if (current.status !== 'ready' || busy || submitting.current !== null || refreshInFlight.current) return;
     // A finished run is a review screen, not an invitation to start tomorrow.
     // Show a button; do not create a Daily session or change the screen until
     // the player explicitly chooses to open today's run.
@@ -943,13 +988,30 @@ function DraftRunScreen({
         setDeckOpen(false);
         deckCache.current.clear();
       }
+      const outstanding = attempt.current;
+      const round = previousRun.answers.length;
+      const recovered = run.answers[round];
+      if (outstanding?.failed && run.id === previousRun.id && recovered
+        && recovered.puzzle.puzzle_id === previousRun.current?.puzzle_id && recovered.selectedId === outstanding.card) {
+        void Promise.resolve().then(() => recordPickDelivery(current.session, outstanding.context, 'recovered')).catch(() => undefined);
+        attempt.current = null;
+        setRecovery(null);
+        await showCommittedPick(run, current.session, round, beginMutation(current));
+        return;
+      }
+      if (run.id !== previousRun.id || run.revision !== previousRun.revision
+        || run.current?.puzzle_id !== previousRun.current?.puzzle_id || run.answers.length !== round) {
+        attempt.current = null;
+        setRecovery(null);
+        setActionError(null);
+      }
       if (run.id !== previousRun.id || run.answers.length !== previousRun.answers.length) {
         setPendingRevealIndex(null);
         setReviewIndex(null);
       }
       commitState({ status: 'ready', run, session: current.session });
       setSelected((selection) => (
-        run.id === previousRun.id && run.current?.puzzle_id === previousRun.current?.puzzle_id ? selection : null
+        run.id === previousRun.id && run.revision === previousRun.revision && run.current?.puzzle_id === previousRun.current?.puzzle_id ? selection : null
       ));
       setMode((currentMode) => {
         if (
@@ -1001,6 +1063,8 @@ function DraftRunScreen({
   useEffect(() => {
     let active = true;
     const identityEpoch = identityGeneration.current;
+    attempt.current = null;
+    submitting.current = null;
     const initial = shared
       ? Promise.resolve({ status: 'ready' as const, run: shared.initialRun, session: shared.session })
       : loadDraftSurface(environment, practice, setIds, practiceFilters, shareArrival);
@@ -1011,6 +1075,10 @@ function DraftRunScreen({
           commitState({ status: 'signin-required' });
           return;
         }
+        setBusy(false);
+        setSelected(null);
+        setActionError(null);
+        setRecovery(null);
         const savedReveal = await restoreRevealResume(loaded.run);
         const persisted = await readSession();
         if (!active || identityEpoch !== identityGeneration.current) return;
@@ -1089,55 +1157,15 @@ function DraftRunScreen({
   };
 
   const choose = (id: string) => {
-    if (busy || mode !== 'pick') return;
+    if (busy || attempt.current?.uncertain || mode !== 'pick') return;
     setSelected(id);
     setActionError(null);
     void Haptics.selectionAsync();
   };
 
-  const showCommittedPick = async (
-    run: DraftRunState,
-    session: MobileSession,
-    feedbackIndex: number,
-    token: RunResponseToken,
-  ) => {
-    if (run.current) {
-      const urls = run.current.candidates.map((card) => card.image_url).filter((url): url is string => Boolean(url));
-      if (urls.length) void Image.prefetch(urls);
-    }
-    if (run.complete && practice) {
-      await clearPracticeIdempotencyKey().catch(() => undefined);
-    }
-    // Clearing a completed practice key is asynchronous too. A route change
-    // during that wait must not bring the previous run back onto the screen.
-    if (!mutationStillCurrent(token, run)) return;
-    commitState({ status: 'ready', run, session });
-    setActionError(null);
-    saveRevealResume(run, feedbackIndex);
-    setPendingRevealIndex(feedbackIndex);
-    setReviewIndex(feedbackIndex);
-    setShowAnalysis(false);
-    setShowPackReview(false);
-    setDeckOpen(false);
-    setReportOpen(false);
-    setReportReason(null);
-    setReportComment('');
-    setReportError(null);
-    setReportedDecision(null);
-    setMode('feedback');
-    const latestAnswer = run.answers[feedbackIndex];
-    if (latestAnswer) {
-      AccessibilityInfo.announceForAccessibility(
-        `${latestAnswer.score} out of 100. ${trophyRevealSentence(latestAnswer)}`,
-      );
-    }
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    scroll.current?.scrollTo({ y: 0, animated: true });
-  };
-
   const confirm = async () => {
     const current = stateRef.current;
-    if (current.status !== 'ready' || !selected || !current.run.current || busy) return;
+    if (current.status !== 'ready' || !selected || !current.run.current || busy || submitting.current !== null) return;
     const today = pacificDay();
     if (current.run.day && mountedPacificDay.current !== today && current.run.day < today) {
       // The pick did not reach the server. If refresh fails or we're offline,
@@ -1147,47 +1175,73 @@ function DraftRunScreen({
       return;
     }
     const decisionKey = `${current.run.id}:${current.run.revision}:${current.run.current.puzzle_id}`;
+    const expectedRound = current.run.answers.length;
+    const key = decisionKey + ':' + expectedRound;
+    if (attempt.current?.key !== key) {
+      // A short-lived correlation value for this decision only, never an auth or run ID.
+      const context = Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+      attempt.current = { key, context, card: selected, failed: false, uncertain: false };
+    }
+    const pending = attempt.current;
+    const report = (outcome: 'saved' | 'failed' | 'recovered') => {
+      void Promise.resolve().then(() => recordPickDelivery(current.session, pending.context, outcome)).catch(() => undefined);
+    };
     const activeMs = decisionTimer.current.sample(decisionKey);
     decisionTimer.current.sync(decisionKey, false);
     const token = beginMutation(current);
+    submitting.current = token.mutation;
     setBusy(true);
     try {
-      const run = shared
-        ? await shared.submitPick(current.run, selected)
-        : await submitDraftRunPick(current.run, selected, current.session, activeMs);
-      if (!mutationStillCurrent(token, run)) return;
-      await showCommittedPick(run, current.session, current.run.answers.length, token);
-    } catch (error: unknown) {
-      if (!mutationStillCurrent(token)) return;
-      const message = error instanceof Error ? error.message : 'Your pick could not be saved.';
-      try {
-        const reconciled = shared ? await shared.loadRun() : await loadDraftRun(current.run.id, current.session);
-        if (!mutationStillCurrent(token, reconciled)) return;
-        const expectedRound = current.run.answers.length;
-        const recovered = reconciled.answers[expectedRound];
-        if (
-          recovered
-          && recovered.puzzle.puzzle_id === current.run.current.puzzle_id
-          && recovered.selectedId === selected
-        ) {
-          await showCommittedPick(reconciled, current.session, expectedRound, token);
-          return;
+      let saved: DraftRunState | undefined;
+      if (!pending.uncertain) {
+        pending.card = selected;
+        try {
+          saved = shared ? await shared.submitPick(current.run, selected)
+            : await submitDraftRunPick(current.run, selected, current.session, activeMs);
+        } catch {
+          if (!mutationStillCurrent(token)) return;
+          if (!pending.failed) report('failed');
+          pending.failed = true;
         }
-        if (reconciled.revision !== current.run.revision) {
-          commitState({ status: 'ready', run: reconciled, session: current.session });
-          setSelected(null);
-          setPendingRevealIndex(null);
-          setReviewIndex(null);
-          setMode(reconciled.complete ? 'result' : 'pick');
-          setActionError('Your run changed elsewhere. The latest server state is loaded.');
-          return;
-        }
-      } catch {
-        // A failed reconciliation does not erase the still-valid mounted run.
       }
-      if (mutationStillCurrent(token)) setActionError(message);
+      if (!saved) {
+        try {
+          saved = shared ? await shared.loadRun() : await loadDraftRun(current.run.id, current.session);
+        } catch { /* Only a new read can clear an unknown result. */ }
+      }
+      if (!mutationStillCurrent(token)) return;
+      if (!saved || !mutationStillCurrent(token, saved)) {
+        pending.uncertain = true;
+        setRecovery('read');
+        setActionError('We couldn’t confirm your pick. Check again.');
+        return;
+      }
+      const answer = saved.answers[expectedRound];
+      if (answer && answer.puzzle.puzzle_id === current.run.current.puzzle_id && answer.selectedId === pending.card) {
+        report(pending.failed ? 'recovered' : 'saved');
+        attempt.current = null;
+        setRecovery(null);
+        await showCommittedPick(saved, current.session, expectedRound, token);
+      } else if (saved.revision !== current.run.revision || saved.answers.length !== expectedRound
+        || saved.current?.puzzle_id !== current.run.current.puzzle_id) {
+        attempt.current = null;
+        setRecovery(null);
+        commitState({ status: 'ready', run: saved, session: current.session });
+        setSelected(null);
+        setPendingRevealIndex(null);
+        setReviewIndex(null);
+        setMode(saved.complete ? 'result' : 'pick');
+        setActionError('Your run changed elsewhere. Your latest picks are here.');
+      } else {
+        pending.uncertain = false;
+        setRecovery('retry');
+        setActionError('Your pick wasn’t saved. Try again.');
+      }
     } finally {
-      setBusy(false);
+      if (submitting.current === token.mutation) {
+        submitting.current = null;
+        setBusy(false);
+      }
     }
   };
 
@@ -1285,7 +1339,7 @@ function DraftRunScreen({
 
   const reroll = async (type: 'set' | 'pack') => {
     const current = stateRef.current;
-    if (current.status !== 'ready' || !practice || mode !== 'pick' || !current.run.current || busy) return;
+    if (current.status !== 'ready' || attempt.current?.uncertain || !practice || mode !== 'pick' || !current.run.current || busy) return;
     const token = beginMutation(current);
     setBusy(true);
     setSelected(null);
@@ -1333,7 +1387,7 @@ function DraftRunScreen({
   };
 
   const reviewAnswer = (index: number) => {
-    if (state.status !== 'ready' || busy || !state.run.answers[index]) return;
+    if (state.status !== 'ready' || busy || attempt.current?.uncertain || !state.run.answers[index]) return;
     setReviewIndex(index);
     setShowAnalysis(false);
     setShowPackReview(false);
@@ -1680,9 +1734,9 @@ function DraftRunScreen({
                   <Text style={styles.inlineLinkText}>Set refresher ↗</Text>
                 </Pressable>
               ) : null}
-              {inlineProgress ? <Progress run={run} tablet onReview={reviewAnswer} reviewing={reviewIndex} busy={busy} /> : null}
+              {inlineProgress ? <Progress run={run} tablet onReview={reviewAnswer} reviewing={reviewIndex} busy={busy || pendingRead} /> : null}
             </View>
-            {!inlineProgress ? <Progress run={run} onReview={reviewAnswer} reviewing={reviewIndex} busy={busy} /> : null}
+            {!inlineProgress ? <Progress run={run} onReview={reviewAnswer} reviewing={reviewIndex} busy={busy || pendingRead} /> : null}
           </View>
           {mode === 'feedback' && answer ? (
             <>
@@ -1781,7 +1835,7 @@ function DraftRunScreen({
                     {run.rerolls.pack > 0 ? (
                       <Pressable
                         accessibilityRole="button"
-                        disabled={busy}
+                        disabled={busy || pendingRead}
                         onPress={() => void reroll('pack')}
                         style={[styles.rerollButton, busy && styles.primaryButtonDisabled]}
                       >
@@ -1791,7 +1845,7 @@ function DraftRunScreen({
                     {run.set_reroll_allowed && run.rerolls.set > 0 ? (
                       <Pressable
                         accessibilityRole="button"
-                        disabled={busy}
+                        disabled={busy || pendingRead}
                         onPress={() => void reroll('set')}
                         style={[styles.rerollButton, busy && styles.primaryButtonDisabled]}
                       >
@@ -1799,9 +1853,8 @@ function DraftRunScreen({
                       </Pressable>
                     ) : null}
                   </View>
-                  {actionError ? <Text style={styles.actionError}>{actionError}</Text> : null}
                 </View>
-              ) : actionError ? <Text style={styles.actionError}>{actionError}</Text> : null}
+              ) : null}
 
               <View style={styles.pickToolbar}>
                 <Text style={styles.sectionTitle}>Choose one</Text>
@@ -1829,7 +1882,7 @@ function DraftRunScreen({
                     tablet={tabletPickGrid}
                     sizeStyle={{ width: cardWidth }}
                     selected={selected === card.id}
-                    disabled={busy}
+                    disabled={busy || pendingRead}
                     onPress={() => choose(card.id)}
                     onZoom={() => setZoomedCard(card)}
                   />
@@ -1915,6 +1968,7 @@ function DraftRunScreen({
         ) : null}
 
         <View style={styles.actionDock}>
+          {mode === 'pick' && actionError ? <Text accessibilityRole="alert" style={styles.actionError}>{actionError}</Text> : null}
           {mode === 'pick' ? (
             <Pressable
               accessibilityRole="button"
@@ -1922,7 +1976,7 @@ function DraftRunScreen({
               onPress={() => void confirm()}
               style={[styles.primaryButton, (!selected || busy) && styles.primaryButtonDisabled]}
             >
-              {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryButtonText}>Confirm pick</Text>}
+              {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryButtonText}>{pendingRead ? 'Check again' : recovery === 'retry' && actionError ? 'Try again' : 'Confirm pick'}</Text>}
             </Pressable>
           ) : (
             <View style={styles.nextDock}>
