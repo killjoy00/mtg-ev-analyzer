@@ -221,7 +221,7 @@ function mobileSessionRoute(service,path,method) {
   if(customPracticeRoute(path,method))return true;
   if(method==='POST'&&path==='/v1/runs')return true;
   if(method==='POST'&&/^\/v1\/runs\/[a-f0-9-]+\/(pick|reroll|report|share|view)$/.test(path))return true;
-  if(method==='GET'&&/^\/v1\/runs\/[a-f0-9-]+(?:\/stats)?$/.test(path))return true;
+  if(method==='GET'&&/^\/v1\/runs\/[a-f0-9-]+(?:\/(?:stats|deck))?$/.test(path))return true;
   if(method==='GET'&&/^\/v1\/shared-runs\/[a-f0-9]{24}$/.test(path))return true;
   if(method==='GET'&&/^\/v1\/creator-challenges\/[a-z0-9-]{1,64}$/.test(path))return true;
   return method==='GET'&&['/v1/leaderboard','/v1/daily-status','/v1/capabilities','/v1/practice-sets','/v1/set-catalog'].includes(path);
@@ -245,7 +245,7 @@ function mobileAccountRoute(service,path,method) {
   if(customPracticeRoute(path,method))return true;
   if(method==='POST'&&path==='/v1/runs')return true;
   if(method==='POST'&&/^\/v1\/runs\/[a-f0-9-]+\/(pick|reroll|report|share|view)$/.test(path))return true;
-  if(method==='GET'&&/^\/v1\/runs\/[a-f0-9-]+(?:\/stats)?$/.test(path))return true;
+  if(method==='GET'&&/^\/v1\/runs\/[a-f0-9-]+(?:\/(?:stats|deck))?$/.test(path))return true;
   if(method==='GET'&&/^\/v1\/shared-runs\/[a-f0-9]{24}$/.test(path))return true;
   if(method==='GET'&&/^\/v1\/creator-challenges\/[a-z0-9-]{1,64}$/.test(path))return true;
   return method==='GET'&&['/v1/leaderboard','/v1/daily-status','/v1/capabilities','/v1/practice-sets','/v1/set-catalog'].includes(path);
