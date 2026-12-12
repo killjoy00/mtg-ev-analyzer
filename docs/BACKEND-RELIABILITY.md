@@ -80,3 +80,11 @@ Admin → Overview → Pick recovery loads the last 30 Pacific dates on demand. 
 The launch watcher reports separate gameplay and Admin p95 and p99 status bands for each window. They use the existing slow-request threshold and do not trigger new alerts. In a private operator session with the existing Cloudflare telemetry credential, run `node scripts/private-gateway-latency.mjs 1` for aggregate milliseconds over the last hour. The range is 1–24 hours. Keep the output private. The command reads the same verified windows as the watcher without changing its coverage state.
 
 Estimates use nearest ranks with inverse sampling weights. Each routine 10% sample represents ten requests, each fully retained request represents one. Preflights are excluded. A percentile is unavailable below 20 actual samples for p95 or 100 for p99. Admin traffic can take longer to reach those counts. Comparisons across the route classification rollout can undercount Admin requests. The quota timeout, retry rules, coverage watermark and incident thresholds are unchanged.
+
+## Daily result sharing
+
+Admin → Growth → Sharing and referrals counts visits separately from distinct linked accounts or guest identities. A first-ever player must have a server-attributed result-share start on their earliest eligible Daily session across all dates, formats and releases. Even an unfinished earlier Daily disqualifies a repeat starter. Practice, test and Admin sessions are excluded. The visitor conversion rate uses only identities observed in both groups during the selected period. Events may arrive out of order or be lost.
+
+Completion uses saved answers on that exact first run. The return denominators include only first-run finishers with a fully elapsed Pacific next day or seven subsequent dates. Any other completed Daily within the relevant window counts once, across formats. The separate run funnel preserves event-based completions.
+
+Only explicitly tagged attempts contribute to the destination breakdown. All-three links open Regular from any result screen and appear only in All Dailies. System acknowledgements, dismissals, chooser openings, failed operations, unknown responses and successful clipboard writes describe local actions. They cannot establish message delivery. No new link identifiers, message text, recipient data or clipboard content are collected.

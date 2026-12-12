@@ -1,9 +1,9 @@
 import {timingSafeEqual} from 'node:crypto';
 import {guardIngress} from './ingress-auth.mjs';
 
-// Existing event types only; no new interaction collection or client fields.
+// Only the gateway can identify the transport for these events.
 // Auth events here are UX markers, not authoritative account creation.
-export const PRODUCT_PLATFORM_EVENTS=Object.freeze(['acquisition_touch','daily_share_arrival','page_view','leaderboard_view','share_click','share_completed','challenge_open','challenge_start','auth_sign_up','auth_sign_in','auth_google_completed','auth_apple_completed','elite_upgrade_clicked','elite_upgrade_handoff']);
+export const PRODUCT_PLATFORM_EVENTS=Object.freeze(['acquisition_touch','daily_share_arrival','page_view','leaderboard_view','share_click','share_completed','share_outcome','challenge_open','challenge_start','auth_sign_up','auth_sign_in','auth_google_completed','auth_apple_completed','elite_upgrade_clicked','elite_upgrade_handoff']);
 
 // The public platform enum stays four-valued. A separate native-transport bit
 // distinguishes unknown OS in older native clients from unattributed traffic.

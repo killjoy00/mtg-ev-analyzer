@@ -118,11 +118,21 @@ test('Daily sharing sends only coarse action metadata and separates attempts fro
     'expo-application':{},'react-native':{Platform:{OS:'ios'}},
     '@/src/api/client':{requestJson:async (url,options)=>requests.push({url,...options})},
   });
-  for(const complete of [false,true])await api.recordDailyShareAction({playerToken:'fixture'},'mixed','run','share_sheet',complete);
-  for(const [i,r] of requests.entries()){
+  const actions=[
+    ['run','share_sheet','attempt','share_click'],
+    ['run','share_sheet','ios_confirmed','share_completed'],
+    ['day','share_sheet','dismissed','share_outcome'],
+    ['day','share_sheet','chooser_opened','share_outcome'],
+    ['day','copy_button','failed','share_outcome'],
+    ['day','copy_button','copied','share_completed'],
+  ];
+  for(const [scope,method,outcome,name] of actions){
+    await api.recordDailyShareAction({playerToken:'fixture'},'latest',scope,method,outcome);
+    const r=requests.at(-1);
     assert.equal(r.url,'/growth/v1/events');
     assert.equal(r.clientPlatform,'ios');
-    const props={surface:'app_daily_result',context:'daily_result',set:'mixed',method:'share_sheet'};
-    assert.deepEqual(r.body.events,[{name:'share_click',props},...(i?[{name:'share_completed',props}]:[])]);
+    const props={surface:'app_daily_result',context:scope==='day'?'daily_set':'daily_result',set:'latest',method,outcome,
+      destination_set:scope==='day'?'mixed':'latest',share_scope:scope==='day'?'all_three':'single'};
+    assert.deepEqual(r.body.events,[{name,props}]);
   }
 });
