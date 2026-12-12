@@ -1,4 +1,4 @@
 {
   "operation": "generate-mobile-store-screenshots",
-  "reason": "Regenerate the five-image iPhone, iPad and Android store lineup with an actual populated native Leaderboard in slot 4 instead of Picks to revisit, which is not a priority feature. Use the isolated store-leaderboard sample fixture and caption 'See how you stack up'; keep existing iPad layout. Confirm all individual images contain just the Pack One brand and marketing headline, not contact-sheet labels like '01 Daily Decision'. Visually inspect the 15 real preview-native captures before any separately pinned store upload. Do not update signed binaries, release tracks, Elite IAP review image, Vercel or production."
+  "reason": "Issue #2140: capture and validate the actual completed Daily home score rows for 0, 93 and 100 on iPhone, iPad and Android, at normal and narrow/enlarged text settings, with the isolated preview fixture and native layout measurements. Preserve all existing acceptance cases. Evidence generation only; no store image uploads, signed releases, provider changes or production deployment."
 }
