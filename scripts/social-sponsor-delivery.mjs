@@ -35,11 +35,17 @@ export async function readSocialSponsor({env=process.env,now=new Date(),fetcher=
  catch{throw Error('Active social sponsorship could not be verified.');}
 }
 export const socialCreditFor=(sponsor,channel)=>sponsor?.channels.includes(channel)?sponsor.credit:null;
-export function creditedQuestion(base,sponsor){
+export function creditedQuestion(plan,sponsor){
  const credit=socialCreditFor(sponsor,'bluesky');
- if(!credit)return base;
- const text=credit+'\n\n'+base;
- if(graphemes(text)>BLUESKY_LIMIT)throw Error('Sponsored Bluesky question exceeds the platform limit.');
+ if(!credit)return plan.morning;
+ // The exact choices and context are retained in the question image and
+ // accessible alt text. Keep the editorial hook, question, and reveal cue
+ // in copy even when the sponsorship disclosure requires a shorter variant.
+ const variants=[plan.morning,
+  [plan.where,plan.headline+' '+plan.question,'What are you taking, and why? Results later today.','#MTG #MTGDraft'].join('\n\n'),
+  [plan.where,plan.question,'Results later today.','#MTG #MTGDraft'].join('\n\n')];
+ const text=variants.map(base=>credit+'\n\n'+base).find(s=>graphemes(s)<=BLUESKY_LIMIT);
+ if(!text)throw Error('Sponsored Bluesky question exceeds the platform limit.');
  return text;
 }
 export function creditedYoutubeMetadata(metadata,sponsor){
@@ -52,9 +58,10 @@ export function creditedYoutubeMetadata(metadata,sponsor){
 export function socialCreditMask(sponsor){
  return sponsor?(sponsor.channels.includes('bluesky')?'b':'')+(sponsor.channels.includes('youtube')?'y':''):'';
 }
-export function matchesQuestionCopy(actual,base,{sponsored=false}={}){
- if(!sponsored)return actual===base;
- if(typeof actual!=='string'||!actual.endsWith('\n\n'+base))return false;
- const credit=actual.slice(0,-(base.length+2));
- return credit.startsWith('Sponsored by ')&&safeName(credit.slice('Sponsored by '.length))&&graphemes(actual)<=BLUESKY_LIMIT;
+export function matchesQuestionCopy(actual,plan,{sponsored=false}={}){
+ if(!sponsored)return actual===plan.morning;
+ if(typeof actual!=='string')return false;
+ const credit=actual.split('\n\n')[0];
+ if(!credit.startsWith('Sponsored by ')||!safeName(credit.slice('Sponsored by '.length)))return false;
+ try{return actual===creditedQuestion(plan,{channels:['bluesky'],credit});}catch{return false;}
 }
