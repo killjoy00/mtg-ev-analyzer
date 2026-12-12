@@ -284,7 +284,8 @@ try {
     'Puzzle Performance initial view requests seven Pacific dates');
   const initialReview=page.locator('#reviews details.review').first();
   await initialReview.locator('summary').waitFor();
-  assert.ok(requests.some(x=>new URL(x).pathname==='/v1/admin/measurements/reviews'));
+  assert.equal(insightsQuery.get('section'),'insights');
+  assert.ok(!requests.some(x=>new URL(x).pathname==='/v1/admin/measurements/reviews'),'bundled reviews never repeat the decision scan');
 
   await page.locator('.insights-extra-filters > summary').click();
   await page.getByLabel('Difficulty',{exact:true}).selectOption('hard');
