@@ -1,5 +1,7 @@
 # Presenting partner implementation (PR #2117)
 
+**Owner policy update (December 11, 2026 CST):** physical-device acceptance in this inventory is optional, non-blocking supplemental QA for both platforms under the [mobile release runbook](mobile-release-runbook.md). Earlier device gates are historical; unperformed checks remain unverified, not passed. Other release and store requirements are unchanged.
+
 The presenting-partner variant adds matching web and native credit, responsive banners, compact results and leaderboard attribution. Existing seven-slot bookings remain separate. Preserve the merged parity corrections below. Database validation, rendered acceptance and an explicitly authorized delivery/release are separate gates; no live campaign has been booked in this PR.
 
 ---
