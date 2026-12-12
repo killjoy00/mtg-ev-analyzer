@@ -8,6 +8,8 @@ on:
       - 'scripts/social-motion-selection.mjs'
       - 'scripts/social-motion-soundtrack.mjs'
       - 'scripts/render-social-motion-review.mjs'
+      - 'scripts/social-sponsor-delivery.mjs'
+      - 'tests/social-sponsor-delivery.test.mjs'
       - 'tests/social-motion-review.test.mjs'
       - 'tests/fixtures/social-debate-seven-real.json'
       - 'assets/fonts/**'
@@ -61,6 +63,9 @@ jobs:
           fi
       - name: Render actual archived picks using automatic editorial plans
         run: node scripts/render-social-motion-review.mjs "${{ matrix.indices }}"
+      - name: Render sponsored fixture with long fictional credit, no publication
+        if: matrix.batch == 'a'
+        run: node --input-type=module -e "import {renderMotionReview} from './scripts/render-social-motion-review.mjs'; await renderMotionReview({indices:[3],fixtureSponsor:true,out:'artifacts/social-motion-review/sponsored-fixture'})"
       - name: Show editorial coverage and rendering validation
         run: |
           echo "### Automated motion review — batch ${{ matrix.batch }}" >> "$GITHUB_STEP_SUMMARY"
