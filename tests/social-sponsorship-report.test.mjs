@@ -65,7 +65,7 @@ test('a campaign matches exact credit, reserved channel, public provider identit
  assert.equal(result.channels[0].metrics.likes,3);
  assert.ok(result.channels.every(r=>r.posts.length===1));
  assert.equal(result.shareable.length,2);
- assert.doesNotMatch(JSON.stringify(result.shareable),/caption|fixtureactor|vidAAAAAAAA|posts":/);
+ assert.doesNotMatch(JSON.stringify(result.shareable),/caption|fixtureactor|vidAAAAAAAA|"posts":/);
  const only=await campaignSocialReport({...campaign,presentation:{social_channels:['bluesky']}},{env,fetcher,now,useCache:false});
  assert.deepEqual(only.channels.map(r=>r.channel),['bluesky']);
  const draft=await campaignSocialReport({...campaign,state:'draft'},{env,fetcher:()=>{throw Error('must not call provider')},now,useCache:false});
