@@ -1,0 +1,96 @@
+{
+  "status": "review-only",
+  "locale": "en-US",
+  "destination": {
+    "appleVersion": null,
+    "googlePlayEditableListing": null
+  },
+  "approval": {
+    "ownerApproved": false,
+    "assetsApproved": false,
+    "uploadAuthorized": false
+  },
+  "baseline": {
+    "copySource": ".github/pack-one-store-copy-en-US.json",
+    "verifiedScreenshotRuns": [
+      45271594432,
+      45416449303
+    ],
+    "featureGraphicRun": 45289128675,
+    "firstNativeProof": {
+      "run": 49018542181,
+      "sourceSha": "af278061ade536f84c6f40139e2624cd2da2edd1"
+    }
+  },
+  "apple": {
+    "name": "Pack One",
+    "subtitle": "Daily Limited Draft Challenge",
+    "promotionalText": "Eight picks from real trophy drafts. Compare your picks with trophy drafters. Three new free Dailies every day, no account needed.",
+    "keywords": "booster,pick,trophy,cube,leaderboard,practice,puzzle,p1p1,decklist,rarity,sets",
+    "description": "Eight picks from real trophy drafts. Compare your picks with the trophy drafters. Three new free Dailies every day, no account needed.\n\nPack One is a daily Magic: The Gathering Limited draft game. Each run has eight picks from eight different trophy drafts. See the pack and the drafter's earlier picks, make your pick, then see what they took and how the model rates the alternatives.\n\nThree free Dailies:\n- Daily Draft Run: a mix of draft sets.\n- Daily Latest Set: picks from the set featured in the Latest Set Daily.\n- Daily Powered Cube: picks from Arena Cube drafts.\n\nEveryone gets the same picks in each Daily. Match the trophy drafter for 100 points. Other picks earn up to 95 points based on the model's relative support for the card. Your run score is the average of the eight pick scores. The model estimates drafting behavior, not win rates. Neither the trophy drafter nor the model is always right.\n\nExplore the trophy drafter's decklist when available. A free Pack One account lets you join the leaderboards, save your results, track your drafting stats and play unlimited regular Draft Run practice.\n\nPack One Elite adds unlimited Powered Cube practice and Custom Practice. Choose one or more sets, or filter by pick position, rarity, difficulty, card name, earlier picks, trophy-deck characteristics and more. See how many picks match your filters before starting an eight-pick run.\n\nYour account works on iPhone, iPad and packone.pro.\n\nPack One is unofficial Fan Content permitted under the Wizards Fan Content Policy and is not approved or endorsed by Wizards. Card metadata and images are sourced from Scryfall. Attribution and source-license details are available at https://packone.pro/terms/.\n\nTerms of Use (EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/\nPack One Terms: https://packone.pro/terms/\nPrivacy Policy: https://packone.pro/privacy/"
+  },
+  "googlePlay": {
+    "title": "Pack One: Limited Draft",
+    "shortDescription": "Eight picks from real trophy drafts. Three free Dailies. No account needed.",
+    "fullDescription": "Eight picks from real trophy drafts. Compare your picks with the trophy drafters. Three new free Dailies every day, no account needed.\n\nPack One is a daily Magic: The Gathering Limited draft game. Each run has eight picks from eight different trophy drafts. See the pack and the drafter's earlier picks, make your pick, then see what they took and how the model rates the alternatives.\n\nThree free Dailies:\n- Daily Draft Run: a mix of draft sets.\n- Daily Latest Set: picks from the set featured in the Latest Set Daily.\n- Daily Powered Cube: picks from Arena Cube drafts.\n\nEveryone gets the same picks in each Daily. Match the trophy drafter for 100 points. Other picks earn up to 95 points based on the model's relative support for the card. Your run score is the average of the eight pick scores. The model estimates drafting behavior, not win rates. Neither the trophy drafter nor the model is always right.\n\nExplore the trophy drafter's decklist when available. A free Pack One account lets you join the leaderboards, save your results, track your drafting stats and play unlimited regular Draft Run practice.\n\nPack One Elite adds unlimited Powered Cube practice and Custom Practice. Choose one or more sets, or filter by pick position, rarity, difficulty, card name, earlier picks, trophy-deck characteristics and more. See how many picks match your filters before starting an eight-pick run.\n\nYour account also works on packone.pro.\n\nPack One is unofficial Fan Content permitted under the Wizards Fan Content Policy and is not approved or endorsed by Wizards. Card metadata and images are sourced from Scryfall. Attribution and source-license details are available at https://packone.pro/terms/."
+  },
+  "releaseNotes": {
+    "status": "draft-pending-exact-version-diff",
+    "text": "Elite Custom Practice lets you choose sets, filter by pick position, rarity, difficulty and more, and see how many picks match."
+  },
+  "screenshots": {
+    "platforms": [
+      "iphone",
+      "ipad",
+      "android",
+      "android-seven-inch",
+      "android-ten-inch"
+    ],
+    "featureGraphic": "retain-last-verified",
+    "subscriptionReview": "preserve",
+    "slots": [
+      {
+        "id": "pick",
+        "caption": "What would you pick?",
+        "required": "Actual pick; earlier picks and multiple credible readable choices.",
+        "status": "recapture"
+      },
+      {
+        "id": "reveal",
+        "caption": "See the trophy pick.",
+        "required": "Actual V7 reveal, selected pick, trophy pick and alternative scores; all art loaded.",
+        "status": "recapture"
+      },
+      {
+        "id": "dailies",
+        "caption": "Three free Dailies.",
+        "required": "Current three-format Daily home.",
+        "status": "recapture"
+      },
+      {
+        "id": "competition",
+        "caption": "How do you stack up?",
+        "required": "Completed Daily and meaningful corresponding fixture leaderboard standing.",
+        "status": "recapture"
+      },
+      {
+        "id": "trophy-deck",
+        "caption": "See the trophy deck.",
+        "required": "Real source trophy deck with consistent 40+ card main deck counts and truthful attribution.",
+        "status": "needs-valid-source-fixture"
+      },
+      {
+        "id": "custom-practice",
+        "caption": "Practice the picks you want.",
+        "required": "Real Elite Custom Practice filters; clearly identified as Elite.",
+        "status": "recapture"
+      },
+      {
+        "id": "stats",
+        "caption": "Track your drafting.",
+        "required": "Populated stats/Insights with consistent current-season data.",
+        "status": "recapture"
+      }
+    ]
+  }
+}
