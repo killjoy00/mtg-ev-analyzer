@@ -21,7 +21,7 @@ export function selectSocialSponsor(rows,now=new Date()){
  const channels=CHANNELS.filter(c=>r.channels.includes(c));
  const credit=sponsorSocialCredit(r.sponsor);
  // Bind retries to the same private campaign revision and scope. The
- // non-secret ledger contains only this digest and the channel bitmask.
+ // non-secret ledger contains only a combined publication digest.
  const digest=createHash('sha256').update(JSON.stringify([r.id,Number(r.revision),credit,channels])).digest('hex');
  return Object.freeze({digest,channels:Object.freeze(channels),credit});
 }
@@ -54,9 +54,6 @@ export function creditedYoutubeMetadata(metadata,sponsor){
  const description=credit+'\n\n'+metadata.snippet.description;
  if(new TextEncoder().encode(description).length>5000)throw Error('Sponsored YouTube description exceeds the platform limit.');
  return {...metadata,snippet:{...metadata.snippet,description},paidProductPlacementDetails:{hasPaidProductPlacement:true}};
-}
-export function socialCreditMask(sponsor){
- return sponsor?(sponsor.channels.includes('bluesky')?'b':'')+(sponsor.channels.includes('youtube')?'y':''):'';
 }
 export function matchesQuestionCopy(actual,plan,{sponsored=false}={}){
  if(!sponsored)return actual===plan.morning;
