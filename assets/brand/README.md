@@ -134,7 +134,9 @@ Do not duplicate these binaries into `assets/brand/`. Their existing paths are p
 | Asset/tool | Role |
 | --- | --- |
 | `assets/pack-one-share-banner-v1.svg` | Editable/source representation for the current shallow general share banner; collateral-specific, not the identity master. |
-| `social-preview-v6.png` | Current 1200×240 Open Graph image used by homepage, Daily share routes, and generated campaign redirects. |
+| `social-preview-v6.png` | Current 1200×240 general Open Graph image used by the homepage and general campaign redirects. |
+| `share-daily-draft-run-v2.png`, `share-daily-powered-cube-v2.png`, `share-daily-latest-set-v2.png` | Format-specific 1200×461 Open Graph and Twitter previews for `/d/`, `/d/c/`, and `/d/l/`. Recreate with `node scripts/render-share-preview.mjs` using the committed fonts and mark. |
+| `share-daily-v1.png` | Legacy 1200×630 Daily share preview; preserve for existing long-form share routes. Render explicitly with `node scripts/render-share-preview.mjs --legacy`. |
 | `pack-one-icon-v1.png` | Current public web icon used for favicon/apple-touch and compact Twitter sharing. |
 | `scripts/generate-creator-social-card.py` | Canonical Beat the Creator renderer. It reads the P¹ header mark, repo-owned fonts, and production palette sources and emits 1200×630 OG plus 1080×1080 square scorecards. |
 | `creator/<slug>/creator-card.png`, `creator/<slug>/creator-card-square.png` | Per-publication creator collateral. Treat these as generated outputs, never as logo masters. A route can retain the output from the generator version that originally published it until intentionally republished. |
