@@ -42,7 +42,7 @@ export async function assertFeaturedMorning({env=process.env,now=new Date(),fetc
  return {eligible:true,day:previousPacificDay(now)};
 }
 
-export async function featureDbRows(day,{apiKey=process.env.NEON_API_KEY,fetcher=fetch}={}) {
+async function featuredReadOnlyQuery(sql,params,{apiKey=process.env.NEON_API_KEY,fetcher=fetch}={}) {
  if(typeof apiKey!=='string'||apiKey.length<20)throw Error('Featured Neon API credential is missing.');
  const uri=new URL('https://console.neon.tech/api/v2/projects/'+PROJECT+'/connection_uri');
  uri.searchParams.set('branch_id',BRANCH);
@@ -65,13 +65,29 @@ export async function featureDbRows(day,{apiKey=process.env.NEON_API_KEY,fetcher
  try {
   await client.connect();
   await client.query('BEGIN READ ONLY');
-  const result=await client.query(FEATURED_SQL,[day]);
+  const result=await client.query(sql,params);
   await client.query('COMMIT');
   return result.rows;
  } catch(error) {
   await client.query('ROLLBACK').catch(()=>{});
   throw Object.assign(Error('Featured read-only aggregate query failed'),{code:error.code});
  } finally {await client.end().catch(()=>{});}
+}
+export function featureDbRows(day,options) {
+ return featuredReadOnlyQuery(FEATURED_SQL,[day],options);
+}
+// The social publisher needs only the active sponsor's approved public name,
+// scope and opaque identity. No price, destination, artwork or player data.
+export function featureSocialSponsorRows(at,options) {
+ return featuredReadOnlyQuery(`SELECT id::text id,revision,sponsor,starts_at,ends_at,
+    presentation->'social_channels' channels
+    FROM public.pack1_sponsorship_campaigns
+    WHERE state='scheduled' AND starts_at<=$1::timestamptz AND ends_at>$1::timestamptz
+    AND 'presenting_home'=ANY(inventory)
+    AND presentation->>'variant'='presenting-v1'
+    AND jsonb_typeof(presentation->'social_channels')='array'
+    AND jsonb_array_length(presentation->'social_channels')>0
+    ORDER BY id LIMIT 2`,[at],options);
 }
 // The first selection for a source day is frozen in the Actions cache. Morning
 // retries and the afternoon Bluesky reveal then use exactly the same decision
