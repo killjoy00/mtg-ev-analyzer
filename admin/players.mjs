@@ -1,5 +1,5 @@
 import {audienceMarkup,reportPeriod,rememberPeriod} from './analytics-reports.mjs?v=1';
-import {renderActivity} from './overview.mjs?v=20261211-compact';
+import {renderActivity} from './overview.mjs?v=20261211-inventory';
 // Read-only player and retention report. Cohorts use authorized measurement
 // endpoints, existing identity links and explicit platform attribution.
 import {gameDateKey} from '../game-date.mjs';
