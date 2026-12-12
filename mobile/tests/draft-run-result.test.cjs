@@ -163,7 +163,7 @@ test('completed run score uses natural font metrics without clipping constraints
       assert.notEqual(style.overflow, 'hidden');
       assert.notEqual(score[0].props.allowFontScaling, false, 'respect system text scaling');
       assert.equal(score[0].props.numberOfLines, undefined);
-      assert.match(screen.text(), /\/100 · You matched/);
+      assert.match(screen.text(), /\/100\s+·\s+You matched/);
     } finally { await screen.close(); }
   }
 });
