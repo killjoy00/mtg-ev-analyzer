@@ -270,7 +270,19 @@ function HomeScreen() {
                   <View style={styles.dailyCardCopy}>
                     {startHere ? <Text style={styles.cardKicker}>START HERE</Text> : null}
                     <Text style={styles.dailyTitle}>{HOME_TITLES[environment]}</Text>
-                    {isComplete ? <Text style={styles.cardBody}>{environment === 'latest' && latestName ? `${latestName} · ` : ''}Complete · <Text style={styles.dailyScore}>{result?.score}</Text>/100</Text> : description ? <Text style={styles.cardBody}>{description}</Text> : null}
+                    {isComplete ? (
+                      <View style={styles.completionMeta}>
+                        <Text style={[styles.cardBody, styles.completionLabel]}>
+                          {environment === 'latest' && latestName ? `${latestName} · ` : ''}Complete{result?.score != null ? ' ·' : ''}
+                        </Text>
+                        {result?.score != null ? (
+                          <View style={styles.completionScore}>
+                            <Text style={styles.dailyScore}>{result.score}</Text>
+                            <Text style={styles.cardBody}>/100</Text>
+                          </View>
+                        ) : null}
+                      </View>
+                    ) : description ? <Text style={styles.cardBody}>{description}</Text> : null}
                     {startHere ? <Text style={styles.statusText}>Free · No account required</Text> : null}
                   </View>
                   <Pressable
@@ -469,6 +481,11 @@ const styles = themedStyles(StyleSheet.create({
   utilityTitle: { color: colors.ink, fontSize: 22, fontWeight: '800' },
   cardKicker: { color: colors.accent, fontSize: 11, fontWeight: '800', letterSpacing: 0.8, flexShrink: 1 },
   progress: { color: colors.muted, fontSize: 12, fontWeight: '600' },
+  // Measure the score in its own native text layout. A larger Barlow glyph
+  // nested in the body font's fixed line height clips on iOS.
+  completionMeta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 4 },
+  completionLabel: { flexShrink: 1, maxWidth: '100%' },
+  completionScore: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', maxWidth: '100%' },
   dailyScore: { color: colors.ink, fontSize: 22, fontWeight: '800', fontVariant: ['tabular-nums'] },
   dailyTitle: { color: colors.ink, fontSize: 21, fontWeight: '800' },
   cardBody: { color: colors.muted, fontSize: 14, lineHeight: 20 },
