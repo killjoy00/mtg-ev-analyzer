@@ -1239,7 +1239,7 @@ function DraftRunScreen({
       try {
         if(!copy){
           const outcome=await Share.share({message});
-          // Android can acknowledge opening the chooser even on cancellation.
+          // The system can acknowledge opening the chooser even on cancellation.
           completed=Platform.OS==='ios' && outcome?.action==='sharedAction';
           return;
         }

@@ -129,7 +129,11 @@ async function fixture({ practice = null, environment = 'mixed', guest = false, 
     try { await act(async () => root.unmount()); }
     finally { if (simulateRollover) { globalThis.setInterval = realSetInterval; globalThis.clearInterval = realClearInterval; } }
   };
-  return { root, calls, press, find, advanceDay, resume, text: () => rendered(root.toJSON()), close };
+  const simulateShare = (os,action) => {
+    mocks['react-native'].Platform.OS=os;
+    mocks['react-native'].Share.share=async()=>({action});
+  };
+  return { root, calls, press, find, advanceDay, resume, simulateShare, text: () => rendered(root.toJSON()), close };
 }
 
 test('a Daily result shares a dated message and the short Daily link, never a "beat it" challenge', async () => {
@@ -148,6 +152,17 @@ test('a Daily result shares a dated message and the short Daily link, never a "b
     assert.match(screen.text(), /You matched 2 of 8 trophy picks/);
     assert.match(screen.text(), /Your final score is the average of your\s+8\s+picks/);
     assert.match(screen.text(), /Other picks earn up to 95 points, depending on how strongly the model supports them relative to its top pick/);
+  } finally { await screen.close(); }
+});
+
+test('only a confirmed iOS sheet action records a share completion', async () => {
+  const screen = await fixture();
+  try {
+    for (const [os,action] of [['ios','dismissedAction'],['ios','sharedAction'],['android','sharedAction']]) {
+      screen.simulateShare(os,action);
+      await screen.press('Share Pack One result');
+    }
+    assert.deepEqual(screen.calls.shareEvents.map(event=>event[3]),[false,true,false]);
   } finally { await screen.close(); }
 });
 

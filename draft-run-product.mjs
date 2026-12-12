@@ -612,7 +612,7 @@ async function shareResult({copy=false}={}) {
     }
     // The whole day shares the regular Daily's link; recipients open their own.
     const daySet=run.day&&shareScope==='day'&&dailySetRunId===run.id?dailySet:null;
-    const shareContext=daySet?{context:'daily_set'}:{};
+    const shareContext=daySet?{context:'daily_set'}:run.day?{set:run.environment||environment}:{};
     const url=daySet
       ? dailyShareUrl({day:run.day,environment:'mixed'},location.origin)
       : run.day

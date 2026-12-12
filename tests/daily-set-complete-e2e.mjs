@@ -217,6 +217,8 @@ try {
   const single=await daySet.page.evaluate(()=>window.__runShare);
   assert.match(single.text,/^I scored 85\/100 on the Pack One Latest Set Daily \(Oct 7\)\./);
   assert.equal(single.url,`${base}/d/l/?d=${today}`);
+  for(let i=0;i<30&&daySet.state.events.filter(event=>event.name==='daily_result_shared').length<3;i++)await daySet.page.waitForTimeout(100);
+  assert.equal(daySet.state.events.filter(event=>event.name==='daily_result_shared')[2]?.props.set,'latest');
   await daySet.page.locator('#run-share-scope').click();
   await daySet.page.locator(dayPanel).waitFor();
   // Two of three, or a failed read of another Daily, keeps the single share.

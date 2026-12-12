@@ -557,7 +557,7 @@ export async function handleAdmin(request,query,readJson) {
             AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
         ), sharers AS (
           SELECT count(DISTINCT e.player_id)::int people,
-            count(*) FILTER(WHERE e.event_props->>'surface'='image')::int image_shares
+            count(*) FILTER(WHERE e.event_props->>'surface'='image' OR e.event_props->>'method'='native_file')::int image_shares
           FROM analytics_events e JOIN web_finishers f USING(player_id)
           WHERE e.event_name='daily_result_shared'
             AND e.created_at >= ${PACIFIC_RANGE_START} AND e.created_at < ${PACIFIC_RANGE_END}

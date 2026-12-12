@@ -56,7 +56,9 @@ test('verification-required signup offers resend and expired-link recovery',()=>
 });
 
 test('Daily auth preserves origin and returns to the completed result',()=>{
-  assert.match(draft,/validateDailyRunId:run\.id,source:'daily_result'/);
+  assert.match(draft,/const id=run\.id;[\s\S]*?if\(run\?\.id!==id\|\|run\.day!==gameDateKey\(\)\)[\s\S]*?validateDailyRunId:id,source/);
+  assert.match(draft,/addScore\('daily_result'\)/);
+  assert.match(draft,/addScore\('daily_set_complete'\)/);
   assert.match(draft,/hasAccountSession\(\)\?'Add score to leaderboard':'Sign in to add score'/);
   assert.match(draft,/Signed in\.<\/strong> Add this score to today’s leaderboard/);
   assert.match(draft,/export async function returnToValidatedDaily/);
