@@ -419,7 +419,8 @@ const styles = themedStyles(StyleSheet.create({
   dailySection: { gap: 0 },
   dailyCardContent: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, alignItems: 'center' },
   dailyCardCopy: { flex: 1, minWidth: 108, gap: 2 },
-  dailyButton: { width: 104, flexShrink: 0, alignSelf: 'center', paddingHorizontal: 8 },
+  // Let the action wrap below the score as one unit before wrapping its label.
+  dailyButton: { minWidth: 112, maxWidth: '100%', flexShrink: 0, alignSelf: 'center', paddingHorizontal: 8 },
   cardIndex: { minWidth: 26, flexShrink: 0, color: colors.accentDark, fontSize: 24, fontWeight: '700' },
   cardIndexCube: { color: colors.cube },
   cardIndexLatest: { color: colors.latest },

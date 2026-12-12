@@ -32,7 +32,10 @@ test('Daily is a compact numbered scorecard with a wrapping side action', () => 
   assert.match(style('src/screens/index.tsx', 'dailyCardContent'), /flexDirection: 'row'/);
   assert.match(style('src/screens/index.tsx', 'dailyCardContent'), /flexWrap: 'wrap'/);
   assert.match(style('src/screens/index.tsx', 'dailyCardCopy'), /minWidth: 108/);
-  assert.match(style('src/screens/index.tsx', 'dailyButton'), /width: 104/);
+  const action = style('src/screens/index.tsx', 'dailyButton');
+  assert.match(action, /minWidth: 112/);
+  assert.match(action, /maxWidth: '100%'/);
+  assert.doesNotMatch(action, /(?:^|\s)width:/, 'View result must grow with system text size');
   assert.match(style('src/screens/index.tsx', 'dailyButton'), /flexShrink: 0/);
   assert.match(style('src/screens/index.tsx', 'cardIndex'), /minWidth: 26/);
   assert.doesNotMatch(style('src/screens/index.tsx', 'cardIndex'), /(?:^|\s)width:/);

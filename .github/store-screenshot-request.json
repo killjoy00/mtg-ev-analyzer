@@ -1,4 +1,4 @@
 {
   "operation": "generate-mobile-store-screenshots",
-  "reason": "Issue #2140: repeat complete isolated iPhone, iPad and Android acceptance after test-only #2144; verify normal and enlarged completed Daily home scores 0/93/100 including scrolled narrow captures and trophy deck journey. Evidence only; no store uploads or production deployment."
+  "reason": "Recheck #2140 score rows and the adjacent View result button with normal and enlarged text on iPhone, iPad and Android. Capture the coordinated mobile changes including #2147 and #2150 with isolated fixtures. No store upload."
 }
