@@ -1,11 +1,11 @@
 {
   "operation": "upload-promote-existing-android-aab",
-  "reason": "Owner authorized the latest Android parity release to Production on December 11, 2026. First deliver the exact signed 1.0 build 101435 to existing Internal Testing. Protected main signing run 48926500415 passed on eb01cd61befb8b20fc50cac73e5188bbbe6c9374; certified native source 300c0d053ce5d942b5cde8965604256e29e45ca8, RC smoke 48916726744, unchanged shipped inputs. Preserve all other tracks, countries, testers, declarations and public Production. Verify completed Internal Testing readback and retain the same artifact for separate Production review.",
-  "source_run_id": 48926500415,
-  "source_artifact_id": 16596383310,
-  "source_sha": "eb01cd61befb8b20fc50cac73e5188bbbe6c9374",
+  "reason": "Owner explicitly authorized the score-clipping replacement for Android Production and iOS TestFlight. Upload exact signed Android 1.0 versionCode 101445 to existing Internal Testing only, from protected successful run 48961882102. Runtime certified by exact-main smoke 48945706842 at 5e5ff26e96a256ac09d6b18061ff8da14bf62727; signing source 372bd49c9c66ae162f74d4c4171df28ba06e0b89 differs only in two release request files. Signed native privacy, upload key, AdMob and Play Billing checks passed. Physical QA not performed (optional per #2132). Preserve all other tracks, countries, testers, declarations and public Production. Verify completed Internal Testing readback and retain the same artifact for separate Production review.",
+  "source_run_id": 48961882102,
+  "source_artifact_id": 16612875067,
+  "source_sha": "372bd49c9c66ae162f74d4c4171df28ba06e0b89",
   "artifact_name": "pack-one-play-signed-aab",
-  "artifact_digest": "sha256:8c861e96facd74c815e6ea1a869110c7504be9bcc500a67bf101dd8c848f21bc",
-  "version_code": "101435",
+  "artifact_digest": "sha256:0a1a173ff58d62bda13a8cd8b485d5d1db9ba0a600428eb48678e9c5d92d838e",
+  "version_code": "101445",
   "track": "internal"
 }
