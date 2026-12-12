@@ -124,7 +124,18 @@ test('Home refreshes loaded Daily state on focus and Pacific rollover without bl
       },
       loadDailyStatus: async () => {
         calls += 1;
-        return calls === 1 ? dailyStatus('2000-01-01', false) : dailyStatus(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(new Date()), true);
+        if (calls === 1) return dailyStatus('2000-01-01', false);
+        const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(new Date());
+        const status = dailyStatus(day, true);
+        if (calls >= 3) {
+          status.latest_daily_set_name = 'A Long Verified Latest Set Name';
+          status.daily_history = [
+            { ...status.daily_history[0], score: 0 },
+            { ...status.daily_history[0], set_id: 'latest', score: 93 },
+            { ...status.daily_history[0], set_id: 'powered-cube', score: 100 },
+          ];
+        }
+        return status;
       },
     },
     '@/src/api/guest': { ensureGuestSession: async () => guest },
@@ -165,6 +176,34 @@ test('Home refreshes loaded Daily state on focus and Pacific rollover without bl
       await Promise.resolve();
     });
     assert.equal(calls, 3, 'returning focus should revalidate Daily completion');
+
+    // Regression #2140: each home score is a separate, naturally measured
+    // native Text, not nested inside the smaller fixed-height body Text.
+    // This structural check complements native screenshot acceptance.
+    for (const value of [0, 93, 100]) {
+      const scores = root.root.findAll(node => node.type === 'Text'
+        && node.props.style?.fontSize === 22 && renderedText(node) === String(value));
+      assert.equal(scores.length, 1, `one prominent home score for ${value}`);
+      const score = scores[0];
+      for (const key of ['lineHeight', 'height', 'maxHeight', 'letterSpacing']) {
+        assert.equal(score.props.style[key], undefined, `score must not constrain ${key}`);
+      }
+      assert.notEqual(score.props.allowFontScaling, false);
+      assert.equal(score.props.numberOfLines, undefined);
+      let group = score.parent;
+      while (group && group.type !== 'View') {
+        assert.notEqual(group.type, 'Text', 'score must not be nested in body text');
+        group = group.parent;
+      }
+      assert.ok(group, 'score has an independent native layout');
+      assert.equal(group.props.style.flexDirection, 'row');
+      assert.equal(group.props.style.alignItems, 'baseline');
+      assert.equal(group.props.style.flexWrap, 'wrap');
+      assert.equal(group.findAll(node => node.type === 'Text' && renderedText(node) === '/100').length, 1);
+    }
+    assert.match(renderedText(root.toJSON()), /A Long Verified Latest Set Name/);
+    assert.equal(root.root.findAll(node => node.type === 'Pressable' && /^View result for Daily/.test(node.props.accessibilityLabel || '')).length, 3);
+
 
     await act(async () => root.unmount());
   } finally {
