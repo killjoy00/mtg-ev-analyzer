@@ -1,6 +1,6 @@
 {
   "operation": "deploy-secure-auth",
-  "reason": "Deploy the owner-approved Admin Daily sharing report from #2135 through the development-first protected release. Match website sharers to website finishers and report supported app actions separately. Preserve all existing modes, sponsorship delivery off, provider settings, reminder and results approvals. No schema changes or app distribution.",
+  "reason": "Owner authorized on 2026-12-12: deploy the exact #2141 native trophy deck GET allowlist repair through the reviewed development-first release. Live production gateway baseline 68be6aeecdc7b3ffb312b276a4edaf1102026b80 independently read back; current main af278061ade536f84c6f40139e2624cd2da2edd1 differs in backend runtime only by the two deck route allowlist entries. Preserve checkout, Daily selection/content and Practice modes, dormant sponsorship delivery, all existing provider, reminder/results and owner/reveal security controls. No schema change or app distribution. Verify exact deployed revision and all protected release smoke gates.",
   "google_play": "checkout",
   "player_daily_selection": "on",
   "player_daily_content": "on"

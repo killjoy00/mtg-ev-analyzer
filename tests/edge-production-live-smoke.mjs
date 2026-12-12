@@ -121,6 +121,21 @@ const mobileLeaderboardToken='p1_00000000-0000-4000-8000-000000000000.'+'A'.repe
 await call('/draft/v1/leaderboard?period=daily&environment=mixed',{
   headers:{'x-pack1-mobile-session':mobileLeaderboardToken},
 });
+// #2140: a well-shaped but deliberately invalid native player credential must
+// reach the upstream owner guard (401), not the gateway route denial (403).
+// No production player, account, run or deck data is created or retrieved.
+for(const platform of ['ios','android']) {
+  for(const linked of [false,true]) {
+    const response=await fetch(base+'/draft/v1/runs/00000000-0000-4000-8000-000000000000/deck?round=0',{
+      headers:{'x-pack1-mobile-session':mobileLeaderboardToken,'x-pack1-client-platform':platform,
+        ...(linked?{'x-pack1-mobile-account':'B'.repeat(43)}:{})},
+      redirect:'manual',signal:AbortSignal.timeout(30000),
+    });
+    assert.equal(response.status,401,platform+' '+(linked?'linked':'guest')+' deck route must reach the owning-run auth guard');
+    await response.body?.cancel();
+  }
+}
+console.log('Native trophy deck route admission and unauthenticated rejection verified on both platforms.');
 const created=await call('/growth/v1/player/session',{
   method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({displayName:'QA secure auth release'}),expected:201,
 });
