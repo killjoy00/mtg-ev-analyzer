@@ -1,5 +1,7 @@
 # Pack One mobile store submission packet
 
+**Owner policy update (December 11, 2026 CST):** physical-device acceptance is optional, non-blocking QA for both platforms. Historical device gates below are superseded by the [mobile release runbook](mobile-release-runbook.md); actual tests remain unverified unless documented. All store-required testing, review, policy and authorization gates remain in force.
+
 Updated October 11, 2026. This remains the source-of-truth **first public release (1.0) submission packet**. The separate [iOS 1.1 exact-build feature and release inventory](mobile-ios-1.1-testflight-inventory-2026-10-10.md) records the newer TestFlight 1.1/100733 candidate, its complete included/excluded scope and why it is not an App Store 1.1 release. **Do not substitute the 1.1 TestFlight upload for the 1.0 App Review submission or silently change the 1.0 reviewer metadata.**
 
 ## Current TestFlight 1.1 candidate — October 10, 2026
@@ -319,9 +321,9 @@ Only unfinished owner actions are listed here. Completed, intentionally declined
    - App Store Connect -> Apps -> Pack One -> version 1.0 -> **App Review Information**.
    - Review contact fields and credentials are already configured; the remaining check is the updated Notes.
    - Confirm the **Notes** field contains the prepared review instructions/reviewer path in this document.
-   - Do not submit the app for review until the exact iOS RC has completed the separate physical-device acceptance gates in issue #575.
+   - Submit only after the exact iOS RC has passed applicable automated/simulator, signing, provider and policy gates and owner authorization; physical-device checks in #575 are optional.
 
-Physical iPhone/iPad acceptance remains separate and is intentionally not listed here.
+Optional physical iPhone/iPad QA remains separate and is not a submission prerequisite.
 
 ### Google Play Console
 

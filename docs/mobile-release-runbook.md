@@ -1,6 +1,6 @@
 # Pack One mobile release runbook
 
-Updated 2026-12-01 (CST); older release checkpoints remain historical.
+Updated 2026-12-11 (CST); older release checkpoints remain historical.
 
 This is the owner runbook for Pack One mobile releases. It covers normal releases, emergency fixes, rollback/containment, and the external release-security boundary. For the latest recorded Settings/Stats TestFlight checkpoint, see [current state](CURRENT-STATE.md#december-1-2026-my-pack-one-mobile-settings-and-stats-testflight). The [iOS 1.1 exact-build inventory](mobile-ios-1.1-testflight-inventory-2026-10-10.md) is a historical record.
 
@@ -32,6 +32,12 @@ This is not more product engineering. It is the written checklist for:
 
 This file satisfies that operational-documentation requirement.
 
+## Permanent device QA policy (owner decision, December 11, 2026 CST)
+
+Physical-device installation and acceptance are optional supplemental QA for both Android and iOS, including normal releases and hotfixes. Lack of physical-device testing is not a release blocker and does not require a per-release waiver. Record actual physical results when available, otherwise `not performed (optional)`; never infer them from CI, an emulator/simulator, TestFlight, or Play availability. Earlier physical-acceptance gates in historical checkpoints, #575 and feature inventories are superseded by this policy, not retroactively marked passed.
+
+Retain all reviewed exact-main build/CI checks, applicable automated and emulator/simulator product/account/upgrade regression coverage, signed-artifact and store/provider verification, independent reviews, privacy/Data Safety and platform-required testing/review obligations, and explicit owner authorization for public distribution. Do not bypass protected environments or provider approval. Investigate known regressions on their merits; physical testing being optional is not permission to ignore failing checks or unresolved release-critical defects. Separate production auth, billing, and policy requirements still apply.
+
 ## Versioning
 
 - iOS and Android have **independent user-facing marketing versions**. `mobile/store-release.json` targets **iOS 1.7** and **Android 1.0** for the reviewed release candidate. The Expo base version in `mobile/app.json` matches the Android target; production iOS generation uses its explicit override. The target versions do not establish store availability.
@@ -50,7 +56,7 @@ Before either platform's final signed candidate is uploaded:
 4. Record the SHA/version/artifact evidence in #575.
 5. Treat later `main` movement as invalidating final-source status **only when it changes shipped application/runtime code, native configuration, dependencies, build inputs, or release behavior that affects the binary**. Documentation-only and store-control-only changes do not require a new binary when a reviewed compare proves the shipped app bits are unchanged; record that equivalence in #575.
 
-The store-free smoke proves source/build reproducibility only. It never substitutes for signed store processing or physical-device acceptance.
+The store-free smoke proves source/build reproducibility only. It never substitutes for signed store processing, or establishes optional physical-device acceptance.
 
 ## October 10 iOS 1.1 TestFlight checkpoint (not a public 1.1 release)
 
@@ -111,8 +117,8 @@ Before an iOS candidate can be treated as release-ready:
 3. Merge only after required CI is green.
 4. The guarded TestFlight workflow allocates a new iOS build number, signs exact reviewed main and uploads, then **separately** verifies Apple processing, attachment to an already-editable intended App Store version (where permitted), and internal TestFlight distribution. An upload can succeed while attachment or distribution verification fails; do not infer App Store release from TestFlight visibility.
 5. Verify the exact build is `VALID` / `APP_STORE_ELIGIBLE`, and check internal distribution (`IN_BETA_TESTING`, complete group list, at least one existing internal group). Follow the recovery procedure below if the final check fails; do not rebuild for a delayed association read.
-6. For physical acceptance, install that exact build on a physical iPhone. A TestFlight-only request does not authorize steps 9–15 or a public release.
-7. Run the physical acceptance checklist: Dailies, practice, account flows, Apple/Google/email sign-in, career/leaderboard, share, relaunch/resume, slow-network sanity, accessibility basics, deletion, upgrade continuity, and Apple Elite subscribe/restore/manage.
+6. Optionally install that exact build on a physical iPhone for supplemental QA; lack of this test is not a release blocker. A TestFlight-only request does not authorize steps 9–15 or a public release.
+7. Run applicable automated/simulator regression coverage, with optional physical-device checks for: Dailies, practice, account flows, Apple/Google/email sign-in, career/leaderboard, share, relaunch/resume, slow-network sanity, accessibility basics, deletion, upgrade continuity, and Apple Elite subscribe/restore/manage.
 8. Confirm Sign in with Apple Hide My Email delivery and Apple-confirmed account deletion/revocation. Separately exercise StoreKit Sandbox/TestFlight renewal, cancellation-at-period-end, billing grace, refund/revocation, Restore Purchases, same-account binding, wrong-account rejection, and duplicate-provider protection.
 9. Only for a separately owner-authorized public-release workflow: in App Store Connect, verify that the intended version is present, editable and permitted by the current review state; attach only the explicitly selected, already-verified build. Never work around an ineligible version by modifying or submitting another version.
 10. Fill metadata from `docs/mobile-store-submission.md`.
@@ -170,7 +176,7 @@ release candidates.
 3. Merge only after CI is green.
 4. The guarded workflow allocates a new Play-safe `versionCode`, builds/signs the AAB, and uploads it to Internal Testing.
 5. Verify the exact internal-track version through the read-only status workflow.
-6. Install on a representative physical Android device and run the same product/account/upgrade acceptance pass.
+6. Validate applicable automated/emulator product/account/upgrade regressions. A representative physical Android device pass is optional, not a release prerequisite.
 7. Complete the Play App content and listing fields from `docs/mobile-store-submission.md`.
 8. Publish the approved build to the Pack One `production-access` Closed Testing track.
 9. Confirm installability through the tester opt-in flow and complete any Play production-access qualification period.
@@ -184,7 +190,7 @@ release candidates.
 
 1. Fix the issue on a branch, review it, and merge to current `main`.
 2. Upload a new build under the existing marketing version when Apple permits it; otherwise create the next patch version.
-3. Validate the smallest relevant physical-device acceptance set plus all security/account flows touched by the fix.
+3. Validate the smallest relevant automated/simulator regression set plus all security/account flows touched by the fix. Physical-device checks are optional.
 4. Submit the replacement build.
 5. For a qualifying urgent production problem, request Apple expedited review using Apple's current App Review process.
 6. Keep manual release enabled so approval does not automatically ship before owner approval.
@@ -232,7 +238,7 @@ Record in the mobile tracker:
 - signing/upload success (separate from overall workflow result)
 - store processing/audience and editable version attachment result
 - exact-build TestFlight/Play distribution verification, evidence source (provider vs owner observation), and any unresolved finalizer error
-- physical-device acceptance result
+- physical-device QA result, if performed; otherwise `not performed (optional)`
 - forced-update check result
 - store submission/review status
 - final release time and countries
@@ -240,4 +246,4 @@ Record in the mobile tracker:
 
 ## Optional Daily reminders (#1151)
 
-See [Daily reminder implementation and release](DAILY-REMINDERS.md) for per-device consent, notification credentials, automated validation and signed physical-device acceptance. This feature does not authorize replacing pending submissions, changing testers/tracks or restarting any testing clock. The existing reviewed signed-build controls are unchanged.
+See [Daily reminder implementation and release](DAILY-REMINDERS.md) for per-device consent, notification credentials, automated validation and optional signed physical-device QA. This feature does not authorize replacing pending submissions, changing testers/tracks or restarting any testing clock. The existing reviewed signed-build controls are unchanged.

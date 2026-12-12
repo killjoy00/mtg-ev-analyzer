@@ -1,5 +1,7 @@
 # Daily reminders: implementation and release controls
 
+**Owner policy update (December 11, 2026 CST):** physical-device testing described here is optional supplemental QA, not a mobile release prerequisite, under the [mobile release runbook](mobile-release-runbook.md). Retain feature-specific consent, credentials, automated validation, provider and activation controls; never report physical acceptance unless actually verified.
+
 Tracks issue #1151 and PR #1247. This document describes the implementation and
 release checks; it is not a production-deployment or delivery receipt.
 
