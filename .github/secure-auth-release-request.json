@@ -1,6 +1,6 @@
 {
   "operation": "deploy-secure-auth",
-  "reason": "Deploy the owner-approved Admin Daily sharing report from #2135 through the development-first protected release. Match website sharers to website finishers and report supported app actions separately. Preserve all existing modes, sponsorship delivery off, provider settings, reminder and results approvals. No schema changes or app distribution.",
+  "reason": "Proposed #2140 protected gateway release, pending explicit owner approval: deploy the exact native credential GET /v1/runs/:id/deck allowlist repair from #2141 (runtime db016c6fcbf874f73de485bb04b1023a85910ac8), through existing development-first checks. Preserve current approved modes and all existing flags, auth ownership/reveal checks, sponsorship delivery, provider and reminder/results settings. No schema or unrelated changes or app distribution. Before merge, reconcile the last deployed revision and reviewed current main, verify exact scope, current flags and owner approval for this release. Verify native guest/linked trophy-deck read and negative authorization results with sanitized evidence.",
   "google_play": "checkout",
   "player_daily_selection": "on",
   "player_daily_content": "on"
