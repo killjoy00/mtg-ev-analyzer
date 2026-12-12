@@ -3,8 +3,8 @@ import { pacificDay } from '@/src/dailyClock';
 import { DAILY_ENVIRONMENTS } from '@/src/dailyOrder';
 
 // Mirrors the Daily share text and links in share-cards.mjs and the
-// completed-Daily checks in today-status.mjs. Native shares through the OS
-// sheet, which already offers copying, so only the text and link are needed.
+// completed-Daily checks in today-status.mjs. Native Copy and the OS
+// share sheet use the same text and link.
 // tests/daily-share-parity.test.mjs compares these against the web modules.
 
 const SHARE_ORIGIN = 'https://packone.pro';

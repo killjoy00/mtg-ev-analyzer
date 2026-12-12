@@ -524,6 +524,55 @@ try {
  assert.equal(Number(coreCalibration.calibration.matched_answers),0);
 
 
+ // Separate historical window so the checks cannot overlap other cohorts.
+ const sharingDay='2001-03-08';
+ const sharingReport=async(day,environment='all')=>(await handleAdmin(new Request(
+   'https://packone.pro/v1/admin/measurements?section=sharing&from='+day+'&to='+day+'&environment='+environment,
+   {headers:{'x-pack1-auth-session':token}}),query,readJson)).share_funnel;
+ const sharedStart=async(person,day,{finished=true,visits=1}={})=>{
+   const at=day+'T18:00:00Z';
+   const id=await completeDaily(person.player,day,'latest',{createdAt:at});
+   if(!finished)await query("UPDATE draft_run_sessions SET answers='[]'::jsonb,score=NULL WHERE id=$1::uuid",[id]);
+   await query(`INSERT INTO analytics_events(player_id,event_name,event_props,created_at)
+     SELECT $1::uuid,'daily_share_arrival','{"set":"latest"}'::jsonb,$3::timestamptz FROM generate_series(1,$4::int)
+     UNION ALL SELECT $1::uuid,'daily_started',jsonb_build_object('run_id',$2::text,'source','result_share','set_id','latest'),$3::timestamptz`,
+     [person.player,id,at,visits]);
+ };
+ const acquiredPlayer=await addPlayer('Referral fixture',{linked:true});
+ const priorPlayer=await addPlayer('Previous starter');
+ const priorRun=await completeDaily(priorPlayer.player,'2001-03-07','mixed',{createdAt:'2001-03-07T18:00:00Z'});
+ await query("UPDATE draft_run_sessions SET answers='[]'::jsonb,score=NULL WHERE id=$1::uuid",[priorRun]);
+ await sharedStart(priorPlayer,sharingDay);
+ await sharedStart(acquiredPlayer,sharingDay,{visits:3});
+ await completeDaily(acquiredPlayer.player,sharingDay,'mixed',{createdAt:'2001-03-08T19:00:00Z'});
+ await completeDaily(acquiredPlayer.player,'2001-03-15','powered-cube',{createdAt:'2001-03-15T19:00:00Z'});
+ await sharedStart(await addPlayer('Incomplete referral'),sharingDay,{finished:false});
+ await sharedStart(await addPlayer('QA referral'),sharingDay);
+ await sharedStart(await addPlayer('Admin referral',{linked:true,admin:true}),sharingDay);
+ const newActions={surface:'app_daily_result',set:'latest',share_scope:'all_three',context:'daily_set',
+   destination_set:'mixed',method:'share_sheet',attribution_platform:'android'};
+ await query(`INSERT INTO analytics_events(player_id,event_name,event_props,created_at)
+   SELECT $1::uuid,name,$2::jsonb||jsonb_build_object('outcome',outcome),'2001-03-08 19:00:00+00'
+   FROM (VALUES ('share_click','attempt'),('share_outcome','chooser_opened')) e(name,outcome)`,
+   [acquiredPlayer.player,JSON.stringify(newActions)]);
+ const referrals=await sharingReport(sharingDay,'latest');
+ for(const [key,expected] of Object.entries({arrivals:5,visitors:3,starts:3,first_daily_players:2,
+   converted_visitors:2,first_daily_pct:66.7,first_daily_finishes:1,first_finish_pct:50,
+   next_day_returns:0,next_day_eligible:1,week_returns:1,week_eligible:1})){
+   assert.equal(Number(referrals[key]),expected,key);
+ }
+ assert.deepEqual(referrals.share_paths,[]);
+ const allShares=await sharingReport(sharingDay);
+ assert.deepEqual(allShares.share_paths,[{origin:'latest',destination:'mixed',scope:'all_three',attempts:1}]);
+ assert.equal(Number(allShares.android_chooser_opens),1);
+ assert.equal(Number(allShares.ios_shares),0);
+ const futureDay='2099-01-03';
+ await sharedStart(await addPlayer('Recent referral'),futureDay,{visits:0});
+ const immatureReferrals=await sharingReport(futureDay);
+ assert.equal(Number(immatureReferrals.first_daily_players),1);
+ assert.equal(immatureReferrals.first_daily_pct,null);
+ assert.equal(Number(immatureReferrals.next_day_eligible),0);
+ assert.equal(Number(immatureReferrals.week_eligible),0);
  console.log('PASS: decision math plus launch habit cohorts, exclusions, attribution, maturity, Pacific bucketing, person counting and exact weekly audience partitions.');
 } finally {
  if(reportExtraSessions.length){

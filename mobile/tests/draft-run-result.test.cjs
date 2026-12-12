@@ -132,7 +132,11 @@ async function fixture({ practice = null, environment = 'mixed', guest = false, 
   };
   const simulateShare = (os,action) => {
     mocks['react-native'].Platform.OS=os;
-    mocks['react-native'].Share.share=async()=>({action});
+    mocks['react-native'].Share.share=async()=>{
+      assert.equal(calls.shareEvents.at(-1)?.[3],'attempt');
+      if(action==='error')throw Error('unavailable');
+      return {action};
+    };
   };
   return { root, calls, press, find, advanceDay, resume, simulateShare, pickHeader, text: () => rendered(root.toJSON()), close };
 }
@@ -180,11 +184,11 @@ test('a Daily result shares a dated message and the short Daily link, never a "b
 test('only a confirmed iOS sheet action records a share completion', async () => {
   const screen = await fixture();
   try {
-    for (const [os,action] of [['ios','dismissedAction'],['ios','sharedAction'],['android','sharedAction']]) {
+    for (const [os,action] of [['ios','dismissedAction'],['ios','sharedAction'],['android','sharedAction'],['ios','error']]) {
       screen.simulateShare(os,action);
       await screen.press('Share Pack One result');
     }
-    assert.deepEqual(screen.calls.shareEvents.map(event=>event[3]),[false,true,false]);
+    assert.deepEqual(screen.calls.shareEvents.map(event=>event[3]),['attempt','dismissed','attempt','ios_confirmed','attempt','chooser_opened','attempt','failed']);
   } finally { await screen.close(); }
 });
 
@@ -255,8 +259,8 @@ test('after the third Daily the share covers all three, and can switch back to j
     assert.ok(screen.calls.share[1].endsWith(`https://packone.pro/d/l/?d=${TODAY}`));
     assert.match(screen.calls.share[1], /Pack One Latest Set Daily/);
     assert.deepEqual(screen.calls.shareEvents,[
-      ['latest','day','share_sheet',false],['latest','day','copy_button',true],
-      ['latest','run','share_sheet',false],
+      ['latest','day','share_sheet','attempt'],['latest','day','share_sheet','unconfirmed'],['latest','day','copy_button','attempt'],['latest','day','copy_button','copied'],
+      ['latest','run','share_sheet','attempt'],['latest','run','share_sheet','unconfirmed'],
     ],'Android chooser attempts stay distinct from copies, even when event delivery fails');
   } finally { await screen.close(); }
 });

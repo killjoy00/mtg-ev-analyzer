@@ -1290,22 +1290,29 @@ function DraftRunScreen({
     setCopyFeedback(null);
     setSharing(true);
     const deliver=async (message:string,scope:'run'|'day')=>{
-      let completed=false;
+      const record = (outcome: Parameters<typeof recordDailyShareAction>[4]) => {
+        if (resultRun.day && !shared && !practice && isDailyEnvironment(resultRun.environment)) {
+          void recordDailyShareAction(state.session, resultRun.environment, scope, copy ? 'copy_button' : 'share_sheet', outcome)
+            .catch(() => undefined);
+        }
+      };
+      // A chooser can background the app before its promise settles.
+      record('attempt');
       try {
-        if(!copy){
-          const outcome=await Share.share({message});
-          // The system can acknowledge opening the chooser even on cancellation.
-          completed=Platform.OS==='ios' && outcome?.action==='sharedAction';
+        if (!copy) {
+          const outcome = await Share.share({ message });
+          if (outcome?.action === 'dismissedAction') record('dismissed');
+          else if (outcome?.action !== 'sharedAction') record('unconfirmed');
+          else if (Platform.OS === 'ios') record('ios_confirmed');
+          else record(Platform.OS === 'android' ? 'chooser_opened' : 'unconfirmed');
           return;
         }
-        const Clipboard=await import('expo-clipboard');
-        completed=await Clipboard.setStringAsync(message);
-        if(!completed)throw Error('Clipboard unavailable');
-      } finally {
-        if(resultRun.day && !shared && !practice && isDailyEnvironment(resultRun.environment)) {
-          void recordDailyShareAction(state.session,resultRun.environment,scope,copy?'copy_button':'share_sheet',completed)
-            .catch(()=>undefined);
-        }
+        const Clipboard = await import('expo-clipboard');
+        if (!await Clipboard.setStringAsync(message)) throw Error('Clipboard unavailable');
+        record('copied');
+      } catch (error) {
+        record('failed');
+        throw error;
       }
       setCopyFeedback({runId:resultRun.id,scope,message:scope==='day'?'Copied all three scores, squares, and the link. Paste it wherever you want to share.':'Copied your score, squares, and link. Paste it wherever you want to share.'});
     };
