@@ -58,3 +58,12 @@ test('printable sponsor report uses only approved aggregates and suppresses smal
 });
 
 test('presenting partner has explicit reservations and does not change the standard package',()=>{const normal=packageDefaults('all'),presenting=packageDefaults('presenting');assert.equal(normal.inventory.length,7);assert.equal(presenting.inventory.length,9);assert.equal(presenting.presentation.variant,'presenting-v1');assert.ok(presenting.inventory.includes('presenting_home'));assert.ok(presenting.inventory.includes('leaderboard'));assert.equal(campaignFields({presentation:presenting.presentation}).presentation.variant,'presenting-v1');});
+
+test('campaign printable report labels both new in-app placement types',()=>{
+ const totals={measured_ids:20,rendered:20,viewable:20,reached:20,clicks:0,ctr_rendered:0};
+ const html=sponsorReportHtml({sponsor:'Fictional sponsor',starts_at:'2026-12-01T08:00:00Z',ends_at:'2027-01-01T08:00:00Z'},{totals,breakdown_suppressed:false,breakdown:[
+ {...totals,placement:'presenting_home',platform:'web'},{...totals,placement:'leaderboard',platform:'ios'}
+ ]});
+ assert.match(html,/Presenting partner credit/);
+ assert.match(html,/Leaderboard attribution/);
+});

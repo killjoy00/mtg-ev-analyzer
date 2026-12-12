@@ -9,6 +9,7 @@ export const PRESENTING_LAYOUT='presenting-v1';
 export const PRESENTING_HOME='presenting_home';
 export const LEADERBOARD='leaderboard';
 export const ALL_INVENTORY=Object.freeze([...INVENTORY,PRESENTING_HOME,LEADERBOARD]);
+export const SOCIAL_CHANNELS=Object.freeze(['bluesky','youtube']);
 export const CAMPAIGN_STATES=Object.freeze(['draft','scheduled','paused','archived']);
 const ID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const KEYS=new Set(['id','sponsor','message','cta','destination','logo_path','starts_at','ends_at','inventory','state','price_cents','presentation']);
@@ -97,12 +98,12 @@ function presentationOf(value,inventory){
     if(reserved)fail('Choose the presenting-partner layout for these placements.');
     return null;
   }
-  const keys=['variant','desktop_banner_path','mobile_banner_path','dark_logo_path','leaderboard_logo_path','leaderboard_dark_logo_path'];
+  const keys=['variant','desktop_banner_path','mobile_banner_path','dark_logo_path','leaderboard_logo_path','leaderboard_dark_logo_path','social_channels'];
   if(typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!keys.includes(k))||
      value.variant!==PRESENTING_LAYOUT||!inventory.includes(PRESENTING_HOME)||!INVENTORY.every(s=>inventory.includes(s)))
     fail('The presenting partner must reserve the home banner, all three Daily home and result placements, and the presenting credit.');
   const result={variant:PRESENTING_LAYOUT};
-  for(const key of keys.slice(1)){
+  for(const key of keys.slice(1).filter(key=>key!=='social_channels')){
     const path=value[key];
     if(path==null||path===''){
       if(key==='desktop_banner_path'||key==='mobile_banner_path')fail('Choose both approved banner images.');
@@ -113,6 +114,12 @@ function presentationOf(value,inventory){
     result[key]=path;
   }
   if(result.leaderboard_dark_logo_path&&!result.leaderboard_logo_path)fail('Choose a leaderboard logo before its dark-theme version.');
+  if(value.social_channels!==undefined){
+    const channels=value.social_channels;
+    if(!Array.isArray(channels)||channels.length>SOCIAL_CHANNELS.length||new Set(channels).size!==channels.length||
+      channels.some(c=>!SOCIAL_CHANNELS.includes(c)))fail('Select valid, distinct featured social channels.');
+    if(channels.length)result.social_channels=Object.freeze(SOCIAL_CHANNELS.filter(c=>channels.includes(c)));
+  }
   return Object.freeze(result);
 }
 export function normalizeCampaign(input){
@@ -178,7 +185,7 @@ export function previewCreative(campaign,slot,{presenting=true}={}){
   return Object.freeze({campaign_id:c.id,placement:slot,sponsor:c.sponsor,
     disclosure:slot==='home_banner'&&FORMATS.every(f=>c.inventory.includes('format_home:'+f)&&c.inventory.includes('daily_result:'+f))?'All three Dailies sponsored by '+c.sponsor:sponsorDisclosure(slot,c.sponsor),message:c.message,
     cta:c.cta,destination:c.destination,logo_path:c.logo_path,
-    ...(presenting&&c.presentation&&!slot.startsWith('format_home:')?{presentation:c.presentation}:{})});
+    ...(presenting&&c.presentation&&!slot.startsWith('format_home:')?{presentation:Object.fromEntries(Object.entries(c.presentation).filter(([key])=>key!=='social_channels'))}:{})});
 }
 // A future delivery adapter must obtain adsAllowed from authoritative current
 // eligibility, never from the player request. Unverified flags fail closed.

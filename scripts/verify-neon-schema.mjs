@@ -7,6 +7,7 @@ import {verifyServingStatistics} from '../worker/serving-statistics.mjs';
 const result=await query(`SELECT
   to_regclass('public.pack1_sponsorship_campaigns') IS NOT NULL sponsorship_campaigns,
   to_regclass('public.pack1_sponsorship_campaign_events') IS NOT NULL sponsorship_audit,
+  EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid=to_regclass('public.pack1_sponsorship_campaigns') AND conname='pack1_presenting_social_scope' AND convalidated) sponsorship_social_scope,
   (SELECT count(*)=9 FROM pg_constraint WHERE conrelid=to_regclass('public.pack1_sponsorship_campaigns') AND contype='x') sponsorship_exclusive_slots,
   EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid=to_regclass('public.pack1_sponsorship_campaigns')
     AND tgname='pack1_sponsorship_campaign_write_lock' AND tgenabled='O' AND NOT tgisinternal

@@ -178,6 +178,28 @@ export function platformTrendsMarkup(data,environment='all',platform='all',perio
     (found.length?'':'<p>No observed run activity for this selection.</p>')+
     '<p class="subpage-help">Pacific periods clipped to the selected dates. Only periods with recorded activity appear; active IDs are deduplicated within each period, not site visitors. Returning means a completed Daily before the covered period. First stored stamps are evidence of instrumentation, not deployment dates.</p>'+extra+'</details>';
 }
+export function socialEvidenceLabel(row) {
+  if(!row)return 'Unavailable';
+  if(row.status==='not_configured')return 'Not connected';
+  if(row.status==='draft')return 'Draft — not booked';
+  if(row.status==='outside_window')return 'Outside recent evidence window';
+  if(row.status!=='available')return 'Unavailable';
+  if(row.complete===true&&row.publications!=null)return count(row.publications);
+  return row.observed_publications!=null?'At least '+count(row.observed_publications)+' observed':'Unavailable';
+}
+export function socialMetricSummary(row){
+  if(row?.status!=='available')return 'Unavailable';
+  const labels={views:'lifetime views',likes:'likes',comments:'comments',reposts:'reposts',replies:'replies',quotes:'quotes'};
+  const entries=Object.entries(labels).filter(([key])=>Object.hasOwn(row.metrics||{},key));
+  return entries.length?entries.map(([key,label])=>label+': '+count(row.metrics[key])).join(' · '):'Unavailable';
+}
+export function socialInventoryMarkup(social) {
+  return '<h3>Featured social sponsorship</h3><div class="scroll"><table><thead><tr><th scope="col">Channel</th><th scope="col">Public channel posts</th><th scope="col">Provider metrics on those posts</th></tr></thead><tbody>'+
+    [['bluesky','Bluesky'],['youtube','YouTube Shorts']].map(([channel,label])=>{
+      const row=social?.find?.(r=>r.channel===channel);
+      return '<tr><th scope="row">'+label+'</th><td>'+escape(socialEvidenceLabel(row))+'</td><td>'+escape(socialMetricSummary(row))+'</td></tr>';
+    }).join('')+'</tbody></table></div><p class="subpage-help">Planning: public channel posts published in the selected date range, with current lifetime provider counts. Not sponsored delivery. Bluesky does not expose impressions; no social audience is included in tracked player-ID reach. Campaign-linked public credits appear in the campaign report.</p>';
+}
 export function sponsorInventoryMarkup(data,environment='all',platform='all') {
   if(!Array.isArray(data?.rows)||data.internal_only!==true)throw Error('Missing inventory');
   const table=(stage,format=environment)=>{
@@ -185,19 +207,29 @@ export function sponsorInventoryMarkup(data,environment='all',platform='all') {
     if(!rows.length)return '<p>No placement checks observed for this selection.</p>';
     return '<div class="scroll"><table><thead><tr><th>Platform</th><th>Checked player-day/placement buckets</th><th>Player IDs</th><th>Membership eligible</th><th>Eligible player IDs</th><th>Ad-free</th><th>Blocked</th><th>Unknown eligibility</th></tr></thead><tbody>'+
       Object.keys(PLATFORM_LABELS).filter(key=>platform==='all'||key===platform).map(key=>{
-        const r=rows.find(row=>row.platform===key)||{};
-        return '<tr><th>'+escape(PLATFORM_LABELS[key])+'</th>'+['opportunities','player_ids','membership_eligible','eligible_player_ids','ad_free','blocked','unknown'].map(k=>'<td>'+count(r[k]??0)+'</td>').join('')+'</tr>';
+        const r=rows.find(row=>row.platform===key);
+        return '<tr><th scope="row">'+escape(PLATFORM_LABELS[key])+'</th>'+['opportunities','player_ids','membership_eligible','eligible_player_ids','ad_free','blocked','unknown'].map(k=>'<td>'+count(r?.[k])+'</td>').join('')+'</tr>';
       }).join('')+'</tbody></table></div>';
   };
   const resultRows=data.rows.filter(r=>r.stage==='result'&&r.environment===environment);
-  const eligible=key=>Number(resultRows.find(r=>r.platform===key)?.membership_eligible||0);
-  const web=eligible('web'),native=eligible('ios')+eligible('android')+eligible('native_unknown'),unknown=eligible('unknown'),total=eligible('all');
+  const eligible=key=>number(resultRows.find(r=>r.platform===key)?.membership_eligible);
+  const web=eligible('web'),unknown=eligible('unknown'),total=eligible('all');
+  const nativeValues=['ios','android','native_unknown'].map(eligible);
+  // SQL emits no platform group if it has no observations. Display those
+  // rows as unavailable; an observed all-platform total can reconcile sums.
+  const native=nativeValues.some(v=>v!==null)?nativeValues.reduce((n,v)=>n+(v??0),0):null;
+  const known=web!==null&&native!==null?web+native:null;
+  const slotTable=(slot,label)=>'<h3>'+label+'</h3>'+
+    (Array.isArray(data.measured_in_app_slots)&&data.measured_in_app_slots.includes(slot)?table(slot,'all'):
+      '<p>Measurement unavailable on the connected backend.</p>');
   return '<p>Internal planning only · '+escape(dateLabel(data.from))+' – '+escape(dateLabel(data.to))+'</p>'+
-    '<p>Observed eligible result-placement checks for this format: web <strong>'+count(web)+'</strong>; native <strong>'+count(native)+'</strong>; unknown platform <strong>'+count(unknown)+'</strong> (total '+count(total)+'). Native share of known checked inventory: '+(web+native?percent(100*native/(web+native)):'—')+'. These are not all completed Dailies.</p>'+
-    (environment==='all'?'<h3>Daily home banner checks</h3>'+table('home_banner','all'):'')+
+    '<p>Observed eligible result-placement checks for this format: web <strong>'+count(web)+'</strong>; native <strong>'+count(native)+'</strong>; unknown platform <strong>'+count(unknown)+'</strong> (total '+count(total)+'). Native share of known checked inventory: '+(known>0?percent(100*native/known):'—')+'. These are not all completed Dailies.</p>'+
+    (environment==='all'?'<h3>Daily home banner checks</h3>'+table('home_banner','all')+
+      slotTable('presenting_home','Presenting-partner header checks')+slotTable('leaderboard','Leaderboard attribution checks'):'<p class="subpage-help">Shared header, banner and leaderboard checks are shown under All Dailies.</p>')+
     '<h3>Format home placement checks</h3>'+table('format_home')+
     '<h3>Daily results opportunities</h3>'+table('result')+
-    '<p class="subpage-help">Eligibility is measured only when the existing direct sponsorship placement is checked. No extra membership lookup during a game. Repeat checks are deduplicated by player, Pacific day, placement and platform; mixed eligibility is blocked. When direct sponsorship delivery is off or a client never requests a placement, no check is recorded. Other ad providers are not measured here. No historical or missing-state estimate. Rendered ads, viewability and clicks are in the campaign report.</p>'+
+    (environment==='all'?socialInventoryMarkup(data.social):'')+
+    '<p class="subpage-help">Eligibility is measured only when the existing direct sponsorship placement is checked. No extra membership lookup during a game. Repeat checks are deduplicated by player, Pacific day, placement and platform; mixed eligibility is blocked. When direct sponsorship delivery is off or a client never requests a placement, no check is recorded. Unavailable means no observed row, not a measured zero. Other ad providers are not measured here. No historical or missing-state estimate. Rendered ads, viewability and clicks are in the campaign report.</p>'+
     '<p>'+escape(data.planning?.available?'Sitewide 30-day observed eligible result-placement checks: '+count(data.planning.eligible_result_placement_checks):'Sponsor-shareable estimate withheld: '+(data.planning?.reason||'Insufficient coverage.'))+'</p>';
 }
 

@@ -218,11 +218,17 @@ try {
     assert.equal((await request('/v1/sponsorships?surface=home')).enabled,false);
     process.env.PACK1_SPONSORSHIP_DELIVERY_ENABLED='1'; // isolated fixture only, no booked campaign needed
     await request('/v1/sponsorships?surface=home');
+    await request('/v1/sponsorships?surface=home&layout=presenting-v1');
+    await request('/v1/sponsorships?surface=home&layout=presenting-v1');
+    await nativeRequest('/v1/sponsorships?surface=leaderboard&layout=presenting-v1',undefined,'ios');
+    await nativeRequest('/v1/sponsorships?surface=leaderboard&layout=presenting-v1',undefined,'ios');
     await nativeRequest('/v1/sponsorships?surface=result&run_id='+completedRuns[0],undefined,'ios');
     await nativeRequest('/v1/sponsorships?surface=result&run_id='+completedRuns[0],undefined,'ios');
     await nativeRequest('/v1/sponsorships?surface=result&run_id='+crypto.randomUUID(),undefined,'ios');
     const observed=(await fixtureQuery("SELECT event_props->>'placement' placement,count(*) n FROM analytics_events WHERE event_name='sponsor_placement_checked' AND player_id=$1::uuid GROUP BY 1 ORDER BY 1",[player.playerId])).rows;
-    assert.equal(observed.length,5,'Four home slots and only the owned completed result');
+    assert.equal(observed.length,7,'Four legacy home slots, presenting header, leaderboard, and only the owned completed result');
+    assert.equal(observed.find(r=>r.placement==='presenting_home').n,'2');
+    assert.equal(observed.find(r=>r.placement==='leaderboard').n,'2');
     assert.equal(observed.find(r=>r.placement==='daily_result:mixed').n,'2','Repeated placement checks are raw observations; report deduplicates');
   } finally {if(originalDelivery===undefined)delete process.env.PACK1_SPONSORSHIP_DELIVERY_ENABLED;else process.env.PACK1_SPONSORSHIP_DELIVERY_ENABLED=originalDelivery;}
   const {ADMIN_PLATFORM_SQL,ADMIN_PLATFORM_DETAILS_SQL,ADMIN_PLATFORM_COHORT_SQL,ADMIN_SPONSOR_INVENTORY_SQL,ADMIN_PLATFORM_TRENDS_SQL,ADMIN_ATTRIBUTION_COVERAGE_SQL,ADMIN_PRODUCT_PLATFORM_SQL,ADMIN_NATIVE_ADOPTION_SQL}=await import('../worker/admin-dashboard.mjs');
@@ -250,6 +256,13 @@ try {
   for(const row of inventory)assert.equal(Number(row.opportunities),['membership_eligible','ad_free','blocked','unknown'].reduce((n,k)=>n+Number(row[k]),0));
   assert.ok(inventory.some(r=>r.stage==='result'&&r.environment==='mixed'&&r.platform==='ios'&&Number(r.membership_eligible)===1),'Repeated checks deduplicate; starts and picks alone never count');
   assert.ok(inventory.some(r=>r.stage==='home_banner'&&r.platform==='web'&&Number(r.membership_eligible)===1));
+  for(const [stage,platform] of [['presenting_home','web'],['leaderboard','ios']]){
+    const row=inventory.find(r=>r.stage===stage&&r.environment==='hub'&&r.platform===platform);
+    assert.ok(row,stage);
+    assert.equal(Number(row.opportunities),1,'repeat checks deduplicate within platform/day/placement');
+    assert.equal(Number(row.membership_eligible),1);
+    assert.ok(!inventory.some(r=>r.stage===stage&&['mixed','latest','powered-cube'].includes(r.environment)),'shared slot never attributed to format');
+  }
   const report=(await fixtureQuery(ADMIN_PLATFORM_SQL,[status.day,status.day,'daily'])).rows;
   for(const format of ['all','mixed','latest','powered-cube']){
     const total=report.find(row=>row.environment===format&&row.platform==='all');

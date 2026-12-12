@@ -1,4 +1,4 @@
-import {renderSponsorInventory} from './overview.mjs?v=20261211-compact';
+import {renderSponsorInventory,socialEvidenceLabel,socialMetricSummary} from './overview.mjs?v=20261211-inventory';
 // Owner management. All untrusted text is inserted through DOM text/value APIs.
 const BASE='/v1/admin/sponsorships';
 const labels=Object.freeze({
@@ -86,6 +86,7 @@ function displayPreview(target,row){
     if(row.message&&slot.startsWith('format_home:')===false)card.append(node('span',row.message));
     card.append(node('span',row.cta,{class:'sponsor-admin-cta'}));target.append(card);
   }
+  if(row.presentation?.social_channels?.length)target.append(node('p','Featured social scope: '+row.presentation.social_channels.map(c=>c==='bluesky'?'Bluesky':'YouTube Shorts').join(' · ')+'. Publication is separately controlled.'));
 }
 
 // Generate only the server-approved external aggregate. Never use internal rows.
@@ -94,6 +95,7 @@ export function sponsorReportHtml(campaign,shareable){
   const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
   const num=v=>v==null||v===''||!Number.isFinite(Number(v))||Number(v)<0?'Unavailable':Number(v).toLocaleString('en-US');
   const ctr=v=>v==null||!Number.isFinite(Number(v))?'Unavailable':Number(v).toFixed(2)+'%';
+  const social=(Array.isArray(shareable.social)?shareable.social:[]).filter(r=>['bluesky','youtube'].includes(r.channel)&&r.complete===true&&r.status==='available'&&Number.isSafeInteger(r.publications)&&r.publications>0);
   const rows=shareable.breakdown_suppressed?[]:Array.isArray(shareable.breakdown)?shareable.breakdown:[];
   if(rows.some(r=>!Number.isSafeInteger(r.measured_ids)||r.measured_ids<10))throw Error('Small groups are not exportable.');
   const t=shareable.totals;
@@ -101,7 +103,7 @@ export function sponsorReportHtml(campaign,shareable){
   const headers=['Placement','Platform','Rendered','Viewable','Reach','Clicks','CTR'];
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pack One sponsorship report</title><style>body{font:15px/1.55 system-ui,sans-serif;color:#101820;max-width:920px;margin:36px auto;padding:0 24px}h1,h2{color:#1e4d7a}h1{margin-bottom:4px}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;margin:24px 0}.metric{border:1px solid #d5dbe1;padding:14px}.metric strong{display:block;font-size:25px}table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:left;padding:8px;border-bottom:1px solid #d5dbe1}th{background:#edf1f5}small{color:#5f6770}@media print{body{margin:0;padding:0}.metric,tr{break-inside:avoid}}</style></head><body><h1>Pack One · Sponsorship report</h1><h2>'+esc(campaign.sponsor)+'</h2><p>Campaign dates: '+esc(formatDate(campaign.starts_at))+' – '+esc(formatDate(campaign.ends_at))+'</p><p>Measured activity through '+esc(formatDate(new Date()))+' (report generated). This is a snapshot, not a forecast.</p><div class="metrics">'+stats.map(([label,value])=>'<div class="metric">'+esc(label)+'<strong>'+esc(value)+'</strong></div>').join('')+'</div>'+
     (rows.length?'<h2>Placement and platform breakdown</h2><table><thead><tr>'+headers.map(h=>'<th scope="col">'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+[labels[r.placement]||r.placement,r.platform,num(r.rendered),num(r.viewable),num(r.reached),num(r.clicks),ctr(r.ctr_rendered)].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table>':shareable.breakdown_suppressed?'<p>Detailed placement/platform groups are withheld to protect small samples.</p>':'')+
-    '<h2>Measurement</h2><p>Rendered impressions are client-confirmed displays. Viewability is an estimated display of at least 50% for one second. Unique tracked reach counts distinct player IDs with a viewable impression, not unique people; placement and platform reach can overlap. Clicks are deduplicated link activations; CTR is clicks divided by rendered impressions. Unmeasured activity is not estimated.</p></body></html>';
+    ''+(social.length?'<h2>Featured social credit</h2><table><thead><tr><th>Channel</th><th>Verified public credits</th><th>Provider totals</th></tr></thead><tbody>'+social.map(r=>'<tr><th>'+esc(r.label)+'</th><td>'+num(r.publications)+'</td><td>'+esc(socialMetricSummary(r))+'</td></tr>').join('')+'</tbody></table><p>Provider lifetime counts on credited public posts, not ad impressions or unique audience. Public caption credit is verified; individual image exposure is not.</p>':'')+'<h2>Measurement</h2><p>Rendered impressions are client-confirmed displays. Viewability is an estimated display of at least 50% for one second. Unique tracked reach counts distinct player IDs with a viewable impression, not unique people; placement and platform reach can overlap. Clicks are deduplicated link activations; CTR is clicks divided by rendered impressions. Unmeasured activity is not estimated.</p></body></html>';
 }
 function campaignProgress(row,now=Date.now()){
   const start=Date.parse(row.starts_at),end=Date.parse(row.ends_at);
@@ -134,7 +136,7 @@ export async function renderSponsorships(root,request,{isCurrent=()=>true}={}){
     for(const row of campaigns){
       const item=node('article',null,{class:'sponsor-admin-list'});
       item.append(node('strong',row.sponsor),node('span',capitalize(row.status)+' · '+USD.format(row.price_cents/100)),
-        node('span',formatDate(row.starts_at)+' to '+formatDate(row.ends_at)),node('span',row.inventory.map(x=>labels[x]||x).join(' · ')),
+        node('span',formatDate(row.starts_at)+' to '+formatDate(row.ends_at)),node('span',[...row.inventory.map(x=>labels[x]||x),...(row.presentation?.social_channels||[]).map(c=>c==='bluesky'?'Bluesky credit':'YouTube Shorts credit')].join(' · ')),
         action('View / edit',()=>edit(row)),action('Campaign report',()=>void showReport(row)));
       list.append(item);
     }
@@ -162,6 +164,31 @@ export async function renderSponsorships(root,request,{isCurrent=()=>true}={}){
         const tr=node('tr');for(const v of [labels[r.placement]||r.placement,r.platform,r.eligible,r.rendered,r.viewable,r.clicks,r.reached,r.ctr_rendered==null?'—':r.ctr_rendered.toFixed(2)+'%'])tr.append(node('td',String(v)));body.append(tr);
       }
       table.append(body);const scroll=node('div',null,{class:'scroll'});scroll.append(table);report.append(scroll);
+      report.append(node('h3','Featured social credit'));
+      if(!data.social?.scope?.length)report.append(node('p','No featured social channels reserved for this campaign.'));
+      else {
+        const socialTable=node('table'),socialHead=node('thead'),socialHeader=node('tr');
+        for(const title of ['Channel','Verified public credits','Provider totals'])socialHeader.append(node('th',title,{scope:'col'}));
+        socialHead.append(socialHeader);socialTable.append(socialHead);
+        const socialBody=node('tbody');
+        for(const r of data.social.channels||[]){
+          const tr=node('tr');
+          for(const value of [r.label,socialEvidenceLabel(r),socialMetricSummary(r)])tr.append(node('td',value));
+          socialBody.append(tr);
+          if(r.posts?.length){
+            const detail=node('tr'),cell=node('td',null,{colspan:'3'});
+            for(const post of r.posts){
+              const url=String(post.url||'');
+              if(/^https:\/\/(?:youtu\.be\/[A-Za-z0-9_-]{11}|bsky\.app\/profile\/[^/]+\/post\/[A-Za-z0-9._~-]+)$/.test(url)){
+                cell.append(node('a',formatDate(post.at)+' · View credited post',{href:url,target:'_blank',rel:'noopener noreferrer'}),node('span',' · '));
+              }
+            }
+            detail.append(cell);socialBody.append(detail);
+          }
+        }
+        socialTable.append(socialBody);const socialScroll=node('div',null,{class:'scroll'});socialScroll.append(socialTable);report.append(socialScroll);
+        report.append(node('p','Public caption credits are matched to the reserved channel and campaign period. Provider lifetime counts are separate from in-app impressions; individual exposure to the sponsor artwork is not measured.'));
+      }
       if(data.shareable){report.append(action('Download sponsor report',()=>{
         try{const html=sponsorReportHtml(row,data.shareable),url=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}));const a=node('a',null,{href:url,download:'pack-one-sponsorship-report.html'});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(error){tell(error.message);}
       }));report.append(action('Export sponsor-safe aggregate JSON',()=>{
@@ -244,6 +271,13 @@ export async function renderSponsorships(root,request,{isCurrent=()=>true}={}){
     const artFields=Object.fromEntries([
       ['desktop_banner_path','Desktop banner path'],['mobile_banner_path','Mobile banner path'],['dark_logo_path','Dark-theme wordmark path (optional)'],['leaderboard_logo_path','Leaderboard mark path (optional)'],['leaderboard_dark_logo_path','Dark-theme leaderboard mark path (optional)']
     ].map(([key,label])=>[key,field(presentingFields,label,key,current.presentation?.[key],{required:false,max:140})]));
+    const socialFields=node('fieldset');socialFields.append(node('legend','Featured social channels'),node('p','Reserve social credit for the presenting partner. Publication and paid-promotion disclosure are separately controlled.'));
+    const socialBoxes=[['bluesky','Bluesky question'],['youtube','YouTube Shorts']].map(([value,label])=>{
+      const box=node('input',null,{type:'checkbox',name:'social_channels',value});
+      box.checked=Boolean(current.presentation?.social_channels?.includes(value));
+      const item=node('label');item.append(box,node('span',label));socialFields.append(item);return box;
+    });
+    presentingFields.append(socialFields);
     form.append(presentingFields);
     const syncArt=()=>{const enabled=boxes.find(b=>b.value==='presenting_home').checked;presentingFields.hidden=!enabled;};
     for(const box of boxes)box.addEventListener('change',syncArt);syncArt();
@@ -254,7 +288,7 @@ export async function renderSponsorships(root,request,{isCurrent=()=>true}={}){
     }
     state.value=current.state;const stateLabel=node('label','Campaign state');stateLabel.append(state);form.append(stateLabel);
     const collectCreative=()=>({sponsor:sponsor.value,message:message.value,cta:cta.value,destination:destination.value,logo_path:logo.value,
-      inventory:boxes.filter(b=>b.checked).map(b=>b.value),...(boxes.some(b=>b.value==='presenting_home'&&b.checked)?{presentation:{variant:'presenting-v1',...Object.fromEntries(Object.entries(artFields).filter(([,input])=>input.value.trim()).map(([key,input])=>[key,input.value.trim()]))}}:{})});
+      inventory:boxes.filter(b=>b.checked).map(b=>b.value),...(boxes.some(b=>b.value==='presenting_home'&&b.checked)?{presentation:{variant:'presenting-v1',...Object.fromEntries(Object.entries(artFields).filter(([,input])=>input.value.trim()).map(([key,input])=>[key,input.value.trim()])),...(socialBoxes.some(b=>b.checked)?{social_channels:socialBoxes.filter(b=>b.checked).map(b=>b.value)}:{})}}:{})});
     const collect=()=>{
       const starts_at=campaignDateISO(starts.value,originalStart),ends_at=campaignDateISO(ends.value,originalEnd);
       if(Date.parse(ends_at)<=Date.parse(starts_at))throw Error('The end date and time must be after the start.');
@@ -278,7 +312,7 @@ export async function renderSponsorships(root,request,{isCurrent=()=>true}={}){
       for(const control of form.querySelectorAll('input,select,button[type=submit]')){control.disabled=true;control.dataset.locked='true';}
       tell('Archived campaigns are read-only. Create a new draft to renew.');
     }else if(termsLocked){
-      for(const control of [sponsor,starts,ends,...boxes]){control.disabled=true;control.dataset.locked='true';}
+      for(const control of [sponsor,starts,ends,...boxes,...socialBoxes]){control.disabled=true;control.dataset.locked='true';}
       tell('The booking has started. Copy it as a new draft to change the sponsor, dates, or placements.');
     }
     form.addEventListener('submit',async event=>{
