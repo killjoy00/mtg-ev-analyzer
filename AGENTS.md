@@ -41,7 +41,7 @@ native interaction patterns. Follow the [web/native parity](docs/DESIGN-SYSTEM.m
 and [compact history](docs/DESIGN-SYSTEM.md#compact-history-charts-and-secondary-statistics)
 rules. Document platform-specific exceptions in the
 [mobile parity inventory](docs/mobile-parity-inventory.md); never infer
-physical-device acceptance from source/CI or TestFlight availability.
+physical-device acceptance from source/CI or TestFlight availability. Owner policy (December 11, 2026): physical-device testing is optional, non-blocking supplemental QA for Pack One releases on both platforms; record actual evidence or not performed. Follow the mobile release runbook for mandatory automated, signed-artifact, provider, policy and authorization gates.
 
 # Portfolio mobile release registry
 

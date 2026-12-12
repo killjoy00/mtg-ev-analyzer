@@ -8,6 +8,8 @@ let friendStarts=[];
 let friendEnvironment='mixed';
 const browser=await chromium.launch(process.env.CI?{headless:true,channel:'chrome'}:{headless:true});
 const page=await browser.newPage({viewport:{width:390,height:844}});
+// The fixture is a current Daily through the account handoff.
+await page.clock.install({time:new Date('2026-09-21T18:00:00Z')});
 const errors=[];
 page.on('pageerror',error=>errors.push(error.message));
 
@@ -463,6 +465,13 @@ try {
   assert.equal(await page.locator('[data-daily-validation-confirmation] span').count(),0,'standing must be omitted because linkAccount did not expose it');
   assert.deepEqual(linkBodies.at(-1),{validateDailyRunId:runId});
   await page.screenshot({path:'artifacts/ui-post-daily-auth-return-390.png',fullPage:true});
+
+  // Even an already-confirmed message must disappear after Pacific midnight.
+  await page.clock.setSystemTime(new Date('2026-09-22T07:01:00Z'));
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  assert.equal(await page.locator('[data-daily-validation-confirmation]').count(),0);
+  assert.match(await page.locator('.run-result-page').innerText(),/Daily has closed/);
+  await page.clock.setSystemTime(new Date('2026-09-21T18:00:00Z'));
 
   // A completed but unranked run must stay unranked if the backend declines
   // explicit validation. The signed-in result still offers a retry.

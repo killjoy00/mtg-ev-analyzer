@@ -111,3 +111,18 @@ test('missing or unsupported React Native Platform never crashes module loading 
     assert.deepEqual(requests.map(r => r.clientPlatform), [undefined, undefined]);
   }
 });
+
+test('Daily sharing sends only coarse action metadata and separates attempts from completed actions',async()=>{
+  const requests=[];
+  const api=compileModule('src/api/draftRun.ts',{
+    'expo-application':{},'react-native':{Platform:{OS:'ios'}},
+    '@/src/api/client':{requestJson:async (url,options)=>requests.push({url,...options})},
+  });
+  for(const complete of [false,true])await api.recordDailyShareAction({playerToken:'fixture'},'mixed','run','share_sheet',complete);
+  for(const [i,r] of requests.entries()){
+    assert.equal(r.url,'/growth/v1/events');
+    assert.equal(r.clientPlatform,'ios');
+    const props={surface:'app_daily_result',context:'daily_result',set:'mixed',method:'share_sheet'};
+    assert.deepEqual(r.body.events,[{name:'share_click',props},...(i?[{name:'share_completed',props}]:[])]);
+  }
+});

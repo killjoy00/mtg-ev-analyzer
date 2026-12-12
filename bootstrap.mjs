@@ -114,21 +114,23 @@ if (deletionState==='deleted'||deletionState==='deleting') {
 } else if (historicalShare) {
   const { installHistoricalShare } = await import('./historical-share.mjs');
   await installHistoricalShare();
-  const growth=await import('./growth.mjs?v=44');
+  const growth=await import('./growth.mjs?v=45');
   await growth.installGrowthLayer();
   syncPrimaryNavState(growth.accountState());
   if(account)account.onclick=()=>void growth.renderAccount({source:'nav'});
 } else {
   // Paint the real Daily layout immediately, but keep account/progress-specific
   // claims neutral until the cookie-backed session and Daily status resolve.
-  const home = params.get('game') !== 'draft-run' && !params.has('profile') && !params.has('account') && !params.has('patreon')
-    ? await import('./daily-home.mjs?v=46') : null;
+  const direct = !params.has('profile') && !params.has('account') && !params.has('patreon');
+  const [home, growth, game] = await Promise.all([
+    direct && params.get('game') !== 'draft-run' ? import('./daily-home.mjs?v=46') : null,
+    import('./growth.mjs?v=45'),
+    direct && params.get('game') === 'draft-run' && !params.has('auth') ? import('./draft-run-product.mjs?v=56') : null,
+  ]);
   home?.renderDailyHome(null,'checking');
-  const growthReady = import('./growth.mjs?v=44');
-  const identityReady = growthReady.then(m => m.installGrowthLayer());
+  const identityReady = growth.installGrowthLayer();
 
   if(account)account.onclick = async () => {
-    const growth=await growthReady;
     await identityReady;
     if(growth.accountState()==='unavailable') {
       await growth.refreshAccountSession();
@@ -138,7 +140,6 @@ if (deletionState==='deleted'||deletionState==='deleting') {
     await growth.renderAccount({source:'nav'});
   };
   async function refreshPrimaryNav({recheck=false}={}) {
-    const growth=await growthReady;
     if(recheck)await growth.refreshAccountSession();
     else await identityReady;
     syncPrimaryNavState(growth.accountState());
@@ -147,12 +148,11 @@ if (deletionState==='deleted'||deletionState==='deleting') {
   window.addEventListener('packone-account-changed',()=>void refreshPrimaryNav({recheck:true}));
   if (params.has('auth')) {
     await identityReady;
-    await (await growthReady).resumeAccountAuth(params.get('auth'));
+    await growth.resumeAccountAuth(params.get('auth'));
   } else if (params.has('patreon')) {
     await identityReady;
     const patreonResult=params.get('patreon');
     if(patreonResult==='connected')signalAccountChange();
-    const growth=await growthReady;
     if(patreonResult==='activate'||growth.hasPatreonActivationIntent()) {
       await growth.renderPatreonActivation({result:patreonResult==='activate'?null:patreonResult,source:patreonResult==='activate'?'welcome_note':'oauth_return'});
     } else {
@@ -167,14 +167,13 @@ if (deletionState==='deleted'||deletionState==='deleting') {
   else if (params.has('account')) {
     await identityReady;
     if (!['deleted','deleting'].includes(params.get('account'))) {
-      await (await growthReady).renderAccount({source:'route'});
+      await growth.renderAccount({source:'route'});
       // My Pack One opens the matching Settings panel for existing account links.
     }
   } else if (params.has('profile')) {
     await identityReady;
     (await import('./profile-product.mjs?v=34')).installProfileProductLayer();
   } else {
-    const game = await import('./draft-run-product.mjs?v=55');
     await identityReady;
     await refreshPrimaryNav();
     await game.installDraftRunPage();

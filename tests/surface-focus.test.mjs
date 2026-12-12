@@ -24,8 +24,8 @@ test('guest Daily results offer score validation instead of a career action', as
   assert.match(result, /Add score to leaderboard/);
   assert.match(source, /<strong>Signed in\.<\/strong> Add this score to today’s leaderboard when you’re ready\./);
   assert.match(result, /Choose display name to add score/);
-  assert.match(result, /validateDailyRunId:run\.id/);
-  assert.match(result, /source:'daily_result'/);
+  assert.match(result, /validateDailyRunId:id,source/);
+  assert.match(result, /addScore\('daily_result'\)/);
   assert.match(source, /run-ranking-state is-quiet/);
   assert.match(source, /Playing as guest\.<\/p>/);
   assert.match(source, /Sign in to add this score to the leaderboard/);
