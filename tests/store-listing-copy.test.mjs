@@ -11,10 +11,12 @@ test('approved copy, keyword and footer contract',()=>{
   assert.equal(copy.apple.promotionalText,"Three free Dailies every day. Make your picks from real trophy drafts, compare scores and explore the trophy drafters' decks.");
   assert.doesNotMatch(copy.apple.description,/Scryfall|Fan Content permitted|Privacy Policy:/);
   assert.doesNotMatch(copy.googlePlay.fullDescription,/Scryfall|Fan Content permitted|EULA/);
-  assert.throws(()=>validate({...requestSpec,appleVersion:'1.5'}));
-  assert.throws(()=>validate({...requestSpec,platform:'both'}));
-  assert.throws(()=>validate({...requestSpec,platform:'google-play'}));
-  validate({...requestSpec,platform:'google-play',appleVersion:null});
+  const appleRequest={...requestSpec,platform:'apple',appleVersion:copy.apple.version};
+  validate(appleRequest);
+  assert.throws(()=>validate({...appleRequest,appleVersion:'1.5'}));
+  assert.throws(()=>validate({...appleRequest,platform:'both'}));
+  assert.throws(()=>validate({...appleRequest,platform:'google-play'}));
+  validate({...appleRequest,platform:'google-play',appleVersion:null});
 });
 function appleMock({state='PREPARE_FOR_SUBMISSION',privacy=true}={}){
   const calls=[],v={versionString:'1.8',platform:'IOS',appVersionState:state};
