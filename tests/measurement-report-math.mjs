@@ -37,6 +37,29 @@ try {
  assert.equal(report.reviews,undefined);assert.equal(report.habit_metrics,undefined);
  const reviewReport=await handleAdmin(new Request('https://packone.pro/v1/admin/measurements/reviews?version='+version,{headers:{'x-pack1-auth-session':token}}),query,readJson);
  assert.equal(reviewReport.reviews.length,1);
+ const combined=await handleAdmin(new Request('https://packone.pro/v1/admin/measurements?section=insights&version='+version,{headers:{'x-pack1-auth-session':token}}),query,readJson);
+ assert.equal(combined.share_funnel,undefined);
+ assert.deepEqual(combined.summary,report.summary);
+ assert.deepEqual(combined.groups,report.groups);
+ assert.equal(combined.reviews.length,reviewReport.reviews.length);
+ for(const [key,value] of Object.entries(reviewReport.reviews[0])){
+   const current=combined.reviews[0][key];
+   if(typeof current==='number')assert.equal(current,Number(value),key);
+   else if(typeof current==='boolean')assert.equal(current,value==='t'||value===true,key);
+   else assert.equal(current,value,key);
+ }
+ const narrow=await handleAdmin(new Request(funnelUrl+'&section=sharing',{headers:{'x-pack1-auth-session':token}}),query,readJson);
+ assert.deepEqual(narrow.share_funnel,afterFunnel);
+ for(const environment of ['all','mixed','latest','powered-cube']){
+   const url=funnelUrl.replace('mixed',environment)+'&corpus=all&version='+version;
+   const run=path=>handleAdmin(new Request(path,{headers:{'x-pack1-auth-session':token}}),query,readJson);
+   assert.deepEqual((await run(url+'&section=sharing')).share_funnel,(await run(url)).share_funnel);
+ }
+ await query(`INSERT INTO analytics_events(player_id,event_name,event_props,created_at)
+   SELECT $1::uuid,'pick_delivery',jsonb_build_object('context',repeat(k,32),'outcome',outcome),'2099-01-01 18:00:00+00'
+   FROM (VALUES ('a','saved'),('b','failed'),('b','failed'),('b','recovered'),('c','recovered'),('d','failed'),('z','saved')) e(k,outcome)`,[data[0].player]);
+ const delivery=await handleAdmin(new Request('https://packone.pro/v1/admin/measurements?section=pick_delivery&from=2099-01-01&to=2099-01-01',{headers:{'x-pack1-auth-session':token}}),query,readJson);
+ assert.deepEqual(Object.fromEntries(Object.entries(delivery.pick_delivery).map(([key,value])=>[key,Number(value)])),{picks:4,failures:3,recovered:2,failure_pct:75,recovery_pct:66.67});
  const detail=await handleAdmin(new Request('https://packone.pro/v1/admin/decisions/'+puzzleIds[0]+'?version='+version,{headers:{'x-pack1-auth-session':token}}),query,readJson);
  assert.equal(detail.choices.reduce((n,r)=>n+Number(r.answers),0),5);
  const empty=await handleAdmin(new Request('https://packone.pro/v1/admin/measurements?version='+version+'&difficulty=invalid',{headers:{'x-pack1-auth-session':token}}),query,readJson).catch(e=>e.status);assert.equal(empty,400);
@@ -196,7 +219,7 @@ try {
  if(['easy','medium','hard'].includes(rating.band))scopes.push({difficulty:rating.band});
  for(const scope of scopes) {
    let compared=false;
-   await handleAdmin(requestFor(scope),async(sql,params)=>{
+   await handleAdmin(requestFor({...scope,section:'insights'}),async(sql,params)=>{
      if(!isCoreAggregate(sql))return query(sql,params);
      const result=await query(sameSnapshotComparison(referenceCoreAggregate(sql),sql),params);
      assert.ok([true,'t'].includes(result.rows[0]?.equivalent),'complete report differs on controlled scope');

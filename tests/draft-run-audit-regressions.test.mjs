@@ -131,8 +131,11 @@ test('50 concurrent reads of an already-saved Latest coalesce into one database 
 
 test('native answers remain in first-encounter puzzle quality even without a view ping',()=>{
   const source=readFileSync(new URL('../worker/measurement-admin.mjs',import.meta.url),'utf8');
-  assert.equal((source.match(/\(observed OR outcome='pick'\) AND NOT is_qa AND first_encounter/g)||[]).length,3,
-    'summary, reviews and decision detail must all count unobserved answers');
+  assert.equal((source.match(/\(observed OR outcome='pick'\) AND NOT is_qa AND first_encounter/g)||[]).length,2,
+    'shared population and decision detail must both count unobserved answers');
+  assert.match(source,/measurements_reviews','reviews',`\${ENCOUNTER_SCOPE}, \${REVIEW_SQL}/);
+  assert.match(source,/const REVIEW_SQL=[\s\S]*?FROM primary_data GROUP BY puzzle_id/);
+  assert.match(source,/core_aggregates',`\${ENCOUNTER_SCOPE}/);
   assert.match(source,/NOT observed AND outcome IS DISTINCT FROM 'pick' AND NOT is_qa\)::int unobserved_excluded/);
   assert.match(source,/answered_without_view/);
 });

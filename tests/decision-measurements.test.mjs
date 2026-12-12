@@ -140,8 +140,9 @@ test('Insights groups by model-implied trophy credit without re-scoring or chang
   for(const [cut,label] of [[20,'Below 20'],[40,'20–39'],[60,'40–59'],[80,'60–79']])
     assert.ok(bracket.includes(`floor(95*support.target_support_ratio+0.5) < ${cut} THEN '${label}'`));
   assert.match(bracket,/ELSE '80–100'/);
-  assert.match(core,/WITH scoped_population AS MATERIALIZED/);
-  assert.match(core,/primary_data AS MATERIALIZED/);
+  assert.match(core,/\$\{ENCOUNTER_SCOPE\}/);
+  assert.match(source,/WITH scoped_population AS MATERIALIZED/);
+  assert.match(source,/primary_data AS MATERIALIZED/);
 });
 
 
@@ -244,4 +245,29 @@ test('difficulty report filters never combine two scales in a band-restricted su
   const current=reportFilters(new URL('https://test/?difficulty=medium&difficulty_version=player-practice-v1'));
   assert.equal(current.params.at(-1),'player-practice-v1');
   assert.throws(()=>reportFilters(new URL('https://test/?difficulty_version=invalid')));
+});
+
+test('sharing, delivery and combined Insights request only their own aggregates',async()=>{
+  const statements=[];
+  const query=async sql=>{
+    if(sql.includes('FROM neon_auth.session s'))return {rows:[{user_id:'11111111-1111-4111-8111-111111111111'}]};
+    if(sql.includes('SELECT role FROM pack1_admins'))return {rows:[{role:'owner'}]};
+    statements.push(sql);
+    return {rows:[{reviews:[],picks:3,arrivals:2}]};
+  };
+  const run=section=>handleAdmin(new Request('https://packone.pro/v1/admin/measurements?section='+section,{headers:{'x-pack1-auth-session':'synthetic-admin-token'}}),query,()=>{});
+  assert.equal((await run('sharing')).share_funnel.arrivals,2);
+  assert.equal(statements.length,1);
+  assert.match(statements.pop(),/^WITH arrivals AS/);
+  assert.equal((await run('pick_delivery')).pick_delivery.picks,3);
+  assert.equal(statements.length,1);
+  assert.match(statements.pop(),/event_name='pick_delivery'/);
+  const combined=await run('insights');
+  assert.deepEqual(combined.reviews,[]);
+  assert.equal(combined.share_funnel,undefined);
+  assert.equal(statements.length,2);
+  assert.match(statements[0],/reviews AS \(WITH chosen AS/);
+  assert.doesNotMatch(statements[0],/draft_run_source_measurements|daily_result_shared/);
+  assert.equal((statements[0].match(/jsonb_array_elements\(old\.answers\)/g)||[]).length,1);
+  assert.match(statements[1],/draft_run_environment_policy/);
 });

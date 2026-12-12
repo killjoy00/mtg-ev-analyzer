@@ -231,7 +231,7 @@ try {
     assert.equal(observed.find(r=>r.placement==='leaderboard').n,'2');
     assert.equal(observed.find(r=>r.placement==='daily_result:mixed').n,'2','Repeated placement checks are raw observations; report deduplicates');
   } finally {if(originalDelivery===undefined)delete process.env.PACK1_SPONSORSHIP_DELIVERY_ENABLED;else process.env.PACK1_SPONSORSHIP_DELIVERY_ENABLED=originalDelivery;}
-  const {ADMIN_PLATFORM_SQL,ADMIN_PLATFORM_DETAILS_SQL,ADMIN_PLATFORM_COHORT_SQL,ADMIN_SPONSOR_INVENTORY_SQL,ADMIN_PLATFORM_TRENDS_SQL,ADMIN_ATTRIBUTION_COVERAGE_SQL,ADMIN_PRODUCT_PLATFORM_SQL,ADMIN_NATIVE_ADOPTION_SQL}=await import('../worker/admin-dashboard.mjs');
+  const {ADMIN_CAMPAIGN_SQL,ADMIN_PLATFORM_SQL,ADMIN_PLATFORM_DETAILS_SQL,ADMIN_PLATFORM_OVERVIEW_SQL,ADMIN_PLATFORM_COHORT_SQL,ADMIN_SPONSOR_INVENTORY_SQL,ADMIN_PLATFORM_TRENDS_SQL,ADMIN_ATTRIBUTION_COVERAGE_SQL,ADMIN_PRODUCT_PLATFORM_SQL,ADMIN_NATIVE_ADOPTION_SQL}=await import('../worker/admin-dashboard.mjs');
   // The actual final-pick transaction sets score with the last answer.
   // Validate the compact report fast path against the previous exact predicate.
   const lifecycleScore=(await fixtureQuery(`SELECT count(*)::int n FROM draft_run_sessions
@@ -239,7 +239,7 @@ try {
       AND jsonb_array_length(answers)<>jsonb_array_length(puzzle_ids)`,[player.playerId])).rows[0];
   assert.equal(Number(lifecycleScore.n),0,'Scored lifecycle rows have all answers');
   const oldComplete=sql=>sql.replaceAll('(CASE WHEN s.score IS NOT NULL THEN true ELSE jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) END)','jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids)');
-  for(const [report,params] of [[ADMIN_PLATFORM_SQL,[status.day,status.day,'all']],[ADMIN_PLATFORM_DETAILS_SQL,[status.day,status.day,'all']],[ADMIN_PLATFORM_TRENDS_SQL,[status.day,status.day,'daily']],[ADMIN_PLATFORM_COHORT_SQL,[status.day,status.day,status.day]],[ADMIN_SPONSOR_INVENTORY_SQL,[status.day,status.day]],[ADMIN_NATIVE_ADOPTION_SQL,[status.day,status.day,status.day]]]){
+  for(const [report,params] of [[ADMIN_CAMPAIGN_SQL,[status.day,status.day]],[ADMIN_PLATFORM_SQL,[status.day,status.day,'all']],[ADMIN_PLATFORM_DETAILS_SQL,[status.day,status.day,'all']],[ADMIN_PLATFORM_TRENDS_SQL,[status.day,status.day,'daily']],[ADMIN_PLATFORM_COHORT_SQL,[status.day,status.day,status.day]],[ADMIN_SPONSOR_INVENTORY_SQL,[status.day,status.day]],[ADMIN_NATIVE_ADOPTION_SQL,[status.day,status.day,status.day]]]){
     assert.deepEqual((await fixtureQuery(report,params)).rows,(await fixtureQuery(oldComplete(report),params)).rows,'Optimized reporting matches exact historical answer-count report');
   }
   const trends=(await fixtureQuery(ADMIN_PLATFORM_TRENDS_SQL,[status.day,status.day,'daily'])).rows;
@@ -279,6 +279,10 @@ try {
   assert.ok(Number(totalResume.observed_resumed_runs)<=report.filter(row=>row.environment==='mixed'&&row.platform!=='all').reduce((n,r)=>n+Number(r.observed_resumed_runs),0),'Resume totals deduplicate by run across platforms');
   assert.ok(report.some(row=>row.environment==='powered-cube'&&row.platform==='android'&&Number(row.run_starts)>0));
   const detail=(await fixtureQuery(ADMIN_PLATFORM_DETAILS_SQL,[status.day,status.day,'daily'])).rows[0];
+  const merged=(await fixtureQuery(ADMIN_PLATFORM_OVERVIEW_SQL,[status.day,status.day,'daily'])).rows[0];
+  assert.deepEqual(JSON.parse(merged.platform_rows,(_key,v)=>typeof v==='number'?String(v):v),report);
+  assert.equal(merged.transitions,detail.transitions);
+  assert.equal(merged.adoption,detail.adoption);
   const transitions=JSON.parse(detail.transitions),adoption=JSON.parse(detail.adoption);
   assert.ok(transitions.some(row=>row.environment==='mixed'&&row.start_platform==='web'&&row.completion_platform==='ios'&&row.completions>0));
   assert.ok(transitions.some(row=>row.environment==='powered-cube'&&row.start_platform==='android'&&row.completion_platform==='web'&&row.completions>0));
