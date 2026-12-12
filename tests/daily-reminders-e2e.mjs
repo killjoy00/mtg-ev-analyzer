@@ -60,7 +60,7 @@ try {
   assert.doesNotMatch(await page.locator('#daily-reminder-settings').innerText(),/push|notification|device/i,'web settings never mention push');
   assert.equal(saves.length,0);
   assert.ok(assets.includes('/daily-reminder-settings.mjs?v=5'),'new settings asset is loaded');
-  assert.ok(assets.includes('/growth-api.mjs'),'reminder settings reuse the singleton API module');
+  assert.ok(assets.filter(url=>url.startsWith('/growth-api.mjs')).length===1,'reminder settings reuse the singleton API module');
   const daily=page.locator('#daily-reminder-settings'),news=page.locator('#results-settings .reminder-summary').nth(1);
   assert.equal(await daily.getByRole('button',{name:'Turn on',exact:true}).getAttribute('class'),await news.getByRole('button',{name:'Turn on',exact:true}).getAttribute('class'));
   await daily.getByRole('button',{name:'Turn on',exact:true}).click();
