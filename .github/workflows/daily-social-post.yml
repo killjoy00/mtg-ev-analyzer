@@ -39,6 +39,8 @@ on:
       - 'tests/featured-pick.test.mjs'
       - 'scripts/featured-debate.mjs'
       - 'scripts/social-motion-publisher.mjs'
+      - 'scripts/social-sponsor-delivery.mjs'
+      - 'tests/social-sponsor-delivery.test.mjs'
       - 'scripts/social-motion-selection.mjs'
       - 'tests/social-motion-publisher.test.mjs'
       - 'scripts/bluesky-records.mjs'
@@ -97,7 +99,7 @@ jobs:
         with:
           node-version: '24'
       - name: Verify offline publishing contracts
-        run: node --test tests/daily-social-post.test.mjs tests/daily-social-ledger.test.mjs tests/daily-social-dispatch.test.mjs tests/featured-pick.test.mjs tests/featured-debate.test.mjs tests/featured-patreon.test.mjs tests/admin-patreon-publishing.test.mjs tests/social-motion-publisher.test.mjs tests/daily-short.test.mjs
+        run: node --test tests/daily-social-post.test.mjs tests/daily-social-ledger.test.mjs tests/daily-social-dispatch.test.mjs tests/featured-pick.test.mjs tests/featured-debate.test.mjs tests/featured-patreon.test.mjs tests/admin-patreon-publishing.test.mjs tests/social-motion-publisher.test.mjs tests/social-sponsor-delivery.test.mjs tests/daily-short.test.mjs
       - name: Publish or preview Daily
         if: github.event_name != 'pull_request'
         run: node scripts/post-daily-social.mjs
@@ -141,6 +143,7 @@ jobs:
       PACKONE_YOUTUBE_REFRESH_TOKEN: ${{ secrets.PACKONE_YOUTUBE_REFRESH_TOKEN }}
       YOUTUBE_PAUSED: ${{ vars.PACKONE_YOUTUBE_UPLOAD_PAUSED }}
       FEATURED_YOUTUBE_PAUSED: ${{ vars.PACKONE_FEATURED_YOUTUBE_PAUSED }}
+      PACKONE_SOCIAL_SPONSORSHIP_ENABLED: ${{ vars.PACKONE_SOCIAL_SPONSORSHIP_ENABLED }}
       SOCIAL_MOTION_ACTIVE: ${{ vars.PACKONE_SOCIAL_MOTION_PAUSED != 'true' }}
     steps:
       - uses: actions/checkout@v4
@@ -239,6 +242,7 @@ jobs:
       actions: read
       issues: write
     env:
+      PACKONE_SOCIAL_SPONSORSHIP_ENABLED: ${{ vars.PACKONE_SOCIAL_SPONSORSHIP_ENABLED }}
       SOCIAL_MOTION_ACTIVE: 'true'
       MANUAL_LIVE: ${{ inputs.live }}
       SOURCE_PACIFIC_DAY: ${{ inputs.source_day }}
@@ -257,7 +261,7 @@ jobs:
         with:
           node-version: '24'
       - name: Verify social motion contracts
-        run: node --test tests/social-motion-review.test.mjs tests/social-motion-publisher.test.mjs
+        run: node --test tests/social-motion-review.test.mjs tests/social-motion-publisher.test.mjs tests/social-sponsor-delivery.test.mjs
       - name: Publication day
         id: day
         run: node --input-type=module -e "import {pacificDay} from './scripts/featured-pick.mjs'; console.log('day='+pacificDay())" >> "$GITHUB_OUTPUT"
@@ -289,7 +293,8 @@ jobs:
         if: steps.prepare.outputs.selected == 'true'
         run: node scripts/social-motion-publisher.mjs render
       - name: Preserve reviewed media
-        if: steps.prepare.outputs.selected == 'true'
+        # Never retain unpublished sponsored artwork in public artifacts.
+        if: steps.prepare.outputs.selected == 'true' && vars.PACKONE_SOCIAL_SPONSORSHIP_ENABLED != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: packone-motion-daily
