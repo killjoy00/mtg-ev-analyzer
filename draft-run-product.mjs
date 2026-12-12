@@ -11,7 +11,7 @@ import {renderCustomPractice} from './custom-practice.mjs?v=6';
 import { compactDraftRunFeedback, consensusFeedback, dailyPeerStatsText, trophyDrafterDetails, trophyDrafterFacts, trophyRevealSentence } from './draft-run-feedback.mjs?v=2';
 import {revealCardChoices,modelSupportLabel} from './draft-run-reveal.mjs?v=3';
 import {openTrophyDeck} from './trophy-deck-dialog.mjs?v=4';
-import { dailyResetCue, nextGameDateBoundary } from './game-date.mjs';
+import { dailyResetCue, gameDateKey, nextGameDateBoundary } from './game-date.mjs';
 import {completedAllDailies,nextUnfinishedDaily} from './today-status.mjs';
 import {sharedRunAppPath,sharedRunInvitationId} from './shared-run-links.mjs';
 import {dismissSetRefresher,installSetGuides,setRefresherButton} from './set-guides.mjs?v=3';
@@ -189,7 +189,7 @@ function cardGrid(p,answer=null) {
   return `<div class="run-cards">${candidates.map(c=>`<article class="run-card ${selection===c.id?'selected':''} ${answer?.historicalId===c.id?'trophy-pick':''}"><button class="run-card-select" type="button" data-pick="${esc(c.id)}" aria-label="Pick ${esc(c.name)}" aria-pressed="${selection===c.id}" ${answer?'disabled':''}>${image(c)}</button><div class="run-card-caption"><span class="run-card-name">${esc(c.name)} ${faceIndicatorMarkup(c)}</span><button class="run-zoom" type="button" data-zoom="${esc(c.id)}" aria-label="Enlarge ${esc(c.name)}"><span class="run-zoom-glyph" aria-hidden="true"></span></button></div>${answer&&(answer.historicalId===c.id||answer.selectedId===c.id)?`<span class="run-card-outcome">${answer.historicalId===c.id?'Trophy pick':'Your pick'}</span>`:''}</article>`).join('')}</div>`;
 }
 function rankingStateMarkup(value=run) {
-  if(!value?.day)return '';
+  if(!value?.day||value.day!==gameDateKey())return '';
   if(value.leaderboard_eligible)return `<p class="run-ranking-state" role="status">Ranked as ${esc(value.ranked_name||'your account')}</p>`;
   if(['username_taken','username_required','name_not_allowed'].includes(value.ranking_identity?.reason)) {
     const reason=value.ranking_identity?.reason;
@@ -384,7 +384,12 @@ function bind(p,answer) {
   document.querySelector('#run-lock').onclick=()=>mutate('pick',{cardId:selection});
 }
 async function mutate(action,body) {
-  if(busy)return;busy=true;
+  if(busy)return;
+  if(run.day && run.day!==gameDateKey()){
+    document.querySelector('#run-error').textContent='This Daily has closed. Return to Dailies to play today’s picks.';
+    return;
+  }
+  busy=true;
   clock.pause();const measurement=clock.sample();
   app().querySelectorAll('button:not(.run-zoom)').forEach(b=>b.disabled=true);
   const round=run.answers.length;
@@ -404,7 +409,7 @@ async function mutate(action,body) {
 }
 // Hidden until renderDailyResultCue confirms today's three Dailies are done.
 function dailySetCompleteMarkup() {
-  if(!run.day||!run.complete||run.leaderboard_eligible||hasAccountSession())return '';
+  if(!run.day||run.day!==gameDateKey()||!run.complete||run.leaderboard_eligible||hasAccountSession())return '';
   return `<aside class="run-daily-set-complete" data-daily-set-complete aria-labelledby="run-daily-set-complete-title" hidden>
     <span class="run-daily-set-complete-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="8"/><path d="m6.5 10.2 2.3 2.3 4.7-4.9"/></svg></span>
     <div><p class="eyebrow">Finished all 3 free dailies</p><h2 id="run-daily-set-complete-title">Keep practicing</h2><p>Sign in to play unlimited regular Draft Runs, save scores and join the leaderboard.</p></div>
@@ -417,7 +422,7 @@ function dailySetCompleteMarkup() {
 // message; a text button switches back to sharing only this Daily.
 function dailySharePanelMarkup() {
   const set=Boolean(dailySet)&&shareScope==='day';
-  return `<section class="run-share-panel" data-share-scope="${set?'day':'run'}" aria-labelledby="run-share-title"><div class="run-share-copy"><h2 id="run-share-title">${set?'Share today’s Dailies':'Share your result'}</h2><p>${set?'Share all three scores without spoiling the cards.':'Share your score without spoiling the cards. Friends can play a Daily for free.'}</p></div>
+  return `<section class="run-share-panel" data-share-scope="${set?'day':'run'}" aria-labelledby="run-share-title"><div class="run-share-copy"><h2 id="run-share-title">${set?(run.day===gameDateKey()?'Share today’s Dailies':'Share the completed Dailies'):'Share your result'}</h2><p>${set?'Share all three scores without spoiling the cards.':'Share your score without spoiling the cards. Friends can play a Daily for free.'}</p></div>
     <div class="run-share-actions"><button class="button primary" id="run-share" type="button">${set?'Share all 3':'Share result'}</button><button class="button secondary" id="run-copy-result" type="button">${set?'Copy all 3':'Copy result'}</button></div>
     ${dailySet?`<button class="text-button run-share-scope" id="run-share-scope" type="button">${set?'Share just this Daily':'Share all 3 Dailies'}</button>`:''}
     <div id="run-share-status" role="status"></div></section>`;
@@ -462,17 +467,56 @@ function resultRepeatAction() {
   if(run.custom_set_ids?.length)return {href:'?game=draft-run&custom=1',label:'Choose Sets for Another Run'};
   return {href:gameUrl(),label:`Start Another ${title()}`};
 }
+// Update only time-sensitive elements. Leave the original review, share
+// payload and focus intact, and never start a new run in the background.
+let resultTimer;
+function syncResultClock() {
+  clearTimeout(resultTimer);
+  const page=document.querySelector('.run-result-page');
+  const root=page?.querySelector('[data-result-clock]');
+  if(!run?.day||root?.dataset.resultId!=='draft-run:'+run.id)return;
+  const now=new Date();
+  let cue=root.querySelector('.post-game-daily-cue');
+  if(run.day!==gameDateKey(now)){
+    if(!cue){
+      cue=document.createElement('p');
+      cue.className='post-game-daily-cue';
+      root.append(cue);
+    }
+    cue.textContent='This Daily has closed. Your result is still here to review.';
+    page.querySelectorAll('[data-daily-set-complete],[data-daily-validation-confirmation],.run-ranking-state,[data-all-dailies]').forEach(node=>node.hidden=true);
+    if(!run.leaderboard_eligible)page.querySelector('#run-career')?.remove();
+    if(!run.standing?.final)page.querySelector('.run-standing')?.remove();
+    const action=page.querySelector('[data-next-daily-action]');
+    action.href=gameUrl('daily=1');
+    action.textContent='Play today’s Daily';
+    const heading=page.querySelector('[data-share-scope="day"] #run-share-title');
+    if(heading)heading.textContent='Share the completed Dailies';
+    return;
+  }
+  if(cue)cue.textContent=dailyResetCue(now)+(cue.dataset.streak||'');
+  const remaining=nextGameDateBoundary(now)-now;
+  resultTimer=setTimeout(syncResultClock,remaining%60000||60000);
+}
+window.addEventListener('pageshow',syncResultClock);
+window.addEventListener('focus',syncResultClock);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncResultClock();});
+
 async function renderDailyResultCue(resultId) {
   if(!run?.day)return;
-  const root=document.querySelector('#post-game-progress');
+  const root=document.querySelector('[data-result-clock]');
   if(!root)return;
+  syncResultClock();
+  if(run.day!==gameDateKey())return;
   const status=await loadDailyStatus().catch(()=>null);
   if(!root.isConnected||run?.id!==resultId||!run.day)return;
+  if(run.day!==gameDateKey()){syncResultClock();return;}
   const streak=Number(status?.daily_streak||0);
   const cue=document.createElement('p');
   cue.className='post-game-daily-cue';
-  cue.textContent=`${dailyResetCue()}${streak>=2?` · ${streak}-day streak`:''}`;
+  cue.dataset.streak=streak>=2&&status?.day===run.day?` · ${streak}-day streak`:'';
   root.append(cue);
+  syncResultClock();
   // Only an authoritative, current-day history can turn the fallback home link
   // into a direct next Daily. Failed or delayed status leaves navigation safe.
   const next=nextUnfinishedDaily(status,{completedDay:run.day,completedEnvironment:run.environment});
@@ -491,7 +535,6 @@ async function renderDailyResultCue(resultId) {
   const allDone=completedAllDailies(status,{completedDay:run.day,completedEnvironment:run.environment});
   if(setComplete&&!hasAccountSession()&&allDone) {
     setComplete.hidden=false;
-    setTimeout(()=>{setComplete.hidden=true;},Math.max(0,nextGameDateBoundary()-Date.now()));
   }
   if(allDone)void loadDailySet(resultId,status);
 }
@@ -506,8 +549,9 @@ function renderResult() {
   if(dailySetRunId!==run.id){dailySet=null;dailySetRunId=null;shareScope='run';}
   app().innerHTML=`<section class="run-result-page"><p class="eyebrow">${creator?'BEAT THE CREATOR · ':run.day?'Daily ':''}${title()} complete</p><h1>${creatorHeadline?esc(creatorHeadline):'How you did'}</h1><div class="run-final-score"><strong>${run.score}</strong><span>/100<br>${creator?`${Number(creator.creator_matches||0)}/${runLength()} creator picks matched · ${Number(creator.trophy_matches||matches)}/${runLength()} trophy picks matched`:`You matched ${matches} of ${runLength()} trophy picks`}</span></div>
     ${creator?`<p class="run-friend">You: <strong>${run.score}</strong> · ${esc(creator.name)}: <strong>${creator.score}</strong></p>`:''}
+    ${run.day?`<aside class="post-game-progress" data-result-clock data-result-id="draft-run:${run.id}"></aside>`:''}
     <aside id="post-game-progress" class="post-game-progress" data-result-id="draft-run:${run.id}"></aside>
-    ${run.standing?`<p class="run-standing">#${run.standing.rank} of ${run.standing.total} today${run.standing.percentile?` · Top ${run.standing.percentile}%`:''}. ${run.standing.final?'Final result.':'The board closes at midnight Pacific.'}</p>`:''}
+    ${run.standing?`<p class="run-standing">#${run.standing.rank} of ${run.standing.total} ${run.standing.final?esc(shareDate(run.day)):'today'}${run.standing.percentile?` · Top ${run.standing.percentile}%`:''}. ${run.standing.final?'Final result.':'The board closes at midnight Pacific.'}</p>`:''}
     ${dailyValidationConfirmation?`<div class="run-validation-success" role="status" data-daily-validation-confirmation><strong>Score added to today's leaderboard</strong>${dailyValidationConfirmation.standing?`<span>#${dailyValidationConfirmation.standing.rank} of ${dailyValidationConfirmation.standing.total}${dailyValidationConfirmation.standing.percentile?` · Top ${dailyValidationConfirmation.standing.percentile}%`:''}</span>`:''}<a class="text-button" href="${gameUrl('board=daily')}">View leaderboard</a></div>`:''}
     ${run.day?dailySharePanelMarkup():''}
     ${rankingStateMarkup(run)}
@@ -522,9 +566,16 @@ function renderResult() {
     <p class="run-note">Your final score is the average of your ${runLength()} picks. Match the trophy drafter for 100 points. Other picks earn up to 95 points, depending on how strongly the model supports them relative to its top pick.</p>${run.day?'':'<div id="run-share-status" role="status"></div>'}<p id="run-error" role="alert"></p></section>`;
   app().querySelectorAll('[data-review]').forEach(b=>b.onclick=()=>{review=Number(b.dataset.review);render({land:true});});
   bindSharePanel();
-  document.querySelector('#run-career').onclick=async()=>{if(run.day&&!run.leaderboard_eligible){(await import('./growth.mjs?v=44')).renderAccount({validateDailyRunId:run.id,source:'daily_result'});return;}document.querySelector('#account-nav')?.click();};
+  async function addScore(source) {
+    const id=run.id;
+    const growth=await import('./growth.mjs?v=45');
+    if(run?.id!==id||run.day!==gameDateKey()){syncResultClock();return;}
+    return growth.renderAccount({validateDailyRunId:id,source});
+  }
+  document.querySelector('#run-career').onclick=()=>run.day&&!run.leaderboard_eligible
+    ?addScore('daily_result'):document.querySelector('#account-nav')?.click();
   const setCompleteSignIn=document.querySelector('[data-daily-set-complete] button');
-  if(setCompleteSignIn)setCompleteSignIn.onclick=async()=>(await import('./growth.mjs?v=44')).renderAccount({validateDailyRunId:run.id,source:'daily_set_complete'});
+  if(setCompleteSignIn)setCompleteSignIn.onclick=()=>addScore('daily_set_complete');
   if(run.day)void renderDailyResultCue(run.id);
   document.dispatchEvent(new CustomEvent('pack1:result-visible',{detail:{id:`draft-run:${run.id}`,score:run.score,mode:'draft_run',set_id:run.environment,daily:Boolean(run.day)}}));
 }
@@ -657,8 +708,8 @@ function renderLoadFailure(error,isBoard) {
     const signedIn=hasAccountSession();
     const friendSignIn=!signedIn&&sharedRunInvitationId(location.href);
     app().innerHTML=`<section class="message-card"><h1>${premium?'Elite practice':signedIn?'Practice access':'Keep drafting with a free account'}</h1><p>${esc(error.message)}</p>${premium?'<p>Elite membership includes custom sets and unlimited Cube practice.</p>':''}<div class="button-row">${premium&&!friendSignIn?'<button class="button primary" id="practice-membership">'+(signedIn?'Become Elite':'Sign in to become Elite')+'</button>':''}${friendSignIn||!premium&&!signedIn?'<button class="button primary" id="practice-account">'+(friendSignIn?'Sign in to play this run':'Sign in or create an account')+'</button>':''}<a class="button secondary" href="./">Back to Dailies</a></div></section>`;
-    document.querySelector('#practice-membership')?.addEventListener('click',async()=>{(await import('./growth.mjs?v=44')).beginEliteUpgrade({source:'practice_gate'});});
-    document.querySelector('#practice-account')?.addEventListener('click',async()=>{(await import('./growth.mjs?v=44')).renderAccount({sharedRunId:sharedRunInvitationId(location.href),source:'practice_gate'});});return;
+    document.querySelector('#practice-membership')?.addEventListener('click',async()=>{(await import('./growth.mjs?v=45')).beginEliteUpgrade({source:'practice_gate'});});
+    document.querySelector('#practice-account')?.addEventListener('click',async()=>{(await import('./growth.mjs?v=45')).renderAccount({sharedRunId:sharedRunInvitationId(location.href),source:'practice_gate'});});return;
   }
   const params=new URLSearchParams(location.search);
   if(!params.has('run')&&(params.has('shared')||params.has('challenge'))&&[400,404,410].includes(error.status)) {

@@ -261,6 +261,30 @@ export function recordDailyShareArrival(session: MobileSession, environment: Dai
   });
 }
 
+// Existing first-party event channel. Never include the message, destination,
+// cards, score, or clipboard contents. The gateway stamps the transport.
+export function recordDailyShareAction(
+  session: MobileSession,
+  environment: DailyEnvironment,
+  scope: 'run' | 'day',
+  method: 'copy_button' | 'share_sheet',
+  completed: boolean,
+) {
+  const props = {
+    surface: 'app_daily_result', method, set: environment,
+    context: scope === 'day' ? 'daily_set' : 'daily_result',
+  };
+  return requestJson('/growth/v1/events', {
+    method: 'POST', clientPlatform, credentials: 'omit',
+    mobileSessionToken: session.playerToken, mobileAccountToken: session.accountToken,
+    timeoutMs: 5000,
+    body: { events: [
+      { name: 'share_click', props },
+      ...(completed ? [{ name: 'share_completed', props }] : []),
+    ] },
+  });
+}
+
 export function loadPracticeCapabilities(session: MobileSession) {
   if (!session.accountToken) throw new Error('Sign in to practice.');
   return requestJson<{ capabilities: string[] }>('/draft/v1/capabilities', {

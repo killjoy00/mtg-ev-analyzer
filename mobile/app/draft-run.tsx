@@ -44,6 +44,7 @@ import {
   rerollDraftRun,
   recordDraftRunView,
   recordDailyShareArrival,
+  recordDailyShareAction,
   startDailyDraftRun,
   startPracticeDraftRun,
   submitDraftRunDecisionReport,
@@ -653,6 +654,7 @@ function DraftRunScreen({
   const rankingInFlight = useRef(false);
   const [rolloverNotice, setRolloverNotice] = useState<string | null>(null);
   const [newDailyAvailable, setNewDailyAvailable] = useState(false);
+  const [resetCue, setResetCue] = useState('');
   const [shareError, setShareError] = useState<string | null>(null);
   const [copyFeedback,setCopyFeedback]=useState<{runId:string;scope:'run'|'day';message:string}|null>(null);
   const [zoomedCard, setZoomedCard] = useState<DraftRunCard | null>(null);
@@ -980,6 +982,7 @@ function DraftRunScreen({
     if (practice || shared || !screenFocused || !appActive) return;
     const checkForRollover = () => {
       const today = pacificDay();
+      if (mode === 'result') setResetCue(dailyResetCue());
       if (today === mountedPacificDay.current) return;
       const current = stateRef.current;
       if (current.status !== 'ready' || !current.run.day) return;
@@ -993,7 +996,7 @@ function DraftRunScreen({
     checkForRollover();
     const timer = setInterval(checkForRollover, 15_000);
     return () => clearInterval(timer);
-  }, [practice, shared, screenFocused, appActive, state.status]);
+  }, [practice, shared, screenFocused, appActive, state.status, mode]);
 
   useEffect(() => {
     let active = true;
@@ -1232,10 +1235,23 @@ function DraftRunScreen({
     setCopyFeedback(null);
     setSharing(true);
     const deliver=async (message:string,scope:'run'|'day')=>{
-      if(!copy){await Share.share({message});return;}
-      const Clipboard=await import('expo-clipboard');
-      const copied=await Clipboard.setStringAsync(message);
-      if(!copied)throw Error('Clipboard unavailable');
+      let completed=false;
+      try {
+        if(!copy){
+          const outcome=await Share.share({message});
+          // Android can acknowledge opening the chooser even on cancellation.
+          completed=Platform.OS==='ios' && outcome?.action==='sharedAction';
+          return;
+        }
+        const Clipboard=await import('expo-clipboard');
+        completed=await Clipboard.setStringAsync(message);
+        if(!completed)throw Error('Clipboard unavailable');
+      } finally {
+        if(resultRun.day && !shared && !practice && isDailyEnvironment(resultRun.environment)) {
+          void recordDailyShareAction(state.session,resultRun.environment,scope,copy?'copy_button':'share_sheet',completed)
+            .catch(()=>undefined);
+        }
+      }
       setCopyFeedback({runId:resultRun.id,scope,message:scope==='day'?'Copied all three scores, squares, and the link. Paste it wherever you want to share.':'Copied your score, squares, and link. Paste it wherever you want to share.'});
     };
     try {
@@ -1397,7 +1413,8 @@ function DraftRunScreen({
             : surfaceMeta.resultTitle
       : surfaceMeta.resultTitle;
     const realDaily = Boolean(run.day) && !shared;
-    const dailyStatus = realDaily && !newDailyAvailable && resultStatus?.runId === run.id ? resultStatus.status : null;
+    const closed = realDaily && (newDailyAvailable || run.day !== pacificDay());
+    const dailyStatus = realDaily && !closed && resultStatus?.runId === run.id ? resultStatus.status : null;
     // Only an authoritative current-day status can turn the safe fallback into
     // a direct next Daily or show the guest handoff (today-status.mjs).
     const nextDaily = realDaily ? nextUnfinishedDaily(dailyStatus, run.day, run.environment) : null;
@@ -1409,7 +1426,7 @@ function DraftRunScreen({
       ((confirmedScore?.runId===run.id&&confirmedScore.playerToken===state.session.playerToken)||params.confirmedScore===run.id);
     const nameAttention=['username_taken','username_required','name_not_allowed'].includes(run.ranking_identity?.reason||'');
     const copyMessage=copyFeedback?.runId===run.id&&copyFeedback.scope===(shareDay?'day':'run')?copyFeedback.message:null;
-    const dayShareLabel = newDailyAvailable ? 'Share the completed Dailies' : 'Share today’s Dailies';
+    const dayShareLabel = closed ? 'Share the completed Dailies' : 'Share today’s Dailies';
     const streak = Number(dailyStatus?.daily_streak || 0);
     const back = creatorChallenge || realDaily
       ? { label: 'Back to Dailies', go: () => router.dismissTo('/') }
@@ -1427,7 +1444,7 @@ function DraftRunScreen({
         <ScrollView ref={scroll} contentContainerStyle={styles.resultPage}>
           <Text style={styles.eyebrow}>{surfaceMeta.eyebrow} COMPLETE</Text>
           <Text style={styles.title}>{resultTitle}</Text>
-          {realDaily && newDailyAvailable ? (
+          {closed ? (
             <View style={styles.dailyAvailableBanner}>
               <Text style={styles.resultBody}>Today’s Daily is ready. Your finished result is still here to review.</Text>
               <Pressable accessibilityRole="button" accessibilityLabel="Play today's Daily"
@@ -1455,9 +1472,9 @@ function DraftRunScreen({
             </View>
           ) : null}
           {dailyStatus ? (
-            <Text style={styles.resultCue}>{dailyResetCue()}{streak >= 2 ? ` · ${streak}-day streak` : ''}</Text>
+            <Text style={styles.resultCue}>{resetCue || dailyResetCue()}{streak >= 2 ? ` · ${streak}-day streak` : ''}</Text>
           ) : null}
-          {run.standing && !rankingConfirmed ? (
+          {run.standing && !rankingConfirmed && !closed ? (
             <Text style={styles.resultBody}>
               #{run.standing.rank} of {run.standing.total} today
               {run.standing.percentile ? ` · Top ${run.standing.percentile}%` : ''}
@@ -1618,7 +1635,9 @@ function DraftRunScreen({
                   ? 'Practice builds your career. Play the Dailies to join the leaderboard.'
                   : state.session.accountToken
                     ? 'Your result is saved to your Pack One account.'
-                    : 'Sign in or create a free account to add this score to today’s leaderboard and keep your scores across devices.'}
+                    : closed
+                      ? 'This Daily has closed. Your result is still here to review.'
+                      : 'Sign in or create a free account to add this score to today’s leaderboard and keep your scores across devices.'}
             </Text>
           </View>
         </ScrollView>

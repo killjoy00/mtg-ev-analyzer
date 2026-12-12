@@ -6,9 +6,12 @@ export function shareFunnelMarkup(data){
  const f=data?.share_funnel;
  if(!f)return '<p>Sharing report is unavailable.</p>';
  const items=[
-  ['Players who completed a Daily',count(f.finishers)],
-  ['Players who shared a result',count(f.sharers)],
-  ['Players who shared / finishers',percent(f.share_pct)],
+  [f.share_cohort==='web'?'Website Daily finishers':'Daily finishers across platforms',count(f.finishers)],
+  [f.share_cohort==='web'?'Website finishers who shared or copied':'Website players who shared or copied',count(f.sharers)],
+  ['Website sharing rate',percent(f.share_cohort==='web'?f.share_pct:null)],
+  ['App share attempts',count(f.app_share_attempts)],
+  ['App copies',count(f.app_copies)],
+  ['iOS shares confirmed by the app',count(f.ios_shares)],
   ['Tracked visits from result shares',count(f.arrivals)],
   ['Unique visitors from shares',count(f.visitors)],
   ['New Dailies started from shares',count(f.starts)],
@@ -19,5 +22,6 @@ export function shareFunnelMarkup(data){
   ['Image shares',count(f.image_shares)]
  ];
  return '<div class="cards">'+items.map(([label,val])=>'<div class="card"><span>'+esc(label)+'</span><strong>'+esc(val)+'</strong></div>').join('')+'</div>'+
-   '<p class="subpage-help">Only website shares and link visits Pack One recorded are included, not all visits or native app shares. The percentages are estimates, not proven conversion rates.</p>';
+   '<p class="subpage-help">The website rate counts distinct website finishers who shared or copied during the selected dates. Older runs without a known platform are excluded. Shares of all three Dailies count only under All Dailies.</p>'+
+   '<p class="subpage-help">App counts are actions on supported versions. Android can confirm copies, but opening the share sheet only counts as an attempt. Copies and shares do not prove delivery. Link visits and starts include all platforms.</p>';
 }

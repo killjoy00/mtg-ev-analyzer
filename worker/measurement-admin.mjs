@@ -548,23 +548,34 @@ export async function handleAdmin(request,query,readJson) {
           FROM analytics_events e
           JOIN draft_run_sessions s ON s.id::text=e.event_props->>'run_id'
           WHERE e.event_name='daily_completed' AND s.practice_filters IS NULL
-        ), finishers AS (
-          -- Sharing participation: browser players who finished a Daily in the
-          -- range, against those who completed a share (text, copy or image).
-          SELECT count(DISTINCT s.player_id)::int people
+        ), web_finishers AS (
+          SELECT DISTINCT s.player_id
           FROM draft_run_sessions s JOIN players p ON p.id=s.player_id
-          WHERE s.day BETWEEN $1::date AND $2::date
-            AND jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids)
+          WHERE s.day BETWEEN $1::date AND $2::date AND s.completion_platform='web'
+            AND s.score IS NOT NULL AND s.result_persisted_at IS NOT NULL
             AND s.practice_filters IS NULL AND NOT s.measurement_qa AND ($3='all' OR s.environment=$3)
             AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
         ), sharers AS (
           SELECT count(DISTINCT e.player_id)::int people,
             count(*) FILTER(WHERE e.event_props->>'surface'='image')::int image_shares
-          FROM analytics_events e JOIN players p ON p.id=e.player_id
+          FROM analytics_events e JOIN web_finishers f USING(player_id)
           WHERE e.event_name='daily_result_shared'
             AND e.created_at >= ${PACIFIC_RANGE_START} AND e.created_at < ${PACIFIC_RANGE_END}
-            AND ($3='all' OR coalesce(e.event_props->>'set','mixed')=$3)
+            AND ($3='all' OR (coalesce(e.event_props->>'set','mixed')=$3
+                 AND e.event_props->>'context' IS DISTINCT FROM 'daily_set'))
+        ), native_actions AS (
+          SELECT count(*) FILTER(WHERE event_name='share_click' AND event_props->>'method'='share_sheet')::int attempts,
+            count(*) FILTER(WHERE event_name='share_completed' AND event_props->>'method'='copy_button')::int copies,
+            count(*) FILTER(WHERE event_name='share_completed' AND event_props->>'method'='share_sheet'
+              AND event_props->>'attribution_platform'='ios')::int ios_shares
+          FROM analytics_events e JOIN players p ON p.id=e.player_id
+          WHERE e.event_name IN ('share_click','share_completed')
+            AND e.created_at >= ${PACIFIC_RANGE_START} AND e.created_at < ${PACIFIC_RANGE_END}
+            AND e.event_props->>'attribution_platform' IN ('ios','android','native_unknown')
+            AND e.event_props->>'surface'='app_daily_result'
+            AND ($3='all' OR (e.event_props->>'set'=$3 AND e.event_props->>'context'='daily_result'))
             AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
+          HAVING count(*)>0
         )
         SELECT (SELECT count(*) FROM arrivals)::int arrivals,
           (SELECT count(DISTINCT player_id) FROM arrivals)::int visitors,
@@ -572,8 +583,12 @@ export async function handleAdmin(request,query,readJson) {
           (SELECT count(*) FROM starts s WHERE EXISTS(SELECT 1 FROM completed c WHERE c.run_id=s.run_id))::int completions,
           round(100.0*(SELECT count(*) FROM starts)/nullif((SELECT count(*) FROM arrivals),0),1) start_pct,
           round(100.0*(SELECT count(*) FROM starts s WHERE EXISTS(SELECT 1 FROM completed c WHERE c.run_id=s.run_id))/nullif((SELECT count(*) FROM starts),0),1) completion_pct,
-          (SELECT people FROM finishers) finishers,(SELECT people FROM sharers) sharers,
-          round(100.0*(SELECT people FROM sharers)/nullif((SELECT people FROM finishers),0),1) share_pct,
+          'web' AS share_cohort,
+          (SELECT attempts FROM native_actions) app_share_attempts,
+          (SELECT copies FROM native_actions) app_copies,
+          (SELECT ios_shares FROM native_actions) ios_shares,
+          (SELECT count(*)::int FROM web_finishers) finishers,(SELECT people FROM sharers) sharers,
+          round(100.0*(SELECT people FROM sharers)/nullif((SELECT count(*) FROM web_finishers),0),1) share_pct,
           (SELECT image_shares FROM sharers) image_shares,
           (SELECT count(*) FROM arrivals WHERE kind='dated')::int dated_arrivals`,
         [filters.start,filters.end,filters.environment])
