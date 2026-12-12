@@ -1,3 +1,7 @@
+## December 12, 2026 — Draft Run display and sharing follow-up
+
+The Daily pick/reveal heading formats the persisted Pacific game date without changing stored dates or reset behavior. Native uses the same catalog set names as the recap, with the established unknown-code fallback. Creator, shared friend and Practice result text use matching spoiler-free copy on web and native; zero match counts remain zero. The completion-score typography repair from #2131 is preserved and its mounted coverage is expanded. Browser and native workflow results, simulator screenshots and physical-device evidence remain separate; no new mobile store delivery is requested here.
+
 # December 12, 2026 · Interrupted picks
 
 For the next coordinated Android and iOS release, include the same recovery flow as web for Daily, Practice and shared runs. After an interrupted submission the client reads the saved run. A matching pick opens its reveal. An unchanged decision keeps the choice and offers **Try again**. An unavailable read offers **Check again**, which only reads. Moving to another decision clears the old action. Native uses the existing Confirm pick button and web uses Lock pick.

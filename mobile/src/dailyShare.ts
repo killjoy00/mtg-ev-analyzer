@@ -26,7 +26,11 @@ export function dailyModeLabel(environment: string) {
 }
 
 export function shareDate(day: string) {
-  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${day}T12:00:00Z`));
+  // Format the persisted Pacific calendar date, independent of device zone.
+  if (!DAY.test(day ?? '')) return '';
+  const date = new Date(`${day}T12:00:00Z`);
+  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0,10) !== day) return '';
+  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(date);
 }
 
 // Older APIs did not send a run length (draft-run-format.mjs).
@@ -44,15 +48,18 @@ export function dailyShareUrl(run: Pick<DraftRunState, 'day' | 'environment'>) {
   return `${SHARE_ORIGIN}${SHORT_SHARE_PATHS[run.environment] ?? SHORT_SHARE_PATHS.mixed}?d=${run.day}`;
 }
 
-type ShareRun = Pick<DraftRunState, 'day' | 'environment' | 'score' | 'answers' | 'run_length' | 'complete'>;
+type ShareRun = Pick<DraftRunState, 'day' | 'environment' | 'score' | 'answers' | 'run_length' | 'complete' | 'comparison'>;
 
 // Dated, and never "beat my score": a link opened tomorrow plays different picks.
-export function draftRunShareText(run: ShareRun) {
+export function draftRunShareText(run: ShareRun, { shared = false } = {}) {
   const matches = run.answers.filter((a) => a.historicalMatch).length;
   const label = dailyModeLabel(run.environment);
   const squares = shareSquares(run.answers);
   if (run.day) return `I scored ${run.score}/100 on the Pack One ${label} Daily (${shareDate(run.day)}).\n${squares}\n${matches}/${draftRunLength(run)} trophy picks matched.\nTry Pack One's Daily. No account needed:`;
-  return `Pack One · ${label} · Practice\n${run.score}/100  ${squares}\n${matches}/${draftRunLength(run)} trophy picks matched. Play this run and compare.`;
+  const creator = run.comparison?.kind === 'creator' ? run.comparison : null;
+  if (creator) return `I scored ${run.score}/100 trying to beat ${creator.name} on Pack One.\n${squares}\n${Number(creator.creator_matches ?? 0)}/${draftRunLength(run)} creator picks matched · ${Number(creator.trophy_matches ?? matches)}/${draftRunLength(run)} trophy picks matched.\nTry the same challenge:`;
+  const kind = shared || run.comparison ? 'Shared run' : 'Practice';
+  return `Pack One · ${label} · ${kind}\n${run.score}/100  ${squares}\n${matches}/${draftRunLength(run)} trophy picks matched. Play this run and compare.`;
 }
 
 // The day's three Dailies in one message, offered only after all three are

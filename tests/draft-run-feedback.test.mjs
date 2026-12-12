@@ -95,6 +95,17 @@ test('result text is spoiler-free, dated, and distinguishes Cube, practice and t
  assert.match(draftRunShareText({...run,day:null,environment:'powered-cube'}),/Powered Cube · Practice/);
 });
 
+test('creator and friend result shares use the right mode, including zero counts',()=>{
+  const answers=Array.from({length:8},(_,i)=>({historicalMatch:i===0,score:i===0?100:0,selectedName:'Secret card'}));
+  const run={day:null,environment:'mixed',score:0,complete:true,run_length:8,answers};
+  const creator=draftRunShareText({...run,comparison:{kind:'creator',name:'Fixture Creator',creator_matches:0,trophy_matches:0}});
+  assert.match(creator,/I scored 0\/100 trying to beat Fixture Creator/);
+  assert.match(creator,/0\/8 creator picks matched · 0\/8 trophy picks matched/);
+  assert.doesNotMatch(creator,/Practice|Secret card/);
+  assert.match(draftRunShareText({...run,comparison:{kind:'friend'}}),/Shared run/);
+  assert.match(draftRunShareText(run),/Practice/);
+});
+
 test('Daily share links use the short per-mode route with only the sharer\'s date and never a replay',()=>{
  assert.equal(dailyShareUrl({day:'2026-10-27',environment:'mixed'}),'https://packone.pro/d/?d=2026-10-27');
  assert.equal(dailyShareUrl({day:'2026-10-27',environment:'powered-cube'}),'https://packone.pro/d/c/?d=2026-10-27');
