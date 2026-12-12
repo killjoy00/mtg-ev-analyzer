@@ -403,6 +403,7 @@ export function routeFamily(path) {
   if(path==='/growth/v1/mobile/version')return 'mobile_version';
   if(path==='/growth/v1/admin/campaign-links/publish')return 'admin_campaign_publish';
   if(/^\/growth\/v1\/admin\/creator-challenges\/[a-f0-9-]{36}\/publication$/.test(path))return 'admin_creator_challenge_publish';
+  if(/^\/(?:draft|growth)\/v1\/admin(?:\/|$)/.test(path))return 'admin_report';
   if(/^\/draft\/v1\/runs\/[^/]+\/(pick|view|reroll|share|report)$/.test(path))return 'draft_'+path.split('/').at(-1);
   if(path==='/draft/v1/runs')return 'draft_start';
   if(/^\/draft\/v1\/runs\/[^/]+\/stats$/.test(path))return 'draft_stats_read';

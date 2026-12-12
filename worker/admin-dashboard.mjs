@@ -250,7 +250,7 @@ export const ADMIN_CAMPAIGN_SQL=`WITH first_touch AS MATERIALIZED (
 ), daily_runs AS (
   SELECT coalesce(t.source,'direct') source,coalesce(t.campaign,'(none)') campaign,
     count(*)::int daily_starts,
-    count(*) FILTER(WHERE jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids))::int daily_completions
+    count(*) FILTER(WHERE (CASE WHEN s.score IS NOT NULL THEN true ELSE jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) END))::int daily_completions
   FROM draft_run_sessions s
   JOIN players p ON p.id=s.player_id
   LEFT JOIN first_touch t ON t.player_id=s.player_id AND t.created_at<=s.created_at
@@ -335,7 +335,7 @@ const PLATFORM_SCOPE_CTE=`WITH bounds AS (
 ), scoped_runs AS MATERIALIZED (
   SELECT * FROM candidate_runs WHERE $3='all' OR run_scope=$3
 )`;
-export const ADMIN_PLATFORM_SQL=PLATFORM_SCOPE_CTE+`, platform_events AS (
+const PLATFORM_EVENTS=`, platform_events AS (
   SELECT id session_id,report_format environment,player_id,person_id,start_platform platform,'start' event_kind,complete,false legacy_finish_time,unplaced_finish_time,start_attribution_recorded_at IS NOT NULL stamped
   FROM scoped_runs WHERE started_in_window
   UNION ALL
@@ -344,8 +344,8 @@ export const ADMIN_PLATFORM_SQL=PLATFORM_SCOPE_CTE+`, platform_events AS (
   UNION ALL
   SELECT s.id,s.report_format,s.player_id,s.person_id,r.platform,'resume',s.complete,false,false,true
   FROM scoped_runs s JOIN resume_window r ON r.session_id=s.id
-)
-SELECT coalesce(environment,'all') environment,coalesce(platform,'all') platform,
+)`;
+const PLATFORM_TOTALS=`SELECT coalesce(environment,'all') environment,coalesce(platform,'all') platform,
   count(*) FILTER(WHERE event_kind='start')::int run_starts,
   count(*) FILTER(WHERE event_kind='completion')::int run_completions,
   count(DISTINCT session_id) FILTER(WHERE event_kind='resume')::int observed_resumed_runs,
@@ -360,6 +360,7 @@ SELECT coalesce(environment,'all') environment,coalesce(platform,'all') platform
 FROM platform_events
 GROUP BY GROUPING SETS ((environment,platform),(environment),(platform),())
 ORDER BY environment,platform`;
+export const ADMIN_PLATFORM_SQL=PLATFORM_SCOPE_CTE+PLATFORM_EVENTS+'\n'+PLATFORM_TOTALS;
 
 // Distinct active IDs and returning finishers are recomputed for each calendar
 // period. Partial weeks/months cover only the requested dates. "Returning"
@@ -404,7 +405,7 @@ export const ADMIN_ATTRIBUTION_COVERAGE_SQL=`SELECT
 // counts runs; adoption counts existing linked-account or guest identities.
 // Unknown never implies a platform and "only" means only among observed known
 // transports, not a claim about other devices or browsing.
-export const ADMIN_PLATFORM_DETAILS_SQL=PLATFORM_SCOPE_CTE+`, completing AS MATERIALIZED (
+const PLATFORM_DETAILS=`, completing AS MATERIALIZED (
   SELECT report_format environment,person_id,start_platform,completion_platform
   FROM scoped_runs WHERE complete AND finished_in_window
 ), transitions AS (
@@ -429,9 +430,15 @@ export const ADMIN_PLATFORM_DETAILS_SQL=PLATFORM_SCOPE_CTE+`, completing AS MATE
     count(*) FILTER(WHERE android AND NOT ios AND NOT web AND NOT native_os_unknown)::int android_only_observed,
     count(*) FILTER(WHERE unknown)::int with_unknown
   FROM identities GROUP BY environment
-)
-SELECT coalesce((SELECT jsonb_agg(to_jsonb(t) ORDER BY environment,start_platform,completion_platform) FROM transitions t),'[]'::jsonb)::text transitions,
+)`;
+const PLATFORM_BREAKDOWN=`SELECT coalesce((SELECT jsonb_agg(to_jsonb(t) ORDER BY environment,start_platform,completion_platform) FROM transitions t),'[]'::jsonb)::text transitions,
   coalesce((SELECT jsonb_agg(to_jsonb(a) ORDER BY environment) FROM adoption a),'[]'::jsonb)::text adoption`;
+
+export const ADMIN_PLATFORM_DETAILS_SQL=PLATFORM_SCOPE_CTE+PLATFORM_DETAILS+'\n'+PLATFORM_BREAKDOWN;
+export const ADMIN_PLATFORM_OVERVIEW_SQL=PLATFORM_SCOPE_CTE+PLATFORM_EVENTS+PLATFORM_DETAILS+`,
+  totals AS (${PLATFORM_TOTALS}), breakdown AS (${PLATFORM_BREAKDOWN})
+  SELECT (SELECT json_agg(t ORDER BY t.environment,t.platform) FROM totals t)::text platform_rows,
+    transitions,adoption FROM breakdown`;
 
 // First-Daily acquisition and retention are gameplay cohorts, NOT installs,
 // traffic sources or account sign-ups. Compute each identity's history before
@@ -756,14 +763,10 @@ export async function handleDashboardAdmin(request,query) {
     if(to>gameDateKey())throw Object.assign(Error('Choose dates no later than today.'),{status:400});
     if(!PLATFORM_SCOPES.has(scope))throw Object.assign(Error('Choose a valid run type.'),{status:400});
     const params=[from,to,scope];
-    const [data,detail]=await Promise.all([
-      timed(query,'platforms',ADMIN_PLATFORM_SQL,params),
-      timed(query,'platform_details',ADMIN_PLATFORM_DETAILS_SQL,params),
-    ]);
-    const details=rows(detail)[0];
+    const details=rows(await timed(query,'platforms',ADMIN_PLATFORM_OVERVIEW_SQL,params))[0];
     const array=value=>{const parsed=typeof value==='string'?JSON.parse(value):value;if(!Array.isArray(parsed))throw Error('Missing platform detail');return parsed;};
     return {generated_at:new Date().toISOString(),from,to,corpus_scope:'all',
-      scope,rows:rows(data),transitions:array(details?.transitions),adoption:array(details?.adoption),
+      scope,rows:array(details?.platform_rows).map(row=>typeof details.platform_rows==='string'?Object.fromEntries(Object.entries(row).map(([k,v])=>[k,v==null?v:String(v)])):row),transitions:array(details?.transitions),adoption:array(details?.adoption),
       definitions:{date:'Daily: Pacific game date. Other runs: Pacific start or acceptance date; legacy persisted date fallback.',
         completion_rate:'eventual completed runs in the selected start cohort / starts',
         adoption:'existing linked account or guest IDs with completed runs; observed known transports only',

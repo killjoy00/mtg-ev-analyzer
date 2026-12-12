@@ -29,6 +29,7 @@ test('routine uploads preserve quota identity and only first install generates a
 test('telemetry classifies only fixed route families and excludes secrets, paths and network identities',async()=>{
   assert.equal(routeFamily('/draft/v1/runs/secret-id/pick'),'draft_pick');
   assert.equal(routeFamily('/growth/v1/account/reset-password'),'account');
+  assert.equal(routeFamily('/growth/v1/admin/measurements/reviews'),'admin_report');
   assert.equal(routeFamily('/unknown/secret'),'other');
   const logs=[],prior=console.log;
   console.log=value=>logs.push(value);

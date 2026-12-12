@@ -78,6 +78,175 @@ const METRICS=`count(*)::int exposures,count(DISTINCT player_id)::int players,
   count(active_ms) FILTER(WHERE outcome='pick')::int timed_answers,
   round((percentile_cont(.5) WITHIN GROUP(ORDER BY active_ms) FILTER(WHERE outcome='pick'))::numeric/1000,1) median_seconds,
   round((percentile_cont(.9) WITHIN GROUP(ORDER BY active_ms) FILTER(WHERE outcome='pick'))::numeric/1000,1) p90_seconds`;
+// Apply the report filters first. The measurement view's correlated
+// history lookups repeatedly decoded wide session answers for each decision.
+// Use distinct player/puzzle keys and scan each relevant player's history
+// once instead. Keep all earlier observed encounters (tuple order) and
+// answer timestamps, even from other dates, corpora, QA sessions or Custom Practice.
+// In the final scope only eligible non-QA observations/picks use the flag.
+// Strictly earlier session creation also excludes the current session.
+// The answers column is a JSON array; only a string puzzle_id matches the
+// original nested JSON containment predicate. No stored cache is needed.
+const ENCOUNTER_SCOPE=`WITH scoped_population AS MATERIALIZED (
+    SELECT * FROM (
+      SELECT o.*,s.player_id,s.environment,s.day,s.corpus_version,s.scoring_version,s.difficulty_version,s.selection_version,
+        s.created_at session_created_at,
+        CASE WHEN s.day IS NOT NULL THEN 'daily' WHEN s.challenge_id IS NOT NULL THEN 'challenge' ELSE 'practice' END run_type,
+        jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) run_complete,
+        s.measurement_qa OR p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)' is_qa,
+        v.set_id,v.pick_number,CASE WHEN s.difficulty_version='player-practice-v1' THEN pr.rating ELSE r.rating END rating,
+  CASE WHEN s.difficulty_version='player-practice-v1' THEN pr.band ELSE r.band END band,r.target_support_ratio<0.2 model_disagreement,
+        o.outcome IS NULL AND jsonb_array_length(s.answers)<jsonb_array_length(s.puzzle_ids)
+          AND greatest(o.last_seen_at,s.updated_at)<now()-interval '24 hours' likely_abandoned,
+        coalesce(v.payload->>'source_event_type','PremierDraft') source_event_type
+      FROM draft_run_decision_observations o
+      JOIN draft_run_sessions s ON s.id=o.session_id
+      JOIN players p ON p.id=s.player_id
+      JOIN draft_run_verified_puzzles v ON v.puzzle_id=o.puzzle_id
+      LEFT JOIN draft_run_puzzle_ratings r ON r.puzzle_id=o.puzzle_id AND r.difficulty_version=CASE WHEN s.difficulty_version='player-practice-v1' THEN 'gameplay-risk-v1' ELSE s.difficulty_version END
+      LEFT JOIN LATERAL (
+        SELECT item.receipt->>'band' band,
+          floor((CASE item.receipt->>'band' WHEN 'easy' THEN 0 WHEN 'medium' THEN 50 WHEN 'hard' THEN 80 END)
+            +(CASE item.receipt->>'band' WHEN 'easy' THEN 49 WHEN 'medium' THEN 29 WHEN 'hard' THEN 20 END)
+             *(1-((item.receipt->>'t')::float8+(item.receipt->>'s')::float8)/2)+0.5)::smallint rating
+        FROM jsonb_array_elements(CASE WHEN jsonb_typeof(s.difficulty_anchors->(o.round-1)->'history')='array'
+          THEN s.difficulty_anchors->(o.round-1)->'history' ELSE '[]'::jsonb END) item(receipt)
+        WHERE s.difficulty_version='player-practice-v1' AND item.receipt->>'version'=s.difficulty_version
+          AND item.receipt->>'puzzleId'=o.puzzle_id AND item.receipt->>'band' IN ('easy','medium','hard')
+        LIMIT 1
+      ) pr ON true
+      WHERE s.practice_filters IS NULL
+    ) population${SCOPE_FILTERS}
+  ), history_keys AS MATERIALIZED (
+    SELECT player_id,puzzle_id,max(session_created_at) latest_session_created_at
+    FROM scoped_population
+    WHERE (observed OR outcome='pick') AND NOT is_qa
+    GROUP BY player_id,puzzle_id
+  ), relevant_players AS MATERIALIZED (
+    SELECT player_id,max(latest_session_created_at) latest_session_created_at
+    FROM history_keys GROUP BY player_id
+  ), historical_sessions AS MATERIALIZED (
+    SELECT ps.id,ps.player_id FROM relevant_players rp
+    JOIN draft_run_sessions ps ON ps.player_id=rp.player_id
+  ), earliest_observation AS MATERIALIZED (
+    SELECT DISTINCT ON (k.player_id,k.puzzle_id) k.player_id,k.puzzle_id,
+      prior.first_seen_at,prior.session_id,prior.revision
+    FROM historical_sessions ps
+    JOIN draft_run_decision_observations prior ON prior.session_id=ps.id
+    JOIN history_keys k ON k.player_id=ps.player_id AND k.puzzle_id=prior.puzzle_id
+    WHERE prior.observed
+    ORDER BY k.player_id,k.puzzle_id,prior.first_seen_at,prior.session_id,prior.revision
+  ), earliest_answer AS MATERIALIZED (
+    SELECT old.player_id,entry.value#>>'{puzzle,puzzle_id}' puzzle_id,min(old.created_at) created_at
+    FROM relevant_players rp
+    JOIN draft_run_sessions old ON old.player_id=rp.player_id AND old.created_at<rp.latest_session_created_at
+    CROSS JOIN LATERAL jsonb_array_elements(old.answers) entry(value)
+    WHERE jsonb_typeof(entry.value#>'{puzzle,puzzle_id}')='string'
+    GROUP BY old.player_id,entry.value#>>'{puzzle,puzzle_id}'
+  ), scoped AS MATERIALIZED (
+    SELECT d.*,
+      NOT coalesce((p.first_seen_at,p.session_id,p.revision)<(d.first_seen_at,d.session_id,d.revision),false)
+      AND NOT coalesce(a.created_at<d.session_created_at,false) first_encounter
+    FROM scoped_population d
+    LEFT JOIN earliest_observation p USING(player_id,puzzle_id)
+    LEFT JOIN earliest_answer a USING(player_id,puzzle_id)
+  ),
+        primary_data AS MATERIALIZED (SELECT * FROM scoped WHERE (observed OR outcome='pick') AND NOT is_qa AND first_encounter)`;
+const REVIEW_SQL=`chosen AS (SELECT puzzle_id,${METRICS},bool_or(model_disagreement) model_disagreement
+      FROM primary_data GROUP BY puzzle_id HAVING count(*) FILTER(WHERE outcome='pick')>=5
+      ORDER BY bool_or(model_disagreement) DESC,count(*) FILTER(WHERE outcome='pick') DESC,puzzle_id LIMIT 30)
+      SELECT c.*,p.set_id,p.pick_number,p.payload->>'historical_pick_id' trophy_id
+      FROM chosen c JOIN draft_run_verified_puzzles p USING(puzzle_id) ORDER BY c.model_disagreement DESC,c.answers DESC,c.puzzle_id`;
+
+function shareReport(query,filters){
+  // The share funnel counts players, so it spans every corpus version:
+  // a corpus release does not reset arrivals, starts or completions.
+  return timedAdminQuery(query,'measurements','share_funnel',`WITH arrivals AS (
+          SELECT e.player_id,e.created_at,e.event_props->>'kind' kind
+          FROM analytics_events e JOIN players p ON p.id=e.player_id
+          WHERE e.event_name='daily_share_arrival'
+            AND e.created_at >= ${PACIFIC_RANGE_START} AND e.created_at < ${PACIFIC_RANGE_END}
+            AND ($3='all' OR coalesce(e.event_props->>'set','mixed')=$3)
+            AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
+        ), starts AS (
+          SELECT DISTINCT e.event_props->>'run_id' run_id
+          FROM analytics_events e
+          JOIN draft_run_sessions s ON s.id::text=e.event_props->>'run_id'
+          WHERE e.event_name='daily_started' AND e.event_props->>'source'='result_share'
+            AND e.created_at >= ${PACIFIC_RANGE_START} AND e.created_at < ${PACIFIC_RANGE_END}
+            AND ($3='all' OR e.event_props->>'set_id'=$3)
+            AND s.practice_filters IS NULL AND NOT s.measurement_qa
+        ), completed AS (
+          SELECT DISTINCT e.event_props->>'run_id' run_id
+          FROM analytics_events e
+          JOIN draft_run_sessions s ON s.id::text=e.event_props->>'run_id'
+          WHERE e.event_name='daily_completed' AND s.practice_filters IS NULL
+        ), web_finishers AS (
+          SELECT DISTINCT s.player_id
+          FROM draft_run_sessions s JOIN players p ON p.id=s.player_id
+          WHERE s.day BETWEEN $1::date AND $2::date AND s.completion_platform='web'
+            AND s.score IS NOT NULL AND s.result_persisted_at IS NOT NULL
+            AND s.practice_filters IS NULL AND NOT s.measurement_qa AND ($3='all' OR s.environment=$3)
+            AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
+        ), sharers AS (
+          SELECT count(DISTINCT e.player_id)::int people,
+            count(*) FILTER(WHERE e.event_props->>'surface'='image' OR e.event_props->>'method'='native_file')::int image_shares
+          FROM analytics_events e JOIN web_finishers f USING(player_id)
+          WHERE e.event_name='daily_result_shared'
+            AND e.created_at >= ${PACIFIC_RANGE_START} AND e.created_at < ${PACIFIC_RANGE_END}
+            AND ($3='all' OR (coalesce(e.event_props->>'set','mixed')=$3
+                 AND e.event_props->>'context' IS DISTINCT FROM 'daily_set'))
+        ), native_actions AS (
+          SELECT count(*) FILTER(WHERE event_name='share_click' AND event_props->>'method'='share_sheet')::int attempts,
+            count(*) FILTER(WHERE event_name='share_completed' AND event_props->>'method'='copy_button')::int copies,
+            count(*) FILTER(WHERE event_name='share_completed' AND event_props->>'method'='share_sheet'
+              AND event_props->>'attribution_platform'='ios')::int ios_shares
+          FROM analytics_events e JOIN players p ON p.id=e.player_id
+          WHERE e.event_name IN ('share_click','share_completed')
+            AND e.created_at >= ${PACIFIC_RANGE_START} AND e.created_at < ${PACIFIC_RANGE_END}
+            AND e.event_props->>'attribution_platform' IN ('ios','android','native_unknown')
+            AND e.event_props->>'surface'='app_daily_result'
+            AND ($3='all' OR (e.event_props->>'set'=$3 AND e.event_props->>'context'='daily_result'))
+            AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
+          HAVING count(*)>0
+        )
+        SELECT (SELECT count(*) FROM arrivals)::int arrivals,
+          (SELECT count(DISTINCT player_id) FROM arrivals)::int visitors,
+          (SELECT count(*) FROM starts)::int starts,
+          (SELECT count(*) FROM starts s WHERE EXISTS(SELECT 1 FROM completed c WHERE c.run_id=s.run_id))::int completions,
+          round(100.0*(SELECT count(*) FROM starts)/nullif((SELECT count(*) FROM arrivals),0),1) start_pct,
+          round(100.0*(SELECT count(*) FROM starts s WHERE EXISTS(SELECT 1 FROM completed c WHERE c.run_id=s.run_id))/nullif((SELECT count(*) FROM starts),0),1) completion_pct,
+          'web' AS share_cohort,
+          (SELECT attempts FROM native_actions) app_share_attempts,
+          (SELECT copies FROM native_actions) app_copies,
+          (SELECT ios_shares FROM native_actions) ios_shares,
+          (SELECT count(*)::int FROM web_finishers) finishers,(SELECT people FROM sharers) sharers,
+          round(100.0*(SELECT people FROM sharers)/nullif((SELECT count(*) FROM web_finishers),0),1) share_pct,
+          (SELECT image_shares FROM sharers) image_shares,
+          (SELECT count(*) FROM arrivals WHERE kind='dated')::int dated_arrivals`,
+        [filters.start,filters.end,filters.environment]);
+}
+
+
+// Each client generates one random key per decision, reused across retries.
+// A confirmed recovery implies a failed first attempt even if its event was lost.
+export const PICK_DELIVERY_SQL=`WITH decisions AS (
+  SELECT e.player_id,e.event_props->>'context' attempt,
+    bool_or(e.event_props->>'outcome' IN ('failed','recovered')) failed,
+    bool_or(e.event_props->>'outcome'='recovered') recovered
+  FROM analytics_events e JOIN players p ON p.id=e.player_id
+  WHERE e.event_name='pick_delivery' AND e.created_at >= ${PACIFIC_RANGE_START} AND e.created_at < ${PACIFIC_RANGE_END}
+    AND e.event_props->>'context' ~ '^[a-f0-9]{32}$'
+    AND e.event_props->>'outcome' IN ('saved','failed','recovered')
+    AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
+    AND NOT EXISTS(SELECT 1 FROM account_links l JOIN pack1_admins a ON a.auth_user_id=l.auth_user_id WHERE l.player_id=e.player_id)
+  GROUP BY e.player_id,e.event_props->>'context'
+)
+SELECT count(*)::int picks,count(*) FILTER(WHERE failed)::int failures,count(*) FILTER(WHERE recovered)::int recovered,
+  round(100.0*count(*) FILTER(WHERE failed)/nullif(count(*),0),2) failure_pct,
+  round(100.0*count(*) FILTER(WHERE recovered)/nullif(count(*) FILTER(WHERE failed),0),2) recovery_pct
+FROM decisions`;
+
 // A submitted pick proves exposure, including older native clients without /view.
 // Only a recorded view supplies foreground timing or abandoned exposure.
 // Daily habits count completed Dailies on every corpus version, so a player's
@@ -421,91 +590,23 @@ export async function handleAdmin(request,query,readJson) {
       habit_metrics:{cohorts:jsonArray(habit.cohorts),daily_health:jsonArray(habit.daily_health),...(audience!==undefined?{audience}:{}),...(activation!==undefined?{activation}:{})}};
   }
   if(url.pathname==='/v1/admin/measurements/reviews') {
-    const scope=`WITH scoped AS (SELECT * ${SCOPE}), primary_data AS (SELECT * FROM scoped WHERE (observed OR outcome='pick') AND NOT is_qa AND first_encounter)`;
-    const reviews=await timedAdminQuery(query,'measurements_reviews','reviews',`${scope}, chosen AS (SELECT puzzle_id,${METRICS},bool_or(model_disagreement) model_disagreement
-      FROM primary_data GROUP BY puzzle_id HAVING count(*) FILTER(WHERE outcome='pick')>=5
-      ORDER BY bool_or(model_disagreement) DESC,count(*) FILTER(WHERE outcome='pick') DESC LIMIT 30)
-      SELECT c.*,p.set_id,p.pick_number,p.payload->>'historical_pick_id' trophy_id
-      FROM chosen c JOIN draft_run_verified_puzzles p USING(puzzle_id)`,filters.params);
+    const reviews=await timedAdminQuery(query,'measurements_reviews','reviews',`${ENCOUNTER_SCOPE}, ${REVIEW_SQL}`,filters.params);
     return {generated_at:new Date().toISOString(),corpus_version:filters.corpus_version,filters:{...filters,params:undefined},reviews:reviews.rows};
   }
   if(url.pathname==='/v1/admin/measurements') {
+    const section=url.searchParams.get('section');
+    if(section==='sharing'){
+      const result=await shareReport(query,filters);
+      return {generated_at:new Date().toISOString(),share_funnel:result.rows[0]};
+    }
+    if(section==='pick_delivery'){
+      const result=await timedAdminQuery(query,'measurements','pick_delivery',PICK_DELIVERY_SQL,[filters.start,filters.end]);
+      return {generated_at:new Date().toISOString(),pick_delivery:result.rows[0]};
+    }
+    const insights=section==='insights';
     const includeCalibration=url.searchParams.get('calibration')==='1'&&(Date.parse(filters.end)-Date.parse(filters.start))/86400000<90;
-    // Apply the report filters first. The measurement view's correlated
-    // history lookups repeatedly decoded wide session answers for each decision.
-    // Use distinct player/puzzle keys and scan each relevant player's history
-    // once instead. Keep all earlier observed encounters (tuple order) and
-    // answer timestamps, even from other dates, corpora, QA sessions or Custom Practice.
-    // In the final scope only eligible non-QA observations/picks use the flag.
-    // Strictly earlier session creation also excludes the current session.
-    // The answers column is a JSON array; only a string puzzle_id matches the
-    // original nested JSON containment predicate. No stored cache is needed.
     const [aggregates,options,shareFunnel]=await Promise.all([
-      timedAdminQuery(query,'measurements','core_aggregates',`WITH scoped_population AS MATERIALIZED (
-    SELECT * FROM (
-      SELECT o.*,s.player_id,s.environment,s.day,s.corpus_version,s.scoring_version,s.difficulty_version,s.selection_version,
-        s.created_at session_created_at,
-        CASE WHEN s.day IS NOT NULL THEN 'daily' WHEN s.challenge_id IS NOT NULL THEN 'challenge' ELSE 'practice' END run_type,
-        jsonb_array_length(s.answers)=jsonb_array_length(s.puzzle_ids) run_complete,
-        s.measurement_qa OR p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)' is_qa,
-        v.set_id,v.pick_number,CASE WHEN s.difficulty_version='player-practice-v1' THEN pr.rating ELSE r.rating END rating,
-  CASE WHEN s.difficulty_version='player-practice-v1' THEN pr.band ELSE r.band END band,r.target_support_ratio<0.2 model_disagreement,
-        o.outcome IS NULL AND jsonb_array_length(s.answers)<jsonb_array_length(s.puzzle_ids)
-          AND greatest(o.last_seen_at,s.updated_at)<now()-interval '24 hours' likely_abandoned,
-        coalesce(v.payload->>'source_event_type','PremierDraft') source_event_type
-      FROM draft_run_decision_observations o
-      JOIN draft_run_sessions s ON s.id=o.session_id
-      JOIN players p ON p.id=s.player_id
-      JOIN draft_run_verified_puzzles v ON v.puzzle_id=o.puzzle_id
-      LEFT JOIN draft_run_puzzle_ratings r ON r.puzzle_id=o.puzzle_id AND r.difficulty_version=CASE WHEN s.difficulty_version='player-practice-v1' THEN 'gameplay-risk-v1' ELSE s.difficulty_version END
-      LEFT JOIN LATERAL (
-        SELECT item.receipt->>'band' band,
-          floor((CASE item.receipt->>'band' WHEN 'easy' THEN 0 WHEN 'medium' THEN 50 WHEN 'hard' THEN 80 END)
-            +(CASE item.receipt->>'band' WHEN 'easy' THEN 49 WHEN 'medium' THEN 29 WHEN 'hard' THEN 20 END)
-             *(1-((item.receipt->>'t')::float8+(item.receipt->>'s')::float8)/2)+0.5)::smallint rating
-        FROM jsonb_array_elements(CASE WHEN jsonb_typeof(s.difficulty_anchors->(o.round-1)->'history')='array'
-          THEN s.difficulty_anchors->(o.round-1)->'history' ELSE '[]'::jsonb END) item(receipt)
-        WHERE s.difficulty_version='player-practice-v1' AND item.receipt->>'version'=s.difficulty_version
-          AND item.receipt->>'puzzleId'=o.puzzle_id AND item.receipt->>'band' IN ('easy','medium','hard')
-        LIMIT 1
-      ) pr ON true
-      WHERE s.practice_filters IS NULL
-    ) population${SCOPE_FILTERS}
-  ), history_keys AS MATERIALIZED (
-    SELECT player_id,puzzle_id,max(session_created_at) latest_session_created_at
-    FROM scoped_population
-    WHERE (observed OR outcome='pick') AND NOT is_qa
-    GROUP BY player_id,puzzle_id
-  ), relevant_players AS MATERIALIZED (
-    SELECT player_id,max(latest_session_created_at) latest_session_created_at
-    FROM history_keys GROUP BY player_id
-  ), historical_sessions AS MATERIALIZED (
-    SELECT ps.id,ps.player_id FROM relevant_players rp
-    JOIN draft_run_sessions ps ON ps.player_id=rp.player_id
-  ), earliest_observation AS MATERIALIZED (
-    SELECT DISTINCT ON (k.player_id,k.puzzle_id) k.player_id,k.puzzle_id,
-      prior.first_seen_at,prior.session_id,prior.revision
-    FROM historical_sessions ps
-    JOIN draft_run_decision_observations prior ON prior.session_id=ps.id
-    JOIN history_keys k ON k.player_id=ps.player_id AND k.puzzle_id=prior.puzzle_id
-    WHERE prior.observed
-    ORDER BY k.player_id,k.puzzle_id,prior.first_seen_at,prior.session_id,prior.revision
-  ), earliest_answer AS MATERIALIZED (
-    SELECT old.player_id,entry.value#>>'{puzzle,puzzle_id}' puzzle_id,min(old.created_at) created_at
-    FROM relevant_players rp
-    JOIN draft_run_sessions old ON old.player_id=rp.player_id AND old.created_at<rp.latest_session_created_at
-    CROSS JOIN LATERAL jsonb_array_elements(old.answers) entry(value)
-    WHERE jsonb_typeof(entry.value#>'{puzzle,puzzle_id}')='string'
-    GROUP BY old.player_id,entry.value#>>'{puzzle,puzzle_id}'
-  ), scoped AS MATERIALIZED (
-    SELECT d.*,
-      NOT coalesce((p.first_seen_at,p.session_id,p.revision)<(d.first_seen_at,d.session_id,d.revision),false)
-      AND NOT coalesce(a.created_at<d.session_created_at,false) first_encounter
-    FROM scoped_population d
-    LEFT JOIN earliest_observation p USING(player_id,puzzle_id)
-    LEFT JOIN earliest_answer a USING(player_id,puzzle_id)
-  ),
-        primary_data AS MATERIALIZED (SELECT * FROM scoped WHERE (observed OR outcome='pick') AND NOT is_qa AND first_encounter),
+      timedAdminQuery(query,'measurements','core_aggregates',`${ENCOUNTER_SCOPE},
         coverage AS (SELECT count(*)::int recorded,count(*) FILTER(WHERE is_qa)::int qa_excluded,
           count(*) FILTER(WHERE NOT observed AND outcome IS DISTINCT FROM 'pick' AND NOT is_qa)::int unobserved_excluded,
           count(*) FILTER(WHERE NOT observed AND outcome='pick' AND NOT is_qa AND first_encounter)::int answered_without_view,
@@ -521,80 +622,17 @@ export async function handleAdmin(request,query,readJson) {
           ('version',selection_version||' / '||scoring_version||' / '||primary_data.difficulty_version)) dimensions(dimension,label)
           GROUP BY dimension,label,CASE WHEN dimension IN ('difficulty','environment_difficulty') THEN primary_data.difficulty_version END)
         ${includeCalibration?DAILY_PREDICTION_REPORT_CTES:''}
+        ${insights?', reviews AS (WITH '+REVIEW_SQL+')':''}
         SELECT row_to_json(coverage) coverage,row_to_json(summary) summary,
           coalesce((SELECT json_agg(to_jsonb(g) ORDER BY g.dimension,g.difficulty_version,g.label) FROM grouped g),'[]'::json) groups
         ${includeCalibration?`,json_build_object('eligible_answers',(SELECT count(*)::int FROM prediction_candidates),'matched_answers',(SELECT count(*)::int FROM prediction_matched),'rows',coalesce((SELECT json_agg(to_jsonb(p) ORDER BY p.environment,p.slot,p.model_hash,p.calendar_hash) FROM prediction_groups p),'[]'::json)) calibration`:''}
+        ${insights?`,coalesce((SELECT json_agg(r ORDER BY r.model_disagreement DESC,r.answers DESC,r.puzzle_id) FROM reviews r),'[]'::json) reviews`:''}
         FROM coverage CROSS JOIN summary`,filters.params),
       timedAdminQuery(query,'measurements','set_options','SELECT set_id FROM draft_run_environment_policy ORDER BY set_id'),
-      // The share funnel counts players, so it spans every corpus version:
-      // a corpus release does not reset arrivals, starts or completions.
-      timedAdminQuery(query,'measurements','share_funnel',`WITH arrivals AS (
-          SELECT e.player_id,e.created_at,e.event_props->>'kind' kind
-          FROM analytics_events e JOIN players p ON p.id=e.player_id
-          WHERE e.event_name='daily_share_arrival'
-            AND e.created_at >= ${PACIFIC_RANGE_START} AND e.created_at < ${PACIFIC_RANGE_END}
-            AND ($3='all' OR coalesce(e.event_props->>'set','mixed')=$3)
-            AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
-        ), starts AS (
-          SELECT DISTINCT e.event_props->>'run_id' run_id
-          FROM analytics_events e
-          JOIN draft_run_sessions s ON s.id::text=e.event_props->>'run_id'
-          WHERE e.event_name='daily_started' AND e.event_props->>'source'='result_share'
-            AND e.created_at >= ${PACIFIC_RANGE_START} AND e.created_at < ${PACIFIC_RANGE_END}
-            AND ($3='all' OR e.event_props->>'set_id'=$3)
-            AND s.practice_filters IS NULL AND NOT s.measurement_qa
-        ), completed AS (
-          SELECT DISTINCT e.event_props->>'run_id' run_id
-          FROM analytics_events e
-          JOIN draft_run_sessions s ON s.id::text=e.event_props->>'run_id'
-          WHERE e.event_name='daily_completed' AND s.practice_filters IS NULL
-        ), web_finishers AS (
-          SELECT DISTINCT s.player_id
-          FROM draft_run_sessions s JOIN players p ON p.id=s.player_id
-          WHERE s.day BETWEEN $1::date AND $2::date AND s.completion_platform='web'
-            AND s.score IS NOT NULL AND s.result_persisted_at IS NOT NULL
-            AND s.practice_filters IS NULL AND NOT s.measurement_qa AND ($3='all' OR s.environment=$3)
-            AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
-        ), sharers AS (
-          SELECT count(DISTINCT e.player_id)::int people,
-            count(*) FILTER(WHERE e.event_props->>'surface'='image' OR e.event_props->>'method'='native_file')::int image_shares
-          FROM analytics_events e JOIN web_finishers f USING(player_id)
-          WHERE e.event_name='daily_result_shared'
-            AND e.created_at >= ${PACIFIC_RANGE_START} AND e.created_at < ${PACIFIC_RANGE_END}
-            AND ($3='all' OR (coalesce(e.event_props->>'set','mixed')=$3
-                 AND e.event_props->>'context' IS DISTINCT FROM 'daily_set'))
-        ), native_actions AS (
-          SELECT count(*) FILTER(WHERE event_name='share_click' AND event_props->>'method'='share_sheet')::int attempts,
-            count(*) FILTER(WHERE event_name='share_completed' AND event_props->>'method'='copy_button')::int copies,
-            count(*) FILTER(WHERE event_name='share_completed' AND event_props->>'method'='share_sheet'
-              AND event_props->>'attribution_platform'='ios')::int ios_shares
-          FROM analytics_events e JOIN players p ON p.id=e.player_id
-          WHERE e.event_name IN ('share_click','share_completed')
-            AND e.created_at >= ${PACIFIC_RANGE_START} AND e.created_at < ${PACIFIC_RANGE_END}
-            AND e.event_props->>'attribution_platform' IN ('ios','android','native_unknown')
-            AND e.event_props->>'surface'='app_daily_result'
-            AND ($3='all' OR (e.event_props->>'set'=$3 AND e.event_props->>'context'='daily_result'))
-            AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
-          HAVING count(*)>0
-        )
-        SELECT (SELECT count(*) FROM arrivals)::int arrivals,
-          (SELECT count(DISTINCT player_id) FROM arrivals)::int visitors,
-          (SELECT count(*) FROM starts)::int starts,
-          (SELECT count(*) FROM starts s WHERE EXISTS(SELECT 1 FROM completed c WHERE c.run_id=s.run_id))::int completions,
-          round(100.0*(SELECT count(*) FROM starts)/nullif((SELECT count(*) FROM arrivals),0),1) start_pct,
-          round(100.0*(SELECT count(*) FROM starts s WHERE EXISTS(SELECT 1 FROM completed c WHERE c.run_id=s.run_id))/nullif((SELECT count(*) FROM starts),0),1) completion_pct,
-          'web' AS share_cohort,
-          (SELECT attempts FROM native_actions) app_share_attempts,
-          (SELECT copies FROM native_actions) app_copies,
-          (SELECT ios_shares FROM native_actions) ios_shares,
-          (SELECT count(*)::int FROM web_finishers) finishers,(SELECT people FROM sharers) sharers,
-          round(100.0*(SELECT people FROM sharers)/nullif((SELECT count(*) FROM web_finishers),0),1) share_pct,
-          (SELECT image_shares FROM sharers) image_shares,
-          (SELECT count(*) FROM arrivals WHERE kind='dated')::int dated_arrivals`,
-        [filters.start,filters.end,filters.environment])
+      insights?null:shareReport(query,filters)
     ]);
-    return {generated_at:new Date().toISOString(),corpus_version:filters.corpus_version,filters:{...filters,params:undefined},coverage:jsonObject(aggregates.rows[0]?.coverage),summary:jsonObject(aggregates.rows[0]?.summary),share_funnel:shareFunnel.rows[0],
-      groups:jsonArray(aggregates.rows[0]?.groups),...(includeCalibration&&aggregates.rows[0]?.calibration!=null?{calibration:jsonObject(aggregates.rows[0].calibration)}:{}),sets:options.rows.map(r=>r.set_id),reviews_deferred:true,habit_metrics_deferred:true,
+    return {generated_at:new Date().toISOString(),corpus_version:filters.corpus_version,filters:{...filters,params:undefined},coverage:jsonObject(aggregates.rows[0]?.coverage),summary:jsonObject(aggregates.rows[0]?.summary),...(insights?{reviews:jsonArray(aggregates.rows[0]?.reviews)}:{share_funnel:shareFunnel.rows[0]}),
+      groups:jsonArray(aggregates.rows[0]?.groups),...(includeCalibration&&aggregates.rows[0]?.calibration!=null?{calibration:jsonObject(aggregates.rows[0].calibration)}:{}),sets:options.rows.map(r=>r.set_id),reviews_deferred:!insights,habit_metrics_deferred:true,
       definitions:{scope:'Decision and review metrics are scoped to sessions on the current parent corpus unless corpus=all is requested, because the model and ratings change with each corpus. Historical measurements remain stored. Result-share and Daily habit metrics count players on every corpus version, so corpus releases do not reset them.',primary:'First recorded encounter per player and puzzle in the selected corpus; viewed on web/native or confirmed by a submitted pick; QA excluded. Timing requires a recorded view.',abandonment:'Unfinished run with an open viewed decision and no activity for 24 hours. A return removes this classification.',timing:'Client-reported foreground time; missing for reloads, multiple tabs, old clients, or invalid timing. This is not a trusted gameplay score.',sample:'Fewer than 30 answers is an early signal, not a calibrated difficulty estimate.',review:'Decisions with at least five first-encounter answers; model disagreement first, then sample size.',habit_person:'Habit metrics count linked accounts as one person after identity merges; guests remain one browser/player identity.',habit_completion:'A Daily day is one or more completed Mixed, Powered Cube, or Latest Set sessions on the stored Pacific Daily date. Multiple Dailies on one date count once.',habit_exclusions:'All habit metrics exclude measurement-QA sessions, QA-pattern display names, and players linked to Pack One admin accounts.',habit_maturity:'Next-day, 7-day, and 3-in-7 rates include only cohorts whose full measurement window has closed; immature cohort counts are shown separately.',habit_attribution:'First touch is the earliest acquisition event for the merged player. Earlier product activity is pre_tracking; missing post-launch attribution is direct. Campaign is (none) when absent.',habit_ever:'Ever 3-in-7 is a lifetime observed status as of report generation, not a fixed-horizon cohort rate. Daily health counts people with 3+ distinct Daily days in each trailing seven-day window.'}};
   }
   const match=url.pathname.match(/^\/v1\/admin\/decisions\/([a-f0-9]{32})$/);

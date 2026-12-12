@@ -12,7 +12,7 @@ async function queryFixture(sql,params){
   if(sql.includes('failed_publications'))return {rows:[{failed_publications:0,urgent_reports:0}]};
   if(sql.includes('FROM ranked')&&sql.includes('unexpected_choices'))return {rows:[{puzzle_id:'a'.repeat(32),answers:15,unexpected_choices:true}]};
   if(sql.includes('FROM keys k LEFT JOIN arrivals'))return {rows:[{source:'reddit',campaign:'launch',daily_starts:10,daily_completions:5,tracked_arrivals:20}]};
-  if(sql.includes('FROM platform_events'))return {rows:[{environment:'all',platform:'all',run_starts:10,run_completions:6,observed_resumed_runs:2,completed_start_cohort:6,completing_player_ids:5,completing_linked_or_guest_identities:4,active_player_ids:7}]};
+  if(sql.includes('FROM platform_events'))return {rows:[{transitions:'[]',adoption:'[]',platform_rows:[{environment:'all',platform:'all',run_starts:10,run_completions:6,observed_resumed_runs:2,completed_start_cohort:6,completing_player_ids:5,completing_linked_or_guest_identities:4,active_player_ids:7}]}]};
   if(sql.includes('FROM cohorts GROUP BY GROUPING SETS'))return {rows:[{kind:'first_start',platform:'all',cohort_people:4,conversion_mature:3,conversion_completed:2}]};
   if(sql.includes('FROM stages s'))return {rows:[{stages:'[]',followups:'[]'}]};
   if(sql.includes('FROM opportunities GROUP BY GROUPING SETS'))return {rows:[{stage:'result',environment:'all',platform:'all',opportunities:10,identities:6,membership_eligible:4,eligible_identities:3,ad_free:1,blocked:1,unknown:4}]};
@@ -20,7 +20,6 @@ async function queryFixture(sql,params){
   if(sql.includes('FROM product_events GROUP BY'))return {rows:[{event_name:'daily_share_arrival',platform:'ios',events:2,player_ids:1,stamped_events:2}]};
   if(sql.includes('FROM matched'))return {rows:[{matched_accounts:0}]};
   if(sql.includes('first_start_stamp'))return {rows:[{first_start_stamp:'2026-10-20',first_completion_stamp:'2026-10-20',first_resume_stamp:null}]};
-  if(sql.includes('FROM transitions t'))return {rows:[{transitions:'[]',adoption:'[]'}]};
   throw Error('Unexpected dashboard SQL');
 }
 const request=path=>new Request('https://packone.pro'+path,{headers:{'x-pack1-auth-session':'synthetic-admin-token'}});
