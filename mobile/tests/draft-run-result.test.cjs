@@ -149,9 +149,9 @@ test('a Daily result shares a dated message and the short Daily link, never a "b
   } finally { await screen.close(); }
 });
 
-test('completed run score uses natural font metrics without clipping constraints on iOS', async () => {
-  for (const [finalScore, fontScale] of [[88, 1], [100, 1.6]]) {
-    const screen = await fixture({ platform: 'ios', finalScore, fontScale });
+test('completed run score uses natural font metrics without clipping constraints on iOS and Android', async () => {
+  for (const [platform, finalScore, fontScale] of [['ios', 88, 1], ['ios', 100, 1.6], ['android', 88, 1], ['android', 100, 1.6]]) {
+    const screen = await fixture({ platform, finalScore, fontScale });
     try {
       const score = screen.root.root.findAll(node => node.type === 'Text'
         && node.props.style?.fontSize === 56 && rendered(node) === String(finalScore));
