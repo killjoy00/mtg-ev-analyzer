@@ -1,4 +1,4 @@
 {
   "operation": "generate-mobile-store-screenshots",
-  "reason": "Issue #2140: capture and validate the actual completed Daily home score rows for 0, 93 and 100 on iPhone, iPad and Android, at normal and narrow/enlarged text settings, with the isolated preview fixture and native layout measurements. Preserve all existing acceptance cases. Evidence generation only; no store image uploads, signed releases, provider changes or production deployment."
+  "reason": "Issue #2140: repeat complete isolated iPhone, iPad and Android acceptance after test-only #2144; verify normal and enlarged completed Daily home scores 0/93/100 including scrolled narrow captures and trophy deck journey. Evidence only; no store uploads or production deployment."
 }
