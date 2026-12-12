@@ -31,3 +31,7 @@ test('auth returns and app links reject arbitrary URLs and malformed identities'
     assert.throws(()=>sharedRunAppPath(value),/Invalid shared run/);
   }
 });
+
+test('canonical creator links open the creator invitation rather than Practice or a friend run',()=>{
+  assert.equal(rewriteIncomingPath('https://packone.pro/creator/fixture-creator/'),'/creator-run?creator=fixture-creator');
+});

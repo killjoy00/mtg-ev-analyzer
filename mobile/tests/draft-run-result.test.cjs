@@ -23,25 +23,25 @@ async function flush() { for (let index = 0; index < 20; index += 1) await Promi
 const TODAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 const IDS = { mixed: '11111111-1111-4111-8111-111111111111', 'powered-cube': '22222222-2222-4222-8222-222222222222', latest: '33333333-3333-4333-8333-333333333333' };
 
-function puzzle(index) {
-  return { puzzle_id: `p-${index}`, set_id: 'msh', pack_number: 1, pick_number: index + 1, prior_picks: [],
+function puzzle(index, setId = 'msh') {
+  return { puzzle_id: `p-${index}`, set_id: setId, pack_number: 1, pick_number: index + 1, prior_picks: [],
     candidates: [{ id: 'a', name: 'Card A' }, { id: 'b', name: 'Card B' }] };
 }
-const answer = (index, match, score) => ({ score, selectedId: 'a', selectedName: 'Card A', historicalId: match ? 'a' : 'b',
-  historicalName: match ? 'Card A' : 'Card B', historicalMatch: match, difficulty: { version:'gameplay-risk-v1',band:'hard',rating:99 }, puzzle: puzzle(index) });
-function run(environment, { complete = false, day = TODAY } = {}) {
-  const answers = complete ? Array.from({ length: 8 }, (_, i) => answer(i, i < 2, i < 2 ? 100 : 60)) : Array.from({ length: 7 }, (_, i) => answer(i, i < 2, i < 2 ? 100 : 60));
+const answer = (index, match, score, setId) => ({ score, selectedId: 'a', selectedName: 'Card A', historicalId: match ? 'a' : 'b',
+  historicalName: match ? 'Card A' : 'Card B', historicalMatch: match, difficulty: { version:'gameplay-risk-v1',band:'hard',rating:99 }, puzzle: puzzle(index, setId) });
+function run(environment, { complete = false, day = TODAY, setId = 'msh' } = {}) {
+  const answers = complete ? Array.from({ length: 8 }, (_, i) => answer(i, i < 2, i < 2 ? 100 : 60, setId)) : Array.from({ length: 7 }, (_, i) => answer(i, i < 2, i < 2 ? 100 : 60, setId));
   return { id: IDS[environment], environment, run_length: 8, set_reroll_allowed: false, custom_set_ids: [], rerolls: { set: 0, pack: 0 },
     day, revision: answers.length, round: answers.length, complete, score: complete ? 70 : null, leaderboard_eligible: !complete,
-    answers, current: complete ? null : puzzle(7) };
+    answers, current: complete ? null : puzzle(7, setId) };
 }
 const status = (environments) => ({ day: TODAY, capabilities: [], player: { claimed: false }, daily_streak: 3,
   daily_history: environments.map((environment) => ({ date: TODAY, set_id: environment, mode: 'draft_run', score: 70, run_id: IDS[environment] })) });
 
-async function fixture({ practice = null, environment = 'mixed', guest = false, dailyStatus = status(['mixed']), day = TODAY, simulateRollover = false, stopBeforeConfirm = false, offlineRollover = false, rejectRanking = false, platform = 'android', fontScale = 1, finalScore = 70, width = 390 } = {}) {
+async function fixture({ practice = null, environment = 'mixed', guest = false, dailyStatus = status(['mixed']), day = TODAY, simulateRollover = false, stopBeforeConfirm = false, offlineRollover = false, rejectRanking = false, platform = 'android', fontScale = 1, finalScore = 70, width = 390, setId = 'msh' } = {}) {
   const calls = { share: [], copy: [], replace: [], push: [], dismiss: [], runs: [], starts: [], practiceStarts: [], picks: 0, ranks: [] };
   let ranked = false;
-  const practiceRun = (complete) => ({ ...run('mixed', { complete, day: null }), ...practice?.run });
+  const practiceRun = (complete) => ({ ...run('mixed', { complete, day: null, setId }), ...practice?.run });
   let clockDay = day;
   let resumeCallback = null;
   const ticks = new Set();
@@ -84,14 +84,14 @@ async function fixture({ practice = null, environment = 'mixed', guest = false, 
       isDailyEnvironment: (value) => Object.hasOwn(IDS, value),
       startDailyDraftRun: async (_session, env) => {
         calls.starts.push(env);
-        if (calls.starts.length === 1) return run(env, { day });
+        if (calls.starts.length === 1) return run(env, { day, setId });
         if (offlineRollover) throw Error('offline');
         return { ...run(env, { day: clockDay }), id: '99999999-9999-4999-8999-999999999999',
           answers: [], round: 0, revision: 0, complete: false, current: puzzle(0), score: null };
       },
       startPracticeDraftRun: async (_session, options) => { if (!practice) throw new Error('not used'); calls.practiceStarts.push(options); return practiceRun(false); },
       loadDraftRun: async (id) => { calls.runs.push(id); return { ...run(Object.keys(IDS).find((key) => IDS[key] === id), { complete: true }), leaderboard_eligible: ranked && id === IDS[environment] }; },
-      submitDraftRunPick: async () => { calls.picks++; return practice ? practiceRun(true) : { ...run(environment, { complete: true, day }), score: finalScore }; },
+      submitDraftRunPick: async () => { calls.picks++; return practice ? practiceRun(true) : { ...run(environment, { complete: true, day, setId }), score: finalScore }; },
       submitDraftRunDecisionReport: async () => ({ ok: true }),
       rerollDraftRun: async () => { throw new Error('not used'); },
       loadDailyStatus: async () => dailyStatus,
@@ -138,16 +138,24 @@ async function fixture({ practice = null, environment = 'mixed', guest = false, 
 }
 
 test('native Daily header uses the saved game date and the full catalog name', async () => {
-  const screen=await fixture({stopBeforeConfirm:true,width:320,fontScale:1.6,platform:'ios'});
-  try {
-    assert.match(screen.pickHeader,/Marvel Super Heroes/);
-    assert.match(screen.pickHeader,/Pack 1 · Pick 8/);
-    assert.doesNotMatch(screen.pickHeader,new RegExp(TODAY));
-    assert.match(screen.pickHeader,/[A-Z][a-z]{2} \d{1,2}/);
-    await screen.press('Confirm pick');
-    assert.match(screen.text(),/Marvel Super Heroes/);
-    assert.doesNotMatch(screen.text(),new RegExp(TODAY));
-  } finally { await screen.close(); }
+  for(const [setId, name, environment, practice] of [
+    ['trk','Star Trek','latest',null],
+    ['ltr','The Lord of the Rings: Tales of Middle-earth','mixed',null],
+    ['powered-cube','Powered Cube','powered-cube',null],
+    ['msh','Marvel Super Heroes','mixed',{params:{mode:'practice',environment:'mixed'}}],
+    ['fixture-unknown','FIXTURE-UNKNOWN','mixed',null],
+  ]){
+    const screen=await fixture({stopBeforeConfirm:true,width:320,fontScale:1.6,platform:'ios',setId,environment,practice});
+    try {
+      assert.ok(screen.pickHeader.includes(name));
+      assert.match(screen.pickHeader,/Pack 1 · Pick\s+8/);
+      assert.doesNotMatch(screen.pickHeader,new RegExp(TODAY));
+      if(!practice)assert.match(screen.pickHeader,/[A-Z][a-z]{2} \d{1,2}/);
+      await screen.press('Confirm pick');
+      assert.ok(screen.text().includes(name));
+      assert.doesNotMatch(screen.text(),new RegExp(TODAY));
+    } finally { await screen.close(); }
+  }
 });
 
 test('a Daily result shares a dated message and the short Daily link, never a "beat it" challenge', async () => {

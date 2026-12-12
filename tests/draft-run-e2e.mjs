@@ -27,7 +27,9 @@ let submissions=0,reads=0;
 const lost=route=>route.fulfill({status:503,json:{error:'Interrupted'}});
 const sources=puzzles.map(p=>p.source_draft_hash),errors=[],events=[],views=[];
 const id='11111111-1111-4111-8111-111111111111',shareId='1234567890abcdef12345678';
-const snapshot=()=>({id,environment,leaderboard_eligible:daily,ranked_name:daily?'QA ranked player':null,run_length:puzzles.length,set_reroll_allowed:!daily,day:daily?'2026-10-07':null,revision,round:answers.length+1,answers,rerolls,complete:answers.length===puzzles.length,score:answers.length===puzzles.length?Math.round(answers.reduce((n,a)=>n+a.score,0)/puzzles.length):null,current:answers.length===puzzles.length?null:publicDraftRunPuzzle(puzzles[answers.length]),standing:answers.length===puzzles.length?{rank:1,total:20,percentile:5,final:false}:null});
+const creatorId='55555555-5555-4555-8555-555555555555',creatorUrl='https://packone.pro/creator/fixture-creator/';
+let challengeFixture=null;
+const snapshot=()=>({id,environment,...(challengeFixture?{comparison:challengeFixture}:{}),leaderboard_eligible:daily,ranked_name:daily?'QA ranked player':null,run_length:puzzles.length,set_reroll_allowed:!daily,day:daily?'2026-10-07':null,revision,round:answers.length+1,answers,rerolls,complete:answers.length===puzzles.length,score:answers.length===puzzles.length?Math.round(answers.reduce((n,a)=>n+a.score,0)/puzzles.length):null,current:answers.length===puzzles.length?null:publicDraftRunPuzzle(puzzles[answers.length]),standing:answers.length===puzzles.length?{rank:1,total:20,percentile:5,final:false}:null});
 const browser=await chromium.launch({headless:true});
 const page=await browser.newPage({viewport:{width:390,height:844}});
 await page.clock.setFixedTime(new Date(fixtureDay+'T18:00:00Z'));
@@ -47,7 +49,7 @@ if(process.env.PACK1_E2E_LIVE_CARD_IMAGES!=='1'){
     return route.fulfill({contentType:'image/svg+xml',body:fixtureCardArt});
   });
 }
-await page.addInitScript(()=>{Object.defineProperty(navigator,'share',{configurable:true,value:async value=>{window.__runShare=value;}});Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>false});Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{if(window.__denyClipboard)throw new Error('Clipboard permission denied');window.__runCopied=value;}}});});
+await page.addInitScript(()=>{Object.defineProperty(navigator,'share',{configurable:true,value:async value=>{if(window.__shareMode==='cancel')throw new DOMException('Cancelled','AbortError');if(window.__shareMode==='fail')throw new DOMException('Unavailable','NotAllowedError');window.__runShare=value;}});Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>false});Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{if(window.__denyClipboard)throw new Error('Clipboard permission denied');window.__runCopied=value;}}});});
 // Stub Google before the first navigation. The homepage carries the AdSense
 // verification snippet; left unstubbed, the real script runs there and keeps
 // requesting pagead2/doubleclick URLs, so whichever of those land after the
@@ -69,9 +71,10 @@ await page.route('**/*-draftrunapi.compute.c-5.us-east-2.aws.neon.tech/**',async
     if(++reads===1)return lost(route);
     body=snapshot();
   }
-  else if(path.endsWith('/share')){shareCalls++;body={id:shareId};}
+  else if(path.endsWith('/share')){shareCalls++;body=challengeFixture?.kind==='creator'?{creator:true,id:creatorId,url:creatorUrl}:{id:shareId};}
   else if(path.endsWith('/stats')){const round=Number(requestUrl.searchParams.get('round')),a=answers[round];body=daily&&a&&round>0?{available:true,players:12,matching_pick_pct:50,trophy_pick_pct:a.historicalMatch?50:25,card_pick_pct:{[a.selectedId]:50,...(a.historicalMatch?{}:{[a.historicalId]:25})}}:{available:false};}
   else if(path.endsWith('/view')){const req=route.request().postDataJSON();assert.equal(req.revision,revision);assert.equal(req.puzzleId,puzzles[answers.length].puzzle_id);views.push(req);body={ok:true};}
+  else if(path.includes('/creator-challenges/'))body={id:creatorId,creator_name:'Fixture Creator',score:88,environment,run_length:puzzles.length,source_type:'practice'};
   else if(path.includes('/challenges/')||path.includes('/shared-runs/')){
     if(path.includes('/shared-runs/'))sharedReadCalls++;
     if(path.includes('/shared-runs/')&&failSharedRead)return route.fulfill({status:404,contentType:'application/json',body:JSON.stringify({error:'Shared run not found.'})});
@@ -495,6 +498,60 @@ try{
     assert.match(await page.locator('.message-card').innerText(),/Ask your friend for a new challenge link/);
     assert.equal(await page.getByRole('button',{name:'Try again',exact:true}).count(),0,'missing invitations do not offer an endless server retry');
     failSharedRead=false;
+    if(!cube&&selectionVersion==='eight-pick-v4'){
+      // Reopen a synthetic completed creator challenge and a friend run.
+      // All API calls remain intercepted by the existing production guard.
+      challengeFixture={kind:'friend',name:'Fixture Friend',score:88,exact:true};
+      await page.goto(base+'/?game=draft-run&run='+id);
+      await page.locator('.run-result-page').waitFor();
+      await page.locator('#run-share').click();
+      await page.waitForFunction(()=>Boolean(window.__runShare));
+      assert.match(await page.evaluate(()=>window.__runShare.text),/Shared run/);
+      assert.doesNotMatch(await page.evaluate(()=>window.__runShare.text),/Practice/);
+      challengeFixture={kind:'creator',name:'Fixture Creator',score:88,exact:true,outcome:'loss',creator_matches:0,trophy_matches:0};
+      await page.goto(base+'/?game=draft-run&run='+id);
+      await page.locator('.run-result-page').waitFor();
+      assert.equal(await page.locator('.run-review-list li').count(),puzzles.length);
+      assert.match(await page.locator('.run-final-score').innerText(),/0\/8 creator picks matched · 0\/8 trophy picks matched/);
+      await page.evaluate(()=>{window.__completedShares=0;document.addEventListener('pack1:share-completed',()=>window.__completedShares++);});
+      await page.locator('#run-share').click();
+      await page.waitForFunction(()=>Boolean(window.__runShare));
+      const creatorShare=await page.evaluate(()=>window.__runShare);
+      assert.equal(creatorShare.url,creatorUrl);
+      assert.match(creatorShare.text,/trying to beat Fixture Creator/);
+      assert.match(creatorShare.text,/0\/8 creator picks matched · 0\/8 trophy picks matched/);
+      assert.doesNotMatch(creatorShare.text,/Practice/);
+      for(const answer of answers)assert.ok(!creatorShare.text.includes(answer.selectedName),'creator sharing reveals no card names');
+      const expected=creatorShare.text+'\n'+creatorUrl;
+      await page.locator('#run-copy-result').click();
+      await page.waitForFunction(()=>Boolean(window.__runCopied));
+      assert.equal(await page.evaluate(()=>window.__runCopied),expected);
+      await page.evaluate(()=>{window.__shareMode='cancel';window.__runShare=null;window.__runCopied=null;});
+      await page.locator('#run-share').click();
+      await page.waitForFunction(()=>!document.querySelector('#run-share').disabled);
+      assert.equal(await page.evaluate(()=>window.__runShare),null);
+      assert.equal(await page.evaluate(()=>window.__runCopied),null);
+      assert.equal(await page.evaluate(()=>window.__completedShares),2,'cancelled sheet does not report completion');
+      await page.evaluate(()=>{window.__shareMode='fail';});
+      await page.locator('#run-share').click();
+      await page.waitForFunction(()=>Boolean(window.__runCopied));
+      assert.equal(await page.evaluate(()=>window.__runCopied),expected);
+      await page.evaluate(()=>{window.__denyClipboard=true;});
+      await page.locator('#run-share').click();
+      await page.locator('.run-copy-fallback').waitFor();
+      assert.equal(await page.locator('.run-copy-fallback').inputValue(),expected);
+      await page.locator('#run-copy-result').click();
+      await page.locator('.run-copy-fallback').waitFor();
+      assert.equal(await page.locator('.run-copy-fallback').inputValue(),expected);
+      // The real invitation screen is reached via a local synthetic vanity
+      // redirect; never request the production share URL in this fixture.
+      await page.route(base+new URL(creatorUrl).pathname,route=>route.fulfill({status:302,headers:{location:base+'/?game=draft-run&creator='+creatorId}}));
+      await page.goto(base+new URL(creatorShare.url).pathname);
+      await page.locator('#accept-run-challenge').waitFor();
+      assert.match(await page.locator('.run-invite').innerText(),/Fixture Creator/);
+      assert.equal(new URL(page.url()).searchParams.get('creator'),creatorId);
+      challengeFixture=null;
+    }
   }
   await page.goto(base+'/?game=draft-run&board=daily'+(cube?'&set=powered-cube':''));await page.locator('.run-board').waitFor();
   assert.equal(await page.locator('.run-board-games a').count(),3);

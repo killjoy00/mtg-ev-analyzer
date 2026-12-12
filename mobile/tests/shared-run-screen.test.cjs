@@ -176,6 +176,7 @@ async function fixture(options = {}) {
       Share: { share: async (value) => calls.push(['share', value]) },
     },
     'react-native-safe-area-context': { SafeAreaView: host('SafeAreaView') },
+    'expo-clipboard': { setStringAsync: async value => { calls.push(['copy',value]); return true; } },
     '@/src/api/client': { ApiError: class ApiError extends Error {} },
     '@/src/api/guest': { ensureGuestSession: async () => sessionApi.readSession() },
     '@/src/api/account': {
@@ -441,7 +442,10 @@ test('a completed result uses server comparison and server environment in sharin
     assert.match(h.text(), /Opponent/);
     await h.press('Share Pack One result');
     const payload = h.calls.find(([kind]) => kind === 'share')[1].message;
-    assert.match(payload, /Powered Cube/);
+    assert.match(payload, /Powered Cube · Shared run/);
+    assert.doesNotMatch(payload, /Practice/);
+    await h.press('Copy result');
+    assert.equal(h.calls.find(([kind])=>kind==='copy')[1],payload);
     const link = payload.split('\n').at(-1);
     assert.equal(link, `https://packone.pro/open/shared/?id=${SHARE}`);
     assert.equal(h.count('start'), 0);
@@ -593,7 +597,9 @@ for (const [outcome, title] of [['win', 'You beat Fixture Creator'], ['tie', 'Yo
     assert.ok(message.includes(url));
     assert.match(message, /5\/8 creator picks matched/);
     assert.match(message, /6\/8 trophy picks matched/);
-    assert.doesNotMatch(message, /today’s|shared=/);
+    assert.doesNotMatch(message, /today’s|shared=|Practice|Card [ABC]/);
+    await h.press('Copy result');
+    assert.equal(h.calls.find(([kind])=>kind==='copy')[1],message);
     assert.equal(h.count('daily') + h.count('practice') + h.count('reroll'), 0);
   } finally { await h.close(); }
 });
