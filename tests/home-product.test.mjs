@@ -70,8 +70,22 @@ test('short Daily share links mark the visit as a result share and carry only th
  for(const [route,mode,label] of [['/d/','mixed','Draft Run'],['/d/c/','powered-cube','Powered Cube'],['/d/l/','latest','Latest Set']]){
   const html=fs.readFileSync(route.slice(1)+'index.html','utf8');
   assert.match(html,new RegExp('property="og:title" content="Pack One '+label+' Daily"'));
-  assert.match(html,/Play today’s Daily free, no account needed/);
-  assert.match(html,/property="og:image" content="https:\/\/packone\.pro\/share-daily-v1\.png"/);
+  const copy='Eight picks from trophy drafters. Play free. No account needed.';
+  const files={mixed:'share-daily-draft-run-v2.png','powered-cube':'share-daily-powered-cube-v2.png',latest:'share-daily-latest-set-v2.png'};
+  const alt='Pack One Daily '+label+'. '+copy;
+  const image='https://packone.pro/'+files[mode];
+  assert.ok(html.includes('property="og:description" content="'+copy+'"'));
+  assert.ok(html.includes('name="twitter:title" content="Pack One '+label+' Daily"'));
+  assert.ok(html.includes('name="twitter:description" content="'+copy+'"'));
+  assert.ok(html.includes('property="og:image" content="'+image+'"'));
+  assert.ok(html.includes('name="twitter:image" content="'+image+'"'));
+  assert.ok(html.includes('property="og:image:alt" content="'+alt+'"'));
+  assert.ok(html.includes('name="twitter:image:alt" content="'+alt+'"'));
+  assert.ok(html.includes('property="og:image:width" content="1200"'));
+  assert.ok(html.includes('property="og:image:height" content="461"'));
+  assert.ok(html.includes('property="og:image:type" content="image/png"'));
+  assert.ok(html.includes('name="twitter:card" content="summary_large_image"'));
+  assert.ok(html.includes('rel="canonical" href="https://packone.pro'+route+'"'));
   assert.match(html,/name="robots" content="noindex,nofollow"/);
   assert.ok(html.includes('property="og:url" content="https://packone.pro'+route+'"'));
   const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
@@ -104,7 +118,7 @@ test('short links keep their direct web fallback on mobile and supported app lin
  assert.equal(run(second,'?environment=latest&ref=result_share&d=bad&shared=ignored'),'https://packone.pro/?game=draft-run&daily=1&set=latest&ref=result_share');
 });
 test('share assets are complete PNGs with genuinely shallow banner dimensions',()=>{
- for(const [file,width,height] of [['social-preview-v6.png',1200,240],['pack-one-icon-v1.png',1024,1024],['share-daily-v1.png',1200,630]]){
+ for(const [file,width,height] of [['social-preview-v6.png',1200,240],['pack-one-icon-v1.png',1024,1024],['share-daily-v1.png',1200,630],['share-daily-draft-run-v2.png',1200,461],['share-daily-powered-cube-v2.png',1200,461],['share-daily-latest-set-v2.png',1200,461]]){
   const png=fs.readFileSync(file);
   assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
   assert.equal(png.readUInt32BE(16),width);
@@ -120,6 +134,14 @@ test('share assets are complete PNGs with genuinely shallow banner dimensions',(
   assert.equal(ended,true,'PNG must have an IEND chunk');
   assert.equal(offset,png.length,'PNG must have no trailing bytes');
   assert.ok(inflateSync(Buffer.concat(compressed)).length>width*height,'image data must decompress');
+ }
+});
+test('all three short Daily share images are distinct and legacy art stays separate',()=>{
+ const files=["share-daily-draft-run-v2.png","share-daily-powered-cube-v2.png","share-daily-latest-set-v2.png"];
+ const images=files.map(file=>fs.readFileSync(file));
+ for(let i=0;i<images.length;i++){
+  assert.notEqual(Buffer.compare(images[i],fs.readFileSync('share-daily-v1.png')),0);
+  for(let j=0;j<i;j++)assert.notEqual(Buffer.compare(images[i],images[j]),0);
  }
 });
 test('Daily hero and concise invitation match website and mobile',()=>{
