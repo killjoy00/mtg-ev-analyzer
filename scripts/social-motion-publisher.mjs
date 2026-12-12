@@ -164,7 +164,7 @@ export async function postMotionQuestion(fetcher,session,data,image,sponsor=null
  const day=data.publication_day,anchor=anchorDay(day);
  if(await getPost(fetcher,session,featuredBlueskyRkey(anchor))||await getPost(fetcher,session,debateQuestionRkey(anchor)))
   return {status:'skipped',reason:'legacy question already occupies this day'};
- const p=data.plan,text=creditedQuestion(p.morning,sponsor),credit=socialCreditFor(sponsor,'bluesky');
+ const p=data.plan,text=creditedQuestion(p,sponsor),credit=socialCreditFor(sponsor,'bluesky');
  return publishPost(fetcher,session,{rkey:motionRkey(day),record:{text,facets:debateFacets(text),langs:['en']},
   prepare:async()=>({embed:{$type:'app.bsky.embed.images',images:[{alt:credit?credit+'. '+p.alt:p.alt,image:await uploadImage(fetcher,session,{bytes:image,type:'image/jpeg'}),aspectRatio:{width:1200,height:1500}}]}})});
 }
@@ -172,7 +172,7 @@ export async function revealMotionQuestion(fetcher,session,data,{now=new Date(),
  const day=data.publication_day,p=data.plan;
  const q=await getPost(fetcher,session,motionRkey(day));
  if(!q)return {status:'skipped',reason:'no question'};
- if(!matchesQuestionCopy(q.value?.text,p.morning,{sponsored}))throw Error('Motion question does not match frozen decision');
+ if(!matchesQuestionCopy(q.value?.text,p,{sponsored}))throw Error('Motion question does not match frozen decision');
  const asked=Date.parse(q.value?.createdAt);
  if(!Number.isFinite(asked))throw Error('Motion question lacks a valid timestamp');
  if(now.getTime()-asked<REVEAL_DELAY_HOURS*3600000)return {status:'skipped',reason:'too soon'};
@@ -284,7 +284,7 @@ async function cli(){
   if(!data)throw Error('No frozen plan to render');
   const {renderMotionAssets}=await import('./render-social-motion-review.mjs');
   const sponsor=await readSocialSponsor();
-  if(sponsor)creditedQuestion(data.plan.morning,sponsor); // Reject overlong copy before rendering.
+  if(sponsor)creditedQuestion(data.plan,sponsor); // Reject overlong copy before rendering.
   try{return await renderMotionAssets(data.feature,data.plan,MOTION_OUT,{previewOnly:false,sponsor});}
   catch(error){if(sponsor)throw Error('Sponsored motion media failed its rendering or layout validation.');throw error;}
  }
