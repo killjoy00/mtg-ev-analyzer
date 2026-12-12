@@ -324,6 +324,15 @@ export async function requestScreenshotFixture<T>(
     if (scenario.includes('checking')) await new Promise(resolve => setTimeout(resolve, 30000));
     if (scenario.includes('error')) throw new Error('Controlled offline fixture.');
     const run = await readRun();
+    if (scenario === 'member-home-scores-all') {
+      return { ...clone(dailyStatus), day: today, player: { claimed: true },
+        latest_daily_set_name: 'A Long Verified Latest Set Name',
+        daily_history: [
+          { date: today, set_id: 'mixed', mode: 'draft_run', score: 93 },
+          { date: today, set_id: 'powered-cube', mode: 'draft_run', score: 100 },
+          { date: today, set_id: 'latest', mode: 'draft_run', score: 0 },
+        ] } as T;
+    }
     const environments = scenario.includes('all') ? ['mixed', 'powered-cube', 'latest'] : scenario.includes('partial') || run.complete ? ['mixed'] : [];
     return { ...clone(dailyStatus), day: today, player: { claimed: !guest }, daily_streak: scenario.includes('zero') || scenario === 'member-new' || guest ? 0 : 12,
       daily_history: environments.map(set_id => ({ date: today, set_id, mode: 'draft_run', score: run.complete ? run.score : 87 })) } as T;

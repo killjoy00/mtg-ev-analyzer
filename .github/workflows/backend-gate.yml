@@ -28,6 +28,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'worker/**'
+      - 'edge/gateway.mjs'
       - 'corpus/trophy-decks/**'
       - 'migrations/**'
       - '.github/scripts/maintain-serving-indexes.sql'

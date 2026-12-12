@@ -153,6 +153,41 @@ test('the gateway forwards only read requests for a deck to the owning-run handl
   let forwarded=null;
   const result=await gateway(new Request('https://api.packone.pro'+path+'?round=0',{headers:{'cf-connecting-ip':'192.0.2.1'}}),env,async url=>{forwarded=String(url);return Response.json({size:40});});
   assert.equal(result.status,200);assert.ok(forwarded.endsWith('/deck?round=0'));assert.equal(routeFamily(path),'draft_read');
+  const playerToken='p1_11111111-1111-4111-8111-111111111111.'+'a'.repeat(43);
+  const accountToken='b'.repeat(43);
+  // Exercise the actual mobile credential allowlists (not just a public GET).
+  for(const platform of ['ios','android']) {
+    for(const linked of [false,true]) {
+      const headers={'cf-connecting-ip':'192.0.2.1','x-pack1-mobile-session':playerToken,'x-pack1-client-platform':platform,
+        ...(linked?{'x-pack1-mobile-account':accountToken}:{})};
+      let calls=0;
+      const result=await gateway(new Request('https://api.packone.pro'+path+'?round=3',{headers}),env,async(url,options)=>{
+        calls++;
+        assert.ok(String(url).endsWith('/deck?round=3'));
+        assert.equal(options.method,'GET');
+        assert.equal(options.headers.get('authorization'),'Bearer '+playerToken);
+        assert.equal(options.headers.get('x-pack1-mobile-account'),linked?accountToken:null);
+        return Response.json({size:40});
+      });
+      assert.equal(result.status,200,platform+' '+(linked?'linked':'guest')+' deck request');
+      assert.equal(calls,1);
+      // The gateway must preserve backend owner/reveal authorization errors.
+      for(const status of [403,404]) {
+        const denied=await gateway(new Request('https://api.packone.pro'+path+'?round=3',{headers}),env,
+          async()=>Response.json({error:'Denied by owning-run handler'},{status}));
+        assert.equal(denied.status,status);
+      }
+      const post=await gateway(new Request('https://api.packone.pro'+path,{method:'POST',headers:{...headers,'content-type':'application/json'},body:'{}'}),env,()=>assert.fail('Read-only route'));
+      assert.equal(post.status,404);
+    }
+  }
+  for(const invalid of [
+    {'x-pack1-mobile-session':'bad'},
+    {'x-pack1-mobile-session':playerToken,'x-pack1-mobile-account':'bad'},
+  ]) {
+    const result=await gateway(new Request('https://api.packone.pro'+path+'?round=0',{headers:{'cf-connecting-ip':'192.0.2.1',...invalid}}),env,()=>assert.fail('Invalid credentials must not be forwarded'));
+    assert.equal(result.status,401);
+  }
   const post=await gateway(new Request('https://api.packone.pro'+path,{method:'POST',headers:{'cf-connecting-ip':'192.0.2.1','content-type':'application/json'},body:'{}'}),env,()=>assert.fail('Read-only route'));
   assert.equal(post.status,404);
 });

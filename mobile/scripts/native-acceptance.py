@@ -28,7 +28,7 @@ EDGE_ONLY = platform == 'android' and os.environ.get('PACKONE_ANDROID_EDGE_ONLY'
 EDGE_CASES = {
     'member-long-320-1', 'member-long-320-1.5', 'member-match-320-1.5',
     'member-long-600-1.5', 'member-long-840-1.5', 'actual-text-growth',
-    'guest-home', 'member-all-home', 'guest-large-tabs', 'member-large-tabs',
+    'guest-home', 'member-all-home', 'member-home-scores-all-home', 'member-home-scores-narrow', 'guest-large-tabs', 'member-large-tabs',
     'eight-pick-daily-and-final-review',
     'member-tabs-profile-settings-and-hardware-back',
     'insights-sparse-narrow-large-text',
@@ -249,6 +249,46 @@ def measure(logs, match=False):
     return {'layouts': layouts, 'text': texts}
 
 
+def measure_home_scores(logs):
+    records = {}
+    for line in logs.splitlines():
+        if 'PACKONE_HOME_SCORE' in line:
+            raw = line.split('PACKONE_HOME_SCORE', 1)[1]
+            record = json.loads(raw[raw.find('{'):raw.rfind('}')+1])
+            records[(record['environment'], record['part'], record['kind'])] = record
+    result = {}
+    for environment, expected in [('mixed', '93'), ('powered-cube', '100'), ('latest', '0')]:
+        def layout(part):
+            key = (environment, part, 'layout')
+            require(key in records, f'Missing home layout: {environment}/{part}')
+            return records[key]
+        meta, group = layout('meta'), layout('group')
+        require(group['x'] >= -1 and group['x']+group['width'] <= meta['width']+1,
+                f'{environment} score group overflows completion row')
+        require(group['y'] >= -1 and group['y']+group['height'] <= meta['height']+1,
+                f'{environment} score group clipped vertically')
+        result[environment] = {}
+        for part, expected_text in [('number', expected), ('suffix', '/100')]:
+            box = layout(part)
+            key = (environment, part, 'text')
+            require(key in records, f'Missing home text metrics: {environment}/{part}')
+            lines = records[key]['lines']
+            require(''.join(line['text'].strip() for line in lines) == expected_text,
+                    f'{environment} {part} text truncated')
+            require(box['x'] >= -1 and box['x']+box['width'] <= group['width']+1,
+                    f'{environment} {part} overflows score group')
+            require(box['y'] >= -1 and box['y']+box['height'] <= group['height']+1,
+                    f'{environment} {part} frame clipped vertically')
+            for line in lines:
+                require(line['x'] >= -1 and line['x']+line['width'] <= box['width']+1,
+                        f'{environment} {part} line overflows text frame')
+                require(line['y'] >= -1 and line['y']+line['height'] <= box['height']+2,
+                        f'{environment} {part} glyph line clipped vertically')
+            result[environment][part] = {'layout': box, 'lines': lines}
+    require('PACKONE_FONTS' in logs, 'Bundled fonts did not finish loading')
+    return result
+
+
 def measure_tabs(logs):
     records = {}
     for line in logs.splitlines():
@@ -366,7 +406,7 @@ if platform == 'android':
         manifest['actual_text_growth'] = {'normal_line_height': normal, 'large_line_height': large, 'ratio': large/normal}
     attempt('actual-text-growth', text_growth)
 
-    for scenario in ['guest', 'guest-returning', 'member-new', 'member-zero', 'member-partial', 'member-all', 'member-checking', 'member-error', 'elite']:
+    for scenario in ['guest', 'guest-returning', 'member-new', 'member-zero', 'member-partial', 'member-all', 'member-home-scores-all', 'member-checking', 'member-error', 'elite']:
         def home_scene(s=scenario):
             launch(s)
             xml, logs = snapshot(s+'-home')
@@ -376,8 +416,18 @@ if platform == 'android':
             require('DRAFT DECISION LAB' not in xml and 'Your last shared run' not in xml, 'Old home directory still visible')
             if s == 'member-checking':
                 require('0/3 complete' not in xml and '0-day streak' not in xml, 'Unknown progress shown as zero')
-            manifest['scenes'].append({'name': s+'-home', 'width_dp': 390, 'font_scale': 1, 'brand_metrics': measure_brand(logs)})
+            scene = {'name': s+'-home', 'width_dp': 390, 'font_scale': 1, 'brand_metrics': measure_brand(logs)}
+            if s == 'member-home-scores-all':
+                scene['home_score_metrics'] = measure_home_scores(logs)
+            manifest['scenes'].append(scene)
         attempt(scenario+'-home', home_scene)
+
+    def narrow_home_scores():
+        launch('member-home-scores-all', width=320, scale=1.5)
+        _, logs = snapshot('member-home-scores-narrow')
+        manifest['scenes'].append({'name': 'member-home-scores-narrow', 'width_dp': 320, 'font_scale': 1.5,
+                                  'home_score_metrics': measure_home_scores(logs)})
+    attempt('member-home-scores-narrow', narrow_home_scores)
 
     for scenario in ['guest', 'member']:
         def enlarged_navigation(s=scenario):
@@ -725,7 +775,7 @@ elif platform == 'ios':
         ios_metrics = {}
         for setting in ['large', 'accessibility-extra-extra-extra-large']:
             command('xcrun', 'simctl', 'ui', udid, 'content_size', setting)
-            scenes = [('guest','home'), ('guest','learn'), ('member','learn'), ('member-new','career'),
+            scenes = [('guest','home'), ('member-home-scores-all','home'), ('guest','learn'), ('member','learn'), ('member-new','career'),
                       ('member-long','feedback'), ('member-match','feedback'), ('member-zero','feedback')]
             if setting == 'large':
                 scenes += [('member-insights-sparse','insights'),
@@ -763,6 +813,10 @@ elif platform == 'ios':
                                         'PACKONE_LEARN_READY' in logs if screen == 'learn' and scenario != 'guest' else
                                         'PACKONE_ARTICLE_READY' in logs if screen in ['learn','how-to','about','support','privacy','terms','terms-licenses']
                                         else False)
+                        if scenario == 'member-home-scores-all' and screen == 'home':
+                            layout_ready = layout_ready and all(any('PACKONE_HOME_SCORE' in line and f'"environment":"{env}"' in line
+                                and f'"part":"{part}"' in line and '"kind":"text"' in line for line in logs.splitlines())
+                                for env in ['mixed', 'powered-cube', 'latest'] for part in ['number', 'suffix'])
                         if screen not in ['feedback','insights'] and setting != 'large':
                             layout_ready = layout_ready and '"kind":"bar"' in logs
                         ready = scene_ready and 'PACKONE_FONTS' in logs and layout_ready
@@ -782,6 +836,8 @@ elif platform == 'ios':
                         scene['headerless_tab'] = True
                     if screen == 'home':
                         scene['brand_metrics'] = measure_brand(logs)
+                        if scenario == 'member-home-scores-all':
+                            scene['home_score_metrics'] = measure_home_scores(logs)
                     if screen not in ['feedback','insights'] and setting != 'large':
                         scene['tab_metrics'] = measure_tabs(logs)
                         if label == 'iphone':

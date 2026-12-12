@@ -8,7 +8,7 @@ import { isTestFlightEnvironment } from '@/src/ads/isTestFlight';
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Linking, Platform, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type TextLayoutEvent } from 'react-native';
 import { Text } from '@/src/components/Text';
 import { config } from '@/src/config';
 
@@ -33,6 +33,14 @@ const brandMarkImage = require('../../assets/images/header-mark.png');
 
 function recordBrandLayout(label: string, event: LayoutChangeEvent) {
   if (config.screenshots.fixtures) console.info('PACKONE_BRAND', JSON.stringify({ label, ...event.nativeEvent.layout }));
+}
+
+// Preview-only evidence measures native glyph lines, not just React styles.
+function recordHomeScoreLayout(environment: DailyEnvironment, part: string, event: LayoutChangeEvent) {
+  if (config.screenshots.fixtures) console.info('PACKONE_HOME_SCORE', JSON.stringify({ environment, part, kind: 'layout', ...event.nativeEvent.layout }));
+}
+function recordHomeScoreText(environment: DailyEnvironment, part: string, event: TextLayoutEvent) {
+  if (config.screenshots.fixtures) console.info('PACKONE_HOME_SCORE', JSON.stringify({ environment, part, kind: 'text', lines: event.nativeEvent.lines.map(({ x, y, width, height, text }) => ({ x, y, width, height, text })) }));
 }
 
 function Brand() {
@@ -270,7 +278,23 @@ function HomeScreen() {
                   <View style={styles.dailyCardCopy}>
                     {startHere ? <Text style={styles.cardKicker}>START HERE</Text> : null}
                     <Text style={styles.dailyTitle}>{HOME_TITLES[environment]}</Text>
-                    {isComplete ? <Text style={styles.cardBody}>{environment === 'latest' && latestName ? `${latestName} · ` : ''}Complete · <Text style={styles.dailyScore}>{result?.score}</Text>/100</Text> : description ? <Text style={styles.cardBody}>{description}</Text> : null}
+                    {isComplete ? (
+                      <View style={styles.completionMeta} onLayout={event => recordHomeScoreLayout(environment, 'meta', event)}>
+                        <Text style={[styles.cardBody, styles.completionLabel]}>
+                          {`${environment === 'latest' && latestName ? `${latestName} · ` : ''}Complete${result?.score != null ? ' ·' : ''}`}
+                        </Text>
+                        {result?.score != null ? (
+                          <View style={styles.completionScore} onLayout={event => recordHomeScoreLayout(environment, 'group', event)}>
+                            <Text style={styles.dailyScore}
+                              onLayout={event => recordHomeScoreLayout(environment, 'number', event)}
+                              onTextLayout={event => recordHomeScoreText(environment, 'number', event)}>{result.score}</Text>
+                            <Text style={styles.cardBody}
+                              onLayout={event => recordHomeScoreLayout(environment, 'suffix', event)}
+                              onTextLayout={event => recordHomeScoreText(environment, 'suffix', event)}>/100</Text>
+                          </View>
+                        ) : null}
+                      </View>
+                    ) : description ? <Text style={styles.cardBody}>{description}</Text> : null}
                     {startHere ? <Text style={styles.statusText}>Free · No account required</Text> : null}
                   </View>
                   <Pressable
@@ -469,6 +493,11 @@ const styles = themedStyles(StyleSheet.create({
   utilityTitle: { color: colors.ink, fontSize: 22, fontWeight: '800' },
   cardKicker: { color: colors.accent, fontSize: 11, fontWeight: '800', letterSpacing: 0.8, flexShrink: 1 },
   progress: { color: colors.muted, fontSize: 12, fontWeight: '600' },
+  // Measure the score in its own native text layout. A larger Barlow glyph
+  // nested in the body font's fixed line height clips on iOS.
+  completionMeta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 4 },
+  completionLabel: { flexShrink: 1, maxWidth: '100%' },
+  completionScore: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', maxWidth: '100%' },
   dailyScore: { color: colors.ink, fontSize: 22, fontWeight: '800', fontVariant: ['tabular-nums'] },
   dailyTitle: { color: colors.ink, fontSize: 21, fontWeight: '800' },
   cardBody: { color: colors.muted, fontSize: 14, lineHeight: 20 },

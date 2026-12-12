@@ -153,11 +153,13 @@ test('files the backend gate never runs or names stay out of the domain selectio
   assert.ok(alone.reasons.includes('no backend domain selected'));
 });
 
-test('unowned files the backend gate imports or names still force the full suite', () => {
-  for (const path of ['edge/gateway.mjs']) {
-    const result = classifyBackendChanges(['worker/draft-run-pool.mjs', path], { map });
+test('shared gateway changes explicitly force the full backend suite', () => {
+  const path = 'edge/gateway.mjs';
+  for (const paths of [[path], ['worker/draft-run-pool.mjs', path]]) {
+    const result = classifyBackendChanges(paths, { map });
     assert.equal(result.fullSuite, true, path);
-    assert.ok(result.reasons.includes(`unmapped: ${path}`), path);
+    assert.deepEqual(result.domains, Object.keys(map.domains));
+    assert.ok(result.reasons.includes(`full-path: ${path}`), path);
   }
 });
 
