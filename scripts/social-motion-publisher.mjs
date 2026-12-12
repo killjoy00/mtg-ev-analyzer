@@ -13,7 +13,7 @@ import {featuredYoutubeMetadata,FEATURED_YOUTUBE_RECEIPT} from './publish-featur
 import {youtubeAccessToken,uploadVideo} from './upload-daily-short.mjs';
 import {assertFeaturedMorning,featureDbRows} from './generate-featured-pick.mjs';
 import {assertCurrentLivePublisher} from './post-daily-social.mjs';
-import {readSocialSponsor,socialCreditFor,socialCreditMask,creditedQuestion,creditedYoutubeMetadata,matchesQuestionCopy} from './social-sponsor-delivery.mjs';
+import {readSocialSponsor,socialCreditFor,creditedQuestion,creditedYoutubeMetadata,matchesQuestionCopy} from './social-sponsor-delivery.mjs';
 import {readFile,mkdir,writeFile,appendFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
@@ -48,19 +48,22 @@ export function verifyFrozen(data,day){
   throw Error('Frozen motion editorial plan does not match evidence');
  return data;
 }
+const baseReceipt=data=>({day:data.publication_day,source_day:data.feature.day,puzzle_id:data.feature.puzzle_id,digest:motionHash(data)});
 export function receiptRecord(data,sponsor=null){
- const f=data.feature;
- return {day:data.publication_day,source_day:f.day,puzzle_id:f.puzzle_id,digest:motionHash(data),
-  ...(sponsor?{social_digest:sponsor.digest,social_channels:socialCreditMask(sponsor)}:{})};
+ const base=baseReceipt(data);
+ // New reservations always carry a publication digest, whether or not
+ // sponsored. No private sponsor ID, name, revision or channel scope in
+ // the public ledger. Older unsponsored receipts remain readable.
+ return {...base,publication_digest:motionHash([base.digest,sponsor?.digest??null])};
 }
 export function parseMotionReceipt(comment){
  if(comment?.user?.login!=='github-actions[bot]'||typeof comment.body!=='string'||!comment.body.startsWith(keyPrefix))return null;
  const line=comment.body.split('\n')[0];
- const m=line.match(/^packone-motion-plan-v1:(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2}):([a-zA-Z0-9_-]{1,160}):([a-f0-9]{64})(?::([a-f0-9]{64}):(b|y|by))?$/);
+ const m=line.match(/^packone-motion-plan-v1:(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2}):([a-zA-Z0-9_-]{1,160}):([a-f0-9]{64})(?::([a-f0-9]{64}))?$/);
  if(!m)throw Error('Malformed trusted motion reservation');
  checkedFeatureDay(m[1]);checkedFeatureDay(m[2]);
  if(m[2]>=m[1]||m[2]<dayAgo(m[1],7))throw Error('Invalid motion reservation source');
- return {day:m[1],source_day:m[2],puzzle_id:m[3],digest:m[4],...(m[5]?{social_digest:m[5],social_channels:m[6]}:{})};
+ return {day:m[1],source_day:m[2],puzzle_id:m[3],digest:m[4],...(m[5]?{publication_digest:m[5]}:{})};
 }
 export function motionLedger({token,repo=REPO,fetcher=fetch}){
  if(repo!==REPO||!token)throw Error('Motion receipt ledger unavailable');
@@ -93,11 +96,12 @@ export function motionLedger({token,repo=REPO,fetcher=fetch}){
    const wanted=receiptRecord(data,sponsor),rows=await this.list(wanted.day);
    const found=rows.find(x=>x.day===wanted.day);
    if(found){
-    if(JSON.stringify(found)!==JSON.stringify(wanted))throw Error('Motion slot already reserved for a different decision');
+    if(!sponsor&&!found.publication_digest&&JSON.stringify(found)===JSON.stringify(baseReceipt(data)))return found;
+    if(JSON.stringify(found)!==JSON.stringify(wanted))throw Error('Motion slot already reserved for a different decision or publication fingerprint');
     return found;
    }
    if(rows.some(x=>x.puzzle_id===wanted.puzzle_id))throw Error('Motion puzzle has already been reserved');
-   const c=await api(root,{body:keyPrefix+[wanted.day,wanted.source_day,wanted.puzzle_id,wanted.digest,...(wanted.social_digest?[wanted.social_digest,wanted.social_channels]:[])].join(':')+'\nNon-secret closed-Daily identity and frozen plan hash; no voting results.'});
+   const c=await api(root,{body:keyPrefix+[wanted.day,wanted.source_day,wanted.puzzle_id,wanted.digest,wanted.publication_digest].join(':')+'\nNon-secret closed-Daily identity and frozen plan hash; no voting results.'});
    if(!Number.isSafeInteger(c?.id))throw Error('Motion reservation not acknowledged');
    return wanted;
   }
@@ -110,7 +114,7 @@ export async function readFrozen(day,{read=readFile,dir=MOTION_CACHE}={}){
  return verifyFrozen(JSON.parse(raw),day);
 }
 const assertReservation=(data,reservation)=>{
- if(!reservation||JSON.stringify(receiptRecord(data))!==JSON.stringify(Object.fromEntries(Object.entries(reservation).filter(([k])=>!['social_digest','social_channels'].includes(k)))))throw Error('Motion frozen plan differs from durable reservation');
+ if(!reservation||JSON.stringify(baseReceipt(data))!==JSON.stringify(Object.fromEntries(Object.entries(reservation).filter(([k])=>k!=='publication_digest'))))throw Error('Motion frozen plan differs from durable reservation');
 };
 const result=(f,p)=>({feature:f,plan:p,publication_day:f.publication_day});
 export async function prepareMotion({env=process.env,now=new Date(),fetcher=fetch,read=readFile,rowsFor=featureDbRows,ledger=null}={}){
@@ -258,7 +262,7 @@ export async function revealMotion({env=process.env,now=new Date(),fetcher=fetch
    const data=await readFrozen(d,{read});
    if(!data)throw Error('Question exists but frozen plan missing');
    assertReservation(data,reservation);
-   const r=await revealMotionQuestion(fetcher,session,data,{now,sponsored:reservation.social_channels?.includes('b')===true});
+   const r=await revealMotionQuestion(fetcher,session,data,{now,sponsored:!!reservation.publication_digest&&reservation.publication_digest!==receiptRecord(data).publication_digest&&q.value?.text!==data.plan.morning});
    outcomes.push({day:d,status:r.status});
    if(['posted','already-posted'].includes(r.status))await markers.record(FORMAT_MARKERS.blueskyDebate,anchorDay(d));
   }catch(e){errors.push(d+': '+String(e.message||'failed').replace(/https?:\/\/\S+/g,'[redacted]'));}
