@@ -2166,7 +2166,9 @@ const styles = themedStyles(StyleSheet.create({
   resultReviewScore: { color: colors.ink, fontSize: 18, fontWeight: '800' },
   resultPage: { padding: spacing.md, paddingTop: spacing.md, paddingBottom: spacing.xxl, gap: 12, alignSelf: 'center', width: '100%', maxWidth: 980 },
   scoreBlock: { borderTopWidth: 3, borderColor: colors.accent, backgroundColor: colors.surface, padding: spacing.sm },
-  score: { color: colors.ink, fontSize: 56, lineHeight: 60, fontWeight: '800', letterSpacing: -2 },
+  // Use the loaded display font's natural line metrics: a tight explicit line
+  // height (or negative tracking) can clip large score glyphs on iOS.
+  score: { color: colors.ink, fontSize: 56, fontWeight: '800' },
   scoreMeta: { color: colors.muted, fontSize: 15, fontWeight: '700' },
   resultBody: { color: colors.muted, fontSize: 15, lineHeight: 22 },
   guestNote: { borderTopWidth: 1, borderColor: colors.line, paddingTop: spacing.md, gap: spacing.xs },
