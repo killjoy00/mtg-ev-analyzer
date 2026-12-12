@@ -218,6 +218,11 @@ test('unsigned Gradle cache is main-seeded, PR-read-only, and excludes signing m
 
 test('exact-main RC treats main movement as stale evidence, not a build failure', () => {
   const mainRc = readFileSync('.github/workflows/mobile-exact-main-rc.yml','utf8');
+  assert.ok(mainRc.split('  workflow_dispatch:')[0].includes("      - '.github/mobile-exact-main-rc-request.json'"));
+  assert.ok(mainRc.includes('branches: [main]'));
+  for (const release of ['ios-testflight','android-production-bundle']) {
+    assert.ok(!readFileSync('.github/workflows/'+release+'.yml','utf8').includes('mobile-exact-main-rc-request.json'));
+  }
   assert.match(mainRc, /id: freshness/);
   assert.match(mainRc, /echo "current=false" >> "\$GITHUB_OUTPUT"/);
   assert.match(mainRc, /if: steps\.freshness\.outputs\.current == 'true'/);
