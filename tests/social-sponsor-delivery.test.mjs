@@ -81,3 +81,16 @@ test('sponsored renders cannot leak through the public workflow cache or artifac
  assert.match(publisher,/manifest\.social_credit_digest\?\?null/);
  assert.match(publisher,/await receipts\.markPosted\(slot,key,claim\);\s+if\(socialCreditFor/);
 });
+
+test('protected provider verification returns only sanitized status, not private metric values',async()=>{
+ const {verifySocialReporting}=await import('../scripts/verify-social-reporting.mjs');
+ const configured={PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID:'fixture',PACKONE_YOUTUBE_ANALYTICS_CLIENT_SECRET:'fixture',PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN:'fixture',PACKONE_BLUESKY_REPORT_HANDLE:'fixture.bsky.social'};
+ const data=await verifySocialReporting({env:configured,now,
+  shortReport:async()=>({statistics_available:true,analytics_available:true,latest_channel_day_available:true,videos:[{id:'private-id',title:'private title',lifetime_views:1234}]}),
+  inventoryReport:async()=>[{channel:'youtube',status:'available',metrics:{views:1234}},{channel:'bluesky',status:'unavailable',error:'private provider response'}]
+ });
+ assert.deepEqual(data,{youtube_video_statistics:'available',youtube_analytics:'available',youtube_channel_day:'available',youtube_public_evidence:'available',bluesky_public_evidence:'unavailable'});
+ assert.doesNotMatch(JSON.stringify(data),/1234|private|fixture/);
+ const off=await verifySocialReporting({env:{},now,shortReport:()=>{throw Error('unexpected')},inventoryReport:()=>{throw Error('unexpected')}});
+ assert.ok(Object.values(off).every(v=>v==='not_configured'));
+});
