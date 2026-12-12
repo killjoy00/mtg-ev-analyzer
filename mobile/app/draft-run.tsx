@@ -1583,7 +1583,7 @@ function DraftRunScreen({
               </Pressable>
               {copyMessage?<Text accessibilityLiveRegion="polite" style={styles.resultBody}>{copyMessage}</Text>:null}
               {daySet ? (
-                <Pressable accessibilityRole="button" onPress={() => setShareScope((value) => value === 'day' ? 'run' : 'day')} style={styles.inlineLink}>
+                <Pressable accessibilityRole="button" onPress={() => setShareScope((value) => value === 'day' ? 'run' : 'day')} style={styles.resultLink}>
                   <Text style={styles.inlineLinkText}>{shareDay ? 'Share just this Daily' : 'Share all 3 Dailies'}</Text>
                 </Pressable>
               ) : null}
@@ -1608,7 +1608,7 @@ function DraftRunScreen({
             <Text style={styles.primaryButtonText}>{primary.label}</Text>
           </Pressable>
           {nextDaily && !creatorChallenge ? (
-            <Pressable accessibilityRole="button" onPress={back.go} style={styles.inlineLink}>
+            <Pressable accessibilityRole="button" onPress={back.go} style={styles.resultLink}>
               <Text style={styles.inlineLinkText}>All Dailies</Text>
             </Pressable>
           ) : null}
@@ -2151,6 +2151,8 @@ const styles = themedStyles(StyleSheet.create({
   choiceStatValue: { color: colors.ink, fontSize: 13, lineHeight: 18, fontWeight: '700' },
   revealSection: { borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, padding: 12, gap: spacing.sm },
   inlineLink: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
+  // A content-sized link can lose its last word to native text rounding.
+  resultLink: { minHeight: 44, justifyContent: 'center', alignSelf: 'stretch' },
   inlineLinkText: { color: colors.accentDark, fontSize: 14, lineHeight: 20, fontWeight: '800', textDecorationLine: 'underline' },
   trophyRecord: { borderTopWidth: 1, borderColor: colors.line, paddingTop: spacing.sm, gap: spacing.xs },
   trophyRecordLead: { color: colors.ink, fontSize: 15, lineHeight: 22, fontWeight: '700' },
