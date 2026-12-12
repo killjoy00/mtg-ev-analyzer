@@ -427,6 +427,14 @@ if platform == 'android':
         _, logs = snapshot('member-home-scores-narrow')
         manifest['scenes'].append({'name': 'member-home-scores-narrow', 'width_dp': 320, 'font_scale': 1.5,
                                   'home_score_metrics': measure_home_scores(logs)})
+        # At enlarged text only the first completed row fits on screen.
+        # Capture each remaining real score after scrolling, in addition to
+        # requiring all three native text/frame measurements above.
+        for value in ['0', '100']:
+            reveal(value, exact=True)
+            xml, _ = snapshot('member-home-scores-narrow-' + value)
+            require(visible_bounds(ET.fromstring(xml), value, exact=True),
+                    f'Completed home score {value} was not visible in the capture')
     attempt('member-home-scores-narrow', narrow_home_scores)
 
     for scenario in ['guest', 'member']:
@@ -465,7 +473,7 @@ if platform == 'android':
         tap('See result', exact=True)
         # Today's status shows only the Draft Run done, so the result offers
         # the next unfinished Daily first and All Dailies as the way home.
-        reveal('Play Daily Powered Cube', exact=True)
+        reveal('Play Daily Latest Set', exact=True)
         snapshot('journey-result-next-daily')
         tap('All Dailies', exact=True)
         xml, _ = snapshot('journey-home')
@@ -594,10 +602,10 @@ if platform == 'android':
 
     def native_insights_versions():
         launch('member-insights-versions', 'insights', 390)
-        reveal('Scoring or card-pool versions changed')
+        reveal('Scoring or the card pool changed')
         xml, logs = snapshot('insights-noncomparable-scores')
         require('PACKONE_INSIGHTS_READY' in logs, 'Version-boundary review never rendered')
-        require('cannot be read as one continuous trend' in xml,
+        require('earlier and later scores aren’t directly comparable.' in xml,
                 'Incompatible score history is not marked')
 
     attempt('insights-visible-historical-version-limitation', native_insights_versions)
@@ -675,7 +683,7 @@ if platform == 'android':
         launch('guest-shared', 'shared')
         tap('Sign in to play this run', exact=True)
         sign_in('reviewer@packone.example')
-        tap('Play or resume this run', exact=True)
+        tap('Play this run', exact=True)
         top()
         tap('Pick Hero in Training')
         tap('Confirm pick', exact=True)
