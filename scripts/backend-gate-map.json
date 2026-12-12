@@ -16,6 +16,7 @@
     "worker/request-json.mjs",
     "worker/request-limits.mjs",
     "worker/ingress-auth.mjs",
+    "edge/gateway.mjs",
     "worker/release.mjs",
     "worker/neon-trigger.mjs",
     "worker/origin-telemetry.mjs",
