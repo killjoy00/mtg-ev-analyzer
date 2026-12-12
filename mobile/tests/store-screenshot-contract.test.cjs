@@ -271,3 +271,33 @@ test('App Store screenshot upload is protected, source-pinned, and non-submittin
   assert.ok(Number.isSafeInteger(request.screenshotRunId) && request.screenshotRunId > 0);
   assert.match(request.screenshotHeadSha, /^[a-f0-9]{40}$/);
 });
+
+test('preview Daily and Practice picks retain the submitted puzzle and card on every round', async () => {
+  const { compileModule } = require('./support/compile-module.cjs');
+  const storage = new Map();
+  const fixture = compileModule('src/screenshots/fixtures.ts', {
+    '@/src/screenshots/storage': {
+      getItemAsync: async key => storage.get(key),
+      setItemAsync: async (key, value) => storage.set(key, value),
+      deleteItemAsync: async key => storage.delete(key),
+    },
+    '@/src/screenshots/session': { readScreenshotSession: async () => ({}) },
+    '@/src/screenshots/insights': {},
+    '@/src/config': { config: { screenshots: { fixtures: true } } },
+    '@/src/dailyClock': { pacificDay: () => '2026-12-12' },
+  });
+  const post = (path, body) => fixture.requestScreenshotFixture('/draft/v1/runs' + path, { method: 'POST', body });
+  for (const daily of [true, false]) {
+    await fixture.configureScreenshotScenario('guest');
+    let run = await post('', { daily });
+    for (let round = 0; round < 8; round++) {
+      const puzzleId = run.current.puzzle_id;
+      const cardId = run.current.candidates[round % 2].id;
+      run = await post('/' + run.id + '/pick', { round, revision: run.revision, puzzleId, cardId });
+      assert.equal(run.answers[round].puzzle.puzzle_id, puzzleId);
+      assert.equal(run.answers[round].selectedId, cardId);
+      assert.equal(run.complete, round === 7);
+    }
+    assert.equal(new Set(run.answers.map(answer => answer.puzzle.puzzle_id)).size, 8);
+  }
+});

@@ -267,7 +267,15 @@ def measure_home_scores(logs):
                 f'{environment} score group overflows completion row')
         require(group['y'] >= -1 and group['y']+group['height'] <= meta['height']+1,
                 f'{environment} score group clipped vertically')
-        result[environment] = {}
+        action = layout('action')
+        action_lines = records[(environment, 'action', 'text')]['lines']
+        require(''.join(''.join(line['text'].split()) for line in action_lines) == 'Viewresult',
+                f'{environment} incomplete View result label')
+        for line in action_lines:
+            require(line['x'] >= -1 and line['x'] + line['width'] <= action['width'] + 1 and
+                    line['y'] >= -1 and line['y'] + line['height'] <= action['height'] + 2,
+                    f'{environment} View result extends beyond its text frame')
+        result[environment] = {'action': {'layout': action, 'lines': action_lines}}
         for part, expected_text in [('number', expected), ('suffix', '/100')]:
             box = layout(part)
             key = (environment, part, 'text')
@@ -824,7 +832,7 @@ elif platform == 'ios':
                         if scenario == 'member-home-scores-all' and screen == 'home':
                             layout_ready = layout_ready and all(any('PACKONE_HOME_SCORE' in line and f'"environment":"{env}"' in line
                                 and f'"part":"{part}"' in line and '"kind":"text"' in line for line in logs.splitlines())
-                                for env in ['mixed', 'powered-cube', 'latest'] for part in ['number', 'suffix'])
+                                for env in ['mixed', 'powered-cube', 'latest'] for part in ['number', 'suffix', 'action'])
                         if screen not in ['feedback','insights'] and setting != 'large':
                             layout_ready = layout_ready and '"kind":"bar"' in logs
                         ready = scene_ready and 'PACKONE_FONTS' in logs and layout_ready

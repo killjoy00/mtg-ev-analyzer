@@ -307,7 +307,9 @@ function HomeScreen() {
                       pressed && styles.pressed,
                     ]}
                   >
-                    <Text style={isComplete ? styles.secondaryButtonText : styles.primaryButtonText}>
+                    <Text style={isComplete ? styles.secondaryButtonText : styles.primaryButtonText}
+                      onLayout={isComplete && config.screenshots.fixtures ? event => recordHomeScoreLayout(environment, 'action', event) : undefined}
+                      onTextLayout={isComplete && config.screenshots.fixtures ? event => recordHomeScoreText(environment, 'action', event) : undefined}>
                       {isComplete ? 'View result' : 'Play'}
                     </Text>
                   </Pressable>
@@ -520,7 +522,7 @@ const styles = themedStyles(StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  secondaryButtonText: { color: colors.accentDark, fontSize: 15, lineHeight: 21, fontWeight: '800', textAlign: 'center' },
+  secondaryButtonText: { alignSelf: 'stretch', flexShrink: 0, color: colors.accentDark, fontSize: 15, fontWeight: '800', textAlign: 'center' },
 }));
 
 export default withAppTheme(HomeScreen);
