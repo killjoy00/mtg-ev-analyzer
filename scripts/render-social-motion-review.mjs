@@ -303,7 +303,7 @@ export async function renderMotionReview({fixture='tests/fixtures/social-debate-
  try{
   for(const f of selected){
    const plan=editorialPlan(f,oracle);
-   const sponsor=fixtureSponsor?{channels:['bluesky','youtube'],credit:'Sponsored by '+('Fictional Community Card Shop '.repeat(3)).trim().slice(0,80),digest:'f'.repeat(64)}:null;
+   const sponsor=fixtureSponsor?{channels:['bluesky','youtube'],credit:'Sponsored by '+('Fictional Community Card Shop '.repeat(3)).slice(0,80).trim(),digest:'f'.repeat(64)}:null;
    const result=await renderOne({f,plan,fonts,logo,browser,out:resolve(out,f.day),sponsor});
    summary.push(result);console.log(JSON.stringify(result));
   }
