@@ -84,9 +84,9 @@ test('Play never retries with a review-canceling commit',async()=>{
 test('protected main-only single-provider trigger',()=>{
   const workflow=readFileSync('.github/workflows/store-listing-copy.yml','utf8');
   assert.match(workflow,/environment: pack-one-mobile-release/);
-  assert.match(workflow,/refs\\/heads\\/main/);
-  assert.match(workflow,/store-listing-copy-request\\.json/);
-  assert.match(workflow,/steps\\.scope\\.outputs\\.platform == 'apple'/);
-  assert.match(workflow,/steps\\.scope\\.outputs\\.platform == 'google-play'/);
+  assert.match(workflow,/refs\/heads\/main/);
+  assert.match(workflow,/store-listing-copy-request\.json/);
+  assert.match(workflow,/steps\.scope\.outputs\.platform == 'apple'/);
+  assert.match(workflow,/steps\.scope\.outputs\.platform == 'google-play'/);
   assert.doesNotMatch(workflow,/workflow_dispatch:|pull_request:/);
 });

@@ -9,16 +9,16 @@ export function validate(spec=requestSpec,c=copy){
   const {apple,googlePlay,locale}=c;
   if(JSON.stringify(Object.keys(spec).sort())!==JSON.stringify(['appleVersion','locale','operation','platform','reason']))throw Error('Unexpected request keys');
   if(spec.operation!=='update-en-us-store-listing-copy'||spec.locale!=='en-US'||locale!==spec.locale||!['apple','google-play'].includes(spec.platform)||typeof spec.reason!=='string'||!spec.reason.trim())throw Error('Invalid request');
-  if(spec.platform==='apple'&&(!/^\\d+\\.\\d+$/.test(spec.appleVersion)||spec.appleVersion!==apple.version))throw Error('Unpinned Apple version');
+  if(spec.platform==='apple'&&(!/^\d+\.\d+$/.test(spec.appleVersion)||spec.appleVersion!==apple.version))throw Error('Unpinned Apple version');
   if(spec.platform==='google-play'&&spec.appleVersion!==null)throw Error('Google request must not target Apple');
   if(apple.name!=='Pack One'||apple.subtitle!=='Daily Limited Draft Challenge'||googlePlay.title!=='Pack One: Draft Challenge')throw Error('Unexpected title/subtitle');
   for(const [v,max] of [[apple.name,30],[apple.subtitle,30],[apple.promotionalText,170],[apple.keywords,100],[apple.description,4000],[googlePlay.title,30],[googlePlay.shortDescription,80],[googlePlay.fullDescription,4000]])if(typeof v!=='string'||!v.trim()||Buffer.byteLength(v,'utf8')>max)throw Error('Invalid copy length');
   for(const k of ['pack1','pack 1','p1p1'])if(!apple.keywords.split(',').includes(k))throw Error('Missing search alias');
-  if(/\\b(model|models)\\b/i.test(apple.description+' '+googlePlay.fullDescription+' '+apple.promotionalText))throw Error('Owner excluded model wording');
-  if(/\\b(decklist|rarity|sets|magic|mtg|wizards)\\b/i.test(apple.keywords))throw Error('Unapproved keyword');
+  if(/\b(model|models)\b/i.test(apple.description+' '+googlePlay.fullDescription+' '+apple.promotionalText))throw Error('Owner excluded model wording');
+  if(/\b(decklist|rarity|sets|magic|mtg|wizards)\b/i.test(apple.keywords))throw Error('Unapproved keyword');
   for(const d of [apple.description,googlePlay.fullDescription])for(const phrase of ['Eight picks. What would you take?','Three free Dailies every day','No account needed to play.','100 points','up to 95 points',"Scores aren't win rates",'Unlimited regular Draft Run practice','Unlimited Powered Cube practice','Custom Practice','Pack One is unofficial and is not endorsed by Wizards of the Coast.','https://packone.pro/terms/'])if(!d.includes(phrase))throw Error('Missing approved copy element');
   if(!apple.description.includes('https://www.apple.com/legal/internet-services/itunes/dev/stdeula/'))throw Error('Apple EULA missing');
-  if(/\\bAndroid\\b|Google Play/.test(apple.description))throw Error('Cross-store wording');
+  if(/\bAndroid\b|Google Play/.test(apple.description))throw Error('Cross-store wording');
 }
 async function http(url,token,{method='GET',body}={}){
   const r=await fetch(url,{method,headers:{Authorization:'Bearer '+token,Accept:'application/json',...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
