@@ -38,7 +38,7 @@ function run(environment, { complete = false, day = TODAY } = {}) {
 const status = (environments) => ({ day: TODAY, capabilities: [], player: { claimed: false }, daily_streak: 3,
   daily_history: environments.map((environment) => ({ date: TODAY, set_id: environment, mode: 'draft_run', score: 70, run_id: IDS[environment] })) });
 
-async function fixture({ practice = null, environment = 'mixed', guest = false, dailyStatus = status(['mixed']), day = TODAY, simulateRollover = false, stopBeforeConfirm = false, offlineRollover = false, rejectRanking = false } = {}) {
+async function fixture({ practice = null, environment = 'mixed', guest = false, dailyStatus = status(['mixed']), day = TODAY, simulateRollover = false, stopBeforeConfirm = false, offlineRollover = false, rejectRanking = false, platform = 'android', fontScale = 1, finalScore = 70 } = {}) {
   const calls = { share: [], copy: [], replace: [], push: [], dismiss: [], runs: [], starts: [], practiceStarts: [], picks: 0, ranks: [] };
   let ranked = false;
   const practiceRun = (complete) => ({ ...run('mixed', { complete, day: null }), ...practice?.run });
@@ -61,8 +61,8 @@ async function fixture({ practice = null, environment = 'mixed', guest = false, 
     'expo-haptics': { selectionAsync: async () => {}, notificationAsync: async () => {}, NotificationFeedbackType: { Success: 'success' } },
     'expo-image': { Image },
     'expo-router': { router: { push: (value) => calls.push.push(value), replace: (value) => calls.replace.push(value), dismissTo: (value) => calls.dismiss.push(value) }, useLocalSearchParams: () => practice?.params ?? ({ environment }), useFocusEffect(callback) { React.useEffect(callback, [callback]); } },
-    'react-native': { AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) }, useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }), AccessibilityInfo: { announceForAccessibility() {} },
-      ActivityIndicator: host('ActivityIndicator'), KeyboardAvoidingView: host('KeyboardAvoidingView'), Modal: host('Modal'), Platform: { OS: 'android' },
+    'react-native': { AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) }, useWindowDimensions: () => ({ width: 390, height: 844, fontScale }), AccessibilityInfo: { announceForAccessibility() {} },
+      ActivityIndicator: host('ActivityIndicator'), KeyboardAvoidingView: host('KeyboardAvoidingView'), Modal: host('Modal'), Platform: { OS: platform },
       Pressable: host('Pressable'), ScrollView, Share: { share: async (value) => { calls.share.push(value.message); } }, Linking: { openURL: async () => {} },
       StyleSheet: { create: (value) => value, absoluteFill: {} }, Text: host('Text'), TextInput: host('TextInput'), View: host('View') },
     'react-native-safe-area-context': { SafeAreaView: host('SafeAreaView') },
@@ -89,7 +89,7 @@ async function fixture({ practice = null, environment = 'mixed', guest = false, 
       },
       startPracticeDraftRun: async (_session, options) => { if (!practice) throw new Error('not used'); calls.practiceStarts.push(options); return practiceRun(false); },
       loadDraftRun: async (id) => { calls.runs.push(id); return { ...run(Object.keys(IDS).find((key) => IDS[key] === id), { complete: true }), leaderboard_eligible: ranked && id === IDS[environment] }; },
-      submitDraftRunPick: async () => { calls.picks++; return practice ? practiceRun(true) : run(environment, { complete: true, day }); },
+      submitDraftRunPick: async () => { calls.picks++; return practice ? practiceRun(true) : { ...run(environment, { complete: true, day }), score: finalScore }; },
       submitDraftRunDecisionReport: async () => ({ ok: true }),
       rerollDraftRun: async () => { throw new Error('not used'); },
       loadDailyStatus: async () => dailyStatus,
@@ -147,6 +147,25 @@ test('a Daily result shares a dated message and the short Daily link, never a "b
     assert.match(screen.text(), /Your final score is the average of your\s+8\s+picks/);
     assert.match(screen.text(), /Other picks earn up to 95 points, depending on how strongly the model supports them relative to its top pick/);
   } finally { await screen.close(); }
+});
+
+test('completed run score uses natural font metrics without clipping constraints on iOS', async () => {
+  for (const [finalScore, fontScale] of [[88, 1], [100, 1.6]]) {
+    const screen = await fixture({ platform: 'ios', finalScore, fontScale });
+    try {
+      const score = screen.root.root.findAll(node => node.type === 'Text'
+        && node.props.style?.fontSize === 56 && rendered(node) === String(finalScore));
+      assert.equal(score.length, 1, 'the large final score is rendered');
+      const { style } = score[0].props;
+      for (const key of ['lineHeight', 'height', 'maxHeight', 'letterSpacing']) {
+        assert.equal(style[key], undefined, `score must not constrain its natural glyph metrics with ${key}`);
+      }
+      assert.notEqual(style.overflow, 'hidden');
+      assert.notEqual(score[0].props.allowFontScaling, false, 'respect system text scaling');
+      assert.equal(score[0].props.numberOfLines, undefined);
+      assert.match(screen.text(), /\/100 · You matched/);
+    } finally { await screen.close(); }
+  }
 });
 
 test('signed-in unranked Daily can explicitly submit and confirm a score', async () => {
