@@ -1,6 +1,6 @@
 {
   "operation": "deploy-secure-auth",
-  "reason": "Deploy owner-authorized YouTube and sponsorship reporting reconciliation (#2119, #2117, #2125, #2126) through the existing serialized development-first protected release. Apply reviewed additive presenting and social-scope migrations and verify optional read-only provider connectivity. Preserve all current persistent modes, sponsorship delivery off and social attribution dormant; no campaign booking, activation, publication, backfill, receipt reset or mobile store submission.",
+  "reason": "Deploy the owner-approved Admin Daily sharing report from #2135 through the development-first protected release. Match website sharers to website finishers and report supported app actions separately. Preserve all existing modes, sponsorship delivery off, provider settings, reminder and results approvals. No schema changes or app distribution.",
   "google_play": "checkout",
   "player_daily_selection": "on",
   "player_daily_content": "on"
