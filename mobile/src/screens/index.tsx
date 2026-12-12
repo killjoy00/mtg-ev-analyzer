@@ -281,7 +281,7 @@ function HomeScreen() {
                     {isComplete ? (
                       <View style={styles.completionMeta} onLayout={event => recordHomeScoreLayout(environment, 'meta', event)}>
                         <Text style={[styles.cardBody, styles.completionLabel]}>
-                          {environment === 'latest' && latestName ? `${latestName} · ` : ''}Complete{result?.score != null ? ' ·' : ''}
+                          {`${environment === 'latest' && latestName ? `${latestName} · ` : ''}Complete${result?.score != null ? ' ·' : ''}`}
                         </Text>
                         {result?.score != null ? (
                           <View style={styles.completionScore} onLayout={event => recordHomeScoreLayout(environment, 'group', event)}>
