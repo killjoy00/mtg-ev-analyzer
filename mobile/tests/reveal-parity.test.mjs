@@ -19,6 +19,7 @@ const { gameDateKey } = await import('../../game-date.mjs');
 const reveal = native('src/reveal.ts');
 const drafter = native('src/trophyDrafter.ts');
 const share = native('src/dailyShare.ts');
+const clock = native('src/dailyClock.ts');
 const guides = native('src/setGuides.ts');
 
 const ranking = [
@@ -93,6 +94,38 @@ test('trophy drafter facts and sentences match draft-run-feedback.mjs', () => {
 const day = '2026-11-07';
 const runAnswers = [100, 90, 70, 30, 0, 100, 86, 60].map((score, index) => ({ score, historicalMatch: index === 0 || index === 5 }));
 const completeRun = (environment, overrides = {}) => ({ id: `${environment}-run`, environment, day, score: 67, complete: true, run_length: 8, answers: runAnswers, ...overrides });
+
+test('short game dates use the saved Pacific day, including DST and missing dates', () => {
+  for (const [instant, expected, label] of [
+    ['2026-03-08T07:59:00Z','2026-03-07','Mar 7'],
+    ['2026-03-08T08:00:00Z','2026-03-08','Mar 8'],
+    ['2026-11-01T06:59:00Z','2026-10-31','Oct 31'],
+    ['2026-11-01T07:00:00Z','2026-11-01','Nov 1'],
+    ['2026-12-12T07:59:00Z','2026-12-11','Dec 11'],
+    ['2026-12-12T08:00:00Z','2026-12-12','Dec 12'],
+  ]) {
+    assert.equal(clock.pacificDay(new Date(instant)), expected);
+    assert.equal(share.shareDate(expected), label);
+    assert.equal(webShare.shareDate(expected), label);
+  }
+  for(const invalid of [null, undefined, '', '2026-02-30', '2026-13-01']) {
+    assert.equal(share.shareDate(invalid), '');
+    assert.equal(webShare.shareDate(invalid), '');
+  }
+});
+
+test('creator, friend and Practice shares agree across platforms without spoilers', () => {
+  const run = completeRun('mixed', { day: null, score: 0 });
+  const creator = { ...run, comparison: { kind: 'creator', name: 'Fixture Creator', creator_matches: 0, trophy_matches: 0 } };
+  const friend = { ...run, comparison: { kind: 'friend', name: 'Fixture Friend', exact: true } };
+  for (const [item, pattern] of [[creator, /trying to beat Fixture Creator[\s\S]*0\/8 creator picks matched · 0\/8 trophy picks matched/], [friend, /Shared run/], [run, /Practice/]]) {
+    const text = webShare.draftRunShareText(item);
+    assert.match(text, pattern);
+    assert.equal(share.draftRunShareText(item), text);
+    assert.match(text, /0\/100/);
+    if(item !== run) assert.doesNotMatch(text, /Practice/);
+  }
+});
 
 test('Daily share text and short links match share-cards.mjs', () => {
   for (const environment of ['mixed', 'powered-cube', 'latest', 'unknown']) {

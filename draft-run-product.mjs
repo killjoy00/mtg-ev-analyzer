@@ -1,6 +1,6 @@
 import {draftRunLength} from './draft-run-format.mjs';
 import { accountCsrfToken, ensurePackSession, firstPartyAuthEnabled, hasAccountSession, loadDailyStatus, storedAccountToken } from './growth-api.mjs';
-import { dailySetRunIds, dailySetShareRuns, dailySetShareText, dailyShareUrl, draftRunShareText, shareDailySet, shareDraftRunCard, shareDate } from './share-cards.mjs';
+import { dailySetRunIds, dailySetShareRuns, dailySetShareText, dailyShareUrl, draftRunShareText, shareDailySet, shareDraftRunCard, shareDate } from './share-cards.mjs?v=1';
 import {openCardViewer,faceIndicatorMarkup} from './card-viewer.mjs?v=2';
 import { trackEvent } from './retention-events.mjs';
 import {decisionClock} from './decision-clock.mjs';
@@ -215,7 +215,8 @@ function rankingStateMarkup(value=run) {
 // One compact block: set and pick on the first line, mode and ranking on the
 // second, round progress last. The step bar already shows the round.
 function runHeading(p) {
-  const mode=`${run.day?'Daily ':''}${title()} · ${run.day||'Practice'}`,short=run.day?`Daily · ${run.day}`:'Practice';
+  const date=run.day?shareDate(run.day):'';
+  const mode=run.day?`Daily ${title()}${date?` · ${date}`:''}`:`${title()} · Practice`,short=run.day?`Daily${date?` · ${date}`:''}`:'Practice';
   return `<header class="run-heading"><div class="run-title"><h1>${esc(setName(p.set_id))}</h1><span class="run-pick">Pack 1 · Pick ${p.pick_number}</span></div><a class="text-button run-leave" href="./">Leave run</a><div class="run-meta"><p class="eyebrow"><span class="run-mode-full">${esc(mode)}</span><span class="run-mode-short">${esc(short)}</span></p>${rankingStateMarkup(run)}</div>${setRefresherButton(p.set_id)}${steps()}</header>`;
 }
 function nextNote() {
@@ -610,7 +611,7 @@ function renderResult() {
   const creatorOutcome=creator?.outcome;
   const creatorHeadline=creatorOutcome==='win'?`You beat ${creator.name}`:creatorOutcome==='tie'?`You tied ${creator.name}`:creatorOutcome==='loss'?`${creator.name} got you this time`:null;
   if(dailySetRunId!==run.id){dailySet=null;dailySetRunId=null;shareScope='run';}
-  app().innerHTML=`<section class="run-result-page"><p class="eyebrow">${creator?'BEAT THE CREATOR · ':run.day?'Daily ':''}${title()} complete</p><h1>${creatorHeadline?esc(creatorHeadline):'How you did'}</h1><div class="run-final-score"><strong>${run.score}</strong><span>/100<br>${creator?`${Number(creator.creator_matches||0)}/${runLength()} creator picks matched · ${Number(creator.trophy_matches||matches)}/${runLength()} trophy picks matched`:`You matched ${matches} of ${runLength()} trophy picks`}</span></div>
+  app().innerHTML=`<section class="run-result-page"><p class="eyebrow">${creator?'BEAT THE CREATOR · ':run.day?'Daily ':''}${title()} complete</p><h1>${creatorHeadline?esc(creatorHeadline):'How you did'}</h1><div class="run-final-score"><strong>${run.score}</strong><span>/100<br>${creator?`${Number(creator.creator_matches??0)}/${runLength()} creator picks matched · ${Number(creator.trophy_matches??matches)}/${runLength()} trophy picks matched`:`You matched ${matches} of ${runLength()} trophy picks`}</span></div>
     ${creator?`<p class="run-friend">You: <strong>${run.score}</strong> · ${esc(creator.name)}: <strong>${creator.score}</strong></p>`:''}
     ${run.day?`<aside class="post-game-progress" data-result-clock data-result-id="draft-run:${run.id}"></aside>`:''}
     <aside id="post-game-progress" class="post-game-progress" data-result-id="draft-run:${run.id}"></aside>
@@ -631,7 +632,7 @@ function renderResult() {
   bindSharePanel();
   async function addScore(source) {
     const id=run.id;
-    const growth=await import('./growth.mjs?v=46');
+    const growth=await import('./growth.mjs?v=47');
     if(run?.id!==id||run.day!==gameDateKey()){syncResultClock();return;}
     return growth.renderAccount({validateDailyRunId:id,source});
   }
@@ -664,6 +665,7 @@ async function shareResult({copy=false}={}) {
   status.replaceChildren();
   try {
     const share=run.day?null:await api(`/v1/runs/${run.id}/share`,{});
+    if(share?.creator&&!share.url)throw new Error('Couldn’t check this share link. Try sharing again.');
     if(!run.day&&!share?.creator) {
       if(!/^[a-f0-9]{24}$/.test(String(share?.id||'')))throw new Error('Couldn’t check this share link. Try sharing again.');
       try {
@@ -684,8 +686,20 @@ async function shareResult({copy=false}={}) {
         ? new URL(share.url,location.origin).toString()
         : new URL(sharedRunAppPath(share.id),location.origin).toString();
     trackEvent('share_click',{surface:'draft_run_result',method:copy?'copy_button':'native',...shareContext});
+    const payload=`${daySet?dailySetShareText(daySet):draftRunShareText(run)}\n${url}`;
+    const showCopyFallback=()=>{
+      status.textContent='Couldn’t copy your result. Copy it below.';
+      const field=document.createElement('textarea');
+      field.className='run-copy-fallback';
+      field.readOnly=true;
+      field.rows=6;
+      field.value=payload;
+      field.setAttribute('aria-label',daySet?'All three results with colored squares and link':'Complete result with colored squares and link');
+      status.append(field);
+      field.focus();
+      field.select();
+    };
     if(copy) {
-      const payload=`${daySet?dailySetShareText(daySet):draftRunShareText(run)}\n${url}`;
       try {
         if(!navigator.clipboard?.writeText)throw new Error('Clipboard unavailable');
         await navigator.clipboard.writeText(payload);
@@ -693,21 +707,12 @@ async function shareResult({copy=false}={}) {
         document.dispatchEvent(new CustomEvent('pack1:share-completed',{detail:{method:'copy_button',context:daySet?'daily_set_result':'draft_run_result',challenge:false}}));
         trackEvent(run.day?'daily_result_shared':'shared_run_shared',{mode:'draft_run',method:'copy_button',...shareContext});
       } catch {
-        status.textContent='Couldn’t copy your result. Copy it below.';
-        const field=document.createElement('textarea');
-        field.className='run-copy-fallback';
-        field.readOnly=true;
-        field.rows=6;
-        field.value=payload;
-        field.setAttribute('aria-label',daySet?'All three results with colored squares and link':'Complete result with colored squares and link');
-        status.append(field);
-        field.focus();
-        field.select();
+        showCopyFallback();
       }
       return;
     }
     const result=daySet?await shareDailySet(daySet,url):await shareDraftRunCard(run,url);
-    if(result.failed) {status.textContent='Copy this link: ';const a=document.createElement('a');a.href=url;a.textContent=url;status.append(a);}
+    if(result.failed) showCopyFallback();
     else if(!result.cancelled) {status.textContent=result.method==='copy_fallback'?(daySet?'All three results and the link copied.':'Result and run link copied.'):'';trackEvent(run.day?'daily_result_shared':'shared_run_shared',{mode:'draft_run',method:result.method,...shareContext});}
   } catch(e) {status.textContent=e.message;}
   finally {
@@ -771,8 +776,8 @@ function renderLoadFailure(error,isBoard) {
     const signedIn=hasAccountSession();
     const friendSignIn=!signedIn&&sharedRunInvitationId(location.href);
     app().innerHTML=`<section class="message-card"><h1>${premium?'Elite practice':signedIn?'Practice access':'Keep drafting with a free account'}</h1><p>${esc(error.message)}</p>${premium?'<p>Elite membership includes custom sets and unlimited Cube practice.</p>':''}<div class="button-row">${premium&&!friendSignIn?'<button class="button primary" id="practice-membership">'+(signedIn?'Become Elite':'Sign in to become Elite')+'</button>':''}${friendSignIn||!premium&&!signedIn?'<button class="button primary" id="practice-account">'+(friendSignIn?'Sign in to play this run':'Sign in or create an account')+'</button>':''}<a class="button secondary" href="./">Back to Dailies</a></div></section>`;
-    document.querySelector('#practice-membership')?.addEventListener('click',async()=>{(await import('./growth.mjs?v=46')).beginEliteUpgrade({source:'practice_gate'});});
-    document.querySelector('#practice-account')?.addEventListener('click',async()=>{(await import('./growth.mjs?v=46')).renderAccount({sharedRunId:sharedRunInvitationId(location.href),source:'practice_gate'});});return;
+    document.querySelector('#practice-membership')?.addEventListener('click',async()=>{(await import('./growth.mjs?v=47')).beginEliteUpgrade({source:'practice_gate'});});
+    document.querySelector('#practice-account')?.addEventListener('click',async()=>{(await import('./growth.mjs?v=47')).renderAccount({sharedRunId:sharedRunInvitationId(location.href),source:'practice_gate'});});return;
   }
   const params=new URLSearchParams(location.search);
   if(!params.has('run')&&(params.has('shared')||params.has('challenge'))&&[400,404,410].includes(error.status)) {

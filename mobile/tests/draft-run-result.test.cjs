@@ -38,7 +38,7 @@ function run(environment, { complete = false, day = TODAY } = {}) {
 const status = (environments) => ({ day: TODAY, capabilities: [], player: { claimed: false }, daily_streak: 3,
   daily_history: environments.map((environment) => ({ date: TODAY, set_id: environment, mode: 'draft_run', score: 70, run_id: IDS[environment] })) });
 
-async function fixture({ practice = null, environment = 'mixed', guest = false, dailyStatus = status(['mixed']), day = TODAY, simulateRollover = false, stopBeforeConfirm = false, offlineRollover = false, rejectRanking = false, platform = 'android', fontScale = 1, finalScore = 70 } = {}) {
+async function fixture({ practice = null, environment = 'mixed', guest = false, dailyStatus = status(['mixed']), day = TODAY, simulateRollover = false, stopBeforeConfirm = false, offlineRollover = false, rejectRanking = false, platform = 'android', fontScale = 1, finalScore = 70, width = 390 } = {}) {
   const calls = { share: [], copy: [], replace: [], push: [], dismiss: [], runs: [], starts: [], practiceStarts: [], picks: 0, ranks: [] };
   let ranked = false;
   const practiceRun = (complete) => ({ ...run('mixed', { complete, day: null }), ...practice?.run });
@@ -62,7 +62,7 @@ async function fixture({ practice = null, environment = 'mixed', guest = false, 
     'expo-haptics': { selectionAsync: async () => {}, notificationAsync: async () => {}, NotificationFeedbackType: { Success: 'success' } },
     'expo-image': { Image },
     'expo-router': { router: { push: (value) => calls.push.push(value), replace: (value) => calls.replace.push(value), dismissTo: (value) => calls.dismiss.push(value) }, useLocalSearchParams: () => practice?.params ?? ({ environment }), useFocusEffect(callback) { React.useEffect(callback, [callback]); } },
-    'react-native': { AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) }, useWindowDimensions: () => ({ width: 390, height: 844, fontScale }), AccessibilityInfo: { announceForAccessibility() {} },
+    'react-native': { AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) }, useWindowDimensions: () => ({ width, height: 844, fontScale }), AccessibilityInfo: { announceForAccessibility() {} },
       ActivityIndicator: host('ActivityIndicator'), KeyboardAvoidingView: host('KeyboardAvoidingView'), Modal: host('Modal'), Platform: { OS: platform },
       Pressable: host('Pressable'), ScrollView, Share: { share: async (value) => { calls.share.push(value.message); } }, Linking: { openURL: async () => {} },
       StyleSheet: { create: (value) => value, absoluteFill: {} }, Text: host('Text'), TextInput: host('TextInput'), View: host('View') },
@@ -111,6 +111,7 @@ async function fixture({ practice = null, environment = 'mixed', guest = false, 
   const find = (label) => root.root.findAll((node) => node.type === 'Pressable'
     && (node.props.accessibilityLabel === label || rendered(node).includes(label)))[0];
   const press = async (label) => { const node = find(label); assert.ok(node, `missing ${label}`); await act(async () => { node.props.onPress(); await flush(); }); };
+  const pickHeader = rendered(root.toJSON());
   // Finish the eighth pick and open the result.
   await press('Pick Card A');
   if (!stopBeforeConfirm) {
@@ -133,8 +134,21 @@ async function fixture({ practice = null, environment = 'mixed', guest = false, 
     mocks['react-native'].Platform.OS=os;
     mocks['react-native'].Share.share=async()=>({action});
   };
-  return { root, calls, press, find, advanceDay, resume, simulateShare, text: () => rendered(root.toJSON()), close };
+  return { root, calls, press, find, advanceDay, resume, simulateShare, pickHeader, text: () => rendered(root.toJSON()), close };
 }
+
+test('native Daily header uses the saved game date and the full catalog name', async () => {
+  const screen=await fixture({stopBeforeConfirm:true,width:320,fontScale:1.6,platform:'ios'});
+  try {
+    assert.match(screen.pickHeader,/Marvel Super Heroes/);
+    assert.match(screen.pickHeader,/Pack 1 · Pick 8/);
+    assert.doesNotMatch(screen.pickHeader,new RegExp(TODAY));
+    assert.match(screen.pickHeader,/[A-Z][a-z]{2} \d{1,2}/);
+    await screen.press('Confirm pick');
+    assert.match(screen.text(),/Marvel Super Heroes/);
+    assert.doesNotMatch(screen.text(),new RegExp(TODAY));
+  } finally { await screen.close(); }
+});
 
 test('a Daily result shares a dated message and the short Daily link, never a "beat it" challenge', async () => {
   const screen = await fixture();
@@ -167,8 +181,8 @@ test('only a confirmed iOS sheet action records a share completion', async () =>
 });
 
 test('completed run score uses natural font metrics without clipping constraints on iOS and Android', async () => {
-  for (const [platform, finalScore, fontScale] of [['ios', 88, 1], ['ios', 100, 1.6], ['android', 88, 1], ['android', 100, 1.6]]) {
-    const screen = await fixture({ platform, finalScore, fontScale });
+  for (const platform of ['ios','android']) for (const finalScore of [0,8,88,100]) for (const [fontScale,width] of [[1,390],[1.6,320]]) {
+    const screen = await fixture({ platform, finalScore, fontScale, width });
     try {
       const score = screen.root.root.findAll(node => node.type === 'Text'
         && node.props.style?.fontSize === 56 && rendered(node) === String(finalScore));

@@ -153,6 +153,11 @@ try{
   assert.equal(adMembership,0,'gameplay is rejected before membership lookup');
   assert.equal(await page.locator('.run-steps li').count(),puzzles.length);assert.equal(await page.locator('.run-pool').count(),1,'previous-card context always has a top slot');assert.equal(await page.locator('.run-pool-empty').count(),puzzles[0].pick_number===1?1:0);if(puzzles[0].pick_number===1)assert.equal((await page.locator('.run-pool-empty').innerText()).trim(),'No earlier picks yet.');assert.equal(await page.locator('.run-card-score').count(),0);
   assert.doesNotMatch(await page.locator('.run-heading').innerText(),/difficulty/i);
+  if(daily)for(const selector of ['.run-mode-full','.run-mode-short']){
+    const heading=await page.locator(selector).textContent();
+    assert.match(heading,/Oct 7/);
+    assert.doesNotMatch(heading,/2026-10-07/);
+  }
   const displayNames=JSON.parse(fs.readFileSync('data/set-display-names.json','utf8')).names;
   await page.waitForFunction(name=>document.querySelector('.run-heading')?.textContent.includes(name),displayNames[puzzles[0].set_id]);
   const guideTrigger=page.locator('.run-heading [data-set-refresher]');
@@ -263,6 +268,7 @@ try{
   for(let round=0;round<puzzles.length;round++){
     const p=puzzles[round];if(cube)assert.equal(p.set_id,'powered-cube');assert.equal(await page.locator('.run-pool-cards>button').count(),p.pick_number-1);assert.equal(await page.locator('.run-pool-empty').count(),p.pick_number===1?1:0,'only first-pick states show the empty previous-card box');if(p.pick_number>1){assert.equal(await page.locator('.run-pool-note').count(),0,'redundant prior-pick helper text is gone');assert.match(await page.locator('.run-pool-head h2').innerText(),/^Earlier picks/);assert.notEqual(await page.locator('.run-pool-cards').evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)','previous cards share one off-color strip background');assert.equal(await page.locator('.run-pool-cards>button').first().evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)','individual previous cards stay transparent inside the shared strip');}
     assert.equal(await page.locator('.run-heading .run-pick').innerText(),`Pack 1 · Pick ${p.pick_number}`,'the header names the pick');
+    if(daily)for(const selector of ['.run-mode-full','.run-mode-short'])assert.match(await page.locator(selector).textContent(),/Oct 7/);
     const selected=round===0?weakChoice.id:round===strongRound?strongChoice.id:p.historical_pick_id;
     const expectedGrade=gradeDraftRunPick(withSourceDraftRecord(p,round%3),selected);
     await page.locator(`[data-pick="${selected}"]`).click();await page.locator('#run-lock').click();

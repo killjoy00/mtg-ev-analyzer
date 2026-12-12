@@ -91,6 +91,7 @@ import {
   dailyShareUrl,
   draftRunShareText,
   nextUnfinishedDaily,
+  shareDate,
 } from '@/src/dailyShare';
 import { dailyResetCue, pacificDay } from '@/src/dailyClock';
 import { createForegroundDecisionTimer } from '@/src/decisionTiming';
@@ -1319,16 +1320,12 @@ function DraftRunScreen({
         return;
       }
       const share = shared ? await shared.createShare() : await createDraftRunShare(resultRun.id, state.session);
-      if (!share?.creator && !/^[a-f0-9]{24}$/.test(share?.id ?? '')) {
+      if (share?.creator ? !share.url : !/^[a-f0-9]{24}$/.test(share?.id ?? '')) {
         setShareError('Could not create this challenge link. Try sharing again.');
         return;
       }
       const url = share?.creator && share.url ? share.url : `https://packone.pro/open/shared/?id=${share?.id}`;
-      const creator = resultRun.comparison?.kind === 'creator' ? resultRun.comparison : null;
-      const matches = resultRun.answers.filter((item) => item.historicalMatch).length;
-      const text = creator
-        ? `I scored ${resultRun.score ?? 0}/100 trying to beat ${creator.name} on Pack One.\n${Number(creator.creator_matches ?? 0)}/${resultRun.run_length} creator picks matched · ${Number(creator.trophy_matches ?? matches)}/${resultRun.run_length} trophy picks matched.`
-        : draftRunShareText({ ...resultRun, score: resultRun.score ?? 0 }).replace(' · Practice\n', shared ? ' · Shared run\n' : ' · Practice\n');
+      const text = draftRunShareText({ ...resultRun, score: resultRun.score ?? 0 }, { shared: Boolean(shared && shared.kind !== 'source') });
       await deliver(`${text}\n${url}`,'run');
     } catch {
       setShareError(copy?'Couldn’t copy your result. Try again.':'Could not open sharing. Your result is still saved.');
@@ -1708,6 +1705,7 @@ function DraftRunScreen({
   const cardShares: CardShares = peersForReview?.card_pick_pct && typeof peersForReview.card_pick_pct === 'object' ? peersForReview.card_pick_pct : null;
   const compactSentence = answer ? compactRevealFeedback(answer) : '';
   const picksLeft = run.run_length - run.answers.length;
+  const headingDate = run.day ? shareDate(run.day) : '';
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -1715,14 +1713,14 @@ function DraftRunScreen({
         <ScrollView ref={scroll} contentContainerStyle={styles.page}>
           <View style={styles.runContext}>
             <Text style={styles.eyebrow}>
-              {practice || shared ? surfaceMeta.eyebrow : `${dailyMeta.eyebrow} · ${run.day ?? 'TODAY'}`}
+              {practice || shared ? surfaceMeta.eyebrow : dailyMeta.eyebrow}{headingDate ? ` · ${headingDate}` : ''}
             </Text>
             {rolloverNotice && run.day && run.answers.length === 0 ? (
               <Text accessibilityRole="alert" style={styles.rolloverNotice}>{rolloverNotice}</Text>
             ) : null}
             <View style={styles.runContextRow}>
               <Text style={[styles.title, styles.runContextTitle]}>
-                {puzzle.set_id.toUpperCase()} <Text style={styles.titleMeta}>· Pack 1 · Pick {puzzle.pick_number}</Text>
+                {resultSetName(puzzle.set_id)} <Text style={styles.titleMeta}>· Pack 1 · Pick {puzzle.pick_number}</Text>
               </Text>
               {guideUrl ? (
                 <Pressable
