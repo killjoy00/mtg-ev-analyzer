@@ -160,10 +160,18 @@ try {
   await signed.page.close();
 
   // A result left open across Pacific midnight drops the callout at the reset.
-  const late=await guestPage({clock:'2026-10-08T06:59:00Z',install:true});
+  const late=await guestPage({clock:'2026-10-08T06:58:30Z',install:true});
   await openResult(late.page,late.state,{environment:'latest',history:[finished('mixed'),finished('powered-cube'),finished('latest')]});
   await late.page.locator(callout).waitFor({state:'visible'});
+  const cue=late.page.locator('.post-game-daily-cue');
+  assert.match(await cue.innerText(),/in 2m/);
+  await late.page.clock.fastForward('01:10');
+  assert.match(await cue.innerText(),/in 1m/);
   await late.page.clock.fastForward('02:00');
+  assert.match(await cue.innerText(),/Daily has closed/);
+  assert.equal(await late.page.locator('#run-career').count(),0);
+  assert.equal(await late.page.locator('[data-next-daily-action]').innerText(),'Play today’s Daily');
+  assert.doesNotMatch(await late.page.locator('.run-result-page').innerText(),/Sign in to add|New Dailies in/);
   await late.page.locator(callout).waitFor({state:'hidden'});
   await late.page.close();
 
@@ -209,6 +217,8 @@ try {
   const single=await daySet.page.evaluate(()=>window.__runShare);
   assert.match(single.text,/^I scored 85\/100 on the Pack One Latest Set Daily \(Oct 7\)\./);
   assert.equal(single.url,`${base}/d/l/?d=${today}`);
+  for(let i=0;i<30&&daySet.state.events.filter(event=>event.name==='daily_result_shared').length<3;i++)await daySet.page.waitForTimeout(100);
+  assert.equal(daySet.state.events.filter(event=>event.name==='daily_result_shared')[2]?.props.set,'latest');
   await daySet.page.locator('#run-share-scope').click();
   await daySet.page.locator(dayPanel).waitFor();
   // Two of three, or a failed read of another Daily, keeps the single share.

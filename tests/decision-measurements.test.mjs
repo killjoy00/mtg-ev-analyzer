@@ -110,6 +110,12 @@ test('Insights core reuses a single scoped scan and returns all report fields',a
   assert.deepEqual(data.groups,[{dimension:'difficulty',label:'hard',answers:3}]);
   assert.deepEqual(data.sets,['blb']);
   assert.equal(data.share_funnel.starts,2);
+  const funnel=statements.find(sql=>sql.includes('WITH arrivals AS'));
+  assert.match(funnel,/s\.completion_platform='web'/);
+  assert.match(funnel,/JOIN web_finishers f USING\(player_id\)/);
+  assert.match(funnel,/context' IS DISTINCT FROM 'daily_set'/);
+  assert.match(funnel,/attribution_platform'='ios'\)::int ios_shares/);
+  assert.match(funnel,/HAVING count\(\*\)>0/);
   const scans=statements.filter(sql=>sql.includes('WITH scoped_population AS MATERIALIZED'));
   assert.equal(scans.length,1,'shared report runs the scoped history aggregate exactly once');
   assert.match(scans[0],/WITH scoped_population AS MATERIALIZED/);

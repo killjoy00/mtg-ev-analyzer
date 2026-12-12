@@ -54,6 +54,7 @@ async function fixture({ practice = null, environment = 'mixed', guest = false, 
   const session = { playerToken: `p1_${IDS.mixed}.${'A'.repeat(43)}`, ...(guest ? {} : { accountToken: 'B'.repeat(43) }) };
   const Image = host('Image');
   Image.prefetch = async () => {};
+  calls.shareEvents = [];
   const mocks = {
     '@/src/hooks/useCardCommerce': { useCardCommerce: () => true },
     'expo-clipboard': {setStringAsync:async value=>{calls.copy.push(value);return true;}},
@@ -75,6 +76,7 @@ async function fixture({ practice = null, environment = 'mixed', guest = false, 
     '@/src/storage/session': { readSession: async () => session, subscribeSession: () => () => {} },
     '@/src/api/draftRun': {
       recordDraftRunView: async () => ({ ok: true }),
+      recordDailyShareAction: async (_session,...args) => {calls.shareEvents.push(args);throw Error('offline');},
       createDraftRunShare: async () => ({ id: 'a'.repeat(24) }),
       loadDailyPeerStats: async () => ({ available: false }),
       DAILY_ENVIRONMENT_META: { mixed: { eyebrow: 'DAILY DRAFT RUN', resultTitle: 'Your Draft Run.' },
@@ -127,7 +129,11 @@ async function fixture({ practice = null, environment = 'mixed', guest = false, 
     try { await act(async () => root.unmount()); }
     finally { if (simulateRollover) { globalThis.setInterval = realSetInterval; globalThis.clearInterval = realClearInterval; } }
   };
-  return { root, calls, press, find, advanceDay, resume, text: () => rendered(root.toJSON()), close };
+  const simulateShare = (os,action) => {
+    mocks['react-native'].Platform.OS=os;
+    mocks['react-native'].Share.share=async()=>({action});
+  };
+  return { root, calls, press, find, advanceDay, resume, simulateShare, text: () => rendered(root.toJSON()), close };
 }
 
 test('a Daily result shares a dated message and the short Daily link, never a "beat it" challenge', async () => {
@@ -146,6 +152,17 @@ test('a Daily result shares a dated message and the short Daily link, never a "b
     assert.match(screen.text(), /You matched 2 of 8 trophy picks/);
     assert.match(screen.text(), /Your final score is the average of your\s+8\s+picks/);
     assert.match(screen.text(), /Other picks earn up to 95 points, depending on how strongly the model supports them relative to its top pick/);
+  } finally { await screen.close(); }
+});
+
+test('only a confirmed iOS sheet action records a share completion', async () => {
+  const screen = await fixture();
+  try {
+    for (const [os,action] of [['ios','dismissedAction'],['ios','sharedAction'],['android','sharedAction']]) {
+      screen.simulateShare(os,action);
+      await screen.press('Share Pack One result');
+    }
+    assert.deepEqual(screen.calls.shareEvents.map(event=>event[3]),[false,true,false]);
   } finally { await screen.close(); }
 });
 
@@ -196,6 +213,10 @@ test('after the third Daily the share covers all three, and can switch back to j
     await screen.press('Share Pack One result');
     assert.ok(screen.calls.share[1].endsWith(`https://packone.pro/d/l/?d=${TODAY}`));
     assert.match(screen.calls.share[1], /Pack One Latest Set Daily/);
+    assert.deepEqual(screen.calls.shareEvents,[
+      ['latest','day','share_sheet',false],['latest','day','copy_button',true],
+      ['latest','run','share_sheet',false],
+    ],'Android chooser attempts stay distinct from copies, even when event delivery fails');
   } finally { await screen.close(); }
 });
 
@@ -294,4 +315,16 @@ test('a set-only Custom Practice run keeps sharing and returns to set choice', a
     await screen.press('Choose Sets for Another Run');
     assert.deepEqual(screen.calls.dismiss, ['/custom-practice']);
   } finally { await screen.close(); }
+});
+
+test('a guest reviewing an expired result sees no stale leaderboard offer or countdown',async()=>{
+  const screen=await fixture({guest:true,simulateRollover:true,dailyStatus:status(['mixed','latest','powered-cube'])});
+  try {
+    assert.match(screen.text(),/Sign in to add score/);
+    await screen.advanceDay(1);
+    assert.match(screen.text(),/This Daily has closed/);
+    assert.match(screen.text(),/Share the completed Dailies/);
+    assert.doesNotMatch(screen.text(),/today’s leaderboard|Sign in to add score|New Dailies tomorrow|FINISHED ALL 3/);
+    assert.equal(screen.calls.starts.length,1);
+  } finally {await screen.close();}
 });

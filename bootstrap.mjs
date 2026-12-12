@@ -114,7 +114,7 @@ if (deletionState==='deleted'||deletionState==='deleting') {
 } else if (historicalShare) {
   const { installHistoricalShare } = await import('./historical-share.mjs');
   await installHistoricalShare();
-  const growth=await import('./growth.mjs?v=44');
+  const growth=await import('./growth.mjs?v=45');
   await growth.installGrowthLayer();
   syncPrimaryNavState(growth.accountState());
   if(account)account.onclick=()=>void growth.renderAccount({source:'nav'});
@@ -124,8 +124,8 @@ if (deletionState==='deleted'||deletionState==='deleting') {
   const direct = !params.has('profile') && !params.has('account') && !params.has('patreon');
   const [home, growth, game] = await Promise.all([
     direct && params.get('game') !== 'draft-run' ? import('./daily-home.mjs?v=46') : null,
-    import('./growth.mjs?v=44'),
-    direct && params.get('game') === 'draft-run' && !params.has('auth') ? import('./draft-run-product.mjs?v=55') : null,
+    import('./growth.mjs?v=45'),
+    direct && params.get('game') === 'draft-run' && !params.has('auth') ? import('./draft-run-product.mjs?v=56') : null,
   ]);
   home?.renderDailyHome(null,'checking');
   const identityReady = growth.installGrowthLayer();
