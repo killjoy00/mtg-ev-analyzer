@@ -7,10 +7,11 @@ export const requestSpec=JSON.parse(readFileSync(new URL('../store-listing-copy-
 const appId='6814318676',bundleId='pro.packone.app';
 export function validate(spec=requestSpec,c=copy){
   const {apple,googlePlay,locale}=c;
-  if(JSON.stringify(Object.keys(spec).sort())!==JSON.stringify(['appleVersion','locale','operation','platform','reason']))throw Error('Unexpected request keys');
+  const keys=['appleVersion','locale','operation','platform','reason',...(spec.platform==='google-play'?['playProductionVersionCode']:[])].sort();
+  if(JSON.stringify(Object.keys(spec).sort())!==JSON.stringify(keys))throw Error('Unexpected request keys');
   if(spec.operation!=='update-en-us-store-listing-copy'||spec.locale!=='en-US'||locale!==spec.locale||!['apple','google-play'].includes(spec.platform)||typeof spec.reason!=='string'||!spec.reason.trim())throw Error('Invalid request');
   if(spec.platform==='apple'&&(!/^\d+\.\d+$/.test(spec.appleVersion)||spec.appleVersion!==apple.version))throw Error('Unpinned Apple version');
-  if(spec.platform==='google-play'&&spec.appleVersion!==null)throw Error('Google request must not target Apple');
+  if(spec.platform==='google-play'&&(spec.appleVersion!==null||typeof spec.playProductionVersionCode!=='string'||!/^\d{1,10}$/.test(spec.playProductionVersionCode)))throw Error('Google request must pin its published production code and not target Apple');
   if(apple.name!=='Pack One'||apple.subtitle!=='Daily Limited Draft Challenge'||googlePlay.title!=='Pack One: Draft Challenge')throw Error('Unexpected title/subtitle');
   for(const [v,max] of [[apple.name,30],[apple.subtitle,30],[apple.promotionalText,170],[apple.keywords,100],[apple.description,4000],[googlePlay.title,30],[googlePlay.shortDescription,80],[googlePlay.fullDescription,4000]])if(typeof v!=='string'||!v.trim()||Buffer.byteLength(v,'utf8')>max)throw Error('Invalid copy length');
   for(const k of ['pack1','pack 1','p1p1'])if(!apple.keywords.split(',').includes(k))throw Error('Missing search alias');
@@ -62,8 +63,14 @@ export async function applyApple(asc,version,apple=copy.apple){
   for(const k of ['whatsNew','marketingUrl','supportUrl'])if(after?.[k]!==prior[k])throw Error('Unrelated Apple field changed: '+k);
   return {platform:'apple',version,state,fields:Object.keys(attrs),changed:change,privacyVerified,verified:true,submitted:false,released:false};
 }
-export async function applyPlay(play,googlePlay=copy.googlePlay){
-  // Use only after the separate production-review lane is confirmed idle.
+export async function applyPlay(play,expectedCode,googlePlay=copy.googlePlay){
+  // Verify the exact published production version without creating an edit.
+  // An unknown state or an in-review/rejected/unpublished release blocks writes.
+  const lifecycle=await play('/tracks/production/releases');
+  if(!Array.isArray(lifecycle?.releases)||!lifecycle.releases.length)throw Error('Play production lifecycle unavailable');
+  if(lifecycle.releases.some(r=>r.track!=='production'||r.releaseLifecycleState!=='RELEASE_LIFECYCLE_STATE_PUBLISHED'))throw Error('Play production lane is not fully published');
+  if(!lifecycle.releases.some(r=>Array.isArray(r.activeArtifacts)&&r.activeArtifacts.some(a=>String(a.versionCode)===expectedCode)))throw Error('Expected production version is not published');
+  // Only the approved listing is modified. Commit must fail rather than cancel a review.
   let edit='';
   try{
     edit=(await play('/edits',{method:'POST',body:{}})).id;
@@ -77,8 +84,8 @@ export async function applyPlay(play,googlePlay=copy.googlePlay){
       await play(path,{method:'PUT',body:attrs});
       const pending=await play(path);
       for(const [k,val] of Object.entries(attrs))if(pending[k]!==val)throw Error('Pending Play read-back mismatch: '+k);
-      // Never cancel existing reviews or retry using default commit behavior.
-      await play('/edits/'+encodeURIComponent(edit)+':commit?changesInReviewBehavior=ERROR_IF_IN_REVIEW&changesNotSentForReview=true',{method:'POST'});
+      // Normal review of the approved text only, if required by Play. Never cancel an existing review or retry using default commit behavior.
+      await play('/edits/'+encodeURIComponent(edit)+':commit?changesInReviewBehavior=ERROR_IF_IN_REVIEW',{method:'POST'});
       edit='';
     }
     if(edit){await play('/edits/'+encodeURIComponent(edit),{method:'DELETE'});edit='';}
@@ -86,7 +93,7 @@ export async function applyPlay(play,googlePlay=copy.googlePlay){
     if(!edit)throw Error('Missing Play verification edit');
     const after=await play('/edits/'+encodeURIComponent(edit)+'/listings/en-US');
     for(const [k,val] of Object.entries(attrs))if(after[k]!==val)throw Error('Committed Play read-back mismatch: '+k);
-    return {platform:'google-play',fields:['title','shortDescription','fullDescription'],changed,verified:true,trackChanges:false,publication:'not established by metadata read-back'};
+    return {platform:'google-play',productionVersionCode:expectedCode,fields:['title','shortDescription','fullDescription'],changed,verified:true,trackChanges:false,publication:'not established by metadata read-back'};
   }finally{if(edit)await play('/edits/'+encodeURIComponent(edit),{method:'DELETE'});}
 }
 async function main(){
@@ -101,7 +108,7 @@ async function main(){
   }else{
     const token=process.env.PLAY_ACCESS_TOKEN;
     if(!token)throw Error('Protected Play credentials required');
-    console.log(JSON.stringify(await applyPlay((path,options)=>http('https://androidpublisher.googleapis.com/androidpublisher/v3/applications/'+bundleId+path,token,options))));
+    console.log(JSON.stringify(await applyPlay((path,options)=>http('https://androidpublisher.googleapis.com/androidpublisher/v3/applications/'+bundleId+path,token,options),requestSpec.playProductionVersionCode)));
   }
 }
 if(process.argv[1]===fileURLToPath(import.meta.url))await main();

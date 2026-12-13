@@ -11,12 +11,14 @@ test('approved copy, keyword and footer contract',()=>{
   assert.equal(copy.apple.promotionalText,"Three free Dailies every day. Make your picks from real trophy drafts, compare scores and explore the trophy drafters' decks.");
   assert.doesNotMatch(copy.apple.description,/Scryfall|Fan Content permitted|Privacy Policy:/);
   assert.doesNotMatch(copy.googlePlay.fullDescription,/Scryfall|Fan Content permitted|EULA/);
-  const appleRequest={...requestSpec,platform:'apple',appleVersion:copy.apple.version};
+  const {playProductionVersionCode:_code,...commonRequest}=requestSpec;
+  const appleRequest={...commonRequest,platform:'apple',appleVersion:copy.apple.version};
   validate(appleRequest);
   assert.throws(()=>validate({...appleRequest,appleVersion:'1.5'}));
   assert.throws(()=>validate({...appleRequest,platform:'both'}));
   assert.throws(()=>validate({...appleRequest,platform:'google-play'}));
-  validate({...appleRequest,platform:'google-play',appleVersion:null});
+  assert.throws(()=>validate({...appleRequest,platform:'google-play',appleVersion:null}));
+  validate({...appleRequest,platform:'google-play',appleVersion:null,playProductionVersionCode:'101463'});
 });
 function appleMock({state='PREPARE_FOR_SUBMISSION',privacy=true}={}){
   const calls=[],v={versionString:'1.8',platform:'IOS',appVersionState:state};
@@ -55,13 +57,14 @@ test('Apple refuses noneditable version, wrong version and unverified privacy UR
     assert.ok(calls.every(x=>x.method==='GET'));
   }
 });
-function playMock({review=false}={}){
+function playMock({review=false,published=true,productionCode='101463'}={}){
   const calls=[];let current={language:'en-US',title:copy.googlePlay.title,shortDescription:'old',fullDescription:'old',video:'https://example.invalid/video'},pending;
   const play=async(path,{method='GET',body}={})=>{
     calls.push({path,method,body});
+    if(path==='/tracks/production/releases')return {releases:[{track:'production',releaseLifecycleState:published?'RELEASE_LIFECYCLE_STATE_PUBLISHED':'RELEASE_LIFECYCLE_STATE_IN_REVIEW',activeArtifacts:[{versionCode:productionCode}]}]};
     if(path==='/edits'&&method==='POST'){pending={...current};return {id:'e'};}
     if(path==='/edits/e/listings/en-US'){if(method==='PUT')pending={...body};return {...pending};}
-    if(path==='/edits/e:commit?changesInReviewBehavior=ERROR_IF_IN_REVIEW&changesNotSentForReview=true'){
+    if(path==='/edits/e:commit?changesInReviewBehavior=ERROR_IF_IN_REVIEW'){
       if(review)throw Error('In review');
       current={...pending};return {};
     }
@@ -72,16 +75,23 @@ function playMock({review=false}={}){
 }
 test('Play listing-only edit uses review-preserving commit and preserves video',async()=>{
   const {play,calls}=playMock();
-  assert.equal((await applyPlay(play)).verified,true);
+  assert.equal((await applyPlay(play,'101463')).verified,true);
   assert.equal(calls.filter(x=>x.path.includes(':commit')).length,1);
   assert.equal(calls.find(x=>x.method==='PUT').body.video,'https://example.invalid/video');
-  assert.ok(calls.every(x=>!x.path.includes('/tracks')&&!x.path.includes('/images')));
+  assert.ok(calls.every(x=>(!x.path.includes('/tracks')||x.method==='GET')&&!x.path.includes('/images')));
 });
 test('Play never retries with a review-canceling commit',async()=>{
   const {play,calls}=playMock({review:true});
-  await assert.rejects(applyPlay(play),/In review/);
+  await assert.rejects(applyPlay(play,'101463'),/In review/);
   assert.equal(calls.filter(x=>x.path.includes(':commit')).length,1);
   assert.equal(calls.at(-1).method,'DELETE');
+});
+test('Play refuses to open an edit unless the exact production release is published',async()=>{
+  for(const options of [{published:false},{productionCode:'101445'}]){
+    const {play,calls}=playMock(options);
+    await assert.rejects(applyPlay(play,'101463'));
+    assert.deepEqual(calls.map(x=>[x.method,x.path]),[['GET','/tracks/production/releases']]);
+  }
 });
 test('protected main-only single-provider trigger',()=>{
   const workflow=readFileSync('.github/workflows/store-listing-copy.yml','utf8');
