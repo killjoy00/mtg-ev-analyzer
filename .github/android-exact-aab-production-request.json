@@ -1,12 +1,12 @@
 {
   "operation": "upload-exact-android-aab-production",
-  "reason": "Owner explicitly authorized Android Production replacement with the completed-run score clipping fix #2131. Promote exact signed Android 1.0 versionCode 101445, independently verified completed in Internal Testing after commit by protected run 48972805460. Reuse the identical signed bundle; no rebuild. Exact-main RC 48945706842 certified 5e5ff26e96a256ac09d6b18061ff8da14bf62727; signing source 372bd49c9c66ae162f74d4c4171df28ba06e0b89 differs only in reviewed release controls. Current main differs from signing source only by Internal Testing request #2138. Existing submitted Data Safety run 46507333785 remains applicable: existing first-party User IDs and Other actions for analytics cover coarse share attempt/completion events in #2135; no message, destination, clipboard contents, new identifier, SDK or third-party transfer. Existing AdMob and Play Billing declarations remain unchanged. Signed native privacy, upload-key, AdMob and Billing audits passed. Physical QA not performed (optional per #2132). Preserve existing Production countries, tester groups, all other tracks and mandatory update policy. Do not submit to App Review or release iOS publicly. No sponsorship activation or backend deployment.",
-  "source_run_id": 48961882102,
-  "source_artifact_id": 16612875067,
-  "source_sha": "372bd49c9c66ae162f74d4c4171df28ba06e0b89",
+  "reason": "Owner authorized Android 1.0 Production after verified Internal Testing for the coordinated Daily release #2140 and #575. Exact-main RC 49040493824 certified 33a32a9ba7479ea0ff2d907dd1b95e028fd3d842. Protected signed source 13edb53ff5c4f0bdad5a01ba73016c325d868dde changed only the two reviewed release requests. Signed privacy, upload key, AdMob and Play Billing checks passed. Physical device QA not performed (optional per #2132). Promote versionCode 101463 unchanged after Internal Testing run 49064980584 verified the completed track after commit. No rebuild. Existing submitted Data Safety run 46507333785 covers first-party identifiers and interaction analytics for coarse result methods, Daily types, local outcomes and pick recovery. No message, clipboard content, recipient, new SDK or third-party transfer. Preserve current Production countries, tester configuration, other tracks, declarations and update policy. No iOS App Review or public iOS release.",
+  "source_run_id": 49049969918,
+  "source_artifact_id": 16648844987,
+  "source_sha": "13edb53ff5c4f0bdad5a01ba73016c325d868dde",
   "artifact_name": "pack-one-play-signed-aab",
-  "artifact_digest": "sha256:0a1a173ff58d62bda13a8cd8b485d5d1db9ba0a600428eb48678e9c5d92d838e",
-  "version_code": 101445,
+  "artifact_digest": "sha256:a86d7c0fbbb124d26f3f9e47d357d5d08fbd441d993d408562f5b397936e65f2",
+  "version_code": 101463,
   "track": "production",
   "data_safety_run_id": 46507333785
 }
