@@ -253,6 +253,7 @@ test('after the third Daily the share covers all three, and can switch back to j
     assert.match(lines[0], /^Pack One · [A-Z][a-z]{2} \d{1,2}$/);
     assert.deepEqual(lines.slice(1, 4).map((line) => line.split(' ').slice(0, -1).join(' ')), ['Draft Run 70', 'Latest Set 70', 'Powered Cube 70']);
     assert.equal(lines[4], `https://packone.pro/d/?d=${TODAY}`, 'the day shares the regular Daily link');
+    assert.equal(screen.find('Share just this Daily').props.style.alignSelf, 'stretch');
     await screen.press('Share just this Daily');
     assert.match(screen.text(), /Share your result/);
     await screen.press('Share Pack One result');
@@ -270,7 +271,7 @@ test('the primary action offers the next unfinished Daily only from today’s au
   try {
     await screen.press('Play Daily Latest Set');
     assert.deepEqual(screen.calls.replace, [{ pathname: '/draft-run', params: { environment: 'latest' } }]);
-    assert.ok(screen.find('All Dailies'));
+    assert.equal(screen.find('All Dailies').props.style.alignSelf, 'stretch');
   } finally { await screen.close(); }
   const second = await fixture({ environment: 'latest', dailyStatus: status(['mixed', 'latest']) });
   try {

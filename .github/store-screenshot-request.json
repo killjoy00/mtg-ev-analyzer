@@ -1,4 +1,4 @@
 {
   "operation": "generate-mobile-store-screenshots",
-  "reason": "Recheck #2140 score rows and the adjacent View result button with normal and enlarged text on iPhone, iPad and Android. Capture the coordinated mobile changes including #2147 and #2150 with isolated fixtures. No store upload."
+  "reason": "Check the full All Dailies result link in the Android eight-pick journey and repeat coordinated native acceptance for #2140. Isolated previews only. No uploads."
 }

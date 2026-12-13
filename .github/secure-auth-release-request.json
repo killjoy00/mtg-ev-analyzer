@@ -1,6 +1,6 @@
 {
   "operation": "deploy-secure-auth",
-  "reason": "Deploy the owner-approved Admin reporting and gateway measurement changes from #2146 with the verified web and monitoring work in #2147 and #2148. Preserve the native trophy deck repair, existing checkout and selection settings, sponsorship delivery off, provider settings, reminder and results controls. Run development, production smoke and retained timing checks. No schema changes or store distribution.",
+  "reason": "Deploy the owner-approved Daily referral report and sharing analytics from #2152. Preserve checkout, Daily content and selection, Practice difficulty, trophy decks, sponsorship delivery off, reminder settings and existing release safeguards. Require development and production validation. No schema changes or store distribution.",
   "google_play": "checkout",
   "player_daily_selection": "on",
   "player_daily_content": "on"
