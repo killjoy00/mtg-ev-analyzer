@@ -1,4 +1,4 @@
-"""Local renderer for the preview command. No publishing credentials or transports."""
+"""Renderer for preview and validated motion scripts. No publishing credentials or transports."""
 
 import functools, io, json, subprocess, sys, time, urllib.request
 from urllib.parse import urlparse
@@ -104,18 +104,19 @@ def logo(x, y, w):
 
 
 def caption(s):
-    rect(X, 1430, W, 184, dark)
+    y = 1410 if plan.get("credit") else 1430
+    rect(X, y, W, 184, dark)
     words = s.split()
     opts = [(" ".join(words[:i]), " ".join(words[i:])) for i in range(1, len(words))]
     if font(1, 52).getlength(s) < 803:
-        txt(1430, s, 52, white, 1, w=807)
+        txt(y, s, 52, white, 1, w=807)
     else:
         a, b = min(opts, key=lambda ab: max(font(1, 52).getlength(x) for x in ab))
         sz = 54
         while sz >= 30 and max(font(1, sz).getlength(a), font(1, sz).getlength(b)) > 810:
             sz -= 1
-        txt(1394, a, sz, white, 1)
-        txt(1464, b, sz, white, 1)
+        txt(y - 36, a, sz, white, 1)
+        txt(y + 34, b, sz, white, 1)
 
 
 def title(a, b):
@@ -200,9 +201,12 @@ def slide(cue):
         txt(960, "Free daily Magic draft challenge", 50, blue, 1)
         rect(X, 1147, 680, 138, blue)
         txt(1147, "PackOne.pro", 90, white)
-        txt(1561, "Unofficial Magic fan content  ·  Card images via Scryfall", 30, muted, 1)
+        if not plan.get("credit"):
+            txt(1561, "Unofficial Magic fan content  ·  Card images via Scryfall", 30, muted, 1)
     else:
         raise ValueError("Unexpected scene")
+    if plan.get("credit"):
+        txt(1538, plan["credit"], 37, blue, 1)
     caption(cue["caption"])
     return im
 
@@ -214,7 +218,7 @@ def vote_y(m):
 def render(out, timeline, audio):
     total = timeline[-1]["end"]
     start = next(c["start"] for c in timeline if c["kind"] == "votes")
-    target = out / "preview.mp4"
+    target = out / ("short.mp4" if release else "preview.mp4")
     cmd = [
         "ffmpeg",
         "-v",
@@ -283,8 +287,9 @@ def render(out, timeline, audio):
 if __name__ == "__main__":
     out = Path(sys.argv[1])
     plan = json.loads((out / "plan.json").read_text())
-    if plan["version"] != "shorts-v2" or plan["preview"] is not True:
-        raise ValueError("Preview only")
+    release = sys.argv[2:] == ["--release"]
+    if plan["version"] != "shorts-v2" or plan["preview"] is not (not release):
+        raise ValueError("Mismatched rendering mode")
     cards = {c["letter"]: c for c in plan["cards"]}
     votes = [cards[k] for k in plan["votes"]]
     if plan["other"]:

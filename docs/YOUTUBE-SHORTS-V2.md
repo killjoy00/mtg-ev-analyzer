@@ -1,6 +1,14 @@
 # Pack One narrated Shorts V2
 
-This is an offline preview path. It accepts a closed, aggregate feature from the existing motion selector. No changes to scheduling, receipts, sponsorships, uploads, or other channels. Never publish the raw preview directly. It has no sponsor or distribution metadata.
+The daily motion job selects V2 for new publication slots beginning December 14, 2026 Pacific. It freezes the narrated script and YouTube metadata with the existing closed Daily, before reading any sponsor data. Bluesky retains its original image, question and delayed reply. The local preview command cannot upload.
+
+## Release and recovery
+
+The scheduled workflow uses the same main revision checks, shared YouTube receipt, and per-channel pause switches. The public receipt binds the frozen content and sponsor revision by digest. Only a YouTube booking adds a credit to the video and description and requires YouTube's paid promotion confirmation. Sponsor details never enter the plan cache. The temporary render directory is removed before artifact collection. Public artifact collection stays off when social sponsorship delivery is enabled.
+
+The live renderer checks the voice model hashes, clip sequence, caption and highlight timing, audio and video length, codec, dimensions, frame count and artifact hashes. A failed render stops before publication. Check the shared job before retrying since a rendering error can also delay the Bluesky question. Use a fresh scheduled attempt on current main with the original cached plan. Never resubmit an uncertain upload or delete a receipt to force a retry.
+
+Set `PACKONE_SHORTS_V2_PAUSED=true` before the next selection to restore the earlier unvoiced motion format for new slots. A slot already frozen keeps its format. To stop an upload for an existing slot use `PACKONE_YOUTUBE_UPLOAD_PAUSED`. Pausing the whole motion publisher separately selects the older debate schedule. See the [owner guide](DAILY-YOUTUBE-SHORT.md).
 
 ## Editorial contract
 

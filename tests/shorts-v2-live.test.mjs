@@ -1,0 +1,156 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { editorialPlan } from '../scripts/social-editorial.mjs';
+import { liveShort, firstSlot } from '../scripts/shorts-v2/live.mjs';
+import {
+  motionHash,
+  verifyMotionMedia,
+  verifyFrozen,
+  publishMotion,
+  receiptRecord,
+} from '../scripts/social-motion-publisher.mjs';
+
+const day = '2026-12-14';
+const feature = {
+  ...JSON.parse(readFileSync(new URL('./fixtures/social-debate-seven-real.json', import.meta.url)))
+    .examples[0],
+  day: '2026-12-13',
+  publication_day: day,
+};
+const short = liveShort(feature, {}, day),
+  plan = editorialPlan(feature);
+const data = { feature, short, plan, oracle: {}, publication_day: day };
+const hash = (x) => createHash('sha256').update(x).digest('hex');
+const image = Buffer.alloc(1000),
+  video = Buffer.alloc(110000);
+let frame = 0;
+const cues = short.scenes.flatMap((scene) =>
+  scene.clips.map((c) => {
+    const start = frame;
+    frame += scene.kind === 'choose' ? 90 : 45;
+    return {
+      start,
+      end: frame,
+      caption: c.caption,
+      kind: scene.kind,
+      highlight: c.highlight ?? null,
+      letter: scene.letter ?? null,
+    };
+  }),
+);
+const manifest = {
+  day: feature.day,
+  puzzle_id: feature.puzzle_id,
+  template: plan.version,
+  seconds: frame / 30,
+  width: 1080,
+  height: 1920,
+  frames_per_second: 30,
+  choices: feature.tier,
+  real_card_art: true,
+  preview_only: false,
+  sha256: { plan: motionHash(plan), image: hash(image), video: hash(video) },
+  question_image: { width: 1200, height: 1500, bytes: image.length, shows_results: false },
+  audio: { narration: true, original: true, voice: short.voice },
+  cues,
+  short_digest: motionHash(short),
+  youtube_credit: false,
+};
+test('V2 starts with a new slot, keeps existing receipt identities and rejects script edits', () => {
+  assert.equal(firstSlot, day);
+  assert.throws(() => liveShort({ ...feature, publication_day: '2026-12-13' }, {}, '2026-12-13'));
+  const { short: removed, ...legacy } = data;
+  assert.equal(verifyFrozen(legacy, day), legacy);
+  assert.notEqual(receiptRecord(data).digest, receiptRecord(legacy).digest);
+  assert.equal(verifyFrozen(data, day), data);
+  assert.throws(() => verifyFrozen({ ...data, short: { ...short, preview: true } }, day));
+  assert.throws(() => verifyFrozen({ ...data, short: { ...short, youtube: { title: 'Other video' } } }, day));
+});
+test('release requires exact narration, captions, choice timing and channel-specific attribution', () => {
+  assert.ok(verifyMotionMedia(data, manifest, { day }));
+  for (const patch of [
+    { audio: { ...manifest.audio, narration: false } },
+    { preview_only: true },
+    { short_digest: 'bad' },
+    { seconds: 99 },
+    { cues: cues.slice(1) },
+    { cues: cues.map((c) => (c.kind === 'votes' ? { ...c, caption: 'wrong vote' } : c)) },
+  ]) {
+    assert.throws(() => verifyMotionMedia(data, { ...manifest, ...patch }, { day }));
+  }
+  const sponsor = { digest: 'b'.repeat(64), credit: 'Sponsored by Fictional Cards', channels: ['youtube'] };
+  const m = { ...manifest, social_credit_digest: sponsor.digest };
+  assert.throws(() => verifyMotionMedia(data, m, { day, sponsor }));
+  assert.ok(verifyMotionMedia(data, { ...m, youtube_credit: true }, { day, sponsor }));
+  assert.ok(verifyMotionMedia(data, m, { day, sponsor: { ...sponsor, channels: ['bluesky'] } }));
+  assert.throws(() => verifyMotionMedia(data, m, { day }));
+});
+test('two live-shaped retries call the simulated YouTube upload only once', async () => {
+  const env = {
+    GITHUB_REPOSITORY: 'killjoy00/mtg-ev-analyzer',
+    GITHUB_REF: 'refs/heads/main',
+    GITHUB_EVENT_NAME: 'workflow_dispatch',
+    MANUAL_LIVE: 'true',
+    GITHUB_RUN_ATTEMPT: '1',
+    GITHUB_SHA: 'a'.repeat(40),
+    GITHUB_TOKEN: 'fixture',
+    SOCIAL_MOTION_ACTIVE: 'true',
+    PACKONE_YOUTUBE_CLIENT_ID: 'test',
+    PACKONE_YOUTUBE_CLIENT_SECRET: 'test',
+    PACKONE_YOUTUBE_REFRESH_TOKEN: 'test',
+  };
+  const files = {
+    'plan.json': JSON.stringify(data),
+    'render.json': JSON.stringify(manifest),
+    'short.mp4': video,
+    'bluesky.jpg': image,
+    'editorial.json': JSON.stringify(plan),
+  };
+  const rows = [];
+  let uploads = 0;
+  const ok = (value) => ({ ok: true, status: 200, json: async () => value });
+  const fetcher = async (url, init) => {
+    const u = new URL(url);
+    if (u.pathname.endsWith('/git/ref/heads/main')) return ok({ object: { sha: env.GITHUB_SHA } });
+    if (u.hostname === 'api.github.com' && u.pathname.includes('/comments')) {
+      if (init.method === 'POST') {
+        const c = { id: rows.length + 1, user: { login: 'github-actions[bot]' }, ...JSON.parse(init.body) };
+        rows.push(c);
+        return ok(c);
+      }
+      if (init.method === 'PATCH') {
+        const row = rows[Number(u.pathname.split('/').at(-1)) - 1];
+        Object.assign(row, JSON.parse(init.body));
+        return ok(row);
+      }
+      return ok(rows);
+    }
+    if (u.hostname === 'oauth2.googleapis.com') return ok({ access_token: 'fixture-only' });
+    if (u.hostname === 'www.googleapis.com' && init.method === 'POST') {
+      const metadata = JSON.parse(init.body);
+      assert.equal(metadata.snippet.title, short.youtube.title);
+      assert.match(metadata.snippet.description, /Wizards Fan Content Policy/);
+      return {
+        ok: true,
+        headers: { get: () => 'https://www.googleapis.com/upload/youtube/v3/videos?upload_id=test' },
+      };
+    }
+    if (u.hostname === 'www.googleapis.com' && init.method === 'PUT') {
+      uploads++;
+      return ok({ id: 'vidAAAAAAAA', status: { privacyStatus: 'public' } });
+    }
+    throw Error('Unexpected network request');
+  };
+  const call = () =>
+    publishMotion({
+      env,
+      now: new Date(day + 'T16:00:00Z'),
+      fetcher,
+      read: async (path) => files[path.split('/').at(-1)],
+    });
+  assert.equal((await call()).channels[0].status, 'posted');
+  assert.equal((await call()).channels[0].status, 'already-posted');
+  assert.equal(uploads, 1);
+});

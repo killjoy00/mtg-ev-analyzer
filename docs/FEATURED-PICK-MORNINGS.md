@@ -1,6 +1,6 @@
 # Morning featured pick: yesterday's debate
 
-Status: the active **30-second motion publisher** owns YouTube and Bluesky when enabled (cutover November 26, 2026). It selects a qualified closed Daily within the existing seven-day lookback and prefers the most recent qualifying date and Latest Set; a durable frozen plan and shared receipts protect retries. The 20-second debate format described below is the explicit fallback when motion is paused. Discord and Patreon still use the separate featured selection and cover. The original 10-second generic recorder has been retired; see [current YouTube owner guide](DAILY-YOUTUBE-SHORT.md).
+Status: the active **motion publisher** owns YouTube and Bluesky when enabled (cutover November 26, 2026). It selects a qualified closed Daily within the existing seven-day lookback and prefers the most recent qualifying date and Latest Set; a durable frozen plan and shared receipts protect retries. YouTube uses [narrated V2](YOUTUBE-SHORTS-V2.md) for new slots starting December 14, 2026 Pacific. The 20-second debate format described below is the explicit fallback when motion is paused. Discord and Patreon still use the separate featured selection and cover. The original 10-second generic recorder has been retired; see [current YouTube owner guide](DAILY-YOUTUBE-SHORT.md).
 
 ## Schedule and daily decision
 

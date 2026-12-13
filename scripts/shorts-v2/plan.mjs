@@ -1,4 +1,4 @@
-// A preview-only derivative of a closed, aggregate social feature. Never reorder the source.
+// A deterministic derivative of a closed, aggregate social feature. Never reorder the source.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { checkedFeatureDay, pacificDay } from '../featured-pick.mjs';
