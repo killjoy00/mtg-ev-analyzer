@@ -1,0 +1,235 @@
+// A preview-only derivative of a closed, aggregate social feature. Never reorder the source.
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { checkedFeatureDay, pacificDay } from '../featured-pick.mjs';
+import { setLabel } from '../featured-debate.mjs';
+import { editorialPlan, manaFacts, printId, verifiedOracle } from '../social-editorial.mjs';
+
+const dictionary = JSON.parse(readFileSync(new URL('./pronunciations.json', import.meta.url)));
+const colors = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
+const count = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
+const hash = (s) => createHash('sha256').update(s).digest('hex');
+export function pronounce(text) {
+  for (const [term, speech] of Object.entries(dictionary)) {
+    const literal = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    text = text.replace(new RegExp('\\b' + literal + '\\b', 'gi'), () => speech);
+  }
+  return text.replace(/\b2\/1\b/g, 'two-one');
+}
+function context(prior) {
+  const n = prior.length;
+  if (!n) return 'Fresh pack. What are you first-picking?';
+  const tally = Object.entries(colors)
+    .map(([symbol, color]) => ({
+      color,
+      n: prior.filter((x) => manaFacts(x.mana_cost).fixed.includes(symbol)).length,
+    }))
+    .sort((a, b) => b.n - a.n);
+  const top = tally[0];
+  if (top.n > n / 2)
+    return top.n === n
+      ? n === 1
+        ? 'Your first pick needs ' + top.color + '.'
+        : 'All ' + n + ' picks need ' + top.color + '.'
+      : top.n + ' of your ' + n + ' picks need ' + top.color + '.';
+  return 'Pick ' + (n + 1) + '. What fits these ' + count(n, 'card') + '?';
+}
+function costLabel(o) {
+  const { value, hybrid } = o.manaFacts;
+  return value !== null ? value + ' mana' : hybrid ? 'Hybrid' : o.type;
+}
+function cardLine(o) {
+  const cost = o.cost;
+  if (o.effect) return o.effect;
+  if (o.value === null) return o.name + '.';
+  return o.short + ' for ' + cost + '.';
+}
+// Narrow, exact rules patterns take priority over the shared verified role library.
+function effect(card, byId, o) {
+  const oracle = verifiedOracle(card, byId)?.oracle || '';
+  if (o.manaFacts.value === null) return '';
+  if (/^Artifact creatures you control get \+1\/\+0\./.test(oracle))
+    return 'Give your artifact creatures an extra point of power.';
+  if (/^\{2\}: Artifact creatures you control gain menace until end of turn/.test(oracle))
+    return 'Pay two to give your artifact creatures menace this turn.';
+  if (/^When this creature enters, empower Jace (\d+)/.test(oracle))
+    return 'Put ' + oracle.match(/empower Jace (\d+)/)[1] + ' loyalty counters on Jace.';
+  if (/^When this creature enters, put a \+1\/\+1 counter on target creature/.test(oracle))
+    return 'Put a plus one counter on a creature.';
+  if (/^Return target creature to its owner's hand\.$/i.test(oracle))
+    return 'Bounce a creature for ' + costLabel(o) + '.';
+  if (
+    oracle.includes('return a creature you control') &&
+    /^Create a 2\/1 red Klingon Warrior creature token with haste\.\s*Beam me up \{2\}\{R\}/i.test(oracle)
+  )
+    return 'A hasty 2/1. Cast it again from your graveyard for three mana by returning a creature you control.';
+  if (/^Deathtouch(\n|$)/i.test(oracle) && o.type === 'creature')
+    return 'A creature with deathtouch for ' + costLabel(o) + '.';
+  if (/\{3\}, Sacrifice a land: Draw a card\./.test(oracle))
+    return 'Pay three and cash in a land to draw a card.';
+  const hit = o.evidence[0];
+  if (
+    hit &&
+    /^(?:• )?[^.,]+ deals \d+ damage to (?:any target|target creature)/i.test(hit.evidence) &&
+    /^\d+-damage /.test(hit.label)
+  )
+    return 'Up to ' + hit.label.split('-')[0] + ' damage for ' + costLabel(o) + '.';
+  if (hit && !/[+\/]/.test(hit.label) && !hit.label.includes('damage'))
+    return o.short + '. ' + hit.label + '.';
+  return '';
+}
+function hookFor(cards, ranked, prior, seed) {
+  const [a, b] = ranked,
+    gap = a.votes - b.votes;
+  const replay = cards.find((c) => c.effect.startsWith('A hasty 2/1.'));
+  if (replay) return ['Hot take', 'Why stop at one Klingon?', ["Hot take. I'm here for the second Klingon."]];
+  if (!gap) return ['The challenge', 'A photo finish.', ['Can you break the tie?']];
+  if (gap <= 3)
+    return [
+      'The challenge',
+      count(gap, 'vote') + ' apart.',
+      [count(gap, 'vote') + ' separated the top two.', 'Can you match the trophy drafter?'],
+    ];
+  if (a.id !== seed.trophy.id && gap >= 10)
+    return [
+      'The upset',
+      'Would you pass the favorite?',
+      [
+        a.votes + ' out of ' + seed.players + ' players chose the same card.',
+        'The trophy drafter passed it.',
+      ],
+    ];
+  const sorted = [...cards].sort((x, y) => x.value - y.value);
+  if (cards.every((c) => c.value !== null) && sorted.at(-1).value - sorted[0].value >= 3) {
+    const low = sorted[0].value,
+      high = sorted.at(-1).value;
+    return [
+      'Hot take',
+      low + ' mana or ' + high + '?',
+      ["I'm tempted by the cheapest card here.", 'Would you spend ' + high + ' mana instead?'],
+    ];
+  }
+  if (a.id !== seed.trophy.id)
+    return [
+      'The upset',
+      'Would you follow the crowd?',
+      ['The trophy drafter passed the crowd favorite.', 'Would you?'],
+    ];
+  if (prior.length && cards.some((c) => c.onColor) && cards.some((c) => c.newColor))
+    return ['Hot take', 'Stay or branch out?', ["I'm tempted to pick up another color. Would you?"]];
+  return [
+    'The challenge',
+    count(seed.players, 'player') + '. Your pick?',
+    [
+      prior.length
+        ? 'Can you read this draft better than the crowd?'
+        : 'You get one first pick. Make it count.',
+    ],
+  ];
+}
+export function planShort(f, byId = {}, today = pacificDay()) {
+  if (checkedFeatureDay(f.day) >= checkedFeatureDay(today) || typeof f.puzzle_id !== 'string' || !f.puzzle_id)
+    throw Error('Expected a closed Daily');
+  const { options } = editorialPlan(f, byId);
+  const ids = new Set(f.choices.map((c) => c.id));
+  if (
+    ids.size !== f.tier ||
+    new Set(f.choices.map(printId)).size !== f.tier ||
+    f.prior_picks.some((p) => !p.name) ||
+    !Number.isSafeInteger(f.other_votes) ||
+    f.other_votes < 0 ||
+    f.pick_number > 8 ||
+    f.choices.some((c) => !c.id || !c.name || !printId(c) || new URL(c.image_url).port) ||
+    f.choices.find((c) => c.id === f.trophy.id).name !== f.trophy.name
+  )
+    throw Error('Inconsistent social feature');
+  const seen = new Set(f.prior_picks.flatMap((p) => manaFacts(p.mana_cost).fixed));
+  const cards = f.choices
+    .map((c, i) => {
+      const o = options[i],
+        fixed = o.manaFacts.fixed;
+      const nick = c.name === "Dal R'El, Augment Orphan" ? 'Dal' : c.name.split(',')[0];
+      return {
+        id: c.id,
+        name: c.name,
+        short: f.choices.some((x) => x.id !== c.id && x.name.startsWith(nick)) ? c.name : nick,
+        image: c.image_url,
+        votes: c.votes,
+        cost: costLabel(o),
+        value: o.manaFacts.value,
+        onColor: fixed.length > 0 && !o.manaFacts.exotic && fixed.every((x) => seen.has(x)),
+        newColor: !o.manaFacts.exotic && fixed.some((x) => !seen.has(x)),
+        effect: effect(c, byId, o),
+        evidence: o.evidence,
+        verified: o.metadata === 'verified-rules',
+        order: hash(f.puzzle_id + '|' + c.id),
+      };
+    })
+    .sort((a, b) => a.order.localeCompare(b.order));
+  cards.forEach((c, i) => (c.letter = 'ABC'[i]));
+  const ranked = [...cards].sort((a, b) => b.votes - a.votes),
+    [a, b] = ranked;
+  const trophy = cards.find((c) => c.id === f.trophy.id);
+  const prior = f.prior_picks.map((c) => ({ name: c.name, mana_cost: c.mana_cost || '' }));
+  const [series, title, hook] = hookFor(cards, ranked, prior, f);
+  const scenes = [];
+  function add(kind, lines, extra = {}) {
+    scenes.push({ kind, ...extra, clips: lines.map((caption) => ({ caption, speech: pronounce(caption) })) });
+  }
+  add('hook', hook);
+  if (prior.length) add('prior', [context(prior)]);
+  for (const c of cards) {
+    const line = cardLine(c);
+    add('option', line.split(/(?<=\.) (?=Cast it again)| (?=by returning a creature)/), { letter: c.letter });
+  }
+  const variant = parseInt(hash(f.puzzle_id).slice(0, 4), 16) % 3;
+  add('choose', [['What are you taking?', 'Lock it in.', 'Which one makes your deck?'][variant]]);
+  const tied = ranked.filter((c) => c.votes === a.votes);
+  const results =
+    tied.length > 1
+      ? [
+          'On PackOne.pro, it was a tie!',
+          count(a.votes, 'vote') +
+            ' each for ' +
+            new Intl.ListFormat('en').format(tied.map((c) => c.short)) +
+            '.',
+        ]
+      : [
+          'On PackOne.pro, ' + a.short + ' won!',
+          ...(variant === 0 && a.id !== trophy.id ? ['Can you believe it?'] : []),
+          count(a.votes, 'player') + ' went for ' + (a.short === 'Dal' ? 'him' : 'it') + '.',
+          (a.votes - b.votes >= 10 ? 'Only ' : '') + b.votes + ' picked ' + b.short + '.',
+        ];
+  add('votes', results);
+  const clips = scenes.at(-1).clips;
+  if (tied.length === 1) {
+    clips.at(-2).highlight = a.letter;
+    clips.at(-1).highlight = b.letter;
+  }
+  add('trophy', [
+    trophy.id !== a.id && tied.length === 1 ? 'But the trophy drafter?' : 'The trophy pick?',
+    trophy.short + '!',
+  ]);
+  add('end', [
+    ['Your turn.', 'Would you have matched?', 'Eight picks. Your call.'][variant],
+    'Play at PackOne.pro.',
+  ]);
+  return {
+    version: 'shorts-v2',
+    preview: true,
+    voice: 'af_heart',
+    day: f.day,
+    puzzle: f.puzzle_id,
+    set: setLabel(f),
+    pick: f.pick_number,
+    series,
+    title,
+    prior,
+    cards,
+    votes: ranked.map((c) => c.letter),
+    other: f.other_votes,
+    players: f.players,
+    trophy: trophy.letter,
+    scenes,
+  };
+}
