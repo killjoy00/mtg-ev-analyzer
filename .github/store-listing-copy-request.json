@@ -1,5 +1,7 @@
 {
   "operation": "update-en-us-store-listing-copy",
   "locale": "en-US",
-  "reason": "Reconfirm already-applied iOS 1.5 and Google Play en-US store listing text and record a durable GitHub Actions summary. Retry optional PR comment using pull-requests permission; preserve a successful provider result if GitHub denies the comment again. No screenshots, binaries, tracks, review or release."
+  "platform": "apple",
+  "appleVersion": "1.8",
+  "reason": "Owner approved the copy-only refresh on December 12. Apply only the existing editable iOS 1.8 localization, no review or release. Google Play remains deferred during the separate Android production review."
 }

@@ -1,0 +1,11 @@
+# Approved store copy refresh (December 12, 2026)
+
+Owner approved the full side-by-side copy, then approved the shorter legal footers. The owner requested a copy-only refresh after rejecting the screenshot proofs. The existing screenshots on every device, Play feature graphic, icons, subscription review image, membership pricing and release notes remain unchanged. The approved canonical en-US text is in [pack-one-store-copy-en-US.json](../.github/pack-one-store-copy-en-US.json); no runtime code or binary inputs are changed.
+
+[Provider status #1867](https://github.com/killjoy00/mtg-ev-analyzer/issues/1867) last confirmed iOS 1.7 distributed, iOS 1.8 PREPARE_FOR_SUBMISSION. Apple request targets only the existing 1.8 en-US version localization; re-read state and app identity at execution, verify dedicated privacy URL, preserve all non-copy metadata, and read back the three text fields. Do not create a version, attach builds, submit review or release. Live 1.7 is not the target.
+
+Android production 101445 was submitted by the separate release owner in [run 48984094066](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/48984094066), but the latest independent portfolio status still showed 101435. Do not open or commit a Play edit until that review and the release owner's edit boundary are reconciled. The approved Google text is saved in source; the separate Google-only request must be reviewed after that boundary clears. Use ERROR_IF_IN_REVIEW and changesNotSentForReview=true, no fallback or review cancellation; metadata read-back does not establish publication. Never start a binary upload or change tracks. If provider review is needed, coordinate through the release owner, not a default commit retry.
+
+Full fan-content notice, copyright and data attribution remain in Terms. Keep the Apple standard EULA link in its description (previous App Review rejection for absence). Privacy URL remains in the dedicated Apple metadata field and is verified before mutation. No claim of permission under Wizards' policy is added by this refresh.
+
+Record exact-head CI, merge, provider read-back and actual public availability separately. The first screenshot review PR #2153 is superseded; its draft capture changes must not be merged as part of this work.
