@@ -1,11 +1,11 @@
 {
   "operation": "upload-promote-existing-android-aab",
-  "reason": "Owner explicitly authorized the score-clipping replacement for Android Production and iOS TestFlight. Upload exact signed Android 1.0 versionCode 101445 to existing Internal Testing only, from protected successful run 48961882102. Runtime certified by exact-main smoke 48945706842 at 5e5ff26e96a256ac09d6b18061ff8da14bf62727; signing source 372bd49c9c66ae162f74d4c4171df28ba06e0b89 differs only in two release request files. Signed native privacy, upload key, AdMob and Play Billing checks passed. Physical QA not performed (optional per #2132). Preserve all other tracks, countries, testers, declarations and public Production. Verify completed Internal Testing readback and retain the same artifact for separate Production review.",
-  "source_run_id": 48961882102,
-  "source_artifact_id": 16612875067,
-  "source_sha": "372bd49c9c66ae162f74d4c4171df28ba06e0b89",
+  "reason": "Owner authorized Android 1.0 Production after verified Internal Testing for the coordinated Daily release #2140 and #575. Exact-main RC 49040493824 certified 33a32a9ba7479ea0ff2d907dd1b95e028fd3d842. Protected signed source 13edb53ff5c4f0bdad5a01ba73016c325d868dde changed only the two reviewed release requests. Signed privacy, upload key, AdMob and Play Billing checks passed. Physical device QA not performed (optional per #2132). Import the exact signed versionCode 101463 to existing Internal Testing only and verify completed track readback. Preserve all other tracks and country, tester and declaration settings. No rebuild, Production or Closed Testing promotion in this step.",
+  "source_run_id": 49049969918,
+  "source_artifact_id": 16648844987,
+  "source_sha": "13edb53ff5c4f0bdad5a01ba73016c325d868dde",
   "artifact_name": "pack-one-play-signed-aab",
-  "artifact_digest": "sha256:0a1a173ff58d62bda13a8cd8b485d5d1db9ba0a600428eb48678e9c5d92d838e",
-  "version_code": "101445",
+  "artifact_digest": "sha256:a86d7c0fbbb124d26f3f9e47d357d5d08fbd441d993d408562f5b397936e65f2",
+  "version_code": "101463",
   "track": "internal"
 }
