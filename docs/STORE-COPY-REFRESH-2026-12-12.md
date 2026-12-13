@@ -9,3 +9,7 @@ Android production 101445 was submitted by the separate release owner in [run 48
 Full fan-content notice, copyright and data attribution remain in Terms. Keep the Apple standard EULA link in its description (previous App Review rejection for absence). Privacy URL remains in the dedicated Apple metadata field and is verified before mutation. No claim of permission under Wizards' policy is added by this refresh.
 
 Record exact-head CI, merge, provider read-back and actual public availability separately. The first screenshot review PR #2153 is superseded; its draft capture changes must not be merged as part of this work.
+
+## Android hold lifted by owner confirmation
+
+Owner confirmed Production 101463 is published. The provider snapshot at 04:29:54 UTC preceded that confirmation. The separately reviewed Google-only request must independently verify the exact published 101463 production code and no unpublished production releases using the read-only lifecycle API before opening an edit. Once that succeeds, commit only the approved text with `ERROR_IF_IN_REVIEW` (allow normal review of the approved listing if required); do not retry on any review conflict, cancel a review, modify tracks, or submit a binary. Store read-back verifies saved text, not public availability. Supersedes the earlier Android hold and staging-only commit setting above.

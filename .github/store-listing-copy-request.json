@@ -1,7 +1,8 @@
 {
   "operation": "update-en-us-store-listing-copy",
   "locale": "en-US",
-  "platform": "apple",
-  "appleVersion": "1.8",
-  "reason": "Owner approved the copy-only refresh on December 12. Apply only the existing editable iOS 1.8 localization, no review or release. Google Play remains deferred during the separate Android production review."
+  "platform": "google-play",
+  "appleVersion": null,
+  "playProductionVersionCode": "101463",
+  "reason": "Owner confirmed production 101463 is published and approved the copy-only listing update. Recheck live production lifecycle before opening an edit; apply only approved en-US text, allow its own metadata review if required, and fail rather than cancel an existing review."
 }
