@@ -16,7 +16,7 @@ function reserveRetry() {
   } catch {return false;}
 }
 try {
-  await import('./bootstrap.mjs?v=76');
+  await import('./bootstrap.mjs?v=77');
   try {sessionStorage.removeItem(key);} catch { /* Storage is optional. */ }
 } catch(error) {
   const moduleFailure=/module|import|export|loading chunk/i.test(String(error?.message));
