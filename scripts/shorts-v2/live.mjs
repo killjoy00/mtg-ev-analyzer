@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { planShort } from './plan.mjs';
+import { assertNarrationText, planShort } from './plan.mjs';
 import { socialCreditFor } from '../social-sponsor-delivery.mjs';
 
 const run = promisify(execFile);
@@ -34,12 +34,15 @@ export function liveShort(f, oracle, day) {
 }
 function clipsFor(short) {
   return short.scenes.flatMap((scene) =>
-    scene.clips.map((c) => ({
-      kind: scene.kind,
-      letter: scene.letter ?? null,
-      caption: c.caption,
-      highlight: c.highlight ?? null,
-    })),
+    scene.clips.map((c) => {
+      assertNarrationText(c.speech);
+      return {
+        kind: scene.kind,
+        letter: scene.letter ?? null,
+        caption: assertNarrationText(c.caption),
+        highlight: c.highlight ?? null,
+      };
+    }),
   );
 }
 export function verifyTimeline(short, timeline) {
@@ -80,6 +83,7 @@ export async function renderNarrated({ short, plan, out, graphicBytes, sponsor }
     short.day !== plan.day
   )
     throw Error('Expected frozen release script');
+  clipsFor(short);
   const tmp = await mkdtemp(join(out, '.narration-'));
   const credit = socialCreditFor(sponsor, 'youtube');
   try {

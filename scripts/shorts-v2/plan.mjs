@@ -9,6 +9,11 @@ const dictionary = JSON.parse(readFileSync(new URL('./pronunciations.json', impo
 const colors = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
 const count = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
 const hash = (s) => createHash('sha256').update(s).digest('hex');
+export function assertNarrationText(text) {
+  if (typeof text !== 'string' || !text.trim() || /\bundefined\b|\[object Object\]|\$\{[^}]*\}/i.test(text))
+    throw Error('Invalid narration text');
+  return text;
+}
 export function pronounce(text) {
   for (const [term, speech] of Object.entries(dictionary)) {
     const literal = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -26,13 +31,16 @@ function context(prior) {
     }))
     .sort((a, b) => b.n - a.n);
   const top = tally[0];
-  if (top.n > n / 2)
-    return top.n === n
-      ? n === 1
-        ? 'Your first pick needs ' + top.color + '.'
-        : 'All ' + n + ' picks need ' + top.color + '.'
-      : top.n + ' of your ' + n + ' picks need ' + top.color + '.';
-  return 'Pick ' + (n + 1) + '. What fits these ' + count(n, 'card') + '?';
+  if (top.n > n / 2) {
+    const mana = top.color + ' mana.';
+    if (n === 1) return "The drafter's first pick needs " + mana;
+    if (top.n === n)
+      return "The drafter's previous picks " + (n === 2 ? 'both' : 'all') + ' need ' + mana;
+    return top.n + " of the drafter's " + n + ' previous picks need ' + mana;
+  }
+  return n === 1
+    ? "Here's the drafter's first pick. What fits?"
+    : "Here are the drafter's previous picks. What fits?";
 }
 function costLabel(o) {
   const { value, hybrid } = o.manaFacts;
@@ -45,7 +53,7 @@ function cardLine(o) {
   return o.short + ' for ' + cost + '.';
 }
 // Narrow, exact rules patterns take priority over the shared verified role library.
-function effect(card, byId, o) {
+function effect(card, byId, o, short) {
   const oracle = verifiedOracle(card, byId)?.oracle || '';
   if (o.manaFacts.value === null) return '';
   if (/^Artifact creatures you control get \+1\/\+0\./.test(oracle))
@@ -75,7 +83,7 @@ function effect(card, byId, o) {
   )
     return 'Up to ' + hit.label.split('-')[0] + ' damage for ' + costLabel(o) + '.';
   if (hit && !/[+\/]/.test(hit.label) && !hit.label.includes('damage'))
-    return o.short + '. ' + hit.label + '.';
+    return short + '. ' + hit.label + '.';
   return '';
 }
 function hookFor(cards, ranked, prior, seed) {
@@ -149,17 +157,18 @@ export function planShort(f, byId = {}, today = pacificDay()) {
       const o = options[i],
         fixed = o.manaFacts.fixed;
       const nick = c.name === "Dal R'El, Augment Orphan" ? 'Dal' : c.name.split(',')[0];
+      const short = f.choices.some((x) => x.id !== c.id && x.name.startsWith(nick)) ? c.name : nick;
       return {
         id: c.id,
         name: c.name,
-        short: f.choices.some((x) => x.id !== c.id && x.name.startsWith(nick)) ? c.name : nick,
+        short,
         image: c.image_url,
         votes: c.votes,
         cost: costLabel(o),
         value: o.manaFacts.value,
         onColor: fixed.length > 0 && !o.manaFacts.exotic && fixed.every((x) => seen.has(x)),
         newColor: !o.manaFacts.exotic && fixed.some((x) => !seen.has(x)),
-        effect: effect(c, byId, o),
+        effect: effect(c, byId, o, short),
         evidence: o.evidence,
         verified: o.metadata === 'verified-rules',
         order: hash(f.puzzle_id + '|' + c.id),
@@ -174,7 +183,14 @@ export function planShort(f, byId = {}, today = pacificDay()) {
   const [series, title, hook] = hookFor(cards, ranked, prior, f);
   const scenes = [];
   function add(kind, lines, extra = {}) {
-    scenes.push({ kind, ...extra, clips: lines.map((caption) => ({ caption, speech: pronounce(caption) })) });
+    scenes.push({
+      kind,
+      ...extra,
+      clips: lines.map((caption) => ({
+        caption: assertNarrationText(caption),
+        speech: assertNarrationText(pronounce(caption)),
+      })),
+    });
   }
   add('hook', hook);
   if (prior.length) add('prior', [context(prior)]);

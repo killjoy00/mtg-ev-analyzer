@@ -36,7 +36,7 @@ export function motionRkey(day,reveal=false){
  if(n!==0n)throw Error('Invalid motion post key');
  return s;
 }
-export function verifyFrozen(data,day){
+export function verifyFrozen(data,day,{revealReservation=null}={}){
  checkedFeatureDay(day);
  const {feature:f,plan:p,oracle}=data||{};
  if(!f||!p||!oracle||data.publication_day!==day||f.publication_day!==day||
@@ -47,8 +47,14 @@ export function verifyFrozen(data,day){
  assertDebatable(f);
  if(JSON.stringify(p)!==JSON.stringify(editorialPlan(f,oracle)))
   throw Error('Frozen motion editorial plan does not match evidence');
- if(Object.hasOwn(data,'short')&&motionHash(data.short)!==motionHash(liveShort(f,oracle,day)))
-  throw Error('Narrated script does not match frozen evidence');
+ if(Object.hasOwn(data,'short')&&motionHash(data.short)!==motionHash(liveShort(f,oracle,day))){
+  // The first narrated slot was already published before the narration fix.
+  // Its delayed Bluesky answer uses the unchanged editorial plan, not the
+  // narration. Only that slot's exact bot-reserved bytes may be read for reveal.
+  // The default render/upload path still requires the corrected script.
+  if(day!==firstSlot||!revealReservation)throw Error('Narrated script does not match frozen evidence');
+  assertReservation(data,revealReservation);
+ }
  return data;
 }
 const baseReceipt=data=>({day:data.publication_day,source_day:data.feature.day,puzzle_id:data.feature.puzzle_id,digest:motionHash(data)});
@@ -110,11 +116,11 @@ export function motionLedger({token,repo=REPO,fetcher=fetch}){
   }
  };
 }
-export async function readFrozen(day,{read=readFile,dir=MOTION_CACHE}={}){
+export async function readFrozen(day,{read=readFile,dir=MOTION_CACHE,revealReservation=null}={}){
  let raw;
  try{raw=await read(dir+'/'+day+'/plan.json','utf8');}
  catch(e){if(e.code==='ENOENT')return null;throw e;}
- return verifyFrozen(JSON.parse(raw),day);
+ return verifyFrozen(JSON.parse(raw),day,{revealReservation});
 }
 const assertReservation=(data,reservation)=>{
  if(!reservation||JSON.stringify(baseReceipt(data))!==JSON.stringify(Object.fromEntries(Object.entries(reservation).filter(([k])=>k!=='publication_digest'))))throw Error('Motion frozen plan differs from durable reservation');
@@ -264,7 +270,7 @@ export async function revealMotion({env=process.env,now=new Date(),fetcher=fetch
   try{
    const q=await getPost(fetcher,session,motionRkey(d));
    if(!q)continue;
-   const data=await readFrozen(d,{read});
+   const data=await readFrozen(d,{read,revealReservation:reservation});
    if(!data)throw Error('Question exists but frozen plan missing');
    assertReservation(data,reservation);
    const r=await revealMotionQuestion(fetcher,session,data,{now,sponsored:!!reservation.publication_digest&&reservation.publication_digest!==receiptRecord(data).publication_digest&&q.value?.text!==data.plan.morning});

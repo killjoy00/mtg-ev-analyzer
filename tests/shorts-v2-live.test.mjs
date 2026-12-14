@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { editorialPlan } from '../scripts/social-editorial.mjs';
-import { liveShort, firstSlot } from '../scripts/shorts-v2/live.mjs';
+import { liveShort, firstSlot, verifyTimeline } from '../scripts/shorts-v2/live.mjs';
 import {
   motionHash,
   verifyMotionMedia,
   verifyFrozen,
+  readFrozen,
   publishMotion,
   receiptRecord,
 } from '../scripts/social-motion-publisher.mjs';
@@ -153,4 +154,30 @@ test('two live-shaped retries call the simulated YouTube upload only once', asyn
   assert.equal((await call()).channels[0].status, 'posted');
   assert.equal((await call()).channels[0].status, 'already-posted');
   assert.equal(uploads, 1);
+});
+
+test('frozen script with valid captions but malformed speech is rejected', () => {
+  assert.ok(verifyTimeline(short, cues) > 0);
+  for (const field of ['speech', 'caption']) {
+    const bad = structuredClone(short);
+    bad.scenes[0].clips[0][field] = 'undefined';
+    assert.throws(() => verifyTimeline(bad, cues), /Invalid narration text/);
+  }
+});
+
+test('the original narrated slot can finish its receipt-bound reveal without authorizing a stale upload', async () => {
+  const old = structuredClone(data);
+  old.short.scenes[0].clips[0].speech = 'undefined';
+  const reservation = receiptRecord(old);
+  const read = async () => JSON.stringify(old);
+  assert.throws(() => verifyFrozen(old, day), /Narrated script does not match frozen evidence/);
+  await assert.rejects(readFrozen(day, { read }), /Narrated script does not match frozen evidence/);
+  assert.deepEqual(await readFrozen(day, { read, revealReservation: reservation }), old);
+  await assert.rejects(readFrozen(day, { read, revealReservation: receiptRecord(data) }), /differs from durable reservation/);
+  assert.throws(() => verifyMotionMedia(old, manifest, { day }), /Narrated script does not match frozen evidence/);
+  const nextDay = '2026-12-15';
+  const nextFeature = { ...feature, publication_day: nextDay };
+  const next = { ...data, feature: nextFeature, publication_day: nextDay, short: liveShort(nextFeature, {}, nextDay) };
+  next.short.scenes[0].clips[0].speech = 'undefined';
+  assert.throws(() => verifyFrozen(next, nextDay, { revealReservation: receiptRecord(next) }), /Narrated script does not match frozen evidence/);
 });
