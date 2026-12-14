@@ -127,6 +127,33 @@ test('both platforms use measured adaptive width and preserve the native banner 
   }
 });
 
+test('retained banner cannot reappear after consent is withdrawn during a hidden visit', async t => {
+  const h = await fixture(t, { eligible: true, storedConsent: async () => ({ canRequestAds: false }) });
+  await h.update({ visible: false });
+  await h.update({ visible: true });
+  assert.equal(h.root.root.findAllByType('BannerAd').length, 0);
+  assert.equal(h.diagnostics.at(-1).stage, 'consent-blocked');
+  assert.equal(h.diagnostics.filter(event => event.stage === 'banner-requested').length, 1);
+});
+
+test('privacy options invalidate cached banner generations until all pending forms finish', () => {
+  const { getAdPrivacyRevision, subscribeAdPrivacyRevision, beginAdPrivacyChange } = compileModule('src/ads/privacyRevision.ts', {});
+  const snapshots = [];
+  const unsubscribe = subscribeAdPrivacyRevision(() => snapshots.push(getAdPrivacyRevision()));
+  const a = beginAdPrivacyChange();
+  const b = beginAdPrivacyChange();
+  assert.equal(getAdPrivacyRevision().changing, true);
+  a();
+  assert.equal(getAdPrivacyRevision().changing, true);
+  b();
+  b();
+  assert.equal(getAdPrivacyRevision().changing, false);
+  assert.deepEqual(snapshots.map(x => x.revision), [1, 2, 3, 4]);
+  unsubscribe();
+  const c = beginAdPrivacyChange(); c();
+  assert.equal(snapshots.length, 4);
+});
+
 test('transient banner failure retries only while visible, after fresh consent, with bounded backoff', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const h = await fixture(t, { eligible: true });
@@ -140,10 +167,11 @@ test('transient banner failure retries only while visible, after fresh consent, 
   await advance(600_000);
   assert.equal(h.root.root.findAllByType('BannerAd').length, 0);
   await h.update({ slotVisible: true });
+  const consentChecksBeforeRetry = h.calls.filter(call => call === 'cached-consent').length;
   await advance(59_999);
   assert.equal(h.root.root.findAllByType('BannerAd').length, 0);
   await advance(1);
-  assert.equal(h.calls.filter(call => call === 'cached-consent').length, 1);
+  assert.equal(h.calls.filter(call => call === 'cached-consent').length, consentChecksBeforeRetry + 1);
   assert.equal(h.root.root.findAllByType('BannerAd').length, 1);
   await fail();
   await advance(120_000);
