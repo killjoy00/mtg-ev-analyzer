@@ -31,13 +31,16 @@ function context(prior) {
     }))
     .sort((a, b) => b.n - a.n);
   const top = tally[0];
-  if (top.n > n / 2)
-    return top.n === n
-      ? n === 1
-        ? 'Your first pick needs ' + top.color + '.'
-        : 'All ' + n + ' picks need ' + top.color + '.'
-      : top.n + ' of your ' + n + ' picks need ' + top.color + '.';
-  return 'Pick ' + (n + 1) + '. What fits these ' + count(n, 'card') + '?';
+  if (top.n > n / 2) {
+    const mana = top.color + ' mana.';
+    if (n === 1) return "The drafter's first pick needs " + mana;
+    if (top.n === n)
+      return "The drafter's previous picks " + (n === 2 ? 'both' : 'all') + ' need ' + mana;
+    return top.n + " of the drafter's " + n + ' previous picks need ' + mana;
+  }
+  return n === 1
+    ? "Here's the drafter's first pick. What fits?"
+    : "Here are the drafter's previous picks. What fits?";
 }
 function costLabel(o) {
   const { value, hybrid } = o.manaFacts;
