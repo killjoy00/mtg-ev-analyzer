@@ -259,8 +259,13 @@ function HomeScreen() {
   useEffect(() => {
     if (promotion === 'admob') return;
     adSlot.current = null;
-    setSlotVisible(false);
-    setAdWidth(0);
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      setSlotVisible(false);
+      setAdWidth(0);
+    });
+    return () => { active = false; };
   }, [promotion]);
 
   return (
