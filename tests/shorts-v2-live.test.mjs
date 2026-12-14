@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { editorialPlan } from '../scripts/social-editorial.mjs';
-import { liveShort, firstSlot } from '../scripts/shorts-v2/live.mjs';
+import { liveShort, firstSlot, verifyTimeline } from '../scripts/shorts-v2/live.mjs';
 import {
   motionHash,
   verifyMotionMedia,
@@ -153,4 +153,13 @@ test('two live-shaped retries call the simulated YouTube upload only once', asyn
   assert.equal((await call()).channels[0].status, 'posted');
   assert.equal((await call()).channels[0].status, 'already-posted');
   assert.equal(uploads, 1);
+});
+
+test('frozen script with valid captions but malformed speech is rejected', () => {
+  assert.ok(verifyTimeline(short, cues) > 0);
+  for (const field of ['speech', 'caption']) {
+    const bad = structuredClone(short);
+    bad.scenes[0].clips[0][field] = 'undefined';
+    assert.throws(() => verifyTimeline(bad, cues), /Invalid narration text/);
+  }
 });
