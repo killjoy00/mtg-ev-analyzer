@@ -1,7 +1,7 @@
 import {SERVING_POLICY_VERSION,SERVING_QUALITY_SQL,RATING_FINDABILITY_COLUMN,servingQualitySql,IMPLIED_SCORE_SERVING_POLICY_VERSION,FINDABILITY_SERVING_POLICY_VERSION} from '../serving-quality.mjs';
 import {DAILY_SELECTION_VERSION,dailySetPlan,latestSetPlan,balancedSetPlan,liveRegularSets} from '../daily-selection.mjs';
 import {seededRandom} from '../gameplay.mjs';
-import {runPickWindows,eligiblePickForRound,selectDraftRunReroll,draftRunDifficulty} from '../draft-run.mjs';
+import {DRAFT_RUN_PICK_WINDOWS,runPickWindows,eligiblePickForRound,selectDraftRunReroll,draftRunDifficulty} from '../draft-run.mjs';
 import {DRAFT_RUN_SELECTION_VERSION,PREVIOUS_SELECTION_VERSION,SELECTABLE_ONLY_SETS,chooseRunSet,practiceSetWeight,runDifficultyBands,maxRunPick,isEightPickVersion,earlyRoundsForSelection,dailyRequiredSets,releasedRunSets,requiredSetRounds} from '../draft-run-policy.mjs';
 import {gameDateKey} from '../game-date.mjs';
 import {corpusMembership} from './corpus-components.mjs';
@@ -70,7 +70,7 @@ const CUSTOM_MIN_SOURCES=16;
 export function customPracticeCoverage(groups) {
   const covered=new Set(groups.filter(g=>Number(g.sources)>=CUSTOM_MIN_SOURCES).map(g=>`${g.set_id}:${Number(g.pick_number)}:${g.band}`));
   const complete=(setId,pick)=>['medium','hard'].every(band=>covered.has(`${setId}:${pick}:${band}`));
-  return {eligible:setId=>[2,3,4,5,6,7,8].every(pick=>complete(setId,pick)),opensAtP1P1:setId=>complete(setId,1)};
+  return {eligible:setId=>[2,3,4,5,6,7,8].every(pick=>complete(setId,pick)),opensAtP1P1:setId=>complete(setId,1),complete};
 }
 export const customOpeningPick=(setIds,coverage)=>setIds.some(coverage.opensAtP1P1)?1:2;
 // A custom run opens at P1P1 when one of its sets qualifies there, and only
@@ -78,6 +78,15 @@ export const customOpeningPick=(setIds,coverage)=>setIds.some(coverage.opensAtP1
 export function customRunShape(setIds,coverage,groups,environment='mixed',selectionVersion=DRAFT_RUN_SELECTION_VERSION) {
   return {windows:runPickWindows(environment,selectionVersion,customOpeningPick(setIds,coverage)),
     groups:groups.filter(g=>Number(g.pick_number)!==1||coverage.opensAtP1P1(g.set_id))};
+}
+// A Flashback Daily offers one set. Without qualified P1P1 coverage it runs
+// P1P2 to P1P9, one pick per round, exactly as the Powered Cube Daily does.
+export function flashbackRunShape(setId,coverage,groups) {
+  const opening=coverage.opensAtP1P1(setId)?1:2;
+  if(opening===2&&!coverage.complete(setId,9))
+    throw Object.assign(Error('Flashback set lacks P1P9 coverage for a P1P2 opening.'),{status:503});
+  return {windows:DRAFT_RUN_PICK_WINDOWS.map(([a,b])=>[a+opening-1,b+opening-1]),
+    groups:groups.filter(g=>Number(g.pick_number)!==1||opening===1)};
 }
 function requireCustomSets(custom,setIds) {
   const eligible=new Set(custom.sets.map(s=>s.set_id));
@@ -90,7 +99,7 @@ async function loadCustomPractice(query,version,day,requestedSetIds) {
   const params=[version];
   const chosen=requestedSetIds.length?(params.push(toPgArray(requestedSetIds)),' AND p.set_id=ANY($2::text[])'):'';
   const coverage=customPracticeCoverage((await query(`SELECT p.set_id,p.pick_number,r.band,count(DISTINCT p.source_draft_hash)::int sources ${from}
-    WHERE ${servingBase} AND p.pick_number BETWEEN 1 AND 8${chosen}
+    WHERE ${servingBase} AND p.pick_number BETWEEN 1 AND 9${chosen}
     GROUP BY p.set_id,p.pick_number,r.band HAVING count(DISTINCT p.source_draft_hash)>=16`,params)).rows);
   return {coverage,sets:metadata.filter(s=>coverage.eligible(s.set_id))};
 }
@@ -272,7 +281,7 @@ export function playerDailyInventoryCountsSQL(batchIds,exclude){
 // report, when given, receives selectionRule: the rule that chose this run, or
 // null for the band draw. clearEasyEnabled=false (PACK1_DAILY_CLEAR_EASY=off)
 // keeps the stakes rule and returns Easy rounds to the uniform easy draw.
-export async function selectDatabaseRun(query,version,seed,environment='mixed',{daily=false,day=gameDateKey(),selectionVersion=DRAFT_RUN_SELECTION_VERSION,setIds=[],snapshot=null,exclude=null,report=null,mixedStakesEnabled=process.env.PACK1_MIXED_DAILY_STAKES!=='off',clearEasyEnabled=process.env.PACK1_DAILY_CLEAR_EASY!=='off',dailyGradeGatesEnabled=true}={}) {
+export async function selectDatabaseRun(query,version,seed,environment='mixed',{daily=false,day=gameDateKey(),selectionVersion=DRAFT_RUN_SELECTION_VERSION,setIds=[],flashback=false,snapshot=null,exclude=null,report=null,mixedStakesEnabled=process.env.PACK1_MIXED_DAILY_STAKES!=='off',clearEasyEnabled=process.env.PACK1_DAILY_CLEAR_EASY!=='off',dailyGradeGatesEnabled=true}={}) {
   const difficultyVersion=difficultyVersionForCorpus(version),from=ratingsFrom(difficultyVersion),columns=columnsFor(difficultyVersion);
   const random=seededRandom(seed),selected=[],sources=[],sets=new Set();
   // A serving snapshot groups by stored band only; live v7 selection uses the
@@ -309,7 +318,8 @@ export async function selectDatabaseRun(query,version,seed,environment='mixed',{
   let groups=rows.map(g=>({...g,pick_number:Number(g.pick_number),n:Number(g.n)})).filter(g=>(!live||live.has(g.set_id))&&(!daily||selectionVersion===DAILY_SELECTION_VERSION||!isEightPickVersion(selectionVersion)||environment==='powered-cube'||released.has(g.set_id)));
   if(setIds.length){
     const coverage=requireCustomSets(snapshot?customPracticeFromSnapshot(snapshot,day,setIds):await loadCustomPractice(query,version,day,setIds),setIds);
-    ({windows,groups}=customRunShape(required,coverage,groups,environment,selectionVersion));
+    if(flashback&&setIds.length!==1)throw Error('A Flashback Daily offers exactly one set.');
+    ({windows,groups}=flashback?flashbackRunShape(setIds[0],coverage,groups):customRunShape(required,coverage,groups,environment,selectionVersion));
   }
   if(freeForAll)bands=practiceBands(groups,windows,random);
   const forced=requiredSetRounds(groups,bands,windows,random,required);
