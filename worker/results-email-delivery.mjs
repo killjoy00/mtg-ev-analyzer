@@ -165,64 +165,7 @@ export async function dispatchResultsEmail(query,{env=process.env,fetcher=fetch,
 export async function weeklyEmailEngagement(query){
  return (await query(`WITH recent AS MATERIALIZED (
   SELECT id,start_date,end_date,approved_at FROM results_email_campaigns
-  WHERE kind='week' AND approved_at IS NOT NULL AND body ~ '^https://www[.]patreon[.]com/posts/[0-9]+,{env=process.env,fetcher=fetch}={}){
- const owner=(await query("SELECT 1 FROM pack1_admins WHERE auth_user_id=$1::uuid AND role='owner'",[authId])).rows.length;
- if(!owner)failure('Owner access required.',403);
- const config=resultsDeliveryConfiguration(env),verified=config.ready?Boolean(await deliveryProof(query,env)):false;
- let check=null;
- if(payload){
-  if(!payload||typeof payload!=='object'||Array.isArray(payload)||Object.keys(payload).some(k=>!['action','id','subject','body','previewHash'].includes(k)))failure('Choose a valid campaign action.');
-  if(payload.action==='check'&&UUID.test(String(payload.id||''))){
-   if(!resultsDeliveryConfiguration(env).ready)failure('Sender configuration is not ready yet.',409);
-   const campaign=(await query(`INSERT INTO results_email_campaigns(campaign_key,kind,state,subject,body,target_auth_user_id,approved_at,expires_at)
-    SELECT $1,'news','approved','Pack One email delivery check','Your Results and news email setup is working. Your Daily reminder setting is unchanged.',$2::uuid,now(),now()+interval '15 minutes'
-    FROM results_preferences p JOIN neon_auth."user" u ON u.id=p.auth_user_id
-    WHERE p.auth_user_id=$2::uuid AND p.news_email_state='on' AND u."emailVerified" IS TRUE
-     AND NOT EXISTS(SELECT 1 FROM results_email_campaigns c WHERE c.target_auth_user_id=$2::uuid AND c.created_at>now()-interval '1 minute' AND c.campaign_key<>$1)
-    ON CONFLICT(campaign_key) DO UPDATE SET campaign_key=excluded.campaign_key
-    RETURNING *`,['check:'+authId+':'+payload.id,authId])).rows[0];
-   if(!campaign)failure('Turn on Pack One news for this verified account before checking delivery; wait a minute between new checks.',409);
-   check={id:campaign.id,state:await deliverResultsEmail(query,campaign,authId,{env:{...env,PACK1_RESULTS_EMAIL_ENABLED:'1'},fetcher})};
-  }else if(payload.action==='draft'){
-   const subject=String(payload.subject||'').trim(),body=String(payload.body||'').trim();
-   if(!subject||subject.length>160||/[\r\n]/.test(subject)||!body||body.length>10000)failure('Enter a subject and message within the limits.');
-   await query("INSERT INTO results_email_campaigns(campaign_key,kind,subject,body) VALUES($1,'news',$2,$3)",['news:'+randomUUID(),subject,body]);
-  }else if(['approve','cancel'].includes(payload.action)&&UUID.test(String(payload.id||''))){
-   if(payload.action==='approve'){
-    if(!config.active||!verified)failure('Verify email delivery before approving a campaign.',409);
-    const row=(await query("SELECT subject,body FROM results_email_campaigns WHERE id=$1::uuid AND kind='news' AND state='draft'",[payload.id])).rows[0];
-    if(!row||payload.previewHash!==digest(row))failure('The draft changed. Preview it again before sending.',409);
-    await query("UPDATE results_email_campaigns SET state='approved',approved_at=now(),expires_at=now()+interval '24 hours' WHERE id=$1::uuid AND kind='news' AND state='draft' AND subject=$2 AND body=$3",[payload.id,row.subject,row.body]);
-   }else await query("UPDATE results_email_campaigns SET state='cancelled' WHERE id=$1::uuid",[payload.id]);
-  }else failure('Choose a valid campaign action.');
- }
- // A failed private audience read must not disable existing draft or send controls.
- const audience=payload===null?await newsAudienceSnapshot(query,{env}).catch(()=>({complete:false,reason:'unavailable'})):null;
- const weeklyEngagement=payload===null?await weeklyEmailEngagement(query).catch(()=>null):null;
- const campaigns=(await query(`SELECT c.id,c.kind,c.state,c.subject,c.body,c.created_at,c.approved_at,c.expires_at,
-  (SELECT count(*)::int FROM results_email_deliveries d WHERE d.campaign_id=c.id AND d.state IN ('accepted','delivered')) accepted,
-  (SELECT count(*)::int FROM results_email_deliveries d WHERE d.campaign_id=c.id AND d.state='delivered') delivered,
-  (SELECT count(*)::int FROM results_email_deliveries d WHERE d.campaign_id=c.id AND d.state='uncertain') uncertain,
-  (SELECT count(*)::int FROM results_email_deliveries d WHERE d.campaign_id=c.id AND d.state IN ('failed','bounced','complained')) failed
-  FROM results_email_campaigns c ORDER BY c.created_at DESC LIMIT 25`)).rows;
- return {...config,active:config.active&&verified,verified,...(audience?{audience,weeklyEngagement}:{}),...(check?{check}:{}),campaigns:campaigns.map(c=>({...c,previewHash:digest(c)}))};
-}
-export async function resultsEmailRoute(request,{query,json,readJson,authAdmin,trigger,env=process.env}={}){
- const path=new URL(request.url).pathname;
- if(path==='/internal/results-email'){
-  if(request.method!=='POST')failure('Not found.',404);
-  const checked=trigger(request,await readJson(request),{names:new Set([RESULTS_EMAIL_TRIGGER])});
-  if(!checked)failure('Neon scheduler identity required.',403);
-  if(Math.abs(Date.now()-Date.parse(checked.scheduledAt))>20*60*1000)return json({ok:true,stale:true});
-  return json(await dispatchResultsEmail(query,{env,clock:Date.parse(checked.scheduledAt)}));
- }
- if(path==='/v1/admin/results-campaigns'&&['GET','POST','PATCH'].includes(request.method)){
-  const auth=await authAdmin(request,{mutation:request.method!=='GET'});
-  return json(await resultsCampaignAdmin(query,auth.user_id,request.method==='GET'?null:await readJson(request),{env}));
- }
- failure('Not found.',404);
-}
-
+  WHERE kind='week' AND approved_at IS NOT NULL AND body ~ '^https://www[.]patreon[.]com/posts/[0-9]+$'
   ORDER BY start_date DESC LIMIT 4
  )
  SELECT c.start_date::text,c.end_date::text,
