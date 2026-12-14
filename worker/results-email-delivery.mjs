@@ -236,6 +236,7 @@ export async function resultsEmailRoute(request,{query,json,readJson,authAdmin,t
    WHERE a.auth_user_id=d.auth_user_id AND s.day IS NOT NULL AND s.practice_filters IS NULL
     AND NOT s.measurement_qa AND s.score IS NOT NULL
     AND s.created_at>=d.created_at AND s.created_at<d.created_at+interval '7 days'
+    AND coalesce(s.completion_accepted_at,s.result_persisted_at,s.updated_at)<d.created_at+interval '7 days'
   ))::int returning_players,
   count(d.id) FILTER(WHERE EXISTS(
    SELECT 1 FROM results_email_changes e WHERE e.auth_user_id=d.auth_user_id AND e.topic='weekly'
