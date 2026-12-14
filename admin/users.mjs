@@ -7,7 +7,7 @@ const pct=value=>value==null?'N/A':`${fmt(value)}%`;
 const dateTime=value=>value?new Intl.DateTimeFormat(undefined,{year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date(value)):'N/A';
 const dateOnly=value=>value?new Intl.DateTimeFormat(undefined,{year:'numeric',month:'short',day:'numeric'}).format(new Date(value)):'N/A';
 const capabilityLabel=value=>({unlimited_cube_practice:'Cube practice',custom_corpus:'Custom sets'})[value]||value;
-export const runEnvironmentLabel=environment=>({mixed:'Regular','powered-cube':'Powered Cube',latest:'Latest Set'})[environment]||String(environment||'Unknown');
+export const runEnvironmentLabel=environment=>({mixed:'Regular','powered-cube':'Powered Cube',latest:'Latest Set',flashback:'Flashback Draft'})[environment]||String(environment||'Unknown');
 const badge=(label,kind='')=>`<span class="user-badge ${esc(kind)}">${esc(label)}</span>`;
 const props=value=>{
   const entries=Object.entries(value||{}).slice(0,4);

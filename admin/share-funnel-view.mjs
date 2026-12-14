@@ -5,7 +5,7 @@ const percent=value=>value==null||!Number.isFinite(Number(value))?'Unavailable':
 const ratio=(value,total)=>value==null||!(Number(total)>0)?'Unavailable':
   count(value)+' of '+count(total)+' ('+percent(100*Number(value)/Number(total))+')';
 const cards=items=>'<div class="cards">'+items.map(([label,val])=>'<div class="card"><span>'+esc(label)+'</span><strong>'+esc(val)+'</strong></div>').join('')+'</div>';
-const daily=value=>({mixed:'Regular',latest:'Latest Set','powered-cube':'Powered Cube'})[value]||'Unknown';
+const daily=value=>({mixed:'Regular',latest:'Latest Set','powered-cube':'Powered Cube',flashback:'Flashback Draft'})[value]||'Unknown';
 export function shareFunnelMarkup(data){
  const f=data?.share_funnel;
  if(!f)return '<p>Sharing report is unavailable.</p>';
