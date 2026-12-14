@@ -1,6 +1,6 @@
 {
   "operation": "deploy-secure-auth",
-  "reason": "Deploy the owner-approved Flashback Draft calendar from #2180 (#1808) and apply reviewed migration 0114, which moves the four January 2027 Flashback dates into an Owner-managed table with an audit trail, and add the Owner-only Flashback Drafts Admin endpoints to the gateway. The dates and the Daily rules do not change. Preserve checkout, Daily content and selection, Practice difficulty, trophy decks, sponsorship delivery off, reminder settings and existing release safeguards. Require development and production validation. No store distribution.",
+  "reason": "Deploy owner-requested Patreon same-day Weekly draft recovery (#2021, #2181) and reviewed migration 0115. Add owner-only one-time recovery for an unregistered Create-stage failure; keep the original receipt until explicit owner confirmation, preserve draft-only mode, current schedules, Flashback calendar, Google Play checkout, Daily content and selection, Practice difficulty, trophy decks, sponsorship delivery off, reminders, and all existing release safeguards. Require development and production validation. No draft creation, publication, receipt reset, email, or store distribution during deployment.",
   "google_play": "checkout",
   "player_daily_selection": "on",
   "player_daily_content": "on"
