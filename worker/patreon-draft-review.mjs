@@ -4,6 +4,8 @@ import {createHash} from 'node:crypto';
 import {editorialOperationsAdmin,editorialOperationsAvailable,notifyGuideApproval} from './patreon-editorial-operations.mjs';
 import {findRegisteredPatreonPublications} from '../patreon-post-read.mjs';
 import {validWeekEnd,validSeasonKey,WEEKLY_HASH} from '../weekly-patreon-contract.mjs';
+import {weeklyDue} from '../scripts/pack-one-weekly-data.mjs';
+import {nativeTitle} from '../weekly-native-contract.mjs';
 const one=async(q,sql,args=[])=>(await q(sql,args)).rows[0]||null;
 const yes=x=>x===true||x==='t'||x==='true';
 const hash=x=>createHash('sha256').update(x).digest('hex');
@@ -164,7 +166,24 @@ export async function draftReviewDevice(body,{query,tokenHash,open,clock=()=>new
  if(!sameDraft(saved,p)||ready&&!saved.ready_at)fail('draft-receipt-conflict');
  return {status:ready?'draft-ready':'draft-registered'};
 }
-export async function draftReviewAdmin(body,{query,owner,policy,env=process.env,clock=()=>new Date(),read=findRegisteredPatreonPublications}){
+const weeklyRetryAvailable=async query=>yes((await one(query,"SELECT to_regprocedure('public.pack1_patreon_weekly_retry_unregistered(date,text)') IS NOT NULL ok"))?.ok);
+async function weeklyRetryCandidate(query,week,now){
+ if(weeklyDue(now)?.end!==week||!await weeklyRetryAvailable(query))return null;
+ return one(query,`SELECT r.title,r.snapshot_ticket_sha256 FROM patreon_weekly_native_runs r
+  WHERE r.week_end=$1::date AND r.state='review' AND r.last_status='review-before-confirm-create'
+  AND r.admitted_at IS NOT NULL AND r.claimed_at+interval '20 minutes'<=clock_timestamp()
+  AND r.public_url IS NULL AND r.published_at IS NULL AND r.verified_at IS NULL
+  AND pack1_patreon_weekly_retry_window(r.week_end,clock_timestamp())
+  AND EXISTS(SELECT 1 FROM patreon_weekly_native_config WHERE singleton AND enabled)
+  AND EXISTS(SELECT 1 FROM patreon_editorial_schedule s WHERE s.kind='weekly' AND NOT s.paused AND (s.resume_after IS NULL OR r.week_end+1>s.resume_after))
+  AND NOT EXISTS(SELECT 1 FROM patreon_editorial_skips WHERE kind='weekly' AND receipt_key=r.week_end::text)
+  AND NOT EXISTS(SELECT 1 FROM patreon_editorial_drafts WHERE kind='weekly' AND receipt_key=r.week_end::text)
+  AND NOT EXISTS(SELECT 1 FROM patreon_weekly_native_replacements WHERE week_end=r.week_end)
+  AND NOT EXISTS(SELECT 1 FROM patreon_weekly_runs WHERE week_end=r.week_end)
+  AND NOT EXISTS(SELECT 1 FROM patreon_weekly_native_retired_attempts WHERE week_end=r.week_end)
+  AND NOT EXISTS(SELECT 1 FROM patreon_weekly_native_pending_names p WHERE p.week_end=r.week_end AND (p.auth_user_id IS NULL OR p.deletion_requested_at IS NOT NULL))`,[week]);
+}
+export async function draftReviewAdmin(body,{query,owner,policy,env=process.env,clock=()=>new Date(),read=findRegisteredPatreonPublications,find}){
  if(['draft-admin-operations-status','draft-admin-schedule','draft-admin-skip'].includes(body.action)){
   if(!policy.available)return {status:'schema-unavailable'};
   if(body.action!=='draft-admin-operations-status'&&!policy.active)fail('draft-only-not-enabled',409);
@@ -172,9 +191,31 @@ export async function draftReviewAdmin(body,{query,owner,policy,env=process.env,
   if(body.action==='draft-admin-operations-status'&&result.status==='available'){
    for(const r of result.history){
     if(r.registered&&!r.published)r.namesCurrent=!!await currentNames(query,r.kind,r.key);
+    if(policy.active&&r.kind==='weekly'&&!r.registered&&r.state==='review'&&r.stage==='review-before-confirm-create'){
+     const candidate=await weeklyRetryCandidate(query,r.key,clock());
+     r.retryAvailable=!!candidate&&candidate.title===nativeTitle(r.key);
+    }
    }
+   if(await weeklyRetryAvailable(query))result.retiredWeeklyAttempts=(await query("SELECT (week_end+1)::text AS day FROM patreon_weekly_native_retired_attempts WHERE receipt->>'last_status'='review-before-confirm-create' ORDER BY retired_at DESC LIMIT 5")).rows;
   }
   return result;
+ }
+ if(body.action==='draft-admin-retry-unregistered-weekly'){
+  fields(body,['action','weekEnd','publisherStopped','cleanupConfirmed','editorTestPassed']);
+  if(!policy.active||body.publisherStopped!==true||body.cleanupConfirmed!==true||body.editorTestPassed!==true)
+   fail('weekly-retry-confirmation-required',400);
+  let week;try{week=validWeekEnd(body.weekEnd);}catch{fail('weekly-retry-ineligible',400);}
+  const paired=await one(query,"SELECT 1 FROM patreon_weekly_publisher_pairing p JOIN pack1_admins a ON a.auth_user_id=p.owner_auth_id AND a.role='owner' WHERE p.singleton AND p.owner_auth_id=$1::uuid AND p.notice_confirmed_at IS NOT NULL",[owner]);
+  if(!paired||typeof find!=='function')fail('weekly-retry-ineligible');
+  const candidate=await weeklyRetryCandidate(query,week,clock());
+  if(!candidate||candidate.title!==nativeTitle(week)||!WEEKLY_HASH.test(candidate.snapshot_ticket_sha256||''))fail('weekly-retry-ineligible');
+  // Official complete campaign scan; a private/unpublished match or any read
+  // failure also refuses recovery. Owner's library inspection covers blank or
+  // renamed drafts that the API might not enumerate.
+  if(await find(candidate.title)!==null)fail('weekly-retry-existing-post');
+  const result=await one(query,'SELECT pack1_patreon_weekly_retry_unregistered($1::date,$2) ok',[week,candidate.snapshot_ticket_sha256]);
+  if(!yes(result?.ok))fail('weekly-retry-ineligible');
+  return {status:'weekly-retry-authorized'};
  }
  if(['draft-admin-recover','draft-admin-check-publication'].includes(body.action)){
   if(!policy.active||!await editorialOperationsAvailable(query))fail('draft-operations-unavailable');

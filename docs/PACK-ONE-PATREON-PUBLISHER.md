@@ -157,3 +157,20 @@ never create a replacement. Check public status independently observes the
 exact registered Patreon ID and records owner publication, not original
 manifest verification. An absent ID is not evidence of safe replacement.
 The installed Windows Remote presentation v1 client is unchanged.
+
+### Same-day Weekly recovery before draft creation
+
+If the current Monday Weekly stopped specifically at Create/Post navigation,
+no exact draft was registered, and the old ticket has expired, Admin can
+offer **Retry this Weekly** once. First close the Windows publisher, verify
+the corrected editor with the paused synthetic test, remove only that test
+draft, and inspect the creator library for any draft, scheduled article or
+public post for the failed Weekly. Confirm all three in Admin. The server
+requires the same normal Monday window, active draft-only policy, current
+schedule, complete official post absence check, no registered draft or
+legacy replacement, and intact name/deletion evidence. It atomically archives
+the original failed receipt before releasing only that reservation. Resume
+the corrected publisher and use **Check now**. The normal claim, fresh name
+admission, exact-ID registration, saved-draft verification and review email
+still apply. There is no second retry or backfill, and no automatic Publish.
+Other failed stages and registered drafts retain their original recovery rules.

@@ -118,7 +118,8 @@
     "0111_presenting_sponsorship.sql",
     "0112_sponsorship_social_scope.sql",
     "0113_flashback_daily.sql",
-    "0114_flashback_events.sql"
+    "0114_flashback_events.sql",
+    "0115_patreon_weekly_unregistered_retry.sql"
   ],
   "same_prefix_order": {
     "0037": [
@@ -285,7 +286,8 @@
         "0111_presenting_sponsorship.sql",
         "0112_sponsorship_social_scope.sql",
         "0113_flashback_daily.sql",
-        "0114_flashback_events.sql"
+        "0114_flashback_events.sql",
+        "0115_patreon_weekly_unregistered_retry.sql"
       ]
     },
     "daily-calendar": {
@@ -386,7 +388,8 @@
         "0111_presenting_sponsorship.sql",
         "0112_sponsorship_social_scope.sql",
         "0113_flashback_daily.sql",
-        "0114_flashback_events.sql"
+        "0114_flashback_events.sql",
+        "0115_patreon_weekly_unregistered_retry.sql"
       ]
     },
     "launch-load": {
@@ -462,7 +465,8 @@
         "0111_presenting_sponsorship.sql",
         "0112_sponsorship_social_scope.sql",
         "0113_flashback_daily.sql",
-        "0114_flashback_events.sql"
+        "0114_flashback_events.sql",
+        "0115_patreon_weekly_unregistered_retry.sql"
       ]
     },
     "launch-distributed": {
@@ -540,7 +544,8 @@
         "0111_presenting_sponsorship.sql",
         "0112_sponsorship_social_scope.sql",
         "0113_flashback_daily.sql",
-        "0114_flashback_events.sql"
+        "0114_flashback_events.sql",
+        "0115_patreon_weekly_unregistered_retry.sql"
       ]
     },
     "practice-performance": {
