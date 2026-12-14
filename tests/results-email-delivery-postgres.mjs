@@ -164,17 +164,30 @@ try{
    const count=async()=>Number((await q("SELECT count(*)::int n FROM results_email_campaigns WHERE kind='week'")).rows[0].n);
    await automaticCampaigns(q,clock);assert.equal(await count(),0);
    const link='https://www.patreon.com/posts/999999999999';
-   await q("INSERT INTO patreon_weekly_native_runs(week_end,state,public_url,published_at,verified_at) VALUES($1::date-7,'verified',$2,now()-interval '1 day',now()),($1::date,'review',$2,now()-interval '1 day',now())",[week,link]);
+   await q("INSERT INTO patreon_weekly_native_runs(week_end,state,public_url,published_at,verified_at) VALUES($1::date-7,'verified',$2,($1::date+1)::timestamp+interval '14 hours',($1::date+1)::timestamp+interval '15 hours'),($1::date,'review',$2,($1::date+1)::timestamp+interval '14 hours',($1::date+1)::timestamp+interval '15 hours')",[week,link]);
    await automaticCampaigns(q,clock);assert.equal(await count(),0,'wrong week and unverified current receipt do not send');
    await q("UPDATE patreon_weekly_native_runs SET state='verified',verified_at=NULL WHERE week_end=$1::date",[week]);
    await automaticCampaigns(q,clock);assert.equal(await count(),0,'verified state alone is insufficient');
-   await q("UPDATE patreon_weekly_native_runs SET verified_at=now() WHERE week_end=$1::date",[week]);
+   await q("UPDATE patreon_weekly_native_runs SET verified_at=($1::date+1)::timestamp+interval '15 hours' WHERE week_end=$1::date",[week]);
    await automaticCampaigns(q,clock);await automaticCampaigns(q,clock+86400000);
    assert.equal(await count(),1);
    const c=(await q("SELECT body,subject,end_date::text FROM results_email_campaigns WHERE kind='week'")).rows[0];
-   assert.equal(c.body,link);assert.equal(c.end_date,week);assert.match(c.subject,/^Pack One Weekly: /);
+   assert.equal(c.body,link);assert.equal(c.end_date,week);assert.match(c.subject,/^Pack One Weekly: Week ending /);
    const report=await weeklyEmailEngagement(q);assert.equal(report.length,1);
-   assert.equal(Number(report[0].tracked_visits),0);assert.equal(Number(report[0].returning_players),0);assert.equal(Number(report[0].unsubscribed),0);
+   assert.equal(Number(report[0].tracked_visits),0);assert.equal(Number(report[0].unsubscribed),0);assert.equal(report[0].edition_status,'campaign');
+   await q("CREATE TEMP TABLE analytics_events ON COMMIT DROP AS SELECT * FROM public.analytics_events WITH NO DATA");
+   await q("INSERT INTO analytics_events(event_name,event_props,created_at) SELECT 'acquisition_touch',jsonb_build_object('source','newsletter','campaign','weekly-'||c.start_date::text,'session_id',v.session_id),c.approved_at FROM results_email_campaigns c CROSS JOIN (VALUES ('fixture-session-a'),('fixture-session-a'),('fixture-session-b')) v(session_id)");
+   assert.equal(Number((await weeklyEmailEngagement(q))[0].tracked_visits),2,'duplicate acquisition touches in a session count once');
+   await automaticCampaigns(q,clock+2*86400000);assert.equal(await count(),1,'a recorded campaign is never replaced by a skip');
+   await q("DELETE FROM results_email_campaigns");
+   await automaticCampaigns(q,clock+2*86400000);
+   assert.equal((await weeklyEmailEngagement(q))[0].edition_status,'missing_campaign','on-time receipt without a send is a separate status');
+   await q("DELETE FROM results_email_campaigns");
+   await q("UPDATE patreon_weekly_native_runs SET state='review' WHERE week_end=$1::date",[week]);
+   await automaticCampaigns(q,clock+2*86400000);await automaticCampaigns(q,clock+3*86400000);
+   const skipped=(await weeklyEmailEngagement(q))[0];assert.equal(await count(),1);assert.equal(skipped.edition_status,'skipped');assert.equal(skipped.tracked_visits,null);assert.equal(skipped.accepted_or_delivered,null);
+   await q("UPDATE patreon_weekly_native_runs SET state='verified' WHERE week_end=$1::date",[week]);
+   await automaticCampaigns(q,clock);assert.equal((await weeklyEmailEngagement(q))[0].edition_status,'skipped','late retries cannot replace an unsent marker');
   }finally{await q('ROLLBACK');client.release();}
  });
  await test('automatic dispatch records only aggregate outcomes and default-off performs no reads or sends',async()=>{
