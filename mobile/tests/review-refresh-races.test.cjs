@@ -940,3 +940,65 @@ test('first-class tablet content stays bounded on Practice, Draft Run/results, a
   assert.ok((draft.match(/maxWidth: 980/g) || []).length >= 2, 'Draft Run play and result surfaces should both be bounded');
   assert.ok((draft.match(/alignSelf: 'center'/g) || []).length >= 2, 'Draft Run play and result surfaces should both be centered');
 });
+
+
+test('Daily home retains a hidden AdMob view during revalidation and gives a direct sponsor the slot', async () => {
+  const focus = focusControl();
+  const guest = { playerToken: 'guest-token' };
+  let inventory = Promise.resolve({});
+  const mocks = {
+    'expo-image': { Image: host('Image') },
+    'expo-router': { router: { push() {} }, useFocusEffect: focus.useFocusEffect },
+    'react-native': { Platform: { OS: 'ios' }, useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }),
+      Pressable: host('Pressable'), ScrollView, StyleSheet: { create: value => value }, Text: host('Text'), View: host('View') },
+    'react-native-safe-area-context': { SafeAreaView: host('SafeAreaView') },
+    '@/src/api/draftRun': { loadDailyStatus: async () => dailyStatus('2000-01-01', false) },
+    '@/src/api/guest': { ensureGuestSession: async () => guest },
+    '@/src/api/patreon': { loadNativePatreonStatus: async () => ({ ads_allowed: false }) },
+    '@/src/api/sponsorships': { loadSponsors: () => inventory, presentingHome: () => undefined },
+    '@/src/components/AdMobDailyBanner': { AdMobDailyBanner: host('AdMobDailyBanner') },
+    '@/src/components/DirectSponsor': { DirectSponsor: host('DirectSponsor') },
+    '@/src/config': { config: { adMob: { iosEnabled: true }, screenshots: { fixtures: false } } },
+    '@/src/ads/isTestFlight': { isTestFlightEnvironment: async () => false },
+    '@/src/components/ResultsPreferences': { ResultsPreferences: () => null },
+    '@/src/hooks/useAppResume': { useAppResume() {} },
+    '@/src/tcgplayer': { tcgplayerMagicUrl: () => 'https://partner.example/magic' },
+    '@/src/theme': theme,
+  };
+  const Screen = compileScreen('src/screens/index.tsx', mocks);
+  let root;
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  try {
+    await act(async () => { root = TestRenderer.create(React.createElement(Screen)); await settle(); });
+    const banner = root.root.findByType('AdMobDailyBanner');
+    assert.equal(banner.props.visible, true);
+    const next = deferred();
+    inventory = next.promise;
+    await act(async () => { focus.trigger(); await settle(); });
+    assert.equal(root.root.findByType('AdMobDailyBanner'), banner);
+    assert.equal(banner.props.visible, false, 'no AdMob display before fresh inventory');
+    await act(async () => { next.resolve({}); await settle(); });
+    assert.equal(root.root.findByType('AdMobDailyBanner'), banner);
+    assert.equal(banner.props.visible, true);
+
+    const sponsor = deferred();
+    inventory = sponsor.promise;
+    await act(async () => { focus.trigger(); await settle(); });
+    assert.equal(banner.props.visible, false);
+    await act(async () => { sponsor.resolve({ home_banner: { view_id: 'test-home-view' } }); await settle(); });
+    assert.equal(root.root.findAllByType('AdMobDailyBanner').length, 0);
+    assert.equal(root.root.findAllByType('DirectSponsor').length, 1);
+
+    const unavailable = deferred();
+    inventory = unavailable.promise;
+    await act(async () => { focus.trigger(); await settle(); });
+    await act(async () => { unavailable.reject(Error('unavailable')); await settle(); });
+    assert.equal(root.root.findAllByType('AdMobDailyBanner').length, 0, 'unknown inventory fails closed');
+    assert.equal(root.root.findAllByType('DirectSponsor').length, 0);
+    inventory = Promise.resolve({});
+    await act(async () => { focus.trigger(); await settle(); });
+    assert.equal(root.root.findAllByType('AdMobDailyBanner').length, 1);
+  } finally {
+    if (root) await act(async () => root.unmount());
+  }
+});
