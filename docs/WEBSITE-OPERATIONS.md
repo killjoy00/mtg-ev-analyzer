@@ -88,13 +88,13 @@ green verify job; its summary lists the commit and content hash.
 
 | Layer | What | Cadence | Where it runs |
 |---|---|---|---|
-| Website monitor | DNS, TLS, connection, hosting, every homepage-critical file byte for byte against the live manifest, today's three Dailies, public API health | every 5 minutes | Neon schedule `pack1-site-monitor` → `pack1growth` `/internal/site-monitor` (AWS us-east-2, independent of GitHub) |
+| Website monitor | DNS, TLS, connection, hosting, every homepage-critical file byte for byte against the live manifest, today's three Dailies, public API health | every 15 minutes | Neon schedule `pack1-site-monitor` → `pack1growth` `/internal/site-monitor` (AWS us-east-2, independent of GitHub) |
 | Browser check | Homepage starts, three Dailies, Practice, leaderboard, account entry points, no empty or mistyped scripts | every 10 minutes (GitHub may delay it) | `Website browser check` workflow (GitHub-hosted runners, Azure regions) |
 | Deploy verification | Every file, routes, browser | each publication | `Pages deploy` verify job |
 
 The website monitor owns alerting. It reads the browser check's latest
 result, retries a failed check once, alerts only after two consecutive
-failed checks, sends one email per incident to the operator address used by
+failed checks (about 30 minutes after an outage starts), sends one email per incident to the operator address used by
 the launch watcher (`worker/launch-watcher-alert.mjs`), reminds every three
 hours or when the category changes, and sends one recovery email after two
 consecutive clean checks. State is kept in the `settings` table under
@@ -121,11 +121,17 @@ event pipeline still works.
 - GitHub Actions minutes: free for this public repository (GitHub billing
   docs). The browser check runs about 144 times a day.
 - GitHub Pages bandwidth: the website monitor reads about 0.5 MB per check
-  (about 4.5 GB a month before compression); GitHub documents a soft limit of
+  (about 1.5 GB a month before compression); GitHub documents a soft limit of
   100 GB a month. Custom Actions publishing is exempt from the 10 builds per
   hour soft limit.
-- Neon: one additional five-minute schedule on the existing `pack1growth`
-  function. Resend: a few emails per incident, on the existing key.
+- Neon: one additional fifteen-minute schedule on the existing `pack1growth`
+  function, about 2,880 invocations a month. At the Launch plan's published
+  Functions rates ($0.10 active and $0.025 waiting per Capacity-Hour, $0.60
+  per million invocations) and a measured 0.3 to 2 seconds per check, this is
+  an estimated $0.08 to $0.25 a month. The check adds no database compute
+  because the production compute already runs continuously. The cadence was
+  chosen by the owner on December 14, 2026; every 5 minutes would alert in
+  about 10 minutes instead of 30. Resend: a few emails per incident, on the existing key.
 - Maintenance: the browser check depends on homepage selectors
   (`.daily-home-game[data-environment]`, `#startup-status`,
   `#practice-nav`, `#account-nav`, `#leaderboard-nav`,

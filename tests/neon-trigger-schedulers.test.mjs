@@ -63,7 +63,7 @@ test('production scheduler definitions are narrow, UTC and point only at reviewe
     {name:'pack1-daily-social-dispatch',slug:'pack1growth',path:'/internal/daily-social-dispatch',cron:'10,20,40 14,15 * * *'},
     {name:'pack1-daily-reminders',slug:'pack1growth',path:'/internal/daily-reminders',cron:DAILY_REMINDER_CRON},
     {name:'pack1-results-email',slug:'pack1growth',path:'/internal/results-email',cron:'*/10 * * * *'},
-    {name:'pack1-site-monitor',slug:'pack1growth',path:'/internal/site-monitor',cron:'1,6,11,16,21,26,31,36,41,46,51,56 * * * *'},
+    {name:'pack1-site-monitor',slug:'pack1growth',path:'/internal/site-monitor',cron:'1,16,31,46 * * * *'},
   ]);
 });
 
