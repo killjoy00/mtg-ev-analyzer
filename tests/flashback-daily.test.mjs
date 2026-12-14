@@ -51,6 +51,8 @@ test('selects only the scheduled set, never a substitute',async()=>{
   for(const bad of [run('dsk',2),run('tla',2).slice(0,7),run('tla',2).map(p=>({...p,source_draft_hash:'same'})),
     run('tla',3),run('tla',2).map((p,i)=>i===3?{...p,pick_number:9}:p)])
     await assert.rejects(selectFlashbackDaily(liveQuery(['tla']),'2027-01-05',{version:'v',selector:async()=>bad}),/Invalid/);
+  const thin=async()=>{throw Object.assign(Error('Choose Live sets with complete eight-pick practice coverage.'),{status:400});};
+  await assert.rejects(selectFlashbackDaily(liveQuery(['tla']),'2027-01-05',{version:'v',selector:thin}),e=>e.status===503&&/coverage/.test(e.message));
 });
 
 test('the daily job adds the Flashback Draft only on its days',async()=>{
