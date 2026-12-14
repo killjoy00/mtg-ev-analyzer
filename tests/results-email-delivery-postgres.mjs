@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID,createHmac,randomBytes} from 'node:crypto';
 import {fixturePool,textTypes} from './support/postgres-fixture.mjs';
 import {updateResultsPreferences,resultsRoute,resultsEmailHash,recordResultsPublication} from '../worker/results-privacy.mjs';
-import {deliverResultsEmail,resultsCampaignAdmin,dispatchResultsEmail} from '../worker/results-email-delivery.mjs';
+import {deliverResultsEmail,resultsCampaignAdmin,dispatchResultsEmail,automaticCampaigns,weeklyEmailEngagement} from '../worker/results-email-delivery.mjs';
 import {beginDeletion} from '../worker/account-deletion.mjs';
 import {DRAFT_RUN_CORPUS_VERSION} from '../draft-run.mjs';
 const pool=fixturePool(),query=(text,values=[])=>pool.query({text,values,types:textTypes});
@@ -147,6 +147,35 @@ try{
   assert.equal(await deliverResultsEmail(query,await make(),a.id,{env,fetcher}),'accepted');assert.match(text,/#1 · 75.0 weekly score · 3 Dailies/);assert.doesNotMatch(text,/Synthetic [a-f0-9]/);
   await query('UPDATE players SET public_identity_hidden_at=now() WHERE id=$1::uuid',[a.player]);
   assert.equal(await deliverResultsEmail(query,await make(),a.id,{env,fetcher}),'accepted');assert.match(text,/Not ranked · 75.0 weekly score · 3 Dailies/);
+ });
+ await test('weekly campaign SQL requires the exact verified publication and is idempotent across the Tuesday grace window',async()=>{
+  const client=await pool.connect(),q=(text,values=[])=>client.query({text,values,types:textTypes});
+  try{
+   await q('BEGIN');
+   // Transaction-local tables use actual production column types; the fixture
+   // does not alter the real publisher configuration or its receipts.
+   for(const table of ['results_email_runtime','results_launch','patreon_weekly_native_runs'])
+    await q('CREATE TEMP TABLE '+table+' ON COMMIT DROP AS SELECT * FROM public.'+table+' WITH NO DATA');
+   await q('CREATE TEMP TABLE results_email_campaigns (LIKE public.results_email_campaigns INCLUDING ALL) ON COMMIT DROP');
+   const dates=(await q("SELECT (date_trunc('week',now() AT TIME ZONE 'America/Chicago')::date-8)::text week_end,(date_trunc('week',now() AT TIME ZONE 'America/Chicago')::date-7)::text monday")).rows[0];
+   const {week_end:week,monday}=dates,clock=Date.parse(monday+'T20:00:00Z');
+   await q('INSERT INTO results_email_runtime(singleton,started_at) VALUES(true,$1::date-30)',[week]);
+   await q('INSERT INTO results_launch(singleton,launch_at) VALUES(true,$1::date-30)',[week]);
+   const count=async()=>Number((await q("SELECT count(*)::int n FROM results_email_campaigns WHERE kind='week'")).rows[0].n);
+   await automaticCampaigns(q,clock);assert.equal(await count(),0);
+   const link='https://www.patreon.com/posts/999999999999';
+   await q("INSERT INTO patreon_weekly_native_runs(week_end,state,public_url,published_at,verified_at) VALUES($1::date-7,'verified',$2,now()-interval '1 day',now()),($1::date,'review',$2,now()-interval '1 day',now())",[week,link]);
+   await automaticCampaigns(q,clock);assert.equal(await count(),0,'wrong week and unverified current receipt do not send');
+   await q("UPDATE patreon_weekly_native_runs SET state='verified',verified_at=NULL WHERE week_end=$1::date",[week]);
+   await automaticCampaigns(q,clock);assert.equal(await count(),0,'verified state alone is insufficient');
+   await q("UPDATE patreon_weekly_native_runs SET verified_at=now() WHERE week_end=$1::date",[week]);
+   await automaticCampaigns(q,clock);await automaticCampaigns(q,clock+86400000);
+   assert.equal(await count(),1);
+   const c=(await q("SELECT body,subject,end_date::text FROM results_email_campaigns WHERE kind='week'")).rows[0];
+   assert.equal(c.body,link);assert.equal(c.end_date,week);assert.match(c.subject,/^Pack One Weekly: /);
+   const report=await weeklyEmailEngagement(q);assert.equal(report.length,1);
+   assert.equal(Number(report[0].tracked_visits),0);assert.equal(Number(report[0].returning_players),0);assert.equal(Number(report[0].unsubscribed),0);
+  }finally{await q('ROLLBACK');client.release();}
  });
  await test('automatic dispatch records only aggregate outcomes and default-off performs no reads or sends',async()=>{
   assert.deepEqual(await dispatchResultsEmail(()=>{throw Error('forbidden query');},{env:{}}),{active:false});
