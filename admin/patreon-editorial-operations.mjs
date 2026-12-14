@@ -130,6 +130,12 @@ export function renderEditorialOperations(root,{data,enabled,call,refresh}){
   }else if(!r.published){
    node(item,'p','No verified draft identity is registered. Inspect the Patreon creator library and reconcile with the operator. Do not create a replacement.','subpage-help');
    link(item,'https://www.patreon.com/PackOne','Open Pack One on Patreon');
+   if(r.retryAvailable===true)button(item,'Retry this Weekly',async()=>{
+    if(!window.confirm('Close the Windows publisher completely. Confirm the corrected editor test passed, and check the Patreon creator library again: no draft, scheduled article or public post exists for this Weekly. Authorize one new draft attempt today? The original failed receipt is retained. No public posting is authorized.'))return null;
+    const result=await call('retry-unregistered-weekly',{weekEnd:r.key,publisherStopped:true,cleanupConfirmed:true,editorTestPassed:true});
+    if(result.status!=='weekly-retry-authorized')throw Error('weekly retry');
+    return 'One retry authorized for today. Open the corrected Windows publisher, enable scheduled drafts and click Check now. The failed attempt is retained in history.';
+   });
   }
  };
  const pending=history.filter(r=>!r.published),published=history.filter(r=>r.published);
@@ -137,6 +143,10 @@ export function renderEditorialOperations(root,{data,enabled,call,refresh}){
  const recent=node(root,'details');node(recent,'summary','Published history ('+published.length+')');
  for(const r of published)renderRow(recent,r);
  if(!published.length)node(recent,'p','No confirmed native publication history.');
+ if(data.retiredWeeklyAttempts?.length){
+  const retired=node(root,'details');node(retired,'summary','Retired Weekly attempts ('+data.retiredWeeklyAttempts.length+')');
+  for(const r of data.retiredWeeklyAttempts)node(retired,'p',editorialDate(r.day)+' — stopped before draft creation; owner authorized one retry.');
+ }
  if(data.skips?.length){
   const skipped=node(root,'details');node(skipped,'summary','Skipped editions ('+data.skips.length+')');
   for(const s of data.skips)node(skipped,'p',(LABELS[s.kind]||'Article')+' · '+(s.day?editorialDate(s.day):'Season-close edition')+' — skipped');

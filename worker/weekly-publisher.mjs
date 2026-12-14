@@ -72,7 +72,7 @@ async function pairAdmin(request,{query,authAdmin,readJson,env,find,clock}){
  }
  if(request.method!=='POST')safe('not-found',404);
  const body=await readJson(request);
- if(typeof body.action==='string'&&body.action.startsWith('draft-admin-'))return draftReviewAdmin(body,{query,owner,env,clock,policy:await draftReviewPolicy(query)});
+ if(typeof body.action==='string'&&body.action.startsWith('draft-admin-'))return draftReviewAdmin(body,{query,owner,env,clock,find,policy:await draftReviewPolicy(query)});
  if(typeof body.action==='string'&&body.action.startsWith('native-admin-'))return nativeAdminAction(body,{query,find,clock});
  if(typeof body.action==='string'&&body.action.startsWith('season-admin-'))return seasonAdminAction(body,{query,clock});
  fields(body,['action','noticeConfirmed']);

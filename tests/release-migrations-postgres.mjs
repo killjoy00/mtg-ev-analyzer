@@ -169,7 +169,7 @@ try {
  const first=await applyReleaseMigrations(client,{baseline});
  // Every release migration after the frozen baseline executes once.
  const afterBaseline=manifest.release_paths['secure-auth-release'].migrations.filter(m=>!Object.hasOwn(baseline.migrations,m));
- assert.deepEqual(afterBaseline,['0067_restore_serving_invalidation.sql','0068_puzzle_selection_features.sql','0069_v6_colour_components.sql','0070_v6_bridge_baseline_membership.sql','0071_habits_completed_covering_index.sql','0072_admin_trends_completed_covering_index.sql','0073_habits_acquisition_first_touch_idx.sql','0074_results_privacy_controls.sql','0075_results_privacy_launch.sql','0076_results_email_delivery.sql','0077_clear_easy_features.sql','0078_separate_news_email_consent.sql','0079_results_news_audience_guard.sql','0080_public_standings_eligibility.sql','0081_private_patreon_weekly_receipts.sql','0082_weekly_publisher_pairing.sql','0083_private_patreon_season_receipts.sql','0084_automatic_midseason_schedule.sql','0085_pack_one_lab.sql','0086_google_play_subscriptions.sql','0087_platform_attribution.sql','0088_sponsorship_campaigns.sql','0091_v7_rating_serving_lookup.sql','0092_filtered_practice_attributes.sql','0093_filtered_practice_details.sql','0094_filtered_practice_matrix.sql','0095_filtered_practice_sessions.sql','0096_filtered_practice_usage_index.sql','0097_custom_practice_measurement_exclusion.sql','0098_player_daily_predictions.sql','0099_weekly_native_publication.sql','0100_weekly_native_recovery.sql','0103_native_season_results.sql','0108_native_patreon_additional_formats.sql','0109_patreon_editorial_review.sql','0110_patreon_editorial_operations.sql','0111_presenting_sponsorship.sql','0112_sponsorship_social_scope.sql','0113_flashback_daily.sql']);
+ assert.deepEqual(afterBaseline,['0067_restore_serving_invalidation.sql','0068_puzzle_selection_features.sql','0069_v6_colour_components.sql','0070_v6_bridge_baseline_membership.sql','0071_habits_completed_covering_index.sql','0072_admin_trends_completed_covering_index.sql','0073_habits_acquisition_first_touch_idx.sql','0074_results_privacy_controls.sql','0075_results_privacy_launch.sql','0076_results_email_delivery.sql','0077_clear_easy_features.sql','0078_separate_news_email_consent.sql','0079_results_news_audience_guard.sql','0080_public_standings_eligibility.sql','0081_private_patreon_weekly_receipts.sql','0082_weekly_publisher_pairing.sql','0083_private_patreon_season_receipts.sql','0084_automatic_midseason_schedule.sql','0085_pack_one_lab.sql','0086_google_play_subscriptions.sql','0087_platform_attribution.sql','0088_sponsorship_campaigns.sql','0091_v7_rating_serving_lookup.sql','0092_filtered_practice_attributes.sql','0093_filtered_practice_details.sql','0094_filtered_practice_matrix.sql','0095_filtered_practice_sessions.sql','0096_filtered_practice_usage_index.sql','0097_custom_practice_measurement_exclusion.sql','0098_player_daily_predictions.sql','0099_weekly_native_publication.sql','0100_weekly_native_recovery.sql','0103_native_season_results.sql','0108_native_patreon_additional_formats.sql','0109_patreon_editorial_review.sql','0110_patreon_editorial_operations.sql','0111_presenting_sponsorship.sql','0112_sponsorship_social_scope.sql','0113_flashback_daily.sql','0114_patreon_weekly_unregistered_retry.sql']);
  assert.equal(first.applied,afterBaseline.length);
  // Custom Practice ships through the reviewed release runner, not a side path.
  assert.deepEqual((await q("SELECT name,state,method FROM public.pack1_applied_migrations WHERE name ~ '^009[2-7]_' ORDER BY name")).rows.map(r=>[r.name,r.state,r.method]),afterBaseline.filter(m=>/^009[2-7]_/.test(m)).map(m=>[m,'applied','executed']));
@@ -212,6 +212,40 @@ try {
   assert.equal(await skip('season-results','pack-one-season:results:fixture',null),true);
   assert.equal(await allowed('season-results','pack-one-season:results:fixture','2099-02-01'),false,'Unknown successor date still honors the exact season skip');
   assert.equal(await allowed('midseason-guide','pack-one-season:guide:fixture','2099-02-01'),true);
+  // Same-day retry is one-shot, preserves the failed receipt and never
+  // releases a later-stage, registered, privacy-blocked or recent attempt.
+  const retryWeek='2099-01-11',hash='b'.repeat(64);
+  assert.equal((await q("SELECT pack1_patreon_weekly_retry_window('2026-12-13','2026-12-14T18:00:00Z') ok")).rows[0].ok,true);
+  for(const stamp of ['2026-12-14T17:59:59Z','2026-12-15T18:00:00Z','2026-12-21T18:00:00Z'])
+   assert.equal((await q("SELECT pack1_patreon_weekly_retry_window('2026-12-13',$1::timestamptz) ok",[stamp])).rows[0].ok,false);
+  // Override only the pure clock predicate inside this rolled-back fixture;
+  // the deployed mutation always consults its own real clock.
+  await q("CREATE OR REPLACE FUNCTION pack1_patreon_weekly_retry_window(p_week date,p_now timestamptz) RETURNS boolean LANGUAGE sql IMMUTABLE SET search_path=pg_catalog,public,pg_temp AS $ SELECT p_week='2099-01-11'::date $");
+  await q("UPDATE patreon_weekly_native_config SET enabled=true WHERE singleton");
+  const retry=async(h=hash)=>(await q("SELECT pack1_patreon_weekly_retry_unregistered($1::date,$2) ok",[retryWeek,h])).rows[0].ok;
+  await q("UPDATE patreon_weekly_native_runs SET state='review',last_status='review-before-confirm-create',admitted_at=clock_timestamp(),snapshot_ticket_sha256=$2 WHERE week_end=$1::date",[retryWeek,hash]);
+  assert.equal(await retry(),false,'old encrypted ticket must expire first');
+  await q("UPDATE patreon_weekly_native_runs SET claimed_at=clock_timestamp()-interval '21 minutes' WHERE week_end=$1::date",[retryWeek]);
+  assert.equal(await retry(h),false,'wrong receipt hash');
+  await q("UPDATE patreon_weekly_native_runs SET last_status='review-before-confirm-text' WHERE week_end=$1::date",[retryWeek]);
+  assert.equal(await retry(),false,'later-stage failures never qualify');
+  await q("UPDATE patreon_weekly_native_runs SET last_status='review-before-confirm-create' WHERE week_end=$1::date",[retryWeek]);
+  await q("INSERT INTO patreon_weekly_native_pending_names(week_end,name_to_remove,deletion_requested_at) VALUES($1::date,'Synthetic deletion hold',clock_timestamp())",[retryWeek]);
+  assert.equal(await retry(),false,'deletion evidence stays intact');
+  await q("DELETE FROM patreon_weekly_native_pending_names WHERE week_end=$1::date",[retryWeek]);
+  await q("INSERT INTO patreon_editorial_drafts(edition_key,kind,receipt_key,title,draft_id,ticket_sha256,body_sha256,manifest_sha256) VALUES('weekly:'||$1,'weekly',$1,'Fixture recap','123456789',$2,$2,$2)",[retryWeek,hash]);
+  assert.equal(await retry(),false,'a registered draft blocks retirement');
+  await q("DELETE FROM patreon_editorial_drafts WHERE edition_key='weekly:'||$1",[retryWeek]);
+  await q("UPDATE patreon_editorial_schedule SET paused=true WHERE kind='weekly'");
+  assert.equal(await retry(),false,'schedule pause blocks retirement');
+  await q("UPDATE patreon_editorial_schedule SET paused=false WHERE kind='weekly'");
+  assert.equal(await retry(),true);
+  assert.equal((await q("SELECT count(*)::int n FROM patreon_weekly_native_runs WHERE week_end=$1::date",[retryWeek])).rows[0].n,0);
+  const retired=(await q("SELECT receipt->>'last_status' stage,cleanup_attested FROM patreon_weekly_native_retired_attempts WHERE week_end=$1::date AND snapshot_ticket_sha256=$2",[retryWeek,hash])).rows;
+  assert.deepEqual(retired,[{stage:'review-before-confirm-create',cleanup_attested:true}]);
+  await claim(retryWeek);
+  await q("UPDATE patreon_weekly_native_runs SET state='review',last_status='review-before-confirm-create',admitted_at=clock_timestamp(),claimed_at=clock_timestamp()-interval '21 minutes' WHERE week_end=$1::date",[retryWeek]);
+  assert.equal(await retry(h),false,'no second retirement even for a new receipt');
  }finally{await q('ROLLBACK');}
  assert.equal((await q('SELECT native_guides_enabled_from FROM patreon_season_config WHERE singleton')).rows[0].native_guides_enabled_from,null,'New native guide cutover remains dormant');
  assert.equal((await q("SELECT to_regclass('public.patreon_native_pick_runs') IS NOT NULL AND to_regprocedure('public.pack1_patreon_guide_native_confirm(text)') IS NOT NULL AS ok")).rows[0].ok,true);

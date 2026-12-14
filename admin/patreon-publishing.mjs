@@ -1,7 +1,7 @@
 // Owner-only Patreon operations view. GitHub's public workflow metadata contains
 // no credentials. Never accept Patreon passwords, cookies or tokens in this UI.
 import {renderSeasonControls} from './patreon-season-controls.mjs?v=20261211-admin-redesign';
-import {renderEditorialOperations} from './patreon-editorial-operations.mjs?v=20261211-admin-redesign';
+import {renderEditorialOperations} from './patreon-editorial-operations.mjs?v=20261214-weekly-retry';
 import {renderNativeRecapControls} from './patreon-native-controls.mjs';
 const REPO='killjoy00/mtg-ev-analyzer';
 const RUNS='https://api.github.com/repos/'+REPO+'/actions/workflows/patreon-desktop-feed.yml/runs?per_page=15';

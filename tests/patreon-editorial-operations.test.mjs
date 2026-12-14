@@ -123,3 +123,29 @@ test('owner publication readback never treats an absent or wrong registered ID a
  assert.equal(editorialHistoryStatus({published:true,ownerPublished:true}),'Published by owner — edits not verified');
  assert.equal(editorialHistoryStatus({registered:true,saved:true,namesCurrent:true}),'Saved draft — needs review');
 });
+
+test('unregistered Weekly retry requires current due edition, paired owner, cleanup, repaired editor, full absence and one atomic retirement',async()=>{
+ const week='2026-12-13',hash='b'.repeat(64);
+ const title=(await import('../weekly-native-contract.mjs')).nativeTitle(week);
+ let paired=true,candidate=true,available=true,found=null,finds=0,writes=0,failRead=false,accept=true;
+ const query=async(sql,args)=>{
+  if(sql.includes('FROM patreon_weekly_publisher_pairing'))return paired?rows({ok:true}):rows();
+  if(sql.includes('to_regprocedure'))return rows({ok:available});
+  if(sql.includes('SELECT r.title,r.snapshot_ticket_sha256')){assert.deepEqual(args,[week]);return candidate?rows({title,snapshot_ticket_sha256:hash}):rows();}
+  if(sql.includes('SELECT pack1_patreon_weekly_retry_unregistered(')){assert.deepEqual(args,[week,hash]);writes++;return rows({ok:accept});}
+  throw Error('Unexpected query');
+ };
+ const opts={query,owner:'owner',policy:{active:true,available:true},clock:()=>new Date('2026-12-14T19:05:00Z'),find:async(t)=>{assert.equal(t,title);finds++;if(failRead)throw Error('incomplete provider read');return found;}};
+ const action={action:'draft-admin-retry-unregistered-weekly',weekEnd:week,publisherStopped:true,cleanupConfirmed:true,editorTestPassed:true};
+ for(const flag of ['publisherStopped','cleanupConfirmed','editorTestPassed'])await assert.rejects(draftReviewAdmin({...action,[flag]:false},opts),/confirmation-required/);
+ await assert.rejects(draftReviewAdmin(action,{...opts,clock:()=>new Date('2026-12-15T19:05:00Z')}),/ineligible/);
+ paired=false;await assert.rejects(draftReviewAdmin(action,opts),/ineligible/);paired=true;
+ available=false;await assert.rejects(draftReviewAdmin(action,opts),/ineligible/);available=true;
+ candidate=false;await assert.rejects(draftReviewAdmin(action,opts),/ineligible/);candidate=true;
+ assert.equal(finds,0);
+ found={id:'123'};await assert.rejects(draftReviewAdmin(action,opts),/existing-post/);found=null;
+ failRead=true;await assert.rejects(draftReviewAdmin(action,opts),/incomplete provider read/);failRead=false;
+ assert.equal(writes,0);
+ accept=false;await assert.rejects(draftReviewAdmin(action,opts),/ineligible/);accept=true;
+ assert.deepEqual(await draftReviewAdmin(action,opts),{status:'weekly-retry-authorized'});assert.equal(writes,2);
+});
