@@ -293,6 +293,28 @@ test('accessibility tab bar keeps real navigation events, hidden routes and keyb
   assert.equal(listeners.size, 0);
 });
 
+test('a listed Flashback Draft is a fourth, title-only Daily that does not change the three-Daily handoff', async () => {
+  const flashback = { environment: 'flashback', set_id: 'tla', title: 'Flashback Draft: Avatar' };
+  const h = await fixture({ daily: { ...status([90, 80, 85], true), flashback } });
+  try {
+    assert.match(h.text(), /04\s*Flashback Draft: Avatar\s*Play/);
+    assert.match(h.text(), /DAILIES COMPLETE/, 'the extra Daily does not hold back the Practice handoff');
+    assert.doesNotMatch(h.text(), /of 3 complete|of 4 complete/);
+    await h.press('Play Flashback Draft: Avatar');
+    assert.deepEqual(h.destinations.at(-1), { pathname: '/draft-run', params: { environment: 'flashback' } });
+    h.readDaily(async () => ({ ...status([90, 80, 85], true), flashback,
+      daily_history: [...status([90, 80, 85], true).daily_history, { date: day(), mode: 'draft_run', set_id: 'flashback', score: 72 }] }));
+    await h.resume();
+    assert.match(h.text(), /Flashback Draft: Avatar\s*Complete ·\s*72\s*\/100\s*View result/);
+    assert.ok(h.root.root.findAllByType('Pressable').some(node => node.props.accessibilityLabel === 'View result for Flashback Draft: Avatar'));
+    for (const listing of [null, { ...flashback, title: '' }, { ...flashback, environment: 'mixed' }]) {
+      h.readDaily(async () => ({ ...status([90], true), flashback: listing }));
+      await h.resume();
+      assert.doesNotMatch(h.text(), /\b04\b|Flashback/, JSON.stringify(listing));
+    }
+  } finally { await h.close(); }
+});
+
 test('Daily preserves loaded completion and zero scores through refresh failure, then retries', async () => {
   const h = await fixture({ daily: status([0, 87, 100]) });
   try {

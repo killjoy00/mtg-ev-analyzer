@@ -10,11 +10,11 @@ import {
   type ProfileAchievement,
   type ProfileEnvironment,
 } from '@/src/api/career';
-import { DAILY_ENVIRONMENT_META, isDailyEnvironment, type PracticeSet } from '@/src/api/draftRun';
+import { dailyEnvironmentTitle, type PracticeSet } from '@/src/api/draftRun';
 import { colors, spacing } from '@/src/theme';
 
 function environmentLabel(value: string) {
-  return isDailyEnvironment(value) ? DAILY_ENVIRONMENT_META[value].title : value.toUpperCase();
+  return dailyEnvironmentTitle(value);
 }
 
 function shortDate(value: string) {

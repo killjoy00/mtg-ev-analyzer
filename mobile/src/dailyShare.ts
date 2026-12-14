@@ -1,6 +1,6 @@
-import type { DailyEnvironment, DailyStatus, DraftRunAnswer, DraftRunState } from '@/src/api/draftRun';
+import type { DailyEnvironment, DailyStatus, DraftRunAnswer, DraftRunState, PlayableDailyEnvironment } from '@/src/api/draftRun';
 import { pacificDay } from '@/src/dailyClock';
-import { DAILY_ENVIRONMENTS } from '@/src/dailyOrder';
+import { DAILY_ENVIRONMENTS, FLASHBACK_ENVIRONMENT, todayFlashback } from '@/src/dailyOrder';
 
 // Mirrors the Daily share text and links in share-cards.mjs and the
 // completed-Daily checks in today-status.mjs. Native Copy and the OS
@@ -107,25 +107,33 @@ const DAILY_NEXT_LABELS: Record<DailyEnvironment, string> = {
   latest: 'Play Daily Latest Set',
   'powered-cube': 'Play Daily Powered Cube',
 };
-export const DAILY_NEXT_ORDER: readonly { environment: DailyEnvironment; label: string }[] =
+export const DAILY_NEXT_ORDER: readonly { environment: PlayableDailyEnvironment; label: string }[] =
   DAILY_ENVIRONMENTS.map((environment) => ({ environment, label: DAILY_NEXT_LABELS[environment] }));
 
-function completedDailyStatus(status: DailyStatus | null | undefined, completedDay: string | null, completedEnvironment: string, now = new Date()) {
+// The Flashback Draft follows the three standing Dailies on its scheduled days.
+function dailyNextOrder(status: DailyStatus | null | undefined, day: string) {
+  const flashback = todayFlashback(status, day);
+  return flashback ? [...DAILY_NEXT_ORDER, { environment: FLASHBACK_ENVIRONMENT, label: `Play ${flashback.title}` }] : DAILY_NEXT_ORDER;
+}
+
+function completedDailyStatus(status: DailyStatus | null | undefined, completedDay: string | null, completedEnvironment: string, now = new Date(), { extra = false } = {}) {
   const day = pacificDay(now);
+  const order = extra ? dailyNextOrder(status, day) : DAILY_NEXT_ORDER;
   if (completedDay !== day
-    || !DAILY_NEXT_ORDER.some((item) => item.environment === completedEnvironment)
+    || !order.some((item) => item.environment === completedEnvironment)
     || !Array.isArray(status?.daily_history)
     || (status.day && status.day !== day)) return null;
   const done = (environment: string) => status.daily_history.some((row) => String(row?.date ?? '') === day
     && String(row?.mode ?? '') === 'draft_run' && String(row?.set_id ?? '') === environment);
   // The result on screen is complete even if history is briefly behind.
-  return DAILY_NEXT_ORDER.map((item) => ({ item, complete: item.environment === completedEnvironment || done(item.environment) }));
+  return order.map((item) => ({ item, complete: item.environment === completedEnvironment || done(item.environment) }));
 }
 
 export function nextUnfinishedDaily(status: DailyStatus | null | undefined, completedDay: string | null, completedEnvironment: string, now = new Date()) {
-  return completedDailyStatus(status, completedDay, completedEnvironment, now)?.find((entry) => !entry.complete)?.item ?? null;
+  return completedDailyStatus(status, completedDay, completedEnvironment, now, { extra: true })?.find((entry) => !entry.complete)?.item ?? null;
 }
 
+// The three standing Dailies only; the Flashback Draft is an extra.
 export function completedAllDailies(status: DailyStatus | null | undefined, completedDay: string | null, completedEnvironment: string, now = new Date()) {
   return completedDailyStatus(status, completedDay, completedEnvironment, now)?.every((entry) => entry.complete) === true;
 }

@@ -3,16 +3,17 @@ import * as Application from 'expo-application';
 import { Platform } from 'react-native';
 import { requestJson } from '@/src/api/client';
 import type { MobileSession } from '@/src/storage/session';
-import { DAILY_ENVIRONMENTS } from '@/src/dailyOrder';
+import { DAILY_ENVIRONMENTS, FLASHBACK_ENVIRONMENT, todayFlashback } from '@/src/dailyOrder';
 
 export type DailyEnvironment = 'mixed' | 'powered-cube' | 'latest';
+export type PlayableDailyEnvironment = DailyEnvironment | typeof FLASHBACK_ENVIRONMENT;
 export type PracticeEnvironment = 'mixed' | 'powered-cube';
 
 // Missing/unsupported platform metadata is never guessed (including test harnesses).
 const os = Platform?.OS;
 const clientPlatform = os === 'ios' || os === 'android' ? os : undefined;
 
-export { DAILY_ENVIRONMENTS };
+export { DAILY_ENVIRONMENTS, FLASHBACK_ENVIRONMENT, todayFlashback };
 
 export const DAILY_ENVIRONMENT_META: Record<DailyEnvironment, {
   title: string;
@@ -43,6 +44,20 @@ export const DAILY_ENVIRONMENT_META: Record<DailyEnvironment, {
 export function isDailyEnvironment(value: unknown): value is DailyEnvironment {
   return typeof value === 'string' && DAILY_ENVIRONMENTS.includes(value as DailyEnvironment);
 }
+
+// Profile and career history label for any Daily environment ID.
+export function dailyEnvironmentTitle(value: string) {
+  if (isDailyEnvironment(value)) return DAILY_ENVIRONMENT_META[value].title;
+  return value === FLASHBACK_ENVIRONMENT ? FLASHBACK_META.title : value.toUpperCase();
+}
+
+export const FLASHBACK_META = {
+  title: 'Flashback Draft',
+  eyebrow: 'FLASHBACK DRAFT',
+  description: '',
+  resultTitle: 'How you did',
+} as const;
+
 
 export type DraftRunCard = {
   id: string;
@@ -195,6 +210,7 @@ export type DailyStatus = {
   membership?: { connected?: boolean; capabilities?: string[] } | null;
   ranking_identity?: { eligible: boolean; reason?: string | null } | null;
   daily_streak: number;
+  flashback?: { environment: string; set_id?: string; title: string; short_name?: string; start?: string; end?: string } | null;
   daily_history: ({
     date: string;
     set_id: string;
@@ -231,7 +247,7 @@ export function loadDailyStatus(session: MobileSession) {
 
 export function startDailyDraftRun(
   session: MobileSession,
-  environment: DailyEnvironment = 'mixed',
+  environment: PlayableDailyEnvironment = 'mixed',
   source?: 'result_share',
 ) {
   return requestJson<DraftRunState>('/draft/v1/runs', {
