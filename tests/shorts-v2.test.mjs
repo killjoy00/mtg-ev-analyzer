@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { planShort, pronounce } from '../scripts/shorts-v2/plan.mjs';
+import { assertNarrationText, planShort, pronounce } from '../scripts/shorts-v2/plan.mjs';
 import { printId } from '../scripts/social-editorial.mjs';
 
 function feature(counts = [35, 16], other = 4) {
@@ -137,4 +137,28 @@ test('a vote change must not change the options or their labels', () => {
     assert.deepEqual(planShort(f), p);
   }
   assert.equal(winners.size, 3);
+});
+
+test('shared verified role narration uses the resolved card name instead of undefined', () => {
+  const f = feature(), card = f.choices[0], id = printId(card);
+  card.name = 'Fast Spell, the Swift';
+  const record = { ...card, id, oracle_text: 'Draw a card.' };
+  const p = planShort(f, { [id]: record });
+  const option = p.scenes.find((s) => s.kind === 'option' && s.letter === p.cards.find((c) => c.id === card.id).letter);
+  assert.equal(option.clips[0].caption, 'Fast Spell. Card draw.');
+  assert.equal(option.clips[0].speech, 'Fast Spell. Card draw.');
+  assert.doesNotMatch(JSON.stringify(p.scenes), /undefined/i);
+  // Ambiguous nicknames must use the same full name as the displayed card.
+  f.choices[1].name = 'Fast Spell, the Bold';
+  f.trophy = { ...f.choices[1] };
+  const ambiguous = planShort(f, { [id]: record });
+  assert.ok(ambiguous.scenes.some((s) => s.kind === 'option' && s.clips[0].caption === 'Fast Spell, the Swift. Card draw.'));
+});
+test('reject empty or unresolved narration before it becomes speech', () => {
+  for (const text of [undefined, null, '', ' ', 'Undefined. Card draw.', '[object Object]', '${card.name}'])
+    assert.throws(() => assertNarrationText(text), /Invalid narration text/);
+  assert.equal(assertNarrationText('Null Rod.'), 'Null Rod.');
+  const f = feature();
+  f.choices[0].name = 'undefined';
+  assert.throws(() => planShort(f), /Invalid narration text/);
 });
