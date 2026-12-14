@@ -220,7 +220,7 @@ try {
    assert.equal((await q("SELECT pack1_patreon_weekly_retry_window('2026-12-13',$1::timestamptz) ok",[stamp])).rows[0].ok,false);
   // Override only the pure clock predicate inside this rolled-back fixture;
   // the deployed mutation always consults its own real clock.
-  await q("CREATE OR REPLACE FUNCTION pack1_patreon_weekly_retry_window(p_week date,p_now timestamptz) RETURNS boolean LANGUAGE sql IMMUTABLE SET search_path=pg_catalog,public,pg_temp AS $ SELECT p_week='2099-01-11'::date $");
+  await q("CREATE OR REPLACE FUNCTION pack1_patreon_weekly_retry_window(p_week date,p_now timestamptz) RETURNS boolean LANGUAGE sql IMMUTABLE SET search_path=pg_catalog,public,pg_temp AS $fixture$ SELECT p_week='2099-01-11'::date $fixture$");
   await q("UPDATE patreon_weekly_native_config SET enabled=true WHERE singleton");
   const retry=async(h=hash)=>(await q("SELECT pack1_patreon_weekly_retry_unregistered($1::date,$2) ok",[retryWeek,h])).rows[0].ok;
   await q("UPDATE patreon_weekly_native_runs SET state='review',last_status='review-before-confirm-create',admitted_at=clock_timestamp(),snapshot_ticket_sha256=$2 WHERE week_end=$1::date",[retryWeek,hash]);
