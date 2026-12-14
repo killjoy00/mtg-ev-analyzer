@@ -91,6 +91,7 @@ test('account-ready collects explicit separate email choices without prechecked 
   assert.match(growth,/name="newsEmail" value="on">/);
   assert.match(growth,/name="newsEmail" value="off"/);
   assert.match(growth,/name="weeklyEmail" value="on"/);
+  assert.match(growth,/Pack One Weekly \(results and recap\) and season standings/);
   assert.doesNotMatch(growth,/name="newsEmail"[^>]*checked/);
   assert.doesNotMatch(growth,/name="weeklyEmail"[^>]*checked/);
   assert.match(growth,/'signup:'\+news\+':'\+\(weekly\?'on':'off'\)/);
@@ -110,6 +111,7 @@ test('account-ready never holds the display name hostage to the email question',
   // Unanswered announcements send nothing for news; weekly-only uses the weekly action.
   assert.match(growth,/weekly\?'weekly:on':null/);
   assert.match(mobileScreen,/readyWeeklyEmail \? 'weekly:on' : null/);
+  assert.match(mobileScreen,/Pack One Weekly \(results and recap\) and season standings/);
   // A later email failure says the name was kept, and Skip keeps the saved name's Daily validation.
   assert.match(growth,/Your display name is saved\. /);
   assert.match(mobileScreen,/Your display name is saved\. /);
