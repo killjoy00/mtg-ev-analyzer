@@ -4,10 +4,11 @@ import { AdMobDailyBanner, type AdDiagnostic } from '@/src/components/AdMobDaily
 import { DirectSponsor } from '@/src/components/DirectSponsor';
 import { loadSponsors, presentingHome, type SponsorCreatives } from '@/src/api/sponsorships';
 import { dailyHomePromotion } from '@/src/ads/placement';
+import { getAdPrivacyRevision, subscribeAdPrivacyRevision } from '@/src/ads/privacyRevision';
 import { isTestFlightEnvironment } from '@/src/ads/isTestFlight';
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState, Linking, Platform, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type TextLayoutEvent } from 'react-native';
 import { Text } from '@/src/components/Text';
 import { config } from '@/src/config';
@@ -92,6 +93,7 @@ function HomeScreen() {
   const [promotionAllowed, setPromotionAllowed] = useState<boolean | null>(null);
   const [promotionPending, setPromotionPending] = useState(true);
   const sponsorState = promotionPending ? null : resolvedSponsorState;
+  const adPrivacy = useSyncExternalStore(subscribeAdPrivacyRevision, getAdPrivacyRevision, getAdPrivacyRevision);
   const [homeFocused, setHomeFocused] = useState(false);
   const [foreground, setForeground] = useState(() => !AppState?.currentState || AppState.currentState === 'active');
   useEffect(() => {
@@ -125,7 +127,7 @@ function HomeScreen() {
   const [adStatusOpen, setAdStatusOpen] = useState(false);
   const [showAdDiagnostics, setShowAdDiagnostics] = useState(false);
   const [adDiagnostic, setAdDiagnostic] = useState<AdDiagnostic>({ stage: 'starting' });
-  const onAdStatus = useCallback((event: AdDiagnostic) => setAdDiagnostic(previous => ({ ...previous, ...event })), []);
+  const onAdStatus = useCallback((event: AdDiagnostic) => setAdDiagnostic(previous => ({ ...previous, code: undefined, ...event })), []);
   useEffect(() => {
     if (Platform?.OS !== 'ios' || config.screenshots?.fixtures) return;
     let active = true;
@@ -254,6 +256,12 @@ function HomeScreen() {
     Platform?.OS === 'ios' ? 'ios' : 'android',
     resolvedSponsorState ? Boolean(resolvedSponsorState.creatives.home_banner) : null);
   const promotionVisible = homeFocused && foreground && !promotionPending;
+  useEffect(() => {
+    if (promotion === 'admob') return;
+    adSlot.current = null;
+    setSlotVisible(false);
+    setAdWidth(0);
+  }, [promotion]);
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -399,7 +407,7 @@ function HomeScreen() {
         {homeSponsor && sponsorState ? <DirectSponsor key={homeSponsor.view_id} creative={homeSponsor} session={sponsorState.session} viewport={sponsorViewport} /> : null}
         {promotion === 'admob' ? (
           <View onLayout={onAdSlotLayout} collapsable={false}>
-            <AdMobDailyBanner eligible={promotionAllowed === true} visible={promotionVisible}
+            <AdMobDailyBanner key={adPrivacy.revision} eligible={promotionAllowed === true} visible={promotionVisible && !adPrivacy.changing}
               slotVisible={slotVisible} width={adWidth} onStatus={onAdStatus} />
           </View>
         ) : null}
