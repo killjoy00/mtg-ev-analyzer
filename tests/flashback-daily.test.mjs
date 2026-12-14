@@ -52,3 +52,23 @@ test('selects only the scheduled set, never a substitute',async()=>{
     run('tla',3),run('tla',2).map((p,i)=>i===3?{...p,pick_number:9}:p)])
     await assert.rejects(selectFlashbackDaily(liveQuery(['tla']),'2027-01-05',{version:'v',selector:async()=>bad}),/Invalid/);
 });
+
+test('the daily job adds the Flashback Draft only on its days',async()=>{
+  const {dailyEnvironmentsOn,generateDailyEnvironmentResults}=await import('../worker/daily-generation-results.mjs');
+  assert.deepEqual(dailyEnvironmentsOn('2027-01-04'),['mixed','powered-cube','latest']);
+  assert.deepEqual(dailyEnvironmentsOn('2027-01-05'),['mixed','powered-cube','latest','flashback']);
+  assert.deepEqual(dailyEnvironmentsOn('2027-02-02'),['mixed','powered-cube','latest']);
+  const seen=[];
+  const results=await generateDailyEnvironmentResults('2027-01-05',async(day,environment)=>{seen.push(environment);return {created:true};});
+  assert.deepEqual(seen,['mixed','powered-cube','latest','flashback']);
+  assert.ok(results.every(r=>r.status==='created'));
+});
+
+test('a published Flashback schedule is never rebuilt',async()=>{
+  const {buildDailySchedule}=await import('../worker/draft-run-daily.mjs');
+  const saved={puzzle_ids:['a'],corpus_version:'v',daily_featured_sets:['tla']};
+  const calls=[];
+  const result=await buildDailySchedule(async(sql,params)=>{calls.push(sql);return {rows:[saved]};},'2027-01-05','flashback',{playerEnabled:false});
+  assert.deepEqual(result,{schedule:saved,created:false});
+  assert.equal(calls.length,1);
+});
