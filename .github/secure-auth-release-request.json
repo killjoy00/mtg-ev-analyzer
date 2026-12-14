@@ -1,6 +1,6 @@
 {
   "operation": "deploy-secure-auth",
-  "reason": "Deploy the owner-approved Daily referral report and sharing analytics from #2152. Preserve checkout, Daily content and selection, Practice difficulty, trophy decks, sponsorship delivery off, reminder settings and existing release safeguards. Require development and production validation. No schema changes or store distribution.",
+  "reason": "Deploy the owner-approved Flashback Draft Daily server support from #2175 (#1808) and apply reviewed migration 0113, which adds flashback to the Daily environment checks. The Flashback Daily is generated only on its fixed January 2027 dates and is not ranked. Preserve checkout, Daily content and selection, Practice difficulty, trophy decks, sponsorship delivery off, reminder settings and existing release safeguards. Require development and production validation. No store distribution.",
   "google_play": "checkout",
   "player_daily_selection": "on",
   "player_daily_content": "on"
