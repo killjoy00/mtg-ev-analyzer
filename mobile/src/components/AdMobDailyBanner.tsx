@@ -1,16 +1,19 @@
 import { themedStyles } from '@/src/appearance';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '@/src/components/Text';
 import { config } from '@/src/config';
 import { colors, spacing } from '@/src/theme';
 
 type AdsSdk = typeof import('react-native-google-mobile-ads');
+const REQUEST_OPTIONS = { requestNonPersonalizedAdsOnly: true };
+const RETRY_DELAYS_MS = [60_000, 120_000, 240_000] as const;
+const retryableAdError = (code: string) => /no[-_]?fill|network|timeout|internal/i.test(code);
 
 export type AdDiagnostic = {
   stage: 'starting' | 'consent-checking' | 'consent-ready' | 'consent-blocked' | 'consent-error'
     | 'tracking-checked' | 'tracking-error' | 'sdk-initializing' | 'sdk-error'
-    | 'banner-requested' | 'banner-loaded' | 'banner-no-fill' | 'banner-error';
+    | 'banner-requested' | 'banner-loaded' | 'banner-impression' | 'banner-no-fill' | 'banner-error';
   consent?: 'permitted' | 'reused' | 'blocked';
   tracking?: 'granted' | 'denied' | 'restricted' | 'unavailable';
   code?: string;
@@ -27,19 +30,45 @@ function safeAdErrorCode(error: unknown): string {
  * No advertising SDK work starts until the server has established ad eligibility
  * (or the player is a guest). The parent unmounts this on a session change.
  */
-export function AdMobDailyBanner({ eligible, onStatus }: { eligible: boolean; onStatus?: (event: AdDiagnostic) => void }) {
+export function AdMobDailyBanner({ eligible, visible = true, slotVisible = true, width, onStatus }: {
+  eligible: boolean;
+  visible?: boolean;
+  slotVisible?: boolean;
+  width?: number;
+  onStatus?: (event: AdDiagnostic) => void;
+}) {
   const enabled = Platform?.OS === 'ios' ? config.adMob?.iosEnabled : config.adMob?.androidEnabled;
   const unitId = Platform?.OS === 'ios' ? config.adMob?.iosBannerUnitId : config.adMob?.androidBannerUnitId;
   const [sdk, setSdk] = useState<AdsSdk | null>(null);
   const [privacyRequired, setPrivacyRequired] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [retryable, setRetryable] = useState(false);
+  const [bannerStarted, setBannerStarted] = useState(false);
+  const [prepareEpoch, setPrepareEpoch] = useState(0);
+  const prepared = useRef(false);
+  const preparing = useRef(false);
+  const retryCount = useRef(0);
+  const canStart = eligible && visible && slotVisible && (width === undefined || width > 0);
   const report = useCallback((event: AdDiagnostic) => onStatus?.(event), [onStatus]);
 
   useEffect(() => {
+    if (eligible && enabled && unitId) return;
+    prepared.current = false;
+    retryCount.current = 0;
+    setSdk(null);
+    setBannerStarted(false);
+    setFailed(false);
+    setRetryable(false);
+    setPrivacyRequired(false);
+  }, [eligible, enabled, unitId]);
+
+  useEffect(() => {
     let active = true;
-    // The Home screen unmounts this slot on any loss of ad eligibility.
-    // State only changes in asynchronous UMP/SDK callbacks.
-    if (!eligible || !enabled || !unitId || config.screenshots?.fixtures) return () => { active = false; };
+    // Revalidation and offscreen navigation must not start another SDK
+    // preparation or native ad request. Cancel late work before showing a view.
+    if (!canStart || !enabled || !unitId || config.screenshots?.fixtures ||
+        prepared.current || preparing.current) return () => { active = false; };
+    preparing.current = true;
     report({ stage: 'consent-checking' });
     void (async () => {
       let failureStage: AdDiagnostic['stage'] = 'consent-error';
@@ -61,13 +90,14 @@ export function AdMobDailyBanner({ eligible, onStatus }: { eligible: boolean; on
             const previous = await ads.AdsConsent.getConsentInfo();
             consent = { canRequestAds: previous.canRequestAds, privacyOptionsRequirementStatus: previous.privacyOptionsRequirementStatus };
           } catch {
-            if (active) report({ stage: 'consent-error', code: 'unavailable' });
+            if (active) { prepared.current = true; report({ stage: 'consent-error', code: 'unavailable' }); }
             return;
           }
         }
         if (!active) return;
         setPrivacyRequired(consent.privacyOptionsRequirementStatus === 'REQUIRED');
         if (!consent.canRequestAds) {
+          prepared.current = true;
           report({ stage: reused ? 'consent-error' : 'consent-blocked', consent: 'blocked' });
           return;
         }
@@ -93,29 +123,73 @@ export function AdMobDailyBanner({ eligible, onStatus }: { eligible: boolean; on
         if (!active) return;
         await ads.default().initialize();
         if (active) {
-          report({ stage: 'banner-requested' });
+          prepared.current = true;
           setSdk(ads);
         }
       } catch (error: unknown) {
         // Never block the Daily or expose raw SDK errors.
         if (active) {
+          prepared.current = true;
           report({ stage: failureStage, code: safeAdErrorCode(error) });
           setFailed(true);
         }
+      } finally {
+        preparing.current = false;
+        // A new visible visit may have arrived while the previous native
+        // consent call was still settling. Never run two calls concurrently.
+        if (!active) setPrepareEpoch(value => value + 1);
       }
     })();
     return () => { active = false; };
-  }, [eligible, enabled, unitId, report]);
+  }, [canStart, enabled, unitId, report, prepareEpoch]);
+
+  useEffect(() => {
+    if (!sdk || !canStart || failed || bannerStarted) return;
+    report({ stage: 'banner-requested' });
+    setBannerStarted(true);
+  }, [sdk, canStart, failed, bannerStarted, report]);
+
+  useEffect(() => {
+    if (!failed || !retryable || !sdk || !canStart || retryCount.current >= RETRY_DELAYS_MS.length) return;
+    let active = true;
+    // The failed native view has been removed. Only then retry, with backoff,
+    // leaving Google's optimized refresh in charge of healthy banners.
+    const timer = setTimeout(() => {
+      void (async () => {
+        try {
+          const consent = await sdk.AdsConsent.getConsentInfo();
+          if (!active) return;
+          if (!consent.canRequestAds) {
+            setRetryable(false);
+            report({ stage: 'consent-blocked', consent: 'blocked' });
+            return;
+          }
+          retryCount.current += 1;
+          setFailed(false);
+        } catch {
+          if (active) {
+            setRetryable(false);
+            report({ stage: 'consent-error', code: 'unavailable' });
+          }
+        }
+      })();
+    }, RETRY_DELAYS_MS[retryCount.current]);
+    return () => { active = false; clearTimeout(timer); };
+  }, [failed, retryable, sdk, canStart, report]);
 
   const privacyChoices = async () => {
     if (!sdk) return;
     setSdk(null);
+    setBannerStarted(false);
+    setRetryable(false);
+    setFailed(false);
+    retryCount.current = 0;
     try {
       await sdk.AdsConsent.showPrivacyOptionsForm();
       const status = await sdk.AdsConsent.getConsentInfo();
       setPrivacyRequired(status.privacyOptionsRequirementStatus === 'REQUIRED');
       if (eligible && enabled && status.canRequestAds) {
-        report({ stage: 'banner-requested', consent: 'permitted' });
+        report({ stage: 'consent-ready', consent: 'permitted' });
         setSdk(sdk);
       } else report({ stage: 'consent-blocked', consent: 'blocked' });
     } catch {
@@ -124,19 +198,29 @@ export function AdMobDailyBanner({ eligible, onStatus }: { eligible: boolean; on
     }
   };
 
-  if (!eligible || !enabled || !unitId || (!sdk && !privacyRequired) || failed) return null;
-  const Banner = sdk?.BannerAd;
-  return <View style={styles.slot} accessibilityLabel="Advertisement">
+  const Banner = bannerStarted ? sdk?.BannerAd : undefined;
+  if (!eligible || !enabled || !unitId || (!Banner && !privacyRequired) || failed) return null;
+  // Keep an already-started native view across a same-session home refresh.
+  // Hidden views cannot display an ad while membership/sponsor checks are pending.
+  return <View style={[styles.slot, !visible && styles.hidden]} accessibilityLabel="Advertisement"
+    accessibilityElementsHidden={!visible} importantForAccessibility={visible ? 'auto' : 'no-hide-descendants'}>
     {Banner ? <>
       <Text style={styles.label}>Advertisement</Text>
       <Banner
         unitId={unitId}
-        size={Platform.OS === 'android' ? sdk!.BannerAdSize.ANCHORED_ADAPTIVE_BANNER : sdk!.BannerAdSize.BANNER}
-        requestOptions={{ requestNonPersonalizedAdsOnly: true }}
-        onAdLoaded={() => report({ stage: 'banner-loaded' })}
+        size={sdk!.BannerAdSize.ANCHORED_ADAPTIVE_BANNER}
+        width={width}
+        requestOptions={REQUEST_OPTIONS}
+        onAdLoaded={() => {
+          retryCount.current = 0;
+          report({ stage: 'banner-loaded' });
+        }}
+        onAdImpression={() => report({ stage: 'banner-impression' })}
         onAdFailedToLoad={(error) => {
           const code = safeAdErrorCode(error);
           report({ stage: /no[-_]?fill/i.test(code) ? 'banner-no-fill' : 'banner-error', code });
+          setBannerStarted(false);
+          setRetryable(retryableAdError(code));
           setFailed(true);
         }}
       />
@@ -152,6 +236,7 @@ export function AdMobDailyBanner({ eligible, onStatus }: { eligible: boolean; on
 
 const styles = themedStyles(StyleSheet.create({
   slot: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.md },
+  hidden: { display: 'none' },
   label: { color: colors.muted, fontSize: 12 },
   privacyButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.md },
   privacyText: { color: colors.accentDark, fontSize: 13, textDecorationLine: 'underline' },
