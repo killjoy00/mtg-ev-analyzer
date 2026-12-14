@@ -56,12 +56,19 @@ export function AdMobDailyBanner({ eligible, visible = true, slotVisible = true,
     if (eligible && enabled && unitId) return;
     prepared.current = false;
     retryCount.current = 0;
-    setSdk(null);
-    setBannerStarted(false);
-    setFailed(false);
-    setRetryable(false);
-    setPrivacyRequired(false);
-    setConsentVerified(false);
+    let active = true;
+    // Eligibility already hides the native view synchronously in render.
+    // Clear stale state after the current commit, cancel on a new visit.
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      setSdk(null);
+      setBannerStarted(false);
+      setFailed(false);
+      setRetryable(false);
+      setPrivacyRequired(false);
+      setConsentVerified(false);
+    });
+    return () => { active = false; };
   }, [eligible, enabled, unitId]);
 
   useEffect(() => {
@@ -148,8 +155,11 @@ export function AdMobDailyBanner({ eligible, visible = true, slotVisible = true,
 
   useEffect(() => {
     if (!visible) {
-      setConsentVerified(false);
-      return;
+      let active = true;
+      void Promise.resolve().then(() => {
+        if (active) setConsentVerified(false);
+      });
+      return () => { active = false; };
     }
     if (!sdk || consentVerified) return;
     let active = true;
@@ -180,8 +190,13 @@ export function AdMobDailyBanner({ eligible, visible = true, slotVisible = true,
 
   useEffect(() => {
     if (!sdk || !canStart || !consentVerified || failed || bannerStarted) return;
-    report({ stage: 'banner-requested' });
-    setBannerStarted(true);
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      report({ stage: 'banner-requested' });
+      setBannerStarted(true);
+    });
+    return () => { active = false; };
   }, [sdk, canStart, consentVerified, failed, bannerStarted, report]);
 
   useEffect(() => {
