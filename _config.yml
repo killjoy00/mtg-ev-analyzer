@@ -53,3 +53,4 @@ exclude:
   - "corpus/card-strength/README.md"
   - "corpus/trophy-decks/README.md"
   - "data/import-queue.json"
+  - "data/flashback-calendar.json"
