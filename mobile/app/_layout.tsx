@@ -115,7 +115,8 @@ export default function RootLayout() {
                 : environment === 'powered-cube' ? 'Powered Cube Practice' : 'Draft Run Practice' };
             }
             return { title: environment === 'powered-cube' ? 'Powered Cube'
-              : environment === 'latest' ? 'Latest Set' : 'Draft Run' };
+              : environment === 'latest' ? 'Latest Set'
+              : environment === 'flashback' ? 'Flashback Draft' : 'Draft Run' };
           }} />
           <Stack.Screen name="native-acceptance" options={{ headerShown: false }} />
           <Stack.Screen name="android-admob-acceptance" options={{ headerShown: false }} />

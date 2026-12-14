@@ -59,8 +59,10 @@ post-completion Practice handoff. The original unclaimed-player Draft Run
 guest cue is preserved. Native has a platform-appropriate compact sponsor beneath
 each row; the general banner is separate and empty placements occupy no space.
 On December 14, 2026 the Daily completion count was removed from the web and
-native home. The Flashback Draft (#1808) appears as a fourth web Daily on its
-scheduled days; native support is pending and ships with a later app release.
+native home. The Flashback Draft (#1808) appears as a fourth Daily on web and native on its
+scheduled days, title only, whenever the server lists it. The native result has
+no ranking, sharing, leaderboard or sponsor placement, matching the web. Native
+reaches players with the next app release.
 See [design](DESIGN-SYSTEM.md#daily-homepage-scorecard) and
 [approved copy](PACK-ONE-WRITING-GUIDELINES.md#daily-homepage-copy).
 

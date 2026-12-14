@@ -18,6 +18,7 @@ import {
   loadDailyStatus,
   type DailyEnvironment,
   type DailyStatus,
+  type PlayableDailyEnvironment,
 } from '@/src/api/draftRun';
 import { ensureGuestSession } from '@/src/api/guest';
 import { loadNativePatreonStatus } from '@/src/api/patreon';
@@ -27,7 +28,7 @@ import { pacificDay, dailyDate, dailyResetCue } from '@/src/dailyClock';
 import { useAppResume } from '@/src/hooks/useAppResume';
 import { tcgplayerMagicUrl } from '@/src/tcgplayer';
 import { colors, spacing } from '@/src/theme';
-import { DAILY_ENVIRONMENTS as dailyEnvironments } from '@/src/dailyOrder';
+import { DAILY_ENVIRONMENTS as dailyEnvironments, FLASHBACK_ENVIRONMENT, todayFlashback } from '@/src/dailyOrder';
 
 const brandMarkImage = require('../../assets/images/header-mark.png');
 
@@ -36,10 +37,10 @@ function recordBrandLayout(label: string, event: LayoutChangeEvent) {
 }
 
 // Preview-only evidence measures native glyph lines, not just React styles.
-function recordHomeScoreLayout(environment: DailyEnvironment, part: string, event: LayoutChangeEvent) {
+function recordHomeScoreLayout(environment: PlayableDailyEnvironment, part: string, event: LayoutChangeEvent) {
   if (config.screenshots.fixtures) console.info('PACKONE_HOME_SCORE', JSON.stringify({ environment, part, kind: 'layout', ...event.nativeEvent.layout }));
 }
-function recordHomeScoreText(environment: DailyEnvironment, part: string, event: TextLayoutEvent) {
+function recordHomeScoreText(environment: PlayableDailyEnvironment, part: string, event: TextLayoutEvent) {
   if (config.screenshots.fixtures) console.info('PACKONE_HOME_SCORE', JSON.stringify({ environment, part, kind: 'text', lines: event.nativeEvent.lines.map(({ x, y, width, height, text }) => ({ x, y, width, height, text })) }));
 }
 
@@ -54,7 +55,7 @@ function Brand() {
   );
 }
 
-function completed(status: DailyStatus | null, environment: DailyEnvironment) {
+function completed(status: DailyStatus | null, environment: PlayableDailyEnvironment) {
   if (!status) return false;
   return status.daily_history.some((row) => (
     row.date === status.day && row.mode === 'draft_run' && row.set_id === environment
@@ -179,9 +180,12 @@ function HomeScreen() {
     return () => clearInterval(timer);
   }, [refresh]);
 
-  // Keep the display order and numbering fixed even after a Daily is completed.
-  const dailies = dailyEnvironments;
   const currentStatus = status?.day === pacificDay(now) ? status : null;
+  // daily-home.mjs: the Flashback Draft is a fourth card, title only, on its
+  // scheduled days. Progress and handoffs count the three standing Dailies.
+  const flashbackToday = phase === 'ready' ? todayFlashback(currentStatus) : null;
+  // Keep the display order and numbering fixed even after a Daily is completed.
+  const dailies: PlayableDailyEnvironment[] = flashbackToday ? [...dailyEnvironments, FLASHBACK_ENVIRONMENT] : [...dailyEnvironments];
   const completedCount = currentStatus ? dailyEnvironments.filter((environment) => completed(currentStatus, environment)).length : null;
   const showHomeStatus = phase === 'ready' && claimed && Boolean(currentStatus?.player?.claimed) && completedCount === 3;
   const rankingReason = currentStatus?.ranking_identity?.reason;
@@ -255,8 +259,10 @@ function HomeScreen() {
           {dailies.map((environment, index) => {
             const verifiedName = typeof currentStatus?.latest_daily_set_name === 'string' ? currentStatus.latest_daily_set_name.trim() : '';
             const latestName = verifiedName.toLowerCase() === 'latest set' ? '' : verifiedName;
-            const description = environment === 'latest' ? latestName : HOME_DESCRIPTIONS[environment];
-            const formatSponsor = sponsorState?.creatives['format_home:'+environment];
+            const flashbackCard = environment === FLASHBACK_ENVIRONMENT;
+            const title = environment === FLASHBACK_ENVIRONMENT ? flashbackToday?.title ?? '' : HOME_TITLES[environment];
+            const description = environment === FLASHBACK_ENVIRONMENT ? '' : environment === 'latest' ? latestName : HOME_DESCRIPTIONS[environment];
+            const formatSponsor = flashbackCard ? undefined : sponsorState?.creatives['format_home:'+environment];
             const isComplete = completed(currentStatus, environment);
             const result = currentStatus?.daily_history.find((row) => row.date === currentStatus.day && row.mode === 'draft_run' && row.set_id === environment);
             const startHere = currentStatus && !claimed && completedCount === 0 && environment === 'mixed';
@@ -276,7 +282,7 @@ function HomeScreen() {
                   </Text>
                   <View style={styles.dailyCardCopy}>
                     {startHere ? <Text style={styles.cardKicker}>START HERE</Text> : null}
-                    <Text style={styles.dailyTitle}>{HOME_TITLES[environment]}</Text>
+                    <Text style={styles.dailyTitle}>{title}</Text>
                     {isComplete ? (
                       <View style={styles.completionMeta} onLayout={event => recordHomeScoreLayout(environment, 'meta', event)}>
                         <Text style={[styles.cardBody, styles.completionLabel]}>
@@ -298,7 +304,7 @@ function HomeScreen() {
                   </View>
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`${isComplete ? 'View result for' : 'Play'} Daily ${HOME_TITLES[environment]}`}
+                    accessibilityLabel={`${isComplete ? 'View result for' : 'Play'} ${flashbackCard ? title : `Daily ${title}`}`}
                     onPress={() => router.push({ pathname: '/draft-run', params: { environment } })}
                     style={({ pressed }) => [
                       isComplete ? styles.secondaryButton : styles.primaryButton,

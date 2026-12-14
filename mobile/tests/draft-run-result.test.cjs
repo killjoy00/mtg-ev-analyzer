@@ -22,6 +22,7 @@ async function flush() { for (let index = 0; index < 20; index += 1) await Promi
 
 const TODAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 const IDS = { mixed: '11111111-1111-4111-8111-111111111111', 'powered-cube': '22222222-2222-4222-8222-222222222222', latest: '33333333-3333-4333-8333-333333333333' };
+const FLASHBACK_ID = '44444444-4444-4444-8444-444444444444';
 
 function puzzle(index, setId = 'msh') {
   return { puzzle_id: `p-${index}`, set_id: setId, pack_number: 1, pick_number: index + 1, prior_picks: [],
@@ -31,7 +32,7 @@ const answer = (index, match, score, setId) => ({ score, selectedId: 'a', select
   historicalName: match ? 'Card A' : 'Card B', historicalMatch: match, difficulty: { version:'gameplay-risk-v1',band:'hard',rating:99 }, puzzle: puzzle(index, setId) });
 function run(environment, { complete = false, day = TODAY, setId = 'msh' } = {}) {
   const answers = complete ? Array.from({ length: 8 }, (_, i) => answer(i, i < 2, i < 2 ? 100 : 60, setId)) : Array.from({ length: 7 }, (_, i) => answer(i, i < 2, i < 2 ? 100 : 60, setId));
-  return { id: IDS[environment], environment, run_length: 8, set_reroll_allowed: false, custom_set_ids: [], rerolls: { set: 0, pack: 0 },
+  return { id: IDS[environment] ?? FLASHBACK_ID, environment, run_length: 8, set_reroll_allowed: false, custom_set_ids: [], rerolls: { set: 0, pack: 0 },
     day, revision: answers.length, round: answers.length, complete, score: complete ? 70 : null, leaderboard_eligible: !complete,
     answers, current: complete ? null : puzzle(7, setId) };
 }
@@ -81,6 +82,7 @@ async function fixture({ practice = null, environment = 'mixed', guest = false, 
       loadDailyPeerStats: async () => ({ available: false }),
       DAILY_ENVIRONMENT_META: { mixed: { eyebrow: 'DAILY DRAFT RUN', resultTitle: 'Your Draft Run.' },
         latest: { eyebrow: 'LATEST SET DAILY', resultTitle: 'Your Latest Set Run.' }, 'powered-cube': { eyebrow: 'POWERED CUBE DAILY', resultTitle: 'Your Cube Run.' } },
+      FLASHBACK_META: { title: 'Flashback Draft', eyebrow: 'FLASHBACK DRAFT', description: '', resultTitle: 'How you did' },
       isDailyEnvironment: (value) => Object.hasOwn(IDS, value),
       startDailyDraftRun: async (_session, env) => {
         calls.starts.push(env);
@@ -373,4 +375,23 @@ test('a guest reviewing an expired result sees no stale leaderboard offer or cou
     assert.doesNotMatch(screen.text(),/today’s leaderboard|Sign in to add score|New Dailies tomorrow|FINISHED ALL 3/);
     assert.equal(screen.calls.starts.length,1);
   } finally {await screen.close();}
+});
+
+test('a Flashback Draft result counts as a Daily but offers no ranking, sharing or leaderboard', async () => {
+  const flashback = { environment: 'flashback', set_id: 'tla', title: 'Flashback Draft: Avatar' };
+  const member = await fixture({ environment: 'flashback', dailyStatus: { ...status(['mixed']), flashback } });
+  try {
+    assert.equal(member.calls.starts[0], 'flashback', 'the Flashback card starts the Flashback Daily');
+    assert.match(member.text(), /FLASHBACK DRAFT\s+COMPLETE/);
+    assert.doesNotMatch(member.text(), /leaderboard|Share|Copy result|Challenge a friend/i);
+    assert.match(member.text(), /New Dailies|streak/, 'the reset and streak cue still shows for a Daily');
+    await member.press('Play Daily Latest Set');
+    assert.deepEqual(member.calls.replace.at(-1), { pathname: '/draft-run', params: { environment: 'latest' } });
+  } finally { await member.close(); }
+  const guest = await fixture({ guest: true, environment: 'flashback', dailyStatus: { ...status(['mixed', 'latest', 'powered-cube']), flashback } });
+  try {
+    assert.match(guest.text(), /Sign in or create a free account to keep your scores across devices\./);
+    assert.doesNotMatch(guest.text(), /leaderboard|FINISHED ALL 3 FREE DAILIES/i);
+    assert.ok(guest.find('Back to Dailies'), 'with every Daily done the result returns to the Dailies');
+  } finally { await guest.close(); }
 });

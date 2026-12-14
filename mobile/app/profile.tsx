@@ -7,7 +7,7 @@ import { ScreenArea as SafeAreaView } from '@/src/components/ScreenArea';
 
 import type { CareerHistoryRow, CareerProfile } from '@/src/api/career';
 import { ApiError } from '@/src/api/client';
-import { DAILY_ENVIRONMENT_META, isDailyEnvironment } from '@/src/api/draftRun';
+import { dailyEnvironmentTitle } from '@/src/api/draftRun';
 import { blockPublicProfile, InvalidPublicProfileError, loadPublicProfile, loadPublicProfileHistory, publicProfileUrl, reportPublicProfile } from '@/src/api/publicProfile';
 import { ProfileOverview } from '@/src/components/ProfileOverview';
 import { useAppResume } from '@/src/hooks/useAppResume';
@@ -42,7 +42,7 @@ function unavailable(error: unknown) {
     || (error instanceof ApiError && [401, 403, 404, 410].includes(error.status));
 }
 function detail(error: unknown) { return error instanceof Error ? error.message : 'This public profile is unavailable.'; }
-function environment(value: string) { return isDailyEnvironment(value) ? DAILY_ENVIRONMENT_META[value].title : value.toUpperCase(); }
+function environment(value: string) { return dailyEnvironmentTitle(value); }
 function mode(value: string) {
   return ({ draft_run: 'Draft Run', cube: 'Powered Cube Run', full: 'Full Pack', top3: 'Top 3' } as Record<string, string>)[value] ?? value;
 }

@@ -204,6 +204,31 @@ test('next unfinished follows the new native order; other Daily checks match tod
   }
 });
 
+test('the Flashback Draft follows the three Dailies, like today-status.mjs', () => {
+  const today = gameDateKey();
+  const flashback = { environment: 'flashback', set_id: 'tla', title: 'Flashback Draft: Avatar' };
+  const rows = (environments) => environments.map((set_id) => ({ date: today, mode: 'draft_run', set_id, score: 50 }));
+  const cases = [
+    [{ day: today, flashback, daily_history: rows(['mixed', 'latest']) }, 'powered-cube', 'Play Flashback Draft: Avatar', true],
+    [{ day: today, flashback, daily_history: rows(['mixed', 'latest', 'powered-cube']) }, 'latest', 'Play Flashback Draft: Avatar', true],
+    [{ day: today, flashback, daily_history: rows(['mixed', 'flashback']) }, 'flashback', 'Play Daily Latest Set', false],
+    [{ day: today, flashback, daily_history: rows(['mixed', 'latest', 'powered-cube', 'flashback']) }, 'flashback', null, false],
+    [{ day: today, flashback: { ...flashback, title: ' ' }, daily_history: rows(['mixed', 'latest']) }, 'powered-cube', null, true],
+    [{ day: today, flashback: { ...flashback, environment: 'other' }, daily_history: rows(['mixed', 'latest']) }, 'powered-cube', null, true],
+    [{ day: today, daily_history: rows(['mixed', 'latest']) }, 'powered-cube', null, true],
+  ];
+  for (const [status, completedEnvironment, label, all] of cases) {
+    const options = { completedDay: today, completedEnvironment };
+    const next = share.nextUnfinishedDaily(status, today, completedEnvironment)?.label ?? null;
+    assert.equal(next, label, JSON.stringify(options));
+    assert.equal(next, webToday.nextUnfinishedDaily(status, options)?.label ?? null, JSON.stringify(options));
+    assert.equal(share.completedAllDailies(status, today, completedEnvironment), all, 'only the three standing Dailies count');
+    assert.equal(share.completedAllDailies(status, today, completedEnvironment), webToday.completedAllDailies(status, options));
+  }
+  const after = share.nextUnfinishedDaily(cases[0][0], today, 'powered-cube');
+  assert.equal(after.environment, 'flashback');
+});
+
 test('set refresher coverage matches set-guides.mjs', () => {
   assert.deepEqual([...guides.GUIDE_IDS], [...webGuides.GUIDE_IDS]);
   for (const id of [...webGuides.GUIDE_IDS, 'FRA', 'zzz', '', null]) {

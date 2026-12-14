@@ -22,6 +22,7 @@ export function environmentName(names,id) {
   if(key==='mixed')return 'Draft Run';
   if(key==='powered-cube')return 'Powered Cube';
   if(key==='latest')return 'Latest Set';
+  if(key==='flashback')return 'Flashback Draft';
   return names.get(key)||key.toUpperCase();
 }
 

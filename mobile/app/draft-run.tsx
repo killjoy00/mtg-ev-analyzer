@@ -36,6 +36,7 @@ import { linkMobileAccount } from '@/src/api/account';
 import {
   createDraftRunShare,
   DAILY_ENVIRONMENT_META,
+  FLASHBACK_META,
   isDailyEnvironment,
   loadDailyPeerStats,
   loadDailyStatus,
@@ -50,7 +51,7 @@ import {
   startPracticeDraftRun,
   submitDraftRunDecisionReport,
   submitDraftRunPick,
-  type DailyEnvironment,
+  type PlayableDailyEnvironment,
   type DailyPeerStats,
   type DailyStatus,
   type DecisionReportReason,
@@ -60,6 +61,7 @@ import {
   type PracticeEnvironment,
   type TrophyDeck,
 } from '@/src/api/draftRun';
+import { FLASHBACK_ENVIRONMENT } from '@/src/dailyOrder';
 import { config } from '@/src/config';
 import { maybeRequestPackOneRating } from '@/src/ratingPrompt';
 import { useAppResume } from '@/src/hooks/useAppResume';
@@ -548,7 +550,7 @@ function parsePracticeSets(value: string) {
 }
 
 async function loadDraftSurface(
-  environment: DailyEnvironment,
+  environment: PlayableDailyEnvironment,
   practice: boolean,
   setIds: string[],
   filters: PracticeFilters,
@@ -587,24 +589,28 @@ function DraftRunScreen({
   const requestedEnvironment = shared?.initialRun.environment
     ?? (typeof params.environment === 'string' ? params.environment : 'mixed');
   const practiceEnvironment: PracticeEnvironment = requestedEnvironment === 'powered-cube' ? 'powered-cube' : 'mixed';
-  const environment: DailyEnvironment = practice
+  const environment: PlayableDailyEnvironment = practice
     ? practiceEnvironment
+    : !shared && requestedEnvironment === FLASHBACK_ENVIRONMENT ? FLASHBACK_ENVIRONMENT
     : isDailyEnvironment(requestedEnvironment) ? requestedEnvironment : 'mixed';
+  // An extra, unranked Daily: no leaderboard, sharing or sponsor placements.
+  const flashback = environment === FLASHBACK_ENVIRONMENT;
   const setIdsParam = practice && typeof params.setIds === 'string' ? params.setIds : '';
   const setIds = useMemo(() => parsePracticeSets(setIdsParam), [setIdsParam]);
   const filtersParam = practice && typeof params.filters === 'string' ? params.filters : '';
   const practiceFilters = useMemo(() => decodeFilters(filtersParam), [filtersParam]);
-  const fromDailyShare = !shared && !practice && params.ref === 'result_share';
+  const fromDailyShare = !shared && !practice && !flashback && params.ref === 'result_share';
   const sharedDay = typeof params.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(params.d) ? params.d : '';
   const lastShareArrival = useRef('');
   const recordShareArrival = useCallback((session: MobileSession) => {
     const key = `${environment}:${sharedDay}`;
     if (lastShareArrival.current === key) return;
     lastShareArrival.current = key;
+    if (!isDailyEnvironment(environment)) return;
     void recordDailyShareArrival(session, environment, Boolean(sharedDay)).catch(() => undefined);
   }, [environment, sharedDay]);
   const shareArrival = fromDailyShare ? recordShareArrival : undefined;
-  const dailyMeta = DAILY_ENVIRONMENT_META[environment];
+  const dailyMeta = environment === FLASHBACK_ENVIRONMENT ? FLASHBACK_META : DAILY_ENVIRONMENT_META[environment];
   const creatorChallenge = shared?.initialRun.comparison?.kind === 'creator';
   const surfaceMeta = shared
     ? shared.kind==='source'
@@ -1471,6 +1477,8 @@ function DraftRunScreen({
             : surfaceMeta.resultTitle
       : surfaceMeta.resultTitle;
     const realDaily = Boolean(run.day) && !shared;
+    // The Flashback Draft counts toward the streak but is never ranked or shared.
+    const rankedDaily = realDaily && run.environment !== FLASHBACK_ENVIRONMENT;
     const closed = realDaily && (newDailyAvailable || run.day !== pacificDay());
     const dailyStatus = realDaily && !closed && resultStatus?.runId === run.id ? resultStatus.status : null;
     // Only an authoritative current-day status can turn the safe fallback into
@@ -1480,7 +1488,7 @@ function DraftRunScreen({
     const guest = !state.session.accountToken;
     const daySet = realDaily && dailySet?.runId === run.id ? dailySet.runs : null;
     const shareDay = Boolean(daySet) && shareScope === 'day';
-    const rankingConfirmed=realDaily&&!practice&&!newDailyAvailable&&run.day===pacificDay()&&run.leaderboard_eligible&&Boolean(state.session.accountToken)&&
+    const rankingConfirmed=rankedDaily&&!practice&&!newDailyAvailable&&run.day===pacificDay()&&run.leaderboard_eligible&&Boolean(state.session.accountToken)&&
       ((confirmedScore?.runId===run.id&&confirmedScore.playerToken===state.session.playerToken)||params.confirmedScore===run.id);
     const nameAttention=['username_taken','username_required','name_not_allowed'].includes(run.ranking_identity?.reason||'');
     const copyMessage=copyFeedback?.runId===run.id&&copyFeedback.scope===(shareDay?'day':'run')?copyFeedback.message:null;
@@ -1532,7 +1540,7 @@ function DraftRunScreen({
           {dailyStatus ? (
             <Text style={styles.resultCue}>{resetCue || dailyResetCue()}{streak >= 2 ? ` · ${streak}-day streak` : ''}</Text>
           ) : null}
-          {run.standing && !rankingConfirmed && !closed ? (
+          {run.standing && rankedDaily && !rankingConfirmed && !closed ? (
             <Text style={styles.resultBody}>
               #{run.standing.rank} of {run.standing.total} today
               {run.standing.percentile ? ` · Top ${run.standing.percentile}%` : ''}
@@ -1546,7 +1554,7 @@ function DraftRunScreen({
               <Text style={styles.secondaryButtonText}>View leaderboard</Text>
             </Pressable>
           </View>:null}
-          {realDaily && !practice && !newDailyAvailable && run.day === pacificDay() && !run.leaderboard_eligible ? (
+          {rankedDaily && !practice && !newDailyAvailable && run.day === pacificDay() && !run.leaderboard_eligible ? (
             <View style={styles.guestNote}>
               <Text style={styles.resultBody}>{guest
                 ? 'Sign in to add this score to today’s leaderboard.'
@@ -1561,7 +1569,7 @@ function DraftRunScreen({
               {rankingError ? <Text accessibilityRole="alert" style={styles.actionError}>{rankingError}</Text> : null}
             </View>
           ) : null}
-          {realDaily ? (
+          {rankedDaily ? (
             <View accessibilityLabel={shareDay ? dayShareLabel : 'Share your result'} style={styles.sharePanel}>
               <Text accessibilityRole="header" style={styles.analysisSubhead}>{shareDay ? dayShareLabel : 'Share your result'}</Text>
               <Text style={styles.resultBody}>
@@ -1631,10 +1639,12 @@ function DraftRunScreen({
               {shareError ? <Text accessibilityRole="alert" style={styles.actionError}>{shareError}</Text> : null}
             </>
           ) : null}
-          <Pressable accessibilityRole="button" onPress={()=>router.push({pathname:'/leaderboard',params:{environment:run.environment,period:'daily'}})} style={styles.secondaryButton}>
-            <Text style={styles.secondaryButtonText}>Leaderboard</Text>
-          </Pressable>
-          {config.sponsorshipsEnabled && realDaily && !practice && !creator && run.complete ? <DailyResultSponsor session={state.session} runId={run.id} environment={run.environment} viewport={scroll} /> : null}
+          {run.environment !== FLASHBACK_ENVIRONMENT ? (
+            <Pressable accessibilityRole="button" onPress={()=>router.push({pathname:'/leaderboard',params:{environment:run.environment,period:'daily'}})} style={styles.secondaryButton}>
+              <Text style={styles.secondaryButtonText}>Leaderboard</Text>
+            </Pressable>
+          ) : null}
+          {config.sponsorshipsEnabled && rankedDaily && !practice && !creator && run.complete ? <DailyResultSponsor session={state.session} runId={run.id} environment={run.environment} viewport={scroll} /> : null}
           <View style={styles.resultReview}>
             <Text style={styles.analysisTitle}>Your {run.run_length} picks</Text>
             {run.answers.map((item, index) => {
@@ -1695,7 +1705,9 @@ function DraftRunScreen({
                     ? 'Your result is saved to your Pack One account.'
                     : closed
                       ? 'This Daily has closed. Your result is still here to review.'
-                      : 'Sign in or create a free account to add this score to today’s leaderboard and keep your scores across devices.'}
+                      : !rankedDaily
+                        ? 'Sign in or create a free account to keep your scores across devices.'
+                        : 'Sign in or create a free account to add this score to today’s leaderboard and keep your scores across devices.'}
             </Text>
           </View>
         </ScrollView>

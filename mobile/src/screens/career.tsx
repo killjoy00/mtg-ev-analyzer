@@ -8,7 +8,7 @@ import { MyPackSectionTabs } from '@/src/components/MyPackSectionTabs';
 
 import { loadMobileCareer, loadMobileCareerHistory, loadMobilePastRankings, type CareerHistoryRow, type CareerProfile, type PastRankingPeriod } from '@/src/api/career';
 import { ApiError } from '@/src/api/client';
-import { DAILY_ENVIRONMENT_META, isDailyEnvironment, loadSetCatalog, type PracticeSet } from '@/src/api/draftRun';
+import { dailyEnvironmentTitle, loadSetCatalog, type PracticeSet } from '@/src/api/draftRun';
 import { ensureGuestSession } from '@/src/api/guest';
 import { ProfileOverview } from '@/src/components/ProfileOverview';
 import { PastRankings } from '@/src/components/PastRankings';
@@ -28,7 +28,7 @@ function mobileSessionIdentity(session: MobileSession) {
 }
 
 function environmentLabel(value: string) {
-  return isDailyEnvironment(value) ? DAILY_ENVIRONMENT_META[value].title : value.toUpperCase();
+  return dailyEnvironmentTitle(value);
 }
 
 function formatDate(value: string) {

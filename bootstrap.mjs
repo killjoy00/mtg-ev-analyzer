@@ -114,7 +114,7 @@ if (deletionState==='deleted'||deletionState==='deleting') {
 } else if (historicalShare) {
   const { installHistoricalShare } = await import('./historical-share.mjs');
   await installHistoricalShare();
-  const growth=await import('./growth.mjs?v=48');
+  const growth=await import('./growth.mjs?v=49');
   await growth.installGrowthLayer();
   syncPrimaryNavState(growth.accountState());
   if(account)account.onclick=()=>void growth.renderAccount({source:'nav'});
@@ -123,9 +123,9 @@ if (deletionState==='deleted'||deletionState==='deleting') {
   // claims neutral until the cookie-backed session and Daily status resolve.
   const direct = !params.has('profile') && !params.has('account') && !params.has('patreon');
   const [home, growth, game] = await Promise.all([
-    direct && params.get('game') !== 'draft-run' ? import('./daily-home.mjs?v=48') : null,
-    import('./growth.mjs?v=48'),
-    direct && params.get('game') === 'draft-run' && !params.has('auth') ? import('./draft-run-product.mjs?v=60') : null,
+    direct && params.get('game') !== 'draft-run' ? import('./daily-home.mjs?v=49') : null,
+    import('./growth.mjs?v=49'),
+    direct && params.get('game') === 'draft-run' && !params.has('auth') ? import('./draft-run-product.mjs?v=61') : null,
   ]);
   home?.renderDailyHome(null,'checking');
   const identityReady = growth.installGrowthLayer();
@@ -156,7 +156,7 @@ if (deletionState==='deleted'||deletionState==='deleting') {
     if(patreonResult==='activate'||growth.hasPatreonActivationIntent()) {
       await growth.renderPatreonActivation({result:patreonResult==='activate'?null:patreonResult,source:patreonResult==='activate'?'welcome_note':'oauth_return'});
     } else {
-      const profiles=await import('./profile-product.mjs?v=35');
+      const profiles=await import('./profile-product.mjs?v=36');
       profiles.installProfileProductLayer();
       (await import('./profile-polish.mjs?v=7')).installProfilePolish();
       await profiles.renderMyProfile();
@@ -172,7 +172,7 @@ if (deletionState==='deleted'||deletionState==='deleting') {
     }
   } else if (params.has('profile')) {
     await identityReady;
-    (await import('./profile-product.mjs?v=35')).installProfileProductLayer();
+    (await import('./profile-product.mjs?v=36')).installProfileProductLayer();
   } else {
     await identityReady;
     await refreshPrimaryNav();
