@@ -1,15 +1,16 @@
 import {preferredPeriod,rememberPeriod,calibrationMarkup} from './analytics-reports.mjs?v=1';
 import {renderPatreonPublishing} from './patreon-publishing.mjs?v=20261211-admin-redesign';
-import {renderPlayers} from './players.mjs?v=20261211-reconcile';
-import {renderGrowth} from './growth.mjs?v=20261212-sharing';
+import {renderPlayers} from './players.mjs?v=20261214-flashback';
+import {renderGrowth} from './growth.mjs?v=20261214-flashback';
 import {renderPublishing} from './publishing.mjs?v=20261211-analytics';
-import {renderOverview,adminArea,ADMIN_AREAS} from './overview.mjs?v=20261212-recovery';
+import {renderOverview,adminArea,ADMIN_AREAS} from './overview.mjs?v=20261214-flashback';
 import {renderCorpus} from './corpus.mjs?v=20261122-copy';
 import {renderUsers} from './users.mjs?v=20261207-custom-practice';
 import {renderAdminTeam} from './team.mjs?v=20261122-copy';
-import {renderSponsorships} from './sponsorships.mjs?v=20261211-reconcile';
+import {renderSponsorships} from './sponsorships.mjs?v=20261214-flashback';
 import {renderCampaignLinks} from './campaign-links.mjs?v=20261122-copy';
 import {renderPlayerReports} from './player-reports.mjs?v=20261122-copy';
+import {renderFlashbackAdmin} from './flashback.mjs?v=20261214-flashback';
 import {ADMIN_API_VERSION} from '../admin-api-contract.mjs';
 import {accountCsrfToken,firstPartyAuthEnabled,getAuthSession,storedAccountToken,signOutAccount} from '../growth-api.mjs';
 import {sanitizeAdminDestination} from './admin-return.mjs';
@@ -62,7 +63,7 @@ function setAuthorized(authorized,role='admin',sponsorships=false){
   if(authorized) {
     const items=[['overview','Overview'],['players','Players & Retention'],['growth','Marketing & Growth'],
       ['insights','Puzzle Performance'],['publishing','Publishing'],
-      ['corpus','Sets & Data'],...(role==='owner'&&sponsorships?[['sponsorships','Sponsorships']]:[]),...(role==='owner'?[['team','Settings']]:[])];
+      ['corpus','Sets & Data'],['flashback','Flashback Drafts'],...(role==='owner'&&sponsorships?[['sponsorships','Sponsorships']]:[]),...(role==='owner'?[['team','Settings']]:[])];
     primaryNavigation.innerHTML=items.map(([key,name])=>
       '<a href="'+(key==='overview'?'./':'?area='+key)+'"'+((area===key||(key==='publishing'&&['patreon','creator-challenges'].includes(area))||(key==='growth'&&area==='campaign-links'))?' aria-current="page"':'')+'>'+esc(name)+'</a>'
     ).join('');
@@ -332,6 +333,7 @@ async function load() {
     if(area==='publishing'){await renderPublishing(root,authorizedRequest,authorizedGrowthRequest,{owner:access.role==='owner'});return;}
     if(area==='reports'){await renderPlayerReports(root,authorizedRequest);return;}
     if(area==='corpus'){await renderCorpus(root,authorizedRequest);return;}
+    if(area==='flashback'){await renderFlashbackAdmin(root,authorizedRequest);return;}
     if(area==='users'){await renderUsers(root,authorizedRequest,authorizedGrowthRequest,access.role);return;}
     if(area==='sponsorships'){if(access.role!=='owner'){denied(session?.user);return;}if(access.sponsorships!==true){root.textContent='Sponsorship management is not enabled.';return;}await renderSponsorships(root,authorizedRequest,{isCurrent:()=>loadId===deferredLoad});return;}
     if(area==='team'){if(access.role!=='owner'){denied(session?.user);return;}await renderAdminTeam(root,authorizedRequest);return;}

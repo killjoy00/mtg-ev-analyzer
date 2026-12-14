@@ -1,8 +1,6 @@
-import {FLASHBACK_ENVIRONMENT,flashbackEventOn} from './flashback-daily.mjs';
+import {FLASHBACK_ENVIRONMENT,flashbackEventFor} from './flashback-daily.mjs';
 
 export const DAILY_ENVIRONMENTS=['mixed','powered-cube','latest'];
-// The three standing Dailies, plus the Flashback Draft on its scheduled days.
-export const dailyEnvironmentsOn=day=>flashbackEventOn(day)?[...DAILY_ENVIRONMENTS,FLASHBACK_ENVIRONMENT]:DAILY_ENVIRONMENTS;
 
 export function dailyGenerationErrorClass(error) {
   const status=Number(error?.status);
@@ -12,9 +10,17 @@ export function dailyGenerationErrorClass(error) {
   return 'internal_error';
 }
 
-export async function generateDailyEnvironmentResults(day,ensure,{now=Date.now}={}) {
+// The three standing Dailies always run first. The Flashback Draft follows on
+// its scheduled days; if its calendar cannot be read, only it is reported as
+// failed, so the standing Dailies never depend on it.
+export async function generateDailyEnvironmentResults(day,ensure,{now=Date.now,query=null}={}) {
   const results=[];
-  for(const environment of dailyEnvironmentsOn(day)) {
+  let environments=DAILY_ENVIRONMENTS,calendarError=null;
+  if(query) {
+    try {if(await flashbackEventFor(query,day))environments=[...DAILY_ENVIRONMENTS,FLASHBACK_ENVIRONMENT];}
+    catch(error) {calendarError=error;}
+  }
+  for(const environment of environments) {
     const started=now();
     try {
       const {created}=await ensure(day,environment);
@@ -28,5 +34,6 @@ export async function generateDailyEnvironmentResults(day,ensure,{now=Date.now}=
       });
     }
   }
+  if(calendarError)results.push({environment:FLASHBACK_ENVIRONMENT,status:'failed',error_class:dailyGenerationErrorClass(calendarError),duration_ms:0});
   return results;
 }

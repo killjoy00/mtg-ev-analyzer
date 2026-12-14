@@ -1,4 +1,4 @@
-import {renderSponsorInventory,socialEvidenceLabel,socialMetricSummary} from './overview.mjs?v=20261212-recovery';
+import {renderSponsorInventory,socialEvidenceLabel,socialMetricSummary} from './overview.mjs?v=20261214-flashback';
 // Owner management. All untrusted text is inserted through DOM text/value APIs.
 const BASE='/v1/admin/sponsorships';
 const labels=Object.freeze({
