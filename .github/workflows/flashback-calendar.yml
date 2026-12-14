@@ -1,0 +1,25 @@
+name: Check Arena Flashback calendar
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '21 13 * * *'
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/audit-flashback-archives.mjs
+      - run: node scripts/check-flashback-calendar.mjs > flashback-check.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flashback-calendar
+          path: flashback-check.json
+          retention-days: 7

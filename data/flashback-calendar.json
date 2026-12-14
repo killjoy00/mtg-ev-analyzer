@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "source": "https://www.magic.wizards.com/en/news/mtg-arena/star-trek-event-schedule",
+  "checkedAt": "2026-12-14T03:00:00Z",
+  "timeZone": "America/Los_Angeles",
+  "precision": "date",
+  "events": [
+    {"setId":"tla","name":"Magic: The Gathering® | Avatar: The Last Airbender™","start":"2027-01-05","end":"2027-01-11"},
+    {"setId":"dsk","name":"Duskmourn: House of Horror","start":"2027-01-12","end":"2027-01-18"},
+    {"setId":"lci","name":"The Lost Caverns of Ixalan","start":"2027-01-19","end":"2027-01-25"},
+    {"setId":"fin","name":"Magic: The Gathering®—FINAL FANTASY™","start":"2027-01-26","end":"2027-02-01"}
+  ]
+}
