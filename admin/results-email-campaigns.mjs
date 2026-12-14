@@ -15,12 +15,14 @@ export function newsAudienceMarkup(audience){
 }
 
 const weekDate=value=>new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'}).format(new Date(value+'T12:00:00Z'));
+const editionStatus=r=>({skipped:'Skipped: recap not verified',missing_campaign:'No email campaign created',cancelled:'Cancelled'})[r.edition_status]||((r.mature===true||r.mature==='t'||r.mature==='true')?'Complete window':'In progress');
+const metric=v=>v==null?'—':fmt(v);
 export function weeklyEngagementMarkup(rows){
  if(!Array.isArray(rows))return '<section class="subpage-section"><h3>Pack One Weekly</h3><p>Weekly email engagement is unavailable.</p></section>';
- if(!rows.length)return '<section class="subpage-section"><h3>Pack One Weekly</h3><p>No linked weekly recaps have been sent yet.</p></section>';
- return '<section class="subpage-section"><h3>Pack One Weekly: last four editions</h3><div class="scroll"><table><thead><tr><th>Week ending</th><th>Accepted or delivered</th><th>Tracked visits</th><th>Played again</th><th>Unsubscribed</th></tr></thead><tbody>'+
-  rows.map(r=>'<tr><th>'+esc(weekDate(r.end_date))+(r.mature?'':' (in progress)')+'</th><td>'+fmt(r.accepted_or_delivered)+'</td><td>'+fmt(r.tracked_visits)+'</td><td>'+fmt(r.returning_players)+'</td><td>'+fmt(r.unsubscribed)+'</td></tr>').join('')+
-  '</tbody></table></div><p class="subpage-help">Tracked visits are recorded website arrivals, not all email or Patreon clicks. Played again and unsubscribed count recipients within seven days of their delivery claim; these outcomes are not necessarily caused by this email. Allow eight days for the full window.</p></section>';
+ if(!rows.length)return '<section class="subpage-section"><h3>Pack One Weekly</h3><p>No weekly recap editions recorded yet.</p></section>';
+ return '<section class="subpage-section"><h3>Pack One Weekly: last four editions</h3><div class="scroll"><table><thead><tr><th>Week ending</th><th>Status</th><th>Accepted or delivered</th><th>Tracked visit sessions</th><th>Unsubscribed</th></tr></thead><tbody>'+
+  rows.map(r=>'<tr><th>'+esc(weekDate(r.end_date))+'</th><td>'+esc(editionStatus(r))+'</td><td>'+metric(r.accepted_or_delivered)+'</td><td>'+metric(r.tracked_visits)+'</td><td>'+metric(r.unsubscribed)+'</td></tr>').join('')+
+  '</tbody></table></div><p class="subpage-help">Tracked visits count distinct browser visit sessions, not unique people or all email or Patreon clicks. Unsubscribes count recipients who used an email unsubscribe link within seven days of their delivery claim; they may have used a different email. Allow eight days for the full window.</p></section>';
 }
 
 export async function renderResultsEmailCampaigns(mount,{owner=false,growthRequest}={}){
