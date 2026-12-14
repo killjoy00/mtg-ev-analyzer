@@ -1,5 +1,15 @@
 # Pack One native AdMob release status
 
+## Daily-home banner lifecycle — December 14, 2026 (source candidate)
+
+The existing Daily-home promotion slot remains the only native programmatic ad placement. A confirmed direct home sponsor replaces AdMob (not a second banner); if sponsorship inventory or membership eligibility cannot be verified, no fallback ad is requested. Format sponsorship and other existing direct placements are unchanged.
+
+The native ad view is retained during same-session Daily refreshes and screen transitions, hidden until membership, sponsor inventory and UMP permission are revalidated. Account changes, loss of eligibility, sponsor takeover and Google privacy-choice changes invalidate the old view. Initial requests and recovery require a foreground, focused Daily home and the existing slot in the scroll viewport. Both platforms request anchored adaptive sizing using the measured available slot width.
+
+Healthy banners retain Google's automatic refresh; transient no-fill/network/internal/timeout failures remove the failed view and may retry only while eligible and visible, after checking UMP permission, with 60/120/240-second backoff (at most three consecutive retries). No extra timer refreshes a loaded banner. Existing non-personalized/G-rated requests, restricted data processing, ad-free membership and privacy disclosures remain unchanged.
+
+Local diagnostic stages distinguish request, load and SDK-reported impression; they include no user/device identifiers or consent strings. Verify source tests, native SDK sizing and real test-ad callbacks, screen transitions, sponsor takeover, privacy changes and no-fill before distribution. Source changes alone do not establish live impressions, show-rate improvement or a store release.
+
 ## Restricted data processing and consent follow-up (pending release)
 
 New native builds set `gad_rdp` to true on iOS and integer 1 on Android at app startup, before loading ads. The native prebuild plugin fails when the expected startup hooks are missing. Ad requests still set `requestNonPersonalizedAdsOnly: true`, require UMP permission and fresh ad eligibility, and retain the existing privacy manifest, usage description and store disclosures. Pack One no longer proactively requests iOS ATT; existing authorization or an independently configured Google IDFA message must be considered during acceptance.
