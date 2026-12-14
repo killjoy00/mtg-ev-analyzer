@@ -130,6 +130,14 @@
 .admin-team .team-empty{text-align:left;padding:16px}
 .admin-team #admin-invite-result .note{max-width:760px}
 .admin-team .team-audit-event{font-weight:700}
+.admin-flashback .scroll{margin:12px 0 0;overflow:auto}
+.admin-flashback table{white-space:normal;min-width:640px}
+.admin-flashback th,.admin-flashback td{vertical-align:top;text-align:left}
+.admin-flashback tbody th{background:#fff}
+.admin-flashback .flashback-actions{white-space:nowrap}
+.admin-flashback .admin-quick-links{margin:4px 0 0}
+.admin-flashback .flashback-actions button+button{margin-left:6px}
+.admin-flashback #flashback-preview{flex-basis:100%;margin:0}
 @media(max-width:900px){
   .subpage-section .cards,.creator-challenge-metrics,.creator-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
 }

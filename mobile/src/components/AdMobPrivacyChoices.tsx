@@ -1,3 +1,4 @@
+import { beginAdPrivacyChange } from '@/src/ads/privacyRevision';
 import { themedStyles } from '@/src/appearance';
 import { useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet } from 'react-native';
@@ -28,12 +29,14 @@ export function AdMobPrivacyChoices() {
 
   const open = async () => {
     setMessage('');
+    const finishPrivacyChange = beginAdPrivacyChange();
     try {
       const { AdsConsent } = await import('react-native-google-mobile-ads');
       await AdsConsent.showPrivacyOptionsForm();
       const info = await AdsConsent.getConsentInfo();
       setRequired(info.privacyOptionsRequirementStatus === 'REQUIRED');
     } catch { setMessage('Could not open ad privacy choices. Please try again.'); }
+    finally { finishPrivacyChange(); }
   };
   if (!enabled || !required || config.screenshots?.fixtures) return null;
   return <>

@@ -14,7 +14,7 @@ export const ADMIN_AREAS=Object.freeze({
   insights:'Puzzle Performance',reports:'Player Feedback',corpus:'Sets & Data',users:'Users',
   players:'Players & Retention',growth:'Marketing & Growth',publishing:'Publishing',
   'campaign-links':'Campaign Links','creator-challenges':'Creator Challenges',team:'Settings',
-  patreon:'Patreon Publishing',sponsorships:'Sponsorships',
+  patreon:'Patreon Publishing',sponsorships:'Sponsorships',flashback:'Flashback Drafts',
 });
 export function adminArea(search='') {
   const area=new URLSearchParams(search).get('area');

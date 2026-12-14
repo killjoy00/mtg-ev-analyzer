@@ -15,7 +15,7 @@ import {verifyDailyGenerationToken} from './daily-generation-auth.mjs';
 import {neonTriggerInvocationHeader,verifyNeonScheduleTrigger} from './neon-trigger.mjs';
 import {DAILY_TRIGGER_NAMES,dailyTriggerDay} from './daily-generation-trigger.mjs';
 import {DAILY_ENVIRONMENTS,generateDailyEnvironmentResults} from './daily-generation-results.mjs';
-import {FLASHBACK_ENVIRONMENT,flashbackEventOn,flashbackTitle} from './flashback-daily.mjs';
+import {FLASHBACK_ENVIRONMENT,flashbackEventFor,flashbackTitle} from './flashback-daily.mjs';
 import {ensureDailySchedule as ensureDailyScheduleForQuery,playerDailyContentEnabled,playerDailySelectionEnabled} from './draft-run-daily.mjs';
 import {DAILY_PEER_STATS_SQL,lockedDailyPeerAnswer,summarizeDailyPeers} from './daily-peer-stats.mjs';
 import {draftRunLeaderboardRows,LEADERBOARD_BEST_OF,normalizeLeaderboardPeriod,resolveCurrentSeason} from './draft-run-season.mjs';
@@ -236,7 +236,7 @@ async function generateDailySchedules(request) {
     if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||day!==gameDateKey())fail('Daily generation day denied.',409);
   }
   const started=Date.now();
-  const results=await generateDailyEnvironmentResults(day,ensureDailySchedule);
+  const results=await generateDailyEnvironmentResults(day,ensureDailySchedule,{query});
   for(const row of results)if(row.status==='failed')console.error(JSON.stringify({
     event:'daily_generation_failed',
     date:day,
@@ -292,7 +292,10 @@ async function start(request) {
   if(requestedEnvironment===FLASHBACK_ENVIRONMENT) {
     // Daily only, on its scheduled days; never a practice, replay or ranked run.
     if(!daily||source||creatorState)fail('The Flashback Draft is a Daily only.');
-    if(!flashbackEventOn(gameDateKey()))fail('There is no Flashback Draft today. Play today’s other Dailies.',404);
+    let event;
+    try {event=await flashbackEventFor(query,gameDateKey());}
+    catch {fail('The Flashback Draft is unavailable right now. Play today’s other Dailies.',503);}
+    if(!event)fail('There is no Flashback Draft today. Play today’s other Dailies.',404);
     environment=FLASHBACK_ENVIRONMENT;
   } else {
     try { environment=draftRunEnvironment(requestedEnvironment); }
@@ -647,7 +650,8 @@ async function dailyStatus(request) {
   const capabilities=account?['account','unlimited_regular_practice',...paid]:[];
   const membership={connected:['t','true','1'].includes(String(status.membership_connected))};
   const history=parse(status.daily_history||'[]');
-  const flashbackEvent=flashbackEventOn(day);
+  // A calendar read failure hides only the Flashback card, never the status.
+  const flashbackEvent=await flashbackEventFor(query,day).catch(()=>null);
   const flashback=flashbackEvent?{environment:FLASHBACK_ENVIRONMENT,set_id:flashbackEvent.setId,title:flashbackTitle(flashbackEvent),
     short_name:flashbackEvent.shortName,start:flashbackEvent.start,end:flashbackEvent.end}:null;
   return json({day,latest_daily_set_name:status.latest_daily_set_name||null,flashback,capabilities,player:{claimed:Boolean(account)},membership,ranking_identity:{eligible:rankingIdentity.eligible,reason:rankingIdentity.reason},daily_streak:Number(status.streak||0),daily_history:history.map(r=>({...r,score:Number(r.score)}))});
