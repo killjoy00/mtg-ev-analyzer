@@ -292,7 +292,7 @@ async function start(request) {
   if(requestedEnvironment===FLASHBACK_ENVIRONMENT) {
     // Daily only, on its scheduled days; never a practice, replay or ranked run.
     if(!daily||source||creatorState)fail('The Flashback Draft is a Daily only.');
-    if(!flashbackEventOn(gameDateKey()))fail('There is no Flashback Draft today.',404);
+    if(!flashbackEventOn(gameDateKey()))fail('There is no Flashback Draft today. Play today’s other Dailies.',404);
     environment=FLASHBACK_ENVIRONMENT;
   } else {
     try { environment=draftRunEnvironment(requestedEnvironment); }
