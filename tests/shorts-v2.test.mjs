@@ -162,3 +162,28 @@ test('reject empty or unresolved narration before it becomes speech', () => {
   f.choices[0].name = 'undefined';
   assert.throws(() => planShort(f), /Invalid narration text/);
 });
+
+test('prior context explicitly identifies the original drafter and reads naturally', () => {
+  const cases = [
+    [['{W}'], "The drafter's first pick needs white mana."],
+    [['{W}', '{1}{W}'], "The drafter's previous picks both need white mana."],
+    [['{W}', '{1}{W}', '{W}{U}'], "The drafter's previous picks all need white mana."],
+    [['{W}', '{1}{W}', '{B}'], "2 of the drafter's 3 previous picks need white mana."],
+    [['{W}', '{U}'], "Here are the drafter's previous picks. What fits?"],
+    [['{W/U}'], "Here's the drafter's first pick. What fits?"],
+  ];
+  for (const [costs, caption] of cases) {
+    const f = feature();
+    f.prior_picks = costs.map((mana_cost, i) => ({
+      ...f.choices[0],
+      id: 'prior-' + i,
+      name: 'Prior card ' + i,
+      mana_cost,
+    }));
+    f.pick_number = costs.length + 1;
+    const clip = scene(planShort(f), 'prior').clips[0];
+    assert.equal(clip.caption, caption);
+    assert.equal(clip.speech, pronounce(caption));
+  }
+  assert.equal(scene(planShort(feature()), 'prior'), undefined);
+});
