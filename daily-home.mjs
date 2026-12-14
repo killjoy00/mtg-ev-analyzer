@@ -13,8 +13,6 @@ const games = [
   { key: 'cube', number: '03', environment: 'powered-cube', title: 'Powered Cube', description: 'Picks from Arena Cube drafts.', href: '?game=draft-run&set=powered-cube&daily=1' },
 ];
 
-// Owner review pending (#1808): the fourth tile appears only on Flashback days.
-const FLASHBACK_DESCRIPTION='This week’s Arena Flashback set. Not on leaderboards.';
 const escapeText=value=>String(value).replace(/[&<>]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[c]);
 
 export function dailyHomeMarkup(profile, day = gameDateKey(), state = 'ready') {
@@ -29,14 +27,13 @@ export function dailyHomeMarkup(profile, day = gameDateKey(), state = 'ready') {
   // Reset and streak are post-completion information, not pre-play prompts.
   const allComplete=ready&&status.completed===3;
   const showHomeStatus=allComplete&&claimed;
-  const showProgress=ready&&Array.isArray(profile?.daily_history);
   const verifiedName=ready&&profile?.day===day&&typeof profile.latest_daily_set_name==='string'?profile.latest_daily_set_name.trim():'';
   const latestName=verifiedName.toLowerCase()==='latest set'?'':verifiedName;
-  return `<section class="daily-home${showHomeStatus?' has-home-status':showProgress?' has-home-progress':''}" data-daily-home data-home-state="${state}" data-completed="${ready?status.completed:'pending'}">
+  return `<section class="daily-home${showHomeStatus?' has-home-status':''}" data-daily-home data-home-state="${state}" data-completed="${ready?status.completed:'pending'}">
     <header class="daily-home-heading"><h1>Eight picks. What would you take?</h1><p>Make your picks from real Magic: The Gathering drafts, then see what the trophy drafters took.</p><div class="daily-home-datebar"><time datetime="${day}">${dailyDate} Dailies</time><span data-sponsor-slot="presenting_home" hidden></span></div></header>
-    ${showHomeStatus?`<div class="daily-home-status" role="status" aria-label="Daily progress, reset and streak"><span class="daily-home-progress">${status.completed} of 3 complete</span><strong data-daily-reset>${dailyResetCue()}</strong>${dailyStreak>0?`<span class="daily-home-streak">${dailyStreak}-day streak</span>`:''}</div>`:showProgress?`<span class="daily-home-progress daily-home-progress-line" role="status">${status.completed} of 3 complete</span>`:''}
+    ${showHomeStatus?`<div class="daily-home-status" role="status" aria-label="Daily reset and streak"><strong data-daily-reset>${dailyResetCue()}</strong>${dailyStreak>0?`<span class="daily-home-streak">${dailyStreak}-day streak</span>`:''}</div>`:''}
     ${displayNameAttention?`<aside class="daily-home-identity-warning" role="alert"><div><strong>${rankingReason==='name_not_allowed'?'That display name is not allowed. Choose another to join Daily leaderboards.':rankingReason==='username_taken'?'Choose a different display name. That one is already taken.':'Choose a display name to join the leaderboard.'}</strong><p>Your Daily scores need a unique display name to appear on the leaderboard.</p></div><button class="button secondary" type="button" data-home-username>Change display name</button></aside>`:''}
-    <div class="daily-home-games">${[...games,...(ready&&status.flashback?[{ key: 'flashback', number: '04', environment: 'flashback', title: status.flashback.title, description: FLASHBACK_DESCRIPTION, href: '?game=draft-run&set=flashback&daily=1' }]:[])].map(game => {
+    <div class="daily-home-games">${[...games,...(ready&&status.flashback?[{ key: 'flashback', number: '04', environment: 'flashback', title: status.flashback.title, description: '', href: '?game=draft-run&set=flashback&daily=1' }]:[])].map(game => {
       const result = status[game.key];
       const complete=ready&&result.complete;
       const startHere=ready&&status.completed===0&&game.key==='draftRun'&&!claimed;

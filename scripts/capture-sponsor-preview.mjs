@@ -245,7 +245,7 @@ async function capture(browser, directory, config, options) {
       await info.press('Enter');
       assert.ok(await slot.getByText('Report inappropriate ad').isVisible());
     }
-    if (complete) assert.match(await page.locator(selector).innerText(), /3 of 3 complete/);
+    if (complete) assert.doesNotMatch(await page.locator(selector).innerText(), /of 3 complete/);
   } finally {
     await page.close();
   }

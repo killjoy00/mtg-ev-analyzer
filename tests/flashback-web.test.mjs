@@ -39,7 +39,7 @@ test('the home page shows a fourth tile only on Flashback days',async()=>{
   assert.match(withTile,/<h2>Flashback Draft: Avatar<\/h2>/);
   assert.match(withTile,/href="\?game=draft-run&set=flashback&daily=1" aria-label="Play Flashback Draft: Avatar"/);
   assert.doesNotMatch(withTile,/format_home:flashback/);
-  assert.match(withTile,/0 of 3 complete/);
+  assert.match(withTile,/<h2>Flashback Draft: Avatar<\/h2><\/div>/,'The Flashback row has no description');
   assert.doesNotMatch(dailyHomeMarkup({...profile([]),flashback:null},day),/flashback/);
   assert.doesNotMatch(dailyHomeMarkup(profile([]),day,'checking'),/data-environment="flashback"/);
 });

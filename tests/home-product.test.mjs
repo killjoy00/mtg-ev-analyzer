@@ -238,14 +238,12 @@ test('Daily descriptions are concise and the Latest Set name is scoped to the pi
  assert.doesNotMatch(dailyHomeMarkup({...profile,latest_daily_set_name:'Latest Set'},day),/<h2>Latest Set<\/h2><p>/);
  assert.match(dailyHomeMarkup({...profile,daily_history:[row('latest')]},day),/Fixture &amp; &lt;Set&gt; · Complete/);
 });
-test('verified completion count and zero score are visible, unknown progress is not',()=>{
+test('a verified zero score is visible; the home shows no Daily count',()=>{
  const p={day,player:{claimed:true},daily_history:[{...row('mixed'),score:0}]};
  const html=dailyHomeMarkup(p,day);
- assert.match(html,/1 of 3 complete/);
  assert.match(html,/daily-home-score">0<span>\/100/);
- assert.doesNotMatch(dailyHomeMarkup(null,day,'checking'),/0 of 3 complete/);
- assert.doesNotMatch(dailyHomeMarkup(p,day,'unavailable'),/1 of 3 complete/);
- assert.doesNotMatch(dailyHomeMarkup({...p,day:'2026-09-17'},day),/1 of 3 complete/);
+ for(const markup of [html,dailyHomeMarkup({...p,daily_history:['mixed','latest','powered-cube'].map(row)},day),dailyHomeMarkup(null,day,'checking')])
+  assert.doesNotMatch(markup,/of 3 complete|daily-home-progress/);
 });
 
 test('three direct Dailies dominate before completion, without practice or checklist',()=>{

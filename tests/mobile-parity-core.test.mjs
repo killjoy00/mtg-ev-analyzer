@@ -178,7 +178,7 @@ test('native Account keeps auth on /account and splits signed-in management into
   assert.match(homeScreen, /minHeight: 48/, 'Daily buttons keep a 48px accessible tap target');
   assert.doesNotMatch(homeScreen, /View Leaders/);
   assert.doesNotMatch(homeScreen, /Explore Practice/);
-  assert.match(homeScreen, /phase === 'ready' && completedCount !== null[\s\S]*?\{completedCount\} of 3 complete/);
+  assert.doesNotMatch(homeScreen, /of 3 complete/, 'The Daily home shows no completion count');
   assert.match(accountProfileScreen, /if \(!account \|\| !profile\)/);
   assert.match(accountSecurityScreen, /if \(!account\)/);
   assert.match(accountDeleteScreen, /if \(!account\)/);
