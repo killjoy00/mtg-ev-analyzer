@@ -165,9 +165,6 @@
 .daily-home-game.is-complete:has(>.sponsor-format:not([hidden])) .daily-home-action{grid-column:4}
 .daily-home-score{font-family:var(--display);color:var(--ink);font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
 .daily-home-score span{font-family:var(--sans);font-size:14px;font-weight:600;color:var(--muted)}
-.daily-home-progress{font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap}
-.daily-home.has-home-progress .daily-home-heading .daily-home-datebar{grid-column:1}
-.daily-home>.daily-home-progress-line{grid-column:2;display:flex;align-items:center;justify-content:flex-end;border-top:2px solid var(--ink);border-bottom:1px solid var(--line);padding:8px 0}
 .daily-home-practice{margin-top:22px;padding-block:18px}
 @media(max-width:950px){
  .daily-home-game,.daily-home-game.is-complete,.daily-home-game:has(>.sponsor-format:not([hidden])),.daily-home-game.is-complete:has(>.sponsor-format:not([hidden])){grid-template-columns:44px minmax(0,1fr) 140px;gap:8px 16px}
@@ -183,7 +180,7 @@
  .daily-home-action .daily-home-free{white-space:normal;justify-self:start;grid-column:2/-1;grid-row:2}
  .daily-home-game.is-start-here:has(>.sponsor-format:not([hidden])) .sponsor-format{grid-row:3}
  .daily-home-score{font-size:22px}
- .daily-home-progress{font-size:12px}
+
 }
 
 /* The guest cue must wrap within the action track instead of expanding its

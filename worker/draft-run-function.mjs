@@ -15,6 +15,7 @@ import {verifyDailyGenerationToken} from './daily-generation-auth.mjs';
 import {neonTriggerInvocationHeader,verifyNeonScheduleTrigger} from './neon-trigger.mjs';
 import {DAILY_TRIGGER_NAMES,dailyTriggerDay} from './daily-generation-trigger.mjs';
 import {DAILY_ENVIRONMENTS,generateDailyEnvironmentResults} from './daily-generation-results.mjs';
+import {FLASHBACK_ENVIRONMENT,flashbackEventOn,flashbackTitle} from './flashback-daily.mjs';
 import {ensureDailySchedule as ensureDailyScheduleForQuery,playerDailyContentEnabled,playerDailySelectionEnabled} from './draft-run-daily.mjs';
 import {DAILY_PEER_STATS_SQL,lockedDailyPeerAnswer,summarizeDailyPeers} from './daily-peer-stats.mjs';
 import {draftRunLeaderboardRows,LEADERBOARD_BEST_OF,normalizeLeaderboardPeriod,resolveCurrentSeason} from './draft-run-season.mjs';
@@ -287,8 +288,16 @@ async function start(request) {
   }
   const capabilities=daily?[]:await timing.step('capability',()=>accountCapabilities(account,query));
   let environment;
-  try { environment=draftRunEnvironment(creatorState?.source?.environment || source?.environment || body.environment || 'mixed'); }
-  catch { fail('Invalid Draft Run environment.'); }
+  const requestedEnvironment=creatorState?.source?.environment || source?.environment || body.environment || 'mixed';
+  if(requestedEnvironment===FLASHBACK_ENVIRONMENT) {
+    // Daily only, on its scheduled days; never a practice, replay or ranked run.
+    if(!daily||source||creatorState)fail('The Flashback Draft is a Daily only.');
+    if(!flashbackEventOn(gameDateKey()))fail('There is no Flashback Draft today. Play today’s other Dailies.',404);
+    environment=FLASHBACK_ENVIRONMENT;
+  } else {
+    try { environment=draftRunEnvironment(requestedEnvironment); }
+    catch { fail('Invalid Draft Run environment.'); }
+  }
   const requestedSetIds=body.setIds??[];
   if(!Array.isArray(requestedSetIds)||requestedSetIds.some(value=>typeof value!=='string'||!/^[-a-z0-9]{2,40}$/.test(value)))fail('Choose valid sets.');
   if(creatorState&&requestedSetIds.length)fail('Creator challenge decisions are fixed.');
@@ -416,7 +425,7 @@ async function start(request) {
       )
       ON CONFLICT DO NOTHING RETURNING *`,[
         owner,day,seed,corpusVersion,scoringVersion,JSON.stringify(ids),JSON.stringify(sources),source?.id||null,environment,JSON.stringify(rerolls),
-        difficultyVersion,JSON.stringify(anchors),selectionVersion,body.qa===true,JSON.stringify(featuredSets),dailyAccountId,Boolean(day&&account),
+        difficultyVersion,JSON.stringify(anchors),selectionVersion,body.qa===true,JSON.stringify(featuredSets),dailyAccountId,Boolean(day&&account&&environment!==FLASHBACK_ENVIRONMENT),
         JSON.stringify(storedSetIds),servingPolicy,startIdempotencyHash,startRequestHash,practiceChoices?.servingRevision||null,
         creatorState?.challenge?.id||null,creatorParticipantId,identityGuardId,attribution.platform,attribution.nativeTransport,
         ...(practiceFilters?[JSON.stringify(practiceFilters)]:[]),
@@ -638,7 +647,10 @@ async function dailyStatus(request) {
   const capabilities=account?['account','unlimited_regular_practice',...paid]:[];
   const membership={connected:['t','true','1'].includes(String(status.membership_connected))};
   const history=parse(status.daily_history||'[]');
-  return json({day,latest_daily_set_name:status.latest_daily_set_name||null,capabilities,player:{claimed:Boolean(account)},membership,ranking_identity:{eligible:rankingIdentity.eligible,reason:rankingIdentity.reason},daily_streak:Number(status.streak||0),daily_history:history.map(r=>({...r,score:Number(r.score)}))});
+  const flashbackEvent=flashbackEventOn(day);
+  const flashback=flashbackEvent?{environment:FLASHBACK_ENVIRONMENT,set_id:flashbackEvent.setId,title:flashbackTitle(flashbackEvent),
+    short_name:flashbackEvent.shortName,start:flashbackEvent.start,end:flashbackEvent.end}:null;
+  return json({day,latest_daily_set_name:status.latest_daily_set_name||null,flashback,capabilities,player:{claimed:Boolean(account)},membership,ranking_identity:{eligible:rankingIdentity.eligible,reason:rankingIdentity.reason},daily_streak:Number(status.streak||0),daily_history:history.map(r=>({...r,score:Number(r.score)}))});
 }
 
 async function leaderboard(request) {

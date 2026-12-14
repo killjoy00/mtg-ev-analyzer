@@ -1,4 +1,8 @@
+import {FLASHBACK_ENVIRONMENT,flashbackEventOn} from './flashback-daily.mjs';
+
 export const DAILY_ENVIRONMENTS=['mixed','powered-cube','latest'];
+// The three standing Dailies, plus the Flashback Draft on its scheduled days.
+export const dailyEnvironmentsOn=day=>flashbackEventOn(day)?[...DAILY_ENVIRONMENTS,FLASHBACK_ENVIRONMENT]:DAILY_ENVIRONMENTS;
 
 export function dailyGenerationErrorClass(error) {
   const status=Number(error?.status);
@@ -10,7 +14,7 @@ export function dailyGenerationErrorClass(error) {
 
 export async function generateDailyEnvironmentResults(day,ensure,{now=Date.now}={}) {
   const results=[];
-  for(const environment of DAILY_ENVIRONMENTS) {
+  for(const environment of dailyEnvironmentsOn(day)) {
     const started=now();
     try {
       const {created}=await ensure(day,environment);

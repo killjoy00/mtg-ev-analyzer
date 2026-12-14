@@ -7,6 +7,7 @@ import {preparePlayerDaily,selectPreparedPlayerDaily,playerDailyReceipt,validate
 import {PLAYER_DAILY_SELECTION_VERSION,PLAYER_DAILY_POLICY} from './player-daily-model.mjs';
 import {RECENCY_CALIBRATION_VERSION} from './player-daily-calibration.mjs';
 import {DAILY_CONTENT_VERSION,prepareContentDaily,selectContentDaily} from './player-daily-content-live.mjs';
+import {FLASHBACK_ENVIRONMENT,selectFlashbackDaily} from './flashback-daily.mjs';
 
 export const DAILY_SCHEDULE_SELECT='SELECT puzzle_ids,corpus_version,scoring_version,difficulty_version,selection_version,daily_featured_sets,serving_policy_version FROM draft_run_schedules WHERE day=$1::date AND environment=$2';
 
@@ -105,6 +106,7 @@ export async function buildDailySchedule(query,day,environment,{playerEnabled=pl
   query=timedDailyQuery(query,environment);
   let schedule=(await query(DAILY_SCHEDULE_SELECT,[day,environment])).rows[0];
   if(schedule)return {schedule,created:false};
+  if(environment===FLASHBACK_ENVIRONMENT)return buildFlashbackSchedule(query,day,{warn});
   let featuredSets=environment!=='powered-cube'
     ?(await loadLiveSetMetadata(query,DRAFT_RUN_CORPUS_VERSION))
       .filter(p=>p.regular_run&&p.release_date&&p.release_date<=day)
@@ -180,6 +182,22 @@ export async function buildDailySchedule(query,day,environment,{playerEnabled=pl
   }
   if(!saved)throw unavailable('Daily schedule unavailable.');
   return saved;
+}
+
+// One immutable schedule per Flashback day: the scheduled set only, with the
+// Daily grade gates and repeat exclusion. ON CONFLICT keeps a published list.
+async function buildFlashbackSchedule(query,day,{warn=console.warn}={}) {
+  const exclusion=dailyRepeatExclusion(await loadRecentDailyDecisions(query,day));
+  const report={selectionRule:null,repeatTier:null};
+  const {event,picks}=await selectDailyWithoutRepeats((exclude,tier)=>{
+    report.repeatTier=tier;
+    return selectFlashbackDaily(query,day,{exclude,report});
+  },exclusion,{environment:FLASHBACK_ENVIRONMENT,day,warn});
+  const insert=await query('INSERT INTO draft_run_schedules(day,environment,corpus_version,puzzle_ids,difficulty_version,selection_version,daily_featured_sets,scoring_version,serving_policy_version,selection_rule) VALUES($1::date,$2,$3,$4::jsonb,$5,$6,$7::jsonb,$8,$9,$10) ON CONFLICT(day,environment) DO NOTHING RETURNING day',
+    [day,FLASHBACK_ENVIRONMENT,DRAFT_RUN_CORPUS_VERSION,JSON.stringify(picks.map(p=>p.puzzle_id)),DRAFT_RUN_DIFFICULTY_VERSION,DRAFT_RUN_SELECTION_VERSION,JSON.stringify([event.setId]),DRAFT_RUN_SCORING_VERSION,SERVING_POLICY_VERSION,report.selectionRule]);
+  const saved=(await query(DAILY_SCHEDULE_SELECT,[day,FLASHBACK_ENVIRONMENT])).rows[0];
+  if(!saved)throw unavailable('Daily schedule unavailable.');
+  return {schedule:saved,created:Boolean(insert.rows.length)};
 }
 
 // Coalesce only overlapping work on the same database adapter. The database

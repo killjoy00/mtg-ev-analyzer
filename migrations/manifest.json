@@ -116,7 +116,8 @@
     "0109_patreon_editorial_review.sql",
     "0110_patreon_editorial_operations.sql",
     "0111_presenting_sponsorship.sql",
-    "0112_sponsorship_social_scope.sql"
+    "0112_sponsorship_social_scope.sql",
+    "0113_flashback_daily.sql"
   ],
   "same_prefix_order": {
     "0037": [
@@ -281,7 +282,8 @@
         "0109_patreon_editorial_review.sql",
         "0110_patreon_editorial_operations.sql",
         "0111_presenting_sponsorship.sql",
-        "0112_sponsorship_social_scope.sql"
+        "0112_sponsorship_social_scope.sql",
+        "0113_flashback_daily.sql"
       ]
     },
     "daily-calendar": {
@@ -380,7 +382,8 @@
         "0109_patreon_editorial_review.sql",
         "0110_patreon_editorial_operations.sql",
         "0111_presenting_sponsorship.sql",
-        "0112_sponsorship_social_scope.sql"
+        "0112_sponsorship_social_scope.sql",
+        "0113_flashback_daily.sql"
       ]
     },
     "launch-load": {
@@ -454,7 +457,8 @@
         "0109_patreon_editorial_review.sql",
         "0110_patreon_editorial_operations.sql",
         "0111_presenting_sponsorship.sql",
-        "0112_sponsorship_social_scope.sql"
+        "0112_sponsorship_social_scope.sql",
+        "0113_flashback_daily.sql"
       ]
     },
     "launch-distributed": {
@@ -530,7 +534,8 @@
         "0109_patreon_editorial_review.sql",
         "0110_patreon_editorial_operations.sql",
         "0111_presenting_sponsorship.sql",
-        "0112_sponsorship_social_scope.sql"
+        "0112_sponsorship_social_scope.sql",
+        "0113_flashback_daily.sql"
       ]
     },
     "practice-performance": {

@@ -155,6 +155,8 @@
       "paths": [
         "worker/daily-generation-*.mjs",
         "worker/draft-run-daily.mjs",
+        "worker/flashback-daily.mjs",
+        "data/flashback-calendar.json",
         "worker/player-daily-*.mjs",
         "worker/player-cache-watchdog.mjs",
         "daily-selection.mjs",

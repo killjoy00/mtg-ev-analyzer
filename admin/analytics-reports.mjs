@@ -82,7 +82,7 @@ export function registrationActivationMarkup(rows){
     (rows.map(r=>'<tr><th>'+esc(r.source==null?'All accounts':r.source==='unknown'?'Unknown':r.source)+'</th><td>'+fmt(r.registrations)+'</td><td>'+fmt(r.mature)+'</td>'+activationKeys.map(k=>'<td>'+fmt(r[k])+'</td>').join('')+'</tr>').join('')||'<tr><td colspan="8">No registrations in the selected dates.</td></tr>')+
     '</tbody></table></div><p class="subpage-help">Accounts with a full seven-day follow-up window, using the current account link and first-ever completed Daily date. Same-day play does not prove whether registration came first. Unlinked accounts are unknown, not failed conversions. Source is the earliest recorded acquisition touch on a currently linked player before account creation; missing sources stay unknown. These are not app installs or causal conversions.</p>';
 }
-const formatName=v=>({mixed:'Regular','powered-cube':'Powered Cube',latest:'Latest Set'})[v]||String(v??'Unknown');
+const formatName=v=>({mixed:'Regular','powered-cube':'Powered Cube',latest:'Latest Set',flashback:'Flashback Draft'})[v]||String(v??'Unknown');
 const slotName=v=>({easy:'Easy',normal:'Medium · Normal',split:'Medium · Split',medium:'Medium',hard:'Hard'})[v]||String(v??'Unknown');
 const boundedPercent=v=>v==null||v===''||!Number.isFinite(Number(v))||Number(v)<0||Number(v)>100?null:Number(v);
 export function calibrationMarkup(data){

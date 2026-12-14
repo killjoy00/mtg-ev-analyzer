@@ -246,7 +246,6 @@ function HomeScreen() {
               <Text style={styles.today}>{dailyDate(pacificDay(now))} Dailies</Text>
               {sponsorState && presentingSponsor ? <DirectSponsor key={presentingSponsor.view_id} creative={presentingSponsor} session={sponsorState.session} viewport={sponsorViewport}/> : null}
             </View>
-            {phase === 'ready' && completedCount !== null ? <Text style={styles.progress}>{completedCount} of 3 complete</Text> : null}
             {showHomeStatus ? <View style={styles.dailyCue}>
               <Text style={styles.resetCue}>{dailyResetCue(now)}</Text>
               {currentStatus && currentStatus.daily_streak > 0
@@ -495,7 +494,6 @@ const styles = themedStyles(StyleSheet.create({
   },
   utilityTitle: { color: colors.ink, fontSize: 22, fontWeight: '800' },
   cardKicker: { color: colors.accent, fontSize: 11, fontWeight: '800', letterSpacing: 0.8, flexShrink: 1 },
-  progress: { color: colors.muted, fontSize: 12, fontWeight: '600' },
   // Measure the score in its own native text layout. A larger Barlow glyph
   // nested in the body font's fixed line height clips on iOS.
   completionMeta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 4 },

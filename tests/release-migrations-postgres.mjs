@@ -31,6 +31,11 @@ const state=async()=>JSON.stringify((await q(`SELECT revision,
  (SELECT md5(coalesce(string_agg(to_jsonb(s)::text,'' ORDER BY s.id),'')) FROM game_results s) scores,
  (SELECT md5(coalesce(string_agg(to_jsonb(s)::text,'' ORDER BY s.id),'')) FROM draft_run_shares s) shares
  FROM draft_run_serving_revision`)).rows);
+// 0113 widens two baseline environment checks; restore the reviewed ones.
+const restoreBaselineEnvironments=async()=>{
+ for(const table of ['draft_run_sessions','draft_run_schedules'])
+  await q(`ALTER TABLE ${table} DROP CONSTRAINT ${table}_environment_check, ADD CONSTRAINT ${table}_environment_check CHECK(environment IN ('mixed','powered-cube','latest'))`);
+};
 const revision=async()=>BigInt((await q('SELECT revision FROM draft_run_serving_revision')).rows[0].revision);
 try {
  // Retain a legacy stored replay of a completed fixture run, so preservation
@@ -69,6 +74,11 @@ try {
  await q(retention);
  await q('CREATE OR REPLACE VIEW draft_run_measurements AS'+historicalMeasurement);
  assert.ok((await viewEvidence()).every(row=>!row.definition.includes('practice_filters')&&!row.definition.includes('custom_practice_started')));
+ // 0113 admits the Flashback Daily after the frozen baseline. Prove the
+ // verifier rejects the widened environment checks, then restore the reviewed
+ // three-environment constraints; the release runner must reapply 0113.
+ await assert.rejects(verifyBaselineSchema(q,baseline.schema),/Migration baseline schema mismatch:.*constraint:draft_run_schedules\.draft_run_schedules_environment_check.*constraint:draft_run_sessions\.draft_run_sessions_environment_check/);
+ await restoreBaselineEnvironments();
  // prepare-test-database applies the complete current manifest before this
  // suite. Recreate the frozen production baseline for the first-ledger test:
  // 0074's known new trigger must be absent until the release runner installs it.
@@ -159,7 +169,7 @@ try {
  const first=await applyReleaseMigrations(client,{baseline});
  // Every release migration after the frozen baseline executes once.
  const afterBaseline=manifest.release_paths['secure-auth-release'].migrations.filter(m=>!Object.hasOwn(baseline.migrations,m));
- assert.deepEqual(afterBaseline,['0067_restore_serving_invalidation.sql','0068_puzzle_selection_features.sql','0069_v6_colour_components.sql','0070_v6_bridge_baseline_membership.sql','0071_habits_completed_covering_index.sql','0072_admin_trends_completed_covering_index.sql','0073_habits_acquisition_first_touch_idx.sql','0074_results_privacy_controls.sql','0075_results_privacy_launch.sql','0076_results_email_delivery.sql','0077_clear_easy_features.sql','0078_separate_news_email_consent.sql','0079_results_news_audience_guard.sql','0080_public_standings_eligibility.sql','0081_private_patreon_weekly_receipts.sql','0082_weekly_publisher_pairing.sql','0083_private_patreon_season_receipts.sql','0084_automatic_midseason_schedule.sql','0085_pack_one_lab.sql','0086_google_play_subscriptions.sql','0087_platform_attribution.sql','0088_sponsorship_campaigns.sql','0091_v7_rating_serving_lookup.sql','0092_filtered_practice_attributes.sql','0093_filtered_practice_details.sql','0094_filtered_practice_matrix.sql','0095_filtered_practice_sessions.sql','0096_filtered_practice_usage_index.sql','0097_custom_practice_measurement_exclusion.sql','0098_player_daily_predictions.sql','0099_weekly_native_publication.sql','0100_weekly_native_recovery.sql','0103_native_season_results.sql','0108_native_patreon_additional_formats.sql','0109_patreon_editorial_review.sql','0110_patreon_editorial_operations.sql','0111_presenting_sponsorship.sql','0112_sponsorship_social_scope.sql']);
+ assert.deepEqual(afterBaseline,['0067_restore_serving_invalidation.sql','0068_puzzle_selection_features.sql','0069_v6_colour_components.sql','0070_v6_bridge_baseline_membership.sql','0071_habits_completed_covering_index.sql','0072_admin_trends_completed_covering_index.sql','0073_habits_acquisition_first_touch_idx.sql','0074_results_privacy_controls.sql','0075_results_privacy_launch.sql','0076_results_email_delivery.sql','0077_clear_easy_features.sql','0078_separate_news_email_consent.sql','0079_results_news_audience_guard.sql','0080_public_standings_eligibility.sql','0081_private_patreon_weekly_receipts.sql','0082_weekly_publisher_pairing.sql','0083_private_patreon_season_receipts.sql','0084_automatic_midseason_schedule.sql','0085_pack_one_lab.sql','0086_google_play_subscriptions.sql','0087_platform_attribution.sql','0088_sponsorship_campaigns.sql','0091_v7_rating_serving_lookup.sql','0092_filtered_practice_attributes.sql','0093_filtered_practice_details.sql','0094_filtered_practice_matrix.sql','0095_filtered_practice_sessions.sql','0096_filtered_practice_usage_index.sql','0097_custom_practice_measurement_exclusion.sql','0098_player_daily_predictions.sql','0099_weekly_native_publication.sql','0100_weekly_native_recovery.sql','0103_native_season_results.sql','0108_native_patreon_additional_formats.sql','0109_patreon_editorial_review.sql','0110_patreon_editorial_operations.sql','0111_presenting_sponsorship.sql','0112_sponsorship_social_scope.sql','0113_flashback_daily.sql']);
  assert.equal(first.applied,afterBaseline.length);
  // Custom Practice ships through the reviewed release runner, not a side path.
  assert.deepEqual((await q("SELECT name,state,method FROM public.pack1_applied_migrations WHERE name ~ '^009[2-7]_' ORDER BY name")).rows.map(r=>[r.name,r.state,r.method]),afterBaseline.filter(m=>/^009[2-7]_/.test(m)).map(m=>[m,'applied','executed']));
@@ -273,6 +283,7 @@ try {
  // 0097's reviewed views are post-baseline; restore the baseline definitions
  // inside this rolled-back transaction so only the trigger check is exercised.
  await q(retention);await q('CREATE OR REPLACE VIEW draft_run_measurements AS'+historicalMeasurement);
+ await restoreBaselineEnvironments();
  await q('DROP TRIGGER pack1_results_on_deletion ON account_deletion_operations');
  await q("CREATE TRIGGER obsolete_replay AFTER UPDATE ON draft_run_environment_policy FOR EACH STATEMENT EXECUTE FUNCTION pack1_invalidate_serving_inputs()");
  await assert.rejects(verifyBaselineSchema(q,baseline.schema),/Unreviewed baseline triggers:.*obsolete_replay/);

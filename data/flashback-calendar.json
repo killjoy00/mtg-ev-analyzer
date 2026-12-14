@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "source": "https://magic.wizards.com/en/news/mtg-arena/star-trek-event-schedule",
+  "events": [
+    {"setId":"tla","shortName":"Avatar","start":"2027-01-05","end":"2027-01-11"},
+    {"setId":"dsk","shortName":"Duskmourn","start":"2027-01-12","end":"2027-01-18"},
+    {"setId":"lci","shortName":"The Lost Caverns of Ixalan","start":"2027-01-19","end":"2027-01-25"},
+    {"setId":"fin","shortName":"Final Fantasy","start":"2027-01-26","end":"2027-02-01"}
+  ]
+}

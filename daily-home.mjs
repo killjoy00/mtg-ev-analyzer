@@ -25,15 +25,15 @@ export function dailyHomeMarkup(profile, day = gameDateKey(), state = 'ready') {
   const displayNameAttention=['username_taken','username_required','name_not_allowed'].includes(rankingReason);
   const dailyStreak=ready?Number(profile?.daily_streak||0):0;
   // Reset and streak are post-completion information, not pre-play prompts.
-  const showHomeStatus=ready&&claimed&&status.completed===3;
-  const showProgress=ready&&Array.isArray(profile?.daily_history);
+  const allComplete=ready&&status.completed===3;
+  const showHomeStatus=allComplete&&claimed;
   const verifiedName=ready&&profile?.day===day&&typeof profile.latest_daily_set_name==='string'?profile.latest_daily_set_name.trim():'';
   const latestName=verifiedName.toLowerCase()==='latest set'?'':verifiedName;
-  return `<section class="daily-home${showHomeStatus?' has-home-status':showProgress?' has-home-progress':''}" data-daily-home data-home-state="${state}" data-completed="${ready?status.completed:'pending'}">
+  return `<section class="daily-home${showHomeStatus?' has-home-status':''}" data-daily-home data-home-state="${state}" data-completed="${ready?status.completed:'pending'}">
     <header class="daily-home-heading"><h1>Eight picks. What would you take?</h1><p>Make your picks from real Magic: The Gathering drafts, then see what the trophy drafters took.</p><div class="daily-home-datebar"><time datetime="${day}">${dailyDate} Dailies</time><span data-sponsor-slot="presenting_home" hidden></span></div></header>
-    ${showHomeStatus?`<div class="daily-home-status" role="status" aria-label="Daily progress, reset and streak"><span class="daily-home-progress">${status.completed} of 3 complete</span><strong data-daily-reset>${dailyResetCue()}</strong>${dailyStreak>0?`<span class="daily-home-streak">${dailyStreak}-day streak</span>`:''}</div>`:showProgress?`<span class="daily-home-progress daily-home-progress-line" role="status">${status.completed} of 3 complete</span>`:''}
+    ${showHomeStatus?`<div class="daily-home-status" role="status" aria-label="Daily reset and streak"><strong data-daily-reset>${dailyResetCue()}</strong>${dailyStreak>0?`<span class="daily-home-streak">${dailyStreak}-day streak</span>`:''}</div>`:''}
     ${displayNameAttention?`<aside class="daily-home-identity-warning" role="alert"><div><strong>${rankingReason==='name_not_allowed'?'That display name is not allowed. Choose another to join Daily leaderboards.':rankingReason==='username_taken'?'Choose a different display name. That one is already taken.':'Choose a display name to join the leaderboard.'}</strong><p>Your Daily scores need a unique display name to appear on the leaderboard.</p></div><button class="button secondary" type="button" data-home-username>Change display name</button></aside>`:''}
-    <div class="daily-home-games">${games.map(game => {
+    <div class="daily-home-games">${[...games,...(ready&&status.flashback?[{ key: 'flashback', number: '04', environment: 'flashback', title: status.flashback.title, description: '', href: '?game=draft-run&set=flashback&daily=1' }]:[])].map(game => {
       const result = status[game.key];
       const complete=ready&&result.complete;
       const startHere=ready&&status.completed===0&&game.key==='draftRun'&&!claimed;
@@ -41,13 +41,13 @@ export function dailyHomeMarkup(profile, day = gameDateKey(), state = 'ready') {
       const stateClass=complete?'is-complete':ready?'is-unplayed':'is-pending';
       return `<article class="daily-home-game ${stateClass}${startHere ? ' is-start-here' : ''}" data-environment="${game.environment}">
         <span class="daily-home-number" aria-hidden="true">${game.number}</span>
-        <div class="daily-home-game-copy">${startHere?'<p class="daily-home-label"><span class="daily-home-start">Start here</span></p>':''}<h2>${game.title}</h2>${complete?`<p class="daily-home-completion">${game.environment==='latest'&&latestName?`${escapeText(latestName)} · `:''}Complete · <strong class="daily-home-score">${result.score}<span>/100</span></strong></p>`:description?`<p>${escapeText(description)}</p>`:''}</div>
-        <div class="sponsor-format" data-sponsor-slot="format_home:${game.environment}" hidden></div>
+        <div class="daily-home-game-copy">${startHere?'<p class="daily-home-label"><span class="daily-home-start">Start here</span></p>':''}<h2>${escapeText(game.title)}</h2>${complete?`<p class="daily-home-completion">${game.environment==='latest'&&latestName?`${escapeText(latestName)} · `:''}Complete · <strong class="daily-home-score">${result.score}<span>/100</span></strong></p>`:description?`<p>${escapeText(description)}</p>`:''}</div>
+        ${game.key==='flashback'?'':`<div class="sponsor-format" data-sponsor-slot="format_home:${game.environment}" hidden></div>`}
         <div class="daily-home-mark" aria-hidden="true"><span class="p1-card p1-card-back"><span>P<sup>1</sup></span></span><span class="p1-card p1-card-mid"><span>P<sup>1</sup></span></span><span class="p1-card p1-card-front"><span>P<sup>1</sup></span></span></div>
-        <div class="daily-home-action"><a class="button ${complete ? 'secondary' : 'primary'}" href="${game.href}" aria-label="${complete ? 'View result for' : 'Play'} Daily ${game.title}">${complete ? 'View result' : 'Play'}</a>${startHere?'<small class="daily-home-free">Free · No account required</small>':''}</div>
+        <div class="daily-home-action"><a class="button ${complete ? 'secondary' : 'primary'}" href="${game.href}" aria-label="${complete ? 'View result for' : 'Play'} ${game.key==='flashback'?escapeText(game.title):`Daily ${game.title}`}">${complete ? 'View result' : 'Play'}</a>${startHere?'<small class="daily-home-free">Free · No account required</small>':''}</div>
       </article>`;
     }).join('')}</div>
-    ${ready&&status.completed === 3 ? `<section class="daily-home-practice${claimed?' is-practice-handoff':''}">${claimed
+    ${allComplete ? `<section class="daily-home-practice${claimed?' is-practice-handoff':''}">${claimed
       ? `<div><p class="eyebrow">Dailies complete</p><h2>Practice</h2><p>Play unlimited regular Draft Runs. With <a href="/elite/?from=daily_handoff">Elite</a>, practice Powered Cube or choose your own sets.</p></div><a class="button primary" href="/practice/">Go to Practice</a>`
       : `<p class="eyebrow">Dailies complete</p><h2>Practice</h2><p>A free account lets you play unlimited regular Draft Runs.</p><button class="button primary" data-home-account>Create a free account</button>`}</section>` : ''}
     <aside class="daily-home-store-links" aria-label="Pack One mobile apps" data-store-links>

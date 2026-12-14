@@ -123,9 +123,9 @@ if (deletionState==='deleted'||deletionState==='deleting') {
   // claims neutral until the cookie-backed session and Daily status resolve.
   const direct = !params.has('profile') && !params.has('account') && !params.has('patreon');
   const [home, growth, game] = await Promise.all([
-    direct && params.get('game') !== 'draft-run' ? import('./daily-home.mjs?v=47') : null,
+    direct && params.get('game') !== 'draft-run' ? import('./daily-home.mjs?v=48') : null,
     import('./growth.mjs?v=48'),
-    direct && params.get('game') === 'draft-run' && !params.has('auth') ? import('./draft-run-product.mjs?v=59') : null,
+    direct && params.get('game') === 'draft-run' && !params.has('auth') ? import('./draft-run-product.mjs?v=60') : null,
   ]);
   home?.renderDailyHome(null,'checking');
   const identityReady = growth.installGrowthLayer();

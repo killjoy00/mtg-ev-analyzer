@@ -41,7 +41,8 @@ and avoid repeating the date, format name, free-play cue or scoring explanation.
 | Powered Cube | Picks from Arena Cube drafts. |
 | Latest Set | Stable title; the verified scheduled set name is an optional secondary line. If unavailable, leave only the title. Do not use the newest catalog entry as a guess. |
 | Guest cue | Start here; Free · No account required (only the applicable Draft Run row, not an added general free-play message). |
-| Progress and result | N of 3 complete; Complete · score/100; use actual verified current-day values. |
+| Result | Complete · score/100; use actual verified current-day values. Do not show a count of completed Dailies. |
+| Flashback Draft | Title only, for example Flashback Draft: Avatar; no description. Shown only on its scheduled days. |
 | Row actions | Play; View result. Accessible labels identify the Daily. |
 | Practice handoff | Practice; Play unlimited regular Draft Runs. With Elite, practice Powered Cube or choose your own sets. |
 | Guest practice handoff | A free account lets you play unlimited regular Draft Runs. |

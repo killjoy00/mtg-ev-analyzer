@@ -165,7 +165,7 @@ test('Daily progress appears while the sponsor request is pending and survives i
     const completed = () => home.root.root.findAllByType('Pressable').some(
       node => node.props.accessibilityLabel === 'View result for Daily Draft Run',
     );
-    assert.match(home.text(), /1\s+of 3 complete/);
+    assert.doesNotMatch(home.text(), /of 3 complete/, 'the home shows no Daily count');
     assert.ok(completed());
     await act(async () => { sponsors.reject(new Error('Sponsor service unavailable')); await flush(); });
     assert.ok(completed());
@@ -296,7 +296,7 @@ test('accessibility tab bar keeps real navigation events, hidden routes and keyb
 test('Daily preserves loaded completion and zero scores through refresh failure, then retries', async () => {
   const h = await fixture({ daily: status([0, 87, 100]) });
   try {
-    assert.match(h.text(), /3\s+of 3 complete/);
+    assert.doesNotMatch(h.text(), /of 3 complete/, 'the home shows no Daily count');
     assert.match(h.text(), /Complete ·\s+0\s*\/100/);
     assert.doesNotMatch(h.text(), /0-day streak/, 'zero streak is intentionally omitted to match the website');
     assert.match(h.text(), /Create a free account/);
@@ -310,7 +310,7 @@ test('Daily preserves loaded completion and zero scores through refresh failure,
     h.readDaily(async () => status([87]));
     await h.press('Retry');
     assert.match(h.text(), /Complete ·\s+87\s*\/100/);
-    assert.match(h.text(), /1\s+of 3 complete/);
+    assert.doesNotMatch(h.text(), /of 3 complete/);
     assert.doesNotMatch(h.text(), /temporarily unavailable/);
     const dailyCards = h.root.root.findAllByType('Pressable').filter(node => /^(?:Play Daily |View result for Daily )/.test(node.props.accessibilityLabel || ''));
     assert.deepEqual(dailyCards.map(node => node.props.accessibilityLabel), ['View result for Daily Draft Run', 'Play Daily Latest Set', 'Play Daily Powered Cube']);
@@ -488,7 +488,7 @@ test('native Daily countdown and streak require signed-in completion of all thre
     const h = await fixture({ session: user, daily: today });
     try {
       assert.match(h.text(), /Dailies/, description);
-      assert.match(h.text(), new RegExp(scores.length+'\\s+of 3 complete'), description+': verified completion count');
+      assert.doesNotMatch(h.text(), /of 3 complete/, description+': no Daily count');
       assert.equal(/New Dailies/.test(h.text()), shouldShow, description + ': reset cue');
       assert.equal(/9\s*-day streak/.test(h.text()), shouldShow, description + ': streak cue');
     } finally { await h.close(); }

@@ -112,9 +112,9 @@ The December 1, 2026 polish (#1922) retains the tournament-scorecard direction:
   cue. Do not duplicate this cue on other rows. Keep the P¹ motif decorative,
   subordinate to content, and hidden on completed rows and narrower web widths.
 - Completed rows remain compact, with **Complete · score/100** and a prominent
-  tabular score. Use the readable Pacific game date and a restrained **N of 3
-  complete** on the date/status line only when today's completion count is
-  verified. A pending, failed or prior-day response is not a verified zero.
+  tabular score. Use the readable Pacific game date on the date/status line. Do
+  not show a count of completed Dailies. A pending, failed or prior-day response
+  is not a verified zero.
   Preserve current-day saved progress during refresh where already supported;
   never transfer it across account or day boundaries. The reset countdown
   and streak remain post-completion cues for verified claimed players.

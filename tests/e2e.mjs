@@ -39,7 +39,7 @@ try{
   await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
   await page.waitForFunction(n=>document.querySelector('[data-daily-home]')?.dataset.completed===String(n),sets.length);
   assert.equal(await page.locator('.daily-home-game.is-complete').count(),sets.length);
-  assert.equal(await page.locator('.daily-home-progress').innerText(),`${sets.length} of 3 complete`);
+  assert.equal(await page.locator('.daily-home-progress').count(),0,'The Daily home shows no completion count');
   assert.equal(await page.getByRole('link',{name:/^View result for Daily /}).count(),sets.length);
   assert.equal(await page.locator('.daily-home-practice').count(),sets.length===3?1:0);
   assert.equal(await page.locator('.daily-home-regular,.daily-home-custom').count(),0,'Daily home must not duplicate Practice or Elite surfaces');
