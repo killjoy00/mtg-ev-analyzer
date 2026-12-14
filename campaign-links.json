@@ -18,6 +18,20 @@
     "medium": "social"
   },
   {
+    "slug": "mtgarena-startrek",
+    "destination": "/?game=draft-run&set=latest&daily=1",
+    "source": "reddit",
+    "campaign": "mtgarena-startrek",
+    "medium": "social"
+  },
+  {
+    "slug": "mtglimited-startrek",
+    "destination": "/?game=draft-run&set=latest&daily=1",
+    "source": "reddit",
+    "campaign": "mtglimited-startrek",
+    "medium": "social"
+  },
+  {
     "slug": "mtgtools",
     "destination": "/",
     "source": "reddit",
