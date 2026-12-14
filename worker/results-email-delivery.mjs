@@ -70,6 +70,8 @@ export async function automaticCampaigns(query,clock){
     AND w.week_end=$3::date AND w.state='verified' AND w.public_url ~ '^https://www[.]patreon[.]com/posts/[0-9]+$'
     AND w.published_at>= (($3::date+1)::timestamp AT TIME ZONE 'America/Chicago')
     AND w.published_at<=now() AND w.verified_at<=now()
+    AND w.published_at< (($3::date+3)::timestamp AT TIME ZONE 'America/Chicago')
+    AND w.verified_at< (($3::date+3)::timestamp AT TIME ZONE 'America/Chicago')
    ON CONFLICT(campaign_key) DO NOTHING`,['week:'+start,start,end]);
  }
  // Record an unsent edition after its Tuesday cutoff, using the same unique
