@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {contentHash,sha256,MANIFEST_PATH} from '../worker/site-integrity.mjs';
-import {runSiteMonitor,linkedFiles,importedFiles,classifyFetchError,pacificMinutes,SITE_MONITOR_STATE_KEY,DAILY_ENVIRONMENTS} from '../worker/site-monitor.mjs';
+import {runSiteMonitor,linkedFiles,importedFiles,classifyFetchError,pacificMinutes,SITE_MONITOR_STATE_KEY,SITE_MONITOR_BROWSER_DISPATCH_KEY,DAILY_ENVIRONMENTS} from '../worker/site-monitor.mjs';
 
 const SITE={
   'index.html':'<!doctype html><html><title>Pack One</title><link rel="stylesheet" href="/pack1.css?v=3"><link rel="modulepreload" href="bootstrap.mjs?v=76"><script type="module" src="startup.mjs?v=6"></script><a href="/practice/">Practice</a></html>',
@@ -21,8 +21,8 @@ function manifestFor(site) {
 }
 
 // A fake production: website, API, GitHub run history and Resend.
-function production({site=SITE,manifest=manifestFor(SITE),served={},api=200,error=null,browser={conclusion:'success',ageMs:5*60000},now}={}) {
-  const requests=[],emails=[];
+function production({site=SITE,manifest=manifestFor(SITE),served={},api=200,error=null,browser={conclusion:'success',ageMs:5*60000},pendingBrowser=false,dispatchStatus=204,now}={}) {
+  const requests=[],emails=[],dispatches=[];
   const fetcher=async(input,options={})=>{
     const url=new URL(input),method=options.method||'GET';
     requests.push({method,host:url.hostname,path:url.pathname});
@@ -30,7 +30,14 @@ function production({site=SITE,manifest=manifestFor(SITE),served={},api=200,erro
       const body=JSON.parse(options.body);emails.push({...body,key:options.headers['Idempotency-Key']});
       return new Response('{}',{status:production.emailStatus||200});
     }
-    if(url.hostname==='api.github.com')return Response.json({workflow_runs:browser?[{conclusion:browser.conclusion,updated_at:new Date(now-browser.ageMs).toISOString(),html_url:'https://github.com/run/1'}]:[]});
+    if(url.hostname==='api.github.com'&&url.pathname.endsWith('/dispatches')) {
+      dispatches.push({auth:options.headers.authorization,body:JSON.parse(options.body)});
+      return new Response(null,{status:dispatchStatus});
+    }
+    if(url.hostname==='api.github.com')return Response.json({workflow_runs:[
+      ...(pendingBrowser?[{status:'in_progress',conclusion:null,updated_at:new Date(now).toISOString()}]:[]),
+      ...(browser?[{status:'completed',conclusion:browser.conclusion,updated_at:new Date(now-browser.ageMs).toISOString(),html_url:'https://github.com/run/1'}]:[]),
+    ]});
     if(url.hostname==='api.packone.pro')return api===200?Response.json({ok:true}):new Response('down',{status:api});
     if(error)throw Object.assign(new TypeError('fetch failed'),{cause:{code:error}});
     let path=url.pathname.slice(1)||'index.html';
@@ -41,7 +48,7 @@ function production({site=SITE,manifest=manifestFor(SITE),served={},api=200,erro
     if(body===undefined)return new Response('Not found',{status:404,headers:{'content-type':'text/html'}});
     return new Response(body,{headers:{'content-type':TYPES[path.split('.').pop()]||'application/octet-stream'}});
   };
-  return {fetcher,requests,emails};
+  return {fetcher,requests,emails,dispatches};
 }
 
 function database({schedules=DAILY_ENVIRONMENTS}={}) {
@@ -49,7 +56,15 @@ function database({schedules=DAILY_ENVIRONMENTS}={}) {
   const query=async(sql,params)=>{
     if(sql.includes('FROM draft_run_schedules'))return {rows:schedules.map(environment=>({environment}))};
     if(sql.startsWith('SELECT value FROM settings'))return {rows:settings.has(params[0])?[{value:settings.get(params[0])}]:[]};
+    if(sql.startsWith('INSERT INTO settings')&&sql.includes('DO NOTHING')) {
+      if(settings.has(params[0]))return {rows:[]};
+      settings.set(params[0],params[1]);return {rows:[{value:params[1]}]};
+    }
     if(sql.startsWith('INSERT INTO settings')){settings.set(params[0],params[1]);return {rows:[]};}
+    if(sql.startsWith('UPDATE settings')) {
+      if(settings.get(params[0])!==params[1])return {rows:[]};
+      settings.set(params[0],params[2]);return {rows:[{value:params[2]}]};
+    }
     throw Error('Unexpected SQL: '+sql);
   };
   return {query,settings,state:()=>JSON.parse(settings.get(SITE_MONITOR_STATE_KEY)||'null')};
@@ -185,4 +200,60 @@ test('network errors are classified for the operator',()=>{
   assert.equal(classifyFetchError({cause:{code:'EAI_AGAIN'}}),'dns');
   assert.equal(classifyFetchError({cause:{code:'CERT_HAS_EXPIRED'}}),'tls');
   assert.equal(classifyFetchError({name:'TimeoutError'}),'connection');
+});
+
+const TOKEN_ENV={...env,PACK1_LAUNCH_WATCHER_GITHUB_TOKEN:'github_pat_'+'x'.repeat(30)};
+const runWith=(db,prod,now,environment=TOKEN_ENV)=>runSiteMonitor({query:db.query,fetcher:prod.fetcher,now,clock:()=>now,env:environment,wait:async()=>{}});
+
+test('an old browser result starts a new browser check, at most once per interval',async()=>{
+  const db=database(),prod=production({now:NOON_PACIFIC,browser:{conclusion:'success',ageMs:20*60000}});
+  const first=await runWith(db,prod,NOON_PACIFIC);
+  assert.equal(first.ok,true);
+  assert.equal(first.browser_dispatch,'dispatched');
+  assert.equal(prod.dispatches.length,1);
+  assert.deepEqual(prod.dispatches[0].body,{ref:'main'});
+  assert.match(prod.dispatches[0].auth,/^Bearer github_pat_/);
+  // An overlapping or early call does not start a second run.
+  const early=await runWith(db,prod,NOON_PACIFIC+5*60000);
+  assert.equal(early.browser_dispatch,'rate_limited');
+  assert.equal(prod.dispatches.length,1);
+  // The next fifteen-minute check may start one again.
+  const later=await runWith(db,prod,NOON_PACIFIC+15*60000);
+  assert.equal(later.browser_dispatch,'dispatched');
+  assert.equal(prod.dispatches.length,2);
+  assert.ok(JSON.parse(db.settings.get(SITE_MONITOR_BROWSER_DISPATCH_KEY)).last_dispatch_at);
+});
+
+test('a recent, running or unreadable browser check is never replaced',async()=>{
+  for(const [options,expected] of [
+    [{browser:{conclusion:'success',ageMs:5*60000}},'not_due'],
+    [{browser:{conclusion:'success',ageMs:30*60000},pendingBrowser:true},'pending'],
+  ]) {
+    const db=database(),prod=production({now:NOON_PACIFIC,...options});
+    const result=await runWith(db,prod,NOON_PACIFIC);
+    assert.equal(result.browser_dispatch,expected);
+    assert.equal(prod.dispatches.length,0);
+  }
+  const db=database(),prod=production({now:NOON_PACIFIC,browser:null});
+  assert.equal((await runWith(db,prod,NOON_PACIFIC)).browser_dispatch,'dispatched');
+  const unconfigured=production({now:NOON_PACIFIC,browser:{conclusion:'success',ageMs:30*60000}});
+  assert.equal((await runWith(database(),unconfigured,NOON_PACIFIC,env)).browser_dispatch,'unconfigured');
+  assert.equal(unconfigured.dispatches.length,0);
+});
+
+test('a refused browser dispatch never fails or alerts the monitor',async()=>{
+  const db=database(),prod=production({now:NOON_PACIFIC,browser:{conclusion:'success',ageMs:30*60000},dispatchStatus:403});
+  const result=await runWith(db,prod,NOON_PACIFIC);
+  assert.equal(result.ok,true);
+  assert.equal(result.status,'healthy');
+  assert.equal(result.browser_dispatch,'dispatch_http_403');
+  assert.deepEqual(prod.emails,[]);
+});
+
+test('a failed browser check still counts while a newer one is running',async()=>{
+  const db=database(),prod=production({now:NOON_PACIFIC,browser:{conclusion:'failure',ageMs:14*60000},pendingBrowser:true});
+  const result=await runWith(db,prod,NOON_PACIFIC);
+  assert.equal(result.ok,false);
+  assert.ok(result.failures.some(failure=>failure.category==='js_init'));
+  assert.equal(result.browser_dispatch,'pending');
 });

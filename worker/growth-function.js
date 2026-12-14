@@ -2242,6 +2242,7 @@ async function handleSiteMonitor(request) {
   const log={event:'site_monitor',ok:result.ok,status:result.status,category:result.category,
     failures:result.failures.slice(0,5).map(failure=>failure.category+':'+failure.check),
     manifest:result.website?.manifest??null,files_checked:result.website?.files_checked??null,browser:result.browser,
+    browser_dispatch:result.browser_dispatch,
     emailed:result.emailed,email_error:result.email_error,release_commit:releaseMetadata().release_commit};
   if(result.ok&&!result.email_error)console.log(JSON.stringify(log));else console.error(JSON.stringify(log));
   return json(result);

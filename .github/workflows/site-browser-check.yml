@@ -5,8 +5,9 @@ name: Website browser check
 # picks, analytics or ads), so it creates no player data.
 #
 # GitHub may delay or drop scheduled runs, so this is not the primary alarm:
-# the backend website monitor (worker/site-monitor.mjs, every five minutes
-# from Neon) reads this workflow's latest result and owns alerting. A failed
+# the backend website monitor (worker/site-monitor.mjs, every fifteen minutes
+# from Neon) reads this workflow's latest result, owns alerting, and starts
+# this workflow itself when the newest result is more than 12 minutes old. A failed
 # run here is retried once before it counts.
 on:
   schedule:
