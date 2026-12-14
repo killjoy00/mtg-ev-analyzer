@@ -332,13 +332,19 @@ async function chosenPage(context,original,initial){
  if(original.isClosed())throw navigationError('native-diagnostic-navigation-closed');
  return original;
 }
-async function waitForBlankPost(context,original,initial,timeout,failureCode){
+async function waitForBlankPost(context,original,initial,timeout,failureCode,{requireScopedDraft=false}={}){
  const until=Date.now()+timeout;
  let last=null;
  do{
   const page=await chosenPage(context,original,initial);
   if(page.url()==='about:blank'){await sleep(150);continue;}
   last=page;
+  if(requireScopedDraft){
+   if(!creatorUrl(page)||wrongScopedEditor(page))throw navigationError('native-diagnostic-navigation-login');
+   // Wait for the provider to identify the exact Pack One edit page.
+   // Never type, click Next, or attempt a second creation to obtain an ID.
+   if(scopedNativeDraft(page)?.step!=='edit'){await sleep(200);continue;}
+  }
   await dismissEditorIntroduction(page);
   const blank=await blankPostFields(page);
   if(blank){await page.bringToFront();return blank;}
@@ -349,13 +355,20 @@ async function waitForBlankPost(context,original,initial,timeout,failureCode){
  throw navigationError(nativeNavigationDiagnosticCode(report)||failureCode);
 }
 // This helper is called ONLY after the authenticated Pack One creator
-// proof. Try the documented left-nav Create/Post path. If no Create
-// control is visible, navigate once to the normal new-post URL instead.
-// Never try another creation action after a click or direct navigation.
-export async function openBlankNativePost(session,{timeout=16000,findTimeout=2500}={}){
+// proof. Draft review and its synthetic diagnostic use the existing
+// browser-visible new-post URL directly: the creator menu can stall on
+// an otherwise authenticated dashboard. Keep the historical menu path
+// for legacy regression. Neither path falls back after an attempted
+// creation. Direct draft mode requires the exact scoped edit identity.
+export async function openBlankNativePost(session,{timeout=16000,findTimeout=2500,directDraft=false}={}){
  const {context,page}=session;
  if(!creatorUrl(page))throw navigationError('native-diagnostic-navigation-login');
  const initial=new Set(context.pages());
+ if(directDraft){
+  try{await page.goto(NEW_POST,{waitUntil:'domcontentloaded',timeout:30000});}
+  catch{throw navigationError('native-diagnostic-navigation-route');}
+  return await waitForBlankPost(context,page,initial,timeout,'native-diagnostic-navigation-route',{requireScopedDraft:true});
+ }
  const create=await control(page,creatorControls,findTimeout);
  if(!create){
   try{await page.goto(NEW_POST,{waitUntil:'domcontentloaded',timeout:30000});}
@@ -1519,7 +1532,7 @@ export async function publishNativeInEditor({session,editorial,media,pack,onSubm
   await context.grantPermissions(['clipboard-read','clipboard-write'],{origin:ORIGIN});
   stage='create';
   const checkpoint=diagnostic?await loadDiagnosticCheckpoint(diagnosticEnv,pack):null;
-  const editor=checkpoint?await openDiagnosticDraft({context,page},checkpoint):await openBlankNativePost({context,page});
+  const editor=checkpoint?await openDiagnosticDraft({context,page},checkpoint):await openBlankNativePost({context,page},{directDraft:draftOnly||diagnostic});
   page=editor.page;
   const {title,body}=editor;
   stage='editor';

@@ -193,6 +193,42 @@ test('native Create refuses existing content, login, or an inert Create menu wit
  }finally{await browser.close();}
 });
 
+test('direct draft navigation bypasses a stalled creator menu and fails closed without a scoped blank draft',async()=>{
+ const browser=await chromium.launch({headless:true});
+ try{
+  for(const variant of ['scoped','unscoped','wrong-creator','existing','login']){
+   const context=await browser.newContext(),page=await context.newPage();
+   let visits=0;
+   const blank='<header><span>Create</span><span>Preview</span><button>Next</button></header><input aria-label="Title"><div class="ProseMirror" contenteditable="true"><p><br></p></div>';
+   await context.route('https://www.patreon.com/**',route=>{
+    const p=new URL(route.request().url()).pathname;
+    if(p==='/home')return route.fulfill({contentType:'text/html',body:'<nav><button id="create">Create</button></nav><script>document.querySelector("#create").onclick=()=>localStorage.setItem("menu-clicked","yes")</script>'});
+    if(p==='/posts/new'){
+     visits++;
+     if(variant==='unscoped')return route.fulfill({contentType:'text/html',body:blank});
+     const next=variant==='login'?'/login':variant==='wrong-creator'?'/OtherCreator/posts/123456789/edit':'/PackOne/posts/123456789/edit';
+     return route.fulfill({contentType:'text/html',body:'<script>location.replace('+JSON.stringify(next)+')</script>'});
+    }
+    return route.fulfill({contentType:'text/html',body:variant==='existing'?blank.replace('aria-label="Title"','aria-label="Title" value="Existing draft"'):blank});
+   });
+   await page.goto('https://www.patreon.com/home');
+   const opts={directDraft:true,timeout:1500,findTimeout:100};
+   if(variant==='scoped'){
+    const editor=await openBlankNativePost({context,page},opts);
+    assert.equal(editor.draftId,'123456789');
+    assert.equal(await editor.title.inputValue(),'');
+   }else{
+    await assert.rejects(()=>openBlankNativePost({context,page},opts),e=>!!nativeNavigationDiagnosticCode(e.nativeDiagnosticCode));
+    if(variant==='existing')assert.equal(await page.getByRole('textbox',{name:'Title'}).inputValue(),'Existing draft');
+   }
+   assert.equal(visits,1,variant);
+   assert.equal(await page.evaluate(()=>localStorage.getItem('menu-clicked')),null,variant);
+   assert.equal(context.pages().length,1,variant);
+   await context.close();
+  }
+ }finally{await browser.close();}
+});
+
 test('recognizes documented Title and Start writing placeholders on separate rich editing hosts',async()=>{
  const browser=await chromium.launch({headless:true});
  try{
@@ -652,7 +688,8 @@ test('complete seven-image diagnostic survives paragraph normalization and resum
     verifyingSaved=/\/PackOne\/posts\/\d+\/edit/i.test(page.url());
     return route.fulfill({contentType:'text/html',body:'<label>Patreon URL<input value="PackOne"></label>'});
    }
-   if(p==='/home')return route.fulfill({contentType:'text/html',body:'<nav><button id="create">Create</button><div id="menu" role="menu" hidden><a role="menuitem" href="/PackOne/posts/'+draftId+'/edit?fixture=create">Post</a></div></nav><script>document.querySelector("#create").onclick=()=>document.querySelector("#menu").hidden=false</script>'});
+   if(p==='/home')return route.fulfill({contentType:'text/html',body:'<nav><button id="create">Create</button></nav><script>document.querySelector("#create").onclick=()=>localStorage.setItem("fixture-stalled-menu","yes")</script>'});
+   if(p==='/posts/new')return route.fulfill({contentType:'text/html',body:'<script>location.replace("/PackOne/posts/'+draftId+'/edit?fixture=create")</script>'});
    if(new URL(route.request().url()).searchParams.get('fixture')==='create')newDrafts++;
    else if(verifyingSaved){
     verifyingSaved=false;readbacks++;
@@ -705,6 +742,7 @@ test('complete seven-image diagnostic survives paragraph normalization and resum
   assert.deepEqual(actual,{draftSaved:true,draftId});
   assert.deepEqual(registered,[draftId]);
   assert.equal(newDrafts,2);assert.equal(readbacks,3);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('fixture-stalled-menu')),null,'draft review and diagnostic bypass the inert Create menu');
   assert.equal(await page.locator('#body img').count(),7);
   assert.equal(await page.evaluate(()=>localStorage.getItem('fixture-next')),null,'draft mode never advances to Preview');
   assert.equal(await page.evaluate(()=>localStorage.getItem('fixture-published')),null);
