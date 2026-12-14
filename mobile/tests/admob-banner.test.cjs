@@ -17,9 +17,16 @@ test('Daily-home monetization is mutually exclusive and fails closed', () => {
   assert.equal(dailyHomePromotion(true, false, 'android'), 'affiliate', 'Android keeps its existing home slot');
   assert.equal(dailyHomePromotion(true, true, 'ios'), 'admob');
   assert.equal(dailyHomePromotion(false, false, 'android'), 'none');
+  for (const platform of ['ios', 'android']) {
+    assert.equal(dailyHomePromotion(true, true, platform, true), 'direct');
+    assert.equal(dailyHomePromotion(true, false, platform, true), 'direct');
+    assert.equal(dailyHomePromotion(true, true, platform, null), 'none');
+    assert.equal(dailyHomePromotion(true, false, platform, null), 'none');
+    assert.equal(dailyHomePromotion(false, true, platform, true), 'none');
+  }
 });
 
-async function fixture(t, { consent, storedConsent, eligible = false, enabled = true, initError, att = 'granted', platform = 'ios' } = {}) {
+async function fixture(t, { consent, storedConsent, eligible = false, enabled = true, initError, att = 'granted', platform = 'ios', visible = true, slotVisible = true, width } = {}) {
   const calls = [];
   const diagnostics = [];
   const onStatus = event => diagnostics.push(event);
@@ -68,13 +75,16 @@ async function fixture(t, { consent, storedConsent, eligible = false, enabled = 
     '@/src/theme': { colors: {}, spacing: { sm: 8, md: 16 } },
   });
   let root;
-  await act(async () => { root = Renderer.create(React.createElement(AdMobDailyBanner, { eligible, onStatus })); await drain(); });
+  let props = { eligible, visible, slotVisible, width, onStatus };
+  await act(async () => { root = Renderer.create(React.createElement(AdMobDailyBanner, props)); await drain(); });
   t.after(async () => { await act(async () => root.unmount()); });
+  const update = async changes => {
+    props = { ...props, ...changes };
+    await act(async () => { root.update(React.createElement(AdMobDailyBanner, props)); await drain(); await drain(); });
+  };
   return {
-    calls, diagnostics, root,
-    async setEligible(value) {
-      await act(async () => { root.update(React.createElement(AdMobDailyBanner, { eligible: value, onStatus })); await drain(); await drain(); });
-    },
+    calls, diagnostics, root, update,
+    setEligible: value => update({ eligible: value }),
   };
 }
 
@@ -89,6 +99,77 @@ test('AdMob never requests consent or loads an ad before membership eligibility'
   assert.equal(banners[0].props.requestOptions.requestNonPersonalizedAdsOnly, true);
   await h.setEligible(false);
   assert.equal(h.root.root.findAllByType('BannerAd').length, 0);
+});
+
+test('both platforms use measured adaptive width and preserve the native banner on same-session refresh', async t => {
+  for (const platform of ['ios', 'android']) {
+    const h = await fixture(t, { eligible: true, platform, visible: false, slotVisible: false, width: 0 });
+    assert.deepEqual(h.calls, []);
+    await h.update({ visible: true, width: 328 });
+    assert.deepEqual(h.calls, [], 'offscreen slot must not start a request');
+    await h.update({ slotVisible: true });
+    const banner = h.root.root.findByType('BannerAd');
+    assert.equal(banner.props.size, 'ANCHORED_ADAPTIVE_BANNER');
+    assert.equal(banner.props.width, 328);
+    await act(async () => banner.props.onAdLoaded());
+    await act(async () => banner.props.onAdImpression());
+    assert.equal(h.diagnostics.at(-1).stage, 'banner-impression');
+    await h.update({ visible: false });
+    assert.equal(h.root.root.findByType('BannerAd'), banner, 'retain rather than destroy the native view');
+    const wrapper = h.root.root.findAllByType('View').find(node => node.props.accessibilityLabel === 'Advertisement');
+    assert.equal(wrapper.props.importantForAccessibility, 'no-hide-descendants');
+    await h.update({ visible: true, slotVisible: true });
+    assert.equal(h.root.root.findByType('BannerAd'), banner);
+    assert.equal(h.calls.filter(call => call === 'initialize').length, 1);
+    assert.equal(h.diagnostics.filter(event => event.stage === 'banner-requested').length, 1);
+    await h.setEligible(false);
+    assert.equal(h.root.root.findAllByType('BannerAd').length, 0);
+  }
+});
+
+test('transient banner failure retries only while visible, after fresh consent, with bounded backoff', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const h = await fixture(t, { eligible: true });
+  const fail = async () => act(async () => h.root.root.findByType('BannerAd').props.onAdFailedToLoad({ code: 'googleMobileAds/error-code-no-fill' }));
+  const advance = async ms => act(async () => { t.mock.timers.tick(ms); await drain(); await drain(); });
+  await fail();
+  await h.update({ visible: false });
+  await advance(600_000);
+  assert.equal(h.root.root.findAllByType('BannerAd').length, 0);
+  await h.update({ visible: true, slotVisible: false });
+  await advance(600_000);
+  assert.equal(h.root.root.findAllByType('BannerAd').length, 0);
+  await h.update({ slotVisible: true });
+  await advance(59_999);
+  assert.equal(h.root.root.findAllByType('BannerAd').length, 0);
+  await advance(1);
+  assert.equal(h.calls.filter(call => call === 'cached-consent').length, 1);
+  assert.equal(h.root.root.findAllByType('BannerAd').length, 1);
+  await fail();
+  await advance(120_000);
+  assert.equal(h.root.root.findAllByType('BannerAd').length, 1);
+  await fail();
+  await advance(240_000);
+  assert.equal(h.root.root.findAllByType('BannerAd').length, 1);
+  await fail();
+  await advance(600_000);
+  assert.equal(h.root.root.findAllByType('BannerAd').length, 0);
+  assert.equal(h.diagnostics.filter(event => event.stage === 'banner-requested').length, 4);
+  assert.equal(h.calls.filter(call => call === 'initialize').length, 1);
+});
+
+test('retry cannot bypass withdrawn consent or a permanent request error', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const h = await fixture(t, { eligible: true, storedConsent: async () => ({ canRequestAds: false }) });
+  await act(async () => h.root.root.findByType('BannerAd').props.onAdFailedToLoad({ code: 'googleMobileAds/error-code-network-error' }));
+  await act(async () => { t.mock.timers.tick(60_000); await drain(); });
+  assert.equal(h.root.root.findAllByType('BannerAd').length, 0);
+  assert.equal(h.diagnostics.at(-1).stage, 'consent-blocked');
+  const permanent = await fixture(t, { eligible: true });
+  await act(async () => permanent.root.root.findByType('BannerAd').props.onAdFailedToLoad({ code: 'googleMobileAds/error-code-invalid-request' }));
+  await act(async () => { t.mock.timers.tick(600_000); await drain(); });
+  assert.equal(permanent.calls.includes('cached-consent'), false);
+  assert.equal(permanent.root.root.findAllByType('BannerAd').length, 0);
 });
 
 test('denied UMP permission prevents SDK initialization and ad load', async t => {
