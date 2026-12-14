@@ -1,0 +1,140 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { planShort, pronounce } from '../scripts/shorts-v2/plan.mjs';
+import { printId } from '../scripts/social-editorial.mjs';
+
+function feature(counts = [35, 16], other = 4) {
+  const players = counts.reduce((a, b) => a + b) + other;
+  const choices = counts.map((votes, i) => ({
+    id: 'option-' + i,
+    name: ['Fast Spell', 'Big Spell', 'Third Spell'][i],
+    image_url: 'https://cards.scryfall.io/normal/front/a/b/ab111111-0000-0000-0000-00000000000' + i + '.jpg',
+    type_line: 'Instant',
+    mana_cost: ['{U}', '{4}{R}', '{R/G}'][i],
+    votes,
+    pct: Math.round((votes * 1000) / players) / 10,
+  }));
+  return {
+    day: '2020-01-01',
+    environment: 'latest',
+    set_id: 'trk',
+    puzzle_id: 'test-pick',
+    tier: choices.length,
+    players,
+    choices,
+    other_votes: other,
+    trophy: { ...choices[1] },
+    pick_number: 1,
+    prior_picks: [],
+  };
+}
+const scene = (p, k) => p.scenes.find((x) => x.kind === k);
+test('spoken overrides never leak to display text', () => {
+  assert.equal(
+    pronounce('Mana and two-mana at PackOne.pro. Dal. Unsummon. 2/1.'),
+    'manna and two-manna at Pack One dot pro. Dahl. Un-summon. two-one.',
+  );
+  assert.equal(pronounce('Manager and manatee'), 'Manager and manatee');
+  const p = planShort(feature());
+  assert.equal(p.voice, 'af_heart');
+  assert.ok(
+    p.scenes.flatMap((s) => s.clips).some((c) => c.caption.includes('mana') && c.speech.includes('manna')),
+  );
+});
+test('no current Daily, vote corruption, invalid printing or missing context', () => {
+  const f = feature();
+  assert.throws(() => planShort(f, {}, f.day));
+  assert.throws(() => planShort({ ...f, other_votes: -1 }));
+  assert.throws(() => planShort({ ...f, players: 99 }));
+  assert.throws(() => planShort({ ...f, pick_number: 2 }));
+  assert.throws(() => planShort({ ...f, trophy: { ...f.trophy, name: 'Wrong' } }));
+  assert.throws(() =>
+    planShort({ ...f, choices: [f.choices[0], { ...f.choices[1], image_url: f.choices[0].image_url }] }),
+  );
+});
+test('same letters across vote changes, frozen input and every reveal', () => {
+  const f = feature(),
+    before = structuredClone(f),
+    p = planShort(f);
+  assert.deepEqual(f, before);
+  assert.deepEqual(p, planShort(f));
+  assert.deepEqual(
+    p.cards.map((x) => x.id),
+    planShort(feature([16, 35])).cards.map((x) => x.id),
+  );
+  assert.equal(p.cards.find((c) => c.letter === p.trophy).id, f.trophy.id);
+  assert.equal(p.series, 'The upset');
+  assert.equal(p.other, 4);
+  assert.equal(p.preview, true);
+  assert.deepEqual(
+    p.scenes.map((x) => x.kind),
+    ['hook', 'option', 'option', 'choose', 'votes', 'trophy', 'end'],
+  );
+  const clips = scene(p, 'votes').clips;
+  assert.match(clips[0].speech, /Pack One dot pro, Fast Spell won/);
+  assert.deepEqual(
+    clips.filter((c) => c.highlight).map((c) => c.highlight),
+    p.votes,
+  );
+  assert.match(scene(p, 'trophy').clips.at(-1).caption, /Big Spell/);
+});
+test('three-way and hybrid mana preserve context without guessing a cost', () => {
+  const f = feature([23, 22, 18], 2);
+  f.pick_number = 2;
+  f.prior_picks = [f.choices[0]];
+  const p = planShort(f);
+  assert.equal(p.series, 'The challenge');
+  assert.match(scene(p, 'prior').clips[0].caption, /blue/);
+  assert.equal(p.cards.find((c) => c.id === 'option-2').cost, 'Hybrid');
+  assert.equal(p.votes.length, 3);
+  assert.match(scene(p, 'votes').clips.at(-1).caption, /22 picked Big Spell/);
+});
+test('ties never announce a sole winner', () => {
+  for (const f of [feature([25, 25], 0), feature([20, 20, 20], 0)]) {
+    const p = planShort(f);
+    assert.match(scene(p, 'votes').clips[0].caption, /tie!/);
+    assert.doesNotMatch(JSON.stringify(scene(p, 'votes')), / won!/);
+  }
+});
+test('only matched Oracle printings can supply ability commentary', () => {
+  const f = feature(),
+    card = f.choices[0],
+    id = printId(card);
+  const record = { ...card, id, oracle_text: "Return target creature to its owner's hand." };
+  const spoken = (rec) => JSON.stringify(planShort(f, { [id]: rec }).scenes);
+  assert.match(spoken(record), /Bounce a creature/);
+  for (const patch of [{ name: 'Unrelated' }, { id: 'other' }, { mana_cost: '{B}' }])
+    assert.doesNotMatch(spoken({ ...record, ...patch }), /Bounce a creature/);
+});
+test('a replayable token spell supports the hook only with matching rules', () => {
+  const f = feature([32, 21, 15], 3),
+    c = f.choices[1];
+  c.name = 'Replay';
+  c.mana_cost = '{1}{R}';
+  f.trophy = { ...c };
+  const id = printId(c);
+  const record = {
+    id,
+    name: c.name,
+    mana_cost: c.mana_cost,
+    oracle_text:
+      "Create a 2/1 red Klingon Warrior creature token with haste.\nBeam me up {2}{R} (You may cast this card from your graveyard for {2}{R} if you also return a creature you control to its owner's hand. Then exile this spell.)",
+  };
+  const p = planShort(f, { [id]: record });
+  assert.match(p.title, /Klingon/);
+  assert.match(JSON.stringify(p.scenes), /returning a creature you control/);
+  assert.doesNotMatch(planShort(f).title, /Klingon/);
+  assert.equal(p.series, 'Hot take');
+});
+test('a vote change must not change the options or their labels', () => {
+  const winners = new Set();
+  for (let n = 0; n < 32; n++) {
+    const f = feature([24, 21, 16], 2);
+    f.puzzle_id = 'case-' + n;
+    const p = planShort(f);
+    winners.add(p.votes[0]);
+    f.choices.reverse();
+    assert.deepEqual(planShort(f), p);
+  }
+  assert.equal(winners.size, 3);
+});

@@ -2,6 +2,7 @@
 // is allowed to publish. GitHub bot receipts bind each slot to a source puzzle
 // and content hash. Full plans stay in workflow cache/artifacts; the public
 // ledger never contains the vote tally, player details, or credentials.
+import {firstSlot,liveShort,renderNarrated,validNarration} from './shorts-v2/live.mjs';
 import {createHash} from 'node:crypto';
 import {checkedFeatureDay,previousPacificDay,pacificDay,featuredBlueskyRkey} from './featured-pick.mjs';
 import {debateQuestionRkey,debateFacets,debateLink,REVEAL_DELAY_HOURS,graphemes,assertDebatable} from './featured-debate.mjs';
@@ -46,6 +47,8 @@ export function verifyFrozen(data,day){
  assertDebatable(f);
  if(JSON.stringify(p)!==JSON.stringify(editorialPlan(f,oracle)))
   throw Error('Frozen motion editorial plan does not match evidence');
+ if(Object.hasOwn(data,'short')&&motionHash(data.short)!==motionHash(liveShort(f,oracle,day)))
+  throw Error('Narrated script does not match frozen evidence');
  return data;
 }
 const baseReceipt=data=>({day:data.publication_day,source_day:data.feature.day,puzzle_id:data.feature.puzzle_id,digest:motionHash(data)});
@@ -150,17 +153,18 @@ export async function prepareMotion({env=process.env,now=new Date(),fetcher=fetc
  const minimal=Object.fromEntries(Object.entries(oracle).map(([id,c])=>[id,{id:c.id,name:c.name,mana_cost:c.mana_cost,oracle_text:c.oracle_text,
   ...(Array.isArray(c.card_faces)?{card_faces:c.card_faces.map(v=>({name:v.name,mana_cost:v.mana_cost,oracle_text:v.oracle_text}))}:{})}]));
  const p=editorialPlan(f,minimal);
- const data=verifyFrozen({...result(f,p),oracle:minimal},day);
+ const narrated=day>=firstSlot&&env.PACKONE_SHORTS_V2_PAUSED!=='true';
+ const data=verifyFrozen({...result(f,p),oracle:minimal,...(narrated?{short:liveShort(f,minimal,day)}:{})},day);
  return {selected:true,cached:false,data};
 }
 export function verifyMotionMedia(data,manifest,{day,sponsor=null}={}){
  verifyFrozen(data,day);
  if((manifest.social_credit_digest??null)!==(sponsor?.digest??null)||manifest.day!==data.feature.day||manifest.puzzle_id!==data.feature.puzzle_id||manifest.template!==data.plan.version||
-    manifest.seconds!==(data.feature.tier===3?34:30)||manifest.width!==1080||manifest.height!==1920||
+    (!data.short&&manifest.seconds!==(data.feature.tier===3?34:30))||manifest.width!==1080||manifest.height!==1920||
     manifest.frames_per_second!==30||manifest.real_card_art!==true||manifest.preview_only!==false||manifest.choices!==data.feature.tier||
     manifest.sha256?.plan!==motionHash(data.plan)||!/^([a-f0-9]{64})$/.test(manifest.sha256?.image||'')||!/^([a-f0-9]{64})$/.test(manifest.sha256?.video||'')||
     manifest.question_image?.width!==1200||manifest.question_image?.height!==1500||manifest.question_image?.shows_results!==false||
-    manifest.question_image?.bytes>1_000_000||manifest.audio?.narration!==false||manifest.audio?.original!==true)
+    manifest.question_image?.bytes>1_000_000||!validNarration(data.short,manifest,sponsor)||manifest.audio?.original!==true)
   throw Error('Motion media manifest failed provenance checks');
  return true;
 }
@@ -228,8 +232,9 @@ export async function publishMotion({env=process.env,now=new Date(),fetcher=fetc
    else{
     let posted;
     const metadata=featuredYoutubeMetadata(data.feature);
-    metadata.snippet.title=data.plan.youtube.title;
-    metadata.snippet.description=data.plan.youtube.description+'\n\nPack One is unofficial Fan Content permitted under the Wizards Fan Content Policy and is not approved or endorsed by Wizards.';
+    const youtube=data.short?.youtube??data.plan.youtube;
+    metadata.snippet.title=youtube.title;
+    metadata.snippet.description=youtube.description+'\n\nPack One is unofficial Fan Content permitted under the Wizards Fan Content Policy and is not approved or endorsed by Wizards.';
     try{posted=await uploadVideo({accessToken:token,day:slot,bytes:video,fetchImpl:fetcher,metadata:creditedYoutubeMetadata(metadata,sponsor)});}
     catch(e){if(e.refused)await receipts.markFailed(slot,key,claim).catch(()=>{});throw e;}
     await receipts.markPosted(slot,key,claim);
@@ -278,7 +283,7 @@ async function cli(){
    await mkdir(MOTION_CACHE+'/'+day,{recursive:true});
    await writeFile(MOTION_CACHE+'/'+day+'/plan.json',JSON.stringify(r.data,null,2)+'\n');
   }
-  if(process.env.GITHUB_OUTPUT)await appendFile(process.env.GITHUB_OUTPUT,'selected='+r.selected+'\ncached='+Boolean(r.cached)+'\n');
+  if(process.env.GITHUB_OUTPUT)await appendFile(process.env.GITHUB_OUTPUT,'selected='+r.selected+'\nnarrated='+Boolean(r.data?.short)+'\ncached='+Boolean(r.cached)+'\n');
   return {selected:r.selected,cached:Boolean(r.cached),source_day:r.data?.feature?.day,reason:r.reason};
  }
  if(mode==='render'){
@@ -289,7 +294,11 @@ async function cli(){
   const {renderMotionAssets}=await import('./render-social-motion-review.mjs');
   const sponsor=await readSocialSponsor();
   if(sponsor)creditedQuestion(data.plan,sponsor); // Reject overlong copy before rendering.
-  try{return await renderMotionAssets(data.feature,data.plan,MOTION_OUT,{previewOnly:false,sponsor});}
+  try{
+   if(!data.short)return await renderMotionAssets(data.feature,data.plan,MOTION_OUT,{previewOnly:false,sponsor});
+   const {graphicBytes}=await renderMotionAssets(data.feature,data.plan,MOTION_OUT,{previewOnly:false,sponsor,imageOnly:true});
+   return await renderNarrated({short:data.short,plan:data.plan,out:MOTION_OUT,graphicBytes,sponsor});
+  }
   catch(error){if(sponsor)throw Error('Sponsored motion media failed its rendering or layout validation.');throw error;}
  }
  if(mode==='publish')return publishMotion();

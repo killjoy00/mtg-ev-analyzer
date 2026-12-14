@@ -172,11 +172,11 @@ export function addSocialCredit(body,credit){
  if(!body.endsWith('</footer>'))throw Error('Social media template has no safe attribution footer.');
  return body.slice(0,-'</footer>'.length)+'<span class="sponsor-credit">'+esc(credit)+'</span></footer>';
 }
-export async function renderOne({f,plan,fonts,logo,browser,out,previewOnly=true,sponsor=null}){
+export async function renderOne({f,plan,fonts,logo,browser,out,previewOnly=true,sponsor=null,imageOnly=false}){
  await mkdir(out,{recursive:true});
  const temp=out+'/frames';await mkdir(temp,{recursive:true});
  const tab=await browser.newPage({deviceScaleFactor:1});
- const shots=motionScenes(f,plan,logo),manifest=['ffconcat version 1.0'],cues=[];
+ const shots=imageOnly?[]:motionScenes(f,plan,logo),manifest=['ffconcat version 1.0'],cues=[];
  let index=0,at=0,last='';
  const layouts=[];
  async function load(body,post=false,label='unknown'){
@@ -247,6 +247,7 @@ export async function renderOne({f,plan,fonts,logo,browser,out,previewOnly=true,
   await load(motionGraphic(f,plan,logo),true,'bluesky');await snap(out+'/bluesky.jpg');
   const graphicBytes=(await readFile(out+'/bluesky.jpg')).length;
   if(graphicBytes>1_000_000)throw Error('Bluesky graphic exceeds 1MB');
+  if(imageOnly)return {graphicBytes};
   for(const [s,shot] of shots.entries()){
    await load(shot.body,false,shot.kind+'-'+s);cues.push({kind:shot.kind,at});
    const n=Math.round(shot.animate*15);
@@ -282,11 +283,11 @@ export async function renderOne({f,plan,fonts,logo,browser,out,previewOnly=true,
   return {day:f.day,pick:f.pick_number,tier:f.tier,players:f.players,kind:plan.kind,headline:plan.headline,coverage:plan.coverage,seconds:at,graphic_bytes:graphicBytes};
  }finally{await tab.close();await rm(temp,{recursive:true,force:true});}
 }
-export async function renderMotionAssets(f,plan,out,{previewOnly=true,sponsor=null}={}){
+export async function renderMotionAssets(f,plan,out,{previewOnly=true,sponsor=null,imageOnly=false}={}){
  const fonts={display:(await readFile('assets/fonts/barlow-condensed-700.woff2')).toString('base64'),body:(await readFile('assets/fonts/source-sans-3-700.woff2')).toString('base64')};
  const logo='data:image/svg+xml;base64,'+(await readFile('mobile/assets/images/brand-mark.svg')).toString('base64');
  const {chromium}=await import('playwright'),browser=await chromium.launch({headless:true});
- try{return await renderOne({f,plan,fonts,logo,browser,out:resolve(out),previewOnly,sponsor});}finally{await browser.close();}
+ try{return await renderOne({f,plan,fonts,logo,browser,out:resolve(out),previewOnly,sponsor,imageOnly});}finally{await browser.close();}
 }
 export async function renderMotionReview({fixture='tests/fixtures/social-debate-seven-real.json',out='artifacts/social-motion-review',indices=null,fixtureSponsor=false}={}){
  if(process.env.GITHUB_EVENT_NAME!=='pull_request'&&process.env.SOCIAL_MOTION_LOCAL_REVIEW!=='true')
