@@ -8,7 +8,7 @@ import { isTestFlightEnvironment } from '@/src/ads/isTestFlight';
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Linking, Platform, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type TextLayoutEvent } from 'react-native';
+import { AppState, Linking, Platform, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type TextLayoutEvent } from 'react-native';
 import { Text } from '@/src/components/Text';
 import { config } from '@/src/config';
 
@@ -79,6 +79,7 @@ const AD_STATUS_LABELS: Record<AdDiagnostic['stage'], string> = {
   'sdk-error': 'Google ads could not start',
   'banner-requested': 'Banner requested; waiting for Google',
   'banner-loaded': 'Banner loaded',
+  'banner-impression': 'Google recorded an ad impression',
   'banner-no-fill': 'Google returned no ad for this request',
   'banner-error': 'Google could not load the banner',
 };
@@ -87,8 +88,39 @@ function HomeScreen() {
   const accountState = useNavigationSession();
   const [status, setStatus] = useState<DailyStatus | null>(null);
   const sponsorViewport = useRef<ScrollView>(null);
-  const [sponsorState, setSponsorState] = useState<{ session: MobileSession; creatives: SponsorCreatives } | null>(null);
+  const [resolvedSponsorState, setSponsorState] = useState<{ session: MobileSession; creatives: SponsorCreatives } | null>(null);
   const [promotionAllowed, setPromotionAllowed] = useState<boolean | null>(null);
+  const [promotionPending, setPromotionPending] = useState(true);
+  const sponsorState = promotionPending ? null : resolvedSponsorState;
+  const [homeFocused, setHomeFocused] = useState(false);
+  const [foreground, setForeground] = useState(() => !AppState?.currentState || AppState.currentState === 'active');
+  useEffect(() => {
+    const subscription = AppState?.addEventListener('change', state => setForeground(state === 'active'));
+    return () => subscription?.remove();
+  }, []);
+  const adSlot = useRef<{ y: number; height: number } | null>(null);
+  const viewport = useRef({ offset: 0, height: 0 });
+  const [slotVisible, setSlotVisible] = useState(false);
+  const [adWidth, setAdWidth] = useState(0);
+  const syncAdViewport = useCallback(() => {
+    const slot = adSlot.current;
+    const { offset, height } = viewport.current;
+    setSlotVisible(Boolean(slot && height > 0 && slot.y < offset + height && slot.y + Math.max(slot.height, 1) > offset));
+  }, []);
+  const onAdSlotLayout = useCallback((event: LayoutChangeEvent) => {
+    const { y, height, width } = event.nativeEvent.layout;
+    adSlot.current = { y, height };
+    setAdWidth(Math.max(0, Math.floor(width)));
+    syncAdViewport();
+  }, [syncAdViewport]);
+  const onHomeLayout = useCallback((event: LayoutChangeEvent) => {
+    viewport.current.height = event.nativeEvent.layout.height;
+    syncAdViewport();
+  }, [syncAdViewport]);
+  const onHomeScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    viewport.current = { offset: event.nativeEvent.contentOffset.y, height: event.nativeEvent.layoutMeasurement.height };
+    syncAdViewport();
+  }, [syncAdViewport]);
   const [promotionError, setPromotionError] = useState<string | null>(null);
   const [adStatusOpen, setAdStatusOpen] = useState(false);
   const [showAdDiagnostics, setShowAdDiagnostics] = useState(false);
@@ -113,8 +145,9 @@ function HomeScreen() {
     const day = pacificDay();
     setNow(new Date());
     setPhase('checking');
-    setPromotionAllowed(null); setSponsorState(null);
-    setAdDiagnostic({ stage: 'starting' });
+    // Keep the already-authorized native view mounted, but hide it until
+    // both membership and sponsor inventory have been freshly verified.
+    setPromotionPending(true);
     try {
       const session = await ensureGuestSession();
       if (id !== requestId.current) return;
@@ -122,6 +155,11 @@ function HomeScreen() {
       if (owner.current !== key || statusRef.current?.day !== day) {
         statusRef.current = null;
         setStatus(null);
+      }
+      if (owner.current !== key) {
+        setPromotionAllowed(null);
+        setSponsorState(null);
+        setAdDiagnostic({ stage: 'starting' });
       }
       owner.current = key;
       setClaimed(Boolean(session.accountToken));
@@ -141,8 +179,15 @@ function HomeScreen() {
         if (!await isCurrent()) return;
         const allowed = promotionResult.status === 'fulfilled' && promotionResult.value === true;
         setPromotionAllowed(allowed);
+        // A failed sponsor lookup is unknown inventory, not an empty slot.
         setSponsorState(allowed && sponsorResult.status === 'fulfilled' ? { session, creatives: sponsorResult.value } : null);
-      }).catch(() => {});
+        setPromotionPending(false);
+      }).catch(() => {
+        if (id !== requestId.current) return;
+        setPromotionAllowed(null);
+        setSponsorState(null);
+        setPromotionPending(false);
+      });
 
       const daily = await loadDailyStatus(session).catch(() => null);
       if (!await isCurrent()) return;
@@ -154,19 +199,23 @@ function HomeScreen() {
     } catch {
       if (id !== requestId.current) return;
       setPhase('unavailable');
+      setPromotionAllowed(null);
+      setSponsorState(null);
+      setPromotionPending(false);
     }
   }, []);
 
   useFocusEffect(useCallback(() => {
+    setHomeFocused(true);
     void refresh();
-    return () => { requestId.current += 1; };
+    return () => { requestId.current += 1; setHomeFocused(false); setPromotionPending(true); };
   }, [refresh]));
   useEffect(() => subscribeSession(() => {
     requestId.current += 1;
     owner.current = '';
     statusRef.current = null;
     setStatus(null);
-    setPromotionAllowed(null); setSponsorState(null);
+    setPromotionAllowed(null); setSponsorState(null); setPromotionPending(true);
     setPromotionError(null);
     setAdDiagnostic({ stage: 'starting' });
     void refresh();
@@ -201,11 +250,14 @@ function HomeScreen() {
   const nativeAdMobEnabled = Platform?.OS === 'ios' ? config.adMob?.iosEnabled === true : config.adMob?.androidEnabled === true;
   const homeSponsor = sponsorState?.creatives.home_banner;
   const presentingSponsor = sponsorState ? presentingHome(sponsorState.creatives) : undefined;
-  const promotion = homeSponsor ? 'direct' : dailyHomePromotion(promotionAllowed, nativeAdMobEnabled, Platform?.OS === 'ios' ? 'ios' : 'android');
+  const promotion = dailyHomePromotion(promotionAllowed, nativeAdMobEnabled,
+    Platform?.OS === 'ios' ? 'ios' : 'android',
+    resolvedSponsorState ? Boolean(resolvedSponsorState.creatives.home_banner) : null);
+  const promotionVisible = homeFocused && foreground && !promotionPending;
 
   return (
     <SafeAreaView style={styles.safe}>
-      <ScrollView ref={sponsorViewport} contentContainerStyle={styles.page}>
+      <ScrollView ref={sponsorViewport} contentContainerStyle={styles.page} onLayout={onHomeLayout} onScroll={onHomeScroll} scrollEventThrottle={100}>
         <ResultsPreferences />
         <View onLayout={event => recordBrandLayout('row', event)} style={styles.brandRow}><Brand /></View>
 
@@ -345,8 +397,13 @@ function HomeScreen() {
         ) : null}
 
         {homeSponsor && sponsorState ? <DirectSponsor key={homeSponsor.view_id} creative={homeSponsor} session={sponsorState.session} viewport={sponsorViewport} /> : null}
-        {promotion === 'admob' ? <AdMobDailyBanner eligible={promotionAllowed === true} onStatus={onAdStatus} /> : null}
-        {promotion === 'affiliate' ? (
+        {promotion === 'admob' ? (
+          <View onLayout={onAdSlotLayout} collapsable={false}>
+            <AdMobDailyBanner eligible={promotionAllowed === true} visible={promotionVisible}
+              slotVisible={slotVisible} width={adWidth} onStatus={onAdStatus} />
+          </View>
+        ) : null}
+        {promotion === 'affiliate' && promotionVisible ? (
           <View style={styles.affiliatePromo}>
             <Pressable
               accessibilityRole="link"
