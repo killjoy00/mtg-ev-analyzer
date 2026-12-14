@@ -38,7 +38,16 @@ export const MAX_CRITICAL_FILES=80;
 // about 00:40; only their absence after 01:00 Pacific is an incident.
 export const DAILY_GRACE_MINUTES=60;
 export const BROWSER_CHECK_MAX_AGE_MS=45*60*1000;
-const BROWSER_RUNS_URL='https://api.github.com/repos/killjoy00/mtg-ev-analyzer/actions/workflows/site-browser-check.yml/runs?branch=main&status=completed&per_page=1';
+// GitHub rarely runs the browser check's own schedule (none in its first hour,
+// December 14, 2026), so the monitor starts it when the newest result is older
+// than this and none is queued or running. Each check therefore starts the next
+// browser run, and reads its result fifteen minutes later.
+export const BROWSER_DISPATCH_AFTER_MS=12*60*1000;
+export const BROWSER_DISPATCH_MIN_INTERVAL_MS=10*60*1000;
+export const SITE_MONITOR_BROWSER_DISPATCH_KEY='site_monitor_browser_dispatch_v1';
+const BROWSER_RUNS_URL='https://api.github.com/repos/killjoy00/mtg-ev-analyzer/actions/workflows/site-browser-check.yml/runs?branch=main&per_page=10';
+const BROWSER_DISPATCH_URL='https://api.github.com/repos/killjoy00/mtg-ev-analyzer/actions/workflows/site-browser-check.yml/dispatches';
+const GITHUB_TOKEN_PATTERN=/^github_pat_[A-Za-z0-9_]{20,}$/;
 const RESEND_URL='https://api.resend.com/emails';
 // The directory document's manifest name. Built rather than written out: the
 // backend gate (scripts/backend-gate-scope.mjs) treats any file whose name
@@ -208,17 +217,66 @@ async function checkBrowser({fetcher,now,env}) {
   const token=String(env.PACK1_LAUNCH_WATCHER_GITHUB_TOKEN||'');
   try {
     const response=await fetcher(BROWSER_RUNS_URL,{
-      headers:{accept:'application/vnd.github+json','user-agent':'pack-one-site-monitor',...(/^github_pat_/.test(token)?{authorization:'Bearer '+token}:{})},
+      headers:{accept:'application/vnd.github+json','user-agent':'pack-one-site-monitor',...(GITHUB_TOKEN_PATTERN.test(token)?{authorization:'Bearer '+token}:{})},
       redirect:'error',signal:AbortSignal.timeout(15000),
     });
     if(!response.ok)return {failures:[],status:'unavailable'};
-    const run=(await response.json())?.workflow_runs?.[0];
-    if(!run)return {failures:[],status:'none'};
+    const runs=(await response.json())?.workflow_runs;
+    if(!Array.isArray(runs))return {failures:[],status:'unavailable'};
+    // A queued or running check must not be replaced: the workflow cancels an
+    // in-progress run when another starts.
+    const pending=runs.some(run=>run?.status&&run.status!=='completed');
+    const run=runs.find(run=>run?.status==='completed');
+    if(!run)return {failures:[],status:'none',pending,age_ms:null};
     const age=now-Date.parse(run.updated_at);
-    if(!(age<=BROWSER_CHECK_MAX_AGE_MS))return {failures:[],status:'stale'};
-    if(run.conclusion==='failure')return {failures:[{category:'js_init',check:'browser_check',detail:run.html_url}],status:'failed'};
-    return {failures:[],status:run.conclusion||'unknown'};
+    const base={pending,age_ms:Number.isFinite(age)?age:null};
+    if(!(age<=BROWSER_CHECK_MAX_AGE_MS))return {failures:[],status:'stale',...base};
+    if(run.conclusion==='failure')return {failures:[{category:'js_init',check:'browser_check',detail:run.html_url}],status:'failed',...base};
+    return {failures:[],status:run.conclusion||'unknown',...base};
   } catch {return {failures:[],status:'unavailable'};}
+}
+
+async function compareAndSetSetting(query,key,raw,value) {
+  const result=raw===null
+    ?await query(`INSERT INTO settings(key,value) VALUES($1,$2)
+      ON CONFLICT(key) DO NOTHING
+      RETURNING value`,[key,value])
+    :await query(`UPDATE settings SET value=$3
+      WHERE key=$1 AND value=$2
+      RETURNING value`,[key,raw,value]);
+  return Boolean(result?.rows?.[0]);
+}
+
+// Starts the browser check when its newest result is old and none is running.
+// Best effort: it never fails or alerts the monitor (the byte-for-byte, Daily
+// and API checks do not depend on it), and it starts at most one run per
+// BROWSER_DISPATCH_MIN_INTERVAL_MS however many monitor calls overlap.
+export async function refreshBrowserCheck({query,fetcher=fetch,env=process.env,now=Date.now(),browser}) {
+  if(!browser||browser.status==='unavailable')return 'unavailable';
+  if(browser.pending)return 'pending';
+  if(browser.age_ms!==null&&browser.age_ms!==undefined&&browser.age_ms<BROWSER_DISPATCH_AFTER_MS)return 'not_due';
+  const token=String(env.PACK1_LAUNCH_WATCHER_GITHUB_TOKEN||'');
+  if(!GITHUB_TOKEN_PATTERN.test(token))return 'unconfigured';
+  try {
+    const loaded=await query('SELECT value FROM settings WHERE key=$1 LIMIT 1',[SITE_MONITOR_BROWSER_DISPATCH_KEY]);
+    const raw=loaded?.rows?.[0]?.value??null;
+    let last=null;
+    try {last=Date.parse(JSON.parse(raw)?.last_dispatch_at);} catch {}
+    if(Number.isFinite(last)&&now-last<BROWSER_DISPATCH_MIN_INTERVAL_MS)return 'rate_limited';
+    const claimed=await compareAndSetSetting(query,SITE_MONITOR_BROWSER_DISPATCH_KEY,raw===null?null:String(raw),
+      JSON.stringify({version:1,last_dispatch_at:iso(now)}));
+    if(!claimed)return 'rate_limited';
+  } catch {return 'state_unavailable';}
+  try {
+    const response=await fetcher(BROWSER_DISPATCH_URL,{
+      method:'POST',
+      headers:{authorization:'Bearer '+token,accept:'application/vnd.github+json','content-type':'application/json',
+        'x-github-api-version':'2022-11-28','user-agent':'pack-one-site-monitor'},
+      body:JSON.stringify({ref:'main'}),
+      redirect:'error',signal:AbortSignal.timeout(15000),
+    });
+    return [200,204].includes(response.status)?'dispatched':'dispatch_http_'+response.status;
+  } catch {return 'dispatch_request_failed';}
 }
 
 export async function inspectSite({fetcher=fetch,query,now=Date.now(),env=process.env,manifestRequired=false}) {
@@ -230,7 +288,7 @@ export async function inspectSite({fetcher=fetch,query,now=Date.now(),env=proces
     checkBrowser({fetcher,now,env}),
   ]);
   const failures=[...website.failures,...api,...dailies,...browser.failures];
-  return {ok:!failures.length,category:primaryCategory(failures),failures,website:website.info,browser:browser.status};
+  return {ok:!failures.length,category:primaryCategory(failures),failures,website:website.info,browser:browser.status,browserRun:browser};
 }
 
 // ---- incident state and operator email ----
@@ -363,6 +421,7 @@ export async function runSiteMonitor({query,fetcher=fetch,now=Date.now(),env=pro
     }
   }
   if(next.state)await saveState(query,next.state);
+  const browserDispatch=await refreshBrowserCheck({query,fetcher,env,now:clock(),browser:result.browserRun});
   const status=next.state?.status||current.status;
-  return {ok:result.ok,status,category:result.category,failures:result.failures,website:result.website,browser:result.browser,emailed,email_error:emailError};
+  return {ok:result.ok,status,category:result.category,failures:result.failures,website:result.website,browser:result.browser,browser_dispatch:browserDispatch,emailed,email_error:emailError};
 }

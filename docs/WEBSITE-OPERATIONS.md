@@ -89,7 +89,7 @@ green verify job; its summary lists the commit and content hash.
 | Layer | What | Cadence | Where it runs |
 |---|---|---|---|
 | Website monitor | DNS, TLS, connection, hosting, every homepage-critical file byte for byte against the live manifest, today's three Dailies, public API health | every 15 minutes | Neon schedule `pack1-site-monitor` → `pack1growth` `/internal/site-monitor` (AWS us-east-2, independent of GitHub) |
-| Browser check | Homepage starts, three Dailies, Practice, leaderboard, account entry points, no empty or mistyped scripts | every 10 minutes (GitHub may delay it) | `Website browser check` workflow (GitHub-hosted runners, Azure regions) |
+| Browser check | Homepage starts, three Dailies, Practice, leaderboard, account entry points, no empty or mistyped scripts | every 15 minutes, started by the website monitor (its own 10-minute GitHub schedule rarely runs) | `Website browser check` workflow (GitHub-hosted runners, Azure regions) |
 | Deploy verification | Every file, routes, browser | each publication | `Pages deploy` verify job |
 
 The website monitor owns alerting. It reads the browser check's latest
@@ -99,6 +99,20 @@ the launch watcher (`worker/launch-watcher-alert.mjs`), reminds every three
 hours or when the category changes, and sends one recovery email after two
 consecutive clean checks. State is kept in the `settings` table under
 `site_monitor_state_v1`. Nothing is written to the public repository.
+
+GitHub ran none of the browser check's scheduled runs in its first hour
+(December 14, 2026), and this repository has measured the launch watcher's
+five-minute schedule running only every two to eight hours. So the website
+monitor starts the browser check itself, through the workflow's
+`workflow_dispatch` and the launch watcher's existing GitHub token, whenever
+the newest result is more than 12 minutes old and no run is queued or
+running. A claim in `settings` (`site_monitor_browser_dispatch_v1`) limits
+this to one run per 10 minutes however many monitor calls overlap. Starting
+the check is best effort: a refused or failed start is logged as
+`browser_dispatch` in the `site_monitor` event and never fails the monitor or
+sends an alert. A browser result older than 45 minutes is ignored rather than
+treated as a failure, and the byte-for-byte, Daily and API checks do not
+depend on it.
 
 Categories: `dns`, `tls`, `connection`, `hosting`, `static_resource`,
 `js_init`, `daily_content` (after 01:00 Pacific), `backend_api`.
@@ -119,7 +133,7 @@ event pipeline still works.
 ## Cost and maintenance
 
 - GitHub Actions minutes: free for this public repository (GitHub billing
-  docs). The browser check runs about 144 times a day.
+  docs). The browser check runs about 96 times a day, plus any scheduled runs GitHub starts.
 - GitHub Pages bandwidth: the website monitor reads about 0.5 MB per check
   (about 1.5 GB a month before compression); GitHub documents a soft limit of
   100 GB a month. Custom Actions publishing is exempt from the 10 builds per
