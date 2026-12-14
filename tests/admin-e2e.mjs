@@ -104,7 +104,8 @@ async function checkFlashbackCalendar(browser){
     await render('admin');
     const table=await page.locator('table').innerText();
     assert.match(table,/Jan 5 – 11, 2027/);
-    assert.match(table,/2 of 3 days generated\. Check the Daily job\./);
+    assert.match(table,/Running · 2 of 3 days generated/);
+    assert.match(table,/Upcoming/);
     assert.match(table,/Duskmourn: House of Horror/);
     assert.doesNotMatch(table,/2027-01-|T00:00/);
     assert.equal(await page.locator('form').count(),0);
@@ -126,7 +127,7 @@ async function checkFlashbackCalendar(browser){
     await page.getByLabel('Name in title').fill('Final Fantasy');
     await page.getByLabel('Start date (Pacific)').fill('2027-01-14');
     await page.getByLabel('End date (Pacific)').fill('2027-01-20');
-    assert.match(await page.locator('#flashback-preview').innerText(),/Players see Flashback Draft: Final Fantasy, Jan 14 – 20, 2027\./);
+    assert.equal(await page.locator('#flashback-preview').innerText(),'Players see “Flashback Draft: Final Fantasy”.');
     await page.getByRole('button',{name:'Add Flashback Draft'}).click();
     await page.getByText('These dates overlap another Flashback Draft. Choose different dates.',{exact:true}).waitFor();
     assert.ok(await page.getByRole('button',{name:'Add Flashback Draft'}).isEnabled());

@@ -135,6 +135,7 @@
 .admin-flashback th,.admin-flashback td{vertical-align:top;text-align:left}
 .admin-flashback tbody th{background:#fff}
 .admin-flashback .flashback-actions{white-space:nowrap}
+.admin-flashback .admin-quick-links{margin:4px 0 0}
 .admin-flashback .flashback-actions button+button{margin-left:6px}
 .admin-flashback #flashback-preview{flex-basis:100%;margin:0}
 @media(max-width:900px){

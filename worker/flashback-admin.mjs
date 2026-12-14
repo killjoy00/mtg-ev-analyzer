@@ -79,7 +79,7 @@ async function checkSetCanRun(query,event,select) {
   catch(error) {
     if(Number(error?.status)!==503)throw error;
     if(/not Live/.test(error.message))fail('This set is not Live. Choose a Live set.',422,'flashback_set_not_live');
-    fail('This set can’t fill all eight picks on its own, so it can’t run as a Daily. Choose another set.',422,'flashback_set_coverage');
+    fail('This set doesn’t have enough picks for a Daily. Choose another set.',422,'flashback_set_coverage');
   }
 }
 

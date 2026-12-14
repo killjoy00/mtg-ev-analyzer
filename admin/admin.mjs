@@ -4,13 +4,13 @@ import {renderPlayers} from './players.mjs?v=20261214-flashback';
 import {renderGrowth} from './growth.mjs?v=20261214-flashback';
 import {renderPublishing} from './publishing.mjs?v=20261211-analytics';
 import {renderOverview,adminArea,ADMIN_AREAS} from './overview.mjs?v=20261214-flashback';
-import {renderCorpus} from './corpus.mjs?v=20261122-copy';
+import {renderCorpus} from './corpus.mjs?v=20261214-flashback';
 import {renderUsers} from './users.mjs?v=20261207-custom-practice';
 import {renderAdminTeam} from './team.mjs?v=20261122-copy';
 import {renderSponsorships} from './sponsorships.mjs?v=20261214-flashback';
 import {renderCampaignLinks} from './campaign-links.mjs?v=20261122-copy';
 import {renderPlayerReports} from './player-reports.mjs?v=20261122-copy';
-import {renderFlashbackAdmin} from './flashback.mjs?v=20261214-flashback';
+import {renderFlashbackAdmin} from './flashback.mjs?v=20261214-corpus';
 import {ADMIN_API_VERSION} from '../admin-api-contract.mjs';
 import {accountCsrfToken,firstPartyAuthEnabled,getAuthSession,storedAccountToken,signOutAccount} from '../growth-api.mjs';
 import {sanitizeAdminDestination} from './admin-return.mjs';
@@ -63,9 +63,9 @@ function setAuthorized(authorized,role='admin',sponsorships=false){
   if(authorized) {
     const items=[['overview','Overview'],['players','Players & Retention'],['growth','Marketing & Growth'],
       ['insights','Puzzle Performance'],['publishing','Publishing'],
-      ['corpus','Sets & Data'],['flashback','Flashback Drafts'],...(role==='owner'&&sponsorships?[['sponsorships','Sponsorships']]:[]),...(role==='owner'?[['team','Settings']]:[])];
+      ['corpus','Sets & Data'],...(role==='owner'&&sponsorships?[['sponsorships','Sponsorships']]:[]),...(role==='owner'?[['team','Settings']]:[])];
     primaryNavigation.innerHTML=items.map(([key,name])=>
-      '<a href="'+(key==='overview'?'./':'?area='+key)+'"'+((area===key||(key==='publishing'&&['patreon','creator-challenges'].includes(area))||(key==='growth'&&area==='campaign-links'))?' aria-current="page"':'')+'>'+esc(name)+'</a>'
+      '<a href="'+(key==='overview'?'./':'?area='+key)+'"'+((area===key||(key==='publishing'&&['patreon','creator-challenges'].includes(area))||(key==='growth'&&area==='campaign-links')||(key==='corpus'&&area==='flashback'))?' aria-current="page"':'')+'>'+esc(name)+'</a>'
     ).join('');
   } else primaryNavigation.replaceChildren();
 }

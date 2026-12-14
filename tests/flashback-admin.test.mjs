@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {handleFlashbackAdmin,normalizeFlashbackEvent,LIST_SQL,CREATE_SQL,UPDATE_SQL,DELETE_SQL} from '../worker/flashback-admin.mjs';
 import {adminPath} from '../edge/gateway.mjs';
 
@@ -101,4 +102,11 @@ test('upcoming events can be edited or deleted; stale edits are refused',async()
   assert.match(DELETE_SQL,/starts_on>\$2::date/,'the database refuses deleting a started event too');
   await rejects(run(db({writeRows:[]}),`/v1/admin/flashback/${ID}/delete`,{expected_revision:2}),409,/changed since you opened it/);
   await rejects(run(db({rows:[]}),`/v1/admin/flashback/${ID}`,{expected_revision:3,event:{set_id:'tla',short_name:'A',start:'2027-01-05',end:'2027-01-05'}}),404,/no longer exists/);
+});
+
+test('Flashback Drafts sits under Sets & Data, not in the main Admin navigation',()=>{
+  const admin=fs.readFileSync('admin/admin.mjs','utf8'),corpus=fs.readFileSync('admin/corpus.mjs','utf8');
+  assert.doesNotMatch(admin,/\['flashback','Flashback Drafts'\]/);
+  assert.match(admin,/key==='corpus'&&area==='flashback'/);
+  assert.match(corpus,/<a href="\?area=flashback">Flashback Drafts<\/a>/);
 });

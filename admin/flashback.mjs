@@ -12,13 +12,13 @@ export function flashbackDates(start,end) {
     :sameYear?`${fmt(start,{month:'short',day:'numeric'})} – ${fmt(end,{month:'short',day:'numeric'})}, ${start.slice(0,4)}`
     :`${fmt(start,{month:'short',day:'numeric',year:'numeric'})} – ${fmt(end,{month:'short',day:'numeric',year:'numeric'})}`;
 }
-const STATUS={upcoming:'Upcoming',running:'Running',finished:'Ended'};
-export function generatedText(event) {
-  if(event.status==='upcoming')return 'Not started';
+// Status plus, once started, how many of its days so far have a Daily.
+export function flashbackStatus(event) {
+  if(event.status==='upcoming')return 'Upcoming';
+  const label=event.status==='running'?'Running':'Ended';
   const done=Number(event.generated_days),due=Number(event.days_so_far);
-  if(!Number.isFinite(done))return 'Unavailable';
-  const days=n=>n===1?'1 day':`${n.toLocaleString('en-US')} days`;
-  return done>=due?`All ${days(due)} generated`:`${done.toLocaleString('en-US')} of ${days(due)} generated. Check the Daily job.`;
+  if(!Number.isFinite(done)||!Number.isFinite(due))return label;
+  return `${label} · ${done.toLocaleString('en-US')} of ${due.toLocaleString('en-US')} ${due===1?'day':'days'} generated`;
 }
 const nextDay=day=>new Date(Date.parse(day+'T12:00:00Z')+864e5).toISOString().slice(0,10);
 
@@ -28,30 +28,27 @@ export async function renderFlashbackAdmin(root,request) {
   catch(error){
     // The page can reach players before the server release that adds the calendar.
     if(error?.status!==404)throw error;
-    root.innerHTML='<section class="admin-flashback"><header class="subpage-heading"><h1>Flashback Drafts</h1></header><p role="status">The Flashback calendar isn’t available on the server yet. It arrives with the next server release.</p></section>';
+    root.innerHTML='<section class="admin-flashback"><header class="subpage-heading"><h1>Flashback Drafts</h1></header><p role="status">Flashback Drafts can be managed here after the next server release.</p></section>';
     return;
   }
-  const setName=id=>data.sets.find(s=>s.set_id===id)?.set_name||id.toUpperCase();
+  const setName=id=>data.sets.find(s=>s.set_id===id)?.set_name||`${id.toUpperCase()} (not Live)`;
   const draw=(message='')=>{
     const owner=data.can_edit,event=editing?data.events.find(e=>e.id===editing):null;
     const locked=event&&!event.can_change.details;
     const values=event?{set_id:event.set_id,short_name:event.short_name,start:event.start,end:event.end}:{set_id:'',short_name:'',start:'',end:''};
     const setOptions=[...(values.set_id&&!data.sets.some(s=>s.set_id===values.set_id)?[{set_id:values.set_id,set_name:values.set_id.toUpperCase()}]:[]),...data.sets];
     root.innerHTML=`<section class="admin-flashback">
-      <header class="subpage-heading"><h1>Flashback Drafts</h1>
-        <p class="muted">A fourth Daily on these dates. Each day runs from midnight to midnight Pacific time. It counts toward streaks but not leaderboards or seasons. Changes reach players within a minute.</p></header>
-      <section class="subpage-section"><h2>Calendar</h2>
-      <div class="scroll"><table><thead><tr><th>Title</th><th>Set</th><th>Dates (Pacific)</th><th>Status</th><th>Dailies</th>${owner?'<th>Action</th>':''}</tr></thead>
+      <header class="subpage-heading"><h1>Flashback Drafts</h1><p class="admin-quick-links"><a href="?area=corpus">Sets &amp; Data</a></p></header>
+      <section class="subpage-section">
+      <div class="scroll"><table><thead><tr><th>Title</th><th>Set</th><th>Dates (Pacific)</th><th>Status</th>${owner?'<th>Actions</th>':''}</tr></thead>
         <tbody>${data.events.map(e=>`<tr><th>${esc(e.title)}</th><td>${esc(setName(e.set_id))}</td><td>${esc(flashbackDates(e.start,e.end))}</td>
-          <td>${esc(STATUS[e.status])}</td><td>${esc(generatedText(e))}</td>
-          ${owner?`<td class="flashback-actions">${e.can_change.end?`<button type="button" class="secondary" data-edit="${esc(e.id)}">${e.can_change.details?'Edit':'Change end date'}</button>`:'Locked'}
+          <td>${esc(flashbackStatus(e))}</td>
+          ${owner?`<td class="flashback-actions">${e.can_change.end?`<button type="button" class="secondary" data-edit="${esc(e.id)}">${e.can_change.details?'Edit':'Change end date'}</button>`:''}
             ${e.can_change.delete?`<button type="button" class="secondary" data-delete="${esc(e.id)}">Delete</button>`:''}</td>`:''}</tr>`).join('')
-          ||`<tr><td colspan="${owner?6:5}">No Flashback Drafts scheduled.</td></tr>`}</tbody></table></div></section>
+          ||`<tr><td colspan="${owner?5:4}">No Flashback Drafts scheduled.</td></tr>`}</tbody></table></div></section>
       ${owner?`<section class="subpage-section"><h2>${event?(locked?'Change end date':'Edit Flashback Draft'):'Add a Flashback Draft'}</h2>
-        <p class="subpage-help">${locked?'This Flashback Draft has started, so only its end date can change.'
-          :`Choose a Live set that can fill all eight picks. Start after today and run up to ${esc(data.max_days)} days.`}</p>
         <form id="flashback-form" class="filters">
-          <label>Set<select name="set_id" required ${locked?'disabled':''}><option value="">Choose a set</option>${setOptions.map(s=>`<option value="${esc(s.set_id)}"${s.set_id===values.set_id?' selected':''}>${esc(s.set_name)}</option>`).join('')}</select></label>
+          <label>Set<select name="set_id" required ${locked?'disabled':''}><option value="">Choose a Live set</option>${setOptions.map(s=>`<option value="${esc(s.set_id)}"${s.set_id===values.set_id?' selected':''}>${esc(s.set_name)}</option>`).join('')}</select></label>
           <label>Name in title<input name="short_name" required maxlength="40" value="${esc(values.short_name)}" placeholder="Avatar" ${locked?'disabled':''}></label>
           <label>Start date (Pacific)<input name="start" type="date" required value="${esc(values.start)}" min="${esc(nextDay(data.today))}" ${locked?'disabled':''}></label>
           <label>End date (Pacific)<input name="end" type="date" required value="${esc(values.end)}" min="${esc(locked?data.today:nextDay(data.today))}"></label>
@@ -69,8 +66,8 @@ export async function renderFlashbackAdmin(root,request) {
     const form=root.querySelector('#flashback-form');
     if(form) {
       const preview=root.querySelector('#flashback-preview');
-      const show=()=>{const f=new FormData(form),name=String(f.get('short_name')??event?.short_name??'').trim(),start=String(f.get('start')||event?.start||''),end=String(f.get('end')||'');
-        preview.textContent=name?`Players see Flashback Draft: ${name}${start&&end&&end>=start?`, ${flashbackDates(start,end)}`:''}.`:'';};
+      const show=()=>{const name=String(new FormData(form).get('short_name')??event?.short_name??'').trim();
+        preview.textContent=name?`Players see “Flashback Draft: ${name}”.`:'';};
       form.oninput=show;show();
       form.onsubmit=submit=>{
         submit.preventDefault();
@@ -78,7 +75,7 @@ export async function renderFlashbackAdmin(root,request) {
         const next={set_id:locked?event.set_id:String(f.get('set_id')||''),short_name:locked?event.short_name:String(f.get('short_name')||''),
           start:locked?event.start:String(f.get('start')||''),end:String(f.get('end')||'')};
         form.querySelectorAll('button').forEach(b=>{b.disabled=true;});
-        status.textContent=event?'Saving…':'Checking the set and saving…';
+        status.textContent='Saving…';
         void save(event?`${API}/${encodeURIComponent(event.id)}`:API,event?{event:next,expected_revision:event.revision}:{event:next},
           event?'Flashback Draft saved.':'Flashback Draft added.');
       };

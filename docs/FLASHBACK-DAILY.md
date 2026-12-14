@@ -5,8 +5,8 @@ it only on those days.
 
 ## Calendar
 
-The calendar is in `public.pack1_flashback_events` and is managed in Admin under
-**Flashback Drafts** (`/admin/?area=flashback`). Every administrator can view it;
+The calendar is in `public.pack1_flashback_events` and is managed in Admin from
+**Sets & Data** → **Flashback Drafts** (`/admin/?area=flashback`). Every administrator can view it;
 only the Owner can add, edit or delete an event. Each change is recorded in
 `public.pack1_flashback_event_changes`. Nothing fetches or reconciles Arena's
 calendar.
@@ -33,8 +33,8 @@ Rules the server and database enforce:
   change.
 - Servers cache the calendar for up to a minute.
 
-The Admin page shows, for each started event, how many of its days so far have a
-generated Daily. Fewer than expected means the Daily job needs checking.
+For each started event, the Admin page shows how many of its days so far have a
+generated Daily.
 
 If the calendar can't be read, the three standing Dailies still generate and the
 Flashback Draft is reported as failed for that day.
