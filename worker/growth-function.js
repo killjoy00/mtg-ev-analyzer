@@ -32,6 +32,7 @@ import {DAILY_SOCIAL_TRIGGER_NAME,dispatchDailySocialFromNeon} from './daily-soc
 import {reconcilePatreonWatchdog} from './patreon-reconciliation-watchdog.mjs';
 import {reconcilePlayerCacheWatchdog,reconcileFilteredPracticeWatchdog} from './player-cache-watchdog.mjs';
 import {inspectLaunchCoverageFreshness} from './launch-watcher-stale.mjs';
+import {SITE_MONITOR_TRIGGER_NAME,runSiteMonitor} from './site-monitor.mjs';
 import {reconcileLaunchWatcherAlert} from './launch-watcher-alert.mjs';
 import {launchWatcherRecoveryConfigured,launchWatcherRecoveryNeedsUrgentAlert,reconcileLaunchWatcherCadence,reconcileLaunchWatcherDispatch} from './launch-watcher-dispatch.mjs';
 import {campaignLinkPublishConfigured,handleCampaignLinkPublish} from './campaign-link-publish.mjs';
@@ -56,6 +57,7 @@ const MOBILE_GOOGLE_RETURN='packone://account';
 const PROFILE_KEY_RE = /^[a-f0-9]{16}$/;
 const DAILY_RUN_ID_RE = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const DELETION_TRIGGER_NAMES=new Set(['pack1-account-deletion-maintenance']);
+const SITE_MONITOR_TRIGGER_NAMES=new Set([SITE_MONITOR_TRIGGER_NAME]);
 const PLAY_TRIGGER_NAMES=new Set(['pack1-google-play-fast','pack1-google-play-discovery']);
 // Initialization is local only: no provider network call until a verified route.
 const PLAY_RUNTIME=createGooglePlayRuntime();
@@ -2229,6 +2231,21 @@ async function launchWatcherSignal(trigger,response) {
     launch_watcher_recovery:recoveryDispatch||{action:'failed',reason:'dispatch_state_failed'},
   },503);
 }
+// Independent packone.pro monitor (see worker/site-monitor.mjs). Read-only;
+// always answers 200 so a website incident never causes trigger retries.
+async function handleSiteMonitor(request) {
+  if(request.method!=='POST'||!neonTriggerInvocationHeader(request))
+    throw Object.assign(Error('Site monitor trigger identity denied'),{status:403});
+  const body=await readJson(request);
+  verifyNeonScheduleTrigger(request,body,{names:SITE_MONITOR_TRIGGER_NAMES});
+  const result=await runSiteMonitor({query});
+  const log={event:'site_monitor',ok:result.ok,status:result.status,category:result.category,
+    failures:result.failures.slice(0,5).map(failure=>failure.category+':'+failure.check),
+    manifest:result.website?.manifest??null,files_checked:result.website?.files_checked??null,browser:result.browser,
+    emailed:result.emailed,email_error:result.email_error,release_commit:releaseMetadata().release_commit};
+  if(result.ok&&!result.email_error)console.log(JSON.stringify(log));else console.error(JSON.stringify(log));
+  return json(result);
+}
 async function handleDailySocialDispatch(request) {
   if(request.method!=='POST'||!neonTriggerInvocationHeader(request))
     throw Object.assign(Error('Daily social trigger identity denied'),{status:403});
@@ -2629,6 +2646,7 @@ async function route(request) {
   }
   if (url.pathname === '/internal/account-deletion-maintenance') return handleDeletionMaintenance(request);
   if (url.pathname === '/internal/daily-social-dispatch') return handleDailySocialDispatch(request);
+  if (url.pathname === '/internal/site-monitor') return handleSiteMonitor(request);
   if(url.pathname==='/v1/admin/patreon-weekly'||url.pathname==='/v1/weekly-publisher')
     return weeklyPublisherRoute(request,{query,json,readJson,authAdmin:adminAccountIdentity});
   if (url.pathname === '/internal/results-email'||url.pathname === '/v1/admin/results-campaigns')
@@ -2737,7 +2755,7 @@ async function route(request) {
 
 export default {
   async fetch(request) {
-    const internalMaintenance=new Set(['/internal/account-deletion-maintenance','/internal/account-deletion-maintenance-status','/internal/daily-reminders','/internal/daily-social-dispatch','/internal/results-email','/internal/google-play-maintenance']).has(new URL(request.url).pathname);
+    const internalMaintenance=new Set(['/internal/account-deletion-maintenance','/internal/account-deletion-maintenance-status','/internal/daily-reminders','/internal/daily-social-dispatch','/internal/site-monitor','/internal/results-email','/internal/google-play-maintenance']).has(new URL(request.url).pathname);
     if(!internalMaintenance){const denied=guardIngress(request);if(denied)return denied;}
     try {
       return withCors(await observedRoute(request,'growth',route), request);

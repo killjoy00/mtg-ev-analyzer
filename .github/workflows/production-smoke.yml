@@ -3,8 +3,10 @@ name: production smoke
 on:
   push:
     branches: [main]
+  # GitHub's built-in "pages build and deployment" run never delivered this
+  # event (0 of 100 recorded runs). The repository-owned deploy workflow does.
   workflow_run:
-    workflows: ["pages build and deployment"]
+    workflows: ["Pages deploy"]
     types: [completed]
   workflow_dispatch:
   schedule:

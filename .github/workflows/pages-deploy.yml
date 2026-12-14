@@ -1,0 +1,293 @@
+name: Pages deploy
+run-name: "Pages ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'publish-if-changed' }} ${{ github.event_name == 'workflow_dispatch' && inputs.commit || github.sha }}"
+
+# Publishes packone.pro from GitHub Actions. Replaces GitHub's automatic
+# branch publishing, which republished the whole site on every push to main
+# (the December 13, 2026 outage was one of those republications). See
+# docs/WEBSITE-OPERATIONS.md.
+#
+# Every push to main builds the site, but it is published only when the built
+# files differ from what production serves. The decision compares content
+# hashes of the actual Jekyll output, not changed paths, so renames,
+# deletions, mixed commits and very large changes cannot be missed and
+# changes that do not reach the site (mobile, backend, docs, store artwork)
+# never publish.
+#
+# Manual runs (Actions > Pages deploy > Run workflow, from main):
+#   publish-if-changed  same as a push.
+#   republish           publish current main even if nothing changed. Use to
+#                       recover from a corrupt or partly served publication.
+#   rollback            publish an earlier main commit (commit input).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'What to do'
+        type: choice
+        options: [publish-if-changed, republish, rollback]
+        default: publish-if-changed
+        required: true
+      commit:
+        description: 'rollback only: full 40-character main commit SHA to publish'
+        type: string
+        default: ''
+        required: false
+      reason:
+        description: 'Why this manual run is needed (shown in the run summary)'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+# One production publication at a time, never cancelled midway. A newer run
+# waits; the build job also skips commits that are no longer main's head, so
+# an older run cannot replace a newer release.
+concurrency:
+  group: pages-production
+  cancel-in-progress: false
+
+env:
+  SITE_ORIGIN: https://packone.pro
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      pages: read
+    outputs:
+      commit: ${{ steps.target.outputs.commit }}
+      deploy: ${{ steps.decide.outputs.deploy }}
+      content: ${{ steps.manifest.outputs.content }}
+      artifact: ${{ steps.decide.outputs.artifact }}
+    steps:
+      - name: Resolve the commit to publish
+        id: target
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          MODE: ${{ inputs.mode }}
+          REQUESTED: ${{ inputs.commit }}
+          REASON: ${{ inputs.reason }}
+        run: |
+          set -euo pipefail
+          main="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          if [ "$EVENT" = push ]; then
+            commit="$GITHUB_SHA"
+          elif [ "$MODE" = rollback ]; then
+            if ! printf '%s' "$REQUESTED" | grep -Eq '^[0-9a-f]{40}$'; then
+              echo "::error::rollback needs the full 40-character commit SHA"; exit 1
+            fi
+            commit="$REQUESTED"
+          else
+            if [ -n "$REQUESTED" ]; then echo "::error::commit is only used by rollback"; exit 1; fi
+            commit="$main"
+          fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "main=$main" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Pages ${MODE:-publish-if-changed}"
+            echo "- Commit: \`$commit\`"
+            echo "- Main head: \`$main\`"
+            if [ "$EVENT" = workflow_dispatch ]; then echo "- Requested by: $GITHUB_ACTOR"; echo "- Reason: ${REASON//[$'\r\n']/ }"; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Tooling (this workflow's scripts) always comes from current main; the
+      # site source is the commit being published, so a rollback to a commit
+      # older than these scripts still builds and verifies the same way.
+      - name: Checkout tooling
+        uses: actions/checkout@v4
+      - name: Checkout site source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.target.outputs.commit }}
+          path: site
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Rollback target must be on main
+        if: inputs.mode == 'rollback'
+        working-directory: site
+        env:
+          COMMIT: ${{ steps.target.outputs.commit }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor "$COMMIT" origin/main || { echo "::error::$COMMIT is not on main"; exit 1; }
+
+      # Same action commit as GitHub's built-in Pages build, so the output is
+      # byte-identical to what branch publishing produced.
+      - name: Build with Jekyll
+        uses: actions/jekyll-build-pages@44a6e6beabd48582f863aeeb6cb2151cc1716697 # v1
+        with:
+          source: ./site
+          destination: ./_site
+
+      - name: Verify Jekyll bytes, routes and excluded source
+        run: |
+          set -euo pipefail
+          sudo chown -R "$(id -u):$(id -g)" _site
+          # The published commit's own allowlist and tracked files are the
+          # reference for its Jekyll output (also correct for a rollback).
+          (cd site && node scripts/check-pages-jekyll-parity.mjs ../_site)
+          mkdir -p artifacts && cp site/artifacts/pages-release-parity.json artifacts/
+
+      - name: Write the site manifest
+        id: manifest
+        run: |
+          set -euo pipefail
+          summary="$(node scripts/pages-site-manifest.mjs write _site)"
+          echo "$summary"
+          echo "content=$(printf '%s' "$summary" | node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0,"utf8")).content_sha256)')" >> "$GITHUB_OUTPUT"
+
+      - name: Decide whether to publish
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          MODE: ${{ inputs.mode || 'publish-if-changed' }}
+          COMMIT: ${{ steps.target.outputs.commit }}
+          MAIN: ${{ steps.target.outputs.main }}
+          CONTENT: ${{ steps.manifest.outputs.content }}
+        run: |
+          set -euo pipefail
+          echo "artifact=github-pages-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+          skip() { echo "deploy=false" >> "$GITHUB_OUTPUT"; echo "- Not published: $1" >> "$GITHUB_STEP_SUMMARY"; echo "$1"; exit 0; }
+          source_type="$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)"
+          if [ "$source_type" != workflow ]; then
+            skip "Pages source is '$source_type', so GitHub's branch publishing is still live. This run validated the build only."
+          fi
+          if [ "$MODE" != rollback ] && [ "$COMMIT" != "$MAIN" ]; then
+            skip "main has moved on to $MAIN; the run for that commit publishes instead."
+          fi
+          if [ "$MODE" = publish-if-changed ]; then
+            live="$(node --input-type=module -e "import {liveManifestHash} from './scripts/verify-pages-deployment.mjs'; console.log(await liveManifestHash({origin:process.env.SITE_ORIGIN,token:'decide-'+process.env.GITHUB_RUN_ID})||'none')")"
+            echo "Live content: $live"
+            echo "Built content: $CONTENT"
+            if [ "$live" = "$CONTENT" ]; then
+              skip "production already serves exactly this content ($CONTENT)."
+            fi
+          fi
+          echo "deploy=true" >> "$GITHUB_OUTPUT"
+          echo "- Publishing content \`$CONTENT\`" >> "$GITHUB_STEP_SUMMARY"
+
+      # Validate the replacement site on its own, never against production:
+      # a broken production site must not block the release that repairs it.
+      - name: Install browser
+        if: steps.decide.outputs.deploy == 'true'
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: Browser-check the built site in isolation
+        if: steps.decide.outputs.deploy == 'true'
+        run: |
+          set -euo pipefail
+          nohup python -m http.server 4174 --directory _site >/tmp/pages-build-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:4174/ -o /dev/null
+          node tests/pages-preview-browser-smoke.mjs
+          node scripts/site-browser-check.mjs --origin http://127.0.0.1:4174 --no-api --out artifacts/site-browser-check-build
+
+      - name: Upload Pages artifact
+        if: steps.decide.outputs.deploy == 'true'
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+        with:
+          # Unique per attempt: a rerun can never find two same-name artifacts.
+          name: ${{ steps.decide.outputs.artifact }}
+          path: _site/
+          retention-days: 7
+
+      - name: Upload manifest for verification
+        if: steps.decide.outputs.deploy == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: site-manifest-${{ github.run_id }}-${{ github.run_attempt }}
+          path: _site/site-manifest.json
+          retention-days: 30
+
+      - name: Upload build reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pages-build-reports-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
+        with:
+          artifact_name: ${{ needs.build.outputs.artifact }}
+
+  # GitHub reporting success is not evidence of a working site. Prove that
+  # production serves every file byte for byte and that the site works.
+  verify:
+    needs: [build, deploy]
+    if: needs.deploy.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: site-manifest-${{ github.run_id }}-${{ github.run_attempt }}
+          path: manifest
+      - name: Production serves every deployed file byte for byte
+        run: node scripts/verify-pages-deployment.mjs --site manifest --token "run-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" --deadline-seconds 600
+      - name: Public routes, legal and mobile files, private source excluded
+        run: node scripts/verify-pages-production.mjs --enforce
+      - name: Install browser
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Production website initializes with three Dailies
+        run: node scripts/site-browser-check.mjs --origin "$SITE_ORIGIN" --out artifacts/site-browser-check
+      - name: Summarize
+        if: always()
+        run: |
+          {
+            if [ "${{ job.status }}" = success ]; then
+              echo "### Production verified"
+              echo "All files match content \`${{ needs.build.outputs.content }}\`; the homepage, Dailies, Practice, leaderboard and account entry points work."
+            else
+              echo "### Production verification FAILED"
+              echo "Follow docs/WEBSITE-OPERATIONS.md: recover with a republish run, then confirm it verifies."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload verification reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pages-verify-reports-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/
+          if-no-files-found: ignore
+          retention-days: 30

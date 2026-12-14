@@ -1,0 +1,56 @@
+name: Website browser check
+# Read-only browser check of packone.pro: the homepage starts, three Dailies
+# render, and Practice, leaderboard and account entry points work. See
+# scripts/site-browser-check.mjs. It makes only GET requests (no sessions,
+# picks, analytics or ads), so it creates no player data.
+#
+# GitHub may delay or drop scheduled runs, so this is not the primary alarm:
+# the backend website monitor (worker/site-monitor.mjs, every five minutes
+# from Neon) reads this workflow's latest result and owns alerting. A failed
+# run here is retried once before it counts.
+on:
+  schedule:
+    - cron: '4,14,24,34,44,54 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/site-browser-check.mjs'
+      - '.github/workflows/site-browser-check.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-browser-check
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install browser
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Check production in a browser
+        run: |
+          set -uo pipefail
+          if node scripts/site-browser-check.mjs --out artifacts/site-browser-check; then exit 0; fi
+          echo "First attempt failed; retrying once in 60 seconds."
+          sleep 60
+          node scripts/site-browser-check.mjs --out artifacts/site-browser-check-retry
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: site-browser-check-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/
+          if-no-files-found: ignore
+          retention-days: 7

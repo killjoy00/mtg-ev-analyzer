@@ -162,6 +162,8 @@
         "worker/daily-peer-stats.mjs",
         "worker/daily-social-dispatch.mjs",
         "worker/launch-watcher-*.mjs",
+        "worker/site-monitor.mjs",
+        "worker/site-integrity.mjs",
         "scripts/run-player-daily-precompute.sh",
         "scripts/packone-materialize-player-daily.mjs",
         "scripts/packone-player-difficulty-env-inventory.mjs",
