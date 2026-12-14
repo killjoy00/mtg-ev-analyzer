@@ -51,6 +51,13 @@ export const NEON_SCHEDULERS=Object.freeze([
     function_path:'/internal/results-email',
     schedule:Object.freeze({cron:'*/10 * * * *'}),
   }),
+  // Independent website monitor (worker/site-monitor.mjs), every five minutes.
+  Object.freeze({
+    name:'pack1-site-monitor',
+    function_slug:'pack1growth',
+    function_path:'/internal/site-monitor',
+    schedule:Object.freeze({cron:'1,6,11,16,21,26,31,36,41,46,51,56 * * * *'}),
+  }),
 ]);
 
 // Billing is a separate opt-in inventory. A core scheduler rollout or

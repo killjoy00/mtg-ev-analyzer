@@ -3,6 +3,10 @@ on:
   pull_request:
     paths:
       - '_config.yml'
+      - 'scripts/pages-site-manifest.mjs'
+      - 'scripts/verify-pages-deployment.mjs'
+      - 'scripts/site-browser-check.mjs'
+      - '.github/workflows/pages-deploy.yml'
       - 'scripts/build-pages-preview.mjs'
       - 'scripts/check-pages-jekyll-parity.mjs'
       - '.github/workflows/pages-release-gate.yml'
@@ -36,6 +40,10 @@ on:
     branches: [main]
     paths:
       - '_config.yml'
+      - 'scripts/pages-site-manifest.mjs'
+      - 'scripts/verify-pages-deployment.mjs'
+      - 'scripts/site-browser-check.mjs'
+      - '.github/workflows/pages-deploy.yml'
       - 'scripts/build-pages-preview.mjs'
       - 'scripts/check-pages-jekyll-parity.mjs'
       - '.github/workflows/pages-release-gate.yml'
@@ -97,7 +105,13 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/check-pages-jekyll-parity.mjs _site
-      - name: Verify current public site compatibility (read-only baseline)
+      # Advisory only. This compares against the live site, so while
+      # production is broken it fails for reasons unrelated to the change
+      # under review; on December 13, 2026 that blocked the website fix.
+      # The change itself is judged by the parity check above and the
+      # browser acceptance below, both on this change's own Jekyll output.
+      - name: Verify current public site compatibility (read-only baseline, advisory)
+        continue-on-error: true
         run: node scripts/verify-pages-production.mjs --baseline
       - name: Upload parity report
         if: always()
@@ -133,3 +147,32 @@ jobs:
             node --import ./tests/e2e-production-guard.mjs "$spec"
             echo "::endgroup::"
           done
+      - name: Website checks detect a corrupt publication (isolated fixture)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Healthy build must pass the read-only browser check.
+          nohup python -m http.server 4175 --directory _site >/tmp/pack1-healthy.log 2>&1 &
+          healthy=$!
+          # The December 13 failure: files served with empty bodies.
+          sudo cp -r _site /tmp/corrupt-site && sudo chown -R "$(id -u)" /tmp/corrupt-site
+          : > /tmp/corrupt-site/bootstrap.mjs
+          : > /tmp/corrupt-site/patreon-policy.mjs
+          nohup python -m http.server 4176 --directory /tmp/corrupt-site >/tmp/pack1-corrupt.log 2>&1 &
+          corrupt=$!
+          trap 'kill "$healthy" "$corrupt" || true' EXIT
+          curl --fail --silent --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:4175/ -o /dev/null
+          curl --fail --silent --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:4176/ -o /dev/null
+          node scripts/site-browser-check.mjs --origin http://127.0.0.1:4175 --no-api --out artifacts/fixture-healthy
+          if node scripts/site-browser-check.mjs --origin http://127.0.0.1:4176 --no-api --out artifacts/fixture-corrupt; then
+            echo "::error::The browser check did not detect empty JavaScript"; exit 1
+          fi
+          node -e "const r=require('./artifacts/fixture-corrupt/report.json');const want=['static_resource','js_init','daily_content'];for(const c of want)if(!r.failures.some(f=>f.category===c))throw Error('missing '+c);console.log('Corrupt fixture detected:',r.category)"
+          # Byte verification must reject the corrupt copy and accept the healthy one.
+          sudo chown -R "$(id -u):$(id -g)" _site
+          node scripts/pages-site-manifest.mjs write _site >/dev/null
+          cp _site/site-manifest.json /tmp/corrupt-site/site-manifest.json
+          node scripts/verify-pages-deployment.mjs --site _site --origin http://127.0.0.1:4175 --deadline-seconds 0
+          if node scripts/verify-pages-deployment.mjs --site _site --origin http://127.0.0.1:4176 --deadline-seconds 0; then
+            echo "::error::Byte verification did not detect empty JavaScript"; exit 1
+          fi

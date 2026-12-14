@@ -90,6 +90,10 @@ Pages publication-surface reduction, **not removal of repository access**.
 
 ### Rollback and limitations
 
+Since December 2026 the site is published by the **Pages deploy** workflow, not
+GitHub's branch publisher. Republish, rollback and verification procedures are in
+[Website operations](WEBSITE-OPERATIONS.md).
+
 If the new Pages output causes a regression, revert the release PR's
 `_config.yml` exclusion additions (restoring `include: [\".well-known\"]`)
 and allow GitHub Pages to rebuild from main. Confirm Pages deploy, the
