@@ -1,25 +1,56 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {FLASHBACK_EVENTS,flashbackEventOn,nextFlashbackEvent,flashbackTitle,selectFlashbackDaily} from '../worker/flashback-daily.mjs';
+import {FLASHBACK_EVENTS_SQL,flashbackEventFromRow,flashbackEventOn,flashbackEventFor,nextFlashbackEvent,flashbackTitle,
+  selectFlashbackDaily,loadFlashbackEvents,clearFlashbackEventCache,FLASHBACK_CACHE_MS} from '../worker/flashback-daily.mjs';
 import {customPracticeCoverage,flashbackRunShape} from '../worker/draft-run-selection.mjs';
 
-test('owner-approved January dates, no overlaps or gaps',()=>{
-  assert.deepEqual(FLASHBACK_EVENTS.map(e=>[e.setId,e.start,e.end]),[
-    ['tla','2027-01-05','2027-01-11'],['dsk','2027-01-12','2027-01-18'],
-    ['lci','2027-01-19','2027-01-25'],['fin','2027-01-26','2027-02-01']]);
-  assert.deepEqual(FLASHBACK_EVENTS.map(flashbackTitle),['Flashback Draft: Avatar','Flashback Draft: Duskmourn',
+// The January rows migration 0114 seeds; Admin manages later events.
+const JANUARY=[['tla','Avatar','2027-01-05','2027-01-11'],['dsk','Duskmourn','2027-01-12','2027-01-18'],
+  ['lci','The Lost Caverns of Ixalan','2027-01-19','2027-01-25'],['fin','Final Fantasy','2027-01-26','2027-02-01']]
+  .map(([set_id,short_name,starts_on,ends_on],i)=>({id:`e${i}`,revision:1,set_id,short_name,starts_on,ends_on}));
+const EVENTS=JANUARY.map(flashbackEventFromRow);
+// Answers the calendar read and, when given, the Live-set read.
+const calendarQuery=(rows=JANUARY,live=null)=>async sql=>{
+  if(sql===FLASHBACK_EVENTS_SQL)return {rows};
+  assert.ok(live,'unexpected query '+sql.slice(0,40));
+  assert.match(sql,/^SELECT p\.set_id,p\.release_date/);
+  return {rows:live.map(set_id=>({set_id,status:'Live',regular_run:true,release_date:'2025-01-01'}))};
+};
+test.beforeEach(()=>clearFlashbackEventCache());
+
+test('migration 0114 seeds the owner-approved January dates with no overlaps or gaps',async()=>{
+  const sql=(await import('node:fs')).readFileSync('migrations/0114_flashback_events.sql','utf8');
+  for(const row of JANUARY)assert.ok(sql.includes(`'${row.set_id}','${row.short_name}','${row.starts_on}','${row.ends_on}'`),row.set_id);
+  assert.match(sql,/EXCLUDE USING gist\s*\(daterange\(starts_on,ends_on,'\[\]'\) WITH &&\)/);
+  assert.deepEqual(EVENTS.map(flashbackTitle),['Flashback Draft: Avatar','Flashback Draft: Duskmourn',
     'Flashback Draft: The Lost Caverns of Ixalan','Flashback Draft: Final Fantasy']);
 });
-test('inclusive Pacific game days',()=>{
-  assert.equal(flashbackEventOn('2027-01-04'),null);
-  assert.equal(flashbackEventOn('2027-01-05').setId,'tla');
-  assert.equal(flashbackEventOn('2027-01-11').setId,'tla');
-  assert.equal(flashbackEventOn('2027-01-12').setId,'dsk');
-  assert.equal(flashbackEventOn('2027-02-01').setId,'fin');
-  assert.equal(flashbackEventOn('2027-02-02'),null);
-  assert.equal(nextFlashbackEvent('2027-01-05').setId,'dsk');
-  assert.equal(nextFlashbackEvent('2027-01-26'),null);
-  assert.throws(()=>flashbackEventOn('2027-01-05',[...FLASHBACK_EVENTS,{setId:'x',start:'2027-01-05',end:'2027-01-05'}]));
+test('inclusive Pacific game days',async()=>{
+  assert.equal(flashbackEventOn('2027-01-04',EVENTS),null);
+  assert.equal(flashbackEventOn('2027-01-05',EVENTS).setId,'tla');
+  assert.equal(flashbackEventOn('2027-01-11',EVENTS).setId,'tla');
+  assert.equal(flashbackEventOn('2027-01-12',EVENTS).setId,'dsk');
+  assert.equal(flashbackEventOn('2027-02-01',EVENTS).setId,'fin');
+  assert.equal(flashbackEventOn('2027-02-02',EVENTS),null);
+  assert.equal(nextFlashbackEvent('2027-01-05',EVENTS).setId,'dsk');
+  assert.equal(nextFlashbackEvent('2027-01-26',EVENTS),null);
+  assert.throws(()=>flashbackEventOn('2027-01-05',[...EVENTS,{setId:'x',start:'2027-01-05',end:'2027-01-05'}]));
+  assert.equal((await flashbackEventFor(calendarQuery(),'2027-01-19')).shortName,'The Lost Caverns of Ixalan');
+});
+test('Admin changes reach players within the cache window; failed reads are retried',async()=>{
+  let rows=JANUARY,reads=0,clock=0;
+  const query=async()=>{reads++;if(rows===null)throw Error('offline');return {rows};};
+  const now=()=>clock;
+  assert.equal((await loadFlashbackEvents(query,{now})).length,4);
+  rows=JANUARY.slice(0,1);
+  assert.equal((await loadFlashbackEvents(query,{now})).length,4,'cached within the window');
+  clock=FLASHBACK_CACHE_MS;
+  assert.equal((await loadFlashbackEvents(query,{now})).length,1,'refreshed after the window');
+  clearFlashbackEventCache();rows=null;
+  await assert.rejects(loadFlashbackEvents(query,{now}),/offline/);
+  rows=JANUARY;
+  assert.equal((await loadFlashbackEvents(query,{now})).length,4,'a failure is never cached');
+  assert.equal(reads,4);
 });
 
 const groups=(set,picks)=>picks.flatMap(pick=>['medium','hard'].map(band=>({set_id:set,pick_number:pick,band,sources:20})));
@@ -32,10 +63,7 @@ test('a set without P1P1 runs P1P2 to P1P9 like Cube; one with P1P1 runs P1P1 to
   assert.throws(()=>flashbackRunShape('tla',customPracticeCoverage(groups('tla',[2,3,4,5,6,7,8])),[]),/P1P9/);
 });
 
-const liveQuery=sets=>async sql=>{
-  assert.match(sql,/^SELECT p\.set_id,p\.release_date/);
-  return {rows:sets.map(set_id=>({set_id,status:'Live',regular_run:true,release_date:'2025-01-01'}))};
-};
+const liveQuery=sets=>calendarQuery(JANUARY,sets);
 const run=(set,first)=>Array.from({length:8},(_,i)=>({set_id:set,pack_number:1,pick_number:first+i,source_draft_hash:`s${i}`,puzzle_id:`p${i}`}));
 test('selects only the scheduled set, never a substitute',async()=>{
   let call;
@@ -55,15 +83,22 @@ test('selects only the scheduled set, never a substitute',async()=>{
   await assert.rejects(selectFlashbackDaily(liveQuery(['tla']),'2027-01-05',{version:'v',selector:thin}),e=>e.status===503&&/coverage/.test(e.message));
 });
 
-test('the daily job adds the Flashback Draft only on its days',async()=>{
-  const {dailyEnvironmentsOn,generateDailyEnvironmentResults}=await import('../worker/daily-generation-results.mjs');
-  assert.deepEqual(dailyEnvironmentsOn('2027-01-04'),['mixed','powered-cube','latest']);
-  assert.deepEqual(dailyEnvironmentsOn('2027-01-05'),['mixed','powered-cube','latest','flashback']);
-  assert.deepEqual(dailyEnvironmentsOn('2027-02-02'),['mixed','powered-cube','latest']);
-  const seen=[];
-  const results=await generateDailyEnvironmentResults('2027-01-05',async(day,environment)=>{seen.push(environment);return {created:true};});
-  assert.deepEqual(seen,['mixed','powered-cube','latest','flashback']);
-  assert.ok(results.every(r=>r.status==='created'));
+test('the daily job adds the Flashback Draft only on its days, after the standing Dailies',async()=>{
+  const {generateDailyEnvironmentResults}=await import('../worker/daily-generation-results.mjs');
+  const environments=async(day,query=calendarQuery())=>{
+    const seen=[];
+    const results=await generateDailyEnvironmentResults(day,async(d,environment)=>{seen.push(environment);return {created:true};},{query});
+    return {seen,results};
+  };
+  assert.deepEqual((await environments('2027-01-04')).seen,['mixed','powered-cube','latest']);
+  assert.deepEqual((await environments('2027-01-05')).seen,['mixed','powered-cube','latest','flashback']);
+  assert.deepEqual((await environments('2027-02-02')).seen,['mixed','powered-cube','latest']);
+  // An unreadable calendar never blocks the standing Dailies; it is reported.
+  clearFlashbackEventCache();
+  const broken=await environments('2027-01-05',async()=>{throw Object.assign(Error('offline'),{status:503});});
+  assert.deepEqual(broken.seen,['mixed','powered-cube','latest']);
+  assert.deepEqual(broken.results.map(r=>[r.environment,r.status]),[['mixed','created'],['powered-cube','created'],['latest','created'],['flashback','failed']]);
+  assert.equal(broken.results[3].error_class,'availability_error');
 });
 
 test('a published Flashback schedule is never rebuilt',async()=>{

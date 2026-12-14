@@ -1,4 +1,5 @@
 import {handleSponsorshipAdmin} from './sponsorship-admin.mjs';
+import {FLASHBACK_ADMIN_PATH,handleFlashbackAdmin} from './flashback-admin.mjs';
 import {handleLabAdmin} from './lab-editorial.mjs';
 import {youtubeReport} from './youtube-report.mjs';
 import {accountSession} from './account-session.mjs';
@@ -618,6 +619,7 @@ export async function handleAdmin(request,query,readJson) {
     if(process.env.PACK1_SPONSORSHIP_ADMIN_ENABLED!=='1')fail('Not found.',404);
     return handleSponsorshipAdmin(request,query,readJson,id,role);
   }
+  if(url.pathname===FLASHBACK_ADMIN_PATH||url.pathname.startsWith(FLASHBACK_ADMIN_PATH+'/'))return handleFlashbackAdmin(request,query,readJson,id,role);
   if(url.pathname==='/v1/admin/lab'||url.pathname==='/v1/admin/lab/review')return handleLabAdmin(request,query,readJson,id,role);
   if(url.pathname.startsWith('/v1/admin/team'))
     return handleAdminTeam(request,query,readJson,id,role);

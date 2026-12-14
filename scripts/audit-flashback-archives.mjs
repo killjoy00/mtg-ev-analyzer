@@ -1,12 +1,14 @@
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
-import calendar from '../data/flashback-calendar.json' with {type:'json'};
 import catalog from '../corpus/draft-run/catalog.json' with {type:'json'};
 import {CORPUS_THRESHOLDS} from '../corpus-quality.mjs';
 
 // Archive inventory only. Never interpret historical rows as serving eligibility.
 console.log('Historical inventory only',catalog.model_version);
-for(const {setId} of calendar.events) {
+// Set IDs to audit, e.g. `node scripts/audit-flashback-archives.mjs tla dsk`.
+// The default is the January 2027 events seeded by migration 0114.
+const setIds=process.argv.slice(2).length?process.argv.slice(2):['tla','dsk','lci','fin'];
+for(const setId of setIds) {
   const entry=catalog.sets.find(s=>s.id===setId);
   if(!entry?.source_archive?.url.endsWith(`.${setId.toUpperCase()}.PremierDraft.csv.gz`))
     throw Error('Missing matching Premier archive for '+setId);

@@ -68,9 +68,92 @@ async function checkSponsorshipEditor(browser){
     assert.deepEqual(errors,[]);
   }finally{await context.close();}
 }
+// Exercise the Flashback calendar with a fixture API: readable Pacific dates,
+// generated-day status, Owner-only editing and revision-checked writes.
+async function checkFlashbackCalendar(browser){
+  const context=await browser.newContext({timezoneId:'Asia/Tokyo',viewport:{width:390,height:844}});
+  try{
+    const page=await context.newPage(),errors=[];
+    page.on('pageerror',error=>errors.push(error.message));
+    await page.goto('http://127.0.0.1:4173/sponsorship-config.js');
+    const render=async(role)=>{
+      await page.setContent('<main id="fixture"></main>');
+      await page.evaluate(async role=>{
+        const {renderFlashbackAdmin}=await import('/admin/flashback.mjs');
+        const owner=role==='owner',ev=(n,o)=>({id:'5a1f4e2c-0b7d-4c1e-9a3f-1808a000000'+n,revision:1,status:'upcoming',days_so_far:0,generated_days:0,
+          can_change:owner?{details:true,end:true,delete:true}:{details:false,end:false,delete:false},updated_at:'2026-12-14T00:00:00Z',...o});
+        let events=[
+          ev(1,{set_id:'tla',short_name:'Avatar',title:'Flashback Draft: Avatar',start:'2027-01-05',end:'2027-01-11',status:'running',days:7,days_so_far:3,generated_days:2,can_change:owner?{details:false,end:true,delete:false}:{details:false,end:false,delete:false}}),
+          ev(2,{set_id:'dsk',short_name:'Duskmourn',title:'Flashback Draft: Duskmourn',start:'2027-01-12',end:'2027-01-18',days:7}),
+        ];
+        window.__flashbackWrites=[];
+        const view=()=>({today:'2027-01-07',can_edit:owner,max_days:28,events,sets:[{set_id:'tla',set_name:'Avatar: The Last Airbender'},{set_id:'dsk',set_name:'Duskmourn: House of Horror'},{set_id:'fin',set_name:'Final Fantasy'}]});
+        await renderFlashbackAdmin(document.getElementById('fixture'),async(path,body)=>{
+          if(!body)return view();
+          window.__flashbackWrites.push({path,body});
+          if(path.endsWith('/delete')){events=events.filter(e=>!path.includes(e.id));return view();}
+          if(body.event.set_id==='fin'&&body.event.start==='2027-01-14')throw Object.assign(Error('These dates overlap another Flashback Draft. Choose different dates.'),{status:409});
+          const id=path.split('/')[4];
+          if(id)events=events.map(e=>e.id===id?{...e,...body.event,revision:e.revision+1}:e);
+          else events=[...events,ev(3,{...body.event,title:'Flashback Draft: '+body.event.short_name,days:7})];
+          return view();
+        });
+      },role);
+      await page.getByRole('heading',{name:'Flashback Drafts'}).waitFor();
+    };
+    await render('admin');
+    const table=await page.locator('table').innerText();
+    assert.match(table,/Jan 5 – 11, 2027/);
+    assert.match(table,/Running · 2 of 3 days generated/);
+    assert.match(table,/Upcoming/);
+    assert.match(table,/Duskmourn: House of Horror/);
+    assert.doesNotMatch(table,/2027-01-|T00:00/);
+    assert.equal(await page.locator('form').count(),0);
+    assert.match(await page.locator('.admin-flashback').innerText(),/Only the Owner can change Flashback Drafts\./);
+
+    await render('owner');
+    await page.getByRole('button',{name:'Change end date'}).click();
+    assert.ok(await page.getByLabel('Set').isDisabled());
+    assert.ok(await page.getByLabel('Start date (Pacific)').isDisabled());
+    const end=page.getByLabel('End date (Pacific)');
+    assert.equal(await end.getAttribute('type'),'date');
+    assert.equal(await end.inputValue(),'2027-01-11');
+    await end.fill('2027-01-10');
+    await page.getByRole('button',{name:'Save changes'}).click();
+    await page.getByText('Flashback Draft saved.',{exact:true}).waitFor();
+    assert.match(await page.locator('table').innerText(),/Jan 5 – 10, 2027/);
+
+    await page.getByLabel('Set').selectOption('fin');
+    await page.getByLabel('Name in title').fill('Final Fantasy');
+    await page.getByLabel('Start date (Pacific)').fill('2027-01-14');
+    await page.getByLabel('End date (Pacific)').fill('2027-01-20');
+    assert.equal(await page.locator('#flashback-preview').innerText(),'Players see “Flashback Draft: Final Fantasy”.');
+    await page.getByRole('button',{name:'Add Flashback Draft'}).click();
+    await page.getByText('These dates overlap another Flashback Draft. Choose different dates.',{exact:true}).waitFor();
+    assert.ok(await page.getByRole('button',{name:'Add Flashback Draft'}).isEnabled());
+    await page.getByLabel('Start date (Pacific)').fill('2027-01-26');
+    await page.getByLabel('End date (Pacific)').fill('2027-02-01');
+    await page.getByRole('button',{name:'Add Flashback Draft'}).click();
+    await page.getByText('Flashback Draft added.',{exact:true}).waitFor();
+    assert.match(await page.locator('table').innerText(),/Jan 26 – Feb 1, 2027/);
+
+    page.once('dialog',dialog=>dialog.accept());
+    await page.getByRole('row',{name:/Duskmourn/}).getByRole('button',{name:'Delete'}).click();
+    await page.getByText('Flashback Draft deleted.',{exact:true}).waitFor();
+    assert.doesNotMatch(await page.locator('table').innerText(),/Duskmourn/);
+    const writes=await page.evaluate(()=>window.__flashbackWrites);
+    assert.deepEqual(writes.map(w=>w.path),[
+      '/v1/admin/flashback/5a1f4e2c-0b7d-4c1e-9a3f-1808a0000001','/v1/admin/flashback','/v1/admin/flashback',
+      '/v1/admin/flashback/5a1f4e2c-0b7d-4c1e-9a3f-1808a0000002/delete']);
+    assert.deepEqual(writes[0].body,{event:{set_id:'tla',short_name:'Avatar',start:'2027-01-05',end:'2027-01-10'},expected_revision:1});
+    assert.deepEqual(writes[3].body,{expected_revision:1});
+    assert.deepEqual(errors,[]);
+  }finally{await context.close();}
+}
 const browser=await chromium.launch(process.env.CI?{headless:true,channel:'chrome'}:{headless:true});
 try {
   await checkSponsorshipEditor(browser);
+  await checkFlashbackCalendar(browser);
   const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto('http://127.0.0.1:4173/admin/');
