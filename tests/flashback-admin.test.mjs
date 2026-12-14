@@ -71,7 +71,7 @@ test('creating an event checks the set can run, saves with an audit row and refr
   const notLive=async()=>{throw Object.assign(Error('The Flashback set is not Live in the current corpus.'),{status:503});};
   await rejects(run(db(),'/v1/admin/flashback',{event:{set_id:'dsk',short_name:'D',start:'2027-03-02',end:'2027-03-08'}},{select:notLive}),422,/not Live/);
   const thin=async()=>{throw Object.assign(Error('The Flashback set lacks complete eight-pick coverage.'),{status:503});};
-  await rejects(run(db(),'/v1/admin/flashback',{event:{set_id:'dsk',short_name:'D',start:'2027-03-02',end:'2027-03-08'}},{select:thin}),422,/all eight picks/);
+  await rejects(run(db(),'/v1/admin/flashback',{event:{set_id:'dsk',short_name:'D',start:'2027-03-02',end:'2027-03-08'}},{select:thin}),422,/doesn’t have enough picks for a Daily/);
   const overlap=db({writeError:Object.assign(Error('conflicting key value'),{code:'23P01'})});
   await rejects(run(overlap,'/v1/admin/flashback',{event:{set_id:'dsk',short_name:'D',start:'2027-03-02',end:'2027-03-08'}}),409,/overlap/);
 });
