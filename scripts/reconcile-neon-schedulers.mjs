@@ -51,12 +51,13 @@ export const NEON_SCHEDULERS=Object.freeze([
     function_path:'/internal/results-email',
     schedule:Object.freeze({cron:'*/10 * * * *'}),
   }),
-  // Independent website monitor (worker/site-monitor.mjs), every five minutes.
+  // Independent website monitor (worker/site-monitor.mjs), every fifteen minutes
+  // (owner cost/latency choice, December 14, 2026: alerts after about 30 minutes).
   Object.freeze({
     name:'pack1-site-monitor',
     function_slug:'pack1growth',
     function_path:'/internal/site-monitor',
-    schedule:Object.freeze({cron:'1,6,11,16,21,26,31,36,41,46,51,56 * * * *'}),
+    schedule:Object.freeze({cron:'1,16,31,46 * * * *'}),
   }),
 ]);
 

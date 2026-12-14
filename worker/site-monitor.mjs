@@ -1,6 +1,6 @@
 // Independent packone.pro website monitor (December 13, 2026 incident).
 //
-// Runs every five minutes from a Neon schedule trigger (pack1-site-monitor),
+// Runs every fifteen minutes from a Neon schedule trigger (pack1-site-monitor),
 // outside GitHub, and checks what players depend on:
 //   dns / tls / connection  reaching packone.pro at all
 //   hosting                 the homepage answers 200 with the real page
