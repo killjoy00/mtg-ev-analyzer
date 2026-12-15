@@ -16,6 +16,10 @@ const RENEW_AFTER_DAYS=1;
 const IDLE=`interval '${ACCOUNT_SESSION_IDLE_DAYS} days'`;
 const MAX=`interval '${ACCOUNT_SESSION_MAX_DAYS} days'`;
 const RENEW_BELOW=`interval '${ACCOUNT_SESSION_IDLE_DAYS-RENEW_AFTER_DAYS} days'`;
+// Only sessions issued with an ordinary lifetime slide. Smoke tests and canaries
+// insert deliberately short-lived sessions (one or two hours, some for Admin);
+// using one must not stretch it to 60 days.
+const RENEWABLE_LIFETIME=`interval '7 days'`;
 // One statement reads the session and, only when renewal is due, extends it.
 // The CASE keeps the deletion guard (which takes the account's advisory lock)
 // off ordinary requests. Under concurrency PostgreSQL re-checks the UPDATE's
@@ -30,6 +34,7 @@ const sessionLookup=columns=>`WITH found AS MATERIALIZED (
       FROM found f
       WHERE r.session_hash=f.session_hash AND r.revoked_at IS NULL AND r.expires_at>now()
         AND CASE WHEN r.expires_at<least(now()+${RENEW_BELOW},r.created_at+${MAX})
+            AND r.expires_at>=r.created_at+${RENEWABLE_LIFETIME}
           THEN pack1_identity_attachment_allowed(r.auth_user_id) ELSE false END
       RETURNING r.expires_at
     )

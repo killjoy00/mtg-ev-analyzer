@@ -182,7 +182,7 @@ test('account sessions slide: 60 days without use, 365 days after sign-in',async
   await accountSession(request(accountCookie(LIVE)),async text=>{sql=text;return {rows:[]};},{required:false});
   assert.match(sql,/UPDATE account_sessions r SET expires_at=least\(now\(\)\+interval '60 days',r\.created_at\+interval '365 days'\)/);
   assert.match(sql,/r\.revoked_at IS NULL AND r\.expires_at>now\(\)/,'revoked or expired sessions are never renewed');
-  assert.match(sql,/CASE WHEN r\.expires_at<least\(now\(\)\+interval '59 days',r\.created_at\+interval '365 days'\)\s+THEN pack1_identity_attachment_allowed\(r\.auth_user_id\) ELSE false END/,
+  assert.match(sql,/CASE WHEN r\.expires_at<least\(now\(\)\+interval '59 days',r\.created_at\+interval '365 days'\)\s+AND r\.expires_at>=r\.created_at\+interval '7 days'\s+THEN pack1_identity_attachment_allowed\(r\.auth_user_id\) ELSE false END/,
     'renewal is throttled, and the deletion guard runs only when renewal is due');
   assert.doesNotMatch(sql,/SET\s+(r\.)?(session_hash|csrf_hash)\s*=/,'renewal never rotates the token or its CSRF proof');
 });

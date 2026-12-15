@@ -109,6 +109,22 @@ try {
   near((await row(d.token)).expires_at,Date.now()+10*DAY,'deleting account expiry unchanged');
   await query('DELETE FROM account_deletion_operations WHERE auth_user_id=$1::uuid',[deleting.user_id]);
 
+  // Deliberately short-lived fixture sessions (smoke tests, canaries, Admin
+  // fixtures) are never stretched by use: they still end on time.
+  const fixture=await issueAccountSession(query,auth);
+  await query(`UPDATE account_sessions SET created_at=now()-interval '30 minutes',expires_at=now()+interval '90 minutes'
+    WHERE session_hash=$1`,[digest(fixture.token)]);
+  a=await accountSession(browser(fixture.token),query);
+  assert.equal(a.renewed,false);
+  near((await row(fixture.token)).expires_at,Date.now()+90*60000,'short-lived fixture expiry unchanged');
+  // A pre-change seven-day session still renews.
+  const legacy=await issueAccountSession(query,auth);
+  await query(`UPDATE account_sessions SET created_at=now()-interval '6 days',expires_at=now()+interval '1 day'
+    WHERE session_hash=$1`,[digest(legacy.token)]);
+  a=await accountSession(native(legacy.token),query);
+  assert.equal(a.renewed,true);
+  near(a.expires_at,Date.now()+60*DAY,'seven-day session renewed');
+
   // Browser cookies: a matching CSRF cookie is re-sent unchanged, with both
   // cookies expiring exactly with the server session.
   const w=await issueAccountSession(query,auth);
