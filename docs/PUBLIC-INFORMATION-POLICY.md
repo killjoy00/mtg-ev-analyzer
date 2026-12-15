@@ -16,7 +16,7 @@ Use concise summaries with safe placeholders. Do not copy private material into 
 
 ## Existing systems
 
-Current production monitoring uses issue #596 as a sanitized coverage watermark. Its availability is part of the recovery design. Separate private incident routing is planned in [issue #1144](https://github.com/killjoy00/mtg-ev-analyzer/issues/1144).
+Current production monitoring uses issue #596 as a sanitized coverage watermark. Its availability is part of the recovery design. Separate private incident routing is planned in [issue #2204](https://github.com/killjoy00/mtg-ev-analyzer/issues/2204).
 
 Do not disable monitoring or change issue #596 as part of a documentation cleanup. Plan and test the future private issue routing separately, preserving recovery, operator notification, and verification.
 

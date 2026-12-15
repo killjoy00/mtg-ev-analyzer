@@ -2,16 +2,16 @@
 
 Start with [CURRENT-STATE](CURRENT-STATE.md) for verified deployment boundaries, [CHARTER](CHARTER.md) for the product, and the [Pack One brand and marketing asset guide](../assets/brand/README.md) for identity, fonts, colors, logos, and distribution artwork.
 
-**Newest candidates (October 12):** iOS 1.1/100765 and Android 100772 add the verified trophy-record details and the Insights fallback; see [CURRENT-STATE.md](CURRENT-STATE.md).
+Use [Website operations](WEBSITE-OPERATIONS.md) for publishing, monitoring and rollback. See the [workflow inventory](WORKFLOWS.md) for owners and retirement checks and [database recovery](DATABASE-RECOVERY.md) for restore decisions.
 
-**Current mobile release reference (October 10):** [iOS 1.1 exact-build feature and release inventory](mobile-ios-1.1-testflight-inventory-2026-10-10.md) distinguishes what is in signed iOS 1.1 TestFlight build 100733, what's blocked by pending backend fixes, and what's **not** an App Store release. Pair it with [#575](https://github.com/killjoy00/mtg-ev-analyzer/issues/575), the [mobile runbook](mobile-release-runbook.md), [store submission packet](mobile-store-submission.md), and [native parity inventory](mobile-parity-inventory.md).
+For current mobile status, check [mobilereleases](https://github.com/killjoy00/mobilereleases) under `pack-one`. Use the [mobile runbook](mobile-release-runbook.md), [store submission packet](mobile-store-submission.md) and [native parity inventory](mobile-parity-inventory.md) for release requirements. The [October 10 TestFlight inventory](mobile-ios-1.1-testflight-inventory-2026-10-10.md) describes only that historical build.
 
 - [New-set ingestion and launch: play-by-play](NEW-SET-LAUNCH-RUNBOOK.md), [Corpus/selection](DATA-MANAGEMENT.md), [Corpus Operations](CORPUS-OPERATIONS.md), [card-image maintenance](CARD-IMAGE-MAINTENANCE.md), [Traditional admission/publication](TRADITIONAL-PUZZLE-ADMISSION.md)
 - [Scoring](SCORING-AND-DIFFICULTY.md), [difficulty and Easy-puzzle review](DIFFICULTY-REVIEW-2026-11.md), [decision measurements, launch attribution, and Daily habit cohorts](DECISION-MEASUREMENTS.md), [launch measurement owner guide](LAUNCH-MEASUREMENT-OWNER-GUIDE.md), [campaign links owner guide](CAMPAIGN-LINKS-OWNER-GUIDE.md)
 - [17Lands policy](17LANDS-DATA-REVIEW-2026-09-18.md)
 - [Rebuild audit](REBUILD-2026-09-18.md), [rebuild release/runbook](REBUILD-RELEASE.md), [Traditional results](../results/rebuild-2026-09-18/TRADITIONAL-RESULTS.md), [scoring results](../results/rebuild-2026-09-18/SCORING-RESULTS.md), [Daily distribution](../results/rebuild-2026-09-18/DAILY-DISTRIBUTION.md)
 - [Design system](DESIGN-SYSTEM.md), [canonical brand and marketing assets](../assets/brand/README.md)
-- [Approved My Pack One Insights tab specification](MY-PACK-ONE-INSIGHTS.md), [ready-to-run implementation prompt](MY-PACK-ONE-INSIGHTS-IMPLEMENTATION-PROMPT.md) — **#1150 planned, not implemented**
+- [Approved My Pack One Insights tab specification](MY-PACK-ONE-INSIGHTS.md), [ready-to-run implementation prompt](MY-PACK-ONE-INSIGHTS-IMPLEMENTATION-PROMPT.md) — historical planning documents. See [current state](CURRENT-STATE.md) for shipped functionality.
 - [Admin/Owner operations](ADMIN-OWNER-OPERATIONS.md), [one-time Owner bootstrap/recovery boundary](ADMIN-OWNER-BOOTSTRAP.md), [backend operations](BACKEND-RELIABILITY.md), [request integrity](REQUEST-INTEGRITY.md), [CI and merging](CI-AND-MERGING.md), [remaining work](ROADMAP.md)
 
 Dated earlier reviews are historical evidence. Superseded core documents are retained in [the archive](archive/pre-rebuild-2026-09-18/). Earlier reproduction notes do not authorize restoring retired products or old selection/sharing rules.

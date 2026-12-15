@@ -1,8 +1,6 @@
-# GitHub Pages allowlist preview (not deployed)
+# GitHub Pages allowlist preview
 
-Issue: #1515. Current live Pages configuration is still **_config.yml** on
-the repository root. This preview does **not** change Jekyll, Pages settings,
-production routing, DNS, API quotas, or authentication.
+Use [Website operations](WEBSITE-OPERATIONS.md) for the current Actions publishing, verification and recovery procedures. The local preview introduced in #1515 copies allowed source files. The publisher builds Jekyll from the repository root with `_config.yml` and compares the output with the deployed site before publishing.
 
 ## Source-only audit
 
@@ -56,15 +54,9 @@ claim of confidential data removal: the repository itself is public.
 4. Only then make a separately reversible Pages source/configuration
    change with a rollback plan and protected release acceptance.
 
-This source-only PR must not be mistaken for a published security fix.
-## Reversible Jekyll publication candidate (PR #1578)
+## Historical Jekyll publication change (PR #1578)
 
-The existing site uses the branch-root Jekyll publisher; GitHub Pages
-cannot consume the copied preview directly without changing repository
-Pages-source settings. The candidate keeps that publishing mechanism and
-instead adds explicit `_config.yml` exclusions for non-site source trees,
-package metadata, reports and internal Markdown. This changes **live Pages
-output** once merged; merely opening the PR does not deploy it.
+The earlier branch publisher used explicit `_config.yml` exclusions to remove non-site source trees, package metadata, reports and internal Markdown from the generated site. These exclusions remain part of the Jekyll build.
 
 The dedicated `Pages release parity` CI workflow runs GitHub's actual
 `jekyll-build-pages` action **without deploying**, then verifies the result
@@ -90,18 +82,7 @@ Pages publication-surface reduction, **not removal of repository access**.
 
 ### Rollback and limitations
 
-Since December 2026 the site is published by the **Pages deploy** workflow, not
-GitHub's branch publisher. Republish, rollback and verification procedures are in
-[Website operations](WEBSITE-OPERATIONS.md).
-
-If the new Pages output causes a regression, revert the release PR's
-`_config.yml` exclusion additions (restoring `include: [\".well-known\"]`)
-and allow GitHub Pages to rebuild from main. Confirm Pages deploy, the
-production smoke job and public mobile/ads routes. During rollback the
-post-deploy allowlist verification may intentionally fail because the old
-publisher serves development files: treat that alarm as expected until the
-new exclusions are safely restored. Preserve `CNAME` and `.well-known`
-content throughout.
+Follow [Website operations](WEBSITE-OPERATIONS.md) to restore a verified build. Preserve the exclusions, `CNAME`, `.well-known` content and public allowlist checks during recovery.
 
 Byte-identical assets and isolated browser fixtures substantially constrain
 risk but **cannot authenticate a real user with third-party providers or

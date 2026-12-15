@@ -72,10 +72,9 @@ fixtures; they do not claim to reproduce the external identity provider.
 Current application schema, SQL functions, indexes and constraints come from
 the repository's migrations. No production SQL is replaced by fake query results.
 
-The backend workflow's manual trigger, or a push to `ci/test-fixture-*`, runs
-only the disposable PostgreSQL job. Provider branch tests still run on the
-normal PR path and, for all six domains, on the nightly schedule. This allows fixture failures to be fixed without repeatedly
-provisioning Neon branches.
+Use a draft PR or a push to `ci/test-fixture-*` for local-only backend CI. Manual dispatch on reviewed main requests the full provider sweep. See [CI and merging](CI-AND-MERGING.md#backend-gate-and-neon-compute) for the weekly schedule and domain routing.
+
+For the synthetic restore exercise, install matching local PostgreSQL tools and run `bash scripts/test-local-recovery.sh` as an unprivileged user. This checks logical backup and restore in a disposable cluster. Follow [database recovery](DATABASE-RECOVERY.md) for provider recovery and production approval.
 
 Browser invocations preload the production API guard and use the pinned
 Playwright Chromium, including scripts that previously requested host Chrome.
