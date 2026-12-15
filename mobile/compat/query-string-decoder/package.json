@@ -1,0 +1,9 @@
+{
+  "name": "@pack-one/query-string-decoder",
+  "private": true,
+  "version": "1.0.0",
+  "main": "index.js",
+  "dependencies": {
+    "uri-decoder": "npm:decode-uri-component@0.5.1"
+  }
+}

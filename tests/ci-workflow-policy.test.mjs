@@ -209,10 +209,10 @@ test('iOS archives embed the production AdMob configuration rather than only pas
 test('unsigned Gradle cache is main-seeded, PR-read-only, and excludes signing material', () => {
   const mainRc = readFileSync('.github/workflows/mobile-exact-main-rc.yml','utf8');
   const android = readFileSync('.github/workflows/android-production-bundle.yml','utf8');
-  assert.match(mainRc, /actions\/cache\/save@v4/);
+  assert.match(mainRc, /actions\/cache\/save@0057852bfaa89a56745cba8c7296529d2fc39830/);
   assert.match(mainRc, /Verify unsigned Gradle cache contains no signing material/);
   assert.match(mainRc, /Log unsigned Gradle cache size/);
-  assert.match(android, /actions\/cache\/restore@v4/);
+  assert.match(android, /actions\/cache\/restore@0057852bfaa89a56745cba8c7296529d2fc39830/);
   assert.doesNotMatch(android.split('  signed-bundle:')[1] ?? '', /actions\/cache\/(?:restore|save)@/);
 });
 
