@@ -1,6 +1,6 @@
 {
   "operation": "deploy-secure-auth",
-  "reason": "Deploy reviewed Pack One Weekly email and Patreon recap integration (#2185), including the exact verified publication gate, non-deliverable skipped-edition records, private aggregate engagement, and matched consent copy. Preserve existing sender, consent, deletion and scheduling safeguards, the previously approved Patreon recovery and draft-only publishing, current Google Play checkout, Daily selection/content, Practice difficulty, sponsorship, reminders and other production controls. Require development and production validation; no manual email send, historical backfill, publication, receipt reset or store distribution.",
+  "reason": "Deploy reviewed sliding account sessions (#2192): sessions renew in place while used, ending after 60 days without use or 365 days after sign-in; browser account and CSRF cookies are refreshed on the session read with a compare-and-swap CSRF repair; revoked, expired and deletion-pending sessions are never renewed and rotation keeps the original sign-in time. No migration and no app release. Preserve existing sign-in, CSRF, origin, revocation, deletion, entitlement and admin protections, the current Google Play checkout, Daily selection/content and all other production controls. Require development and production validation; no session data changes, backfill, manual revocation or store distribution.",
   "google_play": "checkout",
   "player_daily_selection": "on",
   "player_daily_content": "on"
