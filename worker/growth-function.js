@@ -21,7 +21,7 @@ import {handlePatreon} from './patreon.mjs';
 import {handleAppleSubscriptions} from './apple-subscriptions.mjs';
 import {createGooglePlayRuntime} from './google-play-runtime-config.mjs';
 import {handleGooglePlaySubscriptions,runGooglePlayMaintenance} from './google-play-routes.mjs';
-import {accountSession,clearAccountCookies,clearPlayerCookie,consumeNeonSession,digest,issueAccountSession,requireTrustedOrigin,revokeAccountSession,revokeAllAccountSessions,withAccountCookies,withPlayerCookie} from './account-session.mjs';
+import {accountSession,browserSessionRefresh,clearAccountCookies,clearPlayerCookie,consumeNeonSession,digest,issueAccountSession,requireTrustedOrigin,revokeAccountSession,revokeAllAccountSessions,withAccountCookies,withPlayerCookie,withRefreshedAccountCookies} from './account-session.mjs';
 import {accountRuntimeConfig} from './account-config.mjs';
 import {clearCredentialLimit,consumeCredentialLimit,trustedCredentialNetwork} from './account-credential-limits.mjs';
 import {consumeDeletionVerification,createDeletionVerification,deletionEmailConfigured,deletionEmailForAuth} from './account-deletion-verification.mjs';
@@ -276,7 +276,10 @@ async function reserveUsername(playerId) {
 }
 
 async function authSession(request,options={}) {
-  return accountSession(request,query,options);
+  const auth=await accountSession(request,query,options);
+  // At most one line per session per day: renewal is throttled in SQL.
+  if(auth?.renewed)console.log(JSON.stringify({event:'account_session_renewed',client:auth.source,release_commit:releaseMetadata().release_commit}));
+  return auth;
 }
 
 async function neonAuth(path,{method='GET',body}={}) {
@@ -1739,7 +1742,15 @@ async function mobileAccountIdentity(request) {
 
 async function handleAccount(request) {
   const auth = await authSession(request);
-  return json(await accountState(auth));
+  const response=json(await accountState(auth));
+  // Every page load re-sends the account cookies, so they expire with the
+  // (sliding) server session instead of at their original Max-Age. A refresh
+  // failure never turns a verified session into a sign-out.
+  let refresh=null;
+  try {refresh=await browserSessionRefresh(request,query,auth);}
+  catch(error){console.error(JSON.stringify({event:'account_cookie_refresh_failed',status:Number(error?.status||500)}));}
+  if(refresh?.csrfReissued)console.log(JSON.stringify(sessionRejection('account_csrf_reissued',request,refresh.csrfReissued)));
+  return withRefreshedAccountCookies(response,refresh);
 }
 
 async function handleMobileAccount(request) {

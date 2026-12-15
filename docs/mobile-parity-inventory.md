@@ -1,3 +1,14 @@
+# December 15, 2026 · Staying signed in
+
+Account sessions now renew while used: they end after 60 days without use or 365 days after sign-in. The server renews web and native sessions in place, so installed iOS and Android builds get this without an app release.
+
+Two website-only differences are intentional:
+
+- **Signed-out Daily notice.** A browser that was signed in before, and is now playing today's Daily as a guest, sees "You’re signed out." with how to add the score. The apps already show their own expired-sign-in message on the account check, and expiry is now rare on both platforms, so no native copy change ships.
+- **Return after Sign in.** Website Sign in returns to the page it was opened from. Native sign-in already returns through the app's navigation stack.
+
+Physical-device testing: not performed (optional per owner policy).
+
 ## December 12, 2026 — Draft Run display and sharing follow-up
 
 The Daily pick/reveal heading formats the persisted Pacific game date without changing stored dates or reset behavior. Native uses the same catalog set names as the recap, with the established unknown-code fallback. Creator, shared friend and Practice result text use matching spoiler-free copy on web and native; zero match counts remain zero. The completion-score typography repair from #2131 is preserved and its mounted coverage is expanded. Browser and native workflow results, simulator screenshots and physical-device evidence remain separate; no new mobile store delivery is requested here.
