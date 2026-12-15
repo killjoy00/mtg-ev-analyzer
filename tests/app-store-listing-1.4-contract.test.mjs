@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 const metadata=JSON.parse(readFileSync('.github/pack-one-app-store-1.4.json','utf8'));
-const script=readFileSync('.github/scripts/app-store-listing-1.4.mjs','utf8');
-const workflow=readFileSync('.github/workflows/app-store-listing-1.4.yml','utf8');
+const script=readFileSync('docs/archive/store-operations/app-store-listing-1.4.mjs.txt','utf8');
+const workflow=readFileSync('docs/archive/store-operations/app-store-listing-1.4.yml.txt','utf8');
 test('iOS 1.4 copy and legal requirements',()=>{
  assert.equal(metadata.version,'1.4');assert.equal(metadata.platform,'IOS');
  assert.equal(metadata.appId,'6814318676');assert.equal(metadata.subtitle,'Daily Limited Draft Challenge');

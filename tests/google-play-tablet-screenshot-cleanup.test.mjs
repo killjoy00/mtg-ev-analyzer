@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 
-const src=readFileSync('.github/scripts/remove-stale-google-play-tablet-screenshots.mjs','utf8');
-const wf=readFileSync('.github/workflows/remove-stale-google-play-tablet-screenshots.yml','utf8');
+const src=readFileSync('docs/archive/store-operations/remove-stale-google-play-tablet-screenshots.mjs.txt','utf8');
+const wf=readFileSync('docs/archive/store-operations/remove-stale-google-play-tablet-screenshots.yml.txt','utf8');
 const req=JSON.parse(readFileSync('.github/google-play-tablet-screenshot-cleanup-request.json','utf8'));
 
 test('only the exactly identified duplicate tablet screenshot can be deleted',()=>{
