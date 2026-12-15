@@ -44,25 +44,13 @@ Release-secret provisioning checks belong in the release/control workflows that 
 
 ## Backend gate and Neon compute
 
-`backend schema gate` runs each selected backend domain on its own short-lived Neon branch copied from production, and Neon bills that compute. To keep it proportional, the gate:
+The [gate](../.github/workflows/backend-gate.yml) waits for the disposable PostgreSQL contract before provisioning any provider copy. That contract runs the account suites on every gate. A draft PR or a push to `ci/test-fixture-*` can exercise it without provisioning provider copies.
 
-- **Selects domains by ownership.** `scripts/backend-gate-scope.mjs` assigns a changed file to the domains whose suites, or whose mapped modules in `scripts/backend-gate-map.json`, import it. It does not follow imports through full-path files such as the function routers, core and schema helpers. Those import nearly every module, so following them made almost every change select all six domains.
-  - A change to a full-path file or a migration still runs all six.
-  - So does a file the gate uses that no domain owns.
-  - A file the gate never imports, executes or names is ignored, for example browser-only modules, `admin/` and HTML.
-  - A test fails if a new worker module has no domain.
-- **Runs all six weekly** (Mondays 07:17 UTC) against `main`, with a manual full sweep available on reviewed `main`. This catches coupling with no static import without creating six additional Neon branches every night. Pull-request domain coverage is unchanged; run a manual full sweep before a high-risk launch.
-- **Runs the complete account domain on local PostgreSQL for every backend gate.** All six existing integration suites run unchanged against real PostgreSQL and the immutable small corpus. A PR scoped to account alone creates no Neon branch; a mixed narrow PR creates branches only for its other selected domains. Migrations, shared/full paths, classifier failures, weekly and manual full sweeps retain all six Neon domains. The aggregate gate rejects missing local results or mismatched provider routing.
-- **Waits for `postgres-contract`** before creating any branch.
-- **Suspends disposable CI computes after five idle minutes.** Only isolated expiring CI branches change; production stays always on. A resumed compute must pass its existing tests, not bypass them.
-- **No background SQL polling in routine CI.** The allocation sampler keeps idle compute awake, so it runs only on a manual full sweep with `sample_compute` enabled. That diagnostic mode cannot validate idle suspension.
-- **Caps branch compute per domain.** The project default allows 8 CU.
-  - draft_run and corpus are capped at 2 CU. On their first capped run (#1323) they sat at the cap 74% and 92% of the time and took about 11 and 28 minutes against a 40-minute limit.
-  - account, seasons, daily and subscriptions are capped at 1 CU. At 2 CU they used more than 1 CU for between 0% and 21% of the time.
-  - An explicitly requested diagnostic sweep samples `num_cpus()` every 5 seconds and writes the allocation to its job summary. `num_cpus()` rounds up to whole CPUs.
-  - Neon's own branch counters lag 15–60 minutes, longer than most CI branches live, so they can't be used for this.
+The [ownership map](../scripts/backend-gate-map.json) defines seven domains. They are `account`, `subscriptions`, `draft_run`, `daily`, `corpus`, `corpus_readiness` and `seasons`. The [selector](../scripts/backend-gate-scope.mjs) follows mapped dependencies up to shared entry points. For a valid narrow selection, account runs locally and the other selected domains each get an expiring Neon branch. A change confined to account requires no provider branch.
 
-On the 100 gate runs from October 14 to 23, the new selection creates 523 branches instead of 595, 12% fewer. In 75 of those runs the change touched a full-path file, mostly `worker/growth-function.js` or migrations, and still needs all six domains.
+Shared entry points, migrations, unknown gate dependencies and invalid selections require the full provider matrix, including account. Full sweeps also run on Mondays at 07:17 UTC, on reviewed manual dispatch from main and after qualifying production corpus or puzzle-source operations. The aggregate gate checks domain routing and local results. Keep the map, path filters and selection tests together when extracting modules.
+
+Branch size limits and idle suspension are configured in [the branch creator](../scripts/create-ci-neon-branch.mjs). Routine jobs leave diagnostic SQL sampling off because polling keeps the compute awake. Check cleanup on failed and canceled runs before retrying.
 
 ## Stacked pull requests
 
@@ -79,9 +67,9 @@ Do not merge `main` into a feature branch, create a sync pull request, or add a 
 
 ## Known failure modes
 
-- **Slow "Apply pending migrations" in every backend domain.** Each domain re-applies the backlog migrations to its production copy. Migration 0056 includes a VACUUM of the serving tables. It takes about 5 seconds when production's visibility map is current, and 70–90 seconds after a bulk write that skipped maintenance, such as a card-image refresh. The cost repeats on every branch. `serving-maintenance.yml` restores production twice a day, or run it from the Actions tab (see [covering-index visibility maintenance](PRACTICE-SERVING-CACHE.md#covering-index-visibility-maintenance-1051)).
+- **Slow migration step.** [The pending planner](../scripts/ci-pending-migrations.mjs) verifies applied identities and owner-gated markers against the copied database. Check the selected migrations and setup steps first. Never force replay of an applied migration or edit its recorded contents. Fresh fixtures intentionally bootstrap from the repository.
+- **Browser startup failure.** The required browser job uses a Playwright container. Check the image version, locked package and runtime version assertion together, then the Chromium and WebKit launch probes.
 
-- **Slow browser dependency install.** `browser` installs Playwright's Chromium and WebKit system packages from the runner's Ubuntu mirror (`npx playwright install --with-deps`). That normally takes 40–60 seconds. Between October 21 and 23, at least five runs spent 19–30+ minutes downloading packages. Three hit the 30-minute job timeout before tests finished. Each install attempt is now limited to 8 minutes. One retry, limited to 10 minutes, points apt at `archive.ubuntu.com` instead of the runner's Azure mirror. Before retrying, the step kills the first attempt's `apt-get`: `timeout` stops `npx`, but the `apt-get` it started through `sudo` survived on #1322's first run and held the dpkg lock. If both fail, the step fails with a warning instead of a 30-minute cancellation; re-run the job once.
 - **The backend gate copies production.** Isolated backend domains branch from production, so a production data change can expose a latent bug with no code change. On October 23 the first report-linked removal made `backend corpus` fail on every PR until migration 0066 (see [serving cache membership parity](BACKEND-RELIABILITY.md#serving-cache-membership-parity)). When the same failure appears on unrelated PRs, investigate the base and production state before the PR. `postgres-contract` also runs `tests/serving-carry-postgres.mjs` on fixed fixture data, so that particular mismatch now fails before merge.
 - **Intermittent browser assertions.** `tests/patreon-activation-e2e.mjs` used to wait a fixed 250 ms for an analytics event sent on a 180 ms batch timer. It now waits for the event, up to 5 seconds. A `tests/e2e.mjs` Daily-home completion assertion failed once and is not root-caused. It now reports every card's state on failure. Re-run once; a second failure on the same commit is real.
 
