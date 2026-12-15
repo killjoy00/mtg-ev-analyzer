@@ -1,6 +1,6 @@
 {
   "operation": "deploy-secure-auth",
-  "reason": "Deploy owner-requested Patreon same-day Weekly draft recovery (#2021, #2181) and reviewed migration 0115. Add owner-only one-time recovery for an unregistered Create-stage failure; keep the original receipt until explicit owner confirmation, preserve draft-only mode, current schedules, Flashback calendar, Google Play checkout, Daily content and selection, Practice difficulty, trophy decks, sponsorship delivery off, reminders, and all existing release safeguards. Require development and production validation. No draft creation, publication, receipt reset, email, or store distribution during deployment.",
+  "reason": "Deploy reviewed Pack One Weekly email and Patreon recap integration (#2185), including the exact verified publication gate, non-deliverable skipped-edition records, private aggregate engagement, and matched consent copy. Preserve existing sender, consent, deletion and scheduling safeguards, the previously approved Patreon recovery and draft-only publishing, current Google Play checkout, Daily selection/content, Practice difficulty, sponsorship, reminders and other production controls. Require development and production validation; no manual email send, historical backfill, publication, receipt reset or store distribution.",
   "google_play": "checkout",
   "player_daily_selection": "on",
   "player_daily_content": "on"
