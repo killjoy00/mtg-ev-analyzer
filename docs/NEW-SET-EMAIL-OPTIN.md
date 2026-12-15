@@ -9,7 +9,9 @@ broad so future campaigns stay within what subscribers agreed to, but they are
 named, because consent that describes nothing specific is the easiest to
 challenge. Consent copy never names a specific licensed set.
 Neither answer is preselected. A separate, unchecked checkbox optionally enables
-weekly results and season standings. Both are optional: the display name saves
+Pack One Weekly (personal scores and a link to the public recap on Patreon)
+and season standings. The recap link is within the results topic, not a news
+or membership offer. Both choices are optional: the display name saves
 without answering, and the user can skip account-ready and still play; it must
 never gate gameplay.
 

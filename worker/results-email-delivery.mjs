@@ -21,20 +21,28 @@ export function resultsDeliveryConfiguration(env=process.env){
   /^[-.\w+]+@[-.\w]+\.[A-Za-z]{2,}$/.test(String(env.PACK1_RESULTS_SENDER_EMAIL||''));
  return {ready,active:ready&&env.PACK1_RESULTS_EMAIL_ENABLED==='1'};
 }
+const WEEKLY_POST=/^https:\/\/www\.patreon\.com\/posts\/[0-9]+$/;
+const readableDate=date=>new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'}).format(new Date(date+'T12:00:00Z'));
+const weeklyPlayLink=start=>'https://packone.pro/?utm_source=newsletter&utm_medium=email&utm_campaign=weekly-'+start;
 const digest=campaign=>createHash('sha256').update(JSON.stringify([campaign.subject,campaign.body])).digest('hex');
 export function resultsEmailContent(campaign,rows=[]){
  if(campaign.kind!=='news'&&!rows.length)return null;
- const heading=campaign.kind==='news'?campaign.subject:campaign.kind==='week'?'Your week in Pack One':'Your season results';
+ const recap=campaign.kind==='week'&&WEEKLY_POST.test(String(campaign.body||''))?campaign.body:null;
+ const heading=campaign.kind==='news'?campaign.subject:campaign.kind==='week'?(recap?'Pack One Weekly':'Your week in Pack One'):'Your season results';
+ const preference=campaign.kind==='news'?'Pack One news':'Pack One Weekly and season results emails';
+ const play=recap?weeklyPlayLink(campaign.start_date):'https://packone.pro/';
+ const recapText=recap?'Read the full weekly recap on Patreon for weekly winners, Daily highlights and season standings: '+recap:null;
  const introduction=campaign.kind==='news'?campaign.body:
-  `${campaign.start_date} to ${campaign.end_date}. ${campaign.kind==='week'?'Weekly scores use your best three Dailies in each game, divided by three.':'Season ratings use the same scoring as the season leaderboard.'}`;
+  `${recap?readableDate(campaign.start_date):campaign.start_date} to ${recap?readableDate(campaign.end_date):campaign.end_date}. ${campaign.kind==='week'?'Weekly scores use your best three Dailies in each game, divided by three.':'Season ratings use the same scoring as the season leaderboard.'}`;
  const lines=rows.map(row=>`${labels[row.environment]}: ${row.rank===null?'Not ranked':'#'+row.rank} · ${Number(row.score).toFixed(1)} ${campaign.kind==='week'?'weekly score':'season rating'} · ${row.days} ${row.days===1?'Daily':'Dailies'} played`);
- const text=[heading,'',introduction,'',...lines,'','Play Pack One: https://packone.pro/','',
-  'You turned on '+(campaign.kind==='news'?'Pack One news':'weekly results emails')+'. Manage your choices: https://packone.pro/?account=1',
+ const text=[heading,'',introduction,'',...lines,'',...(recapText?[recapText,'']:[]),'Play Pack One: '+play,'',
+  'You turned on '+preference+'. Manage your choices: https://packone.pro/?account=1',
   'Your Daily reminder setting is separate.'].join('\n');
  const html='<main><p style="font-size:14px;color:#526273">Pack One</p><h1 style="font-size:24px;line-height:1.3">'+esc(heading)+'</h1>'+
   introduction.split(/\n\s*\n/).map(p=>'<p>'+esc(p).replaceAll('\n','<br>')+'</p>').join('')+
   (lines.length?'<ul>'+lines.map(line=>'<li style="margin:12px 0">'+esc(line)+'</li>').join('')+'</ul>':'')+
-  '<p><a href="https://packone.pro/">Play Pack One</a></p><p style="font-size:13px;color:#526273">You turned on '+(campaign.kind==='news'?'Pack One news':'weekly results emails')+'. <a href="https://packone.pro/?account=1">Manage your choices</a>. Your Daily reminder setting is separate.</p></main>';
+  (recap?'<p>See the weekly winners, Daily highlights and season standings.</p><p><strong><a href="'+esc(recap)+'">Read the full weekly recap on Patreon</a></strong></p>':'')+
+  '<p><a href="'+esc(play)+'">Play Pack One</a></p><p style="font-size:13px;color:#526273">You turned on '+preference+'. <a href="https://packone.pro/?account=1">Manage your choices</a>. Your Daily reminder setting is separate.</p></main>';
  return {subject:campaign.subject,text,html};
 }
 async function deliveryProof(query,env){
@@ -43,20 +51,51 @@ async function deliveryProof(query,env){
    verified_at=CASE WHEN results_email_runtime.config_hash=excluded.config_hash THEN results_email_runtime.verified_at ELSE NULL END
   RETURNING verified_at`,[resultsEmailProof(env)])).rows[0]?.verified_at||null;
 }
-async function automaticCampaigns(query,clock){
+export async function automaticCampaigns(query,clock){
  // Runtime start is independent of the immutable notice-launch cutoff. It only
  // prevents historical season/week backfills when delivery is first enabled.
  const local=zonedDateTime(new Date(clock).toISOString(),'America/Chicago');
- if(local.hour!==10)return;
- if(new Date(local.date+'T12:00:00Z').getUTCDay()===1){
-  const start=shift(local.date,-7),end=shift(local.date,-1);
-  await query(`INSERT INTO results_email_campaigns(campaign_key,kind,state,subject,start_date,end_date,approved_at,expires_at)
-   SELECT $1,'week','approved','Your week in Pack One: '||$2,$2::date,$3::date,now(),now()+interval '24 hours'
+ const weekday=new Date(local.date+'T12:00:00Z').getUTCDay();
+ // Wait for verified public readback of this exact edition, never a draft.
+ // Monday noon Central through Tuesday is the only creation window.
+ // Keep the original campaign key so a pre-cutover send cannot repeat.
+ if((weekday===1&&local.hour>=12)||weekday===2){
+  const monday=weekday===1?local.date:shift(local.date,-1);
+  const start=shift(monday,-7),end=shift(monday,-1);
+  await query(`INSERT INTO results_email_campaigns(campaign_key,kind,state,subject,body,start_date,end_date,approved_at,expires_at)
+   SELECT $1,'week','approved','Pack One Weekly: Week ending '||to_char($3::date,'FMMon FMDD, YYYY'),w.public_url,$2::date,$3::date,now(),now()+interval '24 hours'
+   FROM results_email_runtime r CROSS JOIN results_launch l CROSS JOIN patreon_weekly_native_runs w
+   WHERE r.singleton AND l.singleton AND l.launch_at<=now()
+    AND $3::date>=greatest((r.started_at AT TIME ZONE 'America/Los_Angeles')::date,(l.launch_at AT TIME ZONE 'America/Los_Angeles')::date)
+    AND w.week_end=$3::date AND w.state='verified' AND w.public_url ~ '^https://www[.]patreon[.]com/posts/[0-9]+$'
+    AND w.published_at>= (($3::date+1)::timestamp AT TIME ZONE 'America/Chicago')
+    AND w.published_at<=now() AND w.verified_at<=now()
+    AND w.published_at< (($3::date+3)::timestamp AT TIME ZONE 'America/Chicago')
+    AND w.verified_at< (($3::date+3)::timestamp AT TIME ZONE 'America/Chicago')
+   ON CONFLICT(campaign_key) DO NOTHING`,['week:'+start,start,end]);
+ }
+ // Record an unsent edition after its Tuesday cutoff, using the same unique
+ // campaign key. Cancelled markers are never eligible for dispatch; the
+ // reason distinguishes a late/unverified recap from a missing delivery job.
+ if(weekday>=3||weekday===0){
+  const end=shift(local.date,-(weekday||7)),start=shift(end,-6);
+  await query(`INSERT INTO results_email_campaigns(campaign_key,kind,state,subject,body,start_date,end_date)
+   SELECT $1,'week','cancelled','Pack One Weekly: Week ending '||to_char($3::date,'FMMon FMDD, YYYY'),
+    CASE WHEN EXISTS(SELECT 1 FROM patreon_weekly_native_runs w
+      WHERE w.week_end=$3::date AND w.state='verified'
+       AND w.public_url ~ '^https://www[.]patreon[.]com/posts/[0-9]+$'
+       AND w.published_at>= (($3::date+1)::timestamp AT TIME ZONE 'America/Chicago')
+       AND w.published_at< (($3::date+3)::timestamp AT TIME ZONE 'America/Chicago')
+       AND w.verified_at< (($3::date+3)::timestamp AT TIME ZONE 'America/Chicago'))
+     THEN 'weekly-recap-no-campaign' ELSE 'weekly-recap-not-verified' END,
+    $2::date,$3::date
    FROM results_email_runtime r CROSS JOIN results_launch l
    WHERE r.singleton AND l.singleton AND l.launch_at<=now()
     AND $3::date>=greatest((r.started_at AT TIME ZONE 'America/Los_Angeles')::date,(l.launch_at AT TIME ZONE 'America/Los_Angeles')::date)
    ON CONFLICT(campaign_key) DO NOTHING`,['week:'+start,start,end]);
  }
+ // Season scheduling is independent of the weekly publication.
+ if(local.hour!==10)return;
  await query(`INSERT INTO results_email_campaigns(campaign_key,kind,state,subject,start_date,end_date,approved_at,expires_at)
   SELECT 'season:'||s.id,'season','approved','Your Pack One season results',s.start_date,s.end_date,now(),now()+interval '24 hours'
   FROM draft_run_seasons s CROSS JOIN results_email_runtime r CROSS JOIN results_launch l
@@ -143,6 +182,34 @@ export async function dispatchResultsEmail(query,{env=process.env,fetcher=fetch,
   }
  }
  return counts;
+}
+// Aggregate engagement only, using existing site arrivals, delivery and preference
+// records. No recipient identity, redirect token or external click pixel is exposed.
+export async function weeklyEmailEngagement(query){
+ return (await query(`WITH recent AS MATERIALIZED (
+  SELECT id,start_date,end_date,approved_at,state,
+   CASE body WHEN 'weekly-recap-not-verified' THEN 'skipped'
+     WHEN 'weekly-recap-no-campaign' THEN 'missing_campaign'
+     ELSE CASE WHEN state='cancelled' THEN 'cancelled' ELSE 'campaign' END END edition_status
+  FROM results_email_campaigns WHERE kind='week'
+   AND (body IN ('weekly-recap-not-verified','weekly-recap-no-campaign')
+    OR (approved_at IS NOT NULL AND body ~ '^https://www[.]patreon[.]com/posts/[0-9]+$'))
+  ORDER BY start_date DESC LIMIT 4
+ )
+ SELECT c.start_date::text,c.end_date::text,c.edition_status,
+  coalesce(now()>=c.approved_at+interval '8 days',true) mature,
+  CASE WHEN c.approved_at IS NULL THEN NULL ELSE
+   (SELECT count(DISTINCT nullif(e.event_props->>'session_id',''))::int FROM analytics_events e WHERE e.event_name='acquisition_touch'
+    AND e.event_props->>'source'='newsletter' AND e.event_props->>'campaign'='weekly-'||c.start_date::text
+    AND e.created_at>=c.approved_at AND e.created_at<c.approved_at+interval '8 days') END tracked_visits,
+  CASE WHEN c.approved_at IS NULL THEN NULL ELSE count(d.id)::int END accepted_or_delivered,
+  CASE WHEN c.approved_at IS NULL THEN NULL ELSE count(d.id) FILTER(WHERE EXISTS(
+   SELECT 1 FROM results_email_changes e WHERE e.auth_user_id=d.auth_user_id AND e.topic='weekly'
+    AND e.state='off' AND e.source='unsubscribe link'
+    AND e.changed_at>=d.created_at AND e.changed_at<d.created_at+interval '7 days'
+  ))::int END unsubscribed
+ FROM recent c LEFT JOIN results_email_deliveries d ON d.campaign_id=c.id AND d.state IN ('accepted','delivered')
+ GROUP BY c.id,c.start_date,c.end_date,c.approved_at,c.edition_status ORDER BY c.start_date DESC`)).rows;
 }
 export async function resultsCampaignAdmin(query,authId,payload=null,{env=process.env,fetcher=fetch}={}){
  const owner=(await query("SELECT 1 FROM pack1_admins WHERE auth_user_id=$1::uuid AND role='owner'",[authId])).rows.length;

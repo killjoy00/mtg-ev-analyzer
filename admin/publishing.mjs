@@ -10,7 +10,7 @@ export async function renderPublishing(root,request,growthRequest,{owner=false}=
       '<tr><th><a href="?area=creator-challenges">Creator challenges</a></th><td id="publishing-creator-latest">Checking…</td><td id="publishing-creators">Checking…</td></tr>'+
       (owner?'<tr><th><a href="?area=patreon">Patreon editorial</a></th><td>See independently verified posts in Patreon</td><td>Editorial calendar and approvals</td></tr>':'')+
       '<tr><th><a href="https://github.com/killjoy00/mtg-ev-analyzer/actions/workflows/daily-social-post.yml" target="_blank" rel="noopener noreferrer">Daily social and Shorts</a></th><td>Public-post verification unavailable here</td><td>Daily social workflow · 7:10 a.m. Pacific target</td></tr>'+
-      (owner?'<tr><th>Results and news email</th><td>See delivery records below</td><td>Weekly results: Monday, 10 a.m. Central; news requires approval</td></tr>':'')+
+      (owner?'<tr><th>Results and news email</th><td>See delivery records below</td><td>Pack One Weekly: after verified Patreon recap, Monday afternoon or Tuesday Central; news requires approval</td></tr>':'')+
       '</tbody></table></div><p class="subpage-help">Workflow execution or a scheduled time is not proof of a public post.</p></section>'+
     (owner?'<section class="subpage-section"><h2>Email subscriptions</h2><div id="publishing-optins">Loading preferences…</div><p class="subpage-help">Saved preferences; eligible recipients are shown below.</p></section>'+
       '<section class="subpage-section" id="publishing-emails"><div id="publishing-email-controls">Loading email controls…</div></section>':'')+
