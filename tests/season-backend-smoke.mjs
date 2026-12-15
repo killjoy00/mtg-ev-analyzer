@@ -204,6 +204,12 @@ await query("INSERT INTO scores(player_id,challenge_date,set_id,mode,score,grade
 const profileSeason=await currentSeasonForPlayer(query,targetPlayer,{today:'2026-09-03',ensureSchedule:async()=>({created:false})});
 assert.equal(profileSeason.set_id,'hob');
 assert.deepEqual(profileSeason.standings.map(row=>row.environment),['mixed','powered-cube','latest']);
+for(const {environment,scoring,...standing} of profileSeason.standings) {
+  const [boardRow]=await draftRunLeaderboardRows(query,{start:profileSeason.start_date,end:'2026-09-03',
+    environment,playerId:targetPlayer,limit:1,ratingPolicy:scoring});
+  assert.deepEqual(standing,{rank:boardRow.rank,average:boardRow.score,rating:boardRow.rating,
+    average_score:boardRow.average_score,days:boardRow.days});
+}
 assert.equal(profileSeason.standings.find(row=>row.environment==='mixed').rank,106);
 // The first Daily qualifies, and low scores cannot be raised by the baseline.
 assert.equal(profileSeason.standings.find(row=>row.environment==='mixed').average,0);
