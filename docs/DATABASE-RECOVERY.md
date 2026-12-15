@@ -47,11 +47,15 @@ bash scripts/test-local-recovery.sh
 The drill creates a temporary password-protected loopback cluster, applies
 the fresh migration plan and exercises the real client, gateway and worker
 on disposable fixtures. It adds a linked account, a membership and a historical
-score. It dumps and restores into a second database, compares every row in
-eight nonempty tables and checks the recovered account relationship and
-completed game marker. Expect eight matches and a passing restore. A missing
-table, empty population, changed row or failed restore stops the drill.
-The temporary cluster is stopped and removed on exit. Do not supply a
+score. It fingerprints the source, stops that cluster and initializes a new
+cluster for the restore. A database dump omits cluster roles. The drill
+recreates only the three local non-login roles and memberships needed by
+migration 0085. Restore with grants enabled so missing prerequisites fail.
+
+Expect eight nonempty table matches and one role and column privilege
+comparison. The drill also checks the recovered account relationship and
+completed game marker. Missing data, mismatched privileges or a failed
+restore stop the drill. The temporary clusters are removed on exit. Do not supply a
 database URL, provider credentials or a production dump.
 
 This checks PostgreSQL data recovery. It cannot certify a Neon history
