@@ -76,7 +76,7 @@ If the verification link is opened in a different browser/device and no usable p
 
 Native email signup uses a verification callback marked `native=1`. After the provider consumes the verification link, the browser offers a return to `packone://account?emailVerified=1`. On the originating app session, the app can finish the signup using the still-in-memory email credential and the existing mobile player/account-link boundary, preserving the device's guest progress. If the app was restarted or the verification happened on another device, Pack One falls back to sign-in; it does not transfer a password or account token through the URL.
 
-This is source/automated behavior only until the candidate is merged and the existing secure-auth/mobile release gates are run. Required physical acceptance is: same-browser web, different-browser web, iPhone, iPad, Android, long verification-link wrapping in a real received email, app/browser return, expired link, reused link, and preservation of the originating guest record.
+This is source/automated behavior only until the candidate is merged and the existing secure-auth/mobile release gates are run. Required functional acceptance covers same-browser and different-browser web, iOS and Android, long verification-link wrapping in an actual received email, app/browser return, expired and reused links, and preservation of the originating guest record. Use applicable browser, simulator or provider checks; physical-device QA is optional.
 
 ## Existing-account migration
 

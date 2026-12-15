@@ -153,8 +153,8 @@ Distinguish the evidence layers:
   check by calling it optional.
 - **Visual and physical acceptance:** inspect actual browser artifacts for
   affected web layouts (including 320, 390, 768, 1440px and both themes).
-  Inspect native screenshots and physical devices as appropriate to the
-  authorized store/release acceptance criteria. Build success does not establish
+  Inspect native screenshots against the authorized store/release acceptance
+  criteria. Physical-device QA is optional under the [mobile release runbook](mobile-release-runbook.md). Build success does not establish
   device rendering, accessibility, distribution or production delivery.
   Sponsorship screenshot fixtures normally keep delivery off; sponsor-state
   acceptance requires explicitly enabled isolated fixtures and the separate

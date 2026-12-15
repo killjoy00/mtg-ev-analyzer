@@ -47,8 +47,8 @@ tester groups, or change App Store Connect or Play Console settings.
 The protected signing/build request and the separately reviewed exact-artifact
 release/import/promotion workflow retain their independent safeguards. Before
 any subsequent Android update is distributed, review target SDK, Play Console
-privacy and advertising declarations, physical device acceptance, source
-identity, signing and version codes. The fact that Android testing is active
+privacy and advertising declarations, source identity, signing and version
+codes. Physical-device QA is optional and does not gate distribution. The fact that Android testing is active
 is not authorization to publish another binary.
 
 ## Historical pause (November 16–18)

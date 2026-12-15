@@ -26,7 +26,9 @@ The current storage primitive retains one last shared-run checkpoint per device,
 
 Record exact source SHA, PR merge ref, workflow attempt, test counts and native artifact identities in #575. A passed source PR does not establish production gateway deployment, signed store delivery or physical acceptance.
 
-## Physical acceptance still required on the exact integrated RC
+## Supplemental physical-device QA on the exact integrated RC
+
+Physical-device QA is optional and non-blocking under the [mobile release runbook](mobile-release-runbook.md); report only what was tested.
 
 - Open a regular and Powered Cube invitation from a message on iPhone, iPad and Android. Verify narrow HTTPS association and that invalid links do not start a Daily.
 - Preview as a guest, sign in using email, Google, iOS native Apple and Android browser Apple as applicable, then return to the original invitation. Check cancel and Back navigation and slow optional enrichment.

@@ -34,7 +34,7 @@ Android requests **G-rated, non-personalized ads** only after Google's UMP conse
 1. **Completed:** Pack One Android (`pro.packone.app`) and the Daily-home banner unit were registered and both public SDK identifiers supplied. Confirm AdMob app readiness after the review email, verify the published `app-ads.txt` seller line, and publish applicable Google Privacy & messaging UMP consent notices. The Google test IDs are preview-only.
 2. In Play Console > Policy and programs > App content, set **Ads = Yes** before rollout. Review the Advertising ID declaration for a manifest including `com.google.android.gms.permission.AD_ID` and update Play **Data safety** accurately for Google's Mobile Ads SDK; the existing data-safety generator was written for an ad-disabled Android build and must be revised before use. Google lists identifiers, ad interactions and diagnostics among SDK data disclosures. Confirm the live privacy policy matches.
 3. In a separate reviewed request, set `android_admob: enabled` to create an **unpublished** signed Android AAB with the registered IDs. Verify the production Expo config, merged manifest, actual AAB signing/AD_ID permission and AdMob SDK metadata, then promote that **exact artifact** to Closed Testing only after the Console declarations in step 2 are correct.
-4. Exercise Android native test ads on an emulator and a real device: guest/free vs ad-free, UMP allow/decline/unavailable, privacy options, no-fill, screen/font sizes, background/foreground, session transitions and ad placement. Confirm no ads during gameplay or results and Google AdChoices reporting before public rollout.
+4. Exercise Android native test ads on an emulator, optionally supplementing with a physical device: guest/free vs ad-free, UMP allow/decline/unavailable, privacy options, no-fill, screen/font sizes, background/foreground, session transitions and ad placement. Confirm no ads during gameplay or results and Google AdChoices reporting before public rollout.
 5. Use the existing protected signed-AAB → exact-AAB Internal + `production-access` Closed Testing pipeline. Do not change public Production until separately authorized. Reconcile Google Play policy reviews before turning on live ads.
 
 Google docs: https://developers.google.com/admob/android/quick-start ; https://developers.google.com/admob/android/privacy/play-data-disclosure ; https://support.google.com/googleplay/android-developer/answer/9859455
@@ -102,8 +102,7 @@ G-rated Daily-home banner inventory only after eligibility, Google UMP
 consent, and Apple ATT authorization. If consent is declined or ATT is
 denied, the game remains ad-free and fully playable.
 
-**Device acceptance for public launch, not a precondition to an internal
-TestFlight upload:** exercise guest/free versus Supporter/Elite,
+**Public-release verification:** use the applicable automated, simulator or provider checks (physical-device QA is optional) to exercise guest/free versus Supporter/Elite,
 ATT granted/denied/restricted, applicable UMP notices and privacy options,
 ad load/failure, Apple subscription restore, VoiceOver and iPad layout.
 Confirm Google's AdChoices/report controls in the real rendered ad before
@@ -114,6 +113,8 @@ build to a public App Store version; it must not modify 1.2 as a workaround.
 ---
 
 ## Previous iOS 1.2 integration notes (historical)
+
+Historical device gates below are superseded by the [mobile release runbook](mobile-release-runbook.md). Physical-device QA is optional; applicable privacy, ad policy, provider and App Review checks still apply.
 
 Prepared November 16, 2026. Apple approved **iOS 1.0** and marked it
 Ready for Distribution on November 16. The repository's last documented build

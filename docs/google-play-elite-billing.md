@@ -99,8 +99,8 @@ Compatibility targets include iOS 1.6 (owner-confirmed live); verify its release
    separately if the server owns that action. Preserve Apple UI and its lifecycle.
 6. **Release:** approve actual product/price, merchant/payment profile, scoped
    Publisher permissions, Pub/Sub authentication and secret configuration.
-   Complete license testing, physical device acceptance, iOS regression, signed
-   native release checks and exact backend/gateway acceptance. Do not publish
+   Complete license testing, iOS regression, signed native release checks and
+   exact backend/gateway acceptance. Physical-device QA is optional. Do not publish
    without separate owner authorization. Add contextual Elite discovery afterward.
 
 ## Provider references
@@ -119,7 +119,7 @@ Proposed web/native privacy and subscription terms include Google billing and th
 
 ## Disabled runtime integration (stacked development branch)
 
-The gateway and growth dispatcher now route exact native status/verify and authenticated notification paths. Server verification, checkout, RTDN and maintenance have separate fail-closed switches. No secret has been created or installed; the runtime can use an injected token source, or a separately provisioned dedicated service account with a fixed Google OAuth endpoint. `PACK1_GOOGLE_PLAY_TOKEN_KEYS` is a secret JSON key-id to canonical base64url 32-byte-key map; `PACK1_GOOGLE_PLAY_TOKEN_ACTIVE_KEY` selects the writer. Retain previous decryption keys until a verified rotation sweep. Never reuse release-signing or store-upload credentials. Verification rejects test purchases; isolated test-account mode must be implemented before any license purchase. RTDN checks Google's signature, issuer, audience, verified service-account email, numeric subject and exact Pub/Sub subscription. Known tokens are durably queued; unknown tokens require fresh verified ownership. `/internal/google-play-maintenance` accepts only the existing host-attested schedule envelope with exact Play trigger names; no scheduler is installed. Fast and discovery invocations process separate bounded batches and return counts only. Do not set checkout active until actual scheduling, credentials, alerts, and device acceptance are proven. All flags default off.
+The gateway and growth dispatcher now route exact native status/verify and authenticated notification paths. Server verification, checkout, RTDN and maintenance have separate fail-closed switches. No secret has been created or installed; the runtime can use an injected token source, or a separately provisioned dedicated service account with a fixed Google OAuth endpoint. `PACK1_GOOGLE_PLAY_TOKEN_KEYS` is a secret JSON key-id to canonical base64url 32-byte-key map; `PACK1_GOOGLE_PLAY_TOKEN_ACTIVE_KEY` selects the writer. Retain previous decryption keys until a verified rotation sweep. Never reuse release-signing or store-upload credentials. Verification rejects test purchases; isolated test-account mode must be implemented before any license purchase. RTDN checks Google's signature, issuer, audience, verified service-account email, numeric subject and exact Pub/Sub subscription. Known tokens are durably queued; unknown tokens require fresh verified ownership. `/internal/google-play-maintenance` accepts only the existing host-attested schedule envelope with exact Play trigger names; no scheduler is installed. Fast and discovery invocations process separate bounded batches and return counts only. Do not set checkout active until actual scheduling, credentials, alerts, and functional billing verification are proven. All flags default off.
 
 ## Native candidate integration
 

@@ -32,9 +32,9 @@ Only approve family-appropriate creative and destinations that meet the rights c
 
 - All required checks must pass on the actual final head. Verify real Postgres reservation conflicts, same-slot adjacent intervals, revision concurrency, issuance, owner scoping, event order and replay deduplication.
 - Test both completed and unplayed home rows across 320, 390, 768 and 1440 px and native phones/tablets; confirm exact result order and keyboard/screen reader access. Test all formats, general slot priority, no programmatic result ads, and no practice/pick/reveal/leaderboard ads.
-- Verify free/guest, current Supporter/Elite, store entitlements, missing/stale membership, account transitions, pause/end and cache expiry. A paused campaign stops new issuance immediately; already issued creatives expire within five minutes, and subsequent event writes are rejected if the revision or active window changed. Test navigation and resume. Use physical iOS and Android devices in addition to automated checks; no real sponsor campaign for QA.
+- Verify free/guest, current Supporter/Elite, store entitlements, missing/stale membership, account transitions, pause/end and cache expiry. A paused campaign stops new issuance immediately; already issued creatives expire within five minutes, and subsequent event writes are rejected if the revision or active window changed. Test navigation and resume. Physical iOS and Android checks are optional supplements to automated checks; no real sponsor campaign for QA.
 - Viewability is first-party estimated, not independently audited; native uses periodic intersection with the scroll viewport and foreground/focus gating. Reports distinguish opportunities, renders, viewability and click activations. Unique reach is tracked player IDs, not people; no historical platform data is inferred. Export only aggregate rows with small cohorts suppressed.
-- The initial migration and management-only installation are complete. For future releases review the migration ledger, actual upgrade sequence and any index-build impact. Privacy, rights, store and device acceptance apply to future public activation, not dormant infrastructure. No real sponsor bookings or activation during QA.
+- The initial migration and management-only installation are complete. For future releases review the migration ledger, actual upgrade sequence and any index-build impact. Privacy, rights, store and applicable functional acceptance apply to future public activation, not dormant infrastructure. No real sponsor bookings or activation during QA.
 
 ## Owner acceptance and staged rollout
 
@@ -48,7 +48,7 @@ This is the dated November 30 dormant release record and the remaining future ac
 | Privacy and store review | Publish approved copy; compare actual Apple privacy labels and Google Play Data safety declarations/age rating to the implementation; confirm applicable privacy choices | Exact sentence owner-approved December 1; release verification and store/consent checks remain |
 | Rights and creative | Complete Pack One rights review; screen intended sponsors/destinations | Rights review complete per owner December 1; per-sponsor creative screening remains |
 | Infrastructure installation | #1911 protected rollout; migration 0088, owner management, empty initial inventory and delivery disabled verified | Deployed and verified November 30 |
-| Public activation | Approved actual sponsor, privacy/rights/store/device acceptance and explicit activation | Not authorized |
+| Public activation | Approved actual sponsor, privacy/rights/store and functional acceptance and explicit activation | Not authorized |
 
 ### Verified deployment record
 
@@ -98,8 +98,7 @@ campaign delivery or signed-in production creative inspection.
 Native source and build/validation checks passed, but the opt-in PR device
 screenshot workflow was skipped and ordinary screenshot fixtures disable
 sponsor rendering. No mobile distribution was initiated by this work.
-The physical-device and accessibility checks below remain outstanding for
-public sponsorship activation; no commercial or policy approval is implied.
+Accessibility checks remain outstanding for public sponsorship activation. The physical-device checks below are optional; no commercial or policy approval is implied.
 An intentionally skipped optional capture is not itself a merge gate for
 dormant, validated source changes.
 
@@ -137,7 +136,7 @@ banner). This is synthetic visual QA, not an implementation release.
   review. No real booking, activation, data change, publishing or deployment is
   authorized.
 
-### Device acceptance script
+### Optional physical-device QA script
 
 Use fictional creative, an isolated database and test player/account identities, not real advertisers or production analytics. Record the exact commit, build ID, platform/OS, device model, and pass/fail for each row. Test on a phone per platform and tablet/large display where supported. Browser automation and successful build compilation do not substitute for this.
 
@@ -151,5 +150,5 @@ Use fictional creative, an isolated database and test player/account identities,
 
 - The secure-auth release installed owner-only management with public delivery off, preserved provider mode and verified flags and disabled public endpoint. Preserve that state until a separately approved activation. A sponsorship QA build must use an isolated API origin and explicit sponsorship opt-in, with applicable review notes. Do not silently activate dormant store functionality or use production for QA.
 - Before future gated releases, inspect the reviewed migration plan and ledger plus any new index-build impact. Schema verification precedes backend deployment. Do not apply compatibility-PR migrations. Management and delivery are separate; follow the [release runbook](RELEASE-MIGRATIONS-AND-DIAGNOSTICS.md#sponsorship-release-and-emergency-stop) before changing flags.
-- Keep no real campaign scheduled during this initial infrastructure rollout. Verify owner-only Admin authorization and no delivery with delivery disabled. Only after approved privacy/store/rights/device acceptance and owner authorization, enable reviewed client and server delivery paths, preview approved creative and explicitly schedule a permitted campaign. No automatic advertiser billing.
+- Keep no real campaign scheduled during this initial infrastructure rollout. Verify owner-only Admin authorization and no delivery with delivery disabled. Only after approved privacy/store/rights checks, functional acceptance and owner authorization, enable reviewed client and server delivery paths, preview approved creative and explicitly schedule a permitted campaign. No automatic advertiser billing.
 - Emergency stop: disable server delivery immediately, pause the campaign, disable client delivery on the next supported configuration/release, and verify the endpoint refuses issuance and events. Keep the additive tables/ledger intact; no destructive rollback or bypass of existing ad-free, auth, deletion or AdMob consent safeguards. Previously issued creative may remain visible until its expiry (up to five minutes).

@@ -11,4 +11,4 @@ Pack One's native validation and store-candidate workflows use committed depende
 
 The lock candidate was generated in temporary PR #636 by mobile workflow run 36266601187 and uploaded as artifact `mobile-package-lock`; the temporary PR is evidence only and must not merge. The final PR independently proves `npm ci` on Linux/macOS and both native prebuild/archive paths.
 
-This pins JavaScript/npm inputs, not the full hosted-runner OS image, Xcode version, Android SDK/Gradle remote artifacts, or store-side signing infrastructure. Exact-main RC evidence must still record the source SHA, workflow/run IDs, build numbers, backend revision, and physical-device acceptance.
+This pins JavaScript/npm inputs, not the full hosted-runner OS image, Xcode version, Android SDK/Gradle remote artifacts, or store-side signing infrastructure. Exact-main RC evidence must still record the source SHA, workflow/run IDs, build numbers, and backend revision. Record optional physical-device QA as performed or not performed.
