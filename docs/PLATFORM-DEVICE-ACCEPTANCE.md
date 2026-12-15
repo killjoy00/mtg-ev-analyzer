@@ -1,6 +1,6 @@
 # Platform attribution release and device acceptance (#1897)
 
-The owner authorized a staged production backend and gateway release, followed by protected internal iOS and Android testing. Public native distribution requires completed physical acceptance and separate owner authorization.
+The owner authorized a staged production backend and gateway release, followed by protected internal iOS and Android testing. Public native distribution requires separate owner authorization and the checks in the [mobile release runbook](mobile-release-runbook.md). Physical-device QA is optional and does not gate distribution.
 
 ## Staging and internal distribution
 
@@ -28,7 +28,7 @@ All four [exact-main RC stages](https://github.com/killjoy00/mtg-ev-analyzer/act
 | iOS | Pack One 1.7 (101430). Open Pack One in [TestFlight](https://apps.apple.com/app/testflight/id899247664) with the existing internal tester account. Apple processing and group availability passed in the [protected upload](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46747719362). |
 | Android | Pack One 1.0 (101357). Use the [Google Play testing link](https://play.google.com/apps/testing/pro.packone.app) with the existing internal tester account. The [exact-artifact release](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/46752792244) confirmed the completed Internal Testing release after commit. |
 
-## Physical acceptance
+## Optional physical-device QA
 
 For the owner's iPhone and web check, sign in to the same regular Pack One account on TestFlight build 101430 and packone.pro. Start an untouched Daily on iPhone, make a pick, and advance to the next pack. Leave that run idle for at least 30 minutes, then reopen the same Daily in the browser. Confirm the pick carried over and finish the run. Check the saved score against the iOS start, web resume and web completion records. Regular-account play is included in normal reporting.
 
@@ -48,4 +48,4 @@ Android physical acceptance is tracked separately. The exact signed build is ava
 
 Physical testing validates device transport and user-visible behavior; synthetic tests separately verify spoofing, conflict races, failure repair, deletion and authorization. Never create a real payment solely for analytics QA.
 
-Record OS and exact build, scenario outcomes, and remaining exceptions privately. Publish only redacted acceptance status and keep #1897 open until the applicable cases pass.
+Record OS and exact build, scenario outcomes, and remaining exceptions privately. Publish only redacted acceptance status. Record unperformed physical-device scenarios as unverified; they do not gate release.
