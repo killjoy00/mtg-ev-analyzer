@@ -392,3 +392,17 @@ test('required workflows use read-only permissions and immutable external action
     for(const [,ref] of actions)if(!ref.startsWith('./'))assert.match(ref,/@[a-f0-9]{40}$/);
   }
 });
+
+test('only the replay download step receives storage credentials', () => {
+  const data = unit.split('\n  data:\n')[1].split('\n  test:\n')[0];
+  const [before, downloadAndRest] = data.split('      - name: Hydrate replay shards from R2\n');
+  const [download, ...rest] = downloadAndRest.split('\n      - ');
+  assert.match(before, /actions\/checkout@[^\n]+\n        with:\n          persist-credentials: false/);
+  assert.match(download, /^        env:\n/);
+  assert.match(download, /run: bash scripts\/hydrate-replay-shards\.sh/);
+  assert.match(rest.join('\n'), /npm run test:data/);
+  for (const key of ['R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_ENDPOINT', 'R2_BUCKET']) {
+    assert.ok(download.includes('secrets.' + key));
+    assert.equal(unit.replace(download, '').includes(key), false);
+  }
+});
