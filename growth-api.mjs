@@ -42,6 +42,13 @@ export function signalAccountChange({storage=globalThis.localStorage,target=glob
   try { if(typeof Event==='function')target?.dispatchEvent?.(new Event('packone-account-changed')); } catch {}
   return payload;
 }
+// A plain flag, with no identity in it, that this browser has been signed in.
+// It lets a guest screen say "You're signed out" instead of implying the player
+// never had an account. Explicit sign-out and account deletion clear it.
+const SIGNED_IN_BEFORE_KEY='pack1-signed-in-before-v1';
+export function rememberSignedIn({storage=globalThis.localStorage}={}) {try{storage?.setItem?.(SIGNED_IN_BEFORE_KEY,'1');}catch{}}
+export function forgetSignedIn({storage=globalThis.localStorage}={}) {try{storage?.removeItem?.(SIGNED_IN_BEFORE_KEY);}catch{}}
+export function wasSignedIn({storage=globalThis.localStorage}={}) {try{return storage?.getItem?.(SIGNED_IN_BEFORE_KEY)==='1';}catch{return false;}}
 function clearLegacyAuth() {
   try { localStorage.removeItem(AUTH_TOKEN_KEY); } catch {}
   signalAccountChange();
@@ -323,7 +330,9 @@ export async function getAuthSession() {
       const data=await api('/v1/account/session',{auth:false});
       return data?.user?data:null;
     } catch(error) {
-      if(error?.status===401||error?.status===403)return null;
+      // Only a 401 means this browser has no account session. A 403 or any
+      // other failure leaves the sign-in in place and reads as unavailable.
+      if(error?.status===401)return null;
       throw error;
     }
   }
@@ -597,7 +606,7 @@ export async function signOutAccount() {
   // Publish the identity change only after storage and the cached session have
   // been cleared. A failed request must not appear to be a successful logout.
   try {
-    for(const key of [AUTH_TOKEN_KEY,TOKEN_KEY,NAME_KEY,'pack1-game-history-v2','pack1-daily-history-v1'])localStorage.removeItem(key);
+    for(const key of [AUTH_TOKEN_KEY,TOKEN_KEY,NAME_KEY,SIGNED_IN_BEFORE_KEY,'pack1-game-history-v2','pack1-daily-history-v1'])localStorage.removeItem(key);
   } catch {}
   sessionPromise=null;
   signalAccountChange();

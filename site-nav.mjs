@@ -1,4 +1,7 @@
 import { ACCOUNT_SIGNAL_KEY, hasAccountSession } from '/growth-api.mjs';
+// Namespace access: a fresh page must still load if a cached growth-api.mjs
+// predates these helpers during a deploy.
+import * as accountApi from '/growth-api.mjs';
 
 if(!globalThis.PACK1_API){
   try { await import('/leaderboard-config.js'); } catch {}
@@ -25,10 +28,18 @@ function currentFor(key){
   return false;
 }
 
+// Sign in returns to the page it was opened from (see growth.mjs).
+export function signInHref(loc=location){
+  const here=loc.pathname+loc.search;
+  const home=here==='/'||here==='/index.html'||new URLSearchParams(loc.search).has('account');
+  return home?'/?account=1':'/?account=1&return='+encodeURIComponent(here);
+}
+
 export function syncSiteNavigation({doc=document}={}){
   const nav=doc.querySelector('[data-site-nav]');
   if(!nav)return;
   const signed=hasAccountSession();
+  if(signed)accountApi.rememberSignedIn?.();
   nav.classList.toggle('is-signed-nav',signed);
   const items=signed
     ? [
@@ -43,7 +54,7 @@ export function syncSiteNavigation({doc=document}={}){
         link('/practice/','Practice','practice',currentFor('practice')),
         link('/how-it-works/','How To Play','how',currentFor('how')),
         link('/elite/?from=nav','Elite','elite',currentFor('elite')),
-        link('/?account=1','Sign in','account'),
+        link(signInHref(),'Sign in','account'),
       ];
   nav.replaceChildren(...items);
 }

@@ -1,5 +1,6 @@
 import {draftRunLength} from './draft-run-format.mjs';
 import { accountCsrfToken, ensurePackSession, firstPartyAuthEnabled, hasAccountSession, loadDailyStatus, storedAccountToken } from './growth-api.mjs';
+import * as accountApi from './growth-api.mjs';
 import { dailySetRunIds, dailySetShareRuns, dailySetShareText, dailyShareUrl, draftRunShareText, shareDailySet, shareDraftRunCard, shareDate } from './share-cards.mjs?v=1';
 import {openCardViewer,faceIndicatorMarkup} from './card-viewer.mjs?v=2';
 import { trackEvent } from './retention-events.mjs';
@@ -209,6 +210,13 @@ function rankingStateMarkup(value=run) {
     return value.complete
       ? '<p class="run-ranking-state" role="status"><strong>Signed in.</strong> Add this score to today’s leaderboard when you’re ready.</p>'
       : '<p class="run-ranking-state is-quiet" role="status"><strong>Signed in.</strong> Your run is saved.</p>';
+  }
+  // This browser was signed in before, so say so: the score can still join the
+  // leaderboard after signing in again (the existing Daily validation path).
+  if(accountApi.wasSignedIn?.()) {
+    return value.complete
+      ? '<p class="run-ranking-state" role="status"><strong>You’re signed out.</strong> Sign in to add this score to the leaderboard.</p>'
+      : '<p class="run-ranking-state" role="status"><strong>You’re signed out.</strong> Sign in when you finish to add this score to the leaderboard.</p>';
   }
   return value.complete
     ? '<p class="run-ranking-state" role="status">Playing as guest. Sign in to add this score to the leaderboard.</p>'

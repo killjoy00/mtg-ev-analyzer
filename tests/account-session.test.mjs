@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {COOKIE_SEPARATOR,accountCookie as readAccountCookie,accountSession,csrfCookie,playerCookie,clearAccountCookies,clearPlayerCookie,digest,withAccountCookies,withPlayerCookie} from '../worker/account-session.mjs';
+import {ACCOUNT_SESSION_IDLE_DAYS,ACCOUNT_SESSION_MAX_DAYS,ACCOUNT_SESSION_SECONDS,COOKIE_SEPARATOR,accountCookie as readAccountCookie,accountSession,browserSessionRefresh,csrfCookie,playerCookie,clearAccountCookies,clearPlayerCookie,digest,issueAccountSession,withAccountCookies,withPlayerCookie,withRefreshedAccountCookies} from '../worker/account-session.mjs';
 
 const opaque=x=>x.repeat(43).slice(0,43);
 const LIVE=opaque('a'),STALE=opaque('b'),CSRF=opaque('c');
@@ -169,4 +169,75 @@ test('a joined header survives the Headers copy every wrapper makes',()=>{
   const response=clearPlayerCookie(clearAccountCookies(body()));
   const copied=new Response(null,{headers:new Headers(response.headers)});
   assert.equal(copied.headers.get('set-cookie'),response.headers.get('set-cookie'));
+});
+
+// Sliding renewal (#auth-persistence). The real SQL runs on PostgreSQL in
+// tests/account-session-renewal-postgres.mjs; these hold the contract here.
+test('account sessions slide: 60 days without use, 365 days after sign-in',async()=>{
+  assert.equal(ACCOUNT_SESSION_IDLE_DAYS,60);
+  assert.equal(ACCOUNT_SESSION_MAX_DAYS,365);
+  assert.equal(ACCOUNT_SESSION_SECONDS,60*24*60*60);
+  assert.match(withAccountCookies(body(),{token:'a',csrf:'b'}).headers.get('set-cookie'),/Max-Age=5184000/);
+  let sql='';
+  await accountSession(request(accountCookie(LIVE)),async text=>{sql=text;return {rows:[]};},{required:false});
+  assert.match(sql,/UPDATE account_sessions r SET expires_at=least\(now\(\)\+interval '60 days',r\.created_at\+interval '365 days'\)/);
+  assert.match(sql,/r\.revoked_at IS NULL AND r\.expires_at>now\(\)/,'revoked or expired sessions are never renewed');
+  assert.match(sql,/CASE WHEN r\.expires_at<least\(now\(\)\+interval '59 days',r\.created_at\+interval '365 days'\)\s+THEN pack1_identity_attachment_allowed\(r\.auth_user_id\) ELSE false END/,
+    'renewal is throttled, and the deletion guard runs only when renewal is due');
+  assert.doesNotMatch(sql,/SET\s+(r\.)?(session_hash|csrf_hash)\s*=/,'renewal never rotates the token or its CSRF proof');
+});
+
+test('rotation keeps the original sign-in time so it cannot reset the 365-day limit',async()=>{
+  let sql='',params=[];
+  await issueAccountSession(async(text,values)=>{sql=text;params=values;return {rows:[{expires_at:'2099-01-01T00:00:00Z'}]};},
+    {user_id:'11111111-1111-4111-8111-111111111111'},{replaceHash:digest(LIVE)});
+  assert.match(sql,/prior AS \([\s\S]*SELECT created_at FROM account_sessions[\s\S]*session_hash=\$4 AND auth_user_id=\$2::uuid/);
+  assert.match(sql,/least\(now\(\)\+interval '60 days',a\.at\+interval '365 days'\)/);
+  assert.equal(params[3],digest(LIVE));
+});
+
+const liveAccount={source:'cookie',session_hash:digest(LIVE),csrf_hash:digest(CSRF),expires_at:new Date(Date.now()+30*86400000).toISOString()};
+const noSQL=async()=>{throw Error('no SQL expected');};
+
+test('a page load re-sends a matching CSRF cookie unchanged, expiring with the session',async()=>{
+  const refresh=await browserSessionRefresh(request(accountCookie(LIVE)+'; __Secure-pack1_csrf='+CSRF),noSQL,liveAccount);
+  assert.equal(refresh.token,LIVE);
+  assert.equal(refresh.csrf,CSRF);
+  assert.equal(refresh.csrfReissued,null);
+  assert.ok(Math.abs(refresh.maxAge-30*86400)<5);
+  const header=withRefreshedAccountCookies(body(),refresh).headers.get('set-cookie');
+  assert.deepEqual(shipped(withRefreshedAccountCookies(body(),refresh)),['__Host-pack1_account','__Secure-pack1_csrf']);
+  assert.match(header,/__Host-pack1_account=[^;]+; Path=\/; Max-Age=\d+; Secure; HttpOnly; SameSite=Strict/);
+  assert.match(header,/__Secure-pack1_csrf=[^;]+; Path=\/; Domain=packone\.pro; Max-Age=\d+; Secure; SameSite=Strict/);
+});
+
+test('a missing CSRF cookie is replaced only if the stored proof is unchanged',async()=>{
+  let params=null;
+  const swapped=await browserSessionRefresh(request(accountCookie(LIVE)),async(sql,values)=>{
+    assert.match(sql,/UPDATE account_sessions SET csrf_hash=\$3\s+WHERE session_hash=\$1 AND csrf_hash=\$2 AND revoked_at IS NULL AND expires_at>now\(\)/);
+    params=values;return {rows:[{session_hash:values[0]}]};
+  },liveAccount);
+  assert.equal(swapped.csrfReissued,'missing');
+  assert.deepEqual(params.slice(0,2),[digest(LIVE),digest(CSRF)]);
+  assert.equal(params[2],digest(swapped.csrf));
+  // Another tab won the swap: keep the account cookie, never ship a stale proof.
+  const lost=await browserSessionRefresh(request(accountCookie(LIVE)),async()=>({rows:[]}),liveAccount);
+  assert.equal(lost.csrf,null);
+  assert.deepEqual(shipped(withRefreshedAccountCookies(body(),lost)),['__Host-pack1_account']);
+});
+
+test('cookie refresh never applies to native, legacy, foreign or expired sessions',async()=>{
+  assert.equal(await browserSessionRefresh(request(accountCookie(LIVE)),noSQL,{...liveAccount,source:'mobile'}),null);
+  assert.equal(await browserSessionRefresh(request(accountCookie(LIVE)),noSQL,{...liveAccount,source:'legacy'}),null);
+  assert.equal(await browserSessionRefresh(request(accountCookie(STALE)),noSQL,liveAccount),null);
+  assert.equal(await browserSessionRefresh(request(accountCookie(LIVE)),noSQL,{...liveAccount,expires_at:new Date(Date.now()-1000).toISOString()}),null);
+  assert.equal(await browserSessionRefresh(request(accountCookie(LIVE)),noSQL,null),null);
+});
+
+test('the browser session read refreshes cookies and never fails because of it',()=>{
+  const source=readFileSync(new URL('../worker/growth-function.js',import.meta.url),'utf8');
+  const start=source.indexOf('async function handleAccount(request)');
+  const body=source.slice(start,source.indexOf('\n}',start));
+  assert.match(body,/try \{refresh=await browserSessionRefresh\(request,query,auth\);\}\s*catch/);
+  assert.match(body,/return withRefreshedAccountCookies\(response,refresh\);/);
 });

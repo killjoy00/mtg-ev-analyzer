@@ -1,6 +1,7 @@
 import { escapeHtml as esc } from './html.mjs';
 import {sanitizeAdminDestination} from './admin/admin-return.mjs';
 import { accountAuthCompleted, completeAppleDeletion, completeAppleSignIn, completeEmailVerification, completeGoogleSignIn, firstPartyAuthEnabled, getAuthSession, loadPatreonStatus, linkAccount, loadMyProfile, requestPasswordReset, requestVerificationEmail, signInAccount, signOutAccount, signUpAccount, startAppleSignIn, startGoogleSignIn, updateProfile, saveResultsPreferences } from './growth-api.mjs';
+import * as accountApi from './growth-api.mjs';
 import { clearPatreonActivation, hasPatreonActivationIntent, rememberPatreonActivation, renderPatreonActivation as renderPatreonActivationPage } from './patreon-activation.mjs?v=3';
 import { flushEvents, trackEvent as event } from './retention-events.mjs';
 import {eliteSource} from './membership-source.mjs';
@@ -32,6 +33,34 @@ function finishAdminReturn(){
   const url=activeAdminReturn();if(!url)return false;
   try{sessionStorage.removeItem(ADMIN_RETURN_KEY);}catch{}
   location.assign(url);return true;
+}
+// Sign in from another page returns there afterward. Only a same-origin path
+// is kept, only while signed out, and only briefly; Admin keeps its own return.
+const PLAYER_RETURN_KEY='pack1-sign-in-return-v1';
+const PLAYER_RETURN_TTL_MS=15*60*1000;
+export function safeReturnPath(value,origin=location.origin) {
+  if(typeof value!=='string'||!value.startsWith('/')||value.startsWith('//')||value.includes('\\'))return null;
+  try {
+    const url=new URL(value,origin);
+    if(url.origin!==origin||url.pathname.startsWith('/admin'))return null;
+    if(['account','auth','return'].some(key=>url.searchParams.has(key)))return null;
+    return url.pathname+url.search+url.hash;
+  } catch {return null;}
+}
+function rememberPlayerReturn() {
+  const current=new URL(location.href);
+  const path=safeReturnPath(current.searchParams.get('return'));
+  if(current.searchParams.has('return')) {
+    current.searchParams.delete('return');
+    history.replaceState(history.state,'',current.pathname+(current.searchParams.size?'?'+current.searchParams:'')+current.hash);
+  }
+  if(path)try{sessionStorage.setItem(PLAYER_RETURN_KEY,JSON.stringify({path,at:Date.now()}));}catch{}
+}
+function takePlayerReturn() {
+  let data=null;
+  try{data=JSON.parse(sessionStorage.getItem(PLAYER_RETURN_KEY)||'null');sessionStorage.removeItem(PLAYER_RETURN_KEY);}catch{}
+  if(!data||!(Date.now()-data.at<PLAYER_RETURN_TTL_MS)||Date.now()<data.at)return null;
+  return safeReturnPath(data.path);
 }
 const PROFILE_SAFETY_KEY='pack1-profile-safety-intent-v1';
 
@@ -77,6 +106,8 @@ async function renderSignedInHome(source='account') {
     location.assign(sharedRunInvitationPath(invitation));
     return;
   }
+  const back=takePlayerReturn();
+  if(back){location.assign(back);return;}
   const profiles=await import('./profile-product.mjs?v=36');
   profiles.installProfileProductLayer();
   (await import('./profile-polish.mjs?v=7')).installProfilePolish();
@@ -408,6 +439,8 @@ export async function renderAccount({ validateDailyRunId = null, sharedRunId: in
     if(currentAccount?.user&&invitationId===undefined&&!reauthenticate)sharedReturn=pendingSharedRunId=null;
     currentAccountState=currentAccount?.user?'signed-in':'signed-out';
     currentAccountError=null;
+    if(currentAccount?.user)accountApi.rememberSignedIn?.();
+    else rememberPlayerReturn();
     syncAccountNav();
   } catch(error) {
     currentAccount=null;
@@ -778,6 +811,7 @@ export async function resumeAccountAuth(status) {
 export function renderDeletionState(deletionState) {
   if(deletionState!=='deleted'&&deletionState!=='deleting')return false;
   currentAccount=null;
+  accountApi.forgetSignedIn?.();
   document.body.classList.remove('is-game');
   const app=document.querySelector('#app');
   if(app) {
