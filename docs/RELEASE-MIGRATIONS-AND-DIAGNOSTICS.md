@@ -131,8 +131,8 @@ Verify published assets and use isolated fixtures for signed-in mutations;
 do not create production test bookings.
 
 **Before public activation:** confirm separate commercial authorization,
-rights/creative, privacy/consent, store disclosures and physical-device/
-accessibility acceptance. Prepare and authorize an emergency-off path
+rights/creative, privacy/consent, store disclosures and accessibility acceptance.
+Physical-device QA is optional under the [mobile release runbook](mobile-release-runbook.md). Prepare and authorize an emergency-off path
 consistent with the protected release mechanism; test it in isolation.
 The browser fixture exercises client expiry and fresh navigation after a
 simulated stop. The real PostgreSQL fixture verifies that disabling the
