@@ -39,7 +39,11 @@ const answers = [
 ];
 
 test('reveal card choices and support labels match draft-run-reveal.mjs', () => {
-  for (const answer of answers) assert.deepEqual(reveal.revealCardChoices(answer), webReveal.revealCardChoices(answer));
+  assert.equal(reveal.revealCardChoices, webReveal.revealCardChoices);
+  assert.deepEqual(reveal.revealCardChoices(answers[3]).map(row => row.id), ['a', 'e', 'b']);
+  assert.deepEqual(reveal.revealCardChoices(answers[1]).map(row => row.id), ['b', 'a', 'c']);
+  assert.equal(reveal.scoreRankLabel(answers[0]), 'Your pick ranked 3rd out of 5 cards.');
+  assert.equal(reveal.scoreRankLabel({ ...answers[0], score: 0 }), '');
   for (const [support, leader] of [[0.24, 0.46], [0.46, 0.46], [null, 0.46], [0.2, 0], [0.0001, 0.46], [0, 0.46], ['x', 1]]) {
     assert.equal(reveal.modelSupportLabel(support, leader), webReveal.modelSupportLabel(support, leader));
   }

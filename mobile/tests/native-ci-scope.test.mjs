@@ -17,6 +17,9 @@ test('JS and TS-only mobile changes use the native fast path', () => {
 
 test('native inputs and classifier infrastructure force the full path', () => {
   for (const path of [
+    'draft-run-reveal.mjs',
+    'practice-filter-catalog.mjs',
+    'card-image-policy.mjs',
     'mobile/package.json',
     'mobile/package-lock.json',
     'mobile/.node-version',

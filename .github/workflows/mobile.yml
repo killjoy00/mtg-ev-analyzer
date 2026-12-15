@@ -5,6 +5,9 @@ on:
     types: [opened, synchronize, reopened]
     paths:
       - 'mobile/**'
+      - 'draft-run-reveal.mjs'
+      - 'card-image-policy.mjs'
+      - 'card-image-policy.d.mts'
       - 'card-faces.mjs'
       - 'card-faces.d.mts'
       - 'practice-filter-catalog.mjs'
@@ -17,6 +20,9 @@ on:
     branches: [main]
     paths:
       - 'mobile/**'
+      - 'draft-run-reveal.mjs'
+      - 'card-image-policy.mjs'
+      - 'card-image-policy.d.mts'
       - 'card-faces.mjs'
       - 'card-faces.d.mts'
       - 'practice-filter-catalog.mjs'
