@@ -1,9 +1,16 @@
 # Testing Pack One
 
-Run `npm run test:fast` for everyday changes. It runs syntax checks, the full
+Run `npm run test:fast` for everyday changes. It runs syntax checks, ESLint, the full
 non-replay JavaScript suite, and Python tests without downloading replay shards
 or contacting services. The JavaScript runner blocks remote network access.
 Corpus behavior uses a checked-in sample of real decisions, not generated packs.
+
+Use Node 24 and Python 3.12 as in CI. Install root tooling with
+`npm ci --ignore-scripts --no-audit --no-fund`. Repeat after lockfile changes.
+Run `npm run lint` offline for the tracked root JavaScript inventory. Stage new
+files before running it. The app under `mobile/` has its own lint gate.
+The unused-binding baseline lists legacy names by file. Remove names as
+you clean them up. New bindings and all other rule violations fail validation.
 
 Install the pinned Python test tools once with `python -m pip install -r requirements-test.txt`.
 The fast suite never downloads data. The historical v5 audit recomputation runs
