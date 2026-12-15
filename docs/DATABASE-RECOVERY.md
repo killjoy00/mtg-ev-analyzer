@@ -35,6 +35,32 @@ On 2026-11-21 development's localhost access and disabled webhook were reapplied
 
 This is deliberately lightweight disaster recovery. Pack One's user/account/history data is useful but not treated as high-value financial or safety-critical data. The goal is a practical one-day rewind window for bad migrations or accidental writes, not a high-availability or archival backup program.
 
+## Local logical restore drill
+
+From a clean checkout with the root Node dependencies installed and PostgreSQL
+17 client and server binaries on PATH, run as a non-root user:
+
+```sh
+bash scripts/test-local-recovery.sh
+```
+
+The drill creates a temporary password-protected loopback cluster, applies
+the fresh migration plan and exercises the real client, gateway and worker
+on disposable fixtures. It adds a linked account, a membership and a historical
+score. It dumps and restores into a second database, compares every row in
+eight nonempty tables and checks the recovered account relationship and
+completed game marker. Expect eight matches and a passing restore. A missing
+table, empty population, changed row or failed restore stops the drill.
+The temporary cluster is stopped and removed on exit. Do not supply a
+database URL, provider credentials or a production dump.
+
+This checks PostgreSQL data recovery. It cannot certify a Neon history
+timestamp, provider identities, Auth delivery, branch attachments or a live
+cutover. Use the recovery types and verification checklist below for those.
+The fresh fixture deliberately simulates managed Auth, uses historical
+prerequisite tables and stages owner-gated migrations separately. Compare
+the release ledger and installed markers before diagnosing schema drift.
+
 ## September 30 restore drill
 
 A fresh manual snapshot of the serving production branch was restored to a new branch and then finalized. The data copy itself matched the source, but finalization **did change Neon control-plane identity**: `br-dark-sound-ayxhwq1u` became `main` / primary / default, the original `ep-hidden-bonus-ayfmcpys` endpoint moved to it, and `br-orange-feather-ayps8kep` was renamed and received `ep-young-hall-ayl0754j`.
@@ -154,7 +180,7 @@ Issue #778 adopts the following intentionally low-ceremony policy:
 - **Point-in-time recovery window:** 24 hours in Neon.
 - **Routine snapshots:** none. Do not create daily or weekly snapshot jobs solely for backup.
 - **Pre-risk snapshots:** create a manual snapshot before a genuinely destructive or unusually risky production database operation when a clean rollback point would be useful.
-- **Restore drills:** the September 30, 2026 isolated restore proves the current mechanism. Repeat after a material change to the Neon/recovery architecture, or roughly annually if no such change occurs; there is no monthly/quarterly drill requirement.
+- **Restore drills:** the September 30, 2026 snapshot drill verified that recovery path at the time. The local logical drill complements provider testing. Repeat after a material change to the Neon/recovery architecture, or roughly annually if no such change occurs; there is no monthly/quarterly drill requirement.
 - **Notifications:** no success notifications and no recurring backup reminders. Surface only an actual recovery failure or a recovery event that needs owner action.
 - **RTO:** no strict uptime SLA is adopted. Recovery should use the documented runbook with correctness favored over an artificial time target.
 - **Older-than-24-hour loss:** accepted. If corruption is discovered outside the recovery window and no deliberate pre-risk snapshot covers it, Pack One may repair or recreate the affected low-value user/history state instead of maintaining longer archival recovery.
