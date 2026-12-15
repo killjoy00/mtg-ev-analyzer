@@ -1,11 +1,11 @@
 {
   "operation": "upload-promote-existing-android-aab",
-  "reason": "Owner authorized Android 1.0 Production after verified Internal Testing for the coordinated Daily release #2140 and #575. Exact-main RC 49040493824 certified 33a32a9ba7479ea0ff2d907dd1b95e028fd3d842. Protected signed source 13edb53ff5c4f0bdad5a01ba73016c325d868dde changed only the two reviewed release requests. Signed privacy, upload key, AdMob and Play Billing checks passed. Physical device QA not performed (optional per #2132). Import the exact signed versionCode 101463 to existing Internal Testing only and verify completed track readback. Preserve all other tracks and country, tester and declaration settings. No rebuild, Production or Closed Testing promotion in this step.",
-  "source_run_id": 49049969918,
-  "source_artifact_id": 16648844987,
-  "source_sha": "13edb53ff5c4f0bdad5a01ba73016c325d868dde",
+  "reason": "Owner-authorized December 14 Android 1.0 release (#575). Exact-main RC 49428658710 passed all four stages at 83468ce1de5ed206863713db4e91f2e0b031c214 with manifest 16828937419. Signed source 8a3900230d296f8dd139efd8338949b94c09f35a differs only in release request controls. Protected signing run 49436709739 verified upload key, AdMob, Play Billing, privacy and R8 mapping. Import exact versionCode 101476 to existing Internal Testing only; require committed completed track readback and applicable emulator acceptance before a separate authorized Production promotion. No rebuild, public Production change or other track, tester, country, declaration, sponsorship or iOS change. Physical QA not performed (optional).",
+  "source_run_id": 49436709739,
+  "source_artifact_id": 16831349349,
+  "source_sha": "8a3900230d296f8dd139efd8338949b94c09f35a",
   "artifact_name": "pack-one-play-signed-aab",
-  "artifact_digest": "sha256:a86d7c0fbbb124d26f3f9e47d357d5d08fbd441d993d408562f5b397936e65f2",
-  "version_code": "101463",
+  "artifact_digest": "sha256:a20d8888618f24febe838bb4471ef94fd18c7095b2cd3d7a00a9a17b1b33309d",
+  "version_code": "101476",
   "track": "internal"
 }
