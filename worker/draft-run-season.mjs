@@ -54,6 +54,18 @@ export async function resolveCurrentSeason(query,{today=gameDateKey(),ensureSche
   return reconcilePersistedSeasons(query);
 }
 
+// Both the public board and the profile rank the entire eligible population.
+// Only fixed SQL expressions are passed here. Policy values remain parameters.
+const eligiblePlayer=`EXISTS (
+          SELECT 1 FROM account_links a JOIN players owned ON owned.id=a.player_id
+          WHERE a.player_id=scores.player_id
+            AND owned.username_owned=true
+            AND owned.public_identity_hidden_at IS NULL
+        )`;
+const ratingSql=(baseline,prior,penalty)=>`greatest(0,least(avg(score)::float8,
+            (sum(score)::float8+${prior}*${baseline})/(count(*)+${prior}))
+            -${penalty}/sqrt(count(*)+${prior}))`;
+
 export async function draftRunLeaderboardRows(query,{start,end,environment,playerId=null,blockedByPlayerId=null,limit=100,corpusVersion=DRAFT_RUN_CORPUS_VERSION,bestOf=null,ratingPolicy=null}={}) {
   if(bestOf!==null&&ratingPolicy)throw new Error('Choose weekly or season scoring.');
   const result=await query(`WITH day_scores AS (
@@ -61,12 +73,7 @@ export async function draftRunLeaderboardRows(query,{start,end,environment,playe
       FROM scores
       WHERE mode='draft_run' AND set_id=$3
         AND ($7::text[] IS NULL OR details_json->>'corpus_version'=ANY($7::text[]))
-        AND EXISTS (
-          SELECT 1 FROM account_links a JOIN players owned ON owned.id=a.player_id
-          WHERE a.player_id=scores.player_id
-            AND owned.username_owned=true
-            AND owned.public_identity_hidden_at IS NULL
-        )
+        AND ${eligiblePlayer}
         AND ($6::uuid IS NULL OR NOT EXISTS (
           SELECT 1 FROM public_identity_blocks b WHERE b.blocker_player_id=$6::uuid AND b.target_player_id=scores.player_id
         ))
@@ -74,9 +81,7 @@ export async function draftRunLeaderboardRows(query,{start,end,environment,playe
     ), results AS (
       SELECT player_id,
         CASE WHEN $9::float8 IS NOT NULL THEN
-          greatest(0,least(avg(score)::float8,
-            (sum(score)::float8+$10::float8*$9::float8)/(count(*)+$10::float8))
-            -$11::float8/sqrt(count(*)+$10::float8))
+          ${ratingSql('$9::float8','$10::float8','$11::float8')}
           WHEN $8::int IS NULL THEN round(avg(score),1)
           ELSE round(coalesce(sum(score) FILTER(WHERE best_rank<=$8::int),0)::numeric/$8::int,1) END score,
         round(avg(score),1) average_score,
@@ -119,15 +124,38 @@ export async function draftRunLeaderboardRows(query,{start,end,environment,playe
 export async function currentSeasonForPlayer(query,playerId,{today=gameDateKey(),ensureSchedule=null}={}) {
   const season=await resolveCurrentSeason(query,{today,ensureSchedule});
   if(!season)return null;
-  // Each environment is independent. Keep display order deterministic while
-  // overlapping the three existing HTTPS round trips; do not alter rating SQL.
-  const rows=await Promise.all(DRAFT_RUN_LEADERBOARD_ENVIRONMENTS.map(async environment=>{
-    const scoring=seasonRatingPolicy(environment,season.start_date);
-    const row=(await draftRunLeaderboardRows(query,{start:season.start_date,end:today,environment,playerId,limit:1,ratingPolicy:scoring}))[0];
-    // average is the legacy ranking-value field; average_score is the raw mean.
-    return row?{environment,rank:row.rank,average:row.score,rating:row.rating,average_score:row.average_score,days:row.days,scoring}:null;
+  const policies=DRAFT_RUN_LEADERBOARD_ENVIRONMENTS.map(environment=>({
+    environment,scoring:seasonRatingPolicy(environment,season.start_date),
   }));
-  const standings=rows.filter(Boolean);
+  // The profile only needs the owner's standings. Skip public display-name
+  // resolution and weekly sorting, but filter to the owner *after* ranking.
+  const result=await query(`WITH policy AS (
+      SELECT * FROM jsonb_to_recordset($3::jsonb)
+        AS p(environment text,baseline float8,prior_days float8,penalty float8)
+    ), results AS (
+      SELECT scores.set_id,player_id,round(avg(score),1) average_score,count(*) days,
+        ${ratingSql('p.baseline','p.prior_days','p.penalty')} rating
+      FROM scores JOIN policy p ON p.environment=scores.set_id
+      WHERE mode='draft_run' AND challenge_date BETWEEN $1::date AND $2::date
+        AND ($5::text[] IS NULL OR details_json->>'corpus_version'=ANY($5::text[]))
+        AND ${eligiblePlayer}
+      GROUP BY scores.set_id,player_id,p.baseline,p.prior_days,p.penalty
+    ), ranked AS (
+      SELECT *,rank() OVER(PARTITION BY set_id ORDER BY rating DESC) rank FROM results
+    )
+    SELECT set_id,rank,rating,average_score,days FROM ranked WHERE player_id=$4::uuid`,
+    [season.start_date,today,JSON.stringify(policies.map(({environment,scoring})=>({
+      environment,baseline:scoring.baseline,prior_days:scoring.prior_days,
+      penalty:scoring.penalty_multiplier*scoring.variability,
+    }))),playerId,lineageParameter(DRAFT_RUN_CORPUS_VERSION)]);
+  const standings=[];
+  for(const {environment,scoring} of policies) {
+    const row=result.rows.find(r=>r.set_id===environment);
+    if(!row)continue;
+    const rating=num(row.rating);
+    standings.push({environment,rank:num(row.rank),average:Number(rating.toFixed(1)),rating,
+      average_score:num(row.average_score),days:num(row.days),scoring});
+  }
   return {...season,standings};
 }
 

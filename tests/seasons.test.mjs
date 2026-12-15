@@ -79,25 +79,27 @@ test('expected Latest Set unavailability retains persisted season, unexpected fa
   await assert.rejects(()=>resolveCurrentSeason(query,{ensureSchedule:async()=>{throw Object.assign(new Error('broken'),{status:500});}}),/broken/);
 });
 
-test('season standings start all independent environment queries together',async()=>{
-  const pending=new Map(),called=[];
+test('profile reads one set of standings, preserves board order and skips missing scores',async()=>{
+  let calls=0;
+  const player='11111111-1111-4111-8111-111111111111';
   const query=async(sql,params)=>{
     if(sql.includes('pack1_reconcile_draft_run_seasons'))
-      return {rows:[{id:'season-1',set_id:'hob',set_name:'The Hobbit',set_release_date:'2026-08-14',start_date:'2026-09-10',end_date:null,established_by_day:'2026-09-19'}]};
-    assert.match(sql,/WITH day_scores AS/);
-    const environment=params[2];called.push(environment);
-    return new Promise(resolve=>pending.set(environment,resolve));
+      return {rows:[{id:'season-1',set_id:'hob',set_name:'The Hobbit',start_date:'2026-09-10'}]};
+    calls++;
+    assert.equal(params[3],player);
+    assert.deepEqual(JSON.parse(params[2]).map(row=>row.environment),DRAFT_RUN_LEADERBOARD_ENVIRONMENTS);
+    return {rows:['latest','mixed'].map(set_id=>({set_id,rank:'3',rating:'52.123',average_score:'57',days:'4'}))};
   };
-  const run=currentSeasonForPlayer(query,'11111111-1111-4111-8111-111111111111',{today:'2026-11-09'});
-  await new Promise(resolve=>setImmediate(resolve));
-  assert.deepEqual(called,DRAFT_RUN_LEADERBOARD_ENVIRONMENTS,
-    'all three ratings should be in flight before any finishes');
-  for(const environment of called)
-    pending.get(environment)({rows:[{rank:'3',score:'52.123',average_score:'57',days:'4'}]});
-  const season=await run;
-  assert.deepEqual(season.standings.map(row=>row.environment),DRAFT_RUN_LEADERBOARD_ENVIRONMENTS);
-  assert.deepEqual(season.standings.map(row=>row.rank),[3,3,3]);
-  assert.deepEqual(season.standings.map(row=>row.average_score),[57,57,57]);
+  const season=await currentSeasonForPlayer(query,player,{today:'2026-11-09'});
+  assert.equal(calls,1);
+  assert.deepEqual(season.standings.map(row=>row.environment),['mixed','latest']);
+  for(const row of season.standings) {
+    assert.equal(row.rank,3);
+    assert.equal(row.average,52.1);
+    assert.equal(row.rating,52.123);
+    assert.equal(row.average_score,57);
+    assert.equal(row.days,4);
+  }
 });
 
 test('profiles and leaderboard use the same current season implementation',()=>{

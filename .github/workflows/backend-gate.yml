@@ -38,6 +38,7 @@ on:
       - 'draft-run-difficulty.mjs'
       - 'data/selection-policy.json'
       - 'game-date.mjs'
+      - 'engagement.mjs'
       - 'tests/*backend-smoke.mjs'
       - 'tests/creator-event-*.mjs'
       - 'tests/measurement-report-math.mjs'

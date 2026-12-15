@@ -102,6 +102,8 @@
         "worker/platform-attribution.mjs",
         "worker/measurement-admin.mjs",
         "worker/draft-start-timing.mjs",
+        "worker/account-achievements.mjs",
+        "engagement.mjs",
         "worker/draft-run-pool.mjs",
         "draft-run.mjs",
         "draft-run-policy.mjs",

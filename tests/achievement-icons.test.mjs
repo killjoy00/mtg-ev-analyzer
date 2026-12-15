@@ -1,18 +1,32 @@
 // Keep achievement definitions and badge registrations in lockstep.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
+import {buildAchievements} from '../worker/account-achievements.mjs';
 import {achievementIconIds,achievementMark} from '../achievement-icons.mjs';
 
-const worker=await readFile(new URL('../worker/growth-function.js',import.meta.url),'utf8');
-const start=worker.indexOf('function buildAchievements');
-const end=worker.indexOf('\nasync function dailyHistoryFor',start);
-const section=worker.slice(start,end);
-const achievementIds=[...section.matchAll(/(?:countAchievement|flagAchievement)\('([^']+)'/g)].map(match=>match[1]);
+const progress = (changes={}) => buildAchievements({
+  summary:{},bySet:[],byMode:[],streak:0,dailyHistory:[],environmentTotal:0,...changes,
+});
 
-test('every achievement has one registered badge icon',()=>{
-  assert.ok(start>=0&&end>start,'achievement builder must be discoverable');
-  assert.deepEqual([...new Set(achievementIds)].sort(),[...achievementIconIds].sort());
+test('every returned achievement has one registered badge including both catalog states',()=>{
+  for(const environmentTotal of [0,12]){
+    const rows=progress({environmentTotal});
+    assert.deepEqual(rows.map(row=>row.id).sort(),[...achievementIconIds].sort());
+    assert.equal(rows.find(row=>row.id==='archive_complete').unlocked,false);
+  }
+});
+
+test('achievement thresholds exclude provisional finishes and preserve ties and capped progress',()=>{
+  const rows=progress({summary:{games:110,environments_played:1},environmentTotal:1,
+    streak:6,bySet:[{set_id:'hob',games:5,average_score:85}],
+    dailyHistory:[{final:false,percentile:1},{percentile:10},{final:true,percentile:10}]});
+  const find=id=>rows.find(row=>row.id===id);
+  assert.equal(find('archive_complete').unlocked,true);
+  assert.equal(find('hundred_games').current,100);
+  assert.equal(find('top1').unlocked,false);
+  assert.equal(find('top10_repeat').current,2);
+  assert.equal(find('set_specialist').unlocked,true);
+  assert.equal(find('streak7').unlocked,false);
 });
 
 test('achievement badge markup is accessible and deterministic',()=>{

@@ -45,7 +45,7 @@ test('linked accounts with no owned display name get a persistent actionable war
   assert.match(product, /Shown on Daily leaderboards and your public profile/);
 });
 
-test('signed-in progression uses My Pack One Stats, Insights and Settings tabs', () => {
+test('signed-in progression uses My Pack One Stats, Insights and Settings tabs', async () => {
   assert.match(bootstrap, /renderAccount\(\{source:'nav'\}\)/);
   assert.match(product, /myPackOneMarkup/);
   assert.match(product, /id = 'account-nav'/);
@@ -71,8 +71,9 @@ test('signed-in progression uses My Pack One Stats, Insights and Settings tabs',
   assert.match(product, /Shared challenges played/);
   assert.match(myPack, /Your results from playing other people’s shared runs/);
   assert.match(product, /Results from playing other people’s shared runs/);
-  assert.match(worker, /Beat the target score in five challenges/);
-  assert.match(worker, /Beat the target score in twenty-five challenges/);
+  const achievements=await readFile(new URL('../worker/account-achievements.mjs',import.meta.url),'utf8');
+  assert.match(achievements, /Beat the target score in five challenges/);
+  assert.match(achievements, /Beat the target score in twenty-five challenges/);
   assert.match(myPack, /Welcome to My Pack One/);
   assert.match(myPack, /No scores yet\. Play a Daily to get started\./);
   assert.doesNotMatch(myPack, /Empty data is not treated as a zero score/);
