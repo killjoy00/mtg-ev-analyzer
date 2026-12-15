@@ -3,7 +3,7 @@
 import {copyFile,mkdir,readFile,writeFile} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {resolve,dirname,join,relative,isAbsolute} from 'node:path';
+import {resolve,join,relative,isAbsolute} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 const bootstrap=process.argv.includes('--bootstrap');
 const root=process.cwd(),output=resolve(bootstrap?'dist/weekly-editor-bootstrap':'dist/weekly-editor-update');

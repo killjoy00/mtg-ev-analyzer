@@ -382,3 +382,13 @@ test('store screenshot sweeps are explicit release evidence, not a routine PR ga
   assert.match(mobile, /uses: \.\/\.github\/actions\/mobile-validate/,
     'fast native type, lint and config validation remains on PRs');
 });
+
+test('required workflows use read-only permissions and immutable external action refs',()=>{
+  for(const flow of [unit,browser]) {
+    assert.match(flow,/^permissions:\n  contents: read$/m);
+    assert.doesNotMatch(flow,/: write\s*(?:#.*)?$/m);
+    const actions=[...flow.matchAll(/^\s*(?:-\s+)?uses:\s+([^\s#]+)/gm)];
+    assert.ok(actions.length>0);
+    for(const [,ref] of actions)if(!ref.startsWith('./'))assert.match(ref,/@[a-f0-9]{40}$/);
+  }
+});

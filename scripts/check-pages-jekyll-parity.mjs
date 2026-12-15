@@ -1,7 +1,7 @@
 // Compare the *actual* Jekyll output with the tracked public-site allowlist.
 // Does not publish or change the production GitHub Pages source.
 import {readdir,readFile,lstat,mkdir,writeFile} from 'node:fs/promises';
-import {resolve,relative,sep,posix} from 'node:path';
+import {resolve,relative,sep} from 'node:path';
 import {createHash} from 'node:crypto';
 import {planPublicSite,trackedSitePaths} from './build-pages-preview.mjs';
 
