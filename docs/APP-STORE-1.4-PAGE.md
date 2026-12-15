@@ -1,5 +1,7 @@
 # Pack One iOS 1.4 App Store page
 
+Historical record. The version-specific uploader is archived as inert text in [store operations](archive/store-operations/). Use the [release runbook](mobile-release-runbook.md) for current builds.
+
 New en-US subtitle: Daily Limited Draft Challenge. Name stays Pack One.
 Copy source: .github/pack-one-app-store-1.4.json.
 A path-scoped GitHub Action applies the localized product information to the specific editable iOS 1.4 record and verifies each field. It does not submit, release or attach a build.
