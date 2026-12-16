@@ -29,10 +29,10 @@ jobs:
     outputs:
       native_full: ${{ steps.scope.outputs.native_full }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version-file: mobile/.node-version
       - name: Classify native impact
@@ -77,8 +77,8 @@ jobs:
       run:
         working-directory: mobile
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version-file: mobile/.node-version
           cache: npm
@@ -226,7 +226,7 @@ jobs:
           python3 ./scripts/audit-ios-archive.py "$RUNNER_TEMP/PackOne.xcarchive" --output "$RUNNER_TEMP/pack-one-ios-native-audit.json"
       - name: Upload PR iOS native audit evidence
         if: env.NATIVE_FULL == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: pack-one-ios-pr-native-audit
           path: ${{ runner.temp }}/pack-one-ios-native-audit.json
@@ -250,7 +250,7 @@ jobs:
       # Android remains separately disabled and is not built here.
       PACKONE_ADMOB_IOS_ENABLED: '1'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Resolve reviewed TestFlight release request
         if: github.event_name == 'push'
         shell: bash
@@ -285,7 +285,7 @@ jobs:
             exit 1
           }
           echo "Verified current main revision: $head_sha"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version-file: mobile/.node-version
           cache: npm
@@ -435,7 +435,7 @@ jobs:
           set -euo pipefail
           python3 ./scripts/audit-ios-archive.py "$RUNNER_TEMP/PackOne.xcarchive" --output "$RUNNER_TEMP/pack-one-ios-native-audit.json"
       - name: Upload signed iOS native audit evidence
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: pack-one-ios-signed-native-audit
           path: ${{ runner.temp }}/pack-one-ios-native-audit.json
