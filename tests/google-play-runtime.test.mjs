@@ -10,7 +10,6 @@ import {gateway,routeFamily} from '../edge/gateway.mjs';
 
 const account='00000000-0000-4000-8000-000000000001',player='00000000-0000-4000-8000-000000000002';
 const binding='pa01'+'a'.repeat(32),token='synthetic-runtime-token',fp=googlePlayTokenFingerprint(token);
-const product='pro.packone.app.elite.monthly';
 const pair=generateKeyPairSync('rsa',{modulusLength:2048});
 const key={...pair.publicKey.export({format:'jwk'}),kid:'fixture-key',alg:'RS256',use:'sig'};
 const notificationIdentity={audience:'https://fixture.invalid/play',email:'fixture-push@fixture-project.iam.gserviceaccount.com',

@@ -4,7 +4,6 @@ import {buildNativePickEditorial,buildNativeGuidePresentation,additionalNativeHt
 import {nativeHash} from '../weekly-native-contract.mjs';
 import {captureWeeklyRecap,loadWeeklyBrand,jpegDimensions} from './pack-one-weekly-render.mjs';
 import {guidePanelDocument} from './pack-one-guide-presentation.mjs';
-const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pngMedia=(slot,png)=>{
  if(!Buffer.isBuffer(png)||png.length<100||!png.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))throw Error('native-additional-png');
  const width=png.readUInt32BE(16),height=png.readUInt32BE(20);

@@ -9,7 +9,6 @@ const pool=fixturePool(),query=(text,values=[])=>pool.query({text,values,types:t
 const env={PACK1_RATE_LIMIT_SECRET:'isolated-results-test-key-not-a-real-secret',PACK1_RESULTS_POSTAL_ADDRESS:'Fixture postal address',PACK1_RESULTS_SENDER_NAME:'Pack One',PACK1_RESULTS_SENDER_EMAIL:'fixture@example.invalid',PACK1_RESULTS_RESEND_WEBHOOK_SECRET:'whsec_'+Buffer.from('fixture-webhook-secret').toString('base64')};
 const content={subject:'Fixture',text:'Fixture content',html:'<p>Fixture content</p>'};
 const accounts=[],players=[];let passed=0;
-const json=value=>typeof value==='string'?JSON.parse(value):value;
 async function test(name,fn){await fn();passed++;console.log('PASS '+name);}
 async function launch(age='1 second'){await query("UPDATE results_launch SET launch_at=now()-$1::interval WHERE singleton",[age]);}
 async function account({old=false,verified=true,linked=true}={}){

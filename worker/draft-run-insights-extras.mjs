@@ -263,7 +263,7 @@ export function buildCardChoiceContext(rows) {
       selected_name:row.selected_name,
     }));
     const ready=count>=CHOICE_CONTEXT_RULE.minimum_opportunities;
-    const first=family.names[0],second=family.names[1];
+    const first=family.names[0];
     const summary=family.id==='card-type'
       ?'When both creatures and noncreatures had competitive saved model support, you chose a creature in '+
         selected[first]+' of '+count+' picks.'

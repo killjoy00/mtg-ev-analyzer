@@ -2,12 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { challengeIndex, featuredSetId, gameDateKey, periodStart } from '../worker/core.mjs';
 
-const cards = [
-  { id: 'a', name: 'A', model_probability: 0.4 },
-  { id: 'b', name: 'B', model_probability: 0.3 },
-  { id: 'c', name: 'C', model_probability: 0.2 },
-  { id: 'd', name: 'D', model_probability: 0.1 },
-];
 
 test('daily challenge selector is deterministic and bounded', () => {
   const a = challengeIndex('2026-09-06', 'msh', 'top3', 300);

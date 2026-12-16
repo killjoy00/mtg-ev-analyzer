@@ -15,7 +15,6 @@ import {
   createCreatorChallenge,
   listCompletedDailies,
   listCreatorPlayers,
-  loadCreatorChallengeForExistingSession,
   parsePracticeShareReference,
   publicCreatorChallenge,
   resolveCreatorSourceInput,

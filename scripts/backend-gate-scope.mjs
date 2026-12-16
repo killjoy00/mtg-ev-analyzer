@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { appendFileSync, existsSync, readFileSync, readdirSync } from 'node:fs';
-import { dirname, extname, join, normalize, relative, resolve } from 'node:path';
+import { dirname, extname, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const ALWAYS_STEPS = Object.freeze([
@@ -78,32 +78,6 @@ function importsFor(repoRoot, path) {
   return specs.map((specifier) => resolveLocalImport(repoRoot, path, specifier)).filter(Boolean);
 }
 
-function directDomainRoots(repoRoot, map) {
-  const roots = new Map();
-  const add = (path, domain) => {
-    const set = roots.get(path) ?? new Set();
-    set.add(domain);
-    roots.set(path, set);
-  };
-
-  for (const [domain, config] of Object.entries(map.domains)) {
-    for (const suite of config.suites) add(suite, domain);
-  }
-
-  const candidates = new Set();
-  for (const config of Object.values(map.domains)) {
-    for (const suite of config.suites) candidates.add(suite);
-  }
-
-  const scan = (path) => {
-    if (candidates.has(path)) return;
-    const full = join(repoRoot, path);
-    if (!existsSync(full)) return;
-  };
-
-  // Domain path globs are matched lazily against changed paths and imports.
-  return { roots, add, scan };
-}
 
 function isFullPath(path, map) {
   return map.full_paths.some((glob) => matchesGlob(path, glob));

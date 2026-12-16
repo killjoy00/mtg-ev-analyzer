@@ -559,6 +559,7 @@ test('QA telemetry stores only sanitized retry fields and is hidden outside QA',
     body:JSON.stringify({event_key:'abc123',delivery_attempt:'2',status:'forced_failure',total_ms:17}),
   }));
   assert.equal(post.status,200);
+  assert.ok(Number.isFinite(alarmAt),'QA entries get an expiry alarm');
   const get=await telemetry.fetch(new Request('https://pack1.internal/telemetry'));
   assert.deepEqual(await get.json(),{entries:[{event_key:'abc123',delivery_attempt:'2',status:'forced_failure',total_ms:17}]});
 

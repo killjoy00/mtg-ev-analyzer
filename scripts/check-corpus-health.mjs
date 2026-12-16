@@ -11,7 +11,7 @@ import {validateAudit} from './load-source-exclusions.mjs';
 import {probabilityMetrics,trajectoryHealth,matchesFrozenSourceAudit} from './corpus-health-evidence.mjs';
 import {registerHealthyCandidate} from './corpus-candidate.mjs';
 import {corpusDatabase} from './neon-corpus-db.mjs';
-import {DRAFT_RUN_CORPUS_VERSION,V7_CONTEXT_MODEL_VERSION,validateDraftRunPuzzle,interestingDraftRunPuzzle,runPickWindows} from '../draft-run.mjs';
+import {DRAFT_RUN_CORPUS_VERSION,V7_CONTEXT_MODEL_VERSION,validateDraftRunPuzzle,interestingDraftRunPuzzle} from '../draft-run.mjs';
 import catalog from '../corpus/draft-run/catalog.json' with {type:'json'};
 import {corpusGates} from '../corpus-quality.mjs';
 import {corpusHealthPicks} from './corpus-health-picks.mjs';

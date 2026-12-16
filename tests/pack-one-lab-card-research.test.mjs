@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {summarizeStoredSet} from '../research/pack-one-lab/stored-corpus.mjs';
 import {cardResearchPackets,validateCardResearch} from '../research/pack-one-lab/card-research.mjs';
-import {attachCopyOutcomes,validateCopyOutcomes,readCopyOutcomes} from '../research/pack-one-lab/copy-outcomes.mjs';
+import {attachCopyOutcomes,validateCopyOutcomes} from '../research/pack-one-lab/copy-outcomes.mjs';
 import {assembleArticle,generationEvidence,makeArticle} from '../worker/lab-writer.mjs';
 
 const meta=(set_id='fixture-a',set_name='Fixture A')=>({set_id,set_name,corpus_version:'fixture-corpus',source_snapshot_id:'a'.repeat(64),draft_sha256:'b'.repeat(64),game_sha256:'c'.repeat(64)});

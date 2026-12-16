@@ -4,7 +4,6 @@ import {compareCampaigns,sevenDayReturn,MIN_RETURN_SAMPLE} from './campaign-rete
 const valueOf=(form,name)=>form.elements.namedItem(name)?.value??'';
 const show=value=>value||'—';
 const esc=value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-const creatorDefaults=()=>({source:'creator',campaign:'beat-the-creator',medium:'creator'});
 const environmentLabel=value=>value==='latest'?'Latest Set':value==='powered-cube'?'Powered Cube':'Draft Run';
 const dateLabel=value=>value?new Date(value+'T12:00:00Z').toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}):'';
 

@@ -20,18 +20,11 @@ export function unconstrainedStudy(input){
  return {t,m,predict}
  }
  function aggregate(r,cells){if(!cells.length)return null;const n=sum(cells,c=>+c[2]),tm=sum(cells,c=>+c[3]),earned=sum(cells,c=>+c[4]);return {...r,cells,n,tm,earned,t:tm/n,s:earned/n/100}}
- const train=rows.map(r=>aggregate(r,r.cells.filter(c=>+c[1]===0))).filter(Boolean),later=rows.filter(r=>r.source_period>0).map(r=>aggregate(r,r.cells.filter(c=>+c[1]>0))).filter(Boolean),seenLater=rows.filter(r=>r.source_period===0).map(r=>aggregate(r,r.cells.filter(c=>+c[1]>0))).filter(Boolean);
+ const train=rows.map(r=>aggregate(r,r.cells.filter(c=>+c[1]===0))).filter(Boolean),later=rows.filter(r=>r.source_period>0).map(r=>aggregate(r,r.cells.filter(c=>+c[1]>0))).filter(Boolean);
  function cross(a,sp){const p=new Map;for(let i=0;i<5;i++){const m=model(a.filter(r=>r.source_group%5!==i),sp);for(const r of a.filter(r=>r.source_group%5===i))p.set(r,m.predict(r))}return r=>p.get(r)}
- const fixed={ht:.55,hs:.74,nt:.40,ns:.75,ut:.76,us:.89,hm:1};
- function label(r,p,c,slot=false,base=false){if(!r.eligible)return "ineligible";if(r.rating<50)return slot&&r.late?"out":"easy";if(r.rating<65)return "split";
- if(base){if(r.rating>=80&&(!slot||r.late)&&r.hard_count>=2)return "hard";if(r.rating<80&&r.normal_count>=1)return "normal";return "out"}
- if((!slot||r.late)&&r.hard_count>=2&&!r.near_tie&&r.downside>0&&p.t<=c.ht&&p.s<=c.hs&&p.miss<=c.hm)return "hard";
- if(r.normal_count>=1&&p.t>=c.nt&&p.t<=c.ut&&p.s>=c.ns&&p.s<=c.us)return "normal";return "out"}
  const stats=a=>{const N=sum(a,r=>r.n);return N?{puzzles:a.length,answers:N,t:rnd(100*sum(a,r=>r.tm)/N),s:rnd(sum(a,r=>r.earned)/N),pt:rnd(100*sum(a,r=>r.t)/a.length),ps:rnd(100*sum(a,r=>r.s)/a.length)}:{puzzles:0,answers:0,t:null,s:null,pt:null,ps:null}};
- function groups(a,p,c,slot,base=false){const g={easy:[],normal:[],hard:[],split:[],out:[],ineligible:[]};for(const r of a)g[label(r,p(r),c,slot,base)].push(r);return g}
  function compact(g){const out=Object.fromEntries(Object.entries(g).map(([k,a])=>[k,stats(a)]));out.lateNormal=stats(g.normal.filter(r=>r.late));out.pooled=stats([...g.normal,...g.split]);out.mix=[1,2].map(x=>({split:x,t:rnd(((5-x)*out.normal.pt+x*out.split.pt)/5),s:rnd(((5-x)*out.normal.ps+x*out.split.ps)/5)}));return out}
  function byEnv(g){return Object.fromEntries(["mixed","latest","powered-cube"].map(e=>[e,compact(Object.fromEntries(Object.entries(g).map(([k,a])=>[k,a.map(r=>aggregate(r,r.cells.filter(c=>c[0]===e))).filter(Boolean)])))]))}
- function gap(g){const E=stats(g.easy),M=stats(g.normal),H=stats(g.hard);return [E.t-M.t,M.t-H.t,E.s-M.s,M.s-H.s,E.pt-M.pt,M.pt-H.pt,E.ps-M.ps,M.ps-H.ps]}
  function ci(g){const sources=new Map;for(const [i,b] of ["easy","normal","hard"].entries())for(const r of g[b]){const v=sources.get(r.source_group)||new Float64Array(18);let j=i*6;v[j]+=r.n;v[j+1]+=r.tm;v[j+2]+=r.earned;v[j+3]++;v[j+4]+=100*r.t;v[j+5]+=100*r.s;sources.set(r.source_group,v)}const vals=[...sources.values()],d=Array.from({length:8},()=>[]);let seed=198601;for(let it=0;it<1000;it++){const a=new Float64Array(18);for(let i=0;i<vals.length;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;const v=vals[Math.floor(seed/4294967296*vals.length)];for(let j=0;j<18;j++)a[j]+=v[j]}if(!a[0]||!a[6]||!a[12])continue;const t=[0,6,12].map(i=>100*a[i+1]/a[i]),s=[0,6,12].map(i=>a[i+2]/a[i]),pt=[0,6,12].map(i=>a[i+4]/a[i+3]),ps=[0,6,12].map(i=>a[i+5]/a[i+3]);[t[0]-t[1],t[1]-t[2],s[0]-s[1],s[1]-s[2],pt[0]-pt[1],pt[1]-pt[2],ps[0]-ps[1],ps[1]-ps[2]].forEach((v,i)=>d[i].push(v))}return d.map(a=>{a.sort((x,y)=>x-y);return a.length?[rnd(a[Math.floor(.025*a.length)]),rnd(a[Math.floor(.975*a.length)])]:null})}
 
  const sp={shape:"miss"},pTrain=cross(train,sp),pFull=cross(rows,sp),m=model(train,sp),pLater=r=>m.predict(r);

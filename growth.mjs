@@ -1,6 +1,6 @@
 import { escapeHtml as esc } from './html.mjs';
 import {sanitizeAdminDestination} from './admin/admin-return.mjs';
-import { accountAuthCompleted, completeAppleDeletion, completeAppleSignIn, completeEmailVerification, completeGoogleSignIn, firstPartyAuthEnabled, getAuthSession, loadPatreonStatus, linkAccount, loadMyProfile, requestPasswordReset, requestVerificationEmail, signInAccount, signOutAccount, signUpAccount, startAppleSignIn, startGoogleSignIn, updateProfile, saveResultsPreferences } from './growth-api.mjs';
+import { accountAuthCompleted, completeAppleDeletion, completeAppleSignIn, completeEmailVerification, completeGoogleSignIn, firstPartyAuthEnabled, getAuthSession, loadPatreonStatus, linkAccount, loadMyProfile, requestPasswordReset, requestVerificationEmail, signInAccount, signUpAccount, startAppleSignIn, startGoogleSignIn, updateProfile, saveResultsPreferences } from './growth-api.mjs';
 import * as accountApi from './growth-api.mjs';
 import { clearPatreonActivation, hasPatreonActivationIntent, rememberPatreonActivation, renderPatreonActivation as renderPatreonActivationPage } from './patreon-activation.mjs?v=3';
 import { flushEvents, trackEvent as event } from './retention-events.mjs';

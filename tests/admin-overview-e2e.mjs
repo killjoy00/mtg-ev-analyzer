@@ -3,7 +3,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {ADMIN_API_VERSION} from '../admin-api-contract.mjs';
-import {gameDateKey} from '../game-date.mjs';
 
 export async function runOverviewChecks(browser) {
   const page=await browser.newPage({viewport:{width:1280,height:900}});

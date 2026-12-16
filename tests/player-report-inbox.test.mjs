@@ -142,7 +142,6 @@ test('migration and release keep old reports and verify new triage columns',()=>
 });
 
 test('admin frontend exposes a private player reports area and inserts untrusted report text safely',()=>{
-  const overview=fs.readFileSync('admin/overview.mjs','utf8');
   const admin=fs.readFileSync('admin/admin.mjs','utf8');
   const inbox=fs.readFileSync('admin/player-reports.mjs','utf8');
   assert.match(admin,/href="\?area=reports" id="admin-reports-link">Review player feedback/);

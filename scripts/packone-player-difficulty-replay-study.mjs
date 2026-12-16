@@ -5,7 +5,7 @@
 import {Client} from 'pg';
 import {PANEL_SQL} from './packone-player-difficulty-continuum.mjs';
 export function fitCandidate(input){
- const sum=(a,f)=>a.reduce((s,r)=>s+f(r),0),rnd=(x,d=1)=>Number(x.toFixed(d)),sig=x=>1/(1+Math.exp(-Math.max(-35,Math.min(35,x))));
+ const sum=(a,f)=>a.reduce((s,r)=>s+f(r),0),sig=x=>1/(1+Math.exp(-Math.max(-35,Math.min(35,x))));
  const rows=input.map(o=>{const r=Object.fromEntries(Object.entries(o).map(([k,v])=>[k,typeof v==="string"&&!["set_id","env"].includes(k)?Number(v):v]));r.logfind=Math.log(Math.max(.001,r.findability)/Math.max(.001,1-r.findability));r.altmax/=100;r.altmin/=100;r.altq=r.alt_expected*r.logfind;r.round=r.pick_number-(r.set_id==="powered-cube"?1:0);r.late=r.round>=6;r.depth=r.round/8;r.depthExpected=r.depth*r.expected;r.depthFind=r.depth*r.logfind;r.t=100*r.tm/r.n;r.s=r.earned/r.n;return r;}).filter(r=>r.round>=1&&r.round<=8);
  const specs={minimal:["logfind","expected"],miss:["logfind","expected","alt_expected","altq","downside","hard_mass","altmax"],depth:["logfind","expected","alt_expected","altq","downside","hard_mass","altmax","depth","depthExpected","depthFind"]};
  function fit(a,fs,target,weight){

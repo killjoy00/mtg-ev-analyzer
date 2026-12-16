@@ -4,12 +4,12 @@
 // ledger never contains the vote tally, player details, or credentials.
 import {firstSlot,liveShort,renderNarrated,validNarration} from './shorts-v2/live.mjs';
 import {createHash} from 'node:crypto';
-import {checkedFeatureDay,previousPacificDay,pacificDay,featuredBlueskyRkey} from './featured-pick.mjs';
-import {debateQuestionRkey,debateFacets,debateLink,REVEAL_DELAY_HOURS,graphemes,assertDebatable} from './featured-debate.mjs';
+import {checkedFeatureDay,pacificDay,featuredBlueskyRkey} from './featured-pick.mjs';
+import {debateQuestionRkey,debateFacets,debateLink,REVEAL_DELAY_HOURS,assertDebatable} from './featured-debate.mjs';
 import {EDITORIAL_VERSION,editorialPlan,fetchOracleMetadata} from './social-editorial.mjs';
 import {selectSocialDecision,motionEnabled} from './social-motion-selection.mjs';
 import {createGithubReceiptLedger,discordReceiptKey,createFormatMarkers,FORMAT_MARKERS} from './daily-social-ledger.mjs';
-import {blueskySession,getPost,uploadImage,publishPost,publicPostCounts} from './bluesky-records.mjs';
+import {blueskySession,getPost,uploadImage,publishPost} from './bluesky-records.mjs';
 import {featuredYoutubeMetadata,FEATURED_YOUTUBE_RECEIPT} from './publish-featured-pick.mjs';
 import {youtubeAccessToken,uploadVideo} from './upload-daily-short.mjs';
 import {assertFeaturedMorning,featureDbRows} from './generate-featured-pick.mjs';

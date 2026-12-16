@@ -17,7 +17,6 @@ import {
   lookupPublicProfiles,
   reportPublicProfile,
   blockPublicProfile,
-  sendEvents,
   updateProfile,
 } from './growth-api.mjs';
 import { onAppRender } from './render-lifecycle.mjs';

@@ -13,7 +13,7 @@ import {countFilteredPractice} from '../worker/filtered-practice-service.mjs';
 import {FILTER_LAYOUT_SHA256,FILTERED_PRACTICE_ATTRIBUTE_VERSION} from '../worker/filtered-practice-filters.mjs';
 import {selectPlayerPracticeReroll} from '../worker/player-practice-reroll.mjs';
 import {publicDifficulty} from '../draft-run-difficulty.mjs';
-import {materializePracticeDay,verifyPracticeDay,refreshPractice,verifyPractice,prepareAndVerifyPractice,practiceConnectionOptions,withPracticePreparationLock} from '../scripts/packone-materialize-player-practice.mjs';
+import {materializePracticeDay,verifyPracticeDay,prepareAndVerifyPractice,practiceConnectionOptions,withPracticePreparationLock} from '../scripts/packone-materialize-player-practice.mjs';
 import {maintainFilteredPractice} from '../scripts/filtered-practice-maintain.mjs';
 import {observePracticePreparation,inspectPracticeWait} from './support/practice-query-observer.mjs';
 if(!process.argv.includes('--dev-fixtures')||!process.env.PACK1_CI_CONNECTION||process.argv[2]!==process.env.PACK1_CI_CONNECTION||!process.env.CI_RESOURCE_EXPIRES||!/^br-[a-z0-9-]+$/.test(process.env.PACK1_CI_BRANCH_ID||''))
@@ -181,7 +181,7 @@ try{
   process.env.PACK1_PLAYER_PRACTICE_DIFFICULTY='off';
  }
  stage='materialization';
- const clock=new Date(),started=performance.now();
+ const started=performance.now();
  const prep=full?await observePracticePreparation(client,
   new Client({connectionString:connection,application_name:'pack1-ci-practice-observer',connectionTimeoutMillis:5000,statement_timeout:4000,query_timeout:5000}),
   observed=>prepareAndVerifyPractice(observed,{log:entry=>console.log(JSON.stringify(entry))}),

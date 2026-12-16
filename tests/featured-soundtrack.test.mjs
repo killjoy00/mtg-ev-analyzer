@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {
  buildFeaturedSoundtrack,FEATURED_AUDIO_SECONDS,FEATURED_AUDIO_SAMPLE_RATE,
- FEATURED_AUDIO_VERSION,FEATURED_AUDIO_CUE_TIMES,
+ FEATURED_AUDIO_VERSION,
 } from '../scripts/featured-soundtrack.mjs';
 
 test('creates an original, valid 20-second PCM soundtrack with reasonable loudness',()=>{

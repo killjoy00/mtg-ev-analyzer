@@ -7,7 +7,7 @@ import {
   DNA_QUALIFICATION,DNA_VERSION,JOURNEY_VERSION,HIGHLIGHTS_VERSION,CHOICE_CONTEXT_RULE,HIGHLIGHT_REASON_VERSION,
 } from '../worker/draft-run-insights-extras.mjs';
 import {
-  aggregateDraftRunInsights,INSIGHTS_SQL,INSIGHTS_PREVIEW_SQL,INSIGHTS_DECISION_SQL,
+  aggregateDraftRunInsights,INSIGHTS_PREVIEW_SQL,INSIGHTS_DECISION_SQL,
   INSIGHTS_DECISION_ELIGIBILITY_SQL,normaliseInsightsRows,loadDraftRunInsightDecision,
   loadDraftRunInsights,
 } from '../worker/draft-run-insights.mjs';

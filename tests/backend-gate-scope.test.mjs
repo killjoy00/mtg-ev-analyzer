@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
-import { ALWAYS_STEPS, backendExecutionPlan, classifyBackendChanges, filterBackendChangedPaths, loadBackendMap, matchesGlob } from '../scripts/backend-gate-scope.mjs';
+import { backendExecutionPlan, classifyBackendChanges, filterBackendChangedPaths, loadBackendMap, matchesGlob } from '../scripts/backend-gate-scope.mjs';
 
 const map = loadBackendMap();
 

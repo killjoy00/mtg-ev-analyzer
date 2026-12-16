@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {createLinter,outstanding} from '../scripts/lint-tracked-js.mjs';
+import {createLinter} from '../scripts/lint-tracked-js.mjs';
 
 test('new modules use runtime-specific globals and fail on correctness defects',async()=>{
   const lint=createLinter();
@@ -24,11 +24,13 @@ test('new modules use runtime-specific globals and fail on correctness defects',
       console.log(2);
     }`,{filePath:'scripts/new.mjs'});
   assert.deepEqual(result.messages.map(m=>m.ruleId).sort(),['no-async-promise-executor','no-unreachable','no-unused-vars']);
-  const unused=result.messages.find(m=>m.ruleId==='no-unused-vars');
-  const baseline={'old.mjs':['unused']};
-  assert.equal(outstanding('old.mjs',[unused,...result.messages],baseline).length,3);
-  assert.equal(outstanding('new.mjs',[unused],baseline).length,1);
-  assert.equal(outstanding('old.mjs',[{...unused,ruleId:'no-undef'}],baseline).length,1);
+  const [omission]=await lint.lintText(
+    'export function publicRecord(row){const {privateId,...safe}=row;return safe;}',
+    {filePath:'worker/record.mjs'});
+  assert.deepEqual(omission.messages,[]);
+  const [old]=await lint.lintText('const {start_status}=row;export const row={};',
+    {filePath:'worker/admin-account-deletion.mjs'});
+  assert.deepEqual(old.messages.map(m=>m.ruleId),['no-unused-vars']);
 });
 
 test('offline fast gate runs lint with exact package pins',()=>{

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createFeatureResearch,featureResearchPackets,validateFeaturePacket} from '../research/pack-one-lab/feature-research.mjs';
+import {featureResearchPackets,validateFeaturePacket} from '../research/pack-one-lab/feature-research.mjs';
 import {summarizeStoredSet} from '../research/pack-one-lab/stored-corpus.mjs';
 import {assembleArticle,writerRequest,reviewerRequest} from '../worker/lab-writer.mjs';
 import {labPost} from '../lab-patreon-contract.mjs';

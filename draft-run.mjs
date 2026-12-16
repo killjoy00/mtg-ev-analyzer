@@ -2,7 +2,7 @@ import {publicCardDisplay,cardDisplayName} from './card-metadata.mjs';
 import modelVersions from './model-versions.json' with {type:'json'};
 import {meetsServingQuality} from './serving-quality.mjs';
 import {DRAFT_RUN_MAP_B_TAU,mapBAward} from './map-b.mjs';
-import {DAILY_SELECTION_VERSION,dailySetPlan,liveRegularSets} from './daily-selection.mjs';
+import {DAILY_SELECTION_VERSION,dailySetPlan} from './daily-selection.mjs';
 import { rankCandidates } from './scoring.mjs';
 import { seededRandom } from './gameplay.mjs';
 import { sortPackByRarity } from './replay-data.mjs';

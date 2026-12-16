@@ -19,7 +19,6 @@ import fs from 'node:fs';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {DRAFT_RUN_CORPUS_VERSION} from '../draft-run.mjs';
-import {DRAFT_RUN_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
 import {loadServingSnapshot} from '../worker/draft-run-selection.mjs';
 import {FILTER_LAYOUT_SHA256,FILTERED_PRACTICE_ATTRIBUTE_VERSION} from '../worker/filtered-practice-filters.mjs';
 import {printingId} from '../worker/filtered-practice-details.mjs';

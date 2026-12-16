@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {randomUUID,randomBytes,createHmac,createHash} from 'node:crypto';
 import {fixturePool,textTypes,postgresTransport,SQL_CONNECTION} from './support/postgres-fixture.mjs';
-import {reminderSnapshot,updateReminderSettings,dispatchDailyReminders,reminderRoute,registerReminderDevice,unregisterReminderDevice,revokeReminderSessionDevices,reconcileReminderEvents} from '../worker/daily-reminders.mjs';
+import {reminderSnapshot,updateReminderSettings,dispatchDailyReminders,reminderRoute,registerReminderDevice,unregisterReminderDevice,revokeReminderSessionDevices} from '../worker/daily-reminders.mjs';
 import {cleanupPackOne} from '../worker/account-deletion.mjs';
 import {gameDateKey} from '../game-date.mjs';
 import {gateway} from '../edge/gateway.mjs';
@@ -54,7 +54,6 @@ async function linkedPlayer(a) {
 async function isolate(){await query('UPDATE daily_reminder_settings SET email_enabled=false,push_enabled=false,next_due_at=NULL');await query('DELETE FROM daily_reminder_rate_limits');}
 const routeArgs={query,json:Response.json,readJson:r=>r.json(),env};
 const pushEnv={...env,PACK1_REMINDER_PUSH_ENABLED:'1',PACK1_REMINDER_TOKEN_KEY:'b'.repeat(64)};
-const json=value=>typeof value==='string'?JSON.parse(value):value;
 async function delivery(a) {return (await query('SELECT * FROM daily_reminder_deliveries WHERE auth_user_id=$1::uuid ORDER BY created_at DESC LIMIT 1',[a.user_id])).rows[0];}
 async function native(a) {
   const session=randomBytes(32).toString('hex');
