@@ -471,3 +471,37 @@ jobs:
           path: artifacts/featured-pick/
           if-no-files-found: error
           retention-days: 5
+
+  # Run only a synthetic audio smoke when this PR changes the Nano lane.
+  # This job has no provider secrets, publishing path, or artifact uploads.
+  nano-voice-regression:
+    if: github.repository == 'killjoy00/mtg-ev-analyzer' && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Check whether the local Nano renderer changed
+        id: changes
+        run: |
+          paths="$(git diff --name-only HEAD^1 HEAD)"
+          if grep -Eq '^(\.github/workflows/daily-social-post\.yml|scripts/shorts-v2/)' <<<"$paths"; then
+            echo 'nano=true' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@v4
+        if: steps.changes.outputs.nano == 'true'
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        if: steps.changes.outputs.nano == 'true'
+        with:
+          python-version: '3.12'
+      - name: Install pinned CPU renderer and run synthetic audio assertions
+        if: steps.changes.outputs.nano == 'true'
+        run: |
+          bash scripts/shorts-v2/install-nano.sh
+          node scripts/shorts-v2/check-audio.mjs artifacts/private-nano-smoke --nano
