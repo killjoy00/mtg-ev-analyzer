@@ -1,11 +1,14 @@
 name: Traditional Phase 2 all environments
 on:
+  # Historical measurements consume frozen external inputs. Recompute only
+  # for research changes or an explicit dispatch. Always check contracts.
   pull_request:
     paths:
       - 'research/TRADITIONAL-PHASE2-PROTOCOL.md'
       - 'scripts/traditional_phase2.py'
       - 'tests/test_traditional_phase2.py'
       - '.github/workflows/traditional-phase2.yml'
+      - '.github/actions/traditional-research/action.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,7 +17,26 @@ concurrency:
   group: traditional-phase2-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      measure: ${{ steps.review.outputs.measure }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: review
+        uses: ./.github/actions/traditional-research
+        with:
+          sources: |
+            research/TRADITIONAL-PHASE2-PROTOCOL.md
+            scripts/traditional_phase2.py
+            tests/test_traditional_phase2.py
   measure:
+    needs: contract
+    if: needs.contract.outputs.measure == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     strategy:
@@ -80,7 +102,7 @@ jobs:
             generated/traditional-phase2/*/premier-source-audit.json
   report:
     needs: measure
-    if: always()
+    if: always() && needs.measure.result != 'skipped' && !cancelled()
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:

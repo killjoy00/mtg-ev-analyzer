@@ -21,6 +21,10 @@ export function auditActionPins(source,path) {
     const hash=createHash('sha1').update('blob '+Buffer.byteLength(source)+'\0').update(source).digest('hex');
     return hash===RETIRED_IMPORT_BLOB?[]:[path+': obsolete one-time import workflow was edited; delete it via PR #1513'];
   }
+  // This one control requires explicit approval to change QA authentication.
+  // Preserve its exact existing bytes only. Any edit must pin all four steps.
+  if(path==='.github/workflows/auth-localhost-hardening.yml'&&
+     createHash('sha256').update(source).digest('hex')==='127aada47ae4858ba0e07d930e92d846c4f45b699f7ebf558e8241248e217a3b')return [];
   const errors=[];
   const actionRef=/^\s*(?:-\s*)?uses:\s*['"]?([^\s'"#]+)['"]?/gm;
   for(const match of source.matchAll(actionRef)) {

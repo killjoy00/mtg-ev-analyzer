@@ -25,7 +25,9 @@ Read includes explicitly empty permissions. These flags do not measure access
 via separate secrets. Pins count full SHA references among external action
 steps, counting repeated uses. The inventory found 676 pinned uses out of 1,397.
 Since that baseline, external Actions in active workflows and composite
-actions must use full commit IDs. Resolve the release against the upstream
+actions must use full commit IDs. The existing localhost authentication
+control is frozen by file checksum pending explicit QA approval. Its next
+edit must pin all four steps. Resolve the release against the upstream
 repository and check the commit before updating each family. Run
 `node --test tests/privileged-action-pins.test.mjs` and the affected jobs.
 For rollback, restore the previously verified commit ID through a reviewed
@@ -53,12 +55,25 @@ workflow change alone cannot replay a provider operation.
 
 ## Decisions
 
+The three historical Traditional measurement workflows run for their research
+inputs or manual dispatch. Workflow maintenance alone should not recompute
+dozens of historical environments using changing external downloads. Keep
+the original archive hashes and reject substituted data. The independent
+Traditional release evidence gate still checks changes to its own workflow.
+
 Rows with run links are retired. Their source links point to the immutable
 pre-cleanup tree. The thirteen research wrappers only responded to changes
 to themselves on specific experiment branches. Their runs succeeded, and
 the research and release work is recorded in #1863, #1951 and #1963.
 Their analysis scripts stay in place. In particular the single-read protocol,
 refit, split refit, release and rollback controls are retained.
+
+The October rollout verifier targeted two fixed runs and one revision. It
+completed successfully at the time. Both input archives have since expired.
+The original assertions remain in `scripts/independent-rollout-evidence.mjs`.
+This wrapper had no dispatch, deployment, schedule or callers. Keep the
+current acceptance workflows and their evidence gates separate from this
+historical result.
 
 The one-time TRK dispatch in #2069 is complete. The general filtered Practice
 workflow remains. The Reality Fracture Short has a publication receipt in
@@ -153,7 +168,7 @@ monitor retains its usual API checks, retry, schedule, reports and alert path.
 | `google-play-scheduler-release` | Active production | Identity & billing | push, manual | read | 0/1 | Keep |
 | `holdout-isolation-validation` | Reusable research | Model research | branch push, manual | read | 0/4 | Keep |
 | `import-all-trophies` | Active production | Gameplay & data | manual | read | 0/6 | Keep |
-| `independent-rollout-evidence` | Reusable research | Model research | PR | read | 0/3 | Keep |
+| [`independent-rollout-evidence`](https://github.com/killjoy00/mtg-ev-analyzer/blob/f3fe26e35f2ca812eb87a4c7d868361568b872cf/.github/workflows/independent-rollout-evidence.yml) | Completed one-off | Model research | PR | read | 0/3 | [Verified run](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/37180907946) |
 | `ios-testflight-status` | Active production | Mobile releases | push, manual | read | 0/3 | Keep |
 | `ios-testflight` | Active production | Mobile releases | PR, push, manual | read | 0/8 | Keep |
 | `lab-copy-outcomes-backfill` | Historical | Publishing | manual, PR | read | 0/3 | Keep |

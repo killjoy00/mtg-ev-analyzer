@@ -1,0 +1,46 @@
+name: Review historical Traditional research inputs
+description: Validate the frozen research contracts and select full measurements.
+inputs:
+  sources:
+    description: Newline-separated research input paths
+    required: true
+outputs:
+  measure:
+    description: Recompute measurements on dispatch or research input changes
+    value: ${{ steps.select.outputs.measure }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      with:
+        python-version: '3.12'
+    - name: Validate frozen source, grading and holdout contracts
+      shell: bash
+      run: |
+        set -euo pipefail
+        export PYTHONPATH=scripts:.
+        for suite in format_research traditional_puzzles traditional_phase2 traditional_v4_revalidation holdout_isolation; do
+          test -f "tests/test_${suite}.py"
+          python -m unittest discover -s tests -p "test_${suite}.py"
+        done
+    - id: select
+      shell: bash
+      env:
+        SOURCES: ${{ inputs.sources }}
+        BASE: ${{ github.event.pull_request.base.sha }}
+      run: |
+        set -euo pipefail
+        measure=true
+        if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+          test "$(git rev-parse HEAD^1)" = "$BASE"
+          mapfile -t paths < <(printf '%s' "$SOURCES")
+          test "${#paths[@]}" -gt 0
+          if git diff --quiet "$BASE" HEAD -- "${paths[@]}"; then
+            measure=false
+            echo 'Workflow maintenance only. Frozen research inputs unchanged.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            result=$?
+            test "$result" = 1
+          fi
+        fi
+        echo "measure=$measure" >> "$GITHUB_OUTPUT"

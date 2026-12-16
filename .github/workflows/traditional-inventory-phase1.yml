@@ -1,9 +1,12 @@
 name: Traditional inventory Phase 1
 on:
+  # Historical measurements consume frozen external inputs. Recompute only
+  # for research changes or an explicit dispatch. Always check contracts.
   pull_request:
     paths:
       - 'scripts/traditional_inventory_phase1.py'
       - '.github/workflows/traditional-inventory-phase1.yml'
+      - '.github/actions/traditional-research/action.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,7 +14,24 @@ concurrency:
   group: traditional-inventory-phase1-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      measure: ${{ steps.review.outputs.measure }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: review
+        uses: ./.github/actions/traditional-research
+        with:
+          sources: |
+            scripts/traditional_inventory_phase1.py
   measure:
+    needs: contract
+    if: needs.contract.outputs.measure == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -69,7 +89,7 @@ jobs:
           path: generated/traditional-inventory/${{ matrix.set }}/result.json
   report:
     needs: measure
-    if: always()
+    if: always() && needs.measure.result != 'skipped' && !cancelled()
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
