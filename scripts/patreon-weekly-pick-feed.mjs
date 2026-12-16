@@ -28,7 +28,8 @@ export function weeklyPickGate(now=new Date()) {
  const due=weeklyDue(now,'pick');
  if(!due)return null;
  const hour=Number(new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',hour:'2-digit',hourCycle:'h23'}).format(now));
- if(hour<9)return null;
+ // This is preparation only. The native draft contract has its own 9 AM gate.
+ if(hour<3)return null;
  return {...due,publication_day:addDays(due.end,3)};
 }
 export function makeWeeklyPickFeed({feature,cover,gate}) {

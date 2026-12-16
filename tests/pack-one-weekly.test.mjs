@@ -5,6 +5,7 @@ import {weeklyDue,weeklyWindow,hardestDaily,easiestPick,topFive,pickOfWeek,asser
 import {buildWeeklyEditorial,weeklyEditorialHtml} from '../scripts/pack-one-weekly-editorial.mjs';
 import {weeklyArticleMarkup,loadWeeklyBrand,STORE_LINKS} from '../scripts/pack-one-weekly-render.mjs';
 import {weeklyPickGate,weeklyPickTitle,weeklyPickKey,weeklyPickEditionHash,makeWeeklyPickFeed,checkFrozenWeeklyPick,refreshWeeklyPick,runWeeklyPickFeed,coverFor} from '../scripts/patreon-weekly-pick-feed.mjs';
+import {pickWindow,checkNativePickFeed} from '../patreon-native-additional-contract.mjs';
 
 const dates={mon:new Date('2026-11-30T18:00:00Z'),wed:new Date('2026-12-02T16:00:00Z'),thu:new Date('2026-12-03T16:00:00Z')};
 const cards=['one','two','three'].map((id,i)=>({id,name:'Fixture card '+(i+1),image_url:'https://cards.scryfall.io/normal/front/a/b/'+id+'.jpg',rarity:'common',model_probability:.3}));
@@ -78,8 +79,49 @@ test('Wednesday and Thursday share one immutable weekly identity; all other days
  assert.equal(weeklyPickGate(dates.mon),null);
  assert.equal(weeklyPickGate(new Date('2026-12-01T16:00Z')),null);
  assert.equal(weeklyPickGate(new Date('2026-12-04T16:00Z')),null);
- assert.equal(weeklyPickGate(new Date('2026-12-02T14:59Z')),null);
- assert.equal(weeklyPickGate(new Date('2026-07-08T14:00Z')).publication_day,'2026-07-08');
+ assert.equal(weeklyPickGate(new Date('2026-12-02T08:59:59Z')),null);
+ assert.equal(weeklyPickGate(new Date('2026-12-02T09:00Z')).publication_day,wed.publication_day);
+ assert.equal(weeklyPickGate(new Date('2026-12-03T09:00Z')).publication_day,wed.publication_day);
+ assert.equal(weeklyPickGate(new Date('2026-07-08T07:59:59Z')),null);
+ assert.equal(weeklyPickGate(new Date('2026-07-08T08:00Z')).publication_day,'2026-07-08');
+});
+test('the early GitHub feed cannot open the native 9 AM Central draft window in either season',()=>{
+ for(const [prepared,before,eligible] of [
+  ['2026-12-16T09:07Z','2026-12-16T14:59:59Z','2026-12-16T15:00Z'],
+  ['2026-12-17T09:07Z','2026-12-17T14:59:59Z','2026-12-17T15:00Z'],
+  ['2026-07-08T08:07Z','2026-07-08T13:59:59Z','2026-07-08T14:00Z'],
+  ['2026-07-09T08:07Z','2026-07-09T13:59:59Z','2026-07-09T14:00Z']
+ ]){
+  const gate=weeklyPickGate(new Date(prepared));
+  assert.ok(gate);
+  assert.equal(pickWindow(new Date(prepared)),null);
+  assert.equal(pickWindow(new Date(before)),null);
+  assert.equal(pickWindow(new Date(eligible)).publication_day,gate.publication_day);
+ }
+});
+test('early preparation freezes one Wednesday edition; 08:52 refresh and Thursday recovery reuse it',async()=>{
+ const early=new Date('2026-12-16T09:07Z'),refresh=new Date('2026-12-16T14:52Z'),thursday=new Date('2026-12-17T09:07Z');
+ const env={GITHUB_EVENT_NAME:'schedule',GITHUB_TOKEN:'fixture',PATREON_CREATOR_ACCESS_TOKEN:'fixture'};
+ const paths=[],writes=[],selectedDays=[];
+ const run=now=>runWeeklyPickFeed({env,now,attest:async()=>{},read:async filename=>{
+  paths.push(filename);
+  return writes.length?{content:Buffer.from(JSON.stringify(writes.at(-1).feed)).toString('base64')}:null;
+ },readRows:async day=>{
+  assert.equal(writes.length,0);
+  selectedDays.push(day);
+  return day==='2026-12-11'?[row(day)]:[];
+ },render:async()=>{assert.equal(writes.length,0);return cover;},find:async()=>null,write:async entry=>writes.push(entry)});
+ assert.equal((await run(early)).status,'ready');
+ const initial=writes[0];
+ assert.deepEqual(selectedDays,['2026-12-07','2026-12-08','2026-12-09','2026-12-10','2026-12-11','2026-12-12','2026-12-13']);
+ const nativeOpens=new Date('2026-12-16T15:00Z'),nativeGate=pickWindow(nativeOpens);
+ assert.throws(()=>checkNativePickFeed(initial.feed,{gate:nativeGate,now:nativeOpens}),/stale-feed/);
+ assert.equal((await run(refresh)).status,'ready');
+ assert.doesNotThrow(()=>checkNativePickFeed(writes[1].feed,{gate:nativeGate,now:nativeOpens}));
+ assert.equal((await run(thursday)).backup,true);
+ assert.deepEqual(paths,Array(3).fill('contents/2026-12-16/post.json?ref=packone-patreon-feed'));
+ assert.deepEqual(writes.map(({feed})=>feed.edition_sha256),Array(3).fill(initial.feed.edition_sha256));
+ assert.deepEqual(writes.map(({cover})=>Boolean(cover)),[true,false,false]);
 });
 test('weekly debate selects previous-week qualifying split and freezes identical title/image',async()=>{
  const wed=weeklyPickGate(dates.wed),thu=weeklyPickGate(dates.thu);
