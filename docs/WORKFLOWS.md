@@ -55,6 +55,13 @@ the research and release work is recorded in #1863, #1951 and #1963.
 Their analysis scripts stay in place. In particular the single-read protocol,
 refit, split refit, release and rollback controls are retained.
 
+The October rollout verifier targeted two fixed runs and one revision. It
+completed successfully at the time. Both input archives have since expired.
+The original assertions remain in `scripts/independent-rollout-evidence.mjs`.
+This wrapper had no dispatch, deployment, schedule or callers. Keep the
+current acceptance workflows and their evidence gates separate from this
+historical result.
+
 The one-time TRK dispatch in #2069 is complete. The general filtered Practice
 workflow remains. The Reality Fracture Short has a publication receipt in
 #1263. Its dedicated uploader is preserved in [Git history](https://github.com/killjoy00/mtg-ev-analyzer/blob/b57226bf253f3dd5709eac3c478288c79cb8d1d2/scripts/upload-rfa-youtube-short-once.mjs).
@@ -148,7 +155,7 @@ monitor retains its usual API checks, retry, schedule, reports and alert path.
 | `google-play-scheduler-release` | Active production | Identity & billing | push, manual | read | 0/1 | Keep |
 | `holdout-isolation-validation` | Reusable research | Model research | branch push, manual | read | 0/4 | Keep |
 | `import-all-trophies` | Active production | Gameplay & data | manual | read | 0/6 | Keep |
-| `independent-rollout-evidence` | Reusable research | Model research | PR | read | 0/3 | Keep |
+| [`independent-rollout-evidence`](https://github.com/killjoy00/mtg-ev-analyzer/blob/f3fe26e35f2ca812eb87a4c7d868361568b872cf/.github/workflows/independent-rollout-evidence.yml) | Completed one-off | Model research | PR | read | 0/3 | [Verified run](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/37180907946) |
 | `ios-testflight-status` | Active production | Mobile releases | push, manual | read | 0/3 | Keep |
 | `ios-testflight` | Active production | Mobile releases | PR, push, manual | read | 0/8 | Keep |
 | `lab-copy-outcomes-backfill` | Historical | Publishing | manual, PR | read | 0/3 | Keep |
