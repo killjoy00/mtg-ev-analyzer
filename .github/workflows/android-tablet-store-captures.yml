@@ -21,11 +21,11 @@ jobs:
     name: Compile capture scripts and test artwork validation
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.12'
-      - run: python -m pip install --disable-pip-version-check 'Pillow==12.3.0'
+      - run: python -m pip install --disable-pip-version-check 'Pillow==13.0.0'
       - run: python -m py_compile .github/scripts/capture-android-tablet-screenshots.py .github/scripts/tablet_screenshot_artwork.py .github/scripts/test_tablet_screenshot_artwork.py
       - run: python .github/scripts/test_tablet_screenshot_artwork.py
 
@@ -43,13 +43,13 @@ jobs:
       run:
         working-directory: mobile
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version-file: mobile/.node-version
           cache: npm
           cache-dependency-path: mobile/package-lock.json
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
         with:
           distribution: temurin
           java-version: '17'
@@ -79,7 +79,7 @@ jobs:
         run: python3 scripts/prepare-android-toolchain.py --outputs
       - name: Restore verified Android SDK packages
         id: sdk-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: |
             ${{ steps.toolchain-inputs.outputs.sdk_root }}/ndk/${{ steps.toolchain-inputs.outputs.ndk_version }}
@@ -93,7 +93,7 @@ jobs:
         run: python3 scripts/prepare-android-toolchain.py
       - name: Save only verified SDK packages
         if: steps.sdk-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: |
             ${{ steps.toolchain-inputs.outputs.sdk_root }}/ndk/${{ steps.toolchain-inputs.outputs.ndk_version }}
@@ -108,7 +108,7 @@ jobs:
         run: node scripts/gradle-cache-key.mjs
       - name: Restore shared unsigned Gradle dependencies and build state
         id: gradle-restore
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: |
             ~/.gradle/caches
@@ -131,7 +131,7 @@ jobs:
           ./gradlew :app:assembleRelease --no-daemon --build-cache -PreactNativeArchitectures=x86_64 2>&1 | tee ../../artifacts/native-build/gradle.log
       - name: Save successful unsigned Gradle build state
         if: steps.gradle-restore.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: |
             ~/.gradle/caches
@@ -146,7 +146,7 @@ jobs:
           test -f "$apk"
           echo "SCREENSHOT_ANDROID_APK=$GITHUB_WORKSPACE/mobile/$apk" >> "$GITHUB_ENV"
       - name: Preserve exact unsigned preview APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: tablet-preview-apk
           path: ${{ env.SCREENSHOT_ANDROID_APK }}
@@ -171,8 +171,8 @@ jobs:
             display: '1620x2880'
             density: '280'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: tablet-preview-apk
           path: preview-apk
@@ -192,11 +192,11 @@ jobs:
           else
             echo "No /dev/kvm exposed on this hosted runner; emulator action may fall back to software acceleration."
           fi
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.12'
       - name: Install pinned lossless screenshot encoder
-        run: python -m pip install --disable-pip-version-check 'Pillow==12.3.0'
+        run: python -m pip install --disable-pip-version-check 'Pillow==13.0.0'
       - name: Capture the actual Android tablet interface
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         env:
@@ -216,7 +216,7 @@ jobs:
           script: python3 .github/scripts/capture-android-tablet-screenshots.py
       - name: Preserve genuine tablet screenshots and evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: pack-one-android-${{ matrix.size }}-store-screenshots
           path: tablet-store-captures/${{ matrix.size }}

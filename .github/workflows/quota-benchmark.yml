@@ -4,7 +4,7 @@ on:
     paths: ['edge/quota-benchmark.mjs', 'scripts/quota-benchmark.mjs', 'scripts/quota-latency-confirmation.mjs', 'tests/quota-benchmark.test.mjs', 'tests/quota-latency-confirmation.test.mjs', 'tests/quota-benchmark-runtime.mjs', '.github/workflows/quota-benchmark.yml']
   push:
     branches: [main]
-    paths: ['edge/quota-benchmark.mjs', 'scripts/quota-benchmark.mjs', 'scripts/quota-latency-confirmation.mjs', 'tests/quota-benchmark.test.mjs', 'tests/quota-latency-confirmation.test.mjs', 'tests/quota-benchmark-runtime.mjs', '.github/workflows/quota-benchmark.yml']
+    paths: ['edge/quota-benchmark.mjs', 'scripts/quota-benchmark.mjs', 'scripts/quota-latency-confirmation.mjs', 'tests/quota-benchmark.test.mjs', 'tests/quota-latency-confirmation.test.mjs', 'tests/quota-benchmark-runtime.mjs']
   workflow_dispatch:
     inputs:
       profile:
@@ -22,8 +22,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
       - run: node --test tests/quota-benchmark.test.mjs tests/quota-latency-confirmation.test.mjs
@@ -45,8 +45,8 @@ jobs:
     env:
       CLOUDFLARE_EDGE_TOKEN: ${{ secrets.CLOUDFLARE_EDGE_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
       - name: Install pinned Workers tools

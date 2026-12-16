@@ -24,8 +24,13 @@ reading commit messages. A write flag includes job-level write grants and OIDC.
 Read includes explicitly empty permissions. These flags do not measure access
 via separate secrets. Pins count full SHA references among external action
 steps, counting repeated uses. The inventory found 676 pinned uses out of 1,397.
-Review release jobs with write access first. The required workflow pin update
-is tracked in #2209.
+Since that baseline, external Actions in active workflows and composite
+actions must use full commit IDs. Resolve the release against the upstream
+repository and check the commit before updating each family. Run
+`node --test tests/privileged-action-pins.test.mjs` and the affected jobs.
+For rollback, restore the previously verified commit ID through a reviewed
+change. Keep request gates in place, inspect push paths and confirm a
+workflow change alone cannot replay a provider operation.
 
 ## Lifecycle
 

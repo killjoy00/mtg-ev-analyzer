@@ -30,8 +30,8 @@ jobs:
       created: ${{ steps.neon.outputs.created }}
       expires: ${{ steps.expiry.outputs.expires_at }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
       - name: Validate and declare capacity target before provisioning
@@ -141,12 +141,12 @@ jobs:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           LOAD_FIXTURE_FILE: /tmp/pack1-launch-fixtures.json
         run: node scripts/launch-distributed-bundle.mjs pack
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: isolated-encrypted-fixtures-${{ github.run_attempt }}
           path: artifacts/load-private
           retention-days: 1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: distributed-capacity-${{ github.run_attempt }}-setup
@@ -173,11 +173,11 @@ jobs:
       LOAD_FIXTURE_FILE: /tmp/pack1-launch-fixtures.json
       LOAD_SHARD: ${{ matrix.shard }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: isolated-encrypted-fixtures-${{ github.run_attempt }}
           path: artifacts/load-private
@@ -187,7 +187,7 @@ jobs:
         # connection failed before sending a pick at 503 ms on 37664468834.
         # This changes connection establishment, not route budgets or retries.
         run: node --network-family-autoselection-attempt-timeout=1000 scripts/launch-distributed-run.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: distributed-capacity-${{ github.run_attempt }}-runner-${{ matrix.shard }}
@@ -207,11 +207,11 @@ jobs:
       PACK1_ENFORCE_PREVIEW_OWNER: '1'
       CI_RESOURCE_EXPIRES: ${{ needs.setup.outputs.expires }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           pattern: distributed-capacity-${{ github.run_attempt }}-*
           path: artifacts/distributed-results
@@ -230,7 +230,7 @@ jobs:
       - name: Verify preview mapping absence and branch GET 404
         if: always()
         run: node scripts/launch-distributed-setup.mjs cleanup
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: distributed-capacity-${{ github.run_attempt }}-final

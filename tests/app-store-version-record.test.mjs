@@ -83,7 +83,7 @@ test('App Store 1.1 operation stays pinned and workflow scopes credentials to th
   assert.match(helper, /releaseType: 'MANUAL'/);
   assert.doesNotMatch(helper, /reviewSubmissions|appStoreVersionSubmissions|appStoreVersionReleaseRequests/);
   assert.match(workflow, /branches: \[main\]/);
-  assert.ok(workflow.indexOf('actions/setup-node@v4') < workflow.indexOf('Require current approved main revision'));
+  assert.ok(workflow.indexOf('actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020') < workflow.indexOf('Require current approved main revision'));
   const beforeSteps = workflow.slice(0, workflow.indexOf('steps:'));
   assert.doesNotMatch(beforeSteps, /ASC_KEY_ID|ASC_ISSUER_ID|ASC_PRIVATE_KEY/);
   assert.match(workflow, /if-no-files-found: error/);

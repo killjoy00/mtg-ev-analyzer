@@ -4,7 +4,6 @@ on:
   push:
     branches: [main]
     paths:
-      - '.github/workflows/contextual-value-v1-pooled-development.yml'
       - 'scripts/contextual_value/**'
       - 'scripts/contextual_value_phase1.py'
       - 'research/CONTEXTUAL-VALUE-V1-PROTOCOL.md'
@@ -24,8 +23,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.12'
       - name: Validate frozen research inputs
@@ -50,7 +49,7 @@ jobs:
             --prepare-development-cohort \
             --out "$OUT"
       - name: Upload immutable cohort
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: contextual-value-v1-preprocessed-core-${{ env.MAX_DRAFTS }}
           path: |
@@ -72,12 +71,12 @@ jobs:
         fold: [-1, 0, 1, 2, 3, 4]
         expansion: [MSH, SOS, ECL, TLA]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.12'
       - name: Download immutable cohort
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: contextual-value-v1-preprocessed-core-${{ env.MAX_DRAFTS }}
           path: preprocessed-core
@@ -91,7 +90,7 @@ jobs:
             --train-nuisance-expansion "${{ matrix.expansion }}" \
             --out "$OUT"
       - name: Upload feature checkpoint with provenance
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: contextual-value-v1-feature-fold-${{ matrix.fold }}-${{ matrix.expansion }}
           path: |
@@ -110,17 +109,17 @@ jobs:
       matrix:
         fold: [-1, 0, 1, 2, 3, 4]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.12'
       - name: Download immutable cohort
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: contextual-value-v1-preprocessed-core-${{ env.MAX_DRAFTS }}
           path: preprocessed-core
       - name: Download this fold's feature checkpoints
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           pattern: contextual-value-v1-feature-fold-${{ matrix.fold }}-*
           path: precomputed-features
@@ -144,7 +143,7 @@ jobs:
             --precomputed-train-feature-shard "precomputed-features/train-feature-fold-${{ matrix.fold }}-TLA.jsonl.gz" \
             --out "$OUT"
       - name: Upload nuisance checkpoint with provenance
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: contextual-value-v1-nuisance-fold-${{ matrix.fold }}
           path: |
@@ -158,17 +157,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.12'
       - name: Download immutable cohort
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: contextual-value-v1-preprocessed-core-${{ env.MAX_DRAFTS }}
           path: preprocessed-core
       - name: Download nuisance checkpoints
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           pattern: contextual-value-v1-nuisance-fold-*
           path: precomputed-nuisance
@@ -224,7 +223,7 @@ jobs:
           }, indent=2))
           PY
       - name: Upload pooled development artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: contextual-value-v1-pooled-msh-sos-ecl-tla-${{ env.MAX_DRAFTS }}
           path: results/contextual-value-v1/pooled-msh-sos-ecl-tla/

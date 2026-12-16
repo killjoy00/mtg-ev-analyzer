@@ -21,7 +21,7 @@ jobs:
       ASC_PRIVATE_KEY: ${{ secrets.ASC_KEY_P8 }}
       PACKONE_ASC_APP_ID: '6814318676'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Require current approved main revision
         shell: bash
         run: |
@@ -35,7 +35,7 @@ jobs:
             exit 1
           }
           echo "Verified current main revision: $head_sha"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
       - name: Resolve reviewed exact-build status request
@@ -59,7 +59,7 @@ jobs:
         run: node .github/scripts/app-store-build-status.mjs "${{ steps.request.outputs.build_number }}"
       - name: Retain read-only distribution evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: pack-one-testflight-status
           path: ${{ runner.temp }}/pack-one-testflight-status.json

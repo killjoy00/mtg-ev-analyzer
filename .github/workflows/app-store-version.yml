@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: pack-one-mobile-release
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Validate guarded App Store version request
         id: request
         shell: bash
@@ -36,7 +36,7 @@ jobs:
           if (typeof request.reason !== 'string' || !request.reason.trim()) throw Error('App Store version request reason is required.');
           appendFileSync(process.env.GITHUB_OUTPUT, `version=${request.version}\n`);
           NODE
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
       - name: Require current approved main revision
@@ -63,7 +63,7 @@ jobs:
         run: node .github/scripts/app-store-ensure-version.mjs "${{ steps.request.outputs.version }}"
       - name: Retain App Store version evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: pack-one-app-store-version-1-1
           path: ${{ runner.temp }}/pack-one-app-store-version.json

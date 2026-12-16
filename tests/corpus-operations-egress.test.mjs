@@ -26,9 +26,9 @@ test('V7 new-set puzzle output leaves the job only sealed and is opened from the
   const step=name=>workflow.split(`      - name: ${name}\n`)[1]?.split('\n      - ')[0]||'';
   assert.match(step('Seal the V7 promotion payload'),/v7-corpus-scores-seal\.mjs seal "\$RUNNER_TEMP\/v7-promotion\.tar" generated\/corpus-promotion\/v7-promotion\.sealed/);
   assert.match(step('Remove clear V7 puzzle files'),/if: \$\{\{ always\(\) && inputs\.v7_fit_run_id != ''/);
-  assert.ok(workflow.indexOf('name: Remove clear V7 puzzle files')<workflow.indexOf('uses: actions/cache/save@v4'));
-  assert.ok(workflow.indexOf('name: Remove clear V7 puzzle files')<workflow.indexOf('uses: actions/upload-artifact@v4'));
-  assert.match(workflow,/uses: actions\/cache\/save@v4\n        if: \$\{\{ always\(\) && \(inputs\.target \|\| 'development'\) != 'production' && \(inputs\.v7_fit_run_id \|\| ''\) == '' \}\}/);
+  assert.ok(workflow.indexOf('name: Remove clear V7 puzzle files')<workflow.indexOf('uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830'));
+  assert.ok(workflow.indexOf('name: Remove clear V7 puzzle files')<workflow.indexOf('uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02'));
+  assert.match(workflow,/uses: actions\/cache\/save@0057852bfaa89a56745cba8c7296529d2fc39830\n        if: \$\{\{ always\(\) && \(inputs\.target \|\| 'development'\) != 'production' && \(inputs\.v7_fit_run_id \|\| ''\) == '' \}\}/);
   const production=step('Require reviewed development artifact for production');
   assert.match(production,/v7-corpus-scores-seal\.mjs open "\$sealed"/);
   assert.match(production,/cmp "\$RUNNER_TEMP\/v7-promotion\/catalog\.json" generated\/corpus-candidates\/catalog\.json/);
@@ -37,7 +37,7 @@ test('V7 new-set puzzle output leaves the job only sealed and is opened from the
 
 test('a V7 run uploads only an explicit sealed allowlist, never a set directory',()=>{
   const workflow=fs.readFileSync(new URL('../.github/workflows/corpus-operations.yml',import.meta.url),'utf8');
-  const uploads=workflow.split('      - uses: actions/upload-artifact@v4\n').slice(1).map(block=>block.split('\n      - ')[0]);
+  const uploads=workflow.split('      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02\n').slice(1).map(block=>block.split('\n      - ')[0]);
   assert.equal(uploads.length,4);
   for(const block of uploads) {
     const v7=/\(inputs\.v7_fit_run_id \|\| ''\) != ''/.test(block),legacy=/\(inputs\.v7_fit_run_id \|\| ''\) == ''/.test(block);

@@ -40,7 +40,7 @@ jobs:
       SET_ID: ${{ inputs.set_id }}
       SNAPSHOT_ID: ${{ inputs.snapshot_id }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Require reviewed code
         run: test "$GITHUB_REF" = refs/heads/main
       - name: Validate inputs
@@ -51,7 +51,7 @@ jobs:
             exit 1
           }
           [[ -z "$SNAPSHOT_ID" || -n "$SET_ID" ]] || { echo 'snapshot_id requires set_id' >&2; exit 1; }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
       - run: npm install -g neon@4.17.4

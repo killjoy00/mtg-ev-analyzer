@@ -317,9 +317,9 @@ test('backend full path fans out by domain and aggregates fail closed', () => {
   assert.match(backend, /DOMAIN_RESULT: \$\{\{ needs\.backend-domain\.result \}\}/);
   assert.match(backend, /run: node scripts\/verify-backend-execution\.mjs/);
   const aggregate=backend.split('\n  backend-gate:\n')[1];
-  const checkout=aggregate.indexOf('actions/checkout@v4');
+  const checkout=aggregate.indexOf('actions/checkout@11d5960a326750d5838078e36cf38b85af677262');
   assert.ok(checkout>=0&&checkout<aggregate.indexOf('name: Aggregate isolated backend domains'));
-  assert.match(aggregate,/actions\/setup-node@v4\n        with:\n          node-version: 24/);
+  assert.match(aggregate,/actions\/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020\n        with:\n          node-version: 24/);
   assert.match(backend, /NEON_DOMAINS_JSON: \$\{\{ needs\.precheck\.outputs\.neon_domains_json \}\}/);
   assert.match(backend, /if: always\(\) && steps\.neon\.outputs\.branch_id != ''/);
 });

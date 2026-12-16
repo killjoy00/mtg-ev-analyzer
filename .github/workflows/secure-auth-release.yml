@@ -25,10 +25,10 @@ jobs:
     outputs:
       minutes: ${{ steps.budget.outputs.minutes }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ github.sha }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
       - id: budget
@@ -84,11 +84,11 @@ jobs:
       PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN: ${{ secrets.PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN }}
       PACKONE_BLUESKY_REPORT_HANDLE: ${{ secrets.PACKONE_BLUESKY_HANDLE }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
 
@@ -566,7 +566,7 @@ jobs:
           if [[ "${PACK1_RESULTS_EMAIL_ENABLED:-0}" == 1 ]]; then action=enable; fi
           node scripts/reconcile-results-email-scheduler.mjs "$action"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: production-launch-telemetry-${{ github.run_id }}
@@ -574,7 +574,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: corpus-readiness-${{ github.run_id }}

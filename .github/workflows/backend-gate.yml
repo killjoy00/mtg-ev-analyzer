@@ -116,8 +116,8 @@ jobs:
     env:
       PACK1_TEST_DATABASE_URL: postgresql://pack1_ci:fixture-only@127.0.0.1:5432/pack1
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
           cache: npm
@@ -168,10 +168,10 @@ jobs:
       suites_json: ${{ steps.scope.outputs.suites_json }}
       season_destructive: ${{ steps.scope.outputs.season_destructive }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
       - name: Verify backend scope classifier
@@ -231,11 +231,11 @@ jobs:
       # The other domains rarely needed more than 1 CU.
       CI_BRANCH_MAX_CU: ${{ (matrix.domain == 'draft_run' || matrix.domain == 'corpus' || matrix.domain == 'corpus_readiness' || (matrix.domain == 'daily' && (github.head_ref == 'feature/1986-player-daily-integration' || github.head_ref == 'fix/1986-single-release-activation'))) && 2 || 1 }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
 
@@ -359,7 +359,7 @@ jobs:
           }
           NODE
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         if: steps.v5_fixture.outputs.run_id != ''
         with:
           github-token: ${{ github.token }}
@@ -458,7 +458,7 @@ jobs:
             node tests/season-backend-smoke.mjs "$PACK1_CI_CONNECTION" --dev-fixtures
           fi
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: corpus-readiness-isolated-${{ github.run_id }}-${{ matrix.domain }}
@@ -491,8 +491,8 @@ jobs:
     if: ${{ !cancelled() && (((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && contains(github.event.workflow_run.display_title, ' production') && (contains(github.event.workflow_run.display_title, 'activat') || contains(github.event.workflow_run.display_title, ' rollback ') || contains(github.event.workflow_run.display_title, ' publish ')))) && github.repository == 'killjoy00/mtg-ev-analyzer' && github.ref == 'refs/heads/main') || github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
       - name: Aggregate isolated backend domains

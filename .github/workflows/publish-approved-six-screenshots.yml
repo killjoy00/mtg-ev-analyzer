@@ -28,7 +28,7 @@ jobs:
     name: Verify all 18 approved screenshot files before publishing
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Validate pinned publishing request on main
         if: github.event_name == 'push'
         shell: bash
@@ -47,56 +47,56 @@ jobs:
           PY
           git fetch --no-tags --depth=1 origin main
           [[ "$(git rev-parse HEAD)" == "$(git rev-parse FETCH_HEAD)" ]]
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
       - name: Verify exact native source archive IDs, SHA256 digests and successful main runs
         env:
           GH_TOKEN: ${{ github.token }}
         run: node .github/scripts/verify-approved-screenshot-sources.mjs
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: pack-one-android-store-screenshots
           path: source-native/android-store
           repository: ${{ github.repository }}
           run-id: 44658473163
           github-token: ${{ github.token }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: pack-one-android-native-acceptance
           path: source-native/android-acceptance
           repository: ${{ github.repository }}
           run-id: 44658473163
           github-token: ${{ github.token }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: pack-one-ios-store-screenshots
           path: source-native/ios-store
           repository: ${{ github.repository }}
           run-id: 44658473163
           github-token: ${{ github.token }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: pack-one-ios-native-acceptance
           path: source-native/ios-acceptance
           repository: ${{ github.repository }}
           run-id: 44658473163
           github-token: ${{ github.token }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: pack-one-ios-store-screenshots
           path: source-native/ios-prior
           repository: ${{ github.repository }}
           run-id: 44530732460
           github-token: ${{ github.token }}
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.12'
       - name: Install deterministic graphics libraries
-        run: python -m pip install --disable-pip-version-check 'Pillow==12.3.0' 'fonttools[woff]==4.63.0'
+        run: python -m pip install --disable-pip-version-check 'Pillow==13.0.0' 'fonttools[woff]==4.63.0'
       - name: Rebuild 18 user-approved images and verify every SHA256
         run: python .github/scripts/render-approved-pack-one-screenshots.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: pack-one-18-approved-store-images
           path: reviewed-store-assets
@@ -114,18 +114,18 @@ jobs:
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       ASC_PRIVATE_KEY: ${{ secrets.ASC_KEY_P8 }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Require current reviewed main
         shell: bash
         run: |
           set -euo pipefail
           git fetch --no-tags --depth=1 origin main
           [[ "$(git rev-parse HEAD)" == "$(git rev-parse FETCH_HEAD)" ]]
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: pack-one-18-approved-store-images
           path: reviewed-store-assets
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
       - name: Upload and verify six screenshots per iOS device; do not change review image or release
@@ -141,18 +141,18 @@ jobs:
     runs-on: ubuntu-latest
     environment: pack-one-mobile-release
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Require current reviewed main
         shell: bash
         run: |
           set -euo pipefail
           git fetch --no-tags --depth=1 origin main
           [[ "$(git rev-parse HEAD)" == "$(git rev-parse FETCH_HEAD)" ]]
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: pack-one-18-approved-store-images
           path: reviewed-store-assets
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
       - id: google-auth

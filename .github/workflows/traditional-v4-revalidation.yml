@@ -27,8 +27,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.12'
       - name: Validate frozen protocol and provenance guards
@@ -37,7 +37,7 @@ jobs:
           PYTHONPATH=scripts:. python -m unittest discover -s tests -p test_holdout_isolation.py
           python -m unittest discover -s tests -p test_traditional_v4_revalidation.py
       - name: Download pinned complete production v8 evidence
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           github-token: ${{ github.token }}
           run-id: 35646313155
@@ -48,7 +48,7 @@ jobs:
           python scripts/traditional_v4_revalidation.py \
             --prepare-pins generated/production-v8 \
             --pins-out generated/frozen-v8
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: traditional-v4-production-pins
           retention-days: 90
@@ -91,11 +91,11 @@ jobs:
           - sir
           - pio
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.12'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: traditional-v4-production-pins
           path: generated/frozen-v8
@@ -105,7 +105,7 @@ jobs:
           python -m unittest discover -s tests -p test_traditional_v4_revalidation.py
       - name: Reconstruct exact production v4 grader and evaluate Traditional source
         run: python -u scripts/traditional_v4_revalidation.py --set "${{ matrix.set }}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: traditional-v4-revalidation-${{ matrix.set }}
@@ -124,23 +124,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.12'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           pattern: traditional-v4-revalidation-*
           path: generated/traditional-v4-results
       - name: Download historical v3 all-environment report
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           github-token: ${{ github.token }}
           run-id: 35386149822
           name: traditional-phase2-report
           path: generated/previous-v3/report
       - name: Download historical v3 Powered Cube measurements
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           github-token: ${{ github.token }}
           run-id: 35386149822
@@ -161,7 +161,7 @@ jobs:
             --previous-cube "$previous_cube" \
             --out generated/traditional-v4-revalidation/report.json \
             --markdown generated/traditional-v4-revalidation/REPORT.md
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: traditional-v4-revalidation-report
