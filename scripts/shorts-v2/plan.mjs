@@ -6,6 +6,7 @@ import { setLabel } from '../featured-debate.mjs';
 import { editorialPlan, manaFacts, printId, verifiedOracle } from '../social-editorial.mjs';
 
 const dictionary = JSON.parse(readFileSync(new URL('./pronunciations.json', import.meta.url)));
+const nanoDictionary = JSON.parse(readFileSync(new URL('./pronunciations-nano.json', import.meta.url)));
 export const KOKORO_VOICE = "af_heart";
 export const NANO_VOICE = "chatterbox-nano-v1";
 const colors = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
@@ -16,8 +17,9 @@ export function assertNarrationText(text) {
     throw Error('Invalid narration text');
   return text;
 }
-export function pronounce(text) {
-  for (const [term, speech] of Object.entries(dictionary)) {
+export function pronounce(text, voice = KOKORO_VOICE) {
+  const terms = voice === NANO_VOICE ? { ...dictionary, ...nanoDictionary } : dictionary;
+  for (const [term, speech] of Object.entries(terms)) {
     const literal = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     text = text.replace(new RegExp('\\b' + literal + '\\b', 'gi'), () => speech);
   }
@@ -192,7 +194,7 @@ export function planShort(f, byId = {}, today = pacificDay(), { voice = KOKORO_V
       ...extra,
       clips: lines.map((caption) => ({
         caption: assertNarrationText(caption),
-        speech: assertNarrationText(pronounce(caption)),
+        speech: assertNarrationText(pronounce(caption, voice)),
       })),
     });
   }
