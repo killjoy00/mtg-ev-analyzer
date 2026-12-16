@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assertNarrationText, planShort, pronounce } from '../scripts/shorts-v2/plan.mjs';
+import { assertNarrationText, planShort, pronounce, NANO_VOICE } from '../scripts/shorts-v2/plan.mjs';
 import { printId } from '../scripts/social-editorial.mjs';
 
 function feature(counts = [35, 16], other = 4) {
@@ -186,4 +186,17 @@ test('prior context explicitly identifies the original drafter and reads natural
     assert.equal(clip.speech, pronounce(caption));
   }
   assert.equal(scene(planShort(feature()), 'prior'), undefined);
+});
+
+test('Nano-specific exact card pronunciation keeps captions and Kokoro intact', () => {
+  const f = feature();
+  f.choices[0].name = 'Species 8472';
+  const [stock, nano] = [planShort(f), planShort(f, {}, undefined, { voice: NANO_VOICE })];
+  assert.deepEqual(nano.cards, stock.cards);
+  for (const [plan, speech] of [[stock, 'Species 8472 for 1 manna.'], [nano, 'Species eight four seven two for 1 manna.']]) {
+    assert.ok(plan.scenes.flatMap(s => s.clips).some(c => c.caption === 'Species 8472 for 1 mana.' && c.speech === speech));
+  }
+  for (const other of ['Species 84720', 'Species 18472', 'Experiment 8472', '8472']) {
+    assert.equal(pronounce(other, NANO_VOICE), other);
+  }
 });

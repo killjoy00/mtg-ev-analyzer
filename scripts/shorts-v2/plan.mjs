@@ -6,6 +6,9 @@ import { setLabel } from '../featured-debate.mjs';
 import { editorialPlan, manaFacts, printId, verifiedOracle } from '../social-editorial.mjs';
 
 const dictionary = JSON.parse(readFileSync(new URL('./pronunciations.json', import.meta.url)));
+const nanoDictionary = JSON.parse(readFileSync(new URL('./pronunciations-nano.json', import.meta.url)));
+export const KOKORO_VOICE = "af_heart";
+export const NANO_VOICE = "chatterbox-nano-v1";
 const colors = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
 const count = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
 const hash = (s) => createHash('sha256').update(s).digest('hex');
@@ -14,8 +17,9 @@ export function assertNarrationText(text) {
     throw Error('Invalid narration text');
   return text;
 }
-export function pronounce(text) {
-  for (const [term, speech] of Object.entries(dictionary)) {
+export function pronounce(text, voice = KOKORO_VOICE) {
+  const terms = voice === NANO_VOICE ? { ...dictionary, ...nanoDictionary } : dictionary;
+  for (const [term, speech] of Object.entries(terms)) {
     const literal = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     text = text.replace(new RegExp('\\b' + literal + '\\b', 'gi'), () => speech);
   }
@@ -135,7 +139,9 @@ function hookFor(cards, ranked, prior, seed) {
     ],
   ];
 }
-export function planShort(f, byId = {}, today = pacificDay()) {
+export function planShort(f, byId = {}, today = pacificDay(), { voice = KOKORO_VOICE } = {}) {
+  if (![KOKORO_VOICE, NANO_VOICE].includes(voice)) throw Error("Unsupported narration voice");
+  const nano = voice === NANO_VOICE;
   if (checkedFeatureDay(f.day) >= checkedFeatureDay(today) || typeof f.puzzle_id !== 'string' || !f.puzzle_id)
     throw Error('Expected a closed Daily');
   const { options } = editorialPlan(f, byId);
@@ -188,18 +194,18 @@ export function planShort(f, byId = {}, today = pacificDay()) {
       ...extra,
       clips: lines.map((caption) => ({
         caption: assertNarrationText(caption),
-        speech: assertNarrationText(pronounce(caption)),
+        speech: assertNarrationText(pronounce(caption, voice)),
       })),
     });
   }
-  add('hook', hook);
-  if (prior.length) add('prior', [context(prior)]);
+  add('hook', nano ? [hook[0]] : hook);
+  if (prior.length) add('prior', [nano ? 'Here’s what the drafter took so far.' : context(prior)]);
   for (const c of cards) {
     const line = cardLine(c);
     add('option', line.split(/(?<=\.) (?=Cast it again)| (?=by returning a creature)/), { letter: c.letter });
   }
   const variant = parseInt(hash(f.puzzle_id).slice(0, 4), 16) % 3;
-  add('choose', [['What are you taking?', 'Lock it in.', 'Which one makes your deck?'][variant]]);
+  add('choose', [nano ? 'What’s your pick?' : ['What are you taking?', 'Lock it in.', 'Which one makes your deck?'][variant]]);
   const tied = ranked.filter((c) => c.votes === a.votes);
   const results =
     tied.length > 1
@@ -212,9 +218,9 @@ export function planShort(f, byId = {}, today = pacificDay()) {
         ]
       : [
           'On PackOne.pro, ' + a.short + ' won!',
-          ...(variant === 0 && a.id !== trophy.id ? ['Can you believe it?'] : []),
-          count(a.votes, 'player') + ' went for ' + (a.short === 'Dal' ? 'him' : 'it') + '.',
-          (a.votes - b.votes >= 10 ? 'Only ' : '') + b.votes + ' picked ' + b.short + '.',
+          ...(!nano && variant === 0 && a.id !== trophy.id ? ['Can you believe it?'] : []),
+          nano ? count(a.votes, 'vote') + '.' : count(a.votes, 'player') + ' went for ' + (a.short === 'Dal' ? 'him' : 'it') + '.',
+          nano ? b.short + ' got ' + count(b.votes, 'vote') + '.' : (a.votes - b.votes >= 10 ? 'Only ' : '') + b.votes + ' picked ' + b.short + '.',
         ];
   add('votes', results);
   const clips = scenes.at(-1).clips;
@@ -227,13 +233,13 @@ export function planShort(f, byId = {}, today = pacificDay()) {
     trophy.short + '!',
   ]);
   add('end', [
-    ['Your turn.', 'Would you have matched?', 'Eight picks. Your call.'][variant],
+    ...(!nano ? [['Your turn.', 'Would you have matched?', 'Eight picks. Your call.'][variant]] : []),
     'Play at PackOne.pro.',
   ]);
   return {
     version: 'shorts-v2',
     preview: true,
-    voice: 'af_heart',
+    voice,
     day: f.day,
     puzzle: f.puzzle_id,
     set: setLabel(f),
