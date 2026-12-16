@@ -44,7 +44,9 @@ Run the offline planner suite with `node --test tests/shorts-v2.test.mjs`. For r
 Nano renders the stock voice locally on CPU without an external speech API,
 account, or credits. It speaks short cues separately, trims the ends gently, and
 leaves a pause of about 270 ms between cues (400 ms for the choice and trophy
-beats). The three-second decision window, real card art, captions, and vote
+beats). When the read is under 25 seconds, distribute the extra visual hold
+after the cards and reveals without slowing speech or extending the choice
+window. The three-second decision window, real card art, captions, and vote
 highlights still use the rendered timeline. Pronunciation overrides are
 speech-only. The pinned Nano weights are 1.94 GB and are cached by exact model
 revision; the first run takes longer to install and download.

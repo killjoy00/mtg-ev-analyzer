@@ -35,6 +35,34 @@ def model_file(name):
     return str(path)
 
 
+def pad_nano_visual_holds(timeline, samples):
+    """Use otherwise-short runtimes to hold readable cards and reveals, not to rush speech."""
+    deficit = 25 * FPS - timeline[-1]["end"]
+    if deficit <= 0:
+        return
+    weights = {"hook": 2, "prior": 2, "option": 3, "votes": 3, "trophy": 2, "end": 1}
+    eligible = []
+    for i, cue in enumerate(timeline):
+        next_cue = timeline[i + 1] if i + 1 < len(timeline) else {}
+        end_of_beat = (cue["kind"], cue["letter"]) != (next_cue.get("kind"), next_cue.get("letter"))
+        if end_of_beat and cue["kind"] in weights:
+            eligible.append((i, weights[cue["kind"]]))
+    total = sum(weight for _, weight in eligible)
+    assigned = 0
+    holds = {}
+    for i, weight in eligible:
+        end = assigned + weight
+        holds[i] = (deficit * end // total) - (deficit * assigned // total)
+        assigned = end
+    offset = 0
+    for i, cue in enumerate(timeline):
+        time, y = samples[i]
+        samples[i] = (time + offset / FPS, y)
+        cue["start"] += offset
+        offset += holds.get(i, 0)
+        cue["end"] += offset
+
+
 def synthesize(plan, output):
     nano = plan["voice"] == NANO_VOICE
     if nano:
@@ -79,6 +107,8 @@ def synthesize(plan, output):
         timeline[-1]["end"] = frame
     if frame > 35 * FPS:
         raise ValueError(f"Preview exceeds 35 seconds ({frame/FPS:.1f}s). Tighten the script.")
+    if nano:
+        pad_nano_visual_holds(timeline, samples)
     music(timeline, samples, output)
     return timeline
 

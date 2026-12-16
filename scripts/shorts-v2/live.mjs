@@ -60,7 +60,7 @@ export function verifyTimeline(short, timeline) {
       throw Error('Narration does not match frozen script');
     frame = cue.end;
   }
-  if (frame < 15 * 30 || frame > 35 * 30) throw Error('Invalid narrated duration');
+  if (frame < (short.voice === NANO_VOICE ? 25 : 15) * 30 || frame > 35 * 30) throw Error('Invalid narrated duration');
   return frame;
 }
 export function validNarration(short, manifest, sponsor) {
