@@ -2,9 +2,17 @@ name: Patreon Pick of the Week
 
 on:
   schedule:
-    # 15-minute readiness refreshes Wednesday/Thursday. The script enforces
-    # the Chicago morning gate and same previous-week key across DST.
-    - cron: '7,22,37,52 14-23 * * 3,4'
+    # Prepare early; Thursday recovers the same Wednesday edition.
+    - cron: '7,37 3 * * 3,4'
+      timezone: 'America/Chicago'
+    - cron: '7 6 * * 3,4'
+      timezone: 'America/Chicago'
+    # Refresh the read receipt shortly before the independent 9 AM draft gate,
+    # then every 15 minutes in the existing readiness period.
+    - cron: '52 8 * * 3,4'
+      timezone: 'America/Chicago'
+    - cron: '7,22,37,52 9-18 * * 3,4'
+      timezone: 'America/Chicago'
   workflow_dispatch:
   pull_request:
     paths:

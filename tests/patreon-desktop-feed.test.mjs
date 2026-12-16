@@ -55,7 +55,10 @@ test('weekly workflow is independent, main-only for writes, and releases only ma
  const workflow=readFileSync(new URL('../.github/workflows/patreon-desktop-feed.yml',import.meta.url),'utf8');
  assert.match(workflow,/github\.run_attempt == 1/);
  assert.match(workflow,/github\.ref == 'refs\/heads\/main'/);
- assert.match(workflow,/14-23 \* \* 3,4/);
+ assert.deepEqual([...workflow.matchAll(/^    - cron: '([^']+)'\n      timezone: '([^']+)'$/gm)].map(([,cron,timezone])=>[cron,timezone]),[
+  ['7,37 3 * * 3,4','America/Chicago'],['7 6 * * 3,4','America/Chicago'],
+  ['52 8 * * 3,4','America/Chicago'],['7,22,37,52 9-18 * * 3,4','America/Chicago']
+ ]);
  assert.match(workflow,/node scripts\/patreon-weekly-pick-feed\.mjs/);
  assert.match(workflow,/group:.*packone-patreon-feed/);
  assert.doesNotMatch(workflow,/BLUESKY|DISCORD|BROWSERLESS|STORAGE_STATE|upload-artifact/);
