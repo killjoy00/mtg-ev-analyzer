@@ -1,5 +1,6 @@
 import json
 import os
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -47,6 +48,19 @@ class CreatorSocialCardTests(unittest.TestCase):
             check=True,
         )
         return og, square
+
+    def test_reject_unreviewed_assets_before_decoding(self):
+        renderer = runpy.run_path(str(GENERATOR))
+        checked = renderer["brand_bytes"]
+        mark = renderer["BRAND_MARK"]
+        self.assertEqual(checked(mark).read(), mark.read_bytes())
+        with self.assertRaises(SystemExit):
+            checked(ROOT / "creator/cuberun/creator-card.png")
+        with self.assertRaises(SystemExit):
+            checked(ROOT.parent / "any.png")
+        renderer["BRAND_SHA256"][mark.relative_to(ROOT).as_posix()] = "0" * 64
+        with self.assertRaisesRegex(SystemExit, "asset changed"):
+            checked(mark)
 
     def test_renderer_uses_only_pack_one_brand_assets(self):
         source = GENERATOR.read_text(encoding="utf-8")
@@ -109,7 +123,7 @@ class CreatorSocialCardTests(unittest.TestCase):
                         self.assertEqual(image.getpixel((0, 10)), PAGE)
                         self.assertEqual(image.getpixel((515, 400)), accent)
                         if slug == "long-name":
-                            self.assertNotIn(INK, image.crop((72, 332, 1128, 350)).getdata())
+                            self.assertNotIn(INK, image.crop((72, 332, 1128, 350)).get_flattened_data())
                     with Image.open(square) as image:
                         self.assertEqual(image.size, (1080, 1080))
                         self.assertEqual(image.mode, "RGB")
@@ -143,9 +157,9 @@ class CreatorSocialCardTests(unittest.TestCase):
                 source_type="practice",
             )
             with Image.open(og) as image:
-                self.assertNotIn(INK, image.crop((72, 332, 1128, 350)).getdata())
+                self.assertNotIn(INK, image.crop((72, 332, 1128, 350)).get_flattened_data())
             with Image.open(square) as image:
-                self.assertNotIn(INK, image.crop((70, 476, 1010, 500)).getdata())
+                self.assertNotIn(INK, image.crop((70, 476, 1010, 500)).get_flattened_data())
 
 
 if __name__ == "__main__":

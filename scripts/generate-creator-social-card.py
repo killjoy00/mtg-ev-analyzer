@@ -2,6 +2,8 @@
 """Render deterministic Pack One creator-challenge social images from repo-owned brand assets."""
 
 import argparse
+import hashlib
+import io
 import re
 import tempfile
 from datetime import date
@@ -29,6 +31,31 @@ FONT_SOURCES = {
 OG_SIZE = (1200, 630)
 SQUARE_SIZE = (1080, 1080)
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+# Review changes to the brand assets together with both generated image sizes.
+BRAND_SHA256 = {
+    "mobile/assets/images/header-mark.png": "631d870fdb58679e90cc12a344ebc51f882e88fd2f5016a1f680a9f364b61360",
+    "assets/fonts/barlow-condensed-600.woff2": "74102f98b0ed6a0eebc1cb66a2f21351e6952ba73b727d047a2d940fc23b0fad",
+    "assets/fonts/barlow-condensed-700.woff2": "75109db9ffd9fcd35d1f8fe0af02b305acffe2427e75431e8e9b01136b468abd",
+    "assets/fonts/source-sans-3-400.woff2": "e7d7523ecf67f15350f2d3cd149f4d6e2038d3bb31c288c7fa0e3db0e89b1fa4",
+    "assets/fonts/source-sans-3-600.woff2": "e9e96667f17e83ed2c63930b948e254e9c3076d81d045e25b7c32303cb4be01c",
+    "assets/fonts/source-sans-3-700.woff2": "02755abb93ec82cb6d7f9c409c900f3046dd1fd5224ddc1bb1bede8e921c38fe",
+}
+
+
+def brand_bytes(path: Path) -> io.BytesIO:
+    try:
+        relative = path.relative_to(ROOT).as_posix()
+    except ValueError:
+        raise SystemExit("Brand asset outside repository") from None
+    digest = BRAND_SHA256.get(relative)
+    if not digest or path.resolve() != path or not path.is_file():
+        raise SystemExit("Unreviewed creator asset")
+    data = path.read_bytes()
+    if hashlib.sha256(data).hexdigest() != digest:
+        raise SystemExit(f"Creator asset changed: {relative}")
+    return io.BytesIO(data)
 
 
 def required(path: Path, label: str) -> Path:
@@ -84,7 +111,7 @@ class RepositoryFonts:
             required(source, "font")
             target = Path(self._tmp.name) / f"{key[0]}-{key[1]}.ttf"
             try:
-                font = TTFont(source, recalcTimestamp=False)
+                font = TTFont(brand_bytes(source), recalcTimestamp=False)
                 font.flavor = None
                 font.save(target, reorderTables=False)
                 font.close()
@@ -220,7 +247,8 @@ def challenge_context(environment: str, source_type: str, source_day: str):
 
 
 def mark_image(height: int) -> Image.Image:
-    mark = Image.open(required(BRAND_MARK, "P¹ header mark")).convert("RGBA")
+    with Image.open(brand_bytes(BRAND_MARK), formats=["PNG"]) as source:
+        mark = source.convert("RGBA")
     width = round(mark.width * (height / mark.height))
     return mark.resize((width, height), Image.Resampling.LANCZOS)
 
