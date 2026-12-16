@@ -4,11 +4,12 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { planShort } from './plan.mjs';
+import { planShort, KOKORO_VOICE, NANO_VOICE } from './plan.mjs';
 import { printId } from '../social-editorial.mjs';
 import { verifyTimeline } from './live.mjs';
 
 const dest = process.argv[2];
+const voice = process.argv.includes("--nano") ? NANO_VOICE : KOKORO_VOICE;
 if (!dest) throw Error('Specify a private output directory');
 mkdirSync(dest, { recursive: true });
 const card = (i, name, mana_cost, votes) => ({
@@ -24,9 +25,9 @@ const feature = {
   day: '2020-01-01', environment: 'latest', set_id: 'trk', puzzle_id: 'narration-regression',
   tier: 2, players: 60, choices, other_votes: 4, trophy: choices[0], pick_number: 3, prior_picks,
 };
-const plan = planShort(feature, { [id]: { ...choices[0], id, oracle_text: 'Draw a card.' } });
+const plan = planShort(feature, { [id]: { ...choices[0], id, oracle_text: 'Draw a card.' } }, undefined, { voice });
 const clips = plan.scenes.flatMap(s => s.clips);
-assert.ok(clips.some(c => c.caption === "The drafter's previous picks both need white mana."));
+assert.ok(clips.some(c => c.caption === (voice === NANO_VOICE ? 'Here’s what the drafter took so far.' : "The drafter's previous picks both need white mana.")));
 assert.ok(clips.some(c => c.caption === 'Fast Spell. Card draw.'));
 assert.ok(clips.every(c => !/undefined/i.test(c.caption + c.speech)));
 writeFileSync(join(dest, 'plan.json'), JSON.stringify(plan));

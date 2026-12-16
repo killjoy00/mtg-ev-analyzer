@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 from scipy.signal import resample_poly
 from scipy.io import wavfile
-from kokoro_onnx import Kokoro
+from nano_voice import VOICE as NANO_VOICE
 
 RATE = 48000
 FPS = 30
@@ -36,8 +36,16 @@ def model_file(name):
 
 
 def synthesize(plan, output):
-    engine = Kokoro(*(model_file(name) for name in FILES))
-    if plan["voice"] != "af_heart":
+    nano = plan["voice"] == NANO_VOICE
+    if nano:
+        from nano_voice import synthesizer
+        synth = synthesizer()
+    elif plan["voice"] == "af_heart":
+        from kokoro_onnx import Kokoro
+        engine = Kokoro(*(model_file(name) for name in FILES))
+        synth = lambda text, _: engine.create(text, voice="af_heart", speed=1.12,
+                                               lang="en-us", sentence_pause=0.12)
+    else:
         raise ValueError("Unexpected voice")
     samples = []
     timeline = []
@@ -45,15 +53,14 @@ def synthesize(plan, output):
     for scene in plan["scenes"]:
         start = frame
         for clip in scene["clips"]:
-            y, rate = engine.create(
-                clip["speech"], voice=plan["voice"], speed=1.12, lang="en-us", sentence_pause=0.12
-            )
+            y, rate = synth(clip["speech"], len(timeline))
             y = resample_poly(y, RATE, rate)
             if not len(y) or not np.isfinite(y).all() or np.max(abs(y)) < 0.01:
                 raise ValueError("Missing narration")
             y = 0.86 * np.tanh(y * 0.165 / np.sqrt(np.mean(y * y)))
             samples.append((frame / FPS + 0.045, y))
-            frames = math.ceil((len(y) / RATE + 0.135) * FPS)
+            gap = (.40 if scene["kind"] in ("choose", "trophy") else .27) if nano else .135
+            frames = math.ceil((len(y) / RATE + gap) * FPS)
             timeline.append(
                 dict(
                     start=frame,

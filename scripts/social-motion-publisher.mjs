@@ -2,6 +2,7 @@
 // is allowed to publish. GitHub bot receipts bind each slot to a source puzzle
 // and content hash. Full plans stay in workflow cache/artifacts; the public
 // ledger never contains the vote tally, player details, or credentials.
+import {KOKORO_VOICE,NANO_VOICE} from './shorts-v2/plan.mjs';
 import {firstSlot,liveShort,renderNarrated,validNarration} from './shorts-v2/live.mjs';
 import {createHash} from 'node:crypto';
 import {checkedFeatureDay,previousPacificDay,pacificDay,featuredBlueskyRkey} from './featured-pick.mjs';
@@ -47,7 +48,7 @@ export function verifyFrozen(data,day,{revealReservation=null}={}){
  assertDebatable(f);
  if(JSON.stringify(p)!==JSON.stringify(editorialPlan(f,oracle)))
   throw Error('Frozen motion editorial plan does not match evidence');
- if(Object.hasOwn(data,'short')&&motionHash(data.short)!==motionHash(liveShort(f,oracle,day))){
+ if(Object.hasOwn(data,'short')&&motionHash(data.short)!==motionHash(liveShort(f,oracle,day,data.short?.voice??KOKORO_VOICE))){
   // The first narrated slot was already published before the narration fix.
   // Its delayed Bluesky answer uses the unchanged editorial plan, not the
   // narration. Only that slot's exact bot-reserved bytes may be read for reveal.
@@ -126,6 +127,11 @@ const assertReservation=(data,reservation)=>{
  if(!reservation||JSON.stringify(baseReceipt(data))!==JSON.stringify(Object.fromEntries(Object.entries(reservation).filter(([k])=>k!=='publication_digest'))))throw Error('Motion frozen plan differs from durable reservation');
 };
 const result=(f,p)=>({feature:f,plan:p,publication_day:f.publication_day});
+export function voiceForNewMotion(day, start) {
+ // The caller only asks after cache/reservation checks. Never use the flag
+ // to choose how to read or verify a frozen package.
+ return start&&day>=checkedFeatureDay(start)?NANO_VOICE:KOKORO_VOICE;
+}
 export async function prepareMotion({env=process.env,now=new Date(),fetcher=fetch,read=readFile,rowsFor=featureDbRows,ledger=null}={}){
  const day=pacificDay(now);
  if(!motionEnabled(env,day))return {selected:false,reason:'motion not enabled'};
@@ -160,7 +166,8 @@ export async function prepareMotion({env=process.env,now=new Date(),fetcher=fetc
   ...(Array.isArray(c.card_faces)?{card_faces:c.card_faces.map(v=>({name:v.name,mana_cost:v.mana_cost,oracle_text:v.oracle_text}))}:{})}]));
  const p=editorialPlan(f,minimal);
  const narrated=day>=firstSlot&&env.PACKONE_SHORTS_V2_PAUSED!=='true';
- const data=verifyFrozen({...result(f,p),oracle:minimal,...(narrated?{short:liveShort(f,minimal,day)}:{})},day);
+ const voice=narrated?voiceForNewMotion(day,env.PACKONE_SHORTS_NANO_START):KOKORO_VOICE;
+ const data=verifyFrozen({...result(f,p),oracle:minimal,...(narrated?{short:liveShort(f,minimal,day,voice)}:{})},day);
  return {selected:true,cached:false,data};
 }
 export function verifyMotionMedia(data,manifest,{day,sponsor=null}={}){
@@ -289,7 +296,7 @@ async function cli(){
    await mkdir(MOTION_CACHE+'/'+day,{recursive:true});
    await writeFile(MOTION_CACHE+'/'+day+'/plan.json',JSON.stringify(r.data,null,2)+'\n');
   }
-  if(process.env.GITHUB_OUTPUT)await appendFile(process.env.GITHUB_OUTPUT,'selected='+r.selected+'\nnarrated='+Boolean(r.data?.short)+'\ncached='+Boolean(r.cached)+'\n');
+  if(process.env.GITHUB_OUTPUT)await appendFile(process.env.GITHUB_OUTPUT,'selected='+r.selected+'\nnarrated='+Boolean(r.data?.short)+'\nvoice='+(r.data?.short?.voice??'')+'\ncached='+Boolean(r.cached)+'\n');
   return {selected:r.selected,cached:Boolean(r.cached),source_day:r.data?.feature?.day,reason:r.reason};
  }
  if(mode==='render'){

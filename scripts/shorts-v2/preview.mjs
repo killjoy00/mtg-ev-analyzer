@@ -2,10 +2,11 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { planShort } from './plan.mjs';
+import { planShort, KOKORO_VOICE, NANO_VOICE } from './plan.mjs';
 import { fetchOracleMetadata, printId } from '../social-editorial.mjs';
 
-const [source, dest, mode, oracleFile] = process.argv.slice(2);
+const [source, dest, mode, oracleFile] = process.argv.slice(2).filter(arg => arg !== "--nano");
+const voice = process.argv.includes("--nano") ? NANO_VOICE : KOKORO_VOICE;
 if (!source || !dest || !['plan', 'render'].includes(mode))
   throw Error('Expected feature.json output-directory plan|render [oracle-by-print-id.json]');
 const read = async (path) => JSON.parse(await readFile(path, 'utf8'));
@@ -30,7 +31,7 @@ if (!oracleFile) {
     }
   }
 }
-const plan = planShort(f, oracle);
+const plan = planShort(f, oracle, undefined, { voice });
 const out = resolve(dest);
 await mkdir(out, { recursive: false });
 await writeFile(resolve(out, 'plan.json'), JSON.stringify(plan, null, 2) + '\n');

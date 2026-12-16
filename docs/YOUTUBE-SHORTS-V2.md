@@ -38,3 +38,29 @@ The JSON pronunciation dictionary changes speech only. Keep mana in captions and
 ## Acceptance checks
 
 Run the offline planner suite with `node --test tests/shorts-v2.test.mjs`. For renderer changes, render both two- and three-option inputs, compare frame count with the last exclusive end frame in timeline.json, and check the full video decodes. Review at phone size with sound on and off. Check card names, pronunciation, the conditions on any stated ability, vote totals and the trophy ID. Keep test inputs and MP4s outside source control.
+
+## Chatterbox Nano pilot
+
+Nano renders the stock voice locally on CPU without an external speech API,
+account, or credits. It speaks short cues separately, trims the ends gently, and
+leaves a pause of about 270 ms between cues (400 ms for the choice and trophy
+beats). The three-second decision window, real card art, captions, and vote
+highlights still use the rendered timeline. Pronunciation overrides are
+speech-only. The pinned Nano weights are 1.94 GB and are cached by exact model
+revision; the first run takes longer to install and download.
+
+With a fresh Python 3.12 environment active, preview:
+
+```sh
+bash scripts/shorts-v2/install-nano.sh
+node scripts/shorts-v2/preview.mjs feature.json artifacts/private-nano render --nano
+```
+
+An optional fourth input provides exact-print Scryfall records. Set
+`PACK_ONE_NANO_CACHE` to a directory of the verified files to reuse them.
+For the live pilot, set repository variable `PACKONE_SHORTS_NANO_START` to a
+future Pacific publication date (YYYY-MM-DD) **after** private previews
+have passed. Removing the variable or advancing its date selects Kokoro again
+for new plans. Frozen plans keep their original selected voice, pacing, and
+digest regardless; use the existing YouTube upload pause if a frozen slot
+should not go out. Nothing uploads on PRs or via the preview command.

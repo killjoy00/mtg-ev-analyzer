@@ -4,16 +4,16 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { assertNarrationText, planShort } from './plan.mjs';
+import { assertNarrationText, planShort, KOKORO_VOICE, NANO_VOICE } from './plan.mjs';
 import { socialCreditFor } from '../social-sponsor-delivery.mjs';
 
 const run = promisify(execFile);
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const fingerprint = (object) => digest(JSON.stringify(object));
 export const firstSlot = '2026-12-14';
-export function liveShort(f, oracle, day) {
+export function liveShort(f, oracle, day, voice = KOKORO_VOICE) {
   if (day < firstSlot || f.publication_day !== day) throw Error('Invalid narrated publication day');
-  const short = planShort(f, oracle, day);
+  const short = planShort(f, oracle, day, { voice });
   const label = short.set + ' · P1P' + short.pick;
   const title = short.title + ' | ' + label + ' #Shorts';
   const description = [
@@ -77,6 +77,7 @@ export function validNarration(short, manifest, sponsor) {
 }
 export async function renderNarrated({ short, plan, out, graphicBytes, sponsor }) {
   if (
+    ![KOKORO_VOICE, NANO_VOICE].includes(short.voice) ||
     short.preview !== false ||
     short.version !== 'shorts-v2' ||
     short.puzzle !== plan.puzzle_id ||
@@ -96,6 +97,7 @@ export async function renderNarrated({ short, plan, out, graphicBytes, sponsor }
         'LANG',
         'LD_LIBRARY_PATH',
         'PACK_ONE_VOICE_CACHE',
+        'PACK_ONE_NANO_CACHE',
         'HTTPS_PROXY',
         'HTTP_PROXY',
         'NO_PROXY',

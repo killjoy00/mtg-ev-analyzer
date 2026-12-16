@@ -181,3 +181,23 @@ test('the original narrated slot can finish its receipt-bound reveal without aut
   next.short.scenes[0].clips[0].speech = 'undefined';
   assert.throws(() => verifyFrozen(next, nextDay, { revealReservation: receiptRecord(next) }), /Narrated script does not match frozen evidence/);
 });
+
+test('Nano is selected only at the pilot date and does not reinterpret frozen bytes', async () => {
+  const { voiceForNewMotion } = await import('../scripts/social-motion-publisher.mjs');
+  const { NANO_VOICE, KOKORO_VOICE } = await import('../scripts/shorts-v2/plan.mjs');
+  assert.equal(voiceForNewMotion(day, undefined), KOKORO_VOICE);
+  assert.equal(voiceForNewMotion(day, '2026-12-17'), KOKORO_VOICE);
+  assert.equal(voiceForNewMotion('2026-12-17', '2026-12-17'), NANO_VOICE);
+  assert.throws(() => voiceForNewMotion(day, 'enabled'));
+  const nano = liveShort(feature, {}, day, NANO_VOICE);
+  const alternate = { ...data, short: nano };
+  assert.equal(verifyFrozen(data, day), data);
+  assert.equal(verifyFrozen(alternate, day), alternate);
+  assert.deepEqual(nano.cards, short.cards);
+  assert.deepEqual(nano.youtube, short.youtube);
+  assert.equal(nano.trophy, short.trophy);
+  assert.notEqual(receiptRecord(alternate).digest, receiptRecord(data).digest);
+  assert.throws(() => verifyFrozen({ ...data, short: { ...short, voice: NANO_VOICE } }, day));
+  assert.throws(() => verifyFrozen({ ...data, short: { ...short, voice: 'bogus' } }, day));
+  assert.throws(() => verifyMotionMedia(data, { ...manifest, audio: { ...manifest.audio, voice: NANO_VOICE } }, { day }));
+});

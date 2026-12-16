@@ -251,6 +251,7 @@ jobs:
       MANUAL_LIVE: ${{ inputs.live }}
       SOURCE_PACIFIC_DAY: ${{ inputs.source_day }}
       PACKONE_SHORTS_V2_PAUSED: ${{ vars.PACKONE_SHORTS_V2_PAUSED }}
+      PACKONE_SHORTS_NANO_START: ${{ vars.PACKONE_SHORTS_NANO_START }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -292,10 +293,19 @@ jobs:
         if: steps.prepare.outputs.narrated == 'true'
         with:
           python-version: '3.12'
-      - name: Install local Shorts narration and rendering dependencies
-        if: steps.prepare.outputs.narrated == 'true'
+      - name: Install Kokoro narration and rendering dependencies for frozen Kokoro plans
+        if: steps.prepare.outputs.voice == 'af_heart'
         run: |
           python -m pip install --only-binary=:all: -r scripts/shorts-v2/requirements.txt
+      - name: Restore verified Nano model cache
+        if: steps.prepare.outputs.voice == 'chatterbox-nano-v1'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pack-one-nano-v1
+          key: packone-nano-stock-71ccd1d0081b430592cea481f4307e764e07bc64
+      - name: Install CPU-only local Nano renderer
+        if: steps.prepare.outputs.voice == 'chatterbox-nano-v1'
+        run: bash scripts/shorts-v2/install-nano.sh
       - name: Render and validate media from frozen plan
         if: steps.prepare.outputs.selected == 'true'
         env:
