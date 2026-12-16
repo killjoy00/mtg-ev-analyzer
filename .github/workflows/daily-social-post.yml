@@ -251,7 +251,7 @@ jobs:
       MANUAL_LIVE: ${{ inputs.live }}
       SOURCE_PACIFIC_DAY: ${{ inputs.source_day }}
       PACKONE_SHORTS_V2_PAUSED: ${{ vars.PACKONE_SHORTS_V2_PAUSED }}
-      PACKONE_SHORTS_NANO_START: ${{ vars.PACKONE_SHORTS_NANO_START }}
+      PACKONE_SHORTS_NANO_START: ${{ vars.PACKONE_SHORTS_NANO_START || '2026-12-17' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
