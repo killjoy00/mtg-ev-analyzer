@@ -57,7 +57,6 @@ jobs:
     env:
       # The whole v7 membership (every format) is held in memory by the build and release scripts.
       NODE_OPTIONS: --max-old-space-size=12288
-      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
       PROJECT_ID: patient-shadow-91417882
       AWS_DEFAULT_REGION: auto
       TARGET: ${{ inputs.target }}
@@ -74,7 +73,6 @@ jobs:
       INPUT_RELEASE_COMMIT: ${{ inputs.release_commit }}
       INPUT_STAGE_RUN_ID: ${{ inputs.stage_run_id }}
       INPUT_BRIDGE_COMMIT: ${{ inputs.bridge_commit }}
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -107,6 +105,8 @@ jobs:
           npm install -g neon@4.17.4
       - name: Require successful reviewed source runs
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           gh run view "$CANDIDATE_RUN_ID" --json conclusion,workflowName,headBranch,event \
@@ -123,6 +123,7 @@ jobs:
           path: generated/v7-candidate-summary
       - name: Open the sealed candidate (private)
         env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
@@ -143,6 +144,8 @@ jobs:
           echo "CANDIDATE_DIR=$RUNNER_TEMP/v7-private/candidate" >> "$GITHUB_ENV"
       - name: Prepare the reviewed target connection
         shell: bash
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
           set -euo pipefail
           umask 077
@@ -160,6 +163,8 @@ jobs:
       - name: Verify stage evidence identity
         if: inputs.action != 'stage'
         shell: bash
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
           set -euo pipefail
           evidence=generated/v7-stage-evidence/stage.json
@@ -188,6 +193,8 @@ jobs:
       - name: Stage the candidate or rate the already-staged development candidate
         if: inputs.action == 'stage' || inputs.action == 'prepare-difficulty'
         shell: bash
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
           set -euo pipefail
           state="$RUNNER_TEMP/v7-private/v7-release-state.json"

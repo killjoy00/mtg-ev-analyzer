@@ -164,8 +164,6 @@ jobs:
       matrix:
         shard: [0, 1, 2, 3, 4]
     env:
-      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
-      CLOUDFLARE_EDGE_TOKEN: ${{ matrix.shard == 0 && secrets.CLOUDFLARE_EDGE_TOKEN || '' }}
       PREVIEW_BRANCH: ${{ needs.setup.outputs.branch }}
       PACK1_ENFORCE_PREVIEW_OWNER: '1'
       CI_RESOURCE_EXPIRES: ${{ needs.setup.outputs.expires }}
@@ -181,11 +179,16 @@ jobs:
         with:
           name: isolated-encrypted-fixtures-${{ github.run_attempt }}
           path: artifacts/load-private
-      - run: node scripts/launch-distributed-bundle.mjs unpack
+      - env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: node scripts/launch-distributed-bundle.mjs unpack
       - name: Persistent real-egress cohort and selected capacity hold
         # Node otherwise gives each fallback address only 250 ms. A new-socket
         # connection failed before sending a pick at 503 ms on 37664468834.
         # This changes connection establishment, not route budgets or retries.
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          CLOUDFLARE_EDGE_TOKEN: ${{ matrix.shard == 0 && secrets.CLOUDFLARE_EDGE_TOKEN || '' }}
         run: node --network-family-autoselection-attempt-timeout=1000 scripts/launch-distributed-run.mjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
@@ -201,8 +204,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     env:
-      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
-      CLOUDFLARE_EDGE_TOKEN: ${{ secrets.CLOUDFLARE_EDGE_TOKEN }}
       PREVIEW_BRANCH: ${{ needs.setup.outputs.branch }}
       PACK1_ENFORCE_PREVIEW_OWNER: '1'
       CI_RESOURCE_EXPIRES: ${{ needs.setup.outputs.expires }}
@@ -216,9 +217,13 @@ jobs:
           pattern: distributed-capacity-${{ github.run_attempt }}-*
           path: artifacts/distributed-results
       - name: Independently recompute cohort and complete-stage acceptance
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: node scripts/launch-distributed-collect.mjs
       - name: Disable the private preview route even after a failed gate
         if: always()
+        env:
+          CLOUDFLARE_EDGE_TOKEN: ${{ secrets.CLOUDFLARE_EDGE_TOKEN }}
         run: node scripts/edge-control.mjs disable
       - name: Delete the disposable branch even after failed collection or disable
         if: always()
@@ -229,6 +234,9 @@ jobs:
           branch: ${{ needs.setup.outputs.branch }}
       - name: Verify preview mapping absence and branch GET 404
         if: always()
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          CLOUDFLARE_EDGE_TOKEN: ${{ secrets.CLOUDFLARE_EDGE_TOKEN }}
         run: node scripts/launch-distributed-setup.mjs cleanup
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()

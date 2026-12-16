@@ -25,7 +25,6 @@ jobs:
     container: postgres:18-bookworm
     timeout-minutes: 240
     env:
-      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
       TARGET: ${{ inputs.target }}
       REPACK_ONLY: ${{ inputs.repack_only }}
     steps:
@@ -54,6 +53,8 @@ jobs:
       - name: Require a completed development retirement before production
         if: inputs.target == 'production' && inputs.repack_only == false
         shell: bash
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
           set -euo pipefail
           umask 077
@@ -64,6 +65,8 @@ jobs:
           test "$left" -le 1000
       - name: Retire and repack
         shell: bash
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
           set -euo pipefail
           umask 077

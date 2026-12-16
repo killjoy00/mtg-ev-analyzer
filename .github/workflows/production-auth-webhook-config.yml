@@ -17,8 +17,6 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    env:
-      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -45,6 +43,8 @@ jobs:
           if(body?.service!=='pack1authhook'||body?.environment!=='production')throw Error('Production recovery Worker health marker mismatch.');
           NODE
       - name: Ensure exact production Neon Auth webhook subscription
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
           node --input-type=module <<'NODE'
           const endpoint='https://console.neon.tech/api/v2/projects/patient-shadow-91417882/branches/br-orange-feather-ayps8kep/auth/webhooks';

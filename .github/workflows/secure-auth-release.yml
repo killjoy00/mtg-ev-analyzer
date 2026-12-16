@@ -51,38 +51,10 @@ jobs:
       PROJECT_ID: patient-shadow-91417882
       DEV_BRANCH: br-twilight-hill-ayffyd2b
       PROD_BRANCH: br-orange-feather-ayps8kep
-      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
-      CLOUDFLARE_EDGE_TOKEN: ${{ secrets.CLOUDFLARE_EDGE_TOKEN }}
-      PATREON_CLIENT_ID: ${{ secrets.PATREON_CLIENT_ID }}
-      PATREON_CLIENT_SECRET: ${{ secrets.PATREON_CLIENT_SECRET }}
-      PATREON_WEBHOOK_SECRET: ${{ secrets.PATREON_WEBHOOK_SECRET }}
-      PACKONE_WEEKLY_PATREON_READ_TOKEN: ${{ secrets.PATREON_CREATOR_ACCESS_TOKEN }}
-      PACK1_RATE_LIMIT_SECRET: ${{ secrets.PACK1_RATE_LIMIT_SECRET }}
-      PACK1_DELETION_ADMIN_EMAIL: ${{ secrets.PACK1_DELETION_ADMIN_EMAIL }}
-      PACK1_DELETION_ADMIN_PASSWORD: ${{ secrets.PACK1_DELETION_ADMIN_PASSWORD }}
-      PACK1_AUTH_RESEND_API_KEY: ${{ secrets.PACK1_AUTH_RESEND_API_KEY }}
-      PACK1_ACCOUNT_DELETE_RESEND_API_KEY: ${{ secrets.PACK1_ACCOUNT_DELETE_RESEND_API_KEY }}
-      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      APPLE_SIGN_IN_KEY_P8: ${{ secrets.APPLE_SIGN_IN_KEY_P8 }}
-      APPLE_SIGN_IN_KEY_ID: ${{ secrets.APPLE_SIGN_IN_KEY_ID }}
-      APPLE_TOKEN_ENCRYPTION_KEY_V1: ${{ secrets.APPLE_TOKEN_ENCRYPTION_KEY_V1 }}
-      PACK1_REMINDER_TOKEN_KEY: ${{ secrets.PACK1_REMINDER_TOKEN_KEY }}
-      PACK1_REMINDER_RESEND_API_KEY: ${{ secrets.PACK1_REMINDER_RESEND_API_KEY }}
-      PACK1_REMINDER_RESEND_WEBHOOK_SECRET: ${{ secrets.PACK1_REMINDER_RESEND_WEBHOOK_SECRET }}
-      PACK1_EXPO_PUSH_ACCESS_TOKEN: ${{ secrets.PACK1_EXPO_PUSH_ACCESS_TOKEN }}
       PACK1_REMINDER_EMAIL_APPROVED: ${{ vars.PACK1_REMINDER_EMAIL_APPROVED }}
       PACK1_REMINDER_PUSH_APPROVED: ${{ vars.PACK1_REMINDER_PUSH_APPROVED }}
-      PACK1_RESULTS_POSTAL_ADDRESS: ${{ secrets.PACK1_RESULTS_POSTAL_ADDRESS }}
       PACK1_RESULTS_SENDER_NAME: ${{ vars.PACK1_RESULTS_SENDER_NAME }}
       PACK1_RESULTS_SENDER_EMAIL: ${{ vars.PACK1_RESULTS_SENDER_EMAIL }}
-      PACK1_RESULTS_RESEND_API_KEY: ${{ secrets.PACK1_RESULTS_RESEND_API_KEY }}
-      PACK1_RESULTS_RESEND_ADMIN_KEY: ${{ secrets.PACK1_RESULTS_RESEND_ADMIN_KEY }}
-      PACK1_RESULTS_RESEND_WEBHOOK_SECRET: ${{ secrets.PACK1_RESULTS_RESEND_WEBHOOK_SECRET }}
-      # Read-only YouTube Analytics credential for Admin Insights (never the upload token).
-      PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID: ${{ secrets.PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID }}
-      PACKONE_YOUTUBE_ANALYTICS_CLIENT_SECRET: ${{ secrets.PACKONE_YOUTUBE_ANALYTICS_CLIENT_SECRET }}
-      PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN: ${{ secrets.PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN }}
-      PACKONE_BLUESKY_REPORT_HANDLE: ${{ secrets.PACKONE_BLUESKY_HANDLE }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -110,6 +82,8 @@ jobs:
           project_id: pack-one
           workload_identity_provider: projects/77537515004/locations/global/workloadIdentityPools/github/providers/mtg-ev-analyzer
           service_account: packone-play-ci@pack-one.iam.gserviceaccount.com
+          create_credentials_file: false
+          export_environment_variables: false
           token_format: access_token
           access_token_scopes: https://www.googleapis.com/auth/cloud-platform
 
@@ -121,6 +95,9 @@ jobs:
         run: node .github/scripts/google-play-billing-runtime.mjs "$RUNNER_TEMP/play-billing.env.json"
 
       - name: Prepare the server-only attribution credential
+        id: attribution
+        env:
+          PACK1_RATE_LIMIT_SECRET: ${{ secrets.PACK1_RATE_LIMIT_SECRET }}
         run: |
           node --input-type=module <<'JS'
           import {appendFileSync} from 'node:fs';
@@ -129,7 +106,7 @@ jobs:
           if(root.length<32)throw Error('Missing attribution credential source.');
           const proof=createHmac('sha256',root).update('pack-one:platform-attribution:v1').digest('hex');
           console.log('::add-mask::'+proof);
-          appendFileSync(process.env.GITHUB_ENV,'PACK1_ATTRIBUTION_SECRET='+proof+'\n');
+          appendFileSync(process.env.GITHUB_OUTPUT,'PACK1_ATTRIBUTION_SECRET='+proof+'\n');
           JS
 
       - name: Install pinned release tools
@@ -141,16 +118,26 @@ jobs:
         run: node scripts/verify-results-email-release.mjs capture "$RUNNER_TEMP/results-notice-before.json"
 
       - name: Prepare private results sender and dedicated webhook
+        id: sender
         env:
+          PACK1_ACCOUNT_DELETE_RESEND_API_KEY: ${{ secrets.PACK1_ACCOUNT_DELETE_RESEND_API_KEY }}
+          PACK1_REMINDER_RESEND_API_KEY: ${{ secrets.PACK1_REMINDER_RESEND_API_KEY }}
+          PACK1_RESULTS_POSTAL_ADDRESS: ${{ secrets.PACK1_RESULTS_POSTAL_ADDRESS }}
+          PACK1_RESULTS_RESEND_API_KEY: ${{ secrets.PACK1_RESULTS_RESEND_API_KEY }}
+          PACK1_RESULTS_RESEND_ADMIN_KEY: ${{ secrets.PACK1_RESULTS_RESEND_ADMIN_KEY }}
+          PACK1_RESULTS_RESEND_WEBHOOK_SECRET: ${{ secrets.PACK1_RESULTS_RESEND_WEBHOOK_SECRET }}
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/configure-results-email-release.mjs
 
       - name: Verify production gateway ownership before backend changes
         env:
+          CLOUDFLARE_EDGE_TOKEN: ${{ secrets.CLOUDFLARE_EDGE_TOKEN }}
           EDGE_TOOLS_DIR: ${{ runner.temp }}/edge-tools
         run: node scripts/edge-production-control.mjs preflight
 
       - name: Verify production Auth branch binding
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: node scripts/production-auth-binding-guard.mjs
 
       - name: Ensure PostgreSQL client is available
@@ -164,6 +151,15 @@ jobs:
 
       - name: Verify password-recovery deployment secret
         env:
+          PACK1_RATE_LIMIT_SECRET: ${{ secrets.PACK1_RATE_LIMIT_SECRET }}
+          PACK1_DELETION_ADMIN_EMAIL: ${{ secrets.PACK1_DELETION_ADMIN_EMAIL }}
+          PACK1_DELETION_ADMIN_PASSWORD: ${{ secrets.PACK1_DELETION_ADMIN_PASSWORD }}
+          PACK1_AUTH_RESEND_API_KEY: ${{ secrets.PACK1_AUTH_RESEND_API_KEY }}
+          PACK1_ACCOUNT_DELETE_RESEND_API_KEY: ${{ secrets.PACK1_ACCOUNT_DELETE_RESEND_API_KEY }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_SIGN_IN_KEY_P8: ${{ secrets.APPLE_SIGN_IN_KEY_P8 }}
+          APPLE_SIGN_IN_KEY_ID: ${{ secrets.APPLE_SIGN_IN_KEY_ID }}
+          APPLE_TOKEN_ENCRYPTION_KEY_V1: ${{ secrets.APPLE_TOKEN_ENCRYPTION_KEY_V1 }}
           PACK1_LAUNCH_WATCHER_GITHUB_TOKEN: ${{ secrets.PACK1_LAUNCH_WATCHER_GITHUB_TOKEN }}
         shell: bash
         run: |
@@ -184,6 +180,11 @@ jobs:
       # the other's credentials. This does not activate the separate scheduler.
       - name: Validate independently approved Daily reminder channels
         shell: bash
+        env:
+          PACK1_ACCOUNT_DELETE_RESEND_API_KEY: ${{ secrets.PACK1_ACCOUNT_DELETE_RESEND_API_KEY }}
+          PACK1_REMINDER_TOKEN_KEY: ${{ secrets.PACK1_REMINDER_TOKEN_KEY }}
+          PACK1_REMINDER_RESEND_API_KEY: ${{ secrets.PACK1_REMINDER_RESEND_API_KEY }}
+          PACK1_REMINDER_RESEND_WEBHOOK_SECRET: ${{ secrets.PACK1_REMINDER_RESEND_WEBHOOK_SECRET }}
         run: |
           set -euo pipefail
           for approval in "${PACK1_REMINDER_EMAIL_APPROVED:-}" "${PACK1_REMINDER_PUSH_APPROVED:-}"; do
@@ -209,6 +210,8 @@ jobs:
 
       - name: Apply additive secure-session schema to development
         shell: bash
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
           set -euo pipefail
           neon="$RUNNER_TEMP/edge-tools/node_modules/.bin/neon"
@@ -243,6 +246,7 @@ jobs:
       - name: Prepare and verify player Daily predictions for development
         if: steps.request.outputs.player_daily_selection == 'on'
         env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           PACK1_PLAYER_DAILY_PRECOMPUTE: '1'
           PACK1_PLAYER_DAILY_CONTENT_PRECOMPUTE: ${{ steps.request.outputs.player_daily_content == 'on' && '1' || '0' }}
         shell: bash
@@ -259,6 +263,7 @@ jobs:
         if: steps.request.outputs.player_practice_prepare == 'true'
         timeout-minutes: 40
         env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           PACK1_PLAYER_PRACTICE_PRECOMPUTE: '1'
         shell: bash
         run: |
@@ -271,6 +276,20 @@ jobs:
 
       - name: Deploy exact revision to development
         env:
+          PACK1_ATTRIBUTION_SECRET: ${{ steps.attribution.outputs.PACK1_ATTRIBUTION_SECRET }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          PACK1_RATE_LIMIT_SECRET: ${{ secrets.PACK1_RATE_LIMIT_SECRET }}
+          PACK1_DELETION_ADMIN_EMAIL: ${{ secrets.PACK1_DELETION_ADMIN_EMAIL }}
+          PACK1_DELETION_ADMIN_PASSWORD: ${{ secrets.PACK1_DELETION_ADMIN_PASSWORD }}
+          PACK1_ACCOUNT_DELETE_RESEND_API_KEY: ${{ secrets.PACK1_ACCOUNT_DELETE_RESEND_API_KEY }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_SIGN_IN_KEY_P8: ${{ secrets.APPLE_SIGN_IN_KEY_P8 }}
+          APPLE_SIGN_IN_KEY_ID: ${{ secrets.APPLE_SIGN_IN_KEY_ID }}
+          APPLE_TOKEN_ENCRYPTION_KEY_V1: ${{ secrets.APPLE_TOKEN_ENCRYPTION_KEY_V1 }}
+          PACK1_REMINDER_TOKEN_KEY: ${{ secrets.PACK1_REMINDER_TOKEN_KEY }}
+          PACK1_REMINDER_RESEND_API_KEY: ${{ secrets.PACK1_REMINDER_RESEND_API_KEY }}
+          PACK1_REMINDER_RESEND_WEBHOOK_SECRET: ${{ secrets.PACK1_REMINDER_RESEND_WEBHOOK_SECRET }}
+          PACK1_EXPO_PUSH_ACCESS_TOKEN: ${{ secrets.PACK1_EXPO_PUSH_ACCESS_TOKEN }}
           SPONSORSHIP_DELIVERY: ${{ steps.request.outputs.sponsorship_delivery }}
           PLAYER_DAILY_SELECTION: ${{ steps.request.outputs.player_daily_selection }}
           PLAYER_DAILY_CONTENT: ${{ steps.request.outputs.player_daily_content }}
@@ -355,6 +374,10 @@ jobs:
 
       - name: Verify activated Patreon secrets before production
         shell: bash
+        env:
+          PATREON_CLIENT_ID: ${{ secrets.PATREON_CLIENT_ID }}
+          PATREON_CLIENT_SECRET: ${{ secrets.PATREON_CLIENT_SECRET }}
+          PATREON_WEBHOOK_SECRET: ${{ secrets.PATREON_WEBHOOK_SECRET }}
         run: |
           set -euo pipefail
           enabled=$(node --input-type=module -e "import {validPatreonPolicy} from './patreon-policy.mjs';console.log(validPatreonPolicy())")
@@ -365,6 +388,10 @@ jobs:
 
       - name: Check the optional YouTube Analytics credential is complete
         shell: bash
+        env:
+          PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID: ${{ secrets.PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID }}
+          PACKONE_YOUTUBE_ANALYTICS_CLIENT_SECRET: ${{ secrets.PACKONE_YOUTUBE_ANALYTICS_CLIENT_SECRET }}
+          PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN: ${{ secrets.PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN }}
         run: |
           set -euo pipefail
           present=0
@@ -377,12 +404,16 @@ jobs:
 
       - name: Deploy dedicated production recovery webhook Worker
         env:
+          CLOUDFLARE_EDGE_TOKEN: ${{ secrets.CLOUDFLARE_EDGE_TOKEN }}
+          PACK1_AUTH_RESEND_API_KEY: ${{ secrets.PACK1_AUTH_RESEND_API_KEY }}
           EDGE_TOOLS_DIR: ${{ runner.temp }}/edge-tools
           RELEASE_COMMIT: ${{ github.sha }}
         run: node scripts/auth-webhook-control.mjs deploy-production
 
       - name: Apply additive secure-account schema to production
         shell: bash
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
           set -euo pipefail
           neon="$RUNNER_TEMP/edge-tools/node_modules/.bin/neon"
@@ -413,6 +444,7 @@ jobs:
       - name: Prepare and verify player Daily predictions for production
         if: steps.request.outputs.player_daily_selection == 'on'
         env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           PACK1_PLAYER_DAILY_PRECOMPUTE: '1'
           PACK1_PLAYER_DAILY_CONTENT_PRECOMPUTE: ${{ steps.request.outputs.player_daily_content == 'on' && '1' || '0' }}
         shell: bash
@@ -429,6 +461,7 @@ jobs:
         if: steps.request.outputs.player_practice_prepare == 'true'
         timeout-minutes: 40
         env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           PACK1_PLAYER_PRACTICE_PRECOMPUTE: '1'
         shell: bash
         run: |
@@ -441,6 +474,34 @@ jobs:
 
       - name: Deploy the development-tested revision to production
         env:
+          PACK1_ATTRIBUTION_SECRET: ${{ steps.attribution.outputs.PACK1_ATTRIBUTION_SECRET }}
+          PACK1_RESULTS_SENDER_NAME: ${{ steps.sender.outputs.PACK1_RESULTS_SENDER_NAME }}
+          PACK1_RESULTS_SENDER_EMAIL: ${{ steps.sender.outputs.PACK1_RESULTS_SENDER_EMAIL }}
+          PACK1_RESULTS_POSTAL_ADDRESS: ${{ steps.sender.outputs.PACK1_RESULTS_POSTAL_ADDRESS }}
+          PACK1_RESULTS_RESEND_API_KEY: ${{ steps.sender.outputs.PACK1_RESULTS_RESEND_API_KEY }}
+          PACK1_RESULTS_RESEND_WEBHOOK_SECRET: ${{ steps.sender.outputs.PACK1_RESULTS_RESEND_WEBHOOK_SECRET }}
+          PACK1_RESULTS_EMAIL_ENABLED: ${{ steps.sender.outputs.PACK1_RESULTS_EMAIL_ENABLED }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          PATREON_CLIENT_ID: ${{ secrets.PATREON_CLIENT_ID }}
+          PATREON_CLIENT_SECRET: ${{ secrets.PATREON_CLIENT_SECRET }}
+          PATREON_WEBHOOK_SECRET: ${{ secrets.PATREON_WEBHOOK_SECRET }}
+          PACKONE_WEEKLY_PATREON_READ_TOKEN: ${{ secrets.PATREON_CREATOR_ACCESS_TOKEN }}
+          PACK1_RATE_LIMIT_SECRET: ${{ secrets.PACK1_RATE_LIMIT_SECRET }}
+          PACK1_DELETION_ADMIN_EMAIL: ${{ secrets.PACK1_DELETION_ADMIN_EMAIL }}
+          PACK1_DELETION_ADMIN_PASSWORD: ${{ secrets.PACK1_DELETION_ADMIN_PASSWORD }}
+          PACK1_ACCOUNT_DELETE_RESEND_API_KEY: ${{ secrets.PACK1_ACCOUNT_DELETE_RESEND_API_KEY }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_SIGN_IN_KEY_P8: ${{ secrets.APPLE_SIGN_IN_KEY_P8 }}
+          APPLE_SIGN_IN_KEY_ID: ${{ secrets.APPLE_SIGN_IN_KEY_ID }}
+          APPLE_TOKEN_ENCRYPTION_KEY_V1: ${{ secrets.APPLE_TOKEN_ENCRYPTION_KEY_V1 }}
+          PACK1_REMINDER_TOKEN_KEY: ${{ secrets.PACK1_REMINDER_TOKEN_KEY }}
+          PACK1_REMINDER_RESEND_API_KEY: ${{ secrets.PACK1_REMINDER_RESEND_API_KEY }}
+          PACK1_REMINDER_RESEND_WEBHOOK_SECRET: ${{ secrets.PACK1_REMINDER_RESEND_WEBHOOK_SECRET }}
+          PACK1_EXPO_PUSH_ACCESS_TOKEN: ${{ secrets.PACK1_EXPO_PUSH_ACCESS_TOKEN }}
+          PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID: ${{ secrets.PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID }}
+          PACKONE_YOUTUBE_ANALYTICS_CLIENT_SECRET: ${{ secrets.PACKONE_YOUTUBE_ANALYTICS_CLIENT_SECRET }}
+          PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN: ${{ secrets.PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN }}
+          PACKONE_BLUESKY_REPORT_HANDLE: ${{ secrets.PACKONE_BLUESKY_HANDLE }}
           SPONSORSHIP_DELIVERY: ${{ steps.request.outputs.sponsorship_delivery }}
           PLAYER_DAILY_SELECTION: ${{ steps.request.outputs.player_daily_selection }}
           PLAYER_DAILY_CONTENT: ${{ steps.request.outputs.player_daily_content }}
@@ -534,6 +595,9 @@ jobs:
 
       - name: Deploy fixed first-party production gateway
         env:
+          PACK1_ATTRIBUTION_SECRET: ${{ steps.attribution.outputs.PACK1_ATTRIBUTION_SECRET }}
+          CLOUDFLARE_EDGE_TOKEN: ${{ secrets.CLOUDFLARE_EDGE_TOKEN }}
+          PACK1_RATE_LIMIT_SECRET: ${{ secrets.PACK1_RATE_LIMIT_SECRET }}
           EDGE_TOOLS_DIR: ${{ runner.temp }}/edge-tools
         run: node scripts/edge-production-control.mjs deploy
 
@@ -547,19 +611,31 @@ jobs:
         run: node tests/edge-production-live-smoke.mjs "$GITHUB_SHA" --expect-player-daily-selection="$PLAYER_DAILY_SELECTION" --expect-player-daily-content="$PLAYER_DAILY_CONTENT" --expect-player-practice-difficulty="$PLAYER_PRACTICE_DIFFICULTY" --expect-sponsorship-delivery="$SPONSORSHIP_DELIVERY" --expect-sponsorship-web-ready="$SPONSORSHIP_WEB_READY"
 
       - name: Verify optional read-only social reporting provider connectivity
+        env:
+          PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID: ${{ secrets.PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID }}
+          PACKONE_YOUTUBE_ANALYTICS_CLIENT_SECRET: ${{ secrets.PACKONE_YOUTUBE_ANALYTICS_CLIENT_SECRET }}
+          PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN: ${{ secrets.PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN }}
+          PACKONE_BLUESKY_REPORT_HANDLE: ${{ secrets.PACKONE_BLUESKY_HANDLE }}
         run: node scripts/verify-social-reporting.mjs
 
       - name: Verify retained gateway timings for this production release
         env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          CLOUDFLARE_EDGE_TOKEN: ${{ secrets.CLOUDFLARE_EDGE_TOKEN }}
           PACK1_EXPECT_RELEASE: ${{ github.sha }}
           PACK1_WORKERS_PLAN: ${{ vars.PACK1_WORKERS_PLAN }}
         run: node scripts/launch-alert.mjs check
 
       - name: Verify results sender controls and unchanged notice cutoff
+        env:
+          PACK1_RESULTS_EMAIL_ENABLED: ${{ steps.sender.outputs.PACK1_RESULTS_EMAIL_ENABLED }}
         run: node scripts/verify-results-email-release.mjs verify "$RUNNER_TEMP/results-notice-before.json"
 
       - name: Reconcile only the reviewed results email scheduler
         shell: bash
+        env:
+          PACK1_RESULTS_EMAIL_ENABLED: ${{ steps.sender.outputs.PACK1_RESULTS_EMAIL_ENABLED }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
           set -euo pipefail
           action=disable

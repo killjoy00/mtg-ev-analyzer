@@ -93,7 +93,6 @@ jobs:
     environment: pack-one-mobile-release
     timeout-minutes: 60
     env:
-      GH_TOKEN: ${{ github.token }}
       CAMPAIGN_SLUG: ${{ inputs.slug }}
       CAMPAIGN_DESTINATION: ${{ inputs.destination }}
       CAMPAIGN_SOURCE: ${{ inputs.source }}
@@ -212,6 +211,7 @@ jobs:
         id: pr
         shell: bash
         env:
+          GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ steps.branch.outputs.branch }}
         run: |
           set -euo pipefail
@@ -237,6 +237,7 @@ jobs:
         if: steps.branch.outputs.already_published != 'true'
         shell: bash
         env:
+          GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ steps.branch.outputs.branch }}
           BASE_SHA: ${{ steps.branch.outputs.base_sha }}
           HEAD_SHA: ${{ steps.branch.outputs.head_sha }}
@@ -248,6 +249,7 @@ jobs:
         if: steps.branch.outputs.already_published != 'true'
         shell: bash
         env:
+          GH_TOKEN: ${{ github.token }}
           PR_URL: ${{ steps.pr.outputs.url }}
           BASE_SHA: ${{ steps.branch.outputs.base_sha }}
           HEAD_SHA: ${{ steps.branch.outputs.head_sha }}
@@ -271,6 +273,8 @@ jobs:
         # A retry may find its route already committed after an earlier Pages
         # build failed. Rebuild that reviewed state before verifying the URL.
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           gh api --method POST "repos/${GITHUB_REPOSITORY}/pages/builds" >/tmp/pages-build.json

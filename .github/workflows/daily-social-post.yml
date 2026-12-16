@@ -135,16 +135,8 @@ jobs:
       actions: read
       issues: write
     env:
-      GITHUB_TOKEN: ${{ github.token }}
       MANUAL_LIVE: ${{ github.event_name == 'push' && 'true' || inputs.live }}
       SOURCE_PACIFIC_DAY: ${{ inputs.source_day }}
-      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
-      BLUESKY_HANDLE: ${{ secrets.PACKONE_BLUESKY_HANDLE }}
-      BLUESKY_APP_PASSWORD: ${{ secrets.PACKONE_BLUESKY_APP_PASSWORD }}
-      DISCORD_WEBHOOK_URLS: ${{ secrets.PACKONE_DISCORD_WEBHOOK_URLS }}
-      PACKONE_YOUTUBE_CLIENT_ID: ${{ secrets.PACKONE_YOUTUBE_CLIENT_ID }}
-      PACKONE_YOUTUBE_CLIENT_SECRET: ${{ secrets.PACKONE_YOUTUBE_CLIENT_SECRET }}
-      PACKONE_YOUTUBE_REFRESH_TOKEN: ${{ secrets.PACKONE_YOUTUBE_REFRESH_TOKEN }}
       YOUTUBE_PAUSED: ${{ vars.PACKONE_YOUTUBE_UPLOAD_PAUSED }}
       FEATURED_YOUTUBE_PAUSED: ${{ vars.PACKONE_FEATURED_YOUTUBE_PAUSED }}
       PACKONE_SOCIAL_SPONSORSHIP_ENABLED: ${{ vars.PACKONE_SOCIAL_SPONSORSHIP_ENABLED }}
@@ -170,6 +162,9 @@ jobs:
           key: featured-pick-v2-${{ steps.day.outputs.day }}
       - name: Select the previous Pacific day's most debated pick
         id: select
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: node scripts/generate-featured-pick.mjs
       - name: Freeze this source day's selection
         if: steps.select.outputs.selected == 'true' && steps.select.outputs.cache_hit != 'true'
@@ -228,6 +223,14 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Publish featured pick to configured channels, once
         if: steps.select.outputs.selected == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          BLUESKY_HANDLE: ${{ secrets.PACKONE_BLUESKY_HANDLE }}
+          BLUESKY_APP_PASSWORD: ${{ secrets.PACKONE_BLUESKY_APP_PASSWORD }}
+          DISCORD_WEBHOOK_URLS: ${{ secrets.PACKONE_DISCORD_WEBHOOK_URLS }}
+          PACKONE_YOUTUBE_CLIENT_ID: ${{ secrets.PACKONE_YOUTUBE_CLIENT_ID }}
+          PACKONE_YOUTUBE_CLIENT_SECRET: ${{ secrets.PACKONE_YOUTUBE_CLIENT_SECRET }}
+          PACKONE_YOUTUBE_REFRESH_TOKEN: ${{ secrets.PACKONE_YOUTUBE_REFRESH_TOKEN }}
         run: node scripts/publish-featured-pick.mjs
 
   # New daily motion format reuses the same serialized live workflow. The
@@ -266,14 +269,14 @@ jobs:
         with:
           path: artifacts/social-motion-cache/${{ steps.day.outputs.day }}
           key: social-motion-plan-v1-${{ steps.day.outputs.day }}
+      - name: Install motion dependencies
+        run: npm ci --no-audit --no-fund
       - name: Select qualified closed Daily and prepare editorial
         id: prepare
         env:
           GITHUB_TOKEN: ${{ github.token }}
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
-        run: |
-          npm ci --no-audit --no-fund
-          node scripts/social-motion-publisher.mjs prepare
+        run: node scripts/social-motion-publisher.mjs prepare
       - name: Freeze editorial before any publishing
         if: steps.prepare.outputs.selected == 'true' && steps.prepare.outputs.cached != 'true'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
@@ -340,9 +343,6 @@ jobs:
       issues: write
     env:
       MANUAL_LIVE: ${{ inputs.live }}
-      GITHUB_TOKEN: ${{ github.token }}
-      BLUESKY_HANDLE: ${{ secrets.PACKONE_BLUESKY_HANDLE }}
-      BLUESKY_APP_PASSWORD: ${{ secrets.PACKONE_BLUESKY_APP_PASSWORD }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -364,6 +364,10 @@ jobs:
           path: artifacts/social-motion-cache/${{ steps.dates.outputs.day2 }}
           key: social-motion-plan-v1-${{ steps.dates.outputs.day2 }}
       - name: Publish eligible replies once
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          BLUESKY_HANDLE: ${{ secrets.PACKONE_BLUESKY_HANDLE }}
+          BLUESKY_APP_PASSWORD: ${{ secrets.PACKONE_BLUESKY_APP_PASSWORD }}
         run: node scripts/social-motion-publisher.mjs reveal
 
   debate-reveal:

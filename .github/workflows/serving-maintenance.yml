@@ -36,7 +36,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
-      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
       PROJECT_ID: patient-shadow-91417882
       TARGET: ${{ inputs.target || 'production' }}
       FORCE: ${{ inputs.force || false }}
@@ -49,6 +48,8 @@ jobs:
 
       - name: Resolve target branch
         shell: bash
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
           set -euo pipefail
           test -n "$NEON_API_KEY" || { echo '::error::NEON_API_KEY is missing.'; exit 1; }
@@ -72,6 +73,8 @@ jobs:
       - name: Check serving table visibility
         id: check
         shell: bash
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
           set -euo pipefail
           umask 077

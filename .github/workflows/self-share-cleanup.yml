@@ -21,7 +21,6 @@ jobs:
     timeout-minutes: 15
     env:
       PROJECT_ID: patient-shadow-91417882
-      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
       RELEASE_COMMIT: ${{ inputs.commit }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -35,6 +34,8 @@ jobs:
 
       - name: Resolve reviewed commit
         shell: bash
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
           set -euo pipefail
           test -n "$NEON_API_KEY" || { echo '::error::NEON_API_KEY is missing.'; exit 1; }
@@ -57,6 +58,8 @@ jobs:
 
       - name: Clean development, then production
         shell: bash
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
           set -euo pipefail
           neon="$RUNNER_TEMP/neon-tools/node_modules/.bin/neon"

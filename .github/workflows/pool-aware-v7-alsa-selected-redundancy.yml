@@ -39,7 +39,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 345
     env:
-      GH_TOKEN: ${{ github.token }}
       PYTHONPATH: scripts:.
     outputs:
       decision_sha: ${{ steps.verify.outputs.decision_sha }}
@@ -52,6 +51,8 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install --disable-pip-version-check numpy==2.3.5 scipy==1.17.0
       - name: Wait for the exact rarity residual decision; fail closed otherwise
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           for i in $(seq 1 330); do
@@ -67,6 +68,8 @@ jobs:
           exit 1
       - name: Verify exact artifact ZIP digest and selected report
         id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           read -r aid digest <<< "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/46202497571/artifacts?per_page=100" --jq '.artifacts[] | select(.name=="pool-aware-rarity-ab-decision" and .expired==false) | [.id,.digest] | @tsv')"

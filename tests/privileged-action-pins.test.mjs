@@ -36,11 +36,6 @@ test('new mutable third-party Actions, reviewed SHA drift and edited one-offs fa
   assert.ok(auditActionPins('steps:\n  - uses: other/action@v2\n','.github/workflows/android-upload-existing-aab.yml').length);
 });
 
-test('QA authentication opt-in protects only the unchanged historical file',()=>{
-  const path='.github/workflows/auth-localhost-hardening.yml';
-  assert.ok(auditActionPins('steps:\n  - uses: actions/setup-node@v4\n',path).length);
-});
-
 test('historical measurements respond to research inputs and explicit dispatch, with the release gate intact',()=>{
   for(const [name,input] of [
     ['traditional-inventory-phase1','scripts/traditional_inventory_phase1.py'],

@@ -28,7 +28,6 @@ jobs:
     env:
       ACTION: ${{ inputs.action }}
       RELEASE_COMMIT: ${{ inputs.commit }}
-      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -74,6 +73,8 @@ jobs:
 
       - name: Reconcile production Neon Function Triggers
         shell: bash
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
           set -euo pipefail
           test -n "$NEON_API_KEY"

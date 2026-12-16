@@ -150,10 +150,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 300
     env:
-      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-      R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
-      R2_BUCKET: ${{ secrets.R2_BUCKET }}
       AWS_DEFAULT_REGION: auto
     strategy:
       fail-fast: true
@@ -235,6 +231,10 @@ jobs:
 
       - name: Checkpoint regular replay shards to versioned R2
         env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
           REPLAY_MODEL_VERSION: ${{ env.EXPECTED_MODEL }}
           REPLAY_SETS: ${{ matrix.sets }}
         run: |
@@ -274,10 +274,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 300
     env:
-      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-      R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
-      R2_BUCKET: ${{ secrets.R2_BUCKET }}
       AWS_DEFAULT_REGION: auto
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -333,6 +329,10 @@ jobs:
 
       - name: Checkpoint legacy replay shards to versioned R2
         env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
           REPLAY_MODEL_VERSION: ${{ env.EXPECTED_MODEL }}
           REPLAY_SETS: MID,VOW
         run: |
@@ -371,10 +371,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 300
     env:
-      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-      R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
-      R2_BUCKET: ${{ secrets.R2_BUCKET }}
       AWS_DEFAULT_REGION: auto
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -427,6 +423,10 @@ jobs:
 
       - name: Checkpoint Powered Cube replay shards to versioned R2
         env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
           REPLAY_MODEL_VERSION: ${{ env.EXPECTED_MODEL }}
           REPLAY_SETS: powered-cube
         run: |
@@ -467,12 +467,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
-      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-      R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
-      R2_BUCKET: ${{ secrets.R2_BUCKET }}
       AWS_DEFAULT_REGION: auto
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -492,6 +487,11 @@ jobs:
           path: generated
 
       - name: Hydrate checkpointed v4 replay shards from R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
         run: bash scripts/r2_replay_shards.sh hydrate
 
       - name: Verify complete v4 provenance
@@ -554,6 +554,11 @@ jobs:
         run: REQUIRE_REPLAY_SHARDS=1 npm test
 
       - name: Publish versioned v4 replay shards
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
         run: |
           bash scripts/r2_replay_shards.sh upload
           bash scripts/r2_replay_shards.sh verify
@@ -577,6 +582,7 @@ jobs:
 
       - name: Open rollout pull request
         env:
+          GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ needs.prepare.outputs.rollout_branch }}
           NEW_VERSION: ${{ github.event.inputs.corpus_version || 'elite-trophy-colour-stage-v8' }}
         shell: bash

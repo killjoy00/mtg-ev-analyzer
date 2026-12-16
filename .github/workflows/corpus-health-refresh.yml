@@ -25,7 +25,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
-      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
       TARGET: ${{ inputs.target }}
       SNAPSHOT_ID: ${{ inputs.snapshot_id }}
     steps:
@@ -43,6 +42,8 @@ jobs:
           node-version: 24
       - run: npm install -g neon@4.17.4
       - name: Deep-scan exactly one snapshot
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
           set -euo pipefail
           umask 077

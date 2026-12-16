@@ -35,7 +35,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
       TARGETS: ${{ inputs.target || 'development production' }}
       SET_ID: ${{ inputs.set_id }}
       SNAPSHOT_ID: ${{ inputs.snapshot_id }}
@@ -56,6 +55,8 @@ jobs:
           node-version: 24
       - run: npm install -g neon@4.17.4
       - name: Exercise activated snapshots through the serving path
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
           set -euo pipefail
           umask 077

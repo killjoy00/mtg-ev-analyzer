@@ -126,10 +126,6 @@ jobs:
     needs: prepare
     runs-on: ubuntu-latest
     environment: pack-one-mobile-release
-    env:
-      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-      ASC_PRIVATE_KEY: ${{ secrets.ASC_KEY_P8 }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Confirm current reviewed main
@@ -145,4 +141,8 @@ jobs:
         with:
           node-version: '24'
       - name: Upload and verify 1.5 placements, preserve live 1.4
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_KEY_P8 }}
         run: node .github/scripts/app-store-upload-trophy-creatives-1.5.mjs

@@ -117,10 +117,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
-      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-      R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
-      R2_BUCKET: ${{ secrets.R2_BUCKET }}
       AWS_DEFAULT_REGION: auto
     # Only the data-producing job needs the shared catalog lock. The cheap raw
     # preflight above can run while normal-set imports are using the catalog.
@@ -191,6 +187,11 @@ jobs:
 
       - name: Hydrate replay shards from R2
         if: steps.cube_gate.outputs.should_build == 'true'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
         run: bash scripts/r2_replay_shards.sh hydrate
 
       - name: Run unit tests
@@ -224,6 +225,11 @@ jobs:
 
       - name: Publish validated replay shards to R2
         if: steps.cube_builder.outcome == 'success' && steps.audit.outcome == 'success'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
         run: bash scripts/r2_replay_shards.sh upload
 
       - name: Publish build report to job summary

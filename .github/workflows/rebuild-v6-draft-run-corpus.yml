@@ -20,10 +20,6 @@ concurrency:
 
 env:
   PYTHONPATH: scripts:.
-  AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-  AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-  R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
-  R2_BUCKET: ${{ secrets.R2_BUCKET }}
   AWS_DEFAULT_REGION: auto
 
 jobs:
@@ -87,6 +83,11 @@ jobs:
           path: generated/v6-environment-origin.json
           if-no-files-found: error
       - name: Hydrate historical replay shards for the normal repository suite
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
         run: bash scripts/r2_replay_shards.sh hydrate
       - name: Install creator card renderer dependencies for the full test suite
         run: python3 -m pip install --quiet -r requirements-test.txt
@@ -137,6 +138,11 @@ jobs:
           name: ${{ matrix.traditional_artifact }}
           path: generated/v6-original-traditional
       - name: Rebuild replays, paths, all trophies and Traditional decisions
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
         run: python -u scripts/v6_rebuild.py environment --set '${{ matrix.set }}'
       - name: Verify isolated replay and path output
         if: matrix.replay
@@ -158,6 +164,10 @@ jobs:
       - name: Checkpoint replay shards in the new model namespace
         if: matrix.replay
         env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
           REPLAY_MODEL_VERSION: strong-player-colour-stage-v6
           REPLAY_SETS: ${{ matrix.set }}
         run: |
@@ -178,7 +188,6 @@ jobs:
     timeout-minutes: 180
     env:
       V6_BUILD_ID: ${{ needs.prepare.outputs.build_id }}
-      GH_TOKEN: ${{ github.token }}
       V6_ENVIRONMENT_RUN_ID: ${{ needs.prepare.outputs.environment_run_id }}
       V6_ENVIRONMENT_COMMIT: ${{ needs.prepare.outputs.environment_commit }}
     steps:
@@ -241,6 +250,11 @@ jobs:
           node scripts/load-traditional-components.mjs unused generated/v6-traditional --validate-only > generated/v6-traditional-health.json
           REQUIRE_REPLAY_SHARDS=1 npm test
       - name: Verify every new replay byte against versioned R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
         run: |
           export REPLAY_MODEL_VERSION=strong-player-colour-stage-v6
           REPLAY_SETS="$(python -c 'import json; print(",".join(s["id"] for s in json.load(open("data/catalog.json"))["sets"]))')"
@@ -291,6 +305,8 @@ jobs:
             generated/v6-cube-reroll-admission.json
             generated/v6-environment-origin.json
       - name: Open or update the generated-data rollout PR without switching serving
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           branch="rollout/v6-v10-${V6_BUILD_ID:0:16}"

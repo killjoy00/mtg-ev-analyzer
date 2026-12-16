@@ -17,8 +17,6 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    env:
-      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Require reviewed code
@@ -28,6 +26,8 @@ jobs:
           node-version: 24
       - run: npm install -g neon@4.17.4
       - name: Read aggregate Easy outcomes and apply the locked thresholds
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
           set -euo pipefail
           umask 077

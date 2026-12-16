@@ -61,7 +61,6 @@ jobs:
     env:
       TARGET: ${{ inputs.target || 'production' }}
       PROJECT_ID: patient-shadow-91417882
-      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
       PACK1_PLAYER_PRACTICE_PRECOMPUTE: '1'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -74,6 +73,8 @@ jobs:
       - run: npm install -g neon@4.17.4
       - name: Precompute and verify complete Practice prediction batches
         shell: bash
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
           set -euo pipefail
           case "$TARGET" in
@@ -88,6 +89,8 @@ jobs:
         if: always() && env.TARGET == 'production'
         timeout-minutes: 2
         shell: bash
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
           set -euo pipefail
           connection=$(neon connection-string br-orange-feather-ayps8kep --project-id "$PROJECT_ID" --database-name pack1 --role-name pack1_owner)

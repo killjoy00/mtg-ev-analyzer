@@ -30,22 +30,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
       PROJECT_ID: patient-shadow-91417882
       RELEASE_COMMIT: ${{ inputs.commit }}
       RELEASE_TARGET: ${{ inputs.target }}
-      PATREON_CLIENT_ID: ${{ secrets.PATREON_CLIENT_ID }}
-      PATREON_CLIENT_SECRET: ${{ secrets.PATREON_CLIENT_SECRET }}
-      PATREON_WEBHOOK_SECRET: ${{ secrets.PATREON_WEBHOOK_SECRET }}
-      PACK1_RATE_LIMIT_SECRET: ${{ secrets.PACK1_RATE_LIMIT_SECRET }}
-      PACK1_DELETION_ADMIN_EMAIL: ${{ secrets.PACK1_DELETION_ADMIN_EMAIL }}
-      PACK1_DELETION_ADMIN_PASSWORD: ${{ secrets.PACK1_DELETION_ADMIN_PASSWORD }}
-      PACK1_ACCOUNT_DELETE_RESEND_API_KEY: ${{ secrets.PACK1_ACCOUNT_DELETE_RESEND_API_KEY }}
       # Read-only YouTube Analytics credential for Admin Insights (never the upload token).
-      PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID: ${{ secrets.PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID }}
-      PACKONE_YOUTUBE_ANALYTICS_CLIENT_SECRET: ${{ secrets.PACKONE_YOUTUBE_ANALYTICS_CLIENT_SECRET }}
-      PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN: ${{ secrets.PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN }}
-      PACKONE_BLUESKY_REPORT_HANDLE: ${{ secrets.PACKONE_BLUESKY_HANDLE }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -57,6 +45,12 @@ jobs:
 
       - name: Resolve reviewed commit and target
         shell: bash
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          PACK1_RATE_LIMIT_SECRET: ${{ secrets.PACK1_RATE_LIMIT_SECRET }}
+          PACK1_DELETION_ADMIN_EMAIL: ${{ secrets.PACK1_DELETION_ADMIN_EMAIL }}
+          PACK1_DELETION_ADMIN_PASSWORD: ${{ secrets.PACK1_DELETION_ADMIN_PASSWORD }}
+          PACK1_ACCOUNT_DELETE_RESEND_API_KEY: ${{ secrets.PACK1_ACCOUNT_DELETE_RESEND_API_KEY }}
         run: |
           set -euo pipefail
           test -n "$NEON_API_KEY" || { echo '::error::NEON_API_KEY is missing.'; exit 1; }
@@ -110,6 +104,8 @@ jobs:
 
       - name: Verify schema prerequisites
         shell: bash
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
           set -euo pipefail
           umask 077
@@ -130,6 +126,8 @@ jobs:
       - name: Require the same revision tested in development before production
         if: inputs.target == 'production'
         shell: bash
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
           set -euo pipefail
           node tests/release-functions-smoke.mjs br-twilight-hill-ayffyd2b "$RELEASE_COMMIT" --daily --expect-deletion-email=false --expect-player-daily-selection="$PLAYER_DAILY_SELECTION" --expect-player-daily-content="$PLAYER_DAILY_CONTENT" --expect-player-practice-difficulty="$PLAYER_PRACTICE_DIFFICULTY"
@@ -147,6 +145,10 @@ jobs:
           node -e 'const p=require(process.argv[1]);if(p.run_length!==8||p.selection_version!=="eight-pick-v4")throw Error("Compatible frontend is not published")' "$RUNNER_TEMP/selection-policy.json"
 
       - name: Check optional Patreon activation before any upload
+        env:
+          PATREON_CLIENT_ID: ${{ secrets.PATREON_CLIENT_ID }}
+          PATREON_CLIENT_SECRET: ${{ secrets.PATREON_CLIENT_SECRET }}
+          PATREON_WEBHOOK_SECRET: ${{ secrets.PATREON_WEBHOOK_SECRET }}
         run: |
           set -euo pipefail
           enabled=$(node --input-type=module -e "import {validPatreonPolicy} from './patreon-policy.mjs';console.log(validPatreonPolicy())")
@@ -157,6 +159,10 @@ jobs:
 
       - name: Check the optional YouTube Analytics credential is complete
         shell: bash
+        env:
+          PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID: ${{ secrets.PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID }}
+          PACKONE_YOUTUBE_ANALYTICS_CLIENT_SECRET: ${{ secrets.PACKONE_YOUTUBE_ANALYTICS_CLIENT_SECRET }}
+          PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN: ${{ secrets.PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN }}
         run: |
           set -euo pipefail
           present=0
@@ -179,6 +185,19 @@ jobs:
 
       - name: Deploy the checked bundles without rebuilding
         shell: bash
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          PATREON_CLIENT_ID: ${{ secrets.PATREON_CLIENT_ID }}
+          PATREON_CLIENT_SECRET: ${{ secrets.PATREON_CLIENT_SECRET }}
+          PATREON_WEBHOOK_SECRET: ${{ secrets.PATREON_WEBHOOK_SECRET }}
+          PACK1_RATE_LIMIT_SECRET: ${{ secrets.PACK1_RATE_LIMIT_SECRET }}
+          PACK1_DELETION_ADMIN_EMAIL: ${{ secrets.PACK1_DELETION_ADMIN_EMAIL }}
+          PACK1_DELETION_ADMIN_PASSWORD: ${{ secrets.PACK1_DELETION_ADMIN_PASSWORD }}
+          PACK1_ACCOUNT_DELETE_RESEND_API_KEY: ${{ secrets.PACK1_ACCOUNT_DELETE_RESEND_API_KEY }}
+          PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID: ${{ secrets.PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID }}
+          PACKONE_YOUTUBE_ANALYTICS_CLIENT_SECRET: ${{ secrets.PACKONE_YOUTUBE_ANALYTICS_CLIENT_SECRET }}
+          PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN: ${{ secrets.PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN }}
+          PACKONE_BLUESKY_REPORT_HANDLE: ${{ secrets.PACKONE_BLUESKY_HANDLE }}
         run: |
           set -euo pipefail
           while IFS=: read -r slug entry; do

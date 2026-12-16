@@ -43,9 +43,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     env:
-      CLOUDFLARE_EDGE_TOKEN: ${{ secrets.CLOUDFLARE_EDGE_TOKEN }}
-      CLOUDFLARE_PRIVATE_REPORT_TOKEN: ${{ secrets.CLOUDFLARE_PRIVATE_REPORT_TOKEN }}
-      GITHUB_TOKEN: ${{ github.token }}
       PACK1_READ_RECENT_ALERTS: '1'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -55,4 +52,8 @@ jobs:
       - name: Test read-only analyzer
         run: node --test tests/quota-stage-forensics.test.mjs tests/quota-forensics-collection.test.mjs tests/quota-forensic-triage.test.mjs
       - name: Save private settled last-breach and recent stage evidence with verified query coverage
+        env:
+          CLOUDFLARE_EDGE_TOKEN: ${{ secrets.CLOUDFLARE_EDGE_TOKEN }}
+          CLOUDFLARE_PRIVATE_REPORT_TOKEN: ${{ secrets.CLOUDFLARE_PRIVATE_REPORT_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/quota-stage-forensics.mjs

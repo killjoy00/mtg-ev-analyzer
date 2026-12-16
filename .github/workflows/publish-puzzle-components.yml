@@ -41,7 +41,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
-      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
       TARGET: ${{ github.event.head_commit.message == 'Publish five reviewed v7 Traditional additions in production' && 'production' || inputs.target || 'development' }}
       ACTION: ${{ inputs.action || 'stage-and-publish' }}
       SOURCE: ${{ inputs.source || 'v7-additions' }}
@@ -141,6 +140,8 @@ jobs:
             node scripts/load-source-exclusions.mjs unused results/rebuild-2026-09-18/frozen-premier-outcomes.json --validate-only
           fi
       - name: Prepare explicit administrative connections
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
           set -euo pipefail
           umask 077

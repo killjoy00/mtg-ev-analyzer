@@ -15,10 +15,6 @@ jobs:
     name: Upload only 1.4 Header and Search Results
     runs-on: ubuntu-latest
     environment: pack-one-mobile-release
-    env:
-      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-      ASC_PRIVATE_KEY: ${{ secrets.ASC_KEY_P8 }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -54,4 +50,8 @@ jobs:
                       raise RuntimeError('Opaque RGB PNG conversion failed for ' + asset)
           PY
       - name: Upload, assign, and verify both 1.4 creatives
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_KEY_P8 }}
         run: node .github/scripts/app-store-upload-creatives-1.4.mjs

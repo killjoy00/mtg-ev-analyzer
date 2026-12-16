@@ -22,7 +22,6 @@ jobs:
     env:
       PROJECT_ID: patient-shadow-91417882
       PROD_BRANCH: br-orange-feather-ayps8kep
-      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -70,6 +69,8 @@ jobs:
 
       - name: Prepare production connection
         shell: bash
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
           set -euo pipefail
           neon="$RUNNER_TEMP/creator-canary-tools/node_modules/.bin/neon"

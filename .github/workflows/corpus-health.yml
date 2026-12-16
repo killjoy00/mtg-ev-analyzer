@@ -17,7 +17,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
-      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
       TARGET: ${{ inputs.target }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -27,6 +26,8 @@ jobs:
           node-version: 24
       - run: npm install -g neon@4.17.4
       - name: Verify current corpus without changing source payloads or publication
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
           set -euo pipefail
           umask 077

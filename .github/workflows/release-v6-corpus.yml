@@ -45,7 +45,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 240
     env:
-      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
       PROJECT_ID: patient-shadow-91417882
       TARGET: ${{ inputs.target }}
       ACTION: ${{ inputs.action }}
@@ -55,7 +54,6 @@ jobs:
       STAGE_RUN_ID: ${{ inputs.stage_run_id }}
       BRIDGE_COMMIT: ${{ inputs.bridge_commit }}
       V6_CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -101,6 +99,8 @@ jobs:
 
       - name: Require successful reviewed source runs
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           candidate=$(gh run view "$CANDIDATE_RUN_ID" --json conclusion,workflowName,headBranch,event)
@@ -134,6 +134,8 @@ jobs:
 
       - name: Prepare reviewed target connection
         shell: bash
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
           set -euo pipefail
           umask 077
@@ -154,6 +156,8 @@ jobs:
       - name: Verify stage evidence identity
         if: inputs.action != 'stage'
         shell: bash
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
           set -euo pipefail
           node - <<'NODE'
@@ -347,6 +351,8 @@ jobs:
       - name: Protect private preservation evidence before artifact publication
         if: always()
         shell: bash
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
           set -euo pipefail
           if [[ -f generated/v6-release-baseline.json ]]; then

@@ -50,9 +50,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      CLOUDFLARE_EDGE_TOKEN: ${{ secrets.CLOUDFLARE_EDGE_TOKEN }}
-      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
-      GITHUB_TOKEN: ${{ github.token }}
       PACK1_LAUNCH_CONTINUATION_DEPTH: ${{ inputs.continuation_depth || '0' }}
       PACK1_LAUNCH_CONTINUATION_ROOT_RUN_ID: ${{ inputs.continuation_root_run_id || github.run_id }}
       # Set only after checking the account's actual Workers subscription.
@@ -64,6 +61,10 @@ jobs:
         with:
           node-version: 24
       - name: Route production threshold breaches
+        env:
+          CLOUDFLARE_EDGE_TOKEN: ${{ secrets.CLOUDFLARE_EDGE_TOKEN }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/launch-alert.mjs alert
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()

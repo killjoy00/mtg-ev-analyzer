@@ -42,8 +42,6 @@ jobs:
     timeout-minutes: 12
     outputs:
       latency_confirmation_passed: ${{ steps.probe.outputs.latency_confirmation_passed }}
-    env:
-      CLOUDFLARE_EDGE_TOKEN: ${{ secrets.CLOUDFLARE_EDGE_TOKEN }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -54,6 +52,7 @@ jobs:
       - name: Compare only synthetic quotas on a new private-key-protected Worker
         id: probe
         env:
+          CLOUDFLARE_EDGE_TOKEN: ${{ secrets.CLOUDFLARE_EDGE_TOKEN }}
           EDGE_TOOLS_DIR: ${{ runner.temp }}/quota-tools
           PROBE_PROFILE: ${{ inputs.profile || 'confirmation' }}
         run: |
@@ -65,5 +64,6 @@ jobs:
       - name: Verify removal of this run's Worker and namespaces
         if: always()
         env:
+          CLOUDFLARE_EDGE_TOKEN: ${{ secrets.CLOUDFLARE_EDGE_TOKEN }}
           EDGE_TOOLS_DIR: ${{ runner.temp }}/quota-tools
         run: node scripts/quota-benchmark.mjs cleanup

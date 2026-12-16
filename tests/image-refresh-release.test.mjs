@@ -43,7 +43,7 @@ test('image maintenance cannot deploy functions and checks revisions before remo
   assert.ok(verify>0&&verify<collect&&collect<resolve);
   assert.equal((full.match(/REQUIRE_SERVED_INVENTORY=1 node scripts\/refresh_card_backend_images\.mjs/g)||[]).length,2);
   assert.match(full,/generated\/served-card-inventory\.json/);
-  assert.match(workflow,/name: Publish normalized replay shards to R2\s+run: bash scripts\/r2_replay_shards.sh upload/);
+  assert.match(workflow,/name: Publish normalized replay shards to R2\s+env:\s+AWS_ACCESS_KEY_ID: .*\s+AWS_SECRET_ACCESS_KEY: .*\s+R2_ENDPOINT: .*\s+R2_BUCKET: .*\s+run: bash scripts\/r2_replay_shards.sh upload/);
   assert.match(workflow,/name: Refresh production Draft Run image metadata\s+run: \|\s+node scripts\/verify-image-refresh-release.mjs "\$\{\{ inputs\.code_commit \}\}"\s+REQUIRE_SERVED_INVENTORY=1 node scripts\/refresh_card_backend_images.mjs/);
   assert.doesNotMatch(workflow,/pull-requests: write/);
   assert.match(workflow,/push origin "HEAD:refs\/heads\/\$branch"/);
@@ -81,7 +81,7 @@ test('targeted image repair is scoped, ordered and keeps dispatch inputs out of 
   assert.doesNotMatch(repair,/python scripts\/refresh_card_images\.py/);
   assert.doesNotMatch(repair,/scripts\/refresh_card_backend_images\.mjs/);
   assert.match(repair,/timeout-minutes: 45/);
-  assert.match(repair,/name: Hydrate all replay shards for targeted audit\s+run: bash scripts\/r2_replay_shards\.sh hydrate/);
+  assert.match(repair,/name: Hydrate all replay shards for targeted audit\s+env:\s+AWS_ACCESS_KEY_ID: .*\s+AWS_SECRET_ACCESS_KEY: .*\s+R2_ENDPOINT: .*\s+R2_BUCKET: .*\s+run: bash scripts\/r2_replay_shards\.sh hydrate/);
   const hydrateBlock=repair.slice(
     repair.indexOf('Hydrate all replay shards for targeted audit'),
     repair.indexOf('Repair exact card image metadata'),

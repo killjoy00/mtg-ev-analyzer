@@ -96,8 +96,8 @@ test('hardening contract is QA-first, production-fixed, reversible on failure, a
   assert.match(workflow,/NEON_API_KEY: \$\{\{ secrets\.NEON_API_KEY \}\}/);
   assert.match(workflow,/PACK1_DELETION_ADMIN_EMAIL: \$\{\{ secrets\.PACK1_DELETION_ADMIN_EMAIL \}\}/);
   assert.match(workflow,/PACK1_DELETION_ADMIN_PASSWORD: \$\{\{ secrets\.PACK1_DELETION_ADMIN_PASSWORD \}\}/);
-  assert.match(workflow,/timeout-minutes: 10\n    env:\n      NEON_API_KEY: \$\{\{ secrets\.NEON_API_KEY \}\}\n    steps:/);
-  assert.match(workflow,/timeout-minutes: 12[\s\S]*?PACK1_DELETION_ADMIN_EMAIL: \$\{\{ secrets\.PACK1_DELETION_ADMIN_EMAIL \}\}[\s\S]*?PACK1_DELETION_ADMIN_PASSWORD: \$\{\{ secrets\.PACK1_DELETION_ADMIN_PASSWORD \}\}[\s\S]*?steps:/);
+  assert.match(workflow,/timeout-minutes: 10\n    steps:[\s\S]*?name: Prove localhost capability in QA and restore QA\s+env:\s+NEON_API_KEY: \$\{\{ secrets\.NEON_API_KEY \}\}/);
+  assert.match(workflow,/timeout-minutes: 12\n    steps:[\s\S]*?name: Disable production localhost allowance and verify auth flows\s+env:\s+NEON_API_KEY: \$\{\{ secrets\.NEON_API_KEY \}\}\s+PACK1_DELETION_ADMIN_EMAIL: \$\{\{ secrets\.PACK1_DELETION_ADMIN_EMAIL \}\}\s+PACK1_DELETION_ADMIN_PASSWORD: \$\{\{ secrets\.PACK1_DELETION_ADMIN_PASSWORD \}\}/);
   assert.match(workflow,/name: Prove localhost capability in QA and restore QA[\s\S]*?env:[\s\S]*?NEON_BIN: \$\{\{ runner\.temp \}\}/);
   assert.match(workflow,/name: Disable production localhost allowance and verify auth flows[\s\S]*?env:[\s\S]*?NEON_BIN: \$\{\{ runner\.temp \}\}/);
   assert.match(workflow,/neon@5\.0\.0/);

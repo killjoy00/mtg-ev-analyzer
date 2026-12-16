@@ -52,17 +52,16 @@ jobs:
     if: github.event_name == 'pull_request' && (github.event.action != 'edited' || github.event.changes.body != null)
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    env:
-      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
       - name: Install pinned Neon CLI
         run: npm install --prefix "$RUNNER_TEMP/neon-tools" --no-audit --no-fund neon@5.0.0
       - name: Prove localhost capability in QA and restore QA
         env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           NEON_BIN: ${{ runner.temp }}/neon-tools/node_modules/.bin/neon
         run: node scripts/auth-localhost-hardening.mjs qa
 
@@ -70,18 +69,17 @@ jobs:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 12
-    env:
-      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
-      PACK1_DELETION_ADMIN_EMAIL: ${{ secrets.PACK1_DELETION_ADMIN_EMAIL }}
-      PACK1_DELETION_ADMIN_PASSWORD: ${{ secrets.PACK1_DELETION_ADMIN_PASSWORD }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
       - name: Install pinned Neon CLI
         run: npm install --prefix "$RUNNER_TEMP/neon-tools" --no-audit --no-fund neon@5.0.0
       - name: Disable production localhost allowance and verify auth flows
         env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          PACK1_DELETION_ADMIN_EMAIL: ${{ secrets.PACK1_DELETION_ADMIN_EMAIL }}
+          PACK1_DELETION_ADMIN_PASSWORD: ${{ secrets.PACK1_DELETION_ADMIN_PASSWORD }}
           NEON_BIN: ${{ runner.temp }}/neon-tools/node_modules/.bin/neon
         run: node scripts/auth-localhost-hardening.mjs production

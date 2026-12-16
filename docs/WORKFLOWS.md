@@ -25,14 +25,18 @@ Read includes explicitly empty permissions. These flags do not measure access
 via separate secrets. Pins count full SHA references among external action
 steps, counting repeated uses. The inventory found 676 pinned uses out of 1,397.
 Since that baseline, external Actions in active workflows and composite
-actions must use full commit IDs. The existing localhost authentication
-control is frozen by file checksum pending explicit QA approval. Its next
-edit must pin all four steps. Resolve the release against the upstream
+actions must use full commit IDs. Resolve the release against the upstream
 repository and check the commit before updating each family. Run
 `node --test tests/privileged-action-pins.test.mjs` and the affected jobs.
 For rollback, restore the previously verified commit ID through a reviewed
 change. Keep request gates in place, inspect push paths and confirm a
 workflow change alone cannot replay a provider operation.
+
+Limit credentials to the consuming step, including recovery steps that open or
+seal evidence. Run `node --test tests/workflow-credential-scope.test.mjs`
+before merging. Keep third-party install steps separate. When changing
+the localhost authentication workflow, the exact-revision QA opt-in is
+required. Verify restoration in QA before any further action.
 
 ## Lifecycle
 
