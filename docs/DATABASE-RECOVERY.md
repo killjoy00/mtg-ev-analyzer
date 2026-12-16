@@ -2,6 +2,38 @@
 
 This runbook separates data recovery from application rollback and corpus rebuild. It was introduced after the September 29/30, 2026 cross-cutting launch audit (issue #778).
 
+## Read-only maintenance observations
+
+Run [the observation query](../scripts/maintenance-observation.sql) privately
+on the same writer before and after a complete weekly cycle, including
+ordinary Daily and Practice refreshes. Cover relevant release and recovery
+operations separately. Use a read-only session with a short statement timeout.
+Keep results out of public CI logs, issues and artifacts.
+
+Compare the database identifier, writer start, statistics reset, table and
+index identifiers and definition hashes. Restart the observation window if
+counters decrease, definitions or identifiers change, or a restart or reset
+interrupts the interval. A missing reset date leaves the lifetime of the
+counters unknown. Catalog scans include administrative reads. A zero delta
+does not prove that an index is safe to remove. Check constraints, query
+plans, scheduled jobs, rollback and rare paths first.
+
+- Expired and revoked sessions overlap. Deleting a session can also delete
+  a reminder device by cascade. Check session renewal and rotation, sign-out,
+  account deletion and reminder behavior together.
+- Practice batches can be reused across days. Keep the serving revision,
+  feature hashes and selected batch set together. Preserve the readiness
+  checks and locks in `scripts/packone-materialize-player-practice.mjs`.
+  Removing a batch can cascade to ratings used by filters and rerolls.
+- Daily content depends on the prediction batch, catalog and policy.
+  Deleting a parent can remove both content and predictions. Check current,
+  planned, historical and recovery needs before proposing a change.
+- The older Daily runs relation may be absent on a fresh schema. Verify
+  both upgraded and fresh schemas and investigate reads before retirement.
+
+Observation grants no deletion or retention authority. A cleanup proposal
+needs an explicit scope, recovery point, rollback test and separate approval.
+
 ## Current recovery posture
 
 Neon project: `Pack 1` (`patient-shadow-91417882`).

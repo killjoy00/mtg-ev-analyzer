@@ -12,7 +12,7 @@ For public issues, PRs, comments, documentation and generated release updates, u
 
 **Check before publishing:** redact and review text, attached evidence, bot output, and uploaded artifacts before creating or updating any public resource. Prefer minimal public diagnostics and private owner-only evidence. An edited public issue or comment may retain visible history; treat any previously disclosed material as exposed.
 
-**Protect existing operations:** Production launch monitoring and authentication alerts currently write to the public repository. Their move to a private destination is tracked in [issue #2204](https://github.com/killjoy00/mtg-ev-analyzer/issues/2204). Do not disable, silently redirect, or strip essential incident reporting, or move the #596 coverage watermark, without an approved, tested migration and a working operator alert path.
+**Protect existing operations:** Production launch monitoring and authentication alerts currently write to the public repository. The decision to keep current delivery is recorded in [issue #2204](https://github.com/killjoy00/mtg-ev-analyzer/issues/2204). Do not disable, silently redirect, or strip essential incident reporting, or move the #596 coverage watermark, without an approved, tested migration and a working operator alert path.
 
 Follow [Public information handling](docs/PUBLIC-INFORMATION-POLICY.md) for the detailed policy. These rules do not authorize changing production credentials, GitHub repository visibility, CI gates, or release protections.
 

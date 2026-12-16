@@ -14,7 +14,7 @@ Old web share links show a retirement notice with links to the Daily and practic
 
 Current web code uses Growth's `/v1/player/session` or `/v1/session`; native guest creation uses `/growth/v1/session`. The removed leaderboard client was the old legacy API caller. Source inspection does not establish that deployed old clients generate no traffic.
 
-Route-level live traffic was not available in this review, and no production data was queried. Therefore `POST /legacy/v1/session`, `PATCH /legacy/v1/player`, the `pack1api` identity function and its health route remain. Their ingress/authentication protections and username ownership rules are unchanged. Do not retire the entire function without a separate aggregate traffic review covering older web/mobile clients and token migration. Health now reports no active scoring implementation rather than advertising the removed path scorer.
+A December 2026 follow-up compared retained gateway requests for both legacy identity routes with current session traffic over seven days. That window cannot rule out direct service requests or infrequent returns from older installations. `POST /legacy/v1/session`, `PATCH /legacy/v1/player`, the `pack1api` identity function and its health route remain. Their ingress/authentication protections and username ownership rules are unchanged. Do not retire the entire function without a separate aggregate traffic review covering older web/mobile clients and token migration. Health now reports no active scoring implementation rather than advertising the removed path scorer.
 
 ## Deployment record
 
