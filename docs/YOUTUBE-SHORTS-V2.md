@@ -60,9 +60,10 @@ node scripts/shorts-v2/preview.mjs feature.json artifacts/private-nano render --
 
 An optional fourth input provides exact-print Scryfall records. Set
 `PACK_ONE_NANO_CACHE` to a directory of the verified files to reuse them.
-For the live pilot, set repository variable `PACKONE_SHORTS_NANO_START` to a
-future Pacific publication date (YYYY-MM-DD) **after** private previews
-have passed. Removing the variable or advancing its date selects Kokoro again
-for new plans. Frozen plans keep their original selected voice, pacing, and
+The pilot starts with new Pacific publication slots on December 17, 2026.
+Repository variable `PACKONE_SHORTS_NANO_START` can override the start date.
+To return newly selected slots to Kokoro, set it to a future date such as
+`2099-01-01`, or revert the workflow’s default date. Removing the variable
+restores the default start date. Frozen plans keep their original selected voice, pacing, and
 digest regardless; use the existing YouTube upload pause if a frozen slot
 should not go out. Nothing uploads on PRs or via the preview command.
