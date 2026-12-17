@@ -2,6 +2,7 @@
 // intercepted before it can leave the browser. No production identity is used.
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
+import {choosePracticeSets} from './launch-load-practice-picker.mjs';
 import {chromium} from 'playwright';
 import {checkBranch} from './edge-control.mjs';
 import {summarize} from './practice-performance.mjs';
@@ -62,12 +63,7 @@ async function main() {
     await identify(configuration.name);
     if(configuration.custom) {
       await page.goto('https://packone.pro/?game=draft-run&custom=1',{waitUntil:'domcontentloaded'});
-      await page.locator('#practice-sets').waitFor();
-      const choices=page.locator('#practice-sets input[type=checkbox]');
-      for(let i=0;i<await choices.count();i++)await choices.nth(i).setChecked(i<configuration.custom);
-      // This acceptance harness can load the currently deployed page or the new copy.
-      // Target the single submit control in the custom-set form, not its wording.
-      return page.locator('#practice-sets').getByRole('button');
+      return choosePracticeSets(page,configuration.custom);
     }
     await page.goto('https://packone.pro/practice/',{waitUntil:'domcontentloaded'});
     const link=page.getByRole('link',{name:configuration.name==='mixed'?'Start Draft Run':'Start Powered Cube',exact:true});
@@ -84,6 +80,13 @@ async function main() {
       let data;try {data=await r.json();}catch{}
       report.request_failure={case:configuration.name,phase,status:r.status(),api_ms:Math.round(apiMs),
         code:typeof data?.error==='string'&&/^[a-z0-9_]{1,64}$/.test(data.error)?data.error:null};
+    }
+    if(configuration.custom){
+      const body=r.request().postDataJSON();
+      assert.ok(Array.isArray(body.setIds));
+      assert.equal(body.setIds.length,configuration.custom);
+      assert.equal(new Set(body.setIds).size,configuration.custom);
+      assert.equal(body.filters,undefined);
     }
     assert.equal(r.status(),200);assert.equal((await r.json()).run_length,8);
     await page.locator('.run-cards').waitFor({state:'visible'});

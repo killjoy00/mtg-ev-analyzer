@@ -52,7 +52,7 @@ jobs:
       chunk4: ${{ steps.plan.outputs.chunk4 }}
       chunk5: ${{ steps.plan.outputs.chunk5 }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           fetch-depth: 0
 
@@ -63,10 +63,10 @@ jobs:
           git fetch origin main
           git reset --hard origin/main
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.12'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
 
@@ -137,7 +137,7 @@ jobs:
           git switch -c "$BRANCH"
           git push origin "HEAD:$BRANCH"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: v4-baseline-${{ github.run_id }}
           retention-days: 90
@@ -150,10 +150,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 300
     env:
-      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-      R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
-      R2_BUCKET: ${{ secrets.R2_BUCKET }}
       AWS_DEFAULT_REGION: auto
     strategy:
       fail-fast: true
@@ -171,16 +167,16 @@ jobs:
           - chunk: 5
             sets: ${{ needs.prepare.outputs.chunk5 }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ needs.prepare.outputs.rollout_branch }}
           fetch-depth: 0
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.12'
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: v4-baseline-${{ github.run_id }}
           path: generated
@@ -235,6 +231,10 @@ jobs:
 
       - name: Checkpoint regular replay shards to versioned R2
         env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
           REPLAY_MODEL_VERSION: ${{ env.EXPECTED_MODEL }}
           REPLAY_SETS: ${{ matrix.sets }}
         run: |
@@ -258,7 +258,7 @@ jobs:
           git commit -m "Rebuild v4 regular chunk $CHUNK [data-generated]"
           git push origin "HEAD:$BRANCH"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: v4-regular-chunk-${{ matrix.chunk }}-${{ github.run_id }}
@@ -274,22 +274,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 300
     env:
-      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-      R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
-      R2_BUCKET: ${{ secrets.R2_BUCKET }}
       AWS_DEFAULT_REGION: auto
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ needs.prepare.outputs.rollout_branch }}
           fetch-depth: 0
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.12'
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: v4-baseline-${{ github.run_id }}
           path: generated
@@ -333,6 +329,10 @@ jobs:
 
       - name: Checkpoint legacy replay shards to versioned R2
         env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
           REPLAY_MODEL_VERSION: ${{ env.EXPECTED_MODEL }}
           REPLAY_SETS: MID,VOW
         run: |
@@ -355,7 +355,7 @@ jobs:
           git commit -m "Rebuild MID and VOW with v4 [data-generated]"
           git push origin "HEAD:$BRANCH"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: v4-legacy-${{ github.run_id }}
@@ -371,22 +371,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 300
     env:
-      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-      R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
-      R2_BUCKET: ${{ secrets.R2_BUCKET }}
       AWS_DEFAULT_REGION: auto
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ needs.prepare.outputs.rollout_branch }}
           fetch-depth: 0
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.12'
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: v4-baseline-${{ github.run_id }}
           path: generated
@@ -427,6 +423,10 @@ jobs:
 
       - name: Checkpoint Powered Cube replay shards to versioned R2
         env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
           REPLAY_MODEL_VERSION: ${{ env.EXPECTED_MODEL }}
           REPLAY_SETS: powered-cube
         run: |
@@ -449,7 +449,7 @@ jobs:
           git commit -m "Rebuild Powered Cube with v4 [data-generated]"
           git push origin "HEAD:$BRANCH"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: v4-powered-cube-${{ github.run_id }}
@@ -467,31 +467,31 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
-      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-      R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
-      R2_BUCKET: ${{ secrets.R2_BUCKET }}
       AWS_DEFAULT_REGION: auto
-      GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ needs.prepare.outputs.rollout_branch }}
           fetch-depth: 0
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.12'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: v4-baseline-${{ github.run_id }}
           path: generated
 
       - name: Hydrate checkpointed v4 replay shards from R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
         run: bash scripts/r2_replay_shards.sh hydrate
 
       - name: Verify complete v4 provenance
@@ -554,6 +554,11 @@ jobs:
         run: REQUIRE_REPLAY_SHARDS=1 npm test
 
       - name: Publish versioned v4 replay shards
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
         run: |
           bash scripts/r2_replay_shards.sh upload
           bash scripts/r2_replay_shards.sh verify
@@ -577,6 +582,7 @@ jobs:
 
       - name: Open rollout pull request
         env:
+          GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ needs.prepare.outputs.rollout_branch }}
           NEW_VERSION: ${{ github.event.inputs.corpus_version || 'elite-trophy-colour-stage-v8' }}
         shell: bash
@@ -601,7 +607,7 @@ jobs:
             --title "Release v4 model as $NEW_VERSION" \
             --body "$body"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: v4-v8-final-${{ github.run_id }}

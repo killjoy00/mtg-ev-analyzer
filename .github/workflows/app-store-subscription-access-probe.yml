@@ -21,12 +21,9 @@ jobs:
     runs-on: ubuntu-latest
     environment: pack-one-mobile-release
     env:
-      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-      ASC_PRIVATE_KEY: ${{ secrets.ASC_KEY_P8 }}
       PACKONE_ASC_APP_ID: '6814318676'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
       - name: Resolve reviewed App Store subscription access request
         if: github.event_name == 'push'
@@ -60,12 +57,16 @@ jobs:
           }
           echo "Verified current main revision: $head_sha"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
 
       - name: Require App Store Connect API credentials
         shell: bash
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_KEY_P8 }}
         run: |
           set -euo pipefail
           for name in ASC_KEY_ID ASC_ISSUER_ID ASC_PRIVATE_KEY; do
@@ -73,4 +74,8 @@ jobs:
           done
 
       - name: Probe subscription read/write authorization
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_KEY_P8 }}
         run: node .github/scripts/app-store-subscription-access-probe.mjs

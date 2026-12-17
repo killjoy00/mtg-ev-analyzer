@@ -48,7 +48,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 240
     env:
-      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
       PROJECT_ID: patient-shadow-91417882
       TARGET: ${{ inputs.target }}
       ACTION: ${{ inputs.action }}
@@ -59,17 +58,16 @@ jobs:
       BRIDGE_COMMIT: ${{ inputs.bridge_commit }}
       V5_CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
       REPAIR_GAME_METADATA: ${{ inputs.repair_game_metadata }}
-      GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ inputs.release_commit }}
           fetch-depth: 0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.12'
 
@@ -109,6 +107,8 @@ jobs:
 
       - name: Require successful reviewed source runs
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           candidate=$(gh run view "$CANDIDATE_RUN_ID" --json conclusion,workflowName,headBranch,event)
@@ -119,7 +119,7 @@ jobs:
           fi
 
       - name: Download exact validated rebuild artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           github-token: ${{ github.token }}
           run-id: ${{ inputs.candidate_run_id }}
@@ -135,6 +135,8 @@ jobs:
 
       - name: Prepare reviewed target connection
         shell: bash
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
           set -euo pipefail
           umask 077
@@ -145,7 +147,7 @@ jobs:
 
       - name: Download exact stage evidence
         if: inputs.action != 'stage'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           github-token: ${{ github.token }}
           run-id: ${{ inputs.stage_run_id }}
@@ -337,7 +339,7 @@ jobs:
           },null,2)+'\n');
           NODE
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always() && (inputs.action == 'stage' || inputs.action == 'rollback' || inputs.action == 'verify-active' || inputs.action == 'resume-activation')
         with:
           name: v5-stage-${{ inputs.target }}-${{ github.run_id }}
@@ -349,7 +351,7 @@ jobs:
             generated/v5-traditional-validated.json
             generated/v5-game-source-metadata.json
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always() && inputs.action != 'stage'
         with:
           name: v5-${{ inputs.action }}-${{ inputs.target }}-${{ github.run_id }}

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {gunzipSync} from 'node:zlib';
+import {choosePracticeSets} from '../scripts/launch-load-practice-picker.mjs';
 import {chromium} from 'playwright';
 import {publicDraftRunPuzzle,interestingDraftRunPuzzle} from '../draft-run.mjs';
 const fixture=JSON.parse(gunzipSync(fs.readFileSync('corpus/draft-run/hob.json.gz'))).find(p=>p.pick_number===1&&interestingDraftRunPuzzle(p));
@@ -100,5 +101,14 @@ try{
  assert.equal(await page.locator('[data-reroll="set"]').count(),0);
  assert.ok(await page.locator('[data-reroll="pack"]').isVisible());
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+ for(const size of [3,1]){
+   await page.goto(base+'/?game=draft-run&custom=1');
+   await page.locator('#practice-sets [data-clear]').click();
+   const submit=await choosePracticeSets(page,size);
+   await submit.click();
+   await page.locator('.run-cards').waitFor();
+   assert.deepEqual(selected,['hob','msh','sos'].slice(0,size));
+   assert.equal(sentFilters,null);
+ }
  console.log('Practice access and custom corpus mobile flow passed.');
 }finally{await browser.close();}

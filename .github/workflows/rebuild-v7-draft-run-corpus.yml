@@ -52,13 +52,12 @@ jobs:
       NODE_OPTIONS: --max-old-space-size=12288
       INPUT_SHIPPED_REFIT_RUN_ID: ${{ inputs.shipped_refit_run_id }}
       INPUT_SUPPLEMENT_RUN_IDS: ${{ inputs.supplement_run_ids }}
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           fetch-depth: 0
           persist-credentials: true
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
       - name: Require the owner's request and approvals (before any data is read)
@@ -77,6 +76,8 @@ jobs:
           path: artifacts/shipped
           merge-multiple: true
       - name: Require the successful shipped-refit run (or exactly its failed formats from the supplements)
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           run() { gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1" --jq '{id: (.id|tostring), status, conclusion, workflowName: .name}'; }
@@ -195,6 +196,8 @@ jobs:
           if-no-files-found: error
           path: artifacts/v7-candidate
       - name: Open the generated rollout PR without staging or switching serving
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           branch="rollout/v7-$V7_CORPUS_VERSION"

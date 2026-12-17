@@ -22,13 +22,12 @@ jobs:
     env:
       PROJECT_ID: patient-shadow-91417882
       PROD_BRANCH: br-orange-feather-ayps8kep
-      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
 
@@ -70,6 +69,8 @@ jobs:
 
       - name: Prepare production connection
         shell: bash
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
           set -euo pipefail
           neon="$RUNNER_TEMP/creator-canary-tools/node_modules/.bin/neon"
@@ -86,7 +87,7 @@ jobs:
 
       - name: Upload creator canary evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: creator-production-canary-${{ github.run_id }}
           path: artifacts/creator-production-canary

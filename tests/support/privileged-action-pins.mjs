@@ -29,10 +29,8 @@ export function auditActionPins(source,path) {
     const split=whole.lastIndexOf('@');
     if(split<1){errors.push(path+': Action missing an immutable ref: '+whole);continue;}
     const action=whole.slice(0,split),ref=whole.slice(split+1);
-    // Official GitHub-maintained actions/* are a separate, tracked hardening
-    // project; ALL other external publishers must be immutable now.
-    if(!action.startsWith('actions/')&&!/^[a-f0-9]{40}$/.test(ref))
-      errors.push(path+': third-party Action must use a full commit SHA: '+whole);
+    if(!/^[a-f0-9]{40}$/.test(ref))
+      errors.push(path+': external Action must use a full commit SHA: '+whole);
     if(Object.hasOwn(PRIVILEGED_ACTION_PINS,action)&&ref!==PRIVILEGED_ACTION_PINS[action])
       errors.push(path+': privileged Action must match reviewed SHA: '+whole);
   }

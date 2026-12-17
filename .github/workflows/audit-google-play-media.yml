@@ -24,8 +24,8 @@ jobs:
     name: Validate Play media audit read-only contract
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
       - run: node --check .github/scripts/audit-google-play-media.mjs
@@ -47,7 +47,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: pack-one-mobile-release
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Validate audited listing and current main
         shell: bash
         run: |
@@ -58,7 +58,7 @@ jobs:
           NODE
           git fetch --no-tags --depth=1 origin main
           [[ "$(git rev-parse HEAD)" == "$(git rev-parse FETCH_HEAD)" ]]
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
       - id: auth
@@ -81,7 +81,7 @@ jobs:
           mkdir -p play-media-audit
           base64 --decode .github/play-assets/pack-one-feature-1024x500.png.b64 > play-media-audit/feature-source.png
           [[ "$(sha256sum play-media-audit/feature-source.png | awk '{print $1}')" == "56ef62740b03173123c1d1b0f3dfcb83e4d11227be755acd8202a32989de2e69" ]]
-          python -m pip install --disable-pip-version-check 'Pillow==11.3.0'
+          python -m pip install --disable-pip-version-check 'Pillow==13.0.0'
           python - <<'PY'
           from PIL import Image,ImageFile
           from pathlib import Path
@@ -91,7 +91,7 @@ jobs:
               image.convert('RGB').save('play-media-audit/feature-source-recovered.jpg',quality=95,subsampling=0,optimize=True)
           print('Prepared source feature JPEG preview from hash-pinned Google Play source.')
           PY
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: pack-one-play-media-slot-audit

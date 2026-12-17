@@ -32,7 +32,7 @@ test('image rebuild is pinned to native capture artifacts and real fonts',()=>{
   assert.match(renderer,/REJECTED image/);
   assert.match(verifier,/a\.digest!==item\.digest/);
   assert.match(verifier,/head_repository/);
-  assert.match(workflow,/actions\/download-artifact@v4/);
+  assert.match(workflow,/actions\/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093/);
 });
 
 test('production writes target only iOS 1.5 and Google Play en-US screenshots',()=>{

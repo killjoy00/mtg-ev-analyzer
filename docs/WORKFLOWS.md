@@ -24,8 +24,19 @@ reading commit messages. A write flag includes job-level write grants and OIDC.
 Read includes explicitly empty permissions. These flags do not measure access
 via separate secrets. Pins count full SHA references among external action
 steps, counting repeated uses. The inventory found 676 pinned uses out of 1,397.
-Review release jobs with write access first. The required workflow pin update
-is tracked in #2209.
+Since that baseline, external Actions in active workflows and composite
+actions must use full commit IDs. Resolve the release against the upstream
+repository and check the commit before updating each family. Run
+`node --test tests/privileged-action-pins.test.mjs` and the affected jobs.
+For rollback, restore the previously verified commit ID through a reviewed
+change. Keep request gates in place, inspect push paths and confirm a
+workflow change alone cannot replay a provider operation.
+
+Limit credentials to the consuming step, including recovery steps that open or
+seal evidence. Run `node --test tests/workflow-credential-scope.test.mjs`
+before merging. Keep third-party install steps separate. When changing
+the localhost authentication workflow, the exact-revision QA opt-in is
+required. Verify restoration in QA before any further action.
 
 ## Lifecycle
 
@@ -47,6 +58,12 @@ is tracked in #2209.
    effects. Never replay an old provider request as part of restoration.
 
 ## Decisions
+
+The three historical Traditional measurement workflows run for their research
+inputs or manual dispatch. Workflow maintenance alone should not recompute
+dozens of historical environments using changing external downloads. Keep
+the original archive hashes and reject substituted data. The independent
+Traditional release evidence gate still checks changes to its own workflow.
 
 Rows with run links are retired. Their source links point to the immutable
 pre-cleanup tree. The thirteen research wrappers only responded to changes

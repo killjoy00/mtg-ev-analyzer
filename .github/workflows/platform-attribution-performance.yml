@@ -16,11 +16,11 @@ jobs:
       requested: ${{ steps.scope.outputs.requested }}
     if: github.repository == 'killjoy00/mtg-ev-analyzer' && (github.event.pull_request.number == 1898 || github.head_ref == 'fix/production-attribution-proof-1897') && github.event.pull_request.head.repo.full_name == github.repository && github.actor == github.repository_owner && github.event.pull_request.draft == false
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
       - name: Verify one-time reviewed comparison request
@@ -60,10 +60,10 @@ jobs:
       PLATFORM_COMPARE_PRODUCTION_PROOF: ${{ github.head_ref == 'fix/production-attribution-proof-1897' }}
       PACK1_CAPACITY_TARGET: '25'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
       - name: Recheck exact reviewed source and identify actual production baseline
@@ -190,7 +190,7 @@ jobs:
           fs.writeFileSync('artifacts/attribution-regression/cleanup.json',JSON.stringify({branch,branch_get_status:r.status,passed:r.status===404}));
           assert.equal(r.status,404,'disposable_branch_still_exists');
           JS
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: attribution-regression-${{ github.run_attempt }}

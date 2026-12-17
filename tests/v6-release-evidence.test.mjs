@@ -21,7 +21,7 @@ test('private release evidence round-trips without publishing record fingerprint
 });
 test('public release artifacts contain encrypted preservation evidence only',()=>{
   const source=fs.readFileSync(new URL('../.github/workflows/release-v6-corpus.yml',import.meta.url),'utf8');
-  const uploads=source.split('uses: actions/upload-artifact@v4').slice(1);
+  const uploads=source.split('uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02').slice(1);
   assert.equal(uploads.length,2);
   for(const block of uploads){
     assert.match(block,/generated\/v6-release-baseline\.enc/);

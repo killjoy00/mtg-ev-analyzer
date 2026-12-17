@@ -242,10 +242,6 @@ jobs:
       run:
         working-directory: mobile
     env:
-      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-      ASC_PRIVATE_KEY: ${{ secrets.ASC_KEY_P8 }}
-      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       # Reviewed iOS 1.9 TestFlight build enables production AdMob;
       # Android remains separately disabled and is not built here.
       PACKONE_ADMOB_IOS_ENABLED: '1'
@@ -292,6 +288,11 @@ jobs:
           cache-dependency-path: mobile/package-lock.json
       - name: Require Apple distribution credentials
         shell: bash
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           set -euo pipefail
           for name in ASC_KEY_ID ASC_ISSUER_ID ASC_PRIVATE_KEY APPLE_TEAM_ID; do
@@ -299,6 +300,10 @@ jobs:
           done
       - id: build-number
         name: Allocate monotonic App Store build number
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_KEY_P8 }}
         run: node ../.github/scripts/app-store-next-build-number.mjs
       - name: Set store build number
         shell: bash
@@ -355,6 +360,9 @@ jobs:
           NODE
       - name: Write App Store Connect API key
         shell: bash
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_KEY_P8 }}
         run: |
           set -euo pipefail
           key_path="$RUNNER_TEMP/AuthKey_${ASC_KEY_ID}.p8"
@@ -366,6 +374,10 @@ jobs:
       # revoke only the one this run created.
       - name: Snapshot team signing certificates before automatic signing
         continue-on-error: true
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_KEY_P8 }}
         run: node ../.github/scripts/app-store-runner-certificates.mjs snapshot "$RUNNER_TEMP/asc-certificates-before.json"
       - name: Reject pre-iOS 27 build toolchain
         shell: bash
@@ -383,6 +395,9 @@ jobs:
       - name: Archive signed Pack One app
         env:
           PACKONE_BUILD_PROFILE: production
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         shell: bash
         run: |
           set -euo pipefail
@@ -443,6 +458,10 @@ jobs:
           retention-days: 30
       - name: Upload App Store-eligible TestFlight build
         shell: bash
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           set -euo pipefail
           cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
@@ -489,6 +508,9 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Wait for App Store-eligible processing and attach to intended version
         env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_KEY_P8 }}
           PACKONE_ASC_APP_ID: '6814318676'
         shell: bash
         run: |
@@ -498,4 +520,8 @@ jobs:
       - name: Revoke the development certificate this runner created
         if: always()
         continue-on-error: true
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_KEY_P8 }}
         run: node ../.github/scripts/app-store-runner-certificates.mjs revoke "$RUNNER_TEMP/asc-certificates-before.json"

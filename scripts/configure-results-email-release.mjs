@@ -73,7 +73,7 @@ export function writePrivateResultsEnvironment(values,file,{mask=value=>console.
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  try{
   const enabled=readResultsEmailRelease(JSON.parse(fs.readFileSync('.github/results-email-delivery.json','utf8')));
-  writePrivateResultsEnvironment(await configureResultsEmailRelease({enabled}),process.env.GITHUB_ENV);
+  writePrivateResultsEnvironment(await configureResultsEmailRelease({enabled}),process.env.GITHUB_OUTPUT);
   console.log('Results sender configuration prepared privately; general delivery still requires verified provider delivery.');
  }catch(error){console.error(error.message);process.exitCode=1;}
 }

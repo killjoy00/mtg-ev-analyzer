@@ -45,7 +45,7 @@ test('production requires a successful read-only render and protected main envir
   assert.equal(req.sourceRuns.android,44658473163);
   assert.match(render,/hashlib\.sha256/);
   assert.match(workflow,/Verify native source artifacts exactly/);
-  assert.match(workflow,/Pillow==12\.3\.0/);
+  assert.match(workflow,/Pillow==13\.0\.0/);
   assert.match(workflow,/Publish approved Pack One trophy feature graphic/);
   assert.doesNotMatch(workflow,/appStoreVersionSubmissions|\/tracks\//);
 });

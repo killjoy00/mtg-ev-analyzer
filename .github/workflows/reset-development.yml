@@ -21,24 +21,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
-      GH_TOKEN: ${{ github.token }}
       PROJECT_ID: patient-shadow-91417882
       DEVELOPMENT_BRANCH: br-twilight-hill-ayffyd2b
       PRODUCTION_BRANCH: br-orange-feather-ayps8kep
       CONFIRM: ${{ inputs.confirm }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           fetch-depth: 0
       - run: test "$GITHUB_REF" = refs/heads/main
       - run: test "$CONFIRM" = "reset development"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
       - run: npm install -g neon@4.17.4
       - name: Resolve the revision production runs
         shell: bash
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
           set -euo pipefail
           test -n "$NEON_API_KEY"
@@ -54,21 +54,31 @@ jobs:
           echo "Production runs ${commits[0]}."
       - name: Refuse a reset that would move child branches
         shell: bash
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
           set -euo pipefail
           children=$(neon branches list --project-id "$PROJECT_ID" --output json \
             | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const v=JSON.parse(s);const b=Array.isArray(v)?v:v.branches||[];console.log(b.filter(x=>x.parent_id===process.env.DEVELOPMENT_BRANCH).length)})')
           test "$children" = 0 || { echo "::error::Development has $children child branches; delete them first."; exit 1; }
       - name: Snapshot development Auth settings
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: node scripts/development-auth-settings.mjs snapshot "$RUNNER_TEMP/development-auth.json"
       - name: Reset development from production
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: neon branches reset "$DEVELOPMENT_BRANCH" --parent --project-id "$PROJECT_ID" > /dev/null
       - name: Restore development Auth settings
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: node scripts/development-auth-settings.mjs restore "$RUNNER_TEMP/development-auth.json"
       # The reset deletes development's functions. Redeploy through the reviewed
       # release workflow, which also runs the full development smoke test.
       - name: Redeploy production's revision to development
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
@@ -85,6 +95,8 @@ jobs:
           gh run watch "$run" --exit-status --interval 30 > /dev/null
       - name: Verify development functions and Auth settings
         shell: bash
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
           set -euo pipefail
           for slug in draftrunapi pack1growth pack1api; do

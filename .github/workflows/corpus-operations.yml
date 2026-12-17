@@ -33,13 +33,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Require reviewed code
         run: test "$GITHUB_REF" = refs/heads/main
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.12'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
       - name: Compute ingestion-relevant revision
@@ -109,7 +109,7 @@ jobs:
             cp -R "$RUNNER_TEMP/v7-promotion/$set_id" generated/corpus-candidates/
             rm -rf "$RUNNER_TEMP/v7-promotion"
           fi
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
         if: ${{ (inputs.target || 'development') != 'production' }}
         with:
           path: generated/corpus-candidates
@@ -308,12 +308,12 @@ jobs:
         env:
           WORKFLOW_STATUS: ${{ job.status }}
         run: node scripts/record-corpus-import-status.mjs "$RUNNER_TEMP/corpus.connection" generated/corpus-candidates
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
         if: ${{ always() && (inputs.target || 'development') != 'production' && (inputs.v7_fit_run_id || '') == '' }}
         with:
           path: generated/corpus-candidates
           key: corpus-candidates-${{ steps.ingestion-revision.outputs.revision }}-${{ github.run_id }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         # Importer-built sets only; a V7 run uses the allowlist below.
         if: ${{ always() && steps.artifact.outputs.promotable == 'true' && (inputs.v7_fit_run_id || '') == '' }}
         with:
@@ -326,7 +326,7 @@ jobs:
             generated/corpus-candidates/*/trophies.jsonl.gz
             generated/corpus-candidates/*/puzzles.jsonl.gz
             generated/corpus-candidates/*/lab-copy-outcomes.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         # V7: an explicit allowlist. Puzzle-level files leave only inside the
         # sealed payload, even if cleanup failed and left a set directory behind.
         if: ${{ always() && steps.artifact.outputs.promotable == 'true' && (inputs.v7_fit_run_id || '') != '' }}
@@ -340,7 +340,7 @@ jobs:
             generated/corpus-promotion/v7-promotion.sealed
             generated/corpus-promotion/v7-promotion.json
             generated/corpus-candidates/catalog.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: ${{ always() && (inputs.target || 'development') != 'production' && steps.artifact.outputs.promotable != 'true' && (inputs.v7_fit_run_id || '') == '' }}
         with:
           name: corpus-operations-diagnostics-${{ github.run_id }}
@@ -350,7 +350,7 @@ jobs:
             generated/corpus-operations/
             generated/corpus-candidates/catalog.json
             generated/corpus-candidates/*/manifest.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         # V7 diagnostics: metadata only, never a set directory.
         if: ${{ always() && (inputs.target || 'development') != 'production' && steps.artifact.outputs.promotable != 'true' && (inputs.v7_fit_run_id || '') != '' }}
         with:

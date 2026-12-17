@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: pack-one-mobile-release
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
       - name: Validate guarded feature graphic request
         shell: bash
@@ -60,7 +60,7 @@ jobs:
           mkdir -p reviewed/play
           base64 --decode .github/play-assets/pack-one-feature-1024x500.png.b64 > reviewed/play/feature.png
           [[ "$(sha256sum reviewed/play/feature.png | awk '{print $1}')" == "56ef62740b03173123c1d1b0f3dfcb83e4d11227be755acd8202a32989de2e69" ]]
-          python3 -m pip install --quiet 'Pillow==11.3.0'
+          python3 -m pip install --quiet 'Pillow==13.0.0'
           python3 <<'PY'
           from pathlib import Path
           from PIL import Image, ImageFile

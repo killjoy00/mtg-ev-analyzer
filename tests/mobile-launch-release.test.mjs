@@ -44,7 +44,7 @@ test('store workflows cannot publish or use store credentials from arbitrary ref
       // Each fresh runner's automatic-signing certificate must be revoked, or the
       // team certificate limit eventually blocks archiving.
       assert.match(workflow, /app-store-runner-certificates\.mjs snapshot[\s\S]+- name: Archive signed Pack One app/, path);
-      assert.match(workflow, /- name: Revoke the development certificate this runner created\s+if: always\(\)\s+continue-on-error: true\s+run: node \.\.\/\.github\/scripts\/app-store-runner-certificates\.mjs revoke/, path);
+      assert.match(workflow, /- name: Revoke the development certificate this runner created\s+if: always\(\)\s+continue-on-error: true\s+env:\s+ASC_KEY_ID: .*\s+ASC_ISSUER_ID: .*\s+ASC_PRIVATE_KEY: .*\s+run: node \.\.\/\.github\/scripts\/app-store-runner-certificates\.mjs revoke/, path);
     } else if (path === '.github/workflows/android-internal-testing.yml') {
       assert.match(workflow, /github\.ref == 'refs\/heads\/main' && \(github\.event_name == 'workflow_dispatch' \|\| github\.event_name == 'push'\)/, path);
       assert.match(workflow.split('permissions:')[0], /workflow_dispatch:/, path);
@@ -99,7 +99,7 @@ test('store workflows cannot publish or use store credentials from arbitrary ref
       assert.ok(workflow.includes("github.ref == 'refs/heads/main' && github.event_name == 'push'"), path);
       assert.ok(workflow.includes(".github/google-play-feature-graphic-request.json"), path);
       assert.ok(workflow.includes("upload-google-play-feature-graphic"), path);
-      assert.ok(workflow.includes("Pillow==11.3.0"), path);
+      assert.ok(workflow.includes("Pillow==13.0.0"), path);
       assert.ok(workflow.includes("ImageFile.LOAD_TRUNCATED_IMAGES = True"), path);
       assert.ok(workflow.includes("featureGraphic?uploadType=resumable"), path);
       assert.ok(workflow.includes("X-Upload-Content-Type: image/jpeg"), path);

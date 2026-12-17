@@ -27,16 +27,15 @@ jobs:
     timeout-minutes: 10
     env:
       PROJECT_ID: patient-shadow-91417882
-      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
       RELEASE_COMMIT: ${{ inputs.commit }}
       RELEASE_TARGET: ${{ inputs.target }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: main
           fetch-depth: 0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
 
@@ -58,6 +57,8 @@ jobs:
 
       - name: Resolve reviewed commit and target
         shell: bash
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
           set -euo pipefail
           test -n "$NEON_API_KEY" || { echo '::error::NEON_API_KEY is missing.'; exit 1; }
@@ -85,6 +86,8 @@ jobs:
 
       - name: Apply migration 0035 and verify Pacific views
         shell: bash
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
           set -euo pipefail
           neon="$RUNNER_TEMP/neon-tools/node_modules/.bin/neon"

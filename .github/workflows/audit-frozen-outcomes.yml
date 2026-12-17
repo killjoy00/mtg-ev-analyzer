@@ -12,19 +12,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - run: test "$GITHUB_REF" = refs/heads/main
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.12'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           github-token: ${{ github.token }}
           run-id: 35289844612
           name: verified-premier-trophies-35289844612-1
           path: generated/frozen-v7
       - run: python scripts/audit_frozen_outcomes.py --prepare generated/frozen-v7 --out generated/outcome-inputs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: outcome-inputs
           path: generated/outcome-inputs
@@ -39,11 +39,11 @@ jobs:
       matrix:
         set: [blb, bro, dft, dmu, dsk, ecl, eoe, fdn, fin, hbg, hob, ktk, lci, ltr, mh3, mid, mkm, mom, msh, neo, one, otj, pio, powered-cube, sir, snc, sos, tdm, tla, tmt, vow, woe]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.12'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: outcome-inputs
           path: generated/outcome-inputs
@@ -51,7 +51,7 @@ jobs:
         env:
           AUDIT_SET: ${{ matrix.set }}
         run: python -u scripts/audit_frozen_outcomes.py --input "generated/outcome-inputs/$AUDIT_SET.json" --out generated/outcome-audit
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: outcome-audit-${{ matrix.set }}
           path: generated/outcome-audit/*.json
@@ -60,7 +60,7 @@ jobs:
     needs: audit
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           pattern: outcome-audit-*
           path: generated/outcome-audit
@@ -77,7 +77,7 @@ jobs:
           pathlib.Path('generated/outcome-audit/report.json').write_text(json.dumps(result,separators=(',',':')))
           print(json.dumps({k:v for k,v in result.items() if k!='sets'}))
           PY
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: frozen-outcomes-report
           path: generated/outcome-audit/report.json
