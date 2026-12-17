@@ -3,8 +3,6 @@ import assert from 'node:assert/strict';
 import {handleUserAdmin,playActivityWindow,userAdminFilters,userAdminPage,userAdminSort} from '../worker/user-admin.mjs';
 
 const ADMIN='11111111-1111-4111-8111-111111111111';
-const TARGET='22222222-2222-4222-8222-222222222222';
-const PLAYER='33333333-3333-4333-8333-333333333333';
 
 test('user admin filters stay account-scoped',()=>{
   const parsed=userAdminFilters(new URL('https://packone.pro/v1/admin/users?search=%20member%40example.com%20&status=patreon'));

@@ -14,7 +14,7 @@ import {requestAttribution,storedAttribution} from './platform-attribution.mjs';
 import {verifyDailyGenerationToken} from './daily-generation-auth.mjs';
 import {neonTriggerInvocationHeader,verifyNeonScheduleTrigger} from './neon-trigger.mjs';
 import {DAILY_TRIGGER_NAMES,dailyTriggerDay} from './daily-generation-trigger.mjs';
-import {DAILY_ENVIRONMENTS,generateDailyEnvironmentResults} from './daily-generation-results.mjs';
+import {generateDailyEnvironmentResults} from './daily-generation-results.mjs';
 import {FLASHBACK_ENVIRONMENT,flashbackEventFor,flashbackTitle} from './flashback-daily.mjs';
 import {ensureDailySchedule as ensureDailyScheduleForQuery,playerDailyContentEnabled,playerDailySelectionEnabled} from './draft-run-daily.mjs';
 import {DAILY_PEER_STATS_SQL,lockedDailyPeerAnswer,summarizeDailyPeers} from './daily-peer-stats.mjs';
@@ -38,7 +38,7 @@ import {DRAFT_RUN_DIFFICULTY_VERSION,LEGACY_DIFFICULTY_VERSION,V7_DIFFICULTY_VER
 import {PLAYER_PRACTICE_DIFFICULTY_VERSION} from './player-practice-difficulty.mjs';
 import {practiceDifficultyMode,practiceDifficultyEnabled,loadOptionalPracticeRatings,initialPracticeAnchor,currentPracticeAnchor,publicPracticeDifficulty} from './player-practice-cache.mjs';
 import {selectPlayerPracticeReroll} from './player-practice-reroll.mjs';
-import {DRAFT_RUN_SELECTION_VERSION,PREVIOUS_SELECTION_VERSION,regularRunSet,dailySetWeight,dailyRequiredSets,DRAFT_RUN_LENGTH} from '../draft-run-policy.mjs';
+import {DRAFT_RUN_SELECTION_VERSION,PREVIOUS_SELECTION_VERSION,DRAFT_RUN_LENGTH} from '../draft-run-policy.mjs';
 import {
   DRAFT_RUN_CORPUS_VERSION, DRAFT_RUN_SCORING_VERSION, gradeDraftRunPickForVersion,
   publicDraftRunPuzzle, storedDraftRunPuzzle, publicDraftRunAnswer, validateDraftRunPuzzle, draftRunEnvironment, withSourceDraftRecord,

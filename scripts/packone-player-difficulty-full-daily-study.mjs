@@ -19,7 +19,6 @@ export function fullDailyStudy(input){
  const later=rows.filter(r=>r.source_period>0).map(r=>aggregate(r,r.cells.filter(c=>+c[1]>0))).filter(Boolean);
  const seenLater=rows.filter(r=>r.source_period===0).map(r=>aggregate(r,r.cells.filter(c=>+c[1]>0))).filter(Boolean);
  const fold=r=>r.source_group%5;
- function cross(a,sp){const p=new Map;for(let i=0;i<5;i++){const m=model(a.filter(r=>fold(r)!==i),sp);for(const r of a.filter(r=>fold(r)===i))p.set(r.source_group+":"+r.pick_number+":"+r.set_id,m.predict(r))}return r=>p.get(r.source_group+":"+r.pick_number+":"+r.set_id)}
  // A source may have more than one event-specific equivalent at a pick.
  // Use object identity for OOF lookup rather than the source/pick key.
  function crossExact(a,sp){const p=new Map;for(let i=0;i<5;i++){const m=model(a.filter(r=>fold(r)!==i),sp);for(const r of a.filter(r=>fold(r)===i))p.set(r,m.predict(r))}return r=>p.get(r)}
@@ -40,7 +39,7 @@ export function fullDailyStudy(input){
  function gaps(g){const E=stats(g.easy),M=stats(g.normal),H=stats(g.hard);return [E.t-M.t,M.t-H.t,E.s-M.s,M.s-H.s,E.pt-M.pt,M.pt-H.pt,E.ps-M.ps,M.ps-H.ps]}
  function ci(g){const sources=new Map;for(const [i,b] of ["easy","normal","hard"].entries())for(const r of g[b]){const v=sources.get(r.source_group)||new Float64Array(18);let j=i*6;v[j]+=r.n;v[j+1]+=r.tm;v[j+2]+=r.earned;v[j+3]++;v[j+4]+=100*r.t;v[j+5]+=100*r.s;sources.set(r.source_group,v)}const vals=[...sources.values()],d=Array.from({length:8},()=>[]);let seed=198601;for(let it=0;it<1000;it++){const a=new Float64Array(18);for(let i=0;i<vals.length;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;const v=vals[Math.floor(seed/4294967296*vals.length)];for(let j=0;j<18;j++)a[j]+=v[j]}if(!a[0]||!a[6]||!a[12])continue;const t=[0,6,12].map(i=>100*a[i+1]/a[i]),s=[0,6,12].map(i=>a[i+2]/a[i]),pt=[0,6,12].map(i=>a[i+4]/a[i+3]),ps=[0,6,12].map(i=>a[i+5]/a[i+3]);[t[0]-t[1],t[1]-t[2],s[0]-s[1],s[1]-s[2],pt[0]-pt[1],pt[1]-pt[2],ps[0]-ps[1],ps[1]-ps[2]].forEach((v,i)=>d[i].push(v))}return d.map(a=>{a.sort((x,y)=>x-y);return a.length?[rnd(a[Math.floor(.025*a.length)]),rnd(a[Math.floor(.975*a.length)])]:null})}
  function choose(a,p){
- let best=null;for(const ht of [.45,.50,.55,.60,.65])for(const hs of [.69,.72,.74,.76,.78])for(const nt of [.35,.40,.45,.50])for(const ns of [.70,.73,.75,.77,.79]){const c={ht,hs,nt,ns,ut:.80,us:.92},g=groups(a,p,c,true),E=stats(g.easy),M=stats(g.normal),H=stats(g.hard);if(Math.min(M.puzzles,H.puzzles)<25||Math.min(M.answers,H.answers)<1000)continue;const v=gaps(g);if(Math.min(v[0],v[1],v[4],v[5])<3||Math.min(v[2],v[3],v[6],v[7])<2)continue;
+ let best=null;for(const ht of [.45,.50,.55,.60,.65])for(const hs of [.69,.72,.74,.76,.78])for(const nt of [.35,.40,.45,.50])for(const ns of [.70,.73,.75,.77,.79]){const c={ht,hs,nt,ns,ut:.80,us:.92},g=groups(a,p,c,true),M=stats(g.normal),H=stats(g.hard);if(Math.min(M.puzzles,H.puzzles)<25||Math.min(M.answers,H.answers)<1000)continue;const v=gaps(g);if(Math.min(v[0],v[1],v[4],v[5])<3||Math.min(v[2],v[3],v[6],v[7])<2)continue;
  const objective=Math.min(v[1],v[5],20)*2+Math.min(v[3],v[7],10)*4+.02*(M.puzzles+H.puzzles);
  if(!best||objective>best.objective)best={c,objective:rnd(objective,3),train:gaps(g),coverage:M.puzzles+H.puzzles};}
  return best;

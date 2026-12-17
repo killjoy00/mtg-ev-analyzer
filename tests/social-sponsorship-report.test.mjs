@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {socialInventoryReport,campaignSocialReport,summarizeSocialSource,blueskyPublicActivity} from '../worker/social-sponsorship-report.mjs';
-import {youtubePublicActivity} from '../worker/youtube-report.mjs';
+import {socialInventoryReport,campaignSocialReport,summarizeSocialSource} from '../worker/social-sponsorship-report.mjs';
 import {socialInventoryMarkup} from '../admin/overview.mjs';
 const now=new Date('2026-12-11T20:00:00Z');
 const env={PACKONE_BLUESKY_REPORT_HANDLE:'fixture.bsky.social',PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID:'read-id',PACKONE_YOUTUBE_ANALYTICS_CLIENT_SECRET:'read-secret',PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN:'read-refresh'};

@@ -43,18 +43,6 @@ async function directCall(service,path,body,token,status=200,extraHeaders={}) {
   return data;
 }
 
-async function completePractice(player) {
-  let run=await call(runApi,'/v1/runs',{},player.token);
-  while(!run.complete) {
-    run=await call(runApi,`/v1/runs/${run.id}/pick`,{
-      revision:run.revision,
-      round:run.answers.length,
-      puzzleId:run.current.puzzle_id,
-      cardId:run.current.candidates[0].id,
-    },player.token);
-  }
-  return run;
-}
 
 async function cloneCreatorAttempt(templateId,{id,playerId,challengeId,authId=null,complete=true}) {
   const challengeHex=challengeId.replaceAll('-',''),runHex=id.replaceAll('-','');

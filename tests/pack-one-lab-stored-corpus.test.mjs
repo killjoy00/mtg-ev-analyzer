@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {MAX_SETS,PRIORITY_SETS,readStoredDeckCatalog,buildStoredCorpusReport,summarizeStoredSet,storedCorpusPackets,cachedStoredCorpusPackets} from '../research/pack-one-lab/stored-corpus.mjs';
-import {cardResearchPackets,validateCardResearch} from '../research/pack-one-lab/card-research.mjs';
+import {cardResearchPackets} from '../research/pack-one-lab/card-research.mjs';
 import {assembleArticle} from '../worker/lab-writer.mjs';
 import {articleHash} from '../worker/lab-editorial.mjs';
 

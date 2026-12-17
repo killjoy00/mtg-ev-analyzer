@@ -2,7 +2,6 @@ import {createHash} from "node:crypto";
 import {FILTER_THRESHOLDS,DETAILS_VERSION} from "./filtered-practice-details.mjs";
 import {normalizePracticeFilters,FILTER_CATALOG} from "../practice-filter-catalog.mjs";
 import {maxRunPick} from "../draft-run-policy.mjs";
-import {slotPredicate} from "../draft-run-difficulty.mjs";
 // Private filtered-Practice query contract (#1992).
 //
 // Every fixed option is a SQL predicate over one serving-inventory row (i),
@@ -15,7 +14,6 @@ import {slotPredicate} from "../draft-run-difficulty.mjs";
 // other filters from working: such picks are simply left out.
 export const FILTERED_PRACTICE_ATTRIBUTE_VERSION=DETAILS_VERSION;
 const ATTRIBUTE_VERSION=FILTERED_PRACTICE_ATTRIBUTE_VERSION;
-const V7_VERSION="gameplay-risk-v1";
 const COLORS={W:1,U:2,B:4,R:8,G:16};
 const mask=letters=>[...letters].reduce((n,c)=>n|COLORS[c],0);
 const colorBit=(column,letter)=>`(${column}::int & ${COLORS[letter]})<>0`;

@@ -138,7 +138,7 @@ for(const x of definitions){
   } catch(error) {
     if(p&&imageId) {
       try {
-        const restored=await createPlacement(x.type,imageId);
+        await createPlacement(x.type,imageId);
         console.error('Restored original '+x.type+' placement');
       } catch(rollbackError) {
         console.error('ROLLBACK FAILED for '+x.type);

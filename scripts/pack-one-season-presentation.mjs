@@ -8,7 +8,6 @@ const labels={mixed:'Draft Run','powered-cube':'Powered Cube',latest:'Latest Set
 const count=v=>{if(!Number.isSafeInteger(v)||v<0)throw Error('season-invalid-count');return v.toLocaleString('en-US');};
 const n=v=>{if(v===null||!Number.isFinite(Number(v)))throw Error('season-invalid-score');return Number(v).toFixed(1);};
 const date=v=>new Intl.DateTimeFormat('en-US',{timeZone:'UTC',month:'short',day:'numeric',year:'numeric'}).format(new Date(v+'T12:00:00Z'));
-const names=rows=>rows.map(r=>esc(r.name)).join(', ');
 const columns=widths=>'<colgroup>'+widths.map(w=>'<col style="width:'+w+'%">').join('')+'</colgroup>';
 const table=(headers,rows,{widths=[],className=''}={})=>'<table class="edition-table '+className+'">'+(widths.length?columns(widths):'')+'<thead><tr>'+headers.map((h,i)=>'<th scope="col"'+(className==='edition-standing'&&i===1?' class="edition-name"':'')+'>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table>';
 const frame=(a,brand,series,title,content)=>'<main class="weekly-article season-editorial"><header class="weekly-header"><img src="'+esc(brand.logo)+'" alt="Pack One"><span class="edition-wordmark">Pack One<small>Daily draft challenge</small></span></header><p class="edition-eyebrow">'+esc(series)+(a.kind==='midseason-guide'?' · '+esc(a.seasonName):'')+'</p><h1>'+esc(title)+'</h1><p class="weekly-date">'+esc(date(a.start))+' – '+esc(date(a.end))+'</p>'+content+

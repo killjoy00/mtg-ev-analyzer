@@ -55,7 +55,7 @@ async function publish(){
       for(const {buffer:png} of files){
         const url=uploadBase+'/edits/'+edit+'/listings/'+locale+'/'+slot+'?uploadType=resumable';
         const init=await fetch(url,{method:'POST',headers:{Authorization:'Bearer '+token,'X-Upload-Content-Type':'image/png','X-Upload-Content-Length':String(png.length),'Content-Length':'0'},body:'',signal:AbortSignal.timeout(60000)});
-        const initBody=await init.text();
+        await init.text();
         if(!init.ok)throw Error('Tablet upload init HTTP '+init.status);
         const session=init.headers.get('location');
         assert.ok(session&&new URL(session).protocol==='https:','Invalid upload session');

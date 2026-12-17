@@ -8,11 +8,9 @@ import {PRODUCT_PLATFORM_EVENTS} from './platform-attribution.mjs';
 import {ALL_INVENTORY} from './sponsorship-policy.mjs';
 import {socialInventoryReport} from './social-sponsorship-report.mjs';
 
-const PACIFIC="America/Los_Angeles";
 const datePattern=/^\d{4}-\d{2}-\d{2}$/;
 const validDate=value=>datePattern.test(value)&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value;
 const rows=value=>value?.rows||[];
-const num=value=>Number(value)||0;
 function dateRange(url,{days=30,maxDays=90}={}) {
   const today=gameDateKey(),fallback=new Date(today+'T12:00:00Z');
   fallback.setUTCDate(fallback.getUTCDate()-(days-1));

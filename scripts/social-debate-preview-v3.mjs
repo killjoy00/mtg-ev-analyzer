@@ -4,7 +4,7 @@ import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {imageUrl,formatPercent} from './featured-pick.mjs';
-import {assertDebatable,setLabel,otherVotePercent,debateObservation,graphemes} from './featured-debate.mjs';
+import {assertDebatable,setLabel,otherVotePercent,graphemes} from './featured-debate.mjs';
 const run=promisify(execFile),root='artifacts/featured-pick',dir=root+'/social-v3-review';
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const letter=i=>String.fromCharCode(65+i);

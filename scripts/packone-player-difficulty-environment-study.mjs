@@ -35,7 +35,7 @@ export function environmentCalibration(input,arm="env-age-color",opts={}){
    return {p:+p,g:g/100,t:!!t,counts:new Map(counts.map(c=>[c[0]+":"+c[3],+c[2]])),l,trophy,rare,land,fit,colorless:+(C.length===0&&(!spec.safeMana||!parsed.unknown)),unknown:+parsed.unknown,off,x:[l,trophy,g/100,l*l/20,r.find*trophy,r.expected*trophy,rare,uncommon,creature,land,spell,fit,fit*stage,off,+(C.length>1),cmc,stage*l,stage*trophy,+r.cube*l,+r.cube*trophy,+r.cube*rare,+r.cube*land,+r.cube*fit]};
   });
   const cells=[];
-  for(const [environment,period,n,tm,earned,bad,historic,day,coreN,coreTM,coreEarned] of r.cells){
+  for(const [environment,period,n,tm,earned,,,day,coreN,coreTM,coreEarned] of r.cells){
    const latest=+(environment==="latest"),age=r.cube?0:Math.log1p(Math.max(0,(Date.parse(day)-Date.parse(r.release))/86400000)/30);
    if(!Number.isFinite(age))throw Error("missing release date for "+r.set);
    const raw=spec.rank?rawRecency({setId:r.set,day,releaseDate:r.release,releaseDates:calendar}):null;
@@ -154,7 +154,7 @@ export function environmentCalibration(input,arm="env-age-color",opts={}){
  const cold= later.filter(r=>r.environment==="latest"&&!r.cube),sets=[...new Set(cold.map(r=>r.set))].sort(),pred=new Map,coldDiag=[];
  if(opts.cold!==false)for(const set of sets){const f=fit(train.filter(r=>r.set!==set));coldDiag.push({set,gradient:f.diagnostic.gradient,training:f.diagnostic.training,latestTraining:sum(train.filter(r=>r.set!==set&&r.environment==='latest'),r=>r.n)});for(const r of cold.filter(r=>r.set===set))pred.set(r,f.predict(r))}
  const coldP=r=>pred.get(r);
- const match=[];for(const [id,cells] of byPuzzle){const a=cells.filter(r=>r.environment==="mixed"),b=cells.filter(r=>r.environment==="latest");if(a.length&&b.length)match.push({a:stat(a),b:stat(b)})}
+ const match=[];for(const cells of byPuzzle.values()){const a=cells.filter(r=>r.environment==="mixed"),b=cells.filter(r=>r.environment==="latest");if(a.length&&b.length)match.push({a:stat(a),b:stat(b)})}
  const auditLabels=opts.auditLabels?selected.flatMap(([policy,c])=>[...rows.map(r=>({r,scope:'full',p:full.p(r)})),...later.map(r=>({r,scope:'later',p:pLater(r)}))].map(({r,scope,p})=>({key:r.key,env:r.environment,day:r.day,scope,policy,bucket:label(r,p,c),n:r.n,tm:r.tm,earned:r.earned})).filter(x=>['easy','normal','hard','split'].includes(x.bucket))):undefined;
  return {arm,auditLabels,clampAudit,cohort:{all:stat(rows),early:stat(rows.filter(r=>r.early)),train:stat(train),later:stat(later),seenLater:stat(oldLater),matchedMainLatest:match.length,matchedTotals:{main:sum(match,r=>r.a.answers),latest:sum(match,r=>r.b.answers)}},
   diagnostics:{full:full.diag.map(x=>({d:x.d,gradient:x.gradient,iterations:x.iterations,bounds:x.bounds})),train:m.diagnostic,cold:coldDiag},

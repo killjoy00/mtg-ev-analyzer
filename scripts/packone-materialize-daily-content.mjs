@@ -7,7 +7,7 @@ import {DRAFT_RUN_DIFFICULTY_VERSION} from '../draft-run-difficulty.mjs';
 import {SERVING_POLICY_VERSION} from '../serving-quality.mjs';
 import {liveRegularSets} from '../daily-selection.mjs';
 import {EASY_RULE,STAKES_RULE,SELECTION_FEATURE_VERSION} from '../puzzle-selection.mjs';
-import {loadLiveSetMetadata,toPgArray} from '../worker/draft-run-selection.mjs';
+import {loadLiveSetMetadata} from '../worker/draft-run-selection.mjs';
 import {loadPlayerDailyContext,playerDailyBatchParams,PLAYER_DAILY_BATCH_MATCH,PLAYER_DAILY_BATCH_COMPLETENESS} from '../worker/player-daily-model.mjs';
 import {DAILY_CONTENT_CANDIDATE as policy,classifyDailyContent} from '../worker/player-daily-content.mjs';
 import {compactDailyReference,dailyOptimizerReference} from '../worker/player-daily-optimize.mjs';

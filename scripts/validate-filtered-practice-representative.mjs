@@ -2,7 +2,6 @@
 // clone, snapshot and representative sets. Never print a DB URL, raw query,
 // source/draft/player IDs, puzzle rows, deck rows, or arbitrary error bodies.
 import fs from 'node:fs';
-import {createHash} from 'node:crypto';
 import {controlRequest} from './control-read.mjs';
 import {corpusDatabase} from './neon-corpus-db.mjs';
 import {fetchExactPrintings,readPinnedPrintingMetadata,METADATA_SCHEMA} from './build-filtered-practice-metadata.mjs';
@@ -22,7 +21,6 @@ const SNAPSHOT='144',REVISION='362',DIFFICULTY='gameplay-risk-v1';
 const expiry='2026-12-13T05:00:00Z';
 const ROOT='artifacts/filtered-practice-representative';
 const sorted=xs=>[...new Set(xs)].sort();
-const asNumber=v=>Number(v);
 const json=v=>typeof v==='string'?JSON.parse(v):v;
 const truth=v=>v===true||v==='t';
 const safeFailure=(stage,error)=>({stage,error:error?.name==='TimeoutError'?'timeout':error?.status===503?'readiness_unavailable':error?.status===409?'insufficient_inventory':error?.code&&/^[A-Z0-9]{5}$/.test(error.code)?error.code:'validation_failed'});

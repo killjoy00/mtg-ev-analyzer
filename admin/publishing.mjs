@@ -1,5 +1,4 @@
 import {renderResultsEmailCampaigns} from './results-email-campaigns.mjs?v=1';
-const esc=value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;");
 const fmt=value=>value==null||!Number.isFinite(Number(value))?'Unavailable':Number(value).toLocaleString();
 
 export async function renderPublishing(root,request,growthRequest,{owner=false}={}){

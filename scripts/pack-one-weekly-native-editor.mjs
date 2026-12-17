@@ -10,7 +10,6 @@ import {weeklyEditorialHtml} from './pack-one-weekly-editorial.mjs';
 
 const ORIGIN='https://www.patreon.com';
 const role=(type,name)=>p=>p.getByRole(type,{name});
-const text=value=>p=>p.getByText(value,{exact:true});
 const css=value=>p=>p.locator(value);
 async function control(page,locators,timeout=12000){
  const end=Date.now()+timeout;
@@ -1470,7 +1469,7 @@ export async function inspectDiagnosticProgress(body,pack,markers){
  const count=await body.locator('img').count();
  if(count>pack.media_manifest.length||await body.locator('video,audio,iframe,object,embed,[data-type="paywallBreakpoint"],[data-type="paywall"]').count())throw diagnosticResumeError();
  const state=await inlineArticleState(body,new Set(markers.values())),actual=state.semantic;
- let index=0,missing=-1;
+ let missing=-1;
  const build=skip=>{
   let i=0;
   const text=pack.text_manifest.flatMap((b,j)=>{

@@ -52,7 +52,7 @@ assert.equal(invitation.environment,'powered-cube');
 const friend=await call(runApi,'/v1/runs',{challenge:share.id,environment:'mixed'},owner.token);
 assert.equal(friend.environment,'powered-cube');assert.equal(friend.comparison.exact,true);
 const first=run.answers[0].puzzle;assert.equal(friend.current.puzzle_id,first.puzzle_id);
-const rerolledFriend=await call(runApi,`/v1/runs/${friend.id}/reroll`,{revision:friend.revision,round:0,puzzleId:friend.current.puzzle_id,type:'pack'},owner.token,409);
+await call(runApi,`/v1/runs/${friend.id}/reroll`,{revision:friend.revision,round:0,puzzleId:friend.current.puzzle_id,type:'pack'},owner.token,409);
 assert.equal(friend.comparison.exact,true);assert.deepEqual(friend.rerolls,{set:0,pack:0});
 
 // Merge simultaneous Dailies independently; an unfinished target Cube wins.

@@ -1,10 +1,10 @@
 // Explicit, local, owner-run update only. No network requests or remote
 // execution. Never touch pairing, profile, receipt, or startup settings.
-import {readFile,writeFile,mkdir,lstat,realpath,rename,unlink} from 'node:fs/promises';
+import {readFile,writeFile,lstat,realpath,rename,unlink} from 'node:fs/promises';
 import {createHash,randomBytes} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {dirname,join,resolve,relative,isAbsolute} from 'node:path';
+import {dirname,join,relative,isAbsolute} from 'node:path';
 const here=dirname(fileURLToPath(import.meta.url)),root=dirname(here);
 const patch='scripts/pack-one-weekly-native-editor.mjs';
 const bootstrapBase='b618b2fa7e1807b11d999e10c5ca941b6fc90795';

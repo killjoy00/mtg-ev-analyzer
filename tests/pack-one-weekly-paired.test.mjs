@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {weeklyPublisherRoute,sealSnapshot,openSnapshot} from '../worker/weekly-publisher.mjs';
 import {gateway,adminGrowthPath} from '../edge/gateway.mjs';
 import {readJson} from '../worker/request-json.mjs';
-import {recapTitle,recapBody} from '../weekly-patreon-contract.mjs';
+import {recapTitle} from '../weekly-patreon-contract.mjs';
 import {scheduledVotes} from '../scripts/pack-one-weekly-data.mjs';
 import {createWeeklyApi,runPairedWeeklyTick} from '../scripts/pack-one-weekly-private-runner.mjs';
 
@@ -11,7 +11,7 @@ const end='2026-12-06',now=new Date('2026-12-07T18:01:00Z'),owner='11111111-1111
 const env={PACKONE_WEEKLY_LEGACY_RECAP_ENABLED:'true',PACK1_RATE_LIMIT_SECRET:'fixture-secret-for-unit-tests-0000000',PACKONE_WEEKLY_PATREON_READ_TOKEN:'fixture-patreon-read-only-token'};
 const runtime={PACKONE_WEEKLY_PRIVATE_RUNTIME:'true',PACKONE_WEEKLY_PUBLICATION_ENABLED:'true',PACKONE_WEEKLY_NOTICE_VERIFIED:'true'};
 const url='https://www.patreon.com/posts/999999999999',hash='a'.repeat(64);
-const title=recapTitle(end),body=recapBody(end),article={start:'2026-11-30',end,weekly:[],seasonBoards:[],easiest:null};
+const title=recapTitle(end),article={start:'2026-11-30',end,weekly:[],seasonBoards:[],easiest:null};
 const snapshot={article,placements:[{authId:id,name:'Fixture winner'}]};
 const admin='/v1/admin/patreon-weekly',device='/v1/weekly-publisher';
 

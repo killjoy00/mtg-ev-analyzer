@@ -15,7 +15,7 @@ import {seededRandom} from '../gameplay.mjs';
 import {loadLiveSetMetadata,selectDatabaseRun,RECENT_EASY_ANSWERS,easyAnswerKey} from '../worker/draft-run-selection.mjs';
 import {ensureDailySchedule,RECENT_DAILY_DECISIONS,DAILY_REPEAT_WINDOW_DAYS,dailyRepeatExclusion,selectDailyWithoutRepeats} from '../worker/draft-run-daily.mjs';
 import {decisionKey} from '../worker/draft-run-selection.mjs';
-import {LATEST_DAILY_GATED_RULE,MIXED_DAILY_GATED_RULE,LATEST_DAILY_GATED_CLEAR_EASY_RULE,MIXED_DAILY_GATED_CLEAR_EASY_RULE,SELECTION_FEATURE_VERSION,STAKES_RULE,EASY_RULE,isClearEasy} from '../puzzle-selection.mjs';
+import {LATEST_DAILY_GATED_RULE,LATEST_DAILY_GATED_CLEAR_EASY_RULE,MIXED_DAILY_GATED_CLEAR_EASY_RULE,SELECTION_FEATURE_VERSION,STAKES_RULE,EASY_RULE,isClearEasy} from '../puzzle-selection.mjs';
 import {dailyGradeGateSql,dailyGradeGatePasses,dailyGradeRuleTag} from '../daily-grade-gates.mjs';
 import {scorePuzzleSelection} from '../scripts/score-puzzle-selection.mjs';
 import {loadForwardCheck,FORWARD_CHECK_SQL,forwardCheckOutcome} from '../scripts/easy-forward-check.mjs';
@@ -38,7 +38,7 @@ const DAYS=['2026-11-02','2026-11-03','2026-11-04','2026-11-05','2026-11-06'];
 // The fixture's serving filters, as the selector applies them.
 const usesQuantiles=DRAFT_RUN_DIFFICULTY_VERSION===V7_DIFFICULTY_VERSION;
 const ruleTag=base=>usesQuantiles?dailyGradeRuleTag(base):base;
-const LATEST_DAILY_RULE=ruleTag(LATEST_DAILY_GATED_RULE),MIXED_DAILY_RULE=ruleTag(MIXED_DAILY_GATED_RULE);
+const LATEST_DAILY_RULE=ruleTag(LATEST_DAILY_GATED_RULE);
 const LATEST_DAILY_CLEAR_EASY_RULE=ruleTag(LATEST_DAILY_GATED_CLEAR_EASY_RULE),MIXED_DAILY_CLEAR_EASY_RULE=ruleTag(MIXED_DAILY_GATED_CLEAR_EASY_RULE);
 const SERVING=`p.interesting AND ${usesQuantiles?SERVING_QUALITY_SQL:'r.target_support_ratio>=0.2'} AND NOT EXISTS(SELECT 1 FROM draft_run_pick_removal_members m
   JOIN draft_run_pick_removals q USING(decision_key) WHERE m.puzzle_id=p.puzzle_id AND q.removed)`;

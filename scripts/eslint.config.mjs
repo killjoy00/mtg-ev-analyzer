@@ -8,7 +8,8 @@ export default [
     files: ['**/*.{js,mjs,cjs}'],
     rules: {
       'no-undef': 'error',
-      'no-unused-vars': ['error', {args:'none',caughtErrors:'none'}],
+      // Destructuring omissions strip fields from public projections and test fixtures.
+      'no-unused-vars': ['error', {args:'none',caughtErrors:'none',ignoreRestSiblings:true}],
       'no-unreachable': 'error',
       'no-async-promise-executor': 'error',
       'no-new-native-nonconstructor': 'error',

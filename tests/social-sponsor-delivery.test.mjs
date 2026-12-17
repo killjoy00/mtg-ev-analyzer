@@ -10,7 +10,7 @@ const now=new Date('2026-12-11T15:10:00Z');
 const env={PACKONE_SOCIAL_SPONSORSHIP_ENABLED:'true',GITHUB_REF:'refs/heads/main',GITHUB_REPOSITORY:'killjoy00/mtg-ev-analyzer',GITHUB_EVENT_NAME:'schedule'};
 const row={id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',revision:2,sponsor:'Fictional Card Store',starts_at:'2026-12-11T00:00:00Z',ends_at:'2026-12-12T00:00:00Z',channels:['bluesky','youtube']};
 const sponsor=selectSocialSponsor([row],now);
-const release=()=>({delivery:'1'}),rowsFor=async()=>[row];
+const release=()=>({delivery:'1'});
 test('social booking cannot bypass explicit live reviewed release authorization',async()=>{
  let reads=0;
  const options={now,release,rowsFor:async()=>{reads++;return [row];}};

@@ -9,7 +9,6 @@ const JWKS_CACHE_MS=10*60*1000;
 // Resend idempotency key covers the same event independently inside its own
 // window, so dropping the marker cannot resurrect a duplicate send.
 const DEDUPE_RETENTION_MS=24*60*60*1000;
-const textEncoder=new TextEncoder();
 const keyCache=new Map();
 
 function base64url(bytes) {
