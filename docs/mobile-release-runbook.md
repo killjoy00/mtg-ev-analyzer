@@ -38,6 +38,23 @@ Physical-device installation and acceptance are optional supplemental QA for bot
 
 Retain all reviewed exact-main build/CI checks, applicable automated and emulator/simulator product/account/upgrade regression coverage, signed-artifact and store/provider verification, independent reviews, privacy/Data Safety and platform-required testing/review obligations, and explicit owner authorization for public distribution. Do not bypass protected environments or provider approval. Investigate known regressions on their merits; physical testing being optional is not permission to ignore failing checks or unresolved release-critical defects. Separate production auth, billing, and policy requirements still apply.
 
+### Optional performance comparison
+
+Use the same phone, OS, connection, account state and content for each pair
+of builds. Record the build and device family without identifiers. Measure
+five cold launches and five warm returns per build, in alternating order.
+Time the first usable Daily screen, then open Practice, complete one round
+and return home. Use the same route for the next run. Keep first-install
+and first-download costs separate.
+
+On Android use Android Studio startup tracing, Memory Profiler and frame
+timing. On iOS use Instruments App Launch, Allocations and Animation Hitches.
+Count requests by route family with the platform network inspector where
+supported. Record the median and range for startup, peak memory and request
+count plus frame-time percentiles and missed frames for the interaction.
+Keep raw traces private. Mark unavailable measures as unmeasured. Keep
+simulator, test-renderer and installed-device results in separate groups.
+
 ## Versioning
 
 - iOS and Android have **independent user-facing marketing versions**. `mobile/store-release.json` targets **iOS 1.7** and **Android 1.0** for the reviewed release candidate. The Expo base version in `mobile/app.json` matches the Android target; production iOS generation uses its explicit override. The target versions do not establish store availability.
