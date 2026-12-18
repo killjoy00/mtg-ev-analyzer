@@ -1,0 +1,27 @@
+name: Publish one authorized Pack One TikTok pilot
+
+on:
+  push:
+    branches: [dot/tiktok-buffer-draft-pilot-20261218]
+    paths: [.github/workflows/tiktok-buffer-publish-pilot.yml, scripts/shorts-v2/buffer-tiktok-publish-pilot.mjs]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packone-tiktok-buffer-dec18-single-pilot
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'killjoy00/mtg-ev-analyzer' && github.ref == 'refs/heads/dot/tiktok-buffer-draft-pilot-20261218'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Publish and verify the existing authorized pilot
+        env:
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+        run: node scripts/shorts-v2/buffer-tiktok-publish-pilot.mjs
