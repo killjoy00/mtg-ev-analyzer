@@ -56,7 +56,9 @@ export function client({fetcher=fetch,apiKey=process.env.NEON_API_KEY,branch=DEV
   return {
     async read() {
       const [domains,localhost,webhook]=await Promise.all([call('/domains'),call('/allow_localhost'),call('/webhooks')]);
-      return normalizeSettings({domains:domains?.domains,allowLocalhost:localhost?.allow_localhost,webhook});
+      if(!Array.isArray(domains?.domains)||typeof webhook?.enabled!=='boolean')
+        throw Error('Incomplete Neon Auth settings.');
+      return normalizeSettings({domains:domains.domains,allowLocalhost:localhost?.allow_localhost,webhook});
     },
     addDomain:domain=>call('/domains','POST',{domain,auth_provider:AUTH_PROVIDER}),
     deleteDomain:domain=>call('/domains','DELETE',{auth_provider:AUTH_PROVIDER,domains:[{domain}]}),
@@ -70,10 +72,11 @@ export function sameSettings(a,b){return JSON.stringify(a)===JSON.stringify(b);}
 export async function restore(api,desired) {
   assertDevelopmentInvariants(desired);
   const current=await api.read();
+  // Disarm inherited recovery delivery before enabling any local sign-in.
+  if(!sameSettings(current.webhook,desired.webhook))await api.setWebhook(desired.webhook);
   for(const domain of current.domains)if(!desired.domains.includes(domain))await api.deleteDomain(domain);
   for(const domain of desired.domains)if(!current.domains.includes(domain))await api.addDomain(domain);
   if(current.allowLocalhost!==desired.allowLocalhost)await api.setLocalhost(desired.allowLocalhost);
-  if(!sameSettings(current.webhook,desired.webhook))await api.setWebhook(desired.webhook);
   const after=await api.read();
   if(!sameSettings(after,desired))throw Error('Development Auth settings did not return to their pre-reset values.');
   return after;
