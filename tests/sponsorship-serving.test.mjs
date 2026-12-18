@@ -76,3 +76,24 @@ test('presenting requests issue distinct header and banner opportunities, never 
  assert.equal(partial.creatives.home_banner.presentation,undefined);
  assert.equal((await serve('leaderboard')).creatives.leaderboard.campaign_id,id);
 });
+
+test('passive checks are scoped and never issue creatives, even with delivery enabled',async()=>{
+ const writes=[];
+ const observe=(extra='',env={})=>handleSponsorshipServing(new Request('https://example.com/v1/sponsorships?surface=home&layout=presenting-v1&observe='+view+extra),{
+  env,player:async()=>id,limit:async()=>{},query:async(sql,params)=>{
+   if(sql.includes('AS eligible FROM players'))return {rows:[{eligible:true}]};
+   assert.match(sql,/sponsor_placement_checked/);
+   assert.doesNotMatch(sql,/sponsor_eligible|sponsor_viewable|pack1_sponsorship_campaigns/);
+   writes.push(params);return {rows:[]};
+  }});
+ assert.deepEqual(await observe(),{enabled:false,creatives:{}});
+ assert.equal(JSON.parse(writes[0][1]).length,5);
+ assert.deepEqual(writes[0].slice(2),['unknown','eligible',view,'visit']);
+ await observe('&visible=home_banner,home_banner',{PACK1_SPONSORSHIP_DELIVERY_ENABLED:'1'});
+ assert.deepEqual(JSON.parse(writes[1][1]),['home_banner']);
+ assert.equal(writes[1][5],'visible');
+ await observe('&visible=leaderboard');
+ await observe('',{PACK1_INVENTORY_DISABLED:'1'});
+ assert.equal(writes.length,2);
+ await assert.rejects(observe('&observe='+view),/Invalid observation/);
+});

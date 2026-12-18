@@ -1,3 +1,4 @@
+import { Inventory, useInventoryAnchors } from '@/src/components/Inventory';
 import { restoreRevealResume, saveRevealResume } from '@/src/revealResume';
 import { DailyResultSponsor } from '@/src/components/DirectSponsor';
 import * as Haptics from 'expo-haptics';
@@ -648,6 +649,7 @@ function DraftRunScreen({
   const [shareScope, setShareScope] = useState<'day' | 'run'>('run');
   const [sharing, setSharing] = useState(false);
   const dailySetDefaulted = useRef<string | null>(null);
+  const inventory = useInventoryAnchors();
   const scroll = useRef<ScrollView>(null);
   const screenshotCardPositioned = useRef(false);
   const lastObservedDecision = useRef<string | null>(null);
@@ -1603,8 +1605,10 @@ function DraftRunScreen({
             </Pressable>
           ) : null}
           {config.sponsorshipsEnabled && rankedDaily && !practice && !creator && run.complete ? <DailyResultSponsor session={state.session} runId={run.id} environment={run.environment} viewport={scroll} /> : null}
+          {rankedDaily && !practice && !creator && run.complete ? <Inventory surface={'result:'+run.id} nodes={inventory.nodes}/> : null}
           <View style={styles.resultReview}>
-            <Text style={styles.analysisTitle}>Your {run.run_length} picks</Text>
+            <View ref={inventory.anchor('daily_result:'+run.environment)} collapsable={false}>
+            <Text style={styles.analysisTitle}>Your {run.run_length} picks</Text></View>
             {run.answers.map((item, index) => {
               const candidates = Array.isArray(item.puzzle?.candidates) ? item.puzzle.candidates : [];
               const byId = new Map(candidates.map((card) => [card.id, card]));

@@ -598,7 +598,7 @@ export const ADMIN_SPONSOR_INVENTORY_SQL=`WITH checks AS MATERIALIZED (
       ELSE split_part(e.event_props->>'placement',':',2) END environment,
     e.event_props->>'platform' platform,e.event_props->>'eligibility' eligibility
   FROM analytics_events e JOIN players p ON p.id=e.player_id LEFT JOIN account_links a ON a.player_id=e.player_id
-  WHERE e.event_name='sponsor_placement_checked'
+  WHERE e.event_name='sponsor_placement_checked' AND coalesce(e.event_props->>'observation','visit')='visit'
     AND e.created_at>=($1::date::timestamp AT TIME ZONE 'America/Los_Angeles')
     AND e.created_at<(($2::date+1)::timestamp AT TIME ZONE 'America/Los_Angeles')
     AND e.event_props->>'placement' IN (${ALL_INVENTORY.map(slot=>"'"+slot+"'").join(',')})
@@ -696,6 +696,91 @@ SELECT count(*)::int matched_accounts,coalesce(sum(before_total),0)::int before_
   coalesce(sum(before_unknown),0)::int before_unknown,coalesce(sum(after_unknown),0)::int after_unknown
 FROM matched`;
 
+// On-demand reports only. Keep raw session, visit and player IDs in Postgres.
+export const TRAFFIC_SQL=`WITH events AS MATERIALIZED (
+ SELECT e.player_id,pair.day, pair.day >= $1::date AS current_window,e.event_name name,
+   e.event_props->>'visit' visit,e.event_props->>'session_id' session,coalesce(e.event_props->>'attribution_platform','unknown') platform,
+   e.event_props->>'country' country,coalesce(nullif(e.event_props->>'source',''),nullif(e.event_props->>'referrer_host',''),'Direct or unknown') source,
+   CASE WHEN e.event_name='active_seconds' AND e.event_props->>'duration' ~ '^[0-9]{1,3}$'
+     THEN least(300,(e.event_props->>'duration')::int) END duration
+ FROM analytics_events e JOIN players p ON p.id=e.player_id
+ CROSS JOIN LATERAL (SELECT (e.created_at AT TIME ZONE 'America/Los_Angeles')::date AS day) pair
+ WHERE e.created_at>=(($1::date-($2::date-$1::date+1))::timestamp AT TIME ZONE 'America/Los_Angeles')
+   AND e.created_at<(($2::date+1)::timestamp AT TIME ZONE 'America/Los_Angeles')
+   AND e.event_name IN ('page_view','acquisition_touch','game_completed','game_started','daily_started','daily_completed',
+      'leaderboard_view','profile_view','archive_viewed','active_seconds','custom_practice_completed','sponsor_placement_checked')
+   AND (e.event_name<>'sponsor_placement_checked' OR e.event_props->>'observation'='visit')
+   AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
+   AND NOT EXISTS(SELECT 1 FROM account_links l JOIN pack1_admins a ON a.auth_user_id=l.auth_user_id WHERE l.player_id=p.id)
+), people AS (
+ SELECT current_window,player_id,count(DISTINCT day) FILTER(WHERE name='page_view') visit_days,
+ count(DISTINCT day) FILTER(WHERE name IN ('game_completed','custom_practice_completed')) play_days
+ FROM events GROUP BY 1,2
+), totals AS (
+ SELECT current_window,count(*) FILTER(WHERE name='page_view') views,
+ count(DISTINCT session) FILTER(WHERE name='page_view') sessions,
+ nullif(count(DISTINCT (player_id,visit)) FILTER(WHERE name='sponsor_placement_checked'),0) screen_visits,
+ count(*) FILTER(WHERE name IN ('game_completed','custom_practice_completed')) games,
+ count(*) FILTER(WHERE name IN ('game_completed','custom_practice_completed') AND (current_window,player_id) IN
+   (SELECT current_window,player_id FROM people WHERE visit_days>0)) browser_games,
+ count(*) FILTER(WHERE name='daily_started') starts,count(*) FILTER(WHERE name='daily_completed') finishes,
+ count(*) FILTER(WHERE name='leaderboard_view') boards,count(*) FILTER(WHERE name='profile_view') profiles,
+ count(*) FILTER(WHERE name='archive_viewed') archives,
+ sum(duration)::float/nullif(count(DISTINCT session) FILTER(WHERE duration IS NOT NULL),0) seconds
+ FROM events GROUP BY 1
+), periods AS (
+ SELECT * FROM totals JOIN (
+ SELECT current_window,count(*) FILTER(WHERE visit_days>0) visitors,count(*) FILTER(WHERE visit_days>1) repeat_visitors,
+ count(*) FILTER(WHERE play_days>0) players,avg(nullif(play_days,0)) days_played,
+ sum(play_days)::float/($2::date-$1::date+1) avg_daily FROM people GROUP BY 1
+ ) a USING(current_window)
+), breakdown AS (
+ SELECT kind,label,count(*) n FROM events CROSS JOIN LATERAL (VALUES
+ ('platform',CASE WHEN name='page_view' THEN platform END),
+ ('country',CASE WHEN name='page_view' THEN country END),
+ ('source',CASE WHEN name='acquisition_touch' THEN source END)) b(kind,label)
+ WHERE current_window AND label IS NOT NULL GROUP BY 1,2
+ HAVING kind='platform' OR count(DISTINCT player_id)>=10
+), daily AS (
+ SELECT day::text AS day,count(*) FILTER(WHERE name='page_view') views,
+ count(DISTINCT player_id) FILTER(WHERE name IN ('game_completed','custom_practice_completed')) players
+ FROM events WHERE current_window GROUP BY 1
+)
+SELECT (SELECT jsonb_agg(periods) FROM periods) periods,
+ (SELECT jsonb_agg(daily ORDER BY day) FROM daily) daily,
+ (SELECT jsonb_agg(b ORDER BY n DESC) FROM (SELECT * FROM breakdown ORDER BY n DESC LIMIT 60) b) breakdown`;
+
+export const VISITS_SQL=`WITH visits AS (
+ SELECT e.player_id,e.event_props->>'visit' visit,e.event_props->>'placement' slot,e.event_props->>'platform' platform,
+ min((e.created_at AT TIME ZONE 'America/Los_Angeles')::date) FILTER(WHERE e.event_props->>'observation'='visit') AS day,
+ bool_and(e.event_props->>'eligibility'='eligible') eligible,
+ bool_or(e.event_props->>'observation'='visible') visible
+ FROM analytics_events e JOIN players p ON p.id=e.player_id
+ WHERE e.created_at>=($1::date::timestamp AT TIME ZONE 'America/Los_Angeles')
+ AND e.created_at<(($2::date+1)::timestamp AT TIME ZONE 'America/Los_Angeles')
+ AND e.event_name='sponsor_placement_checked' AND e.event_props->>'visit' IS NOT NULL
+ AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
+ AND NOT EXISTS(SELECT 1 FROM account_links l JOIN pack1_admins a ON a.auth_user_id=l.auth_user_id WHERE l.player_id=p.id)
+ GROUP BY 1,2,3,4
+), counts AS (
+ SELECT slot,coalesce(platform,'all') platform,day,count(*) checks,
+ count(*) FILTER(WHERE eligible) gross,count(*) FILTER(WHERE eligible AND visible) visible,
+ count(DISTINCT player_id) FILTER(WHERE eligible) reach,
+ count(DISTINCT (player_id,day)) FILTER(WHERE eligible) player_days,count(DISTINCT day) days
+ FROM visits WHERE day IS NOT NULL GROUP BY GROUPING SETS ((slot,platform),(slot),(slot,platform,day),(slot,day))
+), future AS (
+ SELECT slot,count(DISTINCT d) reserved FROM jsonb_array_elements_text($3::jsonb) AS slots(slot)
+ CROSS JOIN generate_series(1,30) d
+ JOIN pack1_sponsorship_campaigns c ON c.state='scheduled'
+ AND c.starts_at<(((now() AT TIME ZONE 'America/Los_Angeles')::date+d+1)::timestamp AT TIME ZONE 'America/Los_Angeles')
+ AND c.ends_at>(((now() AT TIME ZONE 'America/Los_Angeles')::date+d)::timestamp AT TIME ZONE 'America/Los_Angeles')
+ WHERE slot=ANY(c.inventory) GROUP BY 1
+)
+SELECT c.slot,c.platform,c.checks,c.gross,c.visible,c.reach,c.player_days,c.days,coalesce(f.reserved,0) reserved,
+ (SELECT jsonb_agg(jsonb_build_object('day',a.day,'reach',a.reach,'gross',a.gross,'visible',a.visible) ORDER BY a.day)
+ FROM counts a WHERE a.day IS NOT NULL AND a.slot=c.slot AND a.platform=c.platform) daily
+ FROM counts c LEFT JOIN future f USING(slot) WHERE c.day IS NULL`;
+
 export async function handleDashboardAdmin(request,query) {
   const url=new URL(request.url),path=url.pathname;
   if(request.method!=='GET')throw Object.assign(Error('Method not allowed.'),{status:405});
@@ -708,6 +793,14 @@ export async function handleDashboardAdmin(request,query) {
   if(path==='/v1/admin/overview/sponsor-inventory') {
     const {from,to}=dateRange(url,{days:30,maxDays:90});
     if(to>gameDateKey())throw Object.assign(Error('Choose dates no later than today.'),{status:400});
+    if(url.searchParams.get('detail')==='traffic'){
+      const [traffic,visits]=await Promise.all([timed(query,'traffic',TRAFFIC_SQL,[from,to]),
+        timed(query,'passive_visits',VISITS_SQL,[from,to,JSON.stringify(ALL_INVENTORY)])]);
+      const parse=v=>(typeof v==='string'?JSON.parse(v):v)||[];
+      const summary=rows(traffic)[0];
+      return {from,to,internal_only:true,traffic:{periods:parse(summary.periods),daily:parse(summary.daily),breakdown:parse(summary.breakdown)},
+        visits:rows(visits).map(r=>({...r,daily:parse(r.daily)}))};
+    }
     const [inventory,social]=await Promise.all([timed(query,'sponsor_inventory',ADMIN_SPONSOR_INVENTORY_SQL,[from,to]),socialInventoryReport({from,to})]);
     const data=rows(inventory);
     return {social,generated_at:new Date().toISOString(),from,to,rows:data,internal_only:true,
@@ -718,8 +811,8 @@ export async function handleDashboardAdmin(request,query) {
         home_banner:'Observed eligibility check of the Daily home banner',
         format_home:'Observed eligibility check of a format-specific Daily home placement',
         result:'Observed eligibility check of an owned completed Daily result placement, not final pick',
-        eligible:'Existing direct sponsorship serving decision; one checked player-day/platform/placement bucket. Mixed states are blocked. Not consent or delivery.',
-        unknown:'Unobserved placements are not inferred. Direct sponsorship delivery off means no placement checks. Other ad providers are not measured here.',
+        eligible:'Membership decision on passive and direct placement requests, one checked player-day/platform/placement bucket. Mixed states are blocked. Not consent or delivery.',
+        unknown:'Unobserved placements are not inferred. Passive visits can be measured independently of direct delivery. Other ad providers are not measured here.',
         impressions:'Not measured here: use the separate campaign render, viewability and click report.'}};
   }
   if(path==='/v1/admin/overview/membership-platforms') {

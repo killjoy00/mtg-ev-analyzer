@@ -354,7 +354,7 @@ function accountJson(auth,session,status=200) {
 function props(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
   const output = {};
-  const allowed=new Set(['mode','set','destination_set','share_scope','seed','daily','challenge','outcome','score','grade','period','type','round','surface','method','context','kind','own','public','achievement','environments','total','percentile','source','campaign','medium','referrer_host','account','run_id','session_id','target_score','opponent_score','card','affiliate']);
+  const allowed=new Set(['duration','mode','set','destination_set','share_scope','seed','daily','challenge','outcome','score','grade','period','type','round','surface','method','context','kind','own','public','achievement','environments','total','percentile','source','campaign','medium','referrer_host','account','run_id','session_id','target_score','opponent_score','card','affiliate']);
   for (const [key, item] of Object.entries(value).slice(0, 20)) {
     if (!allowed.has(key)) continue;
     if (key==='share_scope'&&!['single','all_three'].includes(item)) continue;
@@ -1365,6 +1365,8 @@ async function handleEvents(request) {
     // existing selected product and membership telemetry. Preserve older context separately.
     if(MEMBERSHIP_MEASUREMENT_EVENTS.has(name)||PRODUCT_PLATFORM_EVENTS.includes(name)){
       const stamp=requestAttribution(request);
+      const country=request.headers.get('x-pack1-country');
+      if(name==='page_view'&&stamp.platform==='web'&&/^[A-Z]{2}$/.test(country||''))eventProps.country=country;
       eventProps.attribution_platform=stamp.platform==='unknown'&&stamp.nativeTransport?'native_unknown':stamp.platform;
     }
     if(name.toLowerCase()==='leaderboard_view'&&eventProps.mode==='draft_run'&&eventProps.period==='month')eventProps.period='season';

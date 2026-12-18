@@ -599,6 +599,8 @@ export async function gateway(request,env,fetcher=fetch) {
     if(attributionRoute&&(env.ORIGIN_SECRET||secret(attributionSecret))){
       const platform=classifyPlatformTransport({playerToken,mobileSession,origin,declaredPlatform:request.headers.get('x-pack1-client-platform')});
       headers.set('x-pack1-attribution-platform',platform);
+      if(match[1]==='growth'&&platform==='web'&&/^[A-Z]{2}$/.test(request.cf?.country||'')&&request.cf.country!=='XX')
+        headers.set('x-pack1-country',request.cf.country);
       if(platform!=='unknown'&&secret(attributionSecret))headers.set('x-pack1-attribution-proof',attributionSecret);
       if(sponsorRoute)headers.set('x-pack1-sponsor-platform',platform);
     }

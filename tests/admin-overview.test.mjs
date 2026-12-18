@@ -108,3 +108,13 @@ test('delivery reporting distinguishes missing measurements, empty populations a
   assert.match(pickDeliveryText({picks:'0'}),/No picks/);
   assert.equal(pickDeliveryText({picks:'2057',failures:'0',failure_pct:'0',recovery_pct:null}),'0 of 2,057 reported picks failed on the first attempt (0%).');
 });
+
+test('placement forecasts withhold sparse data, handle bookings and escape acquisition labels',async()=>{
+ const {inventoryForecast,trafficMarkup}=await import('../admin/overview.mjs');
+ const row={slot:'home_banner',platform:'web',gross:140,visible:70,reach:21,days:7,reserved:5,daily:Array.from({length:7},()=>({day:'2026-12-01',visible:10}))};
+ assert.deepEqual(inventoryForecast(row,7),{projected:600,available:500,cautious:250});
+ assert.equal(inventoryForecast({...row,days:6},7),null);
+ assert.equal(inventoryForecast({...row,reach:9},7),null);
+ const html=trafficMarkup({from:'2026-12-01',to:'2026-12-07',internal_only:true,visits:[row],traffic:{periods:[{current_window:true,views:350}],breakdown:[{kind:'source',label:'<img>',n:20}]}},'all','web');
+ assert.match(html,/&lt;img&gt;/);assert.match(html,/600/);assert.match(html,/350/);assert.doesNotMatch(html,/NaN|<img>|Infinity/);
+});
