@@ -44,3 +44,9 @@ test('a confirmed sent post is never submitted again',async()=>{
  assert.equal(await publishPilot('fixture',{network,digest}),link);
  assert(!steps.includes('PilotPublish'));
 });
+test('read-only mode cannot release an existing draft',async()=>{
+ const {network,steps}=simulate();
+ await assert.rejects(publishPilot('fixture',{network,digest,verifyOnly:true}),/still a draft/);
+ assert(!steps.includes('PilotPublish'));
+ assert(!steps.includes('compare'));
+});

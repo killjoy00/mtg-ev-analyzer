@@ -1,4 +1,4 @@
-name: Publish one authorized Pack One TikTok pilot
+name: Verify one authorized Pack One TikTok pilot
 
 on:
   push:
@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Publish and verify the existing authorized pilot
+      - name: Read back the existing authorized pilot
         env:
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
-        run: node scripts/shorts-v2/buffer-tiktok-publish-pilot.mjs
+        run: node scripts/shorts-v2/buffer-tiktok-publish-pilot.mjs verify-only

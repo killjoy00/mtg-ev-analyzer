@@ -21,7 +21,7 @@ function verifyPost(p, id) {
   const d=p.metadata;
   check(d?.__typename==='TiktokPostMetadata' && d.isAiGenerated===true && d.isBrandOrganic===true && d.isBrandedContent===false, 'TikTok disclosure settings did not match; stopped');
 }
-export async function publishPilot(token, {network=fetch,delay=sleep,digest=pilotDigest}={}) {
+export async function publishPilot(token, {network=fetch,delay=sleep,digest=pilotDigest,verifyOnly=false}={}) {
   let phase='account lookup';
   check(typeof token==='string' && token.trim(), 'BUFFER_API_KEY is not available');
   try {
@@ -60,6 +60,7 @@ export async function publishPilot(token, {network=fetch,delay=sleep,digest=pilo
     const original=await locate();
     verifyPost(original,id);
     if(original.status==='sent'&&verifiedLink(original.externalLink))return verifiedLink(original.externalLink);
+    if(original.status==='draft'&&verifyOnly)throw new SafeFailure('The video is still a draft; read-only check made no changes');
     if(original.status==='draft'){
       phase='exact YouTube MP4 comparison';
       const media=new URL(original.assets[0].source);
@@ -78,20 +79,22 @@ export async function publishPilot(token, {network=fetch,delay=sleep,digest=pilo
       check(['scheduled','sending','sent'].includes(original.status),'Pilot is not an unscheduled draft or already processing; no publish was attempted');
     }
     phase='verify published link without retrying the post';
+    let lastStatus='unknown';
     for(let attempt=0;attempt<8;attempt++){
       if(attempt)await delay(7000);
       const p=await locate();
       check(p.id===original.id,'Post identity changed; do not retry');
       verifyPost(p,id);
+      lastStatus=['draft','needs_approval','scheduled','sending','sent','error'].includes(p.status)?p.status:'unknown';
       check(p.status!=='error','Buffer marked the post failed; no retry submitted');
       if(p.status==='sent'&&verifiedLink(p.externalLink))return verifiedLink(p.externalLink);
     }
-    throw new SafeFailure('Buffer has not returned a verified public link yet; recheck read-only');
+    throw new SafeFailure('Buffer has not returned a verified public link yet; last status: '+lastStatus);
   } catch(error){
     throw new Error(phase+': '+(error instanceof SafeFailure?error.message:'Provider operation failed; verify existing state before any retry'));
   }
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
-  try { console.log('Verified TikTok sent link: '+await publishPilot(process.env.BUFFER_API_KEY)); }
+  try { console.log('Verified TikTok sent link: '+await publishPilot(process.env.BUFFER_API_KEY,{verifyOnly:process.argv[2]==='verify-only'})); }
   catch(error){ console.error(error.message); process.exitCode=1; }
 }
