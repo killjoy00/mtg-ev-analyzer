@@ -7,17 +7,21 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type "reset development" to discard development data and changes'
+        description: 'Type "check development" to rehearse, "reset development" to discard QA data or "restore functions" to redeploy only'
         type: string
         required: true
 permissions:
   contents: read
-  actions: write
 concurrency:
   group: packone-corpus-mutation
   cancel-in-progress: false
 jobs:
   reset:
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1
+    environment: pack-one-mobile-release
+    concurrency:
+      group: pack1-secure-auth-release
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -30,18 +34,22 @@ jobs:
         with:
           fetch-depth: 0
       - run: test "$GITHUB_REF" = refs/heads/main
-      - run: test "$CONFIRM" = "reset development"
+      - name: Require an explicit operation
+        run: |
+          case "$CONFIRM" in
+            "check development"|"reset development"|"restore functions") ;;
+            *) exit 1 ;;
+          esac
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
-      - run: npm install -g neon@4.17.4
+      - run: |
+          node .github/scripts/install-wrangler-tool.mjs "$RUNNER_TEMP/edge-tools" neon@4.17.4 esbuild@0.28.2
+          npm ci --ignore-scripts --no-audit --no-fund
       - name: Resolve the revision production runs
         shell: bash
-        env:
-          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
           set -euo pipefail
-          test -n "$NEON_API_KEY"
           commits=()
           for slug in draftrunapi pack1growth pack1api; do
             commits+=("$(curl -fsS --max-time 30 "https://$PRODUCTION_BRANCH-$slug.compute.c-5.us-east-2.aws.neon.tech/health?quick=1" \
@@ -51,58 +59,74 @@ jobs:
           for commit in "${commits[@]}"; do test "$commit" = "${commits[0]}" || { echo '::error::Production functions disagree on their revision.'; exit 1; }; done
           git merge-base --is-ancestor "${commits[0]}" origin/main
           echo "RELEASE_COMMIT=${commits[0]}" >> "$GITHUB_ENV"
-          echo "Production runs ${commits[0]}."
-      - name: Refuse a reset that would move child branches
-        shell: bash
+          git worktree add --detach "$RUNNER_TEMP/release" "${commits[0]}"
+      - name: Build all pinned functions before changing development
         env:
-          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          ESBUILD_BIN: ${{ runner.temp }}/edge-tools/node_modules/.bin/esbuild
+          NEON_FUNCTION_PACKAGER: ${{ runner.temp }}/edge-tools/node_modules/@neon/config-runtime/dist/index.js
         run: |
           set -euo pipefail
-          children=$(neon branches list --project-id "$PROJECT_ID" --output json \
-            | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const v=JSON.parse(s);const b=Array.isArray(v)?v:v.branches||[];console.log(b.filter(x=>x.parent_id===process.env.DEVELOPMENT_BRANCH).length)})')
-          test "$children" = 0 || { echo "::error::Development has $children child branches; delete them first."; exit 1; }
+          cd "$RUNNER_TEMP/release"
+          npm ci --ignore-scripts --no-audit --no-fund
+          node scripts/build-neon-functions.mjs "$RUNNER_TEMP/pack1-bundles" "$RELEASE_COMMIT"
+      - name: Verify development settings and branch ownership
+        env: &runtime
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          PACK1_RATE_LIMIT_SECRET: ${{ secrets.PACK1_RATE_LIMIT_SECRET }}
+          PACK1_DELETION_ADMIN_EMAIL: ${{ secrets.PACK1_DELETION_ADMIN_EMAIL }}
+          PACK1_DELETION_ADMIN_PASSWORD: ${{ secrets.PACK1_DELETION_ADMIN_PASSWORD }}
+          PACK1_ACCOUNT_DELETE_RESEND_API_KEY: ${{ secrets.PACK1_ACCOUNT_DELETE_RESEND_API_KEY }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_SIGN_IN_KEY_P8: ${{ secrets.APPLE_SIGN_IN_KEY_P8 }}
+          APPLE_SIGN_IN_KEY_ID: ${{ secrets.APPLE_SIGN_IN_KEY_ID }}
+          APPLE_TOKEN_ENCRYPTION_KEY_V1: ${{ secrets.APPLE_TOKEN_ENCRYPTION_KEY_V1 }}
+          PACK1_REMINDER_TOKEN_KEY: ${{ secrets.PACK1_REMINDER_TOKEN_KEY }}
+          PACK1_REMINDER_RESEND_API_KEY: ${{ secrets.PACK1_REMINDER_RESEND_API_KEY }}
+          PACK1_REMINDER_RESEND_WEBHOOK_SECRET: ${{ secrets.PACK1_REMINDER_RESEND_WEBHOOK_SECRET }}
+          PACK1_EXPO_PUSH_ACCESS_TOKEN: ${{ secrets.PACK1_EXPO_PUSH_ACCESS_TOKEN }}
+          PACK1_REMINDER_EMAIL_APPROVED: ${{ vars.PACK1_REMINDER_EMAIL_APPROVED }}
+          PACK1_REMINDER_PUSH_APPROVED: ${{ vars.PACK1_REMINDER_PUSH_APPROVED }}
+        run: node scripts/development-runtime.mjs prepare
       - name: Snapshot development Auth settings
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: node scripts/development-auth-settings.mjs snapshot "$RUNNER_TEMP/development-auth.json"
       - name: Reset development from production
+        id: reset
+        if: inputs.confirm == 'reset development'
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
-        run: neon branches reset "$DEVELOPMENT_BRANCH" --parent --project-id "$PROJECT_ID" > /dev/null
-      - name: Restore development Auth settings
-        env:
-          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
-        run: node scripts/development-auth-settings.mjs restore "$RUNNER_TEMP/development-auth.json"
-      # The reset deletes development's functions. Redeploy through the reviewed
-      # release workflow, which also runs the full development smoke test.
-      - name: Redeploy production's revision to development
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          gh workflow run deploy-functions.yml --ref main -f target=development -f commit="$RELEASE_COMMIT"
-          run=
-          for attempt in $(seq 1 36); do
-            run=$(gh run list --workflow deploy-functions.yml --event workflow_dispatch --limit 20 --json databaseId,createdAt,displayTitle \
-              --jq "[.[] | select(.createdAt >= \"$started\" and .displayTitle == \"deploy development $RELEASE_COMMIT\")] | first | .databaseId // empty")
-            [ -n "$run" ] && break
+          test "$CONFIRM" = "reset development"
+          "$RUNNER_TEMP/edge-tools/node_modules/.bin/neon" branches reset "$DEVELOPMENT_BRANCH" --parent --project-id "$PROJECT_ID" > /dev/null
+      # A reset may finish even if the CLI fails to acknowledge it.
+      - name: Restore development Auth settings
+        if: always() && (steps.reset.outcome == 'success' || steps.reset.outcome == 'failure')
+        timeout-minutes: 5
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: |
+          for attempt in 1 2 3 4 5; do
+            if node scripts/development-auth-settings.mjs restore "$RUNNER_TEMP/development-auth.json"; then exit 0; fi
             sleep 5
           done
-          test -n "$run" || { echo '::error::The development deploy run did not start.'; exit 1; }
-          echo "Development deploy run $run."
-          gh run watch "$run" --exit-status --interval 30 > /dev/null
-      - name: Verify development functions and Auth settings
+          exit 1
+      - name: Redeploy production's revision to development
+        if: success() && inputs.confirm != 'check development'
+        env: *runtime
+        run: node scripts/development-runtime.mjs deploy
+      - name: Check secure account settings and all three unranked Daily games
+        if: success() && inputs.confirm != 'check development'
         shell: bash
-        env:
-          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
           set -euo pipefail
-          for slug in draftrunapi pack1growth pack1api; do
-            commit=$(curl -fsS --max-time 30 "https://$DEVELOPMENT_BRANCH-$slug.compute.c-5.us-east-2.aws.neon.tech/health?quick=1" \
-              | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).release_commit||""))')
-            test "$commit" = "$RELEASE_COMMIT" || { echo "::error::Development $slug is not on $RELEASE_COMMIT."; exit 1; }
-          done
+          flags=(--settle --expect-deletion-email=false "--expect-player-daily-selection=$DAILY" "--expect-player-daily-content=$CONTENT" "--expect-player-practice-difficulty=$PRACTICE")
+          node tests/secure-auth-release-smoke.mjs "$DEVELOPMENT_BRANCH" "$RELEASE_COMMIT" "${flags[@]}" "--expect-sponsorship-delivery=$SPONSORS" --expect-launch-recovery=false > /dev/null 2>&1 || { echo "::error::Secure account checks failed."; exit 1; }
+          node tests/release-functions-smoke.mjs "$DEVELOPMENT_BRANCH" "$RELEASE_COMMIT" "${flags[@]}" --daily > /dev/null 2>&1 || { echo "::error::Daily acceptance failed."; exit 1; }
+      - name: Verify development functions and Auth settings
+        env: *runtime
+        run: |
+          node scripts/development-runtime.mjs verify
           node scripts/development-auth-settings.mjs verify "$RUNNER_TEMP/development-auth.json"
-          echo "Development matches production's data and revision with its own Auth settings."
+          echo "Development runtime and sign-in settings verified."
