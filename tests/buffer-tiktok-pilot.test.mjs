@@ -22,7 +22,7 @@ function server({ duplicate = undefined, wrong = false, wrongStatus = false, fai
     if(name==='PilotAccount')return Response.json({data:{account:{organizations:[{id:'org'}]}}});
     if(name==='PilotChannels')return Response.json({data:{channels:[{id:'channel',name:wrong?'other':'@pack.one46',service:'tiktok',isDisconnected:false,isLocked:false}]}});
     if(name==='PilotPosts')return Response.json({data:{posts:{edges:duplicate?[{node:duplicate}]:[],pageInfo:{hasNextPage:false}}}});
-    if(name==='PilotAsset')return Response.json({data:{assets:[{id:'asset',type:'video',status:'ready',mimeType:'video/mp4'}]}});
+    if(name==='PilotAsset')return Response.json({data:{assets:{edges:[{node:{id:'asset',type:'video',status:'ready',mimeType:'video/mp4'}}]}}});
     assert.equal(name,'PilotDraft');
     assert.equal(variables.input.saveToDraft,true);
     assert.equal(variables.input.schedulingType,'automatic');

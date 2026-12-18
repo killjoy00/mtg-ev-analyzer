@@ -74,8 +74,9 @@ export async function draftPilot(video, token, { network = fetch, expectedDigest
     const asset = await upload.json();
     assert(asset.id && asset.type === 'video' && asset.status === 'ready', 'Buffer did not confirm uploaded video readiness');
     phase = 'video readback';
-    const { assets } = await graph('query PilotAsset($input: AssetsInput!) { assets(input: $input) { id status type mimeType } }', { input:{organizationId,ids:[asset.id]} });
-    assert(assets.length === 1 && assets[0].id === asset.id && assets[0].status === 'ready' && assets[0].type === 'video' && assets[0].mimeType === 'video/mp4', 'Uploaded video did not match Buffer readback');
+    const { assets } = await graph('query PilotAsset($input: AssetsInput!) { assets(input: $input) { edges { node { id status type mimeType } } } }', { input:{organizationId,ids:[asset.id]} });
+    const [readback] = assets.edges.map(edge => edge.node);
+    assert(assets.edges.length === 1 && readback.id === asset.id && readback.status === 'ready' && readback.type === 'video' && readback.mimeType === 'video/mp4', 'Uploaded video did not match Buffer readback');
     phase = 'unscheduled draft creation';
     const { createPost } = await graph('mutation PilotDraft($input: CreatePostInput!) { createPost(input: $input) { __typename ... on PostActionSuccess { post { ' + postFields + ' } } } }', {
       input: { channelId: id, text: caption, assets: [{ video: { id: asset.id } }], schedulingType: 'automatic',
