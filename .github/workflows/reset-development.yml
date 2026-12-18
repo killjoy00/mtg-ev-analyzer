@@ -108,15 +108,10 @@ jobs:
       # A reset may finish even if the CLI fails to acknowledge it.
       - name: Restore development Auth settings
         if: always() && (steps.reset.outcome == 'success' || steps.reset.outcome == 'failure')
-        timeout-minutes: 5
+        timeout-minutes: 8
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
-        run: |
-          for attempt in 1 2 3 4 5; do
-            if node scripts/development-auth-settings.mjs restore "$RUNNER_TEMP/development-auth.json"; then exit 0; fi
-            sleep 5
-          done
-          exit 1
+        run: node scripts/development-auth-settings.mjs restore "$RUNNER_TEMP/development-auth.json"
       - name: Redeploy production's revision to development
         if: success() && inputs.confirm != 'check development'
         env: *runtime
