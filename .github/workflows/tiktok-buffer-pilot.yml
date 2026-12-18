@@ -1,0 +1,37 @@
+name: Pack One TikTok draft pilot
+
+on:
+  push:
+    branches: [dot/tiktok-buffer-draft-pilot-20261218]
+    paths: [.github/workflows/tiktok-buffer-pilot.yml, scripts/shorts-v2/buffer-tiktok-pilot.mjs]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: packone-tiktok-buffer-dec18-single-pilot
+  cancel-in-progress: false
+
+jobs:
+  draft:
+    if: github.repository == 'killjoy00/mtg-ev-analyzer' && github.ref == 'refs/heads/dot/tiktok-buffer-draft-pilot-20261218'
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Download the existing rendered clip
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -fsSL --max-time 60 -H "Authorization: Bearer $GH_TOKEN" \
+            https://api.github.com/repos/killjoy00/mtg-ev-analyzer/actions/artifacts/17239067386/zip -o "$RUNNER_TEMP/packone.zip"
+          printf '%s  %s\n' dc651be237a8dad91bb5d878572f69ed01b81a35dccdb546dd75fcac36604c0c "$RUNNER_TEMP/packone.zip" | sha256sum -c --status
+          unzip -p "$RUNNER_TEMP/packone.zip" short.mp4 > "$RUNNER_TEMP/packone-pilot.mp4"
+      - name: Create and verify one unscheduled Buffer draft
+        env:
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+        run: node scripts/shorts-v2/buffer-tiktok-pilot.mjs "$RUNNER_TEMP/packone-pilot.mp4"
