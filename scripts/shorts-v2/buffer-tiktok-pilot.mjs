@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 
+// Pinned to the exact, already-rendered Dec. 18 clip used for the unscheduled pilot.
 export const pilotDigest = 'f8a7346a9abe56f4fe7ca0b87496fa77728501534c76b5dac478fbf303e6df10';
 const sha = value => createHash('sha256').update(value).digest('hex');
 const channelFingerprint = '148e5583e504085416084f57a4ead48ba6850c7acaef44b3ff33940d37ea1746';
