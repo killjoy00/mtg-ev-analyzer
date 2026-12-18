@@ -1,5 +1,5 @@
 import { useCallback, useRef } from 'react';
-import { AppState, Dimensions, type View } from 'react-native';
+import { AppState, Dimensions, Platform, type View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { readSession, subscribeSession } from '@/src/storage/session';
 import { observeInventory } from '@/src/api/sponsorships';
@@ -13,9 +13,13 @@ export function useInventoryAnchors() {
   const nodes=useRef<Record<string, View|null>>({});
   return {nodes, anchor:(slot:string)=>(node:View|null)=>{nodes.current[slot]=node;}};
 }
-export function Inventory({surface,nodes}:{surface:string;nodes:ReturnType<typeof useInventoryAnchors>['nodes']}) {
+type InventoryProps={surface:string;nodes:ReturnType<typeof useInventoryAnchors>['nodes']};
+export function Inventory(props:InventoryProps) {
+  if(config.screenshots.fixtures || (Platform?.OS!=='ios' && Platform?.OS!=='android'))return null;
+  return <NativeInventory {...props}/>;
+}
+function NativeInventory({surface,nodes}:InventoryProps) {
   useFocusEffect(useCallback(()=>{
-    if(config.screenshots.fixtures)return;
     const visit=visitId(),seen=new Set<string>(),since=new Map<string,number>();
     let live=true,started=false,busy=false;
     let identity: Awaited<ReturnType<typeof readSession>>=null;
@@ -45,6 +49,9 @@ export function Inventory({surface,nodes}:{surface:string;nodes:ReturnType<typeo
     const poll=()=>{if(!started||Object.keys(nodes.current).some(k=>nodes.current[k]&&!seen.has(k)))void sample().catch(()=>{});};
     const timer=setInterval(poll,350);
     const expiry=setTimeout(()=>clearInterval(timer),120000);
+    // Measurement should never keep a non-interactive runtime alive.
+    (timer as unknown as {unref?:()=>void}).unref?.();
+    (expiry as unknown as {unref?:()=>void}).unref?.();
     const reset=()=>{live=false;clearInterval(timer);clearTimeout(expiry);};
     const unsubscribe=subscribeSession(next=>{
       if(identity&&(identity.playerToken!==next?.playerToken||identity.accountToken!==next?.accountToken))reset();

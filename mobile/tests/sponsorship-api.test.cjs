@@ -13,7 +13,7 @@ function harness({enabled=true,platform='ios',current=session}={}){
   const prior=Module._load;
   Module._load=function(name,parent,main){
     if(name==='react-native')return {Platform:{OS:platform}};
-    if(name==='@/src/config')return {config:{sponsorshipsEnabled:enabled}};
+    if(name==='@/src/config')return {config:{sponsorshipsEnabled:enabled,screenshots:{fixtures:false}}};
     if(name==='@/src/storage/session')return {readSession:async()=>state.current};
     if(name==='@/src/api/client')return {requestJson:async(path,opts)=>{state.calls.push({path,opts});return state.result;}};
     return prior.call(this,name,parent,main);
@@ -62,4 +62,17 @@ test('presenting home requires matching verified header and banner; leaderboard 
  assert.equal(partial.home_banner.presentation,undefined);
  assert.equal(h.validSponsor({...leaderboard,presentation:{...banner.presentation,mobile_banner_path:'https://tracking.invalid/x.png'}},'leaderboard'),false);
  assert.match(h.sponsorExplanation('leaderboard'),/leaderboard/);
+});
+test('native passive visit and visibility use one visit even when paid delivery is disabled',async()=>{
+ const h=harness({enabled:false});
+ await h.observeInventory(session,'home',view_id,[]);
+ await h.observeInventory(session,'home',view_id,['home_banner']);
+ assert.equal(h.state.calls.length,2);
+ const params=h.state.calls.map(c=>new URL(c.path,'https://example.invalid').searchParams);
+ assert.ok(params.every(p=>p.get('observe')===view_id));
+ assert.equal(params[0].has('visible'),false);
+ assert.equal(params[1].get('visible'),'home_banner');
+ h.state.current=null;
+ await h.observeInventory(session,'leaderboard',view_id,[]);
+ assert.equal(h.state.calls.length,2);
 });
