@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {normalizeSettings,assertDevelopmentInvariants,client,restore,DEVELOPMENT_BRANCH,PRODUCTION_BRANCH} from '../scripts/development-auth-settings.mjs';
+import {normalizeSettings,assertDevelopmentInvariants,client,restore,restoreWhenReady,DEVELOPMENT_BRANCH,PRODUCTION_BRANCH} from '../scripts/development-auth-settings.mjs';
 
 const webhook={enabled:false,webhook_url:'https://hook.example/webhook',enabled_events:['send.magic_link'],timeout_seconds:5};
 const development={domains:['https://a.example','https://preview.example'],allowLocalhost:true,webhook};
@@ -54,6 +54,30 @@ test('restore undoes a reset that copied production settings, then verifies',asy
   assert.equal(neon.state.webhook.enabled,false);
   for(const call of [['DELETE','/domains'],['POST','/domains'],['PATCH','/allow_localhost'],['PUT','/webhooks']])
     assert.ok(neon.calls.some(c=>c[0]===call[0]&&c[1]===call[1]),call.join(' '));
+});
+
+test('Auth recovery outlasts a delayed startup and resumes safely after a partial write',async()=>{
+  const neon=fakeNeon({...structuredClone(development),allowLocalhost:false,webhook:{...webhook,enabled:true}});
+  const waits=[];
+  let partial=false;
+  const fetcher=async(url,options)=>{
+    if(waits.length<7)return json({},422);
+    if(options.method==='PATCH'&&!partial){partial=true;return json({},503);}
+    return neon.fetcher(url,options);
+  };
+  const after=await restoreWhenReady(client({apiKey:'k',fetcher}),development,ms=>waits.push(ms));
+  assert.deepEqual(after,normalizeSettings(development));
+  assert.deepEqual(waits,Array(8).fill(10000));
+  assert.deepEqual(neon.calls.filter(([method])=>method!=='GET'),[['PUT','/webhooks'],['PATCH','/allow_localhost']]);
+});
+
+test('Auth recovery stops on persistent unavailability and immediately on a denied request',async()=>{
+  for(const [status,expected] of [[422,30],[403,0]]){
+    let waits=0;
+    const api=client({apiKey:'k',fetcher:async()=>json({},status)});
+    await assert.rejects(restoreWhenReady(api,development,()=>{waits++;}),new RegExp('HTTP '+status));
+    assert.equal(waits,expected);
+  }
 });
 
 test('restore writes nothing when development already matches',async()=>{

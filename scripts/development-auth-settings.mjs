@@ -49,7 +49,11 @@ export function client({fetcher=fetch,apiKey=process.env.NEON_API_KEY,branch=DEV
     const response=await fetcher(base+path,{method,redirect:'error',signal:AbortSignal.timeout(20000),
       headers:{accept:'application/json',authorization:'Bearer '+apiKey,...(body?{'content-type':'application/json'}:{})},
       ...(body?{body:JSON.stringify(body)}:{})});
-    if(!response.ok)throw Error(`Neon Auth ${method} ${path} failed with HTTP ${response.status}.`);
+    if(!response.ok){
+      const error=Error(`Neon Auth ${method} ${path} failed with HTTP ${response.status}.`);
+      error.retryable=[404,408,409,422,429].includes(response.status)||response.status>=500;
+      throw error;
+    }
     const text=await response.text();
     return text?JSON.parse(text):null;
   };
@@ -82,6 +86,19 @@ export async function restore(api,desired) {
   return after;
 }
 
+// Auth can still return 422 after the database reports it is ready.
+// Retry only the idempotent settings reconciliation. Never repeat the reset.
+export async function restoreWhenReady(api,desired,wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))) {
+  assertDevelopmentInvariants(desired);
+  for(let attempt=0;;attempt++){
+    try{return await restore(api,desired);}
+    catch(error){
+      if(attempt>=30||error.retryable===false)throw error;
+      await wait(10000);
+    }
+  }
+}
+
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url) {
   const [command,file]=process.argv.slice(2);
   try {
@@ -94,7 +111,7 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url) {
       console.log(`Development Auth settings captured (${settings.domains.length} trusted domains).`);
     } else {
       const desired=normalizeSettings(JSON.parse(fs.readFileSync(file,'utf8')));
-      if(command==='restore')await restore(api,desired);
+      if(command==='restore')await restoreWhenReady(api,desired);
       else if(!sameSettings(await api.read(),desired))throw Error('Development Auth settings differ from the pre-reset snapshot.');
       console.log(`Development Auth settings ${command==='restore'?'restored':'verified'}.`);
     }
