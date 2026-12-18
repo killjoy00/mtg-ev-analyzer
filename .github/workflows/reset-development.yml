@@ -46,6 +46,11 @@ jobs:
       - run: |
           node .github/scripts/install-wrangler-tool.mjs "$RUNNER_TEMP/edge-tools" neon@4.17.4 esbuild@0.28.2
           npm ci --ignore-scripts --no-audit --no-fund
+      - name: Confirm backup support before proceeding
+        run: |
+          neon="$RUNNER_TEMP/edge-tools/node_modules/.bin/neon"
+          "$neon" branches reset --help | grep -F -- '--preserve-under-name'
+          "$neon" branches set-expiration --help | grep -F -- '--expires-at'
       - name: Resolve the revision production runs
         shell: bash
         run: |
@@ -99,7 +104,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$CONFIRM" = "reset development"
-          "$RUNNER_TEMP/edge-tools/node_modules/.bin/neon" branches reset "$DEVELOPMENT_BRANCH" --parent --project-id "$PROJECT_ID" > /dev/null
+          "$RUNNER_TEMP/edge-tools/node_modules/.bin/neon" branches reset "$DEVELOPMENT_BRANCH" --parent --preserve-under-name "qa-before-$GITHUB_RUN_ID" --project-id "$PROJECT_ID" > /dev/null
       # A reset may finish even if the CLI fails to acknowledge it.
       - name: Restore development Auth settings
         if: always() && (steps.reset.outcome == 'success' || steps.reset.outcome == 'failure')
@@ -130,3 +135,13 @@ jobs:
           node scripts/development-runtime.mjs verify
           node scripts/development-auth-settings.mjs verify "$RUNNER_TEMP/development-auth.json"
           echo "Development runtime and sign-in settings verified."
+      # Never expire a recovery copy if deployment or verification failed.
+      - name: Retain the verified reset's backup for one day
+        if: success() && steps.reset.outcome == 'success'
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: |
+          set -euo pipefail
+          neon="$RUNNER_TEMP/edge-tools/node_modules/.bin/neon"
+          backup="qa-before-$GITHUB_RUN_ID"
+          "$neon" branches set-expiration "$backup" --project-id "$PROJECT_ID" --expires-at "$(date -u -d '+24 hours' +%Y-%m-%dT%H:%M:%SZ)" > /dev/null

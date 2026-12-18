@@ -85,7 +85,10 @@ test('only a fresh confirmed main dispatch may reset, with both release locks he
   assert.ok(order.every(i=>i>0),'every step is present');
   assert.deepEqual([...order].sort((a,b)=>a-b),order);
   assert.match(flow,/branches reset "\$DEVELOPMENT_BRANCH" --parent/);
-  assert.equal(flow.match(/branches reset/g).length,1);
+  assert.equal(flow.match(/branches reset "\$DEVELOPMENT_BRANCH"/g).length,1);
+  assert.ok(flow.includes('--parent --preserve-under-name "qa-before-$GITHUB_RUN_ID"'));
+  assert.ok(flow.indexOf('branches set-expiration "$backup"')>order.at(-1));
+  assert.ok(flow.includes("if: success() && steps.reset.outcome == 'success'"));
   assert.match(flow,/always\(\).*steps.reset.outcome == 'failure'/);
   assert.match(flow,/git merge-base --is-ancestor "\$\{commits\[0\]\}" origin\/main/);
   assert.match(flow,/--expect-deletion-email=false/);
