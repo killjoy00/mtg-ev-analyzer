@@ -47,9 +47,6 @@ function environment(value: string) { return dailyEnvironmentTitle(value); }
 function mode(value: string) {
   return ({ draft_run: 'Draft Run', cube: 'Powered Cube Run', full: 'Full Pack', top3: 'Top 3' } as Record<string, string>)[value] ?? value;
 }
-function playedDate(value: string) {
-  return readableDate(value) ?? value;
-}
 function challengeOutcomeLabel(outcome: CareerHistoryRow['outcome']) {
   return outcome === 'win' ? 'Beat shared score'
     : outcome === 'loss' ? 'Below shared score'
@@ -333,9 +330,9 @@ function PublicProfileRecord({ profileKey, pendingAction, pendingReportReason }:
         refreshing={state.refreshing} onRefresh={() => void load()}
         onEndReached={() => { if (!state.refreshing && !state.pageError && state.nextCursor) void history(state.nextCursor, requestId.current); }}
         onEndReachedThreshold={0.35}
-        renderItem={({ item }) => <View accessible accessibilityLabel={`${playedDate(item.played_at)}, ${historyDetail(item)}, score ${item.score}`} style={styles.historyRow}>
+        renderItem={({ item }) => <View accessible accessibilityLabel={[readableDate(item.played_at), historyDetail(item), `score ${item.score}`].filter(Boolean).join(', ')} style={styles.historyRow}>
           <View style={styles.historyCopy}>
-            <Text style={styles.rowTitle}>{playedDate(item.played_at)}</Text>
+            {readableDate(item.played_at) ? <Text style={styles.rowTitle}>{readableDate(item.played_at)}</Text> : null}
             <Text style={styles.meta}>{historyDetail(item)}</Text>
           </View>
           <Text style={styles.score}>{item.score}</Text>

@@ -6,6 +6,22 @@ The backend renews active account sessions in place, with 60 days of inactivity 
 
 [Website operations](WEBSITE-OPERATIONS.md) governs the Actions publisher, verification and rollback. The [public allowlist check](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/49603968503) passed on this revision. Backend, gateway, website, database and store releases require separate evidence. See the [mobile parity inventory](mobile-parity-inventory.md) for intentional platform differences and the [release registry](https://github.com/killjoy00/mobilereleases) for distribution status. Dated sections below are historical snapshots.
 
+## December 19, 2026: Profile dates and the combined iOS 1.9.1 / Android 101495 candidate
+
+One mobile build per platform carries the 3.3 cleanup ([#2239](https://github.com/killjoy00/mtg-ev-analyzer/pull/2239), [#2241](https://github.com/killjoy00/mtg-ev-analyzer/pull/2241)) and readable profile dates ([#2244](https://github.com/killjoy00/mtg-ev-analyzer/pull/2244), [#2246](https://github.com/killjoy00/mtg-ev-analyzer/pull/2246)). Store states below come from provider readback in the workflow logs, not from owner observation.
+
+| Item | State | Evidence |
+| --- | --- | --- |
+| Backend profile dates | **Live.** `played_at`, `by_set[].last_played_at` and `achievements[].earned_at` are ISO UTC with milliseconds. Growth and draft health reported `release_commit` `ce1bc3f`; a read-only check of public profiles returned only ISO values for all three fields. | [#2246](https://github.com/killjoy00/mtg-ev-analyzer/pull/2246) merge `a77c1ec`, [#2249](https://github.com/killjoy00/mtg-ev-analyzer/pull/2249), release [50529122950](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/50529122950) |
+| Exact-main RC | Passed all four stages on `a77c1ecb8363ea0143379aa63783323f6046401b`; manifest written after both native builds. | RC [50526938823](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/50526938823) |
+| Signed source | `e0ae91ddf067abb4df4e93c53dbc8d9f507d5801` ([#2248](https://github.com/killjoy00/mtg-ev-analyzer/pull/2248)); no `mobile/` change from the RC source. | |
+| iOS 1.9.1 / 101553 | Signed and uploaded; Apple processing `VALID` / `APP_STORE_ELIGIBLE`; internal TestFlight `IN_BETA_TESTING`; attached to the owner-created 1.9.1 version (`PREPARE_FOR_SUBMISSION`). No App Review submission was created. | TestFlight [50529190567](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/50529190567) |
+| Android 1.0 / 101495 | Play-signed bundle built. Exact Internal Testing readback committed and verified, with Android emulator checks passing. Production readback: `completed`, `committed=true`, previous version 101486, `submittedForGooglePlayReview=true`, country count unchanged at 177 with US and Canada preserved. | Signing [50529190618](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/50529190618), [#2250](https://github.com/killjoy00/mtg-ev-analyzer/pull/2250) Internal Testing [50531596718](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/50531596718), [#2251](https://github.com/killjoy00/mtg-ev-analyzer/pull/2251) Production [50533250128](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/50533250128) |
+| Superseded candidates | iOS 101551 and Android 101491 (source `aab0e30`, before [#2246](https://github.com/killjoy00/mtg-ev-analyzer/pull/2246)) were not released. 101491 went through Internal Testing only ([#2247](https://github.com/killjoy00/mtg-ev-analyzer/pull/2247), [50526158005](https://github.com/killjoy00/mtg-ev-analyzer/actions/runs/50526158005)). | |
+| Store submission | Android: in Google Play review. iOS: awaiting owner App Review submission. | |
+| Physical-device QA | Not performed (optional). Hermes and WebKit date parsing were not observed directly; unit and contract tests cover the date handling. | |
+| Forced update | Minimum supported versions were not changed. | |
+
 ## December 9, 2026: Same-day Daily leaderboard reconciliation
 
 **Live and verified.** An explicit same-Pacific-date validation request for an eligible completed Daily now anchors server-side reconciliation of that account's other completed fixed Daily first attempts. The existing single `validateDailyRunId` client contract remains compatible with installed web/iOS/Android clients. No new native build, grading change, Daily selection change, or ordinary retroactive guest ranking is required. The original stored results and any existing ranked scores are preserved.

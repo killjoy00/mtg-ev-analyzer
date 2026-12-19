@@ -156,7 +156,7 @@ if (deletionState==='deleted'||deletionState==='deleting') {
     if(patreonResult==='activate'||growth.hasPatreonActivationIntent()) {
       await growth.renderPatreonActivation({result:patreonResult==='activate'?null:patreonResult,source:patreonResult==='activate'?'welcome_note':'oauth_return'});
     } else {
-      const profiles=await import('./profile-product.mjs?v=36');
+      const profiles=await import('./profile-product.mjs?v=37');
       profiles.installProfileProductLayer();
       (await import('./profile-polish.mjs?v=7')).installProfilePolish();
       await profiles.renderMyProfile();
@@ -172,7 +172,7 @@ if (deletionState==='deleted'||deletionState==='deleting') {
     }
   } else if (params.has('profile')) {
     await identityReady;
-    (await import('./profile-product.mjs?v=36')).installProfileProductLayer();
+    (await import('./profile-product.mjs?v=37')).installProfileProductLayer();
   } else {
     await identityReady;
     await refreshPrimaryNav();

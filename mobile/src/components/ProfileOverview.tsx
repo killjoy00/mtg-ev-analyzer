@@ -12,17 +12,12 @@ import {
 } from '@/src/api/career';
 import { dailyEnvironmentTitle, type PracticeSet } from '@/src/api/draftRun';
 import { colors, spacing } from '@/src/theme';
+import { readableDate } from '@/src/readableDate';
 
 function environmentLabel(value: string) {
   return dailyEnvironmentTitle(value);
 }
 
-function shortDate(value: string) {
-  const date = new Date(value);
-  return Number.isNaN(date.valueOf())
-    ? value
-    : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-}
 
 function Stat({ label, value, half = false }: { label: string; value: string | number; half?: boolean }) {
   return (
@@ -176,9 +171,10 @@ export function ProfileOverview({ profile, publicView = false, pastRankings, par
           <View style={styles.performance}>
             {trend.map((row, index) => {
               const score = Math.max(0, Math.min(100, Number(row.score || 0)));
+              const date = readableDate(row.played_at, { year: false });
               return (
                 <View key={`${row.played_at}:${index}`} style={styles.performanceRow}>
-                  <Text style={styles.performanceDate}>{shortDate(row.played_at)}</Text>
+                  <Text style={styles.performanceDate}>{date ?? ''}</Text>
                   <View style={styles.performanceTrack}><View style={[styles.performanceFill, { width: `${score}%` as `${number}%` }]} /></View>
                   <Text style={styles.performanceScore}>{score}</Text>
                 </View>
@@ -189,10 +185,11 @@ export function ProfileOverview({ profile, publicView = false, pastRankings, par
           <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={styles.performanceColumns}>
             {trend.map((row, index) => {
               const score = Math.max(0, Math.min(100, Number(row.score || 0)));
-              return <View key={`${row.played_at}:${index}`} accessible accessibilityLabel={`${shortDate(row.played_at)}, score ${score}`} style={styles.performanceColumn}>
+              const date = readableDate(row.played_at, { year: false });
+              return <View key={`${row.played_at}:${index}`} accessible accessibilityLabel={date ? `${date}, score ${score}` : `Score ${score}`} style={styles.performanceColumn}>
                 <Text style={styles.columnScore}>{score}</Text>
                 <View style={styles.columnTrack}><View style={[styles.columnFill, { height: `${Math.max(8, score)}%` as `${number}%` }]} /></View>
-                <Text style={styles.columnDate}>{shortDate(row.played_at)}</Text>
+                {date ? <Text style={styles.columnDate}>{date}</Text> : null}
               </View>;
             })}
           </ScrollView>

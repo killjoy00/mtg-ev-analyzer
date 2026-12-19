@@ -98,7 +98,10 @@ test('native Inventory recovers from hung measureInWindow, memoizes anchors, and
  }finally{Module._load=prior;}
  const {Inventory,useInventoryAnchors,measureNode}=mod.exports;
  // 1. measureNode resolves null instead of hanging forever when measureInWindow drops its callback.
- assert.equal(await measureNode({measureInWindow(){}},20),null);
+ // Its fallback timer is unref()'d by design; hold a referenced timer so Node
+ // (22 and later) keeps the event loop alive until that timer fires.
+ const keepAlive=setInterval(()=>{},1000);
+ try{assert.equal(await measureNode({measureInWindow(){}},20),null);}finally{clearInterval(keepAlive);}
  assert.deepEqual(await measureNode({measureInWindow(cb){cb(0,10,100,50);}},20),{x:0,y:10,w:100,h:50});
  // 2. useInventoryAnchors returns stable ref callbacks across renders and Inventory reuses visit across remounts.
  const anchorRefs=[];

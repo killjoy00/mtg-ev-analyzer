@@ -62,7 +62,7 @@ test('public profiles keep the record line and no personal empty-state card', as
 
 test('private Recent scores is one compact horizontal chart of the last ten games', async () => {
   const record = profile({});
-  record.trend = Array.from({ length: 12 }, (_, i) => ({ played_at: '2026-11-01', score: i + 50, set_id: 'mixed', mode: 'draft_run' }));
+  record.trend = Array.from({ length: 12 }, (_, i) => ({ played_at: '2026-11-01T12:00:00.000Z', score: i + 50, set_id: 'mixed', mode: 'draft_run' }));
   let root;
   await act(async () => { root = TestRenderer.create(React.createElement(ProfileOverview, { profile: record })); });
   const chart = root.root.findAll(node => node.type === 'ScrollView' && node.props.horizontal)[0];
