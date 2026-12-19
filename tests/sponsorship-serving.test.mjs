@@ -245,3 +245,18 @@ test('createActivityTracker enforces 30s inactivity window, 300s cap, and visibi
  tracker.visibility(false);now+=12400;tracker.report();
  assert.deepEqual(reported,[30,300,12]);
 });
+test('campaign versions use distinct reach and withhold the entire version breakdown for a small audience',async()=>{
+ const stat=n=>({eligible:2*n,rendered:2*n,viewable:n,clicks:1,reached:n,measured_ids:n});
+ const run=n=>sponsorshipReport(async sql=>{
+   assert.match(sql,/GROUP BY revision/);
+   return {rows:[{totals:stat(21),breakdown:[],versions:[{revision:'10',...stat(n)},{revision:'2',...stat(20)}]}]};
+ },id,id);
+ const report=await run(10);
+ assert.deepEqual(report.shareable.versions.map(v=>v.revision),[2,10]);
+ assert.equal(report.shareable.versions[1].ctr_rendered,5);
+ assert.equal(report.shareable.totals.reached,21);
+ const small=await run(9);
+ assert.equal(small.versions.length,2);
+ assert.deepEqual(small.shareable.versions,[]);
+ assert.equal(small.shareable.versions_suppressed,true);
+});

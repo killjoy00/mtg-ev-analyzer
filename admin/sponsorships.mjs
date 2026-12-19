@@ -98,12 +98,15 @@ export function sponsorReportHtml(campaign,shareable){
   const social=(Array.isArray(shareable.social)?shareable.social:[]).filter(r=>['bluesky','youtube'].includes(r.channel)&&r.complete===true&&r.status==='available'&&Number.isSafeInteger(r.publications)&&r.publications>0);
   const rows=shareable.breakdown_suppressed?[]:Array.isArray(shareable.breakdown)?shareable.breakdown:[];
   if(rows.some(r=>!Number.isSafeInteger(r.measured_ids)||r.measured_ids<10))throw Error('Small groups are not exportable.');
+  const versions=shareable.versions_suppressed?[]:shareable.versions??[];
+  if(versions.some(v=>!Number.isSafeInteger(v.revision)||v.revision<1||!Number.isSafeInteger(v.measured_ids)||v.measured_ids<10))throw Error('Invalid campaign version for export.');
   const t=shareable.totals;
   const stats=[['Rendered impressions',num(t.rendered)],['Viewable impressions',num(t.viewable)],['Unique tracked reach',num(t.reached)],['Clicks',num(t.clicks)],['CTR',ctr(t.ctr_rendered)]];
   const headers=['Placement','Platform','Rendered','Viewable','Reach','Clicks','CTR'];
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pack One sponsorship report</title><style>body{font:15px/1.55 system-ui,sans-serif;color:#101820;max-width:920px;margin:36px auto;padding:0 24px}h1,h2{color:#1e4d7a}h1{margin-bottom:4px}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;margin:24px 0}.metric{border:1px solid #d5dbe1;padding:14px}.metric strong{display:block;font-size:25px}table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:left;padding:8px;border-bottom:1px solid #d5dbe1}th{background:#edf1f5}small{color:#5f6770}@media print{body{margin:0;padding:0}.metric,tr{break-inside:avoid}}</style></head><body><h1>Pack One · Sponsorship report</h1><h2>'+esc(campaign.sponsor)+'</h2><p>Campaign dates: '+esc(formatDate(campaign.starts_at))+' – '+esc(formatDate(campaign.ends_at))+'</p><p>Measured activity through '+esc(formatDate(new Date()))+' (report generated). This is a snapshot, not a forecast.</p><div class="metrics">'+stats.map(([label,value])=>'<div class="metric">'+esc(label)+'<strong>'+esc(value)+'</strong></div>').join('')+'</div>'+
     (rows.length?'<h2>Placement and platform breakdown</h2><table><thead><tr>'+headers.map(h=>'<th scope="col">'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+[labels[r.placement]||r.placement,r.platform,num(r.rendered),num(r.viewable),num(r.reached),num(r.clicks),ctr(r.ctr_rendered)].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table>':shareable.breakdown_suppressed?'<p>Detailed placement/platform groups are withheld to protect small samples.</p>':'')+
-    ''+(social.length?'<h2>Featured social credit</h2><table><thead><tr><th>Channel</th><th>Verified public credits</th><th>Provider totals</th></tr></thead><tbody>'+social.map(r=>'<tr><th>'+esc(r.label)+'</th><td>'+num(r.publications)+'</td><td>'+esc(socialMetricSummary(r))+'</td></tr>').join('')+'</tbody></table><p>Provider lifetime counts on credited public posts, not ad impressions or unique audience. Public caption credit is verified; individual image exposure is not.</p>':'')+'<h2>Measurement</h2><p>Rendered impressions are client-confirmed displays. Viewability is an estimated display of at least 50% for one second. Unique tracked reach counts distinct player IDs with a viewable impression, not unique people; placement and platform reach can overlap. Clicks are deduplicated link activations; CTR is clicks divided by rendered impressions. Unmeasured activity is not estimated.</p></body></html>';
+    (versions.length>1?'<h2>Campaign versions</h2><p>Edits to artwork, links or other settings can start a new version. A player may see more than one version.</p><table><thead><tr>'+['Version',...headers.slice(2)].map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+versions.map(v=>'<tr>'+[num(v.revision),num(v.rendered),num(v.viewable),num(v.reached),num(v.clicks),ctr(v.ctr_rendered)].map(value=>'<td>'+esc(value)+'</td>').join('')+'</tr>').join('')+'</tbody></table>':shareable.versions_suppressed?'<p>Campaign versions are withheld to protect small samples.</p>':'')+
+    (social.length?'<h2>Featured social credit</h2><table><thead><tr><th>Channel</th><th>Verified public credits</th><th>Provider totals</th></tr></thead><tbody>'+social.map(r=>'<tr><th>'+esc(r.label)+'</th><td>'+num(r.publications)+'</td><td>'+esc(socialMetricSummary(r))+'</td></tr>').join('')+'</tbody></table><p>Provider lifetime counts on credited public posts, not ad impressions or unique audience. Public caption credit is verified; individual image exposure is not.</p>':'')+'<h2>Measurement</h2><p>Rendered impressions are client-confirmed displays. Viewability is an estimated display of at least 50% for one second. Unique tracked reach counts distinct player IDs with a viewable impression, not unique people; placement and platform reach can overlap. Clicks are deduplicated link activations; CTR is clicks divided by rendered impressions. Unmeasured activity is not estimated.</p></body></html>';
 }
 function campaignProgress(row,now=Date.now()){
   const start=Date.parse(row.starts_at),end=Date.parse(row.ends_at);
@@ -164,6 +167,19 @@ export async function renderSponsorships(root,request,{isCurrent=()=>true}={}){
         const tr=node('tr');for(const v of [labels[r.placement]||r.placement,r.platform,r.eligible,r.rendered,r.viewable,r.clicks,r.reached,r.ctr_rendered==null?'—':r.ctr_rendered.toFixed(2)+'%'])tr.append(node('td',String(v)));body.append(tr);
       }
       table.append(body);const scroll=node('div',null,{class:'scroll'});scroll.append(table);report.append(scroll);
+      if(data.versions?.length){
+        report.append(node('h3','Campaign versions'),node('p','Edits to artwork, links or other settings can start a new version. Reach can overlap across versions.'));
+        const grid=node('table'),header=node('tr');
+        for(const label of ['Version','Rendered','Viewable','Reach','Clicks','CTR'])header.append(node('th',label,{scope:'col'}));
+        grid.append(header);
+        for(const v of data.versions){
+          const tr=node('tr');
+          for(const value of [v.revision,v.rendered,v.viewable,v.reached,v.clicks])tr.append(node('td',value==null?'Unavailable':value.toLocaleString('en-US')));
+          tr.append(node('td',v.ctr_rendered==null?'—':v.ctr_rendered.toFixed(2)+'%'));grid.append(tr);
+        }
+        const wrap=node('div',null,{class:'scroll'});wrap.append(grid);report.append(wrap);
+        if(data.shareable?.versions_suppressed)report.append(node('p','Small version groups are withheld from sponsor exports.'));
+      }
       report.append(node('h3','Featured social credit'));
       if(!data.social?.scope?.length)report.append(node('p','No featured social channels reserved for this campaign.'));
       else {
@@ -229,6 +245,15 @@ export async function renderSponsorships(root,request,{isCurrent=()=>true}={}){
     const upload=node('input',null,{type:'file',accept:'image/png,image/jpeg,image/webp'});
     upload.required=!logo.value;uploadLabel.append(upload);form.append(uploadLabel);
     const logoStatus=node('span',logo.value?'Logo saved':'Choose an approved logo.');uploadLabel.append(logoStatus);
+    const hosted=field(form,'Or use a published logo path','hosted_logo',logo.value.startsWith('/assets/sponsors/')?logo.value:'',{required:false,max:140});
+    const previousLogo=logo.value.startsWith('data:')?logo.value:'';
+    hosted.addEventListener('input',()=>{
+      const path=hosted.value.trim();
+      const valid=/^\/assets\/sponsors\/[a-z0-9][a-z0-9_-]{0,110}\.(png|webp|jpg|jpeg)$/.test(path);
+      hosted.setCustomValidity(path&&!valid?'Enter a published Pack One logo path.':'');
+      upload.value='';logo.value=valid?path:previousLogo;upload.required=!logo.value;
+      logoStatus.textContent=valid?'Using published logo':previousLogo?'Using saved logo':'Choose an approved logo.';
+    });
     let logoRead=0;
     upload.addEventListener('change',async()=>{
       const ticket=++logoRead,file=upload.files?.[0];
@@ -249,7 +274,7 @@ export async function renderSponsorships(root,request,{isCurrent=()=>true}={}){
           }
           if(url.length>65536||!url.startsWith('data:image/png;base64,'))throw Error('Logo is too large after conversion.');
           if(!alive()||ticket!==logoRead||!form.isConnected)return;
-          logo.value=url;upload.required=false;logoStatus.textContent='New logo ready';displayPreview(preview,collectCreative());
+          hosted.value='';hosted.setCustomValidity('');logo.value=url;upload.required=false;logoStatus.textContent='New logo ready';displayPreview(preview,collectCreative());
         }finally{bitmap.close();}
       }catch(error){if(alive()&&ticket===logoRead){logoStatus.textContent=error.message||'Could not read logo.';upload.value='';upload.required=!logo.value;}}
       finally{if(alive()&&ticket===logoRead)setBusy(false);}

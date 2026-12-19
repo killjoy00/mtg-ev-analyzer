@@ -65,6 +65,17 @@ async function checkSponsorshipEditor(browser){
     await page.getByRole('combobox',{name:'Campaign package'}).selectOption('all');
     await page.getByRole('button',{name:'New draft',exact:true}).click();
     assert.equal(await price.inputValue(),'99.00');
+    await page.getByRole('combobox',{name:'Campaign package'}).selectOption('presenting');
+    await page.getByRole('button',{name:'New draft',exact:true}).click();
+    const logo=page.getByLabel('Or use a published logo path');
+    await logo.fill('https://example.com/remote.png');
+    assert.equal(await logo.evaluate(input=>input.checkValidity()),false);
+    await logo.fill('/assets/sponsors/fixture.png');
+    assert.equal(await logo.evaluate(input=>input.checkValidity()),true);
+    assert.equal(await page.locator('input[name=logo_path]').inputValue(),'/assets/sponsors/fixture.png');
+    assert.equal(await page.locator('input[type=file]').evaluate(input=>input.required),false);
+    await logo.fill('');
+    assert.equal(await page.locator('input[type=file]').evaluate(input=>input.required),true);
     assert.deepEqual(errors,[]);
   }finally{await context.close();}
 }

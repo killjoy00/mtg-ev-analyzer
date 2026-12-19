@@ -7,6 +7,16 @@ import {sponsorSocialCredit} from '../worker/social-sponsorship-report.mjs';
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const CHANNELS=['bluesky','youtube'];
 const safeName=value=>typeof value==='string'&&value.length>=1&&value.length<=80&&value.trim()===value&&!/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/u.test(value);
+// A separate reviewed social release when the existing repository variable
+// is unset. Explicit operator settings (including an emergency stop) win.
+export function socialReleaseSetting(value,override){
+ if(override)return override==='true';
+ if(!value||typeof value!=='object'||Array.isArray(value))throw Error('Invalid social release setting.');
+ if(value.enabled===false&&Object.keys(value).length===1)return false;
+ if(value.enabled===true&&Object.keys(value).sort().join(',')==='approval,enabled'&&
+    typeof value.approval==='string'&&value.approval.trim()&&value.approval.length<=300)return true;
+ throw Error('Social delivery requires separate owner approval.');
+}
 export function socialSponsorshipRequested(env=process.env){
  return env.PACKONE_SOCIAL_SPONSORSHIP_ENABLED==='true';
 }

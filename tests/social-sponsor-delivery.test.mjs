@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {selectSocialSponsor,readSocialSponsor,creditedQuestion,creditedYoutubeMetadata,matchesQuestionCopy} from '../scripts/social-sponsor-delivery.mjs';
+import {socialReleaseSetting,selectSocialSponsor,readSocialSponsor,creditedQuestion,creditedYoutubeMetadata,matchesQuestionCopy} from '../scripts/social-sponsor-delivery.mjs';
 import {motionScenes,motionGraphic,addSocialCredit} from '../scripts/render-social-motion-review.mjs';
 import {editorialPlan} from '../scripts/social-editorial.mjs';
 import {graphemes} from '../scripts/featured-debate.mjs';
@@ -93,4 +93,17 @@ test('protected provider verification returns only sanitized status, not private
  assert.doesNotMatch(JSON.stringify(data),/1234|private|fixture/);
  const off=await verifySocialReporting({env:{},now,shortReport:()=>{throw Error('unexpected')},inventoryReport:()=>{throw Error('unexpected')}});
  assert.ok(Object.values(off).every(v=>v==='not_configured'));
+});
+
+test('social delivery stays separate with an explicit stop and no sponsored artifact',()=>{
+ const approved={enabled:true,approval:'Owner-approved test release'};
+ assert.equal(socialReleaseSetting({enabled:false},''),false);
+ assert.equal(socialReleaseSetting(approved,''),true);
+ assert.equal(socialReleaseSetting(approved,'false'),false);
+ assert.equal(socialReleaseSetting({enabled:false},'true'),true);
+ for(const value of [{enabled:true},{...approved,approval:' '},{...approved,partner:'private'}])
+   assert.throws(()=>socialReleaseSetting(value,''));
+ const workflow=readFileSync('.github/workflows/daily-social-post.yml','utf8');
+ assert.match(workflow,/vars\.PACKONE_SOCIAL_SPONSORSHIP_ENABLED != 'true' && steps\.credit\.outputs\.enabled == 'false'/);
+ assert.equal(typeof socialReleaseSetting(JSON.parse(readFileSync('.github/social-sponsorship.json','utf8')),''),'boolean');
 });
