@@ -115,7 +115,10 @@ let attachmentSkippedReason = null;
 // A VALID App Store-eligible build can reach existing internal TestFlight testers
 // without an editable App Store version record. Apple's current 1.0 review
 // state may prevent creation of 1.1 (HTTP 409); never mutate 1.0 as a workaround.
-if (version && ['PREPARE_FOR_SUBMISSION', 'READY_FOR_REVIEW'].includes(versionState)) {
+if (process.env.PACKONE_ASC_SKIP_STORE_ATTACHMENT === '1') {
+  attachmentSkippedReason = 'TestFlight-only request; App Store attachment not authorized.';
+  console.log(JSON.stringify({ buildNumber, attachmentSkippedReason }));
+} else if (version && ['PREPARE_FOR_SUBMISSION', 'READY_FOR_REVIEW'].includes(versionState)) {
   await asc(`/v1/appStoreVersions/${encodeURIComponent(version.id)}/relationships/build`, {
     method: 'PATCH',
     body: { data: { type: 'builds', id: build.id } },

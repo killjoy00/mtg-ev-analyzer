@@ -1,5 +1,6 @@
 import { appendFileSync } from 'node:fs';
 import { createPrivateKey, sign } from 'node:crypto';
+import { verifyTestFlightTrain } from './app-store-testflight-train.mjs';
 
 const issuerId = process.env.ASC_ISSUER_ID?.trim();
 const keyId = process.env.ASC_KEY_ID?.trim();
@@ -33,6 +34,18 @@ const signature = sign('sha256', Buffer.from(signingInput), {
   dsaEncoding: 'ieee-p1363',
 });
 const token = `${signingInput}.${base64url(signature)}`;
+
+if (process.env.PACKONE_ASC_PREFLIGHT_VERSION) {
+  const read = async (path) => {
+    const reply = await fetch(`https://api.appstoreconnect.apple.com${path}`, {
+      method: 'GET', headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!reply.ok) throw new Error(`App Store Connect train check failed: HTTP ${reply.status}`);
+    return reply.json();
+  };
+  const receipt = await verifyTestFlightTrain(read, appId, process.env.PACKONE_ASC_PREFLIGHT_VERSION);
+  console.log(JSON.stringify({ testFlightTrainPreflight: 'passed', ...receipt }));
+}
 
 const params = new URLSearchParams();
 params.set('filter[app]', appId);

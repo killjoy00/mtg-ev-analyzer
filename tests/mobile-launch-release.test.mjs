@@ -9,7 +9,7 @@ test('native source and intended store marketing versions stay aligned', () => {
   const app = JSON.parse(read('mobile/app.json'));
   const release = JSON.parse(read('mobile/store-release.json'));
   assert.equal(app.expo.version, '1.0');
-  assert.equal(release.appStoreVersion, '1.9');
+  assert.equal(release.appStoreVersion, '1.9.1');
   assert.equal(release.playVersionName, '1.0');
   assert.equal(app.expo.version, release.playVersionName);
 
@@ -172,7 +172,11 @@ test('store workflows cannot publish or use store credentials from arbitrary ref
 
   const ios = read('.github/workflows/ios-testflight.yml');
   const iosRequest = JSON.parse(read('.github/testflight-release-request.json'));
-  assert.deepEqual(Object.keys(iosRequest).sort(), ['operation','reason']);
+  assert.ok([
+    JSON.stringify(['operation','reason']),
+    JSON.stringify(['operation','reason','testflight_only']),
+  ].includes(JSON.stringify(Object.keys(iosRequest).sort())));
+  assert.ok(iosRequest.testflight_only === undefined || iosRequest.testflight_only === true);
   assert.equal(iosRequest.operation, 'upload-testflight-app-store-eligible');
   assert.equal(typeof iosRequest.reason, 'string');
   assert.ok(iosRequest.reason.trim().length > 0);
@@ -341,6 +345,8 @@ test('store workflows cannot publish or use store credentials from arbitrary ref
   assert.match(iosFinalize, /APP_STORE_ELIGIBLE/);
   assert.match(iosFinalize, /INTERNAL_ONLY/);
   assert.match(iosFinalize, /relationships\/build/);
+  assert.match(iosFinalize, /PACKONE_ASC_SKIP_STORE_ATTACHMENT === '1'[\s\S]*App Store attachment not authorized[\s\S]*else if[\s\S]*relationships\/build/);
+  assert.match(ios, /PACKONE_ASC_PREFLIGHT_VERSION=/);
   assert.match(iosFinalize, /reviewSubmissionCreated: false/);
   assert.match(iosFinalize, /internalBuildState !== 'IN_BETA_TESTING'/);
   assert.match(iosFinalize, /groupListComplete !== true/);
