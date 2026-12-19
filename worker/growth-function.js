@@ -50,6 +50,8 @@ import {handleMobileVersionCheck} from './mobile-version.mjs';
 import {APPLE_NATIVE_CLIENT_ID,APPLE_REDIRECT_URI,APPLE_WEB_CLIENT_ID,appleAuthorizeUrl,appleConfigured,markApplePasswordEstablished,resolveAppleAccount,revokeAppleAuthorization,sanitizeAppleFirstName,storeAppleRefreshToken,verifyAppleAuthorization} from './apple-auth.mjs';
 const ACCOUNT_CONFIG=accountRuntimeConfig();
 const ALLOWED_ORIGINS=ACCOUNT_CONFIG.allowedOrigins;
+// The Neon transport returns PostgreSQL's raw text, not an ISO timestamp.
+const PROFILE_PLAYED_AT_SQL = `to_char(played_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS played_at`;
 const TOKEN_PREFIX = 'p1_';
 const NEON_AUTH_BASE=ACCOUNT_CONFIG.authBase;
 const ACCOUNT_RETURN='https://packone.pro/';
@@ -497,9 +499,9 @@ async function buildProfile(playerId, meta, { own = false } = {}) {
         SELECT id,played_at,set_id,mode,score,grade,is_daily,outcome,true standard
         FROM game_results WHERE player_id=$1::uuid AND ${standardGameResultSql()} ORDER BY id DESC LIMIT 30
       )
-      SELECT id::text cursor,played_at,set_id,mode,score,grade,is_daily,outcome,standard
+      SELECT id::text cursor,${PROFILE_PLAYED_AT_SQL},set_id,mode,score,grade,is_daily,outcome,standard
       FROM (SELECT * FROM recent UNION SELECT * FROM standard_recent) combined_results ORDER BY id DESC`:
-      `SELECT id::text cursor,played_at,set_id,mode,score,grade,is_daily,outcome,true standard
+      `SELECT id::text cursor,${PROFILE_PLAYED_AT_SQL},set_id,mode,score,grade,is_daily,outcome,true standard
        FROM game_results WHERE player_id=$1::uuid AND ${standardGameResultSql()} ORDER BY id DESC LIMIT 30`,
       [playerId],
     ),
@@ -633,14 +635,14 @@ async function historyPage(playerId, cursor, limit = 25, {own=true}={}) {
   const safeCursor = /^\d+$/.test(String(cursor || '')) ? String(cursor) : null;
   const result = safeCursor
     ? await query(
-      `SELECT id::text cursor,played_at,set_id,mode,score,grade,is_daily,outcome,${own?standardGameResultSql():'true'} standard
+      `SELECT id::text cursor,${PROFILE_PLAYED_AT_SQL},set_id,mode,score,grade,is_daily,outcome,${own?standardGameResultSql():'true'} standard
        FROM game_results
        WHERE player_id=$1::uuid AND id<$2::bigint${own?'':' AND '+standardGameResultSql()}
        ORDER BY id DESC LIMIT $3::int`,
       [playerId, safeCursor, safeLimit],
     )
     : await query(
-      `SELECT id::text cursor,played_at,set_id,mode,score,grade,is_daily,outcome,${own?standardGameResultSql():'true'} standard
+      `SELECT id::text cursor,${PROFILE_PLAYED_AT_SQL},set_id,mode,score,grade,is_daily,outcome,${own?standardGameResultSql():'true'} standard
        FROM game_results
        WHERE player_id=$1::uuid${own?'':' AND '+standardGameResultSql()}
        ORDER BY id DESC LIMIT $2::int`,

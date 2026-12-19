@@ -549,11 +549,23 @@ try {
   assert.equal((await fixtureQuery('SELECT count(*) n FROM game_result_environments WHERE game_result_id=$1::bigint',[resultRows.rows[0].cursor])).rows[0].n,'0');
   assert.deepEqual((await fixtureQuery("SELECT event_name FROM analytics_events WHERE player_id=$1::uuid AND event_props->>'run_id'=$2 ORDER BY event_name",[player.playerId,filteredId])).rows,[{event_name:'custom_practice_completed'}]);
   assert.deepEqual(await statsResponse(),statsBefore,'All standard stats, including legacy recent form, remain unchanged');
+  const expectedPlayedAt='2026-09-27T00:13:12.987Z';
+  // Real PostgreSQL raw timestamptz uses a space and +00, which native Date parsers can reject.
+  await fixtureQuery("UPDATE game_results SET played_at='2026-09-26 17:43:12.987654-06:30'::timestamptz WHERE id=$1::bigint",[resultRows.rows[0].cursor]);
   const profileAfter=await profileResponse();
+  assert.equal(profileAfter.recent.find(row=>row.cursor===resultRows.rows[0].cursor)?.played_at,expectedPlayedAt,'Recent list emits portable ISO UTC');
+  assert.ok(profileAfter.trend.length>0,'Standard trend fixture exists');
+  for(const row of profileAfter.trend)assert.equal(new Date(row.played_at).toISOString(),row.played_at,'Trend emits portable ISO UTC');
   for(const key of ['summary','by_set','by_mode','trend','achievements'])assert.deepEqual(profileAfter[key],profileBefore[key],key+' remains unchanged');
   const historyResponse=await fetch('https://api-preview.packone.pro/growth/v1/profile/history');
   assert.equal(historyResponse.status,200);
-  assert.ok((await historyResponse.json()).rows.some(row=>row.cursor===resultRows.rows[0].cursor&&row.custom_practice===true),'Owner still sees and can identify the completed Custom Practice run');
+  const historyRow=(await historyResponse.json()).rows.find(row=>row.cursor===resultRows.rows[0].cursor);
+  assert.equal(historyRow?.custom_practice,true,'Owner still sees and can identify the completed Custom Practice run');
+  assert.equal(historyRow?.played_at,expectedPlayedAt,'History emits portable ISO UTC');
+  const cursor=(BigInt(resultRows.rows[0].cursor)+1n).toString();
+  const pagedHistory=await fetch('https://api-preview.packone.pro/growth/v1/profile/history?cursor='+cursor);
+  assert.equal(pagedHistory.status,200);
+  assert.equal((await pagedHistory.json()).rows.find(row=>row.cursor===resultRows.rows[0].cursor)?.played_at,expectedPlayedAt,'Cursor page uses the same date shape');
   // Fill the recent-history limit entirely with Custom Practice. One profile
   // request must still retrieve the prior thirty standard trend points.
   const extraIds=Array.from({length:31},()=>crypto.randomUUID());
