@@ -1,6 +1,6 @@
 {
   "operation": "deploy-secure-auth",
-  "reason": "Owner authorized the Recent Games Invalid Date fix in #2244. Deploy the tested ISO UTC formatting fix for My Pack One game timestamps. Preserve existing release settings and workflows; no new migration, data cleanup, analytics change, feature flag change, or mobile store release.",
+  "reason": "Owner authorized the protected backend release for #2246 at a77c1ecb8363ea0143379aa63783323f6046401b. Deploy the tested ISO UTC formatting for profile by_set last_played_at and achievements earned_at, matching the #2244 played_at format. Preserve existing release settings and workflows; no new migration, data cleanup, analytics change, feature flag change, or mobile store release.",
   "google_play": "checkout",
   "player_daily_selection": "on",
   "player_daily_content": "on"
