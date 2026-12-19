@@ -1,4 +1,5 @@
 {
   "operation": "upload-testflight-app-store-eligible",
-  "reason": "Owner authorized December 14 coordinated mobile release with Flashback Draft support (#2178) and native banner lifecycle and sponsor-priority improvements (#2179). Exact-main RC run 49414324881 passed all four stages at e0fb00eb6449640ca844d1e34354d7d938973536; fresh manifest artifact 16820617737. Require unchanged shipped inputs and green required checks through merge. Physical-device QA not performed (optional under #2132). Preserve existing approved consent, provider, sponsorship and protected monotonic allocation settings. iOS 1.9 TestFlight only. Verify VALID / APP_STORE_ELIGIBLE, existing internal group distribution and editable 1.9 attachment where permitted. Do not submit to App Review or release publicly."
+  "reason": "Owner requested Pack One iOS 1.9.1 TestFlight for #2231. Exact-main RC 50434542866 passed all four jobs at 6d69d845d16e74033e3732a8ab7b622c818614f3 with evidence artifact 17288422175. Preserve existing shipping inputs, provider, signing, consent and AdMob settings. Verify the Apple version train and package before signing and read back valid processing and existing internal beta availability. No App Store build attachment. Do not submit to App Review, change tester groups or release publicly.",
+  "testflight_only": true
 }
