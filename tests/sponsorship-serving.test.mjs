@@ -159,6 +159,74 @@ test('web installInventory reuses result visits across pick review, falls back h
  assert.ok(observers.every(o=>o.disconnected));
 });
 
+test('live delivery GET with visit records visit observation in one request and passive rejects visit',async()=>{
+ const writes=[];
+ const res=await handleSponsorshipServing(new Request('https://example.com/v1/sponsorships?surface=home&visit='+view),{
+  env:{PACK1_SPONSORSHIP_DELIVERY_ENABLED:'1'},player:async()=>id,clock:()=>now,uuid:()=>view,limit:async()=>{},query:async(sql,params)=>{
+   if(sql.includes('AS eligible FROM players'))return {rows:[{eligible:true}]};
+   if(sql.includes("'sponsor_placement_checked'")){writes.push({sql,params});return {rows:[]};}
+   if(sql.includes('SELECT to_jsonb(c) AS campaign'))return {rows:[{campaign}]};
+   if(sql.startsWith('WITH requested'))return {rows:[{view_id:view}]};
+   throw Error('Unexpected query');
+  }});
+ assert.equal(res.enabled,true);
+ assert.equal(res.creatives.home_banner.view_id,view);
+ assert.equal(writes.length,1);
+ assert.match(writes[0].sql,/'observation','visit'/);
+ assert.equal(writes[0].params[4],view);
+ await assert.rejects(
+  handleSponsorshipServing(new Request('https://example.com/v1/sponsorships?surface=home&observe='+view+'&visit='+view),{env:{},player:async()=>id,limit:async()=>{},query:async()=>({rows:[]})}),
+  /Invalid observation/,
+ );
+});
+
+test('web installInventory adopts a live delivery visit without duplicating visit GET and falls back on delivery failure',async()=>{
+ const {installInventory}=await import('../sponsorship-client.mjs');
+ const calls=[],observers=[];
+ const makeNode=(extra={})=>({isConnected:true,getClientRects:()=>[{}],...extra});
+ const datebar=makeNode(),lastCard=makeNode(),adSlot=makeNode({hidden:true});
+ const homeEl={querySelector:s=>s==='.daily-home-datebar'?datebar:null,querySelectorAll:()=>[],lastElementChild:lastCard};
+ const doc={
+  hidden:false,
+  defaultView:{crypto:{randomUUID:()=>id}},
+  querySelector:sel=>sel==='[data-daily-home]'?homeEl:sel==='[data-ad-slot="home"]'?adSlot:null,
+  addEventListener(){},removeEventListener(){},
+ };
+ class FakeObserver{
+  constructor(cb){this.cb=cb;this.nodes=[];observers.push(this);}
+  observe(node){this.nodes.push(node);}
+  disconnect(){}
+ }
+ let nextAdopted={visit:view,ok:Promise.resolve(true)};
+ const dispose1=installInventory(doc,{
+  sendRequest:p=>{calls.push(p);},
+  subscribe:fn=>{fn();return ()=>{};},
+  Observer:FakeObserver,dwellMs:5,batchMs:5,
+  takeDeliveryVisit:()=>{const x=nextAdopted;nextAdopted=null;return x;},
+ });
+ await new Promise(r=>setTimeout(r,20));
+ assert.equal(calls.length,0,'skips duplicate passive visit GET when live delivery succeeded');
+ const dateObs=observers.find(o=>o.nodes.includes(datebar));
+ dateObs.cb([{intersectionRatio:0.8}]);
+ await new Promise(r=>setTimeout(r,30));
+ assert.equal(calls.length,1);
+ assert.ok(calls[0].includes('observe='+view)&&calls[0].includes('visible=presenting_home'),'visible proxy uses the adopted delivery visit ID');
+ dispose1();
+ // Fallback when delivery returned enabled:false.
+ calls.length=0;
+ nextAdopted={visit:view,ok:Promise.resolve(false)};
+ const dispose2=installInventory(doc,{
+  sendRequest:p=>{calls.push(p);},
+  subscribe:fn=>{fn();return ()=>{};},
+  Observer:FakeObserver,dwellMs:5,batchMs:5,
+  takeDeliveryVisit:()=>{const x=nextAdopted;nextAdopted=null;return x;},
+ });
+ await new Promise(r=>setTimeout(r,20));
+ assert.equal(calls.length,1,'falls back to passive visit GET if delivery did not record');
+ assert.ok(calls[0].includes('observe='+view)&&!calls[0].includes('visible='));
+ dispose2();
+});
+
 test('createActivityTracker enforces 30s inactivity window, 300s cap, and visibility flushes',async()=>{
  const {createActivityTracker}=await import('../retention-events.mjs');
  let now=0;

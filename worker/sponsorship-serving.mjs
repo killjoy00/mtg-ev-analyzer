@@ -43,15 +43,17 @@ async function eligibility(request,query,player,options){
   const row=(await query("SELECT "+QA_SQL+" AS eligible FROM players p WHERE id=$1::uuid",[owner])).rows[0];
   return truth(row?.eligible)?{owner,allowed,state:account?sponsorshipPlacementState(membership):'eligible'}:null;
 }
-function requestSlots(url){
+function requestSlots(url,{allowVisit=false}={}){
   const keys=[...url.searchParams.keys()];
-  if(keys.some(k=>!['surface','run_id','layout'].includes(k))||new Set(keys).size!==keys.length)fail('Invalid sponsorship surface.');
-  const surface=url.searchParams.get('surface'),run=url.searchParams.get('run_id'),layout=url.searchParams.get('layout');
+  const allowed=allowVisit?['surface','run_id','layout','visit']:['surface','run_id','layout'];
+  if(keys.some(k=>!allowed.includes(k))||new Set(keys).size!==keys.length)fail('Invalid sponsorship surface.');
+  const surface=url.searchParams.get('surface'),run=url.searchParams.get('run_id'),layout=url.searchParams.get('layout'),visit=allowVisit?url.searchParams.get('visit'):null;
   if(layout!==null&&layout!==PRESENTING_LAYOUT)fail('Invalid sponsorship layout.');
+  if(visit!==null&&!UUID.test(visit))fail('Invalid observation.');
   const presenting=layout===PRESENTING_LAYOUT;
-  if(surface==='home'&&!run)return {surface,run:null,presenting};
-  if(surface==='leaderboard'&&!run&&presenting)return {surface,run:null,presenting};
-  if(surface==='result'&&UUID.test(run||''))return {surface,run,presenting};
+  if(surface==='home'&&!run)return {surface,run:null,presenting,visit};
+  if(surface==='leaderboard'&&!run&&presenting)return {surface,run:null,presenting,visit};
+  if(surface==='result'&&UUID.test(run||''))return {surface,run,presenting,visit};
   fail('Invalid sponsorship surface.');
 }
 async function allowedSlots(query,owner,scope){
@@ -72,7 +74,7 @@ export async function handleSponsorshipServing(request,{query,player,readJson,en
   if(passive){
     if(env.PACK1_INVENTORY_DISABLED==='1')return empty;
     const visit=url.searchParams.get('observe'), visible=url.searchParams.get('visible');
-    if(!UUID.test(visit)||url.searchParams.getAll('observe').length!==1||url.searchParams.getAll('visible').length>1)fail('Invalid observation.');
+    if(!UUID.test(visit)||url.searchParams.getAll('observe').length!==1||url.searchParams.getAll('visible').length>1||url.searchParams.has('visit'))fail('Invalid observation.');
     url.searchParams.delete('observe');url.searchParams.delete('visible');
     const scope=requestSlots(url);
     const check=await eligibility(request,query,player,{membership});
@@ -94,7 +96,7 @@ export async function handleSponsorshipServing(request,{query,player,readJson,en
   if(!decision)return {enabled:true,creatives:{},recorded:false};
   const {owner,allowed,state}=decision;
   if(method==='GET'){
-    const scope=requestSlots(url),slots=await allowedSlots(query,owner,scope);
+    const scope=requestSlots(url,{allowVisit:true}),slots=await allowedSlots(query,owner,scope);
     if(!slots.length)return {enabled:true,creatives:{}};
     await limit(query,owner,'sponsor_delivery',{limit:30,seconds:60});
     // Only the existing, authenticated ad-placement request measures this
@@ -103,8 +105,13 @@ export async function handleSponsorshipServing(request,{query,player,readJson,en
     // interferes with gameplay/creative selection.
     const platform=sponsorshipPlatform(request,env);
     try {
-      await query("INSERT INTO analytics_events(player_id,event_name,event_props) SELECT $1::uuid,'sponsor_placement_checked',jsonb_build_object('placement',slot,'platform',$3::text,'eligibility',$4::text) FROM jsonb_array_elements_text($2::jsonb) AS slots(slot)",
-        [owner,JSON.stringify(slots),platform,state]);
+      if(scope.visit&&env.PACK1_INVENTORY_DISABLED!=='1'){
+        await query("INSERT INTO analytics_events(player_id,event_name,event_props) SELECT $1::uuid,'sponsor_placement_checked',jsonb_build_object('placement',slot,'platform',$3::text,'eligibility',$4::text,'visit',$5::text,'observation','visit') FROM jsonb_array_elements_text($2::jsonb) AS slots(slot)",
+          [owner,JSON.stringify(slots),platform,state,scope.visit]);
+      }else{
+        await query("INSERT INTO analytics_events(player_id,event_name,event_props) SELECT $1::uuid,'sponsor_placement_checked',jsonb_build_object('placement',slot,'platform',$3::text,'eligibility',$4::text) FROM jsonb_array_elements_text($2::jsonb) AS slots(slot)",
+          [owner,JSON.stringify(slots),platform,state]);
+      }
     } catch { console.warn('Sponsorship placement measurement unavailable'); }
     if(!allowed)return {enabled:true,creatives:{},recorded:false};
     // Check all reservations for the exclusive layout, not just the requested surface.

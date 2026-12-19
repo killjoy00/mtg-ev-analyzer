@@ -64,12 +64,30 @@ export function sponsorExplanation(slot: string) {
   return (slot==='leaderboard'?'This sponsor booked leaderboard attribution.':slot==='presenting_home'?'This sponsor booked all three Dailies.':name ? 'This sponsor booked the '+name+' Daily placement.' : 'This sponsor booked the Daily home placement.')+' Pack One selects direct sponsorships by placement, campaign dates and ad-free membership eligibility, not your picks or activity on other companies’ sites.';
 }
 const platform = () => Platform.OS === 'ios' || Platform.OS === 'android' ? Platform.OS : undefined;
+// A transient correlation value, never an account identifier or credential.
+export function createVisitId(): string {
+  return globalThis.crypto?.randomUUID?.() ?? 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 16).toString(16));
+}
+type DeliveryVisit = { visit: string; at: number; session: MobileSession; ok: Promise<boolean> };
+const recentDeliveryVisits = new Map<string, DeliveryVisit>();
+export function consumeDeliveryVisit(session: MobileSession, surface: string, now = Date.now()): { visit: string; ok: Promise<boolean> } | null {
+  const entry = recentDeliveryVisits.get(surface);
+  if (!entry) return null;
+  recentDeliveryVisits.delete(surface);
+  if (now - entry.at > 5000 || !sponsorSessionMatches(entry.session, session)) return null;
+  return { visit: entry.visit, ok: entry.ok };
+}
 export async function loadSponsors(session: MobileSession, scope: 'home' | 'result' | 'leaderboard', runId?: string): Promise<SponsorCreatives> {
   if (!config.sponsorshipsEnabled || !platform() || (scope === 'result' && !UUID.test(runId || ''))) return {};
   if (!sponsorSessionMatches(await readSession(), session)) return {};
-  const response = await requestJson<{ enabled: boolean; creatives: SponsorCreatives }>('/draft/v1/sponsorships?surface='+scope+'&layout=presenting-v1'+(scope==='result'?'&run_id='+encodeURIComponent(runId!):''), {
-    mobileSessionToken: session.playerToken, mobileAccountToken: session.accountToken, sponsorPlatform: platform(), timeoutMs: 8000, credentials: 'omit',
-  });
+  const surface = scope === 'result' ? 'result:' + runId : scope;
+  const visit = createVisitId();
+  const pending = requestJson<{ enabled: boolean; creatives: SponsorCreatives }>(
+    '/draft/v1/sponsorships?surface='+scope+'&layout=presenting-v1'+(scope==='result'?'&run_id='+encodeURIComponent(runId!):'')+'&visit='+visit,
+    { mobileSessionToken: session.playerToken, mobileAccountToken: session.accountToken, sponsorPlatform: platform(), timeoutMs: 8000, credentials: 'omit' },
+  );
+  recentDeliveryVisits.set(surface, { visit, at: Date.now(), session, ok: pending.then(r => r?.enabled === true).catch(() => false) });
+  const response = await pending;
   if (!response?.enabled || !response.creatives || !sponsorSessionMatches(await readSession(), session)) return {};
   const creatives: SponsorCreatives = Object.fromEntries(Object.entries(response.creatives).filter(([slot, creative]) =>
     validSponsor(creative, slot) && (scope==='home' ? slot==='home_banner'||slot==='presenting_home'||slot.startsWith('format_home:')
