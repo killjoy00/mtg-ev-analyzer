@@ -11,9 +11,9 @@ function cleanOrigin(value: string) {
 }
 
 const resolvedEnvironment = environment();
-// A separately reviewed production build may prepare sponsorship clients
-// before the common server gate is enabled. Keep this off until that review.
-const productionSponsorshipsReviewed = false;
+// Production can request inventory. Only the separately approved server release
+// can issue placements. Preview fixtures must never contact live inventory.
+const productionSponsorshipsReviewed = true;
 const screenshotFixtures = process.env.EXPO_PUBLIC_PACKONE_SCREENSHOT_FIXTURES === '1';
 if (screenshotFixtures && resolvedEnvironment !== 'preview') {
   throw new Error('Store screenshot fixtures are allowed only in the preview mobile environment.');
