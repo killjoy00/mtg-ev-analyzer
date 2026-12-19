@@ -10,6 +10,7 @@ import { loadMobileCareer } from '@/src/api/career';
 import { loadProfileArchive, loadProfileCoverage } from '@/src/api/profileArchive';
 import { loadPublicProfile } from '@/src/api/publicProfile';
 import { useAppResume } from '@/src/hooks/useAppResume';
+import { readableDate } from '@/src/readableDate';
 import { activityScope, achievementProgress, archiveProgress, dailyKey, dailyStanding, environmentName, filterArchive } from '@/src/state/profileActivity';
 import type { ActivityScope, ActivityTab, ActivityTarget, ArchiveFilter } from '@/src/state/profileActivity';
 import { createProfileActivityController, initialProfileActivity } from '@/src/state/profileActivityController';
@@ -125,7 +126,7 @@ function ActivityRecord({ scope, initialTab }: { scope: ActivityScope; initialTa
                   {record && entry.played ? <>
                     <Text style={styles.body}>{record.games} games · {record.average_score.toFixed(1)} average · {record.best_score} best</Text>
                     {record.daily_games != null ? <Text style={styles.meta}>{record.daily_games} Daily games</Text> : null}
-                    {record.last_played_at ? <Text style={styles.meta}>Last played {record.last_played_at}</Text> : null}
+                    {readableDate(record.last_played_at) ? <Text style={styles.meta}>Last played {readableDate(record.last_played_at)}</Text> : null}
                   </> : <Text style={styles.body}>No recorded games in this environment.</Text>}
                   <Pressable accessibilityRole="button" accessibilityLabel={`View ${entry.name} set details`}
                     accessibilityState={{ expanded: expanded === entry.id }} onPress={() => setExpanded((previous) => previous === entry.id ? null : entry.id)} style={styles.button}>
@@ -162,7 +163,7 @@ function ActivityRecord({ scope, initialTab }: { scope: ActivityScope; initialTa
                 accessibilityValue={{ min: 0, max: 100, now: Math.round(progress) }} style={styles.track}>
                 <View style={[styles.fill, { width: `${progress}%` as `${number}%` }]} />
               </View> : null}
-              {item.earned_at ? <Text style={styles.meta}>Earned {item.earned_at}</Text> : null}
+              {readableDate(item.earned_at) ? <Text style={styles.meta}>Earned {readableDate(item.earned_at)}</Text> : null}
               {item.unlocked ? <Pressable accessibilityRole="button" accessibilityLabel={`Share achievement ${item.label}`} disabled={disabled}
                 onPress={(event) => shareActivity({ kind: 'achievement', id: item.id }, event)} style={styles.button}>
                 <Text style={styles.buttonText}>Share achievement</Text>
