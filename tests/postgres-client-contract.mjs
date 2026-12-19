@@ -213,9 +213,12 @@ try {
   await nativeRequest('/v1/events',{events:[{name:'sponsor_placement_checked',props:{placement:'daily_result:mixed',eligibility:'eligible'}}]},'ios',200,'growth');
   assert.equal((await fixtureQuery("SELECT count(*) n FROM analytics_events WHERE event_name='sponsor_placement_checked' AND player_id=$1::uuid",[player.playerId])).rows[0].n,'0','Client cannot forge a checked placement');
   const originalDelivery=process.env.PACK1_SPONSORSHIP_DELIVERY_ENABLED;
+  const passiveVisit=crypto.randomUUID();
   try {
     delete process.env.PACK1_SPONSORSHIP_DELIVERY_ENABLED;
     assert.equal((await request('/v1/sponsorships?surface=home')).enabled,false);
+    assert.equal((await request('/v1/sponsorships?surface=home&layout=presenting-v1&observe='+passiveVisit)).enabled,false);
+    assert.equal((await request('/v1/sponsorships?surface=home&layout=presenting-v1&observe='+passiveVisit+'&visible=home_banner')).enabled,false);
     process.env.PACK1_SPONSORSHIP_DELIVERY_ENABLED='1'; // isolated fixture only, no booked campaign needed
     await request('/v1/sponsorships?surface=home');
     await request('/v1/sponsorships?surface=home&layout=presenting-v1');
@@ -225,13 +228,14 @@ try {
     await nativeRequest('/v1/sponsorships?surface=result&run_id='+completedRuns[0],undefined,'ios');
     await nativeRequest('/v1/sponsorships?surface=result&run_id='+completedRuns[0],undefined,'ios');
     await nativeRequest('/v1/sponsorships?surface=result&run_id='+crypto.randomUUID(),undefined,'ios');
-    const observed=(await fixtureQuery("SELECT event_props->>'placement' placement,count(*) n FROM analytics_events WHERE event_name='sponsor_placement_checked' AND player_id=$1::uuid GROUP BY 1 ORDER BY 1",[player.playerId])).rows;
+    const observed=(await fixtureQuery("SELECT event_props->>'placement' placement,count(*) FILTER(WHERE coalesce(event_props->>'observation','visit')='visit') n FROM analytics_events WHERE event_name='sponsor_placement_checked' AND player_id=$1::uuid GROUP BY 1 ORDER BY 1",[player.playerId])).rows;
     assert.equal(observed.length,7,'Four legacy home slots, presenting header, leaderboard, and only the owned completed result');
-    assert.equal(observed.find(r=>r.placement==='presenting_home').n,'2');
+    assert.equal(observed.find(r=>r.placement==='presenting_home').n,'3');
     assert.equal(observed.find(r=>r.placement==='leaderboard').n,'2');
     assert.equal(observed.find(r=>r.placement==='daily_result:mixed').n,'2','Repeated placement checks are raw observations; report deduplicates');
   } finally {if(originalDelivery===undefined)delete process.env.PACK1_SPONSORSHIP_DELIVERY_ENABLED;else process.env.PACK1_SPONSORSHIP_DELIVERY_ENABLED=originalDelivery;}
-  const {ADMIN_CAMPAIGN_SQL,ADMIN_PLATFORM_SQL,ADMIN_PLATFORM_DETAILS_SQL,ADMIN_PLATFORM_OVERVIEW_SQL,ADMIN_PLATFORM_COHORT_SQL,ADMIN_SPONSOR_INVENTORY_SQL,ADMIN_PLATFORM_TRENDS_SQL,ADMIN_ATTRIBUTION_COVERAGE_SQL,ADMIN_PRODUCT_PLATFORM_SQL,ADMIN_NATIVE_ADOPTION_SQL}=await import('../worker/admin-dashboard.mjs');
+  const {ADMIN_CAMPAIGN_SQL,ADMIN_PLATFORM_SQL,ADMIN_PLATFORM_DETAILS_SQL,ADMIN_PLATFORM_OVERVIEW_SQL,ADMIN_PLATFORM_COHORT_SQL,ADMIN_SPONSOR_INVENTORY_SQL,ADMIN_PLATFORM_TRENDS_SQL,ADMIN_ATTRIBUTION_COVERAGE_SQL,ADMIN_PRODUCT_PLATFORM_SQL,ADMIN_NATIVE_ADOPTION_SQL,TRAFFIC_SQL,VISITS_SQL}=await import('../worker/admin-dashboard.mjs');
+  const {ALL_INVENTORY}=await import('../worker/sponsorship-policy.mjs');
   // The actual final-pick transaction sets score with the last answer.
   // Validate the compact report fast path against the previous exact predicate.
   const lifecycleScore=(await fixtureQuery(`SELECT count(*)::int n FROM draft_run_sessions
@@ -248,6 +252,13 @@ try {
   assert.ok(dayTotal&&weekTotal);assert.equal(dayTotal.completions,weekTotal.completions);assert.equal(dayTotal.active_player_ids,weekTotal.active_player_ids);
   const coverage=(await fixtureQuery(ADMIN_ATTRIBUTION_COVERAGE_SQL)).rows[0];assert.ok(coverage.first_start_stamp&&coverage.first_completion_stamp);
   const inventory=(await fixtureQuery(ADMIN_SPONSOR_INVENTORY_SQL,[status.day,status.day])).rows;
+  const traffic=(await fixtureQuery(TRAFFIC_SQL,[status.day,status.day])).rows[0];
+  const trafficPeriods=typeof traffic.periods==='string'?JSON.parse(traffic.periods):traffic.periods||[];
+  const currentTraffic=trafficPeriods.find(p=>p.current_window);
+  assert.ok(currentTraffic&&Number(currentTraffic.screen_visits)>=1,'TRAFFIC_SQL counts passive screen visits in Postgres');
+  const visits=(await fixtureQuery(VISITS_SQL,[status.day,status.day,JSON.stringify(ALL_INVENTORY)])).rows;
+  const homeBannerVisit=visits.find(r=>r.slot==='home_banner'&&r.platform==='all');
+  assert.ok(homeBannerVisit&&Number(homeBannerVisit.gross)>=1&&Number(homeBannerVisit.visible)>=1,'VISITS_SQL aggregates passive visit and visible proxy rows in Postgres');
   const product=(await fixtureQuery(ADMIN_PRODUCT_PLATFORM_SQL,[status.day,status.day])).rows;
   assert.ok(product.some(r=>r.event_name==='daily_share_arrival'&&r.platform==='ios'&&Number(r.stamped_events)>0));
   assert.ok(!product.some(r=>r.event_name==='unrelated_fixture_event'));

@@ -413,7 +413,11 @@ function HomeScreen() {
           </View>
         ) : null}
 
-        {homeSponsor && sponsorState ? <DirectSponsor key={homeSponsor.view_id} creative={homeSponsor} session={sponsorState.session} viewport={sponsorViewport} /> : null}
+        {homeSponsor && sponsorState ? (
+          <View ref={inventory.anchor('home_banner')} collapsable={false}>
+            <DirectSponsor key={homeSponsor.view_id} creative={homeSponsor} session={sponsorState.session} viewport={sponsorViewport} />
+          </View>
+        ) : null}
         {promotion === 'admob' ? (
           <View ref={inventory.anchor('home_banner')} onLayout={onAdSlotLayout} collapsable={false}>
             <AdMobDailyBanner key={adPrivacy.revision} eligible={promotionAllowed === true} visible={promotionVisible && !adPrivacy.changing}

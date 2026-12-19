@@ -1,5 +1,5 @@
 import {acquisitionSourceMarkup,registrationActivationMarkup,reportPeriod,rememberPeriod} from './analytics-reports.mjs?v=1';
-import {renderSponsorInventory} from './overview.mjs?v=20261214-flashback';
+import {renderSponsorInventory} from './overview.mjs?v=20261219-analytics';
 // Read-only marketing report; excludes account emails and exact player identities.
 import {gameDateKey} from '../game-date.mjs';
 import {compareCampaigns,sortCampaigns,sevenDayReturn,MIN_RETURN_SAMPLE} from './campaign-retention.mjs';

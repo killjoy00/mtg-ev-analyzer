@@ -77,10 +77,10 @@ test('presenting requests issue distinct header and banner opportunities, never 
  assert.equal((await serve('leaderboard')).creatives.leaderboard.campaign_id,id);
 });
 
-test('passive checks are scoped and never issue creatives, even with delivery enabled',async()=>{
- const writes=[];
+test('passive checks use their own rate-limit bucket and never issue creatives, even with delivery enabled',async()=>{
+ const writes=[],scopes=[];
  const observe=(extra='',env={})=>handleSponsorshipServing(new Request('https://example.com/v1/sponsorships?surface=home&layout=presenting-v1&observe='+view+extra),{
-  env,player:async()=>id,limit:async()=>{},query:async(sql,params)=>{
+  env,player:async()=>id,limit:async(_q,_owner,scope)=>{scopes.push(scope);},query:async(sql,params)=>{
    if(sql.includes('AS eligible FROM players'))return {rows:[{eligible:true}]};
    assert.match(sql,/sponsor_placement_checked/);
    assert.doesNotMatch(sql,/sponsor_eligible|sponsor_viewable|pack1_sponsorship_campaigns/);
@@ -89,11 +89,91 @@ test('passive checks are scoped and never issue creatives, even with delivery en
  assert.deepEqual(await observe(),{enabled:false,creatives:{}});
  assert.equal(JSON.parse(writes[0][1]).length,5);
  assert.deepEqual(writes[0].slice(2),['unknown','eligible',view,'visit']);
+ assert.deepEqual(scopes,['sponsor_observe']);
  await observe('&visible=home_banner,home_banner',{PACK1_SPONSORSHIP_DELIVERY_ENABLED:'1'});
  assert.deepEqual(JSON.parse(writes[1][1]),['home_banner']);
  assert.equal(writes[1][5],'visible');
+ assert.deepEqual(scopes,['sponsor_observe','sponsor_observe']);
  await observe('&visible=leaderboard');
  await observe('',{PACK1_INVENTORY_DISABLED:'1'});
  assert.equal(writes.length,2);
  await assert.rejects(observe('&observe='+view),/Invalid observation/);
+});
+
+test('web installInventory reuses result visits across pick review, falls back hidden home banner, and disposes cleanly',async()=>{
+ const {installInventory}=await import('../sponsorship-client.mjs');
+ const calls=[],observers=[],listeners={};
+ let renderFn=null,uuids=0;
+ const makeNode=(extra={})=>({isConnected:true,getClientRects:()=>[{}],...extra});
+ const datebar=makeNode(),lastCard=makeNode(),adSlot=makeNode({hidden:true}),pickHeading=makeNode();
+ const formatParent=makeNode();
+ const formatSlot={dataset:{sponsorSlot:'format_home:mixed'},parentElement:formatParent};
+ const homeEl={querySelector:s=>s==='.daily-home-datebar'?datebar:null,querySelectorAll:()=>[formatSlot],lastElementChild:lastCard};
+ const resultEl={dataset:{sponsorRun:id,sponsorSlot:'daily_result:mixed'},nextElementSibling:pickHeading};
+ let viewMode='result';
+ const doc={
+  hidden:false,
+  defaultView:{crypto:{randomUUID:()=>`00000000-0000-4000-8000-${String(++uuids).padStart(12,'0')}`}},
+  querySelector:sel=>{
+   if(sel==='[data-daily-home]')return viewMode==='home'?homeEl:null;
+   if(sel==='[data-sponsor-run]')return viewMode==='result'?resultEl:null;
+   if(sel==='[data-ad-slot="home"]')return adSlot;
+   return null;
+  },
+  addEventListener:(ev,fn)=>{listeners[ev]=fn;},
+  removeEventListener:(ev,fn)=>{if(listeners[ev]===fn)delete listeners[ev];},
+ };
+ class FakeObserver{
+  constructor(cb){this.cb=cb;this.nodes=[];this.disconnected=false;observers.push(this);}
+  observe(node){this.nodes.push(node);}
+  disconnect(){this.disconnected=true;}
+ }
+ const dispose=installInventory(doc,{
+  sendRequest:p=>{calls.push(p);},
+  subscribe:fn=>{renderFn=fn;fn();return ()=>{renderFn=null;};},
+  Observer:FakeObserver,
+  dwellMs:5,
+  batchMs:5,
+ });
+ assert.equal(calls.length,1);
+ const firstVisit=new URL(calls[0],'https://example.invalid').searchParams.get('observe');
+ // Simulate entering pick review (result node temporarily removed) then returning to result summary.
+ viewMode='review';renderFn();
+ viewMode='result';renderFn();
+ assert.equal(calls.length,1,'returning from pick review reuses the existing result visit ID');
+ // Leaving to home clears result visit cache; returning to result mints a new visit ID.
+ viewMode='home';renderFn();
+ assert.equal(calls.length,2);
+ // With no home banner provider enabled and adSlot hidden, home_banner falls back to home.lastElementChild.
+ assert.ok(observers.some(o=>o.nodes.includes(lastCard)&&!o.disconnected));
+ const homeObs=observers.find(o=>o.nodes.includes(datebar)&&!o.disconnected);
+ homeObs.cb([{intersectionRatio:0.75}]);
+ await new Promise(r=>setTimeout(r,30));
+ assert.ok(calls.some(c=>c.includes('visible=presenting_home')),'visible batch is sent after dwell');
+ viewMode='result';renderFn();
+ const secondVisit=new URL(calls.at(-1),'https://example.invalid').searchParams.get('observe');
+ assert.notEqual(secondVisit,firstVisit,'returning from home starts a fresh repeat result visit');
+ dispose();
+ assert.equal(listeners.visibilitychange,undefined);
+ assert.equal(renderFn,null);
+ assert.ok(observers.every(o=>o.disconnected));
+});
+
+test('createActivityTracker enforces 30s inactivity window, 300s cap, and visibility flushes',async()=>{
+ const {createActivityTracker}=await import('../retention-events.mjs');
+ let now=0;
+ const reported=[];
+ const tracker=createActivityTracker({now:()=>now,hidden:false,onReport:d=>reported.push(d)});
+ now=500;tracker.report();
+ assert.deepEqual(reported,[],'sub-second activity is not emitted');
+ now=45000;tracker.report();
+ assert.deepEqual(reported,[30],'idle time stops counting after 30 seconds');
+ tracker.resume();
+ for(let i=0;i<15;i++){now+=25000;tracker.resume();}
+ tracker.visibility(true);
+ assert.deepEqual(reported,[30,300],'single report is capped at 300 seconds and flushes on hide');
+ now+=60000;tracker.report();
+ assert.deepEqual(reported,[30,300],'hidden time does not accumulate');
+ tracker.visibility(false);now+=12400;tracker.report();
+ assert.deepEqual(reported,[30,300,12]);
 });

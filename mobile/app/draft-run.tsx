@@ -666,9 +666,10 @@ function DraftRunScreen({
     setScreenFocused(true);
     return () => {
       decisionTimer.current.pause();
+      inventory.visits.current.clear();
       setScreenFocused(false);
     };
-  }, []));
+  }, [inventory.visits]));
   useEffect(() => {
     const subscription = AppState.addEventListener('change', next => {
       if (next !== 'active') decisionTimer.current.pause();
@@ -1605,7 +1606,7 @@ function DraftRunScreen({
             </Pressable>
           ) : null}
           {config.sponsorshipsEnabled && rankedDaily && !practice && !creator && run.complete ? <DailyResultSponsor session={state.session} runId={run.id} environment={run.environment} viewport={scroll} /> : null}
-          {rankedDaily && !practice && !creator && run.complete ? <Inventory surface={'result:'+run.id} nodes={inventory.nodes}/> : null}
+          {rankedDaily && !practice && !creator && run.complete ? <Inventory surface={'result:'+run.id} nodes={inventory.nodes} visits={inventory.visits}/> : null}
           <View style={styles.resultReview}>
             <View ref={inventory.anchor('daily_result:'+run.environment)} collapsable={false}>
             <Text style={styles.analysisTitle}>Your {run.run_length} picks</Text></View>
