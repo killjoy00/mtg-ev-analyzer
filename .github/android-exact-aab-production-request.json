@@ -1,12 +1,12 @@
 {
   "operation": "upload-exact-android-aab-production",
-  "reason": "Owner explicitly authorized Pack One Android Production on Dec 18. Reuse exact signed Android 1.0 versionCode 101486 from protected signing run 50437632458, with successful exact-main RC 50434542866. Merge only after the separate #2237 exact Internal Testing workflow verifies committed track and Android emulator acceptance for 101486. Preserve Production countries, other tracks, tester configuration, Data Safety, app identity, signing, billing and AdMob. Verified Data Safety submission 46507333785 continues to cover Android usage analytics and identifiers; no new SDK or third-party data transfer. No iOS change, no rebuild in this step.",
-  "source_run_id": 50437632458,
-  "source_artifact_id": 17288794558,
-  "source_sha": "964ddfec3b138cb99d530649f0b39b9e045033cc",
+  "reason": "Owner explicitly authorized Pack One Android Production on Dec 19 for one build with everything (#2239, #2241, #2246). Reuse exact signed Android 1.0 versionCode 101495 from protected signing run 50529190618, with successful exact-main RC 50526938823. Exact Internal Testing run 50531596718 verified committed track and Android emulator acceptance for 101495. Preserve Production countries, other tracks, tester configuration, Data Safety, app identity, signing, billing and AdMob. Verified Data Safety submission 46507333785 continues to cover Android usage analytics and identifiers; no new SDK or third-party data transfer. No iOS change, no rebuild in this step.",
+  "source_run_id": 50529190618,
+  "source_artifact_id": 17326912394,
+  "source_sha": "e0ae91ddf067abb4df4e93c53dbc8d9f507d5801",
   "artifact_name": "pack-one-play-signed-aab",
-  "artifact_digest": "sha256:9651ba4a76d57cfbc8c35d869031498a1fd9b3dfe34c3237af56534c68e5dc52",
-  "version_code": 101486,
+  "artifact_digest": "sha256:bcd466fa27e3ca0609cb55d4c5da6c6fa46a66153a6b1113fd4801e88301658d",
+  "version_code": 101495,
   "track": "production",
   "data_safety_run_id": 46507333785
 }
