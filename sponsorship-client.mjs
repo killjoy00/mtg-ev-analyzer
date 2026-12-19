@@ -32,7 +32,7 @@ export function sponsorExplanation(slot){
 }
 
 let stopped=false,installed=false;
-const mounted=new Map(),cache=new Map(),sent=new Map();
+const mounted=new Map(),cache=new Map(),sent=new Map(),cleanups=new Set();
 async function request(path,body,passive=false){
   if(stopped||(!passive&&!directSponsorsEnabled()))return null;
   const token=await ensurePackSession();
@@ -69,7 +69,7 @@ function clear(node){
   const m=mounted.get(node);if(m){m.dispose();mounted.delete(node);}
   if(node.dataset.directSponsor){node.replaceChildren();node.hidden=true;delete node.dataset.directSponsor;delete node.dataset.slotContent;}
 }
-function stop(){stopped=true;cache.clear();for(const node of mounted.keys())clear(node);}
+function stop(){stopped=true;cache.clear();for(const node of mounted.keys())clear(node);for(const fn of [...cleanups])fn();cleanups.clear();}
 function emit(c,kind){
   const key=c.view_id+':'+kind;if(stopped||sent.has(key)||Date.now()>=Date.parse(c.expires_at))return;
   const prior=kind==='rendered'?Promise.resolve():sent.get(c.view_id+':rendered');
@@ -152,37 +152,55 @@ export function installDirectSponsors(doc=document){
   });
 }
 
-// Keep the visit stable through progress refreshes and DOM replacements.
-// Measure adjacent content as a proxy only. Never insert an empty ad box.
-export function installInventory(doc){
-  let current='',visit='',seen=new Set(),tracked=new Map(),batch;
-  const pending=new Set();
+// Keep the visit stable through progress refreshes, pick-review round-trips
+// and DOM replacements. Measure adjacent content as a proxy only. Never insert
+// an empty ad box.
+export function installInventory(doc,{sendRequest=(path)=>request(path,null,true),subscribe=onAppRender,Observer=doc.defaultView?.IntersectionObserver??globalThis.IntersectionObserver,dwellMs=1000,batchMs=30}={}){
+  let current='',visit='',seen=new Set(),tracked=new Map(),batch,disposed=false;
+  const pending=new Set(),resultVisits=new Map();
+  function cancelTracked(){
+    for(const item of tracked.values())item.cancel();
+    tracked.clear();
+  }
   function send(visible){
-    if(stopped||!current)return;
+    if(stopped||disposed||!current||!visit)return;
     const params=new URLSearchParams({surface:current.split(':')[0],layout:'presenting-v1',observe:visit});
     if(current.startsWith('result:'))params.set('run_id',current.slice(7));
     if(visible)params.set('visible',visible);
-    void request('/v1/sponsorships?'+params,null,true).catch(()=>{});
+    void Promise.resolve(sendRequest('/v1/sponsorships?'+params)).catch(()=>{});
   }
   function refresh(){
-    if(stopped)return;
+    if(stopped||disposed)return;
     const home=doc.querySelector('[data-daily-home]'),result=doc.querySelector('[data-sponsor-run]'),board=doc.querySelector('[data-sponsor-slot="leaderboard"]');
     const key=home?'home':result&&uuid.test(result.dataset.sponsorRun)?'result:'+result.dataset.sponsorRun:board?'leaderboard':'';
     if(key!==current){
-      clearTimeout(batch);pending.clear();seen=new Set();
-      for(const item of tracked.values())item.cancel();
-      tracked=new Map();current=key;visit='';
+      clearTimeout(batch);pending.clear();cancelTracked();
+      if(key==='home'||key==='leaderboard')resultVisits.clear();
+      current=key;
+      if(key.startsWith('result:')){
+        const saved=resultVisits.get(key);
+        visit=saved?.visit||'';
+        seen=saved?.seen||new Set();
+      }else{
+        visit='';
+        seen=new Set();
+      }
     }
     if(!key||doc.hidden){
-      for(const item of tracked.values())item.cancel();
-      tracked.clear();return;
+      clearTimeout(batch);pending.clear();cancelTracked();return;
     }
-    if(!visit){visit=doc.defaultView.crypto.randomUUID();send();}
-    if(typeof IntersectionObserver!=='function')return;
+    if(!visit){
+      visit=doc.defaultView.crypto.randomUUID();
+      if(key.startsWith('result:'))resultVisits.set(key,{visit,seen});
+      send();
+    }
+    if(typeof Observer!=='function')return;
     const targets=new Map();
     if(home){
       targets.set('presenting_home',home.querySelector('.daily-home-datebar'));
-      targets.set('home_banner',doc.querySelector('[data-ad-slot="home"]'));
+      const adSlot=doc.querySelector('[data-ad-slot="home"]');
+      const hasHomeBannerProvider=Boolean(globalThis.PACKONE_TCGPLAYER?.homeBannerEnabled||globalThis.PACKONE_ADSENSE?.enabled||directSponsorsEnabled());
+      targets.set('home_banner',adSlot&&(!adSlot.hidden||hasHomeBannerProvider)?adSlot:home.lastElementChild);
       for(const slot of home.querySelectorAll('[data-sponsor-slot^="format_home:"]'))targets.set(slot.dataset.sponsorSlot,slot.parentElement);
     }else if(result)targets.set(result.dataset.sponsorSlot,result.nextElementSibling);
     else targets.set('leaderboard',board.previousElementSibling);
@@ -190,19 +208,29 @@ export function installInventory(doc){
     for(const [slot,node] of targets){
       if(!node||tracked.has(slot)||seen.has(slot))continue;
       let timer,active=true;
-      const observer=new IntersectionObserver(entries=>{
+      const observer=new Observer(entries=>{
         clearTimeout(timer);
         if(!active||entries.at(-1)?.intersectionRatio<.5)return;
         timer=setTimeout(()=>{
-          if(!active||doc.hidden||!node.isConnected||!node.getClientRects().length)return;
+          if(!active||stopped||disposed||doc.hidden||!node.isConnected||!node.getClientRects().length)return;
           seen.add(slot);pending.add(slot);observer.disconnect();
-          clearTimeout(batch);batch=setTimeout(()=>{send([...pending].join(','));pending.clear();},30);
-        },1000);
+          clearTimeout(batch);batch=setTimeout(()=>{const list=[...pending].join(',');pending.clear();if(list)send(list);},batchMs);
+        },dwellMs);
       },{threshold:[0,.5]});
       observer.observe(node);
       tracked.set(slot,{node,cancel(){active=false;clearTimeout(timer);observer.disconnect();}});
     }
   }
   doc.addEventListener('visibilitychange',refresh);
-  onAppRender(refresh);
+  const unsub=subscribe(refresh);
+  const dispose=()=>{
+    if(disposed)return;
+    disposed=true;
+    clearTimeout(batch);pending.clear();resultVisits.clear();cancelTracked();
+    doc.removeEventListener('visibilitychange',refresh);
+    unsub?.();
+    cleanups.delete(dispose);
+  };
+  cleanups.add(dispose);
+  return dispose;
 }

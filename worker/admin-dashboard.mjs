@@ -605,6 +605,7 @@ export const ADMIN_SPONSOR_INVENTORY_SQL=`WITH checks AS MATERIALIZED (
     AND e.event_props->>'platform' IN ('web','ios','android','native_unknown','unknown')
     AND e.event_props->>'eligibility' IN ('eligible','ad_free','blocked','unknown')
     AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
+    AND NOT EXISTS(SELECT 1 FROM draft_run_sessions s WHERE s.player_id=p.id AND s.measurement_qa)
     AND NOT EXISTS(SELECT 1 FROM account_links l JOIN pack1_admins admin ON admin.auth_user_id=l.auth_user_id WHERE l.player_id=p.id)
 ), opportunities AS (
   SELECT player_id,person_id,observed_day,stage,environment,platform,
@@ -711,6 +712,7 @@ export const TRAFFIC_SQL=`WITH events AS MATERIALIZED (
       'leaderboard_view','profile_view','archive_viewed','active_seconds','custom_practice_completed','sponsor_placement_checked')
    AND (e.event_name<>'sponsor_placement_checked' OR e.event_props->>'observation'='visit')
    AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
+   AND NOT EXISTS(SELECT 1 FROM draft_run_sessions s WHERE s.player_id=p.id AND s.measurement_qa)
    AND NOT EXISTS(SELECT 1 FROM account_links l JOIN pack1_admins a ON a.auth_user_id=l.auth_user_id WHERE l.player_id=p.id)
 ), people AS (
  SELECT current_window,player_id,count(DISTINCT day) FILTER(WHERE name='page_view') visit_days,
@@ -719,7 +721,7 @@ export const TRAFFIC_SQL=`WITH events AS MATERIALIZED (
 ), totals AS (
  SELECT current_window,count(*) FILTER(WHERE name='page_view') views,
  count(DISTINCT session) FILTER(WHERE name='page_view') sessions,
- nullif(count(DISTINCT (player_id,visit)) FILTER(WHERE name='sponsor_placement_checked'),0) screen_visits,
+ count(DISTINCT (player_id,visit)) FILTER(WHERE name='sponsor_placement_checked') screen_visits,
  count(*) FILTER(WHERE name IN ('game_completed','custom_practice_completed')) games,
  count(*) FILTER(WHERE name IN ('game_completed','custom_practice_completed') AND (current_window,player_id) IN
    (SELECT current_window,player_id FROM people WHERE visit_days>0)) browser_games,
@@ -741,6 +743,8 @@ export const TRAFFIC_SQL=`WITH events AS MATERIALIZED (
  ('source',CASE WHEN name='acquisition_touch' THEN source END)) b(kind,label)
  WHERE current_window AND label IS NOT NULL GROUP BY 1,2
  HAVING kind='platform' OR count(DISTINCT player_id)>=10
+), ranked_breakdown AS (
+ SELECT kind,label,n,row_number() OVER (PARTITION BY kind ORDER BY n DESC,label) rn FROM breakdown
 ), daily AS (
  SELECT day::text AS day,count(*) FILTER(WHERE name='page_view') views,
  count(DISTINCT player_id) FILTER(WHERE name IN ('game_completed','custom_practice_completed')) players
@@ -748,7 +752,7 @@ export const TRAFFIC_SQL=`WITH events AS MATERIALIZED (
 )
 SELECT (SELECT jsonb_agg(periods) FROM periods) periods,
  (SELECT jsonb_agg(daily ORDER BY day) FROM daily) daily,
- (SELECT jsonb_agg(b ORDER BY n DESC) FROM (SELECT * FROM breakdown ORDER BY n DESC LIMIT 60) b) breakdown`;
+ (SELECT jsonb_agg(jsonb_build_object('kind',kind,'label',label,'n',n) ORDER BY kind,n DESC,label) FROM ranked_breakdown WHERE rn<=10) breakdown`;
 
 export const VISITS_SQL=`WITH visits AS (
  SELECT e.player_id,e.event_props->>'visit' visit,e.event_props->>'placement' slot,e.event_props->>'platform' platform,
@@ -760,26 +764,29 @@ export const VISITS_SQL=`WITH visits AS (
  AND e.created_at<(($2::date+1)::timestamp AT TIME ZONE 'America/Los_Angeles')
  AND e.event_name='sponsor_placement_checked' AND e.event_props->>'visit' IS NOT NULL
  AND NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false)
+ AND NOT EXISTS(SELECT 1 FROM draft_run_sessions s WHERE s.player_id=p.id AND s.measurement_qa)
  AND NOT EXISTS(SELECT 1 FROM account_links l JOIN pack1_admins a ON a.auth_user_id=l.auth_user_id WHERE l.player_id=p.id)
  GROUP BY 1,2,3,4
 ), counts AS (
- SELECT slot,coalesce(platform,'all') platform,day,count(*) checks,
- count(*) FILTER(WHERE eligible) gross,count(*) FILTER(WHERE eligible AND visible) visible,
- count(DISTINCT player_id) FILTER(WHERE eligible) reach,
- count(DISTINCT (player_id,day)) FILTER(WHERE eligible) player_days,count(DISTINCT day) days
+ SELECT slot,coalesce(platform,'all') platform,day,count(*)::int checks,
+ count(*) FILTER(WHERE eligible)::int gross,count(*) FILTER(WHERE eligible AND visible)::int visible,
+ count(DISTINCT player_id) FILTER(WHERE eligible)::int reach,
+ count(DISTINCT (player_id,day)) FILTER(WHERE eligible)::int player_days,count(DISTINCT day)::int days
  FROM visits WHERE day IS NOT NULL GROUP BY GROUPING SETS ((slot,platform),(slot),(slot,platform,day),(slot,day))
 ), future AS (
- SELECT slot,count(DISTINCT d) reserved FROM jsonb_array_elements_text($3::jsonb) AS slots(slot)
+ SELECT slot,count(DISTINCT d)::int reserved FROM jsonb_array_elements_text($3::jsonb) AS slots(slot)
  CROSS JOIN generate_series(1,30) d
  JOIN pack1_sponsorship_campaigns c ON c.state='scheduled'
  AND c.starts_at<(((now() AT TIME ZONE 'America/Los_Angeles')::date+d+1)::timestamp AT TIME ZONE 'America/Los_Angeles')
  AND c.ends_at>(((now() AT TIME ZONE 'America/Los_Angeles')::date+d)::timestamp AT TIME ZONE 'America/Los_Angeles')
  WHERE slot=ANY(c.inventory) GROUP BY 1
 )
-SELECT c.slot,c.platform,c.checks,c.gross,c.visible,c.reach,c.player_days,c.days,coalesce(f.reserved,0) reserved,
- (SELECT jsonb_agg(jsonb_build_object('day',a.day,'reach',a.reach,'gross',a.gross,'visible',a.visible) ORDER BY a.day)
- FROM counts a WHERE a.day IS NOT NULL AND a.slot=c.slot AND a.platform=c.platform) daily
- FROM counts c LEFT JOIN future f USING(slot) WHERE c.day IS NULL`;
+SELECT coalesce(c.slot,f.slot) slot,coalesce(c.platform,'all') platform,
+ c.checks,c.gross,c.visible,c.reach,c.player_days,c.days,coalesce(f.reserved,0)::int reserved,
+ CASE WHEN c.slot IS NULL THEN '[]'::jsonb ELSE
+   (SELECT jsonb_agg(jsonb_build_object('day',a.day,'reach',a.reach,'gross',a.gross,'visible',a.visible) ORDER BY a.day)
+   FROM counts a WHERE a.day IS NOT NULL AND a.slot=c.slot AND a.platform=c.platform) END daily
+ FROM (SELECT * FROM counts WHERE day IS NULL) c FULL OUTER JOIN future f USING(slot)`;
 
 export async function handleDashboardAdmin(request,query) {
   const url=new URL(request.url),path=url.pathname;
