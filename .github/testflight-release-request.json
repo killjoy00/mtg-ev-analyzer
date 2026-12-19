@@ -1,5 +1,4 @@
 {
   "operation": "upload-testflight-app-store-eligible",
-  "reason": "Owner requested Pack One iOS 1.9.1 TestFlight for the 3.3 cleanup (#2239, #2241). Exact-main RC 50505435421 must pass all four jobs at 0a90febfbfdbaabbca9fb3a166af1f951a62b25e, whose mobile source equals #2241 merge 53f5842c85f477f6314da6269a9f1f7ce66b075a. Preserve existing shipping inputs, provider, signing, consent and AdMob settings. Verify the Apple version train and package before signing and read back valid processing and existing internal beta availability. No App Store build attachment. Do not submit to App Review, change tester groups or release publicly.",
-  "testflight_only": true
+  "reason": "Owner requested one Pack One iOS 1.9.1 build with everything: the 3.3 cleanup (#2239, #2241) and readable profile dates (#2246), replacing build 101551. Exact-main RC 50526938823 must pass all four jobs at a77c1ecb8363ea0143379aa63783323f6046401b (#2246 merge). Preserve existing shipping inputs, provider, signing, consent and AdMob settings. Verify the Apple version train and package before signing and read back valid processing and existing internal beta availability. Attach the build to the owner-created iOS 1.9.1 App Store version only if it is still editable. Do not submit to App Review, change tester groups or release publicly."
 }
