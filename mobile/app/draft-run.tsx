@@ -650,6 +650,7 @@ function DraftRunScreen({
   const [sharing, setSharing] = useState(false);
   const dailySetDefaulted = useRef<string | null>(null);
   const inventory = useInventoryAnchors();
+  const { resetVisits } = inventory;
   const scroll = useRef<ScrollView>(null);
   const screenshotCardPositioned = useRef(false);
   const lastObservedDecision = useRef<string | null>(null);
@@ -666,10 +667,10 @@ function DraftRunScreen({
     setScreenFocused(true);
     return () => {
       decisionTimer.current.pause();
-      inventory.visits.current.clear();
+      resetVisits();
       setScreenFocused(false);
     };
-  }, [inventory.visits]));
+  }, [resetVisits]));
   useEffect(() => {
     const subscription = AppState.addEventListener('change', next => {
       if (next !== 'active') decisionTimer.current.pause();

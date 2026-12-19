@@ -55,7 +55,10 @@ export function useInventoryAnchors() {
     }
     return setter;
   }, []);
-  return { nodes, visits, anchor };
+  const resetVisits = useCallback(() => {
+    visits.current.clear();
+  }, []);
+  return { nodes, visits, anchor, resetVisits };
 }
 
 type Anchors = ReturnType<typeof useInventoryAnchors>;
