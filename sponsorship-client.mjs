@@ -32,7 +32,7 @@ export function sponsorExplanation(slot){
 }
 
 let stopped=false,installed=false;
-const mounted=new Map(),cache=new Map(),sent=new Map(),cleanups=new Set();
+const mounted=new Map(),cache=new Map(),sent=new Map(),cleanups=new Set(),deliveryVisits=new Map();
 async function request(path,body,passive=false){
   if(stopped||(!passive&&!directSponsorsEnabled()))return null;
   const token=await ensurePackSession();
@@ -49,7 +49,11 @@ async function request(path,body,passive=false){
 function load(key,query){
   if(stopped||!directSponsorsEnabled())return Promise.resolve({});
   const old=cache.get(key);if(old&&old.until>Date.now())return old.promise;
-  const promise=request('/v1/sponsorships?'+query).then(r=>r?.creatives||{}).catch(()=>({}));
+  const visit=globalThis.crypto?.randomUUID?.()||null;
+  const fullQuery=visit?query+'&visit='+encodeURIComponent(visit):query;
+  const raw=request('/v1/sponsorships?'+fullQuery).catch(()=>null);
+  if(visit)deliveryVisits.set(key,{visit,at:Date.now(),ok:raw.then(r=>r?.enabled===true).catch(()=>false)});
+  const promise=raw.then(r=>r?.creatives||{});
   cache.set(key,{until:Date.now()+240000,promise});if(cache.size>24)cache.delete(cache.keys().next().value);
   return promise;
 }
@@ -69,7 +73,7 @@ function clear(node){
   const m=mounted.get(node);if(m){m.dispose();mounted.delete(node);}
   if(node.dataset.directSponsor){node.replaceChildren();node.hidden=true;delete node.dataset.directSponsor;delete node.dataset.slotContent;}
 }
-function stop(){stopped=true;cache.clear();for(const node of mounted.keys())clear(node);for(const fn of [...cleanups])fn();cleanups.clear();}
+function stop(){stopped=true;cache.clear();deliveryVisits.clear();for(const node of mounted.keys())clear(node);for(const fn of [...cleanups])fn();cleanups.clear();}
 function emit(c,kind){
   const key=c.view_id+':'+kind;if(stopped||sent.has(key)||Date.now()>=Date.parse(c.expires_at))return;
   const prior=kind==='rendered'?Promise.resolve():sent.get(c.view_id+':rendered');
@@ -136,26 +140,34 @@ export function installDirectSponsors(doc=document){
   if(installed)return;installed=true;
   globalThis.addEventListener?.('packone-account-changed',stop,{once:true});
   globalThis.addEventListener?.('storage',e=>{if(e.key===ACCOUNT_SIGNAL_KEY||e.key==='pack1-auth-session-v1'||e.key===null)stop();});
+  if(directSponsorsEnabled()){
+    let home=null,result=null,board=null;
+    onAppRender(async()=>{
+      for(const [node,m] of mounted)if(!node.isConnected||!node.firstChild){m.dispose();mounted.delete(node);}
+      if(stopped)return;
+      const h=doc.querySelector('[data-daily-home]'),r=doc.querySelector('[data-sponsor-run]'),b=doc.querySelector('[data-sponsor-slot="leaderboard"]');
+      if(h&&h!==home){home=h;const data=await loadHomeSponsorship(doc);if(!stopped&&h.isConnected&&doc.querySelector('[data-daily-home]')===h)for(const node of h.querySelectorAll('[data-sponsor-slot]'))mountSponsor(node,data[node.dataset.sponsorSlot],node.dataset.sponsorSlot);}
+      else if(!h)home=null;
+      if(r&&r!==result){result=r;const id=r.dataset.sponsorRun,slot=r.dataset.sponsorSlot;if(!uuid.test(id))return;const data=await load('result:'+id,'surface=result&layout=presenting-v1&run_id='+encodeURIComponent(id));if(!stopped&&r.isConnected&&doc.querySelector('[data-sponsor-run]')===r)mountSponsor(r,data[slot],slot);}
+      else if(!r)result=null;
+      if(b&&b!==board){board=b;const data=await load('leaderboard','surface=leaderboard&layout=presenting-v1');if(!stopped&&b.isConnected&&doc.querySelector('[data-sponsor-slot="leaderboard"]')===b)mountSponsor(b,data.leaderboard,'leaderboard');}
+      else if(!b)board=null;
+    });
+  }
   if(doc.defaultView?.crypto?.randomUUID)installInventory(doc);
-  if(!directSponsorsEnabled())return;
-  let home=null,result=null,board=null;
-  onAppRender(async()=>{
-    for(const [node,m] of mounted)if(!node.isConnected||!node.firstChild){m.dispose();mounted.delete(node);}
-    if(stopped)return;
-    const h=doc.querySelector('[data-daily-home]'),r=doc.querySelector('[data-sponsor-run]'),b=doc.querySelector('[data-sponsor-slot="leaderboard"]');
-    if(h&&h!==home){home=h;const data=await loadHomeSponsorship(doc);if(!stopped&&h.isConnected&&doc.querySelector('[data-daily-home]')===h)for(const node of h.querySelectorAll('[data-sponsor-slot]'))mountSponsor(node,data[node.dataset.sponsorSlot],node.dataset.sponsorSlot);}
-    else if(!h)home=null;
-    if(r&&r!==result){result=r;const id=r.dataset.sponsorRun,slot=r.dataset.sponsorSlot;if(!uuid.test(id))return;const data=await load('result:'+id,'surface=result&layout=presenting-v1&run_id='+encodeURIComponent(id));if(!stopped&&r.isConnected&&doc.querySelector('[data-sponsor-run]')===r)mountSponsor(r,data[slot],slot);}
-    else if(!r)result=null;
-    if(b&&b!==board){board=b;const data=await load('leaderboard','surface=leaderboard&layout=presenting-v1');if(!stopped&&b.isConnected&&doc.querySelector('[data-sponsor-slot="leaderboard"]')===b)mountSponsor(b,data.leaderboard,'leaderboard');}
-    else if(!b)board=null;
-  });
+}
+
+function consumeDeliveryVisit(key,now=Date.now()){
+  const entry=deliveryVisits.get(key);
+  if(!entry)return null;
+  deliveryVisits.delete(key);
+  return now-entry.at<=5000?entry:null;
 }
 
 // Keep the visit stable through progress refreshes, pick-review round-trips
 // and DOM replacements. Measure adjacent content as a proxy only. Never insert
 // an empty ad box.
-export function installInventory(doc,{sendRequest=(path)=>request(path,null,true),subscribe=onAppRender,Observer=doc.defaultView?.IntersectionObserver??globalThis.IntersectionObserver,dwellMs=1000,batchMs=30}={}){
+export function installInventory(doc,{sendRequest=(path)=>request(path,null,true),subscribe=onAppRender,Observer=doc.defaultView?.IntersectionObserver??globalThis.IntersectionObserver,dwellMs=1000,batchMs=30,takeDeliveryVisit=consumeDeliveryVisit}={}){
   let current='',visit='',seen=new Set(),tracked=new Map(),batch,disposed=false;
   const pending=new Set(),resultVisits=new Map();
   function cancelTracked(){
@@ -190,9 +202,18 @@ export function installInventory(doc,{sendRequest=(path)=>request(path,null,true
       clearTimeout(batch);pending.clear();cancelTracked();return;
     }
     if(!visit){
-      visit=doc.defaultView.crypto.randomUUID();
-      if(key.startsWith('result:'))resultVisits.set(key,{visit,seen});
-      send();
+      const adopted=takeDeliveryVisit(key);
+      if(adopted){
+        visit=adopted.visit;
+        if(key.startsWith('result:'))resultVisits.set(key,{visit,seen});
+        void Promise.resolve(adopted.ok).then(recorded=>{
+          if(!recorded&&!stopped&&!disposed&&current===key&&visit===adopted.visit)send();
+        }).catch(()=>{});
+      }else{
+        visit=doc.defaultView.crypto.randomUUID();
+        if(key.startsWith('result:'))resultVisits.set(key,{visit,seen});
+        send();
+      }
     }
     if(typeof Observer!=='function')return;
     const targets=new Map();

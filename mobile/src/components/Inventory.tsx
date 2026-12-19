@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { AppState, Dimensions, Platform, type View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { readSession, subscribeSession } from '@/src/storage/session';
-import { observeInventory } from '@/src/api/sponsorships';
+import * as sponsorshipApi from '@/src/api/sponsorships';
 import { config } from '@/src/config';
 
 type VisitState = { visit: string; started: boolean; seen: Set<string> };
@@ -10,7 +10,9 @@ type MeasuredRect = { x: number; y: number; w: number; h: number };
 
 // A transient correlation value, never an account identifier or credential.
 function visitId() {
-  return globalThis.crypto?.randomUUID?.() ?? 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 16).toString(16));
+  return sponsorshipApi.createVisitId?.()
+    ?? globalThis.crypto?.randomUUID?.()
+    ?? 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 16).toString(16));
 }
 
 function unrefTimer(handle: ReturnType<typeof setTimeout>) {
@@ -83,7 +85,7 @@ function NativeInventory({ surface, nodes, visits, active = true }: InventoryPro
   useFocusEffect(useCallback(() => {
     const visitState: VisitState = visits?.current.get(surface) ?? { visit: visitId(), started: false, seen: new Set<string>() };
     visits?.current.set(surface, visitState);
-    const { visit, seen } = visitState;
+    const { seen } = visitState;
     const since = new Map<string, number>();
     const startedAt = Date.now();
     let live = true;
@@ -112,7 +114,17 @@ function NativeInventory({ surface, nodes, visits, active = true }: InventoryPro
         if (!visitState.started) {
           identity = session;
           visitState.started = true;
-          void observeInventory(session, surface, visit, []).catch(() => {});
+          const adopted = sponsorshipApi.consumeDeliveryVisit?.(session, surface);
+          if (adopted) {
+            visitState.visit = adopted.visit;
+            void adopted.ok.then((recorded) => {
+              if (!recorded && live && activeRef.current) {
+                void sponsorshipApi.observeInventory?.(session, surface, visitState.visit, [])?.catch(() => {});
+              }
+            }).catch(() => {});
+          } else {
+            void sponsorshipApi.observeInventory?.(session, surface, visitState.visit, [])?.catch(() => {});
+          }
         } else if (!identity) {
           identity = session;
         }
@@ -139,7 +151,7 @@ function NativeInventory({ surface, nodes, visits, active = true }: InventoryPro
           }
         }));
         if (live && activeRef.current && batch.length && AppState.currentState === 'active') {
-          void observeInventory(session, surface, visit, batch).catch(() => {});
+          void sponsorshipApi.observeInventory?.(session, surface, visitState.visit, batch)?.catch(() => {});
         }
       } finally {
         busy = false;

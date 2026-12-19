@@ -122,3 +122,52 @@ test('native Inventory recovers from hung measureInWindow, memoizes anchors, and
  assert.equal(latest.visits.current.get('result:'+view_id).visit,visit);
  await act(async()=>{root.unmount();});
 });
+
+test('native loadSponsors sends visit UUID and Inventory adopts it without a duplicate passive visit call',async()=>{
+ const h=harness({enabled:true,platform:'ios'});
+ await h.loadSponsors(session,'home');
+ const url=new URL(h.state.calls[0].path,'https://example.invalid');
+ const deliveryVisit=url.searchParams.get('visit');
+ assert.match(deliveryVisit||'',/^[a-f0-9-]{36}$/);
+ const claimed=h.consumeDeliveryVisit(session,'home');
+ assert.ok(claimed);
+ assert.equal(claimed.visit,deliveryVisit);
+ assert.equal(await claimed.ok,true);
+ assert.equal(h.consumeDeliveryVisit(session,'home'),null,'delivery visit is single-use');
+
+ const React=require('react');
+ const renderer=require('react-test-renderer');
+ const {act}=renderer;
+ const file=path.resolve('src/components/Inventory.tsx'),mod=new Module(file,module);
+ mod.filename=file;mod.paths=Module._nodeModulePaths(path.dirname(file));
+ const observeCalls=[];
+ let adopted={visit:deliveryVisit,ok:Promise.resolve(true)};
+ const prior=Module._load;
+ Module._load=function(name,parent,main){
+  if(name==='react-native')return {AppState:{currentState:'active',addEventListener:()=>({remove(){}})},Dimensions:{get:()=>({width:390,height:844})},Platform:{OS:'ios'}};
+  if(name==='expo-router')return {useFocusEffect:cb=>React.useEffect(cb,[cb])};
+  if(name==='@/src/config')return {config:{screenshots:{fixtures:false}}};
+  if(name==='@/src/storage/session')return {readSession:async()=>session,subscribeSession:()=>()=>{}};
+  if(name==='@/src/api/sponsorships')return {
+   consumeDeliveryVisit:()=>{const x=adopted;adopted=null;return x;},
+   observeInventory:async(_s,surface,visit,visible)=>{observeCalls.push({surface,visit,visible});},
+  };
+  return prior.call(this,name,parent,main);
+ };
+ try{
+  mod._compile(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText,file);
+ }finally{Module._load=prior;}
+ const {Inventory,useInventoryAnchors}=mod.exports;
+ let latest;
+ function Harness(){
+  const inv=useInventoryAnchors();
+  latest=inv;
+  return React.createElement(Inventory,{surface:'home',nodes:inv.nodes,visits:inv.visits});
+ }
+ let root;
+ await act(async()=>{root=renderer.create(React.createElement(Harness));});
+ await act(async()=>{await new Promise(r=>setTimeout(r,420));});
+ assert.equal(observeCalls.length,0,'skips duplicate passive visit GET when live delivery recorded it');
+ assert.equal(latest.visits.current.get('home').visit,deliveryVisit);
+ await act(async()=>{root.unmount();});
+});
