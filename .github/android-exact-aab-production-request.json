@@ -1,12 +1,12 @@
 {
   "operation": "upload-exact-android-aab-production",
-  "reason": "Owner explicitly authorized Android 1.0 Production on December 14 (#575). Promote exact signed versionCode 101476, source 8a3900230d296f8dd139efd8338949b94c09f35a, RC 49428658710 certified 83468ce1de5ed206863713db4e91f2e0b031c214. Protected signing 49436709739 passed upload certificate, live AdMob, Play Billing, privacy and R8 checks. Internal Testing run 49444810023 verified exact completed track after commit and passed all applicable Android emulator checks. No mobile source changes since signing; reuse identical signed artifact, no rebuild. Existing submitted Data Safety run 46507333785 remains applicable: banner lifecycle retains existing privacy controls, native Weekly changes copy only, and Flashback uses existing Daily data paths. Preserve Production countries, other tracks, testers, declarations, update and sponsorship policy. Physical-device QA not performed (optional). No iOS App Review or public iOS release.",
-  "source_run_id": 49436709739,
-  "source_artifact_id": 16831349349,
-  "source_sha": "8a3900230d296f8dd139efd8338949b94c09f35a",
+  "reason": "Owner explicitly authorized Pack One Android Production on Dec 18. Reuse exact signed Android 1.0 versionCode 101486 from protected signing run 50437632458, with successful exact-main RC 50434542866. Merge only after the separate #2237 exact Internal Testing workflow verifies committed track and Android emulator acceptance for 101486. Preserve Production countries, other tracks, tester configuration, Data Safety, app identity, signing, billing and AdMob. Verified Data Safety submission 46507333785 continues to cover Android usage analytics and identifiers; no new SDK or third-party data transfer. No iOS change, no rebuild in this step.",
+  "source_run_id": 50437632458,
+  "source_artifact_id": 17288794558,
+  "source_sha": "964ddfec3b138cb99d530649f0b39b9e045033cc",
   "artifact_name": "pack-one-play-signed-aab",
-  "artifact_digest": "sha256:a20d8888618f24febe838bb4471ef94fd18c7095b2cd3d7a00a9a17b1b33309d",
-  "version_code": 101476,
+  "artifact_digest": "sha256:9651ba4a76d57cfbc8c35d869031498a1fd9b3dfe34c3237af56534c68e5dc52",
+  "version_code": 101486,
   "track": "production",
   "data_safety_run_id": 46507333785
 }
