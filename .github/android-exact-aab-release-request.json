@@ -1,11 +1,11 @@
 {
   "operation": "upload-promote-existing-android-aab",
-  "reason": "Owner authorized Android Production for Pack One #2231. Verify this refreshed Android 1.0 candidate in Internal Testing first, using the exact signed artifact before a separate Production request. The prior 101484 internal build was verified; current mobile source now includes an iOS-only marketing version bump. Exact-main RC 50434542866 and protected signing 50437632458 passed. Require committed exact Internal Testing readback and Android emulator verification; preserve ads, billing, other tracks and testers. No public rollout in this step.",
-  "source_run_id": 50437632458,
-  "source_artifact_id": 17288794558,
-  "source_sha": "964ddfec3b138cb99d530649f0b39b9e045033cc",
+  "reason": "Owner authorized Pack One Android Production for 101491 on Dec 19. Verify this Android 1.0 candidate in Internal Testing first, using the exact signed artifact before a separate Production request. Includes #2239 and #2241 native changes since 101486 (sponsorship delivery visit ID, Inventory observers, leaderboard); no dependency, permission or app config changes. Exact-main RC 50505435421 on 0a90feb passed; protected signing 50507826344 signed aab0e30 with identical mobile source. Require committed exact Internal Testing readback and Android emulator verification; preserve ads, billing, other tracks and testers. No public rollout in this step.",
+  "source_run_id": 50507826344,
+  "source_artifact_id": 17318556125,
+  "source_sha": "aab0e30fad1c1f527173f293705105204f8ca262",
   "artifact_name": "pack-one-play-signed-aab",
-  "artifact_digest": "sha256:9651ba4a76d57cfbc8c35d869031498a1fd9b3dfe34c3237af56534c68e5dc52",
-  "version_code": "101486",
+  "artifact_digest": "sha256:3bd7d63024f407d859207b27bfef30ad01130c087133bab61ab84a75ef839a55",
+  "version_code": "101491",
   "track": "internal"
 }
