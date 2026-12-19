@@ -2,5 +2,5 @@
   "operation": "build-play-signed-aab",
   "android_admob": "enabled",
   "google_play_billing": "enabled",
-  "reason": "Owner authorized Pack One Android Production for the 3.3 cleanup (#2239, #2241) after Internal Testing. Exact-main RC 50505435421 must pass all four stages at 0a90febfbfdbaabbca9fb3a166af1f951a62b25e, whose mobile source equals #2241 merge 53f5842c85f477f6314da6269a9f1f7ce66b075a. Preserve the Android 1.0 package, approved AdMob and Play Billing, consent, privacy and protected monotonic signing. Build one signed candidate only; no Google Play upload, track, tester or store mutation in this step."
+  "reason": "Owner authorized Pack One Android Production for one build with everything (#2239, #2241, #2246), replacing 101491, after Internal Testing. Exact-main RC 50526938823 must pass all four stages at a77c1ecb8363ea0143379aa63783323f6046401b (#2246 merge). Preserve the Android 1.0 package, approved AdMob and Play Billing, consent, privacy and protected monotonic signing. Build one signed candidate only; no Google Play upload, track, tester or store mutation in this step."
 }
