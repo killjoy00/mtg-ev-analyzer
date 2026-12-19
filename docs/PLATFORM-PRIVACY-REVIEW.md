@@ -11,10 +11,10 @@ The website and native Privacy screens use the same revision date. Older install
 | Data | Collection and purpose |
 | --- | --- |
 | Platform for play and existing events | The gateway derives a coarse platform from existing gameplay or event transport and the native app's platform value. Pack One uses it to understand play, repeat use and existing membership flows. The data follows the existing account or guest identifier. |
-| Placement eligibility | When a direct sponsorship placement is checked, the handler reuses its membership decision. The resulting state measures placement eligibility. A check does not establish an impression, and inactive delivery produces no observations. |
+| Placement eligibility | When a direct sponsorship placement is checked, the handler reuses its membership decision. The resulting state measures placement eligibility. A check does not establish an impression, and passive placement checks run independently of campaign delivery. The web gateway supplies a country code for page views. Country and acquisition breakdowns require ten tracked IDs. No precise location or IP address is added to the events. |
 | Admin and external reporting | Admin uses bounded aggregate reports. The staged release keeps direct sponsorship delivery off and has no sponsor data transfer. Review the purpose, disclosure and suppression controls before using or sharing the separate sponsor-planning aggregate. |
 
-The feature adds no device identifier, SDK, client request, stored browser identifier, access to a new device data source or third-party analytics transfer. Web attribution comes from the auth transport already presented to the server. Native supplies a coarse platform value on existing requests. Existing ad SDK disclosures and choices cover that SDK's own data. See the [implementation contract](PLATFORM-ATTRIBUTION.md).
+The December 18 inventory update adds authenticated passive checks on measured screens, separate from paid delivery. A temporary visit ID groups a visit with any nearby-content visibility observations. The web also records active time and uses the edge's coarse country code when available; it does not add raw IP addresses to analytics events. The update adds no device identifier, third-party analytics SDK, or raw analytics export. Existing ad SDK disclosures and choices cover that SDK's own data. See the [implementation contract](PLATFORM-ATTRIBUTION.md).
 
 ## Published store declaration read-back
 

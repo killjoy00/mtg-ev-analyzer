@@ -949,7 +949,7 @@ test('Daily home retains a hidden AdMob view during revalidation and gives a dir
   const mocks = {
     'expo-image': { Image: host('Image') },
     'expo-router': { router: { push() {} }, useFocusEffect: focus.useFocusEffect },
-    'react-native': { Platform: { OS: 'ios' }, useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }),
+    'react-native': { AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) }, Dimensions: { get: () => ({ width: 390, height: 844 }) }, Platform: { OS: 'ios' }, useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }),
       Pressable: host('Pressable'), ScrollView, StyleSheet: { create: value => value }, Text: host('Text'), View: host('View') },
     'react-native-safe-area-context': { SafeAreaView: host('SafeAreaView') },
     '@/src/api/draftRun': { loadDailyStatus: async () => dailyStatus('2000-01-01', false) },

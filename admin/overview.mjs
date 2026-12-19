@@ -229,7 +229,7 @@ export function sponsorInventoryMarkup(data,environment='all',platform='all') {
     '<h3>Format home placement checks</h3>'+table('format_home')+
     '<h3>Daily results opportunities</h3>'+table('result')+
     (environment==='all'?socialInventoryMarkup(data.social):'')+
-    '<p class="subpage-help">Eligibility is measured only when the existing direct sponsorship placement is checked. No extra membership lookup during a game. Repeat checks are deduplicated by player, Pacific day, placement and platform; mixed eligibility is blocked. When direct sponsorship delivery is off or a client never requests a placement, no check is recorded. Unavailable means no observed row, not a measured zero. Other ad providers are not measured here. No historical or missing-state estimate. Rendered ads, viewability and clicks are in the campaign report.</p>'+
+    '<p class="subpage-help">The eligibility tables group passive and delivery checks. Repeat checks are deduplicated by player, Pacific day, placement and platform; mixed eligibility is blocked. New clients can check placements independently of paid delivery. Unavailable means no observed row, not a measured zero. Other ad providers are not measured here. No historical or missing-state estimate. Rendered ads, viewability and clicks are in the campaign report.</p>'+
     '<p>'+escape(data.planning?.available?'Sitewide 30-day observed eligible result-placement checks: '+count(data.planning.eligible_result_placement_checks):'Sponsor-shareable estimate withheld: '+(data.planning?.reason||'Insufficient coverage.'))+'</p>';
 }
 
@@ -339,24 +339,101 @@ export async function renderActivity(root,request,{detailed=false,now=new Date()
   if(detailed)jobs.push(request('/v1/admin/overview/trends').then(data=>{if(active())root.querySelector('#overview-weekly-detail').innerHTML=trendsMarkup(data);}).catch(error=>{if(active()&&!expired(error))root.querySelector('#overview-weekly-detail').textContent='Weekly detail unavailable.';}));
   await Promise.all(jobs);
 }
+const slotTitles={home_banner:'Daily home banner',presenting_home:'Presenting partner',leaderboard:'Leaderboard'};
+const formatTitles={mixed:'Draft Run',latest:'Latest Set','powered-cube':'Powered Cube'};
+for(const [key,label] of Object.entries(formatTitles)){
+  slotTitles['format_home:'+key]=label+' home';
+  slotTitles['daily_result:'+key]=label+' results';
+}
+const decimal=n=>number(n)===null?'Unavailable':Number(n).toLocaleString('en-US',{maximumFractionDigits:2});
+const divide=(a,b)=>number(a)!==null&&Number(b)>0?a/b:null;
+const grid=(headers,body)=>'<div class="scroll"><table><thead><tr>'+headers.map(h=>'<th scope="col">'+escape(h)+'</th>').join('')+
+  '</tr></thead><tbody>'+body.map(row=>'<tr><th scope="row">'+escape(row[0])+'</th>'+row.slice(1).map(x=>'<td>'+escape(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+export function inventoryForecast(row,days){
+  if(days<7||Number(row.days)!==days||Number(row.reach)<10||!Array.isArray(row.daily)||row.daily.length!==days)return null;
+  const free=30-Number(row.reserved);
+  const low=row.daily.map(r=>Number(r.visible)).sort((a,b)=>a-b)[Math.floor(days/4)];
+  return {projected:Math.floor(row.gross*30/days),available:Math.floor(row.gross*free/days),
+    cautious:row.visible>0?Math.floor(low*free):null};
+}
+export function trafficMarkup(data,environment='all',platform='all'){
+  if(!data?.internal_only||!data.traffic||!Array.isArray(data.visits))return '';
+  const {periods=[],daily=[],breakdown=[]}=data.traffic;
+  const current=periods?.find(p=>p.current_window),previous=periods?.find(p=>!p.current_window);
+  const days=1+(Date.parse(data.to)-Date.parse(data.from))/86400000;
+  const metrics=[
+    ['Page views','views'],['Home, result and leaderboard screen visits','screen_visits'],['Visitor IDs','visitors'],['Browser sessions','sessions'],
+    ['Views per session',r=>divide(r.views,r.sessions)],['Returning visitors',r=>divide(r.repeat_visitors,r.visitors),'%'],
+    ['Active seconds per measured session','seconds'],['Games completed','games'],
+    ['Games per visitor ID',r=>divide(r.browser_games,r.visitors)],['Games per session',r=>divide(r.browser_games,r.sessions)],
+    ['Active player IDs','players'],['Average daily players','avg_daily'],['Playing days per player','days_played'],
+    ['Daily starts','starts'],['Daily completions','finishes'],['Completions / starts',r=>divide(r.finishes,r.starts),'%'],
+    ['Leaderboard views','boards'],['Profile views','profiles'],['Archive views','archives']
+  ];
+  const audit=metrics.map(([label,key,unit])=>{
+    const value=p=>!p?null:number(typeof key==='function'?key(p):p[key]);
+    const a=value(current),b=value(previous);
+    const fmt=v=>unit&&v!==null?percent(v*100):decimal(v);
+    return [label,fmt(a),fmt(b),a===null||!b?'—':percent(100*(a-b)/b)];
+  });
+  const region=new Intl.DisplayNames(['en'],{type:'region'});
+  const distribution=[['platform','Page views by platform'],['country','Web page views by country'],['source','Acquisition touches by source']].map(([kind,title])=>{
+    const items=breakdown?.filter(r=>r.kind===kind).slice(0,10)||[];
+    const name=k=>kind==='platform'?PLATFORM_LABELS[k]||'Unknown':kind==='country'&&/^[A-Z]{2}$/.test(k)?region.of(k):k;
+    return '<h4>'+title+'</h4>'+(items.length?grid(['Group','Count'],items.map(r=>[name(r.label),count(r.n)])):'<p>No reportable groups yet.</p>');
+  }).join('');
+  const slots=Object.keys(slotTitles).filter(s=>environment==='all'||s.endsWith(':'+environment));
+  const bySlot=s=>data.visits.find(r=>r.slot===s&&r.platform===platform);
+  const delivery=slots.map(s=>{
+    const r=bySlot(s);
+    return [slotTitles[s],count(r?.checks),count(r?.gross),count(r?.visible),count(r?.reach),decimal(divide(r?.gross,r?.reach)),decimal(divide(r?.player_days,r?.days)),count(r?.days)];
+  });
+  const projection=slots.map(s=>{
+    const r=bySlot(s),f=r&&inventoryForecast(r,days);
+    return [slotTitles[s],decimal(divide(r?.gross,days)),count(f?.projected),count(r?.reserved),count(f?.available),count(f?.cautious)];
+  });
+  return '<h3>Audience and traffic</h3><p>'+escape(dateLabel(data.from))+' – '+escape(dateLabel(data.to))+' · Pacific time · All formats and platforms</p>'+
+    grid(['Metric','Selected period','Previous '+days+' days','Change'],audit)+
+    '<p class="subpage-help">Screen visits cover measured placement screens only and overlap page views. Visitor IDs and sessions come from page views. Returning IDs visited on multiple days. Games per visitor and session use completions by those IDs. Active time stops after 30 seconds of inactivity or when hidden. Active players completed a game. Starts and completions are separate period totals.</p>'+
+    '<details><summary>Daily activity and audience breakdowns</summary>'+
+    grid(['Pacific day','Page views','Active players'],(daily||[]).map(d=>[dateLabel(d.day),count(d.views),count(d.players)]))+distribution+
+    '<p>Top groups shown. Countries and acquisition sources require 10 visitor IDs. Older or unmeasured page views may lack attribution.</p></details>'+
+    '<h3>Placement visits and reach</h3><p>'+escape(PLATFORM_LABELS[platform])+' · '+escape(formatTitles[environment]||'All Dailies')+'</p>'+
+    grid(['Placement','Visits','Eligible visits','Visible proxies','Eligible IDs','Visits per eligible ID','Daily eligible IDs¹','Days observed'],delivery)+
+    '<p class="subpage-help">Each return counts again. Each ID counts once per placement for reach. ¹ Average on observed days. Visible proxies count eligible visits where nearby content was measured at least half visible for one second. They cannot establish paid impressions. Unmeasured anchors may undercount. Placements can share the same screen.</p>'+
+    '<details><summary>Daily reach and repeat visits</summary>'+slots.map(s=>{
+      const records=bySlot(s)?.daily;
+      return records?.length?'<h4>'+escape(slotTitles[s])+'</h4>'+grid(['Pacific day','Eligible visits','Eligible IDs','Visible proxies'],records.map(d=>[dateLabel(d.day),count(d.gross),count(d.reach),count(d.visible)])):'';
+    }).join('')+'</details>'+
+    '<h3>Next 30 days of inventory</h3>'+grid(['Placement','Eligible per day','Projected visits','Booked days','Available visits','Conservative visible proxies'],projection)+
+    '<p class="subpage-help">Internal estimates require at least seven complete days, checks every day and 10 eligible IDs. Projections use the daily mean. Scheduled bookings remove whole Pacific days starting tomorrow. The conservative estimate uses the lower quartile of daily visible proxies on the remaining days. No guaranteed delivery.</p>';
+}
 export function renderSponsorInventory(root,request,{now=new Date(),isCurrent=()=>true}={}){
-  root.innerHTML='<section class="overview-panel"><details class="admin-method" id="overview-sponsor-details"><summary>Sponsorship inventory (internal)</summary><label>Format <select id="overview-sponsor-format"><option value="all">All Dailies</option><option value="mixed">Regular</option><option value="latest">Latest Set</option><option value="powered-cube">Powered Cube</option></select></label> <label>Platform <select id="overview-sponsor-platform"><option value="all">All platforms</option><option value="web">Web</option><option value="ios">iOS</option><option value="android">Android</option><option value="native_unknown">Native, OS unknown</option><option value="unknown">Unknown</option></select></label><div id="overview-sponsor-report">Open to load the last 30 complete Pacific days.</div></details></section>';
+  root.innerHTML='<section class="overview-panel"><details class="admin-method" id="overview-sponsor-details"><summary>Audience and sponsorship inventory (internal)</summary><div class="filters admin-report-filters"><label>Period <select id="inventory-window"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option><option value="custom">Custom</option></select></label><span hidden id="inventory-custom"><label>From <input type="date" id="inventory-from"></label><label>To <input type="date" id="inventory-to"></label></span><button type="button" id="inventory-apply">Apply dates</button></div><label>Format <select id="overview-sponsor-format" ><option value="all">All Dailies</option><option value="mixed">Regular</option><option value="latest">Latest Set</option><option value="powered-cube">Powered Cube</option></select></label> <label>Platform <select id="overview-sponsor-platform"><option value="all">All platforms</option><option value="web">Web</option><option value="ios">iOS</option><option value="android">Android</option><option value="native_unknown">Native, OS unknown</option><option value="unknown">Unknown</option></select></label><div id="overview-sponsor-report">Open to load the last 30 complete Pacific days.</div></details></section>';
   const {day}=overviewWindow(now);
   const view=root.querySelector('#overview-sponsor-details');
   const active=()=>isCurrent()&&root.isConnected&&root.querySelector('#overview-sponsor-details')===view;
   const sponsorDetails=root.querySelector('#overview-sponsor-details'),sponsorTarget=root.querySelector('#overview-sponsor-report'),sponsorFormat=root.querySelector('#overview-sponsor-format'),sponsorPlatform=root.querySelector('#overview-sponsor-platform');
   let sponsorData=null,sponsorSerial=0;
-  const showSponsor=()=>{if(active()&&sponsorDetails.open&&sponsorData)sponsorTarget.innerHTML=sponsorInventoryMarkup(sponsorData,sponsorFormat.value,sponsorPlatform.value);};
+  const period=view.querySelector('#inventory-window'),from=view.querySelector('#inventory-from'),to=view.querySelector('#inventory-to');
+  const offset=n=>new Date(Date.parse(day+'T12:00:00Z')-n*86400000).toISOString().slice(0,10);
+  from.max=to.max=offset(1);from.value=offset(30);to.value=offset(1);
+  period.onchange=()=>{view.querySelector('#inventory-custom').hidden=period.value!=='custom';};
+  let detail=null;
+  const showSponsor=()=>{if(active()&&sponsorDetails.open&&sponsorData)sponsorTarget.innerHTML=(detail?trafficMarkup(detail,sponsorFormat.value,sponsorPlatform.value):"<p>Traffic details unavailable.</p>")+sponsorInventoryMarkup(sponsorData,sponsorFormat.value,sponsorPlatform.value);};
   const loadSponsor=async()=>{
     const serial=++sponsorSerial;
     sponsorData=null;sponsorTarget.innerHTML=loading('sponsorship inventory');
-    const end=new Date(day+'T12:00:00Z');end.setUTCDate(end.getUTCDate()-1);
-    const start=new Date(end);start.setUTCDate(start.getUTCDate()-29);
-    const qs=new URLSearchParams({from:start.toISOString().slice(0,10),to:end.toISOString().slice(0,10)});
-    try{const data=await request('/v1/admin/overview/sponsor-inventory?'+qs);
-      if(active()&&serial===sponsorSerial&&sponsorDetails.open){sponsorData=data;showSponsor();}}
+    const qs=new URLSearchParams(period.value==='custom'?{from:from.value,to:to.value}:{from:offset(Number(period.value)),to:offset(1)});
+    if(!qs.get('from')||!qs.get('to')||qs.get('to')>offset(1)||qs.get('from')>qs.get('to')||Date.parse(qs.get('to'))-Date.parse(qs.get('from'))>=90*86400000){
+      sponsorTarget.textContent='Choose up to 90 complete Pacific days ending yesterday or earlier.';return;
+    }
+    const path='/v1/admin/overview/sponsor-inventory?'+qs;
+    try{const [data,extra]=await Promise.all([request(path),request(path+'&detail=traffic').catch(()=>null)]);
+      if(active()&&serial===sponsorSerial&&sponsorDetails.open){sponsorData=data;detail=extra;showSponsor();}}
     catch{if(active()&&serial===sponsorSerial&&sponsorDetails.open)sponsorTarget.textContent='Sponsorship inventory unavailable.';}
   };
+  view.querySelector('#inventory-apply').onclick=loadSponsor;
   sponsorDetails.ontoggle=()=>{if(sponsorDetails.open)void loadSponsor();else ++sponsorSerial;};
   sponsorFormat.onchange=showSponsor;sponsorPlatform.onchange=showSponsor;
 }

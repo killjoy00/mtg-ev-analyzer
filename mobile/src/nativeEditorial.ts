@@ -91,6 +91,7 @@ export const privacySections: ArticleSection[] = [
   {
     title: 'Gameplay, analytics, and decision reports',
     body: [
+      'We count visits to screens with potential sponsorship placements, including repeat visits, and estimate when nearby content is visible even when no sponsor is booked. We check membership eligibility separately from paid impressions. On the website we also measure active time and record a country code provided by our network service for page views. We use these figures to plan placements and share only aggregate reports with sponsors.',
       'Pack One stores gameplay inputs and results needed to score runs, preserve progress, show history, support Daily leaderboards, and operate account features. Pack One also records product events such as page views, game starts, reveals, challenge opens and completions, shares, membership checkout and restoration steps, and outbound commerce clicks so it can understand whether the product works and where players stop in the experience.',
       'Analytics use a Pack One player identifier and a random browser or app-session identifier to understand repeat play. Gameplay properties are allowlisted; email addresses, passwords, auth tokens, and raw page URLs are not included in product events. Campaign tags may be recorded, and when no campaign source is present Pack One may record only the referring site’s hostname, not its path or query.',
       "We record which platform you play on and whether you're eligible to see ads to help us understand how players use Pack One and improve the experience.",
@@ -278,4 +279,4 @@ export const termsSections: ArticleSection[] = [
 ];
 
 export const resultsPolicyReleaseDate = "2026-11-24";
-export const privacyPolicyReleaseDate = "2026-12-01";
+export const privacyPolicyReleaseDate = "2026-12-18";

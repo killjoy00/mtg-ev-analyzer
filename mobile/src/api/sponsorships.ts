@@ -85,3 +85,13 @@ export async function recordSponsor(session: MobileSession, creative: SponsorCre
   await requestJson('/draft/v1/sponsorships/event', { method: 'POST', body: { view_id: creative.view_id, kind }, mobileSessionToken: session.playerToken,
     mobileAccountToken: session.accountToken, sponsorPlatform: platform(), timeoutMs: 8000, credentials: 'omit' });
 }
+
+// No creative response is consumed on this path.
+export async function observeInventory(session: MobileSession, surface: string, visit: string, visible: string[]) {
+  if (!platform() || config.screenshots.fixtures || !sponsorSessionMatches(await readSession(),session)) return;
+  const [scope, run] = surface.split(':');
+  const path = '/draft/v1/sponsorships?layout=presenting-v1&surface='+scope+'&observe='+visit+
+    (run?'&run_id='+encodeURIComponent(run):'')+(visible.length?'&visible='+encodeURIComponent(visible.join(',')):'');
+  await requestJson(path, {mobileSessionToken:session.playerToken,mobileAccountToken:session.accountToken,
+    sponsorPlatform:platform(), timeoutMs:8000,credentials:'omit'});
+}

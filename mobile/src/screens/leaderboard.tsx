@@ -1,3 +1,4 @@
+import { Inventory, useInventoryAnchors } from '@/src/components/Inventory';
 import { themedStyles, withAppTheme, themeColor } from '@/src/appearance';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -247,6 +248,7 @@ function LeaderboardScreen() {
     setReloadKey((value) => value + 1);
   };
 
+  const inventory = useInventoryAnchors();
   const sponsorViewport = useRef<View>(null);
   const showDays = true;
   const practiceAction=leaderboardPracticeAction(environment,capabilities);
@@ -254,8 +256,9 @@ function LeaderboardScreen() {
   const seasonRating = state.status === 'ready' && state.data.period === 'season' && Boolean(state.data.scoring);
 
   const header = (
-    <View style={styles.header} onLayout={() => { if (config.screenshots.fixtures) console.info('PACKONE_LEADERS_READY'); }}>
+    <View ref={inventory.anchor('leaderboard')} collapsable={false} style={styles.header} onLayout={() => { if (config.screenshots.fixtures) console.info('PACKONE_LEADERS_READY'); }}>
       <Text style={styles.title}>{boardLabels[environment]}</Text>
+      {state.status === 'ready' ? <Inventory surface="leaderboard" nodes={inventory.nodes}/> : null}
       {state.status === 'ready' && config.sponsorshipsEnabled ? <LeaderboardSponsor viewport={sponsorViewport}/> : null}
 
       <View style={styles.filterGroup}>

@@ -821,6 +821,27 @@ export function renderDeletionState(deletionState) {
   return true;
 }
 
+let measuring=false;
+function measureActivity(){
+  if(measuring||typeof window==='undefined')return;
+  measuring=true;
+  let last=performance.now(),until=last+30000,elapsed=0;
+  const accumulate=()=>{
+    const now=performance.now();
+    elapsed+=Math.max(0,Math.min(until,now)-last);last=now;
+  };
+  const resume=()=>{accumulate();until=last+30000;};
+  const report=()=>{
+    accumulate();
+    if(elapsed>=1000){event('active_seconds',{duration:Math.min(300,Math.floor(elapsed/1000))});elapsed=0;void flushEvents();}
+  };
+  for(const type of ['pointerdown','keydown','scroll'])window.addEventListener(type,()=>{if(!document.hidden)resume();},{passive:true,capture:true});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){report();until=0;}else resume();});
+  if(document.hidden)until=0;
+  window.addEventListener('pagehide',report);
+  window.setInterval(report,240000);
+}
+
 export async function installGrowthLayer() {
   const deletionState=new URLSearchParams(location.search).get('account');
   if(renderDeletionState(deletionState))return {state:'signed-out',account:null,error:null};
@@ -828,7 +849,10 @@ export async function installGrowthLayer() {
   // Authentication/account-establishment flows link explicitly. Ordinary page
   // bootstrap must only observe the existing account session: calling
   // link-browser here rotates identity cookies and defeats session stability.
-  if(result.state!=='unavailable')event('page_view', { account:result.state==='signed-in' });
+  if(result.state!=='unavailable'){
+    event('page_view', { account:result.state==='signed-in' });
+    measureActivity();
+  }
   document.addEventListener('pack1:share-completed', shareCompletedAnalytics);
   document.addEventListener('click', e => {
     if (e.target.closest?.('#leaderboard-nav')) event('leaderboard_view');

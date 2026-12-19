@@ -33,8 +33,8 @@ export function sponsorExplanation(slot){
 
 let stopped=false,installed=false;
 const mounted=new Map(),cache=new Map(),sent=new Map();
-async function request(path,body){
-  if(stopped||!directSponsorsEnabled())return null;
+async function request(path,body,passive=false){
+  if(stopped||(!passive&&!directSponsorsEnabled()))return null;
   const token=await ensurePackSession();
   if(stopped)return null;
   const first=firstPartyAuthEnabled(),headers={};
@@ -133,9 +133,11 @@ export function mountSponsor(node,creative,slot){
   emit(c,'rendered');return true;
 }
 export function installDirectSponsors(doc=document){
-  if(installed||!directSponsorsEnabled())return;installed=true;
+  if(installed)return;installed=true;
   globalThis.addEventListener?.('packone-account-changed',stop,{once:true});
   globalThis.addEventListener?.('storage',e=>{if(e.key===ACCOUNT_SIGNAL_KEY||e.key==='pack1-auth-session-v1'||e.key===null)stop();});
+  if(doc.defaultView?.crypto?.randomUUID)installInventory(doc);
+  if(!directSponsorsEnabled())return;
   let home=null,result=null,board=null;
   onAppRender(async()=>{
     for(const [node,m] of mounted)if(!node.isConnected||!node.firstChild){m.dispose();mounted.delete(node);}
@@ -148,4 +150,59 @@ export function installDirectSponsors(doc=document){
     if(b&&b!==board){board=b;const data=await load('leaderboard','surface=leaderboard&layout=presenting-v1');if(!stopped&&b.isConnected&&doc.querySelector('[data-sponsor-slot="leaderboard"]')===b)mountSponsor(b,data.leaderboard,'leaderboard');}
     else if(!b)board=null;
   });
+}
+
+// Keep the visit stable through progress refreshes and DOM replacements.
+// Measure adjacent content as a proxy only. Never insert an empty ad box.
+export function installInventory(doc){
+  let current='',visit='',seen=new Set(),tracked=new Map(),batch;
+  const pending=new Set();
+  function send(visible){
+    if(stopped||!current)return;
+    const params=new URLSearchParams({surface:current.split(':')[0],layout:'presenting-v1',observe:visit});
+    if(current.startsWith('result:'))params.set('run_id',current.slice(7));
+    if(visible)params.set('visible',visible);
+    void request('/v1/sponsorships?'+params,null,true).catch(()=>{});
+  }
+  function refresh(){
+    if(stopped)return;
+    const home=doc.querySelector('[data-daily-home]'),result=doc.querySelector('[data-sponsor-run]'),board=doc.querySelector('[data-sponsor-slot="leaderboard"]');
+    const key=home?'home':result&&uuid.test(result.dataset.sponsorRun)?'result:'+result.dataset.sponsorRun:board?'leaderboard':'';
+    if(key!==current){
+      clearTimeout(batch);pending.clear();seen=new Set();
+      for(const item of tracked.values())item.cancel();
+      tracked=new Map();current=key;visit='';
+    }
+    if(!key||doc.hidden){
+      for(const item of tracked.values())item.cancel();
+      tracked.clear();return;
+    }
+    if(!visit){visit=doc.defaultView.crypto.randomUUID();send();}
+    if(typeof IntersectionObserver!=='function')return;
+    const targets=new Map();
+    if(home){
+      targets.set('presenting_home',home.querySelector('.daily-home-datebar'));
+      targets.set('home_banner',doc.querySelector('[data-ad-slot="home"]'));
+      for(const slot of home.querySelectorAll('[data-sponsor-slot^="format_home:"]'))targets.set(slot.dataset.sponsorSlot,slot.parentElement);
+    }else if(result)targets.set(result.dataset.sponsorSlot,result.nextElementSibling);
+    else targets.set('leaderboard',board.previousElementSibling);
+    for(const [slot,item] of tracked)if(targets.get(slot)!==item.node){item.cancel();tracked.delete(slot);}
+    for(const [slot,node] of targets){
+      if(!node||tracked.has(slot)||seen.has(slot))continue;
+      let timer,active=true;
+      const observer=new IntersectionObserver(entries=>{
+        clearTimeout(timer);
+        if(!active||entries.at(-1)?.intersectionRatio<.5)return;
+        timer=setTimeout(()=>{
+          if(!active||doc.hidden||!node.isConnected||!node.getClientRects().length)return;
+          seen.add(slot);pending.add(slot);observer.disconnect();
+          clearTimeout(batch);batch=setTimeout(()=>{send([...pending].join(','));pending.clear();},30);
+        },1000);
+      },{threshold:[0,.5]});
+      observer.observe(node);
+      tracked.set(slot,{node,cancel(){active=false;clearTimeout(timer);observer.disconnect();}});
+    }
+  }
+  doc.addEventListener('visibilitychange',refresh);
+  onAppRender(refresh);
 }

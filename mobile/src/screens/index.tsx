@@ -1,3 +1,4 @@
+import { Inventory, useInventoryAnchors } from '@/src/components/Inventory';
 import { themedStyles, withAppTheme } from '@/src/appearance';
 import { ResultsPreferences } from '@/src/components/ResultsPreferences';
 import { AdMobDailyBanner, type AdDiagnostic } from '@/src/components/AdMobDailyBanner';
@@ -94,6 +95,7 @@ function HomeScreen() {
   const [promotionPending, setPromotionPending] = useState(true);
   const sponsorState = promotionPending ? null : resolvedSponsorState;
   const adPrivacy = useSyncExternalStore(subscribeAdPrivacyRevision, getAdPrivacyRevision, getAdPrivacyRevision);
+  const inventory = useInventoryAnchors();
   const [homeFocused, setHomeFocused] = useState(false);
   const [foreground, setForeground] = useState(() => !AppState?.currentState || AppState.currentState === 'active');
   useEffect(() => {
@@ -311,7 +313,8 @@ function HomeScreen() {
 
         <View style={styles.dailySection}>
           <View style={styles.dailyHeading}>
-            <View style={styles.dailyDateCredit}>
+            <Inventory surface="home" nodes={inventory.nodes}/>
+            <View ref={inventory.anchor("presenting_home")} collapsable={false} style={styles.dailyDateCredit}>
               <Text style={styles.today}>{dailyDate(pacificDay(now))} Dailies</Text>
               {sponsorState && presentingSponsor ? <DirectSponsor key={presentingSponsor.view_id} creative={presentingSponsor} session={sponsorState.session} viewport={sponsorViewport}/> : null}
             </View>
@@ -334,6 +337,7 @@ function HomeScreen() {
             return (
               <View
                 key={environment}
+                ref={flashbackCard ? undefined : inventory.anchor('format_home:'+environment)} collapsable={false}
                 style={[
                   index === 0 && !isComplete ? styles.primaryCard : styles.dailyCard,
                   environment === 'powered-cube' && styles.cubeAccent,
@@ -411,13 +415,13 @@ function HomeScreen() {
 
         {homeSponsor && sponsorState ? <DirectSponsor key={homeSponsor.view_id} creative={homeSponsor} session={sponsorState.session} viewport={sponsorViewport} /> : null}
         {promotion === 'admob' ? (
-          <View onLayout={onAdSlotLayout} collapsable={false}>
+          <View ref={inventory.anchor('home_banner')} onLayout={onAdSlotLayout} collapsable={false}>
             <AdMobDailyBanner key={adPrivacy.revision} eligible={promotionAllowed === true} visible={promotionVisible && !adPrivacy.changing}
               slotVisible={slotVisible} width={adWidth} onStatus={onAdStatus} />
           </View>
         ) : null}
         {promotion === 'affiliate' && promotionVisible ? (
-          <View style={styles.affiliatePromo}>
+          <View ref={inventory.anchor('home_banner')} collapsable={false} style={styles.affiliatePromo}>
             <Pressable
               accessibilityRole="link"
               accessibilityLabel="Shop Magic on TCGplayer, affiliate link"

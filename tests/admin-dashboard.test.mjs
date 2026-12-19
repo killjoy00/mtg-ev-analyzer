@@ -184,3 +184,15 @@ test('Custom Practice usage is separate from performance and distinguishes zero 
  assert.match(html,/Runs started<\/td>|Runs started<\/th>/);
  assert.match(html,/—|Unavailable/);
 });
+
+test('traffic report parses Neon text aggregates and keeps visits separate from delivery',async()=>{
+ const {handleDashboardAdmin,TRAFFIC_SQL,VISITS_SQL}=await import('../worker/admin-dashboard.mjs');
+ const url='/v1/admin/overview/sponsor-inventory?from=2026-10-01&to=2026-10-30&detail=traffic';
+ await assert.rejects(handleAdmin(request(url),async()=>({rows:[]}),async()=>({})),e=>e.status===401);
+ const data=await handleDashboardAdmin(request(url),async(sql,params)=>{
+   if(sql===TRAFFIC_SQL)return {rows:[{periods:'[{"views":10}]',daily:null,breakdown:'[]'}]};
+   assert.equal(sql,VISITS_SQL);assert.ok(JSON.parse(params[2]).includes('leaderboard'));
+   return {rows:[{daily:'[{"reach":1,"gross":2}]'}]};
+ });
+ assert.equal(data.traffic.periods[0].views,10);assert.equal(data.visits[0].daily[0].gross,2);
+});

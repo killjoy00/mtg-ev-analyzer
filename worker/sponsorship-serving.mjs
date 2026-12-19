@@ -65,9 +65,30 @@ const ACTIVE_SQL="SELECT to_jsonb(c) AS campaign FROM public.pack1_sponsorship_c
 const ISSUE_SQL="WITH requested AS (SELECT * FROM jsonb_to_recordset($2::jsonb) AS r(campaign_id uuid,revision int,placement text,view_id uuid,platform text)), issued AS (INSERT INTO analytics_events(player_id,event_name,event_props) SELECT $1::uuid,'sponsor_eligible',jsonb_build_object('campaign_id',r.campaign_id::text,'revision',r.revision,'placement',r.placement,'view_id',r.view_id::text,'platform',r.platform) FROM requested r JOIN public.pack1_sponsorship_campaigns c ON c.id=r.campaign_id AND c.revision=r.revision AND r.placement=ANY(c.inventory) WHERE c.state='scheduled' AND c.starts_at<=now() AND c.ends_at>now() FOR SHARE OF c ON CONFLICT DO NOTHING RETURNING event_props->>'view_id' view_id) SELECT view_id FROM issued";
 const RECORD_SQL="WITH issued AS (SELECT e.event_props FROM analytics_events e JOIN public.pack1_sponsorship_campaigns c ON c.id::text=e.event_props->>'campaign_id' AND c.revision::text=e.event_props->>'revision' AND (e.event_props->>'placement')=ANY(c.inventory) WHERE e.player_id=$1::uuid AND e.event_name='sponsor_eligible' AND e.event_props->>'view_id'=$2 AND e.created_at>=now()-interval '5 minutes' AND c.state='scheduled' AND c.starts_at<=now() AND c.ends_at>now() LIMIT 1), accepted AS (INSERT INTO analytics_events(player_id,event_name,event_props) SELECT $1::uuid,$3,issued.event_props FROM issued WHERE ($3='sponsor_rendered' OR EXISTS(SELECT 1 FROM analytics_events e WHERE e.player_id=$1::uuid AND e.event_name='sponsor_rendered' AND e.event_props->>'view_id'=$2)) ON CONFLICT DO NOTHING RETURNING id) SELECT EXISTS(SELECT 1 FROM accepted) recorded";
 export async function handleSponsorshipServing(request,{query,player,readJson,env=process.env,clock=Date.now,membership=membershipAdvertisingSnapshot,uuid=randomUUID,limit=consumePlayerLimit}){
-  // No player lookup, DB query, or event when feature disabled.
-  if(env.PACK1_SPONSORSHIP_DELIVERY_ENABLED!=='1')return {enabled:false,creatives:{}};
   const url=new URL(request.url),method=request.method;
+  // A measurement request can never select, issue or acknowledge a creative.
+  const passive=method==='GET'&&url.pathname===BASE&&url.searchParams.has('observe');
+  const empty={enabled:false,creatives:{}};
+  if(passive){
+    if(env.PACK1_INVENTORY_DISABLED==='1')return empty;
+    const visit=url.searchParams.get('observe'), visible=url.searchParams.get('visible');
+    if(!UUID.test(visit)||url.searchParams.getAll('observe').length!==1||url.searchParams.getAll('visible').length>1)fail('Invalid observation.');
+    url.searchParams.delete('observe');url.searchParams.delete('visible');
+    const scope=requestSlots(url);
+    const check=await eligibility(request,query,player,{membership});
+    if(!check)return empty;
+    await limit(query,check.owner,'sponsor_delivery',{limit:30,seconds:60});
+    const slots=await allowedSlots(query,check.owner,scope);
+    const selected=visible===null?slots:[...new Set(visible.split(','))];
+    if(!selected.length||selected.some(x=>!slots.includes(x))||(visible!==null&&!check.allowed))return empty;
+    await query(`INSERT INTO analytics_events(player_id,event_name,event_props)
+      SELECT $1::uuid,'sponsor_placement_checked',jsonb_build_object('placement',slot,'platform',$3::text,
+        'eligibility',$4::text,'visit',$5::text,'observation',$6::text)
+      FROM jsonb_array_elements_text($2::jsonb) AS slots(slot)`,
+      [check.owner,JSON.stringify(selected),sponsorshipPlatform(request,env),check.state,visit,visible===null?'visit':'visible']);
+    return empty;
+  }
+  if(env.PACK1_SPONSORSHIP_DELIVERY_ENABLED!=='1')return empty;
   if(!((url.pathname===BASE&&method==='GET')||(url.pathname===BASE+'/event'&&method==='POST')))fail('Not found.',404);
   const decision=await eligibility(request,query,player,{membership});
   if(!decision)return {enabled:true,creatives:{},recorded:false};
