@@ -2,5 +2,5 @@
   "operation": "build-play-signed-aab",
   "android_admob": "enabled",
   "google_play_billing": "enabled",
-  "reason": "Owner authorized Android Internal Testing for Pack One #2231. Exact current main e7f82badc9f23a66fb140f596ffad2e4ddb1284c passed all four stages of RC smoke 50422975578; manifest artifact 17283955373. Preserve Android 1.0, the approved AdMob, Play Billing, consent, privacy and monotonic signing configuration. Build one signed candidate only. No Google Play upload, track change, tester change or production promotion in this step."
+  "reason": "Owner authorized Pack One #2231 Android Production after Internal Testing. Android 101484 completed the internal track in run 50434214997. Main then advanced only iOS marketing metadata under #2233, so preserve the existing unchanged-mobile-source guard by signing the current revision anew. Merge only after exact-main RC 50434542866 and required PR checks pass. Preserve the Android 1.0 package, approved AdMob and Play Billing, consent, privacy and protected signing; no track or store mutation in this step."
 }
