@@ -1,6 +1,6 @@
 {
   "operation": "deploy-secure-auth",
-  "reason": "Owner authorized protected backend and gateway release for analytics and sponsorship inventory updates in #2231, #2239 and #2241 at 53f5842c85f477f6314da6269a9f1f7ce66b075a. Deploy passive placement observations, separate sponsor_observe rate limiting, optional visit parameter on live sponsorship delivery, web country attribution on page views, active_seconds duration allowlist, and updated Admin traffic and inventory queries. Preserve eligibility, scoring, player history, account behavior, Google Play checkout, Daily selection and content, Practice difficulty, dormant public sponsorship delivery, provider settings, reminder and results approvals. Verify development before production and complete all live gateway checks. No new migration, data cleanup, retention change, alert rerouting or store release in this step.",
+  "reason": "Owner authorized the Recent Games Invalid Date fix in #2244. Deploy the tested ISO UTC formatting fix for My Pack One game timestamps. Preserve existing release settings and workflows; no new migration, data cleanup, analytics change, feature flag change, or mobile store release.",
   "google_play": "checkout",
   "player_daily_selection": "on",
   "player_daily_content": "on"
