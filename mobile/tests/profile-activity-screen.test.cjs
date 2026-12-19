@@ -24,9 +24,9 @@ const profile = () => ({
   summary: { games: 3, average_score: 80, best_score: 100, daily_games: 2, current_streak: 1, best_streak: 1, environments_played: 1,
     challenge_wins: 0, challenge_losses: 0, challenge_ties: 0 },
   environment_total: 2, by_mode: [], best_environments: [], current_season: null, recent: [], trend: [],
-  by_set: [{ set_id: 'msh', games: 3, average_score: 80, best_score: 100, daily_games: 2 }],
+  by_set: [{ set_id: 'msh', games: 3, average_score: 80, best_score: 100, daily_games: 2, last_played_at: '2026-12-19T12:13:12.987Z' }],
   achievements: [
-    { id: 'first', label: 'First Pack', unlocked: true, current: 1, target: 1, description: 'Complete a game.', earned_at: '2026-09-25' },
+    { id: 'first', label: 'First Pack', unlocked: true, current: 1, target: 1, description: 'Complete a game.', earned_at: '2026-09-25T12:00:00.000Z' },
     { id: 'ten_games', label: 'Settling In', unlocked: false, current: 3, target: 10, progress_text: '3 / 10 games' },
   ],
   daily_history: [daily(25)],
@@ -159,6 +159,25 @@ test('unlocked achievement sharing revalidates server data while locked awards h
   const updated = profile(); updated.player.display_name = 'Updated Player'; h.setRecord(updated);
   await h.press('Share achievement First Pack');
   assert.match(h.calls.find(([kind]) => kind === 'share')[1].message, /Updated Player unlocked/);
+});
+test('archive and achievements show readable dates, never raw storage text', async (t) => {
+  const h = await mount(t);
+  assert.match(h.text(), /Last played\s+Dec 19, 2026/);
+  assert.doesNotMatch(h.text(), /2026-12-19|T12:13/);
+  await h.press('Achievements');
+  assert.match(h.text(), /Earned\s+Sep 25, 2026/);
+  assert.doesNotMatch(h.text(), /2026-09-25|T12:00/);
+});
+test('unparseable or raw PostgreSQL dates hide the Last played and Earned lines', async (t) => {
+  const record = profile();
+  record.by_set[0].last_played_at = '2026-12-19 07:59:59.9999+00';
+  record.achievements[0].earned_at = 'not a date';
+  const h = await mount(t, { private: async () => record });
+  assert.match(h.text(), /3\s+games/);
+  assert.doesNotMatch(h.text(), /Last played|2026-12-19|Invalid Date/);
+  await h.press('Achievements');
+  assert.match(h.text(), /First Pack/);
+  assert.doesNotMatch(h.text(), /Earned|not a date|Invalid Date/);
 });
 test('Daily finishes show only the latest twelve and preserve sharing a dated zero-score finish', async (t) => {
   const record = profile(); record.daily_history = Array.from({ length: 14 }, (_, index) => daily(14 - index, { final: index !== 0 }));

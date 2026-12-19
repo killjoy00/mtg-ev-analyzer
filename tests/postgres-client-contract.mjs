@@ -566,6 +566,30 @@ try {
   const pagedHistory=await fetch('https://api-preview.packone.pro/growth/v1/profile/history?cursor='+cursor);
   assert.equal(pagedHistory.status,200);
   assert.equal((await pagedHistory.json()).rows.find(row=>row.cursor===resultRows.rows[0].cursor)?.played_at,expectedPlayedAt,'Cursor page uses the same date shape');
+  // by_set[].last_played_at and achievements[].earned_at use the same ISO UTC
+  // shape. Local evening at a non-UTC offset crosses midnight (and the year) in UTC.
+  const isoUtc=(value,label)=>assert.equal(new Date(value).toISOString(),value,label);
+  const latestStandard=(await fixtureQuery("SELECT id::text id,played_at::text played_at FROM game_results WHERE player_id=$1::uuid AND client_result_id IS DISTINCT FROM $2 ORDER BY id DESC LIMIT 1",[player.playerId,'draft-run:'+filteredId])).rows[0];
+  assert.ok(latestStandard,'A standard result fixture exists');
+  const unlockedBefore=profileAfter.achievements.find(item=>item.unlocked&&item.earned_at);
+  assert.ok(unlockedBefore,'An earned achievement fixture exists');
+  const savedEarned=(await fixtureQuery('SELECT earned_at::text earned_at FROM player_achievements WHERE player_id=$1::uuid AND achievement_id=$2',[player.playerId,unlockedBefore.id])).rows[0].earned_at;
+  try {
+    await fixtureQuery("UPDATE game_results SET played_at='2099-12-31 21:45:07.123456-05:00'::timestamptz WHERE id=$1::bigint",[latestStandard.id]);
+    await fixtureQuery("UPDATE player_achievements SET earned_at='2099-12-31 19:30:00.4567-06:30'::timestamptz WHERE player_id=$1::uuid AND achievement_id=$2",[player.playerId,unlockedBefore.id]);
+    const dated=await profileResponse();
+    assert.ok(dated.by_set.length>0,'Environment record fixture exists');
+    for(const row of dated.by_set)isoUtc(row.last_played_at,'by_set last played emits portable ISO UTC');
+    assert.ok(dated.by_set.some(row=>row.last_played_at==='2100-01-01T02:45:07.123Z'),'by_set last played is the UTC instant with millisecond precision');
+    for(const item of dated.achievements.filter(item=>item.earned_at!=null))isoUtc(item.earned_at,'Achievement earned date emits portable ISO UTC');
+    assert.equal(dated.achievements.find(item=>item.id===unlockedBefore.id)?.earned_at,'2100-01-01T02:00:00.456Z','Earned date is the UTC instant with millisecond precision');
+    for(const item of dated.achievements.filter(item=>!item.unlocked))assert.equal(item.earned_at,undefined,'Locked achievements have no earned date');
+    assert.deepEqual(dated.by_set.map(row=>row.set_id),profileAfter.by_set.map(row=>row.set_id),'Environment order is unchanged');
+    assert.deepEqual(dated.achievements.map(({earned_at,...rest})=>rest),profileAfter.achievements.map(({earned_at,...rest})=>rest),'Achievement unlocks are unchanged');
+  } finally {
+    await fixtureQuery('UPDATE game_results SET played_at=$2::timestamptz WHERE id=$1::bigint',[latestStandard.id,latestStandard.played_at]);
+    await fixtureQuery('UPDATE player_achievements SET earned_at=$3::timestamptz WHERE player_id=$1::uuid AND achievement_id=$2',[player.playerId,unlockedBefore.id,savedEarned]);
+  }
   // Fill the recent-history limit entirely with Custom Practice. One profile
   // request must still retrieve the prior thirty standard trend points.
   const extraIds=Array.from({length:31},()=>crypto.randomUUID());

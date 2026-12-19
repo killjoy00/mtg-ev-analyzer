@@ -11,6 +11,7 @@ import { dailyEnvironmentTitle } from '@/src/api/draftRun';
 import { blockPublicProfile, InvalidPublicProfileError, loadPublicProfile, loadPublicProfileHistory, publicProfileUrl, reportPublicProfile } from '@/src/api/publicProfile';
 import { ProfileOverview } from '@/src/components/ProfileOverview';
 import { useAppResume } from '@/src/hooks/useAppResume';
+import { readableDate } from '@/src/readableDate';
 import { readSession, type MobileSession } from '@/src/storage/session';
 import { colors, spacing } from '@/src/theme';
 
@@ -47,8 +48,7 @@ function mode(value: string) {
   return ({ draft_run: 'Draft Run', cube: 'Powered Cube Run', full: 'Full Pack', top3: 'Top 3' } as Record<string, string>)[value] ?? value;
 }
 function playedDate(value: string) {
-  const date = new Date(value);
-  return Number.isNaN(date.valueOf()) ? value : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  return readableDate(value) ?? value;
 }
 function challengeOutcomeLabel(outcome: CareerHistoryRow['outcome']) {
   return outcome === 'win' ? 'Beat shared score'
@@ -79,7 +79,7 @@ function PublicRecordDetails({ profile }: { profile: CareerProfile }) {
           <Text style={styles.rowTitle}>{environment(entry.set_id)}</Text>
           <Text style={styles.body}>{entry.games} games{entry.games > 0 ? ` \u00b7 ${Number(entry.average_score).toFixed(1)} average \u00b7 ${entry.best_score} best` : ''}</Text>
           {entry.daily_games != null ? <Text style={styles.meta}>{entry.daily_games} Daily games</Text> : null}
-          {entry.last_played_at ? <Text style={styles.meta}>Last played {playedDate(entry.last_played_at)}</Text> : null}
+          {readableDate(entry.last_played_at) ? <Text style={styles.meta}>Last played {readableDate(entry.last_played_at)}</Text> : null}
         </View>
       )) : <Text style={styles.body}>No environment results yet.</Text>}
       <Pressable accessibilityRole="button" onPress={() => router.push('/sets')} style={styles.button}>

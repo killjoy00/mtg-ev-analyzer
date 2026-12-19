@@ -51,7 +51,9 @@ import {APPLE_NATIVE_CLIENT_ID,APPLE_REDIRECT_URI,APPLE_WEB_CLIENT_ID,appleAutho
 const ACCOUNT_CONFIG=accountRuntimeConfig();
 const ALLOWED_ORIGINS=ACCOUNT_CONFIG.allowedOrigins;
 // The Neon transport returns PostgreSQL's raw text, not an ISO timestamp.
-const PROFILE_PLAYED_AT_SQL = `to_char(played_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS played_at`;
+// Player-facing timestamptz values go out as ISO UTC with milliseconds; NULL stays NULL.
+const isoUtcSql = (expression, alias) => `to_char((${expression}) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS ${alias}`;
+const PROFILE_PLAYED_AT_SQL = isoUtcSql('played_at', 'played_at');
 const TOKEN_PREFIX = 'p1_';
 const NEON_AUTH_BASE=ACCOUNT_CONFIG.authBase;
 const ACCOUNT_RETURN='https://packone.pro/';
@@ -475,7 +477,7 @@ async function buildProfile(playerId, meta, { own = false } = {}) {
            UNION ALL SELECT g.set_id,g.score WHERE g.mode<>'draft_run'
          ) e ON true WHERE g.player_id=$1::uuid AND ${standardGameResultSql('g')}
        ) SELECT set_id,count(*) games,round(avg(score),1) average_score,max(score) best_score,
-              count(*) FILTER (WHERE is_daily) daily_games,max(played_at) last_played_at
+              count(*) FILTER (WHERE is_daily) daily_games,${isoUtcSql('max(played_at)','last_played_at')}
        FROM environment_results
        GROUP BY set_id
        ORDER BY games DESC,set_id`,
@@ -582,7 +584,7 @@ async function buildProfile(playerId, meta, { own = false } = {}) {
     CROSS JOIN LATERAL (SELECT 'achievement_unlocked' name UNION ALL
       SELECT CASE WHEN achievement_id LIKE 'streak%' THEN 'streak_milestone_reached' ELSE 'archive_milestone_reached' END
       WHERE achievement_id LIKE 'streak%' OR achievement_id LIKE 'explorer%' OR achievement_id='archive_complete') n`,[playerId,JSON.stringify(newlyEarned)]);
-  const earned=await query('SELECT achievement_id,earned_at FROM player_achievements WHERE player_id=$1::uuid',[playerId]);
+  const earned=await query(`SELECT achievement_id,${isoUtcSql('earned_at','earned_at')} FROM player_achievements WHERE player_id=$1::uuid`,[playerId]);
   for(const a of achievements){const saved=earned.rows.find(r=>r.achievement_id===a.id);if(saved){a.unlocked=true;a.earned_at=saved.earned_at;a.current=a.target;a.progress_text='Unlocked';}}
   const bestEnvironments = visibleBySet
     .filter((row) => row.games >= 3)
