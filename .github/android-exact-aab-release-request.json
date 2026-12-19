@@ -1,11 +1,11 @@
 {
   "operation": "upload-promote-existing-android-aab",
-  "reason": "Owner authorized Google Play Internal Testing only for Pack One #2231. Exact #2231 source passed RC 50422975578; protected run 50428297079 signed exact unchanged mobile source and verified Billing 9, AdMob, native privacy and signature. Import exact versionCode 101484 to Internal Testing only, with committed readback, unchanged other tracks and no production promotion, tester, country, declaration or iOS changes.",
-  "source_run_id": 50428297079,
-  "source_artifact_id": 17287240925,
-  "source_sha": "a88384e6425722d05dc003cfaa1741eaf7b97fdc",
+  "reason": "Owner authorized Android Production for Pack One #2231. Verify this refreshed Android 1.0 candidate in Internal Testing first, using the exact signed artifact before a separate Production request. The prior 101484 internal build was verified; current mobile source now includes an iOS-only marketing version bump. Exact-main RC 50434542866 and protected signing 50437632458 passed. Require committed exact Internal Testing readback and Android emulator verification; preserve ads, billing, other tracks and testers. No public rollout in this step.",
+  "source_run_id": 50437632458,
+  "source_artifact_id": 17288794558,
+  "source_sha": "964ddfec3b138cb99d530649f0b39b9e045033cc",
   "artifact_name": "pack-one-play-signed-aab",
-  "artifact_digest": "sha256:6d856f431dce7dccea01e3626be0c99c02241877ddcd321289ca54182f545403",
-  "version_code": "101484",
+  "artifact_digest": "sha256:9651ba4a76d57cfbc8c35d869031498a1fd9b3dfe34c3237af56534c68e5dc52",
+  "version_code": "101486",
   "track": "internal"
 }
