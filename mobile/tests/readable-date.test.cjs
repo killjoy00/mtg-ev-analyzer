@@ -26,3 +26,9 @@ test('missing, raw PostgreSQL and unparseable values return null instead of stor
     assert.equal(readableDate(value), null, String(value));
   }
 });
+test('year: false gives the compact month and day form and still rejects raw text', () => {
+  const value = '2026-12-19T07:59:59.999Z';
+  assert.equal(readableDate(value, { year: false }), new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }));
+  assert.doesNotMatch(readableDate(value, { year: false }), /2026/);
+  assert.equal(readableDate('2026-12-19 07:59:59.9999+00', { year: false }), null);
+});

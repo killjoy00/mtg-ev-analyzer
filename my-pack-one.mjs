@@ -49,11 +49,20 @@ export function currentSeasonMarkup(profile,{surface='my-pack'}={}) {
   ).join('')+'</ol></section>';
 }
 
-function shortDate(value) {
-  if(!value)return '';
+// Profile timestamps arrive as ISO 8601 instants. Raw PostgreSQL text such as
+// "2026-12-19 07:59:59.9999+00" parses in some browsers but not Safari, so
+// accept only the ISO shape and return '' rather than storage text. Matches
+// mobile/src/readableDate.ts.
+const ISO_INSTANT=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/;
+export function readableDate(value,{year=true}={}) {
+  if(typeof value!=='string'||!ISO_INSTANT.test(value))return '';
   const date=new Date(value);
-  if(Number.isNaN(date.getTime()))return String(value).slice(0,10);
-  return date.toLocaleDateString(undefined,{month:'short',day:'numeric'});
+  if(Number.isNaN(date.getTime()))return '';
+  return date.toLocaleDateString(undefined,year?{month:'short',day:'numeric',year:'numeric'}:{month:'short',day:'numeric'});
+}
+
+function shortDate(value) {
+  return readableDate(value,{year:false});
 }
 
 function initials(name) {
@@ -100,12 +109,12 @@ function achievementDetails(profile) {
 }
 
 function gamePreviewRow(row,names) {
-  const date=row.played_at?shortDate(row.played_at):'';
+  const date=shortDate(row.played_at);
   return '<li><span>'+esc(date)+'</span><strong>'+esc(environmentName(names,row.set_id))+'</strong><b>'+num(row.score)+'</b><small>'+esc([historyModeName(row.set_id,row.mode),row.is_daily?'Daily':''].filter(Boolean).join(' · '))+'</small></li>';
 }
 
 function historyRow(row,names) {
-  const date=row.played_at?new Date(row.played_at).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}):'';
+  const date=readableDate(row.played_at);
   return '<li data-history-cursor="'+esc(row.cursor||'')+'"><div><strong>'+esc(environmentName(names,row.set_id))+'</strong><span>'+esc([historyModeName(row.set_id,row.mode),row.is_daily?'Daily':'',date,row.outcome?challengeOutcomeLabel(row.outcome):''].filter(Boolean).join(' · '))+'</span></div><b>'+num(row.score)+'</b></li>';
 }
 

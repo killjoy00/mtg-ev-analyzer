@@ -5,9 +5,10 @@
 // than raw storage text so callers can hide the line.
 const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/;
 
-export function readableDate(value: string | null | undefined): string | null {
+// year: false gives the compact "Dec 19" form for dense chart and row labels.
+export function readableDate(value: string | null | undefined, { year = true }: { year?: boolean } = {}): string | null {
   if (typeof value !== 'string' || !ISO_INSTANT.test(value)) return null;
   const date = new Date(value);
   return Number.isNaN(date.valueOf()) ? null
-    : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+    : date.toLocaleDateString(undefined, year ? { month: 'short', day: 'numeric', year: 'numeric' } : { month: 'short', day: 'numeric' });
 }

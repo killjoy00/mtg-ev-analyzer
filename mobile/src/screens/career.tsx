@@ -13,6 +13,7 @@ import { ensureGuestSession } from '@/src/api/guest';
 import { ProfileOverview } from '@/src/components/ProfileOverview';
 import { PastRankings } from '@/src/components/PastRankings';
 import { useAppResume } from '@/src/hooks/useAppResume';
+import { readableDate } from '@/src/readableDate';
 import { readSession, subscribeSession, type MobileSession } from '@/src/storage/session';
 import { colors, spacing } from '@/src/theme';
 import { config } from '@/src/config';
@@ -31,12 +32,6 @@ function environmentLabel(value: string) {
   return dailyEnvironmentTitle(value);
 }
 
-function formatDate(value: string) {
-  const date = new Date(value);
-  return Number.isNaN(date.valueOf()) ? value
-    : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-}
-
 function challengeOutcomeLabel(outcome: CareerHistoryRow['outcome']) {
   return outcome === 'win' ? 'Beat shared score'
     : outcome === 'loss' ? 'Below shared score'
@@ -46,10 +41,12 @@ function HistoryRow({ item, names, expanded }: { item: CareerHistoryRow; names: 
   const mode = item.custom_practice ? 'Custom Practice' : item.mode === 'draft_run' ? (item.set_id === 'powered-cube' ? 'Powered Cube Run' : 'Draft Run') : item.mode === 'top3' ? 'Top 3' : item.mode === 'full' ? (item.set_id === 'powered-cube' ? 'Cube Pack Run' : 'Full Pack') : item.mode;
   const detail = [names[item.set_id] || environmentLabel(item.set_id), mode, item.is_daily ? 'Daily' : null,
     challengeOutcomeLabel(item.outcome) || null].filter(Boolean).join(' \u00b7 ');
+  const fullDate = readableDate(item.played_at);
+  const shownDate = expanded ? fullDate : readableDate(item.played_at, { year: false });
   return (
-    <View accessible accessibilityLabel={`${formatDate(item.played_at)}, ${detail}, score ${item.score}`} style={styles.historyRow}>
+    <View accessible accessibilityLabel={[fullDate, detail, `score ${item.score}`].filter(Boolean).join(', ')} style={styles.historyRow}>
       <View style={styles.historyCopy}>
-        <Text style={styles.historyDate}>{expanded ? formatDate(item.played_at) : new Date(item.played_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</Text>
+        {shownDate ? <Text style={styles.historyDate}>{shownDate}</Text> : null}
         <Text style={styles.historyMeta}>{detail}</Text>
       </View>
       <Text style={styles.historyScore}>{item.score}</Text>

@@ -83,7 +83,7 @@ test('Sign in carries the current page, except from home and Account',()=>{
 test('sign-in return is stored only while signed out and used only after sign-in',()=>{
   const source=readFileSync(new URL('../growth.mjs',import.meta.url),'utf8');
   assert.match(source,/if\(currentAccount\?\.user\)accountApi\.rememberSignedIn\?\.\(\);\s*else rememberPlayerReturn\(\);/);
-  const home=source.slice(source.indexOf('async function renderSignedInHome('),source.indexOf("const profiles=await import('./profile-product.mjs?v=36');",source.indexOf('async function renderSignedInHome(')));
+  const home=source.slice(source.indexOf('async function renderSignedInHome('),source.indexOf("const profiles=await import('./profile-product.mjs?v=37');",source.indexOf('async function renderSignedInHome(')));
   assert.match(home,/pendingSharedRunId[\s\S]*const back=takePlayerReturn\(\);\s*if\(back\)\{location\.assign\(back\);return;\}/,
     'invitations keep priority; otherwise sign-in returns to the original page');
   assert.match(source,/PLAYER_RETURN_TTL_MS=15\*60\*1000/);

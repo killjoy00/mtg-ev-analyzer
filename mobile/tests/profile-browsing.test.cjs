@@ -443,3 +443,38 @@ test('public profile has no personal rankings, no history grades, and no duplica
   await f.press('Show fewer games');
   assert.equal(f.rows().length, 5);
 });
+
+// Dates must never fall back to raw storage text or "Invalid Date". ISO
+// instants format; anything else leaves the date out of the row and label.
+const RAW_DATES = ['2026-09-25 07:59:59.9999+00', 'not a date'];
+const labels = (root) => root.root.findAll((node) => typeof node.props?.accessibilityLabel === 'string').map((node) => node.props.accessibilityLabel).join(' | ');
+const assertNoRawDates = (value) => {
+  assert.doesNotMatch(value, /Invalid Date|not a date|2026-09-2\d|T15:00/);
+};
+
+test('public profile history rows and trend show readable dates and omit unparseable ones', async (t) => {
+  const f = await fixture(t, {
+    profile: (key) => ({ ...profile(key), trend: [{ played_at: '2026-09-26T15:00:00Z', score: 80, set_id: 'mixed', mode: 'draft_run' },
+      ...RAW_DATES.map((played_at) => ({ played_at, score: 70, set_id: 'mixed', mode: 'draft_run' }))] }),
+    history: () => ({ rows: [row('100'), ...RAW_DATES.map((played_at, index) => ({ ...row(String(99 - index)), played_at }))], next_cursor: null }),
+  });
+  assert.match(f.text(), /Sep 26, 2026/);
+  assert.match(f.text(), /Sep 26(?!,)/);
+  assertNoRawDates(f.text()); assertNoRawDates(labels(f.root));
+  assert.equal(f.rows().length, 3, 'rows with unparseable dates stay listed without a date');
+});
+
+test('Career history and recent scores show readable dates and omit unparseable ones', async (t) => {
+  const recent = [row('100'), ...RAW_DATES.map((played_at, index) => ({ ...row(String(99 - index)), played_at }))];
+  const f = await fixture(t, { privateView: true,
+    privateProfile: () => ({ ...profile(KEY_A, true), recent,
+      trend: recent.map(({ played_at, score }) => ({ played_at, score, set_id: 'mixed', mode: 'draft_run' })) }),
+    privateHistory: () => ({ rows: recent, next_cursor: null }) });
+  assert.match(f.text(), /Sep 26/);
+  assertNoRawDates(f.text()); assertNoRawDates(labels(f.root));
+  assert.match(labels(f.root), /Sep 26, 2026, .*score 80/);
+  assert.match(labels(f.root), /(^|\| )Score 80/, 'a chart column without a parseable date is labelled by its score');
+  await f.more();
+  assert.match(f.text(), /Sep 26, 2026/);
+  assertNoRawDates(f.text()); assertNoRawDates(labels(f.root));
+});
