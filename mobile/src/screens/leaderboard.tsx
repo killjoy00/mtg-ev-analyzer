@@ -258,7 +258,6 @@ function LeaderboardScreen() {
   const header = (
     <View ref={inventory.anchor('leaderboard')} collapsable={false} style={styles.header} onLayout={() => { if (config.screenshots.fixtures) console.info('PACKONE_LEADERS_READY'); }}>
       <Text style={styles.title}>{boardLabels[environment]}</Text>
-      {state.status === 'ready' ? <Inventory surface="leaderboard" nodes={inventory.nodes}/> : null}
       {state.status === 'ready' && config.sponsorshipsEnabled ? <LeaderboardSponsor viewport={sponsorViewport}/> : null}
 
       <View style={styles.filterGroup}>
@@ -313,61 +312,56 @@ function LeaderboardScreen() {
     </View>
   );
 
-  if (state.status === 'loading') {
-    return (
-      <SafeAreaView style={styles.safe}>
-        {header}
-        <View style={styles.center}>
-          <ActivityIndicator accessibilityLabel="Loading leaderboard" color={themeColor('accentDark')} />
-          <Text style={styles.body}>Loading leaderboard…</Text>
-        </View>
-      </SafeAreaView>
-    );
-  }
-
-  if (state.status === 'error') {
-    return (
-      <SafeAreaView style={styles.safe}>
-        {header}
-        <View style={styles.center}>
-          <Text style={styles.errorTitle}>Couldn&apos;t load the leaderboard</Text>
-          <Text style={styles.body}>{state.message}</Text>
-          <Pressable accessibilityRole="button" onPress={retry} style={styles.retryButton}>
-            <Text style={styles.retryText}>Try again</Text>
-          </Pressable>
-        </View>
-      </SafeAreaView>
-    );
-  }
-
   return (
     <SafeAreaView style={styles.safe}>
-      <View ref={sponsorViewport} collapsable={false} style={styles.viewport}>
-      <FlatList
-        data={state.data.rows}
-        keyExtractor={(item) => item.profile_key ?? `${item.rank}:${item.display_name}`}
-        renderItem={({ item }) => <RankingRow item={item} showDays={showDays} seasonRating={seasonRating} />}
-        ListHeaderComponent={header}
-        ListEmptyComponent={(
-          <Text style={styles.empty}>
-            {period === 'season' && !state.data.season ? 'Season standings aren’t available yet.' : 'No scores yet.'}
-          </Text>
-        )}
-        ListFooterComponent={(
-          <View style={styles.boardActions}>
-            <Pressable accessibilityRole="button" onPress={()=>router.push({pathname:'/draft-run',params:{environment}})} style={styles.retryButton}>
-              <Text style={styles.retryText}>{`Play today’s ${dailyTitle}`}</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" onPress={()=>practiceAction.pathname==='/custom-practice'?router.push('/custom-practice'):router.push({pathname:'/draft-run',params:practiceAction.params})} style={styles.practiceButton}>
-              <Text style={styles.practiceButtonText}>{practiceAction.label}</Text>
+      <Inventory surface="leaderboard" nodes={inventory.nodes} active={state.status === 'ready'} />
+      {state.status === 'loading' ? (
+        <>
+          {header}
+          <View style={styles.center}>
+            <ActivityIndicator accessibilityLabel="Loading leaderboard" color={themeColor('accentDark')} />
+            <Text style={styles.body}>Loading leaderboard…</Text>
+          </View>
+        </>
+      ) : state.status === 'error' ? (
+        <>
+          {header}
+          <View style={styles.center}>
+            <Text style={styles.errorTitle}>Couldn&apos;t load the leaderboard</Text>
+            <Text style={styles.body}>{state.message}</Text>
+            <Pressable accessibilityRole="button" onPress={retry} style={styles.retryButton}>
+              <Text style={styles.retryText}>Try again</Text>
             </Pressable>
           </View>
-        )}
-        contentContainerStyle={styles.list}
-        refreshing={refreshing}
-        onRefresh={refresh}
-      />
-      </View>
+        </>
+      ) : (
+        <View ref={sponsorViewport} collapsable={false} style={styles.viewport}>
+        <FlatList
+          data={state.data.rows}
+          keyExtractor={(item) => item.profile_key ?? `${item.rank}:${item.display_name}`}
+          renderItem={({ item }) => <RankingRow item={item} showDays={showDays} seasonRating={seasonRating} />}
+          ListHeaderComponent={header}
+          ListEmptyComponent={(
+            <Text style={styles.empty}>
+              {period === 'season' && !state.data.season ? 'Season standings aren’t available yet.' : 'No scores yet.'}
+            </Text>
+          )}
+          ListFooterComponent={(
+            <View style={styles.boardActions}>
+              <Pressable accessibilityRole="button" onPress={()=>router.push({pathname:'/draft-run',params:{environment}})} style={styles.retryButton}>
+                <Text style={styles.retryText}>{`Play today’s ${dailyTitle}`}</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" onPress={()=>practiceAction.pathname==='/custom-practice'?router.push('/custom-practice'):router.push({pathname:'/draft-run',params:practiceAction.params})} style={styles.practiceButton}>
+                <Text style={styles.practiceButtonText}>{practiceAction.label}</Text>
+              </Pressable>
+            </View>
+          )}
+          contentContainerStyle={styles.list}
+          refreshing={refreshing}
+          onRefresh={refresh}
+        />
+        </View>
+      )}
     </SafeAreaView>
   );
 }

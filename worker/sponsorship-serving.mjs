@@ -12,7 +12,7 @@ const FIELDS=['id','state','sponsor','message','cta','destination','logo_path','
 const fail=(message,status=400)=>{throw Object.assign(Error(message),{status});};
 const parse=v=>typeof v==='string'?JSON.parse(v):v;
 const truth=v=>v===true||v==='t'||v==='true';
-const QA_SQL="NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false) AND NOT EXISTS(SELECT 1 FROM account_links l JOIN pack1_admins a ON a.auth_user_id=l.auth_user_id WHERE l.player_id=p.id)";
+const QA_SQL="NOT coalesce(p.display_name ~* '^(QA([ _-]|$)|Import check$|Production smoke|Release check)',false) AND NOT EXISTS(SELECT 1 FROM draft_run_sessions s WHERE s.player_id=p.id AND s.measurement_qa) AND NOT EXISTS(SELECT 1 FROM account_links l JOIN pack1_admins a ON a.auth_user_id=l.auth_user_id WHERE l.player_id=p.id)";
 export function sponsorshipPlatform(request,env=process.env){
   if(!trustedAttribution(request,env))return 'unknown';
   const value=request.headers.get('x-pack1-sponsor-platform');
@@ -77,7 +77,7 @@ export async function handleSponsorshipServing(request,{query,player,readJson,en
     const scope=requestSlots(url);
     const check=await eligibility(request,query,player,{membership});
     if(!check)return empty;
-    await limit(query,check.owner,'sponsor_delivery',{limit:30,seconds:60});
+    await limit(query,check.owner,'sponsor_observe',{limit:60,seconds:60});
     const slots=await allowedSlots(query,check.owner,scope);
     const selected=visible===null?slots:[...new Set(visible.split(','))];
     if(!selected.length||selected.some(x=>!slots.includes(x))||(visible!==null&&!check.allowed))return empty;

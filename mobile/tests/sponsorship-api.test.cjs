@@ -76,3 +76,49 @@ test('native passive visit and visibility use one visit even when paid delivery 
  await h.observeInventory(session,'leaderboard',view_id,[]);
  assert.equal(h.state.calls.length,2);
 });
+
+test('native Inventory recovers from hung measureInWindow, memoizes anchors, and reuses visits across subview remounts',async()=>{
+ const React=require('react');
+ const renderer=require('react-test-renderer');
+ const {act}=renderer;
+ const file=path.resolve('src/components/Inventory.tsx'),mod=new Module(file,module);
+ mod.filename=file;mod.paths=Module._nodeModulePaths(path.dirname(file));
+ const calls=[];
+ const prior=Module._load;
+ Module._load=function(name,parent,main){
+  if(name==='react-native')return {AppState:{currentState:'active',addEventListener:()=>({remove(){}})},Dimensions:{get:()=>({width:390,height:844})},Platform:{OS:'ios'}};
+  if(name==='expo-router')return {useFocusEffect:cb=>React.useEffect(cb,[cb])};
+  if(name==='@/src/config')return {config:{screenshots:{fixtures:false}}};
+  if(name==='@/src/storage/session')return {readSession:async()=>session,subscribeSession:()=>()=>{}};
+  if(name==='@/src/api/sponsorships')return {observeInventory:async(_s,surface,visit,visible)=>{calls.push({surface,visit,visible});}};
+  return prior.call(this,name,parent,main);
+ };
+ try{
+  mod._compile(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText,file);
+ }finally{Module._load=prior;}
+ const {Inventory,useInventoryAnchors,measureNode}=mod.exports;
+ // 1. measureNode resolves null instead of hanging forever when measureInWindow drops its callback.
+ assert.equal(await measureNode({measureInWindow(){}},20),null);
+ assert.deepEqual(await measureNode({measureInWindow(cb){cb(0,10,100,50);}},20),{x:0,y:10,w:100,h:50});
+ // 2. useInventoryAnchors returns stable ref callbacks across renders and Inventory reuses visit across remounts.
+ const anchorRefs=[];
+ let latest;
+ function Harness({show,active=true}){
+  const inv=useInventoryAnchors();
+  latest=inv;
+  anchorRefs.push(inv.anchor('daily_result:mixed'));
+  return show?React.createElement(Inventory,{surface:'result:'+view_id,nodes:inv.nodes,visits:inv.visits,active}):null;
+ }
+ let root;
+ await act(async()=>{root=renderer.create(React.createElement(Harness,{show:true}));});
+ await act(async()=>{await new Promise(r=>setTimeout(r,420));});
+ assert.equal(calls.length,1);
+ const visit=calls[0].visit;
+ await act(async()=>{root.update(React.createElement(Harness,{show:false}));});
+ await act(async()=>{root.update(React.createElement(Harness,{show:true}));});
+ await act(async()=>{await new Promise(r=>setTimeout(r,420));});
+ assert.equal(calls.length,1,'remounting result Inventory with shared visits map does not emit a duplicate visit');
+ assert.equal(anchorRefs[0],anchorRefs[1],'anchor callback reference stays stable across renders');
+ assert.equal(latest.visits.current.get('result:'+view_id).visit,visit);
+ await act(async()=>{root.unmount();});
+});

@@ -110,11 +110,36 @@ test('delivery reporting distinguishes missing measurements, empty populations a
 });
 
 test('placement forecasts withhold sparse data, handle bookings and escape acquisition labels',async()=>{
- const {inventoryForecast,trafficMarkup}=await import('../admin/overview.mjs');
+ const {inventoryForecast,trafficMarkup,durationLabel}=await import('../admin/overview.mjs');
+ assert.equal(durationLabel(null),'Unavailable');
+ assert.equal(durationLabel(0),'0 sec');
+ assert.equal(durationLabel(45.4),'45 sec');
+ assert.equal(durationLabel(93),'1 min 33 sec');
+ assert.equal(durationLabel(120),'2 min');
+ assert.equal(durationLabel(3900),'1 hr 5 min');
  const row={slot:'home_banner',platform:'web',gross:140,visible:70,reach:21,days:7,reserved:5,daily:Array.from({length:7},()=>({day:'2026-12-01',visible:10}))};
+ const bookedOnly={slot:'format_home:mixed',platform:'all',checks:null,gross:null,visible:null,reach:null,days:null,reserved:12,daily:[]};
  assert.deepEqual(inventoryForecast(row,7),{projected:600,available:500,cautious:250});
  assert.equal(inventoryForecast({...row,days:6},7),null);
  assert.equal(inventoryForecast({...row,reach:9},7),null);
- const html=trafficMarkup({from:'2026-12-01',to:'2026-12-07',internal_only:true,visits:[row],traffic:{periods:[{current_window:true,views:350}],breakdown:[{kind:'source',label:'<img>',n:20}]}},'all','web');
- assert.match(html,/&lt;img&gt;/);assert.match(html,/600/);assert.match(html,/350/);assert.doesNotMatch(html,/NaN|<img>|Infinity/);
+ const html=trafficMarkup({
+  from:'2026-12-01',to:'2026-12-07',internal_only:true,
+  visits:[row,bookedOnly],
+  traffic:{
+   periods:[
+    {current_window:true,views:350,screen_visits:50,visitors:100,repeat_visitors:50,sessions:150,seconds:142.35,games:80,browser_games:60,starts:100,finishes:80},
+    {current_window:false,views:200,screen_visits:0,visitors:100,repeat_visitors:40,sessions:100,seconds:90,games:80,browser_games:60,starts:100,finishes:70},
+   ],
+   breakdown:[{kind:'source',label:'<img>',n:20}],
+  },
+ },'all','web');
+ assert.match(html,/&lt;img&gt;/);
+ assert.match(html,/600/);
+ assert.match(html,/350/);
+ assert.match(html,/Page views \(web\)/);
+ assert.match(html,/Active time per measured session \(web\)<\/th><td>2 min 22 sec<\/td><td>1 min 30 sec<\/td><td>\+58\.2%<\/td>/);
+ assert.match(html,/Returning visitors \(web\)<\/th><td>50%<\/td><td>40%<\/td><td>\+10\.0 pp<\/td>/);
+ assert.match(html,/Home, result and leaderboard screen visits<\/th><td>50<\/td><td>0<\/td><td>New activity<\/td>/);
+ assert.match(html,/Regular home<\/th><td>Unavailable<\/td><td>Unavailable<\/td><td>12<\/td>/);
+ assert.doesNotMatch(html,/NaN|<img>|Infinity/);
 });
