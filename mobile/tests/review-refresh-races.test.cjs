@@ -37,6 +37,17 @@ function compileModule(relativePath, mocks) {
 }
 
 function compileScreen(relativePath, mocks) {
+  if (relativePath === 'src/screens/index.tsx') {
+    // The production build checks direct inventory first. A disabled server
+    // is an empty reservation, distinct from a failed inventory lookup.
+    mocks = {
+      '@/src/api/client': { requestJson: async (url) => {
+        assert.match(url, /^\/draft\/v1\/sponsorships[?]/);
+        return { enabled: false, creatives: {} };
+      } },
+      ...mocks,
+    };
+  }
   return compileModule(relativePath, mocks).default;
 }
 
@@ -780,7 +791,7 @@ test('Android Daily home keeps the disclosed affiliate fallback for guests', asy
     '@/src/hooks/useCardCommerce': { useCardCommerce: () => true },
     'expo-image': { Image: host('Image') },
     'expo-router': { router: { push() {} }, useFocusEffect: focus.useFocusEffect },
-    'react-native': { useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }),
+    'react-native': { Platform: { OS: 'android' }, AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) }, useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }),
       Linking: { openURL: async (url) => { opened.push(url); } },
       Pressable: host('Pressable'), ScrollView, StyleSheet: { create: (value) => value },
       Text: host('Text'), View: host('View'),
@@ -899,7 +910,7 @@ test('Android Daily home shows a retryable error when its affiliate handoff fail
     '@/src/hooks/useCardCommerce': { useCardCommerce: () => true },
     'expo-image': { Image: host('Image') },
     'expo-router': { router: { push() {} }, useFocusEffect: focus.useFocusEffect },
-    'react-native': { useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }),
+    'react-native': { Platform: { OS: 'android' }, AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) }, useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }),
       Linking: { openURL: async () => { throw new Error('no browser'); } }, Pressable: host('Pressable'), ScrollView,
       StyleSheet: { create: (value) => value }, Text: host('Text'), View: host('View'),
     },

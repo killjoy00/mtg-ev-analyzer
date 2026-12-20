@@ -8,6 +8,14 @@ import {
   trackedSitePaths,verifyStaticReferences,verifyBrowserModuleReferences,buildPublicSitePreview
 } from '../scripts/build-pages-preview.mjs';
 
+test('only release-named sponsor raster files are eligible for publication',()=>{
+  const prefix='assets/sponsors/published-'+'f'.repeat(64);
+  for(const type of ['png','webp','jpg','jpeg'])assert.equal(isPublicSitePath(prefix+'.'+type),true);
+  for(const path of ['assets/sponsors/draft.png',prefix+'.svg',prefix+'.json',prefix+'.png.js',
+    prefix+'.png?draft',prefix.slice(1)+'.png',prefix.slice(0,-1)+'.png',prefix+'/image.png'])
+    assert.equal(isPublicSitePath(path),false,path);
+});
+
 const forbidden=[
   'admin/puzzle-review/puzzle-review-v3-set.json','admin/puzzle-review.mjs','admin/puzzle-review-results.mjs','admin/puzzle-review.css','admin/lab.mjs',
   'worker/growth-function.js','scripts/build-pages-preview.mjs','tests/pages-preview-allowlist.test.mjs',

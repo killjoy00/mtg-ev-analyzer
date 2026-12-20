@@ -1,1 +1,1 @@
-globalThis.PACKONE_SPONSORSHIPS=Object.freeze({enabled:false});
+globalThis.PACKONE_SPONSORSHIPS=Object.freeze({enabled:true});

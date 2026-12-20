@@ -174,3 +174,25 @@ test('native loadSponsors sends visit UUID and Inventory adopts it without a dup
  assert.equal(latest.visits.current.get('home').visit,deliveryVisit);
  await act(async()=>{root.unmount();});
 });
+
+test('shipping clients request inventory but empty server responses show no sponsorships',async()=>{
+  const file=path.resolve('src/config.ts');
+  const code=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
+  function configFor(env){
+    const exports={};
+    require('node:vm').runInNewContext(code,{exports,process:{env},require:()=>({})});
+    return exports.config;
+  }
+  const production=configFor({EXPO_PUBLIC_PACKONE_ENV:'production'});
+  assert.equal(production.sponsorshipsEnabled,true);
+  assert.equal(configFor({EXPO_PUBLIC_PACKONE_ENV:'preview'}).sponsorshipsEnabled,false);
+  assert.equal(configFor({EXPO_PUBLIC_PACKONE_ENV:'preview',EXPO_PUBLIC_PACKONE_SCREENSHOT_FIXTURES:'1',
+    EXPO_PUBLIC_PACKONE_SPONSORSHIPS_ENABLED:'1'}).sponsorshipsEnabled,false);
+  for(const platform of ['ios','android']){
+    const h=harness({platform,enabled:production.sponsorshipsEnabled});
+    h.state.result={enabled:false,creatives:{home_banner:fixture()}};
+    assert.deepEqual(await h.loadSponsors(session,'home'),{});
+    assert.equal(h.state.calls.length,1);
+    assert.match(h.state.calls[0].path,/layout=presenting-v1/);
+  }
+});

@@ -44,6 +44,9 @@ export function isPublicSitePath(path){
   if(path.startsWith('admin/puzzle-review/')||/^admin\/puzzle-review(?:-results)?\.(?:mjs|css)$/.test(path)||path==='admin/lab.mjs')return false;
   if(ROUTE_DIRS.has(root))return WEB_FILE.test(path);
   if(root==='.well-known')return path==='.well-known/apple-app-site-association'||path==='.well-known/assetlinks.json';
+  // Only publication-approved, content-addressed raster files. Keep private
+  // source artwork, drafts and campaign configuration outside the checkout.
+  if(path.startsWith('assets/sponsors/'))return /^assets\/sponsors\/published-[a-f0-9]{64}\.(?:png|webp|jpe?g)$/.test(path);
   if(root==='assets')return ASSETS_ROOT.has(path)||/^assets\/fonts\/[A-Za-z0-9-]+\.(?:woff2|txt)$/.test(path);
   if(root==='data')return DATA_ROOT.has(path)||/^data\/[a-z0-9-]+\/(?:manifest|path-model|quality)\.json$/.test(path);
   if(root==='corpus')return /^(?:corpus\/(?:card-face-metadata|card-metadata-repairs|card-name-repairs|stardates-printings)\.json|corpus\/card-strength\/[a-z0-9-]+\.json|corpus\/draft-run\/(?:[a-z0-9-]+\.json\.gz|(?:card-images|card-printings|catalog)\.json|evidence\/[a-z0-9-]+\.json\.gz)|corpus\/trophy-decks\/[a-z0-9-]+\.(?:mjs|json))$/.test(path);
