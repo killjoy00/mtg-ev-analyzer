@@ -89,15 +89,24 @@ serialization trigger or reporting indexes during a delivery rollback.
 | --- | --- |
 | Draft API `PACK1_SPONSORSHIP_ADMIN_ENABLED` | `1`: management available, still requires Owner authorization |
 | Draft API `PACK1_SPONSORSHIP_DELIVERY_ENABLED` | `0`: public issuance and event recording off |
-| Web `sponsorship-config.js` | `enabled: false` |
-| Native `EXPO_PUBLIC_PACKONE_SPONSORSHIPS_ENABLED` | Off unless explicitly set to `1` in a reviewed build; screenshot fixtures remain off |
+| Web `sponsorship-config.js` | Client readiness is independent of delivery |
+| Native `productionSponsorshipsReviewed` | Client readiness is independent of delivery. Screenshot fixtures remain off |
 
 The guarded secure-auth workflow reads the persistent reviewed mode in
 `.github/sponsorship-delivery.json`. The default is `{"mode":"off"}`.
 The mode is independent of unrelated release requests, and a mode change
 triggers the existing protected release. The ordinary mode is **off**;
 management is still available and every server issuance/event write is blocked.
-Only a separately approved PR may switch public delivery to `all-platforms`.
+**Web first.** After owner authorization, publish approved artwork and verify the
+web release. Use a reviewed change to that same JSON file with exactly
+`mode` set to `web-only`, `owner_approval` and `web_release`. Supply non-sensitive
+evidence references only. No public mobile release is required for this mode.
+The protected deployment allows only gateway-verified web requests to receive
+creative and record campaign events. Native clients, unknown sources and
+sponsored social publication remain off. Confirm the exact mode on quick health.
+If expanding delivery later, keep the existing campaign and reporting history.
+
+**All platforms.** A separately approved PR may switch delivery to `all-platforms`.
 The live record must contain nonempty `owner_approval`, `web_release`,
 `ios_release` and `android_release` evidence, and both reviewed client switches
 must be true. These are recorded operator attestations, not automated proof
@@ -114,7 +123,7 @@ stay disabled. Verify the actual public versions and record their identifiers.
 Then, only with explicit owner authorization, merge the mode-change PR with
 the all-platforms activation evidence and execute the protected release.
 Do not assume that a source switch or successful build means a public store
-version is available. The server switch is common across all three platforms;
+version is available. In this mode the same campaign runs across all three platforms and
 older native installations without the reviewed capability cannot show sponsors.
 Do not manually override flags, bypass environment approval or treat another
 billing or gateway release as sponsorship authorization.
@@ -123,7 +132,7 @@ Verify the reviewed revision, ledger/schema, Owner authorization and flags
 through protected release tests. The empty-inventory check is specific to
 initial installation; never delete legitimate records to satisfy it.
 The quick health route `https://api.packone.pro/draft/health?quick=1`
-reports `sponsorship_admin_enabled` and `sponsorship_delivery_enabled`.
+reports `sponsorship_admin_enabled`, `sponsorship_delivery_enabled` and `sponsorship_delivery_mode`.
 With delivery off (including staged client-ready builds), `GET /draft/v1/sponsorships?surface=home` must return
 `{"enabled":false,"creatives":{}}` without a player lookup or event write.
 The management route must require authentication and Owner authorization.

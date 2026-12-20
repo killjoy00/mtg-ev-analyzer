@@ -17,6 +17,7 @@ test('social booking cannot bypass explicit live reviewed release authorization'
  assert.equal(await readSocialSponsor({...options,env:{}}),null);
  await assert.rejects(readSocialSponsor({...options,env:{...env,GITHUB_REF:'refs/pull/1/merge'}}),/live reviewed main/);
  await assert.rejects(readSocialSponsor({...options,env,release:()=>({delivery:'0'})}),/not been authorized/);
+ await assert.rejects(readSocialSponsor({...options,env,release:()=>({delivery:'web-only'})}),/not been authorized/);
  assert.equal(reads,0);
  assert.deepEqual(await readSocialSponsor({...options,env}),sponsor);
  assert.equal(reads,1);

@@ -10,6 +10,12 @@ export function sponsorshipReleaseSettings(value, {webReady, nativeReady} = {}) 
   const keys=Object.keys(value).sort().join(',');
   if (value.mode === 'off' && keys === 'mode')
     return {delivery:'0',webReady:webReady?'1':'0'};
+  if(value.mode==='web-only'){
+    if(!webReady||keys!=='mode,owner_approval,web_release'||
+       !['owner_approval','web_release'].every(k=>typeof value[k]==='string'&&value[k].trim()&&value[k].length<=300&&!/[\r\n]/.test(value[k])))
+      throw Error('Web delivery requires owner approval and a verified web release.');
+    return {delivery:'web-only',webReady:'1'};
+  }
   if (value.mode !== 'all-platforms' ||
       keys !== 'android_release,ios_release,mode,owner_approval,web_release' ||
       !['owner_approval','web_release','ios_release','android_release'].every(k=>
@@ -30,13 +36,17 @@ export function readSponsorshipRelease(root='.') {
 }
 
 // Reject contradictory expectations instead of silently accepting a release.
-export function expectedSponsorshipDelivery(args) {
+export function expectedSponsorshipMode(args) {
   const values=args.filter(x=>x.startsWith('--expect-sponsorship-delivery='));
   if(args.includes('--expect-dormant-sponsorships'))values.push('--expect-sponsorship-delivery=0');
   if(!values.length)return null;
-  if(values.length!==1||!/^--expect-sponsorship-delivery=[01]$/.test(values[0]))
+  if(values.length!==1||!/^--expect-sponsorship-delivery=(?:[01]|web-only)$/.test(values[0]))
     throw Error('Invalid sponsorship delivery expectation.');
-  return values[0].endsWith('=1');
+  return values[0].endsWith('=1')?'all-platforms':values[0].endsWith('=web-only')?'web-only':'off';
+}
+export function expectedSponsorshipDelivery(args){
+  const mode=expectedSponsorshipMode(args);
+  return mode===null?null:mode!=='off';
 }
 export function expectedSponsorshipWebReady(args) {
   const values=args.filter(x=>x.startsWith('--expect-sponsorship-web-ready='));

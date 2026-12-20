@@ -202,6 +202,19 @@ test('real campaign API and schema serialize exclusive reservations and audit wr
     assert.equal((await serve('/event',guest,{kind:'rendered',view_id:beforePause.view_id})).recorded,false,'Resuming does not revive an old revision');
     await q("UPDATE analytics_events SET created_at=now()-interval '6 minutes' WHERE event_name='sponsor_eligible' AND event_props->>'view_id'=$1",[fresh.view_id]);
     assert.equal((await serve('/event',guest,{kind:'rendered',view_id:fresh.view_id})).recorded,false,'Expired view ID rejects events');
+    // Switching to web-only must also reject outstanding native impressions.
+    env.PACK1_ATTRIBUTION_SECRET='b'.repeat(64);
+    const verified=platform=>({'x-pack1-attribution-proof':env.PACK1_ATTRIBUTION_SECRET,'x-pack1-sponsor-platform':platform});
+    const nativeView=(await serve('?surface=home',guest,undefined,verified('ios'))).creatives.home_banner;
+    env.PACK1_SPONSORSHIP_DELIVERY_ENABLED='web-only';
+    const webEvent=creative=>serve('/event',guest,{kind:'rendered',view_id:creative.view_id},verified('web'));
+    assert.equal((await webEvent(nativeView)).recorded,false);
+    for(const platform of ['ios','android','native_unknown','unknown']){
+      assert.deepEqual(await serve('?surface=home',guest,undefined,verified(platform)),{enabled:false,creatives:{}});
+    }
+    const webView=(await serve('?surface=home',guest,undefined,verified('web'))).creatives.home_banner;
+    assert.equal((await webEvent(webView)).recorded,true);
+    env.PACK1_SPONSORSHIP_DELIVERY_ENABLED='1';
     const beforeEnd=(await serve('?surface=home')).creatives.home_banner;
     // Advance the fixture through the natural end without waiting for its clock.
     await q("UPDATE pack1_sponsorship_campaigns SET ends_at=now()-interval '1 second' WHERE id=$1",[active.id]);

@@ -1,6 +1,6 @@
 import {expectedPlayerDailySelection,expectedPlayerDailyContent,assertPlayerDailyRuntime} from '../scripts/player-daily-release-control.mjs';
 import {expectedPlayerPracticeMode,assertPlayerPracticeRuntime} from '../scripts/player-practice-release-control.mjs';
-import {expectedSponsorshipDelivery} from '../scripts/sponsorship-release-control.mjs';
+import {expectedSponsorshipMode,expectedSponsorshipDelivery} from '../scripts/sponsorship-release-control.mjs';
 // Secure-account release acceptance intentionally avoids Draft Run corpus/gameplay.
 // It proves the exact reviewed revision is live on all three shared runtimes,
 // then exercises only non-destructive account-deletion controls.
@@ -92,6 +92,7 @@ const expectedSponsorships=expectedSponsorshipDelivery(process.argv);
 if(expectedSponsorships!==null){
   const draft=await waitForSponsorshipHealth();
   assert.equal(draft.sponsorship_admin_enabled,true,'owner-only sponsorship management enabled');
+  assert.equal(draft.sponsorship_delivery_mode,expectedSponsorshipMode(process.argv));
   assert.equal(draft.sponsorship_delivery_enabled,expectedSponsorships,'reviewed public sponsorship delivery mode');
 }
 

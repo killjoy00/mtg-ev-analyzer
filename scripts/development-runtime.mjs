@@ -59,7 +59,8 @@ export function developmentConfig(env,m){
 export function verifyHealth(health,commit,m,config){
   const ready=reminderReadiness(config.pack1growth);
   const expected={pack1api:{},draftrunapi:{
-    sponsorship_admin_enabled:true,sponsorship_delivery_enabled:m.sponsors==='1',
+    sponsorship_admin_enabled:true,sponsorship_delivery_enabled:m.sponsors!=='0',
+    sponsorship_delivery_mode:m.sponsors==='1'?'all-platforms':m.sponsors==='web-only'?'web-only':'off',
     player_daily_selection_enabled:m.daily==='on',player_daily_content_enabled:m.content==='on',
     player_practice_difficulty_mode:m.practice},
     pack1growth:{apple_sign_in_configured:true,account_deletion_enabled:true,verification_sweep_enabled:true,
@@ -116,7 +117,7 @@ async function main(operation,env){
   requireState(db.username==='pack1_owner'&&db.pathname==='/pack1','Invalid database role.');
   const bound=privateCommand('psql',['-X','-v','ON_ERROR_STOP=1','-d',connection,'-Atc',
     "SELECT current_user='pack1_owner' AND current_database()='pack1' AND EXISTS (SELECT 1 FROM public.settings WHERE key='mobile_minimum_supported_versions_v1')"+
-    (m.sponsors==='1'?" AND NOT EXISTS (SELECT 1 FROM public.pack1_sponsorship_campaigns WHERE state='scheduled')":"")],
+    (m.sponsors!=='0'?" AND NOT EXISTS (SELECT 1 FROM public.pack1_sponsorship_campaigns WHERE state='scheduled')":"")],
     'Development policy check',{env:{PATH:env.PATH,PGCONNECT_TIMEOUT:'20'}});
   requireState(bound==='t','Invalid development policy or sponsorship inventory.');
   const checkSchema=file=>privateCommand(process.execPath,['scripts/'+file],file,
