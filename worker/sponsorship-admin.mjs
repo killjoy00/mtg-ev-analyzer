@@ -111,3 +111,7 @@ export async function handleSponsorshipAdmin(request,query,readJson,ownerId,role
   }
   fail('Not found.',404);
 }
+
+// Server-side statement templates for the private operator CLI. No additional
+// HTTP route, alternate session type or change to the web dispatcher.
+export const campaignStatements=Object.freeze({create:CREATE_SQL,update:UPDATE_SQL,read:DETAIL_SQL,list:LIST_SQL});
