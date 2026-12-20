@@ -109,7 +109,7 @@ export async function publishFeatured({env=process.env,fetcher=fetch}={}) {
  if(ytSecrets.some(Boolean)&&!ytSecrets.every(Boolean))
   throw Error('Featured YouTube credentials are incomplete.');
  let sponsor=null;
- if(!motion&&debate){
+ if(!motion){
   try{sponsor=await readSocialSponsor({env,fetcher});}
   catch{console.warn('Social sponsorship verification unavailable; legacy social channels withheld.');sponsor={channels:['bluesky','youtube']};}
  }
@@ -118,14 +118,17 @@ export async function publishFeatured({env=process.env,fetcher=fetch}={}) {
  const youtubeEnabled=!sponsor?.channels.includes('youtube')&&!motion&&debate&&ytSecrets.every(Boolean)&&env.YOUTUBE_PAUSED!=='true'&&
   env.FEATURED_YOUTUBE_PAUSED!=='true';
  const blueskyEnabled=!sponsor?.channels.includes('bluesky')&&!motion&&debate&&Boolean(handle);
- if(sponsor)console.warn('Sponsored featured channels require the reviewed motion format; legacy unsponsored output is withheld for those channels.');
+ // Never call a withheld reservation a success, even on a legacy non-debate day.
+ // Finish any independent Discord or unreserved posts before reporting the gap.
+ const withheld='Reserved social delivery could not be verified or requires the paused motion publisher.';
+ if(sponsor&&!blueskyEnabled&&!webhooks.length&&!youtubeEnabled)throw Error(withheld);
  if(!blueskyEnabled&&!webhooks.length&&!youtubeEnabled)
   return {skipped:true,debate,reason:debate?'no featured destinations configured':
    'not a debate day and no Discord destinations',patreon_draft:true};
  const ledger=createGithubReceiptLedger({token:env.GITHUB_TOKEN,repo:knownRepo,
   issueNumber:1135,fetchImpl:fetcher});
  const markers=createFormatMarkers({token:env.GITHUB_TOKEN,repo:knownRepo,fetchImpl:fetcher});
- const successes=[],failures=[];
+ const successes=[],failures=sponsor?[withheld]:[];
  const redact=e=>String(e.message||'failed').replace(/https?:\/\/\S+/g,'[redacted]');
  if(blueskyEnabled) {
   try {

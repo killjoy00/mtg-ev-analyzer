@@ -387,6 +387,14 @@ try{
     await banner.locator('summary').click();
     await banner.locator('.direct-sponsor-cta').evaluate(a=>a.addEventListener('click',event=>event.preventDefault()));
     await banner.locator('.direct-sponsor-cta').click();await waitFor({get clicks(){return events.filter(e=>e.kind==='click').length;}},'clicks');
+    // A return to Daily restores the same issued banner without double-counting it.
+    await page.locator('#account-nav').click();
+    await page.locator('#account-signin').waitFor();
+    await banner.waitFor({state:'hidden'});
+    await page.evaluate(async()=>{(await import('/daily-home.mjs')).renderDailyHome();});
+    await banner.waitFor();
+    assert.equal(await page.locator('ins.adsbygoogle,.tcg-affiliate-promo').count(),0);
+    assert.equal(events.filter(e=>e.kind==='rendered'&&e.view_id===id(11)).length,1);
     await page.evaluate(()=>dispatchEvent(new Event('packone-account-changed')));
     await page.locator('[data-ad-slot="home"]').waitFor({state:'hidden'});
     assert.equal(await page.locator('.direct-sponsor:visible').count(),0);

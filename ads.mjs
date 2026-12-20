@@ -177,47 +177,35 @@ export async function initializeAds({doc=document,location=globalThis.location,
 
   if(!homeRows.length)return;
 
-  // The Daily home is a positive allowlist. Wait for its first render, evaluate
-  // eligibility exactly once, and never refill on this document after leaving,
-  // an account/membership signal, a failed/uncertain check, or a successful fill.
-  const state={seen:false,checked:false,checking:false,spent:false,filled:false};
-  const stopWatchingHome=()=>{unsubscribe?.();unsubscribe=null;};
+  // A direct banner belongs to the same Daily visit as the presenting credit.
+  // Google and affiliate units remain one-shot per document. Never refill them
+  // on a return visit or let a delayed membership check fill a different view.
+  let atHome=false,visit=0,fallbackSpent=false;
+  const onHome=()=>!gameView(doc,location)&&Boolean(doc.querySelector('#app')?.querySelector('[data-daily-home]'));
   const handleHomeRender=async()=>{
     if(stopped)return;
-    if(gameView(doc,location)){
-      state.spent=true;state.filled=false;clearRows(homeRows);stopWatchingHome();return;
-    }
-    const home=Boolean(doc.querySelector('#app')?.querySelector('[data-daily-home]'));
-    if(!home){
-      if(state.seen){
-        state.spent=true;state.filled=false;clearRows(homeRows);stopWatchingHome();
+    if(!onHome()){
+      if(atHome||gameView(doc,location)){
+        atHome=false;fallbackSpent=true;clearRows(homeRows);
+        if(!directActive)unsubscribe?.();
       }
       return;
     }
-    state.seen=true;
-    // A successful fill is spent for refill purposes, but its listener stays
-    // alive until the view leaves Daily so the rendered promotion can be cleared.
-    if(state.spent||state.checked||state.checking)return;
-    state.checked=true;state.checking=true;
+    if(atHome)return;
+    atHome=true;
+    const current=++visit,mayFillFallback=!fallbackSpent;
+    fallbackSpent=true;
     const token=accountToken===undefined?(sessionPresent()?'session':null):accountToken;
     const signed=Boolean(token);
+    const currentHome=()=>!stopped&&atHome&&visit===current&&onHome();
     const allowed=await promotionalContentAllowed({active:true,game:false,accountToken:token,checkMembership});
-    state.checking=false;
-    if(stopped||state.spent)return;
-    if(!doc.querySelector('#app')?.querySelector('[data-daily-home]')){
-      state.spent=true;clearRows(homeRows);stopWatchingHome();return;
-    }
-    if(signed!==sessionPresent()){
-      state.spent=true;clearRows(homeRows);stopWatchingHome();return;
-    }
-    state.spent=true;
-    if(allowed){
-      state.filled=true;
-      const direct=directActive?await loadHomeSponsorship(doc):{};
-      if(stopped||!doc.querySelector('#app')?.querySelector('[data-daily-home]')||signed!==sessionPresent())return;
-      if(direct.home_banner&&homeRows.every(({slot})=>mountSponsor(slot,direct.home_banner,'home_banner')))return;
-      if(googleActive)fillGoogle(homeRows.filter(row=>row.id));else if(affiliateActive)fillAffiliate(homeRows);
-    } else stopWatchingHome();
+    if(!currentHome())return;
+    if(!allowed||signed!==sessionPresent()){unsubscribe?.();return;}
+    const direct=directActive?await loadHomeSponsorship(doc):{};
+    if(!currentHome()||signed!==sessionPresent())return;
+    if(direct.home_banner&&homeRows.every(({slot})=>mountSponsor(slot,direct.home_banner,'home_banner')))return;
+    if(!mayFillFallback)return;
+    if(googleActive)fillGoogle(homeRows.filter(row=>row.id));else if(affiliateActive)fillAffiliate(homeRows);
   };
   unsubscribe=onAppRender(handleHomeRender);
 }
@@ -236,7 +224,7 @@ export const adsReady=typeof document==='undefined'?Promise.resolve():(async()=>
   const homeAffiliate=Boolean(document.querySelector('[data-ad-slot="home"]'))
     &&globalThis.PACKONE_ADSENSE?.enabled!==true
     &&tcgplayerHomeBannerActive();
-  if((globalThis.PACKONE_ADSENSE?.enabled||homeAffiliate)&&!globalThis.PACK1_API)await import('./leaderboard-config.js');
+  if((globalThis.PACKONE_ADSENSE?.enabled||homeAffiliate||directSponsorsEnabled())&&!globalThis.PACK1_API)await import('./leaderboard-config.js');
   installDirectSponsors();
   await initializeAds();
 })();

@@ -159,7 +159,10 @@ export async function prepareMotion({env=process.env,now=new Date(),fetcher=fetc
   const rows=await rowsFor(sourceDay,{apiKey:env.NEON_API_KEY,fetcher});
   f=selectSocialDecision([{day:sourceDay,rows}],{publicationDay:day,usedPuzzleIds});
  }
- if(!f)return {selected:false,reason:'no unused qualifying closed Daily'};
+ if(!f){
+  if(await readSocialSponsor({env,now,fetcher}))throw Error('No qualifying closed Daily for a reserved post.');
+  return {selected:false,reason:'no unused qualifying closed Daily'};
+ }
  const oracle=await fetchOracleMetadata(f.choices,{fetcher});
  // Retain only matching exact card facts, not the API's unrelated metadata.
  const minimal=Object.fromEntries(Object.entries(oracle).map(([id,c])=>[id,{id:c.id,name:c.name,mana_cost:c.mana_cost,oracle_text:c.oracle_text,
@@ -206,13 +209,13 @@ async function checkLive(env,now,fetcher){
  if(env.SOURCE_PACIFIC_DAY&&env.SOURCE_PACIFIC_DAY!==pacificDay(now))throw Error('Stale motion dispatch');
  await assertCurrentLivePublisher({env,fetchImpl:fetcher});
 }
-export async function publishMotion({env=process.env,now=new Date(),fetcher=fetch,read=readFile}={}){
+export async function publishMotion({env=process.env,now=new Date(),fetcher=fetch,read=readFile,rowsFor}={}){
  const day=pacificDay(now);
  if(!motionEnabled(env,day))return {skipped:true,reason:'disabled'};
  await checkLive(env,now,fetcher);
  const data=await readFrozen(day,{read});
  if(!data)throw Error('Frozen motion cache missing');
- const sponsor=await readSocialSponsor({env,now,fetcher});
+ const sponsor=await readSocialSponsor({env,now,fetcher,rowsFor});
  const manifest=JSON.parse(await read(MOTION_OUT+'/render.json','utf8'));
  verifyMotionMedia(data,manifest,{day,sponsor});
  const image=new Uint8Array(await read(MOTION_OUT+'/bluesky.jpg')),video=new Uint8Array(await read(MOTION_OUT+'/short.mp4'));
@@ -240,7 +243,11 @@ export async function publishMotion({env=process.env,now=new Date(),fetcher=fetc
    const token=await youtubeAccessToken({clientId:secrets[0],clientSecret:secrets[1],refreshToken:secrets[2],fetchImpl:fetcher});
    // Share the old format's receipt key so cutover cannot upload twice.
    const slot=anchorDay(day),key=discordReceiptKey(FEATURED_YOUTUBE_RECEIPT);
-   const claim=await receipts.claim(slot,key);
+   // A prior upload occupies the slot even if its disclosure was never confirmed.
+   // Only credit a sponsored retry when the exact public upload was verified.
+   const fingerprint=receiptRecord(data,sponsor).publication_digest;
+   const paid=Boolean(socialCreditFor(sponsor,'youtube'));
+   const claim=await receipts.claim(slot,key,paid?fingerprint:null);
    if(claim.alreadyPosted)done.push({channel:'youtube',status:'already-posted'});
    else{
     let posted;
@@ -250,7 +257,8 @@ export async function publishMotion({env=process.env,now=new Date(),fetcher=fetc
     metadata.snippet.description=youtube.description+'\n\nPack One is unofficial Fan Content permitted under the Wizards Fan Content Policy and is not approved or endorsed by Wizards.';
     try{posted=await uploadVideo({accessToken:token,day:slot,bytes:video,fetchImpl:fetcher,metadata:creditedYoutubeMetadata(metadata,sponsor)});}
     catch(e){if(e.refused)await receipts.markFailed(slot,key,claim).catch(()=>{});throw e;}
-    await receipts.markPosted(slot,key,claim);
+    const verified=posted.visibility==='public'&&(!paid||posted.paid_promotion===true);
+    await receipts.markPosted(slot,key,claim,verified?fingerprint:null);
     if(socialCreditFor(sponsor,'youtube')&&posted.paid_promotion!==true)throw Error('YouTube did not verify the paid-promotion declaration; receipt retained to prevent duplicate upload.');
     done.push({channel:'youtube',status:'posted',visibility:posted.visibility,video_id:posted.id});
     if(posted.visibility==='public')await markers.record(FORMAT_MARKERS.youtubeDebate,slot);
@@ -258,6 +266,12 @@ export async function publishMotion({env=process.env,now=new Date(),fetcher=fetc
    }
   }catch(e){errors.push('YouTube: '+redact(e));}
  }else if(secrets.some(Boolean)&&!secrets.every(Boolean))errors.push('Incomplete YouTube configuration');
+ // A pause, missing credentials or an occupied legacy slot must never look
+ // like a successful sponsored run. Let the other channel finish first.
+ for(const channel of sponsor?.channels??[]){
+  if(!done.some(item=>item.channel===channel&&['posted','already-posted'].includes(item.status)))
+   errors.push(channel+' reserved publication unconfirmed');
+ }
  if(errors.length)throw Error('Motion publication incomplete: '+errors.join(' | '));
  return {day,source_day:data.feature.day,puzzle_id:data.feature.puzzle_id,channels:done};
 }
