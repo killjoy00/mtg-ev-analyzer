@@ -1,0 +1,50 @@
+name: iOS reviewed store submission
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/ios-reviewed-store.yml'
+      - '.github/scripts/ios-reviewed-store.mjs'
+      - '.github/ios-reviewed-store.json'
+      - 'tests/ios-reviewed-store.test.mjs'
+  push:
+    branches: [main]
+    paths: ['.github/ios-reviewed-store.json']
+
+permissions:
+  contents: read
+concurrency:
+  group: ios-reviewed-store
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - run: node --test tests/ios-reviewed-store.test.mjs
+  publish:
+    needs: validate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: pack-one-mobile-release
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - name: Require reviewed current main
+        run: |
+          git fetch --no-tags --depth=1 origin main
+          test "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)"
+      - name: Verify availability and perform only the requested operation
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          node .github/scripts/app-store-app-availability.mjs >/dev/null 2>&1 || { echo "Availability verification failed"; exit 1; }
+          node .github/scripts/ios-reviewed-store.mjs
