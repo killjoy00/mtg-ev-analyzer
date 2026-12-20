@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {existsSync,readFileSync} from 'node:fs';
-import {run,validateRequest} from '../.github/scripts/ios-reviewed-store.mjs';
+import {existsSync,readFileSync,mkdtempSync,mkdirSync,writeFileSync,rmSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {run,validateRequest,reviewedStoreRequest} from '../.github/scripts/ios-reviewed-store.mjs';
 
 const request={version:'1.9.1',build:'199999',operation:'submit',reason:'Synthetic exact build for mocked release tests.'};
 const file='.github/ios-reviewed-store.json';
@@ -10,7 +12,7 @@ test('only the reviewed train and an exact replacement build are accepted',()=>{
   for(const patch of [{operation:'auto'},{version:'1.9'},{build:'101553'},{build:199999},{reason:''},{url:'other'}])
     assert.throws(()=>validateRequest({...request,...patch}));
 });
-function fixture({state='PREPARE_FOR_SUBMISSION',wrong=false,extra=false,active=false,swap=false,draft=false}={}){
+function fixture({build=request.build,state='PREPARE_FOR_SUBMISSION',wrong=false,extra=false,active=false,swap=false,draft=false}={}){
   const writes=[];
   const version={id:'version',attributes:{platform:'IOS',versionString:'1.9.1',appVersionState:state,releaseType:'MANUAL'}};
   const detail={id:'detail',attributes:{contactEmail:'fixture',contactPhone:'fixture',notes:'Preserve this'}};
@@ -28,7 +30,7 @@ function fixture({state='PREPARE_FOR_SUBMISSION',wrong=false,extra=false,active=
       return {};
     }
     if(route.endsWith('/build'))return {data:{id:swap&&++reads>=3?'other':'build',attributes:{
-      version:wrong?'101553':request.build,processingState:'VALID',buildAudienceType:'APP_STORE_ELIGIBLE'}}};
+      version:wrong?'101553':build,processingState:'VALID',buildAudienceType:'APP_STORE_ELIGIBLE'}}};
     if(route.endsWith('/appStoreVersions'))return {data:[version]};
     if(route.endsWith('/version'))return {data:version};
     if(route.endsWith('/buildBetaDetail'))return {data:{attributes:{internalBuildState:'IN_BETA_TESTING'}}};
@@ -87,4 +89,47 @@ test('preserve current storefronts including US and Canada and pin the set for m
     assert.throws(()=>territoryFingerprint(submit,all,bad));
   assert.throws(()=>territoryFingerprint(submit,all.slice(1),selected));
   assert.throws(()=>territoryFingerprint(request,all,selected));
+});
+
+test('reviewed iOS status and release leave an approved website campaign running',async t=>{
+  const root=mkdtempSync(join(tmpdir(),'ios-store-'));
+  t.after(()=>rmSync(root,{recursive:true,force:true}));
+  for(const dir of ['.github','mobile/src'])mkdirSync(join(root,dir),{recursive:true});
+  const write=(path,data)=>writeFileSync(join(root,path),typeof data==='string'?data:JSON.stringify(data));
+  const env={GITHUB_REF:'refs/heads/main',GITHUB_EVENT_NAME:'push',GITHUB_REPOSITORY:'killjoy00/mtg-ev-analyzer'};
+  const mode='.github/sponsorship-delivery.json';
+  const web={mode:'web-only',owner_approval:'Approved fixture',web_release:'Website fixture'};
+  const release={...request,build:'101557',operation:'release',territory_digest:'a'.repeat(64)};
+  const submit={...request,build:release.build};
+  const read=()=>reviewedStoreRequest(env,root);
+  write('mobile/store-release.json',{appStoreVersion:release.version});
+  write('sponsorship-config.js','globalThis.PACKONE_SPONSORSHIPS=Object.freeze({enabled:true});');
+  write('mobile/src/config.ts','const productionSponsorshipsReviewed = true;');
+  write(mode,{mode:'off'});
+  write(file,submit);
+  assert.deepEqual(read(),submit);
+  write(mode,web);
+  assert.throws(read,/initial submission/);
+  write(file,{...release,operation:'status'});
+  const h=fixture({state:'PENDING_DEVELOPER_RELEASE',build:release.build});
+  assert.equal((await run(read(),h.api)).state,'PENDING_DEVELOPER_RELEASE');
+  assert.deepEqual(h.writes,[]);
+  write(file,release);
+  for(const opts of [{state:'IN_REVIEW'},{state:'PENDING_DEVELOPER_RELEASE',wrong:true}]){
+    const blocked=fixture({...opts,build:release.build});
+    await assert.rejects(run(read(),blocked.api));
+    assert.deepEqual(blocked.writes,[]);
+  }
+  assert.equal((await run(read(),h.api)).releaseRequested,true);
+  assert.deepEqual(h.writes,['appStoreVersionReleaseRequests']);
+  assert.deepEqual(JSON.parse(readFileSync(join(root,mode),'utf8')),web);
+  for(const patch of [{GITHUB_REF:'refs/heads/other'},{GITHUB_EVENT_NAME:'pull_request'},{GITHUB_REPOSITORY:'other/repo'}])
+    assert.throws(()=>reviewedStoreRequest({...env,...patch},root),/main branch/);
+  for(const bad of [{...web,owner_approval:''},{mode:'unknown'},
+    {...web,mode:'all-platforms',ios_release:'iOS fixture',android_release:'Android fixture'}]){
+    write(mode,bad);
+    assert.throws(read);
+  }
+  write(mode,{mode:'off'});
+  assert.deepEqual(read(),release);
 });

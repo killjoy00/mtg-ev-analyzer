@@ -105,7 +105,12 @@ The protected deployment allows only gateway-verified web requests to receive
 creative and record campaign events. Native clients and unknown sources remain off.
 [Bluesky and YouTube sponsorship](FEATURED-PICK-MORNINGS.md#gated-presenting-partner-social-delivery) uses its own approval and active booking.
 Changing the web or app mode does not start or stop social credits. Confirm the exact mode on quick health.
-If expanding delivery later, keep the existing campaign and reporting history.
+The reviewed iOS status check and manual release accept both `off` and
+`web-only`. Keep any approved web campaign running. Initial App Review submission
+still requires `off`. Release requires the approved build and unchanged storefronts.
+Releasing the app leaves mobile sponsorships disabled. After both updated apps
+are publicly available, use the existing booking and reporting history for any
+authorized expansion.
 
 **All platforms.** A separately approved PR may switch delivery to `all-platforms`.
 The live record must contain nonempty `owner_approval`, `web_release`,
