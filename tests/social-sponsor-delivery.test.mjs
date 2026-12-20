@@ -111,7 +111,7 @@ test('sponsored renders cannot leak through the public workflow cache or artifac
  assert.match(renderer,/social_credit_digest:sponsor\.digest/);
  const publisher=readFileSync('scripts/social-motion-publisher.mjs','utf8');
  assert.match(publisher,/manifest\.social_credit_digest\?\?null/);
- assert.match(publisher,/await receipts\.markPosted\(slot,key,claim\);\s+if\(socialCreditFor/);
+ assert.match(publisher,/await receipts\.markPosted\(slot,key,claim,verified\?fingerprint:null\);\s+if\(socialCreditFor/);
 });
 
 test('protected provider verification returns only sanitized status, not private metric values',async()=>{

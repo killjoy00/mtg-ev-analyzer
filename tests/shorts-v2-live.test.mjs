@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { selectSocialSponsor } from '../scripts/social-sponsor-delivery.mjs';
 import { editorialPlan } from '../scripts/social-editorial.mjs';
 import { liveShort, firstSlot, verifyTimeline } from '../scripts/shorts-v2/live.mjs';
 import {
@@ -88,7 +89,11 @@ test('release requires exact narration, captions, choice timing and channel-spec
   assert.ok(verifyMotionMedia(data, m, { day, sponsor: { ...sponsor, channels: ['bluesky'] } }));
   assert.throws(() => verifyMotionMedia(data, m, { day }));
 });
-test('two live-shaped retries call the simulated YouTube upload only once', async () => {
+async function publicationFixture({ channels = [], disclosure = true, visibility = 'public', paused = false, missing = false } = {}) {
+  const booking = {id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',revision:1,sponsor:'Fictional Cards',
+    starts_at:day+'T00:00:00Z',ends_at:day+'T23:59:59Z',channels};
+  const sponsor = channels.length ? selectSocialSponsor([booking],new Date(day+'T16:00:00Z')) : null;
+  const paid = channels.includes('youtube');
   const env = {
     GITHUB_REPOSITORY: 'killjoy00/mtg-ev-analyzer',
     GITHUB_REF: 'refs/heads/main',
@@ -102,9 +107,12 @@ test('two live-shaped retries call the simulated YouTube upload only once', asyn
     PACKONE_YOUTUBE_CLIENT_SECRET: 'test',
     PACKONE_YOUTUBE_REFRESH_TOKEN: 'test',
   };
+  env.PACKONE_SOCIAL_SPONSORSHIP_ENABLED = String(Boolean(sponsor));
+  if (paused) env.YOUTUBE_PAUSED = 'true';
+  if (missing) for (const key of Object.keys(env)) if (key.startsWith('PACKONE_YOUTUBE_')) delete env[key];
   const files = {
     'plan.json': JSON.stringify(data),
-    'render.json': JSON.stringify(manifest),
+    'render.json': JSON.stringify(sponsor ? { ...manifest, social_credit_digest: sponsor.digest, youtube_credit: paid } : manifest),
     'short.mp4': video,
     'bluesky.jpg': image,
     'editorial.json': JSON.stringify(plan),
@@ -131,6 +139,8 @@ test('two live-shaped retries call the simulated YouTube upload only once', asyn
     if (u.hostname === 'oauth2.googleapis.com') return ok({ access_token: 'fixture-only' });
     if (u.hostname === 'www.googleapis.com' && init.method === 'POST') {
       const metadata = JSON.parse(init.body);
+      assert.equal(Boolean(metadata.paidProductPlacementDetails?.hasPaidProductPlacement), paid);
+      assert.equal(metadata.snippet.description.startsWith('Sponsored by Fictional Cards'), paid);
       assert.equal(metadata.snippet.title, short.youtube.title);
       assert.match(metadata.snippet.description, /Wizards Fan Content Policy/);
       return {
@@ -140,7 +150,7 @@ test('two live-shaped retries call the simulated YouTube upload only once', asyn
     }
     if (u.hostname === 'www.googleapis.com' && init.method === 'PUT') {
       uploads++;
-      return ok({ id: 'vidAAAAAAAA', status: { privacyStatus: 'public' } });
+      return ok({ id: 'vidAAAAAAAA', status: { privacyStatus: visibility }, paidProductPlacementDetails: { hasPaidProductPlacement: disclosure } });
     }
     throw Error('Unexpected network request');
   };
@@ -149,11 +159,39 @@ test('two live-shaped retries call the simulated YouTube upload only once', asyn
       env,
       now: new Date(day + 'T16:00:00Z'),
       fetcher,
+      rowsFor: async () => [booking],
       read: async (path) => files[path.split('/').at(-1)],
     });
-  assert.equal((await call()).channels[0].status, 'posted');
-  assert.equal((await call()).channels[0].status, 'already-posted');
-  assert.equal(uploads, 1);
+  return {call,rows,get uploads(){return uploads;}};
+}
+
+test('confirmed public uploads survive retries with no duplicate and no sponsor details in the ledger', async () => {
+  for (const channels of [[], ['youtube']]) {
+    const f = await publicationFixture({channels});
+    assert.equal((await f.call()).channels[0].status, 'posted');
+    assert.equal((await f.call()).channels[0].status, 'already-posted');
+    assert.equal(f.uploads, 1);
+    assert.doesNotMatch(JSON.stringify(f.rows),/Fictional Cards|aaaaaaaa-aaaa/);
+  }
+});
+
+test('missing paid disclosure or visibility remains unconfirmed on retry without a second upload', async () => {
+  for (const opts of [{disclosure:false},{visibility:'private'}]) {
+    const f = await publicationFixture({channels:['youtube'],...opts});
+    for (let i=0;i<2;i++) await assert.rejects(f.call(),/Motion publication incomplete/);
+    assert.equal(f.uploads, 1);
+  }
+});
+
+test('a missing or paused reserved channel is surfaced without blocking the other channel', async () => {
+  for (const opts of [{missing:true},{paused:true}]) {
+    const f = await publicationFixture({channels:['youtube'],...opts});
+    await assert.rejects(f.call(),/youtube reserved publication unconfirmed/);
+    assert.equal(f.uploads, 0);
+  }
+  const f = await publicationFixture({channels:['bluesky','youtube']});
+  for (let i=0;i<2;i++) await assert.rejects(f.call(),/bluesky reserved publication unconfirmed/);
+  assert.equal(f.uploads, 1);
 });
 
 test('frozen script with valid captions but malformed speech is rejected', () => {

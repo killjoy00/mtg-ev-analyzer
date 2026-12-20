@@ -24,9 +24,11 @@ export function createGithubReceiptLedger({token,repo,issueNumber,fetchImpl=fetc
     if(!response.ok)throw Error('Daily receipt ledger returned HTTP '+response.status+'.');
     return response.status===204?null:response.json();
   }
-  function entryBody(day,channel,status) {
+  function entryBody(day,channel,status,confirmation=null) {
+    if(confirmation!==null&&!/^[a-f0-9]{64}$/.test(confirmation))throw Error('Invalid publication confirmation.');
     return 'packone-daily-receipt:'+day+':'+channel+'\nstatus: '+status+
-      '\nNon-secret automated posting state; see issue description.';
+      '\nNon-secret automated posting state; see issue description.'+
+      (confirmation?'\nconfirmation: '+confirmation:'');
   }
   async function existing(day,channel) {
     const marker='packone-daily-receipt:'+day+':'+channel+'\n';
@@ -45,12 +47,16 @@ export function createGithubReceiptLedger({token,repo,issueNumber,fetchImpl=fetc
     throw Error('Daily receipt ledger pagination exceeded its safety limit.');
   }
   return {
-    async claim(day,channel) {
+    async claim(day,channel,requiredConfirmation=null) {
       if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!/^discord-[0-9a-f]{24}$/.test(channel))
         throw Error('Invalid Daily receipt identity.');
       const found=await existing(day,channel);
       if(found) {
-        if(found.body.includes('\nstatus: posted\n'))return {alreadyPosted:true};
+        if(found.body.includes('\nstatus: posted\n')){
+          if(requiredConfirmation!==null&&found.body!==entryBody(day,channel,'posted',requiredConfirmation))
+            throw Error('Earlier upload lacks matching verification. Reconcile without re-uploading.');
+          return {alreadyPosted:true};
+        }
         // Discord answered an earlier attempt with an HTTP error, so nothing
         // was delivered: reuse the receipt and try again.
         if(found.body.includes('\nstatus: failed\n')) {
@@ -69,11 +75,11 @@ export function createGithubReceiptLedger({token,repo,issueNumber,fetchImpl=fetc
       if(!Number.isSafeInteger(item?.id))throw Error('Daily claim was not acknowledged.');
       return {id:item.id,alreadyPosted:false};
     },
-    async markPosted(day,channel,claim) {
+    async markPosted(day,channel,claim,confirmation=null) {
       if(!Number.isSafeInteger(claim?.id)||claim.alreadyPosted)
         throw Error('Invalid Daily receipt claim.');
       await github('/issues/comments/'+claim.id,{
-        method:'PATCH',body:{body:entryBody(day,channel,'posted')},
+        method:'PATCH',body:{body:entryBody(day,channel,'posted',confirmation)},
       });
     },
     // Only for a definite HTTP error from Discord. Timeouts and network
