@@ -113,7 +113,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   validateRequest(r);
   const now=Math.floor(Date.now()/1000);
   const enc=v=>Buffer.from(JSON.stringify(v)).toString('base64url');
-  const input=enc({alg:'ES256',kid:process.env.ASC_KEY_ID,typ:'JWT'})+'.'+enc({iss:process.env.ASC_ISSUER_ID,aud:'appstoreconnect-v1',iat:now,exp:now+600});
+  const input=enc({alg:'ES256',kid:process.env.ASC_KEY_ID.trim(),typ:'JWT'})+'.'+enc({iss:process.env.ASC_ISSUER_ID.trim(),aud:'appstoreconnect-v1',iat:now,exp:now+600});
   const token=input+'.'+sign('sha256',Buffer.from(input),{key:createPrivateKey(process.env.ASC_PRIVATE_KEY),dsaEncoding:'ieee-p1363'}).toString('base64url');
   async function api(path,method='GET',body){
     const response=await fetch('https://api.appstoreconnect.apple.com'+path,{method,redirect:'error',

@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import { createPrivateKey, sign } from 'node:crypto';
 
 const issuerId=process.env.ASC_ISSUER_ID?.trim();
@@ -5,7 +6,8 @@ const keyId=process.env.ASC_KEY_ID?.trim();
 const privateKeyText=process.env.ASC_PRIVATE_KEY;
 const appId='6814318676';
 const bundleId='pro.packone.app';
-const versionString='1.0';
+const versionString=JSON.parse(readFileSync('mobile/store-release.json','utf8')).appStoreVersion;
+if(!/^\d+\.\d+(?:\.\d+)?$/.test(versionString))throw Error('Missing current iOS version.');
 
 if(!issuerId||!keyId||!privateKeyText)throw Error('ASC credentials are required.');
 
@@ -19,9 +21,10 @@ const token=`${input}.${sig.toString('base64url')}`;
 
 async function api(path){
   const url=path.startsWith('https://')?path:`https://api.appstoreconnect.apple.com${path}`;
-  const response=await fetch(url,{headers:{Authorization:`Bearer ${token}`,Accept:'application/json'}});
+  if(new URL(url).origin!=='https://api.appstoreconnect.apple.com')throw Error('Unexpected pagination origin.');
+  const response=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(30000),headers:{Authorization:`Bearer ${token}`,Accept:'application/json'}});
   const text=await response.text();
-  if(!response.ok)throw Error(`GET ${path} HTTP ${response.status}: ${text}`);
+  if(!response.ok)throw Error('GET '+new URL(url).pathname.split('/').at(-1).replace(/[^A-Za-z]/g,'').slice(0,48)+' HTTP '+response.status);
   return text?JSON.parse(text):null;
 }
 
@@ -30,7 +33,8 @@ async function listAll(path){
   let next=path;
   while(next){
     const page=await api(next);
-    rows.push(...(page?.data||[]));
+    if(!Array.isArray(page?.data))throw Error('Incomplete availability inventory.');
+    rows.push(...page.data);
     next=page?.links?.next||null;
   }
   return rows;
@@ -48,6 +52,7 @@ const availability=availabilityDoc?.data;
 if(!availability?.id)throw Error('App availability resource is missing after owner setup.');
 
 const rows=await listAll(`/v2/appAvailabilities/${encodeURIComponent(availability.id)}/territoryAvailabilities?fields%5BterritoryAvailabilities%5D=available,releaseDate,preOrderEnabled,preOrderPublishDate,contentStatuses,territory&include=territory&limit=200`);
+if(!rows.length||rows.some(r=>!r.relationships?.territory?.data?.id||typeof r.attributes?.available!=='boolean'))throw Error('Incomplete territory readback.');
 const available=rows
   .filter(x=>x.attributes?.available===true)
   .map(x=>x.relationships?.territory?.data?.id)
@@ -58,14 +63,17 @@ const preorder=rows.filter(x=>{
   return (x.attributes?.contentStatuses||[]).some(status=>String(status).includes('PREORDER'));
 }).map(x=>x.relationships?.territory?.data?.id).filter(Boolean);
 
+console.log(JSON.stringify({versionString,availableCount:available.length,territoryCount:rows.length,
+  us:available.includes('USA'),canada:available.includes('CAN'),preorders:preorder.length,
+  newTerritories:availability.attributes?.availableInNewTerritories}));
 if(availability.attributes?.availableInNewTerritories!==false){
   throw Error('Expected availableInNewTerritories=false after choosing Specific Countries or Regions.');
 }
 if(available.join(',')!=='CAN,USA'){
-  throw Error(`Expected App Store availability CAN,USA only; found ${JSON.stringify(available)}`);
+  throw Error('App Store availability differs from CAN,USA.');
 }
 if(preorder.length){
-  throw Error(`Unexpected App Store pre-order state in territories: ${JSON.stringify(preorder)}`);
+  throw Error('Unexpected App Store pre-order.');
 }
 
 console.log(JSON.stringify({
@@ -76,7 +84,7 @@ console.log(JSON.stringify({
   versionString,
   versionState:version.attributes?.appVersionState,
   releaseType:version.attributes?.releaseType,
-  availabilityId:availability.id,
+
   availableInNewTerritories:false,
   availableTerritories:available,
   preOrderTerritories:preorder,
