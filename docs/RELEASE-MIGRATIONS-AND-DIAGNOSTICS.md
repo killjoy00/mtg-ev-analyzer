@@ -102,8 +102,9 @@ web release. Use a reviewed change to that same JSON file with exactly
 `mode` set to `web-only`, `owner_approval` and `web_release`. Supply non-sensitive
 evidence references only. No public mobile release is required for this mode.
 The protected deployment allows only gateway-verified web requests to receive
-creative and record campaign events. Native clients, unknown sources and
-sponsored social publication remain off. Confirm the exact mode on quick health.
+creative and record campaign events. Native clients and unknown sources remain off.
+[Bluesky and YouTube sponsorship](FEATURED-PICK-MORNINGS.md#gated-presenting-partner-social-delivery) uses its own approval and active booking.
+Changing the web or app mode does not start or stop social credits. Confirm the exact mode on quick health.
 If expanding delivery later, keep the existing campaign and reporting history.
 
 **All platforms.** A separately approved PR may switch delivery to `all-platforms`.
@@ -152,7 +153,7 @@ verify the protected off-mode deployment and the rehearsed control before public
 
 **Emergency stop after a future activation:** immediately pause all affected
 campaigns in Owner Admin to stop new issuance and writes without waiting for a
-release. Then merge the reviewed mode change back to `{"mode":"off"}` and
+release. For a social stop, also disable the separate social setting and verify any repository override. Already published posts are unaffected. Then merge the reviewed mode change back to `{"mode":"off"}` and
 run the protected release to disable the global server gate across all platforms. Verify disabled issuance/event responses and no new sponsorship
 event recording. Already issued creative expires within five minutes or at
 campaign end, whichever is sooner. Restore client flags to off through

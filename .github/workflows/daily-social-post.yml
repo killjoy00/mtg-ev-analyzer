@@ -222,10 +222,16 @@ jobs:
             echo
             echo "The motion job owns YouTube and Bluesky while enabled; the legacy debate video is rendered only for fallback."
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Resolve reviewed social delivery setting
+        id: credit
+        if: steps.select.outputs.selected == 'true' && steps.featured_media.outputs.cover_only == 'false'
+        run: node --input-type=module -e "import {configureSocialDelivery} from './scripts/social-sponsor-delivery.mjs'; configureSocialDelivery()"
       - name: Publish featured pick to configured channels, once
         if: steps.select.outputs.selected == 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          # Only the fallback needs a read-only reservation lookup before it can omit booked channels.
+          NEON_API_KEY: ${{ steps.credit.outputs.enabled == 'true' && secrets.NEON_API_KEY || '' }}
           BLUESKY_HANDLE: ${{ secrets.PACKONE_BLUESKY_HANDLE }}
           BLUESKY_APP_PASSWORD: ${{ secrets.PACKONE_BLUESKY_APP_PASSWORD }}
           DISCORD_WEBHOOK_URLS: ${{ secrets.PACKONE_DISCORD_WEBHOOK_URLS }}
@@ -263,14 +269,7 @@ jobs:
           node-version: '24'
       - name: Resolve reviewed social delivery setting
         id: credit
-        run: |
-          node --input-type=module <<'NODE'
-          import {readFileSync,appendFileSync} from 'node:fs';
-          import {socialReleaseSetting} from './scripts/social-sponsor-delivery.mjs';
-          const enabled=socialReleaseSetting(JSON.parse(readFileSync('.github/social-sponsorship.json','utf8')),process.env.PACKONE_SOCIAL_SPONSORSHIP_ENABLED);
-          appendFileSync(process.env.GITHUB_OUTPUT,'enabled='+enabled+'\n');
-          appendFileSync(process.env.GITHUB_ENV,'PACKONE_SOCIAL_SPONSORSHIP_ENABLED='+enabled+'\n');
-          NODE
+        run: node --input-type=module -e "import {configureSocialDelivery} from './scripts/social-sponsor-delivery.mjs'; configureSocialDelivery()"
       - name: Verify social motion contracts
         run: node --test tests/social-motion-review.test.mjs tests/social-motion-publisher.test.mjs tests/social-sponsor-delivery.test.mjs tests/shorts-v2*.test.mjs
       - name: Publication day

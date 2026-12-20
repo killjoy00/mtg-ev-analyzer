@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import {socialReleaseSetting,selectSocialSponsor,readSocialSponsor,creditedQuestion,creditedYoutubeMetadata,matchesQuestionCopy} from '../scripts/social-sponsor-delivery.mjs';
+import {readFileSync,mkdirSync,mkdtempSync,writeFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {configureSocialDelivery,socialReleaseSetting,selectSocialSponsor,readSocialSponsor,creditedQuestion,creditedYoutubeMetadata,matchesQuestionCopy} from '../scripts/social-sponsor-delivery.mjs';
 import {motionScenes,motionGraphic,addSocialCredit} from '../scripts/render-social-motion-review.mjs';
 import {editorialPlan} from '../scripts/social-editorial.mjs';
 import {graphemes} from '../scripts/featured-debate.mjs';
@@ -10,25 +12,54 @@ const now=new Date('2026-12-11T15:10:00Z');
 const env={PACKONE_SOCIAL_SPONSORSHIP_ENABLED:'true',GITHUB_REF:'refs/heads/main',GITHUB_REPOSITORY:'killjoy00/mtg-ev-analyzer',GITHUB_EVENT_NAME:'schedule'};
 const row={id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',revision:2,sponsor:'Fictional Card Store',starts_at:'2026-12-11T00:00:00Z',ends_at:'2026-12-12T00:00:00Z',channels:['bluesky','youtube']};
 const sponsor=selectSocialSponsor([row],now);
-const release=()=>({delivery:'1'});
-test('social booking cannot bypass explicit live reviewed release authorization',async()=>{
+test('social booking requires the live social trigger and an active, unambiguous reservation',async()=>{
  let reads=0;
- const options={now,release,rowsFor:async()=>{reads++;return [row];}};
+ const options={now,rowsFor:async()=>{reads++;return [row];}};
  assert.equal(await readSocialSponsor({...options,env:{}}),null);
  await assert.rejects(readSocialSponsor({...options,env:{...env,GITHUB_REF:'refs/pull/1/merge'}}),/live reviewed main/);
- await assert.rejects(readSocialSponsor({...options,env,release:()=>({delivery:'0'})}),/not been authorized/);
- await assert.rejects(readSocialSponsor({...options,env,release:()=>({delivery:'web-only'})}),/not been authorized/);
+ await assert.rejects(readSocialSponsor({...options,env:{...env,GITHUB_EVENT_NAME:'pull_request'}}),/live reviewed main/);
+ assert.equal(await readSocialSponsor({...options,env:{...env,PACKONE_SOCIAL_SPONSORSHIP_ENABLED:'false'}}),null);
  assert.equal(reads,0);
  assert.deepEqual(await readSocialSponsor({...options,env}),sponsor);
  assert.equal(reads,1);
- assert.equal(await readSocialSponsor({now,env,release,rowsFor:async()=>[]}),null);
- await assert.rejects(readSocialSponsor({now,env,release,rowsFor:async()=>{throw Error('private campaign diagnostic');}}),/could not be verified/);
+ assert.equal(await readSocialSponsor({now,env,rowsFor:async()=>[]}),null);
+ await assert.rejects(readSocialSponsor({now,env,rowsFor:async()=>{throw Error('private campaign diagnostic');}}),/could not be verified/);
  assert.throws(()=>selectSocialSponsor([row,row],now),/Ambiguous/);
  assert.throws(()=>selectSocialSponsor([{...row,ends_at:now.toISOString()}],now),/Invalid active/);
  assert.throws(()=>selectSocialSponsor([{...row,channels:['youtube','youtube']}],now),/Invalid active/);
  assert.throws(()=>selectSocialSponsor([{...row,sponsor:'bad\nline'}],now),/Invalid active/);
  assert.notEqual(selectSocialSponsor([{...row,revision:3}],now).digest,sponsor.digest);
  assert.notEqual(selectSocialSponsor([{...row,channels:['youtube']}],now).digest,sponsor.digest);
+});
+test('both publishers honor independent channel approval without any website or mobile files',async()=>{
+ const workflow=readFileSync('.github/workflows/daily-social-post.yml','utf8');
+ assert.equal(workflow.match(/configureSocialDelivery\(\)/g)?.length,2);
+ assert.match(workflow,/NEON_API_KEY: .*steps.credit.outputs.enabled == 'true' && secrets.NEON_API_KEY/);
+ const dir=mkdtempSync(join(tmpdir(),'pack-one-social-'));
+ const cwd=process.cwd();
+ const campaign=join(dir,'social.json');
+ const {examples}=JSON.parse(readFileSync(new URL('./fixtures/social-debate-seven-real.json',import.meta.url)));
+ const plan=editorialPlan(examples[0]);
+ const base={snippet:{description:'Question'}};
+ try{
+  process.chdir(dir);mkdirSync('.github');
+  for(const [enabled,override,expected] of [[true,'',true],[false,'',false],[true,'false',false]]){
+   const value=enabled?{enabled:true,approval:'Synthetic approval'}:{enabled:false};
+   writeFileSync('.github/social-sponsorship.json',JSON.stringify(value));
+   writeFileSync(campaign,'');writeFileSync('env','');
+   configureSocialDelivery({GITHUB_OUTPUT:campaign,GITHUB_ENV:'env',PACKONE_SOCIAL_SPONSORSHIP_ENABLED:override});
+   assert.equal(readFileSync(campaign,'utf8'),'enabled='+expected+'\n');
+   assert.equal(readFileSync('env','utf8'),'PACKONE_SOCIAL_SPONSORSHIP_ENABLED='+expected+'\n');
+   for(const channels of [['bluesky'],['youtube'],['bluesky','youtube']]){
+    const selected=await readSocialSponsor({now,env:{...env,PACKONE_SOCIAL_SPONSORSHIP_ENABLED:String(expected)},
+      rowsFor:async()=>{assert.ok(expected);return [{...row,channels}];}});
+    assert.equal(creditedQuestion(plan,selected).startsWith(sponsor.credit),expected&&channels.includes('bluesky'));
+    const metadata=creditedYoutubeMetadata(base,selected);
+    assert.equal(metadata.snippet.description.startsWith(sponsor.credit),expected&&channels.includes('youtube'));
+    assert.equal(Boolean(metadata.paidProductPlacementDetails?.hasPaidProductPlacement),expected&&channels.includes('youtube'));
+   }
+  }
+ }finally{process.chdir(cwd);rmSync(dir,{recursive:true,force:true});}
 });
 test('all seven archived decisions retain spoiler-free graphic, actual question, accessible credit and exact duration',()=>{
  const {examples}=JSON.parse(readFileSync(new URL('./fixtures/social-debate-seven-real.json',import.meta.url)));
