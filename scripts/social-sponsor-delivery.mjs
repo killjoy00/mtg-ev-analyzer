@@ -1,6 +1,6 @@
 // Default-off social creative delivery. Public reporting is independent.
 import {createHash} from 'node:crypto';
-import {readSponsorshipRelease} from './sponsorship-release-control.mjs';
+import {readFileSync,appendFileSync} from 'node:fs';
 import {featureSocialSponsorRows} from './generate-featured-pick.mjs';
 import {graphemes,BLUESKY_LIMIT} from './featured-debate.mjs';
 import {sponsorSocialCredit} from '../worker/social-sponsorship-report.mjs';
@@ -16,6 +16,14 @@ export function socialReleaseSetting(value,override){
  if(value.enabled===true&&Object.keys(value).sort().join(',')==='approval,enabled'&&
     typeof value.approval==='string'&&value.approval.trim()&&value.approval.length<=300)return true;
  throw Error('Social delivery requires separate owner approval.');
+}
+// Both publishers resolve the same reviewed setting before choosing a channel.
+// The public workflow receives only a boolean, never a booking or sponsor name.
+export function configureSocialDelivery(env=process.env){
+ const value=JSON.parse(readFileSync('.github/social-sponsorship.json','utf8'));
+ const enabled=socialReleaseSetting(value,env.PACKONE_SOCIAL_SPONSORSHIP_ENABLED);
+ appendFileSync(env.GITHUB_OUTPUT,'enabled='+enabled+'\n');
+ appendFileSync(env.GITHUB_ENV,'PACKONE_SOCIAL_SPONSORSHIP_ENABLED='+enabled+'\n');
 }
 export function socialSponsorshipRequested(env=process.env){
  return env.PACKONE_SOCIAL_SPONSORSHIP_ENABLED==='true';
@@ -35,12 +43,11 @@ export function selectSocialSponsor(rows,now=new Date()){
  const digest=createHash('sha256').update(JSON.stringify([r.id,Number(r.revision),credit,channels])).digest('hex');
  return Object.freeze({digest,channels:Object.freeze(channels),credit});
 }
-export async function readSocialSponsor({env=process.env,now=new Date(),fetcher=fetch,rowsFor=featureSocialSponsorRows,release=readSponsorshipRelease}={}){
+export async function readSocialSponsor({env=process.env,now=new Date(),fetcher=fetch,rowsFor=featureSocialSponsorRows}={}){
  if(!socialSponsorshipRequested(env))return null;
  if(env.GITHUB_REF!=='refs/heads/main'||env.GITHUB_REPOSITORY!=='killjoy00/mtg-ev-analyzer'||
     !(env.GITHUB_EVENT_NAME==='schedule'||env.MANUAL_LIVE==='true'))throw Error('Social sponsorship requires a live reviewed main trigger.');
- // The existing separately approved all-platforms release remains mandatory.
- if(release().delivery!=='1')throw Error('Social sponsorship delivery has not been authorized.');
+ // Social approval and the current channel reservation are independent of website and app delivery.
  try{return selectSocialSponsor(await rowsFor(now.toISOString(),{apiKey:env.NEON_API_KEY,fetcher}),now);}
  catch{throw Error('Active social sponsorship could not be verified.');}
 }
