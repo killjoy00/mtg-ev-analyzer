@@ -1,4 +1,5 @@
 import {readFileSync} from 'node:fs';
+import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {createPrivateKey,sign} from 'node:crypto';
 import {readTestFlightDistribution} from './testflight-distribution.mjs';
@@ -107,13 +108,23 @@ export async function run(r,api){
   return {build:r.build,state:result.attributes.state,releaseMode:'MANUAL'};
 }
 
-if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
-  const json=file=>JSON.parse(readFileSync(file,'utf8'));
-  check(process.env.GITHUB_REF==='refs/heads/main'&&process.env.GITHUB_EVENT_NAME==='push'&&
-    process.env.GITHUB_REPOSITORY==='killjoy00/mtg-ev-analyzer'&&json('mobile/store-release.json').appStoreVersion===version&&
-    readSponsorshipRelease().delivery==='0','Only the reviewed release with campaigns off is permitted.');
+export function reviewedStoreRequest(env,root='.'){
+  const json=file=>JSON.parse(readFileSync(join(root,file),'utf8'));
+  check(env.GITHUB_REF==='refs/heads/main'&&env.GITHUB_EVENT_NAME==='push'&&
+    env.GITHUB_REPOSITORY==='killjoy00/mtg-ev-analyzer'&&json('mobile/store-release.json').appStoreVersion===version,
+    'Expected the reviewed release on the main branch.');
   const r=json('.github/ios-reviewed-store.json');
   validateRequest(r);
+  const {delivery}=readSponsorshipRelease(root);
+  // A separately approved website campaign can continue through Apple review and manual release.
+  // Preserve the original submission restriction and never enable native placements here.
+  check(delivery==='0'||(delivery==='web-only'&&['status','release'].includes(r.operation)),
+    'Store operation requires mobile delivery off and initial submission requires all app and web delivery off.');
+  return r;
+}
+
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+  const r=reviewedStoreRequest(process.env);
   const now=Math.floor(Date.now()/1000);
   const enc=v=>Buffer.from(JSON.stringify(v)).toString('base64url');
   const input=enc({alg:'ES256',kid:process.env.ASC_KEY_ID.trim(),typ:'JWT'})+'.'+enc({iss:process.env.ASC_ISSUER_ID.trim(),aud:'appstoreconnect-v1',iat:now,exp:now+600});
