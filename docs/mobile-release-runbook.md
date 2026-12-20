@@ -139,7 +139,7 @@ Before an iOS candidate can be treated as release-ready:
 8. Confirm Sign in with Apple Hide My Email delivery and Apple-confirmed account deletion/revocation. Separately exercise StoreKit Sandbox/TestFlight renewal, cancellation-at-period-end, billing grace, refund/revocation, Restore Purchases, same-account binding, wrong-account rejection, and duplicate-provider protection.
 9. Only for a separately owner-authorized public-release workflow: in App Store Connect, verify that the intended version is present, editable and permitted by the current review state; attach only the explicitly selected, already-verified build. Never work around an ineligible version by modifying or submitting another version.
 10. Fill metadata from `docs/mobile-store-submission.md`.
-11. Confirm the already-completed App Store availability setting remains **United States + Canada only** using the repo's read-only availability verifier; do not enable pre-order.
+11. Preserve the approved storefronts. The first launch was US and Canada only. For 1.9.1 build 101557, the owner approved keeping the existing 83 storefronts on December 20, 2026 after readback 50632810825. The reviewed workflow checks both countries, the complete inventory, no preorders and no automatic additions. For manual release, copy the successful submission's `territoryDigest` into `territory_digest` on the exact build request. Stop if the storefront set changes. Never change availability as part of this workflow.
 12. Select **Manually release this version**.
 13. Submit for App Review.
 14. After approval, keep the app in Pending Developer Release until the owner explicitly approves launch.

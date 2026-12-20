@@ -20,7 +20,10 @@ function rows(page){
 function only(list){check(list.length===1,'Expected exactly one match.');return list[0];}
 const rel=(type,value)=>({data:{type,id:value}});
 export function validateRequest(r){
-  check(r&&Object.keys(r).sort().join(',')==='build,operation,reason,version'&&
+  const pinned=r?.operation==='release'||(r&&Object.hasOwn(r,'territory_digest'));
+  const keys=pinned?'build,operation,reason,territory_digest,version':'build,operation,reason,version';
+  check(r&&Object.keys(r).sort().join(',')===keys&&
+    (!pinned||typeof r.territory_digest==='string'&&/^[a-f0-9]{64}$/.test(r.territory_digest))&&
     ['submit','release','status'].includes(r.operation)&&r.version===version&&
     typeof r.build==='string'&&/^\d{6,9}$/.test(r.build)&&Number(r.build)>101553&&
     typeof r.reason==='string'&&r.reason.trim().length>=30,'Invalid exact-build request.');

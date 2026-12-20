@@ -62,11 +62,29 @@ test('never submit another build or a mixed submission',async()=>{
   }
 });
 test('release requires approved exact build and a separate request',async()=>{
-  const r={...request,operation:'release'};
+  const r={...request,operation:'release',territory_digest:'a'.repeat(64)};
   await assert.rejects(run(r,fixture().api));
   const h=fixture({state:'PENDING_DEVELOPER_RELEASE'});
   await run({...r,operation:'status'},h.api);
   assert.deepEqual(h.writes,[]);
   assert.equal((await run(r,h.api)).releaseRequested,true);
   assert.deepEqual(h.writes,['appStoreVersionReleaseRequests']);
+});
+
+import {territoryFingerprint} from '../.github/scripts/ios-reviewed-territories.mjs';
+test('preserve current storefronts including US and Canada and pin the set for manual release',()=>{
+  const all=['USA','CAN',...Array.from({length:173},(_,i)=>'Z'+String.fromCharCode(65+Math.floor(i/26),65+i%26))];
+  const selected=all.slice(0,83);
+  const submit={...request,build:'101557'};
+  const digest=territoryFingerprint(submit,all,selected);
+  const release={...submit,operation:'release',territory_digest:digest};
+  validateRequest(release);
+  assert.equal(territoryFingerprint(release,all,selected.toReversed()),digest);
+  assert.throws(()=>validateRequest({...submit,operation:'release'}));
+  assert.throws(()=>territoryFingerprint({...submit,operation:'release'},all,selected));
+  assert.throws(()=>territoryFingerprint(release,all,[...selected.slice(0,-1),all[83]]));
+  for(const bad of [all.slice(1,84),selected.slice(1),[...selected,all[83]],selected.with(3,selected[2])])
+    assert.throws(()=>territoryFingerprint(submit,all,bad));
+  assert.throws(()=>territoryFingerprint(submit,all.slice(1),selected));
+  assert.throws(()=>territoryFingerprint(request,all,selected));
 });
