@@ -44,6 +44,7 @@ on:
       - 'scripts/social-editorial.mjs'
       - 'tests/shorts-v2*.test.mjs'
       - 'scripts/social-sponsor-delivery.mjs'
+      - '.github/social-sponsorship.json'
       - 'tests/social-sponsor-delivery.test.mjs'
       - 'scripts/social-motion-selection.mjs'
       - 'tests/social-motion-publisher.test.mjs'
@@ -260,6 +261,16 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
+      - name: Resolve reviewed social delivery setting
+        id: credit
+        run: |
+          node --input-type=module <<'NODE'
+          import {readFileSync,appendFileSync} from 'node:fs';
+          import {socialReleaseSetting} from './scripts/social-sponsor-delivery.mjs';
+          const enabled=socialReleaseSetting(JSON.parse(readFileSync('.github/social-sponsorship.json','utf8')),process.env.PACKONE_SOCIAL_SPONSORSHIP_ENABLED);
+          appendFileSync(process.env.GITHUB_OUTPUT,'enabled='+enabled+'\n');
+          appendFileSync(process.env.GITHUB_ENV,'PACKONE_SOCIAL_SPONSORSHIP_ENABLED='+enabled+'\n');
+          NODE
       - name: Verify social motion contracts
         run: node --test tests/social-motion-review.test.mjs tests/social-motion-publisher.test.mjs tests/social-sponsor-delivery.test.mjs tests/shorts-v2*.test.mjs
       - name: Publication day
@@ -317,7 +328,7 @@ jobs:
         run: node scripts/social-motion-publisher.mjs render
       - name: Preserve reviewed media
         # Never retain unpublished sponsored artwork in public artifacts.
-        if: steps.prepare.outputs.selected == 'true' && vars.PACKONE_SOCIAL_SPONSORSHIP_ENABLED != 'true'
+        if: steps.prepare.outputs.selected == 'true' && vars.PACKONE_SOCIAL_SPONSORSHIP_ENABLED != 'true' && steps.credit.outputs.enabled == 'false'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: packone-motion-daily

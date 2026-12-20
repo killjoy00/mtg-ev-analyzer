@@ -67,3 +67,12 @@ test('campaign printable report labels both new in-app placement types',()=>{
  assert.match(html,/Presenting partner credit/);
  assert.match(html,/Leaderboard attribution/);
 });
+test('version comparison is printable without leaking suppressed rows',()=>{
+ const campaign={sponsor:'Fixture',starts_at:'2026-12-01T08:00:00Z',ends_at:'2027-01-01T08:00:00Z'};
+ const totals={rendered:250,measured_ids:40,viewable:210,reached:34,clicks:15,ctr_rendered:6};
+ const versions=[{...totals,revision:2,rendered:140},{...totals,revision:3,rendered:110}];
+ assert.match(sponsorReportHtml(campaign,{totals,versions}),/Campaign versions.*<td>140<\/td>.*<td>110<\/td>/);
+ versions[1].measured_ids=1;
+ assert.throws(()=>sponsorReportHtml(campaign,{totals,versions}));
+ assert.doesNotMatch(sponsorReportHtml(campaign,{totals,versions,versions_suppressed:true}),/<td>140<\/td>/);
+});
