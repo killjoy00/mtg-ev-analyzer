@@ -4,6 +4,8 @@ on:
     paths:
       - '.github/workflows/ios-reviewed-store.yml'
       - '.github/scripts/ios-reviewed-store.mjs'
+      - '.github/scripts/ios-reviewed-territories.mjs'
+      - '.github/scripts/app-store-app-availability.mjs'
       - '.github/ios-reviewed-store.json'
       - 'tests/ios-reviewed-store.test.mjs'
   push:
@@ -46,5 +48,5 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_PRIVATE_KEY: ${{ secrets.ASC_KEY_P8 }}
         run: |
-          node .github/scripts/app-store-app-availability.mjs
+          node .github/scripts/app-store-app-availability.mjs --reviewed-store
           node .github/scripts/ios-reviewed-store.mjs

@@ -2,5 +2,5 @@
   "operation": "submit",
   "version": "1.9.1",
   "build": "101557",
-  "reason": "Owner authorized public release of Pack One iOS 1.9.1 with campaign delivery off. Submit only attached build 101557 from TestFlight run 50560367573 and exact-main RC 50558391419. Verified VALID, APP_STORE_ELIGIBLE and internal beta distribution. Preserve US and Canada availability, existing account access and manual release after approval. Retry after read-only availability stop in run 50563252699, requiring matching territories and manual release."
+  "reason": "Owner approved retaining all 83 existing storefronts for iOS 1.9.1 build 101557 after read-only verification 50632810825. Submit the exact verified TestFlight build from 50560367573 for App Review using manual release. Do not change storefronts or turn on campaigns. Record the territory digest for release verification."
 }

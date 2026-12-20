@@ -1,3 +1,4 @@
+import {territoryFingerprint} from './ios-reviewed-territories.mjs';
 import {readFileSync} from 'node:fs';
 import { createPrivateKey, sign } from 'node:crypto';
 
@@ -69,7 +70,12 @@ console.log(JSON.stringify({versionString,availableCount:available.length,territ
 if(availability.attributes?.availableInNewTerritories!==false){
   throw Error('Expected availableInNewTerritories=false after choosing Specific Countries or Regions.');
 }
-if(available.join(',')!=='CAN,USA'){
+let territoryDigest;
+if(process.argv[2]==='--reviewed-store'){
+  const request=JSON.parse(readFileSync('.github/ios-reviewed-store.json','utf8'));
+  if(request.version!==versionString)throw Error('Unexpected release train.');
+  territoryDigest=territoryFingerprint(request,rows.map(r=>r.relationships.territory.data.id),available);
+}else if(available.join(',')!=='CAN,USA'){
   throw Error('App Store availability differs from CAN,USA.');
 }
 if(preorder.length){
@@ -86,6 +92,6 @@ console.log(JSON.stringify({
   releaseType:version.attributes?.releaseType,
 
   availableInNewTerritories:false,
-  availableTerritories:available,
+  ...(territoryDigest?{territoryDigest}:{availableTerritories:available}),
   preOrderTerritories:preorder,
 },null,2));
