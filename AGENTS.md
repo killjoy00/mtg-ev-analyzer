@@ -50,3 +50,7 @@ Use [mobilereleases](https://github.com/killjoy00/mobilereleases) for shared sta
 # Tag-gated workflows
 
 Some research and release workflows launch when their own file is pushed and the head commit message contains their tag (for example a bracketed workflow name), anywhere in the message, body included. Never quote a workflow tag in a commit message unless you mean to launch that workflow. Use scheduled check-ins rather than background watchers to follow long runs: cloud session machines can be replaced while idle, which stops background processes.
+
+# Direct sponsorship operations
+
+For owner-authorized sponsorship management, follow [the private operator procedure](docs/SPONSORSHIP-AGENT.md). Use the connected Pack 1 Neon project and the repository's sponsorship operator tool. This works alongside the existing Admin page. Keep the plan, statement, results and unreleased artwork private. Client release, a preview, a draft, a booking, public activation and social publication have distinct effects. Only perform the requested operations.
