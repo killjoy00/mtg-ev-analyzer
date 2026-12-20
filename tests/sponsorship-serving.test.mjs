@@ -260,3 +260,30 @@ test('campaign versions use distinct reach and withhold the entire version break
  assert.deepEqual(small.shareable.versions,[]);
  assert.equal(small.shareable.versions_suppressed,true);
 });
+test('web-only mode blocks mobile, direct and unattributed views and events before lookup',async()=>{
+ const proof='c'.repeat(64);
+ const env={PACK1_SPONSORSHIP_DELIVERY_ENABLED:'web-only',PACK1_ATTRIBUTION_SECRET:proof};
+ const req=(platform,post,token=proof)=>new Request('https://example.com/v1/sponsorships'+(post?'/event':'?surface=home'),{
+  method:post?'POST':'GET',headers:{'x-pack1-sponsor-platform':platform,'x-pack1-attribution-proof':token}});
+ const deny=()=>{throw Error('Unexpected lookup');};
+ for(const post of [false,true]){
+  for(const r of ['android','ios','unknown','native_unknown',''].map(p=>req(p,post)).concat(req('web',post,''),req('web',post,'0'.repeat(64)))){
+   assert.deepEqual(await handleSponsorshipServing(r,{env,query:deny,player:deny,readJson:deny}),{enabled:false,creatives:{}});
+  }
+ }
+ const options={env,player:async()=>id,limit:async()=>{},clock:()=>now,uuid:()=>view,
+  readJson:async()=>({kind:'rendered',view_id:view}),query:async(sql,params)=>{
+    if(sql.includes('AS eligible FROM players'))return {rows:[{eligible:true}]};
+    if(sql.includes("'sponsor_placement_checked'"))return {rows:[]};
+    if(sql.includes('SELECT to_jsonb(c) AS campaign'))return {rows:[{campaign}]};
+    if(sql.startsWith('WITH requested')){
+      assert.equal(JSON.parse(params[1])[0].platform,'web');return {rows:[{view_id:view}]};
+    }
+    if(sql.startsWith('WITH issued')){
+      assert.equal(params[3],true);assert.ok(sql.includes("e.event_props->>'platform'='web'"));return {rows:[{recorded:true}]};
+    }
+    throw Error('Unexpected query');
+  }};
+ assert.equal((await handleSponsorshipServing(req('web',false),options)).creatives.home_banner.view_id,view);
+ assert.equal((await handleSponsorshipServing(req('web',true),options)).recorded,true);
+});

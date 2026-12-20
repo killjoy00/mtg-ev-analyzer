@@ -18,6 +18,10 @@ export function sponsorshipPlatform(request,env=process.env){
   const value=request.headers.get('x-pack1-sponsor-platform');
   return PLATFORMS.includes(value)?value:'unknown';
 }
+export function sponsorshipMode(env=process.env){
+  const flag=env.PACK1_SPONSORSHIP_DELIVERY_ENABLED;
+  return flag==='1'?'all-platforms':flag==='web-only'?'web-only':'off';
+}
 export function adsEligible(membership){
   return membership?.ads_allowed===true&&membership.ad_free===false&&
     Array.isArray(membership.account_capabilities)&&!membership.account_capabilities.some(c=>c==='unlimited_cube_practice'||c==='custom_corpus');
@@ -65,7 +69,7 @@ async function allowedSlots(query,owner,scope){
 const ACTIVE_SQL="SELECT to_jsonb(c) AS campaign FROM public.pack1_sponsorship_campaigns c WHERE state='scheduled' AND starts_at<=now() AND ends_at>now() AND inventory && ARRAY(SELECT jsonb_array_elements_text($1::jsonb)) ORDER BY id LIMIT 10";
 // Keep issuance on the verified revision if an Admin edit races the campaign start.
 const ISSUE_SQL="WITH requested AS (SELECT * FROM jsonb_to_recordset($2::jsonb) AS r(campaign_id uuid,revision int,placement text,view_id uuid,platform text)), issued AS (INSERT INTO analytics_events(player_id,event_name,event_props) SELECT $1::uuid,'sponsor_eligible',jsonb_build_object('campaign_id',r.campaign_id::text,'revision',r.revision,'placement',r.placement,'view_id',r.view_id::text,'platform',r.platform) FROM requested r JOIN public.pack1_sponsorship_campaigns c ON c.id=r.campaign_id AND c.revision=r.revision AND r.placement=ANY(c.inventory) WHERE c.state='scheduled' AND c.starts_at<=now() AND c.ends_at>now() FOR SHARE OF c ON CONFLICT DO NOTHING RETURNING event_props->>'view_id' view_id) SELECT view_id FROM issued";
-const RECORD_SQL="WITH issued AS (SELECT e.event_props FROM analytics_events e JOIN public.pack1_sponsorship_campaigns c ON c.id::text=e.event_props->>'campaign_id' AND c.revision::text=e.event_props->>'revision' AND (e.event_props->>'placement')=ANY(c.inventory) WHERE e.player_id=$1::uuid AND e.event_name='sponsor_eligible' AND e.event_props->>'view_id'=$2 AND e.created_at>=now()-interval '5 minutes' AND c.state='scheduled' AND c.starts_at<=now() AND c.ends_at>now() LIMIT 1), accepted AS (INSERT INTO analytics_events(player_id,event_name,event_props) SELECT $1::uuid,$3,issued.event_props FROM issued WHERE ($3='sponsor_rendered' OR EXISTS(SELECT 1 FROM analytics_events e WHERE e.player_id=$1::uuid AND e.event_name='sponsor_rendered' AND e.event_props->>'view_id'=$2)) ON CONFLICT DO NOTHING RETURNING id) SELECT EXISTS(SELECT 1 FROM accepted) recorded";
+const RECORD_SQL="WITH issued AS (SELECT e.event_props FROM analytics_events e JOIN public.pack1_sponsorship_campaigns c ON c.id::text=e.event_props->>'campaign_id' AND c.revision::text=e.event_props->>'revision' AND (e.event_props->>'placement')=ANY(c.inventory) WHERE e.player_id=$1::uuid AND e.event_name='sponsor_eligible' AND (NOT $4::boolean OR e.event_props->>'platform'='web') AND e.event_props->>'view_id'=$2 AND e.created_at>=now()-interval '5 minutes' AND c.state='scheduled' AND c.starts_at<=now() AND c.ends_at>now() LIMIT 1), accepted AS (INSERT INTO analytics_events(player_id,event_name,event_props) SELECT $1::uuid,$3,issued.event_props FROM issued WHERE ($3='sponsor_rendered' OR EXISTS(SELECT 1 FROM analytics_events e WHERE e.player_id=$1::uuid AND e.event_name='sponsor_rendered' AND e.event_props->>'view_id'=$2)) ON CONFLICT DO NOTHING RETURNING id) SELECT EXISTS(SELECT 1 FROM accepted) recorded";
 export async function handleSponsorshipServing(request,{query,player,readJson,env=process.env,clock=Date.now,membership=membershipAdvertisingSnapshot,uuid=randomUUID,limit=consumePlayerLimit}){
   const url=new URL(request.url),method=request.method;
   // A measurement request can never select, issue or acknowledge a creative.
@@ -90,7 +94,10 @@ export async function handleSponsorshipServing(request,{query,player,readJson,en
       [check.owner,JSON.stringify(selected),sponsorshipPlatform(request,env),check.state,visit,visible===null?'visit':'visible']);
     return empty;
   }
-  if(env.PACK1_SPONSORSHIP_DELIVERY_ENABLED!=='1')return empty;
+  // Only gateway-proven browser traffic may request creative or report events
+  // during an independent web release. Unknown and direct requests fail closed.
+  const mode=sponsorshipMode(env);
+  if(mode==='off'||(mode==='web-only'&&sponsorshipPlatform(request,env)!=='web'))return empty;
   if(!((url.pathname===BASE&&method==='GET')||(url.pathname===BASE+'/event'&&method==='POST')))fail('Not found.',404);
   const decision=await eligibility(request,query,player,{membership});
   if(!decision)return {enabled:true,creatives:{},recorded:false};
@@ -140,6 +147,6 @@ export async function handleSponsorshipServing(request,{query,player,readJson,en
   const data=await readJson(request);
   if(!data||Object.keys(data).some(k=>!['view_id','kind'].includes(k))||!UUID.test(data.view_id||'')||!Object.hasOwn(KINDS,data.kind))fail('Invalid sponsorship event.');
   await limit(query,owner,'sponsor_event',{limit:120,seconds:60});
-  const row=(await query(RECORD_SQL,[owner,data.view_id,KINDS[data.kind]])).rows[0];
+  const row=(await query(RECORD_SQL,[owner,data.view_id,KINDS[data.kind],mode==='web-only'])).rows[0];
   return {enabled:true,recorded:truth(row?.recorded)};
 }

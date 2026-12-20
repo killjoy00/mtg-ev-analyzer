@@ -1,6 +1,6 @@
 import {expectedPlayerDailySelection,expectedPlayerDailyContent,assertPlayerDailyRuntime} from '../scripts/player-daily-release-control.mjs';
 import {expectedPlayerPracticeMode,assertPlayerPracticeRuntime} from '../scripts/player-practice-release-control.mjs';
-import {expectedSponsorshipDelivery,expectedSponsorshipWebReady} from '../scripts/sponsorship-release-control.mjs';
+import {expectedSponsorshipMode,expectedSponsorshipDelivery,expectedSponsorshipWebReady} from '../scripts/sponsorship-release-control.mjs';
 import {verifyResultsLaunch} from '../scripts/verify-results-launch.mjs';
 import assert from 'node:assert/strict';
 import {PROD_AUTH_BASE} from '../worker/account-config.mjs';
@@ -87,6 +87,7 @@ if(expectedSponsorships!==null){
   const {data:flags}=await call('/draft/health?quick=1');
   assert.equal(flags.release_commit,commit);
   assert.equal(flags.sponsorship_admin_enabled,true);
+  assert.equal(flags.sponsorship_delivery_mode,expectedSponsorshipMode(process.argv));
   assert.equal(flags.sponsorship_delivery_enabled,expectedSponsorships);
   if(!expectedSponsorships){
     const {data:delivery}=await call('/draft/v1/sponsorships?surface=home',{headers:{origin}});

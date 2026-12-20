@@ -31,7 +31,7 @@ import { trophySourceLosses } from './trophy-source-record.mjs';
 import {withTrophyDeckAvailability,trophyDeckForRound} from './trophy-decks.mjs';
 import {observeDecisionForRequest,measurementInput,MEASUREMENT_CTE} from './decision-measurements.mjs';
 import {handleAdmin} from './measurement-admin.mjs';
-import {handleSponsorshipServing} from './sponsorship-serving.mjs';
+import {handleSponsorshipServing,sponsorshipMode} from './sponsorship-serving.mjs';
 import {creatorAcquisitionProps,creatorChallengeForPublic,publicCreatorChallenge,loadCreatorChallengeForStart,loadCreatorChallengeForExistingSession,creatorRevealState} from './creator-challenges.mjs';
 import {loadPuzzleMetadata,selectCachedDatabaseRun,selectDatabaseReroll,loadLiveSetMetadata,loadCachedCustomSetMetadata,loadCurrentPracticeSet,servingRevisionMatches,servingCacheUnavailable} from './draft-run-selection.mjs';
 import {DRAFT_RUN_DIFFICULTY_VERSION,LEGACY_DIFFICULTY_VERSION,V7_DIFFICULTY_VERSION,publicDifficulty,rateDraftRunPuzzle} from '../draft-run-difficulty.mjs';
@@ -679,7 +679,7 @@ async function route(request) {
   if(path.startsWith('/v1/admin/')) return json(await handleAdmin(request,query,readJson));
   if((path==='/v1/sponsorships'&&request.method==='GET')||(path==='/v1/sponsorships/event'&&request.method==='POST'))return json(await handleSponsorshipServing(request,{query,player,readJson}));
   if(request.method==='GET'&&path==='/health') {
-    if(url.searchParams.get('quick')==='1')return json({ok:true,service:'draft-run',admin_api_version:ADMIN_API_VERSION,sponsorship_admin_enabled:process.env.PACK1_SPONSORSHIP_ADMIN_ENABLED==='1',sponsorship_delivery_enabled:process.env.PACK1_SPONSORSHIP_DELIVERY_ENABLED==='1',player_daily_selection_enabled:playerDailySelectionEnabled(),player_daily_content_enabled:playerDailySelectionEnabled()&&playerDailyContentEnabled(),player_practice_difficulty_enabled:practiceDifficultyEnabled(),player_practice_difficulty_mode:practiceDifficultyMode(),...releaseMetadata()});
+    if(url.searchParams.get('quick')==='1')return json({ok:true,service:'draft-run',admin_api_version:ADMIN_API_VERSION,sponsorship_admin_enabled:process.env.PACK1_SPONSORSHIP_ADMIN_ENABLED==='1',sponsorship_delivery_enabled:sponsorshipMode()!=='off',sponsorship_delivery_mode:sponsorshipMode(),player_daily_selection_enabled:playerDailySelectionEnabled(),player_daily_content_enabled:playerDailySelectionEnabled()&&playerDailyContentEnabled(),player_practice_difficulty_enabled:practiceDifficultyEnabled(),player_practice_difficulty_mode:practiceDifficultyMode(),...releaseMetadata()});
     const result=await healthSummary(query,()=>query(`SELECT p.set_id,count(*)::int archived,
       count(*) FILTER(WHERE r.puzzle_id IS NULL)::int unrated,
       count(*) FILTER(WHERE r.puzzle_id IS NOT NULL AND ${SERVING_QUALITY_SQL} AND p.pick_number BETWEEN CASE WHEN p.set_id='powered-cube' THEN 2 ELSE 1 END AND CASE WHEN p.set_id='powered-cube' THEN 9 ELSE 8 END)::int decisions,

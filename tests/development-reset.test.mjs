@@ -171,7 +171,8 @@ test('incomplete credentials or ambiguous reminder approvals fail before reset',
 });
 test('a correct commit cannot conceal a lost setting or production-only delivery',()=>{
   const config=developmentConfig(fake,settings),commit='a'.repeat(40),base={ok:true,release_commit:commit};
-  const health={pack1api:base,draftrunapi:{...base,sponsorship_admin_enabled:true,sponsorship_delivery_enabled:settings.sponsors==='1',
+  const health={pack1api:base,draftrunapi:{...base,sponsorship_admin_enabled:true,sponsorship_delivery_enabled:settings.sponsors!=='0',
+    sponsorship_delivery_mode:settings.sponsors==='1'?'all-platforms':settings.sponsors==='web-only'?'web-only':'off',
     player_daily_selection_enabled:settings.daily==='on',player_daily_content_enabled:settings.content==='on',player_practice_difficulty_mode:settings.practice},
     pack1growth:{...base,account_deletion_enabled:true,verification_sweep_enabled:true,apple_sign_in_configured:true,
       reminder_delivery_ready:true,reminder_push_ready:false,reminder_email_active:true,reminder_push_active:false,
