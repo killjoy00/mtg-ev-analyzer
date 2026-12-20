@@ -1,11 +1,11 @@
 {
   "operation": "upload-promote-existing-android-aab",
-  "reason": "Owner authorized Pack One Android Production for one build with everything (#2239, #2241, #2246), replacing 101491. Verify this Android 1.0 candidate in Internal Testing first, using the exact signed artifact before a separate Production request. Exact-main RC 50526938823 on a77c1ec passed all four stages; protected signing 50529190618 signed e0ae91d with identical mobile source. Require committed exact Internal Testing readback and Android emulator verification; preserve ads, billing, other tracks and testers. No public rollout in this step.",
-  "source_run_id": 50529190618,
-  "source_artifact_id": 17326912394,
-  "source_sha": "e0ae91ddf067abb4df4e93c53dbc8d9f507d5801",
+  "reason": "Owner authorized Pack One Android 1.0 Production with campaigns off. First verify version code 101500 in Internal Testing using the exact signed artifact from 50560367523. All four steps of exact-main RC 50558391419 passed with unchanged mobile source. Require committed track readback and Android emulator checks. Preserve ads, billing, testers and other tracks. No public Android rollout in this step.",
+  "source_run_id": 50560367523,
+  "source_artifact_id": 17340220137,
+  "source_sha": "2f77312f4bcd4ff25df84da14e647ceae5db7b5b",
   "artifact_name": "pack-one-play-signed-aab",
-  "artifact_digest": "sha256:bcd466fa27e3ca0609cb55d4c5da6c6fa46a66153a6b1113fd4801e88301658d",
-  "version_code": "101495",
+  "artifact_digest": "sha256:62d598735ce2acb925e951683dd2b6d81381c7e627c68ad8113a094db839e908",
+  "version_code": "101500",
   "track": "internal"
 }
