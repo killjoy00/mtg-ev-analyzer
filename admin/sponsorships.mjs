@@ -56,6 +56,47 @@ export function packageDefaults(kind){
   if(Object.hasOwn(FORMATS,kind))return {inventory:['format_home:'+kind,'daily_result:'+kind],price_cents:4900};
   throw Error('Unknown sponsorship package.');
 }
+// Import fills a new, unsaved form only. The server still validates every save.
+export function importPresentingDraft(input){
+  const requireField=(ok)=>{if(!ok)throw Error('Choose a valid presenting partner draft template.');};
+  const allowed=(obj,keys)=>obj&&typeof obj==='object'&&!Array.isArray(obj)&&Object.keys(obj).every(key=>keys.includes(key));
+  const art=path=>typeof path==='string'&&/^\/assets\/sponsors\/published-[a-f0-9]{64}\.(?:png|webp|jpe?g)$/.test(path);
+  const unique=(list,keys)=>Array.isArray(list)&&list.length===new Set(list).size&&list.every(v=>keys.includes(v));
+  requireField(allowed(input,Object.keys(campaignFields({})))&&input.state==='draft'&&art(input.logo_path));
+  const {inventory,presentation:p,starts_at,ends_at}=input;
+  requireField(unique(inventory,Object.keys(labels))&&packageDefaults('presenting').inventory.every(k=>k==='leaderboard'||inventory.includes(k)));
+  const images=['desktop_banner_path','mobile_banner_path','dark_logo_path','leaderboard_logo_path','leaderboard_dark_logo_path'];
+  requireField(allowed(p,['variant',...images,'social_channels'])&&p.variant==='presenting-v1'&&
+    images.every((k,i)=>i>1&&p[k]===undefined||art(p[k]))&&(!p.leaderboard_dark_logo_path||p.leaderboard_logo_path)&&
+    unique(p.social_channels??[],['bluesky','youtube']));
+  for(const [key,max] of Object.entries({sponsor:80,cta:40,message:140,destination:2048})){
+    const v=input[key];
+    requireField(typeof v==='string'&&v.length<=max&&(key==='message'||v.trim())&&!/[\x00-\x1f\x7f]/.test(v));
+  }
+  requireField(URL.canParse(input.destination));
+  const url=new URL(input.destination);
+  requireField(url.protocol==='https:'&&!url.username&&!url.password&&!url.port);
+  campaignPriceDollars(input.price_cents);
+  const instant=value=>typeof value==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d{1,3})?)?(Z|[+-]\d\d:\d\d)$/.test(value)&&Number.isFinite(Date.parse(value));
+  requireField((starts_at===null&&ends_at===null)||(instant(starts_at)&&instant(ends_at)&&Date.parse(starts_at)<Date.parse(ends_at)));
+  return campaignFields(input);
+}
+// Don't reserve a campaign with a missing or replaced published file.
+// Draft work, pausing and archiving never depend on the asset host.
+export async function verifyPublishedArt(campaign,read=fetch){
+  if(campaign.state!=='scheduled')return;
+  const paths=new Set([campaign.logo_path,...Object.entries(campaign.presentation??{}).filter(([k])=>k.endsWith('_path')).map(([,v])=>v)]);
+  for(const path of paths){
+    if(!path?.startsWith('/assets/sponsors/published-'))continue;
+    try{
+      const [,hash,ext]=/^\/assets\/sponsors\/published-([a-f0-9]{64})\.(png|webp|jpe?g)$/.exec(path);
+      const res=await read(path,{mode:'same-origin',redirect:'error',credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(12000)});
+      if(!res.ok||res.headers.get('content-type')?.split(';')[0]!=='image/'+(ext==='jpg'?'jpeg':ext))throw Error();
+      const digest=await crypto.subtle.digest('SHA-256',await res.arrayBuffer());
+      if(Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')!==hash)throw Error();
+    }catch{throw Error('Published artwork could not be verified. Check the files and paths before scheduling.');}
+  }
+}
 function node(tag,text,attrs={}){
   const el=document.createElement(tag);
   if(text!==null&&text!==undefined)el.textContent=text;
@@ -126,6 +167,22 @@ export async function renderSponsorships(root,request,{isCurrent=()=>true}={}){
     const opt=node('option',t,{value:v});defaults.append(opt);
   }
   nav.append(defaults,action('New draft',()=>edit(null,defaults.value)),action('Refresh campaigns',()=>void refresh()));
+  const draftFile=node('input',null,{type:'file',accept:'.json,application/json',hidden:'','aria-label':'Partner draft file'});
+  nav.append(action('Import partner draft',()=>draftFile.click()),draftFile);
+  draftFile.addEventListener('change',async()=>{
+    const file=draftFile.files?.[0];draftFile.value='';
+    if(!file||busy||!alive())return;
+    setBusy(true);
+    let template;
+    try{
+      if(file.size>16384)throw Error();
+      template=importPresentingDraft(JSON.parse(await file.text()));
+    }catch{tell('Choose a valid presenting partner draft JSON file. Your current form is unchanged.');return;}
+    finally{setBusy(false);}
+    if(!alive()||editor.childElementCount&&!globalThis.confirm('Replace this form with a new unsaved partner draft?'))return;
+    edit(null,'presenting',template);
+    tell('Draft loaded locally. Check dates, destination and artwork before saving. Files must be published before scheduling.');
+  });
   const inventory=node('div');
   panel.append(notice,report,list,nav,editor,preview,inventory);root.replaceChildren(panel);
   renderSponsorInventory(inventory,request,{isCurrent});
@@ -227,13 +284,13 @@ export async function renderSponsorships(root,request,{isCurrent=()=>true}={}){
     }catch(error){tell(error.message||'Could not load campaigns.');}
     finally{if(alive()&&turn===serial)setBusy(false);}
   }
-  function edit(row,kind='mixed'){
+  function edit(row,kind='mixed',template=null){
     if(busy||!alive())return;
     selected=row;
     const termsLocked=row?.terms_locked===true;
     const start=new Date();start.setUTCDate(start.getUTCDate()+1);start.setUTCHours(8,0,0,0);
     const end=new Date(start);end.setUTCDate(end.getUTCDate()+(kind==='launch'?14:30));
-    const current=row?campaignFields(row):{...packageDefaults(kind),sponsor:'',message:'',cta:'Visit sponsor',destination:'',logo_path:'',state:'draft',starts_at:start.toISOString(),ends_at:end.toISOString()};
+    const current=row?campaignFields(row):template??{...packageDefaults(kind),sponsor:'',message:'',cta:'Visit sponsor',destination:'',logo_path:'',state:'draft',starts_at:start.toISOString(),ends_at:end.toISOString()};
     editor.replaceChildren(node('h2',row?'Edit campaign':'New campaign draft'));
     const form=node('form',null,{class:'sponsor-admin-form'});
     const sponsor=field(form,'Sponsor name','sponsor',current.sponsor,{max:80});
@@ -282,8 +339,8 @@ export async function renderSponsorships(root,request,{isCurrent=()=>true}={}){
     let originalStart=current.starts_at,originalEnd=current.ends_at;
     const scheduleHint=node('p','Times use your device’s time zone ('+timeZoneLabel()+'). The campaign ends at the time shown.',{id:'sponsor-schedule-hint',class:'sponsor-admin-hint'});
     form.append(scheduleHint);
-    const starts=field(form,'Start date and time','starts_at',localCampaignDate(originalStart),{type:'datetime-local'});
-    const ends=field(form,'End date and time','ends_at',localCampaignDate(originalEnd),{type:'datetime-local'});
+    const starts=field(form,'Start date and time','starts_at',originalStart?localCampaignDate(originalStart):'',{type:'datetime-local'});
+    const ends=field(form,'End date and time','ends_at',originalEnd?localCampaignDate(originalEnd):'',{type:'datetime-local'});
     for(const input of [starts,ends]){input.step='60';input.setAttribute('aria-describedby',scheduleHint.id);}
     const price=field(form,'Campaign price ($ USD)','price_dollars',campaignPriceDollars(current.price_cents),{type:'number'});
     price.min='0';price.max='1000000';price.step='0.01';price.inputMode='decimal';price.placeholder='49.00';
@@ -349,6 +406,8 @@ export async function renderSponsorships(root,request,{isCurrent=()=>true}={}){
       if(values.state==='scheduled'&&target?.state!=='scheduled'&&!globalThis.confirm('Reserve these exclusive placements for the selected dates?'))return;
       setBusy(true);tell('Saving campaign…');
       try{
+        await verifyPublishedArt(values);
+        if(!alive())return;
         const path=target?BASE+'/'+target.id:BASE;
         const result=await request(path,target?{campaign:values,expected_revision:target.revision}:{campaign:values},'POST');
         if(!alive())return;

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {packageDefaults,campaignFields,localCampaignDate,campaignDateISO,campaignPriceDollars,campaignPriceCents,sponsorReportHtml} from '../admin/sponsorships.mjs';
+import {importPresentingDraft,verifyPublishedArt,packageDefaults,campaignFields,localCampaignDate,campaignDateISO,campaignPriceDollars,campaignPriceCents,sponsorReportHtml} from '../admin/sponsorships.mjs';
 import {adminArea,overviewMarkup} from '../admin/overview.mjs';
 import {adminPath} from '../edge/gateway.mjs';
 test('package defaults preserve approved scope and pricing',()=>{
@@ -75,4 +75,27 @@ test('version comparison is printable without leaking suppressed rows',()=>{
  versions[1].measured_ids=1;
  assert.throws(()=>sponsorReportHtml(campaign,{totals,versions}));
  assert.doesNotMatch(sponsorReportHtml(campaign,{totals,versions,versions_suppressed:true}),/<td>140<\/td>/);
+});
+
+test('private template starts a new draft and cannot import state, identity or remote art',()=>{
+  const logo_path='/assets/sponsors/published-'+'a'.repeat(64)+'.png';
+  const draft={...packageDefaults('presenting'),state:'draft',sponsor:'Sample',cta:'Visit',message:'',destination:'https://example.com',starts_at:null,ends_at:null,logo_path,
+    presentation:{variant:'presenting-v1',desktop_banner_path:logo_path,mobile_banner_path:logo_path}};
+  assert.deepEqual(importPresentingDraft(draft),draft);
+  for(const patch of [{id:'id'},{state:'scheduled'},{inventory:['leaderboard']},{price_cents:-1},{destination:'javascript:alert(1)'},{logo_path:'https://example.com/x.png'},{starts_at:'2028-03-03'},{presentation:{...draft.presentation,dark_logo_path:'/remote'}}]){
+    assert.throws(()=>importPresentingDraft({...draft,...patch}));
+  }
+});
+test('only scheduling verifies each published image once and rejects missing or replaced artwork',async()=>{
+  const logo_path='/assets/sponsors/published-ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.png';
+  const campaign={logo_path,state:'scheduled',presentation:{desktop_banner_path:logo_path,mobile_banner_path:logo_path}};
+  const png=body=>new Response(body,{headers:{'content-type':'image/png'}});
+  let count=0;
+  const read=async(path,opts)=>{count++;assert.equal(path,logo_path);assert.equal(opts.credentials,'omit');return png('abc');};
+  for(const state of ['draft','paused','archived'])await verifyPublishedArt({...campaign,state},read);
+  await verifyPublishedArt(campaign,read);
+  assert.equal(count,1);
+  for(const response of [png('abcd'),new Response('',{status:404}),new Response('abc')]){
+    await assert.rejects(verifyPublishedArt(campaign,async()=>response),/artwork could not be verified/);
+  }
 });

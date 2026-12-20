@@ -73,9 +73,30 @@ async function checkSponsorshipEditor(browser){
     await logo.fill('/assets/sponsors/fixture.png');
     assert.equal(await logo.evaluate(input=>input.checkValidity()),true);
     assert.equal(await page.locator('input[name=logo_path]').inputValue(),'/assets/sponsors/fixture.png');
-    assert.equal(await page.locator('input[type=file]').evaluate(input=>input.required),false);
+    assert.equal(await page.locator('form input[type=file]').evaluate(input=>input.required),false);
     await logo.fill('');
-    assert.equal(await page.locator('input[type=file]').evaluate(input=>input.required),true);
+    assert.equal(await page.locator('form input[type=file]').evaluate(input=>input.required),true);
+    const before=await page.evaluate(()=>window.__sponsorWrites.length);
+    const path='/assets/sponsors/published-'+'a'.repeat(64)+'.png';
+    const template={sponsor:'Fixture Cards',message:'',cta:'Visit fixture',destination:'https://example.com/',logo_path:path,
+      inventory:await page.locator('input[name=inventory]:checked').evaluateAll(boxes=>boxes.map(b=>b.value)),
+      price_cents:12500,starts_at:null,ends_at:null,state:'draft',
+      presentation:{variant:'presenting-v1',desktop_banner_path:path,mobile_banner_path:path,social_channels:['bluesky']}};
+    const load=data=>page.getByLabel('Partner draft file').setInputFiles({name:'draft.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
+    await load({...template,state:'scheduled'});
+    await page.getByText(/Your current form is unchanged/).waitFor();
+    await load({...template,logo_path:'https://example.com/remote.png'});
+    await page.getByRole('button',{name:'Import partner draft'}).waitFor();
+    page.once('dialog',d=>d.accept());
+    await load(template);
+    await page.getByText(/Draft loaded locally/).waitFor();
+    assert.equal(await logo.inputValue(),path);
+    assert.equal(await start.inputValue(),'');
+    assert.equal(await end.inputValue(),'');
+    assert.equal(await price.inputValue(),'125.00');
+    assert.equal(await page.getByLabel('Campaign state').locator('option').count(),1);
+    assert.equal(await page.getByLabel('Bluesky question').isChecked(),true);
+    assert.equal(await page.evaluate(()=>window.__sponsorWrites.length),before);
     assert.deepEqual(errors,[]);
   }finally{await context.close();}
 }
