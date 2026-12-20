@@ -46,5 +46,5 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_PRIVATE_KEY: ${{ secrets.ASC_KEY_P8 }}
         run: |
-          node .github/scripts/app-store-app-availability.mjs >/dev/null 2>&1 || { echo "Availability verification failed"; exit 1; }
+          node .github/scripts/app-store-app-availability.mjs
           node .github/scripts/ios-reviewed-store.mjs
