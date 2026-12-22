@@ -2,5 +2,5 @@
   "operation": "build-play-signed-aab",
   "android_admob": "enabled",
   "google_play_billing": "enabled",
-  "reason": "Owner authorized Pack One Android 1.0 Production with dormant direct placements, replacing 101495. Exact-main RC 50558391419 must pass all four jobs at 20c9f4375b134fd60fac9de68335aeaadc12da80 (#2253). Keep campaign delivery off. Preserve signing, privacy, consent, billing and AdMob settings. Build one signed candidate only. No Google Play upload, track or tester changes in this step."
+  "reason": "Owner authorized Pack One Android 1.0 Production, replacing 101500. Flashback Draft leaderboards and final standings. Require successful exact-main RC 51163054047 at b786bc994da45d55d00f56eb9a349ee176374b85 (#2272) before merge. Keep campaign delivery off. Preserve signing, privacy, consent, billing and AdMob settings. Build one signed candidate only. No Google Play upload, track or tester changes in this step."
 }
