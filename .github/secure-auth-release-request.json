@@ -1,6 +1,6 @@
 {
   "operation": "deploy-secure-auth",
-  "reason": "Owner authorized the protected backend release at 3e7b2566eb81ac10f8dbb0c2ee9567121c1a3594. Deploy the reviewed backend changes merged since #2249: the account-session renewal logging fix (#2267), web-only sponsorship delivery mode support (#2263), Admin published marks and campaign version reports (#2255), and Admin campaign controls for private operator tooling (#2256). Code deployment only: keep .github/sponsorship-delivery.json and every existing release setting unchanged, with no campaign, booking, delivery mode change, social posting, migration outside the reviewed release plan, data cleanup or mobile store release.",
+  "reason": "Owner authorized the protected backend release for Flashback Draft standings (#2270) at 0bf129206a022bc4db7a263aa3c7bd4f068092d4. Apply the reviewed migration 0116, enable event ranking, saved history and Weekly winner recognition. Preserve current release settings and publication schedule. No other rollout or campaign changes.",
   "google_play": "checkout",
   "player_daily_selection": "on",
   "player_daily_content": "on"
