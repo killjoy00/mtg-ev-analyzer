@@ -1,4 +1,4 @@
 {
   "operation": "upload-testflight-app-store-eligible",
-  "reason": "Owner authorized Pack One iOS 1.9.1 public distribution with dormant direct placements, replacing 101553. Exact-main RC 50558391419 must pass all four jobs at 20c9f4375b134fd60fac9de68335aeaadc12da80 (#2253). Keep campaign delivery off. Preserve signing, privacy, consent, billing and AdMob settings. Verify VALID, APP_STORE_ELIGIBLE, and existing internal TestFlight distribution. Attach only to the editable iOS 1.9.1 version. Do not submit to App Review in this step or change tester groups."
+  "reason": "Owner authorized Pack One iOS 1.9.2 for distribution, replacing 101557. Flashback Draft leaderboards and final standings. Require successful exact-main RC 51163054047 at b786bc994da45d55d00f56eb9a349ee176374b85 (#2272) before merge. Keep campaign delivery off. Preserve signing, privacy, consent, billing and AdMob settings. Verify VALID, APP_STORE_ELIGIBLE and internal TestFlight distribution. Attach to the editable iOS 1.9.2 version. Do not submit to App Review in this step or change tester groups."
 }
