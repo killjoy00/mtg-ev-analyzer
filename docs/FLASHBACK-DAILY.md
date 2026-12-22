@@ -53,7 +53,15 @@ generated with the other Dailies on its first day. Arena's own start hour is not
 ## Results
 
 - Counts toward the Daily streak, which already counts any completed Daily date.
-- Kept out of seasons and leaderboards.
+- One leaderboard for the full event. The three best eligible first attempts
+  are averaged with zeros for missing scores. Ties share a rank. Regular Daily,
+  weekly and seasonal boards are separate.
+- After the last Pacific game day, scheduled Daily generation saves every
+  finisher's rank, score and days played in one transaction (migration 0116).
+  A retry only closes missing events. Past rankings → Flashbacks reads the
+  signed-in player's saved finishes, including ranks outside the public top 100.
+- The first Monday Weekly whose Monday–Sunday window includes the closing
+  date recognizes all first-place finishers under existing publication preferences.
 
 ## Historical inventory
 

@@ -71,9 +71,10 @@ guest cue is preserved. Native has a platform-appropriate compact sponsor beneat
 each row; the general banner is separate and empty placements occupy no space.
 On December 14, 2026 the Daily completion count was removed from the web and
 native home. The Flashback Draft (#1808) appears as a fourth Daily on web and native on its
-scheduled days, title only, whenever the server lists it. The native result has
-no ranking, sharing, leaderboard or sponsor placement, matching the web. Native
-reaches players with the next app release.
+scheduled days, title only, whenever the server lists it. Web and native results link to one
+best-three leaderboard per Flashback, with no result sharing or result sponsorship.
+Past rankings → Flashbacks shows the final rank, score and days played. Native
+changes require a new app build. Physical-device testing was not performed.
 See [design](DESIGN-SYSTEM.md#daily-homepage-scorecard) and
 [approved copy](PACK-ONE-WRITING-GUIDELINES.md#daily-homepage-copy).
 

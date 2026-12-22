@@ -18,7 +18,7 @@ import {generateDailyEnvironmentResults} from './daily-generation-results.mjs';
 import {FLASHBACK_ENVIRONMENT,flashbackEventFor,flashbackTitle} from './flashback-daily.mjs';
 import {ensureDailySchedule as ensureDailyScheduleForQuery,playerDailyContentEnabled,playerDailySelectionEnabled} from './draft-run-daily.mjs';
 import {DAILY_PEER_STATS_SQL,lockedDailyPeerAnswer,summarizeDailyPeers} from './daily-peer-stats.mjs';
-import {draftRunLeaderboardRows,LEADERBOARD_BEST_OF,normalizeLeaderboardPeriod,resolveCurrentSeason} from './draft-run-season.mjs';
+import {flashbackRows,closeFlashbacks,draftRunLeaderboardRows,LEADERBOARD_BEST_OF,normalizeLeaderboardPeriod,resolveCurrentSeason} from './draft-run-season.mjs';
 import {seasonRatingPolicy} from './season-rating.mjs';
 import {consumePlayerLimit} from './request-limits.mjs';
 import {FILTERED_SELECTION_VERSION,filteredPracticeRequest,countFilteredPractice,drawFilteredPractice,rerollFilteredPractice,filteredPracticeValues,practiceFiltersReady} from './filtered-practice-service.mjs';
@@ -172,7 +172,7 @@ async function responseFor(s,timing=null) {
   }
   const rankedIdentity=s.day&&s.leaderboard_eligible&&identityStatus?.eligible?identityStatus:null;
   let standing=null;
-  if(complete && s.day && s.leaderboard_eligible && rankedIdentity) {
+  if(complete && s.day && s.leaderboard_eligible && rankedIdentity && environmentOf(s)!==FLASHBACK_ENVIRONMENT) {
     const r=await query(`SELECT count(*) total,1+count(*) FILTER(WHERE score>$2::int) rank,count(*) FILTER(WHERE score>=$2::int) through_ties
       FROM scores
       WHERE challenge_date=$1::date AND mode='draft_run' AND set_id=$3
@@ -243,7 +243,10 @@ async function generateDailySchedules(request) {
     environment:row.environment,
     error_class:row.error_class,
   }));
-  const success=results.every(row=>row.status!=='failed');
+  let closed=true;
+  try {await closeFlashbacks(query,gameDateKey());}
+  catch {closed=false;console.error(JSON.stringify({event:'flashback_close_failed',date:day}));}
+  const success=closed&&results.every(row=>row.status!=='failed');
   return json({ok:success,date:day,success,results,duration_ms:Math.max(0,Date.now()-started)},success?200:500);
 }
 
@@ -290,7 +293,7 @@ async function start(request) {
   let environment;
   const requestedEnvironment=creatorState?.source?.environment || source?.environment || body.environment || 'mixed';
   if(requestedEnvironment===FLASHBACK_ENVIRONMENT) {
-    // Daily only, on its scheduled days; never a practice, replay or ranked run.
+    // Daily only, on its scheduled days; never practice or a replay.
     if(!daily||source||creatorState)fail('The Flashback Draft is a Daily only.');
     let event;
     try {event=await flashbackEventFor(query,gameDateKey());}
@@ -428,7 +431,7 @@ async function start(request) {
       )
       ON CONFLICT DO NOTHING RETURNING *`,[
         owner,day,seed,corpusVersion,scoringVersion,JSON.stringify(ids),JSON.stringify(sources),source?.id||null,environment,JSON.stringify(rerolls),
-        difficultyVersion,JSON.stringify(anchors),selectionVersion,body.qa===true,JSON.stringify(featuredSets),dailyAccountId,Boolean(day&&account&&environment!==FLASHBACK_ENVIRONMENT),
+        difficultyVersion,JSON.stringify(anchors),selectionVersion,body.qa===true,JSON.stringify(featuredSets),dailyAccountId,Boolean(day&&account),
         JSON.stringify(storedSetIds),servingPolicy,startIdempotencyHash,startRequestHash,practiceChoices?.servingRevision||null,
         creatorState?.challenge?.id||null,creatorParticipantId,identityGuardId,attribution.platform,attribution.nativeTransport,
         ...(practiceFilters?[JSON.stringify(practiceFilters)]:[]),
@@ -659,17 +662,28 @@ async function dailyStatus(request) {
 
 async function leaderboard(request) {
   const url=new URL(request.url),period=normalizeLeaderboardPeriod(url.searchParams.get('period')||'daily');
-  if(!['daily','week','season'].includes(period)) fail('Invalid leaderboard period.');
-  let environment;try{environment=draftRunEnvironment(url.searchParams.get('environment')||'mixed');}catch{fail('Invalid Draft Run environment.');}
+  const isEvent=url.searchParams.get('environment')===FLASHBACK_ENVIRONMENT;
+  if(isEvent&&period!=='flashback')fail('Choose the Flashback leaderboard.');
+  if(!isEvent&&!['daily','week','season'].includes(period)) fail('Invalid leaderboard period.');
   const today=gameDateKey();
+  const event=await flashbackEventFor(query,today).catch(()=>{
+    if(isEvent)fail('Couldn’t load the Flashback Draft. Try again.',503);
+    return null;
+  });
+  const flashback=event?{title:flashbackTitle(event),start:event.start,end:event.end}:null;
+  if(isEvent) {
+    const rows=event?await flashbackRows(query,event.id,today,await player(request,false)):[];
+    return json({period,environment:FLASHBACK_ENVIRONMENT,flashback,start:event?.start??null,today,best_of:3,rows});
+  }
+  let environment;try{environment=draftRunEnvironment(url.searchParams.get('environment')||'mixed');}catch{fail('Invalid Draft Run environment.');}
   const season=period==='season'?await resolveCurrentSeason(query,{today,ensureSchedule:ensureDailyScheduleForQuery}):null;
-  if(period==='season'&&!season)return json({period:'season',environment,start:null,today,best_of:null,scoring:null,season:null,rows:[]});
+  if(period==='season'&&!season)return json({period:'season',environment,flashback,start:null,today,best_of:null,scoring:null,season:null,rows:[]});
   const start=period==='daily'?today:period==='season'?season.start_date:(()=>{const d=new Date(today+'T12:00:00Z');d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7));return d.toISOString().slice(0,10);})();
   const bestOf=LEADERBOARD_BEST_OF[period]||null;
   const scoring=period==='season'?seasonRatingPolicy(environment,season.start_date):null;
   const blockedByPlayerId=await player(request,false);
   const rows=await draftRunLeaderboardRows(query,{start,end:today,environment,blockedByPlayerId,limit:100,bestOf,ratingPolicy:scoring});
-  return json({period,environment,start,today,best_of:bestOf,scoring,season:period==='season'?season:null,rows});
+  return json({period,environment,flashback,start,today,best_of:bestOf,scoring,season:period==='season'?season:null,rows});
 }
 async function route(request) {
   const url=new URL(request.url),path=url.pathname;

@@ -304,3 +304,27 @@ season=await reconcilePersistedSeasons(query);
 assert.equal(season.set_id,'tmt');assert.equal(season.set_release_date,laterDay);
 
 console.log('Pack One season backend smoke passed: no-season 200, month and all aliases, best-of-N standings, inaugural backfill, retry repair, idempotency, concurrency, settled fallback watermarking, profile fail-open, A -> B -> A monotonicity, B -> C advancement, shared windows and profile rank >100.');
+
+// Only the disposable fixture reaches here. An older event crosses a Monday,
+// followed immediately by a second run of the same set.
+const {flashbackRows,closeFlashbacks}=await import('../worker/draft-run-season.mjs');
+const eventId=crypto.randomUUID(),nextId=crypto.randomUUID();
+await query(`INSERT INTO public.pack1_flashback_events(id,set_id,short_name,starts_on,ends_on)
+ VALUES ($1::uuid,'tla','Avatar','2020-01-07','2020-01-13'),($2::uuid,'tla','Avatar','2020-01-14','2020-01-20')`,[eventId,nextId]);
+const contenders=peers.slice(0,3).map(p=>p.id);
+await query(`INSERT INTO scores(player_id,challenge_date,set_id,mode,score,grade,selections_json,details_json)
+ SELECT player,day::date,'flashback','draft_run',score,'A','[]','{}' FROM (VALUES
+  ($1::uuid,'2020-01-07',90),($1::uuid,'2020-01-08',1),($1::uuid,'2020-01-09',80),($1::uuid,'2020-01-13',99),
+  ($2::uuid,'2020-01-08',90),($2::uuid,'2020-01-09',80),($2::uuid,'2020-01-13',99),
+  ($3::uuid,'2020-01-08',100),($3::uuid,'2020-01-14',93)) x(player,day,score)`,contenders);
+const live=await flashbackRows(query,eventId,'2020-01-13');
+assert.deepEqual(live.map(r=>[r.rank,r.score,r.days]),[[1,89.7,4],[1,89.7,3],[3,33.3,1]]);
+assert.deepEqual((await flashbackRows(query,nextId,'2020-01-14')).map(r=>r.score),[31]);
+const history=today=>pastRankingsForPlayer(query,contenders[0],{today,period:'flashback'});
+await closeFlashbacks(query,'2020-01-13');
+assert.deepEqual((await history('2020-01-13')).rows,[]);
+await closeFlashbacks(query,'2020-01-14');
+await query("DELETE FROM scores WHERE player_id=$1::uuid AND set_id='flashback'",[contenders[0]]);
+await closeFlashbacks(query,'2020-01-14');
+assert.deepEqual((await history('2020-01-14')).rows,[{name:'Avatar',start_date:'2020-01-07',end_date:'2020-01-13',
+  standings:[{environment:'flashback',rank:1,score:89.7,days:4}]}]);

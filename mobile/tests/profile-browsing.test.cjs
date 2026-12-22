@@ -401,7 +401,8 @@ test('private past rankings are lazy, paged, and never carried into another acco
     { environment: 'mixed', rank }, { environment: 'latest', rank: null }, { environment: 'powered-cube', rank: 3 },
   ] });
   const f = await fixture(t, { privateView: true, rankings: (other, period, before) => ({
-    period, rows: [standing(other ? 'Bob season' : period === 'week' ? null : before ? 'Older season' : 'Alice season',
+    period, rows: period === 'flashback' ? [{name:'Avatar',start_date:'2027-01-05',end_date:'2027-01-11',
+      standings:[{environment:'flashback',rank:2,score:93.7,days:4}]}] : [standing(other ? 'Bob season' : period === 'week' ? null : before ? 'Older season' : 'Alice season',
       before ? '2026-06-01' : '2026-08-01', other ? 5 : 7)], next_before: !other && !before && period === 'season' ? '2026-08-01' : null,
   }) });
   assert.ok(f.text().includes('Past rankings'));
@@ -415,6 +416,9 @@ test('private past rankings are lazy, paged, and never carried into another acco
   assert.ok(f.text().includes('Older season'));
   await f.press('Weeks');
   assert.equal(f.calls.filter(x => x.path.endsWith('/rankings')).at(-1).period, 'week');
+  await f.press('Flashbacks');
+  assert.match(f.text(), /Avatar.*#2.*Final rank.*93.7.*Days played/s);
+  assert.doesNotMatch(f.text(), /2027-01-05/);
   await f.press('Seasons');
   assert.ok(f.text().includes('Older season'));
   await f.write(session(true));

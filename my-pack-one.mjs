@@ -202,6 +202,14 @@ export function pastRankingsRowsMarkup(rows,period) {
   return rows.map(row=>{
     const range=rankingDateRange(row.start_date,row.end_date);
     const standings=new Map((row.standings||[]).map(item=>[item.environment,item]));
+    if(period==='flashback') {
+      const finish=standings.get('flashback');
+      return `<li class="my-past-ranking">
+        <div class="my-past-ranking-heading"><strong>${esc(row.name)}</strong><small>${esc(range)}</small></div>
+        <div class="my-past-ranking-grid"><div><strong>#${Number(finish.rank).toLocaleString()}</strong><span>Final rank</span></div>
+        <div><strong>${Number(finish.score).toFixed(1)}</strong><span>Score</span></div>
+        <div><strong>${Number(finish.days)}</strong><span>Days played</span></div></div></li>`;
+    }
     return '<li class="my-past-ranking"><div class="my-past-ranking-heading"><strong>'+
       esc(period==='season'?(row.name||'Season'):range)+'</strong>'+
       (period==='season'?'<small>'+esc(range)+'</small>':'')+'</div>'+
@@ -219,7 +227,8 @@ function pastRankingsMarkup() {
     '<div class="my-card-heading"><h2 id="my-past-rankings-title">Past rankings</h2></div>'+
     '<div class="my-past-ranking-periods" role="group" aria-label="Ranking period">'+
     '<button type="button" data-ranking-period="season" aria-pressed="true">Seasons</button>'+
-    '<button type="button" data-ranking-period="week" aria-pressed="false">Weeks</button></div>'+
+    '<button type="button" data-ranking-period="week" aria-pressed="false">Weeks</button>'+
+    '<button type="button" data-ranking-period="flashback" aria-pressed="false">Flashbacks</button></div>'+
     '<ol class="my-past-ranking-list"></ol><p class="my-pack-empty" data-ranking-status role="status"></p>'+
     '<button type="button" class="text-button my-past-ranking-more" data-ranking-more>View rankings</button></section>';
 }
@@ -232,7 +241,7 @@ function bindPastRankings() {
   const list=root.querySelector('.my-past-ranking-list');
   const status=root.querySelector('[data-ranking-status]');
   const more=root.querySelector('[data-ranking-more]');
-  const states=new Map(['season','week'].map(period=>[period,{rows:[],next:null,loaded:false,loading:false,error:false}]));
+  const states=new Map(['season','week','flashback'].map(period=>[period,{rows:[],next:null,loaded:false,loading:false,error:false}]));
   let active='season';
   function draw() {
     const state=states.get(active);
@@ -241,7 +250,7 @@ function bindPastRankings() {
     root.setAttribute('aria-busy',String(state.loading));
     status.textContent=state.loading?(state.rows.length?'Loading older results…':'Loading rankings…'):
       state.error?'Couldn’t load rankings. Try again.':
-      state.loaded&&!state.rows.length?(active==='season'?'No past season rankings yet.':'No past weekly rankings yet.'):'';
+      state.loaded&&!state.rows.length?(active==='flashback'?'No past Flashback rankings yet.':active==='season'?'No past season rankings yet.':'No past weekly rankings yet.'):'';
     status.hidden=!status.textContent;
     more.hidden=state.loading||(state.loaded&&!state.next&&!state.error);
     more.textContent=state.error?'Try again':state.loaded?'View older results':'View rankings';

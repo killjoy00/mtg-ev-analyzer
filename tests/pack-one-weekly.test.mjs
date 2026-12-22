@@ -231,3 +231,30 @@ test('consecutive weekly feed editions share a headline but have independent imm
  assert.match(a.body,/2026-11-27/);assert.match(b.body,/2026-12-04/);
  assert.throws(()=>checkFrozenWeeklyPick(a,second),/frozen-invalid/);
 });
+
+test('Monday recap uses closed Flashback winners, including ties, with publication privacy',async()=>{
+ const {flashbackWinners}=await import('../scripts/pack-one-weekly-data.mjs');
+ const {nativeTextManifest}=await import('../weekly-native-contract.mjs');
+ const placement=[],window=weeklyWindow(new Date('2027-01-18T18:00:00Z'));
+ const query=async(sql,params)=>{
+  if(sql.includes('account_links'))return {rows:[{auth_id:params[0]}]};
+  assert.match(sql,/s.rank=1/);
+  assert.match(sql,/ends_on BETWEEN/);
+  assert.deepEqual(params,['2027-01-11','2027-01-17']);
+  return {rows:['Fixture & One','Private Fixture'].map((display_name,i)=>({display_name,day:'2027-01-11',
+   short_name:'Avatar',closed:'event',player_id:String(i),score:'96.7',rank:1,days:4}))};
+ };
+ const flashbacks=await flashbackWinners(query,window,placement,async(_,id)=>id==='0'?'Fixture & One':'Anonymous player');
+ assert.deepEqual(placement,[{authId:'0',name:'Fixture & One'}]);
+ const article={...window,flashbacks,weekly:FORMATS.map(environment=>({environment,rows:[]})),seasonBoards:[]};
+ const editorial=buildWeeklyEditorial(article);
+ nativeTextManifest(editorial,window.end,{flexibleSlots:true});
+ for(const html of [weeklyEditorialHtml(editorial),weeklyArticleMarkup(article,{logo:'a',ios:'b',android:'c'})]){
+  assert.match(html,/Flashback Draft: Avatar/);
+  assert.match(html,/Fixture &amp; One and Anonymous player/);
+  assert.match(html,/tied for first with a score of 96.7/);
+  assert.doesNotMatch(html,/Private Fixture/);
+ }
+ assert.deepEqual(await flashbackWinners(async()=>({rows:[]}),window,[]),[]);
+ await assert.rejects(()=>flashbackWinners(async()=>({rows:[{closed:null}]}),window,[]),/unsettled/);
+});

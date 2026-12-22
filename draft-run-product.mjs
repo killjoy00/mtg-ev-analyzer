@@ -59,13 +59,13 @@ function recordView(touch=false) {
 let environment=['powered-cube','latest','flashback'].includes(new URLSearchParams(location.search).get('set'))?new URLSearchParams(location.search).get('set'):'mixed';
 const runLength=()=>draftRunLength(run);
 const cube=()=> (run?.environment||environment)==='powered-cube';
-// The Flashback Draft is a Daily only, never ranked, shared as a card or sponsored.
+// The Flashback Draft is a Daily only, never shared as a card or sponsored.
 const flashback=()=> (run?.environment||environment)==='flashback';
 const title=()=>cube()?'Powered Cube Run':environment==='latest'?'Latest Set Run':flashback()?'Flashback Draft':'Draft Run';
 const gameUrl=(params='')=>`?game=draft-run${environment!=='mixed'?'&set='+environment:''}${params?'&'+params:''}`;
 // Old month and all-time links now open the season board.
 const canonicalBoardPeriod=value=>value==='month'||value==='all'?'season':value;
-const boardUrl=(target,period='daily')=>`?game=draft-run${target!=='mixed'?'&set='+target:''}&board=${canonicalBoardPeriod(period)}`;
+const boardUrl=(target,period='daily')=>`?game=draft-run${target!=='mixed'?'&set='+target:''}&board=${target==='flashback'?'flashback':period==='flashback'?'daily':canonicalBoardPeriod(period)}`;
 const seasonDate=value=>{const date=new Date(String(value||'')+'T12:00:00Z');return Number.isNaN(date.getTime())?String(value||''):date.toLocaleDateString(undefined,{month:'short',day:'numeric'});};
 let catalogNames = new Map();
 const setName=id=>catalogNames.get(id) || (id==='powered-cube'?'Powered Cube':id.toUpperCase());
@@ -193,7 +193,7 @@ function cardGrid(p,answer=null) {
   return `<div class="run-cards">${candidates.map(c=>`<article class="run-card ${selection===c.id?'selected':''} ${answer?.historicalId===c.id?'trophy-pick':''}"><button class="run-card-select" type="button" data-pick="${esc(c.id)}" aria-label="Pick ${esc(c.name)}" aria-pressed="${selection===c.id}" ${answer?'disabled':''}>${image(c)}</button><div class="run-card-caption"><span class="run-card-name">${esc(c.name)} ${faceIndicatorMarkup(c)}</span><button class="run-zoom" type="button" data-zoom="${esc(c.id)}" aria-label="Enlarge ${esc(c.name)}"><span class="run-zoom-glyph" aria-hidden="true"></span></button></div>${answer&&(answer.historicalId===c.id||answer.selectedId===c.id)?`<span class="run-card-outcome">${answer.historicalId===c.id?'Trophy pick':'Your pick'}</span>`:''}</article>`).join('')}</div>`;
 }
 function rankingStateMarkup(value=run) {
-  if(!value?.day||value.day!==gameDateKey()||value.environment==='flashback')return '';
+  if(!value?.day||value.day!==gameDateKey())return '';
   if(value.leaderboard_eligible)return `<p class="run-ranking-state" role="status">Ranked as ${esc(value.ranked_name||'your account')}</p>`;
   if(['username_taken','username_required','name_not_allowed'].includes(value.ranking_identity?.reason)) {
     const reason=value.ranking_identity?.reason;
@@ -207,6 +207,7 @@ function rankingStateMarkup(value=run) {
       : `<p class="run-ranking-state" role="alert"><strong>You’re not on the leaderboard yet.</strong> ${fix} You can add the completed score afterward.</p>`;
   }
   if(hasAccountSession()) {
+    if(value.complete&&value.environment==='flashback')return '<p class="run-ranking-state" role="status"><strong>Signed in.</strong> Add this score to the Flashback leaderboard when you’re ready.</p>';
     return value.complete
       ? '<p class="run-ranking-state" role="status"><strong>Signed in.</strong> Add this score to today’s leaderboard when you’re ready.</p>'
       : '<p class="run-ranking-state is-quiet" role="status"><strong>Signed in.</strong> Your run is saved.</p>';
@@ -638,14 +639,14 @@ function renderResult() {
     ${run.day?`<aside class="post-game-progress" data-result-clock data-result-id="draft-run:${run.id}"></aside>`:''}
     <aside id="post-game-progress" class="post-game-progress" data-result-id="draft-run:${run.id}"></aside>
     ${run.standing?`<p class="run-standing">#${run.standing.rank} of ${run.standing.total} ${run.standing.final?esc(shareDate(run.day)):'today'}${run.standing.percentile?` · Top ${run.standing.percentile}%`:''}. ${run.standing.final?'Final result.':'The board closes at midnight Pacific.'}</p>`:''}
-    ${dailyValidationConfirmation?`<div class="run-validation-success" role="status" data-daily-validation-confirmation><strong>Score added to today's leaderboard</strong>${dailyValidationConfirmation.standing?`<span>#${dailyValidationConfirmation.standing.rank} of ${dailyValidationConfirmation.standing.total}${dailyValidationConfirmation.standing.percentile?` · Top ${dailyValidationConfirmation.standing.percentile}%`:''}</span>`:''}<a class="text-button" href="${gameUrl('board=daily')}">View leaderboard</a></div>`:''}
+    ${dailyValidationConfirmation?`<div class="run-validation-success" role="status" data-daily-validation-confirmation><strong>${flashback()?'Score added to the Flashback leaderboard':"Score added to today's leaderboard"}</strong>${dailyValidationConfirmation.standing?`<span>#${dailyValidationConfirmation.standing.rank} of ${dailyValidationConfirmation.standing.total}${dailyValidationConfirmation.standing.percentile?` · Top ${dailyValidationConfirmation.standing.percentile}%`:''}</span>`:''}<a class="text-button" href="${boardUrl(run.environment)}">View leaderboard</a></div>`:''}
     ${run.day&&!flashback()?dailySharePanelMarkup():''}
     ${rankingStateMarkup(run)}
-    ${run.day&&!run.leaderboard_eligible&&hasAccountSession()&&!flashback()?`<button class="button secondary" id="run-career">${['username_taken','username_required','name_not_allowed'].includes(run.ranking_identity?.reason)?'Choose display name to add score':'Add score to leaderboard'}</button>`:''}
+    ${run.day&&!run.leaderboard_eligible&&hasAccountSession()?`<button class="button secondary" id="run-career">${['username_taken','username_required','name_not_allowed'].includes(run.ranking_identity?.reason)?'Choose display name to add score':'Add score to leaderboard'}</button>`:''}
     ${dailySetCompleteMarkup()}
     ${run.comparison&&run.comparison.kind!=='creator'?`<p class="run-friend">${run.comparison.exact?`You: ${run.score} · ${esc(run.comparison.name)}: ${run.comparison.score}`:'You and your friend played different packs, so the scores aren’t directly comparable.'}</p>`:''}
     ${creator?.creator_post_run_note?`<blockquote class="run-friend"><strong>${esc(creator.name)} after the run:</strong> “${esc(creator.creator_post_run_note)}”</blockquote>`:''}
-    <div class="run-result-actions"><a class="button primary" data-next-daily-action href="${repeat.href}">${repeat.label}</a>${run.day||run.practice_filters?'':'<button class="button secondary" id="run-share">Challenge a friend</button><button class="button secondary" id="run-copy-result" type="button">Copy result</button>'}${flashback()?'':`<a class="button secondary" href="${gameUrl('board=daily')}">Leaderboard</a>`}${run.day&&!run.leaderboard_eligible&&hasAccountSession()&&!flashback()?'':`<button class="button secondary" id="run-career">${run.day&&!run.leaderboard_eligible&&!flashback()?(['username_taken','username_required','name_not_allowed'].includes(run.ranking_identity?.reason)?'Choose display name to add score':hasAccountSession()?'Add score to leaderboard':'Sign in to add score'):'View your stats'}</button>`}</div>
+    <div class="run-result-actions"><a class="button primary" data-next-daily-action href="${repeat.href}">${repeat.label}</a>${run.day||run.practice_filters?'':'<button class="button secondary" id="run-share">Challenge a friend</button><button class="button secondary" id="run-copy-result" type="button">Copy result</button>'}<a class="button secondary" href="${boardUrl(run.environment)}">Leaderboard</a>${run.day&&!run.leaderboard_eligible&&hasAccountSession()?'':`<button class="button secondary" id="run-career">${run.day&&!run.leaderboard_eligible?(['username_taken','username_required','name_not_allowed'].includes(run.ranking_identity?.reason)?'Choose display name to add score':hasAccountSession()?'Add score to leaderboard':'Sign in to add score'):'View your stats'}</button>`}</div>
     ${run.day?'<p data-all-dailies hidden><a class="text-button" href="./">All Dailies</a></p>':''}
     ${run.day&&!flashback()&&!run.comparison&&!run.creator_challenge_id&&!creator?`<div class="sponsor-result" data-sponsor-run="${esc(run.id)}" data-sponsor-slot="daily_result:${esc(run.environment)}" hidden></div>`:''}
     <h2>Your ${runLength()} picks</h2><ol class="run-review-list">${run.answers.map((a,i)=>{const {cards,trophy}=reviewCards(a);return `<li><button data-review="${i}"><span>${i+1}</span>${cards}<div><strong>${esc(setName(a.puzzle.set_id))} · Pick ${a.pickNumber}</strong><small>${esc(a.selectedName)}${a.historicalMatch?' · Trophy match':trophy?` · Trophy pick: ${esc(trophy.name)}`:''}</small></div><b>${a.score}</b></button></li>`;}).join('')}</ol>
@@ -658,7 +659,7 @@ function renderResult() {
     if(run?.id!==id||run.day!==gameDateKey()){syncResultClock();return;}
     return growth.renderAccount({validateDailyRunId:id,source});
   }
-  document.querySelector('#run-career').onclick=()=>run.day&&!run.leaderboard_eligible&&!flashback()
+  document.querySelector('#run-career').onclick=()=>run.day&&!run.leaderboard_eligible
     ?addScore('daily_result'):document.querySelector('#account-nav')?.click();
   const setCompleteSignIn=document.querySelector('[data-daily-set-complete] button');
   if(setCompleteSignIn)setCompleteSignIn.onclick=()=>addScore('daily_set_complete');
@@ -759,7 +760,9 @@ async function showBoard(period='daily') {
   const claimed=Boolean(access?.player?.claimed),capabilities=access?.capabilities||[];
   const customPractice=claimed&&capabilities.includes('custom_corpus');
   const cubePractice=claimed&&capabilities.includes('unlimited_cube_practice');
-  const practiceAction=environment==='latest'
+  const eventBoard=environment==='flashback';
+  const event=data.flashback;
+  const practiceAction=eventBoard?'':environment==='latest'
     ? (customPractice?'<a class="button secondary" href="?game=draft-run&custom=1">Choose sets for practice</a>':'<a class="button secondary" href="?game=draft-run">Practice</a>')
     : cube()
       ? (cubePractice?`<a class="button secondary" href="${gameUrl()}">Practice</a>`:'<a class="button secondary" href="?game=draft-run">Practice</a>')
@@ -768,10 +771,18 @@ async function showBoard(period='daily') {
     ? `<p class="run-board-season">${esc(data.season.name)} Season · ${esc(seasonDate(data.season.start_date))}–${data.season.end_date?esc(seasonDate(data.season.end_date)):'present'}</p>`
     : '';
   const seasonRating=period==='season'&&Boolean(data.scoring);
-  const empty=period==='season'&&!data.season
+  const empty=eventBoard&&!event
+    ? '<p class="run-empty">There’s no Flashback Draft today.</p>'
+    : period==='season'&&!data.season
     ? '<p class="run-empty">Season standings aren\'t available yet.</p>'
     : `<p class="run-empty">No scores yet.</p>`;
-  app().innerHTML=`<section class="run-board"><p class="eyebrow">Leaderboards</p><h1>${environment==='latest'?'Latest Set':cube()?'Cube':'Draft Run'}</h1><div data-sponsor-slot="leaderboard" class="sponsor-board" hidden></div><nav class="run-board-games" aria-label="Leaderboard game"><a class="${environment==='mixed'?'active':''}" href="${boardUrl('mixed',period)}">Draft Run</a><a class="${environment==='latest'?'active':''}" href="${boardUrl('latest',period)}">Latest Set</a><a class="${cube()?'active':''}" href="${boardUrl('powered-cube',period)}">Cube</a></nav><nav class="run-board-periods" aria-label="Leaderboard period">${[['daily','Today'],['week','This week'],['season','This season']].map(([id,name])=>`<a class="${period===id?'active':''}" href="${gameUrl('board='+id)}">${name}</a>`).join('')}</nav>${seasonContext}<p>${seasonRating?'Every Daily score counts toward your season rating. The more Dailies you play, the smaller the deduction from your average. Skipping a day doesn’t lower your rating.':period==='daily'?'First attempts only. Everyone gets the same packs.':period==='week'?'Your best three Daily scores this week count toward your ranking. If you’ve played fewer than three, the missing scores count as zero.':`Average of your best ${data.best_of||10} Daily scores this season. If you’ve played fewer than ${data.best_of||10}, the missing scores count as zero.`}</p>${data.rows.length?`<ol>${data.rows.map(r=>`<li><b>${r.rank}</b><span><span class="run-board-player">${r.profile_key?`<a href="?profile=${esc(r.profile_key)}">${esc(r.display_name)}</a>`:`<span>${esc(r.display_name)}</span>`}${achievementMark(r.showcase_achievement,{compact:true})}</span>${seasonRating?`<small class="run-board-average">Avg ${Number(r.average_score).toFixed(1)}</small>`:''}</span><small>${r.days} ${r.days===1?'day':'days'}</small><strong>${seasonRating?`<small>Rating</small>${Number(r.rating).toFixed(1)}`:r.score}</strong></li>`).join('')}</ol>`:empty}<div class="run-board-actions"><a class="button primary" href="${gameUrl('daily=1')}">Play today’s ${title()}</a>${practiceAction}</div></section>`;
+  const description=eventBoard
+    ? event?`<p class="run-board-season">${esc(seasonDate(event.start))} – ${esc(seasonDate(event.end))} · Pacific time</p>
+      <p>Your best three Daily scores during this Flashback count toward your ranking. If you’ve played fewer than three, the missing scores count as zero.</p>`:''
+    : `<nav class="run-board-periods" aria-label="Leaderboard period">${[['daily','Today'],['week','This week'],['season','This season']].map(([id,name])=>`<a class="${period===id?'active':''}" href="${gameUrl('board='+id)}">${name}</a>`).join('')}</nav>${seasonContext}<p>${seasonRating?'Every Daily score counts toward your season rating. The more Dailies you play, the smaller the deduction from your average. Skipping a day doesn’t lower your rating.':period==='daily'?'First attempts only. Everyone gets the same packs.':period==='week'?'Your best three Daily scores this week count toward your ranking. If you’ve played fewer than three, the missing scores count as zero.':`Average of your best ${data.best_of||10} Daily scores this season. If you’ve played fewer than ${data.best_of||10}, the missing scores count as zero.`}</p>`;
+  app().innerHTML=`<section class="run-board"><p class="eyebrow">Leaderboards</p><h1>${eventBoard?esc(event?.title||'Flashback Draft'):environment==='latest'?'Latest Set':cube()?'Cube':'Draft Run'}</h1><div data-sponsor-slot="leaderboard" class="sponsor-board" hidden></div><nav class="run-board-games" aria-label="Leaderboard game"><a class="${environment==='mixed'?'active':''}" href="${boardUrl('mixed',period)}">Draft Run</a><a class="${environment==='latest'?'active':''}" href="${boardUrl('latest',period)}">Latest Set</a><a class="${cube()?'active':''}" href="${boardUrl('powered-cube',period)}">Cube</a>${event||eventBoard?`<a class="${eventBoard?'active':''}" href="${boardUrl('flashback')}">Flashback</a>`:''}</nav>
+    ${description}
+    ${data.rows.length?`<ol>${data.rows.map(r=>`<li><b>${r.rank}</b><span><span class="run-board-player">${r.profile_key?`<a href="?profile=${esc(r.profile_key)}">${esc(r.display_name)}</a>`:`<span>${esc(r.display_name)}</span>`}${achievementMark(r.showcase_achievement,{compact:true})}</span>${seasonRating?`<small class="run-board-average">Avg ${Number(r.average_score).toFixed(1)}</small>`:''}</span><small>${r.days} ${r.days===1?'day':'days'}</small><strong>${seasonRating?`<small>Rating</small>${Number(r.rating).toFixed(1)}`:r.score}</strong></li>`).join('')}</ol>`:empty}${eventBoard&&!event?'':`<div class="run-board-actions"><a class="button primary" href="${gameUrl('daily=1')}">Play today’s ${title()}</a>${practiceAction}</div>`}</section>`;
   trackEvent('leaderboard_view',{mode:'draft_run',set_id:environment,period,season_id:data.season?.id,season_set_id:data.season?.set_id});
 }
 async function launch(options={}) {
@@ -824,10 +835,10 @@ export async function installDraftRunPage() {
   styles();void loadSetNames().then(()=>{if(run&&app().querySelector('.draft-run-page'))render();});document.querySelector('#brand-home').onclick=()=>location.href='./';
   document.querySelector('#daily-nav').onclick=()=>location.href=gameUrl('daily=1');
   const leaderboardNav=document.querySelector('#leaderboard-nav');
-  if(leaderboardNav)leaderboardNav.onclick=()=>location.href=flashback()?boardUrl('mixed'):gameUrl('board=daily');
+  if(leaderboardNav)leaderboardNav.onclick=()=>location.href=flashback()?boardUrl('flashback'):gameUrl('board=daily');
   const params=new URLSearchParams(location.search);
   try {
-    if(params.has('board')) {if(environment==='flashback')environment='mixed';const period=canonicalBoardPeriod(params.get('board'));if(period!==params.get('board')){const url=new URL(location.href);url.searchParams.set('board',period);history.replaceState({},'',url);}await showBoard(period);return;}
+    if(params.has('board')) {const period=environment==='flashback'?'flashback':canonicalBoardPeriod(params.get('board'));if(period!==params.get('board')){const url=new URL(location.href);url.searchParams.set('board',period);history.replaceState({},'',url);}await showBoard(period);return;}
     if(params.has('custom')&&!params.has('run')){await customPractice();return;}
     if(params.has('creator')&&!params.has('run')) {
       const info=await api('/v1/creator-challenges/'+encodeURIComponent(params.get('creator')),undefined,false);

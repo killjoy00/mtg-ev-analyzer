@@ -3,7 +3,7 @@ import type { DailyEnvironment } from '@/src/api/draftRun';
 // Player-facing order only. Do not use it to change server generation or IDs.
 export const DAILY_ENVIRONMENTS: readonly DailyEnvironment[] = ['mixed', 'latest', 'powered-cube'];
 
-// The Flashback Draft is an extra, unranked Daily that the server lists only on
+// The Flashback Draft is an extra Daily that the server lists only on
 // its scheduled days. It is never a leaderboard or Practice environment.
 export const FLASHBACK_ENVIRONMENT = 'flashback';
 

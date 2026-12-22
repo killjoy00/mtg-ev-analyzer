@@ -125,7 +125,7 @@ if (deletionState==='deleted'||deletionState==='deleting') {
   const [home, growth, game] = await Promise.all([
     direct && params.get('game') !== 'draft-run' ? import('./daily-home.mjs?v=49') : null,
     import('./growth.mjs?v=51'),
-    direct && params.get('game') === 'draft-run' && !params.has('auth') ? import('./draft-run-product.mjs?v=62') : null,
+    direct && params.get('game') === 'draft-run' && !params.has('auth') ? import('./draft-run-product.mjs?v=63') : null,
   ]);
   home?.renderDailyHome(null,'checking');
   const identityReady = growth.installGrowthLayer();

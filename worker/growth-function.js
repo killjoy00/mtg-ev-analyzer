@@ -1436,7 +1436,7 @@ async function validateDailyRunScore(runId, playerId, authUserId) {
        JOIN draft_run_schedules d ON d.day=s.day AND d.environment=s.environment
          AND d.corpus_version=s.corpus_version AND d.puzzle_ids=s.puzzle_ids
        WHERE s.player_id=$2::uuid AND s.day=$4::date AND s.practice_filters IS NULL
-         AND s.environment IN ('mixed','powered-cube','latest')
+         AND s.environment IN ('mixed','powered-cube','latest','flashback')
          AND s.merged_daily_date IS NULL AND s.challenge_id IS NULL
          AND s.creator_challenge_id IS NULL
          AND (s.daily_account_id IS NULL OR s.daily_account_id=$3::uuid)

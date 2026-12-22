@@ -7,7 +7,7 @@ import { colors, spacing } from '@/src/theme';
 
 type PageState = { rows: PastRankingRow[]; next: string | null; loaded: boolean; error: boolean };
 const empty = (): PageState => ({ rows: [], next: null, loaded: false, error: false });
-const periods: { id: PastRankingPeriod; label: string }[] = [{ id: 'season', label: 'Seasons' }, { id: 'week', label: 'Weeks' }];
+const periods: { id: PastRankingPeriod; label: string }[] = [{ id: 'season', label: 'Seasons' }, { id: 'week', label: 'Weeks' }, { id: 'flashback', label: 'Flashbacks' }];
 const formats = [{ id: 'mixed', label: 'Draft Run' }, { id: 'latest', label: 'Latest Set' }, { id: 'powered-cube', label: 'Powered Cube' }];
 function dateLabel(date: string) {
   const value = new Date(date + 'T00:00:00Z');
@@ -18,7 +18,7 @@ export function PastRankings({ loadPage }: {
   loadPage: (period: PastRankingPeriod, before: string | null) => Promise<PastRankingPage | null>;
 }) {
   const [period, setPeriod] = useState<PastRankingPeriod>('season');
-  const [pages, setPages] = useState<Record<PastRankingPeriod, PageState>>({ season: empty(), week: empty() });
+  const [pages, setPages] = useState<Record<PastRankingPeriod, PageState>>({ season: empty(), week: empty(), flashback: empty() });
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const epoch = useRef(0);
@@ -35,7 +35,7 @@ export function PastRankings({ loadPage }: {
       const result = await loadPage(target, before);
       if (request !== epoch.current) return;
       if (!result) {
-        setPages({ season: empty(), week: empty() });
+        setPages({ season: empty(), week: empty(), flashback: empty() });
         return;
       }
       if (result.period !== target || !Array.isArray(result.rows) || result.rows.some(row => !row || typeof row.start_date !== 'string' || typeof row.end_date !== 'string' || !Array.isArray(row.standings))) throw new Error('Invalid rankings response.');
@@ -74,7 +74,11 @@ export function PastRankings({ loadPage }: {
     {page.rows.map(row => <View key={row.start_date} style={styles.row}>
       <Text style={styles.title}>{row.name || dateLabel(row.start_date) + ' – ' + dateLabel(row.end_date)}</Text>
       {row.name ? <Text style={styles.meta}>{dateLabel(row.start_date)} – {dateLabel(row.end_date)}</Text> : null}
-      <View style={styles.tabs}>{formats.map(format => {
+      {period === 'flashback' ? <View style={styles.tabs}>
+        <View style={styles.rank}><Text style={styles.title}>#{row.standings[0]?.rank?.toLocaleString()}</Text><Text style={styles.meta}>Final rank</Text></View>
+        <View style={styles.rank}><Text style={styles.title}>{row.standings[0]?.score?.toFixed(1)}</Text><Text style={styles.meta}>Score</Text></View>
+        <View style={styles.rank}><Text style={styles.title}>{row.standings[0]?.days}</Text><Text style={styles.meta}>Days played</Text></View>
+      </View> : <View style={styles.tabs}>{formats.map(format => {
         const standing = row.standings.find(item => item.environment === format.id);
         const rank = standing?.rank;
         const label = rank == null ? standing?.unavailable ? 'Rank unavailable' : 'Not ranked' : '#' + rank;
@@ -82,9 +86,9 @@ export function PastRankings({ loadPage }: {
           <Text style={styles.title}>{rank == null ? '—' : '#' + rank}</Text>
           <Text style={styles.meta}>{format.label}</Text>
         </View>;
-      })}</View>
+      })}</View>}
     </View>)}
-    {page.loaded && !page.rows.length && !busy ? <Text style={styles.meta}>No past {period === 'season' ? 'season' : 'weekly'} rankings yet.</Text> : null}
+    {page.loaded && !page.rows.length && !busy ? <Text style={styles.meta}>No past {period === 'flashback' ? 'Flashback' : period === 'season' ? 'season' : 'weekly'} rankings yet.</Text> : null}
     {page.error ? <Text accessibilityRole="alert" style={styles.meta}>Could not load rankings.</Text> : null}
     {busy ? <Text accessibilityLiveRegion="polite" style={styles.meta}>Loading rankings…</Text> :
       !page.loaded || page.next || page.error ? <Pressable accessibilityRole="button" style={styles.more}

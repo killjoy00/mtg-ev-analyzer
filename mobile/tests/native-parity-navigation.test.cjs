@@ -71,7 +71,9 @@ test('season leaderboard renders rating, average and one-day eligibility while r
       '@/src/api/draftRun':{DAILY_ENVIRONMENTS:['mixed'],DAILY_ENVIRONMENT_META:{mixed:{title:'Draft Run'}},isDailyEnvironment:()=>true},
       '@/src/api/leaderboard':{loadDraftRunLeaderboard:async period=>{
         calls.push(period);
-        return {period:'season',start:'2026-09-01',today:'2026-10-01',scoring:scored?{version:'conservative-season-v1'}:null,
+        const flashback={title:'Flashback Draft: Avatar',start:'2027-01-05',end:'2027-01-11'};
+        if(period==='flashback')return {period,flashback,rows:[{rank:1,display_name:'Example Player',score:93.7,days:3}]};
+        return {flashback,period:'season',start:'2026-09-01',today:'2026-10-01',scoring:scored?{version:'conservative-season-v1'}:null,
           rows:[{rank:1,display_name:'Example Player',score:34.6,days:1,showcase_achievement:'perfect',...(scored?{rating:34.627,average_score:40}:{})}]};
       }},
     });
@@ -100,6 +102,14 @@ test('season leaderboard renders rating, average and one-day eligibility while r
         assert.match(rendered,/SCORE/);
         assert.match(rendered,/this season/,'legacy season leaderboard must not accidentally say this week');
       }
+      const tab=root.root.findAllByType('Pressable').find(node=>node.props.accessibilityLabel==='Flashback');
+      await act(async()=>{tab.props.onPress();await flush();});
+      assert.equal(calls.at(-1),'flashback');
+      const eventText=text(root.toJSON());
+      assert.match(eventText,/Flashback Draft: Avatar/);
+      assert.match(eventText,/Your best three Daily scores during this Flashback/);
+      assert.match(eventText,/93.7/);
+      assert.doesNotMatch(eventText,/This week|This season|Today|Practice|RATING/);
     } finally {if(root)await act(async()=>root.unmount());}
   }
 });

@@ -1439,8 +1439,9 @@ function DraftRunScreen({
             : surfaceMeta.resultTitle
       : surfaceMeta.resultTitle;
     const realDaily = Boolean(run.day) && !shared;
-    // The Flashback Draft counts toward the streak but is never ranked or shared.
-    const rankedDaily = realDaily && run.environment !== FLASHBACK_ENVIRONMENT;
+    const rankedDaily = realDaily;
+    const standardDaily = realDaily && run.environment !== FLASHBACK_ENVIRONMENT;
+    const boardPeriod = run.environment === FLASHBACK_ENVIRONMENT ? 'flashback' : 'daily';
     const closed = realDaily && (newDailyAvailable || run.day !== pacificDay());
     const dailyStatus = realDaily && !closed && resultStatus?.runId === run.id ? resultStatus.status : null;
     // Only an authoritative current-day status can turn the safe fallback into
@@ -1510,17 +1511,17 @@ function DraftRunScreen({
             </Text>
           ) : null}
           {rankingConfirmed ? <View style={styles.guestNote}>
-            <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.analysisSubhead}>Score added to today&apos;s leaderboard</Text>
+            <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.analysisSubhead}>{standardDaily ? "Score added to today's leaderboard" : 'Score added to the Flashback leaderboard'}</Text>
             {run.standing?<Text style={styles.resultBody}>#{run.standing.rank} of {run.standing.total}{run.standing.percentile?` · Top ${run.standing.percentile}%`:''}</Text>:null}
-            <Pressable accessibilityRole="button" onPress={()=>router.push({pathname:'/leaderboard',params:{environment:run.environment,period:'daily'}})} style={styles.secondaryButton}>
+            <Pressable accessibilityRole="button" onPress={()=>router.push({pathname:'/leaderboard',params:{environment:run.environment,period:boardPeriod}})} style={styles.secondaryButton}>
               <Text style={styles.secondaryButtonText}>View leaderboard</Text>
             </Pressable>
           </View>:null}
           {rankedDaily && !practice && !newDailyAvailable && run.day === pacificDay() && !run.leaderboard_eligible ? (
             <View style={styles.guestNote}>
               <Text style={styles.resultBody}>{guest
-                ? 'Sign in to add this score to today’s leaderboard.'
-                : 'Signed in. Add this score to today’s leaderboard when you’re ready.'}</Text>
+                ? standardDaily ? 'Sign in to add this score to today’s leaderboard.' : 'Sign in to add this score to the Flashback leaderboard.'
+                : standardDaily ? 'Signed in. Add this score to today’s leaderboard when you’re ready.' : 'Signed in. Add this score to the Flashback leaderboard when you’re ready.'}</Text>
               <Pressable accessibilityRole="button" disabled={busy}
                 onPress={() => guest
                   ? router.push({ pathname: '/account', params: { validateDailyRunId: run.id, environment } })
@@ -1531,7 +1532,7 @@ function DraftRunScreen({
               {rankingError ? <Text accessibilityRole="alert" style={styles.actionError}>{rankingError}</Text> : null}
             </View>
           ) : null}
-          {rankedDaily ? (
+          {standardDaily ? (
             <View accessibilityLabel={shareDay ? dayShareLabel : 'Share your result'} style={styles.sharePanel}>
               <Text accessibilityRole="header" style={styles.analysisSubhead}>{shareDay ? dayShareLabel : 'Share your result'}</Text>
               <Text style={styles.resultBody}>
@@ -1560,7 +1561,7 @@ function DraftRunScreen({
               {shareError ? <Text accessibilityRole="alert" style={styles.actionError}>{shareError}</Text> : null}
             </View>
           ) : null}
-          {realDaily && guest && !run.leaderboard_eligible && allDailiesDone ? (
+          {standardDaily && guest && !run.leaderboard_eligible && allDailiesDone ? (
             <View style={styles.setComplete}>
               <Text style={styles.cardKicker}>FINISHED ALL 3 FREE DAILIES</Text>
               <Text style={styles.analysisSubhead}>Keep practicing</Text>
@@ -1601,13 +1602,13 @@ function DraftRunScreen({
               {shareError ? <Text accessibilityRole="alert" style={styles.actionError}>{shareError}</Text> : null}
             </>
           ) : null}
-          {run.environment !== FLASHBACK_ENVIRONMENT ? (
-            <Pressable accessibilityRole="button" onPress={()=>router.push({pathname:'/leaderboard',params:{environment:run.environment,period:'daily'}})} style={styles.secondaryButton}>
+          {!rankingConfirmed ? (
+            <Pressable accessibilityRole="button" onPress={()=>router.push({pathname:'/leaderboard',params:{environment:run.environment,period:boardPeriod}})} style={styles.secondaryButton}>
               <Text style={styles.secondaryButtonText}>Leaderboard</Text>
             </Pressable>
           ) : null}
-          {config.sponsorshipsEnabled && rankedDaily && !practice && !creator && run.complete ? <DailyResultSponsor session={state.session} runId={run.id} environment={run.environment} viewport={scroll} /> : null}
-          {rankedDaily && !practice && !creator && run.complete ? <Inventory surface={'result:'+run.id} nodes={inventory.nodes} visits={inventory.visits}/> : null}
+          {config.sponsorshipsEnabled && standardDaily && !practice && !creator && run.complete ? <DailyResultSponsor session={state.session} runId={run.id} environment={run.environment} viewport={scroll} /> : null}
+          {standardDaily && !practice && !creator && run.complete ? <Inventory surface={'result:'+run.id} nodes={inventory.nodes} visits={inventory.visits}/> : null}
           <View style={styles.resultReview}>
             <View ref={inventory.anchor('daily_result:'+run.environment)} collapsable={false}>
             <Text style={styles.analysisTitle}>Your {run.run_length} picks</Text></View>
@@ -1669,8 +1670,8 @@ function DraftRunScreen({
                     ? 'Your result is saved to your Pack One account.'
                     : closed
                       ? 'This Daily has closed. Your result is still here to review.'
-                      : !rankedDaily
-                        ? 'Sign in or create a free account to keep your scores across devices.'
+                      : !standardDaily
+                        ? 'Sign in or create a free account to add this score to the Flashback leaderboard and keep your scores across devices.'
                         : 'Sign in or create a free account to add this score to today’s leaderboard and keep your scores across devices.'}
             </Text>
           </View>

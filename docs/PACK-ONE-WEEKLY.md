@@ -11,6 +11,12 @@
 
 ## Monday recap
 
+Include the winner of each Flashback whose final Pacific day falls in the
+recap window. For example, the January 5–11 Avatar event appears January 18.
+Read saved first places, including ties, and apply the usual name checks.
+An event with no ranked players has no winner block. An unfinished closeout
+needs a Daily generation retry before preparing that edition.
+
 The private collection module uses the existing weekly and season leaderboard scoring, first-attempt data, five ranks including ties, current publication-name eligibility and the global cutoff. It selects a meaningful Hardest Daily by comparing the lowest mean against that format's other six days (minimum 20 completed runs on each day, at least five points below the weighted rest-of-week mean). Easiest Pick is highest trophy-match rate from a qualifying scheduled pick (at least 50 distinct responses, full original pack and prior-pick art required). The output has the approved blue-highlighted winners, perfect Dailies, Hardest Daily comparison and leaderboard only, Easiest Pick friendly copy and trophy attribution, season boards without dates or commentary, and prominent packone.pro with unmodified official Apple and Google badges.
 
 The renderer builds a historical component reconstruction with the repo's production styles, canonical brand assets and real source card art, captures private PNG buffers in memory, and validates fonts/images. It is not a capture of a live ranked run. No named outputs are ever written to public Actions artifacts or the public Patreon feed.

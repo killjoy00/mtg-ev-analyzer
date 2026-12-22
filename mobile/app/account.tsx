@@ -103,7 +103,7 @@ function AccountScreen() {
     ? params.validateDailyRunId
     : undefined;
   const requestedEnvironment = typeof params.environment === 'string' ? params.environment : 'mixed';
-  const returnEnvironment = isDailyEnvironment(requestedEnvironment) ? requestedEnvironment : 'mixed';
+  const returnEnvironment = requestedEnvironment === 'flashback' || isDailyEnvironment(requestedEnvironment) ? requestedEnvironment : 'mixed';
   const returnToPractice = params.returnTo === 'practice';
   const returnShared = params.returnTo === 'shared' && typeof params.shared === 'string' && /^[a-f0-9]{24}$/.test(params.shared) ? params.shared : null;
   const returnCreator = params.returnTo === 'creator' && typeof params.creator === 'string' && /^(?:[a-f0-9-]{36}|[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?)$/.test(params.creator) ? params.creator : null;
@@ -225,7 +225,7 @@ function AccountScreen() {
       setMessage(null);
     } else {
       setMessage(result.linked.validatedDailyScore
-        ? "Score added to today's leaderboard"
+        ? returnEnvironment === 'flashback' ? 'Score added to the Flashback leaderboard' : "Score added to today's leaderboard"
         : result.linked.rankingIdentity?.eligible === false
           ? 'Signed in. Choose an available display name in Profile before joining Daily leaderboards.'
           : 'Signed in to your Pack One account.');
@@ -234,7 +234,7 @@ function AccountScreen() {
     if (!newlyClaimed) {
       returnAfterAccount(true, Boolean(result.linked.validatedDailyScore));
     }
-  }, [adoptSession, returnAfterAccount, setMessage]);
+  }, [adoptSession, returnAfterAccount, returnEnvironment, setMessage]);
 
   const submitEmail = async () => {
     if (!session || actionBusy) return;

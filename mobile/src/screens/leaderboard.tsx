@@ -21,6 +21,7 @@ import {
   loadPracticeCapabilities,
   isDailyEnvironment,
   type DailyEnvironment,
+  type PlayableDailyEnvironment,
 } from '@/src/api/draftRun';
 import {
   loadDraftRunLeaderboard,
@@ -165,10 +166,10 @@ function LeaderboardScreen() {
   const params = useLocalSearchParams<{ environment?: string; period?: string }>();
   const requestedEnvironment = typeof params.environment === 'string' ? params.environment : 'mixed';
   const requestedPeriod = canonicalLeaderboardPeriod(typeof params.period === 'string' ? params.period : 'daily');
-  const deepLinkEnvironment = isDailyEnvironment(requestedEnvironment) ? requestedEnvironment : 'mixed';
+  const deepLinkEnvironment = requestedEnvironment === 'flashback' || isDailyEnvironment(requestedEnvironment) ? requestedEnvironment : 'mixed';
   const deepLinkPeriod = isLeaderboardPeriod(requestedPeriod) ? requestedPeriod : 'daily';
   const [period, setPeriod] = useState<LeaderboardPeriod>(deepLinkPeriod);
-  const [environment, setEnvironment] = useState<DailyEnvironment>(deepLinkEnvironment);
+  const [environment, setEnvironment] = useState<PlayableDailyEnvironment>(deepLinkEnvironment);
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   const [refreshing, setRefreshing] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
@@ -190,7 +191,7 @@ function LeaderboardScreen() {
 
   useEffect(() => {
     const id = ++requestId.current;
-    void loadDraftRunLeaderboard(period, environment)
+    void loadDraftRunLeaderboard(environment === 'flashback' ? 'flashback' : period, environment)
       .then((data) => {
         if (id === requestId.current) setState({ status: 'ready', data });
       })
@@ -226,7 +227,7 @@ function LeaderboardScreen() {
     void reload();
     return ()=>{live=false;serial++;unsubscribe();};
   },[reloadKey]);
-  const selectEnvironment = (next: DailyEnvironment) => {
+  const selectEnvironment = (next: PlayableDailyEnvironment) => {
     if (next === environment) return;
     setState({ status: 'loading' });
     setEnvironment(next);
@@ -251,13 +252,15 @@ function LeaderboardScreen() {
   const inventory = useInventoryAnchors();
   const sponsorViewport = useRef<View>(null);
   const showDays = true;
-  const practiceAction=leaderboardPracticeAction(environment,capabilities);
-  const dailyTitle=environment==='powered-cube'?'Powered Cube Run':environment==='latest'?'Latest Set Run':'Draft Run';
+  const eventBoard = environment === 'flashback';
+  const event = state.status === 'ready' ? state.data.flashback : null;
+  const practiceAction=eventBoard ? null : leaderboardPracticeAction(environment,capabilities);
+  const dailyTitle=eventBoard?'Flashback Draft':environment==='powered-cube'?'Powered Cube Run':environment==='latest'?'Latest Set Run':'Draft Run';
   const seasonRating = state.status === 'ready' && state.data.period === 'season' && Boolean(state.data.scoring);
 
   const header = (
     <View ref={inventory.anchor('leaderboard')} collapsable={false} style={styles.header} onLayout={() => { if (config.screenshots.fixtures) console.info('PACKONE_LEADERS_READY'); }}>
-      <Text style={styles.title}>{boardLabels[environment]}</Text>
+      <Text style={styles.title}>{eventBoard ? event?.title ?? 'Flashback Draft' : boardLabels[environment]}</Text>
       {state.status === 'ready' && config.sponsorshipsEnabled ? <LeaderboardSponsor viewport={sponsorViewport}/> : null}
 
       <View style={styles.filterGroup}>
@@ -270,10 +273,11 @@ function LeaderboardScreen() {
               onPress={() => selectEnvironment(id)}
             />
           ))}
+          {event || eventBoard ? <FilterButton active={eventBoard} label="Flashback" onPress={() => selectEnvironment('flashback')} /> : null}
         </View>
       </View>
 
-      <View style={styles.filterGroup}>
+      {!eventBoard ? <View style={styles.filterGroup}>
         <View style={styles.filterRow} accessibilityLabel="Leaderboard period">
           {periods.map((item) => (
             <FilterButton
@@ -284,17 +288,22 @@ function LeaderboardScreen() {
             />
           ))}
         </View>
-      </View>
+      </View> : null}
 
       {state.status === 'ready' ? (
         <>
-          {period === 'season' && state.data.season ? (
+          {eventBoard && event ? (
+            <Text style={styles.seasonContext}>{shortDate(event.start)} – {shortDate(event.end)} · Pacific time</Text>
+          ) : null}
+          {!eventBoard && period === 'season' && state.data.season ? (
             <Text style={styles.seasonContext}>
               {state.data.season.name} Season · {shortDate(state.data.season.start_date)}
               {state.data.season.end_date ? `–${shortDate(state.data.season.end_date)}` : '–present'}
             </Text>
           ) : null}
-          <Text style={styles.body}>{seasonRating
+          <Text style={styles.body}>{eventBoard
+            ? event ? 'Your best three Daily scores during this Flashback count toward your ranking. If you’ve played fewer than three, the missing scores count as zero.' : ''
+            : seasonRating
             ? 'Every Daily score counts toward your season rating. The more Dailies you play, the smaller the deduction from your average. Skipping a day doesn’t lower your rating.'
             : period === 'daily'
               ? 'First attempts only. Everyone gets the same packs.'
@@ -343,17 +352,17 @@ function LeaderboardScreen() {
           ListHeaderComponent={header}
           ListEmptyComponent={(
             <Text style={styles.empty}>
-              {period === 'season' && !state.data.season ? 'Season standings aren’t available yet.' : 'No scores yet.'}
+              {eventBoard && !event ? 'There’s no Flashback Draft today.' : !eventBoard && period === 'season' && !state.data.season ? 'Season standings aren’t available yet.' : 'No scores yet.'}
             </Text>
           )}
-          ListFooterComponent={(
+          ListFooterComponent={eventBoard && !event ? null : (
             <View style={styles.boardActions}>
               <Pressable accessibilityRole="button" onPress={()=>router.push({pathname:'/draft-run',params:{environment}})} style={styles.retryButton}>
                 <Text style={styles.retryText}>{`Play today’s ${dailyTitle}`}</Text>
               </Pressable>
-              <Pressable accessibilityRole="button" onPress={()=>practiceAction.pathname==='/custom-practice'?router.push('/custom-practice'):router.push({pathname:'/draft-run',params:practiceAction.params})} style={styles.practiceButton}>
+              {practiceAction ? <Pressable accessibilityRole="button" onPress={()=>practiceAction.pathname==='/custom-practice'?router.push('/custom-practice'):router.push({pathname:'/draft-run',params:practiceAction.params})} style={styles.practiceButton}>
                 <Text style={styles.practiceButtonText}>{practiceAction.label}</Text>
-              </Pressable>
+              </Pressable> : null}
             </View>
           )}
           contentContainerStyle={styles.list}

@@ -43,3 +43,12 @@ test('the home page shows a fourth tile only on Flashback days',async()=>{
   assert.doesNotMatch(dailyHomeMarkup({...profile([]),flashback:null},day),/flashback/);
   assert.doesNotMatch(dailyHomeMarkup(profile([]),day,'checking'),/data-environment="flashback"/);
 });
+
+test('a final Flashback finish shows rank, score and days, without regular boards',async()=>{
+ const {pastRankingsRowsMarkup}=await import('../my-pack-one.mjs');
+ const html=pastRankingsRowsMarkup([{start_date:day,end_date:flashback.end,name:'Avatar & Friends',
+  standings:[{environment:'flashback',rank:112,score:90,days:4}]}],'flashback');
+ assert.match(html,/Avatar &amp; Friends/);
+ assert.match(html,/#112.*Final rank.*90\.0.*Score.*4.*Days played/s);
+ assert.doesNotMatch(html,/Draft Run|Latest Set|Powered Cube|2027-01-/);
+});
