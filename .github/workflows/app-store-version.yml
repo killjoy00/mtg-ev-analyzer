@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   ensure:
-    name: ensure App Store version 1.1
+    name: ensure App Store version 1.9.2
     if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' }}
     runs-on: ubuntu-latest
     environment: pack-one-mobile-release
@@ -32,7 +32,7 @@ jobs:
           const keys = ['operation', 'reason', 'version'];
           if (JSON.stringify(Object.keys(request).sort()) !== JSON.stringify(keys)) throw Error('Invalid App Store version request keys.');
           if (request.operation !== 'ensure-app-store-version') throw Error('Invalid App Store version operation.');
-          if (request.version !== '1.1') throw Error('This reviewed operation is pinned to App Store version 1.1.');
+          if (request.version !== '1.9.2') throw Error('This reviewed operation is pinned to App Store version 1.9.2.');
           if (typeof request.reason !== 'string' || !request.reason.trim()) throw Error('App Store version request reason is required.');
           appendFileSync(process.env.GITHUB_OUTPUT, `version=${request.version}\n`);
           NODE
@@ -52,19 +52,40 @@ jobs:
           }
           echo "Verified current main revision immediately before the provider step: $head_sha"
       # Main can still move in the short interval after the freshness check.
-      # The provider step remains pinned to the reviewed app/iOS 1.1 action
+      # The provider step remains pinned to the reviewed app/iOS 1.9.2 action
       # and re-reads provider identity/state before every mutation.
-      - name: Ensure editable manual App Store version 1.1 exists
+      - name: Ensure editable manual App Store version 1.9.2 exists
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_PRIVATE_KEY: ${{ secrets.ASC_KEY_P8 }}
-          PACKONE_ASC_VERSION_OUTPUT: ${{ runner.temp }}/pack-one-app-store-version.json
-        run: node .github/scripts/app-store-ensure-version.mjs "${{ steps.request.outputs.version }}"
+          PACKONE_ASC_VERSION_OUTPUT: ${{ runner.temp }}/version-private.json
+        run: |
+          set -euo pipefail
+          # Keep provider response details out of public logs and artifacts.
+          trap 'rm -f "$PACKONE_ASC_VERSION_OUTPUT"' EXIT
+          status=0
+          node .github/scripts/app-store-ensure-version.mjs "${{ steps.request.outputs.version }}" >/dev/null 2>&1 || status=$?
+          node --input-type=module <<'NODE'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          const raw=JSON.parse(readFileSync(process.env.PACKONE_ASC_VERSION_OUTPUT,'utf8'));
+          const summary={
+            version:'1.9.2',
+            created:raw.created===true,
+            state:/^[A-Z_]{1,50}$/.test(raw.appVersionState) ? raw.appVersionState : null,
+            manual:raw.releaseType==='MANUAL',
+            status:Number.isInteger(raw.providerStatus) ? raw.providerStatus : null,
+            verified:raw.requestedVersion==='1.9.2' && !raw.error && raw.releaseType==='MANUAL'
+          };
+          console.log(JSON.stringify(summary));
+          writeFileSync(process.env.RUNNER_TEMP+'/pack-one-app-store-version.json',JSON.stringify(summary));
+          if(!summary.verified)process.exitCode=1;
+          NODE
+          exit "$status"
       - name: Retain App Store version evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: pack-one-app-store-version-1-1
+          name: pack-one-app-store-version-1-9-2
           path: ${{ runner.temp }}/pack-one-app-store-version.json
           if-no-files-found: error
