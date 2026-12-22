@@ -25,7 +25,7 @@ function persistEvidence(value) {
 
 try {
 if (!issuerId || !keyId || !privateKeyText) throw new Error('App Store Connect credentials are required.');
-if (versionString !== '1.1') throw new Error('This guarded operation is pinned to App Store version 1.1.');
+if (versionString !== '1.9.2') throw new Error('This guarded operation is pinned to App Store version 1.9.2.');
 
 function b64(value) {
   return Buffer.from(value).toString('base64url');

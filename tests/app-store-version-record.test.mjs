@@ -20,7 +20,7 @@ function resource(id = 'version-1', overrides = {}) {
     id,
     attributes: {
       platform: 'IOS',
-      versionString: '1.1',
+      versionString: '1.9.2',
       appVersionState: 'PREPARE_FOR_SUBMISSION',
       releaseType: 'MANUAL',
       createdDate: '2026-10-07T00:00:00Z',
@@ -65,7 +65,7 @@ function runScript(sequence) {
     MOCK_ASC_CALLS: callsPath,
     NODE_OPTIONS: ((process.env.NODE_OPTIONS || '') + ' --import=' + preloadPath).trim(),
   };
-  const result = spawnSync(process.execPath, [helperPath, '1.1'], { env, encoding: 'utf8' });
+  const result = spawnSync(process.execPath, [helperPath, '1.9.2'], { env, encoding: 'utf8' });
   const evidence = existsSync(evidencePath) ? JSON.parse(readFileSync(evidencePath, 'utf8')) : null;
   const calls = existsSync(callsPath)
     ? readFileSync(callsPath, 'utf8').trim().split('\n').filter(Boolean).map(line => JSON.parse(line))
@@ -74,10 +74,10 @@ function runScript(sequence) {
   return { ...result, evidence, calls };
 }
 
-test('App Store 1.1 operation stays pinned and workflow scopes credentials to the provider step', () => {
+test('App Store 1.9.2 operation stays pinned and workflow scopes credentials to the provider step', () => {
   assert.equal(request.operation, 'ensure-app-store-version');
-  assert.equal(request.version, '1.1');
-  assert.match(helper, /versionString !== '1\.1'/);
+  assert.equal(request.version, '1.9.2');
+  assert.match(helper, /versionString !== '1\.9\.2'/);
   assert.match(helper, /filter%5Bplatform%5D=IOS/);
   assert.match(helper, /filter%5BversionString%5D=/);
   assert.match(helper, /releaseType: 'MANUAL'/);
