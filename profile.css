@@ -880,7 +880,7 @@
 
 /* Personal ranking history uses the same card spacing as Current season. */
 .my-past-ranking-periods { display:flex; gap:4px; padding:4px; border:1px solid var(--line); border-radius:8px; background:var(--surface-soft); }
-.my-past-ranking-periods button { flex:1; min-height:40px; padding:6px 12px; background:transparent; border:1px solid transparent; border-radius:6px; color:var(--muted); font:inherit; font-size:13px; font-weight:600; cursor:pointer; }
+.my-past-ranking-periods button { flex:1; min-height:40px; padding:6px 4px; background:transparent; border:1px solid transparent; border-radius:6px; color:var(--muted); font:inherit; font-size:13px; font-weight:600; cursor:pointer; }
 .my-past-ranking-periods button[aria-pressed="true"] { background:var(--surface); border-color:var(--line); color:var(--ink); }
 .my-past-ranking-list { list-style:none; margin:0; padding:0; }
 .my-past-ranking { padding:14px 0; border-bottom:1px solid var(--line); }

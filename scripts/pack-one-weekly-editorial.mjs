@@ -43,6 +43,11 @@ export function buildWeeklyEditorial(article){
  add('p',highlights.length?highlights.join(' '):'Here are last week’s winners and highlights from Pack One.');
  add('h2',"Last Week's Weekly Winners");
  weekly.forEach(b=>board(b));
+ for(const event of article.flashbacks||[]){
+  add('h2','Flashback Draft: '+event.set);
+  const winners=new Intl.ListFormat('en-US').format(event.names);
+  add('p',winners+(event.names.length===1?' won':' tied for first')+' with a score of '+number(event.score)+'.');
+ }
  if(perfect.length){
   add('h2','Perfect Dailies');
   add('p',perfect.length+' perfect '+(perfect.length===1?'score':'scores')+' this week.');

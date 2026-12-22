@@ -163,7 +163,7 @@ export function loadMobileCareerHistory(
   );
 }
 
-export type PastRankingPeriod = 'season' | 'week';
+export type PastRankingPeriod = 'season' | 'week' | 'flashback';
 export type PastRankingRow = {
   start_date: string;
   end_date: string;

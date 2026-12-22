@@ -129,6 +129,29 @@ export async function board(query,options,placements,nameFor) {
  if(all.length===LIMIT&&Number(all.at(-1).rank)<=5)throw Error('weekly-truncated-tie');
  return admitRows(query,topFive(all),placements,nameFor);
 }
+// Attribute an event once, by its final Pacific date. Never recompute winners
+// from one calendar week's scores or promote a runner-up after an opt-out.
+export async function flashbackWinners(query,window,placements,nameFor) {
+ const {start,end}=checkedWindow(window);
+ const rows=(await query(`SELECT e.short_name,e.ends_on::text AS day,c.event_id::text AS closed,
+    s.player_id::text,p.display_name,s.rank,s.score,s.days
+  FROM public.pack1_flashback_events e
+  LEFT JOIN public.pack1_flashback_closures c ON c.event_id=e.id
+  LEFT JOIN public.pack1_flashback_standings s ON s.event_id=c.event_id AND s.rank=1
+  LEFT JOIN players p ON p.id=s.player_id
+  WHERE e.ends_on BETWEEN $1::date AND $2::date
+  ORDER BY e.ends_on,p.display_name LIMIT 1001`,[start,end])).rows;
+ if(rows.length===LIMIT)throw Error('weekly-truncated-tie');
+ if(rows.some(r=>!r.closed))throw Error('weekly-flashback-unsettled');
+ const winners=rows.filter(r=>r.player_id);
+ const admitted=await admitRows(query,winners,placements,nameFor);
+ const events=new Map();
+ winners.forEach((r,i)=>{
+  if(!events.has(r.day))events.set(r.day,{set:r.short_name,day:r.day,score:admitted[i].score,names:[]});
+  events.get(r.day).names.push(admitted[i].name);
+ });
+ return [...events.values()];
+}
 export async function assertNamedPublicationTime(query,now=new Date()) {
  const launch=await resultsLaunch(query);
  if(!launch.active||!launch.firstPublicationAt||!Number.isFinite(Date.parse(launch.firstPublicationAt))||
@@ -170,5 +193,6 @@ export async function collectWeeklyRecap(query,window,{now=new Date(),nameFor=pu
  const perfectNames=await admitRows(query,perfect.map(r=>({...r,rank:1,score:100,average_score:100,days:1})),placements,nameFor);
  const perfectDailies=perfect.map((r,i)=>({day:r.day,environment:r.environment,name:perfectNames[i].name}));
  const easiest=easiestPick(await scheduledVotes(query,{start,end}));
- return {article:{start,end,weekly,perfectDailies,hardest,easiest,seasonName:season?.set_name||null,seasonBoards},placements};
+ const flashbacks=await flashbackWinners(query,window,placements,nameFor);
+ return {article:{start,end,weekly,flashbacks,perfectDailies,hardest,easiest,seasonName:season?.set_name||null,seasonBoards},placements};
 }

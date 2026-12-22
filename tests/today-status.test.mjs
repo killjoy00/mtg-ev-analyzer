@@ -115,5 +115,5 @@ test('web Daily order is Draft Run, Latest Set, Powered Cube everywhere and matc
   assert.deepEqual([...DAILY_SET_ENVIRONMENTS],order);
   assert.match(readFileSync(new URL('../mobile/src/dailyOrder.ts',import.meta.url),'utf8'),/DAILY_ENVIRONMENTS[^=]*=\s*\['mixed', 'latest', 'powered-cube'\]/);
   const board=readFileSync(new URL('../draft-run-product.mjs',import.meta.url),'utf8').match(/run-board-games[\s\S]*?<\/nav>/)[0];
-  assert.deepEqual([...board.matchAll(/boardUrl\('([a-z-]+)'/g)].map(m=>m[1]),order);
+  assert.deepEqual([...board.matchAll(/boardUrl\('([a-z-]+)'/g)].map(m=>m[1]),[...order,'flashback']);
 });

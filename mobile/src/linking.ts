@@ -98,6 +98,7 @@ function safeNativeSearch(pathname: string, searchParams: URLSearchParams) {
   }
 
   if (pathname === '/draft-run') {
+    if (searchParams.get('environment') === 'flashback' && !searchParams.has('mode')) return '?environment=flashback';
     const next = new URLSearchParams();
     const environment = environmentFromSet(searchParams.get('environment'));
     next.set('environment', environment);
@@ -145,6 +146,7 @@ function safeNativeSearch(pathname: string, searchParams: URLSearchParams) {
   }
 
   if (pathname === '/leaderboard') {
+    if (searchParams.get('environment') === 'flashback') return '?environment=flashback&period=flashback';
     const next = new URLSearchParams();
     next.set('environment', environmentFromSet(searchParams.get('environment')));
     const requestedPeriod = searchParams.get('period');
@@ -229,6 +231,7 @@ export function rewriteIncomingPath(path: string) {
       }
 
       if (searchParams.has('board')) {
+        if (searchParams.get('set') === 'flashback') return '/leaderboard?environment=flashback&period=flashback';
         const requestedPeriod = searchParams.get('board');
         const canonicalPeriod = requestedPeriod === 'month' ? 'season' : requestedPeriod;
         const period = ['daily', 'week', 'season', 'all'].includes(canonicalPeriod || '')
@@ -238,6 +241,7 @@ export function rewriteIncomingPath(path: string) {
       }
 
       if (searchParams.get('daily') === '1') {
+        if (searchParams.get('set') === 'flashback') return '/draft-run?environment=flashback';
         return `/draft-run?environment=${environment}`;
       }
 

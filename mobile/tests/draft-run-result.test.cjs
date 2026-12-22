@@ -377,21 +377,23 @@ test('a guest reviewing an expired result sees no stale leaderboard offer or cou
   } finally {await screen.close();}
 });
 
-test('a Flashback Draft result counts as a Daily but offers no ranking, sharing or leaderboard', async () => {
+test('a Flashback result opens the event board and offers guest validation without sharing', async () => {
   const flashback = { environment: 'flashback', set_id: 'tla', title: 'Flashback Draft: Avatar' };
   const member = await fixture({ environment: 'flashback', dailyStatus: { ...status(['mixed']), flashback } });
   try {
     assert.equal(member.calls.starts[0], 'flashback', 'the Flashback card starts the Flashback Daily');
     assert.match(member.text(), /FLASHBACK DRAFT\s+COMPLETE/);
-    assert.doesNotMatch(member.text(), /leaderboard|Share|Copy result|Challenge a friend/i);
+    assert.doesNotMatch(member.text(), /Share|Copy result|Challenge a friend/i);
+    await member.press('Leaderboard');
+    assert.deepEqual(member.calls.push.at(-1),{pathname:'/leaderboard',params:{environment:'flashback',period:'flashback'}});
     assert.match(member.text(), /New Dailies|streak/, 'the reset and streak cue still shows for a Daily');
     await member.press('Play Daily Latest Set');
     assert.deepEqual(member.calls.replace.at(-1), { pathname: '/draft-run', params: { environment: 'latest' } });
   } finally { await member.close(); }
   const guest = await fixture({ guest: true, environment: 'flashback', dailyStatus: { ...status(['mixed', 'latest', 'powered-cube']), flashback } });
   try {
-    assert.match(guest.text(), /Sign in or create a free account to keep your scores across devices\./);
-    assert.doesNotMatch(guest.text(), /leaderboard|FINISHED ALL 3 FREE DAILIES/i);
+    assert.match(guest.text(), /Sign in to add this score to the Flashback leaderboard/);
+    assert.doesNotMatch(guest.text(), /Share|FINISHED ALL 3 FREE DAILIES/i);
     assert.ok(guest.find('Back to Dailies'), 'with every Daily done the result returns to the Dailies');
   } finally { await guest.close(); }
 });

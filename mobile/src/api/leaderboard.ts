@@ -1,8 +1,8 @@
 import { requestJson } from '@/src/api/client';
-import type { DailyEnvironment } from '@/src/api/draftRun';
+import type { PlayableDailyEnvironment } from '@/src/api/draftRun';
 import { readSession } from '@/src/storage/session';
 
-export type LeaderboardPeriod = 'daily' | 'week' | 'season' | 'all';
+export type LeaderboardPeriod = 'daily' | 'week' | 'season' | 'all' | 'flashback';
 
 export type LeaderboardRow = {
   rank: number;
@@ -17,8 +17,9 @@ export type LeaderboardRow = {
 
 export type DraftRunLeaderboard = {
   period: LeaderboardPeriod;
-  environment: DailyEnvironment;
+  environment: PlayableDailyEnvironment;
   start: string | null;
+  flashback?: { title: string; start: string; end: string } | null;
   scoring?: { version: string } | null;
   best_of?: number | null;
   today: string;
@@ -34,7 +35,7 @@ export type DraftRunLeaderboard = {
 
 export async function loadDraftRunLeaderboard(
   period: LeaderboardPeriod,
-  environment: DailyEnvironment,
+  environment: PlayableDailyEnvironment,
 ) {
   const query = new URLSearchParams({ period, environment });
   const session=await readSession().catch(()=>null);

@@ -173,8 +173,9 @@ function pastDate(value) {
 // using the existing board helper and the last stored Daily corpus in each
 // period/environment. This is a reconstruction, not a frozen historical board.
 export async function pastRankingsForPlayer(query,playerId,{period='season',before=null,today=gameDateKey()}={}) {
-  if(!['season','week'].includes(period)||(before!==null&&(!pastDate(before)||before>today)))
+  if(!['season','week','flashback'].includes(period)||(before!==null&&(!pastDate(before)||before>today)))
     throw Object.assign(new Error('Invalid rankings period or date.'),{status:400});
+  if(period==='flashback')return pastFlashbacks(query,playerId,today,before);
   const ownerEligible=`EXISTS (
     SELECT 1 FROM account_links a JOIN players p ON p.id=a.player_id
     WHERE a.player_id=$1::uuid AND p.username_owned=true AND p.public_identity_hidden_at IS NULL
@@ -227,4 +228,65 @@ export async function pastRankingsForPlayer(query,playerId,{period='season',befo
     rows.push({start_date:start,end_date:end,name:window.name??null,standings});
   }
   return {period,rows,next_before:results.rows.length>PAST_RANKINGS_PAGE_SIZE?textDate(windows.at(-1).start_date):null};
+}
+
+// Use the same Pacific event window and best-three arithmetic for live
+// standings and closeout. Each ranked first attempt belongs to one event,
+// even across a Monday, season, or model change. Blocks hide rows after rank.
+const eventRankingSql=`
+  attempts AS (
+    SELECT e.id AS event_id,player_id,score,
+      row_number() OVER (PARTITION BY e.id,player_id ORDER BY score DESC,challenge_date) AS pick
+    FROM events e JOIN scores ON challenge_date BETWEEN e.starts_on AND e.ends_on
+    WHERE mode='draft_run' AND set_id='flashback' AND ${eligiblePlayer}
+  ), totals AS (
+    SELECT event_id,player_id,count(*) AS days,
+      round(sum(score) FILTER (WHERE pick<=3)::numeric/3,1) AS score
+    FROM attempts GROUP BY event_id,player_id
+  ), ranked AS (
+    SELECT *,rank() OVER (PARTITION BY event_id ORDER BY score DESC) AS rank FROM totals
+  )`;
+
+export async function flashbackRows(query,eventId,today,blockedByPlayerId=null) {
+  const result=await query(`WITH events AS (
+    SELECT id,starts_on,$2::date AS ends_on FROM public.pack1_flashback_events
+    WHERE id=$1::uuid AND $2::date BETWEEN starts_on AND ends_on
+  ), ${eventRankingSql}
+  SELECT r.rank,r.score,r.days,p.display_name,p.showcase_achievement,
+    CASE WHEN p.profile_public AND NOT EXISTS (
+      SELECT 1 FROM players x WHERE x.id<>p.id AND x.profile_public AND x.username_owned
+        AND x.public_identity_hidden_at IS NULL AND lower(x.display_name)=lower(p.display_name)
+    ) THEN p.profile_key END AS profile_key
+  FROM ranked r JOIN players p ON p.id=r.player_id
+  WHERE NOT EXISTS (SELECT 1 FROM public_identity_blocks b
+    WHERE b.blocker_player_id=$3::uuid AND b.target_player_id=r.player_id)
+  ORDER BY r.rank,r.days DESC,p.display_name LIMIT 100`,[eventId,today,blockedByPlayerId]);
+  return result.rows.map(r=>({...r,rank:num(r.rank),score:num(r.score),days:num(r.days)}));
+}
+
+// The scheduled Daily job retries every missing close, including after a
+// missed day. Only the statement that wins the claim can write its snapshot.
+export async function closeFlashbacks(query,today=gameDateKey()) {
+  await query(`WITH claimed AS (
+    INSERT INTO public.pack1_flashback_closures(event_id)
+    SELECT id FROM public.pack1_flashback_events e WHERE ends_on<$1::date
+      AND NOT EXISTS (SELECT 1 FROM public.pack1_flashback_closures c WHERE c.event_id=e.id)
+    ORDER BY starts_on ON CONFLICT DO NOTHING RETURNING event_id
+  ), events AS (
+    SELECT id,starts_on,ends_on FROM public.pack1_flashback_events e JOIN claimed c ON c.event_id=e.id
+  ), ${eventRankingSql}
+  INSERT INTO public.pack1_flashback_standings(event_id,player_id,rank,score,days)
+    SELECT event_id,player_id,rank,score,days FROM ranked`,[today]);
+}
+
+async function pastFlashbacks(query,playerId,today,before) {
+  const result=await query(`SELECT e.short_name,e.starts_on::text,e.ends_on::text,s.rank,s.score,s.days
+    FROM public.pack1_flashback_standings s JOIN public.pack1_flashback_events e ON e.id=s.event_id
+    WHERE s.player_id=$1::uuid AND e.ends_on<$2::date AND ($3::date IS NULL OR e.starts_on<$3::date)
+    ORDER BY e.starts_on DESC LIMIT 4`,[playerId,today,before]);
+  const rows=result.rows.slice(0,PAST_RANKINGS_PAGE_SIZE).map(r=>({
+    start_date:r.starts_on,end_date:r.ends_on,name:r.short_name,
+    standings:[{environment:'flashback',rank:num(r.rank),score:num(r.score),days:num(r.days)}],
+  }));
+  return {period:'flashback',rows,next_before:result.rows.length>rows.length?rows.at(-1).start_date:null};
 }

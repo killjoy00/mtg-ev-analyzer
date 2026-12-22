@@ -40,7 +40,7 @@ import {
   shareProfileCard,
   shareResultCard,
 } from './share-cards.mjs?v=1';
-import {bindMyPackOneTabs,currentSeasonMarkup,environmentName,historyModeName,myPackOneMarkup,openMyPackSettings,readableDate,resetMyPackOneTab} from './my-pack-one.mjs?v=22';
+import {bindMyPackOneTabs,currentSeasonMarkup,environmentName,historyModeName,myPackOneMarkup,openMyPackSettings,readableDate,resetMyPackOneTab} from './my-pack-one.mjs?v=23';
 
 export {openMyPackSettings};
 
