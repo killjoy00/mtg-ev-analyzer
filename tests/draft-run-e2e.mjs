@@ -233,11 +233,36 @@ try{
   // Offscreen images can finish loading before asynchronous decoding paints them.
   await page.evaluate(()=>Promise.all([...document.querySelectorAll('.run-cards img')].map(img=>img.decode())));
   assert.equal(await page.locator('.run-cards').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),3);
-  await page.locator('.run-card').last().scrollIntoViewIfNeeded();
-  if(daily){assert.equal(await page.locator('.run-lock').isVisible(),false,'without rerolls the lock bar waits for a choice');await page.locator('.run-card-select').last().click();await page.locator('.run-lock').waitFor();}
-  const dock=await page.locator('.run-lock').boundingBox();assert.ok(dock.y+dock.height<=845,'Rerolls and lock remain within the viewport');
+  // A sticky bar can pass an "inside viewport" check while floating above
+  // the bottom of the pack. Measure the edge and the entire final row.
+  async function checkLockDock({lastRow=false}={}){
+    const {gap,clearance,hit}=await page.evaluate(()=>{
+      const bar=document.querySelector('.run-lock').getBoundingClientRect();
+      const button=document.querySelector('#run-lock'),rect=button.getBoundingClientRect();
+      return {
+        gap:innerHeight-bar.bottom,
+        clearance:bar.top-document.querySelector('.run-cards').getBoundingClientRect().bottom,
+        hit:document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2)===button,
+      };
+    });
+    assert.ok(Math.abs(gap)<=1,`Lock pick must stay at the bottom (gap ${gap}px)`);
+    assert.ok(hit,'Lock pick is reachable');
+    if(lastRow)assert.ok(clearance>=0,`The dock covers ${-clearance}px of the final row`);
+  }
+  const scrollToEnd=()=>page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
+  await scrollToEnd();
+  if(daily)assert.equal(await page.locator('.run-lock').isVisible(),false,'without rerolls the lock bar waits for a choice');
+  await page.locator('.run-card-select').last().click();
+  await page.locator('.run-lock').waitFor();
+  await page.waitForFunction(()=>document.querySelector('.run-card.selected').getBoundingClientRect().bottom<=document.querySelector('.run-lock').getBoundingClientRect().top);
+  for(const height of [844,710,910,844]){
+    await page.setViewportSize({width:390,height});
+    await scrollToEnd();
+    await checkLockDock({lastRow:true});
+  }
   await page.screenshot({path:`artifacts/${selectionVersion==='first-pack-v2'?'legacy-':''}ui-${cube?'cube-run':'draft-run'}-mobile-last-row.png`});
   await page.evaluate(()=>window.scrollTo(0,0));
+  await checkLockDock();
   await page.screenshot({path:`artifacts/${selectionVersion==='first-pack-v2'?'legacy-':''}ui-${cube?'cube-run':'draft-run'}-mobile.png`,fullPage:true});
   await page.setViewportSize({width:1440,height:1000});await noOverflow();await page.screenshot({path:`artifacts/${selectionVersion==='first-pack-v2'?'legacy-':''}ui-${cube?'cube-run':'draft-run'}-desktop.png`,fullPage:true});await page.setViewportSize({width:390,height:844});
   // Take both themes from the same real game fixture; never manipulate card art.
@@ -277,6 +302,7 @@ try{
     await page.locator(`[data-pick="${selected}"]`).click();await page.locator('#run-lock').click();
     if(interrupt&&round===0){
       await page.getByRole('button',{name:'Check again'}).waitFor();
+      await checkLockDock();
       assert.equal(await page.locator(`[data-pick="${selected}"]`).getAttribute('aria-pressed'),'true');
       await page.locator('#run-lock').click();
       await page.getByRole('button',{name:'Try again'}).waitFor();

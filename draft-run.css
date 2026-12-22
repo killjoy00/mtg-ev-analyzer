@@ -71,7 +71,18 @@ body:has(.run-result-page) #home-editorial{display:none}
   .run-pool-cards{gap:8px;padding:7px 7px 9px}
   .run-pool-cards span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:0;font-size:11px}
   .run-card-name{font-size:13px}body .run-zoom{min-height:44px}
-  .run-lock{margin-top:12px;padding-top:8px}.run-lock span{font-size:13px}
+  /* Keep the dock relative to the viewport even in browsers where an
+     inline-size container establishes a fixed positioning containing block. */
+  .draft-run-page{container-type:normal}
+  .run-pool{container-type:inline-size}
+  .app:has(.run-lock){padding-bottom:0}
+  .draft-run-page:has(>.run-lock){padding-bottom:calc(var(--lock-height,0px) + 10px)}
+  .draft-run-page>.run-error:empty{margin:0}
+  body .draft-run-page .run-lock{
+    position:fixed;z-index:40;left:0;right:0;bottom:0;
+    margin-inline:0;padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,env(safe-area-inset-right))
+  }
+  .run-lock span{font-size:13px;overflow-wrap:anywhere}
   .run-lock .run-tools .button{min-height:44px}.run-lock .run-tools>div{gap:8px}
   .draft-run-page:has(.run-next-dock){padding-bottom:calc(72px + env(safe-area-inset-bottom))}
   .run-next-dock{position:fixed;z-index:40;left:0;right:0;bottom:0;padding:10px 8px;background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -4px 16px #00000012;padding-left:max(8px,env(safe-area-inset-left));padding-right:max(8px,env(safe-area-inset-right));padding-bottom:max(10px,env(safe-area-inset-bottom))}

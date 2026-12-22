@@ -79,7 +79,7 @@ const app=()=>document.querySelector('#app');
 function styles() {
   installSetGuides();
   if(document.querySelector('[data-draft-run-style]')) return;
-  const link=document.createElement('link');link.rel='stylesheet';link.href='./draft-run.css?v=32';link.dataset.draftRunStyle='1';document.head.appendChild(link);
+  const link=document.createElement('link');link.rel='stylesheet';link.href='./draft-run.css?v=33';link.dataset.draftRunStyle='1';document.head.appendChild(link);
 }
 async function api(path,body,auth=true) {
   const method=body===undefined?'GET':'POST',headers={'content-type':'application/json'};
@@ -364,8 +364,22 @@ function markPoolOverflow() {
   strip.addEventListener('scroll',()=>strip.classList.toggle('is-scrolled-end',strip.scrollLeft+strip.clientWidth>=strip.scrollWidth-1),{passive:true});
   if(typeof ResizeObserver==='function') {poolObserver=new ResizeObserver(update);poolObserver.observe(strip);}
 }
+// The mobile dock can grow with rerolls, wrapped names, retries and safe areas.
+// Reserve its actual height so the entire last row can scroll above it.
+function reserveLockSpace(lock) {
+  const bar=lock.getBoundingClientRect();
+  lock.parentElement.style.setProperty('--lock-height',bar.height+'px');
+  return bar;
+}
+let lockObserver=null;
 function bind(p,answer) {
   markPoolOverflow();
+  lockObserver?.disconnect();
+  const lock=app().querySelector('.run-lock');
+  if(lock&&typeof ResizeObserver==='function'){
+    lockObserver=new ResizeObserver(()=>reserveLockSpace(lock));
+    lockObserver.observe(lock,{box:'border-box'});
+  }
   app().querySelectorAll('[data-review-round]').forEach(b=>b.onclick=()=>{
     const index=Number(b.dataset.reviewRound);
     if(busy||pickAttempt?.uncertain||!run.answers[index])return;
@@ -403,13 +417,11 @@ function bind(p,answer) {
     selection=b.dataset.pick;
     app().querySelectorAll('[data-pick]').forEach(c=>{c.setAttribute('aria-pressed',String(c.dataset.pick===selection));c.closest('.run-card').classList.toggle('selected',c.dataset.pick===selection);});
     document.querySelector('#run-selection-label').textContent=p.candidates.find(c=>c.id===selection).name;document.querySelector('#run-lock').disabled=false;
-    // Without rerolls the lock bar appears only once there is a choice. Keep
-    // the chosen card clear of it.
-    const lock=document.querySelector('.run-lock');
-    if(lock?.classList.contains('is-awaiting')) {
-      lock.classList.remove('is-awaiting');
-      const bar=lock.getBoundingClientRect(),card=b.getBoundingClientRect();
-      if(card.bottom>bar.top&&card.top<bar.top)window.scrollBy({top:card.bottom-bar.top+8,behavior:'smooth'});
+    const firstChoice=lock.classList.contains('is-awaiting');
+    lock.classList.remove('is-awaiting');
+    if(firstChoice||innerWidth<=600){
+      const bar=reserveLockSpace(lock),card=b.closest('.run-card').getBoundingClientRect();
+      if(card.bottom>bar.top)window.scrollBy({top:card.bottom-bar.top+8,behavior:'smooth'});
     }
   });
   app().querySelectorAll('[data-reroll]').forEach(b=>b.onclick=()=>mutate('reroll',{type:b.dataset.reroll}));
@@ -642,7 +654,7 @@ function renderResult() {
   bindSharePanel();
   async function addScore(source) {
     const id=run.id;
-    const growth=await import('./growth.mjs?v=50');
+    const growth=await import('./growth.mjs?v=51');
     if(run?.id!==id||run.day!==gameDateKey()){syncResultClock();return;}
     return growth.renderAccount({validateDailyRunId:id,source});
   }
@@ -790,8 +802,8 @@ function renderLoadFailure(error,isBoard) {
     const signedIn=hasAccountSession();
     const friendSignIn=!signedIn&&sharedRunInvitationId(location.href);
     app().innerHTML=`<section class="message-card"><h1>${premium?'Elite practice':signedIn?'Practice access':'Keep drafting with a free account'}</h1><p>${esc(error.message)}</p>${premium?'<p>Elite membership includes custom sets and unlimited Cube practice.</p>':''}<div class="button-row">${premium&&!friendSignIn?'<button class="button primary" id="practice-membership">'+(signedIn?'Become Elite':'Sign in to become Elite')+'</button>':''}${friendSignIn||!premium&&!signedIn?'<button class="button primary" id="practice-account">'+(friendSignIn?'Sign in to play this run':'Sign in or create an account')+'</button>':''}<a class="button secondary" href="./">Back to Dailies</a></div></section>`;
-    document.querySelector('#practice-membership')?.addEventListener('click',async()=>{(await import('./growth.mjs?v=50')).beginEliteUpgrade({source:'practice_gate'});});
-    document.querySelector('#practice-account')?.addEventListener('click',async()=>{(await import('./growth.mjs?v=50')).renderAccount({sharedRunId:sharedRunInvitationId(location.href),source:'practice_gate'});});return;
+    document.querySelector('#practice-membership')?.addEventListener('click',async()=>{(await import('./growth.mjs?v=51')).beginEliteUpgrade({source:'practice_gate'});});
+    document.querySelector('#practice-account')?.addEventListener('click',async()=>{(await import('./growth.mjs?v=51')).renderAccount({sharedRunId:sharedRunInvitationId(location.href),source:'practice_gate'});});return;
   }
   const params=new URLSearchParams(location.search);
   if(!params.has('run')&&(params.has('shared')||params.has('challenge'))&&[400,404,410].includes(error.status)) {
