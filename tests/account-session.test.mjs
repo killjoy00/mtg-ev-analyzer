@@ -241,3 +241,14 @@ test('the browser session read refreshes cookies and never fails because of it',
   assert.match(body,/try \{refresh=await browserSessionRefresh\(request,query,auth\);\}\s*catch/);
   assert.match(body,/return withRefreshedAccountCookies\(response,refresh\);/);
 });
+
+test('renewed is a real boolean when production returns raw text rows',async()=>{
+  // The growth function reads with Neon-Raw-Text-Output, so EXISTS arrives as
+  // 't' or 'f'. A truthy 'f' logged a renewal on every request.
+  const text=renewed=>async()=>({rows:[{session_hash:digest(LIVE),csrf_hash:digest(CSRF),expires_at:'2099-01-01 00:00:00+00',
+    user_id:'11111111-1111-4111-8111-111111111111',email:'qa@example.invalid',name:'QA',renewed}]});
+  for(const [raw,expected] of [['f',false],['t',true],[false,false],[true,true],[undefined,false]]) {
+    assert.equal((await accountSession(request(accountCookie(LIVE)),text(raw))).renewed,expected,'cookie '+raw);
+    assert.equal((await accountSession(request(null,{headers:{'x-pack1-mobile-account':LIVE}}),text(raw))).renewed,expected,'mobile '+raw);
+  }
+});
