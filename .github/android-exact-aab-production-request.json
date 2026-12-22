@@ -1,12 +1,12 @@
 {
   "operation": "upload-exact-android-aab-production",
-  "reason": "Owner explicitly authorized the updated Pack One Android 1.0 client in Production with campaign delivery off. Promote versionCode 101500 from protected signing run 50560367523, exact-main RC 50558391419. Internal run 50563252800 verified committed track and emulator acceptance for the same bundle. Keep current countries, testers, billing, consent and AdMob. No new SDK or third-party transfer. Retain submitted Data Safety evidence 46507333785. No rebuild or iOS operation.",
-  "source_run_id": 50560367523,
-  "source_artifact_id": 17340220137,
-  "source_sha": "2f77312f4bcd4ff25df84da14e647ceae5db7b5b",
+  "reason": "Owner authorized Pack One Android 1.0 Production with Flashback leaderboards. Promote version code 101505 from signing run 51167808611 and exact-main RC 51163054047. Internal Testing run 51174249194 verified the committed track, app signing, live links and emulator check. Keep current countries, testers, consent, billing, AdMob and campaign settings. No new SDK or data collection changes. Retain Data Safety evidence 46507333785. No rebuild or iOS operation.",
+  "source_run_id": 51167808611,
+  "source_artifact_id": 17596231630,
+  "source_sha": "6c480314268c9e06e376b97ddb99fbe46d14ee4b",
   "artifact_name": "pack-one-play-signed-aab",
-  "artifact_digest": "sha256:62d598735ce2acb925e951683dd2b6d81381c7e627c68ad8113a094db839e908",
-  "version_code": 101500,
+  "artifact_digest": "sha256:125218509ac548feef22c3f9c5ecf288871cdc3c823214096e5bfdb59d4e5891",
+  "version_code": 101505,
   "track": "production",
   "data_safety_run_id": 46507333785
 }
