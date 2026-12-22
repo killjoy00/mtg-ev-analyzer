@@ -1,4 +1,4 @@
 {
   "operation": "upload-testflight-app-store-eligible",
-  "reason": "Owner authorized Pack One iOS 1.9.2 for distribution, replacing 101557. Flashback Draft leaderboards and final standings. Require successful exact-main RC 51163054047 at b786bc994da45d55d00f56eb9a349ee176374b85 (#2272) before merge. Keep campaign delivery off. Preserve signing, privacy, consent, billing and AdMob settings. Verify VALID, APP_STORE_ELIGIBLE and internal TestFlight distribution. Attach to the editable iOS 1.9.2 version. Do not submit to App Review in this step or change tester groups."
+  "reason": "Sign and upload Pack One iOS 1.9.2 with Flashback leaderboards. Previous signing run 51167808378 could not acquire a Mac before timeout. No upload started. Exact-main RC 51163054047 passed for b786bc994da45d55d00f56eb9a349ee176374b85, with no subsequent mobile source changes. Keep campaign delivery off. Preserve billing, consent, privacy and AdMob settings. Verify VALID, APP_STORE_ELIGIBLE, existing internal TestFlight distribution and attachment to 1.9.2. Do not submit to App Review or change testers in this step."
 }
