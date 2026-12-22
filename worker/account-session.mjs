@@ -42,6 +42,9 @@ const sessionLookup=columns=>`WITH found AS MATERIALIZED (
       coalesce((SELECT expires_at FROM renewed),f.current_expires_at) expires_at,
       EXISTS(SELECT 1 FROM renewed) renewed
     FROM found f`;
+// Production reads rows as raw text, where a boolean arrives as 't' or 'f'
+// (and 'f' is truthy). Normalize at the source so callers get a real boolean.
+const sqlTrue=value=>value===true||value==='t'||value==='true';
 const SAFE_METHODS=new Set(['GET','HEAD','OPTIONS']);
 
 export const digest=value=>createHash('sha256').update(String(value||'')).digest('hex');
@@ -112,7 +115,7 @@ export async function accountSession(request,query,{required=true,allowLegacy=tr
           throw Object.assign(Error('Account request could not be verified.'),{status:403,accountCsrfReason:reason});
         }
       }
-      return {...account,source:'cookie'};
+      return {...account,renewed:sqlTrue(account.renewed),source:'cookie'};
     }
     // A cookie that matches no row carries no information. It is HttpOnly, so a
     // browser holding a revoked or expired one cannot clear it, and treating it
@@ -126,7 +129,7 @@ export async function accountSession(request,query,{required=true,allowLegacy=tr
     const result=await query(sessionLookup(['session_hash']),[digest(mobile)]);
     const account=result.rows[0];
     if(!account)throw Object.assign(Error('Account session expired.'),{status:401,accountSessionReason:'mobile_expired'});
-    return {...account,source:'mobile'};
+    return {...account,renewed:sqlTrue(account.renewed),source:'mobile'};
   }
 
   if(allowLegacy) {
