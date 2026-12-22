@@ -4,7 +4,7 @@ import type { DailyEnvironment } from '@/src/api/draftRun';
 export const DAILY_ENVIRONMENTS: readonly DailyEnvironment[] = ['mixed', 'latest', 'powered-cube'];
 
 // The Flashback Draft is an extra Daily that the server lists only on
-// its scheduled days. It is never a leaderboard or Practice environment.
+// its scheduled days. It has its own event leaderboard and no Practice mode.
 export const FLASHBACK_ENVIRONMENT = 'flashback';
 
 type FlashbackListing = { day?: string; flashback?: { environment: string; set_id?: string; title: string } | null };

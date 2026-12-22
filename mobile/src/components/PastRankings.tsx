@@ -75,7 +75,7 @@ export function PastRankings({ loadPage }: {
       <Text style={styles.title}>{row.name || dateLabel(row.start_date) + ' – ' + dateLabel(row.end_date)}</Text>
       {row.name ? <Text style={styles.meta}>{dateLabel(row.start_date)} – {dateLabel(row.end_date)}</Text> : null}
       {period === 'flashback' ? <View style={styles.tabs}>
-        <View style={styles.rank}><Text style={styles.title}>#{row.standings[0]?.rank?.toLocaleString()}</Text><Text style={styles.meta}>Final rank</Text></View>
+        <View style={styles.rank}><Text style={styles.title}>{"#"+row.standings[0]?.rank?.toLocaleString()}</Text><Text style={styles.meta}>Final rank</Text></View>
         <View style={styles.rank}><Text style={styles.title}>{row.standings[0]?.score?.toFixed(1)}</Text><Text style={styles.meta}>Score</Text></View>
         <View style={styles.rank}><Text style={styles.title}>{row.standings[0]?.days}</Text><Text style={styles.meta}>Days played</Text></View>
       </View> : <View style={styles.tabs}>{formats.map(format => {
