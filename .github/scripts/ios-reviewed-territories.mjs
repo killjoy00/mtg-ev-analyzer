@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 // The owner authorized this update in the app's existing storefronts.
 // This is a read-only precondition. There is no availability write path.
 export function territoryFingerprint(request,inventory,available){
-  if(request.version!=='1.9.1'||request.build!=='101557'||
+  if(request.version!=='1.9.2'||request.build!=='101565'||
      !['submit','status','release'].includes(request.operation))
     throw Error('Unexpected storefront verification target.');
   const all=new Set(inventory);

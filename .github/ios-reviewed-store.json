@@ -1,6 +1,6 @@
 {
   "operation": "submit",
-  "version": "1.9.1",
-  "build": "101557",
-  "reason": "Owner approved retaining all 83 existing storefronts for iOS 1.9.1 build 101557 after read-only verification 50632810825. Submit the exact verified TestFlight build from 50560367573 for App Review using manual release. Do not change storefronts or turn on campaigns. Record the territory digest for release verification."
+  "version": "1.9.2",
+  "build": "101565",
+  "reason": "Submit the verified Pack One iOS 1.9.2 build 101565 from TestFlight run 51174587097 for App Review with manual release. Keep all 83 existing storefronts and record their digest. Do not change availability or campaign delivery."
 }

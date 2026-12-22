@@ -6,9 +6,9 @@ import {readTestFlightDistribution} from './testflight-distribution.mjs';
 import {readSponsorshipRelease} from '../../scripts/sponsorship-release-control.mjs';
 
 const app='6814318676';
-const version='1.9.1';
+const version='1.9.2';
 const disclosure='Pack One supports contextual sponsorships on the Daily home screen, results and leaderboards. No direct sponsor campaign is active in this submission. When booked, the Daily header identifies the sponsor. The information button on the banner and result card explains selection and provides an email reporting option. Paid ad-free members do not see these placements. Sponsors have no role in card choices or scoring. There is no new advertising SDK.';
-const whatsNew='Profile dates are easier to read. You may also see a sponsor on the Dailies screen, results and leaderboards. Your picks and scores work the same way.';
+const whatsNew='Each Flashback Draft has its own leaderboard. Your best three Daily scores count for the whole event. When it ends, you can find your final rank under Past rankings in My Pack One.';
 function check(condition,reason){if(!condition)throw Error(reason);}
 function id(row){
   check(typeof row?.id==='string'&&/^[a-zA-Z0-9-]+$/.test(row.id),'Missing provider reference.');
@@ -26,7 +26,7 @@ export function validateRequest(r){
   check(r&&Object.keys(r).sort().join(',')===keys&&
     (!pinned||typeof r.territory_digest==='string'&&/^[a-f0-9]{64}$/.test(r.territory_digest))&&
     ['submit','release','status'].includes(r.operation)&&r.version===version&&
-    typeof r.build==='string'&&/^\d{6,9}$/.test(r.build)&&Number(r.build)>101553&&
+    typeof r.build==='string'&&/^\d{6,9}$/.test(r.build)&&Number(r.build)>101557&&
     typeof r.reason==='string'&&r.reason.trim().length>=30,'Invalid exact-build request.');
 }
 export async function run(r,api){

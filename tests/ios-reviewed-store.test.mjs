@@ -5,16 +5,16 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {run,validateRequest,reviewedStoreRequest} from '../.github/scripts/ios-reviewed-store.mjs';
 
-const request={version:'1.9.1',build:'199999',operation:'submit',reason:'Synthetic exact build for mocked release tests.'};
+const request={version:'1.9.2',build:'199999',operation:'submit',reason:'Synthetic exact build for mocked release tests.'};
 const file='.github/ios-reviewed-store.json';
 test('only the reviewed train and an exact replacement build are accepted',()=>{
   if(existsSync(file))validateRequest(JSON.parse(readFileSync(file,'utf8')));
-  for(const patch of [{operation:'auto'},{version:'1.9'},{build:'101553'},{build:199999},{reason:''},{url:'other'}])
+  for(const patch of [{operation:'auto'},{version:'1.9'},{build:'101557'},{build:199999},{reason:''},{url:'other'}])
     assert.throws(()=>validateRequest({...request,...patch}));
 });
 function fixture({build=request.build,state='PREPARE_FOR_SUBMISSION',wrong=false,extra=false,active=false,swap=false,draft=false}={}){
   const writes=[];
-  const version={id:'version',attributes:{platform:'IOS',versionString:'1.9.1',appVersionState:state,releaseType:'MANUAL'}};
+  const version={id:'version',attributes:{platform:'IOS',versionString:'1.9.2',appVersionState:state,releaseType:'MANUAL'}};
   const detail={id:'detail',attributes:{contactEmail:'fixture',contactPhone:'fixture',notes:'Preserve this'}};
   const loc={id:'local',attributes:{locale:'en-US'}};
   const item={attributes:{state:'READY_FOR_REVIEW'},relationships:{appStoreVersion:{data:{id:'version'}}}};
@@ -30,7 +30,7 @@ function fixture({build=request.build,state='PREPARE_FOR_SUBMISSION',wrong=false
       return {};
     }
     if(route.endsWith('/build'))return {data:{id:swap&&++reads>=3?'other':'build',attributes:{
-      version:wrong?'101553':build,processingState:'VALID',buildAudienceType:'APP_STORE_ELIGIBLE'}}};
+      version:wrong?'101557':build,processingState:'VALID',buildAudienceType:'APP_STORE_ELIGIBLE'}}};
     if(route.endsWith('/appStoreVersions'))return {data:[version]};
     if(route.endsWith('/version'))return {data:version};
     if(route.endsWith('/buildBetaDetail'))return {data:{attributes:{internalBuildState:'IN_BETA_TESTING'}}};
@@ -77,7 +77,7 @@ import {territoryFingerprint} from '../.github/scripts/ios-reviewed-territories.
 test('preserve current storefronts including US and Canada and pin the set for manual release',()=>{
   const all=['USA','CAN',...Array.from({length:173},(_,i)=>'Z'+String.fromCharCode(65+Math.floor(i/26),65+i%26))];
   const selected=all.slice(0,83);
-  const submit={...request,build:'101557'};
+  const submit={...request,build:'101565'};
   const digest=territoryFingerprint(submit,all,selected);
   const release={...submit,operation:'release',territory_digest:digest};
   validateRequest(release);
@@ -99,7 +99,7 @@ test('reviewed iOS status and release leave an approved website campaign running
   const env={GITHUB_REF:'refs/heads/main',GITHUB_EVENT_NAME:'push',GITHUB_REPOSITORY:'killjoy00/mtg-ev-analyzer'};
   const mode='.github/sponsorship-delivery.json';
   const web={mode:'web-only',owner_approval:'Approved fixture',web_release:'Website fixture'};
-  const release={...request,build:'101557',operation:'release',territory_digest:'a'.repeat(64)};
+  const release={...request,build:'101565',operation:'release',territory_digest:'a'.repeat(64)};
   const submit={...request,build:release.build};
   const read=()=>reviewedStoreRequest(env,root);
   write('mobile/store-release.json',{appStoreVersion:release.version});
