@@ -8,7 +8,7 @@ import { liveShort } from '../scripts/shorts-v2/live.mjs';
 import { NANO_VOICE } from '../scripts/shorts-v2/plan.mjs';
 import {
   originalVideo,
-  publiclyVisible,
+  publicVisibility,
   publishTiktok,
   tiktokCaption,
   tiktokLink,
@@ -110,7 +110,7 @@ test('caption identifies the edition and states AI narration', () => {
 
 test('posts once with both disclosures, and later runs only read it back', async () => {
   const w = world();
-  assert.deepEqual(await w.run(), { status: 'posted', url: link, public: true });
+  assert.deepEqual(await w.run(), { status: 'posted', url: link, public: 'confirmed' });
   assert.deepEqual(w.posts[0].metadata, {
     __typename: 'TiktokPostMetadata', isAiGenerated: true, isBrandOrganic: true, isBrandedContent: false,
   });
@@ -171,9 +171,9 @@ test('the wrong profile or a missing original stops before upload', async () => 
 
 test('a sent post without a link is recorded, and a later run reports the link', async () => {
   const w = world({ linkReady: false });
-  assert.deepEqual(await w.run(), { status: 'posted', url: null, public: false });
+  assert.deepEqual(await w.run(), { status: 'posted', url: null, public: null });
   w.posts[0].externalLink = link;
-  assert.deepEqual(await w.run(), { status: 'already-posted', url: link, public: true });
+  assert.deepEqual(await w.run(), { status: 'already-posted', url: link, public: 'confirmed' });
 });
 
 const sponsor = { channels: ['youtube'], credit: 'Sponsored by Fictional Cards', digest: 'c'.repeat(64) };
@@ -209,8 +209,12 @@ test('public links must belong to the Pack One profile', async () => {
   assert.equal(tiktokLink(link + '?x=1'), link);
   for (const bad of [null, 'nope', 'https://www.tiktok.com/@other/video/1', 'https://evil.test/@pack.one46/video/1'])
     assert.equal(tiktokLink(bad), null);
-  assert.equal(await publiclyVisible(link, async () => Response.json({ author_url: 'https://www.tiktok.com/@other' })), false);
-  assert.equal(await publiclyVisible(link, async () => new Response('', { status: 404 })), false);
+  const lookup = (response) => publicVisibility(link, async () => response());
+  assert.match(await lookup(() => Response.json({ author_url: 'https://www.tiktok.com/@other' })), /another profile, @other/);
+  assert.match(await lookup(() => new Response('', { status: 404 })), /HTTP 404/);
+  assert.match(await lookup(() => new Response('<html>')), /did not return JSON/);
+  assert.match(await lookup(() => Response.json({ message: 'provider detail' })), /named no profile\)$/);
+  assert.match(await lookup(() => { throw Error('provider detail'); }), /did not respond\)$/);
 });
 
 test('the TikTok step runs last, after YouTube, without other channels’ credentials', () => {
