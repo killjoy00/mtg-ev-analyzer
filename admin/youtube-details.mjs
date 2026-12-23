@@ -4,7 +4,10 @@ const fmt=value=>value==null||!Number.isFinite(Number(value))?'Unavailable':Numb
 const pct=value=>value==null||!Number.isFinite(Number(value))?'Unavailable':Number(value).toFixed(1)+'%';
 const reportDate=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)?new Date(value+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'}):'Unavailable';
 const reportTime=value=>value&&Number.isFinite(Date.parse(value))?new Date(value).toLocaleString('en-US',{timeZone:'America/Los_Angeles',month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'}):null;
-const formats={debate:'Debate Short',featured_v1:'Earlier featured Short',daily_generic:'Generic 10-second Short',other:'Other'};
+const formats={debate:'Debate Short',featured_v1:'Earlier featured Short',daily_generic:'Generic 10-second Short',motion:'Motion Short',narrated:'Narrated Short',other:'Other'};
+const checkpoint=p=>p==='end'?'Still watching near the end':'Still watching at '+p;
+// Left out means the Short ends before the checkpoint; null means YouTube has not reported it.
+const kept=(retention,p)=>!retention?'Unavailable':p in retention?pct(retention[p]):'N/A';
 export function youtubeReportMarkup(data){
   if(!data?.configured)return '<p class="muted">YouTube Analytics is not connected.</p>';
   if(data.error)return '<p class="error" role="alert">'+esc(data.error)+'</p>';
@@ -16,7 +19,7 @@ export function youtubeReportMarkup(data){
   const detailed=videos.map(v=>'<tr><th>'+esc(String(v.published_at||'').slice(0,10))+'<small>'+title(v)+'</small></th>'+
     '<td>'+esc(formats[v.format]||v.format||'Other')+'</td><td>'+fmt(v.views)+'</td>'+
     '<td>'+fmt(v.engaged_views)+'</td><td>'+esc(v.average_view_seconds==null?'Unavailable':fmt(v.average_view_seconds)+'s')+'</td>'+
-    '<td>'+pct(v.average_view_pct)+'</td>'+points.map(p=>'<td>'+esc(v.retention?pct(v.retention[p]):'N/A')+'</td>').join('')+
+    '<td>'+pct(v.average_view_pct)+'</td>'+points.map(p=>'<td>'+esc(kept(v.retention,p))+'</td>').join('')+
     '<td>'+fmt(v.likes)+'</td><td>'+fmt(v.shares)+'</td><td>'+fmt(v.subscribers_gained)+'</td></tr>').join('');
   const updated=reportTime(data.generated_at);
   const latest=data.latest_channel_day;
@@ -27,7 +30,7 @@ export function youtubeReportMarkup(data){
     '<p class="subpage-help">'+freshness+' Latest '+Math.min(15,videos.length)+' uploads. Open the full report for processed Analytics totals.</p>'+
     '<details class="admin-method" id="youtube-full-report"><summary>Full YouTube report: watch time and subscribers ('+videos.length+' Shorts)</summary>'+
     '<div class="scroll"><table><thead><tr><th>Published / Short</th><th>Format</th><th>Analytics views</th><th>Engaged views</th><th>Average watch time</th><th>Average watched</th>'+
-    points.map(p=>'<th>Still watching at '+esc(p)+'</th>').join('')+
+    points.map(p=>'<th>'+esc(checkpoint(p))+'</th>').join('')+
     '<th>Analytics likes</th><th>Shares</th><th>Subscribers gained</th></tr></thead><tbody>'+detailed+'</tbody></table></div>'+
-    '<p class="subpage-help">The watch-time checkpoints apply to 20-second debate Shorts; other formats show N/A. Engaged views may be unavailable if YouTube does not return them. Analytics request: '+esc(reportDate(data.since))+' – '+esc(reportDate(data.until))+'. Requested dates are not proof that every day has been processed.</p></details>';
+    '<p class="subpage-help">N/A means the Short ends before that point. Rewatching can push a checkpoint above 100%. Engaged views may be unavailable if YouTube does not return them. Analytics request: '+esc(reportDate(data.since))+' – '+esc(reportDate(data.until))+'. Requested dates are not proof that every day has been processed.</p></details>';
 }

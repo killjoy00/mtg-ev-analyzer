@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {youtubeReport,shortFormat,youtubeReportConfigured,clearYoutubeReportCache} from '../worker/youtube-report.mjs';
+import {youtubeReport,shortFormat,durationSeconds,youtubeReportConfigured,clearYoutubeReportCache} from '../worker/youtube-report.mjs';
 
 const env={PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID:'client',PACKONE_YOUTUBE_ANALYTICS_CLIENT_SECRET:'secret',
  PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN:'refresh'};
@@ -12,7 +12,7 @@ const uploads=[
  {id:'legacyCCCCC',title:'3-Way MTG Draft Split: X vs Y vs Z | Pack One #Shorts',at:'2026-10-25T15:00:00Z'},
  {id:'ancientDDDD',title:'Which Would You Draft? Old #Shorts',at:'2026-08-01T15:00:00Z'},
 ];
-function google({fullMetrics=true,failToken=false,failStats=false,failAnalytics=false}={}) {
+function google({fullMetrics=true,durations=true,failToken=false,failStats=false,failAnalytics=false}={}) {
  const calls=[];
  const fetcher=async(url,options={})=>{
   const u=new URL(url);calls.push(u.pathname+(u.searchParams.get('metrics')?'?'+u.searchParams.get('metrics'):''));
@@ -25,12 +25,13 @@ function google({fullMetrics=true,failToken=false,failStats=false,failAnalytics=
   if(u.pathname==='/youtube/v3/channels')return json({items:[{contentDetails:{relatedPlaylists:{uploads:'UUpack'}}}]});
   if(u.pathname==='/youtube/v3/playlistItems')return json({items:uploads.map(v=>({snippet:{title:v.title,publishedAt:v.at},contentDetails:{videoId:v.id,videoPublishedAt:v.at}}))});
   if(u.pathname==='/youtube/v3/videos') {
-   assert.equal(u.searchParams.get('part'),'statistics');
+   assert.equal(u.searchParams.get('part'),'statistics,contentDetails');
+   const length=duration=>durations?{contentDetails:{duration}}:{};
    assert.equal(u.searchParams.get('id'),'debateAAAAA,genericBBBB,legacyCCCCC');
    if(failStats)return json({error:'private details'},503);
    return json({items:[
-     {id:'debateAAAAA',statistics:{viewCount:'1052',likeCount:'42'}},
-     {id:'genericBBBB',statistics:{viewCount:'0',likeCount:'0'}},
+     {id:'debateAAAAA',statistics:{viewCount:'1052',likeCount:'42'},...length('PT20S')},
+     {id:'genericBBBB',statistics:{viewCount:'0',likeCount:'0'},...length('PT10S')},
      {id:'legacyCCCCC',statistics:{viewCount:'2'}},
    ]});
   }
@@ -50,7 +51,7 @@ function google({fullMetrics=true,failToken=false,failStats=false,failAnalytics=
     rows:[['debateAAAAA',...metrics.map(m=>value[m])],['genericBBBB',...metrics.map(m=>Math.round(value[m]/4))]]});
   }
   if(u.pathname==='/v2/reports'&&u.searchParams.get('dimensions')==='elapsedVideoTimeRatio') {
-   assert.equal(u.searchParams.get('filters'),'video==debateAAAAA','retention is one video per request');
+   assert.match(u.searchParams.get('filters'),/^video==(debateAAAAA|genericBBBB)$/,'retention is one video per request');
    return json({rows:Array.from({length:100},(_,i)=>[(i+1)/100,1-(i+1)/200])});
   }
   throw Error('unexpected '+u.href);
@@ -62,10 +63,14 @@ test('formats come from the titles each publisher generates',()=>{
  assert.equal(shortFormat('Which Would You Draft? Web Up vs Thor #Shorts'),'debate');
  assert.equal(shortFormat('3-Way MTG Draft Split: A vs B | Pack One #Shorts'),'featured_v1');
  assert.equal(shortFormat('Today\'s MTG Draft Pick | Pack One Oct 27, 2026 #Shorts'),'daily_generic');
+ assert.equal(shortFormat('Reality Fracture · P1P7 | A close three-way pick #Shorts'),'motion');
+ assert.equal(shortFormat('Reality Fracture · P1P7 | What would you pick? #Shorts'),'motion');
+ assert.equal(shortFormat('72 of 97 missed this pick | Star Trek · P1P7 #Shorts'),'narrated');
+ assert.equal(shortFormat('Would you pass the favorite? | Reality Fracture · P1P1 #Shorts'),'narrated');
  assert.equal(shortFormat('What Would You Take? Real Reality Fracture Trophy Draft | Pack One #Shorts'),'other');
 });
 
-test('reports recent Shorts by format with engaged views and debate retention',async()=>{
+test('reports recent Shorts by format with engaged views and retention for every video',async()=>{
  clearYoutubeReportCache();
  const {fetcher}=google();
  const report=await youtubeReport({env,fetcher,now,useCache:false});
@@ -75,8 +80,10 @@ test('reports recent Shorts by format with engaged views and debate retention',a
   'uploads older than 60 days are left out');
  const debate=report.videos[0];
  assert.equal(debate.views,1000);assert.equal(debate.engaged_views,620);assert.equal(debate.average_view_pct,65);
- assert.deepEqual(debate.retention,{'3s':92.5,'9s':77.5,'15s':62.5});
- assert.equal(report.videos[1].retention,null,'retention points describe the debate format only');
+ assert.deepEqual(debate.retention,{'3s':92.5,'9s':77.5,'15s':62.5,end:52.5});
+ assert.deepEqual(report.videos[1].retention,{'3s':85,'9s':55,end:52.5},'checkpoints use real seconds and skip any past the end');
+ assert.equal(report.videos[2].retention,null,'no analytics row means no retention request');
+ assert.deepEqual(report.retention_points,['3s','9s','15s','end']);
  assert.equal(debate.lifetime_views,1052);
  assert.equal(debate.lifetime_likes,42);
  assert.equal(report.videos[1].lifetime_views,0,'provider-reported zero stays zero');
@@ -87,6 +94,31 @@ test('reports recent Shorts by format with engaged views and debate retention',a
  assert.deepEqual(report.latest_channel_day,{day:'2026-11-08',views:23});
  assert.equal(report.statistics_available,true);
  assert.equal(report.analytics_available,true);
+});
+
+test('every auto-generated Short gets retention, whatever its title',async()=>{
+ const {liveShort}=await import('../scripts/shorts-v2/live.mjs');
+ const {CASTER_VOICE,NANO_VOICE}=await import('../scripts/shorts-v2/plan.mjs');
+ const {examples}=JSON.parse(readFileSync('tests/fixtures/social-debate-seven-real.json','utf8'));
+ for(const f of examples)for(const voice of [CASTER_VOICE,NANO_VOICE]){
+  const {title}=liveShort({...f,publication_day:'2026-12-24'},{},'2026-12-24',voice).youtube;
+  assert.equal(shortFormat(title),'narrated',title);
+ }
+ const original=uploads[0].title;
+ try{
+  for(const title of ['72 of 97 missed this pick | Star Trek · P1P7 #Shorts','A format nobody has invented yet']){
+   uploads[0].title=title;
+   const report=await youtubeReport({env,fetcher:google().fetcher,now,useCache:false});
+   assert.equal(report.videos[0].retention['3s'],92.5,title);
+  }
+ }finally{uploads[0].title=original;}
+});
+
+test('a missing duration leaves timed checkpoints unavailable instead of guessing',async()=>{
+ const report=await youtubeReport({env,fetcher:google({durations:false}).fetcher,now,useCache:false});
+ assert.equal(report.videos[0].duration_seconds,null);
+ assert.deepEqual(report.videos[0].retention,{'3s':null,'9s':null,'15s':null,end:52.5});
+ assert.deepEqual(['PT30S','PT1M2S','PT1H','PT0S','P1D','',null].map(durationSeconds),[30,62,3600,null,null,null,null]);
 });
 
 test('falls back to basic metrics when YouTube rejects the fuller set',async()=>{

@@ -27,20 +27,24 @@ test('habits details safely escape campaign names',()=>{
  assert.match(markup,/&lt;img/);
 });
 
-test('YouTube detail keeps format, view seconds, debate retention checkpoints, shares and subscribers',()=>{
+test('YouTube detail keeps format, view seconds, retention checkpoints, shares and subscribers',()=>{
  const markup=youtubeReportMarkup({configured:true,generated_at:'2026-11-22T18:00:00Z',
-  engaged_views_available:true,retention_points:['3s','9s','15s'],
+  engaged_views_available:true,retention_points:['3s','9s','15s','end'],
   videos:[{published_at:'2026-11-22',title:'Which Would You Draft?',format:'debate',views:1000,engaged_views:620,
     average_view_seconds:13,average_view_pct:65,likes:40,shares:5,subscribers_gained:3,
-    retention:{'3s':92.5,'9s':77.5,'15s':62.5}}]});
+    retention:{'3s':92.5,'9s':77.5,'15s':62.5,end:52.5}},
+   {title:'72 of 97 missed this pick',format:'narrated',views:5,retention:{'3s':81,'9s':null,end:104.2}}]});
+ assert.ok(markup.includes('Narrated Short'));
+ assert.match(markup,/<th>Still watching at 15s<\/th><th>Still watching near the end<\/th>/);
+ assert.match(markup,/<td>81\.0%<\/td><td>Unavailable<\/td><td>N\/A<\/td><td>104\.2%<\/td>/,'not reported and past the end stay distinct');
  for(const term of ['Debate Short','13s','92.5%','77.5%','62.5%','Subscribers gained','Shares','3','Full YouTube report','2026-11-22','Lifetime views','Analytics views','not a real-time today count'])
   assert.ok(markup.includes(term),term);
 });
-test('YouTube fallback does not invent engaged views or retention for generic Shorts',()=>{
+test('YouTube fallback does not invent engaged views or missing retention',()=>{
  const markup=youtubeReportMarkup({configured:true,engaged_views_available:false,retention_points:['3s'],
   videos:[{title:'Short <script>',format:'daily_generic',views:7,engaged_views:null,average_view_seconds:null,retention:null}]});
  assert.ok(markup.includes('Unavailable'));
- assert.ok(markup.includes('N/A'));
+ assert.match(markup,/<td>Unavailable<\/td><td>Unavailable<\/td><td>Unavailable<\/td><td>Unavailable<\/td>/);
  assert.ok(!markup.includes('<script>'));
  assert.ok(markup.includes('&lt;script&gt;'));
 });
