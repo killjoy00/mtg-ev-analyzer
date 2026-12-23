@@ -22,6 +22,7 @@ import {resolve} from 'node:path';
 const REPO='killjoy00/mtg-ev-analyzer';
 export const MOTION_CACHE='artifacts/social-motion-cache';
 export const MOTION_OUT='artifacts/social-motion-daily';
+export const FAN_CONTENT_NOTICE='Pack One is unofficial Fan Content permitted under the Wizards Fan Content Policy and is not approved or endorsed by Wizards.';
 const HISTORY_DAYS=30;
 const keyPrefix='packone-motion-plan-v1:';
 const dayAgo=(day,n)=>new Date(Date.parse(checkedFeatureDay(day)+'T12:00:00Z')-n*86400000).toISOString().slice(0,10);
@@ -203,13 +204,13 @@ export async function revealMotionQuestion(fetcher,session,data,{now=new Date(),
  const ref={uri:q.uri,cid:q.cid};
  return publishPost(fetcher,session,{rkey:motionRkey(day,true),record:{text:p.reply,facets:debateFacets(p.reply,{url:debateLink('bluesky')}),langs:['en'],reply:{root:ref,parent:ref}}});
 }
-async function checkLive(env,now,fetcher){
+export async function checkLive(env,now,fetcher){
  if(env.GITHUB_REF!=='refs/heads/main'||env.GITHUB_REPOSITORY!==REPO||
     !(env.GITHUB_EVENT_NAME==='schedule'||env.MANUAL_LIVE==='true'))throw Error('Motion posting requires current main and a live trigger');
  if(env.SOURCE_PACIFIC_DAY&&env.SOURCE_PACIFIC_DAY!==pacificDay(now))throw Error('Stale motion dispatch');
  await assertCurrentLivePublisher({env,fetchImpl:fetcher});
 }
-export async function publishMotion({env=process.env,now=new Date(),fetcher=fetch,read=readFile,rowsFor}={}){
+export async function publishMotion({env=process.env,now=new Date(),fetcher=fetch,read=readFile,rowsFor,onYoutube=async()=>{}}={}){
  const day=pacificDay(now);
  if(!motionEnabled(env,day))return {skipped:true,reason:'disabled'};
  await checkLive(env,now,fetcher);
@@ -248,15 +249,16 @@ export async function publishMotion({env=process.env,now=new Date(),fetcher=fetc
    const fingerprint=receiptRecord(data,sponsor).publication_digest;
    const paid=Boolean(socialCreditFor(sponsor,'youtube'));
    const claim=await receipts.claim(slot,key,paid?fingerprint:null);
-   if(claim.alreadyPosted)done.push({channel:'youtube',status:'already-posted'});
+   if(claim.alreadyPosted){done.push({channel:'youtube',status:'already-posted'});await onYoutube('already-posted');}
    else{
     let posted;
     const metadata=featuredYoutubeMetadata(data.feature);
     const youtube=data.short?.youtube??data.plan.youtube;
     metadata.snippet.title=youtube.title;
-    metadata.snippet.description=youtube.description+'\n\nPack One is unofficial Fan Content permitted under the Wizards Fan Content Policy and is not approved or endorsed by Wizards.';
+    metadata.snippet.description=youtube.description+'\n\n'+FAN_CONTENT_NOTICE;
     try{posted=await uploadVideo({accessToken:token,day:slot,bytes:video,fetchImpl:fetcher,metadata:creditedYoutubeMetadata(metadata,sponsor)});}
     catch(e){if(e.refused)await receipts.markFailed(slot,key,claim).catch(()=>{});throw e;}
+    await onYoutube('posted'); // These exact bytes are now the edition's original.
     const verified=posted.visibility==='public'&&(!paid||posted.paid_promotion===true);
     await receipts.markPosted(slot,key,claim,verified?fingerprint:null);
     if(socialCreditFor(sponsor,'youtube')&&posted.paid_promotion!==true)throw Error('YouTube did not verify the paid-promotion declaration; receipt retained to prevent duplicate upload.');
@@ -328,7 +330,9 @@ async function cli(){
   }
   catch(error){if(sponsor)throw Error('Sponsored motion media failed its rendering or layout validation.');throw error;}
  }
- if(mode==='publish')return publishMotion();
+ if(mode==='publish')return publishMotion({onYoutube:async status=>{
+  if(process.env.GITHUB_OUTPUT)await appendFile(process.env.GITHUB_OUTPUT,'youtube='+status+'\n');
+ }});
  if(mode==='reveal')return revealMotion();
  throw Error('Unknown motion publisher mode');
 }

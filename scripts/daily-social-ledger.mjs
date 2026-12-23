@@ -47,7 +47,7 @@ export function createGithubReceiptLedger({token,repo,issueNumber,fetchImpl=fetc
     throw Error('Daily receipt ledger pagination exceeded its safety limit.');
   }
   return {
-    async claim(day,channel,requiredConfirmation=null) {
+    async claim(day,channel,requiredConfirmation=null,{resume=false}={}) {
       if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!/^discord-[0-9a-f]{24}$/.test(channel))
         throw Error('Invalid Daily receipt identity.');
       const found=await existing(day,channel);
@@ -65,6 +65,9 @@ export function createGithubReceiptLedger({token,repo,issueNumber,fetchImpl=fetc
           });
           return {id:found.id,alreadyPosted:false};
         }
+        // Only a caller that can look up its own earlier delivery may resume.
+        if(resume&&found.body.includes('\nstatus: claimed\n'))
+          return {id:found.id,alreadyPosted:false,resumed:true};
         // A webhook may have succeeded before the final receipt was written.
         // Do not risk a second delivery; require reconciliation.
         throw Error('An earlier Discord delivery is unconfirmed; manual reconciliation required.');
