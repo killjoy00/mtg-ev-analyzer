@@ -176,16 +176,33 @@ test('a sent post without a link is recorded, and a later run reports the link',
   assert.deepEqual(await w.run(), { status: 'already-posted', url: link, public: true });
 });
 
-test('only this edition’s uncredited original MP4 is accepted', async () => {
+const sponsor = { channels: ['youtube'], credit: 'Sponsored by Fictional Cards', digest: 'c'.repeat(64) };
+test('a YouTube booking carries its credit and paid partnership label to TikTok', async () => {
+  const w = world();
+  assert.equal((await w.run({ sponsor })).status, 'posted');
+  assert.match(w.posts[0].text, /^Sponsored by Fictional Cards\n/);
+  assert.equal(w.posts[0].metadata.isBrandedContent, true);
+  assert.equal(w.posts[0].metadata.isBrandOrganic, true);
+  assert.doesNotMatch(JSON.stringify(w.comments), /Fictional/);
+  const blueskyOnly = world();
+  await blueskyOnly.run({ sponsor: { ...sponsor, channels: ['bluesky'] } });
+  assert.doesNotMatch(blueskyOnly.posts[0].text, /Sponsored/);
+  assert.equal(blueskyOnly.posts[0].metadata.isBrandedContent, false);
+});
+
+test('only this edition’s original MP4 with the matching booking is accepted', async () => {
   const manifest = {
-    day: slot, puzzle_id: feature.puzzle_id, youtube_credit: false,
+    day: slot, puzzle_id: feature.puzzle_id,
     sha256: { video: createHash('sha256').update(video).digest('hex') },
   };
-  const from = (m, v = video) => originalVideo('d', data, async (p) => (p.endsWith('.json') ? JSON.stringify(m) : v));
+  const from = (m, v = video, s = null) => originalVideo('d', data, s, async (p) => (p.endsWith('.json') ? JSON.stringify(m) : v));
   assert.equal(await from(manifest), video);
   await assert.rejects(from(manifest, Buffer.from('new render')), /does not match/);
   await assert.rejects(from({ ...manifest, puzzle_id: 'other' }), /does not match/);
-  await assert.rejects(from({ ...manifest, youtube_credit: true }), /not cleared/);
+  const credited = { ...manifest, social_credit_digest: sponsor.digest };
+  assert.equal(await from(credited, video, sponsor), video);
+  await assert.rejects(from(credited), /current sponsorship/);
+  await assert.rejects(from(manifest, video, sponsor), /current sponsorship/);
 });
 
 test('public links must belong to the Pack One profile', async () => {
@@ -196,10 +213,10 @@ test('public links must belong to the Pack One profile', async () => {
   assert.equal(await publiclyVisible(link, async () => new Response('', { status: 404 })), false);
 });
 
-test('the TikTok step runs last, after YouTube, with only the Buffer credential', () => {
+test('the TikTok step runs last, after YouTube, without other channels’ credentials', () => {
   const workflow = readFileSync(new URL('../.github/workflows/daily-social-post.yml', import.meta.url), 'utf8');
   const step = workflow.split('- name: Publish the same Short to TikTok, once')[1].split('\n\n')[0];
   assert.match(step, /steps\.publish\.outputs\.youtube != ''/);
-  assert.doesNotMatch(step, /YOUTUBE_CLIENT|PATREON|NEON|\n {6}- /);
+  assert.doesNotMatch(step, /YOUTUBE_CLIENT|PATREON|\n {6}- /);
   assert.equal(workflow.split('secrets.BUFFER_API_KEY').length, 3);
 });

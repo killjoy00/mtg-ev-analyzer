@@ -16,7 +16,9 @@ Starting with the December 24, 2026 Pacific edition, the motion job sends the ex
 
 TikTok is the last step of the job. A failure turns the run red but cannot affect YouTube, Bluesky, Discord or Patreon. It only runs once YouTube has the edition.
 
-Each edition gets one post. A receipt in #1135 and a scan of the channel's Buffer history must both be clear before a new post is created. Later morning runs finish a saved draft or confirm the link. They never resubmit a post that Buffer has accepted. A post Buffer marks as failed needs a manual look in Buffer. A retry uses the saved copy of the MP4 YouTube received; if that copy is missing, the retry fails. An edition with a partner credit in the video is withheld from TikTok.
+Each edition gets one post. A receipt in #1135 and a scan of the channel's Buffer history must both be clear before a new post is created. Later morning runs finish a saved draft or confirm the link. They never resubmit a post that Buffer has accepted. A post Buffer marks as failed needs a manual look in Buffer. A retry uses the saved copy of the MP4 YouTube received; if that copy is missing, the retry fails.
+
+A YouTube Shorts sponsorship booking also covers TikTok, since both get the same video. The TikTok caption then opens with `Sponsored by [Sponsor]` and the post carries TikTok's paid partnership label as well as our own-brand label. Sponsored MP4s are never saved to public caches, so if a sponsored edition fails before its Buffer draft exists, it needs a manual upload. Admin sponsorship reports count Bluesky and YouTube only; read TikTok results in TikTok or Buffer.
 
 Set `PACKONE_TIKTOK_PAUSED=true` to stop new TikTok posts. The run summary shows the post link and whether TikTok's public lookup confirmed it. If Buffer has not returned the link yet, run the workflow manually with **live** off and **tiktok_check** on; that is read-only.
 

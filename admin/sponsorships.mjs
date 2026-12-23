@@ -354,7 +354,7 @@ export async function renderSponsorships(root,request,{isCurrent=()=>true}={}){
       ['desktop_banner_path','Desktop banner path'],['mobile_banner_path','Mobile banner path'],['dark_logo_path','Dark-theme wordmark path (optional)'],['leaderboard_logo_path','Leaderboard mark path (optional)'],['leaderboard_dark_logo_path','Dark-theme leaderboard mark path (optional)']
     ].map(([key,label])=>[key,field(presentingFields,label,key,current.presentation?.[key],{required:false,max:140})]));
     const socialFields=node('fieldset');socialFields.append(node('legend','Featured social channels'),node('p','Reserve social credit for the presenting partner. Publication and paid-promotion disclosure are separately controlled.'));
-    const socialBoxes=[['bluesky','Bluesky question'],['youtube','YouTube Shorts']].map(([value,label])=>{
+    const socialBoxes=[['bluesky','Bluesky question'],['youtube','YouTube Shorts and TikTok']].map(([value,label])=>{
       const box=node('input',null,{type:'checkbox',name:'social_channels',value});
       box.checked=Boolean(current.presentation?.social_channels?.includes(value));
       const item=node('label');item.append(box,node('span',label));socialFields.append(item);return box;

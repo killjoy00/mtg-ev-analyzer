@@ -7,6 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { createGithubReceiptLedger, discordReceiptKey } from '../daily-social-ledger.mjs';
 import { pacificDay } from '../featured-pick.mjs';
+import { readSocialSponsor, socialCreditFor } from '../social-sponsor-delivery.mjs';
 import { anchorDay, checkLive, FAN_CONTENT_NOTICE, readFrozen } from '../social-motion-publisher.mjs';
 
 export const TIKTOK_START = '2026-12-24'; // First eligible edition; earlier Shorts are never backfilled.
@@ -24,10 +25,15 @@ function check(condition, message) {
   if (!condition) throw new SafeFailure(message);
 }
 
-export function tiktokCaption(data) {
+// TikTok shows the same video as YouTube, so a YouTube Shorts booking covers both.
+const creditFor = (sponsor) => socialCreditFor(sponsor, 'youtube');
+
+export function tiktokCaption(data, sponsor = null) {
   const title = (data.short?.youtube ?? data.plan.youtube).title.replace(/\s*#Shorts$/, '');
   const cards = data.short?.cards ?? data.feature.choices;
+  const credit = creditFor(sponsor);
   return [
+    ...(credit ? [credit] : []),
     title,
     ...cards.map((card, i) => (card.letter ?? 'ABC'[i]) + '. ' + card.name),
     'Play eight picks free at PackOne.pro.',
@@ -191,6 +197,7 @@ function verifyPost(post, disclosures) {
 
 export async function publishTiktok({
   data,
+  sponsor = null,
   slot,
   token,
   receipts,
@@ -199,11 +206,11 @@ export async function publishTiktok({
   delay = sleep,
   attempts = 10,
 }) {
-  const text = tiktokCaption(data);
+  const text = tiktokCaption(data, sponsor);
   const disclosures = {
     isAiGenerated: Boolean(data.short),
     isBrandOrganic: true,
-    isBrandedContent: false,
+    isBrandedContent: Boolean(creditFor(sponsor)),
   };
   let phase = 'receipt',
     claim,
@@ -272,7 +279,7 @@ export async function publishTiktok({
 
 // The source directory is this run's render or, when an earlier run uploaded to
 // YouTube, that run's saved copy. A fresh render is never substituted.
-export async function originalVideo(dir, data, read = readFile) {
+export async function originalVideo(dir, data, sponsor = null, read = readFile) {
   const manifest = JSON.parse(await read(dir + '/render.json', 'utf8'));
   const video = await read(dir + '/short.mp4');
   check(
@@ -281,10 +288,10 @@ export async function originalVideo(dir, data, read = readFile) {
       hash(video) === manifest.sha256?.video,
     'The saved MP4 does not match this edition',
   );
-  // A partner's burned-in credit was booked for YouTube, not for TikTok.
+  // The credit in the video and the disclosures on the post must be the same booking.
   check(
-    !(data.short ? manifest.youtube_credit : manifest.social_credit_digest),
-    'This edition is not cleared for TikTok',
+    (manifest.social_credit_digest ?? null) === (sponsor?.digest ?? null),
+    'The saved MP4 does not match the current sponsorship',
   );
   return video;
 }
@@ -310,9 +317,7 @@ async function cli(env = process.env) {
     console.log('Connected TikTok channel verified. Posts in Buffer: ' + posts.length);
     for (const p of posts.filter((x) => x.status === 'sent').slice(0, 10)) {
       const url = tiktokLink(p.externalLink);
-      console.log(
-        JSON.stringify({ title: p.text.split('\n')[0], url, public: url ? await publiclyVisible(url) : false }),
-      );
+      console.log(JSON.stringify({ url, public: url ? await publiclyVisible(url) : false }));
     }
     return;
   }
@@ -325,9 +330,11 @@ async function cli(env = process.env) {
   await checkLive(env, now, fetch);
   const data = await readFrozen(day);
   check(data, 'Frozen edition is missing');
+  const sponsor = await readSocialSponsor({ env, now });
   await report(
     await publishTiktok({
       data,
+      sponsor,
       slot: anchorDay(day),
       token: env.BUFFER_API_KEY,
       receipts: createGithubReceiptLedger({
@@ -335,7 +342,7 @@ async function cli(env = process.env) {
         repo: env.GITHUB_REPOSITORY,
         issueNumber: 1135,
       }),
-      loadVideo: () => originalVideo(env.TIKTOK_SOURCE, data),
+      loadVideo: () => originalVideo(env.TIKTOK_SOURCE, data, sponsor),
     }),
   );
 }

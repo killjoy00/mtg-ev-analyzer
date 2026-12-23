@@ -382,6 +382,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+          # Read-only lookup of the booked credit, only while sponsorship delivery is on.
+          NEON_API_KEY: ${{ steps.credit.outputs.enabled == 'true' && secrets.NEON_API_KEY || '' }}
           TIKTOK_PAUSED: ${{ vars.PACKONE_TIKTOK_PAUSED }}
           TIKTOK_SOURCE: ${{ steps.publish.outputs.youtube == 'posted' && 'artifacts/social-motion-daily' || format('artifacts/short-original/{0}', steps.day.outputs.day) }}
         run: node scripts/shorts-v2/tiktok.mjs publish
