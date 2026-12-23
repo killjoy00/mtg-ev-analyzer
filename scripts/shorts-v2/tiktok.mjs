@@ -57,17 +57,28 @@ export function tiktokLink(value) {
 }
 
 // TikTok's anonymous embed lookup only describes videos anyone can view.
-export async function publiclyVisible(link, network = fetch) {
+// Returns 'confirmed' or the reason it could not tell, in our own words.
+export async function publicVisibility(link, network = fetch) {
+  let r, body;
   try {
-    const r = await network('https://www.tiktok.com/oembed?url=' + encodeURIComponent(link), {
+    r = await network('https://www.tiktok.com/oembed?url=' + encodeURIComponent(link), {
+      headers: { accept: 'application/json' },
       signal: AbortSignal.timeout(15000),
     });
-    if (!r.ok) return false;
-    const { author_url: author } = await r.json();
-    return new URL(author).pathname.toLowerCase().replace(/\/$/, '') === '/@' + TIKTOK_PROFILE;
   } catch {
-    return false;
+    return 'unconfirmed (TikTok lookup did not respond)';
   }
+  if (!r.ok) return 'unconfirmed (TikTok lookup returned HTTP ' + r.status + ')';
+  try {
+    body = await r.json();
+  } catch {
+    return 'unconfirmed (TikTok lookup did not return JSON)';
+  }
+  const profile = String(body?.author_url ?? '').match(/^https:\/\/www\.tiktok\.com\/@([\w.]{1,30})\/?(?:\?|$)/)?.[1];
+  if (!profile) return 'unconfirmed (TikTok lookup named no profile)';
+  return profile.toLowerCase() === TIKTOK_PROFILE
+    ? 'confirmed'
+    : 'unconfirmed (TikTok lookup named another profile, @' + profile + ')';
 }
 
 export async function bufferTiktok(token, network = fetch) {
@@ -266,7 +277,7 @@ export async function publishTiktok({
     return {
       status: claim.alreadyPosted ? 'already-posted' : 'posted',
       url: link,
-      public: link ? await publiclyVisible(link, network) : false,
+      public: link ? await publicVisibility(link, network) : null,
     };
   } catch (error) {
     if (retryable) await receipts.markFailed(slot, TIKTOK_RECEIPT, claim).catch(() => {});
@@ -299,14 +310,15 @@ export async function originalVideo(dir, data, sponsor = null, read = readFile) 
 async function report(result) {
   console.log(JSON.stringify({ channel: 'tiktok', ...result }));
   if (!result.url) console.log('::warning::Buffer reports the TikTok post as sent but has not returned its link yet.');
-  else if (!result.public) console.log('::warning::Could not confirm that the TikTok post is public. Check ' + result.url);
+  else if (result.public !== 'confirmed')
+    console.log('::warning::TikTok post public visibility ' + result.public + '. Check ' + result.url);
   if (process.env.GITHUB_STEP_SUMMARY)
     await appendFile(
       process.env.GITHUB_STEP_SUMMARY,
       '### TikTok\n\n' +
         (result.url ?? 'Link not available yet') +
         '\n\nPublic visibility: ' +
-        (result.public ? 'confirmed' : 'not confirmed') +
+        (result.public ?? 'not checked') +
         '\n',
     );
 }
@@ -317,7 +329,7 @@ async function cli(env = process.env) {
     console.log('Connected TikTok channel verified. Posts in Buffer: ' + posts.length);
     for (const p of posts.filter((x) => x.status === 'sent').slice(0, 10)) {
       const url = tiktokLink(p.externalLink);
-      console.log(JSON.stringify({ url, public: url ? await publiclyVisible(url) : false }));
+      console.log(JSON.stringify({ url, public: url ? await publicVisibility(url) : null }));
     }
     return;
   }
