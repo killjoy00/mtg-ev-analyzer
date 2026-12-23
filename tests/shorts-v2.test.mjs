@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assertNarrationText, planShort, pronounce, NANO_VOICE } from '../scripts/shorts-v2/plan.mjs';
+import { assertNarrationText, planShort, pronounce, CASTER_VOICE, NANO_VOICE } from '../scripts/shorts-v2/plan.mjs';
 import { printId } from '../scripts/social-editorial.mjs';
 
 function feature(counts = [35, 16], other = 4) {
@@ -199,4 +199,46 @@ test('Nano-specific exact card pronunciation keeps captions and Kokoro intact', 
   for (const other of ['Species 84720', 'Species 18472', 'Experiment 8472', '8472']) {
     assert.equal(pronounce(other, NANO_VOICE), other);
   }
+});
+
+const caster = (f, byId = {}) => planShort(f, byId, undefined, { voice: CASTER_VOICE });
+const said = (p, kind) => scene(p, kind).clips.map((c) => c.caption);
+test('caster opens with the dare that fits the vote and never hints at the trophy pick', () => {
+  const missed = feature([35, 16]);
+  const matched = { ...feature([35, 16]), trophy: { ...feature().choices[0] } };
+  const close = feature([26, 24], 2);
+  const tied = feature([25, 25], 0);
+  for (const [f, title, lines] of [
+    [missed, '39 of 55 missed this pick', ["You're about to miss this pick.", '39 out of 55 players did.']],
+    [matched, '35 of 55 got this pick', ["You'd better get this one.", '35 out of 55 players did.']],
+    [close, '26 votes to 24', ['This pick started a fight.', '26 votes to 24.']],
+    [tied, '25 votes to 25', ['This pick started a fight.', '25 votes to 25.']],
+  ]) {
+    const p = caster(f);
+    assert.equal(p.title, title);
+    assert.deepEqual(said(p, 'hook'), [...lines, 'Pack one, pick one. What are you taking?']);
+    const before = JSON.stringify(p.scenes.filter((s) => ['hook', 'prior', 'choose'].includes(s.kind)));
+    for (const c of p.cards) assert.ok(!before.includes(c.name));
+    // The line before the reveal is the same whether or not the favorite won.
+    assert.deepEqual(said(p, 'trophy'), ['And the trophy drafter took', 'Big Spell!'].with(1, p.cards.find((c) => c.letter === p.trophy).short + '!'));
+  }
+  assert.match(said(caster(tied), 'votes')[0], /tie!/);
+});
+test('caster introduces the pick, says mana once and points to the free game', () => {
+  const f = feature([23, 22, 18], 2);
+  f.choices[2].mana_cost = '{2}{G}';
+  f.pick_number = 3;
+  f.prior_picks = [f.choices[0], f.choices[1]];
+  const p = caster(f);
+  assert.equal(scene(p, 'hook').clips.length, 2);
+  assert.deepEqual(said(p, 'prior'), ["Pack one, pick three. Here's the deck so far."]);
+  const options = p.scenes.filter((s) => s.kind === 'option').map((s) => s.clips[0].caption);
+  assert.equal(options.filter((x) => /mana/.test(x)).length, 1);
+  assert.match(options[0], /mana\.$/);
+  assert.match(options[2], /^Or /);
+  assert.deepEqual(said(p, 'end'), ['Did you match?', 'Play eight more, free, at PackOne.pro.']);
+  assert.deepEqual(scene(p, 'votes').clips.slice(-2).map((c) => c.highlight), p.votes.slice(0, 2));
+  assert.match(caster({ ...f, pick_number: 2, prior_picks: [f.choices[0]] }).scenes[1].clips[0].caption, /first pick\.$/);
+  assert.equal(pronounce("Protege's Awakening", CASTER_VOICE), "Protégé's Awakening");
+  assert.equal(pronounce("Protege's Awakening"), "Protege's Awakening");
 });

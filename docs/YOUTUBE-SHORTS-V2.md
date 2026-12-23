@@ -28,7 +28,7 @@ Use the approved conversational gaming creator voice for all three formats. Lead
 
 Show the competing cards immediately. List earlier picks before the options, then allow three seconds for the decision. The source feature stays unchanged. Letters come from a stable puzzle and card hash independent of popularity. Refer to the same letters in the question and results.
 
-Say “On Pack One dot pro” when revealing the vote. Give the top counts and show all remaining votes, including other cards. Distinguish ties from wins. Reveal the trophy pick, then close with a short invitation to play. Keep analysis before the decision.
+For Kokoro and Nano scripts, say “On Pack One dot pro” when revealing the vote. The caster gives the site in the closing line instead, and the vote screen names it. Give the top counts and show all remaining votes, including other cards. Distinguish ties from wins. Reveal the trophy pick, then close with a short invitation to play. Keep analysis before the decision.
 
 Use the [brand guide](../assets/brand/README.md) and [writing guide](PACK-ONE-WRITING-GUIDELINES.md). The light scorecard uses the committed header mark, Barlow Condensed 600 for Pack One, Barlow Condensed 700 for display and Source Sans 3 for reading text. Leave space below and to the right for Shorts controls.
 
@@ -43,9 +43,39 @@ node scripts/shorts-v2/preview.mjs feature.json artifacts/shorts-review render
 
 Use a fresh output directory with an existing parent. Use an aggregate feature JSON or a motion plan with a feature property. Use plan instead of render to generate only plan.json without Python. A fourth argument can supply saved Scryfall records keyed by exact printing UUID. Otherwise the planner requests only public card IDs. Unverified abilities fall back to printed information. This is a bounded rules engine. It does not interpret arbitrary interactions.
 
-Rendering uses the af_heart Kokoro voice at 1.12 speed. The first render downloads the pinned ONNX model and voice bank into the local cache. PACK_ONE_VOICE_CACHE can point to a prepopulated directory. Both files are SHA-256 checked. Images come from the source Scryfall printings. Keep all output private during review.
+Without a voice flag, rendering uses the af_heart Kokoro voice at 1.12 speed. The first render downloads the pinned ONNX model and voice bank into the local cache. PACK_ONE_VOICE_CACHE can point to a prepopulated directory. Both files are SHA-256 checked. Images come from the source Scryfall printings. Keep all output private during review.
 
-The JSON pronunciation dictionary changes speech only. Keep mana in captions and use manna in narration. The renderer measures every spoken clip separately, aligns caption and vote highlights to those clips, and mixes a locally synthesized backing track, countdown and reveal sounds. Review plan.json, timeline.json, mix.wav and preview.mp4 together. Target 25–35 seconds at 1080 by 1920, 30 fps. Overlong scripts and text that would require undersized fonts stop the render. A failed directory may contain partial output.
+The JSON pronunciation dictionary changes speech only. Keep mana in captions and use manna in narration. The renderer measures every spoken clip separately, aligns caption and vote highlights to those clips, and mixes in the score and sound effects described below. Review plan.json, timeline.json, mix.wav and preview.mp4 together. Target 25–35 seconds at 1080 by 1920, 30 fps. Overlong scripts and text that would require undersized fonts stop the render. A failed directory may contain partial output.
+
+## Audio mix
+
+`scripts/shorts-v2/mixdown.py` builds the stereo mix for both voices. The score and every sound effect are synthesized in code, so there are no samples or licensed tracks to clear. The puzzle ID picks one of three scores, and the same plan always produces the same mix.
+
+- **Voice:** phrases are generated one at a time, so each is cleaned up, lightly compressed and matched for loudness.
+- **Score:** a hit opens the hook over a held chord, and the drums drop in when the pack is introduced. They cut to a clock and a rising sound for the decision, return on the vote, hold under the trophy question and resolve on the card name.
+- **Phones:** small speakers play almost nothing below 350 Hz. The bass and drums get extra harmonics above that, and the music level is set on what a phone can play.
+- **Ducking:** the music drops while the narrator speaks and comes back in the gaps.
+- **Loudness:** the finished mix is set to -14 LUFS with peaks under -1.5 dBTP, so AAC encoding doesn't clip. The opening hit starts 40 ms in for the same reason.
+
+`check-audio.mjs` fails if the mix isn't stereo, misses the loudness target, peaks too high, starts on the first sample or goes silent during the countdown. Run it with `--caster`, `--nano` or no flag for each voice.
+
+## Caster voice
+
+New slots from December 24, 2026 Pacific use the `am_liam` Kokoro voice and its own script. Older frozen plans keep their voice and exact wording, so never edit the script or pronunciations of an existing voice. Caster-only pronunciations live in `pronunciations-caster.json`.
+
+The hook is a dare, then the number behind it. It uses the vote but never hints at which card won.
+
+| Vote | Hook |
+| --- | --- |
+| Top two within 3 votes | "This pick started a fight. 37 votes to 34." |
+| Most players missed the trophy pick | "You're about to miss this pick. 72 out of 97 players did." |
+| At least half matched it | "You'd better get this one. 75 out of 106 players did." |
+
+"Missed" means the player took a different card from the trophy drafter, not that the pick was wrong. The next line always names the pick: "Pack one, pick seven. Here's the deck so far." The lead-in to the trophy pick is the same whether or not the favorite won, and the card stays off screen until it is named.
+
+If a long script runs past 35 seconds the caster speeds up slightly, and the render fails only if that isn't enough. Preview it by adding `--caster` to the preview command.
+
+To move new slots back to Nano, set the repository variable `PACKONE_SHORTS_CASTER_START` to a future date such as `2099-01-01`. Removing the variable restores the default date.
 
 ## Acceptance checks
 
