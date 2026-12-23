@@ -4,12 +4,12 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { planShort, KOKORO_VOICE, NANO_VOICE } from './plan.mjs';
+import { planShort, CASTER_VOICE, KOKORO_VOICE, NANO_VOICE } from './plan.mjs';
 import { printId } from '../social-editorial.mjs';
 import { verifyTimeline } from './live.mjs';
 
 const dest = process.argv[2];
-const voice = process.argv.includes("--nano") ? NANO_VOICE : KOKORO_VOICE;
+const voice = process.argv.includes("--caster") ? CASTER_VOICE : process.argv.includes("--nano") ? NANO_VOICE : KOKORO_VOICE;
 if (!dest) throw Error('Specify a private output directory');
 mkdirSync(dest, { recursive: true });
 const card = (i, name, mana_cost, votes) => ({
@@ -27,7 +27,11 @@ const feature = {
 };
 const plan = planShort(feature, { [id]: { ...choices[0], id, oracle_text: 'Draw a card.' } }, undefined, { voice });
 const clips = plan.scenes.flatMap(s => s.clips);
-assert.ok(clips.some(c => c.caption === (voice === NANO_VOICE ? 'Here’s what the drafter took so far.' : "The drafter's previous picks both need white mana.")));
+assert.ok(clips.some(c => c.caption === {
+  [NANO_VOICE]: 'Here’s what the drafter took so far.',
+  [KOKORO_VOICE]: "The drafter's previous picks both need white mana.",
+  [CASTER_VOICE]: "Pack one, pick three. Here's the deck so far.",
+}[voice]));
 assert.ok(clips.some(c => c.caption === 'Fast Spell. Card draw.'));
 assert.ok(clips.every(c => !/undefined/i.test(c.caption + c.speech)));
 writeFileSync(join(dest, 'plan.json'), JSON.stringify(plan));
@@ -37,7 +41,7 @@ execFileSync('python', ['-c', [
   'import numpy as np',
   'from scipy.io import wavfile',
   "sys.path.insert(0, 'scripts/shorts-v2')",
-  'from audio_track import pad_nano_visual_holds, synthesize',
+  'from audio_track import FPS, pad_nano_visual_holds, synthesize',
   "mock = [dict(start=0, end=40, kind='option', letter='A'), dict(start=40, end=130, kind='choose', letter=None), dict(start=130, end=175, kind='end', letter=None)]",
   'samples = [(cue["start"] / 30 + .045, None) for cue in mock]',
   'pad_nano_visual_holds(mock, samples)',
@@ -49,7 +53,15 @@ execFileSync('python', ['-c', [
   "(p / 'timeline.json').write_text(json.dumps(cues))",
   "rate, wave = wavfile.read(p / 'mix.wav')",
   "assert rate == 48000 and len(wave) == cues[-1]['end'] * (rate // 30)",
-  'assert np.max(np.abs(wave.astype(np.int32))) > 100',
+  'from mixdown import CEILING_DB, TARGET_LUFS, db, loudness, true_peak',
+  'mix = wave / 32768',
+  "assert mix.ndim == 2 and mix.shape[1] == 2, 'Expected a stereo mix'",
+  "assert abs(loudness(mix) - TARGET_LUFS) < .5, f'Mix is {loudness(mix):.1f} LUFS'",
+  "assert true_peak(mix) < db(CEILING_DB + .5), 'Mix leaves no room for the encoder'",
+  "assert np.max(np.abs(mix[:rate // 40])) < .1, 'Opening hit starts before the encoder settles'",
+  "clock = next(c for c in cues if c['kind'] == 'choose')",
+  "assert loudness(mix[(clock['end'] - 45) * (rate // FPS):clock['end'] * (rate // FPS)]) > -45, 'Silent countdown'",
+  "print(f'Loudness {loudness(mix):.1f} LUFS')",
   "print(f'Production voice rendered {len(wave)/rate:.2f}s of private audio')",
 ].join('\n'), dest], { stdio: 'inherit' });
 const cues = JSON.parse(readFileSync(join(dest, 'timeline.json'), 'utf8'));

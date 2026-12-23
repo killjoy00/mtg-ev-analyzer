@@ -152,7 +152,7 @@ def slide(cue):
         prior = plan["prior"]
         title(
             "PACK 1   /   PICK " + str(plan["pick"]),
-            "Your first pick" if len(prior) == 1 else "Your first " + str(len(prior)) + " picks",
+            "The first pick" if len(prior) == 1 else "The deck so far",
         )
         for m, c in enumerate(prior):
             y = 875 + (m - (len(prior) - 1) / 2) * 118
@@ -190,6 +190,10 @@ def slide(cue):
             txt(y - 26, c["name"], 44, ink, 1, 166 if c["letter"] else L, 630, "left")
             txt(y - 26, str(c["votes"]), 70, blue, 0, R, 108, "right")
             rect(X, y + 52, W, 27, fine)
+    elif s == "trophy" and cue["start"] < reveal:
+        # Keep the card off screen until the narrator names it.
+        title("THE TROPHY DRAFTER TOOK", "Which one?")
+        options()
     elif s == "trophy":
         c = cards[plan["trophy"]]
         title("THE TROPHY DRAFTER TOOK", c["name"])
@@ -301,4 +305,5 @@ if __name__ == "__main__":
     audio = out / "mix.wav"
     timeline = synthesize(plan, audio)
     (out / "timeline.json").write_text(json.dumps(timeline, indent=2) + "\n")
+    reveal = [c for c in timeline if c["kind"] == "trophy"][-1]["start"]
     render(out, timeline, audio)
