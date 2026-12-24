@@ -175,7 +175,8 @@ const numbers = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 
 // Total mana value, counting hybrid symbols. A cost with X has no fixed total.
 function manaValue(cost) {
   const symbols = [...String(cost || '').matchAll(/\{([^{}]+)\}/g)].map((m) => m[1]);
-  if (!symbols.length || symbols.some((s) => /^[XYZ]$/.test(s))) return null;
+  const whole = symbols.map((s) => '{' + s + '}').join('') === cost; // Not a two-part cost.
+  if (!whole || !symbols.length || symbols.some((s) => /^[XYZ]$/.test(s))) return null;
   return symbols.reduce((n, s) => n + (/^\d+/.test(s) ? parseInt(s, 10) : 1), 0);
 }
 const rolePhrases = {

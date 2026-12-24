@@ -281,6 +281,10 @@ test('host handles rules text, first picks, ties and costs without a fixed total
   assert.ok(lines.some((x) => x.endsWith(', for creature removal?')));
   assert.ok(!lines.join().match(/undefined|null|NaN|X-mana/));
   assert.equal(said(p, 'hook').at(-1), 'Pack one, pick one. Here are your options.');
+  const costed = (mana_cost) => { const x = feature([23, 21], 7); x.choices[1].mana_cost = mana_cost; return offers(host(x)).flat().join(' '); };
+  assert.match(costed('{2/W}{B/P}'), /, a three-mana \w+\?/);
+  assert.match(costed('{7}{W}'), /, an eight-mana \w+\?/);
+  assert.match(costed('{1}{W} // {2}{U}'), /, an? (?!\w+-mana)\w+\?/);
   const tied = host(feature([25, 25], 0));
   assert.deepEqual(said(tied, 'votes')[0], 'It was a tie!');
   assert.equal(pronounce('a four-mana creature. Species 8472', HOST_VOICE), 'a four-manna creature. Species eight four seven two');
