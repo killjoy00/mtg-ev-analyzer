@@ -2,11 +2,11 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { planShort, CASTER_VOICE, KOKORO_VOICE, NANO_VOICE } from './plan.mjs';
+import { planShort, CASTER_VOICE, HOST_VOICE, KOKORO_VOICE, NANO_VOICE } from './plan.mjs';
 import { fetchOracleMetadata, printId } from '../social-editorial.mjs';
 
-const [source, dest, mode, oracleFile] = process.argv.slice(2).filter(arg => !["--nano", "--caster"].includes(arg));
-const voice = process.argv.includes("--caster") ? CASTER_VOICE : process.argv.includes("--nano") ? NANO_VOICE : KOKORO_VOICE;
+const [source, dest, mode, oracleFile] = process.argv.slice(2).filter(arg => !["--nano", "--caster", "--host"].includes(arg));
+const voice = process.argv.includes("--host") ? HOST_VOICE : process.argv.includes("--caster") ? CASTER_VOICE : process.argv.includes("--nano") ? NANO_VOICE : KOKORO_VOICE;
 if (!source || !dest || !['plan', 'render'].includes(mode))
   throw Error('Expected feature.json output-directory plan|render [oracle-by-print-id.json]');
 const read = async (path) => JSON.parse(await readFile(path, 'utf8'));

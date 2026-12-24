@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { assertNarrationText, planShort, CASTER_VOICE, KOKORO_VOICE, NANO_VOICE } from './plan.mjs';
+import { assertNarrationText, planShort, CASTER_VOICE, HOST_VOICE, KOKORO_VOICE, NANO_VOICE } from './plan.mjs';
 import { socialCreditFor } from '../social-sponsor-delivery.mjs';
 
 const run = promisify(execFile);
@@ -77,7 +77,7 @@ export function validNarration(short, manifest, sponsor) {
 }
 export async function renderNarrated({ short, plan, out, graphicBytes, sponsor }) {
   if (
-    ![KOKORO_VOICE, NANO_VOICE, CASTER_VOICE].includes(short.voice) ||
+    ![KOKORO_VOICE, NANO_VOICE, CASTER_VOICE, HOST_VOICE].includes(short.voice) ||
     short.preview !== false ||
     short.version !== 'shorts-v2' ||
     short.puzzle !== plan.puzzle_id ||

@@ -222,7 +222,7 @@ test('the original narrated slot can finish its receipt-bound reveal without aut
 
 test('Nano is selected only at the pilot date and does not reinterpret frozen bytes', async () => {
   const { voiceForNewMotion } = await import('../scripts/social-motion-publisher.mjs');
-  const { CASTER_VOICE, NANO_VOICE, KOKORO_VOICE } = await import('../scripts/shorts-v2/plan.mjs');
+  const { CASTER_VOICE, HOST_VOICE, NANO_VOICE, KOKORO_VOICE } = await import('../scripts/shorts-v2/plan.mjs');
   assert.equal(voiceForNewMotion(day, undefined), KOKORO_VOICE);
   assert.equal(voiceForNewMotion(day, '2026-12-17'), KOKORO_VOICE);
   assert.equal(voiceForNewMotion('2026-12-17', '2026-12-17'), NANO_VOICE);
@@ -231,12 +231,17 @@ test('Nano is selected only at the pilot date and does not reinterpret frozen by
   assert.equal(voiceForNewMotion('2026-12-24', '2026-12-17', '2026-12-24'), CASTER_VOICE);
   assert.equal(voiceForNewMotion('2026-12-24', '2026-12-17', '2099-01-01'), NANO_VOICE);
   assert.throws(() => voiceForNewMotion(day, undefined, 'enabled'));
+  assert.equal(voiceForNewMotion('2026-12-24', '2026-12-17', '2026-12-24', '2026-12-25'), CASTER_VOICE);
+  assert.equal(voiceForNewMotion('2026-12-25', '2026-12-17', '2026-12-24', '2026-12-25'), HOST_VOICE);
+  assert.equal(voiceForNewMotion('2026-12-25', '2026-12-17', '2026-12-24', '2099-01-01'), CASTER_VOICE);
   const nano = liveShort(feature, {}, day, NANO_VOICE);
   const alternate = { ...data, short: nano };
   assert.equal(verifyFrozen(data, day), data);
   assert.equal(verifyFrozen(alternate, day), alternate);
   const dare = { ...data, short: liveShort(feature, {}, day, CASTER_VOICE) };
   assert.equal(verifyFrozen(dare, day), dare);
+  const hosted = { ...data, short: liveShort(feature, {}, day, HOST_VOICE) };
+  assert.equal(verifyFrozen(hosted, day), hosted);
   assert.match(dare.short.youtube.title, /\| .+ · P1P\d #Shorts$/);
   assert.deepEqual(nano.cards, short.cards);
   assert.deepEqual(nano.youtube, short.youtube);

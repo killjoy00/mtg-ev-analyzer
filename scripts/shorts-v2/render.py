@@ -165,6 +165,9 @@ def slide(cue):
         txt(309, c["letter"] + "    /    " + c["cost"].upper(), 39, blue, 1)
         txt(406, c["name"], 89)
         card(c["letter"], X, 899, 574)
+    elif s == "ask":
+        title("A OR B?" if len(cards) == 2 else "CHOOSE ONE", "What's the pick?")
+        options()
     elif s == "choose":
         title("LOCK IN YOUR PICK", "A or B?" if len(cards) == 2 else "Choose one")
         options()

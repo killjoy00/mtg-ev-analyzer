@@ -4,12 +4,12 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { planShort, CASTER_VOICE, KOKORO_VOICE, NANO_VOICE } from './plan.mjs';
+import { planShort, CASTER_VOICE, HOST_VOICE, KOKORO_VOICE, NANO_VOICE } from './plan.mjs';
 import { printId } from '../social-editorial.mjs';
 import { verifyTimeline } from './live.mjs';
 
 const dest = process.argv[2];
-const voice = process.argv.includes("--caster") ? CASTER_VOICE : process.argv.includes("--nano") ? NANO_VOICE : KOKORO_VOICE;
+const voice = process.argv.includes("--host") ? HOST_VOICE : process.argv.includes("--caster") ? CASTER_VOICE : process.argv.includes("--nano") ? NANO_VOICE : KOKORO_VOICE;
 if (!dest) throw Error('Specify a private output directory');
 mkdirSync(dest, { recursive: true });
 const card = (i, name, mana_cost, votes) => ({
@@ -31,8 +31,9 @@ assert.ok(clips.some(c => c.caption === {
   [NANO_VOICE]: 'Here’s what the drafter took so far.',
   [KOKORO_VOICE]: "The drafter's previous picks both need white mana.",
   [CASTER_VOICE]: "Pack one, pick three. Here's the deck so far.",
+  [HOST_VOICE]: "Pack one, pick three. Here's the deck so far.",
 }[voice]));
-assert.ok(clips.some(c => c.caption === 'Fast Spell. Card draw.'));
+assert.ok(clips.some(c => (voice === HOST_VOICE ? /Fast Spell, for card draw\?$/ : /^Fast Spell\. Card draw\.$/).test(c.caption)));
 assert.ok(clips.every(c => !/undefined/i.test(c.caption + c.speech)));
 writeFileSync(join(dest, 'plan.json'), JSON.stringify(plan));
 execFileSync('python', ['-c', [
@@ -61,6 +62,18 @@ execFileSync('python', ['-c', [
   "assert np.max(np.abs(mix[:rate // 40])) < .1, 'Opening hit starts before the encoder settles'",
   "clock = next(c for c in cues if c['kind'] == 'choose')",
   "assert loudness(mix[(clock['end'] - 45) * (rate // FPS):clock['end'] * (rate // FPS)]) > -45, 'Silent countdown'",
+  // The model ignores punctuation in short lines, so measure the pauses it was asked for.
+  'import audio_track as track',
+  'if plan["voice"] == track.HOST_VOICE:',
+  '    from kokoro_onnx import Kokoro',
+  '    engine = Kokoro(*(track.model_file(name) for name in track.FILES))',
+  '    def say(text):',
+  '        y, r = engine.create(text, voice=track.HOST_VOICE, speed=1.06, lang="en-us")',
+  '        return track.tighten(track.resample_poly(y, track.RATE, r))',
+  '    line = track.punctuate("Pack one, pick seven. Here\'s the deck so far.", say, track.PAUSES.get)',
+  '    gaps = [round(float(b - a), 2) for a, b in track.quiet_runs(line)]',
+  "    assert len(gaps) == 2 and gaps[0] >= .15 and gaps[1] >= .4, f'Punctuation pauses are missing: {gaps}'",
+  "    print(f'Pauses at the comma and period: {gaps}')",
   "print(f'Loudness {loudness(mix):.1f} LUFS')",
   "print(f'Production voice rendered {len(wave)/rate:.2f}s of private audio')",
 ].join('\n'), dest], { stdio: 'inherit' });
