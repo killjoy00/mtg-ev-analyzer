@@ -1,6 +1,6 @@
 {
   "operation": "deploy-secure-auth",
-  "reason": "Owner authorized the protected backend release for Flashback Draft standings (#2270) at 0bf129206a022bc4db7a263aa3c7bd4f068092d4. Apply the reviewed migration 0116, enable event ranking, saved history and Weekly winner recognition. Preserve current release settings and publication schedule. No other rollout or campaign changes.",
+  "reason": "Owner authorized the protected backend release for YouTube retention tracking (#2283) at bff53a3499f99dbbb13149443261c62a93c56320. Deploy the Admin YouTube report change that adds retention checkpoints for every Short. Code deployment only: preserve current release settings, sponsorship delivery and publication schedule. No other rollout or campaign changes.",
   "google_play": "checkout",
   "player_daily_selection": "on",
   "player_daily_content": "on"
