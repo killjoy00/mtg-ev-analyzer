@@ -3,7 +3,7 @@ import {renderSponsorInventory} from './overview.mjs?v=20261219-analytics';
 // Read-only marketing report; excludes account emails and exact player identities.
 import {gameDateKey} from '../game-date.mjs';
 import {compareCampaigns,sortCampaigns,sevenDayReturn,MIN_RETURN_SAMPLE} from './campaign-retention.mjs';
-import {youtubeReportMarkup} from './youtube-details.mjs?v=20261211-stats';
+import {youtubeReportMarkup} from './youtube-details.mjs?v=20261223-retention';
 import {shareFunnelMarkup} from './share-funnel-view.mjs?v=20261212-sharing';
 const esc=value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;");
 const fmt=value=>value==null||!Number.isFinite(Number(value))?'Unavailable':Number(value).toLocaleString();
