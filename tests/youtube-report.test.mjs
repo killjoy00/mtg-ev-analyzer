@@ -98,9 +98,9 @@ test('reports recent Shorts by format with engaged views and retention for every
 
 test('every auto-generated Short gets retention, whatever its title',async()=>{
  const {liveShort}=await import('../scripts/shorts-v2/live.mjs');
- const {CASTER_VOICE,NANO_VOICE}=await import('../scripts/shorts-v2/plan.mjs');
+ const {CASTER_VOICE,HOST_VOICE,NANO_VOICE}=await import('../scripts/shorts-v2/plan.mjs');
  const {examples}=JSON.parse(readFileSync('tests/fixtures/social-debate-seven-real.json','utf8'));
- for(const f of examples)for(const voice of [CASTER_VOICE,NANO_VOICE]){
+ for(const f of examples)for(const voice of [HOST_VOICE,CASTER_VOICE,NANO_VOICE]){
   const {title}=liveShort({...f,publication_day:'2026-12-24'},{},'2026-12-24',voice).youtube;
   assert.equal(shortFormat(title),'narrated',title);
  }

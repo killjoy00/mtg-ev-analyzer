@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assertNarrationText, planShort, pronounce, CASTER_VOICE, NANO_VOICE } from '../scripts/shorts-v2/plan.mjs';
+import { assertNarrationText, planShort, pronounce, CASTER_VOICE, HOST_VOICE, NANO_VOICE } from '../scripts/shorts-v2/plan.mjs';
 import { printId } from '../scripts/social-editorial.mjs';
 
 function feature(counts = [35, 16], other = 4) {
@@ -241,4 +241,51 @@ test('caster introduces the pick, says mana once and points to the free game', (
   assert.match(caster({ ...f, pick_number: 2, prior_picks: [f.choices[0]] }).scenes[1].clips[0].caption, /first pick\.$/);
   assert.equal(pronounce("Protege's Awakening", CASTER_VOICE), "Protégé's Awakening");
   assert.equal(pronounce("Protege's Awakening"), "Protege's Awakening");
+});
+
+const host = (f, byId = {}) => planShort(f, byId, undefined, { voice: HOST_VOICE });
+const offers = (p) => p.scenes.filter((s) => s.kind === 'option').map((s) => s.clips.map((c) => c.caption));
+test('host offers the cards as a question and asks for the pick before the countdown', () => {
+  const f = feature([23, 21], 7);
+  f.choices[1].mana_cost = '{2}{R/G}{R/G}';
+  f.choices[1].type_line = 'Legendary Creature — Rogue';
+  f.pick_number = 3;
+  f.prior_picks = [f.choices[0], f.choices[1]];
+  const p = host(f);
+  assert.deepEqual(p.scenes.map((s) => s.kind), ['hook', 'prior', 'option', 'option', 'ask', 'choose', 'votes', 'trophy', 'end']);
+  assert.deepEqual(said(p, 'hook'), ['This pick started a fight!', '23 votes to 21.']);
+  assert.deepEqual(said(p, 'ask'), ["What's the pick?"]);
+  assert.deepEqual(said(p, 'choose'), ['Three seconds. Lock it in!']);
+  const lines = offers(p).flat();
+  assert.match(lines[0], /^Is it .+\?$/);
+  assert.match(lines[1], /^Or .+\?$/);
+  // Hybrid symbols still count toward the total, on screen and in the narration.
+  assert.ok(lines.some((x) => x.endsWith(', a four-mana creature?')));
+  assert.ok(p.cards.some((c) => c.cost === '4 mana'));
+  assert.equal(said(p, 'votes').length, 1);
+  assert.match(said(p, 'votes')[0], /^The crowd went for .+, 23 to 21\.$/);
+  assert.equal(scene(p, 'votes').clips[0].highlight, p.votes[0]);
+  assert.equal(said(p, 'trophy')[0], 'And the trophy drafter?');
+  assert.deepEqual(said(p, 'end'), ['Did you match?', 'Play eight more for free at PackOne.pro.']);
+  const before = JSON.stringify(p.scenes.filter((s) => ['hook', 'prior', 'ask', 'choose'].includes(s.kind)));
+  for (const c of p.cards) assert.ok(!before.includes(c.name));
+});
+test('host handles rules text, first picks, ties and costs without a fixed total', () => {
+  const f = feature([23, 22, 18], 2);
+  const byId = Object.fromEntries(f.choices.map((c) => [printId(c), { ...c, id: printId(c), oracle_text: '' }]));
+  byId[printId(f.choices[0])].oracle_text = 'Destroy target creature with power 4 or greater.';
+  f.choices[1].mana_cost = '{X}{R}';
+  byId[printId(f.choices[1])].mana_cost = '{X}{R}';
+  const p = host(f, byId), lines = offers(p).flat();
+  assert.equal(lines.length, 3);
+  assert.ok(lines.some((x) => x.endsWith(', for creature removal?')));
+  assert.ok(!lines.join().match(/undefined|null|NaN|X-mana/));
+  assert.equal(said(p, 'hook').at(-1), 'Pack one, pick one. Here are your options.');
+  const costed = (mana_cost) => { const x = feature([23, 21], 7); x.choices[1].mana_cost = mana_cost; return offers(host(x)).flat().join(' '); };
+  assert.match(costed('{2/W}{B/P}'), /, a three-mana \w+\?/);
+  assert.match(costed('{7}{W}'), /, an eight-mana \w+\?/);
+  assert.match(costed('{1}{W} // {2}{U}'), /, an? (?!\w+-mana)\w+\?/);
+  const tied = host(feature([25, 25], 0));
+  assert.deepEqual(said(tied, 'votes')[0], 'It was a tie!');
+  assert.equal(pronounce('a four-mana creature. Species 8472', HOST_VOICE), 'a four-manna creature. Species eight four seven two');
 });

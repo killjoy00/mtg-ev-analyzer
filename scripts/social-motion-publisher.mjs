@@ -2,7 +2,7 @@
 // is allowed to publish. GitHub bot receipts bind each slot to a source puzzle
 // and content hash. Full plans stay in workflow cache/artifacts; the public
 // ledger never contains the vote tally, player details, or credentials.
-import {CASTER_VOICE,KOKORO_VOICE,NANO_VOICE} from './shorts-v2/plan.mjs';
+import {CASTER_VOICE,HOST_VOICE,KOKORO_VOICE,NANO_VOICE} from './shorts-v2/plan.mjs';
 import {firstSlot,liveShort,renderNarrated,validNarration} from './shorts-v2/live.mjs';
 import {createHash} from 'node:crypto';
 import {checkedFeatureDay,pacificDay,featuredBlueskyRkey} from './featured-pick.mjs';
@@ -128,11 +128,11 @@ const assertReservation=(data,reservation)=>{
  if(!reservation||JSON.stringify(baseReceipt(data))!==JSON.stringify(Object.fromEntries(Object.entries(reservation).filter(([k])=>k!=='publication_digest'))))throw Error('Motion frozen plan differs from durable reservation');
 };
 const result=(f,p)=>({feature:f,plan:p,publication_day:f.publication_day});
-export function voiceForNewMotion(day, nanoStart, casterStart) {
+export function voiceForNewMotion(day, nanoStart, casterStart, hostStart) {
  // The caller only asks after cache/reservation checks. Never use the flag
  // to choose how to read or verify a frozen package.
  const live=start=>Boolean(start)&&day>=checkedFeatureDay(start);
- return live(casterStart)?CASTER_VOICE:live(nanoStart)?NANO_VOICE:KOKORO_VOICE;
+ return live(hostStart)?HOST_VOICE:live(casterStart)?CASTER_VOICE:live(nanoStart)?NANO_VOICE:KOKORO_VOICE;
 }
 export async function prepareMotion({env=process.env,now=new Date(),fetcher=fetch,read=readFile,rowsFor=featureDbRows,ledger=null}={}){
  const day=pacificDay(now);
@@ -171,7 +171,7 @@ export async function prepareMotion({env=process.env,now=new Date(),fetcher=fetc
   ...(Array.isArray(c.card_faces)?{card_faces:c.card_faces.map(v=>({name:v.name,mana_cost:v.mana_cost,oracle_text:v.oracle_text}))}:{})}]));
  const p=editorialPlan(f,minimal);
  const narrated=day>=firstSlot&&env.PACKONE_SHORTS_V2_PAUSED!=='true';
- const voice=narrated?voiceForNewMotion(day,env.PACKONE_SHORTS_NANO_START,env.PACKONE_SHORTS_CASTER_START):KOKORO_VOICE;
+ const voice=narrated?voiceForNewMotion(day,env.PACKONE_SHORTS_NANO_START,env.PACKONE_SHORTS_CASTER_START,env.PACKONE_SHORTS_HOST_START):KOKORO_VOICE;
  const data=verifyFrozen({...result(f,p),oracle:minimal,...(narrated?{short:liveShort(f,minimal,day,voice)}:{})},day);
  return {selected:true,cached:false,data};
 }

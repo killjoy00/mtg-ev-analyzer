@@ -28,7 +28,7 @@ Use the approved conversational gaming creator voice for all three formats. Lead
 
 Show the competing cards immediately. List earlier picks before the options, then allow three seconds for the decision. The source feature stays unchanged. Letters come from a stable puzzle and card hash independent of popularity. Refer to the same letters in the question and results.
 
-For Kokoro and Nano scripts, say “On Pack One dot pro” when revealing the vote. The caster gives the site in the closing line instead, and the vote screen names it. Give the top counts and show all remaining votes, including other cards. Distinguish ties from wins. Reveal the trophy pick, then close with a short invitation to play. Keep analysis before the decision.
+For Kokoro and Nano scripts, say “On Pack One dot pro” when revealing the vote. The caster and host give the site in the closing line instead, and the vote screen names it. Give the top counts and show all remaining votes, including other cards. Distinguish ties from wins. Reveal the trophy pick, then close with a short invitation to play. Keep analysis before the decision.
 
 Use the [brand guide](../assets/brand/README.md) and [writing guide](PACK-ONE-WRITING-GUIDELINES.md). The light scorecard uses the committed header mark, Barlow Condensed 600 for Pack One, Barlow Condensed 700 for display and Source Sans 3 for reading text. Leave space below and to the right for Shorts controls.
 
@@ -57,11 +57,23 @@ The JSON pronunciation dictionary changes speech only. Keep mana in captions and
 - **Ducking:** the music drops while the narrator speaks and comes back in the gaps.
 - **Loudness:** the finished mix is set to -14 LUFS with peaks under -1.5 dBTP, so AAC encoding doesn't clip. The opening hit starts 40 ms in for the same reason.
 
-`check-audio.mjs` fails if the mix isn't stereo, misses the loudness target, peaks too high, starts on the first sample or goes silent during the countdown. Run it with `--caster`, `--nano` or no flag for each voice.
+`check-audio.mjs` fails if the mix isn't stereo, misses the loudness target, peaks too high, starts on the first sample or goes silent during the countdown. For the host it also measures the pause at a comma and a period. Run it with `--host`, `--caster`, `--nano` or no flag for each voice.
+
+## Host voice
+
+New slots from December 25, 2026 Pacific use the `am_michael` Kokoro voice. It keeps the caster's opening dares, then offers the cards as a question and asks for the pick before the countdown:
+
+> Is it Command Decision, for creature removal? Or Cleveland Booker, a four-mana creature? What's the pick? Three seconds. Lock it in!
+
+**Punctuation:** Kokoro reports no word timings, so its `sentence_pause` setting does nothing for a short line and the voice can run straight through a comma or period. `audio_track.py` speaks one sentence at a time and sets the pause after each mark itself: 0.2 seconds for a comma, 0.42 for a period or exclamation point and 0.55 for a question mark. A pause the voice already made at a comma is kept and topped up. Initials such as U.S.S. don't end a sentence.
+
+**Length:** three-card picks can run past 35 seconds, so the host speeds up just enough to fit, by up to 20%. With three cards, a long rules line is replaced by the card's cost and type.
+
+Host-only pronunciations live in `pronunciations-host.json`. Preview it by adding `--host` to the preview command. To move new slots back to the caster, set the repository variable `PACKONE_SHORTS_HOST_START` to a future date such as `2099-01-01`. Removing the variable restores the default date.
 
 ## Caster voice
 
-New slots from December 24, 2026 Pacific use the `am_liam` Kokoro voice and its own script. Older frozen plans keep their voice and exact wording, so never edit the script or pronunciations of an existing voice. Caster-only pronunciations live in `pronunciations-caster.json`.
+The December 24, 2026 Pacific slot uses the `am_liam` Kokoro voice and its own script. Older frozen plans keep their voice and exact wording, so never edit the script or pronunciations of an existing voice. Caster-only pronunciations live in `pronunciations-caster.json`.
 
 The hook is a dare, then the number behind it. It uses the vote but never hints at which card won.
 
@@ -75,7 +87,7 @@ The hook is a dare, then the number behind it. It uses the vote but never hints 
 
 If a long script runs past 35 seconds the caster speeds up slightly, and the render fails only if that isn't enough. Preview it by adding `--caster` to the preview command.
 
-To move new slots back to Nano, set the repository variable `PACKONE_SHORTS_CASTER_START` to a future date such as `2099-01-01`. Removing the variable restores the default date.
+To skip the caster as well and use Nano, set both start variables, `PACKONE_SHORTS_HOST_START` and `PACKONE_SHORTS_CASTER_START`, to a future date such as `2099-01-01`. Removing them restores the default dates.
 
 ## Acceptance checks
 

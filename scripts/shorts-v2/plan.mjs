@@ -8,9 +8,11 @@ import { editorialPlan, manaFacts, printId, verifiedOracle } from '../social-edi
 const dictionary = JSON.parse(readFileSync(new URL('./pronunciations.json', import.meta.url)));
 const nanoDictionary = JSON.parse(readFileSync(new URL('./pronunciations-nano.json', import.meta.url)));
 const casterDictionary = JSON.parse(readFileSync(new URL('./pronunciations-caster.json', import.meta.url)));
+const hostDictionary = JSON.parse(readFileSync(new URL('./pronunciations-host.json', import.meta.url)));
 export const KOKORO_VOICE = "af_heart";
 export const NANO_VOICE = "chatterbox-nano-v1";
 export const CASTER_VOICE = "am_liam";
+export const HOST_VOICE = "am_michael";
 const colors = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
 const count = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
 const hash = (s) => createHash('sha256').update(s).digest('hex');
@@ -20,7 +22,7 @@ export function assertNarrationText(text) {
   return text;
 }
 export function pronounce(text, voice = KOKORO_VOICE) {
-  const terms = { ...dictionary, ...{ [NANO_VOICE]: nanoDictionary, [CASTER_VOICE]: casterDictionary }[voice] };
+  const terms = { ...dictionary, ...{ [NANO_VOICE]: nanoDictionary, [CASTER_VOICE]: casterDictionary, [HOST_VOICE]: hostDictionary }[voice] };
   for (const [term, speech] of Object.entries(terms)) {
     const literal = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     text = text.replace(new RegExp('\\b' + literal + '\\b', 'gi'), () => speech);
@@ -143,11 +145,11 @@ function hookFor(cards, ranked, prior, seed) {
 }
 const picks = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'];
 // Open with a dare backed by the vote, without hinting at which card won it.
-function casterHook([a, b], trophy, players) {
+function casterHook([a, b], trophy, players, excited = false) {
   const missed = players - trophy.votes;
   if (a.votes - b.votes <= 3) {
     const split = a.votes + ' votes to ' + b.votes;
-    return [split, ['This pick started a fight.', split + '.']];
+    return [split, ['This pick started a fight' + (excited ? '!' : '.'), split + '.']];
   }
   if (missed * 2 > players)
     return [
@@ -169,9 +171,38 @@ function casterOptions(cards) {
     return (i === cards.length - 1 ? 'Or ' : '') + line;
   });
 }
+const numbers = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen'];
+// Total mana value, counting hybrid symbols. A cost with X has no fixed total.
+function manaValue(cost) {
+  const symbols = [...String(cost || '').matchAll(/\{([^{}]+)\}/g)].map((m) => m[1]);
+  const whole = symbols.map((s) => '{' + s + '}').join('') === cost; // Not a two-part cost.
+  if (!whole || !symbols.length || symbols.some((s) => /^[XYZ]$/.test(s))) return null;
+  return symbols.reduce((n, s) => n + (/^\d+/.test(s) ? parseInt(s, 10) : 1), 0);
+}
+const rolePhrases = {
+  'Nonland permanent removal': 'for removal',
+  'Nonland permanent exile': 'for removal',
+  'Creature board wipe': 'a board wipe',
+  'Creature exile': 'for creature removal',
+  Counterspell: 'a counterspell',
+  'Token maker': 'a token maker',
+  Landcycling: 'with landcycling',
+};
+// Offer each card as a question, so the last one leads into "What's the pick?".
+function hostOption(c, o, mana, i, n) {
+  const lead = (i === 0 ? 'Is it ' : i === n - 1 ? 'Or ' : '') + c.short;
+  const label = o.evidence[0]?.label;
+  if (label && c.effect === c.short + '. ' + label + '.')
+    return [lead + ', ' + (rolePhrases[label] || 'for ' + label.toLowerCase()) + '?'];
+  // Three long rules lines would push the Short past 35 seconds.
+  if (c.effect && (n < 3 || c.effect.length <= 45)) return [lead + '?', ...c.effect.split(/(?<=\.) (?=Cast it again)| (?=by returning a creature)/)];
+  const what = (mana === null ? '' : (numbers[mana] || mana) + '-mana ') + (o.type === 'equipment' ? 'artifact' : o.type);
+  return [lead + ', ' + (/^[aei]/.test(what) ? 'an ' : 'a ') + what + '?'];
+}
 export function planShort(f, byId = {}, today = pacificDay(), { voice = KOKORO_VOICE } = {}) {
-  if (![KOKORO_VOICE, NANO_VOICE, CASTER_VOICE].includes(voice)) throw Error("Unsupported narration voice");
+  if (![KOKORO_VOICE, NANO_VOICE, CASTER_VOICE, HOST_VOICE].includes(voice)) throw Error("Unsupported narration voice");
   const nano = voice === NANO_VOICE,
+    host = voice === HOST_VOICE,
     caster = voice === CASTER_VOICE;
   if (checkedFeatureDay(f.day) >= checkedFeatureDay(today) || typeof f.puzzle_id !== 'string' || !f.puzzle_id)
     throw Error('Expected a closed Daily');
@@ -195,13 +226,14 @@ export function planShort(f, byId = {}, today = pacificDay(), { voice = KOKORO_V
         fixed = o.manaFacts.fixed;
       const nick = c.name === "Dal R'El, Augment Orphan" ? 'Dal' : c.name.split(',')[0];
       const short = f.choices.some((x) => x.id !== c.id && x.name.startsWith(nick)) ? c.name : nick;
+      const mana = manaValue(c.mana_cost);
       return {
         id: c.id,
         name: c.name,
         short,
         image: c.image_url,
         votes: c.votes,
-        cost: costLabel(o),
+        cost: host && mana !== null ? mana + ' mana' : costLabel(o),
         value: o.manaFacts.value,
         onColor: fixed.length > 0 && !o.manaFacts.exotic && fixed.every((x) => seen.has(x)),
         newColor: !o.manaFacts.exotic && fixed.some((x) => !seen.has(x)),
@@ -217,8 +249,8 @@ export function planShort(f, byId = {}, today = pacificDay(), { voice = KOKORO_V
     [a, b] = ranked;
   const trophy = cards.find((c) => c.id === f.trophy.id);
   const prior = f.prior_picks.map((c) => ({ name: c.name, mana_cost: c.mana_cost || '' }));
-  const [series, title, hook] = caster
-    ? ['Can you match the trophy drafter?', ...casterHook(ranked, trophy, f.players)]
+  const [series, title, hook] = caster || host
+    ? ['Can you match the trophy drafter?', ...casterHook(ranked, trophy, f.players, host)]
     : hookFor(cards, ranked, prior, f);
   const scenes = [];
   function add(kind, lines, extra = {}) {
@@ -232,10 +264,10 @@ export function planShort(f, byId = {}, today = pacificDay(), { voice = KOKORO_V
     });
   }
   const pick = 'Pack one, pick ' + picks[f.pick_number] + '. ';
-  add('hook', nano ? [hook[0]] : caster && !prior.length ? [...hook, pick + 'What are you taking?'] : hook);
+  add('hook', nano ? [hook[0]] : (caster || host) && !prior.length ? [...hook, pick + (host ? 'Here are your options.' : 'What are you taking?')] : hook);
   if (prior.length)
     add('prior', [
-      caster
+      caster || host
         ? pick + (prior.length === 1 ? "Here's the first pick." : "Here's the deck so far.")
         : nano
           ? 'Here’s what the drafter took so far.'
@@ -243,21 +275,29 @@ export function planShort(f, byId = {}, today = pacificDay(), { voice = KOKORO_V
     ]);
   const lines = caster ? casterOptions(cards) : cards.map(cardLine);
   for (const [i, c] of cards.entries()) {
+    if (host) {
+      const source = f.choices.findIndex((x) => x.id === c.id);
+      add('option', hostOption(c, options[source], manaValue(f.choices[source].mana_cost), i, cards.length), { letter: c.letter });
+      continue;
+    }
     const line = lines[i];
     add('option', line.split(/(?<=\.) (?=Cast it again)| (?=by returning a creature)/), { letter: c.letter });
   }
   const variant = parseInt(hash(f.puzzle_id).slice(0, 4), 16) % 3;
-  add('choose', [caster ? 'Three seconds. Lock it in!' : nano ? 'What’s your pick?' : ['What are you taking?', 'Lock it in.', 'Which one makes your deck?'][variant]]);
+  if (host) add('ask', ["What's the pick?"]);
+  add('choose', [caster || host ? 'Three seconds. Lock it in!' : nano ? 'What’s your pick?' : ['What are you taking?', 'Lock it in.', 'Which one makes your deck?'][variant]]);
   const tied = ranked.filter((c) => c.votes === a.votes);
   const results =
     tied.length > 1
       ? [
-          caster ? 'It was a tie!' : 'On PackOne.pro, it was a tie!',
+          caster || host ? 'It was a tie!' : 'On PackOne.pro, it was a tie!',
           count(a.votes, 'vote') +
             ' each for ' +
             new Intl.ListFormat('en').format(tied.map((c) => c.short)) +
             '.',
         ]
+      : host
+        ? ['The crowd went for ' + a.short + ', ' + a.votes + ' to ' + b.votes + '.']
       : caster
         ? [
             'The crowd went for ' + a.short + '.',
@@ -272,19 +312,22 @@ export function planShort(f, byId = {}, today = pacificDay(), { voice = KOKORO_V
         ];
   add('votes', results);
   const clips = scenes.at(-1).clips;
-  if (tied.length === 1) {
+  if (tied.length === 1 && host) clips[0].highlight = a.letter;
+  else if (tied.length === 1) {
     clips.at(-2).highlight = a.letter;
     clips.at(-1).highlight = b.letter;
   }
   add('trophy', [
-    caster
+    host
+      ? 'And the trophy drafter?'
+      : caster
       ? 'And the trophy drafter took'
       : trophy.id !== a.id && tied.length === 1 ? 'But the trophy drafter?' : 'The trophy pick?',
     trophy.short + '!',
   ]);
   add('end', [
-    ...(caster
-      ? ['Did you match?', 'Play eight more, free, at PackOne.pro.']
+    ...(caster || host
+      ? ['Did you match?', host ? 'Play eight more for free at PackOne.pro.' : 'Play eight more, free, at PackOne.pro.']
       : [
           ...(!nano ? [['Your turn.', 'Would you have matched?', 'Eight picks. Your call.'][variant]] : []),
           'Play at PackOne.pro.',

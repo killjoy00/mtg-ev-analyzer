@@ -269,6 +269,7 @@ jobs:
       PACKONE_SHORTS_V2_PAUSED: ${{ vars.PACKONE_SHORTS_V2_PAUSED }}
       PACKONE_SHORTS_NANO_START: ${{ vars.PACKONE_SHORTS_NANO_START || '2026-12-17' }}
       PACKONE_SHORTS_CASTER_START: ${{ vars.PACKONE_SHORTS_CASTER_START || '2026-12-24' }}
+      PACKONE_SHORTS_HOST_START: ${{ vars.PACKONE_SHORTS_HOST_START || '2026-12-25' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -314,7 +315,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install Kokoro narration and rendering dependencies for frozen Kokoro plans
-        if: steps.prepare.outputs.voice == 'af_heart' || steps.prepare.outputs.voice == 'am_liam'
+        if: steps.prepare.outputs.voice == 'af_heart' || steps.prepare.outputs.voice == 'am_liam' || steps.prepare.outputs.voice == 'am_michael'
         run: |
           python -m pip install --only-binary=:all: -r scripts/shorts-v2/requirements.txt
       - name: Restore verified Nano model cache
@@ -519,6 +520,7 @@ jobs:
       - name: Verify private production-voice narration
         run: |
           python -m pip install --only-binary=:all: -r scripts/shorts-v2/requirements.txt
+          node scripts/shorts-v2/check-audio.mjs artifacts/shorts-regression-host --host
           node scripts/shorts-v2/check-audio.mjs artifacts/shorts-regression --caster
           node scripts/shorts-v2/check-audio.mjs artifacts/shorts-regression-stock
       - name: Generate deidentified production pick preview (no secrets)
