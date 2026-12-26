@@ -40,7 +40,7 @@ const status = (environments) => ({ day: TODAY, capabilities: [], player: { clai
   daily_history: environments.map((environment) => ({ date: TODAY, set_id: environment, mode: 'draft_run', score: 70, run_id: IDS[environment] })) });
 
 async function fixture({ career = null, standing = null, rankingIdentity = null, practice = null, environment = 'mixed', guest = false, dailyStatus = status(['mixed']), day = TODAY, simulateRollover = false, stopBeforeConfirm = false, offlineRollover = false, rejectRanking = false, platform = 'android', fontScale = 1, finalScore = 70, width = 390, setId = 'msh' } = {}) {
-  const calls = { share: [], copy: [], replace: [], push: [], dismiss: [], runs: [], careers: 0, starts: [], practiceStarts: [], picks: 0, ranks: [] };
+  const calls = { keyClears: 0, share: [], copy: [], replace: [], push: [], dismiss: [], runs: [], careers: 0, starts: [], practiceStarts: [], picks: 0, ranks: [] };
   let ranked = false;
   const practiceRun = (complete) => ({ ...run('mixed', { complete, day: null, setId }), ...practice?.run });
   let clockDay = day;
@@ -92,7 +92,7 @@ async function fixture({ career = null, standing = null, rankingIdentity = null,
         return { ...run(env, { day: clockDay }), id: '99999999-9999-4999-8999-999999999999',
           answers: [], round: 0, revision: 0, complete: false, current: puzzle(0), score: null };
       },
-      startPracticeDraftRun: async (_session, options) => { if (!practice) throw new Error('not used'); calls.practiceStarts.push(options); return practiceRun(false); },
+      startPracticeDraftRun: async (_session, options) => { if (!practice) throw new Error('not used'); calls.practiceStarts.push(options); if (calls.practiceStarts.length > 1 && practice.restartError) throw practice.restartError; return practiceRun(false); },
       loadDraftRun: async (id) => { calls.runs.push(id); return { ...run(Object.keys(IDS).find((key) => IDS[key] === id), { complete: true }), leaderboard_eligible: ranked && id === IDS[environment] }; },
       submitDraftRunPick: async () => { calls.picks++; return practice ? practiceRun(true) : { ...run(environment, { complete: true, day, setId }), score: finalScore, ...(standing ? { standing } : {}), ...(rankingIdentity ? { ranking_identity: rankingIdentity } : {}) }; },
       submitDraftRunDecisionReport: async () => ({ ok: true }),
@@ -101,7 +101,7 @@ async function fixture({ career = null, standing = null, rankingIdentity = null,
       loadTrophyDeck: async () => { throw new Error('not used'); },
     },
     '@/src/hooks/useAppResume': { useAppResume(callback) { resumeCallback = callback; } },
-    '@/src/storage/idempotency': { clearPracticeIdempotencyKey: async () => {}, practiceIdempotencyKey: async () => 'k' },
+    '@/src/storage/idempotency': { clearPracticeIdempotencyKey: async () => { calls.keyClears += 1; }, practiceIdempotencyKey: async () => 'k' },
     '@/src/tcgplayer': { tcgplayerUrl: (name) => `https://example.test/${encodeURIComponent(name)}` },
     '@/src/theme': { colors: new Proxy({}, { get: () => '#000' }), spacing: new Proxy({}, { get: () => 8 }) },
   };
@@ -458,10 +458,26 @@ test('regular practice says how you did and starts another run in place', async 
     assert.match(screen.text(), /DRAFT RUN COMPLETE\s+How you did/);
     assert.ok(order(screen.text(), [/Start Another Draft Run/, /Challenge a friend/, /Copy result/, /Leaderboard/, /View your stats/]), screen.text());
     assert.doesNotMatch(screen.text(), /DAILY|Practice builds your career|New Dailies/);
+    const clears = screen.calls.keyClears;
     await screen.press('Start Another Draft Run');
+    assert.equal(screen.calls.keyClears, clears + 1, 'the finished run’s start key is never reused');
     assert.equal(screen.calls.practiceStarts.length, 2);
     assert.ok(screen.find('Pick Card A'), 'the next run is playable without leaving the screen');
     assert.doesNotMatch(screen.text(), /How you did/);
+  } finally { await screen.close(); }
+});
+
+test('practice that needs Elite offers membership and a way back, as on the web', async () => {
+  const restartError = Object.assign(Error('Connect an Elite membership to use this practice option.'), { status: 403, body: { capability: 'unlimited_cube_practice' } });
+  const screen = await fixture({ practice: { params: { mode: 'practice', environment: 'powered-cube' }, restartError } });
+  try {
+    await screen.press('Start Another Draft Run');
+    assert.match(screen.text(), /Elite practice\s+Connect an Elite membership/);
+    assert.doesNotMatch(screen.text(), /Couldn’t load/);
+    await screen.press('Become Elite');
+    assert.deepEqual(screen.calls.push, ['/membership']);
+    await screen.press('Back to Dailies');
+    assert.deepEqual(screen.calls.dismiss, ['/']);
   } finally { await screen.close(); }
 });
 

@@ -2,8 +2,9 @@
 
 For the next coordinated Android and iOS release:
 
-- **Friends' shared runs play without an account**, as on the website. The invitation uses the website's copy and lists the players on the run below the button. A guest's run stays under **Your last shared run** on Practice, including after that player signs in.
+- **Friends' shared runs play without an account**, as on the website. The invitation uses the website's copy and lists the players on the run below the button. A guest's run stays under **Your last shared run** on Practice, including after that player signs in to a new or existing account.
 - **The results screen follows the website's order and wording**: score, streak cue, standing, share panel, ranking state, next actions, then **Your 8 picks**. The pick rows use the website's phone layout.
+- **Practice that needs Elite says so.** Starting another Powered Cube run without access shows **Become Elite** and **Back to Dailies**, as on the website.
 - Set archives, Sets, Insights, Stats and Daily finishes use the website's wording and readable dates.
 
 Native exceptions:

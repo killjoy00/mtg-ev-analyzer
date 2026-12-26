@@ -481,7 +481,9 @@ if platform == 'android':
         tap('See result', exact=True)
         # Today's status shows only the Draft Run done, so the result offers
         # the next unfinished Daily first and All Dailies as the way home.
-        reveal('Play Daily Latest Set', exact=True)
+        # All Dailies sits below Leaderboard and View your stats, as on the
+        # website, so scroll until both controls are on screen.
+        reveal_together('Play Daily Latest Set', 'All Dailies', exact=True)
         result_xml, _ = snapshot('journey-result-next-daily')
         # The accessibility label stays intact even if the last word is clipped.
         # Compare native frames with the adjacent full-width primary action.

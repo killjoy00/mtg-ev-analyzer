@@ -103,6 +103,26 @@ export async function writeSharedRunContinuation(
   });
 }
 
+/**
+ * After the server merges a guest into an existing account, the guest's saved
+ * run belongs to that account's player. A run saved while signed in, or by any
+ * other guest, is left alone.
+ */
+export async function carrySharedRunToAccount(guest: MobileSession, signedIn: MobileSession) {
+  const previous = playerId(guest);
+  const next = identity(signedIn);
+  if (!previous || !next?.account || previous === next.player) return;
+  const store = await deviceStore();
+  const raw = await store.getItemAsync(SHARED_RUN_KEY);
+  if (!raw) return;
+  let record: unknown;
+  try { record = JSON.parse(raw); } catch { return; }
+  if (!validRecord(record) || record.accountUserId !== null || record.playerId.toLowerCase() !== previous) return;
+  await store.setItemAsync(SHARED_RUN_KEY, JSON.stringify({
+    ...record, playerId: next.player, accountUserId: next.account,
+  }), { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY });
+}
+
 export async function clearSharedRunContinuation() {
   await (await deviceStore()).deleteItemAsync(SHARED_RUN_KEY);
 }
