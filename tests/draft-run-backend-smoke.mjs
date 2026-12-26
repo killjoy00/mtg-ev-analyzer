@@ -166,6 +166,19 @@ const authHeaders={'x-pack1-auth-session':authToken};
 // Even an unfinished established Daily takes priority over a guest's finished score.
 await query("INSERT INTO scores(player_id,challenge_date,set_id,mode,score,grade,selections_json) VALUES($1::uuid,$2::date,'mixed','draft_run',100,'A','[]'::jsonb)",[guest.playerId,gameDateKey()]);
 await call(growth,'/v1/account/link',{},owner.token,200,{headers:authHeaders});
+// The account already played this friend's link. Replaying it as a guest and
+// then signing in must merge, not fail on the link's per-player start key.
+const replayGuest=await call(growth,'/v1/session',{displayName:'QA replay '+tag});
+const replayed=await call(runApi,'/v1/runs',{challenge:shared.id},replayGuest.token);
+assert.notEqual(replayed.id,challenged.id);
+const replayLinked=await call(growth,'/v1/account/link',{},replayGuest.token,200,{headers:authHeaders});
+assert.equal(replayLinked.token,owner.token);assert.equal(replayLinked.merged,true);
+assert.deepEqual((await query(
+  'SELECT id FROM draft_run_sessions WHERE player_id=$1::uuid AND start_idempotency_hash=$2',
+  [owner.playerId,digest(`shared:${shared.id}`)],
+)).rows.map(row=>row.id),[challenged.id],'The account run keeps the link start key');
+assert.equal((await call(runApi,`/v1/runs/${replayed.id}`,undefined,owner.token,200,{headers:authHeaders})).id,replayed.id,'The guest run stays readable');
+assert.equal((await call(runApi,'/v1/runs',{challenge:shared.id},owner.token,200,{headers:authHeaders})).id,challenged.id,'The link reopens the original run');
 const linked=await call(growth,'/v1/account/link',{},guest.token,200,{headers:authHeaders});
 assert.equal(linked.token,owner.token);
 const resumed=await call(runApi,'/v1/runs',{daily:true},owner.token,200,{headers:authHeaders});assert.equal(resumed.id,original.id);

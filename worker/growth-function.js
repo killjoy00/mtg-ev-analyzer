@@ -25,7 +25,7 @@ import {createGooglePlayRuntime} from './google-play-runtime-config.mjs';
 import {handleGooglePlaySubscriptions,runGooglePlayMaintenance} from './google-play-routes.mjs';
 import {accountSession,browserSessionRefresh,clearAccountCookies,clearPlayerCookie,consumeNeonSession,digest,issueAccountSession,requireTrustedOrigin,revokeAccountSession,revokeAllAccountSessions,withAccountCookies,withPlayerCookie,withRefreshedAccountCookies} from './account-session.mjs';
 import {accountRuntimeConfig} from './account-config.mjs';
-import {clearCredentialLimit,consumeCredentialLimit,signinLimitIdentity,trustedCredentialNetwork} from './account-credential-limits.mjs';
+import {clearCredentialLimit,clearCredentialLimitEverywhere,consumeCredentialLimit,refundCredentialLimit,signinLimitIdentity,trustedCredentialNetwork} from './account-credential-limits.mjs';
 import {consumeDeletionVerification,createDeletionVerification,deletionEmailConfigured,deletionEmailForAuth} from './account-deletion-verification.mjs';
 import {beginDeletion,cleanupPackOne,deletedPlayerTombstone,deletionEnabled,deletionRecoveryKey,finishProviderPhase,maintenanceBatch,markProviderUserEmailVerified,removeProviderUser,stuckDeletion,sweepExpiredVerification,verificationSweepEnabled} from './account-deletion.mjs';
 import {verifyDeletionMaintenanceToken} from './account-deletion-auth.mjs';
@@ -760,6 +760,13 @@ function mapEmailSigninError(error) {
   return error;
 }
 
+// A provider outage or an unverified email says nothing about the password, so
+// it must not lock out someone who has it right.
+function isPasswordFailure(error) {
+  const status=Number(error?.status||0);
+  return status>=400&&status<500&&status!==429&&error?.providerCode!=='EMAIL_NOT_VERIFIED';
+}
+
 async function passwordSignin(request,payload) {
   const email=String(payload.email||'').trim();
   const limiter=signinLimitIdentity(request,email);
@@ -778,9 +785,10 @@ async function passwordSignin(request,payload) {
       rememberMe:true,
     }});
   } catch(error) {
+    if(limiter&&!isPasswordFailure(error))await refundCredentialLimit(query,limiter);
     throw mapEmailSigninError(error);
   }
-  // Only failed attempts use up the budget.
+  // Only wrong passwords use up the budget.
   if(limiter)await clearCredentialLimit(query,limiter);
   return data;
 }
@@ -1317,6 +1325,12 @@ async function handlePasswordReset(request,{mobile=false}={}) {
   });
   await markApplePasswordEstablished(query,authUserId);
   await revokeAllAccountSessions(query,authUserId);
+  // Failures against the old password must not block the new one.
+  try {
+    const email=(await query('SELECT email FROM neon_auth."user" WHERE id=$1::uuid LIMIT 1',[authUserId])).rows[0]?.email;
+    const limiter=signinLimitIdentity(request,email);
+    if(limiter)await clearCredentialLimitEverywhere(query,limiter);
+  } catch(error) {console.error('Sign-in limit was not cleared after a password reset',error?.message);}
   if(verification.kind!=='success')
     throw Object.assign(Error('Your password was changed, but account verification could not be finalized. Request a verification email, then sign in with your new password.'),{
       status:503,
@@ -1582,6 +1596,17 @@ async function handleLink(request,{browser=false,mobile=false}={}) {
     linkChanged = true;
     const currentLink = await query('SELECT auth_user_id FROM account_links WHERE player_id=$1::uuid LIMIT 1', [current]);
     if (!currentLink.rows.length) {
+      // A guest and the account can each have a run from the same friend or
+      // creator link. Both carry that link's start key, which is unique per
+      // player, so release the guest copy's key before its runs move over. The
+      // run itself stays; the link keeps opening the account's original run.
+      await query(
+        `UPDATE draft_run_sessions guest SET start_idempotency_hash=NULL,start_request_hash=NULL
+         WHERE guest.player_id=$1::uuid AND guest.start_idempotency_hash IS NOT NULL
+           AND EXISTS(SELECT 1 FROM draft_run_sessions account
+             WHERE account.player_id=$2::uuid AND account.start_idempotency_hash=guest.start_idempotency_hash)`,
+        [current,id],
+      );
       const mergedResult=await query(`WITH allowed AS MATERIALIZED (
           SELECT 1 WHERE pack1_identity_attachment_allowed($3::uuid)
         )
@@ -2457,7 +2482,7 @@ async function handleProfileUpdate(request,{mobile=false}={}) {
   // Saving a leaderboard name or public profile happens next to the Public
   // Identity rules notice, so the save itself records acceptance; there is no
   // separate checkbox and acceptance never gates ranking.
-  const recordsAcceptance=!hidden&&(acceptsTerms||claimsName&&(wantsOwned||profilePublic))&&!publicIdentityTermsCurrent(meta);
+  const recordsAcceptance=!hidden&&claimsName&&(acceptsTerms||wantsOwned||profilePublic)&&!publicIdentityTermsCurrent(meta);
 
   if (payload.favoriteSetId !== undefined && favorite && !allowedSets.has(favorite)) throw Object.assign(new Error('Choose a playable environment.'), { status: 400 });
   if (showcase && !unlocked.has(showcase)) throw Object.assign(new Error('Showcase an achievement you have unlocked.'), { status: 400 });

@@ -62,6 +62,21 @@ test('native logout revokes account, clears old identity, and signs in again to 
   assert.equal(f.calls.at(-1).options.mobileSessionToken, fresh.playerToken);
 });
 
+test('signing in to an existing account keeps the guest’s last shared run', async () => {
+  const key = 'packone.mobile.shared-run.v1';
+  const record = { shareId: 'a'.repeat(24), runId: '99999999-9999-4999-8999-999999999999', playerId: idG, accountUserId: null };
+  const response = merged => async () => ({
+    linked: { token: token(idA), playerId: idA, merged }, user: { id: idA },
+    session: { token: signed().accountToken, expiresAt: '2099-01-01' },
+  });
+  for (const merged of [true, false]) {
+    const f = fixture(fresh, { '/growth/v1/mobile/account/signin': response(merged) });
+    f.values.set(key, JSON.stringify(record));
+    await f.account.signInWithEmail(fresh, 'qa@example.invalid', 'test-password');
+    assert.deepEqual(JSON.parse(f.values.get(key)), merged ? { ...record, playerId: idA, accountUserId: idA } : record);
+  }
+});
+
 test('expired account and successful password change share fresh guest reset', async () => {
   const f = fixture(signed());
   assert.deepEqual(await f.account.forgetAccountLocally(signed()), fresh);

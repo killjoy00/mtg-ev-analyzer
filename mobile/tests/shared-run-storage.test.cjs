@@ -96,3 +96,32 @@ test('shared-run continuation keeps a guest’s run through sign-in and refuses 
   );
   assert.equal(await storage.readSharedRunContinuation('bad', signed), null);
 });
+
+test('signing in to an existing account carries only that guest’s saved run', async () => {
+  let raw = null;
+  const store = {
+    WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'device-only',
+    async getItemAsync() { return raw; },
+    async setItemAsync(_key, value) { raw = value; },
+    async deleteItemAsync() { raw = null; },
+  };
+  const storage = compileStorage(store);
+  const share = 'a'.repeat(24);
+  const run = '11111111-1111-4111-8111-111111111111';
+  const guestPlayer = '22222222-2222-4222-8222-222222222222';
+  const accountPlayer = '33333333-3333-4333-8333-333333333333';
+  const account = session(accountPlayer, '44444444-4444-4444-8444-444444444444');
+  const guest = { playerToken: session(guestPlayer, account.accountUser.id).playerToken };
+  const otherGuest = { playerToken: session('66666666-6666-4666-8666-666666666666', account.accountUser.id).playerToken };
+
+  await storage.carrySharedRunToAccount(guest, account);
+  assert.equal(raw, null, 'nothing saved, nothing written');
+  await storage.writeSharedRunContinuation(share, run, guest);
+  await storage.carrySharedRunToAccount(otherGuest, account);
+  assert.equal(await storage.readSharedRunContinuation(share, account), null, 'another guest’s run is never adopted');
+  await storage.carrySharedRunToAccount(guest, account);
+  assert.equal(await storage.readSharedRunContinuation(share, account), run);
+  assert.equal(await storage.readSharedRunContinuation(share, guest), null, 'the run now belongs to the account');
+  await storage.carrySharedRunToAccount({ playerToken: account.playerToken }, session(guestPlayer, '55555555-5555-4555-8555-555555555555'));
+  assert.equal(await storage.readSharedRunContinuation(share, account), run, 'a run saved while signed in stays with that account');
+});

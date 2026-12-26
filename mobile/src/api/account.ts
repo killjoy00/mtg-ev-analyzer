@@ -1,5 +1,6 @@
 import { ApiError, requestJson } from '@/src/api/client';
 import { resetGuestSession } from '@/src/api/guest';
+import { carrySharedRunToAccount } from '@/src/storage/sharedRun';
 import {
   clearSession,
   writeSession,
@@ -48,7 +49,7 @@ function isMobileAuthResponse(value: SignupResponse): value is MobileAuthRespons
   return 'session' in value && typeof value.session?.token === 'string';
 }
 
-async function persistAccount(result: MobileAuthResponse) {
+async function persistAccount(result: MobileAuthResponse, current: MobileSession) {
   const next: MobileSession = {
     playerToken: result.linked.token,
     subjectId: result.linked.playerId,
@@ -71,6 +72,10 @@ async function persistAccount(result: MobileAuthResponse) {
     const {clearLocalReminderConsent}=await import('@/src/api/reminders');
     await clearLocalReminderConsent();
   }
+  // Signing in to an existing account moves the guest's runs to that account's
+  // player. Keep "Your last shared run" pointing at the run before listeners
+  // reload; losing the shortcut must never fail the sign-in itself.
+  if (result.linked.merged) await carrySharedRunToAccount(current, next).catch(() => undefined);
   await writeSession(next);
   return next;
 }
@@ -86,7 +91,7 @@ export async function signInWithEmail(
     mobileSessionToken: current.playerToken,
     body: { email, password, validateDailyRunId },
   });
-  return { result, session: await persistAccount(result) };
+  return { result, session: await persistAccount(result, current) };
 }
 
 export async function signUpWithEmail(
@@ -101,7 +106,7 @@ export async function signUpWithEmail(
     body: { email, password, validateDailyRunId },
   });
   if (!isMobileAuthResponse(result)) return { result, session: null };
-  return { result, session: await persistAccount(result) };
+  return { result, session: await persistAccount(result, current) };
 }
 
 export function linkMobileAccount(
@@ -135,7 +140,7 @@ export async function finishGoogleSignIn(
     mobileSessionToken: current.playerToken,
     body: { handoffToken, validateDailyRunId },
   });
-  return { result, session: await persistAccount(result) };
+  return { result, session: await persistAccount(result, current) };
 }
 
 export async function startAppleSignIn(current: MobileSession) {
@@ -156,7 +161,7 @@ export async function finishAppleSignIn(
     mobileSessionToken: current.playerToken,
     body: { handoffToken, validateDailyRunId },
   });
-  return { result, session: await persistAccount(result) };
+  return { result, session: await persistAccount(result, current) };
 }
 
 export async function finishNativeAppleSignIn(
@@ -175,7 +180,7 @@ export async function finishNativeAppleSignIn(
     mobileSessionToken: current.playerToken,
     body: { ...credential, validateDailyRunId },
   });
-  return { result, session: await persistAccount(result) };
+  return { result, session: await persistAccount(result, current) };
 }
 
 export function requestMobilePasswordReset(session: MobileSession, email: string) {
