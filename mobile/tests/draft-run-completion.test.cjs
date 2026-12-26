@@ -98,6 +98,7 @@ test('the eighth native Daily pick advances to a readable saved result, even wit
       submitDraftRunPick: async () => run(true, true),
     },
     '@/src/dailyClock': { pacificDay: () => today, dailyResetCue: () => 'New Dailies tomorrow' },
+    '@/src/storage/sharedRun': {},
     '@/src/storage/idempotency': {
       clearPracticeIdempotencyKey: async () => {}, practiceIdempotencyKey: async () => 'practice_' + 'k'.repeat(32) },
     '@/src/tcgplayer': { tcgplayerUrl: name => 'https://www.tcgplayer.com/search/magic/product?q=' + encodeURIComponent(name) },

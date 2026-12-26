@@ -283,6 +283,24 @@ try {
   await query(`INSERT INTO game_results(player_id,set_id,mode,score,grade,challenge_id,opponent_name,opponent_score,outcome,client_result_id)
     VALUES($1::uuid,'mixed','draft_run',80,'B',$2,$3,70,'win',$4)`,[reporter.playerId,shareId,targetName,'qa-pi-'+tag]);
 
+  // Links shared before an earlier rename, and copies moderation already scrubbed.
+  const oldShareId=crypto.randomUUID().replaceAll('-','').slice(0,24),oldRun=crypto.randomUUID();
+  const scrubbedShareId=crypto.randomUUID().replaceAll('-','').slice(0,24),scrubbedRun=crypto.randomUUID();
+  for(const [id,runId,name] of [[oldShareId,oldRun,`PI Earlier ${tag}`],[scrubbedShareId,scrubbedRun,'A friend']]) {
+    await query(`INSERT INTO draft_run_sessions(id,player_id,seed,corpus_version,scoring_version,puzzle_ids,seen_sources)
+      VALUES($1::uuid,$2::uuid,$3,'qa','qa','["1","2","3","4","5","6","7","8"]'::jsonb,'[]'::jsonb)`,[runId,target.playerId,'qa-pi-'+id]);
+    await query("INSERT INTO draft_run_shares(id,session_id,display_name,score,puzzle_ids) VALUES($1,$2::uuid,$3,70,'[]'::jsonb)",[id,runId,name]);
+  }
+
+  // Going private sends the acceptance flag but claims nothing, so it records nothing.
+  const reporterTerms=(await query('SELECT public_identity_terms_version v,public_identity_terms_accepted_at a FROM players WHERE id=$1::uuid',[reporter.playerId])).rows[0];
+  await query('UPDATE players SET public_identity_terms_version=NULL,public_identity_terms_accepted_at=NULL WHERE id=$1::uuid',[reporter.playerId]);
+  await callGrowth('/v1/profile',{method:'PATCH',playerToken:reporter.token,accountToken:reporter.accountToken,
+    body:{profilePublic:false,acceptPublicIdentityTerms:true}});
+  assert.equal((await query('SELECT public_identity_terms_accepted_at a FROM players WHERE id=$1::uuid',[reporter.playerId])).rows[0].a,null,
+    'going private does not record terms acceptance');
+  await query('UPDATE players SET public_identity_terms_version=$2,public_identity_terms_accepted_at=$3::timestamptz WHERE id=$1::uuid',[reporter.playerId,reporterTerms.v,reporterTerms.a]);
+
   const authNameBefore=(await query('SELECT name FROM neon_auth."user" WHERE id=$1::uuid',[target.authId])).rows[0].name;
   const termsBefore=(await query(
     'SELECT public_identity_terms_version,public_identity_terms_accepted_at,profile_public FROM players WHERE id=$1::uuid',
@@ -342,6 +360,10 @@ try {
   targetName=renamedName;
   assert.equal((await query('SELECT display_name FROM draft_run_shares WHERE id=$1',[shareId])).rows[0].display_name,renamedName,
     'an admin rename replaces the old name on links the player already shared');
+  assert.equal((await query('SELECT display_name FROM draft_run_shares WHERE id=$1',[oldShareId])).rows[0].display_name,renamedName,
+    'an admin rename also replaces names from before an earlier rename');
+  assert.equal((await query('SELECT display_name FROM draft_run_shares WHERE id=$1',[scrubbedShareId])).rows[0].display_name,'A friend',
+    'a copy moderation scrubbed stays scrubbed');
   assert.equal((await query('SELECT opponent_name FROM game_results WHERE challenge_id=$1',[shareId])).rows[0].opponent_name,renamedName,
     'an admin rename replaces the old name in friends’ saved results');
   const renameRow=(await query(

@@ -22,7 +22,7 @@ function dbResponse(fields=[],rows=[],rowCount=0) {
 
 function installFetch({
   currentAttempts=1,networkAttempts=1,
-  hasPassword=true,hasGoogle=false,signInStatus=200,changeStatus=200,
+  hasPassword=true,hasGoogle=false,signInStatus=200,signInCode='INVALID_EMAIL_OR_PASSWORD',changeStatus=200,
 }={}) {
   const calls=[];
   globalThis.fetch=async(url,options={})=>{
@@ -50,6 +50,7 @@ function installFetch({
         }[params[1]]??1;
         return dbResponse(['attempts','expires_at','retry_after'],[[String(attempts),'2099-01-01T00:00:00Z','900']],1);
       }
+      if(sql.includes('SET attempts=attempts-1'))return dbResponse([],[],1);
       if(sql.startsWith('DELETE FROM account_credential_rate_limits WHERE auth_user_id='))
         return dbResponse([],[],1);
       if(sql.includes('UPDATE account_sessions SET revoked_at=COALESCE'))
@@ -60,7 +61,7 @@ function installFetch({
       const path=new URL(target).pathname;
       calls.push({kind:'provider',path,body,headers:new Headers(options.headers||{})});
       if(path.endsWith('/sign-in/email')) {
-        if(signInStatus!==200)return Response.json({code:'INVALID_EMAIL_OR_PASSWORD',message:'provider detail'},{status:signInStatus});
+        if(signInStatus!==200)return Response.json({code:signInCode,message:'provider detail'},{status:signInStatus});
         return new Response(JSON.stringify({user:{id:USER,email:'server-owner@example.com'},token:'provider-token'}),{
           status:200,headers:{'content-type':'application/json','set-cookie':'__Secure-neon-auth.session_token=provider-session; Path=/; HttpOnly'},
         });
@@ -210,3 +211,23 @@ test('Google-only account is provider-aware and never enters password verificati
   assert.equal(calls.some(x=>x.kind==='db'&&x.sql.includes('INSERT INTO account_credential_rate_limits')),false);
 });
 
+
+test('sign-in only spends its budget on wrong passwords',async()=>{
+  const signin=()=>new Request('https://packone.pro/v1/account/signin',{
+    method:'POST',headers:{origin:ORIGIN,'content-type':'application/json','x-pack1-network-id':NETWORK,'x-pack1-network-proof':proof()},
+    body:JSON.stringify({email:'server-owner@example.com',password:'Current-password-123!'}),
+  });
+  const refunds=calls=>calls.filter(x=>x.kind==='db'&&x.sql.includes('SET attempts=attempts-1')).length;
+  for(const [signInStatus,signInCode,refunded] of [
+    [401,'INVALID_EMAIL_OR_PASSWORD',0],[403,'EMAIL_NOT_VERIFIED',1],[429,'TOO_MANY_REQUESTS',1],[503,'UNAVAILABLE',1],
+  ]) {
+    const calls=installFetch({signInStatus,signInCode});
+    const response=await growth.fetch(signin());
+    assert.notEqual(response.status,200);
+    assert.equal(refunds(calls),refunded,signInCode);
+  }
+  const calls=installFetch({currentAttempts:11});
+  assert.equal((await growth.fetch(signin())).status,429);
+  assert.equal(calls.some(x=>x.kind==='provider'),false);
+  assert.equal(refunds(calls),0,'a blocked attempt earns nothing back');
+});

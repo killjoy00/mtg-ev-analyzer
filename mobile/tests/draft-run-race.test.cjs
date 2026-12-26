@@ -198,6 +198,7 @@ test('delayed foreground zero-answer response cannot overwrite a successful pick
         resumeCallback = callback;
       },
     },
+    '@/src/storage/sharedRun': {},
     '@/src/storage/idempotency': {
       clearPracticeIdempotencyKey: async () => {},
       practiceIdempotencyKey: async () => 'practice_' + 'k'.repeat(32),
@@ -380,6 +381,7 @@ test('a committed pick with a lost response is reconciled into feedback', async 
       },
     },
     '@/src/hooks/useAppResume': { useAppResume() {} },
+    '@/src/storage/sharedRun': {},
     '@/src/storage/idempotency': {
       clearPracticeIdempotencyKey: async () => {},
       practiceIdempotencyKey: async () => 'practice_' + 'k'.repeat(32),

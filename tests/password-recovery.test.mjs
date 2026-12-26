@@ -9,6 +9,7 @@ process.env.PACK1_DELETION_ADMIN_PASSWORD='A'.repeat(32);
 
 const {accountRuntimeConfig,PROD_AUTH_BASE,QA_AUTH_BASE,PROD_RESET_DESTINATION,QA_RESET_DESTINATION}=await import('../worker/account-config.mjs');
 const {requireTrustedOrigin,revokeAllAccountSessions}=await import('../worker/account-session.mjs');
+const {signinLimitIdentity}=await import('../worker/account-credential-limits.mjs');
 const {default:growth,normalizedRecoveryEmail,recoveryRateKey}=await import('../worker/growth-function.js');
 
 const authId='11111111-1111-4111-8111-111111111111';
@@ -41,6 +42,8 @@ function installFetch({providerStatus=200,verificationStatus=200,providerRetryAf
       if(sql.startsWith('UPDATE apple_auth_identities SET synthetic_password=false'))return dbResponse([],[],0);
       if(sql.includes('SELECT 1 FROM account_links WHERE auth_user_id=$1::uuid LIMIT 1'))return dbResponse([],[],0);
       if(sql.includes('UPDATE account_sessions SET revoked_at'))return dbResponse([],[],2);
+      if(sql.startsWith('SELECT email FROM neon_auth."user"'))return dbResponse(['email'],[['Owner@Example.com']],1);
+      if(sql.startsWith('DELETE FROM account_credential_rate_limits'))return dbResponse([],[],1);
       throw Error('Unexpected SQL: '+sql);
     }
     if(target.startsWith(PROD_AUTH_BASE)) {
@@ -218,6 +221,10 @@ test('successful reset verifies the exact Auth user and revokes Pack One session
   const revokeIndex=calls.findIndex(x=>x.kind==='db'&&x.sql.includes('UPDATE account_sessions SET revoked_at'));
   assert.ok(providerIndex>=0&&verifyIndex>providerIndex&&revokeIndex>verifyIndex);
   assert.deepEqual(calls[verifyIndex].body,{userId:authId,data:{emailVerified:true}});
+  // Failures against the old password must not lock the new one out, on any network.
+  const cleared=calls.find(x=>x.kind==='db'&&x.sql.startsWith('DELETE FROM account_credential_rate_limits'));
+  assert.deepEqual(cleared.params,[signinLimitIdentity(request('/'),'owner@example.com').authUserId,'current_password']);
+  assert.doesNotMatch(cleared.sql,/network_hash/);
   const cookies=response.headers.get('set-cookie')||'';
   assert.match(cookies,/__Host-pack1_account=;.*Max-Age=0/);
 });

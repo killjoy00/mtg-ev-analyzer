@@ -1,4 +1,4 @@
 {
-  "operation": "verify-runtime-access",
-  "reason": "Read-only check that the dedicated packone-play-billing runtime identity can call the Play APIs billing uses after the owner granted its Play Console permissions: voided purchases list (past day) and a subscriptionsv2 read of a nonexistent token. Reports only HTTP statuses and Google reason codes; production maintenance shows the voided step failing without a status."
+  "operation": "inspect",
+  "reason": "Read-only check after protected backend release 51985918601 stopped before any deployment: Google returned HTTP 403 when the job read the existing Play billing runtime. Report current permissions, resource presence and Google reason codes. Create or change nothing."
 }

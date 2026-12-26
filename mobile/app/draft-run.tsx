@@ -110,7 +110,7 @@ type LoadState =
   | { status: 'loading' }
   | { status: 'signin-required' }
   | { status: 'ready'; run: DraftRunState; session: MobileSession }
-  | { status: 'error'; message: string };
+  | { status: 'error'; message: string; elite?: boolean };
 
 type ViewMode = 'pick' | 'feedback' | 'result';
 
@@ -508,6 +508,18 @@ function parsePracticeSets(value: string) {
     .map((item) => item.trim().toLowerCase())
     .filter((item) => /^[-a-z0-9]{2,40}$/.test(item));
   return [...new Set(sets)].sort();
+}
+
+// Cube and custom practice need Elite. Retrying can't fix that, so the error
+// screen offers membership instead, as on the website.
+function loadFailure(error: unknown) {
+  const body = error && typeof error === 'object' && 'body' in error ? error.body : null;
+  const capability = body && typeof body === 'object' && 'capability' in body ? body.capability : null;
+  return {
+    status: 'error' as const,
+    message: error instanceof Error ? error.message : 'Draft Run is unavailable.',
+    ...(capability === 'unlimited_cube_practice' || capability === 'custom_corpus' ? { elite: true } : {}),
+  };
 }
 
 async function loadDraftSurface(
@@ -1073,10 +1085,7 @@ function DraftRunScreen({
       })
       .catch((error: unknown) => {
         if (!active) return;
-        commitState({
-          status: 'error',
-          message: error instanceof Error ? error.message : 'Draft Run is unavailable.',
-        });
+        commitState(loadFailure(error));
       });
     return () => {
       active = false;
@@ -1115,10 +1124,7 @@ function DraftRunScreen({
       setMode(recovered !== null ? 'feedback' : loaded.run.complete ? 'result' : 'pick');
       commitState({ status: 'ready', run: loaded.run, session: loaded.session });
     } catch (error: unknown) {
-      commitState({
-        status: 'error',
-        message: error instanceof Error ? error.message : 'Draft Run is unavailable.',
-      });
+      commitState(loadFailure(error));
     }
   };
 
@@ -1137,7 +1143,10 @@ function DraftRunScreen({
     setShowAnalysis(false);
     setShowPackReview(false);
     scroll.current?.scrollTo({ y: 0, animated: false });
-    void retry();
+    commitState({ status: 'loading' });
+    // A run that finished through a refresh can leave its start key behind,
+    // which would reopen that run instead of starting a new one.
+    void clearPracticeIdempotencyKey().catch(() => undefined).then(retry);
   };
 
   const choose = (id: string) => {
@@ -1408,6 +1417,27 @@ function DraftRunScreen({
             style={styles.primaryButton}
           >
             <Text style={styles.primaryButtonText}>Sign in or create an account</Text>
+          </Pressable>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (state.status === 'error' && state.elite) {
+    return (
+      <SafeAreaView style={styles.safe}>
+        <View style={styles.center}>
+          <Text style={styles.errorTitle}>Elite practice</Text>
+          <Text style={styles.errorBody}>{state.message}</Text>
+          <Text style={styles.errorBody}>Elite membership includes custom sets and unlimited Cube practice.</Text>
+          <Pressable accessibilityRole="button" onPress={() => router.push('/membership')} style={styles.primaryButton}>
+            <Text style={styles.primaryButtonText}>Become Elite</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" onPress={() => void retry()} style={styles.secondaryButton}>
+            <Text style={styles.secondaryButtonText}>Try again</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" onPress={() => router.dismissTo('/')} style={styles.secondaryButton}>
+            <Text style={styles.secondaryButtonText}>Back to Dailies</Text>
           </Pressable>
         </View>
       </SafeAreaView>

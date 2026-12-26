@@ -99,5 +99,25 @@ export async function clearCredentialLimit(query,{authUserId,purpose,networkHash
   );
 }
 
+// Gives back one attempt that turned out not to be a wrong password.
+export async function refundCredentialLimit(query,{authUserId,purpose,networkHash=''}={}) {
+  const {id,kind,network}=identity(authUserId,purpose,networkHash);
+  await query(
+    `WITH spent AS (
+       DELETE FROM account_credential_rate_limits
+       WHERE auth_user_id=$1::uuid AND purpose=$2 AND network_hash=$3 AND attempts<=1
+     )
+     UPDATE account_credential_rate_limits SET attempts=attempts-1
+     WHERE auth_user_id=$1::uuid AND purpose=$2 AND network_hash=$3 AND attempts>1`,
+    [id,kind,network],
+  );
+}
+
+// Clears one identity's budget on every network.
+export async function clearCredentialLimitEverywhere(query,{authUserId,purpose}={}) {
+  const {id,kind}=identity(authUserId,purpose);
+  await query('DELETE FROM account_credential_rate_limits WHERE auth_user_id=$1::uuid AND purpose=$2',[id,kind]);
+}
+
 export const CREDENTIAL_LIMIT_PURPOSES=Object.freeze([...PURPOSES]);
 export const credentialNetworkProof=proofFor;
