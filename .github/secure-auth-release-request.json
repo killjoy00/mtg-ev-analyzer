@@ -1,6 +1,6 @@
 {
   "operation": "deploy-secure-auth",
-  "reason": "Owner authorized the protected backend release for YouTube retention tracking (#2283) at bff53a3499f99dbbb13149443261c62a93c56320. Deploy the Admin YouTube report change that adds retention checkpoints for every Short. Code deployment only: preserve current release settings, sponsorship delivery and publication schedule. No other rollout or campaign changes.",
+  "reason": "Owner authorized the protected backend release for #2287 at 15c2b05e23ed6a0950f3fdcf8faf204cab0161cb. Correct Elite lookups for Apple and Google Play, name claims, profile and leaderboard ranks, admin renames on shared links, password sign-in limits and malformed cookie handling. Code deployment only, no new migration. Preserve current release settings, sponsorship delivery and publication schedule. No other rollout or campaign changes.",
   "google_play": "checkout",
   "player_daily_selection": "on",
   "player_daily_content": "on"
