@@ -2,5 +2,5 @@
   "operation": "build-play-signed-aab",
   "android_admob": "enabled",
   "google_play_billing": "enabled",
-  "reason": "Owner authorized Pack One Android 1.0 Production, replacing 101500. Flashback Draft leaderboards and final standings. Require successful exact-main RC 51163054047 at b786bc994da45d55d00f56eb9a349ee176374b85 (#2272) before merge. Keep campaign delivery off. Preserve signing, privacy, consent, billing and AdMob settings. Build one signed candidate only. No Google Play upload, track or tester changes in this step."
+  "reason": "Owner authorized Pack One Android 1.0 Production, replacing 101505. Guest shared runs and results screen parity (#2287), plus review fixes for saved shared runs and Elite practice (#2290). Require successful exact-main RC 52010980381 at 7b5801b95d9c92359ad26727cec1ca39dbc568d4 (#2291) before merge. Keep campaign delivery off. Preserve signing, privacy, consent, billing and AdMob settings. Build one signed candidate only. No Google Play upload, track or tester changes in this step."
 }
