@@ -95,7 +95,7 @@ async function fixture(options = {}) {
       useLocalSearchParams: () => ({ creator: info.slug }), useFocusEffect: callback => React.useEffect(() => callback(), [callback]) },
     'expo-secure-store': { WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'device', getItemAsync: async key => store.get(key) ?? null,
       setItemAsync: async (key, value) => store.set(key, value), deleteItemAsync: async key => store.delete(key) },
-    '@/src/api/client': { ApiError },
+    '@/src/api/client': { ApiError, requestJson: async () => { throw new Error('No optional enrichment in this fixture.'); } },
     '@/src/api/guest': { ensureGuestSession: async () => sessionApi.readSession() },
     '@/src/hooks/useAppResume': { useAppResume() {} },
     './draft-run': { __esModule: true, default: props => { surface = props.shared; return React.createElement('Gameplay', { surface }, surface.kind === 'source' ? `${surface.sourceType} source ready` : 'Creator replay ready'); } },
@@ -171,7 +171,9 @@ for (const [access, session] of [['guest', guest()], ['free account', { ...guest
         await h.press(round === 7 ? 'See result' : 'Next pick');
       }
       assert.match(h.text(), /You beat Fixture Creator/);
-      assert.match(h.text(), /won’t use up your Daily attempt/);
+      assert.match(h.text(), /BEAT THE CREATOR · (POWERED CUBE RUN|LATEST SET RUN|DRAFT RUN) COMPLETE/);
+      assert.match(h.text(), /\d\/8 creator picks matched · \d\/8 trophy picks matched/);
+      assert.match(h.text(), /You:\s+88\s+·\s+Fixture Creator\s+:\s+87/);
       assert.equal(h.calls.filter(([kind]) => kind === 'start').length, 1);
       assert.equal(h.calls.filter(([kind]) => kind === 'pick').length, 8);
       for (const [kind, , , pickedSession] of h.calls.filter(([kind]) => kind === 'pick')) {

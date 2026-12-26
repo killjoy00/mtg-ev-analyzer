@@ -13,6 +13,8 @@ import { Text } from '@/src/components/Text';
 import { ScreenArea as SafeAreaView } from '@/src/components/ScreenArea';
 
 import { loadSetCatalog, type SetCatalog, type SetCatalogEntry } from '@/src/api/catalog';
+import * as WebBrowser from 'expo-web-browser';
+import { setGuideUrl } from '@/src/setGuides';
 import { setArchive as publishedSetArchive } from '@/src/content/setArchives';
 import { colors, spacing } from '@/src/theme';
 
@@ -38,8 +40,8 @@ function dateLabel(value?: string | null) {
 }
 
 function cohortLabel(entry: SetCatalogEntry) {
-  if (entry.win_rate_cutoff) return `${Math.round(entry.win_rate_cutoff * 100)}%+ source win rate`;
-  return 'Experienced Arena-rank source cohort';
+  if (entry.win_rate_cutoff) return `Drafters with at least a ${Math.round(entry.win_rate_cutoff * 100)}% win rate`;
+  return 'For older sets, I used Arena rank to decide which drafters qualified';
 }
 
 function SetCard({
@@ -56,6 +58,7 @@ function SetCard({
     ? 'Play Cube Daily →'
     : environment === 'latest' ? 'Play Latest Set Daily →' : 'Play mixed-set Daily →';
   const archive = publishedSetArchive(entry.set_id);
+  const guideUrl = setGuideUrl(entry.set_id);
 
   return (
     <View style={styles.card}>
@@ -70,11 +73,21 @@ function SetCard({
       {archive ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Open ${entry.set_id.toUpperCase()} archive analysis`}
+          accessibilityLabel={`${entry.set_name || entry.set_id.toUpperCase()} first picks`}
           onPress={() => router.push({ pathname: '/set-archive', params: { setId: entry.set_id } })}
           style={styles.cardAction}
         >
-          <Text style={styles.cardActionText}>Open archive analysis →</Text>
+          <Text style={styles.cardActionText}>First picks →</Text>
+        </Pressable>
+      ) : null}
+      {guideUrl ? (
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel={`${entry.set_name || entry.set_id.toUpperCase()} set guide, opens packone.pro`}
+          onPress={() => { void WebBrowser.openBrowserAsync(guideUrl).catch(() => undefined); }}
+          style={styles.cardAction}
+        >
+          <Text style={styles.cardActionText}>Set guide ↗</Text>
         </Pressable>
       ) : null}
       {environment ? (
@@ -138,7 +151,7 @@ function SetsScreen() {
     return (
       <SafeAreaView style={styles.safe}>
         <View style={styles.center}>
-          <Text style={styles.title}>Couldn&apos;t load the set archive.</Text>
+          <Text style={styles.title}>Couldn’t load the set list.</Text>
           <Text style={styles.body}>{state.message}</Text>
           <Pressable accessibilityRole="button" onPress={() => void load()} style={styles.primaryButton}>
             <Text style={styles.primaryButtonText}>Try again</Text>
@@ -163,7 +176,7 @@ function SetsScreen() {
           <Text style={styles.kicker}>SET ARCHIVE</Text>
           <Text style={styles.title}>Which sets are available?</Text>
           <Text style={styles.deck}>
-            Browse the sets in Pack One and see how many real draft picks are available from each.
+            See which sets you can play and how much real draft data Pack One has for each one.
           </Text>
         </View>
 
@@ -178,14 +191,14 @@ function SetsScreen() {
           </View>
           <View style={styles.summaryItem}>
             <Text style={styles.summaryValue}>{dateLabel(latest?.data_date)}</Text>
-            <Text style={styles.summaryLabel}>latest data date</Text>
+            <Text style={styles.summaryLabel}>Latest data</Text>
           </View>
         </View>
 
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
-            <Text style={styles.kicker}>LIVE DRAFT RUN ARCHIVE</Text>
-            <Text style={styles.sectionTitle}>Supported sets</Text>
+            <Text style={styles.kicker}>IN THE GAME</Text>
+            <Text style={styles.sectionTitle}>Sets you can play</Text>
           </View>
           {standard.length ? standard.map((entry) => (
             <SetCard key={entry.set_id} entry={entry} latest={entry.set_id === latest?.set_id} />
@@ -197,7 +210,7 @@ function SetsScreen() {
         {special.length ? (
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
-              <Text style={styles.kicker}>SEPARATE ENVIRONMENT</Text>
+              <Text style={styles.kicker}>ITS OWN FORMAT</Text>
               <Text style={styles.sectionTitle}>Special formats</Text>
             </View>
             {special.map((entry) => <SetCard key={entry.set_id} entry={entry} />)}

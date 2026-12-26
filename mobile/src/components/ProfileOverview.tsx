@@ -12,7 +12,8 @@ import {
 } from '@/src/api/career';
 import { dailyEnvironmentTitle, type PracticeSet } from '@/src/api/draftRun';
 import { colors, spacing } from '@/src/theme';
-import { readableDate } from '@/src/readableDate';
+import { readableDate, readableDay } from '@/src/readableDate';
+import { dailyStanding } from '@/src/state/profileActivity';
 
 function environmentLabel(value: string) {
   return dailyEnvironmentTitle(value);
@@ -53,7 +54,7 @@ function EnvironmentRows({ rows, names = {} }: { rows: ProfileEnvironment[]; nam
 }
 
 function AchievementRows({ rows, showcase, compact = false }: { rows: ProfileAchievement[]; showcase?: string | null; compact?: boolean }) {
-  if (!rows.length) return <Text style={styles.empty}>Achievements appear here as you play.</Text>;
+  if (!rows.length) return <Text style={styles.empty}>Your achievements will appear here as you play.</Text>;
   return (
     <View style={[styles.achievementGrid, compact && styles.achievementPreview]}>
       {rows.map((item) => (
@@ -73,15 +74,15 @@ function AchievementRows({ rows, showcase, compact = false }: { rows: ProfileAch
 }
 
 function DailyRows({ rows, names = {} }: { rows: DailyHistoryRow[]; names?: Record<string, string> }) {
-  if (!rows.length) return <Text style={styles.empty}>No ranked Daily finishes yet.</Text>;
+  if (!rows.length) return <Text style={styles.empty}>No Daily leaderboard finishes yet.</Text>;
   return (
     <View style={styles.rows}>
       {rows.slice(0, 5).map((row) => (
         <View key={`${row.date}:${row.set_id}:${row.mode}`} style={styles.dailyRow}>
           <View style={styles.rowCopy}>
-            <Text style={styles.rowTitle}>{names[row.set_id] || environmentLabel(row.set_id)} · {row.date}</Text>
+            <Text style={styles.rowTitle}>{names[row.set_id] || environmentLabel(row.set_id)} · {readableDay(row.date, { year: false })}</Text>
             <Text style={styles.rowMeta}>
-              {row.final ? 'Final' : 'Live'}{row.percentile ? ` · Top ${row.percentile}%` : ''} · #{row.rank} of {row.total}
+              {dailyStanding(row)}
             </Text>
           </View>
           <Text style={styles.dailyScore}>{row.score}</Text>
@@ -158,7 +159,7 @@ export function ProfileOverview({ profile, publicView = false, pastRankings, par
             {profile.current_season.standings.map((row) => (
               <View key={row.environment} style={styles.row}>
                 <Text style={styles.rowTitle}>{environmentLabel(row.environment)}</Text>
-                <Text style={styles.rowValue}>#{row.rank} · {row.rating == null ? Number(row.average || 0).toFixed(1) : `${row.rating.toFixed(1)} rating · ${Number(row.average_score).toFixed(1)} avg`} · {row.days} days</Text>
+                <Text style={styles.rowValue}>#{row.rank} · {row.rating == null ? Number(row.average || 0).toFixed(1) : `${row.rating.toFixed(1)} rating · ${Number(row.average_score).toFixed(1)} avg`} · {row.days} {row.days === 1 ? 'day' : 'days'}</Text>
               </View>
             ))}
           </View>
@@ -230,7 +231,7 @@ export function ProfileOverview({ profile, publicView = false, pastRankings, par
             <Stat label="Beaten" value={Number(summary.challenge_wins || 0)} />
             <Stat label="Below target" value={Number(summary.challenge_losses || 0)} />
             <Stat label="Tied" value={Number(summary.challenge_ties || 0)} />
-          </View> : <Text style={styles.empty}>No shared challenges played yet.</Text>}
+          </View> : <Text style={styles.empty}>Play a shared run to see your results here.</Text>}
         </RecordDetails>
       </Section> : <Section title="Sets played">
         <Text style={styles.archiveNumber}>{played} / {total || 0}</Text>

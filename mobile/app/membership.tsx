@@ -155,7 +155,7 @@ function AppleElitePanel({
 
     const operation = (async () => {
       if (purchase.productId !== APPLE_ELITE_PRODUCT_ID) {
-        throw new Error('StoreKit returned an unexpected subscription product.');
+        throw new Error('Apple returned a different subscription than the one you chose. Try again.');
       }
       const current = billingSession(fixedSession || await readSession());
       if (!current) throw new Error('Sign in to the Pack One account used for this Apple subscription.');
@@ -336,8 +336,8 @@ function AppleElitePanel({
         <Text style={styles.body}>{product
           ? `Apple price: ${product.displayPrice}${period ? ` ${period}` : ''}.`
           : connected
-            ? 'Loading the current App Store price...'
-            : 'Connecting to the App Store...'}</Text>
+            ? 'Loading the current App Store price…'
+            : 'Connecting to the App Store…'}</Text>
       )}
 
       {!signedIn ? <Text style={styles.help}>Sign in to the Pack One account you want to use for Elite before purchasing. To restore a subscription, use the account it was originally connected to.</Text> : null}

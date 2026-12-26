@@ -105,7 +105,7 @@ function normalizeMarkupText(value) {
     .trim();
 }
 
-test('native instructional copy preserves current web Daily eligibility semantics', () => {
+test('native instructional copy preserves current web Daily eligibility semantics', async () => {
   const webHowToText = normalizeMarkupText(webHowTo);
   const webScoringText = normalizeMarkupText(webScoring);
   // Native carries the published wording itself, so each sentence must match.
@@ -122,7 +122,9 @@ test('native instructional copy preserves current web Daily eligibility semantic
   assert.doesNotMatch(scoringScreen, /requires an authenticated account when starting/);
 
   assert.doesNotMatch(leaderboardScreen, /validated to an eligible account/, 'Leaderboard should not introduce native-only eligibility copy');
-  assert.match(accountScreen, /add it to the leaderboard when eligible/);
+  const addScoreSentence = 'Sign in or make a free account to add this score to today’s leaderboard.';
+  assert.ok((await readFile(new URL('../growth.mjs', import.meta.url), 'utf8')).includes(addScoreSentence));
+  assert.ok(accountScreen.includes(addScoreSentence));
   assert.doesNotMatch(leaderboardScreen, /signed-in Pack One Daily runs/);
   assert.match(accountScreen, /website and in the mobile apps/);
 });

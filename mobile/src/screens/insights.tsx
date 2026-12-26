@@ -17,7 +17,7 @@ import { colors, spacing } from '@/src/theme';
 import { config } from '@/src/config';
 
 const environments: { value: InsightsEnvironment; label: string }[] = [
-  { value: 'mixed', label: 'Draft Run' }, { value: 'latest', label: 'Latest Set' }, { value: 'powered-cube', label: 'Powered Cube' },
+  { value: 'mixed', label: 'Mixed sets' }, { value: 'latest', label: 'Latest Set' }, { value: 'powered-cube', label: 'Powered Cube' },
 ];
 const periods: { value: InsightsPeriod; label: string }[] = [
   { value: 'all', label: 'All available' }, { value: '90d', label: 'Last 90 days' }, { value: '365d', label: 'Last year' },
@@ -184,7 +184,7 @@ function DNASummary({dna,cardChoices,onReview}:{
       <Text style={styles.summary}>How this works</Text>
     </Pressable>
     {showRules?<View style={styles.evidence}>
-      <Text style={styles.caption}>{num(dna.eligible_decisions)} picks included independent of the Format and time filters. We count each puzzle once, even if you play it again. History is bounded to recent qualifying runs, so older picks may not appear.</Text>
+      <Text style={styles.caption}>{num(dna.eligible_decisions)} picks included, whatever the Format and time filters are set to. Each pick counts once, even if you play it again. Only recent runs are included, so older picks may be missing.</Text>
       <Text style={styles.caption}>{dna.note}</Text>
       {cardChoices?<Text style={styles.caption}>{cardChoices.note}</Text>:null}
     </View>:null}
@@ -226,7 +226,7 @@ function SavedDecisionDetail({detail,onClose}: {detail:InsightDecision;onClose:(
             <CardArtwork card={card} label="Trophy drafter’s earlier pick" small onZoom={setZoomedCard}/>
             <Text style={styles.meta}>{card.name}</Text>
           </View>)}
-        </View>:<Text style={styles.caption}>Earlier picks aren’t available for this puzzle.</Text>}
+        </View>:<Text style={styles.caption}>Earlier picks aren’t available for this one.</Text>}
       </View>
     </View>
     <Text style={styles.subheading}>Full pack</Text>
@@ -258,12 +258,12 @@ function HighlightsStory({highlights,finding,onReview,onLoadMore,morePhase,onCap
   const [showScoring,setShowScoring]=useState(false);
   const rows=selected==='best'?highlights.best:highlights.misses;
   const show=expanded?rows:(rows||[]).slice(0,3);
-  return <Section title="Picks to review" caption="We count each puzzle once, even if you play it again."
+  return <Section title="Picks to review" caption="Each pick counts once, even if you play it again."
     onLayout={config.screenshots.fixtures?(event)=>{
       console.info('PACKONE_INSIGHTS_READY');
       onCaptureLayout?.(event.nativeEvent.layout.y);
     }:undefined}>
-    {finding?<Text style={styles.reportLead}>{finding.text} Individual examples illustrate the comparison, not its cause.</Text>:
+    {finding?<Text style={styles.reportLead}>{finding.text} These examples show the difference, not the reason for it.</Text>:
       <Text style={styles.caption}>Open a pick to see the full pack and the trophy drafter’s earlier picks.</Text>}
     <View style={styles.choices}>
       {(['misses','best'] as const).map(kind=><Pressable key={kind} accessibilityRole="tab"
@@ -349,11 +349,11 @@ function JourneyStory({journey,progress,months}:{
       <Text style={styles.summary}>More score details</Text>
     </Pressable>
     {details?<View style={styles.detailBody}>
-      <Text style={styles.caption}>{journey.note} Partial groups show their actual pick counts.</Text>
+      <Text style={styles.caption}>{journey.note} Partial groups are shown with their actual pick counts.</Text>
       {journey.total_windows>journey.windows.length?<Text style={styles.caption}>Showing the latest {journey.windows.length} of {journey.total_windows} groups.</Text>:null}
       {journey.windows.map(w=><Text key={w.id} style={styles.caption}>{insightLocalRange(w)} · {w.count} picks · {score(w.average_score)}/100 · {w.complete?'complete':'partial'}</Text>)}
-      {journey.progress_compatible===false?<Text style={styles.caption}>Different scoring or card-pool versions prevent a recent/previous comparison.</Text>:null}
-      {!progress&&journey.progress_compatible!==false?<Text style={styles.caption}>Two complete 40-pick groups using the same scoring version are needed for comparison.</Text>:null}
+      {journey.progress_compatible===false?<Text style={styles.caption}>These picks can’t be compared fairly because the scoring or card pool changed.</Text>:null}
+      {!progress&&journey.progress_compatible!==false?<Text style={styles.caption}>Once you have enough history, this compares your recent picks with your earlier ones.</Text>:null}
       {(journey.milestones||[]).length?<><Text style={styles.subheading}>Milestones</Text>
         {journey.milestones.map(m=><Text key={m.id} style={styles.caption}>{insightLocalRange(m)} · {m.text}{m.average_score!=null?' · '+score(m.average_score)+'/100':''}</Text>)}</>:null}
       <Text style={styles.subheading}>Pacific calendar months</Text>
@@ -374,7 +374,7 @@ function LegacyJourney({progress,months}:{
       Your last 40 picks averaged {score(progress.recent.average_score)}/100,{' '}
       {progress.delta===0?'the same as':(progress.delta>0?'up ':'down ')+score(Math.abs(progress.delta))+' points from'}{' '}
       the previous 40 ({score(progress.previous.average_score)}/100).
-    </Text>:<Text style={styles.caption}>Two complete, compatible 40-pick groups are needed for a recent/previous comparison.</Text>}
+    </Text>:<Text style={styles.caption}>Once you have enough history, this compares your recent picks with your earlier ones.</Text>}
     <Text style={styles.caption}>A higher average doesn’t necessarily mean you’re drafting better. You’re seeing different picks each time.</Text>
     {months.length?<><Text style={styles.subheading}>Pacific calendar months</Text>
       <View style={styles.months}>{visible.map(month=><View key={month.month} style={styles.month}>
@@ -403,9 +403,9 @@ function InsightSections({data,onReview,onLoadMore,morePhase,onCaptureLayout}:{
     </Section>;
   if (!data.unlocked) return <>
     <Section title="Picks to review">
-      <Text style={styles.body}>Play a few more puzzles in {data.environment==='mixed'?'Draft Run':data.environment_label}. You have {num(data.eligible_decisions)} of {data.unlock_at} picks included for this view.</Text>
+      <Text style={styles.body}>Make a few more picks in {data.environment==='mixed'?'Mixed sets':data.environment_label}. You have {num(data.eligible_decisions)} of {data.unlock_at} picks included for this view.</Text>
       <Pressable accessibilityRole="button" onPress={() => router.push('/')} style={styles.primaryButton}>
-        <Text style={styles.primaryText}>Play today&apos;s Daily</Text>
+        <Text style={styles.primaryText}>Play today’s Daily</Text>
       </Pressable>
     </Section>
     {dnaSection}
@@ -442,14 +442,14 @@ function InsightSections({data,onReview,onLoadMore,morePhase,onCaptureLayout}:{
         <Text style={styles.caption}>The card pools are different across formats, so higher scores in one don’t necessarily mean you’re better at it.</Text>
         <View style={styles.formats}>{(data.formats||[]).map(row=><View key={row.environment}
           style={[styles.format,row.environment===data.environment&&styles.formatSelected]}>
-          <Text style={styles.formatName}>{row.environment==='mixed'?'Draft Run':row.label}</Text>
+          <Text style={styles.formatName}>{row.environment==='mixed'?'Mixed sets':row.label}</Text>
           <Text style={styles.bigScore}>{score(row.average_score)}/100</Text>
           <Text style={styles.meta}>{num(row.count)} picks included{row.average_score===null?' · need 5':''}</Text>
         </View>)}</View>
         {extra.length?<><Text style={styles.subheading}>More comparisons from this format</Text>
           {extra.map(row=><Text key={row.id} style={styles.body}>{row.text}</Text>)}</>:null}
         <Text style={styles.subheading}>How this works</Text>
-        <Text style={styles.caption}>{data.methodology||'We count each puzzle once, even if you play it again.'}</Text>
+        <Text style={styles.caption}>{data.methodology||'Each pick counts once, even if you play it again.'}</Text>
       </View>:null}
     </View>
   </>;
@@ -604,10 +604,10 @@ function InsightsScreen() {
       </Section> : null}
       {phase === 'error' ? <Section title="Insights unavailable">
         <Text accessibilityRole="alert" style={styles.body}>{problem || 'Please retry.'} Your other My Pack One sections are still available.</Text>
-        <Pressable accessibilityRole="button" onPress={() => void load()} style={styles.secondaryButton}><Text style={styles.secondaryText}>Retry Insights</Text></Pressable>
+        <Pressable accessibilityRole="button" onPress={() => void load()} style={styles.secondaryButton}><Text style={styles.secondaryText}>Try again</Text></Pressable>
       </Section> : null}
       {phase === 'ready' && data ? <>
-        <Text style={styles.summary}>{num(data.eligible_decisions)} picks included · {data.environment==='mixed'?'Draft Run':data.environment_label} · {periods.find(p => p.value === period)?.label}</Text>
+        <Text style={styles.summary}>{num(data.eligible_decisions)} picks included · {data.environment==='mixed'?'Mixed sets':data.environment_label} · {periods.find(p => p.value === period)?.label}</Text>
         <InsightSections key={environment+'|'+period} data={data} onReview={reviewDetail}
           onLoadMore={()=>void loadMore()} morePhase={morePhase} onCaptureLayout={focusOnReview}/>
       </> : null}
@@ -617,7 +617,7 @@ function InsightsScreen() {
       <SafeAreaView style={styles.safe}>
         <ScrollView testID="insights-review-modal" contentContainerStyle={styles.page}>
           {detailPhase==='loading'?<View style={styles.notice}>
-            <ActivityIndicator accessibilityLabel="Loading saved decision"/>
+            <ActivityIndicator accessibilityLabel="Loading your pick"/>
             <Text style={styles.body}>Loading your pick…</Text>
             <Pressable accessibilityRole="button" style={styles.secondaryButton} onPress={closeDetail}>
               <Text style={styles.secondaryText}>Cancel review</Text>

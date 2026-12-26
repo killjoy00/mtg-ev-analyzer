@@ -19,25 +19,21 @@ export const DAILY_ENVIRONMENT_META: Record<DailyEnvironment, {
   title: string;
   eyebrow: string;
   description: string;
-  resultTitle: string;
 }> = {
   mixed: {
     title: 'Draft Run',
     eyebrow: 'DAILY DRAFT RUN',
     description: 'Eight picks from real trophy drafts.',
-    resultTitle: 'How you did',
   },
   'powered-cube': {
     title: 'Powered Cube',
     eyebrow: 'POWERED CUBE DAILY',
     description: 'Eight picks from Powered Cube trophy drafts.',
-    resultTitle: 'How you did',
   },
   latest: {
     title: 'Latest Set',
     eyebrow: 'LATEST SET DAILY',
     description: 'Eight picks from trophy drafts in the latest set.',
-    resultTitle: 'How you did',
   },
 };
 
@@ -55,7 +51,6 @@ export const FLASHBACK_META = {
   title: 'Flashback Draft',
   eyebrow: 'FLASHBACK DRAFT',
   description: '',
-  resultTitle: 'How you did',
 } as const;
 
 
@@ -348,8 +343,8 @@ export function loadSharedDraftRunInfo(id: string, session: MobileSession) {
   });
 }
 
+/** Free to play, with or without an account, as on the web. */
 export function startSharedDraftRun(session: MobileSession, id: string) {
-  if (!session.accountToken) throw new Error('Sign in to play a shared Pack One run.');
   if (!/^[a-f0-9]{24}$/.test(id)) throw new Error('Invalid shared Draft Run.');
   return requestJson<DraftRunState>('/draft/v1/runs', {
     method: 'POST',

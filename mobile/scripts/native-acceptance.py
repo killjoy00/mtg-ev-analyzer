@@ -688,7 +688,8 @@ if platform == 'android':
         tap('Review pick 1,')
         snapshot('practice-final-review')
         tap('See result', exact=True)
-        tap('Return to Practice', exact=True)
+        # The result matches the website, so Back is the way out to Practice.
+        adb('shell', 'input', 'keyevent', '4')
         xml, _ = snapshot('practice-return')
         require('Regular Draft Run' in xml, 'Practice tab was not restored')
         require('Navigate up' not in xml, 'Practice root has a Back button')
@@ -696,8 +697,10 @@ if platform == 'android':
 
     def shared_journey():
         launch('guest-shared', 'shared')
-        tap('Sign in to play this run', exact=True)
-        sign_in('reviewer@packone.example')
+        # Shared runs are free to play: a guest starts one without signing in.
+        xml, _ = hierarchy()
+        require('No account or Elite membership required.' in xml, 'Shared invitation copy missing')
+        require('Sign in' not in xml, 'Shared invitation asked a guest to sign in')
         tap('Play this run', exact=True)
         top()
         tap('Pick Hero in Training')
@@ -713,7 +716,7 @@ if platform == 'android':
         require('You picked' in xml, 'Shared feedback was not restored')
         require('"method":"GET","id":"33333333-3333-4333-8333-333333333333","round":1' in after, 'Exact attempt and progress were not loaded')
         require('"method":"POST"' not in after, 'Relaunch created another shared attempt')
-    attempt('shared-invitation-auth-accept-kill-relaunch', shared_journey)
+    attempt('shared-invitation-guest-accept-kill-relaunch', shared_journey)
 
     def image_failure():
         def wait_for_image_failure():

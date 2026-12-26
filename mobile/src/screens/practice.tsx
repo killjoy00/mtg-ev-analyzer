@@ -93,7 +93,7 @@ function PracticeScreen() {
     return (
       <SafeAreaView style={styles.safe}>
         <View style={styles.center}>
-          <Text style={styles.centerTitle}>Couldn&apos;t load practice.</Text>
+          <Text style={styles.centerTitle}>Couldn’t load practice.</Text>
           <Text style={styles.centerBody}>{state.message}</Text>
           <Pressable accessibilityRole="button" onPress={() => void retry()} style={styles.primaryButton}>
             <Text style={styles.primaryButtonText}>Try again</Text>
@@ -206,7 +206,7 @@ function PracticeScreen() {
           </Text>
         </Pressable>
 
-        {guest ? null : <SharedRunRecovery />}
+        <SharedRunRecovery />
         {refreshError ? <Pressable accessibilityRole="button" onPress={() => void refresh()} style={styles.note}><Text style={[styles.body, tablet && styles.tabletBody]}>{refreshError}</Text><Text style={styles.cardAction}>Retry</Text></Pressable> : null}
         <View style={styles.note}>
           <Text style={styles.noteTitle}>Membership</Text>

@@ -102,7 +102,7 @@ export async function mutateNativePatreon(session: MobileSession, action: 'refre
     mobileAccountToken: session.accountToken, body: { confirm: true }, timeoutMs: 15_000,
   });
   if (data.ok !== true || (action === 'refresh' && data.requested !== true)) {
-    throw new Error('The Patreon action could not be verified. Check status before retrying.');
+    throw new Error('Couldn’t confirm this with Patreon. Check your membership status before trying again.');
   }
   return data;
 }

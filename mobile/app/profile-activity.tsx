@@ -10,7 +10,7 @@ import { loadMobileCareer } from '@/src/api/career';
 import { loadProfileArchive, loadProfileCoverage } from '@/src/api/profileArchive';
 import { loadPublicProfile } from '@/src/api/publicProfile';
 import { useAppResume } from '@/src/hooks/useAppResume';
-import { readableDate } from '@/src/readableDate';
+import { readableDate, readableDay } from '@/src/readableDate';
 import { activityScope, achievementProgress, archiveProgress, dailyKey, dailyStanding, environmentName, filterArchive } from '@/src/state/profileActivity';
 import type { ActivityScope, ActivityTab, ActivityTarget, ArchiveFilter } from '@/src/state/profileActivity';
 import { createProfileActivityController, initialProfileActivity } from '@/src/state/profileActivityController';
@@ -62,7 +62,7 @@ function ActivityRecord({ scope, initialTab }: { scope: ActivityScope; initialTa
     <SafeAreaView style={styles.safe}>
       <Stack.Screen options={{ title: 'Profile activity' }} />
       <View style={styles.center}>
-        {state.phase === 'loading' ? <><ActivityIndicator accessibilityLabel="Loading profile activity" /><Text style={styles.body}>Loading profile activity...</Text></>
+        {state.phase === 'loading' ? <><ActivityIndicator accessibilityLabel="Loading profile activity" /><Text style={styles.body}>Loading profile activity…</Text></>
           : state.phase === 'guest' ? <>
             <Text style={styles.title}>Sign in to see your activity.</Text>
             <Text style={styles.body}>Your private archive, achievements and Daily finishes belong to your signed-in account.</Text>
@@ -94,61 +94,57 @@ function ActivityRecord({ scope, initialTab }: { scope: ActivityScope; initialTa
             <Text style={styles.buttonText}>{item.label}</Text>
           </Pressable>)}
         </View>
-        {state.refreshing ? <ActivityIndicator accessibilityLabel="Refreshing activity" /> : null}
+        {state.refreshing ? <ActivityIndicator accessibilityLabel="Refreshing" /> : null}
         {state.error ? <Text accessibilityRole="alert" style={styles.error}>{state.error}</Text> : null}
         <Pressable accessibilityRole="button" disabled={disabled} onPress={() => void controller.refresh()} style={styles.button}>
-          <Text style={styles.buttonText}>Refresh activity</Text>
+          <Text style={styles.buttonText}>Refresh</Text>
         </Pressable>
 
         {tab === 'archive' ? <>
-          <Text style={styles.heading}>Archive progress</Text>
-          <Text style={styles.body}>Only environments currently available to play are listed here.</Text>
-          {state.catalogBusy ? <ActivityIndicator accessibilityLabel="Loading environments" /> : null}
+          <Text style={styles.heading}>Sets played</Text>
+          {state.catalogBusy ? <ActivityIndicator accessibilityLabel="Loading sets" /> : null}
           {state.catalogError ? <Text accessibilityRole="alert" style={styles.error}>{state.catalogError}</Text> : null}
-          {archive === null ? <Text style={styles.body}>Live environments are temporarily unavailable. Refresh to try again.</Text> : <>
-            <Text accessibilityLabel="Live environment progress" style={styles.heading}>{archive.filter((entry) => entry.played).length} / {archive.length} environments played</Text>
-            <TextInput accessibilityLabel="Search archive environments" placeholder="Search by set name or code" value={search} onChangeText={setSearch} style={styles.search} />
+          {archive === null ? <Text style={styles.body}>Couldn’t load the sets. Refresh to try again.</Text> : <>
+            <Text accessibilityLabel="Sets played" style={styles.heading}>{archive.filter((entry) => entry.played).length} / {archive.length} sets played</Text>
+            <TextInput accessibilityLabel="Search sets" placeholder="Search by set name or code" value={search} onChangeText={setSearch} style={styles.search} />
             <View style={styles.actions}>
               {(['all', 'played', 'unplayed'] as const).map((item) => <Pressable key={item} accessibilityRole="button"
-                accessibilityLabel={`Show ${item} environments`} accessibilityState={{ selected: filter === item }}
+                accessibilityLabel={`Show ${item} sets`} accessibilityState={{ selected: filter === item }}
                 onPress={() => setFilter(item)} style={[styles.button, filter === item && styles.selected]}>
                 <Text style={styles.buttonText}>{item[0]!.toUpperCase() + item.slice(1)}</Text>
               </Pressable>)}
             </View>
-            <Text style={styles.meta}>{visible.length} matching environments</Text>
+            <Text style={styles.meta}>{visible.length} {visible.length === 1 ? 'set' : 'sets'}</Text>
             <View style={styles.archiveGrid}>
               {visible.map((entry) => {
                 const live = state.coverage?.sets.find((item) => item.set_id === entry.id);
                 const record = entry.record;
                 return <View key={entry.id} style={[styles.panel, { width: twoColumns ? '48.5%' : '100%' }]}>
-                  <Text style={styles.meta}>{entry.played ? 'Played' : 'Unplayed'}{entry.cube ? ' · Special environment' : ''}{entry.favorite ? ' · Favorite' : ''}</Text>
+                  <Text style={styles.meta}>{entry.played ? 'Played' : 'Not played yet'}{entry.cube ? ' · Special format' : ''}{entry.favorite ? ' · Favorite' : ''}</Text>
                   <Text style={styles.heading}>{entry.name}</Text>
                   {record && entry.played ? <>
                     <Text style={styles.body}>{record.games} games · {record.average_score.toFixed(1)} average · {record.best_score} best</Text>
                     {record.daily_games != null ? <Text style={styles.meta}>{record.daily_games} Daily games</Text> : null}
                     {readableDate(record.last_played_at) ? <Text style={styles.meta}>Last played {readableDate(record.last_played_at)}</Text> : null}
-                  </> : <Text style={styles.body}>No recorded games in this environment.</Text>}
+                  </> : <Text style={styles.body}>You haven’t played this set yet.</Text>}
                   <Pressable accessibilityRole="button" accessibilityLabel={`View ${entry.name} set details`}
                     accessibilityState={{ expanded: expanded === entry.id }} onPress={() => setExpanded((previous) => previous === entry.id ? null : entry.id)} style={styles.button}>
                     <Text style={styles.buttonText}>{expanded === entry.id ? 'Hide set details' : 'View set details'}</Text>
                   </Pressable>
                   {expanded === entry.id ? <View style={styles.details}>
-                    <Text style={styles.body}>Archive code: {entry.id.toUpperCase()}{entry.dataDate ? ` · archive data through ${entry.dataDate}` : ''}</Text>
-                    {state.coverage === null ? <Text style={styles.body}>Live coverage has not been verified. Retry the catalog to check it.</Text> : live ? <>
-                      <Text style={styles.body}>Live coverage: {live.set_name || entry.name}</Text>
-                      <Text style={styles.body}>{live.verified_decisions.toLocaleString()} verified decisions · {live.qualified_trophy_drafts.toLocaleString()} qualified trophy drafts</Text>
-                      <Text style={styles.body}>{live.training_drafts.toLocaleString()} training drafts{live.data_date ? ` · data through ${live.data_date}` : ''}</Text>
-                      <Text style={styles.meta}>Serving corpus: {state.coverage.corpus_version}</Text>
-                    </> : <Text style={styles.body}>Live coverage is temporarily unavailable.</Text>}
+                    {live ? <>
+                      <Text style={styles.body}>{live.verified_decisions.toLocaleString()} first-pack picks from {live.qualified_trophy_drafts.toLocaleString()} Premier Draft trophies.</Text>
+                      {readableDay(live.data_date) ? <Text style={styles.meta}>Data through {readableDay(live.data_date)}</Text> : null}
+                    </> : <Text style={styles.body}>Couldn’t load this set’s details. Refresh to try again.</Text>}
                   </View> : null}
                 </View>;
               })}
             </View>
-            {!visible.length ? <Text style={styles.body}>No environments match these filters.</Text> : null}
+            {!visible.length ? <Text style={styles.body}>No sets match these filters.</Text> : null}
           </>}
-          {state.coverageError ? <Text accessibilityRole="alert" style={styles.error}>Live coverage: {state.coverageError}</Text> : null}
+          {state.coverageError ? <Text accessibilityRole="alert" style={styles.error}>{state.coverageError}</Text> : null}
           <Pressable accessibilityRole="button" disabled={state.catalogBusy} onPress={() => void controller.catalog()} style={styles.button}>
-            <Text style={styles.buttonText}>Refresh environments</Text>
+            <Text style={styles.buttonText}>Refresh sets</Text>
           </Pressable>
         </> : tab === 'achievements' ? <>
           <Text style={styles.heading}>Achievements · {unlocked} / {profile.achievements.length} unlocked</Text>
@@ -170,24 +166,24 @@ function ActivityRecord({ scope, initialTab }: { scope: ActivityScope; initialTa
               </Pressable> : null}
             </View>;
           })}
-          {!profile.achievements.length ? <Text style={styles.body}>No achievements were returned for this record.</Text> : null}
+          {!profile.achievements.length ? <Text style={styles.body}>Your achievements will appear here as you play.</Text> : null}
         </> : <>
           <Text style={styles.heading}>Daily finishes</Text>
           {profile.daily_history.slice(0, 12).map((row) => <View key={dailyKey(row)} style={styles.panel}>
-            <Text style={styles.heading}>{environmentName(row.set_id)} · {row.date}</Text>
+            <Text style={styles.heading}>{environmentName(row.set_id)} · {readableDay(row.date)}</Text>
             <Text style={styles.body}>{row.score}/100</Text>
             <Text style={styles.meta}>{dailyStanding(row)}</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel={`Share ${row.set_id} Daily finish ${row.date} ${row.mode}`} disabled={disabled}
+            <Pressable accessibilityRole="button" accessibilityLabel={`Share ${environmentName(row.set_id)} Daily finish, ${readableDay(row.date)}`} disabled={disabled}
               onPress={(event) => shareActivity({ kind: 'daily', date: row.date, set: row.set_id, mode: row.mode }, event)} style={styles.button}>
               <Text style={styles.buttonText}>Share Daily finish</Text>
             </Pressable>
           </View>)}
-          {!profile.daily_history.length ? <Text style={styles.body}>No ranked Daily finishes yet.</Text> : null}
+          {!profile.daily_history.length ? <Text style={styles.body}>No Daily leaderboard finishes yet.</Text> : null}
         </>}
-        {state.sharing ? <ActivityIndicator accessibilityLabel="Verifying record before sharing" /> : null}
+        {state.sharing ? <ActivityIndicator accessibilityLabel="Getting your result ready to share" /> : null}
         {state.shareError ? <Text accessibilityRole="alert" style={styles.error}>{state.shareError}</Text> : null}
-        {state.shareText ? <View style={styles.panel}><Text style={styles.meta}>Verified share text. Select to copy when the share sheet is unavailable.</Text>
-          <Text selectable accessibilityLabel="Verified activity share text" style={styles.body}>{state.shareText}</Text></View> : null}
+        {state.shareText ? <View style={styles.panel}><Text style={styles.meta}>If sharing isn’t available, copy this text.</Text>
+          <Text selectable accessibilityLabel="Text to share" style={styles.body}>{state.shareText}</Text></View> : null}
       </ScrollView>
     </SafeAreaView>
   );

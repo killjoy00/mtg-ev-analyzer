@@ -112,7 +112,7 @@ function AccountProfileScreen() {
     <SafeAreaView style={styles.safe}>
       <View style={styles.center}>
         <ActivityIndicator color={themeColor('accentDark')} />
-        <Text style={styles.body}>Loading profile settings...</Text>
+        <Text style={styles.body}>Loading profile settings…</Text>
       </View>
     </SafeAreaView>
   );

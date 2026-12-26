@@ -211,7 +211,7 @@ test('native scouting report renders evidence-backed DNA, original cards and Jou
 
 test('native Insights clears private data after logout and blocks old-owner responses',async t=>{
   const ui=await mount(t);
-  assert.ok(ui.text().includes('80 picks included · Draft Run'));
+  assert.ok(ui.text().includes('80 picks included · Mixed sets'));
   await ui.switchAccount(null);
   assert.ok(ui.text().includes('Sign in to see your Insights'));
   assert.ok(!ui.text().includes('P1P1'));
@@ -226,7 +226,7 @@ test('new owner cannot see old owner Insight response after account switch',asyn
   await ui.switchAccount(session('b'));
   await act(async()=>{releaseFirst(fixture('mixed'));await flush();});
   assert.ok(ui.text().includes('80 picks included · Powered Cube'));
-  assert.ok(!ui.text().includes('80 picks included · Draft Run'));
+  assert.ok(!ui.text().includes('80 picks included · Mixed sets'));
   assert.equal(ui.calls.at(-1)[0],'synthetic-token-b');
 });
 

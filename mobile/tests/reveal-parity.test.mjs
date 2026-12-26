@@ -74,9 +74,9 @@ test('matching Daily peer picks show one percentage and retain the sample size',
   assert.equal(reveal.dailyPeerStatsText(match, stats), expected);
   const different = { ...stats, matching_pick_pct: 37 };
   assert.equal(webFeedback.dailyPeerStatsText(miss, different), '37% of players picked this · 17% matched the trophy drafter (30 players)');
-  assert.equal(reveal.dailyPeerStatsText(miss, different), '37% picked this · 17% matched the trophy drafter · 30 players');
+  assert.equal(reveal.dailyPeerStatsText(miss, different), '37% of players picked this · 17% matched the trophy drafter (30 players)');
   assert.match(webFeedback.dailyPeerStatsText(miss, stats), /17% of players picked this · 17% matched/, 'equal rates do not imply a trophy match');
-  assert.match(reveal.dailyPeerStatsText(miss, stats), /17% picked this · 17% matched/, 'equal rates do not imply a trophy match');
+  assert.match(reveal.dailyPeerStatsText(miss, stats), /17% of players picked this · 17% matched/, 'equal rates do not imply a trophy match');
 });
 
 test('trophy drafter facts and sentences match draft-run-feedback.mjs', () => {

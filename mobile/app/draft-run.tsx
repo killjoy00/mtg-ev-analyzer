@@ -1,5 +1,6 @@
 import { Inventory, useInventoryAnchors } from '@/src/components/Inventory';
 import { restoreRevealResume, saveRevealResume } from '@/src/revealResume';
+import { primeResultAchievements, ResultAchievements } from '@/src/components/ResultAchievements';
 import { DailyResultSponsor } from '@/src/components/DirectSponsor';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
@@ -93,6 +94,7 @@ import {
   dailySetShareRuns,
   dailySetShareText,
   dailyShareUrl,
+  draftRunTitle,
   draftRunShareText,
   nextUnfinishedDaily,
   shareDate,
@@ -571,24 +573,14 @@ function DraftRunScreen({
   const shareArrival = fromDailyShare ? recordShareArrival : undefined;
   const dailyMeta = environment === FLASHBACK_ENVIRONMENT ? FLASHBACK_META : DAILY_ENVIRONMENT_META[environment];
   const creatorChallenge = shared?.initialRun.comparison?.kind === 'creator';
-  const surfaceMeta = shared
+  const surfaceEyebrow = shared
     ? shared.kind==='source'
-      ? shared.sourceType==='daily'
-        ? { eyebrow: 'DAILY DRAFT RUN', resultTitle: 'How you did' }
-        : { eyebrow: 'PRACTICE DRAFT RUN', resultTitle: 'How you did' }
-      : creatorChallenge
-        ? { eyebrow: 'BEAT THE CREATOR', resultTitle: 'How you did' }
-        : { eyebrow: 'SHARED DRAFT RUN', resultTitle: 'How you did' }
+      ? shared.sourceType==='daily' ? 'DAILY DRAFT RUN' : 'PRACTICE DRAFT RUN'
+      : creatorChallenge ? 'BEAT THE CREATOR' : 'SHARED DRAFT RUN'
     : practice
-      ? {
-          eyebrow: setIds.length
-            ? 'CUSTOM SET PRACTICE'
-            : environment === 'powered-cube' ? 'POWERED CUBE PRACTICE' : 'PRACTICE DRAFT RUN',
-          resultTitle: setIds.length
-            ? 'How you did'
-            : environment === 'powered-cube' ? 'How you did' : 'Practice complete.',
-        }
-      : dailyMeta;
+      ? setIds.length ? 'CUSTOM SET PRACTICE'
+        : environment === 'powered-cube' ? 'POWERED CUBE PRACTICE' : 'PRACTICE DRAFT RUN'
+      : dailyMeta.eyebrow;
   const { width: windowWidth, fontScale } = useWindowDimensions();
   // A three-column grid keeps all five choices visible on full-width iPads.
   // This is the actual tablet gameplay layout, not a screenshot composite.
@@ -691,6 +683,11 @@ function DraftRunScreen({
       ? `${state.run.id}:${state.run.revision}:${state.run.current.puzzle_id}` : null;
     decisionTimer.current.sync(key, Boolean(key && screenFocused && appActive && mode === 'pick' && !busy));
   }, [state, mode, screenFocused, appActive, busy]);
+
+  const playingSession = state.status === 'ready' && !state.run.complete ? state.session : null;
+  useEffect(() => {
+    if (playingSession) void primeResultAchievements(playingSession).catch(() => undefined);
+  }, [playingSession]);
 
   // Only a visible pick screen counts as a native exposure. Do not delay
   // gameplay if the best-effort telemetry request fails.
@@ -1125,6 +1122,24 @@ function DraftRunScreen({
     }
   };
 
+  // Starting another practice run keeps this route, so clear the finished run's
+  // result before loading the next one.
+  const startAnother = () => {
+    if (state.status !== 'ready') return;
+    if (!practice) {
+      router.replace({ pathname: '/draft-run', params: { mode: 'practice', environment: state.run.environment === 'powered-cube' ? 'powered-cube' : 'mixed' } });
+      return;
+    }
+    setPendingRevealIndex(null);
+    setReviewIndex(null);
+    setShareError(null);
+    setCopyFeedback(null);
+    setShowAnalysis(false);
+    setShowPackReview(false);
+    scroll.current?.scrollTo({ y: 0, animated: false });
+    void retry();
+  };
+
   const choose = (id: string) => {
     if (busy || attempt.current?.uncertain || mode !== 'pick') return;
     setSelected(id);
@@ -1139,7 +1154,7 @@ function DraftRunScreen({
     if (current.run.day && mountedPacificDay.current !== today && current.run.day < today) {
       // The pick did not reach the server. If refresh fails or we're offline,
       // keep an actionable explanation rather than silently dropping the tap.
-      setActionError('This Daily ended at midnight Pacific. Your pick was not submitted. Check your connection; today’s Daily will load when available.');
+      setActionError('This Daily has closed. Your pick was not submitted. Check your connection to load today’s Daily.');
       void refreshRunRef.current();
       return;
     }
@@ -1403,7 +1418,7 @@ function DraftRunScreen({
     return (
       <SafeAreaView style={styles.safe}>
         <View style={styles.center}>
-          <Text style={styles.errorTitle}>Couldn&apos;t load Draft Run</Text>
+          <Text style={styles.errorTitle}>Couldn’t load Draft Run</Text>
           <Text style={styles.errorBody}>{state.message}</Text>
           <Pressable
             accessibilityRole="button"
@@ -1436,10 +1451,10 @@ function DraftRunScreen({
       ? creator.outcome === 'win' ? `You beat ${creator.name}`
         : creator.outcome === 'tie' ? `You tied ${creator.name}`
           : creator.outcome === 'loss' ? `${creator.name} got you this time`
-            : surfaceMeta.resultTitle
-      : surfaceMeta.resultTitle;
+            : 'How you did'
+      : 'How you did';
+    const runTitle = draftRunTitle(run.environment);
     const realDaily = Boolean(run.day) && !shared;
-    const rankedDaily = realDaily;
     const standardDaily = realDaily && run.environment !== FLASHBACK_ENVIRONMENT;
     const boardPeriod = run.environment === FLASHBACK_ENVIRONMENT ? 'flashback' : 'daily';
     const closed = realDaily && (newDailyAvailable || run.day !== pacificDay());
@@ -1451,61 +1466,54 @@ function DraftRunScreen({
     const guest = !state.session.accountToken;
     const daySet = realDaily && dailySet?.runId === run.id ? dailySet.runs : null;
     const shareDay = Boolean(daySet) && shareScope === 'day';
-    const rankingConfirmed=rankedDaily&&!practice&&!newDailyAvailable&&run.day===pacificDay()&&run.leaderboard_eligible&&Boolean(state.session.accountToken)&&
+    const rankingConfirmed=realDaily&&!practice&&!newDailyAvailable&&run.day===pacificDay()&&run.leaderboard_eligible&&Boolean(state.session.accountToken)&&
       ((confirmedScore?.runId===run.id&&confirmedScore.playerToken===state.session.playerToken)||params.confirmedScore===run.id);
     const nameAttention=['username_taken','username_required','name_not_allowed'].includes(run.ranking_identity?.reason||'');
     const copyMessage=copyFeedback?.runId===run.id&&copyFeedback.scope===(shareDay?'day':'run')?copyFeedback.message:null;
+    const openBoard = () => router.push({pathname:'/leaderboard',params:{environment:run.environment,period:boardPeriod}});
     const dayShareLabel = closed ? 'Share the completed Dailies' : 'Share today’s Dailies';
     const streak = Number(dailyStatus?.daily_streak || 0);
-    const back = creatorChallenge || realDaily
-      ? { label: 'Back to Dailies', go: () => router.dismissTo('/') }
-      : practice && (run.practice_filters || run.custom_set_ids?.length)
-        // Same labels as the web result: back to the picker with the last choices.
-        ? { label: run.practice_filters ? 'Change Filters for Another Run' : 'Choose Sets for Another Run', go: () => router.dismissTo('/custom-practice') }
-        : practice || shared
-        ? { label: 'Return to Practice', go: () => router.dismissTo('/practice') }
-        : { label: 'Back to Dailies', go: () => router.dismissTo('/') };
-    const primary = nextDaily && !creatorChallenge
-      ? { label: nextDaily.label, go: () => router.replace({ pathname: '/draft-run', params: { environment: nextDaily.environment } }) }
-      : back;
+    // The same next step and labels as the web result.
+    const back = { label: 'Back to Dailies', go: () => router.dismissTo('/') };
+    const primary = closed
+      ? { label: 'Play today’s Daily', go: () => void refreshRunRef.current(true) }
+      : nextDaily
+        ? { label: nextDaily.label, go: () => router.replace({ pathname: '/draft-run', params: { environment: nextDaily.environment } }) }
+        : run.day || creator || creatorChallenge
+          ? back
+          : run.practice_filters
+            ? { label: 'Change Filters for Another Run', go: () => router.dismissTo('/custom-practice') }
+            : run.custom_set_ids?.length
+              ? { label: 'Choose Sets for Another Run', go: () => router.dismissTo('/custom-practice') }
+              : { label: `Start Another ${runTitle}`, go: startAnother };
+    const canAddScore = realDaily && !practice && !closed && !run.leaderboard_eligible;
+    const nameFix = run.ranking_identity?.reason === 'name_not_allowed'
+      ? 'That display name is not allowed. Choose another to join Daily leaderboards.'
+      : run.ranking_identity?.reason === 'username_taken'
+        ? 'Choose a different display name. That one is already taken.'
+        : 'Choose a display name to join Daily leaderboards.';
+    const signInToAddScore = () => router.push({ pathname: '/account', params: { validateDailyRunId: run.id, environment } });
     return (
       <SafeAreaView style={styles.safe}>
         <ScrollView ref={scroll} contentContainerStyle={styles.resultPage}>
-          <Text style={styles.eyebrow}>{surfaceMeta.eyebrow} COMPLETE</Text>
-          <Text style={styles.title}>{resultTitle}</Text>
-          {closed ? (
-            <View style={styles.dailyAvailableBanner}>
-              <Text style={styles.resultBody}>Today’s Daily is ready. Your finished result is still here to review.</Text>
-              <Pressable accessibilityRole="button" accessibilityLabel="Play today's Daily"
-                onPress={() => void refreshRunRef.current(true)} style={styles.primaryButton}>
-                <Text style={styles.primaryButtonText}>Play today’s Daily</Text>
-              </Pressable>
-              {actionError ? <Text accessibilityRole="alert" style={styles.actionError}>{actionError}</Text> : null}
-            </View>
-          ) : null}
+          <Text style={styles.eyebrow}>{`${creator ? 'Beat the creator · ' : run.day ? 'Daily ' : ''}${runTitle} complete`.toUpperCase()}</Text>
+          <Text accessibilityRole="header" style={styles.title}>{resultTitle}</Text>
           <View style={styles.scoreBlock}>
             <Text style={styles.score}>{run.score ?? 0}</Text>
             <Text style={styles.scoreMeta}>/100 · {creator
-              ? `${Number(creator.creator_matches ?? 0)}/${run.run_length} creator picks · ${Number(creator.trophy_matches ?? matches)}/${run.run_length} trophy picks`
+              ? `${Number(creator.creator_matches ?? 0)}/${run.run_length} creator picks matched · ${Number(creator.trophy_matches ?? matches)}/${run.run_length} trophy picks matched`
               : `You matched ${matches} of ${run.run_length} trophy picks`}</Text>
           </View>
-          {shared && run.comparison ? (
-            <View style={styles.analysisPanel}>
-              <Text style={styles.analysisTitle}>You: {run.score ?? 0} · {run.comparison.name}: {run.comparison.score}</Text>
-              <Text style={styles.resultBody}>{creator
-                ? creator.outcome === 'win' ? `You beat ${creator.name}.` : creator.outcome === 'loss' ? `${creator.name} won this challenge.` : 'This creator challenge was a tie.'
-                : run.comparison.exact
-                  ? Number(run.score) > run.comparison.score ? 'You won this shared run.' : Number(run.score) < run.comparison.score ? 'Your friend won this shared run.' : 'This shared run was a tie.'
-                  : 'You and your friend played different packs, so the scores aren’t directly comparable.'}</Text>
-              {creator?.creator_post_run_note ? <Text style={styles.resultBody}>{creator.name} after the run: “{creator.creator_post_run_note}”</Text> : null}
-            </View>
-          ) : null}
-          {dailyStatus ? (
+          {creator ? <Text style={styles.friendScore}>You: {run.score ?? 0} · {creator.name}: {creator.score}</Text> : null}
+          {closed ? (
+            <Text style={styles.resultCue}>This Daily has closed. Your result is still here to review.</Text>
+          ) : dailyStatus ? (
             <Text style={styles.resultCue}>{resetCue || dailyResetCue()}{streak >= 2 ? ` · ${streak}-day streak` : ''}</Text>
           ) : null}
-          {run.standing && rankedDaily && !rankingConfirmed && !closed ? (
+          <ResultAchievements session={state.session} runId={run.id} />
+          {run.standing && realDaily && !rankingConfirmed && (!closed || run.standing.final) ? (
             <Text style={styles.resultBody}>
-              #{run.standing.rank} of {run.standing.total} today
+              #{run.standing.rank} of {run.standing.total} {run.standing.final && run.day ? shareDate(run.day) : 'today'}
               {run.standing.percentile ? ` · Top ${run.standing.percentile}%` : ''}
               {run.standing.final ? '. Final result.' : '. The board closes at midnight Pacific.'}
             </Text>
@@ -1513,25 +1521,10 @@ function DraftRunScreen({
           {rankingConfirmed ? <View style={styles.guestNote}>
             <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.analysisSubhead}>{standardDaily ? "Score added to today's leaderboard" : 'Score added to the Flashback leaderboard'}</Text>
             {run.standing?<Text style={styles.resultBody}>#{run.standing.rank} of {run.standing.total}{run.standing.percentile?` · Top ${run.standing.percentile}%`:''}</Text>:null}
-            <Pressable accessibilityRole="button" onPress={()=>router.push({pathname:'/leaderboard',params:{environment:run.environment,period:boardPeriod}})} style={styles.secondaryButton}>
-              <Text style={styles.secondaryButtonText}>View leaderboard</Text>
+            <Pressable accessibilityRole="button" onPress={openBoard} style={styles.resultLink}>
+              <Text style={styles.inlineLinkText}>View leaderboard</Text>
             </Pressable>
           </View>:null}
-          {rankedDaily && !practice && !newDailyAvailable && run.day === pacificDay() && !run.leaderboard_eligible ? (
-            <View style={styles.guestNote}>
-              <Text style={styles.resultBody}>{guest
-                ? standardDaily ? 'Sign in to add this score to today’s leaderboard.' : 'Sign in to add this score to the Flashback leaderboard.'
-                : standardDaily ? 'Signed in. Add this score to today’s leaderboard when you’re ready.' : 'Signed in. Add this score to the Flashback leaderboard when you’re ready.'}</Text>
-              <Pressable accessibilityRole="button" disabled={busy}
-                onPress={() => guest
-                  ? router.push({ pathname: '/account', params: { validateDailyRunId: run.id, environment } })
-                  : nameAttention ? router.push('/account-profile') : void addDailyScore()}
-                style={[styles.secondaryButton, busy && styles.primaryButtonDisabled]}>
-                <Text style={styles.secondaryButtonText}>{nameAttention ? 'Choose display name to add score' : guest ? 'Sign in to add score' : 'Add score to leaderboard'}</Text>
-              </Pressable>
-              {rankingError ? <Text accessibilityRole="alert" style={styles.actionError}>{rankingError}</Text> : null}
-            </View>
-          ) : null}
           {standardDaily ? (
             <View accessibilityLabel={shareDay ? dayShareLabel : 'Share your result'} style={styles.sharePanel}>
               <Text accessibilityRole="header" style={styles.analysisSubhead}>{shareDay ? dayShareLabel : 'Share your result'}</Text>
@@ -1561,6 +1554,27 @@ function DraftRunScreen({
               {shareError ? <Text accessibilityRole="alert" style={styles.actionError}>{shareError}</Text> : null}
             </View>
           ) : null}
+          {realDaily && !practice && !closed ? (
+            <View style={styles.guestNote}>
+              {run.leaderboard_eligible ? (
+                <Text style={styles.resultBody}>Ranked as {run.ranked_name || 'your account'}</Text>
+              ) : nameAttention ? (
+                <Text accessibilityRole="alert" style={styles.resultBody}><Text style={styles.resultStrong}>You’re not on the leaderboard yet.</Text> {nameFix} You can add this score afterward.</Text>
+              ) : guest ? (
+                <Text style={styles.resultBody}>Playing as guest. Sign in to add this score to the leaderboard.</Text>
+              ) : (
+                <Text style={styles.resultBody}><Text style={styles.resultStrong}>Signed in.</Text> Add this score to {standardDaily ? 'today’s' : 'the Flashback'} leaderboard when you’re ready.</Text>
+              )}
+              {canAddScore && !guest ? (
+                <Pressable accessibilityRole="button" disabled={busy}
+                  onPress={() => nameAttention ? router.push('/account-profile') : void addDailyScore()}
+                  style={[styles.secondaryButton, busy && styles.primaryButtonDisabled]}>
+                  <Text style={styles.secondaryButtonText}>{nameAttention ? 'Choose display name to add score' : 'Add score to leaderboard'}</Text>
+                </Pressable>
+              ) : null}
+              {rankingError ? <Text accessibilityRole="alert" style={styles.actionError}>{rankingError}</Text> : null}
+            </View>
+          ) : null}
           {standardDaily && guest && !run.leaderboard_eligible && allDailiesDone ? (
             <View style={styles.setComplete}>
               <Text style={styles.cardKicker}>FINISHED ALL 3 FREE DAILIES</Text>
@@ -1568,21 +1582,25 @@ function DraftRunScreen({
               <Text style={styles.resultBody}>Sign in to play unlimited regular Draft Runs, save scores and join the leaderboard.</Text>
               <Pressable
                 accessibilityRole="button"
-                onPress={() => router.push({ pathname: '/account', params: { validateDailyRunId: run.id, environment } })}
+                onPress={signInToAddScore}
                 style={styles.primaryButton}
               >
                 <Text style={styles.primaryButtonText}>Sign in for unlimited runs</Text>
               </Pressable>
             </View>
           ) : null}
+          {run.comparison && !creator ? (
+            <Text style={styles.friendScore}>{run.comparison.exact
+              ? `You: ${run.score ?? 0} · ${run.comparison.name}: ${run.comparison.score}`
+              : 'You and your friend played different packs, so the scores aren’t directly comparable.'}</Text>
+          ) : null}
+          {creator?.creator_post_run_note ? (
+            <Text style={styles.resultBody}><Text style={styles.resultStrong}>{creator.name} after the run:</Text> “{creator.creator_post_run_note}”</Text>
+          ) : null}
           <Pressable accessibilityRole="button" onPress={primary.go} style={styles.primaryButton}>
             <Text style={styles.primaryButtonText}>{primary.label}</Text>
           </Pressable>
-          {nextDaily && !creatorChallenge ? (
-            <Pressable accessibilityRole="button" onPress={back.go} style={styles.resultLink}>
-              <Text style={styles.inlineLinkText}>All Dailies</Text>
-            </Pressable>
-          ) : null}
+          {closed && actionError ? <Text accessibilityRole="alert" style={styles.actionError}>{actionError}</Text> : null}
           {/* Custom Practice runs with filters can't be shared, matching the web result. */}
           {!realDaily && !run.practice_filters ? (
             <>
@@ -1602,16 +1620,28 @@ function DraftRunScreen({
               {shareError ? <Text accessibilityRole="alert" style={styles.actionError}>{shareError}</Text> : null}
             </>
           ) : null}
-          {!rankingConfirmed ? (
-            <Pressable accessibilityRole="button" onPress={()=>router.push({pathname:'/leaderboard',params:{environment:run.environment,period:boardPeriod}})} style={styles.secondaryButton}>
-              <Text style={styles.secondaryButtonText}>Leaderboard</Text>
+          <Pressable accessibilityRole="button" onPress={openBoard} style={styles.secondaryButton}>
+            <Text style={styles.secondaryButtonText}>Leaderboard</Text>
+          </Pressable>
+          {!realDaily || run.leaderboard_eligible ? (
+            <Pressable accessibilityRole="button" onPress={() => router.push('/career')} style={styles.secondaryButton}>
+              <Text style={styles.secondaryButtonText}>View your stats</Text>
+            </Pressable>
+          ) : canAddScore && guest ? (
+            <Pressable accessibilityRole="button" onPress={signInToAddScore} style={styles.secondaryButton}>
+              <Text style={styles.secondaryButtonText}>Sign in to add score</Text>
+            </Pressable>
+          ) : null}
+          {nextDaily ? (
+            <Pressable accessibilityRole="button" onPress={back.go} style={styles.resultLink}>
+              <Text style={styles.inlineLinkText}>All Dailies</Text>
             </Pressable>
           ) : null}
           {config.sponsorshipsEnabled && standardDaily && !practice && !creator && run.complete ? <DailyResultSponsor session={state.session} runId={run.id} environment={run.environment} viewport={scroll} /> : null}
           {standardDaily && !practice && !creator && run.complete ? <Inventory surface={'result:'+run.id} nodes={inventory.nodes} visits={inventory.visits}/> : null}
           <View style={styles.resultReview}>
             <View ref={inventory.anchor('daily_result:'+run.environment)} collapsable={false}>
-            <Text style={styles.analysisTitle}>Your {run.run_length} picks</Text></View>
+            <Text accessibilityRole="header" style={styles.resultReviewHeading}>Your {run.run_length} picks</Text></View>
             {run.answers.map((item, index) => {
               const candidates = Array.isArray(item.puzzle?.candidates) ? item.puzzle.candidates : [];
               const byId = new Map(candidates.map((card) => [card.id, card]));
@@ -1629,7 +1659,6 @@ function DraftRunScreen({
                   onPress={() => { if (canReview) reviewAnswer(index); }}
                   style={styles.resultReviewRow}
                 >
-                  <Text style={styles.resultReviewIndex}>{index + 1}</Text>
                   {/* Names are in the row text, so thumbnails stay out of the accessibility tree. */}
                   <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.resultThumbs}>
                     {[mine ? { card: mine, style: item.historicalMatch ? styles.thumbMatch : styles.thumbMine } : null,
@@ -1641,9 +1670,9 @@ function DraftRunScreen({
                   </View>
                   <View style={styles.resultReviewCopy}>
                     <Text style={styles.resultReviewTitle}>
-                      {item.puzzle?.set_id ? resultSetName(item.puzzle.set_id) : "Saved pick"} · Pick {item.pickNumber ?? item.puzzle?.pick_number ?? index + 1}
+                      {item.puzzle?.set_id ? resultSetName(item.puzzle.set_id) : "Saved pick"} · Pick{"\u00a0"}{item.pickNumber ?? item.puzzle?.pick_number ?? index + 1}
                     </Text>
-                    <Text style={styles.rankingMeta}>
+                    <Text style={styles.resultReviewCards}>
                       {item.selectedName}{item.historicalMatch ? ' · Trophy match' : trophy ? ` · Trophy pick: ${trophy.name}` : ''}
                     </Text>
                   </View>
@@ -1655,26 +1684,6 @@ function DraftRunScreen({
           <Text style={styles.modelNote}>
             Your final score is the average of your {run.run_length} picks. Match the trophy drafter for 100 points. Other picks earn up to 95 points, depending on how strongly the model supports them relative to its top pick.
           </Text>
-          <View style={styles.guestNote}>
-            <Text style={styles.guestNoteTitle}>
-              {creatorChallenge ? 'Creator replay saved' : practice || shared ? 'Saved to your career' : state.session.accountToken ? 'Saved to your account' : 'Guest result'}
-            </Text>
-            <Text style={styles.resultBody}>
-              {creatorChallenge
-                ? 'Playing this won’t use up your Daily attempt, change your streak, or affect your leaderboard score.'
-                : shared
-                  ? 'This is your saved shared run. Reopening the invitation recovers the same picks and result, not another attempt.'
-                  : practice
-                  ? 'Practice builds your career. Play the Dailies to join the leaderboard.'
-                  : state.session.accountToken
-                    ? 'Your result is saved to your Pack One account.'
-                    : closed
-                      ? 'This Daily has closed. Your result is still here to review.'
-                      : !standardDaily
-                        ? 'Sign in or create a free account to add this score to the Flashback leaderboard and keep your scores across devices.'
-                        : 'Sign in or create a free account to add this score to today’s leaderboard and keep your scores across devices.'}
-            </Text>
-          </View>
         </ScrollView>
       </SafeAreaView>
     );
@@ -1697,8 +1706,15 @@ function DraftRunScreen({
         <ScrollView ref={scroll} contentContainerStyle={styles.page}>
           <View style={styles.runContext}>
             <Text style={styles.eyebrow}>
-              {practice || shared ? surfaceMeta.eyebrow : dailyMeta.eyebrow}{headingDate ? ` · ${headingDate}` : ''}
+              {surfaceEyebrow}{headingDate ? ` · ${headingDate}` : ''}
             </Text>
+            {run.comparison ? (
+              <Text style={styles.friendNote}>{run.comparison.kind === 'creator'
+                ? `${run.comparison.name} scored ${run.comparison.score}. You’re playing the same ${run.run_length} picks.`
+                : `${run.comparison.name} scored ${run.comparison.score}. ${run.comparison.exact
+                  ? `You’re playing the same ${run.run_length} packs.`
+                  : 'You’re playing different packs from your friend, so this run counts as practice.'}`}</Text>
+            ) : null}
             {rolloverNotice && run.day && run.answers.length === 0 ? (
               <Text accessibilityRole="alert" style={styles.rolloverNotice}>{rolloverNotice}</Text>
             ) : null}
@@ -1791,7 +1807,7 @@ function DraftRunScreen({
           ) : (
             <>
               {puzzle.prior_picks.length ? <View style={styles.pool}>
-                <Text style={styles.poolLabel}>Earlier picks · {puzzle.prior_picks.length} {puzzle.prior_picks.length === 1 ? 'card' : 'cards'}</Text>
+                <Text style={styles.poolLabel}>Earlier picks · {puzzle.prior_picks.length} {puzzle.prior_picks.length === 1 ? 'card' : 'cards'} · in pick order</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.poolRow}>
                     {puzzle.prior_picks.map((card, index) => (
                       <Pressable
@@ -1812,7 +1828,7 @@ function DraftRunScreen({
 
               {practice && (run.rerolls.pack > 0 || (run.set_reroll_allowed && run.rerolls.set > 0)) ? (
                 <View style={styles.rerollPanel}>
-                  <Text style={styles.sectionTitle}>Want a different decision?</Text>
+                  <Text style={styles.sectionTitle}>Want a different pack?</Text>
                   <View style={styles.rerollRow}>
                     {run.rerolls.pack > 0 ? (
                       <Pressable
@@ -1983,8 +1999,8 @@ const styles = themedStyles(StyleSheet.create({
   page: { padding: spacing.md, paddingBottom: spacing.xxl, gap: 10, alignSelf: 'center', width: '100%', maxWidth: 980 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl, gap: spacing.md },
   loadingText: { color: colors.muted, fontSize: 15 },
+  friendNote: { color: colors.muted, fontSize: 14, lineHeight: 20 },
   rolloverNotice: { color: colors.ink, fontSize: 14, lineHeight: 20, padding: spacing.md, backgroundColor: colors.surfaceSoft, borderLeftWidth: 3, borderLeftColor: colors.accent },
-  dailyAvailableBanner: { gap: spacing.md, padding: spacing.md, backgroundColor: colors.surfaceSoft, borderRadius: 8 },
   errorTitle: { color: colors.ink, fontSize: 24, fontWeight: '800', textAlign: 'center' },
   errorBody: { color: colors.muted, fontSize: 15, lineHeight: 22, textAlign: 'center' },
   eyebrow: { color: colors.accent, fontSize: 11, fontWeight: '800', letterSpacing: 1 },
@@ -2138,7 +2154,7 @@ const styles = themedStyles(StyleSheet.create({
   cardKicker: { color: colors.accent, fontSize: 10, fontWeight: '800', letterSpacing: 1.2 },
   resultCue: { color: colors.accentDark, fontSize: 14, lineHeight: 20, fontWeight: '700' },
   resultThumbs: { flexDirection: 'row', gap: 4 },
-  resultThumb: { width: 30, aspectRatio: 0.716, borderWidth: 2, borderColor: 'transparent', overflow: 'hidden' },
+  resultThumb: { width: 38, aspectRatio: 0.716, borderWidth: 2, borderColor: 'transparent', overflow: 'hidden' },
   thumbMine: { borderColor: colors.revealMineBorder, backgroundColor: colors.surfaceSoft },
   thumbTrophy: { borderColor: colors.revealTrophyBorder, backgroundColor: colors.surfaceSoft },
   thumbMatch: { borderColor: colors.revealMatchBorder, backgroundColor: colors.surfaceSoft },
@@ -2188,29 +2204,32 @@ const styles = themedStyles(StyleSheet.create({
   reportCancel: { minHeight: 48, minWidth: 90, paddingHorizontal: spacing.md, borderWidth: 1, borderColor: colors.lineStrong, alignItems: 'center', justifyContent: 'center' },
   reportCancelText: { color: colors.accentDark, fontSize: 15, fontWeight: '800' },
   packReview: { borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, padding: spacing.md, gap: spacing.md },
-  resultReview: { borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
+  resultReview: { marginTop: spacing.sm },
   resultReviewRow: {
     minHeight: 60,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: spacing.md,
+    gap: 10,
+    paddingVertical: 10,
     borderBottomWidth: 1,
     borderColor: colors.line,
   },
-  resultReviewIndex: { width: 28, color: colors.accentDark, fontSize: 16, fontWeight: '800' },
+  resultReviewCards: { color: colors.muted, fontSize: 13, lineHeight: 18 },
+  resultReviewHeading: { color: colors.ink, fontSize: 22, lineHeight: 28, fontWeight: '700', paddingBottom: spacing.xs },
   resultReviewCopy: { flex: 1, minWidth: 0, gap: 2 },
-  resultReviewTitle: { color: colors.ink, fontSize: 14, lineHeight: 19, fontWeight: '800' },
-  resultReviewScore: { color: colors.ink, fontSize: 18, fontWeight: '800' },
+  resultReviewTitle: { color: colors.ink, fontSize: 15, lineHeight: 20, fontWeight: '800' },
+  // Below 20 points Text keeps the body face, as the website's rows do.
+  resultReviewScore: { color: colors.ink, fontSize: 19, fontWeight: '800' },
   resultPage: { padding: spacing.md, paddingTop: spacing.md, paddingBottom: spacing.xxl, gap: 12, alignSelf: 'center', width: '100%', maxWidth: 980 },
   scoreBlock: { borderTopWidth: 3, borderColor: colors.accent, backgroundColor: colors.surface, padding: spacing.sm },
   // Use the loaded display font's natural line metrics: a tight explicit line
   // height (or negative tracking) can clip large score glyphs on iOS.
   score: { color: colors.ink, fontSize: 56, fontWeight: '800' },
   scoreMeta: { color: colors.muted, fontSize: 15, fontWeight: '700' },
+  friendScore: { color: colors.ink, fontSize: 16, lineHeight: 23, fontWeight: '800' },
+  resultStrong: { color: colors.ink, fontWeight: '800' },
   resultBody: { color: colors.muted, fontSize: 15, lineHeight: 22 },
   guestNote: { borderTopWidth: 1, borderColor: colors.line, paddingTop: spacing.md, gap: spacing.xs },
-  guestNoteTitle: { color: colors.ink, fontSize: 16, fontWeight: '800' },
   secondaryButton: {
     minHeight: 48,
     borderWidth: 1,

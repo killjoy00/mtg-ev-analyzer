@@ -15,7 +15,8 @@ type SharedRunRecord = {
   shareId: string;
   runId: string;
   playerId: string;
-  accountUserId: string;
+  /** Null for a run started as a guest. */
+  accountUserId: string | null;
 };
 
 function playerId(session: MobileSession) {
@@ -31,11 +32,14 @@ function accountUserId(session: MobileSession) {
   return typeof id === 'string' && UUID.test(id) ? id.toLowerCase() : null;
 }
 
+// Shared runs are free to play without an account, so a guest player is a
+// complete identity. A signed-in session must still name its account.
 function identity(session: MobileSession) {
-  if (!session.accountToken) return null;
   const player = playerId(session);
+  if (!player) return null;
+  if (!session.accountToken) return { player, account: null };
   const account = accountUserId(session);
-  return player && account ? { player, account } : null;
+  return account ? { player, account } : null;
 }
 
 function validRecord(value: unknown): value is SharedRunRecord {
@@ -47,11 +51,15 @@ function validRecord(value: unknown): value is SharedRunRecord {
     && UUID.test(record.runId)
     && typeof record.playerId === 'string'
     && UUID.test(record.playerId)
-    && typeof record.accountUserId === 'string'
-    && UUID.test(record.accountUserId);
+    && (record.accountUserId === null
+      || (typeof record.accountUserId === 'string' && UUID.test(record.accountUserId)));
 }
 
-/** Discover this device's last checkpoint only for its exact signed-in owner. */
+/**
+ * Discover this device's last checkpoint only for the player who started it.
+ * A guest who then signs in on the same player keeps their run; a run started
+ * while signed in stays with that account.
+ */
 export async function readLatestSharedRunContinuation(session: MobileSession) {
   const current = identity(session);
   if (!current) return null;
@@ -60,8 +68,8 @@ export async function readLatestSharedRunContinuation(session: MobileSession) {
   try {
     const record: unknown = JSON.parse(raw);
     if (!validRecord(record)) return null;
-    if (record.playerId.toLowerCase() !== current.player
-      || record.accountUserId.toLowerCase() !== current.account) return null;
+    if (record.playerId.toLowerCase() !== current.player) return null;
+    if (record.accountUserId !== null && record.accountUserId.toLowerCase() !== current.account) return null;
     return { shareId: record.shareId, runId: record.runId.toLowerCase() };
   } catch {
     return null;
@@ -83,7 +91,7 @@ export async function writeSharedRunContinuation(
     throw new Error('Invalid shared-run continuation.');
   }
   const current = identity(session);
-  if (!current) throw new Error('Sign in before saving a shared run.');
+  if (!current) throw new Error('Couldn’t save this shared run. Try again.');
   const record: SharedRunRecord = {
     shareId,
     runId: runId.toLowerCase(),

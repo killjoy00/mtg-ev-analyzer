@@ -86,7 +86,7 @@ export default function HowToScreen() {
       intro={<View style={articleStyles.linkGrid}>
         {[
           ['01 · Choose a Daily', 'Start with Draft Run, the Latest Set, or Powered Cube.'],
-          ['02 · Make your pick', 'Read the pack and earlier pool, then lock in your choice.'],
+          ['02 · Make your pick', 'Check the pack and earlier picks, then lock in a card.'],
           ['03 · See the trophy pick', 'Find out what the drafter took and what you scored.'],
         ].map(([title, body]) => <View key={title} style={articleStyles.callout}>
           <Text style={articleStyles.calloutTitle}>{title}</Text><Text style={articleStyles.calloutBody}>{body}</Text>

@@ -15,6 +15,8 @@ import {
   type DraftRunState,
   type SharedDraftRunInfo,
 } from '@/src/api/draftRun';
+import { ApiError } from '@/src/api/client';
+import { draftRunTitle } from '@/src/dailyShare';
 import { ensureGuestSession } from '@/src/api/guest';
 import { useAppResume } from '@/src/hooks/useAppResume';
 import { createSharedRunRecovery, SharedRunIdentityChangedError } from '@/src/state/sharedRunRecovery';
@@ -27,7 +29,7 @@ type State =
   | { status: 'loading' }
   | { status: 'invite'; info: SharedDraftRunInfo; session: MobileSession }
   | { status: 'ready'; session: MobileSession; surface: SharedRunSurface; epoch: number }
-  | { status: 'error'; message: string };
+  | { status: 'error'; message: string; title?: string };
 
 function sameSession(left: MobileSession, right: MobileSession | null) {
   return Boolean(right
@@ -82,7 +84,7 @@ function SharedRunGate({ shareId }: { shareId: string }) {
       }
     };
     const checked = (value: DraftRunState) => {
-      if (value.id !== run.id || value.day !== null) throw new Error('The server returned a different run. Reopen this invitation.');
+      if (value.id !== run.id || value.day !== null) throw new Error('Couldn’t open this shared run. Open your friend’s link again.');
       return value;
     };
     return {
@@ -125,14 +127,23 @@ function SharedRunGate({ shareId }: { shareId: string }) {
         epoch.current += 1;
         commit({ status: 'loading' });
       }
-      const run = session.accountToken ? await recovery.resume(shareId, session) : null;
+      const run = await recovery.resume(shareId, session);
       if (!isCurrent()) return;
       if (run) {
         commit({ status: 'ready', session, surface: makeSurface(run, session), epoch: epoch.current });
         setMessage(null);
         return;
       }
-      const info = await loadSharedDraftRunInfo(shareId, session);
+      let info: SharedDraftRunInfo;
+      try {
+        info = await loadSharedDraftRunInfo(shareId, session);
+      } catch (error: unknown) {
+        // A link that is gone can't be retried. Same copy as the web.
+        if (!(error instanceof ApiError) || ![404, 410].includes(error.status)) throw error;
+        if (isCurrent()) commit({ status: 'error', title: 'This challenge is no longer available.',
+          message: 'Ask your friend for a new challenge link. You can still play today’s Daily Runs.' });
+        return;
+      }
       if (!isCurrent()) return;
       const persisted = await readSession();
       if (!isCurrent()) return;
@@ -183,10 +194,6 @@ function SharedRunGate({ shareId }: { shareId: string }) {
   const accept = async () => {
     const invitation = stateRef.current;
     if (invitation.status !== 'invite' || busyRef.current) return;
-    if (!invitation.session.accountToken) {
-      router.push({ pathname: '/account', params: { returnTo: 'shared', shared: shareId } });
-      return;
-    }
     busyRef.current = true;
     setBusy(true);
     setMessage(null);
@@ -212,7 +219,7 @@ function SharedRunGate({ shareId }: { shareId: string }) {
 
   if (!shareId) return (
     <SafeAreaView style={styles.safe}>
-      <View style={styles.page}><Text accessibilityRole="alert" style={styles.title}>This shared-run link is invalid.</Text></View>
+      <View style={styles.page}><Text accessibilityRole="alert" style={styles.title}>This challenge link is invalid.</Text><Text style={styles.body}>Check that you copied the full link, or ask your friend to send it again.</Text></View>
     </SafeAreaView>
   );
 
@@ -232,13 +239,13 @@ function SharedRunGate({ shareId }: { shareId: string }) {
   if (state.status === 'error') return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.page}>
-        <Text style={styles.title}>Couldn’t load this shared run.</Text>
+        <Text style={styles.title}>{state.title ?? 'Couldn’t load this shared run.'}</Text>
         <Text accessibilityRole="alert" style={styles.body}>{state.message}</Text>
-        <Pressable accessibilityRole="button" onPress={() => void reload()} style={styles.button}>
+        {state.title ? null : <Pressable accessibilityRole="button" onPress={() => void reload()} style={styles.button}>
           <Text style={styles.buttonText}>Try again</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/account', params: { returnTo: 'shared', shared: shareId } })} style={styles.button}>
-          <Text style={styles.buttonText}>Manage account</Text>
+        </Pressable>}
+        <Pressable accessibilityRole="button" onPress={() => router.dismissTo('/')} style={styles.button}>
+          <Text style={styles.buttonText}>Back to Dailies</Text>
         </Pressable>
       </View>
     </SafeAreaView>
@@ -247,20 +254,19 @@ function SharedRunGate({ shareId }: { shareId: string }) {
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.page}>
-        <Text style={styles.eyebrow}>{state.info.environment === 'powered-cube' ? 'SHARED POWERED CUBE' : 'SHARED DRAFT RUN'}</Text>
+        <Text style={styles.eyebrow}>{`A friend’s ${draftRunTitle(state.info.environment)}`.toUpperCase()}</Text>
         <Text style={styles.title}>Can you beat their score?</Text>
-        <Text style={styles.body}>{state.info.name} shared {state.info.run_length} decisions. You will see the same packs and earlier picks. Shared runs cannot be rerolled.</Text>
-        <Text style={styles.score}>{state.info.name}: {state.info.score}/100</Text>
+        <Text style={styles.body}>{state.info.name} sent you {state.info.run_length} picks from trophy drafts. You’ll see the same packs and earlier picks.</Text>
+        <Pressable accessibilityRole="button" disabled={busy} onPress={() => void accept()} style={[styles.button, styles.primary, busy && styles.disabled]}>
+          <Text style={[styles.buttonText, styles.primaryText]}>{busy ? 'Loading your run…' : 'Play this run'}</Text>
+        </Pressable>
+        <Text style={styles.body}>This shared run is free to play. No account or Elite membership required.</Text>
         {state.info.scores.length ? <View style={styles.scores}>
           <Text style={styles.heading}>Players on this run</Text>
           {state.info.scores.map((entry, index) => <View key={`${index}:${entry.name}`} style={styles.row}>
             <Text style={styles.body}>{entry.name}</Text><Text style={styles.heading}>{entry.score}/100</Text>
           </View>)}
         </View> : null}
-        <Text style={styles.body}>A free account is all you need. No Elite membership required.</Text>
-        <Pressable accessibilityRole="button" disabled={busy} onPress={() => void accept()} style={[styles.button, busy && styles.disabled]}>
-          <Text style={styles.buttonText}>{busy ? 'Loading your run…' : state.session.accountToken ? 'Play this run' : 'Sign in to play this run'}</Text>
-        </Pressable>
         {message ? <Text accessibilityRole="alert" style={styles.error}>{message}</Text> : null}
       </ScrollView>
     </SafeAreaView>
@@ -279,12 +285,13 @@ const styles = themedStyles(StyleSheet.create({
   eyebrow: { color: colors.accent, fontSize: 11, fontWeight: '800', letterSpacing: 1.2 },
   title: { color: colors.ink, fontSize: 28, lineHeight: 34, fontWeight: '800' },
   body: { color: colors.muted, fontSize: 15, lineHeight: 23, flexShrink: 1 },
-  score: { color: colors.ink, fontSize: 24, fontWeight: '800' },
   heading: { color: colors.ink, fontSize: 16, fontWeight: '800' },
   scores: { gap: spacing.md, padding: spacing.md, backgroundColor: colors.surface },
   row: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.md },
   button: { minHeight: 50, padding: spacing.md, borderWidth: 1, borderColor: colors.accent, justifyContent: 'center', alignItems: 'center' },
   buttonText: { color: colors.accentDark, fontSize: 15, fontWeight: '800' },
+  primary: { backgroundColor: colors.accent },
+  primaryText: { color: '#ffffff' },
   disabled: { opacity: 0.5 },
   error: { color: colors.danger, fontSize: 14, lineHeight: 21 },
 }));

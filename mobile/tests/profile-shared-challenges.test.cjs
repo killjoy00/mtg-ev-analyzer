@@ -52,7 +52,7 @@ test('My Pack One shows the shared challenge record card with counts', async () 
 test('one shared challenge shows its record, and none shows the empty state', async () => {
   assert.match(await render(profile({ challenge_wins: 0, challenge_losses: 0, challenge_ties: 1 }), false, true), /0\s+Below target\s+1\s+Tied/);
   const none = await render(profile({ challenge_wins: 0, challenge_losses: 0, challenge_ties: 0 }), false, true);
-  assert.match(none, /No shared challenges played yet\./);
+  assert.match(none, /Play a shared run to see your results here\./);
 });
 
 test('public profiles keep the record line and no personal empty-state card', async () => {
